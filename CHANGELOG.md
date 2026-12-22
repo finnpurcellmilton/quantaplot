@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.7.1 (22 December 2026)
+
+- Fixed: the caption of a fit with a single band spoke of several.
+
 ## 0.7.0 (22 December 2026)
 
 Figures with several panels, preparing data, and overlapping bands.

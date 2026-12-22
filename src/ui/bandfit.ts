@@ -210,7 +210,7 @@ export function bandTool(p: Parts): ToolPanel {
       residuals: { x: f.x, y: f.residuals },
       labels,
       hint,
-      caption: `${what}, fitted with ${bandsInWords(f.bands.length, f.shape)} (dashed)${{ none: "", level: " on a constant baseline", line: " on a straight baseline" }[f.baseline]}. The black line is their sum, and the numbers are their positions${u ? ` in ${u}` : ""}. The strip below shows the residuals in standard deviations.`,
+      caption: `${what}, fitted with ${bandsInWords(f.bands.length, f.shape)} (dashed)${{ none: "", level: " on a constant baseline", line: " on a straight baseline" }[f.baseline]}. The black line is ${f.bands.length > 1 ? "their sum, and the numbers are their positions" : "the fit, and the number is the position of the band"}${u ? ` in ${u}` : ""}. The strip below shows the residuals in standard deviations.`,
       from: [t],
     };
   }

@@ -119,6 +119,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - More bands always fit better, so a good fit doesn't prove that the bands are real. Take the fewest that leave no waves in the residuals and that you can explain. The error bars don't cover the choice of shape, baseline or number of bands.
 - With many broad bands, very different fits can be almost equally good, and Quantaplot may not find the very best one. Type the positions you expect to start from those.
 - Bands are fitted against energy, except in infrared and Raman spectra, where they are fitted against wavenumber.
+- What you do under "Prepare the data" holds for the trace in every panel. To show it both ways, copy the trace first.
 - Smoothing makes narrow bands lower and wider. Fit and measure the readings as recorded where you can, and smooth only for the eye.
 - The peak list and the Tauc range are suggestions. Look at the plot and choose for yourself.
 - A quantum yield needs both emission spectra measured with the same excitation wavelength, slits and detector settings, and corrected for the detector's response. Quantaplot can't tell whether they were.

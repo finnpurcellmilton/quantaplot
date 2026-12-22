@@ -582,6 +582,7 @@ async function preparing() {
   await page.keyboard.press("Tab");
   await settled();
   check("typed positions are fitted as they stand", (await page.locator("#band-models").count()) === 0 && /2\.\d+ .*eV/.test(await words()), (await words()).slice(0, 160));
+  check("the caption of one band doesn't speak of several", (await page.locator('#writeup [aria-label="Caption"]').innerText()).includes("The black line is the fit, and the number is the position of the band in eV."));
   await page.fill('#measure [aria-label="Positions to start from"]', "");
   await page.keyboard.press("Tab");
   await page.locator("#paper").scrollIntoViewIfNeeded();

@@ -79,12 +79,34 @@ export function throughOrigin(x: number[], y: number[]): { slope: number; error?
 }
 
 /** Standard deviation of point-to-point noise, from second differences so that slow changes don't count. */
-export function noise(y: ArrayLike<number>): number {
+export function noise(y: ArrayLike<number>, lag = 1): number {
   const d: number[] = [];
-  for (let i = 1; i + 1 < y.length; i++) d.push(Math.abs(y[i - 1] - 2 * y[i] + y[i + 1]));
+  for (let i = lag; i + lag < y.length; i++) d.push(Math.abs(y[i - lag] - 2 * y[i] + y[i + lag]));
   if (!d.length) return 0;
   d.sort((a, b) => a - b);
   return (1.4826 * d[d.length >> 1]) / Math.sqrt(6);
+}
+
+/** `polyfit` of degree 2 over (x − at) / h, written out because long traces need thousands of them. */
+function parabola({ x, y }: Points, from: number, to: number, at: number, h: number): [number, number, number] | null {
+  let [s1, s2, s3, s4, t0, t1, t2] = [0, 0, 0, 0, 0, 0, 0];
+  const n = to - from;
+  for (let k = from; k < to; k++) {
+    const u = (x[k] - at) / h;
+    const [uu, v] = [u * u, y[k]];
+    s1 += u;
+    s2 += uu;
+    s3 += uu * u;
+    s4 += uu * uu;
+    t0 += v;
+    t1 += u * v;
+    t2 += uu * v;
+  }
+  const [a, b, c] = [s2 * s4 - s3 * s3, s2 * s3 - s1 * s4, s1 * s3 - s2 * s2];
+  const d = n * a + s1 * b + s2 * c;
+  if (!(Math.abs(d) > 1e-12 * n ** 3)) return null;
+  const [e, f, g] = [n * s4 - s2 * s2, s1 * s2 - n * s3, n * s2 - s1 * s1];
+  return [(a * t0 + b * t1 + c * t2) / d, (b * t0 + e * t1 + f * t2) / d, (c * t0 + f * t1 + g * t2) / d];
 }
 
 /** A parabola fitted around every point within `half` of it: the smoothed value and its first two derivatives. */
@@ -103,7 +125,7 @@ export function smooth(p: Points, half: number, least = 5): { y: Float64Array; s
     }
     const h = Math.max(p.x[i] - p.x[from], p.x[to - 1] - p.x[i]);
     if (!(h > 0)) continue;
-    const c = polyfit(p.x.subarray(from, to).map((v) => (v - p.x[i]) / h), p.y.subarray(from, to), 2);
+    const c = parabola(p, from, to, p.x[i], h);
     if (!c) continue;
     out.y[i] = c[0];
     out.slope[i] = c[1] / h;

@@ -222,12 +222,12 @@ export function createMeasure(root: HTMLElement, host: Host) {
 
   const bandsOf = (t: Trace) => findBands(t, Math.max(0.1, Number(peaks.least) || 0) / 100);
   const isNamed = (t: Trace, at: number) => named.some((q) => q.id === t.id && q.at === at);
-  /** The bands to report: those ticked, or all but the ones that come from the air. */
+  /** The bands to report: those ticked, or all but the ones that come from the air or the diamond. */
   function listed(t: Trace): Band[] {
     const all = bandsOf(t);
     const ticked = all.filter((b) => isNamed(t, b.at));
     if (ticked.length) return ticked;
-    const own = all.filter((b) => !b.air);
+    const own = all.filter((b) => !b.stray);
     return own.length ? own : all;
   }
 
@@ -261,7 +261,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
       b.onchange = () => tick(which, b.checked, key);
       return b;
     };
-    const own = bands.filter((b) => !b.air);
+    const own = bands.filter((b) => !b.stray);
     const everyone = el("label", { className: "check" }, box(own, "Name every band on the figure", "all"), " On the figure");
     const head = ["", "cm\u207b\u00b9", "FWHM, cm\u207b\u00b9", t.kind === "other" ? "Height" : "Absorbance", "Strength", everyone];
     const body = bands.map((b) => {
@@ -273,7 +273,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
         result();
         answer.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
       };
-      const cells = [`${where}${b.air ? ` (${b.air}?)` : ""}`, widthOf(b) ?? "\u2014", b.cut ? "cut off" : String(Number(b.height.toPrecision(3))), { s: "strong", m: "medium", w: "weak" }[b.strength]];
+      const cells = [`${where}${b.stray ? ` (${b.stray}?)` : ""}`, widthOf(b) ?? "\u2014", b.cut ? "cut off" : String(Number(b.height.toPrecision(3))), { s: "strong", m: "medium", w: "weak" }[b.strength]];
       return el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box([b], `Name ${where} on the figure`, String(b.at))));
     });
     return el("div", { className: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", {}, h)))), el("tbody", {}, ...body)));
@@ -321,7 +321,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
         if (!b) return [];
         const x = convertX(b.x, "cm-1", unit);
         const y = valueAt(p.points, x);
-        return Number.isFinite(y) ? [{ x, y, text: position(x, unit), upright: true, below: p.as === "transmittance" || p.as === "reflectance", of }] : [];
+        return Number.isFinite(y) ? [{ x, y, text: position(x, unit), upright: true, below: p.as === "transmittance" || p.as === "reflectance", of, weight: b.prominence }] : [];
       }
       const f = findFeatures(t).find((q) => q.at === at);
       if (!f) return [];

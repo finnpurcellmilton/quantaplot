@@ -23,7 +23,7 @@ Plot absorption, emission, infrared (FTIR), CD and decay data straight from the 
 Every answer comes with its working, written out line by line with your numbers, so you can check it with a calculator or copy it into a lab book.
 
 - **Peaks.** Position, height and full width at half maximum, in nm and in eV. Shoulders are found too, and marked as less certain. Tick a band to write its position on the figure.
-- **Infrared bands.** Position, width, height and strength (s, m or w), measured in absorbance even when the plot shows transmittance. You get the list as papers print it, such as 2922 (s), 1708 (s), 1464 (w) cm⁻¹, and the positions are written on the figure without overlapping. Bands that are cut off because the sample was too thick are marked, and so are sharp ones that may come from water vapour or CO₂ in the air.
+- **Infrared bands.** Position, width, height and strength (s, m or w), measured in absorbance even when the plot shows transmittance. You get the list as papers print it, such as 2922 (s), 1708 (s), 1464 (w) cm⁻¹, and the positions are written on the figure without overlapping. Bands that are cut off because the sample was too thick are marked, and so are those that may come from water vapour or CO₂ in the air, or from the diamond of an ATR accessory.
 - **Stokes shift.** The gap between an absorption band and an emission band, worked out in energy.
 - **Band gap.** A Tauc plot for direct or indirect transitions, from absorbance, transmittance or reflectance (Kubelka–Munk). Drag across the straight part to fit it. The line can go to zero or to the baseline below the edge ([Makuła, Pacia and Macyk, 2018](https://doi.org/10.1021/acs.jpclett.8b02892)). You also see how far the answer moves if the range does.
 - **Relative quantum yield.** From one solution or a series of dilutions, against one of five reference dyes or your own. The equation and the reference values are from the [IUPAC technical report by Brouwer (2011)](https://doi.org/10.1351/PAC-REP-10-09-31).
@@ -40,10 +40,12 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 
 | What | Against | Result |
 | --- | --- | --- |
-| Emission peak position | A separate skewed-Gaussian fit in SciPy, 48 clean real spectra | Half agree within 0.1 nm, 95% within 1.1 nm |
+| Emission peak position | A separate skewed-Gaussian fit in SciPy, 48 clean real spectra | Half agree within 0.1 nm, 95% within 1.1 nm. In one the trace drops suddenly beside its top, and the two differ by 4.9 nm |
+| Absorption peak position | 150 simulated spectra with 374 known peaks, many of them close together, and noise of 0.001 | Half are within 0.1 nm of the truth, 95% within 0.4 nm, and the worst is out by 2.2 nm |
 | Emission width (FWHM) | The same fits | All within 1% |
 | Both, on 38 noisy real spectra | The same fits | Half agree within 0.5 nm and 1%. The worst are out by 6 nm and 24% |
-| Infrared bands | 240 simulated spectra with 2,662 known bands and noise | All found, and none that weren't there. Half are within 0.1 cm⁻¹ of the truth, and 95% within 0.8 cm⁻¹. Widths and heights are typically 2% out, and 95% are within 15% |
+| Infrared bands | 240 simulated spectra with 2,621 known bands and noise. In a third of them, readings are filled in as FTIR software does | All found, and none that weren't there. Half are within 0.1 cm⁻¹ of the truth, and 95% within 0.7 cm⁻¹. Widths and heights are typically 2% out, and 95% are within 15% |
+| Infrared bands, real spectra | SciPy's peak finder, on 8 ATR spectra from a PerkinElmer Spectrum Two | 97 of its 124 bands are found within 3 cm⁻¹, and half of those within 0.3 cm⁻¹. Ten more are broad and differ by up to 7 cm⁻¹. The other 17 are mostly water vapour, or noise near 400 cm⁻¹ |
 | Relative quantum yield | 84 yields worked out earlier in spreadsheets | 72 match when the spreadsheets' formula is used. In the other 12, a number couldn't be traced to its file |
 | Lifetimes, tail fits | 12 fits by HORIBA's DAS6 software of real decays, over the same range | 17 of 18 lifetimes agree within 1.3%. The other differs by 10%, where this program's fit is slightly closer to the data |
 | Lifetimes, two or three with an instrument response or from the tail | 7 full DAS6 reports | In 5, all 14 lifetimes agree within their error bars. The settings of the other 2 couldn't be matched |
@@ -67,7 +69,7 @@ Without an instrument response, only the tail can be fitted. The lifetimes come 
 | Varian and Agilent Cary `.dsw`, `.bsw` | OpenReadout | 165 `.dsw` files match the CSV the instrument software exported |
 | JASCO CD `.jws` (flat files, such as from a J-810) | Quantaplot | 119 files match the instrument software's text export |
 | Mattson FTIR `.abs` | Quantaplot | 119 files match the tables the instrument software exported, to the 2 decimals it prints |
-| PerkinElmer `.sp`, including LS 55 fluorescence | OpenReadout | 19 files open; values not compared with an export |
+| PerkinElmer `.sp`, including LS 55 fluorescence | OpenReadout | 19 files open; values not compared with an export. Infrared `.sp` files were only tried with made-up ones |
 | HORIBA (IBH) decay text files, with the prompt if it is in the file | Quantaplot | Opened on 18 real files |
 | CSV and text with columns of numbers | Quantaplot | Automated tests |
 | Molecules as `.mol`, `.sdf` (the first one) or SMILES | OpenChemLib | Automated tests |

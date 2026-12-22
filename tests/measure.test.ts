@@ -48,6 +48,20 @@ describe("fitting", () => {
 });
 
 describe("peaks", () => {
+  it("puts a band at its own top when a neighbour is almost as high", () => {
+    // the dip between them is only a tenth of their height deep, so both are above 80% of it
+    const f = (nm: number) => gauss(nm, 500, 23) + 0.95 * gauss(nm, 541, 23) + 0.2 * gauss(nm, 400, 60);
+    const fine = Array.from({ length: 4001 }, (_, i) => 480 + i / 50);
+    const best = (from: number, to: number) => fine.filter((v) => v >= from && v <= to).reduce((a, b) => (f(b) > f(a) ? b : a));
+    const r = random(5);
+    const s = trace("absorption", (nm) => f(nm) + 0.0005 * normal(r));
+    const found = findFeatures(s).filter((q) => q.type === "peak").map((q) => measurePeak(s, q.at)!);
+    expect(found).toHaveLength(2);
+    expect(Math.abs(found[0].x - best(480, 520))).toBeLessThan(0.5);
+    expect(Math.abs(found[1].x - best(521, 560))).toBeLessThan(0.5);
+    found.forEach((p) => expect(p.height).toBeCloseTo(f(p.x), 2));
+  });
+
   it("finds the top between readings, and the width", () => {
     for (const step of [0.5, 1, 2]) {
       const s = trace("emission", (nm) => 5000 * gauss(nm, 587.3, 18), 500, 700, step);
@@ -304,7 +318,7 @@ describe("the working", () => {
   it("says when a Tauc line has been fitted above the first band", () => {
     const [abs] = example();
     expect(taucReport(abs, "direct", suggestFit(abs, "direct")!, false)!.cautions.join(" ")).not.toContain("above the first band");
-    expect(taucReport(abs, "direct", [2.36, 2.41], false)!.cautions.join(" ")).toContain("above the first band of this trace, at 562.6 nm");
+    expect(taucReport(abs, "direct", [2.36, 2.41], false)!.cautions.join(" ")).toContain("above the first band of this trace, at 562.7 nm");
   });
 
   it("writes superscripts so that they survive as plain text", () => {

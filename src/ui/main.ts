@@ -256,7 +256,7 @@ function build(): { series: Series[]; options: FigureOptions; failed: string[]; 
     yLog: input("log").checked,
     yFit: apart || (group === "infrared" && light),
     yData: yData[0] < yData[1] ? yData : undefined,
-    yLimits: light && group === "infrared" && normalise === "none" ? [0, percent ? 100 : 1] : undefined,
+    yLimits: light && group === "infrared" && normalise === "none" ? [0, yData[1] > (percent ? 115 : 1.15) ? Infinity : percent ? 100 : 1] : undefined,
     yBare: apart,
     legend: select("legend").value as LegendPlace,
     strip: input("strip").checked && !own?.ownUnit && isPhoton(unit) && group !== "infrared",
@@ -301,6 +301,8 @@ function draw(): void {
   const kinds = own ? [] : shown().map((t) => drawnAs(t).kind);
   const messages: string[] = [];
   if (!own && group === "infrared" && select("as").value === "recorded" && showAs() !== "recorded") messages.push("Shown as absorbance, because these files weren't all saved in the same units.");
+  const left = geometry?.omitted ?? [];
+  if (left.length) messages.push(`There was no space to name ${left.length === 1 ? `the band at ${left[0]}` : `${left.length} of the weaker bands`}. Make the figure wider, zoom in, or tick fewer bands.`);
   if (!series.length) messages.push("Every trace is hidden. Tick one in the list to plot it.");
   if (failed.length) messages.push(`Not normalised, because there is no positive signal to divide by there: ${failed.join(", ")}.`);
   else if (mixed(kinds) && normalise === "none") messages.push("These traces are in different units, so their heights can't be compared. Normalise them to plot them together.");

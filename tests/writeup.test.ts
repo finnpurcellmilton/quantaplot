@@ -57,7 +57,7 @@ describe("the methods text", () => {
     const written = [peakReport(abs, rows[0], false)!, peakReport(em, rows[1], false)!, stokesReport(abs, rows[0], em, rows[1])!].map((r) => r.written);
     const m = methods(shown([abs, em], { unit: "eV", rescaled: true, normalise: "max" }), [abs, em], written, "1");
     expect(m.results).toHaveLength(3);
-    expect(m.results[2]).toMatch(/^Emission \(simulated\): Stokes shift of \d+ meV \(\d+ cm\^\{\u22121\}\), from the absorption peak of Absorption \(simulated\) at 562\.6 nm to the emission peak at 587\.1 nm\.$/);
+    expect(m.results[2]).toMatch(/^Emission \(simulated\): Stokes shift of \d+ meV \(\d+ cm\^\{\u22121\}\), from the absorption peak of Absorption \(simulated\) at 562\.7 nm to the emission peak at 587\.1 nm\.$/);
     expect(text(m).match(/Peak positions were taken/g)).toHaveLength(1);
     expect(m.sources).toHaveLength(1);
     expect(text(m)).toContain("on the new axis.^{1}");

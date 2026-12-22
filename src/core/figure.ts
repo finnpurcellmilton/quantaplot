@@ -24,6 +24,8 @@ export interface FigureLabel {
   upright?: boolean;
   /** Which of the series it belongs to. */
   of?: number;
+  /** How much it matters. Where upright labels crowd, those that matter least are left out. */
+  weight?: number;
 }
 
 /** Something drawn inside the plot, such as a molecule. Lengths are in points. */
@@ -85,6 +87,8 @@ export interface Geometry {
   py(y: number): number;
   /** Where each drawing went. */
   drawings: Box[];
+  /** Upright labels that there was no space for. */
+  omitted: string[];
 }
 
 export interface Box {
@@ -239,10 +243,11 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): { svg:
   const labels = o.labels ?? [];
   /** Labels stay with the values worth showing, however far noise runs beyond them. */
   const seen = (y: number) => py(o.yData && !o.yLog ? Math.min(Math.max(y, o.yData[0]), o.yData[1]) : y);
+  const omitted: string[] = [];
   const tags = [
     ...placeLabels(labels.filter((l) => !l.upright), series, small, { left, right }, xRange, px, py),
-    ...placeUpright(labels.filter((l) => l.upright && !l.below), series, small, { left, right }, xRange, px, seen),
-    ...placeUpright(labels.filter((l) => l.upright && l.below), series, small, { left, right }, xRange, px, seen),
+    ...placeUpright(labels.filter((l) => l.upright && !l.below), series, small, { left, right }, xRange, px, seen, omitted),
+    ...placeUpright(labels.filter((l) => l.upright && l.below), series, small, { left, right }, xRange, px, seen, omitted),
   ];
   const over = top + small * 0.3 - Math.min(Infinity, ...tags.map((t) => t.y));
   if (over > 0.01 && !o.yRange && room < 0.5) return draw(series, o, 1 - (1 - room) * (1 - (over * 1.05) / (bottom - top)), low);
@@ -366,7 +371,7 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): { svg:
 
   if (key && keyAt) out.push(drawKey(series, key, ...keyAt, small, o.linePt));
   out.push(`</svg>`);
-  return { svg: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, drawings } };
+  return { svg: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, drawings, omitted } };
 }
 
 interface Strip {
@@ -419,28 +424,50 @@ function writeTag(t: Tag, size: number): string {
   return `${lead}${text(` stroke="#ffffff" stroke-width="${r2(size * 0.35)}" stroke-linejoin="round"`)}${text("")}`;
 }
 
+/** How far an upright label may stand from its band, in label widths. Beyond that, lines cross and can't be followed. */
+const ASTRAY = 2.5;
+
+/** Where to put the middles of labels that are `width` wide, as near as possible to where they belong and in the same order. */
+function spread(at: number[], width: number, lo: number, hi: number): number[] {
+  // least squares with a smallest distance between neighbours: pool those that would overlap
+  const pools: { sum: number; n: number }[] = [];
+  at.forEach((v, i) => {
+    pools.push({ sum: v - i * width, n: 1 });
+    while (pools.length > 1 && pools.at(-2)!.sum / pools.at(-2)!.n > pools.at(-1)!.sum / pools.at(-1)!.n) {
+      const last = pools.pop()!;
+      pools.at(-1)!.sum += last.sum;
+      pools.at(-1)!.n += last.n;
+    }
+  });
+  const last = hi - width / 2 - (at.length - 1) * width;
+  return pools.flatMap((p) => new Array<number>(p.n).fill(p.sum / p.n)).map((v, i) => Math.max(lo + width / 2, Math.min(v, last)) + i * width);
+}
+
 /**
  * Upright labels in a row beside their bands. Where bands are closer together than the letters are tall, the
- * labels spread out as little as they can, and a thin line leads back to the band.
+ * labels spread out as little as they can, and a thin line leads back to the band. Where that isn't enough, the
+ * labels of the weakest bands are left out.
  */
-function placeUpright(labels: FigureLabel[], series: Series[], size: number, a: { left: number; right: number }, xRange: [number, number], px: (v: number) => number, py: (v: number) => number): Tag[] {
+function placeUpright(labels: FigureLabel[], series: Series[], size: number, a: { left: number; right: number }, xRange: [number, number], px: (v: number) => number, py: (v: number) => number, omitted: string[]): Tag[] {
   const out: Tag[] = [];
   const width = size * 1.12;
   const gap = size * 0.3;
   for (const of of new Set(labels.map((l) => l.of))) {
     const row = labels.filter((l) => l.of === of && l.x >= xRange[0] && l.x <= xRange[1] && Number.isFinite(py(l.y))).sort((p, q) => px(p.x) - px(q.x));
-    const n = row.length;
-    // least squares with a smallest distance between neighbours: pool those that would overlap
-    const pools: { sum: number; n: number }[] = [];
-    row.forEach((l, i) => {
-      pools.push({ sum: px(l.x) - i * width, n: 1 });
-      while (pools.length > 1 && pools.at(-2)!.sum / pools.at(-2)!.n > pools.at(-1)!.sum / pools.at(-1)!.n) {
-        const last = pools.pop()!;
-        pools.at(-1)!.sum += last.sum;
-        pools.at(-1)!.n += last.n;
-      }
-    });
-    const middle = pools.flatMap((p) => new Array<number>(p.n).fill(p.sum / p.n)).map((v, i) => Math.max(a.left + width / 2, Math.min(v, a.right - width / 2 - (n - 1) * width)) + i * width);
+    let middle: number[];
+    for (;;) {
+      middle = spread(row.map((l) => px(l.x)), width, a.left, a.right);
+      const off = middle.map((v, i) => Math.abs(v - px(row[i].x)));
+      const worst = off.indexOf(Math.max(...off));
+      if (!(off[worst] > ASTRAY * width)) break;
+      // the crowd that pushed it: labels that touch, one after another
+      let [i, j] = [worst, worst];
+      while (i > 0 && middle[i] - middle[i - 1] < width * 1.001) i--;
+      while (j < row.length - 1 && middle[j + 1] - middle[j] < width * 1.001) j++;
+      const least = row.slice(i, j + 1).reduce((p, q) => ((q.weight ?? 0) < (p.weight ?? 0) ? q : p));
+      omitted.push(least.text);
+      row.splice(row.indexOf(least), 1);
+    }
     const own = of === undefined ? series : series.slice(of, of + 1);
     row.forEach((l, i) => {
       const [at, x] = [px(l.x), middle[i]];

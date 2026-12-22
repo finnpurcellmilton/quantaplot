@@ -97,9 +97,19 @@ export function trusted(s: Trace, from = -Infinity, to = Infinity): [number, num
     lo = Math.min(lo, s.y[i]);
     hi = Math.max(hi, s.y[i]);
   }
-  // more light than there was to begin with is noise
-  const most = s.kind === "transmittance" || s.kind === "reflectance" ? (isPercent(s) ? 115 : 1.15) : Infinity;
-  return [lo, Math.min(hi, most)];
+  // more light than there was to begin with is noise, unless the trace stays up there: ATR can read well over 100%
+  return [lo, isLight(s) ? Math.min(hi, Math.max(isPercent(s) ? 115 : 1.15, steady(s, from, to))) : hi];
+}
+
+/** The highest mean of a trace over 20 cm⁻¹, which noise doesn't raise. */
+function steady({ x, y }: Points, from: number, to: number): number {
+  let [a, sum, n, top] = [0, 0, 0, -Infinity];
+  for (let i = 0; i < x.length; i++) {
+    if (Number.isFinite(y[i])) [sum, n] = [sum + y[i], n + 1];
+    for (; x[i] - x[a] > 20; a++) if (Number.isFinite(y[a])) [sum, n] = [sum - y[a], n - 1];
+    if (x[a] >= from && x[i] <= to && x[i] - x[a] > 10 && n) top = Math.max(top, sum / n);
+  }
+  return top;
 }
 
 export type ShowAs = "recorded" | "absorbance" | "transmittance";

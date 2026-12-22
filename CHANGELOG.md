@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.1 (22 December 2026)
+
+Corrections, most of them found by trying real ATR infrared spectra.
+
+- Fixed: a peak could be placed several nm from its top, and sometimes much further, when a neighbour was almost as high, because the curve was fitted across both. This affected absorption spectra most, in every version since 0.2.0. If you measured a peak that has a close neighbour, measure it again.
+- Fixed: noise in infrared spectra saved with more readings than the resolution gives, as FTIR software often does, could be listed as bands.
+- Fixed: transmittance above 115%, which ATR can give, was cut off at the top of the figure.
+- Fixed: with many bands ticked, their names could run out of the frame. The weakest are now left out where there is no space, and a message says how many.
+- Traces of the diamond in an ATR accessory (1900 to 2400 cm⁻¹) are marked, and so are lines of water vapour that run into each other. Neither goes into the list for a report unless you tick it.
+- An infrared band gets no width when the trace stays above half of its height across a neighbour. Before, it got the width of the group.
+- Infrared bands are found several times faster.
+
 ## 0.5.0 (22 December 2026)
 
 Infrared spectra.

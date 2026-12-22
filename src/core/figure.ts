@@ -11,6 +11,15 @@ export interface Series {
   y: Float64Array;
 }
 
+/** A short name written on a curve, such as the position of a peak. */
+export interface FigureLabel {
+  x: number;
+  y: number;
+  text: string;
+  /** Under the point, for a trough. */
+  below?: boolean;
+}
+
 export type LegendPlace = "auto" | "tl" | "tr" | "bl" | "br" | "out" | "none";
 
 export interface FigureOptions {
@@ -30,6 +39,7 @@ export interface FigureOptions {
   /** A thin strip above the x axis in the colours of visible light. */
   strip: boolean;
   background: boolean;
+  labels?: FigureLabel[];
 }
 
 /** Where the plot area is, in points, for the pointer layer on screen. */
@@ -131,6 +141,11 @@ export function autoY(series: Series[], xRange: [number, number], log: boolean):
  * so what you see is what the journal gets. All lengths are in points.
  */
 export function renderFigure(series: Series[], o: FigureOptions): { svg: string; geometry: Geometry } {
+  return draw(series, o, 0);
+}
+
+/** `room` is the share of the height kept clear above the data for the key and labels. */
+function draw(series: Series[], o: FigureOptions, room: number): { svg: string; geometry: Geometry } {
   const W = o.widthCm * PT_PER_CM;
   const H = o.heightCm * PT_PER_CM;
   const f = o.fontPt;
@@ -139,6 +154,7 @@ export function renderFigure(series: Series[], o: FigureOptions): { svg: string;
   let xRange = o.xRange ?? extent(series, "x") ?? [0, 1];
   if (xRange[0] === xRange[1]) xRange = [xRange[0] - 0.5, xRange[1] + 0.5];
   let yRange = o.yRange ?? autoY(series, xRange, o.yLog);
+  if (room > 0) yRange = o.yLog ? [yRange[0], yRange[0] * (yRange[1] / yRange[0]) ** (1 / (1 - room))] : [yRange[0], yRange[0] + (yRange[1] - yRange[0]) / (1 - room)];
   if (o.yLog && !(yRange[0] > 0)) yRange = [Math.max(yRange[1], 1) / 1e4, Math.max(yRange[1], 1)];
   if (yRange[0] === yRange[1]) yRange = [yRange[0] - 0.5, yRange[1] + 0.5];
 
@@ -169,16 +185,18 @@ export function renderFigure(series: Series[], o: FigureOptions): { svg: string;
   const [y0, y1] = [ly(yRange[0]), ly(yRange[1])];
   const py = (y: number) => bottom - ((ly(y) - y0) / (y1 - y0)) * (bottom - top);
 
+  const tags = placeLabels(o.labels ?? [], series, small, { left, right }, xRange, px, py);
+  const over = top + small * 0.3 - Math.min(Infinity, ...tags.map((t) => t.y));
+  if (over > 0 && !o.yRange && room < 0.5) return draw(series, o, 1 - (1 - room) * (1 - (over * 1.05) / (bottom - top)));
+
   if (key && o.legend === "auto") {
     // A key must not hide data. Use a clear corner, or make room above, or go outside.
-    const corners = (["tr", "tl", "br", "bl"] as const).map((c) => ({ c, hits: covered(series, key, spot(c, key, { left, right, top, bottom, small }), px, py) }));
+    const corners = (["tr", "tl", "br", "bl"] as const).map((c) => ({ c, hits: covered(series, key, spot(c, key, { left, right, top, bottom, small }), px, py, tags) }));
     const clear = corners.find((k) => k.hits === 0);
-    if (clear) return renderFigure(series, { ...o, legend: clear.c });
-    const share = (key.height + small * 1.2) / (bottom - top);
-    if (!o.yRange && !o.yLog && share <= 0.3) {
-      return renderFigure(series, { ...o, legend: "tr", yRange: [yRange[0], yRange[0] + (yRange[1] - yRange[0]) / (1 - share)] });
-    }
-    return renderFigure(series, { ...o, legend: "out" });
+    if (clear) return draw(series, { ...o, legend: clear.c }, room);
+    const share = (key.height + small * (tags.length ? 2.4 : 1.2)) / (bottom - top);
+    if (!o.yRange && !o.yLog && share <= 0.35) return draw(series, { ...o, legend: "tr" }, 1 - (1 - room) * (1 - share));
+    return draw(series, { ...o, legend: "out" }, room);
   }
 
   const out: string[] = [];
@@ -237,6 +255,7 @@ export function renderFigure(series: Series[], o: FigureOptions): { svg: string;
     if (d) out.push(`<path d="${d}" stroke="${esc(s.color)}" stroke-width="${o.linePt}"${dashes(s.dash, o.linePt)}/>`);
   }
   out.push(`</g>`);
+  if (tags.length) out.push(`<g font-size="${r2(small)}" text-anchor="middle">`, ...tags.map((t) => `<text x="${r2(t.x + t.width / 2)}" y="${r2(t.y + small * 0.82)}">${markup(t.text, small)}</text>`), `</g>`);
 
   // frame and ticks
   const lw = Math.max(0.5, f / 12);
@@ -261,6 +280,36 @@ export function renderFigure(series: Series[], o: FigureOptions): { svg: string;
   }
   out.push(`</svg>`);
   return { svg: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py } };
+}
+
+interface Tag {
+  text: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** Boxes for the labels: over their points or just to one side, where they cover least, and stacked where they would overlap. */
+function placeLabels(labels: FigureLabel[], series: Series[], size: number, a: { left: number; right: number }, xRange: [number, number], px: (v: number) => number, py: (v: number) => number): Tag[] {
+  const out: Tag[] = [];
+  const height = size * 1.1;
+  for (const l of [...labels].sort((p, q) => p.y - q.y)) {
+    if (l.x < xRange[0] || l.x > xRange[1]) continue;
+    const width = textWidth(l.text) * size;
+    const start = l.below ? py(l.y) + size * 0.35 : py(l.y) - height - size * 0.25;
+    const inside = (v: number) => Math.min(Math.max(v, a.left + size * 0.3), a.right - size * 0.3 - width);
+    const crossed = (v: number) => series.reduce((n, s) => n + s.x.reduce((m, q, i) => m + Number(px(q) > v - 1 && px(q) < v + width + 1 && py(s.y[i]) > start - 1 && py(s.y[i]) < start + height + 1), 0), 0);
+    const places = [0.5, 0.85, 0.15, 1.05, -0.05].map((share) => inside(px(l.x) - share * width));
+    const hits = places.map(crossed);
+    const x = places[hits.indexOf(Math.min(...hits))];
+    let y = start;
+    if (!Number.isFinite(y)) continue;
+    const hit = () => out.find((t) => t.x < x + width + size * 0.3 && t.x + t.width > x - size * 0.3 && t.y < y + height && t.y + t.height > y);
+    for (let t = hit(); t; t = hit()) y = l.below ? t.y + t.height + 0.01 : t.y - height - 0.01;
+    out.push({ text: l.text, x, y, width, height });
+  }
+  return out;
 }
 
 type Corner = "tl" | "tr" | "bl" | "br";
@@ -293,9 +342,9 @@ function spot(corner: Corner, key: Key, a: { left: number; right: number; top: n
   return [corner[1] === "r" ? a.right - inset - key.width : a.left + inset, corner[0] === "t" ? a.top + inset : a.bottom - inset - key.height];
 }
 
-/** How many points of the data the key would cover. */
-function covered(series: Series[], key: Key, [x, y]: [number, number], px: (v: number) => number, py: (v: number) => number): number {
-  let n = 0;
+/** How many points of the data, or labels, the key would cover. */
+function covered(series: Series[], key: Key, [x, y]: [number, number], px: (v: number) => number, py: (v: number) => number, tags: Tag[]): number {
+  let n = tags.filter((t) => t.x < x + key.width + 3 && t.x + t.width > x - 3 && t.y < y + key.height + 3 && t.y + t.height > y - 3).length;
   for (const s of series) {
     for (let i = 0; i < s.x.length; i++) {
       const [p, q] = [px(s.x[i]), py(s.y[i])];

@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Quantaplot: plot spectra from the instrument's own files</title>
-    <meta name="description" content="Drop in absorption, emission, CD or decay files and get a journal-size figure. Runs in your browser; your files stay on your computer." />
+    <meta name="description" content="Drop in absorption, emission, CD or decay files, measure peaks, band gaps and quantum yields, and get a journal-size figure. Runs in your browser; your files stay on your computer." />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
@@ -39,12 +39,14 @@
         </div>
         <div id="paper" tabindex="0" role="application" aria-label="Figure. Arrow keys move the readout." hidden>
           <div id="figure"></div>
+          <div id="fit" hidden></div>
           <div id="cross" hidden></div>
           <div id="band" hidden></div>
           <div id="tip" hidden></div>
         </div>
         <p id="hint" hidden>Drag across the figure to zoom. Double-click to see everything.</p>
         <p id="note" role="status" aria-live="polite" hidden></p>
+        <section id="measure" aria-label="Measure" hidden></section>
       </section>
 
       <section class="settings" aria-labelledby="h-figure" id="settings" hidden>
@@ -60,7 +62,7 @@
           <label>To <input type="number" id="x1" step="any" /></label>
         </div>
 
-        <label>Normalise
+        <label id="l-norm">Normalise
           <select id="norm">
             <option value="none">No, plot the values as measured</option>
             <option value="max">To the highest point in view</option>

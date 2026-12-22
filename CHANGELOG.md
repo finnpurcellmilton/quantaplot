@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.0 (22 December 2026)
+
+Measurements, each with its working shown.
+
+- Peak position, height and width in nm and eV, with shoulders, and labels on the figure.
+- Stokes shift between an absorption and an emission band.
+- Band gap from a Tauc plot, direct or indirect, fitted by dragging across the edge.
+- Relative quantum yield from single solutions or dilution series, with five reference dyes.
+- Warnings when something makes an answer doubtful.
+- Impossible absorbance readings, such as where the solvent absorbs everything, are left out of measurements.
+
 ## 0.1.0 (22 December 2026)
 
 First version.

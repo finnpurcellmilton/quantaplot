@@ -17,6 +17,7 @@ const check = (what, ok, detail = "") => {
 
 try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  page.setDefaultTimeout(8000);
   const errors = [];
   const outside = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -62,6 +63,40 @@ try {
     } else check(`${kind} is saved`, b.length > 1000, `${b.length} bytes`);
   }
 
+  // the simulated dots emit at 2.11 eV, 0.105 eV wide, and absorb at about 2.2 eV
+  const tool = (name) => page.click(`#tools button:text-is("${name}")`);
+  const answer = async () => (await page.locator("#answer .results").innerText()).replace(/\s+/g, " ");
+  await tool("Peaks");
+  await page.selectOption('#measure select[aria-label="Trace to measure"]', { index: 1 });
+  check("emission peak and width", /2\.110 eV.*105 meV/.test(await answer()), await answer());
+  await page.locator("#answer tbody input[type=checkbox]").last().check();
+  await page.selectOption('#measure select[aria-label="Trace to measure"]', { index: 0 });
+  await page.locator("#answer tbody input[type=checkbox]").last().check();
+  check("bands are named on the figure", (await page.locator("#figure svg").innerHTML()).match(/>\d{3} nm</g)?.length === 2);
+  await page.screenshot({ path: join(pictures, "peaks.png"), fullPage: true });
+  await tool("Stokes shift");
+  check("Stokes shift", /Stokes shift [89]\d meV/.test(await answer()), await answer());
+  await page.screenshot({ path: join(pictures, "stokes.png"), fullPage: true });
+  await tool("Band gap");
+  check("band gap", /Band gap 2\.\d\d eV/.test(await answer()), await answer());
+  check("the Tauc plot takes the figure's place", (await page.locator("#figure svg").innerHTML()).includes("Fit, E<tspan"));
+  await page.screenshot({ path: join(pictures, "tauc.png"), fullPage: true });
+  const before = await answer();
+  await page.evaluate(() => scrollTo(0, 0));
+  const paper = await page.locator("#paper").boundingBox();
+  await page.mouse.move(paper.x + paper.width * 0.56, paper.y + paper.height * 0.4);
+  await page.mouse.down();
+  await page.mouse.move(paper.x + paper.width * 0.6, paper.y + paper.height * 0.4, { steps: 5 });
+  await page.mouse.up();
+  await page.screenshot({ path: join(pictures, "tauc-dragged.png") });
+  check("dragging sets the range to fit", (await answer()) !== before, await answer());
+  await tool("Quantum yield");
+  check("the ordinary figure comes back", (await page.locator("#figure svg").innerHTML()).includes("Wavelength (nm)"));
+  if (await page.locator("#example-yield").count()) await page.click("#example-yield");
+  check("quantum yield", /Quantum yield 62%/.test(await answer()), await answer());
+  await page.screenshot({ path: join(pictures, "yield.png"), fullPage: true });
+  await tool("Quantum yield");
+
   // a file name must never become markup
   await page.click("#clear");
   await page.setInputFiles("#file", { name: `<img src=x onerror=alert(1)>&"'.csv`, mimeType: "text/csv", buffer: Buffer.from("Wavelength (nm),Abs\n400,0.1\n410,0.2\n420,0.15\n430,0.1\n") });
@@ -79,6 +114,11 @@ try {
     check("your files", (await page.locator("#list li").count()) > 0, `${files.length} files, ${await page.locator("#list li").count()} traces`);
     for (const t of await page.locator("#problems .warn span").allInnerTexts()) console.log("     ", t);
     await page.screenshot({ path: join(pictures, "files.png") });
+    for (const name of ["Peaks", "Stokes shift", "Band gap"]) {
+      await tool(name);
+      await page.screenshot({ path: join(pictures, `files-${name.split(" ")[0].toLowerCase()}.png`), fullPage: true });
+    }
+    await tool("Band gap");
   }
 
   await page.setViewportSize({ width: 390, height: 844 });

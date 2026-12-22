@@ -1,0 +1,351 @@
+import { findFeatures, flatBackground, measurePeak, type Feature, type Peak } from "./peak";
+import { toUnit, usable } from "./process";
+import { canTauc, fitEdge, isPercent, offset, suggestRange, tauc, type Transition } from "./tauc";
+import type { Spectrum, XUnit } from "./types";
+import { convertX, HC_EV_NM, isPhoton } from "./units";
+import { absorbed, emitted, relativeYield, type Solution, type Standard } from "./yield";
+
+/** An answer with the working behind it. Text can hold `_{}` and `^{}` for sub- and superscripts. */
+export interface Report {
+  results: { name: string; value: string; note?: string }[];
+  steps: string[];
+  /** Reasons to doubt the answer. */
+  cautions: string[];
+  sources: { text: string; url: string }[];
+}
+
+type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind">;
+
+const HC = HC_EV_NM.toFixed(2);
+const CM_PER_EV = 1e7 / HC_EV_NM;
+const round = (v: number, d: number) => Number(v.toFixed(d));
+const minus = (s: string) => s.replaceAll("-", "\u2212");
+const nm = (v: number) => v.toFixed(1);
+const ev = (v: number) => v.toFixed(4);
+const mev = (v: number) => (1000 * v).toFixed(0);
+/** Full width from the rounded crossings, so that a reader who subtracts them gets the same number. */
+const width = (p: Pick<Peak, "low" | "high"> | null, digits: number) => (p?.low !== undefined && p.high !== undefined ? round(p.high, digits) - round(p.low, digits) : undefined);
+
+/** A measured quantity to about four figures, as 8.42 × 10^5 when large or small. */
+export function figure(v: number, digits = 4): string {
+  if (v !== 0 && (Math.abs(v) >= 1e5 || Math.abs(v) < 1e-3)) {
+    const [m, e] = v.toExponential(Math.max(0, digits - 1)).split("e");
+    return minus(`${m} \u00d7 10^{${Number(e)}}`);
+  }
+  return minus(String(Number(v.toPrecision(digits))));
+}
+
+/** A number of decimals that suits an axis. */
+export const position = (v: number, unit: XUnit): string => (unit === "eV" ? v.toFixed(3) : unit === "cm-1" || unit === "raman" ? v.toFixed(0) : v.toFixed(1));
+
+/* ---------- peaks ---------- */
+
+/** Measure a feature on a given axis. The background comes off before emission is rescaled. */
+export function measureOn(whole: Trace, f: Feature, unit: XUnit, background: boolean, scaleEmission = true): Peak | null {
+  if (f.type === "shoulder") return null;
+  const s = usable(whole).trace;
+  const under = background ? flatBackground(s) : 0;
+  const y = under ? s.y.map((v) => v - under) : s.y;
+  const at = isPhoton(s.xUnit) && isPhoton(unit) ? convertX(f.at, s.xUnit, unit) : f.at;
+  return measurePeak(toUnit({ ...s, y }, unit, scaleEmission), at, f.type === "trough" ? -1 : 1);
+}
+
+/**
+ * The same peak in eV. Emission is measured again after rescaling. Anything else is converted from the
+ * rounded nm values, so that a reader who does the division gets the same number.
+ */
+function inEnergy(s: Trace, f: Feature, own: Peak, background: boolean): Pick<Peak, "x" | "low" | "high"> | null {
+  if (!isPhoton(s.xUnit)) return null;
+  if (s.kind === "emission") return measureOn(s, f, "eV", background);
+  const e = (v: number | undefined) => (v === undefined ? undefined : round(HC_EV_NM / round(v, 1), 4));
+  return { x: e(own.x)!, low: e(own.high), high: e(own.low) };
+}
+
+export interface Row {
+  feature: Feature;
+  /** Position and widths on each axis; one axis only for Raman and other traces. */
+  own: { x: number; fwhm?: number };
+  energy?: { x: number; fwhm?: number };
+  height?: number;
+}
+
+export function peakRows(s: Trace, background: boolean): Row[] {
+  return findFeatures(s).flatMap((feature): Row[] => {
+    const photon = isPhoton(s.xUnit);
+    const unit = photon ? "nm" : s.xUnit;
+    if (feature.type === "shoulder") return [{ feature, own: { x: convertX(feature.at, s.xUnit, "nm") }, energy: { x: convertX(feature.at, s.xUnit, "eV") } }];
+    const own = measureOn(s, feature, unit, background);
+    if (!own) return [];
+    const energy = inEnergy(s, feature, own, background);
+    return [{ feature, own: { x: own.x, fwhm: width(own, 1) }, energy: energy ? { x: energy.x, fwhm: width(energy, 4) } : undefined, height: own.height }];
+  });
+}
+
+/**
+ * The feature most people would want: the tallest band, or for absorption the one lowest in energy,
+ * passing over a bump that is tiny beside the next band up, which is usually an impurity or the baseline.
+ */
+export function mainFeature(s: Trace, rows: Row[]): Row | undefined {
+  if (s.kind === "absorption") {
+    const up = [...rows].sort((a, b) => (a.energy?.x ?? 0) - (b.energy?.x ?? 0));
+    return up.find((r, i) => {
+      const next = up[i + 1];
+      return !next || next.feature.height < 6 * r.feature.height || (next.energy?.x ?? 0) - (r.energy?.x ?? 0) > 1;
+    });
+  }
+  return rows.reduce<Row | undefined>((a, b) => (a && Math.abs(a.height ?? 0) >= Math.abs(b.height ?? 0) ? a : b), undefined);
+}
+
+const SHOULDER = "This is a shoulder, not a maximum. It is placed where the second derivative against energy is lowest, so it is less certain than a peak.";
+
+export function peakReport(s: Trace, f: Feature, background: boolean): Report | null {
+  const out: Report = { results: [], steps: [], cautions: [], sources: [] };
+  if (f.type === "shoulder") {
+    const [w, e] = [convertX(f.at, s.xUnit, "nm"), convertX(f.at, s.xUnit, "eV")];
+    out.results.push({ name: "Shoulder", value: `${nm(w)} nm`, note: `${e.toFixed(3)} eV` });
+    out.steps.push(
+      "The trace has no maximum here, so its curvature is used. A parabola is fitted to the readings within 0.06 eV of each point, which gives the second derivative.",
+      `The second derivative is lowest at ${ev(e)} eV, or hc/E = ${HC} / ${ev(e)} = ${nm(w)} nm.`,
+    );
+    out.cautions.push(SHOULDER, ...impossible(s));
+    return out;
+  }
+  const photon = isPhoton(s.xUnit);
+  const unit = photon ? "nm" : s.xUnit;
+  const p = measureOn(s, f, unit, background);
+  if (!p) return null;
+  const u = photon ? "nm" : unit === "raman" ? "cm^{\u22121}" : "";
+  const e = inEnergy(s, f, p, background);
+  const rescaled = s.kind === "emission";
+  const word = f.type === "trough" ? "Lowest" : "Highest";
+
+  out.results.push({ name: f.type === "trough" ? "Trough" : "Peak", value: `${position(p.x, unit)} ${u}`.trim(), note: e ? `${e.x.toFixed(3)} eV` : undefined });
+  if (background) out.steps.push(`A flat background of ${figure(flatBackground(s))}, the mean of the lower end of the trace, is taken off first.`);
+  out.steps.push(`${word} point: a smooth curve through the ${p.fitted} readings around the top puts it at ${position(p.x, unit)} ${u}. ${p.error >= (photon ? 0.05 : 0.5) ? `Their scatter makes that uncertain by about \u00b1${figure(p.error, 1)} ${u}.` : `Readings are ${figure(p.step, 2)} ${u} apart.`}`);
+
+  const half = figure(Number(p.height.toPrecision(4)) / 2, 5);
+  const [low, high] = [p.low, p.high].map((v) => (v === undefined ? undefined : round(v, 1)));
+  if (low !== undefined && high !== undefined) {
+    out.steps.push(`Half of the height is ${figure(p.height)} / 2 = ${half}. The trace crosses it at ${low.toFixed(1)} and ${high.toFixed(1)} ${u}.`);
+    out.steps.push(`Full width at half maximum (FWHM) = ${high.toFixed(1)} \u2212 ${low.toFixed(1)} = ${(high - low).toFixed(1)} ${u}.`);
+    out.results.push({ name: "FWHM", value: `${(high - low).toFixed(1)} ${u}`.trim(), note: width(e, 4) === undefined ? undefined : `${mev(width(e, 4)!)} meV` });
+    if ((high - low) / p.step < 8) out.cautions.push(`There are only about ${Math.round((high - low) / p.step)} readings across the width. Measure with a smaller step for a reliable FWHM.`);
+  } else if (photon && high !== undefined && s.kind === "absorption") {
+    const side = high - round(p.x, 1);
+    const wide = e!.x - e!.low!;
+    out.steps.push(`Half of the height is ${figure(p.height)} / 2 = ${half}. Only the long-wavelength side falls that far, at ${high.toFixed(1)} nm, because the other side runs into stronger absorption.`);
+    out.steps.push(`So only the half width (HWHM) can be read: ${high.toFixed(1)} \u2212 ${nm(p.x)} = ${side.toFixed(1)} nm, or ${ev(e!.x)} \u2212 ${ev(e!.low!)} = ${ev(wide)} eV.`);
+    out.results.push({ name: "Half width (HWHM)", value: `${side.toFixed(1)} nm`, note: `${mev(wide)} meV` });
+  } else {
+    out.steps.push(`The trace doesn't fall to half of the height (${half}) on both sides before it ends or meets a taller band, so no width is given.`);
+  }
+
+  if (e && rescaled) {
+    const wide = width(e, 4);
+    const across = wide === undefined ? "" : ` At half height the width is FWHM = ${ev(e.high!)} \u2212 ${ev(e.low!)} = ${ev(wide)} eV.`;
+    out.steps.push(
+      `For energy, each reading is multiplied by \u03bb^{2}/hc, because one nm covers more energy in the blue than in the red. The rescaled band peaks at ${ev(e.x)} eV.${across}`,
+      `Converting the nm peak directly would give hc/\u03bb = ${HC} / ${nm(p.x)} = ${ev(HC_EV_NM / round(p.x, 1))} eV, which is ${mev(Math.abs(HC_EV_NM / round(p.x, 1) - e.x))} meV away.`,
+    );
+    out.sources.push(MOONEY);
+  } else if (e) {
+    out.steps.push(`Photon energy: E = hc/\u03bb = ${HC} / ${nm(p.x)} = ${ev(e.x)} eV.`);
+    if (width(e, 4) !== undefined) out.steps.push(`Width in energy: the two crossings are at ${ev(e.high!)} and ${ev(e.low!)} eV, so FWHM = ${ev(width(e, 4)!)} eV.`);
+  }
+
+  out.cautions.push(...impossible(s));
+  if (p.flat) out.cautions.push("The top is flat over several readings, so the detector was probably saturated. The true peak is higher and its width is smaller.");
+  if (rescaled && !background) {
+    const left = flatBackground(s) / p.height;
+    if (left > 0.03) out.cautions.push(`The lower end of this trace is at ${Math.round(100 * left)}% of the peak. If that is background and not emission, take it off, or the width comes out too large.`);
+  }
+  return out;
+}
+
+const MOONEY = { text: "Rescaling emission for energy: Mooney and Kambhampati, J. Phys. Chem. Lett. 2013, 4, 3316", url: "https://doi.org/10.1021/jz401508t" };
+
+/** Say so when part of an absorption trace was left out. */
+function impossible(s: Trace): string[] {
+  const { from } = usable(s);
+  return from === undefined ? [] : [`Readings below ${from.toFixed(0)} nm are left out. They jump or are impossible as absorbances, usually because the solvent or sample lets no light through there.`];
+}
+
+/* ---------- Stokes shift ---------- */
+
+export function stokesReport(abs: Trace, fa: Feature, em: Trace, fe: Feature): Report | null {
+  const a = fa.type === "shoulder" ? { x: convertX(fa.at, abs.xUnit, "nm") } : measureOn(abs, fa, "nm", false);
+  const own = measureOn(em, fe, "nm", false);
+  const e = measureOn(em, fe, "eV", false);
+  if (!a || !own || !e) return null;
+  const [wa, we] = [round(a.x, 1), round(own.x, 1)];
+  const [ea, ee] = [round(HC_EV_NM / wa, 4), round(e.x, 4)];
+  const shift = ea - ee;
+  const out: Report = {
+    results: [
+      { name: "Stokes shift", value: minus(`${mev(shift)} meV`), note: minus(`${(shift * CM_PER_EV).toFixed(0)} cm^{\u22121}`) },
+      { name: "In wavelength", value: minus(`${nm(we - wa)} nm`) },
+    ],
+    steps: [
+      `Absorption ${fa.type}: ${nm(a.x)} nm, so E = hc/\u03bb = ${HC} / ${nm(a.x)} = ${ev(ea)} eV.`,
+      `Emission peak: ${nm(own.x)} nm as recorded. After rescaling for energy (each reading \u00d7 \u03bb^{2}/hc) it peaks at ${ev(ee)} eV.`,
+      minus(`Stokes shift = ${ev(ea)} \u2212 ${ev(ee)} = ${ev(shift)} eV = ${mev(shift)} meV.`),
+      minus(`In wavenumbers: ${ev(shift)} eV \u00d7 ${CM_PER_EV.toFixed(1)} cm^{\u22121}/eV = ${(shift * CM_PER_EV).toFixed(0)} cm^{\u22121}.`),
+      minus(`In wavelength: ${nm(own.x)} \u2212 ${nm(a.x)} = ${nm(we - wa)} nm. The same shift in energy covers more nm in the red, so compare samples in meV.`),
+    ],
+    cautions: [],
+    sources: [MOONEY],
+  };
+  if (fa.type === "shoulder") out.cautions.push(SHOULDER);
+  if (shift < 0) out.cautions.push("The emission is higher in energy than the absorption band. Check that the right two bands are chosen.");
+  return out;
+}
+
+/* ---------- Tauc plot ---------- */
+
+export const TAUC_LABEL: Record<Transition, string> = { direct: "(\u03b1h\u03bd)^{2} (a.u.)", indirect: "(\u03b1h\u03bd)^{1/2} (a.u.)" };
+
+/** The first band of an absorption trace, in eV. */
+const firstBand = (s: Trace): Row | undefined => (s.kind === "absorption" ? mainFeature(s, peakRows(s, false)) : undefined);
+
+export const suggestFit = (s: Trace, transition: Transition): [number, number] | null => suggestRange(tauc(s, transition), firstBand(s)?.energy?.x);
+
+export function taucReport(s: Trace, transition: Transition, range: [number, number], useBase: boolean): Report | null {
+  if (!canTauc(s)) return null;
+  const p = tauc(s, transition);
+  const edge = fitEdge(p, range, useBase);
+  if (!edge) return null;
+  const y = TAUC_LABEL[transition].replace(" (a.u.)", "");
+  const signed = (v: number) => (v < 0 ? `\u2212 ${figure(-v, 5)}` : `+ ${figure(v, 5)}`);
+  const percent = s.kind !== "absorption" && isPercent(s) ? ", after dividing the percentages by 100" : "";
+  const start =
+    s.kind === "absorption"
+      ? "Absorbance stands in for \u03b1. The two are proportional, and the scale doesn't change where the line meets zero."
+      : s.kind === "transmittance"
+        ? `A = \u2212log_{10}(T) stands in for \u03b1${percent}.`
+        : `The Kubelka\u2013Munk function F(R) = (1 \u2212 R)^{2} / 2R stands in for \u03b1${percent}.`;
+  const out: Report = {
+    results: [
+      { name: "Band gap", value: `${edge.gap.toFixed(2)} eV`, note: `${transition}, allowed` },
+      { name: "If the range moves by 10%", value: `${edge.spread[0].toFixed(3)} to ${edge.spread[1].toFixed(3)} eV` },
+    ],
+    steps: [
+      `${y} is plotted against photon energy h\u03bd. ${start}`,
+      `A straight line through the ${edge.line.points} readings from ${range[0].toFixed(3)} to ${range[1].toFixed(3)} eV gives ${y} = ${figure(edge.line.slope, 5)} \u00d7 h\u03bd ${signed(edge.line.intercept)}.`,
+    ],
+    cautions: [],
+    sources: [],
+  };
+  if (edge.base) {
+    const b = edge.base;
+    out.steps.push(
+      `A second line through the flat part below the edge, ${b.range[0].toFixed(2)} to ${b.range[1].toFixed(2)} eV, gives ${y} = ${figure(b.line.slope, 5)} \u00d7 h\u03bd ${signed(b.line.intercept)}.`,
+      `The two lines cross at E_{g} = ${edge.gap.toFixed(3)} eV.`,
+    );
+    out.sources.push(MAKULA);
+  } else {
+    out.steps.push(`The line meets zero at E_{g} = ${figure(-edge.line.intercept, 5)} / ${figure(edge.line.slope, 5)} = ${edge.gap.toFixed(3)} eV.`);
+    if (useBase) out.cautions.push("There isn't enough flat trace below the edge to use as a baseline, so the line is taken to zero.");
+  }
+  out.cautions.push(...impossible(s));
+  if (edge.line.points < 8) out.cautions.push(`Only ${edge.line.points} readings are in the range. Fit a longer stretch, or measure with a smaller step.`);
+  if (edge.spread[1] - edge.spread[0] > 0.05) out.cautions.push("The answer depends strongly on which part is fitted. Look for a longer straight stretch, and quote the range you used.");
+  if (!useBase && offset(p, edge, range) > 0.05) {
+    const other = fitEdge(p, range, true);
+    if (other?.base) {
+      out.cautions.push(`There is signal below the edge, often from scattering, which pulls the answer down. Meeting the baseline instead of zero gives ${other.gap.toFixed(2)} eV.`);
+      out.sources.push(MAKULA);
+    }
+  }
+  const first = firstBand(s);
+  if (first?.energy && edge.gap > first.energy.x) {
+    out.cautions.push(`The line meets zero above the first band of this trace, at ${nm(first.own.x)} nm (${first.energy.x.toFixed(2)} eV). Unless that band is an impurity or a fault in the scan, fit the rise just below it instead.`);
+  }
+  if (first?.energy && Math.abs(first.energy.x - edge.gap) < 0.5) {
+    out.cautions.push(`This trace has a band at ${nm(first.own.x)} nm (${first.energy.x.toFixed(2)} eV). A Tauc plot assumes the smooth edge of a bulk semiconductor, so for quantum dots the position of the first band is usually the better number to quote.`);
+  }
+  return out;
+}
+
+const MAKULA = { text: "Using the baseline: Maku\u0142a, Pacia and Macyk, J. Phys. Chem. Lett. 2018, 9, 6814", url: "https://doi.org/10.1021/acs.jpclett.8b02892" };
+
+/* ---------- quantum yield ---------- */
+
+export interface Cuvette {
+  emission: Trace;
+  absorbance: number;
+}
+
+export interface YieldInput {
+  sample: Cuvette[];
+  reference: Cuvette[];
+  /** Excitation wavelength in nm, if given. */
+  excitation?: number;
+  range?: [number, number];
+  background: boolean;
+  n: number;
+  nRef: number;
+  phiRef: number;
+  standard?: Standard;
+}
+
+export const percent = (phi: number): string => `${100 * phi < 9.95 ? (100 * phi).toFixed(1) : (100 * phi).toFixed(0)}%`;
+
+export function yieldReport(o: YieldInput): Report {
+  const out: Report = { results: [], steps: [], cautions: [], sources: [BROUWER] };
+  const at = o.excitation === undefined ? "" : ` at ${figure(o.excitation)} nm`;
+  const solve = (list: Cuvette[], role: string): Solution[] =>
+    list.map(({ emission, absorbance }) => {
+      const i = emitted(emission, o.range, o.background);
+      const f = absorbed(absorbance);
+      out.steps.push(
+        `${role}, ${emission.name}: I = ${figure(i.area, 5)}, the area from ${i.range[0].toFixed(0)} to ${i.range[1].toFixed(0)} nm${o.background ? " above a straight line between its ends" : ""}. ` +
+          `A = ${figure(absorbance)}${at}, so f = 1 \u2212 10^{\u2212${figure(absorbance)}} = ${figure(f, 5)}.`,
+      );
+      if (absorbance > 0.1) out.cautions.push(`${emission.name} has an absorbance of ${figure(absorbance, 2)}. IUPAC advises staying below about 0.1, to avoid inner-filter effects.`);
+      else if (absorbance < 0.01) out.cautions.push(`${emission.name} has an absorbance of only ${figure(absorbance, 2)}. A baseline error of 0.001 would change the answer by ${Math.round(0.1 / absorbance)}%.`);
+      if (i.cut > 0.03) out.cautions.push(`${emission.name} is still at ${Math.round(100 * i.cut)}% of its height at one end of the range. Widen the range if emission is cut off, or take off the background.`);
+      if (o.excitation !== undefined && i.range[0] < o.excitation + 5 && i.range[1] > o.excitation) out.cautions.push(`The range for ${emission.name} starts at ${i.range[0].toFixed(0)} nm, so it may count scattered light from excitation at ${figure(o.excitation)} nm. Start it further above.`);
+      return { name: emission.name, absorbance, area: i.area };
+    });
+
+  out.steps.push("\u03a6 = \u03a6_{r} \u00d7 (I/f) / (I_{r}/f_{r}) \u00d7 n^{2}/n_{r}^{2}. I is the integrated emission, f = 1 \u2212 10^{\u2212A} is the fraction of light absorbed, n is the refractive index of the solvent, and r marks the reference.");
+  const [sample, reference] = [solve(o.sample, "Sample"), solve(o.reference, "Reference")];
+  const y = relativeYield(sample, reference, o.n, o.nRef, o.phiRef);
+  const ratio = (r: string, list: Solution[], v: { slope: number; error?: number }) =>
+    list.length === 1
+      ? `I${r}/f${r} = ${figure(list[0].area, 5)} / ${figure(absorbed(list[0].absorbance), 5)} = ${figure(v.slope)}`
+      : `I${r}/f${r} is the slope of I against f through zero for ${list.length} solutions: ${figure(v.slope)} \u00b1 ${figure(v.error ?? 0, 2)}`;
+  out.steps.push(`${ratio("", sample, y.sample)}. ${ratio("_{r}", reference, y.reference)}.`);
+  out.steps.push(`\u03a6 = ${o.phiRef} \u00d7 (${figure(y.sample.slope)} / ${figure(y.reference.slope)}) \u00d7 (${o.n}^{2} / ${o.nRef}^{2}) = ${figure(y.phi, 3)}.`);
+  if (Math.abs(y.withAbsorbance / y.phi - 1) > 0.02) out.steps.push(`Using A itself in place of f, a common shortcut, would give ${figure(y.withAbsorbance, 3)}. The two agree only when the absorbances are small or equal.`);
+  if (o.standard?.error) out.steps.push(`The value for the reference is itself uncertain by \u00b1${o.standard.error}, which is \u00b1${((100 * o.standard.error) / o.standard.phi).toFixed(1)}% of the answer.`);
+  out.steps.push("This holds if both were measured with the same excitation wavelength, slits and detector settings, and the spectra are corrected for the detector's response.");
+
+  out.results.push({
+    name: "Quantum yield",
+    value: Number.isFinite(y.phi) ? percent(y.phi) : "\u2014",
+    note: y.error !== undefined && y.error > 0 ? `\u00b1${(100 * y.error).toFixed(1)} from the scatter between dilutions` : `${o.standard ? `against ${o.standard.name} in ${o.standard.solvent}` : `against a reference of ${o.phiRef}`}`,
+  });
+  if (y.phi > 1) out.cautions.unshift("The answer is above 100%, so one of the inputs must be wrong.");
+  const s = o.standard;
+  if (s && o.excitation !== undefined && (o.excitation < s.excitation[0] || o.excitation > s.excitation[1])) out.cautions.push(`${s.name} is recommended for excitation from ${s.excitation[0]} to ${s.excitation[1]} nm.`);
+  return out;
+}
+
+const BROUWER = { text: "Equation and reference values: Brouwer, IUPAC Technical Report, Pure Appl. Chem. 2011, 83, 2213", url: "https://doi.org/10.1351/PAC-REP-10-09-31" };
+
+/* ---------- writing a report down ---------- */
+
+/** Plain text for a lab book, with superscripts as ^2 and subscripts run on. */
+export function plainReport(title: string, r: Report): string {
+  const plain = (s: string) => s.replace(/_\{([^{}]*)\}/g, "$1").replace(/\^\{([^{}]*)\}/g, "^$1");
+  return [
+    plain(title),
+    ...r.results.map((v) => plain(`${v.name}: ${v.value}${v.note ? ` (${v.note})` : ""}`)),
+    "",
+    ...r.steps.map((s, i) => `${i + 1}. ${plain(s)}`),
+    ...(r.cautions.length ? ["", ...r.cautions.map((c) => `Check: ${plain(c)}`)] : []),
+    ...(r.sources.length ? ["", ...r.sources.map((s) => `${s.text}. ${s.url}`)] : []),
+  ].join("\n");
+}
+

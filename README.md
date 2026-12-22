@@ -1,10 +1,10 @@
 # Quantaplot
 
-Plot absorption, emission, CD and decay data straight from the instrument's own files, and save a figure at journal size.
+Plot absorption, emission, CD and decay data straight from the instrument's own files, measure peaks, band gaps and quantum yields with the working shown, and save a figure at journal size.
 
 **[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer.
 
-![Quantaplot showing the absorption and emission of a simulated quantum dot](docs/screenshot.png)
+![Quantaplot showing the absorption and emission of a simulated quantum dot, with the peak position, its width and the working below](docs/screenshot.png)
 
 ## What it does
 
@@ -12,6 +12,29 @@ Plot absorption, emission, CD and decay data straight from the instrument's own 
 - **Overlays and normalises.** Scale to the highest point, the area, or one wavelength. Traces in different units are normalised for you, because their raw heights can't be compared.
 - **Switches between nm, eV and cm⁻¹.** Emission is rescaled when the axis becomes energy, so that band areas and peak positions are right ([Mooney and Kambhampati, 2013](https://doi.org/10.1021/jz401508t)). Absorbance is left alone.
 - **Saves at the printed size.** Choose a column width and the text comes out at the point size you set. PNG files carry their resolution, so Word places them at the right size. SVG and CSV are there too.
+
+## What it measures
+
+Every answer comes with its working, written out line by line with your numbers, so you can check it with a calculator or copy it into a lab book.
+
+- **Peaks.** Position, height and full width at half maximum, in nm and in eV. Shoulders are found too, and marked as less certain. Tick a band to write its position on the figure.
+- **Stokes shift.** The gap between an absorption band and an emission band, worked out in energy.
+- **Band gap.** A Tauc plot for direct or indirect transitions, from absorbance, transmittance or reflectance (Kubelka–Munk). Drag across the straight part to fit it. The line can go to zero or to the baseline below the edge ([Makuła, Pacia and Macyk, 2018](https://doi.org/10.1021/acs.jpclett.8b02892)). You also see how far the answer moves if the range does.
+- **Relative quantum yield.** From one solution or a series of dilutions, against one of five reference dyes or your own. The equation and the reference values are from the [IUPAC technical report by Brouwer (2011)](https://doi.org/10.1351/PAC-REP-10-09-31).
+
+It also points out common problems: absorbance above 0.1, emission cut off at the end of the scan, scattered excitation light, a saturated detector, too few readings across a band, or a Tauc plot used on quantum dots.
+
+### How the measurements were checked
+
+| What | Against | Result |
+| --- | --- | --- |
+| Emission peak position | A separate skewed-Gaussian fit in SciPy, 48 clean real spectra | Half agree within 0.1 nm, 95% within 1.1 nm |
+| Emission width (FWHM) | The same fits | All within 1% |
+| Both, on 38 noisy real spectra | The same fits | Half agree within 0.5 nm and 1%. The worst are out by 6 nm and 24% |
+| Relative quantum yield | 84 yields worked out earlier in spreadsheets | 72 match when the spreadsheets' formula is used. In the other 12, a number couldn't be traced to its file |
+| The sums in the working | Done again by a script, on 420 real traces | All 6,941 agree to the last figure shown |
+
+Those spreadsheets used absorbance itself where the exact equation has 1 − 10^−A. Quantaplot uses the exact form, and shows what the shortcut would give when the two differ. Band gaps from Tauc plots have been checked on simulated edges and by eye on real ones, not against published values.
 
 ## Files it opens
 
@@ -38,13 +61,14 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 
 - PerkinElmer fluorescence files don't say plainly whether a scan is emission or excitation. They open as emission; change it in the list if that's wrong, because only emission is rescaled in energy.
 - Some text files don't name their units. The unit is then a guess, and a menu appears beside the trace so you can correct it.
+- The peak list and the Tauc range are suggestions. Look at the plot and choose for yourself.
+- A quantum yield needs both emission spectra measured with the same excitation wavelength, slits and detector settings, and corrected for the detector's response. Quantaplot can't tell whether they were.
 - Write `CuInS_{2}` for a subscript and `cm^{-1}` for a superscript.
 
 ## What's next
 
-1. Peak position, width, Stokes shift, Tauc plots and relative quantum yield, with the working shown.
-2. Lifetime fitting, and g-factors from CD and absorbance.
-3. Chemical structures on the figure.
+1. Lifetime fitting, and g-factors from CD and absorbance.
+2. Chemical structures on the figure.
 
 ## For developers
 

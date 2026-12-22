@@ -1,0 +1,494 @@
+import type { FigureLabel, Series } from "../core/figure";
+import { findFeatures } from "../core/peak";
+import type { Points } from "../core/process";
+import { canTauc, fitEdge, tauc, type Transition } from "../core/tauc";
+import type { Spectrum, XUnit } from "../core/types";
+import { convertX, isPhoton } from "../core/units";
+import { mainFeature, measureOn, peakReport, peakRows, plainReport, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, yieldReport, type Report, type Row } from "../core/working";
+import { SOLVENTS, STANDARDS } from "../core/yield";
+import { valueAt } from "../core/process";
+import { exampleYield } from "../example";
+import { choice, el, rich, segment } from "./dom";
+import type { Trace } from "./trace";
+
+export type Tool = "peaks" | "stokes" | "gap" | "yield";
+
+const TOOLS: [Tool, string][] = [
+  ["peaks", "Peaks"],
+  ["stokes", "Stokes shift"],
+  ["gap", "Band gap"],
+  ["yield", "Quantum yield"],
+];
+
+/** What the panel needs from the page. */
+export interface Host {
+  /** Traces in the group on screen, hidden ones included. */
+  traces(): Trace[];
+  look(t: Trace): { color: string; dash: string };
+  /** Draw the figure again. */
+  redraw(): void;
+  /** A tool was opened or closed. */
+  opened(tool: Tool | null): void;
+  add(spectra: Spectrum[]): void;
+}
+
+interface Dilution {
+  emission?: number;
+  /** An absorption trace, or undefined for a typed value. */
+  absorption?: number;
+  typed: string;
+}
+
+export interface TaucView {
+  series: Series[];
+  yLabel: string;
+  range: [number, number] | null;
+  /** The part of the plot around the edge, to start with. */
+  view?: [number, number];
+}
+
+export function createMeasure(root: HTMLElement, host: Host) {
+  let tool: Tool | null = null;
+  const peaks = { trace: undefined as number | undefined, background: false, at: undefined as number | undefined };
+  const stokes = { abs: undefined as number | undefined, absAt: undefined as number | undefined, em: undefined as number | undefined, emAt: undefined as number | undefined };
+  const gap = { trace: undefined as number | undefined, transition: "direct" as Transition, base: false, range: undefined as [number, number] | undefined, drag: "fit" as "fit" | "zoom" };
+  const qy = {
+    excitation: "",
+    from: "",
+    to: "",
+    background: false,
+    solvent: "",
+    n: "",
+    standard: "",
+    phi: "",
+    nRef: "",
+    sample: [{ typed: "" }] as Dilution[],
+    reference: [{ typed: "" }] as Dilution[],
+  };
+  /** Bands named on the figure: trace id and position in the trace's own unit. */
+  let named: { id: number; at: number }[] = [];
+
+  const byId = (id: number | undefined) => host.traces().find((t) => t.id === id);
+  const photon = () => host.traces().filter((t) => isPhoton(t.xUnit));
+  const emissions = () => photon().filter((t) => t.kind === "emission");
+  const absorptions = () => photon().filter((t) => t.kind === "absorption");
+  /** Keep the chosen trace while it exists; otherwise take a plotted one. */
+  const pick = (id: number | undefined, from: Trace[]) => from.find((t) => t.id === id) ?? from.find((t) => t.visible) ?? from[0];
+  const options = (list: Trace[]): [string, string][] => list.map((t) => [String(t.id), t.name.replace(/[_^]\{([^{}]*)\}/g, "$1")]);
+
+  const buttons = el("div", { className: "segments", id: "tools" });
+  buttons.setAttribute("role", "group");
+  buttons.setAttribute("aria-label", "What to measure");
+  const form = el("div", { className: "form" });
+  const answer = el("div", { id: "answer" });
+  answer.setAttribute("aria-live", "polite");
+  root.append(el("div", { className: "row head" }, el("h2", {}, "Measure"), buttons), form, answer);
+
+  const field = (label: string, control: HTMLElement) => el("label", {}, label, control);
+  const check = (label: string, on: boolean, change: (on: boolean) => void) => {
+    const box = el("input", { type: "checkbox", checked: on, onchange: () => change(box.checked) });
+    return el("label", { className: "check" }, box, ` ${label}`);
+  };
+  /** A number box. Typing refreshes only the answer, so the box keeps its focus. */
+  const number = (value: string, label: string, change: (v: string) => void, placeholder = "") => {
+    const box = el("input", { type: "number", step: "any", value, placeholder });
+    box.setAttribute("aria-label", label);
+    box.oninput = () => {
+      change(box.value);
+      result();
+    };
+    return box;
+  };
+
+  function open(next: Tool | null): void {
+    tool = next === tool ? null : next;
+    host.opened(tool);
+    render();
+    host.redraw();
+  }
+
+  /** Build the panel again, after the traces or a choice changed. */
+  function render(): void {
+    const list = host.traces();
+    named = named.filter((q) => list.some((t) => t.id === q.id));
+    root.hidden = !list.length || list.every((t) => t.xUnit === "ns");
+    if (root.hidden) return;
+    const usable = TOOLS.filter(([t]) => t === "peaks" || photon().length > 0);
+    buttons.replaceChildren(...usable.map(([t, text]) => segment(text, t === tool, () => open(t))));
+    form.replaceChildren();
+    if (tool === "peaks") peaksForm();
+    else if (tool === "stokes") stokesForm();
+    else if (tool === "gap") gapForm();
+    else if (tool === "yield") yieldForm();
+    result();
+  }
+
+  const again = () => {
+    render();
+    host.redraw();
+  };
+
+  /** Fill in the answer below the form. */
+  function result(): void {
+    answer.replaceChildren();
+    if (tool === "peaks") peaksResult();
+    else if (tool === "stokes") stokesResult();
+    else if (tool === "gap") gapResult();
+    else if (tool === "yield") yieldResult();
+  }
+
+  const say = (text: string) => answer.append(el("p", { className: "small" }, text));
+
+  function show(title: string, r: Report): void {
+    const list = el("dl", { className: "results" });
+    for (const v of r.results) {
+      const value = el("dd", {}, el("b", {}, rich(v.value)));
+      if (v.note) value.append(el("span", {}, rich(v.note)));
+      list.append(el("div", {}, el("dt", {}, v.name), value));
+    }
+    const copied = el("span", { className: "small" });
+    copied.setAttribute("role", "status");
+    const copy = el("button", { type: "button", className: "quiet", id: "copy-working" }, "Copy the result and working");
+    copy.onclick = async () => {
+      try {
+        const html = el("div", {}, el("p", {}, el("b", {}, rich(title))), working.cloneNode(true) as HTMLElement);
+        html.firstElementChild!.after(...r.results.map((v) => el("p", {}, rich(`${v.name}: ${v.value}${v.note ? ` (${v.note})` : ""}`))));
+        await navigator.clipboard.write([
+          new ClipboardItem({
+            "text/plain": new Blob([plainReport(title, r)], { type: "text/plain" }),
+            "text/html": new Blob([html.innerHTML], { type: "text/html" }),
+          }),
+        ]);
+        copied.textContent = "Copied.";
+      } catch (e) {
+        copied.textContent = `That didn't work: ${(e as Error).message}`;
+      }
+    };
+    const working = el("div", { className: "working" }, el("ol", {}, ...r.steps.map((s) => el("li", {}, rich(s)))));
+    for (const s of r.sources) working.append(el("p", { className: "small" }, el("a", { href: s.url, target: "_blank", rel: "noreferrer" }, s.text)));
+    answer.append(list, ...r.cautions.map((c) => el("p", { className: "warn" }, rich(c))), el("h3", {}, "Working"), working, el("div", { className: "row" }, copy, copied));
+  }
+
+  /* ---------- peaks ---------- */
+
+  function peaksForm(): void {
+    const t = pick(peaks.trace, host.traces());
+    form.append(
+      field("Trace", choice(options(host.traces()), String(t.id), "Trace to measure", (v) => {
+        peaks.trace = Number(v);
+        peaks.at = undefined;
+        render();
+      })),
+    );
+    if (t.kind !== "cd" && t.kind !== "g") {
+      form.append(check("Take off a flat background", peaks.background, (on) => {
+        peaks.background = on;
+        render();
+      }));
+    }
+  }
+
+  function peaksResult(): void {
+    const t = pick(peaks.trace, host.traces());
+    const background = peaks.background && t.kind !== "cd" && t.kind !== "g";
+    const rows = peakRows(t, background);
+    if (!rows.length) return say("No clear peak was found in this trace.");
+    const chosen = rows.find((r) => r.feature.at === peaks.at) ?? mainFeature(t, rows)!;
+    if (rows.length > 1 || chosen.feature.type !== "shoulder") answer.append(peakTable(t, rows, chosen));
+    const r = peakReport(t, chosen.feature, background);
+    if (r) show(`${t.name}`, r);
+  }
+
+  function peakTable(t: Trace, rows: Row[], chosen: Row): HTMLElement {
+    const ph = isPhoton(t.xUnit);
+    const head = ["", ph ? "nm" : t.xUnit === "raman" ? "cm\u207b\u00b9" : "x", ...(ph ? ["eV", "FWHM, nm", "FWHM, meV"] : ["FWHM"]), "Height", "On the figure"];
+    const body = rows.map((r) => {
+      const where = `${position(r.own.x, ph ? "nm" : t.xUnit)}${ph ? " nm" : ""}`;
+      const radio = el("input", { type: "radio", name: "band", checked: r === chosen });
+      radio.setAttribute("aria-label", `Show the working for ${where}`);
+      radio.onchange = () => {
+        peaks.at = r.feature.at;
+        result();
+        answer.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
+      };
+      const on = named.some((q) => q.id === t.id && q.at === r.feature.at);
+      const box = el("input", { type: "checkbox", checked: on });
+      box.setAttribute("aria-label", `Name ${where} on the figure`);
+      box.onchange = () => {
+        named = named.filter((q) => q.id !== t.id || q.at !== r.feature.at);
+        if (box.checked) named.push({ id: t.id, at: r.feature.at });
+        host.redraw();
+      };
+      const cells = [
+        `${position(r.own.x, ph ? "nm" : t.xUnit)}${r.feature.type === "peak" ? "" : ` (${r.feature.type})`}`,
+        ...(ph ? [r.energy ? r.energy.x.toFixed(3) : "", r.own.fwhm?.toFixed(1) ?? "\u2014", r.energy?.fwhm === undefined ? "\u2014" : (1000 * r.energy.fwhm).toFixed(0)] : [r.own.fwhm?.toFixed(1) ?? "\u2014"]),
+        r.height === undefined ? "\u2014" : Math.abs(r.height) >= 1e5 ? r.height.toExponential(2) : String(Number(r.height.toPrecision(4))),
+      ];
+      return el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box));
+    });
+    return el("div", { className: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", {}, h)))), el("tbody", {}, ...body)));
+  }
+
+  /** Names for the ticked bands, placed on the curves as drawn. */
+  function labels(plotted: { trace: Trace; points: Points }[], unit: XUnit, scaleEmission: boolean): FigureLabel[] {
+    return named.flatMap(({ id, at }): FigureLabel[] => {
+      const p = plotted.find((q) => q.trace.id === id);
+      if (!p) return [];
+      const t = p.trace;
+      const f = findFeatures(t).find((q) => q.at === at);
+      if (!f) return [];
+      const x = measureOn(t, f, unit, false, scaleEmission)?.x ?? (isPhoton(t.xUnit) ? convertX(f.at, t.xUnit, unit) : f.at);
+      const y = valueAt(p.points, x);
+      const name = unit === "eV" ? `${x.toFixed(2)} eV` : unit === "nm" ? `${x.toFixed(0)} nm` : x.toFixed(0);
+      return Number.isFinite(y) ? [{ x, y, text: name, below: f.type === "trough" }] : [];
+    });
+  }
+
+  /* ---------- Stokes shift ---------- */
+
+  const bandOptions = (rows: Row[]): [string, string][] => rows.map((r) => [String(r.feature.at), `${r.own.x.toFixed(1)} nm${r.feature.type === "shoulder" ? " (shoulder)" : ""}`]);
+
+  function stokesForm(): void {
+    const [abs, em] = [absorptions(), emissions()];
+    if (!abs.length || !em.length) return;
+    const [a, e] = [pick(stokes.abs, abs), pick(stokes.em, em)];
+    const [ra, re] = [peakRows(a, false), peakRows(e, false)];
+    form.append(
+      el("div", { className: "fields" }, field("Absorption", choice(options(abs), String(a.id), "Absorption trace", (v) => {
+        stokes.abs = Number(v);
+        stokes.absAt = undefined;
+        render();
+      })),
+      field("Absorption band", choice(bandOptions(ra), String((ra.find((r) => r.feature.at === stokes.absAt) ?? mainFeature(a, ra))?.feature.at), "Absorption band", (v) => {
+        stokes.absAt = Number(v);
+        render();
+      }))),
+      el("div", { className: "fields" }, field("Emission", choice(options(em), String(e.id), "Emission trace", (v) => {
+        stokes.em = Number(v);
+        stokes.emAt = undefined;
+        render();
+      })),
+      field("Emission band", choice(bandOptions(re), String((re.find((r) => r.feature.at === stokes.emAt) ?? mainFeature(e, re))?.feature.at), "Emission band", (v) => {
+        stokes.emAt = Number(v);
+        render();
+      }))),
+    );
+  }
+
+  function stokesResult(): void {
+    const [abs, em] = [absorptions(), emissions()];
+    if (!abs.length || !em.length) return say("This needs one absorption and one emission trace. If you have both, check what each is set to in the list of traces.");
+    const [a, e] = [pick(stokes.abs, abs), pick(stokes.em, em)];
+    const [ra, re] = [peakRows(a, false), peakRows(e, false)];
+    const fa = (ra.find((r) => r.feature.at === stokes.absAt) ?? mainFeature(a, ra))?.feature;
+    const fe = (re.find((r) => r.feature.at === stokes.emAt) ?? mainFeature(e, re))?.feature;
+    if (!fa || !fe) return say(`No clear band was found in ${(fa ? e : a).name}.`);
+    const r = stokesReport(a, fa, e, fe);
+    if (r) show(`${a.name} and ${e.name}`, r);
+  }
+
+  /* ---------- band gap ---------- */
+
+  const gapTraces = () => photon().filter(canTauc);
+
+  function gapRange(t: Trace): [number, number] | null {
+    return gap.range ?? suggestFit(t, gap.transition);
+  }
+
+  function gapForm(): void {
+    const list = gapTraces();
+    if (!list.length) return;
+    const t = pick(gap.trace, list);
+    const range = gapRange(t);
+    const fresh = () => {
+      gap.range = undefined;
+      again();
+    };
+    const end = (i: 0 | 1, label: string) => {
+      const box = el("input", { type: "number", step: "0.01", value: range ? range[i].toFixed(3) : "" });
+      box.setAttribute("aria-label", label);
+      box.onchange = () => {
+        const now: [number, number] = [...(range ?? [0, 0])];
+        now[i] = Number(box.value);
+        if (now[1] > now[0] && now[0] > 0) gap.range = now;
+        again();
+      };
+      return box;
+    };
+    form.append(
+      field("Trace", choice(options(list), String(t.id), "Trace for the Tauc plot", (v) => {
+        gap.trace = Number(v);
+        fresh();
+      })),
+      field("Transition", choice([["direct", "Direct, allowed: (\u03b1h\u03bd)\u00b2"], ["indirect", "Indirect, allowed: (\u03b1h\u03bd)^\u00bd"]], gap.transition, "Kind of transition", (v) => {
+        gap.transition = v as Transition;
+        fresh();
+      })),
+      field("Take the line to", choice([["zero", "Zero"], ["base", "The baseline below the edge"]], gap.base ? "base" : "zero", "Where the line is taken to", (v) => {
+        gap.base = v === "base";
+        again();
+      })),
+      field("Dragging on the plot", choice([["fit", "Sets the range to fit"], ["zoom", "Zooms"]], gap.drag, "What dragging does", (v) => {
+        gap.drag = v as "fit" | "zoom";
+        host.redraw();
+      })),
+      field("Fit from (eV)", end(0, "Fit from, in eV")),
+      field("to (eV)", end(1, "Fit to, in eV")),
+    );
+    if (gap.range) form.append(el("button", { type: "button", className: "quiet", onclick: fresh }, "Suggest a range"));
+  }
+
+  function gapResult(): void {
+    const list = gapTraces();
+    if (!list.length) return say("This needs an absorption, transmittance or reflectance trace.");
+    const t = pick(gap.trace, list);
+    const range = gapRange(t);
+    const r = range && taucReport(t, gap.transition, range, gap.base);
+    if (!r) return say("No straight, rising stretch was found. Drag across the plot, or type a range.");
+    if (!gap.range) say("The range was suggested by the program. Look at the plot, then drag across the part you judge to be straight.");
+    show(`${t.name}, Tauc plot (${gap.transition}, allowed)`, r);
+  }
+
+  /** The Tauc plot, when that tool is open. */
+  function taucView(): TaucView | null {
+    if (tool !== "gap" || !gapTraces().length) return null;
+    const t = pick(gap.trace, gapTraces());
+    const p = tauc(t, gap.transition);
+    const range = gapRange(t);
+    const series: Series[] = [{ label: t.name, ...host.look(t), ...p }];
+    const edge = range && fitEdge(p, range, gap.base);
+    if (edge) {
+      const line = (from: number, to: number, m: number, c: number) => ({ x: Float64Array.of(from, to), y: Float64Array.of(m * from + c, m * to + c) });
+      const over = range[1] + 0.25 * (range[1] - range[0]);
+      series.push({ label: `Fit, E_{g} = ${edge.gap.toFixed(2)} eV`, color: "#191919", dash: "3 2", ...line(edge.gap, over, edge.line.slope, edge.line.intercept) });
+      if (edge.base) series.push({ label: "Baseline", color: "#6b7280", dash: "1 2", ...line(edge.base.range[0], edge.gap, edge.base.line.slope, edge.base.line.intercept) });
+    }
+    const view: [number, number] | undefined = edge && range ? [Math.max(p.x[0], edge.gap - 0.4), Math.min(p.x[p.x.length - 1], range[1] + Math.max(0.35, 0.5 * (range[1] - range[0])))] : undefined;
+    return { series, yLabel: TAUC_LABEL[gap.transition], range, view };
+  }
+
+  /* ---------- quantum yield ---------- */
+
+  function yieldForm(): void {
+    const em = emissions();
+    if (em.length < 2) return;
+    const abs = absorptions();
+    const rows = (list: Dilution[], role: string) =>
+      list.map((d, i) => {
+        const which = list.length > 1 ? `${role} ${i + 1}` : role;
+        const value = el("span", { className: "small" });
+        const source = choice([["", "Type a value"], ...options(abs)], d.absorption === undefined ? "" : String(d.absorption), `Absorbance of ${which}`, (v) => {
+          d.absorption = v ? Number(v) : undefined;
+          render();
+        });
+        const row = el(
+          "div",
+          { className: "dilution" },
+          field("Emission", choice([["", "Choose\u2026"], ...options(em)], byId(d.emission) ? String(d.emission) : "", `Emission of ${which}`, (v) => {
+            d.emission = v ? Number(v) : undefined;
+            result();
+          })),
+          field("Absorbance", source),
+        );
+        if (d.absorption === undefined || !byId(d.absorption)) row.append(field("Value", number(d.typed, `Absorbance value of ${which}`, (v) => (d.typed = v))));
+        else row.append(value);
+        if (list.length > 1) {
+          const remove = el("button", { type: "button", className: "remove", onclick: () => (list.splice(i, 1), render()) }, "\u00d7");
+          remove.setAttribute("aria-label", `Remove ${which}`);
+          row.append(remove);
+        }
+        return row;
+      });
+    const more = (list: Dilution[]) => el("button", { type: "button", className: "quiet", onclick: () => (list.push({ typed: "" }), render()) }, "Add another dilution");
+    const nSample = number(qy.n, "Refractive index of the sample's solvent", (v) => (qy.n = v));
+    const nRef = number(qy.nRef, "Refractive index of the reference's solvent", (v) => (qy.nRef = v));
+    const phi = number(qy.phi, "Quantum yield of the reference", (v) => (qy.phi = v));
+    const solvent = choice([["", "Choose\u2026"], ...SOLVENTS.map(([s]): [string, string] => [s, s])], qy.solvent, "Solvent of the sample", (v) => {
+      qy.solvent = v;
+      nSample.value = qy.n = String(SOLVENTS.find(([s]) => s === v)?.[1] ?? "");
+      result();
+    });
+    const standard = choice([["", "Choose\u2026"], ...STANDARDS.map((s): [string, string] => [s.name, `${s.name} in ${s.solvent}`]), ["other", "Another reference"]], qy.standard, "Reference", (v) => {
+      qy.standard = v;
+      const s = STANDARDS.find((q) => q.name === v);
+      phi.value = qy.phi = s ? String(s.phi) : "";
+      nRef.value = qy.nRef = s ? String(s.n) : "";
+      result();
+    });
+    form.append(
+      el(
+        "div",
+        { className: "fields" },
+        field("Excitation (nm)", number(qy.excitation, "Excitation wavelength in nm", (v) => (qy.excitation = v))),
+        field("Integrate from (nm)", number(qy.from, "Integrate from, in nm", (v) => (qy.from = v), "start")),
+        field("to (nm)", number(qy.to, "Integrate to, in nm", (v) => (qy.to = v), "end")),
+        check("Take off a straight line between the ends of the range", qy.background, (on) => {
+          qy.background = on;
+          result();
+        }),
+      ),
+      el("fieldset", {}, el("legend", {}, "Sample"), el("div", { className: "fields" }, field("Solvent", solvent), field("Refractive index", nSample)), ...rows(qy.sample, "sample"), more(qy.sample)),
+      el("fieldset", {}, el("legend", {}, "Reference"), el("div", { className: "fields" }, field("Reference", standard), field("Its quantum yield", phi), field("Refractive index", nRef)), ...rows(qy.reference, "reference"), more(qy.reference)),
+    );
+  }
+
+  function yieldResult(): void {
+    if (emissions().length < 2) {
+      say("This needs an emission trace of your sample and one of a reference dye, with the absorbance of both at the excitation wavelength.");
+      const b = el("button", { type: "button", id: "example-yield" }, "Try simulated data");
+      b.onclick = () => {
+        const first = Math.max(0, ...host.traces().map((t) => t.id));
+        host.add(exampleYield());
+        const [a, e, ar, er] = host.traces().filter((t) => t.id > first).map((t) => t.id);
+        Object.assign(qy, { excitation: "480", solvent: "Toluene", n: "1.4969", standard: "Rhodamine 6G", phi: "0.95", nRef: "1.3614", sample: [{ emission: e, absorption: a, typed: "" }], reference: [{ emission: er, absorption: ar, typed: "" }] });
+        render();
+      };
+      answer.append(b);
+      return;
+    }
+    const n = (v: string) => (v.trim() === "" ? undefined : Number(v));
+    const excitation = n(qy.excitation);
+    const missing: string[] = [];
+    const solve = (list: Dilution[], role: string) =>
+      list.map((d) => {
+        const emission = byId(d.emission);
+        const abs = byId(d.absorption);
+        const absorbance = abs ? (excitation === undefined ? undefined : valueAt(abs, isPhoton(abs.xUnit) ? convertX(excitation, "nm", abs.xUnit) : excitation)) : n(d.typed);
+        if (!emission) missing.push(`an emission trace for the ${role}`);
+        if (abs && excitation === undefined) missing.push("the excitation wavelength");
+        else if (abs && !Number.isFinite(absorbance)) missing.push(`an excitation wavelength that ${abs.name} covers`);
+        else if (!(absorbance! > 0)) missing.push(`an absorbance above zero for the ${role}`);
+        return { emission: emission!, absorbance: absorbance! };
+      });
+    const [sample, reference] = [solve(qy.sample, "sample"), solve(qy.reference, "reference")];
+    if (!(n(qy.n)! > 0)) missing.push("the sample's solvent");
+    if (!(n(qy.phi)! > 0)) missing.push("the reference and its quantum yield");
+    else if (!(n(qy.nRef)! > 0)) missing.push("the refractive index of the reference's solvent");
+    if (missing.length) return say(`Still needed: ${[...new Set(missing)].join("; ")}.`);
+    const [from, to] = [n(qy.from) ?? -Infinity, n(qy.to) ?? Infinity];
+    const standard = STANDARDS.find((s) => s.name === qy.standard && s.phi === n(qy.phi));
+    const r = yieldReport({ sample, reference, excitation, range: to > from ? [from, to] : undefined, background: qy.background, n: n(qy.n)!, nRef: n(qy.nRef)!, phiRef: n(qy.phi)!, standard });
+    show(`Relative quantum yield of ${sample[0].emission.name}`, r);
+  }
+
+  return {
+    render,
+    labels,
+    taucView,
+    tool: () => tool,
+    dragFits: () => tool === "gap" && gap.drag === "fit",
+    close: () => tool && open(tool),
+    /** Fit a range that was dragged across the plot. */
+    dragged(range: [number, number]): void {
+      gap.range = range;
+      again();
+    },
+    reset(): void {
+      named = [];
+      gap.range = undefined;
+      qy.sample = [{ typed: "" }];
+      qy.reference = [{ typed: "" }];
+      if (tool) open(tool);
+    },
+  };
+}

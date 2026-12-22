@@ -8,19 +8,13 @@ import type { Kind, Spectrum, XUnit } from "../core/types";
 import { convertX, family, isPhoton, X_LABEL } from "../core/units";
 import { example } from "../example";
 import { readFile } from "../readers";
+import { choice, segment } from "./dom";
+import { createMeasure } from "./measure";
+import type { Trace } from "./trace";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => $<HTMLInputElement>(id);
 const select = (id: string) => $<HTMLSelectElement>(id);
-
-interface Trace extends Spectrum {
-  id: number;
-  visible: boolean;
-  /** Position in the palette, given when first plotted and kept when others are hidden or removed. */
-  slot?: number;
-  /** A colour the user picked. */
-  color?: string;
-}
 
 let traces: Trace[] = [];
 let nextId = 1;
@@ -40,6 +34,40 @@ const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b
 
 const inGroup = () => traces.filter((t) => family(t.xUnit) === group);
 const shown = () => inGroup().filter((t) => t.visible);
+
+/** The settings of the ordinary figure, kept while the Tauc plot takes its place. */
+let kept: { unit: XUnit; range?: [number, number]; log: boolean; xlabel: string; ylabel: string } | null = null;
+
+function restore(): void {
+  if (!kept) return;
+  ({ unit, range } = kept);
+  input("log").checked = kept.log;
+  input("xlabel").value = kept.xlabel;
+  input("ylabel").value = kept.ylabel;
+  kept = null;
+}
+
+const measure = createMeasure($("measure"), {
+  traces: inGroup,
+  look: (t) => look(t as Trace),
+  redraw: () => {
+    controls();
+    draw();
+  },
+  opened: (tool) => {
+    if (tool === "gap" && !kept) {
+      kept = { unit, range, log: input("log").checked, xlabel: input("xlabel").value, ylabel: input("ylabel").value };
+      unit = "eV";
+      range = undefined;
+      input("log").checked = false;
+      input("xlabel").value = input("ylabel").value = "";
+    } else if (tool !== "gap") restore();
+  },
+  add: (spectra) => {
+    add(spectra);
+    update();
+  },
+});
 
 /* ---------- opening files ---------- */
 
@@ -101,6 +129,7 @@ function look(t: Trace): { color: string; dash: string } {
 }
 
 function setGroup(g: string): void {
+  measure.close();
   group = g;
   range = undefined;
   const first = inGroup()[0];
@@ -109,11 +138,13 @@ function setGroup(g: string): void {
 }
 
 function build(): { series: Series[]; options: FigureOptions; failed: string[] } {
-  const list = shown();
-  const points = list.map((t) => toUnit(t, unit, input("jacobian").checked));
+  const gap = measure.taucView();
+  const list = gap ? [] : shown();
+  const scaled = input("jacobian").checked;
+  const points = list.map((t) => toUnit(t, unit, scaled));
   const at = input("at").value === "" ? undefined : Number(input("at").value);
   const failed: string[] = [];
-  const series = list.map((t, i): Series => {
+  const series = gap?.series ?? list.map((t, i): Series => {
     const by = normaliser(points[i], t.kind, normalise, range, at);
     if (by === null) failed.push(t.name);
     return { label: t.name, ...look(t), ...divide(points[i], by ?? 1) };
@@ -126,15 +157,16 @@ function build(): { series: Series[]; options: FigureOptions; failed: string[] }
     fontPt: Number(input("font").value) || 8,
     linePt: Number(input("line").value) || 1,
     xLabel: input("xlabel").value || X_LABEL[unit],
-    yLabel: input("ylabel").value || yLabel(kinds, normalise),
+    yLabel: input("ylabel").value || gap?.yLabel || yLabel(kinds, normalise),
     xUnit: unit,
-    xRange: range,
+    xRange: range ?? gap?.view,
     // infrared and other wavenumber spectra run from high to low by convention
     xReverse: unit === "cm-1",
     yLog: input("log").checked,
     legend: select("legend").value as LegendPlace,
-    strip: input("strip").checked,
+    strip: input("strip").checked && !gap,
     background: true,
+    labels: gap ? [] : measure.labels(list.map((trace, i) => ({ trace, points: series[i] })), unit, scaled),
   };
   return { series, options, failed };
 }
@@ -154,8 +186,19 @@ function draw(): void {
   drawn = series;
   $("figure").innerHTML = svg; // every piece of text in it is escaped by renderFigure
 
+  const gap = measure.taucView();
+  $("hint").textContent = gap && measure.dragFits() ? "Drag across the straight part of the edge to fit it. Double-click to see the whole plot." : "Drag across the figure to zoom. Double-click to see everything.";
+  const fit = $("fit");
+  fit.hidden = !gap?.range;
+  if (gap?.range) {
+    // in percent, so that it stays put when the window is resized
+    const g = r.geometry;
+    const [a, b] = gap.range.map((v) => Math.min(Math.max(g.px(v), g.left), g.right));
+    Object.assign(fit.style, { left: `${(100 * a) / g.width}%`, width: `${(100 * (b - a)) / g.width}%`, top: `${(100 * g.top) / g.height}%`, height: `${(100 * (g.bottom - g.top)) / g.height}%` });
+  }
+
   const note = $("note");
-  const kinds = shown().map((t) => t.kind);
+  const kinds = gap ? [] : shown().map((t) => t.kind);
   const messages: string[] = [];
   if (!series.length) messages.push("Every trace is hidden. Tick one in the list to plot it.");
   if (failed.length) messages.push(`Not normalised, because there is no positive signal to divide by there: ${failed.join(", ")}.`);
@@ -169,7 +212,7 @@ function draw(): void {
   input("x0").value = range ? tidyNumber(range[0]) : "";
   input("x1").value = range ? tidyNumber(range[1]) : "";
   input("xlabel").placeholder = X_LABEL[unit];
-  input("ylabel").placeholder = yLabel(kinds, normalise);
+  input("ylabel").placeholder = gap?.yLabel ?? yLabel(kinds, normalise);
 }
 
 const tidyNumber = (v: number) => String(Number(v.toPrecision(5)));
@@ -181,6 +224,7 @@ function update(): void {
   list();
   tabs();
   controls();
+  measure.render();
   draw();
 }
 
@@ -221,6 +265,7 @@ function list(): void {
         t.name = name.value;
         draw();
       };
+      name.onchange = () => measure.render();
 
       const remove = document.createElement("button");
       remove.type = "button";
@@ -263,23 +308,6 @@ function list(): void {
   );
 }
 
-function choice(options: [string, string][], value: string, label: string, change: (v: string) => void): HTMLSelectElement {
-  const s = document.createElement("select");
-  s.append(...options.map(([v, text]) => new Option(text, v, false, v === value)));
-  s.setAttribute("aria-label", label);
-  s.onchange = () => change(s.value);
-  return s;
-}
-
-function segment(text: string, on: boolean, click: () => void): HTMLButtonElement {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.textContent = text;
-  b.setAttribute("aria-pressed", String(on));
-  b.onclick = click;
-  return b;
-}
-
 function tabs(): void {
   const groups = [...new Set(traces.map((t) => family(t.xUnit)))];
   $("tabs").hidden = groups.length < 2;
@@ -294,9 +322,11 @@ function tabs(): void {
 }
 
 function controls(): void {
+  const gap = measure.taucView() !== null;
   const photon = isPhoton(unit);
-  $("f-unit").hidden = !photon;
-  $("l-strip").hidden = !photon;
+  $("f-unit").hidden = !photon || gap;
+  $("l-norm").hidden = gap;
+  $("l-strip").hidden = !photon || gap;
   if (photon) {
     $("unit").replaceChildren(
       ...(["nm", "eV", "cm-1"] as const).map((u) =>
@@ -313,7 +343,7 @@ function controls(): void {
   }
   $("l-jacobian").hidden = !shown().some((t) => t.kind === "emission" && t.xUnit !== unit);
   select("norm").value = normalise;
-  $("l-at").hidden = normalise !== "at";
+  $("l-at").hidden = normalise !== "at" || gap;
   $("at-label").textContent = `Position (${UNIT_NAME[unit]})`;
 }
 
@@ -397,8 +427,14 @@ paper.addEventListener("pointerup", (e) => {
   dragFrom = null;
   $("band").hidden = true;
   if (Math.abs(a - b) * scale() < 6) return;
-  range = [geometry.toX(a), geometry.toX(b)].sort((p, q) => p - q) as [number, number];
+  const dragged = [geometry.toX(a), geometry.toX(b)].sort((p, q) => p - q) as [number, number];
   leave();
+  if (measure.dragFits()) {
+    range ??= geometry.xRange; // keep the view still while the fit changes
+    measure.dragged(dragged);
+    return;
+  }
+  range = dragged;
   draw();
 });
 paper.addEventListener("pointercancel", () => {
@@ -407,7 +443,8 @@ paper.addEventListener("pointercancel", () => {
 });
 paper.addEventListener("pointerleave", () => dragFrom === null && leave());
 paper.addEventListener("dblclick", () => {
-  range = undefined;
+  const gap = measure.taucView();
+  range = gap && !range ? [gap.series[0].x[0], gap.series[0].x[gap.series[0].x.length - 1]] : undefined;
   draw();
 });
 paper.addEventListener("keydown", (e) => {
@@ -524,6 +561,7 @@ $("example").addEventListener("click", () => {
   update();
 });
 $("clear").addEventListener("click", () => {
+  measure.reset();
   traces = [];
   range = undefined;
   normalise = "none";

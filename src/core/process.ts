@@ -83,3 +83,29 @@ export function normaliser(p: Points, kind: Kind, mode: Normalise, range?: [numb
 export function divide(p: Points, by: number): Points {
   return by === 1 ? p : { x: p.x, y: p.y.map((v) => v / by) };
 }
+
+/**
+ * The part of an absorption trace that can be real. Where the solvent or sample lets no light through,
+ * instruments write values such as 10 or -5, or jump. Going from long wavelength to short, everything
+ * from the first such reading on is left out. `from` is the wavelength it was cut at.
+ */
+export function usable<T extends Pick<Spectrum, "x" | "y" | "xUnit" | "kind">>(s: T): { trace: T; from?: number } {
+  if (s.kind !== "absorption" || !isPhoton(s.xUnit)) return { trace: s };
+  const n = s.x.length;
+  const red = s.xUnit === "nm" ? n - 1 : 0;
+  const step = red ? -1 : 1;
+  let [lo, hi] = [Infinity, -Infinity];
+  for (let i = red, k = 0; k < n; i += step, k++) {
+    const v = s.y[i];
+    const jump = k > 0 && Math.abs(v - s.y[i - step]) > 0.1 && Math.abs(v - s.y[i - step]) > 0.3 * Math.max(hi - lo, Math.abs(v - s.y[i - step]) / 2);
+    if (v > 5 || v < -0.25 || jump) {
+      // the few readings beside a jump are usually already wrong
+      const [a, b] = red ? [i + 4, n] : [0, i - 3];
+      if (b - a < 7) return { trace: s };
+      return { trace: { ...s, x: s.x.subarray(a, b), y: s.y.subarray(a, b) }, from: convertX(s.x[red ? a : b - 1], s.xUnit, "nm") };
+    }
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+  }
+  return { trace: s };
+}

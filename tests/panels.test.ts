@@ -28,13 +28,13 @@ describe("panels", () => {
 
   it("have frames that line up, however wide their numbers are", () => {
     const f = renderPanels([panel(1), panel(1), panel(12345), panel(0.001)], layout);
-    const [a, b, c, d] = f.panels.map((p) => p.geometry);
+    const [a, b, c, d] = f.panels.map((p) => p!.geometry);
     expect(a.left).toBeCloseTo(c.left, 6);
     expect(b.left).toBeCloseTo(d.left, 6);
     expect(a.right).toBeCloseTo(c.right, 6);
     expect([a.top, a.bottom]).toEqual([b.top, b.bottom]);
     // on its own, the first needs less space
-    expect(renderPanels([panel(1)], layout).panels[0].geometry.left).toBeLessThan(a.left);
+    expect(renderPanels([panel(1)], layout).panels[0]!.geometry.left).toBeLessThan(a.left);
   });
 
   it("share a document without sharing ids", () => {

@@ -1,7 +1,7 @@
 {
   "name": "quantaplot",
-  "version": "0.7.1",
-  "description": "Plot and measure absorption, emission, infrared and other spectra in the browser, straight from the instrument's own files",
+  "version": "0.8.0",
+  "description": "Plot and measure spectra and electron micrographs in the browser, straight from the instrument's own files",
   "license": "MIT",
   "private": true,
   "type": "module",

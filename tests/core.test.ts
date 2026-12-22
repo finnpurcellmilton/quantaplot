@@ -61,6 +61,10 @@ it("chooses round ticks", () => {
   expect(ticks(350, 800, 5)).toMatchObject({ major: [400, 500, 600, 700, 800], decimals: 0 });
   expect(ticks(0, 1.06, 6)).toMatchObject({ major: [0, 0.2, 0.4, 0.6, 0.8, 1], decimals: 1 });
   expect(ticks(0, 0.1, 4)).toMatchObject({ major: [0, 0.025, 0.05, 0.075, 0.1], decimals: 3 });
+  // things that are counted have no halves
+  expect(ticks(0, 18, 8)).toMatchObject({ major: [0, 2.5, 5, 7.5, 10, 12.5, 15, 17.5] });
+  expect(ticks(0, 18, 8, true)).toMatchObject({ major: [0, 5, 10, 15], decimals: 0 });
+  expect(ticks(0, 3, 7, true)).toMatchObject({ major: [0, 1, 2, 3], minor: [], decimals: 0 });
 });
 
 describe("the figure", () => {

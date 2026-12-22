@@ -31,7 +31,7 @@ const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 
 /** Ask which traces of a project or workbook to plot. Resolves with none when the user cancels. */
 export async function chooseTraces(file: string, { sets }: Collection): Promise<Spectrum[]> {
-  const chosen = new Set<Offer>();
+  const chosen = new Set(sets.flatMap((s) => s.offers.filter((o) => o.first)));
   const read = new Map<Offer, Spectrum>();
   const get = (o: Offer) => read.get(o) ?? read.set(o, o.read()).get(o)!;
   let open: OfferSet = sets[0];
@@ -80,7 +80,7 @@ export async function chooseTraces(file: string, { sets }: Collection): Promise<
           else chosen.delete(o);
           tell();
         };
-        const row = el("li", {}, el("label", { className: "check" }, box, el("span", {}, rich(o.name))), el("span", { className: "small" }, `${o.points} points, ${o.detail}`));
+        const row = el("li", {}, el("label", { className: "check" }, box, el("span", {}, rich(o.name))), el("span", { className: "small" }, [`${o.points} points`, o.detail].filter(Boolean).join(", ")));
         const look = (on: Offer | null) => () => {
           over = on;
           draw();

@@ -30,6 +30,8 @@ export interface Host {
 export interface View {
   series: Series[];
   yLabel: string;
+  /** Where the horizontal axis isn't one of those that traces have. */
+  xLabel?: string;
   /** The part being fitted, marked on the plot. */
   range?: [number, number] | null;
   /** The part to show at first. */

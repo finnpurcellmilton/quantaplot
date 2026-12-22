@@ -1,14 +1,19 @@
+import type { Micrograph, Shot } from "../core/micrograph";
 import { ReadError, type Spectrum } from "../core/types";
 import { isWork } from "../core/work";
 import { isCdx, isCdxml, readChemDraw, type Drawing } from "./chemdraw";
 import { isCompound, openCompound } from "./compound";
 import { canReadJascoFlat, readJascoFlat } from "./jasco";
+import { isDm, readDm } from "./dm";
 import { canReadMattson, readMattson } from "./mattson";
+import { isMrc, readMrc } from "./mrc";
 import { readWithOpenReadout, type Engine } from "./openreadout";
 import { isOrigin, readOrigin } from "./origin";
+import { isEmi, isSer, readEmi, readSer } from "./ser";
 import type { Collection } from "./sets";
 import { cellOf, offersIn } from "./table";
 import { decode, looksLikeText, readText } from "./text";
+import { isTiff, readSidecar, readTiff } from "./tiff";
 import { readOldWorkbook } from "./xls";
 import { readWorkbook } from "./xlsx";
 import { isZip, openZip } from "./zip";
@@ -17,7 +22,10 @@ import { isZip, openZip } from "./zip";
 const STRUCTURED = /^\s*##\s*TITLE\s*=|^PE\s.*\bPEDS\b/i;
 
 /** What a file turned out to hold. */
-export type Opened = { traces: Spectrum[] } | { collection: Collection } | { drawing: Drawing } | { work: string };
+export type Opened = { traces: Spectrum[] } | { collection: Collection } | { drawing: Drawing } | { work: string } | { pictures: Micrograph[] } | { about: About };
+
+/** What a file says about a picture that is kept in another one with the same name. */
+export type About = Partial<Pick<Micrograph, "pixel" | "unit">> & { recorded: Shot };
 
 /** Up to this many traces are plotted at once. With more, the user is asked which. */
 const FEW = 8;
@@ -34,17 +42,34 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     const streams = openCompound(bytes);
     if (streams.has("Workbook") || streams.has("Book") || streams.has("EncryptedPackage")) return few(readOldWorkbook(bytes, name));
   }
+  if (isDm(bytes)) return { pictures: [readDm(bytes, name)] };
+  if (isTiff(bytes)) return { pictures: [await readTiff(bytes, name)] };
+  if (isMrc(bytes)) return { pictures: [readMrc(bytes, name)] };
+  if (isSer(bytes)) {
+    const s = readSer(bytes, name);
+    return "picture" in s ? { pictures: [s.picture] } : few(s.spectra);
+  }
+  if (isEmi(bytes)) {
+    const recorded = readEmi(bytes);
+    if (recorded) return { about: { recorded } };
+    throw new ReadError("This .emi file holds only settings. The picture or spectrum is in the .ser file of the same name.");
+  }
   if (isCdx(bytes)) return { drawing: readChemDraw(bytes) };
   if (looksLikeText(bytes)) {
     const top = decode(bytes.subarray(0, 4000));
     if (isCdxml(top)) return { drawing: readChemDraw(bytes) };
     if (isWork(top)) return { work: decode(bytes) };
+    const beside = readSidecar(decode(bytes));
+    if (beside) return { about: beside };
   }
   return { traces: await readFile(bytes, name, engine) };
 }
 
 function few(c: Collection): Opened {
-  return c.sets.length === 1 && c.sets[0].offers.length <= FEW ? { traces: c.sets[0].offers.map((o) => o.read()) } : { collection: c };
+  const offers = c.sets[0].offers;
+  if (c.sets.length > 1 || offers.length > FEW) return { collection: c };
+  const some = offers.some((o) => o.first);
+  return { traces: offers.map((o) => (some && !o.first ? { ...o.read(), hidden: true } : o.read())) };
 }
 
 /** Cells copied from a spreadsheet, or any other text with columns of numbers. */

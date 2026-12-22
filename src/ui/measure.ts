@@ -5,18 +5,20 @@ import type { Points } from "../core/process";
 import { canTauc, fitEdge, tauc, type Transition } from "../core/tauc";
 import type { Kind, XUnit } from "../core/types";
 import { convertX, family, isInfrared, isPhoton } from "../core/units";
-import { mainFeature, measureOn, peakReport, peakRows, plainReport, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, yieldReport, type Report, type Row, type Written, type YieldInput } from "../core/working";
+import { mainFeature, measureOn, peakReport, peakRows, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, yieldReport, type Report, type Row, type Written, type YieldInput } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
 import { valueAt } from "../core/process";
 import { exampleYield } from "../example";
-import { choice, el, rich, segment, table } from "./dom";
+import { choice, el, segment, table } from "./dom";
 import { bandTool } from "./bandfit";
+import { elementsTool } from "./elements";
 import { gTool } from "./gfactor";
 import { lifetimeTool } from "./lifetime";
+import { reportBlock } from "./report";
 import { taken, type Host, type Parts, type Remember, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 
-export type Tool = "peaks" | "bands" | "stokes" | "gap" | "yield" | "g" | "life";
+export type Tool = "peaks" | "bands" | "stokes" | "gap" | "yield" | "g" | "life" | "elements";
 
 const TOOLS: [Tool, string][] = [
   ["peaks", "Peaks"],
@@ -26,10 +28,11 @@ const TOOLS: [Tool, string][] = [
   ["yield", "Quantum yield"],
   ["g", "g-factor"],
   ["life", "Lifetime"],
+  ["elements", "Elements"],
 ];
 
 /** The tools that are kept in files of their own. */
-type Own = "bands" | "g" | "life";
+type Own = "bands" | "g" | "life" | "elements";
 
 interface Dilution {
   emission?: number;
@@ -116,7 +119,8 @@ export function createMeasure(root: HTMLElement, host: Host) {
     root.hidden = !list.length;
     if (root.hidden) return;
     const time = list.some((t) => family(t.xUnit) === "ns");
-    const usable = TOOLS.filter(([t]) => (time ? t === "life" : t === "peaks" || t === "bands" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
+    const xrays = list.some((t) => t.xUnit === "keV");
+    const usable = TOOLS.filter(([t]) => (xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
     buttons.replaceChildren(...usable.map(([t, text]) => segment(text, t === tool, () => open(t))));
     form.replaceChildren();
     if (tool === "peaks") peaksForm();
@@ -152,39 +156,13 @@ export function createMeasure(root: HTMLElement, host: Host) {
   const say = (text: string) => answer.append(el("p", { className: "small" }, text));
 
   /** The plot itself shows this measurement, so its text has to describe it. */
-  const plotted = () => tool === "gap" || other() !== null;
+  const plotted = () => tool === "gap" || (tool !== "elements" && other() !== null);
 
   function show(title: string, r: Report, m: Remember): void {
     current = m;
     if (tool) m.made = { tool, group: host.group(), state: structuredClone(stateOf(tool, m.traces)) };
     if (kept.has(m.key)) kept.set(m.key, m);
-    const list = el("dl", { className: "results" });
-    for (const v of r.results) {
-      const value = el("dd", {}, el("b", {}, rich(v.value)));
-      if (v.note) value.append(el("span", {}, rich(v.note)));
-      list.append(el("div", {}, el("dt", {}, rich(v.name)), value));
-    }
-    const copied = el("span", { className: "small" });
-    copied.setAttribute("role", "status");
-    const copy = el("button", { type: "button", className: "quiet", id: "copy-working" }, "Copy the result and working");
-    copy.onclick = async () => {
-      try {
-        const html = el("div", {}, el("p", {}, el("b", {}, rich(title))), working.cloneNode(true) as HTMLElement);
-        html.firstElementChild!.after(...r.results.map((v) => el("p", {}, rich(`${v.name}: ${v.value}${v.note ? ` (${v.note})` : ""}`))));
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            "text/plain": new Blob([plainReport(title, r)], { type: "text/plain" }),
-            "text/html": new Blob([html.innerHTML], { type: "text/html" }),
-          }),
-        ]);
-        copied.textContent = "Copied.";
-      } catch (e) {
-        copied.textContent = `That didn't work: ${(e as Error).message}`;
-      }
-    };
-    const working = el("div", { className: "working" }, el("ol", {}, ...r.steps.map((s) => el("li", {}, rich(s)))));
-    for (const s of r.sources) working.append(el("p", { className: "small" }, el("a", { href: s.url, target: "_blank", rel: "noreferrer" }, s.text)));
-    answer.append(list, ...r.cautions.map((c) => el("p", { className: "warn" }, rich(c))), el("h3", {}, "Working"), working, el("div", { className: "row" }, copy, plotted() ? "" : keep(m), copied));
+    answer.append(...reportBlock(title, r, plotted() ? "" : keep(m)));
   }
 
   /** Adds a measurement to the methods text, or takes it out. */
@@ -329,6 +307,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
 
   /** Names for the ticked bands, placed on the curves as drawn. */
   function labels(plotted: { trace: Trace; as: Kind; points: Points }[], unit: XUnit, scaleEmission: boolean): FigureLabel[] {
+    if (unit === "keV") return elements.labels(plotted);
     return named.flatMap(({ id, at }): FigureLabel[] => {
       const of = plotted.findIndex((q) => q.trace.id === id);
       const p = plotted[of];
@@ -580,7 +559,8 @@ export function createMeasure(root: HTMLElement, host: Host) {
   }
 
   const parts: Parts = { host, form, answer, field, check, number, pick, options, say, show, again };
-  const own: Record<Own, ToolPanel> = { bands: bandTool(parts), g: gTool(parts), life: lifetimeTool(parts) };
+  const elements = elementsTool(parts);
+  const own: Record<Own, ToolPanel> = { bands: bandTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements };
   const isOwn = (t: Tool | null): t is Own => t !== null && t in own;
   const other = () => (isOwn(tool) ? own[tool] : null);
 

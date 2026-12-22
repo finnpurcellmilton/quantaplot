@@ -1,0 +1,193 @@
+import { textWidth, writing, type Box, type FigureOptions } from "./figure";
+import { barLength, lengthText, type Rect, type ScaleUnit } from "./micrograph";
+
+/* Draws a micrograph as a panel of a figure: the picture, a scale bar, and what was measured on it. Lengths are in points. */
+
+export type Corner = "br" | "bl" | "tr" | "tl";
+
+export interface Bar {
+  /** In nm or 1/nm. Left out, a round length that suits the picture is taken. */
+  length?: number;
+  at: Corner;
+  /** Write the length over it. */
+  text: boolean;
+  /** White on dark parts and black on bright ones, or on a box of the other colour. */
+  color: "white" | "black" | "box";
+}
+
+/** Something drawn over the picture, in pixels of the picture. */
+export type Mark =
+  | { shape: "outline"; points: number[]; color?: string; dash?: boolean }
+  | { shape: "line"; from: [number, number]; to: [number, number]; text?: string; ends?: boolean; color?: string; dash?: boolean; wide?: number }
+  | { shape: "circle"; at: [number, number]; r: number; color?: string; dash?: boolean; text?: string; /** Where on the circle its name stands, in degrees, if there is space. */ angle?: number }
+  | { shape: "cross"; at: [number, number]; color?: string };
+
+export interface Plate {
+  /** The part of the picture that is shown. It has the shape of the frame. */
+  crop: Rect;
+  /** The pixels of that part as a data URL. Left out where they are drawn behind the figure. */
+  href?: string;
+  /** Side of a pixel. */
+  pixel?: number;
+  unit: ScaleUnit;
+  bar?: Bar;
+  marks: Mark[];
+  /** A second picture in a corner, such as the Fourier transform. */
+  inset?: { href?: string; at: Corner; size: number; marks: Mark[]; crop: Rect; pixel?: number; unit: ScaleUnit; bar: boolean };
+  /** For somebody who can't see it. */
+  title: string;
+}
+
+export interface PlateGeometry {
+  width: number;
+  height: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  crop: Rect;
+  inset?: Box;
+}
+
+const PT_PER_CM = 72 / 2.54;
+const YELLOW = "#ffd23f";
+const r2 = (v: number) => String(Math.round(v * 100) / 100);
+
+/** Where the picture goes in its panel. Alone, it fills the figure. */
+export function plateFrame(o: Pick<FigureOptions, "widthCm" | "heightCm" | "fontPt" | "letter">): { width: number; height: number; left: number; right: number; top: number; bottom: number } {
+  const [width, height] = [o.widthCm * PT_PER_CM, o.heightCm * PT_PER_CM];
+  // the letter stands above the picture, on the same line as those of plots
+  return o.letter === undefined ? { width, height, left: 0, right: width, top: 0, bottom: height } : { width, height, left: o.fontPt * 0.4, right: width - o.fontPt * 0.4, top: o.fontPt * 1.9, bottom: height - o.fontPt * 0.4 };
+}
+
+type PlateOptions = Pick<FigureOptions, "widthCm" | "heightCm" | "fontPt" | "linePt" | "letter" | "id">;
+
+export function renderPlate(p: Plate, o: PlateOptions): { body: string; geometry: PlateGeometry } {
+  const g = plateFrame(o);
+  const [w, h] = [g.right - g.left, g.bottom - g.top];
+  const out: string[] = [];
+  const id = o.id ?? "";
+  out.push(`<defs><clipPath id="${id}plate"><rect x="${r2(g.left)}" y="${r2(g.top)}" width="${r2(w)}" height="${r2(h)}"/></clipPath></defs>`);
+  if (p.href) out.push(image(p.href, g.left, g.top, w, h));
+  out.push(`<g clip-path="url(#${id}plate)">`, marks(p.marks, p.crop, { x: g.left, y: g.top, width: w, height: h }, o), `</g>`);
+
+  let inset: Box | undefined;
+  if (p.inset) {
+    const side = Math.min(w, h) * p.inset.size;
+    const gap = o.fontPt * 0.5;
+    inset = { x: p.inset.at[1] === "r" ? g.right - gap - side : g.left + gap, y: p.inset.at[0] === "b" ? g.bottom - gap - side : g.top + gap, width: side, height: side };
+    const b = inset;
+    out.push(`<defs><clipPath id="${id}inset"><rect x="${r2(b.x)}" y="${r2(b.y)}" width="${r2(side)}" height="${r2(side)}"/></clipPath></defs>`);
+    if (p.inset.href) out.push(image(p.inset.href, b.x, b.y, side, side));
+    out.push(`<g clip-path="url(#${id}inset)">`, marks(p.inset.marks, p.inset.crop, b, { ...o, fontPt: o.fontPt * 0.85 }), `</g>`);
+    out.push(`<rect x="${r2(b.x)}" y="${r2(b.y)}" width="${r2(side)}" height="${r2(side)}" fill="none" stroke="#ffffff" stroke-width="${r2(Math.max(0.5, o.fontPt / 14))}"/>`);
+    if (p.inset.bar && p.inset.pixel) out.push(scaleBar({ at: "bl", text: true, color: "white" }, p.inset.crop, p.inset.pixel, p.inset.unit, { left: b.x, right: b.x + side, top: b.y, bottom: b.y + side }, o.fontPt * 0.8));
+  }
+  if (p.bar && p.pixel) out.push(scaleBar(p.bar, p.crop, p.pixel, p.unit, g, o.fontPt, inset && p.inset!.at === p.bar.at ? inset : undefined));
+  if (o.letter) out.push(`<text x="${r2(o.fontPt * 0.4)}" y="${r2(o.fontPt * 1.15)}" font-size="${r2(o.fontPt * 1.15)}" font-weight="bold">${writing(o.letter, o.fontPt)}</text>`);
+  return { body: out.join(""), geometry: { ...g, crop: p.crop, inset } };
+}
+
+const image = (href: string, x: number, y: number, w: number, h: number): string => `<image x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="${r2(h)}" preserveAspectRatio="none" href="${href}"/>`;
+
+function scaleBar(bar: Bar, crop: Rect, pixel: number, unit: ScaleUnit, g: { left: number; right: number; top: number; bottom: number }, f: number, beside?: Box): string {
+  const across = crop.width * pixel;
+  const length = bar.length && bar.length > 0 ? bar.length : barLength(across);
+  const w = ((g.right - g.left) * length) / across;
+  const thick = Math.max(1.2, f * 0.28);
+  const gap = f * 0.75;
+  const text = lengthText(length, unit);
+  const tw = bar.text ? textWidth(text) * f : 0;
+  const block = Math.max(w, tw);
+  const tall = thick + (bar.text ? f * 1.12 : 0);
+  let x = bar.at[1] === "r" ? g.right - gap - block : g.left + gap;
+  // next to a picture in the same corner, not on it
+  if (beside) x += bar.at[1] === "r" ? beside.x - g.right : beside.x + beside.width - g.left;
+  const y = bar.at[0] === "b" ? g.bottom - gap - tall : g.top + gap;
+  const ink = bar.color === "white" ? "#ffffff" : "#000000";
+  const pad = f * 0.35;
+  return [
+    bar.color === "box" ? `<rect x="${r2(x - pad)}" y="${r2(y - pad * 0.6)}" width="${r2(block + 2 * pad)}" height="${r2(tall + 1.4 * pad)}" fill="#ffffff"/>` : "",
+    bar.text ? `<text x="${r2(x + block / 2)}" y="${r2(y + f * 0.8)}" text-anchor="middle" font-size="${r2(f)}" fill="${ink}">${writing(text, f)}</text>` : "",
+    `<rect class="scale" x="${r2(x + (block - w) / 2)}" y="${r2(y + tall - thick)}" width="${r2(w)}" height="${r2(thick)}" fill="${ink}"/>`,
+  ].join("");
+}
+
+function marks(list: Mark[], crop: Rect, b: Box, o: PlateOptions): string {
+  const [kx, ky] = [b.width / crop.width, b.height / crop.height];
+  const at = ([x, y]: [number, number]): [number, number] => [b.x + (x - crop.x) * kx, b.y + (y - crop.y) * ky];
+  const line = Math.max(0.5, o.linePt * 0.8);
+  const small = o.fontPt * 0.88;
+  const dash = (on?: boolean) => (on ? ` stroke-dasharray="${r2(line * 3)} ${r2(line * 2.5)}"` : "");
+  const label = (x: number, y: number, text: string, color: string, anchor = "middle") => {
+    const a = `x="${r2(x)}" y="${r2(y)}" text-anchor="${anchor}" font-size="${r2(small)}"`;
+    // a dark rim keeps the letters readable on any grey
+    return `<text ${a} stroke="#000000" stroke-width="${r2(small * 0.22)}" stroke-linejoin="round" stroke-opacity="0.75">${writing(text, small)}</text><text ${a} fill="${color}">${writing(text, small)}</text>`;
+  };
+  // hundreds of outlines of one colour go into one path
+  const paths = new Map<string, string>();
+  const add = (color: string, dashed: boolean | undefined, d: string) => {
+    const key = `stroke="${color}"${dash(dashed)}`;
+    paths.set(key, (paths.get(key) ?? "") + d);
+  };
+  const over: string[] = [];
+  /** Where names already stand, and the circles that they shouldn't cover. */
+  const taken: Box[] = list.flatMap((m): Box[] => {
+    if (m.shape !== "circle" || m.r * kx > small * 1.5) return [];
+    const [[x, y], r] = [at(m.at), m.r * kx];
+    return [{ x: x - r, y: y - r, width: 2 * r, height: 2 * r }];
+  });
+  for (const m of list) {
+    const color = m.color ?? YELLOW;
+    if (m.shape === "outline") {
+      let d = "";
+      for (let i = 0; i < m.points.length; i += 2) {
+        const [x, y] = at([m.points[i], m.points[i + 1]]);
+        d += `${i ? "L" : "M"}${r2(x)} ${r2(y)}`;
+      }
+      add(color, m.dash, `${d}Z`);
+    } else if (m.shape === "line") {
+      const [[x1, y1], [x2, y2]] = [at(m.from), at(m.to)];
+      const l = Math.hypot(x2 - x1, y2 - y1) || 1;
+      const [nx, ny] = [-(y2 - y1) / l, (x2 - x1) / l];
+      let d = `M${r2(x1)} ${r2(y1)}L${r2(x2)} ${r2(y2)}`;
+      if (m.ends) for (const [x, y] of [[x1, y1], [x2, y2]]) d += `M${r2(x - nx * small * 0.3)} ${r2(y - ny * small * 0.3)}L${r2(x + nx * small * 0.3)} ${r2(y + ny * small * 0.3)}`;
+      if (m.wide) {
+        // the strip that is averaged
+        const half = (m.wide * kx) / 2;
+        d += `M${r2(x1 + nx * half)} ${r2(y1 + ny * half)}L${r2(x2 + nx * half)} ${r2(y2 + ny * half)}M${r2(x1 - nx * half)} ${r2(y1 - ny * half)}L${r2(x2 - nx * half)} ${r2(y2 - ny * half)}`;
+      }
+      add(color, m.dash, d);
+      if (m.text) {
+        // on the upper side of the line, clear of it by half the width of the text where the line is steep
+        const up = ny < 0 || (ny === 0 && nx > 0) ? 1 : -1;
+        const off = small * 0.35 + (Math.abs(nx) * textWidth(m.text) * small) / 2 + (Math.abs(ny) * small) / 2;
+        over.push(label((x1 + x2) / 2 + nx * up * off, (y1 + y2) / 2 + ny * up * off + small * 0.35, m.text, color));
+      }
+    } else if (m.shape === "circle") {
+      const [x, y] = at(m.at);
+      const r = m.r * kx;
+      add(color, m.dash, `M${r2(x - r)} ${r2(y)}a${r2(r)} ${r2(r)} 0 1 0 ${r2(2 * r)} 0a${r2(r)} ${r2(r)} 0 1 0 ${r2(-2 * r)} 0Z`);
+      if (m.text) {
+        const w = textWidth(m.text) * small;
+        const first = m.angle ?? 90;
+        const spots = [first, 90, 270, 0, 180, 60, 120, 240, 300].map((degrees) => {
+          const a = (degrees * Math.PI) / 180;
+          const far = r + small * 0.55 + (Math.abs(Math.cos(a)) * w) / 2;
+          const [cx, cy] = [x + far * Math.cos(a), y - far * Math.sin(a)];
+          const box = { x: cx - w / 2, y: cy - small * 0.45, width: w, height: small * 0.9 };
+          const outside = box.x < b.x || box.y < b.y || box.x + w > b.x + b.width || box.y + box.height > b.y + b.height;
+          return { cx, cy, box, hits: (outside ? 2 : 0) + taken.filter((t) => t.x < box.x + box.width && t.x + t.width > box.x && t.y < box.y + box.height && t.y + t.height > box.y).length };
+        });
+        const best = spots.reduce((p, q) => (q.hits < p.hits ? q : p));
+        taken.push(best.box);
+        over.push(label(best.cx, best.cy + small * 0.35, m.text, color));
+      }
+    } else {
+      const [x, y] = at(m.at);
+      const s = small * 0.55;
+      add(color, false, `M${r2(x - s)} ${r2(y)}H${r2(x + s)}M${r2(x)} ${r2(y - s)}V${r2(y + s)}`);
+    }
+  }
+  return `${[...paths].map(([key, d]) => `<path d="${d}" fill="none" ${key} stroke-width="${r2(line)}" stroke-linejoin="round"/>`).join("")}${over.join("")}`;
+}

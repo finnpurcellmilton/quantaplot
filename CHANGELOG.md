@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.0 (22 December 2026)
+
+Electron micrographs and EDX spectra.
+
+- Opens TEM, STEM and SEM pictures with their scale: Gatan `.dm3` and `.dm4`, TIA `.ser`, MRC, and TIFF from most microscopes. For PNG and JPEG pictures, draw along the printed scale bar.
+- Micrographs get a scale bar, brightness, contrast and gamma, can be zoomed, and go beside spectra as panels of one figure. PNG, SVG, the Word file and saved work hold them.
+- "Particles" finds, outlines and measures particles, with a histogram of their sizes over one picture or several. Outlines can be added and removed by hand.
+- "Distances" and "Line profile" measure along lines, and find the spacing of fringes.
+- "Lattice" measures spacings and angles in a Fourier transform or a diffraction pattern, and compares them with 65 crystals or your own cell.
+- "Scale" corrects the size of a pixel.
+- EDX spectra from `.ser`, `.msa` and text files are plotted in keV, and "Elements" names the lines on the figure.
+- The caption and methods text describe all of these.
+- The example has two simulated micrographs and an EDX spectrum.
+
 ## 0.7.1 (22 December 2026)
 
 - Fixed: the caption of a fit with a single band spoke of several.

@@ -3,6 +3,8 @@ import { KIND_NAME } from "./labels";
 import { tidyPrep, type Member, type Prep } from "./prepare";
 import type { Points } from "./process";
 import type { Trace } from "./trace";
+import type { Picture } from "./microscopy";
+import { pictureOf, type PackedPicture } from "./pack";
 
 /*
  * Saved work: a text file in JSON that holds the traces themselves and everything set on the page. The numbers are
@@ -37,10 +39,12 @@ export interface Plot {
   structures: StoredStructure[];
   /** Read back by the tools that wrote it. */
   measure?: unknown;
+  micrograph?: unknown;
 }
 
 export interface Work extends Plot {
   traces: Trace[];
+  pictures: Picture[];
   /** The panels of the figure, if it has several. The settings above are then those of the one that was on screen. */
   panels?: (Plot & { wide: boolean; visible: number[] })[];
   /** Which one that was, and whether all were shown together. */
@@ -52,22 +56,26 @@ export interface Work extends Plot {
 
 export const isWork = (top: string): boolean => /^\ufeff?\s*\{\s*"app"\s*:\s*"quantaplot"/.test(top);
 
-export function writeWork(w: Work, version: string): string {
-  const { traces, ...rest } = w;
+/** Work as it comes out of a file, with its pictures still packed. */
+export type StoredWork = Omit<Work, "pictures"> & { pictures: PackedPicture[] };
+
+export function writeWork(w: StoredWork, version: string): string {
+  const { traces, pictures, ...rest } = w;
   const head = { app: APP, format: FORMAT, version, about: "Work saved from Quantaplot, https://finnpurcellmilton.github.io/quantaplot/. Open it there to go on with it. The traces are listed under \"traces\", with their numbers under \"x\" and \"y\"." };
   // one trace to a line, which keeps the rest easy to read
   const lines = traces.map((t) => JSON.stringify(t, (_, v) => (v instanceof Float64Array ? Array.from(v) : v)));
-  return `${JSON.stringify({ ...head, ...rest }, null, 1).replace(/\n\}$/, "")},\n "traces": [\n${lines.join(",\n")}\n ]\n}\n`;
+  const more = pictures.length ? `,\n "pictures": [\n${pictures.map((p) => JSON.stringify(p)).join(",\n")}\n ]` : "";
+  return `${JSON.stringify({ ...head, ...rest }, null, 1).replace(/\n\}$/, "")},\n "traces": [\n${lines.join(",\n")}\n ]${more}\n}\n`;
 }
 
-const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "other"];
+const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "keV", "other"];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, other = ""): string => (typeof v === "string" ? v : other);
 const unitFrom = (v: unknown): XUnit => (UNITS.includes(v as XUnit) ? (v as XUnit) : "other");
 const pairFrom = (v: unknown): [number, number] | undefined => (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) && v[0] < v[1] ? [v[0], v[1]] : undefined);
 
 /** Read saved work back. Somebody may have edited the file, so nothing in it is taken on trust. */
-export function readWork(source: string): Work {
+export function readWork(source: string): StoredWork {
   let raw: unknown;
   try {
     raw = JSON.parse(source.replace(/^\ufeff/, ""));
@@ -79,6 +87,7 @@ export function readWork(source: string): Work {
   const panels = Array.isArray(raw.panels) ? raw.panels.filter(isObject) : [];
   return {
     traces: raw.traces.filter(isObject).map(traceFrom),
+    pictures: (Array.isArray(raw.pictures) ? raw.pictures.filter(isObject) : []).map(pictureOf),
     ...plotFrom(raw),
     ...(panels.length > 1 && {
       panels: panels.map((p) => ({ ...plotFrom(p), wide: p.wide === true, visible: (Array.isArray(p.visible) ? p.visible : []).filter((v) => Number.isInteger(v)) })),
@@ -110,6 +119,7 @@ function plotFrom(raw: Record<string, unknown>): Plot {
       at: Object.fromEntries(Object.entries(isObject(s.at) ? s.at : {}).filter((e): e is [string, [number, number]] => Array.isArray(e[1]) && e[1].length === 2 && e[1].every(Number.isFinite))),
     })),
     measure: raw.measure,
+    micrograph: raw.micrograph,
   };
 }
 

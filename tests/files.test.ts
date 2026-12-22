@@ -1,6 +1,6 @@
 import * as OCL from "openchemlib";
 import { describe, expect, it } from "vitest";
-import { readWork, writeWork, type Work } from "../src/core/work";
+import { readWork, writeWork, type StoredWork } from "../src/core/work";
 import { openFile, readPasted, type Opened } from "../src/readers";
 import { readChemDraw } from "../src/readers/chemdraw";
 import { parseMolecule, toStructure } from "../src/readers/molecule";
@@ -210,7 +210,8 @@ describe("ChemDraw", () => {
 });
 
 describe("saved work", () => {
-  const work: Work = {
+  const work: StoredWork = {
+    pictures: [],
     traces: [{ id: 4, name: "Dots_{1}", source: "a.csv", kind: "emission", x: Float64Array.of(400, 500.1, 600), y: Float64Array.of(0.1, NaN, -1e-9), xUnit: "nm", yUnit: "", warnings: ["careful"], visible: true, slot: 2, color: "#aa00ff", recorded: { instrument: "JASCO V-770", scans: 4 } }],
     controls: { log: true, font: "9" },
     view: { group: "photon", unit: "eV", range: [2, 3], normalise: "max", normaliseChosen: true },
@@ -232,7 +233,7 @@ describe("saved work", () => {
     const { x } = work.traces[0];
     const blank = { id: 9, name: "water", kind: "emission" as const, yUnit: "", times: 0.5, x, y: Float64Array.of(1, 1, 1) };
     const panel = (group: string, visible: number[], wide: boolean) => ({ controls: { log: false }, view: { ...work.view, group, aside: undefined }, structures: [], measure: undefined, visible, wide });
-    const more: Work = {
+    const more: StoredWork = {
       ...work,
       traces: [
         { ...work.traces[0], y: Float64Array.of(0, 1, 2), raw: { x, y: Float64Array.of(1, 2, 3) }, prep: { blank, level: [400, 450], times: 2, smooth: 5, keep: [400, 600] } },
@@ -249,7 +250,7 @@ describe("saved work", () => {
   });
 
   it("falls back to the recorded readings, and to one panel, when the rest is damaged", () => {
-    const prepared: Work = { ...work, traces: [{ ...work.traces[0], y: Float64Array.of(2, 4, 6), raw: { x: work.traces[0].x, y: Float64Array.of(1, 2, 3) }, prep: { times: 2 } }], panels: [{ ...work, wide: false, visible: [4] }, { ...work, wide: true, visible: [4] }], active: 1 };
+    const prepared: StoredWork = { ...work, traces: [{ ...work.traces[0], y: Float64Array.of(2, 4, 6), raw: { x: work.traces[0].x, y: Float64Array.of(1, 2, 3) }, prep: { times: 2 } }], panels: [{ ...work, wide: false, visible: [4] }, { ...work, wide: true, visible: [4] }], active: 1 };
     const change = (f: (w: ReturnType<typeof JSON.parse>) => void) => {
       const w = JSON.parse(writeWork(prepared, "0.7.0"));
       f(w);

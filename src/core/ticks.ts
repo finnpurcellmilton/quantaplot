@@ -1,13 +1,13 @@
-/** Round tick values covering a range, and the decimals needed to print them. */
-export function ticks(lo: number, hi: number, target: number): { major: number[]; minor: number[]; decimals: number; step: number } {
+/** Round tick values covering a range, and the decimals needed to print them. `counted` things have no halves. */
+export function ticks(lo: number, hi: number, target: number, counted = false): { major: number[]; minor: number[]; decimals: number; step: number } {
   const span = hi - lo;
   if (!(span > 0)) return { major: [lo], minor: [], decimals: 0, step: 1 };
-  const raw = span / Math.max(1, target);
+  const raw = Math.max(span / Math.max(1, target), counted ? 1 : 0);
   const mag = 10 ** Math.floor(Math.log10(raw));
-  const m = [1, 2, 2.5, 5, 10].find((k) => k * mag >= raw * 0.999) ?? 10;
+  const m = [1, 2, 2.5, 5, 10].find((k) => k * mag >= raw * 0.999 && !(counted && (k * mag) % 1)) ?? 10;
   const step = m * mag;
   const decimals = Math.max(0, -Math.floor(Math.log10(step) + 1e-9) + (m === 2.5 ? 1 : 0));
-  const sub = m === 2 ? 4 : 5;
+  const sub = counted && step < 10 ? step : m === 2 ? 4 : 5;
   const major: number[] = [];
   const minor: number[] = [];
   const small = step / sub;

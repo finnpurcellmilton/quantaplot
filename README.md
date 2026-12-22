@@ -1,6 +1,6 @@
 # Quantaplot
 
-Plot absorption, emission, infrared (FTIR), CD and decay data straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes and g-factors with the working shown, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together.
+Plot absorption, emission, infrared (FTIR), CD, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, particle sizes and lattice spacings with the working shown, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together.
 
 **[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer.
 
@@ -15,6 +15,7 @@ Plot absorption, emission, infrared (FTIR), CD and decay data straight from the 
 - **Plots infrared the usual way.** Wavenumbers run from high to low, in absorbance or in % transmittance, whichever way each file was saved. It can take off the baseline, and move traces apart so that a series of samples can be compared.
 - **Prepares the data.** Subtract a blank, set the baseline to zero, correct for a dilution, average repeats, smooth, or cut the range. The recorded readings are kept, so any step can be changed or undone, and each one goes into the methods text. Smoothing is by [Savitzky and Golay's method (1964)](https://doi.org/10.1021/ac60214a047).
 - **Puts several plots in one figure.** Finish a plot, press "+ Add a panel" and make the next one beside it. Each panel keeps its own traces, axes, measurements and structures. The frames line up, the panels are lettered, and the caption and methods cover them all.
+- **Puts micrographs in figures.** TEM, STEM and SEM pictures open with the scale that is in the file, and get a scale bar. For a PNG or a scan, draw along the bar that is printed on it. Change the brightness and contrast, zoom to a part, and put pictures, histograms and spectra side by side as panels.
 - **Saves at the printed size.** Choose a column width and the text comes out at the point size you set. PNG files carry their resolution, so Word places them at the right size. SVG and CSV are there too.
 - **Saves your work.** One file holds the figure with its traces, settings, measurements, structures and text. Open it later and go on where you stopped, or give it to somebody else.
 - **Puts chemical structures on the figure.** Open a ChemDraw or `.mol` file, paste SMILES, draw the molecule, or start from a common dye or ligand. It goes where it covers no data, and you can drag it somewhere else. Bonds and letters keep the ACS proportions that ChemDraw uses.
@@ -25,6 +26,8 @@ Plot absorption, emission, infrared (FTIR), CD and decay data straight from the 
 ![Choosing traces from a made-up Origin project: its graphs and sheets on the left, the traces of one graph with a preview on the right](docs/origin.png)
 
 ![A page in Word with a figure that has a chemical structure on it, a numbered caption, the results, the methods and a reference](docs/word.png)
+
+![A figure of four panels from simulated data: a micrograph of quantum dots with outlines and a scale bar, the histogram of their diameters, one dot at high resolution with its Fourier transform, and an EDX spectrum with the elements named](docs/micrographs.png)
 
 ## What it measures
 
@@ -38,6 +41,15 @@ Every answer comes with its working, written out line by line with your numbers,
 - **Relative quantum yield.** From one solution or a series of dilutions, against one of five reference dyes or your own. The equation and the reference values are from the [IUPAC technical report by Brouwer (2011)](https://doi.org/10.1351/PAC-REP-10-09-31).
 - **Lifetimes.** One, two or three exponentials, fitted to photon counts by maximum likelihood ([Laurence and Chromy, 2010](https://doi.org/10.1038/nmeth0510-338)), with the instrument response if you recorded it. All three fits are shown side by side, and the program suggests the fewest lifetimes that describe the data. You get both average lifetimes, told apart, and the radiative and non-radiative rates if you type in a quantum yield. The fit and its residuals go on the figure. A whole series of decays can be fitted at once.
 - **g-factors.** From a CD trace in mdeg and an absorbance trace, at every wavelength. Solvent scans and a baseline offset can be taken off first. Readings where the absorbance is too low, or the detector voltage is 700 V or more, are left out ([JASCO's advice](https://jascoinc.com/learning-center/best-practices/circular-dichroism-tips-tricks/)).
+
+And from electron micrographs and EDX spectra:
+
+- **Particle sizes.** It finds the particles, cuts touching ones apart, and outlines each. Click to remove a wrong one or add one that was missed. You get the mean and standard deviation, the median, and a histogram with a normal or log-normal curve, from one picture or several together. Length and width are there for rods.
+- **Distances and line profiles.** Draw a line to measure along it, or to plot the brightness. If there are fringes, you get their spacing.
+- **Lattice spacings.** From the Fourier transform of a high-resolution picture or from a diffraction pattern, as spots or as rings, with the angles between spots. They are compared with 65 crystals from the [Crystallography Open Database](https://www.crystallography.net) and the literature, or with a cell that you type in, and the planes are named on the figure.
+- **Elements.** Peaks in an EDX spectrum are compared with the [X-ray lines of the elements (Elam, Ravel and Sieber, 2002)](https://doi.org/10.1016/S0969-806X(01)00227-4). Tick the elements that you expect, and their lines are named on the figure.
+
+![A simulated dot at high resolution: the spots of its Fourier transform with their spacings, and the crystals that fit them](docs/lattice.png)
 
 ![A simulated CD spectrum fitted with four overlapping bands, with the residuals underneath and the fits with one to five bands listed below](docs/bands.png)
 
@@ -65,6 +77,10 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | Lifetimes, tail fits | 12 fits by HORIBA's DAS6 software of real decays, over the same range | 17 of 18 lifetimes agree within 1.3%. The other differs by 10%, where this program's fit is slightly closer to the data |
 | Lifetimes, two or three with an instrument response or from the tail | 7 full DAS6 reports | In 5, all 14 lifetimes agree within their error bars. The settings of the other 2 couldn't be matched |
 | Lifetimes and their error bars | 240 simulated decays with known lifetimes and an instrument response | Averages are within 0.5% of the truth, and the error bars match the real scatter |
+| Particle sizes | 150 simulated micrographs with 34,093 particles, 12 to 80 pixels across, flat or round, some touching, with noise and blur | 92% found, and 1.5% extra that weren't there. The mean diameter of a picture is typically 1% out. For particles more than 24 pixels across, 95% of the means are within 3%. For smaller ones they can be 10 to 15% out, and a note says so |
+| Lattice spacings from spots | 240 simulated high-resolution pictures of the 65 crystals | Half of the 1,269 spacings are within 0.03% of the truth, and 95% within 0.2%. Eleven spots weren't real. The right crystal is in the list of six in 237, and first in 194 |
+| Spacings from rings | 150 simulated diffraction patterns, most with a beam stop | 95% are within 0.3%. The right crystal is in the list of six in 135, and first in 87 |
+| Spacings from rings, real patterns | A separate calculation in Python, on 2 patterns | All 6 agree within 0.3% |
 | Formulas and molar masses of structures | PubChem, for the 13 molecules in the list | All agree |
 | The page for Word | Pasted into, and opened in, Word for Windows | The figure keeps its size and Word numbers the caption. Other word processors haven't been tried |
 | The sums in the working | Done again by a script, on 420 real spectra, 117 CD files, 11 decays, 332 infrared spectra and 301 spectra with fitted bands | All 22,144 agree to the last figure shown |
@@ -90,13 +106,18 @@ Without an instrument response, only the tail can be fitted. The lifetimes come 
 | Excel `.xlsx`, `.xlsm` | Quantaplot | 170 real `.xlsx` workbooks. The 862,387 cells agree with openpyxl. `.xlsm` is the same format, but no real one was tried |
 | Excel 97 to 2003 `.xls` | Quantaplot | 73 real workbooks. The 1,940,680 cells agree with xlrd |
 | CSV and text with columns of numbers, or cells pasted from a spreadsheet | Quantaplot | Automated tests |
+| Gatan DigitalMicrograph `.dm3`, `.dm4` | Quantaplot | 172 real pictures. Every pixel and every scale agrees with RosettaSciIO |
+| TIA (FEI) `.ser`, with the settings from the `.emi` beside it | Quantaplot | 27 real pictures agree with RosettaSciIO in the same way. 13 files of EDX spectra open |
+| TIFF pictures | Quantaplot | 170 real ones agree with tifffile. The scale is read from Zeiss, Tescan, Olympus, AMT and ImageJ files, tried on 135 real ones; 72 of those could be compared with RosettaSciIO, and agree. For FEI/Thermo, Gatan and OME files, and the `.txt` files that Hitachi and JEOL microscopes save beside a picture, it was only tried with made-up ones |
+| MRC `.mrc`, EMSA `.msa` spectra | Quantaplot | Only tried with made-up ones |
+| PNG, JPEG, BMP, GIF, WebP | The browser | Automated tests. They have no scale, so draw along the printed bar |
 | ChemDraw `.cdx`, `.cdxml` | Quantaplot | 104 real files with 160 molecules. The 133 without typed labels have the same atoms and bonds as in RDKit. The other 27 are drawn with their labels as they stand |
 | Molecules as `.mol`, `.sdf` (the first one) or SMILES | OpenChemLib | Automated tests |
 | JCAMP-DX, Shimadzu, Bruker OPUS, Thermo OMNIC, Renishaw, GRAMS `.spc`, other JASCO `.jws` | OpenReadout | By OpenReadout; not tested here on real files beyond JCAMP-DX. For infrared, `.spa` and OPUS files were only tried with made-up ones |
 
 "Match" means the same number of points, with every value within 1 part in 100,000 of the tallest.
 
-Edinburgh Instruments `.fs` files and Excel `.xlsb` workbooks don't open yet. Export the first as CSV or text, and save the second as `.xlsx`.
+Edinburgh Instruments `.fs` files, Excel `.xlsb` workbooks and Velox `.emd` files don't open yet. Export the first as CSV or text, save the second as `.xlsx`, and export the third as TIFF.
 
 If a file doesn't open or looks wrong, please [open an issue](https://github.com/finnpurcellmilton/quantaplot/issues). A sample file helps, as long as you are free to share it publicly.
 
@@ -109,6 +130,13 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - PerkinElmer fluorescence files don't say plainly whether a scan is emission or excitation. They open as emission; change it in the list if that's wrong, because only emission is rescaled in energy.
 - From an Origin project you get the numbers, the names and which traces belong together. Colours, fonts, fitted curves drawn as functions, and matrices stay behind. Projects from versions after 2019 haven't been tried.
 - In a workbook, X is the column that Excel's own chart uses, or else the first column of a table. Put a heading over each column and it becomes the name of the trace.
+- The scale in a microscope's files is often a few percent off, and always in the same direction. Check it with a known lattice or grating before you compare sizes with those of others.
+- The rim of a round particle is thin and faint, so where its edge is depends on its shape. Quantaplot reads the shape from how the edges fade. In small or blurred pictures it can't, and says how uncertain that makes the sizes. If you know whether the particles are round or flat, choose it.
+- Piles and overlapping particles need a person. Look at the outlines before you use the numbers.
+- Several crystals often fit the same spacings. Choose the one that your sample can be, and don't take the list as proof.
+- The elements tool suggests what could give each peak. It gives no amounts, and some elements share lines. Copper and carbon usually come from the grid.
+- For a picture from a Hitachi or JEOL microscope, open the `.txt` file that was saved with it at the same time.
+- Work with micrographs is saved with the whole pictures, so the file can be large.
 - Work saved with version 0.6.0 opens as before. If 0.6.0 opens a figure with several panels, it shows only the one that was on screen.
 - A saved work file (`.quantaplot`) is text and holds your data, so share it as you would share the data. Nothing is saved on its own: the page warns you if you close it with unsaved work.
 - Bonds drawn to the middle of a ring in ChemDraw, as in ferrocene, are left out, and a message says so.
@@ -144,12 +172,12 @@ npm run build    # make the page in dist/
 npm run smoke    # drive the built page in Chrome
 ```
 
-`src/core` has the science and the drawing, with no browser code. `src/readers` turns files into spectra. `src/ui` is the page.
+`src/core` has the science and the drawing, with no browser code. `src/readers` turns files into spectra and pictures. `src/ui` is the page.
 
 To compare the readers with exports from your own instrument, put pairs such as `a.jws` and `a.txt` in a folder and run `npm test` with `QUANTAPLOT_PAIRS` set to its path.
 
 ## Credits
 
-Quantaplot is made by [Finn Purcell-Milton](https://orcid.org/0000-0002-3591-9477). Most of the code was written with Claude Code, Anthropic's coding agent. Most instrument formats are read by [OpenReadout](https://github.com/openreadout/openreadout), and Spectragryph was the inspiration. Molecules are read and edited with [OpenChemLib](https://github.com/cheminfo/openchemlib-js), and the ones in the list come from [PubChem](https://pubchem.ncbi.nlm.nih.gov). The Origin, Excel and ChemDraw readers were written for Quantaplot, from real files, [Microsoft's](https://learn.microsoft.com/openspecs/office_file_formats/ms-xls/) and [CambridgeSoft's](https://iupac.github.io/IUPAC-FAIRSpec/cdx_sdk/) descriptions of their formats, and I. Radulov's finding of [how Origin packs its numbers](https://github.com/iliya-radulov/origin_data_rescue).
+Quantaplot is made by [Finn Purcell-Milton](https://orcid.org/0000-0002-3591-9477). Most of the code was written with Claude Code, Anthropic's coding agent. Most instrument formats are read by [OpenReadout](https://github.com/openreadout/openreadout), and Spectragryph was the inspiration. Molecules are read and edited with [OpenChemLib](https://github.com/cheminfo/openchemlib-js), and the ones in the list come from [PubChem](https://pubchem.ncbi.nlm.nih.gov). The Origin, Excel and ChemDraw readers were written for Quantaplot, from real files, [Microsoft's](https://learn.microsoft.com/openspecs/office_file_formats/ms-xls/) and [CambridgeSoft's](https://iupac.github.io/IUPAC-FAIRSpec/cdx_sdk/) descriptions of their formats, and I. Radulov's finding of [how Origin packs its numbers](https://github.com/iliya-radulov/origin_data_rescue). The micrograph readers were written for it too, and checked against [RosettaSciIO](https://github.com/hyperspy/rosettasciio) and [tifffile](https://github.com/cgohlke/tifffile). Crystal structures come from the [Crystallography Open Database](https://www.crystallography.net).
 
 MIT licence. OpenReadout is included under its own [MIT licence](public/vendor/openreadout/README.md), and OpenChemLib under its [BSD licence](public/vendor/openchemlib/LICENSE).

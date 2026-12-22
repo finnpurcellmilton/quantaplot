@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
 import { cdx, noise, opj, xlsx } from "../tests/make.ts";
+import { balls, dm, dmPicture, png, rows, serSpectra, tiff } from "../tests/make-micrographs.ts";
 
 const [folder, pictures = "samples"] = process.argv.slice(2);
 mkdirSync(pictures, { recursive: true });
@@ -618,6 +619,9 @@ async function panels() {
   const settled = () => page.evaluate(() => new Promise((r) => setTimeout(r, 150)));
   const picture = () => page.locator("#figure").innerHTML();
   await page.click("#example");
+  // the micrographs and X-rays have checks of their own
+  await page.locator("#list li", { has: page.locator('option:checked[value="edx"]') }).locator(".remove").click();
+  for (let n = 2; n; n--) await page.locator("#pictures .remove").first().click();
   await press(page)("Peaks");
   await page.locator("#answer input[type=checkbox]").first().check();
   await settled();
@@ -713,8 +717,195 @@ async function panels() {
   check("the last one left is an ordinary figure again", (await letters()).length === 0 && (await page.locator("#panel-list li").count()) === 0 && first.length > 0 && !/>\(a\)</.test(await picture()));
 }
 
+/** Micrographs: opening them, finding particles, measuring lattices, and what is saved. */
+async function microscopy() {
+  let page = await open();
+  const settled = () => page.evaluate(() => new Promise((r) => setTimeout(r, 150)));
+  const tool = (name) => page.click(`#analyse button:text-is("${name}")`);
+  const answer = () => page.locator("#analyse").innerText();
+  const figure = () => page.locator("#figure").innerHTML();
+  const count = async () => Number(/n = (\d+)/.exec(await answer())?.[1]);
+  const ready = (n) => page.waitForFunction((k) => document.querySelectorAll("#pictures li").length === k && !document.querySelector("#problems .small"), n);
+  const give = (...files) => page.setInputFiles("#file", files.map(([name, bytes]) => ({ name, mimeType: "", buffer: Buffer.from(bytes) })));
+  /** A place on the figure, in pixels of the picture. */
+  const at = async (x, y, size) => {
+    await page.evaluate(() => scrollTo(0, 0));
+    const b = await page.locator("#paper").boundingBox();
+    return [b.x + (x / size) * b.width, b.y + (y / size) * b.height];
+  };
+  const drag = async (from, to, size) => {
+    await page.mouse.move(...(await at(...from, size)));
+    await page.mouse.down();
+    await page.mouse.move(...(await at((from[0] + to[0]) / 2, (from[1] + to[1]) / 2, size)));
+    await page.mouse.move(...(await at(...to, size)));
+    await page.mouse.up();
+  };
+
+  // 64 balls of 6 to 7 nm at 0.25 nm per pixel
+  const list = rows(8, 8, 60, (i) => 24 + (i % 5));
+  const m = balls(480, 480, list);
+  await give(["grid.dm3", dm(dmPicture(480, 480, [...m.data], 0.25, "nm", { Voltage: 200000, "Illumination Mode": "TEM" }))]);
+  await ready(1);
+  check("a DigitalMicrograph file opens with its scale", /TEM.*200 kV.*0\.25 nm per pixel/s.test(await page.locator("#pictures").innerText()), (await page.locator("#pictures").innerText()).replace(/\s+/g, " "));
+  check("and is drawn with a scale bar", /class="scale"/.test(await figure()) && />\d+ nm</.test(await figure()));
+  await tool("Particles");
+  await page.click("#find");
+  await page.waitForSelector("#analyse .results");
+  const mean = Number(/([\d.]+) \u00b1/.exec(await answer())?.[1]);
+  check("every particle is found, with its size", (await count()) === 64 && Math.abs(mean - 6.5) < 0.2, `${await count()} of 64, mean ${mean} nm`);
+  const [x, y] = await at(list[27].x, list[27].y, 480);
+  await page.mouse.click(x, y);
+  await settled();
+  const less = await count();
+  await page.mouse.click(x, y);
+  await settled();
+  check("a click takes one away, and another adds it", less === 63 && (await count()) === 64, `${less}, then ${await count()}`);
+  await page.screenshot({ path: join(pictures, "particles.png"), fullPage: true });
+
+  // one with its settings in a text file beside it, as Hitachi writes them
+  const other = balls(300, 200, [{ x: 100, y: 100, d: 40 }]);
+  const top = Math.max(...other.data);
+  await give(["sem.tif", tiff(300, 200, [...other.data].map((v) => Math.round((255 * v) / top)))], ["sem.txt", Buffer.from("[SemImageFile]\r\nInstructName=SU0000\r\nImageName=sem.tif\r\nAcceleratingVoltage=5000 Volt\r\nMagnification=20000\r\nPixelSize=4.5\r\n")]);
+  await ready(2);
+  const second = (await page.locator("#pictures li").nth(1).innerText()).replace(/\s+/g, " ");
+  check("a picture takes its scale from the text file beside it", /SEM, 5 kV.*4\.5 nm per pixel/.test(second), second);
+
+  // a histogram beside the picture
+  await page.locator("#pictures li button").first().click();
+  await page.click("#beside");
+  await settled();
+  check("the histogram goes into a panel beside the picture", (await page.locator("#panels .segments button").count()) === 3 && /Diameter \(nm\)/.test(await figure()));
+  await page.click('#panels button:text-is("Whole figure")');
+  await page.waitForSelector("#figure image");
+  const whole = await figure();
+  check("both are on the whole figure", /class="scale"/.test(whole) && /n = 64/.test(whole));
+  await page.click("#to-word");
+  await page.waitForSelector("#writeup .text p");
+  const text = (await page.locator("#writeup .text").allInnerTexts()).join("\n");
+  check("the caption and the methods describe them", /TEM micrograph of .*Scale bar, \d+ nm\./s.test(text) && /Histogram of the diameters/.test(text) && /mean diameter of [\d.]+ \u00b1 [\d.]+ nm/.test(text) && /at 200 kV/.test(text), text.slice(0, 300).replace(/\s+/g, " "));
+  await page.screenshot({ path: join(pictures, "micrographs.png"), fullPage: true });
+  await page.evaluate(() => (document.querySelector("#dpi").value = "300"));
+  const image = await download(page, "#png");
+  check("the PNG is as wide as a page of a journal", Math.abs((image.readUInt32BE(16) / 300) * 2.54 - 17.1) < 0.02 && image.length > 50_000, `${image.readUInt32BE(16)} by ${image.readUInt32BE(20)}, ${image.length} bytes`);
+  const svg = (await download(page, "#svg")).toString();
+  check("the SVG holds the picture itself", /<image [^>]*href="data:image\/png;base64,/.test(svg) && !/href="(?!data:)/.test(svg));
+  const csv = (await download(page, "#csv")).toString();
+  check("the CSV lists the size of every particle", /Diameter \(nm\)/.test(csv) && csv.trim().split(/\r?\n/).length > 64, csv.slice(0, 120).replace(/\s+/g, " "));
+  const docx = await download(page, "#docx");
+  check("and a Word file can be made", docx.subarray(0, 2).toString() === "PK");
+  const saved = await download(page, "#work");
+  await page.close();
+  page = await open();
+  await give(["work.quantaplot", saved]);
+  await page.waitForSelector("#panel-list li");
+  await settled();
+  check("work with micrographs opens again exactly as it was", (await figure()) === whole);
+  await page.click("#clear");
+  check("everything can be removed", (await page.locator("#pictures li").count()) === 0 && (await page.locator("#empty").isVisible()));
+  await page.click("#problems .undo");
+  await page.waitForSelector("#panel-list li");
+  await settled();
+  check("and brought back", (await figure()) === whole);
+  await page.close();
+
+  // a picture without a scale, from a slide or a paper
+  page = await open();
+  await give(["slide.png", png(480, 480, [...m.data].map((v) => Math.min(255, v / 10)))]);
+  await ready(1);
+  check("a PNG has no scale at first", !/class="scale"/.test(await figure()) && /isn\u2019t in this file/.test(await page.locator("#pictures").innerText()), (await page.locator("#pictures").innerText()).replace(/\s+/g, " "));
+  await tool("Scale");
+  await drag([60, 400], [260, 400], 480);
+  await page.fill("#bar-length", "50");
+  await page.keyboard.press("Enter");
+  await settled();
+  const pixel = Number(/([\d.]+) nm per pixel/.exec(await answer())?.[1]);
+  check("it is set by drawing along the printed bar", Math.abs(pixel - 0.25) < 0.004 && /class="scale"/.test(await figure()), `${pixel} nm per pixel`);
+  await tool("Distances");
+  await drag([100, 100], [300, 100], 480);
+  await settled();
+  check("a distance is measured along a line", Math.abs(Number(/(\d+\.\d+) nm/.exec(await answer())?.[1]) - 50) < 1, /(\d+\.\d+) nm/.exec(await answer())?.[0]);
+
+  // zooming with the keyboard and back
+  const all = await figure();
+  await page.locator("#paper").focus();
+  await page.keyboard.press("+");
+  await settled();
+  const near = await figure();
+  await page.keyboard.press("0");
+  await settled();
+  check("the keyboard zooms in and shows everything again", near !== all && (await figure()) === all);
+  await give(["broken.dm3", dm(dmPicture(20, 20, new Array(400).fill(5), 1, "nm")).slice(0, 700)]);
+  await page.waitForFunction(() => /broken\.dm3/.test(document.querySelector("#problems").innerText));
+  check("a damaged file gets a message", /broken\.dm3: .*(damaged|no picture)/.test(await page.locator("#problems").innerText()), await page.locator("#problems").innerText());
+  await page.close();
+
+  // the example: one dot at high resolution
+  page = await open();
+  await page.click("#example");
+  await page.locator("#pictures li:nth-child(2) button").first().click();
+  await tool("Lattice");
+  await page.waitForSelector("#analyse .fits");
+  const crystals = await page.locator("#analyse .fits label:has(input)").first().innerText();
+  check("the crystal of the example comes first", /^\s*CdSe, zinc blende/.test(crystals), crystals.split("\n")[0]);
+  await page.locator("#analyse .fits input").first().check();
+  await page.click('#analyse label:has-text("Transform as an inset")');
+  await settled();
+  check("its planes are named in the transform", /\(111\)|111/.test(await figure()) && /0\.35\d nm/.test(await answer()));
+  await page.screenshot({ path: join(pictures, "lattice.png"), fullPage: true });
+  await page.click("#beside");
+  await settled();
+  await page.click('#panels button:text-is("Whole figure")');
+  await page.waitForSelector("#figure image");
+  await page.screenshot({ path: join(pictures, "transform.png"), fullPage: true });
+  await page.locator('#panels .segments button').nth(1).click();
+  await page.click('#analyse button:text-is("Rings")');
+  await page.waitForFunction(() => /Ring 1/.test(document.querySelector("#analyse").innerText));
+  check("and it can be read as rings", /0\.35\d nm/.test(await answer()));
+  await tool("Line profile");
+  await drag([215, 190], [300, 330], 512);
+  await settled();
+  check("fringes are measured along a line", /fringe|period|spacing/i.test(await answer()));
+  await page.screenshot({ path: join(pictures, "profile.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  check("the tools fit on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), await page.evaluate(() => `${document.documentElement.scrollWidth} px`));
+  await page.screenshot({ path: join(pictures, "phone-micrographs.png"), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.screenshot({ path: join(pictures, "dark-micrographs.png"), fullPage: true });
+}
+
+/** X-ray spectra and the elements in them. */
+async function xrays() {
+  const page = await open();
+  await page.click("#example");
+  await page.click('#tabs button:text-is("EDX")');
+  await press(page)("Elements");
+  const names = () => page.locator("#figure svg text").allTextContents();
+  check("no element is named before somebody says so", !(await names()).some((t) => /^Cd/.test(t)));
+  check("the elements of the example are suggested", (await page.locator("#elements input").evaluateAll((l) => l.map((i) => i.dataset.element).sort().join())) === "C,Cd,Cu,O,Se");
+  await page.click("#all-elements");
+  check("ticked elements are named on the figure", (await names()).includes("Cd L\u03b1") && (await names()).includes("Cu K\u03b1"), (await names()).filter((t) => /^[A-Z][a-z]? [KLM]/.test(t)).join(", "));
+  await page.fill("#add-element", "Pb, Xx");
+  await page.keyboard.press("Enter");
+  check("one that isn't there is said to have no peaks", /No clear peak lies at the lines of Pb/.test(await page.locator("#answer").innerText()) && /Xx: not the symbol/.test(await page.locator("#answer").innerText()));
+  await page.locator('#elements [data-element="Pb"]').click();
+  await page.click("#keep-measurement");
+  await page.screenshot({ path: join(pictures, "elements.png"), fullPage: true });
+  await press(page)("Elements");
+  check("the names stay when the tool is closed", (await names()).includes("Cd L\u03b1"));
+  await page.click("#to-word");
+  await page.waitForSelector("#writeup .text p");
+  const text = (await page.locator("#writeup .text").allInnerTexts()).join("\n");
+  check("the text says which lines were found", /Energy-dispersive X-ray \(EDX\) spectrum/.test(text) && /shows the lines of Cu/.test(text) && /tabulated energies/.test(text));
+  await page.setInputFiles("#file", { name: "line_1.ser", mimeType: "", buffer: Buffer.from(serSpectra(Array.from({ length: 12 }, (_, k) => Array.from({ length: 600 }, (_, i) => (i === 300 ? 50 + k : 1))), 10)) });
+  await page.waitForSelector("#choose[open]");
+  check("of spectra from many places, the sum is ticked", (await page.locator("#choose button[type=submit]").innerText()) === "Plot 1 trace" && (await page.locator("#choose .offers li").first().innerText()).includes("All added up"));
+  await page.click("#choose button[type=submit]");
+  await page.waitForFunction(() => [...document.querySelectorAll("#list .name")].some((i) => /sum of 12/.test(i.value)));
+}
+
 try {
-  const lanes = { plotting, writing, infrared, saving, preparing, panels };
+  const lanes = { plotting, writing, infrared, saving, preparing, panels, microscopy, xrays };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   await Promise.all(some.map((name) => lanes[name]()));
   check("nothing is loaded from other sites", outside.length === 0, outside.join(" "));

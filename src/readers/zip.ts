@@ -39,7 +39,9 @@ export function openZip(b: Uint8Array): Archive {
     const packed = b.subarray(start, start + f.packed);
     if (f.method === 0) return packed;
     if (f.method !== 8) throw broken();
-    return inflate(packed, f.size);
+    return inflate(packed, f.size).catch(() => {
+      throw broken();
+    });
   };
   return {
     names: [...files.keys()],
@@ -51,20 +53,17 @@ export function openZip(b: Uint8Array): Archive {
   };
 }
 
-async function inflate(packed: Uint8Array, size: number): Promise<Uint8Array> {
+/** Unpack to exactly so many bytes. Rejects when there are more or fewer. */
+export async function inflate(packed: Uint8Array, size: number, how: CompressionFormat = "deflate-raw"): Promise<Uint8Array<ArrayBuffer>> {
   const out = new Uint8Array(size);
   let at = 0;
-  try {
-    const stream = new Blob([packed as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-    for (const reader = stream.getReader(); ; ) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      out.set(value, at); // throws if there is more than the archive said
-      at += value.length;
-    }
-  } catch {
-    throw broken();
+  const stream = new Blob([packed as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream(how));
+  for (const reader = stream.getReader(); ; ) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    out.set(value, at); // throws if there is more than was said
+    at += value.length;
   }
-  if (at !== size) throw broken();
+  if (at !== size) throw new Error("too short");
   return out;
 }

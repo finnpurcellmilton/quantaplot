@@ -50,7 +50,7 @@ export function exampleYield(): Spectrum[] {
 }
 
 /** Repeatable random numbers, so that the example is the same every time. */
-function random(seed: number): () => number {
+export function random(seed: number): () => number {
   let s = seed;
   return () => (s = (s * 48271) % 2147483647) / 2147483647;
 }

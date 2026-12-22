@@ -61,5 +61,6 @@ export const X_LABEL: Record<XUnit, string> = {
   ns: "Time (ns)",
   us: "Time (\u03bcs)",
   ms: "Time (ms)",
+  keV: "X-ray energy (keV)",
   other: "x",
 };

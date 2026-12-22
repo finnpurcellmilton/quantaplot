@@ -3,6 +3,8 @@ import type { Spectrum } from "../core/types";
 /* Projects and workbooks hold many traces, of which people want a few. Readers offer them in sets to choose from. */
 
 export interface Offer {
+  /** Ticked at first, because it is what most people want. */
+  first?: boolean;
   name: string;
   /** Where it is in the file. */
   detail: string;

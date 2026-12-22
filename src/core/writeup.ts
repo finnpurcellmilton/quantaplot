@@ -31,6 +31,8 @@ export interface Shown {
   structures: string[];
   /** The caption of a plot that a tool draws, which takes the place of the usual one. */
   own?: string;
+  /** An EDX figure. */
+  xrays?: boolean;
   /** An infrared figure, and what was done to it. */
   infrared?: boolean;
   /** What some traces were converted to for the figure. */
@@ -72,6 +74,7 @@ const KIND: Record<Kind, string> = {
   reflectance: "reflectance",
   decay: "photoluminescence decay",
   irf: "instrument response",
+  edx: "energy-dispersive X-ray (EDX)",
   other: "",
 };
 const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms" };
@@ -79,7 +82,7 @@ const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{
 /** The caption of a figure, or of its panels one after another. */
 export function caption(shown: Shown | Shown[]): string {
   if (!Array.isArray(shown)) return describe(shown).join(" ");
-  const panels = shown.filter((s) => s.traces.length);
+  const panels = shown.filter((s) => s.traces.length || s.own);
   if (panels.length === 1) return caption(panels[0]);
   const said = panels.map(describe);
   // what is true of several panels is said once, at the end
@@ -91,7 +94,7 @@ const isExcitation = (sentence: string) => sentence.endsWith(`at ${GAPS.excitati
 
 function describe(s: Shown): string[] {
   const simulated = s.traces.length > 0 && s.traces.every((t) => t.recorded?.simulated);
-  const of = s.infrared ? (simulated ? "simulated samples" : GAPS.sample) : simulated ? "simulated quantum dots" : `${GAPS.sample} in ${GAPS.medium}`;
+  const of = simulated ? (s.infrared ? "simulated samples" : "simulated quantum dots") : s.infrared || s.xrays ? GAPS.sample : `${GAPS.sample} in ${GAPS.medium}`;
   const out: string[] = [];
   const has = (k: Kind) => s.traces.some((t) => t.kind === k);
   if (s.own) out.push(s.own.replaceAll(`${GAPS.sample} in ${GAPS.medium}`, of));
@@ -107,7 +110,7 @@ function describe(s: Shown): string[] {
     if (s.stacked) out.push("The traces are moved apart for clarity.");
   }
   if (!simulated && (has("emission") || has("decay"))) out.push(`${has("emission") ? "Emission was excited" : "Excitation was"} at ${GAPS.excitation} nm.`);
-  if (s.labelled && !s.own) out.push(`Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
+  if (s.labelled && !s.own) out.push(s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
   if (s.strip) out.push(`The coloured bar shows the ${s.unit === "nm" ? "wavelengths" : "energies"} of visible light.`);
   if (s.structures.length) {
     const names = s.structures.map((n) => n || "[name of the structure]");
@@ -156,7 +159,7 @@ function recording(traces: Trace[]): Sentence[] {
   const out: Sentence[] = [];
   if (traces.some((t) => t.recorded?.simulated)) out.push({ text: `${traces.every((t) => t.recorded?.simulated) ? "The data are" : "Some of the data are"} simulated examples that come with Quantaplot.` });
   const all = traces.filter((t) => !t.recorded?.simulated);
-  const real = all.filter((t) => !isInfrared(t));
+  const real = all.filter((t) => !isInfrared(t) && t.kind !== "edx");
   const runs: { what: string[]; name?: string; instrument: string; rest: string }[] = [];
   for (const g of GROUPS) {
     const mine = real.filter((t) => g.kinds.includes(t.kind));
@@ -187,6 +190,10 @@ function recording(traces: Trace[]): Sentence[] {
     out.push({ text: `${capital(`${list(what)}${decays ? "" : " spectra"}`.trim())} were recorded ${decays ? "by [time-correlated single-photon counting] " : ""}on ${on}${rest}.` });
   }
   if (real.some((t) => t.kind === "irf")) out.push({ text: "The instrument response was recorded with [a scattering sample]." });
+  for (const name of unique(all.filter((t) => t.kind === "edx").map((t) => t.recorded?.instrument))) {
+    const volts = unique(all.filter((t) => t.kind === "edx" && t.recorded?.instrument === name).map((t) => t.recorded?.voltage ?? "[voltage] kV"));
+    out.push({ text: `Energy-dispersive X-ray (EDX) spectra were recorded on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument and detector]"} at ${volts.join(" or ")}.` });
+  }
   if (real.length) out.push({ text: `Samples were measured in ${GAPS.medium} at [temperature], in cells with a path length of [path length].` });
   return [...out, ...infrared(all.filter(isInfrared))];
 }
@@ -229,8 +236,8 @@ function treatments(shown: Shown[]): Sentence[] {
   return [...out.values()].map(({ sentence, of }) => (of.length === panels.length ? sentence : { ...sentence, text: `In ${list(of)}, ${sentence.text.charAt(0).toLowerCase()}${sentence.text.slice(1)}` }));
 }
 
-/** `used` holds every trace behind the figure and the measurements. */
-export function methods(shown: Shown | Shown[], used: Trace[], measured: Written[], version: string): Methods {
+/** `used` holds every trace behind the figure and the measurements, and `pictures` says how micrographs were taken. */
+export function methods(shown: Shown | Shown[], used: Trace[], measured: Written[], version: string, pictures: Sentence[] = []): Methods {
   const treatment = treatments([shown].flat());
   const how: Sentence[] = [];
   for (const m of measured.flatMap((w) => w.method)) if (!how.some((h) => h.text === m.text)) how.push(m);
@@ -249,7 +256,7 @@ export function methods(shown: Shown | Shown[], used: Trace[], measured: Written
   const program: Sentence = { text: `${measured.length ? "Figures were drawn and values measured" : "Figures were drawn"} with Quantaplot ${version} (https://finnpurcellmilton.github.io/quantaplot/).` };
   return {
     results: measured.map((w) => w.result),
-    methods: [recording(used), [...preparation(used), ...treatment, ...how, program]].filter((p) => p.length).map(write),
+    methods: [recording(used), pictures, [...preparation(used), ...treatment, ...how, program]].filter((p) => p.length).map(write),
     sources,
   };
 }

@@ -13,6 +13,8 @@ export interface Series {
   shift?: number;
   /** Left out of the key, because a label on the curve says what it is. */
   unnamed?: boolean;
+  /** Drawn as columns this wide, which stand on zero with their left sides at `x`. */
+  columns?: number;
 }
 
 /** A short name written on a curve, such as the position of a peak. */
@@ -135,6 +137,9 @@ const MARKUP = /([_^])\{([^{}]*)\}/g;
 
 const plain = (s: string) => s.replace(MARKUP, "$2");
 
+/** Text for a drawing, with its sub- and superscripts, safe to put into a document. */
+export const writing = (s: string, size: number): string => markup(s, size);
+
 function markup(s: string, size: number): string {
   let out = "";
   let last = 0;
@@ -166,11 +171,12 @@ function extent(series: Series[], pick: "x" | "y", within?: [number, number], po
   let hi = -Infinity;
   for (const s of series) {
     for (let i = 0; i < s.x.length; i++) {
-      if (within && (s.x[i] < within[0] || s.x[i] > within[1])) continue;
+      if (within && (s.x[i] + (s.columns ?? 0) < within[0] || s.x[i] > within[1])) continue;
       const v = s[pick][i];
       if (positive && !(v > 0)) continue;
       if (v < lo) lo = v;
       if (v > hi) hi = v;
+      if (pick === "x" && s.columns) hi = Math.max(hi, v + s.columns);
     }
   }
   return lo <= hi ? [lo, hi] : null;
@@ -219,6 +225,8 @@ export function wrap(body: string, o: Pick<FigureOptions, "widthCm" | "heightCm"
 
 /** `room` and `low` are the shares of the height kept clear above and below the data for the key and labels. */
 function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn {
+  /** The same with columns as zigzags that fill them, for finding space. */
+  const solid = series.map((s) => (s.columns ? filled(s, s.columns) : s));
   const W = o.widthCm * PT_PER_CM;
   const H = o.heightCm * PT_PER_CM;
   const f = o.fontPt;
@@ -240,7 +248,7 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
   const under = o.residuals ? Math.max(f * 3, (base - top) * 0.2) : 0;
   const bottom = base - under - (under ? f * 0.6 : 0);
 
-  const yt = o.yLog ? { ...logTicks(yRange[0], yRange[1]), decimals: 0, step: 1 } : ticks(yRange[0], yRange[1], Math.max(2, (bottom - top) / (f * 3.2)));
+  const yt = o.yLog ? { ...logTicks(yRange[0], yRange[1]), decimals: 0, step: 1 } : ticks(yRange[0], yRange[1], Math.max(2, (bottom - top) / (f * 3.2)), series.some((s) => s.columns));
   const logText = (v: number) => (v >= 0.01 && v < 1e4 ? String(Number(v.toPrecision(3))) : `10^{${Math.round(Math.log10(v))}}`);
   if (o.yLimits) for (const k of ["major", "minor"] as const) yt[k] = yt[k].filter((v) => v >= o.yLimits![0] && v <= o.yLimits![1]);
   if (o.yBare) yt.major = yt.minor = [];
@@ -248,7 +256,7 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
   const yWidth = Math.max(0, ...yText.map(textWidth)) * small;
   const left = Math.max(f * 0.4 + (o.yLabel ? f * 1.5 : 0) + yWidth + gap + tick, o.insetLeft ?? 0);
   const named = series.filter((s) => !s.unnamed);
-  const key = named.length > 1 && o.legend !== "none" ? measureKey(named, small, W * 0.42) : null;
+  const key = (named.length > 1 || named[0]?.columns) && o.legend !== "none" ? measureKey(named, small, W * 0.42) : null;
   let right = W - Math.max(f * 1.1 + (key && o.legend === "out" ? key.width + f * 0.3 : 0), o.insetRight ?? 0);
 
   const xt = ticks(xRange[0], xRange[1], Math.max(2, (right - left) / (f * 4)));
@@ -293,7 +301,7 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
   if (key && o.legend === "auto") {
     // A key must not hide data. Use a clear corner, or make room above, or go outside.
     const taken = [...tags, ...placed.filter((b) => b !== null)];
-    const corners = (["tr", "tl", "br", "bl"] as const).map((c) => ({ c, hits: covered(series, key, spot(c, key, { left, right, top, bottom, small }), px, py, taken) }));
+    const corners = (["tr", "tl", "br", "bl"] as const).map((c) => ({ c, hits: covered(solid, key, spot(c, key, { left, right, top, bottom, small }), px, py, taken) }));
     const clear = corners.find((k) => k.hits === 0);
     if (clear) return draw(series, { ...o, legend: clear.c }, room, low);
     const share = (key.height + small * (tags.length ? 2.4 : 1.2)) / (bottom - top);
@@ -306,7 +314,7 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
     const taken: Box[] = [...tags, ...placed.filter((b) => b !== null)];
     if (key && keyAt) taken.push({ x: keyAt[0], y: keyAt[1], width: key.width, height: key.height });
     const area = { left, right, top, bottom: bottom - (o.strip ? f * 0.42 : 0) };
-    const busy = crowding(series, area, px, py);
+    const busy = crowding(solid, area, px, py);
     for (const [i, b] of blocks.entries()) {
       if (placed[i]) continue;
       const free = roomiest(b, area, busy, taken, small);
@@ -352,6 +360,11 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
   out.push(`<g clip-path="url(#${id}plot)" fill="none" stroke-linejoin="round" stroke-linecap="round">`);
   const pad = (xRange[1] - xRange[0]) * 0.02;
   for (const s of series) {
+    if (s.columns) {
+      const d = Array.from(s.x, (x, i) => (s.y[i] > 0 ? `M${r2(px(x))} ${r2(bottom)}V${r2(py(s.y[i]))}H${r2(px(x + s.columns!))}V${r2(bottom)}Z` : "")).join("");
+      out.push(`<path d="${d}" fill="${esc(s.color)}" fill-opacity="0.35" stroke="${esc(s.color)}" stroke-width="${r2(o.linePt * 0.75)}"/>`);
+      continue;
+    }
     let d = "";
     let pen = false;
     for (let i = 0; i < s.x.length; i++) {
@@ -400,6 +413,17 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
   if (key && keyAt) out.push(drawKey(named, key, ...keyAt, small, o.linePt));
   if (o.letter) out.push(`<text x="${r2(f * 0.4)}" y="${r2(f * 1.15)}" font-size="${r2(f * 1.15)}" font-weight="bold">${esc(o.letter)}</text>`);
   return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, drawings, omitted } };
+}
+
+function filled(s: Series, width: number): Series {
+  const [x, y]: number[][] = [[], []];
+  s.x.forEach((from, i) => {
+    for (let k = 0; k <= 12; k++) {
+      x.push(from + (k * width) / 12, from + (k * width) / 12);
+      y.push(...(k % 2 ? [s.y[i], 0] : [0, s.y[i]]));
+    }
+  });
+  return { ...s, x: Float64Array.from(x), y: Float64Array.from(y) };
 }
 
 interface Strip {
@@ -643,7 +667,7 @@ function drawKey(series: Series[], key: Key, x: number, y: number, size: number,
   const rows = series.map((s, i) => {
     const mid = y + (i + 0.5) * key.line;
     return (
-      `<path d="M${r2(x)} ${r2(mid)}h${r2(key.dash)}" stroke="${esc(s.color)}" stroke-width="${r2(Math.max(linePt, 1.2))}" fill="none"${dashes(s.dash, linePt)}/>` +
+      (s.columns ? `<rect x="${r2(x)}" y="${r2(mid - size * 0.32)}" width="${r2(key.dash)}" height="${r2(size * 0.64)}" fill="${esc(s.color)}" fill-opacity="0.35" stroke="${esc(s.color)}" stroke-width="${r2(linePt * 0.75)}"/>` : `<path d="M${r2(x)} ${r2(mid)}h${r2(key.dash)}" stroke="${esc(s.color)}" stroke-width="${r2(Math.max(linePt, 1.2))}" fill="none"${dashes(s.dash, linePt)}/>`) +
       `<text x="${r2(x + key.dash + size * 0.45)}" y="${r2(mid + size * 0.35)}">${markup(key.labels[i], size)}</text>`
     );
   });

@@ -1,8 +1,10 @@
 import { toCsv } from "../core/csv";
-import { renderFigure, type FigureOptions, type Geometry, type LegendPlace, type Series } from "../core/figure";
+import { renderFigure, wrap, type FigureOptions, type Geometry, type LegendPlace, type Series } from "../core/figure";
 import { KIND_NAME, mixed, yLabel } from "../core/labels";
 import { ordered, slot } from "../core/palette";
 import { letterOf, letterOn, panelSize, renderPanels, type Figure, type Layout, type Letters } from "../core/panels";
+import { packPicture, unpackPicture } from "../core/pack";
+import { renderPlate, type Plate } from "../core/plate";
 import { setDpi } from "../core/png";
 import { treated, trusted, type ShowAs } from "../core/infrared";
 import { inShort } from "../core/prepare";
@@ -12,14 +14,17 @@ import type { Kind, Spectrum, XUnit } from "../core/types";
 import { convertX, groupOf, isPhoton, isTime, X_LABEL } from "../core/units";
 import { readWork, writeWork, type Plot, type Work } from "../core/work";
 import { example, exampleDecay, exampleInfrared } from "../example";
-import { openFile, readPasted, type Opened } from "../readers";
+import { exampleMicrographs, exampleXrays } from "../example-micrographs";
+import { openFile, readPasted, type About, type Opened } from "../readers";
 import { timeUnit } from "../core/lifetime";
 import { version } from "../../package.json";
 import { chooseTraces } from "./choose";
 import { choice, el, rich, segment } from "./dom";
 import { createMeasure, type MeasureState } from "./measure";
+import { createMicrographs, type MicrographState } from "./micrographs";
 import { createPrepare } from "./prepare";
 import type { Remember, View } from "./panel";
+import { isRaster, readRaster } from "./raster";
 import { createStructures, type Item } from "./structures";
 import type { Trace } from "../core/trace";
 import { createWriteup } from "./writeup";
@@ -40,8 +45,8 @@ let normalise: Normalise = "none";
 let normaliseChosen = false;
 let geometry: Geometry | null = null;
 let drawn: Series[] = [];
-/** The figure on screen, as it is saved. */
-let paperNow: Pick<Figure, "svg" | "widthCm" | "heightCm"> = { svg: "", widthCm: 0, heightCm: 0 };
+/** A figure at its printed size. */
+type Paper = Pick<Figure, "svg" | "widthCm" | "heightCm">;
 
 /** Controls that each panel of a figure has for itself. The others hold for the whole figure. */
 const OWN_CONTROLS = ["as", "flat", "stack", "spacing", "log", "jacobian", "colors", "legend", "strip", "xlabel", "ylabel", "at"];
@@ -65,11 +70,19 @@ let unsaved = false;
 const val = (id: string): string => (borrowed ? String(borrowed[id] ?? "") : input(id).value);
 const on = (id: string): boolean => (borrowed ? borrowed[id] === true : input(id).checked);
 
-const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", other: "Other" };
-const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", other: "unknown" };
+const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", keV: "EDX", image: "Micrographs", other: "Other" };
+const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", keV: "keV", other: "unknown" };
 
 const inGroup = () => traces.filter((t) => groupOf(t) === group);
 const shown = () => inGroup().filter((t) => t.visible);
+/** Micrographs are a group of their own beside the kinds of traces. */
+const IMAGE = "image";
+const anything = () => traces.length > 0 || micrographs.count() > 0;
+/** Is there anything of the kind that the panel at hand shows? */
+const filled = () => (group === IMAGE ? micrographs.count() > 0 : inGroup().length > 0);
+const firstGroup = () => (traces.length ? groupOf(traces[0]) : IMAGE);
+/** The plot of a tool that takes the place of the figure. */
+const ownView = (): View | null => (group === IMAGE ? micrographs.view() : measure.view());
 
 /** What infrared traces are drawn as. Files in absorbance and in transmittance can only be compared in absorbance. */
 function showAs(): ShowAs {
@@ -79,7 +92,7 @@ function showAs(): ShowAs {
 
 /** A trace as it is drawn, before its units and scale change. */
 const drawnAs = (t: Trace): Trace => (group === "infrared" ? treated(t, showAs(), on("flat")) : t);
-const stacked = () => on("stack") && !on("log") && !measure.view() && shown().length > 1;
+const stacked = () => on("stack") && !on("log") && !ownView() && shown().length > 1;
 
 /** Scale traces that measure different things, until the user chooses. Infrared traces are converted instead. */
 function chooseScale(): void {
@@ -161,9 +174,30 @@ const structures = createStructures({
   letterPt: () => (Number(input("font").value) || 8) * 0.92,
 });
 
+const micrographs = createMicrographs($("pictures"), $("analyse"), $("styling"), $<HTMLCanvasElement>("plate"), $("sketch"), $("tip"), {
+  paper: $("paper"),
+  redraw() {
+    unsaved = true;
+    draw();
+  },
+  update(changed = true) {
+    unsaved ||= changed;
+    update();
+  },
+  measured: () => writeup.render(),
+  front() {
+    whole = false;
+    if (group !== IMAGE) setGroup(IMAGE);
+  },
+  switched: () => (range = undefined),
+  beside: (fill) => addPanel(fill),
+  problem,
+  offer: (text, label, undo) => offer(text, label, async () => undo()),
+});
+
 /** What the caption and the methods need to know about the panel at hand. */
 function told(i: number): Shown {
-  const { options, own } = build();
+  const { options, own, plate } = build();
   const list = own ? own.from : shown();
   return {
     letter: letterOf(i, layout().letters),
@@ -174,8 +208,9 @@ function told(i: number): Shown {
     rescaled: !own && on("jacobian") && list.some((t) => t.kind === "emission" && t.xUnit !== unit),
     strip: options.strip,
     labelled: !own && options.labels!.length > 0,
-    structures: structures.names(),
-    own: own?.caption,
+    structures: plate ? [] : structures.names(),
+    own: group === IMAGE ? micrographs.caption(plate) : own?.caption,
+    xrays: !own && group === "keV",
     infrared: !own && group === "infrared",
     converted: own ? undefined : (["absorption", "transmittance"] as const).find((k) => list.some((t) => t.kind !== k && drawnAs(t).kind === k)),
     flat: !own && group === "infrared" && on("flat"),
@@ -188,15 +223,22 @@ const writeup = createWriteup($<HTMLDetailsElement>("writeup"), {
   measured() {
     const behind: Trace[] = [];
     const onFigure: Remember[] = [];
+    const plotted: ReturnType<typeof micrographs.onFigure> = [];
+    const pictures: NonNullable<ReturnType<typeof micrographs.current>>[] = [];
     each(() => {
       behind.push(...(measure.view()?.from ?? shown()));
       onFigure.push(...measure.onFigure());
+      const picture = group === IMAGE ? micrographs.current() : undefined;
+      if (!picture) return;
+      plotted.push(...micrographs.onFigure());
+      pictures.push(picture);
     });
     const { written, traces: used } = measure.written(onFigure);
-    return { written, traces: [...new Set([...behind, ...used])] };
+    const more = micrographs.written(plotted, pictures);
+    return { written: [...written, ...more.written], traces: [...new Set([...behind, ...used])], about: more.about };
   },
   async figure() {
-    const f = several() ? wholeFigure() : paperNow;
+    const f = figureNow(Number(select("dpi").value), several());
     const alt = new DOMParser().parseFromString(f.svg, "image/svg+xml").querySelector("title")?.textContent ?? "Figure";
     return { png: new Uint8Array(await (await png(Number(select("dpi").value), f)).arrayBuffer()), widthCm: f.widthCm, heightCm: f.heightCm, alt };
   },
@@ -219,17 +261,27 @@ function add(spectra: Spectrum[]): void {
   chooseScale();
 }
 
+const bareName = (file: string) => file.replace(/\.[^.]+$/, "");
+/** Files with the settings of a picture that is in another file. */
+let asides: { file: string; about: About }[] = [];
+/** The first picture that came from the files being opened. Saved work says itself which ones it shows. */
+let newest: number | undefined;
+
 async function open(files: Iterable<File>): Promise<void> {
   const list = [...files];
+  const had = micrographs.count();
+  const busyPanel = several() && group === IMAGE && had > 0 ? micrographs.current() : undefined;
+  asides = [];
+  newest = undefined;
   $("problems").replaceChildren();
   const busy = document.createElement("p");
   busy.className = "small";
   $("problems").append(busy);
   for (const [i, f] of list.entries()) {
     busy.textContent = list.length > 1 ? `Reading ${i + 1} of ${list.length}\u2026` : "Reading\u2026";
-    const bare = f.name.replace(/\.[^.]+$/, "");
     try {
-      if (MOLECULE.test(f.name)) molecules(f.name, await structures.read(await f.text(), bare));
+      if (MOLECULE.test(f.name)) molecules(f.name, await structures.read(await f.text(), bareName(f.name)));
+      else if (isRaster(f)) await take({ pictures: [await readRaster(f)] }, f.name);
       else await take(await openFile(new Uint8Array(await f.arrayBuffer()), f.name), f.name);
     } catch (e) {
       problem(`${f.name}: ${(e as Error).message}`);
@@ -237,6 +289,16 @@ async function open(files: Iterable<File>): Promise<void> {
     update();
   }
   busy.remove();
+  // the first of several, unless this panel of the figure has its picture already
+  if (newest !== undefined) micrographs.showing(busyPanel && micrographs.all().includes(busyPanel) ? busyPanel.id : newest);
+  for (const { file, about } of asides) {
+    const bare = bareName(file).toLowerCase();
+    const belongs = (source: string) => bareName(source).toLowerCase() === bare || (/\.emi$/i.test(file) && bareName(source).toLowerCase().startsWith(`${bare}_`));
+    const mine = micrographs.all().filter((p) => belongs(p.source));
+    for (const p of mine) micrographs.tellAbout(p, about);
+    if (!mine.length && !traces.some((t) => belongs(t.source))) problem(`${file} holds the settings of a picture. Open it together with the picture, which has the same name.`);
+  }
+  if (asides.length || newest !== undefined) update();
 }
 
 function molecules(file: string, warnings: string[] | null): void {
@@ -251,9 +313,17 @@ async function take(o: Opened, from: string): Promise<void> {
     const some = await chooseTraces(from, o.collection);
     if (some.length) add(some);
   } else if ("drawing" in o) molecules(from, await structures.drawing(o.drawing, from));
+  else if ("pictures" in o) {
+    whole = false;
+    const had = micrographs.count();
+    micrographs.add(o.pictures);
+    newest ??= micrographs.all()[had]?.id;
+    setGroup(IMAGE);
+  } else if ("about" in o) asides.push({ file: from, about: o.about });
   else {
-    const work = readWork(o.work);
-    const before = traces.length || structures.count() ? snapshot() : null;
+    const stored = readWork(o.work);
+    const work: Work = { ...stored, pictures: await Promise.all(stored.pictures.map(unpackPicture)) };
+    const before = anything() || structures.count() ? snapshot() : null;
     await restoreWork(work);
     workName = from;
     if (before) offer(`${from} took the place of what was on the page.`, "Go back", () => restoreWork(before));
@@ -314,7 +384,7 @@ function setGroup(g: string): void {
   group = g;
   range = undefined;
   const first = inGroup()[0];
-  unit = g === "photon" ? (first?.xUnit === "cm-1" ? "cm-1" : "nm") : (first?.xUnit ?? "nm");
+  unit = g === IMAGE ? "other" : g === "photon" ? (first?.xUnit === "cm-1" ? "cm-1" : "nm") : (first?.xUnit ?? "nm");
   if (g === "ns") unit = timeUnit(Math.max(0, ...inGroup().map((t) => convertX(t.x[t.x.length - 1], t.xUnit, "ns")))).unit;
   input("log").checked = g === "ns";
 }
@@ -322,8 +392,9 @@ function setGroup(g: string): void {
 /** What every trace says, if they agree. */
 const shared = (all: (string | undefined)[]): string => (all.length && all.every((s) => s === all[0]) ? (all[0] ?? "") : "");
 
-function build(): { series: Series[]; options: FigureOptions; failed: string[]; own: View | null } {
-  const own = measure.view();
+/** The plot of the panel at hand. A micrograph needs `dpi` when its pixels have to be in the drawing. */
+function build(dpi?: number): { series: Series[]; options: FigureOptions; failed: string[]; own: View | null; plate: Plate | null } {
+  const own = ownView();
   const list = own ? [] : shown().map(drawnAs);
   const scaled = on("jacobian");
   const kinds = list.map((t) => t.kind);
@@ -358,7 +429,7 @@ function build(): { series: Series[]; options: FigureOptions; failed: string[]; 
     letter: several() ? letterOn(active, layout().letters) : undefined,
     fontPt: Number(input("font").value) || 8,
     linePt: Number(input("line").value) || 1,
-    xLabel: val("xlabel") || (!own && unit === "other" && shared(list.map((t) => t.xTitle))) || X_LABEL[unit],
+    xLabel: val("xlabel") || own?.xLabel || (!own && unit === "other" && shared(list.map((t) => t.xTitle))) || X_LABEL[unit],
     yLabel: val("ylabel") || own?.yLabel || (normalise === "none" && kinds.every((k) => k === "other") && shared(list.map((t) => t.yTitle))) || `${yLabel(kinds, normalise, percent && !apart)}${apart ? " (offset)" : ""}`,
     xUnit: unit,
     xRange: range ?? own?.view,
@@ -376,30 +447,61 @@ function build(): { series: Series[]; options: FigureOptions; failed: string[]; 
     drawings: structures.drawings(),
     labels: own ? own.labels : measure.labels(list.map((t, i) => ({ trace: shown()[i], as: t.kind, points: series[i] })), unit, scaled),
   };
-  return { series, options, failed, own };
+  return { series, options, failed, own, plate: group === IMAGE && !own ? micrographs.plate(options, dpi) : null };
+}
+
+/** The figure as it is saved: the panel on screen, or all of them. */
+function figureNow(dpi: number, all = whole): Paper {
+  if (all) return wholeFigure(dpi);
+  const { series, options, plate } = build(dpi);
+  const { widthCm, heightCm } = options;
+  if (!plate) return { svg: renderFigure(series, options).svg, widthCm, heightCm };
+  const { body, geometry: g } = renderPlate(plate, options);
+  return { svg: wrap(body, options, g.width, g.height, plate.title), widthCm, heightCm };
+}
+
+/** Height over width of the panels, where the user leaves it to what is in them. */
+let suited = 0.76;
+function suit(): void {
+  suited = 0.76;
+  const shapes = each((i) => ({ shape: group === IMAGE ? micrographs.shape() : null, wide: several() && panels[i].wide }));
+  const narrow = shapes.some((s) => !s.wide) ? shapes.filter((s) => !s.wide) : shapes;
+  // a plot can take the shape of the pictures beside it, but not the other way round
+  const wanted = narrow.flatMap((s) => s.shape ?? []);
+  if (!wanted.length) return;
+  const limits = wanted.length < narrow.length ? [0.55, 1.05] : [0.3, 1.6];
+  const shape = Math.min(Math.max(wanted.reduce((sum, s) => sum + s, 0) / wanted.length, limits[0]), limits[1]);
+  const l = layout();
+  // the letter stands above the picture, which leaves the picture a little less than its panel
+  const [f, w] = [l.fontPt, (panelSize({ ...l, ratio: 1 }).widthCm * 72) / 2.54];
+  suited = several() && l.letters !== "none" ? (shape * (w - 0.8 * f) + 2.3 * f) / w : shape;
 }
 
 function draw(): void {
-  const any = traces.length > 0 && (inGroup().length > 0 || several());
+  const any = anything() && (filled() || several());
   $("empty").hidden = any;
   $("paper").hidden = !any;
   $("settings").hidden = !any;
   $("writeup").hidden = !any;
-  $("clear").hidden = !traces.length && !structures.count();
+  $("clear").hidden = !anything() && !structures.count();
   $("structures").hidden = !any && !structures.count();
   if (!any) return structures.overlay(null);
+  if (select("ratio").value === "auto") suit();
   if (whole) return drawWhole();
 
-  const { series, options, failed } = build();
+  const { series, options, failed, own, plate } = build();
+  document.querySelector("main")!.classList.toggle("plate", plate !== null);
+  // a tall picture would push the tools off the screen
+  paper.style.maxWidth = plate ? `${Math.round((72 * options.widthCm) / options.heightCm)}vh` : "";
+  if (plate) return drawPlate(plate, options);
+  micrographs.paint(options, null);
   $("hint").hidden = !series.length;
   const r = renderFigure(series, options);
   geometry = r.geometry;
-  paperNow = { svg: r.svg, widthCm: options.widthCm, heightCm: options.heightCm };
   drawn = series;
   $("figure").innerHTML = r.svg; // every piece of text in it is escaped by renderFigure
   structures.overlay(geometry);
 
-  const own = measure.view();
   $("hint").textContent = own?.hint ?? "Drag across the figure to zoom. Double-click to see everything.";
   const fit = $("fit");
   fit.hidden = !own?.range;
@@ -415,7 +517,8 @@ function draw(): void {
   const messages: string[] = [];
   if (!own && group === "infrared" && val("as") === "recorded" && showAs() !== "recorded") messages.push("Shown as absorbance, because these files weren't all saved in the same units.");
   const left = geometry?.omitted ?? [];
-  if (left.length) messages.push(`There was no space to name ${left.length === 1 ? `the band at ${left[0]}` : `${left.length} of the weaker bands`}. Make the figure wider, zoom in, or tick fewer bands.`);
+  const band = group === "keV" ? "peak" : "band";
+  if (left.length) messages.push(`There was no space to name ${left.length === 1 ? (band === "peak" ? left[0] : `the band at ${left[0]}`) : `${left.length} of the weaker ${band}s`}. Make the figure wider, zoom in, or tick fewer ${band === "peak" ? "elements" : "bands"}.`);
   if (!series.length) messages.push(several() ? "Nothing is plotted in this panel yet. Tick traces in the list, or open more files." : "Every trace is hidden. Tick one in the list to plot it.");
   if (failed.length) messages.push(`Not normalised, because there is no positive signal to divide by there: ${failed.join(", ")}.`);
   else if (mixed(kinds) && normalise === "none") messages.push("These traces are in different units, so their heights can't be compared. Normalise them to plot them together.");
@@ -429,6 +532,20 @@ function draw(): void {
   input("x1").value = range ? tidyNumber(range[1]) : "";
   input("xlabel").placeholder = input("xlabel").value ? X_LABEL[unit] : options.xLabel;
   input("ylabel").placeholder = input("ylabel").value ? yLabel(kinds, normalise) : options.yLabel;
+  writeup.render();
+}
+
+/** A micrograph: its pixels are painted on a canvas, and the drawing over it has everything else. */
+function drawPlate(plate: Plate, options: FigureOptions): void {
+  const { body, geometry: g } = renderPlate(plate, options);
+  [geometry, drawn] = [null, []];
+  $("figure").innerHTML = wrap(body, { ...options, background: false }, g.width, g.height, plate.title); // every piece of text in it is escaped by renderPlate
+  micrographs.paint(options, g);
+  structures.overlay(null);
+  for (const id of ["cross", "band", "fit", "note"]) $(id).hidden = true;
+  $("structures").hidden = true;
+  $("hint").hidden = false;
+  $("hint").textContent = micrographs.hint();
   writeup.render();
 }
 
@@ -446,6 +563,7 @@ function update(): void {
   controls();
   prepare.render();
   measure.render();
+  micrographs.render(group === IMAGE);
   draw();
 }
 
@@ -495,7 +613,7 @@ function list(): void {
       remove.setAttribute("aria-label", `Remove ${t.name}`);
       remove.onclick = () => {
         traces = traces.filter((o) => o !== t);
-        if (!inGroup().length && traces.length) setGroup(groupOf(traces[0]));
+        if (!filled() && anything()) setGroup(firstGroup());
         update();
       };
 
@@ -539,7 +657,7 @@ function list(): void {
 }
 
 function tabs(): void {
-  const groups = [...new Set(traces.map(groupOf))];
+  const groups = [...new Set(traces.map(groupOf)), ...(micrographs.count() ? [IMAGE] : [])];
   $("tabs").hidden = groups.length < 2;
   $("tabs").replaceChildren(
     ...groups.map((g) =>
@@ -553,13 +671,14 @@ function tabs(): void {
 }
 
 function controls(): void {
-  const own = measure.view();
+  const own = ownView();
   const photon = isPhoton(unit);
   const units: XUnit[] = photon ? (group === "infrared" ? ["cm-1", "nm", "eV"] : ["nm", "eV", "cm-1"]) : isTime(unit) ? ["ns", "us", "ms"] : [];
   $("f-unit").hidden = !units.length || (own?.ownUnit ?? false);
   $("l-norm").hidden = own !== null;
   $("l-strip").hidden = !photon || group === "infrared" || (own?.ownUnit ?? false);
   $("l-as").hidden = $("l-flat").hidden = group !== "infrared" || own !== null;
+  $("l-colors").hidden = group === IMAGE;
   $("l-stack").hidden = own !== null || shown().length < 2 || input("log").checked;
   $("l-spacing").hidden = !stacked();
   $("l-log").hidden = group === "infrared";
@@ -594,6 +713,7 @@ interface PanelState {
   view: { group: string; unit: XUnit; range?: [number, number]; normalise: Normalise; normaliseChosen: boolean; kept: Aside | null };
   structures: Item[];
   measure: MeasureState;
+  micrographs: MicrographState;
 }
 
 const controlsNow = (ids: string[]): Controls => Object.fromEntries(ids.map((id) => [id, input(id).type === "checkbox" ? input(id).checked : input(id).value]));
@@ -615,6 +735,7 @@ function leavePanel(): PanelState {
     view: { group, unit, range, normalise, normaliseChosen, kept },
     structures: structures.swap(),
     measure: measure.swap(),
+    micrographs: micrographs.swap(),
   };
 }
 
@@ -626,6 +747,7 @@ function enterPanel(s: PanelState, behind = false): void {
   ({ group, unit, range, normalise, normaliseChosen, kept } = s.view);
   structures.swap(s.structures);
   measure.swap(s.measure);
+  micrographs.swap(s.micrographs);
 }
 
 /** Work something out for every panel in turn, as if it were on screen. */
@@ -650,13 +772,13 @@ function each<T>(work: (i: number) => T): T[] {
 }
 
 function layout(): Layout {
-  return { widthCm: Number(select("size").value), ratio: Number(select("ratio").value), columns: several() ? Number(select("columns").value) : 1, letters: select("letters").value as Letters, fontPt: Number(input("font").value) || 8 };
+  return { widthCm: Number(select("size").value), ratio: Number(select("ratio").value) || suited, columns: several() ? Number(select("columns").value) : 1, letters: select("letters").value as Letters, fontPt: Number(input("font").value) || 8 };
 }
 
-const wholeFigure = (): Figure => {
+const wholeFigure = (dpi: number): Figure => {
   const all = each(() => {
-    const { series, options } = build();
-    return { series, options, wide: wideNow };
+    const { series, options, plate } = build(dpi);
+    return { series, options, plate: plate ?? undefined, wide: wideNow };
   });
   return renderPanels(all, layout());
 };
@@ -664,9 +786,12 @@ const wholeFigure = (): Figure => {
 let boxes: Figure["boxes"] = [];
 
 function drawWhole(): void {
-  const f = wholeFigure();
-  paperNow = f;
+  // enough for the screen; the pixels are worked out anew when the figure is saved
+  const f = wholeFigure(200);
   geometry = null;
+  micrographs.paint(build().options, null);
+  document.querySelector("main")!.classList.remove("plate");
+  paper.style.maxWidth = "";
   boxes = f.boxes.map((b) => ({ x: b.x / f.width, y: b.y / f.height, width: b.width / f.width, height: b.height / f.height }));
   $("figure").innerHTML = f.svg; // every piece of text in it is escaped by renderBody
   structures.overlay(null);
@@ -691,16 +816,22 @@ function openPanel(i: number): void {
     enterPanel(panels[i].state!);
     [active, wideNow, panels[i].state] = [i, panels[i].wide, null];
   }
-  if (!inGroup().length && traces.length) setGroup(groupOf(traces[0]));
+  if (!filled() && anything()) setGroup(firstGroup());
   update();
 }
 
-/** A new panel starts with a kind of traces that no other panel shows, or with nothing ticked. */
-function addPanel(): void {
+/**
+ * A new panel starts with a kind of traces that no other panel shows, with the next micrograph, or with nothing ticked.
+ * `fill` puts something about a micrograph into it instead.
+ */
+function addPanel(fill?: () => void): void {
   const ticked = new Set(each(() => traces.filter((t) => t.visible).map((t) => t.id)).flat());
   const used = new Set(each(() => group));
-  const fresh = traces.find((t) => ticked.has(t.id) && !used.has(groupOf(t)));
-  const next = fresh ? groupOf(fresh) : group;
+  const unseen = fill ? undefined : micrographs.next(new Set(each(() => (group === IMAGE ? micrographs.current()?.id : undefined))));
+  const other = fill ? undefined : traces.find((t) => ticked.has(t.id) && !used.has(groupOf(t)));
+  const picture = unseen && (group === IMAGE || !other) ? unseen : undefined;
+  const fresh = picture ? undefined : other;
+  const next = fill || picture ? IMAGE : fresh ? groupOf(fresh) : group;
   if (!several()) {
     panels = [{ wide: false, state: null }];
     active = 0;
@@ -720,6 +851,8 @@ function addPanel(): void {
   [normalise, normaliseChosen] = ["none", false];
   setGroup(next);
   chooseScale();
+  if (picture) micrographs.showing(picture.id);
+  fill?.();
   unsaved = true;
   update();
 }
@@ -755,10 +888,12 @@ function movePanel(i: number, by: -1 | 1): void {
 function panelBar(): void {
   const { letters } = layout();
   document.querySelector("main")!.classList.toggle("whole", whole);
-  $("h-traces").textContent = whole ? "Panels" : "Traces";
+  const alone = !traces.length && micrographs.count() > 0;
+  $("h-traces").textContent = whole ? "Panels" : alone ? "Micrographs" : "Traces";
+  $("h-pictures").hidden = alone || !micrographs.count();
   paper.setAttribute("aria-label", whole ? "The whole figure. The buttons above it open its panels." : "Figure. Arrow keys move the readout.");
-  $("panels").hidden = !traces.length;
-  const add = el("button", { type: "button", id: "add-panel", className: "quiet", onclick: addPanel }, "+ Add a panel");
+  $("panels").hidden = !anything();
+  const add = el("button", { type: "button", id: "add-panel", className: "quiet", onclick: () => addPanel() }, "+ Add a panel");
   add.title = "Keep this plot and make another one beside it, for a figure with parts a, b and so on";
   const show = () => {
     whole = true;
@@ -773,7 +908,7 @@ function panelBar(): void {
     ...(whole
       ? each((i) => {
           const letter = letterOf(i, letters);
-          const names = (measure.view()?.from ?? shown()).map((t) => t.name).join(", ") || "Nothing plotted yet";
+          const names = (group === IMAGE ? micrographs.label() : (measure.view()?.from ?? shown()).map((t) => t.name).join(", ")) || "Nothing plotted yet";
           const button = (text: string, label: string, to: -1 | 1, off: boolean) => {
             const b = el("button", { type: "button", className: "quiet", disabled: off, onclick: () => movePanel(i, to) }, text);
             b.dataset.move = `${i} ${to}`;
@@ -891,7 +1026,8 @@ paper.addEventListener("pointercancel", () => {
 });
 paper.addEventListener("pointerleave", () => dragFrom === null && leave());
 paper.addEventListener("dblclick", () => {
-  const own = measure.view();
+  if (!geometry) return;
+  const own = ownView();
   range = own?.view && !range ? [own.series[0].x[0], own.series[0].x[own.series[0].x.length - 1]] : undefined;
   draw();
 });
@@ -910,7 +1046,7 @@ paper.addEventListener("blur", leave);
 
 /* ---------- saving ---------- */
 
-async function png(dpi: number, { svg, widthCm, heightCm } = paperNow): Promise<Blob> {
+async function png(dpi: number, { svg, widthCm, heightCm }: Paper = figureNow(dpi)): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = Math.round((widthCm / 2.54) * dpi);
   canvas.height = Math.round((heightCm / 2.54) * dpi);
@@ -951,17 +1087,22 @@ function saving(id: string, work: () => Promise<void> | void): void {
 }
 
 saving("png", async () => download(await png(Number(select("dpi").value)), "figure.png"));
-saving("svg", () => download(new Blob([paperNow.svg], { type: "image/svg+xml" }), "figure.svg"));
+saving("svg", () => download(new Blob([figureNow(600).svg], { type: "image/svg+xml" }), "figure.svg"));
 saving("csv", () => {
   const sheet = (letter?: string) => {
     const { series, options } = build();
-    return { series, ...options, letter };
+    return [...(series.length ? [{ series, ...options, letter }] : []), ...(group === IMAGE ? micrographs.sheets(letter) : [])];
   };
-  const sheets = whole ? each((i) => sheet(letterOf(i, layout().letters))) : [sheet()];
+  const sheets = whole ? each((i) => sheet(letterOf(i, layout().letters))).flat() : sheet();
+  if (!sheets.length) throw new Error("there are no numbers to save yet, so measure something on the picture first");
   // the byte-order mark makes Excel read accents and superscripts correctly
   download(new Blob(["\ufeff", toCsv(...sheets)], { type: "text/csv" }), "figure.csv");
 });
-saving("work", () => download(new Blob([writeWork(snapshot(), version)], { type: "application/json" }), workName));
+saving("work", async () => {
+  const now = snapshot();
+  const pictures = await Promise.all(now.pictures.map(packPicture));
+  download(new Blob([writeWork({ ...now, pictures }, version)], { type: "application/json" }), workName);
+});
 saving("copy", async () => {
   await navigator.clipboard.write([new ClipboardItem({ "image/png": png(300) })]);
   $("saved").textContent = "Copied. Paste it into Word or PowerPoint, then set the width to match the size above.";
@@ -974,6 +1115,7 @@ let workName = "work.quantaplot";
 function snapshot(): Work {
   return {
     traces: traces.map((t) => ({ ...t })),
+    pictures: micrographs.all().map((p) => ({ ...p })),
     ...plotNow(true),
     text: structuredClone(writeup.save()),
     ...(several() && { panels: each((i) => ({ ...plotNow(false), wide: panels[i].wide, visible: traces.filter((t) => t.visible).map((t) => t.id) })), active, whole }),
@@ -986,6 +1128,7 @@ const plotNow = (first: boolean): Plot => ({
   view: { group, unit, range, normalise, normaliseChosen, aside: kept ?? undefined },
   structures: structures.save(),
   measure: structuredClone(measure.save(first)),
+  ...(micrographs.count() && { micrograph: micrographs.save(first) }),
 });
 
 /** Put saved settings on the page. Afterwards they are those of the panel on screen. */
@@ -993,18 +1136,21 @@ async function restorePlot(p: Plot): Promise<void> {
   setControls(p.controls);
   ({ group, unit, range, normaliseChosen } = p.view);
   normalise = [...select("norm").options].some((o) => o.value === p.view.normalise) ? (p.view.normalise as Normalise) : "none";
-  if (traces.length && !inGroup().length) {
-    group = groupOf(traces[0]);
-    unit = traces[0].xUnit;
+  if (anything() && !filled()) {
+    group = firstGroup();
+    unit = traces[0]?.xUnit ?? "other";
     range = undefined;
   }
   await structures.load(p.structures);
   measure.load(p.measure);
+  micrographs.load(p.micrograph);
   kept = measure.view() ? (p.view.aside ?? null) : null;
 }
 
 async function restoreWork(w: Work): Promise<void> {
   measure.reset();
+  micrographs.reset();
+  micrographs.give(w.pictures);
   [panels, active, whole, kept] = [[], 0, false, null];
   traces = w.traces;
   nextId = Math.max(nextId, ...traces.map((t) => t.id + 1));
@@ -1041,10 +1187,10 @@ for (const type of ["input", "change"]) {
   });
 }
 addEventListener("beforeunload", (e) => {
-  if (unsaved && traces.length) e.preventDefault();
+  if (unsaved && anything()) e.preventDefault();
 });
 addEventListener("keydown", (e) => {
-  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "s" || !traces.length) return;
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "s" || !anything()) return;
   e.preventDefault(); // the browser would save this page, without the work
   if (!document.querySelector("dialog[open]")) $("work").click();
 });
@@ -1119,18 +1265,21 @@ picker.addEventListener("change", async () => {
   await open(files);
 });
 $("example").addEventListener("click", () => {
-  add([...example(), ...exampleDecay(), ...exampleInfrared()]);
+  add([...example(), ...exampleDecay(), ...exampleInfrared(), ...exampleXrays()]);
+  micrographs.add(exampleMicrographs());
   input("strip").checked = true;
   update();
 });
 $("clear").addEventListener("click", () => {
   const before = snapshot();
   measure.reset();
+  micrographs.reset();
   prepare.reset();
   structures.reset();
   writeup.reset();
   [panels, active, whole] = [[], 0, false];
   traces = [];
+  group = "photon";
   range = undefined;
   normalise = "none";
   normaliseChosen = false;

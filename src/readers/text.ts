@@ -74,6 +74,7 @@ function findBlock(lines: string[]): Block | null {
 export function readText(text: string, source: string): Spectrum[] {
   const lines = text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/);
   if (/^TITLE\t/.test(lines[0]) && lines.some((l) => l.trim() === "XYDATA")) return readJascoText(lines, source);
+  if (/^#FORMAT\s*:\s*EMSA/i.test(lines[0])) return readEmsa(lines, source);
   const cal = lines.slice(0, 80).map((l) => /time calibration\s*[:=]\s*([\d.eE+-]+)\s*(ns|sec)\/ch/i.exec(l)).find(Boolean);
   if (cal) return readDecay(lines, Number(cal[1]) * (cal[2].toLowerCase() === "ns" ? 1 : 1e9), source);
 
@@ -84,6 +85,10 @@ export function readText(text: string, source: string): Spectrum[] {
   const width = Math.max(...rows.map((r) => r.length));
   const col = Array.from({ length: width }, (_, c) => rows.map((r) => r[c] ?? NaN));
   const used = col.map((c) => c.some(Number.isFinite));
+
+  if (width === 2 && isXray(col[0], col[1])) {
+    return [{ ...tidy(col[0].map((v) => v / 1000), col[1]), name: baseName(source), source, kind: "edx", xUnit: "keV", yUnit: "counts", xUnitGuessed: true, warnings: [] }];
+  }
 
   // the line above the numbers names the columns; the one above that can name the samples
   const above = lines.slice(Math.max(0, block.start - 3), block.start).filter((l) => l.trim() !== "").map(split);
@@ -117,6 +122,33 @@ export function readText(text: string, source: string): Spectrum[] {
   const good = out.filter((s) => s.x.length > 1);
   if (!good.length) throw new ReadError("No columns of numbers were found in this file.");
   return checkG(good);
+}
+
+/** EDX spectra come out of FEI's TIA as energies in eV, in even steps from zero or a little below, and whole counts. */
+function isXray(x: number[], y: number[]): boolean {
+  const step = x[1] - x[0];
+  return x.length >= 500 && [2.5, 5, 10, 20, 40].includes(step) && x[0] <= 0 && x[0] > -2000 && x.at(-1)! >= 5000 && x.every((v, i) => Math.abs(v - x[0] - i * step) < 1e-6) && y.every((v) => v >= 0 && v === Math.round(v));
+}
+
+/** The EMSA/MAS format (ISO 22029), in which most programs for EDX and EELS can save spectra. */
+function readEmsa(lines: string[], source: string): Spectrum[] {
+  const start = lines.findIndex((l) => /^#SPECTRUM/i.test(l));
+  const head = new Map(lines.slice(0, start).flatMap((l) => {
+    const m = /^#([A-Z#]+)[^:]*:\s*(.*)$/i.exec(l);
+    return m ? [[m[1].toUpperCase(), m[2].trim()] as [string, string]] : [];
+  }));
+  const numbers = lines.slice(start + 1).filter((l) => !l.startsWith("#")).flatMap((l) => l.split(/[\s,]+/).filter(Boolean).map(Number));
+  const paired = /^XY/i.test(head.get("DATATYPE") ?? "");
+  const [offset, step] = [Number(head.get("OFFSET") ?? 0), Number(head.get("XPERCHAN") ?? 1)];
+  const y = paired ? numbers.filter((_, i) => i % 2) : numbers;
+  const x = paired ? numbers.filter((_, i) => i % 2 === 0) : y.map((_, i) => offset + i * step);
+  if (start < 0 || y.length < 2 || !x.every(Number.isFinite)) throw new ReadError("This EMSA file holds no data.");
+  const loss = /^(ELS|EEL)/i.test(head.get("SIGNALTYPE") ?? "");
+  const per = /^kev$/i.test(head.get("XUNITS") ?? "") ? 1 : 1000;
+  const common = { name: head.get("TITLE") || baseName(source), source, yUnit: "counts", warnings: [] };
+  if (loss) return [{ ...tidy(x.map((v) => (v * 1000) / per), y), ...common, kind: "other", xUnit: "other", xTitle: "Energy loss (eV)", yTitle: "Counts" }];
+  const volts = Number(head.get("BEAMKV"));
+  return [{ ...tidy(x.map((v) => v / per), y), ...common, kind: "edx", xUnit: "keV", ...(volts > 0 && { recorded: { voltage: `${volts} kV` } }) }];
 }
 
 /** The scans and resolution that JASCO lists under the readings of an infrared spectrum. */

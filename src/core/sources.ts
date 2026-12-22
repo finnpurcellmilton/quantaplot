@@ -13,4 +13,6 @@ export const CITE = {
   jasco: { text: "JASCO, Circular dichroism spectroscopy", url: "https://jascoinc.com/learning-center/theory/spectroscopy/circular-dichroism-spectroscopy/" },
   jascoTips: { text: "JASCO, Circular dichroism tips and tricks", url: "https://jascoinc.com/learning-center/best-practices/circular-dichroism-tips-tricks/" },
   savitzky: { text: "A. Savitzky and M. J. E. Golay, Anal. Chem., 1964, 36, 1627\u20131639", url: "https://doi.org/10.1021/ac60214a047" },
+  cod: { text: "S. Gra\u017eulis, D. Chateigner, R. T. Downs, A. F. T. Yokochi, M. Quir\u00f3s, L. Lutterotti, E. Manakova, J. Butkus, P. Moeck and A. Le Bail, J. Appl. Crystallogr., 2009, 42, 726\u2013729", url: "https://doi.org/10.1107/S0021889809016690" },
+  elam: { text: "W. T. Elam, B. D. Ravel and J. R. Sieber, Radiat. Phys. Chem., 2002, 63, 121\u2013128", url: "https://doi.org/10.1016/S0969-806X(01)00227-4" },
 } satisfies Record<string, Source>;

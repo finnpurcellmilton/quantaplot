@@ -1,8 +1,8 @@
 /** What a trace measures. It decides the axis label and whether intensities are rescaled in energy. */
-export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "other";
+export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "other";
 
 /** Units an x axis can be stored or shown in. */
-export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "other";
+export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "keV" | "other";
 
 /** One trace as read from a file. `x` always ascends and holds only finite values. */
 export interface Spectrum {
@@ -39,6 +39,8 @@ export interface Recorded {
   /** How many scans an infrared spectrum is the average of. */
   scans?: number;
   resolution?: string;
+  /** What an electron microscope was set to, for an EDX spectrum. */
+  voltage?: string;
   /** The instrument's baseline correction was on. */
   baseline?: boolean;
   /** Made up by this program, for trying it out. */

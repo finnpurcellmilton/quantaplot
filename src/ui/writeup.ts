@@ -1,7 +1,7 @@
 import { docx, onPage, plainText, runs, wordHtml, type Page, type Part, type Run } from "../core/docx";
 import type { Source } from "../core/sources";
 import { caption, fill, GAPS, methods, type About, type Shown } from "../core/writeup";
-import type { Written } from "../core/working";
+import type { Sentence, Written } from "../core/working";
 import { version } from "../../package.json";
 import { el } from "./dom";
 import type { Trace } from "../core/trace";
@@ -10,7 +10,7 @@ export interface WriteupHost {
   /** The figure, or each of its panels. */
   shown(): Shown | Shown[];
   /** The measurements to describe, and every trace behind them and the figure. */
-  measured(): { written: Written[]; traces: Trace[] };
+  measured(): { written: Written[]; traces: Trace[]; /** How the micrographs were taken. */ about: Sentence[] };
   figure(): Promise<{ png: Uint8Array; widthCm: number; heightCm: number; alt: string }>;
   save(blob: Blob, ext: string): void;
 }
@@ -112,8 +112,8 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
   function render(): void {
     if (!root.open) return;
     const shown = host.shown();
-    const { written, traces } = host.measured();
-    const m = methods(shown, traces, written, version);
+    const { written, traces, about: pictures } = host.measured();
+    const m = methods(shown, traces, written, version, pictures);
     const write = (name: Part, paragraphs: string[]) => {
       parts[name].box.hidden = !paragraphs.length;
       if (!edited.has(name)) parts[name].text.replaceChildren(...paragraphs.map((p) => el("p", {}, ...runs(p).map(piece))));

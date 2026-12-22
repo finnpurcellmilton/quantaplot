@@ -8,7 +8,7 @@ import { chooseMolecules } from "./choose";
 import { choice, el, rich } from "./dom";
 import { KNOWN } from "./known";
 
-interface Item {
+export interface Item {
   id: number;
   name: string;
   named: boolean;
@@ -347,6 +347,12 @@ export function createStructures(host: StructuresHost) {
     },
     reset(): void {
       items = [];
+    },
+    /** Go over to the structures of another panel, or to none, and hand back these. */
+    swap(next: Item[] = []): Item[] {
+      const was = items;
+      items = next;
+      return was;
     },
     save: (): StoredStructure[] => items.map(({ name, named, structure, size, at }) => ({ name, named, molfile: structure.molfile, size, at: { ...at } })),
     async load(saved: StoredStructure[]): Promise<void> {

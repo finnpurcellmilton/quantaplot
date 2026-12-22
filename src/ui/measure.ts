@@ -9,22 +9,27 @@ import { mainFeature, measureOn, peakReport, peakRows, plainReport, position, st
 import { SOLVENTS, STANDARDS } from "../core/yield";
 import { valueAt } from "../core/process";
 import { exampleYield } from "../example";
-import { choice, el, rich, segment } from "./dom";
+import { choice, el, rich, segment, table } from "./dom";
+import { bandTool } from "./bandfit";
 import { gTool } from "./gfactor";
 import { lifetimeTool } from "./lifetime";
 import { taken, type Host, type Parts, type Remember, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 
-export type Tool = "peaks" | "stokes" | "gap" | "yield" | "g" | "life";
+export type Tool = "peaks" | "bands" | "stokes" | "gap" | "yield" | "g" | "life";
 
 const TOOLS: [Tool, string][] = [
   ["peaks", "Peaks"],
+  ["bands", "Fit bands"],
   ["stokes", "Stokes shift"],
   ["gap", "Band gap"],
   ["yield", "Quantum yield"],
   ["g", "g-factor"],
   ["life", "Lifetime"],
 ];
+
+/** The tools that are kept in files of their own. */
+type Own = "bands" | "g" | "life";
 
 interface Dilution {
   emission?: number;
@@ -33,12 +38,17 @@ interface Dilution {
   typed: string;
 }
 
-export function createMeasure(root: HTMLElement, host: Host) {
-  let tool: Tool | null = null;
-  const peaks = { trace: undefined as number | undefined, background: false, at: undefined as number | undefined, least: "3" };
-  const stokes = { abs: undefined as number | undefined, absAt: undefined as number | undefined, em: undefined as number | undefined, emAt: undefined as number | undefined };
-  const gap = { trace: undefined as number | undefined, transition: "direct" as Transition, base: false, range: undefined as [number, number] | undefined, drag: "fit" as "fit" | "zoom" };
-  const qy = {
+/** Everything that belongs to one panel of the figure. */
+const blank = () => ({
+  tool: null as Tool | null,
+  /** The measurement on screen. */
+  current: null as Remember | null,
+  /** Bands named on the figure: trace id and position in the trace's own unit. */
+  named: [] as { id: number; at: number }[],
+  peaks: { trace: undefined as number | undefined, background: false, at: undefined as number | undefined, least: "3" },
+  stokes: { abs: undefined as number | undefined, absAt: undefined as number | undefined, em: undefined as number | undefined, emAt: undefined as number | undefined },
+  gap: { trace: undefined as number | undefined, transition: "direct" as Transition, base: false, range: undefined as [number, number] | undefined, drag: "fit" as "fit" | "zoom" },
+  qy: {
     excitation: "",
     from: "",
     to: "",
@@ -50,13 +60,15 @@ export function createMeasure(root: HTMLElement, host: Host) {
     nRef: "",
     sample: [{ typed: "" }] as Dilution[],
     reference: [{ typed: "" }] as Dilution[],
-  };
-  /** Bands named on the figure: trace id and position in the trace's own unit. */
-  let named: { id: number; at: number }[] = [];
+  },
+  own: {} as Partial<Record<Own, unknown>>,
+});
+export type MeasureState = ReturnType<typeof blank>;
+
+export function createMeasure(root: HTMLElement, host: Host) {
+  let { tool, current, named, peaks, stokes, gap, qy } = blank();
   /** Measurements to describe in the methods text. */
   const kept = new Map<string, Remember>();
-  /** The one on screen. */
-  let current: Remember | null = null;
 
   const byId = (id: number | undefined) => host.traces().find((t) => t.id === id);
   const photon = () => host.traces().filter((t) => isPhoton(t.xUnit));
@@ -104,7 +116,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
     root.hidden = !list.length;
     if (root.hidden) return;
     const time = list.some((t) => family(t.xUnit) === "ns");
-    const usable = TOOLS.filter(([t]) => (time ? t === "life" : list.every(isInfrared) ? t === "peaks" : t !== "life" && (t === "peaks" || photon().length > 0)));
+    const usable = TOOLS.filter(([t]) => (time ? t === "life" : t === "peaks" || t === "bands" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
     buttons.replaceChildren(...usable.map(([t, text]) => segment(text, t === tool, () => open(t))));
     form.replaceChildren();
     if (tool === "peaks") peaksForm();
@@ -140,7 +152,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
   const say = (text: string) => answer.append(el("p", { className: "small" }, text));
 
   /** The plot itself shows this measurement, so its text has to describe it. */
-  const plotted = () => tool === "gap" || tool === "g" || tool === "life";
+  const plotted = () => tool === "gap" || other() !== null;
 
   function show(title: string, r: Report, m: Remember): void {
     current = m;
@@ -282,7 +294,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
       const cells = [`${where}${b.stray ? ` (${b.stray}?)` : ""}`, widthOf(b) ?? "\u2014", b.cut ? "cut off" : String(Number(b.height.toPrecision(3))), { s: "strong", m: "medium", w: "weak" }[b.strength]];
       return el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box([b], `Name ${where} on the figure`, String(b.at))));
     });
-    return el("div", { className: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", {}, h)))), el("tbody", {}, ...body)));
+    return table(head, body);
   }
 
   function peakTable(t: Trace, rows: Row[], chosen: Row): HTMLElement {
@@ -312,7 +324,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
       ];
       return el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box));
     });
-    return el("div", { className: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", {}, h)))), el("tbody", {}, ...body)));
+    return table(head, body);
   }
 
   /** Names for the ticked bands, placed on the curves as drawn. */
@@ -568,8 +580,26 @@ export function createMeasure(root: HTMLElement, host: Host) {
   }
 
   const parts: Parts = { host, form, answer, field, check, number, pick, options, say, show, again };
-  const own: Record<"g" | "life", ToolPanel> = { g: gTool(parts), life: lifetimeTool(parts) };
-  const other = () => (tool === "g" || tool === "life" ? own[tool] : null);
+  const own: Record<Own, ToolPanel> = { bands: bandTool(parts), g: gTool(parts), life: lifetimeTool(parts) };
+  const isOwn = (t: Tool | null): t is Own => t !== null && t in own;
+  const other = () => (isOwn(tool) ? own[tool] : null);
+
+  /** The numbers of these traces changed, so bands that were chosen on them are now the nearest ones that are left. */
+  function moved(which: Trace[]): void {
+    for (const t of which) {
+      const now = isInfrared(t) ? bandsOf(t).map((b) => b.at) : findFeatures(t).map((f) => f.at);
+      const reach = 0.02 * (t.x[t.x.length - 1] - t.x[0]);
+      const nearest = (at: number) => now.reduce<number | undefined>((best, v) => (Math.abs(v - at) <= reach && !(Math.abs(v - at) >= Math.abs((best ?? Infinity) - at)) ? v : best), undefined);
+      const mine = named.filter((q) => q.id === t.id).flatMap((q) => nearest(q.at) ?? []);
+      named = [...named.filter((q) => q.id !== t.id), ...[...new Set(mine)].map((at) => ({ id: t.id, at }))];
+      const again = <T extends object, K extends keyof T>(o: T, trace: K, at: K) => {
+        if ((o[trace] as unknown) === t.id && o[at] !== undefined) (o[at] as unknown) = nearest(o[at] as unknown as number);
+      };
+      again(peaks, "trace", "at");
+      again(stokes, "abs", "absAt");
+      again(stokes, "em", "emAt");
+    }
+  }
 
   /* ---------- saved work ---------- */
 
@@ -584,15 +614,16 @@ export function createMeasure(root: HTMLElement, host: Host) {
   }
 
   function setState(t: Tool, saved: unknown): void {
-    if (t === "g" || t === "life") return own[t].load(saved);
+    if (isOwn(t)) return own[t].load(saved);
     if (t === "peaks") Object.assign(peaks, { trace: undefined, at: undefined });
     if (t === "stokes") Object.assign(stokes, { abs: undefined, absAt: undefined, em: undefined, emAt: undefined });
     if (t === "gap") Object.assign(gap, { trace: undefined, range: undefined });
     taken({ peaks, stokes, gap, yield: qy }[t], saved);
   }
 
-  function save(): object {
-    return { tool, named, kept: [...kept.values()].flatMap((m) => m.made ?? []), state: Object.fromEntries(TOOLS.map(([t]) => [t, stateOf(t)])) };
+  /** `shared` adds what belongs to the whole figure: the measurements in the methods text. */
+  function save(shared = true): object {
+    return { tool, named, ...(shared && { kept: [...kept.values()].flatMap((m) => m.made ?? []) }), state: Object.fromEntries(TOOLS.map(([t]) => [t, stateOf(t)])) };
   }
 
   /** Put saved settings back, and make the measurements again that had been added to the methods text. */
@@ -612,24 +643,36 @@ export function createMeasure(root: HTMLElement, host: Host) {
     }
     for (const [t] of TOOLS) setState(t, s.state?.[t]);
     tool = isTool(s.tool) ? s.tool : null;
+    // the figure can need the text of this measurement before its panel is on screen
+    if (plotted() && host.traces().length) work();
+  }
+
+  /** Go over to another panel of the figure, or to a new one, and hand back the state of this one. */
+  function swap(next: MeasureState = blank()): MeasureState {
+    const was = { tool, current, named, peaks, stokes, gap, qy, own: Object.fromEntries(Object.entries(own).map(([k, t]) => [k, t.swap(next.own[k as Own])])) };
+    ({ tool, current, named, peaks, stokes, gap, qy } = next);
+    return was;
   }
 
   return {
     render,
     labels,
+    moved,
     save,
     load,
+    swap,
     /** The plot that takes the figure's place while the tool is open, if it has one. */
     view: () => (tool === "gap" ? taucView() : (other()?.view() ?? null)),
     tool: () => tool,
     dragFits: () => (tool === "gap" ? gap.drag === "fit" : (other()?.dragFits() ?? false)),
     close: () => tool && open(tool),
-    /** Measurements to describe: the ones that were added, and one that the figure itself shows. */
-    written(): { written: Written[]; traces: Trace[] } {
+    /** The measurement that the figure itself shows. */
+    onFigure: (): Remember[] => (current && plotted() && current.traces.every((t) => host.all().includes(t)) ? [current] : []),
+    /** Measurements to describe: the ones that were added, and those that the figure itself shows. */
+    written(shown: Remember[]): { written: Written[]; traces: Trace[] } {
       const all = host.all();
       for (const [key, m] of kept) if (!m.traces.every((t) => all.includes(t))) kept.delete(key);
-      const list = [...kept.values()];
-      if (current && plotted() && !kept.has(current.key)) list.push(current);
+      const list = [...new Map([...kept, ...shown.filter((m) => !kept.has(m.key)).map((m): [string, Remember] => [m.key, m])]).values()];
       return { written: list.flatMap((m) => m.again()?.written ?? []), traces: list.flatMap((m) => m.traces) };
     },
     /** Fit a range that was dragged across the plot. */
@@ -639,8 +682,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
       again();
     },
     reset(): void {
-      own.g.reset();
-      own.life.reset();
+      for (const t of Object.values(own)) t.reset();
       named = [];
       kept.clear();
       gap.range = undefined;

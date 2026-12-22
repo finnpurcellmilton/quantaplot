@@ -1,10 +1,11 @@
 // Drives the built page in a real browser: node scripts/smoke.mjs [folder of spectra] [folder for pictures]
+// Set LANES to run only some parts, such as LANES=panels,saving.
 // Needs `npm run build` first and an installed Chrome (or set CHROME to a Chromium-based browser).
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
-import { cdx, opj, xlsx } from "../tests/make.ts";
+import { cdx, noise, opj, xlsx } from "../tests/make.ts";
 
 const [folder, pictures = "samples"] = process.argv.slice(2);
 mkdirSync(pictures, { recursive: true });
@@ -292,7 +293,7 @@ async function infrared() {
   const left = async (v) => (await page.locator("#figure svg text", { hasText: new RegExp(`^${v}$`) }).first().boundingBox()).x;
   check("it runs from high to low", (await left(3000)) < (await left(1000)));
   await page.click('#tools button:text-is("Peaks")');
-  check("only the tool for bands is offered", (await page.locator("#tools button").count()) === 1);
+  check("only the tools for bands are offered", (await page.locator("#tools button").allInnerTexts()).join() === "Peaks,Fit bands");
   const table = async () => (await page.locator("#answer tbody tr").allInnerTexts()).map((t) => t.trim().split(/\s+/));
   const rows = await table();
   check("the bands of the ligand are found", ["2922", "2853", "1708", "1464", "722"].every((v) => rows.some((r) => Math.abs(Number(r[0]) - Number(v)) <= 1)), rows.map((r) => r[0]).join(", "));
@@ -502,8 +503,219 @@ async function plotting() {
   await page.screenshot({ path: join(pictures, "dark.png") });
 }
 
+const press = (page) => (name) => page.click(`#tools button:text-is("${name}")`);
+const csvOf = (columns) => Buffer.from([Object.keys(columns).join(","), ...Object.values(columns)[0].map((_, i) => Object.values(columns).map((c) => c[i]).join(","))].join("\n"));
+const bell = (x, at, width) => Math.exp(-4 * Math.LN2 * ((x - at) / width) ** 2);
+const download = async (page, id) => {
+  const [d] = await Promise.all([page.waitForEvent("download"), page.click(id)]);
+  return readFileSync(await d.path());
+};
+
+/** Blanks, dilutions, averages and overlapping bands. */
+async function preparing() {
+  const page = await open();
+  const tool = press(page);
+  const settled = () => page.evaluate(() => new Promise((r) => setTimeout(r, 100)));
+  const nm = Array.from({ length: 201 }, (_, i) => 400 + 2 * i);
+  const solvent = nm.map((x) => 0.3 * Math.exp((400 - x) / 60) + 0.02);
+  const random = noise(520);
+  const dye = (x) => 0.6 * bell(1239.84198 / x, 2.38, 0.18) + 0.25 * bell(1239.84198 / x, 2.14, 0.16);
+  const file = csvOf({ "Wavelength (nm)": nm, "Abs run 1": nm.map((x, i) => dye(x) + solvent[i] + 0.002 * random()), "Abs run 2": nm.map((x, i) => dye(x) + solvent[i] + 0.002 * random()), "Abs run 3": nm.map((x, i) => dye(x) + solvent[i] + 0.002 * random()), "Abs solvent": solvent });
+  await page.setInputFiles("#file", { name: "runs.csv", mimeType: "text/csv", buffer: file });
+  await page.waitForSelector("#figure svg");
+  const recorded = await page.locator("#figure svg").innerHTML();
+  const at = async (x) => {
+    // the values the figure is drawn from
+    const rows = (await download(page, "#csv")).toString().split("\r\n").map((l) => l.split(","));
+    return rows.find((r) => r[0] === String(x))?.slice(1).filter((_, i) => i % 2 === 0).map(Number) ?? [];
+  };
+
+  await page.click("#prepare summary");
+  const box = (name) => page.locator(`#prepare [aria-label="${name}"]`);
+  const type = async (name, value) => {
+    await box(name).fill(String(value));
+    await box(name).press("Tab");
+  };
+  await box("Subtract a blank").selectOption({ label: "runs (Abs solvent)" });
+  const left = await page.locator("#list input[type=checkbox]").evaluateAll((l) => l.map((c) => c.checked).join());
+  check("a blank is taken off every plotted trace and leaves the figure", left === "true,true,true,false" && Math.abs((await at(520))[0] - dye(520)) < 0.005, `${left}; ${(await at(520))[0]} at 520 nm, made with ${dye(520).toFixed(4)}`);
+  await type("Multiply by, for a dilution", 10);
+  check("a dilution is allowed for", Math.abs((await at(520))[0] - 10 * dye(520)) < 0.05, String((await at(520))[0]));
+  await type("Set to zero, from", 750);
+  await type("Set to zero, to", 800);
+  await box("Smooth over").selectOption("9");
+  await type("Keep only, to", 700);
+  check("each trace says what was done to it", /^Blank runs .*zero.*10.*smoothed.*700/s.test(await page.locator("#list .done").first().innerText()), await page.locator("#list .done").first().innerText());
+  await page.screenshot({ path: join(pictures, "prepare.png"), fullPage: true });
+  await page.click("#average");
+  const [mean] = await at(520);
+  check("repeats are averaged with everything that was done to them", Math.abs(mean - 10 * dye(520)) < 0.1 && (await page.locator("#list li").count()) === 5, String(mean));
+  await page.click("#to-word");
+  await page.waitForSelector("#writeup .text p");
+  const methods = await page.locator('#writeup [aria-label="Methods"]').innerText();
+  check("the methods say how the readings were prepared", ["Abs solvent", "multiplied by 10", "Savitzky", "mean of", "750"].every((w) => methods.toLowerCase().includes(w.toLowerCase())), methods.slice(0, 400));
+  for (const i of [4, 0, 1, 2, 3]) await page.locator("#list input[type=checkbox]").nth(i).click();
+  await page.locator("#prepare select").first().selectOption({ index: 0 });
+  await page.click("#put-back");
+  await settled();
+  check("the recorded readings can be put back", (await page.locator("#figure svg").innerHTML()) === recorded);
+
+  // the same runs, fitted
+  for (const i of [1, 2, 3]) await page.locator("#list input[type=checkbox]").nth(i).click();
+  await box("Subtract a blank").selectOption({ label: "runs (Abs solvent)" });
+  await tool("Fit bands");
+  await page.waitForSelector("#band-models");
+  const chosen = () => page.locator("#band-models tr:has(input:checked)").innerText();
+  const words = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+  check("two overlapping bands are found", /^\s*2\s+2\.14, 2\.38\s.*Like noise/.test(await chosen()), await chosen());
+  const picture = () => page.locator("#figure svg").innerHTML();
+  const two = await picture();
+  check("the bands, their sum and the residuals are drawn", two.includes(">2.38<") && /stroke-dasharray/.test(two) && two.includes(">0</text>"), [...two.matchAll(/>([^<>]+)<\/text>/g)].map((m) => m[1]).join(" "));
+  await page.screenshot({ path: join(pictures, "bands.png"), fullPage: true });
+  await page.locator("#band-models input").first().check();
+  await settled();
+  check("fewer bands leave waves, and the page says so", /Run in waves/.test(await chosen()) && (await words()).includes("run in waves") && (await picture()) !== two);
+  await page.locator("#band-models input").nth(1).check();
+  check("and back to two is the same as before", (await picture()) === two);
+  check("the fit goes into the text without asking", (await page.locator("#keep-measurement").count()) === 0 && (await page.locator('#writeup [aria-label="Methods"]').innerText()).includes("Gaussian"));
+  await page.fill('#measure [aria-label="Positions to start from"]', "2.38");
+  await page.keyboard.press("Tab");
+  await settled();
+  check("typed positions are fitted as they stand", (await page.locator("#band-models").count()) === 0 && /2\.\d+ .*eV/.test(await words()), (await words()).slice(0, 160));
+  await page.fill('#measure [aria-label="Positions to start from"]', "");
+  await page.keyboard.press("Tab");
+  await page.locator("#paper").scrollIntoViewIfNeeded();
+  const plot = await page.locator("#paper").boundingBox();
+  const from = await page.inputValue('#measure [aria-label="Fit from"]');
+  await page.mouse.move(plot.x + plot.width * 0.35, plot.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(plot.x + plot.width * 0.7, plot.y + 120, { steps: 4 });
+  await page.mouse.up();
+  await settled();
+  check("dragging sets the range to fit", (await page.inputValue('#measure [aria-label="Fit from"]')) !== from, await page.inputValue('#measure [aria-label="Fit from"]'));
+  await page.click('#measure button:text-is("Suggest a range")');
+  for (const i of [1, 2]) await page.locator("#list input[type=checkbox]").nth(i).click();
+  await page.locator("#prepare select").first().selectOption({ index: 0 });
+  await box("Subtract a blank").selectOption({ label: "runs (Abs solvent)" });
+  await page.click("#fit-all");
+  await page.waitForSelector("#all-bands");
+  const rows = await page.locator("#all-bands tbody tr").allInnerTexts();
+  check("a series is fitted in one go", rows.length === 3 && rows.every((r) => /2\.1[34]\d+ .*\(27%\) 2\.3[78]\d+ .*\(73%\)/.test(r.replace(/\s+/g, " "))), rows[0]?.replace(/\s+/g, " "));
+  await page.setViewportSize({ width: 390, height: 844 });
+  check("preparing and fitting fit on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: join(pictures, "phone-bands.png"), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.screenshot({ path: join(pictures, "dark-bands.png"), fullPage: true });
+}
+
+/** Figures with several panels. */
+async function panels() {
+  let page = await open();
+  const bar = (n) => page.locator("#panels .segments button").nth(n).click(); // 0 is the whole figure
+  const letters = () => page.locator("#panels .segments button").allInnerTexts();
+  const settled = () => page.evaluate(() => new Promise((r) => setTimeout(r, 150)));
+  const picture = () => page.locator("#figure").innerHTML();
+  await page.click("#example");
+  await press(page)("Peaks");
+  await page.locator("#answer input[type=checkbox]").first().check();
+  await settled();
+  const first = await picture();
+  await page.click("#add-panel");
+  check("a new panel starts with what isn't plotted yet", (await letters()).join() === "Whole figure,a,b" && (await picture()).includes("Time (ns)"), (await letters()).join());
+  await press(page)("Lifetime");
+  await page.click("#add-panel");
+  check("and the next with what is still left", (await picture()).includes("Transmittance"));
+  await page.locator("#stack").check();
+  await bar(1);
+  check("each panel keeps its own settings", !(await page.locator("#stack").isChecked()) && (await page.locator("#tools button[aria-pressed=true]").innerText()) === "Peaks" && (await picture()).includes("Wavelength (nm)"));
+  await page.click("#add-panel");
+  check("with nothing left it starts empty", (await page.locator("#list input[type=checkbox]:checked").count()) === 0 && (await letters()).length === 5);
+  await page.locator("#list input[type=checkbox]").first().check();
+  await press(page)("Fit bands");
+  await bar(0);
+  const parts = () => page.evaluate(() => [...document.querySelectorAll("#figure svg text")].map((t) => t.textContent).filter((t) => /^[a-d]$/.test(t)).join(""));
+  check("all panels are shown together with their letters", (await parts()) === "abcd" && (await page.locator("#panel-list li").count()) === 4, await parts());
+  const whole = await picture();
+  const ids = [...whole.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
+  check("no two panels share a name for a clip or a gradient", new Set(ids).size === ids.length, `${ids.length} names`);
+  await page.screenshot({ path: join(pictures, "panels.png"), fullPage: true });
+
+  const size = async () => (await page.locator("#figure svg").getAttribute("viewBox")).split(" ").slice(2).map(Number);
+  const square = await size();
+  await page.locator("#panel-list input[type=checkbox]").first().check();
+  check("a panel can take the full width", (await size())[1] > square[1] * 1.2, `${square} then ${await size()}`);
+  await page.locator('[aria-label="Move panel a later"]').click();
+  check("panels can be moved", (await page.locator("#panel-list .open").first().innerText()).includes("Decay") && (await page.evaluate(() => document.activeElement?.getAttribute("aria-label")))?.startsWith("Move panel b"), await page.evaluate(() => document.activeElement?.getAttribute("aria-label")));
+  await page.locator('[aria-label="Move panel b earlier"]').click();
+  await page.locator("#panel-list input[type=checkbox]").first().uncheck();
+  check("and moved back, all is as it was", (await picture()) === whole);
+
+  await page.click("#to-word");
+  await page.waitForSelector("#writeup .text p");
+  const text = () => page.locator("#writeup .text").allInnerTexts();
+  const written = await text();
+  check("the caption goes through the panels", /\(a\).*\(b\).*\(c\).*\(d\)/s.test(written[0]) || /\ba\b.*\bb\b.*\bc\b.*\bd\b/s.test(written[0]), written[0]);
+  const docx = await download(page, "#docx");
+  check("the whole figure goes into the Word file", docx.subarray(0, 2).toString() === "PK" && docx.length > 40_000, `${docx.length} bytes`);
+  const csv = (await download(page, "#csv")).toString();
+  check("the CSV holds every panel", ["Wavelength", "Time", "Wavenumber"].every((w) => csv.split("\r\n").slice(0, 3).join().includes(w)), csv.split("\r\n")[0].slice(0, 160));
+  await page.evaluate(() => (document.querySelector("#dpi").value = "300"));
+  const image = await download(page, "#png");
+  const wide = image.readUInt32BE(16) / 300 * 2.54;
+  check("the picture is as wide as a page of a journal", Math.abs(wide - 17.1) < 0.02, `${wide.toFixed(2)} cm at 300 dpi`);
+
+  // work with panels, saved and opened again
+  const saved = await download(page, "#work");
+  await page.close();
+  page = await open();
+  await page.setInputFiles("#file", { name: "panels.quantaplot", mimeType: "", buffer: saved });
+  await page.waitForSelector("#panel-list li");
+  await settled();
+  check("a figure with panels opens again exactly as it was", (await picture()) === whole && JSON.stringify(await text()) === JSON.stringify(written));
+  await bar(1);
+  await settled();
+  check("and so does each of its panels", (await letters()).length === 5 && (await page.locator("#tools button[aria-pressed=true]").innerText()) === "Peaks");
+  await bar(0);
+
+  await page.locator('[aria-label="Remove panel b"]').click();
+  check("a panel can be removed", (await parts()) === "abc" && (await page.locator("#panel-list li").count()) === 3 && !(await picture()).includes("Time (ns)"));
+  await page.click("#problems .undo");
+  await settled();
+  check("and brought back", (await picture()) === whole);
+  await page.click("#clear");
+  await page.click("#problems .undo");
+  await page.waitForSelector("#panel-list li");
+  await settled();
+  check("so can everything", (await picture()) === whole);
+
+  const spot = await page.locator("#paper").boundingBox();
+  await page.mouse.click(spot.x + spot.width * 0.75, spot.y + spot.height * 0.25);
+  check("clicking a panel opens it", (await page.locator("#panels button[aria-pressed=true]").innerText()) === "b" && (await picture()).includes("Time (ns)"));
+  // a trace that other panels use goes from all of them
+  await bar(1);
+  await page.locator("#list .remove").first().click();
+  await bar(0);
+  check("removing a trace takes it out of every panel", (await parts()) === "abcd" && !(await page.locator("#panel-list .open").allInnerTexts()).join().includes("Absorption"), (await page.locator("#panel-list .open").allInnerTexts()).join("; "));
+  await page.selectOption("#letters", "(a)");
+  await page.selectOption("#columns", "1");
+  check("letters and columns can be changed", (await picture()).includes(">(a)<") && (await size())[1] > (await size())[0]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  check("panels fit on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: join(pictures, "phone-panels.png"), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.selectOption("#columns", "2");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.screenshot({ path: join(pictures, "dark-panels.png"), fullPage: true });
+  await page.emulateMedia({ colorScheme: "light" });
+  for (let n = 3; n; n--) await page.locator("#panel-list .remove").last().click();
+  check("the last one left is an ordinary figure again", (await letters()).length === 0 && (await page.locator("#panel-list li").count()) === 0 && first.length > 0 && !/>\(a\)</.test(await picture()));
+}
+
 try {
-  await Promise.all([plotting(), writing(), infrared(), saving()]);
+  const lanes = { plotting, writing, infrared, saving, preparing, panels };
+  const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
+  await Promise.all(some.map((name) => lanes[name]()));
   check("nothing is loaded from other sites", outside.length === 0, outside.join(" "));
   check("no errors in the console", errors.length === 0, errors.join(" | "));
 } finally {

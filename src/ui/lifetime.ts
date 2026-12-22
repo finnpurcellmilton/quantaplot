@@ -3,7 +3,7 @@ import type { Series } from "../core/figure";
 import { lifetime, lifetimeReport, timeUnit, withError, type Lifetime, type LifetimeInput } from "../core/lifetime";
 import { convertX } from "../core/units";
 import { figure } from "../core/working";
-import { choice, el, rich } from "./dom";
+import { choice, copyable, el, rich, table } from "./dom";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 
@@ -143,9 +143,6 @@ export function lifetimeTool(p: Parts): ToolPanel {
     return table(["", `\u03c4, ${name}`, "Height B", "Share of the amplitude", "Share of the light"], body, "components");
   }
 
-  const table = (head: string[], body: HTMLElement[], id: string) =>
-    el("div", { className: "scroll" }, el("table", { id }, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", {}, rich(h))))), el("tbody", {}, ...body)));
-
   /** Every plotted decay fitted the same way, for comparing samples. */
   function series(): void {
     const list = decays().filter((t) => t.visible);
@@ -167,19 +164,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
       const a = averages(f.components);
       return [d.name, ...f.components.map((c, i) => `${t(c.tau)} (${percent(a.light[i], 1)})`), t(a.byAmplitude), t(a.byLight), f.chi.toFixed(3)];
     });
-    const copied = el("span", { className: "small" });
-    copied.setAttribute("role", "status");
-    const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
-    const copy = el("button", { type: "button", className: "quiet" }, "Copy the table");
-    copy.onclick = async () => {
-      try {
-        await navigator.clipboard.writeText([head, ...rows].map((r) => r.map(flat).join("\t")).join("\n"));
-        copied.textContent = "Copied. Paste it into Excel or Word.";
-      } catch (e) {
-        copied.textContent = `That didn't work: ${(e as Error).message}`;
-      }
-    };
-    answer.append(el("h3", {}, "All plotted decays"), table(head, rows.map((r) => el("tr", {}, ...r.map((c) => el("td", {}, rich(c))))), "all-decays"), el("div", { className: "row" }, copy, copied));
+    answer.append(el("h3", {}, "All plotted decays"), ...copyable(head, rows, "all-decays"));
     say("Each was fitted with the same number of exponentials, over the range suggested for it.");
   }
 
@@ -198,7 +183,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
     const times = x(t.x.subarray(lo, hi + 1));
     const f = r.fits[r.n - 1]!;
     series.push({ label: `Fit, ${r.n === 1 ? "one lifetime" : `${["two", "three"][r.n - 2]} lifetimes`}`, color: "#191919", dash: "", x: times, y: f.fit });
-    return { series, yLabel: "Counts", range: [to(r.range[0]), to(r.range[1])], residuals: { x: times, y: f.residuals }, hint, caption: `${what}, with ${prompt ? "the instrument response and " : ""}a fit of ${["one exponential", "two exponentials", "three exponentials"][r.n - 1]}. The lower panel shows the residuals in standard deviations.`, from: prompt ? [t, prompt] : [t] };
+    return { series, yLabel: "Counts", range: [to(r.range[0]), to(r.range[1])], residuals: { x: times, y: f.residuals }, hint, caption: `${what}, with ${prompt ? "the instrument response and " : ""}a fit of ${["one exponential", "two exponentials", "three exponentials"][r.n - 1]}. The strip below shows the residuals in standard deviations.`, from: prompt ? [t, prompt] : [t] };
   }
 
   return {
@@ -217,7 +202,11 @@ export function lifetimeTool(p: Parts): ToolPanel {
     state: (of) => ({ ...set, ...(of && { trace: of[0].id, prompt: of[1]?.id ?? null }) }),
     load(saved) {
       set = taken(start(), saved);
-      known.clear();
+    },
+    swap(next) {
+      const was = set;
+      set = (next as typeof set | undefined) ?? start();
+      return was;
     },
   };
 }

@@ -94,6 +94,15 @@ describe("the figure", () => {
     expect(renderFigure([], options).svg).not.toMatch(/NaN|Infinity|undefined/);
   });
 
+  it("keeps the name of a negative band inside the frame", () => {
+    const cd = series("CD", Array.from({ length: 200 }, (_, i) => Math.sin(i / 20)));
+    const at = Array.from(cd.y).indexOf(Math.min(...cd.y));
+    const { svg, geometry: g } = renderFigure([cd], { ...options, labels: [{ x: cd.x[at], y: cd.y[at], text: "548 nm", below: true }] });
+    const y = Number(/<text [^>]*y="([\d.]+)"[^>]*>548 nm/.exec(svg)![1]);
+    expect(y).toBeGreaterThan(g.py(cd.y[at]));
+    expect(y).toBeLessThan(g.bottom);
+  });
+
   it("never puts the key over the data", () => {
     const wave = (n: number) => Array.from({ length: n }, (_, k) => series(`sample ${k}`, Array.from({ length: 200 }, (_, i) => Math.sin(i / 5 + k))));
     const place = (n: number) => {

@@ -335,3 +335,16 @@ export function cdx(fragments: { nodes: CdxNode[]; bonds: { a: number; b: number
   );
   return join(letters("VjCD0100"), [4, 3, 2, 1], new Uint8Array(10), object(0x8000, 0, property(0x0003, letters("made up")), body), [0, 0]);
 }
+
+/** A Gaussian band of height 1. `width` is its full width at half maximum. */
+export const gauss = (x: number, at: number, width: number): number => Math.exp(-4 * Math.LN2 * ((x - at) / width) ** 2);
+
+/** Noise with a standard deviation of 1 that is the same every time. */
+export function noise(seed: number): () => number {
+  let s = seed;
+  return () => {
+    let sum = -6;
+    for (let i = 0; i < 12; i++) sum += (s = (s * 16807) % 2147483647) / 2147483647;
+    return sum;
+  };
+}

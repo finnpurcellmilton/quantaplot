@@ -7,7 +7,8 @@ import { el } from "./dom";
 import type { Trace } from "../core/trace";
 
 export interface WriteupHost {
-  shown(): Shown;
+  /** The figure, or each of its panels. */
+  shown(): Shown | Shown[];
   /** The measurements to describe, and every trace behind them and the figure. */
   measured(): { written: Written[]; traces: Trace[] };
   figure(): Promise<{ png: Uint8Array; widthCm: number; heightCm: number; alt: string }>;

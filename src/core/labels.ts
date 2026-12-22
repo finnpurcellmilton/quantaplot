@@ -1,6 +1,9 @@
 import type { Kind } from "./types";
 import type { Normalise } from "./process";
 
+/** "a, b and c". */
+export const list = (words: string[]): string => (words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
+
 export const KIND_NAME: Record<Kind, string> = {
   absorption: "Absorption",
   emission: "Emission",

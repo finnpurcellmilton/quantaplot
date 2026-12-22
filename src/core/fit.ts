@@ -88,7 +88,7 @@ export function noise(y: ArrayLike<number>, lag = 1): number {
 }
 
 /** `polyfit` of degree 2 over (x − at) / h, written out because long traces need thousands of them. */
-function parabola({ x, y }: Points, from: number, to: number, at: number, h: number): [number, number, number] | null {
+export function parabola({ x, y }: Points, from: number, to: number, at: number, h: number): [number, number, number] | null {
   let [s1, s2, s3, s4, t0, t1, t2] = [0, 0, 0, 0, 0, 0, 0];
   const n = to - from;
   for (let k = from; k < to; k++) {

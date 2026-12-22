@@ -81,7 +81,7 @@ describe("text files", () => {
 
   it("reads back its own CSV", async () => {
     const x = Float64Array.of(400, 401, 402);
-    const csv = toCsv([{ label: 'CuInS_{2}, "core"', color: "", dash: "", x, y: Float64Array.of(0.1, 0.2, 0.3) }], "Wavelength (nm)", "Absorbance");
+    const csv = toCsv({ series: [{ label: 'CuInS_{2}, "core"', color: "", dash: "", x, y: Float64Array.of(0.1, 0.2, 0.3) }], xLabel: "Wavelength (nm)", yLabel: "Absorbance" });
     const [s] = await read(csv);
     expect(s).toMatchObject({ name: 'CuInS2, "core"', kind: "absorption", xUnit: "nm" });
     expect([...s.y]).toEqual([0.1, 0.2, 0.3]);

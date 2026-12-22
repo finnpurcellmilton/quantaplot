@@ -50,7 +50,7 @@ textarea { resize: vertical; }
 fieldset { margin: 0; padding: 0; border: 0; display: grid; gap: .6rem; }
 legend { padding: 0; margin-bottom: .2rem; color: var(--soft); font-size: .87rem; }
 .segments { display: flex; }
-.segments button { flex: 1; border-radius: 0; margin-left: -1px; }
+.segments button { flex: 1 0 auto; border-radius: 0; margin-left: -1px; }
 .segments button:first-child { border-radius: 6px 0 0 6px; margin-left: 0; }
 .segments button:last-child { border-radius: 0 6px 6px 0; }
 .segments button:only-child { border-radius: 6px; }
@@ -73,6 +73,7 @@ code { font-size: .92em; }
 .items .more { grid-column: 3 / -1; display: flex; gap: .4rem; align-items: center; color: var(--soft); font-size: .85rem; }
 .items .more select { padding: .1rem .25rem; font-size: .85rem; }
 .items .warn { grid-column: 1 / -1; }
+.items .done { grid-column: 3 / -1; margin: 0; overflow-wrap: anywhere; }
 #structures { margin-top: 1.4rem; padding-top: 1rem; border-top: 1px solid var(--edge); }
 #structures h2 { margin-bottom: .6rem; }
 #molecules li { grid-template-columns: minmax(0, 1fr) auto auto; }
@@ -121,7 +122,19 @@ dialog .end { justify-content: flex-end; }
 #problems .undo { padding: 0; color: var(--accent); text-decoration: underline; }
 
 .stage { display: flex; flex-direction: column; align-items: center; gap: .8rem; padding: 1.5rem; }
-#tabs { width: min(100%, 20rem); }
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem 1.4rem; }
+.bar:not(:has(> :not([hidden]))) { display: none; }
+#tabs button { min-width: 6.4rem; }
+#panels { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+#panels:not(:has(.segments)) { order: 1; }
+#panels .segments button { min-width: 2.6rem; white-space: nowrap; }
+#panel-list li { grid-template-columns: auto minmax(0, 1fr) auto; }
+#panel-list .open { padding: .2rem .35rem; text-align: left; overflow-wrap: anywhere; }
+#panel-list .more { grid-column: 2 / -1; }
+#panel-list .more .quiet { padding: .1rem .5rem; }
+#panel-list .more .check { font-size: .87rem; margin-left: .4rem; }
+.whole :is(#list, #structures, #tabs, #prepare, #measure, .one), main:not(.whole) #panel-list { display: none !important; }
+.whole #paper { cursor: pointer; }
 #paper { position: relative; width: min(100%, 60rem); background: #fff; border-radius: 4px; box-shadow: 0 1px 3px rgb(20 33 58 / .18), 0 8px 28px rgb(20 33 58 / .1); touch-action: pan-y; cursor: crosshair; user-select: none; }
 #figure svg { display: block; width: 100%; height: auto; }
 #cross { position: absolute; width: 1px; background: #7a8494; pointer-events: none; }
@@ -141,6 +154,9 @@ dialog .end { justify-content: flex-end; }
 .form:empty { display: none; }
 .form > label, .fields > label { flex: 0 1 13rem; }
 .form > label:has(> input[type="number"]), .fields > label:has(> input[type="number"]) { flex-basis: 8.5rem; }
+.range { flex: 0 1 13rem; color: var(--soft); font-size: .87rem; }
+.range > div { display: flex; align-items: center; gap: .45rem; margin-top: .2rem; }
+.range input { flex: 1 1 0; width: 0; color: var(--ink); font-size: .95rem; }
 .form > label.check, .fields > label.check { flex: 0 1 auto; padding-bottom: .4rem; }
 .form fieldset { flex: 1 1 100%; padding-top: .8rem; border-top: 1px solid var(--edge); justify-items: start; }
 .form fieldset > div { width: 100%; }
@@ -164,10 +180,11 @@ table { border-collapse: collapse; font-size: .92rem; font-variant-numeric: tabu
 th { font-weight: 500; font-size: .85rem; color: var(--soft); text-align: right; white-space: nowrap; }
 th, td { padding: .3rem .8rem .3rem 0; }
 td { text-align: right; border-top: 1px solid var(--edge); white-space: nowrap; }
-#writeup { width: min(100%, 60rem); padding: .9rem 1.2rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; }
-#writeup summary { font-size: 1rem; font-weight: 650; }
-#writeup .inside { display: grid; gap: 1rem; }
-#writeup .small { margin: 0; max-width: 46rem; }
+.card { width: min(100%, 60rem); padding: .9rem 1.2rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; }
+.card summary { font-size: 1rem; font-weight: 650; }
+.card .inside { display: grid; gap: 1rem; }
+.card .small { margin: 0; max-width: 46rem; }
+.card .inside > .warn { margin: 0; }
 #writeup .head { justify-content: space-between; }
 #writeup h3 { margin: 0; font-size: .95rem; font-weight: 650; }
 #writeup .part { padding: 0; max-width: 50rem; }

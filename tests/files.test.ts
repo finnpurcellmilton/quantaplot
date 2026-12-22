@@ -228,6 +228,42 @@ describe("saved work", () => {
     expect(back.measure).toEqual(work.measure);
     expect(text.split("\n").filter((l) => l.startsWith('{"id"')).length).toBe(1);
   });
+  it("keeps panels, prepared readings and averages", () => {
+    const { x } = work.traces[0];
+    const blank = { id: 9, name: "water", kind: "emission" as const, yUnit: "", times: 0.5, x, y: Float64Array.of(1, 1, 1) };
+    const panel = (group: string, visible: number[], wide: boolean) => ({ controls: { log: false }, view: { ...work.view, group, aside: undefined }, structures: [], measure: undefined, visible, wide });
+    const more: Work = {
+      ...work,
+      traces: [
+        { ...work.traces[0], y: Float64Array.of(0, 1, 2), raw: { x, y: Float64Array.of(1, 2, 3) }, prep: { blank, level: [400, 450], times: 2, smooth: 5, keep: [400, 600] } },
+        { ...work.traces[0], id: 5, averaged: [{ name: "one", prep: { blank: { name: "water", times: 1 }, times: 2 } }, { name: "two" }] },
+      ],
+      panels: [panel("photon", [4], false), panel("time", [], true)],
+      active: 1,
+      whole: true,
+    };
+    const back = readWork(writeWork(more, "0.7.0"));
+    expect(back.traces).toEqual(more.traces);
+    expect(back.panels).toEqual(more.panels);
+    expect([back.active, back.whole]).toEqual([1, true]);
+  });
+
+  it("falls back to the recorded readings, and to one panel, when the rest is damaged", () => {
+    const prepared: Work = { ...work, traces: [{ ...work.traces[0], y: Float64Array.of(2, 4, 6), raw: { x: work.traces[0].x, y: Float64Array.of(1, 2, 3) }, prep: { times: 2 } }], panels: [{ ...work, wide: false, visible: [4] }, { ...work, wide: true, visible: [4] }], active: 1 };
+    const change = (f: (w: ReturnType<typeof JSON.parse>) => void) => {
+      const w = JSON.parse(writeWork(prepared, "0.7.0"));
+      f(w);
+      return readWork(JSON.stringify(w));
+    };
+    const without = change((w) => (w.traces[0].prep = { times: "2", smooth: 4 }));
+    expect([...without.traces[0].y]).toEqual([1, 2, 3]);
+    expect(without.traces[0].raw).toBeUndefined();
+    expect(() => change((w) => w.traces[0].raw.y.pop())).toThrow("trace 1");
+    expect(change((w) => (w.panels = [w.panels[0], "x"])).panels).toBeUndefined();
+    expect(change((w) => (w.panels[0].visible = [4, "4", null])).panels![0].visible).toEqual([4]);
+    expect(change((w) => (w.active = "1")).active).toBe(0);
+  });
+
   it("doesn't trust what it reads", () => {
     const change = (f: (w: ReturnType<typeof JSON.parse>) => void) => {
       const w = JSON.parse(writeWork(work, "0.6.0"));

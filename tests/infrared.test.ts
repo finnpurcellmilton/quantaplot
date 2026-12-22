@@ -447,7 +447,7 @@ describe("infrared figures", () => {
     const list = exampleInfrared().map((s) => treated(s, "absorbance", true));
     const step = stackStep(list);
     list[0].y.forEach((v, i) => expect(v + step).toBeGreaterThan(list[1].y[i]));
-    const csv = toCsv([series(list[0], step), series(list[1])], "x", "y").split("\r\n")[2].split(",").map(Number);
+    const csv = toCsv({ series: [series(list[0], step), series(list[1])], xLabel: "x", yLabel: "y" }).split("\r\n")[2].split(",").map(Number);
     expect(csv[1]).toBeCloseTo(list[0].y[0], 5);
     expect(csv[3]).toBeCloseTo(list[1].y[0], 5);
     // noise far beyond the values that count doesn't push the traces apart

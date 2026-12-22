@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0 (22 December 2026)
+
+Figures with several panels, preparing data, and overlapping bands.
+
+- "+ Add a panel" keeps a plot and starts another beside it. Panels can be moved, removed, or take the full width, and are lettered a, b, c in the style you choose. PNG, SVG, CSV, the Word file and saved work hold the whole figure.
+- The caption and methods go through the panels, and say once what holds for several of them.
+- "Prepare the data" subtracts a blank, sets the baseline to zero, multiplies for a dilution, smooths, cuts the range, and averages repeats. Recorded readings are kept, and each step is written into the methods.
+- "Fit bands" takes overlapping bands apart, as Gaussian, Lorentzian or pseudo-Voigt bands on no baseline, a flat one or a sloping one. It gives error bars, residuals and the fits with fewer and more bands, and can fit a series of samples in one go.
+- A trace can be copied, to compare it before and after a change.
+- Fixed: the position written under a negative CD band could run over the frame.
+
 ## 0.6.0 (22 December 2026)
 
 Origin, Excel and ChemDraw files, and saved work.

@@ -1,5 +1,7 @@
 import { ReadError, type Kind, type Recorded, type XUnit } from "./types";
 import { KIND_NAME } from "./labels";
+import { tidyPrep, type Member, type Prep } from "./prepare";
+import type { Points } from "./process";
 import type { Trace } from "./trace";
 
 /*
@@ -19,9 +21,9 @@ export interface StoredStructure {
   at: Record<string, [number, number]>;
 }
 
-export interface Work {
-  traces: Trace[];
-  /** Settings of the figure, by the name of their control. */
+/** The settings of one plot. */
+export interface Plot {
+  /** By the name of their control. */
   controls: Record<string, string | boolean>;
   view: {
     group: string;
@@ -33,8 +35,18 @@ export interface Work {
     aside?: { unit: XUnit; range?: [number, number]; log: boolean; xlabel: string; ylabel: string };
   };
   structures: StoredStructure[];
-  /** These two are read back by the panels that wrote them. */
+  /** Read back by the tools that wrote it. */
   measure?: unknown;
+}
+
+export interface Work extends Plot {
+  traces: Trace[];
+  /** The panels of the figure, if it has several. The settings above are then those of the one that was on screen. */
+  panels?: (Plot & { wide: boolean; visible: number[] })[];
+  /** Which one that was, and whether all were shown together. */
+  active?: number;
+  whole?: boolean;
+  /** Read back by the write-up. */
   text?: unknown;
 }
 
@@ -44,7 +56,7 @@ export function writeWork(w: Work, version: string): string {
   const { traces, ...rest } = w;
   const head = { app: APP, format: FORMAT, version, about: "Work saved from Quantaplot, https://finnpurcellmilton.github.io/quantaplot/. Open it there to go on with it. The traces are listed under \"traces\", with their numbers under \"x\" and \"y\"." };
   // one trace to a line, which keeps the rest easy to read
-  const lines = traces.map((t) => JSON.stringify({ ...t, x: Array.from(t.x), y: Array.from(t.y) }));
+  const lines = traces.map((t) => JSON.stringify(t, (_, v) => (v instanceof Float64Array ? Array.from(v) : v)));
   return `${JSON.stringify({ ...head, ...rest }, null, 1).replace(/\n\}$/, "")},\n "traces": [\n${lines.join(",\n")}\n ]\n}\n`;
 }
 
@@ -64,10 +76,23 @@ export function readWork(source: string): Work {
   }
   if (!isObject(raw) || raw.app !== APP || !Array.isArray(raw.traces)) throw new ReadError("This isn't work saved from Quantaplot.");
   if (Number(raw.format) > FORMAT) throw new ReadError("This was saved by a newer version of Quantaplot. Reload the page to get it, then try again.");
+  const panels = Array.isArray(raw.panels) ? raw.panels.filter(isObject) : [];
+  return {
+    traces: raw.traces.filter(isObject).map(traceFrom),
+    ...plotFrom(raw),
+    ...(panels.length > 1 && {
+      panels: panels.map((p) => ({ ...plotFrom(p), wide: p.wide === true, visible: (Array.isArray(p.visible) ? p.visible : []).filter((v) => Number.isInteger(v)) })),
+      active: Number.isInteger(raw.active) ? (raw.active as number) : 0,
+      whole: raw.whole === true,
+    }),
+    text: raw.text,
+  };
+}
+
+function plotFrom(raw: Record<string, unknown>): Plot {
   const view = isObject(raw.view) ? raw.view : {};
   const aside = isObject(view.aside) ? view.aside : undefined;
   return {
-    traces: raw.traces.filter(isObject).map(traceFrom),
     controls: isObject(raw.controls) ? Object.fromEntries(Object.entries(raw.controls).filter((e): e is [string, string | boolean] => typeof e[1] === "string" || typeof e[1] === "boolean")) : {},
     view: {
       group: text(view.group, "photon"),
@@ -85,21 +110,53 @@ export function readWork(source: string): Work {
       at: Object.fromEntries(Object.entries(isObject(s.at) ? s.at : {}).filter((e): e is [string, [number, number]] => Array.isArray(e[1]) && e[1].length === 2 && e[1].every(Number.isFinite))),
     })),
     measure: raw.measure,
-    text: raw.text,
   };
 }
 
+/** Two columns of numbers, or null when they can't be a trace. */
+function pointsFrom(v: Record<string, unknown>): Points | null {
+  const numbers = (a: unknown) => (Array.isArray(a) ? Float64Array.from(a, (n) => (typeof n === "number" ? n : NaN)) : new Float64Array());
+  const [x, y] = [numbers(v.x), numbers(v.y)];
+  return !x.length || x.length !== y.length || x.some((q, k) => !Number.isFinite(q) || (k > 0 && q < x[k - 1])) ? null : { x, y };
+}
+
+const finite = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+const kindFrom = (v: unknown): Kind => (Object.hasOwn(KIND_NAME, text(v)) ? (v as Kind) : "other");
+
+/** How a trace was prepared. A step that can't be read is left out. */
+function prepFrom(p: Record<string, unknown>): Prep | undefined {
+  const smooth = finite(p.smooth);
+  const b = isObject(p.blank) ? p.blank : null;
+  const points = b && pointsFrom(b);
+  return tidyPrep({
+    blank: b && points ? { id: finite(b.id), name: text(b.name), kind: kindFrom(b.kind), yUnit: text(b.yUnit), times: finite(b.times) ?? 1, ...points } : undefined,
+    level: pairFrom(p.level),
+    times: finite(p.times),
+    smooth: smooth !== undefined && smooth >= 5 && smooth % 2 === 1 ? smooth : undefined,
+    keep: pairFrom(p.keep),
+  });
+}
+
+function memberFrom(m: Record<string, unknown>): Member {
+  const p = isObject(m.prep) ? m.prep : null;
+  const b = p && isObject(p.blank) ? p.blank : null;
+  return { name: text(m.name), ...(p && { prep: { ...prepFrom({ ...p, blank: undefined }), ...(b && { blank: { name: text(b.name), times: finite(b.times) ?? 1 } }) } }) };
+}
+
 function traceFrom(t: Record<string, unknown>, i: number): Trace {
-  const numbers = (v: unknown) => (Array.isArray(v) ? Float64Array.from(v, (n) => (typeof n === "number" ? n : NaN)) : new Float64Array());
-  const [x, y] = [numbers(t.x), numbers(t.y)];
-  if (!x.length || x.length !== y.length || x.some((v, k) => !Number.isFinite(v) || (k > 0 && v < x[k - 1]))) throw new ReadError(`The numbers of trace ${i + 1} are damaged in this saved work.`);
+  const points = pointsFrom(t);
+  const raw = isObject(t.raw) ? pointsFrom(t.raw) : undefined;
+  if (!points || raw === null) throw new ReadError(`The numbers of trace ${i + 1} are damaged in this saved work.`);
+  const prep = raw && isObject(t.prep) ? prepFrom(t.prep) : undefined;
   return {
     id: Number.isInteger(t.id) ? (t.id as number) : i + 1,
     name: text(t.name),
     source: text(t.source),
-    kind: Object.hasOwn(KIND_NAME, text(t.kind)) ? (t.kind as Kind) : "other",
-    x,
-    y,
+    kind: kindFrom(t.kind),
+    // without a way to say what was done to them, the recorded readings are the ones to trust
+    ...(raw && !prep ? raw : points),
+    ...(raw && prep && { raw, prep }),
+    ...(Array.isArray(t.averaged) && { averaged: t.averaged.filter(isObject).map(memberFrom) }),
     xUnit: unitFrom(t.xUnit),
     yUnit: text(t.yUnit),
     xUnitGuessed: t.xUnitGuessed === true || undefined,

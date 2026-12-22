@@ -11,6 +11,8 @@ export interface Series {
   y: Float64Array;
   /** How far it was moved up to stand clear of the others. */
   shift?: number;
+  /** Left out of the key, because a label on the curve says what it is. */
+  unnamed?: boolean;
 }
 
 /** A short name written on a curve, such as the position of a peak. */
@@ -70,6 +72,13 @@ export interface FigureOptions {
   drawings?: FigureDrawing[];
   /** How far the data lie from a fit, in standard deviations, drawn in a strip under the plot. */
   residuals?: { x: Float64Array; y: Float64Array };
+  /** A letter above the top left corner, for one panel of several. */
+  letter?: string;
+  /** The least space beside the plot, in points, so that the frames of panels line up. */
+  insetLeft?: number;
+  insetRight?: number;
+  /** Put before every id, because panels share one document. */
+  id?: string;
 }
 
 /** Where the plot area is, in points, for the pointer layer on screen. */
@@ -183,11 +192,33 @@ export function autoY(series: Series[], xRange: [number, number], log: boolean, 
  * so what you see is what the journal gets. All lengths are in points.
  */
 export function renderFigure(series: Series[], o: FigureOptions): { svg: string; geometry: Geometry } {
-  return draw(series, o, 0);
+  const { body, geometry } = renderBody(series, o);
+  return { svg: wrap(body, o, geometry.width, geometry.height, describe(series, o)), geometry };
+}
+
+/** The same without the document around it, for putting several into one. */
+export const renderBody = (series: Series[], o: FigureOptions): Drawn => draw(series, o, 0);
+
+export interface Drawn {
+  body: string;
+  geometry: Geometry;
+}
+
+export const describe = (series: Series[], o: Pick<FigureOptions, "xLabel" | "yLabel">): string => plain(`${o.yLabel} against ${o.xLabel}: ${series.map((s) => s.label).join(", ")}`);
+
+/** A document for drawings that measure `width` × `height` points. */
+export function wrap(body: string, o: Pick<FigureOptions, "widthCm" | "heightCm" | "background">, width: number, height: number, title: string): string {
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${r2(o.widthCm)}cm" height="${r2(o.heightCm)}cm" viewBox="0 0 ${r2(width)} ${r2(height)}" font-family="${FONT}" fill="${INK}">`,
+    `<title>${esc(title)}</title>`,
+    o.background ? `<rect width="${r2(width)}" height="${r2(height)}" fill="#ffffff"/>` : "",
+    body,
+    `</svg>`,
+  ].join("");
 }
 
 /** `room` and `low` are the shares of the height kept clear above and below the data for the key and labels. */
-function draw(series: Series[], o: FigureOptions, room: number, low = 0): { svg: string; geometry: Geometry } {
+function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn {
   const W = o.widthCm * PT_PER_CM;
   const H = o.heightCm * PT_PER_CM;
   const f = o.fontPt;
@@ -203,7 +234,7 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): { svg:
 
   const tick = f * 0.45;
   const gap = f * 0.35;
-  const top = f * 0.8;
+  const top = f * (o.letter ? 1.9 : 0.8);
   /** Where the horizontal axis is; the same as the bottom of the plot unless residuals come between. */
   const base = H - (tick + gap + small + (o.xLabel ? gap * 1.2 + f * 1.15 : 0) + f * 0.3);
   const under = o.residuals ? Math.max(f * 3, (base - top) * 0.2) : 0;
@@ -215,9 +246,10 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): { svg:
   if (o.yBare) yt.major = yt.minor = [];
   const yText = yt.major.map((v) => (o.yLog ? logText(v) : tickText(v, yt.decimals, yt.step)));
   const yWidth = Math.max(0, ...yText.map(textWidth)) * small;
-  const left = f * 0.4 + (o.yLabel ? f * 1.5 : 0) + yWidth + gap + tick;
-  const key = series.length > 1 && o.legend !== "none" ? measureKey(series, small, W * 0.42) : null;
-  let right = W - f * 1.1 - (key && o.legend === "out" ? key.width + f * 0.3 : 0);
+  const left = Math.max(f * 0.4 + (o.yLabel ? f * 1.5 : 0) + yWidth + gap + tick, o.insetLeft ?? 0);
+  const named = series.filter((s) => !s.unnamed);
+  const key = named.length > 1 && o.legend !== "none" ? measureKey(named, small, W * 0.42) : null;
+  let right = W - Math.max(f * 1.1 + (key && o.legend === "out" ? key.width + f * 0.3 : 0), o.insetRight ?? 0);
 
   const xt = ticks(xRange[0], xRange[1], Math.max(2, (right - left) / (f * 4)));
   // a long number at the end of the axis needs more room than the usual margin
@@ -251,7 +283,7 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): { svg:
   ];
   const over = top + small * 0.3 - Math.min(Infinity, ...tags.map((t) => t.y));
   if (over > 0.01 && !o.yRange && room < 0.5) return draw(series, o, 1 - (1 - room) * (1 - (over * 1.05) / (bottom - top)), low);
-  const past = Math.max(-Infinity, ...tags.filter((t) => t.upright).map((t) => t.y + t.height)) - (bottom - small * 0.3);
+  const past = Math.max(-Infinity, ...tags.map((t) => t.y + t.height)) - (bottom - small * 0.3);
   if (past > 0.01 && !o.yRange && !o.yLog && low < 0.5) return draw(series, o, room, 1 - (1 - low) * (1 - (past * 1.05) / (bottom - top)));
 
   const blocks = (o.drawings ?? []).map((d) => ({ ...d, width: Math.max(d.width, d.name ? textWidth(d.name) * small : 0), height: d.height + (d.name ? small * 1.35 : 0) }));
@@ -287,12 +319,8 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): { svg:
   const drawings = placed as Box[];
 
   const out: string[] = [];
-  out.push(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${r2(o.widthCm)}cm" height="${r2(o.heightCm)}cm" viewBox="0 0 ${r2(W)} ${r2(H)}" font-family="${FONT}" fill="${INK}">`,
-    `<title>${esc(plain(`${o.yLabel} against ${o.xLabel}: ${series.map((s) => s.label).join(", ")}`))}</title>`,
-  );
-  if (o.background) out.push(`<rect width="${r2(W)}" height="${r2(H)}" fill="#ffffff"/>`);
-  out.push(`<defs><clipPath id="plot"><rect x="${r2(left)}" y="${r2(top)}" width="${r2(right - left)}" height="${r2(bottom - top)}"/></clipPath>${under ? `<clipPath id="under"><rect x="${r2(left)}" y="${r2(base - under)}" width="${r2(right - left)}" height="${r2(under)}"/></clipPath>` : ""}`);
+  const id = o.id ?? "";
+  out.push(`<defs><clipPath id="${id}plot"><rect x="${r2(left)}" y="${r2(top)}" width="${r2(right - left)}" height="${r2(bottom - top)}"/></clipPath>${under ? `<clipPath id="${id}under"><rect x="${r2(left)}" y="${r2(base - under)}" width="${r2(right - left)}" height="${r2(under)}"/></clipPath>` : ""}`);
 
   // the strip of visible colours
   let strip = "";
@@ -305,12 +333,12 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): { svg:
       for (let nm = 380; nm <= 750; nm += 10) stops.push([(at(nm) - lo) / (hi - lo), wavelengthColor(nm)]);
       stops.sort((p, q) => p[0] - q[0]);
       out.push(
-        `<linearGradient id="visible" gradientUnits="userSpaceOnUse" x1="${r2(lo)}" x2="${r2(hi)}" y1="0" y2="0">`,
+        `<linearGradient id="${id}visible" gradientUnits="userSpaceOnUse" x1="${r2(lo)}" x2="${r2(hi)}" y1="0" y2="0">`,
         ...stops.map(([t, c]) => `<stop offset="${r2(t * 100)}%" stop-color="${c}"/>`),
         `</linearGradient>`,
       );
       const h = f * 0.42;
-      strip = `<rect x="${r2(lo)}" y="${r2(bottom - h)}" width="${r2(hi - lo)}" height="${r2(h)}" fill="url(#visible)" clip-path="url(#plot)"/>`;
+      strip = `<rect x="${r2(lo)}" y="${r2(bottom - h)}" width="${r2(hi - lo)}" height="${r2(h)}" fill="url(#${id}visible)" clip-path="url(#${id}plot)"/>`;
     }
   }
   out.push(`</defs>`, strip);
@@ -321,7 +349,7 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): { svg:
   }
 
   // traces
-  out.push(`<g clip-path="url(#plot)" fill="none" stroke-linejoin="round" stroke-linecap="round">`);
+  out.push(`<g clip-path="url(#${id}plot)" fill="none" stroke-linejoin="round" stroke-linecap="round">`);
   const pad = (xRange[1] - xRange[0]) * 0.02;
   for (const s of series) {
     let d = "";
@@ -367,11 +395,11 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): { svg:
   if (o.xLabel) out.push(`<text x="${r2((left + right) / 2)}" y="${r2(H - f * 0.55)}" text-anchor="middle" font-size="${f}">${markup(o.xLabel, f)}</text>`);
   if (o.yLabel) out.push(`<text transform="translate(${r2(f * 1.25)} ${r2((top + bottom) / 2)}) rotate(-90)" text-anchor="middle" font-size="${f}">${markup(o.yLabel, f)}</text>`);
 
-  if (o.residuals) out.push(residualStrip(o.residuals, series[0]?.color ?? INK, { left, right, top: base - under, bottom: base, f, small, tick, gap, lw, linePt: o.linePt }, xRange, px));
+  if (o.residuals) out.push(residualStrip(o.residuals, series[0]?.color ?? INK, { left, right, top: base - under, bottom: base, f, small, tick, gap, lw, linePt: o.linePt, id }, xRange, px));
 
-  if (key && keyAt) out.push(drawKey(series, key, ...keyAt, small, o.linePt));
-  out.push(`</svg>`);
-  return { svg: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, drawings, omitted } };
+  if (key && keyAt) out.push(drawKey(named, key, ...keyAt, small, o.linePt));
+  if (o.letter) out.push(`<text x="${r2(f * 0.4)}" y="${r2(f * 1.15)}" font-size="${r2(f * 1.15)}" font-weight="bold">${esc(o.letter)}</text>`);
+  return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, drawings, omitted } };
 }
 
 interface Strip {
@@ -385,6 +413,7 @@ interface Strip {
   gap: number;
   lw: number;
   linePt: number;
+  id: string;
 }
 
 function residualStrip(r: { x: Float64Array; y: Float64Array }, color: string, a: Strip, xRange: [number, number], px: (v: number) => number): string {
@@ -402,7 +431,7 @@ function residualStrip(r: { x: Float64Array; y: Float64Array }, color: string, a
   const values = [mark, 0, -mark];
   return [
     `<path d="M${r2(a.left)} ${r2(mid)}H${r2(a.right)}" stroke="#b5b5b5" stroke-width="0.5" fill="none"/>`,
-    `<path d="${d}" stroke="${esc(color)}" stroke-width="${r2(a.linePt * 0.6)}" stroke-linejoin="round" fill="none" clip-path="url(#under)"/>`,
+    `<path d="${d}" stroke="${esc(color)}" stroke-width="${r2(a.linePt * 0.6)}" stroke-linejoin="round" fill="none" clip-path="url(#${a.id}under)"/>`,
     `<path d="M${r2(a.left)} ${r2(a.top)}H${r2(a.right)}V${r2(a.bottom)}H${r2(a.left)}Z${values.map((v) => `M${r2(a.left)} ${r2(py(v))}h${r2(-a.tick)}`).join("")}" fill="none" stroke="${INK}" stroke-width="${r2(a.lw)}"/>`,
     `<g font-size="${r2(a.small)}">${values.map((v) => `<text x="${r2(a.left - a.tick - a.gap)}" y="${r2(py(v) + a.small * 0.35)}" text-anchor="end">${number(v, 0)}</text>`).join("")}</g>`,
     `<text transform="translate(${r2(a.f * 1.25)} ${r2(mid)}) rotate(-90)" text-anchor="middle" font-size="${r2(a.small)}">Res. (\u03c3)</text>`,

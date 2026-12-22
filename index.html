@@ -24,6 +24,7 @@
           <input type="file" id="file" multiple hidden />
         </div>
         <ul id="list" class="items"></ul>
+        <ul id="panel-list" class="items"></ul>
         <div id="problems" role="status" aria-live="polite"></div>
         <div id="structures" hidden>
           <h2>Structures</h2>
@@ -33,7 +34,10 @@
       </section>
 
       <section class="stage" aria-label="Figure">
-        <div id="tabs" class="segments" role="group" aria-label="Which traces to plot" hidden></div>
+        <div class="bar">
+          <div id="panels" role="group" aria-label="Panels of the figure" hidden></div>
+          <div id="tabs" class="segments" role="group" aria-label="Which traces to plot" hidden></div>
+        </div>
         <div id="empty">
           <h2>Drop spectra here</h2>
           <p>Absorption, emission, infrared, CD, Raman or decays. Cary, JASCO, PerkinElmer, Shimadzu, Bruker, Thermo and Renishaw files, Origin projects, Excel workbooks, JCAMP-DX, or any text with columns of numbers. You can also copy cells in a spreadsheet and paste them here.</p>
@@ -51,24 +55,25 @@
         </div>
         <p id="hint" hidden>Drag across the figure to zoom. Double-click to see everything.</p>
         <p id="note" role="status" aria-live="polite" hidden></p>
+        <details id="prepare" class="card" hidden><summary>Prepare the data</summary></details>
         <section id="measure" aria-label="Measure" hidden></section>
-        <details id="writeup" hidden><summary>Caption and methods for Word</summary></details>
+        <details id="writeup" class="card" hidden><summary>Caption and methods for Word</summary></details>
       </section>
 
       <section class="settings" aria-labelledby="h-figure" id="settings" hidden>
         <h2 id="h-figure">Figure</h2>
 
-        <fieldset id="f-unit">
+        <fieldset id="f-unit" class="one">
           <legend>Horizontal axis</legend>
           <div class="segments" id="unit"></div>
           <label class="check" id="l-jacobian"><input type="checkbox" id="jacobian" checked /> Rescale emission for energy</label>
         </fieldset>
-        <div class="pair">
+        <div class="pair one">
           <label>From <input type="number" id="x0" step="any" /></label>
           <label>To <input type="number" id="x1" step="any" /></label>
         </div>
 
-        <label id="l-norm">Normalise
+        <label id="l-norm" class="one">Normalise
           <select id="norm">
             <option value="none">No, plot the values as measured</option>
             <option value="max">To the highest point in view</option>
@@ -76,18 +81,18 @@
             <option value="at">At one position</option>
           </select>
         </label>
-        <label id="l-at" hidden><span id="at-label">Position</span> <input type="number" id="at" step="any" /></label>
-        <label id="l-as" hidden>Show infrared as
+        <label id="l-at" class="one" hidden><span id="at-label">Position</span> <input type="number" id="at" step="any" /></label>
+        <label id="l-as" class="one" hidden>Show infrared as
           <select id="as">
             <option value="recorded">Recorded</option>
             <option value="absorbance">Absorbance</option>
             <option value="transmittance">Transmittance (%)</option>
           </select>
         </label>
-        <label class="check" id="l-flat" hidden><input type="checkbox" id="flat" /> Take off the baseline</label>
-        <label class="check" id="l-stack" hidden><input type="checkbox" id="stack" /> Move the traces apart</label>
-        <label id="l-spacing" hidden>Distance (%) <input type="number" id="spacing" min="0" max="500" step="10" value="100" /></label>
-        <label class="check" id="l-log"><input type="checkbox" id="log" /> Logarithmic vertical axis</label>
+        <label class="check one" id="l-flat" hidden><input type="checkbox" id="flat" /> Take off the baseline</label>
+        <label class="check one" id="l-stack" hidden><input type="checkbox" id="stack" /> Move the traces apart</label>
+        <label id="l-spacing" class="one" hidden>Distance (%) <input type="number" id="spacing" min="0" max="500" step="10" value="100" /></label>
+        <label class="check one" id="l-log"><input type="checkbox" id="log" /> Logarithmic vertical axis</label>
 
         <label>Size
           <select id="size">
@@ -95,6 +100,22 @@
             <option value="12">Column and a half, 12 cm wide</option>
             <option value="17.1">Two columns, 17.1 cm wide</option>
             <option value="24">Slide, 24 cm wide</option>
+          </select>
+        </label>
+        <label id="l-columns" hidden>Panels side by side
+          <select id="columns">
+            <option>1</option>
+            <option selected>2</option>
+            <option>3</option>
+            <option>4</option>
+          </select>
+        </label>
+        <label id="l-letters" hidden>Letters
+          <select id="letters">
+            <option value="a">a, b, c</option>
+            <option value="(a)">(a), (b), (c)</option>
+            <option value="A">A, B, C</option>
+            <option value="none">None</option>
           </select>
         </label>
         <label>Shape
@@ -108,13 +129,13 @@
           <label>Text (pt) <input type="number" id="font" min="5" max="36" step="0.5" /></label>
           <label>Line (pt) <input type="number" id="line" min="0.25" max="6" step="0.25" /></label>
         </div>
-        <label>Colours
+        <label class="one">Colours
           <select id="colors">
             <option value="distinct">Distinct, for different samples</option>
             <option value="ordered">Light to dark, for a series</option>
           </select>
         </label>
-        <label>Key
+        <label class="one">Key
           <select id="legend">
             <option value="auto">Where it hides nothing</option>
             <option value="tr">Top right</option>
@@ -125,9 +146,9 @@
             <option value="none">None</option>
           </select>
         </label>
-        <label class="check" id="l-strip"><input type="checkbox" id="strip" /> Show the visible colours along the axis</label>
+        <label class="check one" id="l-strip"><input type="checkbox" id="strip" /> Show the visible colours along the axis</label>
 
-        <details>
+        <details class="one">
           <summary>Axis titles</summary>
           <label>Horizontal <input type="text" id="xlabel" /></label>
           <label>Vertical <input type="text" id="ylabel" /></label>

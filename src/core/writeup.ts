@@ -1,3 +1,5 @@
+import { list } from "./labels";
+import { preparation, type Preparable } from "./prepare";
 import type { Normalise } from "./process";
 import { CITE, type Source } from "./sources";
 import type { Kind, Recorded, Spectrum, XUnit } from "./types";
@@ -9,10 +11,12 @@ import type { Sentence, Written } from "./working";
  * Anything else is left as a gap in square brackets for the author to fill in.
  */
 
-type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded">;
+type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded"> & Pick<Preparable, "prep" | "averaged">;
 
-/** What the figure shows and how it was treated. */
+/** What the figure, or one panel of it, shows and how it was treated. */
 export interface Shown {
+  /** The letter of the panel, where there are several. */
+  letter?: string;
   traces: Trace[];
   unit: XUnit;
   normalise: Normalise;
@@ -54,7 +58,6 @@ export function fill(text: string, about: About): string {
   return (Object.keys(GAPS) as (keyof About)[]).reduce((t, k) => (about[k]?.trim() ? t.replaceAll(GAPS[k], about[k].trim()) : t), text);
 }
 
-export const list = (words: string[]): string => (words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 const unique = <T>(a: T[]): T[] => [...new Set(a)];
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -73,7 +76,20 @@ const KIND: Record<Kind, string> = {
 };
 const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms" };
 
-export function caption(s: Shown): string {
+/** The caption of a figure, or of its panels one after another. */
+export function caption(shown: Shown | Shown[]): string {
+  if (!Array.isArray(shown)) return describe(shown).join(" ");
+  const panels = shown.filter((s) => s.traces.length);
+  if (panels.length === 1) return caption(panels[0]);
+  const said = panels.map(describe);
+  // what is true of several panels is said once, at the end
+  const last = unique(said.flat().filter(isExcitation));
+  return [...said.map((s, i) => `(${panels[i].letter ?? i + 1}) ${s.filter((q) => !isExcitation(q)).join(" ")}`), ...last].join(" ");
+}
+
+const isExcitation = (sentence: string) => sentence.endsWith(`at ${GAPS.excitation} nm.`);
+
+function describe(s: Shown): string[] {
   const simulated = s.traces.length > 0 && s.traces.every((t) => t.recorded?.simulated);
   const of = s.infrared ? (simulated ? "simulated samples" : GAPS.sample) : simulated ? "simulated quantum dots" : `${GAPS.sample} in ${GAPS.medium}`;
   const out: string[] = [];
@@ -97,7 +113,7 @@ export function caption(s: Shown): string {
     const names = s.structures.map((n) => n || "[name of the structure]");
     out.push(names.length === 1 ? `The structure is ${names[0]}.` : `The structures are ${list(names)}.`);
   }
-  return out.join(" ");
+  return out;
 }
 
 /** Settings from files hold a superscript minus one as characters; Word gets a real superscript. */
@@ -183,8 +199,8 @@ export interface Methods {
   sources: Source[];
 }
 
-/** `used` holds every trace behind the figure and the measurements. */
-export function methods(s: Shown, used: Trace[], measured: Written[], version: string): Methods {
+/** What was done to the traces of one panel for the figure. */
+function treated(s: Shown): Sentence[] {
   const treatment: Sentence[] = [];
   if (!s.own && s.traces.length) {
     if (s.unit !== "nm" && isPhoton(s.unit) && s.traces.some((t) => t.xUnit === "nm")) treatment.push({ text: `Wavelengths were converted to ${s.unit === "eV" ? "photon energies with E = hc/\u03bb" : "wavenumbers"}.` });
@@ -196,6 +212,26 @@ export function methods(s: Shown, used: Trace[], measured: Written[], version: s
     else if (s.normalise === "area") treatment.push({ text: `${each} divided by its area in the range plotted.` });
     else if (s.normalise === "at" && s.at !== undefined) treatment.push({ text: `${each} divided by its value at ${s.at} ${UNIT[s.unit] ?? ""}`.trim() + "." });
   }
+  return treatment;
+}
+
+/** The same for every panel. What was done in only some of them says which. */
+function treatments(shown: Shown[]): Sentence[] {
+  const panels = shown.filter((s) => s.traces.length);
+  const out = new Map<string, { sentence: Sentence; of: string[] }>();
+  panels.forEach((s, i) => {
+    for (const sentence of treated(s)) {
+      const had = out.get(sentence.text);
+      if (had) had.of.push(`(${s.letter ?? i + 1})`);
+      else out.set(sentence.text, { sentence, of: [`(${s.letter ?? i + 1})`] });
+    }
+  });
+  return [...out.values()].map(({ sentence, of }) => (of.length === panels.length ? sentence : { ...sentence, text: `In ${list(of)}, ${sentence.text.charAt(0).toLowerCase()}${sentence.text.slice(1)}` }));
+}
+
+/** `used` holds every trace behind the figure and the measurements. */
+export function methods(shown: Shown | Shown[], used: Trace[], measured: Written[], version: string): Methods {
+  const treatment = treatments([shown].flat());
   const how: Sentence[] = [];
   for (const m of measured.flatMap((w) => w.method)) if (!how.some((h) => h.text === m.text)) how.push(m);
 
@@ -213,7 +249,7 @@ export function methods(s: Shown, used: Trace[], measured: Written[], version: s
   const program: Sentence = { text: `${measured.length ? "Figures were drawn and values measured" : "Figures were drawn"} with Quantaplot ${version} (https://finnpurcellmilton.github.io/quantaplot/).` };
   return {
     results: measured.map((w) => w.result),
-    methods: [recording(used), [...treatment, ...how, program]].filter((p) => p.length).map(write),
+    methods: [recording(used), [...preparation(used), ...treatment, ...how, program]].filter((p) => p.length).map(write),
     sources,
   };
 }

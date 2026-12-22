@@ -12,4 +12,5 @@ export const CITE = {
   li: { text: "Y. Li, S. Natakorn, Y. Chen, M. Safar, M. Cunningham, J. Tian and D. D.-U. Li, Front. Phys., 2020, 8, 576862", url: "https://doi.org/10.3389/fphy.2020.576862" },
   jasco: { text: "JASCO, Circular dichroism spectroscopy", url: "https://jascoinc.com/learning-center/theory/spectroscopy/circular-dichroism-spectroscopy/" },
   jascoTips: { text: "JASCO, Circular dichroism tips and tricks", url: "https://jascoinc.com/learning-center/best-practices/circular-dichroism-tips-tricks/" },
+  savitzky: { text: "A. Savitzky and M. J. E. Golay, Anal. Chem., 1964, 36, 1627\u20131639", url: "https://doi.org/10.1021/ac60214a047" },
 } satisfies Record<string, Source>;

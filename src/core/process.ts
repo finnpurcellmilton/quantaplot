@@ -91,16 +91,18 @@ export function divide(p: Points, by: number): Points {
  * instruments write values such as 10 or -5, or jump. Going from long wavelength to short, everything
  * from the first such reading on is left out. `from` is the wavelength it was cut at.
  */
-export function usable<T extends Pick<Spectrum, "x" | "y" | "xUnit" | "kind">>(s: T): { trace: T; from?: number } {
+export function usable<T extends Pick<Spectrum, "x" | "y" | "xUnit" | "kind"> & { prep?: { times?: number } }>(s: T): { trace: T; from?: number } {
   if (s.kind !== "absorption" || !isPhoton(s.xUnit) || isInfrared(s)) return { trace: s };
+  // a reading of 0.8 that was multiplied by 10 for a dilution is still a good one
+  const by = Math.max(1, Math.abs(s.prep?.times ?? 1));
   const n = s.x.length;
   const red = s.xUnit === "nm" ? n - 1 : 0;
   const step = red ? -1 : 1;
   let [lo, hi] = [Infinity, -Infinity];
   for (let i = red, k = 0; k < n; i += step, k++) {
     const v = s.y[i];
-    const jump = k > 0 && Math.abs(v - s.y[i - step]) > 0.1 && Math.abs(v - s.y[i - step]) > 0.3 * Math.max(hi - lo, Math.abs(v - s.y[i - step]) / 2);
-    if (v > 5 || v < -0.25 || jump) {
+    const jump = k > 0 && Math.abs(v - s.y[i - step]) > 0.1 * by && Math.abs(v - s.y[i - step]) > 0.3 * Math.max(hi - lo, Math.abs(v - s.y[i - step]) / 2);
+    if (v > 5 * by || v < -0.25 * by || jump) {
       // the few readings beside a jump are usually already wrong
       const [a, b] = red ? [i + 4, n] : [0, i - 3];
       if (b - a < 7) return { trace: s };

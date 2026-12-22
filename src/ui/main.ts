@@ -2,24 +2,28 @@ import { toCsv } from "../core/csv";
 import { renderFigure, type FigureOptions, type Geometry, type LegendPlace, type Series } from "../core/figure";
 import { KIND_NAME, mixed, yLabel } from "../core/labels";
 import { ordered, slot } from "../core/palette";
+import { letterOf, letterOn, panelSize, renderPanels, type Figure, type Layout, type Letters } from "../core/panels";
 import { setDpi } from "../core/png";
 import { treated, trusted, type ShowAs } from "../core/infrared";
+import { inShort } from "../core/prepare";
 import { divide, normaliser, stackStep, toUnit, valueAt, type Normalise } from "../core/process";
 import { isPercent } from "../core/tauc";
 import type { Kind, Spectrum, XUnit } from "../core/types";
 import { convertX, groupOf, isPhoton, isTime, X_LABEL } from "../core/units";
-import { readWork, writeWork, type Work } from "../core/work";
+import { readWork, writeWork, type Plot, type Work } from "../core/work";
 import { example, exampleDecay, exampleInfrared } from "../example";
 import { openFile, readPasted, type Opened } from "../readers";
 import { timeUnit } from "../core/lifetime";
 import { version } from "../../package.json";
 import { chooseTraces } from "./choose";
-import { choice, segment } from "./dom";
-import { createMeasure } from "./measure";
-import type { View } from "./panel";
-import { createStructures } from "./structures";
+import { choice, el, rich, segment } from "./dom";
+import { createMeasure, type MeasureState } from "./measure";
+import { createPrepare } from "./prepare";
+import type { Remember, View } from "./panel";
+import { createStructures, type Item } from "./structures";
 import type { Trace } from "../core/trace";
 import { createWriteup } from "./writeup";
+import type { Shown } from "../core/writeup";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => $<HTMLInputElement>(id);
@@ -36,7 +40,30 @@ let normalise: Normalise = "none";
 let normaliseChosen = false;
 let geometry: Geometry | null = null;
 let drawn: Series[] = [];
-let svg = "";
+/** The figure on screen, as it is saved. */
+let paperNow: Pick<Figure, "svg" | "widthCm" | "heightCm"> = { svg: "", widthCm: 0, heightCm: 0 };
+
+/** Controls that each panel of a figure has for itself. The others hold for the whole figure. */
+const OWN_CONTROLS = ["as", "flat", "stack", "spacing", "log", "jacobian", "colors", "legend", "strip", "xlabel", "ylabel", "at"];
+const SHARED_CONTROLS = ["size", "ratio", "font", "line", "dpi", "columns", "letters"];
+type Controls = Record<string, string | boolean>;
+
+/** Settings of a panel that isn't on screen, while something is worked out for it. */
+let borrowed: Controls | null = null;
+
+/** The panels of the figure, once there are two. The one at hand has its state in the variables above and on the page. */
+let panels: { wide: boolean; state: PanelState | null }[] = [];
+let active = 0;
+/** Is the panel at hand as wide as the figure? */
+let wideNow = false;
+/** Show all panels together, instead of the one at hand. */
+let whole = false;
+const several = () => panels.length > 1;
+
+/** Something was typed or chosen since the last save. Only opening files doesn't count: that is quickly done again. */
+let unsaved = false;
+const val = (id: string): string => (borrowed ? String(borrowed[id] ?? "") : input(id).value);
+const on = (id: string): boolean => (borrowed ? borrowed[id] === true : input(id).checked);
 
 const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", other: "Other" };
 const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", other: "unknown" };
@@ -46,21 +73,22 @@ const shown = () => inGroup().filter((t) => t.visible);
 
 /** What infrared traces are drawn as. Files in absorbance and in transmittance can only be compared in absorbance. */
 function showAs(): ShowAs {
-  const chosen = select("as").value as ShowAs;
+  const chosen = val("as") as ShowAs;
   return chosen === "recorded" && mixed(shown().map((t) => t.kind)) ? "absorbance" : chosen;
 }
 
 /** A trace as it is drawn, before its units and scale change. */
-const drawnAs = (t: Trace): Trace => (group === "infrared" ? treated(t, showAs(), input("flat").checked) : t);
-const stacked = () => input("stack").checked && !input("log").checked && !measure.view() && shown().length > 1;
+const drawnAs = (t: Trace): Trace => (group === "infrared" ? treated(t, showAs(), on("flat")) : t);
+const stacked = () => on("stack") && !on("log") && !measure.view() && shown().length > 1;
 
 /** Scale traces that measure different things, until the user chooses. Infrared traces are converted instead. */
 function chooseScale(): void {
   if (!normaliseChosen) normalise = group !== "infrared" && mixed(shown().map((t) => t.kind)) ? "max" : "none";
 }
 
+type Aside = NonNullable<Plot["view"]["aside"]>;
 /** The settings of the ordinary figure, kept while a tool's own plot takes its place. */
-let kept: { unit: XUnit; range?: [number, number]; log: boolean; xlabel: string; ylabel: string } | null = null;
+let kept: Aside | null = null;
 
 function restore(): void {
   if (!kept) return;
@@ -82,9 +110,11 @@ const measure = createMeasure($("measure"), {
   },
   opened: (tool) => {
     restore();
-    if (tool === "gap" || tool === "g" || tool === "life") {
+    if (tool === "gap" || tool === "bands" || tool === "g" || tool === "life") {
       kept = { unit, range, log: input("log").checked, xlabel: input("xlabel").value, ylabel: input("ylabel").value };
-      if (tool === "gap") unit = "eV";
+      // the unit of `axisOf`: the shapes of bands are simple against energy
+      if (tool === "gap" || (tool === "bands" && group === "photon")) unit = "eV";
+      if (tool === "bands" && group === "infrared") unit = "cm-1";
       range = undefined;
       input("log").checked = tool === "life";
       input("xlabel").value = input("ylabel").value = "";
@@ -107,6 +137,19 @@ const measure = createMeasure($("measure"), {
   },
 });
 
+const prepare = createPrepare($<HTMLDetailsElement>("prepare"), {
+  traces: inGroup,
+  all: () => traces,
+  changed(which) {
+    measure.moved(which);
+    update();
+  },
+  add(s) {
+    add([s]);
+    update();
+  },
+});
+
 const structures = createStructures({
   redraw: () => draw(),
   changed: () => {
@@ -118,33 +161,44 @@ const structures = createStructures({
   letterPt: () => (Number(input("font").value) || 8) * 0.92,
 });
 
+/** What the caption and the methods need to know about the panel at hand. */
+function told(i: number): Shown {
+  const { options, own } = build();
+  const list = own ? own.from : shown();
+  return {
+    letter: letterOf(i, layout().letters),
+    traces: list,
+    unit,
+    normalise: own ? "none" : normalise,
+    at: val("at") === "" ? undefined : Number(val("at")),
+    rescaled: !own && on("jacobian") && list.some((t) => t.kind === "emission" && t.xUnit !== unit),
+    strip: options.strip,
+    labelled: !own && options.labels!.length > 0,
+    structures: structures.names(),
+    own: own?.caption,
+    infrared: !own && group === "infrared",
+    converted: own ? undefined : (["absorption", "transmittance"] as const).find((k) => list.some((t) => t.kind !== k && drawnAs(t).kind === k)),
+    flat: !own && group === "infrared" && on("flat"),
+    stacked: stacked(),
+  };
+}
+
 const writeup = createWriteup($<HTMLDetailsElement>("writeup"), {
-  shown() {
-    const { options, own } = build();
-    const list = own ? own.from : shown();
-    return {
-      traces: list,
-      unit,
-      normalise: own ? "none" : normalise,
-      at: input("at").value === "" ? undefined : Number(input("at").value),
-      rescaled: !own && input("jacobian").checked && list.some((t) => t.kind === "emission" && t.xUnit !== unit),
-      strip: options.strip,
-      labelled: options.labels!.length > 0,
-      structures: structures.names(),
-      own: own?.caption,
-      infrared: !own && group === "infrared",
-      converted: own ? undefined : (["absorption", "transmittance"] as const).find((k) => list.some((t) => t.kind !== k && drawnAs(t).kind === k)),
-      flat: !own && group === "infrared" && input("flat").checked,
-      stacked: stacked(),
-    };
-  },
+  shown: () => (several() ? each(told) : told(0)),
   measured() {
-    const { written, traces: used } = measure.written();
-    return { written, traces: [...new Set([...(measure.view()?.from ?? shown()), ...used])] };
+    const behind: Trace[] = [];
+    const onFigure: Remember[] = [];
+    each(() => {
+      behind.push(...(measure.view()?.from ?? shown()));
+      onFigure.push(...measure.onFigure());
+    });
+    const { written, traces: used } = measure.written(onFigure);
+    return { written, traces: [...new Set([...behind, ...used])] };
   },
   async figure() {
-    const { widthCm, heightCm } = build().options;
-    return { png: new Uint8Array(await (await png(Number(select("dpi").value))).arrayBuffer()), widthCm, heightCm, alt: $("figure").querySelector("title")?.textContent ?? "Figure" };
+    const f = several() ? wholeFigure() : paperNow;
+    const alt = new DOMParser().parseFromString(f.svg, "image/svg+xml").querySelector("title")?.textContent ?? "Figure";
+    return { png: new Uint8Array(await (await png(Number(select("dpi").value), f)).arrayBuffer()), widthCm: f.widthCm, heightCm: f.heightCm, alt };
   },
   save(blob, ext) {
     download(blob, `figure.${ext}`);
@@ -158,6 +212,7 @@ const writeup = createWriteup($<HTMLDetailsElement>("writeup"), {
 const MOLECULE = /\.(mol|sdf|mdl|smi)$/i;
 
 function add(spectra: Spectrum[]): void {
+  whole = false;
   const first = !inGroup().length;
   for (const s of spectra) traces.push({ ...s, id: nextId++, visible: !s.hidden });
   if (first || spectra.every((s) => groupOf(s) !== group)) setGroup(groupOf(spectra[0]));
@@ -250,7 +305,7 @@ function giveSlots(): void {
 
 function look(t: Trace): { color: string; dash: string } {
   const auto =
-    select("colors").value === "ordered" ? { color: ordered(shown().indexOf(t), shown().length), dash: "" } : t.slot === undefined ? { color: "#9aa3b0", dash: "" } : slot(t.slot);
+    val("colors") === "ordered" ? { color: ordered(shown().indexOf(t), shown().length), dash: "" } : t.slot === undefined ? { color: "#9aa3b0", dash: "" } : slot(t.slot);
   return { ...auto, color: t.color ?? auto.color };
 }
 
@@ -270,11 +325,11 @@ const shared = (all: (string | undefined)[]): string => (all.length && all.every
 function build(): { series: Series[]; options: FigureOptions; failed: string[]; own: View | null } {
   const own = measure.view();
   const list = own ? [] : shown().map(drawnAs);
-  const scaled = input("jacobian").checked;
+  const scaled = on("jacobian");
   const kinds = list.map((t) => t.kind);
   const percent = list.some((t) => (t.kind === "transmittance" || t.kind === "reflectance") && isPercent(t));
   const points = list.map((t) => toUnit(t, unit, scaled));
-  const at = input("at").value === "" ? undefined : Number(input("at").value);
+  const at = val("at") === "" ? undefined : Number(val("at"));
   const failed: string[] = [];
   /** The values worth showing of each infrared trace, scaled as the trace is. */
   const within: [number, number][] = [];
@@ -289,7 +344,7 @@ function build(): { series: Series[]; options: FigureOptions; failed: string[]; 
   });
   const apart = stacked();
   if (apart) {
-    const step = (stackStep(series, range, within.length ? within : undefined) * Math.max(0, Number(input("spacing").value) || 0)) / 100;
+    const step = (stackStep(series, range, within.length ? within : undefined) * Math.max(0, Number(val("spacing")) || 0)) / 100;
     series.forEach((s, i) => {
       s.shift = (series.length - 1 - i) * step;
       s.y = s.y.map((v) => v + s.shift!);
@@ -298,49 +353,50 @@ function build(): { series: Series[]; options: FigureOptions; failed: string[]; 
   }
   const yData = within.reduce<[number, number]>(([a, b], [lo, hi]) => [Math.min(a, lo), Math.max(b, hi)], [Infinity, -Infinity]);
   const light = kinds.length > 0 && kinds.every((k) => k === "transmittance" || k === "reflectance");
-  const widthCm = Number(select("size").value);
   const options: FigureOptions = {
-    widthCm,
-    heightCm: widthCm * Number(select("ratio").value),
+    ...panelSize(layout(), wideNow),
+    letter: several() ? letterOn(active, layout().letters) : undefined,
     fontPt: Number(input("font").value) || 8,
     linePt: Number(input("line").value) || 1,
-    xLabel: input("xlabel").value || (!own && unit === "other" && shared(list.map((t) => t.xTitle))) || X_LABEL[unit],
-    yLabel: input("ylabel").value || own?.yLabel || (normalise === "none" && kinds.every((k) => k === "other") && shared(list.map((t) => t.yTitle))) || `${yLabel(kinds, normalise, percent && !apart)}${apart ? " (offset)" : ""}`,
+    xLabel: val("xlabel") || (!own && unit === "other" && shared(list.map((t) => t.xTitle))) || X_LABEL[unit],
+    yLabel: val("ylabel") || own?.yLabel || (normalise === "none" && kinds.every((k) => k === "other") && shared(list.map((t) => t.yTitle))) || `${yLabel(kinds, normalise, percent && !apart)}${apart ? " (offset)" : ""}`,
     xUnit: unit,
     xRange: range ?? own?.view,
     // infrared and other wavenumber spectra run from high to low by convention
     xReverse: unit === "cm-1",
-    yLog: input("log").checked,
+    yLog: on("log"),
     yFit: apart || (group === "infrared" && light),
     yData: yData[0] < yData[1] ? yData : undefined,
     yLimits: light && group === "infrared" && normalise === "none" ? [0, yData[1] > (percent ? 115 : 1.15) ? Infinity : percent ? 100 : 1] : undefined,
     yBare: apart,
-    legend: select("legend").value as LegendPlace,
-    strip: input("strip").checked && !own?.ownUnit && isPhoton(unit) && group !== "infrared",
+    legend: val("legend") as LegendPlace,
+    strip: on("strip") && !own?.ownUnit && isPhoton(unit) && group !== "infrared",
     background: true,
     residuals: own?.residuals,
     drawings: structures.drawings(),
-    labels: own ? [] : measure.labels(list.map((t, i) => ({ trace: shown()[i], as: t.kind, points: series[i] })), unit, scaled),
+    labels: own ? own.labels : measure.labels(list.map((t, i) => ({ trace: shown()[i], as: t.kind, points: series[i] })), unit, scaled),
   };
   return { series, options, failed, own };
 }
 
 function draw(): void {
-  const { series, options, failed } = build();
-  const any = inGroup().length > 0;
+  const any = traces.length > 0 && (inGroup().length > 0 || several());
   $("empty").hidden = any;
   $("paper").hidden = !any;
-  $("hint").hidden = !series.length;
   $("settings").hidden = !any;
   $("writeup").hidden = !any;
   $("clear").hidden = !traces.length && !structures.count();
   $("structures").hidden = !any && !structures.count();
   if (!any) return structures.overlay(null);
+  if (whole) return drawWhole();
 
+  const { series, options, failed } = build();
+  $("hint").hidden = !series.length;
   const r = renderFigure(series, options);
-  ({ svg, geometry } = r);
+  geometry = r.geometry;
+  paperNow = { svg: r.svg, widthCm: options.widthCm, heightCm: options.heightCm };
   drawn = series;
-  $("figure").innerHTML = svg; // every piece of text in it is escaped by renderFigure
+  $("figure").innerHTML = r.svg; // every piece of text in it is escaped by renderFigure
   structures.overlay(geometry);
 
   const own = measure.view();
@@ -350,17 +406,17 @@ function draw(): void {
   if (own?.range) {
     // in percent, so that it stays put when the window is resized
     const g = r.geometry;
-    const [a, b] = own.range.map((v) => Math.min(Math.max(g.px(v), g.left), g.right));
+    const [a, b] = own.range.map((v) => Math.min(Math.max(g.px(v), g.left), g.right)).sort((p, q) => p - q);
     Object.assign(fit.style, { left: `${(100 * a) / g.width}%`, width: `${(100 * (b - a)) / g.width}%`, top: `${(100 * g.top) / g.height}%`, height: `${(100 * (g.bottom - g.top)) / g.height}%` });
   }
 
   const note = $("note");
   const kinds = own ? [] : shown().map((t) => drawnAs(t).kind);
   const messages: string[] = [];
-  if (!own && group === "infrared" && select("as").value === "recorded" && showAs() !== "recorded") messages.push("Shown as absorbance, because these files weren't all saved in the same units.");
+  if (!own && group === "infrared" && val("as") === "recorded" && showAs() !== "recorded") messages.push("Shown as absorbance, because these files weren't all saved in the same units.");
   const left = geometry?.omitted ?? [];
   if (left.length) messages.push(`There was no space to name ${left.length === 1 ? `the band at ${left[0]}` : `${left.length} of the weaker bands`}. Make the figure wider, zoom in, or tick fewer bands.`);
-  if (!series.length) messages.push("Every trace is hidden. Tick one in the list to plot it.");
+  if (!series.length) messages.push(several() ? "Nothing is plotted in this panel yet. Tick traces in the list, or open more files." : "Every trace is hidden. Tick one in the list to plot it.");
   if (failed.length) messages.push(`Not normalised, because there is no positive signal to divide by there: ${failed.join(", ")}.`);
   else if (mixed(kinds) && normalise === "none") messages.push("These traces are in different units, so their heights can't be compared. Normalise them to plot them together.");
   else if (mixed(kinds) && !normaliseChosen) messages.push("Normalised, because these traces are in different units.");
@@ -376,6 +432,7 @@ function draw(): void {
   writeup.render();
 }
 
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const tidyNumber = (v: number) => String(Number(v.toPrecision(5)));
 
 /* ---------- the panels ---------- */
@@ -385,7 +442,9 @@ function update(): void {
   list();
   structures.list();
   tabs();
+  panelBar();
   controls();
+  prepare.render();
   measure.render();
   draw();
 }
@@ -461,6 +520,13 @@ function list(): void {
       }
 
       li.append(show, color, name, remove, more);
+      const done = inShort(t);
+      if (done) {
+        const p = document.createElement("p");
+        p.className = "small done";
+        p.append(rich(capital(done)));
+        li.append(p);
+      }
       for (const w of t.warnings) {
         const p = document.createElement("p");
         p.className = "warn";
@@ -513,8 +579,219 @@ function controls(): void {
   }
   $("l-jacobian").hidden = !photon || own !== null || !shown().some((t) => t.kind === "emission" && t.xUnit !== unit);
   select("norm").value = normalise;
+  $("l-columns").hidden = $("l-letters").hidden = !several();
   $("l-at").hidden = normalise !== "at" || own !== null;
   $("at-label").textContent = `Position (${UNIT_NAME[unit]})`;
+}
+
+/* ---------- several panels in one figure ---------- */
+
+/** What belongs to one panel while another one is on screen. */
+interface PanelState {
+  /** Ids of the traces that are ticked in it. */
+  visible: Set<number>;
+  controls: Controls;
+  view: { group: string; unit: XUnit; range?: [number, number]; normalise: Normalise; normaliseChosen: boolean; kept: Aside | null };
+  structures: Item[];
+  measure: MeasureState;
+}
+
+const controlsNow = (ids: string[]): Controls => Object.fromEntries(ids.map((id) => [id, input(id).type === "checkbox" ? input(id).checked : input(id).value]));
+
+function setControls(saved: Controls): void {
+  for (const id of [...OWN_CONTROLS, ...SHARED_CONTROLS]) {
+    const c = $<HTMLInputElement | HTMLSelectElement>(id);
+    const v = saved[id];
+    if (typeof v === "boolean") (c as HTMLInputElement).checked = v;
+    else if (v !== undefined && (!(c instanceof HTMLSelectElement) || [...c.options].some((o) => o.value === v))) c.value = v;
+  }
+}
+
+/** Take the settings of the panel at hand out of use. */
+function leavePanel(): PanelState {
+  return {
+    visible: new Set(traces.filter((t) => t.visible).map((t) => t.id)),
+    controls: borrowed ?? controlsNow(OWN_CONTROLS),
+    view: { group, unit, range, normalise, normaliseChosen, kept },
+    structures: structures.swap(),
+    measure: measure.swap(),
+  };
+}
+
+/** Put the settings of a panel in use. Behind the scenes, the controls on the page are left as they are. */
+function enterPanel(s: PanelState, behind = false): void {
+  for (const t of traces) t.visible = s.visible.has(t.id);
+  if (behind) borrowed = s.controls;
+  else setControls(s.controls);
+  ({ group, unit, range, normalise, normaliseChosen, kept } = s.view);
+  structures.swap(s.structures);
+  measure.swap(s.measure);
+}
+
+/** Work something out for every panel in turn, as if it were on screen. */
+function each<T>(work: (i: number) => T): T[] {
+  if (!several()) return [work(0)];
+  const mine = active;
+  const out = panels.map((p, i): T => {
+    if (i === mine) return work(i);
+    const here = leavePanel();
+    try {
+      enterPanel(p.state!, true);
+      [active, wideNow] = [i, p.wide];
+      return work(i);
+    } finally {
+      p.state = leavePanel();
+      borrowed = null;
+      enterPanel({ ...here, controls: {} });
+      [active, wideNow] = [mine, panels[mine].wide];
+    }
+  });
+  return out;
+}
+
+function layout(): Layout {
+  return { widthCm: Number(select("size").value), ratio: Number(select("ratio").value), columns: several() ? Number(select("columns").value) : 1, letters: select("letters").value as Letters, fontPt: Number(input("font").value) || 8 };
+}
+
+const wholeFigure = (): Figure => {
+  const all = each(() => {
+    const { series, options } = build();
+    return { series, options, wide: wideNow };
+  });
+  return renderPanels(all, layout());
+};
+
+let boxes: Figure["boxes"] = [];
+
+function drawWhole(): void {
+  const f = wholeFigure();
+  paperNow = f;
+  geometry = null;
+  boxes = f.boxes.map((b) => ({ x: b.x / f.width, y: b.y / f.height, width: b.width / f.width, height: b.height / f.height }));
+  $("figure").innerHTML = f.svg; // every piece of text in it is escaped by renderBody
+  structures.overlay(null);
+  leave();
+  $("fit").hidden = $("note").hidden = true;
+  $("hint").hidden = false;
+  $("hint").textContent = "Click a panel to change it.";
+  writeup.render();
+}
+
+function openAt(e: PointerEvent): void {
+  const r = paper.getBoundingClientRect();
+  const [x, y] = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+  const i = boxes.findIndex((b) => x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height);
+  if (i >= 0) openPanel(i);
+}
+
+function openPanel(i: number): void {
+  whole = false;
+  if (i !== active) {
+    panels[active].state = leavePanel();
+    enterPanel(panels[i].state!);
+    [active, wideNow, panels[i].state] = [i, panels[i].wide, null];
+  }
+  if (!inGroup().length && traces.length) setGroup(groupOf(traces[0]));
+  update();
+}
+
+/** A new panel starts with a kind of traces that no other panel shows, or with nothing ticked. */
+function addPanel(): void {
+  const ticked = new Set(each(() => traces.filter((t) => t.visible).map((t) => t.id)).flat());
+  const used = new Set(each(() => group));
+  const fresh = traces.find((t) => ticked.has(t.id) && !used.has(groupOf(t)));
+  const next = fresh ? groupOf(fresh) : group;
+  if (!several()) {
+    panels = [{ wide: false, state: null }];
+    active = 0;
+    if (Number(select("size").value) < 12) select("size").value = "17.1";
+  }
+  panels[active].state = leavePanel();
+  panels.push({ wide: false, state: null });
+  [active, wideNow, whole, kept] = [panels.length - 1, false, false, null];
+  restyle();
+  for (const id of OWN_CONTROLS) {
+    const c = $<HTMLInputElement | HTMLSelectElement>(id);
+    if (c instanceof HTMLSelectElement) c.selectedIndex = 0;
+    else if (c.type === "checkbox") c.checked = c.defaultChecked;
+    else c.value = c.defaultValue;
+  }
+  for (const t of traces) t.visible = fresh !== undefined && ticked.has(t.id) && groupOf(t) === next;
+  [normalise, normaliseChosen] = ["none", false];
+  setGroup(next);
+  chooseScale();
+  unsaved = true;
+  update();
+}
+
+function removePanel(i: number): void {
+  const before = snapshot();
+  const letter = letterOf(i, layout().letters);
+  if (i === active) {
+    const next = i ? i - 1 : 1;
+    leavePanel();
+    enterPanel(panels[next].state!);
+    [active, panels[next].state] = [next, null];
+  }
+  panels.splice(i, 1);
+  if (active > i) active--;
+  if (!several()) [panels, active, whole] = [[], 0, false];
+  wideNow = panels[active]?.wide ?? false;
+  restyle();
+  unsaved = true;
+  update();
+  offer(`Panel ${letter} was removed. Its traces are still in the list.`, "Bring it back", () => restoreWork(before));
+}
+
+function movePanel(i: number, by: -1 | 1): void {
+  [panels[i], panels[i + by]] = [panels[i + by], panels[i]];
+  active = active === i ? i + by : active === i + by ? i : active;
+  unsaved = true;
+  update();
+  $("panel-list").querySelector<HTMLElement>(`[data-move="${i + by} ${by}"]:enabled, [data-move="${i + by} ${-by}"]`)?.focus();
+}
+
+/** The row over the figure that says which panel is on screen, and the list of panels beside the whole figure. */
+function panelBar(): void {
+  const { letters } = layout();
+  document.querySelector("main")!.classList.toggle("whole", whole);
+  $("h-traces").textContent = whole ? "Panels" : "Traces";
+  paper.setAttribute("aria-label", whole ? "The whole figure. The buttons above it open its panels." : "Figure. Arrow keys move the readout.");
+  $("panels").hidden = !traces.length;
+  const add = el("button", { type: "button", id: "add-panel", className: "quiet", onclick: addPanel }, "+ Add a panel");
+  add.title = "Keep this plot and make another one beside it, for a figure with parts a, b and so on";
+  const show = () => {
+    whole = true;
+    update();
+  };
+  $("panels").replaceChildren(
+    ...(several() ? [el("div", { className: "segments" }, segment("Whole figure", whole, show), ...panels.map((_, i) => segment(letterOf(i, letters), !whole && i === active, () => openPanel(i))))] : []),
+    add,
+  );
+  $("panels").querySelectorAll(".segments button").forEach((b, i) => i && b.setAttribute("aria-label", `Panel ${b.textContent}`));
+  $("panel-list").replaceChildren(
+    ...(whole
+      ? each((i) => {
+          const letter = letterOf(i, letters);
+          const names = (measure.view()?.from ?? shown()).map((t) => t.name).join(", ") || "Nothing plotted yet";
+          const button = (text: string, label: string, to: -1 | 1, off: boolean) => {
+            const b = el("button", { type: "button", className: "quiet", disabled: off, onclick: () => movePanel(i, to) }, text);
+            b.dataset.move = `${i} ${to}`;
+            b.setAttribute("aria-label", label);
+            return b;
+          };
+          const wide = el("input", { type: "checkbox", checked: panels[i].wide });
+          wide.onchange = () => {
+            panels[i].wide = wide.checked;
+            wideNow = panels[active].wide;
+            draw();
+          };
+          const remove = el("button", { type: "button", className: "remove", onclick: () => removePanel(i) }, "\u00d7");
+          remove.setAttribute("aria-label", `Remove panel ${letter}`);
+          return el("li", {}, el("b", {}, letter), el("button", { type: "button", className: "quiet open", onclick: () => openPanel(i) }, rich(names)), remove, el("div", { className: "more" }, button("\u2191", `Move panel ${letter} earlier`, -1, i === 0), button("\u2193", `Move panel ${letter} later`, 1, i === panels.length - 1), el("label", { className: "check" }, wide, " Full width")));
+        })
+      : []),
+  );
 }
 
 /* ---------- reading values and zooming ---------- */
@@ -587,6 +864,7 @@ paper.addEventListener("pointermove", (e) => {
   $("band").hidden = Math.abs(p - dragFrom) * k < 4;
 });
 paper.addEventListener("pointerdown", (e) => {
+  if (whole && e.button === 0) return void openAt(e);
   if (!geometry || e.button !== 0) return;
   dragFrom = pointAt(e);
   paper.setPointerCapture(e.pointerId);
@@ -632,8 +910,7 @@ paper.addEventListener("blur", leave);
 
 /* ---------- saving ---------- */
 
-async function png(dpi: number): Promise<Blob> {
-  const { widthCm, heightCm } = build().options;
+async function png(dpi: number, { svg, widthCm, heightCm } = paperNow): Promise<Blob> {
   const canvas = document.createElement("canvas");
   canvas.width = Math.round((widthCm / 2.54) * dpi);
   canvas.height = Math.round((heightCm / 2.54) * dpi);
@@ -674,11 +951,15 @@ function saving(id: string, work: () => Promise<void> | void): void {
 }
 
 saving("png", async () => download(await png(Number(select("dpi").value)), "figure.png"));
-saving("svg", () => download(new Blob([svg], { type: "image/svg+xml" }), "figure.svg"));
+saving("svg", () => download(new Blob([paperNow.svg], { type: "image/svg+xml" }), "figure.svg"));
 saving("csv", () => {
-  const { series, options } = build();
+  const sheet = (letter?: string) => {
+    const { series, options } = build();
+    return { series, ...options, letter };
+  };
+  const sheets = whole ? each((i) => sheet(letterOf(i, layout().letters))) : [sheet()];
   // the byte-order mark makes Excel read accents and superscripts correctly
-  download(new Blob(["\ufeff", toCsv(series, options.xLabel, options.yLabel, options.residuals)], { type: "text/csv" }), "figure.csv");
+  download(new Blob(["\ufeff", toCsv(...sheets)], { type: "text/csv" }), "figure.csv");
 });
 saving("work", () => download(new Blob([writeWork(snapshot(), version)], { type: "application/json" }), workName));
 saving("copy", async () => {
@@ -688,43 +969,64 @@ saving("copy", async () => {
 
 /* ---------- saved work ---------- */
 
-/** Something was typed or chosen since the last save. Only opening files doesn't count: that is quickly done again. */
-let unsaved = false;
 let workName = "work.quantaplot";
 
-/** Every control that shapes the figure. */
-const CONTROLS = ["as", "flat", "stack", "spacing", "log", "jacobian", "size", "ratio", "font", "line", "colors", "legend", "strip", "xlabel", "ylabel", "at", "dpi"];
-
 function snapshot(): Work {
-  const value = (c: HTMLInputElement) => (c.type === "checkbox" ? c.checked : c.value);
   return {
     traces: traces.map((t) => ({ ...t })),
-    controls: Object.fromEntries(CONTROLS.map((id) => [id, value(input(id))])),
-    view: { group, unit, range, normalise, normaliseChosen, aside: kept ?? undefined },
-    structures: structures.save(),
-    measure: structuredClone(measure.save()),
+    ...plotNow(true),
     text: structuredClone(writeup.save()),
+    ...(several() && { panels: each((i) => ({ ...plotNow(false), wide: panels[i].wide, visible: traces.filter((t) => t.visible).map((t) => t.id) })), active, whole }),
   };
+}
+
+/** The settings of the panel at hand, for saving. The rest of the figure's settings go with the one on screen. */
+const plotNow = (first: boolean): Plot => ({
+  controls: { ...(borrowed ?? controlsNow(OWN_CONTROLS)), ...(first && controlsNow(SHARED_CONTROLS)) },
+  view: { group, unit, range, normalise, normaliseChosen, aside: kept ?? undefined },
+  structures: structures.save(),
+  measure: structuredClone(measure.save(first)),
+});
+
+/** Put saved settings on the page. Afterwards they are those of the panel on screen. */
+async function restorePlot(p: Plot): Promise<void> {
+  setControls(p.controls);
+  ({ group, unit, range, normaliseChosen } = p.view);
+  normalise = [...select("norm").options].some((o) => o.value === p.view.normalise) ? (p.view.normalise as Normalise) : "none";
+  if (traces.length && !inGroup().length) {
+    group = groupOf(traces[0]);
+    unit = traces[0].xUnit;
+    range = undefined;
+  }
+  await structures.load(p.structures);
+  measure.load(p.measure);
+  kept = measure.view() ? (p.view.aside ?? null) : null;
 }
 
 async function restoreWork(w: Work): Promise<void> {
   measure.reset();
+  [panels, active, whole, kept] = [[], 0, false, null];
   traces = w.traces;
   nextId = Math.max(nextId, ...traces.map((t) => t.id + 1));
-  for (const id of CONTROLS) {
-    const c = $<HTMLInputElement | HTMLSelectElement>(id);
-    const v = w.controls[id];
-    if (typeof v === "boolean") (c as HTMLInputElement).checked = v;
-    else if (v !== undefined && (!(c instanceof HTMLSelectElement) || [...c.options].some((o) => o.value === v))) c.value = v;
-  }
-  ({ group, unit, range, normaliseChosen } = w.view);
-  normalise = [...select("norm").options].some((o) => o.value === w.view.normalise) ? (w.view.normalise as Normalise) : "none";
-  if (traces.length && !inGroup().length) setGroup(groupOf(traces[0]));
   try {
-    await structures.load(w.structures);
-    measure.load(w.measure);
+    // the other panels first, so that the one that was on screen ends up there
+    const states: PanelState[] = [];
+    const seen = new Set(traces.filter((t) => t.visible).map((t) => t.id));
+    for (const p of w.panels ?? []) {
+      for (const t of traces) t.visible = p.visible.includes(t.id);
+      await restorePlot(p);
+      states.push(leavePanel());
+    }
+    if (states.length > 1) {
+      panels = states.map((state, i) => ({ wide: w.panels![i].wide, state }));
+      active = Math.min(Math.max(w.active ?? 0, 0), panels.length - 1);
+    }
+    for (const t of traces) t.visible = seen.has(t.id);
+    await restorePlot(w);
+    whole = several() && w.whole === true;
+    wideNow = panels[active]?.wide ?? false;
+    styled = style().join();
     writeup.load(w.text);
-    kept = measure.view() ? (w.view.aside ?? null) : null;
   } catch {
     measure.reset();
     problem("The traces were restored, but not everything that was set on them.");
@@ -761,14 +1063,31 @@ for (const id of ["as", "flat", "stack", "log"]) $(id).addEventListener("change"
 input("spacing").addEventListener("input", draw);
 for (const id of ["font", "line", "xlabel", "ylabel", "at"]) input(id).addEventListener("input", draw);
 input("font").addEventListener("change", structures.list);
-for (const id of ["ratio", "legend"]) select(id).addEventListener("change", draw);
+for (const id of ["ratio", "legend", "letters"]) select(id).addEventListener("change", draw);
 select("colors").addEventListener("change", update);
 
-/** Text and line sizes that suit each printed width. */
-const STYLE: Record<string, [font: string, line: string]> = { "8.3": ["8", "1"], "12": ["9", "1.25"], "17.1": ["10", "1.25"], "24": ["18", "2.5"] };
-function size(): void {
-  [input("font").value, input("line").value] = STYLE[select("size").value];
+/** Text and line sizes that suit the printed width of a plot. On a slide they have to be read from the back of a room. */
+function style(): [font: string, line: string] {
+  const width = Number(select("size").value) / (several() ? Number(select("columns").value) : 1);
+  if (select("size").value === "24") return width > 20 ? ["18", "2.5"] : width > 10 ? ["14", "2"] : ["11", "1.5"];
+  return width < 5.6 ? ["7", "0.75"] : width < 9 ? ["8", "1"] : width < 14 ? ["9", "1.25"] : ["10", "1.25"];
 }
+/** The sizes that were last set for the user. */
+let styled = "";
+/** The panels are wider or narrower now. Text and lines change with them, unless the user chose their own. */
+function restyle(): void {
+  if ([input("font").value, input("line").value].join() === styled) size();
+}
+function size(): void {
+  const s = style();
+  [input("font").value, input("line").value] = s;
+  styled = s.join();
+}
+select("columns").addEventListener("change", () => {
+  restyle();
+  structures.list();
+  draw();
+});
 select("size").addEventListener("change", () => {
   size();
   structures.list();
@@ -807,8 +1126,10 @@ $("example").addEventListener("click", () => {
 $("clear").addEventListener("click", () => {
   const before = snapshot();
   measure.reset();
+  prepare.reset();
   structures.reset();
   writeup.reset();
+  [panels, active, whole] = [[], 0, false];
   traces = [];
   range = undefined;
   normalise = "none";

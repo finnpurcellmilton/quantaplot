@@ -1,4 +1,4 @@
-import type { Series } from "../core/figure";
+import type { FigureLabel, Series } from "../core/figure";
 import type { Points } from "../core/process";
 import type { Spectrum, XUnit } from "../core/types";
 import type { Report } from "../core/working";
@@ -37,6 +37,7 @@ export interface View {
   /** The tool sets the horizontal unit. */
   ownUnit?: boolean;
   residuals?: Points;
+  labels?: FigureLabel[];
   hint?: string;
   /** What to write under it, with the gaps of the usual caption. */
   caption: string;
@@ -83,6 +84,8 @@ export interface ToolPanel {
   /** Its settings, for saving. Given the traces of a measurement, the choices of the program are written out too. */
   state(of?: Trace[]): object;
   load(saved: unknown): void;
+  /** Go over to the settings of another panel of the figure, or to new ones, and hand back those that were in use. */
+  swap(next?: unknown): unknown;
 }
 
 /** Take saved settings over, except for any that don't look like the ones they replace. */

@@ -28,3 +28,24 @@ export function rich(text: string): DocumentFragment {
   out.append(text.slice(last));
   return out;
 }
+
+/** A table that scrolls sideways where it doesn't fit. Text in it can have sub- and superscripts. */
+export const table = (head: (string | Node)[], body: HTMLElement[], id = ""): HTMLElement =>
+  el("div", { className: "scroll" }, el("table", { id }, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", {}, typeof h === "string" ? rich(h) : h)))), el("tbody", {}, ...body)));
+
+/** A table of plain text with a button that copies it for Excel or Word. */
+export function copyable(head: string[], rows: string[][], id: string): HTMLElement[] {
+  const copied = el("span", { className: "small" });
+  copied.setAttribute("role", "status");
+  const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
+  const copy = el("button", { type: "button", className: "quiet" }, "Copy the table");
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText([head, ...rows].map((r) => r.map(flat).join("\t")).join("\n"));
+      copied.textContent = "Copied. Paste it into Excel or Word.";
+    } catch (e) {
+      copied.textContent = `That didn't work: ${(e as Error).message}`;
+    }
+  };
+  return [table(head, rows.map((r) => el("tr", {}, ...r.map((c) => el("td", {}, rich(c))))), id), el("div", { className: "row" }, copy, copied)];
+}

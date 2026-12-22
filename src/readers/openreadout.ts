@@ -1,4 +1,4 @@
-import { ReadError, tidy, type Kind, type Spectrum, type XUnit } from "../core/types";
+import { ReadError, tidy, type Kind, type Recorded, type Spectrum, type XUnit } from "../core/types";
 
 /* The parts of OpenReadout's JSON that are used here. */
 interface Axis {
@@ -20,6 +20,10 @@ interface TraceInfo {
 interface Info {
   format: { id: string; name: string };
   traces?: TraceInfo[];
+  experiment?: {
+    instrument?: { vendor?: string; model?: string };
+    method?: { parameters?: Record<string, { value?: string | number; unit?: string } | undefined> };
+  };
 }
 interface TraceData {
   truncated: boolean;
@@ -68,11 +72,30 @@ function kind(t: TraceInfo, c: TraceInfo["channels"][number]): Kind {
   return "other";
 }
 
+/** The settings worth repeating in a methods section. */
+function recorded({ experiment }: Info): Recorded | undefined {
+  const model = experiment?.instrument?.model;
+  // Varian made the Cary range before Agilent did, so only the newest one is certain to be Agilent's
+  const given = experiment?.instrument?.vendor;
+  const vendor = given === "Agilent (Varian)" ? (model === "Cary 60" ? "Agilent" : undefined) : given?.replace(/\s*\(.*\)/, "");
+  const p = experiment?.method?.parameters ?? {};
+  const value = (name: string) => (typeof p[name]?.value === "number" && p[name].unit ? `${p[name].value} ${p[name].unit}` : undefined);
+  const out: Recorded = {
+    instrument: vendor ? (model?.startsWith(vendor) ? model : `${vendor} ${model ?? "[model]"}`) : model,
+    scan: value("scan_rate"),
+    interval: value("data_interval"),
+    averaging: value("averaging_time"),
+    baseline: p.baseline_correction?.value === "On" || undefined,
+  };
+  return Object.values(out).some(Boolean) ? out : undefined;
+}
+
 export async function readWithOpenReadout(bytes: Uint8Array, source: string, get: () => Promise<Engine> = loadEngine): Promise<Spectrum[]> {
   const file = await (await get()).open(bytes, { name: source });
   try {
     const info = await file.info();
     const base = source.replace(/\.[^.]+$/, "");
+    const how = recorded(info);
     const out: Spectrum[] = [];
     for (const t of info.traces ?? []) {
       const axis = t.extra?.axis;
@@ -97,6 +120,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
             xUnit: unit(axis, t.extra?.data_type),
             yUnit: c.unit ?? "",
             hidden: baseline || kind(t, c) === "ht",
+            recorded: how,
             warnings: [],
           });
         }

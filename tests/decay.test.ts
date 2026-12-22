@@ -1,52 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { gAt, gReport, gSpectrum, HT_LIMIT, type GInput } from "../src/core/cd";
 import { averages, cleanPrompt, early, enough, fitDecay, suggestWindow } from "../src/core/decay";
-import { renderFigure, type FigureOptions } from "../src/core/figure";
-import { lifetime, lifetimeReport, timeUnit, withError, type Lifetime, type LifetimeInput } from "../src/core/lifetime";
-import { toUnit } from "../src/core/process";
-import type { Kind, Spectrum } from "../src/core/types";
-import { convertX } from "../src/core/units";
+import { lifetime, lifetimeReport } from "../src/core/lifetime";
 import { plainReport } from "../src/core/working";
-import { exampleCd, exampleDecay } from "../src/example";
 import { readFile } from "../src/readers";
-import { wrongSums } from "./sums";
-
-/** The same "random" numbers every run. */
-const random = (seed: number) => () => {
-  seed = (seed * 1664525 + 1013904223) >>> 0;
-  return seed / 2 ** 32;
-};
-/** Photon counts scattered about a mean. */
-function counts(mean: ArrayLike<number>, seed: number): Float64Array {
-  const r = random(seed);
-  return Float64Array.from(mean, (m) => {
-    if (m > 60) return Math.max(0, Math.round(m + Math.sqrt(m) * Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r())));
-    let [k, p] = [0, r()];
-    for (const stop = Math.exp(-m); p > stop; k++) p *= r();
-    return k;
-  });
-}
-const times = (n: number, step: number) => Float64Array.from({ length: n }, (_, i) => i * step);
-/** A pulse at channel 60, and the light it causes, worked out here by adding up every channel. */
-const PULSE = Float64Array.from({ length: 700 }, (_, i) => Math.exp(-0.5 * ((i - 60) / 3) ** 2));
-function light(parts: [tau: number, height: number][], step: number, move = 0): Float64Array {
-  return PULSE.map((_, i) => {
-    let s = 0;
-    for (let j = 0; j <= i; j++) {
-      const p = Math.exp(-0.5 * ((j - move - 60) / 3) ** 2) * (j === i || j === 0 ? 0.5 : 1);
-      for (const [tau, h] of parts) s += p * h * Math.exp((-(i - j) * step) / tau);
-    }
-    return s;
-  });
-}
-const trace = (name: string, y: Float64Array, step: number, kind: Kind = "decay"): Spectrum => ({ name, source: name, kind, x: times(y.length, step), y, xUnit: "ns", yUnit: "counts", warnings: [] });
-const input = (decay: Spectrum, more: Partial<LifetimeInput> = {}): LifetimeInput => ({ decay, background: "free", ...more });
-const solved = (o: LifetimeInput): Lifetime => {
-  const r = lifetime(o);
-  if (typeof r === "string") throw new Error(r);
-  return r;
-};
-const [DECAY, PROMPT] = exampleDecay();
+import { counts, PULSE, light, trace, input, solved, DECAY, PROMPT } from "./photons";
 
 describe("fitting a decay", () => {
   it("recovers exact curves to many figures", () => {
@@ -185,65 +142,6 @@ describe("average lifetimes", () => {
   });
 });
 
-describe("the working for lifetimes", () => {
-  it("adds up for a reader who checks it", () => {
-    for (const prompt of [PROMPT, undefined]) {
-      for (const n of [1, 2, 3]) {
-        const o = input(DECAY, { prompt, exponentials: n, phi: 0.62 });
-        const v = wrongSums(plainReport("t", lifetimeReport(o, solved(o))));
-        expect(v.wrong).toEqual([]);
-        expect(v.checked).toBeGreaterThanOrEqual(n === 1 ? 3 : 8);
-      }
-    }
-  });
-
-  it("says what makes a lifetime doubtful", () => {
-    const said = (o: LifetimeInput) => lifetimeReport(o, solved(o)).cautions.join(" ");
-    const good = input(DECAY, { prompt: PROMPT });
-    expect(said(good)).toBe("");
-    expect(said({ ...good, exponentials: 1 })).toMatch(/Reduced.*misses the data.*improves this fit/);
-    expect(said({ ...good, exponentials: 3 })).toContain("isn't supported by the data");
-    expect(said(input(DECAY))).toContain("averages come out too long");
-    expect(said(input({ ...DECAY, y: DECAY.y.map((v) => v / 15000) }, { prompt: PROMPT }))).toContain("not whole counts");
-    expect(said({ ...good, range: [17.5, 50] })).toContain("Record for longer");
-    expect(said(input(trace("weak", counts(DECAY.y.map((v) => v / 10), 5), 0.11), { prompt: PROMPT, exponentials: 2 }))).toContain("usually takes 10,000");
-  });
-
-  it("explains what it can't fit", () => {
-    expect(lifetime(input(trace("short", new Float64Array(12), 1)))).toContain("too few");
-    expect(lifetime(input(trace("zero", new Float64Array(500), 1)))).toContain("No decay was found");
-    expect(lifetime(input({ ...DECAY, x: DECAY.x.map((v) => v ** 2) }))).toContain("not evenly spaced");
-    expect(lifetime(input(DECAY, { range: [10, 100] }))).toContain("Start the range after the peak");
-  });
-
-  it("never writes a number that isn't one", () => {
-    const odd = [() => 5, (i: number) => i, (i: number) => 500 - i, (i: number) => (i === 200 ? 9000 : 0), (i: number) => (i === 200 ? 9000 : 3), (i: number) => (i < 200 ? 0 : 1), (i: number) => -i, (i: number) => (i % 7 ? 0 : 60), (i: number) => (i > 480 ? 1e6 : 0)];
-    for (const f of odd) {
-      const decay = trace("odd", Float64Array.from({ length: 500 }, (_, i) => f(i)), 0.1);
-      for (const prompt of [undefined, trace("p", PULSE.slice(0, 500), 0.1, "irf"), decay]) {
-        for (const exponentials of [1, 2, 3]) {
-          const o = input(decay, { prompt, exponentials, phi: 0.5 });
-          const r = lifetime(o);
-          if (typeof r !== "string") expect(plainReport("t", lifetimeReport(o, r))).not.toMatch(/NaN|Infinity|undefined/);
-        }
-      }
-    }
-  });
-
-  it("writes errors to the figure they allow", () => {
-    expect(withError(24.0432, 0.0421)).toBe("24.04 \u00b1 0.04");
-    expect(withError(6.0145, 0.0163)).toBe("6.014 \u00b1 0.016");
-    expect(withError(1234, 56)).toBe("1234 \u00b1 56");
-  });
-
-  it("chooses and converts time units", () => {
-    expect([timeUnit(20).name, timeUnit(5000).name, timeUnit(3e6).name]).toEqual(["ns", "\u03bcs", "ms"]);
-    expect(convertX(2500, "ns", "us")).toBeCloseTo(2.5, 12);
-    expect(convertX(2.5, "ms", "ns")).toBeCloseTo(2.5e6, 6);
-    expect(toUnit(DECAY, "us").y).toEqual(DECAY.y); // counts per channel don't change
-  });
-});
-
 describe("decay files", () => {
   const read = (text: string, name: string) => readFile(new TextEncoder().encode(text), name);
 
@@ -266,79 +164,4 @@ describe("decay files", () => {
     expect(p).toMatchObject({ kind: "irf", hidden: true });
     expect([...p.y]).toEqual([2, 4, 6, 8]);
   });
-});
-
-describe("g-factors", () => {
-  const spec = (kind: Kind, f: (nm: number) => number, from = 400, to = 700): Spectrum => {
-    const x = Float64Array.from({ length: to - from + 1 }, (_, i) => from + i);
-    return { name: kind, source: "s", kind, x, y: x.map(f), xUnit: "nm", yUnit: "", warnings: [] };
-  };
-  const band = (nm: number) => Math.exp(-(((nm - 550) / 30) ** 2));
-  const base = (): GInput => ({ cd: spec("cd", (nm) => 16.49 * band(nm)), absorbance: spec("absorption", (nm) => 0.5 * band(nm)), factor: 1, least: 0.05 });
-  const at = (o: GInput, nm = 550) => {
-    const s = gSpectrum(o);
-    if (typeof s === "string") throw new Error(s);
-    return gAt(s, nm)!.g;
-  };
-
-  it("divides \u0394A by A", () => {
-    // 16.49 mdeg is \u0394A = 5e-4, so g = 1e-3 everywhere
-    const s = gSpectrum(base());
-    if (typeof s === "string") throw new Error(s);
-    for (const v of s.y) expect(v).toBeCloseTo(1e-3, 9);
-    expect(Math.min(...s.x)).toBeGreaterThan(500); // where A passes 0.05
-    expect(s.weak).toBeGreaterThan(100);
-    expect(gReport(base(), s, 550)!.results[0].value).toBe("1.00 \u00d7 10^{\u22123}");
-  });
-
-  it("takes off solvent scans and a flat offset", () => {
-    const o = base();
-    const shifted = { ...o, cd: spec("cd", (nm) => 16.49 * band(nm) + 2), absorbance: spec("absorption", (nm) => 0.5 * band(nm) + 0.1) };
-    expect(at(shifted)).not.toBeCloseTo(1e-3, 5);
-    expect(at({ ...shifted, zeroAt: 690 })).toBeCloseTo(1e-3, 6);
-    expect(at({ ...shifted, cdBlank: spec("cd", () => 2), absorbanceBlank: spec("absorption", () => 0.1) })).toBeCloseTo(1e-3, 9);
-    expect(at({ ...o, factor: 10 })).toBeCloseTo(1e-4, 9);
-  });
-
-  it("leaves out readings with too little light, and says so", () => {
-    const o = { ...base(), ht: spec("ht", (nm) => (nm < 540 ? HT_LIMIT + 50 : 400)) };
-    const s = gSpectrum(o);
-    if (typeof s === "string") throw new Error(s);
-    expect(Math.min(...s.x)).toBe(540);
-    expect(gReport(o, s, 550)!.cautions.join(" ")).toContain("detector voltage was 700 V or more");
-    expect(gSpectrum({ ...o, ht: spec("ht", () => 900) })).toContain("above 700 V almost everywhere");
-  });
-
-  it("explains traces that don't go together", () => {
-    expect(gSpectrum({ ...base(), absorbance: spec("absorption", () => 1, 750, 900) })).toContain("don't cover the same wavelengths");
-    expect(gSpectrum({ ...base(), absorbance: spec("absorption", () => 0.001) })).toContain("too low almost everywhere");
-    expect(gSpectrum({ ...base(), zeroAt: 900 })).toContain("lies outside");
-  });
-
-  it("adds up for a reader who checks it, on the simulated data too", () => {
-    const [cd, ht, absorbance] = exampleCd();
-    for (const o of [base(), { ...base(), factor: 2.5 }, { cd, ht, absorbance, factor: 1, least: 0.05 }]) {
-      const s = gSpectrum(o);
-      if (typeof s === "string") throw new Error(s);
-      for (const nm of [540, 550, 560]) {
-        const text = plainReport("t", gReport(o, s, nm)!);
-        expect(wrongSums(text).wrong).toEqual([]);
-        expect(wrongSums(text).checked).toBeGreaterThanOrEqual(2);
-        expect(text).not.toMatch(/NaN|Infinity|undefined/);
-      }
-    }
-  });
-});
-
-it("draws residuals under the plot, on the same axis", () => {
-  const o: FigureOptions = { widthCm: 8.3, heightCm: 6.3, fontPt: 8, linePt: 1, xLabel: "Time (ns)", yLabel: "Counts", xUnit: "ns", xReverse: false, yLog: true, legend: "auto", strip: false, background: true };
-  const line = { label: "a", color: "#257de0", dash: "", x: times(50, 1), y: Float64Array.from({ length: 50 }, (_, i) => 100 - i) };
-  const plain = renderFigure([line], o);
-  const with_ = renderFigure([line], { ...o, residuals: { x: line.x, y: line.y.map((_, i) => (i % 2 ? 1 : -1)) } });
-  expect(with_.svg).toContain("Res. (");
-  expect(plain.svg).not.toContain("Res. (");
-  expect(with_.geometry.bottom).toBeLessThan(plain.geometry.bottom);
-  expect(with_.geometry.px(25)).toBeCloseTo(plain.geometry.px(25), 0);
-  expect(renderFigure([line], { ...o, residuals: { x: new Float64Array(0), y: new Float64Array(0) } }).svg).not.toMatch(/NaN|Infinity|undefined/);
-  expect(renderFigure([line], { ...o, residuals: { x: line.x, y: line.x.map(() => NaN) } }).svg).not.toMatch(/NaN|Infinity|undefined/);
 });

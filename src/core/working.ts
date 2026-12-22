@@ -1,5 +1,6 @@
 import { findFeatures, flatBackground, measurePeak, type Feature, type Peak } from "./peak";
 import { toUnit, usable } from "./process";
+import { CITE, type Source } from "./sources";
 import { canTauc, fitEdge, isPercent, offset, suggestRange, tauc, type Transition } from "./tauc";
 import type { Spectrum, XUnit } from "./types";
 import { convertX, HC_EV_NM, isPhoton } from "./units";
@@ -11,7 +12,21 @@ export interface Report {
   steps: string[];
   /** Reasons to doubt the answer. */
   cautions: string[];
-  sources: { text: string; url: string }[];
+  sources: Source[];
+  /** For a paper or a report: what was found, and how. */
+  written: Written;
+}
+
+export interface Sentence {
+  text: string;
+  cites?: Source[];
+}
+
+export interface Written {
+  /** Belongs to one sample, so the range that was fitted goes here. */
+  result: string;
+  /** True of every sample measured this way, so that repeats can be left out. */
+  method: Sentence[];
 }
 
 type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind">;
@@ -99,7 +114,8 @@ export function mainFeature(s: Trace, rows: Row[]): Row | undefined {
 const SHOULDER = "This is a shoulder, not a maximum. It is placed where the second derivative against energy is lowest, so it is less certain than a peak.";
 
 export function peakReport(s: Trace, f: Feature, background: boolean): Report | null {
-  const out: Report = { results: [], steps: [], cautions: [], sources: [] };
+  const out: Report = { results: [], steps: [], cautions: [], sources: [], written: { result: "", method: [] } };
+  const what = { absorption: "absorption ", emission: "emission ", excitation: "excitation ", cd: "CD ", g: "g-factor " }[s.kind as string] ?? "";
   if (f.type === "shoulder") {
     const [w, e] = [convertX(f.at, s.xUnit, "nm"), convertX(f.at, s.xUnit, "eV")];
     out.results.push({ name: "Shoulder", value: `${nm(w)} nm`, note: `${e.toFixed(3)} eV` });
@@ -108,6 +124,10 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
       `The second derivative is lowest at ${ev(e)} eV, or hc/E = ${HC} / ${ev(e)} = ${nm(w)} nm.`,
     );
     out.cautions.push(SHOULDER, ...impossible(s));
+    out.written = {
+      result: `${s.name}: ${what}shoulder at ${nm(w)} nm (${e.toFixed(3)} eV).`,
+      method: [{ text: "Shoulders were placed where the second derivative with respect to energy is lowest." }],
+    };
     return out;
   }
   const photon = isPhoton(s.xUnit);
@@ -153,6 +173,14 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
     if (width(e, 4) !== undefined) out.steps.push(`Width in energy: the two crossings are at ${ev(e.high!)} and ${ev(e.low!)} eV, so FWHM = ${ev(width(e, 4)!)} eV.`);
   }
 
+  const [place, broad] = out.results;
+  const both = (v: Report["results"][number]) => `${v.value}${v.note ? ` (${v.note})` : ""}`;
+  const half1 = broad?.name === "FWHM" ? `, with a full width at half maximum of ${both(broad)}` : broad ? `, with a half width at half maximum of ${both(broad)} on the long-wavelength side` : "";
+  out.written.result = `${s.name}: ${what}${f.type === "trough" ? "minimum" : "peak"} at ${both(place)}${half1}.`;
+  out.written.method.push({ text: "Peak positions were taken from a polynomial fitted to the readings around each maximum, and widths from the points where the trace crosses half of the peak height." });
+  if (background) out.written.method.push({ text: "A flat background, the mean of the lower end of each trace, was subtracted before peaks were measured." });
+  if (e && rescaled) out.written.method.push({ text: "For values in eV, emission intensities were first multiplied by \u03bb^{2}/hc.", cites: [CITE.mooney] });
+
   out.cautions.push(...impossible(s));
   if (p.flat) out.cautions.push("The top is flat over several readings, so the detector was probably saturated. The true peak is higher and its width is smaller.");
   if (rescaled && !background) {
@@ -162,7 +190,7 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   return out;
 }
 
-const MOONEY = { text: "Rescaling emission for energy: Mooney and Kambhampati, J. Phys. Chem. Lett. 2013, 4, 3316", url: "https://doi.org/10.1021/jz401508t" };
+const MOONEY = { ...CITE.mooney, text: "Rescaling emission for energy: Mooney and Kambhampati, J. Phys. Chem. Lett. 2013, 4, 3316" };
 
 /** Say so when part of an absorption trace was left out. */
 function impossible(s: Trace): string[] {
@@ -194,6 +222,10 @@ export function stokesReport(abs: Trace, fa: Feature, em: Trace, fe: Feature): R
     ],
     cautions: [],
     sources: [MOONEY],
+    written: {
+      result: minus(`${em.name}: Stokes shift of ${mev(shift)} meV (${(shift * CM_PER_EV).toFixed(0)} cm^{\u22121}), from the absorption ${fa.type} of ${abs.name} at ${nm(a.x)} nm to the emission peak at ${nm(own.x)} nm.`),
+      method: [{ text: "Stokes shifts are differences in energy between the absorption band and the emission maximum, the latter found after multiplying the emission intensities by \u03bb^{2}/hc.", cites: [CITE.mooney] }],
+    },
   };
   if (fa.type === "shoulder") out.cautions.push(SHOULDER);
   if (shift < 0) out.cautions.push("The emission is higher in energy than the absorption band. Check that the right two bands are chosen.");
@@ -234,6 +266,15 @@ export function taucReport(s: Trace, transition: Transition, range: [number, num
     ],
     cautions: [],
     sources: [],
+    written: {
+      result: `${s.name}: optical band gap of ${edge.gap.toFixed(2)} eV (${transition}, allowed), from a line fitted between ${range[0].toFixed(2)} and ${range[1].toFixed(2)} eV.`,
+      method: [
+        {
+          text: `Optical band gaps were estimated from Tauc plots of ${y} against photon energy, for ${transition}, allowed transitions, with ${s.kind === "absorption" ? "absorbance" : s.kind === "transmittance" ? "\u2212log_{10}(transmittance)" : "the Kubelka\u2013Munk function of the reflectance"} in place of \u03b1. A straight line fitted to the edge was extended to ${edge.base ? "the baseline below it" : "zero"}.`,
+          cites: edge.base ? [CITE.makula] : undefined,
+        },
+      ],
+    },
   };
   if (edge.base) {
     const b = edge.base;
@@ -266,7 +307,7 @@ export function taucReport(s: Trace, transition: Transition, range: [number, num
   return out;
 }
 
-const MAKULA = { text: "Using the baseline: Maku\u0142a, Pacia and Macyk, J. Phys. Chem. Lett. 2018, 9, 6814", url: "https://doi.org/10.1021/acs.jpclett.8b02892" };
+const MAKULA = { ...CITE.makula, text: "Using the baseline: Maku\u0142a, Pacia and Macyk, J. Phys. Chem. Lett. 2018, 9, 6814" };
 
 /* ---------- quantum yield ---------- */
 
@@ -291,7 +332,7 @@ export interface YieldInput {
 export const percent = (phi: number): string => `${100 * phi < 9.95 ? (100 * phi).toFixed(1) : (100 * phi).toFixed(0)}%`;
 
 export function yieldReport(o: YieldInput): Report {
-  const out: Report = { results: [], steps: [], cautions: [], sources: [BROUWER] };
+  const out: Report = { results: [], steps: [], cautions: [], sources: [BROUWER], written: { result: "", method: [] } };
   const at = o.excitation === undefined ? "" : ` at ${figure(o.excitation)} nm`;
   const solve = (list: Cuvette[], role: string): Solution[] =>
     list.map(({ emission, absorbance }) => {
@@ -326,13 +367,27 @@ export function yieldReport(o: YieldInput): Report {
     value: Number.isFinite(y.phi) ? percent(y.phi) : "\u2014",
     note: y.error !== undefined && y.error > 0 ? `\u00b1${(100 * y.error).toFixed(1)} from the scatter between dilutions` : `${o.standard ? `against ${o.standard.name} in ${o.standard.solvent}` : `against a reference of ${o.phiRef}`}`,
   });
+  const against = o.standard ? `${o.standard.name} in ${o.standard.solvent}` : "[reference dye and its solvent]";
+  const [value] = out.results;
+  out.written.result = `${o.sample[0].emission.name}: photoluminescence quantum yield of ${value.value}${value.note?.startsWith("\u00b1") ? ` ${value.note.split(" ")[0]}` : ""}, relative to ${against}.`;
+  const covers = [...new Set([...o.sample, ...o.reference].map((c) => emitted(c.emission, o.range, o.background).range.map((v) => v.toFixed(0)).join(" to ")))];
+  out.written.method.push(
+    {
+      text:
+        `Photoluminescence quantum yields were measured relative to ${against} (\u03a6_{r} = ${o.phiRef}), with excitation at ${o.excitation === undefined ? "[excitation wavelength]" : figure(o.excitation)} nm, from \u03a6 = \u03a6_{r} (I/f)/(I_{r}/f_{r}) n^{2}/n_{r}^{2}. ` +
+        `I is the emission integrated from ${covers.join(" nm or ")} nm${o.background ? " above a straight line between the ends" : ""}, f = 1 \u2212 10^{\u2212A} is the fraction of light absorbed, and n is the refractive index of the solvent (${o.n} for the sample and ${o.nRef} for the reference).`,
+      cites: [CITE.brouwer],
+    },
+    ...(o.sample.length > 1 || o.reference.length > 1 ? [{ text: "For a series of dilutions, I/f was taken as the slope of I against f through zero." }] : []),
+    { text: "[Say whether the emission spectra were corrected for the response of the detector.]" },
+  );
   if (y.phi > 1) out.cautions.unshift("The answer is above 100%, so one of the inputs must be wrong.");
   const s = o.standard;
   if (s && o.excitation !== undefined && (o.excitation < s.excitation[0] || o.excitation > s.excitation[1])) out.cautions.push(`${s.name} is recommended for excitation from ${s.excitation[0]} to ${s.excitation[1]} nm.`);
   return out;
 }
 
-const BROUWER = { text: "Equation and reference values: Brouwer, IUPAC Technical Report, Pure Appl. Chem. 2011, 83, 2213", url: "https://doi.org/10.1351/PAC-REP-10-09-31" };
+const BROUWER = { ...CITE.brouwer, text: "Equation and reference values: Brouwer, IUPAC Technical Report, Pure Appl. Chem. 2011, 83, 2213" };
 
 /* ---------- writing a report down ---------- */
 

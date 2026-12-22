@@ -1,0 +1,165 @@
+import * as OCL from "openchemlib";
+import { describe, expect, it } from "vitest";
+import { renderFigure, type FigureDrawing, type FigureOptions, type Series } from "../src/core/figure";
+import { drawStructure } from "../src/core/structure";
+import { parseMolecule, toStructure, withoutWavy } from "../src/readers/molecule";
+import { KNOWN } from "../src/ui/known";
+
+const structure = (text: string) => toStructure(OCL, parseMolecule(OCL, text));
+/** The letters of a drawing, from left to right on each line. */
+const letters = (text: string) => [...drawStructure(structure(text), 10).svg.matchAll(/<text [^>]*>([^<]*)</g)].map((m) => m[1]);
+/** A molfile from atoms such as "O 1.3 2.25" and bonds such as "2 3 1 4". */
+const molfile = (atoms: string[], bonds: string[], more = "") =>
+  `\n  test\n\n${String(atoms.length).padStart(3)}${String(bonds.length).padStart(3)}  0  0  0  0  0  0  0  0999 V2000\n` +
+  atoms.map((a) => a.split(" ")).map(([e, x, y]) => `${Number(x).toFixed(4).padStart(10)}${Number(y).toFixed(4).padStart(10)}    0.0000 ${e.padEnd(3)} 0  0  0  0  0  0\n`).join("") +
+  bonds.map((b) => b.split(" ").map((v) => v.padStart(3)).join("") + "\n").join("") +
+  `${more}M  END\n`;
+const CHAIN = ["C 0 0", "C 1.3 0.75", "O 1.3 2.25", "C 2.6 0", "C 3.9 0.75"];
+
+describe("reading molecules", () => {
+  it("knows the formulas of the molecules it offers", () => {
+    // from the records of the same compounds in PubChem
+    const formulas: Record<string, [string, number]> = {
+      "Rhodamine 6G": ["C28H31ClN2O3", 479], Fluorescein: ["C20H12O5", 332.3], Quinine: ["C20H24N2O2", 324.4], "9,10-Diphenylanthracene": ["C26H18", 330.4], "Cresyl violet perchlorate": ["C16H12ClN3O5", 361.7],
+      "L-Cysteine": ["C3H7NO2S", 121.16], "D-Cysteine": ["C3H7NO2S", 121.16], "L-Glutathione": ["C10H17N3O6S", 307.33], "3-Mercaptopropionic acid": ["C3H6O2S", 106.15], "Oleic acid": ["C18H34O2", 282.5], Oleylamine: ["C18H37N", 267.5], "Trioctylphosphine oxide": ["C24H51OP", 386.6], "1-Dodecanethiol": ["C12H26S", 202.4],
+    };
+    const known = KNOWN.flatMap(([, list]) => list);
+    expect(known.map(([name]) => name).sort()).toEqual(Object.keys(formulas).sort());
+    for (const [name, smiles] of known) {
+      const s = structure(smiles);
+      expect([name, s.formula]).toEqual([name, formulas[name][0]]);
+      expect(Math.abs(s.mass! - formulas[name][1])).toBeLessThan(0.1);
+    }
+  });
+
+  it("draws mirror images as mirror images", () => {
+    const [l, d] = ["C([C@@H](C(=O)O)N)S", "C([C@H](C(=O)O)N)S"].map((v) => structure(v).bonds.map((b) => b.stereo).filter(Boolean));
+    expect([l, d].map((v) => v.length)).toEqual([1, 1]);
+    expect(l).not.toEqual(d);
+  });
+
+  it("leaves a double bond plain when SMILES says nothing about its arrangement", () => {
+    expect(structure("CC=CC").bonds.every((b) => !b.stereo)).toBe(true);
+  });
+
+  it("does not turn a wavy bond into a wedge", () => {
+    const wavy = molfile(CHAIN, ["1 2 1 0", "2 3 1 4", "2 4 1 0", "4 5 1 0"]);
+    expect(withoutWavy(wavy).count).toBe(1);
+    expect(structure(wavy).bonds.map((b) => b.stereo)).toEqual([undefined, undefined, undefined, undefined]);
+    const wedge = molfile(CHAIN, ["1 2 1 0", "2 3 1 1", "2 4 1 0", "4 5 1 0"]);
+    expect(withoutWavy(wedge)).toEqual({ text: wedge, count: 0 });
+    expect(structure(wedge).bonds[1].stereo).toBe("up");
+  });
+
+  it("claims no formula when a label stands for atoms", () => {
+    const s = structure(molfile(CHAIN, ["1 2 1 0", "2 3 1 0", "2 4 1 0", "4 5 1 0"], "A    1\nCO2H\n"));
+    expect([s.formula, s.mass]).toEqual([undefined, undefined]);
+    const any = structure("*CCO");
+    expect(any.formula).toBeUndefined();
+    expect(any.atoms.map((a) => a.symbol + a.h)).toEqual(["R0", "C2", "C2", "O1"]);
+    expect(structure(any.molfile).atoms.map((a) => a.symbol + a.h)).toEqual(["R0", "C2", "C2", "O1"]);
+  });
+
+  it("opens its own molfile again", () => {
+    const s = structure("C([C@@H](C(=O)O)N)S");
+    const again = structure(s.molfile);
+    expect(again.formula).toBe(s.formula);
+    expect(again.bonds.map((b) => b.stereo)).toEqual(s.bonds.map((b) => b.stereo));
+  });
+
+  it("explains text that isn't a molecule", () => {
+    for (const bad of ["hello", "C1CC(", "CC)C", "", "C[N"]) expect(() => parseMolecule(OCL, bad)).toThrow("isn't SMILES");
+    expect(() => parseMolecule(OCL, "\n\n\n  9  9 V2000\nnothing")).toThrow("molfile could not be read");
+  });
+});
+
+describe("drawing molecules", () => {
+  it("writes hydrogens, charges and labels as chemists do", () => {
+    expect(letters("O").join("")).toBe("H2O");
+    expect(letters("[NH4+]").join("")).toBe("NH4+");
+    expect(letters("CCO").join("")).toMatch(/^(OH|HO)$/);
+    expect(letters("[13CH4]").join("")).toBe("13CH4");
+    expect(letters("[O-]C").join("")).toMatch(/^O\u2212$/);
+    const labelled = molfile(["C 0 0", "C 1.3 0.75", "C 2.6 0"], ["1 2 1 0", "2 3 1 0"], "A    3\nCO2H\n");
+    expect(letters(labelled)).toEqual(["CO", "2", "H"]);
+  });
+
+  it("turns a label round where the bond would meet its wrong end", () => {
+    const end = (label: string, left: boolean) => letters(molfile(left ? ["C 0 0", "C 1.3 0.75", "C 2.6 0"] : ["C 2.6 0", "C 1.3 0.75", "C 0 0"], ["1 2 1 0", "2 3 1 0"], `A    1\n${label}\n`)).join("");
+    const pairs = { CO2H: "HO2C", OMe: "MeO", "NMe3+": "Me3N+", "SO3-": "\u2212O3S", PPh3: "Ph3P", NHBoc: "BocHN", PEG2000: "PEG2000", TOPO: "TOPO", Cys: "Cys", N3: "N3" };
+    for (const [label, round] of Object.entries(pairs)) expect([end(label, false), end(label, true)]).toEqual([label.replace("-", "\u2212"), round]);
+  });
+
+  it("keeps the proportions of the ACS style at any size", () => {
+    const at = (pt: number) => drawStructure(structure("c1ccccc1"), pt);
+    // a hexagon with sides of 1.44 letters is twice that from corner to corner, plus the line
+    for (const pt of [10, 20]) expect(Math.max(at(pt).width, at(pt).height)).toBeCloseTo(pt * (2 * 1.44 + 0.12), 1);
+    expect(at(10).svg).toContain('stroke-width="0.6"');
+    expect(at(4).svg).toContain('stroke-width="0.5"'); // thinner would vanish in print
+  });
+
+  it("stays inside its box and never writes a number that isn't one", () => {
+    for (const smiles of [...KNOWN.flatMap(([, l]) => l.map(([, s]) => s)), "C", "CC#N", "C=C=C", "CC(=O)[O-].CC(=O)[O-].[Zn+2]", "CC1(C)CCCC(C)(C)N1[O]", "[2H]C(Cl)(Cl)Cl"]) {
+      const d = drawStructure(structure(smiles), 8);
+      expect(d.svg).not.toMatch(/NaN|Infinity|undefined/);
+      const [, ox, oy] = d.svg.match(/^<g transform="translate\(([-\d.]+) ([-\d.]+)\)/)!.map(Number);
+      for (const m of d.svg.matchAll(/[ML]([-\d.]+) ([-\d.]+)/g)) {
+        expect(Number(m[1]) + ox).toBeGreaterThanOrEqual(0);
+        expect(Number(m[1]) + ox).toBeLessThanOrEqual(d.width);
+        expect(Number(m[2]) + oy).toBeGreaterThanOrEqual(0);
+        expect(Number(m[2]) + oy).toBeLessThanOrEqual(d.height);
+      }
+    }
+  });
+
+  it("escapes labels", () => {
+    const { svg } = drawStructure({ atoms: [{ x: 0, y: 0, symbol: '<img src="x">', custom: true, h: 0, charge: 0 }], bonds: [], rings: [], molfile: "" }, 8);
+    expect(svg).not.toContain("<img");
+  });
+});
+
+describe("a structure on the figure", () => {
+  const options: FigureOptions = {
+    widthCm: 8.3, heightCm: 6.3, fontPt: 8, linePt: 1, xLabel: "Wavelength (nm)", yLabel: "Absorbance", xUnit: "nm",
+    xReverse: false, yLog: false, legend: "auto", strip: true, background: true,
+  };
+  const x = Float64Array.from({ length: 900 }, (_, i) => 350 + i / 2);
+  const band = (label: string, f: (nm: number) => number): Series => ({ label, color: "#257de0", dash: "", x, y: x.map(f) });
+  const gauss = (c: number, w: number) => (nm: number) => Math.exp(-(((nm - c) / w) ** 2));
+  const drawing: FigureDrawing = { ...drawStructure(structure(KNOWN[0][1][0][1]), 4.5), name: "Rhodamine 6G" };
+  const small: FigureDrawing = drawStructure(structure("C([C@@H](C(=O)O)N)S"), 6);
+  const plots: Record<string, Series[]> = {
+    "a band on the right": [band("a", gauss(700, 40))],
+    "a falling edge": [band("a", (nm) => Math.exp((350 - nm) / 90)), band("b", gauss(590, 15))],
+    "a band in the middle": [band("a", gauss(570, 60))],
+    "noise everywhere": [band("a", (nm) => Math.sin(nm)), band("b", (nm) => Math.cos(nm * 1.3))],
+  };
+
+  it.each(Object.keys(plots))("covers no data when it is placed by itself: %s", (name) => {
+    const { geometry: g } = renderFigure(plots[name], { ...options, drawings: name.startsWith("noise") ? [small] : [drawing, small] });
+    for (const d of g.drawings) {
+      expect([d.x >= g.left, d.x + d.width <= g.right, d.y >= g.top, d.y + d.height <= g.bottom]).toEqual([true, true, true, true]);
+      for (const s of plots[name]) for (let i = 0; i < x.length; i++) {
+        const [px, py] = [g.px(x[i]), g.py(s.y[i])];
+        expect(px > d.x && px < d.x + d.width && py > d.y && py < d.y + d.height).toBe(false);
+      }
+    }
+    const [a, b = { x: -1, y: -1, width: 0, height: 0 }] = g.drawings;
+    expect(a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false);
+  });
+
+  it("stays where it is put, but inside the plot", () => {
+    const at = (p: [number, number]) => {
+      const { geometry: g } = renderFigure(plots["a band in the middle"], { ...options, drawings: [{ ...drawing, at: p }] });
+      const [d] = g.drawings;
+      return { d, g, middle: [(d.x + d.width / 2 - g.left) / (g.right - g.left), (d.y + d.height / 2 - g.top) / (g.bottom - g.top)] };
+    };
+    expect(at([0.5, 0.5]).middle.map((v) => v.toFixed(6))).toEqual(["0.500000", "0.500000"]);
+    const { d, g } = at([1, 0]);
+    expect([d.x + d.width, d.y]).toEqual([expect.closeTo(g.right, 6), expect.closeTo(g.top, 6)]);
+  });
+
+  it("escapes its name", () => {
+    expect(renderFigure(plots["a falling edge"], { ...options, drawings: [{ ...drawing, name: "<script>" }] }).svg).not.toContain("<script");
+  });
+});

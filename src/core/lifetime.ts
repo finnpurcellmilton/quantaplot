@@ -1,4 +1,5 @@
 import { averages, cleanPrompt, early, enough, fitDecay, furthest, improves, resolved, suggestWindow, widthOf, type Background, type DecayFit, type Window } from "./decay";
+import { CITE } from "./sources";
 import type { Spectrum, XUnit } from "./types";
 import { convertX } from "./units";
 import { figure, type Report } from "./working";
@@ -92,7 +93,7 @@ export function lifetimeReport(o: LifetimeInput, r: Lifetime): Report {
   const { unit, name: u, power } = timeUnit(Math.max(...c.map((v) => v.tau)));
   const t = (ns: number) => convertX(ns, "ns", unit);
   const five = (v: number) => figure(v, 5);
-  const out: Report = { results: [], steps: [], cautions: [], sources: [] };
+  const out: Report = { results: [], steps: [], cautions: [], sources: [], written: { result: "", method: [] } };
   const a = averages(c);
   const chi = f.chi < 100 ? f.chi.toFixed(2) : figure(f.chi, 3);
   const [taus, heights] = [c.map((v) => five(t(v.tau))), c.map((v) => five(v.amplitude))];
@@ -150,6 +151,22 @@ export function lifetimeReport(o: LifetimeInput, r: Lifetime): Report {
   if (n > 1) out.steps.push("Several lifetimes don't prove several kinds of emitter. A spread of surroundings gives a very similar curve.");
   out.sources.push(LAURENCE);
 
+  /* for a paper */
+  const parts = c.map((v, i) => (n === 1 ? `${withError(t(v.tau), t(v.tauError))} ${u}` : `\u03c4${SUB[i]} = ${withError(t(v.tau), t(v.tauError))} ${u} (${(100 * a.amplitude[i]).toFixed(0)}% of the amplitude)`));
+  const rates = out.results.filter((v) => v.name.endsWith("rate")).map((v) => `${v.name.toLowerCase()} constant ${v.value}`);
+  out.written = {
+    result: `${o.decay.name}: ${n === 1 ? `lifetime of ${parts[0]}` : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}, giving average lifetimes of ${figure(t(a.byAmplitude))} ${u} weighted by amplitude and ${figure(t(a.byLight))} ${u} weighted by intensity`}. The fit runs from ${figure(t(r.range[0]))} to ${figure(t(r.range[1]))} ${u}${r.whole ? `, with reduced \u03c7^{2} = ${chi}` : ""}.${rates.length ? ` With \u03a6 = ${o.phi}: ${rates.join(" and ")}.` : ""}`,
+    method: [
+      {
+        text: `Decays were fitted with ${n === 1 ? "one exponential" : `the sum of ${["two", "three"][n - 2]} exponentials`}${o.background === "zero" ? "" : " and a constant background"}${r.prompt ? ", convolved with the instrument response," : ", starting after the excitation pulse,"} by maximum likelihood for Poisson-distributed counts.`,
+        cites: [CITE.laurence],
+      },
+      ...(r.n === r.enough && r.whole ? [{ text: "The number of exponentials is the smallest that the Bayesian information criterion supports." }] : []),
+      ...(n > 1 ? [{ text: "With amplitudes B, the average lifetimes are \u03a3B\u03c4/\u03a3B (weighted by amplitude) and \u03a3B\u03c4^{2}/\u03a3B\u03c4 (weighted by intensity).", cites: [CITE.li] }] : []),
+      ...(rates.length ? [{ text: `Rate constants are k_{r} = \u03a6/\u03c4 and k_{nr} = (1 \u2212 \u03a6)/\u03c4${n > 1 ? ", where \u03c4 is the average weighted by amplitude" : ""}.` }] : []),
+    ],
+  };
+
   /* reasons for doubt */
   const say = (text: string) => out.cautions.push(text);
   const [y, w] = [o.decay.y, r.window];
@@ -192,5 +209,5 @@ export function lifetimeReport(o: LifetimeInput, r: Lifetime): Report {
   return out;
 }
 
-const LI = { text: "The two averages: Li, Natakorn, Chen and others, Front. Phys. 2020, 8, 576862", url: "https://doi.org/10.3389/fphy.2020.576862" };
-const LAURENCE = { text: "Fitting counts: Laurence and Chromy, Nat. Methods 2010, 7, 338", url: "https://doi.org/10.1038/nmeth0510-338" };
+const LI = { ...CITE.li, text: "The two averages: Li, Natakorn, Chen and others, Front. Phys. 2020, 8, 576862" };
+const LAURENCE = { ...CITE.laurence, text: "Fitting counts: Laurence and Chromy, Nat. Methods 2010, 7, 338" };

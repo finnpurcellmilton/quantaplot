@@ -1,6 +1,6 @@
 # Quantaplot
 
-Plot absorption, emission, CD and decay data straight from the instrument's own files, measure peaks, band gaps, quantum yields, lifetimes and g-factors with the working shown, and save a figure at journal size.
+Plot absorption, emission, CD and decay data straight from the instrument's own files, measure peaks, band gaps, quantum yields, lifetimes and g-factors with the working shown, and save a figure at journal size. Add a chemical structure to it, and take the figure, caption and methods text to Word together.
 
 **[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer.
 
@@ -12,6 +12,10 @@ Plot absorption, emission, CD and decay data straight from the instrument's own 
 - **Overlays and normalises.** Scale to the highest point, the area, or one wavelength. Traces in different units are normalised for you, because their raw heights can't be compared.
 - **Switches between nm, eV and cm⁻¹.** Emission is rescaled when the axis becomes energy, so that band areas and peak positions are right ([Mooney and Kambhampati, 2013](https://doi.org/10.1021/jz401508t)). Absorbance is left alone.
 - **Saves at the printed size.** Choose a column width and the text comes out at the point size you set. PNG files carry their resolution, so Word places them at the right size. SVG and CSV are there too.
+- **Puts chemical structures on the figure.** Paste SMILES, open a `.mol` file, draw the molecule, or start from a common dye or ligand. It goes where it covers no data, and you can drag it somewhere else. Bonds and letters keep the ACS proportions that ChemDraw uses.
+- **Writes the caption and methods for Word.** One button copies the figure, a numbered caption, your results, the methods and their references. Another saves them as a Word file. The text repeats what your files and settings say, such as the instrument and its scan speed. What they don't say, such as the solvent, is left as a yellow gap for you to fill in.
+
+![A page in Word with a figure that has a chemical structure on it, a numbered caption, the results, the methods and a reference](docs/word.png)
 
 ## What it measures
 
@@ -39,6 +43,8 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | Lifetimes, tail fits | 12 fits by HORIBA's DAS6 software of real decays, over the same range | 17 of 18 lifetimes agree within 1.3%. The other differs by 10%, where this program's fit is slightly closer to the data |
 | Lifetimes, two or three with an instrument response or from the tail | 7 full DAS6 reports | In 5, all 14 lifetimes agree within their error bars. The settings of the other 2 couldn't be matched |
 | Lifetimes and their error bars | 240 simulated decays with known lifetimes and an instrument response | Averages are within 0.5% of the truth, and the error bars match the real scatter |
+| Formulas and molar masses of structures | PubChem, for the 13 molecules in the list | All agree |
+| The page for Word | Pasted into, and opened in, Word for Windows | The figure keeps its size and Word numbers the caption. Other word processors haven't been tried |
 | The sums in the working | Done again by a script, on 420 real spectra, 117 CD files and 11 decays | All 7,451 agree to the last figure shown |
 
 Those spreadsheets used absorbance itself where the exact equation has 1 − 10^−A. Quantaplot uses the exact form, and shows what the shortcut would give when the two differ. Band gaps from Tauc plots have been checked on simulated edges and by eye on real ones, not against published values. The g-factor sums are checked too, but not yet against values worked out by other software.
@@ -58,11 +64,12 @@ Without an instrument response, only the tail can be fitted. The lifetimes come 
 | PerkinElmer `.sp`, including LS 55 fluorescence | OpenReadout | 19 files open; values not compared with an export |
 | HORIBA (IBH) decay text files, with the prompt if it is in the file | Quantaplot | Opened on 18 real files |
 | CSV and text with columns of numbers | Quantaplot | Automated tests |
+| Molecules as `.mol`, `.sdf` (the first one) or SMILES | OpenChemLib | Automated tests |
 | JCAMP-DX, Shimadzu, Bruker OPUS, Thermo OMNIC, Renishaw, GRAMS `.spc`, other JASCO `.jws` | OpenReadout | By OpenReadout; not tested here beyond JCAMP-DX |
 
 "Match" means the same number of points, with every value within 1 part in 100,000 of the tallest.
 
-Origin projects (`.opj`, `.opju`), Excel workbooks and Edinburgh Instruments `.fs` files don't open yet. Export them as CSV or text.
+Origin projects (`.opj`, `.opju`), Excel workbooks and Edinburgh Instruments `.fs` files don't open yet. Export them as CSV or text. ChemDraw files (`.cdx`, `.cdxml`) don't either: save them as `.mol`, or use Edit, Copy As, SMILES.
 
 If a file doesn't open or looks wrong, please [open an issue](https://github.com/finnpurcellmilton/quantaplot/issues). A sample file helps, as long as you are free to share it publicly.
 
@@ -78,12 +85,14 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - A quantum yield needs both emission spectra measured with the same excitation wavelength, slits and detector settings, and corrected for the detector's response. Quantaplot can't tell whether they were.
 - For lifetimes, open the raw counts. Normalised decays can be fitted, but their error bars mean nothing.
 - Name the instrument response file with "IRF" or "prompt" and it is recognised. Otherwise, set its kind in the list.
+- Read the methods text before you use it. The settings in it are those stored in the file, and only you know whether the rest is true of your experiment.
+- To describe a measurement, press "Add it to the methods text" under its working.
+- For a label such as CO2H in a structure, use the "?…" tool. Structures with typed labels or R groups have no formula, because the atoms aren't known.
 - Write `CuInS_{2}` for a subscript and `cm^{-1}` for a superscript.
 
 ## What's next
 
-1. Chemical structures on the figure.
-2. The figure, its caption and a methods paragraph, ready to paste into Word.
+The first plan is finished. What comes next depends on what people need, so please [ask](https://github.com/finnpurcellmilton/quantaplot/issues).
 
 ## For developers
 
@@ -101,6 +110,6 @@ To compare the readers with exports from your own instrument, put pairs such as 
 
 ## Credits
 
-Quantaplot is made by [Finn Purcell-Milton](https://orcid.org/0000-0002-3591-9477). Most of the code was written with Claude Code, Anthropic's coding agent. Most instrument formats are read by [OpenReadout](https://github.com/openreadout/openreadout), and Spectragryph was the inspiration.
+Quantaplot is made by [Finn Purcell-Milton](https://orcid.org/0000-0002-3591-9477). Most of the code was written with Claude Code, Anthropic's coding agent. Most instrument formats are read by [OpenReadout](https://github.com/openreadout/openreadout), and Spectragryph was the inspiration. Molecules are read and edited with [OpenChemLib](https://github.com/cheminfo/openchemlib-js), and the ones in the list come from [PubChem](https://pubchem.ncbi.nlm.nih.gov).
 
-MIT licence. OpenReadout is included under its own [MIT licence](public/vendor/openreadout/README.md).
+MIT licence. OpenReadout is included under its own [MIT licence](public/vendor/openreadout/README.md), and OpenChemLib under its [BSD licence](public/vendor/openchemlib/LICENSE).

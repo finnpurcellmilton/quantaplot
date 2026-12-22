@@ -11,7 +11,10 @@ import { readFile } from "../readers";
 import { timeUnit } from "../core/lifetime";
 import { choice, segment } from "./dom";
 import { createMeasure } from "./measure";
+import type { View } from "./panel";
+import { createStructures } from "./structures";
 import type { Trace } from "./trace";
+import { createWriteup } from "./writeup";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => $<HTMLInputElement>(id);
@@ -50,6 +53,8 @@ function restore(): void {
 
 const measure = createMeasure($("measure"), {
   traces: inGroup,
+  all: () => traces,
+  measured: () => writeup.render(),
   look: (t) => look(t as Trace),
   redraw: () => {
     controls();
@@ -72,7 +77,45 @@ const measure = createMeasure($("measure"), {
   },
 });
 
+const structures = createStructures({
+  redraw: () => draw(),
+  changed: () => update(),
+  quiet: () => leave(),
+  plot: () => (measure.view() ? measure.tool()! : group),
+  letterPt: () => (Number(input("font").value) || 8) * 0.92,
+});
+
+const writeup = createWriteup($<HTMLDetailsElement>("writeup"), {
+  shown() {
+    const { options, own } = build();
+    const list = own ? own.from : shown();
+    return {
+      traces: list,
+      unit,
+      normalise: own ? "none" : normalise,
+      at: input("at").value === "" ? undefined : Number(input("at").value),
+      rescaled: !own && input("jacobian").checked && list.some((t) => t.kind === "emission" && t.xUnit !== unit),
+      strip: options.strip,
+      labelled: options.labels!.length > 0,
+      structures: structures.names(),
+      own: own?.caption,
+    };
+  },
+  measured() {
+    const { written, traces: used } = measure.written();
+    return { written, traces: [...new Set([...(measure.view()?.from ?? shown()), ...used])] };
+  },
+  async figure() {
+    const { widthCm, heightCm } = build().options;
+    return { png: new Uint8Array(await (await png(Number(select("dpi").value))).arrayBuffer()), widthCm, heightCm, alt: $("figure").querySelector("title")?.textContent ?? "Figure" };
+  },
+  save: download,
+});
+
 /* ---------- opening files ---------- */
+
+/** Files that hold a molecule and not a spectrum. */
+const MOLECULE = /\.(mol|sdf|mdl|smi)$/i;
 
 function add(spectra: Spectrum[]): void {
   for (const s of spectra) traces.push({ ...s, id: nextId++, visible: !s.hidden });
@@ -89,7 +132,11 @@ async function open(files: Iterable<File>): Promise<void> {
   for (const [i, f] of list.entries()) {
     busy.textContent = list.length > 1 ? `Reading ${i + 1} of ${list.length}\u2026` : "Reading\u2026";
     try {
-      add(await readFile(new Uint8Array(await f.arrayBuffer()), f.name));
+      if (MOLECULE.test(f.name)) {
+        const said = await structures.read(await f.text(), f.name.replace(/\.[^.]+$/, ""));
+        if (said) problem(`${f.name}: ${said}`);
+        if (!traces.length) problem(`${f.name} was read. Open a spectrum to see the structure on its figure.`);
+      } else add(await readFile(new Uint8Array(await f.arrayBuffer()), f.name));
     } catch (e) {
       problem(`${f.name}: ${(e as Error).message}`);
     }
@@ -141,7 +188,7 @@ function setGroup(g: string): void {
   input("log").checked = g === "ns";
 }
 
-function build(): { series: Series[]; options: FigureOptions; failed: string[] } {
+function build(): { series: Series[]; options: FigureOptions; failed: string[]; own: View | null } {
   const own = measure.view();
   const list = own ? [] : shown();
   const scaled = input("jacobian").checked;
@@ -171,9 +218,10 @@ function build(): { series: Series[]; options: FigureOptions; failed: string[] }
     strip: input("strip").checked && !own?.ownUnit && isPhoton(unit),
     background: true,
     residuals: own?.residuals,
+    drawings: structures.drawings(),
     labels: own ? [] : measure.labels(list.map((trace, i) => ({ trace, points: series[i] })), unit, scaled),
   };
-  return { series, options, failed };
+  return { series, options, failed, own };
 }
 
 function draw(): void {
@@ -183,13 +231,16 @@ function draw(): void {
   $("paper").hidden = !any;
   $("hint").hidden = !series.length;
   $("settings").hidden = !any;
-  $("clear").hidden = !traces.length;
-  if (!any) return;
+  $("writeup").hidden = !any;
+  $("clear").hidden = !traces.length && !structures.count();
+  $("structures").hidden = !any && !structures.count();
+  if (!any) return structures.overlay(null);
 
   const r = renderFigure(series, options);
   ({ svg, geometry } = r);
   drawn = series;
   $("figure").innerHTML = svg; // every piece of text in it is escaped by renderFigure
+  structures.overlay(geometry);
 
   const own = measure.view();
   $("hint").textContent = own?.hint ?? "Drag across the figure to zoom. Double-click to see everything.";
@@ -218,6 +269,7 @@ function draw(): void {
   input("x1").value = range ? tidyNumber(range[1]) : "";
   input("xlabel").placeholder = X_LABEL[unit];
   input("ylabel").placeholder = own?.yLabel ?? yLabel(kinds, normalise);
+  writeup.render();
 }
 
 const tidyNumber = (v: number) => String(Number(v.toPrecision(5)));
@@ -227,6 +279,7 @@ const tidyNumber = (v: number) => String(Number(v.toPrecision(5)));
 function update(): void {
   giveSlots();
   list();
+  structures.list();
   tabs();
   controls();
   measure.render();
@@ -520,10 +573,18 @@ saving("copy", async () => {
   $("saved").textContent = "Copied. Paste it into Word or PowerPoint, then set the width to match the size above.";
 });
 
+$("to-word").addEventListener("click", () => {
+  const panel = $<HTMLDetailsElement>("writeup");
+  panel.open = true;
+  panel.scrollIntoView({ behavior: "smooth", block: "start" });
+  panel.querySelector("summary")!.focus({ preventScroll: true });
+});
+
 /* ---------- controls ---------- */
 
 for (const id of ["jacobian", "log", "strip"]) input(id).addEventListener("change", draw);
 for (const id of ["font", "line", "xlabel", "ylabel", "at"]) input(id).addEventListener("input", draw);
+input("font").addEventListener("change", structures.list);
 for (const id of ["ratio", "legend"]) select(id).addEventListener("change", draw);
 select("colors").addEventListener("change", update);
 
@@ -534,6 +595,7 @@ function size(): void {
 }
 select("size").addEventListener("change", () => {
   size();
+  structures.list();
   draw();
 });
 
@@ -568,6 +630,8 @@ $("example").addEventListener("click", () => {
 });
 $("clear").addEventListener("click", () => {
   measure.reset();
+  structures.reset();
+  writeup.reset();
   traces = [];
   range = undefined;
   normalise = "none";

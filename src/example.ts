@@ -12,7 +12,7 @@ export function example(): Spectrum[] {
   });
   // the band is Gaussian in energy; dividing by λ² gives counts per nm, as an instrument records
   const emission = x.map((nm) => (8.4e5 * 588 ** 2 * band(HC_EV_NM / nm, 2.11, 0.105)) / nm ** 2 + 900);
-  const common = { x, xUnit: "nm" as const, source: "Example", warnings: [] };
+  const common = { x, xUnit: "nm" as const, source: "Example", recorded: { simulated: true }, warnings: [] };
   return [
     { ...common, name: "Absorption (simulated)", kind: "absorption", y: absorbance, yUnit: "" },
     { ...common, name: "Emission (simulated)", kind: "emission", y: emission, yUnit: "" },
@@ -40,7 +40,7 @@ export function exampleYield(): Spectrum[] {
     const sum = y.reduce((s, v) => s + v, 0);
     return { x: above, y: scale(y, (4e8 * phi * (1 - 10 ** -a)) / n ** 2 / sum) };
   };
-  const common = { x, xUnit: "nm" as const, source: "Example", warnings: [], yUnit: "", hidden: true };
+  const common = { x, xUnit: "nm" as const, source: "Example", recorded: { simulated: true }, warnings: [], yUnit: "", hidden: true };
   return [
     { ...common, name: "Dots, dilute: absorption (simulated)", kind: "absorption", y: dots },
     { ...common, name: "Dots, dilute: emission (simulated)", kind: "emission", ...emission((nm) => band(nm, 2.11, 0.105), 0.62, 0.07, 1.4969) },
@@ -79,7 +79,7 @@ export function exampleDecay(): Spectrum[] {
   }
   const top = light.reduce((a, b) => Math.max(a, b));
   const x = Float64Array.from({ length: n }, (_, i) => i * step);
-  const common = { x, xUnit: "ns" as const, yUnit: "counts", source: "Example", warnings: [] };
+  const common = { x, xUnit: "ns" as const, yUnit: "counts", source: "Example", recorded: { simulated: true }, warnings: [] };
   return [
     { ...common, name: "Decay (simulated)", kind: "decay", y: light.map((v) => count((15000 * v) / top + 4)) },
     { ...common, name: "Instrument response (simulated)", kind: "irf", hidden: true, y: pulse.map((v) => count(15000 * v + 1)) },
@@ -95,7 +95,7 @@ export function exampleCd(): Spectrum[] {
   const absorbance = x.map((_, i) => abs.y[i] * 1.6);
   // each band splits into two of opposite sign, as in dots with chiral ligands
   const cd = x.map((nm) => 7 * (band(nm, 2.17, 0.11) - band(nm, 2.26, 0.12)) + 5 * (band(nm, 2.5, 0.22) - band(nm, 2.75, 0.26)) + 0.12 * (next() + next() + next() - 1.5));
-  const common = { x, xUnit: "nm" as const, source: "CD example", warnings: [] };
+  const common = { x, xUnit: "nm" as const, source: "CD example", recorded: { simulated: true }, warnings: [] };
   return [
     { ...common, name: "CD (simulated)", kind: "cd", y: cd, yUnit: "mdeg" },
     { ...common, name: "HT voltage (simulated)", kind: "ht", y: x.map((nm, i) => 290 + 95 * absorbance[i] + 0.0012 * (nm - 480) ** 2), yUnit: "V", hidden: true },

@@ -1,0 +1,188 @@
+import type { Normalise } from "./process";
+import { CITE, type Source } from "./sources";
+import type { Kind, Recorded, Spectrum, XUnit } from "./types";
+import { isPhoton, isTime } from "./units";
+import type { Sentence, Written } from "./working";
+
+/**
+ * Writes the caption and methods for a figure. It says only what the files and the settings say.
+ * Anything else is left as a gap in square brackets for the author to fill in.
+ */
+
+type Trace = Pick<Spectrum, "name" | "kind" | "xUnit" | "recorded">;
+
+/** What the figure shows and how it was treated. */
+export interface Shown {
+  traces: Trace[];
+  unit: XUnit;
+  normalise: Normalise;
+  /** Where traces were set to 1, in the unit of the axis. */
+  at?: number;
+  /** Emission was rescaled for an energy axis. */
+  rescaled: boolean;
+  strip: boolean;
+  /** Bands are named on the figure. */
+  labelled: boolean;
+  /** Names of the structures drawn on it, empty for one without a name. */
+  structures: string[];
+  /** The caption of a plot that a tool draws, which takes the place of the usual one. */
+  own?: string;
+}
+
+/** Details that no file holds, typed by the user. */
+export interface About {
+  sample?: string;
+  medium?: string;
+  excitation?: string;
+  detection?: string;
+}
+
+export const GAPS: Record<keyof About, string> = { sample: "[sample]", medium: "[solvent]", excitation: "[excitation wavelength]", detection: "[detection wavelength]" };
+
+/** Put what the user typed into the gaps. */
+export function fill(text: string, about: About): string {
+  return (Object.keys(GAPS) as (keyof About)[]).reduce((t, k) => (about[k]?.trim() ? t.replaceAll(GAPS[k], about[k].trim()) : t), text);
+}
+
+export const list = (words: string[]): string => (words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
+const unique = <T>(a: T[]): T[] => [...new Set(a)];
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+const KIND: Record<Kind, string> = {
+  absorption: "absorption",
+  emission: "emission",
+  excitation: "excitation",
+  cd: "circular dichroism (CD)",
+  ht: "detector voltage",
+  g: "g-factor",
+  transmittance: "transmittance",
+  reflectance: "reflectance",
+  decay: "photoluminescence decay",
+  irf: "instrument response",
+  other: "",
+};
+const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms" };
+
+export function caption(s: Shown): string {
+  const simulated = s.traces.length > 0 && s.traces.every((t) => t.recorded?.simulated);
+  const of = simulated ? "simulated quantum dots" : `${GAPS.sample} in ${GAPS.medium}`;
+  const out: string[] = [];
+  const has = (k: Kind) => s.traces.some((t) => t.kind === k);
+  if (s.own) out.push(s.own.replaceAll(`${GAPS.sample} in ${GAPS.medium}`, of));
+  else {
+    const kinds = unique(s.traces.filter((t) => t.kind !== "irf").map((t) => (t.xUnit === "raman" ? "Raman" : KIND[t.kind])));
+    const many = s.traces.filter((t) => t.kind !== "irf").length > 1;
+    const what = s.traces.some((t) => isTime(t.xUnit)) ? `${kinds[0] ? "Photoluminescence decay" : "Instrument response"}${many ? "s" : ""}` : capital(`${list(kinds)} spectr${many ? "a" : "um"}`.trim());
+    out.push(`${what} of ${of}${has("irf") && kinds.length ? ", with the instrument response" : ""}.`);
+    const each = many ? "Each trace is" : "The trace is";
+    if (s.normalise === "max") out.push(`${each} scaled to its highest value in the range shown.`);
+    else if (s.normalise === "area") out.push(`${each} divided by its area in the range shown.`);
+    else if (s.normalise === "at" && s.at !== undefined) out.push(`${each} scaled to 1 at ${s.at} ${UNIT[s.unit] ?? ""}`.trim() + ".");
+  }
+  if (!simulated && (has("emission") || has("decay"))) out.push(`${has("emission") ? "Emission was excited" : "Excitation was"} at ${GAPS.excitation} nm.`);
+  if (s.labelled && !s.own) out.push("Numbers on the curves give the positions of the bands.");
+  if (s.strip) out.push(`The coloured bar shows the ${s.unit === "nm" ? "wavelengths" : "energies"} of visible light.`);
+  if (s.structures.length) {
+    const names = s.structures.map((n) => n || "[name of the structure]");
+    out.push(names.length === 1 ? `The structure is ${names[0]}.` : `The structures are ${list(names)}.`);
+  }
+  return out.join(" ");
+}
+
+/** The kinds that are measured in one go, and the name of the usual instrument. */
+const GROUPS: { kinds: Kind[]; what: string; instrument: string }[] = [
+  { kinds: ["absorption"], what: "absorption", instrument: "spectrophotometer" },
+  { kinds: ["transmittance"], what: "transmittance", instrument: "spectrophotometer" },
+  { kinds: ["reflectance"], what: "reflectance", instrument: "spectrophotometer" },
+  { kinds: ["emission"], what: "emission", instrument: "fluorescence spectrometer" },
+  { kinds: ["excitation"], what: "excitation", instrument: "fluorescence spectrometer" },
+  { kinds: ["cd", "g"], what: "CD", instrument: "CD spectrometer" },
+  { kinds: ["decay"], what: "", instrument: "" },
+  { kinds: ["other"], what: "", instrument: "" },
+];
+
+const either = (values: (string | undefined)[]): string => {
+  const v = unique(values.filter((q) => q !== undefined));
+  const units = unique(v.map((q) => q.replace(/^[\d.]+ /, "")));
+  // "300 or 600 nm/min", and "300 nm/min" when there is only one
+  return v.length > 1 && units.length === 1 ? `${v.map((q) => q.split(" ")[0]).join(" or ")} ${units[0]}` : v.join(" or ");
+};
+
+function recording(traces: Trace[]): Sentence[] {
+  const out: Sentence[] = [];
+  if (traces.some((t) => t.recorded?.simulated)) out.push({ text: `${traces.every((t) => t.recorded?.simulated) ? "The data are" : "Some of the data are"} simulated examples that come with Quantaplot.` });
+  const real = traces.filter((t) => !t.recorded?.simulated);
+  const runs: { what: string[]; name?: string; instrument: string; rest: string }[] = [];
+  for (const g of GROUPS) {
+    const mine = real.filter((t) => g.kinds.includes(t.kind));
+    for (const name of unique(mine.map((t) => t.recorded?.instrument))) {
+      const r = mine.filter((t) => t.recorded?.instrument === name).map((t): Recorded => t.recorded ?? {});
+      const of = (k: "scan" | "interval" | "averaging" | "bandwidth" | "response") => either(r.map((q) => q[k]));
+      const settings = [
+        of("bandwidth") && `a bandwidth of ${of("bandwidth")}`,
+        of("response") && `a response time of ${of("response")}`,
+        of("interval") && `a reading every ${of("interval")}`,
+        of("averaging") && `${of("averaging")} of averaging per reading`,
+      ].filter(Boolean) as string[];
+      let rest = of("scan") && ` at ${of("scan")}`;
+      if (settings.length) rest += `, with ${list(settings)}`;
+      if (r.every((q) => q.baseline)) rest += `${settings.length ? "," : ""} and the instrument's baseline correction on`;
+      if (g.kinds[0] === "emission") rest += `, with excitation at ${GAPS.excitation} nm and slits of [slit widths]`;
+      if (g.kinds[0] === "decay") rest += `, with excitation at ${GAPS.excitation} nm and detection at ${GAPS.detection} nm`;
+      const what = g.kinds[0] === "decay" ? "photoluminescence decays" : g.what;
+      // a CD spectrometer records absorption in the same scan, which is one sentence and not two
+      const same = name && g.what && runs.find((q) => q.name === name && q.rest === rest);
+      if (same) Object.assign(same, { what: [...same.what, what], instrument: g.instrument });
+      else runs.push({ what: [what], name, instrument: g.instrument, rest });
+    }
+  }
+  for (const { what, name, instrument, rest } of runs) {
+    const decays = what[0].endsWith("decays");
+    const on = name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${name.includes("[") ? "" : ` ${instrument}`}`.trim() : "[instrument]";
+    out.push({ text: `${capital(`${list(what)}${decays ? "" : " spectra"}`.trim())} were recorded ${decays ? "by [time-correlated single-photon counting] " : ""}on ${on}${rest}.` });
+  }
+  if (real.some((t) => t.kind === "irf")) out.push({ text: "The instrument response was recorded with [a scattering sample]." });
+  if (real.length) out.push({ text: `Samples were measured in ${GAPS.medium} at [temperature], in cells with a path length of [path length].` });
+  return out;
+}
+
+export interface Methods {
+  /** One line for each measurement that was added. */
+  results: string[];
+  /** Paragraphs, with the numbers of the sources as superscripts. */
+  methods: string[];
+  sources: Source[];
+}
+
+/** `used` holds every trace behind the figure and the measurements. */
+export function methods(s: Shown, used: Trace[], measured: Written[], version: string): Methods {
+  const treatment: Sentence[] = [];
+  if (!s.own && s.traces.length) {
+    if (s.unit !== "nm" && isPhoton(s.unit) && s.traces.some((t) => t.xUnit === "nm")) treatment.push({ text: `Wavelengths were converted to ${s.unit === "eV" ? "photon energies with E = hc/\u03bb" : "wavenumbers"}.` });
+    if (s.rescaled) treatment.push({ text: `Emission intensities were multiplied by ${s.unit === "eV" ? "\u03bb^{2}/hc" : "\u03bb^{2}"}, so that the area of a band stays the same on the new axis.`, cites: [CITE.mooney] });
+    const each = s.traces.length > 1 ? "Each trace was" : "The trace was";
+    if (s.normalise === "max") treatment.push({ text: `${each} divided by its highest value in the range plotted.` });
+    else if (s.normalise === "area") treatment.push({ text: `${each} divided by its area in the range plotted.` });
+    else if (s.normalise === "at" && s.at !== undefined) treatment.push({ text: `${each} divided by its value at ${s.at} ${UNIT[s.unit] ?? ""}`.trim() + "." });
+  }
+  const how: Sentence[] = [];
+  for (const m of measured.flatMap((w) => w.method)) if (!how.some((h) => h.text === m.text)) how.push(m);
+
+  const sources: Source[] = [];
+  const write = (sentences: Sentence[]) =>
+    sentences
+      .map(({ text, cites = [] }) => {
+        const n = cites.map((c) => {
+          if (!sources.some((q) => q.url === c.url)) sources.push(c);
+          return sources.findIndex((q) => q.url === c.url) + 1;
+        });
+        return n.length ? `${text}^{${n.sort((a, b) => a - b).join(",")}}` : text;
+      })
+      .join(" ");
+  const program: Sentence = { text: `${measured.length ? "Figures were drawn and values measured" : "Figures were drawn"} with Quantaplot ${version} (https://finnpurcellmilton.github.io/quantaplot/).` };
+  return {
+    results: measured.map((w) => w.result),
+    methods: [recording(used), [...treatment, ...how, program]].filter((p) => p.length).map(write),
+    sources,
+  };
+}

@@ -15,15 +15,128 @@ const check = (what, ok, detail = "") => {
   console.log(`${ok ? "ok  " : "FAIL"} ${what}${detail ? `: ${detail}` : ""}`);
 };
 
-try {
+const errors = [];
+const outside = [];
+async function open() {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   page.setDefaultTimeout(8000);
-  const errors = [];
-  const outside = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("request", (r) => /^https?:/.test(r.url()) && !r.url().startsWith("http://localhost:4179/") && outside.push(r.url()));
   await page.goto("http://localhost:4179/");
+  return page;
+}
+
+/** Structures, the caption and methods, and Word. */
+async function writing() {
+  const page = await open();
+  const picture = () => page.locator("#figure svg").innerHTML();
+  await page.click("#example");
+  await page.click("#add-structure");
+  await page.waitForSelector("#draw .sketch canvas, #draw .sketch > *:not(p)");
+  {
+    const sketch = () => page.locator("#draw .sketch").boundingBox();
+    const at = await sketch();
+    await page.mouse.click(at.x + 350, at.y + 200);
+    const words = async () => (await page.locator("#draw .line").last().innerText()).replace(/\s/g, "");
+    await page.waitForFunction(() => [...document.querySelectorAll("#draw .line")].at(-1).textContent);
+    check("clicking draws a bond, and nothing jumps", (await words()) === "C2H6,30.1g/mol" && (await sketch()).y === at.y, await words());
+    await page.mouse.click(at.x + 33, at.y + 349); // the last tool, for labels
+    await page.locator("#draw dialog input").first().fill("CO2H");
+    await page.locator('#draw dialog button:text-is("OK")').click();
+    await page.mouse.click(at.x + 351, at.y + 200);
+    const kept = await page.waitForFunction(() => [...document.querySelectorAll("#draw .line")].at(-1).textContent.startsWith("No formula")).catch(() => null);
+    check("a typed label is kept", kept !== null, await words());
+  }
+  await page.fill("#draw textarea", "C1CC(");
+  await page.click('#draw button:text-is("Show it")');
+  check("SMILES that can't be read is explained", (await page.locator("#draw [role=status]").innerText()).includes("isn't SMILES"));
+  await page.selectOption("#draw select", { label: "Rhodamine 6G" });
+  check("a molecule from the list has its formula", (await page.locator("#draw form").innerText()).replace(/\s/g, "").includes("C28H31ClN2O3,479.0g/mol"));
+  await page.screenshot({ path: join(pictures, "draw.png") });
+  await page.click("#draw button[type=submit]");
+  await page.waitForSelector(".mol");
+  check("it is drawn on the figure with its name", (await picture()).includes('class="drawing"') && (await picture()).includes("Rhodamine 6G"));
+  {
+    const from = await page.locator(".mol").boundingBox();
+    const view = await page.inputValue("#x0");
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + from.width / 2 - 30, from.y + from.height / 2 + 20, { steps: 4 });
+    await page.mouse.up();
+    const to = await page.locator(".mol").boundingBox();
+    check("dragging moves it and doesn't zoom", Math.abs(to.x - from.x + 30) < 1.5 && Math.abs(to.y - from.y - 20) < 1.5 && (await page.inputValue("#x0")) === view, `${(to.x - from.x).toFixed(1)}, ${(to.y - from.y).toFixed(1)} px`);
+  }
+  await page.setInputFiles("#file", { name: "ethanol.mol", mimeType: "", buffer: Buffer.from("\n  t\n\n  3  2  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0\n    1.3000    0.7500    0.0000 C   0  0\n    2.6000    0.0000    0.0000 O   0  0\n  1  2  1  0\n  2  3  1  0\nM  END\n") });
+  await page.waitForFunction(() => document.querySelectorAll(".mol").length === 2);
+  check("a molfile opens like a spectrum does", (await page.locator("#molecules").innerText()).replace(/\s/g, "").includes("C2H6O,46.1g/mol"));
+  await page.locator("#molecules .remove").last().click();
+  check("a structure can be removed", (await page.locator(".mol").count()) === 1);
+
+  for (const [name, index] of [["Peaks", 0], ["Peaks", 1], ["Stokes shift"]]) {
+    if (!(await page.locator(`#tools button[aria-pressed=true]:text-is("${name}")`).count())) await page.click(`#tools button:text-is("${name}")`);
+    if (index !== undefined) await page.selectOption('#measure select[aria-label="Trace to measure"]', { index });
+    await page.click("#keep-measurement");
+  }
+  await page.click("#to-word");
+  await page.waitForSelector("#writeup .text p");
+  const part = (name) => page.locator(`#writeup [aria-label="${name}"]`);
+  check("the caption is written", (await part("Caption").innerText()).includes("Absorption and emission spectra of simulated quantum dots.") && (await part("Caption").innerText()).includes("The structure is rhodamine 6G."), await part("Caption").innerText());
+  check("measurements are in the results", (await part("Results").locator("p").count()) === 3, (await part("Results").innerText()).split("\n")[0]);
+  check("no field is shown that changes nothing", !(await page.locator("#writeup .fields").isVisible()));
+  await page.screenshot({ path: join(pictures, "write-up.png"), fullPage: true });
+
+  // what goes on the clipboard, seen from the page
+  await page.evaluate(() => {
+    const set = DataTransfer.prototype.setData;
+    DataTransfer.prototype.setData = function (type, value) {
+      (window.copied ??= {})[type] = value;
+      return set.call(this, type, value);
+    };
+  });
+  await page.click("#copy-word");
+  await page.waitForFunction(() => window.copied?.["text/html"]);
+  const html = await page.evaluate(() => window.copied["text/html"]);
+  writeFileSync(join(pictures, "copied.html"), html);
+  check("figure, caption and text are copied for Word", /src="data:image\/png;base64,iVBOR/.test(html) && html.includes("SEQ Figure") && html.includes("<h2>Methods</h2>"), `${html.length} characters`);
+  const [d] = await Promise.all([page.waitForEvent("download"), page.click("#docx")]);
+  await d.saveAs(resolve(pictures, "figure.docx"));
+  check("a Word file is saved", readFileSync(resolve(pictures, "figure.docx")).subarray(0, 4).toString("latin1") === "PK\x03\x04");
+
+  // real data have gaps, which the fields fill, also in text that was changed by hand
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "dots.csv", mimeType: "text/csv", buffer: Buffer.from("Wavelength (nm),Abs\n400,0.4\n410,0.2\n420,0.15\n430,0.1\n") });
+  await page.waitForSelector("#list li");
+  if (!(await part("Caption").isVisible())) await page.click("#to-word");
+  const gaps = () => page.locator("#writeup mark:not(.filled)").count();
+  const before = await gaps();
+  await part("Methods").locator("p").first().click();
+  await page.keyboard.press("Control+Home");
+  await page.keyboard.type("As before: ");
+  await page.fill("#writeup .fields input >> nth=0", "CdSe quantum dots");
+  await page.fill("#writeup .fields input >> nth=1", "toluene");
+  check("fields fill the gaps", (await part("Caption").innerText()).startsWith("Absorption spectrum of CdSe quantum dots in toluene.") && (await gaps()) < before, `${before} gaps, then ${await gaps()}`);
+  check("text changed by hand is kept", /As before: .*were measured in toluene/s.test((await part("Methods").innerText())), (await part("Methods").innerText()).split("\n")[0]);
+  await page.click('#writeup button:text-is("Write it again"):visible');
+  check("it can be written again", !(await part("Methods").innerText()).includes("As before"));
+  await page.setViewportSize({ width: 390, height: 844 });
+  check("the write-up fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: join(pictures, "phone-write-up.png"), fullPage: true });
+  await page.click("#add-structure");
+  await page.waitForSelector("#draw .sketch canvas, #draw .sketch > *:not(p)");
+  await page.screenshot({ path: join(pictures, "phone-draw.png") });
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.screenshot({ path: join(pictures, "dark-write-up.png"), fullPage: true });
+  await page.click("#add-structure");
+  await page.selectOption("#draw select", { label: "L-Cysteine" });
+  await page.waitForSelector("#draw button[type=submit]:enabled");
+  await page.screenshot({ path: join(pictures, "dark-draw.png") });
+}
+
+async function plotting() {
+  const page = await open();
   await page.screenshot({ path: join(pictures, "empty.png") });
 
   await page.click("#example");
@@ -188,7 +301,10 @@ try {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.screenshot({ path: join(pictures, "dark.png") });
+}
 
+try {
+  await Promise.all([plotting(), writing()]);
   check("nothing is loaded from other sites", outside.length === 0, outside.join(" "));
   check("no errors in the console", errors.length === 0, errors.join(" | "));
 } finally {

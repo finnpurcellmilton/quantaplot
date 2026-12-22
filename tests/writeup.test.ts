@@ -1,0 +1,152 @@
+import { describe, expect, it } from "vitest";
+import { docx, onPage, plainText, runs, wordHtml, type Page } from "../src/core/docx";
+import { crc32 } from "../src/core/png";
+import type { Spectrum } from "../src/core/types";
+import { mainFeature, peakReport, peakRows, stokesReport } from "../src/core/working";
+import { caption, fill, methods, type Shown } from "../src/core/writeup";
+import { example } from "../src/example";
+
+const trace = (kind: Spectrum["kind"], recorded?: Spectrum["recorded"], xUnit: Spectrum["xUnit"] = "nm") => ({ name: "s", kind, xUnit, recorded });
+const shown = (traces: Shown["traces"], more: Partial<Shown> = {}): Shown => ({ traces, unit: "nm", normalise: "none", rescaled: false, strip: false, labelled: false, structures: [], ...more });
+const text = (m: ReturnType<typeof methods>) => m.methods.join("\n");
+const CARY = { instrument: "Agilent Cary 60", scan: "300 nm/min", interval: "0.5 nm", averaging: "0.1 s", baseline: true };
+const JASCO = { instrument: "JASCO J-810", scan: "100 nm/min", interval: "1 nm", bandwidth: "1 nm", response: "1 s" };
+
+describe("the caption", () => {
+  it("names what is plotted and how it was scaled", () => {
+    expect(caption(shown([trace("absorption"), trace("emission")], { normalise: "max", strip: true, structures: ["rhodamine 6G"] }))).toBe(
+      "Absorption and emission spectra of [sample] in [solvent]. Each trace is scaled to its highest value in the range shown. Emission was excited at [excitation wavelength] nm. The coloured bar shows the wavelengths of visible light. The structure is rhodamine 6G.",
+    );
+    expect(caption(shown([trace("absorption")], { normalise: "at", at: 400 }))).toBe("Absorption spectrum of [sample] in [solvent]. The trace is scaled to 1 at 400 nm.");
+    expect(caption(shown([trace("decay", undefined, "ns"), trace("irf", undefined, "ns")]))).toContain("Photoluminescence decay of [sample] in [solvent], with the instrument response.");
+  });
+
+  it("says that simulated data are simulated, whatever is typed as the sample", () => {
+    const said = fill(caption(shown(example().slice(0, 2))), { sample: "CdSe", medium: "toluene" });
+    expect(said).toContain("simulated");
+    expect(said).not.toContain("CdSe");
+  });
+});
+
+describe("the methods text", () => {
+  it("repeats the settings that a file holds", () => {
+    expect(text(methods(shown([]), [trace("absorption", CARY)], [], "1"))).toContain(
+      "Absorption spectra were recorded on an Agilent Cary 60 spectrophotometer at 300 nm/min, with a reading every 0.5 nm and 0.1 s of averaging per reading, and the instrument's baseline correction on.",
+    );
+    expect(text(methods(shown([]), [trace("absorption", CARY), trace("absorption", { ...CARY, scan: "600 nm/min" })], [], "1"))).toContain("at 300 or 600 nm/min");
+  });
+
+  it("describes CD and absorption from one scan in one sentence", () => {
+    const t = text(methods(shown([]), [trace("cd", JASCO), trace("absorption", JASCO), trace("ht", JASCO)], [], "1"));
+    expect(t).toContain("Absorption and CD spectra were recorded on a JASCO J-810 CD spectrometer at 100 nm/min, with a bandwidth of 1 nm, a response time of 1 s and a reading every 1 nm.");
+    expect(t.match(/J-810/g)).toHaveLength(1);
+  });
+
+  it("makes nothing up: without details there are gaps and no numbers", () => {
+    for (const kind of ["absorption", "emission", "excitation", "cd", "g", "transmittance", "reflectance", "decay", "irf", "other"] as const) {
+      const t = trace(kind, undefined, kind === "decay" || kind === "irf" ? "ns" : "nm");
+      const said = `${caption(shown([t]))} ${text(methods(shown([t]), [t], [], "VERSION"))}`;
+      expect(said).toMatch(/\[/);
+      expect(said.replace(/\[[^\]]*\]/g, "")).not.toMatch(/\d|undefined|NaN/);
+    }
+  });
+
+  it("says each method once, and numbers its sources in order", () => {
+    const [abs, em] = example();
+    const rows = [abs, em].map((s) => mainFeature(s, peakRows(s, false))!.feature);
+    const written = [peakReport(abs, rows[0], false)!, peakReport(em, rows[1], false)!, stokesReport(abs, rows[0], em, rows[1])!].map((r) => r.written);
+    const m = methods(shown([abs, em], { unit: "eV", rescaled: true, normalise: "max" }), [abs, em], written, "1");
+    expect(m.results).toHaveLength(3);
+    expect(m.results[2]).toMatch(/^Emission \(simulated\): Stokes shift of \d+ meV \(\d+ cm\^\{\u22121\}\), from the absorption peak of Absorption \(simulated\) at 562\.6 nm to the emission peak at 587\.1 nm\.$/);
+    expect(text(m).match(/Peak positions were taken/g)).toHaveLength(1);
+    expect(m.sources).toHaveLength(1);
+    expect(text(m)).toContain("on the new axis.^{1}");
+    expect(text(m)).not.toMatch(/\^\{[02-9]\}(?!\/)(?=[ .]|$)/);
+  });
+
+  it("puts what was typed into the gaps, and leaves the others", () => {
+    expect(fill("[sample] in [solvent] at [temperature]", { sample: "CdSe", medium: "  " })).toBe("CdSe in [solvent] at [temperature]");
+  });
+});
+
+describe("Word", () => {
+  const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+  const page: Page = {
+    png: PNG, widthCm: 8.3, heightCm: 6.3, alt: 'A "plot" & more',
+    caption: runs("Spectra of CuInS_{2} <dots> in [solvent]\u0000."),
+    sections: [{ heading: "Results", paragraphs: [runs("757 cm^{\u22121} & \u03bb^{2}/hc")] }],
+    sources: [{ text: "A. Author, J. Test, 2020, 1, 2", url: "https://doi.org/10.1000/a?b=1&c=2" }],
+  };
+
+  /** Unpack a zip archive that was not compressed, checking every length and checksum. */
+  function unzip(b: Uint8Array): Map<string, Uint8Array> {
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const end = b.length - 22;
+    expect(v.getUint32(end, true)).toBe(0x06054b50);
+    const out = new Map<string, Uint8Array>();
+    let at = v.getUint32(end + 16, true);
+    for (let i = 0; i < v.getUint16(end + 10, true); i++) {
+      expect(v.getUint32(at, true)).toBe(0x02014b50);
+      const [crc, size, name, local] = [v.getUint32(at + 16, true), v.getUint32(at + 24, true), v.getUint16(at + 28, true), v.getUint32(at + 42, true)];
+      const path = new TextDecoder().decode(b.subarray(at + 46, at + 46 + name));
+      expect(v.getUint32(local, true)).toBe(0x04034b50);
+      const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
+      const data = b.subarray(start, start + size);
+      expect(crc32(data)).toBe(crc);
+      out.set(path, data);
+      at += 46 + name;
+    }
+    expect(at).toBe(end);
+    return out;
+  }
+
+  /** Tags that are left open or closed twice. */
+  function unbalanced(xml: string): string[] {
+    const open: string[] = [];
+    for (const [, close, name, self] of xml.matchAll(/<(\/?)([\w:]+)(?:\s+[\w:]+="[^"<]*")*\s*(\/?)>/g)) {
+      if (self) continue;
+      if (!close) open.push(name);
+      else if (open.pop() !== name) return [name];
+    }
+    return open;
+  }
+
+  it("splits text into runs", () => {
+    expect(runs("a_{2}b^{\u22121} [gap] c")).toEqual([{ text: "a" }, { text: "2", script: "sub" }, { text: "b" }, { text: "\u22121", script: "super" }, { text: " " }, { text: "[gap]", gap: true }, { text: " c" }]);
+  });
+
+  it("writes a file with a picture, a numbered caption and marked gaps", () => {
+    const files = unzip(docx(page));
+    expect([...files.keys()][0]).toBe("[Content_Types].xml");
+    expect(files.get("word/media/figure.png")).toEqual(PNG);
+    const xml = Object.fromEntries([...files].filter(([n]) => /xml|rels/.test(n)).map(([n, d]) => [n, new TextDecoder().decode(d)]));
+    for (const x of Object.values(xml)) {
+      expect(unbalanced(x)).toEqual([]);
+      expect(x.replace(/<[^<>]*>/g, "")).not.toMatch(/[<>\u0000]|&(?!amp;|lt;|gt;|quot;)/);
+    }
+    const doc = xml["word/document.xml"];
+    expect(doc).toContain('w:instr=" SEQ Figure \\* ARABIC "');
+    expect(doc).toContain('cx="2988000" cy="2268000"'); // 8.3 by 6.3 cm, at 360,000 to the cm
+    expect(doc).toContain('<w:highlight w:val="yellow"/></w:rPr><w:t xml:space="preserve">[solvent]');
+    expect(doc).toContain('<w:vertAlign w:val="subscript"/></w:rPr><w:t xml:space="preserve">2<');
+    for (const id of doc.matchAll(/r:embed="(\w+)"/g)) expect(xml["word/_rels/document.xml.rels"]).toContain(`Id="${id[1]}"`);
+    for (const style of doc.matchAll(/<w:pStyle w:val="(\w+)"/g)) expect(xml["word/styles.xml"]).toContain(`w:styleId="${style[1]}"`);
+  });
+
+  it("copies the same as HTML and as plain text", () => {
+    const html = wordHtml(page, "QUJD");
+    expect(html).toContain('style="width:235.28pt;height:178.58pt"');
+    expect(html).toContain("SEQ Figure");
+    expect(html).toContain("CuInS<sub>2</sub> &lt;dots&gt;");
+    expect(plainText(page)).toContain("Figure 1. Spectra of CuInS2 <dots> in [solvent]");
+    expect(plainText(page)).toContain("757 cm^\u22121");
+    const words = wordHtml({ ...page, widthCm: 0, heightCm: 0, caption: [] }, "");
+    expect(words).not.toMatch(/<img|Figure/);
+  });
+
+  it("makes a figure that is wider than the page fit, and says so", () => {
+    expect(onPage({ widthCm: 8.3, heightCm: 6.3 })).toEqual({ width: 8.3, height: 6.3, shrunk: false });
+    const wide = onPage({ widthCm: 34.4, heightCm: 10 });
+    expect([wide.width, wide.height, wide.shrunk]).toEqual([expect.closeTo(17.2), expect.closeTo(5), true]);
+  });
+});

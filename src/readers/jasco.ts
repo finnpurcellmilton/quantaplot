@@ -14,6 +14,8 @@ import { ReadError, tidy, type Kind, type Spectrum } from "../core/types";
  * | 0x88   | f64 first x, f64 last x, f64 step                               |
  * | 0xA0   | u32 x unit: 0x10000103 is nm                                    |
  * | 0xA4   | u32 per channel: what it holds                                  |
+ * | 0x140  | text: the instrument, such as J-810                              |
+ * | 0x354  | text: bandwidth, 0x384 response time, 0x3A4 scan speed          |
  * | 0x740  | f32 values, one channel after another                           |
  */
 const DATA = 0x740;
@@ -64,6 +66,16 @@ export function readJascoFlat(b: Uint8Array, source: string): Spectrum[] {
   );
   const codes = values.map((_, c) => v.getUint32(0xa4 + 4 * c, true));
 
+  const text = (at: number, form: RegExp) => form.exec(ascii(b, at, 24).split("\0")[0].trim())?.[0];
+  const model = text(0x140, /^J-\w+$/);
+  const recorded = {
+    instrument: model && `JASCO ${model}`,
+    bandwidth: text(0x354, /^[\d.]+ nm$/),
+    response: text(0x384, /^[\d.]+ m?sec$/)?.replace("sec", "s"),
+    scan: text(0x3a4, /^[\d.]+ nm\/min$/),
+    interval: `${Number(Math.abs(step).toPrecision(4))} nm`,
+  };
+
   const base = source.replace(/\.[^.]+$/, "");
   const main = codes.includes(0x1d) ? 0x1d : codes.includes(0x1001) ? 0x1001 : codes[0];
   const out = codes.map((code, c) => {
@@ -76,6 +88,7 @@ export function readJascoFlat(b: Uint8Array, source: string): Spectrum[] {
       xUnit: "nm",
       yUnit: what.unit,
       hidden: code !== main,
+      recorded,
       warnings: [],
     } satisfies Spectrum;
   });

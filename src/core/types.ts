@@ -18,8 +18,25 @@ export interface Spectrum {
   xUnitGuessed?: boolean;
   /** Secondary channels (detector voltage, baselines) start hidden. */
   hidden?: boolean;
+  /** How it was recorded, as far as the file says. */
+  recorded?: Recorded;
   /** Things the user should know about this trace. */
   warnings: string[];
+}
+
+/** Taken from the file and nowhere else. Values keep their units, as in "300 nm/min". */
+export interface Recorded {
+  /** Maker and model; `[model]` stands for a model that the file doesn't name. */
+  instrument?: string;
+  scan?: string;
+  interval?: string;
+  averaging?: string;
+  bandwidth?: string;
+  response?: string;
+  /** The instrument's baseline correction was on. */
+  baseline?: boolean;
+  /** Made up by this program, for trying it out. */
+  simulated?: boolean;
 }
 
 export class ReadError extends Error {

@@ -4,7 +4,7 @@ const TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
   return c;
 });
 
-function crc32(b: Uint8Array): number {
+export function crc32(b: Uint8Array): number {
   let c = 0xffffffff;
   for (const v of b) c = TABLE[(c ^ v) & 0xff] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;

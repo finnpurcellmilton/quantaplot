@@ -91,6 +91,7 @@ describe("text files", () => {
     await expect(read("just some notes\n", "notes.txt")).rejects.toThrow("No columns of numbers");
     await expect(read("", "a.csv")).rejects.toThrow("empty");
     await expect(read("CPYA 4.3024 87", "a.opj")).rejects.toThrow("export the worksheet as CSV");
+    await expect(read("VjCD0100", "a.cdx")).rejects.toThrow("save it as an MDL Molfile");
     await expect(read(new Uint8Array(500), "a.dsw")).rejects.toThrow("could not be read");
   });
 });
@@ -130,6 +131,20 @@ describe("JASCO CD files", () => {
     const s = await read(["TITLE\tx", "ORIGIN\tJASCO", "XUNITS\tNANOMETERS", "YUNITS\tG Value", "Y2UNITS\tCD[mdeg]", "Y3UNITS\tABSORBANCE", "XYDATA", ...rows].join("\r\n"), "g.txt");
     expect(s.map((t) => t.kind)).toEqual(["g", "cd", "ht"]);
     expect(s[0].warnings).toEqual([HT_AS_ABSORBANCE]);
+  });
+
+  it("passes on the instrument and settings that the file names, and only those", async () => {
+    const bytes = jws([0x1001], [[1, -2, 3]]);
+    const [bare] = await read(bytes, "a.jws");
+    expect(bare.recorded).toEqual({ interval: "1 nm" });
+    for (const [at, text] of [[0x140, "J-810"], [0x354, "1 nm"], [0x384, "1 sec"], [0x3a4, "100 nm/min"]] as const) bytes.set(enc(text), at);
+    expect((await read(bytes, "a.jws"))[0].recorded).toEqual({ instrument: "JASCO J-810", bandwidth: "1 nm", response: "1 s", scan: "100 nm/min", interval: "1 nm" });
+    bytes.fill(0x7e, 0x140, 0x400);
+    expect((await read(bytes, "a.jws"))[0].recorded).toEqual({ interval: "1 nm" });
+    const exported = (more: string[]) => read(["TITLE\tx", "ORIGIN\tJASCO", ...more, "XUNITS\tNANOMETERS", "YUNITS\tCD[mdeg]", "XYDATA", "402\t1", "401\t2", "400\t3"].join("\r\n"), "a.txt");
+    expect((await exported(["SPECTROMETER/DATA SYSTEM\tJASCO Corp., J-810, Rev. 1.00", "DELTAX\t-1"]))[0].recorded).toEqual({ instrument: "JASCO J-810", interval: "1 nm" });
+    expect((await exported([]))[0].recorded?.instrument).toBe("JASCO [model]");
+    expect((await read("Wavelength (nm),Abs\n400,1\n401,2\n402,3\n"))[0].recorded).toBeUndefined();
   });
 
   it("refuses a file that is cut short", async () => {

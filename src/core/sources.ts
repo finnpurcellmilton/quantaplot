@@ -1,0 +1,15 @@
+export interface Source {
+  text: string;
+  url: string;
+}
+
+/** Works cited in the methods text, as they go in a list of references. Details from Crossref. */
+export const CITE = {
+  mooney: { text: "J. Mooney and P. Kambhampati, J. Phys. Chem. Lett., 2013, 4, 3316\u20133318", url: "https://doi.org/10.1021/jz401508t" },
+  makula: { text: "P. Maku\u0142a, M. Pacia and W. Macyk, J. Phys. Chem. Lett., 2018, 9, 6814\u20136817", url: "https://doi.org/10.1021/acs.jpclett.8b02892" },
+  brouwer: { text: "A. M. Brouwer, Pure Appl. Chem., 2011, 83, 2213\u20132228", url: "https://doi.org/10.1351/PAC-REP-10-09-31" },
+  laurence: { text: "T. A. Laurence and B. A. Chromy, Nat. Methods, 2010, 7, 338\u2013339", url: "https://doi.org/10.1038/nmeth0510-338" },
+  li: { text: "Y. Li, S. Natakorn, Y. Chen, M. Safar, M. Cunningham, J. Tian and D. D.-U. Li, Front. Phys., 2020, 8, 576862", url: "https://doi.org/10.3389/fphy.2020.576862" },
+  jasco: { text: "JASCO, Circular dichroism spectroscopy", url: "https://jascoinc.com/learning-center/theory/spectroscopy/circular-dichroism-spectroscopy/" },
+  jascoTips: { text: "JASCO, Circular dichroism tips and tricks", url: "https://jascoinc.com/learning-center/best-practices/circular-dichroism-tips-tricks/" },
+} satisfies Record<string, Source>;

@@ -20,6 +20,17 @@ export interface FigureLabel {
   below?: boolean;
 }
 
+/** Something drawn inside the plot, such as a molecule. Lengths are in points. */
+export interface FigureDrawing {
+  svg: string;
+  width: number;
+  height: number;
+  /** Written underneath. */
+  name?: string;
+  /** Where its middle is, as shares of the plot's width and height. Left out, it goes where there is space. */
+  at?: [number, number];
+}
+
 export type LegendPlace = "auto" | "tl" | "tr" | "bl" | "br" | "out" | "none";
 
 export interface FigureOptions {
@@ -40,6 +51,7 @@ export interface FigureOptions {
   strip: boolean;
   background: boolean;
   labels?: FigureLabel[];
+  drawings?: FigureDrawing[];
   /** How far the data lie from a fit, in standard deviations, drawn in a strip under the plot. */
   residuals?: { x: Float64Array; y: Float64Array };
 }
@@ -57,6 +69,15 @@ export interface Geometry {
   toX(px: number): number;
   px(x: number): number;
   py(y: number): number;
+  /** Where each drawing went. */
+  drawings: Box[];
+}
+
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
 }
 
 const PT_PER_CM = 72 / 2.54;
@@ -194,15 +215,37 @@ function draw(series: Series[], o: FigureOptions, room: number): { svg: string; 
   const over = top + small * 0.3 - Math.min(Infinity, ...tags.map((t) => t.y));
   if (over > 0 && !o.yRange && room < 0.5) return draw(series, o, 1 - (1 - room) * (1 - (over * 1.05) / (bottom - top)));
 
+  const blocks = (o.drawings ?? []).map((d) => ({ ...d, width: Math.max(d.width, d.name ? textWidth(d.name) * small : 0), height: d.height + (d.name ? small * 1.35 : 0) }));
+  const inside = (v: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : Math.min(Math.max(v, lo), hi));
+  const placed = blocks.map(({ at, width, height }): Box | null => at ? { width, height, x: inside(left + at[0] * (right - left) - width / 2, left, right - width), y: inside(top + at[1] * (bottom - top) - height / 2, top, bottom - height) } : null);
+
   if (key && o.legend === "auto") {
     // A key must not hide data. Use a clear corner, or make room above, or go outside.
-    const corners = (["tr", "tl", "br", "bl"] as const).map((c) => ({ c, hits: covered(series, key, spot(c, key, { left, right, top, bottom, small }), px, py, tags) }));
+    const taken = [...tags, ...placed.filter((b) => b !== null)];
+    const corners = (["tr", "tl", "br", "bl"] as const).map((c) => ({ c, hits: covered(series, key, spot(c, key, { left, right, top, bottom, small }), px, py, taken) }));
     const clear = corners.find((k) => k.hits === 0);
     if (clear) return draw(series, { ...o, legend: clear.c }, room);
     const share = (key.height + small * (tags.length ? 2.4 : 1.2)) / (bottom - top);
     if (!o.yRange && !o.yLog && share <= 0.35) return draw(series, { ...o, legend: "tr" }, 1 - (1 - room) * (1 - share));
     return draw(series, { ...o, legend: "out" }, room);
   }
+
+  const keyAt = key && (o.legend === "out" ? ([right + f * 0.7, top] as [number, number]) : spot(o.legend as Corner, key, { left, right, top, bottom, small }));
+  if (placed.includes(null)) {
+    const taken: Box[] = [...tags, ...placed.filter((b) => b !== null)];
+    if (key && keyAt) taken.push({ x: keyAt[0], y: keyAt[1], width: key.width, height: key.height });
+    const area = { left, right, top, bottom: bottom - (o.strip ? f * 0.42 : 0) };
+    const busy = crowding(series, area, px, py);
+    for (const [i, b] of blocks.entries()) {
+      if (placed[i]) continue;
+      const free = roomiest(b, area, busy, taken, small);
+      const share = (b.height + small * 1.4) / (bottom - top);
+      if (free.hits && !o.yRange && !o.yLog && room + share <= 0.62) return draw(series, o, 1 - (1 - room) * (1 - share));
+      placed[i] = free;
+      taken.push(free);
+    }
+  }
+  const drawings = placed as Box[];
 
   const out: string[] = [];
   out.push(
@@ -262,6 +305,12 @@ function draw(series: Series[], o: FigureOptions, room: number): { svg: string; 
   out.push(`</g>`);
   if (tags.length) out.push(`<g font-size="${r2(small)}" text-anchor="middle">`, ...tags.map((t) => `<text x="${r2(t.x + t.width / 2)}" y="${r2(t.y + small * 0.82)}">${markup(t.text, small)}</text>`), `</g>`);
 
+  for (const [i, d] of (o.drawings ?? []).entries()) {
+    const b = drawings[i];
+    const name = d.name ? `<text x="${r2(b.width / 2)}" y="${r2(b.height - small * 0.22)}" text-anchor="middle" font-size="${r2(small)}">${markup(d.name, small)}</text>` : "";
+    out.push(`<g class="drawing" transform="translate(${r2(b.x)} ${r2(b.y)})"><g transform="translate(${r2((b.width - d.width) / 2)} 0)">${d.svg}</g>${name}</g>`);
+  }
+
   // frame and ticks
   const lw = Math.max(0.5, f / 12);
   let marks = "";
@@ -281,12 +330,9 @@ function draw(series: Series[], o: FigureOptions, room: number): { svg: string; 
 
   if (o.residuals) out.push(residualStrip(o.residuals, series[0]?.color ?? INK, { left, right, top: base - under, bottom: base, f, small, tick, gap, lw, linePt: o.linePt }, xRange, px));
 
-  if (key) {
-    const [x, y] = o.legend === "out" ? [right + f * 0.7, top] : spot(o.legend as Corner, key, { left, right, top, bottom, small });
-    out.push(drawKey(series, key, x, y, small, o.linePt));
-  }
+  if (key && keyAt) out.push(drawKey(series, key, ...keyAt, small, o.linePt));
   out.push(`</svg>`);
-  return { svg: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py } };
+  return { svg: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, drawings } };
 }
 
 interface Strip {
@@ -384,8 +430,64 @@ function spot(corner: Corner, key: Key, a: { left: number; right: number; top: n
   return [corner[1] === "r" ? a.right - inset - key.width : a.left + inset, corner[0] === "t" ? a.top + inset : a.bottom - inset - key.height];
 }
 
+/** Side of the squares that the plot is divided into when looking for space, in points. */
+const CELL = 2;
+
+/** Counts, for any box, the squares of the plot that a curve passes through. */
+function crowding(series: Series[], a: { left: number; right: number; top: number; bottom: number }, px: (v: number) => number, py: (v: number) => number): (b: Box) => number {
+  const [nx, ny] = [Math.ceil((a.right - a.left) / CELL), Math.ceil((a.bottom - a.top) / CELL)];
+  const sum = new Int32Array((nx + 1) * (ny + 1));
+  const mark = (x: number, y: number) => {
+    const [i, j] = [Math.floor((x - a.left) / CELL), Math.floor((y - a.top) / CELL)];
+    if (i >= 0 && i < nx && j >= 0 && j < ny) sum[(j + 1) * (nx + 1) + i + 1] = 1;
+  };
+  for (const s of series) {
+    let last: [number, number] | null = null;
+    for (let i = 0; i < s.x.length; i++) {
+      const p: [number, number] = [px(s.x[i]), Math.min(Math.max(py(s.y[i]), a.top - 9), a.bottom + 9)];
+      if (!Number.isFinite(p[1])) {
+        last = null;
+        continue;
+      }
+      if (p[0] > a.left - 50 && p[0] < a.right + 50) {
+        const steps = last ? Math.min(2000, Math.ceil(Math.hypot(p[0] - last[0], p[1] - last[1]) / CELL)) : 1;
+        for (let k = 1; k <= steps; k++) mark(last ? last[0] + ((p[0] - last[0]) * k) / steps : p[0], last ? last[1] + ((p[1] - last[1]) * k) / steps : p[1]);
+      }
+      last = p;
+    }
+  }
+  for (let j = 1; j <= ny; j++) for (let i = 1; i <= nx; i++) sum[j * (nx + 1) + i] += sum[(j - 1) * (nx + 1) + i] + sum[j * (nx + 1) + i - 1] - sum[(j - 1) * (nx + 1) + i - 1];
+  const col = (x: number, up: (v: number) => number) => Math.min(Math.max(up((x - a.left) / CELL), 0), nx);
+  const row = (y: number, up: (v: number) => number) => Math.min(Math.max(up((y - a.top) / CELL), 0), ny);
+  return (b) => {
+    const [i0, i1, j0, j1] = [col(b.x, Math.floor), col(b.x + b.width, Math.ceil), row(b.y, Math.floor), row(b.y + b.height, Math.ceil)];
+    return sum[j1 * (nx + 1) + i1] - sum[j0 * (nx + 1) + i1] - sum[j1 * (nx + 1) + i0] + sum[j0 * (nx + 1) + i0];
+  };
+}
+
+/** The place for a box with the most space around it, preferring the top right. `hits` is above 0 when it has to cover something. */
+function roomiest(size: { width: number; height: number }, a: { left: number; right: number; top: number; bottom: number }, busy: (b: Box) => number, taken: Box[], small: number): Box & { hits: number } {
+  const over = (b: Box) => taken.reduce((n, t) => n + (t.x < b.x + b.width && t.x + t.width > b.x && t.y < b.y + b.height && t.y + t.height > b.y ? 500 : 0), 0);
+  const grow = (b: Box, by: number): Box => ({ x: b.x - by, y: b.y - by, width: b.width + 2 * by, height: b.height + 2 * by });
+  const edge = small * 0.6;
+  const [w, h] = [a.right - a.left - 2 * edge - size.width, a.bottom - a.top - 2 * edge - size.height];
+  let best: (Box & { hits: number }) | null = null;
+  let top = -Infinity;
+  for (let i = 0; i <= 30; i++) {
+    for (let j = 0; j <= 20; j++) {
+      const b: Box = { width: size.width, height: size.height, x: a.left + edge + Math.max(0, w) * (1 - i / 30), y: a.top + edge + Math.max(0, h) * (j / 20) };
+      const hits = busy(grow(b, 1)) + over(grow(b, 1));
+      let clear = 0;
+      if (!hits) while (clear < 3 && !busy(grow(b, small * 0.5 * (clear + 1))) && !over(grow(b, small * 0.5 * (clear + 1)))) clear++;
+      const score = -1000 * hits + 10 * clear - i / 30 - (1.5 * j) / 20;
+      if (score > top) [best, top] = [{ ...b, hits: hits + (w < 0 || h < 0 ? 1 : 0) }, score];
+    }
+  }
+  return best!;
+}
+
 /** How many points of the data, or labels, the key would cover. */
-function covered(series: Series[], key: Key, [x, y]: [number, number], px: (v: number) => number, py: (v: number) => number, tags: Tag[]): number {
+function covered(series: Series[], key: Key, [x, y]: [number, number], px: (v: number) => number, py: (v: number) => number, tags: Box[]): number {
   let n = tags.filter((t) => t.x < x + key.width + 3 && t.x + t.width > x - 3 && t.y < y + key.height + 3 && t.y + t.height > y - 3).length;
   for (const s of series) {
     for (let i = 0; i < s.x.length; i++) {

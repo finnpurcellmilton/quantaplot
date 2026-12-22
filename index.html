@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Quantaplot: plot spectra from the instrument's own files</title>
-    <meta name="description" content="Drop in absorption, emission, CD or decay files, measure peaks, band gaps and quantum yields, and get a journal-size figure. Runs in your browser; your files stay on your computer." />
+    <meta name="description" content="Drop in absorption, emission, CD or decay files, measure peaks, band gaps and quantum yields, add a chemical structure, and take the figure, caption and methods text to Word. Runs in your browser; your files stay on your computer." />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
@@ -23,8 +23,13 @@
           <button type="button" id="clear" class="quiet" hidden>Remove all</button>
           <input type="file" id="file" multiple hidden />
         </div>
-        <ul id="list"></ul>
+        <ul id="list" class="items"></ul>
         <div id="problems" role="status" aria-live="polite"></div>
+        <div id="structures" hidden>
+          <h2>Structures</h2>
+          <button type="button" id="add-structure">Add a structure</button>
+          <ul id="molecules" class="items"></ul>
+        </div>
       </section>
 
       <section class="stage" aria-label="Figure">
@@ -47,6 +52,7 @@
         <p id="hint" hidden>Drag across the figure to zoom. Double-click to see everything.</p>
         <p id="note" role="status" aria-live="polite" hidden></p>
         <section id="measure" aria-label="Measure" hidden></section>
+        <details id="writeup" hidden><summary>Caption and methods for Word</summary></details>
       </section>
 
       <section class="settings" aria-labelledby="h-figure" id="settings" hidden>
@@ -132,9 +138,11 @@
           </select>
         </label>
         <button type="button" id="copy" class="quiet">Copy the figure</button>
+        <button type="button" id="to-word" class="quiet">Caption and methods for Word</button>
         <p id="saved" class="small" role="status" aria-live="polite"></p>
       </section>
     </main>
+    <dialog id="draw" aria-labelledby="h-draw"></dialog>
     <div id="drop" hidden><p>Drop to add these files</p></div>
     <script type="module" src="/src/ui/main.ts"></script>
   </body>

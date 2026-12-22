@@ -1,6 +1,6 @@
 {
   "name": "quantaplot",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Plot and measure absorption, emission and other spectra in the browser, straight from the instrument's own files",
   "license": "MIT",
   "private": true,
@@ -14,6 +14,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "openchemlib": "^9.26.0",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",

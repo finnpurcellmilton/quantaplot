@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 (22 December 2026)
+
+Chemical structures, and text for Word.
+
+- Structures on the figure from SMILES, a molfile, a list of common dyes and ligands, or drawn by hand. They are placed where they cover no data, and can be dragged, resized and named.
+- A caption, results and methods text written from the files and the settings, with gaps where the files don't say.
+- The figure and all its text copied for Word, or saved as a Word file, with a caption that Word numbers.
+- Instrument, scan speed, bandwidth and other settings read from Cary and JASCO files.
+
 ## 0.3.0 (22 December 2026)
 
 Lifetimes and g-factors, each with its working shown.

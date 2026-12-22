@@ -105,8 +105,10 @@ export function gTool(p: Parts): ToolPanel {
     const band = rows.find((r) => r.at === set.at) ?? largest;
     const typed = n(set.typed);
     if (rows.length) answer.append(bands(s, rows, typed === undefined ? band : undefined));
-    const r = gReport(o, s, typed ?? band?.x ?? s.x[most]);
-    if (r) show(`g-factor of ${o.cd.name}`, r);
+    const x = typed ?? band?.x ?? s.x[most];
+    const r = gReport(o, s, x);
+    const behind = [o.cd, o.absorbance, o.cdBlank, o.absorbanceBlank].filter((t) => t !== undefined) as Trace[];
+    if (r) show(`g-factor of ${o.cd.name}`, r, { key: `g ${behind[0].id} ${x}`, traces: behind, again: () => gReport(o, s, x) });
     else say(`There is no usable g-factor at ${typed} nm.`);
     answer.append(el("button", { type: "button", id: "keep-g", onclick: () => host.add([asTrace(`${o.cd.name} (g)`, s)]) }, "Keep g as a trace"));
   }
@@ -144,7 +146,7 @@ export function gTool(p: Parts): ToolPanel {
       const o = input();
       const s = gSpectrum(o);
       if (typeof s === "string") return null;
-      return { series: [{ label: o.cd.name, ...host.look(o.cd as Trace), ...toUnit({ x: s.x, y: s.y, xUnit: "nm", kind: "g" }, host.unit()) }], yLabel: "g-factor" };
+      return { series: [{ label: o.cd.name, ...host.look(o.cd as Trace), ...toUnit({ x: s.x, y: s.y, xUnit: "nm", kind: "g" }, host.unit()) }], yLabel: "g-factor", caption: "Dissymmetry factor (g) of [sample] in [solvent].", from: [o.cd as Trace, o.absorbance as Trace] };
     },
     dragFits: () => false,
     dragged() {},

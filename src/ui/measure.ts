@@ -4,14 +4,14 @@ import type { Points } from "../core/process";
 import { canTauc, fitEdge, tauc, type Transition } from "../core/tauc";
 import type { XUnit } from "../core/types";
 import { convertX, family, isPhoton } from "../core/units";
-import { mainFeature, measureOn, peakReport, peakRows, plainReport, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, yieldReport, type Report, type Row } from "../core/working";
+import { mainFeature, measureOn, peakReport, peakRows, plainReport, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, yieldReport, type Report, type Row, type Written, type YieldInput } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
 import { valueAt } from "../core/process";
 import { exampleYield } from "../example";
 import { choice, el, rich, segment } from "./dom";
 import { gTool } from "./gfactor";
 import { lifetimeTool } from "./lifetime";
-import type { Host, Parts, ToolPanel, View } from "./panel";
+import type { Host, Parts, Remember, ToolPanel, View } from "./panel";
 import type { Trace } from "./trace";
 
 export type Tool = "peaks" | "stokes" | "gap" | "yield" | "g" | "life";
@@ -52,6 +52,10 @@ export function createMeasure(root: HTMLElement, host: Host) {
   };
   /** Bands named on the figure: trace id and position in the trace's own unit. */
   let named: { id: number; at: number }[] = [];
+  /** Measurements to describe in the methods text. */
+  const kept = new Map<string, Remember>();
+  /** The one on screen. */
+  let current: Remember | null = null;
 
   const byId = (id: number | undefined) => host.traces().find((t) => t.id === id);
   const photon = () => host.traces().filter((t) => isPhoton(t.xUnit));
@@ -118,16 +122,23 @@ export function createMeasure(root: HTMLElement, host: Host) {
   /** Fill in the answer below the form. */
   function result(): void {
     answer.replaceChildren();
+    current = null;
     if (tool === "peaks") peaksResult();
     else if (tool === "stokes") stokesResult();
     else if (tool === "gap") gapResult();
     else if (tool === "yield") yieldResult();
     else if (tool) own[tool].result();
+    host.measured();
   }
 
   const say = (text: string) => answer.append(el("p", { className: "small" }, text));
 
-  function show(title: string, r: Report): void {
+  /** The plot itself shows this measurement, so its text has to describe it. */
+  const plotted = () => tool === "gap" || tool === "g" || tool === "life";
+
+  function show(title: string, r: Report, m: Remember): void {
+    current = m;
+    if (kept.has(m.key)) kept.set(m.key, m);
     const list = el("dl", { className: "results" });
     for (const v of r.results) {
       const value = el("dd", {}, el("b", {}, rich(v.value)));
@@ -154,7 +165,20 @@ export function createMeasure(root: HTMLElement, host: Host) {
     };
     const working = el("div", { className: "working" }, el("ol", {}, ...r.steps.map((s) => el("li", {}, rich(s)))));
     for (const s of r.sources) working.append(el("p", { className: "small" }, el("a", { href: s.url, target: "_blank", rel: "noreferrer" }, s.text)));
-    answer.append(list, ...r.cautions.map((c) => el("p", { className: "warn" }, rich(c))), el("h3", {}, "Working"), working, el("div", { className: "row" }, copy, copied));
+    answer.append(list, ...r.cautions.map((c) => el("p", { className: "warn" }, rich(c))), el("h3", {}, "Working"), working, el("div", { className: "row" }, copy, plotted() ? "" : keep(m), copied));
+  }
+
+  /** Adds a measurement to the methods text, or takes it out. */
+  function keep(m: Remember): HTMLElement {
+    const b = el("button", { type: "button", className: "quiet", id: "keep-measurement" });
+    const tell = () => (b.textContent = kept.has(m.key) ? "Take it out of the methods text" : "Add it to the methods text");
+    tell();
+    b.onclick = () => {
+      if (!kept.delete(m.key)) kept.set(m.key, m);
+      tell();
+      host.measured();
+    };
+    return b;
   }
 
   /* ---------- peaks ---------- */
@@ -184,7 +208,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
     const chosen = rows.find((r) => r.feature.at === peaks.at) ?? mainFeature(t, rows)!;
     if (rows.length > 1 || chosen.feature.type !== "shoulder") answer.append(peakTable(t, rows, chosen));
     const r = peakReport(t, chosen.feature, background);
-    if (r) show(`${t.name}`, r);
+    if (r) show(`${t.name}`, r, { key: `peaks ${t.id} ${chosen.feature.at}`, traces: [t], again: () => peakReport(t, chosen.feature, background) });
   }
 
   function peakTable(t: Trace, rows: Row[], chosen: Row): HTMLElement {
@@ -272,7 +296,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
     const fe = (re.find((r) => r.feature.at === stokes.emAt) ?? mainFeature(e, re))?.feature;
     if (!fa || !fe) return say(`No clear band was found in ${(fa ? e : a).name}.`);
     const r = stokesReport(a, fa, e, fe);
-    if (r) show(`${a.name} and ${e.name}`, r);
+    if (r) show(`${a.name} and ${e.name}`, r, { key: `stokes ${a.id} ${e.id}`, traces: [a, e], again: () => stokesReport(a, fa, e, fe) });
   }
 
   /* ---------- band gap ---------- */
@@ -331,10 +355,11 @@ export function createMeasure(root: HTMLElement, host: Host) {
     if (!list.length) return say("This needs an absorption, transmittance or reflectance trace.");
     const t = pick(gap.trace, list);
     const range = gapRange(t);
-    const r = range && taucReport(t, gap.transition, range, gap.base);
+    const { transition, base } = gap;
+    const r = range && taucReport(t, transition, range, base);
     if (!r) return say("No straight, rising stretch was found. Drag across the plot, or type a range.");
     if (!gap.range) say("The range was suggested by the program. Look at the plot, then drag across the part you judge to be straight.");
-    show(`${t.name}, Tauc plot (${gap.transition}, allowed)`, r);
+    show(`${t.name}, Tauc plot (${transition}, allowed)`, r, { key: `gap ${t.id}`, traces: [t], again: () => taucReport(t, transition, range, base) });
   }
 
   /** The Tauc plot. */
@@ -352,7 +377,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
       if (edge.base) series.push({ label: "Baseline", color: "#6b7280", dash: "1 2", ...line(edge.base.range[0], edge.gap, edge.base.line.slope, edge.base.line.intercept) });
     }
     const view: [number, number] | undefined = edge && range ? [Math.max(p.x[0], edge.gap - 0.4), Math.min(p.x[p.x.length - 1], range[1] + Math.max(0.35, 0.5 * (range[1] - range[0])))] : undefined;
-    return { series, yLabel: TAUC_LABEL[gap.transition], range, view, ownUnit: true, hint: gap.drag === "fit" ? "Drag across the straight part of the edge to fit it. Double-click to see the whole plot." : undefined };
+    return { series, yLabel: TAUC_LABEL[gap.transition], range, view, ownUnit: true, from: [t], caption: `Tauc plot of [sample] in [solvent] for a ${gap.transition}, allowed transition.${edge ? ` The dashed line is fitted from ${range[0].toFixed(2)} to ${range[1].toFixed(2)} eV and meets ${edge.base ? "the baseline" : "zero"} at E_{g} = ${edge.gap.toFixed(2)} eV.` : ""}`, hint: gap.drag === "fit" ? "Drag across the straight part of the edge to fit it. Double-click to see the whole plot." : undefined };
   }
 
   /* ---------- quantum yield ---------- */
@@ -455,8 +480,9 @@ export function createMeasure(root: HTMLElement, host: Host) {
     if (missing.length) return say(`Still needed: ${[...new Set(missing)].join("; ")}.`);
     const [from, to] = [n(qy.from) ?? -Infinity, n(qy.to) ?? Infinity];
     const standard = STANDARDS.find((s) => s.name === qy.standard && s.phi === n(qy.phi));
-    const r = yieldReport({ sample, reference, excitation, range: to > from ? [from, to] : undefined, background: qy.background, n: n(qy.n)!, nRef: n(qy.nRef)!, phiRef: n(qy.phi)!, standard });
-    show(`Relative quantum yield of ${sample[0].emission.name}`, r);
+    const o: YieldInput = { sample, reference, excitation, range: to > from ? [from, to] : undefined, background: qy.background, n: n(qy.n)!, nRef: n(qy.nRef)!, phiRef: n(qy.phi)!, standard };
+    const behind = [...qy.sample, ...qy.reference].flatMap((d) => [byId(d.emission), byId(d.absorption)]).filter((t) => t !== undefined);
+    show(`Relative quantum yield of ${sample[0].emission.name}`, yieldReport(o), { key: `yield ${sample[0].emission.id}`, traces: behind, again: () => yieldReport(o) });
   }
 
   const parts: Parts = { host, form, answer, field, check, number, pick, options, say, show, again };
@@ -471,6 +497,14 @@ export function createMeasure(root: HTMLElement, host: Host) {
     tool: () => tool,
     dragFits: () => (tool === "gap" ? gap.drag === "fit" : (other()?.dragFits() ?? false)),
     close: () => tool && open(tool),
+    /** Measurements to describe: the ones that were added, and one that the figure itself shows. */
+    written(): { written: Written[]; traces: Trace[] } {
+      const all = host.all();
+      for (const [key, m] of kept) if (!m.traces.every((t) => all.includes(t))) kept.delete(key);
+      const list = [...kept.values()];
+      if (current && plotted() && !kept.has(current.key)) list.push(current);
+      return { written: list.flatMap((m) => m.again()?.written ?? []), traces: list.flatMap((m) => m.traces) };
+    },
     /** Fit a range that was dragged across the plot. */
     dragged(range: [number, number]): void {
       if (other()) return other()!.dragged(range);
@@ -481,6 +515,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
       own.g.reset();
       own.life.reset();
       named = [];
+      kept.clear();
       gap.range = undefined;
       qy.sample = [{ typed: "" }];
       qy.reference = [{ typed: "" }];

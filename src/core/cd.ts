@@ -1,6 +1,7 @@
 import { MDEG_PER_DELTA_A } from "../readers/jasco";
 import { noise } from "./fit";
 import { toUnit, usable, valueAt, type Points } from "./process";
+import { CITE } from "./sources";
 import type { Spectrum } from "./types";
 import { figure, type Report } from "./working";
 
@@ -119,6 +120,16 @@ export function gReport(o: GInput, s: GSpectrum, x: number): Report | null {
     steps: [],
     cautions: [],
     sources: [],
+    written: {
+      result: `${o.cd.name}: g = ${gText(g)} at ${at}.`,
+      method: [
+        { text: `The dissymmetry factor is g = \u0394A/A, with \u0394A = \u03b8/${MDEG_PER_DELTA_A} for the CD signal \u03b8 in mdeg.`, cites: [CITE.jasco] },
+        ...(o.cdBlank || o.absorbanceBlank ? [{ text: `A scan of the solvent was subtracted from the ${[o.cdBlank && "CD", o.absorbanceBlank && "absorbance"].filter(Boolean).join(" and the ")} first.` }] : []),
+        ...(o.zeroAt !== undefined ? [{ text: `Both were set to zero at ${figure(o.zeroAt)} nm.` }] : []),
+        ...(o.factor !== 1 ? [{ text: `Absorbance was multiplied by ${o.factor}, because [it was measured in another cell or at another dilution].` }] : []),
+        { text: `Values are means over the readings within 2 nm. Readings with an absorbance below ${o.least}${o.ht ? ` or a detector voltage of ${HT_LIMIT} V or more` : ""} were left out.`, cites: o.ht ? [CITE.jascoTips] : undefined },
+      ],
+    },
   };
   const first = [o.cdBlank && `the solvent scan ${o.cdBlank.name} is taken off the CD`, o.absorbanceBlank && `the solvent scan ${o.absorbanceBlank.name} is taken off the absorbance`, o.zeroAt !== undefined && `both are set to zero at ${figure(o.zeroAt)} nm`].filter(Boolean);
   if (first.length) out.steps.push(`First, ${first.join(", and ")}.`);
@@ -152,5 +163,5 @@ function longEnd(p: Points): number {
   return near(p, end - 5, 5);
 }
 
-const JASCO_THEORY = { text: "CD units: JASCO, Circular dichroism spectroscopy", url: "https://jascoinc.com/learning-center/theory/spectroscopy/circular-dichroism-spectroscopy/" };
-const JASCO_TIPS = { text: "Detector voltage limit: JASCO, CD tips and tricks", url: "https://jascoinc.com/learning-center/best-practices/circular-dichroism-tips-tricks/" };
+const JASCO_THEORY = { ...CITE.jasco, text: "CD units: JASCO, Circular dichroism spectroscopy" };
+const JASCO_TIPS = { ...CITE.jascoTips, text: "Detector voltage limit: JASCO, CD tips and tricks" };

@@ -107,7 +107,8 @@ export function lifetimeTool(p: Parts): ToolPanel {
     if (!prompts().length) say("Fitting the tail only. If you recorded the instrument response (the prompt), open that file too and set it to “Instrument response” in the list of traces.");
     else if (set.prompt !== null && !promptFor(t)) say("Fitting the tail only, because no instrument response here has the same time per channel as this decay and lines up with it.");
     answer.append(models(r), components(r));
-    show(`${t.name}, fluorescence lifetime`, lifetimeReport(input(t), r));
+    const o = input(t);
+    show(`${t.name}, fluorescence lifetime`, lifetimeReport(o, r), { key: `life ${t.id}`, traces: [t, ...(r.prompt ? [o.prompt as Trace] : [])], again: () => lifetimeReport(o, r) });
     series();
   }
 
@@ -189,14 +190,15 @@ export function lifetimeTool(p: Parts): ToolPanel {
     const x = (a: Float64Array) => a.map(to);
     const series: Series[] = [{ label: t.name, ...host.look(t), x: x(t.x), y: t.y }];
     const hint = set.drag === "fit" ? "Drag across the part to fit. Double-click to see everything." : undefined;
-    if (typeof r === "string") return { series, yLabel: "Counts", range: null, hint };
+    const what = "Photoluminescence decay of [sample] in [solvent]";
+    if (typeof r === "string") return { series, yLabel: "Counts", range: null, hint, caption: `${what}.`, from: [t] };
     const prompt = promptFor(t);
     if (prompt) series.push({ label: "Instrument response", color: "#9aa3b0", dash: "", x: x(prompt.x), y: prompt.y });
     const { lo, hi } = r.window;
     const times = x(t.x.subarray(lo, hi + 1));
     const f = r.fits[r.n - 1]!;
     series.push({ label: `Fit, ${r.n === 1 ? "one lifetime" : `${["two", "three"][r.n - 2]} lifetimes`}`, color: "#191919", dash: "", x: times, y: f.fit });
-    return { series, yLabel: "Counts", range: [to(r.range[0]), to(r.range[1])], residuals: { x: times, y: f.residuals }, hint };
+    return { series, yLabel: "Counts", range: [to(r.range[0]), to(r.range[1])], residuals: { x: times, y: f.residuals }, hint, caption: `${what}, with ${prompt ? "the instrument response and " : ""}a fit of ${["one exponential", "two exponentials", "three exponentials"][r.n - 1]}. The lower panel shows the residuals in standard deviations.`, from: prompt ? [t, prompt] : [t] };
   }
 
   return {

@@ -7,6 +7,8 @@ import { decode, looksLikeText, readText } from "./text";
 const STRUCTURED = /^\s*##\s*TITLE\s*=|^PE\s.*\bPEDS\b/i;
 
 const NOT_YET: Record<string, string> = {
+  cdx: "ChemDraw files can't be opened yet. In ChemDraw, save it as an MDL Molfile (.mol) and open that, or use Edit, Copy As, SMILES and paste that under Add a structure.",
+  cdxml: "ChemDraw files can't be opened yet. In ChemDraw, save it as an MDL Molfile (.mol) and open that, or use Edit, Copy As, SMILES and paste that under Add a structure.",
   opj: "Origin projects can't be opened yet. In Origin, export the worksheet as CSV and open that.",
   opju: "Origin projects can't be opened yet. In Origin, export the worksheet as CSV and open that.",
   xlsx: "Excel workbooks can't be opened yet. Save the sheet as CSV and open that.",

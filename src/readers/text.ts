@@ -197,6 +197,9 @@ function readJascoText(lines: string[], source: string): Spectrum[] {
   if (rows.length < 2) throw new ReadError("This JASCO export holds no data.");
   const unit = unitOf(head.get("XUNITS") ?? "");
   const x = rows.map((r) => r[0]);
+  const model = /\bJ-\w+/.exec(head.get("SPECTROMETER/DATA SYSTEM") ?? "")?.[0];
+  const step = Math.abs(Number(head.get("DELTAX") || NaN));
+  const recorded = { instrument: model ? `JASCO ${model}` : "JASCO [model]", interval: step > 0 && unit === "nm" ? `${step} nm` : undefined };
   const out: Spectrum[] = [];
   for (let c = 1; c < rows[0].length; c++) {
     const label = head.get(c === 1 ? "YUNITS" : `Y${c}UNITS`) ?? "";
@@ -211,6 +214,7 @@ function readJascoText(lines: string[], source: string): Spectrum[] {
       xUnitGuessed: unit === null,
       yUnit: kind === "cd" ? "mdeg" : kind === "ht" ? "V" : "",
       hidden: c > 1,
+      recorded,
       warnings: [],
     });
   }
@@ -227,7 +231,7 @@ function readDecay(lines: string[], nsPerChannel: number, source: string): Spect
   const rows = lines.slice(top < 0 ? 1 : top + 1).map((l) => l.trim().split(/\s+/).map((c) => toNumber(c, false))).filter((r) => r.length >= 2 && r.every(Number.isFinite));
   if (rows.length < 2 || !(nsPerChannel > 0)) throw new ReadError("This decay file holds no data.");
   const base = baseName(source);
-  const make = (c: number, name: string, kind: Kind, hidden: boolean): Spectrum => ({ ...tidy(rows.map((r) => (r[0] - 1) * nsPerChannel), rows.map((r) => r[c] ?? NaN)), name, source, kind, xUnit: "ns", yUnit: "counts", hidden, warnings: [] });
+  const make = (c: number, name: string, kind: Kind, hidden: boolean): Spectrum => ({ ...tidy(rows.map((r) => (r[0] - 1) * nsPerChannel), rows.map((r) => r[c] ?? NaN)), name, source, kind, xUnit: "ns", yUnit: "counts", hidden, recorded: { instrument: "HORIBA [model]" }, warnings: [] });
   const decay = Math.max(1, head.indexOf("decay"));
   const out = [make(decay, base, decayKind(base), false)];
   if (head.includes("prompt")) out.push(make(head.indexOf("prompt"), `${base} (prompt)`, "irf", true));

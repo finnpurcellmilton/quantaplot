@@ -8,11 +8,15 @@ import type { Trace } from "./trace";
 export interface Host {
   /** Traces in the group on screen, hidden ones included. */
   traces(): Trace[];
+  /** Traces in every group. */
+  all(): Trace[];
   look(t: Trace): { color: string; dash: string };
   /** Draw the figure again. */
   redraw(): void;
   /** A tool was opened or closed. */
   opened(tool: string | null): void;
+  /** An answer changed without the figure changing. */
+  measured(): void;
   add(spectra: Spectrum[]): void;
   /** The horizontal unit of the figure. */
   unit(): XUnit;
@@ -30,6 +34,18 @@ export interface View {
   ownUnit?: boolean;
   residuals?: Points;
   hint?: string;
+  /** What to write under it, with the gaps of the usual caption. */
+  caption: string;
+  /** The traces it was made from. */
+  from: Trace[];
+}
+
+/** What a report needs to be written again later, when a trace may have a new name. */
+export interface Remember {
+  /** The same measurement of the same traces has the same key. */
+  key: string;
+  traces: Trace[];
+  again(): Report | null;
 }
 
 /** Parts of the panel that every tool uses. */
@@ -44,7 +60,7 @@ export interface Parts {
   pick(id: number | undefined, from: Trace[]): Trace;
   options(list: Trace[]): [string, string][];
   say(text: string): void;
-  show(title: string, r: Report): void;
+  show(title: string, r: Report, m: Remember): void;
   /** Build the form and answer again, and the figure too. */
   again(): void;
 }

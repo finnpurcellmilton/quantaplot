@@ -1,6 +1,6 @@
 # Quantaplot
 
-Plot absorption, emission, CD and decay data straight from the instrument's own files, measure peaks, band gaps and quantum yields with the working shown, and save a figure at journal size.
+Plot absorption, emission, CD and decay data straight from the instrument's own files, measure peaks, band gaps, quantum yields, lifetimes and g-factors with the working shown, and save a figure at journal size.
 
 **[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer.
 
@@ -21,8 +21,12 @@ Every answer comes with its working, written out line by line with your numbers,
 - **Stokes shift.** The gap between an absorption band and an emission band, worked out in energy.
 - **Band gap.** A Tauc plot for direct or indirect transitions, from absorbance, transmittance or reflectance (Kubelka–Munk). Drag across the straight part to fit it. The line can go to zero or to the baseline below the edge ([Makuła, Pacia and Macyk, 2018](https://doi.org/10.1021/acs.jpclett.8b02892)). You also see how far the answer moves if the range does.
 - **Relative quantum yield.** From one solution or a series of dilutions, against one of five reference dyes or your own. The equation and the reference values are from the [IUPAC technical report by Brouwer (2011)](https://doi.org/10.1351/PAC-REP-10-09-31).
+- **Lifetimes.** One, two or three exponentials, fitted to photon counts by maximum likelihood ([Laurence and Chromy, 2010](https://doi.org/10.1038/nmeth0510-338)), with the instrument response if you recorded it. All three fits are shown side by side, and the program suggests the fewest lifetimes that describe the data. You get both average lifetimes, told apart, and the radiative and non-radiative rates if you type in a quantum yield. The fit and its residuals go on the figure. A whole series of decays can be fitted at once.
+- **g-factors.** From a CD trace in mdeg and an absorbance trace, at every wavelength. Solvent scans and a baseline offset can be taken off first. Readings where the absorbance is too low, or the detector voltage is 700 V or more, are left out ([JASCO's advice](https://jascoinc.com/learning-center/best-practices/circular-dichroism-tips-tricks/)).
 
-It also points out common problems: absorbance above 0.1, emission cut off at the end of the scan, scattered excitation light, a saturated detector, too few readings across a band, or a Tauc plot used on quantum dots.
+![A simulated decay fitted with two lifetimes, with the residuals underneath and the choice of one, two or three below](docs/lifetime.png)
+
+It also points out common problems: absorbance above 0.1, emission cut off at the end of the scan, scattered excitation light, a saturated detector, too few readings across a band, a Tauc plot used on quantum dots, more lifetimes than the data support, or an instrument response from another measurement.
 
 ### How the measurements were checked
 
@@ -32,9 +36,18 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | Emission width (FWHM) | The same fits | All within 1% |
 | Both, on 38 noisy real spectra | The same fits | Half agree within 0.5 nm and 1%. The worst are out by 6 nm and 24% |
 | Relative quantum yield | 84 yields worked out earlier in spreadsheets | 72 match when the spreadsheets' formula is used. In the other 12, a number couldn't be traced to its file |
-| The sums in the working | Done again by a script, on 420 real traces | All 6,941 agree to the last figure shown |
+| Lifetimes, tail fits | 12 fits by HORIBA's DAS6 software of real decays, over the same range | 17 of 18 lifetimes agree within 1.3%. The other differs by 10%, where this program's fit is slightly closer to the data |
+| Lifetimes, two or three with an instrument response or from the tail | 7 full DAS6 reports | In 5, all 14 lifetimes agree within their error bars. The settings of the other 2 couldn't be matched |
+| Lifetimes and their error bars | 240 simulated decays with known lifetimes and an instrument response | Averages are within 0.5% of the truth, and the error bars match the real scatter |
+| The sums in the working | Done again by a script, on 420 real spectra, 117 CD files and 11 decays | All 7,451 agree to the last figure shown |
 
-Those spreadsheets used absorbance itself where the exact equation has 1 − 10^−A. Quantaplot uses the exact form, and shows what the shortcut would give when the two differ. Band gaps from Tauc plots have been checked on simulated edges and by eye on real ones, not against published values.
+Those spreadsheets used absorbance itself where the exact equation has 1 − 10^−A. Quantaplot uses the exact form, and shows what the shortcut would give when the two differ. Band gaps from Tauc plots have been checked on simulated edges and by eye on real ones, not against published values. The g-factor sums are checked too, but not yet against values worked out by other software.
+
+### Two average lifetimes
+
+A decay with several lifetimes has two averages, and they can differ by a factor of two. The **amplitude average** (ΣBτ/ΣB) goes with quantum yields and rate constants ([Li and others, 2020](https://doi.org/10.3389/fphy.2020.576862)). The **intensity average** (ΣBτ²/ΣBτ) is the mean time at which a photon arrives. Some instrument software, DAS6 included, prints Bτ/ΣBτ under the name "relative amplitude". Averaging with those numbers gives the intensity average.
+
+Without an instrument response, only the tail can be fitted. The lifetimes come out right, but the amplitude average is too long, by 5 to 19% in the simulations.
 
 ## Files it opens
 
@@ -43,7 +56,7 @@ Those spreadsheets used absorbance itself where the exact equation has 1 − 10^
 | Varian and Agilent Cary `.dsw`, `.bsw` | OpenReadout | 165 `.dsw` files match the CSV the instrument software exported |
 | JASCO CD `.jws` (flat files, such as from a J-810) | Quantaplot | 119 files match the instrument software's text export |
 | PerkinElmer `.sp`, including LS 55 fluorescence | OpenReadout | 19 files open; values not compared with an export |
-| HORIBA (IBH) decay text files | Quantaplot | Opened on a few real files |
+| HORIBA (IBH) decay text files, with the prompt if it is in the file | Quantaplot | Opened on 18 real files |
 | CSV and text with columns of numbers | Quantaplot | Automated tests |
 | JCAMP-DX, Shimadzu, Bruker OPUS, Thermo OMNIC, Renishaw, GRAMS `.spc`, other JASCO `.jws` | OpenReadout | By OpenReadout; not tested here beyond JCAMP-DX |
 
@@ -55,7 +68,7 @@ If a file doesn't open or looks wrong, please [open an issue](https://github.com
 
 ## A warning about JASCO g-values
 
-In some JASCO files where the software worked out the g-value, it divided CD by the detector (HT) voltage instead of by absorbance. The result is hundreds of times too small. Quantaplot checks for this and tells you.
+In some JASCO files where the software worked out the g-value, it divided CD by the detector (HT) voltage instead of by absorbance. The result is hundreds of times too small. Quantaplot checks for this and tells you. The g-factor tool works it out again from the absorbance.
 
 ## Good to know
 
@@ -63,12 +76,14 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - Some text files don't name their units. The unit is then a guess, and a menu appears beside the trace so you can correct it.
 - The peak list and the Tauc range are suggestions. Look at the plot and choose for yourself.
 - A quantum yield needs both emission spectra measured with the same excitation wavelength, slits and detector settings, and corrected for the detector's response. Quantaplot can't tell whether they were.
+- For lifetimes, open the raw counts. Normalised decays can be fitted, but their error bars mean nothing.
+- Name the instrument response file with "IRF" or "prompt" and it is recognised. Otherwise, set its kind in the list.
 - Write `CuInS_{2}` for a subscript and `cm^{-1}` for a superscript.
 
 ## What's next
 
-1. Lifetime fitting, and g-factors from CD and absorbance.
-2. Chemical structures on the figure.
+1. Chemical structures on the figure.
+2. The figure, its caption and a methods paragraph, ready to paste into Word.
 
 ## For developers
 

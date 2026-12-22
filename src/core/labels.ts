@@ -11,6 +11,7 @@ export const KIND_NAME: Record<Kind, string> = {
   transmittance: "Transmittance",
   reflectance: "Reflectance",
   decay: "Decay",
+  irf: "Instrument response",
   other: "Other",
 };
 
@@ -24,6 +25,7 @@ const Y_LABEL: Record<Kind, [plain: string, normalised: string]> = {
   transmittance: ["Transmittance", "Normalised transmittance"],
   reflectance: ["Reflectance", "Normalised reflectance"],
   decay: ["Counts", "Normalised counts"],
+  irf: ["Counts", "Normalised counts"],
   other: ["Intensity (a.u.)", "Normalised intensity"],
 };
 

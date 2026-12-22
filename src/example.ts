@@ -48,3 +48,57 @@ export function exampleYield(): Spectrum[] {
     { ...common, name: "Rhodamine 6G: emission (simulated)", kind: "emission", ...emission((nm) => band(nm, 2.24, 0.12) + 0.3 * band(nm, 2.08, 0.18), 0.95, 0.06, 1.3614) },
   ];
 }
+
+/** Repeatable random numbers, so that the example is the same every time. */
+function random(seed: number): () => number {
+  let s = seed;
+  return () => (s = (s * 48271) % 2147483647) / 2147483647;
+}
+
+/** A made-up photon-counting decay of quantum dots, with lifetimes of 6 and 24 ns, and the instrument response. */
+export function exampleDecay(): Spectrum[] {
+  const step = 0.11;
+  const n = 2000;
+  const next = random(20261222);
+  const normal = () => Math.sqrt(-2 * Math.log(next())) * Math.cos(2 * Math.PI * next());
+  const count = (mean: number) => {
+    if (mean > 50) return Math.max(0, Math.round(mean + Math.sqrt(mean) * normal()));
+    let [k, p] = [0, next()];
+    for (const stop = Math.exp(-mean); p > stop; k++) p *= next();
+    return k;
+  };
+  const pulse = Float64Array.from({ length: n }, (_, i) => Math.exp(-0.5 * ((i - 150) / 4) ** 2) + (i > 150 ? 0.02 * Math.exp(-(i - 150) / 12) : 0));
+  const light = new Float64Array(n);
+  for (const [tau, height] of [[6, 0.45], [24, 0.55]]) {
+    const keep = Math.exp(-step / tau);
+    let v = 0;
+    for (let i = 0; i < n; i++) {
+      v = keep * (v + (i ? pulse[i - 1] / 2 : 0)) + pulse[i] / 2;
+      light[i] += height * v;
+    }
+  }
+  const top = light.reduce((a, b) => Math.max(a, b));
+  const x = Float64Array.from({ length: n }, (_, i) => i * step);
+  const common = { x, xUnit: "ns" as const, yUnit: "counts", source: "Example", warnings: [] };
+  return [
+    { ...common, name: "Decay (simulated)", kind: "decay", y: light.map((v) => count((15000 * v) / top + 4)) },
+    { ...common, name: "Instrument response (simulated)", kind: "irf", hidden: true, y: pulse.map((v) => count(15000 * v + 1)) },
+  ];
+}
+
+/** Made-up CD of chiral quantum dots, with the detector voltage and absorbance recorded beside it. */
+export function exampleCd(): Spectrum[] {
+  const next = random(4711);
+  const x = Float64Array.from({ length: 351 }, (_, i) => 350 + i);
+  const band = (nm: number, at: number, fwhm: number) => Math.exp(-4 * Math.LN2 * ((HC_EV_NM / nm - at) / fwhm) ** 2);
+  const [abs] = example();
+  const absorbance = x.map((_, i) => abs.y[i] * 1.6);
+  // each band splits into two of opposite sign, as in dots with chiral ligands
+  const cd = x.map((nm) => 7 * (band(nm, 2.17, 0.11) - band(nm, 2.26, 0.12)) + 5 * (band(nm, 2.5, 0.22) - band(nm, 2.75, 0.26)) + 0.12 * (next() + next() + next() - 1.5));
+  const common = { x, xUnit: "nm" as const, source: "CD example", warnings: [] };
+  return [
+    { ...common, name: "CD (simulated)", kind: "cd", y: cd, yUnit: "mdeg" },
+    { ...common, name: "HT voltage (simulated)", kind: "ht", y: x.map((nm, i) => 290 + 95 * absorbance[i] + 0.0012 * (nm - 480) ** 2), yUnit: "V", hidden: true },
+    { ...common, name: "Absorbance of the CD sample (simulated)", kind: "absorption", y: absorbance, yUnit: "", hidden: true },
+  ];
+}

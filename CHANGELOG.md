@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 (22 December 2026)
+
+Lifetimes and g-factors, each with its working shown.
+
+- Decays fitted with one, two or three exponentials, with or without an instrument response, by maximum likelihood for photon counts.
+- Both average lifetimes, radiative and non-radiative rates, error bars, and residuals under the figure.
+- Several decays fitted at once, in a table to copy.
+- g-factors at every wavelength from CD and absorbance, leaving out readings with too little light.
+- Time axes in ns, μs or ms, and text files with times in any of these, ps or s.
+- Reads the prompt stored beside a HORIBA decay, and fits saved with their report.
+
 ## 0.2.0 (22 December 2026)
 
 Measurements, each with its working shown.

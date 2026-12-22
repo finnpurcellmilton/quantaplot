@@ -76,9 +76,24 @@ function unitOf(header: string): XUnit | null {
   if (/cm\s*\^?\{?[-\u2212\u207b]\s*[1\u00b9]|1\/cm|wavenumber/.test(h)) return "cm-1";
   if (/\bev\b|energy/.test(h)) return "eV";
   if (/\bnm\b|nanomet|wavelength|lambda/.test(h)) return "nm";
-  if (/\bns\b|nanosec/.test(h)) return "ns";
+  if (timeScale(h) !== null) return "ns";
   return null;
 }
+
+/** How many ns one unit of a time column is, or null when the header doesn't name a time unit. */
+function timeScale(header: string): number | null {
+  const h = header.toLowerCase();
+  if (/\bns\b|nanosec/.test(h)) return 1;
+  if (/\bps\b|picosec/.test(h)) return 1e-3;
+  if (/(^|[^a-z])[u\u00b5\u03bc]s\b|microsec/.test(h)) return 1e3;
+  if (/\bms\b|millisec/.test(h)) return 1e6;
+  if (/\btime\b.*\b(s|sec|seconds?)\b/.test(h)) return 1e9;
+  return null;
+}
+
+/** Names people give the trace of the light pulse itself. */
+const PROMPT = /\b(irf|prompt|instrument(al)? response|lamp|scatter(er)?|ludox)\b/i;
+const decayKind = (name: string): Kind => (PROMPT.test(name.replace(/_/g, " ")) ? "irf" : "decay");
 
 function kindOf(header: string): Kind {
   const h = header.toLowerCase();
@@ -112,8 +127,8 @@ const baseName = (f: string) => f.replace(/\.[^.]+$/, "");
 export function readText(text: string, source: string): Spectrum[] {
   const lines = text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/);
   if (/^TITLE\t/.test(lines[0]) && lines.some((l) => l.trim() === "XYDATA")) return readJascoText(lines, source);
-  const cal = /time calibration:\s*([\d.eE+-]+)\s*ns\/ch/i.exec(lines[0]);
-  if (cal) return readDecay(lines, Number(cal[1]), source);
+  const cal = lines.slice(0, 80).map((l) => /time calibration\s*[:=]\s*([\d.eE+-]+)\s*(ns|sec)\/ch/i.exec(l)).find(Boolean);
+  if (cal) return readDecay(lines, Number(cal[1]) * (cal[2].toLowerCase() === "ns" ? 1 : 1e9), source);
 
   const block = findBlock(lines);
   if (!block) throw new ReadError("No columns of numbers were found in this file.");
@@ -139,6 +154,11 @@ export function readText(text: string, source: string): Spectrum[] {
   const make = (cx: number, cy: number, name: string): Spectrum => {
     const { x, y } = tidy(col[cx], col[cy]);
     const said = unitOf(text1(cx));
+    if (said === "ns") {
+      const by = timeScale(text1(cx))!;
+      const own = name || baseName(source);
+      return { x: x.map((v) => v * by), y, name: own, source, kind: decayKind(`${own} ${text1(cy)}`), xUnit: said, yUnit: "", warnings: [] };
+    }
     return {
       x,
       y,
@@ -197,19 +217,19 @@ function readJascoText(lines: string[], source: string): Spectrum[] {
   return checkG(out);
 }
 
-/** A photon-counting decay exported by HORIBA (IBH) DataStation: a calibration line, then channel and counts. */
+/**
+ * A photon-counting decay from HORIBA (IBH) DataStation: a calibration line, then channel and counts.
+ * A saved fit has more columns, named in the line above, and a report of the fit before them.
+ */
 function readDecay(lines: string[], nsPerChannel: number, source: string): Spectrum[] {
-  const rows = lines.slice(1).map((l) => l.trim().split(/\s+/).map((c) => toNumber(c, false))).filter((r) => r.length >= 2 && r.every(Number.isFinite));
+  const top = lines.findIndex((l) => /^\s*chan\b/i.test(l));
+  const head = top < 0 ? [] : lines[top].trim().split(/\s+/).map((h) => h.toLowerCase());
+  const rows = lines.slice(top < 0 ? 1 : top + 1).map((l) => l.trim().split(/\s+/).map((c) => toNumber(c, false))).filter((r) => r.length >= 2 && r.every(Number.isFinite));
   if (rows.length < 2 || !(nsPerChannel > 0)) throw new ReadError("This decay file holds no data.");
-  return [
-    {
-      ...tidy(rows.map((r) => (r[0] - 1) * nsPerChannel), rows.map((r) => r[1])),
-      name: baseName(source),
-      source,
-      kind: "decay",
-      xUnit: "ns",
-      yUnit: "counts",
-      warnings: [],
-    },
-  ];
+  const base = baseName(source);
+  const make = (c: number, name: string, kind: Kind, hidden: boolean): Spectrum => ({ ...tidy(rows.map((r) => (r[0] - 1) * nsPerChannel), rows.map((r) => r[c] ?? NaN)), name, source, kind, xUnit: "ns", yUnit: "counts", hidden, warnings: [] });
+  const decay = Math.max(1, head.indexOf("decay"));
+  const out = [make(decay, base, decayKind(base), false)];
+  if (head.includes("prompt")) out.push(make(head.indexOf("prompt"), `${base} (prompt)`, "irf", true));
+  return out;
 }

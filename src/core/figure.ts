@@ -40,6 +40,8 @@ export interface FigureOptions {
   strip: boolean;
   background: boolean;
   labels?: FigureLabel[];
+  /** How far the data lie from a fit, in standard deviations, drawn in a strip under the plot. */
+  residuals?: { x: Float64Array; y: Float64Array };
 }
 
 /** Where the plot area is, in points, for the pointer layer on screen. */
@@ -161,7 +163,10 @@ function draw(series: Series[], o: FigureOptions, room: number): { svg: string; 
   const tick = f * 0.45;
   const gap = f * 0.35;
   const top = f * 0.8;
-  const bottom = H - (tick + gap + small + (o.xLabel ? gap * 1.2 + f * 1.15 : 0) + f * 0.3);
+  /** Where the horizontal axis is; the same as the bottom of the plot unless residuals come between. */
+  const base = H - (tick + gap + small + (o.xLabel ? gap * 1.2 + f * 1.15 : 0) + f * 0.3);
+  const under = o.residuals ? Math.max(f * 3, (base - top) * 0.2) : 0;
+  const bottom = base - under - (under ? f * 0.6 : 0);
 
   const yt = o.yLog ? { ...logTicks(yRange[0], yRange[1]), decimals: 0, step: 1 } : ticks(yRange[0], yRange[1], Math.max(2, (bottom - top) / (f * 3.2)));
   const logText = (v: number) => (v >= 0.01 && v < 1e4 ? String(Number(v.toPrecision(3))) : `10^{${Math.round(Math.log10(v))}}`);
@@ -205,7 +210,7 @@ function draw(series: Series[], o: FigureOptions, room: number): { svg: string; 
     `<title>${esc(plain(`${o.yLabel} against ${o.xLabel}: ${series.map((s) => s.label).join(", ")}`))}</title>`,
   );
   if (o.background) out.push(`<rect width="${r2(W)}" height="${r2(H)}" fill="#ffffff"/>`);
-  out.push(`<defs><clipPath id="plot"><rect x="${r2(left)}" y="${r2(top)}" width="${r2(right - left)}" height="${r2(bottom - top)}"/></clipPath>`);
+  out.push(`<defs><clipPath id="plot"><rect x="${r2(left)}" y="${r2(top)}" width="${r2(right - left)}" height="${r2(bottom - top)}"/></clipPath>${under ? `<clipPath id="under"><rect x="${r2(left)}" y="${r2(base - under)}" width="${r2(right - left)}" height="${r2(under)}"/></clipPath>` : ""}`);
 
   // the strip of visible colours
   let strip = "";
@@ -260,19 +265,21 @@ function draw(series: Series[], o: FigureOptions, room: number): { svg: string; 
   // frame and ticks
   const lw = Math.max(0.5, f / 12);
   let marks = "";
-  for (const v of xt.major) marks += `M${r2(px(v))} ${r2(bottom)}v${r2(tick)}`;
-  for (const v of xt.minor) marks += `M${r2(px(v))} ${r2(bottom)}v${r2(tick * 0.55)}`;
+  for (const v of xt.major) marks += `M${r2(px(v))} ${r2(base)}v${r2(tick)}`;
+  for (const v of xt.minor) marks += `M${r2(px(v))} ${r2(base)}v${r2(tick * 0.55)}`;
   for (const v of yt.major) marks += `M${r2(left)} ${r2(py(v))}h${r2(-tick)}`;
   for (const v of yt.minor) marks += `M${r2(left)} ${r2(py(v))}h${r2(-tick * 0.55)}`;
   out.push(
     `<path d="M${r2(left)} ${r2(top)}H${r2(right)}V${r2(bottom)}H${r2(left)}Z${marks}" fill="none" stroke="${INK}" stroke-width="${r2(lw)}"/>`,
     `<g font-size="${r2(small)}">`,
-    ...xt.major.map((v) => `<text x="${r2(px(v))}" y="${r2(bottom + tick + gap + small * 0.76)}" text-anchor="middle">${markup(tickText(v, xt.decimals, xt.step), small)}</text>`),
+    ...xt.major.map((v) => `<text x="${r2(px(v))}" y="${r2(base + tick + gap + small * 0.76)}" text-anchor="middle">${markup(tickText(v, xt.decimals, xt.step), small)}</text>`),
     ...yt.major.map((v, i) => `<text x="${r2(left - tick - gap)}" y="${r2(py(v) + small * 0.35)}" text-anchor="end">${markup(yText[i], small)}</text>`),
     `</g>`,
   );
   if (o.xLabel) out.push(`<text x="${r2((left + right) / 2)}" y="${r2(H - f * 0.55)}" text-anchor="middle" font-size="${f}">${markup(o.xLabel, f)}</text>`);
   if (o.yLabel) out.push(`<text transform="translate(${r2(f * 1.25)} ${r2((top + bottom) / 2)}) rotate(-90)" text-anchor="middle" font-size="${f}">${markup(o.yLabel, f)}</text>`);
+
+  if (o.residuals) out.push(residualStrip(o.residuals, series[0]?.color ?? INK, { left, right, top: base - under, bottom: base, f, small, tick, gap, lw, linePt: o.linePt }, xRange, px));
 
   if (key) {
     const [x, y] = o.legend === "out" ? [right + f * 0.7, top] : spot(o.legend as Corner, key, { left, right, top, bottom, small });
@@ -280,6 +287,41 @@ function draw(series: Series[], o: FigureOptions, room: number): { svg: string; 
   }
   out.push(`</svg>`);
   return { svg: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py } };
+}
+
+interface Strip {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  f: number;
+  small: number;
+  tick: number;
+  gap: number;
+  lw: number;
+  linePt: number;
+}
+
+function residualStrip(r: { x: Float64Array; y: Float64Array }, color: string, a: Strip, xRange: [number, number], px: (v: number) => number): string {
+  let most = 0;
+  let d = "";
+  for (let i = 0; i < r.x.length; i++) if (Number.isFinite(r.y[i]) && r.x[i] >= xRange[0] && r.x[i] <= xRange[1]) most = Math.max(most, Math.abs(r.y[i]));
+  const mark = most <= 5 ? 3 : Math.max(5, Number((most * 0.8).toPrecision(1)));
+  const limit = Math.max(4.2, most * 1.05);
+  const mid = (a.top + a.bottom) / 2;
+  const py = (v: number) => mid - (v / limit) * ((a.bottom - a.top) / 2);
+  for (let i = 0; i < r.x.length; i++) {
+    if (!Number.isFinite(r.y[i]) || (r.x[i + 1] ?? r.x[i]) < xRange[0] || (r.x[i - 1] ?? r.x[i]) > xRange[1]) continue;
+    d += `${d ? "L" : "M"}${r2(px(r.x[i]))} ${r2(py(r.y[i]))}`;
+  }
+  const values = [mark, 0, -mark];
+  return [
+    `<path d="M${r2(a.left)} ${r2(mid)}H${r2(a.right)}" stroke="#b5b5b5" stroke-width="0.5" fill="none"/>`,
+    `<path d="${d}" stroke="${esc(color)}" stroke-width="${r2(a.linePt * 0.6)}" stroke-linejoin="round" fill="none" clip-path="url(#under)"/>`,
+    `<path d="M${r2(a.left)} ${r2(a.top)}H${r2(a.right)}V${r2(a.bottom)}H${r2(a.left)}Z${values.map((v) => `M${r2(a.left)} ${r2(py(v))}h${r2(-a.tick)}`).join("")}" fill="none" stroke="${INK}" stroke-width="${r2(a.lw)}"/>`,
+    `<g font-size="${r2(a.small)}">${values.map((v) => `<text x="${r2(a.left - a.tick - a.gap)}" y="${r2(py(v) + a.small * 0.35)}" text-anchor="end">${number(v, 0)}</text>`).join("")}</g>`,
+    `<text transform="translate(${r2(a.f * 1.25)} ${r2(mid)}) rotate(-90)" text-anchor="middle" font-size="${r2(a.small)}">Res. (\u03c3)</text>`,
+  ].join("");
 }
 
 interface Tag {

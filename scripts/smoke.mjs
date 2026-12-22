@@ -97,6 +97,49 @@ try {
   await page.screenshot({ path: join(pictures, "yield.png"), fullPage: true });
   await tool("Quantum yield");
 
+  // simulated with 6 and 24 ns, 45% and 55% of the height, so 15.9 and 20.9 ns on average
+  await page.click('#tabs button:text-is("Decays")');
+  await tool("Lifetime");
+  check("two lifetimes are enough", (await page.locator("#models tr:has(input:checked)").innerText()).includes("Enough"), (await page.locator("#models tr:has(input:checked)").innerText()).replace(/\s+/g, " "));
+  check("average lifetimes", /Amplitude average 1[56]\.\d+ ns.*Intensity average 2[01]\.\d+ ns/.test(await answer()), await answer());
+  check("the fit and residuals are drawn", (await page.locator("#figure svg").innerHTML()).includes("Res. (") && (await page.locator("#fit").isVisible()));
+  await page.fill('#measure input[aria-label^="Quantum yield"]', "62");
+  check("rate constants", /Radiative rate 3\.\d+ × 107/.test(await answer()), await answer());
+  await page.screenshot({ path: join(pictures, "lifetime.png"), fullPage: true });
+  {
+    const from = () => page.inputValue('#measure input[aria-label="Fit from"]');
+    const [before, b] = [await from(), await page.locator("#paper").boundingBox()];
+    await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.3);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.3, { steps: 5 });
+    await page.mouse.move(b.x + b.width * 0.9, b.y + b.height * 0.3, { steps: 5 });
+    await page.mouse.up();
+    check("dragging sets the range to fit", Number(await from()) > Number(before) + 5, `${before} to ${await from()} ns`);
+    await page.click('#measure button:text-is("Suggest a range")');
+    check("the suggested range comes back", (await from()) === before);
+    const [d] = await Promise.all([page.waitForEvent("download"), page.click("#csv")]);
+    await d.saveAs(resolve(pictures, "fit.csv"));
+    check("the fit and residuals are saved", /^.*Fit, two lifetimes,,Residuals,/.test(readFileSync(resolve(pictures, "fit.csv"), "utf8").split("\n")[0].replace(/"/g, "")));
+    const [p] = await Promise.all([page.waitForEvent("download"), page.click("#png")]);
+    await p.saveAs(resolve(pictures, "fit.png"));
+  }
+  await page.selectOption('#measure select[aria-label="Instrument response"]', "none");
+  check("the tail can be fitted alone", (await page.locator("#answer").innerText()).includes("averages come out too long"), await answer());
+  await page.locator("#models input").first().check();
+  await page.screenshot({ path: join(pictures, "lifetime-one.png"), fullPage: true });
+  await page.click('#unit button:text-is("μs")');
+  check("microseconds", (await page.locator("#figure svg").innerHTML()).includes("Time (μs)"));
+  await page.click('#tabs button:text-is("Spectra")');
+
+  await tool("g-factor");
+  await page.click("#example-cd");
+  check("g-factor", /g at \d+\.\d nm [−\d]/.test(await answer()), await answer());
+  check("the g spectrum takes the figure's place", (await page.locator("#figure svg").innerHTML()).includes("g-factor"));
+  await page.screenshot({ path: join(pictures, "g.png"), fullPage: true });
+  await page.click("#keep-g");
+  check("g can be kept as a trace", (await page.locator("#list input.name").evaluateAll((l) => l.map((i) => i.value))).some((v) => v.endsWith("(g)")));
+  await tool("g-factor");
+
   // a file name must never become markup
   await page.click("#clear");
   await page.setInputFiles("#file", { name: `<img src=x onerror=alert(1)>&"'.csv`, mimeType: "text/csv", buffer: Buffer.from("Wavelength (nm),Abs\n400,0.1\n410,0.2\n420,0.15\n430,0.1\n") });
@@ -105,6 +148,24 @@ try {
   await page.setInputFiles("#file", { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("no numbers here\n") });
   await page.waitForSelector("#problems .warn");
   check("an unreadable file is explained", true, await page.locator("#problems .warn span").innerText());
+
+  await page.click("#clear");
+  const decays = Array.from({ length: 900 }, (_, i) => [i / 10, ...[8, 16].map((tau) => (i < 60 ? 3 : Math.round(9000 * Math.exp((60 - i) / 10 / tau)) + 3))].join(","));
+  await page.setInputFiles("#file", { name: "series.csv", mimeType: "text/csv", buffer: Buffer.from(["Time (ns),first,second", ...decays].join("\n")) });
+  await page.waitForSelector("#list li");
+  await tool("Lifetime");
+  await page.click("#fit-all");
+  const table = (await page.locator("#all-decays tbody").innerText()).replace(/\s+/g, " ");
+  check("a series of decays is fitted together", /first (8|8\.0\d*|7\.99\d*) .*second (16|16\.0\d*|15\.9\d*) /.test(table), table);
+  await page.screenshot({ path: join(pictures, "series.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  check("the tables fit on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: join(pictures, "phone-lifetime.png"), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.screenshot({ path: join(pictures, "dark-lifetime.png"), fullPage: true });
+  await page.emulateMedia({ colorScheme: "light" });
+  await tool("Lifetime");
 
   if (folder) {
     await page.click("#clear");

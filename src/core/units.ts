@@ -8,9 +8,14 @@ const PHOTON: ReadonlySet<XUnit> = new Set(["nm", "eV", "cm-1"]);
 
 export const isPhoton = (u: XUnit): boolean => PHOTON.has(u);
 
+/** Time units, in ns. */
+const TIME: Partial<Record<XUnit, number>> = { ns: 1, us: 1e3, ms: 1e6 };
+
+export const isTime = (u: XUnit): boolean => u in TIME;
+
 /** Traces can share an axis when their families match. */
 export function family(u: XUnit): string {
-  return isPhoton(u) ? "photon" : u;
+  return isPhoton(u) ? "photon" : isTime(u) ? "ns" : u;
 }
 
 function toNm(v: number, from: XUnit): number {
@@ -20,6 +25,7 @@ function toNm(v: number, from: XUnit): number {
 
 export function convertX(v: number, from: XUnit, to: XUnit): number {
   if (from === to) return v;
+  if (isTime(from) && isTime(to)) return (v * TIME[from]!) / TIME[to]!;
   if (!isPhoton(from) || !isPhoton(to)) throw new Error(`cannot convert ${from} to ${to}`);
   const nm = toNm(v, from);
   if (to === "nm") return nm;
@@ -43,5 +49,7 @@ export const X_LABEL: Record<XUnit, string> = {
   "cm-1": "Wavenumber (cm^{-1})",
   raman: "Raman shift (cm^{-1})",
   ns: "Time (ns)",
+  us: "Time (\u03bcs)",
+  ms: "Time (ms)",
   other: "x",
 };

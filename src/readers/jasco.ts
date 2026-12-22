@@ -45,7 +45,7 @@ export function canReadJascoFlat(b: Uint8Array): boolean {
 }
 
 export const HT_AS_ABSORBANCE =
-  "The g-values stored in this file were divided by the detector (HT) voltage, not by absorbance, so they are far too small. Work g out again from the CD file and its absorbance.";
+  "The g-values stored in this file were divided by the detector (HT) voltage, not by absorbance, so they are far too small. Work g out again from the CD file and its absorbance, with the g-factor tool under Measure.";
 
 export function readJascoFlat(b: Uint8Array, source: string): Spectrum[] {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);

@@ -8,9 +8,9 @@ export function wrongSums(text: string): { checked: number; wrong: string[] } {
   const plain = text
     .replace(/\u2212/g, "-")
     .replace(/ \u00d7 10\^(-?\d+)/g, "e$1")
-    .replace(/ cm\^-1\/eV| (?:m?eV|nm|cm\^-1)\b/g, "")
+    .replace(/ cm\^-1\/eV| (?:m?eV|nm|cm\^-1|mdeg|[n\u03bcm]?s)\b/g, "")
     .replace(/\u00d7/g, "*");
-  for (const [all, sum, shown] of plain.matchAll(/((?<![\w.^])-?\(?\d[\d.e\-+*/()^ ]*[*/\-+^][\d.e\-+*/()^ ]*?) = (-?[\d.]*\d(?:e-?\d+)?)/g)) {
+  for (const [all, sum, shown] of plain.matchAll(/((?<![\w.^])-?\(?-?\d[\d.e\-+*/()^ ]*[*/\-+^][\d.e\-+*/()^ ]*?) = (-?[\d.]*\d(?:e-?\d+)?)/g)) {
     const value = Number(Function(`"use strict"; return (${sum.replace(/\^/g, "**")});`)());
     const [digits, power = "0"] = shown.split("e");
     const decimals = digits.split(".")[1]?.length ?? -digits.match(/0*$/)![0].length; // the zeros of 14170 are only rounding

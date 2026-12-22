@@ -5,9 +5,10 @@ import { ordered, slot } from "../core/palette";
 import { setDpi } from "../core/png";
 import { divide, normaliser, toUnit, valueAt, type Normalise } from "../core/process";
 import type { Kind, Spectrum, XUnit } from "../core/types";
-import { convertX, family, isPhoton, X_LABEL } from "../core/units";
-import { example } from "../example";
+import { convertX, family, isPhoton, isTime, X_LABEL } from "../core/units";
+import { example, exampleDecay } from "../example";
 import { readFile } from "../readers";
+import { timeUnit } from "../core/lifetime";
 import { choice, segment } from "./dom";
 import { createMeasure } from "./measure";
 import type { Trace } from "./trace";
@@ -30,12 +31,12 @@ let drawn: Series[] = [];
 let svg = "";
 
 const GROUP_NAME: Record<string, string> = { photon: "Spectra", raman: "Raman", ns: "Decays", other: "Other" };
-const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", other: "unknown" };
+const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", other: "unknown" };
 
 const inGroup = () => traces.filter((t) => family(t.xUnit) === group);
 const shown = () => inGroup().filter((t) => t.visible);
 
-/** The settings of the ordinary figure, kept while the Tauc plot takes its place. */
+/** The settings of the ordinary figure, kept while a tool's own plot takes its place. */
 let kept: { unit: XUnit; range?: [number, number]; log: boolean; xlabel: string; ylabel: string } | null = null;
 
 function restore(): void {
@@ -55,14 +56,16 @@ const measure = createMeasure($("measure"), {
     draw();
   },
   opened: (tool) => {
-    if (tool === "gap" && !kept) {
+    restore();
+    if (tool === "gap" || tool === "g" || tool === "life") {
       kept = { unit, range, log: input("log").checked, xlabel: input("xlabel").value, ylabel: input("ylabel").value };
-      unit = "eV";
+      if (tool === "gap") unit = "eV";
       range = undefined;
-      input("log").checked = false;
+      input("log").checked = tool === "life";
       input("xlabel").value = input("ylabel").value = "";
-    } else if (tool !== "gap") restore();
+    }
   },
+  unit: () => unit,
   add: (spectra) => {
     add(spectra);
     update();
@@ -134,17 +137,18 @@ function setGroup(g: string): void {
   range = undefined;
   const first = inGroup()[0];
   unit = g === "photon" ? (first?.xUnit === "cm-1" ? "cm-1" : "nm") : (first?.xUnit ?? "nm");
+  if (g === "ns") unit = timeUnit(Math.max(0, ...inGroup().map((t) => convertX(t.x[t.x.length - 1], t.xUnit, "ns")))).unit;
   input("log").checked = g === "ns";
 }
 
 function build(): { series: Series[]; options: FigureOptions; failed: string[] } {
-  const gap = measure.taucView();
-  const list = gap ? [] : shown();
+  const own = measure.view();
+  const list = own ? [] : shown();
   const scaled = input("jacobian").checked;
   const points = list.map((t) => toUnit(t, unit, scaled));
   const at = input("at").value === "" ? undefined : Number(input("at").value);
   const failed: string[] = [];
-  const series = gap?.series ?? list.map((t, i): Series => {
+  const series = own?.series ?? list.map((t, i): Series => {
     const by = normaliser(points[i], t.kind, normalise, range, at);
     if (by === null) failed.push(t.name);
     return { label: t.name, ...look(t), ...divide(points[i], by ?? 1) };
@@ -157,16 +161,17 @@ function build(): { series: Series[]; options: FigureOptions; failed: string[] }
     fontPt: Number(input("font").value) || 8,
     linePt: Number(input("line").value) || 1,
     xLabel: input("xlabel").value || X_LABEL[unit],
-    yLabel: input("ylabel").value || gap?.yLabel || yLabel(kinds, normalise),
+    yLabel: input("ylabel").value || own?.yLabel || yLabel(kinds, normalise),
     xUnit: unit,
-    xRange: range ?? gap?.view,
+    xRange: range ?? own?.view,
     // infrared and other wavenumber spectra run from high to low by convention
     xReverse: unit === "cm-1",
     yLog: input("log").checked,
     legend: select("legend").value as LegendPlace,
-    strip: input("strip").checked && !gap,
+    strip: input("strip").checked && !own?.ownUnit && isPhoton(unit),
     background: true,
-    labels: gap ? [] : measure.labels(list.map((trace, i) => ({ trace, points: series[i] })), unit, scaled),
+    residuals: own?.residuals,
+    labels: own ? [] : measure.labels(list.map((trace, i) => ({ trace, points: series[i] })), unit, scaled),
   };
   return { series, options, failed };
 }
@@ -186,19 +191,19 @@ function draw(): void {
   drawn = series;
   $("figure").innerHTML = svg; // every piece of text in it is escaped by renderFigure
 
-  const gap = measure.taucView();
-  $("hint").textContent = gap && measure.dragFits() ? "Drag across the straight part of the edge to fit it. Double-click to see the whole plot." : "Drag across the figure to zoom. Double-click to see everything.";
+  const own = measure.view();
+  $("hint").textContent = own?.hint ?? "Drag across the figure to zoom. Double-click to see everything.";
   const fit = $("fit");
-  fit.hidden = !gap?.range;
-  if (gap?.range) {
+  fit.hidden = !own?.range;
+  if (own?.range) {
     // in percent, so that it stays put when the window is resized
     const g = r.geometry;
-    const [a, b] = gap.range.map((v) => Math.min(Math.max(g.px(v), g.left), g.right));
+    const [a, b] = own.range.map((v) => Math.min(Math.max(g.px(v), g.left), g.right));
     Object.assign(fit.style, { left: `${(100 * a) / g.width}%`, width: `${(100 * (b - a)) / g.width}%`, top: `${(100 * g.top) / g.height}%`, height: `${(100 * (g.bottom - g.top)) / g.height}%` });
   }
 
   const note = $("note");
-  const kinds = gap ? [] : shown().map((t) => t.kind);
+  const kinds = own ? [] : shown().map((t) => t.kind);
   const messages: string[] = [];
   if (!series.length) messages.push("Every trace is hidden. Tick one in the list to plot it.");
   if (failed.length) messages.push(`Not normalised, because there is no positive signal to divide by there: ${failed.join(", ")}.`);
@@ -212,7 +217,7 @@ function draw(): void {
   input("x0").value = range ? tidyNumber(range[0]) : "";
   input("x1").value = range ? tidyNumber(range[1]) : "";
   input("xlabel").placeholder = X_LABEL[unit];
-  input("ylabel").placeholder = gap?.yLabel ?? yLabel(kinds, normalise);
+  input("ylabel").placeholder = own?.yLabel ?? yLabel(kinds, normalise);
 }
 
 const tidyNumber = (v: number) => String(Number(v.toPrecision(5)));
@@ -322,14 +327,15 @@ function tabs(): void {
 }
 
 function controls(): void {
-  const gap = measure.taucView() !== null;
+  const own = measure.view();
   const photon = isPhoton(unit);
-  $("f-unit").hidden = !photon || gap;
-  $("l-norm").hidden = gap;
-  $("l-strip").hidden = !photon || gap;
-  if (photon) {
+  const units: XUnit[] = photon ? ["nm", "eV", "cm-1"] : isTime(unit) ? ["ns", "us", "ms"] : [];
+  $("f-unit").hidden = !units.length || (own?.ownUnit ?? false);
+  $("l-norm").hidden = own !== null;
+  $("l-strip").hidden = !photon || (own?.ownUnit ?? false);
+  if (units.length) {
     $("unit").replaceChildren(
-      ...(["nm", "eV", "cm-1"] as const).map((u) =>
+      ...units.map((u) =>
         segment(UNIT_NAME[u], u === unit, () => {
           const move = (v: number) => convertX(v, unit, u);
           if (range) range = [move(range[0]), move(range[1])].sort((a, b) => a - b) as [number, number];
@@ -341,9 +347,9 @@ function controls(): void {
       ),
     );
   }
-  $("l-jacobian").hidden = !shown().some((t) => t.kind === "emission" && t.xUnit !== unit);
+  $("l-jacobian").hidden = !photon || own !== null || !shown().some((t) => t.kind === "emission" && t.xUnit !== unit);
   select("norm").value = normalise;
-  $("l-at").hidden = normalise !== "at" || gap;
+  $("l-at").hidden = normalise !== "at" || own !== null;
   $("at-label").textContent = `Position (${UNIT_NAME[unit]})`;
 }
 
@@ -375,7 +381,7 @@ function readout(p: number, clientY?: number): void {
   const tip = $("tip");
   const head = document.createElement("b");
   const other = isPhoton(unit) ? ` (${unit === "eV" ? `${convertX(x, unit, "nm").toFixed(1)} nm` : `${convertX(x, unit, "eV").toFixed(3)} eV`})` : "";
-  head.textContent = `${unit === "eV" ? x.toFixed(3) : x.toFixed(1)} ${unit === "other" ? "" : unit === "raman" ? "cm\u207b\u00b9" : UNIT_NAME[unit]}${other}`;
+  head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) ? Number(x.toPrecision(4)) : x.toFixed(1)} ${unit === "other" ? "" : unit === "raman" ? "cm\u207b\u00b9" : UNIT_NAME[unit]}${other}`;
   const rows = drawn.slice(0, 12).flatMap((s) => {
     const v = valueAt(s, x);
     if (!Number.isFinite(v)) return [];
@@ -443,8 +449,8 @@ paper.addEventListener("pointercancel", () => {
 });
 paper.addEventListener("pointerleave", () => dragFrom === null && leave());
 paper.addEventListener("dblclick", () => {
-  const gap = measure.taucView();
-  range = gap && !range ? [gap.series[0].x[0], gap.series[0].x[gap.series[0].x.length - 1]] : undefined;
+  const own = measure.view();
+  range = own?.view && !range ? [own.series[0].x[0], own.series[0].x[own.series[0].x.length - 1]] : undefined;
   draw();
 });
 paper.addEventListener("keydown", (e) => {
@@ -507,7 +513,7 @@ saving("svg", () => download(new Blob([svg], { type: "image/svg+xml" }), "svg"))
 saving("csv", () => {
   const { series, options } = build();
   // the byte-order mark makes Excel read accents and superscripts correctly
-  download(new Blob(["\ufeff", toCsv(series, options.xLabel, options.yLabel)], { type: "text/csv" }), "csv");
+  download(new Blob(["\ufeff", toCsv(series, options.xLabel, options.yLabel, options.residuals)], { type: "text/csv" }), "csv");
 });
 saving("copy", async () => {
   await navigator.clipboard.write([new ClipboardItem({ "image/png": png(300) })]);
@@ -556,7 +562,7 @@ picker.addEventListener("change", async () => {
   await open(files);
 });
 $("example").addEventListener("click", () => {
-  add(example());
+  add([...example(), ...exampleDecay()]);
   input("strip").checked = true;
   update();
 });

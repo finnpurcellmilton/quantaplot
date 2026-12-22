@@ -2,49 +2,34 @@ import type { FigureLabel, Series } from "../core/figure";
 import { findFeatures } from "../core/peak";
 import type { Points } from "../core/process";
 import { canTauc, fitEdge, tauc, type Transition } from "../core/tauc";
-import type { Spectrum, XUnit } from "../core/types";
-import { convertX, isPhoton } from "../core/units";
+import type { XUnit } from "../core/types";
+import { convertX, family, isPhoton } from "../core/units";
 import { mainFeature, measureOn, peakReport, peakRows, plainReport, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, yieldReport, type Report, type Row } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
 import { valueAt } from "../core/process";
 import { exampleYield } from "../example";
 import { choice, el, rich, segment } from "./dom";
+import { gTool } from "./gfactor";
+import { lifetimeTool } from "./lifetime";
+import type { Host, Parts, ToolPanel, View } from "./panel";
 import type { Trace } from "./trace";
 
-export type Tool = "peaks" | "stokes" | "gap" | "yield";
+export type Tool = "peaks" | "stokes" | "gap" | "yield" | "g" | "life";
 
 const TOOLS: [Tool, string][] = [
   ["peaks", "Peaks"],
   ["stokes", "Stokes shift"],
   ["gap", "Band gap"],
   ["yield", "Quantum yield"],
+  ["g", "g-factor"],
+  ["life", "Lifetime"],
 ];
-
-/** What the panel needs from the page. */
-export interface Host {
-  /** Traces in the group on screen, hidden ones included. */
-  traces(): Trace[];
-  look(t: Trace): { color: string; dash: string };
-  /** Draw the figure again. */
-  redraw(): void;
-  /** A tool was opened or closed. */
-  opened(tool: Tool | null): void;
-  add(spectra: Spectrum[]): void;
-}
 
 interface Dilution {
   emission?: number;
   /** An absorption trace, or undefined for a typed value. */
   absorption?: number;
   typed: string;
-}
-
-export interface TaucView {
-  series: Series[];
-  yLabel: string;
-  range: [number, number] | null;
-  /** The part of the plot around the edge, to start with. */
-  view?: [number, number];
 }
 
 export function createMeasure(root: HTMLElement, host: Host) {
@@ -111,15 +96,17 @@ export function createMeasure(root: HTMLElement, host: Host) {
   function render(): void {
     const list = host.traces();
     named = named.filter((q) => list.some((t) => t.id === q.id));
-    root.hidden = !list.length || list.every((t) => t.xUnit === "ns");
+    root.hidden = !list.length;
     if (root.hidden) return;
-    const usable = TOOLS.filter(([t]) => t === "peaks" || photon().length > 0);
+    const time = list.some((t) => family(t.xUnit) === "ns");
+    const usable = TOOLS.filter(([t]) => (time ? t === "life" : t !== "life" && (t === "peaks" || photon().length > 0)));
     buttons.replaceChildren(...usable.map(([t, text]) => segment(text, t === tool, () => open(t))));
     form.replaceChildren();
     if (tool === "peaks") peaksForm();
     else if (tool === "stokes") stokesForm();
     else if (tool === "gap") gapForm();
     else if (tool === "yield") yieldForm();
+    else if (tool) own[tool].form();
     result();
   }
 
@@ -135,6 +122,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
     else if (tool === "stokes") stokesResult();
     else if (tool === "gap") gapResult();
     else if (tool === "yield") yieldResult();
+    else if (tool) own[tool].result();
   }
 
   const say = (text: string) => answer.append(el("p", { className: "small" }, text));
@@ -144,7 +132,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
     for (const v of r.results) {
       const value = el("dd", {}, el("b", {}, rich(v.value)));
       if (v.note) value.append(el("span", {}, rich(v.note)));
-      list.append(el("div", {}, el("dt", {}, v.name), value));
+      list.append(el("div", {}, el("dt", {}, rich(v.name)), value));
     }
     const copied = el("span", { className: "small" });
     copied.setAttribute("role", "status");
@@ -349,9 +337,9 @@ export function createMeasure(root: HTMLElement, host: Host) {
     show(`${t.name}, Tauc plot (${gap.transition}, allowed)`, r);
   }
 
-  /** The Tauc plot, when that tool is open. */
-  function taucView(): TaucView | null {
-    if (tool !== "gap" || !gapTraces().length) return null;
+  /** The Tauc plot. */
+  function taucView(): View | null {
+    if (!gapTraces().length) return null;
     const t = pick(gap.trace, gapTraces());
     const p = tauc(t, gap.transition);
     const range = gapRange(t);
@@ -364,7 +352,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
       if (edge.base) series.push({ label: "Baseline", color: "#6b7280", dash: "1 2", ...line(edge.base.range[0], edge.gap, edge.base.line.slope, edge.base.line.intercept) });
     }
     const view: [number, number] | undefined = edge && range ? [Math.max(p.x[0], edge.gap - 0.4), Math.min(p.x[p.x.length - 1], range[1] + Math.max(0.35, 0.5 * (range[1] - range[0])))] : undefined;
-    return { series, yLabel: TAUC_LABEL[gap.transition], range, view };
+    return { series, yLabel: TAUC_LABEL[gap.transition], range, view, ownUnit: true, hint: gap.drag === "fit" ? "Drag across the straight part of the edge to fit it. Double-click to see the whole plot." : undefined };
   }
 
   /* ---------- quantum yield ---------- */
@@ -471,19 +459,27 @@ export function createMeasure(root: HTMLElement, host: Host) {
     show(`Relative quantum yield of ${sample[0].emission.name}`, r);
   }
 
+  const parts: Parts = { host, form, answer, field, check, number, pick, options, say, show, again };
+  const own: Record<"g" | "life", ToolPanel> = { g: gTool(parts), life: lifetimeTool(parts) };
+  const other = () => (tool === "g" || tool === "life" ? own[tool] : null);
+
   return {
     render,
     labels,
-    taucView,
+    /** The plot that takes the figure's place while the tool is open, if it has one. */
+    view: () => (tool === "gap" ? taucView() : (other()?.view() ?? null)),
     tool: () => tool,
-    dragFits: () => tool === "gap" && gap.drag === "fit",
+    dragFits: () => (tool === "gap" ? gap.drag === "fit" : (other()?.dragFits() ?? false)),
     close: () => tool && open(tool),
     /** Fit a range that was dragged across the plot. */
     dragged(range: [number, number]): void {
+      if (other()) return other()!.dragged(range);
       gap.range = range;
       again();
     },
     reset(): void {
+      own.g.reset();
+      own.life.reset();
       named = [];
       gap.range = undefined;
       qy.sample = [{ typed: "" }];

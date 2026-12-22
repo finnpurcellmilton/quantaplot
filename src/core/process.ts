@@ -1,5 +1,5 @@
 import type { Kind, Spectrum, XUnit } from "./types";
-import { convertX, isPhoton, jacobian } from "./units";
+import { convertX, isPhoton, isTime, jacobian } from "./units";
 
 export interface Points {
   x: Float64Array;
@@ -11,6 +11,7 @@ export interface Points {
  * changes with the unit; absorbance at a wavelength is the same number whatever the axis.
  */
 export function toUnit(s: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, unit: XUnit, scaleEmission = true): Points {
+  if (s.xUnit !== unit && isTime(s.xUnit) && isTime(unit)) return { x: s.x.map((v) => convertX(v, s.xUnit, unit)), y: s.y };
   if (s.xUnit === unit || !isPhoton(s.xUnit) || !isPhoton(unit)) return { x: s.x, y: s.y };
   const flip = (s.xUnit === "nm") !== (unit === "nm");
   const xs: number[] = [];

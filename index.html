@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Quantaplot: plot spectra from the instrument's own files</title>
+    <meta name="description" content="Drop in absorption, emission, CD or decay files and get a journal-size figure. Runs in your browser; your files stay on your computer." />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/ui/style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <h1><img src="./icon.svg" alt="" width="26" height="26" />Quantaplot</h1>
+      <p>Your files stay on this computer.</p>
+      <nav><a href="https://github.com/finnpurcellmilton/quantaplot#readme">Help</a><a href="https://github.com/finnpurcellmilton/quantaplot/issues">Report a problem</a></nav>
+    </header>
+
+    <main>
+      <section class="traces" aria-labelledby="h-traces">
+        <h2 id="h-traces">Traces</h2>
+        <div class="row">
+          <button type="button" id="add" class="primary">Open files</button>
+          <button type="button" id="clear" class="quiet" hidden>Remove all</button>
+          <input type="file" id="file" multiple hidden />
+        </div>
+        <ul id="list"></ul>
+        <div id="problems" role="status" aria-live="polite"></div>
+      </section>
+
+      <section class="stage" aria-label="Figure">
+        <div id="tabs" class="segments" role="group" aria-label="Which traces to plot" hidden></div>
+        <div id="empty">
+          <h2>Drop spectra here</h2>
+          <p>Cary, JASCO, PerkinElmer, Shimadzu, Bruker, Thermo and Renishaw files, JCAMP-DX, or any text or CSV file with columns of numbers.</p>
+          <div class="row">
+            <button type="button" id="open2" class="primary">Open files</button>
+            <button type="button" id="example">Try an example</button>
+          </div>
+        </div>
+        <div id="paper" tabindex="0" role="application" aria-label="Figure. Arrow keys move the readout." hidden>
+          <div id="figure"></div>
+          <div id="cross" hidden></div>
+          <div id="band" hidden></div>
+          <div id="tip" hidden></div>
+        </div>
+        <p id="hint" hidden>Drag across the figure to zoom. Double-click to see everything.</p>
+        <p id="note" role="status" aria-live="polite" hidden></p>
+      </section>
+
+      <section class="settings" aria-labelledby="h-figure" id="settings" hidden>
+        <h2 id="h-figure">Figure</h2>
+
+        <fieldset id="f-unit">
+          <legend>Horizontal axis</legend>
+          <div class="segments" id="unit"></div>
+          <label class="check" id="l-jacobian"><input type="checkbox" id="jacobian" checked /> Rescale emission for energy</label>
+        </fieldset>
+        <div class="pair">
+          <label>From <input type="number" id="x0" step="any" /></label>
+          <label>To <input type="number" id="x1" step="any" /></label>
+        </div>
+
+        <label>Normalise
+          <select id="norm">
+            <option value="none">No, plot the values as measured</option>
+            <option value="max">To the highest point in view</option>
+            <option value="area">To the area in view</option>
+            <option value="at">At one position</option>
+          </select>
+        </label>
+        <label id="l-at" hidden><span id="at-label">Position</span> <input type="number" id="at" step="any" /></label>
+        <label class="check"><input type="checkbox" id="log" /> Logarithmic vertical axis</label>
+
+        <label>Size
+          <select id="size">
+            <option value="8.3">One column, 8.3 cm wide</option>
+            <option value="12">Column and a half, 12 cm wide</option>
+            <option value="17.1">Two columns, 17.1 cm wide</option>
+            <option value="24">Slide, 24 cm wide</option>
+          </select>
+        </label>
+        <label>Shape
+          <select id="ratio">
+            <option value="0.76">Standard</option>
+            <option value="1">Square</option>
+            <option value="0.55">Wide</option>
+          </select>
+        </label>
+        <div class="pair">
+          <label>Text (pt) <input type="number" id="font" min="5" max="36" step="0.5" /></label>
+          <label>Line (pt) <input type="number" id="line" min="0.25" max="6" step="0.25" /></label>
+        </div>
+        <label>Colours
+          <select id="colors">
+            <option value="distinct">Distinct, for different samples</option>
+            <option value="ordered">Light to dark, for a series</option>
+          </select>
+        </label>
+        <label>Key
+          <select id="legend">
+            <option value="auto">Where it hides nothing</option>
+            <option value="tr">Top right</option>
+            <option value="tl">Top left</option>
+            <option value="br">Bottom right</option>
+            <option value="bl">Bottom left</option>
+            <option value="out">Outside, on the right</option>
+            <option value="none">None</option>
+          </select>
+        </label>
+        <label class="check" id="l-strip"><input type="checkbox" id="strip" /> Show the visible colours along the axis</label>
+
+        <details>
+          <summary>Axis titles</summary>
+          <label>Horizontal <input type="text" id="xlabel" /></label>
+          <label>Vertical <input type="text" id="ylabel" /></label>
+          <p class="small">Write <code>CuInS_{2}</code> for a subscript and <code>cm^{-1}</code> for a superscript. This works in trace names too.</p>
+        </details>
+
+        <h2>Save</h2>
+        <div class="row">
+          <button type="button" id="png" class="primary">PNG</button>
+          <button type="button" id="svg">SVG</button>
+          <button type="button" id="csv">CSV data</button>
+        </div>
+        <label>PNG resolution
+          <select id="dpi">
+            <option value="300">300 dpi</option>
+            <option value="600" selected>600 dpi</option>
+            <option value="1200">1200 dpi</option>
+          </select>
+        </label>
+        <button type="button" id="copy" class="quiet">Copy the figure</button>
+        <p id="saved" class="small" role="status" aria-live="polite"></p>
+      </section>
+    </main>
+    <div id="drop" hidden><p>Drop to add these files</p></div>
+    <script type="module" src="/src/ui/main.ts"></script>
+  </body>
+</html>

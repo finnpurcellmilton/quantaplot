@@ -1,0 +1,319 @@
+import type { XUnit } from "./types";
+import { logTicks, ticks } from "./ticks";
+import { convertX, isPhoton } from "./units";
+import { wavelengthColor } from "./palette";
+
+export interface Series {
+  label: string;
+  color: string;
+  dash: string;
+  x: Float64Array;
+  y: Float64Array;
+}
+
+export type LegendPlace = "auto" | "tl" | "tr" | "bl" | "br" | "out" | "none";
+
+export interface FigureOptions {
+  widthCm: number;
+  heightCm: number;
+  fontPt: number;
+  linePt: number;
+  xLabel: string;
+  yLabel: string;
+  xUnit: XUnit;
+  /** Leave out to fit the data. */
+  xRange?: [number, number];
+  yRange?: [number, number];
+  xReverse: boolean;
+  yLog: boolean;
+  legend: LegendPlace;
+  /** A thin strip above the x axis in the colours of visible light. */
+  strip: boolean;
+  background: boolean;
+}
+
+/** Where the plot area is, in points, for the pointer layer on screen. */
+export interface Geometry {
+  width: number;
+  height: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  xRange: [number, number];
+  yRange: [number, number];
+  toX(px: number): number;
+  px(x: number): number;
+  py(y: number): number;
+}
+
+const PT_PER_CM = 72 / 2.54;
+const INK = "#191919";
+const FONT = "Arial, Helvetica, 'Liberation Sans', sans-serif";
+
+const esc = (s: string) =>
+  // XML forbids most control characters even when escaped, and file names can contain them.
+  s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const r2 = (v: number) => String(Math.round(v * 100) / 100);
+
+/** Width of text in Arial, in ems. Close enough to lay out margins without a browser. */
+export function textWidth(s: string): number {
+  let w = 0;
+  for (const c of plain(s)) {
+    if ("iljI|!.,:;'".includes(c)) w += 0.26;
+    else if (" ft()[]/\\-r".includes(c)) w += 0.32;
+    else if (c >= "0" && c <= "9") w += 0.556;
+    else if ("mMW@%".includes(c)) w += 0.86;
+    else if (c >= "A" && c <= "Z") w += 0.69;
+    else w += 0.54;
+  }
+  return w;
+}
+
+/** `CuInS_{2}` and `cm^{-1}` as sub- and superscripts. Bare underscores stay, as file names use them. */
+const MARKUP = /([_^])\{([^{}]*)\}/g;
+
+const plain = (s: string) => s.replace(MARKUP, "$2");
+
+function markup(s: string, size: number): string {
+  let out = "";
+  let last = 0;
+  for (const m of s.matchAll(MARKUP)) {
+    const shift = m[1] === "_" ? 0.22 : -0.36;
+    const inner = esc(m[2].replace(/-/g, "\u2212"));
+    out += esc(s.slice(last, m.index));
+    out += `<tspan dy="${r2(shift * size)}" font-size="${r2(size * 0.72)}">${inner}</tspan>`;
+    last = m.index + m[0].length;
+    // move the baseline back for what follows
+    if (last < s.length) out += `<tspan dy="${r2(-shift * size)}">\u200b</tspan>`;
+  }
+  return out + esc(s.slice(last));
+}
+
+const number = (v: number, decimals: number) => v.toFixed(decimals).replace("-", "\u2212");
+
+function tickText(v: number, decimals: number, step: number): string {
+  if (v !== 0 && (Math.abs(v) >= 1e5 || step < 1e-4)) {
+    const e = Math.floor(Math.log10(Math.abs(v)) + 1e-9);
+    const m = Number((v / 10 ** e).toPrecision(3));
+    return `${m === 1 ? "" : `${String(m).replace("-", "\u2212")}\u00d7`}10^{${e}}`;
+  }
+  return number(v, v === 0 ? 0 : decimals);
+}
+
+function extent(series: Series[], pick: "x" | "y", within?: [number, number], positive = false): [number, number] | null {
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const s of series) {
+    for (let i = 0; i < s.x.length; i++) {
+      if (within && (s.x[i] < within[0] || s.x[i] > within[1])) continue;
+      const v = s[pick][i];
+      if (positive && !(v > 0)) continue;
+      if (v < lo) lo = v;
+      if (v > hi) hi = v;
+    }
+  }
+  return lo <= hi ? [lo, hi] : null;
+}
+
+export function autoY(series: Series[], xRange: [number, number], log: boolean): [number, number] {
+  const e = extent(series, "y", xRange, log);
+  if (!e) return log ? [1, 10] : [0, 1];
+  if (log) return [e[0] * 0.8, Math.max(e[1] * 1.5, e[0] * 10)];
+  const [lo, hi] = e;
+  if (lo === hi) return lo === 0 ? [0, 1] : [Math.min(0, lo * 1.1), Math.max(0, hi * 1.1)];
+  const pad = (hi - Math.min(lo, 0)) * 0.06;
+  return [lo >= 0 ? 0 : lo - pad, hi <= 0 ? pad : hi + pad];
+}
+
+/**
+ * Draw a figure at its printed size. The same string is shown on screen and written to file,
+ * so what you see is what the journal gets. All lengths are in points.
+ */
+export function renderFigure(series: Series[], o: FigureOptions): { svg: string; geometry: Geometry } {
+  const W = o.widthCm * PT_PER_CM;
+  const H = o.heightCm * PT_PER_CM;
+  const f = o.fontPt;
+  const small = f * 0.92;
+
+  let xRange = o.xRange ?? extent(series, "x") ?? [0, 1];
+  if (xRange[0] === xRange[1]) xRange = [xRange[0] - 0.5, xRange[1] + 0.5];
+  let yRange = o.yRange ?? autoY(series, xRange, o.yLog);
+  if (o.yLog && !(yRange[0] > 0)) yRange = [Math.max(yRange[1], 1) / 1e4, Math.max(yRange[1], 1)];
+  if (yRange[0] === yRange[1]) yRange = [yRange[0] - 0.5, yRange[1] + 0.5];
+
+  const tick = f * 0.45;
+  const gap = f * 0.35;
+  const top = f * 0.8;
+  const bottom = H - (tick + gap + small + (o.xLabel ? gap * 1.2 + f * 1.15 : 0) + f * 0.3);
+
+  const yt = o.yLog ? { ...logTicks(yRange[0], yRange[1]), decimals: 0, step: 1 } : ticks(yRange[0], yRange[1], Math.max(2, (bottom - top) / (f * 3.2)));
+  const logText = (v: number) => (v >= 0.01 && v < 1e4 ? String(Number(v.toPrecision(3))) : `10^{${Math.round(Math.log10(v))}}`);
+  const yText = yt.major.map((v) => (o.yLog ? logText(v) : tickText(v, yt.decimals, yt.step)));
+  const yWidth = Math.max(0, ...yText.map(textWidth)) * small;
+  const left = f * 0.4 + (o.yLabel ? f * 1.5 : 0) + yWidth + gap + tick;
+  const key = series.length > 1 && o.legend !== "none" ? measureKey(series, small, W * 0.42) : null;
+  const right = W - f * 1.1 - (key && o.legend === "out" ? key.width + f * 0.3 : 0);
+
+  const xt = ticks(xRange[0], xRange[1], Math.max(2, (right - left) / (f * 4)));
+
+  const px = (x: number) => {
+    const t = (x - xRange[0]) / (xRange[1] - xRange[0]);
+    return left + (o.xReverse ? 1 - t : t) * (right - left);
+  };
+  const toX = (p: number) => {
+    const t = (p - left) / (right - left);
+    return xRange[0] + (o.xReverse ? 1 - t : t) * (xRange[1] - xRange[0]);
+  };
+  const ly = o.yLog ? Math.log10 : (v: number) => v;
+  const [y0, y1] = [ly(yRange[0]), ly(yRange[1])];
+  const py = (y: number) => bottom - ((ly(y) - y0) / (y1 - y0)) * (bottom - top);
+
+  if (key && o.legend === "auto") {
+    // A key must not hide data. Use a clear corner, or make room above, or go outside.
+    const corners = (["tr", "tl", "br", "bl"] as const).map((c) => ({ c, hits: covered(series, key, spot(c, key, { left, right, top, bottom, small }), px, py) }));
+    const clear = corners.find((k) => k.hits === 0);
+    if (clear) return renderFigure(series, { ...o, legend: clear.c });
+    const share = (key.height + small * 1.2) / (bottom - top);
+    if (!o.yRange && !o.yLog && share <= 0.3) {
+      return renderFigure(series, { ...o, legend: "tr", yRange: [yRange[0], yRange[0] + (yRange[1] - yRange[0]) / (1 - share)] });
+    }
+    return renderFigure(series, { ...o, legend: "out" });
+  }
+
+  const out: string[] = [];
+  out.push(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${r2(o.widthCm)}cm" height="${r2(o.heightCm)}cm" viewBox="0 0 ${r2(W)} ${r2(H)}" font-family="${FONT}" fill="${INK}">`,
+    `<title>${esc(plain(`${o.yLabel} against ${o.xLabel}: ${series.map((s) => s.label).join(", ")}`))}</title>`,
+  );
+  if (o.background) out.push(`<rect width="${r2(W)}" height="${r2(H)}" fill="#ffffff"/>`);
+  out.push(`<defs><clipPath id="plot"><rect x="${r2(left)}" y="${r2(top)}" width="${r2(right - left)}" height="${r2(bottom - top)}"/></clipPath>`);
+
+  // the strip of visible colours
+  let strip = "";
+  if (o.strip && isPhoton(o.xUnit)) {
+    const at = (nm: number) => px(convertX(nm, "nm", o.xUnit));
+    const [a, b] = [at(380), at(750)];
+    const [lo, hi] = [Math.min(a, b), Math.max(a, b)];
+    if (hi > left && lo < right) {
+      const stops: [number, string][] = [];
+      for (let nm = 380; nm <= 750; nm += 10) stops.push([(at(nm) - lo) / (hi - lo), wavelengthColor(nm)]);
+      stops.sort((p, q) => p[0] - q[0]);
+      out.push(
+        `<linearGradient id="visible" gradientUnits="userSpaceOnUse" x1="${r2(lo)}" x2="${r2(hi)}" y1="0" y2="0">`,
+        ...stops.map(([t, c]) => `<stop offset="${r2(t * 100)}%" stop-color="${c}"/>`),
+        `</linearGradient>`,
+      );
+      const h = f * 0.42;
+      strip = `<rect x="${r2(lo)}" y="${r2(bottom - h)}" width="${r2(hi - lo)}" height="${r2(h)}" fill="url(#visible)" clip-path="url(#plot)"/>`;
+    }
+  }
+  out.push(`</defs>`, strip);
+
+  // zero line, only when the data go through zero
+  if (!o.yLog && yRange[0] < 0 && yRange[1] > 0 && yRange[0] < -0.08 * yRange[1]) {
+    out.push(`<path d="M${r2(left)} ${r2(py(0))}H${r2(right)}" stroke="#b5b5b5" stroke-width="0.5" fill="none"/>`);
+  }
+
+  // traces
+  out.push(`<g clip-path="url(#plot)" fill="none" stroke-linejoin="round" stroke-linecap="round">`);
+  const pad = (xRange[1] - xRange[0]) * 0.02;
+  for (const s of series) {
+    let d = "";
+    let pen = false;
+    for (let i = 0; i < s.x.length; i++) {
+      const [x, y] = [s.x[i], s.y[i]];
+      // keep one point either side of the view so that lines run to the frame
+      const near = (s.x[i + 1] ?? x) >= xRange[0] - pad && (s.x[i - 1] ?? x) <= xRange[1] + pad;
+      if (!near || !Number.isFinite(y) || (o.yLog && y <= 0)) {
+        pen = false;
+        continue;
+      }
+      // far outside the frame some renderers overflow, so stop just beyond it
+      const cy = Math.min(Math.max(py(y), top - 1000), bottom + 1000);
+      d += `${pen ? "L" : "M"}${r2(px(x))} ${r2(cy)}`;
+      pen = true;
+    }
+    if (d) out.push(`<path d="${d}" stroke="${esc(s.color)}" stroke-width="${o.linePt}"${dashes(s.dash, o.linePt)}/>`);
+  }
+  out.push(`</g>`);
+
+  // frame and ticks
+  const lw = Math.max(0.5, f / 12);
+  let marks = "";
+  for (const v of xt.major) marks += `M${r2(px(v))} ${r2(bottom)}v${r2(tick)}`;
+  for (const v of xt.minor) marks += `M${r2(px(v))} ${r2(bottom)}v${r2(tick * 0.55)}`;
+  for (const v of yt.major) marks += `M${r2(left)} ${r2(py(v))}h${r2(-tick)}`;
+  for (const v of yt.minor) marks += `M${r2(left)} ${r2(py(v))}h${r2(-tick * 0.55)}`;
+  out.push(
+    `<path d="M${r2(left)} ${r2(top)}H${r2(right)}V${r2(bottom)}H${r2(left)}Z${marks}" fill="none" stroke="${INK}" stroke-width="${r2(lw)}"/>`,
+    `<g font-size="${r2(small)}">`,
+    ...xt.major.map((v) => `<text x="${r2(px(v))}" y="${r2(bottom + tick + gap + small * 0.76)}" text-anchor="middle">${markup(tickText(v, xt.decimals, xt.step), small)}</text>`),
+    ...yt.major.map((v, i) => `<text x="${r2(left - tick - gap)}" y="${r2(py(v) + small * 0.35)}" text-anchor="end">${markup(yText[i], small)}</text>`),
+    `</g>`,
+  );
+  if (o.xLabel) out.push(`<text x="${r2((left + right) / 2)}" y="${r2(H - f * 0.55)}" text-anchor="middle" font-size="${f}">${markup(o.xLabel, f)}</text>`);
+  if (o.yLabel) out.push(`<text transform="translate(${r2(f * 1.25)} ${r2((top + bottom) / 2)}) rotate(-90)" text-anchor="middle" font-size="${f}">${markup(o.yLabel, f)}</text>`);
+
+  if (key) {
+    const [x, y] = o.legend === "out" ? [right + f * 0.7, top] : spot(o.legend as Corner, key, { left, right, top, bottom, small });
+    out.push(drawKey(series, key, x, y, small, o.linePt));
+  }
+  out.push(`</svg>`);
+  return { svg: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py } };
+}
+
+type Corner = "tl" | "tr" | "bl" | "br";
+
+interface Key {
+  labels: string[];
+  /** Length of the line drawn beside each name. */
+  dash: number;
+  line: number;
+  width: number;
+  height: number;
+}
+
+/** Lay out the key, shortening names that would take more than `most` points. */
+function measureKey(series: Series[], size: number, most: number): Key {
+  const dash = size * 1.7;
+  const room = most - dash - size * 0.45;
+  const labels = series.map(({ label }) => {
+    if (textWidth(label) * size <= room) return label;
+    let s = plain(label);
+    while (s.length > 1 && textWidth(`${s}\u2026`) * size > room) s = s.slice(0, -1);
+    return `${s.trimEnd()}\u2026`;
+  });
+  const line = size * 1.3;
+  return { labels, dash, line, width: dash + size * 0.45 + Math.max(...labels.map(textWidth)) * size, height: series.length * line };
+}
+
+function spot(corner: Corner, key: Key, a: { left: number; right: number; top: number; bottom: number; small: number }): [number, number] {
+  const inset = a.small * 0.6;
+  return [corner[1] === "r" ? a.right - inset - key.width : a.left + inset, corner[0] === "t" ? a.top + inset : a.bottom - inset - key.height];
+}
+
+/** How many points of the data the key would cover. */
+function covered(series: Series[], key: Key, [x, y]: [number, number], px: (v: number) => number, py: (v: number) => number): number {
+  let n = 0;
+  for (const s of series) {
+    for (let i = 0; i < s.x.length; i++) {
+      const [p, q] = [px(s.x[i]), py(s.y[i])];
+      if (p > x - 3 && p < x + key.width + 3 && q > y - 3 && q < y + key.height + 3) n++;
+    }
+  }
+  return n;
+}
+
+function drawKey(series: Series[], key: Key, x: number, y: number, size: number, linePt: number): string {
+  const rows = series.map((s, i) => {
+    const mid = y + (i + 0.5) * key.line;
+    return (
+      `<path d="M${r2(x)} ${r2(mid)}h${r2(key.dash)}" stroke="${esc(s.color)}" stroke-width="${r2(Math.max(linePt, 1.2))}" fill="none"${dashes(s.dash, linePt)}/>` +
+      `<text x="${r2(x + key.dash + size * 0.45)}" y="${r2(mid + size * 0.35)}">${markup(key.labels[i], size)}</text>`
+    );
+  });
+  return `<g font-size="${r2(size)}">${rows.join("")}</g>`;
+}
+
+const dashes = (dash: string, linePt: number) => (dash ? ` stroke-dasharray="${dash.split(" ").map((v) => r2(Number(v) * linePt)).join(" ")}"` : "");

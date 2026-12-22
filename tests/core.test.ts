@@ -1,0 +1,131 @@
+import { describe, expect, it } from "vitest";
+import { renderFigure, type FigureOptions, type Series } from "../src/core/figure";
+import { setDpi } from "../src/core/png";
+import { area, normaliser, toUnit, valueAt } from "../src/core/process";
+import { ticks } from "../src/core/ticks";
+import type { Spectrum } from "../src/core/types";
+import { convertX } from "../src/core/units";
+import { example } from "../src/example";
+
+const spectrum = (kind: Spectrum["kind"], f: (nm: number) => number): Spectrum => {
+  const x = Float64Array.from({ length: 2001 }, (_, i) => 400 + i * 0.2);
+  return { name: "s", source: "s", kind, x, y: x.map(f), xUnit: "nm", yUnit: "", warnings: [] };
+};
+const gauss = (nm: number) => Math.exp(-(((nm - 600) / 30) ** 2));
+
+describe("units", () => {
+  it("converts between nm, eV and wavenumber", () => {
+    expect(convertX(500, "nm", "eV")).toBeCloseTo(2.479684, 6);
+    expect(convertX(500, "nm", "cm-1")).toBe(20000);
+    expect(convertX(convertX(633, "nm", "eV"), "eV", "nm")).toBeCloseTo(633, 9);
+    // 1 eV is 8065.544 cm⁻¹
+    expect(convertX(1, "eV", "cm-1")).toBeCloseTo(8065.544, 3);
+  });
+
+  it("keeps the area of an emission band when it is drawn against energy", () => {
+    const s = spectrum("emission", gauss);
+    for (const u of ["eV", "cm-1"] as const) expect(area(toUnit(s, u)) / area(s)).toBeCloseTo(1, 4);
+  });
+
+  it("moves an emission peak to lower energy but leaves absorbance values alone", () => {
+    const top = (p: { x: Float64Array; y: Float64Array }) => p.x[p.y.indexOf(Math.max(...p.y))];
+    const e600 = convertX(600, "nm", "eV");
+    expect(top(toUnit(spectrum("emission", gauss), "eV"))).toBeLessThan(e600 - 0.004);
+    expect(top(toUnit(spectrum("absorption", gauss), "eV"))).toBeCloseTo(e600, 6);
+  });
+});
+
+describe("normalising", () => {
+  const p = { x: Float64Array.of(1, 2, 3, 4), y: Float64Array.of(1, 4, 2, 8) };
+  it("uses only what is in view", () => {
+    expect(normaliser(p, "absorption", "max")).toBe(8);
+    expect(normaliser(p, "absorption", "max", [1, 3])).toBe(4);
+  });
+  it("interpolates", () => {
+    expect(valueAt(p, 1.5)).toBe(2.5);
+    expect(valueAt(p, 5)).toBeNaN();
+    expect(normaliser(p, "absorption", "at", undefined, 1.5)).toBe(2.5);
+    expect(area(p, [1.5, 2])).toBeCloseTo(1.625, 12);
+  });
+  it("uses the size of a negative CD band", () => {
+    expect(normaliser({ x: p.x, y: Float64Array.of(1, -9, 2, 3) }, "cd", "max")).toBe(9);
+  });
+  it("refuses to divide by nothing or turn a trace upside down", () => {
+    const low = { x: p.x, y: Float64Array.of(-1, -2, 0, -1) };
+    expect(normaliser(low, "absorption", "max")).toBeNull();
+    expect(normaliser(low, "absorption", "at", undefined, 2)).toBeNull();
+  });
+});
+
+it("chooses round ticks", () => {
+  expect(ticks(350, 800, 5)).toMatchObject({ major: [400, 500, 600, 700, 800], decimals: 0 });
+  expect(ticks(0, 1.06, 6)).toMatchObject({ major: [0, 0.2, 0.4, 0.6, 0.8, 1], decimals: 1 });
+  expect(ticks(0, 0.1, 4)).toMatchObject({ major: [0, 0.025, 0.05, 0.075, 0.1], decimals: 3 });
+});
+
+describe("the figure", () => {
+  const options: FigureOptions = {
+    widthCm: 8.3, heightCm: 6.3, fontPt: 8, linePt: 1, xLabel: "Wavelength (nm)", yLabel: "Absorbance", xUnit: "nm",
+    xReverse: false, yLog: false, legend: "auto", strip: false, background: true,
+  };
+  const series = (label: string, y: number[]): Series => ({ label, color: "#257de0", dash: "", x: Float64Array.from(y, (_, i) => i), y: Float64Array.from(y) });
+
+  it("has the printed size", () => {
+    expect(renderFigure([series("a", [1, 2])], options).svg).toMatch(/^<svg [^>]*width="8.3cm" height="6.3cm"/);
+  });
+
+  it("escapes names", () => {
+    const { svg } = renderFigure([series(`<script>"&'\u0000`, [1, 2]), series("b", [1, 2])], options);
+    expect(svg).not.toContain("<script");
+    expect(svg).not.toContain("\u0000");
+  });
+
+  it("sets subscripts and leaves underscores in file names", () => {
+    const { svg } = renderFigure([series("CuInS_{2}", [1, 2]), series("run_2_b", [1, 2])], options);
+    expect(svg).toMatch(/CuInS<tspan [^>]*>2<\/tspan>/);
+    expect(svg).toContain("run_2_b");
+  });
+
+  it("never writes a number that isn't one", () => {
+    const odd = [series("empty", []), series("flat", [3, 3, 3]), series("zero", [0, 0]), series("negative", [-5, -4]), series("gap", [1, NaN, 2])];
+    for (const s of odd) {
+      for (const yLog of [false, true]) expect(renderFigure([s], { ...options, yLog, strip: true }).svg).not.toMatch(/NaN|Infinity|undefined/);
+    }
+    expect(renderFigure([], options).svg).not.toMatch(/NaN|Infinity|undefined/);
+  });
+
+  it("never puts the key over the data", () => {
+    const wave = (n: number) => Array.from({ length: n }, (_, k) => series(`sample ${k}`, Array.from({ length: 200 }, (_, i) => Math.sin(i / 5 + k))));
+    const place = (n: number) => {
+      const { svg, geometry: g } = renderFigure(wave(n), options);
+      const at = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)">sample/g)].map((m) => [Number(m[1]), Number(m[2])]);
+      expect(at).toHaveLength(n);
+      return { at, g };
+    };
+    const few = place(2); // room is made above the data
+    for (const [, y] of few.at) expect(y).toBeLessThan(few.g.py(1));
+    const many = place(9); // too many for that, so outside
+    for (const [x] of many.at) expect(x).toBeGreaterThan(many.g.right);
+  });
+
+  it("maps the pointer back to the axis, also when reversed", () => {
+    for (const xReverse of [false, true]) {
+      const { geometry: g } = renderFigure([series("a", [1, 5, 2])], { ...options, xReverse });
+      expect(g.toX(g.px(1.25))).toBeCloseTo(1.25, 9);
+    }
+  });
+});
+
+it("the example has no gaps", () => {
+  for (const s of example()) expect(s.y.every(Number.isFinite)).toBe(true);
+});
+
+it("writes the resolution into a PNG once", () => {
+  const png = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+  const once = setDpi(png, 600);
+  const twice = setDpi(once, 300);
+  expect(once.length).toBe(png.length + 21);
+  expect(twice.length).toBe(once.length);
+  expect(new DataView(twice.buffer).getUint32(33 + 8)).toBe(11811);
+  expect([...once.subarray(33 + 21)]).toEqual([...png.subarray(33)]);
+});

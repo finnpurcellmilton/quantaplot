@@ -1,0 +1,39 @@
+import type { Kind } from "./types";
+import type { Normalise } from "./process";
+
+export const KIND_NAME: Record<Kind, string> = {
+  absorption: "Absorption",
+  emission: "Emission",
+  excitation: "Excitation",
+  cd: "CD",
+  ht: "HT voltage",
+  g: "g-value",
+  transmittance: "Transmittance",
+  reflectance: "Reflectance",
+  decay: "Decay",
+  other: "Other",
+};
+
+const Y_LABEL: Record<Kind, [plain: string, normalised: string]> = {
+  absorption: ["Absorbance", "Normalised absorbance"],
+  emission: ["PL intensity (a.u.)", "Normalised PL intensity"],
+  excitation: ["PL intensity (a.u.)", "Normalised PL intensity"],
+  cd: ["CD (mdeg)", "Normalised CD"],
+  ht: ["HT voltage (V)", "Normalised HT voltage"],
+  g: ["g-factor", "Normalised g-factor"],
+  transmittance: ["Transmittance", "Normalised transmittance"],
+  reflectance: ["Reflectance", "Normalised reflectance"],
+  decay: ["Counts", "Normalised counts"],
+  other: ["Intensity (a.u.)", "Normalised intensity"],
+};
+
+/** Do these traces measure different things, so that raw values cannot share one axis? */
+export function mixed(kinds: Kind[]): boolean {
+  return new Set(kinds.map((k) => Y_LABEL[k][0])).size > 1;
+}
+
+export function yLabel(kinds: Kind[], mode: Normalise): string {
+  if (kinds.length === 0) return "";
+  if (mixed(kinds)) return mode === "none" ? "Signal (mixed units)" : "Normalised intensity";
+  return Y_LABEL[kinds[0]][mode === "none" ? 0 : 1];
+}

@@ -1,0 +1,39 @@
+/** What a trace measures. It decides the axis label and whether intensities are rescaled in energy. */
+export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "other";
+
+/** Units an x axis can be stored or shown in. */
+export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "other";
+
+/** One trace as read from a file. `x` always ascends and holds only finite values. */
+export interface Spectrum {
+  name: string;
+  /** The file it came from. */
+  source: string;
+  kind: Kind;
+  x: Float64Array;
+  y: Float64Array;
+  xUnit: XUnit;
+  yUnit: string;
+  /** The file did not say what the x unit is, so the reader guessed from the range. */
+  xUnitGuessed?: boolean;
+  /** Secondary channels (detector voltage, baselines) start hidden. */
+  hidden?: boolean;
+  /** Things the user should know about this trace. */
+  warnings: string[];
+}
+
+export class ReadError extends Error {
+  override name = "ReadError";
+}
+
+/** Drop non-finite points and put x in ascending order. */
+export function tidy(x: ArrayLike<number>, y: ArrayLike<number>): { x: Float64Array; y: Float64Array } {
+  const keep: number[] = [];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    if (Number.isFinite(x[i]) && Number.isFinite(y[i])) keep.push(i);
+  }
+  let sorted = true;
+  for (let k = 1; k < keep.length && sorted; k++) sorted = x[keep[k]] >= x[keep[k - 1]];
+  if (!sorted) keep.sort((a, b) => x[a] - x[b]);
+  return { x: Float64Array.from(keep, (i) => x[i]), y: Float64Array.from(keep, (i) => y[i]) };
+}

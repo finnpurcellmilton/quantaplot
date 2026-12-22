@@ -1,7 +1,10 @@
 import type { CanvasEditor, Molecule } from "openchemlib";
 import type { Box, FigureDrawing, Geometry } from "../core/figure";
 import { drawStructure, type Structure } from "../core/structure";
+import type { StoredStructure } from "../core/work";
+import { readChemDraw, type Drawing } from "../readers/chemdraw";
 import { loadChemistry, looksLikeMolfile, parseMolecule, toStructure, withoutWavy } from "../readers/molecule";
+import { chooseMolecules } from "./choose";
 import { choice, el, rich } from "./dom";
 import { KNOWN } from "./known";
 
@@ -211,8 +214,8 @@ export function createStructures(host: StructuresHost) {
     const name = el("input", { type: "text", value: old?.name ?? "" });
     const done = el("button", { type: "submit", className: "primary", disabled: true }, old ? "Update the figure" : "Put it on the figure");
     const read = el("button", { type: "button" }, "Show it");
-    const browse = el("button", { type: "button", className: "quiet" }, "Open a .mol file");
-    const file = el("input", { type: "file", accept: ".mol,.sdf,.mdl,.smi", hidden: true });
+    const browse = el("button", { type: "button", className: "quiet" }, "Open a ChemDraw or .mol file");
+    const file = el("input", { type: "file", accept: ".cdx,.cdxml,.mol,.sdf,.mdl,.smi", hidden: true });
     browse.onclick = () => file.click();
     const known = choice([["", "Choose\u2026"]], "", "A molecule to start from", (v) => {
       const [g, i] = v.split(".").map(Number);
@@ -257,8 +260,22 @@ export function createStructures(host: StructuresHost) {
     file.onchange = async () => {
       const f = file.files?.[0];
       if (!f) return;
-      if (!name.value) name.value = f.name.replace(/\.[^.]+$/, "");
-      sketch(await f.text());
+      const bare = f.name.replace(/\.[^.]+$/, "");
+      if (!/\.cdx(ml)?$/i.test(f.name)) {
+        if (!name.value) name.value = bare;
+        return sketch(await f.text());
+      }
+      try {
+        const { molecules, warnings } = readChemDraw(new Uint8Array(await f.arrayBuffer()));
+        const tools = await loadChemistry();
+        const [i] = molecules.length === 1 ? [0] : await chooseMolecules(f.name, molecules.map((m) => ({ ...m, structure: toStructure(tools, parseMolecule(tools, m.molfile)) })), true);
+        if (i === undefined) return;
+        if (!name.value) name.value = molecules[i].name || (molecules.length === 1 ? bare : "");
+        sketch(molecules[i].molfile);
+        if (warnings.length) say.textContent = warnings.join(" ");
+      } catch (e) {
+        say.textContent = (e as Error).message;
+      }
     };
     let ocl: Awaited<ReturnType<typeof loadChemistry>>;
     try {
@@ -314,14 +331,29 @@ export function createStructures(host: StructuresHost) {
     /** Names as they are written inside a sentence. */
     names: () => items.map((m) => (LISTED.has(m.name) ? m.name.replace(/[A-Z](?=[a-z]{2})/, (c) => c.toLowerCase()) : m.name)),
     count: () => items.length,
-    /** Add a structure from a file dropped on the page. Returns something worth telling the user. */
-    async read(text: string, name: string): Promise<string | undefined> {
+    /** Add a structure from a file dropped on the page. Returns what the user should know. */
+    async read(text: string, name: string): Promise<string[]> {
       const ocl = await loadChemistry();
       put(toStructure(ocl, parseMolecule(ocl, text)), name);
-      return looksLikeMolfile(text) && withoutWavy(text).count ? WAVY : undefined;
+      return looksLikeMolfile(text) && withoutWavy(text).count ? [WAVY] : [];
+    },
+    /** The same for a ChemDraw file, which can hold several. Returns null when the user takes none. */
+    async drawing(d: Drawing, file: string): Promise<string[] | null> {
+      const ocl = await loadChemistry();
+      const all = d.molecules.map((m) => ({ ...m, structure: toStructure(ocl, parseMolecule(ocl, m.molfile)) }));
+      const some = all.length === 1 ? [0] : await chooseMolecules(file, all, false);
+      for (const i of some) put(all[i].structure, all[i].name || (all.length === 1 ? file.replace(/\.[^.]+$/, "") : ""));
+      return some.length ? [...d.warnings, ...(some.some((i) => withoutWavy(all[i].molfile).count) ? [WAVY] : [])] : null;
     },
     reset(): void {
       items = [];
+    },
+    save: (): StoredStructure[] => items.map(({ name, named, structure, size, at }) => ({ name, named, molfile: structure.molfile, size, at: { ...at } })),
+    async load(saved: StoredStructure[]): Promise<void> {
+      items = [];
+      if (!saved.length) return;
+      const ocl = await loadChemistry();
+      items = saved.map(({ molfile, ...rest }) => ({ ...rest, id: nextId++, structure: toStructure(ocl, parseMolecule(ocl, molfile)) }));
     },
   };
 }

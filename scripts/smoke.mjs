@@ -4,6 +4,7 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
+import { cdx, opj, xlsx } from "../tests/make.ts";
 
 const [folder, pictures = "samples"] = process.argv.slice(2);
 mkdirSync(pictures, { recursive: true });
@@ -25,6 +26,151 @@ async function open() {
   page.on("request", (r) => /^https?:/.test(r.url()) && !r.url().startsWith("http://localhost:4179/") && outside.push(r.url()));
   await page.goto("http://localhost:4179/");
   return page;
+}
+
+/** Projects, workbooks and ChemDraw files, and work that is saved and opened again. */
+async function saving() {
+  let page = await open();
+  const wave = Array.from({ length: 121 }, (_, i) => 400 + 2.5 * i);
+  const band = (at) => wave.map((x) => 1000 * Math.exp(-(((x - at) / 25) ** 2)));
+  const column = (name, label, role, cells) => ({ name, label, role, cells });
+  const sheet = (book, title, ...at) => ({ book, title, columns: [column("A", "Wavelength\r\nnm\r\n", "X", wave), ...at.map((v, i) => column("BCDEFGHIJ"[i], `PL\r\n\r\ndot ${v}`, "Y", band(v)))] });
+  const project = opj([sheet("Book1", "Sizes", 470, 520, 570, 610), sheet("Book2", "Others", 450, 455, 460, 465, 475, 480)], [{ name: "Fig1", yTitle: "PL", legend: "\\l(1) small\r\n\\l(2) large", curves: [{ y: 2, x: 1 }, { y: 5, x: 1 }] }]);
+  const give = (name, bytes) => page.setInputFiles("#file", { name, mimeType: "", buffer: Buffer.from(bytes) });
+  const names = () => page.locator("#list .name").evaluateAll((l) => l.map((i) => i.value));
+
+  await give("dots.opj", project);
+  await page.waitForSelector("#choose[open]");
+  check("an Origin project offers its graphs and sheets", (await page.locator("#choose option").allInnerTexts()).join("|") === "Fig1: PL (2)|Sizes (4)|Others (6)", (await page.locator("#choose option").allInnerTexts()).join("|"));
+  await page.fill("#choose input[type=search]", "dot 57");
+  check("searching finds a sample in its sheet", (await page.locator("#choose li").count()) === 1 && (await page.locator("#choose h3").innerText()) === "Sizes");
+  await page.fill("#choose input[type=search]", "");
+  await page.locator("#choose select").selectOption({ index: 0 });
+  await page.locator("#choose .offers .head input").check();
+  await page.screenshot({ path: join(pictures, "choose.png") });
+  await page.click("#choose button[type=submit]");
+  await page.waitForSelector("#figure svg");
+  check("the chosen graph is plotted with the names in its legend", (await names()).join() === "small,large", (await names()).join());
+  await give("dots.opj", project);
+  await page.waitForSelector("#choose[open]");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector("#problems .small"));
+  check("closing the window adds nothing", (await names()).length === 2);
+
+  const node = (id, x, y, element) => ({ id, x, y, element });
+  const chain = (id) => ({ nodes: [node(id, 0, 0), node(id + 1, 12, 7), node(id + 2, 24, 0, 8)], bonds: [{ a: id, b: id + 1 }, { a: id + 1, b: id + 2 }] });
+  await give("two.cdx", cdx([chain(10), chain(20)]));
+  await page.waitForSelector("#choose[open]");
+  await page.locator("#choose .molecule").nth(1).click();
+  await page.screenshot({ path: join(pictures, "molecules.png") });
+  await page.click("#choose button[type=submit]");
+  await page.waitForSelector(".mol");
+  check("one molecule of a ChemDraw file goes on the figure", (await page.locator(".mol").count()) === 1 && (await page.locator("#molecules").innerText()).replace(/\s/g, "").includes("C2H6O"));
+
+  const paste = (text) =>
+    page.evaluate((t) => {
+      const d = new DataTransfer();
+      d.setData("text/plain", t);
+      document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+    }, text);
+  await paste(["nm\tpasted\tcopied", ...wave.map((x, i) => [x, band(500)[i], band(540)[i]].join("\t"))].join("\r\n"));
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 4);
+  check("cells pasted from a spreadsheet are plotted", (await names()).slice(2).join() === "pasted,copied");
+  await give("book.xlsx", xlsx([["Wavelength (nm)", "abs of dots"], ...wave.map((x, i) => [x, band(440)[i] / 1000])]));
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 5);
+  check("a small workbook is plotted without a question", (await names())[4] === "abs of dots");
+
+  const counts = Array.from({ length: 500 }, (_, i) => (i < 40 ? 3 : Math.round(8000 * Math.exp(-(i - 40) / 80) + 5)) + (i % 3));
+  await give("decay.csv", Buffer.from(`time (ns),counts\n${counts.map((c, i) => `${(i * 0.1).toFixed(1)},${c}`).join("\n")}`));
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 6);
+  await page.click('#tabs button:text-is("Spectra")');
+
+  // set as much as there is to set
+  await page.selectOption("#norm", "area");
+  await page.click('#unit button:text-is("eV")');
+  await page.locator("#list .name").first().fill("CuInS_{2}, small");
+  await page.locator("#list input[type=color]").nth(1).fill("#aa3377");
+  await page.locator("#list input[type=checkbox]").nth(3).uncheck();
+  await page.locator("#molecules .name").fill("ethanol");
+  await page.selectOption("#legend", "tl");
+  await page.click("#settings summary");
+  await page.fill("#ylabel", "Signal^{2}");
+  await page.click('#tools button:text-is("Peaks")');
+  await page.locator("#measure table input[type=checkbox]").first().check();
+  await page.click("#keep-measurement");
+  await page.click('#tools button:text-is("Stokes shift")');
+  await page.click("#keep-measurement");
+  await page.click("#writeup summary");
+  await page.locator("#writeup .fields input").first().fill("CuInS2 dots");
+  await page.locator("#writeup .text").first().click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" Typed by hand.");
+
+  const state = () =>
+    page.evaluate(() => ({
+      figure: document.querySelector("#figure svg").outerHTML,
+      list: [...document.querySelectorAll("#list li")].map((l) => [...l.querySelectorAll("input, select")].map((c) => (c.type === "checkbox" ? c.checked : c.value))),
+      settings: [...document.querySelectorAll("#settings input, #settings select, #molecules input")].map((c) => (c.type === "checkbox" ? c.checked : c.value)),
+      measure: document.querySelector("#measure").innerText,
+      text: [...document.querySelectorAll("#writeup .text, #writeup ol")].map((t) => t.innerText),
+      handles: [...document.querySelectorAll(".mol")].map((m) => m.getAttribute("style")),
+      tabs: document.querySelector("#tabs").innerText,
+    }));
+  const alike = (a, b) => Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+  const asks = () => page.evaluate(() => !dispatchEvent(new Event("beforeunload", { cancelable: true })));
+  const keep = async (press) => {
+    const [d] = await Promise.all([page.waitForEvent("download"), press()]);
+    return { name: d.suggestedFilename(), bytes: readFileSync(await d.path()) };
+  };
+  const settled = () => page.evaluate(() => new Promise((r) => setTimeout(r, 150)));
+
+  check("leaving with unsaved work gets a warning", await asks());
+  const before = await state();
+  const saved = await keep(() => page.click("#work"));
+  check("the work is saved", saved.name === "work.quantaplot" && saved.bytes.length > 10_000, `${saved.name}, ${saved.bytes.length} bytes`);
+  check("and then leaving gets none", !(await asks()));
+
+  await page.click("#clear");
+  check("everything can be removed", (await names()).length === 0);
+  await page.click("#problems .undo");
+  await page.waitForSelector(".mol");
+  await settled();
+  check("and brought back", alike(before, await state()).length === 0, alike(before, await state()).join());
+
+  const errorsBefore = errors.length;
+  await page.close();
+  page = await open();
+  await give("mine.quantaplot", saved.bytes);
+  await page.waitForSelector(".mol");
+  await settled();
+  const after = await state();
+  check("saved work opens again exactly as it was", alike(before, after).length === 0, alike(before, after).join());
+  check("with nothing to warn about", !(await asks()) && errors.length === errorsBefore);
+  await page.screenshot({ path: join(pictures, "reopened.png"), fullPage: true });
+
+  // a tool that has the figure to itself, in another group
+  await page.click('#tabs button:text-is("Decays")');
+  await page.click('#tools button:text-is("Lifetime")');
+  await page.waitForSelector("#models");
+  await page.locator("#models input").nth(1).check();
+  const fitted = await state();
+  const again = await keep(() => page.keyboard.press("Control+s"));
+  check("Ctrl+S saves under the same name", again.name === "mine.quantaplot", again.name);
+  await page.close();
+  page = await open();
+  await give("mine.quantaplot", again.bytes);
+  await page.waitForSelector("#models");
+  await settled();
+  check("so does work with a fit on screen", alike(fitted, await state()).length === 0, alike(fitted, await state()).join());
+  await page.click('#tools button:text-is("Lifetime")');
+  await page.click('#tabs button:text-is("Spectra")');
+  await settled();
+  const back = await state();
+  check("and the figure behind it is still there", back.list.length === before.list.length && back.text.join().includes("Typed by hand."));
+  await give("broken.quantaplot", saved.bytes.subarray(0, 5000));
+  await page.waitForSelector("#problems .warn");
+  check("damaged work changes nothing", (await page.locator("#problems").innerText()).includes("damaged") && (await names()).length === before.list.length);
+  await page.close();
 }
 
 /** Structures, the caption and methods, and Word. */
@@ -357,7 +503,7 @@ async function plotting() {
 }
 
 try {
-  await Promise.all([plotting(), writing(), infrared()]);
+  await Promise.all([plotting(), writing(), infrared(), saving()]);
   check("nothing is loaded from other sites", outside.length === 0, outside.join(" "));
   check("no errors in the console", errors.length === 0, errors.join(" | "));
 } finally {

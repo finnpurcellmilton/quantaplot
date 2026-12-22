@@ -83,20 +83,42 @@ code { font-size: .92em; }
 .mol { position: absolute; border-radius: 3px; cursor: move; touch-action: none; }
 .mol:hover { outline: 1px dashed #257de0; outline-offset: 3px; }
 .mol:focus-visible { outline: 2px solid #257de0; outline-offset: 3px; }
-#draw { width: min(100% - 2rem, 50rem); max-height: calc(100% - 2rem); padding: 1.2rem 1.4rem; border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); color: var(--ink); }
-#draw::backdrop { background: rgb(20 33 58 / .5); }
-#draw form { display: grid; gap: .7rem; }
-#draw h2, #draw p { margin: 0; }
+dialog { max-height: calc(100% - 2rem); padding: 1.2rem 1.4rem; border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); color: var(--ink); }
+dialog::backdrop { background: rgb(20 33 58 / .5); }
+dialog form { display: grid; gap: .7rem; }
+dialog h2, dialog p { margin: 0; overflow-wrap: anywhere; }
+dialog .end { justify-content: flex-end; }
+#draw { width: min(100% - 2rem, 50rem); }
 #draw .from { display: flex; flex-wrap: wrap; gap: .5rem .8rem; align-items: end; }
 #draw .from label:first-child { flex: 1 1 14rem; }
 #draw .line { min-height: 1.3rem; } /* so that nothing moves under the pointer when a line fills */
 #draw .sketch { height: min(26rem, 48vh); border: 1px solid var(--edge); border-radius: 6px; overflow: hidden; background: #fff; color: #17202e; }
 #draw .sketch p { padding: 1rem; color: #566175; }
-#draw .end { justify-content: flex-end; align-items: end; }
+#draw .end { align-items: end; }
+#choose { width: min(100% - 2rem, 60rem); }
+.choice { display: grid; grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); gap: 1.2rem; height: min(34rem, 100vh - 13rem); }
+.places, .offers { display: flex; flex-direction: column; gap: .6rem; min-height: 0; }
+.places select { flex: 1; min-height: 6rem; padding: .3rem; }
+.places optgroup { padding-top: .3rem; }
+.places option { padding: .25rem .4rem; overflow: hidden; text-overflow: ellipsis; }
+.offers h3 { margin: 0; font-size: 1rem; font-weight: 650; overflow-wrap: anywhere; }
+.offers .head { justify-content: space-between; flex-wrap: nowrap; }
+.offers ul { flex: 1; min-height: 5rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; border-block: 1px solid var(--edge); }
+.offers li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; padding: .3rem .4rem; }
+.offers li:hover { background: var(--bg); }
+.offers li .check { flex: 1 1 14rem; overflow-wrap: anywhere; }
+.offers li .small { margin: 0; }
+.preview svg { display: block; width: 100%; height: 8.5rem; border-radius: 6px; background: #fff; border: 1px solid var(--edge); }
+.molecules { display: grid; grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr)); gap: .8rem; max-height: calc(100vh - 14rem); overflow-y: auto; }
+.molecule { display: flex; flex-direction: column; justify-content: space-between; gap: .5rem; padding: .7rem; border: 1px solid var(--edge); border-radius: 8px; cursor: pointer; }
+.molecule:has(:checked) { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.molecule .picture { flex: 1; display: grid; place-items: center; padding: .4rem; border-radius: 4px; background: #fff; }
+.molecule svg { max-width: 100%; height: auto; max-height: 11rem; }
 #draw .end label { flex: 1 1 12rem; }
 .warn { margin: .4rem 0 0; padding: .5rem .65rem; background: var(--warn-bg); border: 1px solid var(--warn-edge); border-radius: 6px; font-size: .87rem; }
 #problems > p { display: flex; gap: .5rem; align-items: start; justify-content: space-between; overflow-wrap: anywhere; }
 #problems button { padding: 0 .3rem; border: 0; background: none; }
+#problems .undo { padding: 0; color: var(--accent); text-decoration: underline; }
 
 .stage { display: flex; flex-direction: column; align-items: center; gap: .8rem; padding: 1.5rem; }
 #tabs { width: min(100%, 20rem); }
@@ -176,5 +198,8 @@ mark.filled { background: none; padding: 0; }
   .top { flex-wrap: wrap; gap: .3rem 1rem; }
   #empty { margin-top: 0; padding: 2rem 1rem; }
   #tools { flex-wrap: wrap; }
+  .choice { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .places select { flex: none; height: 9rem; }
+  .offers ul { max-height: 14rem; }
   .dilution { grid-template-columns: minmax(0, 1fr); gap: .5rem; padding-top: .6rem; border-top: 1px solid var(--edge); }
 }

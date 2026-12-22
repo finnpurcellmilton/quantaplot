@@ -4,7 +4,7 @@ import { caption, fill, GAPS, methods, type About, type Shown } from "../core/wr
 import type { Written } from "../core/working";
 import { version } from "../../package.json";
 import { el } from "./dom";
-import type { Trace } from "./trace";
+import type { Trace } from "../core/trace";
 
 export interface WriteupHost {
   shown(): Shown;
@@ -123,7 +123,7 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
     // the numbers in edited text belong to the list as it was
     if (!edited.has("methods")) {
       sources = m.sources;
-      references.replaceChildren(...sources.map((s) => el("li", {}, `${s.text}. `, el("a", { href: s.url, target: "_blank", rel: "noreferrer" }, s.url))));
+      cite();
     }
     for (const [key] of FIELDS) {
       labels[key].hidden = !root.querySelector(`[data-gap="${key}"]`);
@@ -132,6 +132,8 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
     fields.hidden = FIELDS.every(([key]) => labels[key].hidden);
     status.textContent = "";
   }
+
+  const cite = () => references.replaceChildren(...sources.map((s) => el("li", {}, `${s.text}. `, el("a", { href: s.url, target: "_blank", rel: "noreferrer" }, s.url))));
 
   /** Read a part back as it stands on the page, with the user's changes. */
   function read(name: Part): Run[][] {
@@ -196,11 +198,60 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
       report("Saved figure.docx to your downloads.", p);
     });
 
+  /* ---------- saved work ---------- */
+
+  /** A piece of text that was changed by hand. `gap` names the field that fills it, or is empty. */
+  interface Piece {
+    text: string;
+    script?: "sub" | "super";
+    gap?: string;
+    filled?: boolean;
+  }
+
+  function pieces(name: Part): Piece[][] {
+    const own = (n: Node): Piece[] => {
+      if (n instanceof HTMLElement && n.tagName === "MARK") return [{ text: n.textContent, gap: n.dataset.gap ?? "", filled: n.className === "filled" }];
+      if (n instanceof HTMLElement && (n.tagName === "SUB" || n.tagName === "SUP")) return [{ text: n.textContent, script: n.tagName === "SUB" ? "sub" : "super" }];
+      if (n instanceof HTMLBRElement) return [{ text: "\n" }];
+      return n instanceof Text ? [{ text: n.data }] : [...n.childNodes].flatMap(own);
+    };
+    return [...parts[name].text.childNodes].map(own).filter((p) => p.length);
+  }
+
+  const written = ({ text, script, gap, filled }: Piece): Node | string => {
+    if (script) return el(script === "sub" ? "sub" : "sup", {}, String(text));
+    if (gap === undefined) return String(text);
+    const m = el("mark", { className: filled ? "filled" : "" }, String(text));
+    if (Object.hasOwn(GAPS, gap)) m.dataset.gap = gap;
+    return m;
+  };
+
+  const reset = () => {
+    edited.clear();
+    for (const p of Object.values(parts)) p.again.hidden = true;
+  };
+
   return {
     render,
-    reset(): void {
-      edited.clear();
-      for (const p of Object.values(parts)) p.again.hidden = true;
+    reset,
+    save: () => ({ open: root.open, about, edited: Object.fromEntries([...edited].map((name) => [name, pieces(name)])), sources: edited.has("methods") ? sources : undefined }),
+    load(saved: unknown): void {
+      reset();
+      const s = (saved ?? {}) as { open?: unknown; about?: Record<string, unknown>; edited?: Record<string, Piece[][]>; sources?: Source[] };
+      for (const [key] of FIELDS) {
+        const v = s.about?.[key];
+        labels[key].querySelector("input")!.value = about[key] = typeof v === "string" ? v : "";
+      }
+      for (const name of Object.keys(parts) as Part[]) {
+        const text = s.edited?.[name];
+        if (!text) continue;
+        edited.add(name);
+        parts[name].again.hidden = false;
+        parts[name].text.replaceChildren(...text.map((p) => el("p", {}, ...p.map(written))));
+      }
+      if (edited.has("methods")) sources = (s.sources ?? []).filter((q) => /^https:\/\//.test(q.url));
+      cite();
+      root.open = s.open === true;
     },
   };
 }

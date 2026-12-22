@@ -2,7 +2,7 @@ import type { Series } from "../core/figure";
 import type { Points } from "../core/process";
 import type { Spectrum, XUnit } from "../core/types";
 import type { Report } from "../core/working";
-import type { Trace } from "./trace";
+import type { Trace } from "../core/trace";
 
 /** What the measuring panel needs from the page. */
 export interface Host {
@@ -20,6 +20,10 @@ export interface Host {
   add(spectra: Spectrum[]): void;
   /** The horizontal unit of the figure. */
   unit(): XUnit;
+  /** Which kind of traces is on screen: spectra, decays and so on. */
+  group(): string;
+  /** Do something as if this kind of traces were on screen. */
+  within(group: string, work: () => void): void;
 }
 
 /** A plot that takes the figure's place while a tool is open. */
@@ -46,6 +50,8 @@ export interface Remember {
   key: string;
   traces: Trace[];
   again(): Report | null;
+  /** How it was made, to make it again from saved work. */
+  made?: { tool: string; group: string; state: unknown };
 }
 
 /** Parts of the panel that every tool uses. */
@@ -74,4 +80,15 @@ export interface ToolPanel {
   /** A range was dragged across the plot, in the unit of the figure. */
   dragged(range: [number, number]): void;
   reset(): void;
+  /** Its settings, for saving. Given the traces of a measurement, the choices of the program are written out too. */
+  state(of?: Trace[]): object;
+  load(saved: unknown): void;
+}
+
+/** Take saved settings over, except for any that don't look like the ones they replace. */
+export function taken<T extends object>(own: T, saved: unknown): T {
+  if (typeof saved !== "object" || saved === null) return own;
+  const given = saved as Record<string, unknown>;
+  const fits = (mine: unknown, v: unknown) => (mine === undefined ? v === null || typeof v === "number" || (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite)) : typeof mine === typeof v && Array.isArray(mine) === Array.isArray(v) && v !== null);
+  return Object.assign(own, Object.fromEntries(Object.entries(own).flatMap(([k, mine]) => (Object.hasOwn(given, k) && fits(mine, given[k]) ? [[k, given[k]]] : []))));
 }

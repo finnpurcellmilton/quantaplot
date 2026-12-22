@@ -16,6 +16,9 @@ export interface Spectrum {
   yUnit: string;
   /** The file did not say what the x unit is, so the reader guessed from the range. */
   xUnitGuessed?: boolean;
+  /** What the file calls the axes, for quantities that this program has no name for. */
+  xTitle?: string;
+  yTitle?: string;
   /** Secondary channels (detector voltage, baselines) start hidden. */
   hidden?: boolean;
   /** How it was recorded, as far as the file says. */

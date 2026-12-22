@@ -12,8 +12,8 @@ import { exampleYield } from "../example";
 import { choice, el, rich, segment } from "./dom";
 import { gTool } from "./gfactor";
 import { lifetimeTool } from "./lifetime";
-import type { Host, Parts, Remember, ToolPanel, View } from "./panel";
-import type { Trace } from "./trace";
+import { taken, type Host, type Parts, type Remember, type ToolPanel, type View } from "./panel";
+import type { Trace } from "../core/trace";
 
 export type Tool = "peaks" | "stokes" | "gap" | "yield" | "g" | "life";
 
@@ -122,6 +122,11 @@ export function createMeasure(root: HTMLElement, host: Host) {
 
   /** Fill in the answer below the form. */
   function result(): void {
+    work();
+    host.measured();
+  }
+
+  function work(): Remember | null {
     answer.replaceChildren();
     current = null;
     if (tool === "peaks") peaksResult();
@@ -129,7 +134,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
     else if (tool === "gap") gapResult();
     else if (tool === "yield") yieldResult();
     else if (tool) own[tool].result();
-    host.measured();
+    return current;
   }
 
   const say = (text: string) => answer.append(el("p", { className: "small" }, text));
@@ -139,6 +144,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
 
   function show(title: string, r: Report, m: Remember): void {
     current = m;
+    if (tool) m.made = { tool, group: host.group(), state: structuredClone(stateOf(tool, m.traces)) };
     if (kept.has(m.key)) kept.set(m.key, m);
     const list = el("dl", { className: "results" });
     for (const v of r.results) {
@@ -565,9 +571,54 @@ export function createMeasure(root: HTMLElement, host: Host) {
   const own: Record<"g" | "life", ToolPanel> = { g: gTool(parts), life: lifetimeTool(parts) };
   const other = () => (tool === "g" || tool === "life" ? own[tool] : null);
 
+  /* ---------- saved work ---------- */
+
+  const isTool = (t: unknown): t is Tool => TOOLS.some(([k]) => k === t);
+
+  /** The settings of a tool. For a measurement of these traces, they say which ones, and don't leave it to be chosen. */
+  function stateOf(t: Tool, of?: Trace[]): object {
+    if (t === "peaks") return { ...peaks, ...(of && { trace: of[0].id }) };
+    if (t === "stokes") return { ...stokes, ...(of && { abs: of[0].id, em: of[1].id }) };
+    if (t === "gap") return { ...gap, ...(of && { trace: of[0].id }) };
+    return t === "yield" ? qy : own[t].state(of);
+  }
+
+  function setState(t: Tool, saved: unknown): void {
+    if (t === "g" || t === "life") return own[t].load(saved);
+    if (t === "peaks") Object.assign(peaks, { trace: undefined, at: undefined });
+    if (t === "stokes") Object.assign(stokes, { abs: undefined, absAt: undefined, em: undefined, emAt: undefined });
+    if (t === "gap") Object.assign(gap, { trace: undefined, range: undefined });
+    taken({ peaks, stokes, gap, yield: qy }[t], saved);
+  }
+
+  function save(): object {
+    return { tool, named, kept: [...kept.values()].flatMap((m) => m.made ?? []), state: Object.fromEntries(TOOLS.map(([t]) => [t, stateOf(t)])) };
+  }
+
+  /** Put saved settings back, and make the measurements again that had been added to the methods text. */
+  function load(saved: unknown): void {
+    const s = (saved ?? {}) as { tool?: unknown; named?: unknown; kept?: unknown; state?: Record<string, unknown> };
+    const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((q) => typeof q === "object" && q !== null) : []);
+    named = list(s.named).filter((q): q is { id: number; at: number } => typeof q.id === "number" && typeof q.at === "number");
+    for (const m of list(s.kept)) {
+      const t = m.tool;
+      if (!isTool(t)) continue;
+      host.within(String(m.group), () => {
+        setState(t, m.state);
+        tool = t;
+        const made = host.traces().length ? work() : null;
+        if (made) kept.set(made.key, made);
+      });
+    }
+    for (const [t] of TOOLS) setState(t, s.state?.[t]);
+    tool = isTool(s.tool) ? s.tool : null;
+  }
+
   return {
     render,
     labels,
+    save,
+    load,
     /** The plot that takes the figure's place while the tool is open, if it has one. */
     view: () => (tool === "gap" ? taucView() : (other()?.view() ?? null)),
     tool: () => tool,

@@ -4,8 +4,8 @@ import type { Spectrum } from "../core/types";
 import { figure, peakRows } from "../core/working";
 import { exampleCd } from "../example";
 import { choice, el, rich } from "./dom";
-import type { Parts, ToolPanel, View } from "./panel";
-import type { Trace } from "./trace";
+import { taken, type Parts, type ToolPanel, type View } from "./panel";
+import type { Trace } from "../core/trace";
 
 export function gTool(p: Parts): ToolPanel {
   const { host, form, answer, field, number, pick, options, say, show, again } = p;
@@ -152,6 +152,10 @@ export function gTool(p: Parts): ToolPanel {
     dragged() {},
     reset() {
       set = start();
+    },
+    state: (of) => ({ ...set, ...(of && { cd: of[0].id, abs: of[1].id }) }),
+    load(saved) {
+      set = taken(start(), saved);
     },
   };
 }

@@ -1,0 +1,113 @@
+import { tidy, type Kind, type Spectrum, type XUnit } from "../core/types";
+
+/* What column titles say about the numbers under them. Text files, spreadsheets and Origin projects all use this. */
+
+export const baseName = (f: string) => f.replace(/^.*[\\/]/, "").replace(/\.[^.]+$/, "");
+
+export function unitOf(header: string): XUnit | null {
+  const h = header.toLowerCase();
+  if (/raman/.test(h)) return "raman";
+  if (/cm\s*\^?\{?[-\u2212\u207b]\s*[1\u00b9]|1\/cm|wavenumber/.test(h)) return "cm-1";
+  if (/\bev\b|energy/.test(h)) return "eV";
+  if (/\bnm\b|nanomet|wavelength|lambda|^wav$/.test(h)) return "nm";
+  if (timeScale(h) !== null) return "ns";
+  return null;
+}
+
+/** How many ns one unit of a time column is, or null when the header doesn't name a time unit. */
+export function timeScale(header: string): number | null {
+  const h = header.toLowerCase();
+  if (/\bns\b|nanosec/.test(h)) return 1;
+  if (/\bps\b|picosec/.test(h)) return 1e-3;
+  if (/(^|[^a-z])[u\u00b5\u03bc]s\b|microsec/.test(h)) return 1e3;
+  if (/\bms\b|millisec/.test(h)) return 1e6;
+  if (/\btime\b.*\b(s|sec|seconds?)\b/.test(h)) return 1e9;
+  return null;
+}
+
+/** Names people give the trace of the light pulse itself. */
+const PROMPT = /\b(irf|prompt|instrument(al)? response|lamp|scatter(er)?|ludox)\b/i;
+export const decayKind = (name: string): Kind => (PROMPT.test(name.replace(/_/g, " ")) ? "irf" : "decay");
+
+export function kindOf(header: string): Kind {
+  const h = header.toLowerCase();
+  if (/^g[\s_-]*(value|factor)?$/.test(h)) return "g";
+  if (/mdeg|circular|\bcd\b/.test(h)) return "cd";
+  if (/\bht\b/.test(h)) return "ht";
+  if (/%\s*t\b|transmi/.test(h)) return "transmittance";
+  if (/%\s*r\b|reflect/.test(h)) return "reflectance";
+  if (/\babs|absorb|optical density|\bo\.?d\.?\b|^a$|^au$/.test(h)) return "absorption";
+  if (/excitation/.test(h)) return "excitation";
+  if (/\bint|counts|\bcps\b|fluor|emission|lumin|\bpl\b|\bs1c?\b|\bfl spectrum\b/.test(h)) return "emission";
+  return "other";
+}
+
+/** The laser that times FTIR readings, in cm⁻¹. Steps are this divided by a power of two, such as 0.9642 or 1.9285. */
+const LASER = 15798;
+
+export function guessUnit(x: Float64Array): XUnit {
+  const n = x.length;
+  const [lo, hi] = [x[0], x[n - 1]];
+  if (hi > 3300 && hi <= 8000 && lo >= 150 && lo < 2500) return "cm-1";
+  const step = (hi - lo) / (n - 1);
+  const halvings = Math.log2(LASER / step);
+  const even = n > 20 && Math.abs(x[1] - x[0] - step) < 0.02 && Math.abs(x[n >> 1] - lo - step * (n >> 1)) < 0.02;
+  if (even && lo >= 150 && hi <= 8000 && step > 0.1 && Math.abs(halvings - Math.round(halvings)) < 0.001) return "cm-1";
+  if (lo >= 150 && hi <= 3300) return "nm";
+  if (lo >= 0.2 && hi <= 8) return "eV";
+  return "other";
+}
+
+/** Infrared exports often have no titles. Percentages run up to about 100, and absorbances to a few. */
+function guessInfrared(y: Float64Array): Kind {
+  const s = Float64Array.from(y).sort();
+  const [low, middle, high] = [0.01, 0.5, 0.99].map((q) => s[Math.floor(q * (s.length - 1))]);
+  if (high > 10 && high <= 125 && low > -10 && middle > high / 4) return "transmittance";
+  return high <= 6 && low > -2 ? "absorption" : "other";
+}
+
+const ELECTRIC = /\b(current|potential|voltage)\b/i;
+
+export interface Pair {
+  x: ArrayLike<number>;
+  y: ArrayLike<number>;
+  /** The titles over each column, as far as there are any. */
+  xHead: string;
+  yHead: string;
+  /** Titles for the axes of a plot, when they say something. */
+  xTitle?: string;
+  yTitle?: string;
+  name: string;
+  source: string;
+}
+
+/** A column of positions and a column of values, with what their titles say about them. */
+export function spectrumOf(p: Pair): Spectrum {
+  const { x, y } = tidy(p.x, p.y);
+  const said = unitOf(p.xHead);
+  const common = { name: p.name, source: p.source, yUnit: "", warnings: [] };
+  const titles = { xTitle: p.xTitle?.trim() || undefined, yTitle: p.yTitle?.trim() || undefined };
+  if (said === "ns" && ELECTRIC.test(`${p.yHead} ${p.yTitle}`)) return { ...common, ...titles, x, y, kind: "other", xUnit: "other" }; // seconds, not a decay
+  if (said === "ns") {
+    const by = timeScale(p.xHead)!;
+    return { ...common, x: x.map((v) => v * by), y, kind: decayKind(`${p.name} ${p.yHead}`), xUnit: said };
+  }
+  // a time without a unit, all of it far below a thousandth, is in seconds
+  if (said === null && x[x.length - 1] < 1e-3 && /\btime\b/i.test(`${p.xHead} ${p.xTitle}`)) return { ...common, x: x.map((v) => v * 1e9), y, kind: decayKind(`${p.name} ${p.yHead}`), xUnit: "ns", xUnitGuessed: true };
+  const xUnit = said ?? guessUnit(x);
+  const kind = kindOf(p.yHead);
+  return { ...common, ...(xUnit === "other" && { xTitle: titles.xTitle }), ...(kind === "other" && { yTitle: titles.yTitle }), x, y, kind: kind === "other" && xUnit === "cm-1" ? guessInfrared(y) : kind, xUnit, xUnitGuessed: said === null };
+}
+
+/** Titles of columns that only number the rows. */
+const COUNTER = /^(index|no\.?|nr\.?|#|chan(nel)?|points?|row)$/i;
+
+/** Is this column another X, such as eV beside nm, or a count of the rows? */
+export const isPosition = (head: string, values: ArrayLike<number>): boolean => COUNTER.test(head.trim()) || (unitOf(head) !== null && kindOf(head) === "other" && strictlyMonotonic(values));
+
+export const strictlyMonotonic = (a: ArrayLike<number>) => {
+  const v = Array.from(a).filter(Number.isFinite);
+  if (v.length < 3) return false;
+  const up = v[1] > v[0];
+  return v.every((y, i) => i === 0 || (up ? y > v[i - 1] : y < v[i - 1]));
+};

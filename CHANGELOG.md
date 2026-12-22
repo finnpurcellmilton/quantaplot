@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6.0 (22 December 2026)
+
+Origin, Excel and ChemDraw files, and saved work.
+
+- Opens Origin projects, `.opj` and `.opju`, without Origin. Graphs come first, because they show which traces belong together, and then the sheets.
+- Opens Excel workbooks, `.xlsx`, `.xlsm` and `.xls`. Charts come first, and then the tables in each sheet.
+- A window to choose what to plot, with a search and a preview.
+- Cells copied from a spreadsheet can be pasted onto the page.
+- Puts molecules from ChemDraw files, `.cdx` and `.cdxml`, on the figure.
+- "Save the work" keeps the figure with its traces, settings, measurements, structures and text in one file, which opens again as it was. Ctrl+S does the same.
+- "Remove all" can be undone, and the page warns you before it closes with unsaved work.
+- In text files, columns that only number the rows, or repeat the horizontal axis in another unit, are no longer plotted. Columns of volts and amperes over time are no longer taken for decays.
+- Fixed: the caption had a stray comma when one of the traces was of the kind "Other".
+
 ## 0.5.1 (22 December 2026)
 
 Corrections, most of them found by trying real ATR infrared spectra.

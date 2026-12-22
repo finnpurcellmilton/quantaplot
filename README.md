@@ -1,6 +1,6 @@
 # Quantaplot
 
-Plot absorption, emission, infrared (FTIR), CD and decay data straight from the instrument's own files, measure peaks, band gaps, quantum yields, lifetimes and g-factors with the working shown, and save a figure at journal size. Add a chemical structure to it, and take the figure, caption and methods text to Word together.
+Plot absorption, emission, infrared (FTIR), CD and decay data straight from the instrument's own files, Origin projects or Excel, measure peaks, band gaps, quantum yields, lifetimes and g-factors with the working shown, and save a figure at journal size. Add a chemical structure to it, and take the figure, caption and methods text to Word together.
 
 **[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer.
 
@@ -9,12 +9,16 @@ Plot absorption, emission, infrared (FTIR), CD and decay data straight from the 
 ## What it does
 
 - **Opens native files.** Drop in files from different instruments together, with no exporting first.
+- **Opens Origin projects and Excel workbooks.** You see the graphs and sheets inside, with a preview, and tick the traces you want. Origin itself isn't needed. You can also copy cells in a spreadsheet and paste them onto the page.
 - **Overlays and normalises.** Scale to the highest point, the area, or one wavelength. Traces in different units are normalised for you, because their raw heights can't be compared.
 - **Switches between nm, eV and cm⁻¹.** Emission is rescaled when the axis becomes energy, so that band areas and peak positions are right ([Mooney and Kambhampati, 2013](https://doi.org/10.1021/jz401508t)). Absorbance is left alone.
 - **Plots infrared the usual way.** Wavenumbers run from high to low, in absorbance or in % transmittance, whichever way each file was saved. It can take off the baseline, and move traces apart so that a series of samples can be compared.
 - **Saves at the printed size.** Choose a column width and the text comes out at the point size you set. PNG files carry their resolution, so Word places them at the right size. SVG and CSV are there too.
-- **Puts chemical structures on the figure.** Paste SMILES, open a `.mol` file, draw the molecule, or start from a common dye or ligand. It goes where it covers no data, and you can drag it somewhere else. Bonds and letters keep the ACS proportions that ChemDraw uses.
+- **Saves your work.** One file holds the figure with its traces, settings, measurements, structures and text. Open it later and go on where you stopped, or give it to somebody else.
+- **Puts chemical structures on the figure.** Open a ChemDraw or `.mol` file, paste SMILES, draw the molecule, or start from a common dye or ligand. It goes where it covers no data, and you can drag it somewhere else. Bonds and letters keep the ACS proportions that ChemDraw uses.
 - **Writes the caption and methods for Word.** One button copies the figure, a numbered caption, your results, the methods and their references. Another saves them as a Word file. The text repeats what your files and settings say, such as the instrument and its scan speed. What they don't say, such as the solvent, is left as a yellow gap for you to fill in.
+
+![Choosing traces from a made-up Origin project: its graphs and sheets on the left, the traces of one graph with a preview on the right](docs/origin.png)
 
 ![A page in Word with a figure that has a chemical structure on it, a numbered caption, the results, the methods and a reference](docs/word.png)
 
@@ -71,13 +75,17 @@ Without an instrument response, only the tail can be fitted. The lifetimes come 
 | Mattson FTIR `.abs` | Quantaplot | 119 files match the tables the instrument software exported, to the 2 decimals it prints |
 | PerkinElmer `.sp`, including LS 55 fluorescence | OpenReadout | 19 files open; values not compared with an export. Infrared `.sp` files were only tried with made-up ones |
 | HORIBA (IBH) decay text files, with the prompt if it is in the file | Quantaplot | Opened on 18 real files |
-| CSV and text with columns of numbers | Quantaplot | Automated tests |
+| Origin projects `.opj`, `.opju` | Quantaplot | 167 real projects, from Origin 7.5 to 2019, with 40,119 traces. 3,824 of these could be paired with the instrument's own file: 3,810 agree at every point, to 0.04% of the range, and in 14 the project itself holds other numbers. A project saved in both formats gives the same 253 traces |
+| Excel `.xlsx`, `.xlsm` | Quantaplot | 170 real `.xlsx` workbooks. The 862,387 cells agree with openpyxl. `.xlsm` is the same format, but no real one was tried |
+| Excel 97 to 2003 `.xls` | Quantaplot | 73 real workbooks. The 1,940,680 cells agree with xlrd |
+| CSV and text with columns of numbers, or cells pasted from a spreadsheet | Quantaplot | Automated tests |
+| ChemDraw `.cdx`, `.cdxml` | Quantaplot | 104 real files with 160 molecules. The 133 without typed labels have the same atoms and bonds as in RDKit. The other 27 are drawn with their labels as they stand |
 | Molecules as `.mol`, `.sdf` (the first one) or SMILES | OpenChemLib | Automated tests |
 | JCAMP-DX, Shimadzu, Bruker OPUS, Thermo OMNIC, Renishaw, GRAMS `.spc`, other JASCO `.jws` | OpenReadout | By OpenReadout; not tested here on real files beyond JCAMP-DX. For infrared, `.spa` and OPUS files were only tried with made-up ones |
 
 "Match" means the same number of points, with every value within 1 part in 100,000 of the tallest.
 
-Origin projects (`.opj`, `.opju`), Excel workbooks and Edinburgh Instruments `.fs` files don't open yet. Export them as CSV or text. ChemDraw files (`.cdx`, `.cdxml`) don't either: save them as `.mol`, or use Edit, Copy As, SMILES.
+Edinburgh Instruments `.fs` files and Excel `.xlsb` workbooks don't open yet. Export the first as CSV or text, and save the second as `.xlsx`.
 
 If a file doesn't open or looks wrong, please [open an issue](https://github.com/finnpurcellmilton/quantaplot/issues). A sample file helps, as long as you are free to share it publicly.
 
@@ -88,6 +96,10 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 ## Good to know
 
 - PerkinElmer fluorescence files don't say plainly whether a scan is emission or excitation. They open as emission; change it in the list if that's wrong, because only emission is rescaled in energy.
+- From an Origin project you get the numbers, the names and which traces belong together. Colours, fonts, fitted curves drawn as functions, and matrices stay behind. Projects from versions after 2019 haven't been tried.
+- In a workbook, X is the column that Excel's own chart uses, or else the first column of a table. Put a heading over each column and it becomes the name of the trace.
+- A saved work file (`.quantaplot`) is text and holds your data, so share it as you would share the data. Nothing is saved on its own: the page warns you if you close it with unsaved work.
+- Bonds drawn to the middle of a ring in ChemDraw, as in ferrocene, are left out, and a message says so.
 - Some text files don't name their units. The unit is then a guess, and a menu appears beside the trace so you can correct it.
 - Infrared text files often have no titles. The range and the values then decide whether they are in absorbance or % transmittance; correct it in the list if that's wrong.
 - Infrared strengths compare each band with the strongest one in the same spectrum, above two thirds (s) and below one third (w). Papers differ on where these limits are.
@@ -121,6 +133,6 @@ To compare the readers with exports from your own instrument, put pairs such as 
 
 ## Credits
 
-Quantaplot is made by [Finn Purcell-Milton](https://orcid.org/0000-0002-3591-9477). Most of the code was written with Claude Code, Anthropic's coding agent. Most instrument formats are read by [OpenReadout](https://github.com/openreadout/openreadout), and Spectragryph was the inspiration. Molecules are read and edited with [OpenChemLib](https://github.com/cheminfo/openchemlib-js), and the ones in the list come from [PubChem](https://pubchem.ncbi.nlm.nih.gov).
+Quantaplot is made by [Finn Purcell-Milton](https://orcid.org/0000-0002-3591-9477). Most of the code was written with Claude Code, Anthropic's coding agent. Most instrument formats are read by [OpenReadout](https://github.com/openreadout/openreadout), and Spectragryph was the inspiration. Molecules are read and edited with [OpenChemLib](https://github.com/cheminfo/openchemlib-js), and the ones in the list come from [PubChem](https://pubchem.ncbi.nlm.nih.gov). The Origin, Excel and ChemDraw readers were written for Quantaplot, from real files, [Microsoft's](https://learn.microsoft.com/openspecs/office_file_formats/ms-xls/) and [CambridgeSoft's](https://iupac.github.io/IUPAC-FAIRSpec/cdx_sdk/) descriptions of their formats, and I. Radulov's finding of [how Origin packs its numbers](https://github.com/iliya-radulov/origin_data_rescue).
 
 MIT licence. OpenReadout is included under its own [MIT licence](public/vendor/openreadout/README.md), and OpenChemLib under its [BSD licence](public/vendor/openchemlib/LICENSE).

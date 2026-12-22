@@ -1,0 +1,191 @@
+import { baseName, isPosition, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
+import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
+import { readText } from "./text";
+
+/** A sheet of cells. Empty cells are undefined. */
+export interface Grid {
+  title: string;
+  /** Cells by column, then by row. */
+  columns: (number | string | undefined)[][];
+}
+
+const NUMBER = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i;
+/** Numbers are sometimes stored as text. */
+export const cellOf = (s: string): number | string => (NUMBER.test(s) ? Number(s) : s);
+
+/** `0` is A, `26` is AA. */
+export const letters = (c: number): string => (c >= 26 ? letters(Math.floor(c / 26) - 1) : "") + String.fromCharCode(65 + (c % 26));
+
+const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** Fewer points than this make no trace. */
+const FEWEST = 8;
+const HEADINGS = 4;
+
+interface Run {
+  column: number;
+  /** First row, and the row after the last. */
+  from: number;
+  to: number;
+  rising: boolean;
+}
+
+interface Table {
+  from: number;
+  to: number;
+  columns: number[];
+  /** The X column. It can lie to the left of the table, when several share it. */
+  x: number;
+}
+
+/** Every stretch of numbers in a column. Up to two empty cells don't end it. */
+function runsOf(grid: Grid, column: number): Run[] {
+  const cells = grid.columns[column];
+  const out: Run[] = [];
+  for (let from = 0; from < cells.length; from++) {
+    if (!isNumber(cells[from])) continue;
+    let to = from + 1;
+    for (let gap = 0, r = to; r < cells.length && gap < 3; r++) {
+      if (isNumber(cells[r])) [to, gap] = [r + 1, 0];
+      else if (cells[r] === undefined || cells[r] === "") gap++;
+      else break;
+    }
+    if (to - from >= FEWEST) {
+      const values = cells.slice(from, to);
+      out.push({ column, from, to, rising: values.every(isNumber) && strictlyMonotonic(values) });
+    }
+    from = to;
+  }
+  return out;
+}
+
+/** The text over a cell, nearest first. It ends at a number, or after two empty rows. */
+function headsOver(grid: Grid, column: number, row: number): { row: number; text: string }[] {
+  const out: { row: number; text: string }[] = [];
+  const cells = grid.columns[column] ?? [];
+  for (let r = row - 1, gap = 0; r >= 0 && row - r <= HEADINGS + 2 && out.length < HEADINGS && gap < 2; r--) {
+    const v = cells[r];
+    if (v === undefined || v === "") gap++;
+    else {
+      // a number can name a column, such as a concentration, unless it is the end of another table
+      if (isNumber(v) && (gap || isNumber(cells[r - 1]))) break;
+      out.push({ row: r, text: String(v).trim() });
+      if (isNumber(v)) break;
+      gap = 0;
+    }
+  }
+  return out;
+}
+
+/** Find the tables in a sheet: each has a column of X, which only rises or only falls, and columns beside it. */
+function tablesIn(grid: Grid): Table[] {
+  const runs = grid.columns.flatMap((_, c) => runsOf(grid, c));
+  const head = (c: number, row: number) => headsOver(grid, c, row)[0]?.text ?? "";
+  const tables: Table[] = [];
+  const near = (a: number, b: number) => Math.abs(a - b) <= 2;
+  for (const run of runs) {
+    const c = run.column;
+    const beside = tables.find((t) => t.columns.at(-1) === c - 1 && run.from < t.to && run.to > t.from && (run.from >= t.from - 2 || !run.rising));
+    const title = head(c, run.from);
+    if (beside) {
+      const xTitle = head(beside.x, beside.from);
+      const again = run.rising && (title !== "" && title.toLowerCase() === xTitle.toLowerCase() || (unitOf(title) !== null && unitOf(title) === unitOf(xTitle) && beside.columns.length > 1));
+      if (!again) {
+        beside.columns.push(c);
+        continue;
+      }
+    } else {
+      const left = tables.findLast((t) => near(t.from, run.from) && near(t.to, run.to));
+      // a second table with the same rows and no X of its own uses the X of the first
+      const owner = left && (!run.rising || (title !== "" && unitOf(title) === null && title.toLowerCase() !== head(left.x, left.from).toLowerCase())) ? left : undefined;
+      if (owner) {
+        tables.push({ from: owner.from, to: owner.to, columns: [c], x: owner.x });
+        continue;
+      }
+    }
+    if (run.rising) tables.push({ from: run.from, to: run.to, columns: [c], x: c });
+  }
+  return tables.flatMap((t) => inTurns(grid, t, head));
+}
+
+/** Without titles, X and Y can still take turns: every other column only rises or only falls, and those between don't. */
+function inTurns(grid: Grid, t: Table, head: (c: number, row: number) => string): Table[] {
+  const n = t.columns.length;
+  if (t.x !== t.columns[0] || n < 4 || n % 2 || t.columns.some((c) => head(c, t.from) !== "" && unitOf(head(c, t.from)) !== null && c !== t.x)) return [t];
+  const steady = (c: number) => strictlyMonotonic(grid.columns[c].slice(t.from, t.to).filter(isNumber));
+  const xs = t.columns.filter((_, i) => i % 2 === 0);
+  if (!xs.every(steady) || t.columns.every(steady)) return [t];
+  return xs.map((x) => ({ ...t, columns: [x, x + 1], x }));
+}
+
+/** What is written over a column, and over the group of columns it belongs to, from the top down. */
+function titlesOf(grid: Grid, t: Table, c: number): { own: string; all: string[] } {
+  const mine = headsOver(grid, c, t.from);
+  const own = mine[0];
+  const rows = new Map(mine.map((h) => [h.row, h.text]));
+  // a title over several columns stands in the first of them
+  for (let left = c - 1; left >= t.columns[0]; left--) {
+    for (const h of headsOver(grid, left, t.from)) if (h.row < (own?.row ?? t.from - 1) && !rows.has(h.row)) rows.set(h.row, h.text);
+  }
+  return { own: own?.text ?? "", all: [...rows].sort((a, b) => a[0] - b[0]).map(([, text]) => text) };
+}
+
+export function offersIn(grid: Grid, source: string): OfferSet[] {
+  const special = asExport(grid, source);
+  if (special) return special;
+  const sets: OfferSet[] = [];
+  const offers: Offer[] = [];
+  for (const t of tablesIn(grid)) {
+    const xs = Array.from(grid.columns[t.x].slice(t.from, t.to), (v) => (isNumber(v) ? v : NaN));
+    const xHead = headsOver(grid, t.x, t.from).map((h) => h.text);
+    for (const c of t.columns) {
+      if (c === t.x) continue;
+      const ys = xs.map((_, i) => {
+        const v = grid.columns[c][t.from + i];
+        return isNumber(v) ? v : NaN;
+      });
+      const points = pointsIn(xs, ys);
+      if (points < FEWEST) continue;
+      const { own, all } = titlesOf(grid, t, c);
+      if (isPosition(own, ys)) continue;
+      const named = all.filter((s, i) => !isQuantity(s) && all.indexOf(s) === i);
+      const name = named.join(", ") || grid.title;
+      offers.push({
+        name,
+        detail: `${grid.title} ${letters(c)}`,
+        points,
+        read: () =>
+          spectrumOf({
+            x: xs,
+            y: ys,
+            xHead: xHead.find((s) => unitOf(s) !== null) ?? "",
+            yHead: [own, ...all].find((s) => kindOf(s) !== "other") ?? "",
+            xTitle: xHead[0],
+            yTitle: own,
+            name,
+            source,
+          }),
+      });
+    }
+  }
+  if (offers.length) sets.push({ kind: "sheet", title: grid.title, about: "", offers: distinct(offers) });
+  return sets;
+}
+
+/** Instrument exports pasted into a sheet, and text that Excel left in one column, are read as the text they were. */
+function asExport(grid: Grid, source: string): OfferSet[] | null {
+  const first = grid.columns[0] ?? [];
+  const top = first.slice(0, 80);
+  const known = top.some((v) => typeof v === "string" && (/time calibration\s*[:=]/i.test(v) || /^XYDATA$/.test(v.trim())));
+  const oneColumn = first.length >= FEWEST && grid.columns.slice(1).every((c) => !c.some(isNumber)) && first.filter((v) => typeof v === "string" && /^[\d\s.,;+\-e"]+$/i.test(v)).length > first.length / 2;
+  if (!known && !oneColumn) return null;
+  const rows = Math.max(0, ...grid.columns.map((c) => c.length));
+  const lines: string[] = [];
+  for (let r = 0; r < rows; r++) lines.push(grid.columns.map((c) => c[r] ?? "").join("\t").trimEnd());
+  try {
+    const traces = readText(lines.join("\n"), source);
+    const name = (s: string) => (s.startsWith(baseName(source)) ? s.replace(baseName(source), () => grid.title) : s);
+    return [{ kind: "sheet", title: grid.title, about: "", offers: distinct(traces.map((t, i) => ({ name: name(t.name), detail: `${grid.title} ${i + 1}`, points: t.x.length, read: () => ({ ...t, name: name(t.name) }) }))) }];
+  } catch {
+    return null;
+  }
+}

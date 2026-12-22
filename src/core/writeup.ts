@@ -82,7 +82,7 @@ export function caption(s: Shown): string {
   else {
     const kinds = s.infrared ? ["infrared"] : unique(s.traces.filter((t) => t.kind !== "irf").map((t) => (t.xUnit === "raman" ? "Raman" : KIND[t.kind])));
     const many = s.traces.filter((t) => t.kind !== "irf").length > 1;
-    const what = s.traces.some((t) => isTime(t.xUnit)) ? `${kinds[0] ? "Photoluminescence decay" : "Instrument response"}${many ? "s" : ""}` : capital(`${list(kinds)} spectr${many ? "a" : "um"}`.trim());
+    const what = s.traces.some((t) => isTime(t.xUnit)) ? `${kinds[0] ? "Photoluminescence decay" : "Instrument response"}${many ? "s" : ""}` : capital(`${list(kinds.filter(Boolean))} spectr${many ? "a" : "um"}`.trim());
     out.push(`${what} of ${of}${has("irf") && kinds.length ? ", with the instrument response" : ""}.`);
     const each = many ? "Each trace is" : "The trace is";
     if (s.normalise === "max") out.push(`${each} scaled to its highest value in the range shown.`);

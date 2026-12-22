@@ -1,4 +1,4 @@
-import type { Spectrum } from "../core/types";
+import type { Spectrum } from "./types";
 
 export interface Trace extends Spectrum {
   id: number;

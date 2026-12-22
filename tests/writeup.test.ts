@@ -17,6 +17,7 @@ describe("the caption", () => {
     expect(caption(shown([trace("absorption"), trace("emission")], { normalise: "max", strip: true, structures: ["rhodamine 6G"] }))).toBe(
       "Absorption and emission spectra of [sample] in [solvent]. Each trace is scaled to its highest value in the range shown. Emission was excited at [excitation wavelength] nm. The coloured bar shows the wavelengths of visible light. The structure is rhodamine 6G.",
     );
+    expect(caption(shown([trace("absorption"), trace("other")]))).toContain("Absorption spectra of [sample]");
     expect(caption(shown([trace("absorption")], { normalise: "at", at: 400 }))).toBe("Absorption spectrum of [sample] in [solvent]. The trace is scaled to 1 at 400 nm.");
     expect(caption(shown([trace("decay", undefined, "ns"), trace("irf", undefined, "ns")]))).toContain("Photoluminescence decay of [sample] in [solvent], with the instrument response.");
   });

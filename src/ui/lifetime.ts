@@ -4,8 +4,8 @@ import { lifetime, lifetimeReport, timeUnit, withError, type Lifetime, type Life
 import { convertX } from "../core/units";
 import { figure } from "../core/working";
 import { choice, el, rich } from "./dom";
-import type { Parts, ToolPanel, View } from "./panel";
-import type { Trace } from "./trace";
+import { taken, type Parts, type ToolPanel, type View } from "./panel";
+import type { Trace } from "../core/trace";
 
 const percent = (v: number, decimals: number) => `${(100 * v).toFixed(decimals)}%`.replace("-", "\u2212");
 
@@ -212,6 +212,11 @@ export function lifetimeTool(p: Parts): ToolPanel {
     },
     reset() {
       set = start();
+      known.clear();
+    },
+    state: (of) => ({ ...set, ...(of && { trace: of[0].id, prompt: of[1]?.id ?? null }) }),
+    load(saved) {
+      set = taken(start(), saved);
       known.clear();
     },
   };

@@ -1,0 +1,256 @@
+import * as OCL from "openchemlib";
+import { describe, expect, it } from "vitest";
+import { readWork, writeWork, type Work } from "../src/core/work";
+import { openFile, readPasted, type Opened } from "../src/readers";
+import { readChemDraw } from "../src/readers/chemdraw";
+import { parseMolecule, toStructure } from "../src/readers/molecule";
+import { plainText, readOrigin } from "../src/readers/origin";
+import { unpackFpc, unpackLz4, unpackRuns } from "../src/readers/packing";
+import type { Collection } from "../src/readers/sets";
+import { cdx, compound, join, opj, opju, packFpc, runs, xls, xlsx, zipped, type Cell, type Graph, type Sheet } from "./make";
+
+const wave = Array.from({ length: 41 }, (_, i) => 400 + 5 * i);
+const band = (at: number, width = 30, high = 1) => wave.map((x) => high * Math.exp(-(((x - at) / width) ** 2)));
+const enc = (s: string) => new TextEncoder().encode(s);
+const collection = (o: Opened): Collection => ("collection" in o ? o.collection : { sets: [] });
+const traces = (o: Opened) => ("traces" in o ? o.traces : []);
+const same = (got: ArrayLike<number>, want: number[]) => {
+  expect(got.length).toBe(want.length);
+  for (let i = 0; i < want.length; i++) expect(got[i]).toBe(want[i]);
+};
+
+/** Two samples in one book, in which one cell is empty, and a second book whose headings stand in its cells. */
+const SHEETS: Sheet[] = [
+  {
+    book: "Book1",
+    title: "Growth series",
+    columns: [
+      { name: "A", label: "Wavelength\r\nnm\r\n", role: "X", cells: wave },
+      { name: "B", label: "Absorbance\r\n\r\nCuInS\\-(2) 10 min", role: "Y", cells: band(480) },
+      { name: "C", label: "Absorbance\r\n\r\nCuInS\\-(2) 40 min", role: "Y", cells: band(520).map((v, i) => (i === 3 ? null : v)) },
+    ],
+  },
+  {
+    book: "Import",
+    columns: [
+      { name: "A", label: "", role: "X", cells: ["Time", "made up", "made up", "made up", ...wave.map((_, i) => i * 0.5)] },
+      { name: "B", label: "ns", role: "Y", cells: ["counts", "one", "", "two", ...wave.map((_, i) => Math.round(9000 * Math.exp(-i / 8)))] },
+    ],
+  },
+];
+const GRAPHS: Graph[] = [{ name: "Graph1", yTitle: "Absorbance (a.u.)", legend: "\\l(1) %(1)\r\n\\l(2) \\g(a) form", curves: [{ y: 2, x: 1 }, { y: 3, x: 1 }] }];
+
+describe("Origin projects", () => {
+  for (const [kind, make] of [["opj", opj], ["opju", opju]] as const) {
+    it(`reads ${kind}: graphs first, then sheets`, async () => {
+      const { sets } = collection(await openFile(make(SHEETS, GRAPHS), `a.${kind}`));
+      expect(sets.map((s) => [s.kind, s.title, s.offers.length])).toEqual([["graph", "Graph1", 2], ["sheet", "Growth series", 2], ["sheet", "Import", 1]]);
+      expect(sets[0].about).toBe("Absorbance (a.u.)");
+      expect(sets[0].offers.map((o) => o.name)).toEqual(["CuInS_{2} 10 min", "α form"]);
+      const [first, second] = sets[1].offers.map((o) => o.read());
+      same(first.x, wave);
+      same(first.y, band(480));
+      expect(first).toMatchObject({ name: "CuInS_{2} 10 min", kind: "absorption", xUnit: "nm", source: `a.${kind}` });
+      expect(first.xUnitGuessed).toBeFalsy();
+      same(second.x, wave.filter((_, i) => i !== 3));
+      const decay = sets[2].offers[0].read();
+      same(decay.x, wave.map((_, i) => i * 0.5)); // and none of the cells past the last row in use
+      expect(decay.y[0]).toBe(9000);
+    });
+  }
+
+  it("leaves out empty graphs, and says when nothing is left", async () => {
+    const zeros: Sheet = { book: "Empty", columns: [{ name: "A", label: "", role: "X", cells: wave }, { name: "B", label: "", role: "Y", cells: wave.map(() => 0) }] };
+    await expect(openFile(opj([zeros]), "a.opj")).rejects.toThrow("nothing to plot");
+    expect(readOrigin(opj([zeros, SHEETS[0]]), "a.opj").sets.length).toBe(1);
+  });
+
+  it("says when a project is cut short", async () => {
+    const whole = opj(SHEETS, GRAPHS);
+    await expect(openFile(whole.slice(0, whole.length >> 1), "a.opj")).rejects.toThrow("damaged");
+    const packed = opju(SHEETS, GRAPHS);
+    await expect(openFile(packed.slice(0, packed.length >> 1), "a.opju")).rejects.toThrow("damaged");
+  });
+
+  it("turns Origin's marks in text into the ones used here", () => {
+    expect(plainText("E\\-(g) of Cu\\+(2+), \\i(d) = 3 \\g(m)m")).toBe("E_{g} of Cu^{2+}, d = 3 μm");
+    expect(plainText("\\b(PbS (small)) %(1)", (n) => `[${n}]`)).toBe("PbS (small) [1]");
+  });
+});
+
+describe("packing", () => {
+  it("undoes FPC that was packed by other code", () => {
+    const values = [0, -0, 1, 1.5, 1e-9, -3.25, ...wave, ...band(500), Number.MAX_VALUE, 5e-324, 7, 7, 7];
+    for (const list of [values, values.slice(1)]) {
+      const packed = Uint8Array.from(packFpc(list));
+      const out = new Float64Array(list.length);
+      expect(unpackFpc(packed, 0, out, 0, list.length)).toBe(packed.length);
+      expect([...out].every((v, i) => Object.is(v, list[i]))).toBe(true);
+    }
+  });
+  it("undoes runs, repeats and LZ4", () => {
+    const bytes = [1, 2, 0, 0, 0, 0, 0, 3, 0, 0, 4];
+    expect([...unpackRuns(Uint8Array.from(runs(bytes)))!]).toEqual(bytes);
+    expect([...unpackRuns(Uint8Array.of(0xc1, 9, 0x01, 5))!]).toEqual([9, 9, 9, 9, 5]);
+    // "abcd", then eight bytes copied from four back, then "z"
+    expect(new TextDecoder().decode(unpackLz4(Uint8Array.of(0x44, 97, 98, 99, 100, 4, 0, 0x10, 122), 13)!)).toBe("abcdabcdabcdz");
+    expect(unpackLz4(Uint8Array.of(0x04, 9, 0), 4)).toBeNull();
+  });
+});
+
+const chart = (y: string) => `<?xml version="1.0"?><c:chartSpace xmlns:c="c" xmlns:a="a"><c:chart><c:title><c:tx><c:rich><a:p><a:r><a:t>Two </a:t></a:r><a:r><a:t>dots</a:t></a:r></a:p></c:rich></c:tx></c:title><c:plotArea><c:scatterChart>
+  <c:ser><c:tx><c:strRef><c:f>'My data'!$B$1</c:f><c:strCache><c:pt idx="0"><c:v>Dot A</c:v></c:pt></c:strCache></c:strRef></c:tx><c:xVal><c:numRef><c:f>'My data'!$A$3:$A$43</c:f></c:numRef></c:xVal><c:yVal><c:numRef><c:f>${y}</c:f></c:numRef></c:yVal></c:ser>
+  </c:scatterChart><c:valAx><c:axPos val="b"/><c:title><c:tx><c:rich><a:t>Wavelength (nm)</a:t></c:rich></c:tx></c:title></c:valAx><c:valAx><c:axPos val="l"/><c:title><c:tx><c:rich><a:t>PL &amp; more</a:t></c:rich></c:tx></c:title></c:valAx></c:plotArea></c:chart></c:chartSpace>`;
+/** Names over the units, as people lay out a sheet. */
+const ROWS: Cell[][] = [["", "Dot A", "Dot B & C"].map((s) => s || null), ["Wavelength (nm)", "Abs", "Abs"], ...wave.map((x, i): Cell[] => [x, band(470)[i], band(530)[i]])];
+
+describe("Excel", () => {
+  it("reads a sheet of a modern workbook", async () => {
+    const [a, b] = traces(await openFile(xlsx(ROWS), "a.xlsx"));
+    expect([a.name, b.name, a.kind, a.xUnit]).toEqual(["Dot A", "Dot B & C", "absorption", "nm"]);
+    same(a.x, wave);
+    same(b.y, band(530));
+  });
+  it("offers a chart before the sheet it was drawn from", async () => {
+    const { sets } = collection(await openFile(xlsx(ROWS, chart("'My data'!$B$3:$B$43")), "a.xlsx"));
+    expect(sets.map((s) => [s.kind, s.title, s.about])).toEqual([["graph", "Two dots", "PL & more"], ["sheet", "My data", ""]]);
+    const s = sets[0].offers[0].read();
+    expect([s.name, s.xUnit]).toEqual(["Dot A", "nm"]);
+    same(s.y, band(470));
+  });
+  it("reads a workbook of Excel 97 to 2003", async () => {
+    const got = traces(await openFile(xls(ROWS), "a.xls"));
+    expect(got.map((s) => s.name)).toEqual(["Dot A", "Dot B & C"]);
+    same(got[0].x, wave);
+    same(got[1].y, band(530));
+  });
+  it("reads a text file that only has the ending of a workbook", async () => {
+    const got = traces(await openFile(enc(`nm\tAbs\n${wave.map((x, i) => `${x}\t${band(500)[i]}`).join("\n")}`), "export.xls"));
+    expect(got.length).toBe(1);
+  });
+  it("says what is wrong with other archives and locked workbooks", async () => {
+    await expect(openFile(zipped({ "word/document.xml": "<w/>" }), "a.docx")).rejects.toThrow("not a workbook");
+    await expect(openFile(compound("EncryptedPackage", new Uint8Array(5000)), "a.xlsx")).rejects.toThrow("password");
+    await expect(openFile(xlsx([["only"], ["words"]]), "a.xlsx")).rejects.toThrow("No columns to plot");
+    const cut = xlsx(ROWS);
+    await expect(openFile(cut.slice(0, cut.length - 40), "a.xlsx")).rejects.toThrow("damaged");
+  });
+});
+
+describe("tables", () => {
+  const paste = (rows: Cell[][]) => readPasted(rows.map((r) => r.map((v) => v ?? "").join("\t")).join("\r\n"));
+  it("pairs columns that take turns", () => {
+    const got = traces(paste([["nm", "PL one", "nm", "PL two"], ...wave.map((x, i): Cell[] => [x, band(500)[i], x + 1, band(550)[i]])]));
+    expect(got.map((s) => [s.name, s.x[0]])).toEqual([["one", 400], ["two", 401]].map(([n, x]) => [`PL ${n}`, x]));
+    expect(got[0].kind).toBe("emission");
+  });
+  it("gives a block without an X of its own the X of the block before it", () => {
+    const got = traces(paste([[null, "Cell 1", null, null, "Cell 2", null], [null, "Dark", "Light", null, "Dark", "Light"], ...wave.map((x, i): Cell[] => [x / 100 - 5, -i, i, null, 2 * i, 3 * i])]));
+    expect(got.map((s) => s.name)).toEqual(["Cell 1, Dark", "Cell 1, Light", "Cell 2, Dark", "Cell 2, Light"]);
+    expect(got[3].x[0]).toBe(-1);
+    expect(got[3].y[2]).toBe(6);
+  });
+  it("leaves out columns that only count, and keeps the titles of other quantities", () => {
+    const got = traces(paste([["Time (s)", "Index", "Current (A)"], ...wave.map((_, i): Cell[] => [i, i + 1, Math.sin(i)])]));
+    expect(got).toHaveLength(1);
+    expect(got[0]).toMatchObject({ kind: "other", xUnit: "other", xTitle: "Time (s)", yTitle: "Current (A)" });
+    expect(got[0].x[3]).toBe(3);
+  });
+  it("finds two tables one above the other", () => {
+    const table = (name: string, at: number): Cell[][] => [["nm", name], ...wave.map((x, i): Cell[] => [x, band(at)[i]])];
+    const got = traces(paste([...table("top", 450), [null, null], ...table("bottom", 550)]));
+    expect(got.map((s) => [s.name, s.x.length])).toEqual([["top", 41], ["bottom", 41]]);
+  });
+  it("takes text in one column apart, and refuses words", () => {
+    expect(traces(readPasted(wave.map((x, i) => `${x},${band(500)[i]}`).join("\n")))[0].x.length).toBe(41);
+    expect(() => readPasted("some words\nand more")).toThrow("No columns");
+  });
+});
+
+describe("ChemDraw", () => {
+  // 4-nitrobenzoate with its sodium, and a wedge
+  const ring = Array.from({ length: 6 }, (_, i) => ({ id: 10 + i, x: 100 + 14.4 * Math.sin((i * Math.PI) / 3), y: 100 - 14.4 * Math.cos((i * Math.PI) / 3) }));
+  const nodes = [...ring, { id: 20, x: 100, y: 71.2 }, { id: 21, x: 87.5, y: 64, element: 8 }, { id: 22, x: 112.5, y: 64, element: 8, charge: -1, h: 0 }, { id: 23, x: 100, y: 128.8, label: "NO2" }];
+  const bonds = [...ring.map((n, i) => ({ a: n.id, b: ring[(i + 1) % 6].id, order: i % 2 ? 1 : 2 })), { a: 10, b: 20 }, { a: 20, b: 21, order: 2 }, { a: 20, b: 22 }, { a: 13, b: 23 }];
+  const sodium = { nodes: [{ id: 30, x: 130, y: 60, element: 11, charge: 1, h: 0 }], bonds: [] };
+  const alanine = { nodes: [{ id: 40, x: 300, y: 100 }, { id: 41, x: 312.5, y: 107.2 }, { id: 42, x: 325, y: 100, element: 7, h: 2 }, { id: 43, x: 312.5, y: 121.6 }, { id: 44, x: 300, y: 128.8, element: 8 }, { id: 45, x: 325, y: 128.8, element: 8, h: 1 }], bonds: [{ a: 40, b: 41 }, { a: 41, b: 42, display: 6 }, { a: 41, b: 43 }, { a: 43, b: 44, order: 2 }, { a: 43, b: 45 }] };
+
+  it("reads atoms, bonds, charges, labels and wedges", () => {
+    const { molecules, warnings } = readChemDraw(cdx([{ nodes, bonds }, sodium, alanine], { text: "alanine", x: 305, y: 150 }));
+    expect(warnings).toEqual([]);
+    expect(molecules.map((m) => m.name)).toEqual(["", "alanine"]);
+    const [salt, acid] = molecules.map((m) => toStructure(OCL, parseMolecule(OCL, m.molfile)));
+    expect(salt.atoms.length).toBe(11);
+    expect(salt.atoms.filter((a) => a.charge).map((a) => [a.symbol, a.charge])).toEqual([["O", -1], ["Na", 1]]);
+    expect(salt.atoms.find((a) => a.custom)?.symbol).toBe("NO2");
+    expect(acid.formula).toBe("C3H7NO2");
+    expect(acid.bonds.filter((b) => b.stereo).map((b) => b.stereo)).toEqual(["up"]);
+    // the page of ChemDraw runs downwards, and so does a figure
+    expect(acid.atoms.find((a) => a.symbol === "N")!.y).toBeLessThan(acid.atoms.find((a) => a.symbol === "O")!.y);
+    const smiles = parseMolecule(OCL, molecules[1].molfile).toIsomericSmiles();
+    expect(smiles).toMatch(/@/);
+  });
+
+  it("reads the XML form in the same way", () => {
+    const n = alanine.nodes.map((a) => `<n id="${a.id}" p="${a.x} ${a.y}"${"element" in a ? ` Element="${a.element}"` : ""}/>`).join("\n");
+    const b = alanine.bonds.map((k, i) => `<b id="${90 + i}" B="${k.a}" E="${k.b}"${"order" in k ? ` Order="${k.order}"` : ""}${"display" in k ? ' Display="WedgeBegin"' : ""}/>`).join("");
+    const text = `<?xml version="1.0"?>\n<!DOCTYPE CDXML SYSTEM "http://www.cambridgesoft.com/xml/cdxml.dtd" >\n<CDXML><page><fragment id="1">${n}${b}</fragment><t p="305 150"><s font="3">ala</s><s font="3">nine</s></t></page></CDXML>`;
+    const got = readChemDraw(enc(text)).molecules;
+    const want = readChemDraw(cdx([alanine])).molecules;
+    const smiles = (m: string) => parseMolecule(OCL, m).toIsomericSmiles();
+    expect(got[0].name).toBe("alanine");
+    expect(smiles(got[0].molfile)).toBe(smiles(want[0].molfile));
+  });
+
+  it("is recognised by its content, and says when it holds no structure", async () => {
+    expect("drawing" in (await openFile(cdx([alanine]), "a.bin"))).toBe(true);
+    await expect(openFile(cdx([]), "a.cdx")).rejects.toThrow("No structure");
+    await expect(openFile(cdx([alanine]).slice(0, 200), "a.cdx")).rejects.toThrow(/damaged|No structure/);
+  });
+});
+
+describe("saved work", () => {
+  const work: Work = {
+    traces: [{ id: 4, name: "Dots_{1}", source: "a.csv", kind: "emission", x: Float64Array.of(400, 500.1, 600), y: Float64Array.of(0.1, NaN, -1e-9), xUnit: "nm", yUnit: "", warnings: ["careful"], visible: true, slot: 2, color: "#aa00ff", recorded: { instrument: "JASCO V-770", scans: 4 } }],
+    controls: { log: true, font: "9" },
+    view: { group: "photon", unit: "eV", range: [2, 3], normalise: "max", normaliseChosen: true },
+    structures: [{ name: "dye", named: true, molfile: "x", size: 80, at: { photon: [0.5, 0.25] } }],
+    measure: { tool: "peaks" },
+  };
+  it("comes back as it was", async () => {
+    const text = writeWork(work, "0.6.0");
+    const opened = await openFile(enc(text), "a.quantaplot");
+    const back = readWork("work" in opened ? opened.work : "");
+    expect(back.traces[0]).toEqual(work.traces[0]);
+    expect(back.controls).toEqual(work.controls);
+    expect(back.view).toEqual(work.view);
+    expect(back.structures).toEqual(work.structures);
+    expect(back.measure).toEqual(work.measure);
+    expect(text.split("\n").filter((l) => l.startsWith('{"id"')).length).toBe(1);
+  });
+  it("doesn't trust what it reads", () => {
+    const change = (f: (w: ReturnType<typeof JSON.parse>) => void) => {
+      const w = JSON.parse(writeWork(work, "0.6.0"));
+      f(w);
+      return JSON.stringify(w);
+    };
+    expect(readWork(change((w) => (w.traces[0].color = '"/><script>'))).traces[0].color).toBeUndefined();
+    expect(readWork(change((w) => (w.traces[0].kind = "constructor"))).traces[0].kind).toBe("other");
+    expect(readWork(change((w) => (w.view.range = [3, 2]))).view.range).toBeUndefined();
+    expect(() => readWork(change((w) => w.traces[0].x.pop()))).toThrow("trace 1");
+    expect(() => readWork(change((w) => (w.format = 2)))).toThrow("newer version");
+    expect(() => readWork('{"app":"quantaplot",')).toThrow("damaged");
+    expect(() => readWork("{}")).toThrow("isn't work");
+  });
+});
+
+it("reads nothing past the end of damaged files", async () => {
+  // whatever is cut off, there is an answer or a message, and never another kind of error
+  for (const [whole, name] of [[opj(SHEETS, GRAPHS), "a.opj"], [opju(SHEETS, GRAPHS), "a.opju"], [xls(ROWS), "a.xls"], [xlsx(ROWS), "a.xlsx"], [cdx([{ nodes: [{ id: 1, x: 0, y: 0 }, { id: 2, x: 9, y: 9 }], bonds: [{ a: 1, b: 2 }] }]), "a.cdx"]] as const) {
+    for (let k = 1; k < 30; k++) {
+      const broken = join(whole.slice(0, Math.floor((whole.length * k) / 30)));
+      const error = await openFile(broken, name, () => Promise.reject(new Error("no engine here"))).then(() => null, (e: Error) => e);
+      expect(error === null || error.name === "ReadError", `${name} cut at ${k}/30: ${error?.stack}`).toBe(true);
+    }
+  }
+});

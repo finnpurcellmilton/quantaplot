@@ -1,0 +1,62 @@
+import type { Spectrum } from "../core/types";
+
+/* Projects and workbooks hold many traces, of which people want a few. Readers offer them in sets to choose from. */
+
+export interface Offer {
+  name: string;
+  /** Where it is in the file. */
+  detail: string;
+  points: number;
+  read(): Spectrum;
+}
+
+export interface OfferSet {
+  /** A graph somebody made shows which traces belong together, so graphs are offered before sheets. */
+  kind: "graph" | "sheet";
+  title: string;
+  /** What a graph shows, from the title of its axis. */
+  about: string;
+  offers: Offer[];
+}
+
+export interface Collection {
+  sets: OfferSet[];
+}
+
+/** How many points have both values, or 0 when Y is the same everywhere, as in the empty graphs of a template. */
+export function pointsIn(x: ArrayLike<number>, y: ArrayLike<number>): number {
+  let [n, first, varies] = [0, NaN, false];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    if (!Number.isFinite(x[i]) || !Number.isFinite(y[i])) continue;
+    if (n++) varies ||= y[i] !== first;
+    else first = y[i];
+  }
+  return varies ? n : 0;
+}
+
+/** Words that name a quantity or a unit and not a sample. */
+const QUANTITY =
+  /\b(norm(ali[sz]ed)?|rel(ative)?|corr(ected)?|pl|photoluminescence|luminescence|fluorescence|abs(orbance|orption)?|optical density|od|int(ensity|\.)?|counts?|cps|emission|excitation|wavelengths?|wave ?numbers?|raman shift|energy|photon|time|circular dichroism|transmittance|transmission|reflectance|signal|voltage|current|a\.?u\.?|arb\.?|units?|nm|ev|cm\s*\^?\{?-1\}?|mdeg|deg|n?s|[uµμ]s|ms|sec(onds?)?|x|y|data|value|channel|smooth(ed)?|s\d?c?|r\d?c?|\d+(st|nd|rd|th) derivative of|derivative|column|col|sheet)\b/gi;
+
+export const isQuantity = (s: string): boolean =>
+  !/[\p{L}\p{N}]/u.test(
+    s
+      .replace(/(^|\s)(\([^()]*\)|\[[^[\]]*\])/g, " ")
+      .replace(/\b(CD|HT)\b/g, " ") // Cd is cadmium
+      .replace(QUANTITY, " ")
+      .replace(QUANTITY, " "),
+  );
+
+/** The first of these that names a sample. */
+export const firstName = (names: string[]): string | undefined => names.map((s) => s.trim()).find((s) => s && !isQuantity(s) && !/^[\d.,\s+-]+$/.test(s));
+
+/** Give traces that share a name something to tell them apart by. */
+export function distinct(offers: Offer[]): Offer[] {
+  const seen = new Map<string, number>();
+  for (const o of offers) seen.set(o.name, (seen.get(o.name) ?? 0) + 1);
+  return offers.map((o) => {
+    if (seen.get(o.name) === 1) return o;
+    const name = `${o.name} (${o.detail.split(" ").at(-1)})`;
+    return { ...o, name, read: () => ({ ...o.read(), name }) };
+  });
+}

@@ -36,7 +36,7 @@
         <div id="tabs" class="segments" role="group" aria-label="Which traces to plot" hidden></div>
         <div id="empty">
           <h2>Drop spectra here</h2>
-          <p>Absorption, emission, infrared, CD, Raman or decays. Cary, JASCO, PerkinElmer, Shimadzu, Bruker, Thermo and Renishaw files, JCAMP-DX, or any text or CSV file with columns of numbers.</p>
+          <p>Absorption, emission, infrared, CD, Raman or decays. Cary, JASCO, PerkinElmer, Shimadzu, Bruker, Thermo and Renishaw files, Origin projects, Excel workbooks, JCAMP-DX, or any text with columns of numbers. You can also copy cells in a spreadsheet and paste them here.</p>
           <div class="row">
             <button type="button" id="open2" class="primary">Open files</button>
             <button type="button" id="example">Try an example</button>
@@ -149,10 +149,13 @@
         </label>
         <button type="button" id="copy" class="quiet">Copy the figure</button>
         <button type="button" id="to-word" class="quiet">Caption and methods for Word</button>
+        <button type="button" id="work">Save the work</button>
+        <p class="small">The figure with its traces and settings, in one file. Open it here to go on with it.</p>
         <p id="saved" class="small" role="status" aria-live="polite"></p>
       </section>
     </main>
     <dialog id="draw" aria-labelledby="h-draw"></dialog>
+    <dialog id="choose" aria-labelledby="h-choose"></dialog>
     <div id="drop" hidden><p>Drop to add these files</p></div>
     <script type="module" src="/src/ui/main.ts"></script>
   </body>

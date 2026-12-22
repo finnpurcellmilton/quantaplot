@@ -1,4 +1,5 @@
-import { ReadError, tidy, type Kind, type Recorded, type Spectrum, type XUnit } from "../core/types";
+import { ReadError, tidy, type Kind, type Recorded, type Spectrum } from "../core/types";
+import { baseName, decayKind, isPosition, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
 import { checkG } from "./jasco";
 
 /** Decode text as spectrometer software writes it: UTF-8, UTF-16 with a byte-order mark, or Windows-1252. */
@@ -70,77 +71,6 @@ function findBlock(lines: string[]): Block | null {
   return best && best.end - best.start >= 3 ? best : null;
 }
 
-function unitOf(header: string): XUnit | null {
-  const h = header.toLowerCase();
-  if (/raman/.test(h)) return "raman";
-  if (/cm\s*\^?\{?[-\u2212\u207b]\s*[1\u00b9]|1\/cm|wavenumber/.test(h)) return "cm-1";
-  if (/\bev\b|energy/.test(h)) return "eV";
-  if (/\bnm\b|nanomet|wavelength|lambda/.test(h)) return "nm";
-  if (timeScale(h) !== null) return "ns";
-  return null;
-}
-
-/** How many ns one unit of a time column is, or null when the header doesn't name a time unit. */
-function timeScale(header: string): number | null {
-  const h = header.toLowerCase();
-  if (/\bns\b|nanosec/.test(h)) return 1;
-  if (/\bps\b|picosec/.test(h)) return 1e-3;
-  if (/(^|[^a-z])[u\u00b5\u03bc]s\b|microsec/.test(h)) return 1e3;
-  if (/\bms\b|millisec/.test(h)) return 1e6;
-  if (/\btime\b.*\b(s|sec|seconds?)\b/.test(h)) return 1e9;
-  return null;
-}
-
-/** Names people give the trace of the light pulse itself. */
-const PROMPT = /\b(irf|prompt|instrument(al)? response|lamp|scatter(er)?|ludox)\b/i;
-const decayKind = (name: string): Kind => (PROMPT.test(name.replace(/_/g, " ")) ? "irf" : "decay");
-
-function kindOf(header: string): Kind {
-  const h = header.toLowerCase();
-  if (/^g[\s_-]*(value|factor)?$/.test(h)) return "g";
-  if (/mdeg|circular|\bcd\b/.test(h)) return "cd";
-  if (/\bht\b/.test(h)) return "ht";
-  if (/%\s*t\b|transmi/.test(h)) return "transmittance";
-  if (/%\s*r\b|reflect/.test(h)) return "reflectance";
-  if (/\babs|absorb|optical density|\bo\.?d\.?\b|^a$|^au$/.test(h)) return "absorption";
-  if (/excitation/.test(h)) return "excitation";
-  if (/\bint|counts|\bcps\b|fluor|emission|lumin|\bpl\b|\bs1\b/.test(h)) return "emission";
-  return "other";
-}
-
-/** The laser that times FTIR readings, in cm⁻¹. Steps are this divided by a power of two, such as 0.9642 or 1.9285. */
-const LASER = 15798;
-
-function guessUnit(x: Float64Array): XUnit {
-  const n = x.length;
-  const [lo, hi] = [x[0], x[n - 1]];
-  if (hi > 3300 && hi <= 8000 && lo >= 150 && lo < 2500) return "cm-1";
-  const step = (hi - lo) / (n - 1);
-  const halvings = Math.log2(LASER / step);
-  const even = n > 20 && Math.abs(x[1] - x[0] - step) < 0.02 && Math.abs(x[n >> 1] - lo - step * (n >> 1)) < 0.02;
-  if (even && lo >= 150 && hi <= 8000 && step > 0.1 && Math.abs(halvings - Math.round(halvings)) < 0.001) return "cm-1";
-  if (lo >= 150 && hi <= 3300) return "nm";
-  if (lo >= 0.2 && hi <= 8) return "eV";
-  return "other";
-}
-
-/** Infrared exports often have no titles. Percentages run up to about 100, and absorbances to a few. */
-function guessInfrared(y: Float64Array): Kind {
-  const s = Float64Array.from(y).sort();
-  const [low, middle, high] = [0.01, 0.5, 0.99].map((q) => s[Math.floor(q * (s.length - 1))]);
-  if (high > 10 && high <= 125 && low > -10 && middle > high / 4) return "transmittance";
-  return high <= 6 && low > -2 ? "absorption" : "other";
-}
-
-const strictlyMonotonic = (a: number[]) => {
-  const v = a.filter(Number.isFinite);
-  if (v.length < 3) return false;
-  const up = v[1] > v[0];
-  return v.every((y, i) => i === 0 || (up ? y > v[i - 1] : y < v[i - 1]));
-};
-
-const baseName = (f: string) => f.replace(/\.[^.]+$/, "");
-
 export function readText(text: string, source: string): Spectrum[] {
   const lines = text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/);
   if (/^TITLE\t/.test(lines[0]) && lines.some((l) => l.trim() === "XYDATA")) return readJascoText(lines, source);
@@ -168,39 +98,20 @@ export function readText(text: string, source: string): Spectrum[] {
     even.every((c) => strictlyMonotonic(col[c])) &&
     (even.every((c) => unitOf(text1(c)) !== null && unitOf(text1(c)) === unitOf(text1(0))) || !even.every((c) => strictlyMonotonic(col[c + 1])));
 
-  const make = (cx: number, cy: number, name: string): Spectrum => {
-    const { x, y } = tidy(col[cx], col[cy]);
-    const said = unitOf(text1(cx));
-    if (said === "ns") {
-      const by = timeScale(text1(cx))!;
-      const own = name || baseName(source);
-      return { x: x.map((v) => v * by), y, name: own, source, kind: decayKind(`${own} ${text1(cy)}`), xUnit: said, yUnit: "", warnings: [] };
-    }
-    const xUnit = said ?? guessUnit(x);
-    const kind = kindOf(text1(cy));
-    return {
-      x,
-      y,
-      name: name || baseName(source),
-      source,
-      kind: kind === "other" && xUnit === "cm-1" ? guessInfrared(y) : kind,
-      xUnit,
-      xUnitGuessed: said === null,
-      yUnit: "",
-      warnings: [],
-    };
-  };
+  const make = (cx: number, cy: number, name: string): Spectrum => spectrumOf({ x: col[cx], y: col[cy], xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name: name || baseName(source), source });
 
   const out: Spectrum[] = [];
   if (pairs) {
     for (const c of even) out.push(make(c, c + 1, over[c] || over[c + 1] || ""));
   } else {
-    const ys = col.map((_, c) => c).filter((c) => c > 0 && used[c]);
+    const all = col.map((_, c) => c).filter((c) => c > 0 && used[c]);
+    const own = all.filter((c) => !isPosition(text1(c), col[c]));
+    const ys = own.length ? own : all;
     for (const c of ys) {
       // a column headed only "Abs" says what it is, not which sample
       const label = ys.length > 1 ? text1(c) : "";
-      const own = over[c] || (label && kindOf(label) !== "other" ? `${baseName(source)} (${label})` : label) || (ys.length === 1 ? over[0] : "");
-      out.push(make(0, c, own || (ys.length > 1 ? `${baseName(source)} ${c}` : "")));
+      const said = over[c] || (label && kindOf(label) !== "other" ? `${baseName(source)} (${label})` : label) || (ys.length === 1 ? over[0] : "");
+      out.push(make(0, c, said || (ys.length > 1 ? `${baseName(source)} ${c}` : "")));
     }
   }
   const good = out.filter((s) => s.x.length > 1);

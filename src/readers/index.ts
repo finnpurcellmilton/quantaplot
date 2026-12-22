@@ -1,26 +1,63 @@
 import { ReadError, type Spectrum } from "../core/types";
+import { isWork } from "../core/work";
+import { isCdx, isCdxml, readChemDraw, type Drawing } from "./chemdraw";
+import { isCompound, openCompound } from "./compound";
 import { canReadJascoFlat, readJascoFlat } from "./jasco";
 import { canReadMattson, readMattson } from "./mattson";
 import { readWithOpenReadout, type Engine } from "./openreadout";
+import { isOrigin, readOrigin } from "./origin";
+import type { Collection } from "./sets";
+import { cellOf, offersIn } from "./table";
 import { decode, looksLikeText, readText } from "./text";
+import { readOldWorkbook } from "./xls";
+import { readWorkbook } from "./xlsx";
+import { isZip, openZip } from "./zip";
 
 /** Text files that have a format of their own, which OpenReadout knows. */
 const STRUCTURED = /^\s*##\s*TITLE\s*=|^PE\s.*\bPEDS\b/i;
 
-const NOT_YET: Record<string, string> = {
-  cdx: "ChemDraw files can't be opened yet. In ChemDraw, save it as an MDL Molfile (.mol) and open that, or use Edit, Copy As, SMILES and paste that under Add a structure.",
-  cdxml: "ChemDraw files can't be opened yet. In ChemDraw, save it as an MDL Molfile (.mol) and open that, or use Edit, Copy As, SMILES and paste that under Add a structure.",
-  opj: "Origin projects can't be opened yet. In Origin, export the worksheet as CSV and open that.",
-  opju: "Origin projects can't be opened yet. In Origin, export the worksheet as CSV and open that.",
-  xlsx: "Excel workbooks can't be opened yet. Save the sheet as CSV and open that.",
-  xls: "Excel workbooks can't be opened yet. Save the sheet as CSV and open that.",
-};
+/** What a file turned out to hold. */
+export type Opened = { traces: Spectrum[] } | { collection: Collection } | { drawing: Drawing } | { work: string };
 
-/** Read every trace in a file, whatever wrote it. Rejects with a message meant for the user. */
+/** Up to this many traces are plotted at once. With more, the user is asked which. */
+const FEW = 8;
+
+/** Read a file, whatever wrote it. Rejects with a message meant for the user. */
+export async function openFile(bytes: Uint8Array, name: string, engine?: () => Promise<Engine>): Promise<Opened> {
+  if (bytes.length === 0) throw new ReadError("This file is empty.");
+  if (isOrigin(bytes)) return few(readOrigin(bytes, name));
+  if (isZip(bytes)) {
+    if (openZip(bytes).names.some((n) => /^xl\//.test(n))) return few(await readWorkbook(bytes, name));
+    throw new ReadError(/\.xlsb$/i.test(name) ? "Binary workbooks can't be opened. In Excel, save it as an Excel workbook (.xlsx) and open that." : "This is a zip archive or another office file, and not a workbook. Unpack it, or copy the numbers out, and open those.");
+  }
+  if (isCompound(bytes)) {
+    const streams = openCompound(bytes);
+    if (streams.has("Workbook") || streams.has("Book") || streams.has("EncryptedPackage")) return few(readOldWorkbook(bytes, name));
+  }
+  if (isCdx(bytes)) return { drawing: readChemDraw(bytes) };
+  if (looksLikeText(bytes)) {
+    const top = decode(bytes.subarray(0, 4000));
+    if (isCdxml(top)) return { drawing: readChemDraw(bytes) };
+    if (isWork(top)) return { work: decode(bytes) };
+  }
+  return { traces: await readFile(bytes, name, engine) };
+}
+
+function few(c: Collection): Opened {
+  return c.sets.length === 1 && c.sets[0].offers.length <= FEW ? { traces: c.sets[0].offers.map((o) => o.read()) } : { collection: c };
+}
+
+/** Cells copied from a spreadsheet, or any other text with columns of numbers. */
+export function readPasted(text: string): Opened {
+  const rows = text.replace(/[\r\n]+$/, "").split(/\r\n|\n|\r/).map((l) => l.split("\t"));
+  const columns = Array.from({ length: Math.max(...rows.map((r) => r.length)) }, (_, c) => rows.map((r) => (r[c]?.trim() ? cellOf(r[c]) : undefined)));
+  const sets = columns.length > 1 ? offersIn({ title: "Pasted", columns }, "Pasted") : [];
+  return sets.length ? few({ sets }) : { traces: readText(text, "Pasted") };
+}
+
+/** Read every trace in a file from an instrument, or in text. */
 export async function readFile(bytes: Uint8Array, name: string, engine?: () => Promise<Engine>): Promise<Spectrum[]> {
   if (bytes.length === 0) throw new ReadError("This file is empty.");
-  const ext = name.split(".").pop()!.toLowerCase();
-  if (ext in NOT_YET) throw new ReadError(NOT_YET[ext]);
   if (canReadJascoFlat(bytes)) return readJascoFlat(bytes, name);
   if (canReadMattson(bytes)) return readMattson(bytes, name);
 

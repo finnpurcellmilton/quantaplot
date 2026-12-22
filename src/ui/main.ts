@@ -8,14 +8,17 @@ import { divide, normaliser, stackStep, toUnit, valueAt, type Normalise } from "
 import { isPercent } from "../core/tauc";
 import type { Kind, Spectrum, XUnit } from "../core/types";
 import { convertX, groupOf, isPhoton, isTime, X_LABEL } from "../core/units";
+import { readWork, writeWork, type Work } from "../core/work";
 import { example, exampleDecay, exampleInfrared } from "../example";
-import { readFile } from "../readers";
+import { openFile, readPasted, type Opened } from "../readers";
 import { timeUnit } from "../core/lifetime";
+import { version } from "../../package.json";
+import { chooseTraces } from "./choose";
 import { choice, segment } from "./dom";
 import { createMeasure } from "./measure";
 import type { View } from "./panel";
 import { createStructures } from "./structures";
-import type { Trace } from "./trace";
+import type { Trace } from "../core/trace";
 import { createWriteup } from "./writeup";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -88,6 +91,16 @@ const measure = createMeasure($("measure"), {
     }
   },
   unit: () => unit,
+  group: () => group,
+  within(g, work) {
+    const before = group;
+    group = g;
+    try {
+      work();
+    } finally {
+      group = before;
+    }
+  },
   add: (spectra) => {
     add(spectra);
     update();
@@ -96,7 +109,10 @@ const measure = createMeasure($("measure"), {
 
 const structures = createStructures({
   redraw: () => draw(),
-  changed: () => update(),
+  changed: () => {
+    unsaved = true;
+    update();
+  },
   quiet: () => leave(),
   plot: () => (measure.view() ? measure.tool()! : group),
   letterPt: () => (Number(input("font").value) || 8) * 0.92,
@@ -130,7 +146,10 @@ const writeup = createWriteup($<HTMLDetailsElement>("writeup"), {
     const { widthCm, heightCm } = build().options;
     return { png: new Uint8Array(await (await png(Number(select("dpi").value))).arrayBuffer()), widthCm, heightCm, alt: $("figure").querySelector("title")?.textContent ?? "Figure" };
   },
-  save: download,
+  save(blob, ext) {
+    download(blob, `figure.${ext}`);
+    unsaved = false;
+  },
 });
 
 /* ---------- opening files ---------- */
@@ -153,12 +172,10 @@ async function open(files: Iterable<File>): Promise<void> {
   $("problems").append(busy);
   for (const [i, f] of list.entries()) {
     busy.textContent = list.length > 1 ? `Reading ${i + 1} of ${list.length}\u2026` : "Reading\u2026";
+    const bare = f.name.replace(/\.[^.]+$/, "");
     try {
-      if (MOLECULE.test(f.name)) {
-        const said = await structures.read(await f.text(), f.name.replace(/\.[^.]+$/, ""));
-        if (said) problem(`${f.name}: ${said}`);
-        if (!traces.length) problem(`${f.name} was read. Open a spectrum to see the structure on its figure.`);
-      } else add(await readFile(new Uint8Array(await f.arrayBuffer()), f.name));
+      if (MOLECULE.test(f.name)) molecules(f.name, await structures.read(await f.text(), bare));
+      else await take(await openFile(new Uint8Array(await f.arrayBuffer()), f.name), f.name);
     } catch (e) {
       problem(`${f.name}: ${(e as Error).message}`);
     }
@@ -167,7 +184,43 @@ async function open(files: Iterable<File>): Promise<void> {
   busy.remove();
 }
 
-function problem(text: string): void {
+function molecules(file: string, warnings: string[] | null): void {
+  for (const w of warnings ?? []) problem(`${file}: ${w}`);
+  if (warnings && !traces.length) problem(`${file} was read. Open a spectrum to see the structure on its figure.`);
+}
+
+/** Put on the page what a file turned out to hold, after asking which parts if there are many. */
+async function take(o: Opened, from: string): Promise<void> {
+  if ("traces" in o) add(o.traces);
+  else if ("collection" in o) {
+    const some = await chooseTraces(from, o.collection);
+    if (some.length) add(some);
+  } else if ("drawing" in o) molecules(from, await structures.drawing(o.drawing, from));
+  else {
+    const work = readWork(o.work);
+    const before = traces.length || structures.count() ? snapshot() : null;
+    await restoreWork(work);
+    workName = from;
+    if (before) offer(`${from} took the place of what was on the page.`, "Go back", () => restoreWork(before));
+  }
+}
+
+/** Say something in the panel, with a way to undo it. */
+function offer(text: string, label: string, undo: () => Promise<void>): void {
+  const p = problem(text);
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "undo";
+  b.textContent = label;
+  b.onclick = async () => {
+    p.remove();
+    await undo();
+    unsaved = true;
+  };
+  p.querySelector("span")!.append(" ", b);
+}
+
+function problem(text: string): HTMLElement {
   const p = document.createElement("p");
   p.className = "warn";
   const close = document.createElement("button");
@@ -179,6 +232,7 @@ function problem(text: string): void {
   span.textContent = text;
   p.append(span, close);
   $("problems").append(p);
+  return p;
 }
 
 /* ---------- the figure ---------- */
@@ -209,6 +263,9 @@ function setGroup(g: string): void {
   if (g === "ns") unit = timeUnit(Math.max(0, ...inGroup().map((t) => convertX(t.x[t.x.length - 1], t.xUnit, "ns")))).unit;
   input("log").checked = g === "ns";
 }
+
+/** What every trace says, if they agree. */
+const shared = (all: (string | undefined)[]): string => (all.length && all.every((s) => s === all[0]) ? (all[0] ?? "") : "");
 
 function build(): { series: Series[]; options: FigureOptions; failed: string[]; own: View | null } {
   const own = measure.view();
@@ -247,8 +304,8 @@ function build(): { series: Series[]; options: FigureOptions; failed: string[]; 
     heightCm: widthCm * Number(select("ratio").value),
     fontPt: Number(input("font").value) || 8,
     linePt: Number(input("line").value) || 1,
-    xLabel: input("xlabel").value || X_LABEL[unit],
-    yLabel: input("ylabel").value || own?.yLabel || `${yLabel(kinds, normalise, percent && !apart)}${apart ? " (offset)" : ""}`,
+    xLabel: input("xlabel").value || (!own && unit === "other" && shared(list.map((t) => t.xTitle))) || X_LABEL[unit],
+    yLabel: input("ylabel").value || own?.yLabel || (normalise === "none" && kinds.every((k) => k === "other") && shared(list.map((t) => t.yTitle))) || `${yLabel(kinds, normalise, percent && !apart)}${apart ? " (offset)" : ""}`,
     xUnit: unit,
     xRange: range ?? own?.view,
     // infrared and other wavenumber spectra run from high to low by convention
@@ -314,7 +371,7 @@ function draw(): void {
   input("x1").placeholder = tidyNumber(r.geometry.xRange[1]);
   input("x0").value = range ? tidyNumber(range[0]) : "";
   input("x1").value = range ? tidyNumber(range[1]) : "";
-  input("xlabel").placeholder = X_LABEL[unit];
+  input("xlabel").placeholder = input("xlabel").value ? X_LABEL[unit] : options.xLabel;
   input("ylabel").placeholder = input("ylabel").value ? yLabel(kinds, normalise) : options.yLabel;
   writeup.render();
 }
@@ -595,13 +652,13 @@ async function png(dpi: number): Promise<Blob> {
   return new Blob([setDpi(new Uint8Array(await blob.arrayBuffer()), dpi)], { type: "image/png" });
 }
 
-function download(blob: Blob, ext: string): void {
+function download(blob: Blob, name: string): void {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `figure.${ext}`;
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  $("saved").textContent = `Saved figure.${ext} to your downloads.`;
+  $("saved").textContent = `Saved ${name} to your downloads.`;
 }
 
 function saving(id: string, work: () => Promise<void> | void): void {
@@ -609,22 +666,85 @@ function saving(id: string, work: () => Promise<void> | void): void {
     $("saved").textContent = "";
     try {
       await work();
+      unsaved = false;
     } catch (e) {
       $("saved").textContent = `That didn't work: ${(e as Error).message}.`;
     }
   });
 }
 
-saving("png", async () => download(await png(Number(select("dpi").value)), "png"));
-saving("svg", () => download(new Blob([svg], { type: "image/svg+xml" }), "svg"));
+saving("png", async () => download(await png(Number(select("dpi").value)), "figure.png"));
+saving("svg", () => download(new Blob([svg], { type: "image/svg+xml" }), "figure.svg"));
 saving("csv", () => {
   const { series, options } = build();
   // the byte-order mark makes Excel read accents and superscripts correctly
-  download(new Blob(["\ufeff", toCsv(series, options.xLabel, options.yLabel, options.residuals)], { type: "text/csv" }), "csv");
+  download(new Blob(["\ufeff", toCsv(series, options.xLabel, options.yLabel, options.residuals)], { type: "text/csv" }), "figure.csv");
 });
+saving("work", () => download(new Blob([writeWork(snapshot(), version)], { type: "application/json" }), workName));
 saving("copy", async () => {
   await navigator.clipboard.write([new ClipboardItem({ "image/png": png(300) })]);
   $("saved").textContent = "Copied. Paste it into Word or PowerPoint, then set the width to match the size above.";
+});
+
+/* ---------- saved work ---------- */
+
+/** Something was typed or chosen since the last save. Only opening files doesn't count: that is quickly done again. */
+let unsaved = false;
+let workName = "work.quantaplot";
+
+/** Every control that shapes the figure. */
+const CONTROLS = ["as", "flat", "stack", "spacing", "log", "jacobian", "size", "ratio", "font", "line", "colors", "legend", "strip", "xlabel", "ylabel", "at", "dpi"];
+
+function snapshot(): Work {
+  const value = (c: HTMLInputElement) => (c.type === "checkbox" ? c.checked : c.value);
+  return {
+    traces: traces.map((t) => ({ ...t })),
+    controls: Object.fromEntries(CONTROLS.map((id) => [id, value(input(id))])),
+    view: { group, unit, range, normalise, normaliseChosen, aside: kept ?? undefined },
+    structures: structures.save(),
+    measure: structuredClone(measure.save()),
+    text: structuredClone(writeup.save()),
+  };
+}
+
+async function restoreWork(w: Work): Promise<void> {
+  measure.reset();
+  traces = w.traces;
+  nextId = Math.max(nextId, ...traces.map((t) => t.id + 1));
+  for (const id of CONTROLS) {
+    const c = $<HTMLInputElement | HTMLSelectElement>(id);
+    const v = w.controls[id];
+    if (typeof v === "boolean") (c as HTMLInputElement).checked = v;
+    else if (v !== undefined && (!(c instanceof HTMLSelectElement) || [...c.options].some((o) => o.value === v))) c.value = v;
+  }
+  ({ group, unit, range, normaliseChosen } = w.view);
+  normalise = [...select("norm").options].some((o) => o.value === w.view.normalise) ? (w.view.normalise as Normalise) : "none";
+  if (traces.length && !inGroup().length) setGroup(groupOf(traces[0]));
+  try {
+    await structures.load(w.structures);
+    measure.load(w.measure);
+    writeup.load(w.text);
+    kept = measure.view() ? (w.view.aside ?? null) : null;
+  } catch {
+    measure.reset();
+    problem("The traces were restored, but not everything that was set on them.");
+  }
+  update();
+  unsaved = false;
+}
+
+for (const type of ["input", "change"]) {
+  document.querySelector("main")!.addEventListener(type, (e) => {
+    if ((e.target as HTMLElement).id !== "file") unsaved = true;
+  });
+}
+addEventListener("beforeunload", (e) => {
+  if (unsaved && traces.length) e.preventDefault();
+});
+addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "s" || !traces.length) return;
+  e.preventDefault(); // the browser would save this page, without the work
+  if (!document.querySelector("dialog[open]")) $("work").click();
 });
 
 $("to-word").addEventListener("click", () => {
@@ -685,6 +805,7 @@ $("example").addEventListener("click", () => {
   update();
 });
 $("clear").addEventListener("click", () => {
+  const before = snapshot();
   measure.reset();
   structures.reset();
   writeup.reset();
@@ -694,6 +815,23 @@ $("clear").addEventListener("click", () => {
   normaliseChosen = false;
   $("problems").replaceChildren();
   update();
+  offer("Everything was removed.", "Bring it back", () => restoreWork(before));
+  unsaved = false;
+});
+
+/** Cells copied in Excel arrive as text, with a picture of them beside it. */
+addEventListener("paste", (e) => {
+  if ((e.target as HTMLElement).closest?.("input, textarea, [contenteditable], dialog") || document.querySelector("dialog[open]")) return;
+  const text = e.clipboardData?.getData("text/plain") ?? "";
+  const files = [...(e.clipboardData?.files ?? [])];
+  if (/\d[^\n]*\n[^\n]*\d/.test(text)) {
+    e.preventDefault();
+    $("problems").replaceChildren();
+    (async () => take(readPasted(text), "what you pasted"))().then(update, (error: Error) => problem(`What you pasted couldn't be plotted. ${error.message.replace("in this file", "in it")}`));
+  } else if (files.length && !text) {
+    e.preventDefault();
+    void open(files);
+  }
 });
 
 let depth = 0;

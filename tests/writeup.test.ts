@@ -6,7 +6,7 @@ import { mainFeature, peakReport, peakRows, stokesReport } from "../src/core/wor
 import { caption, fill, methods, type Shown } from "../src/core/writeup";
 import { example } from "../src/example";
 
-const trace = (kind: Spectrum["kind"], recorded?: Spectrum["recorded"], xUnit: Spectrum["xUnit"] = "nm") => ({ name: "s", kind, xUnit, recorded });
+const trace = (kind: Spectrum["kind"], recorded?: Spectrum["recorded"], xUnit: Spectrum["xUnit"] = "nm") => ({ name: "s", kind, x: xUnit === "cm-1" ? Float64Array.of(400, 4000) : Float64Array.of(300, 800), xUnit, recorded });
 const shown = (traces: Shown["traces"], more: Partial<Shown> = {}): Shown => ({ traces, unit: "nm", normalise: "none", rescaled: false, strip: false, labelled: false, structures: [], ...more });
 const text = (m: ReturnType<typeof methods>) => m.methods.join("\n");
 const CARY = { instrument: "Agilent Cary 60", scan: "300 nm/min", interval: "0.5 nm", averaging: "0.1 s", baseline: true };

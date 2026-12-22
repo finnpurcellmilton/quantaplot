@@ -1,4 +1,4 @@
-import { ReadError, tidy, type Kind, type Spectrum, type XUnit } from "../core/types";
+import { ReadError, tidy, type Kind, type Recorded, type Spectrum, type XUnit } from "../core/types";
 import { checkG } from "./jasco";
 
 /** Decode text as spectrometer software writes it: UTF-8, UTF-16 with a byte-order mark, or Windows-1252. */
@@ -108,11 +108,28 @@ function kindOf(header: string): Kind {
   return "other";
 }
 
+/** The laser that times FTIR readings, in cm⁻¹. Steps are this divided by a power of two, such as 0.9642 or 1.9285. */
+const LASER = 15798;
+
 function guessUnit(x: Float64Array): XUnit {
-  const [lo, hi] = [x[0], x[x.length - 1]];
+  const n = x.length;
+  const [lo, hi] = [x[0], x[n - 1]];
+  if (hi > 3300 && hi <= 8000 && lo >= 150 && lo < 2500) return "cm-1";
+  const step = (hi - lo) / (n - 1);
+  const halvings = Math.log2(LASER / step);
+  const even = n > 20 && Math.abs(x[1] - x[0] - step) < 0.02 && Math.abs(x[n >> 1] - lo - step * (n >> 1)) < 0.02;
+  if (even && lo >= 150 && hi <= 8000 && step > 0.1 && Math.abs(halvings - Math.round(halvings)) < 0.001) return "cm-1";
   if (lo >= 150 && hi <= 3300) return "nm";
   if (lo >= 0.2 && hi <= 8) return "eV";
   return "other";
+}
+
+/** Infrared exports often have no titles. Percentages run up to about 100, and absorbances to a few. */
+function guessInfrared(y: Float64Array): Kind {
+  const s = Float64Array.from(y).sort();
+  const [low, middle, high] = [0.01, 0.5, 0.99].map((q) => s[Math.floor(q * (s.length - 1))]);
+  if (high > 10 && high <= 125 && low > -10 && middle > high / 4) return "transmittance";
+  return high <= 6 && low > -2 ? "absorption" : "other";
 }
 
 const strictlyMonotonic = (a: number[]) => {
@@ -159,13 +176,15 @@ export function readText(text: string, source: string): Spectrum[] {
       const own = name || baseName(source);
       return { x: x.map((v) => v * by), y, name: own, source, kind: decayKind(`${own} ${text1(cy)}`), xUnit: said, yUnit: "", warnings: [] };
     }
+    const xUnit = said ?? guessUnit(x);
+    const kind = kindOf(text1(cy));
     return {
       x,
       y,
       name: name || baseName(source),
       source,
-      kind: kindOf(text1(cy)),
-      xUnit: said ?? guessUnit(x),
+      kind: kind === "other" && xUnit === "cm-1" ? guessInfrared(y) : kind,
+      xUnit,
       xUnitGuessed: said === null,
       yUnit: "",
       warnings: [],
@@ -189,6 +208,14 @@ export function readText(text: string, source: string): Spectrum[] {
   return checkG(good);
 }
 
+/** The scans and resolution that JASCO lists under the readings of an infrared spectrum. */
+function jascoInfrared(lines: string[]): Pick<Recorded, "scans" | "resolution"> {
+  const find = (name: string) => lines.map((l) => l.split("\t").map((c) => c.trim())).find((c) => c[0] === name)?.[1] ?? "";
+  const scans = Number(find("Accumulation"));
+  const resolution = /^([\d.]+)\s*cm-1$/.exec(find("Resolution"))?.[1];
+  return { scans: scans > 0 ? scans : undefined, resolution: resolution && `${Number(resolution)} cm⁻¹` };
+}
+
 /** The text export of JASCO Spectra Manager: named header lines, then x and up to three channels. */
 function readJascoText(lines: string[], source: string): Spectrum[] {
   const start = lines.findIndex((l) => l.trim() === "XYDATA");
@@ -197,9 +224,9 @@ function readJascoText(lines: string[], source: string): Spectrum[] {
   if (rows.length < 2) throw new ReadError("This JASCO export holds no data.");
   const unit = unitOf(head.get("XUNITS") ?? "");
   const x = rows.map((r) => r[0]);
-  const model = /\bJ-\w+/.exec(head.get("SPECTROMETER/DATA SYSTEM") ?? "")?.[0];
+  const model = /\b(J|V|FP|FT\/IR)-\w+/.exec(head.get("SPECTROMETER/DATA SYSTEM") ?? "")?.[0];
   const step = Math.abs(Number(head.get("DELTAX") || NaN));
-  const recorded = { instrument: model ? `JASCO ${model}` : "JASCO [model]", interval: step > 0 && unit === "nm" ? `${step} nm` : undefined };
+  const recorded = { instrument: model ? `JASCO ${model}` : "JASCO [model]", interval: step > 0 && unit === "nm" ? `${step} nm` : undefined, ...(unit === "cm-1" ? jascoInfrared(lines.slice(start)) : {}) };
   const out: Spectrum[] = [];
   for (let c = 1; c < rows[0].length; c++) {
     const label = head.get(c === 1 ? "YUNITS" : `Y${c}UNITS`) ?? "";

@@ -9,6 +9,8 @@ export interface Series {
   dash: string;
   x: Float64Array;
   y: Float64Array;
+  /** How far it was moved up to stand clear of the others. */
+  shift?: number;
 }
 
 /** A short name written on a curve, such as the position of a peak. */
@@ -18,6 +20,10 @@ export interface FigureLabel {
   text: string;
   /** Under the point, for a trough. */
   below?: boolean;
+  /** Written upwards, as in infrared spectra, where bands crowd together. */
+  upright?: boolean;
+  /** Which of the series it belongs to. */
+  of?: number;
 }
 
 /** Something drawn inside the plot, such as a molecule. Lengths are in points. */
@@ -46,6 +52,14 @@ export interface FigureOptions {
   yRange?: [number, number];
   xReverse: boolean;
   yLog: boolean;
+  /** Fit the vertical axis to the data instead of starting it at zero. */
+  yFit?: boolean;
+  /** The lowest and highest values worth showing, when noise runs far beyond them. */
+  yData?: [number, number];
+  /** Numbers stop here, although the axis can go on to make space for labels: a transmittance can't be 125%. */
+  yLimits?: [number, number];
+  /** Leave the numbers off the vertical axis, because the traces were moved apart. */
+  yBare?: boolean;
   legend: LegendPlace;
   /** A thin strip above the x axis in the colours of visible light. */
   strip: boolean;
@@ -149,12 +163,13 @@ function extent(series: Series[], pick: "x" | "y", within?: [number, number], po
   return lo <= hi ? [lo, hi] : null;
 }
 
-export function autoY(series: Series[], xRange: [number, number], log: boolean): [number, number] {
-  const e = extent(series, "y", xRange, log);
+export function autoY(series: Series[], xRange: [number, number], log: boolean, fit = false, data?: [number, number]): [number, number] {
+  const e = data && !log ? data : extent(series, "y", xRange, log);
   if (!e) return log ? [1, 10] : [0, 1];
   if (log) return [e[0] * 0.8, Math.max(e[1] * 1.5, e[0] * 10)];
   const [lo, hi] = e;
   if (lo === hi) return lo === 0 ? [0, 1] : [Math.min(0, lo * 1.1), Math.max(0, hi * 1.1)];
+  if (fit) return [lo - (hi - lo) * 0.06, hi + (hi - lo) * 0.06];
   const pad = (hi - Math.min(lo, 0)) * 0.06;
   return [lo >= 0 ? 0 : lo - pad, hi <= 0 ? pad : hi + pad];
 }
@@ -167,8 +182,8 @@ export function renderFigure(series: Series[], o: FigureOptions): { svg: string;
   return draw(series, o, 0);
 }
 
-/** `room` is the share of the height kept clear above the data for the key and labels. */
-function draw(series: Series[], o: FigureOptions, room: number): { svg: string; geometry: Geometry } {
+/** `room` and `low` are the shares of the height kept clear above and below the data for the key and labels. */
+function draw(series: Series[], o: FigureOptions, room: number, low = 0): { svg: string; geometry: Geometry } {
   const W = o.widthCm * PT_PER_CM;
   const H = o.heightCm * PT_PER_CM;
   const f = o.fontPt;
@@ -176,7 +191,8 @@ function draw(series: Series[], o: FigureOptions, room: number): { svg: string; 
 
   let xRange = o.xRange ?? extent(series, "x") ?? [0, 1];
   if (xRange[0] === xRange[1]) xRange = [xRange[0] - 0.5, xRange[1] + 0.5];
-  let yRange = o.yRange ?? autoY(series, xRange, o.yLog);
+  let yRange = o.yRange ?? autoY(series, xRange, o.yLog, o.yFit, o.yData);
+  if (low > 0) yRange = [yRange[1] - (yRange[1] - yRange[0]) / (1 - low), yRange[1]];
   if (room > 0) yRange = o.yLog ? [yRange[0], yRange[0] * (yRange[1] / yRange[0]) ** (1 / (1 - room))] : [yRange[0], yRange[0] + (yRange[1] - yRange[0]) / (1 - room)];
   if (o.yLog && !(yRange[0] > 0)) yRange = [Math.max(yRange[1], 1) / 1e4, Math.max(yRange[1], 1)];
   if (yRange[0] === yRange[1]) yRange = [yRange[0] - 0.5, yRange[1] + 0.5];
@@ -191,13 +207,22 @@ function draw(series: Series[], o: FigureOptions, room: number): { svg: string; 
 
   const yt = o.yLog ? { ...logTicks(yRange[0], yRange[1]), decimals: 0, step: 1 } : ticks(yRange[0], yRange[1], Math.max(2, (bottom - top) / (f * 3.2)));
   const logText = (v: number) => (v >= 0.01 && v < 1e4 ? String(Number(v.toPrecision(3))) : `10^{${Math.round(Math.log10(v))}}`);
+  if (o.yLimits) for (const k of ["major", "minor"] as const) yt[k] = yt[k].filter((v) => v >= o.yLimits![0] && v <= o.yLimits![1]);
+  if (o.yBare) yt.major = yt.minor = [];
   const yText = yt.major.map((v) => (o.yLog ? logText(v) : tickText(v, yt.decimals, yt.step)));
   const yWidth = Math.max(0, ...yText.map(textWidth)) * small;
   const left = f * 0.4 + (o.yLabel ? f * 1.5 : 0) + yWidth + gap + tick;
   const key = series.length > 1 && o.legend !== "none" ? measureKey(series, small, W * 0.42) : null;
-  const right = W - f * 1.1 - (key && o.legend === "out" ? key.width + f * 0.3 : 0);
+  let right = W - f * 1.1 - (key && o.legend === "out" ? key.width + f * 0.3 : 0);
 
   const xt = ticks(xRange[0], xRange[1], Math.max(2, (right - left) / (f * 4)));
+  // a long number at the end of the axis needs more room than the usual margin
+  const end = xt.major[o.xReverse ? 0 : xt.major.length - 1];
+  if (end !== undefined && o.legend !== "out") {
+    const share = Math.abs(end - xRange[o.xReverse ? 1 : 0]) / (xRange[1] - xRange[0]);
+    const half = (textWidth(tickText(end, xt.decimals, xt.step)) * small) / 2 + f * 0.15;
+    right = Math.min(right, left + (W - half - left) / Math.max(share, 1e-9));
+  }
 
   const px = (x: number) => {
     const t = (x - xRange[0]) / (xRange[1] - xRange[0]);
@@ -211,9 +236,18 @@ function draw(series: Series[], o: FigureOptions, room: number): { svg: string; 
   const [y0, y1] = [ly(yRange[0]), ly(yRange[1])];
   const py = (y: number) => bottom - ((ly(y) - y0) / (y1 - y0)) * (bottom - top);
 
-  const tags = placeLabels(o.labels ?? [], series, small, { left, right }, xRange, px, py);
+  const labels = o.labels ?? [];
+  /** Labels stay with the values worth showing, however far noise runs beyond them. */
+  const seen = (y: number) => py(o.yData && !o.yLog ? Math.min(Math.max(y, o.yData[0]), o.yData[1]) : y);
+  const tags = [
+    ...placeLabels(labels.filter((l) => !l.upright), series, small, { left, right }, xRange, px, py),
+    ...placeUpright(labels.filter((l) => l.upright && !l.below), series, small, { left, right }, xRange, px, seen),
+    ...placeUpright(labels.filter((l) => l.upright && l.below), series, small, { left, right }, xRange, px, seen),
+  ];
   const over = top + small * 0.3 - Math.min(Infinity, ...tags.map((t) => t.y));
-  if (over > 0 && !o.yRange && room < 0.5) return draw(series, o, 1 - (1 - room) * (1 - (over * 1.05) / (bottom - top)));
+  if (over > 0.01 && !o.yRange && room < 0.5) return draw(series, o, 1 - (1 - room) * (1 - (over * 1.05) / (bottom - top)), low);
+  const past = Math.max(-Infinity, ...tags.filter((t) => t.upright).map((t) => t.y + t.height)) - (bottom - small * 0.3);
+  if (past > 0.01 && !o.yRange && !o.yLog && low < 0.5) return draw(series, o, room, 1 - (1 - low) * (1 - (past * 1.05) / (bottom - top)));
 
   const blocks = (o.drawings ?? []).map((d) => ({ ...d, width: Math.max(d.width, d.name ? textWidth(d.name) * small : 0), height: d.height + (d.name ? small * 1.35 : 0) }));
   const inside = (v: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : Math.min(Math.max(v, lo), hi));
@@ -224,10 +258,10 @@ function draw(series: Series[], o: FigureOptions, room: number): { svg: string; 
     const taken = [...tags, ...placed.filter((b) => b !== null)];
     const corners = (["tr", "tl", "br", "bl"] as const).map((c) => ({ c, hits: covered(series, key, spot(c, key, { left, right, top, bottom, small }), px, py, taken) }));
     const clear = corners.find((k) => k.hits === 0);
-    if (clear) return draw(series, { ...o, legend: clear.c }, room);
+    if (clear) return draw(series, { ...o, legend: clear.c }, room, low);
     const share = (key.height + small * (tags.length ? 2.4 : 1.2)) / (bottom - top);
-    if (!o.yRange && !o.yLog && share <= 0.35) return draw(series, { ...o, legend: "tr" }, 1 - (1 - room) * (1 - share));
-    return draw(series, { ...o, legend: "out" }, room);
+    if (!o.yRange && !o.yLog && share <= 0.35) return draw(series, { ...o, legend: "tr" }, 1 - (1 - room) * (1 - share), low);
+    return draw(series, { ...o, legend: "out" }, room, low);
   }
 
   const keyAt = key && (o.legend === "out" ? ([right + f * 0.7, top] as [number, number]) : spot(o.legend as Corner, key, { left, right, top, bottom, small }));
@@ -240,7 +274,7 @@ function draw(series: Series[], o: FigureOptions, room: number): { svg: string; 
       if (placed[i]) continue;
       const free = roomiest(b, area, busy, taken, small);
       const share = (b.height + small * 1.4) / (bottom - top);
-      if (free.hits && !o.yRange && !o.yLog && room + share <= 0.62) return draw(series, o, 1 - (1 - room) * (1 - share));
+      if (free.hits && !o.yRange && !o.yLog && room + share <= 0.62) return draw(series, o, 1 - (1 - room) * (1 - share), low);
       placed[i] = free;
       taken.push(free);
     }
@@ -303,7 +337,7 @@ function draw(series: Series[], o: FigureOptions, room: number): { svg: string; 
     if (d) out.push(`<path d="${d}" stroke="${esc(s.color)}" stroke-width="${o.linePt}"${dashes(s.dash, o.linePt)}/>`);
   }
   out.push(`</g>`);
-  if (tags.length) out.push(`<g font-size="${r2(small)}" text-anchor="middle">`, ...tags.map((t) => `<text x="${r2(t.x + t.width / 2)}" y="${r2(t.y + small * 0.82)}">${markup(t.text, small)}</text>`), `</g>`);
+  if (tags.length) out.push(`<g font-size="${r2(small)}" text-anchor="middle">`, ...tags.map((t) => writeTag(t, small)), `</g>`);
 
   for (const [i, d] of (o.drawings ?? []).entries()) {
     const b = drawings[i];
@@ -370,12 +404,63 @@ function residualStrip(r: { x: Float64Array; y: Float64Array }, color: string, a
   ].join("");
 }
 
-interface Tag {
+interface Tag extends Box {
   text: string;
-  x: number;
-  y: number;
-  width: number;
-  height: number;
+  upright?: boolean;
+  /** A thin line from the band to a label that had to move aside. */
+  lead?: [x1: number, y1: number, x2: number, y2: number];
+}
+
+function writeTag(t: Tag, size: number): string {
+  if (!t.upright) return `<text x="${r2(t.x + t.width / 2)}" y="${r2(t.y + size * 0.82)}">${markup(t.text, size)}</text>`;
+  const lead = t.lead ? `<path d="M${r2(t.lead[0])} ${r2(t.lead[1])}L${r2(t.lead[2])} ${r2(t.lead[3])}" stroke="#8a8a8a" stroke-width="0.4" fill="none"/>` : "";
+  const text = (more: string) => `<text transform="translate(${r2(t.x + t.width / 2 + size * 0.35)} ${r2(t.y + t.height / 2)}) rotate(-90)"${more}>${markup(t.text, size)}</text>`;
+  // white behind the letters, because in a crowd some have to stand on another trace
+  return `${lead}${text(` stroke="#ffffff" stroke-width="${r2(size * 0.35)}" stroke-linejoin="round"`)}${text("")}`;
+}
+
+/**
+ * Upright labels in a row beside their bands. Where bands are closer together than the letters are tall, the
+ * labels spread out as little as they can, and a thin line leads back to the band.
+ */
+function placeUpright(labels: FigureLabel[], series: Series[], size: number, a: { left: number; right: number }, xRange: [number, number], px: (v: number) => number, py: (v: number) => number): Tag[] {
+  const out: Tag[] = [];
+  const width = size * 1.12;
+  const gap = size * 0.3;
+  for (const of of new Set(labels.map((l) => l.of))) {
+    const row = labels.filter((l) => l.of === of && l.x >= xRange[0] && l.x <= xRange[1] && Number.isFinite(py(l.y))).sort((p, q) => px(p.x) - px(q.x));
+    const n = row.length;
+    // least squares with a smallest distance between neighbours: pool those that would overlap
+    const pools: { sum: number; n: number }[] = [];
+    row.forEach((l, i) => {
+      pools.push({ sum: px(l.x) - i * width, n: 1 });
+      while (pools.length > 1 && pools.at(-2)!.sum / pools.at(-2)!.n > pools.at(-1)!.sum / pools.at(-1)!.n) {
+        const last = pools.pop()!;
+        pools.at(-1)!.sum += last.sum;
+        pools.at(-1)!.n += last.n;
+      }
+    });
+    const middle = pools.flatMap((p) => new Array<number>(p.n).fill(p.sum / p.n)).map((v, i) => Math.max(a.left + width / 2, Math.min(v, a.right - width / 2 - (n - 1) * width)) + i * width);
+    const own = of === undefined ? series : series.slice(of, of + 1);
+    row.forEach((l, i) => {
+      const [at, x] = [px(l.x), middle[i]];
+      const [from, to] = [Math.min(at, x) - width / 2, Math.max(at, x) + width / 2];
+      const height = textWidth(l.text) * size;
+      /** The furthest that the trace reaches towards the label where it stands. */
+      let edge = py(l.y);
+      for (const s of own) for (let k = 0; k < s.x.length; k++) {
+        const p = px(s.x[k]);
+        if (p < from || p > to || !Number.isFinite(s.y[k])) continue;
+        edge = l.below ? Math.max(edge, py(s.y[k])) : Math.min(edge, py(s.y[k]));
+      }
+      const moved = Math.abs(x - at) > size * 0.12 || Math.abs(edge - py(l.y)) > size;
+      const reach = moved ? gap + size * 0.45 : gap;
+      const y = l.below ? edge + reach : edge - reach - height;
+      const near = l.below ? y - size * 0.12 : y + height + size * 0.12;
+      out.push({ text: l.text, upright: true, x: x - width / 2, y, width, height, lead: moved ? [at, py(l.y) + (l.below ? 1 : -1) * size * 0.12, x, near] : undefined });
+    });
+  }
+  return out;
 }
 
 /** Boxes for the labels: over their points or just to one side, where they cover least, and stacked where they would overlap. */

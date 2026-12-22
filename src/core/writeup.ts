@@ -1,7 +1,7 @@
 import type { Normalise } from "./process";
 import { CITE, type Source } from "./sources";
 import type { Kind, Recorded, Spectrum, XUnit } from "./types";
-import { isPhoton, isTime } from "./units";
+import { isInfrared, isPhoton, isTime } from "./units";
 import type { Sentence, Written } from "./working";
 
 /**
@@ -9,7 +9,7 @@ import type { Sentence, Written } from "./working";
  * Anything else is left as a gap in square brackets for the author to fill in.
  */
 
-type Trace = Pick<Spectrum, "name" | "kind" | "xUnit" | "recorded">;
+type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded">;
 
 /** What the figure shows and how it was treated. */
 export interface Shown {
@@ -27,6 +27,14 @@ export interface Shown {
   structures: string[];
   /** The caption of a plot that a tool draws, which takes the place of the usual one. */
   own?: string;
+  /** An infrared figure, and what was done to it. */
+  infrared?: boolean;
+  /** What some traces were converted to for the figure. */
+  converted?: "absorption" | "transmittance";
+  /** Baselines were taken off. */
+  flat?: boolean;
+  /** Traces were moved apart. */
+  stacked?: boolean;
 }
 
 /** Details that no file holds, typed by the user. */
@@ -35,9 +43,11 @@ export interface About {
   medium?: string;
   excitation?: string;
   detection?: string;
+  /** How infrared samples were held. */
+  held?: string;
 }
 
-export const GAPS: Record<keyof About, string> = { sample: "[sample]", medium: "[solvent]", excitation: "[excitation wavelength]", detection: "[detection wavelength]" };
+export const GAPS: Record<keyof About, string> = { sample: "[sample]", medium: "[solvent]", excitation: "[excitation wavelength]", detection: "[detection wavelength]", held: "[as solids by ATR, in KBr discs or in solution]" };
 
 /** Put what the user typed into the gaps. */
 export function fill(text: string, about: About): string {
@@ -65,12 +75,12 @@ const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{
 
 export function caption(s: Shown): string {
   const simulated = s.traces.length > 0 && s.traces.every((t) => t.recorded?.simulated);
-  const of = simulated ? "simulated quantum dots" : `${GAPS.sample} in ${GAPS.medium}`;
+  const of = s.infrared ? (simulated ? "simulated samples" : GAPS.sample) : simulated ? "simulated quantum dots" : `${GAPS.sample} in ${GAPS.medium}`;
   const out: string[] = [];
   const has = (k: Kind) => s.traces.some((t) => t.kind === k);
   if (s.own) out.push(s.own.replaceAll(`${GAPS.sample} in ${GAPS.medium}`, of));
   else {
-    const kinds = unique(s.traces.filter((t) => t.kind !== "irf").map((t) => (t.xUnit === "raman" ? "Raman" : KIND[t.kind])));
+    const kinds = s.infrared ? ["infrared"] : unique(s.traces.filter((t) => t.kind !== "irf").map((t) => (t.xUnit === "raman" ? "Raman" : KIND[t.kind])));
     const many = s.traces.filter((t) => t.kind !== "irf").length > 1;
     const what = s.traces.some((t) => isTime(t.xUnit)) ? `${kinds[0] ? "Photoluminescence decay" : "Instrument response"}${many ? "s" : ""}` : capital(`${list(kinds)} spectr${many ? "a" : "um"}`.trim());
     out.push(`${what} of ${of}${has("irf") && kinds.length ? ", with the instrument response" : ""}.`);
@@ -78,15 +88,33 @@ export function caption(s: Shown): string {
     if (s.normalise === "max") out.push(`${each} scaled to its highest value in the range shown.`);
     else if (s.normalise === "area") out.push(`${each} divided by its area in the range shown.`);
     else if (s.normalise === "at" && s.at !== undefined) out.push(`${each} scaled to 1 at ${s.at} ${UNIT[s.unit] ?? ""}`.trim() + ".");
+    if (s.stacked) out.push("The traces are moved apart for clarity.");
   }
   if (!simulated && (has("emission") || has("decay"))) out.push(`${has("emission") ? "Emission was excited" : "Excitation was"} at ${GAPS.excitation} nm.`);
-  if (s.labelled && !s.own) out.push("Numbers on the curves give the positions of the bands.");
+  if (s.labelled && !s.own) out.push(`Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
   if (s.strip) out.push(`The coloured bar shows the ${s.unit === "nm" ? "wavelengths" : "energies"} of visible light.`);
   if (s.structures.length) {
     const names = s.structures.map((n) => n || "[name of the structure]");
     out.push(names.length === 1 ? `The structure is ${names[0]}.` : `The structures are ${list(names)}.`);
   }
   return out.join(" ");
+}
+
+/** Settings from files hold a superscript minus one as characters; Word gets a real superscript. */
+const raised = (text: string) => text.replaceAll("\u207b\u00b9", "^{\u22121}");
+
+/** Infrared spectra, whichever way they were saved, come from one kind of instrument with settings of its own. */
+function infrared(traces: Trace[]): Sentence[] {
+  const out: Sentence[] = [];
+  for (const name of unique(traces.map((t) => t.recorded?.instrument))) {
+    const mine = traces.filter((t) => t.recorded?.instrument === name);
+    const scans = unique(mine.map((t) => t.recorded?.scans ?? "[number of scans]"));
+    const resolution = unique(mine.map((t) => t.recorded?.resolution ?? "[resolution] cm\u207b\u00b9"));
+    const on = name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${name.includes("[") ? "" : " FTIR spectrometer"}` : "[instrument]";
+    out.push({ text: `Infrared spectra were recorded on ${on}, as the average of ${scans.join(" or ")} scans at a resolution of ${raised(resolution.join(" or "))}.` });
+  }
+  if (out.length) out.push({ text: `Samples were measured ${GAPS.held}.` });
+  return out;
 }
 
 /** The kinds that are measured in one go, and the name of the usual instrument. */
@@ -111,7 +139,8 @@ const either = (values: (string | undefined)[]): string => {
 function recording(traces: Trace[]): Sentence[] {
   const out: Sentence[] = [];
   if (traces.some((t) => t.recorded?.simulated)) out.push({ text: `${traces.every((t) => t.recorded?.simulated) ? "The data are" : "Some of the data are"} simulated examples that come with Quantaplot.` });
-  const real = traces.filter((t) => !t.recorded?.simulated);
+  const all = traces.filter((t) => !t.recorded?.simulated);
+  const real = all.filter((t) => !isInfrared(t));
   const runs: { what: string[]; name?: string; instrument: string; rest: string }[] = [];
   for (const g of GROUPS) {
     const mine = real.filter((t) => g.kinds.includes(t.kind));
@@ -143,7 +172,7 @@ function recording(traces: Trace[]): Sentence[] {
   }
   if (real.some((t) => t.kind === "irf")) out.push({ text: "The instrument response was recorded with [a scattering sample]." });
   if (real.length) out.push({ text: `Samples were measured in ${GAPS.medium} at [temperature], in cells with a path length of [path length].` });
-  return out;
+  return [...out, ...infrared(all.filter(isInfrared))];
 }
 
 export interface Methods {
@@ -160,6 +189,8 @@ export function methods(s: Shown, used: Trace[], measured: Written[], version: s
   if (!s.own && s.traces.length) {
     if (s.unit !== "nm" && isPhoton(s.unit) && s.traces.some((t) => t.xUnit === "nm")) treatment.push({ text: `Wavelengths were converted to ${s.unit === "eV" ? "photon energies with E = hc/\u03bb" : "wavenumbers"}.` });
     if (s.rescaled) treatment.push({ text: `Emission intensities were multiplied by ${s.unit === "eV" ? "\u03bb^{2}/hc" : "\u03bb^{2}"}, so that the area of a band stays the same on the new axis.`, cites: [CITE.mooney] });
+    if (s.converted) treatment.push({ text: s.converted === "absorption" ? "Transmittance was converted to absorbance, A = \u2212log_{10}T." : "Absorbance was converted to transmittance, T = 10^{\u2212A}." });
+    if (s.flat) treatment.push({ text: `A baseline was subtracted from the absorbance of each spectrum: straight lines between its lowest points, as a rubber band stretched under it would lie.` });
     const each = s.traces.length > 1 ? "Each trace was" : "The trace was";
     if (s.normalise === "max") treatment.push({ text: `${each} divided by its highest value in the range plotted.` });
     else if (s.normalise === "area") treatment.push({ text: `${each} divided by its area in the range plotted.` });

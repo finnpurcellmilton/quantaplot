@@ -19,6 +19,7 @@ const FIELDS: [key: keyof About, label: string, hint: string][] = [
   ["medium", "Solvent or matrix", "toluene"],
   ["excitation", "Excitation (nm)", "400"],
   ["detection", "Detection (nm)", "590"],
+  ["held", "How infrared samples were measured", "in KBr discs"],
 ];
 const HEADING: Record<Part, string> = { figure: "Caption", results: "Results", methods: "Methods" };
 

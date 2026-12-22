@@ -34,8 +34,10 @@ export function mixed(kinds: Kind[]): boolean {
   return new Set(kinds.map((k) => Y_LABEL[k][0])).size > 1;
 }
 
-export function yLabel(kinds: Kind[], mode: Normalise): string {
+/** `percent` when transmittance and reflectance run to 100 and not to 1. */
+export function yLabel(kinds: Kind[], mode: Normalise, percent = false): string {
   if (kinds.length === 0) return "";
   if (mixed(kinds)) return mode === "none" ? "Signal (mixed units)" : "Normalised intensity";
-  return Y_LABEL[kinds[0]][mode === "none" ? 0 : 1];
+  const label = Y_LABEL[kinds[0]][mode === "none" ? 0 : 1];
+  return percent && mode === "none" && (kinds[0] === "transmittance" || kinds[0] === "reflectance") ? `${label} (%)` : label;
 }

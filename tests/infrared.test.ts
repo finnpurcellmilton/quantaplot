@@ -1,0 +1,359 @@
+import { describe, expect, it } from "vitest";
+import { bandList, bandReport, findBands, widthOf } from "../src/core/bands";
+import { toCsv } from "../src/core/csv";
+import { renderFigure, type FigureOptions, type Series } from "../src/core/figure";
+import { absorbance, OPAQUE, opaque, rubberBand, treated, trusted } from "../src/core/infrared";
+import { yLabel } from "../src/core/labels";
+import { measurePeak } from "../src/core/peak";
+import { stackStep, usable } from "../src/core/process";
+import type { Kind, Spectrum } from "../src/core/types";
+import { groupOf, isInfrared } from "../src/core/units";
+import { plainReport } from "../src/core/working";
+import { caption, methods, type Shown } from "../src/core/writeup";
+import { exampleInfrared } from "../src/example";
+import { readFile } from "../src/readers";
+import { engine } from "./engine";
+import { wrongSums } from "./sums";
+
+/** The same "random" numbers every run. */
+const random = (seed: number) => () => {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  return seed / 2 ** 32;
+};
+const normal = (r: () => number) => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
+const gauss = (v: number, at: number, fwhm: number) => Math.exp(-4 * Math.LN2 * ((v - at) / fwhm) ** 2);
+type Made = [at: number, fwhm: number, height: number];
+/** Known bands on a sloping baseline, with noise in the light as a detector gives it. */
+function made(bands: Made[], kind: Kind = "transmittance", noise = 0.15, step = 2): Spectrum {
+  const r = random(11);
+  const x = Float64Array.from({ length: Math.round(3600 / step) + 1 }, (_, i) => 400 + i * step);
+  const light = x.map((v) => 100 * 10 ** -bands.reduce((s, [at, w, h]) => s + h * gauss(v, at, w), 0.03 + (0.05 * (4000 - v)) / 3600) + noise * normal(r));
+  const y = kind === "transmittance" ? light : light.map((t) => -Math.log10(Math.max(t, 1e-6) / 100));
+  return { name: "film", source: "film", kind, x, y, xUnit: "cm-1", yUnit: kind === "transmittance" ? "%" : "", warnings: [] };
+}
+const BANDS: Made[] = [[3350, 220, 0.2], [2922, 26, 0.42], [2853, 18, 0.29], [1708, 24, 0.5], [1240, 40, 0.16], [722, 12, 0.05]];
+
+describe("infrared spectra", () => {
+  it("are kept apart from UV-visible and Raman ones", () => {
+    const s = made(BANDS);
+    expect(groupOf(s)).toBe("infrared");
+    expect(isInfrared({ ...s, xUnit: "nm" })).toBe(false);
+    expect(isInfrared({ ...s, kind: "emission" })).toBe(false);
+    expect(groupOf({ ...s, xUnit: "raman", kind: "other" })).toBe("raman");
+    // a UV-visible spectrum in wavenumbers, 300 to 900 nm
+    expect(groupOf({ ...s, kind: "absorption", x: Float64Array.of(11111, 20000, 33333) })).toBe("photon");
+  });
+
+  it("convert between transmittance and absorbance", () => {
+    const s = { ...made([]), x: Float64Array.of(1000, 1001, 1002, 1003), y: Float64Array.of(100, 50, 10, 0) };
+    const a = absorbance(s);
+    [0, 0.30103, 1].forEach((v, i) => expect(a[i]).toBeCloseTo(v, 5));
+    expect(a[3]).toBeNaN();
+    const one = { ...s, yUnit: "", y: Float64Array.of(1, 0.5, 0.1, 0.01) };
+    expect([...absorbance(one)].map((v) => Number(v.toFixed(4)))).toEqual([0, 0.301, 1, 2]);
+    const there = treated(made(BANDS), "absorbance", false);
+    expect(there).toMatchObject({ kind: "absorption", yUnit: "" });
+    const back = treated(there, "transmittance", false);
+    expect(back).toMatchObject({ kind: "transmittance", yUnit: "%" });
+    made(BANDS).y.forEach((v, i) => expect(back.y[i]).toBeCloseTo(v, 8));
+  });
+
+  it("are left as recorded unless asked, and other spectra always", () => {
+    const s = made(BANDS);
+    expect(treated(s, "recorded", false)).toBe(s);
+    const visible = { ...s, xUnit: "nm" as const };
+    expect(treated(visible, "absorbance", true)).toBe(visible);
+    expect(usable({ ...made(BANDS, "absorption"), y: made(BANDS, "absorption").y.map((v) => v + 4) }).from).toBeUndefined();
+  });
+
+  it("lose a sloping baseline and keep their bands", () => {
+    const s = treated(made(BANDS, "absorption", 0), "recorded", true);
+    const at = (v: number) => s.y[(v - 400) / 2];
+    for (const clear of [450, 1000, 2000, 2500, 3900]) expect(Math.abs(at(clear))).toBeLessThan(0.004);
+    expect(at(1708)).toBeCloseTo(0.5, 2);
+    expect(at(2922)).toBeCloseTo(0.42, 2);
+    // the line touches from below, whatever the noise
+    const noisy = made(BANDS, "absorption");
+    const under = rubberBand(noisy);
+    expect(noisy.y.filter((v, i) => v < under[i] - 0.004).length).toBeLessThan(noisy.x.length / 100);
+  });
+});
+
+describe("infrared bands", () => {
+  it.each(["transmittance", "absorption"] as const)("are found and measured in %s", (kind) => {
+    for (const step of [0.5, 2, 4]) {
+      const found = findBands(made(BANDS, kind, 0.15, step));
+      expect(found).toHaveLength(BANDS.length);
+      found.forEach((b, i) => {
+        const [at, width, height] = BANDS[i];
+        expect(Math.abs(b.x - at)).toBeLessThan(i ? 0.6 : 6);
+        expect(Math.abs(b.height / height - 1)).toBeLessThan(0.09);
+        if (step < 4) expect(Math.abs(b.fwhm! / width - 1)).toBeLessThan(0.1);
+      });
+      expect(found.map((b) => b.strength).join("")).toBe("msmsww");
+    }
+  });
+
+  it("are not made up from noise", () => {
+    for (const noise of [0.05, 0.5, 2]) for (const step of [1, 2, 4]) expect(findBands(made([], "transmittance", noise, step))).toEqual([]);
+    expect(findBands(made([[1708, 24, 0.5]], "transmittance", 0.8))).toHaveLength(1);
+  });
+
+  it("show where a thick sample let no light through", () => {
+    const s = made([[2922, 60, 6], [1708, 24, 0.5]], "absorption", 0.05);
+    const bad = opaque(s);
+    expect(bad[(2922 - 400) / 2]).toBe(true);
+    expect(bad[(1708 - 400) / 2]).toBe(false);
+    const found = findBands(s);
+    expect(found).toHaveLength(2);
+    expect(found[0]).toMatchObject({ cut: true, strength: "s" });
+    expect(found[0].fwhm).toBeUndefined();
+    expect(Math.abs(found[0].x - 2922)).toBeLessThan(8);
+    expect(found[1]).toMatchObject({ cut: false });
+    expect(found[1].x).toBeCloseTo(1708, 0);
+    expect(trusted(s)[1]).toBeLessThan(OPAQUE);
+    const said = plainReport("film", bandReport(s, found, found[0], found));
+    expect(said).toContain("the top of the band is missing");
+    expect(said).toContain("Measure a thinner or more dilute one");
+  });
+
+  it("from the air are told from those of the sample", () => {
+    const found = findBands(made([[3735, 5, 0.06], [2349, 45, 0.1], [1708, 24, 0.5]], "transmittance", 0.05, 0.5));
+    expect(found.map((b) => b.air)).toEqual(["water vapour", "carbon dioxide", undefined]);
+    // an O-H band at the same place is much broader
+    expect(findBands(made([[3650, 90, 0.2]]))[0].air).toBeUndefined();
+  });
+
+  it("have working that adds up", () => {
+    let sums = 0;
+    for (const s of [...exampleInfrared(), made(BANDS), made(BANDS, "absorption", 0.1, 0.5), { ...made(BANDS), y: made(BANDS).y.map((v) => v / 100), yUnit: "" }]) {
+      const all = findBands(s);
+      expect(all.length).toBeGreaterThan(5);
+      for (const b of all) {
+        const { checked, wrong } = wrongSums(plainReport(s.name, bandReport(s, all, b, all)));
+        expect(wrong).toEqual([]);
+        sums += checked;
+        if (b.fwhm) expect(plainReport(s.name, bandReport(s, all, b, all))).toContain(`= ${widthOf(b)} cm`);
+      }
+    }
+    expect(sums).toBeGreaterThan(110);
+    expect(wrongSums("A = \u2212log_{10}(28.42/100) = 0.546, and 10 000 / 2922 = 3.42").wrong).toEqual([]);
+    expect(wrongSums("A = \u2212log_{10}(28.42/100) = 0.556, and 10 000 / 2922 = 3.52").wrong).toHaveLength(2);
+  });
+
+  it("are written as in a paper", () => {
+    const bands = findBands(made(BANDS));
+    expect(bandList(bands.slice(1, 4))).toBe("2922 (s), 2853 (m), 1708 (s) cm^{\u22121}");
+    expect(bandReport(made(BANDS), bands, bands[3], [bands[3]]).written.result).toBe("film: infrared band at 1708 (s) cm^{\u22121}.");
+  });
+
+  it("show the ligand binding in the example", () => {
+    const [free, bound] = exampleInfrared().map((s) => findBands(s).map((b) => Math.round(b.x)));
+    const near = (list: number[], v: number) => list.some((b) => Math.abs(b - v) <= 3);
+    expect([near(free, 1708), near(bound, 1708)]).toEqual([true, false]);
+    expect([near(free, 1546), near(bound, 1546)]).toEqual([false, true]);
+  });
+
+  it("never have a width below zero, however noisy", () => {
+    // a spike far above the smooth curve once gave a crossing on the wrong side of the top
+    for (let seed = 1; seed < 60; seed++) {
+      const r = random(seed);
+      const x = Float64Array.from({ length: 160 }, (_, i) => 500 + i);
+      const p = { x, y: x.map((v) => gauss(v, 580, 12) + 0.35 * normal(r)) };
+      for (const at of [520, 560, 580, 600, 640]) {
+        const m = measurePeak(p, at);
+        if (m?.fwhm !== undefined) expect(m.fwhm).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+describe("infrared files", () => {
+  const enc = (s: string) => new TextEncoder().encode(s);
+  const read = async (b: string | Uint8Array, name: string) => (await readFile(typeof b === "string" ? enc(b) : b, name, engine))[0];
+  const table = (s: Spectrum, digits = 4) => [...s.x].map((v, i) => `${v.toFixed(4)},${s.y[i].toFixed(digits)}`).reverse().join("\n");
+
+  it("without titles are recognised by their range and values", async () => {
+    expect(await read(table(made(BANDS)), "a.csv")).toMatchObject({ kind: "transmittance", xUnit: "cm-1", xUnitGuessed: true });
+    expect(await read(table(made(BANDS, "absorption")), "b.csv")).toMatchObject({ kind: "absorption", xUnit: "cm-1" });
+    // part of a spectrum, with readings a laser's wavenumber over a power of two apart
+    const x = Float64Array.from({ length: 700 }, (_, i) => 900 + i * (15798 / 8192));
+    expect(await read(table({ ...made([]), x, y: x.map((v) => 0.4 * gauss(v, 1650, 30)) }), "c.csv")).toMatchObject({ kind: "absorption", xUnit: "cm-1" });
+  });
+
+  it("leave UV-visible files as they were", async () => {
+    for (const [from, to, step] of [[300, 800, 1], [200, 1100, 0.5], [350, 750, 2], [900, 2500, 1], [200, 3300, 2]]) {
+      const x = Float64Array.from({ length: (to - from) / step + 1 }, (_, i) => from + i * step);
+      expect(await read(table({ ...made([]), x, y: x.map((v) => Math.exp(-(v - from) / 200)) }), "uv.csv")).toMatchObject({ kind: "other", xUnit: "nm" });
+    }
+  });
+
+  it("with titles say what they are", async () => {
+    const s = await read(`Wavenumber (cm-1),%T\n${table(made(BANDS))}`, "t.csv");
+    expect(s).toMatchObject({ kind: "transmittance", xUnit: "cm-1", xUnitGuessed: false });
+  });
+
+  it("from a JASCO FT/IR carry their settings", async () => {
+    const s = await read(`TITLE\tfilm\nSPECTROMETER/DATA SYSTEM\tJASCO FT/IR-4700\nDELTAX\t-1\nXUNITS\t1/CM\nYUNITS\t%T\nXYDATA\n${[4000, 3999, 3998, 3997].map((v) => `${v}\t98.5`).join("\n")}\n\n##### Extended Information\n[Measurement Information]\nAccumulation\t32\nResolution\t4 cm-1\n`, "film.txt");
+    expect(s).toMatchObject({ kind: "transmittance", xUnit: "cm-1", recorded: { instrument: "JASCO FT/IR-4700", scans: 32, resolution: "4 cm⁻¹" } });
+  });
+
+  /** A Mattson file with made-up readings. */
+  function mattson(y: number[], first = 1000, step = 2): Uint8Array {
+    const b = new Uint8Array(512 + 4 * y.length + 40);
+    const v = new DataView(b.buffer);
+    b.set([0xaa, 0xaa, 0x55, 0x55]);
+    v.setFloat64(0x06, first, true);
+    v.setFloat64(0x0e, first + step * (y.length - 1), true);
+    v.setUint16(0x18, 32, true);
+    v.setFloat64(0x124, step, true);
+    v.setUint32(0x12c, y.length, true);
+    y.forEach((q, i) => v.setFloat32(512 + 4 * i, q, true));
+    return b;
+  }
+
+  it("from a Mattson spectrometer open", async () => {
+    const s = await read(mattson([0.5, 0.25, 0.125, 1]), "Film 1.ABS");
+    expect(s).toMatchObject({ name: "Film 1", kind: "absorption", xUnit: "cm-1", recorded: { scans: 32 } });
+    expect([[...s.x], [...s.y]]).toEqual([[1000, 1002, 1004, 1006], [0.5, 0.25, 0.125, 1]]);
+    await expect(read(mattson([1, 2, 3]), "film.ras")).rejects.toThrow("only absorbance files");
+    await expect(read(mattson([1, 2, 3, 4]).slice(0, 520), "cut.abs")).rejects.toThrow();
+  });
+
+  /** The smallest Thermo file that says what it holds. Made up, because no real one can be shared here. */
+  function spa(y: number[], unit: number): Uint8Array {
+    const hist = "Collect Sample\r\n\t Number of sample scans: 32\r\n\t Resolution: 4.000 \r\n";
+    const b = new Uint8Array(2048 + 4 * y.length + 512);
+    const v = new DataView(b.buffer);
+    b.set(enc("Spectral Data File\r\n"), 0);
+    b.set(enc("polymer film"), 30);
+    v.setUint16(294, 3, true);
+    v.setUint32(296, 3500000000, true);
+    [[2, 1024, 156], [3, 2048, 4 * y.length], [27, 2048 + 4 * y.length, hist.length]].forEach(([key, at, size], i) => {
+      v.setUint8(304 + 16 * i, key);
+      v.setUint32(306 + 16 * i, at, true);
+      v.setUint32(310 + 16 * i, size, true);
+    });
+    [y.length, 1, unit].forEach((q, i) => v.setUint32(1028 + 4 * i, q, true));
+    v.setFloat32(1040, 4000, true);
+    v.setFloat32(1044, 400, true);
+    v.setUint32(1060, 32, true);
+    y.forEach((q, i) => v.setFloat32(2048 + 4 * i, q, true));
+    b.set(enc(hist), 2048 + 4 * y.length);
+    return b;
+  }
+
+  it("from Thermo OMNIC open", async () => {
+    const y = [90, 80, 40, 80, 90, 90, 90, 90, 90, 95];
+    const s = await read(spa(y, 16), "film.spa");
+    expect(s).toMatchObject({ kind: "transmittance", xUnit: "cm-1", yUnit: "%", recorded: { scans: 32, resolution: "4 cm⁻¹" } });
+    expect([s.x[0], s.x[9], [...s.y].reverse()]).toEqual([400, 4000, y]);
+    expect(await read(spa([0.1, 0.2, 0.3, 0.2, 0.1], 17), "film.spa")).toMatchObject({ kind: "absorption" });
+  });
+
+  /** The smallest Bruker OPUS file with an absorbance block. */
+  function opus(y: number[]): Uint8Array {
+    const block = (list: [string, number, number | string][]) => {
+      const out: number[] = [];
+      for (const [name, type, value] of list) {
+        const d = type === 0 ? new Uint8Array(Int32Array.of(value as number).buffer) : type === 1 ? new Uint8Array(Float64Array.of(value as number).buffer) : new Uint8Array(2 * Math.ceil((String(value).length + 1) / 2));
+        if (type > 1) d.set(enc(String(value)));
+        out.push(...enc(name), 0, type, 0, d.length / 2, 0, ...d);
+      }
+      out.push(...enc("END"), 0, 0, 0, 0, 0);
+      while (out.length % 4) out.push(0);
+      return Uint8Array.from(out);
+    };
+    const blocks: [number, Uint8Array][] = [
+      [4111, new Uint8Array(Float32Array.from(y).buffer)],
+      [4127, block([["DPF", 0, 1], ["NPT", 0, y.length], ["FXV", 1, 4000], ["LXV", 1, 400], ["CSF", 1, 1], ["MXY", 1, 1], ["MNY", 1, 0], ["DXU", 3, "WN"]])],
+      [32, block([["INS", 2, "ALPHA II"]])],
+      [48, block([["NSS", 0, 24], ["RES", 1, 4], ["PLF", 3, "AB"]])],
+    ];
+    const count = blocks.length + 1;
+    let at = 24 + 12 * count;
+    const b = new Uint8Array(at + blocks.reduce((s, q) => s + q[1].length, 0));
+    const v = new DataView(b.buffer);
+    b.set([0x0a, 0x0a, 0xfe, 0xfe]);
+    v.setFloat64(4, 920622, true);
+    [24, 40, count].forEach((q, i) => v.setInt32(12 + 4 * i, q, true));
+    [13312, 3 * count, 24].forEach((q, i) => v.setInt32(24 + 4 * i, q, true));
+    blocks.forEach(([type, d], i) => {
+      [type, d.length / 4, at].forEach((q, k) => v.setInt32(24 + 12 * (i + 1) + 4 * k, q, true));
+      b.set(d, at);
+      at += d.length;
+    });
+    return b;
+  }
+
+  it("from Bruker OPUS open", async () => {
+    const s = await read(opus([0.5, 0.25, 0.125, 0.25, 0.5]), "film.0");
+    expect(s).toMatchObject({ kind: "absorption", xUnit: "cm-1", recorded: { scans: 24, resolution: "4 cm⁻¹" } });
+    expect([[...s.x], [...s.y]]).toEqual([[400, 1300, 2200, 3100, 4000], [0.5, 0.25, 0.125, 0.25, 0.5]]);
+  });
+});
+
+describe("infrared figures", () => {
+  const options: FigureOptions = { widthCm: 8.3, heightCm: 6.3, fontPt: 8, linePt: 1, xLabel: "Wavenumber (cm^{-1})", yLabel: "Transmittance (%)", xUnit: "cm-1", xReverse: true, yLog: false, legend: "auto", strip: false, background: true };
+  const series = (s: Spectrum, shift = 0): Series => ({ label: s.name, color: "#000000", dash: "", x: s.x, y: s.y.map((v) => v + shift), shift });
+  const texts = (svg: string) => [...svg.matchAll(/<text([^>]*)>([^<]*)<\/text>/g)].map((m) => ({ at: m[1], text: m[2] }));
+
+  it("name crowded bands upright, without one on another", () => {
+    const [s] = exampleInfrared();
+    const bands = findBands(s);
+    const labels = bands.map((b) => ({ x: b.x, y: s.y[Math.round((b.x - 400) / 2)], text: b.x.toFixed(0), upright: true, below: true, of: 0 }));
+    const { svg, geometry } = renderFigure([series(s)], { ...options, labels, yFit: true, yLimits: [0, 100] });
+    const names = texts(svg).filter((t) => t.at.includes("rotate(-90") && !t.at.includes("stroke") && /^\d{3,4}$/.test(t.text));
+    expect(names.map((t) => t.text).sort()).toEqual(labels.map((l) => l.text).sort());
+    const across = names.map((t) => Number(/translate\(([\d.]+)/.exec(t.at)![1])).sort((a, b) => a - b);
+    for (let i = 1; i < across.length; i++) expect(across[i] - across[i - 1]).toBeGreaterThan(6);
+    expect(across[0]).toBeGreaterThan(geometry.left);
+    expect(across.at(-1)).toBeLessThan(geometry.right);
+  });
+
+  it("have no numbers a transmittance can't reach", () => {
+    const s = exampleInfrared()[0];
+    const { svg } = renderFigure([series(s)], { ...options, yFit: true, yLimits: [0, 100], yRange: [-20, 140] });
+    const numbers = texts(svg).map((t) => Number(t.text)).filter((v) => v < 400);
+    expect(numbers.length).toBeGreaterThan(2);
+    expect(Math.max(...numbers)).toBe(100);
+    expect(Math.min(...numbers)).toBe(0);
+  });
+
+  it("stay readable when a named band is cut off far above the rest", () => {
+    const s = made([[2922, 60, 6], [1708, 24, 0.5]], "absorption", 0.05);
+    const y = s.y.map((v, i) => (Math.abs(s.x[i] - 2922) < 20 ? 9 : v));
+    const labels = [2922, 1708].map((x) => ({ x, y: y[(x - 400) / 2], text: String(x), upright: true, of: 0 }));
+    const { svg, geometry } = renderFigure([{ ...series(s), y }], { ...options, yLabel: "Absorbance", labels, yData: [0, 2.9] });
+    expect(geometry.yRange[1]).toBeLessThan(7);
+    expect(geometry.yRange[0]).toBeGreaterThan(-1);
+    expect(texts(svg).some((t) => t.text === "2922")).toBe(true);
+  });
+
+  it("can stack traces without losing their values", () => {
+    const list = exampleInfrared().map((s) => treated(s, "absorbance", true));
+    const step = stackStep(list);
+    list[0].y.forEach((v, i) => expect(v + step).toBeGreaterThan(list[1].y[i]));
+    const csv = toCsv([series(list[0], step), series(list[1])], "x", "y").split("\r\n")[2].split(",").map(Number);
+    expect(csv[1]).toBeCloseTo(list[0].y[0], 5);
+    expect(csv[3]).toBeCloseTo(list[1].y[0], 5);
+    // noise far beyond the values that count doesn't push the traces apart
+    const wild = { x: list[1].x, y: list[1].y.map((v, i) => (i % 400 ? v : 8)) };
+    expect(stackStep([list[0], wild], undefined, [[0, 0.5], [0, 0.4]])).toBeLessThan(0.6);
+  });
+
+  it("say percent only for numbers up to 100", () => {
+    expect([yLabel(["transmittance"], "none", true), yLabel(["transmittance"], "none"), yLabel(["absorption"], "none", true)]).toEqual(["Transmittance (%)", "Transmittance", "Absorbance"]);
+  });
+
+  it("have a caption and methods of their own", () => {
+    const s = { ...made(BANDS), recorded: { instrument: "Bruker ALPHA II", scans: 24, resolution: "4 cm⁻¹" } };
+    const shown: Shown = { traces: [s, s], unit: "cm-1", normalise: "none", rescaled: false, strip: false, labelled: true, structures: [], infrared: true, converted: "absorption", flat: true, stacked: true };
+    expect(caption(shown)).toBe("Infrared spectra of [sample]. The traces are moved apart for clarity. Numbers on the curves give the positions of the bands in cm^{\u22121}.");
+    const all = methods(shown, [s, s], [], "0").methods.join(" ");
+    expect(all).toContain("Infrared spectra were recorded on a Bruker ALPHA II FTIR spectrometer, as the average of 24 scans at a resolution of 4 cm^{\u22121}. Samples were measured [as solids by ATR, in KBr discs or in solution].");
+    expect(all).toContain("Transmittance was converted to absorbance, A = \u2212log_{10}T.");
+    expect(all).toContain("A baseline was subtracted");
+    expect(all).not.toMatch(/path length|solvent/);
+  });
+});

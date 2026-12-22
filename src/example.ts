@@ -86,6 +86,29 @@ export function exampleDecay(): Spectrum[] {
   ];
 }
 
+/**
+ * Made-up infrared spectra of a fatty acid, free and bound to quantum dots. Once it is bound, the C=O band near
+ * 1708 cm⁻¹ gives way to the two carboxylate bands.
+ */
+export function exampleInfrared(): Spectrum[] {
+  const next = random(1708);
+  const x = Float64Array.from({ length: 1801 }, (_, i) => 400 + 2 * i);
+  const chain: [at: number, width: number, height: number][] = [[3006, 16, 0.05], [2955, 18, 0.1], [2922, 26, 0.42], [2853, 18, 0.29], [1464, 14, 0.12], [1378, 10, 0.03], [722, 12, 0.07]];
+  const free: typeof chain = [...chain, [3000, 620, 0.1], [2670, 160, 0.03], [1708, 24, 0.46], [1412, 22, 0.1], [1284, 40, 0.16], [1246, 24, 0.06], [937, 46, 0.11]];
+  const bound: typeof chain = [...chain, [3390, 330, 0.05], [1546, 58, 0.31], [1438, 34, 0.17], [1110, 60, 0.04]];
+  const light = (bands: typeof chain, slope: number) =>
+    x.map((v) => {
+      // bands of liquids are close to Lorentzian; the baseline rises to low wavenumber, as it does with ATR
+      const a = bands.reduce((s, [at, width, height]) => s + height / (1 + (2 * (v - at) / width) ** 2), 0.012 + slope * ((4000 - v) / 3600) ** 2);
+      return 100 * 10 ** -a + 0.16 * (next() + next() + next() - 1.5);
+    });
+  const common = { x, xUnit: "cm-1" as const, yUnit: "%", kind: "transmittance" as const, source: "Infrared example", recorded: { simulated: true }, warnings: [] };
+  return [
+    { ...common, name: "Free ligand (simulated)", y: light(free, 0.05) },
+    { ...common, name: "On the dots (simulated)", y: light(bound, 0.09) },
+  ];
+}
+
 /** Made-up CD of chiral quantum dots, with the detector voltage and absorbance recorded beside it. */
 export function exampleCd(): Spectrum[] {
   const next = random(4711);

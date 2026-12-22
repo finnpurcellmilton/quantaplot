@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0 (22 December 2026)
+
+Infrared spectra.
+
+- Infrared spectra have a plot of their own, from high to low wavenumber, and never share an axis with UV-visible ones.
+- Absorbance and % transmittance converted into each other, so that files saved either way can be compared.
+- A baseline can be taken off, and traces moved apart. Saved values stay as they were before moving.
+- Bands found and measured in absorbance, with their strengths, the working, and a list for a report. Bands that are cut off or may come from the air are marked.
+- Band positions written upright on the figure, spread out where they crowd together.
+- Opens Mattson FTIR `.abs` files, reads the scans and resolution from Thermo, Bruker and JASCO infrared files, and recognises infrared text files without titles.
+- Caption and methods text for infrared.
+- Fixed: in very noisy data a width could come out wrong or even negative.
+- Fixed: the last number on the horizontal axis could be cut off at the edge.
+
 ## 0.4.0 (22 December 2026)
 
 Chemical structures, and text for Word.

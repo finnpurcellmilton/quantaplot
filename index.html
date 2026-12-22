@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Quantaplot: plot spectra from the instrument's own files</title>
-    <meta name="description" content="Drop in absorption, emission, CD or decay files, measure peaks, band gaps and quantum yields, add a chemical structure, and take the figure, caption and methods text to Word. Runs in your browser; your files stay on your computer." />
+    <meta name="description" content="Drop in absorption, emission, infrared, CD or decay files, measure peaks, band gaps and quantum yields, add a chemical structure, and take the figure, caption and methods text to Word. Runs in your browser; your files stay on your computer." />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
@@ -36,7 +36,7 @@
         <div id="tabs" class="segments" role="group" aria-label="Which traces to plot" hidden></div>
         <div id="empty">
           <h2>Drop spectra here</h2>
-          <p>Cary, JASCO, PerkinElmer, Shimadzu, Bruker, Thermo and Renishaw files, JCAMP-DX, or any text or CSV file with columns of numbers.</p>
+          <p>Absorption, emission, infrared, CD, Raman or decays. Cary, JASCO, PerkinElmer, Shimadzu, Bruker, Thermo and Renishaw files, JCAMP-DX, or any text or CSV file with columns of numbers.</p>
           <div class="row">
             <button type="button" id="open2" class="primary">Open files</button>
             <button type="button" id="example">Try an example</button>
@@ -77,7 +77,17 @@
           </select>
         </label>
         <label id="l-at" hidden><span id="at-label">Position</span> <input type="number" id="at" step="any" /></label>
-        <label class="check"><input type="checkbox" id="log" /> Logarithmic vertical axis</label>
+        <label id="l-as" hidden>Show infrared as
+          <select id="as">
+            <option value="recorded">Recorded</option>
+            <option value="absorbance">Absorbance</option>
+            <option value="transmittance">Transmittance (%)</option>
+          </select>
+        </label>
+        <label class="check" id="l-flat" hidden><input type="checkbox" id="flat" /> Take off the baseline</label>
+        <label class="check" id="l-stack" hidden><input type="checkbox" id="stack" /> Move the traces apart</label>
+        <label id="l-spacing" hidden>Distance (%) <input type="number" id="spacing" min="0" max="500" step="10" value="100" /></label>
+        <label class="check" id="l-log"><input type="checkbox" id="log" /> Logarithmic vertical axis</label>
 
         <label>Size
           <select id="size">

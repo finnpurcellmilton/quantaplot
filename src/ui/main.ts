@@ -3,10 +3,12 @@ import { renderFigure, type FigureOptions, type Geometry, type LegendPlace, type
 import { KIND_NAME, mixed, yLabel } from "../core/labels";
 import { ordered, slot } from "../core/palette";
 import { setDpi } from "../core/png";
-import { divide, normaliser, toUnit, valueAt, type Normalise } from "../core/process";
+import { treated, trusted, type ShowAs } from "../core/infrared";
+import { divide, normaliser, stackStep, toUnit, valueAt, type Normalise } from "../core/process";
+import { isPercent } from "../core/tauc";
 import type { Kind, Spectrum, XUnit } from "../core/types";
-import { convertX, family, isPhoton, isTime, X_LABEL } from "../core/units";
-import { example, exampleDecay } from "../example";
+import { convertX, groupOf, isPhoton, isTime, X_LABEL } from "../core/units";
+import { example, exampleDecay, exampleInfrared } from "../example";
 import { readFile } from "../readers";
 import { timeUnit } from "../core/lifetime";
 import { choice, segment } from "./dom";
@@ -33,11 +35,26 @@ let geometry: Geometry | null = null;
 let drawn: Series[] = [];
 let svg = "";
 
-const GROUP_NAME: Record<string, string> = { photon: "Spectra", raman: "Raman", ns: "Decays", other: "Other" };
+const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", other: "Other" };
 const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", other: "unknown" };
 
-const inGroup = () => traces.filter((t) => family(t.xUnit) === group);
+const inGroup = () => traces.filter((t) => groupOf(t) === group);
 const shown = () => inGroup().filter((t) => t.visible);
+
+/** What infrared traces are drawn as. Files in absorbance and in transmittance can only be compared in absorbance. */
+function showAs(): ShowAs {
+  const chosen = select("as").value as ShowAs;
+  return chosen === "recorded" && mixed(shown().map((t) => t.kind)) ? "absorbance" : chosen;
+}
+
+/** A trace as it is drawn, before its units and scale change. */
+const drawnAs = (t: Trace): Trace => (group === "infrared" ? treated(t, showAs(), input("flat").checked) : t);
+const stacked = () => input("stack").checked && !input("log").checked && !measure.view() && shown().length > 1;
+
+/** Scale traces that measure different things, until the user chooses. Infrared traces are converted instead. */
+function chooseScale(): void {
+  if (!normaliseChosen) normalise = group !== "infrared" && mixed(shown().map((t) => t.kind)) ? "max" : "none";
+}
 
 /** The settings of the ordinary figure, kept while a tool's own plot takes its place. */
 let kept: { unit: XUnit; range?: [number, number]; log: boolean; xlabel: string; ylabel: string } | null = null;
@@ -99,6 +116,10 @@ const writeup = createWriteup($<HTMLDetailsElement>("writeup"), {
       labelled: options.labels!.length > 0,
       structures: structures.names(),
       own: own?.caption,
+      infrared: !own && group === "infrared",
+      converted: own ? undefined : (["absorption", "transmittance"] as const).find((k) => list.some((t) => t.kind !== k && drawnAs(t).kind === k)),
+      flat: !own && group === "infrared" && input("flat").checked,
+      stacked: stacked(),
     };
   },
   measured() {
@@ -118,9 +139,10 @@ const writeup = createWriteup($<HTMLDetailsElement>("writeup"), {
 const MOLECULE = /\.(mol|sdf|mdl|smi)$/i;
 
 function add(spectra: Spectrum[]): void {
+  const first = !inGroup().length;
   for (const s of spectra) traces.push({ ...s, id: nextId++, visible: !s.hidden });
-  if (!inGroup().length || spectra.every((s) => family(s.xUnit) !== group)) setGroup(family(spectra[0].xUnit));
-  if (!normaliseChosen) normalise = mixed(shown().map((t) => t.kind)) ? "max" : "none";
+  if (first || spectra.every((s) => groupOf(s) !== group)) setGroup(groupOf(spectra[0]));
+  chooseScale();
 }
 
 async function open(files: Iterable<File>): Promise<void> {
@@ -165,7 +187,7 @@ function problem(text: string): void {
 function giveSlots(): void {
   for (const t of traces) {
     if (!t.visible || t.slot !== undefined) continue;
-    const used = new Set(traces.filter((o) => family(o.xUnit) === family(t.xUnit)).map((o) => o.slot));
+    const used = new Set(traces.filter((o) => groupOf(o) === groupOf(t)).map((o) => o.slot));
     let free = 0;
     while (used.has(free)) free++;
     t.slot = free;
@@ -190,36 +212,58 @@ function setGroup(g: string): void {
 
 function build(): { series: Series[]; options: FigureOptions; failed: string[]; own: View | null } {
   const own = measure.view();
-  const list = own ? [] : shown();
+  const list = own ? [] : shown().map(drawnAs);
   const scaled = input("jacobian").checked;
+  const kinds = list.map((t) => t.kind);
+  const percent = list.some((t) => (t.kind === "transmittance" || t.kind === "reflectance") && isPercent(t));
   const points = list.map((t) => toUnit(t, unit, scaled));
   const at = input("at").value === "" ? undefined : Number(input("at").value);
   const failed: string[] = [];
+  /** The values worth showing of each infrared trace, scaled as the trace is. */
+  const within: [number, number][] = [];
+  const view = range && group === "infrared" ? range.map((v) => convertX(v, unit, "cm-1")).sort((a, b) => a - b) : [];
   const series = own?.series ?? list.map((t, i): Series => {
     const by = normaliser(points[i], t.kind, normalise, range, at);
     if (by === null) failed.push(t.name);
-    return { label: t.name, ...look(t), ...divide(points[i], by ?? 1) };
+    // a file that runs to 1 beside one that runs to 100
+    const up = percent && normalise === "none" && (t.kind === "transmittance" || t.kind === "reflectance") && !isPercent(t) ? 0.01 : 1;
+    if (group === "infrared") within.push(trusted(t, view[0], view[1]).map((v) => v / ((by ?? 1) * up)) as [number, number]);
+    return { label: t.name, ...look(shown()[i]), ...divide(points[i], (by ?? 1) * up) };
   });
+  const apart = stacked();
+  if (apart) {
+    const step = (stackStep(series, range, within.length ? within : undefined) * Math.max(0, Number(input("spacing").value) || 0)) / 100;
+    series.forEach((s, i) => {
+      s.shift = (series.length - 1 - i) * step;
+      s.y = s.y.map((v) => v + s.shift!);
+      if (within[i]) within[i] = [within[i][0] + s.shift, within[i][1] + s.shift];
+    });
+  }
+  const yData = within.reduce<[number, number]>(([a, b], [lo, hi]) => [Math.min(a, lo), Math.max(b, hi)], [Infinity, -Infinity]);
+  const light = kinds.length > 0 && kinds.every((k) => k === "transmittance" || k === "reflectance");
   const widthCm = Number(select("size").value);
-  const kinds = list.map((t) => t.kind);
   const options: FigureOptions = {
     widthCm,
     heightCm: widthCm * Number(select("ratio").value),
     fontPt: Number(input("font").value) || 8,
     linePt: Number(input("line").value) || 1,
     xLabel: input("xlabel").value || X_LABEL[unit],
-    yLabel: input("ylabel").value || own?.yLabel || yLabel(kinds, normalise),
+    yLabel: input("ylabel").value || own?.yLabel || `${yLabel(kinds, normalise, percent && !apart)}${apart ? " (offset)" : ""}`,
     xUnit: unit,
     xRange: range ?? own?.view,
     // infrared and other wavenumber spectra run from high to low by convention
     xReverse: unit === "cm-1",
     yLog: input("log").checked,
+    yFit: apart || (group === "infrared" && light),
+    yData: yData[0] < yData[1] ? yData : undefined,
+    yLimits: light && group === "infrared" && normalise === "none" ? [0, percent ? 100 : 1] : undefined,
+    yBare: apart,
     legend: select("legend").value as LegendPlace,
-    strip: input("strip").checked && !own?.ownUnit && isPhoton(unit),
+    strip: input("strip").checked && !own?.ownUnit && isPhoton(unit) && group !== "infrared",
     background: true,
     residuals: own?.residuals,
     drawings: structures.drawings(),
-    labels: own ? [] : measure.labels(list.map((trace, i) => ({ trace, points: series[i] })), unit, scaled),
+    labels: own ? [] : measure.labels(list.map((t, i) => ({ trace: shown()[i], as: t.kind, points: series[i] })), unit, scaled),
   };
   return { series, options, failed, own };
 }
@@ -254,8 +298,9 @@ function draw(): void {
   }
 
   const note = $("note");
-  const kinds = own ? [] : shown().map((t) => t.kind);
+  const kinds = own ? [] : shown().map((t) => drawnAs(t).kind);
   const messages: string[] = [];
+  if (!own && group === "infrared" && select("as").value === "recorded" && showAs() !== "recorded") messages.push("Shown as absorbance, because these files weren't all saved in the same units.");
   if (!series.length) messages.push("Every trace is hidden. Tick one in the list to plot it.");
   if (failed.length) messages.push(`Not normalised, because there is no positive signal to divide by there: ${failed.join(", ")}.`);
   else if (mixed(kinds) && normalise === "none") messages.push("These traces are in different units, so their heights can't be compared. Normalise them to plot them together.");
@@ -268,7 +313,7 @@ function draw(): void {
   input("x0").value = range ? tidyNumber(range[0]) : "";
   input("x1").value = range ? tidyNumber(range[1]) : "";
   input("xlabel").placeholder = X_LABEL[unit];
-  input("ylabel").placeholder = own?.yLabel ?? yLabel(kinds, normalise);
+  input("ylabel").placeholder = input("ylabel").value ? yLabel(kinds, normalise) : options.yLabel;
   writeup.render();
 }
 
@@ -290,7 +335,7 @@ function list(): void {
   $("list").replaceChildren(
     ...traces.map((t) => {
       const li = document.createElement("li");
-      const elsewhere = family(t.xUnit) !== group;
+      const elsewhere = groupOf(t) !== group;
       li.className = t.visible && !elsewhere ? "" : "off";
 
       const show = document.createElement("input");
@@ -299,8 +344,8 @@ function list(): void {
       show.setAttribute("aria-label", `Plot ${t.name}`);
       show.onchange = () => {
         t.visible = show.checked;
-        if (t.visible && elsewhere) setGroup(family(t.xUnit));
-        if (!normaliseChosen) normalise = mixed(shown().map((s) => s.kind)) ? "max" : "none";
+        if (t.visible && elsewhere) setGroup(groupOf(t));
+        chooseScale();
         update();
       };
 
@@ -332,7 +377,7 @@ function list(): void {
       remove.setAttribute("aria-label", `Remove ${t.name}`);
       remove.onclick = () => {
         traces = traces.filter((o) => o !== t);
-        if (!inGroup().length && traces.length) setGroup(family(traces[0].xUnit));
+        if (!inGroup().length && traces.length) setGroup(groupOf(traces[0]));
         update();
       };
 
@@ -340,14 +385,16 @@ function list(): void {
       more.className = "more";
       const kind = choice(Object.entries(KIND_NAME), t.kind, `What ${t.name} measures`, (v) => {
         t.kind = v as Kind;
-        if (!normaliseChosen) normalise = mixed(shown().map((s) => s.kind)) ? "max" : "none";
+        if (!inGroup().length) setGroup(groupOf(t));
+        chooseScale();
         update();
       });
       more.append(kind);
       if (t.xUnitGuessed) {
         const u = choice(Object.entries(UNIT_NAME), t.xUnit, `Horizontal unit of ${t.name}`, (v) => {
           t.xUnit = v as XUnit;
-          setGroup(family(t.xUnit));
+          setGroup(groupOf(t));
+          chooseScale();
           update();
         });
         u.title = "The file doesn't say what the horizontal unit is, so this is a guess.";
@@ -367,12 +414,13 @@ function list(): void {
 }
 
 function tabs(): void {
-  const groups = [...new Set(traces.map((t) => family(t.xUnit)))];
+  const groups = [...new Set(traces.map(groupOf))];
   $("tabs").hidden = groups.length < 2;
   $("tabs").replaceChildren(
     ...groups.map((g) =>
       segment(GROUP_NAME[g], g === group, () => {
         setGroup(g);
+        chooseScale();
         update();
       }),
     ),
@@ -382,10 +430,14 @@ function tabs(): void {
 function controls(): void {
   const own = measure.view();
   const photon = isPhoton(unit);
-  const units: XUnit[] = photon ? ["nm", "eV", "cm-1"] : isTime(unit) ? ["ns", "us", "ms"] : [];
+  const units: XUnit[] = photon ? (group === "infrared" ? ["cm-1", "nm", "eV"] : ["nm", "eV", "cm-1"]) : isTime(unit) ? ["ns", "us", "ms"] : [];
   $("f-unit").hidden = !units.length || (own?.ownUnit ?? false);
   $("l-norm").hidden = own !== null;
-  $("l-strip").hidden = !photon || (own?.ownUnit ?? false);
+  $("l-strip").hidden = !photon || group === "infrared" || (own?.ownUnit ?? false);
+  $("l-as").hidden = $("l-flat").hidden = group !== "infrared" || own !== null;
+  $("l-stack").hidden = own !== null || shown().length < 2 || input("log").checked;
+  $("l-spacing").hidden = !stacked();
+  $("l-log").hidden = group === "infrared";
   if (units.length) {
     $("unit").replaceChildren(
       ...units.map((u) =>
@@ -433,10 +485,10 @@ function readout(p: number, clientY?: number): void {
 
   const tip = $("tip");
   const head = document.createElement("b");
-  const other = isPhoton(unit) ? ` (${unit === "eV" ? `${convertX(x, unit, "nm").toFixed(1)} nm` : `${convertX(x, unit, "eV").toFixed(3)} eV`})` : "";
+  const other = isPhoton(unit) ? ` (${group === "infrared" && unit !== "nm" ? `${(convertX(x, unit, "nm") / 1000).toFixed(2)} \u03bcm` : unit === "eV" ? `${convertX(x, unit, "nm").toFixed(1)} nm` : `${convertX(x, unit, "eV").toFixed(3)} eV`})` : "";
   head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) ? Number(x.toPrecision(4)) : x.toFixed(1)} ${unit === "other" ? "" : unit === "raman" ? "cm\u207b\u00b9" : UNIT_NAME[unit]}${other}`;
   const rows = drawn.slice(0, 12).flatMap((s) => {
-    const v = valueAt(s, x);
+    const v = valueAt(s, x) - (s.shift ?? 0);
     if (!Number.isFinite(v)) return [];
     const row = document.createElement("div");
     const key = document.createElement("i");
@@ -582,7 +634,9 @@ $("to-word").addEventListener("click", () => {
 
 /* ---------- controls ---------- */
 
-for (const id of ["jacobian", "log", "strip"]) input(id).addEventListener("change", draw);
+for (const id of ["jacobian", "strip"]) input(id).addEventListener("change", draw);
+for (const id of ["as", "flat", "stack", "log"]) $(id).addEventListener("change", update);
+input("spacing").addEventListener("input", draw);
 for (const id of ["font", "line", "xlabel", "ylabel", "at"]) input(id).addEventListener("input", draw);
 input("font").addEventListener("change", structures.list);
 for (const id of ["ratio", "legend"]) select(id).addEventListener("change", draw);
@@ -624,7 +678,7 @@ picker.addEventListener("change", async () => {
   await open(files);
 });
 $("example").addEventListener("click", () => {
-  add([...example(), ...exampleDecay()]);
+  add([...example(), ...exampleDecay(), ...exampleInfrared()]);
   input("strip").checked = true;
   update();
 });

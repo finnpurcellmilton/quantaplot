@@ -1,9 +1,10 @@
+import { bandReport, findBands, widthOf, type Band } from "../core/bands";
 import type { FigureLabel, Series } from "../core/figure";
 import { findFeatures } from "../core/peak";
 import type { Points } from "../core/process";
 import { canTauc, fitEdge, tauc, type Transition } from "../core/tauc";
-import type { XUnit } from "../core/types";
-import { convertX, family, isPhoton } from "../core/units";
+import type { Kind, XUnit } from "../core/types";
+import { convertX, family, isInfrared, isPhoton } from "../core/units";
 import { mainFeature, measureOn, peakReport, peakRows, plainReport, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, yieldReport, type Report, type Row, type Written, type YieldInput } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
 import { valueAt } from "../core/process";
@@ -34,7 +35,7 @@ interface Dilution {
 
 export function createMeasure(root: HTMLElement, host: Host) {
   let tool: Tool | null = null;
-  const peaks = { trace: undefined as number | undefined, background: false, at: undefined as number | undefined };
+  const peaks = { trace: undefined as number | undefined, background: false, at: undefined as number | undefined, least: "3" };
   const stokes = { abs: undefined as number | undefined, absAt: undefined as number | undefined, em: undefined as number | undefined, emAt: undefined as number | undefined };
   const gap = { trace: undefined as number | undefined, transition: "direct" as Transition, base: false, range: undefined as [number, number] | undefined, drag: "fit" as "fit" | "zoom" };
   const qy = {
@@ -103,7 +104,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
     root.hidden = !list.length;
     if (root.hidden) return;
     const time = list.some((t) => family(t.xUnit) === "ns");
-    const usable = TOOLS.filter(([t]) => (time ? t === "life" : t !== "life" && (t === "peaks" || photon().length > 0)));
+    const usable = TOOLS.filter(([t]) => (time ? t === "life" : list.every(isInfrared) ? t === "peaks" : t !== "life" && (t === "peaks" || photon().length > 0)));
     buttons.replaceChildren(...usable.map(([t, text]) => segment(text, t === tool, () => open(t))));
     form.replaceChildren();
     if (tool === "peaks") peaksForm();
@@ -192,7 +193,12 @@ export function createMeasure(root: HTMLElement, host: Host) {
         render();
       })),
     );
-    if (t.kind !== "cd" && t.kind !== "g") {
+    if (isInfrared(t)) {
+      form.append(field("Smallest band (% of the strongest)", number(peaks.least, "Smallest band to list, in percent of the strongest", (v) => {
+        peaks.least = v;
+        host.redraw();
+      })));
+    } else if (t.kind !== "cd" && t.kind !== "g") {
       form.append(check("Take off a flat background", peaks.background, (on) => {
         peaks.background = on;
         render();
@@ -202,6 +208,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
 
   function peaksResult(): void {
     const t = pick(peaks.trace, host.traces());
+    if (isInfrared(t)) return bandsResult(t);
     const background = peaks.background && t.kind !== "cd" && t.kind !== "g";
     const rows = peakRows(t, background);
     if (!rows.length) return say("No clear peak was found in this trace.");
@@ -209,6 +216,67 @@ export function createMeasure(root: HTMLElement, host: Host) {
     if (rows.length > 1 || chosen.feature.type !== "shoulder") answer.append(peakTable(t, rows, chosen));
     const r = peakReport(t, chosen.feature, background);
     if (r) show(`${t.name}`, r, { key: `peaks ${t.id} ${chosen.feature.at}`, traces: [t], again: () => peakReport(t, chosen.feature, background) });
+  }
+
+  /* ---------- infrared bands ---------- */
+
+  const bandsOf = (t: Trace) => findBands(t, Math.max(0.1, Number(peaks.least) || 0) / 100);
+  const isNamed = (t: Trace, at: number) => named.some((q) => q.id === t.id && q.at === at);
+  /** The bands to report: those ticked, or all but the ones that come from the air. */
+  function listed(t: Trace): Band[] {
+    const all = bandsOf(t);
+    const ticked = all.filter((b) => isNamed(t, b.at));
+    if (ticked.length) return ticked;
+    const own = all.filter((b) => !b.air);
+    return own.length ? own : all;
+  }
+
+  function bandsResult(t: Trace): void {
+    const bands = bandsOf(t);
+    if (!bands.length) return say("No clear band was found in this trace.");
+    const strongest = bands.reduce((a, b) => (b.height > a.height ? b : a));
+    const chosen = bands.find((b) => b.at === peaks.at) ?? strongest;
+    answer.append(bandTable(t, bands, chosen), el("p", { className: "small" }, "Tick the bands to name on the figure and to list in a report. With none ticked, the list has them all."));
+    const report = () => {
+      const now = bandsOf(t);
+      const band = now.find((b) => b.at === chosen.at) ?? now[0];
+      return band ? bandReport(t, now, band, listed(t)) : null;
+    };
+    const r = report();
+    if (r) show(t.name, r, { key: `bands ${t.id}`, traces: [t], again: report });
+  }
+
+  function bandTable(t: Trace, bands: Band[], chosen: Band): HTMLElement {
+    const tick = (which: Band[], on: boolean, focus: string) => {
+      named = named.filter((q) => q.id !== t.id || !which.some((b) => b.at === q.at));
+      if (on) named.push(...which.map((b) => ({ id: t.id, at: b.at })));
+      result();
+      host.redraw();
+      answer.querySelector<HTMLInputElement>(`[data-band="${focus}"]`)?.focus();
+    };
+    const box = (which: Band[], label: string, key: string) => {
+      const b = el("input", { type: "checkbox", checked: which.length > 0 && which.every((q) => isNamed(t, q.at)) });
+      b.setAttribute("aria-label", label);
+      b.dataset.band = key;
+      b.onchange = () => tick(which, b.checked, key);
+      return b;
+    };
+    const own = bands.filter((b) => !b.air);
+    const everyone = el("label", { className: "check" }, box(own, "Name every band on the figure", "all"), " On the figure");
+    const head = ["", "cm\u207b\u00b9", "FWHM, cm\u207b\u00b9", t.kind === "other" ? "Height" : "Absorbance", "Strength", everyone];
+    const body = bands.map((b) => {
+      const where = b.x.toFixed(0);
+      const radio = el("input", { type: "radio", name: "band", checked: b === chosen });
+      radio.setAttribute("aria-label", `Show the working for ${where}`);
+      radio.onchange = () => {
+        peaks.at = b.at;
+        result();
+        answer.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
+      };
+      const cells = [`${where}${b.air ? ` (${b.air}?)` : ""}`, widthOf(b) ?? "\u2014", b.cut ? "cut off" : String(Number(b.height.toPrecision(3))), { s: "strong", m: "medium", w: "weak" }[b.strength]];
+      return el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box([b], `Name ${where} on the figure`, String(b.at))));
+    });
+    return el("div", { className: "scroll" }, el("table", {}, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", {}, h)))), el("tbody", {}, ...body)));
   }
 
   function peakTable(t: Trace, rows: Row[], chosen: Row): HTMLElement {
@@ -242,11 +310,19 @@ export function createMeasure(root: HTMLElement, host: Host) {
   }
 
   /** Names for the ticked bands, placed on the curves as drawn. */
-  function labels(plotted: { trace: Trace; points: Points }[], unit: XUnit, scaleEmission: boolean): FigureLabel[] {
+  function labels(plotted: { trace: Trace; as: Kind; points: Points }[], unit: XUnit, scaleEmission: boolean): FigureLabel[] {
     return named.flatMap(({ id, at }): FigureLabel[] => {
-      const p = plotted.find((q) => q.trace.id === id);
+      const of = plotted.findIndex((q) => q.trace.id === id);
+      const p = plotted[of];
       if (!p) return [];
       const t = p.trace;
+      if (isInfrared(t)) {
+        const b = bandsOf(t).find((q) => q.at === at);
+        if (!b) return [];
+        const x = convertX(b.x, "cm-1", unit);
+        const y = valueAt(p.points, x);
+        return Number.isFinite(y) ? [{ x, y, text: position(x, unit), upright: true, below: p.as === "transmittance" || p.as === "reflectance", of }] : [];
+      }
       const f = findFeatures(t).find((q) => q.at === at);
       if (!f) return [];
       const x = measureOn(t, f, unit, false, scaleEmission)?.x ?? (isPhoton(t.xUnit) ? convertX(f.at, t.xUnit, unit) : f.at);

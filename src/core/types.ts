@@ -33,6 +33,9 @@ export interface Recorded {
   averaging?: string;
   bandwidth?: string;
   response?: string;
+  /** How many scans an infrared spectrum is the average of. */
+  scans?: number;
+  resolution?: string;
   /** The instrument's baseline correction was on. */
   baseline?: boolean;
   /** Made up by this program, for trying it out. */

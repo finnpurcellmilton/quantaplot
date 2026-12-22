@@ -16,7 +16,7 @@ export interface Feature {
 
 const SIGNED: ReadonlySet<Kind> = new Set(["cd", "g"]);
 
-interface Setting {
+export interface Setting {
   /** Half-width of the smoothing window, in x. */
   half: number;
   /** Noise left at each point after smoothing. */
@@ -38,8 +38,8 @@ function localNoise(y: Float64Array): Float64Array {
   return out;
 }
 
-/** Choose a window just wide enough to bring the noise near the top under 0.3% of the full height. */
-function setting(p: Points): Setting {
+/** Choose a window just wide enough to bring the noise near the top under 0.3% of the full height, but no wider than `most`. */
+export function setting(p: Points, most = Infinity): Setting {
   const n = p.x.length;
   const sorted = Float64Array.from(p.y).sort();
   const [lo, hi] = [sorted[Math.floor(n * 0.02)], sorted[Math.ceil(n * 0.98) - 1]];
@@ -48,8 +48,9 @@ function setting(p: Points): Setting {
   for (let i = 0; i < n; i++) if (Math.abs(p.y[i] - lo) > 0.5 * (hi - lo) && Math.abs(p.y[i] - lo) < 1.5 * (hi - lo)) top = Math.max(top, sigma[i]);
   // a parabola through m points keeps about sqrt(2.25 / m) of the noise
   const wanted = 2.25 * (Math.max(top, noise(p.y)) / (0.003 * (hi - lo))) ** 2;
-  const m = Math.min(Math.max(5, wanted), Math.max(5, Math.min(61, n / 12)));
-  return { half: ((p.x[n - 1] - p.x[0]) / (n - 1)) * (m / 2), left: sigma.map((v) => v * Math.sqrt(2.25 / m)), lo, hi };
+  const step = (p.x[n - 1] - p.x[0]) / (n - 1);
+  const m = Math.min(Math.max(5, wanted), Math.max(5, Math.min(61, n / 12, (2 * most) / step)));
+  return { half: step * (m / 2), left: sigma.map((v) => v * Math.sqrt(2.25 / m)), lo, hi };
 }
 
 /** Half the width, in eV, over which the bend of an absorption edge is judged; exciton bands are about 0.1 to 0.3 eV wide. */
@@ -66,13 +67,28 @@ function ripple(p: Points, y: Float64Array): number {
   return off.length ? 1.4826 * off[off.length >> 1] : 0;
 }
 
+/** Every maximum of a curve, with how far it stands above the higher of the valleys on either side. */
+export function maxima(y: Float64Array): { i: number; prominence: number }[] {
+  const n = y.length;
+  const out: { i: number; prominence: number }[] = [];
+  for (let i = 1; i < n - 1; i++) {
+    const v = y[i];
+    if (!(v > y[i - 1] && v >= y[i + 1])) continue;
+    let left = v;
+    let right = v;
+    for (let k = i - 1; k >= 0 && y[k] <= v; k--) left = Math.min(left, y[k]);
+    for (let k = i + 1; k < n && y[k] <= v; k++) right = Math.min(right, y[k]);
+    out.push({ i, prominence: v - Math.max(left, right) });
+  }
+  return out;
+}
+
 export function findFeatures(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">): Feature[] {
   const s = usable(whole).trace;
   if (s.x.length < 7) return [];
   const p = { x: s.x, y: s.y };
   const { half, left: noiseAt, lo, hi } = setting(p);
   const y = smooth(p, half).y;
-  const n = y.length;
   const signed = SIGNED.has(s.kind);
   const edge = s.kind === "absorption" && isPhoton(s.xUnit);
   const wide = edge ? toUnit(s, "eV") : null;
@@ -81,15 +97,9 @@ export function findFeatures(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">
   const span = hi - lo;
   const found: Feature[] = [];
   for (const sign of signed ? [1, -1] : [1]) {
-    for (let i = 1; i < n - 1; i++) {
+    for (const { i, prominence } of maxima(sign > 0 ? y : y.map((v) => -v))) {
       const v = sign * y[i];
-      if (!(v > sign * y[i - 1] && v >= sign * y[i + 1])) continue;
       if (signed && v <= 0) continue;
-      let left = v;
-      let right = v;
-      for (let k = i - 1; k >= 0 && sign * y[k] <= v; k--) left = Math.min(left, sign * y[k]);
-      for (let k = i + 1; k < n && sign * y[k] <= v; k++) right = Math.min(right, sign * y[k]);
-      const prominence = v - Math.max(left, right);
       const height = signed ? v : v - lo;
       // smoothed noise alone swings by up to about 7 of its standard deviations
       if (prominence < Math.max(8 * noiseAt[i], 6 * wave, 0.003 * span, 0.02 * height) || height < 0.02 * span) continue;
@@ -157,12 +167,12 @@ export function flatBackground(p: Points): number {
   return Math.min(mean(0), mean(n - k));
 }
 
-/** Measure the band nearest to `seed`, in whatever unit the points are in. */
-export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, background = 0): Peak | null {
+/** Measure the band nearest to `seed`, in whatever unit the points are in, smoothing over no more than `widest` to either side. */
+export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, background = 0, widest = Infinity): Peak | null {
   const n = p.x.length;
   if (n < 5) return null;
   const y = p.y.map((v) => sign * (v - background));
-  const s = smooth({ x: p.x, y }, setting(p).half).y;
+  const s = smooth({ x: p.x, y }, setting(p, widest).half).y;
   let i = 0;
   for (let k = 1; k < n; k++) if (Math.abs(p.x[k] - seed) < Math.abs(p.x[i] - seed)) i = k;
   while (i > 0 && s[i - 1] > s[i]) i--;
@@ -189,7 +199,7 @@ export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, backgroun
       if (s[k] > top.y * 1.02 + 1e-12) return undefined; // runs into a taller band first
       k += step;
     }
-    if (k < 0 || k >= n) return undefined;
+    if (k < 0 || k >= n || k === i) return undefined; // ends first, or a spike far above the smooth curve
     // with noisy data a line through the points between 40% and 60% is steadier than two points
     let [u, v] = [k, k];
     while (s[u - step] < 0.6 * top.y && u - step !== i) u -= step;
@@ -202,7 +212,9 @@ export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, backgroun
       if (x >= p.x[from] && x <= p.x[to]) return x;
     }
     const j = k - step;
-    return y[j] === y[k] ? p.x[k] : p.x[j] + ((p.x[k] - p.x[j]) * (y[j] - half)) / (y[j] - y[k]);
+    // the readings themselves, unless noise puts both on the same side; the smooth curve is always on either side
+    const [u1, v1] = y[j] > half && y[k] <= half ? [y[j], y[k]] : [s[j], s[k]];
+    return p.x[j] + ((p.x[k] - p.x[j]) * (u1 - half)) / (u1 - v1);
   };
   const [low, high] = [cross(-1), cross(1)];
 

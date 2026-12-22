@@ -1,5 +1,5 @@
 import type { Kind, Spectrum, XUnit } from "./types";
-import { convertX, isPhoton, isTime, jacobian } from "./units";
+import { convertX, isInfrared, isPhoton, isTime, jacobian } from "./units";
 
 export interface Points {
   x: Float64Array;
@@ -48,7 +48,8 @@ export function area(p: Points, range?: [number, number]): number {
   for (let i = 1; i < p.x.length; i++) {
     const a = Math.max(p.x[i - 1], lo);
     const b = Math.min(p.x[i], hi);
-    if (b > a) sum += ((valueAt(p, a) + valueAt(p, b)) / 2) * (b - a);
+    const mean = b > a ? (valueAt(p, a) + valueAt(p, b)) / 2 : NaN;
+    if (Number.isFinite(mean)) sum += mean * (b - a);
   }
   return sum;
 }
@@ -91,7 +92,7 @@ export function divide(p: Points, by: number): Points {
  * from the first such reading on is left out. `from` is the wavelength it was cut at.
  */
 export function usable<T extends Pick<Spectrum, "x" | "y" | "xUnit" | "kind">>(s: T): { trace: T; from?: number } {
-  if (s.kind !== "absorption" || !isPhoton(s.xUnit)) return { trace: s };
+  if (s.kind !== "absorption" || !isPhoton(s.xUnit) || isInfrared(s)) return { trace: s };
   const n = s.x.length;
   const red = s.xUnit === "nm" ? n - 1 : 0;
   const step = red ? -1 : 1;
@@ -109,4 +110,29 @@ export function usable<T extends Pick<Spectrum, "x" | "y" | "xUnit" | "kind">>(s
     hi = Math.max(hi, v);
   }
   return { trace: s };
+}
+
+/**
+ * How far apart to move traces so that none touches the next, with the first on top. The same step for all,
+ * because uneven steps would suggest differences that aren't there. `within` holds the values of each trace that
+ * count, when noise runs beyond them.
+ */
+export function stackStep(list: Points[], range: [number, number] = [-Infinity, Infinity], within?: [number, number][]): number {
+  let step = 0;
+  let tall = 0;
+  const kept = (k: number, v: number) => (within ? Math.min(Math.max(v, within[k][0]), within[k][1]) : v);
+  list.forEach((p, k) => {
+    let [lo, hi] = [Infinity, -Infinity];
+    for (let i = 0; i < p.x.length; i++) {
+      if (p.x[i] < range[0] || p.x[i] > range[1] || !Number.isFinite(p.y[i])) continue;
+      const v = kept(k, p.y[i]);
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+      const under = k + 1 < list.length ? valueAt(list[k + 1], p.x[i]) : NaN;
+      if (Number.isFinite(under)) step = Math.max(step, kept(k + 1, under) - v);
+    }
+    if (hi > lo) tall = Math.max(tall, hi - lo);
+  });
+  // traces that are almost the same would otherwise lie nearly on top of each other
+  return Math.max(step + 0.08 * tall, 0.3 * tall);
 }

@@ -1,6 +1,6 @@
 # Quantaplot
 
-Plot absorption, emission, CD and decay data straight from the instrument's own files, measure peaks, band gaps, quantum yields, lifetimes and g-factors with the working shown, and save a figure at journal size. Add a chemical structure to it, and take the figure, caption and methods text to Word together.
+Plot absorption, emission, infrared (FTIR), CD and decay data straight from the instrument's own files, measure peaks, band gaps, quantum yields, lifetimes and g-factors with the working shown, and save a figure at journal size. Add a chemical structure to it, and take the figure, caption and methods text to Word together.
 
 **[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer.
 
@@ -11,6 +11,7 @@ Plot absorption, emission, CD and decay data straight from the instrument's own 
 - **Opens native files.** Drop in files from different instruments together, with no exporting first.
 - **Overlays and normalises.** Scale to the highest point, the area, or one wavelength. Traces in different units are normalised for you, because their raw heights can't be compared.
 - **Switches between nm, eV and cm⁻¹.** Emission is rescaled when the axis becomes energy, so that band areas and peak positions are right ([Mooney and Kambhampati, 2013](https://doi.org/10.1021/jz401508t)). Absorbance is left alone.
+- **Plots infrared the usual way.** Wavenumbers run from high to low, in absorbance or in % transmittance, whichever way each file was saved. It can take off the baseline, and move traces apart so that a series of samples can be compared.
 - **Saves at the printed size.** Choose a column width and the text comes out at the point size you set. PNG files carry their resolution, so Word places them at the right size. SVG and CSV are there too.
 - **Puts chemical structures on the figure.** Paste SMILES, open a `.mol` file, draw the molecule, or start from a common dye or ligand. It goes where it covers no data, and you can drag it somewhere else. Bonds and letters keep the ACS proportions that ChemDraw uses.
 - **Writes the caption and methods for Word.** One button copies the figure, a numbered caption, your results, the methods and their references. Another saves them as a Word file. The text repeats what your files and settings say, such as the instrument and its scan speed. What they don't say, such as the solvent, is left as a yellow gap for you to fill in.
@@ -22,11 +23,14 @@ Plot absorption, emission, CD and decay data straight from the instrument's own 
 Every answer comes with its working, written out line by line with your numbers, so you can check it with a calculator or copy it into a lab book.
 
 - **Peaks.** Position, height and full width at half maximum, in nm and in eV. Shoulders are found too, and marked as less certain. Tick a band to write its position on the figure.
+- **Infrared bands.** Position, width, height and strength (s, m or w), measured in absorbance even when the plot shows transmittance. You get the list as papers print it, such as 2922 (s), 1708 (s), 1464 (w) cm⁻¹, and the positions are written on the figure without overlapping. Bands that are cut off because the sample was too thick are marked, and so are sharp ones that may come from water vapour or CO₂ in the air.
 - **Stokes shift.** The gap between an absorption band and an emission band, worked out in energy.
 - **Band gap.** A Tauc plot for direct or indirect transitions, from absorbance, transmittance or reflectance (Kubelka–Munk). Drag across the straight part to fit it. The line can go to zero or to the baseline below the edge ([Makuła, Pacia and Macyk, 2018](https://doi.org/10.1021/acs.jpclett.8b02892)). You also see how far the answer moves if the range does.
 - **Relative quantum yield.** From one solution or a series of dilutions, against one of five reference dyes or your own. The equation and the reference values are from the [IUPAC technical report by Brouwer (2011)](https://doi.org/10.1351/PAC-REP-10-09-31).
 - **Lifetimes.** One, two or three exponentials, fitted to photon counts by maximum likelihood ([Laurence and Chromy, 2010](https://doi.org/10.1038/nmeth0510-338)), with the instrument response if you recorded it. All three fits are shown side by side, and the program suggests the fewest lifetimes that describe the data. You get both average lifetimes, told apart, and the radiative and non-radiative rates if you type in a quantum yield. The fit and its residuals go on the figure. A whole series of decays can be fitted at once.
 - **g-factors.** From a CD trace in mdeg and an absorbance trace, at every wavelength. Solvent scans and a baseline offset can be taken off first. Readings where the absorbance is too low, or the detector voltage is 700 V or more, are left out ([JASCO's advice](https://jascoinc.com/learning-center/best-practices/circular-dichroism-tips-tricks/)).
+
+![Simulated infrared spectra of a fatty acid, free and bound to quantum dots, with the bands named on the figure and listed in a table below](docs/infrared.png)
 
 ![A simulated decay fitted with two lifetimes, with the residuals underneath and the choice of one, two or three below](docs/lifetime.png)
 
@@ -39,13 +43,14 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | Emission peak position | A separate skewed-Gaussian fit in SciPy, 48 clean real spectra | Half agree within 0.1 nm, 95% within 1.1 nm |
 | Emission width (FWHM) | The same fits | All within 1% |
 | Both, on 38 noisy real spectra | The same fits | Half agree within 0.5 nm and 1%. The worst are out by 6 nm and 24% |
+| Infrared bands | 240 simulated spectra with 2,662 known bands and noise | All found, and none that weren't there. Half are within 0.1 cm⁻¹ of the truth, and 95% within 0.8 cm⁻¹. Widths and heights are typically 2% out, and 95% are within 15% |
 | Relative quantum yield | 84 yields worked out earlier in spreadsheets | 72 match when the spreadsheets' formula is used. In the other 12, a number couldn't be traced to its file |
 | Lifetimes, tail fits | 12 fits by HORIBA's DAS6 software of real decays, over the same range | 17 of 18 lifetimes agree within 1.3%. The other differs by 10%, where this program's fit is slightly closer to the data |
 | Lifetimes, two or three with an instrument response or from the tail | 7 full DAS6 reports | In 5, all 14 lifetimes agree within their error bars. The settings of the other 2 couldn't be matched |
 | Lifetimes and their error bars | 240 simulated decays with known lifetimes and an instrument response | Averages are within 0.5% of the truth, and the error bars match the real scatter |
 | Formulas and molar masses of structures | PubChem, for the 13 molecules in the list | All agree |
 | The page for Word | Pasted into, and opened in, Word for Windows | The figure keeps its size and Word numbers the caption. Other word processors haven't been tried |
-| The sums in the working | Done again by a script, on 420 real spectra, 117 CD files and 11 decays | All 7,451 agree to the last figure shown |
+| The sums in the working | Done again by a script, on 420 real spectra, 117 CD files, 11 decays and 332 infrared spectra | All 16,059 agree to the last figure shown |
 
 Those spreadsheets used absorbance itself where the exact equation has 1 − 10^−A. Quantaplot uses the exact form, and shows what the shortcut would give when the two differ. Band gaps from Tauc plots have been checked on simulated edges and by eye on real ones, not against published values. The g-factor sums are checked too, but not yet against values worked out by other software.
 
@@ -61,11 +66,12 @@ Without an instrument response, only the tail can be fitted. The lifetimes come 
 | --- | --- | --- |
 | Varian and Agilent Cary `.dsw`, `.bsw` | OpenReadout | 165 `.dsw` files match the CSV the instrument software exported |
 | JASCO CD `.jws` (flat files, such as from a J-810) | Quantaplot | 119 files match the instrument software's text export |
+| Mattson FTIR `.abs` | Quantaplot | 119 files match the tables the instrument software exported, to the 2 decimals it prints |
 | PerkinElmer `.sp`, including LS 55 fluorescence | OpenReadout | 19 files open; values not compared with an export |
 | HORIBA (IBH) decay text files, with the prompt if it is in the file | Quantaplot | Opened on 18 real files |
 | CSV and text with columns of numbers | Quantaplot | Automated tests |
 | Molecules as `.mol`, `.sdf` (the first one) or SMILES | OpenChemLib | Automated tests |
-| JCAMP-DX, Shimadzu, Bruker OPUS, Thermo OMNIC, Renishaw, GRAMS `.spc`, other JASCO `.jws` | OpenReadout | By OpenReadout; not tested here beyond JCAMP-DX |
+| JCAMP-DX, Shimadzu, Bruker OPUS, Thermo OMNIC, Renishaw, GRAMS `.spc`, other JASCO `.jws` | OpenReadout | By OpenReadout; not tested here on real files beyond JCAMP-DX. For infrared, `.spa` and OPUS files were only tried with made-up ones |
 
 "Match" means the same number of points, with every value within 1 part in 100,000 of the tallest.
 
@@ -81,6 +87,9 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 
 - PerkinElmer fluorescence files don't say plainly whether a scan is emission or excitation. They open as emission; change it in the list if that's wrong, because only emission is rescaled in energy.
 - Some text files don't name their units. The unit is then a guess, and a menu appears beside the trace so you can correct it.
+- Infrared text files often have no titles. The range and the values then decide whether they are in absorbance or % transmittance; correct it in the list if that's wrong.
+- Infrared strengths compare each band with the strongest one in the same spectrum, above two thirds (s) and below one third (w). Papers differ on where these limits are.
+- ATR makes bands at low wavenumber stronger than they are in transmission. Quantaplot doesn't correct for this.
 - The peak list and the Tauc range are suggestions. Look at the plot and choose for yourself.
 - A quantum yield needs both emission spectra measured with the same excitation wavelength, slits and detector settings, and corrected for the detector's response. Quantaplot can't tell whether they were.
 - For lifetimes, open the raw counts. Normalised decays can be fitted, but their error bars mean nothing.
@@ -92,7 +101,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 
 ## What's next
 
-The first plan is finished. What comes next depends on what people need, so please [ask](https://github.com/finnpurcellmilton/quantaplot/issues).
+What comes next depends on what people need, so please [ask](https://github.com/finnpurcellmilton/quantaplot/issues).
 
 ## For developers
 

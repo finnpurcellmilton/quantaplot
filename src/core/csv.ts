@@ -12,6 +12,6 @@ export function toCsv(series: Series[], xLabel: string, yLabel: string, residual
   const all = [...series.map((s) => ({ ...s, title: yLabel })), ...(residuals ? [{ ...residuals, label: "Residuals", title: "Residual (\u03c3)" }] : [])];
   const rows = [all.map((s) => `${cell(strip(s.label))},`).join(","), all.map((s) => `${cell(strip(xLabel))},${cell(strip(s.title))}`).join(",")];
   const n = Math.max(0, ...all.map((s) => s.x.length));
-  for (let i = 0; i < n; i++) rows.push(all.map((s) => (i < s.x.length ? `${num(s.x[i])},${num(s.y[i])}` : ",")).join(","));
+  for (let i = 0; i < n; i++) rows.push(all.map((s) => (i < s.x.length ? `${num(s.x[i])},${num(s.y[i] - ("shift" in s ? (s.shift ?? 0) : 0))}` : ",")).join(","));
   return `${rows.join("\r\n")}\r\n`;
 }

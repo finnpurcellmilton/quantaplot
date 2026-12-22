@@ -86,6 +86,8 @@ function recorded({ experiment }: Info): Recorded | undefined {
     interval: value("data_interval"),
     averaging: value("averaging_time"),
     baseline: p.baseline_correction?.value === "On" || undefined,
+    scans: typeof p.scans?.value === "number" && p.scans.value > 0 ? p.scans.value : undefined,
+    resolution: value("resolution"),
   };
   return Object.values(out).some(Boolean) ? out : undefined;
 }

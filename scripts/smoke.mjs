@@ -135,6 +135,59 @@ async function writing() {
   await page.screenshot({ path: join(pictures, "dark-draw.png") });
 }
 
+/** Infrared spectra: their own axis, conversions, bands and text. */
+async function infrared() {
+  const page = await open();
+  const picture = () => page.locator("#figure svg").innerHTML();
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  await page.click("#example");
+  await page.click('#tabs button:text-is("Infrared")');
+  check("infrared has an axis of its own, in percent", (await picture()).includes("Transmittance (%)") && (await picture()).includes("Wavenumber (cm"));
+  const left = async (v) => (await page.locator("#figure svg text", { hasText: new RegExp(`^${v}$`) }).first().boundingBox()).x;
+  check("it runs from high to low", (await left(3000)) < (await left(1000)));
+  await page.click('#tools button:text-is("Peaks")');
+  check("only the tool for bands is offered", (await page.locator("#tools button").count()) === 1);
+  const table = async () => (await page.locator("#answer tbody tr").allInnerTexts()).map((t) => t.trim().split(/\s+/));
+  const rows = await table();
+  check("the bands of the ligand are found", ["2922", "2853", "1708", "1464", "722"].every((v) => rows.some((r) => Math.abs(Number(r[0]) - Number(v)) <= 1)), rows.map((r) => r[0]).join(", "));
+  await page.check("[data-band=all]");
+  {
+    const drawn = await picture();
+    check("they are named on the figure", rows.every((r) => drawn.includes(`>${r[0]}</text>`)));
+  }
+  await page.screenshot({ path: join(pictures, "infrared.png"), fullPage: true });
+  await page.selectOption("#as", "absorbance");
+  await page.check("#flat");
+  await page.check("#stack");
+  check("traces convert and move apart", (await picture()).includes("Absorbance (offset)"));
+  const [d] = await Promise.all([page.waitForEvent("download"), page.click("#csv")]);
+  await d.saveAs(resolve(pictures, "infrared.csv"));
+  const values = readFileSync(resolve(pictures, "infrared.csv"), "utf8").trim().split(/\r?\n/).slice(2).map((l) => l.split(",").map(Number));
+  check("saved values are not moved", values.length > 1000 && Math.abs(values[values.length >> 1][1]) < 0.1 && Math.max(...values.map((r) => r[1])) < 0.6, `up to ${Math.max(...values.map((r) => r[1])).toFixed(3)}`);
+  await page.click("#keep-measurement");
+  await page.click("#to-word");
+  await page.waitForSelector("#writeup .text p");
+  const text = await page.locator("#writeup").innerText();
+  check("the text is about infrared", /Infrared spectra of simulated samples/.test(text) && /Transmittance was converted to absorbance/.test(text) && /1708 \(s\)/.test(text) && !/path length/.test(text));
+  await page.screenshot({ path: join(pictures, "infrared-stacked.png"), fullPage: true });
+
+  // files without titles, one in absorbance and one in percent
+  await page.selectOption("#as", "recorded");
+  await page.click("#clear");
+  const x = Array.from({ length: 1700 }, (_, i) => 4000 - 2 * i);
+  const a = (v) => 0.05 + 0.5 * Math.exp(-(((v - 1650) / 20) ** 2)) + 0.3 * Math.exp(-(((v - 2900) / 30) ** 2));
+  const file = (name, f) => ({ name, mimeType: "text/csv", buffer: Buffer.from(x.map((v) => `${v},${f(v).toFixed(4)}`).join("\n")) });
+  await page.setInputFiles("#file", [file("one.csv", a), file("two.csv", (v) => 100 * 10 ** -a(v))]);
+  await page.waitForSelector("#list li:nth-child(2)");
+  check("files without titles open as infrared, and share an axis", (await page.locator("#note").innerText()).includes("Shown as absorbance") && (await picture()).includes("Wavenumber (cm"), await page.locator("#note").innerText());
+  await page.setViewportSize({ width: 390, height: 844 });
+  check("infrared fits on a phone", await fits());
+  await page.screenshot({ path: join(pictures, "phone-infrared.png"), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.screenshot({ path: join(pictures, "dark-infrared.png"), fullPage: true });
+}
+
 async function plotting() {
   const page = await open();
   await page.screenshot({ path: join(pictures, "empty.png") });
@@ -304,7 +357,7 @@ async function plotting() {
 }
 
 try {
-  await Promise.all([plotting(), writing()]);
+  await Promise.all([plotting(), writing(), infrared()]);
   check("nothing is loaded from other sites", outside.length === 0, outside.join(" "));
   check("no errors in the console", errors.length === 0, errors.join(" | "));
 } finally {

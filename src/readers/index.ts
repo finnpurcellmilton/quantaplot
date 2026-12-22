@@ -1,5 +1,6 @@
 import { ReadError, type Spectrum } from "../core/types";
 import { canReadJascoFlat, readJascoFlat } from "./jasco";
+import { canReadMattson, readMattson } from "./mattson";
 import { readWithOpenReadout, type Engine } from "./openreadout";
 import { decode, looksLikeText, readText } from "./text";
 
@@ -21,6 +22,7 @@ export async function readFile(bytes: Uint8Array, name: string, engine?: () => P
   const ext = name.split(".").pop()!.toLowerCase();
   if (ext in NOT_YET) throw new ReadError(NOT_YET[ext]);
   if (canReadJascoFlat(bytes)) return readJascoFlat(bytes, name);
+  if (canReadMattson(bytes)) return readMattson(bytes, name);
 
   let textProblem: unknown;
   if (looksLikeText(bytes)) {

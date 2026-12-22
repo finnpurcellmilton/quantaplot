@@ -1,4 +1,4 @@
-import type { XUnit } from "./types";
+import type { Kind, Spectrum, XUnit } from "./types";
 
 /** Planck constant × speed of light, in eV·nm (CODATA 2018, exact by definition of the SI). */
 export const HC_EV_NM = 1239.841984;
@@ -17,6 +17,16 @@ export const isTime = (u: XUnit): boolean => u in TIME;
 export function family(u: XUnit): string {
   return isPhoton(u) ? "photon" : isTime(u) ? "ns" : u;
 }
+
+const INFRARED: ReadonlySet<Kind> = new Set(["absorption", "transmittance", "reflectance", "other"]);
+
+/** Is this an infrared spectrum? It reaches below 5000 cm⁻¹ (2 μm), where UV-visible instruments stop. */
+export function isInfrared(s: Pick<Spectrum, "x" | "xUnit" | "kind">): boolean {
+  return s.xUnit === "cm-1" && INFRARED.has(s.kind) && s.x[0] < 5000 && s.x[s.x.length - 1] <= 16000;
+}
+
+/** The group a trace is plotted with. Infrared shares its units with UV-visible spectra but not its axis. */
+export const groupOf = (s: Pick<Spectrum, "x" | "xUnit" | "kind">): string => (isInfrared(s) ? "infrared" : family(s.xUnit));
 
 function toNm(v: number, from: XUnit): number {
   if (from === "nm") return v;

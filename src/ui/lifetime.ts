@@ -1,12 +1,15 @@
-import { averages, cleanPrompt, early, improves } from "../core/decay";
+import { averages, averagesOf, cleanPrompt, early, improves, type DecayFit } from "../core/decay";
 import type { Series } from "../core/figure";
-import { lifetime, lifetimeReport, timeUnit, withError, type Lifetime, type LifetimeInput } from "../core/lifetime";
+import { lifetime, lifetimeReport, modelName, shown, timeUnit, verdict, widthText, withError, type Lifetime, type LifetimeInput } from "../core/lifetime";
+import { SHAPE_NAME, SHAPES, SYMBOLS, type Shape } from "../core/spread";
 import { convertX } from "../core/units";
 import { figure } from "../core/working";
 import { choice, copyable, el, rich, table } from "./dom";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 
+const NUMBER = ["one", "two", "three"];
+const VERDICT = { none: () => "No spread seen", better: (n: string) => `Better than ${n}`, same: (n: string) => `As good as ${n}`, worse: (n: string) => `Worse than ${n}` };
 const percent = (v: number, decimals: number) => `${(100 * v).toFixed(decimals)}%`.replace("-", "\u2212");
 
 export function lifetimeTool(p: Parts): ToolPanel {
@@ -16,6 +19,8 @@ export function lifetimeTool(p: Parts): ToolPanel {
     /** `null` is none; undefined lets the program choose. */
     prompt: undefined as number | null | undefined,
     n: undefined as number | undefined,
+    /** A smooth spread of rates, shown in place of that many exponentials. */
+    shape: "" as Shape | "",
     range: undefined as [number, number] | undefined,
     background: "free" as LifetimeInput["background"],
     drag: "fit" as "fit" | "zoom",
@@ -38,7 +43,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
 
   /** Fitting takes a moment, so answers are kept until something they depend on changes. */
   function fitted(t: Trace, o: LifetimeInput): Lifetime | string {
-    const key = JSON.stringify([t.id, promptFor(t)?.id, o.background, o.range, o.only && o.exponentials]);
+    const key = JSON.stringify([t.id, promptFor(t)?.id, o.background, o.range, o.only && (o.shape ?? o.exponentials)]);
     const had = known.get(key);
     if (had && had.y === o.decay.y && had.prompt === o.prompt?.y) return had.r;
     if (known.size > 100) known.clear();
@@ -49,8 +54,12 @@ export function lifetimeTool(p: Parts): ToolPanel {
 
   function solve(t: Trace): Lifetime | string {
     const r = fitted(t, input(t));
-    return typeof r === "string" || !set.n || !r.fits[set.n - 1] ? r : { ...r, n: set.n };
+    if (typeof r === "string") return r;
+    return { ...r, n: set.n && r.fits[set.n - 1] ? set.n : r.n, shape: SHAPES.find((s) => s === set.shape && r.spreads[s]) };
   }
+
+  /** The longest lifetime decides the unit. */
+  const unitOf = (f: DecayFit) => timeUnit(f.spread?.tau ?? f.components.at(-1)!.tau);
 
   const unit = () => host.unit();
   const to = (ns: number) => convertX(ns, "ns", unit());
@@ -77,6 +86,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
         set.trace = Number(v);
         set.range = undefined;
         set.n = undefined;
+        set.shape = "";
         again();
       })),
       field("Instrument response", choice([["none", "None: fit the tail"], ...options(prompts())], String(promptFor(t)?.id ?? "none"), "Instrument response", (v) => {
@@ -106,37 +116,46 @@ export function lifetimeTool(p: Parts): ToolPanel {
     if (typeof r === "string") return say(r);
     if (!prompts().length) say("Fitting the tail only. If you recorded the instrument response (the prompt), open that file too and set it to “Instrument response” in the list of traces.");
     else if (set.prompt !== null && !promptFor(t)) say("Fitting the tail only, because no instrument response here has the same time per channel as this decay and lines up with it.");
-    answer.append(models(r), components(r));
+    answer.append(models(r));
+    if (!shown(r).spread) answer.append(components(r));
     const o = input(t);
     show(`${t.name}, fluorescence lifetime`, lifetimeReport(o, r), { key: `life ${t.id}`, traces: [t, ...(r.prompt ? [o.prompt as Trace] : [])], again: () => lifetimeReport(o, r) });
     series();
   }
 
-  /** One, two and three exponentials side by side, to choose from. */
+  /** One, two and three exponentials and the smooth spreads side by side, to choose from. */
   function models(r: Lifetime): HTMLElement {
-    const long = Math.max(...r.fits.flatMap((f) => f?.components.map((c) => c.tau) ?? []));
-    const { unit: u, name } = timeUnit(r.fits[r.n - 1]!.components.at(-1)!.tau || long);
-    const body = r.fits.flatMap((f, i) => {
-      if (!f) return [];
-      const radio = el("input", { type: "radio", name: "model", checked: i + 1 === r.n });
-      radio.setAttribute("aria-label", `Use ${i + 1} exponential${i ? "s" : ""}`);
+    const { unit: u, name } = unitOf(shown(r));
+    const row = (f: DecayFit, label: string, text: string, verdict: string, choose: () => void) => {
+      const radio = el("input", { type: "radio", name: "model", checked: f === shown(r) });
+      radio.setAttribute("aria-label", `Use ${modelName(f)}`);
       radio.onchange = () => {
-        set.n = i + 1;
+        choose();
         again();
         answer.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
       };
+      return el("tr", {}, el("td", {}, radio), ...[label, text, f.chi < 100 ? f.chi.toFixed(3) : figure(f.chi, 3), f.squares > 0 ? f.durbinWatson.toFixed(2) : "", r.whole ? verdict : ""].map((c) => el("td", {}, c)));
+    };
+    const few = r.fits.flatMap((f, i) => {
+      if (!f) return [];
       const share = averages(f.components).light;
       const text = f.components.map((c, k) => `${figure(convertX(c.tau, "ns", u), 3)}${i ? ` (${percent(share[k], 0)})` : ""}`).join(", ");
-      const verdict = !r.whole ? "" : i + 1 < r.enough ? "Too few" : i + 1 === r.enough ? "Enough" : improves(r.fits[r.enough - 1]!, f) ? "Can't be told apart" : "No real gain";
-      return [el("tr", {}, el("td", {}, radio), ...[String(i + 1), text, f.chi < 100 ? f.chi.toFixed(3) : figure(f.chi, 3), f.durbinWatson.toFixed(2), verdict].map((c) => el("td", {}, c)))];
+      const word = i + 1 < r.enough ? "Too few" : i + 1 === r.enough ? "Enough" : improves(r.fits[r.enough - 1]!, f) ? "Can't be told apart" : "No real gain";
+      return [row(f, `${i + 1} exponential${i ? "s" : ""}`, text, word, () => ((set.n = i + 1), (set.shape = "")))];
     });
-    return table(["", "Exponentials", `Lifetimes, ${name} (share of the light)`, "\u03c7^{2}", "Durbin\u2013Watson", ""], body, "models");
+    const smooth = SHAPES.flatMap((s) => {
+      const f = r.spreads[s];
+      if (!f?.spread) return [];
+      const text = `${figure(convertX(f.spread.tau, "ns", u), 3)}, ${widthText(f.spread)}`;
+      return [row(f, `${SHAPE_NAME[s][0].toUpperCase()}${SHAPE_NAME[s].slice(1)}`, text, r.fits[r.enough - 1] ? VERDICT[verdict(r, f)](NUMBER[r.enough - 1]) : "", () => (set.shape = s))];
+    });
+    return table(["", "Model", `Lifetimes, ${name} (share of the light)`, "\u03c7^{2}", "Durbin\u2013Watson", ""], [...few, ...smooth], "models");
   }
 
   function components(r: Lifetime): HTMLElement {
-    const f = r.fits[r.n - 1]!;
+    const f = shown(r);
     const a = averages(f.components);
-    const { unit: u, name } = timeUnit(f.components.at(-1)!.tau);
+    const { unit: u, name } = unitOf(f);
     const body = f.components.map((c, i) =>
       el("tr", {}, ...[String(i + 1), withError(convertX(c.tau, "ns", u), convertX(c.tauError, "ns", u)), figure(c.amplitude), `${percent(a.amplitude[i], 1)}`, `${percent(a.light[i], 1)}`].map((v) => el("td", {}, rich(v)))),
     );
@@ -154,18 +173,22 @@ export function lifetimeTool(p: Parts): ToolPanel {
     }
     const now = solve(current());
     if (typeof now === "string") return;
-    const { unit: u, name } = timeUnit(now.fits[now.n - 1]!.components.at(-1)!.tau);
-    const t = (ns: number, digits = 4) => figure(convertX(ns, "ns", u), digits);
-    const head = ["Sample", ...Array.from({ length: now.n }, (_, i) => `\u03c4_{${i + 1}}, ${name} (share of the light)`), `Amplitude average, ${name}`, `Intensity average, ${name}`, "\u03c7^{2}"];
+    const { unit: u, name } = unitOf(shown(now));
+    const t = (ns: number) => (Number.isFinite(ns) ? figure(convertX(ns, "ns", u)) : "none");
+    const symbols = now.shape && SYMBOLS[now.shape];
+    const what = symbols ? [`${symbols.tau}, ${name}`, symbols.width] : Array.from({ length: now.n }, (_, i) => `\u03c4_{${i + 1}}, ${name} (share of the light)`);
+    const head = ["Sample", ...what, `Amplitude average, ${name}`, `Intensity average, ${name}`, "\u03c7^{2}"];
     const rows = list.map((d) => {
-      const r = d.id === current().id ? now : fitted(d, { ...input(d, false), exponentials: now.n, only: true });
-      const f = typeof r === "string" ? null : r.fits[now.n - 1];
+      const r = d.id === current().id ? now : fitted(d, { ...input(d, false), exponentials: now.n, shape: now.shape, only: true });
+      const f = typeof r === "string" ? null : now.shape ? r.spreads[now.shape] : r.fits[now.n - 1];
       if (!f) return [d.name, ...head.slice(1).map(() => "\u2014")];
-      const a = averages(f.components);
-      return [d.name, ...f.components.map((c, i) => `${t(c.tau)} (${percent(a.light[i], 1)})`), t(a.byAmplitude), t(a.byLight), f.chi.toFixed(3)];
+      const mean = averagesOf(f);
+      const share = averages(f.components).light;
+      const own = f.spread && symbols ? [t(f.spread.tau), figure(symbols.value(f.spread.width), 3)] : f.components.map((c, i) => `${t(c.tau)} (${percent(share[i], 1)})`);
+      return [d.name, ...own, t(mean.byAmplitude), t(mean.byLight), f.chi.toFixed(3)];
     });
     answer.append(el("h3", {}, "All plotted decays"), ...copyable(head, rows, "all-decays"));
-    say("Each was fitted with the same number of exponentials, over the range suggested for it.");
+    say(`Each was fitted with ${modelName(shown(now))}, over the range suggested for it.`);
   }
 
   function view(): View | null {
@@ -181,9 +204,9 @@ export function lifetimeTool(p: Parts): ToolPanel {
     if (prompt) series.push({ label: "Instrument response", color: "#9aa3b0", dash: "", x: x(prompt.x), y: prompt.y });
     const { lo, hi } = r.window;
     const times = x(t.x.subarray(lo, hi + 1));
-    const f = r.fits[r.n - 1]!;
-    series.push({ label: `Fit, ${r.n === 1 ? "one lifetime" : `${["two", "three"][r.n - 2]} lifetimes`}`, color: "#191919", dash: "", x: times, y: f.fit });
-    return { series, yLabel: "Counts", range: [to(r.range[0]), to(r.range[1])], residuals: { x: times, y: f.residuals }, hint, caption: `${what}, with ${prompt ? "the instrument response and " : ""}a fit of ${["one exponential", "two exponentials", "three exponentials"][r.n - 1]}. The strip below shows the residuals in standard deviations.`, from: prompt ? [t, prompt] : [t] };
+    const f = shown(r);
+    series.push({ label: `Fit, ${f.spread ? SHAPE_NAME[f.spread.shape].replace("exponential", "exp.") : `${NUMBER[r.n - 1]} lifetime${r.n > 1 ? "s" : ""}`}`, color: "#191919", dash: "", x: times, y: f.fit });
+    return { series, yLabel: "Counts", range: [to(r.range[0]), to(r.range[1])], residuals: { x: times, y: f.residuals }, hint, caption: `${what}, with ${prompt ? "the instrument response and " : ""}a fit ${f.spread ? "with" : "of"} ${modelName(f)}. The strip below shows the residuals in standard deviations.`, from: prompt ? [t, prompt] : [t] };
   }
 
   return {

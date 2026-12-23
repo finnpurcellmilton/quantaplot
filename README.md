@@ -64,7 +64,7 @@ Every answer comes with its working, written out line by line with your numbers,
 - **Stokes shift.** The gap between an absorption band and an emission band, worked out in energy.
 - **Band gap.** A Tauc plot for direct or indirect transitions, from absorbance, transmittance or reflectance (Kubelka–Munk). Drag across the straight part to fit it. The line can go to zero or to the baseline below the edge ([Makuła, Pacia and Macyk, 2018](https://doi.org/10.1021/acs.jpclett.8b02892)). You also see how far the answer moves if the range does.
 - **Relative quantum yield.** From one solution or a series of dilutions, against one of five reference dyes or your own. The equation and the reference values are from the [IUPAC technical report by Brouwer (2011)](https://doi.org/10.1351/PAC-REP-10-09-31).
-- **Lifetimes.** One, two or three exponentials, fitted to photon counts by maximum likelihood ([Laurence and Chromy, 2010](https://doi.org/10.1038/nmeth0510-338)), with the instrument response if you recorded it. All three fits are shown side by side, and the program suggests the fewest lifetimes that describe the data. You get both average lifetimes, told apart, and the radiative and non-radiative rates if you type in a quantum yield. The fit and its residuals go on the figure. A whole series of decays can be fitted at once.
+- **Lifetimes.** One, two or three exponentials, or a smooth spread of rates (log-normal, gamma or a stretched exponential), fitted to photon counts by maximum likelihood ([Laurence and Chromy, 2010](https://doi.org/10.1038/nmeth0510-338)), with the instrument response if you recorded it. All six fits are shown side by side, and the program suggests the fewest lifetimes that describe the data. It also tells you when those lifetimes [may not mean separate emitters](#two-lifetimes-or-a-spread). You get both average lifetimes, told apart, and the radiative and non-radiative rates if you type in a quantum yield. The fit and its residuals go on the figure. A whole series of decays can be fitted at once.
 - **g-factors.** From a CD trace in mdeg and an absorbance trace, at every wavelength. Solvent scans and a baseline offset can be taken off first. Readings where the absorbance is too low, or the detector voltage is 700 V or more, are left out ([JASCO's advice](https://jascoinc.com/learning-center/best-practices/circular-dichroism-tips-tricks/)).
 
 From X-ray powder diffraction patterns:
@@ -89,9 +89,9 @@ And from electron micrographs and EDX spectra:
 
 ![Simulated infrared spectra of a fatty acid, free and bound to quantum dots, with the bands named on the figure and listed in a table below](docs/infrared.png)
 
-![A simulated decay fitted with two lifetimes, with the residuals underneath and the choice of one, two or three below](docs/lifetime.png)
+![A simulated decay fitted with two lifetimes, with the residuals underneath and the six models to choose from below](docs/lifetime.png)
 
-It also points out common problems: absorbance above 0.1, emission cut off at the end of the scan, scattered excitation light, a saturated detector, too few readings across a band, a Tauc plot used on quantum dots, more lifetimes than the data support, or an instrument response from another measurement.
+It also points out common problems: absorbance above 0.1, emission cut off at the end of the scan, scattered excitation light, a saturated detector, too few readings across a band, a Tauc plot used on quantum dots, more lifetimes than the data support, lifetimes that change with the range you fit, or an instrument response from another measurement.
 
 ### How the measurements were checked
 
@@ -111,6 +111,9 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | Lifetimes, tail fits | 12 fits by HORIBA's DAS6 software of real decays, over the same range | 17 of 18 lifetimes agree within 1.3%. The other differs by 10%, where this program's fit is slightly closer to the data |
 | Lifetimes, two or three with an instrument response or from the tail | 7 full DAS6 reports | In 5, all 14 lifetimes agree within their error bars. The settings of the other 2 couldn't be matched |
 | Lifetimes and their error bars | 240 simulated decays with known lifetimes and an instrument response | Averages are within 0.5% of the truth, and the error bars match the real scatter |
+| Smooth spreads of rates | Separate programs in Python: 18 fits of 6 real decays, and 28 of simulated ones, over the same range | All lifetimes and widths agree to the figures shown, and so do the averages of the real ones |
+| Smooth spreads of rates, simulated | 170 decays added up from many emitters with a log-normal or gamma spread, with an instrument response or from the tail | With a response, lifetimes, widths and averages are on average within 0.5% of the truth. From the tail, lifetimes and averages come out up to 4% too long |
+| Telling a spread from separate lifetimes | The same 170, and 200 with two or three real lifetimes | For all 170 it says that a smooth spread does as well as two lifetimes. It never prefers a spread for the 200. The warning that lifetimes change with the range came up wrongly for 5 of the 170 decays that have two real lifetimes |
 | Particle sizes | 150 simulated micrographs with 34,093 particles, 12 to 80 pixels across, flat or round, some touching, with noise and blur | 92% found, and 1.5% extra that weren't there. The mean diameter of a picture is typically 1% out. For particles more than 24 pixels across, 95% of the means are within 3%. For smaller ones they can be 10 to 15% out, and a note says so |
 | Lattice spacings from spots | 240 simulated high-resolution pictures of the 65 crystals | Half of the 1,269 spacings are within 0.03% of the truth, and 95% within 0.2%. Eleven spots weren't real. The right crystal is in the list of six in 237, and first in 194 |
 | Spacings from rings | 150 simulated diffraction patterns, most with a beam stop | 95% are within 0.3%. The right crystal is in the list of six in 135, and first in 87 |
@@ -135,6 +138,15 @@ Those spreadsheets used absorbance itself where the exact equation has 1 − 10^
 A decay with several lifetimes has two averages, and they can differ by a factor of two. The **amplitude average** (ΣBτ/ΣB) goes with quantum yields and rate constants ([Li and others, 2020](https://doi.org/10.3389/fphy.2020.576862)). The **intensity average** (ΣBτ²/ΣBτ) is the mean time at which a photon arrives. Some instrument software, DAS6 included, prints Bτ/ΣBτ under the name "relative amplitude". Averaging with those numbers gives the intensity average.
 
 Without an instrument response, only the tail can be fitted. The lifetimes come out right, but the amplitude average is too long, by 5 to 19% in the simulations.
+
+### Two lifetimes, or a spread?
+
+Quantum dots in one sample differ a little in size, surface and surroundings, so their rates are usually spread smoothly. A sum of two or three exponentials follows such a decay well, but its lifetimes then describe the curve and not two or three kinds of dot. Quantaplot looks for this in two ways:
+
+- It fits three smooth spreads beside the exponentials: a log-normal spread of rates ([van Driel and others, 2007](https://doi.org/10.1103/PhysRevB.75.035329)), a gamma spread ([Berberan-Santos, Bodunov and Valeur, 2005](https://doi.org/10.1016/j.chemphys.2005.05.026)) and a stretched exponential ([the same authors, 2005](https://doi.org/10.1016/j.chemphys.2005.04.006)). Each needs a lifetime and a width, where two exponentials need two lifetimes and a second height. You are told when one of them fits as well.
+- It fits the early and the late part of the decay again. True lifetimes stay the same in any part. If yours change, you see by how much, and whether the average holds better.
+
+Which spread is the right one is harder to say, because the three give similar curves. Averages from any model that fits are safer to compare than its lifetimes, as long as the decay was followed to its end.
 
 ## Files it opens
 

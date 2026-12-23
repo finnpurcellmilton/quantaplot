@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.11.0 (23 December 2026)
+
+Smooth spreads of decay rates.
+
+- "Lifetime" also fits a log-normal spread of rates, a gamma spread and a stretched exponential, beside one to three exponentials. Each gives its lifetime, its width and both averages, with error bars, working, caption and methods. A series of decays can be fitted with any of them.
+- It says when a smooth spread fits as well as two or three lifetimes, when the lifetimes change with the range that is fitted, and when the averages depend on the model.
+- Fixed: when the fit began after a short instrument response was over, no error bars were given, and one lifetime could be called enough where two were needed.
+- Fixed: the end of an instrument response with no background counts at all was taken for background, which made short lifetimes come out wrong. If you fitted with such a response, fit again.
+- Fixed: a fit that began before the pulse could stop at a poor answer when there was almost no background.
+- Lifetimes fitted with an instrument response may change slightly, within their error bars, because the response is now moved only as far as the data call for.
+
 ## 0.10.1 (23 December 2026)
 
 - When a structure is put on the figure, the page scrolls to it.

@@ -156,6 +156,7 @@ async function saving() {
   await page.click('#tools button:text-is("Lifetime")');
   await page.waitForSelector("#models");
   await page.locator("#models input").nth(1).check();
+  await page.locator("#models input").last().check();
   const fitted = await state();
   const again = await keep(() => page.keyboard.press("Control+s"));
   check("Ctrl+S saves under the same name", again.name === "mine.quantaplot", again.name);
@@ -583,6 +584,18 @@ async function plotting() {
   check("rate constants", /Radiative rate 3\.\d+ × 107/.test(await answer()), await answer());
   await page.screenshot({ path: join(pictures, "lifetime.png"), fullPage: true });
   {
+    const chosen = async () => (await page.locator("#models tr:has(input:checked)").innerText()).replace(/\s+/g, " ");
+    check("smooth spreads of rates are fitted beside them", (await page.locator("#models tbody tr").count()) === 6);
+    await page.locator('#models input[aria-label="Use a log-normal spread of rates"]').check();
+    check("two lifetimes aren't taken for a smooth spread", /Log-normal spread .*\u03c3 = 0\.\d+ .*Worse than two/.test(await chosen()), await chosen());
+    check("the spread is measured, and said to fit less well", /Middle lifetime .* Spread of ln k 0\.\d+/.test(await answer()) && (await page.locator("#answer").innerText()).includes("Two exponentials fit these counts clearly better"), await answer());
+    check("its curve is drawn", (await page.locator("#figure svg").innerHTML()).includes("Fit, log-normal spread"));
+    await page.screenshot({ path: join(pictures, "lifetime-spread.png"), fullPage: true });
+    await page.locator("#models input").nth(1).check();
+    check("and two lifetimes come back", (await chosen()).includes("Enough"), await chosen());
+    await page.evaluate(() => scrollTo(0, 0));
+  }
+  {
     const from = () => page.inputValue('#measure input[aria-label="Fit from"]');
     const [before, b] = [await from(), await page.locator("#paper").boundingBox()];
     await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.3);
@@ -634,6 +647,9 @@ async function plotting() {
   const table = (await page.locator("#all-decays tbody").innerText()).replace(/\s+/g, " ");
   check("a series of decays is fitted together", /first (8|8\.0\d*|7\.99\d*) .*second (16|16\.0\d*|15\.9\d*) /.test(table), table);
   await page.screenshot({ path: join(pictures, "series.png"), fullPage: true });
+  await page.locator('#models input[aria-label="Use a stretched exponential"]').check();
+  const smooth = (await page.locator("#all-decays").innerText()).replace(/\s+/g, " ");
+  check("or all with a smooth spread", /\u03b2 .*first (8|8\.0\d*|7\.9\d*) (1|0\.9\d+) .*second (16|16\.0\d*|15\.9\d*) (1|0\.9\d+) /.test(smooth), smooth);
   await page.setViewportSize({ width: 390, height: 844 });
   check("the tables fit on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: join(pictures, "phone-lifetime.png"), fullPage: true });

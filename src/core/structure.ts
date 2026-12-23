@@ -1,3 +1,6 @@
+import { CAP, widthOf } from "./arial";
+import type { Counts } from "./formula";
+
 /**
  * Draws a molecule as lines and letters in the proportions of the ACS style that ChemDraw uses:
  * with 10 pt letters, bonds are 14.4 pt long and 0.6 pt wide. Everything grows with the letters.
@@ -16,6 +19,10 @@ export interface Atom {
   /** Mass number, when it isn't the natural mixture. */
   mass?: number;
   radical?: boolean;
+  /** How many bonds it has in all, hydrogens included, where a file says so because it isn't the usual number. */
+  valence?: number;
+  /** It has more bonds than it can have. */
+  crowded?: boolean;
 }
 
 export interface Bond {
@@ -23,8 +30,8 @@ export interface Bond {
   a: number;
   b: number;
   order: 1 | 2 | 3;
-  /** "either" is for a double bond whose arrangement is open, drawn crossed. */
-  stereo?: "up" | "down" | "either";
+  /** "either" is a double bond whose arrangement is open, drawn crossed, and "wavy" the same for a single bond. */
+  stereo?: "up" | "down" | "either" | "wavy";
   /** To a metal, without a bond order. */
   weak?: boolean;
 }
@@ -37,6 +44,9 @@ export interface Structure {
   formula?: string;
   /** Relative molecular mass. */
   mass?: number;
+  /** What the formula says, for a balance. */
+  counts?: Counts;
+  charge: number;
   /** To edit it again, or to open it in another program. */
   molfile: string;
 }
@@ -46,34 +56,21 @@ export interface Drawing {
   svg: string;
   width: number;
   height: number;
+  /** Where the point 0, 0 of a structure lies in it. */
+  origin?: [x: number, y: number];
 }
 
-const BOND = 1.44;
+/** Length of a bond, in letter sizes. */
+export const BOND = 1.44;
 const LINE = 0.06;
 const SPACING = 0.18 * BOND;
 const WEDGE = 0.15;
 const HASH = 0.25;
 /** Clear space around letters. */
 const MARGIN = 0.14;
-const CAP = 0.716;
 const SCRIPT = 0.75;
-
-/** Advance widths of Arial, in thousandths of the letter size. */
-const WIDTH: Record<string, number> = {};
-const widths = (w: number, letters: string) => [...letters].forEach((c) => (WIDTH[c] = w));
-widths(222, "ijl");
-widths(278, "ftI. ,:;/[]");
-widths(333, "r()-");
-widths(350, "\u2022");
-widths(500, "cksvxyzJ");
-widths(556, "abdeghnopquL0123456789");
-widths(584, "+\u2212=");
-widths(611, "FTZ");
-widths(667, "ABEKPSVXY");
-widths(722, "CDHNRUw");
-widths(778, "GOQ");
-widths(833, "mM");
-widths(944, "W");
+/** The waves of a bond that points either way: their length and height. */
+const WAVE = [0.3, 0.09];
 
 interface Glyph {
   text: string;
@@ -133,27 +130,29 @@ function letters(atom: Atom, around: number[], L: number): Glyph[] {
   const hydrogens: Bit[] = atom.h ? [{ text: "H" }, ...(atom.h > 1 ? [{ text: String(atom.h), script: "sub" } as Bit] : [])] : [];
   // in a typed label such as CO2H or NMe3+, digits after a letter are subscripts and a last sign is a charge
   const other = atom.custom && side === "left" ? turned(atom.symbol) : undefined;
-  const symbol: Bit[] = atom.custom
+  const symbol: Bit[] = /^R\d{1,2}$/.test(atom.symbol) && atom.custom
+    ? [{ text: "R" }, { text: atom.symbol.slice(1), script: "super" }]
+    : atom.custom
     ? [...(other ?? atom.symbol).matchAll(/(?<=[A-Za-z)\]])\d+|(?<=.)\d*[+\u2212-]$|[^\d+\u2212-]+|./g)].map(([text], i): Bit => ((i || other) && /[+\u2212-]$/.test(text) ? { text: text.replace("-", "\u2212"), script: "super" } : i && /^\d+$/.test(text) ? { text, script: "sub" } : { text }))
     : [{ text: atom.symbol }];
 
-  const widthOf = (b: Bit) => [...b.text].reduce((s, c) => s + (WIDTH[c] ?? 600), 0) * 0.001 * (b.script ? small : L);
+  const wide = (b: Bit) => widthOf(b.text, b.script ? small : L);
   const out: Glyph[] = [];
   const set = (bits: Bit[], from: number, line: number) => {
     let x = from;
     for (const b of bits) {
       const size = b.script ? small : L;
-      const width = widthOf(b);
+      const width = wide(b);
       out.push({ text: b.text, x, y: line + (b.script === "sub" ? 0.24 * L : b.script === "super" ? -0.38 * L : 0), size, width, height: /^[acegmnopqrsuvwxyz\u2022]+$/.test(b.text) ? 0.53 * size : CAP * size });
       x += width;
     }
   };
-  const total = (bits: Bit[]) => bits.reduce((s, b) => s + widthOf(b), 0);
-  const letter = (c: string) => ((WIDTH[c] ?? 600) / 1000) * L;
+  const total = (bits: Bit[]) => bits.reduce((s, b) => s + wide(b), 0);
+  const letter = (c: string) => widthOf(c, L);
   /** The letter that sits on the atom: the first, or the last when the label runs to the left. */
   const first = letter(symbol[0].text[0]) / 2;
   const plain = [...symbol].reverse().find((b) => !b.script)!;
-  const last = atom.custom && !other ? widthOf({ ...symbol.at(-1)!, text: symbol.at(-1)!.text.at(-1)! }) / 2 : letter(plain.text.at(-1)!) / 2 + total(symbol.slice(symbol.indexOf(plain) + 1));
+  const last = atom.custom && !other ? wide({ ...symbol.at(-1)!, text: symbol.at(-1)!.text.at(-1)! }) / 2 : letter(plain.text.at(-1)!) / 2 + total(symbol.slice(symbol.indexOf(plain) + 1));
   if (!around.length) {
     const all = side === "left" ? [...mass, ...hydrogens, ...symbol, ...charge, ...dot] : [...mass, ...symbol, ...hydrogens, ...charge, ...dot];
     set(all, atom.x - total(all) / 2, base);
@@ -251,6 +250,8 @@ export function drawStructure(s: Structure, letterPt: number, color = "#191919")
       return towards(mean("x"), mean("y"));
     }
     const others = (i: number, j: number) => near[i].filter((k) => k !== j).map((k) => towards(atoms[k].x, atoms[k].y));
+    // two double bonds on one atom lie on one line, so neither has an inner side
+    if ([b.a, b.b].some((i) => s.bonds.filter((o) => o.order > 1 && (o.a === i || o.b === i)).length > 1)) return 0;
     const [a, c] = [others(b.a, b.b), others(b.b, b.a)];
     const lone = (list: number[], i: number) => !list.length && (text[i].length > 0 || a.length + c.length !== 1);
     if (lone(a, b.a) || lone(c, b.b)) return 0;
@@ -276,7 +277,17 @@ export function drawStructure(s: Structure, letterPt: number, color = "#191919")
         const [[x0, y0], [x1, y1]] = l;
         const long = Math.hypot(x1 - x0, y1 - y0);
         const across = (t: number, w: number) => at(x0 + (x1 - x0) * t - ((y1 - y0) / long) * w * L, y0 + (y1 - y0) * t + ((x1 - x0) / long) * w * L);
-        if (!b.stereo) thin += stroke(l);
+        if (b.stereo === "wavy") {
+          const n = Math.max(4, 2 * Math.round(long / (WAVE[0] * L)));
+          const along = (t: number, w: number) => [x0 + (x1 - x0) * t - ((y1 - y0) / long) * w * L, y0 + (y1 - y0) * t + ((x1 - x0) / long) * w * L] as const;
+          let wave = `M${at(x0, y0)}`;
+          for (let k = 0; k < n; k++) {
+            const [cx, cy] = along((k + 0.5) / n, (k % 2 ? -2 : 2) * WAVE[1]); // the curve reaches half as far as this point
+            wave += `Q${r2(cx)} ${r2(cy)} ${at(...along((k + 1) / n, 0))}`;
+            reach(...along((k + 0.5) / n, (k % 2 ? -1 : 1) * WAVE[1]));
+          }
+          thin += wave;
+        } else if (!b.stereo) thin += stroke(l);
         else if (b.stereo === "up") filled += `M${across(0, LINE / 2)}L${across(1, WEDGE)}L${across(1, -WEDGE)}L${across(0, -LINE / 2)}Z`;
         else {
           const n = Math.max(3, Math.round(long / (HASH * L)));
@@ -307,5 +318,6 @@ export function drawStructure(s: Structure, letterPt: number, color = "#191919")
     svg: `<g transform="translate(${r2(pad - box.x0)} ${r2(pad - box.y0)})" fill="${esc(color)}">${parts.join("")}</g>`,
     width: box.x1 - box.x0 + 2 * pad,
     height: box.y1 - box.y0 + 2 * pad,
+    origin: [pad - box.x0, pad - box.y0],
   };
 }

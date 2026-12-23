@@ -1,5 +1,6 @@
 import type { Crystal } from "../core/lattice";
 import type { Micrograph, Shot } from "../core/micrograph";
+import { piecesInXml, type Pieces } from "../core/pieces";
 import { ReadError, type Spectrum } from "../core/types";
 import { isWork } from "../core/work";
 import { isCif, readCif } from "./cif";
@@ -13,6 +14,7 @@ import { isMrc, readMrc } from "./mrc";
 import { readWithOpenReadout, type Engine } from "./openreadout";
 import { isOrigin, readOrigin } from "./origin";
 import { isEmi, isSer, readEmi, readSer } from "./ser";
+import { isSvg, readDocx } from "./pieces";
 import type { Collection } from "./sets";
 import { cellOf, offersIn } from "./table";
 import { decode, looksLikeText, readText } from "./text";
@@ -25,7 +27,7 @@ import { isZip, openZip } from "./zip";
 const STRUCTURED = /^\s*##\s*TITLE\s*=|^PE\s.*\bPEDS\b/i;
 
 /** What a file turned out to hold. */
-export type Opened = { traces: Spectrum[] } | { collection: Collection } | { drawing: Drawing } | { work: string } | { pictures: Micrograph[] } | { about: About } | { crystals: Crystal[] };
+export type Opened = { traces: Spectrum[] } | { collection: Collection } | { drawing: Drawing } | { work: string } | { pictures: Micrograph[] } | { about: About } | { crystals: Crystal[] } | { pieces: Pieces };
 
 /** What a file says about a picture that is kept in another one with the same name. */
 export type About = Partial<Pick<Micrograph, "pixel" | "unit">> & { recorded: Shot };
@@ -42,6 +44,7 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     if (names.some((n) => /^xl\//.test(n))) return few(await readWorkbook(bytes, name));
     if (names.some((n) => /RawData\d*\.xml$/i.test(n))) return { traces: await readBrml(bytes, name) };
     if (names.some((n) => /Profile\d*\.txt$/i.test(n))) return { traces: await readRasx(bytes, name) };
+    if (names.some((n) => /^word\//.test(n))) return { pieces: await readDocx(bytes) };
     throw new ReadError(/\.xlsb$/i.test(name) ? "Binary workbooks can't be opened. In Excel, save it as an Excel workbook (.xlsx) and open that." : "This is a zip archive or another office file, and not a workbook. Unpack it, or copy the numbers out, and open those.");
   }
   if (isCompound(bytes)) {
@@ -67,6 +70,11 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     const top = decode(bytes.subarray(0, 4000));
     if (isCdxml(top)) return { drawing: readChemDraw(bytes) };
     if (isWork(top)) return { work: decode(bytes) };
+    if (isSvg(top)) {
+      const pieces = piecesInXml(decode(bytes));
+      if (pieces) return { pieces };
+      throw new ReadError("Only pictures of equations and structures can be opened again. For a figure, open the saved work it came from (.quantaplot).");
+    }
     if (isUxd(top)) return { traces: readUxd(decode(bytes), name) };
     if (isXrdml(top)) return { traces: readXrdml(decode(bytes), name) };
     if (isRas(top)) return { traces: readRas(decode(bytes), name) };

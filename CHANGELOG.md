@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0 (23 December 2026)
+
+Chemical equations and reaction schemes, and a better way to draw structures.
+
+- A new page, "Equations and structures", works without a spectrum. Type an equation and it is set as in a journal, with charges, states, isotopes, and text over and under the arrows.
+- Equations are checked and balanced, also those with drawn structures in them. Molar masses are listed.
+- "Copy for Word" gives Word's own equations, and schemes as sharp drawings at their printed size. Word can number them.
+- Saves PNG, SVG, a Word file, LaTeX for mhchem, and `.mol` files. Pictures and Word files saved here can be opened and changed again.
+- New drawing tools for structures, on this page and for figures. They show the structure as it will be printed, with ChemDraw's keys, chains, rings that snap on, undo, and labels such as CO2H that count in the formula. An atom with too many bonds is marked.
+- 40 more molecules to start from.
+- Saved work holds both pages.
+
 ## 0.9.0 (23 December 2026)
 
 X-ray powder diffraction.

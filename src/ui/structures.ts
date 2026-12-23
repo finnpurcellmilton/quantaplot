@@ -1,11 +1,11 @@
-import type { CanvasEditor, Molecule } from "openchemlib";
 import type { Box, FigureDrawing, Geometry } from "../core/figure";
 import { drawStructure, type Structure } from "../core/structure";
 import type { StoredStructure } from "../core/work";
-import { readChemDraw, type Drawing } from "../readers/chemdraw";
-import { loadChemistry, looksLikeMolfile, parseMolecule, toStructure, withoutWavy } from "../readers/molecule";
+import type { Drawing } from "../readers/chemdraw";
+import { loadChemistry, readStructure } from "../readers/molecule";
 import { chooseMolecules } from "./choose";
-import { choice, el, rich } from "./dom";
+import { el, rich } from "./dom";
+import { about, drawIn } from "./drawing";
 import { KNOWN } from "./known";
 
 export interface Item {
@@ -31,7 +31,6 @@ export interface StructuresHost {
 }
 
 const LISTED = new Set(KNOWN.flatMap(([, list]) => list.map(([name]) => name)));
-const WAVY = "Its wavy bonds are drawn plain, which also leaves the arrangement open.";
 
 export function createStructures(host: StructuresHost) {
   const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -203,123 +202,9 @@ export function createStructures(host: StructuresHost) {
 
   /* ---------- drawing one ---------- */
 
-  const about = (s: Structure) => (s.formula ? `${s.formula.replace(/\d+/g, "_{$&}")}, ${s.mass!.toFixed(1)} g/mol` : s.atoms.length ? "No formula, because a label or R group stands for atoms" : "");
-
   async function open(old?: Item): Promise<void> {
-    const text = el("textarea", { rows: 1, placeholder: "SMILES, or a molfile", spellcheck: false });
-    const say = el("p", { className: "small line" });
-    say.setAttribute("role", "status");
-    const space = el("div", { className: "sketch" }, el("p", { className: "small" }, "Loading the drawing tools\u2026"));
-    const formula = el("p", { className: "small line" });
-    const name = el("input", { type: "text", value: old?.name ?? "" });
-    const done = el("button", { type: "submit", className: "primary", disabled: true }, old ? "Update the figure" : "Put it on the figure");
-    const read = el("button", { type: "button" }, "Show it");
-    const browse = el("button", { type: "button", className: "quiet" }, "Open a ChemDraw or .mol file");
-    const file = el("input", { type: "file", accept: ".cdx,.cdxml,.mol,.sdf,.mdl,.smi", hidden: true });
-    browse.onclick = () => file.click();
-    const known = choice([["", "Choose\u2026"]], "", "A molecule to start from", (v) => {
-      const [g, i] = v.split(".").map(Number);
-      if (!v) return;
-      const [called, smiles] = KNOWN[g][1][i];
-      name.value = called;
-      sketch(smiles);
-    });
-    KNOWN.forEach(([group, list], g) => known.append(el("optgroup", { label: group }, ...list.map(([n], i) => new Option(n, `${g}.${i}`)))));
-    const form = el(
-      "form",
-      { method: "dialog" },
-      el("h2", { id: "h-draw" }, old ? "Edit the structure" : "Add a structure"),
-      el("div", { className: "from" }, el("label", {}, "Paste it", text), read, el("label", {}, "Start from", known), browse, file),
-      say,
-      space,
-      el("p", { className: "small" }, "Pick an element, bond or ring, then click where it goes. Clicking an atom with the bond tool adds a bond, and dragging from an atom sets its direction. For a label such as CO2H, use \u201c?\u2026\u201d. Ctrl+Z goes back a step."),
-      formula,
-      el("div", { className: "row end" }, el("label", {}, "Name", name), el("button", { type: "button", className: "quiet", onclick: () => dialog.close() }, "Cancel"), done),
-    );
-    dialog.replaceChildren(form);
-    dialog.showModal();
-    (old ? name : text).focus();
-
-    let editor: CanvasEditor | null = null;
-    /** Chosen while the tools were still loading. */
-    let waiting = "";
-    let closed = false;
-    dialog.onclose = () => {
-      closed = true;
-      editor?.destroy();
-      dialog.replaceChildren();
-    };
-    read.onclick = () => text.value.trim() && sketch(text.value);
-    text.onkeydown = (e) => {
-      if (e.key !== "Enter" || e.shiftKey) return;
-      e.preventDefault();
-      read.click();
-    };
-    // a pasted structure is shown at once
-    text.onpaste = () => setTimeout(() => read.click());
-    file.onchange = async () => {
-      const f = file.files?.[0];
-      if (!f) return;
-      const bare = f.name.replace(/\.[^.]+$/, "");
-      if (!/\.cdx(ml)?$/i.test(f.name)) {
-        if (!name.value) name.value = bare;
-        return sketch(await f.text());
-      }
-      try {
-        const { molecules, warnings } = readChemDraw(new Uint8Array(await f.arrayBuffer()));
-        const tools = await loadChemistry();
-        const [i] = molecules.length === 1 ? [0] : await chooseMolecules(f.name, molecules.map((m) => ({ ...m, structure: toStructure(tools, parseMolecule(tools, m.molfile)) })), true);
-        if (i === undefined) return;
-        if (!name.value) name.value = molecules[i].name || (molecules.length === 1 ? bare : "");
-        sketch(molecules[i].molfile);
-        if (warnings.length) say.textContent = warnings.join(" ");
-      } catch (e) {
-        say.textContent = (e as Error).message;
-      }
-    };
-    let ocl: Awaited<ReturnType<typeof loadChemistry>>;
-    try {
-      ocl = await loadChemistry();
-    } catch {
-      say.textContent = "The drawing tools did not load. Check your connection and try again.";
-      return;
-    }
-    if (closed) return;
-    space.replaceChildren();
-    editor = new ocl.CanvasEditor(space);
-    const refresh = () => {
-      const s = toStructure(ocl, editor!.getMolecule().getCompactCopy());
-      done.disabled = !s.atoms.length;
-      formula.replaceChildren(rich(about(s)));
-    };
-    const load = (m: Molecule) => {
-      editor!.setMolecule(m);
-      refresh();
-    };
-    function sketch(source: string): void {
-      if (!editor) {
-        waiting = source;
-        return;
-      }
-      try {
-        load(parseMolecule(ocl, source));
-        say.textContent = looksLikeMolfile(source) && withoutWavy(source).count ? WAVY : "";
-      } catch (e) {
-        say.textContent = (e as Error).message;
-      }
-    }
-    // The editor takes a label only as "CO2H@C", and turns "CO2H" into a carbon without a word
-    space.addEventListener("click", (e) => {
-      const button = e.composedPath()[0] as HTMLElement;
-      if (button.tagName !== "BUTTON" || button.textContent !== "OK") return;
-      const box = button.closest("dialog")?.querySelector<HTMLInputElement>("input");
-      const label = box?.value.trim();
-      if (box && label && !label.includes("@") && !ocl.Molecule.getAtomicNoFromLabel(label)) box.value = `${label}@C`;
-    }, { capture: true });
-    editor.setOnChangeListener((e) => e.type === "molecule" && refresh());
-    if (old) load(ocl.Molecule.fromMolfile(old.structure.molfile));
-    if (waiting) sketch(waiting);
-    form.onsubmit = () => put(toStructure(ocl, editor!.getMolecule().getCompactCopy()), name.value.trim(), old);
+    const got = await drawIn(dialog, { title: old ? "Edit the structure" : "Add a structure", done: old ? "Update the figure" : "Put it on the figure", name: old?.name ?? "", structure: old?.structure ?? null });
+    if (got) put(got.structure, got.name, old);
   }
 
   $("add-structure").onclick = () => void open();
@@ -331,19 +216,18 @@ export function createStructures(host: StructuresHost) {
     /** Names as they are written inside a sentence. */
     names: () => items.map((m) => (LISTED.has(m.name) ? m.name.replace(/[A-Z](?=[a-z]{2})/, (c) => c.toLowerCase()) : m.name)),
     count: () => items.length,
-    /** Add a structure from a file dropped on the page. Returns what the user should know. */
-    async read(text: string, name: string): Promise<string[]> {
-      const ocl = await loadChemistry();
-      put(toStructure(ocl, parseMolecule(ocl, text)), name);
-      return looksLikeMolfile(text) && withoutWavy(text).count ? [WAVY] : [];
+    /** Add a structure from a file dropped on the page. */
+    async read(text: string, name: string): Promise<void> {
+      put(readStructure(await loadChemistry(), text), name);
     },
+    put: (s: Structure, name: string) => put(s, name),
     /** The same for a ChemDraw file, which can hold several. Returns null when the user takes none. */
     async drawing(d: Drawing, file: string): Promise<string[] | null> {
       const ocl = await loadChemistry();
-      const all = d.molecules.map((m) => ({ ...m, structure: toStructure(ocl, parseMolecule(ocl, m.molfile)) }));
+      const all = d.molecules.map((m) => ({ ...m, structure: readStructure(ocl, m.molfile) }));
       const some = all.length === 1 ? [0] : await chooseMolecules(file, all, false);
       for (const i of some) put(all[i].structure, all[i].name || (all.length === 1 ? file.replace(/\.[^.]+$/, "") : ""));
-      return some.length ? [...d.warnings, ...(some.some((i) => withoutWavy(all[i].molfile).count) ? [WAVY] : [])] : null;
+      return some.length ? d.warnings : null;
     },
     reset(): void {
       items = [];
@@ -359,7 +243,7 @@ export function createStructures(host: StructuresHost) {
       items = [];
       if (!saved.length) return;
       const ocl = await loadChemistry();
-      items = saved.map(({ molfile, ...rest }) => ({ ...rest, id: nextId++, structure: toStructure(ocl, parseMolecule(ocl, molfile)) }));
+      items = saved.map(({ molfile, ...rest }) => ({ ...rest, id: nextId++, structure: readStructure(ocl, molfile) }));
     },
   };
 }

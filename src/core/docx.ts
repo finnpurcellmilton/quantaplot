@@ -58,16 +58,22 @@ const word = ({ text, script, gap }: Run) =>
   `<w:r>${script || gap ? `<w:rPr>${gap ? '<w:highlight w:val="yellow"/>' : ""}${script ? `<w:vertAlign w:val="${script}script"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
 const para = (inside: string, style?: string, more = "") => `<w:p>${style || more ? `<w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}${more}</w:pPr>` : ""}${inside}</w:p>`;
 
-function body(p: Page): string {
+/** A picture in the text. The first one is called rId2, after the styles, and its drawing sId2. */
+function inline(p: Pick<Page, "widthCm" | "heightCm" | "alt">, nth: number, name: string, drawn = false): string {
   const { width, height } = onPage(p);
   const size = `cx="${Math.round(width * EMU_PER_CM)}" cy="${Math.round(height * EMU_PER_CM)}"`;
-  const alt = `id="1" name="Figure" descr="${esc(p.alt)}"`;
-  const picture =
+  const alt = `id="${nth + 1}" name="${name}" descr="${esc(p.alt)}"`;
+  return (
     `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent ${size}/><wp:docPr ${alt}/>` +
     `<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
     `<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr ${alt}/><pic:cNvPicPr/></pic:nvPicPr>` +
-    `<pic:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
-    `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${size}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
+    `<pic:blipFill><a:blip r:embed="rId${nth + 2}"${drawn ? `><a:extLst><a:ext uri="{96DAC541-7B7A-43D3-8B79-37D633B846F1}"><asvg:svgBlip xmlns:asvg="http://schemas.microsoft.com/office/drawing/2016/SVG/main" r:embed="sId${nth + 2}"/></a:ext></a:extLst></a:blip>` : "/>"}<a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+    `<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${size}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`
+  );
+}
+
+function body(p: Page): string {
+  const picture = inline(p, 0, "Figure");
   // a real caption field, so that Word numbers it and can list it in a table of figures
   const number = `<w:r><w:t xml:space="preserve">Figure </w:t></w:r><w:fldSimple w:instr=" SEQ Figure \\* ARABIC "><w:r><w:t>1</w:t></w:r></w:fldSimple>${word({ text: ". " })}`;
   return [
@@ -84,21 +90,56 @@ const STYLES = `<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:a
 <w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepLines/><w:spacing w:before="80" w:after="240" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="20"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:customStyle="1" w:styleId="Reference"><w:name w:val="Reference"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="60"/><w:ind w:left="357" w:hanging="357"/></w:pPr><w:rPr><w:sz w:val="20"/></w:rPr></w:style></w:styles>`;
 
-export function docx(p: Page): Uint8Array<ArrayBuffer> {
+export const docx = (p: Page): Uint8Array<ArrayBuffer> => pack(body(p), [{ png: p.png }]);
+
+/** Something on a page of equations and structures. */
+export type Block =
+  /** One of Word's own equations, and the same as text for programs that have none. */
+  | { omml: string; html: string; numbered: boolean }
+  | { png: Uint8Array; /** The same as lines and letters, which newer versions of Word show. */ svg?: string; widthCm: number; heightCm: number; alt: string; numbered?: boolean };
+
+const M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+const field = (instruction: string, shown: string) => `<w:fldSimple w:instr=" ${instruction} "><w:r><w:t>${shown}</w:t></w:r></w:fldSimple>`;
+
+/** A Word file with equations and structures, one under the other. `source` goes with it, to open it again here. */
+export function docxOf(blocks: Block[], source: string): Uint8Array<ArrayBuffer> {
+  const pictures: { png: Uint8Array; svg?: string }[] = [];
+  let number = 0;
+  // the equation in the middle and its number at the right edge, as journals set it
+  const tabs = `<w:tabs><w:tab w:val="center" w:pos="${Math.round((MOST_CM / 2 / 2.54) * 1440)}"/><w:tab w:val="right" w:pos="${Math.round((MOST_CM / 2.54) * 1440)}"/></w:tabs>`;
+  const tab = "<w:r><w:tab/></w:r>";
+  const content = blocks
+    .map((b) => {
+      const picture = "png" in b;
+      const inside = picture ? inline(b, pictures.push(b) - 1, "Structure", !!b.svg) : `<m:oMath>${b.omml}</m:oMath>`;
+      if (b.numbered) return para(`${tab}${inside}${tab}${word({ text: "(" })}${field("SEQ Equation \\* ARABIC", String(++number))}${word({ text: ")" })}`, undefined, `${tabs}${picture ? '<w:textAlignment w:val="center"/>' : ""}`);
+      return picture ? para(inside, undefined, '<w:jc w:val="center"/>') : para(`<m:oMathPara><m:oMathParaPr><m:jc m:val="center"/></m:oMathParaPr>${inside}</m:oMathPara>`);
+    })
+    .join("");
+  return pack(content, pictures, source);
+}
+
+/** Without a mode, Word opens the file as one from 2007. Its pictures stay as sharp as they are. */
+const SETTINGS = `<w:settings ${W}><w:doNotAutoCompressPictures/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`;
+
+function pack(content: string, pictures: { png: Uint8Array; svg?: string }[], source?: string): Uint8Array<ArrayBuffer> {
   const document =
-    `<w:document ${W} xmlns:r="${OFFICE}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${body(p)}` +
+    `<w:document ${W} xmlns:m="${M}" xmlns:r="${OFFICE}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${content}` +
     `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1077" w:right="1077" w:bottom="1077" w:left="1077" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`;
-  const relation = (id: number, type: string, target: string) => `<Relationship Id="rId${id}" Type="${OFFICE}/${type}" Target="${target}"/>`;
+  const relation = (id: number, type: string, target: string, letter = "r") => `<Relationship Id="${letter}Id${id}" Type="${OFFICE}/${type}" Target="${target}"/>`;
   const relations = (inside: string) => `<Relationships xmlns="${PACKAGE}/relationships">${inside}</Relationships>`;
+  const name = (i: number, kind = "png") => `media/${pictures.length > 1 ? `picture${i + 1}` : "figure"}.${kind}`;
   const type = "application/vnd.openxmlformats-officedocument.wordprocessingml";
   const text = (s: string) => new TextEncoder().encode(HEAD + s);
   return zip([
-    ["[Content_Types].xml", text(`<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="${type}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${type}.styles+xml"/></Types>`)],
+    ["[Content_Types].xml", text(`<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="svg" ContentType="image/svg+xml"/><Override PartName="/word/document.xml" ContentType="${type}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${type}.styles+xml"/><Override PartName="/word/settings.xml" ContentType="${type}.settings+xml"/></Types>`)],
     ["_rels/.rels", text(relations(relation(1, "officeDocument", "word/document.xml")))],
     ["word/document.xml", text(document)],
-    ["word/_rels/document.xml.rels", text(relations(relation(1, "styles", "styles.xml") + relation(2, "image", "media/figure.png")))],
+    ["word/_rels/document.xml.rels", text(relations(relation(1, "styles", "styles.xml") + relation(1, "settings", "settings.xml", "s") + pictures.map(({ svg }, i) => relation(i + 2, "image", name(i)) + (svg ? relation(i + 2, "image", name(i, "svg"), "s") : "")).join("") + (source ? relation(pictures.length + 2, "customXml", "../customXml/item1.xml") : "")))],
     ["word/styles.xml", text(STYLES)],
-    ["word/media/figure.png", p.png],
+    ["word/settings.xml", text(SETTINGS)],
+    ...(source ? [["customXml/item1.xml", text(source)] as [string, Uint8Array]] : []),
+    ...pictures.flatMap(({ png, svg }, i): [string, Uint8Array][] => [[`word/${name(i)}`, png], ...(svg ? [[`word/${name(i, "svg")}`, text(svg)] as [string, Uint8Array]] : [])]),
   ]);
 }
 
@@ -161,21 +202,45 @@ const html = ({ text, script, gap }: Run) => {
   return script ? `<${script === "sub" ? "sub" : "sup"}>${s}</${script === "sub" ? "sub" : "sup"}>` : gap ? `<span style="background:yellow;mso-highlight:yellow">${s}</span>` : s;
 };
 
+const counter = (name: string) => `<!--[if supportFields]><span style='mso-element:field-begin'></span> SEQ ${name} \\* ARABIC <span style='mso-element:field-separator'></span><![endif]-->1<!--[if supportFields]><span style='mso-element:field-end'></span><![endif]-->`;
+const page = (style: string, content: string) => `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns:m="http://schemas.microsoft.com/office/2004/12/omml"><head><meta charset="utf-8">${style}</head><body>${content}</body></html>`;
+const pt = (cm: number) => Math.round(((cm * 72) / 2.54) * 100) / 100;
+/** Word reads the size in points from the style, and other programs the size in pixels. */
+function image(p: Pick<Page, "widthCm" | "heightCm" | "alt">, base64: string): string {
+  const { width, height } = onPage(p);
+  const px = (cm: number) => Math.round((cm * 96) / 2.54);
+  return `<img src="data:image/png;base64,${base64}" width="${px(width)}" height="${px(height)}" style="width:${pt(width)}pt;height:${pt(height)}pt" alt="${esc(p.alt)}">`;
+}
+
+/** HTML that Word turns into equations of its own, or pictures. `code` gives a picture as base64. */
+export function htmlOf(blocks: Block[], code: (png: Uint8Array) => string): string {
+  const cell = (width: number, align: string, inside: string) => `<td width="${width}%" valign="middle" style="width:${width}.0%;padding:0"><p class="MsoNormal" align="${align}" style="text-align:${align}">${inside}</p></td>`;
+  return page(
+    "",
+    blocks
+      .map((b) => {
+        const inside =
+          "png" in b
+            ? image(b, code(b.png))
+            : `<!--[if gte msEquation 12]><m:oMathPara><m:oMath>${b.omml}</m:oMath></m:oMathPara><![endif]--><![if !msEquation]>${b.html}<![endif]>`;
+        if (!b.numbered) return `<p class="MsoNormal" align="center" style="text-align:center">${inside}</p>`;
+        // a table without lines is as wide as the text, whatever the page it is pasted on
+        return `<table border="0" cellspacing="0" cellpadding="0" width="100%" style="width:100.0%;border-collapse:collapse"><tr>${cell(8, "left", "&nbsp;")}${cell(84, "center", inside)}${cell(8, "right", `(${counter("Equation")})`)}</tr></table>`;
+      })
+      .join("\n"),
+  );
+}
+
 /** Which parts to copy. */
 export type Part = "figure" | "results" | "methods";
 
 /** HTML that Word turns into a picture, a numbered caption and styled text. */
 export function wordHtml(p: Page, base64: string): string {
-  const { width, height } = onPage(p);
-  const pt = (cm: number) => Math.round(((cm * 72) / 2.54) * 100) / 100;
-  // Word reads the size in points from the style, and other programs the size in pixels
-  const px = (cm: number) => Math.round((cm * 96) / 2.54);
-  const number = `<!--[if supportFields]><span style='mso-element:field-begin'></span> SEQ Figure \\* ARABIC <span style='mso-element:field-separator'></span><![endif]-->1<!--[if supportFields]><span style='mso-element:field-end'></span><![endif]-->`;
   const out: string[] = [];
   if (p.widthCm) {
     out.push(
-      `<p class="MsoNormal" align="center" style="text-align:center;page-break-after:avoid"><img src="data:image/png;base64,${base64}" width="${px(width)}" height="${px(height)}" style="width:${pt(width)}pt;height:${pt(height)}pt" alt="${esc(p.alt)}"></p>`,
-      `<p class="MsoCaption">Figure ${number}. ${p.caption.map(html).join("")}</p>`,
+      `<p class="MsoNormal" align="center" style="text-align:center;page-break-after:avoid">${image(p, base64)}</p>`,
+      `<p class="MsoCaption">Figure ${counter("Figure")}. ${p.caption.map(html).join("")}</p>`,
     );
   }
   for (const s of p.sections) out.push(`<h2>${esc(s.heading)}</h2>`, ...s.paragraphs.map((r) => `<p class="MsoNormal">${r.map(html).join("")}</p>`));
@@ -183,7 +248,7 @@ export function wordHtml(p: Page, base64: string): string {
   // without this, Word sets a caption in Times. A caption style that the document has already comes first.
   const theme = ["ascii", "hansi", "fareast"].map((k) => `mso-${k}-theme-font:minor-latin;`).join("");
   const style = `<style><!-- p.MsoCaption {mso-style-priority:35;mso-style-qformat:yes;mso-style-next:Normal;margin:0cm 0cm 10pt 0cm;font-size:10.0pt;font-family:"Calibri",sans-serif;${theme}} --></style>`;
-  return `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8">${style}</head><body>${out.join("\n")}</body></html>`;
+  return page(style, out.join("\n"));
 }
 
 export function plainText(p: Page): string {

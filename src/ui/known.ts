@@ -1,10 +1,10 @@
 /**
- * Molecules to start from: the reference dyes of the quantum yield tool, and ligands often used on
- * quantum dots. The SMILES are from PubChem (https://pubchem.ncbi.nlm.nih.gov).
+ * Molecules to start from: the reference dyes of the quantum yield tool, ligands often used on quantum dots, and
+ * common solvents and reagents. The SMILES are from PubChem (https://pubchem.ncbi.nlm.nih.gov).
  */
 export const KNOWN: [group: string, [name: string, smiles: string][]][] = [
   [
-    "Reference dyes",
+    "Dyes",
     [
       ["Rhodamine 6G", "CCNC1=CC2=C(C=C1C)C(=C3C=C(C(=[NH+]CC)C=C3O2)C)C4=CC=CC=C4C(=O)OCC.[Cl-]"],
       ["Fluorescein", "C1=CC=C2C(=C1)C(=O)OC23C4=C(C=C(C=C4)O)OC5=C3C=CC(=C5)O"],
@@ -12,6 +12,9 @@ export const KNOWN: [group: string, [name: string, smiles: string][]][] = [
       ["9,10-Diphenylanthracene", "C1=CC=C(C=C1)C2=C3C=CC=CC3=C(C4=CC=CC=C42)C5=CC=CC=C5"],
       // PubChem's record named only "cresyl violet" is another dye, with three more methyl groups
       ["Cresyl violet perchlorate", "C1=CC=C2C(=C1)C(=[NH2+])C=C3C2=NC4=C(O3)C=C(C=C4)N.[O-]Cl(=O)(=O)=O"],
+      ["Rhodamine B", "CCN(CC)C1=CC2=C(C=C1)C(=C3C=CC(=[N+](CC)CC)C=C3O2)C4=CC=CC=C4C(=O)O.[Cl-]"],
+      ["Coumarin 153", "C1CC2=CC3=C(C4=C2N(C1)CCC4)OC(=O)C=C3C(F)(F)F"],
+      ["Methylene blue", "CN(C)C1=CC2=C(C=C1)N=C3C=CC(=[N+](C)C)C=C3S2.[Cl-]"],
     ],
   ],
   [
@@ -25,6 +28,53 @@ export const KNOWN: [group: string, [name: string, smiles: string][]][] = [
       ["Oleylamine", "CCCCCCCC/C=C\\CCCCCCCCN"],
       ["Trioctylphosphine oxide", "CCCCCCCCP(=O)(CCCCCCCC)CCCCCCCC"],
       ["1-Dodecanethiol", "CCCCCCCCCCCCS"],
+      ["Trioctylphosphine", "CCCCCCCCP(CCCCCCCC)CCCCCCCC"],
+      ["Octadecylphosphonic acid", "CCCCCCCCCCCCCCCCCCP(=O)(O)O"],
+      ["Octanoic acid", "CCCCCCCC(=O)O"],
+      ["Octylamine", "CCCCCCCCN"],
+      ["N-Acetyl-L-cysteine", "CC(=O)N[C@@H](CS)C(=O)O"],
+      ["L-Penicillamine", "CC(C)([C@@H](C(=O)O)N)S"],
+      ["D-Penicillamine", "CC(C)([C@H](C(=O)O)N)S"],
+      ["Dihydrolipoic acid", "C(CCC(=O)O)CC(CCS)S"],
+      ["2,2'-Bipyridine", "C1=CC=NC(=C1)C2=CC=CC=N2"],
+    ],
+  ],
+  [
+    "Solvents",
+    [
+      ["Acetone", "CC(=O)C"],
+      ["Acetonitrile", "CC#N"],
+      ["Benzene", "C1=CC=CC=C1"],
+      ["Dichloromethane", "C(Cl)Cl"],
+      ["Dimethyl sulfoxide", "CS(=O)C"],
+      ["N,N-Dimethylformamide", "CN(C)C=O"],
+      ["Ethanol", "CCO"],
+      ["1-Octadecene", "CCCCCCCCCCCCCCCCC=C"],
+      ["Pyridine", "C1=CC=NC=C1"],
+      ["Tetrahydrofuran", "C1CCOC1"],
+      ["Toluene", "CC1=CC=CC=C1"],
+    ],
+  ],
+  [
+    "Reagents and products",
+    [
+      ["Acetic acid", "CC(=O)O"],
+      ["4-Aminophenol", "C1=CC(=CC=C1N)O"],
+      ["Aniline", "C1=CC=C(C=C1)N"],
+      ["Aspirin", "CC(=O)OC1=CC=CC=C1C(=O)O"],
+      ["Benzaldehyde", "C1=CC=C(C=C1)C=O"],
+      ["Benzoic acid", "C1=CC=C(C=C1)C(=O)O"],
+      ["Biphenyl", "C1=CC=C(C=C1)C2=CC=CC=C2"],
+      ["Bromobenzene", "C1=CC=C(C=C1)Br"],
+      ["Caffeine", "CN1C=NC2=C1C(=O)N(C(=O)N2C)C"],
+      ["N-Hydroxysuccinimide", "C1CC(=O)N(C1=O)O"],
+      ["4-Nitrophenol", "C1=CC(=CC=C1[N+](=O)[O-])O"],
+      ["Paracetamol", "CC(=O)NC1=CC=C(C=C1)O"],
+      ["Phenol", "C1=CC=C(C=C1)O"],
+      ["Phenylboronic acid", "B(C1=CC=CC=C1)(O)O"],
+      ["Salicylic acid", "C1=CC=C(C(=C1)C(=O)O)O"],
+      ["Styrene", "C=CC1=CC=CC=C1"],
+      ["Triethylamine", "CCN(CC)CC"],
     ],
   ],
 ];

@@ -20,10 +20,13 @@ import { example, exampleDecay, exampleInfrared } from "../example";
 import { exampleMicrographs, exampleXrays } from "../example-micrographs";
 import { exampleXrd } from "../example-xrd";
 import { openFile, readPasted, type About, type Opened } from "../readers";
+import { looksLikeMolfile } from "../readers/molecule";
 import { timeUnit } from "../core/lifetime";
 import { xrdPeaks } from "../core/xrdpeaks";
+import { piecesInPng } from "../core/pieces";
 import { version } from "../../package.json";
 import { addCrystals, ownCrystals, setCrystals } from "./book";
+import { createChemistry } from "./chemistry";
 import { chooseTraces } from "./choose";
 import { choice, el, rich, segment, segments } from "./dom";
 import { createMeasure, type MeasureState } from "./measure";
@@ -266,10 +269,57 @@ const writeup = createWriteup($<HTMLDetailsElement>("writeup"), {
   },
 });
 
+const chemistry = createChemistry($("page-chemistry"), $<HTMLDialogElement>("draw"), {
+  changed: () => (unsaved = true),
+  png,
+  download,
+  onFigure(s, name) {
+    turn("figure");
+    structures.put(s, name);
+  },
+  figure: () => traces.length > 0,
+  offer: (text, label, undo) => offer(text, label, async () => undo()),
+  save: async () => {
+    await saveWork();
+    unsaved = false;
+    return workName;
+  },
+  open: () => input("file").click(),
+});
+
+/* ---------- the two pages ---------- */
+
+type Page = "figure" | "chemistry";
+const pageNow = (): Page => (location.hash === "#chemistry" ? "chemistry" : "figure");
+
+/** Show the page that the address names. */
+function turned(): void {
+  const page = pageNow();
+  $("page-figure").hidden = page !== "figure";
+  $("page-chemistry").hidden = page !== "chemistry";
+  for (const a of $("pages").querySelectorAll("a")) {
+    if (a.hash === (page === "figure" ? "#spectra" : "#chemistry")) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  }
+  if (page === "chemistry") chemistry.show();
+}
+function turn(to: Page): void {
+  if (to === pageNow()) return;
+  location.hash = to === "figure" ? "#spectra" : "#chemistry";
+  turned();
+}
+addEventListener("hashchange", turned);
+
+/** Where to say something: on the page that is on screen. */
+const messages = () => (pageNow() === "figure" ? $("problems") : chemistry.problems);
+
 /* ---------- opening files ---------- */
 
 /** Files that hold a molecule and not a spectrum. */
 const MOLECULE = /\.(mol|sdf|mdl|smi)$/i;
+const DRAWN = /\.(mol|sdf|mdl|smi|cdx|cdxml)$/i;
+/** Structures go on the figure, if there is one, and otherwise on the page of equations and structures. */
+const toChemistry = () => pageNow() === "chemistry" || !traces.length;
 
 function add(spectra: Spectrum[]): void {
   whole = false;
@@ -286,20 +336,29 @@ let asides: { file: string; about: About }[] = [];
 let newest: number | undefined;
 
 async function open(files: Iterable<File>): Promise<void> {
-  const list = [...files];
+  // structures last, so that they find the figure that was opened with them
+  const list = [...files].sort((a, b) => Number(DRAWN.test(a.name)) - Number(DRAWN.test(b.name)));
   const had = micrographs.count();
   const busyPanel = several() && group === IMAGE && had > 0 ? micrographs.current() : undefined;
   asides = [];
   newest = undefined;
   $("problems").replaceChildren();
+  chemistry.problems.replaceChildren();
   const busy = document.createElement("p");
   busy.className = "small";
-  $("problems").append(busy);
+  messages().append(busy);
   for (const [i, f] of list.entries()) {
     busy.textContent = list.length > 1 ? `Reading ${i + 1} of ${list.length}\u2026` : "Reading\u2026";
     try {
-      if (MOLECULE.test(f.name)) molecules(f.name, await structures.read(await f.text(), bareName(f.name)));
-      else if (isRaster(f)) await take({ pictures: [await readRaster(f)] }, f.name);
+      const kept = /\.png$/i.test(f.name) ? piecesInPng(new Uint8Array(await f.arrayBuffer())) : null;
+      if (kept) await take({ pieces: kept }, f.name);
+      else if (MOLECULE.test(f.name)) {
+        if (!toChemistry()) await structures.read(await f.text(), bareName(f.name));
+        else {
+          await chemistry.addText(await f.text(), bareName(f.name));
+          turn("chemistry");
+        }
+      } else if (isRaster(f)) await take({ pictures: [await readRaster(f)] }, f.name);
       else await take(await openFile(new Uint8Array(await f.arrayBuffer()), f.name), f.name);
     } catch (e) {
       problem(`${f.name}: ${(e as Error).message}`);
@@ -319,34 +378,42 @@ async function open(files: Iterable<File>): Promise<void> {
   if (asides.length || newest !== undefined) update();
 }
 
-function molecules(file: string, warnings: string[] | null): void {
-  for (const w of warnings ?? []) problem(`${file}: ${w}`);
-  if (warnings && !traces.length) problem(`${file} was read. Open a spectrum to see the structure on its figure.`);
-}
-
 /** Put on the page what a file turned out to hold, after asking which parts if there are many. */
 async function take(o: Opened, from: string): Promise<void> {
+  if ("pieces" in o) {
+    await chemistry.load(o.pieces, true);
+    unsaved = true;
+    return turn("chemistry");
+  }
+  if ("drawing" in o) {
+    const there = toChemistry();
+    const warnings = await (there ? chemistry.addDrawing(o.drawing, from) : structures.drawing(o.drawing, from));
+    if (there && warnings) turn("chemistry");
+    for (const w of warnings ?? []) problem(`${from}: ${w}`);
+    return;
+  }
+  if ("work" in o) {
+    const stored = readWork(o.work);
+    const work: Work = { ...stored, pictures: await Promise.all(stored.pictures.map(unpackPicture)) };
+    const before = anything() || structures.count() || chemistry.count() ? snapshot() : null;
+    await restoreWork(work);
+    workName = from;
+    if (before) offer(`${from} took the place of what was on the page.`, "Go back", () => restoreWork(before));
+    return;
+  }
+  turn("figure");
   if ("traces" in o) add(o.traces);
   else if ("collection" in o) {
     const some = await chooseTraces(from, o.collection);
     if (some.length) add(some);
-  } else if ("drawing" in o) molecules(from, await structures.drawing(o.drawing, from));
-  else if ("pictures" in o) {
+  } else if ("pictures" in o) {
     whole = false;
     const had = micrographs.count();
     micrographs.add(o.pictures);
     newest ??= micrographs.all()[had]?.id;
     setGroup(IMAGE);
   } else if ("about" in o) asides.push({ file: from, about: o.about });
-  else if ("crystals" in o) opened(addCrystals(o.crystals));
-  else {
-    const stored = readWork(o.work);
-    const work: Work = { ...stored, pictures: await Promise.all(stored.pictures.map(unpackPicture)) };
-    const before = anything() || structures.count() ? snapshot() : null;
-    await restoreWork(work);
-    workName = from;
-    if (before) offer(`${from} took the place of what was on the page.`, "Go back", () => restoreWork(before));
-  }
+  else opened(addCrystals(o.crystals));
 }
 
 /** Crystals from a CIF: their lines go under a pattern, if there is one, and otherwise the pattern to expect is drawn. */
@@ -387,7 +454,7 @@ function problem(text: string): HTMLElement {
   const span = document.createElement("span");
   span.textContent = text;
   p.append(span, close);
-  $("problems").append(p);
+  messages().append(p);
   return p;
 }
 
@@ -1174,11 +1241,12 @@ saving("csv", () => {
   // the byte-order mark makes Excel read accents and superscripts correctly
   download(new Blob(["\ufeff", toCsv(...sheets)], { type: "text/csv" }), "figure.csv");
 });
-saving("work", async () => {
+async function saveWork(): Promise<void> {
   const now = snapshot();
   const pictures = await Promise.all(now.pictures.map(packPicture));
   download(new Blob([writeWork({ ...now, pictures }, version)], { type: "application/json" }), workName);
-});
+}
+saving("work", saveWork);
 saving("copy", async () => {
   await navigator.clipboard.write([new ClipboardItem({ "image/png": png(300) })]);
   $("saved").textContent = "Copied. Paste it into Word or PowerPoint, then set the width to match the size above.";
@@ -1189,7 +1257,9 @@ saving("copy", async () => {
 let workName = "work.quantaplot";
 
 function snapshot(): Work {
+  const pieces = chemistry.save();
   return {
+    ...(pieces && { chemistry: { ...pieces, shown: pageNow() === "chemistry" } }),
     traces: traces.map((t) => ({ ...t })),
     pictures: micrographs.all().map((p) => ({ ...p })),
     ...plotNow(true),
@@ -1255,22 +1325,27 @@ async function restoreWork(w: Work): Promise<void> {
     measure.reset();
     problem("The traces were restored, but not everything that was set on them.");
   }
+  const { chemistry: pieces } = w;
+  await chemistry.load(pieces).catch(() => void problem("The equations and structures couldn't be restored."));
+  turn(pieces && (pieces.shown || !anything()) ? "chemistry" : "figure");
   update();
   unsaved = false;
 }
 
 for (const type of ["input", "change"]) {
-  document.querySelector("main")!.addEventListener(type, (e) => {
+  $("page-figure").addEventListener(type, (e) => {
     if ((e.target as HTMLElement).id !== "file") unsaved = true;
   });
 }
 addEventListener("beforeunload", (e) => {
-  if (unsaved && anything()) e.preventDefault();
+  if (unsaved && (anything() || chemistry.count())) e.preventDefault();
 });
 addEventListener("keydown", (e) => {
-  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "s" || !anything()) return;
+  if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== "s" || !(anything() || chemistry.count())) return;
   e.preventDefault(); // the browser would save this page, without the work
-  if (!document.querySelector("dialog[open]")) $("work").click();
+  if (document.querySelector("dialog[open]")) return;
+  if (pageNow() === "figure") $("work").click();
+  else chemistry.saveWork();
 });
 
 $("to-word").addEventListener("click", () => {
@@ -1364,7 +1439,8 @@ $("clear").addEventListener("click", () => {
   normaliseChosen = false;
   $("problems").replaceChildren();
   update();
-  offer("Everything was removed.", "Bring it back", () => restoreWork(before));
+  // the other page stays as it is, and may have changed by then
+  offer("Everything was removed.", "Bring it back", () => restoreWork({ ...before, chemistry: snapshot().chemistry }));
   unsaved = false;
 });
 
@@ -1373,7 +1449,11 @@ addEventListener("paste", (e) => {
   if ((e.target as HTMLElement).closest?.("input, textarea, [contenteditable], dialog") || document.querySelector("dialog[open]")) return;
   const text = e.clipboardData?.getData("text/plain") ?? "";
   const files = [...(e.clipboardData?.files ?? [])];
-  if (/\d[^\n]*\n[^\n]*\d/.test(text)) {
+  if (pageNow() === "chemistry" && text) {
+    if (!looksLikeMolfile(text)) return;
+    e.preventDefault();
+    void chemistry.addText(text, "").catch((error: Error) => problem(error.message));
+  } else if (/\d[^\n]*\n[^\n]*\d/.test(text)) {
     e.preventDefault();
     $("problems").replaceChildren();
     (async () => take(readPasted(text), "what you pasted"))().then(update, (error: Error) => problem(`What you pasted couldn't be plotted. ${error.message.replace("in this file", "in it")}`));
@@ -1399,5 +1479,8 @@ addEventListener("drop", (e) => {
   if (e.dataTransfer?.files.length) void open(e.dataTransfer.files);
 });
 
+$("to-chemistry").addEventListener("click", () => turn("chemistry"));
+
 size();
 update();
+turned();

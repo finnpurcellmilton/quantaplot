@@ -7,6 +7,7 @@ import type { Points } from "./process";
 import type { Trace } from "./trace";
 import type { Picture } from "./microscopy";
 import { pictureOf, type PackedPicture } from "./pack";
+import { piecesFrom, type Pieces } from "./pieces";
 
 /*
  * Saved work: a text file in JSON that holds the traces themselves and everything set on the page. The numbers are
@@ -56,6 +57,8 @@ export interface Work extends Plot {
   crystals?: Crystal[];
   /** Read back by the write-up. */
   text?: unknown;
+  /** The equations and structures of the other page, and whether that page was on screen. */
+  chemistry?: Pieces & { shown?: boolean };
 }
 
 export const isWork = (top: string): boolean => /^\ufeff?\s*\{\s*"app"\s*:\s*"quantaplot"/.test(top);
@@ -89,6 +92,7 @@ export function readWork(source: string): StoredWork {
   if (!isObject(raw) || raw.app !== APP || !Array.isArray(raw.traces)) throw new ReadError("This isn't work saved from Quantaplot.");
   if (Number(raw.format) > FORMAT) throw new ReadError("This was saved by a newer version of Quantaplot. Reload the page to get it, then try again.");
   const panels = Array.isArray(raw.panels) ? raw.panels.filter(isObject) : [];
+  const chemistry = piecesFrom(raw.chemistry);
   return {
     traces: raw.traces.filter(isObject).map(traceFrom),
     pictures: (Array.isArray(raw.pictures) ? raw.pictures.filter(isObject) : []).map(pictureOf),
@@ -100,6 +104,7 @@ export function readWork(source: string): StoredWork {
     }),
     ...(Array.isArray(raw.crystals) && raw.crystals.length > 0 && { crystals: raw.crystals.filter(isObject).flatMap(crystalFrom) }),
     text: raw.text,
+    ...(chemistry && { chemistry: { ...chemistry, shown: (raw.chemistry as { shown?: unknown }).shown === true } }),
   };
 }
 

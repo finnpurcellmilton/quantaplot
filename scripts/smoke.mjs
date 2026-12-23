@@ -10,7 +10,8 @@ import { balls, dm, dmPicture, png, rows, serSpectra, tiff } from "../tests/make
 
 const [folder, pictures = "samples"] = process.argv.slice(2);
 mkdirSync(pictures, { recursive: true });
-const server = await preview({ preview: { port: 4179, strictPort: true }, logLevel: "error" });
+const port = Number(process.env.PORT ?? 4179); // another one lets two parts run side by side
+const server = await preview({ preview: { port, strictPort: true }, logLevel: "error" });
 const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" });
 let failed = 0;
 const check = (what, ok, detail = "") => {
@@ -25,8 +26,8 @@ async function open() {
   page.setDefaultTimeout(8000);
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
-  page.on("request", (r) => /^https?:/.test(r.url()) && !r.url().startsWith("http://localhost:4179/") && outside.push(r.url()));
-  await page.goto("http://localhost:4179/");
+  page.on("request", (r) => /^https?:/.test(r.url()) && !r.url().startsWith(`http://localhost:${port}/`) && outside.push(r.url()));
+  await page.goto(`http://localhost:${port}/`);
   return page;
 }
 
@@ -181,20 +182,25 @@ async function writing() {
   const picture = () => page.locator("#figure svg").innerHTML();
   await page.click("#example");
   await page.click("#add-structure");
-  await page.waitForSelector("#draw .sketch canvas, #draw .sketch > *:not(p)");
+  await page.waitForSelector("#draw .sketcher");
   {
-    const sketch = () => page.locator("#draw .sketch").boundingBox();
-    const at = await sketch();
-    await page.mouse.click(at.x + 350, at.y + 200);
+    const sheet = () => page.locator("#draw .sheet").boundingBox();
+    const at = await sheet();
     const words = async () => (await page.locator("#draw .line").last().innerText()).replace(/\s/g, "");
-    await page.waitForFunction(() => [...document.querySelectorAll("#draw .line")].at(-1).textContent);
-    check("clicking draws a bond, and nothing jumps", (await words()) === "C2H6,30.1g/mol" && (await sketch()).y === at.y, await words());
-    await page.mouse.click(at.x + 33, at.y + 349); // the last tool, for labels
-    await page.locator("#draw dialog input").first().fill("CO2H");
-    await page.locator('#draw dialog button:text-is("OK")').click();
-    await page.mouse.click(at.x + 351, at.y + 200);
-    const kept = await page.waitForFunction(() => [...document.querySelectorAll("#draw .line")].at(-1).textContent.startsWith("No formula")).catch(() => null);
-    check("a typed label is kept", kept !== null, await words());
+    await page.mouse.click(at.x + 350, at.y + 200);
+    check("clicking draws a bond, and nothing jumps", (await words()) === "C2H6,30.1g/mol" && (await sheet()).y === at.y, await words());
+    await page.click('#draw .sketch-tools button[aria-label^="Label"]');
+    await page.mouse.click(at.x + 350, at.y + 200);
+    await page.keyboard.type("CO2H");
+    await page.keyboard.press("Enter");
+    check("a typed group counts in the formula", (await words()) === "C2H4O2,60.1g/mol" && (await page.locator("#draw").isVisible()), await words());
+    await page.mouse.click(at.x + 350, at.y + 200);
+    await page.keyboard.type("Linker");
+    await page.keyboard.press("Enter");
+    check("any other label is kept, without a formula", (await words()).startsWith("Noformula"), await words());
+    await page.mouse.click(at.x + 350, at.y + 200);
+    await page.keyboard.press("Escape");
+    check("Escape leaves the label and not the window", (await page.locator("#draw").isVisible()) && !(await page.locator("#draw .label").count()));
   }
   await page.fill("#draw textarea", "C1CC(");
   await page.click('#draw button:text-is("Show it")');
@@ -271,7 +277,7 @@ async function writing() {
   check("the write-up fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: join(pictures, "phone-write-up.png"), fullPage: true });
   await page.click("#add-structure");
-  await page.waitForSelector("#draw .sketch canvas, #draw .sketch > *:not(p)");
+  await page.waitForSelector("#draw .sketcher");
   await page.screenshot({ path: join(pictures, "phone-draw.png") });
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -281,6 +287,161 @@ async function writing() {
   await page.selectOption("#draw select", { label: "L-Cysteine" });
   await page.waitForSelector("#draw button[type=submit]:enabled");
   await page.screenshot({ path: join(pictures, "dark-draw.png") });
+}
+
+/** The page for equations, schemes and structures: typing, drawing, and every way out and back in. */
+async function equations() {
+  let page = await open();
+  const on = (selector) => page.locator(`#page-chemistry ${selector}`);
+  const said = () => on("#chem-saved").innerText();
+  const press = (name) => on(`button:text-is("${name}")`).click();
+  const drawn = () => on(".preview-sheet").getAttribute("aria-label");
+  const list = () => on(".pieces .piece").evaluateAll((l) => l.map((b) => b.getAttribute("aria-label")));
+  const save = async (name) => {
+    const [d] = await Promise.all([page.waitForEvent("download"), press(name)]);
+    const path = resolve(pictures, d.suggestedFilename());
+    await d.saveAs(path);
+    return { name: d.suggestedFilename(), mimeType: "", buffer: readFileSync(path) };
+  };
+  /** What goes on the clipboard, without touching the user's own. */
+  const copy = async (name) => {
+    await page.evaluate(() => {
+      window.copied = {};
+      window.setData ??= DataTransfer.prototype.setData;
+      DataTransfer.prototype.setData = (type, value) => void (window.copied[type] = value);
+      navigator.clipboard.write = async ([item]) => {
+        for (const type of item.types) window.copied[type] = await (await item.getType(type)).text();
+      };
+      navigator.clipboard.writeText = async (t) => void (window.copied["text/plain"] = t);
+    });
+    await press(name);
+    await page.waitForFunction(() => Object.keys(window.copied).length);
+    await page.waitForFunction(() => document.querySelector("#chem-saved").textContent);
+    return page.evaluate(() => ((DataTransfer.prototype.setData = window.setData), window.copied));
+  };
+
+  await page.click("#to-chemistry");
+  await page.waitForSelector("#equation");
+  check("the page for equations opens without a spectrum", page.url().endsWith("#chemistry") && !(await page.locator("#page-figure").isVisible()));
+  await page.fill("#equation", "Al + HCl -> AlCl3 + H2");
+  check("an equation is drawn while it is typed", (await drawn()) === "Al + HCl \u2192 AlCl\u2083 + H\u2082", await drawn());
+  check("what is out of balance is named", /Not balanced: .*Cl 1 on the left, 3 on the right/.test(await on(".verdict").innerText()), await on(".verdict").innerText());
+  await page.click("#balance");
+  check("it can be balanced", (await page.inputValue("#equation")) === "2 Al + 6 HCl -> 2 AlCl3 + 3 H2" && (await on(".verdict").innerText()) === "Balanced", await page.inputValue("#equation"));
+  await on(".arrow input").nth(0).click();
+  await page.keyboard.type("water");
+  await on(".arrow input").nth(1).click();
+  await page.keyboard.type("25 \u00b0C");
+  await on(".arrow select").selectOption("both");
+  check("the arrow can be changed in boxes", (await page.inputValue("#equation")) === "2 Al + 6 HCl <=>[water][25 \u00b0C] 2 AlCl3 + 3 H2", await page.inputValue("#equation"));
+  await page.screenshot({ path: join(pictures, "equation.png"), fullPage: true });
+  let got = await copy("Copy for Word");
+  check("Word gets an equation of its own", /<m:oMath/.test(got["text/html"]) && !/<img/.test(got["text/html"]), await said());
+  check("other programs get text", /2\sAlCl\u2083 \+ 3\sH\u2082$/.test(got["text/plain"]), got["text/plain"]);
+  got = await copy("Copy as LaTeX");
+  check("LaTeX gets mhchem", got["text/plain"].includes("\\ce{2 Al + 6 HCl <=>["), got["text/plain"]);
+  // small numbers of a web page or a paper come along
+  await press("New equation");
+  await page.evaluate(() => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "SO42- + Ba2+");
+    data.setData("text/html", "<p>SO<sub>4</sub><sup>2-</sup> + Ba<sup>2+</sup></p>");
+    document.querySelector("#equation").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  check("a pasted formula keeps its charges", (await drawn()) === "SO\u2084\u00b2\u207b + Ba\u00b2\u207a", await drawn());
+
+  await press("New equation");
+  await page.fill("#equation", "{Salicylic acid} + (CH3CO)2O ->[H+] {My ester} + CH3CO2H");
+  await on(".part input").first().waitFor();
+  check("a known name in brackets is drawn, and another is asked for", (await on(".part").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim()).join("|").includes("My ester isn\u2019t drawn yet Draw it"), (await on(".part").allInnerTexts()).join("|").replace(/\s+/g, " "));
+  await press("Draw it");
+  await page.waitForSelector("#draw .sketcher");
+  await page.fill("#draw textarea", "CC(=O)Oc1ccccc1C(=O)O");
+  await page.click('#draw button:text-is("Show it")');
+  await page.click("#draw button[type=submit]");
+  await on(".part input").nth(1).fill("2, 85%");
+  check("a scheme with drawn structures is balanced", (await on(".verdict").innerText()) === "Balanced" && (await on(".preview-sheet svg path").count()) > 2, await on(".verdict").innerText());
+  await page.screenshot({ path: join(pictures, "scheme-page.png"), fullPage: true });
+  got = await copy("Copy for Word");
+  check("a scheme is copied as lines and letters", (got["image/svg+xml"] ?? "").includes("quantaplot-") && "image/png" in got, `${Object.keys(got).join()}. ${await said()}`);
+  await on('label:has-text("Number it in Word") input').check();
+  got = await copy("Copy for Word");
+  check("a numbered scheme has its number beside it", /src="data:image\/png;base64,iVBOR/.test(got["text/html"]) && got["text/html"].includes("SEQ Equation"));
+  const files = [await save("PNG"), await save("SVG"), await save("Save all as a Word file")];
+  check("they are saved as files", files.map((f) => f.name).join() === "scheme.png,scheme.svg,equations.docx", files.map((f) => f.name).join());
+
+  // drawing by itself
+  await press("New structure");
+  await page.waitForSelector("#page-chemistry .sketcher");
+  const sheet = await on(".sheet").boundingBox();
+  const middle = [sheet.x + sheet.width / 2, sheet.y + sheet.height / 2];
+  const words = async () => (await on(".drawing-form > .line").last().innerText()).replace(/\s/g, "");
+  await on('.sketch-tools button[aria-label="Benzene ring"]').click();
+  await page.mouse.click(...middle);
+  check("a ring is one click", (await words()).startsWith("C6H6,"), await words());
+  await on('.sketch-tools button[aria-label="Single bond"]').click();
+  await page.mouse.click(middle[0], middle[1] - 38);
+  await page.mouse.move(middle[0], middle[1] - 76);
+  await page.keyboard.press("o");
+  check("a letter over an atom changes it", (await words()).startsWith("C6H6O,"), await words());
+  await page.keyboard.press("Control+z");
+  check("a step can be taken back", (await words()).startsWith("C7H8,"), await words());
+  await page.keyboard.press("Control+y");
+  await on(".names input").first().fill("Phenol");
+  await on(".names input").first().press("Tab");
+  check("the list shows it all", (await list()).length === 6 && (await list()).at(-1) === "Phenol", (await list()).join(" | "));
+  await page.screenshot({ path: join(pictures, "structure-page.png"), fullPage: true });
+  got = await copy("Copy SMILES");
+  check("SMILES can be copied", got["text/plain"] === "Oc1ccccc1", got["text/plain"]);
+  files.push(await save("MOL file"), await save("Save the work"));
+  check("a molfile and the work are saved", files.slice(3).map((f) => f.name).join() === "Phenol.mol,work.quantaplot", files.slice(3).map((f) => f.name).join());
+  await on('button[aria-label="Remove Phenol"]').click();
+  const without = (await list()).length;
+  await page.click('button:text-is("Bring it back")');
+  check("what was removed can be brought back", without === 5 && (await list()).length === 6, `${without}, ${(await list()).length}`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  const both = [await fits()];
+  await page.screenshot({ path: join(pictures, "phone-structure.png"), fullPage: true });
+  await on(".piece").nth(2).click();
+  both.push(await fits());
+  await page.screenshot({ path: join(pictures, "phone-equation.png"), fullPage: true });
+  check("the page fits on a phone", both.every(Boolean), both.join());
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.screenshot({ path: join(pictures, "dark-equation.png"), fullPage: true });
+  await on(".piece").last().click();
+  await page.screenshot({ path: join(pictures, "dark-structure.png"), fullPage: true });
+
+  // each file opens again as something that can be changed, whichever page is in front
+  const [png, svg, docx, mol, work] = files;
+  for (const [f, names] of [[png, 3], [svg, 3], [docx, 5], [mol, 1], [work, 6]]) {
+    page = await open();
+    await page.setInputFiles("#file", f);
+    await page.waitForFunction(() => document.querySelector("#page-chemistry .piece svg"), null, { timeout: 8000 }).catch(() => null);
+    const here = await list();
+    check(`${f.name} opens again`, page.url().endsWith("#chemistry") && here.length === names, `${here.length}: ${here.join(" | ")}`);
+    if (f === svg) check("with the text under a structure", (await on(".part input").nth(1).inputValue()) === "2, 85%");
+    if (f !== work) await page.close();
+  }
+
+  // to the other page, with a figure on it
+  await page.click("#pages a[href='#spectra']");
+  await page.click("#example");
+  await page.waitForSelector("#figure svg");
+  await page.click("#pages a[href='#chemistry']");
+  await on('.piece[aria-label="Phenol"]').click();
+  await press("Put it on the figure");
+  await page.waitForSelector(".mol");
+  check("a structure goes on the figure", page.url().endsWith("#spectra") && (await page.locator("#figure svg").innerHTML()).includes("Phenol"));
+  const [saved] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
+  const whole = readFileSync(await saved.path());
+  page = await open();
+  await page.setInputFiles("#file", { name: "both.quantaplot", mimeType: "", buffer: whole });
+  await page.waitForSelector("#figure svg .drawing");
+  await page.click("#pages a[href='#chemistry']");
+  await on(".piece svg").first().waitFor();
+  check("saved work holds both pages", (await list()).length === 6, (await list()).join(" | "));
 }
 
 /** Infrared spectra: their own axis, conversions, bands and text. */
@@ -1008,7 +1169,7 @@ async function diffraction() {
 }
 
 try {
-  const lanes = { plotting, writing, infrared, saving, preparing, panels, microscopy, xrays, diffraction };
+  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   await Promise.all(some.map((name) => lanes[name]()));
   check("nothing is loaded from other sites", outside.length === 0, outside.join(" "));

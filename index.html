@@ -3,19 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Quantaplot: spectra and micrographs from the instrument's own files</title>
-    <meta name="description" content="Drop in absorption, emission, infrared, CD, X-ray diffraction or decay files, or electron micrographs. Measure peaks, band gaps, quantum yields, crystallite and particle sizes and lattice spacings, and take the figure, caption and methods text to Word. Runs in your browser; your files stay on your computer." />
+    <title>Quantaplot: spectra, micrographs and chemical equations for papers</title>
+    <meta name="description" content="Drop in absorption, emission, infrared, CD, X-ray diffraction or decay files, or electron micrographs. Measure peaks, band gaps, quantum yields, crystallite and particle sizes and lattice spacings, and take the figure, caption and methods text to Word. Write chemical equations and draw reaction schemes. Runs in your browser; your files stay on your computer." />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
   <body>
     <header class="top">
       <h1><img src="./icon.svg" alt="" width="26" height="26" />Quantaplot</h1>
+      <nav id="pages" aria-label="Pages"><a href="#spectra">Figure</a><a href="#chemistry">Equations and structures</a></nav>
       <p>Your files stay on this computer.</p>
-      <nav><a href="https://github.com/finnpurcellmilton/quantaplot#readme">Help</a><a href="https://github.com/finnpurcellmilton/quantaplot/issues">Report a problem</a></nav>
+      <nav aria-label="Help"><a href="https://github.com/finnpurcellmilton/quantaplot#readme">Help</a><a href="https://github.com/finnpurcellmilton/quantaplot/issues">Report a problem</a></nav>
     </header>
 
-    <main>
+    <main id="page-figure">
       <section class="traces" aria-labelledby="h-traces">
         <h2 id="h-traces">Traces</h2>
         <div class="row">
@@ -49,6 +50,7 @@
             <button type="button" id="open2" class="primary">Open files</button>
             <button type="button" id="example">Try an example</button>
           </div>
+          <p class="or">Or, without a spectrum, <button type="button" id="to-chemistry" class="link">write a chemical equation or draw a structure</button> for a paper.</p>
         </div>
         <div id="paper" tabindex="0" role="application" aria-label="Figure. Arrow keys move the readout." hidden>
           <canvas id="plate" aria-hidden="true" hidden></canvas>
@@ -184,6 +186,7 @@
         <p id="saved" class="small" role="status" aria-live="polite"></p>
       </section>
     </main>
+    <main id="page-chemistry" hidden></main>
     <dialog id="draw" aria-labelledby="h-draw"></dialog>
     <dialog id="choose" aria-labelledby="h-choose"></dialog>
     <div id="drop" hidden><p>Drop to add these files</p></div>

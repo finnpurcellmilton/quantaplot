@@ -1,6 +1,6 @@
 # Quantaplot
 
-Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, particle and crystallite sizes and lattice spacings with the working shown, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together.
+Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, particle and crystallite sizes and lattice spacings with the working shown, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
 
 **[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer.
 
@@ -29,6 +29,30 @@ Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay
 ![A page in Word with a figure that has a chemical structure on it, a numbered caption, the results, the methods and a reference](docs/word.png)
 
 ![A figure of four panels from simulated data: a micrograph of quantum dots with outlines and a scale bar, the histogram of their diameters, one dot at high resolution with its Fourier transform, and an EDX spectrum with the elements named](docs/micrographs.png)
+
+## Equations, schemes and structures
+
+This page works without a spectrum. Type an equation as you would in an e-mail, and it is set as in a journal while you type.
+
+![The page for equations: a scheme with two drawn structures at the top, the line of text it was made from below, and buttons for Word on the right](docs/equations.png)
+
+| Type | To get |
+| --- | --- |
+| `2 H2 + O2 -> 2 H2O` | Numbers after letters go down by themselves |
+| `Cd2+ + S2- <=> CdS(s)` | Charges, states and an equilibrium. `^` makes a charge certain, as in `SO4^2-` |
+| `CdCl2 + Na2Se ->[oleylamine][240 °C, N2] CdSe + 2 NaCl` | Text over and under the arrow, which grows to fit it. There are boxes for this too |
+| `{Aspirin} + H2O -> ...` | A drawn structure, by its name |
+| `2 H2 + O2 -> 2 H2O ; ΔH = −572 kJ mol^-1` | Something set apart, such as an energy or a potential |
+
+- **Balances equations.** It says which atoms or charges are off, and finds the numbers if there is one answer. Drawn structures count too, by their formulas. Molar masses are listed below.
+- **Draws structures.** Bonds, wedges, rings and chains with the mouse, and letters over an atom to change it, as in ChemDraw. Groups such as CO2H, OMe or Boc count in the formula. An atom with too many bonds is circled in red. You can also start from a ChemDraw or `.mol` file, SMILES, or a list of 53 common dyes, ligands, solvents and reagents.
+- **Copies to Word.** Equations become Word's own, so you can change them there. Schemes and structures become drawings at their printed size, which stay sharp. Word can number them. After moving one, select everything and press F9 to renumber. "Save all as a Word file" gives you everything at once.
+- **Goes elsewhere too.** PNG and SVG pictures, LaTeX (mhchem), plain text for e-mails, `.mol` files and SMILES.
+- **Can be changed later.** Open a picture or Word file that was saved here, and its equations and structures are back. This works even after Word has saved the file again.
+
+![The same scheme and four equations in Word, numbered (1) to (5)](docs/equations-word.png)
+
+![The drawing tools, with a bipyridine ligand and the outline of a ring about to be added](docs/drawing.png)
 
 ## What it measures
 
@@ -97,7 +121,10 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | Fits of the whole pattern | The same patterns | Sizes are typically 1% out at 4 and 12 nm and 3% at 50 nm, and the worst is 25% out. Cells are typically 0.1% out at 4 nm and 0.02% at 12 nm |
 | Shares in a mixture | 11 simulated mixtures | 10 within 1.2 percentage points of the truth. The other, PbS with silicon, gives 63.7% where pymatgen's pattern has 60%, because that leaves out part of how lead scatters X-rays |
 | Sizes of quantum dots | 12 patterns added up atom by atom (Debye's formula) for balls of CdSe and PbS, 2.5 to 7 nm across | Diameters are within 3% and cells within 0.3% |
-| Formulas and molar masses of structures | PubChem, for the 13 molecules in the list | All agree |
+| Formulas and molar masses of structures | PubChem, for the 53 molecules in the list | All agree |
+| Balancing of equations | A separate solution with SymPy, for 70 equations, 23 of them with charges | The same numbers in 66. The other 4 can't be balanced, or in more than one way, and it says so |
+| Molar masses of formulas | pymatgen, for 59 formulas, some with brackets or water of crystallisation | All agree within 0.04% |
+| Equations for Word and LaTeX | Word for Windows, 103 equations, and pdfLaTeX with mhchem, 628 equations, with every special sign | All open, without errors |
 | The page for Word | Pasted into, and opened in, Word for Windows | The figure keeps its size and Word numbers the caption. Other word processors haven't been tried |
 | The sums in the working | Done again by a script, on 420 real spectra, 117 CD files, 11 decays, 332 infrared spectra and 301 spectra with fitted bands | All 22,144 agree to the last figure shown |
 
@@ -133,6 +160,7 @@ Without an instrument response, only the tail can be fitted. The lifetimes come 
 | Crystal structures, `.cif` | Quantaplot | 68 of 68 give the same atoms as GEMMI |
 | ChemDraw `.cdx`, `.cdxml` | Quantaplot | 104 real files with 160 molecules. The 133 without typed labels have the same atoms and bonds as in RDKit. The other 27 are drawn with their labels as they stand |
 | Molecules as `.mol`, `.sdf` (the first one) or SMILES | OpenChemLib | Automated tests |
+| Equations and structures saved here as `.png`, `.svg` or `.docx` | Quantaplot | Automated tests, and after Word had saved the file again |
 | JCAMP-DX, Shimadzu, Bruker OPUS, Thermo OMNIC, Renishaw, GRAMS `.spc`, other JASCO `.jws` | OpenReadout | By OpenReadout; not tested here on real files beyond JCAMP-DX. For infrared, `.spa` and OPUS files were only tried with made-up ones |
 
 "Match" means the same number of points, with every value within 1 part in 100,000 of the tallest.
@@ -180,7 +208,12 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - Name the instrument response file with "IRF" or "prompt" and it is recognised. Otherwise, set its kind in the list.
 - Read the methods text before you use it. The settings in it are those stored in the file, and only you know whether the rest is true of your experiment.
 - To describe a measurement, press "Add it to the methods text" under its working.
-- For a label such as CO2H in a structure, use the "?…" tool. Structures with typed labels or R groups have no formula, because the atoms aren't known.
+- For a label such as CO2H in a structure, use the "Abc" tool, or press Enter over an atom. Structures with R groups or labels of your own have no formula, because the atoms aren't known.
+- A balanced equation can still be wrong. Only atoms and charges are counted.
+- Word makes pasted pictures coarser when it saves (220 dpi). This happens to schemes that are pasted with a number beside them. For print, use "Save all as a Word file", where they stay sharp.
+- Word has no equilibrium arrow with one side shorter, so its own equations show ⇌. Pictures show it as drawn.
+- Only pictures and Word files that were saved here open as equations. Pictures from ChemDraw don't, so open the ChemDraw file itself. You get its structures, and not its arrows and text.
+- Molecules with bridges or cages can come out badly laid out from SMILES. Move the atoms, or open a drawing of them.
 - Write `CuInS_{2}` for a subscript and `cm^{-1}` for a superscript.
 
 ## What's next

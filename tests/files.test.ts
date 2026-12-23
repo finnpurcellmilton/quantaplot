@@ -129,7 +129,7 @@ describe("Excel", () => {
     expect(got.length).toBe(1);
   });
   it("says what is wrong with other archives and locked workbooks", async () => {
-    await expect(openFile(zipped({ "word/document.xml": "<w/>" }), "a.docx")).rejects.toThrow("not a workbook");
+    await expect(openFile(zipped({ "ppt/presentation.xml": "<p/>" }), "a.docx")).rejects.toThrow("not a workbook");
     await expect(openFile(compound("EncryptedPackage", new Uint8Array(5000)), "a.xlsx")).rejects.toThrow("password");
     await expect(openFile(xlsx([["only"], ["words"]]), "a.xlsx")).rejects.toThrow("No columns to plot");
     const cut = xlsx(ROWS);

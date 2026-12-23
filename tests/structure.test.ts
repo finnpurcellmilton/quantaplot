@@ -2,10 +2,10 @@ import * as OCL from "openchemlib";
 import { describe, expect, it } from "vitest";
 import { renderFigure, type FigureDrawing, type FigureOptions, type Series } from "../src/core/figure";
 import { drawStructure } from "../src/core/structure";
-import { parseMolecule, toStructure, withoutWavy } from "../src/readers/molecule";
+import { parseMolecule, readStructure } from "../src/readers/molecule";
 import { KNOWN } from "../src/ui/known";
 
-const structure = (text: string) => toStructure(OCL, parseMolecule(OCL, text));
+const structure = (text: string) => readStructure(OCL, text);
 /** The letters of a drawing, from left to right on each line. */
 const letters = (text: string) => [...drawStructure(structure(text), 10).svg.matchAll(/<text [^>]*>([^<]*)</g)].map((m) => m[1]);
 /** A molfile from atoms such as "O 1.3 2.25" and bonds such as "2 3 1 4". */
@@ -22,6 +22,11 @@ describe("reading molecules", () => {
     const formulas: Record<string, [string, number]> = {
       "Rhodamine 6G": ["C28H31ClN2O3", 479], Fluorescein: ["C20H12O5", 332.3], Quinine: ["C20H24N2O2", 324.4], "9,10-Diphenylanthracene": ["C26H18", 330.4], "Cresyl violet perchlorate": ["C16H12ClN3O5", 361.7],
       "L-Cysteine": ["C3H7NO2S", 121.16], "D-Cysteine": ["C3H7NO2S", 121.16], "L-Glutathione": ["C10H17N3O6S", 307.33], "3-Mercaptopropionic acid": ["C3H6O2S", 106.15], "Oleic acid": ["C18H34O2", 282.5], Oleylamine: ["C18H37N", 267.5], "Trioctylphosphine oxide": ["C24H51OP", 386.6], "1-Dodecanethiol": ["C12H26S", 202.4],
+      "Rhodamine B": ["C28H31ClN2O3", 479], "Coumarin 153": ["C16H14F3NO2", 309.28], "Methylene blue": ["C16H18ClN3S", 319.9], Trioctylphosphine: ["C24H51P", 370.6], "Octadecylphosphonic acid": ["C18H39O3P", 334.5], "Octanoic acid": ["C8H16O2", 144.21], Octylamine: ["C8H19N", 129.24], "N-Acetyl-L-cysteine": ["C5H9NO3S", 163.2],
+      "L-Penicillamine": ["C5H11NO2S", 149.21], "D-Penicillamine": ["C5H11NO2S", 149.21], "Dihydrolipoic acid": ["C8H16O2S2", 208.3], "2,2'-Bipyridine": ["C10H8N2", 156.18], Acetone: ["C3H6O", 58.08], Acetonitrile: ["C2H3N", 41.05], Benzene: ["C6H6", 78.11], Dichloromethane: ["CH2Cl2", 84.93], "Dimethyl sulfoxide": ["C2H6OS", 78.14],
+      "N,N-Dimethylformamide": ["C3H7NO", 73.09], Ethanol: ["C2H6O", 46.07], "1-Octadecene": ["C18H36", 252.5], Pyridine: ["C5H5N", 79.1], Tetrahydrofuran: ["C4H8O", 72.11], Toluene: ["C7H8", 92.14], "Acetic acid": ["C2H4O2", 60.05], "4-Aminophenol": ["C6H7NO", 109.13], Aniline: ["C6H7N", 93.13], Aspirin: ["C9H8O4", 180.16],
+      Benzaldehyde: ["C7H6O", 106.12], "Benzoic acid": ["C7H6O2", 122.12], Biphenyl: ["C12H10", 154.21], Bromobenzene: ["C6H5Br", 157.01], Caffeine: ["C8H10N4O2", 194.19], "N-Hydroxysuccinimide": ["C4H5NO3", 115.09], "4-Nitrophenol": ["C6H5NO3", 139.11], Paracetamol: ["C8H9NO2", 151.16], Phenol: ["C6H6O", 94.11],
+      "Phenylboronic acid": ["C6H7BO2", 121.93], "Salicylic acid": ["C7H6O3", 138.12], Styrene: ["C8H8", 104.15], Triethylamine: ["C6H15N", 101.19],
     };
     const known = KNOWN.flatMap(([, list]) => list);
     expect(known.map(([name]) => name).sort()).toEqual(Object.keys(formulas).sort());
@@ -44,16 +49,16 @@ describe("reading molecules", () => {
 
   it("does not turn a wavy bond into a wedge", () => {
     const wavy = molfile(CHAIN, ["1 2 1 0", "2 3 1 4", "2 4 1 0", "4 5 1 0"]);
-    expect(withoutWavy(wavy).count).toBe(1);
-    expect(structure(wavy).bonds.map((b) => b.stereo)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(structure(wavy).bonds.map((b) => b.stereo)).toEqual([undefined, "wavy", undefined, undefined]);
     const wedge = molfile(CHAIN, ["1 2 1 0", "2 3 1 1", "2 4 1 0", "4 5 1 0"]);
-    expect(withoutWavy(wedge)).toEqual({ text: wedge, count: 0 });
     expect(structure(wedge).bonds[1].stereo).toBe("up");
   });
 
-  it("claims no formula when a label stands for atoms", () => {
-    const s = structure(molfile(CHAIN, ["1 2 1 0", "2 3 1 0", "2 4 1 0", "4 5 1 0"], "A    1\nCO2H\n"));
-    expect([s.formula, s.mass]).toEqual([undefined, undefined]);
+  it("counts the atoms of a label, and claims no formula when it can't", () => {
+    const labelled = (label: string) => structure(molfile(CHAIN, ["1 2 1 0", "2 3 1 0", "2 4 1 0", "4 5 1 0"], `A    1\n${label}\n`));
+    expect([labelled("CO2H"), labelled("NHBoc"), labelled("OMe")].map((s) => s.formula)).toEqual(["C4H8O3", "C8H17NO3", "C4H10O2"]);
+    expect(labelled("CO2H").mass).toBeCloseTo(104.1, 1);
+    expect([labelled("R1"), labelled("PEG2000"), labelled("polymer")].map((s) => [s.formula, s.mass, s.counts])).toEqual(Array(3).fill([undefined, undefined, undefined]));
     const any = structure("*CCO");
     expect(any.formula).toBeUndefined();
     expect(any.atoms.map((a) => a.symbol + a.h)).toEqual(["R0", "C2", "C2", "O1"]);
@@ -113,7 +118,7 @@ describe("drawing molecules", () => {
   });
 
   it("escapes labels", () => {
-    const { svg } = drawStructure({ atoms: [{ x: 0, y: 0, symbol: '<img src="x">', custom: true, h: 0, charge: 0 }], bonds: [], rings: [], molfile: "" }, 8);
+    const { svg } = drawStructure({ atoms: [{ x: 0, y: 0, symbol: '<img src="x">', custom: true, h: 0, charge: 0 }], bonds: [], rings: [], charge: 0, molfile: "" }, 8);
     expect(svg).not.toContain("<img");
   });
 });

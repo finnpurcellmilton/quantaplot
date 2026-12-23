@@ -125,3 +125,38 @@ export function exampleCd(): Spectrum[] {
     { ...common, name: "Absorbance of the CD sample (simulated)", kind: "absorption", y: absorbance, yUnit: "", hidden: true },
   ];
 }
+
+/** Made-up emission of quantum dots with more and more of a quencher, for a Stern–Volmer constant of 300 M⁻¹. */
+export function exampleSeries(): Spectrum[] {
+  const next = random(1912);
+  const x = Float64Array.from({ length: 251 }, (_, i) => 500 + i);
+  const band = (nm: number) => Math.exp(-4 * Math.LN2 * ((HC_EV_NM / nm - 2.11) / 0.105) ** 2) * (588 / nm) ** 2;
+  return [0, 0.5, 1, 2, 3, 5, 7.5, 10].map((c) => {
+    // every sample is made up by hand, so its amount is off by a percent or two
+    const height = (8.4e5 / (1 + 0.3 * c)) * (1 + 0.012 * (next() + next() + next() - 1.5));
+    const y = x.map((nm) => height * band(nm) + 900 + 60 * (next() + next() + next() - 1.5));
+    return { name: `Dots, ${c} mM quencher (simulated)`, source: "Series example", kind: "emission", x, y, xUnit: "nm", yUnit: "", recorded: { simulated: true }, warnings: [] };
+  });
+}
+
+/** Made-up absorption of CdSe dots with their first peak at 550 nm: 3.04 nm across and 3 \u03bcM, going by the curve of Yu and co-workers. */
+export function exampleDots(): Spectrum[] {
+  const next = random(550);
+  const x = Float64Array.from({ length: 401 }, (_, i) => 350 + i);
+  const [at, a] = [HC_EV_NM / 550, 0.3348];
+  const band = (e: number, more: number, fwhm: number) => Math.exp(-4 * Math.LN2 * ((e - at - more) / fwhm) ** 2);
+  const shape = (e: number) => band(e, 0, 0.125) + 0.55 * band(e, 0.19, 0.19) + 0.7 * band(e, 0.46, 0.3) + (1.9 * Math.max(0, e - at - 0.12) ** 1.5) / (1 + Math.exp(-(e - at - 0.42) / 0.1));
+  const y = x.map((nm) => (a * shape(HC_EV_NM / nm)) / shape(at) + 0.0006 * (next() + next() + next() - 1.5));
+  return [{ name: "CdSe dots (simulated)", source: "Dot size example", kind: "absorption", x, y, xUnit: "nm", yUnit: "", recorded: { simulated: true }, warnings: [] }];
+}
+
+/** Made-up emission of green quantum dots, and the absorption of a dye that takes their energy over. */
+export function exampleTransfer(): Spectrum[] {
+  const x = Float64Array.from({ length: 301 }, (_, i) => 400 + i);
+  const band = (nm: number, at: number, fwhm: number) => Math.exp(-4 * Math.LN2 * ((HC_EV_NM / nm - at) / fwhm) ** 2);
+  const common = { x, xUnit: "nm" as const, source: "Energy transfer example", recorded: { simulated: true }, warnings: [], yUnit: "" };
+  return [
+    { ...common, name: "Donor dots (simulated)", kind: "emission", y: x.map((nm) => 6e5 * band(nm, 2.34, 0.13) * (530 / nm) ** 2) },
+    { ...common, name: "Acceptor dye (simulated)", kind: "absorption", y: x.map((nm) => 0.42 * band(nm, 2.2, 0.15) + 0.16 * band(nm, 2.37, 0.2) + 0.02 * band(nm, 2.7, 0.4)) },
+  ];
+}

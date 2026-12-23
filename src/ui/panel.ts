@@ -38,6 +38,8 @@ export interface View {
   view?: [number, number];
   /** The tool sets the horizontal unit. */
   ownUnit?: boolean;
+  /** Fit the vertical axis to the data instead of starting it at zero. */
+  high?: boolean;
   residuals?: Points;
   /** Rows of lines under the plot. */
   references?: Reference[];

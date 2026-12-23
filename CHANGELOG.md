@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.12.0 (23 December 2026)
+
+Series of samples, the size of quantum dots, and energy transfer.
+
+- "Series" takes one number from each spectrum, or the points of a table, and plots it against concentration, time, pH or temperature. It fits calibration lines (with the absorption coefficient, detection limit and unknown samples), Stern–Volmer quenching, reaction rates, binding, pKa and activation energies, with error bars and 95% ranges.
+- "Dot size" gives the size of quantum dots of ten materials from their first absorption band, and their concentration where the same paper has absorption coefficients. It shows what other published curves would give.
+- "Energy transfer" gives the spectral overlap and the Förster distance, and the distance between donor and acceptor.
+- Figures can have points, error bars and shaded areas. "Draw as" chooses between a line, points or both.
+- Tables of only a few rows open too, from text, Excel and Origin, and are drawn as points. Repeats are allowed.
+- Fixed: narrow, strong absorption bands scanned in steps of 1 nm, as nanoplatelets and porphyrins can have them, were taken for the place where the solvent blocks the light. The bands beyond them were left out of the peak list and of other measurements. If a sharp band was missing, measure it again.
+- Fixed: at some window widths the row of tools ran past the edge.
+
 ## 0.11.0 (23 December 2026)
 
 Smooth spreads of decay rates.

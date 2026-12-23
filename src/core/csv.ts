@@ -23,7 +23,10 @@ export function toCsv(...sheets: Sheet[]): string {
   const all = sheets.flatMap(({ series, xLabel, yLabel, residuals, references = [], letter }) => {
     const before = letter ? `${letter}: ` : "";
     return [
-      ...series.map((s) => ({ x: s.x, y: s.y, shift: s.shift ?? 0, label: before + s.label, across: xLabel, title: yLabel })),
+      ...series.flatMap((s) => [
+        { x: s.x, y: s.y, shift: s.shift ?? 0, label: before + s.label, across: xLabel, title: yLabel },
+        ...(s.spread ? [{ x: s.x, y: s.spread, shift: 0, label: `${before}${s.label}, standard deviation`, across: xLabel, title: yLabel }] : []),
+      ]),
       ...(residuals ? [{ ...residuals, shift: 0, label: `${before}Residuals`, across: xLabel, title: "Residual (\u03c3)" }] : []),
       ...references.map((r) => ({ x: Float64Array.from(r.lines, (l) => l.x), y: Float64Array.from(r.lines, (l) => 100 * l.height), shift: 0, label: `${before}${r.name}, lines`, across: xLabel, title: "Strength (%)" })),
     ];

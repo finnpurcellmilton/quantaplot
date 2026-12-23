@@ -1,4 +1,5 @@
 import { usualRadiation } from "../core/powder";
+import { conditionOf } from "../core/series";
 import { tidy, type Kind, type Spectrum, type XUnit } from "../core/types";
 
 /* What column titles say about the numbers under them. Text files, spreadsheets and Origin projects all use this. */
@@ -51,9 +52,13 @@ export function kindOf(header: string): Kind {
 /** The laser that times FTIR readings, in cm⁻¹. Steps are this divided by a power of two, such as 0.9642 or 1.9285. */
 const LASER = 15798;
 
+/** A table shorter than this is only a spectrum where it goes up in small, even steps. Amounts seldom do. */
+const SHORT = 12;
+
 export function guessUnit(x: Float64Array): XUnit {
   const n = x.length;
   const [lo, hi] = [x[0], x[n - 1]];
+  if (n < SHORT && (hi - lo > 0.1 * hi * (n - 1) || x.some((v, i) => Math.abs(v - lo - (i * (hi - lo)) / (n - 1)) > 0.02 * (hi - lo)))) return "other";
   if (hi > 3300 && hi <= 8000 && lo >= 150 && lo < 2500) return "cm-1";
   const step = (hi - lo) / (n - 1);
   const halvings = Math.log2(LASER / step);
@@ -100,7 +105,12 @@ export interface Pair {
 /** A column of positions and a column of values, with what their titles say about them. */
 export function spectrumOf(p: Pair): Spectrum {
   const { x, y } = tidy(p.x, p.y);
-  const said = unitOf(p.xHead);
+  let said = unitOf(p.xHead);
+  const title = p.xTitle?.trim() || p.xHead;
+  // absorbance against time is a reaction, and light that is followed for seconds is no photon-counting decay
+  const slow = said === "ns" && (kindOf(p.yHead) === "absorption" || (timeScale(p.xHead) === 1e9 && x[x.length - 1] >= 5));
+  // a column of concentrations or temperatures isn't one of wavelengths
+  if (slow || (said === null && conditionOf(title) !== null && !(x[x.length - 1] < 1e-3))) said = "other";
   const common = { name: p.name, source: p.source, yUnit: "", warnings: [] };
   const titles = { xTitle: p.xTitle?.trim() || undefined, yTitle: p.yTitle?.trim() || undefined };
   if (said === "ns" && ELECTRIC.test(`${p.yHead} ${p.yTitle}`)) return { ...common, ...titles, x, y, kind: "other", xUnit: "other" }; // seconds, not a decay
@@ -117,7 +127,7 @@ export function spectrumOf(p: Pair): Spectrum {
     const by = xUnit === "q" && /nm/i.test(p.xHead) ? 0.1 : 1;
     return { ...common, x: by === 1 ? x : x.map((v) => v * by), y, kind: "xrd", xUnit: xUnit === "q" ? "q" : "2theta", xUnitGuessed: said === null, radiation: usualRadiation() };
   }
-  return { ...common, ...(xUnit === "other" && { xTitle: titles.xTitle }), ...(kind === "other" && { yTitle: titles.yTitle }), x, y, kind: kind === "other" && xUnit === "cm-1" ? guessInfrared(y) : kind, xUnit, xUnitGuessed: said === null };
+  return { ...common, ...(xUnit === "other" && { xTitle: titles.xTitle ?? (p.xHead.trim() || undefined) }), ...(kind === "other" && { yTitle: titles.yTitle }), x, y, kind: kind === "other" && xUnit === "cm-1" ? guessInfrared(y) : kind, xUnit, xUnitGuessed: said === null };
 }
 
 /** Titles of columns that only number the rows. */

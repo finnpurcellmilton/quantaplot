@@ -15,6 +15,14 @@ export interface Series {
   unnamed?: boolean;
   /** Drawn as columns this wide, which stand on zero with their left sides at `x`. */
   columns?: number;
+  /** Drawn as a coloured area down to zero. */
+  fill?: boolean;
+  /** Drawn as points, with or without the line through them. */
+  marks?: "points" | "both";
+  /** How far error bars reach to either side of each point. */
+  spread?: Float64Array;
+  /** What each point is, for reading it off. */
+  names?: string[];
 }
 
 /** A short name written on a curve, such as the position of a peak. */
@@ -184,8 +192,9 @@ function extent(series: Series[], pick: "x" | "y", within?: [number, number], po
       if (within && (s.x[i] + (s.columns ?? 0) < within[0] || s.x[i] > within[1])) continue;
       const v = s[pick][i];
       if (positive && !(v > 0)) continue;
-      if (v < lo) lo = v;
-      if (v > hi) hi = v;
+      const bar = pick === "y" && !positive ? (s.spread?.[i] ?? 0) : 0;
+      if (v - bar < lo) lo = v - bar;
+      if (v + bar > hi) hi = v + bar;
       if (pick === "x" && s.columns) hi = Math.max(hi, v + s.columns);
     }
   }
@@ -200,6 +209,8 @@ export function autoY(series: Series[], xRange: [number, number], log: boolean, 
   if (lo === hi) return lo === 0 ? [0, 1] : [Math.min(0, lo * 1.1), Math.max(0, hi * 1.1)];
   if (fit) return [lo - (hi - lo) * 0.06, hi + (hi - lo) * 0.06];
   const pad = (hi - Math.min(lo, 0)) * 0.06;
+  // a point at zero would lie half under the frame
+  if (lo >= 0 && series.some((s) => s.marks && s.y.some((y) => y < 0.03 * hi))) return [-pad * 0.75, hi + pad];
   return [lo >= 0 ? 0 : lo - pad, hi <= 0 ? pad : hi + pad];
 }
 
@@ -243,6 +254,8 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
   const small = f * 0.92;
 
   let xRange = o.xRange ?? extent(series, "x") ?? [0, 1];
+  // points stand clear of the frame, where a line would run into it
+  if (!o.xRange && series.some((s) => s.marks)) xRange = [xRange[0] - (xRange[1] - xRange[0]) * 0.045, xRange[1] + (xRange[1] - xRange[0]) * 0.045];
   if (xRange[0] === xRange[1]) xRange = [xRange[0] - 0.5, xRange[1] + 0.5];
   let yRange = o.yRange ?? autoY(series, xRange, o.yLog, o.yFit, o.yData);
   if (low > 0) yRange = [yRange[1] - (yRange[1] - yRange[0]) / (1 - low), yRange[1]];
@@ -373,7 +386,9 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
   // traces
   out.push(`<g clip-path="url(#${id}plot)" fill="none" stroke-linejoin="round" stroke-linecap="round">`);
   const pad = (xRange[1] - xRange[0]) * 0.02;
-  for (const s of series) {
+  // areas lie under the lines
+  for (const s of [...series.filter((q) => q.fill), ...series.filter((q) => !q.fill)]) {
+    if (s.marks === "points") continue;
     if (s.columns) {
       const d = Array.from(s.x, (x, i) => (s.y[i] > 0 ? `M${r2(px(x))} ${r2(bottom)}V${r2(py(s.y[i]))}H${r2(px(x + s.columns!))}V${r2(bottom)}Z` : "")).join("");
       out.push(`<path d="${d}" fill="${esc(s.color)}" fill-opacity="0.35" stroke="${esc(s.color)}" stroke-width="${r2(o.linePt * 0.75)}"/>`);
@@ -394,9 +409,35 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
       d += `${pen ? "L" : "M"}${r2(px(x))} ${r2(cy)}`;
       pen = true;
     }
-    if (d) out.push(`<path d="${d}" stroke="${esc(s.color)}" stroke-width="${o.linePt}"${dashes(s.dash, o.linePt)}/>`);
+    if (d && s.fill && !o.yLog) {
+      const zero = r2(Math.min(py(0), bottom));
+      const down = d.replace(/M([-\d.]+) ([-\d.]+)([^M]*)/g, (_, x: string, y: string, rest: string) => `M${x} ${zero}L${x} ${y}${rest}L${/([-\d.]+) [-\d.]+$/.exec(rest || `${x} ${y}`)![1]} ${zero}Z`);
+      out.push(`<path d="${down}" fill="${esc(s.color)}" fill-opacity="0.3" stroke="none"/>`);
+    } else if (d) out.push(`<path d="${d}" stroke="${esc(s.color)}" stroke-width="${o.linePt}"${dashes(s.dash, o.linePt)}/>`);
   }
   out.push(`</g>`);
+  // points go over every line, and whole where they stand on the frame
+  const marked = series.filter((s) => s.marks);
+  const inView = (x: number, y: number) => x >= left - 0.01 && x <= right + 0.01 && y >= top - 0.01 && y <= bottom + 0.01;
+  marked.forEach((s, k) => {
+    const size = markSize(s, o);
+    let bars = "";
+    let d = "";
+    for (let i = 0; i < s.x.length; i++) {
+      if (o.yLog && s.y[i] <= 0) continue;
+      const [x, y] = [px(s.x[i]), py(s.y[i])];
+      if (!inView(x, y)) continue;
+      const by = s.spread?.[i] ?? 0;
+      if (by > 0) {
+        const low = o.yLog && s.y[i] - by <= 0 ? bottom : Math.min(py(s.y[i] - by), bottom);
+        const high = Math.max(py(s.y[i] + by), top);
+        bars += `M${r2(x)} ${r2(low)}V${r2(high)}M${r2(x - size)} ${r2(high)}h${r2(2 * size)}M${r2(x - size)} ${r2(low)}h${r2(2 * size)}`;
+      }
+      d += markPath(k, x, y, size);
+    }
+    if (bars) out.push(`<path d="${bars}" stroke="${esc(s.color)}" stroke-width="${r2(Math.max(0.5, o.linePt * 0.75))}" fill="none"/>`);
+    if (d) out.push(`<path d="${d}" fill="${esc(s.color)}" stroke="#ffffff" stroke-width="${r2(size * 0.18)}"/>`);
+  });
   if (tags.length) out.push(`<g font-size="${r2(small)}" text-anchor="middle">`, ...tags.map(leadOf), ...tags.map((t) => writeTag(t, small)), `</g>`);
 
   for (const [i, d] of (o.drawings ?? []).entries()) {
@@ -425,9 +466,21 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
   rows.forEach((r, i) => out.push(referenceRow(r, { left, right, top: bottom + i * row, bottom: bottom + (i + 1) * row, small: Math.min(small, row * 0.62), lw, linePt: o.linePt }, xRange, px)));
   if (o.residuals) out.push(residualStrip(o.residuals, series[0]?.color ?? INK, { left, right, top: base - under, bottom: base, f, small, tick, gap, lw, linePt: o.linePt, id }, xRange, px));
 
-  if (key && keyAt) out.push(drawKey(named, key, ...keyAt, small, o.linePt));
+  if (key && keyAt) out.push(drawKey(named, key, ...keyAt, small, o, (s) => marked.indexOf(s)));
   if (o.letter) out.push(`<text x="${r2(f * 0.4)}" y="${r2(f * 1.15)}" font-size="${r2(f * 1.15)}" font-weight="bold">${esc(o.letter)}</text>`);
   return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, drawings, omitted } };
+}
+
+/** Half the width of a point, smaller where there are many. */
+const markSize = (s: Series, o: Pick<FigureOptions, "fontPt" | "linePt">): number => Math.max(o.fontPt * (s.x.length > 150 ? 0.13 : s.x.length > 50 ? 0.2 : 0.28), o.linePt * 0.9);
+
+/** A circle, square, triangle or diamond, so that series can be told apart without their colours. All cover the same area. */
+function markPath(kind: number, x: number, y: number, r: number): string {
+  const p = (points: [number, number][]) => `M${points.map(([a, b]) => `${r2(x + a * r)} ${r2(y + b * r)}`).join("L")}Z`;
+  if (kind % 4 === 1) return p([[-0.89, -0.89], [0.89, -0.89], [0.89, 0.89], [-0.89, 0.89]]);
+  if (kind % 4 === 2) return p([[0, -1.35], [1.25, 0.9], [-1.25, 0.9]]);
+  if (kind % 4 === 3) return p([[0, -1.28], [1.28, 0], [0, 1.28], [-1.28, 0]]);
+  return `M${r2(x - r)} ${r2(y)}a${r2(r)} ${r2(r)} 0 1 0 ${r2(2 * r)} 0a${r2(r)} ${r2(r)} 0 1 0 ${r2(-2 * r)} 0Z`;
 }
 
 function filled(s: Series, width: number): Series {
@@ -660,7 +713,8 @@ function crowding(series: Series[], a: { left: number; right: number; top: numbe
         last = null;
         continue;
       }
-      if (p[0] > a.left - 50 && p[0] < a.right + 50) {
+      if (s.marks) for (const dx of [-3, 0, 3]) for (const dy of [-3, 0, 3]) mark(p[0] + dx, p[1] + dy);
+      if (s.marks !== "points" && p[0] > a.left - 50 && p[0] < a.right + 50) {
         const steps = last ? Math.min(2000, Math.ceil(Math.hypot(p[0] - last[0], p[1] - last[1]) / CELL)) : 1;
         for (let k = 1; k <= steps; k++) mark(last ? last[0] + ((p[0] - last[0]) * k) / steps : p[0], last ? last[1] + ((p[1] - last[1]) * k) / steps : p[1]);
       }
@@ -709,11 +763,13 @@ function covered(series: Series[], key: Key, [x, y]: [number, number], px: (v: n
   return n;
 }
 
-function drawKey(series: Series[], key: Key, x: number, y: number, size: number, linePt: number): string {
+function drawKey(series: Series[], key: Key, x: number, y: number, size: number, o: Pick<FigureOptions, "fontPt" | "linePt">, kind: (s: Series) => number): string {
+  const { linePt } = o;
   const rows = series.map((s, i) => {
     const mid = y + (i + 0.5) * key.line;
+    const point = s.marks ? `<path d="${markPath(kind(s), x + key.dash / 2, mid, markSize(s, o))}" fill="${esc(s.color)}"/>` : "";
     return (
-      (s.columns ? `<rect x="${r2(x)}" y="${r2(mid - size * 0.32)}" width="${r2(key.dash)}" height="${r2(size * 0.64)}" fill="${esc(s.color)}" fill-opacity="0.35" stroke="${esc(s.color)}" stroke-width="${r2(linePt * 0.75)}"/>` : `<path d="M${r2(x)} ${r2(mid)}h${r2(key.dash)}" stroke="${esc(s.color)}" stroke-width="${r2(Math.max(linePt, 1.2))}" fill="none"${dashes(s.dash, linePt)}/>`) +
+      (s.columns || s.fill ? `<rect x="${r2(x)}" y="${r2(mid - size * 0.32)}" width="${r2(key.dash)}" height="${r2(size * 0.64)}" fill="${esc(s.color)}" fill-opacity="0.35" stroke="${esc(s.color)}" stroke-width="${r2(linePt * 0.75)}"/>` : s.marks === "points" ? point : `<path d="M${r2(x)} ${r2(mid)}h${r2(key.dash)}" stroke="${esc(s.color)}" stroke-width="${r2(Math.max(linePt, 1.2))}" fill="none"${dashes(s.dash, linePt)}/>${point}`) +
       `<text x="${r2(x + key.dash + size * 0.45)}" y="${r2(mid + size * 0.35)}">${markup(key.labels[i], size)}</text>`
     );
   });

@@ -1,0 +1,485 @@
+import type { Series } from "../core/figure";
+import { DISTINCT } from "../core/palette";
+import { relate, repeats, type Answer, type Asked, type Relation } from "../core/relations";
+import { alike, axis, axisName, conditionOf, conditionsFrom, describeTaking, inUnit, isMolar, takeFrom, UNITS, whereTheyDiffer, type Take, type Taken, type Taking, type What } from "../core/series";
+import type { Kind } from "../core/types";
+import { figure } from "../core/working";
+import { exampleSeries } from "../example";
+import { choice, copyable, el, rich, table } from "./dom";
+import { taken, type Parts, type ToolPanel, type View } from "./panel";
+import type { Trace } from "../core/trace";
+
+const WHAT: [What, string][] = [["concentration", "Concentration"], ["time", "Time"], ["ph", "pH"], ["temperature", "Temperature"], ["other", "Something else"]];
+const RELATIONS: Record<Relation, string> = { none: "Only the points", line: "A straight line", quench: "Quenching (Stern\u2013Volmer)", rate: "Reaction rate", bind: "Binding, one to one", pka: "pKa", arrhenius: "Activation energy (Arrhenius)" };
+const FITS: Record<What, Relation[]> = { concentration: ["none", "line", "quench", "bind"], time: ["none", "line", "rate"], ph: ["none", "line", "pka"], temperature: ["none", "line", "arrhenius"], other: ["none", "line"] };
+const TAKES: [Take, string][] = [["at", "The value at one place"], ["top", "The highest value"], ["area", "The area under it"], ["place", "The position of the band"]];
+const KINDS: Partial<Record<Kind, string>> = { absorption: "Absorption", emission: "Emission", excitation: "Excitation", transmittance: "Transmittance", reflectance: "Reflectance", cd: "CD", g: "g-factor", other: "Other" };
+const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
+
+const start = () => ({
+  /** One number from each trace, or the readings of a single one, which is a table of numbers already. */
+  source: "" as "" | "each" | "points",
+  trace: undefined as number | undefined,
+  /** Take the points of every plotted table together, as repeats of one another. */
+  all: false,
+  /** Traces of a measurement that was kept, whichever are plotted now. */
+  only: [] as number[],
+  kind: "",
+  take: "at" as Take,
+  at: "",
+  around: "",
+  second: "" as "" | "minus" | "over",
+  at2: "",
+  from: "",
+  to: "",
+  background: false,
+  what: "" as What | "",
+  unit: "",
+  title: "",
+  /** What was typed for each trace, by its id. "?" stands for a sample whose amount is to be found. */
+  values: {} as Record<string, string>,
+  unknown: "",
+  relation: "" as Relation | "",
+  form: "",
+  origin: false,
+  path: "1",
+  ratio: false,
+  tau: "",
+  end: "",
+  first: "",
+  partner: "",
+  straight: false,
+  /** Draw repeats of the same condition as their mean. */
+  merge: true,
+});
+type Settings = ReturnType<typeof start>;
+
+/** Everything a set of traces and settings comes to. */
+interface Asking {
+  list: Trace[];
+  points: boolean;
+  taking: Taking;
+  what: What;
+  unit: string;
+  /** What the box of each trace holds, and the number taken from it. */
+  rows: { trace: Trace; text: string; y: number }[];
+  /** Text that should have been a number. */
+  wrong: string[];
+  asked: Asked;
+}
+
+const parse = (v: string): number | undefined => (v.trim() === "" || !Number.isFinite(Number(v.trim().replace(",", ".").replace("\u2212", "-"))) ? undefined : Number(v.trim().replace(",", ".").replace("\u2212", "-")));
+
+export function seriesTool(p: Parts): ToolPanel {
+  const { host, form, answer, field, check, pick, options, say, show, refresh, again } = p;
+  let set = start();
+  let listOpen = false;
+
+  /** Reading many spectra and fitting them takes a moment, so answers are kept until the readings change. */
+  const known = new Map<string, { of: Float64Array[]; v: unknown }>();
+  function once<T>(key: string, of: Float64Array[], make: () => T): T {
+    const had = known.get(key);
+    if (had && had.of.length === of.length && had.of.every((y, i) => y === of[i])) return had.v as T;
+    if (known.size > 400) known.clear();
+    const v = make();
+    known.set(key, { of, v });
+    return v;
+  }
+
+  const tables = () => host.traces().filter((t) => t.xUnit === "other");
+  const inPoints = (s: Settings) => host.group() === "other" && s.source !== "each" && tables().length > 0;
+
+  function plotted(s: Settings): Trace[] {
+    return host.traces().filter((t) => (s.only.length ? s.only.includes(t.id) : t.visible) && t.kind !== "ht" && t.kind !== "irf" && !t.calculated);
+  }
+  /** Traces that measure different things don't make one series. */
+  function kinds(s: Settings): [Kind, number][] {
+    const count = new Map<Kind, number>();
+    for (const t of plotted(s)) count.set(t.kind, (count.get(t.kind) ?? 0) + 1);
+    return [...count].sort((a, b) => b[1] - a[1]);
+  }
+  function members(s: Settings): Trace[] {
+    if (inPoints(s)) {
+      const every = plotted(s).filter((t) => t.xUnit === "other");
+      return s.all && every.length > 1 ? every : [pick(s.trace, tables())];
+    }
+    const all = kinds(s);
+    const kind = (all.find(([k]) => k === s.kind) ?? all[0])?.[0];
+    return plotted(s).filter((t) => t.kind === kind);
+  }
+
+  function takingOf(list: Trace[], s: Settings): Taking {
+    const [from, to] = [parse(s.from), parse(s.to)];
+    const range: [number, number] | undefined = from === undefined && to === undefined ? undefined : [Math.min(from ?? -Infinity, to ?? Infinity), Math.max(from ?? -Infinity, to ?? Infinity)];
+    const second = parse(s.at2);
+    if (s.take !== "at") return { take: s.take, range, background: s.background };
+    const at = parse(s.at) ?? once(`differ ${list.map((t) => t.id)}`, list.map((t) => t.y), () => whereTheyDiffer(list));
+    return { take: "at", at, around: parse(s.around), second: s.second && second !== undefined ? { at: second, how: s.second } : undefined };
+  }
+
+  /** What the values of a table are, from its titles. */
+  function takenPoints(t: Trace): Taken {
+    if (t.kind === "absorption") return { label: "Absorbance", words: "the absorbance", absorbance: true };
+    if (t.kind === "emission") return { label: t.yTitle || "Emission (a.u.)", words: "the emission", light: true };
+    const title = t.yTitle?.trim();
+    if (!title) return { label: "Value", words: "the values" };
+    const bare = title.replace(/\s*[([/]\s*[^()[\]]*[)\]]?\s*$/, "") || title;
+    return { label: title, words: flat(bare).length < 4 ? bare : `the ${/^[A-Z][a-z]/.test(bare) ? bare.charAt(0).toLowerCase() + bare.slice(1) : bare}` };
+  }
+
+  const unitFor = (what: What, chosen: string, named: string | undefined) => (UNITS[what].includes(chosen) ? chosen : named !== undefined && UNITS[what].includes(named) ? named : what === "concentration" ? "mM" : UNITS[what][0]);
+
+  function work(list: Trace[], s: Settings, points: boolean): Asking {
+    const taking = takingOf(list, s);
+    const common = { origin: s.origin, form: s.form || undefined, path: parse(s.path), ratio: s.ratio && points, tau: parse(s.tau), end: parse(s.end), straight: s.straight };
+    const wrong: string[] = [];
+    let [what, unit]: [What, string] = ["other", ""];
+    let title: string | undefined = s.title;
+    let given: Taken;
+    const rows: Asking["rows"] = [];
+    const readings: Asked["readings"] = [];
+    const unknown: { name: string; y: number }[] = [];
+    if (points) {
+      const t = list[0];
+      const said = conditionOf(t.xTitle ?? "");
+      what = s.what || said?.what || "other";
+      unit = unitFor(what, s.unit, said?.what === what ? said.unit : undefined);
+      // "[KI] / mM" is a better name than "Concentration"
+      const bare = (t.xTitle ?? "").replace(/\s*(\/\s*[^/()[\]]+|\([^()]*\))\s*$/, "").trim();
+      title = s.title || (what === "other" ? t.xTitle : bare);
+      given = takenPoints(t);
+      const [lo, hi] = [parse(s.from) ?? -Infinity, parse(s.to) ?? Infinity];
+      for (const { name, x, y } of list) {
+        const own = list.length > 1 ? `${name}, ` : "";
+        for (let i = 0; i < x.length; i++) if (x[i] >= lo && x[i] <= hi) readings.push({ name: `${own}${what === "ph" ? "pH " : ""}${figure(x[i])}${unit && ` ${unit}`}`, x: x[i], y: y[i] });
+      }
+      s.unknown.split(/[\s;]+/).filter(Boolean).forEach((v, i, all) => {
+        const y = parse(v);
+        if (y === undefined) wrong.push(v);
+        else unknown.push({ name: all.length > 1 ? `Unknown ${i + 1}` : "Unknown", y });
+      });
+    } else {
+      const said = conditionsFrom(list.map((t) => t.name));
+      what = s.what || said?.what || "concentration";
+      unit = unitFor(what, s.unit, said?.what === what ? said.unit : undefined);
+      given = describeTaking(list, taking);
+      const key = JSON.stringify(taking);
+      list.forEach((t, i) => {
+        const suggested = said && (said.what === what || said.what === "other") ? said.values[i] : undefined;
+        const text = s.values[t.id] ?? (suggested === undefined ? "" : String(said!.unit && alike(said!.unit, unit) ? inUnit(suggested, said!.unit, unit) : suggested));
+        const y = once(`take ${t.id} ${key}`, [t.y], () => takeFrom(t, taking));
+        rows.push({ trace: t, text, y });
+        const x = parse(text);
+        if (text.trim() === "?") unknown.push({ name: t.name, y });
+        else if (x !== undefined) readings.push({ name: t.name, x, y });
+        else if (text.trim()) wrong.push(text.trim());
+      });
+    }
+    const asked: Asked = { readings, unknown, what, unit, title, taken: given, relation: "none", ...common, amount: undefined };
+    asked.relation = FITS[what].includes(s.relation as Relation) ? (s.relation as Relation) : usual(asked, points);
+    asked.amount = parse(asked.relation === "bind" ? s.partner : s.first);
+    return { list, points, taking, what, unit, rows, wrong, asked };
+  }
+
+  /** What these numbers most often follow. */
+  function usual(o: Asked, points: boolean): Relation {
+    if (o.what === "time") return "rate";
+    if (o.what === "ph") return "pka";
+    if (o.what === "temperature") return points && !o.taken.light && !o.taken.absorbance && o.readings.every((r) => r.y > 0) ? "arrhenius" : "none";
+    if (o.what === "other" || o.taken.place) return "none";
+    const mean = o.readings.reduce((t, r) => t + r.x, 0) / o.readings.length;
+    return o.taken.light && o.readings.reduce((t, r) => t + (r.x - mean) * r.y, 0) < 0 ? "quench" : "line";
+  }
+
+  const solve = (a: Asking): Answer | string => once(`fit ${JSON.stringify(a.asked)}`, [], () => relate(a.asked));
+
+  function now(): Asking | null {
+    const list = members(set);
+    return list.length > (inPoints(set) ? 0 : 1) ? work(list, set, inPoints(set)) : null;
+  }
+
+  /* ---------- the form ---------- */
+
+  /** Parts of the form that follow what is typed, so that the boxes themselves can stay. */
+  let follow: { extras: HTMLElement; head: HTMLElement; amount: HTMLElement; cells: Map<number, HTMLElement>; made: string } | null = null;
+
+  /** A box whose value changes the answer and the plot, and that keeps its focus. */
+  function typed(value: string, label: string, change: (v: string) => void, placeholder = "", type = "number"): HTMLInputElement {
+    const box = el("input", { type, value, placeholder });
+    if (type === "number") box.step = "any";
+    box.setAttribute("aria-label", label);
+    box.oninput = () => {
+      change(box.value);
+      refresh();
+      host.redraw();
+    };
+    return box;
+  }
+
+  function build(): void {
+    follow = null;
+    const a = now();
+    if (!a) return;
+    const u = axisName(axis(a.list[0]));
+    const unit = u ? ` (${flat(u)})` : "";
+    if (host.group() === "other" && tables().length) {
+      form.append(field("Take the numbers from", choice([["points", "A table: each point is a sample"], ["each", "Each plotted trace is a sample"]], a.points ? "points" : "each", "Where the numbers come from", (v) => {
+        set.source = v as "points" | "each";
+        again();
+      })));
+    }
+    if (a.points) {
+      const several = plotted(set).filter((t) => t.xUnit === "other").length;
+      const every: [string, string][] = several > 1 ? [["all", `All ${several} that are plotted, as repeats`]] : [];
+      form.append(field("Trace", choice([...options(tables()), ...every], a.list.length > 1 ? "all" : String(a.list[0].id), "Trace whose points to use", (v) => {
+        Object.assign(set, { all: v === "all", trace: v === "all" ? set.trace : Number(v), from: "", to: "", what: "", unit: "", title: "", relation: "", form: "" });
+        again();
+      })));
+    } else {
+      const all = kinds(set);
+      if (all.length > 1) {
+        form.append(field("Which spectra", choice(all.map(([k, n]) => [k, `${KINDS[k] ?? k} (${n})`]), a.list[0].kind, "Which spectra to use", (v) => {
+          set.kind = v;
+          set.at = "";
+          again();
+        })));
+      }
+      form.append(field("Take from each", choice(TAKES, set.take, "What to take from each spectrum", (v) => {
+        set.take = v as Take;
+        again();
+      })));
+      if (set.take === "at") {
+        form.append(
+          field(`At${unit}`, typed(set.at || String(a.taking.at ?? ""), `Read each spectrum at${unit}`, (v) => (set.at = v))),
+          field(`Mean over \u00b1${unit}`, typed(set.around, `Take the mean of the readings this far to either side${unit}`, (v) => (set.around = v), "one reading")),
+          field("With a second place", choice([["", "No"], ["minus", "Take its value off"], ["over", "Divide by its value"]], set.second, "What to do with a second place", (v) => {
+            set.second = v as Settings["second"];
+            again();
+          })),
+        );
+        if (set.second) form.append(field(`Second place${unit}`, typed(set.at2, `Second place${unit}`, (v) => (set.at2 = v))));
+      } else {
+        form.append(field(`From${unit}`, typed(set.from, `From${unit}`, (v) => (set.from = v), "start")), field(`to${unit}`, typed(set.to, `To${unit}`, (v) => (set.to = v), "end")));
+        if (set.take === "area") {
+          form.append(check("Take off a straight line between the ends", set.background, (on) => {
+            set.background = on;
+            again();
+          }));
+        }
+      }
+    }
+    form.append(field(a.points ? "The horizontal axis is" : "What was changed", choice(WHAT, a.what, "What was changed", (v) => {
+      Object.assign(set, { what: v, unit: "", relation: "", form: "" });
+      again();
+    })));
+    if (UNITS[a.what].length > 1) {
+      form.append(field("Unit", choice(UNITS[a.what].map((v) => [v, v]), a.unit, "Unit", (v) => {
+        set.unit = v;
+        again();
+      })));
+    }
+    if (a.what === "other") form.append(field("Its name", typed(set.title, "Name of what was changed", (v) => (set.title = v), a.asked.title || "for the axis", "text")));
+    if (a.points) form.append(field("Use from", typed(set.from, "Use the points from", (v) => (set.from = v), "start")), field("to", typed(set.to, "Use the points up to", (v) => (set.to = v), "end")));
+    const extras = el("div", { className: "fields" });
+    const cells = new Map<number, HTMLElement>();
+    const [amount, head] = [el("span"), el("span")];
+    if (!a.points) {
+      const body = a.rows.map((r) => {
+        const cell = el("td");
+        cells.set(r.trace.id, cell);
+        const box = typed(r.text, `Value for ${flat(r.trace.name)}`, (v) => (set.values[r.trace.id] = v), "", "text");
+        box.inputMode = "decimal";
+        box.onpaste = (e) => fill(e, a.rows.map((q) => q.trace.id), r.trace.id);
+        return el("tr", {}, el("td", {}, rich(r.trace.name)), el("td", {}, box), cell);
+      });
+      form.append(
+        el("fieldset", {}, el("legend", {}, "Samples"), el("p", { className: "small" }, "Values are taken from the names where they have them. A column copied from Excel can be pasted into the first box. Type ? for a sample whose amount you want to find, and leave a box empty to leave that sample out."), table(["", amount, head], body, "samples")),
+      );
+    }
+    form.append(el("fieldset", {}, el("legend", {}, "Fit"), extras));
+    follow = { extras, head, amount, cells, made: "" };
+  }
+
+  /** Paste a column of values: one for each sample from this one down. */
+  function fill(e: ClipboardEvent, ids: number[], from: number): void {
+    const lines = (e.clipboardData?.getData("text/plain") ?? "").replace(/\s+$/, "").split(/\r?\n/);
+    if (lines.length < 2) return;
+    e.preventDefault();
+    const at = ids.indexOf(from);
+    lines.forEach((line, i) => {
+      if (ids[at + i] !== undefined) set.values[ids[at + i]] = line.split("\t")[0].trim();
+    });
+    again();
+  }
+
+  /** The settings of a fit. They are only made again when another fit needs others. */
+  function extras(a: Asking): void {
+    if (!follow) return;
+    const { relation } = a.asked;
+    const molar = isMolar(a.unit);
+    const beer = a.asked.taken.absorbance && a.what === "concentration" && molar;
+    const twice = repeats(a.asked.readings).some((g) => g.n > 1);
+    const made = JSON.stringify([relation, a.what, a.unit, beer, twice]);
+    if (made === follow.made) return;
+    follow.made = made;
+    const tick = (label: string, key: "origin" | "ratio" | "straight" | "merge") => check(label, set[key], (on) => {
+      set[key] = on;
+      again();
+    });
+    const box = (label: string, key: "path" | "tau" | "end" | "first" | "partner", hint: string) => field(label, typed(set[key], label, (v) => (set[key] = v), hint));
+    const parts: HTMLElement[] = [field("The points follow", choice(FITS[a.what].map((r) => [r, RELATIONS[r]]), relation, "What the points follow", (v) => {
+      set.relation = v as Relation;
+      set.form = "";
+      again();
+    }))];
+    if (relation === "line") {
+      if (beer) parts.push(box("Path length (cm)", "path", ""));
+      if (a.points && a.what === "concentration") parts.push(field("Values of unknown samples", typed(set.unknown, "Values of unknown samples, with spaces between them", (v) => (set.unknown = v), "such as 0.42 0.57", "text")));
+      parts.push(tick("Through zero", "origin"));
+    }
+    if (relation === "quench") {
+      if (molar) parts.push(box("Lifetime without quencher (ns)", "tau", "optional"));
+      if (a.points) parts.push(tick("The values are F\u2080/F already", "ratio"));
+    }
+    if (relation === "rate") parts.push(box("Value at the end", "end", "fitted"), box("Concentration at the start (M)", "first", "optional"), tick("Draw it as a straight line", "straight"));
+    if (relation === "bind") parts.push(box(`Concentration of the partner${a.unit && ` (${a.unit})`}`, "partner", "far below Kd"));
+    if (twice) parts.push(tick("Draw repeats as their mean", "merge"));
+    follow.extras.replaceChildren(...parts);
+  }
+
+  /* ---------- the answer ---------- */
+
+  function result(): void {
+    const a = now();
+    if (!a) {
+      say(inPoints(set) ? "This needs a table of numbers." : "This takes one number from each of several spectra, such as those of a dilution series or a titration, and follows it. Plot at least two of the same kind.");
+      if (host.group() === "photon") answer.append(el("button", { type: "button", id: "example-series", onclick: example }, "Try simulated data"));
+      return;
+    }
+    if (follow) {
+      follow.amount.replaceChildren(rich(a.what === "other" ? a.asked.title || "Value" : a.what === "ph" ? "pH" : `${WHAT.find(([w]) => w === a.what)![1]}, ${a.unit}`));
+      follow.head.replaceChildren(rich(a.asked.taken.label));
+      for (const r of a.rows) follow.cells.get(r.trace.id)?.replaceChildren(Number.isFinite(r.y) ? rich(figure(r.y)) : "\u2014");
+      extras(a);
+    }
+    if (a.wrong.length) say(`${a.wrong.map((w) => `\u201c${w}\u201d`).join(", ")} ${a.wrong.length > 1 ? "aren\u2019t numbers" : "isn\u2019t a number"}.`);
+    const lost = a.rows.filter((r) => r.text.trim() && !Number.isFinite(r.y)).map((r) => flat(r.trace.name));
+    if (lost.length) say(`There is nothing to read there in ${lost.join(", ")}.`);
+    const r = solve(a);
+    if (typeof r === "string") return say(r);
+    if (r.choices.length > 1) answer.append(forms(r));
+    if (r.left.length) say(`Not on this plot, because the logarithm or the reciprocal of what is left there isn\u2019t a usable number: ${r.left.map(flat).join(", ")}.`);
+    if (r.report) {
+      const frozen = settled(a);
+      const list = [...a.list];
+      show(titleOf(a), r.report, {
+        key: `series ${a.asked.relation} ${list.map((t) => t.id).join(" ")}`,
+        traces: list,
+        again: () => {
+          const b = solve(work(list, frozen, a.points));
+          return typeof b === "string" ? null : b.report;
+        },
+      });
+    }
+    answer.append(...values(a, r));
+  }
+
+  const titleOf = (a: Asking) => `${a.points ? (a.list.length > 1 ? `${a.list.length} tables` : flat(a.list[0].name)) : a.asked.taken.words.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase())}, ${RELATIONS[a.asked.relation].replace(/^./, (c) => (a.asked.relation === "pka" ? c : c.toLowerCase()))}`;
+
+  /** The settings with every choice of the program written out. */
+  function settled(a: Asking): Settings {
+    return { ...structuredClone(set), source: a.points ? "points" : "each", trace: a.list[0].id, all: a.points && a.list.length > 1, only: a.list.map((t) => t.id), kind: a.list[0].kind, at: a.taking.at === undefined ? set.at : String(a.taking.at), what: a.what, unit: a.unit, relation: a.asked.relation, values: Object.fromEntries(a.rows.map((r) => [r.trace.id, r.text])) };
+  }
+
+  function forms(r: Answer): HTMLElement {
+    const body = r.choices.map((c) => {
+      const radio = el("input", { type: "radio", name: "form", checked: c.form === r.form });
+      radio.setAttribute("aria-label", `Use ${c.name.toLowerCase()}`);
+      radio.onchange = () => {
+        set.form = c.form;
+        again();
+        answer.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
+      };
+      return el("tr", {}, el("td", {}, radio), ...[c.name, ...c.cells, c.verdict].map((v) => el("td", {}, rich(v))));
+    });
+    return table(["", ...r.heads, ""], body, "forms");
+  }
+
+  /** The numbers behind the plot, to copy, and a way to keep them. */
+  function values(a: Asking, r: Answer): HTMLElement[] {
+    const sorted = [...a.asked.readings].filter((q) => Number.isFinite(q.x) && Number.isFinite(q.y)).sort((p, q) => p.x - q.x);
+    if (sorted.length < 2 || sorted.length > 400) return [];
+    const x = a.what === "ph" ? "pH" : a.what === "other" ? a.asked.title || "x" : `${WHAT.find(([w]) => w === a.what)![1]}${a.unit && `, ${a.unit}`}`;
+    const fitted = r.fitted.length === sorted.length;
+    const head = [...(a.points ? [] : ["Sample"]), x, a.asked.taken.label, ...(fitted ? ["Fit", "Difference"] : [])];
+    const rows = sorted.map((q, i) => [...(a.points ? [] : [q.name]), figure(q.x, 6), figure(q.y, 5), ...(fitted ? [figure(r.fitted[i], 5), figure(q.y - r.fitted[i], 2)] : [])]);
+    const box = el("details", { open: listOpen }, el("summary", {}, "The numbers"), ...copyable(head, rows, "numbers"));
+    box.ontoggle = () => (listOpen = box.open);
+    if (a.points) return [box];
+    const keep = el("button", { type: "button", id: "keep-series" }, "Keep the points as a trace");
+    keep.onclick = () =>
+      host.add([{ name: a.asked.taken.label.replace(/ \([^()]*\)$/, ""), source: "Series", kind: "other", x: Float64Array.from(sorted, (q) => q.x), y: Float64Array.from(sorted, (q) => q.y), xUnit: "other", yUnit: "", xTitle: r.xLabel === "ln k" ? x : axisText(a), yTitle: a.asked.taken.label, warnings: [] }]);
+    return [box, keep];
+  }
+  const axisText = (a: Asking) => (a.what === "ph" ? "pH" : a.what === "other" ? a.asked.title || "" : `${WHAT.find(([w]) => w === a.what)![1]}${a.unit && ` (${a.unit})`}`);
+
+  /* ---------- the plot ---------- */
+
+  function view(): View | null {
+    const a = now();
+    if (!a) return null;
+    const fit = solve(a);
+    // points that can't be fitted are still worth seeing
+    const r = typeof fit === "string" ? relate({ ...a.asked, relation: "none" }) : fit;
+    if (typeof r === "string") return null;
+    const { color } = host.look(a.list[0]);
+    const grouped = repeats(r.points);
+    const merge = set.merge && grouped.some((g) => g.n > 1);
+    const shown = merge ? grouped : r.points.map((q) => ({ ...q, sd: 0 }));
+    const of = (list: { x: number; y: number }[]) => ({ x: Float64Array.from(list, (q) => q.x), y: Float64Array.from(list, (q) => q.y) });
+    const main: Series = { label: merge ? "Mean \u00b1 SD" : "Measured", color, dash: "", ...of(shown), names: shown.map((q) => flat(q.name)), ...(merge && { spread: Float64Array.from(shown, (q) => q.sd) }), marks: shown.length > 400 ? undefined : "points" };
+    const series = [main];
+    if (r.curve) series.push({ label: r.curveName, color: "#191919", dash: "", ...r.curve });
+    const wanted = (a.asked.unknown ?? []).filter((q) => Number.isFinite(q.y));
+    if (a.asked.relation === "line" && r.found.length && wanted.length) {
+      const at = wanted.map((q) => ({ x: (q.y - (r.found[1]?.value ?? 0)) / r.found[0].value, y: q.y }));
+      series.push({ label: wanted.length > 1 ? "Unknown samples" : wanted[0].name, color: DISTINCT[1] === color ? DISTINCT[0] : DISTINCT[1], dash: "", ...of(at), names: wanted.map((q) => flat(q.name)), marks: "points" });
+    }
+    return { series, xLabel: r.xLabel, yLabel: r.yLabel, high: r.high, ownUnit: true, caption: `${r.caption}${merge ? " Points are means of repeats, and the bars show one standard deviation." : ""}`, from: a.list };
+  }
+
+  /** A made-up titration of quantum dots with a quencher. */
+  function example(): void {
+    set = start();
+    set.kind = "emission";
+    host.add(exampleSeries());
+    again();
+  }
+
+  return {
+    form: build,
+    result,
+    view,
+    dragFits: () => false,
+    dragged() {},
+    reset() {
+      set = start();
+      known.clear();
+    },
+    state(of) {
+      if (!of) return set;
+      const a = now();
+      return a ? settled(a) : set;
+    },
+    load(saved) {
+      set = taken(start(), saved);
+      set.only = set.only.filter((v) => typeof v === "number");
+      set.values = Object.fromEntries(Object.entries(set.values).filter(([, v]) => typeof v === "string"));
+    },
+    swap(next) {
+      const was = set;
+      set = (next as Settings | undefined) ?? start();
+      return was;
+    },
+  };
+}

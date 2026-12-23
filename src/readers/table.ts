@@ -17,8 +17,9 @@ export const cellOf = (s: string): number | string => (NUMBER.test(s) ? Number(s
 export const letters = (c: number): string => (c >= 26 ? letters(Math.floor(c / 26) - 1) : "") + String.fromCharCode(65 + (c % 26));
 
 const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-/** Fewer points than this make no trace. */
+/** Fewer points than this make no trace, unless a file has nothing longer. Then it may be a calibration. */
 const FEWEST = 8;
+const FEWEST_OF_ALL = 3;
 const HEADINGS = 4;
 
 interface Run {
@@ -38,7 +39,7 @@ interface Table {
 }
 
 /** Every stretch of numbers in a column. Up to two empty cells don't end it. */
-function runsOf(grid: Grid, column: number): Run[] {
+function runsOf(grid: Grid, column: number, fewest: number): Run[] {
   const cells = grid.columns[column];
   const out: Run[] = [];
   for (let from = 0; from < cells.length; from++) {
@@ -49,13 +50,19 @@ function runsOf(grid: Grid, column: number): Run[] {
       else if (cells[r] === undefined || cells[r] === "") gap++;
       else break;
     }
-    if (to - from >= FEWEST) {
+    if (to - from >= fewest) {
       const values = cells.slice(from, to);
-      out.push({ column, from, to, rising: values.every(isNumber) && strictlyMonotonic(values) });
+      out.push({ column, from, to, rising: values.every(isNumber) && (strictlyMonotonic(values) || (fewest < FEWEST && repeated(values))) });
     }
     from = to;
   }
   return out;
+}
+
+/** Amounts in order, with some of them measured more than once. */
+function repeated(v: number[]): boolean {
+  const up = v[v.length - 1] > v[0];
+  return new Set(v).size > 2 && v.every((x, i) => i === 0 || (up ? x >= v[i - 1] : x <= v[i - 1]));
 }
 
 /** The text over a cell, nearest first. It ends at a number, or after two empty rows. */
@@ -77,8 +84,8 @@ function headsOver(grid: Grid, column: number, row: number): { row: number; text
 }
 
 /** Find the tables in a sheet: each has a column of X, which only rises or only falls, and columns beside it. */
-function tablesIn(grid: Grid): Table[] {
-  const runs = grid.columns.flatMap((_, c) => runsOf(grid, c));
+function tablesIn(grid: Grid, fewest: number): Table[] {
+  const runs = grid.columns.flatMap((_, c) => runsOf(grid, c, fewest));
   const head = (c: number, row: number) => headsOver(grid, c, row)[0]?.text ?? "";
   const tables: Table[] = [];
   const near = (a: number, b: number) => Math.abs(a - b) <= 2;
@@ -129,12 +136,18 @@ function titlesOf(grid: Grid, t: Table, c: number): { own: string; all: string[]
   return { own: own?.text ?? "", all: [...rows].sort((a, b) => a[0] - b[0]).map(([, text]) => text) };
 }
 
-export function offersIn(grid: Grid, source: string): OfferSet[] {
+/** The traces in these sheets. Short tables are only offered where there is nothing else, as most of them are summaries. */
+export function offersIn(grids: Grid[], source: string): OfferSet[] {
+  const usual = grids.flatMap((g) => offersOf(g, source, FEWEST));
+  return usual.length ? usual : grids.flatMap((g) => offersOf(g, source, FEWEST_OF_ALL));
+}
+
+function offersOf(grid: Grid, source: string, fewest: number): OfferSet[] {
   const special = asExport(grid, source);
   if (special) return special;
   const sets: OfferSet[] = [];
   const offers: Offer[] = [];
-  for (const t of tablesIn(grid)) {
+  for (const t of tablesIn(grid, fewest)) {
     const xs = Array.from(grid.columns[t.x].slice(t.from, t.to), (v) => (isNumber(v) ? v : NaN));
     const xHead = headsOver(grid, t.x, t.from).map((h) => h.text);
     for (const c of t.columns) {
@@ -144,7 +157,7 @@ export function offersIn(grid: Grid, source: string): OfferSet[] {
         return isNumber(v) ? v : NaN;
       });
       const points = pointsIn(xs, ys);
-      if (points < FEWEST) continue;
+      if (points < fewest) continue;
       const { own, all } = titlesOf(grid, t, c);
       if (isPosition(own, ys)) continue;
       const named = all.filter((s, i) => !isQuantity(s) && all.indexOf(s) === i);

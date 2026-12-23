@@ -60,7 +60,7 @@ let under: Reference[] = [];
 type Paper = Pick<Figure, "svg" | "widthCm" | "heightCm">;
 
 /** Controls that each panel of a figure has for itself. The others hold for the whole figure. */
-const OWN_CONTROLS = ["as", "flat", "stack", "spacing", "log", "jacobian", "colors", "legend", "strip", "xlabel", "ylabel", "at"];
+const OWN_CONTROLS = ["as", "flat", "stack", "spacing", "log", "jacobian", "marks", "colors", "legend", "strip", "xlabel", "ylabel", "at"];
 const SHARED_CONTROLS = ["size", "ratio", "font", "line", "dpi", "columns", "letters"];
 type Controls = Record<string, string | boolean>;
 
@@ -110,6 +110,12 @@ function drawnAs(t: Trace): Trace {
 }
 /** Angles are for the X-rays of the first pattern on the figure, in Å. */
 const waveNow = (): number => (group === "xrd" ? radiationOf(shown().find((t) => !t.calculated) ?? shown()[0] ?? {}).first : COPPER);
+/** Points for a small table, whose readings are measurements of their own, and lines for scans. */
+function marksOf(t: Trace): Series["marks"] {
+  const chosen = val("marks");
+  if (chosen === "points" || chosen === "both") return chosen;
+  return chosen !== "line" && t.xUnit === "other" && t.x.length <= 40 ? "points" : undefined;
+}
 const stacked = () => on("stack") && !on("log") && !ownView() && shown().length > 1;
 
 /** Scale traces that measure different things, until the user chooses. Infrared traces are converted instead. */
@@ -117,6 +123,9 @@ function chooseScale(): void {
   const both = shown().some((t) => t.calculated) && shown().some((t) => !t.calculated);
   if (!normaliseChosen) normalise = both || (group !== "infrared" && mixed(shown().map((t) => t.kind))) ? "max" : "none";
 }
+
+/** Tools with a plot of their own. */
+const OWN_PLOT: ReadonlySet<string> = new Set(["gap", "bands", "g", "life", "pattern", "series", "transfer"]);
 
 type Aside = NonNullable<Plot["view"]["aside"]>;
 /** The settings of the ordinary figure, kept while a tool's own plot takes its place. */
@@ -142,12 +151,14 @@ const measure = createMeasure($("measure"), {
   },
   opened: (tool) => {
     restore();
-    if (tool === "gap" || tool === "bands" || tool === "g" || tool === "life" || tool === "pattern") {
+    if (tool !== null && OWN_PLOT.has(tool)) {
       kept = { unit, range, log: input("log").checked, xlabel: input("xlabel").value, ylabel: input("ylabel").value };
       // the unit of `axisOf`: the shapes of bands are simple against energy
       if (tool === "gap" || (tool === "bands" && group === "photon")) unit = "eV";
       if (tool === "bands" && group === "infrared") unit = "cm-1";
       if (tool === "pattern") unit = "2theta";
+      if (tool === "series") unit = "other";
+      if (tool === "transfer") unit = "nm";
       range = undefined;
       input("log").checked = tool === "life";
       input("xlabel").value = input("ylabel").value = "";
@@ -510,7 +521,7 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     // a file that runs to 1 beside one that runs to 100
     const up = percent && normalise === "none" && (t.kind === "transmittance" || t.kind === "reflectance") && !isPercent(t) ? 0.01 : 1;
     if (group === "infrared") within.push(trusted(t, view[0], view[1]).map((v) => v / ((by ?? 1) * up)) as [number, number]);
-    return { label: t.name, ...look(shown()[i]), ...divide(points[i], (by ?? 1) * up) };
+    return { label: t.name, ...look(shown()[i]), ...divide(points[i], (by ?? 1) * up), marks: marksOf(t) };
   });
   const apart = stacked();
   if (apart) {
@@ -539,7 +550,7 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     // infrared and other wavenumber spectra run from high to low by convention
     xReverse: unit === "cm-1",
     yLog: on("log"),
-    yFit: apart || (group === "infrared" && light),
+    yFit: apart || (group === "infrared" && light) || own?.high,
     yData: yData[0] < yData[1] ? yData : undefined,
     yLimits: light && group === "infrared" && normalise === "none" ? [0, yData[1] > (percent ? 115 : 1.15) ? Infinity : percent ? 100 : 1] : undefined,
     yBare: apart,
@@ -803,6 +814,7 @@ function controls(): void {
   $("l-strip").hidden = !photon || group === "infrared" || (own?.ownUnit ?? false);
   $("l-as").hidden = group !== "infrared" || own !== null;
   $("l-flat").hidden = (group !== "infrared" && group !== "xrd") || own !== null;
+  $("l-marks").hidden = group === IMAGE || own !== null;
   $("l-colors").hidden = group === IMAGE;
   $("l-stack").hidden = own !== null || shown().length < 2 || input("log").checked;
   $("l-spacing").hidden = !stacked();
@@ -1088,15 +1100,18 @@ function readout(p: number, clientY?: number): void {
     const q = convertX(x, unit, "q", waveNow());
     const d = `d = ${((2 * Math.PI) / q).toFixed(3)} \u00c5`;
     head.textContent = unit === "q" ? `q = ${x.toFixed(3)} \u00c5\u207b\u00b9 (${d})` : `2\u03b8 = ${x.toFixed(2)}\u00b0 (${d})`;
-  } else head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) ? Number(x.toPrecision(4)) : x.toFixed(1)} ${unit === "other" ? "" : unit === "raman" ? "cm\u207b\u00b9" : UNIT_NAME[unit]}${other}`;
+  } else head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) || unit === "other" ? Number(x.toPrecision(4)) : x.toFixed(1)} ${unit === "other" ? "" : unit === "raman" ? "cm\u207b\u00b9" : UNIT_NAME[unit]}${other}`;
   const rows = drawn.slice(0, 12).flatMap((s) => {
-    const v = valueAt(s, x) - (s.shift ?? 0);
+    // between two points there is nothing to read, so take the one under the pointer
+    const near = s.marks === "points" ? s.x.reduce((best, q, i) => (Math.abs(g.px(q) - p) < Math.abs(g.px(s.x[best]) - p) ? i : best), 0) : -1;
+    if (near >= 0 && Math.abs(g.px(s.x[near]) - p) > 8) return [];
+    const v = (near < 0 ? valueAt(s, x) : s.y[near]) - (s.shift ?? 0);
     if (!Number.isFinite(v)) return [];
     const row = document.createElement("div");
     const key = document.createElement("i");
     key.style.background = s.color;
     const name = document.createElement("span");
-    name.textContent = s.label.replace(/[_^]\{([^{}]*)\}/g, "$1");
+    name.textContent = (s.names?.[near] ?? s.label).replace(/[_^]\{([^{}]*)\}/g, "$1");
     const value = document.createElement("span");
     value.textContent = Math.abs(v) >= 1e5 || (v !== 0 && Math.abs(v) < 1e-3) ? v.toExponential(2) : String(Number(v.toPrecision(4)));
     row.append(key, name, value);
@@ -1171,7 +1186,7 @@ paper.addEventListener("pointerleave", () => dragFrom === null && leave());
 paper.addEventListener("dblclick", () => {
   if (!geometry) return;
   const own = ownView();
-  range = own?.view && !range ? [own.series[0].x[0], own.series[0].x[own.series[0].x.length - 1]] : undefined;
+  range = own?.view && !range && !own.series[0].marks ? [own.series[0].x[0], own.series[0].x[own.series[0].x.length - 1]] : undefined;
   draw();
 });
 paper.addEventListener("keydown", (e) => {
@@ -1280,7 +1295,8 @@ const plotNow = (first: boolean): Plot => ({
 
 /** Put saved settings on the page. Afterwards they are those of the panel on screen. */
 async function restorePlot(p: Plot): Promise<void> {
-  setControls(p.controls);
+  // work from before there were points shows its lines
+  setControls({ marks: "auto", ...p.controls });
   ({ group, unit, range, normaliseChosen } = p.view);
   normalise = [...select("norm").options].some((o) => o.value === p.view.normalise) ? (p.view.normalise as Normalise) : "none";
   if (anything() && !filled()) {
@@ -1362,7 +1378,7 @@ for (const id of ["as", "flat", "stack", "log"]) $(id).addEventListener("change"
 input("spacing").addEventListener("input", draw);
 for (const id of ["font", "line", "xlabel", "ylabel", "at"]) input(id).addEventListener("input", draw);
 input("font").addEventListener("change", structures.list);
-for (const id of ["ratio", "legend", "letters"]) select(id).addEventListener("change", draw);
+for (const id of ["ratio", "legend", "letters", "marks"]) select(id).addEventListener("change", draw);
 select("colors").addEventListener("change", update);
 
 /** Text and line sizes that suit the printed width of a plot. On a slide they have to be read from the back of a room. */

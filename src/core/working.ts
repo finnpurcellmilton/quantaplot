@@ -43,6 +43,7 @@ const width = (p: Pick<Peak, "low" | "high"> | null, digits: number) => (p?.low 
 
 /** A measured quantity to about four figures, as 8.42 × 10^5 when large or small. */
 export function figure(v: number, digits = 4): string {
+  if (v === Infinity || v === -Infinity) return v > 0 ? "\u221e" : "\u2212\u221e";
   if (v !== 0 && (Math.abs(v) >= 1e5 || Math.abs(v) < 1e-3)) {
     const [m, e] = v.toExponential(Math.max(0, digits - 1)).split("e");
     return minus(`${m} \u00d7 10^{${Number(e)}}`);

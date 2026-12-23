@@ -12,23 +12,29 @@ import { exampleYield } from "../example";
 import { choice, el, segments, table } from "./dom";
 import { bandTool } from "./bandfit";
 import { diffractionTools } from "./diffraction";
+import { dotsTool } from "./dots";
 import { elementsTool } from "./elements";
 import { gTool } from "./gfactor";
 import { lifetimeTool } from "./lifetime";
 import { reportBlock } from "./report";
+import { seriesTool } from "./series";
+import { transferTool } from "./transfer";
 import { taken, type Host, type Parts, type Remember, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 
-export type Tool = "peaks" | "bands" | "stokes" | "gap" | "yield" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern";
+export type Tool = "peaks" | "bands" | "stokes" | "gap" | "dots" | "yield" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "series" | "transfer";
 
 const TOOLS: [Tool, string][] = [
   ["peaks", "Peaks"],
   ["bands", "Fit bands"],
   ["stokes", "Stokes shift"],
   ["gap", "Band gap"],
+  ["dots", "Dot size"],
   ["yield", "Quantum yield"],
   ["g", "g-factor"],
   ["life", "Lifetime"],
+  ["series", "Series"],
+  ["transfer", "Energy transfer"],
   ["elements", "Elements"],
   ["xpeaks", "Peaks and sizes"],
   ["crystals", "Which crystal"],
@@ -39,7 +45,7 @@ const TOOLS: [Tool, string][] = [
 const POWDER: ReadonlySet<Tool> = new Set(["xpeaks", "crystals", "pattern"]);
 
 /** The tools that are kept in files of their own. */
-type Own = "bands" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern";
+type Own = "bands" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "series" | "transfer";
 
 interface Dilution {
   emission?: number;
@@ -128,7 +134,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
     const time = list.some((t) => family(t.xUnit) === "ns");
     const xrays = list.some((t) => t.xUnit === "keV");
     const powder = list.some((t) => t.kind === "xrd");
-    const usable = TOOLS.filter(([t]) => (POWDER.has(t) || powder ? POWDER.has(t) && powder : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
+    const usable = TOOLS.filter(([t]) => (POWDER.has(t) || powder ? POWDER.has(t) && powder : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" || t === "series" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
     segments(buttons, usable, tool, open);
     form.replaceChildren();
     if (tool === "peaks") peaksForm();
@@ -164,7 +170,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
   const say = (text: string) => answer.append(el("p", { className: "small" }, text));
 
   /** The plot itself shows this measurement, so its text has to describe it. */
-  const plotted = () => tool === "gap" || (tool !== "elements" && tool !== "xpeaks" && tool !== "crystals" && other() !== null);
+  const plotted = () => tool === "gap" || (tool !== "dots" && tool !== "elements" && tool !== "xpeaks" && tool !== "crystals" && other() !== null);
 
   function show(title: string, r: Report, m: Remember): void {
     current = m;
@@ -570,7 +576,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
   const parts: Parts = { host, form, answer, field, check, number, pick, options, say, show, refresh: result, again };
   const elements = elementsTool(parts);
   const powder = diffractionTools(parts);
-  const own: Record<Own, ToolPanel> = { bands: bandTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern };
+  const own: Record<Own, ToolPanel> = { bands: bandTool(parts), dots: dotsTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern, series: seriesTool(parts), transfer: transferTool(parts) };
   const isOwn = (t: Tool | null): t is Own => t !== null && t in own;
   const other = () => (isOwn(tool) ? own[tool] : null);
 

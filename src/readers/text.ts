@@ -120,6 +120,10 @@ export function readText(text: string, source: string): Spectrum[] {
       out.push(make(0, c, said || (ys.length > 1 ? `${baseName(source)} ${c}` : "")));
     }
   }
+  // repeats often stand in columns with the same title
+  const same = (s: Spectrum) => out.filter((q) => q.name === s.name);
+  const names = out.map((s) => (same(s).length > 1 ? `${s.name} ${same(s).indexOf(s) + 1}` : s.name));
+  out.forEach((s, i) => (s.name = names[i]));
   const good = out.filter((s) => s.x.length > 1);
   if (!good.length) throw new ReadError("No columns of numbers were found in this file.");
   return checkG(good);

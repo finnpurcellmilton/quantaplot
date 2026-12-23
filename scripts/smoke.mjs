@@ -457,7 +457,7 @@ async function infrared() {
   const left = async (v) => (await page.locator("#figure svg text", { hasText: new RegExp(`^${v}$`) }).first().boundingBox()).x;
   check("it runs from high to low", (await left(3000)) < (await left(1000)));
   await page.click('#tools button:text-is("Peaks")');
-  check("only the tools for bands are offered", (await page.locator("#tools button").allInnerTexts()).join() === "Peaks,Fit bands");
+  check("only the tools for bands and series are offered", (await page.locator("#tools button").allInnerTexts()).join() === "Peaks,Fit bands,Series");
   const table = async () => (await page.locator("#answer tbody tr").allInnerTexts()).map((t) => t.trim().split(/\s+/));
   const rows = await table();
   check("the bands of the ligand are found", ["2922", "2853", "1708", "1464", "722"].every((v) => rows.some((r) => Math.abs(Number(r[0]) - Number(v)) <= 1)), rows.map((r) => r[0]).join(", "));
@@ -1185,8 +1185,140 @@ async function diffraction() {
   check("a CIF by itself becomes its pattern", (await written()).some((t) => /^2\u03b8/.test(t)) && (await page.locator("#list .name").first().inputValue()).includes("madeupite"));
 }
 
+/** One number from each spectrum of a series, tables of a few points, and energy from a donor to an acceptor. */
+async function series() {
+  let page = await open();
+  let tool = press(page);
+  const settled = (ms = 100) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const give = (name, data) => page.setInputFiles("#file", { name, mimeType: "", buffer: Buffer.from(data) });
+  const answer = async () => (await page.locator("#answer .results").innerText()).replace(/\s+/g, " ");
+  const figure = () => page.locator("#figure svg").innerHTML();
+  const points = async (color) => (await page.locator(`#figure path[fill="${color}"]`).evaluateAll((l) => l.map((p) => p.getAttribute("d").match(/Z/g)?.length ?? 0))).reduce((a, b) => Math.max(a, b), 0);
+
+  // 50,000 M⁻¹ cm⁻¹ at 520 nm, and a sample of 5 μM that isn't said to be
+  const nm = Array.from({ length: 151 }, (_, i) => 400 + 2 * i);
+  const dye = (micro) => nm.map((x) => (0.05 * micro * bell(x, 520, 40) + 0.003).toFixed(5));
+  await give("dye.csv", csvOf({ "Wavelength (nm)": nm, "Dye 0 uM": dye(0), "Dye 2 uM": dye(2), "Dye 4 uM": dye(4), "Dye 8 uM": dye(8), "Dye 12 uM": dye(12), River: dye(5) }));
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 6);
+  for (const kind of await page.locator("#list li select").all()) await kind.selectOption("absorption");
+  await tool("Series");
+  const boxes = page.locator("#samples input");
+  check("amounts are read from the names", (await boxes.evaluateAll((l) => l.map((b) => b.value))).join() === "0,2,4,8,12,", (await boxes.evaluateAll((l) => l.map((b) => b.value))).join());
+  check("the spectra are read where they differ", (await page.inputValue('#measure input[aria-label="Read each spectrum at (nm)"]')) === "520");
+  check("a calibration gives the absorption coefficient", /Molar absorption coefficient 50000( \u00b1 \d+)? M\u22121 cm\u22121/.test(await answer()), await answer());
+  await boxes.nth(5).click();
+  await page.keyboard.type("?");
+  check("and the amount in a sample", /River 5(\.00\d*)?( \u00b1 \S+)? \u03bcM/.test(await answer()), await answer());
+  check("typing keeps its place in the table", await boxes.nth(5).evaluate((b) => b === document.activeElement));
+  check("the points take the figure's place", (await points("#257de0")) === 5 && (await figure()).includes("Concentration ("), `${await points("#257de0")} points`);
+  await page.screenshot({ path: join(pictures, "calibration.png"), fullPage: true });
+  await boxes.first().evaluate((b) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "0\r\n4\r\n8\r\n16\r\n24\r\n");
+    b.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  check("a column can be pasted", (await boxes.evaluateAll((l) => l.map((b) => b.value))).join() === "0,4,8,16,24,?" && /coefficient 25000/.test(await answer()), await answer());
+  await page.selectOption('#measure select[aria-label="What was changed"]', "time");
+  check("another question gets another fit", (await page.inputValue('#measure select[aria-label="What the points follow"]')) === "rate");
+
+  await page.click("#clear");
+  await give("one.csv", csvOf({ "Wavelength (nm)": nm, Abs: dye(3) }));
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 1);
+  if ((await page.locator('#tools button[aria-pressed="true"]').count()) === 0) await tool("Series");
+  await page.click("#example-series");
+  check("quenching is fitted with one constant", /^KSV (29\d|30\d) \u00b1 \d M\u22121/.test(await answer()) && (await page.locator("#forms tr:has(input:checked)").innerText()).includes("Enough"), await answer());
+  check("it is drawn as F0/F", (await figure()).includes("Stern\u2013Volmer fit"));
+  await page.locator('#forms input[aria-label="Use a part out of reach"]').check();
+  check("another form can be chosen", (await page.locator("#answer").innerText()).includes("isn't supported by the points"));
+  await page.locator("#forms input").first().check();
+  await page.screenshot({ path: join(pictures, "quenching.png"), fullPage: true });
+  const csv = (await download(page, "#csv")).toString();
+  check("the points and the curve are saved", /^Measured,,Stern\u2013Volmer fit,/.test(csv.replace(/^\ufeff/, "")), csv.slice(0, 60));
+  await page.locator("#writeup summary").first().click();
+  await settled();
+  const text = await page.locator("#writeup").innerText();
+  check("the text says how it was done", /Quenching of emission at \d+ nm: KSV/.test(text) && text.includes("Braslavsky") && text.includes("Stern\u2013Volmer plot of"));
+  const [saved] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
+  const work = readFileSync(await saved.path());
+  const [was, said] = [await figure(), await answer()];
+  page = await open();
+  tool = press(page);
+  await give("made.quantaplot", work);
+  await page.waitForSelector("#samples");
+  await settled(300);
+  check("saved work opens with the series and its fit", (await figure()) === was && (await answer()) === said, await answer());
+  await page.click("#keep-series");
+  await settled();
+  check("the points can be kept as a trace", (await page.locator("#tabs button").allInnerTexts()).includes("Other"));
+
+  page = await open();
+  tool = press(page);
+  const minutes = [0, 1, 2, 4, 6, 8, 10, 15, 20, 30, 45];
+  await give("run.csv", csvOf({ "Time (min)": minutes, Absorbance: minutes.map((t, i) => (0.1 + 0.9 * Math.exp(-0.12 * t) + 0.004 * Math.sin(37 * i)).toFixed(4)) }));
+  await page.waitForSelector("#figure svg");
+  check("a short table is drawn as points", (await points("#257de0")) === 11 && (await page.locator("#l-marks").isVisible()), `${await points("#257de0")} points`);
+  await page.selectOption("#marks", "line");
+  check("or as a line", (await points("#257de0")) === 0);
+  await page.selectOption("#marks", "both");
+  check("or as both", (await points("#257de0")) === 11 && (await page.locator('#figure path[stroke="#257de0"]').count()) > 0);
+  await tool("Series");
+  check("its rate is found", /Rate constant k 0\.1[12]\d* \u00b1 0\.00\d+ min\u22121/.test(await answer()) && (await page.locator("#forms tr:has(input:checked)").innerText()).includes("First order"), await answer());
+  await page.getByLabel("Draw it as a straight line").check();
+  check("and drawn as a straight line", (await figure()).includes("ln[(y"));
+  await page.screenshot({ path: join(pictures, "rate.png"), fullPage: true });
+
+  await page.click("#clear");
+  await give("one.csv", csvOf({ "Wavelength (nm)": nm, Abs: dye(3) }));
+  await page.waitForSelector("#list li");
+  await tool("Energy transfer");
+  await page.click("#example-transfer");
+  check("the F\u00f6rster distance is worked out", /F\u00f6rster distance R0 5\.87 nm/.test(await answer()) && /Distance 5\.59 nm/.test(await answer()), await answer());
+  check("the overlap is shaded", (await figure()).includes("Overlap") && (await page.locator('#figure path[fill="#6a4ce2"]').count()) > 0);
+  await page.screenshot({ path: join(pictures, "transfer.png"), fullPage: true });
+  await page.fill('#measure input[aria-label="Quantum yield (%)"]', "30");
+  check("a lower quantum yield shortens it", /R0 5\.23 nm/.test(await answer()), await answer());
+  await page.setViewportSize({ width: 390, height: 844 });
+  const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  check("the tool for energy transfer fits on a phone", await fits());
+  await page.screenshot({ path: join(pictures, "phone-transfer.png"), fullPage: true });
+
+  page = await open();
+  tool = press(page);
+  await give("glow.csv", csvOf({ "Wavelength (nm)": nm, PL: dye(3) }));
+  await page.waitForSelector("#list li");
+  await page.locator("#list li select").first().selectOption("emission");
+  await tool("Dot size");
+  await page.click("#example-dots");
+  check("dots are measured by their first band", /^Diameter 3\.0[1-5] nm Yu 2003.* Concentration (2\.9\d*|3\.?\d*) \u03bcM/.test(await answer()) && (await page.inputValue('#measure select[aria-label="What the dots are made of"]')) === "CdSe", await answer());
+  await page.fill('#measure input[aria-label="Diluted (times)"]', "10");
+  check("and their number before dilution", /Concentration (29\.?\d*|3\d\.?\d*) \u03bcM of dots, before dilution/.test(await answer()), await answer());
+  await page.selectOption('#measure select[aria-label="Sizing curve"]', "cdse-aubert");
+  check("another curve gives another size", /^Diameter 3\.7\d nm Aubert 2022, from X-ray scattering/.test(await answer()) && !(await answer()).includes("Concentration"), await answer());
+  await page.selectOption('#measure select[aria-label="Sizing curve"]', "cdse-yu");
+  await page.click("#keep-measurement");
+  await page.locator("#writeup summary").first().click();
+  await settled();
+  check("the text says which curve", /sizing curve of Yu and co-workers, which is based on electron microscopy/.test(await page.locator("#writeup").innerText()));
+  const cdse = (at, a) => nm.map((x) => (a * bell(x, at, 32) + 1.2 * a * Math.max(0, (at - 30 - x) / 100) ** 1.5).toFixed(5));
+  await give("growth.csv", csvOf({ "Wavelength (nm)": nm, "CdSe 1 min": cdse(510, 0.2), "CdSe 5 min": cdse(560, 0.2), "CdSe 30 min": cdse(600, 0.2) }));
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 5);
+  for (const i of [2, 3, 4]) await page.locator("#list li select").nth(i).selectOption("absorption");
+  await page.waitForFunction(() => document.querySelectorAll("#sizes tbody tr").length === 4);
+  const sizes = (await page.locator("#sizes tbody tr").allInnerTexts()).map((r) => Number(r.split("\t")[2]));
+  check("several samples are listed together", sizes[1] < 2.6 && sizes[1] > 2.3 && sizes[2] > 3.1 && sizes[2] < 3.4 && sizes[3] > 4.3 && sizes[3] < 4.7, sizes.join());
+  await page.screenshot({ path: join(pictures, "dots.png"), fullPage: true });
+  for (const width of [1280, 1100, 800]) {
+    await page.setViewportSize({ width, height: 800 });
+    const over = await page.evaluate(() => [...document.querySelectorAll("#tools, .measure, main")].filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.id || e.className || e.tagName));
+    check(`the row of tools fits a window ${width} pixels wide`, over.length === 0 && (await fits()), over.join());
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  check("the tool for dots fits on a phone", await fits());
+  await page.screenshot({ path: join(pictures, "phone-dots.png"), fullPage: true });
+}
+
 try {
-  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction };
+  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   await Promise.all(some.map((name) => lanes[name]()));
   check("nothing is loaded from other sites", outside.length === 0, outside.join(" "));

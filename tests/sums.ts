@@ -22,6 +22,8 @@ export function wrongSums(text: string): { checked: number; wrong: string[] } {
     .replace(/\u0393\(([\d.]+)\)/g, (_, of: string) => `(${factorial(Number(of) - 1)})`)
     .replace(/log(?:_\{10\}|10)\(([\d./]+)\)/g, (_, of: string) => `1*(${Math.log10(of.split("/").map(Number).reduce((a, b) => a / b))})`);
   for (const [all, sum, shown] of plain.matchAll(/((?<![\w.^])-?\(?-?\d[\d.e\-+*/()^ ]*[*/\-+^][\d.e\-+*/()^ ]*?) = (-?[\d.]*\d(?:e-?\d+)?)/g)) {
+    // the end of a formula with letters in it, such as 1/2) = 5
+    if (sum.split("(").length !== sum.split(")").length) continue;
     const value = Number(Function(`"use strict"; return (${sum.replace(/\^/g, "**")});`)());
     const [digits, power = "0"] = shown.split("e");
     const decimals = digits.split(".")[1]?.length ?? -digits.match(/0*$/)![0].length; // the zeros of 14170 are only rounding

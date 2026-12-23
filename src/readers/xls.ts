@@ -18,7 +18,7 @@ interface Rec {
 
 export function readOldWorkbook(b: Uint8Array, source: string): Collection {
   const grids = openOldWorkbook(b);
-  const sets = grids.flatMap((g) => offersIn(g, source));
+  const sets = offersIn(grids, source);
   if (!sets.length) throw new ReadError("No columns to plot were found in this workbook. It needs a column of X values, which only rise or only fall, with a column of Y values beside it.");
   return { sets };
 }

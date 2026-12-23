@@ -99,7 +99,7 @@ function few(c: Collection): Opened {
 export function readPasted(text: string): Opened {
   const rows = text.replace(/[\r\n]+$/, "").split(/\r\n|\n|\r/).map((l) => l.split("\t"));
   const columns = Array.from({ length: Math.max(...rows.map((r) => r.length)) }, (_, c) => rows.map((r) => (r[c]?.trim() ? cellOf(r[c]) : undefined)));
-  const sets = columns.length > 1 ? offersIn({ title: "Pasted", columns }, "Pasted") : [];
+  const sets = columns.length > 1 ? offersIn([{ title: "Pasted", columns }], "Pasted") : [];
   return sets.length ? few({ sets }) : { traces: readText(text, "Pasted") };
 }
 

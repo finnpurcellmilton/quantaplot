@@ -173,6 +173,10 @@ describe("impossible absorbances", () => {
   });
   it("doesn't cut into a steep edge, a strong sample or an emission trace", () => {
     for (const s of [trace("absorption", band), trace("absorption", (nm) => 3 / (1 + Math.exp((nm - 500) / 4))), trace("emission", (nm) => (nm < 450 ? 50 : 5000))]) expect(usable(s).from).toBeUndefined();
+    // narrow bands that rise by more than 0.1 from one reading to the next, as nanoplatelets and lanthanides have them
+    for (const width of [2.5, 4, 6, 12]) for (const height of [0.9, 1.4, 2.2]) expect(usable(trace("absorption", (nm) => height * gauss(nm, 512, width))).from, `${height} high, width ${width}`).toBeUndefined();
+    // the same rise without a way down is still a wall
+    expect(usable(trace("absorption", (nm) => (nm < 512 ? 2.2 + 0.4 * Math.sin(nm * 7) : 2.2 * gauss(nm, 512, 4)))).from).toBeDefined();
   });
   it("passes over a tiny bump in the red tail", () => {
     const s = trace("absorption", (nm) => band(nm) + 0.012 * gauss(nm, 690, 6));

@@ -103,6 +103,11 @@ export function divide(p: Points, by: number): Points {
   return by === 1 ? p : { x: p.x, y: p.y.map((v) => v / by) };
 }
 
+/** The top of a band up to this absorbance can be believed, if the band comes down on its other side. */
+const BRIGHT = 2.5;
+/** From one reading to the next, the slope of a band grows by no more than this. */
+const EVEN = 4;
+
 /**
  * The part of an absorption trace that can be real. Where the solvent or sample lets no light through,
  * instruments write values such as 10 or -5, or jump. Going from long wavelength to short, everything
@@ -115,11 +120,38 @@ export function usable<T extends Pick<Spectrum, "x" | "y" | "xUnit" | "kind"> & 
   const n = s.x.length;
   const red = s.xUnit === "nm" ? n - 1 : 0;
   const step = red ? -1 : 1;
+  const change = (i: number) => Math.abs(s.y[i] - s.y[i - step]);
+  /**
+   * Narrow, strong bands rise as fast as the wall of a solvent does. But they rise evenly, one reading after another, and
+   * come down again in the same way. Returns how many readings on that is, or 0 if this isn't such a band.
+   */
+  const band = (from: number, k: number): number => {
+    if (k < 2 || !(s.y[from] > s.y[from - step] && s.y[from - step] > s.y[from - 2 * step])) return 0;
+    let [top, low, wide] = [0, 0, 0];
+    for (let i = from, on = 0; k + on < n; i += step, on++) {
+      const v = s.y[i];
+      if (!(v < BRIGHT * by) || (change(i) > 0.1 * by && change(i) > EVEN * change(i - step))) return 0;
+      // a step down before the top, or up after it, can only be small
+      if (v > top) {
+        if (low < 0.95 * top) return 0;
+        top = v;
+        low = v;
+      } else if (v > low + 0.05 * top) return low < 0.7 * top && wide > 3 ? on : 0;
+      low = Math.min(low, v);
+      if (v < 0.3 * top) return wide > 3 ? on : 0;
+      if (v > 0.5 * top) wide++;
+    }
+    return 0;
+  };
   let [lo, hi] = [Infinity, -Infinity];
+  /** Up to this reading, steep changes were found to belong to a band. */
+  let past = 0;
   for (let i = red, k = 0; k < n; i += step, k++) {
     const v = s.y[i];
-    const jump = k > 0 && Math.abs(v - s.y[i - step]) > 0.1 * by && Math.abs(v - s.y[i - step]) > 0.3 * Math.max(hi - lo, Math.abs(v - s.y[i - step]) / 2);
-    if (v > 5 * by || v < -0.25 * by || jump) {
+    const steep = k > past && change(i) > 0.1 * by && change(i) > 0.3 * Math.max(hi - lo, change(i) / 2);
+    const on = steep ? band(i, k) : 0;
+    if (on) past = k + on;
+    if (v > 5 * by || v < -0.25 * by || (steep && !on)) {
       // the few readings beside a jump are usually already wrong
       const [a, b] = red ? [i + 4, n] : [0, i - 3];
       if (b - a < 7) return { trace: s };

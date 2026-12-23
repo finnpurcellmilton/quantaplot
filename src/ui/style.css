@@ -201,9 +201,11 @@ dialog .end { justify-content: flex-end; }
 .measure h2, .measure h3 { margin: 0; }
 .measure h3 { font-size: .95rem; font-weight: 650; }
 .measure .segments button { white-space: nowrap; }
+#tools { flex-wrap: wrap; row-gap: 3px; }
 .form, .fields { display: flex; flex-wrap: wrap; gap: .7rem .9rem; align-items: end; }
 .form:empty { display: none; }
 .form > label, .fields > label { flex: 0 1 13rem; }
+.form label.wide { flex-basis: 20rem; }
 .form > label:has(> input[type="number"]), .fields > label:has(> input[type="number"]) { flex-basis: 8.5rem; }
 .range { flex: 0 1 13rem; color: var(--soft); font-size: .87rem; }
 .range > div { display: flex; align-items: center; gap: .45rem; margin-top: .2rem; }
@@ -221,7 +223,7 @@ dialog .end { justify-content: flex-end; }
 th .check { color: inherit; font-size: inherit; justify-content: flex-end; }
 .results { display: flex; flex-wrap: wrap; gap: .6rem 2.4rem; }
 .results dt { color: var(--soft); font-size: .87rem; }
-.results dd { margin: 0; display: flex; align-items: baseline; gap: .6rem; }
+.results dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6rem; }
 .results b { font-size: 1.5rem; font-weight: 650; letter-spacing: -.01em; }
 .results dd span { color: var(--soft); }
 .working ol { margin: 0; padding-left: 1.4rem; display: grid; gap: .45rem; max-width: 46rem; }
@@ -231,6 +233,9 @@ table { border-collapse: collapse; font-size: .92rem; font-variant-numeric: tabu
 th { font-weight: 500; font-size: .85rem; color: var(--soft); text-align: right; white-space: nowrap; }
 th, td { padding: .3rem .8rem .3rem 0; }
 td { text-align: right; border-top: 1px solid var(--edge); white-space: nowrap; }
+#samples td:first-child, #sizes :is(th, td):first-child { text-align: left; }
+#samples input { width: 7.5rem; padding: .25rem .5rem; }
+#samples th { vertical-align: bottom; }
 .card { width: min(100%, 60rem); padding: .9rem 1.2rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; }
 .card summary { font-size: 1rem; font-weight: 650; }
 .card .inside { display: grid; gap: 1rem; }
@@ -307,7 +312,7 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
   .arrow { grid-template-columns: minmax(0, 1fr); }
   .sketch { height: 32rem; }
   #empty { margin-top: 0; padding: 2rem 1rem; }
-  #tabs, #tools, .tools { flex-wrap: wrap; }
+  #tabs, .tools { flex-wrap: wrap; }
   #tabs button { min-width: 0; padding-inline: .6rem; }
   .choice { grid-template-columns: minmax(0, 1fr); height: auto; }
   .places select { flex: none; height: 9rem; }

@@ -99,7 +99,7 @@ export async function openWorkbook(b: Uint8Array): Promise<Workbook> {
 export async function readWorkbook(b: Uint8Array, source: string): Promise<Collection> {
   const { grids, charts } = await openWorkbook(b);
   const sets: OfferSet[] = charts.flatMap(({ sheet, xml }, i) => chartOffers(xml, grids, sheet, charts.length > 1 ? `Chart ${i + 1}` : "Chart", source));
-  for (const g of grids) sets.push(...offersIn(g, source));
+  sets.push(...offersIn(grids, source));
   if (!sets.length) throw new ReadError("No columns to plot were found in this workbook. It needs a column of X values, which only rise or only fall, with a column of Y values beside it.");
   return { sets };
 }

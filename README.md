@@ -1,6 +1,6 @@
 # Quantaplot
 
-Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, particle and crystallite sizes and lattice spacings with the working shown, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
+Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Follow a series of samples to a calibration line, a rate or a binding constant, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
 
 **[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer.
 
@@ -17,6 +17,7 @@ Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay
 - **Prepares the data.** Subtract a blank, set the baseline to zero, correct for a dilution, average repeats, smooth, or cut the range. The recorded readings are kept, so any step can be changed or undone, and each one goes into the methods text. Smoothing is by [Savitzky and Golay's method (1964)](https://doi.org/10.1021/ac60214a047).
 - **Puts several plots in one figure.** Finish a plot, press "+ Add a panel" and make the next one beside it. Each panel keeps its own traces, axes, measurements and structures. The frames line up, the panels are lettered, and the caption and methods cover them all.
 - **Puts micrographs in figures.** TEM, STEM and SEM pictures open with the scale that is in the file, and get a scale bar. For a PNG or a scan, draw along the bar that is printed on it. Change the brightness and contrast, zoom to a part, and put pictures, histograms and spectra side by side as panels.
+- **Plots points and error bars.** Tables of a few points are drawn as points, and repeats as their mean with the standard deviation. "Draw as" makes any trace a line, points or both.
 - **Saves at the printed size.** Choose a column width and the text comes out at the point size you set. PNG files carry their resolution, so Word places them at the right size. SVG and CSV are there too.
 - **Saves your work.** One file holds the figure with its traces, settings, measurements, structures and text. Open it later and go on where you stopped, or give it to somebody else.
 - **Puts chemical structures on the figure.** Open a ChemDraw or `.mol` file, paste SMILES, draw the molecule, or start from a common dye or ligand. It goes where it covers no data, and you can drag it somewhere else. Bonds and letters keep the ACS proportions that ChemDraw uses.
@@ -63,9 +64,16 @@ Every answer comes with its working, written out line by line with your numbers,
 - **Infrared bands.** Position, width, height and strength (s, m or w), measured in absorbance even when the plot shows transmittance. You get the list as papers print it, such as 2922 (s), 1708 (s), 1464 (w) cm⁻¹, and the positions are written on the figure without overlapping. Bands that are cut off because the sample was too thick are marked, and so are those that may come from water vapour or CO₂ in the air, or from the diamond of an ATR accessory.
 - **Stokes shift.** The gap between an absorption band and an emission band, worked out in energy.
 - **Band gap.** A Tauc plot for direct or indirect transitions, from absorbance, transmittance or reflectance (Kubelka–Munk). Drag across the straight part to fit it. The line can go to zero or to the baseline below the edge ([Makuła, Pacia and Macyk, 2018](https://doi.org/10.1021/acs.jpclett.8b02892)). You also see how far the answer moves if the range does.
+- **Size and concentration of quantum dots.** From the first band in the absorption spectrum, with published sizing curves for CdSe, CdS, CdTe, ZnSe, ZnO, PbS, PbSe, InP, CuInS₂ and CsPbBr₃. You choose the curve and see what the others would give, because curves made from microscope images and from X-ray scattering [can differ by a quarter or more](https://doi.org/10.1021/acs.jpcc.2c04734). Concentrations are given where the same paper has absorption coefficients. A growth series is listed in one table.
+- **Series of samples.** One number from each spectrum (a value, an area, a ratio or the place of a band), or the points of a table, against concentration, time, pH or temperature. The amounts are read from the names where they are there. It fits a calibration line, with the absorption coefficient, the detection limit and the amount in an unknown; Stern–Volmer quenching; zero, first and second order rates; one-to-one binding; a pKa; or an activation energy. Each constant has an error bar and a 95% range, and you are told when a fuller formula isn't supported by the points.
+- **Energy transfer.** The spectral overlap and the Förster distance from a donor's emission and an acceptor's absorption, and the distance between the two if you type in an efficiency or two lifetimes.
 - **Relative quantum yield.** From one solution or a series of dilutions, against one of five reference dyes or your own. The equation and the reference values are from the [IUPAC technical report by Brouwer (2011)](https://doi.org/10.1351/PAC-REP-10-09-31).
 - **Lifetimes.** One, two or three exponentials, or a smooth spread of rates (log-normal, gamma or a stretched exponential), fitted to photon counts by maximum likelihood ([Laurence and Chromy, 2010](https://doi.org/10.1038/nmeth0510-338)), with the instrument response if you recorded it. All six fits are shown side by side, and the program suggests the fewest lifetimes that describe the data. It also tells you when those lifetimes [may not mean separate emitters](#two-lifetimes-or-a-spread). You get both average lifetimes, told apart, and the radiative and non-radiative rates if you type in a quantum yield. The fit and its residuals go on the figure. A whole series of decays can be fitted at once.
 - **g-factors.** From a CD trace in mdeg and an absorbance trace, at every wavelength. Solvent scans and a baseline offset can be taken off first. Readings where the absorbance is too low, or the detector voltage is 700 V or more, are left out ([JASCO's advice](https://jascoinc.com/learning-center/best-practices/circular-dichroism-tips-tricks/)).
+
+![A figure of four panels from simulated data: the overlap of a donor and an acceptor, a calibration line, a Stern–Volmer plot, and a reaction that follows first order](docs/series.png)
+
+![Four simulated absorption spectra of growing CdSe quantum dots, with the size and concentration of one of them below](docs/dots.png)
 
 From X-ray powder diffraction patterns:
 
@@ -91,7 +99,7 @@ And from electron micrographs and EDX spectra:
 
 ![A simulated decay fitted with two lifetimes, with the residuals underneath and the six models to choose from below](docs/lifetime.png)
 
-It also points out common problems: absorbance above 0.1, emission cut off at the end of the scan, scattered excitation light, a saturated detector, too few readings across a band, a Tauc plot used on quantum dots, more lifetimes than the data support, lifetimes that change with the range you fit, or an instrument response from another measurement.
+It also points out common problems: absorbance above 0.1, emission cut off at the end of the scan, scattered excitation light, a saturated detector, too few readings across a band, a Tauc plot used on quantum dots, more lifetimes than the data support, lifetimes that change with the range you fit, an instrument response from another measurement, a dot too large or too small for its sizing curve, or a calibration used beyond its last point.
 
 ### How the measurements were checked
 
@@ -107,6 +115,9 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | Their error bars | The same spectra | 59 to 75% of the values are within one error bar of the truth (68% expected), and 89 to 96% within two (95% expected). They are a little too short when the noise of neighbouring readings is alike |
 | Overlapping bands, real spectra | SciPy, starting from 12 random guesses, on 90 absorption, emission and CD spectra | In 84, SciPy finds no better fit. In five it lowers the sum of squares by 3 to 11%, and in one by almost three times. The error bars are typically the same |
 | Smoothing | SciPy's Savitzky–Golay filter | The same, to 13 figures |
+| Fits to a series | SciPy, on 3,600 simulated series with noise: lines, quenching, rates, binding, pKa and activation energies | The same constants, to a ten-thousandth of their error bars. The 95% ranges hold the true value in 92.5 to 96.5% of the series |
+| Sizes and concentrations of quantum dots | 390 simulated spectra with noise, for 13 of the curves, with the answers worked out separately in Python | Sizes are within 0.4%, and concentrations within 1.1%. This checks the sums and the reading of the band, not the published curves themselves |
+| Förster distances | 120 simulated pairs, integrated with SciPy, with the constant worked out from Avogadro's number | All within 0.2% |
 | Relative quantum yield | 84 yields worked out earlier in spreadsheets | 72 match when the spreadsheets' formula is used. In the other 12, a number couldn't be traced to its file |
 | Lifetimes, tail fits | 12 fits by HORIBA's DAS6 software of real decays, over the same range | 17 of 18 lifetimes agree within 1.3%. The other differs by 10%, where this program's fit is slightly closer to the data |
 | Lifetimes, two or three with an instrument response or from the tail | 7 full DAS6 reports | In 5, all 14 lifetimes agree within their error bars. The settings of the other 2 couldn't be matched |
@@ -214,6 +225,11 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - Bands are fitted against energy, except in infrared and Raman spectra, where they are fitted against wavenumber.
 - What you do under "Prepare the data" holds for the trace in every panel. To show it both ways, copy the trace first.
 - Smoothing makes narrow bands lower and wider. Fit and measure the readings as recorded where you can, and smooth only for the eye.
+- Sizing curves hold for bare dots of one material. A shell, an alloy, charge or strong coupling between dots moves the band. A paper should say which curve was used: for CdSe that absorbs at 550 nm, they give 3.0 to 3.9 nm.
+- The absorption coefficient for CdSe after Jasieniak and co-workers was taken from a program that quotes the paper, because the paper itself couldn't be opened. A note says so where it is used. The other curves and coefficients were read in the papers, except the size curve of the same paper, which three later works quote alike.
+- For quenching, correct for the light that the quencher absorbs itself. A straight Stern–Volmer plot doesn't tell whether quenching happens on contact or in a complex; lifetimes do.
+- The Förster distance takes 2/3 for the orientation factor, which holds for dyes that turn freely. In dots the donor isn't a point, so distances near the dot's own radius are only a guide.
+- Tables with fewer than 12 rows are usually read as tables of points and not as spectra. Correct it in the list if that's wrong.
 - The peak list and the Tauc range are suggestions. Look at the plot and choose for yourself.
 - A quantum yield needs both emission spectra measured with the same excitation wavelength, slits and detector settings, and corrected for the detector's response. Quantaplot can't tell whether they were.
 - For lifetimes, open the raw counts. Normalised decays can be fitted, but their error bars mean nothing.

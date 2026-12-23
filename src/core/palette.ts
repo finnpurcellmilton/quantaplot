@@ -7,6 +7,10 @@ export const DISTINCT = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", 
 
 export const DASHES = ["", "4 2", "1.2 1.6"];
 
+/** Lines that the user can choose, as lengths of dashes and gaps in line widths. */
+export const LINES = { solid: "", dashed: "4 2", dotted: "1.2 1.6", dashdot: "5 1.8 1.2 1.8" } as const;
+export type LineName = keyof typeof LINES;
+
 export function slot(i: number): { color: string; dash: string } {
   return { color: DISTINCT[i % DISTINCT.length], dash: DASHES[Math.floor(i / DISTINCT.length) % DASHES.length] };
 }
@@ -14,8 +18,38 @@ export function slot(i: number): { color: string; dash: string } {
 /** One hue from light to dark, for a series with an order: growth time, dose, temperature. */
 const RAMP = ["#84b9f3", "#6aabf1", "#519ced", "#338ced", "#257de0", "#2370cd", "#1b64be", "#1757ac", "#0f4a96", "#0e3d7e"];
 
-export function ordered(i: number, n: number): string {
-  return RAMP[n <= 1 ? 4 : Math.round((i * (RAMP.length - 1)) / (n - 1))];
+/** Others, with every colour dark enough to be seen on white. */
+const RAMPS = {
+  heat: ["#1d4fae", "#3a7bd5", "#6f86b8", "#9a7f93", "#c9784f", "#d9542b", "#a8201a"],
+  viridis: ["#440154", "#472d7b", "#3b528b", "#2c728e", "#21918c", "#28ae80", "#5ec962"],
+  grey: ["#111111", "#a6a6a6"],
+};
+export type RampName = "blue" | keyof typeof RAMPS;
+export const rampOf = (name: string): RampName => (Object.hasOwn(RAMPS, name) ? (name as RampName) : "blue");
+
+export function ordered(i: number, n: number, ramp: RampName = "blue"): string {
+  if (ramp === "blue") return RAMP[n <= 1 ? 4 : Math.round((i * (RAMP.length - 1)) / (n - 1))];
+  const stops = RAMPS[ramp];
+  const at = (n <= 1 ? 0 : i / (n - 1)) * (stops.length - 1);
+  const k = Math.min(Math.floor(at), stops.length - 2);
+  const part = (c: string, j: number) => parseInt(c.slice(j, j + 2), 16);
+  return `#${[1, 3, 5].map((j) => Math.round(part(stops[k], j) + (at - k) * (part(stops[k + 1], j) - part(stops[k], j))).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** How bright a colour is, from 0 for black to 1 for white, as the rules for legible web pages count it. */
+export function brightness(color: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** The colour itself where it can be read as text on white, and otherwise a darker one of the same hue. */
+export function legible(color: string): string {
+  let [c, share] = [color, 1];
+  while (1.05 / (brightness(c) + 0.05) < 4.5 && share > 0.05) {
+    share -= 0.04;
+    c = `#${[1, 3, 5].map((i) => Math.round(parseInt(color.slice(i, i + 2), 16) * share).toString(16).padStart(2, "0")).join("")}`;
+  }
+  return c;
 }
 
 /** Approximate screen colour of monochromatic light (after D. Bruton's piecewise fit). */

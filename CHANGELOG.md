@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.14.0 (23 December 2026)
+
+Finishing a figure: axes, notes, insets and undo.
+
+- Two vertical axes, for traces that measure different things. They can take the colours of their traces.
+- Type where the vertical axis starts and ends, or hold Shift and drag to zoom to a box.
+- A second scale along the top (eV, nm, μm, cm⁻¹ or the spacing d), a break in the horizontal axis, your own step between the numbers, three frames, and grid lines.
+- Text, arrows, shaded parts and lines on the figure, which can be dragged or typed into place. Buttons for Greek letters and other symbols.
+- Insets: a small plot or micrograph inside another one.
+- Each trace can have its own line, width, points and tinted area, and its place in the order. Three more sets of colours.
+- Undo and redo, with Ctrl+Z and Ctrl+Y.
+- "Use this look again" keeps the look of a figure for the next one, or takes it from saved work.
+- Column widths of ACS, Nature, Elsevier and Wiley journals, and TIFF files.
+- The caption says what each axis is for, what was left out of the axis, and what an inset shows.
+- Long titles stay on the paper in small figures.
+
 ## 0.13.0 (23 December 2026)
 
 Maps and 3D plots of excitation and emission.

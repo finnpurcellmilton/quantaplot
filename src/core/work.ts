@@ -4,7 +4,10 @@ import { ReadError, type Kind, type Radiation, type Recorded, type XUnit } from 
 import { KIND_NAME } from "./labels";
 import { tidyPrep, type Member, type Prep } from "./prepare";
 import type { Points } from "./process";
-import type { Trace } from "./trace";
+import type { NoteKind, Spot } from "./notes";
+import type { Inset } from "./panels";
+import { LINES } from "./palette";
+import type { Trace, TraceStyle } from "./trace";
 import type { Picture } from "./microscopy";
 import { pictureOf, type PackedPicture } from "./pack";
 import { piecesFrom, type Pieces } from "./pieces";
@@ -26,6 +29,23 @@ export interface StoredStructure {
   at: Record<string, [number, number]>;
 }
 
+/** Something that the user wrote or drew on a plot. */
+export interface StoredNote {
+  /** The kind of plot it stands on. */
+  on: string;
+  kind: NoteKind;
+  text: string;
+  color?: string;
+  /** Size of the letters, in percent of the figure's own. */
+  size: number;
+  heads: "end" | "both" | "none";
+  dashed: boolean;
+  /** The unit of `x`, and how the traces were scaled when `y` was set. */
+  unit: XUnit;
+  scale?: string;
+  at: Spot[];
+}
+
 /** The settings of one plot. */
 export interface Plot {
   /** By the name of their control. */
@@ -37,8 +57,15 @@ export interface Plot {
     normalise: string;
     normaliseChosen: boolean;
     /** Settings of the ordinary figure, while a tool's own plot is in its place. */
-    aside?: { unit: XUnit; range?: [number, number]; log: boolean; xlabel: string; ylabel: string; marks?: string };
+    aside?: { unit: XUnit; range?: [number, number]; log: boolean; xlabel: string; ylabel: string; marks?: string; xstep?: string; ystep?: string };
+    /** The part of a vertical axis that was chosen, by how the traces were scaled then. */
+    heights?: Record<string, [number, number]>;
+    /** Ids of the traces that are measured on the right. */
+    right?: number[];
+    /** The part of the horizontal axis that is left out. */
+    gap?: { unit: XUnit; part: [number, number] };
   };
+  notes?: StoredNote[];
   structures: StoredStructure[];
   /** Read back by the tools that wrote it. */
   measure?: unknown;
@@ -49,7 +76,7 @@ export interface Work extends Plot {
   traces: Trace[];
   pictures: Picture[];
   /** The panels of the figure, if it has several. The settings above are then those of the one that was on screen. */
-  panels?: (Plot & { wide: boolean; visible: number[] })[];
+  panels?: (Plot & { wide: boolean; visible: number[]; inset?: Inset })[];
   /** Which one that was, and whether all were shown together. */
   active?: number;
   whole?: boolean;
@@ -98,7 +125,7 @@ export function readWork(source: string): StoredWork {
     pictures: (Array.isArray(raw.pictures) ? raw.pictures.filter(isObject) : []).map(pictureOf),
     ...plotFrom(raw),
     ...(panels.length > 1 && {
-      panels: panels.map((p) => ({ ...plotFrom(p), wide: p.wide === true, visible: (Array.isArray(p.visible) ? p.visible : []).filter((v) => Number.isInteger(v)) })),
+      panels: panels.map((p) => ({ ...plotFrom(p), wide: p.wide === true, ...(isObject(p.inset) && { inset: insetFrom(p.inset) }), visible: (Array.isArray(p.visible) ? p.visible : []).filter((v) => Number.isInteger(v)) })),
       active: Number.isInteger(raw.active) ? (raw.active as number) : 0,
       whole: raw.whole === true,
     }),
@@ -119,8 +146,12 @@ function plotFrom(raw: Record<string, unknown>): Plot {
       range: pairFrom(view.range),
       normalise: text(view.normalise, "none"),
       normaliseChosen: view.normaliseChosen === true,
-      aside: aside && { unit: unitFrom(aside.unit), range: pairFrom(aside.range), log: aside.log === true, xlabel: text(aside.xlabel), ylabel: text(aside.ylabel), ...(text(aside.marks) && { marks: text(aside.marks) }) },
+      aside: aside && { unit: unitFrom(aside.unit), range: pairFrom(aside.range), log: aside.log === true, xlabel: text(aside.xlabel), ylabel: text(aside.ylabel), ...(text(aside.marks) && { marks: text(aside.marks) }), ...(text(aside.xstep) && { xstep: text(aside.xstep) }), ...(text(aside.ystep) && { ystep: text(aside.ystep) }) },
+      ...(isObject(view.heights) && { heights: Object.fromEntries(Object.entries(view.heights).flatMap(([k, v]) => { const p = pairFrom(v); return p ? [[k, p]] : []; })) }),
+      ...(Array.isArray(view.right) && { right: view.right.filter((v): v is number => Number.isInteger(v)) }),
+      ...(isObject(view.gap) && pairFrom(view.gap.part) && { gap: { unit: unitFrom(view.gap.unit), part: pairFrom(view.gap.part)! } }),
     },
+    ...(Array.isArray(raw.notes) && { notes: raw.notes.filter(isObject).flatMap(noteFrom) }),
     structures: (Array.isArray(raw.structures) ? raw.structures : []).filter(isObject).map((s) => ({
       name: text(s.name),
       named: s.named === true,
@@ -133,6 +164,28 @@ function plotFrom(raw: Record<string, unknown>): Plot {
   };
 }
 
+const shares = (v: unknown): [number, number] | undefined => (Array.isArray(v) && v.length === 2 && v.every((s) => typeof s === "number" && s >= -0.5 && s <= 1.5) ? [v[0], v[1]] : undefined);
+const between = (v: unknown, lo: number, hi: number, other: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(Math.max(v, lo), hi) : other);
+
+function insetFrom(i: Record<string, unknown>): Inset {
+  const at = shares(i.at);
+  return { size: between(i.size, 0.15, 0.9, 0.42), ...(at && { at }), ...(typeof i.ratio === "number" && { ratio: between(i.ratio, 0.2, 3, 0.76) }) };
+}
+
+const NOTES: Record<NoteKind, number> = { text: 1, arrow: 2, part: 2, upright: 1, level: 1 };
+
+/** A note, or nothing where it doesn't say where it stands. */
+function noteFrom(n: Record<string, unknown>): StoredNote[] {
+  const kind = text(n.kind) as NoteKind;
+  const at = (Array.isArray(n.at) ? n.at : []).filter(isObject).flatMap((s): Spot[] => {
+    const [x, y, share] = [finite(s.x), finite(s.y), finite(s.share)];
+    return x === undefined || (y === undefined && share === undefined) ? [] : [{ x, ...(y !== undefined && { y }), ...(share !== undefined && { share }) }];
+  });
+  if (!Object.hasOwn(NOTES, kind) || at.length !== NOTES[kind]) return [];
+  const heads = (["end", "both", "none"] as const).find((h) => h === n.heads) ?? "end";
+  return [{ on: text(n.on), kind, text: text(n.text), ...(hex(n.color) && { color: hex(n.color) }), size: between(n.size, 30, 400, 100), heads, dashed: n.dashed === true, unit: unitFrom(n.unit), ...(text(n.scale) && { scale: text(n.scale) }), at }];
+}
+
 /** Two columns of numbers, or null when they can't be a trace. */
 function pointsFrom(v: Record<string, unknown>): Points | null {
   const numbers = (a: unknown) => (Array.isArray(a) ? Float64Array.from(a, (n) => (typeof n === "number" ? n : NaN)) : new Float64Array());
@@ -141,6 +194,21 @@ function pointsFrom(v: Record<string, unknown>): Points | null {
 }
 
 const finite = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+const hex = (v: unknown): string | undefined => (/^#[\da-f]{6}$/i.test(text(v)) ? text(v) : undefined);
+
+/** How the user wanted a trace drawn, as far as that can be read. */
+function styleFrom(s: Record<string, unknown>): TraceStyle | undefined {
+  const width = finite(s.width);
+  const out: TraceStyle = {
+    ...(Object.hasOwn(LINES, text(s.line)) && { line: s.line as TraceStyle["line"] }),
+    ...(width !== undefined && width >= 0.1 && width <= 20 && { width }),
+    ...(["line", "points", "both"].includes(text(s.marks)) && { marks: s.marks as TraceStyle["marks"] }),
+    ...(Number.isInteger(s.shape) && (s.shape as number) >= 0 && (s.shape as number) < 4 && { shape: s.shape as number }),
+    ...(s.hollow === true && { hollow: true }),
+    ...(s.shade === true && { shade: true }),
+  };
+  return Object.keys(out).length ? out : undefined;
+}
 const kindFrom = (v: unknown): Kind => (Object.hasOwn(KIND_NAME, text(v)) ? (v as Kind) : "other");
 
 /** How a trace was prepared. A step that can't be read is left out. */
@@ -191,7 +259,8 @@ function traceFrom(t: Record<string, unknown>, i: number): Trace {
     scan: text(t.scan) || undefined,
     warnings: Array.isArray(t.warnings) ? t.warnings.filter((w) => typeof w === "string") : [],
     slot: Number.isInteger(t.slot) && (t.slot as number) >= 0 ? (t.slot as number) : undefined,
-    color: /^#[\da-f]{6}$/i.test(text(t.color)) ? text(t.color) : undefined,
+    color: hex(t.color),
+    ...(isObject(t.style) && styleFrom(t.style) && { style: styleFrom(t.style) }),
   };
 }
 

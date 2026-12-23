@@ -46,6 +46,16 @@ export interface Shown {
   flat?: boolean;
   /** Traces were moved apart. */
   stacked?: boolean;
+  /** The traces that are measured on the axis on the right. */
+  right?: Trace[];
+  /** The part of the horizontal axis that is left out. */
+  gone?: [number, number];
+  /** How many shaded parts have no name. */
+  shaded?: number;
+  /** Drawn small inside the panel before it. */
+  inset?: boolean;
+  /** The part of the horizontal axis that is shown, if it isn't all. */
+  part?: [number, number];
 }
 
 /** Details that no file holds, typed by the user. */
@@ -90,10 +100,29 @@ export function caption(shown: Shown | Shown[]): string {
   if (!Array.isArray(shown)) return describe(shown).join(" ");
   const panels = shown.filter((s) => s.traces.length || s.own);
   if (panels.length === 1) return caption(panels[0]);
-  const said = panels.map(describe);
+  let around = 0;
+  const said = panels.map((s, i) => {
+    if (!s.inset || !i) return describe(panels[(around = i)]);
+    return insetIn(panels[around], s);
+  });
+  const lone = panels.filter((s, i) => !s.inset || !i).length === 1;
   // what is true of several panels is said once, at the end
   const last = unique(said.flat().filter(isExcitation));
-  return [...said.map((s, i) => `(${panels[i].letter ?? i + 1}) ${s.filter((q) => !isExcitation(q)).join(" ")}`), ...last].join(" ");
+  return [...said.map((s, i) => `${lone || (panels[i].inset && i) ? "" : `(${panels[i].letter ?? i + 1}) `}${s.filter((q) => !isExcitation(q)).join(" ")}`), ...last].join(" ");
+}
+
+const decimals = (v: number) => String(Number(v.toPrecision(4))).replace("-", "\u2212");
+/** "from 400 to 450 nm" */
+const fromTo = ([a, b]: [number, number], unit: XUnit) => `from ${decimals(unit === "cm-1" ? b : a)} to ${decimals(unit === "cm-1" ? a : b)}${UNIT[unit] ? `${unit === "2theta" ? "" : " "}${UNIT[unit]}` : ""}`;
+
+/** An inset often shows a part of the plot around it, and then only the part has to be said. */
+function insetIn(around: Shown, s: Shown): string[] {
+  const own = describe(s);
+  const same = !s.own && !around.own && s.part && s.traces.every((t) => around.traces.includes(t));
+  if (!same) return [`Inset: ${/^[A-Z][a-z]/.test(own[0] ?? "") ? own[0].charAt(0).toLowerCase() + own[0].slice(1) : (own[0] ?? "")}`, ...own.slice(1)];
+  const some = s.traces.length < around.traces.length;
+  const before = describe(around);
+  return [`The inset shows ${some ? list(s.traces.map((t) => t.name)) : "the part"} ${fromTo(s.part!, s.unit)}.`, ...own.slice(1).filter((q) => !before.includes(q))];
 }
 
 const isExcitation = (sentence: string) => /^(Emission was excited|Excitation was) at [^,]* nm\.$/.test(sentence);
@@ -127,11 +156,18 @@ function describe(s: Shown): string[] {
     else if (s.normalise === "area") out.push(`${each} divided by its area in the range shown.`);
     else if (s.normalise === "at" && s.at !== undefined) out.push(`${each} scaled to 1 at ${s.at} ${UNIT[s.unit] ?? ""}`.trim() + ".");
     if (s.stacked) out.push("The traces are moved apart for clarity.");
+    if (s.right?.length) {
+      const [there, here] = [s.right, s.traces.filter((t) => !s.right!.includes(t))].map((l) => unique(l.map((t) => KIND[t.kind])));
+      const apart = there.every((k) => k && !here.includes(k));
+      out.push(`The axis on the right is for ${apart ? `the ${list(there)}` : list(s.right.map((t) => t.name))}.`);
+    }
+    if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
   }
   if (!simulated && !s.together && (has("emission") || has("decay"))) out.push(`${has("emission") ? "Emission was excited" : "Excitation was"} at ${wavelengthOf(s.traces.filter((t) => t.kind === (has("emission") ? "emission" : "decay")), GAPS.excitation)} nm.`);
   if (s.powder?.references.length) out.push(`The bars below mark the lines of ${list(s.powder.references.map((r) => `${r.name} (${r.source})`))}.`);
   if (s.labelled && !s.own) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
   if (s.strip) out.push(`The coloured bar shows the ${s.unit === "nm" ? "wavelengths" : "energies"} of visible light.`);
+  if (s.shaded) out.push(s.shaded > 1 ? "The shaded parts mark [what they mark]." : "The shaded part marks [what it marks].");
   if (s.structures.length) {
     const names = s.structures.map((n) => n || "[name of the structure]");
     out.push(names.length === 1 ? `The structure is ${names[0]}.` : `The structures are ${list(names)}.`);
@@ -266,12 +302,14 @@ function treated(s: Shown): Sentence[] {
 /** The same for every panel. What was done in only some of them says which. */
 function treatments(shown: Shown[]): Sentence[] {
   const panels = shown.filter((s) => s.traces.length);
+  const lone = shown.filter((s, i) => !s.inset || !i).length === 1;
+  const name = (s: Shown, i: number) => (s.inset ? `the inset${lone ? "" : ` of (${s.letter ?? i + 1})`}` : lone ? "the main plot" : `(${s.letter ?? i + 1})`);
   const out = new Map<string, { sentence: Sentence; of: string[] }>();
   panels.forEach((s, i) => {
     for (const sentence of treated(s)) {
       const had = out.get(sentence.text);
-      if (had) had.of.push(`(${s.letter ?? i + 1})`);
-      else out.set(sentence.text, { sentence, of: [`(${s.letter ?? i + 1})`] });
+      if (had) had.of.push(name(s, i));
+      else out.set(sentence.text, { sentence, of: [name(s, i)] });
     }
   });
   return [...out.values()].map(({ sentence, of }) => (of.length === panels.length ? sentence : { ...sentence, text: `In ${list(of)}, ${sentence.text.charAt(0).toLowerCase()}${sentence.text.slice(1)}` }));

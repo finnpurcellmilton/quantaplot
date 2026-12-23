@@ -1470,8 +1470,259 @@ async function maps() {
   await page.screenshot({ path: join(pictures, "phone-map.png"), fullPage: true });
 }
 
+/** The look of the figure: two axes, notes, insets, styles, and undo. */
+async function styling() {
+  let page = await open();
+  const settled = (ms = 150) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  /** Long enough for a change to become a step that can be undone. */
+  const step = () => settled(500);
+  const give = (name, data) => page.setInputFiles("#file", { name, mimeType: "", buffer: Buffer.from(data) });
+  const figure = () => page.locator("#figure svg").innerHTML();
+  const words = async () => (await figure()).replace(/<title>.*?<\/title>/, "").replace(/<tspan[^>]*>|<\/tspan>/g, "");
+  const caption = async () => (await page.locator("#writeup .text").first().innerText()).replace(/\s+/g, " ");
+  const drag = async (box, [x0, y0], [x1, y1], shift = false) => {
+    const b = await page.locator(box).boundingBox();
+    const at = (x, y) => [b.x + x * b.width, b.y + y * b.height];
+    if (shift) await page.keyboard.down("Shift");
+    await page.mouse.move(...at(x0, y0));
+    await page.mouse.down();
+    await page.mouse.move(...at((x0 + x1) / 2, (y0 + y1) / 2));
+    await page.mouse.move(...at(x1, y1));
+    await page.mouse.up();
+    if (shift) await page.keyboard.up("Shift");
+    await settled();
+  };
+  const top = () => page.evaluate(() => scrollTo(0, 0));
+  const nm = Array.from({ length: 201 }, (_, i) => 400 + 2 * i);
+  const table = csvOf({ "Wavelength (nm)": nm, "Absorbance": nm.map((x) => (0.8 * bell(x, 520, 25) + 0.5 * bell(x, 420, 40)).toFixed(5)), "PL intensity": nm.map((x) => (52000 * bell(x, 590, 18)).toFixed(1)) });
+  await give("made up.csv", table);
+  await page.waitForSelector("#two-axes:not([hidden])");
+  await step();
+  await page.click("#undo");
+  await page.waitForSelector("#empty:not([hidden])");
+  await page.click("#redo");
+  await page.waitForSelector("#two-axes:not([hidden])");
+  check("opening a file can be undone", (await page.locator("#list li").count()) === 2);
+  check("traces that measure different things are offered an axis each", (await page.inputValue("#norm")) === "max" && (await words()).includes("Normalised intensity"));
+  await page.click("#two-axes");
+  await settled();
+  check("each axis has its title and its own numbers", (await words()).includes(">Absorbance<") && (await words()).includes(">PL intensity (a.u.)<") && (await page.inputValue("#norm")) === "none");
+  await page.click("#writeup > summary");
+  await settled();
+  check("the caption says which axis is for what", (await caption()).includes("The axis on the right is for the emission."), await caption());
+  await top();
+  await step();
+
+  // parts of the axes
+  await page.fill("#y1", "2");
+  await page.press("#y1", "Tab");
+  await page.fill("#r1", "100000");
+  await page.press("#r1", "Tab");
+  check("a vertical axis runs as far as was typed", (await words()).includes(">2.0<") && (await page.inputValue("#y0")) === "0" && (await page.getAttribute("#y1", "placeholder")) === "2");
+  await drag("#paper", [0.4, 0.3], [0.7, 0.7], true);
+  const box = await page.evaluate(() => ["x0", "x1", "y0", "y1", "r0", "r1"].map((id) => Number(document.getElementById(id).value)));
+  check("Shift and dragging zooms in on a box, on both axes", box[1] - box[0] < 250 && box[2] > 0.2 && box[3] < 1.6 && Math.abs(box[2] / 2 - box[4] / 1e5) < 0.01 && Math.abs(box[3] / 2 - box[5] / 1e5) < 0.01, box.join(" "));
+  await page.dblclick("#paper", { position: { x: 300, y: 200 } });
+  check("a double click shows everything again", (await page.inputValue("#x0")) === "" && (await page.inputValue("#y1")) === "" && (await page.inputValue("#r1")) === "");
+  await step();
+
+  // the details of the axes
+  await page.click("#settings summary");
+  await page.selectOption("#above", "eV");
+  check("a second scale goes along the top", (await words()).includes(">Photon energy (eV)<"));
+  await page.locator("#unit button", { hasText: "eV" }).click();
+  check("it takes over the unit that the axis had", (await page.inputValue("#above")) === "nm" && (await words()).includes(">Wavelength (nm)<"));
+  await page.locator("#unit button", { hasText: "nm" }).click();
+  await page.fill("#xstep", "50");
+  check("numbers stand where they are wanted", /text-anchor="middle">450</.test(await figure()) && /text-anchor="middle">750</.test(await figure()));
+  await page.fill("#xstep", "");
+  await page.fill("#g0", "680");
+  await page.press("#g0", "Tab");
+  check("half of a gap waits for the other half", (await page.inputValue("#g0")) === "680" && !(await caption()).includes("left out"));
+  await page.fill("#g1", "760");
+  await page.press("#g1", "Tab");
+  check("a part of the axis can be left out", !/>7[05]0</.test(await words()) && (await caption()).includes("The part from 680 to 760 nm is left out."), await caption());
+  await page.fill("#g0", "");
+  await page.fill("#g1", "");
+  await page.press("#g1", "Tab");
+  await page.selectOption("#above", "");
+  await page.locator("#rlabel").fill("Counts ");
+  await page.locator('#symbols button[aria-label="lambda"]').click();
+  await page.locator('#symbols button[aria-label="Subscript"]').click();
+  await page.keyboard.type("em");
+  check("symbols go where one was typing", (await page.inputValue("#rlabel")) === "Counts \u03bb_{em}" && (await words()).includes("Counts \u03bbem"));
+  await page.fill("#rlabel", "");
+  await page.selectOption("#frame", "axes");
+  await page.check("#grid");
+  await step();
+
+  // how the traces are drawn
+  await page.locator("#list [data-look]").nth(1).click();
+  const look = page.locator(".look");
+  await look.locator("select").first().selectOption("dotted");
+  await look.locator("input[type=number]").fill("2.5");
+  await look.getByText("Tint the area").click();
+  check("a trace has a line of its own", /stroke-width="2\.5" stroke-dasharray/.test(await figure()) && (await figure()).includes("fill-opacity"));
+  await look.locator('[aria-label^="Move"][aria-label$="up"]').click();
+  check("traces change places in the list and the key", (await page.locator("#list .name").first().inputValue()) === "made up (PL intensity)" && (await words()).indexOf(">made up (PL intensity)") < (await words()).indexOf(">made up (Absorbance)"));
+  await look.getByText("Left axis").click();
+  check("a trace moves to the other axis", (await page.locator("#two-axes").innerText()) === "Give them an axis each");
+  await page.click("#two-axes");
+  await page.selectOption("#colors", "heat");
+  await page.selectOption("#colors", "distinct");
+  await step();
+
+  // notes
+  const kind = (k) => page.locator("#note-kinds button", { hasText: k }).click();
+  await kind("Arrow");
+  await page.keyboard.type("PL at 590 nm");
+  await kind("Shaded part");
+  check("a shaded part without a name is explained in the caption", (await caption()).includes("The shaded part marks [what it marks]."));
+  await kind("Upright line");
+  await page.keyboard.type("laser");
+  await page.locator("#note-list li").last().locator("input[type=number]").fill("480");
+  await page.keyboard.press("Tab");
+  await kind("Text");
+  await page.keyboard.type("dots_{2}");
+  check("notes are drawn on the figure", (await words()).includes("PL at 590 nm") && (await words()).includes(">laser<") && (await words()).includes("dots2"));
+  await top();
+  await settled();
+  const grip = page.locator(".grip.words");
+  const before = await grip.boundingBox();
+  await page.mouse.move(before.x + before.width / 2, before.y + before.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(before.x - 50, before.y + 60, { steps: 4 });
+  await page.mouse.up();
+  await grip.focus();
+  await page.keyboard.press("Shift+ArrowRight");
+  await settled();
+  const after = await grip.boundingBox();
+  check("a note is dragged and moved with the keys", after.x < before.x - 20 && after.y > before.y + 40, `${after.x - before.x} ${after.y - before.y}`);
+  const pointed = await figure();
+  await page.locator("#unit button", { hasText: "eV" }).click();
+  await page.locator("#unit button", { hasText: "nm" }).click();
+  await page.selectOption("#norm", "max");
+  await page.selectOption("#norm", "none");
+  const back = await grip.boundingBox();
+  check("notes stay with the data in another unit", Math.abs(back.x - after.x) < 2 && Math.abs(back.y - after.y) < 2 && (await figure()) === pointed, `${back.x - after.x} ${back.y - after.y}`);
+  await page.screenshot({ path: join(pictures, "styling.png"), fullPage: true });
+  await step();
+  const styled = await figure();
+  await page.locator(".grip.words").focus();
+  await page.keyboard.press("Delete");
+  check("Delete removes a note", !(await words()).includes("dots2"));
+  await step();
+  await page.keyboard.press("Control+z");
+  await settled(400);
+  check("Ctrl+Z brings it back", (await figure()) === styled);
+  await page.keyboard.press("Control+y");
+  await settled(400);
+  check("Ctrl+Y takes it away again", !(await words()).includes("dots2"));
+  await page.click("#undo");
+  await settled(400);
+  check("so do the buttons", (await figure()) === styled && !(await page.locator("#redo").isDisabled()));
+
+  // insets
+  await page.click("#add-inset");
+  await settled();
+  check("an inset starts as a small copy, without the notes", (await page.locator("#hint").innerText()).startsWith("This is the inset") && !(await words()).includes("laser"));
+  await page.fill("#g0", "440");
+  await page.press("#g0", "Tab");
+  await page.fill("#g1", "480");
+  await page.press("#g1", "Tab");
+  check("an inset has an axis of its own", (await page.inputValue("#g0")) === "440" && (await page.inputValue("#g1")) === "480" && (await caption()).includes("440 to 480 nm is left out"));
+  await page.fill("#g0", "");
+  await page.fill("#g1", "");
+  await page.press("#g1", "Tab");
+  await top();
+  await drag("#paper", [0.45, 0.5], [0.75, 0.5]);
+  await page.locator("#panels .segments button", { hasText: "Whole figure" }).click();
+  await settled();
+  const part = await caption();
+  check("the caption says what it shows", /The inset shows the part from \d+(\.\d+)? to \d+(\.\d+)? nm\./.test(part), part);
+  await page.mouse.move(5, 5);
+  const inset = page.locator(".grip.inset");
+  const was = await inset.boundingBox();
+  await inset.focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("-");
+  // without a place of its own it may have gone to a better one
+  const mid = await inset.boundingBox();
+  await drag(".grip.inset", [0.5, 0.5], [0.2, 0.8]);
+  const now = await inset.boundingBox();
+  check("it is made smaller and dragged to another place", mid.width < was.width && now.width === mid.width && now.x < mid.x - 50, JSON.stringify([was, mid, now]));
+  await page.screenshot({ path: join(pictures, "inset.png"), fullPage: true });
+  await page.locator('#panel-list input[type=checkbox]').last().uncheck();
+  check("it can stand beside the plot instead", (await caption()).startsWith("(a)") && (await page.locator(".grip.inset").count()) === 0);
+  await page.locator('#panel-list input[type=checkbox]').last().check();
+  check("and go back inside", (await page.locator(".grip.inset").count()) === 1);
+  const all = await figure();
+
+  // saving
+  const save = async (id) => {
+    const [d] = await Promise.all([page.waitForEvent("download"), page.click(id)]);
+    return readFileSync(await d.path());
+  };
+  const tiffFile = await save("#tiff");
+  const tag = (n) => {
+    for (let i = 0; i < tiffFile.readUInt16LE(8); i++) if (tiffFile.readUInt16LE(10 + 12 * i) === n) return tiffFile.readUInt32LE(18 + 12 * i);
+  };
+  check("a TIFF has the size of the figure at 600 dpi", tiffFile.toString("latin1", 0, 2) === "II" && tag(256) === Math.round((8.3 / 2.54) * 600) && tiffFile.length > 20000, `${tag(256)} x ${tag(257)}, ${tiffFile.length} bytes`);
+  const csv = (await save("#csv")).toString("utf8");
+  check("the table names the inset and both axes", csv.includes("inset: made up (Absorbance)") && csv.split("\r\n")[1].includes("PL intensity (a.u.)") && csv.split("\r\n")[1].includes("Absorbance"), csv.split("\r\n").slice(0, 2).join(" / "));
+  const work = await save("#work");
+  await page.click("#looks > summary");
+  await page.fill("#looks input[type=text]", "Thesis");
+  await page.keyboard.press("Enter");
+  check("a look is kept", (await page.locator("#looks li").innerText()).includes("Thesis"));
+  await page.reload();
+  await give("work.quantaplot", work);
+  await page.waitForSelector(".grip.inset");
+  await settled();
+  check("saved work comes back as it was", (await figure()) === all);
+  await page.locator("#panels .segments button").nth(1).click();
+  check("with its notes and axes", (await words()).includes("laser") && (await words()).includes("PL intensity (a.u.)") && (await page.locator("#note-list li").count()) === 4);
+
+  // the same look for other data
+  await page.reload();
+  await give("other.csv", csvOf({ "Wavelength (nm)": nm, "PL intensity": nm.map((x) => (100 * bell(x, 640, 20)).toFixed(2)), "PL intensity 2": nm.map((x) => (90 * bell(x, 660, 20)).toFixed(2)) }));
+  await page.waitForSelector("#figure svg");
+  await page.click("#looks > summary");
+  await page.click('#looks button[aria-label="Use the look Thesis"]');
+  check("a look is used for other data", (await page.inputValue("#frame")) === "axes" && (await page.isChecked("#grid")) && /stroke-width="2\.5" stroke-dasharray/.test(await figure()));
+  await page.click('#looks button[aria-label="Remove the look Thesis"]');
+  check("and is removed", (await page.locator("#looks li").count()) === 0);
+  await page.selectOption("#size", "8.9");
+  check("letters fit what a journal asks for", (await page.inputValue("#font")) === "7");
+
+  // a micrograph inside a plot, and a plot of a tool with the spectrum inside it
+  page = await open();
+  await page.click("#example");
+  await page.locator("#tabs button", { hasText: "Micrographs" }).click();
+  await page.click("#add-inset");
+  await settled(300);
+  await page.locator("#panels .segments button", { hasText: "Whole figure" }).click();
+  await settled(300);
+  check("a micrograph has another one inside it", /Scale bar, 20 nm\. Inset: .*Scale bar, 2 nm\./.test(await page.evaluate(() => document.querySelector("#writeup").open = true).then(caption)), await caption());
+  await page.click("#clear");
+  await page.click("#example");
+  await press(page)("Band gap");
+  await page.click("#add-inset");
+  await settled(300);
+  check("a band gap plot has its spectrum inside it", (await words()).includes("Wavelength (nm)"));
+  await page.locator("#panels .segments button", { hasText: "Main plot" }).click();
+  await settled(300);
+  check("and stays as it was", (await words()).includes("Photon energy (eV)"));
+
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator("#list [data-look]").first().click();
+  for (const s of await page.locator("#settings summary").all()) await s.click();
+  check("all of this fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: join(pictures, "phone-styling.png"), fullPage: true });
+}
+
 try {
-  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps };
+  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps, styling };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   await Promise.all(some.map((name) => lanes[name]()));
   check("nothing is loaded from other sites", outside.length === 0, outside.join(" "));

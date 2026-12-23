@@ -1,7 +1,9 @@
 import type { XUnit } from "./types";
-import { logTicks, ticks } from "./ticks";
+import { atLeastTwo, CLOSE, logTicks, stepped, uneven } from "./ticks";
+import { valueAt } from "./process";
 import { convertX, isPhoton } from "./units";
-import { wavelengthColor } from "./palette";
+import { legible, wavelengthColor } from "./palette";
+import { layNotes, type FigureNote, type NotePlace } from "./notes";
 import { esc, FONT, INK, markup, number, plain, r2, textWidth, tickText } from "./ink";
 import { drawBar, drawMap, drawSpots, measureBar, type MapLayer } from "./map";
 import { drawScene, type Scene } from "./scene";
@@ -28,7 +30,24 @@ export interface Series {
   spread?: Float64Array;
   /** What each point is, for reading it off. */
   names?: string[];
+  /** Measured on the vertical axis on the right. */
+  right?: boolean;
+  /** Width of the line in points, where it isn't that of the others. */
+  width?: number;
+  /** Circle, square, triangle or diamond. Left out, each series gets another one. */
+  shape?: number;
+  /** Points are rings and not filled. */
+  hollow?: boolean;
+  /** The area under the line is tinted. */
+  shade?: boolean;
+  /** Written after the name in the key, however much that is shortened. */
+  suffix?: string;
+  /** Where error bars end, for a series that was moved to the scale of the other axis. */
+  reach?: { low: Float64Array; high: Float64Array };
 }
+
+/** How the frame is drawn: closed with its marks outside or inside, or the axes alone. */
+export type FrameStyle = "box" | "inside" | "axes";
 
 /** A short name written on a curve, such as the position of a peak. */
 export interface FigureLabel {
@@ -102,6 +121,21 @@ export interface FigureOptions {
   scene?: Scene;
   /** What the figure shows, for those who can't see it. Left out, the axes and traces say it. */
   title?: string;
+  /** The vertical axis on the right, for the series that say so. It counts once other series are on the left. */
+  right?: { label: string; range?: [number, number]; /** Write both axes in the colours of their traces, if each has one. */ tint?: boolean };
+  /** A second scale along the top, in another unit of the same axis or as the spacing d. */
+  above?: { unit: XUnit | "d" | "um"; label: string; /** Of the X-rays, in \u00c5. */ wavelength?: number };
+  /** A part of the horizontal axis that is left out. */
+  gap?: [number, number];
+  /** The steps between numbers, where the user chose them. */
+  xStep?: number;
+  yStep?: number;
+  frame?: FrameStyle;
+  grid?: boolean;
+  /** Text, arrows and the like that the user put on it. */
+  notes?: FigureNote[];
+  /** The least space over the plot, in points, so that the frames of panels line up. */
+  insetTop?: number;
 }
 
 /** The lines of one crystal. */
@@ -125,12 +159,22 @@ export interface Geometry {
   toX(px: number): number;
   px(x: number): number;
   py(y: number): number;
+  /** The value on the vertical axis, on the left, at a place on the paper. */
+  toY?(p: number): number;
   /** Where each drawing went. */
   drawings: Box[];
   /** Upright labels that there was no space for. */
   omitted: string[];
   /** Drawn in three dimensions, so a place on the paper isn't one on the axes. */
   solid?: boolean;
+  /** What the axis on the right runs over, where there is one. */
+  yRight?: [number, number];
+  /** Where each note went. */
+  notes?: NotePlace[];
+  /** A key or a bar of colours takes up the space on the right. */
+  beside?: boolean;
+  /** The part of the horizontal axis that was left out. */
+  gone?: [number, number];
 }
 
 export interface Box {
@@ -201,30 +245,58 @@ export function wrap(body: string, o: Pick<FigureOptions, "widthCm" | "heightCm"
   ].join("");
 }
 
+/** The only colour of these, if they have one. */
+const oneColor = (list: Series[]): string | null => (list.length && list.every((s) => s.color === list[0].color) ? list[0].color : null);
+
 /** `room` and `low` are the shares of the height kept clear above and below the data for the key and labels. */
-function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn {
-  /** The same with columns as zigzags that fill them, for finding space. */
-  const solid = series.map((s) => (s.columns ? filled(s, s.columns) : s));
+function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
+  const two = o.right !== undefined && given.some((s) => s.right) && given.some((s) => !s.right);
+  const tints = two && o.right!.tint ? [oneColor(given.filter((s) => !s.right)), oneColor(given.filter((s) => s.right))] : [null, null];
+  const tinted = tints[0] !== null && tints[1] !== null && tints[0] !== tints[1];
+  /** The vertical axes only make space for the key or for labels while nobody has set them. */
+  const fixed = o.yRange !== undefined || (two && o.right!.range !== undefined);
+  let series = given;
   const W = o.widthCm * PT_PER_CM;
   const H = o.heightCm * PT_PER_CM;
   const f = o.fontPt;
   const small = f * 0.92;
 
-  let xRange = o.xRange ?? extent(series, "x") ?? [0, 1];
+  let xRange = o.xRange ?? extent(given, "x") ?? [0, 1];
   // points stand clear of the frame, where a line would run into it
-  if (!o.xRange && series.some((s) => s.marks)) xRange = [xRange[0] - (xRange[1] - xRange[0]) * 0.045, xRange[1] + (xRange[1] - xRange[0]) * 0.045];
+  if (!o.xRange && given.some((s) => s.marks)) xRange = [xRange[0] - (xRange[1] - xRange[0]) * 0.045, xRange[1] + (xRange[1] - xRange[0]) * 0.045];
   if (xRange[0] === xRange[1]) xRange = [xRange[0] - 0.5, xRange[1] + 0.5];
-  let yRange = o.yRange ?? autoY(series, xRange, o.yLog, o.yFit, o.yData);
-  if (low > 0) yRange = [yRange[1] - (yRange[1] - yRange[0]) / (1 - low), yRange[1]];
-  if (room > 0) yRange = o.yLog ? [yRange[0], yRange[0] * (yRange[1] / yRange[0]) ** (1 / (1 - room))] : [yRange[0], yRange[0] + (yRange[1] - yRange[0]) / (1 - room)];
-  if (o.yLog && !(yRange[0] > 0)) yRange = [Math.max(yRange[1], 1) / 1e4, Math.max(yRange[1], 1)];
-  if (yRange[0] === yRange[1]) yRange = [yRange[0] - 0.5, yRange[1] + 0.5];
+  const cut = o.gap && o.gap[0] > xRange[0] && o.gap[1] < xRange[1] && o.gap[0] < o.gap[1] ? o.gap : undefined;
+  const gone = (x: number) => cut !== undefined && x > cut[0] && x < cut[1];
+  /** What is left out of the horizontal axis doesn't count for the vertical one. */
+  const seenOf = (list: Series[]) => (cut ? list.map((s) => ({ ...s, y: s.y.map((v, i) => (gone(s.x[i]) ? NaN : v)) })) : list);
+  const roomy = (r: [number, number]): [number, number] => {
+    if (low > 0) r = [r[1] - (r[1] - r[0]) / (1 - low), r[1]];
+    if (room > 0) r = o.yLog ? [r[0], r[0] * (r[1] / r[0]) ** (1 / (1 - room))] : [r[0], r[0] + (r[1] - r[0]) / (1 - room)];
+    if (o.yLog && !(r[0] > 0)) r = [Math.max(r[1], 1) / 1e4, Math.max(r[1], 1)];
+    return r[0] === r[1] ? [r[0] - 0.5, r[1] + 0.5] : r;
+  };
+  const yRange = roomy(o.yRange ?? autoY(seenOf(two ? given.filter((s) => !s.right) : given), xRange, o.yLog, o.yFit, o.yData));
+  const yRight = two ? roomy(o.right!.range ?? autoY(seenOf(given.filter((s) => s.right)), xRange, o.yLog)) : undefined;
+  /** The value on the left axis at the height of one on the right axis. From here on, everything is drawn against the left one. */
+  const across = (v: number): number => {
+    const [a, b] = yRight!;
+    if (!o.yLog) return yRange[0] + ((v - a) / (b - a)) * (yRange[1] - yRange[0]);
+    return v > 0 ? yRange[0] * (yRange[1] / yRange[0]) ** (Math.log(v / a) / Math.log(b / a)) : NaN;
+  };
+  if (two) series = given.map((s) => (s.right ? { ...s, y: s.y.map(across), reach: s.spread && { low: s.y.map((v, i) => across(v - s.spread![i])), high: s.y.map((v, i) => across(v + s.spread![i])) }, ...(!tinted && { suffix: " (right)" }) } : s));
+  /** Lines end at both sides of the part that is left out. */
+  const lines = cut ? series.map((s) => split(s, cut)) : series;
+  /** The same with columns as zigzags that fill them, for finding space. */
+  const solid = lines.map((s) => (s.columns ? filled(s, s.columns) : s));
 
   const tick = f * 0.45;
   const gap = f * 0.35;
-  const top = f * (o.letter ? 1.9 : 0.8);
+  const style = o.frame ?? "box";
+  /** How far the marks reach out of the frame. */
+  const reach = style === "inside" ? 0 : tick;
+  const top = Math.max(f * (o.letter ? 1.9 : 0.8), o.above ? f * 0.3 + (o.above.label ? f * 1.4 : 0) + small + gap + reach : 0, o.insetTop ?? 0);
   /** Where the horizontal axis is; the same as the bottom of the plot unless residuals come between. */
-  const base = H - (tick + gap + small + (o.xLabel ? gap * 1.2 + f * 1.15 : 0) + f * 0.3);
+  const base = H - (reach + gap + small + (o.xLabel ? gap * 1.2 + f * 1.15 : 0) + f * 0.3);
   const under = o.residuals ? Math.max(f * 3, (base - top) * 0.2) : 0;
   const rows = o.references ?? [];
   const row = rows.length ? Math.min(f * 2, ((base - top) * 0.42) / rows.length) : 0;
@@ -232,19 +304,30 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
   const shelf = base - under - (under ? f * 0.6 : 0);
   const bottom = shelf - row * rows.length;
 
-  const yt = o.yLog ? { ...logTicks(yRange[0], yRange[1]), decimals: 0, step: 1 } : ticks(yRange[0], yRange[1], Math.max(2, (bottom - top) / (f * 3.2)), series.some((s) => s.columns));
+  const upTo = (r: [number, number], step?: number) => (o.yLog ? { ...logTicks(r[0], r[1]), decimals: 0, step: 1 } : (step !== undefined && stepped(r[0], r[1], step)) || atLeastTwo(r[0], r[1], Math.max(2, (bottom - top) / (f * 3.2)), (t) => ((bottom - top) * t.step) / (r[1] - r[0]) > small * 1.2, series.some((s) => s.columns)));
+  const yt = upTo(yRange, o.yStep);
+  if (o.yStep !== undefined && ((bottom - top) * (yt.minor[1] - yt.minor[0])) / (yRange[1] - yRange[0]) < CLOSE) yt.minor = [];
   const logText = (v: number) => (v >= 0.01 && v < 1e4 ? String(Number(v.toPrecision(3))) : `10^{${Math.round(Math.log10(v))}}`);
   if (o.yLimits) for (const k of ["major", "minor"] as const) yt[k] = yt[k].filter((v) => v >= o.yLimits![0] && v <= o.yLimits![1]);
   if (o.yBare) yt.major = yt.minor = [];
   const yText = yt.major.map((v) => (o.yLog ? logText(v) : tickText(v, yt.decimals, yt.step)));
   const yWidth = Math.max(0, ...yText.map(textWidth)) * small;
-  const left = Math.max(f * 0.4 + (o.yLabel ? f * 1.5 : 0) + yWidth + gap + tick, o.insetLeft ?? 0);
+  const left = Math.max(f * 0.4 + (o.yLabel ? f * 1.5 : 0) + yWidth + gap + reach, o.insetLeft ?? 0);
+  const rt = yRight ? upTo(yRight) : null;
+  const rText = rt ? rt.major.map((v) => (o.yLog ? logText(v) : tickText(v, rt.decimals, rt.step))) : [];
+  /** What the axis on the right takes up beside the plot. */
+  const side = rt ? reach + gap + Math.max(0, ...rText.map(textWidth)) * small + (o.right!.label ? f * 1.5 : 0) + f * 0.4 : 0;
   const named = series.filter((s) => !s.unnamed);
   const key = (named.length > 1 || named[0]?.columns) && o.legend !== "none" ? measureKey(named, small, W * 0.42) : null;
   const bar = o.map?.bar ? measureBar(o.map, bottom - top, f, small) : null;
-  let right = W - Math.max(f * (bar ? 0.4 : 1.1) + (key && o.legend === "out" ? key.width + f * 0.3 : 0) + (bar?.width ?? 0), o.insetRight ?? 0);
+  let right = W - Math.max(Math.max(side, f * (bar ? 0.4 : 1.1)) + (key && o.legend === "out" ? key.width + f * 0.3 : 0) + (bar?.width ?? 0), o.insetRight ?? 0);
 
-  const xt = ticks(xRange[0], xRange[1], Math.max(2, (right - left) / (f * 4)));
+  /** The mark where the axis is broken, and how much of the axis is left. */
+  const hole = cut ? f * 0.7 : 0;
+  const spans = xRange[1] - xRange[0] - (cut ? cut[1] - cut[0] : 0);
+  const xt = (o.xStep !== undefined && stepped(xRange[0], xRange[1], o.xStep)) || atLeastTwo(xRange[0], xRange[1], (Math.max(2, (right - left) / (f * 4)) * (xRange[1] - xRange[0])) / spans, (t) => ((right - left) * t.step) / spans > small * (0.5 + Math.max(...t.major.map((v) => textWidth(tickText(v, t.decimals, t.step))))));
+  if (o.xStep !== undefined && ((right - left) * (xt.minor[1] - xt.minor[0])) / spans < CLOSE) xt.minor = [];
+  if (cut) for (const k of ["major", "minor"] as const) xt[k] = xt[k].filter((v) => !(v >= cut[0] && v <= cut[1]));
   // a long number at the end of the axis needs more room than the usual margin
   const end = xt.major[o.xReverse ? 0 : xt.major.length - 1];
   if (end !== undefined && o.legend !== "out" && !bar) {
@@ -254,18 +337,43 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
   }
 
   const px = (x: number) => {
+    if (cut) {
+      const k = (right - left - hole) / spans;
+      const p = x <= cut[0] ? (x - xRange[0]) * k : x >= cut[1] ? right - left - (xRange[1] - x) * k : (cut[0] - xRange[0]) * k + (hole * (x - cut[0])) / (cut[1] - cut[0]);
+      return o.xReverse ? right - p : left + p;
+    }
     const t = (x - xRange[0]) / (xRange[1] - xRange[0]);
     return left + (o.xReverse ? 1 - t : t) * (right - left);
   };
   const toX = (p: number) => {
+    if (cut) {
+      const k = (right - left - hole) / spans;
+      const q = o.xReverse ? right - p : p - left;
+      const first = (cut[0] - xRange[0]) * k;
+      return q <= first ? xRange[0] + q / k : q >= first + hole ? xRange[1] - (right - left - q) / k : cut[0] + ((q - first) / hole) * (cut[1] - cut[0]);
+    }
     const t = (p - left) / (right - left);
     return xRange[0] + (o.xReverse ? 1 - t : t) * (xRange[1] - xRange[0]);
   };
+  /** The parts of the plot from side to side, left and right of a break. */
+  const parts: [number, number][] = cut ? (() => { const [a, b] = [px(cut[0]), px(cut[1])].sort((p, q) => p - q); return [[left, a], [b, right]]; })() : [[left, right]];
   const ly = o.yLog ? Math.log10 : (v: number) => v;
   const [y0, y1] = [ly(yRange[0]), ly(yRange[1])];
   const py = (y: number) => bottom - ((ly(y) - y0) / (y1 - y0)) * (bottom - top);
 
-  const labels = o.labels ?? [];
+  const toY = (p: number) => {
+    const v = y0 + ((bottom - p) / (bottom - top)) * (y1 - y0);
+    return o.yLog ? 10 ** v : v;
+  };
+
+  const labels = (o.labels ?? []).filter((l) => !gone(l.x)).map((l) => (two && l.of !== undefined && given[l.of]?.right ? { ...l, y: across(l.y) } : l));
+  /** The key, where its corner is known. */
+  const keyBox = (): Box[] => {
+    if (!key || o.legend === "auto" || o.legend === "out") return [];
+    const [x, y] = spot(o.legend as Corner, key, { left, right, top, bottom, small });
+    return [{ x, y, width: key.width, height: key.height }];
+  };
+  const noted = layNotes(o.notes ?? [], { left, right, top, bottom, px, py, gone }, o.linePt, keyBox());
   /** Labels stay with the values worth showing, however far noise runs beyond them. */
   const seen = (y: number) => py(o.yData && !o.yLog ? Math.min(Math.max(y, o.yData[0]), o.yData[1]) : y);
   const omitted: string[] = [];
@@ -275,28 +383,45 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
     ...placeUpright(labels.filter((l) => l.upright && l.below), series, small, { left, right }, xRange, px, seen, omitted),
   ];
   const over = top + small * 0.3 - Math.min(Infinity, ...tags.map((t) => t.y));
-  if (over > 0.01 && !o.yRange && room < 0.5) return draw(series, o, 1 - (1 - room) * (1 - (over * 1.05) / (bottom - top)), low);
+  if (over > 0.01 && !fixed && room < 0.5) return draw(given, o, 1 - (1 - room) * (1 - (over * 1.05) / (bottom - top)), low);
   const past = Math.max(-Infinity, ...tags.map((t) => t.y + t.height)) - (bottom - small * 0.3);
-  if (past > 0.01 && !o.yRange && !o.yLog && low < 0.5) return draw(series, o, room, 1 - (1 - low) * (1 - (past * 1.05) / (bottom - top)));
+  if (past > 0.01 && !fixed && !o.yLog && low < 0.5) return draw(given, o, room, 1 - (1 - low) * (1 - (past * 1.05) / (bottom - top)));
 
   const blocks = (o.drawings ?? []).map((d) => ({ ...d, width: Math.max(d.width, d.name ? textWidth(d.name) * small : 0), height: d.height + (d.name ? small * 1.35 : 0) }));
   const inside = (v: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : Math.min(Math.max(v, lo), hi));
   const placed = blocks.map(({ at, width, height }): Box | null => at ? { width, height, x: inside(left + at[0] * (right - left) - width / 2, left, right - width), y: inside(top + at[1] * (bottom - top) - height / 2, top, bottom - height) } : null);
 
+  const written = takenBy(o.notes ?? [], noted.map((n) => n.place));
+  const crossing = noted.flatMap(({ place: { ends, hidden } }, i): Box[] => {
+    const { kind } = o.notes![i];
+    return hidden ? [] : kind === "upright" ? [{ x: ends[0][0], y: top, width: 0, height: bottom - top }] : kind === "level" ? [{ x: left, y: ends[0][1], width: right - left, height: 0 }] : [];
+  });
   if (key && o.legend === "auto") {
     // A key must not hide data. Use a clear corner, or make room above, or go outside.
-    const taken = [...tags, ...placed.filter((b) => b !== null)];
-    const corners = (["tr", "tl", "br", "bl"] as const).map((c) => ({ c, hits: covered(solid, key, spot(c, key, { left, right, top, bottom, small }), px, py, taken) }));
-    const clear = corners.find((k) => k.hits === 0);
-    if (clear) return draw(series, { ...o, legend: clear.c }, room, low);
+    const taken = [...tags, ...written, ...placed.filter((b) => b !== null)];
+    const corners = (["tr", "tl", "br", "bl"] as const).map((c) => {
+      const at = spot(c, key, { left, right, top, bottom, small });
+      return { c, hits: covered(solid, key, at, px, py, taken), crossed: covered([], key, at, px, py, crossing) };
+    });
+    // a line of the user's own can cross the key where every other corner has data in it
+    const clear = corners.find((k) => !k.hits && !k.crossed) ?? corners.find((k) => !k.hits);
+    if (clear) return draw(given, { ...o, legend: clear.c }, room, low);
     const share = (key.height + small * (tags.length ? 2.4 : 1.2)) / (bottom - top);
-    if (!o.yRange && !o.yLog && share <= 0.35) return draw(series, { ...o, legend: "tr" }, 1 - (1 - room) * (1 - share), low);
-    return draw(series, { ...o, legend: "out" }, room, low);
+    if (!fixed && !o.yLog && share <= 0.35) {
+      for (const [corner, more] of [["tr", share], ["tl", share], ["tr", 1.8 * share], ["tl", 1.8 * share]] as const) {
+        if (more > 0.5) break;
+        const grown = draw(given, { ...o, legend: corner }, 1 - (1 - room) * (1 - more), low);
+        // the space over the data can have a note in it
+        const g = grown.geometry;
+        if (!covered([], key, spot(corner, key, { ...g, small }), px, py, takenBy(o.notes ?? [], g.notes ?? []))) return grown;
+      }
+    }
+    return draw(given, { ...o, legend: "out" }, room, low);
   }
 
-  const keyAt = key && (o.legend === "out" ? ([right + f * 0.7, top] as [number, number]) : spot(o.legend as Corner, key, { left, right, top, bottom, small }));
+  const keyAt = key && (o.legend === "out" ? ([right + side + f * 0.7, top] as [number, number]) : spot(o.legend as Corner, key, { left, right, top, bottom, small }));
   if (placed.includes(null)) {
-    const taken: Box[] = [...tags, ...placed.filter((b) => b !== null)];
+    const taken: Box[] = [...tags, ...written, ...placed.filter((b) => b !== null)];
     if (key && keyAt) taken.push({ x: keyAt[0], y: keyAt[1], width: key.width, height: key.height });
     const area = { left, right, top, bottom: bottom - (o.strip ? f * 0.42 : 0) };
     const busy = crowding(solid, area, px, py);
@@ -304,7 +429,7 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
       if (placed[i]) continue;
       const free = roomiest(b, area, busy, taken, small);
       const share = (b.height + small * 1.4) / (bottom - top);
-      if (free.hits && !o.yRange && !o.yLog && room + share <= 0.62) return draw(series, o, 1 - (1 - room) * (1 - share), low);
+      if (free.hits && !fixed && !o.yLog && room + share <= 0.62) return draw(given, o, 1 - (1 - room) * (1 - share), low);
       placed[i] = free;
       taken.push(free);
     }
@@ -313,7 +438,7 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
 
   const out: string[] = [];
   const id = o.id ?? "";
-  out.push(`<defs><clipPath id="${id}plot"><rect x="${r2(left)}" y="${r2(top)}" width="${r2(right - left)}" height="${r2(bottom - top)}"/></clipPath>${under ? `<clipPath id="${id}under"><rect x="${r2(left)}" y="${r2(base - under)}" width="${r2(right - left)}" height="${r2(under)}"/></clipPath>` : ""}`);
+  out.push(`<defs><clipPath id="${id}plot">${parts.map(([a, b]) => `<rect x="${r2(a)}" y="${r2(top)}" width="${r2(b - a)}" height="${r2(bottom - top)}"/>`).join("")}</clipPath>${under ? `<clipPath id="${id}under"><rect x="${r2(left)}" y="${r2(base - under)}" width="${r2(right - left)}" height="${r2(under)}"/></clipPath>` : ""}`);
 
   // the strip of visible colours
   let strip = "";
@@ -336,17 +461,19 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
   }
   out.push(`</defs>`, strip);
   if (o.map) out.push(`<g clip-path="url(#${id}plot)">${drawMap(o.map, px, py, small)}</g>`);
+  if (o.grid && !o.map) out.push(`<path d="${xt.major.map((v) => `M${r2(px(v))} ${r2(top)}V${r2(bottom)}`).join("")}${yt.major.flatMap((v) => parts.map(([a, b]) => `M${r2(a)} ${r2(py(v))}H${r2(b)}`)).join("")}" stroke="#dfe3e8" stroke-width="0.5" fill="none"/>`);
+  if (noted.some((n) => n.under)) out.push(`<g clip-path="url(#${id}plot)">${noted.map((n) => n.under).join("")}</g>`);
 
   // zero line, only when the data go through zero
   if (!o.yLog && yRange[0] < 0 && yRange[1] > 0 && yRange[0] < -0.08 * yRange[1]) {
-    out.push(`<path d="M${r2(left)} ${r2(py(0))}H${r2(right)}" stroke="#b5b5b5" stroke-width="0.5" fill="none"/>`);
+    out.push(`<path d="${parts.map(([a, b]) => `M${r2(a)} ${r2(py(0))}H${r2(b)}`).join("")}" stroke="#b5b5b5" stroke-width="0.5" fill="none"/>`);
   }
 
   // traces
   out.push(`<g clip-path="url(#${id}plot)" fill="none" stroke-linejoin="round" stroke-linecap="round">`);
   const pad = (xRange[1] - xRange[0]) * 0.02;
   // areas lie under the lines
-  for (const s of [...series.filter((q) => q.fill), ...series.filter((q) => !q.fill)]) {
+  for (const s of [...lines.filter((q) => q.fill), ...lines.filter((q) => !q.fill)]) {
     if (s.marks === "points") continue;
     if (s.columns) {
       const d = Array.from(s.x, (x, i) => (s.y[i] > 0 ? `M${r2(px(x))} ${r2(bottom)}V${r2(py(s.y[i]))}H${r2(px(x + s.columns!))}V${r2(bottom)}Z` : "")).join("");
@@ -368,11 +495,13 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
       d += `${pen ? "L" : "M"}${r2(px(x))} ${r2(cy)}`;
       pen = true;
     }
-    if (d && s.fill && !o.yLog) {
-      const zero = r2(Math.min(py(0), bottom));
+    const thick = s.width ?? o.linePt;
+    if (d && (s.fill || s.shade) && !o.yLog) {
+      const zero = r2(Math.min(Math.max(py(s.right && two ? across(0) : (s.shift ?? 0)), top), bottom));
       const down = d.replace(/M([-\d.]+) ([-\d.]+)([^M]*)/g, (_, x: string, y: string, rest: string) => `M${x} ${zero}L${x} ${y}${rest}L${/([-\d.]+) [-\d.]+$/.exec(rest || `${x} ${y}`)![1]} ${zero}Z`);
-      out.push(`<path d="${down}" fill="${esc(s.color)}" fill-opacity="0.3" stroke="none"/>`);
-    } else if (d) out.push(`<path d="${d}" stroke="${esc(s.color)}" stroke-width="${o.linePt}"${dashes(s.dash, o.linePt)}/>`);
+      out.push(`<path d="${down}" fill="${esc(s.color)}" fill-opacity="${s.fill ? 0.3 : 0.18}" stroke="none"/>`);
+    }
+    if (d && (!s.fill || o.yLog)) out.push(`<path d="${d}" stroke="${esc(s.color)}" stroke-width="${thick}"${dashes(s.dash, thick)}/>`);
   }
   out.push(`</g>`);
   if (o.map?.spots.length) out.push(drawSpots(o.map.spots.filter((s) => s.x >= xRange[0] && s.x <= xRange[1] && s.y >= yRange[0] && s.y <= yRange[1]).map((s) => ({ ...s, x: px(s.x), y: py(s.y) })), small, { left, right, top, bottom }));
@@ -386,18 +515,20 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
     for (let i = 0; i < s.x.length; i++) {
       if (o.yLog && s.y[i] <= 0) continue;
       const [x, y] = [px(s.x[i]), py(s.y[i])];
-      if (!inView(x, y)) continue;
+      if (!inView(x, y) || gone(s.x[i])) continue;
       const by = s.spread?.[i] ?? 0;
       if (by > 0) {
-        const low = o.yLog && s.y[i] - by <= 0 ? bottom : Math.min(py(s.y[i] - by), bottom);
-        const high = Math.max(py(s.y[i] + by), top);
+        const [least, most] = s.reach ? [s.reach.low[i], s.reach.high[i]] : [s.y[i] - by, s.y[i] + by];
+        const low = o.yLog && !(least > 0) ? bottom : Math.min(py(least), bottom);
+        const high = Math.max(py(most), top);
         bars += `M${r2(x)} ${r2(low)}V${r2(high)}M${r2(x - size)} ${r2(high)}h${r2(2 * size)}M${r2(x - size)} ${r2(low)}h${r2(2 * size)}`;
       }
-      d += markPath(k, x, y, size);
+      d += markPath(s.shape ?? k, x, y, size);
     }
     if (bars) out.push(`<path d="${bars}" stroke="${esc(s.color)}" stroke-width="${r2(Math.max(0.5, o.linePt * 0.75))}" fill="none"/>`);
-    if (d) out.push(`<path d="${d}" fill="${esc(s.color)}" stroke="#ffffff" stroke-width="${r2(size * 0.18)}"/>`);
+    if (d) out.push(s.hollow ? `<path d="${d}" fill="#ffffff" stroke="${esc(s.color)}" stroke-width="${r2(size * 0.32)}"/>` : `<path d="${d}" fill="${esc(s.color)}" stroke="#ffffff" stroke-width="${r2(size * 0.18)}"/>`);
   });
+  out.push(...noted.flatMap((n) => n.between ?? []));
   if (tags.length) out.push(`<g font-size="${r2(small)}" text-anchor="middle">`, ...tags.map(leadOf), ...tags.map((t) => writeTag(t, small)), `</g>`);
 
   for (const [i, d] of (o.drawings ?? []).entries()) {
@@ -406,30 +537,102 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
     out.push(`<g class="drawing" transform="translate(${r2(b.x)} ${r2(b.y)})"><g transform="translate(${r2((b.width - d.width) / 2)} 0)">${d.svg}</g>${name}</g>`);
   }
 
+  if (noted.some((n) => n.over)) out.push(...noted.map((n) => n.over));
+
   // frame and ticks
   const lw = Math.max(0.5, f / 12);
+  /** Marks go out of the frame, or into it. */
+  const way = style === "inside" ? -1 : 1;
+  const [inkL, inkR] = tinted ? [legible(tints[0]!), legible(tints[1]!)] : [INK, INK];
   let marks = "";
-  for (const v of xt.major) marks += `M${r2(px(v))} ${r2(base)}v${r2(tick)}`;
-  for (const v of xt.minor) marks += `M${r2(px(v))} ${r2(base)}v${r2(tick * 0.55)}`;
-  for (const v of yt.major) marks += `M${r2(left)} ${r2(py(v))}h${r2(-tick)}`;
-  for (const v of yt.minor) marks += `M${r2(left)} ${r2(py(v))}h${r2(-tick * 0.55)}`;
+  let marksL = "";
+  let marksR = "";
+  for (const v of xt.major) marks += `M${r2(px(v))} ${r2(base)}v${r2(way * tick)}`;
+  for (const v of xt.minor) marks += `M${r2(px(v))} ${r2(base)}v${r2(way * tick * 0.55)}`;
+  for (const v of yt.major) marksL += `M${r2(left)} ${r2(py(v))}h${r2(-way * tick)}`;
+  for (const v of yt.minor) marksL += `M${r2(left)} ${r2(py(v))}h${r2(-way * tick * 0.55)}`;
+  const onRight = (v: number) => py(across(v));
+  if (rt) {
+    for (const v of rt.major) marksR += `M${r2(right)} ${r2(onRight(v))}h${r2(way * tick)}`;
+    for (const v of rt.minor) marksR += `M${r2(right)} ${r2(onRight(v))}h${r2(way * tick * 0.55)}`;
+  }
+
+  // the scale along the top
+  let above: ReturnType<typeof uneven>["major"] = [];
+  if (o.above) {
+    const { unit, wavelength } = o.above;
+    const spacing = unit === "d";
+    const [own, by]: [XUnit, number] = unit === "um" ? ["nm", 1000] : unit === "d" ? ["q", 1] : [unit, 1];
+    const back = (v: number) => convertX(spacing ? (2 * Math.PI) / v : v * by, own, o.xUnit, wavelength);
+    const there = (x: number) => (spacing ? (2 * Math.PI) / convertX(x, o.xUnit, own, wavelength) : convertX(x, o.xUnit, own, wavelength) / by);
+    const ends = xRange.map((x) => there(Math.max(x, (xRange[1] - xRange[0]) * 1e-3))).sort((a, b) => a - b);
+    const stands = (v: number) => (gone(back(v)) ? NaN : px(back(v)));
+    const inside = (at: number) => at >= left - 0.01 && at <= right + 0.01;
+    const { major, minor } = uneven(ends[0], ends[1], stands, (text) => textWidth(text) * small + small * 0.9);
+    above = major.filter((t) => inside(t.at));
+    for (const t of above) marks += `M${r2(t.at)} ${r2(top)}v${r2(-way * tick)}`;
+    for (const at of minor.filter(inside)) marks += `M${r2(at)} ${r2(top)}v${r2(-way * tick * 0.55)}`;
+  }
+  // marks on the sides without numbers, as many journals of physics have them
+  if (style === "inside") {
+    if (!o.above) for (const v of [...xt.major, ...xt.minor]) marks += `M${r2(px(v))} ${r2(top)}v${r2(xt.major.includes(v) ? tick : tick * 0.55)}`;
+    if (!rt) for (const v of [...yt.major, ...yt.minor]) marks += `M${r2(right)} ${r2(py(v))}h${r2(-(yt.major.includes(v) ? tick : tick * 0.55))}`;
+  }
+  const line = (d: string, color = INK) => (d ? `<path d="${d}" fill="none" stroke="${color}" stroke-width="${r2(lw)}"${style === "axes" ? ` stroke-linecap="square"` : ""}/>` : "");
+  if (style === "box" && !cut && !tinted) out.push(line(`M${r2(left)} ${r2(top)}H${r2(right)}V${r2(bottom)}H${r2(left)}Z${marks}${marksL}${marksR}`));
+  else {
+    const flat = (y: number) => parts.map(([a, b]) => `M${r2(a)} ${r2(y)}H${r2(b)}`).join("");
+    const slant = (y: number) => (cut ? [parts[0][1], parts[1][0]].map((x) => `M${r2(x - f * 0.18)} ${r2(y + f * 0.4)}L${r2(x + f * 0.18)} ${r2(y - f * 0.4)}`).join("") : "");
+    const closed = style !== "axes";
+    out.push(
+      line(`${flat(bottom)}${slant(bottom)}${closed || o.above ? `${flat(top)}${slant(top)}` : ""}${marks}`),
+      line(`M${r2(left)} ${r2(top)}V${r2(bottom)}${marksL}`, inkL),
+      line(closed || rt ? `M${r2(right)} ${r2(top)}V${r2(bottom)}${marksR}` : "", inkR),
+    );
+  }
+  /** Numbers that would run into the one before are left out. Those that the program chooses never do. */
+  const apart = (at: number[], half: number[]) => {
+    let last = -Infinity;
+    return at.map((_, i) => i).sort((i, j) => at[i] - at[j]).filter((i) => at[i] - half[i] >= last && ((last = at[i] + half[i]), true));
+  };
+  const xText = xt.major.map((v) => tickText(v, xt.decimals, xt.step));
+  const xShown = o.xStep !== undefined || cut ? new Set(apart(xt.major.map(px), xText.map((t) => (textWidth(t) * small) / 2 + small * 0.12))) : null;
+  const yShown = o.yStep !== undefined ? new Set(apart(yt.major.map(py), yText.map(() => small * 0.5))) : null;
+  const ink = (color: string) => (color === INK ? "" : ` fill="${color}"`);
   out.push(
-    `<path d="M${r2(left)} ${r2(top)}H${r2(right)}V${r2(bottom)}H${r2(left)}Z${marks}" fill="none" stroke="${INK}" stroke-width="${r2(lw)}"/>`,
     `<g font-size="${r2(small)}">`,
-    ...xt.major.map((v) => `<text x="${r2(px(v))}" y="${r2(base + tick + gap + small * 0.76)}" text-anchor="middle">${markup(tickText(v, xt.decimals, xt.step), small)}</text>`),
-    ...yt.major.map((v, i) => `<text x="${r2(left - tick - gap)}" y="${r2(py(v) + small * 0.35)}" text-anchor="end">${markup(yText[i], small)}</text>`),
+    ...xt.major.map((v, i) => (xShown && !xShown.has(i) ? "" : `<text x="${r2(px(v))}" y="${r2(base + reach + gap + small * 0.76)}" text-anchor="middle">${markup(xText[i], small)}</text>`)),
+    ...yt.major.map((v, i) => (yShown && !yShown.has(i) ? "" : `<text x="${r2(left - reach - gap)}" y="${r2(py(v) + small * 0.35)}" text-anchor="end"${ink(inkL)}>${markup(yText[i], small)}</text>`)),
+    ...(rt ? rt.major.map((v, i) => `<text x="${r2(right + reach + gap)}" y="${r2(onRight(v) + small * 0.35)}"${ink(inkR)}>${markup(rText[i], small)}</text>`) : []),
+    ...above.map((t) => `<text x="${r2(t.at)}" y="${r2(top - reach - gap)}" text-anchor="middle">${markup(t.text, small)}</text>`),
     `</g>`,
   );
-  if (o.xLabel) out.push(`<text x="${r2((left + right) / 2)}" y="${r2(H - f * 0.55)}" text-anchor="middle" font-size="${f}">${markup(o.xLabel, f)}</text>`);
-  if (o.yLabel) out.push(`<text transform="translate(${r2(f * 1.25)} ${r2((top + bottom) / 2)}) rotate(-90)" text-anchor="middle" font-size="${f}">${markup(o.yLabel, f)}</text>`);
+  /** The size of the title of an axis and where its middle is: that of the axis, or as near to it as fits on the paper. */
+  const fitted = (label: string, middle: number, long: number) => {
+    const size = Math.min(f, Math.max(f * 0.65, (long - f * 0.4) / textWidth(label)));
+    const half = (textWidth(label) * size) / 2 + f * 0.2;
+    return { size, at: inside(middle, half, long - half) };
+  };
+  const upwards = (label: string, x: number, color: string) => {
+    const { size, at } = fitted(label, (top + bottom) / 2, H);
+    return `<text transform="translate(${r2(x)} ${r2(at)}) rotate(-90)" text-anchor="middle" font-size="${r2(size)}"${ink(color)}>${markup(label, size)}</text>`;
+  };
+  const along = (label: string, y: number) => {
+    const { size, at } = fitted(label, (left + right) / 2, W);
+    return `<text x="${r2(at)}" y="${r2(y)}" text-anchor="middle" font-size="${r2(size)}">${markup(label, size)}</text>`;
+  };
+  if (o.xLabel) out.push(along(o.xLabel, H - f * 0.55));
+  if (o.above?.label) out.push(along(o.above.label, top - reach - gap - small - f * 0.35));
+  if (o.yLabel) out.push(upwards(o.yLabel, f * 1.25, inkL));
+  if (rt && o.right!.label) out.push(upwards(o.right!.label, right + side - f * 0.55, inkR));
 
-  rows.forEach((r, i) => out.push(referenceRow(r, { left, right, top: bottom + i * row, bottom: bottom + (i + 1) * row, small: Math.min(small, row * 0.62), lw, linePt: o.linePt }, xRange, px)));
-  if (o.residuals) out.push(residualStrip(o.residuals, series[0]?.color ?? INK, { left, right, top: base - under, bottom: base, f, small, tick, gap, lw, linePt: o.linePt, id }, xRange, px));
+  rows.forEach((r, i) => out.push(referenceRow(cut ? { ...r, lines: r.lines.filter((l) => !gone(l.x)) } : r, { left, right, top: bottom + i * row, bottom: bottom + (i + 1) * row, small: Math.min(small, row * 0.62), lw, linePt: o.linePt }, xRange, px)));
+  if (o.residuals) out.push(residualStrip(o.residuals, series[0]?.color ?? INK, { left, right, top: base - under, bottom: base, f, small, tick: reach, gap, lw, linePt: o.linePt, id }, xRange, px));
 
   if (key && keyAt) out.push(drawKey(named, key, ...keyAt, small, o, (s) => marked.indexOf(s)));
   if (o.map && bar) out.push(drawBar(o.map, bar, right, top, bottom, f, small));
   if (o.letter) out.push(`<text x="${r2(f * 0.4)}" y="${r2(f * 1.15)}" font-size="${r2(f * 1.15)}" font-weight="bold">${esc(o.letter)}</text>`);
-  return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, drawings, omitted } };
+  return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, toY, drawings, omitted, notes: noted.map((n) => n.place), ...(yRight && { yRight }), ...(cut && { gone: cut }), ...((bar || (key && o.legend === "out")) && { beside: true }) } };
 }
 
 /** Half the width of a point, smaller where there are many. */
@@ -452,6 +655,20 @@ function filled(s: Series, width: number): Series {
       y.push(...(k % 2 ? [s.y[i], 0] : [0, s.y[i]]));
     }
   });
+  return { ...s, x: Float64Array.from(x), y: Float64Array.from(y) };
+}
+
+/** The same line without a part of its horizontal axis. It ends where that part begins, and goes on where it ends. */
+function split(s: Series, [a, b]: [number, number]): Series {
+  const [x, y]: number[][] = [[], []];
+  const put = (p: number, q: number) => (x.push(p), y.push(q));
+  const before = s.x.findLastIndex((v) => v <= a);
+  const after = s.x.findIndex((v) => v >= b);
+  for (let i = 0; i <= before; i++) put(s.x[i], s.y[i]);
+  if (s.x[before] < a) put(a, valueAt(s, a));
+  put((a + b) / 2, NaN);
+  if (after >= 0 && s.x[after] > b) put(b, valueAt(s, b));
+  if (after >= 0) for (let i = after; i < s.x.length; i++) put(s.x[i], s.y[i]);
   return { ...s, x: Float64Array.from(x), y: Float64Array.from(y) };
 }
 
@@ -640,15 +857,22 @@ interface Key {
 function measureKey(series: Series[], size: number, most: number): Key {
   const dash = size * 1.7;
   const room = most - dash - size * 0.45;
-  const labels = series.map(({ label }) => {
-    if (textWidth(label) * size <= room) return label;
+  const labels = series.map(({ label, suffix = "" }) => {
+    if (textWidth(label + suffix) * size <= room) return label + suffix;
     let s = plain(label);
-    while (s.length > 1 && textWidth(`${s}\u2026`) * size > room) s = s.slice(0, -1);
-    return `${s.trimEnd()}\u2026`;
+    while (s.length > 1 && textWidth(`${s}\u2026${suffix}`) * size > room) s = s.slice(0, -1);
+    return `${s.trimEnd()}\u2026${suffix}`;
   });
   const line = size * 1.3;
   return { labels, dash, line, width: dash + size * 0.45 + Math.max(...labels.map(textWidth)) * size, height: series.length * line };
 }
+
+/** What notes take up. An arrow is as good as a row of small boxes. */
+const takenBy = (notes: FigureNote[], places: NotePlace[]): Box[] =>
+  places.flatMap(({ ends, box }, i): Box[] => {
+    const [a, b] = notes[i].kind === "arrow" ? ends : [];
+    return [...(box ? [box] : []), ...(b ? [0, 0.2, 0.4, 0.6, 0.8, 1].map((t) => ({ x: a[0] + t * (b[0] - a[0]) - 1, y: a[1] + t * (b[1] - a[1]) - 1, width: 2, height: 2 })) : [])];
+  });
 
 function spot(corner: Corner, key: Key, a: { left: number; right: number; top: number; bottom: number; small: number }): [number, number] {
   const inset = a.small * 0.6;
@@ -728,9 +952,11 @@ function drawKey(series: Series[], key: Key, x: number, y: number, size: number,
   const { linePt } = o;
   const rows = series.map((s, i) => {
     const mid = y + (i + 0.5) * key.line;
-    const point = s.marks ? `<path d="${markPath(kind(s), x + key.dash / 2, mid, markSize(s, o))}" fill="${esc(s.color)}"/>` : "";
+    const point = s.marks ? `<path d="${markPath(s.shape ?? kind(s), x + key.dash / 2, mid, markSize(s, o))}" ${s.hollow ? `fill="#ffffff" stroke="${esc(s.color)}" stroke-width="${r2(markSize(s, o) * 0.32)}"` : `fill="${esc(s.color)}"`}/>` : "";
+    const thick = s.width ?? linePt;
+    const tint = s.shade ? `<rect x="${r2(x)}" y="${r2(mid)}" width="${r2(key.dash)}" height="${r2(size * 0.4)}" fill="${esc(s.color)}" fill-opacity="0.18"/>` : "";
     return (
-      (s.columns || s.fill ? `<rect x="${r2(x)}" y="${r2(mid - size * 0.32)}" width="${r2(key.dash)}" height="${r2(size * 0.64)}" fill="${esc(s.color)}" fill-opacity="0.35" stroke="${esc(s.color)}" stroke-width="${r2(linePt * 0.75)}"/>` : s.marks === "points" ? point : `<path d="M${r2(x)} ${r2(mid)}h${r2(key.dash)}" stroke="${esc(s.color)}" stroke-width="${r2(Math.max(linePt, 1.2))}" fill="none"${dashes(s.dash, linePt)}/>${point}`) +
+      (s.columns || s.fill ? `<rect x="${r2(x)}" y="${r2(mid - size * 0.32)}" width="${r2(key.dash)}" height="${r2(size * 0.64)}" fill="${esc(s.color)}" fill-opacity="0.35" stroke="${esc(s.color)}" stroke-width="${r2(linePt * 0.75)}"/>` : s.marks === "points" ? point : `${tint}<path d="M${r2(x)} ${r2(mid)}h${r2(key.dash)}" stroke="${esc(s.color)}" stroke-width="${r2(Math.max(thick, 1.2))}" fill="none"${dashes(s.dash, thick)}/>${point}`) +
       `<text x="${r2(x + key.dash + size * 0.45)}" y="${r2(mid + size * 0.35)}">${markup(key.labels[i], size)}</text>`
     );
   });

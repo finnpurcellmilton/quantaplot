@@ -29,6 +29,11 @@
         <ul id="pictures" class="items"></ul>
         <ul id="panel-list" class="items"></ul>
         <div id="problems" role="status" aria-live="polite"></div>
+        <div id="notes" hidden>
+          <h2>Notes on the figure</h2>
+          <div id="note-kinds" class="row"></div>
+          <ul id="note-list" class="items"></ul>
+        </div>
         <div id="structures" hidden>
           <h2>Structures</h2>
           <button type="button" id="add-structure">Add a structure</button>
@@ -40,6 +45,10 @@
         <div class="bar">
           <div id="panels" role="group" aria-label="Panels of the figure" hidden></div>
           <div id="tabs" class="segments" role="group" aria-label="Which traces to plot" hidden></div>
+          <div id="steps" role="group" aria-label="Undo and redo" hidden>
+            <button type="button" id="undo" class="quiet" title="Ctrl+Z" disabled>&#x21b6; Undo</button>
+            <button type="button" id="redo" class="quiet" title="Ctrl+Y" disabled>&#x21b7; Redo</button>
+          </div>
         </div>
         <div id="empty">
           <h2>Drop spectra or micrographs here</h2>
@@ -83,6 +92,18 @@
           <label>From <input type="number" id="x0" step="any" /></label>
           <label>To <input type="number" id="x1" step="any" /></label>
         </div>
+        <fieldset id="f-heights" class="one">
+          <legend>Vertical axis</legend>
+          <div class="pair">
+            <label>From <input type="number" id="y0" step="any" /></label>
+            <label>To <input type="number" id="y1" step="any" /></label>
+          </div>
+          <div class="pair" id="l-right">
+            <label>Right, from <input type="number" id="r0" step="any" /></label>
+            <label>To <input type="number" id="r1" step="any" /></label>
+          </div>
+          <button type="button" id="two-axes" hidden>Give them an axis each</button>
+        </fieldset>
 
         <label id="l-norm" class="one">Normalise
           <select id="norm">
@@ -111,6 +132,23 @@
             <option value="12">Column and a half, 12 cm wide</option>
             <option value="17.1">Two columns, 17.1 cm wide</option>
             <option value="24">Slide, 24 cm wide</option>
+            <optgroup label="ACS journals">
+              <option value="8.46">One column, 8.46 cm</option>
+              <option value="17.78">Two columns, 17.78 cm</option>
+            </optgroup>
+            <optgroup label="Nature journals">
+              <option value="8.9">One column, 8.9 cm</option>
+              <option value="18.3">Two columns, 18.3 cm</option>
+            </optgroup>
+            <optgroup label="Elsevier journals">
+              <option value="9">One column, 9 cm</option>
+              <option value="14">Column and a half, 14 cm</option>
+              <option value="19">Two columns, 19 cm</option>
+            </optgroup>
+            <optgroup label="Wiley journals">
+              <option value="8">Smallest, 8 cm</option>
+              <option value="18">Largest, 18 cm</option>
+            </optgroup>
           </select>
         </label>
         <label id="l-columns" hidden>Panels side by side
@@ -156,6 +194,9 @@
           <select id="colors">
             <option value="distinct">Distinct, for different samples</option>
             <option value="ordered">Light to dark, for a series</option>
+            <option value="heat">Blue to red, for a temperature</option>
+            <option value="viridis">Purple to green, for a series</option>
+            <option value="grey">Black and grey, for print</option>
           </select>
         </label>
         <label class="one" id="l-legend">Key
@@ -172,19 +213,50 @@
         <label class="check one" id="l-strip"><input type="checkbox" id="strip" /> Show the visible colours along the axis</label>
 
         <details class="one">
-          <summary>Axis titles</summary>
+          <summary>Titles and details of the axes</summary>
           <label>Horizontal <input type="text" id="xlabel" /></label>
           <label>Vertical <input type="text" id="ylabel" /></label>
-          <p class="small">Write <code>CuInS_{2}</code> for a subscript and <code>cm^{-1}</code> for a superscript. This works in trace names too.</p>
+          <label id="l-rlabel" hidden>Vertical, on the right <input type="text" id="rlabel" /></label>
+          <p class="small">Write <code>CuInS_{2}</code> for a subscript and <code>cm^{-1}</code> for a superscript. This works in trace names and notes too.</p>
+          <div id="symbols" class="row" role="group" aria-label="Put a symbol where you were typing"></div>
+          <label class="check" id="l-tint" hidden><input type="checkbox" id="tint" checked /> Axes in the colours of their traces</label>
+          <label id="l-above">Second scale on top
+            <select id="above">
+              <option value="">None</option>
+              <option value="eV">Photon energy (eV)</option>
+              <option value="nm">Wavelength (nm)</option>
+              <option value="um">Wavelength (&#x3bc;m)</option>
+              <option value="cm-1">Wavenumber (cm&#x207b;&#xb9;)</option>
+              <option value="d">Spacing d (&#xc5;)</option>
+            </select>
+          </label>
+          <div class="pair">
+            <label>Across, number every <input type="number" id="xstep" min="0" step="any" placeholder="auto" /></label>
+            <label>Up, number every <input type="number" id="ystep" min="0" step="any" placeholder="auto" /></label>
+          </div>
+          <div class="pair" id="l-gap">
+            <label>Leave out, from <input type="number" id="g0" step="any" /></label>
+            <label>to <input type="number" id="g1" step="any" /></label>
+          </div>
         </details>
+        <label id="l-frame">Frame
+          <select id="frame">
+            <option value="box">Closed, marks outside</option>
+            <option value="inside">Closed, marks inside</option>
+            <option value="axes">Only the axes</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="grid" /> Grid lines</label>
+        <details id="looks"><summary>Use this look again</summary></details>
 
         <h2>Save</h2>
         <div class="row">
           <button type="button" id="png" class="primary">PNG</button>
+          <button type="button" id="tiff">TIFF</button>
           <button type="button" id="svg">SVG</button>
           <button type="button" id="csv">CSV data</button>
         </div>
-        <label>PNG resolution
+        <label>Resolution of PNG and TIFF
           <select id="dpi">
             <option value="300">300 dpi</option>
             <option value="600" selected>600 dpi</option>

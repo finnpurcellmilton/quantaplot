@@ -19,7 +19,8 @@ Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay
 - **Puts micrographs in figures.** TEM, STEM and SEM pictures open with the scale that is in the file, and get a scale bar. For a PNG or a scan, draw along the bar that is printed on it. Change the brightness and contrast, zoom to a part, and put pictures, histograms and spectra side by side as panels.
 - **Plots points and error bars.** Tables of a few points are drawn as points, and repeats as their mean with the standard deviation. "Draw as" makes any trace a line, points or both.
 - **Draws maps and 3D plots.** A scan of excitation and emission becomes a contour map, a surface, or a row of lines in 3D, which you turn with the mouse. So does any series of spectra, over time or temperature for example. [More below](#maps-and-3d-plots).
-- **Saves at the printed size.** Choose a column width and the text comes out at the point size you set. PNG files carry their resolution, so Word places them at the right size. SVG and CSV are there too.
+- **Lets you finish the figure here.** Two vertical axes, a second scale along the top, a break in the axis, insets, arrows and text, and a line style for each trace. Every step can be undone. [More below](#finishing-a-figure).
+- **Saves at the printed size.** Choose the column width of your journal and the text comes out at the point size you set. PNG and TIFF files carry their resolution, so Word places them at the right size. SVG and CSV are there too.
 - **Saves your work.** One file holds the figure with its traces, settings, measurements, structures and text. Open it later and go on where you stopped, or give it to somebody else.
 - **Puts chemical structures on the figure.** Open a ChemDraw or `.mol` file, paste SMILES, draw the molecule, or start from a common dye or ligand. It goes where it covers no data, and you can drag it somewhere else. Bonds and letters keep the ACS proportions that ChemDraw uses.
 - **Writes the caption and methods for Word.** One button copies the figure, a numbered caption, your results, the methods and their references. Another saves them as a Word file. The text repeats what your files and settings say, such as the instrument and its scan speed. What they don't say, such as the solvent, is left as a yellow gap for you to fill in.
@@ -55,6 +56,20 @@ This page works without a spectrum. Type an equation as you would in an e-mail, 
 ![The same scheme and four equations in Word, numbered (1) to (5)](docs/equations-word.png)
 
 ![The drawing tools, with a bipyridine ligand and the outline of a ring about to be added](docs/drawing.png)
+
+## Finishing a figure
+
+![A figure of four panels from simulated data: absorption and emission with an axis each, energies along the top, an arrow and a dashed line; infrared spectra with a break in the axis; emission from 80 to 300 K in blue to red, with the intensities in an inset; and an absorption spectrum with its Tauc plot in an inset](docs/styling.png)
+
+- **Two vertical axes.** When traces measure different things, press "Give them an axis each". The axes take the colours of their traces. "Look", beside each trace, moves it from one axis to the other.
+- **The axes your way.** Type where each axis starts and ends, or hold Shift and drag a box to zoom in. Put a second scale along the top: eV over nm, μm over cm⁻¹, or the spacing d over 2θ. Leave out a part of the axis where nothing happens, which suits infrared spectra. Set the step between the numbers, and choose the frame and grid lines.
+- **Notes.** Add text, arrows, shaded parts, and upright or level lines. Drag them into place, or type exactly where they stand. They stay with the data when you zoom or change from nm to eV. There are buttons for Greek letters and other symbols.
+- **Insets.** "+ Add an inset" puts a small copy of the plot inside it. Zoom that in on a part, or show something else in it: another spectrum, a Tauc plot, a table of points or a micrograph. Drag it where you want it, or let it go where it hides least.
+- **The look of each trace.** Dashed or dotted lines, their width, the shape of the points, hollow points, a tinted area, and the order. Five sets of colours cover separate samples, a series, a temperature, and print in black and grey.
+- **The same look every time.** Keep the look of a figure under a name, and use it for the next one. You can also take it from a saved work file, for example from somebody else in the group.
+- **Undo.** Ctrl+Z and Ctrl+Y go back and forth through the last 60 steps.
+
+The caption for Word knows about all this. It says which axis is for what, what was left out and what the inset shows.
 
 ## Maps and 3D plots
 
@@ -251,6 +266,10 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - Between two spectra of a map, heights are straight lines. A maximum in the excitation is only as good as the steps you measured in.
 - A dark sample absorbs its own light, which moves and lowers the maxima of a map. Quantaplot doesn't correct for this, so dilute until the absorbance is below about 0.1.
 - A surface in 3D hides what is behind it, and heights are hard to read off. Use the map for reading, and 3D for the impression.
+- With two vertical axes, only the heights on the same axis can be compared. Where two curves cross then depends on the scales and means nothing.
+- The column widths in the "Size" menu are those that the publishers asked for in December 2026, as far as I could find them. Journals differ, so check the guide of yours.
+- A note keeps its height on the paper when you scale the traces in another way. Check the arrows after normalising.
+- Looks are kept in your browser on this computer. Clearing the browser's data removes them.
 - The peak list and the Tauc range are suggestions. Look at the plot and choose for yourself.
 - A quantum yield needs both emission spectra measured with the same excitation wavelength, slits and detector settings, and corrected for the detector's response. Quantaplot can't tell whether they were.
 - For lifetimes, open the raw counts. Normalised decays can be fitted, but their error bars mean nothing.
@@ -263,7 +282,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - Word has no equilibrium arrow with one side shorter, so its own equations show ⇌. Pictures show it as drawn.
 - Only pictures and Word files that were saved here open as equations. Pictures from ChemDraw don't, so open the ChemDraw file itself. You get its structures, and not its arrows and text.
 - Molecules with bridges or cages can come out badly laid out from SMILES. Move the atoms, or open a drawing of them.
-- Write `CuInS_{2}` for a subscript and `cm^{-1}` for a superscript.
+- Write `CuInS_{2}` for a subscript and `cm^{-1}` for a superscript, in names, titles and notes.
 
 ## What's next
 

@@ -36,6 +36,9 @@ const Y_LABEL: Record<Kind, [plain: string, normalised: string]> = {
   other: ["Intensity (a.u.)", "Normalised intensity"],
 };
 
+/** What the values of a kind are, "Absorbance". Kinds that share it can share an axis. */
+export const measures = (kind: Kind): string => Y_LABEL[kind][0];
+
 /** Do these traces measure different things, so that raw values cannot share one axis? */
 export function mixed(kinds: Kind[]): boolean {
   return new Set(kinds.map((k) => Y_LABEL[k][0])).size > 1;

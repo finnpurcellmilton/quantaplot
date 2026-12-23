@@ -1,6 +1,19 @@
 import type { Member, Prep } from "./prepare";
+import type { LineName } from "./palette";
 import type { Points } from "./process";
 import type { Spectrum } from "./types";
+
+export interface TraceStyle {
+  line?: LineName;
+  /** In points. */
+  width?: number;
+  marks?: "line" | "points" | "both";
+  /** Circle, square, triangle or diamond. */
+  shape?: number;
+  hollow?: boolean;
+  /** The area under it is tinted. */
+  shade?: boolean;
+}
 
 export interface Trace extends Spectrum {
   id: number;
@@ -9,6 +22,8 @@ export interface Trace extends Spectrum {
   slot?: number;
   /** A colour the user picked. */
   color?: string;
+  /** How the user wants it drawn. What isn't there is as for the other traces. */
+  style?: TraceStyle;
   /** The readings as recorded, when `x` and `y` hold something that was made from them. */
   raw?: Points;
   prep?: Prep;

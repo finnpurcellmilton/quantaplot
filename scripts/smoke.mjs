@@ -1,7 +1,8 @@
 // Drives the built page in a real browser: node scripts/smoke.mjs [folder of spectra] [folder for pictures]
-// Set LANES to run only some parts, such as LANES=panels,saving.
+// Set LANES to run only some parts, such as LANES=panels,saving. Another PORT lets two runs go side by side.
 // Needs `npm run build` first and an installed Chrome (or set CHROME to a Chromium-based browser).
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { availableParallelism } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
@@ -1724,7 +1725,12 @@ async function styling() {
 try {
   const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps, styling };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
-  await Promise.all(some.map((name) => lanes[name]()));
+  // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
+  const waiting = [...some];
+  const run = async () => {
+    for (let name = waiting.shift(); name; name = waiting.shift()) await lanes[name]();
+  };
+  await Promise.all(Array.from({ length: Math.min(some.length, Math.max(2, availableParallelism())) }, run));
   check("nothing is loaded from other sites", outside.length === 0, outside.join(" "));
   check("no errors in the console", errors.length === 0, errors.join(" | "));
 } finally {

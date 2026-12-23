@@ -57,9 +57,11 @@ export function createStructures(host: StructuresHost) {
   }
 
   function put(structure: Structure, name: string, old?: Item): void {
-    if (old) Object.assign(old, { structure, name });
-    else items.push({ id: nextId++, name, named: name !== "", structure, size: fit(structure), at: {} });
+    const item = old ? Object.assign(old, { structure, name }) : { id: nextId++, name, named: name !== "", structure, size: fit(structure), at: {} };
+    if (!old) items.push(item);
     host.changed();
+    // the button for it is far down the page, where the figure is out of sight
+    handles.get(item.id)?.scrollIntoView({ block: "nearest" });
   }
 
   /* ---------- the list ---------- */

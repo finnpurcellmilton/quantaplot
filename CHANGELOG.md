@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1 (23 December 2026)
+
+- When a structure is put on the figure, the page scrolls to it.
+
 ## 0.10.0 (23 December 2026)
 
 Chemical equations and reaction schemes, and a better way to draw structures.

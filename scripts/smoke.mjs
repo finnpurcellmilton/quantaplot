@@ -213,6 +213,7 @@ async function writing() {
   check("it is drawn on the figure with its name", (await picture()).includes('class="drawing"') && (await picture()).includes("Rhodamine 6G"));
   {
     const from = await page.locator(".mol").boundingBox();
+    check("the figure is scrolled to it", from.y >= 0 && from.y + from.height <= 900, `${from.y.toFixed(0)} to ${(from.y + from.height).toFixed(0)}`);
     const view = await page.inputValue("#x0");
     await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await page.mouse.down();

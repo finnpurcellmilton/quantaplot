@@ -16,6 +16,7 @@ export const KIND_NAME: Record<Kind, string> = {
   decay: "Decay",
   irf: "Instrument response",
   edx: "X-rays (EDX)",
+  xrd: "X-ray diffraction",
   other: "Other",
 };
 
@@ -31,6 +32,7 @@ const Y_LABEL: Record<Kind, [plain: string, normalised: string]> = {
   decay: ["Counts", "Normalised counts"],
   irf: ["Counts", "Normalised counts"],
   edx: ["Counts", "Normalised counts"],
+  xrd: ["Intensity (a.u.)", "Normalised intensity"],
   other: ["Intensity (a.u.)", "Normalised intensity"],
 };
 

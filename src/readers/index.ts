@@ -1,9 +1,12 @@
+import type { Crystal } from "../core/lattice";
 import type { Micrograph, Shot } from "../core/micrograph";
 import { ReadError, type Spectrum } from "../core/types";
 import { isWork } from "../core/work";
+import { isCif, readCif } from "./cif";
 import { isCdx, isCdxml, readChemDraw, type Drawing } from "./chemdraw";
 import { isCompound, openCompound } from "./compound";
 import { canReadJascoFlat, readJascoFlat } from "./jasco";
+import { isBrukerRaw, isPhilipsRaw, isRas, isRigakuText, isUdf, isUxd, isXrdml, readBrml, readBrukerRaw, readPhilipsRaw, readRas, readRasx, readRigakuText, readUdf, readUxd, readXrdml } from "./diffraction";
 import { isDm, readDm } from "./dm";
 import { canReadMattson, readMattson } from "./mattson";
 import { isMrc, readMrc } from "./mrc";
@@ -22,7 +25,7 @@ import { isZip, openZip } from "./zip";
 const STRUCTURED = /^\s*##\s*TITLE\s*=|^PE\s.*\bPEDS\b/i;
 
 /** What a file turned out to hold. */
-export type Opened = { traces: Spectrum[] } | { collection: Collection } | { drawing: Drawing } | { work: string } | { pictures: Micrograph[] } | { about: About };
+export type Opened = { traces: Spectrum[] } | { collection: Collection } | { drawing: Drawing } | { work: string } | { pictures: Micrograph[] } | { about: About } | { crystals: Crystal[] };
 
 /** What a file says about a picture that is kept in another one with the same name. */
 export type About = Partial<Pick<Micrograph, "pixel" | "unit">> & { recorded: Shot };
@@ -35,7 +38,10 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
   if (bytes.length === 0) throw new ReadError("This file is empty.");
   if (isOrigin(bytes)) return few(readOrigin(bytes, name));
   if (isZip(bytes)) {
-    if (openZip(bytes).names.some((n) => /^xl\//.test(n))) return few(await readWorkbook(bytes, name));
+    const { names } = openZip(bytes);
+    if (names.some((n) => /^xl\//.test(n))) return few(await readWorkbook(bytes, name));
+    if (names.some((n) => /RawData\d*\.xml$/i.test(n))) return { traces: await readBrml(bytes, name) };
+    if (names.some((n) => /Profile\d*\.txt$/i.test(n))) return { traces: await readRasx(bytes, name) };
     throw new ReadError(/\.xlsb$/i.test(name) ? "Binary workbooks can't be opened. In Excel, save it as an Excel workbook (.xlsx) and open that." : "This is a zip archive or another office file, and not a workbook. Unpack it, or copy the numbers out, and open those.");
   }
   if (isCompound(bytes)) {
@@ -54,11 +60,20 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     if (recorded) return { about: { recorded } };
     throw new ReadError("This .emi file holds only settings. The picture or spectrum is in the .ser file of the same name.");
   }
+  if (isBrukerRaw(bytes)) return { traces: readBrukerRaw(bytes, name) };
+  if (isPhilipsRaw(bytes)) return { traces: readPhilipsRaw(bytes, name) };
   if (isCdx(bytes)) return { drawing: readChemDraw(bytes) };
   if (looksLikeText(bytes)) {
     const top = decode(bytes.subarray(0, 4000));
     if (isCdxml(top)) return { drawing: readChemDraw(bytes) };
     if (isWork(top)) return { work: decode(bytes) };
+    if (isUxd(top)) return { traces: readUxd(decode(bytes), name) };
+    if (isXrdml(top)) return { traces: readXrdml(decode(bytes), name) };
+    if (isRas(top)) return { traces: readRas(decode(bytes), name) };
+    if (isRigakuText(top)) return { traces: readRigakuText(decode(bytes), name) };
+    if (isUdf(top)) return { traces: readUdf(decode(bytes), name) };
+    // before the text reader, which would take the first loop of numbers for a spectrum
+    if (/\.cif$/i.test(name) && isCif(decode(bytes))) return { crystals: readCif(decode(bytes), name) };
     const beside = readSidecar(decode(bytes));
     if (beside) return { about: beside };
   }

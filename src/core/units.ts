@@ -13,10 +13,22 @@ const TIME: Partial<Record<XUnit, number>> = { ns: 1, us: 1e3, ms: 1e6 };
 
 export const isTime = (u: XUnit): boolean => u in TIME;
 
+/** Angles and scattering vectors of a diffraction pattern. */
+export const isAngle = (u: XUnit): boolean => u === "2theta" || u === "q";
+
 /** Traces can share an axis when their families match. */
 export function family(u: XUnit): string {
-  return isPhoton(u) ? "photon" : isTime(u) ? "ns" : u;
+  return isPhoton(u) ? "photon" : isTime(u) ? "ns" : isAngle(u) ? "xrd" : u;
 }
+
+/** Kα₁ of copper in ångström, which most laboratories use. */
+export const COPPER = 1.540593;
+
+const DEGREE = Math.PI / 180;
+/** The length of the scattering vector, q = 4π sin θ / λ, in 1/Å. */
+export const toQ = (twoTheta: number, wavelength: number): number => (4 * Math.PI * Math.sin((twoTheta / 2) * DEGREE)) / wavelength;
+/** NaN where this wavelength can't reach. */
+export const toTwoTheta = (q: number, wavelength: number): number => (2 * Math.asin((q * wavelength) / (4 * Math.PI))) / DEGREE;
 
 const INFRARED: ReadonlySet<Kind> = new Set(["absorption", "transmittance", "reflectance", "other"]);
 
@@ -33,8 +45,10 @@ function toNm(v: number, from: XUnit): number {
   return (from === "eV" ? HC_EV_NM : 1e7) / v;
 }
 
-export function convertX(v: number, from: XUnit, to: XUnit): number {
+/** `wavelength` is that of the X-rays, for a diffraction pattern. */
+export function convertX(v: number, from: XUnit, to: XUnit, wavelength = COPPER): number {
   if (from === to) return v;
+  if (isAngle(from) && isAngle(to)) return to === "q" ? toQ(v, wavelength) : toTwoTheta(v, wavelength);
   if (isTime(from) && isTime(to)) return (v * TIME[from]!) / TIME[to]!;
   if (!isPhoton(from) || !isPhoton(to)) throw new Error(`cannot convert ${from} to ${to}`);
   const nm = toNm(v, from);
@@ -62,5 +76,7 @@ export const X_LABEL: Record<XUnit, string> = {
   us: "Time (\u03bcs)",
   ms: "Time (ms)",
   keV: "X-ray energy (keV)",
+  "2theta": "2\u03b8 (\u00b0)",
+  q: "q (\u00c5^{-1})",
   other: "x",
 };

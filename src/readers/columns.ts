@@ -1,12 +1,18 @@
+import { usualRadiation } from "../core/powder";
 import { tidy, type Kind, type Spectrum, type XUnit } from "../core/types";
 
 /* What column titles say about the numbers under them. Text files, spreadsheets and Origin projects all use this. */
 
 export const baseName = (f: string) => f.replace(/^.*[\\/]/, "").replace(/\.[^.]+$/, "");
 
+/** "2theta", "2-Theta", "2θ (°)", "°2Th." and "Two theta". */
+const ANGLE = /(2|two)\s*[-_*]?\s*(theta|θ|ϑ|th\b)/;
+
 export function unitOf(header: string): XUnit | null {
   const h = header.toLowerCase();
   if (/raman/.test(h)) return "raman";
+  if (ANGLE.test(h)) return "2theta";
+  if (/^\s*q\b.*(\u00e5|ang|nm|a\s*\^?\{?[-\u2212\u207b]|1\s*\/\s*a)|scattering vector/.test(h)) return "q";
   if (/cm\s*\^?\{?[-\u2212\u207b]\s*[1\u00b9]|1\/cm|wavenumber/.test(h)) return "cm-1";
   if (/\bev\b|energy/.test(h)) return "eV";
   if (/\bnm\b|nanomet|wavelength|lambda|^wav$/.test(h)) return "nm";
@@ -58,6 +64,16 @@ export function guessUnit(x: Float64Array): XUnit {
   return "other";
 }
 
+/** Do these look like the angles of a diffractometer? They go up in small, even steps from a few degrees to far more. */
+function isScan(x: Float64Array, y: Float64Array): boolean {
+  const n = x.length;
+  const step = (x[n - 1] - x[0]) / (n - 1);
+  if (n < 500 || x[0] < 2 || x[0] > 60 || x[n - 1] < 30 || x[n - 1] > 165 || step < 0.004 || step > 0.11) return false;
+  for (let i = 1; i < n; i++) if (Math.abs(x[i] - x[0] - i * step) > 0.3 * step) return false;
+  // counts, or a share of the highest peak, but not something like a current
+  return y.every((v) => v >= 0) && y.some((v) => v > 0.5);
+}
+
 /** Infrared exports often have no titles. Percentages run up to about 100, and absorbances to a few. */
 function guessInfrared(y: Float64Array): Kind {
   const s = Float64Array.from(y).sort();
@@ -94,8 +110,13 @@ export function spectrumOf(p: Pair): Spectrum {
   }
   // a time without a unit, all of it far below a thousandth, is in seconds
   if (said === null && x[x.length - 1] < 1e-3 && /\btime\b/i.test(`${p.xHead} ${p.xTitle}`)) return { ...common, x: x.map((v) => v * 1e9), y, kind: decayKind(`${p.name} ${p.yHead}`), xUnit: "ns", xUnitGuessed: true };
-  const xUnit = said ?? guessUnit(x);
+  const xUnit = said ?? (/\.xye?$/i.test(p.source) && x[0] >= 0.5 && x[x.length - 1] <= 170 ? "2theta" : guessUnit(x));
   const kind = kindOf(p.yHead);
+  if (xUnit === "2theta" || xUnit === "q" || (xUnit === "other" && kind === "other" && isScan(x, y))) {
+    // spacings can be given in nm as well
+    const by = xUnit === "q" && /nm/i.test(p.xHead) ? 0.1 : 1;
+    return { ...common, x: by === 1 ? x : x.map((v) => v * by), y, kind: "xrd", xUnit: xUnit === "q" ? "q" : "2theta", xUnitGuessed: said === null, radiation: usualRadiation() };
+  }
   return { ...common, ...(xUnit === "other" && { xTitle: titles.xTitle }), ...(kind === "other" && { yTitle: titles.yTitle }), x, y, kind: kind === "other" && xUnit === "cm-1" ? guessInfrared(y) : kind, xUnit, xUnitGuessed: said === null };
 }
 

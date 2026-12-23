@@ -1,4 +1,6 @@
-import { ReadError, type Kind, type Recorded, type XUnit } from "./types";
+import type { Crystal } from "./lattice";
+import { isElement } from "./scattering";
+import { ReadError, type Kind, type Radiation, type Recorded, type XUnit } from "./types";
 import { KIND_NAME } from "./labels";
 import { tidyPrep, type Member, type Prep } from "./prepare";
 import type { Points } from "./process";
@@ -50,6 +52,8 @@ export interface Work extends Plot {
   /** Which one that was, and whether all were shown together. */
   active?: number;
   whole?: boolean;
+  /** Crystal structures that the user opened, besides those that the program knows. */
+  crystals?: Crystal[];
   /** Read back by the write-up. */
   text?: unknown;
 }
@@ -68,7 +72,7 @@ export function writeWork(w: StoredWork, version: string): string {
   return `${JSON.stringify({ ...head, ...rest }, null, 1).replace(/\n\}$/, "")},\n "traces": [\n${lines.join(",\n")}\n ]${more}\n}\n`;
 }
 
-const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "keV", "other"];
+const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "keV", "2theta", "q", "other"];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, other = ""): string => (typeof v === "string" ? v : other);
 const unitFrom = (v: unknown): XUnit => (UNITS.includes(v as XUnit) ? (v as XUnit) : "other");
@@ -94,6 +98,7 @@ export function readWork(source: string): StoredWork {
       active: Number.isInteger(raw.active) ? (raw.active as number) : 0,
       whole: raw.whole === true,
     }),
+    ...(Array.isArray(raw.crystals) && raw.crystals.length > 0 && { crystals: raw.crystals.filter(isObject).flatMap(crystalFrom) }),
     text: raw.text,
   };
 }
@@ -175,10 +180,32 @@ function traceFrom(t: Record<string, unknown>, i: number): Trace {
     hidden: t.hidden === true || undefined,
     visible: t.visible === true,
     recorded: isObject(t.recorded) ? recordedFrom(t.recorded) : undefined,
+    radiation: isObject(t.radiation) ? radiationFrom(t.radiation) : undefined,
+    calculated: text(t.calculated) || undefined,
     warnings: Array.isArray(t.warnings) ? t.warnings.filter((w) => typeof w === "string") : [],
     slot: Number.isInteger(t.slot) && (t.slot as number) >= 0 ? (t.slot as number) : undefined,
     color: /^#[\da-f]{6}$/i.test(text(t.color)) ? text(t.color) : undefined,
   };
+}
+
+function radiationFrom(r: Record<string, unknown>): Radiation | undefined {
+  const wave = (v: unknown) => (typeof v === "number" && v > 0.01 && v < 50 ? v : undefined);
+  const first = wave(r.first);
+  return first === undefined ? undefined : { first, second: wave(r.second), tube: text(r.tube) || undefined, guessed: typeof r.guessed === "boolean" ? r.guessed : undefined };
+}
+
+const symbol = (v: unknown): string | null => (typeof v === "string" && isElement(v) ? v : null);
+
+/** Crystals that the user opened. One that can't be read is left out. */
+function crystalFrom(c: Record<string, unknown>): Crystal[] {
+  const numbers = (v: unknown, n: number): number[] | null => (Array.isArray(v) && v.length === n && v.every(Number.isFinite) ? v : null);
+  const cell = numbers(c.cell, 6);
+  if (!cell || !cell.slice(0, 3).every((v) => v > 0.1 && v < 50) || !cell.slice(3).every((v) => v > 10 && v < 170) || !text(c.name)) return [];
+  const atoms = (Array.isArray(c.atoms) ? c.atoms : []).filter(isObject).flatMap((a) => {
+    const [element, at, share] = [symbol(a.element), numbers(a.at, 3), finite(a.share)];
+    return element && at && share !== undefined && share > 0 && share <= 1 ? [{ element, share, at: at as [number, number, number] }] : [];
+  });
+  return atoms.length && atoms.length < 5000 ? [{ name: text(c.name), source: text(c.source), cell, atoms }] : [];
 }
 
 const recordedFrom = (r: Record<string, unknown>): Recorded => Object.fromEntries(Object.entries(r).filter(([k, v]) => (k === "scans" ? typeof v === "number" : k === "baseline" || k === "simulated" ? typeof v === "boolean" : typeof v === "string")));

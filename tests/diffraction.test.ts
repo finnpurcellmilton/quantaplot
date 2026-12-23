@@ -1,0 +1,266 @@
+import { describe, expect, it } from "vitest";
+import { crystalReport, patternReport, sizeOf, xrdPeakReport } from "../src/core/diffracted";
+import { renderFigure, type FigureOptions } from "../src/core/figure";
+import { toCsv } from "../src/core/csv";
+import { KNOWN, planeText, type Crystal } from "../src/core/lattice";
+import { calculated, freeIn, linesOf, polarised, RADIATION, radiationFrom, withFree } from "../src/core/powder";
+import { fitPattern, type PatternInput } from "../src/core/powderfit";
+import { elementsIn, madeOf, matches } from "../src/core/powdermatch";
+import { toUnit } from "../src/core/process";
+import { xrayFactor } from "../src/core/scattering";
+import type { Spectrum } from "../src/core/types";
+import { toQ, toTwoTheta } from "../src/core/units";
+import { caption, methods, type Shown } from "../src/core/writeup";
+import { asAngles, scherrer, xrdPeaks } from "../src/core/xrdpeaks";
+import { exampleXrd } from "../src/example-xrd";
+import { noise } from "./make";
+
+const crystal = (name: string): Crystal => KNOWN.find((c) => c.name === name)!;
+const Cu = RADIATION.Cu;
+const [ZB, WZ] = [crystal("CdSe, zinc blende"), crystal("CdSe, wurtzite")];
+const input = (crystals: Crystal[], more: Partial<PatternInput> = {}): PatternInput => ({ crystals, range: [18, 80], terms: 6, instrument: 0.1, height: false, strain: false, loose: false, ...more });
+
+describe("the lines of a powder", () => {
+  it("are where they are for silicon, and about as strong", () => {
+    // angles and strengths that the ICDD (27-1402) gives for silicon; strengths measured there are a little lower than those of a perfect powder
+    const lines = linesOf(crystal("Si"), Cu, 90).filter((l) => l.height > 0.001);
+    const known: [string, number, number][] = [["(111)", 28.44, 100], ["(220)", 47.3, 55], ["(311)", 56.12, 30], ["(400)", 69.13, 6], ["(331)", 76.38, 11], ["(422)", 88.03, 12]];
+    expect(lines.map((l) => planeText(l.hkl))).toEqual(known.map((k) => k[0]));
+    lines.forEach((l, i) => {
+      expect(Math.abs(toTwoTheta(l.q, Cu.first) - known[i][1])).toBeLessThan(0.02);
+      expect(Math.abs(100 * l.height - known[i][2])).toBeLessThan(10);
+    });
+  });
+
+  it("follow from the planes, whatever the X-rays", () => {
+    const [cu, mo] = [linesOf(WZ, Cu, 60), linesOf(WZ, RADIATION.Mo, 30)];
+    expect(cu.slice(0, 3).map((l) => planeText(l.hkl))).toEqual(["(100)", "(002)", "(101)"]);
+    expect(mo[0].q).toBeCloseTo(cu[0].q, 6);
+    // a cell twice as large has its lines at half the q
+    expect(linesOf(WZ, Cu, 60, 2)[0].q).toBeCloseTo(cu[0].q / 2, 6);
+  });
+
+  it("keep the symmetry of a cell when it changes", () => {
+    expect(freeIn([4.3, 4.3, 7, 90, 90, 120])).toEqual([0, 2]);
+    expect(withFree([4.3, 4.3, 7, 90, 90, 120], [4.4, 7.1])).toEqual([4.4, 4.4, 7.1, 90, 90, 120]);
+    expect(withFree([5, 6, 7, 90, 100, 90], [5.1, 6.1, 7.1, 101])).toEqual([5.1, 6.1, 7.1, 90, 101, 90]);
+  });
+
+  it("know the usual tubes by the wavelength", () => {
+    expect(radiationFrom(1.5406)).toMatchObject({ tube: "Cu", second: Cu.second });
+    expect(radiationFrom(1.5418)).toMatchObject({ tube: "Cu" });
+    expect(radiationFrom(0.7093, "Mo")).toMatchObject({ tube: "Mo" });
+    expect(radiationFrom(0.8265)).toEqual({ first: 0.8265 });
+    expect(radiationFrom()).toMatchObject({ tube: "Cu", guessed: true });
+  });
+});
+
+describe("angles and q", () => {
+  it("turn into each other", () => {
+    expect(toQ(28.442, Cu.first)).toBeCloseTo((2 * Math.PI) / 3.1356, 3);
+    expect(toTwoTheta(toQ(63.2, 0.7093), 0.7093)).toBeCloseTo(63.2, 9);
+  });
+
+  it("bring patterns made with other X-rays together", () => {
+    const [a, b] = [RADIATION.Cu, RADIATION.Mo].map((r): Spectrum => ({ ...calculated(crystal("Au"), r, 10, [10, 80]), source: "" }));
+    const top = (p: { x: Float64Array; y: Float64Array }) => p.x[p.y.reduce((m, v, i) => (v > p.y[m] ? i : m), 0)];
+    expect(top(a) - top(b)).toBeGreaterThan(15);
+    const at = (s: Spectrum) => top(toUnit(s, "2theta", false, Cu.first));
+    expect(Math.abs(at(a) - at(b))).toBeLessThan(0.1);
+    expect(Math.abs(at(a) - 38.18)).toBeLessThan(0.15);
+  });
+});
+
+/** A pattern with peaks of known places and widths on a sloping background, with the scatter of counts. */
+function made(peaks: { at: number; width: number; high: number }[], seed = 3): Spectrum {
+  const next = noise(seed);
+  const x = Float64Array.from({ length: 3001 }, (_, i) => 20 + 0.02 * i);
+  const y = x.map((v) => {
+    const mean = 200 + 300 * Math.exp(-(v - 20) / 15) + peaks.reduce((sum, p) => {
+      const second = toTwoTheta(toQ(p.at, 1) * (Cu.second! / Cu.first), 1);
+      const one = (c: number) => 0.7 * Math.exp(-4 * Math.LN2 * ((v - c) / p.width) ** 2) + 0.3 / (1 + 4 * ((v - c) / p.width) ** 2);
+      return sum + p.high * (one(p.at) + 0.5 * one(second));
+    }, 0);
+    return Math.max(0, Math.round(mean + Math.sqrt(mean) * next()));
+  });
+  return { name: "made", source: "", kind: "xrd", x, y, xUnit: "2theta", yUnit: "counts", radiation: { ...Cu }, warnings: [] };
+}
+
+describe("peaks", () => {
+  it("are found with their widths, and no others are", () => {
+    const real = [{ at: 28.44, width: 0.35, high: 2500 }, { at: 47.3, width: 0.4, high: 1200 }, { at: 56.12, width: 0.45, high: 500 }, { at: 69.1, width: 0.5, high: 90 }];
+    const { peaks } = xrdPeaks(made(real));
+    expect(peaks).toHaveLength(real.length);
+    peaks.forEach((p, i) => {
+      expect(Math.abs(p.at - real[i].at)).toBeLessThan(Math.max(0.005, 5 * p.error));
+      expect(Math.abs(p.width / real[i].width - 1)).toBeLessThan(i === 3 ? 0.35 : 0.06);
+    });
+  });
+
+  it("aren't seen in noise", () => {
+    for (const seed of [1, 2, 3, 4]) expect(xrdPeaks(made([], seed)).peaks).toHaveLength(0);
+  });
+
+  it("are told apart when they are wide and overlap", () => {
+    const { peaks } = xrdPeaks(made([{ at: 26, width: 2.6, high: 900 }, { at: 30.1, width: 2.8, high: 800 }, { at: 43.1, width: 3, high: 600 }]));
+    expect(peaks.filter((p) => p.share > 0.2).map((p) => Math.round(p.at))).toEqual([26, 30, 43]);
+  });
+
+  it("give sizes with Scherrer's equation", () => {
+    // 0.9 × 0.15406 nm / (1° in radians × cos 15°)
+    expect(scherrer({ at: 30, width: 1, widthError: 0.01 }, 1.5406, 0, 0.9).size).toBeCloseTo((0.9 * 0.15406) / ((Math.PI / 180) * Math.cos(Math.PI / 12)), 6);
+    expect(scherrer({ at: 30, width: 0.11, widthError: 0.01 }, 1.5406, 0.1, 0.9).limit).toBe(true);
+    const t = made([{ at: 40, width: 1, high: 2000 }]);
+    const { peaks } = xrdPeaks(t);
+    const said = xrdPeakReport("s", peaks[0], peaks, Cu, { K: 0.9, instrument: 0.1, known: true });
+    expect(said.results.map((r) => r.name)).toContain("Size of the crystals");
+    expect(said.steps.join(" ")).toMatch(/Bragg/);
+  });
+});
+
+/**
+ * What a ball cut from a crystal scatters, from the distances between its atoms (P. Debye, Ann. Phys. 1915, 351, 809).
+ * It knows nothing of planes, cells or widths, so it checks all of those.
+ */
+function ball(c: Crystal, nm: number): Spectrum {
+  const [a, b, d, , , gamma] = c.cell.map((v, i) => (i < 3 ? 10 * v : (v * Math.PI) / 180));
+  const n = [a, b, d].map((v) => Math.ceil((10 * nm) / v) + 1);
+  const atoms: { e: number; p: number[] }[] = [];
+  const kinds = [...new Set(c.atoms!.map((q) => q.element))];
+  for (let i = -n[0]; i <= n[0]; i++) for (let j = -n[1]; j <= n[1]; j++) for (let k = -n[2]; k <= n[2]; k++) for (const q of c.atoms!) {
+    const [u, v, w] = [i + q.at[0], j + q.at[1], k + q.at[2]];
+    const p = [u * a + v * b * Math.cos(gamma), v * b * Math.sin(gamma), w * d];
+    if (Math.hypot(...p) < 5 * nm) atoms.push({ e: kinds.indexOf(q.element), p });
+  }
+  const step = 0.02;
+  const far = Math.ceil((10 * nm) / step) + 2;
+  const pairs = kinds.flatMap((_, i) => kinds.slice(i).map((__, j) => ({ i, j: i + j, count: new Float64Array(far) })));
+  for (let i = 0; i < atoms.length; i++) for (let j = i + 1; j < atoms.length; j++) {
+    const [p, q] = [atoms[i], atoms[j]];
+    const r = Math.hypot(p.p[0] - q.p[0], p.p[1] - q.p[1], p.p[2] - q.p[2]);
+    pairs.find((h) => h.i === Math.min(p.e, q.e) && h.j === Math.max(p.e, q.e))!.count[Math.round(r / step)] += 2;
+  }
+  const own = kinds.map((_, k) => atoms.filter((q) => q.e === k).length);
+  const some = pairs.map((h) => ({ ...h, at: [...h.count.keys()].filter((k) => h.count[k]) }));
+  const x = Float64Array.from({ length: 621 }, (_, i) => 18 + 0.1 * i);
+  const y = x.map((v) => {
+    const q = toQ(v, Cu.first);
+    const f = kinds.map((e) => xrayFactor(e, (q / (4 * Math.PI)) ** 2));
+    let sum = own.reduce((s, m, k) => s + m * f[k] ** 2, 0);
+    for (const h of some) sum += f[h.i] * f[h.j] * h.at.reduce((s, k) => s + (h.count[k] * Math.sin(q * k * step)) / (q * k * step), 0);
+    return (sum * polarised((v * Math.PI) / 360) * Math.exp((-0.6 * q * q) / (8 * Math.PI ** 2))) / 1000;
+  });
+  return { name: "ball", source: "", kind: "xrd", x, y, xUnit: "2theta", yUnit: "", radiation: { tube: "Cu", first: Cu.first }, warnings: [] };
+}
+
+describe("the fit of a whole pattern", () => {
+  for (const [name, c, nm] of [["zinc blende", ZB, 3.5], ["wurtzite", WZ, 4]] as const) {
+    it(`gives the size of a ball of ${name} atoms`, () => {
+      const t = ball(c, nm);
+      const p = asAngles(t);
+      expect(matches(p, p.radiation, KNOWN, xrdPeaks(t)).slice(0, 6).map((m) => m.crystal.name)).toContain(c.name);
+      const fit = fitPattern(p, p.radiation, input([c], { instrument: 0 }))!;
+      expect(Math.abs(sizeOf(fit.phases[0], 1.068).v / nm - 1)).toBeLessThan(0.05);
+      expect(Math.abs(fit.phases[0].cell[0] / (10 * c.cell[0]) - 1)).toBeLessThan(0.003);
+    });
+  }
+
+  it("finds the sizes, cells and shares that the examples were made with", () => {
+    const [cold, hot] = exampleXrd().map((t) => ({ t, p: asAngles(t) }));
+    const a = fitPattern(cold.p, cold.p.radiation, input([ZB]))!;
+    expect(Math.abs(sizeOf(a.phases[0], 1.068).v - 3.5)).toBeLessThan(0.12);
+    expect(Math.abs(a.phases[0].cell[0] / (10 * ZB.cell[0]) - 0.998)).toBeLessThan(0.001);
+    const b = fitPattern(hot.p, hot.p.radiation, input([WZ, ZB]))!;
+    expect(Math.abs(b.phases[0].share.v - 0.7)).toBeLessThan(0.03);
+    expect(b.phases[0].share.v + b.phases[1].share.v).toBeCloseTo(1, 9);
+    expect(Math.abs(sizeOf(b.phases[0], 1.068).v - 9)).toBeLessThan(0.3);
+    expect(b.rwp).toBeLessThan(1.15 * b.expected);
+    const said = patternReport("s", b, input([WZ, ZB]), { K: 0.9, instrument: 0.1, known: false });
+    expect(said.results.some((r) => /share by weight/.test(r.name))).toBe(true);
+    expect(said.sources!.length).toBeGreaterThan(2);
+  });
+
+  it("refuses what it can't fit", () => {
+    const { x, y, radiation } = asAngles(exampleXrd()[0]);
+    expect(fitPattern({ x, y }, radiation, input([ZB], { range: [30, 30.1] }))).toBeNull();
+  });
+});
+
+describe("finding the crystal", () => {
+  const [cold, hot] = exampleXrd();
+
+  it("puts the right one first, and says which others look the same", () => {
+    const p = asAngles(cold);
+    const list = matches(p, p.radiation, KNOWN, xrdPeaks(cold));
+    expect(list[0].crystal).toBe(ZB);
+    expect(Math.abs(list[0].scale - 0.998)).toBeLessThan(0.002);
+    const said = crystalReport("s", [{ crystal: ZB, match: list[0] }], xrdPeaks(cold).peaks, list.slice(1), p.radiation, [10, 80]);
+    expect(said.cautions!.join(" ")).toMatch(/InAs, zinc blende.*nearly the same pattern/);
+    expect(said.cautions!.join(" ")).toMatch(/wide hump at 1\d\.\d\u00b0 can come from something without order/);
+    expect(said.steps.join(" ")).toMatch(/25\.3\u00b0 \(111\), 42\.0\u00b0 \(220\)/);
+  });
+
+  it("finds a second one in what the first leaves over", () => {
+    const p = asAngles(hot);
+    const fit = xrdPeaks(hot);
+    expect(matches(p, p.radiation, KNOWN, fit)[0].crystal).toBe(WZ);
+    expect(matches(p, p.radiation, KNOWN, fit, { known: [WZ] }).slice(0, 4).map((m) => m.crystal)).toContain(ZB);
+  });
+
+  it("can keep to some elements", () => {
+    expect(elementsIn("CdSe, Zn S")).toEqual(["Cd", "Se", "Zn", "S"]);
+    expect(KNOWN.filter((c) => madeOf(c, ["Cd", "Se"])).every((c) => /Cd|Se/.test(c.name))).toBe(true);
+    expect(madeOf(ZB, ["Cd", "S"])).toBe(false);
+    expect(madeOf(ZB, [])).toBe(true);
+  });
+});
+
+describe("a figure of a pattern", () => {
+  const t = exampleXrd()[0];
+  const lines = linesOf(ZB, Cu, 80).map((l) => ({ x: toTwoTheta(l.q, Cu.first), height: l.height, text: planeText(l.hkl) }));
+  const reference = { name: "CdSe, zinc blende", color: "#00b894", lines };
+  const options: FigureOptions = { widthCm: 8.3, heightCm: 6.3, fontPt: 8, linePt: 1, xLabel: "2\u03b8 (\u00b0)", yLabel: "Intensity (a.u.)", xUnit: "2theta", xReverse: false, yLog: false, legend: "auto", strip: false, background: true };
+  const series = [{ label: t.name, color: "#257de0", dash: "", x: t.x, y: t.y }];
+
+  it("has a row of lines for each crystal, under the plot", () => {
+    const plain = renderFigure(series, options);
+    const { svg, geometry } = renderFigure(series, { ...options, references: [reference, { ...reference, name: "Fe_{3}O_{4}" }] });
+    expect(geometry.bottom).toBeLessThan(plain.geometry.bottom - 20);
+    const sticks = /<path d="((?:M[\d.]+ [\d.]+V[\d.]+)+)" stroke="#00b894"/.exec(svg)![1].match(/M[\d.]+/g)!;
+    expect(sticks).toHaveLength(lines.filter((l) => l.x >= 10).length);
+    expect(Math.abs(Number(sticks[0].slice(1)) - geometry.px(lines[0].x))).toBeLessThan(0.02);
+    expect(svg).toContain("zinc blende");
+    expect(svg).not.toMatch(/NaN|undefined/);
+  });
+
+  it("keeps labels of different patterns off each other", () => {
+    const two = [series[0], { ...series[0], label: "b", y: series[0].y.map((v) => v + 60) }];
+    const label = (of: number) => lines.filter((l) => l.height > 0.1).map((l) => ({ x: l.x, y: two[of].y[Math.round((l.x - 10) / 0.02)], text: l.text!, upright: true, of }));
+    const { svg } = renderFigure(two, { ...options, labels: [...label(0), ...label(1)] });
+    // each is written twice, the first time as a white edge
+    const at = [...new Set([...svg.matchAll(/transform="translate\(([\d.]+ [\d.]+)\) rotate\(-90\)"/g)].map((m) => m[1]))].map((q) => q.split(" ").map(Number));
+    expect(at.length).toBeGreaterThan(5);
+    const near = at.flatMap((p, i) => at.slice(i + 1).filter((q) => Math.abs(p[0] - q[0]) < 6 && Math.abs(p[1] - q[1]) < 17));
+    expect(near).toEqual([]);
+  });
+
+  it("saves the lines with the numbers", () => {
+    const csv = toCsv({ series, xLabel: "2\u03b8 (\u00b0)", yLabel: "Intensity (a.u.)", references: [reference] });
+    const [names, , first] = csv.split("\r\n");
+    expect(names).toContain("CdSe, zinc blende, lines");
+    expect(Number(first.split(",")[2])).toBeCloseTo(lines[0].x, 3);
+  });
+
+  it("is described for a paper", () => {
+    const shown = (traces: Spectrum[]): Shown => ({ traces, unit: "2theta", normalise: "none", rescaled: false, strip: false, labelled: false, structures: [], powder: { references: [ZB], wavelength: Cu.first } });
+    const real: Spectrum = { ...t, name: "a", recorded: { instrument: "Bruker D8", interval: "0.02\u00b0", averaging: "1 s" } };
+    expect(caption(shown([real]))).toMatch(/^X-ray diffraction pattern of \[sample\]\..*The bars below mark the lines of CdSe, zinc blende \(/);
+    const said = methods(shown([real]), [real], [], "1").methods.join(" ");
+    expect(said).toMatch(/Bruker D8/);
+    expect(said).toMatch(/Cu K\u03b1 radiation \(\u03bb = 1\.5406 \u00c5\)/);
+    // copper that was only assumed stays a gap
+    expect(methods(shown([real]), [{ ...real, radiation: { ...Cu, guessed: true } }], [], "1").methods.join(" ")).toContain("[Cu K\u03b1]");
+    const worked: Spectrum = { ...calculated(ZB, Cu, 5), source: "" };
+    expect(caption(shown([worked]))).toContain("calculated from");
+  });
+});

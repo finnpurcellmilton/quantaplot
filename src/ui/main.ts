@@ -1,5 +1,5 @@
 import { toCsv } from "../core/csv";
-import { renderFigure, wrap, type FigureOptions, type Geometry, type LegendPlace, type Series } from "../core/figure";
+import { renderFigure, wrap, type FigureOptions, type Geometry, type LegendPlace, type Reference, type Series } from "../core/figure";
 import { KIND_NAME, mixed, yLabel } from "../core/labels";
 import { ordered, slot } from "../core/palette";
 import { letterOf, letterOn, panelSize, renderPanels, type Figure, type Layout, type Letters } from "../core/panels";
@@ -9,17 +9,23 @@ import { setDpi } from "../core/png";
 import { treated, trusted, type ShowAs } from "../core/infrared";
 import { inShort } from "../core/prepare";
 import { divide, normaliser, stackStep, toUnit, valueAt, type Normalise } from "../core/process";
+import { calculated, RADIATION, radiationOf } from "../core/powder";
+import { TUBES } from "../core/scattering";
 import { isPercent } from "../core/tauc";
+import type { Crystal } from "../core/lattice";
 import type { Kind, Spectrum, XUnit } from "../core/types";
-import { convertX, groupOf, isPhoton, isTime, X_LABEL } from "../core/units";
+import { convertX, COPPER, groupOf, isAngle, isPhoton, isTime, X_LABEL } from "../core/units";
 import { readWork, writeWork, type Plot, type Work } from "../core/work";
 import { example, exampleDecay, exampleInfrared } from "../example";
 import { exampleMicrographs, exampleXrays } from "../example-micrographs";
+import { exampleXrd } from "../example-xrd";
 import { openFile, readPasted, type About, type Opened } from "../readers";
 import { timeUnit } from "../core/lifetime";
+import { xrdPeaks } from "../core/xrdpeaks";
 import { version } from "../../package.json";
+import { addCrystals, ownCrystals, setCrystals } from "./book";
 import { chooseTraces } from "./choose";
-import { choice, el, rich, segment } from "./dom";
+import { choice, el, rich, segment, segments } from "./dom";
 import { createMeasure, type MeasureState } from "./measure";
 import { createMicrographs, type MicrographState } from "./micrographs";
 import { createPrepare } from "./prepare";
@@ -45,6 +51,8 @@ let normalise: Normalise = "none";
 let normaliseChosen = false;
 let geometry: Geometry | null = null;
 let drawn: Series[] = [];
+/** The rows of lines under the plot. */
+let under: Reference[] = [];
 /** A figure at its printed size. */
 type Paper = Pick<Figure, "svg" | "widthCm" | "heightCm">;
 
@@ -70,8 +78,8 @@ let unsaved = false;
 const val = (id: string): string => (borrowed ? String(borrowed[id] ?? "") : input(id).value);
 const on = (id: string): boolean => (borrowed ? borrowed[id] === true : input(id).checked);
 
-const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", keV: "EDX", image: "Micrographs", other: "Other" };
-const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", keV: "keV", other: "unknown" };
+const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", keV: "EDX", xrd: "XRD", image: "Micrographs", other: "Other" };
+const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", keV: "keV", "2theta": "2\u03b8", q: "q", other: "unknown" };
 
 const inGroup = () => traces.filter((t) => groupOf(t) === group);
 const shown = () => inGroup().filter((t) => t.visible);
@@ -91,12 +99,20 @@ function showAs(): ShowAs {
 }
 
 /** A trace as it is drawn, before its units and scale change. */
-const drawnAs = (t: Trace): Trace => (group === "infrared" ? treated(t, showAs(), on("flat")) : t);
+function drawnAs(t: Trace): Trace {
+  if (group === "infrared") return treated(t, showAs(), on("flat"));
+  if (group !== "xrd" || !on("flat") || t.calculated) return t;
+  const { under } = xrdPeaks(t);
+  return { ...t, y: t.y.map((v, i) => v - under[i]) };
+}
+/** Angles are for the X-rays of the first pattern on the figure, in Å. */
+const waveNow = (): number => (group === "xrd" ? radiationOf(shown().find((t) => !t.calculated) ?? shown()[0] ?? {}).first : COPPER);
 const stacked = () => on("stack") && !on("log") && !ownView() && shown().length > 1;
 
 /** Scale traces that measure different things, until the user chooses. Infrared traces are converted instead. */
 function chooseScale(): void {
-  if (!normaliseChosen) normalise = group !== "infrared" && mixed(shown().map((t) => t.kind)) ? "max" : "none";
+  const both = shown().some((t) => t.calculated) && shown().some((t) => !t.calculated);
+  if (!normaliseChosen) normalise = both || (group !== "infrared" && mixed(shown().map((t) => t.kind))) ? "max" : "none";
 }
 
 type Aside = NonNullable<Plot["view"]["aside"]>;
@@ -123,11 +139,12 @@ const measure = createMeasure($("measure"), {
   },
   opened: (tool) => {
     restore();
-    if (tool === "gap" || tool === "bands" || tool === "g" || tool === "life") {
+    if (tool === "gap" || tool === "bands" || tool === "g" || tool === "life" || tool === "pattern") {
       kept = { unit, range, log: input("log").checked, xlabel: input("xlabel").value, ylabel: input("ylabel").value };
       // the unit of `axisOf`: the shapes of bands are simple against energy
       if (tool === "gap" || (tool === "bands" && group === "photon")) unit = "eV";
       if (tool === "bands" && group === "infrared") unit = "cm-1";
+      if (tool === "pattern") unit = "2theta";
       range = undefined;
       input("log").checked = tool === "life";
       input("xlabel").value = input("ylabel").value = "";
@@ -211,9 +228,10 @@ function told(i: number): Shown {
     structures: plate ? [] : structures.names(),
     own: group === IMAGE ? micrographs.caption(plate) : own?.caption,
     xrays: !own && group === "keV",
+    powder: group === "xrd" ? { references: own ? [] : measure.chosen(), wavelength: waveNow() } : undefined,
     infrared: !own && group === "infrared",
     converted: own ? undefined : (["absorption", "transmittance"] as const).find((k) => list.some((t) => t.kind !== k && drawnAs(t).kind === k)),
-    flat: !own && group === "infrared" && on("flat"),
+    flat: !own && (group === "infrared" || group === "xrd") && on("flat"),
     stacked: stacked(),
   };
 }
@@ -320,6 +338,7 @@ async function take(o: Opened, from: string): Promise<void> {
     newest ??= micrographs.all()[had]?.id;
     setGroup(IMAGE);
   } else if ("about" in o) asides.push({ file: from, about: o.about });
+  else if ("crystals" in o) opened(addCrystals(o.crystals));
   else {
     const stored = readWork(o.work);
     const work: Work = { ...stored, pictures: await Promise.all(stored.pictures.map(unpackPicture)) };
@@ -328,6 +347,18 @@ async function take(o: Opened, from: string): Promise<void> {
     workName = from;
     if (before) offer(`${from} took the place of what was on the page.`, "Go back", () => restoreWork(before));
   }
+}
+
+/** Crystals from a CIF: their lines go under a pattern, if there is one, and otherwise the pattern to expect is drawn. */
+function opened(list: Crystal[]): void {
+  const names = list.map((c) => c.name.replace(/[_^]\{([^{}]*)\}/g, "$1")).join(", ");
+  if (traces.some((t) => groupOf(t) === "xrd")) {
+    if (group !== "xrd") setGroup("xrd");
+    whole = false;
+    measure.chooseCrystals(list.map((c) => c.name));
+    unsaved = true;
+  } else if (!anything()) add(list.map((c) => ({ ...calculated(c, { ...RADIATION.Cu }, 20), source: "Quantaplot" })));
+  else problem(`${names} was added to the crystals that diffraction patterns and micrographs are compared with.`);
 }
 
 /** Say something in the panel, with a way to undo it. */
@@ -399,7 +430,8 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
   const scaled = on("jacobian");
   const kinds = list.map((t) => t.kind);
   const percent = list.some((t) => (t.kind === "transmittance" || t.kind === "reflectance") && isPercent(t));
-  const points = list.map((t) => toUnit(t, unit, scaled));
+  const wave = waveNow();
+  const points = list.map((t) => toUnit(t, unit, scaled, wave));
   const at = val("at") === "" ? undefined : Number(val("at"));
   const failed: string[] = [];
   /** The values worth showing of each infrared trace, scaled as the trace is. */
@@ -424,8 +456,12 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
   }
   const yData = within.reduce<[number, number]>(([a, b], [lo, hi]) => [Math.min(a, lo), Math.max(b, hi)], [Infinity, -Infinity]);
   const light = kinds.length > 0 && kinds.every((k) => k === "transmittance" || k === "reflectance");
+  const references = own ? own.references : isAngle(unit) ? measure.references(unit, wave) : undefined;
+  const size = panelSize(layout(), wideNow);
+  // rows of lines under a pattern would otherwise take their height from the plot
+  if (!several() && select("ratio").value === "auto") size.heightCm += ((references?.length ?? 0) * 2 * (Number(input("font").value) || 8) * 2.54) / 72;
   const options: FigureOptions = {
-    ...panelSize(layout(), wideNow),
+    ...size,
     letter: several() ? letterOn(active, layout().letters) : undefined,
     fontPt: Number(input("font").value) || 8,
     linePt: Number(input("line").value) || 1,
@@ -444,8 +480,9 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     strip: on("strip") && !own?.ownUnit && isPhoton(unit) && group !== "infrared",
     background: true,
     residuals: own?.residuals,
+    references,
     drawings: structures.drawings(),
-    labels: own ? own.labels : measure.labels(list.map((t, i) => ({ trace: shown()[i], as: t.kind, points: series[i] })), unit, scaled),
+    labels: own ? own.labels : measure.labels(list.map((t, i) => ({ trace: shown()[i], as: t.kind, points: series[i] })), unit, scaled, wave),
   };
   return { series, options, failed, own, plate: group === IMAGE && !own ? micrographs.plate(options, dpi) : null };
 }
@@ -499,6 +536,7 @@ function draw(): void {
   const r = renderFigure(series, options);
   geometry = r.geometry;
   drawn = series;
+  under = options.references ?? [];
   $("figure").innerHTML = r.svg; // every piece of text in it is escaped by renderFigure
   structures.overlay(geometry);
 
@@ -517,8 +555,13 @@ function draw(): void {
   const messages: string[] = [];
   if (!own && group === "infrared" && val("as") === "recorded" && showAs() !== "recorded") messages.push("Shown as absorbance, because these files weren't all saved in the same units.");
   const left = geometry?.omitted ?? [];
-  const band = group === "keV" ? "peak" : "band";
-  if (left.length) messages.push(`There was no space to name ${left.length === 1 ? (band === "peak" ? left[0] : `the band at ${left[0]}`) : `${left.length} of the weaker ${band}s`}. Make the figure wider, zoom in, or tick fewer ${band === "peak" ? "elements" : "bands"}.`);
+  const band = group === "keV" || group === "xrd" ? "peak" : "band";
+  if (left.length) messages.push(`There was no space to name ${left.length === 1 ? (band === "peak" ? left[0] : `the band at ${left[0]}`) : `${left.length} of the weaker ${band}s`}. Make the figure wider, zoom in, or tick fewer ${group === "keV" ? "elements" : `${band}s`}.`);
+  if (!own && group === "xrd" && unit === "2theta") {
+    const wave = waveNow();
+    const moved = shown().filter((t) => Math.abs(radiationOf(t).first / wave - 1) > 1e-4);
+    if (moved.length) messages.push(`Made with other X-rays, so moved to the angles where the same planes would show with \u03bb = ${wave.toFixed(4)} \u00c5: ${moved.map((t) => t.name).join(", ")}.`);
+  }
   if (!series.length) messages.push(several() ? "Nothing is plotted in this panel yet. Tick traces in the list, or open more files." : "Every trace is hidden. Tick one in the list to plot it.");
   if (failed.length) messages.push(`Not normalised, because there is no positive signal to divide by there: ${failed.join(", ")}.`);
   else if (mixed(kinds) && normalise === "none") messages.push("These traces are in different units, so their heights can't be compared. Normalise them to plot them together.");
@@ -636,6 +679,7 @@ function list(): void {
         u.title = "The file doesn't say what the horizontal unit is, so this is a guess.";
         more.append("x in", u);
       }
+      if (t.kind === "xrd" && !t.calculated && radiationOf(t).guessed !== undefined) more.append(...xraysOf(t));
 
       li.append(show, color, name, remove, more);
       const done = inShort(t);
@@ -656,28 +700,42 @@ function list(): void {
   );
 }
 
+/** Which X-rays a pattern was made with, where the file doesn't say. */
+function xraysOf(t: Trace): (Node | string)[] {
+  const { tube, first } = radiationOf(t);
+  const set = (r: Trace["radiation"]) => {
+    t.radiation = { ...r!, guessed: false };
+    unsaved = true;
+    update();
+  };
+  const c = choice([...TUBES.map((k): [string, string] => [k, `${k} K\u03b1`]), ["", "Other"]], tube ?? "", `X-rays that ${t.name} was made with`, (v) => set(v ? RADIATION[v as (typeof TUBES)[number]] : { first }));
+  c.title = "The file doesn't say which X-rays were used, so copper was assumed.";
+  if (tube) return [c];
+  const wave = el("input", { type: "number", min: "0.1", max: "10", step: "any", value: String(first) });
+  wave.setAttribute("aria-label", `Wavelength for ${t.name}, in \u00e5ngstr\u00f6m`);
+  wave.onchange = () => Number(wave.value) > 0.05 && Number(wave.value) < 20 && set({ first: Number(wave.value) });
+  return [c, wave, "\u00c5"];
+}
+
 function tabs(): void {
   const groups = [...new Set(traces.map(groupOf)), ...(micrographs.count() ? [IMAGE] : [])];
   $("tabs").hidden = groups.length < 2;
-  $("tabs").replaceChildren(
-    ...groups.map((g) =>
-      segment(GROUP_NAME[g], g === group, () => {
-        setGroup(g);
-        chooseScale();
-        update();
-      }),
-    ),
-  );
+  segments($("tabs"), groups.map((g) => [g, GROUP_NAME[g]]), group, (g) => {
+    setGroup(g);
+    chooseScale();
+    update();
+  });
 }
 
 function controls(): void {
   const own = ownView();
   const photon = isPhoton(unit);
-  const units: XUnit[] = photon ? (group === "infrared" ? ["cm-1", "nm", "eV"] : ["nm", "eV", "cm-1"]) : isTime(unit) ? ["ns", "us", "ms"] : [];
+  const units: XUnit[] = photon ? (group === "infrared" ? ["cm-1", "nm", "eV"] : ["nm", "eV", "cm-1"]) : isTime(unit) ? ["ns", "us", "ms"] : isAngle(unit) ? ["2theta", "q"] : [];
   $("f-unit").hidden = !units.length || (own?.ownUnit ?? false);
   $("l-norm").hidden = own !== null;
   $("l-strip").hidden = !photon || group === "infrared" || (own?.ownUnit ?? false);
-  $("l-as").hidden = $("l-flat").hidden = group !== "infrared" || own !== null;
+  $("l-as").hidden = group !== "infrared" || own !== null;
+  $("l-flat").hidden = (group !== "infrared" && group !== "xrd") || own !== null;
   $("l-colors").hidden = group === IMAGE;
   $("l-stack").hidden = own !== null || shown().length < 2 || input("log").checked;
   $("l-spacing").hidden = !stacked();
@@ -686,7 +744,8 @@ function controls(): void {
     $("unit").replaceChildren(
       ...units.map((u) =>
         segment(UNIT_NAME[u], u === unit, () => {
-          const move = (v: number) => convertX(v, unit, u);
+          const wave = waveNow();
+          const move = (v: number) => convertX(v, unit, u, wave);
           if (range) range = [move(range[0]), move(range[1])].sort((a, b) => a - b) as [number, number];
           const at = input("at");
           if (at.value !== "" && Number(at.value) > 0) at.value = tidyNumber(move(Number(at.value)));
@@ -957,7 +1016,12 @@ function readout(p: number, clientY?: number): void {
   const tip = $("tip");
   const head = document.createElement("b");
   const other = isPhoton(unit) ? ` (${group === "infrared" && unit !== "nm" ? `${(convertX(x, unit, "nm") / 1000).toFixed(2)} \u03bcm` : unit === "eV" ? `${convertX(x, unit, "nm").toFixed(1)} nm` : `${convertX(x, unit, "eV").toFixed(3)} eV`})` : "";
-  head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) ? Number(x.toPrecision(4)) : x.toFixed(1)} ${unit === "other" ? "" : unit === "raman" ? "cm\u207b\u00b9" : UNIT_NAME[unit]}${other}`;
+  const angle = isAngle(unit);
+  if (angle) {
+    const q = convertX(x, unit, "q", waveNow());
+    const d = `d = ${((2 * Math.PI) / q).toFixed(3)} \u00c5`;
+    head.textContent = unit === "q" ? `q = ${x.toFixed(3)} \u00c5\u207b\u00b9 (${d})` : `2\u03b8 = ${x.toFixed(2)}\u00b0 (${d})`;
+  } else head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) ? Number(x.toPrecision(4)) : x.toFixed(1)} ${unit === "other" ? "" : unit === "raman" ? "cm\u207b\u00b9" : UNIT_NAME[unit]}${other}`;
   const rows = drawn.slice(0, 12).flatMap((s) => {
     const v = valueAt(s, x) - (s.shift ?? 0);
     if (!Number.isFinite(v)) return [];
@@ -971,6 +1035,18 @@ function readout(p: number, clientY?: number): void {
     row.append(key, name, value);
     return [row];
   });
+  // the nearest line of each crystal, when the pointer is on it
+  for (const r of under) {
+    const near = r.lines.filter((l) => l.height > 0.01 && Math.abs(g.px(l.x) - p) < 3).sort((a, b) => b.height - a.height)[0];
+    if (!near) continue;
+    const row = document.createElement("div");
+    const key = document.createElement("i");
+    key.style.background = r.color;
+    const name = document.createElement("span");
+    name.textContent = r.name.replace(/[_^]\{([^{}]*)\}/g, "$1");
+    row.append(key, name, near.text);
+    rows.push(row);
+  }
   tip.replaceChildren(head, ...rows);
   tip.hidden = false;
   const left = p * k + 12 + tip.offsetWidth > paper.clientWidth ? p * k - 12 - tip.offsetWidth : p * k + 12;
@@ -1117,6 +1193,7 @@ function snapshot(): Work {
     traces: traces.map((t) => ({ ...t })),
     pictures: micrographs.all().map((p) => ({ ...p })),
     ...plotNow(true),
+    ...(ownCrystals().length && { crystals: ownCrystals() }),
     text: structuredClone(writeup.save()),
     ...(several() && { panels: each((i) => ({ ...plotNow(false), wide: panels[i].wide, visible: traces.filter((t) => t.visible).map((t) => t.id) })), active, whole }),
   };
@@ -1151,6 +1228,7 @@ async function restoreWork(w: Work): Promise<void> {
   measure.reset();
   micrographs.reset();
   micrographs.give(w.pictures);
+  setCrystals(w.crystals ?? []);
   [panels, active, whole, kept] = [[], 0, false, null];
   traces = w.traces;
   nextId = Math.max(nextId, ...traces.map((t) => t.id + 1));
@@ -1265,7 +1343,7 @@ picker.addEventListener("change", async () => {
   await open(files);
 });
 $("example").addEventListener("click", () => {
-  add([...example(), ...exampleDecay(), ...exampleInfrared(), ...exampleXrays()]);
+  add([...example(), ...exampleDecay(), ...exampleInfrared(), ...exampleXrd(), ...exampleXrays()]);
   micrographs.add(exampleMicrographs());
   input("strip").checked = true;
   update();
@@ -1277,6 +1355,7 @@ $("clear").addEventListener("click", () => {
   prepare.reset();
   structures.reset();
   writeup.reset();
+  setCrystals([]);
   [panels, active, whole] = [[], 0, false];
   traces = [];
   group = "photon";

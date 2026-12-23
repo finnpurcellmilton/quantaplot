@@ -1,4 +1,5 @@
-import { CRYSTALS, SCATTERING, type Entry } from "./crystals";
+import { CRYSTALS, type Entry } from "./crystals";
+import { electronFactor } from "./scattering";
 
 /* The distances between planes of atoms in known crystals, and which of them fit what was measured. */
 
@@ -91,7 +92,7 @@ export function reflections(c: Crystal, least = 0.08): Plane[] {
       continue;
     }
     const s2 = inverse / 400; // (sin θ / λ)² in 1/å²
-    const f = new Map(elements.map((e) => [e, scattering(e, s2)]));
+    const f = new Map(elements.map((e) => [e, electronFactor(e, s2)]));
     let [re, im, all] = [0, 0, 0];
     for (const a of c.atoms) {
       const w = a.share * f.get(a.element)!;
@@ -106,13 +107,6 @@ export function reflections(c: Crystal, least = 0.08): Plane[] {
   out.sort((p, q) => q.d - p.d || lead(q.hkl) - lead(p.hkl));
   cache.set(c, out);
   return out;
-}
-
-function scattering(element: string, s2: number): number {
-  const v = SCATTERING[element];
-  let f = 0;
-  for (let i = 0; i < 5; i++) f += v[i] * Math.exp(-v[i + 5] * s2);
-  return f;
 }
 
 /** Prefer to write planes with the largest positive numbers first: (111) and not (−1 1 1). */
@@ -146,7 +140,7 @@ export function ringsOf(c: Crystal, least = 0.08): Ring[] {
 /** The most that the cell could scatter at this distance, squared. */
 function weight(c: Crystal, d: number): number {
   const s2 = 1 / (400 * d * d);
-  return c.atoms!.reduce((n, a) => n + a.share * scattering(a.element, s2), 0) ** 2;
+  return c.atoms!.reduce((n, a) => n + a.share * electronFactor(a.element, s2), 0) ** 2;
 }
 
 /** "(111)", "(1 0 −10)" with bars over negative numbers. */

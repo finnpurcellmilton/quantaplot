@@ -1,4 +1,4 @@
-import type { FigureLabel, Series } from "../core/figure";
+import type { FigureLabel, Reference, Series } from "../core/figure";
 import type { Points } from "../core/process";
 import type { Spectrum, XUnit } from "../core/types";
 import type { Report } from "../core/working";
@@ -39,6 +39,8 @@ export interface View {
   /** The tool sets the horizontal unit. */
   ownUnit?: boolean;
   residuals?: Points;
+  /** Rows of lines under the plot. */
+  references?: Reference[];
   labels?: FigureLabel[];
   hint?: string;
   /** What to write under it, with the gaps of the usual caption. */
@@ -70,6 +72,8 @@ export interface Parts {
   options(list: Trace[]): [string, string][];
   say(text: string): void;
   show(title: string, r: Report, m: Remember): void;
+  /** Fill in the answer again, and leave the form and the figure. */
+  refresh(): void;
   /** Build the form and answer again, and the figure too. */
   again(): void;
 }

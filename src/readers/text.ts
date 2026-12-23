@@ -109,7 +109,8 @@ export function readText(text: string, source: string): Spectrum[] {
   if (pairs) {
     for (const c of even) out.push(make(c, c + 1, over[c] || over[c + 1] || ""));
   } else {
-    const all = col.map((_, c) => c).filter((c) => c > 0 && used[c]);
+    // the third column of an .xye file is the uncertainty of the second
+    const all = col.map((_, c) => c).filter((c) => c > 0 && used[c] && !(c === 2 && /\.xye$/i.test(source)));
     const own = all.filter((c) => !isPosition(text1(c), col[c]));
     const ys = own.length ? own : all;
     for (const c of ys) {

@@ -1,6 +1,6 @@
 {
   "name": "quantaplot",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Plot and measure spectra and electron micrographs in the browser, straight from the instrument's own files",
   "license": "MIT",
   "private": true,

@@ -620,7 +620,7 @@ async function panels() {
   const picture = () => page.locator("#figure").innerHTML();
   await page.click("#example");
   // the micrographs and X-rays have checks of their own
-  await page.locator("#list li", { has: page.locator('option:checked[value="edx"]') }).locator(".remove").click();
+  for (const kind of ["edx", "xrd", "xrd"]) await page.locator("#list li", { has: page.locator(`option:checked[value="${kind}"]`) }).first().locator(".remove").click();
   for (let n = 2; n; n--) await page.locator("#pictures .remove").first().click();
   await press(page)("Peaks");
   await page.locator("#answer input[type=checkbox]").first().check();
@@ -904,8 +904,111 @@ async function xrays() {
   await page.waitForFunction(() => [...document.querySelectorAll("#list .name")].some((i) => /sum of 12/.test(i.value)));
 }
 
+/** Diffraction patterns: peaks, which crystal it is, the fit, files and crystals of one's own. */
+async function diffraction() {
+  let page = await open();
+  const settled = (ms = 150) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const answer = () => page.locator("#answer").innerText();
+  const figure = () => page.locator("#figure").innerHTML();
+  const written = async () => [...(await figure()).matchAll(/<text[^>]*>([^<]*)</g)].map((m) => m[1]);
+  const give = (name, bytes) => page.setInputFiles("#file", { name, mimeType: "", buffer: Buffer.from(bytes) });
+  const traces = (n) => page.waitForFunction((k) => document.querySelectorAll("#list li").length === k && !document.querySelector("#problems .small"), n);
+  const value = async (name) => Number(/([\d.]+)/.exec((await answer()).split(name)[1] ?? "")?.[1]);
+  await page.click("#example");
+  await page.click('#tabs button:text-is("XRD")');
+  check("patterns are plotted against 2\u03b8", (await figure()).includes("2\u03b8 (\u00b0)") && (await figure()).includes("Intensity (a.u.)"));
+
+  await page.locator("#list li", { has: page.locator('option:checked[value="xrd"]') }).first().locator(".name").fill("CdSe dots");
+  await press(page)("Peaks and sizes");
+  check("a click on a tool counts straight after a name was typed", (await page.locator("#tools button[aria-pressed=true]").count()) === 1);
+  const size = await value("Size of the crystals");
+  check("a peak gives the size of the crystals", size > 2.8 && size < 3.3, `${size} nm with K = 0.9`);
+  await page.locator('#answer [data-peak="all"]').check();
+  check("peaks are named by their angle", (await written()).includes("25.3\u00b0"));
+  await page.locator('#answer [data-peak="all"]').uncheck();
+
+  await press(page)("Which crystal");
+  await page.waitForSelector("#answer .fits");
+  const first = page.locator("#answer .fits input[type=checkbox]").first();
+  check("the right crystal comes first", (await first.getAttribute("data-crystal")) === "CdSe, zinc blende");
+  await first.check();
+  await page.selectOption('#measure select[aria-label="What to show on the figure"]', "planes");
+  check("its lines go under the plot, and its planes on the peaks", (await written()).includes("CdSe, zinc blende") && (await written()).includes("(111)"));
+  await page.selectOption('#measure select[aria-label="Pattern"]', { index: 1 });
+  check("each pattern has crystals of its own", (await page.locator("#answer .fits input:checked").count()) === 0 && (await page.locator("#same-crystals").count()) === 1);
+  await page.locator('#answer .fits [data-crystal="CdSe, wurtzite"]').check();
+  await page.locator('#answer .fits [data-crystal="CdSe, zinc blende"]').check();
+  await page.screenshot({ path: join(pictures, "crystals.png"), fullPage: true });
+
+  await press(page)("Fit the pattern");
+  await page.waitForSelector("#answer .results");
+  const share = await value("CdSe, wurtzite: share by weight");
+  check("the fit gives how much there is of each", Math.abs(share - 70) < 3, `${share}% of 70%`);
+  await page.evaluate(() => scrollTo(0, 0));
+  const box = await page.locator("#paper").boundingBox();
+  await page.mouse.move(box.x + 0.4 * box.width, box.y + 0.3 * box.height);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 0.9 * box.width, box.y + 0.3 * box.height, { steps: 4 });
+  await page.mouse.up();
+  await settled(400);
+  check("dragging sets the range to fit", Number(await page.locator('#measure input[aria-label="Fit from, in degrees"]').inputValue()) > 25);
+  await page.screenshot({ path: join(pictures, "pattern.png"), fullPage: true });
+  await press(page)("Fit the pattern");
+  await page.click('#unit button:text-is("q")');
+  check("the figure can go against q", (await figure()).includes("q (\u00c5") && (await written()).includes("CdSe, wurtzite"));
+  await page.click("#to-word");
+  await page.waitForSelector("#writeup .text p");
+  const text = (await page.locator("#writeup .text").allInnerTexts()).join("\n");
+  check("the text says what was done", /The bars below mark the lines of CdSe/.test(text) && /simulated/.test(text), /\bNaN|undefined/.test(text) ? text : "");
+
+  // files, and a crystal that the program doesn't know
+  page = await open();
+  const angle = Array.from({ length: 3501 }, (_, i) => 10 + 0.02 * i);
+  const next = noise(8);
+  // rock salt with a cell of 5 \u00c5
+  const lines = [[111, 3, 30], [200, 4, 100], [220, 8, 60], [311, 11, 12], [222, 12, 20]].map(([, n, high]) => [(360 / Math.PI) * Math.asin((1.5406 * Math.sqrt(n)) / 10), high]);
+  const counts = angle.map((x) => Math.max(0, Math.round(80 + lines.reduce((sum, [at, high]) => sum + 12 * high * Math.exp(-(((x - at) / 0.4) ** 2)), 0) + 9 * next())));
+  await give("rock.uxd", Buffer.from(`_FILEVERSION=2\n_ANODE='Cu'\n_WL1=1.5406\n_WL2=1.5444\n_DRIVE='COUPLED'\n_STEPSIZE=0.02\n_START=10\n_COUNTS\n${counts.join(" ")}\n`));
+  await traces(1);
+  const cif = (a) => Buffer.from(`data_made\n_chemical_formula_sum 'Mg O'\n_chemical_name_mineral madeupite\n_cell_length_a ${a}\n_cell_length_b ${a}\n_cell_length_c ${a}\n_cell_angle_alpha 90\n_cell_angle_beta 90\n_cell_angle_gamma 90\nloop_\n_symmetry_equiv_pos_as_xyz\nx,y,z\nx,1/2+y,1/2+z\n1/2+x,y,1/2+z\n1/2+x,1/2+y,z\nloop_\n_atom_site_label\n_atom_site_fract_x\n_atom_site_fract_y\n_atom_site_fract_z\nMg 0 0 0\nO 0.5 0.5 0.5\n`);
+  await give("made.cif", cif(5));
+  await page.waitForFunction(() => /madeupite/.test(document.querySelector("#figure").textContent));
+  check("a CIF opened beside a pattern shows its lines", (await written()).some((t) => /MgO, madeupite/.test(t)));
+  await press(page)("Which crystal");
+  await page.waitForSelector("#answer .fits");
+  check("and is compared like the others", /MgO, madeupite/.test(await page.locator("#answer .fits li").first().innerText()), (await page.locator("#answer .fits li").first().innerText()).trim());
+  await page.fill('#answer input[aria-label="Size of the crystals in nm"]', "8");
+  await page.click("#add-calculated");
+  await traces(2);
+  check("the pattern to expect can be added", /calculated/i.test(await page.locator("#list .name").nth(1).inputValue()) || /8 nm/.test(await page.locator("#list .name").nth(1).inputValue()), await page.locator("#list .name").nth(1).inputValue());
+  await give("plain.txt", Buffer.from(angle.map((x, i) => `${x.toFixed(2)}\t${counts[i]}`).join("\n")));
+  await traces(3);
+  const choose = page.locator('#list select[aria-label^="X-rays"]');
+  check("where a file doesn't name the X-rays, they can be chosen", (await choose.count()) === 1);
+  // 80\u00b0 with molybdenum are more than copper can reach, and 60\u00b0 aren't
+  const reach = () => page.locator("#x1").getAttribute("placeholder").then(Number);
+  const far = await reach();
+  await choose.selectOption("Mo");
+  await settled();
+  check("a pattern made with others moves to the angles of the first", far === 80 && (await reach()) > 150, `${far}\u00b0 to ${await reach()}\u00b0`);
+  await page.screenshot({ path: join(pictures, "radiation.png"), fullPage: true });
+  const [saved] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
+  const work = readFileSync(await saved.path());
+  const before = await figure();
+  page = await open();
+  await give("made.quantaplot", work);
+  await traces(3);
+  await settled(400);
+  check("saved work keeps the crystal and the X-rays", (await figure()) === before);
+
+  page = await open();
+  await give("made.cif", cif(4.4));
+  await traces(1);
+  check("a CIF by itself becomes its pattern", (await written()).some((t) => /^2\u03b8/.test(t)) && (await page.locator("#list .name").first().inputValue()).includes("madeupite"));
+}
+
 try {
-  const lanes = { plotting, writing, infrared, saving, preparing, panels, microscopy, xrays };
+  const lanes = { plotting, writing, infrared, saving, preparing, panels, microscopy, xrays, diffraction };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   await Promise.all(some.map((name) => lanes[name]()));
   check("nothing is loaded from other sites", outside.length === 0, outside.join(" "));

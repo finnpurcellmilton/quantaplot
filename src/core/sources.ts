@@ -15,4 +15,9 @@ export const CITE = {
   savitzky: { text: "A. Savitzky and M. J. E. Golay, Anal. Chem., 1964, 36, 1627\u20131639", url: "https://doi.org/10.1021/ac60214a047" },
   cod: { text: "S. Gra\u017eulis, D. Chateigner, R. T. Downs, A. F. T. Yokochi, M. Quir\u00f3s, L. Lutterotti, E. Manakova, J. Butkus, P. Moeck and A. Le Bail, J. Appl. Crystallogr., 2009, 42, 726\u2013729", url: "https://doi.org/10.1107/S0021889809016690" },
   elam: { text: "W. T. Elam, B. D. Ravel and J. R. Sieber, Radiat. Phys. Chem., 2002, 63, 121\u2013128", url: "https://doi.org/10.1016/S0969-806X(01)00227-4" },
+  langford: { text: "J. I. Langford and A. J. C. Wilson, J. Appl. Crystallogr., 1978, 11, 102\u2013113", url: "https://doi.org/10.1107/S0021889878012844" },
+  halder: { text: "N. C. Halder and C. N. J. Wagner, Acta Crystallogr., 1966, 20, 312\u2013313", url: "https://doi.org/10.1107/S0365110X66000628" },
+  rietveld: { text: "H. M. Rietveld, J. Appl. Crystallogr., 1969, 2, 65\u201371", url: "https://doi.org/10.1107/S0021889869006558" },
+  thompson: { text: "P. Thompson, D. E. Cox and J. B. Hastings, J. Appl. Crystallogr., 1987, 20, 79\u201383", url: "https://doi.org/10.1107/S0021889887087090" },
+  hill: { text: "R. J. Hill and C. J. Howard, J. Appl. Crystallogr., 1987, 20, 467\u2013474", url: "https://doi.org/10.1107/S0021889887086199" },
 } satisfies Record<string, Source>;

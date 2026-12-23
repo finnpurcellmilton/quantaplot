@@ -17,6 +17,20 @@ export function segment(text: string, on: boolean, click: () => void): HTMLButto
   return b;
 }
 
+/**
+ * A row of such buttons. Those that are there already stay, because leaving a text box can redraw the page between the
+ * press and the release of the mouse, and a click on a button that was replaced in between is lost.
+ */
+export function segments<T extends string>(row: HTMLElement, choices: (readonly [T, string])[], on: T | null, click: (v: T) => void): void {
+  const had = [...row.children] as HTMLButtonElement[];
+  if (had.length !== choices.length || had.some((b, i) => b.textContent !== choices[i][1])) row.replaceChildren(...choices.map(([, text]) => segment(text, false, () => {})));
+  choices.forEach(([v], i) => {
+    const b = row.children[i] as HTMLButtonElement;
+    b.onclick = () => click(v);
+    b.setAttribute("aria-pressed", String(v === on));
+  });
+}
+
 /** Text in which `_{}` and `^{}` become real sub- and superscripts. */
 export function rich(text: string): DocumentFragment {
   const out = document.createDocumentFragment();

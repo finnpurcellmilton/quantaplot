@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.0 (23 December 2026)
+
+X-ray powder diffraction.
+
+- Opens Bruker and Siemens `.uxd`, `.raw` and `.brml`, PANalytical `.xrdml`, Philips `.udf` and `.rd`, Rigaku `.ras`, `.rasx` and `.asc`, and text in columns. Only `.uxd` and the first kind of `.raw` could be tried on real files.
+- Patterns are plotted against 2θ or q, with a row of lines under the plot for each crystal that you choose. The planes can be written on the peaks.
+- "Peaks and sizes" finds peaks and gives spacings, widths and crystallite sizes with Scherrer's equation.
+- "Which crystal" compares the whole pattern with 65 crystals and your own, one after the other for mixtures.
+- "Fit the pattern" fits all of it at once, for the cell, the size of the crystals and how much there is of each.
+- Opens crystal structures, `.cif`. They are compared with diffraction patterns and with micrographs, and kept with saved work.
+- "Take off the baseline" works for diffraction patterns too.
+- The example has two simulated patterns of CdSe dots.
+- Labels of different traces no longer run into each other.
+- Fixed: the first click on a tool was lost if the name of a trace had just been edited.
+
 ## 0.8.0 (22 December 2026)
 
 Electron micrographs and EDX spectra.

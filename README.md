@@ -1,6 +1,6 @@
 # Quantaplot
 
-Plot absorption, emission, infrared (FTIR), CD, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, particle sizes and lattice spacings with the working shown, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together.
+Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, particle and crystallite sizes and lattice spacings with the working shown, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together.
 
 **[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer.
 
@@ -13,6 +13,7 @@ Plot absorption, emission, infrared (FTIR), CD, EDX and decay data, and open ele
 - **Overlays and normalises.** Scale to the highest point, the area, or one wavelength. Traces in different units are normalised for you, because their raw heights can't be compared.
 - **Switches between nm, eV and cm⁻¹.** Emission is rescaled when the axis becomes energy, so that band areas and peak positions are right ([Mooney and Kambhampati, 2013](https://doi.org/10.1021/jz401508t)). Absorbance is left alone.
 - **Plots infrared the usual way.** Wavenumbers run from high to low, in absorbance or in % transmittance, whichever way each file was saved. It can take off the baseline, and move traces apart so that a series of samples can be compared.
+- **Plots diffraction patterns with the lines of known crystals.** The angle or q runs along the bottom, and each crystal has a row of lines under the pattern, in a colour of its own. Patterns made with different X-rays, such as copper and molybdenum, are moved to the same angles.
 - **Prepares the data.** Subtract a blank, set the baseline to zero, correct for a dilution, average repeats, smooth, or cut the range. The recorded readings are kept, so any step can be changed or undone, and each one goes into the methods text. Smoothing is by [Savitzky and Golay's method (1964)](https://doi.org/10.1021/ac60214a047).
 - **Puts several plots in one figure.** Finish a plot, press "+ Add a panel" and make the next one beside it. Each panel keeps its own traces, axes, measurements and structures. The frames line up, the panels are lettered, and the caption and methods cover them all.
 - **Puts micrographs in figures.** TEM, STEM and SEM pictures open with the scale that is in the file, and get a scale bar. For a PNG or a scan, draw along the bar that is printed on it. Change the brightness and contrast, zoom to a part, and put pictures, histograms and spectra side by side as panels.
@@ -41,6 +42,15 @@ Every answer comes with its working, written out line by line with your numbers,
 - **Relative quantum yield.** From one solution or a series of dilutions, against one of five reference dyes or your own. The equation and the reference values are from the [IUPAC technical report by Brouwer (2011)](https://doi.org/10.1351/PAC-REP-10-09-31).
 - **Lifetimes.** One, two or three exponentials, fitted to photon counts by maximum likelihood ([Laurence and Chromy, 2010](https://doi.org/10.1038/nmeth0510-338)), with the instrument response if you recorded it. All three fits are shown side by side, and the program suggests the fewest lifetimes that describe the data. You get both average lifetimes, told apart, and the radiative and non-radiative rates if you type in a quantum yield. The fit and its residuals go on the figure. A whole series of decays can be fitted at once.
 - **g-factors.** From a CD trace in mdeg and an absorbance trace, at every wavelength. Solvent scans and a baseline offset can be taken off first. Readings where the absorbance is too low, or the detector voltage is 700 V or more, are left out ([JASCO's advice](https://jascoinc.com/learning-center/best-practices/circular-dichroism-tips-tricks/)).
+
+From X-ray powder diffraction patterns:
+
+- **Peaks and crystallite sizes.** Peaks are found and fitted together on a smooth background, so that wide ones that overlap are told apart. You get the angle, the spacing d, the width and the size from Scherrer's equation. Lines from Kα₂ and the width of the diffractometer itself are allowed for.
+- **Which crystal it is.** The whole pattern is compared with those of 65 crystals, mostly semiconductors, metals and oxides, or with any other whose CIF file you open. Tick the ones that your sample can be, and their lines go under the plot and their planes on the peaks. What the first one leaves over is compared as well, which finds mixtures.
+- **A fit of the whole pattern.** It gives the cell, the size of the crystals and, for a mixture, how much there is of each, all with error bars ([Rietveld, 1969](https://doi.org/10.1107/S0021889869006558)). A sample that lies too high, strain, and crystals that lie in one direction can be allowed for. The atoms stay where the crystal structure has them, so this isn't a full structure refinement.
+- **The pattern to expect.** From any of these crystals or a CIF file, at the size you type in.
+
+![Two simulated patterns of CdSe quantum dots. On the left, the lines of two crystals under them and the planes named on the peaks. On the right, a fit of one of them that gives the share, cell and size of each crystal](docs/diffraction.png)
 
 And from electron micrographs and EDX spectra:
 
@@ -81,6 +91,12 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | Lattice spacings from spots | 240 simulated high-resolution pictures of the 65 crystals | Half of the 1,269 spacings are within 0.03% of the truth, and 95% within 0.2%. Eleven spots weren't real. The right crystal is in the list of six in 237, and first in 194 |
 | Spacings from rings | 150 simulated diffraction patterns, most with a beam stop | 95% are within 0.3%. The right crystal is in the list of six in 135, and first in 87 |
 | Spacings from rings, real patterns | A separate calculation in Python, on 2 patterns | All 6 agree within 0.3% |
+| Lines of a crystal | pymatgen and GEMMI, for 67 crystals | Every line is where they have it. Strengths typically agree within 0.2% |
+| Diffraction peaks | 65 simulated patterns of 12 nm crystals, made with pymatgen, with noise | 195 of the 197 peaks that stand alone were found, half of them within 0.002° of the truth, and two that weren't there. Sizes are typically 1.4% out |
+| Which crystal it is | 260 such patterns, with crystals of 4, 12, 30 and 50 nm, the 30 nm ones all lying partly in one direction | The right crystal is in the first three in all 260, and first in 225. Where another comes first, their patterns are nearly the same |
+| Fits of the whole pattern | The same patterns | Sizes are typically 1% out at 4 and 12 nm and 3% at 50 nm, and the worst is 25% out. Cells are typically 0.1% out at 4 nm and 0.02% at 12 nm |
+| Shares in a mixture | 11 simulated mixtures | 10 within 1.2 percentage points of the truth. The other, PbS with silicon, gives 63.7% where pymatgen's pattern has 60%, because that leaves out part of how lead scatters X-rays |
+| Sizes of quantum dots | 12 patterns added up atom by atom (Debye's formula) for balls of CdSe and PbS, 2.5 to 7 nm across | Diameters are within 3% and cells within 0.3% |
 | Formulas and molar masses of structures | PubChem, for the 13 molecules in the list | All agree |
 | The page for Word | Pasted into, and opened in, Word for Windows | The figure keeps its size and Word numbers the caption. Other word processors haven't been tried |
 | The sums in the working | Done again by a script, on 420 real spectra, 117 CD files, 11 decays, 332 infrared spectra and 301 spectra with fitted bands | All 22,144 agree to the last figure shown |
@@ -111,6 +127,10 @@ Without an instrument response, only the tail can be fitted. The lifetimes come 
 | TIFF pictures | Quantaplot | 170 real ones agree with tifffile. The scale is read from Zeiss, Tescan, Olympus, AMT and ImageJ files, tried on 135 real ones; 72 of those could be compared with RosettaSciIO, and agree. For FEI/Thermo, Gatan and OME files, and the `.txt` files that Hitachi and JEOL microscopes save beside a picture, it was only tried with made-up ones |
 | MRC `.mrc`, EMSA `.msa` spectra | Quantaplot | Only tried with made-up ones |
 | PNG, JPEG, BMP, GIF, WebP | The browser | Automated tests. They have no scale, so draw along the printed bar |
+| Bruker and Siemens diffraction, `.uxd` and `.raw` (RAW1.01) | Quantaplot | 5 real `.uxd` files open. 2 of them were saved as `.raw` too, and hold the same numbers |
+| Other diffraction files: Bruker `.brml` and other kinds of `.raw`, PANalytical `.xrdml`, Philips `.udf` and `.rd`, Rigaku `.ras`, `.rasx` and `.asc` | Quantaplot | Only tried with made-up ones, laid out after descriptions of the formats. **If you have a real one, please check it against an export, and tell me how it went** |
+| Diffraction as `.xy`, `.xye` or other text | Quantaplot | Automated tests, and traces in 3 real Origin projects |
+| Crystal structures, `.cif` | Quantaplot | 68 of 68 give the same atoms as GEMMI |
 | ChemDraw `.cdx`, `.cdxml` | Quantaplot | 104 real files with 160 molecules. The 133 without typed labels have the same atoms and bonds as in RDKit. The other 27 are drawn with their labels as they stand |
 | Molecules as `.mol`, `.sdf` (the first one) or SMILES | OpenChemLib | Automated tests |
 | JCAMP-DX, Shimadzu, Bruker OPUS, Thermo OMNIC, Renishaw, GRAMS `.spc`, other JASCO `.jws` | OpenReadout | By OpenReadout; not tested here on real files beyond JCAMP-DX. For infrared, `.spa` and OPUS files were only tried with made-up ones |
@@ -133,6 +153,11 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - The scale in a microscope's files is often a few percent off, and always in the same direction. Check it with a known lattice or grating before you compare sizes with those of others.
 - The rim of a round particle is thin and faint, so where its edge is depends on its shape. Quantaplot reads the shape from how the edges fade. In small or blurred pictures it can't, and says how uncertain that makes the sizes. If you know whether the particles are round or flat, choose it.
 - Piles and overlapping particles need a person. Look at the outlines before you use the numbers.
+- Many crystals have nearly the same diffraction pattern, above all when they are small. Zinc blende CdSe, InAs and ZnTe can't be told apart by it. What went into the sample has to decide.
+- A crystallite size from diffraction isn't a particle size. A particle can hold several crystals, large ones count for more, and strain and faults widen peaks as well. K = 0.9 is the usual choice in Scherrer's equation; for the diameter of spheres it is 1.07, which makes the size 19% larger. Say in your paper which one you used.
+- Diffractometers widen peaks themselves, by about 0.1°. For crystals over 15 nm this matters, so measure a standard such as LaB₆ or silicon and type in its width.
+- Dots under about 5 nm have few planes, and their cells come out about 0.1% wrong whatever the error bar says. Dots that mix zinc blende and wurtzite layers fit neither crystal well, and Quantaplot doesn't model such faults.
+- Copper is assumed where a file doesn't name its X-rays. A menu in the list lets you correct that.
 - Several crystals often fit the same spacings. Choose the one that your sample can be, and don't take the list as proof.
 - The elements tool suggests what could give each peak. It gives no amounts, and some elements share lines. Copper and carbon usually come from the grid.
 - For a picture from a Hitachi or JEOL microscope, open the `.txt` file that was saved with it at the same time.
@@ -178,6 +203,6 @@ To compare the readers with exports from your own instrument, put pairs such as 
 
 ## Credits
 
-Quantaplot is made by [Finn Purcell-Milton](https://orcid.org/0000-0002-3591-9477). Most of the code was written with Claude Code, Anthropic's coding agent. Most instrument formats are read by [OpenReadout](https://github.com/openreadout/openreadout), and Spectragryph was the inspiration. Molecules are read and edited with [OpenChemLib](https://github.com/cheminfo/openchemlib-js), and the ones in the list come from [PubChem](https://pubchem.ncbi.nlm.nih.gov). The Origin, Excel and ChemDraw readers were written for Quantaplot, from real files, [Microsoft's](https://learn.microsoft.com/openspecs/office_file_formats/ms-xls/) and [CambridgeSoft's](https://iupac.github.io/IUPAC-FAIRSpec/cdx_sdk/) descriptions of their formats, and I. Radulov's finding of [how Origin packs its numbers](https://github.com/iliya-radulov/origin_data_rescue). The micrograph readers were written for it too, and checked against [RosettaSciIO](https://github.com/hyperspy/rosettasciio) and [tifffile](https://github.com/cgohlke/tifffile). Crystal structures come from the [Crystallography Open Database](https://www.crystallography.net).
+Quantaplot is made by [Finn Purcell-Milton](https://orcid.org/0000-0002-3591-9477). Most of the code was written with Claude Code, Anthropic's coding agent. Most instrument formats are read by [OpenReadout](https://github.com/openreadout/openreadout), and Spectragryph was the inspiration. Molecules are read and edited with [OpenChemLib](https://github.com/cheminfo/openchemlib-js), and the ones in the list come from [PubChem](https://pubchem.ncbi.nlm.nih.gov). The Origin, Excel and ChemDraw readers were written for Quantaplot, from real files, [Microsoft's](https://learn.microsoft.com/openspecs/office_file_formats/ms-xls/) and [CambridgeSoft's](https://iupac.github.io/IUPAC-FAIRSpec/cdx_sdk/) descriptions of their formats, and I. Radulov's finding of [how Origin packs its numbers](https://github.com/iliya-radulov/origin_data_rescue). The micrograph readers were written for it too, and checked against [RosettaSciIO](https://github.com/hyperspy/rosettasciio) and [tifffile](https://github.com/cgohlke/tifffile). So were those for diffraction, after the notes of other open readers, and the calculated patterns were checked against [pymatgen](https://pymatgen.org) and [GEMMI](https://gemmi.readthedocs.io). Crystal structures come from the [Crystallography Open Database](https://www.crystallography.net).
 
 MIT licence. OpenReadout is included under its own [MIT licence](public/vendor/openreadout/README.md), and OpenChemLib under its [BSD licence](public/vendor/openchemlib/LICENSE).

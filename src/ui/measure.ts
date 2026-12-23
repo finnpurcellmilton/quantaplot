@@ -1,16 +1,17 @@
 import { bandReport, findBands, widthOf, type Band } from "../core/bands";
-import type { FigureLabel, Series } from "../core/figure";
+import type { FigureLabel, Reference, Series } from "../core/figure";
 import { findFeatures } from "../core/peak";
 import type { Points } from "../core/process";
 import { canTauc, fitEdge, tauc, type Transition } from "../core/tauc";
 import type { Kind, XUnit } from "../core/types";
-import { convertX, family, isInfrared, isPhoton } from "../core/units";
+import { convertX, COPPER, family, isAngle, isInfrared, isPhoton } from "../core/units";
 import { mainFeature, measureOn, peakReport, peakRows, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, yieldReport, type Report, type Row, type Written, type YieldInput } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
 import { valueAt } from "../core/process";
 import { exampleYield } from "../example";
-import { choice, el, segment, table } from "./dom";
+import { choice, el, segments, table } from "./dom";
 import { bandTool } from "./bandfit";
+import { diffractionTools } from "./diffraction";
 import { elementsTool } from "./elements";
 import { gTool } from "./gfactor";
 import { lifetimeTool } from "./lifetime";
@@ -18,7 +19,7 @@ import { reportBlock } from "./report";
 import { taken, type Host, type Parts, type Remember, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 
-export type Tool = "peaks" | "bands" | "stokes" | "gap" | "yield" | "g" | "life" | "elements";
+export type Tool = "peaks" | "bands" | "stokes" | "gap" | "yield" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern";
 
 const TOOLS: [Tool, string][] = [
   ["peaks", "Peaks"],
@@ -29,10 +30,16 @@ const TOOLS: [Tool, string][] = [
   ["g", "g-factor"],
   ["life", "Lifetime"],
   ["elements", "Elements"],
+  ["xpeaks", "Peaks and sizes"],
+  ["crystals", "Which crystal"],
+  ["pattern", "Fit the pattern"],
 ];
 
+/** The tools for X-ray diffraction, which are of no use to other traces. */
+const POWDER: ReadonlySet<Tool> = new Set(["xpeaks", "crystals", "pattern"]);
+
 /** The tools that are kept in files of their own. */
-type Own = "bands" | "g" | "life" | "elements";
+type Own = "bands" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern";
 
 interface Dilution {
   emission?: number;
@@ -120,8 +127,9 @@ export function createMeasure(root: HTMLElement, host: Host) {
     if (root.hidden) return;
     const time = list.some((t) => family(t.xUnit) === "ns");
     const xrays = list.some((t) => t.xUnit === "keV");
-    const usable = TOOLS.filter(([t]) => (xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
-    buttons.replaceChildren(...usable.map(([t, text]) => segment(text, t === tool, () => open(t))));
+    const powder = list.some((t) => t.kind === "xrd");
+    const usable = TOOLS.filter(([t]) => (POWDER.has(t) || powder ? POWDER.has(t) && powder : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
+    segments(buttons, usable, tool, open);
     form.replaceChildren();
     if (tool === "peaks") peaksForm();
     else if (tool === "stokes") stokesForm();
@@ -156,7 +164,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
   const say = (text: string) => answer.append(el("p", { className: "small" }, text));
 
   /** The plot itself shows this measurement, so its text has to describe it. */
-  const plotted = () => tool === "gap" || (tool !== "elements" && other() !== null);
+  const plotted = () => tool === "gap" || (tool !== "elements" && tool !== "xpeaks" && tool !== "crystals" && other() !== null);
 
   function show(title: string, r: Report, m: Remember): void {
     current = m;
@@ -306,8 +314,9 @@ export function createMeasure(root: HTMLElement, host: Host) {
   }
 
   /** Names for the ticked bands, placed on the curves as drawn. */
-  function labels(plotted: { trace: Trace; as: Kind; points: Points }[], unit: XUnit, scaleEmission: boolean): FigureLabel[] {
+  function labels(plotted: { trace: Trace; as: Kind; points: Points }[], unit: XUnit, scaleEmission: boolean, wavelength = COPPER): FigureLabel[] {
     if (unit === "keV") return elements.labels(plotted);
+    if (isAngle(unit)) return powder.labels(plotted, unit, wavelength);
     return named.flatMap(({ id, at }): FigureLabel[] => {
       const of = plotted.findIndex((q) => q.trace.id === id);
       const p = plotted[of];
@@ -558,9 +567,10 @@ export function createMeasure(root: HTMLElement, host: Host) {
     show(`Relative quantum yield of ${sample[0].emission.name}`, yieldReport(o), { key: `yield ${sample[0].emission.id}`, traces: behind, again: () => yieldReport(o) });
   }
 
-  const parts: Parts = { host, form, answer, field, check, number, pick, options, say, show, again };
+  const parts: Parts = { host, form, answer, field, check, number, pick, options, say, show, refresh: result, again };
   const elements = elementsTool(parts);
-  const own: Record<Own, ToolPanel> = { bands: bandTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements };
+  const powder = diffractionTools(parts);
+  const own: Record<Own, ToolPanel> = { bands: bandTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern };
   const isOwn = (t: Tool | null): t is Own => t !== null && t in own;
   const other = () => (isOwn(tool) ? own[tool] : null);
 
@@ -637,6 +647,10 @@ export function createMeasure(root: HTMLElement, host: Host) {
   return {
     render,
     labels,
+    references: (unit: XUnit, wavelength: number): Reference[] => powder.references(unit, wavelength),
+    /** The crystals whose lines are under the plot. */
+    chosen: () => powder.chosen(),
+    chooseCrystals: (names: string[]) => powder.choose(names),
     moved,
     save,
     load,

@@ -1,16 +1,33 @@
 import type { Kind, Spectrum, XUnit } from "./types";
-import { convertX, isInfrared, isPhoton, isTime, jacobian } from "./units";
+import { convertX, COPPER, isAngle, isInfrared, isPhoton, isTime, jacobian } from "./units";
 
 export interface Points {
   x: Float64Array;
   y: Float64Array;
 }
 
+/** The wavelength behind the angles of a pattern, in Å. */
+const waveOf = (s: Pick<Spectrum, "radiation">): number => s.radiation?.first ?? COPPER;
+
+/**
+ * A diffraction pattern on another axis. Angles depend on the X-rays, so one made with other X-rays than the rest of the
+ * figure is moved to where the same planes would show with these. What they couldn't reach is left out.
+ */
+function angles(s: Pick<Spectrum, "x" | "y" | "xUnit" | "radiation">, unit: XUnit, wavelength: number): Points {
+  const own = waveOf(s);
+  if (s.xUnit === unit && (unit === "q" || own === wavelength)) return { x: s.x, y: s.y };
+  const x = s.x.map((v) => convertX(convertX(v, s.xUnit, "q", own), "q", unit, wavelength));
+  const end = x.findIndex((v) => !Number.isFinite(v));
+  return end < 0 ? { x, y: s.y } : { x: x.subarray(0, end), y: s.y.subarray(0, end) };
+}
+
 /**
  * A trace in the units of the plot. Emission is a density (counts per nm), so its height
  * changes with the unit; absorbance at a wavelength is the same number whatever the axis.
+ * `wavelength` is that of the X-rays that angles are given for.
  */
-export function toUnit(s: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, unit: XUnit, scaleEmission = true): Points {
+export function toUnit(s: Pick<Spectrum, "x" | "y" | "xUnit" | "kind" | "radiation">, unit: XUnit, scaleEmission = true, wavelength = waveOf(s)): Points {
+  if (isAngle(s.xUnit) && isAngle(unit)) return angles(s, unit, wavelength);
   if (s.xUnit !== unit && isTime(s.xUnit) && isTime(unit)) return { x: s.x.map((v) => convertX(v, s.xUnit, unit)), y: s.y };
   if (s.xUnit === unit || !isPhoton(s.xUnit) || !isPhoton(unit)) return { x: s.x, y: s.y };
   const flip = (s.xUnit === "nm") !== (unit === "nm");

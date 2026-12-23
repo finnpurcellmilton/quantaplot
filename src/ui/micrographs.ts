@@ -2,7 +2,7 @@ import type { Sheet } from "../core/csv";
 import { patternLook, pickRing, pickSpot, placeOf, radial, reachOf, recorded, searchRings, searchSpots, spotFrom, squareOf, transformed, type Field } from "../core/diffraction";
 import type { Spot } from "../core/fft";
 import type { FigureLabel, FigureOptions, Series } from "../core/figure";
-import { identify, identifyRings, KNOWN, planeText, ringsOf, solve, spacing, type Centring, type Crystal, type Index, type Solution } from "../core/lattice";
+import { identify, identifyRings, planeText, ringsOf, solve, spacing, type Centring, type Crystal, type Index, type Solution } from "../core/lattice";
 import { autoLook, barLength, brightness, cropFor, develop, lengthText, toNm, type Look, type Micrograph, type Rect } from "../core/micrograph";
 import { aboutPictures, isDark, latticeReport, nameRings, periodReport, pictureCaption, pictureFrom, ringReport, SIZE_NAME, sizeReport, sizesOn, type Picture, type RingFound, type SizeOf, measured } from "../core/microscopy";
 import { slot } from "../core/palette";
@@ -12,7 +12,8 @@ import { plateFrame, renderPlate, type Bar, type Corner, type Mark, type Plate, 
 import { lineProfile, periodOf } from "../core/profile";
 import { bell, columnWidth, histogram, plusMinus, summary, type Bell } from "../core/sizes";
 import type { Report, Sentence, Written } from "../core/working";
-import { choice, el, rich, segment, table } from "./dom";
+import { crystalNamed, crystals } from "./book";
+import { choice, el, rich, segment, segments, table } from "./dom";
 import { taken, type View } from "./panel";
 import { reportBlock } from "./report";
 
@@ -185,7 +186,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
   /* ---------- spots, rings and crystals ---------- */
 
   function crystalOf(s: Settings): Crystal | null {
-    if (s.crystal !== "own") return KNOWN.find((c) => c.name === s.crystal) ?? null;
+    if (s.crystal !== "own") return crystalNamed(s.crystal) ?? null;
     const v = s.cell.split(/[\s,;]+/).filter(Boolean).map(Number);
     if (![1, 3, 6].includes(v.length) || v.some((q) => !(q > 0)) || v.slice(3).some((q) => q >= 180)) return null;
     const [a, b = a, c = a, al = 90, be = 90, ga = 90] = v;
@@ -550,7 +551,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
     const p = current();
     root.hidden = styling.hidden = !front || !p;
     if (root.hidden) return;
-    buttons.replaceChildren(...TOOLS.filter(([t]) => t !== "particles" || !isPattern(p!)).map(([t, text]) => segment(text, t === st.tool, () => open(t))));
+    segments(buttons, TOOLS.filter(([t]) => t !== "particles" || !isPattern(p!)), st.tool, open);
     if (isPattern(p!) && st.tool === "particles") st.tool = null;
     if (st.tool === "lattice" && p!.pixel) look(p!);
     renderSwitch(p!);
@@ -905,11 +906,11 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
   /** The known crystals that fit best, for the user to choose from. */
   function fits(p: Picture, rings: number[]): typeof candidates.found {
     const s = st.set;
-    const key = s.rings ? `rings ${rings.map((k) => sig(k, 6))}` : spotsKey(p);
+    const key = `${crystals().length} ${s.rings ? `rings ${rings.map((k) => sig(k, 6))}` : spotsKey(p)}`;
     if (candidates.key === key) return candidates.found;
     const found = s.rings
-      ? identifyRings(KNOWN, rings.map((k) => 1 / k)).slice(0, 6).map((r) => ({ crystal: r.crystal, text: `${r.hits} of ${rings.length} rings`, note: `distances off by ${sig(r.offD, 2)}%` }))
-      : p.spots.length > 1 ? identify(KNOWN, p.spots.map(spotFrom)).filter((r) => r.hits > 1).slice(0, 6).map((r) => ({ crystal: r.crystal, text: `${r.hits} of ${p.spots.length} spots`, note: `seen along ${planeText(r.zone, "[]")}, distances off by ${sig(r.offD, 2)}%, angles by ${sig(r.offAngle, 2)}\u00b0` })) : [];
+      ? identifyRings(crystals(), rings.map((k) => 1 / k)).slice(0, 6).map((r) => ({ crystal: r.crystal, text: `${r.hits} of ${rings.length} rings`, note: `distances off by ${sig(r.offD, 2)}%` }))
+      : p.spots.length > 1 ? identify(crystals(), p.spots.map(spotFrom)).filter((r) => r.hits > 1).slice(0, 6).map((r) => ({ crystal: r.crystal, text: `${r.hits} of ${p.spots.length} spots`, note: `seen along ${planeText(r.zone, "[]")}, distances off by ${sig(r.offD, 2)}%, angles by ${sig(r.offAngle, 2)}\u00b0` })) : [];
     candidates = { key, found };
     return found;
   }
@@ -918,7 +919,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
     const s = st.set;
     const best = fits(p, rings);
     const plain = (t: string) => t.replace(/[_^]\{([^{}]*)\}/g, "$1");
-    const pick = choice([["", "None"], ...KNOWN.map((c): [string, string] => [c.name, plain(c.name)]), ["own", "Another, from its cell\u2026"]], s.crystal, "Compare with", (v) => {
+    const pick = choice([["", "None"], ...crystals().map((c): [string, string] => [c.name, plain(c.name)]), ["own", "Another, from its cell\u2026"]], s.crystal, "Compare with", (v) => {
       s.crystal = v;
       again();
     });
@@ -955,7 +956,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       };
       return el("li", {}, el("label", { className: "check" }, radio, el("span", {}, rich(b.crystal.name), el("span", { className: "small" }, rich(` ${b.text}, ${b.note}`)))));
     });
-    return el("div", { className: "fits" }, out, el("p", { className: "small" }, `Of ${KNOWN.length} known crystals, these fit best. Several often do, so choose the one that your sample can be.`), el("ul", {}, ...options));
+    return el("div", { className: "fits" }, out, el("p", { className: "small" }, `Of ${crystals().length} known crystals, these fit best. Several often do, so choose the one that your sample can be.`), el("ul", {}, ...options));
   }
 
   /* ---------- scale ---------- */

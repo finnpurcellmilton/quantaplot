@@ -1,8 +1,20 @@
 /** What a trace measures. It decides the axis label and whether intensities are rescaled in energy. */
-export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "other";
+export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "xrd" | "other";
 
 /** Units an x axis can be stored or shown in. */
-export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "keV" | "other";
+export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "keV" | "2theta" | "q" | "other";
+
+/** The X-rays that a diffraction pattern was made with. Wavelengths are in ångström. */
+export interface Radiation {
+  /** The metal of the tube, "Cu". Left out for a wavelength that no tube gives. */
+  tube?: string;
+  /** Kα₁, or the only wavelength there is. */
+  first: number;
+  /** Kα₂, which comes with it at half the strength unless something took it out. */
+  second?: number;
+  /** The file doesn't say, so this is a guess. */
+  guessed?: boolean;
+}
 
 /** One trace as read from a file. `x` always ascends and holds only finite values. */
 export interface Spectrum {
@@ -19,6 +31,10 @@ export interface Spectrum {
   /** What the file calls the axes, for quantities that this program has no name for. */
   xTitle?: string;
   yTitle?: string;
+  /** For a diffraction pattern. */
+  radiation?: Radiation;
+  /** For a pattern that was worked out and not measured: from what, as part of a sentence. */
+  calculated?: string;
   /** Secondary channels (detector voltage, baselines) start hidden. */
   hidden?: boolean;
   /** How it was recorded, as far as the file says. */

@@ -72,6 +72,8 @@ export interface FigureOptions {
   background: boolean;
   labels?: FigureLabel[];
   drawings?: FigureDrawing[];
+  /** Where the lines of known crystals are, as rows of sticks under the plot. */
+  references?: Reference[];
   /** How far the data lie from a fit, in standard deviations, drawn in a strip under the plot. */
   residuals?: { x: Float64Array; y: Float64Array };
   /** A letter above the top left corner, for one panel of several. */
@@ -81,6 +83,14 @@ export interface FigureOptions {
   insetRight?: number;
   /** Put before every id, because panels share one document. */
   id?: string;
+}
+
+/** The lines of one crystal. */
+export interface Reference {
+  name: string;
+  color: string;
+  /** `height` is a share of that of the strongest line, and `text` says which planes it comes from. */
+  lines: { x: number; height: number; text: string }[];
 }
 
 /** Where the plot area is, in points, for the pointer layer on screen. */
@@ -246,7 +256,11 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
   /** Where the horizontal axis is; the same as the bottom of the plot unless residuals come between. */
   const base = H - (tick + gap + small + (o.xLabel ? gap * 1.2 + f * 1.15 : 0) + f * 0.3);
   const under = o.residuals ? Math.max(f * 3, (base - top) * 0.2) : 0;
-  const bottom = base - under - (under ? f * 0.6 : 0);
+  const rows = o.references ?? [];
+  const row = rows.length ? Math.min(f * 2, ((base - top) * 0.42) / rows.length) : 0;
+  /** The rows of reference lines hang directly from the plot. */
+  const shelf = base - under - (under ? f * 0.6 : 0);
+  const bottom = shelf - row * rows.length;
 
   const yt = o.yLog ? { ...logTicks(yRange[0], yRange[1]), decimals: 0, step: 1 } : ticks(yRange[0], yRange[1], Math.max(2, (bottom - top) / (f * 3.2)), series.some((s) => s.columns));
   const logText = (v: number) => (v >= 0.01 && v < 1e4 ? String(Number(v.toPrecision(3))) : `10^{${Math.round(Math.log10(v))}}`);
@@ -383,7 +397,7 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
     if (d) out.push(`<path d="${d}" stroke="${esc(s.color)}" stroke-width="${o.linePt}"${dashes(s.dash, o.linePt)}/>`);
   }
   out.push(`</g>`);
-  if (tags.length) out.push(`<g font-size="${r2(small)}" text-anchor="middle">`, ...tags.map((t) => writeTag(t, small)), `</g>`);
+  if (tags.length) out.push(`<g font-size="${r2(small)}" text-anchor="middle">`, ...tags.map(leadOf), ...tags.map((t) => writeTag(t, small)), `</g>`);
 
   for (const [i, d] of (o.drawings ?? []).entries()) {
     const b = drawings[i];
@@ -408,6 +422,7 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
   if (o.xLabel) out.push(`<text x="${r2((left + right) / 2)}" y="${r2(H - f * 0.55)}" text-anchor="middle" font-size="${f}">${markup(o.xLabel, f)}</text>`);
   if (o.yLabel) out.push(`<text transform="translate(${r2(f * 1.25)} ${r2((top + bottom) / 2)}) rotate(-90)" text-anchor="middle" font-size="${f}">${markup(o.yLabel, f)}</text>`);
 
+  rows.forEach((r, i) => out.push(referenceRow(r, { left, right, top: bottom + i * row, bottom: bottom + (i + 1) * row, small: Math.min(small, row * 0.62), lw, linePt: o.linePt }, xRange, px)));
   if (o.residuals) out.push(residualStrip(o.residuals, series[0]?.color ?? INK, { left, right, top: base - under, bottom: base, f, small, tick, gap, lw, linePt: o.linePt, id }, xRange, px));
 
   if (key && keyAt) out.push(drawKey(named, key, ...keyAt, small, o.linePt));
@@ -462,6 +477,27 @@ function residualStrip(r: { x: Float64Array; y: Float64Array }, color: string, a
   ].join("");
 }
 
+/** Sticks for the lines of one crystal, with its name where it covers fewest of them. */
+function referenceRow(r: Reference, a: Pick<Strip, "left" | "right" | "top" | "bottom" | "small" | "lw" | "linePt">, xRange: [number, number], px: (v: number) => number): string {
+  const seen = r.lines.filter((l) => l.x >= xRange[0] && l.x <= xRange[1]);
+  const tall = a.bottom - a.top;
+  // weak lines have to stay visible, as they tell crystals apart
+  const sticks = seen.map((l) => `M${r2(px(l.x))} ${r2(a.bottom)}V${r2(a.bottom - tall * 0.92 * Math.max(0.07, Math.min(1, l.height)))}`).join("");
+  const width = textWidth(r.name) * a.small;
+  const pad = a.small * 0.4;
+  const under = (x: number) => seen.reduce((sum, l) => sum + (px(l.x) > x - 1 && px(l.x) < x + width + 1 ? 0.15 + l.height : 0), 0);
+  const last = Math.max(a.left + pad, a.right - pad - width);
+  const places = Array.from({ length: 13 }, (_, i) => (i % 2 ? a.left + pad + ((last - a.left - pad) * (i + 1)) / 24 : last - ((last - a.left - pad) * i) / 24));
+  const x = [a.left + pad, last, ...places].reduce((best, p) => (under(p) < under(best) - 1e-6 ? p : best));
+  const name = (more: string) => `<text x="${r2(x)}" y="${r2(a.top + a.small * 0.98)}" font-size="${r2(a.small)}"${more}>${markup(r.name, a.small)}</text>`;
+  return [
+    `<path d="${sticks}" stroke="${esc(r.color)}" stroke-width="${r2(Math.max(0.6, a.linePt * 0.8))}" fill="none"/>`,
+    name(` stroke="#ffffff" stroke-width="${r2(a.small * 0.3)}" stroke-linejoin="round"`),
+    name(""),
+    `<path d="M${r2(a.left)} ${r2(a.top)}V${r2(a.bottom)}H${r2(a.right)}V${r2(a.top)}" fill="none" stroke="${INK}" stroke-width="${r2(a.lw)}"/>`,
+  ].join("");
+}
+
 interface Tag extends Box {
   text: string;
   upright?: boolean;
@@ -469,12 +505,14 @@ interface Tag extends Box {
   lead?: [x1: number, y1: number, x2: number, y2: number];
 }
 
+/** Drawn before any of the letters, so that a line never crosses the label of another band. */
+const leadOf = ({ lead: l }: Tag): string => (l ? `<path d="M${r2(l[0])} ${r2(l[1])}L${r2(l[2])} ${r2(l[3])}" stroke="#8a8a8a" stroke-width="0.4" fill="none"/>` : "");
+
 function writeTag(t: Tag, size: number): string {
   if (!t.upright) return `<text x="${r2(t.x + t.width / 2)}" y="${r2(t.y + size * 0.82)}">${markup(t.text, size)}</text>`;
-  const lead = t.lead ? `<path d="M${r2(t.lead[0])} ${r2(t.lead[1])}L${r2(t.lead[2])} ${r2(t.lead[3])}" stroke="#8a8a8a" stroke-width="0.4" fill="none"/>` : "";
   const text = (more: string) => `<text transform="translate(${r2(t.x + t.width / 2 + size * 0.35)} ${r2(t.y + t.height / 2)}) rotate(-90)"${more}>${markup(t.text, size)}</text>`;
   // white behind the letters, because in a crowd some have to stand on another trace
-  return `${lead}${text(` stroke="#ffffff" stroke-width="${r2(size * 0.35)}" stroke-linejoin="round"`)}${text("")}`;
+  return `${text(` stroke="#ffffff" stroke-width="${r2(size * 0.35)}" stroke-linejoin="round"`)}${text("")}`;
 }
 
 /** How far an upright label may stand from its band, in label widths. Beyond that, lines cross and can't be followed. */
@@ -505,7 +543,13 @@ function placeUpright(labels: FigureLabel[], series: Series[], size: number, a: 
   const out: Tag[] = [];
   const width = size * 1.12;
   const gap = size * 0.3;
-  for (const of of new Set(labels.map((l) => l.of))) {
+  // the trace nearest to where its labels come from goes first, and those of the others go around them
+  const depth = (of: number | undefined) => {
+    const ys = labels.filter((l) => l.of === of && Number.isFinite(py(l.y))).map((l) => py(l.y));
+    return ys.reduce((a, b) => a + b, 0) / Math.max(ys.length, 1);
+  };
+  for (const of of [...new Set(labels.map((l) => l.of))].sort((p, q) => (labels[0].below ? depth(p) - depth(q) : depth(q) - depth(p)))) {
+    const before = out.length;
     const row = labels.filter((l) => l.of === of && l.x >= xRange[0] && l.x <= xRange[1] && Number.isFinite(py(l.y))).sort((p, q) => px(p.x) - px(q.x));
     let middle: number[];
     for (;;) {
@@ -533,9 +577,11 @@ function placeUpright(labels: FigureLabel[], series: Series[], size: number, a: 
         if (p < from || p > to || !Number.isFinite(s.y[k])) continue;
         edge = l.below ? Math.max(edge, py(s.y[k])) : Math.min(edge, py(s.y[k]));
       }
-      const moved = Math.abs(x - at) > size * 0.12 || Math.abs(edge - py(l.y)) > size;
+      let moved = Math.abs(x - at) > size * 0.12 || Math.abs(edge - py(l.y)) > size;
       const reach = moved ? gap + size * 0.45 : gap;
-      const y = l.below ? edge + reach : edge - reach - height;
+      let y = l.below ? edge + reach : edge - reach - height;
+      const hit = () => out.slice(0, before).find((t) => t.x < x + width / 2 - 0.01 && t.x + t.width > x - width / 2 + 0.01 && t.y < y + height && t.y + t.height > y);
+      for (let t = hit(); t; t = hit(), moved = true) y = l.below ? t.y + t.height + gap : t.y - height - gap;
       const near = l.below ? y - size * 0.12 : y + height + size * 0.12;
       out.push({ text: l.text, upright: true, x: x - width / 2, y, width, height, lead: moved ? [at, py(l.y) + (l.below ? 1 : -1) * size * 0.12, x, near] : undefined });
     });

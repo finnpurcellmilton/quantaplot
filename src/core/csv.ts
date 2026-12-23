@@ -1,4 +1,4 @@
-import type { Series } from "./figure";
+import type { Reference, Series } from "./figure";
 import type { Points } from "./process";
 
 const cell = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
@@ -9,6 +9,7 @@ export interface Sheet {
   xLabel: string;
   yLabel: string;
   residuals?: Points;
+  references?: Reference[];
   /** The letter of the panel, where there are several. */
   letter?: string;
 }
@@ -19,11 +20,12 @@ export interface Sheet {
  */
 export function toCsv(...sheets: Sheet[]): string {
   const strip = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
-  const all = sheets.flatMap(({ series, xLabel, yLabel, residuals, letter }) => {
+  const all = sheets.flatMap(({ series, xLabel, yLabel, residuals, references = [], letter }) => {
     const before = letter ? `${letter}: ` : "";
     return [
       ...series.map((s) => ({ x: s.x, y: s.y, shift: s.shift ?? 0, label: before + s.label, across: xLabel, title: yLabel })),
       ...(residuals ? [{ ...residuals, shift: 0, label: `${before}Residuals`, across: xLabel, title: "Residual (\u03c3)" }] : []),
+      ...references.map((r) => ({ x: Float64Array.from(r.lines, (l) => l.x), y: Float64Array.from(r.lines, (l) => 100 * l.height), shift: 0, label: `${before}${r.name}, lines`, across: xLabel, title: "Strength (%)" })),
     ];
   });
   const rows = [all.map((s) => `${cell(strip(s.label))},`).join(","), all.map((s) => `${cell(strip(s.across))},${cell(strip(s.title))}`).join(",")];

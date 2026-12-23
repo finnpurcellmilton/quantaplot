@@ -34,4 +34,6 @@ export const CITE = {
   xia: { text: "C. Xia, W. Wu, T. Yu, X. Xie, C. van Oversteeg, H. C. Gerritsen and C. de Mello Donega, ACS Nano, 2018, 12, 8350\u20138361", url: "https://doi.org/10.1021/acsnano.8b03641" },
   meulenkamp: { text: "E. A. Meulenkamp, J. Phys. Chem. B, 1998, 102, 5566\u20135572", url: "https://doi.org/10.1021/jp980730h" },
   kuno: { text: "M. Kuno, I. Gushchina, S. Toso and V. Trepalin, J. Phys. Chem. C, 2022, 126, 11867\u201311874", url: "https://doi.org/10.1021/acs.jpcc.2c04734" },
+  zepp: { text: "R. G. Zepp, W. M. Sheldon and M. A. Moran, Mar. Chem., 2004, 89, 15\u201336", url: "https://doi.org/10.1016/j.marchem.2004.02.006" },
+  bahram: { text: "M. Bahram, R. Bro, C. Stedmon and A. Afkhami, J. Chemom., 2006, 20, 99\u2013105", url: "https://doi.org/10.1002/cem.978" },
 } satisfies Record<string, Source>;

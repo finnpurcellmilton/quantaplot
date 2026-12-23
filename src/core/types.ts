@@ -35,6 +35,10 @@ export interface Spectrum {
   radiation?: Radiation;
   /** For a pattern that was worked out and not measured: from what, as part of a sentence. */
   calculated?: string;
+  /** The wavelength in nm at which the other half of the spectrometer stood: that of excitation for an emission spectrum, and of emission for an excitation spectrum. */
+  fixed?: number;
+  /** The scan that this is a part of, where a file holds a spectrum for each of many wavelengths. All of its spectra share this name. */
+  scan?: string;
   /** Secondary channels (detector voltage, baselines) start hidden. */
   hidden?: boolean;
   /** How it was recorded, as far as the file says. */
@@ -51,6 +55,8 @@ export interface Recorded {
   interval?: string;
   averaging?: string;
   bandwidth?: string;
+  /** Of a fluorescence spectrometer, as in "5 nm". */
+  slits?: string;
   response?: string;
   /** How many scans an infrared spectrum is the average of. */
   scans?: number;

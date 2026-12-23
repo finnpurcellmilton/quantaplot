@@ -16,13 +16,14 @@ import { dotsTool } from "./dots";
 import { elementsTool } from "./elements";
 import { gTool } from "./gfactor";
 import { lifetimeTool } from "./lifetime";
+import { mapTool, type Style } from "./map";
 import { reportBlock } from "./report";
 import { seriesTool } from "./series";
 import { transferTool } from "./transfer";
 import { taken, type Host, type Parts, type Remember, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 
-export type Tool = "peaks" | "bands" | "stokes" | "gap" | "dots" | "yield" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "series" | "transfer";
+export type Tool = "peaks" | "bands" | "stokes" | "gap" | "dots" | "yield" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "series" | "transfer" | "map";
 
 const TOOLS: [Tool, string][] = [
   ["peaks", "Peaks"],
@@ -35,6 +36,7 @@ const TOOLS: [Tool, string][] = [
   ["life", "Lifetime"],
   ["series", "Series"],
   ["transfer", "Energy transfer"],
+  ["map", "Map and 3D"],
   ["elements", "Elements"],
   ["xpeaks", "Peaks and sizes"],
   ["crystals", "Which crystal"],
@@ -45,7 +47,7 @@ const TOOLS: [Tool, string][] = [
 const POWDER: ReadonlySet<Tool> = new Set(["xpeaks", "crystals", "pattern"]);
 
 /** The tools that are kept in files of their own. */
-type Own = "bands" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "series" | "transfer";
+type Own = "bands" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "series" | "transfer" | "map";
 
 interface Dilution {
   emission?: number;
@@ -134,7 +136,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
     const time = list.some((t) => family(t.xUnit) === "ns");
     const xrays = list.some((t) => t.xUnit === "keV");
     const powder = list.some((t) => t.kind === "xrd");
-    const usable = TOOLS.filter(([t]) => (POWDER.has(t) || powder ? POWDER.has(t) && powder : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" || t === "series" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
+    const usable = TOOLS.filter(([t]) => (POWDER.has(t) || powder ? POWDER.has(t) && powder : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" || t === "series" || t === "map" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
     segments(buttons, usable, tool, open);
     form.replaceChildren();
     if (tool === "peaks") peaksForm();
@@ -573,10 +575,11 @@ export function createMeasure(root: HTMLElement, host: Host) {
     show(`Relative quantum yield of ${sample[0].emission.name}`, yieldReport(o), { key: `yield ${sample[0].emission.id}`, traces: behind, again: () => yieldReport(o) });
   }
 
-  const parts: Parts = { host, form, answer, field, check, number, pick, options, say, show, refresh: result, again };
+  const parts: Parts = { host, form, answer, field, check, number, pick, options, say, show, refresh: result, again, rebuild: render };
+  const map = mapTool(parts);
   const elements = elementsTool(parts);
   const powder = diffractionTools(parts);
-  const own: Record<Own, ToolPanel> = { bands: bandTool(parts), dots: dotsTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern, series: seriesTool(parts), transfer: transferTool(parts) };
+  const own: Record<Own, ToolPanel> = { bands: bandTool(parts), dots: dotsTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern, series: seriesTool(parts), transfer: transferTool(parts), map };
   const isOwn = (t: Tool | null): t is Own => t !== null && t in own;
   const other = () => (isOwn(tool) ? own[tool] : null);
 
@@ -666,6 +669,15 @@ export function createMeasure(root: HTMLElement, host: Host) {
     tool: () => tool,
     dragFits: () => (tool === "gap" ? gap.drag === "fit" : (other()?.dragFits() ?? false)),
     close: () => tool && open(tool),
+    /** Open the map or the surface, of the scan that this trace belongs to where one is given. */
+    showMap(style?: Style, of?: Trace): void {
+      map.show(style, of);
+      if (tool === "map") again();
+      else open("map");
+    },
+    /** How spectra are drawn together, while that is open, and whether they can be. */
+    mapStyle: () => (tool === "map" ? map.style() : null),
+    canMap: () => map.possible(),
     /** The measurement that the figure itself shows. */
     onFigure: (): Remember[] => (current && plotted() && current.traces.every((t) => host.all().includes(t)) ? [current] : []),
     /** Measurements to describe: the ones that were added, and those that the figure itself shows. */

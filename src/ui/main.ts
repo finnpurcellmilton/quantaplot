@@ -1,8 +1,9 @@
-import { toCsv } from "../core/csv";
+import { toCsv, type Sheet } from "../core/csv";
 import { renderFigure, wrap, type FigureOptions, type Geometry, type LegendPlace, type Reference, type Series } from "../core/figure";
 import { KIND_NAME, mixed, yLabel } from "../core/labels";
 import { ordered, slot } from "../core/palette";
 import { letterOf, letterOn, panelSize, renderPanels, type Figure, type Layout, type Letters } from "../core/panels";
+import { withScans } from "../core/scan";
 import { packPicture, unpackPicture } from "../core/pack";
 import { renderPlate, type Plate } from "../core/plate";
 import { setDpi } from "../core/png";
@@ -29,6 +30,7 @@ import { addCrystals, ownCrystals, setCrystals } from "./book";
 import { createChemistry } from "./chemistry";
 import { chooseTraces } from "./choose";
 import { choice, el, rich, segment, segments } from "./dom";
+import { scansIn, STYLES, type Style } from "./map";
 import { createMeasure, type MeasureState } from "./measure";
 import { createMicrographs, type MicrographState } from "./micrographs";
 import { createPrepare } from "./prepare";
@@ -125,7 +127,7 @@ function chooseScale(): void {
 }
 
 /** Tools with a plot of their own. */
-const OWN_PLOT: ReadonlySet<string> = new Set(["gap", "bands", "g", "life", "pattern", "series", "transfer"]);
+const OWN_PLOT: ReadonlySet<string> = new Set(["gap", "bands", "g", "life", "pattern", "series", "transfer", "map"]);
 
 type Aside = NonNullable<Plot["view"]["aside"]>;
 /** The settings of the ordinary figure, kept while a tool's own plot takes its place. */
@@ -137,6 +139,7 @@ function restore(): void {
   input("log").checked = kept.log;
   input("xlabel").value = kept.xlabel;
   input("ylabel").value = kept.ylabel;
+  if (kept.marks !== undefined) select("marks").value = kept.marks;
   kept = null;
 }
 
@@ -152,7 +155,7 @@ const measure = createMeasure($("measure"), {
   opened: (tool) => {
     restore();
     if (tool !== null && OWN_PLOT.has(tool)) {
-      kept = { unit, range, log: input("log").checked, xlabel: input("xlabel").value, ylabel: input("ylabel").value };
+      kept = { unit, range, log: input("log").checked, xlabel: input("xlabel").value, ylabel: input("ylabel").value, marks: isStyle(select("marks").value) ? "auto" : select("marks").value };
       // the unit of `axisOf`: the shapes of bands are simple against energy
       if (tool === "gap" || (tool === "bands" && group === "photon")) unit = "eV";
       if (tool === "bands" && group === "infrared") unit = "cm-1";
@@ -179,7 +182,19 @@ const measure = createMeasure($("measure"), {
     add(spectra);
     update();
   },
+  range: () => range,
+  whole: () => (range = undefined),
+  quick() {
+    if (whole || !geometry) return;
+    const { series, options } = build();
+    const r = renderFigure(series, options);
+    geometry = r.geometry;
+    $("figure").innerHTML = r.svg; // every piece of text in it is escaped by renderFigure
+  },
 });
+
+/** Is this a way of drawing many spectra together, and not one by one? */
+const isStyle = (v: string): v is Style => STYLES.some(([s]) => s === v);
 
 const prepare = createPrepare($<HTMLDetailsElement>("prepare"), {
   traces: inGroup,
@@ -241,6 +256,7 @@ function told(i: number): Shown {
     labelled: !own && options.labels!.length > 0,
     structures: plate ? [] : structures.names(),
     own: group === IMAGE ? micrographs.caption(plate) : own?.caption,
+    together: own?.map !== undefined || own?.scene !== undefined,
     xrays: !own && group === "keV",
     powder: group === "xrd" ? { references: own ? [] : measure.chosen(), wavelength: waveNow() } : undefined,
     infrared: !own && group === "infrared",
@@ -335,9 +351,22 @@ const toChemistry = () => pageNow() === "chemistry" || !traces.length;
 function add(spectra: Spectrum[]): void {
   whole = false;
   const first = !inGroup().length;
-  for (const s of spectra) traces.push({ ...s, id: nextId++, visible: !s.hidden });
+  const names = new Map([...new Set(spectra.flatMap((s) => s.scan ?? []))].map((n) => [n, freeName(n)]));
+  const from = traces.length;
+  for (const s of spectra) traces.push({ ...s, ...(s.scan !== undefined && { scan: names.get(s.scan) }), id: nextId++, visible: !s.hidden });
   if (first || spectra.every((s) => groupOf(s) !== group)) setGroup(groupOf(spectra[0]));
   chooseScale();
+  // nobody wants to see a hundred lines on top of one another
+  const scan = traces.slice(from).find((t) => t.scan !== undefined && t.visible && groupOf(t) === group);
+  if (scan) measure.showMap(undefined, scan);
+}
+
+/** A name that no other scan has. */
+function freeName(name: string, own: Trace[] = []): string {
+  const used = new Set(traces.filter((t) => !own.includes(t)).map((t) => t.scan));
+  let free = name;
+  for (let n = 2; used.has(free); n++) free = `${name} (${n})`;
+  return free;
 }
 
 const bareName = (file: string) => file.replace(/\.[^.]+$/, "");
@@ -416,7 +445,7 @@ async function take(o: Opened, from: string): Promise<void> {
   if ("traces" in o) add(o.traces);
   else if ("collection" in o) {
     const some = await chooseTraces(from, o.collection);
-    if (some.length) add(some);
+    if (some.length) add(withScans(some));
   } else if ("pictures" in o) {
     whole = false;
     const had = micrographs.count();
@@ -474,7 +503,7 @@ function problem(text: string): HTMLElement {
 /** Colours are given out per group, so spectra don't use up the ones for decays. */
 function giveSlots(): void {
   for (const t of traces) {
-    if (!t.visible || t.slot !== undefined) continue;
+    if (!t.visible || t.slot !== undefined || t.scan !== undefined) continue;
     const used = new Set(traces.filter((o) => groupOf(o) === groupOf(t)).map((o) => o.slot));
     let free = 0;
     while (used.has(free)) free++;
@@ -483,7 +512,8 @@ function giveSlots(): void {
 }
 
 function look(t: Trace): { color: string; dash: string } {
-  const auto =
+  const mates = t.scan === undefined ? [] : traces.filter((o) => o.scan === t.scan);
+  const auto = mates.length ? { color: ordered(mates.indexOf(t), mates.length), dash: "" } :
     val("colors") === "ordered" ? { color: ordered(shown().indexOf(t), shown().length), dash: "" } : t.slot === undefined ? { color: "#9aa3b0", dash: "" } : slot(t.slot);
   return { ...auto, color: t.color ?? auto.color };
 }
@@ -521,7 +551,10 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     // a file that runs to 1 beside one that runs to 100
     const up = percent && normalise === "none" && (t.kind === "transmittance" || t.kind === "reflectance") && !isPercent(t) ? 0.01 : 1;
     if (group === "infrared") within.push(trusted(t, view[0], view[1]).map((v) => v / ((by ?? 1) * up)) as [number, number]);
-    return { label: t.name, ...look(shown()[i]), ...divide(points[i], (by ?? 1) * up), marks: marksOf(t) };
+    // the first and the last spectrum of a scan say enough about those between them
+    const mates = t.scan === undefined ? [] : list.filter((o) => o.scan === t.scan);
+    const between = mates.length > 4 && t !== mates[0] && t !== mates[mates.length - 1];
+    return { label: t.name, ...look(shown()[i]), ...divide(points[i], (by ?? 1) * up), marks: marksOf(t), ...(between && { unnamed: true }) };
   });
   const apart = stacked();
   if (apart) {
@@ -555,7 +588,11 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     yLimits: light && group === "infrared" && normalise === "none" ? [0, yData[1] > (percent ? 115 : 1.15) ? Infinity : percent ? 100 : 1] : undefined,
     yBare: apart,
     legend: val("legend") as LegendPlace,
-    strip: on("strip") && !own?.ownUnit && isPhoton(unit) && group !== "infrared",
+    map: own?.map,
+    scene: own?.scene,
+    title: own?.title,
+    yRange: own?.yRange,
+    strip: on("strip") && !own?.ownUnit && !own?.map && !own?.scene && isPhoton(unit) && group !== "infrared",
     background: true,
     residuals: own?.residuals,
     references,
@@ -579,7 +616,7 @@ function figureNow(dpi: number, all = whole): Paper {
 let suited = 0.76;
 function suit(): void {
   suited = 0.76;
-  const shapes = each((i) => ({ shape: group === IMAGE ? micrographs.shape() : null, wide: several() && panels[i].wide }));
+  const shapes = each((i) => ({ shape: group === IMAGE ? micrographs.shape() : (ownView()?.shape ?? null), wide: several() && panels[i].wide }));
   const narrow = shapes.some((s) => !s.wide) ? shapes.filter((s) => !s.wide) : shapes;
   // a plot can take the shape of the pictures beside it, but not the other way round
   const wanted = narrow.flatMap((s) => s.shape ?? []);
@@ -610,13 +647,15 @@ function draw(): void {
   paper.style.maxWidth = plate ? `${Math.round((72 * options.widthCm) / options.heightCm)}vh` : "";
   if (plate) return drawPlate(plate, options);
   micrographs.paint(options, null);
-  $("hint").hidden = !series.length;
+  $("hint").hidden = !series.length && !own;
   const r = renderFigure(series, options);
   geometry = r.geometry;
   drawn = series;
   under = options.references ?? [];
   $("figure").innerHTML = r.svg; // every piece of text in it is escaped by renderFigure
   structures.overlay(geometry);
+  // there is nothing to read under the pointer in three dimensions
+  if (geometry.solid) leave();
 
   $("hint").textContent = own?.hint ?? "Drag across the figure to zoom. Double-click to see everything.";
   const fit = $("fit");
@@ -640,8 +679,8 @@ function draw(): void {
     const moved = shown().filter((t) => Math.abs(radiationOf(t).first / wave - 1) > 1e-4);
     if (moved.length) messages.push(`Made with other X-rays, so moved to the angles where the same planes would show with \u03bb = ${wave.toFixed(4)} \u00c5: ${moved.map((t) => t.name).join(", ")}.`);
   }
-  if (!series.length) messages.push(several() ? "Nothing is plotted in this panel yet. Tick traces in the list, or open more files." : "Every trace is hidden. Tick one in the list to plot it.");
-  if (failed.length) messages.push(`Not normalised, because there is no positive signal to divide by there: ${failed.join(", ")}.`);
+  if (!series.length && !own) messages.push(several() ? "Nothing is plotted in this panel yet. Tick traces in the list, or open more files." : "Every trace is hidden. Tick one in the list to plot it.");
+  if (failed.length) messages.push(`Not normalised, because there is no positive signal to divide by there: ${failed.length > 8 ? `${failed.length} traces` : failed.join(", ")}.`);
   else if (mixed(kinds) && normalise === "none") messages.push("These traces are in different units, so their heights can't be compared. Normalise them to plot them together.");
   else if (mixed(kinds) && !normaliseChosen) messages.push("Normalised, because these traces are in different units.");
   note.textContent = messages.join(" ");
@@ -688,9 +727,81 @@ function update(): void {
   draw();
 }
 
+/** Traces by name, with a scan as one. */
+const namesOf = (list: Trace[]): string => [...new Set(list.map((t) => t.scan ?? t.name))].join(", ");
+
+/** The spectra of a scan have one row in the list. */
+function scanRow(name: string, mine: Trace[]): HTMLElement {
+  const elsewhere = groupOf(mine[0]) !== group;
+  const seen = mine.filter((t) => t.visible).length;
+  const show = el("input", { type: "checkbox", checked: seen > 0, indeterminate: seen > 0 && seen < mine.length });
+  show.setAttribute("aria-label", `Plot ${name}`);
+  show.onchange = () => {
+    for (const t of mine) t.visible = show.checked;
+    if (show.checked && elsewhere) setGroup(groupOf(mine[0]));
+    chooseScale();
+    update();
+  };
+  const title = el("input", { type: "text", className: "name", value: name, title: mine[0].source });
+  title.setAttribute("aria-label", `Name of the scan from ${mine[0].source}`);
+  title.onchange = () => {
+    const free = freeName(title.value.trim() || name, mine);
+    for (const t of mine) t.scan = free;
+    update();
+  };
+  const remove = el("button", { type: "button", className: "remove" }, "\u00d7");
+  remove.setAttribute("aria-label", `Remove ${name}`);
+  remove.onclick = () => {
+    traces = traces.filter((o) => !mine.includes(o));
+    if (!filled() && anything()) setGroup(firstGroup());
+    update();
+  };
+  const { kind } = mine[0];
+  const what = choice(Object.entries(KIND_NAME), kind, `What ${name} measures`, (v) => {
+    for (const t of mine) t.kind = v as Kind;
+    if (!inGroup().length) setGroup(groupOf(mine[0]));
+    chooseScale();
+    update();
+  });
+  const at = mine.flatMap((t) => t.fixed ?? []);
+  const [lo, hi] = [Math.min(...at), Math.max(...at)].map((v) => Number(v.toFixed(1)));
+  const about = `${mine.length} spectra${at.length ? `, ${kind === "excitation" ? "emission" : "excited"} at ${lo} to ${hi} nm` : ""}`;
+  const map = el("button", { type: "button", className: "quiet" }, "Map or 3D");
+  map.setAttribute("aria-label", `Draw ${name} as a map or in 3D`);
+  map.onclick = () => {
+    if (elsewhere) setGroup(groupOf(mine[0]));
+    if (!seen) for (const t of mine) t.visible = true;
+    whole = false;
+    unsaved = true;
+    measure.showMap(undefined, mine[0]);
+    update();
+  };
+  const apart = el("button", { type: "button", className: "quiet" }, "Treat them one by one");
+  apart.setAttribute("aria-label", `Treat the spectra of ${name} one by one`);
+  apart.onclick = () => {
+    if (measure.mapStyle()) measure.close();
+    for (const t of mine) {
+      if (/^[\d.,]+( nm)?$/.test(t.name)) t.name = `${name}, ${t.name}`;
+      t.scan = undefined;
+    }
+    unsaved = true;
+    update();
+  };
+  const done = [...new Set(mine.map(inShort).filter(Boolean))];
+  return el(
+    "li", { className: seen && !elsewhere ? "scan" : "scan off" }, show, el("span", { className: "ramp" }), title, remove,
+    el("div", { className: "more" }, what, el("span", {}, about)),
+    el("div", { className: "more" }, map, apart),
+    ...done.map((d) => el("p", { className: "small done" }, rich(capital(d)))),
+    ...[...new Set(mine.flatMap((t) => t.warnings))].map((w) => el("p", { className: "warn" }, w)),
+  );
+}
+
 function list(): void {
+  const scans = scansIn(traces);
   $("list").replaceChildren(
-    ...traces.map((t) => {
+    ...traces.flatMap((t) => {
+      if (t.scan !== undefined) return scans.get(t.scan)![0] === t ? [scanRow(t.scan, scans.get(t.scan)!)] : [];
       const li = document.createElement("li");
       const elsewhere = groupOf(t) !== group;
       li.className = t.visible && !elsewhere ? "" : "off";
@@ -773,7 +884,7 @@ function list(): void {
         p.textContent = w;
         li.append(p);
       }
-      return li;
+      return [li];
     }),
   );
 }
@@ -806,19 +917,28 @@ function tabs(): void {
 }
 
 function controls(): void {
-  const own = ownView();
+  let own = ownView();
+  // this tool only sets the axis while it has something to plot
+  if (kept && measure.tool() === "series") unit = own ? "other" : kept.unit;
+  const flat = own?.map !== undefined || own?.scene !== undefined;
+  const style = measure.mapStyle();
+  if (style) select("marks").value = style;
+  else if (isStyle(select("marks").value)) select("marks").value = "auto";
+  for (const o of select("marks").options) if (isStyle(o.value)) o.hidden = o.disabled = !style && !measure.canMap();
+  document.querySelector("#f-unit legend")!.textContent = flat ? "Axes" : "Horizontal axis";
+  $("l-legend").hidden = flat;
   const photon = isPhoton(unit);
   const units: XUnit[] = photon ? (group === "infrared" ? ["cm-1", "nm", "eV"] : ["nm", "eV", "cm-1"]) : isTime(unit) ? ["ns", "us", "ms"] : isAngle(unit) ? ["2theta", "q"] : [];
   $("f-unit").hidden = !units.length || (own?.ownUnit ?? false);
   $("l-norm").hidden = own !== null;
-  $("l-strip").hidden = !photon || group === "infrared" || (own?.ownUnit ?? false);
+  $("l-strip").hidden = !photon || group === "infrared" || (own?.ownUnit ?? false) || flat;
   $("l-as").hidden = group !== "infrared" || own !== null;
   $("l-flat").hidden = (group !== "infrared" && group !== "xrd") || own !== null;
-  $("l-marks").hidden = group === IMAGE || own !== null;
-  $("l-colors").hidden = group === IMAGE;
+  $("l-marks").hidden = group === IMAGE || (own !== null && !flat);
+  $("l-colors").hidden = group === IMAGE || flat;
   $("l-stack").hidden = own !== null || shown().length < 2 || input("log").checked;
   $("l-spacing").hidden = !stacked();
-  $("l-log").hidden = group === "infrared";
+  $("l-log").hidden = group === "infrared" || flat;
   if (units.length) {
     $("unit").replaceChildren(
       ...units.map((u) =>
@@ -1046,7 +1166,7 @@ function panelBar(): void {
     ...(whole
       ? each((i) => {
           const letter = letterOf(i, letters);
-          const names = (group === IMAGE ? micrographs.label() : (measure.view()?.from ?? shown()).map((t) => t.name).join(", ")) || "Nothing plotted yet";
+          const names = (group === IMAGE ? micrographs.label() : namesOf(measure.view()?.from ?? shown())) || "Nothing plotted yet";
           const button = (text: string, label: string, to: -1 | 1, off: boolean) => {
             const b = el("button", { type: "button", className: "quiet", disabled: off, onclick: () => movePanel(i, to) }, text);
             b.dataset.move = `${i} ${to}`;
@@ -1072,6 +1192,11 @@ function panelBar(): void {
 const paper = $("paper");
 let dragFrom: number | null = null;
 let cursor: number | null = null;
+/** The same up and down, on a map. */
+let dragUp = 0;
+let cursorUp: number | null = null;
+/** Where the pointer was when it last turned a figure in 3D. */
+let turning: { x: number; y: number; moved?: boolean } | null = null;
 
 function scale(): number {
   return paper.clientWidth / geometry!.width;
@@ -1080,6 +1205,29 @@ function scale(): number {
 function pointAt(e: PointerEvent): number {
   const x = (e.clientX - paper.getBoundingClientRect().left) / scale();
   return Math.min(Math.max(x, geometry!.left), geometry!.right);
+}
+
+/** The place of the pointer up and down, on the paper. */
+function heightOf(e: PointerEvent): number {
+  const y = (e.clientY - paper.getBoundingClientRect().top) / scale();
+  return Math.min(Math.max(y, geometry!.top), geometry!.bottom);
+}
+/** The value there on the vertical axis of a map. */
+const upTo = (p: number): number => geometry!.yRange[0] + ((geometry!.bottom - p) / (geometry!.bottom - geometry!.top)) * (geometry!.yRange[1] - geometry!.yRange[0]);
+
+/** A map is read across and up. */
+function readMap(own: View, p: number, q: number): void {
+  const g = geometry!;
+  const k = scale();
+  [cursor, cursorUp] = [p, q];
+  Object.assign($("cross").style, { left: `${p * k}px`, top: `${g.top * k}px`, height: `${(g.bottom - g.top) * k}px` });
+  Object.assign($("across").style, { top: `${q * k}px`, left: `${g.left * k}px`, width: `${(g.right - g.left) * k}px` });
+  $("cross").hidden = $("across").hidden = false;
+  const tip = $("tip");
+  tip.replaceChildren(...own.read!(g.toX(p), upTo(q)).map(([name, value]) => el("div", { className: "pair" }, el("span", {}, name), el("span", {}, value))));
+  tip.hidden = false;
+  const [w, h] = [tip.offsetWidth, tip.offsetHeight];
+  tip.style.transform = `translate(${Math.max(0, p * k + 14 + w > paper.clientWidth ? p * k - 14 - w : p * k + 14)}px, ${q * k + 14 + h > paper.clientHeight ? q * k - 14 - h : q * k + 14}px)`;
 }
 
 function readout(p: number, clientY?: number): void {
@@ -1138,13 +1286,37 @@ function readout(p: number, clientY?: number): void {
 }
 
 function leave(): void {
-  cursor = null;
-  for (const id of ["cross", "tip", "band"]) $(id).hidden = true;
+  cursor = cursorUp = null;
+  for (const id of ["cross", "across", "tip", "band"]) $(id).hidden = true;
+}
+
+/** Show this part of the horizontal axis. What a map says goes with the part that is shown. */
+function zoomTo(part: [number, number] | undefined): void {
+  range = part;
+  if (measure.mapStyle()) measure.render();
+  draw();
 }
 
 paper.addEventListener("pointermove", (e) => {
   if (!geometry) return;
+  if (geometry.solid) {
+    if (!turning) return;
+    const [dx, dy] = [e.clientX - turning.x, e.clientY - turning.y];
+    if (!turning.moved && Math.hypot(dx, dy) < 3) return;
+    turning = { x: e.clientX, y: e.clientY, moved: true };
+    return ownView()?.turned?.(dx * 0.4, dy * 0.4, false);
+  }
   const p = pointAt(e);
+  const own = ownView();
+  if (own?.read) {
+    const q = heightOf(e);
+    readMap(own, p, q);
+    if (dragFrom === null) return;
+    const k = scale();
+    Object.assign($("band").style, { left: `${Math.min(p, dragFrom) * k}px`, width: `${Math.abs(p - dragFrom) * k}px`, top: `${Math.min(q, dragUp) * k}px`, height: `${Math.abs(q - dragUp) * k}px` });
+    $("band").hidden = Math.max(Math.abs(p - dragFrom), Math.abs(q - dragUp)) * k < 4;
+    return;
+  }
   readout(p, e.clientY);
   if (dragFrom === null) return;
   const k = scale();
@@ -1159,14 +1331,38 @@ paper.addEventListener("pointermove", (e) => {
 paper.addEventListener("pointerdown", (e) => {
   if (whole && e.button === 0) return void openAt(e);
   if (!geometry || e.button !== 0) return;
-  dragFrom = pointAt(e);
+  if (geometry.solid) turning = { x: e.clientX, y: e.clientY };
+  else [dragFrom, dragUp] = [pointAt(e), heightOf(e)];
   paper.setPointerCapture(e.pointerId);
 });
+/** The figure stays where it was turned to. */
+function stopTurning(): void {
+  const moved = turning?.moved;
+  turning = null;
+  // a click on it isn't a turn. Drawing it again between two clicks would also keep a double-click from being one
+  if (!moved) return;
+  unsaved = true;
+  ownView()?.turned?.(0, 0, true);
+}
 paper.addEventListener("pointerup", (e) => {
+  stopTurning();
   if (dragFrom === null || !geometry) return;
   const [a, b] = [dragFrom, pointAt(e)];
   dragFrom = null;
   $("band").hidden = true;
+  const own = ownView();
+  if (own?.read) {
+    const [c, d] = [dragUp, heightOf(e)];
+    const [across, up] = [Math.abs(a - b) * scale() >= 6, Math.abs(c - d) * scale() >= 6];
+    if (!across && !up) return own.pointed?.(geometry.toX(b), upTo(d));
+    const [x, y] = [[a, b].map(geometry.toX), [c, d].map(upTo)].map((v) => v.sort((p, q) => p - q) as [number, number]);
+    leave();
+    unsaved = true;
+    if (across) range = x;
+    if (up) own.zoomed?.(y);
+    else zoomTo(range);
+    return;
+  }
   if (Math.abs(a - b) * scale() < 6) return;
   const dragged = [geometry.toX(a), geometry.toX(b)].sort((p, q) => p - q) as [number, number];
   leave();
@@ -1179,6 +1375,7 @@ paper.addEventListener("pointerup", (e) => {
   draw();
 });
 paper.addEventListener("pointercancel", () => {
+  stopTurning();
   dragFrom = null;
   leave();
 });
@@ -1186,12 +1383,31 @@ paper.addEventListener("pointerleave", () => dragFrom === null && leave());
 paper.addEventListener("dblclick", () => {
   if (!geometry) return;
   const own = ownView();
+  if (own?.usual) return own.usual();
+  if (own?.zoomed) {
+    range = undefined;
+    return own.zoomed();
+  }
   range = own?.view && !range && !own.series[0].marks ? [own.series[0].x[0], own.series[0].x[own.series[0].x.length - 1]] : undefined;
   draw();
 });
 paper.addEventListener("keydown", (e) => {
   if (!geometry) return;
+  const own = ownView();
+  const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (own?.turned && way) {
+    const by = e.shiftKey ? 15 : 3;
+    own.turned(way[0] * by, way[1] * by, true);
+    unsaved = true;
+    return e.preventDefault();
+  }
   const step = ((geometry.right - geometry.left) / 200) * (e.shiftKey ? 10 : 1);
+  if (own?.read && (way || e.key === "Enter")) {
+    const [p, q] = [cursor ?? (geometry.left + geometry.right) / 2, cursorUp ?? (geometry.top + geometry.bottom) / 2];
+    if (way) readMap(own, Math.min(Math.max(p + way[0] * step, geometry.left), geometry.right), Math.min(Math.max(q + way[1] * step, geometry.top), geometry.bottom));
+    else own.pointed?.(geometry.toX(p), upTo(q));
+    return e.preventDefault();
+  }
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
     const from = cursor ?? (geometry.left + geometry.right) / 2;
     readout(Math.min(Math.max(from + (e.key === "ArrowLeft" ? -step : step), geometry.left), geometry.right));
@@ -1247,9 +1463,9 @@ function saving(id: string, work: () => Promise<void> | void): void {
 saving("png", async () => download(await png(Number(select("dpi").value)), "figure.png"));
 saving("svg", () => download(new Blob([figureNow(600).svg], { type: "image/svg+xml" }), "figure.svg"));
 saving("csv", () => {
-  const sheet = (letter?: string) => {
-    const { series, options } = build();
-    return [...(series.length ? [{ series, ...options, letter }] : []), ...(group === IMAGE ? micrographs.sheets(letter) : [])];
+  const sheet = (letter?: string): Sheet[] => {
+    const { series, options, own } = build();
+    return [...(own?.sheet ? [{ series: [], xLabel: options.xLabel, yLabel: options.yLabel, table: own.sheet, letter }] : series.length ? [{ series, ...options, letter }] : []), ...(group === IMAGE ? micrographs.sheets(letter) : [])];
   };
   const sheets = whole ? each((i) => sheet(letterOf(i, layout().letters))).flat() : sheet();
   if (!sheets.length) throw new Error("there are no numbers to save yet, so measure something on the picture first");
@@ -1378,7 +1594,16 @@ for (const id of ["as", "flat", "stack", "log"]) $(id).addEventListener("change"
 input("spacing").addEventListener("input", draw);
 for (const id of ["font", "line", "xlabel", "ylabel", "at"]) input(id).addEventListener("input", draw);
 input("font").addEventListener("change", structures.list);
-for (const id of ["ratio", "legend", "letters", "marks"]) select(id).addEventListener("change", draw);
+for (const id of ["ratio", "legend", "letters"]) select(id).addEventListener("change", draw);
+select("marks").addEventListener("change", () => {
+  const v = select("marks").value;
+  if (isStyle(v)) measure.showMap(v);
+  else if (measure.mapStyle()) {
+    measure.close();
+    select("marks").value = v;
+    draw();
+  } else draw();
+});
 select("colors").addEventListener("change", update);
 
 /** Text and line sizes that suit the printed width of a plot. On a slide they have to be read from the back of a room. */
@@ -1422,7 +1647,7 @@ for (const id of ["x0", "x1"]) {
     const a = input("x0").value === "" ? now[0] : Number(input("x0").value);
     const b = input("x1").value === "" ? now[1] : Number(input("x1").value);
     range = input("x0").value === "" && input("x1").value === "" ? undefined : a === b ? range : [Math.min(a, b), Math.max(a, b)];
-    draw();
+    zoomTo(range);
   });
 }
 

@@ -457,7 +457,7 @@ async function infrared() {
   const left = async (v) => (await page.locator("#figure svg text", { hasText: new RegExp(`^${v}$`) }).first().boundingBox()).x;
   check("it runs from high to low", (await left(3000)) < (await left(1000)));
   await page.click('#tools button:text-is("Peaks")');
-  check("only the tools for bands and series are offered", (await page.locator("#tools button").allInnerTexts()).join() === "Peaks,Fit bands,Series");
+  check("only the tools for bands and series are offered", (await page.locator("#tools button").allInnerTexts()).join() === "Peaks,Fit bands,Series,Map and 3D");
   const table = async () => (await page.locator("#answer tbody tr").allInnerTexts()).map((t) => t.trim().split(/\s+/));
   const rows = await table();
   check("the bands of the ligand are found", ["2922", "2853", "1708", "1464", "722"].every((v) => rows.some((r) => Math.abs(Number(r[0]) - Number(v)) <= 1)), rows.map((r) => r[0]).join(", "));
@@ -1317,8 +1317,161 @@ async function series() {
   await page.screenshot({ path: join(pictures, "phone-dots.png"), fullPage: true });
 }
 
+/** Maps and 3D plots of excitation and emission, and of any series of spectra. */
+async function maps() {
+  let page = await open();
+  const settled = (ms = 150) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const give = (name, data) => page.setInputFiles("#file", { name, mimeType: "", buffer: Buffer.from(data) });
+  const answer = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+  const figure = () => page.locator("#figure svg").innerHTML();
+  const at = async (fx, fy) => {
+    await page.evaluate(() => scrollTo(0, 0));
+    const b = await page.locator("#paper").boundingBox();
+    return [b.x + fx * b.width, b.y + fy * b.height];
+  };
+  const drag = async (from, to) => {
+    const [a, b] = [await at(...from), await at(...to)];
+    await page.mouse.move(...a);
+    await page.mouse.down();
+    await page.mouse.move((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+    await page.mouse.move(...b);
+    await page.mouse.up();
+    await settled(250);
+  };
+  const more = async (label) => {
+    if (!(await page.locator("#measure details[open] summary", { hasText: "More settings" }).count())) await page.locator("#measure summary", { hasText: "More settings" }).click();
+    await page.getByText(label, { exact: true }).click();
+    await settled();
+  };
+
+  // 11 emission spectra in one table, with one band and scattered light
+  const em = Array.from({ length: 151 }, (_, i) => 400 + 2 * i);
+  const ex = Array.from({ length: 11 }, (_, i) => 380 + 10 * i);
+  const next = noise(3);
+  const column = (e) => em.map((x) => (1000 * bell(x, 560, 42) * bell(e, 423, 52) + 3000 * bell(x, e, 7) + 5 + next()).toFixed(3));
+  const table = csvOf({ "Wavelength (nm)": em, ...Object.fromEntries(ex.map((e) => [`ex ${e} nm`, column(e)])) });
+  await give("made up.csv", table);
+  await page.waitForSelector("#maxima, #answer .results");
+  check("a scan opens as a map by itself", (await page.inputValue("#marks")) === "map" && (await page.locator("#list li").count()) === 1 && (await page.locator("#list li").innerText()).includes("11 spectra, excited at 380 to 480 nm"), (await page.locator("#list li").innerText()).split("\n").at(-3));
+  check("its maximum is found beside the scattered light", /Highest at 42[2-4]\.\d \/ 5(59|60)\.\d nm/.test(await answer()) && /left out within [89]\S* nm|left out within 1[0-4]\S* nm/.test(await answer()), (await answer()).slice(0, 80));
+  const all = await figure();
+  check("the map has both axes and a scale", ["Emission wavelength (nm)", "Excitation wavelength (nm)", "Normalised PL intensity", "423 / 560 nm"].every((t) => all.includes(t)));
+  await page.mouse.move(...(await at(0.5, 0.5)));
+  await settled();
+  const tip = (await page.locator("#tip").innerText()).replace(/\s+/g, " ");
+  check("moving over it reads it", /Excitation 4\d\d\.\d nm/.test(tip) && /Emission 5\d\d\.\d nm/.test(tip) && (await page.locator("#across").isVisible()), tip);
+  await page.mouse.click(...(await at(0.5, 0.5)));
+  await settled();
+  const picked = [await page.inputValue('[aria-label^="Excitation wavelength of"]'), await page.inputValue('[aria-label^="Emission wavelength of"]')].map(Number);
+  check("a click picks both wavelengths", picked[0] > 400 && picked[0] < 460 && picked[1] > 500 && picked[1] < 580, picked.join());
+  await page.click("#slice-emission");
+  await settled();
+  check("an emission spectrum can be taken out", (await page.locator("#list li").count()) === 2 && /Excited at 4\d\d nm, made up/.test((await page.locator("#list .name").evaluateAll((l) => l.map((b) => b.value))).join()));
+  await page.click("#slice-excitation");
+  await settled();
+  check("and one of excitation", (await page.locator("#list select").evaluateAll((l) => l.map((b) => b.value))).includes("excitation"));
+  await drag([0.35, 0.35], [0.6, 0.6]);
+  const zoomed = await figure();
+  check("dragging zooms along both axes", zoomed !== all && !zoomed.includes(">380<") && !zoomed.includes(">700<"));
+  await page.locator("#paper").dblclick();
+  await settled();
+  check("a double-click shows everything again", (await figure()) === all);
+
+  await page.selectOption("#marks", "surface");
+  await settled(300);
+  const solid = await figure();
+  check("it stands up as a surface", solid.includes("423 / 560 nm") && solid.includes("Excitation wavelength (nm)") && (await answer()).includes("replaced by straight lines"));
+  await drag([0.4, 0.5], [0.6, 0.55]);
+  const turn = await page.inputValue('input[aria-label="Turn it"]');
+  check("dragging turns it", (await figure()) !== solid && turn !== "35", `${turn} degrees`);
+  await page.locator("#paper").dblclick();
+  await settled(300);
+  check("a double-click turns it back", (await figure()) === solid);
+  await page.getByText("A map under it", { exact: true }).click();
+  await settled(300);
+  check("a map can lie under it", (await figure()).length > solid.length);
+  await page.screenshot({ path: join(pictures, "surface.png"), fullPage: true });
+  await page.selectOption("#marks", "lines");
+  await settled();
+  check("or each spectrum is a line", (await figure()) !== solid && (await page.inputValue('#measure select[aria-label="How to draw it"]')) === "lines");
+  await page.selectOption("#marks", "map");
+  await page.click('#unit button:text-is("eV")');
+  await settled();
+  check("axes in eV have labels in eV", (await figure()).includes("Excitation energy (eV)") && (await figure()).includes("2.93 / 2.21 eV"));
+  await more("Swap the two axes");
+  await more("Logarithmic heights");
+  await settled();
+  check("the axes can be swapped, and the heights logarithmic", (await figure()).includes("423 / 560 nm") === false && (await figure()).includes("0.01"));
+  await page.locator("#writeup summary").first().click();
+  await settled();
+  const text = await page.locator("#writeup").innerText();
+  check("the text says how the map was made", text.includes("put together from 11 emission spectra, recorded for excitation from 380 to 480 nm in steps of 10 nm") && text.includes("Zepp") && text.includes("The scale of heights is logarithmic."));
+
+  const [saved] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
+  const work = readFileSync(await saved.path());
+  const was = await figure();
+  await more("Swap the two axes");
+  await more("Logarithmic heights");
+  await page.click('#unit button:text-is("nm")');
+  const csv = (await download(page, "#csv")).toString();
+  page = await open();
+  await give("made.quantaplot", work);
+  await page.waitForSelector("#figure svg");
+  await settled(300);
+  check("saved work opens with the same map", (await figure()) === was);
+  page = await open();
+  await give("again.csv", csv);
+  await page.waitForSelector("#answer .results");
+  await settled(300);
+  check("a map saved as CSV opens as a scan, with its gaps", /Highest at 42[2-4]\.\d \/ 5(59|60)\.\d nm/.test(await answer()) && (await answer()).includes("They are left white"), (await answer()).slice(0, 60));
+  await page.getByRole("button", { name: "Treat the spectra of again one by one" }).click();
+  await settled();
+  check("its spectra can be treated one by one", (await page.locator("#list li").count()) === 11 && (await page.inputValue("#marks")) !== "map");
+
+  // spectra one below the other don't say what they were excited with
+  page = await open();
+  await give("below.txt", ["Wavelength (nm)\tIntensity", ...ex.flatMap((e) => ((c) => em.map((x, i) => `${x}\t${c[i]}`))(column(e)))].join("\n"));
+  await page.waitForSelector("#list li.scan");
+  await settled(300);
+  await page.locator('input[aria-label^="First spectrum at"]').click();
+  await page.keyboard.type("380");
+  await page.keyboard.press("Tab");
+  await settled();
+  check("the next box is reached with the keyboard", ((await page.evaluate(() => document.activeElement?.getAttribute("aria-label"))) ?? "").startsWith("Step to the next"));
+  await page.keyboard.type("10");
+  await page.keyboard.press("Tab");
+  await settled(300);
+  check("typed wavelengths make a map of it", /Highest at 42[2-4]\.\d \/ 5(59|60)\.\d nm/.test(await answer()), (await answer()).slice(0, 60));
+
+  // any series can be drawn like this
+  page = await open();
+  const kelvin = [80, 120, 160, 200, 240, 280];
+  await give("cold.csv", csvOf({ "Wavelength (nm)": em, ...Object.fromEntries(kelvin.map((T) => [`PL ${T} K`, em.map((x) => ((400 - T) * bell(x, 600 + T / 20, 30)).toFixed(3))])) }));
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 6);
+  await press(page)("Map and 3D");
+  await settled(300);
+  check("a series over temperature gets an axis of temperature", (await figure()).includes("Temperature (K)") && /Highest point 604\.0 nm/.test(await answer()), (await answer()).slice(0, 80));
+  await press(page)("Map and 3D");
+  await settled();
+  check("closing the tool brings the spectra back", !(await figure()).includes("Temperature (K)") && (await page.inputValue("#marks")) !== "map");
+
+  page = await open();
+  await page.click("#example");
+  await press(page)("Map and 3D");
+  await page.click("#example-map");
+  await settled(400);
+  check("the example shows dots and a dye", (await page.locator("#maxima tbody tr").count()) === 3 && (await figure()).includes("365 / 440 nm"));
+  await page.screenshot({ path: join(pictures, "map.png"), fullPage: true });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.selectOption("#marks", "surface");
+  await settled(300);
+  check("maps and 3D plots fit on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: join(pictures, "phone-map.png"), fullPage: true });
+}
+
 try {
-  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series };
+  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   await Promise.all(some.map((name) => lanes[name]()));
   check("nothing is loaded from other sites", outside.length === 0, outside.join(" "));

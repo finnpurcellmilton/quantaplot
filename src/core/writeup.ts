@@ -12,7 +12,7 @@ import type { Sentence, Written } from "./working";
  * Anything else is left as a gap in square brackets for the author to fill in.
  */
 
-type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded" | "radiation" | "calculated"> & Pick<Preparable, "prep" | "averaged">;
+type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded" | "radiation" | "calculated" | "fixed"> & Pick<Preparable, "prep" | "averaged">;
 
 /** What the figure, or one panel of it, shows and how it was treated. */
 export interface Shown {
@@ -32,6 +32,8 @@ export interface Shown {
   structures: string[];
   /** The caption of a plot that a tool draws, which takes the place of the usual one. */
   own?: string;
+  /** That plot is a map or a surface of many spectra, whose caption says at which wavelengths they were excited. */
+  together?: boolean;
   /** An EDX figure. */
   xrays?: boolean;
   /** Diffraction patterns: the crystals whose lines are under the plot, and what angles are given for, in Å. */
@@ -94,7 +96,15 @@ export function caption(shown: Shown | Shown[]): string {
   return [...said.map((s, i) => `(${panels[i].letter ?? i + 1}) ${s.filter((q) => !isExcitation(q)).join(" ")}`), ...last].join(" ");
 }
 
-const isExcitation = (sentence: string) => sentence.endsWith(`at ${GAPS.excitation} nm.`);
+const isExcitation = (sentence: string) => /^(Emission was excited|Excitation was) at [^,]* nm\.$/.test(sentence);
+
+/** The wavelength at which these were excited, or detected in the case of excitation spectra, as far as the files say, and otherwise a gap. */
+function wavelengthOf(traces: Trace[], gap: string): string {
+  const at = unique(traces.map((t) => t.fixed)).sort((a, b) => (a ?? 0) - (b ?? 0));
+  if (!at.length || at.some((v) => v === undefined)) return gap;
+  const said = at.map((v) => String(Number(v!.toFixed(1))));
+  return said.length > 3 ? `${said[0]} to ${said[said.length - 1]}` : list(said);
+}
 
 function describe(s: Shown): string[] {
   const simulated = s.traces.length > 0 && s.traces.every((t) => t.recorded?.simulated);
@@ -118,7 +128,7 @@ function describe(s: Shown): string[] {
     else if (s.normalise === "at" && s.at !== undefined) out.push(`${each} scaled to 1 at ${s.at} ${UNIT[s.unit] ?? ""}`.trim() + ".");
     if (s.stacked) out.push("The traces are moved apart for clarity.");
   }
-  if (!simulated && (has("emission") || has("decay"))) out.push(`${has("emission") ? "Emission was excited" : "Excitation was"} at ${GAPS.excitation} nm.`);
+  if (!simulated && !s.together && (has("emission") || has("decay"))) out.push(`${has("emission") ? "Emission was excited" : "Excitation was"} at ${wavelengthOf(s.traces.filter((t) => t.kind === (has("emission") ? "emission" : "decay")), GAPS.excitation)} nm.`);
   if (s.powder?.references.length) out.push(`The bars below mark the lines of ${list(s.powder.references.map((r) => `${r.name} (${r.source})`))}.`);
   if (s.labelled && !s.own) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
   if (s.strip) out.push(`The coloured bar shows the ${s.unit === "nm" ? "wavelengths" : "energies"} of visible light.`);
@@ -187,7 +197,8 @@ function recording(traces: Trace[]): Sentence[] {
   for (const g of GROUPS) {
     const mine = real.filter((t) => g.kinds.includes(t.kind));
     for (const name of unique(mine.map((t) => t.recorded?.instrument))) {
-      const r = mine.filter((t) => t.recorded?.instrument === name).map((t): Recorded => t.recorded ?? {});
+      const these = mine.filter((t) => t.recorded?.instrument === name);
+      const r = these.map((t): Recorded => t.recorded ?? {});
       const of = (k: "scan" | "interval" | "averaging" | "bandwidth" | "response") => either(r.map((q) => q[k]));
       const settings = [
         of("bandwidth") && `a bandwidth of ${of("bandwidth")}`,
@@ -198,7 +209,9 @@ function recording(traces: Trace[]): Sentence[] {
       let rest = of("scan") && ` at ${of("scan")}`;
       if (settings.length) rest += `, with ${list(settings)}`;
       if (r.every((q) => q.baseline)) rest += `${settings.length ? "," : ""} and the instrument's baseline correction on`;
-      if (g.kinds[0] === "emission") rest += `, with excitation at ${GAPS.excitation} nm and slits of [slit widths]`;
+      const slits = `slits of ${either(r.map((q) => q.slits)) || "[slit widths]"}`;
+      if (g.kinds[0] === "emission") rest += `, with excitation at ${wavelengthOf(these, GAPS.excitation)} nm and ${slits}`;
+      if (g.kinds[0] === "excitation" && wavelengthOf(these, "")) rest += `, with detection at ${wavelengthOf(these, "")} nm and ${slits}`;
       if (g.kinds[0] === "decay") rest += `, with excitation at ${GAPS.excitation} nm and detection at ${GAPS.detection} nm`;
       const what = g.kinds[0] === "decay" ? "photoluminescence decays" : g.what;
       // a CD spectrometer records absorption in the same scan, which is one sentence and not two

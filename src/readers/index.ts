@@ -1,6 +1,7 @@
 import type { Crystal } from "../core/lattice";
 import type { Micrograph, Shot } from "../core/micrograph";
 import { piecesInXml, type Pieces } from "../core/pieces";
+import { withScans } from "../core/scan";
 import { ReadError, type Spectrum } from "../core/types";
 import { isWork } from "../core/work";
 import { isCif, readCif } from "./cif";
@@ -85,14 +86,19 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     const beside = readSidecar(decode(bytes));
     if (beside) return { about: beside };
   }
-  return { traces: await readFile(bytes, name, engine) };
+  return { traces: withScans(await readFile(bytes, name, engine)) };
 }
 
 function few(c: Collection): Opened {
   const offers = c.sets[0].offers;
-  if (c.sets.length > 1 || offers.length > FEW) return { collection: c };
+  if (c.sets.length > 1) return { collection: c };
+  if (offers.length > FEW) {
+    // the spectra of one 3D scan belong together, and nobody wants to tick them one by one
+    const all = withScans(offers.map((o) => o.read()));
+    return all.every((s) => s.scan !== undefined && s.scan === all[0].scan) ? { traces: all } : { collection: c };
+  }
   const some = offers.some((o) => o.first);
-  return { traces: offers.map((o) => (some && !o.first ? { ...o.read(), hidden: true } : o.read())) };
+  return { traces: withScans(offers.map((o) => (some && !o.first ? { ...o.read(), hidden: true } : o.read()))) };
 }
 
 /** Cells copied from a spreadsheet, or any other text with columns of numbers. */
@@ -100,7 +106,7 @@ export function readPasted(text: string): Opened {
   const rows = text.replace(/[\r\n]+$/, "").split(/\r\n|\n|\r/).map((l) => l.split("\t"));
   const columns = Array.from({ length: Math.max(...rows.map((r) => r.length)) }, (_, c) => rows.map((r) => (r[c]?.trim() ? cellOf(r[c]) : undefined)));
   const sets = columns.length > 1 ? offersIn([{ title: "Pasted", columns }], "Pasted") : [];
-  return sets.length ? few({ sets }) : { traces: readText(text, "Pasted") };
+  return sets.length ? few({ sets }) : { traces: withScans(readText(text, "Pasted")) };
 }
 
 /** Read every trace in a file from an instrument, or in text. */

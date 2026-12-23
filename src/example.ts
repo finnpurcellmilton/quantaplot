@@ -160,3 +160,26 @@ export function exampleTransfer(): Spectrum[] {
     { ...common, name: "Acceptor dye (simulated)", kind: "absorption", y: x.map((nm) => 0.42 * band(nm, 2.2, 0.15) + 0.16 * band(nm, 2.37, 0.2) + 0.02 * band(nm, 2.7, 0.4)) },
   ];
 }
+
+/**
+ * Made-up emission of orange quantum dots mixed with a blue dye, for excitation from 320 to 560 nm. The dots take up
+ * more light the shorter its wavelength, and the dye most at 365 nm. Light is scattered at the excitation wavelength
+ * and, in the second order of the grating, at twice that.
+ */
+export function exampleScan(): Spectrum[] {
+  const next = random(365);
+  const x = Float64Array.from({ length: 201 }, (_, i) => 320 + 2 * i);
+  const [abs] = example();
+  const band = (nm: number, at: number, fwhm: number) => Math.exp(-4 * Math.LN2 * ((HC_EV_NM / nm - at) / fwhm) ** 2);
+  const line = (nm: number, at: number, fwhm: number) => Math.exp(-4 * Math.LN2 * ((nm - at) / fwhm) ** 2);
+  const taken = (nm: number) => (nm >= 350 ? abs.y[nm - 350] : abs.y[0] * (1 + 0.012 * (350 - nm)));
+  return Array.from({ length: 25 }, (_, k) => 320 + 10 * k).map((ex) => {
+    const y = x.map((nm) => {
+      const dots = 7.5e5 * taken(ex) * band(nm, 2.11, 0.105) * (588 / nm) ** 2;
+      const dye = 5.2e5 * band(ex, 3.397, 0.42) * band(nm, 2.8, 0.36) * (443 / nm) ** 2;
+      const light = dots + dye + 9e5 * line(nm, ex, 7) + 1.6e5 * line(nm, 2 * ex, 8) + 700;
+      return Math.max(0, light + 2.2 * Math.sqrt(light) * (next() + next() + next() - 1.5));
+    });
+    return { name: `Dots and dye (simulated), excited at ${ex} nm`, source: "Scan example", kind: "emission", x, y, xUnit: "nm", yUnit: "", fixed: ex, scan: "Dots and a blue dye (simulated)", recorded: { simulated: true }, warnings: [] };
+  });
+}

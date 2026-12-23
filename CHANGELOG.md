@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.0 (23 December 2026)
+
+Maps and 3D plots of excitation and emission.
+
+- "Map and 3D" draws a scan of excitation and emission as a contour map, as a surface or as lines in 3D. Turn it with the mouse, zoom into a map, and read it by moving over it. Any series of at least three spectra can be drawn like this, over time, temperature, pH or concentration.
+- Scattered light is found and left out, or bridged with straight lines. The maxima are listed with their excitation and emission wavelengths, and named on the figure.
+- Single emission and excitation spectra can be taken out of a scan.
+- 3D scans open from text files of HORIBA, Hitachi, Agilent Cary Eclipse and Shimadzu spectrometers, from tables with the wavelengths across the top, and from Origin projects. A scan is one row in the list of traces.
+- The caption gives the excitation wavelength, and the methods the slits, where the file says them.
+- Axes in nm, eV or cm⁻¹, seven scales of colour, and logarithmic heights. "CSV data" saves a map as one table, which opens again as a scan.
+- Fixed: with "Series" open and too few spectra for it, the axis could show the wrong unit.
+
 ## 0.12.0 (23 December 2026)
 
 Series of samples, the size of quantum dots, and energy transfer.

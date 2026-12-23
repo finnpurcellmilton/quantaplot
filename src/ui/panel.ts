@@ -1,4 +1,7 @@
 import type { FigureLabel, Reference, Series } from "../core/figure";
+import type { Grid } from "../core/grid";
+import type { MapLayer } from "../core/map";
+import type { Scene } from "../core/scene";
 import type { Points } from "../core/process";
 import type { Spectrum, XUnit } from "../core/types";
 import type { Report } from "../core/working";
@@ -24,6 +27,12 @@ export interface Host {
   group(): string;
   /** Do something as if this kind of traces were on screen. */
   within(group: string, work: () => void): void;
+  /** The part of the horizontal axis that is on screen, when the user zoomed in. */
+  range(): [number, number] | undefined;
+  /** Zoom out along the horizontal axis. */
+  whole(): void;
+  /** Draw nothing but the figure again, while something on it moves. */
+  quick(): void;
 }
 
 /** A plot that takes the figure's place while a tool is open. */
@@ -49,6 +58,28 @@ export interface View {
   caption: string;
   /** The traces it was made from. */
   from: Trace[];
+
+  /** Heights in colour or in three dimensions, which take the place of lines. */
+  map?: MapLayer;
+  scene?: Scene;
+  /** What it shows, for those who can't see it. */
+  title?: string;
+  /** The part of the vertical axis to show. */
+  yRange?: [number, number];
+  /** The height over the width that suits it. */
+  shape?: number;
+  /** The heights as a table, for saving. */
+  sheet?: { grid: Grid; xLabel: string; yLabel: string; label: string };
+  /** What it says at a place on its two axes: names and values. */
+  read?(x: number, y: number): [string, string][];
+  /** A part of it was dragged over, from here to there on the vertical axis, or all of it is to be seen again. */
+  zoomed?(part?: [number, number]): void;
+  /** A place on it was clicked. */
+  pointed?(x: number, y: number): void;
+  /** It was turned by hand, by so many degrees, and may be moving still. */
+  turned?(turn: number, tilt: number, done: boolean): void;
+  /** Turn it back to where it started. */
+  usual?(): void;
 }
 
 /** What a report needs to be written again later, when a trace may have a new name. */
@@ -78,6 +109,8 @@ export interface Parts {
   refresh(): void;
   /** Build the form and answer again, and the figure too. */
   again(): void;
+  /** Build the form and answer again, and leave the figure. */
+  rebuild(): void;
 }
 
 /** A tool kept in a file of its own. */

@@ -1,6 +1,6 @@
 # Quantaplot
 
-Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Follow a series of samples to a calibration line, a rate or a binding constant, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
+Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Follow a series of samples to a calibration line, a rate or a binding constant, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
 
 **[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer.
 
@@ -18,6 +18,7 @@ Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay
 - **Puts several plots in one figure.** Finish a plot, press "+ Add a panel" and make the next one beside it. Each panel keeps its own traces, axes, measurements and structures. The frames line up, the panels are lettered, and the caption and methods cover them all.
 - **Puts micrographs in figures.** TEM, STEM and SEM pictures open with the scale that is in the file, and get a scale bar. For a PNG or a scan, draw along the bar that is printed on it. Change the brightness and contrast, zoom to a part, and put pictures, histograms and spectra side by side as panels.
 - **Plots points and error bars.** Tables of a few points are drawn as points, and repeats as their mean with the standard deviation. "Draw as" makes any trace a line, points or both.
+- **Draws maps and 3D plots.** A scan of excitation and emission becomes a contour map, a surface, or a row of lines in 3D, which you turn with the mouse. So does any series of spectra, over time or temperature for example. [More below](#maps-and-3d-plots).
 - **Saves at the printed size.** Choose a column width and the text comes out at the point size you set. PNG files carry their resolution, so Word places them at the right size. SVG and CSV are there too.
 - **Saves your work.** One file holds the figure with its traces, settings, measurements, structures and text. Open it later and go on where you stopped, or give it to somebody else.
 - **Puts chemical structures on the figure.** Open a ChemDraw or `.mol` file, paste SMILES, draw the molecule, or start from a common dye or ligand. It goes where it covers no data, and you can drag it somewhere else. Bonds and letters keep the ACS proportions that ChemDraw uses.
@@ -54,6 +55,18 @@ This page works without a spectrum. Type an equation as you would in an e-mail, 
 ![The same scheme and four equations in Word, numbered (1) to (5)](docs/equations-word.png)
 
 ![The drawing tools, with a bipyridine ligand and the outline of a ring about to be added](docs/drawing.png)
+
+## Maps and 3D plots
+
+![A figure of four panels from simulated data: a contour map of excitation and emission, the same as a surface in 3D, three spectra taken out of it, and emission spectra from 80 to 300 K as lines in 3D](docs/maps.png)
+
+Open the file of a 3D scan and the map is there. Or plot at least three spectra and press "Map and 3D".
+
+- **Three ways to draw it.** A contour map with a scale of colours, a surface (with a map under it if you like), or each spectrum as a line that hides what is behind it. Drag to turn a surface, and drag across a map to zoom in.
+- **Takes out scattered light.** The lines at the excitation wavelength and at twice that are found, and their width is measured. They are left white ([Zepp and others, 2004](https://doi.org/10.1016/j.marchem.2004.02.006)) or bridged ([Bahram and others, 2006](https://doi.org/10.1002/cem.978)), and you can show them or type another width. The Raman line of the solvent can go too.
+- **Finds the maxima.** Each gets its excitation and emission wavelength, in a table and on the figure. You also see whether the emission moves with the excitation wavelength.
+- **Takes out single spectra.** Click on the map, and add the emission spectrum or the excitation spectrum there to your traces.
+- **In nm, eV or cm⁻¹,** with seven scales of colour, linear or logarithmic heights, and each spectrum scaled on its own if you want. "CSV data" saves the heights as one table.
 
 ## What it measures
 
@@ -117,6 +130,9 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | Smoothing | SciPy's Savitzky–Golay filter | The same, to 13 figures |
 | Fits to a series | SciPy, on 3,600 simulated series with noise: lines, quenching, rates, binding, pKa and activation energies | The same constants, to a ten-thousandth of their error bars. The 95% ranges hold the true value in 92.5 to 96.5% of the series |
 | Sizes and concentrations of quantum dots | 390 simulated spectra with noise, for 13 of the curves, with the answers worked out separately in Python | Sizes are within 0.4%, and concentrations within 1.1%. This checks the sums and the reading of the band, not the published curves themselves |
+| Maps: contours and heights | contourpy and SciPy, on 60 made-up landscapes | The 300 areas inside contours and 1,200 heights are the same, to rounding |
+| Maps: maxima | 300 simulated scans with noise and 586 known bands, three quarters of them with scattered light | All found, and none that weren't there. Half of the emission maxima are within 0.1 nm of the truth and 95% within 0.5 nm. For excitation, in steps of 5 or 10 nm, it is 0.3 nm and 1.5 nm |
+| Maps: scattered light | The same scans | Found in all 225 that have it, and in 2 of the 75 that don't, where a band lies close to the excitation |
 | Förster distances | 120 simulated pairs, integrated with SciPy, with the constant worked out from Avogadro's number | All within 0.2% |
 | Relative quantum yield | 84 yields worked out earlier in spreadsheets | 72 match when the spreadsheets' formula is used. In the other 12, a number couldn't be traced to its file |
 | Lifetimes, tail fits | 12 fits by HORIBA's DAS6 software of real decays, over the same range | 17 of 18 lifetimes agree within 1.3%. The other differs by 10%, where this program's fit is slightly closer to the data |
@@ -172,6 +188,7 @@ Which spread is the right one is harder to say, because the three give similar c
 | Excel `.xlsx`, `.xlsm` | Quantaplot | 170 real `.xlsx` workbooks. The 862,387 cells agree with openpyxl. `.xlsm` is the same format, but no real one was tried |
 | Excel 97 to 2003 `.xls` | Quantaplot | 73 real workbooks. The 1,940,680 cells agree with xlrd |
 | CSV and text with columns of numbers, or cells pasted from a spreadsheet | Quantaplot | Automated tests |
+| 3D scans of excitation and emission as text or CSV, from HORIBA (Aqualog, FluoroMax), Hitachi F-7000, Agilent Cary Eclipse and Shimadzu, or any table with the wavelengths across the top | Quantaplot | One real file of each opens, from the examples of the [eemR package](https://github.com/PMassicotte/eemR). Shimadzu's doesn't hold the excitation wavelengths, so you type the first and the step |
 | Gatan DigitalMicrograph `.dm3`, `.dm4` | Quantaplot | 172 real pictures. Every pixel and every scale agrees with RosettaSciIO |
 | TIA (FEI) `.ser`, with the settings from the `.emi` beside it | Quantaplot | 27 real pictures agree with RosettaSciIO in the same way. 13 files of EDX spectra open |
 | TIFF pictures | Quantaplot | 170 real ones agree with tifffile. The scale is read from Zeiss, Tescan, Olympus, AMT and ImageJ files, tried on 135 real ones; 72 of those could be compared with RosettaSciIO, and agree. For FEI/Thermo, Gatan and OME files, and the `.txt` files that Hitachi and JEOL microscopes save beside a picture, it was only tried with made-up ones |
@@ -230,6 +247,10 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - For quenching, correct for the light that the quencher absorbs itself. A straight Stern–Volmer plot doesn't tell whether quenching happens on contact or in a complex; lifetimes do.
 - The Förster distance takes 2/3 for the orientation factor, which holds for dyes that turn freely. In dots the donor isn't a point, so distances near the dot's own radius are only a guide.
 - Tables with fewer than 12 rows are usually read as tables of points and not as spectra. Correct it in the list if that's wrong.
+- Spectra become one scan when at least five in a file have a wavelength in their names, such as "ex 350 nm". "Treat them one by one" undoes that.
+- Between two spectra of a map, heights are straight lines. A maximum in the excitation is only as good as the steps you measured in.
+- A dark sample absorbs its own light, which moves and lowers the maxima of a map. Quantaplot doesn't correct for this, so dilute until the absorbance is below about 0.1.
+- A surface in 3D hides what is behind it, and heights are hard to read off. Use the map for reading, and 3D for the impression.
 - The peak list and the Tauc range are suggestions. Look at the plot and choose for yourself.
 - A quantum yield needs both emission spectra measured with the same excitation wavelength, slits and detector settings, and corrected for the detector's response. Quantaplot can't tell whether they were.
 - For lifetimes, open the raw counts. Normalised decays can be fitted, but their error bars mean nothing.
@@ -265,5 +286,7 @@ To compare the readers with exports from your own instrument, put pairs such as 
 ## Credits
 
 Quantaplot is made by [Finn Purcell-Milton](https://orcid.org/0000-0002-3591-9477). Most of the code was written with Claude Code, Anthropic's coding agent. Most instrument formats are read by [OpenReadout](https://github.com/openreadout/openreadout), and Spectragryph was the inspiration. Molecules are read and edited with [OpenChemLib](https://github.com/cheminfo/openchemlib-js), and the ones in the list come from [PubChem](https://pubchem.ncbi.nlm.nih.gov). The Origin, Excel and ChemDraw readers were written for Quantaplot, from real files, [Microsoft's](https://learn.microsoft.com/openspecs/office_file_formats/ms-xls/) and [CambridgeSoft's](https://iupac.github.io/IUPAC-FAIRSpec/cdx_sdk/) descriptions of their formats, and I. Radulov's finding of [how Origin packs its numbers](https://github.com/iliya-radulov/origin_data_rescue). The micrograph readers were written for it too, and checked against [RosettaSciIO](https://github.com/hyperspy/rosettasciio) and [tifffile](https://github.com/cgohlke/tifffile). So were those for diffraction, after the notes of other open readers, and the calculated patterns were checked against [pymatgen](https://pymatgen.org) and [GEMMI](https://gemmi.readthedocs.io). Crystal structures come from the [Crystallography Open Database](https://www.crystallography.net).
+
+The scales of colour are those of [Matplotlib](https://matplotlib.org/) and [ColorBrewer](https://colorbrewer2.org/).
 
 MIT licence. OpenReadout is included under its own [MIT licence](public/vendor/openreadout/README.md), and OpenChemLib under its [BSD licence](public/vendor/openchemlib/LICENSE).

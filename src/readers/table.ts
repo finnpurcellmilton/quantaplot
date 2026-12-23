@@ -1,4 +1,5 @@
 import { baseName, isPosition, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
+import { isWavelength } from "../core/scan";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
 import { readText } from "./text";
 
@@ -124,6 +125,13 @@ function inTurns(grid: Grid, t: Table, head: (c: number, row: number) => string)
   return xs.map((x) => ({ ...t, columns: [x, x + 1], x }));
 }
 
+/** Is the first row the wavelengths of a 3D scan, with a zero in the corner? */
+function cornered(grid: Grid, t: Table): boolean {
+  const [corner, next] = [grid.columns[t.x][t.from], grid.columns[t.x][t.from + 1]];
+  const over = t.columns.filter((c) => c !== t.x).map((c) => grid.columns[c][t.from]);
+  return corner === 0 && isNumber(next) && next > 100 && over.length > 2 && over.every((v) => isNumber(v) && isWavelength(v)) && strictlyMonotonic(over as number[]);
+}
+
 /** What is written over a column, and over the group of columns it belongs to, from the top down. */
 function titlesOf(grid: Grid, t: Table, c: number): { own: string; all: string[] } {
   const mine = headsOver(grid, c, t.from);
@@ -147,7 +155,7 @@ function offersOf(grid: Grid, source: string, fewest: number): OfferSet[] {
   if (special) return special;
   const sets: OfferSet[] = [];
   const offers: Offer[] = [];
-  for (const t of tablesIn(grid, fewest)) {
+  for (const t of tablesIn(grid, fewest).map((t) => (cornered(grid, t) ? { ...t, from: t.from + 1 } : t))) {
     const xs = Array.from(grid.columns[t.x].slice(t.from, t.to), (v) => (isNumber(v) ? v : NaN));
     const xHead = headsOver(grid, t.x, t.from).map((h) => h.text);
     for (const c of t.columns) {

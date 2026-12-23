@@ -2,6 +2,11 @@ import type { XUnit } from "./types";
 import { logTicks, ticks } from "./ticks";
 import { convertX, isPhoton } from "./units";
 import { wavelengthColor } from "./palette";
+import { esc, FONT, INK, markup, number, plain, r2, textWidth, tickText } from "./ink";
+import { drawBar, drawMap, drawSpots, measureBar, type MapLayer } from "./map";
+import { drawScene, type Scene } from "./scene";
+
+export { textWidth, writing } from "./ink";
 
 export interface Series {
   label: string;
@@ -91,6 +96,12 @@ export interface FigureOptions {
   insetRight?: number;
   /** Put before every id, because panels share one document. */
   id?: string;
+  /** Heights in colour, which fill the plot under everything else. The two ranges are then those of the map. */
+  map?: MapLayer;
+  /** Heights in three dimensions, which take the place of the plot. */
+  scene?: Scene;
+  /** What the figure shows, for those who can't see it. Left out, the axes and traces say it. */
+  title?: string;
 }
 
 /** The lines of one crystal. */
@@ -118,6 +129,8 @@ export interface Geometry {
   drawings: Box[];
   /** Upright labels that there was no space for. */
   omitted: string[];
+  /** Drawn in three dimensions, so a place on the paper isn't one on the axes. */
+  solid?: boolean;
 }
 
 export interface Box {
@@ -128,62 +141,6 @@ export interface Box {
 }
 
 const PT_PER_CM = 72 / 2.54;
-const INK = "#191919";
-const FONT = "Arial, Helvetica, 'Liberation Sans', sans-serif";
-
-const esc = (s: string) =>
-  // XML forbids most control characters even when escaped, and file names can contain them.
-  s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const r2 = (v: number) => String(Math.round(v * 100) / 100);
-
-/** Width of text in Arial, in ems. Close enough to lay out margins without a browser. */
-export function textWidth(s: string): number {
-  let w = 0;
-  for (const c of plain(s)) {
-    if ("iljI|!.,:;'".includes(c)) w += 0.26;
-    else if (" ft()[]/\\-r".includes(c)) w += 0.32;
-    else if (c >= "0" && c <= "9") w += 0.556;
-    else if ("mMW@%".includes(c)) w += 0.86;
-    else if (c >= "A" && c <= "Z") w += 0.69;
-    else w += 0.54;
-  }
-  return w;
-}
-
-/** `CuInS_{2}` and `cm^{-1}` as sub- and superscripts. Bare underscores stay, as file names use them. */
-const MARKUP = /([_^])\{([^{}]*)\}/g;
-
-const plain = (s: string) => s.replace(MARKUP, "$2");
-
-/** Text for a drawing, with its sub- and superscripts, safe to put into a document. */
-export const writing = (s: string, size: number): string => markup(s, size);
-
-function markup(s: string, size: number): string {
-  let out = "";
-  let last = 0;
-  for (const m of s.matchAll(MARKUP)) {
-    const shift = m[1] === "_" ? 0.22 : -0.36;
-    const inner = esc(m[2].replace(/-/g, "\u2212"));
-    out += esc(s.slice(last, m.index));
-    out += `<tspan dy="${r2(shift * size)}" font-size="${r2(size * 0.72)}">${inner}</tspan>`;
-    last = m.index + m[0].length;
-    // move the baseline back for what follows
-    if (last < s.length) out += `<tspan dy="${r2(-shift * size)}">\u200b</tspan>`;
-  }
-  return out + esc(s.slice(last));
-}
-
-const number = (v: number, decimals: number) => v.toFixed(decimals).replace("-", "\u2212");
-
-function tickText(v: number, decimals: number, step: number): string {
-  if (v !== 0 && (Math.abs(v) >= 1e5 || step < 1e-4)) {
-    const e = Math.floor(Math.log10(Math.abs(v)) + 1e-9);
-    const m = Number((v / 10 ** e).toPrecision(3));
-    return `${m === 1 ? "" : `${String(m).replace("-", "\u2212")}\u00d7`}10^{${e}}`;
-  }
-  return number(v, v === 0 ? 0 : decimals);
-}
-
 function extent(series: Series[], pick: "x" | "y", within?: [number, number], positive = false): [number, number] | null {
   let lo = Infinity;
   let hi = -Infinity;
@@ -224,14 +181,14 @@ export function renderFigure(series: Series[], o: FigureOptions): { svg: string;
 }
 
 /** The same without the document around it, for putting several into one. */
-export const renderBody = (series: Series[], o: FigureOptions): Drawn => draw(series, o, 0);
+export const renderBody = (series: Series[], o: FigureOptions): Drawn => (o.scene ? drawScene(o.scene, o) : draw(series, o, 0));
 
 export interface Drawn {
   body: string;
   geometry: Geometry;
 }
 
-export const describe = (series: Series[], o: Pick<FigureOptions, "xLabel" | "yLabel">): string => plain(`${o.yLabel} against ${o.xLabel}: ${series.map((s) => s.label).join(", ")}`);
+export const describe = (series: Series[], o: Pick<FigureOptions, "xLabel" | "yLabel" | "title">): string => plain(o.title ?? `${o.yLabel} against ${o.xLabel}: ${series.map((s) => s.label).join(", ")}`);
 
 /** A document for drawings that measure `width` × `height` points. */
 export function wrap(body: string, o: Pick<FigureOptions, "widthCm" | "heightCm" | "background">, width: number, height: number, title: string): string {
@@ -284,12 +241,13 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
   const left = Math.max(f * 0.4 + (o.yLabel ? f * 1.5 : 0) + yWidth + gap + tick, o.insetLeft ?? 0);
   const named = series.filter((s) => !s.unnamed);
   const key = (named.length > 1 || named[0]?.columns) && o.legend !== "none" ? measureKey(named, small, W * 0.42) : null;
-  let right = W - Math.max(f * 1.1 + (key && o.legend === "out" ? key.width + f * 0.3 : 0), o.insetRight ?? 0);
+  const bar = o.map?.bar ? measureBar(o.map, bottom - top, f, small) : null;
+  let right = W - Math.max(f * (bar ? 0.4 : 1.1) + (key && o.legend === "out" ? key.width + f * 0.3 : 0) + (bar?.width ?? 0), o.insetRight ?? 0);
 
   const xt = ticks(xRange[0], xRange[1], Math.max(2, (right - left) / (f * 4)));
   // a long number at the end of the axis needs more room than the usual margin
   const end = xt.major[o.xReverse ? 0 : xt.major.length - 1];
-  if (end !== undefined && o.legend !== "out") {
+  if (end !== undefined && o.legend !== "out" && !bar) {
     const share = Math.abs(end - xRange[o.xReverse ? 1 : 0]) / (xRange[1] - xRange[0]);
     const half = (textWidth(tickText(end, xt.decimals, xt.step)) * small) / 2 + f * 0.15;
     right = Math.min(right, left + (W - half - left) / Math.max(share, 1e-9));
@@ -377,6 +335,7 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
     }
   }
   out.push(`</defs>`, strip);
+  if (o.map) out.push(`<g clip-path="url(#${id}plot)">${drawMap(o.map, px, py, small)}</g>`);
 
   // zero line, only when the data go through zero
   if (!o.yLog && yRange[0] < 0 && yRange[1] > 0 && yRange[0] < -0.08 * yRange[1]) {
@@ -416,6 +375,7 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
     } else if (d) out.push(`<path d="${d}" stroke="${esc(s.color)}" stroke-width="${o.linePt}"${dashes(s.dash, o.linePt)}/>`);
   }
   out.push(`</g>`);
+  if (o.map?.spots.length) out.push(drawSpots(o.map.spots.filter((s) => s.x >= xRange[0] && s.x <= xRange[1] && s.y >= yRange[0] && s.y <= yRange[1]).map((s) => ({ ...s, x: px(s.x), y: py(s.y) })), small, { left, right, top, bottom }));
   // points go over every line, and whole where they stand on the frame
   const marked = series.filter((s) => s.marks);
   const inView = (x: number, y: number) => x >= left - 0.01 && x <= right + 0.01 && y >= top - 0.01 && y <= bottom + 0.01;
@@ -467,6 +427,7 @@ function draw(series: Series[], o: FigureOptions, room: number, low = 0): Drawn 
   if (o.residuals) out.push(residualStrip(o.residuals, series[0]?.color ?? INK, { left, right, top: base - under, bottom: base, f, small, tick, gap, lw, linePt: o.linePt, id }, xRange, px));
 
   if (key && keyAt) out.push(drawKey(named, key, ...keyAt, small, o, (s) => marked.indexOf(s)));
+  if (o.map && bar) out.push(drawBar(o.map, bar, right, top, bottom, f, small));
   if (o.letter) out.push(`<text x="${r2(f * 0.4)}" y="${r2(f * 1.15)}" font-size="${r2(f * 1.15)}" font-weight="bold">${esc(o.letter)}</text>`);
   return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, drawings, omitted } };
 }

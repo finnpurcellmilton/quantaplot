@@ -58,6 +58,7 @@
           <div id="sketch" aria-hidden="true" hidden></div>
           <div id="fit" hidden></div>
           <div id="cross" hidden></div>
+          <div id="across" hidden></div>
           <div id="band" hidden></div>
           <div id="tip" hidden></div>
         </div>
@@ -146,6 +147,9 @@
             <option value="line">Lines</option>
             <option value="points">Points</option>
             <option value="both">Points and lines</option>
+            <option value="map">Contour map</option>
+            <option value="surface">3D surface</option>
+            <option value="lines">3D lines</option>
           </select>
         </label>
         <label class="one" id="l-colors">Colours
@@ -154,7 +158,7 @@
             <option value="ordered">Light to dark, for a series</option>
           </select>
         </label>
-        <label class="one">Key
+        <label class="one" id="l-legend">Key
           <select id="legend">
             <option value="auto">Where it hides nothing</option>
             <option value="tr">Top right</option>

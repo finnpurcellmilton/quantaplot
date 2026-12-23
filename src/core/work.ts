@@ -37,7 +37,7 @@ export interface Plot {
     normalise: string;
     normaliseChosen: boolean;
     /** Settings of the ordinary figure, while a tool's own plot is in its place. */
-    aside?: { unit: XUnit; range?: [number, number]; log: boolean; xlabel: string; ylabel: string };
+    aside?: { unit: XUnit; range?: [number, number]; log: boolean; xlabel: string; ylabel: string; marks?: string };
   };
   structures: StoredStructure[];
   /** Read back by the tools that wrote it. */
@@ -119,7 +119,7 @@ function plotFrom(raw: Record<string, unknown>): Plot {
       range: pairFrom(view.range),
       normalise: text(view.normalise, "none"),
       normaliseChosen: view.normaliseChosen === true,
-      aside: aside && { unit: unitFrom(aside.unit), range: pairFrom(aside.range), log: aside.log === true, xlabel: text(aside.xlabel), ylabel: text(aside.ylabel) },
+      aside: aside && { unit: unitFrom(aside.unit), range: pairFrom(aside.range), log: aside.log === true, xlabel: text(aside.xlabel), ylabel: text(aside.ylabel), ...(text(aside.marks) && { marks: text(aside.marks) }) },
     },
     structures: (Array.isArray(raw.structures) ? raw.structures : []).filter(isObject).map((s) => ({
       name: text(s.name),
@@ -187,6 +187,8 @@ function traceFrom(t: Record<string, unknown>, i: number): Trace {
     recorded: isObject(t.recorded) ? recordedFrom(t.recorded) : undefined,
     radiation: isObject(t.radiation) ? radiationFrom(t.radiation) : undefined,
     calculated: text(t.calculated) || undefined,
+    fixed: finite(t.fixed),
+    scan: text(t.scan) || undefined,
     warnings: Array.isArray(t.warnings) ? t.warnings.filter((w) => typeof w === "string") : [],
     slot: Number.isInteger(t.slot) && (t.slot as number) >= 0 ? (t.slot as number) : undefined,
     color: /^#[\da-f]{6}$/i.test(text(t.color)) ? text(t.color) : undefined,

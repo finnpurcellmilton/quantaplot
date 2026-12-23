@@ -1,0 +1,57 @@
+/* Text and numbers in a drawing. Everything that draws a figure uses these. */
+
+export const INK = "#191919";
+export const FONT = "Arial, Helvetica, 'Liberation Sans', sans-serif";
+
+export const esc = (s: string) =>
+  // XML forbids most control characters even when escaped, and file names can contain them.
+  s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const r2 = (v: number) => String(Math.round(v * 100) / 100);
+
+/** Width of text in Arial, in ems. Close enough to lay out margins without a browser. */
+export function textWidth(s: string): number {
+  let w = 0;
+  for (const c of plain(s)) {
+    if ("iljI|!.,:;'".includes(c)) w += 0.26;
+    else if (" ft()[]/\\-r".includes(c)) w += 0.32;
+    else if (c >= "0" && c <= "9") w += 0.556;
+    else if ("mMW@%".includes(c)) w += 0.86;
+    else if (c >= "A" && c <= "Z") w += 0.69;
+    else w += 0.54;
+  }
+  return w;
+}
+
+/** `CuInS_{2}` and `cm^{-1}` as sub- and superscripts. Bare underscores stay, as file names use them. */
+const MARKUP = /([_^])\{([^{}]*)\}/g;
+
+export const plain = (s: string) => s.replace(MARKUP, "$2");
+
+/** Text for a drawing, with its sub- and superscripts, safe to put into a document. */
+export const writing = (s: string, size: number): string => markup(s, size);
+
+export function markup(s: string, size: number): string {
+  let out = "";
+  let last = 0;
+  for (const m of s.matchAll(MARKUP)) {
+    const shift = m[1] === "_" ? 0.22 : -0.36;
+    const inner = esc(m[2].replace(/-/g, "\u2212"));
+    out += esc(s.slice(last, m.index));
+    out += `<tspan dy="${r2(shift * size)}" font-size="${r2(size * 0.72)}">${inner}</tspan>`;
+    last = m.index + m[0].length;
+    // move the baseline back for what follows
+    if (last < s.length) out += `<tspan dy="${r2(-shift * size)}">\u200b</tspan>`;
+  }
+  return out + esc(s.slice(last));
+}
+
+export const number = (v: number, decimals: number) => v.toFixed(decimals).replace("-", "\u2212");
+
+export function tickText(v: number, decimals: number, step: number): string {
+  if (v !== 0 && (Math.abs(v) >= 1e5 || step < 1e-4)) {
+    const e = Math.floor(Math.log10(Math.abs(v)) + 1e-9);
+    const m = Number((v / 10 ** e).toPrecision(3));
+    return `${m === 1 ? "" : `${String(m).replace("-", "\u2212")}\u00d7`}10^{${e}}`;
+  }
+  return number(v, v === 0 ? 0 : decimals);
+}

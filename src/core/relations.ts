@@ -19,7 +19,7 @@ export interface Reading {
 export interface Asked {
   readings: Reading[];
   /** Samples whose amount is to be read from the line. */
-  unknown?: { name: string; y: number }[];
+  unknown?: { name: string; y: number; /** What it should have, for the recovery. */ expected?: number }[];
   what: What;
   unit: string;
   /** What the horizontal axis says, for something that has no name of its own. */
@@ -147,7 +147,7 @@ export function relate(o: Asked): Answer | string {
   const readings = o.readings.filter((r) => Number.isFinite(r.x) && Number.isFinite(r.y)).sort((a, b) => a.x - b.x);
   const base: Answer = {
     points: readings, curveName: "", xLabel: axisTitle(o), yLabel: o.taken.label, high: o.taken.place ?? false, left: [], fitted: [], report: null, found: [], choices: [], heads: [],
-    caption: `${o.taken.label.replace(/ \((a\.u\.|mdeg|nm|cm\^\{\u22121\})\)$/, "")} of [sample] in [solvent] against ${inWords(o)}`,
+    caption: `${o.taken.peak ? o.taken.label.replace(/ \([^()]*\)$/, "") : `${o.taken.label.replace(/ \((a\.u\.|mdeg|nm|cm\^\{\u22121\})\)$/, "")} of [sample] in [solvent]`} against ${inWords(o)}`,
   };
   if (readings.length < 2) return "This needs at least two samples with a number each. Type them in the table.";
   if (o.relation === "none") return { ...base, caption: `${base.caption}.` };
@@ -234,10 +234,12 @@ function line(o: Asked, base: Answer): Answer | string {
     const at = (q.y - (cut?.value ?? 0)) / slope.value;
     const lever = o.origin ? at ** 2 / sxx : 1 / n + (at - mx) ** 2 / sxx;
     const error = (f.sd / Math.abs(slope.value)) * Math.sqrt(1 + lever);
-    out.results.push({ name: q.name, value: `${pm(at, error)} ${o.unit}`.trim() });
+    const back = q.expected ? `${figure((100 * at) / q.expected, 4)}%` : "";
+    out.results.push({ name: q.name, value: `${pm(at, error)} ${o.unit}`.trim(), ...(back && { note: `recovery ${back}` }) });
     const top = Number(q.y.toPrecision(5)) - a;
     out.steps.push(`${q.name}: ${cut ? "(y \u2212 a)/b = (" : "y/b = "}${figure(q.y, 5)}${cut ? ` ${a < 0 ? "+" : "\u2212"} ${figure(Math.abs(a), 5)})` : ""} / ${signed(b, 5)} = ${from(top / b, q.y / b, a / b)}${o.unit && ` ${o.unit}`}. Its standard error counts the scatter of one reading and that of the line.`);
-    names.push(`${q.name}: ${pm(at, error)} ${o.unit}`.trim());
+    if (back) out.steps.push(`Recovery of ${q.name}: 100 \u00d7 found / added = 100 \u00d7 ${figure(at, 5)} / ${figure(q.expected!, 5)} = ${back}.`);
+    names.push(`${q.name}: ${`${pm(at, error)} ${o.unit}`.trim()}${back && `, a recovery of ${back}`}`);
     if (at < Math.min(...x) || at > Math.max(...x)) out.cautions.push(`${q.name} lies outside the range of the standards, where the line may no longer hold. ${at > Math.max(...x) ? "Dilute it" : "Add weaker standards"} and measure again.`);
   }
 

@@ -263,7 +263,7 @@ export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, backgroun
  * The highest point of a curve through the readings around the top. A cubic keeps a lopsided band from
  * being pulled to one side, but follows noise more, so it is used only where the readings call for it.
  */
-function summit(x: Float64Array, y: Float64Array): { x: number; y: number; error: number } | null {
+export function summit(x: Float64Array, y: Float64Array): { x: number; y: number; error: number } | null {
   const m = x.length;
   const c = (x[0] + x[m - 1]) / 2;
   const h = (x[m - 1] - x[0]) / 2;

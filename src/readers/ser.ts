@@ -80,7 +80,7 @@ export function readSer(b: Uint8Array, source: string): { picture: Micrograph } 
       };
       offers.unshift({ first: true, name: "All added up", detail: `${starts.length} spectra`, points: offers[0].points, read: sum });
     }
-    return { spectra: { sets: [{ kind: "sheet", title: name, about: "X-ray spectra", offers }] } };
+    return { spectra: { sets: [{ kind: "part", title: name, about: "X-ray spectra", offers }] } };
   } catch (e) {
     throw e instanceof ReadError ? e : damaged();
   }

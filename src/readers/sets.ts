@@ -13,8 +13,8 @@ export interface Offer {
 }
 
 export interface OfferSet {
-  /** A graph somebody made shows which traces belong together, so graphs are offered before sheets. */
-  kind: "graph" | "sheet";
+  /** A graph somebody made shows which traces belong together, so graphs are offered before sheets. Files of instruments have neither, but parts. */
+  kind: "graph" | "sheet" | "part";
   title: string;
   /** What a graph shows, from the title of its axis. */
   about: string;

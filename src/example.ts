@@ -219,3 +219,35 @@ export function exampleScan(): Spectrum[] {
     return { name: `Dots and dye (simulated), excited at ${ex} nm`, source: "Scan example", kind: "emission", x, y, xUnit: "nm", yUnit: "", fixed: ex, scan: "Dots and a blue dye (simulated)", recorded: { simulated: true }, warnings: [] };
   });
 }
+
+/** Made-up HPLC runs of three substances from tea: standards of five strengths, and a tea with 41.7 mg/L of caffeine. */
+export function exampleRuns(): Spectrum[] {
+  const next = random(1903);
+  const step = 0.2 / 60;
+  const x = Float64Array.from({ length: 2251 }, (_, i) => i * step);
+  /** Area in mAU\u00b7s for each mg/L, retention time in min, plates and tailing. */
+  const made = { theobromine: [58, 2.86, 6400, 0.018], theophylline: [54, 3.62, 7100, 0.02], caffeine: [49, 5.38, 8300, 0.026], gallic: [21, 1.98, 5200, 0.02], catechin: [9, 4.41, 7000, 0.024] } as const;
+  const run = (name: string, amounts: Partial<Record<keyof typeof made, number>>): Spectrum => {
+    const y = x.map((t) => 1.2 + 0.08 * t + 0.02 * (next() + next() + next() - 1.5));
+    const late = 1 + 0.004 * (next() - 0.5);
+    // not every injection is of the same size
+    const size = 1 + 0.012 * (next() + next() + next() - 1.5);
+    const put = (area: number, at: number, plates: number, tail: number) => {
+      const sigma = at / Math.sqrt(plates);
+      const keep = Math.exp(-step / tail);
+      let held = 0;
+      for (let i = 0; i < x.length; i++) {
+        held = keep * held + (1 - keep) * (area / (60 * sigma * Math.sqrt(2 * Math.PI))) * Math.exp(-(((x[i] - at * late) / sigma) ** 2) / 2);
+        y[i] += held;
+      }
+    };
+    // what isn't held back comes out first
+    put(16, 1.31, 3000, 0.02);
+    for (const [k, amount] of Object.entries(amounts)) {
+      const [area, at, plates, tail] = made[k as keyof typeof made];
+      put(area * amount * size, at, plates, tail);
+    }
+    return { name: `${name} (simulated)`, source: "HPLC example", kind: "chrom", x, y, xUnit: "min", yUnit: "mAU", channel: "273 nm", recorded: { simulated: true, separation: "HPLC", detector: "UV at 273 nm" }, warnings: [] };
+  };
+  return [...[10, 25, 50, 75, 100].map((c) => run(`${c} mg/L`, { theobromine: c, theophylline: c, caffeine: c })), run("Tea", { theobromine: 3.4, caffeine: 41.7, gallic: 18, catechin: 26 })];
+}

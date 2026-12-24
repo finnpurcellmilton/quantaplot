@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.22.0 (24 December 2026)
+
+**Chromatograms.** Runs from HPLC and GC open straight from the files of Agilent, Shimadzu, Thermo (Chromeleon) and Waters (Empower), in the AIA format, and as text.
+
+- **"Peaks and areas" lists every peak of a run,** with its retention time, area, share, height, width, plate number, symmetry factor, resolution and signal to noise, and the working for each. Lines on the figure show where each area begins and ends. Drag across a peak to set its ends yourself.
+- **Peaks have names,** which hold for every run and go on the figure.
+- **The same peak in every run** is listed with its mean and relative standard deviation.
+- **"Series" makes a calibration from the area of a peak,** with an internal standard if you have one. Type `? 5` for a sample that should have 5, and you get the recovery. That works for spectra too.
+- The start page has an HPLC example: five standards and a tea.
+- You can open a folder with many runs at once.
+
+Corrections:
+
+- **Corrected: some text exports of potentiostats were plotted against time, or taken for a diffraction pattern.** A table with a potential that was swept is now plotted as current against potential. Where the potential was held, it is current against time.
+- When you type only the start of the axis, the box for its end stays empty. Emptying one box now gives back that end alone.
+
 ## 0.21.1 (24 December 2026)
 
 - **Corrected: in some pictures where most particles lie apart, a few that touch still got a ragged outline with a piece of the next one, or were missed.** These are now outlined one by one too. The steps and the methods text say for how many.

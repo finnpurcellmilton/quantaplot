@@ -1,0 +1,250 @@
+import { describe, expect, test } from "vitest";
+import { quiet, runPeaks, type Integration } from "../src/core/chromatogram";
+import { renderFigure, type FigureOptions } from "../src/core/figure";
+import { relate } from "../src/core/relations";
+import { across, likeliest, peakNear, runReport, runRows, sameIn, sharedPeaks } from "../src/core/runs";
+import { conditionsFrom, describeTaking } from "../src/core/series";
+import type { Spectrum } from "../src/core/types";
+import { readWork, writeWork, type StoredWork } from "../src/core/work";
+import { exampleRuns } from "../src/example";
+import { run, type Peak } from "./make-runs";
+
+const SUIT: Integration = { parting: "suit", least: 1 };
+const trace = (p: { x: Float64Array; y: Float64Array }, more: Partial<Spectrum> = {}): Spectrum => ({ ...p, name: "Run", source: "run.cdf", kind: "chrom", xUnit: "min", yUnit: "mAU", warnings: [], ...more });
+/** How far `a` is from `b`, in %. */
+const off = (a: number, b: number) => (100 * Math.abs(a - b)) / b;
+
+describe("finding the peaks of a run", () => {
+  test("a peak alone has the area, time and width that it was made with", () => {
+    const [p, ...more] = runPeaks(run([{ t: 4, area: 600, sigma: 0.05 }]), SUIT);
+    expect(more).toEqual([]);
+    expect(off(p.area, 600)).toBeLessThan(0.5);
+    expect(p.t).toBeCloseTo(4, 3);
+    expect(off(p.half!, 2 * Math.sqrt(2 * Math.log(2)) * 0.05)).toBeLessThan(1);
+    expect(off(p.height, 600 / (60 * 0.05 * Math.sqrt(2 * Math.PI)))).toBeLessThan(0.5);
+    expect(p.joined).toEqual([false, false]);
+    expect(p.flat).toBe(false);
+  });
+
+  test("noise, drift and a step in the signal don't change the areas much", () => {
+    const made: Peak[] = [{ t: 2, area: 300, sigma: 0.03 }, { t: 3.5, area: 80, sigma: 0.04 }, { t: 6, area: 900, sigma: 0.07 }];
+    for (const [seed, under] of [[1, (t: number) => 5 + 0.9 * t], [2, (t: number) => 3 * Math.sin(t / 4)], [3, (t: number) => (t > 5 ? 2 : 0)]] as const) {
+      const found = runPeaks(run(made, { noise: 0.15, under, seed }), SUIT);
+      expect(found.map((p) => p.t.toFixed(1))).toEqual(["2.0", "3.5", "6.0"]);
+      found.forEach((p, i) => expect(off(p.area, made[i].area)).toBeLessThan(3));
+    }
+  });
+
+  test("a tail belongs to its peak", () => {
+    const [p] = runPeaks(run([{ t: 4, area: 600, sigma: 0.04, tail: 0.08 }], { noise: 0.05 }), SUIT);
+    expect(off(p.area, 600)).toBeLessThan(2.5);
+    expect((p.low![1] - p.low![0]) / (2 * (p.t - p.low![0]))).toBeGreaterThan(1.4);
+  });
+
+  test("peaks of one size that overlap share a line, and are parted where the trace is lowest", () => {
+    const [a, b] = runPeaks(run([{ t: 4, area: 600, sigma: 0.05 }, { t: 4.2, area: 600, sigma: 0.05 }]), SUIT);
+    expect(a.joined).toEqual([false, true]);
+    expect(b.joined).toEqual([true, false]);
+    expect(a.to).toBe(b.from);
+    expect(a.to).toBeCloseTo(4.1, 2);
+    expect(off(a.area + b.area, 1200)).toBeLessThan(0.5);
+    expect(off(a.area, 600)).toBeLessThan(0.5);
+    // on lines of their own, both lose what is under the valley
+    const own = runPeaks(run([{ t: 4, area: 600, sigma: 0.05 }, { t: 4.2, area: 600, sigma: 0.05 }]), { ...SUIT, parting: "valley" });
+    expect(own[0].area).toBeLessThan(a.area);
+    expect(own[0].base[1]).toBeGreaterThan(5);
+  });
+
+  test("a small peak on the tail of a large one gets a line of its own, unless a drop is asked for", () => {
+    const made = run([{ t: 3, area: 20000, sigma: 0.04, tail: 0.15 }, { t: 4, area: 200, sigma: 0.04 }]);
+    const [large, small] = runPeaks(made, { ...SUIT, least: 0.05 });
+    // a straight line over a bent tail takes a little off it
+    expect(off(small.area, 200)).toBeLessThan(8);
+    const dropped = runPeaks(made, { parting: "drop", least: 0.05 });
+    expect(dropped[1].area).toBeGreaterThan(1.2 * 200);
+    // nothing is counted twice or lost
+    expect(off(large.area + small.area, dropped[0].area + dropped[1].area)).toBeLessThan(1);
+  });
+
+  test("a peak that the detector cut off is one peak, also with ripple or a glitch on its top", () => {
+    const made = run([{ t: 3, area: 60000, sigma: 0.05, tail: 0.05 }, { t: 6, area: 300, sigma: 0.05 }], { cut: 1000 });
+    const rough = { x: made.x, y: made.y.map((v, i) => (v >= 1000 ? v - 0.4 * Math.abs(Math.sin(i / 3)) : v)) };
+    const glitch = { x: made.x, y: made.y.map((v, i) => (i === 912 || i === 913 ? 700 : v)) };
+    for (const p of [made, rough, glitch]) {
+      const found = runPeaks(p, SUIT);
+      expect(found.map((q) => q.flat)).toEqual([true, false]);
+      expect(found[0].t).toBeGreaterThan(2.95);
+      expect(found[0].t).toBeLessThan(3.2);
+      expect(off(found[1].area, 300)).toBeLessThan(1);
+    }
+    // a narrow peak has few readings at its top, but none that are cut
+    expect(runPeaks(run([{ t: 3, area: 100, sigma: 0.012 }]), SUIT)[0].flat).toBe(false);
+  });
+
+  test("the smallest peak to list is a share of the tallest that is whole, and a range can be set", () => {
+    const made = run([{ t: 1, area: 90000, sigma: 0.05 }, { t: 4, area: 1000, sigma: 0.05 }, { t: 6, area: 30, sigma: 0.05 }], { cut: 2000 });
+    expect(runPeaks(made, SUIT)).toHaveLength(3);
+    expect(runPeaks(made, { ...SUIT, least: 5 })).toHaveLength(2);
+    expect(runPeaks(made, { ...SUIT, range: [3, 10] }).map((p) => p.t.toFixed(0))).toEqual(["4", "6"]);
+  });
+
+  test("limits set by hand take the place of the peaks between them", () => {
+    const made = run([{ t: 4, area: 600, sigma: 0.05 }, { t: 4.2, area: 300, sigma: 0.05 }, { t: 7, area: 100, sigma: 0.05 }]);
+    const found = runPeaks(made, { ...SUIT, hand: [[3.7, 4.5]] });
+    expect(found.map((p) => p.hand ?? false)).toEqual([true, false]);
+    expect(off(found[0].area, 900)).toBeLessThan(0.5);
+    // where nothing rises there is no peak
+    expect(runPeaks(made, { ...SUIT, hand: [[5, 6]] }).some((p) => p.hand)).toBe(false);
+  });
+
+  test("a trace without peaks, or with next to no readings, has none", () => {
+    expect(runPeaks({ x: Float64Array.from([1, 2, 3]), y: Float64Array.from([1, 2, 1]) }, SUIT)).toEqual([]);
+    expect(runPeaks(run([]), SUIT)).toEqual([]);
+    const only = runPeaks(run([], { noise: 1 }), SUIT);
+    expect(only.length).toBeLessThan(3);
+  });
+
+  test("the noise is read beside the peak, where nothing comes out", () => {
+    const made = run([{ t: 4, area: 600, sigma: 0.05 }], { noise: 0.5, under: (t) => 2 * t });
+    const [p] = runPeaks(made, SUIT);
+    const h = quiet(made)(p)!;
+    expect(h.from >= p.to || h.to <= p.from).toBe(true);
+    expect(h.to - h.from).toBeCloseTo(20 * p.half!, 1);
+    // the drift is taken off, or it would be nearly 5 more
+    expect(h.h).toBeGreaterThan(1.5);
+    expect(h.h).toBeLessThan(4);
+  });
+});
+
+describe("what the table of a run says", () => {
+  const made: Peak[] = [{ t: 3, area: 300, sigma: 0.04 }, { t: 3.3, area: 500, sigma: 0.045 }, { t: 6, area: 200, sigma: 0.08 }];
+  const t = trace(run(made, { noise: 0.02 }));
+
+  test("plates, symmetry, resolution, retention and shares follow the pharmacopoeia", () => {
+    const rows = runRows(t, { ...SUIT, dead: 1.5 });
+    expect(rows).toHaveLength(3);
+    // a Gaussian has (t/\u03c3)\u00b2 plates
+    rows.forEach((r, i) => expect(off(r.plates!, (made[i].t / made[i].sigma) ** 2)).toBeLessThan(2.5));
+    for (const r of rows) expect(r.tailing!).toBeCloseTo(1, 1);
+    const w = (s: number) => 2 * Math.sqrt(2 * Math.log(2)) * s;
+    expect(off(rows[1].resolution!, (1.18 * 0.3) / (w(0.04) + w(0.045)))).toBeLessThan(2);
+    expect(rows[0].resolution).toBeUndefined();
+    expect(rows[2].k).toBeCloseTo(3, 2);
+    expect(rows[1].alpha).toBeCloseTo((3.3 - 1.5) / 1.5, 2);
+    expect(rows.map((r) => r.share!.toFixed(0))).toEqual(["30", "50", "20"]);
+    expect(rows.every((r) => r.noise!.ratio > 100)).toBe(true);
+  });
+
+  test("a name goes to the nearest peak, once, and a peak that is left out has no share", () => {
+    const rows = runRows(t, { ...SUIT, names: [{ t: 3.01, name: "A" }, { t: 3.29, name: "B" }, { t: 5, name: "nobody" }], out: [6.02] });
+    expect(rows.map((r) => r.name)).toEqual(["A", "B", undefined]);
+    expect(rows.map((r) => r.out)).toEqual([false, false, true]);
+    expect(rows[2].share).toBeUndefined();
+    expect(rows[0].share! + rows[1].share!).toBeCloseTo(100, 6);
+    // the same name for two times goes to the one that is nearer
+    expect(runRows(t, { ...SUIT, names: [{ t: 3.04, name: "A" }, { t: 3.3, name: "A" }] }).map((r) => r.name)).toEqual([undefined, "A", undefined]);
+  });
+
+  test("the peaks of the instrument stand beside those found here, and lend them their names", () => {
+    const rows = runRows({ ...t, integrated: [{ t: 3.302, area: 480, name: "Caffeine" }, { t: 8, area: 5 }] }, SUIT);
+    expect(rows.map((r) => r.maker?.area)).toEqual([undefined, 480, undefined]);
+    expect(rows[1].name).toBe("Caffeine");
+  });
+
+  test("the working can be followed with a calculator", () => {
+    const o = { ...SUIT, dead: 1.5, column: 150 };
+    const rows = runRows(t, o);
+    const r = runReport(t, rows, rows[1], o);
+    const text = r.steps.join("\n");
+    const n = /5\.54 \u00d7 \(([\d.]+) \/ ([\d.]+)\)\^\{2\} = ([\d.]+)/.exec(text)!.slice(1).map(Number);
+    expect(off(5.54 * (n[0] / n[1]) ** 2, n[2])).toBeLessThan(0.2);
+    const h = /H = L\/N = 150 mm \/ ([\d.]+) = ([\d.]+) \u03bcm/.exec(text)!.slice(1).map(Number);
+    expect(off(150000 / h[0], h[1])).toBeLessThan(1);
+    const s = /1\.18 \u00d7 \(([\d.]+) \u2212 ([\d.]+)\) \/ \(([\d.]+) \+ ([\d.]+)\) = ([\d.]+)\./.exec(text)!.slice(1).map(Number);
+    expect(off((1.18 * (s[0] - s[1])) / (s[2] + s[3]), s[4])).toBeLessThan(1);
+    expect(r.sources).toHaveLength(2);
+    expect(r.written.result).toMatch(/^Run: The peak at 3\.30 min has an area of/);
+    expect(r.written.method[0].text).toContain("integrated above straight lines");
+    expect(r.cautions).toEqual([]);
+  });
+
+  test("it says when an area can't be trusted", () => {
+    const say = (p: ReturnType<typeof run>, i = 0, more: Partial<Spectrum> = {}) => {
+      const s = trace(p, more);
+      const rows = runRows(s, SUIT);
+      return runReport(s, rows, rows[i], SUIT).cautions.join(" ");
+    };
+    expect(say(run([{ t: 3, area: 60000, sigma: 0.05 }], { cut: 1000 }))).toContain("cut off");
+    expect(say(run([{ t: 3, area: 600, sigma: 0.05 }, { t: 3.2, area: 600, sigma: 0.05 }]), 1)).toContain("not fully separated");
+    expect(say(run([{ t: 3, area: 600, sigma: 0.05 }, { t: 3.15, area: 600, sigma: 0.05 }]), 1)).toContain("A neighbour is in the way");
+    expect(say(run([{ t: 3, area: 600, sigma: 0.05 }], { step: 1 / 20 }))).toMatch(/Only \d+ readings/);
+    expect(say(run([{ t: 3, area: 600, sigma: 0.05 }]), 0, { integrated: [{ t: 3, area: 400 }] })).toContain("differs by more than 10%");
+  });
+
+  test("a height that was cut off has no plates, symmetry or resolution", () => {
+    const [a, b] = runRows(trace(run([{ t: 3, area: 60000, sigma: 0.05 }, { t: 5, area: 200, sigma: 0.05 }], { cut: 1000 })), SUIT);
+    expect([a.plates, a.tailing, b.resolution]).toEqual([undefined, undefined, undefined]);
+    expect(b.plates).toBeGreaterThan(1000);
+  });
+});
+
+describe("one peak in several runs", () => {
+  const runs = [100, 103, 97].map((area, i) => ({ name: `Run ${i + 1}`, rows: runRows(trace(run([{ t: 4 + 0.01 * i, area, sigma: 0.05 }, { t: 7, area: 50, sigma: 0.05 }])), { ...SUIT, names: [{ t: 4, name: "A" }] }) }));
+
+  test("the mean and the relative standard deviation", () => {
+    const a = across(runs, 4, "A")!;
+    expect(a.mean.t).toBeCloseTo(4.01, 3);
+    expect(a.mean.area).toBeCloseTo(100, 0);
+    expect(a.rsd!.area).toBeCloseTo(3, 1);
+    expect(across(runs, 9)).toBeNull();
+    expect(across(runs.slice(0, 1), 4)!.rsd).toBeUndefined();
+  });
+
+  test("peaks are matched by name first, then by time", () => {
+    expect(sameIn(runs[0].rows, 7, "A")!.t).toBeCloseTo(4, 2);
+    expect(sameIn(runs[0].rows, 7.02)!.t).toBeCloseTo(7, 2);
+    expect(peakNear(runs[0].rows, 5.5)).toBeUndefined();
+    const shared = sharedPeaks(runs.map((r) => r.rows));
+    expect(shared.map((c) => [c.name, c.runs])).toEqual([["A", 3], [undefined, 3]]);
+    expect(likeliest(shared, 3)!.name).toBe("A");
+    // two peaks of one run are never taken for the same
+    const close = runRows(trace(run([{ t: 10, area: 100, sigma: 0.015 }, { t: 10.08, area: 90, sigma: 0.015 }], { to: 14 })), SUIT);
+    expect(sharedPeaks([close, close]).map((c) => c.runs)).toEqual([2, 2]);
+  });
+
+  test("a calibration from the simulated standards gives back what is in the tea", () => {
+    const all = exampleRuns();
+    const said = conditionsFrom(all.map((t) => t.name))!;
+    expect([said.what, said.unit, ...said.values]).toEqual(["concentration", "mg/L", 10, 25, 50, 75, 100, undefined]);
+    const areas = all.map((t) => peakNear(runRows(t, SUIT), 5.4)!.area);
+    const taken = describeTaking(all, { take: "peak", at: 5.4, called: "caffeine" });
+    expect(taken).toMatchObject({ label: "Area of caffeine (mAU\u00b7s)", words: "the area of caffeine", peak: true });
+    const r = relate({ readings: areas.slice(0, 5).map((y, i) => ({ name: all[i].name, x: said.values[i]!, y })), unknown: [{ name: "Tea", y: areas[5], expected: 41.7 }], what: "concentration", unit: "mg/L", taken, relation: "line" });
+    if (typeof r === "string") throw new Error(r);
+    const tea = r.report!.results.find((q) => q.name === "Tea")!;
+    expect(off(parseFloat(tea.value), 41.7)).toBeLessThan(3);
+    expect(tea.note).toMatch(/^recovery (9[789]|10[0123])/);
+    expect(r.report!.steps.some((s) => s.startsWith("Recovery of Tea: 100 \u00d7 found / added"))).toBe(true);
+    expect(r.caption).toBe("Area of caffeine against concentration, with a straight line fitted.");
+    expect(describeTaking(all, { take: "tall", at: 5.4, second: { at: 2.88, how: "over", called: "theobromine" } }).label).toBe("Height of the peak at 5.40 min / height of theobromine");
+  });
+});
+
+describe("runs on the figure and in saved work", () => {
+  test("the lines under the peaks are drawn in the colour of their trace, and stay in the plot", () => {
+    const p = run([{ t: 4, area: 600, sigma: 0.05 }]);
+    const o = { widthCm: 8, heightCm: 6, fontPt: 8, linePt: 1, xLabel: "t", yLabel: "y", xUnit: "min", xReverse: false, yLog: false, legend: "none", strip: false, background: true } as FigureOptions;
+    const series = [{ label: "A", color: "#123456", dash: "", ...p }];
+    const drawn = renderFigure(series, { ...o, unders: [{ of: 0, paths: [[[3.8, 0], [4.2, 0]], [[4.2, 5], [4.2, NaN]]] }] }).svg;
+    const line = /<path class="unders" d="([^"]*)" stroke="#123456"/.exec(drawn)!;
+    expect(line[1].match(/M/g)).toHaveLength(1);
+    expect(renderFigure(series, o).svg).not.toContain("unders");
+  });
+
+  test("a run keeps its detector and the peaks of the instrument", () => {
+    const t = { ...trace(run([{ t: 4, area: 600, sigma: 0.05 }], { step: 1 / 60 })), channel: "254 nm", integrated: [{ t: 4, from: 3.8, to: 4.3, area: 590, height: 80, name: "A" }], recorded: { separation: "HPLC" as const, detector: "UV at 254 nm" }, id: 1, visible: true };
+    const work = { pictures: [], controls: {}, view: { group: "min", unit: "min", normalise: "none", normaliseChosen: false }, structures: [], measure: {}, traces: [t] } as unknown as StoredWork;
+    const [back] = readWork(writeWork(work, "0")).traces;
+    expect(back).toMatchObject({ kind: "chrom", xUnit: "min", channel: "254 nm", integrated: t.integrated, recorded: t.recorded });
+  });
+});

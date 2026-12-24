@@ -18,6 +18,7 @@ export const KIND_NAME: Record<Kind, string> = {
   edx: "X-rays (EDX)",
   xrd: "X-ray diffraction",
   nmr: "NMR",
+  chrom: "Chromatogram",
   other: "Other",
 };
 
@@ -35,14 +36,21 @@ const Y_LABEL: Record<Kind, [plain: string, normalised: string]> = {
   edx: ["Counts", "Normalised counts"],
   xrd: ["Intensity (a.u.)", "Normalised intensity"],
   nmr: ["Intensity (a.u.)", "Normalised intensity"],
+  chrom: ["Signal", "Normalised signal"],
   other: ["Intensity (a.u.)", "Normalised intensity"],
 };
 
 /** What is measured against a potential is nearly always a current, whatever its columns are called. */
 export const againstPotential = (xTitle: string | undefined): boolean => /\bpotential\b|^\s*(E|Ewe)\s*[/([]|\bvs\.?\s*(Ag|SCE|Fc|NHE|RHE|SHE|Li)/.test((xTitle ?? "").replace(/^Potential/, "potential"));
 
-/** What the values of a kind are, "Absorbance". Kinds that share it can share an axis. */
-export const measures = (kind: Kind): string => Y_LABEL[kind][0];
+/** What a detector gives: absorbance in mAU, a current in pA or counts of ions. */
+const detected = (yUnit: string): string => (yUnit ? `${/AU$/.test(yUnit) ? "Absorbance" : yUnit === "counts" ? "Intensity" : "Signal"} (${yUnit})` : "Signal");
+
+/** What the values of a kind are, "Absorbance". Kinds that share it can share an axis, and so can detectors with one unit. */
+export const measures = (kind: Kind, yUnit = ""): string => (kind === "chrom" ? detected(yUnit) : Y_LABEL[kind][0]);
+
+/** The same as `mixed`, for traces whose units count as well. */
+export const unlike = (list: { kind: Kind; yUnit: string }[]): boolean => new Set(list.map((t) => measures(t.kind, t.yUnit))).size > 1;
 
 /** Do these traces measure different things, so that raw values cannot share one axis? */
 export function mixed(kinds: Kind[]): boolean {
@@ -53,8 +61,9 @@ export function mixed(kinds: Kind[]): boolean {
 export const ramanLabel = (mode: Normalise): string => (mode === "none" ? "Raman intensity (a.u.)" : "Normalised Raman intensity");
 
 /** `percent` when transmittance and reflectance run to 100 and not to 1. */
-export function yLabel(kinds: Kind[], mode: Normalise, percent = false): string {
+export function yLabel(kinds: Kind[], mode: Normalise, percent = false, units: string[] = []): string {
   if (kinds.length === 0) return "";
+  if (mode === "none" && kinds.every((k) => k === "chrom")) return new Set(units).size > 1 ? "Signal (mixed units)" : detected(units[0] ?? "");
   if (mixed(kinds)) return mode === "none" ? "Signal (mixed units)" : "Normalised intensity";
   const label = Y_LABEL[kinds[0]][mode === "none" ? 0 : 1];
   return percent && mode === "none" && (kinds[0] === "transmittance" || kinds[0] === "reflectance") ? `${label} (%)` : label;

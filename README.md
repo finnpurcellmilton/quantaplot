@@ -1,8 +1,8 @@
 # Quantaplot
 
-Plot absorption, emission, infrared (FTIR), CD, NMR, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Turn an NMR signal into a spectrum and its list of peaks for a paper, see which signals belong together in COSY, HSQC and HMBC spectra, and measure diffusion (DOSY). Follow a series of samples to a calibration line, a rate or a binding constant, compare samples in a bar chart, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
+Plot absorption, emission, infrared (FTIR), CD, NMR, HPLC and GC, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Turn an NMR signal into a spectrum and its list of peaks for a paper, see which signals belong together in COSY, HSQC and HMBC spectra, and measure diffusion (DOSY). Measure the peaks of chromatograms, and follow a series of samples to a calibration line, a rate or a binding constant, compare samples in a bar chart, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
 
-**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of ten kinds to try.
+**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of eleven kinds to try.
 
 ![Quantaplot showing the absorption and emission of a simulated quantum dot, with the peak position, its width and the working below](docs/screenshot.png)
 
@@ -134,6 +134,19 @@ COSY, TOCSY, NOESY, ROESY, HSQC, HMQC, HMBC, H2BC and HSQC-TOCSY experiments ope
 - **Calibration.** Choose a signal whose coefficient you know, such as that of HDO in D₂O, and the gradients are corrected by it.
 - **The decays** can be plotted with their fits, to see whether one coefficient is enough.
 
+## Chromatograms
+
+![A figure of two panels from simulated data: HPLC runs of five standards and a tea with the names over their peaks, and the calibration line for caffeine with the tea on it](docs/chromatograms.png)
+
+Open runs from an HPLC or a GC, many together if you like. For Agilent instruments, open the folder that holds the `.D` folders.
+
+- **Peaks and areas.** Every peak gets its retention time, area, share of all areas, height, width, plate number, symmetry factor, resolution and signal to noise, as the [pharmacopoeias define them](https://www.pmda.go.jp/files/000242735.pdf). With a dead time you get the retention factor too, and with the length of the column the plate height. The area that the instrument's own program found stands beside yours, if it is in the file.
+- **You see where each area ends.** A line is drawn under every peak. Peaks that run together are parted by a vertical line, or from valley to valley if you prefer. To set the ends yourself, drag across the peak, in one run or in all of them.
+- **Names.** Name a peak once, and it has that name in every run and on the figure. Untick a peak that shouldn't count, such as that of the solvent.
+- **From run to run.** One table has the same peak in every run, with the mean and the relative standard deviation. Another has all named peaks.
+- **Calibration.** "Series" takes the area of a peak from each run, over that of an internal standard if there is one. You get the line, the detection limit and the amount in each sample. Type `? 5` for a sample that should have 5, and you get the recovery.
+- **Only as good as the peak.** You are told when a top is cut off, when two peaks aren't fully apart, when there are too few readings across a peak, and when the instrument's area differs by more than 10%.
+
 ## What it measures
 
 Every answer comes with its working, written out line by line with your numbers, so you can check it with a calculator or copy it into a lab book.
@@ -234,6 +247,9 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | 2D NMR spectra from the signals | TopSpin's own spectra of cyclosporin (COSY, HSQC, HMBC) | 177 of its 180 peaks (at least 10% of the tallest) are found here too, all with the same sign. They are typically 0.001 ppm apart for hydrogen and less than 0.1 ppm for carbon |
 | Diffusion | 120 simulated mixtures of one to three molecules, whose coefficients differ by 40% or more | The right number of molecules in 119. All their coefficients are within 1%. Those of the 691 single signals are typically 0.2% out, and 2.6% at most |
 | The time in the equation of diffusion | The gradients added up in small steps, for single and bipolar pulses, rectangular and half-sine | All agree within 0.005% |
+| Areas of chromatogram peaks | 400 simulated runs with 2,261 peaks, 10 to 1,000 mAU high, with noise, drift and some tailing. Neighbours are at least a resolution of about 1 apart | 2,243 found, and none that weren't there. Areas are typically within 0.3% where a peak stands apart (95% within 2.5%), and 0.5% where neighbours overlap (95% within 5%). Next to a peak more than ten times as high they are typically 4% too small, and up to 26% |
+| Areas of chromatogram peaks, real runs | The areas in the instruments' own results, for 382 peaks in Chromeleon, LabSolutions, ChemStation and AIA files | Of 208 peaks that stand alone, half agree within 2% and three quarters within 10%. The rest differ in where the line under the peak goes. Of all 382, 61% agree within 5%. Retention times are typically within 0.001 min |
+| Plate numbers and symmetry factors, real runs | The same files, where they list them (161 and 148 peaks) | Half agree within 1.3% and 2.2%, and nine in ten within 10% |
 | Diffraction peaks | 65 simulated patterns of 12 nm crystals, made with pymatgen, with noise | 195 of the 197 peaks that stand alone were found, half of them within 0.002° of the truth, and two that weren't there. Sizes are typically 1.4% out |
 | Which crystal it is | 260 such patterns, with crystals of 4, 12, 30 and 50 nm, the 30 nm ones all lying partly in one direction | The right crystal is in the first three in all 260, and first in 225. Where another comes first, their patterns are nearly the same |
 | Fits of the whole pattern | The same patterns | Sizes are typically 1% out at 4 and 12 nm and 3% at 50 nm, and the worst is 25% out. Cells are typically 0.1% out at 4 nm and 0.02% at 12 nm |
@@ -276,6 +292,11 @@ Which spread is the right one is harder to say, because the three give similar c
 | Origin projects `.opj`, `.opju` | Quantaplot | 296 real projects, from Origin 7.5 to 2019. 292 open, with 67,712 traces, and the other 4 hold nothing to plot. In 167 of them, 3,824 traces could be paired with the instrument's own file: 3,810 agree at every point, to 0.04% of the range, and in 14 the project itself holds other numbers. A project saved in both formats gives the same 253 traces |
 | Excel `.xlsx`, `.xlsm` | Quantaplot | 170 real `.xlsx` workbooks. The 862,387 cells agree with openpyxl. `.xlsm` is the same format, but no real one was tried |
 | Excel 97 to 2003 `.xls` | Quantaplot | 73 real workbooks. The 1,940,680 cells agree with xlrd |
+| Chromeleon archives `.cmbx` and its text exports | OpenReadout and Quantaplot | 14 real archives open. For 6 of their runs there is an export by Chromeleon too, and all 55,440 readings agree |
+| Agilent ChemStation and OpenLab: `.D` folders with `.ch`, `.uv` and `.ms`, and `.dx` | OpenReadout and Quantaplot | 53 real `.ch`, `.uv` and `.ms` files and 5 `.dx` open. Areas agree with the instrument's own in the files that have them |
+| Shimadzu LabSolutions `.lcd`, `.gcd`, `.qgd` and text exports | OpenReadout and Quantaplot | 17 real files open. Another 6, from mass spectrometers that watched chosen ions, don't yet. In one file, 18,000 readings could be compared with an export, and are the same but for a constant factor |
+| Waters Empower `.arw` | Quantaplot | 24 real files open |
+| Chromatograms in the AIA (ANDI) format, `.cdf` | OpenReadout and Quantaplot | 32 real files open |
 | CSV and text with columns of numbers, or cells pasted from a spreadsheet. A curve that runs back, such as a voltammogram, a hysteresis loop or an isotherm, keeps both its ways | Quantaplot | Automated tests |
 | Tables with names down the first column, for bar charts, from the same files | Quantaplot | Automated tests |
 | 3D scans of excitation and emission as text or CSV, from HORIBA (Aqualog, FluoroMax), Hitachi F-7000, Agilent Cary Eclipse and Shimadzu, or any table with the wavelengths across the top | Quantaplot | One real file of each opens, from the examples of the [eemR package](https://github.com/PMassicotte/eemR). Shimadzu's doesn't hold the excitation wavelengths, so you type the first and the step |
@@ -310,6 +331,10 @@ If a file doesn't open or looks wrong, please [open an issue](https://github.com
 In some JASCO files where the software worked out the g-value, it divided CD by the detector (HT) voltage instead of by absorbance. The result is hundreds of times too small. Quantaplot checks for this and tells you. The g-factor tool works it out again from the absorbance.
 
 ## Good to know
+
+- Where one area ends is a choice, and programs choose differently. Use one program and one setting for all runs of a calibration, and look at the lines under small peaks.
+- A plate number describes the column only if the mobile phase, or the temperature of a GC, stayed the same during the run.
+- Runs from a mass spectrometer open as the total of all ions. Those that only watched chosen ions (SIM or MRM) don't open yet, except as text.
 
 - Some PerkinElmer fluorescence files don't say whether a scan is emission or excitation. They open as emission; change it in the list if that's wrong, because only emission is rescaled in energy.
 - From an Origin project you get the numbers, the names and which traces belong together. Where no column holds X, as after importing a scan, it comes from the start and step that Origin keeps for the column. Colours, fonts, fitted curves drawn as functions, and matrices stay behind. Projects from versions after 2019 haven't been tried.
@@ -389,7 +414,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 
 ## What's next
 
-Series of NMR spectra, for T1 and T2 or for following a reaction, could be next. That depends on what people need, so please [ask](https://github.com/finnpurcellmilton/quantaplot/issues).
+Voltammograms and other electrochemistry come next, and then thermal analysis (DSC and TGA). Series of NMR spectra, for T1 and T2 or for following a reaction, could follow. That depends on what people need, so please [ask](https://github.com/finnpurcellmilton/quantaplot/issues).
 
 ## For developers
 

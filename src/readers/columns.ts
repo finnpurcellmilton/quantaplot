@@ -52,6 +52,21 @@ export function kindOf(header: string): Kind {
   return "other";
 }
 
+/** "Retention time (min)", "R.Time (min)" and "RT [min]" say it all. A plain "Time (min)" needs a detector beside it. */
+const RETENTION = /\bretention\b|^\s*r\.?\s?t(ime)?\b\.?\s*([([/]\s*min|$)/i;
+const MINUTES = /\btime\b.*\bmin|^\s*min(utes?)?\.?\s*$/i;
+/** The units and names that chromatographs give their readings: mAU, pA, \u03bcV, nRIU, LU and counts. */
+const DETECTOR = /\bmAU\b|\bnRIU\b|\bpA\b|\bLU\b|\b(m|[u\u00b5\u03bc])V\b|\bTIC\b|\b(FID|TCD|ECD|DAD|PDA|VWD|RID|ELSD)\d?[A-Z]?\b|\bnm\b/;
+const PLAIN = /^\s*(intensity|signal|response|value|abundance|counts?|detector.*)\s*([([].*)?$/i;
+
+/** Is this column of times, with that column of readings, a chromatogram? A run has hundreds of readings, in even steps. */
+function isRun(xHead: string, yHead: string, x: Float64Array): boolean {
+  const steps = x.length > 200 && Math.abs((x[x.length >> 1] - x[0]) / (x[x.length - 1] - x[0]) - 0.5) < 0.02;
+  if (!steps || /\b(PL|fluorescence|emission|luminescence)\b/i.test(yHead)) return false;
+  return RETENTION.test(xHead) || (MINUTES.test(xHead) && (DETECTOR.test(yHead) || PLAIN.test(yHead)));
+}
+const detectorUnit = (yHead: string): string => (/\b(mAU|AU|nRIU|pA|nA|LU|nC|mV)\b/.exec(yHead)?.[1] ?? (/[u\u00b5\u03bc]V\b/.test(yHead) ? "\u03bcV" : /counts?|abundance/i.test(yHead) ? "counts" : ""));
+
 /** The laser that times FTIR readings, in cm⁻¹. Steps are this divided by a power of two, such as 0.9642 or 1.9285. */
 const LASER = 15798;
 
@@ -121,6 +136,7 @@ function asOne(p: Pair): Spectrum {
   const { x, y } = tidy(p.x, p.y);
   let said = unitOf(p.xHead);
   const title = p.xTitle?.trim() || p.xHead;
+  if (isRun(title, p.yTitle?.trim() || p.yHead, x)) return { name: p.name, source: p.source, x, y, kind: "chrom", xUnit: "min", yUnit: detectorUnit(p.yTitle?.trim() || p.yHead), warnings: [] };
   // absorbance against time is a reaction, and light that is followed for seconds is no photon-counting decay
   const slow = said === "ns" && (kindOf(p.yHead) === "absorption" || (timeScale(p.xHead) === 1e9 && x[x.length - 1] >= 5));
   // a column of concentrations or temperatures isn't one of wavelengths

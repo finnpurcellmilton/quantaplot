@@ -168,6 +168,14 @@ export interface FigureOptions {
   names?: string[];
   /** Areas under parts of the traces. An empty list says that there can be some, as in an NMR spectrum. */
   spans?: Span[];
+  /** Thin lines in the colour of a series, such as those under the peaks of a chromatogram. */
+  unders?: Under[];
+}
+
+/** Lines through these places, which belong to one of the series. */
+export interface Under {
+  of: number;
+  paths: [number, number][][];
 }
 
 /** The lines of one crystal. */
@@ -583,6 +591,12 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
       out.push(`<path d="${down}" fill="${esc(s.color)}" fill-opacity="${s.fill ? 0.3 : 0.18}" stroke="none"/>`);
     }
     if (d && (!s.fill || o.yLog)) out.push(`<path d="${d}" stroke="${esc(s.color)}" stroke-width="${thick}"${dashes(s.dash, thick)}/>`);
+  }
+  for (const u of o.unders ?? []) {
+    const s = series[u.of];
+    const deep = (y: number) => r2(Math.min(Math.max(py(y), top - 1000), bottom + 1000));
+    const d = u.paths.filter((p) => p.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y) && (!o.yLog || y > 0))).map((p) => p.map(([x, y], i) => `${i ? "L" : "M"}${r2(px(x))} ${deep(y)}`).join("")).join("");
+    if (s && d) out.push(`<path class="unders" d="${d}" stroke="${esc(s.color)}" stroke-width="${r2(Math.max(0.35, (s.width ?? o.linePt) * 0.5))}"/>`);
   }
   out.push(`</g>`);
   if (o.map?.spots.length) out.push(drawSpots(o.map.spots.filter((s) => s.x >= xRange[0] && s.x <= xRange[1] && s.y >= yRange[0] && s.y <= yRange[1]).map((s) => ({ ...s, x: px(s.x), y: py(s.y) })), small, { left, right, top, bottom }));

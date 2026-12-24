@@ -248,7 +248,7 @@ export async function readFolders(folders: Folder[]): Promise<FoldersRead> {
   // spectra of a sample often have the same title, but those of different nuclei are told apart anyway
   const same = (o: Offer) => offers.some((q) => q !== o && q.name === o.name && whatOf(q.read()) === whatOf(o.read()));
   const place = (o: Offer) => placeName(o.read().source);
-  return { set: { kind: "sheet", title: "NMR", about: "", offers: offers.map((o) => (same(o) && place(o) !== o.name ? { ...o, name: `${o.name} (${place(o)})`, read: () => ({ ...o.read(), name: `${o.name} (${place(o)})` }) } : o)) }, left };
+  return { set: { kind: "part", title: "NMR", about: "", offers: offers.map((o) => (same(o) && place(o) !== o.name ? { ...o, name: `${o.name} (${place(o)})`, read: () => ({ ...o.read(), name: `${o.name} (${place(o)})` }) } : o)) }, left };
 }
 
 /* ---------- text of TopSpin ---------- */

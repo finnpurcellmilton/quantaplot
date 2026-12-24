@@ -2,8 +2,9 @@ import type { Series } from "../core/figure";
 import { DISTINCT } from "../core/palette";
 import { relate, repeats, type Answer, type Asked, type Relation } from "../core/relations";
 import { alike, axis, axisName, conditionOf, conditionsFrom, describeTaking, inUnit, isMolar, takeFrom, UNITS, whereTheyDiffer, type Take, type Taken, type Taking, type What } from "../core/series";
+import { likeliest, sameIn, sharedPeaks, type RunRow, type SharedPeak } from "../core/runs";
 import type { Kind } from "../core/types";
-import { figure } from "../core/working";
+import { figure, type Report } from "../core/working";
 import { exampleSeries } from "../example";
 import { choice, copyable, el, rich, table } from "./dom";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
@@ -13,7 +14,9 @@ const WHAT: [What, string][] = [["concentration", "Concentration"], ["time", "Ti
 const RELATIONS: Record<Relation, string> = { none: "Only the points", line: "A straight line", quench: "Quenching (Stern\u2013Volmer)", rate: "Reaction rate", bind: "Binding, one to one", pka: "pKa", arrhenius: "Activation energy (Arrhenius)" };
 const FITS: Record<What, Relation[]> = { concentration: ["none", "line", "quench", "bind"], time: ["none", "line", "rate"], ph: ["none", "line", "pka"], temperature: ["none", "line", "arrhenius"], other: ["none", "line"] };
 const TAKES: [Take, string][] = [["at", "The value at one place"], ["top", "The highest value"], ["area", "The area under it"], ["place", "The position of the band"]];
-const KINDS: Partial<Record<Kind, string>> = { absorption: "Absorption", emission: "Emission", excitation: "Excitation", transmittance: "Transmittance", reflectance: "Reflectance", cd: "CD", g: "g-factor", other: "Other" };
+/** And from chromatograms. */
+const FROM_RUNS: [Take, string][] = [["peak", "The area of a peak"], ["tall", "The height of a peak"], ["area", "The area between two times"], ["at", "The value at one time"]];
+const KINDS: Partial<Record<Kind, string>> = { absorption: "Absorption", emission: "Emission", excitation: "Excitation", transmittance: "Transmittance", reflectance: "Reflectance", cd: "CD", g: "g-factor", chrom: "Chromatograms", other: "Other" };
 const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 
 const start = () => ({
@@ -25,7 +28,8 @@ const start = () => ({
   /** Traces of a measurement that was kept, whichever are plotted now. */
   only: [] as number[],
   kind: "",
-  take: "at" as Take,
+  /** Empty for what suits the traces. */
+  take: "" as Take | "",
   at: "",
   around: "",
   second: "" as "" | "minus" | "over",
@@ -36,7 +40,10 @@ const start = () => ({
   what: "" as What | "",
   unit: "",
   title: "",
-  /** What was typed for each trace, by its id. "?" stands for a sample whose amount is to be found. */
+  /** The peaks of chromatograms, by their times: the one that is followed, and the internal standard. */
+  peak: "",
+  standard: "",
+  /** What was typed for each trace, by its id. "?" stands for a sample whose amount is to be found, and "? 5" for one that should have 5. */
   values: {} as Record<string, string>,
   unknown: "",
   relation: "" as Relation | "",
@@ -70,7 +77,9 @@ interface Asking {
 
 const parse = (v: string): number | undefined => (v.trim() === "" || !Number.isFinite(Number(v.trim().replace(",", ".").replace("\u2212", "-"))) ? undefined : Number(v.trim().replace(",", ".").replace("\u2212", "-")));
 
-export function seriesTool(p: Parts): ToolPanel {
+/** `runs` gives the peaks of a chromatogram as the tool for them finds them, and says how that was done. */
+export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list: Trace[]): string }): ToolPanel {
+  const rowsOf = runs.rows;
   const { host, form, answer, field, check, pick, options, say, show, refresh, again } = p;
   let set = start();
   let listOpen = false;
@@ -105,14 +114,32 @@ export function seriesTool(p: Parts): ToolPanel {
     }
     const all = kinds(s);
     const kind = (all.find(([k]) => k === s.kind) ?? all[0])?.[0];
-    return plotted(s).filter((t) => t.kind === kind);
+    const mine = plotted(s).filter((t) => t.kind === kind);
+    // areas from two detectors can't be compared
+    return kind === "chrom" ? mine.filter((t) => t.yUnit === mine[0].yUnit && t.channel === mine[0].channel) : mine;
+  }
+
+  const eluted = (list: Trace[]) => list.length > 0 && list[0].kind === "chrom";
+  const usedTake = (list: Trace[], s: Settings): Take => (FROM_RUNS.some(([k]) => k === s.take) && (eluted(list) || (s.take !== "peak" && s.take !== "tall")) ? (s.take as Take) : eluted(list) ? "peak" : TAKES.some(([k]) => k === s.take) ? (s.take as Take) : "at");
+  /** The peaks that can be followed, and which of them are. */
+  function peaksIn(list: Trace[], s: Settings): { all: SharedPeak[]; one?: SharedPeak; standard?: SharedPeak } {
+    const all = sharedPeaks(list.map(rowsOf));
+    const near = (v: string) => (parse(v) === undefined ? undefined : [...all].sort((a, b) => Math.abs(a.t - parse(v)!) - Math.abs(b.t - parse(v)!))[0]);
+    const one = near(s.peak) ?? likeliest(all, list.length);
+    const standard = near(s.standard);
+    return { all, one, standard: standard === one ? undefined : standard };
   }
 
   function takingOf(list: Trace[], s: Settings): Taking {
+    const take = usedTake(list, s);
+    if (take === "peak" || take === "tall") {
+      const { one, standard } = peaksIn(list, s);
+      return { take, at: one?.t, called: one?.name, ...(standard && { second: { at: standard.t, how: "over" as const, called: standard.name } }) };
+    }
     const [from, to] = [parse(s.from), parse(s.to)];
     const range: [number, number] | undefined = from === undefined && to === undefined ? undefined : [Math.min(from ?? -Infinity, to ?? Infinity), Math.max(from ?? -Infinity, to ?? Infinity)];
     const second = parse(s.at2);
-    if (s.take !== "at") return { take: s.take, range, background: s.background };
+    if (take !== "at") return { take, range, background: s.background };
     const at = parse(s.at) ?? once(`differ ${list.map((t) => t.id)}`, list.map((t) => t.y), () => whereTheyDiffer(list));
     return { take: "at", at, around: parse(s.around), second: s.second && second !== undefined ? { at: second, how: s.second } : undefined };
   }
@@ -127,6 +154,16 @@ export function seriesTool(p: Parts): ToolPanel {
     return { label: title, words: flat(bare).length < 4 ? bare : `the ${/^[A-Z][a-z]/.test(bare) ? bare.charAt(0).toLowerCase() + bare.slice(1) : bare}` };
   }
 
+  /** The area or height of the peak that is followed, or NaN in a run that doesn't have it. */
+  function ofPeak(t: Trace, o: Taking): number {
+    const rows = rowsOf(t);
+    const get = (at: number | undefined, called?: string) => {
+      const r = at === undefined ? undefined : sameIn(rows, at, called);
+      return r ? (o.take === "peak" ? r.area : r.height) : NaN;
+    };
+    return o.second ? get(o.at, o.called) / get(o.second.at, o.second.called) : get(o.at, o.called);
+  }
+
   const unitFor = (what: What, chosen: string, named: string | undefined) => (UNITS[what].includes(chosen) ? chosen : named !== undefined && UNITS[what].includes(named) ? named : what === "concentration" ? "mM" : UNITS[what][0]);
 
   function work(list: Trace[], s: Settings, points: boolean): Asking {
@@ -138,7 +175,7 @@ export function seriesTool(p: Parts): ToolPanel {
     let given: Taken;
     const rows: Asking["rows"] = [];
     const readings: Asked["readings"] = [];
-    const unknown: { name: string; y: number }[] = [];
+    const unknown: NonNullable<Asked["unknown"]> = [];
     if (points) {
       const t = list[0];
       const said = conditionOf(t.xTitle ?? "");
@@ -167,10 +204,11 @@ export function seriesTool(p: Parts): ToolPanel {
       list.forEach((t, i) => {
         const suggested = said && (said.what === what || said.what === "other") ? said.values[i] : undefined;
         const text = s.values[t.id] ?? (suggested === undefined ? "" : String(said!.unit && alike(said!.unit, unit) ? inUnit(suggested, said!.unit, unit) : suggested));
-        const y = once(`take ${t.id} ${key}`, [t.y], () => takeFrom(t, taking));
+        const y = taking.take === "peak" || taking.take === "tall" ? ofPeak(t, taking) : once(`take ${t.id} ${key}`, [t.y], () => takeFrom(t, taking));
         rows.push({ trace: t, text, y });
         const x = parse(text);
-        if (text.trim() === "?") unknown.push({ name: t.name, y });
+        const sought = /^\s*\?\s*(.*)$/.exec(text);
+        if (sought && (!sought[1] || parse(sought[1]) !== undefined)) unknown.push({ name: t.name, y, expected: parse(sought[1]) });
         else if (x !== undefined) readings.push({ name: t.name, x, y });
         else if (text.trim()) wrong.push(text.trim());
       });
@@ -244,11 +282,25 @@ export function seriesTool(p: Parts): ToolPanel {
           again();
         })));
       }
-      form.append(field("Take from each", choice(TAKES, set.take, "What to take from each spectrum", (v) => {
+      const { take } = a.taking;
+      form.append(field("Take from each", choice(eluted(a.list) ? FROM_RUNS : TAKES, take, "What to take from each spectrum", (v) => {
         set.take = v as Take;
         again();
       })));
-      if (set.take === "at") {
+      if (take === "peak" || take === "tall") {
+        const { all, one, standard } = peaksIn(a.list, set);
+        const names = all.map((c): [string, string] => [c.t.toFixed(3), `${c.name ? `${c.name}, ` : ""}${c.t.toFixed(2)} min${c.runs < a.list.length ? ` (in ${c.runs} of ${a.list.length})` : ""}`]);
+        form.append(
+          field("Which peak", choice(names, one?.t.toFixed(3) ?? "", "Which peak to follow", (v) => {
+            set.peak = v;
+            again();
+          })),
+          field("Internal standard", choice([["", "None"], ...names.filter(([v]) => v !== one?.t.toFixed(3))], standard?.t.toFixed(3) ?? "", "Peak of the internal standard, to divide by", (v) => {
+            set.standard = v;
+            again();
+          })),
+        );
+      } else if (take === "at") {
         form.append(
           field(`At${unit}`, typed(set.at || String(a.taking.at ?? ""), `Read each spectrum at${unit}`, (v) => (set.at = v))),
           field(`Mean over \u00b1${unit}`, typed(set.around, `Take the mean of the readings this far to either side${unit}`, (v) => (set.around = v), "one reading")),
@@ -260,7 +312,7 @@ export function seriesTool(p: Parts): ToolPanel {
         if (set.second) form.append(field(`Second place${unit}`, typed(set.at2, `Second place${unit}`, (v) => (set.at2 = v))));
       } else {
         form.append(field(`From${unit}`, typed(set.from, `From${unit}`, (v) => (set.from = v), "start")), field(`to${unit}`, typed(set.to, `To${unit}`, (v) => (set.to = v), "end")));
-        if (set.take === "area") {
+        if (take === "area") {
           form.append(check("Take off a straight line between the ends", set.background, (on) => {
             set.background = on;
             again();
@@ -293,7 +345,7 @@ export function seriesTool(p: Parts): ToolPanel {
         return el("tr", {}, el("td", {}, rich(r.trace.name)), el("td", {}, box), cell);
       });
       form.append(
-        el("fieldset", {}, el("legend", {}, "Samples"), el("p", { className: "small" }, "Values are taken from the names where they have them. A column copied from Excel can be pasted into the first box. Type ? for a sample whose amount you want to find, and leave a box empty to leave that sample out."), table(["", amount, head], body, "samples")),
+        el("fieldset", {}, el("legend", {}, "Samples"), el("p", { className: "small" }, "Values are taken from the names where they have them. A column copied from Excel can be pasted into the first box. Type ? for a sample whose amount you want to find, or ? 5 if it should be 5, which gives the recovery too. Leave a box empty to leave that sample out."), table(["", amount, head], body, "samples")),
       );
     }
     form.append(el("fieldset", {}, el("legend", {}, "Fit"), extras));
@@ -364,7 +416,10 @@ export function seriesTool(p: Parts): ToolPanel {
     }
     if (a.wrong.length) say(`${a.wrong.map((w) => `\u201c${w}\u201d`).join(", ")} ${a.wrong.length > 1 ? "aren\u2019t numbers" : "isn\u2019t a number"}.`);
     const lost = a.rows.filter((r) => r.text.trim() && !Number.isFinite(r.y)).map((r) => flat(r.trace.name));
-    if (lost.length) say(`There is nothing to read there in ${lost.join(", ")}.`);
+    const peaks = a.taking.take === "peak" || a.taking.take === "tall";
+    if (lost.length) say(peaks ? `No such peak was found in ${lost.join(", ")}.` : `There is nothing to read there in ${lost.join(", ")}.`);
+    const over = !peaks ? [] : a.rows.filter((r) => r.text.trim() && [a.taking, a.taking.second].some((q) => q?.at !== undefined && sameIn(rowsOf(r.trace), q.at, q.called)?.flat)).map((r) => flat(r.trace.name));
+    if (over.length) answer.append(el("p", { className: "warn" }, `The top of the peak is cut off in ${over.join(", ")}, because the detector had reached its limit. Leave ${over.length > 1 ? "them" : "it"} out, or dilute and measure again.`));
     const r = solve(a);
     if (typeof r === "string") return say(r);
     if (r.choices.length > 1) answer.append(forms(r));
@@ -372,12 +427,14 @@ export function seriesTool(p: Parts): ToolPanel {
     if (r.report) {
       const frozen = settled(a);
       const list = [...a.list];
-      show(titleOf(a), r.report, {
+      /** The text on areas starts with how they were found. */
+      const told = (report: Report): Report => (peaks ? { ...report, written: { ...report.written, method: [{ text: runs.how(list) }, ...report.written.method] } } : report);
+      show(titleOf(a), told(r.report), {
         key: `series ${a.asked.relation} ${list.map((t) => t.id).join(" ")}`,
         traces: list,
         again: () => {
           const b = solve(work(list, frozen, a.points));
-          return typeof b === "string" ? null : b.report;
+          return typeof b === "string" || !b.report ? null : told(b.report);
         },
       });
     }
@@ -388,7 +445,7 @@ export function seriesTool(p: Parts): ToolPanel {
 
   /** The settings with every choice of the program written out. */
   function settled(a: Asking): Settings {
-    return { ...structuredClone(set), source: a.points ? "points" : "each", trace: a.list[0].id, all: a.points && a.list.length > 1, only: a.list.map((t) => t.id), kind: a.list[0].kind, at: a.taking.at === undefined ? set.at : String(a.taking.at), what: a.what, unit: a.unit, relation: a.asked.relation, values: Object.fromEntries(a.rows.map((r) => [r.trace.id, r.text])) };
+    return { ...structuredClone(set), source: a.points ? "points" : "each", trace: a.list[0].id, all: a.points && a.list.length > 1, only: a.list.map((t) => t.id), kind: a.list[0].kind, take: a.taking.take, ...(a.taking.take === "peak" || a.taking.take === "tall" ? { peak: String(a.taking.at ?? ""), standard: String(a.taking.second?.at ?? "") } : { at: a.taking.at === undefined ? set.at : String(a.taking.at) }), what: a.what, unit: a.unit, relation: a.asked.relation, values: Object.fromEntries(a.rows.map((r) => [r.trace.id, r.text])) };
   }
 
   function forms(r: Answer): HTMLElement {

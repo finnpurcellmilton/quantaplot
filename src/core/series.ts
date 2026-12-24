@@ -11,7 +11,7 @@ import { emitted } from "./yield";
 type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind">;
 
 /** What to take from each spectrum. */
-export type Take = "at" | "top" | "area" | "place";
+export type Take = "at" | "top" | "area" | "place" | "peak" | "tall";
 
 export interface Taking {
   take: Take;
@@ -20,7 +20,9 @@ export interface Taking {
   /** Take the mean of the readings this far to either side. */
   around?: number;
   /** A second place, whose reading is taken off or divided by. */
-  second?: { at: number; how: "minus" | "over" };
+  second?: { at: number; how: "minus" | "over"; called?: string };
+  /** The name of a peak of a chromatogram. */
+  called?: string;
   range?: [number, number];
   /** For an area: take off a straight line between its ends. */
   background?: boolean;
@@ -28,7 +30,7 @@ export interface Taking {
 
 /** The unit in which places in these traces are given. */
 export const axis = (t: Trace): XUnit => (isInfrared(t) ? "cm-1" : isPhoton(t.xUnit) ? "nm" : t.xUnit);
-export const axisName = (u: XUnit): string => (u === "nm" ? "nm" : u === "cm-1" || u === "raman" ? "cm^{\u22121}" : "");
+export const axisName = (u: XUnit): string => (u === "nm" ? "nm" : u === "cm-1" || u === "raman" ? "cm^{\u22121}" : u === "min" ? "min" : "");
 
 /** Light that came through a solution, turned into absorbance, which follows the amount. */
 const absorbed = (t: Trace): Trace => (t.kind === "transmittance" && !isInfrared(t) ? { ...t, y: absorbance(t), kind: "absorption" } : t);
@@ -102,18 +104,28 @@ export interface Taken {
   light?: boolean;
   /** Can start anywhere, so the axis needn't start at zero. */
   place?: boolean;
+  /** Belongs to one substance and not to the whole sample. */
+  peak?: boolean;
 }
 
 export function describeTaking(list: Trace[], o: Taking): Taken {
   const t = list[0];
   if (!t) return { label: "", words: "the values" };
+  if (o.take === "peak" || o.take === "tall") {
+    const what = o.take === "peak" ? "area" : "height";
+    const of = (at: number | undefined, called?: string) => (called ? `${what} of ${called}` : `${what} of the peak at ${at?.toFixed(2) ?? "?"} min`);
+    const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+    const unit = t.yUnit && ` (${t.yUnit}${o.take === "peak" ? "\u00b7s" : ""})`;
+    if (o.second) return { label: `${capital(of(o.at, o.called))} / ${of(o.second.at, o.second.called)}`, words: `the ${of(o.at, o.called)} divided by the ${of(o.second.at, o.second.called)}`, peak: true };
+    return { label: `${capital(of(o.at, o.called))}${unit}`, words: `the ${of(o.at, o.called)}`, peak: true };
+  }
   const u = axisName(axis(t));
   const unit = u ? ` ${u}` : "";
   const kind = isInfrared(t) && t.kind !== "other" ? "absorption" : t.kind === "transmittance" ? "absorption" : t.kind;
   const what = { absorption: "absorbance", emission: "emission", excitation: "excitation", cd: "CD", g: "g-factor", reflectance: "reflectance", ht: "detector voltage" }[kind as string] ?? "signal";
   const capital = `${what.charAt(0).toUpperCase()}${what.slice(1)}`;
   const flags = { absorbance: kind === "absorption" && !(o.take === "at" && o.second?.how === "over"), light: kind === "emission" || kind === "excitation" };
-  const own = { cd: " (mdeg)", emission: " (a.u.)", excitation: " (a.u.)" }[kind as string] ?? "";
+  const own = kind === "chrom" ? t.yUnit && ` (${t.yUnit})` : { cd: " (mdeg)", emission: " (a.u.)", excitation: " (a.u.)" }[kind as string] ?? "";
   const n = (v: number | undefined) => (v === undefined ? "?" : String(Number(v.toFixed(2))));
   const near = o.around ? `, as the mean of the readings within ${n(o.around)}${unit}` : "";
   const range = o.range ? ` from ${n(o.range[0])} to ${n(o.range[1])}${unit}` : "";

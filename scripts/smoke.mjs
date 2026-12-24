@@ -9,6 +9,7 @@ import { preview } from "vite";
 import { cdx, noise, opj, xlsx } from "../tests/make.ts";
 import { balls, dm, dmPicture, png, rows, serSpectra, tiff } from "../tests/make-micrographs.ts";
 import { bruker, brukerDiffusion, brukerHsqc } from "../tests/make-nmr.ts";
+import { andi, run as injection } from "../tests/make-runs.ts";
 
 const [folder, pictures = "samples"] = process.argv.slice(2);
 mkdirSync(pictures, { recursive: true });
@@ -185,7 +186,7 @@ async function layout() {
     const tab = (await page.locator('#tabs [aria-pressed="true"]').textContent()) ?? "";
     got.push(`${kind}: ${tab} ${await page.evaluate(() => held() + document.querySelectorAll("#pictures li").length)}${sources.every((s) => /(^E| e)xample$/.test(s)) ? "" : " not an example"}`);
   }
-  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2", got.join("|"));
+  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2", got.join("|"));
   check("and the jump buttons are gone from the start page", (await page.click("#clear"), !(await page.locator("#jump").isVisible())));
   await page.close();
 }
@@ -1481,6 +1482,141 @@ async function series() {
   await page.setViewportSize({ width: 390, height: 844 });
   check("the tool for dots fits on a phone", await fits());
   await page.screenshot({ path: join(pictures, "phone-dots.png"), fullPage: true });
+}
+
+/** Chromatograms: the peaks, their names and limits, and a calibration with a check. */
+async function runs() {
+  let page = await open();
+  let tool = press(page);
+  const settled = (ms = 150) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const figure = () => page.locator("#figure svg").innerHTML();
+  const cells = (id) => page.locator(`${id} tbody tr`).evaluateAll((l) => l.map((r) => [...r.cells].map((c) => c.querySelector("input[type=text]")?.value ?? c.innerText.trim())));
+  const column = async (id, head) => {
+    const heads = await page.locator(`${id} thead th`).allInnerTexts();
+    const i = heads.findIndex((h) => (head.length > 2 ? h.replace(/\s/g, "").startsWith(head) : h.replace(/\s/g, "") === head));
+    return (await cells(id)).map((r) => r[i]);
+  };
+  const near = (a, b, share) => Math.abs(Number(String(a).replace(/[^\d.-]/g, "")) / b - 1) < share;
+  const answer = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+
+  await showExample(page, '#examples [data-of="chrom"]');
+  check("runs have a tab of their own, in minutes", (await page.locator('#tabs [aria-pressed="true"]').innerText()) === "Chromatograms" && (await figure()).includes("Retention time (min)") && (await figure()).includes("Absorbance"), await page.locator('#tabs [aria-pressed="true"]').innerText());
+  check("without tools that are for spectra", !(await page.locator("#tools button").allInnerTexts()).some((t) => ["Peaks", "Quantum yield", "Dot size"].includes(t)), (await page.locator("#tools button").allInnerTexts()).join());
+  const plain = await figure();
+  await tool("Peaks and areas");
+  await page.selectOption('[aria-label="Chromatogram"]', { label: "100 mg/L (simulated)" });
+  await settled();
+  const times = await column("#runs", "tR(min)");
+  check("the peaks of a run are listed", times.map((t) => Number(t).toFixed(1)).join() === "2.9,3.6,5.4" || times.map((t) => Number(t).toFixed(1)).join() === "1.3,2.9,3.6,5.4", times.join());
+  const areas = await column("#runs", "Area(mAU");
+  check("with their areas", near(areas.at(-1), 4900, 0.03) && near(areas.at(-3), 5800, 0.03), areas.join());
+  await page.fill("#x0", "1");
+  await page.press("#x0", "Tab");
+  const typed = [await page.inputValue("#x0"), await page.inputValue("#x1"), (await page.getAttribute("#x1", "placeholder"))];
+  await page.fill("#x1", "6");
+  await page.press("#x1", "Tab");
+  const both = [await page.inputValue("#x0"), await page.inputValue("#x1")];
+  await page.fill("#x0", "");
+  await page.press("#x0", "Tab");
+  const back = [await page.inputValue("#x0"), await page.getAttribute("#x0", "placeholder"), await page.inputValue("#x1")];
+  await page.fill("#x1", "");
+  await page.press("#x1", "Tab");
+  check("each end of the axis can be typed and taken back", typed.join() === "1,,7.5" && both.join() === "1,6" && back.join() === ",0,6" && (await page.inputValue("#x1")) === "", [typed, both, back].join(" | "));
+  check("their plates and how far they are apart", near((await column("#runs", "N")).at(-1), 7000, 0.25) && Number((await column("#runs", "Rs")).at(-1)) > 5, `${(await column("#runs", "N")).join()} and ${(await column("#runs", "Rs")).join()}`);
+  check("lines are drawn under them", (await page.locator("#figure path.unders").count()) > 0 && (await figure()) !== plain);
+  await page.locator("#runs input[type=radio]").last().check();
+  await settled();
+  check("the working is shown", /5\.54/.test(await answer()) && /1\.18/.test(await answer()));
+
+  // names
+  const named = async (at, name) => {
+    const boxes = page.locator('#runs input[placeholder="name"]');
+    const i = (await column("#runs", "tR(min)")).findIndex((t) => Math.abs(Number(t) - at) < 0.1);
+    await boxes.nth(i).fill(name);
+    await boxes.nth(i).press("Tab");
+    await settled();
+  };
+  await named(2.86, "Theobromine");
+  await named(5.38, "Caffeine");
+  check("a name goes over the peak, and once is enough", (await page.locator("#figure text", { hasText: "Caffeine" }).evaluateAll((l) => new Set(l.map((t) => Math.round(t.getBoundingClientRect().left))).size)) === 1);
+  const all = await cells("#runs-all");
+  check("and is the same in every run", all.length === 6 && all.every((r) => near(r[2], 1, 1e9)) && near(all[5][2], 2043, 0.05), all.map((r) => r.join(" ")).join(" | "));
+  await page.screenshot({ path: join(pictures, "runs.png"), fullPage: true });
+
+  // the ends of a peak, by hand
+  const drag = async (a, b) => {
+    // where minutes are, from the numbers at the axis
+    const ticks = await page.evaluate(() => [...document.querySelectorAll("#figure svg text")].map((t) => ({ v: t.textContent.trim(), b: t.getBoundingClientRect() })).filter((t) => /^\d+(\.\d+)?$/.test(t.v)).map((t) => ({ v: Number(t.v), x: t.b.left + t.b.width / 2, y: t.b.top })));
+    const low = Math.max(...ticks.map((t) => t.y));
+    const on = ticks.filter((t) => Math.abs(t.y - low) < 3).sort((p, q) => p.x - q.x);
+    const at = (v) => on[0].x + ((v - on[0].v) * (on.at(-1).x - on[0].x)) / (on.at(-1).v - on[0].v);
+    await page.mouse.move(at(a), low - 60);
+    await page.mouse.down();
+    await page.mouse.move(at(b), low - 60, { steps: 5 });
+    await page.mouse.up();
+    await settled();
+  };
+  const before = await column("#runs", "Area(mAU");
+  await page.selectOption('[aria-label="What dragging does"]', "one");
+  await page.locator("#paper").scrollIntoViewIfNeeded();
+  await drag(5.3, 5.5);
+  const cut = await column("#runs", "Area(mAU");
+  check("dragging sets the ends of a peak", (await column("#runs", "tR(min)")).some((t) => t.includes("by hand")) && Number(cut.at(-1).replace(/,/g, "")) < Number(before.at(-1).replace(/,/g, "")), `${before.at(-1)} and ${cut.at(-1)}`);
+  await page.click("#undo-limits");
+  await settled();
+  check("which can be undone", (await column("#runs", "Area(mAU")).join() === before.join());
+  await page.selectOption('[aria-label="What dragging does"]', "zoom");
+
+  // the standards make a calibration
+  await tool("Series");
+  await page.waitForSelector("#samples");
+  const which = page.locator('[aria-label="Which peak to follow"]');
+  await which.selectOption(await which.locator("option", { hasText: "Caffeine" }).getAttribute("value"));
+  await page.fill('[aria-label="Value for Tea (simulated)"]', "? 41.7");
+  await page.keyboard.press("Tab");
+  await settled();
+  const text = await answer();
+  check("the amount in a sample comes from the standards", /Tea \(simulated\) 4[0-3](\.\d+)? \u00b1 [\d.]+ mg\/L/.test(text), text.slice(0, 400));
+  check("with how much of a known amount was found", /recovery (9[6-9]|10[0-4])/.test(text), text.slice(0, 400));
+  await page.screenshot({ path: join(pictures, "runs-calibration.png"), fullPage: true });
+  await page.locator("#writeup summary").first().click();
+  await settled();
+  const words = await page.locator("#writeup").innerText();
+  check("the text says how the areas were found", /recovery of (9[6-9]|10[0-4])/.test(words) && words.includes("Peaks were integrated above straight lines"), words.slice(500, 1800));
+
+  const [saved] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
+  const work = readFileSync(await saved.path());
+  const was = [await figure(), text];
+  page = await open();
+  tool = press(page);
+  await page.setInputFiles("#file", { name: "tea.quantaplot", mimeType: "", buffer: work });
+  await page.waitForSelector("#samples");
+  await settled(300);
+  check("saved work opens with the runs and the calibration", (await figure()) === was[0] && (await answer()) === was[1]);
+  await tool("Peaks and areas");
+  await settled();
+  check("and with the names", (await cells("#runs-all")).length === 6 && (await page.locator('#runs input[placeholder="name"]').evaluateAll((l) => l.map((b) => b.value))).includes("Caffeine"));
+
+  await page.click('button:text("+ Add a panel")');
+  for (const box of await page.locator("#list input[type=checkbox]").all()) await box.check();
+  await tool("Series");
+  await page.waitForSelector("#samples");
+  check("a new panel knows the names of the peaks", (await page.locator('[aria-label="Which peak to follow"]').innerText()).includes("Caffeine"));
+
+  // a file with the areas of the instrument
+  await page.click("#clear");
+  const made = injection([{ t: 2, area: 300, sigma: 0.04 }, { t: 3.5, area: 150, sigma: 0.05 }], { to: 5 });
+  const peaks = [{ t: 2, from: 1.8, to: 2.25, area: 301, height: 50 }, { t: 3.5, from: 3.3, to: 3.8, area: 149, height: 20 }];
+  const buffer = Buffer.from(andi({ sample: "Blend", detector: "DAD1 A, Sig=254,4 Ref=360,100", unit: "mAU", separation: "liquid chromatography", step: 0.2, y: Array.from(made.y), peaks }));
+  await page.setInputFiles("#file", { name: "SIGNAL01.cdf", mimeType: "", buffer });
+  await page.waitForFunction(() => held() === 1);
+  await tool("Peaks and areas").catch(() => {});
+  await page.waitForSelector("#runs");
+  const [mine, theirs] = [await column("#runs", "Area(mAU"), await column("#runs", "Instrument")];
+  check("the areas of the instrument stand beside", theirs.join() === "301,149" && near(mine[0], 300, 0.01) && near(mine[1], 150, 0.01), `${mine.join()} and ${theirs.join()}`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  check("the peaks of a run fit on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: join(pictures, "phone-runs.png"), fullPage: true });
 }
 
 /** Maps and 3D plots of excitation and emission, and of any series of spectra. */
@@ -2905,7 +3041,7 @@ async function dosy() {
 }
 
 try {
-  const lanes = { layout, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, drafts, correcting };
+  const lanes = { layout, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, drafts, correcting };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

@@ -1,6 +1,8 @@
 import { ReadError, tidy, type Kind, type Recorded, type Spectrum, type XUnit } from "../core/types";
 import { fromDatamax } from "./datamax";
 import { fromPerkin } from "./perkin";
+import { hasRuns, readRuns } from "./chromatography";
+import type { Collection } from "./sets";
 
 /* The parts of OpenReadout's JSON that are used here. */
 interface Axis {
@@ -11,18 +13,23 @@ interface Axis {
   first: number;
   step?: number;
 }
-interface TraceInfo {
+export interface TraceInfo {
   index: number;
   name: string;
   sample_count: number;
   sweep_count: number;
-  channels: { index: number; name: string; unit?: string }[];
-  extra?: { axis?: Axis; data_type?: string; y_quantity?: string; spectrum_names?: string[]; title?: string };
+  channels: { index: number; name: string; unit?: string; extra?: { wavelength_nm?: number } }[];
+  extra?: { axis?: Axis; data_type?: string; y_quantity?: string; spectrum_names?: string[]; title?: string; [more: string]: unknown };
 }
-interface Info {
+export interface Info {
+  path?: string;
   format: { id: string; name: string };
   traces?: TraceInfo[];
+  tables?: { index: number; name: string; row_count: number }[];
+  /** Runs of a mass spectrometer. */
+  spectra?: { scan_count: number; instrument?: { manufacturer?: string; model?: string }; extra?: Record<string, unknown> }[];
   experiment?: {
+    sample?: { id?: string };
     instrument?: { vendor?: string; model?: string };
     method?: { parameters?: Record<string, { value?: string | number; unit?: string } | undefined> };
   };
@@ -31,9 +38,20 @@ interface TraceData {
   truncated: boolean;
   channels: { index: number; samples: (number | null)[] }[];
 }
+interface TableData {
+  columns: string[];
+  rows: unknown[][];
+  /** Columns that hold words. */
+  texts?: Record<string, (string | undefined)[]>;
+}
+interface Scans {
+  scans: { ms_level?: number; rt_s?: number; total_ion_current?: number }[];
+}
 export interface OpenFile {
   info(): Promise<Info>;
   trace(i: number, o: { sweep: number; maxSamples: number }): Promise<TraceData>;
+  table(i: number, o: { maxRows: number }): Promise<TableData>;
+  scans(o: { run: number; offset: number; limit: number }): Promise<Scans>;
   close(): void;
 }
 export interface Engine {
@@ -96,10 +114,12 @@ function recorded({ experiment }: Info): Recorded | undefined {
   return Object.values(out).some(Boolean) ? out : undefined;
 }
 
-export async function readWithOpenReadout(bytes: Uint8Array, source: string, get: () => Promise<Engine> = loadEngine): Promise<Spectrum[]> {
+/** The traces of a file, or for the runs of a chromatograph the sets to choose from. */
+export async function readWithOpenReadout(bytes: Uint8Array, source: string, get: () => Promise<Engine> = loadEngine): Promise<Spectrum[] | Collection> {
   const file = await (await get()).open(bytes, { name: source });
   try {
     const info = await file.info();
+    if (hasRuns(info)) return await readRuns(file, info, source);
     const base = source.replace(/\.[^.]+$/, "");
     const how = recorded(info);
     const scan = /\.spc$/i.test(source) ? fromDatamax(bytes, source) : /\.sp$/i.test(source) ? fromPerkin(bytes) : null;

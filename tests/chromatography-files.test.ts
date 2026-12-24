@@ -1,0 +1,144 @@
+import { describe, expect, test } from "vitest";
+import { folderOf, runFiles, toldApart } from "../src/readers/chromatography";
+import { openFile, type Opened } from "../src/readers";
+import type { Engine } from "../src/readers/openreadout";
+import type { Spectrum } from "../src/core/types";
+import { caption, methods, type Shown } from "../src/core/writeup";
+import { engine } from "./engine";
+import { andi, run } from "./make-runs";
+import { xlsx } from "./make";
+
+const bytes = (s: string) => new TextEncoder().encode(s);
+const tracesOf = (o: Opened): Spectrum[] => {
+  if ("traces" in o) return o.traces;
+  if ("collection" in o) return o.collection.sets.flatMap((s) => s.offers.map((q) => q.read()));
+  throw new Error("nothing to plot");
+};
+const made = run([{ t: 2, area: 300, sigma: 0.04 }, { t: 3.5, area: 150, sigma: 0.05 }], { to: 5 });
+
+describe("the exchange format of chromatographs", () => {
+  test("a run comes with its time in minutes, its detector and the peaks of the instrument", async () => {
+    const peaks = [{ t: 2, from: 1.8, to: 2.25, area: 299, height: 49.8 }, { t: 3.5, from: 3.3, to: 3.8, area: 149, height: 19.9 }];
+    const b = andi({ sample: "Blend 3", detector: "DAD1 A, Sig=254,4 Ref=360,100", unit: "mAU", separation: "liquid chromatography", step: 0.2, y: Array.from(made.y), peaks });
+    const [s, ...more] = tracesOf(await openFile(b, "SIGNAL01.cdf", engine));
+    expect(more).toEqual([]);
+    expect(s).toMatchObject({ name: "Blend 3", kind: "chrom", xUnit: "min", yUnit: "mAU", channel: "254 nm", recorded: { separation: "HPLC", detector: "diode array at 254 nm" } });
+    expect(s.x.length).toBe(made.x.length);
+    expect(s.x.at(-1)).toBeCloseTo(5, 3);
+    expect(s.integrated!.map((p) => [p.t, p.from, p.to, p.area].map((v) => Number(v!.toFixed(2))))).toEqual([[2, 1.8, 2.25, 299], [3.5, 3.3, 3.8, 149]]);
+  });
+
+  test("volts become microvolts", async () => {
+    const b = andi({ sample: "Gas", detector: "FID", unit: "Volts", separation: "gas chromatography", step: 0.2, y: Array.from(made.y, (v) => v / 1e6) });
+    const [s] = tracesOf(await openFile(b, "gas.cdf", engine));
+    expect([s.yUnit, s.recorded?.separation, s.recorded?.detector]).toEqual(["\u03bcV", "GC", "FID"]);
+    expect(Math.max(...s.y)).toBeCloseTo(Math.max(...made.y), 2);
+  });
+});
+
+describe("files with many runs", () => {
+  /** As much of OpenReadout as these files need: some traces, and a table of peaks. */
+  const fake = (traces: { name: string; unit: string; extra?: object; y?: Float64Array }[], more: { format?: string; table?: { columns: string[]; rows: number[][]; texts?: Record<string, string[]> } } = {}): (() => Promise<Engine>) => async () => ({
+    open: async () => ({
+      info: async () => ({
+        path: "x",
+        format: { id: more.format ?? "chromeleon", vendor: "" },
+        experiment: { instrument: { vendor: "Thermo" } },
+        traces: traces.map((t, index) => ({ index, name: t.name, sample_count: made.y.length, sweep_count: 1, channels: [{ index: 0, name: t.name, unit: t.unit }], extra: { axis: { quantity: "retention_time", unit: "min", first: 0, step: made.x[1] }, ...t.extra } })),
+        tables: more.table ? [{ index: 0, name: "vendor_peaks", row_count: more.table.rows.length }] : [],
+      }),
+      trace: async (i: number) => ({ truncated: false, channels: [{ index: 0, samples: Array.from(traces[i].y ?? made.y) }] }),
+      table: async () => more.table!,
+      scans: async () => ({ scans: [] }),
+      close: () => {},
+    }),
+  }) as unknown as Engine;
+  const cmbx = Uint8Array.from([0x50, 0x4b, 3, 4, 20, 0, 0, 0]);
+
+  test("pressures and temperatures are no chromatograms, and areas in minutes become areas in seconds", async () => {
+    const o = await openFile(cmbx, "week.cmbx", fake([{ name: "UV_VIS_1", unit: "mAU", extra: { injection: "Standard 1" } }, { name: "Pump_Pressure", unit: "bar" }], { table: { columns: ["trace", "rt_min", "start_min", "end_min", "area", "height"], rows: [[0, 2, 1.8, 2.2, 5, 49.8]], texts: { signal: ["UV_VIS_1"], component: ["Caffeine"] } } }));
+    const [s, ...more] = tracesOf(o);
+    expect(more).toEqual([]);
+    expect([s.name, s.channel]).toEqual(["Standard 1", "UV VIS 1"]);
+    expect(s.integrated).toEqual([{ t: 2, from: 1.8, to: 2.2, area: 300, height: 49.8, name: "Caffeine" }]);
+  });
+
+  test("a few runs are plotted at once, and many are offered, the same sample with a number", async () => {
+    const some = (n: number) => fake(Array.from({ length: n }, (_, i) => ({ name: "FID", unit: "pA", extra: { injection: `Run ${i % 2}` } })));
+    const few = await openFile(cmbx, "few.cmbx", some(4));
+    expect("traces" in few && few.traces.map((t) => t.name)).toEqual(["Run 0 (1)", "Run 1 (1)", "Run 0 (2)", "Run 1 (2)"]);
+    const many = await openFile(cmbx, "many.cmbx", some(20));
+    expect("collection" in many && many.collection.sets.map((s) => s.offers.length)).toEqual([20]);
+  });
+});
+
+describe("folders with a run each", () => {
+  test("only the files of the detectors are read", () => {
+    const { wanted, empty } = runFiles(["Caffeine 1.D/DAD1A.ch", "Caffeine 1.D/Report.TXT", "Caffeine 1.D/DAD1.UV", "Caffeine 1.D/acq.M/x.reg", "notes.txt"]);
+    expect([...wanted].sort()).toEqual(["Caffeine 1.D/DAD1.UV", "Caffeine 1.D/DAD1A.ch", "Caffeine 1.D/acq.M/x.reg", "notes.txt"]);
+    expect(empty).toEqual([]);
+  });
+
+  test("of several runs the chromatograms are read and not every spectrum", () => {
+    const of = (n: number) => [`set/Run ${n}.D/DAD1A.ch`, `set/Run ${n}.D/DAD1.UV`, `set/Run ${n}.D/RESULTS.CSV`];
+    expect([...runFiles([...of(1), ...of(2)]).wanted]).toEqual(["set/Run 1.D/DAD1A.ch", "set/Run 2.D/DAD1A.ch"]);
+    // where there is nothing but spectra they are what is wanted
+    expect([...runFiles(["Run 1.D/DAD1.UV", "Run 2.D/DAD1.UV"]).wanted]).toHaveLength(2);
+    expect(runFiles(["Run 1.d/AcqMethod.xml"]).empty).toEqual(["Run 1.d"]);
+  });
+
+  test("runs of one name are told apart by their folder or detector", () => {
+    const t = (name: string, channel = "") => ({ name, channel, kind: "chrom" as const });
+    const [a, b, c, d, e] = [t("Std"), t("Std"), t("Mix", "254 nm"), t("Mix", "280 nm"), t("Alone")];
+    const names = toldApart([{ t: a, folder: "Run 1" }, { t: b, folder: "Run 2" }, { t: c, folder: "Run 3" }, { t: d, folder: "Run 3" }, { t: e, folder: "Run 4" }]);
+    expect([a, b, c, d, e].map((q) => names.get(q))).toEqual(["Std, Run 1", "Std, Run 2", "Mix, 254 nm", "Mix, 280 nm", undefined]);
+    expect(folderOf("set/Caffeine 1.D/DAD1A.ch")).toBe("Caffeine 1");
+    expect(folderOf("DAD1A.ch")).toBeUndefined();
+  });
+});
+
+describe("runs that were saved as text", () => {
+  const rows = (sep: string, comma = false) => Array.from(made.x, (t, i) => [t.toFixed(5), made.y[i].toFixed(3)].map((v) => (comma ? v.replace(".", ",") : v)).join(sep));
+
+  test("LabSolutions, with its peaks and decimal commas", async () => {
+    const text = ["[Header]", "Application Name\tLabSolutions", "", "[Sample Information]", "Sample Name\tTea", "Injection Volume\t10", "", "[Peak Table(PDA-Ch1)]", "# of Peaks\t1", "Peak#\tR.Time\tI.Time\tF.Time\tArea\tHeight\tName", "1\t2,000\t1,800\t2,200\t299000\t49800\tCaffeine", "", "[LC Chromatogram(PDA-Ch1)]", "Interval(msec)\t200", `# of Points\t${made.x.length}`, "Intensity Units\tmAU", "Intensity Multiplier\t0,001", "Wavelength(nm)\t272", "R.Time (min)\tIntensity", ...Array.from(made.x, (t, i) => `${t.toFixed(5)}\t${Math.round(1000 * made.y[i])}`.replace(".", ","))].join("\r\n");
+    const [s, ...more] = tracesOf(await openFile(bytes(text), "tea.txt", engine));
+    expect(more).toEqual([]);
+    expect(s).toMatchObject({ name: "Tea", kind: "chrom", yUnit: "mAU", channel: "272 nm", recorded: { separation: "HPLC", injection: "10 \u03bcL" } });
+    expect(Math.max(...s.y)).toBeCloseTo(Math.max(...made.y), 2);
+    expect(s.integrated).toEqual([{ t: 2, from: 1.8, to: 2.2, area: 299, height: expect.closeTo(49.8, 6), name: "Caffeine" }]);
+  });
+
+  test("Chromeleon, under either of its headings", async () => {
+    for (const heading of ["Raw Data:", "Chromatogram Data:"]) {
+      const text = ["URL\tchrom://pc/data/x", "", "Injection Information:", "Injection Name\tStandard 2", "", "Signal Parameter Information:", "Signal\tUV_VIS_1", "", heading, "Time (min)\tStep (s)\tValue (mAU)", ...Array.from(made.x, (t, i) => `${t.toFixed(5)}\t0.2\t${made.y[i].toFixed(3)}`)].join("\r\n");
+      const [s, ...more] = tracesOf(await openFile(bytes(text), "standard.txt", engine));
+      expect(more).toEqual([]);
+      expect([s.name, s.kind, s.yUnit, s.x.length]).toEqual(["Standard 2", "chrom", "mAU", made.x.length]);
+    }
+  });
+
+  test("a plain table is a run by its titles", async () => {
+    for (const [head, unit] of [["Time (min)\tDetector A (mAU)", "mAU"], ["Retention time (min)\tIntensity", ""], ["RT (min)\tFID (pA)", "pA"]]) {
+      const [s] = tracesOf(await openFile(bytes([head, ...rows("\t")].join("\n")), "run.txt", engine));
+      expect([head, s.kind, s.xUnit, s.yUnit]).toEqual([head, "chrom", "min", unit]);
+    }
+    const [sheet] = tracesOf(await openFile(xlsx([["Time (min)", "mAU"], ...Array.from(made.x, (t, i) => [t, made.y[i]])]), "run.xlsx", engine));
+    expect([sheet.kind, sheet.xUnit]).toEqual(["chrom", "min"]);
+    // a reaction that was followed in a cuvette isn't one
+    const [kinetics] = tracesOf(await openFile(bytes(["Time (min)\tAbsorbance", ...rows("\t")].join("\n")), "rate.txt", engine));
+    expect(kinetics.kind).not.toBe("chrom");
+  });
+});
+
+test("the methods text says how the runs were made, and leaves gaps for what the files don't say", () => {
+  const t = { name: "A", source: "a.cdf", kind: "chrom", x: made.x, y: made.y, xUnit: "min", yUnit: "mAU", warnings: [], recorded: { instrument: "Agilent 1260", separation: "HPLC", detector: "UV at 254 nm", injection: "10 \u03bcL" } } as Spectrum;
+  const shown = { traces: [t], unit: "min", normalise: "none", rescaled: false, strip: false, labelled: true, structures: [] } as unknown as Shown;
+  const text = methods(shown, [t as never], [], "1").methods.join(" ");
+  expect(text).toContain("high-performance liquid chromatography (HPLC)");
+  expect(text).toContain("Agilent 1260");
+  expect(text).toContain("10 \u03bcL");
+  expect(text).toContain("254 nm");
+  expect(text).toMatch(/\[[^\]]*column[^\]]*\]/);
+  expect(caption(shown)).toContain("hromatogram");
+});

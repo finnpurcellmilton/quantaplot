@@ -105,9 +105,9 @@ describe("where they come from", () => {
     expect([s.xUnit, s.kind, s.sweeps]).toEqual(["other", "other", undefined]);
   });
 
-  test("with the time in the first column, everything is against the time", () => {
+  test("with the time in the first column, the current is still against the potential", () => {
     const text = ["Time (s)\tPotential (V)\tCurrent (A)", ...cv.map((v, i) => `${i / 10}\t${v}\t${current(cv)[i]}`)].join("\n");
-    expect(tracesOf(readPasted(text)).map((s) => [s.xTitle, s.sweeps])).toEqual([["Time (s)", undefined], ["Time (s)", undefined]]);
+    expect(tracesOf(readPasted(text)).map((s) => [s.xTitle, s.yTitle, s.sweeps?.map((w) => w.down)])).toEqual([["Potential (V)", "Current (A)", [false, true]]]);
   });
 
   test("shifts of a spectrum never run back", () => {

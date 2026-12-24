@@ -2,6 +2,7 @@ import { baseName, DRIVEN, isPosition, kindOf, spectrumOf, strictlyMonotonic, un
 import { isWavelength } from "../core/scan";
 import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
+import { electrodePairs } from "./electrode";
 import { isResult, namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
 import { readText } from "./text";
@@ -182,10 +183,14 @@ function offersOf(grid: Grid, source: string, fewest: number, back = false): Off
   const sets: OfferSet[] = [];
   const offers: Offer[] = [];
   for (const t of tablesIn(grid, fewest, back).map((t) => (cornered(grid, t) ? { ...t, from: t.from + 1 } : t))) {
-    const xs = Array.from(grid.columns[t.x].slice(t.from, t.to), (v) => (isNumber(v) ? v : NaN));
-    const xHead = headsOver(grid, t.x, t.from).map((h) => h.text);
+    const numbers = (c: number) => Array.from(grid.columns[c].slice(t.from, t.to), (v) => (isNumber(v) ? v : NaN));
+    // a potentiostat writes the time first, and that is seldom what the current is plotted against
+    const measured = electrodePairs(t.columns.map((c) => titlesOf(grid, t, c).own), t.columns.map(numbers));
+    const across = measured ? t.columns[measured[0].x] : t.x;
+    const xs = numbers(across);
+    const xHead = headsOver(grid, across, t.from).map((h) => h.text);
     for (const c of t.columns) {
-      if (c === t.x) continue;
+      if (measured ? !measured.some((q) => t.columns[q.y] === c) : c === t.x) continue;
       const ys = xs.map((_, i) => {
         const v = grid.columns[c][t.from + i];
         return isNumber(v) ? v : NaN;

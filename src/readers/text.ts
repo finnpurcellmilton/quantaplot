@@ -2,6 +2,7 @@ import { isWavelength } from "../core/scan";
 import { sweepsIn } from "../core/sweeps";
 import { ReadError, tidy, type Kind, type Recorded, type Spectrum } from "../core/types";
 import { baseName, decayKind, DRIVEN, isPosition, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
+import { electrodePairs, mended } from "./electrode";
 import { checkG } from "./jasco";
 
 /** Decode text as spectrometer software writes it: UTF-8, UTF-16 with a byte-order mark, or Windows-1252. */
@@ -108,7 +109,7 @@ export function readText(text: string, source: string): Spectrum[] {
 
   // numbers across the top name the columns, and what stands around them says what is in the first
   const x = above.map((l) => l[0]).findLast((s) => s && unitOf(s) !== null) ?? "";
-  const own = above.at(-1) ?? [];
+  const own = mended(above.at(-1) ?? [], used.filter(Boolean).length);
   const distinct = own.length > 3 && own.slice(1).every((s, i) => s !== "" && !own.includes(s, i + 2));
   const head = across ? [x, ...across] : own;
   // a few titles over many columns with names of their own are those of the quantities
@@ -127,7 +128,10 @@ export function readText(text: string, source: string): Spectrum[] {
   const make = (cx: number, cy: number, name: string): Spectrum => spectrumOf({ x: col[cx], y: col[cy], xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name: name || baseName(source), source });
 
   const out: Spectrum[] = [];
-  if (across) {
+  const measured = across ? null : electrodePairs(col.map((_, c) => text1(c)).slice(0, used.lastIndexOf(true) + 1), col);
+  if (measured) {
+    for (const { x: cx, y: cy } of measured) out.push(make(cx, cy, measured.length > 1 ? `${baseName(source)} (${text1(cy)})` : ""));
+  } else if (across) {
     for (let c = 1; c < width; c++) if (used[c]) out.push(make(0, c, text1(c)));
   } else if (pairs) {
     for (const c of even) out.push(make(c, c + 1, over[c] || over[c + 1] || ""));

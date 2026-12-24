@@ -1,7 +1,7 @@
 import { toCsv, type Sheet } from "../core/csv";
 import { renderFigure, wrap, type FigureOptions, type FrameStyle, type Geometry, type LegendPlace, type Reference, type Series } from "../core/figure";
 import { barCaption, errorOf, quantityIn, isStack, layBars, meanOf, type BarOptions, type BarStyle, type BarTrace, type ErrorBars } from "../core/bars";
-import { againstPotential, KIND_NAME, list as words, measures, mixed, ramanLabel, yLabel } from "../core/labels";
+import { againstPotential, KIND_NAME, list as words, measures, mixed, ramanLabel, unlike, yLabel } from "../core/labels";
 import { LINES, ordered, rampOf, slot } from "../core/palette";
 import { hostsOf, insetFont, insetSize, letterOf, letterOn, panelSize, placeOf, renderPanels, type Figure, type Inset, type Layout, type Letters } from "../core/panels";
 import { withScans } from "../core/scan";
@@ -23,12 +23,13 @@ import { curveName, sweepsApart } from "../core/sweeps";
 import type { Kind, Spectrum, XUnit } from "../core/types";
 import { convertX, COPPER, groupOf, isAngle, isNmr, isPhoton, isTime, X_LABEL } from "../core/units";
 import { readWork, writeWork, type Aside, type Parked, type Plot, type Work } from "../core/work";
-import { example, exampleCd, exampleDecay, exampleInfrared, exampleScan } from "../example";
+import { example, exampleCd, exampleDecay, exampleInfrared, exampleRuns, exampleScan } from "../example";
 import { exampleMicrographs, exampleXrays } from "../example-micrographs";
 import { exampleXrd } from "../example-xrd";
 import { exampleNmr } from "../example-nmr";
 import { exampleNmr2d } from "../example-nmr2d";
 import { openFile, openFolders, readPasted, type About, type Opened } from "../readers";
+import { folderOf, runFiles, toldApart } from "../readers/chromatography";
 import { nmrFolders } from "../readers/nmr";
 import { looksLikeMolfile } from "../readers/molecule";
 import { timeUnit } from "../core/lifetime";
@@ -77,6 +78,8 @@ let nextId = 1;
 let group = "photon";
 let unit: XUnit = "nm";
 let range: [number, number] | undefined;
+/** Where the data began and ended when somebody typed only the other end of the axis. */
+let untyped: [number?, number?] = [];
 let normalise: Normalise = "none";
 /** Once the user has chosen how to normalise, the program stops choosing for them. */
 let normaliseChosen = false;
@@ -131,8 +134,8 @@ let unsaved = false;
 const val = (id: string): string => (borrowed ? String(borrowed[id] ?? "") : input(id).value);
 const on = (id: string): boolean => (borrowed ? borrowed[id] === true : input(id).checked);
 
-const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", keV: "EDX", xrd: "XRD", name: "Bar charts", image: "Micrographs", other: "Other" };
-const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", keV: "keV", "2theta": "2\u03b8", q: "q", ppm: "ppm", name: "names", other: "unknown" };
+const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", keV: "EDX", xrd: "XRD", min: "Chromatograms", name: "Bar charts", image: "Micrographs", other: "Other" };
+const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", keV: "keV", "2theta": "2\u03b8", q: "q", ppm: "ppm", name: "names", other: "unknown" };
 /** NMR spectra are grouped by their nucleus. */
 const groupName = (g: string): string => (isNmr(g) ? `${g.slice(4)} NMR` : isPlane(g) ? planeGroupName(g) : GROUP_NAME[g]);
 
@@ -249,7 +252,7 @@ function rightOf(t: Trace): boolean {
 /** Are there two vertical axes? */
 const split = () => shown().some(rightOf);
 /** Do traces on one axis measure different things? */
-const clash = () => (group === BARS ? differ() : [false, true].some((side) => mixed(shown().filter((t) => rightOf(t) === side).map((t) => t.kind))));
+const clash = () => (group === BARS ? differ() : [false, true].some((side) => unlike(shown().filter((t) => rightOf(t) === side))));
 /** Do the series of a bar chart on one axis have different titles, such as a yield and a lifetime? */
 const differ = () => !isStack(val("bars-as") as BarStyle) && [false, true].some((side) => new Set(shown().filter((t) => rightOf(t) === side).map((t) => t.yTitle ?? "")).size > 1);
 
@@ -619,9 +622,9 @@ function add(found: Spectrum[]): void {
   const names = new Map([...new Set(spectra.flatMap((s) => s.scan ?? []))].map((n) => [n, freeName(n)]));
   const from = traces.length;
   /** Kinds that have the axis on the right to themselves. What is opened now joins them. */
-  const there = new Set(traces.filter((t) => onRight.has(t.id)).map((t) => measures(t.kind)));
-  for (const t of traces) if (!onRight.has(t.id) && t.visible) there.delete(measures(t.kind));
-  for (const s of spectra) if (s.xUnit !== "name" && there.has(measures(s.kind))) onRight.add(nextId + spectra.indexOf(s));
+  const there = new Set(traces.filter((t) => onRight.has(t.id)).map((t) => measures(t.kind, t.yUnit)));
+  for (const t of traces) if (!onRight.has(t.id) && t.visible) there.delete(measures(t.kind, t.yUnit));
+  for (const s of spectra) if (s.xUnit !== "name" && there.has(measures(s.kind, s.yUnit))) onRight.add(nextId + spectra.indexOf(s));
   // maps on top of one another are hard to read, so the first of the new ones is shown alone
   for (const s of spectra) {
     if (!s.plane && !s.dosy) continue;
@@ -665,9 +668,12 @@ async function open(given: Iterable<File>): Promise<void> {
   const { folders } = nmrFolders(all);
   const inFolders = new Set(folders.flatMap((f) => f.files.map((q) => q.path)));
   // what else lies in such a folder are notes and pictures of the same spectra
-  const files = all.filter((f) => !inFolders.has(f.path) && !(folders.length && f.path.includes("/") && !/\.(jdf|jdx|dx)$/i.test(f.path))).map((f) => f.file);
+  const others = all.filter((f) => !inFolders.has(f.path) && !(folders.length && f.path.includes("/") && !/\.(jdf|jdx|dx)$/i.test(f.path)));
+  const { wanted, empty } = runFiles(others.map((f) => f.path));
   // structures last, so that they find the figure that was opened with them
-  const list = files.sort((a, b) => Number(DRAWN.test(a.name)) - Number(DRAWN.test(b.name)));
+  const list = others.filter((f) => wanted.has(f.path)).sort((a, b) => Number(DRAWN.test(a.file.name)) - Number(DRAWN.test(b.file.name)));
+  /** Where each chromatogram came from. */
+  const runs = new Map<Trace, string | undefined>();
   const had = micrographs.count();
   const busyPanel = several() && group === IMAGE && had > 0 ? micrographs.current() : undefined;
   asides = [];
@@ -690,7 +696,9 @@ async function open(given: Iterable<File>): Promise<void> {
     }
     update();
   }
-  for (const [i, f] of list.entries()) {
+  for (const name of empty) problem(`${name}: there is no chromatogram in this folder that can be read here (.ch, .uv, .ms or .cdf). Export it from the program of the instrument as AIA (.cdf) or as text.`);
+  for (const [i, { file: f, path }] of list.entries()) {
+    const was = new Set(traces);
     busy.textContent = list.length > 1 ? `Reading ${i + 1} of ${list.length}\u2026` : "Reading\u2026";
     try {
       const kept = /\.png$/i.test(f.name) ? piecesInPng(new Uint8Array(await f.arrayBuffer())) : null;
@@ -706,6 +714,9 @@ async function open(given: Iterable<File>): Promise<void> {
     } catch (e) {
       problem(`${f.name}: ${(e as Error).message}`);
     }
+    for (const t of traces) if (t.kind === "chrom" && !was.has(t)) runs.set(t, folderOf(path));
+    // the list can't have two of one name, and there is no use in drawing it before all are there
+    if (i === list.length - 1) for (const [t, name] of toldApart([...runs].map(([t, folder]) => ({ t, folder })))) t.name = name;
     update();
   }
   busy.remove();
@@ -933,7 +944,7 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     const to100 = mine.some((t) => (t.kind === "transmittance" || t.kind === "reflectance") && isPercent(t));
     const own = normalise === "none" && kinds.length > 0 && kinds.every((k) => k === "other");
     if (group === "raman" && !mixed(kinds) && kinds.every((k) => k === "emission" || k === "other")) return `${ramanLabel(normalise)}${apart ? " (offset)" : ""}`;
-    return (own && (shared(mine.map((t) => t.yTitle)) || (!apart && mine.every((t) => againstPotential(t.xTitle)) && "Current"))) || `${yLabel(kinds, normalise, to100 && !apart)}${apart ? " (offset)" : ""}`;
+    return (own && (shared(mine.map((t) => t.yTitle)) || (!apart && mine.every((t) => againstPotential(t.xTitle)) && "Current"))) || `${yLabel(kinds, normalise, to100 && !apart, mine.map((t) => t.yUnit))}${apart ? " (offset)" : ""}`;
   };
   const light = left(kinds).length > 0 && left(kinds).every((k) => k === "transmittance" || k === "reflectance");
   const references = own ? own.references : isAngle(unit) ? measure.references(unit, wave) : undefined;
@@ -982,6 +993,7 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     residuals: own?.residuals,
     references,
     drawings: structures.drawings(),
+    ...(!own && unit === "min" && { unders: measure.unders(list.map((_, i) => ({ trace: shown()[i], points: series[i] }))) }),
     labels: own ? own.labels : measure.labels(list.map((t, i) => ({ trace: shown()[i], as: t.kind, points: series[i] })), unit, scaled, wave),
   };
   return { series, options, failed, own, plate: group === IMAGE && !own ? micrographs.plate(options, dpi) : null };
@@ -1091,8 +1103,9 @@ function draw(): void {
 
   input("x0").placeholder = tidyNumber(r.geometry.xRange[0]);
   input("x1").placeholder = tidyNumber(r.geometry.xRange[1]);
-  input("x0").value = range ? tidyNumber(range[0]) : "";
-  input("x1").value = range ? tidyNumber(range[1]) : "";
+  // an end that nobody typed stays an empty box, with the number in grey
+  input("x0").value = range && range[0] !== untyped[0] ? tidyNumber(range[0]) : "";
+  input("x1").value = range && range[1] !== untyped[1] ? tidyNumber(range[1]) : "";
   const [low, high] = [own?.yRange ? undefined : heightOf("left"), heightOf("right")];
   const { yRight } = r.geometry;
   const yRange = [...r.geometry.yRange].sort((a, b) => a - b);
@@ -1106,7 +1119,7 @@ function draw(): void {
   });
   input("rlabel").placeholder = options.right?.label ?? "";
   input("xlabel").placeholder = input("xlabel").value ? X_LABEL[unit] : options.xLabel;
-  input("ylabel").placeholder = !own && isNmr(group) ? "none" : input("ylabel").value ? yLabel(kinds, normalise) : options.yLabel;
+  input("ylabel").placeholder = !own && isNmr(group) ? "none" : input("ylabel").value ? yLabel(kinds, normalise, false, shown().map((t) => t.yUnit)) : options.yLabel;
   writeup.render();
 }
 
@@ -1360,7 +1373,14 @@ function asKind(t: Trace, kind: Kind): void {
     [t.raw, t.prep] = [undefined, undefined];
     t.nmr = asNmr(t.x, t.y);
     [t.x, t.xUnit, t.xUnitGuessed] = [t.nmr.made!.x, "ppm", true];
-  } else if (kind !== "nmr" && t.kind === "nmr") [t.nmr, t.xUnit, t.xUnitGuessed] = [undefined, "other", true];
+  } else if (kind === "chrom" && t.xUnit !== "min") {
+    if (/[([]\s*s(ec|econds)?\s*[)\]]/i.test(t.xTitle ?? "")) {
+      t.x = t.x.map((v) => v / 60);
+      if (t.raw) t.raw = { ...t.raw, x: t.raw.x.map((v) => v / 60) };
+    }
+    [t.nmr, t.xUnit, t.xUnitGuessed] = [undefined, "min", true];
+  } else if (kind !== "chrom" && t.kind === "chrom") [t.xUnit, t.xUnitGuessed] = ["other", true];
+  else if (kind !== "nmr" && t.kind === "nmr") [t.nmr, t.xUnit, t.xUnitGuessed] = [undefined, "other", true];
   else if (kind === "nmr" && !t.nmr) return;
   t.kind = kind;
 }
@@ -1973,7 +1993,7 @@ function readout(p: number, clientY?: number): void {
     const q = convertX(x, unit, "q", waveNow());
     const d = `d = ${((2 * Math.PI) / q).toFixed(3)} \u00c5`;
     head.textContent = unit === "q" ? `q = ${x.toFixed(3)} \u00c5\u207b\u00b9 (${d})` : `2\u03b8 = ${x.toFixed(2)}\u00b0 (${d})`;
-  } else head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) || unit === "other" ? Number(x.toPrecision(4)) : unit === "ppm" ? x.toFixed(group === "nmr 1H" ? 3 : 2) : x.toFixed(1)} ${unit === "other" ? "" : unit === "raman" ? "cm\u207b\u00b9" : UNIT_NAME[unit]}${other}`;
+  } else head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) || unit === "other" ? Number(x.toPrecision(4)) : unit === "ppm" ? x.toFixed(group === "nmr 1H" ? 3 : 2) : unit === "min" ? x.toFixed(3) : x.toFixed(1)} ${unit === "other" ? "" : unit === "raman" ? "cm\u207b\u00b9" : UNIT_NAME[unit]}${other}`;
   // the distance between two lines is a coupling constant
   const mhz = unit === "ppm" ? shown().find((t) => t.nmr?.mhz)?.nmr!.mhz : undefined;
   if (mhz && dragFrom !== null) head.textContent += `, ${(Math.abs(x - g.toX(dragFrom)) * mhz).toFixed(1)} Hz wide`;
@@ -2480,7 +2500,7 @@ for (const id of ["g0", "g1"]) {
 $("two-axes").addEventListener("click", () => {
   if (split()) onRight = new Set([...onRight].filter((id) => !shown().some((t) => t.id === id)));
   else {
-    const says = (t: Trace) => (group === BARS ? (t.yTitle ?? "") : measures(t.kind));
+    const says = (t: Trace) => (group === BARS ? (t.yTitle ?? "") : measures(t.kind, t.yUnit));
     const first = says(shown()[0]);
     for (const t of shown()) if (says(t) !== first) onRight.add(t.id);
     // each has its own numbers now, so there is no need to scale them
@@ -2576,11 +2596,17 @@ select("norm").addEventListener("change", () => {
 
 for (const id of ["x0", "x1"]) {
   input(id).addEventListener("change", () => {
-    const now = geometry!.xRange;
-    const a = input("x0").value === "" ? now[0] : Number(input("x0").value);
-    const b = input("x1").value === "" ? now[1] : Number(input("x1").value);
-    range = input("x0").value === "" && input("x1").value === "" ? undefined : a === b ? range : [Math.min(a, b), Math.max(a, b)];
-    zoomTo(range);
+    const [first, last] = [input("x0").value, input("x1").value];
+    const before = range;
+    if (first === "" || last === "") {
+      // an empty box stands for the end of the data, which shows once everything is drawn
+      range = undefined;
+      draw();
+    }
+    const all = geometry!.xRange;
+    const [a, b] = [first === "" ? all[0] : Number(first), last === "" ? all[1] : Number(last)];
+    untyped = [first === "" ? all[0] : undefined, last === "" ? all[1] : undefined];
+    zoomTo(first === "" && last === "" ? undefined : a === b ? before : [Math.min(a, b), Math.max(a, b)]);
   });
 }
 
@@ -2666,6 +2692,7 @@ const EXAMPLES: Record<string, () => Spectrum[]> = {
   scan: exampleScan,
   nmr: exampleNmr,
   nmr2d: exampleNmr2d,
+  chrom: exampleRuns,
   xrd: exampleXrd,
   edx: exampleXrays,
 };
@@ -2696,7 +2723,7 @@ function putExample(spectra: Spectrum[], pictures: boolean): void {
   update();
 }
 for (const b of $("examples").querySelectorAll<HTMLElement>("[data-of]")) b.addEventListener("click", () => void showExample(b, EXAMPLES[b.dataset.of!] ?? (() => []), b.dataset.of === "pictures"));
-$("example").addEventListener("click", () => void showExample($("example"), () => ["spectra", "decay", "infrared", "nmr", "nmr2d", "xrd", "edx"].flatMap((k) => EXAMPLES[k]()), true));
+$("example").addEventListener("click", () => void showExample($("example"), () => ["spectra", "decay", "infrared", "nmr", "nmr2d", "chrom", "xrd", "edx"].flatMap((k) => EXAMPLES[k]()), true));
 $("clear").addEventListener("click", () => {
   const before = snapshot();
   measure.reset();

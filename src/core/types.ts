@@ -5,10 +5,10 @@ import type { Nmr } from "./nmr";
 import type { Plane } from "./plane";
 
 /** What a trace measures. It decides the axis label and whether intensities are rescaled in energy. */
-export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "xrd" | "nmr" | "other";
+export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "xrd" | "nmr" | "chrom" | "other";
 
 /** Units an x axis can be stored or shown in. Values that belong to names, for a bar chart, are counted from 1. */
-export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "keV" | "2theta" | "q" | "ppm" | "name" | "other";
+export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "min" | "keV" | "2theta" | "q" | "ppm" | "name" | "other";
 
 /** The X-rays that a diffraction pattern was made with. Wavelengths are in ångström. */
 export interface Radiation {
@@ -51,6 +51,10 @@ export interface Spectrum {
   dosy?: Dosy;
   /** For a pattern that was worked out and not measured: from what, as part of a sentence. */
   calculated?: string;
+  /** For a chromatogram: its peaks as the program of the instrument measured them. */
+  integrated?: Integrated[];
+  /** And what tells it from others of the same run, such as "254 nm" or "FID". */
+  channel?: string;
   /** The wavelength in nm at which the other half of the spectrometer stood: that of excitation for an emission spectrum, and of emission for an excitation spectrum. */
   fixed?: number;
   /** The scan that this is a part of, where a file holds a spectrum for each of many wavelengths. All of its spectra share this name. */
@@ -65,6 +69,16 @@ export interface Spectrum {
   recorded?: Recorded;
   /** Things the user should know about this trace. */
   warnings: string[];
+}
+
+/** A peak as the program of a chromatograph measured it. Times are in minutes, and the area is in the unit of the trace times seconds. */
+export interface Integrated {
+  t: number;
+  from?: number;
+  to?: number;
+  area: number;
+  height?: number;
+  name?: string;
 }
 
 /** Taken from the file and nowhere else. Values keep their units, as in "300 nm/min". */
@@ -91,6 +105,10 @@ export interface Recorded {
   wait?: string;
   temperature?: string;
   resolution?: string;
+  /** For a chromatogram: whether a liquid or a gas carried the sample, what saw it come out, and how much was injected. */
+  separation?: "HPLC" | "GC";
+  detector?: string;
+  injection?: string;
   /** What an electron microscope was set to, for an EDX spectrum. */
   voltage?: string;
   /** The instrument's baseline correction was on. */

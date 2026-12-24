@@ -50,4 +50,6 @@ export const CITE = {
   sinnaeve: { text: "D. Sinnaeve, Concepts Magn. Reson., Part A, 2012, 40A, 39\u201365", url: "https://doi.org/10.1002/cmr.a.21223" },
   kestin: { text: "J. Kestin, M. Sokolov and W. A. Wakeham, J. Phys. Chem. Ref. Data, 1978, 7, 941\u2013948", url: "https://doi.org/10.1063/1.555581" },
   evans: { text: "R. Evans, G. Dal Poggetto, M. Nilsson and G. A. Morris, Anal. Chem., 2018, 90, 3987\u20133994", url: "https://doi.org/10.1021/acs.analchem.7b05032" },
+  pharmacopoeia: { text: "Japanese Pharmacopoeia, 2.00 Chromatography, harmonised with European Pharmacopoeia 2.2.46 and USP \u27e8621\u27e9", url: "https://www.pmda.go.jp/files/000242735.pdf" },
+  ettre: { text: "L. S. Ettre, Pure Appl. Chem., 1993, 65, 819\u2013872", url: "https://doi.org/10.1351/pac199365040819" },
 } satisfies Record<string, Source>;

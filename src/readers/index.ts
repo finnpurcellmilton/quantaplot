@@ -21,6 +21,7 @@ import { isSvg, readDocx } from "./pieces";
 import { namedInText, tracesFrom } from "./named";
 import type { Collection } from "./sets";
 import { cellOf, offersIn } from "./table";
+import { isRunText, readRunText } from "./runtext";
 import { decode, looksLikeText, readText } from "./text";
 import { isJcampNmr, readJcampNmr } from "./jcampnmr";
 import { isJeol, isNmrPart, isTopspinText, nmrFolders, readFolders, readJeol, readTopspinText, type Loose } from "./nmr";
@@ -31,6 +32,9 @@ import { isZip, openZip } from "./zip";
 
 /** Text files that have a format of their own, which OpenReadout knows. */
 const STRUCTURED = /^\s*##\s*TITLE\s*=|^PE\s.*\bPEDS\b/i;
+
+/** Files of chromatographs that are something else as well, such as an archive or a text. */
+const RUNS = /\.(cmbx|dx|rx|arw)$/i;
 
 /** What a file turned out to hold. */
 export type Opened = { traces: Spectrum[]; /** What couldn't be read, and why. */ left?: string[] } | { collection: Collection; left?: string[] } | { drawing: Drawing } | { work: string } | { pictures: Micrograph[] } | { about: About } | { crystals: Crystal[] } | { pieces: Pieces };
@@ -49,7 +53,8 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     const { left, ...found } = readOrigin(bytes, name);
     return { ...few(found), ...(left && { left }) } as Opened;
   }
-  if (isZip(bytes)) {
+  // Chromeleon and OpenLab keep their runs in archives too
+  if (isZip(bytes) && !RUNS.test(name)) {
     const { names } = openZip(bytes);
     if (names.some((n) => /^xl\//.test(n))) return few(await readWorkbook(bytes, name));
     if (names.some((n) => /RawData\d*\.xml$/i.test(n))) return { traces: await readBrml(bytes, name) };
@@ -92,6 +97,7 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
       if (pieces) return { pieces };
       throw new ReadError("Only pictures of equations and structures can be opened again. For a figure, open the saved work it came from (.quantaplot).");
     }
+    if (isRunText(decode(bytes))) return few(asSet(readRunText(decode(bytes), name)));
     if (isPerkinDown(decode(bytes))) return { traces: readPerkinDown(bytes, name) };
     if (isTopspinText(top)) return { traces: [readTopspinText(decode(bytes), name)] };
     if (/^\s*##\s*TITLE\s*=/i.test(top)) {
@@ -108,7 +114,8 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     const beside = readSidecar(decode(bytes));
     if (beside) return { about: beside };
   }
-  return { traces: withScans(await readFile(bytes, name, engine)) };
+  const found = await readParts(bytes, name, engine);
+  return Array.isArray(found) ? { traces: withScans(found) } : few(found);
 }
 
 /** Read the experiments in folders of an NMR spectrometer. */
@@ -117,6 +124,8 @@ export async function openFolders(folders: { path: string; files: Loose[] }[]): 
   const o = few({ sets: [set] });
   return { ...o, ...(left.length && { left }) };
 }
+
+const asSet = (list: Spectrum[]): Collection => ({ sets: [{ kind: "part", title: "Chromatograms", about: "", offers: list.map((s) => ({ name: s.name, detail: s.yUnit, points: s.x.length, read: () => s })) }] });
 
 function few(c: Collection): Opened {
   const offers = c.sets[0].offers;
@@ -147,12 +156,17 @@ export function readPasted(text: string): Opened {
 
 /** Read every trace in a file from an instrument, or in text. */
 export async function readFile(bytes: Uint8Array, name: string, engine?: () => Promise<Engine>): Promise<Spectrum[]> {
+  const found = await readParts(bytes, name, engine);
+  return Array.isArray(found) ? found : found.sets.flatMap((s) => s.offers.map((o) => o.read()));
+}
+
+async function readParts(bytes: Uint8Array, name: string, engine?: () => Promise<Engine>): Promise<Spectrum[] | Collection> {
   if (bytes.length === 0) throw new ReadError("This file is empty.");
   if (canReadJascoFlat(bytes)) return readJascoFlat(bytes, name);
   if (canReadMattson(bytes)) return readMattson(bytes, name);
 
   let textProblem: unknown;
-  if (looksLikeText(bytes)) {
+  if (looksLikeText(bytes) && !RUNS.test(name)) {
     const text = decode(bytes);
     if (!STRUCTURED.test(text.slice(0, 400))) {
       try {

@@ -1,7 +1,7 @@
 import { pointsOf, type Cell, type GivenError } from "./bars";
 import type { Crystal } from "./lattice";
 import { isElement } from "./scattering";
-import { ReadError, type Kind, type Radiation, type Recorded, type XUnit } from "./types";
+import { ReadError, type Integrated, type Kind, type Radiation, type Recorded, type XUnit } from "./types";
 import { KIND_NAME } from "./labels";
 import { asMember, tidyPrep, type Curve, type Member, type Prep, type Under } from "./prepare";
 import type { Points } from "./process";
@@ -129,7 +129,7 @@ export function writeWork(w: Omit<StoredWork, "traces"> & { traces: (Trace | Pac
   return `${JSON.stringify({ ...head, ...rest }, null, 1).replace(/\n\}$/, "")},\n "traces": [\n${lines.join(",\n")}\n ]${more}\n}\n`;
 }
 
-const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "keV", "2theta", "q", "ppm", "name", "other"];
+const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "min", "keV", "2theta", "q", "ppm", "name", "other"];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, other = ""): string => (typeof v === "string" ? v : other);
 const unitFrom = (v: unknown): XUnit => (UNITS.includes(v as XUnit) ? (v as XUnit) : "other");
@@ -349,6 +349,8 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
     ...(["sd", "se", "ci"].includes(text(t.given)) && { given: t.given as GivenError }),
     radiation: isObject(t.radiation) ? radiationFrom(t.radiation) : undefined,
     calculated: text(t.calculated) || undefined,
+    ...(Array.isArray(t.integrated) && { integrated: t.integrated.filter(isObject).flatMap(integratedFrom) }),
+    ...(text(t.channel) && { channel: text(t.channel) }),
     fixed: finite(t.fixed),
     scan: text(t.scan) || undefined,
     loop: text(t.loop) || undefined,
@@ -357,6 +359,12 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
     color: hex(t.color),
     ...(isObject(t.style) && styleFrom(t.style) && { style: styleFrom(t.style) }),
   };
+}
+
+/** A peak that the program of the instrument measured. */
+function integratedFrom(q: Record<string, unknown>): Integrated[] {
+  const [t, area, height, from, to] = [q.t, q.area, q.height, q.from, q.to].map(finite);
+  return t === undefined || area === undefined ? [] : [{ t, area, ...(height !== undefined && { height }), ...(from !== undefined && to !== undefined && from < to && { from, to }), ...(text(q.name) && { name: text(q.name) }) }];
 }
 
 function radiationFrom(r: Record<string, unknown>): Radiation | undefined {

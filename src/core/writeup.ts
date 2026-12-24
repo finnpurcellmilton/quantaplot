@@ -105,9 +105,10 @@ const KIND: Record<Kind, string> = {
   edx: "energy-dispersive X-ray (EDX)",
   xrd: "X-ray diffraction",
   nmr: "NMR",
+  chrom: "chromatogram",
   other: "",
 };
-const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms", "2theta": "\u00b0", q: "\u00c5^{\u22121}", ppm: "ppm" };
+const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", "2theta": "\u00b0", q: "\u00c5^{\u22121}", ppm: "ppm" };
 
 /** The caption of a figure, or of its panels one after another. */
 export function caption(shown: Shown | Shown[]): string {
@@ -159,6 +160,7 @@ function describe(s: Shown): string[] {
   const has = (k: Kind) => s.traces.some((t) => t.kind === k);
   if (s.own) out.push(s.own.replaceAll(`${GAPS.sample} in ${GAPS.medium}`, of));
   else if (s.nmr && s.traces.length) out.push(...shifted(s, simulated));
+  else if (s.traces.length && s.traces.every((t) => t.kind === "chrom")) out.push(...eluted(s, simulated));
   else {
     const kinds = s.infrared ? ["infrared"] : unique(s.traces.filter((t) => t.kind !== "irf").map((t) => (t.xUnit === "raman" ? "Raman" : KIND[t.kind])));
     // the ways of a curve that runs back are one curve
@@ -184,7 +186,7 @@ function describe(s: Shown): string[] {
   }
   if (!simulated && !s.together && (has("emission") || has("decay"))) out.push(`${has("emission") ? "Emission was excited" : "Excitation was"} at ${wavelengthOf(s.traces.filter((t) => t.kind === (has("emission") ? "emission" : "decay")), GAPS.excitation)} nm.`);
   if (s.powder?.references.length) out.push(`The bars below mark the lines of ${list(s.powder.references.map((r) => `${r.name} (${r.source})`))}.`);
-  if (s.labelled && !s.own && !s.nmr) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
+  if (s.labelled && !s.own && !s.nmr && !s.traces.every((t) => t.kind === "chrom")) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
   if (s.strip) out.push(`The coloured bar shows the ${s.unit === "nm" ? "wavelengths" : "energies"} of visible light.`);
   for (const [n, what] of [[s.shaded, "shaded part"], [s.boxes, "box"], [s.circles, "circle"], [s.arrows, "arrow"]] as const) {
     if (n) out.push(n > 1 ? `The ${what}${what === "box" ? "es" : "s"} mark [what they mark].` : `The ${what} marks [what it marks].`);
@@ -192,6 +194,51 @@ function describe(s: Shown): string[] {
   if (s.structures.length) {
     const names = s.structures.map((n) => n || "[name of the structure]");
     out.push(names.length === 1 ? `The structure is ${names[0]}.` : `The structures are ${list(names)}.`);
+  }
+  return out;
+}
+
+/** What saw the sample come out of the column, as in "with UV detection at 254 nm". */
+const DETECTION: Record<string, string> = { FID: "flame ionisation detection (FID)", TCD: "thermal conductivity detection (TCD)", ECD: "electron capture detection (ECD)", NPD: "nitrogen\u2013phosphorus detection (NPD)", FPD: "flame photometric detection (FPD)", "diode array": "UV detection", UV: "UV detection", "refractive index": "refractive index detection", fluorescence: "fluorescence detection", "light scattering": "evaporative light scattering detection", "mass spectrometer": "detection by mass spectrometry" };
+function detection(traces: Trace[]): string {
+  const said = unique(traces.map((t) => t.recorded?.detector));
+  if (!said.length || said.some((d) => d === undefined)) return "";
+  const parts = said.map((d) => /^(.*?)(?: at (.*) nm)?$/.exec(d!)!);
+  const waves = unique(parts.flatMap((p) => p[2] ?? [])).sort((a, b) => Number(a) - Number(b));
+  return `${list(unique(parts.map((p) => DETECTION[p[1]] ?? p[1])))}${waves.length ? ` at ${waves.length > 3 ? `${waves[0]} to ${waves.at(-1)}` : list(waves)} nm` : ""}`;
+}
+const carriedBy = (traces: Trace[]): string => {
+  const by = unique(traces.map((t) => t.recorded?.separation));
+  return by.length === 1 && by[0] ? by[0] : "";
+};
+
+/** The caption of chromatograms. */
+function eluted(s: Shown, simulated: boolean): string[] {
+  const many = s.traces.length > 1;
+  const by = { HPLC: "HPLC chromatogram", GC: "Gas chromatogram", "": "Chromatogram" }[carriedBy(s.traces)]!;
+  const seen = detection(s.traces);
+  const out = [`${by}${many ? "s" : ""} of ${simulated ? "simulated samples" : GAPS.sample}${seen ? `, with ${seen}` : ""}.`];
+  const each = many ? "Each chromatogram is" : "The chromatogram is";
+  if (s.normalise === "max") out.push(`${each} scaled to its highest value in the range shown.`);
+  else if (s.normalise === "area") out.push(`${each} divided by its area in the range shown.`);
+  else if (s.normalise === "at" && s.at !== undefined) out.push(`${each} scaled to 1 at ${s.at} min.`);
+  if (s.stacked) out.push("The chromatograms are moved apart for clarity.");
+  if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
+  if (s.labelled) out.push("Labels over the peaks give their names or retention times in minutes.");
+  return out;
+}
+
+/** How chromatograms were recorded, one passage for each kind and instrument. */
+function chromatography(traces: Trace[]): Sentence[] {
+  const out: Sentence[] = [];
+  const key = (t: Trace) => `${t.recorded?.separation} ${t.recorded?.instrument}`;
+  for (const k of unique(traces.map(key))) {
+    const mine = traces.filter((t) => key(t) === k);
+    const [by, name] = [mine[0].recorded?.separation, mine[0].recorded?.instrument];
+    const on = name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${name.includes("[") || /chromatograph|\bgc\b/i.test(name) ? "" : " chromatograph"}` : "[instrument]";
+    const how = { HPLC: "high-performance liquid chromatography (HPLC)", GC: "gas chromatography (GC)", "": "[liquid or gas chromatography]" }[by ?? ""];
+    out.push({ text: `Samples were analysed by ${how} on ${on} with a [column, with its length, width and particle size or film thickness]${by === "GC" ? ", [carrier gas] at [flow rate] and [temperature programme]" : by === "HPLC" ? ", [mobile phase] at [flow rate] and a column temperature of [temperature]" : ""}.` });
+    out.push({ text: `The injection volume was ${either(mine.map((t) => t.recorded?.injection)) || "[volume]"}${by === "GC" ? " with a split ratio of [ratio]" : ""}, with ${detection(mine) || "[detector]"}.` });
   }
   return out;
 }
@@ -324,7 +371,7 @@ function recording(traces: Trace[]): Sentence[] {
   const out: Sentence[] = [];
   if (traces.some((t) => t.recorded?.simulated)) out.push({ text: `${traces.every((t) => t.recorded?.simulated) ? "The data are" : "Some of the data are"} simulated examples that come with Quantaplot.` });
   const all = traces.filter((t) => !t.recorded?.simulated);
-  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "raman" && t.xUnit !== "name" && t.kind !== "edx" && t.kind !== "xrd" && t.kind !== "nmr");
+  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "raman" && t.xUnit !== "name" && t.kind !== "edx" && t.kind !== "xrd" && t.kind !== "nmr" && t.kind !== "chrom");
   const runs: { what: string[]; name?: string; instrument: string; rest: string }[] = [];
   for (const g of GROUPS) {
     const mine = real.filter((t) => g.kinds.includes(t.kind));
@@ -363,6 +410,7 @@ function recording(traces: Trace[]): Sentence[] {
     out.push({ text: `Energy-dispersive X-ray (EDX) spectra were recorded on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument and detector]"} at ${volts.join(" or ")}.` });
   }
   out.push(...powders(all.filter((t) => t.kind === "xrd" && !t.calculated)));
+  out.push(...chromatography(all.filter((t) => t.kind === "chrom")));
   out.push(...resonance(all.filter((t) => t.nmr)), ...planeRecorded(all.filter((t) => t.plane || t.dosy), GAPS.medium));
   if (real.length) out.push({ text: `Samples were measured in ${GAPS.medium} at [temperature], in cells with a path length of [path length].` });
   for (const name of unique(all.filter((t) => t.xUnit === "raman").map((t) => t.recorded?.instrument))) {

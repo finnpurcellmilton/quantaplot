@@ -37,10 +37,12 @@ export async function chooseTraces(file: string, { sets }: Collection): Promise<
   let open: OfferSet = sets[0];
   let over: Offer | null = null;
 
-  const search = el("input", { type: "search", placeholder: "Find a sample, graph or sheet" });
-  search.setAttribute("aria-label", "Find a sample, graph or sheet");
+  const parts = sets.every((s) => s.kind === "part");
+  const find = parts ? "Find a sample" : "Find a sample, graph or sheet";
+  const search = el("input", { type: "search", placeholder: find });
+  search.setAttribute("aria-label", find);
   const places = el("select", { size: 12 });
-  places.setAttribute("aria-label", "Graphs and sheets in this file");
+  places.setAttribute("aria-label", parts ? "What is in this file" : "Graphs and sheets in this file");
   const title = el("h3", {});
   const every = el("input", { type: "checkbox" });
   const everyText = el("span", {});
@@ -58,9 +60,9 @@ export async function chooseTraces(file: string, { sets }: Collection): Promise<
     const found = sets.filter((s) => within(s).length);
     const group = (kind: OfferSet["kind"], label: string) => {
       const some = found.filter((s) => s.kind === kind);
-      return some.length ? [el("optgroup", { label: `${label} (${some.length})` }, ...some.map((s) => new Option(`${flat(s.title)}${s.about ? `: ${flat(s.about)}` : ""} (${s.offers.length})`, String(sets.indexOf(s)), false, s === open)))] : [];
+      return some.length ? [el("optgroup", { label: kind === "part" ? label : `${label} (${some.length})` }, ...some.map((s) => new Option(`${flat(s.title)}${s.about ? `: ${flat(s.about)}` : ""} (${s.offers.length})`, String(sets.indexOf(s)), false, s === open)))] : [];
     };
-    places.replaceChildren(...group("graph", "Graphs"), ...group("sheet", "Sheets"));
+    places.replaceChildren(...group("graph", "Graphs"), ...group("sheet", "Sheets"), ...group("part", "In this file"));
     if (found.length && !found.includes(open)) {
       open = found[0];
       places.value = String(sets.indexOf(open));

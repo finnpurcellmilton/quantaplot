@@ -8,7 +8,7 @@ import { chromium } from "playwright-core";
 import { preview } from "vite";
 import { cdx, noise, opj, xlsx } from "../tests/make.ts";
 import { balls, dm, dmPicture, png, rows, serSpectra, tiff } from "../tests/make-micrographs.ts";
-import { bruker } from "../tests/make-nmr.ts";
+import { bruker, brukerDiffusion, brukerHsqc } from "../tests/make-nmr.ts";
 
 const [folder, pictures = "samples"] = process.argv.slice(2);
 mkdirSync(pictures, { recursive: true });
@@ -802,7 +802,7 @@ async function panels() {
   // the micrographs, X-rays and NMR spectra have checks of their own
   for (const kind of ["edx", "xrd", "xrd"]) await page.locator("#list li", { has: page.locator(`option:checked[value="${kind}"]`) }).first().locator(".remove").click();
   for (let n = 2; n; n--) await page.locator("#pictures .remove").first().click();
-  for (let n = 2; n; n--) await page.locator('#list [aria-label^="Remove Ethyl 4-aminobenzoate"]').first().click();
+  for (let n = 6; n; n--) await page.locator('#list [aria-label^="Remove Ethyl 4-aminobenzoate"]').first().click();
   await press(page)("Peaks");
   await page.locator("#answer input[type=checkbox]").first().check();
   await settled();
@@ -817,6 +817,14 @@ async function panels() {
   check("each panel keeps its own settings", !(await page.locator("#stack").isChecked()) && (await page.locator("#tools button[aria-pressed=true]").innerText()) === "Peaks" && (await picture()).includes("Wavelength (nm)"));
   await page.click("#add-panel");
   check("with nothing left it starts empty", (await page.locator("#list input[type=checkbox]:checked").count()) === 0 && (await letters()).length === 5);
+  const before = await page.locator("#tabs button[aria-pressed=true]").innerText();
+  await page.click('#tabs button:text-is("Decays")');
+  await settled();
+  check("and another kind of traces shows up when it is chosen", (await page.locator("#list input[type=checkbox]:checked").count()) === 1 && (await picture()).includes("Time (ns)"));
+  await page.locator("#list input[type=checkbox]:checked").click();
+  await page.click(`#tabs button:text-is("${before}")`);
+  await page.locator("#list input[type=checkbox]:checked").first().waitFor();
+  for (let n = await page.locator("#list input[type=checkbox]:checked").count(); n; n--) await page.locator("#list input[type=checkbox]:checked").first().click();
   await page.locator("#list input[type=checkbox]").first().check();
   await press(page)("Fit bands");
   await bar(0);
@@ -2192,8 +2200,175 @@ async function nmr() {
   await page.screenshot({ path: join(pictures, "dark-nmr.png"), fullPage: true });
 }
 
+/** What the lanes for maps use to look at a page. */
+function onMaps(page) {
+  const settled = (ms = 450) => page.waitForTimeout(ms);
+  const press = (name) => page.click(`#tools button:text-is("${name}")`);
+  const kind = async (name) => {
+    await page.click(`#tabs button:text-is("${name}")`);
+    await settled(100);
+  };
+  const texts = (where = "#figure svg") => page.evaluate((s) => [...document.querySelectorAll(`${s} text`)].map((t) => t.textContent.replace(/\u200b/g, "")), where);
+  /** The colours of the lines, with how long their paths are. */
+  const lines = () => page.locator("#figure .contours path").evaluateAll((l) => l.map((p) => [p.getAttribute("stroke"), p.getAttribute("d").length]));
+  const words = () => page.locator("#cross-text").innerText();
+  const ends = async () => Promise.all(["#x0", "#x1", "#y0", "#y1"].map((id) => page.inputValue(id)));
+  /** Opens a tool unless it is open already. */
+  const tool = async (name, id) => {
+    if (!(await page.locator(id).count())) await press(name);
+    await settled(200);
+  };
+  const row = (text) => page.locator("#list li").filter({ hasText: text });
+  return { settled, press, kind, texts, lines, words, ends, row, tool };
+}
+
+/** Two-dimensional NMR spectra. */
+async function nmr2d() {
+  const page = await open();
+  const { settled, press, kind, texts, lines, words, ends, row, tool } = onMaps(page);
+  const paper = async (x, y) => {
+    await page.evaluate(() => scrollTo(0, 0));
+    const b = await page.locator("#paper").boundingBox();
+    return [b.x + x * b.width, b.y + y * b.height];
+  };
+
+  await page.click("#example");
+  await kind("1H,13C 2D");
+  check("an edited HSQC spectrum has a colour for each sign", (await lines()).length === 2 && (await texts("#figure .key")).join() === "CH, CH3,CH2", JSON.stringify([await lines(), await texts("#figure .key")]));
+  check("with the spectra of both nuclei beside it", (await page.locator("#figure .edge").count()) === 2 && (await page.locator("#plane-beside option:checked").innerText()).startsWith("To suit it (Ethyl"), await page.locator("#plane-beside option:checked").innerText());
+  check("one map is shown at a time", !(await row("HMBC").locator("input[type=checkbox]").first().isChecked()));
+  await press("Cross peaks");
+  await settled(100);
+  check("its peaks are listed as for a paper", (await words()).endsWith("7.86/131.6 (CH or CH3), 6.63/113.8 (CH or CH3), 4.31/60.3 (CH2), 1.36/14.4 (CH or CH3)."), await words());
+  await page.getByLabel("Report the peak at 7.26/77.2").check();
+  await settled();
+  check("that of the solvent only if one asks for it", (await words()).includes("6.63/113.8 (CH or CH3), 7.26/77.2 (CH or CH3), 4.31"), await words());
+  await page.getByLabel("Report the peak at 7.26/77.2").uncheck();
+  await settled();
+  check("the tabs stay in their column", await page.evaluate(() => { const [a, b] = ["#tabs", ".stage"].map((q) => document.querySelector(q).getBoundingClientRect()); return a.left >= b.left && a.right <= b.right; }));
+  await page.getByLabel("Name of the peak at 4.31/60.3").fill("OCH2");
+  await page.keyboard.press("Tab");
+  await settled();
+  check("a name goes on the figure and into the text", (await texts("#figure .spots")).includes("OCH2") && (await words()).includes("4.31/60.3 (OCH2)"), await words());
+  await page.screenshot({ path: join(pictures, "nmr2d.png"), fullPage: true });
+  const before = await ends();
+  await page.mouse.move(...(await paper(0.3, 0.3)));
+  await page.mouse.down();
+  await page.mouse.move(...(await paper(0.5, 0.5)));
+  await page.mouse.move(...(await paper(0.6, 0.6)));
+  await page.mouse.up();
+  await settled();
+  const zoomed = (await ends()).map(Number);
+  check("dragging zooms along both axes", before.join("") === "" && zoomed.every(Number.isFinite) && zoomed[1] > zoomed[0] && zoomed[3] > zoomed[2] && zoomed[3] < 135, zoomed.join());
+  await page.mouse.dblclick(...(await paper(0.5, 0.5)));
+  await settled();
+  check("and a double-click shows all peaks again", (await ends()).join("") === "", (await ends()).join());
+  await row("HMBC").locator("input[type=checkbox]").first().check();
+  await settled(200);
+  check("two maps lie over each other", (await texts("#figure .key")).join() === "HSQC, CH, CH3,HSQC, CH2,HMBC" && (await lines()).length === 3, (await texts("#figure .key")).join());
+  const long = (await lines()).reduce((s, [, n]) => s + n, 0);
+  await page.locator("#plane-low").fill("8");
+  await settled(200);
+  check("a higher lowest contour leaves less", (await lines()).reduce((s, [, n]) => s + n, 0) < long);
+  await page.locator("#plane-low").fill("0");
+  await page.evaluate(() => (document.querySelector("#writeup").open = true));
+  await settled(200);
+  const caption = await page.locator("#writeup .text").first().innerText();
+  check("the caption says what the colours and the lines beside it are", caption.includes("1H,13C HSQC and 1H,13C HMBC spectra of") && caption.includes("Peaks of CH2 groups have the other sign") && caption.includes("the 13C NMR spectrum is shown on the left"), caption);
+
+  // the steps from the signals
+  await row("HMBC").locator("input[type=checkbox]").first().uncheck();
+  await page.locator("#plane-steps summary").click();
+  await settled();
+  const upright = JSON.stringify(await lines());
+  await page.getByLabel("turn all, in degrees").first().fill("60");
+  await page.keyboard.press("Tab");
+  await settled();
+  check("the phase can be turned by hand", JSON.stringify(await lines()) !== upright);
+  await page.click("#plane-phase-again");
+  await settled();
+  check("and found again", JSON.stringify(await lines()) === upright);
+  await page.locator("#plane-steps input[aria-label^='Where a peak is now across']").fill("7.26");
+  await page.locator("#plane-steps input[aria-label^='Where it is now upwards']").fill("77.2");
+  await page.locator("#plane-steps input[aria-label^='Where it belongs across']").fill("7.36");
+  await page.locator("#plane-steps input[aria-label^='Where it belongs upwards']").fill("78.2");
+  await page.click("#place-plane");
+  await settled();
+  check("a known peak moves the map", (await words()).includes("7.96/132.6"), await words());
+  await page.click("#line-up");
+  await settled();
+  check("and the spectra beside it line it up", (await words()).includes("7.86/131.6"), await words());
+
+  await kind("1H,1H 2D");
+  await tool("Cross peaks", "#cross-text");
+  check("a COSY spectrum has its diagonal and its pairs", (await words()).endsWith("7.86\u20136.63, 4.31\u20131.36.") && (await lines()).length > 0, await words());
+}
+
+/** Diffusion, saved work with maps, and folders of a spectrometer. */
+async function dosy() {
+  const page = await open();
+  const { settled, kind, texts, lines, words, tool } = onMaps(page);
+
+  await page.click("#example");
+  await kind("DOSY");
+  await tool("Diffusion", "#molecules-found");
+  const found = () => page.locator("#molecules-found tbody tr").evaluateAll((l) => l.map((r) => r.cells[1].textContent.split(" ")[0]));
+  const right = (all, ...to) => all.length === to.length && all.every((v, i) => Math.abs(v / to[i] - 1) < 0.02);
+  check("diffusion tells the molecules of a mixture apart", right(await found(), 23, 16, 2.2), (await found()).join());
+  await page.locator("#molecules-found tbody tr").nth(1).locator("input[type=text]").fill("Ester");
+  await page.keyboard.press("Tab");
+  await settled();
+  check("which can have names on the map", (await texts()).some((t) => t.includes("Ester")), (await texts()).join("|"));
+  await page.screenshot({ path: join(pictures, "dosy.png"), fullPage: true });
+  await page.selectOption("[aria-label='What to show on the figure']", "decay");
+  await settled();
+  check("the decays are plotted with their fits", (await texts()).some((t) => /ppm: \d/.test(t)) && !(await page.locator("#figure .contours").count()), (await texts()).join("|"));
+  await page.screenshot({ path: join(pictures, "decay.png"), fullPage: true });
+  await page.selectOption("[aria-label='What to show on the figure']", "map");
+
+  // saved work
+  await kind("1H,13C 2D");
+  await tool("Cross peaks", "#cross-text");
+  await page.getByLabel("Name of the peak at 4.31/60.3").fill("OCH2");
+  await page.keyboard.press("Tab");
+  await settled();
+  const kept = [JSON.stringify(await lines()), await words()];
+  const csv = (await download(page, "#csv")).toString("utf8");
+  check("the numbers of a map go into a table", csv.split("\n").length > 100 && csv.split("\n")[3].split(",").length > 100, csv.slice(0, 200));
+  const work = await download(page, "#work");
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "work.json", mimeType: "", buffer: work });
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length > 10);
+  await settled(600);
+  await tool("Cross peaks", "#cross-text");
+  check("saved work opens with its maps and names", JSON.stringify(await lines()) === kept[0] && (await words()) === kept[1], await words());
+
+  // folders of a spectrometer
+  await page.click("#clear");
+  const root = mkdtempSync(join(tmpdir(), "nmr2d-"));
+  const put = (name, files) => Object.entries(files).forEach(([file, bytes]) => {
+    mkdirSync(dirname(join(root, name, file)), { recursive: true });
+    writeFileSync(join(root, name, file), bytes);
+  });
+  put("ester/3", brukerHsqc([{ H: 7.3, C: 128, high: 2 }, { H: 3.6, C: 55, high: -2 }, { H: 1.1, C: 18, high: 3 }], { title: "Ester", phase: 40 }));
+  put("ester/4", brukerDiffusion([{ ppm: 7.3, n: 2, D: 1.5e-9 }, { ppm: 3.6, n: 3, D: 3e-10 }], { title: "Mixture", phase: 25 }));
+  await page.setInputFiles("#folder", root);
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await kind("1H,13C 2D");
+  await tool("Cross peaks", "#cross-text");
+  await settled();
+  check("a folder with an HSQC experiment opens", / 7\.30\/1(28\.0|27\.9|28\.1) \(CH or CH3\), 3\.60\/5(5\.0|4\.9|5\.1) \(CH2\), 1\.10\/1(8\.0|7\.9|8\.1) \(CH or CH3\)\.$/.test(await words()), await words());
+  await kind("DOSY");
+  await tool("Diffusion", "#molecules-found");
+  await settled();
+  check("and one with a diffusion experiment", right(await found(), 15, 3), (await found()).join());
+  await page.setViewportSize({ width: 390, height: 844 });
+  check("maps fit on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: join(pictures, "phone-dosy.png"), fullPage: true });
+}
+
 try {
-  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps, styling, marking, bars, printing, nmr };
+  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps, styling, marking, bars, printing, nmr, nmr2d, dosy };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

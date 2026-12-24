@@ -11,6 +11,7 @@ import { LINES } from "./palette";
 import type { Trace, TraceStyle } from "./trace";
 import type { Picture } from "./microscopy";
 import { nmrOf, pictureOf, type PackedPicture, type PackedTrace } from "./pack";
+import { dosyFrom, planeFrom } from "./packplane";
 import { piecesFrom, type Pieces } from "./pieces";
 
 /*
@@ -100,7 +101,7 @@ export function writeWork(w: Omit<StoredWork, "traces"> & { traces: (Trace | Pac
   // one trace to a line, which keeps the rest easy to read
   const lines = traces.map((t) => {
     // the long list of an NMR spectrum is only there to be read by others, as the signal beside it has every digit
-    const [x, y] = t.nmr ? [Array.from(t.x, (v) => Number(v.toFixed(5))), Array.from(t.y, (v) => Number(v.toPrecision(5)))] : [t.x, t.y];
+    const [x, y] = t.nmr || t.plane || t.dosy ? [Array.from(t.x, (v) => Number(v.toFixed(5))), Array.from(t.y, (v) => Number(v.toPrecision(5)))] : [t.x, t.y];
     return JSON.stringify({ ...t, x, y }, (_, v) => (v instanceof Float64Array ? Array.from(v) : v));
   });
   const more = pictures.length ? `,\n "pictures": [\n${pictures.map((p) => JSON.stringify(p)).join(",\n")}\n ]` : "";
@@ -255,7 +256,10 @@ function traceFrom(t: Record<string, unknown>, i: number): PackedTrace {
   const raw = isObject(t.raw) ? pointsFrom(t.raw) : undefined;
   if (!points || raw === null) throw new ReadError(`The numbers of trace ${i + 1} are damaged in this saved work.`);
   const prep = raw && isObject(t.prep) ? prepFrom(t.prep) : undefined;
-  const nmr = t.xUnit === "ppm" ? nmrOf(t.nmr) : undefined;
+  const shifts = t.xUnit === "ppm";
+  const plane = shifts ? planeFrom(t.plane) : undefined;
+  const dosy = shifts && !plane ? dosyFrom(t.dosy) : undefined;
+  const nmr = shifts && !plane && !dosy ? nmrOf(t.nmr) : undefined;
   return {
     id: Number.isInteger(t.id) ? (t.id as number) : i + 1,
     name: text(t.name),
@@ -275,6 +279,8 @@ function traceFrom(t: Record<string, unknown>, i: number): PackedTrace {
     recorded: isObject(t.recorded) ? recordedFrom(t.recorded) : undefined,
     ...(cells && { cells }),
     ...(nmr && { nmr }),
+    ...(plane && { plane }),
+    ...(dosy && { dosy }),
     ...(["sd", "se", "ci"].includes(text(t.given)) && { given: t.given as GivenError }),
     radiation: isObject(t.radiation) ? radiationFrom(t.radiation) : undefined,
     calculated: text(t.calculated) || undefined,

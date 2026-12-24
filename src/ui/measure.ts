@@ -1,5 +1,6 @@
 import { bandReport, findBands, widthOf, type Band } from "../core/bands";
 import type { FigureLabel, Reference, Series, Span } from "../core/figure";
+import type { PlaneLayer, PlaneSpot } from "../core/planedraw";
 import { countable } from "../core/nmrsignals";
 import { findFeatures } from "../core/peak";
 import type { Points } from "../core/process";
@@ -13,6 +14,8 @@ import { exampleYield } from "../example";
 import { choice, el, segments, table } from "./dom";
 import { bandTool } from "./bandfit";
 import { diffractionTools } from "./diffraction";
+import { crossTool } from "./crosspeaks";
+import { diffusionTool } from "./diffusion";
 import { dotsTool } from "./dots";
 import { elementsTool } from "./elements";
 import { gTool } from "./gfactor";
@@ -24,8 +27,9 @@ import { seriesTool } from "./series";
 import { transferTool } from "./transfer";
 import { taken, type Host, type Parts, type Remember, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
+import { namesApart } from "../core/planetext";
 
-export type Tool = "peaks" | "bands" | "stokes" | "gap" | "dots" | "yield" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "series" | "transfer" | "map";
+export type Tool = "peaks" | "bands" | "stokes" | "gap" | "dots" | "yield" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
 
 const TOOLS: [Tool, string][] = [
   ["peaks", "Peaks"],
@@ -46,6 +50,8 @@ const TOOLS: [Tool, string][] = [
   ["signals", "Signals"],
   ["lines", "NMR peaks"],
   ["amount", "Amounts"],
+  ["cross", "Cross peaks"],
+  ["diffusion", "Diffusion"],
 ];
 
 /** The tools for X-ray diffraction, which are of no use to other traces. */
@@ -54,8 +60,11 @@ const POWDER: ReadonlySet<Tool> = new Set(["xpeaks", "crystals", "pattern"]);
 /** And those for NMR spectra. */
 const SHIFTS: ReadonlySet<Tool> = new Set(["signals", "lines", "amount"]);
 
+/** Those for two-dimensional spectra and for diffusion. */
+const MAPS: ReadonlySet<Tool> = new Set(["cross", "diffusion"]);
+
 /** The tools that are kept in files of their own. */
-type Own = "bands" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "series" | "transfer" | "map";
+type Own = "bands" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
 
 interface Dilution {
   emission?: number;
@@ -102,7 +111,10 @@ export function createMeasure(root: HTMLElement, host: Host) {
   const absorptions = () => photon().filter((t) => t.kind === "absorption");
   /** Keep the chosen trace while it exists; otherwise take a plotted one. */
   const pick = (id: number | undefined, from: Trace[]) => from.find((t) => t.id === id) ?? from.find((t) => t.visible) ?? from[0];
-  const options = (list: Trace[]): [string, string][] => list.map((t) => [String(t.id), t.name.replace(/[_^]\{([^{}]*)\}/g, "$1")]);
+  const options = (list: Trace[]): [string, string][] => {
+    const names = namesApart(list);
+    return list.map((t, i) => [String(t.id), names[i].replace(/[_^]\{([^{}]*)\}/g, "$1")]);
+  };
 
   const buttons = el("div", { className: "segments", id: "tools" });
   buttons.setAttribute("role", "group");
@@ -144,8 +156,9 @@ export function createMeasure(root: HTMLElement, host: Host) {
     const time = list.some((t) => family(t.xUnit) === "ns");
     const xrays = list.some((t) => t.xUnit === "keV");
     const powder = list.some((t) => t.kind === "xrd");
-    const shifts = list.some((t) => t.kind === "nmr");
-    const usable = TOOLS.filter(([t]) => (SHIFTS.has(t) || shifts ? SHIFTS.has(t) && shifts && (t !== "amount" || list.some((q) => q.nmr && countable(q.nmr.nucleus))) : POWDER.has(t) || powder ? POWDER.has(t) && powder : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" || t === "series" || t === "map" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
+    const maps = list.some((t) => t.plane) ? "cross" : list.some((t) => t.dosy) ? "diffusion" : null;
+    const shifts = !maps && list.some((t) => t.kind === "nmr");
+    const usable = TOOLS.filter(([t]) => (maps || MAPS.has(t) ? t === maps : SHIFTS.has(t) || shifts ? SHIFTS.has(t) && shifts && (t !== "amount" || list.some((q) => q.nmr && countable(q.nmr.nucleus))) : POWDER.has(t) || powder ? POWDER.has(t) && powder : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" || t === "series" || t === "map" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
     segments(buttons, usable, tool, open);
     form.replaceChildren();
     if (tool === "peaks") peaksForm();
@@ -181,7 +194,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
   const say = (text: string) => answer.append(el("p", { className: "small" }, text));
 
   /** The plot itself shows this measurement, so its text has to describe it. */
-  const plotted = () => tool === "gap" || (tool !== "dots" && tool !== "elements" && tool !== "xpeaks" && tool !== "crystals" && tool !== null && !SHIFTS.has(tool) && other() !== null);
+  const plotted = () => tool === "gap" || (tool !== "dots" && tool !== "elements" && tool !== "xpeaks" && tool !== "crystals" && tool !== null && !SHIFTS.has(tool) && !MAPS.has(tool) && other() !== null);
 
   function show(title: string, r: Report, m: Remember): void {
     current = m;
@@ -590,7 +603,9 @@ export function createMeasure(root: HTMLElement, host: Host) {
   const elements = elementsTool(parts);
   const powder = diffractionTools(parts);
   const shifts = nmrTools(parts);
-  const own: Record<Own, ToolPanel> = { bands: bandTool(parts), dots: dotsTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern, signals: shifts.signals, lines: shifts.lines, amount: shifts.amount, series: seriesTool(parts), transfer: transferTool(parts), map };
+  const cross = crossTool(parts);
+  const diffusion = diffusionTool(parts);
+  const own: Record<Own, ToolPanel> = { cross, diffusion, bands: bandTool(parts), dots: dotsTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern, signals: shifts.signals, lines: shifts.lines, amount: shifts.amount, series: seriesTool(parts), transfer: transferTool(parts), map };
   const isOwn = (t: Tool | null): t is Own => t !== null && t in own;
   const other = () => (isOwn(tool) ? own[tool] : null);
 
@@ -670,6 +685,14 @@ export function createMeasure(root: HTMLElement, host: Host) {
     references: (unit: XUnit, wavelength: number): Reference[] => powder.references(unit, wavelength),
     spans: (plotted: { trace: Trace; points: Points }[]): Span[] => shifts.spans(plotted),
     nmrMarked: () => shifts.marked(),
+    /** Names of cross peaks, and lines at coefficients of diffusion. */
+    spots: (): PlaneSpot[] => cross.spots(),
+    kinds: (): NonNullable<PlaneLayer["marks"]> => diffusion.kinds(),
+    /** A place on a map was clicked, which means something while its tool is open. */
+    pointed(x: number, y: number): void {
+      if (tool === "cross") cross.pointed(x, y);
+      if (tool === "diffusion") diffusion.pointed(x, y);
+    },
     /** The crystals whose lines are under the plot. */
     chosen: () => powder.chosen(),
     chooseCrystals: (names: string[]) => powder.choose(names),

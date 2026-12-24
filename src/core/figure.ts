@@ -8,7 +8,9 @@ import { brightness, legible, wavelengthColor } from "./palette";
 import { layNotes, type FigureNote, type NotePlace } from "./notes";
 import { esc, FONT, INK, markup, number, plain, r2, textWidth, tickText } from "./ink";
 import { drawBar, drawMap, drawSpots, measureBar, type MapLayer } from "./map";
+import { drawPlane, type PlaneLayer } from "./planedraw";
 import { drawScene, type Scene } from "./scene";
+import { roomiest } from "./space";
 
 export { textWidth, writing } from "./ink";
 
@@ -143,6 +145,8 @@ export interface FigureOptions {
   map?: MapLayer;
   /** Heights in three dimensions, which take the place of the plot. */
   scene?: Scene;
+  /** Two-dimensional NMR spectra, which take the place of the plot too. The two ranges are then those of their axes. */
+  plane?: PlaneLayer;
   /** What the figure shows, for those who can't see it. Left out, the axes and traces say it. */
   title?: string;
   /** The vertical axis on the right, for the series that say so. It counts once other series are on the left. */
@@ -254,7 +258,7 @@ export function renderFigure(series: Series[], o: FigureOptions): { svg: string;
 }
 
 /** The same without the document around it, for putting several into one. */
-export const renderBody = (series: Series[], o: FigureOptions): Drawn => (o.scene ? drawScene(o.scene, o) : draw(series.map((s) => thinned(s, o)), o, 0));
+export const renderBody = (series: Series[], o: FigureOptions): Drawn => (o.scene ? drawScene(o.scene, o) : o.plane ? drawPlane(o.plane, o) : draw(series.map((s) => thinned(s, o)), o, 0));
 
 /** The width in points of a stretch of the axis in which nobody can tell one point from another. */
 const HAIR = 0.1;
@@ -1200,27 +1204,6 @@ function crowding(series: Series[], a: { left: number; right: number; top: numbe
     const [i0, i1, j0, j1] = [col(b.x, Math.floor), col(b.x + b.width, Math.ceil), row(b.y, Math.floor), row(b.y + b.height, Math.ceil)];
     return sum[j1 * (nx + 1) + i1] - sum[j0 * (nx + 1) + i1] - sum[j1 * (nx + 1) + i0] + sum[j0 * (nx + 1) + i0];
   };
-}
-
-/** The place for a box with the most space around it, preferring the top right. `hits` is above 0 when it has to cover something. */
-function roomiest(size: { width: number; height: number }, a: { left: number; right: number; top: number; bottom: number }, busy: (b: Box) => number, taken: Box[], small: number): Box & { hits: number } {
-  const over = (b: Box) => taken.reduce((n, t) => n + (t.x < b.x + b.width && t.x + t.width > b.x && t.y < b.y + b.height && t.y + t.height > b.y ? 500 : 0), 0);
-  const grow = (b: Box, by: number): Box => ({ x: b.x - by, y: b.y - by, width: b.width + 2 * by, height: b.height + 2 * by });
-  const edge = small * 0.6;
-  const [w, h] = [a.right - a.left - 2 * edge - size.width, a.bottom - a.top - 2 * edge - size.height];
-  let best: (Box & { hits: number }) | null = null;
-  let top = -Infinity;
-  for (let i = 0; i <= 30; i++) {
-    for (let j = 0; j <= 20; j++) {
-      const b: Box = { width: size.width, height: size.height, x: a.left + edge + Math.max(0, w) * (1 - i / 30), y: a.top + edge + Math.max(0, h) * (j / 20) };
-      const hits = busy(grow(b, 1)) + over(grow(b, 1));
-      let clear = 0;
-      if (!hits) while (clear < 3 && !busy(grow(b, small * 0.5 * (clear + 1))) && !over(grow(b, small * 0.5 * (clear + 1)))) clear++;
-      const score = -1000 * hits + 10 * clear - i / 30 - (1.5 * j) / 20;
-      if (score > top) [best, top] = [{ ...b, hits: hits + (w < 0 || h < 0 ? 1 : 0) }, score];
-    }
-  }
-  return best!;
 }
 
 /** How many points of the data, or labels, the key would cover. */

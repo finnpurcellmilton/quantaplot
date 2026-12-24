@@ -1,11 +1,15 @@
 import type { Look, Pixels, Rect, Shot } from "./micrograph";
 import type { Picture, Stretch } from "./microscopy";
 import { asNmr, develop, startWith, type Fid, type Made, type Nmr, type NmrHow } from "./nmr";
+import { between, done, isObject, num, packed, positive, squeeze, text, unpacked, unsqueeze, type Raw } from "./packing";
+import { packDosy, packPlane, unpackDosy, unpackPlane, type PackedDosy, type PackedPlane } from "./packplane";
 import { SEARCH, type Particle } from "./particles";
+import { developDosy, firstRow } from "./dosy";
+import { developPlane, skyline } from "./plane";
 import type { Trace } from "./trace";
 import { ReadError } from "./types";
 
-/* Micrographs and NMR signals in saved work. Their numbers are packed (deflate) and written in base64, as JSON holds only text. */
+/* Micrographs and NMR signals in saved work, with their numbers packed. */
 
 const TYPES = { u8: Uint8Array, i16: Int16Array, u16: Uint16Array, f32: Float32Array } as const;
 type TypeName = keyof typeof TYPES;
@@ -17,33 +21,12 @@ export interface PackedPicture extends Omit<Picture, "data" | "color"> {
   colors?: string;
 }
 
-async function through(bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream): Promise<Uint8Array<ArrayBuffer>> {
-  return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer());
-}
-
-function toBase64(b: Uint8Array): string {
-  const parts: string[] = [];
-  // a multiple of three bytes, so that the pieces can be joined
-  for (let i = 0; i < b.length; i += 24573) parts.push(btoa(String.fromCharCode(...b.subarray(i, i + 24573))));
-  return parts.join("");
-}
-
-function fromBase64(s: string): Uint8Array<ArrayBuffer> {
-  const text = atob(s);
-  const out = new Uint8Array(text.length);
-  for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
-  return out;
-}
-
 const bytesOf = (a: Pixels | Uint8ClampedArray): Uint8Array<ArrayBuffer> => new Uint8Array(a.buffer as ArrayBuffer, a.byteOffset, a.byteLength);
-
-/** The pixels never change, so they are packed only the first time that the work is saved. */
-const done = new WeakMap<object, string>();
 
 export async function packPicture({ data, color, ...rest }: Picture): Promise<PackedPicture> {
   const type: TypeName = data instanceof Float32Array ? "f32" : data instanceof Uint16Array ? "u16" : data instanceof Int16Array ? "i16" : "u8";
   const pack = async (a: Pixels | Uint8ClampedArray) => {
-    const text = done.get(a) ?? toBase64(await through(bytesOf(a), new CompressionStream("deflate")));
+    const text = done.get(a) ?? (await squeeze(bytesOf(a)));
     done.set(a, text);
     return text;
   };
@@ -56,7 +39,7 @@ export async function unpackPicture({ pixels, colors, ...rest }: PackedPicture):
   const n = rest.width * rest.height;
   const unpack = async (s: string) => {
     try {
-      return await through(fromBase64(s), new DecompressionStream("deflate"));
+      return await unsqueeze(s);
     } catch {
       throw damaged(rest.name);
     }
@@ -78,42 +61,44 @@ export interface PackedNmr extends Omit<Nmr, "fid" | "made"> {
   fid?: { points: number; width: number; centre: number; delay: number; /** The real parts, and then the imaginary ones. */ zlib: string };
   made?: { points: number; first: number; last: number; /** Whether the imaginary parts follow the real ones. */ both: boolean; zlib: string };
 }
-export type PackedTrace = Omit<Trace, "nmr"> & { nmr?: PackedNmr };
-
-async function packNumbers(...lists: Float64Array[]): Promise<string> {
-  const key = lists[0];
-  const had = done.get(key);
-  if (had) return had;
-  const all = new Float32Array(lists.reduce((n, l) => n + l.length, 0));
-  lists.reduce((at, l) => (all.set(l, at), at + l.length), 0);
-  const text = toBase64(await through(new Uint8Array(all.buffer), new CompressionStream("deflate")));
-  done.set(key, text);
-  return text;
-}
+export type PackedTrace = Omit<Trace, "nmr" | "plane" | "dosy"> & { nmr?: PackedNmr; plane?: PackedPlane; dosy?: PackedDosy };
 
 export async function packSpectrum(t: Trace): Promise<PackedTrace> {
-  if (!t.nmr) return t as PackedTrace;
-  const { fid, made, ...rest } = t.nmr;
+  const { nmr, plane, dosy, ...others } = t;
+  if (plane) return { ...others, plane: await packPlane(plane) };
+  if (dosy) return { ...others, dosy: await packDosy(dosy) };
+  if (!nmr) return others;
+  const { fid, made, ...rest } = nmr;
   return {
-    ...t,
+    ...others,
     nmr: {
       ...rest,
-      ...(fid && { fid: { points: fid.re.length, width: fid.width, centre: fid.centre, delay: fid.delay, zlib: await packNumbers(fid.re, fid.im) } }),
-      ...(made && { made: { points: made.x.length, first: made.x[0], last: made.x[made.x.length - 1], both: made.im !== undefined, zlib: await packNumbers(made.y, ...(made.im ? [made.im] : [])) } }),
+      ...(fid && { fid: { points: fid.re.length, width: fid.width, centre: fid.centre, delay: fid.delay, zlib: await packed(fid.re, fid.im) } }),
+      ...(made && { made: { points: made.x.length, first: made.x[0], last: made.x[made.x.length - 1], both: made.im !== undefined, zlib: await packed(made.y, ...(made.im ? [made.im] : [])) } }),
     },
   };
 }
 
 /** The spectrum is worked out again from the signal. Where that is damaged, the numbers beside it are what there is. */
 export async function unpackSpectrum(t: PackedTrace): Promise<Trace> {
-  const { nmr, ...rest } = t;
+  const { nmr, plane, dosy, ...rest } = t;
+  if (plane || dosy) {
+    try {
+      if (plane) {
+        const full = await unpackPlane(plane);
+        return { ...rest, ...skyline(developPlane(full).sheet, "x"), plane: full };
+      }
+      const full = await unpackDosy(dosy!);
+      const rows = developDosy(full);
+      return { ...rest, x: rows.x, y: firstRow(full, rows), dosy: full };
+    } catch {
+      // what is left is the line along the lower axis
+      const plain = asNmr(t.x, t.y, plane ? { nucleus: plane.nuclei[0], mhz: plane.mhz[0], solvent: plane.solvent } : { nucleus: dosy!.nucleus, mhz: dosy!.mhz, solvent: dosy!.solvent });
+      return { ...rest, x: plain.made!.x, y: plain.made!.y, nmr: plain, warnings: [...t.warnings, "The recorded signals in this saved work are damaged, so only an outline of the spectrum is left."] };
+    }
+  }
   if (!nmr) return rest as Trace;
-  const numbers = async (zlib: string, points: number, times: number): Promise<Float64Array[]> => {
-    const bytes = await through(fromBase64(zlib), new DecompressionStream("deflate"));
-    if (bytes.length !== 4 * points * times) throw new Error("too short");
-    const all = new Float32Array(bytes.buffer);
-    return Array.from({ length: times }, (_, k) => Float64Array.from(all.subarray(k * points, (k + 1) * points)));
-  };
+  const numbers = async (zlib: string, points: number, times: number): Promise<Float64Array[]> => (await unpacked(zlib, points, times)).map((l) => Float64Array.from(l));
   try {
     const { fid: f, made: m, ...about } = nmr;
     let [fid, made]: [Fid | undefined, Made | undefined] = [undefined, undefined];
@@ -134,8 +119,6 @@ export async function unpackSpectrum(t: PackedTrace): Promise<Trace> {
     return { ...rest, x: plain.made!.x, y: plain.made!.y, nmr: plain, warnings: [...t.warnings, "The recorded signal in this saved work is damaged, so only the spectrum is left."] };
   }
 }
-
-const between = (v: unknown, lo: number, hi: number, other: number): number => (num(v) === undefined ? other : Math.min(hi, Math.max(lo, v as number)));
 
 /** Check an NMR spectrum from a saved file, which somebody may have edited. */
 export function nmrOf(n: unknown): PackedNmr | undefined {
@@ -163,11 +146,6 @@ export function nmrOf(n: unknown): PackedNmr | undefined {
 
 /* ---------- micrographs ---------- */
 
-type Raw = Record<string, unknown>;
-const isObject = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v);
-const text = (v: unknown): string => (typeof v === "string" ? v : "");
-const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
-const positive = (v: unknown): number | undefined => (num(v)! > 0 ? num(v) : undefined);
 const point = (v: unknown): [number, number] | undefined => (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? [v[0], v[1]] : undefined);
 const objects = (v: unknown): Raw[] => (Array.isArray(v) ? v.filter(isObject) : []);
 const stretch = (v: Raw): Stretch[] => {

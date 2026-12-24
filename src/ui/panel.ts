@@ -1,6 +1,7 @@
 import type { FigureLabel, Reference, Series } from "../core/figure";
 import type { Grid } from "../core/grid";
 import type { MapLayer } from "../core/map";
+import type { PlaneLayer } from "../core/planedraw";
 import type { Scene } from "../core/scene";
 import type { Points } from "../core/process";
 import type { Spectrum, XUnit } from "../core/types";
@@ -35,6 +36,12 @@ export interface Host {
   whole(): void;
   /** Draw nothing but the figure again, while something on it moves. */
   quick(): void;
+  /** The height of the lowest contour of a two-dimensional spectrum on the figure. */
+  least(t: Trace): number;
+  /** How long both axes of the figure are, in their units. */
+  view(): { x: number; y: number } | null;
+  /** The tool that is open. */
+  tool(): string | null;
 }
 
 /** A plot that takes the figure's place while a tool is open. */
@@ -64,10 +71,20 @@ export interface View {
   /** Heights in colour or in three dimensions, which take the place of lines. */
   map?: MapLayer;
   scene?: Scene;
+  /** Lines of equal height with a spectrum along each axis, for two-dimensional NMR. */
+  plane?: PlaneLayer;
   /** What it shows, for those who can't see it. */
   title?: string;
   /** The part of the vertical axis to show. */
   yRange?: [number, number];
+  /** The part of it to show at first. */
+  yView?: [number, number];
+  /** The unit of its horizontal axis, where that isn't the one of the figure. Such a plot is always shown whole. */
+  unit?: XUnit;
+  /** Whether its vertical axis is logarithmic, where the user can't choose that. */
+  yLog?: boolean;
+  /** What tells its vertical axis from that of other plots of the same tool. */
+  scale?: string;
   /** Names along the horizontal axis instead of numbers, for a bar chart. */
   names?: string[];
   /** The title of the axis on the right, for the series that are measured there. */

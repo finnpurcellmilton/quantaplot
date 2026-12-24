@@ -26,6 +26,7 @@ import { example, exampleDecay, exampleInfrared } from "../example";
 import { exampleMicrographs, exampleXrays } from "../example-micrographs";
 import { exampleXrd } from "../example-xrd";
 import { exampleNmr } from "../example-nmr";
+import { exampleNmr2d } from "../example-nmr2d";
 import { openFile, openFolders, readPasted, type About, type Opened } from "../readers";
 import { nmrFolders } from "../readers/nmr";
 import { looksLikeMolfile } from "../readers/molecule";
@@ -50,8 +51,11 @@ import { createPrepare } from "./prepare";
 import { PRINTING, printDrawing } from "./print";
 import { filesIn } from "./folders";
 import { createNmrSteps, nmrInShort, place } from "./nmrsteps";
+import { createPlanes, isPlane, planeGroupName } from "./planes";
+import { planeInShort } from "../core/planetext";
 import { createNotes, type NoteItem } from "./notes";
 import type { Remember, View } from "./panel";
+import { createPlaneSteps } from "./planesteps";
 import { isRaster, readRaster } from "./raster";
 import { createStructures, type Item } from "./structures";
 import { styleOf } from "./style-of";
@@ -94,10 +98,11 @@ type Paper = Pick<Figure, "svg" | "widthCm" | "heightCm">;
 
 /** Controls that each panel of a figure has for itself. The others hold for the whole figure. */
 const BAR_CONTROLS = ["bars-as", "bars-error", "bars-order", "bars-dots", "bars-values", "bars-each"];
-const OWN_CONTROLS = [...BAR_CONTROLS, "as", "flat", "stack", "spacing", "log", "jacobian", "marks", "colors", "legend", "strip", "xlabel", "ylabel", "at", "rlabel", "tint", "above", "xstep", "ystep", "tall"];
+const PLANE_CONTROLS = ["plane-low", "plane-down", "plane-diagonal", "plane-over", "plane-beside"];
+const OWN_CONTROLS = [...BAR_CONTROLS, ...PLANE_CONTROLS, "as", "flat", "stack", "spacing", "log", "jacobian", "marks", "colors", "legend", "strip", "xlabel", "ylabel", "at", "rlabel", "tint", "above", "xstep", "ystep", "tall"];
 const SHARED_CONTROLS = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid"];
 /** What controls stand at that are missing from work saved before they were there. */
-const NEWER: Controls = { "bars-as": "group", "bars-error": "auto", "bars-order": "given", "bars-dots": true, "bars-values": false, "bars-each": false, marks: "auto", rlabel: "", tint: true, above: "", xstep: "", ystep: "", frame: "box", grid: false, tall: "1" };
+const NEWER: Controls = { "plane-low": "0", "plane-down": true, "plane-diagonal": true, "plane-over": "auto", "plane-beside": "auto", "bars-as": "group", "bars-error": "auto", "bars-order": "given", "bars-dots": true, "bars-values": false, "bars-each": false, marks: "auto", rlabel: "", tint: true, above: "", xstep: "", ystep: "", frame: "box", grid: false, tall: "1" };
 type Controls = Record<string, string | boolean>;
 
 /** Settings of a panel that isn't on screen, while something is worked out for it. */
@@ -124,7 +129,7 @@ const on = (id: string): boolean => (borrowed ? borrowed[id] === true : input(id
 const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", keV: "EDX", xrd: "XRD", name: "Bar charts", image: "Micrographs", other: "Other" };
 const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", keV: "keV", "2theta": "2\u03b8", q: "q", ppm: "ppm", name: "names", other: "unknown" };
 /** NMR spectra are grouped by their nucleus. */
-const groupName = (g: string): string => (isNmr(g) ? `${g.slice(4)} NMR` : GROUP_NAME[g]);
+const groupName = (g: string): string => (isNmr(g) ? `${g.slice(4)} NMR` : isPlane(g) ? planeGroupName(g) : GROUP_NAME[g]);
 
 const inGroup = () => traces.filter((t) => groupOf(t) === group);
 const shown = () => inGroup().filter((t) => t.visible);
@@ -137,7 +142,28 @@ const anything = () => traces.length > 0 || micrographs.count() > 0;
 const filled = () => (group === IMAGE ? micrographs.count() > 0 : inGroup().length > 0);
 const firstGroup = () => (traces.length ? groupOf(traces[0]) : IMAGE);
 /** The plot of a tool that takes the place of the figure. */
-const ownView = (): View | null => (group === IMAGE ? micrographs.view() : group === BARS ? barsView() : measure.view());
+const ownView = (): View | null => (group === IMAGE ? micrographs.view() : group === BARS ? barsView() : (measure.view() ?? (isPlane(group) ? planes.view() : null)));
+
+/** Maps of shifts against shifts, or against how fast molecules move. */
+const planes = createPlanes({
+  shown: () => shown(),
+  all: () => traces,
+  color: (t) => look(t).color,
+  value: (id) => val(id),
+  on: (id) => on(id),
+  range: () => range,
+  height: () => heights[`left|${group}`],
+  zoom(x, y) {
+    range = x;
+    const { [`left|${group}`]: _, ...rest } = heights;
+    heights = y ? { ...rest, [`left|${group}`]: y } : rest;
+    unsaved = true;
+    draw();
+  },
+  spots: () => measure.spots(),
+  marks: () => measure.kinds(),
+  pointed: (x, y) => measure.pointed(x, y),
+});
 
 /** The series of a bar chart as they are to be drawn, with the settings for all of them. */
 function barsNow(): { traces: BarTrace[]; options: BarOptions } {
@@ -224,6 +250,7 @@ const differ = () => !isStack(val("bars-as") as BarStyle) && [false, true].some(
 
 /** Says how the vertical axis is scaled now. */
 function scaleNow(): string {
+  if (isPlane(group)) return ownView()?.scale ?? group;
   if (group === BARS) return [BARS, isStack(val("bars-as") as BarStyle) ? val("bars-as") : "", on("log") ? "log" : ""].join("|");
   const own = ownView();
   const rescaled = isPhoton(unit) && on("jacobian") && shown().some((t) => t.kind === "emission");
@@ -319,6 +346,9 @@ const measure = createMeasure($("measure"), {
     update();
   },
   range: () => range,
+  least: (t) => planes.least(t),
+  view: () => geometry && { x: Math.abs(geometry.xRange[1] - geometry.xRange[0]), y: Math.abs(geometry.yRange[1] - geometry.yRange[0]) },
+  tool: () => measure.tool(),
   whole: () => (range = undefined),
   quick,
 });
@@ -344,6 +374,7 @@ function treatedAgain(which: Trace[]): void {
   if (which.some((t) => t.visible) && !shown().length) setGroup(groupOf(which[0]));
   update();
 }
+const planeSteps = createPlaneSteps($<HTMLDetailsElement>("plane-steps"), { traces: inGroup, changed: treatedAgain, quick, beside: () => planes.beside() });
 const nmrSteps = createNmrSteps($<HTMLDetailsElement>("nmr-steps"), { traces: inGroup, changed: treatedAgain, quick });
 
 /** Is this a way of drawing many spectra together, and not one by one? */
@@ -559,6 +590,8 @@ const DRAWN = /\.(mol|sdf|mdl|smi|cdx|cdxml)$/i;
 /** Structures go on the figure, if there is one, and otherwise on the page of equations and structures. */
 const toChemistry = () => pageNow() === "chemistry" || !traces.length;
 
+/** Kinds of maps of which one was shown since files were last opened. */
+let mapped = new Set<string>();
 function add(spectra: Spectrum[]): void {
   whole = false;
   const first = !inGroup().length;
@@ -568,13 +601,26 @@ function add(spectra: Spectrum[]): void {
   const there = new Set(traces.filter((t) => onRight.has(t.id)).map((t) => measures(t.kind)));
   for (const t of traces) if (!onRight.has(t.id) && t.visible) there.delete(measures(t.kind));
   for (const s of spectra) if (s.xUnit !== "name" && there.has(measures(s.kind))) onRight.add(nextId + spectra.indexOf(s));
+  // maps on top of one another are hard to read, so the first of the new ones is shown alone
+  for (const s of spectra) {
+    if (!s.plane && !s.dosy) continue;
+    const g = groupOf(s);
+    if (mapped.has(g)) s.hidden = true;
+    else for (const t of traces) if (groupOf(t) === g) t.visible = false;
+    mapped.add(g);
+  }
   for (const s of spectra) traces.push({ ...s, ...(s.scan !== undefined && { scan: names.get(s.scan) }), id: nextId++, visible: !s.hidden });
   if (first || spectra.every((s) => groupOf(s) !== group)) setGroup(groupOf(spectra[0]));
   chooseScale();
+  spread(traces.slice(from));
+}
+
+/** Draws traces that were just put on the plot so that they can be told apart. */
+function spread(fresh: Trace[]): void {
   // NMR spectra on top of one another can't be read
-  if (isNmr(group) && shown().length > 1 && traces.slice(from).some((t) => groupOf(t) === group)) input("stack").checked = true;
+  if (isNmr(group) && shown().length > 1 && fresh.some((t) => groupOf(t) === group)) input("stack").checked = true;
   // nobody wants to see a hundred lines on top of one another
-  const scan = traces.slice(from).find((t) => t.scan !== undefined && t.visible && groupOf(t) === group);
+  const scan = fresh.find((t) => t.scan !== undefined && t.visible && groupOf(t) === group);
   if (scan) measure.showMap(undefined, scan);
 }
 
@@ -605,6 +651,7 @@ async function open(given: Iterable<File>): Promise<void> {
   const busyPanel = several() && group === IMAGE && had > 0 ? micrographs.current() : undefined;
   asides = [];
   newest = undefined;
+  mapped = new Set();
   $("problems").replaceChildren();
   chemistry.problems.replaceChildren();
   const busy = document.createElement("p");
@@ -865,13 +912,13 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     frame: (select("frame").value === "auto" ? (shifts ? "line" : "box") : select("frame").value) as FrameStyle,
     grid: input("grid").checked,
     notes: notes.drawn(),
-    xUnit: unit,
+    xUnit: own?.unit ?? unit,
     names: own?.names,
-    xRange: own?.names ? own.view : (range ?? own?.view ?? window),
+    xRange: own?.names || own?.unit ? own.view : (range ?? own?.view ?? window),
     // infrared and other wavenumber spectra run from high to low by convention, and so do chemical shifts
-    xReverse: unit === "cm-1" || unit === "ppm",
+    xReverse: !own?.unit && (unit === "cm-1" || unit === "ppm"),
     ...(shifts && { spans: measure.spans(list.map((_, i) => ({ trace: shown()[i], points: series[i] }))) }),
-    yLog: on("log"),
+    yLog: own?.yLog ?? on("log"),
     yFit: apart || (group === "infrared" && light) || own?.high,
     yData: yData[0] < yData[1] ? yData : undefined,
     yLimits: light && group === "infrared" && normalise === "none" ? [0, yData[1] > (percent ? 115 : 1.15) ? Infinity : percent ? 100 : 1] : undefined,
@@ -879,8 +926,9 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     legend: val("legend") as LegendPlace,
     map: own?.map,
     scene: own?.scene,
+    plane: own?.plane,
     title: own?.title,
-    yRange: own?.yRange ?? heightOf("left"),
+    yRange: own?.yRange ?? heightOf("left") ?? own?.yView,
     strip: on("strip") && !own?.ownUnit && !own?.map && !own?.scene && isPhoton(unit) && group !== "infrared",
     background: true,
     residuals: own?.residuals,
@@ -996,7 +1044,8 @@ function draw(): void {
   input("x0").value = range ? tidyNumber(range[0]) : "";
   input("x1").value = range ? tidyNumber(range[1]) : "";
   const [low, high] = [own?.yRange ? undefined : heightOf("left"), heightOf("right")];
-  const { yRange, yRight } = r.geometry;
+  const { yRight } = r.geometry;
+  const yRange = [...r.geometry.yRange].sort((a, b) => a - b);
   for (const [id, v, set] of [["y0", yRange[0], low?.[0]], ["y1", yRange[1], low?.[1]], ["r0", yRight?.[0], high?.[0]], ["r1", yRight?.[1], high?.[1]]] as const) {
     input(id).placeholder = v === undefined ? "" : tidyNumber(v);
     input(id).value = set === undefined ? "" : tidyNumber(set);
@@ -1042,6 +1091,7 @@ function update(): void {
   notes.list();
   prepare.render();
   nmrSteps.render();
+  planeSteps.render();
   measure.render();
   bars.render();
   micrographs.render(group === IMAGE);
@@ -1176,7 +1226,7 @@ function list(): void {
 
       const more = document.createElement("div");
       more.className = "more";
-      const kind = t.cells ? el("span", {}, `${t.cells.filter((c) => c.values.length).length} values`) : t.nmr && !t.xUnitGuessed ? el("span", { className: "small" }, rich(nmrInShort(t))) : choice(Object.entries(KIND_NAME), t.kind, `What ${t.name} measures`, (v) => {
+      const kind = t.cells ? el("span", {}, `${t.cells.filter((c) => c.values.length).length} values`) : t.plane || t.dosy ? el("span", { className: "small" }, rich(planeInShort(t))) : t.nmr && !t.xUnitGuessed ? el("span", { className: "small" }, rich(nmrInShort(t))) : choice(Object.entries(KIND_NAME), t.kind, `What ${t.name} measures`, (v) => {
         asKind(t, v as Kind);
         if (!inGroup().length) setGroup(groupOf(t));
         chooseScale();
@@ -1196,7 +1246,7 @@ function list(): void {
       }
       if (t.kind === "xrd" && !t.calculated && radiationOf(t).guessed !== undefined) more.append(...xraysOf(t));
       const open = styling.has(t.id) && !elsewhere;
-      if (!elsewhere) {
+      if (!elsewhere && !t.plane && !t.dosy) {
         const b = el("button", { type: "button", className: "quiet", onclick: () => {
           if (open) styling.delete(t.id);
           else styling.add(t.id);
@@ -1307,7 +1357,11 @@ function tabs(): void {
   $("tabs").hidden = groups.length < 2;
   segments($("tabs"), groups.map((g) => [g, groupName(g)]), group, (g) => {
     setGroup(g);
+    // a new panel has only one kind of traces on it, and an empty plot of the others helps nobody
+    const own = several() && !shown().length ? inGroup().filter((t, i) => i === 0 || !(t.hidden || t.plane || t.dosy)) : [];
+    for (const t of own) t.visible = true;
     chooseScale();
+    spread(own);
     update();
   });
 }
@@ -1332,10 +1386,17 @@ function controls(): void {
   $("l-flat").hidden = (group !== "infrared" && group !== "xrd") || own !== null;
   $("l-marks").hidden = group === IMAGE || (own !== null && !flat);
   $("l-colors").hidden = group === IMAGE || flat;
+  const maps = isPlane(group);
+  planes.controls();
+  if (maps) {
+    $("f-plane").hidden ||= own?.plane === undefined;
+    if (own?.plane) $("l-legend").hidden = !(own.plane.sets.length > 1 || own.plane.sets[0].signs);
+    $("l-colors").hidden = $("l-marks").hidden = true;
+  }
   $("l-stack").hidden = own !== null || shown().length < 2 || input("log").checked;
   $("l-spacing").hidden = !stacked();
   const shifts = isNmr(group);
-  $("l-log").hidden = group === "infrared" || flat || shifts;
+  $("l-log").hidden = group === "infrared" || flat || shifts || maps;
   $("l-tall").hidden = !shifts || own !== null;
   if (shifts) input("log").checked = false;
   if (units.length) {
@@ -1369,8 +1430,8 @@ function controls(): void {
     $("l-log").hidden = stack;
     if (stack) input("log").checked = false;
   }
-  $("l-range").hidden = bars;
-  const upright = own?.scene !== undefined || group === IMAGE;
+  $("l-range").hidden = bars || own?.unit !== undefined;
+  const upright = own?.scene !== undefined || group === IMAGE || own?.plane !== undefined;
   $("f-heights").hidden = own?.yRange !== undefined || flat || group === IMAGE;
   $("l-right").hidden = $("l-rlabel").hidden = $("l-tint").hidden = !two;
   const apart = $("two-axes");
@@ -1382,8 +1443,8 @@ function controls(): void {
   for (const o of select("above").options) o.hidden = o.disabled = o.value !== "" && !offered.includes(o.value);
   $("l-gap").hidden = own !== null || group === IMAGE;
   $("l-frame").hidden = upright;
-  input("grid").parentElement!.hidden = upright || flat;
-  for (const id of ["xstep", "ystep"]) input(id).parentElement!.hidden = upright || (bars && id === "xstep");
+  input("grid").parentElement!.hidden = (upright && !maps) || flat;
+  for (const id of ["xstep", "ystep"]) input(id).parentElement!.hidden = (upright && !maps) || (bars && id === "xstep");
   $("l-at").hidden = normalise !== "at" || own !== null;
   $("at-label").textContent = `Position (${UNIT_NAME[unit]})`;
 }
@@ -1408,6 +1469,8 @@ function setControls(saved: Controls): void {
   for (const id of [...OWN_CONTROLS, ...SHARED_CONTROLS]) {
     const c = $<HTMLInputElement | HTMLSelectElement>(id);
     const v = saved[id];
+    // spectra along the axes of a map are options by their number, and are only filled in later
+    if ((id === "plane-over" || id === "plane-beside") && typeof v === "string" && /^(own|none|\d+)$/.test(v) && ![...(c as HTMLSelectElement).options].some((o) => o.value === v)) c.append(el("option", { value: v, textContent: "" }));
     if (typeof v === "boolean") (c as HTMLInputElement).checked = v;
     else if (v !== undefined && (!(c instanceof HTMLSelectElement) || [...c.options].some((o) => o.value === v))) c.value = v;
   }
@@ -1734,6 +1797,8 @@ let cursor: number | null = null;
 /** The same up and down, on a map. */
 let dragUp = 0;
 let cursorUp: number | null = null;
+/** A click on a map that may still become a double-click. */
+let clicked: ReturnType<typeof setTimeout> | undefined;
 /** Is a box being dragged, and not a part of the horizontal axis? */
 let boxed = false;
 /** Where the pointer was when it last turned a figure in 3D. */
@@ -1804,10 +1869,12 @@ function readName(own: View, p: number, clientY?: number): void {
   tip.style.transform = `translate(${Math.max(0, left)}px, ${Math.min(y, g.bottom * k - tip.offsetHeight - 8)}px)`;
 }
 
+const globalUnit = () => unit;
 function readout(p: number, clientY?: number): void {
   if (!geometry || !drawn.length) return;
   const bars = ownView();
   if (bars?.names) return readName(bars, p, clientY);
+  const unit = bars?.unit ?? globalUnit();
   cursor = p;
   const g = geometry;
   const k = scale();
@@ -1906,7 +1973,7 @@ paper.addEventListener("pointermove", (e) => {
 paper.addEventListener("pointerdown", (e) => {
   if (whole && e.button === 0) return void openAt(e);
   // there is nothing between two names to zoom in on
-  if (!geometry || e.button !== 0 || group === BARS) return;
+  if (!geometry || e.button !== 0 || group === BARS || ownView()?.unit) return;
   if (geometry.solid) turning = { x: e.clientX, y: e.clientY };
   else [dragFrom, dragUp, boxed] = [pointAt(e), downAt(e), e.shiftKey && !measure.dragFits()];
   paper.setPointerCapture(e.pointerId);
@@ -1930,7 +1997,14 @@ paper.addEventListener("pointerup", (e) => {
   if (own?.read) {
     const [c, d] = [dragUp, downAt(e)];
     const [across, up] = [Math.abs(a - b) * scale() >= 6, Math.abs(c - d) * scale() >= 6];
-    if (!across && !up) return own.pointed?.(geometry.toX(b), upTo(d));
+    if (!across && !up) {
+      const at = [geometry.toX(b), upTo(d)] as const;
+      if (!own.plane) return own.pointed?.(...at);
+      // naming a peak draws the map again, so wait whether this is the first half of a double-click
+      clearTimeout(clicked);
+      clicked = setTimeout(() => ownView()?.pointed?.(...at), 280);
+      return;
+    }
     const [x, y] = [[a, b].map(geometry.toX), [c, d].map(upTo)].map((v) => v.sort((p, q) => p - q) as [number, number]);
     leave();
     unsaved = true;
@@ -1969,8 +2043,10 @@ paper.addEventListener("pointercancel", () => {
 });
 paper.addEventListener("pointerleave", () => dragFrom === null && leave());
 paper.addEventListener("dblclick", () => {
+  clearTimeout(clicked);
   if (!geometry) return;
   const own = ownView();
+  if (own?.unit) return void (setHeight("left", undefined), draw());
   if (own?.usual) return own.usual();
   if (own?.zoomed) {
     range = undefined;
@@ -2279,7 +2355,7 @@ for (const [side, ids] of [["left", ["y0", "y1"]], ["right", ["r0", "r1"]]] as c
       const [a, b] = ids.map((k, i) => (input(k).value === "" ? now[i] : Number(input(k).value)));
       if (ids.every((k) => input(k).value === "")) setHeight(side, undefined);
       // a logarithmic axis has no place for zero
-      else if (a !== b && !(on("log") && Math.min(a, b) <= 0)) setHeight(side, [Math.min(a, b), Math.max(a, b)]);
+      else if (a !== b && !((ownView()?.yLog ?? on("log")) && Math.min(a, b) <= 0)) setHeight(side, [Math.min(a, b), Math.max(a, b)]);
       draw();
     });
   }
@@ -2415,6 +2491,12 @@ const bars = createBars($("cells"), {
   },
 });
 for (const id of BAR_CONTROLS) $(id).addEventListener("change", update);
+for (const id of PLANE_CONTROLS) $(id).addEventListener(id === "plane-low" ? "input" : "change", () => {
+  unsaved = true;
+  // the names of peaks and the list of them go by the lowest line
+  if (id === "plane-low") measure.render();
+  draw();
+});
 /** Begin a chart whose numbers are typed. */
 for (const id of ["to-bars", "add-bars"]) {
   $(id).addEventListener("click", () => {
@@ -2465,7 +2547,8 @@ for (const [id, by] of [["taller", 1.5], ["shorter", 1 / 1.5]] as const) {
   });
 }
 $("example").addEventListener("click", () => {
-  add([...example(), ...exampleDecay(), ...exampleInfrared(), ...exampleNmr(), ...exampleXrd(), ...exampleXrays()]);
+  mapped = new Set();
+  add([...example(), ...exampleDecay(), ...exampleInfrared(), ...exampleNmr(), ...exampleNmr2d(), ...exampleXrd(), ...exampleXrays()]);
   micrographs.add(exampleMicrographs());
   input("strip").checked = true;
   update();

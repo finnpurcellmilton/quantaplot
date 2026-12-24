@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Quantaplot: spectra, micrographs and chemical equations for papers</title>
-    <meta name="description" content="Drop in absorption, emission, infrared, CD, NMR, X-ray diffraction or decay files, or electron micrographs. Measure peaks, band gaps, quantum yields, crystallite and particle sizes and lattice spacings, and take the figure, caption and methods text to Word. Write chemical equations and draw reaction schemes. Runs in your browser; your files stay on your computer." />
+    <meta name="description" content="Drop in absorption, emission, infrared, CD, NMR (also 2D and DOSY), X-ray diffraction or decay files, or electron micrographs. Measure peaks, band gaps, quantum yields, crystallite and particle sizes and lattice spacings, and take the figure, caption and methods text to Word. Write chemical equations and draw reaction schemes. Runs in your browser; your files stay on your computer." />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
@@ -56,7 +56,7 @@
         <div id="empty">
           <h2>Drop spectra or micrographs here</h2>
           <p>Absorption, emission, infrared, CD, Raman, EDX or decays. Cary, JASCO, PerkinElmer, Shimadzu, Bruker, Thermo and Renishaw files, Origin projects, Excel workbooks, JCAMP-DX, or any text with columns of numbers. You can also copy cells in a spreadsheet and paste them here.</p>
-          <p>NMR: drop the whole folder of a Bruker, Varian or Agilent experiment, or a JEOL (.jdf) or JCAMP-DX file.</p>
+          <p>NMR: drop the whole folder of a Bruker, Varian or Agilent experiment, or a JEOL (.jdf) or JCAMP-DX file. COSY, HSQC, HMBC and DOSY open too.</p>
           <p>X-ray diffraction patterns from Bruker (.raw, .uxd, .brml), PANalytical (.xrdml) and Rigaku (.ras), and crystal structures (.cif).</p>
           <p>TEM and SEM pictures from Gatan (.dm3, .dm4), TIA (.ser), MRC or TIFF files, with their scale.</p>
           <div class="row">
@@ -78,6 +78,7 @@
         <p id="hint" hidden>Drag across the figure to zoom. Double-click to see everything.</p>
         <p id="note" role="status" aria-live="polite" hidden></p>
         <details id="nmr-steps" class="card" hidden><summary>From signal to spectrum</summary></details>
+        <details id="plane-steps" class="card" hidden><summary>From signals to the map</summary></details>
         <details id="prepare" class="card" hidden><summary>Prepare the data</summary></details>
         <details id="cells" class="card" open hidden><summary>The numbers</summary></details>
         <section id="measure" class="measure" aria-label="Measure" hidden></section>
@@ -123,6 +124,14 @@
         <label class="check one" hidden><input type="checkbox" id="bars-dots" checked /> Show each measurement</label>
         <label class="check one" hidden><input type="checkbox" id="bars-values" /> Write the values</label>
         <label class="check one" hidden><input type="checkbox" id="bars-each" /> A colour for each bar</label>
+        <fieldset id="f-plane" class="one" hidden>
+          <legend>Map</legend>
+          <label>Lowest contour <input type="range" id="plane-low" min="-12" max="20" step="1" value="0" /></label>
+          <label class="check" id="l-plane-down"><input type="checkbox" id="plane-down" checked /> Show negative peaks</label>
+          <label class="check" id="l-plane-diagonal"><input type="checkbox" id="plane-diagonal" checked /> Show the diagonal</label>
+          <label>Along the top <select id="plane-over"><option value="auto">To suit it</option></select></label>
+          <label>On the left <select id="plane-beside"><option value="auto">To suit it</option></select></label>
+        </fieldset>
         <div class="pair one" id="l-range">
           <label>From <input type="number" id="x0" step="any" /></label>
           <label>To <input type="number" id="x1" step="any" /></label>

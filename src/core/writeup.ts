@@ -1,6 +1,7 @@
 import { list } from "./labels";
 import { nucleusText } from "./nmr";
 import { referenced } from "./nmrsignals";
+import { planeRecorded, planeTreated } from "./planetext";
 import { SOLVENT } from "./shifts";
 import { hostsOf } from "./panels";
 import { partsOf, type Plate } from "./plate";
@@ -17,7 +18,7 @@ import type { Sentence, Written } from "./working";
  * Anything else is left as a gap in square brackets for the author to fill in.
  */
 
-type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded" | "radiation" | "calculated" | "fixed" | "nmr"> & Pick<Preparable, "prep" | "averaged">;
+type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded" | "radiation" | "calculated" | "fixed" | "nmr" | "plane" | "dosy"> & Pick<Preparable, "prep" | "averaged">;
 
 /** What the figure, or one panel of it, shows and how it was treated. */
 export interface Shown {
@@ -322,7 +323,7 @@ function recording(traces: Trace[]): Sentence[] {
   const out: Sentence[] = [];
   if (traces.some((t) => t.recorded?.simulated)) out.push({ text: `${traces.every((t) => t.recorded?.simulated) ? "The data are" : "Some of the data are"} simulated examples that come with Quantaplot.` });
   const all = traces.filter((t) => !t.recorded?.simulated);
-  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "name" && t.kind !== "edx" && t.kind !== "xrd" && !t.nmr);
+  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "name" && t.kind !== "edx" && t.kind !== "xrd" && t.kind !== "nmr");
   const runs: { what: string[]; name?: string; instrument: string; rest: string }[] = [];
   for (const g of GROUPS) {
     const mine = real.filter((t) => g.kinds.includes(t.kind));
@@ -361,7 +362,7 @@ function recording(traces: Trace[]): Sentence[] {
     out.push({ text: `Energy-dispersive X-ray (EDX) spectra were recorded on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument and detector]"} at ${volts.join(" or ")}.` });
   }
   out.push(...powders(all.filter((t) => t.kind === "xrd" && !t.calculated)));
-  out.push(...resonance(all.filter((t) => t.nmr)));
+  out.push(...resonance(all.filter((t) => t.nmr)), ...planeRecorded(all.filter((t) => t.plane || t.dosy), GAPS.medium));
   if (real.length) out.push({ text: `Samples were measured in ${GAPS.medium} at [temperature], in cells with a path length of [path length].` });
   return [...out, ...infrared(all.filter(isInfrared))];
 }
@@ -413,7 +414,7 @@ function treatments(shown: Shown[]): Sentence[] {
 /** `used` holds every trace behind the figure and the measurements, and `pictures` says how micrographs were taken. */
 export function methods(shown: Shown | Shown[], used: Trace[], measured: Written[], version: string, pictures: Sentence[] = []): Methods {
   const treatment = treatments([shown].flat());
-  const shifts = resolved(used);
+  const shifts = [...resolved(used), ...planeTreated(used.filter((t) => t.plane || t.dosy))];
   const how: Sentence[] = [];
   for (const m of measured.flatMap((w) => w.method)) if (![...how, ...shifts].some((h) => h.text === m.text)) how.push(m);
 

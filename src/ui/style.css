@@ -220,7 +220,8 @@ dialog .end { justify-content: flex-end; }
 .stage { display: flex; flex-direction: column; align-items: center; gap: .8rem; padding: 1.5rem; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem 1.4rem; }
 .bar:not(:has(> :not([hidden]))) { display: none; }
-#tabs button { min-width: 6.4rem; }
+#tabs { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+#tabs button { min-width: 6.4rem; margin-top: -1px; }
 #steps { display: flex; order: 2; }
 #steps button { padding: .4rem .5rem; white-space: nowrap; }
 #panels { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
@@ -306,22 +307,29 @@ td { text-align: right; border-top: 1px solid var(--edge); white-space: nowrap; 
 .slide { display: flex; align-items: center; gap: .5rem; margin-top: .2rem; }
 .slide input[type="range"] { flex: 1; min-width: 0; margin: 0; padding: 0; accent-color: var(--accent); }
 .slide input[type="number"] { width: 5.2rem; margin: 0; padding: .2rem .4rem; }
-#nmr-steps .fields > label.wide { flex: 1 1 20rem; }
-#nmr-steps .fields > label:has(> input[type="number"]) { flex-basis: 11rem; }
+:is(#nmr-steps, #plane-steps) .fields > label.wide { flex: 1 1 20rem; }
+#plane-steps label.all { display: block; width: 100%; }
+#plane-steps textarea { width: 100%; }
+:is(#nmr-steps, #plane-steps) .fields > label:has(> input[type="number"]) { flex-basis: 11rem; }
 .row.place { gap: .4rem; font-size: .95rem; }
 .row.place input { display: inline-block; width: 6rem; margin: 0; padding: .25rem .5rem; }
-#nmr-steps legend { float: left; font-weight: 650; font-size: .95rem; color: var(--ink); }
-#nmr-steps fieldset { padding-top: .8rem; border-top: 1px solid var(--edge); justify-items: start; }
-#nmr-steps fieldset > div { width: 100%; }
+:is(#nmr-steps, #plane-steps) legend { float: left; font-weight: 650; font-size: .95rem; color: var(--ink); }
+:is(#nmr-steps, #plane-steps) fieldset { padding-top: .8rem; border-top: 1px solid var(--edge); justify-items: start; }
+:is(#nmr-steps, #plane-steps) fieldset > div { width: 100%; }
 #l-tall button { flex: 1 1 auto; padding-inline: .5rem; font-size: .9rem; white-space: nowrap; }
 .hint-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
 .hint-row button { padding: .2rem .7rem; }
-#nmr-signals :is(th, td) { padding-right: .7rem; }
+#nmr-signals :is(th, td), #cross-peaks :is(th, td), #diffusion :is(th, td), #molecules-found :is(th, td) { padding-right: .7rem; }
+#cross-peaks .short, #molecules-found .short { width: 9.5rem; margin: 0; padding: .2rem .45rem; font-size: .92rem; }
+#cross-peaks tr.off td { color: var(--soft); }
+.scroll:has(> #cross-peaks) { max-height: 26rem; overflow: auto; }
+#cross-peaks thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+#f-plane input[type="range"] { width: 100%; padding: 0; accent-color: var(--accent); }
 #nmr-signals .short { width: 5.4rem; margin: 0; padding: .2rem .45rem; font-size: .92rem; }
 #nmr-signals td:nth-last-child(3) .short { width: 9.5rem; }
 #nmr-signals tr.off td { color: var(--soft); }
 #nmr-signals tr.off .short { opacity: .6; }
-#nmr-text { max-width: 52rem; line-height: 1.6; overflow-wrap: anywhere; }
+:is(#nmr-text, #cross-text) { max-width: 52rem; line-height: 1.6; overflow-wrap: anywhere; }
 .printing { position: fixed; right: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
 .card .inline { display: flex; align-items: center; gap: .4rem; font-size: .92rem; }
 .card .inline input { display: inline-block; width: 16rem; margin: 0; font-size: .92rem; }
@@ -402,7 +410,7 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
   .arrow { grid-template-columns: minmax(0, 1fr); }
   .sketch { height: 32rem; }
   #empty { margin-top: 0; padding: 2rem 1rem; }
-  #tabs, .tools { flex-wrap: wrap; }
+  .tools { flex-wrap: wrap; }
   #tabs button { min-width: 0; padding-inline: .6rem; }
   .choice { grid-template-columns: minmax(0, 1fr); height: auto; }
   .places select { flex: none; height: 9rem; }

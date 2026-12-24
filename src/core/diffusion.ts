@@ -1,0 +1,137 @@
+import { areasOf, factorsOf, fitDecay, gammaOf, massFor, radiusOf, timeOf, VISCOSITY, viscosityOf, type Decay, type Dosy, type DosySignal, type Rows, type Species } from "./dosy";
+import { nucleusText } from "./nmr";
+import { SOLVENT } from "./shifts";
+import { CITE, type Source } from "./sources";
+import type { Report } from "./working";
+
+/* From the decay of a signal to a coefficient of diffusion, a size and a molar mass, with the working. */
+
+/** What was typed or known about the sample. */
+export interface Conditions {
+  /** In kelvin. */
+  temperature?: number;
+  /** In Pa s. */
+  viscosity?: number;
+  /** Was the viscosity worked out from the solvent, and not typed? */
+  known?: boolean;
+}
+
+const minus = (s: string) => s.replace(/-(?=\d)/g, "\u2212");
+
+/** The viscosity that was typed, in mPa s, or that of the solvent at this temperature. */
+export function conditionsOf(d: Dosy, typed: { temperature: string; viscosity: string }): Conditions {
+  const n = (v: string) => (v.trim() !== "" && Number(v) > 0 ? Number(v) : undefined);
+  const temperature = n(typed.temperature) ?? d.temperature;
+  const own = n(typed.viscosity);
+  if (own !== undefined) return { temperature, viscosity: own / 1000 };
+  const viscosity = temperature === undefined ? undefined : viscosityOf(d.solvent, temperature);
+  return { temperature, viscosity, ...(viscosity !== undefined && { known: true }) };
+}
+
+/** A coefficient with its uncertainty, in powers of ten: "(8.21 ± 0.04) × 10^{−10}". */
+export function coefficientText(D: number, error?: number): string {
+  const power = Math.floor(Math.log10(D));
+  const [v, e] = [D / 10 ** power, (error ?? 0) / 10 ** power];
+  if (!(e > 0)) return `${v.toFixed(2)} \u00d7 10^{${minus(String(power))}}`;
+  // two digits of an uncertainty that begins with 1, and one of others
+  const digits = Math.min(4, Math.max(0, -Math.floor(Math.log10(e)) + (e / 10 ** Math.floor(Math.log10(e)) < 1.95 ? 1 : 0)));
+  return `(${v.toFixed(digits)} \u00b1 ${e.toFixed(digits)}) \u00d7 10^{${minus(String(power))}}`;
+}
+
+/** A coefficient without the power, for tables and keys that say 10^{−10} m^{2}/s. */
+export const inTens = (v: number): string => (v * 1e10).toFixed(v * 1e10 >= 100 ? 0 : v * 1e10 >= 10 ? 1 : 2);
+/** The same with its uncertainty, which is never given as nothing at all. */
+export function withError(D: number, error: number): string {
+  const [v, e] = [D * 1e10, error * 1e10];
+  const digits = e >= 9.5 ? 0 : e >= 0.95 ? 1 : 2;
+  return `${v.toFixed(digits)} \u00b1 ${Math.max(e, 0.01).toFixed(digits)}`;
+}
+
+export interface Size {
+  /** The diameter of a ball that moves as fast, in nm. */
+  diameter?: number;
+  /** In g/mol, for small molecules in one of the solvents that are known. */
+  mass?: number;
+}
+
+export function sizeOf(D: number, d: Dosy, c: Conditions): Size {
+  if (!c.temperature || !c.viscosity) return {};
+  const diameter = 2 * radiusOf(D, c.temperature, c.viscosity) * 1e9;
+  const solvent = d.solvent === undefined ? undefined : VISCOSITY[d.solvent];
+  const mass = solvent && c.known ? massFor(D, c.temperature, c.viscosity, solvent.mass) : undefined;
+  // the estimate was tested with molecules up to about 1500 g/mol
+  return { diameter, ...(mass !== undefined && mass < 2000 && mass > 15 && { mass }) };
+}
+
+/** Fit a signal again, with one or two kinds of molecules in it. */
+export function decayOf(d: Dosy, r: Rows, from: number, to: number, count: 1 | 2): { areas: number[]; decay: Decay | null } {
+  const areas = areasOf(r, from, to);
+  return { areas, decay: fitDecay(factorsOf(d).slice(0, areas.length), areas, count) };
+}
+
+/** How much of a signal moves slowly, such as ligands that are bound to a particle, with its uncertainty from the scatter. */
+export const slowShare = (s: Species[]): number | undefined => (s.length === 2 ? s[1].height / (s[0].height + s[1].height) : undefined);
+
+const ms = (s: number) => `${Number((s * 1e3).toPrecision(4))} ms`;
+
+export function diffusionReport(d: Dosy, s: Pick<DosySignal, "at" | "from" | "to">, fit: { areas: number[]; decay: Decay }, c: Conditions): Report {
+  const { decay, areas } = fit;
+  const H = d.nucleus === "1H";
+  const at = `${minus(s.at.toFixed(H ? 2 : 1))} ppm`;
+  const g = d.gradients.slice(0, areas.length).map((v) => Math.abs(v) * (d.how.strength ?? 1));
+  const time = timeOf(d);
+  const b = factorsOf(d);
+  const [weak, strong] = [Math.min(...b), Math.max(...b)];
+  const two = decay.species.length === 2;
+  const share = slowShare(decay.species);
+  const results: Report["results"] = [];
+  const steps: string[] = [];
+  const names = two ? ["Fast molecules", "Slow molecules"] : [""];
+  decay.species.forEach((q, i) => {
+    const size = sizeOf(q.D, d, c);
+    const of = names[i] && `${names[i]}: `;
+    results.push({ name: `${of}D`.replace(/: D$/, ", D"), value: `${coefficientText(q.D, q.error)} m^{2}/s` });
+    if (size.diameter !== undefined) results.push({ name: names[i] ? `${names[i]}, diameter` : "Diameter", value: `${size.diameter.toPrecision(3)} nm`, note: "of a ball that moves as fast" });
+    if (size.mass !== undefined && !two) results.push({ name: "Molar mass", value: `about ${Number(size.mass.toPrecision(2))} g/mol`, note: "an estimate for small molecules" });
+  });
+  if (share !== undefined) results.push({ name: "Share of the slow ones", value: `${(100 * share).toFixed(0)}%`, note: "of the area at " + at });
+
+  steps.push(
+    `The signal at ${at} was integrated from ${minus(s.to.toFixed(H ? 2 : 1))} to ${minus(s.from.toFixed(H ? 2 : 1))} ppm in each of the ${areas.length} spectra.`,
+    `\u0394\u2032 = ${d.way === "single" ? (d.shape === "sine" ? "\u0394 \u2212 \u03b4/4" : "\u0394 \u2212 \u03b4/3") : d.shape === "sine" ? "\u0394 \u2212 5\u03b4/16 \u2212 \u03c4/2" : "\u0394 \u2212 \u03b4/3 \u2212 \u03c4/2"} = ${(time * 1e3).toFixed(2)} ms, with \u0394 = ${ms(d.wait)}, \u03b4 = ${ms(d.pulse)}${d.way === "bipolar" ? ` (both pulses of a pair) and \u03c4 = ${ms(d.gap)} between them` : ""}${d.lean ? `, and corrected for pulses that differ by a factor of ${d.lean}` : ""}.`,
+    `B = (\u03b3g\u03b4)^{2}\u0394\u2032, with \u03b3 = ${(gammaOf(d.nucleus) / 1e8).toFixed(4)} \u00d7 10^{8} rad s^{\u22121} T^{\u22121} for ${nucleusText(d.nucleus)} and g from ${(100 * Math.min(...g)).toFixed(1)} to ${(100 * Math.max(...g)).toFixed(1)} G/cm, goes from ${(weak / 1e9).toPrecision(3)} to ${(strong / 1e9).toPrecision(3)} \u00d7 10^{9} s/m^{2}.`,
+    two ? `I = I_{1} exp(\u2212D_{1}B) + I_{2} exp(\u2212D_{2}B) was fitted to the areas by least squares.` : `I = I_{0} exp(\u2212DB) was fitted to the areas by least squares. They scatter by ${(100 * decay.scatter).toPrecision(2)}% of I_{0} around the curve.`,
+  );
+  if (c.temperature && c.viscosity) {
+    const D = decay.species[decay.species.length - 1].D;
+    steps.push(
+      `Viscosity: ${(1000 * c.viscosity).toPrecision(3)} mPa s at ${c.temperature.toFixed(1)} K${c.known && d.solvent ? `, that of pure ${SOLVENT[d.solvent]?.text ?? d.solvent}` : ""}.`,
+      `Diameter: d = k_{B}T/(3\u03c0\u03b7D) = 1.3807 \u00d7 10^{\u221223} \u00d7 ${c.temperature.toFixed(1)}/(3\u03c0 \u00d7 ${(1000 * c.viscosity).toPrecision(3)} \u00d7 10^{\u22123} \u00d7 ${(D * 1e10).toPrecision(3)} \u00d7 10^{\u221210}) m = ${(2 * radiusOf(D, c.temperature, c.viscosity) * 1e9).toPrecision(3)} nm${two ? " for the slow ones" : ""}.`,
+    );
+  }
+  const slowest = decay.species[decay.species.length - 1].D;
+  const left = Math.exp(-slowest * (strong - weak));
+  const sources: Source[] = [CITE.stejskal, CITE.sinnaeve, ...(results.some((q) => q.name === "Molar mass") || c.known ? [CITE.evans] : [])];
+  const cautions = [
+    ...(left > 0.7 ? [`Even with the strongest gradient, ${(100 * left).toFixed(0)}% of the ${two ? "slow part" : "signal"} is left, so D is less certain than the fit says. Use stronger or longer gradients, or a longer \u0394.`] : []),
+    ...(!two && decay.scatter > 0.02 ? ["The points scatter widely around the curve. The signal can be weak, or two kinds of molecules can have a signal at this shift."] : []),
+    ...(two && decay.species.some((q) => q.error > 0.25 * q.D) ? ["The two kinds of molecules can hardly be told apart in these data. One kind may do as well."] : []),
+    ...(two ? ["The shares hold if both kinds relax equally fast. Bound molecules often relax faster, and then their share is too low."] : []),
+    ...(d.guessed ? ["The file doesn\u2019t say how strong the gradients of the probe are, so a usual value was taken. Measure a substance with a known D to calibrate them."] : !d.how.strength ? ["D is as good as the calibration of the gradients. A substance with a known D shows how good that is."] : []),
+    "Convection in the tube makes D too high. Measure again with another \u0394: without convection, D stays the same.",
+  ];
+  const own = decay.species.map((q) => `${coefficientText(q.D, q.error)} m^{2}/s`);
+  return {
+    results,
+    steps,
+    cautions,
+    sources,
+    written: {
+      result: two ? `The signal at ${at} decays with D = ${own[0]} and ${own[1]}, and ${(100 * share!).toFixed(0)}% of it belongs to the slower molecules.` : `The signal at ${at} decays with D = ${own[0]}${results[1]?.name === "Diameter" ? `, which corresponds to a hydrodynamic diameter of ${results[1].value}` : ""}.`,
+      method: [
+        { text: `Diffusion coefficients D were fitted to the areas of the signals with I = I_{0} exp(\u2212D(\u03b3g\u03b4)^{2}\u0394\u2032)${two ? ", as the sum of two such decays where two species share a signal" : ""}.`, cites: [CITE.stejskal, CITE.sinnaeve] },
+        ...(c.temperature && c.viscosity ? [{ text: `Hydrodynamic diameters follow from the Stokes\u2013Einstein equation with a viscosity of ${(1000 * c.viscosity).toPrecision(3)} mPa s at ${c.temperature.toFixed(1)} K.`, ...(c.known && { cites: [CITE.evans] }) }] : []),
+      ],
+    },
+  };
+}

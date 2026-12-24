@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.17.0 (24 December 2026)
+
+Two-dimensional NMR and diffusion.
+
+- Opens COSY, TOCSY, NOESY, ROESY, HSQC, HMQC and HMBC experiments from Bruker, Varian and Agilent, and JEOL spectrometers, and as JCAMP-DX. Both phases are found automatically, or the finished spectrum in the file is used.
+- The proton and carbon spectra that belong to a map are drawn along its edges, and a map that is off beside them can be lined up.
+- Two maps over each other, each with its colour. CH₂ groups have their own colour in edited HSQC spectra.
+- A table of all peaks, a line for a paper, and names beside peaks on the figure.
+- DOSY experiments from Bruker spectrometers: a coefficient for each signal, which signals belong to one molecule, its size, and an estimate of its molar mass. Two coefficients for a signal of free and bound ligand, a calibration with a known substance, and a plot of the decays.
+- **Corrected: signals of real JEOL files (`.jdf`) came out mirrored in 0.16.0.** If you opened any with that version, please open them again.
+- Corrected: near 1.4 ppm in CDCl₃, the middle line of a triplet could be taken for water, and was then cut off at the top of the figure.
+- In a figure with several panels, choosing another kind of traces shows them at once. Before, you had to tick them first.
+- With many kinds of data open, the row of tabs no longer runs over the list of traces.
+
 ## 0.16.0 (24 December 2026)
 
 NMR spectra, from the recorded signal to the list in a paper.

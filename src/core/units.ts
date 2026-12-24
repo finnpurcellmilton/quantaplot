@@ -38,7 +38,11 @@ export function isInfrared(s: Pick<Spectrum, "x" | "xUnit" | "kind">): boolean {
 }
 
 /** The group a trace is plotted with. Infrared shares its units with UV-visible spectra but not its axis. */
-export const groupOf = (s: Pick<Spectrum, "x" | "xUnit" | "kind"> & { nmr?: { nucleus: string } }): string => (isInfrared(s) ? "infrared" : s.xUnit === "ppm" ? `nmr ${s.nmr?.nucleus ?? "1H"}` : family(s.xUnit));
+export const groupOf = (s: Pick<Spectrum, "x" | "xUnit" | "kind"> & { nmr?: { nucleus: string }; plane?: { nuclei: [string, string] }; dosy?: { nucleus: string } }): string => {
+  if (s.plane) return `2d ${s.plane.nuclei.join(" ")}`;
+  if (s.dosy) return `dosy ${s.dosy.nucleus}`;
+  return isInfrared(s) ? "infrared" : s.xUnit === "ppm" ? `nmr ${s.nmr?.nucleus ?? "1H"}` : family(s.xUnit);
+};
 
 /** NMR spectra of different nuclei have nothing in common on their axes, so each nucleus is a group of its own. */
 export const isNmr = (group: string): boolean => group.startsWith("nmr ");

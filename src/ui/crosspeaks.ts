@@ -1,0 +1,215 @@
+import { inOrder, nearness, pairsOf, pairsReport, pairsText, pairText, shiftText, type PairRow, type PlaneTrace } from "../core/crosspeaks";
+import { nucleusText } from "../core/nmr";
+import { sameNucleus, tellsGroups } from "../core/plane";
+import type { PlaneSpot } from "../core/planedraw";
+import type { Trace } from "../core/trace";
+import { toClipboard } from "./clipboard";
+import { choice, copyable, el, rich, table } from "./dom";
+import { afterLeaving } from "./leaving";
+import { taken, type Parts, type ToolPanel } from "./panel";
+
+export interface CrossTool extends ToolPanel {
+  /** The names of peaks on the figure. */
+  spots(): PlaneSpot[];
+  /** A place on the map was clicked. */
+  pointed(x: number, y: number): void;
+}
+
+/** A peak that the user named or left out, with its place before the spectrum was moved. */
+interface Marked {
+  id: number;
+  x: number;
+  y: number;
+  /** Its name is on the figure. */
+  on?: boolean;
+  text?: string;
+  /** Left out of the report. Where this isn't said, only the peak of the solvent is. */
+  skip?: boolean;
+}
+
+/** A share as a number of percent with two digits. */
+const percentOf = (v: number) => String(Number((100 * v).toPrecision(2)));
+
+/** More rows than this are mostly noise, and nobody reads them. */
+const MOST = 150;
+
+/** The list of peaks of a two-dimensional spectrum. */
+export function crossTool(p: Parts): CrossTool {
+  const { host, form, answer, field, check, pick, options, say, show, again } = p;
+  const start = () => ({
+    trace: undefined as number | undefined,
+    marked: [] as Marked[],
+    /** Of equal nuclei: only pairs that are there on both sides of the diagonal. */
+    both: true,
+    order: "shift" as "shift" | "height",
+  });
+  let set = start();
+
+  const maps = () => host.traces().filter((t): t is Trace & PlaneTrace => t.plane !== undefined);
+  const current = () => pick(set.trace, maps()) as Trace & PlaneTrace;
+  const all = (t: Trace & PlaneTrace): PairRow[] => pairsOf(t, host.least(t)).filter((r) => !set.both || r.both !== false).slice(0, MOST);
+  /** The peak that a mark belongs to: the nearest one, as two can be close to each other. */
+  function peakOf(t: PlaneTrace, rows: PairRow[], m: Marked): PairRow | undefined {
+    const { nuclei, how } = t.plane;
+    const far = (r: PairRow) => Math.max(Math.abs(m.x + how.moved[0] - r.x) / nearness(nuclei[0]), Math.abs(m.y + how.moved[1] - r.y) / nearness(nuclei[1]));
+    const best = rows.reduce<PairRow | undefined>((a, b) => (a && far(a) <= far(b) ? a : b), undefined);
+    return best && far(best) < 1 ? best : undefined;
+  }
+  /** Every peak with its mark, worked out once for each list of them. */
+  let paired: { marks: Marked[]; id: number; key: string; of: Map<string, Marked> } | undefined;
+  const placeKey = (r: PairRow) => `${r.x} ${r.y}`;
+  function markOf(t: Trace & PlaneTrace, r: PairRow): Marked | undefined {
+    const key = `${host.least(t)} ${set.both} ${JSON.stringify(t.plane.how)}`;
+    if (paired?.marks !== set.marked || paired.id !== t.id || paired.key !== key) {
+      const mine = set.marked.filter((m) => m.id === t.id);
+      const rows = mine.length ? all(t) : [];
+      paired = { marks: set.marked, id: t.id, key, of: new Map(mine.flatMap((m) => { const q = peakOf(t, rows, m); return q ? [[placeKey(q), m]] : []; })) };
+    }
+    return paired.of.get(placeKey(r));
+  }
+  function mark(t: Trace & PlaneTrace, r: PairRow, to: Partial<Marked>): void {
+    const had = markOf(t, r);
+    const { moved } = t.plane.how;
+    const now = { ...(had ?? { id: t.id, x: r.x - moved[0], y: r.y - moved[1] }), ...to };
+    set.marked = [...set.marked.filter((m) => m !== had), ...(now.on || now.text || now.skip !== undefined ? [now] : [])];
+  }
+  const skipped = (r: PairRow, m?: Marked) => m?.skip ?? r.solvent === true;
+  /** The peaks that are reported. */
+  const listed = (t: Trace & PlaneTrace) => inOrder(all(t).filter((r) => !skipped(r, markOf(t, r))), sameNucleus(t.plane));
+  const later = (work: () => void) => afterLeaving(answer, work);
+
+  function makeForm(): void {
+    if (!maps().length) return;
+    const t = current();
+    form.append(
+      field("Spectrum", choice(options(maps()), String(t.id), "Spectrum", (v) => {
+        set.trace = Number(v);
+        again();
+      })),
+      field("Order", choice([["shift", "By their shifts"], ["height", "Highest first"]], set.order, "Order of the list", (v) => {
+        set.order = v as typeof set.order;
+        p.rebuild();
+      })),
+    );
+    if (sameNucleus(t.plane)) form.append(check("Only pairs on both sides of the diagonal", set.both, (on) => {
+      set.both = on;
+      again();
+    }));
+  }
+
+  function result(): void {
+    if (!maps().length) return say("This needs a two-dimensional spectrum.");
+    const t = current();
+    const { nuclei } = t.plane;
+    const same = sameNucleus(t.plane);
+    const found = all(t);
+    if (!found.length) return say(same && set.both ? "No pair of peaks was found on both sides of the diagonal above the lowest contour. Lower that in the settings of the figure, or untick the box above." : "No peak was found above the lowest contour. Lower that in the settings of the figure.");
+    const edited = tellsGroups(t.plane);
+    const rows = set.order === "height" ? found : inOrder(found, same);
+    const box = (which: PairRow[], label: string, key: string, get: (m: Marked | undefined, r: PairRow) => boolean, to: (on: boolean) => Partial<Marked>) => {
+      const b = el("input", { type: "checkbox", checked: which.length > 0 && which.every((r) => get(markOf(t, r), r)) });
+      b.setAttribute("aria-label", label);
+      b.dataset.key = key;
+      b.onchange = () => {
+        for (const r of which) mark(t, r, to(b.checked));
+        later(again);
+      };
+      return b;
+    };
+    const body = rows.map((r) => {
+      const where = pairText(r, nuclei);
+      const key = `${r.x.toFixed(3)} ${r.y.toFixed(2)}`;
+      const m = markOf(t, r);
+      const name = el("input", { type: "text", value: m?.text ?? "", className: "short", autocomplete: "off" });
+      name.setAttribute("aria-label", `Name of the peak at ${where}`);
+      name.dataset.key = `name ${key}`;
+      if (r.solvent) name.placeholder = "Solvent";
+      name.onchange = () => {
+        // whoever types a name wants to see it on the figure
+        mark(t, r, { text: name.value.trim() || undefined, ...(name.value.trim() && { on: true }) });
+        later(again);
+      };
+      return el(
+        "tr", { className: skipped(r, m) ? "off" : "" },
+        el("td", {}, shiftText(r.x, nuclei[0])), el("td", {}, shiftText(r.y, nuclei[1])),
+        ...(edited ? [el("td", {}, rich(r.group ?? ""))] : []),
+        el("td", {}, `${percentOf(Math.abs(r.share))}${!edited && r.share < 0 ? " (down)" : ""}`),
+        el("td", {}, name),
+        el("td", {}, box([r], `Name the peak at ${where} on the figure`, `on ${key}`, (q) => q?.on === true, (on) => ({ on: on || undefined }))),
+        el("td", {}, box([r], `Report the peak at ${where}`, `use ${key}`, (q) => !skipped(r, q), (on) => ({ skip: on === !r.solvent ? undefined : !on }))),
+      );
+    });
+    const reported = listed(t);
+    const everyone = el("label", { className: "check" }, box(reported, "Name every peak on the figure", "every", (q) => q?.on === true, (on) => ({ on: on || undefined })), " On the figure");
+    say(`${rows.length} ${same ? "pairs" : "peaks"} above the lowest contour${rows.length === MOST ? ", the strongest ones" : ""}. ${host.tool() === "cross" ? "Click a peak on the map to name it on the figure." : ""}${rows.some((r) => r.solvent && skipped(r, markOf(t, r))) ? " That of the solvent isn\u2019t reported unless you tick it." : ""}`);
+    const [a, b] = nuclei.map(nucleusText);
+    answer.append(table([same ? `${a}, ppm` : `${a}, ppm`, same ? `with ${b}, ppm` : `${b}, ppm`, ...(edited ? ["Group"] : []), "Height, %", "Name", everyone, "Report"], body, "cross-peaks"));
+    const nameOf = (r: PairRow) => markOf(t, r)?.text ?? "";
+    const plain = reported.map((r) => [shiftText(r.x, nuclei[0]), shiftText(r.y, nuclei[1]), ...(edited ? [r.group ?? ""] : []), percentOf(r.share), nameOf(r)]);
+    answer.append(copyable([`${a}, ppm`, `${b}, ppm`, ...(edited ? ["Group"] : []), "Height, %", "Name"], plain, "cross-copy")[1]);
+    const line = el("p", { id: "cross-text" }, rich(pairsText(t, reported, nameOf)));
+    const copied = el("span", { className: "small" });
+    copied.setAttribute("role", "status");
+    const copy = el("button", { type: "button", id: "copy-cross", onclick: async () => {
+      try {
+        await toClipboard(line.outerHTML, line.textContent!);
+        copied.textContent = "Copied. Paste it into Word.";
+      } catch (e) {
+        copied.textContent = `That didn't work: ${(e as Error).message}`;
+      }
+    } }, "Copy for a paper");
+    answer.append(el("h3", {}, "For a paper"), line, el("div", { className: "row" }, copy, copied));
+    const report = () => {
+      const now = listed(t);
+      return now.length ? pairsReport(t, now, nameOf) : null;
+    };
+    const r = report();
+    if (r) show(`${t.name}, ${same ? "pairs" : "cross peaks"}`, r, { key: `cross ${t.id}`, traces: [t], again: report });
+  }
+
+  return {
+    form: makeForm,
+    result,
+    view: () => null,
+    dragFits: () => false,
+    dragged: () => {},
+    reset: () => void (set = start()),
+    state: (of) => (of ? { ...set, trace: of[0].id } : set),
+    load(saved) {
+      set = taken(start(), saved);
+      const isRow = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+      set.marked = (set.marked as unknown[]).filter(isRow).flatMap((m): Marked[] => ([m.id, m.x, m.y].every(Number.isFinite) ? [{ id: m.id as number, x: m.x as number, y: m.y as number, ...(m.on === true && { on: true }), ...(typeof m.text === "string" && m.text && { text: m.text }), ...(typeof m.skip === "boolean" && { skip: m.skip }) }] : []));
+    },
+    swap(next) {
+      const was = set;
+      set = (next as typeof set) ?? start();
+      return was;
+    },
+    spots() {
+      if (!set.marked.some((m) => m.on)) return [];
+      return maps().filter((t) => t.visible).flatMap((t) => {
+        const mine = set.marked.filter((m) => m.id === t.id && m.on);
+        if (!mine.length) return [];
+        const rows = pairsOf(t, host.least(t));
+        const { how, nuclei } = t.plane;
+        return mine.map((m): PlaneSpot => {
+          const r = peakOf(t, rows, m) ?? { x: m.x + how.moved[0], y: m.y + how.moved[1] };
+          return { x: r.x, y: r.y, text: m.text ?? (sameNucleus(t.plane) ? pairText(r, nuclei) : `${shiftText(r.x, nuclei[0])}, ${shiftText(r.y, nuclei[1])}`) };
+        });
+      });
+    },
+    pointed(x, y) {
+      const t = maps().length ? current() : undefined;
+      if (!t) return;
+      const same = sameNucleus(t.plane);
+      const view = host.view();
+      if (!view) return;
+      // the nearest one as it looks on the figure, and not further off than a finger is wide
+      const far = (r: PairRow) => Math.min(...(same ? [[r.x, r.y], [r.y, r.x]] : [[r.x, r.y]]).map(([a, b]) => Math.hypot((a - x) / view.x, (b - y) / view.y)));
+      const best = all(t).sort((a, b) => far(a) - far(b))[0];
+      if (!best || far(best) > 0.04) return;
+      mark(t, best, { on: markOf(t, best)?.on ? undefined : true });
+      again();
+    },
+  };
+}

@@ -55,6 +55,12 @@ export function random(seed: number): () => number {
   return () => (s = (s * 48271) % 2147483647) / 2147483647;
 }
 
+/** Repeatable noise around 0 with a spread of 1. */
+export function normal(seed: number): () => number {
+  const next = random(seed);
+  return () => Math.sqrt(-2 * Math.log(next())) * Math.cos(2 * Math.PI * next());
+}
+
 /** A made-up photon-counting decay of quantum dots, with lifetimes of 6 and 24 ns, and the instrument response. */
 export function exampleDecay(): Spectrum[] {
   const step = 0.11;

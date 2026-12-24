@@ -1,7 +1,7 @@
 import { linesOf } from "./core/multiplet";
 import { develop, frequencyOf, startWith, steady, type Fid, type Nmr } from "./core/nmr";
 import type { Spectrum } from "./core/types";
-import { random } from "./example";
+import { normal } from "./example";
 
 /* Spectra of ethyl 4-aminobenzoate (benzocaine) as a spectrometer would record them, for trying the program out. */
 
@@ -40,9 +40,8 @@ const CARBONS: Group[] = [
 ];
 
 /** What the receiver gets: waves that die away, each as fast as its line is wide, with noise on top. */
-function recorded(groups: Group[], mhz: number, o: { points: number; width: number; centre: number; line: number; noise: number; phase: number; seed: number }): Fid {
-  const next = random(o.seed);
-  const normal = () => Math.sqrt(-2 * Math.log(next())) * Math.cos(2 * Math.PI * next());
+export function recorded(groups: Group[], mhz: number, o: { points: number; width: number; centre: number; line: number; noise: number; phase: number; seed: number }): Fid {
+  const loud = normal(o.seed);
   const re = new Float64Array(o.points);
   const im = new Float64Array(o.points);
   for (const g of groups) {
@@ -59,8 +58,8 @@ function recorded(groups: Group[], mhz: number, o: { points: number; width: numb
     }
   }
   for (let i = 0; i < o.points; i++) {
-    re[i] += o.noise * normal();
-    im[i] += o.noise * normal();
+    re[i] += o.noise * loud();
+    im[i] += o.noise * loud();
   }
   return { re: steady(re), im: steady(im), width: o.width, centre: o.centre, delay: 0 };
 }

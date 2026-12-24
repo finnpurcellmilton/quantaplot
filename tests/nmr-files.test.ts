@@ -8,8 +8,8 @@ import { nmrFolders } from "../src/readers/nmr";
 import { bruker, drawn, jeol, letters, loose, recorded, squeeze, varian, type Group } from "./make-nmr";
 
 /*
- * Every file here is made up. Those of Bruker are laid out like real ones, on which the reader was tried as well. The
- * others follow descriptions of their formats only.
+ * Every file here is made up. They are laid out like real ones of Bruker, Varian and JEOL, on which the reader was tried
+ * as well.
  */
 
 const ESTER: Group[] = [
@@ -76,7 +76,7 @@ describe("folders of Bruker spectrometers", () => {
     });
     expect(got.traces.map((t) => t.name)).toEqual(["Ligand (ligand 2)", "Ligand (ligand 10)", "Ligand", "other 1"]);
     expect(rest.map((f) => f.path)).toEqual(["x/notes.docx"]);
-    expect(got.left).toEqual(["flat 1: This is a two-dimensional spectrum, which can't be opened yet."]);
+    expect(got.left).toEqual(["flat 1: The settings of this spectrum are missing. Open the whole folder of the experiment, with its files acqus and acqu2s."]);
   });
 
   it("says what is missing", async () => {

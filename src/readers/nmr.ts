@@ -2,7 +2,12 @@ import { develop, plainNmr, startWith, steady, type Fid, type Made, type Nmr } f
 import { solventNamed } from "../core/shifts";
 import { ReadError, type Recorded, type Spectrum } from "../core/types";
 import type { Offer, OfferSet } from "./sets";
+import { brukerPlane, readJeolPlane, varianPlane } from "./nmr2d";
+import { BOTH, delayOf, jeolDelay, jeolFile, jeolFrequency, jeolRecorded, listIn, nucleusIn, numberIn, numbers, placeName, procpar, seconds, settingsOf, STOCK, VARIAN_NUCLEUS, type Loose, type Read } from "./nmrparts";
 import { decode } from "./text";
+
+export { isJeol } from "./nmrparts";
+export type { Loose } from "./nmrparts";
 
 /*
  * NMR spectra as spectrometers leave them. Bruker and Varian (Agilent) write a folder for each experiment, with the
@@ -10,13 +15,7 @@ import { decode } from "./text";
  * that nmrglue (https://www.nmrglue.com) and the manuals of the makers describe.
  */
 
-/** A file of a folder, by its path in there. */
-export interface Loose {
-  path: string;
-  read(): Promise<Uint8Array>;
-}
-
-const PARTS = /^(fid|ser|acqu\d?s?|procs?|proc\d?s?|1r|1i|2[ri][ri]|title|procpar|log|text|uxnmr\.(par|info)|pulseprogram|format\.temp|scon2|vtc_pid_settings|audita\.txt|auditp\.txt|precom\.output|spnam\d+|cpdprg\d*|shimvalues|specpar|outd|used_from|thumb\.png|intrng|peaks|peak\.txt|peaklist\.xml|int\.txt|integrals\.txt|parm\.txt|meta(\.ext)?)$/i;
+const PARTS = /^(fid|ser|difflist|difframp|vdlist|vclist|nuslist|fq\dlist|gpnam\d+|preemp_.*|cag_pars?|clevels|ea|assocs|acqu\d?s?|procs?|proc\d?s?|1r|1i|2[ri][ri]|title|procpar|log|text|uxnmr\.(par|info)|pulseprogram|format\.temp|scon2|vtc_pid_settings|audita\.txt|auditp\.txt|precom\.output|spnam\d+|cpdprg\d*|shimvalues|specpar|outd|used_from|thumb\.png|intrng|peaks|peak\.txt|peaklist\.xml|int\.txt|integrals\.txt|parm\.txt|meta(\.ext)?)$/i;
 /** Those without which there is nothing to read. */
 const HEART = /^(fid|ser|1r|2rr|acqus?|procs?|procpar)$/i;
 
@@ -48,67 +47,19 @@ export function nmrFolders(files: Loose[]): { folders: Folder[]; rest: Loose[] }
     if (own.some((f) => HEART.test(nameOf(f.path)))) out.push({ path, files: own });
     else rest.push(...own);
   }
-  return { folders: out, rest };
+  // whatever else a spectrometer leaves in the folder has no ending, or lies in one of its own folders
+  const loose = rest.filter((f) => {
+    const home = out.find((o) => f.path.startsWith(o.path ? `${o.path}/` : ""));
+    if (!home) return true;
+    const inside = f.path.slice(home.path ? home.path.length + 1 : 0);
+    if (!/^(lists|pdata)\//i.test(inside) && (inside.includes("/") || inside.includes("."))) return true;
+    home.files.push(f);
+    return false;
+  });
+  return { folders: out, rest: loose };
 }
 
 /* ---------- Bruker ---------- */
-
-/** Settings in the format of JCAMP-DX: `##$SW_h= 8223.7`, `##$NUC1= <1H>` and `##$D= (0..63)` with the values below it. */
-export function settingsOf(text: string): Map<string, string> {
-  const out = new Map<string, string>();
-  for (const part of text.replace(/\r\n?/g, "\n").split(/^##/m).slice(1)) {
-    const m = /^\$?([^=\n]*)=([^]*)$/.exec(part);
-    if (!m) continue;
-    const value = m[2].replace(/^\$\$.*$/gm, "").trim();
-    out.set(m[1].trim(), /^<[^>]*>$/.test(value) ? value.slice(1, -1).trim() : value);
-  }
-  return out;
-}
-
-const numberIn = (s: Map<string, string>, key: string): number | undefined => {
-  const v = Number(s.get(key));
-  return s.has(key) && s.get(key) !== "" && Number.isFinite(v) ? v : undefined;
-};
-const listIn = (s: Map<string, string>, key: string): number[] => (s.get(key) ?? "").replace(/^\([^)]*\)/, "").trim().split(/\s+/).map(Number);
-
-/** How many points older digital filters hold the signal back, by their version and by how much they thin the readings. */
-const HELD: Record<number, Record<number, number>> = {
-  10: { 2: 44.75, 3: 33.5, 4: 66.625, 6: 59.083333333333333, 8: 68.5625, 12: 60.375, 16: 69.53125, 24: 61.020833333333333, 32: 70.015625, 48: 61.34375, 64: 70.2578125, 96: 61.505208333333333, 128: 70.37890625, 192: 61.5859375, 256: 70.439453125, 384: 61.626302083333333, 512: 70.4697265625, 768: 61.646484375, 1024: 70.48486328125, 1536: 61.656575520833333, 2048: 70.492431640625 },
-  11: { 2: 46, 3: 36.5, 4: 48, 6: 50.166666666666667, 8: 53.25, 12: 69.5, 16: 72.25, 24: 70.166666666666667, 32: 72.75, 48: 70.5, 64: 73, 96: 70.666666666666667, 128: 72.5, 192: 71.333333333333333, 256: 72.25, 384: 71.666666666666667, 512: 72.125, 768: 71.833333333333333, 1024: 72.0625, 1536: 71.916666666666667, 2048: 72.03125 },
-  12: { 2: 46, 3: 36.5, 4: 48, 6: 50.166666666666667, 8: 53.25, 12: 69.5, 16: 71.625, 24: 70.166666666666667, 32: 72.125, 48: 70.5, 64: 72.375, 96: 70.666666666666667, 128: 72.5, 192: 71.333333333333333, 256: 72.25, 384: 71.666666666666667, 512: 72.125, 768: 71.833333333333333, 1024: 72.0625, 1536: 71.916666666666667, 2048: 72.03125 },
-  13: { 2: 2.75, 3: 2.8333333333333333, 4: 2.875, 6: 2.9166666666666667, 8: 2.9375, 12: 2.9583333333333333, 16: 2.96875, 24: 2.9791666666666667, 32: 2.984375, 48: 2.9895833333333333, 64: 2.9921875, 96: 2.9947916666666667 },
-};
-
-/** How many points the digital filter of a Bruker spectrometer holds the signal back. */
-export function delayOf(s: Map<string, string>): number {
-  const said = numberIn(s, "GRPDLY");
-  if (said !== undefined && said > 0) return said;
-  return HELD[numberIn(s, "DSPFVS") ?? 0]?.[numberIn(s, "DECIM") ?? 0] ?? 0;
-}
-
-/** Whole numbers of four bytes, or numbers with a point of eight. */
-function numbers(b: Uint8Array, little: boolean, float: boolean): Float64Array {
-  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  const size = float ? 8 : 4;
-  return Float64Array.from({ length: Math.floor(b.length / size) }, (_, i) => (float ? v.getFloat64(i * 8, little) : v.getInt32(i * 4, little)));
-}
-
-/** Titles that come with the settings of a maker, and say nothing about the sample. */
-const STOCK = /parameters?\b|topspin|\{|\/opt\/|^(proton|carbon|c13|h1|1h|13c|standard|dept|cosy|hsqc|hmbc|test|sample|untitled)[\w.]*$/i;
-
-/** The last parts of a path that say which experiment this is, "ligand 10". */
-function placeName(path: string): string {
-  const parts = path.split("/").filter((p) => p && p !== "." && !/^(data|nmr|pdata)$/i.test(p));
-  const last = parts.at(-1) ?? "";
-  return (/^\d+$/.test(last) ? [parts.at(-2), last].filter(Boolean).join(" ") : last.replace(/\.fid$/i, "")) || "NMR";
-}
-
-/** DEPT and APT spectra have peaks that point up and others that point down. */
-const BOTH = /dept|apt|jmod/i;
-
-const seconds = (v: number) => `${Number(v.toPrecision(3))} s`;
-
-type Read = (name: string) => Promise<Uint8Array | null>;
 
 async function bruker(path: string, read: Read, has: (name: string) => boolean, processed: string | null): Promise<Spectrum> {
   const textOf = async (name: string | null) => {
@@ -151,7 +102,7 @@ async function bruker(path: string, read: Read, has: (name: string) => boolean, 
       made = { x: Float64Array.from({ length: n }, (_, i) => first - (n - 1 - i) * step), y: turned(y), ...(im && im.length >= n && { im: turned(im) }) };
     }
   }
-  if (!fid && !made) throw new ReadError(has("ser") || has("acqu2s") ? "This is a two-dimensional spectrum, which can't be opened yet." : "This folder has no signal (fid) and no spectrum (1r) in it.");
+  if (!fid && !made) throw new ReadError("This folder has no signal (fid) and no spectrum (1r) in it.");
 
   const title = (await textOf(at ? at("title") : "pdata/1/title")).split(/\r?\n/).map((l) => l.trim()).find((l) => l && !STOCK.test(l));
   const model = a.get("INSTRUM");
@@ -178,46 +129,11 @@ function spectrum(n: Omit<Nmr, "how">, name: string, source: string, recorded: R
 
 /* ---------- Varian and Agilent ---------- */
 
-/** A procpar file: for each setting a line that begins with its name, a line of values and one of allowed values. */
-export function procpar(text: string): Map<string, string[]> {
-  const out = new Map<string, string[]>();
-  const lines = text.replace(/\r\n?/g, "\n").split("\n");
-  for (let i = 0; i < lines.length; ) {
-    const head = lines[i].split(/\s+/);
-    if (!/^[A-Za-z_]/.test(lines[i]) || head.length < 9 || i + 1 >= lines.length) {
-      i++;
-      continue;
-    }
-    const count = parseInt(lines[i + 1], 10);
-    const values: string[] = [];
-    let rest = lines[++i].replace(/^\s*\d+\s*/, "");
-    if (head[2] === "2" || head[2] === "4") {
-      // text in quotation marks, one to a line, which can go on over several lines
-      while (values.length < count) {
-        let one = rest;
-        while (!/^"[^]*[^\\]"\s*$|^""\s*$/.test(one) && i + 1 < lines.length) one += `\n${lines[++i]}`;
-        values.push(one.trim().replace(/^"|"$/g, ""));
-        if (values.length < count) rest = lines[++i] ?? "";
-        if (i >= lines.length) break;
-      }
-    } else values.push(...rest.trim().split(/\s+/));
-    out.set(head[0], values);
-    i += 2;
-  }
-  return out;
-}
-
-const VARIAN_NUCLEUS = (s: string | undefined): string | undefined => {
-  const m = /^([A-Za-z]+)(\d+)$/.exec(s ?? "") ?? /^(\d+)([A-Za-z]+)$/.exec(s ?? "");
-  if (!m) return undefined;
-  const [number, letters] = /^\d/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]];
-  return `${number}${letters.charAt(0).toUpperCase()}${letters.slice(1).toLowerCase()}`;
-};
-
 export async function varian(path: string, read: Read): Promise<Spectrum> {
   const [settings, b] = [await read("procpar"), await read("fid")];
   if (!settings || !b) throw new ReadError("A Varian or Agilent folder needs both its files, fid and procpar. Open the whole folder.");
   const s = procpar(decode(settings));
+  if (Number(s.get("ni")?.[0]) > 1) return varianPlane(path, read);
   const num = (key: string) => {
     const v = Number(s.get(key)?.[0]);
     return s.has(key) && Number.isFinite(v) ? v : undefined;
@@ -231,7 +147,6 @@ export async function varian(path: string, read: Read): Promise<Spectrum> {
   const observed = num("sfrq");
   const mhz = num("reffrq") || observed;
   if (!width || !nucleus || !mhz || !observed) throw new ReadError("The settings of this spectrum (procpar) can't be read.");
-  if ((num("ni") ?? 0) > 1) throw new ReadError("This is a two-dimensional spectrum, which can't be opened yet.");
   const [float, long] = [(status & 8) !== 0, (status & 4) !== 0];
   const size = float || long ? 4 : 2;
   const start = 32 + 28 * Math.max(1, v.getInt32(28));
@@ -257,62 +172,24 @@ export async function varian(path: string, read: Read): Promise<Spectrum> {
 
 /* ---------- JEOL ---------- */
 
-export const isJeol = (b: Uint8Array): boolean => b.length > 1360 && decode(b.subarray(0, 8)) === "JEOL.NMR";
-
-const SCALE: Record<number, number> = { [-8]: 1e24, [-6]: 1e18, [-5]: 1e15, [-4]: 1e12, [-3]: 1e9, [-2]: 1e6, [-1]: 1e3, 0: 1, 1: 1e-3, 2: 1e-6, 3: 1e-9, 4: 1e-12 };
-/** The prefix of a unit, from the upper four bits of its first byte, which count in thousands and have a sign. */
-const scaleOf = (byte: number): number => SCALE[(byte >> 4) - (byte & 0x80 ? 16 : 0)] ?? 1;
-
 export function readJeol(b: Uint8Array, file: string): Spectrum {
-  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  const latin = (from: number, n: number) => String.fromCharCode(...b.subarray(from, from + n)).replace(/\0[^]*$/, "").trim();
-  const little = b[8] === 1;
-  if (b[12] !== 1) throw new ReadError("This is a two-dimensional spectrum, which can't be opened yet.");
-  const double = b[14] >> 6 === 0;
+  if (b[12] === 2) return readJeolPlane(b, file);
+  if (b[12] !== 1) throw new ReadError("This JEOL file has more than two dimensions, which can't be opened.");
+  const f = jeolFile(b);
+  const { v, little, size, start, num, text, title } = f;
   const kind = b[24];
   const unit = b[33];
   const points = v.getUint32(176);
   const [from, to] = [v.getUint32(208), v.getUint32(240)];
   const ends = [v.getFloat64(272), v.getFloat64(336)];
-  const [start, length] = [1284, 1212].map((o) => v.getUint32(o));
-
-  const settings = new Map<string, string | number>();
-  if (length + 16 <= b.length) {
-    const size = v.getUint32(length, little) || 64;
-    const high = v.getUint32(length + 8, little);
-    for (let i = 0, p = length + 16; i <= high && i < 20000 && p + 64 <= b.length; i++, p += size) {
-      const name = latin(p + 36, 28).toLowerCase();
-      if (!name) continue;
-      const type = v.getInt32(p + 32, little);
-      const scale = scaleOf(b[p + 6]) || 1;
-      const value = type === 0 ? latin(p + 16, 16) : type === 1 ? v.getInt32(p + 16, little) : type === 2 ? v.getFloat64(p + 16, little) : null;
-      if (value !== null && !settings.has(name)) settings.set(name, typeof value === "number" ? value * 10 ** v.getInt16(p + 4, little) * (b[p + 7] ? scale : 1) : value);
-    }
-  }
-  const num = (key: string) => (typeof settings.get(key) === "number" ? (settings.get(key) as number) : undefined);
-  const text = (key: string) => (settings.get(key) === undefined ? undefined : String(settings.get(key)).trim());
-
-  const size = double ? 8 : 4;
-  const whole = (kind === 3 || kind === 4 ? 2 : 1) * points * size;
-  if (!points || points > 2 ** 26 || start + whole > b.length) throw new ReadError("This JEOL file is damaged, or its layout is not known.");
-  const column = (k: number) => Float64Array.from({ length: points }, (_, i) => (double ? v.getFloat64(start + (k * points + i) * 8, little) : v.getFloat32(start + (k * points + i) * 4, little)));
   const complex = kind === 3 || kind === 4;
+  if (!points || points > 2 ** 26 || start + (complex ? 2 : 1) * points * size > b.length) throw new ReadError("This JEOL file is damaged, or its layout is not known.");
+  const column = (k: number) => Float64Array.from({ length: points }, (_, i) => (size === 8 ? v.getFloat64(start + (k * points + i) * 8, little) : v.getFloat32(start + (k * points + i) * 4, little)));
   const [re, im] = [column(0), complex ? column(1) : null];
 
   const nucleus = nucleusIn(text("x_domain")) ?? "1H";
-  // some versions give Hz, and others MHz
-  const hz = num("x_freq") ?? v.getFloat64(1064) * 1e6;
-  const mhz = hz > 1e5 ? hz / 1e6 : hz;
-  const title = latin(48, 124);
-  const waits = num("relaxation_delay");
-  const temperature = num("temp_get");
-  const recorded: Recorded = {
-    instrument: "JEOL [model]",
-    ...(num("scans") && { scans: Math.round(num("scans")!) }),
-    ...(text("experiment") && { pulses: text("experiment")!.replace(/\.(jxp|ex2)$/i, "") }),
-    ...(waits && waits > 0 && { wait: seconds(waits) }),
-    ...(temperature !== undefined && temperature > -150 && temperature < 500 && { temperature: `${(temperature > 150 ? temperature : temperature + 273.15).toFixed(0)} K` }),
-  };
+  const mhz = jeolFrequency(f, "x");
+  const recorded = jeolRecorded(f);
   const about = { nucleus, mhz, solvent: solventNamed(text("solvent")) };
   const name = title && !STOCK.test(title) ? title : file.replace(/\.jdf$/i, "");
   if (unit === 26 || unit === 13) {
@@ -327,58 +204,40 @@ export function readJeol(b: Uint8Array, file: string): Spectrum {
   const width = num("x_sweep") ?? (points - 1) / Math.abs(ends[1] - ends[0]);
   if (!im || !(width > 0) || !(mhz > 0)) throw new ReadError("This JEOL file holds something else than a simple NMR signal.");
   const last = to > from && to < points ? to + 1 : points;
-  return spectrum({ ...about, fid: { re: re.slice(from < last ? from : 0, last), im: im.slice(from < last ? from : 0, last), width, centre: num("x_offset") ?? 0, delay: jeolDelay(text("orders"), text("factors"), width, num("x_acq_time"), points) } }, name, file, recorded);
-}
-
-/** "Proton", "Carbon13" and "13C" are all in use. */
-function nucleusIn(s: string | undefined): string | undefined {
-  const NAME: Record<string, string> = { proton: "1H", carbon: "13C", fluorine: "19F", phosphorus: "31P", boron: "11B", silicon: "29Si", nitrogen: "15N", deuterium: "2H", selenium: "77Se", tin: "119Sn", cadmium: "113Cd", lithium: "7Li", sodium: "23Na", aluminum: "27Al", aluminium: "27Al", platinum: "195Pt", lead: "207Pb" };
-  const m = /^([a-z]+)(\d*)$/i.exec(s ?? "");
-  const known = m && NAME[m[1].toLowerCase()];
-  return known ? (m![2] && known !== "1H" ? m![2] + known.replace(/^\d+/, "") : known) : /^\d+[A-Z][a-z]?$/.test(s ?? "") ? s : VARIAN_NUCLEUS(s);
-}
-
-/** The digital filters of a JEOL spectrometer work in stages, each of which holds the signal back. */
-export function jeolDelay(orders: string | undefined, factors: string | undefined, width: number, time: number | undefined, points: number): number {
-  if (!orders || !factors) return 0;
-  const m = /^\s*(\d+)\s+([\d\s]+)$/.exec(orders);
-  const by = factors.replace(/\s/g, "").split("").map(Number);
-  const n = m ? Number(m[1]) : by.length;
-  const figures = (m ? m[2] : orders).replace(/\s/g, "");
-  const wide = Math.floor(figures.length / n);
-  if (!n || !wide || by.length < n || by.slice(0, n).some((f) => !f)) return 0;
-  const order = Array.from({ length: n }, (_, i) => Number(figures.slice(i * wide, (i + 1) * wide)));
-  let sum = 0;
-  for (let l = 0; l < n; l++) sum += (order[l] - 1) / by.slice(l, n).reduce((a, q) => a * q, 1);
-  const delay = sum / 2;
-  return time && time > 0 ? (delay / width / time) * (points - 1) : delay;
+  // the signals of these spectrometers turn the other way round
+  return spectrum({ ...about, fid: { re: re.slice(from < last ? from : 0, last), im: im.slice(from < last ? from : 0, last).map((q) => -q), width, centre: num("x_offset") ?? 0, delay: jeolDelay(text("orders"), text("factors"), width, num("x_acq_time"), points) } }, name, file, recorded);
 }
 
 /* ---------- folders ---------- */
 
-function findIn({ path, files }: Folder): { read: Read; has: (name: string) => boolean; processed: string[] } {
+function findIn({ path, files }: Folder): { read: Read; has: (name: string) => boolean; processed: string[]; planes: string[] } {
   const map = new Map(files.map((f) => [f.path.slice(path ? path.length + 1 : 0).toLowerCase(), f]));
-  const processed = [...map.keys()].flatMap((k) => /^(pdata\/\d+)\/1r$/.exec(k)?.[1] ?? (k === "1r" ? [""] : [])).sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)));
-  return { has: (name) => map.has(name.toLowerCase()), read: async (name) => (await map.get(name.toLowerCase())?.read()) ?? null, processed };
+  /** Where a file with this name lies among the finished spectra. */
+  const among = (name: string) => [...map.keys()].flatMap((k) => (k === name ? [""] : k.endsWith(`/${name}`) && /^pdata\/\d+$/.test(k.slice(0, -name.length - 1)) ? [k.slice(0, -name.length - 1)] : [])).sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)));
+  const processed = among("1r");
+  return { planes: [...among("2rr"), ...among("procs"), ...among("proc"), ...among("title")], has: (name) => map.has(name.toLowerCase()), read: async (name) => (await map.get(name.toLowerCase())?.read()) ?? null, processed };
 }
 
-/** What two-dimensional and other experiments that can't be read yet are called, to say so. */
+/** What was read, and why some couldn't be. */
 export interface FoldersRead {
   set: OfferSet;
   left: string[];
 }
+
+/** Which experiment a spectrum is from: "13C", "HSQC" or "DOSY". */
+const whatOf = (s: Spectrum): string => (s.plane ? (s.plane.sort === "2D" ? `2D ${s.plane.nuclei.join(", ")}` : s.plane.sort) : s.dosy ? `${s.dosy.nucleus} DOSY` : (s.nmr?.nucleus ?? ""));
 
 /** Read the experiments in these folders. Those that can't be read are named. */
 export async function readFolders(folders: Folder[]): Promise<FoldersRead> {
   const offers: Offer[] = [];
   const left: string[] = [];
   for (const f of [...folders].sort((a, b) => a.path.localeCompare(b.path, "en", { numeric: true }))) {
-    const { read, has, processed } = findIn(f);
-    const flat = has("acqu2s") || has("ser") || [...f.files].some((q) => /2rr$/i.test(q.path));
+    const { read, has, processed, planes } = findIn(f);
+    const flat = has("ser") || (planes.length > 0 && has(planes[0] ? `${planes[0]}/2rr` : "2rr")) || (has("acqu2s") && !has("fid") && !processed.length);
     try {
-      if (flat && !processed.length) throw new ReadError("This is a two-dimensional spectrum, which can't be opened yet.");
-      const s = has("procpar") ? await varian(f.path, read) : await bruker(f.path, read, has, processed[0] ?? null);
-      offers.push({ name: s.name, detail: `${s.nmr!.nucleus}${s.nmr!.solvent ? ` in ${s.nmr!.solvent}` : ""}, ${placeName(f.path)}`, points: s.x.length, first: true, read: () => s });
+      const s = has("procpar") ? await varian(f.path, read) : flat ? await brukerPlane(f.path, read, has, planes[0] ?? "") : await bruker(f.path, read, has, processed[0] ?? null);
+      const solvent = (s.nmr ?? s.plane ?? s.dosy)?.solvent;
+      offers.push({ name: s.name, detail: `${whatOf(s)}${solvent ? ` in ${solvent}` : ""}, ${placeName(f.path)}`, points: s.x.length, first: true, read: () => s });
     } catch (e) {
       if (folders.length === 1) throw e;
       left.push(`${placeName(f.path)}: ${(e as Error).message}`);
@@ -386,8 +245,7 @@ export async function readFolders(folders: Folder[]): Promise<FoldersRead> {
   }
   if (!offers.length) throw new ReadError(left.length ? `None of these ${left.length} experiments could be read. ${left[0]}` : "There is no NMR spectrum in this folder.");
   // spectra of a sample often have the same title, but those of different nuclei are told apart anyway
-  const nucleus = (o: Offer) => o.read().nmr!.nucleus;
-  const same = (o: Offer) => offers.some((q) => q !== o && q.name === o.name && nucleus(q) === nucleus(o));
+  const same = (o: Offer) => offers.some((q) => q !== o && q.name === o.name && whatOf(q.read()) === whatOf(o.read()));
   const place = (o: Offer) => placeName(o.read().source);
   return { set: { kind: "sheet", title: "NMR", about: "", offers: offers.map((o) => (same(o) && place(o) !== o.name ? { ...o, name: `${o.name} (${place(o)})`, read: () => ({ ...o.read(), name: `${o.name} (${place(o)})` }) } : o)) }, left };
 }

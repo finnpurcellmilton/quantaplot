@@ -1,5 +1,7 @@
 import type { Cell, GivenError } from "./bars";
+import type { Dosy } from "./dosy";
 import type { Nmr } from "./nmr";
+import type { Plane } from "./plane";
 
 /** What a trace measures. It decides the axis label and whether intensities are rescaled in energy. */
 export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "xrd" | "nmr" | "other";
@@ -42,6 +44,10 @@ export interface Spectrum {
   radiation?: Radiation;
   /** For an NMR spectrum: the signal behind it, and how that was treated. */
   nmr?: Nmr;
+  /** For a two-dimensional NMR spectrum, whose `x` and `y` are then its outline along the lower axis. */
+  plane?: Plane;
+  /** For a series of NMR spectra that shows how fast molecules move. */
+  dosy?: Dosy;
   /** For a pattern that was worked out and not measured: from what, as part of a sentence. */
   calculated?: string;
   /** The wavelength in nm at which the other half of the spectrometer stood: that of excitation for an emission spectrum, and of emission for an excitation spectrum. */

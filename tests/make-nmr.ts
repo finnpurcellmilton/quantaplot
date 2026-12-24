@@ -85,6 +85,40 @@ export function bruker(groups: Group[], o: Recording & { nucleus?: string; solve
   return files;
 }
 
+/** Many signals in the file `ser` of a Bruker folder, each of which begins at a multiple of 1024 bytes. */
+function manyRows(rows: Group[][], o: Recording, acqus: string, others: Record<string, string>): Record<string, Uint8Array> {
+  const { mhz = 400, width = 4000, centre = 4.5, points = 512 } = o;
+  const long = Math.ceil((8 * points) / 1024) * 1024;
+  const ser = bytes(rows.length * long, (v) => rows.forEach((groups, r) => {
+    const all = mixed(recorded(groups, { ...o, mhz, width, centre, points, seed: 100 + 7 * r }));
+    all.forEach((q, i) => v.setInt32(r * long + 4 * i, Math.round(q * 1e5), true));
+  }));
+  const said = `##$AQ_mod= 3\n##$BF1= ${mhz}\n##$BYTORDA= 0\n##$DTYPA= 0\n##$NS= 8\n##$NUC1= <1H>\n##$SFO1= ${mhz * (1 + centre / 1e6)}\n##$SOLVENT= <CDCl3>\n##$SW_h= ${width}\n##$TD= ${2 * points}\n##$TE= 298.0\n${acqus}##END=\n`;
+  return { acqus: letters(said), ser, ...Object.fromEntries(Object.entries(others).map(([name, text]) => [name, letters(text)])) };
+}
+
+/** An HSQC experiment of pairs of shifts. A height below zero is that of a CH2 group. */
+export function brukerHsqc(peaks: { H: number; C: number; high: number }[], o: Recording & { title?: string } = {}): Record<string, Uint8Array> {
+  const [mhz, width, centre] = [100.6, 15000, 75];
+  const rows = Array.from({ length: 128 }, (_, r) => {
+    const t = (r >> 1) / width;
+    // two signals for each wait, a quarter of a turn apart
+    const turn = (C: number) => 2 * Math.PI * (C - centre) * mhz * t - (r % 2 ? Math.PI / 2 : 0);
+    return peaks.map((p): Group => ({ ppm: p.H, n: p.high * Math.cos(turn(p.C)) * Math.exp(-Math.PI * 5 * t), width: 2 }));
+  });
+  const sent = mhz * (1 + centre / 1e6);
+  return manyRows(rows, { noise: 0.05, ...o }, "##$PULPROG= <hsqcedetgp>\n", { acqu2s: `##$BF1= ${mhz}\n##$FnMODE= 4\n##$NUC1= <13C>\n##$SFO1= ${sent}\n##$SW= ${width / sent}\n##$SW_h= ${width}\n##$TD= 128\n##END=\n`, "pdata/1/title": `${o.title ?? ""}\n` });
+}
+
+/** A diffusion experiment with pairs of bipolar pulses, for groups with coefficients in m\u00b2/s. */
+export function brukerDiffusion(groups: (Group & { D: number })[], o: Recording & { title?: string } = {}): Record<string, Uint8Array> {
+  const [pulse, wait, gap] = [2e-3, 0.05, 2.2e-4];
+  const gradients = Array.from({ length: 12 }, (_, i) => 0.01 + 0.04 * i);
+  const rows = gradients.map((g) => groups.map(({ D, ...q }): Group => ({ ...q, n: q.n * Math.exp(-D * (2.6752218708e8 * g * pulse) ** 2 * (wait - pulse / 3 - gap / 2)) })));
+  const many = (values: Record<number, number>) => `(0..63)\n${Array.from({ length: 64 }, (_, i) => values[i] ?? 0).join(" ")}\n`;
+  return manyRows(rows, { points: 4096, noise: 0.01, ...o }, `##$D= ${many({ 1: 2, 16: 2e-4, 20: wait })}##$P= ${many({ 1: 10, 30: 1000 })}##$PULPROG= <ledbpgp2s>\n`, { acqu2s: "##$FnMODE= 1\n##$TD= 12\n##END=\n", difflist: gradients.map((g) => (g * 100).toFixed(4)).join("\n"), "pdata/1/title": `${o.title ?? ""}\n` });
+}
+
 /** The two files of a folder of a Varian or Agilent spectrometer. */
 export function varian(groups: Group[], o: Recording & { float?: boolean; reference?: boolean } = {}): Record<string, Uint8Array> {
   const { mhz = 400, width = 6000, centre = 5, points = 8192, float = true, reference = true } = o;
@@ -104,7 +138,7 @@ export function varian(groups: Group[], o: Recording & { float?: boolean; refere
   return { fid, procpar: letters(settings.join("")) };
 }
 
-/** A file of a JEOL spectrometer, laid out as jeolconverter and nmrglue describe it. */
+/** A file of a JEOL spectrometer, laid out like real ones, whose signals turn the other way round than those of Bruker. */
 export function jeol(groups: Group[], o: Recording & { float?: boolean; little?: boolean; title?: string } = {}): Uint8Array {
   const { mhz = 400, width = 6000, centre = 5, points = 4096, float = false, little = true, title = "made up" } = o;
   // two stages of filters, which hold the signal back by ((19 - 1) / 8 + (31 - 1) / 2) / 2 points
@@ -139,7 +173,7 @@ export function jeol(groups: Group[], o: Recording & { float?: boolean; little?:
       v.setInt32(p + 32, typeof value === "string" ? 0 : name === "scans" ? 1 : 2, little);
       say(p + 36, name.toUpperCase());
     });
-    [re, im].forEach((c, k) => c.forEach((q, i) => (float ? v.setFloat32(start + (k * points + i) * 4, q, little) : v.setFloat64(start + (k * points + i) * 8, q, little))));
+    [re, im.map((q) => -q)].forEach((c, k) => c.forEach((q, i) => (float ? v.setFloat32(start + (k * points + i) * 4, q, little) : v.setFloat64(start + (k * points + i) * 8, q, little))));
   });
 }
 

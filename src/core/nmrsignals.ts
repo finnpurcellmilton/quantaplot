@@ -242,7 +242,9 @@ export function without(t: NmrTrace): Float64Array {
   const own = peaks.filter((q) => !apart(q, narrow));
   // where there is nothing else, they are what there is to see
   if (!own.length) return t.y;
-  const parts = expected(nucleus, solvent).flatMap((e) => peaks.filter((q) => Math.abs(q.at + off - e.at) < 2 * e.near && fits(e, q.width, narrow) && q.height > 1.05 * Math.max(...own.map((o) => o.height))).map((q) => [q.at - Math.max(12 * q.width, 10) / (mhz || 1), q.at + Math.max(12 * q.width, 10) / (mhz || 1)]));
+  // water and the reference are single lines, so one with a line on each side is the middle of a signal of the sample
+  const inside = (q: NmrPeak) => [-1, 1].every((way) => peaks.some((o) => (o.at - q.at) * way * (mhz || 1) > 2 && (o.at - q.at) * way * (mhz || 1) < 15 && o.height > 0.25 * q.height));
+  const parts = expected(nucleus, solvent).flatMap((e) => peaks.filter((q) => Math.abs(q.at + off - e.at) < 2 * e.near && !(e.shape === "s" && inside(q)) && fits(e, q.width, narrow) && q.height > 1.05 * Math.max(...own.map((o) => o.height))).map((q) => [q.at - Math.max(12 * q.width, 10) / (mhz || 1), q.at + Math.max(12 * q.width, 10) / (mhz || 1)]));
   return parts.length ? t.y.map((v, i) => (parts.some(([a, b]) => t.x[i] > a && t.x[i] < b) ? NaN : v)) : t.y;
 }
 

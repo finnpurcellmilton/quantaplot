@@ -1,6 +1,7 @@
-import { asMember, average, canPrepare, canShift, setPrep, WINDOWS, type Prep } from "../core/prepare";
+import { asMember, average, canCorrect, canPrepare, canScatter, canShift, canSmooth, canSpike, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
 import type { Trace } from "../core/trace";
 import type { Recorded, Spectrum, XUnit } from "../core/types";
+import { isPhoton } from "../core/units";
 import { choice, el } from "./dom";
 
 export interface PrepareHost {
@@ -15,6 +16,11 @@ export interface PrepareHost {
 const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9" };
 const bare = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 const EVERY = "every";
+/** How many times the noise a spike has to stand above the readings beside it. */
+const SPIKY = 15;
+/** Bands are seldom wider than this. */
+const WIDEST: Partial<Record<XUnit, number>> = { nm: 40, eV: 0.15, "cm-1": 100, raman: 100 };
+const short = (v: number, digits = 2) => Number(v.toPrecision(digits));
 
 /** Blanks, dilutions, smoothing and averages, taken before anything is plotted or measured. */
 export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
@@ -22,6 +28,8 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
   let target = EVERY;
   /** What the last change had to say. */
   let notes: string[] = [];
+  /** An absorption spectrum that was chosen for the inner filter effect, while the wavelength of excitation is still to be typed. */
+  let waiting: number | undefined;
   const inside = el("div", { className: "inside" });
   root.append(inside);
   root.ontoggle = () => render();
@@ -44,12 +52,17 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     host.changed([...list, ...refresh(list)]);
   }
 
-  /** Traces that had one of these taken off get the new version of it. */
+  const blankOf = (b: Trace, times: number): Blank => ({ id: b.id, name: b.name, kind: b.kind, yUnit: b.yUnit, times, x: b.x, y: b.y, ...(b.prep?.response && { corrected: true }) });
+  const curveOf = (c: Trace): Curve => ({ id: c.id, name: c.name, xUnit: c.xUnit, x: c.x, y: c.y });
+
+  /** Traces that had one of these taken off, or were corrected with it, get the new version of it. */
   function refresh(list: Trace[]): Trace[] {
     return host.all().filter((t) => {
-      const b = list.find((q) => q.id === t.prep?.blank?.id);
-      if (!b) return false;
-      setPrep(t, { ...t.prep, blank: { ...t.prep!.blank!, x: b.x, y: b.y } });
+      const now = (of: { id?: number } | undefined) => of && list.find((q) => q.id === of.id && q !== t);
+      const { blank, response, inner } = t.prep ?? {};
+      const [b, r, i] = [now(blank), now(response), now(inner)];
+      if (!b && !r && !i) return false;
+      setPrep(t, { ...t.prep, ...(b && { blank: blankOf(b, blank!.times) }), ...(r && { response: { ...response!, ...curveOf(r) } }), ...(i && { inner: { ...inner!, ...curveOf(i) } }) });
       return true;
     });
   }
@@ -62,9 +75,11 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
 
   const field = (label: string, control: HTMLElement) => el("label", {}, label, control);
 
-  function pair(label: string, key: "level" | "keep", hint: [string, string]): HTMLElement {
-    const now = common((t) => t.prep?.[key]);
-    const mixed = !now && targets().some((t) => t.prep?.[key]);
+  const rangeIn = (t: Trace, key: "level" | "keep" | "under") => (key !== "under" ? t.prep?.[key] : t.prep?.under?.way === "scatter" ? t.prep.under.range : undefined);
+
+  function pair(label: string, key: "level" | "keep" | "under", hint: [string, string]): HTMLElement {
+    const now = common((t) => rangeIn(t, key));
+    const mixed = !now && targets().some((t) => rangeIn(t, key));
     const boxes = [0, 1].map((i) => {
       const b = el("input", { type: "number", step: "any", value: now ? String(now[i]) : "", placeholder: mixed ? "differs" : hint[i] });
       b.setAttribute("aria-label", `${label}, ${i ? "to" : "from"}`);
@@ -72,7 +87,10 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
         const [a, c] = boxes.map((q) => (q.value.trim() === "" ? NaN : Number(q.value)));
         if (boxes.every((q) => q.value.trim() === "")) set(() => ({ [key]: undefined }));
         else if (key === "keep" && a !== c && !(Number.isNaN(a) && Number.isNaN(c))) set((t) => keepRange(t, a, c));
-        else if (Number.isFinite(a) && Number.isFinite(c) && a !== c) set(() => ({ [key]: [Math.min(a, c), Math.max(a, c)] }));
+        else if (Number.isFinite(a) && Number.isFinite(c) && a !== c) {
+          const range: [number, number] = [Math.min(a, c), Math.max(a, c)];
+          set((t) => (key === "under" ? (canScatter(t) ? { under: { way: "scatter", range } } : {}) : { [key]: range }));
+        }
       };
       return b;
     });
@@ -87,6 +105,109 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     return { keep: [Math.min(...ends), Math.max(...ends)] };
   }
 
+  /** The detector and the inner filter effect, for light that was sent out. */
+  function corrections(now: Trace[]): HTMLElement[] {
+    const others = host.all().filter((t) => isPhoton(t.xUnit) && !now.includes(t) && !now.some((q) => q.id === t.prep?.response?.id || q.id === t.prep?.inner?.id));
+    /** A menu of traces, with one that has been removed since. */
+    const which = (key: "response" | "inner", from: Trace[], label: string, change: (t: Trace | undefined) => void) => {
+      const chosen = common((t) => t.prep?.[key]?.id ?? (t.prep?.[key] ? -1 : undefined));
+      const gone = now.map((t) => t.prep?.[key]).find((c) => c && !from.some((t) => t.id === c.id));
+      const value = key === "inner" && waiting !== undefined ? String(waiting) : chosen === undefined ? "" : gone ? "kept" : String(chosen);
+      const menu = [["", chosen === undefined && now.some((t) => t.prep?.[key]) ? "Differs" : "Don\u2019t"], ...(gone ? [["kept", bare(gone.name)]] : []), ...from.map((t) => [String(t.id), bare(t.name)])] as [string, string][];
+      return choice(menu, value, label, (v) => v !== "kept" && change(from.find((t) => String(t.id) === v)));
+    };
+    const out: HTMLElement[] = [];
+    const response = common((t) => t.prep?.response?.divide);
+    out.push(field("Correct for the detector with", which("response", others, "Correct for the detector with", (r) => {
+      if (r) r.visible = false;
+      set((t) => (canCorrect(t) ? { response: r && { ...curveOf(r), divide: t.prep?.response?.divide ?? false } } : {}));
+    })));
+    if (now.some((t) => t.prep?.response)) {
+      out.push(field("This curve is", choice([["times", "Correction factors, to multiply by"], ["divide", "The detector\u2019s response, to divide by"]], response ? "divide" : "times", "What the curve for the detector is", (v) => set((t) => (t.prep?.response ? { response: { ...t.prep.response, divide: v === "divide" } } : {})))));
+    }
+
+    const absorptions = others.filter((t) => t.kind === "absorption");
+    const inner = common((t) => t.prep?.inner && { path: t.prep.inner.path, cell: t.prep.inner.cell, fixed: t.prep.inner.fixed });
+    const any = now.some((t) => t.prep?.inner);
+    if (absorptions.length || any) {
+      out.push(field("Correct for absorbed light with", which("inner", absorptions, "Correct for absorbed light with", (a) => {
+        waiting = a && now.some((t) => canCorrect(t) && !(t.prep?.inner?.fixed ?? t.fixed)) ? a.id : undefined;
+        if (waiting === undefined) set((t) => (canCorrect(t) ? { inner: a && { path: 1, cell: 1, ...t.prep?.inner, ...curveOf(a), fixed: (t.prep?.inner?.fixed ?? t.fixed)! } } : {}));
+        else render();
+      })));
+    }
+    if (any || waiting !== undefined) {
+      const kinds = new Set(now.filter(canCorrect).map((t) => t.kind));
+      const other = kinds.size > 1 ? "The other wavelength" : kinds.has("excitation") ? "Emission at" : "Excitation at";
+      const box = (label: string, said: string, value: number | undefined, change: (v: number) => void) => {
+        const b = el("input", { type: "number", step: "any", min: "0", value: value === undefined ? "" : String(value), placeholder: any ? "differs" : "" });
+        b.setAttribute("aria-label", said);
+        b.onchange = () => Number(b.value) > 0 && change(Number(b.value));
+        return field(label, b);
+      };
+      const each = (to: { path?: number; cell?: number; fixed?: number }) => set((t) => (t.prep?.inner ? { inner: { ...t.prep.inner, ...to } } : {}));
+      out.push(box(`${other} (nm)`, `${other}, in nm`, inner?.fixed, (fixed) => {
+        const a = absorptions.find((t) => t.id === waiting);
+        waiting = undefined;
+        if (a) set((t) => (canCorrect(t) ? { inner: { path: 1, cell: 1, ...curveOf(a), fixed } } : {}));
+        else each({ fixed });
+      }));
+      if (any) {
+        out.push(
+          box("Absorbance measured over (cm)", "Path of the light where the absorbance was measured, in cm", inner?.path, (path) => each({ path })),
+          box("Fluorescence cell (cm)", "Width of the fluorescence cell, in cm", inner?.cell, (cell) => each({ cell })),
+        );
+      }
+    }
+    return out;
+  }
+
+  /** A curve that is taken off under the bands. */
+  function baselines(now: Trace[]): HTMLElement[] {
+    const [smooth, scatter] = [now.some((t) => canSmooth(t)), now.some(canScatter)];
+    if (!smooth && !scatter) return [];
+    const way = common((t) => t.prep?.under?.way);
+    const units = UNIT[now[0].xUnit];
+    const span = (t: Trace): [number, number] => {
+      const { x } = t.raw ?? t;
+      return [x[0], x[x.length - 1]];
+    };
+    const widest = (t: Trace) => WIDEST[t.xUnit] ?? short((span(t)[1] - span(t)[0]) / 20, 1);
+    /** The fifth of the spectrum with the longest wavelengths, where the least is absorbed. */
+    const quiet = (t: Trace): [number, number] => {
+      const [a, b] = span(t);
+      return t.xUnit === "nm" ? [short(b - (b - a) / 5, 4), short(b, 4)] : [short(a, 4), short(a + (b - a) / 5, 4)];
+    };
+    const out: HTMLElement[] = [
+      field("Take off a baseline", choice([["", way === undefined && now.some((t) => t.prep?.under) ? "Differs" : "Don\u2019t"], ...(scatter ? [["scatter", "Scattered light, a power of the wavelength"] as [string, string]] : []), ...(smooth ? [["smooth", "A smooth curve under the bands"] as [string, string]] : [])], way ?? "", "Take off a baseline", (v) =>
+        set((t): Prep => {
+          const under: Under | undefined = v === "smooth" && canSmooth(t) ? { way: "smooth", width: widest(t) } : v === "scatter" && canScatter(t) ? { way: "scatter", range: quiet(t) } : undefined;
+          return { under };
+        }))),
+    ];
+    if (way === "smooth") {
+      const width = common((t) => (t.prep?.under?.way === "smooth" ? t.prep.under.width : undefined));
+      const b = el("input", { type: "number", step: "any", min: "0", value: width === undefined ? "" : String(width), placeholder: "differs" });
+      b.setAttribute("aria-label", "Width of the widest band");
+      b.onchange = () => Number(b.value) > 0 && set((t) => (canSmooth(t) ? { under: { way: "smooth", width: Number(b.value) } } : {}));
+      out.push(field(`Widest band${units ? ` (${units})` : ""}`, b));
+    }
+    if (way === "scatter") out.push(pair("Where nothing is absorbed", "under", ["from", "to"]));
+    return out;
+  }
+
+  /** The recorded readings with the curve that is taken off, to see whether it runs where it should. */
+  function apart(t: Trace): void {
+    const { under } = prepare(t, t.raw ?? t, { ...t.prep, level: undefined, times: undefined, smooth: undefined, keep: undefined });
+    if (!under) return;
+    const before = prepare(t, t.raw ?? t, { ...t.prep, under: undefined, level: undefined, times: undefined, smooth: undefined, keep: undefined });
+    const { prep: _, raw: __, averaged: ___, ...rest } = twin(t) as Trace;
+    // the copies are only for looking at, so the next change isn't meant for them
+    target = String(t.id);
+    host.add({ ...rest, name: `${t.name}, before`, x: before.x, y: before.y } as Spectrum);
+    host.add({ ...rest, name: `${t.name}, baseline`, ...under } as Spectrum);
+  }
+
   function render(): void {
     const list = usable();
     root.hidden = !list.length || list[0].xUnit === "name";
@@ -98,6 +219,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     const which = choice([...(plotted.length ? [[EVERY, plotted.length > 1 ? `Every plotted trace (${now.length === plotted.length || target !== EVERY ? plotted.length : now.length})` : "The plotted trace"] as [string, string]] : []), ...list.map((t): [string, string] => [String(t.id), bare(t.name)])], target, "Trace to prepare", (v) => {
       target = v;
       notes = [];
+      waiting = undefined;
       render();
     });
 
@@ -117,7 +239,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
         // a blank isn't usually wanted on the figure as well
         if (b) b.visible = false;
         // with absorption and emission plotted together, a blank belongs to only one of them
-        set((t) => (b && (t === b || t.kind !== b.kind) ? {} : { blank: b ? { id: b.id, name: b.name, kind: b.kind, yUnit: b.yUnit, times: t.prep?.blank?.times ?? 1, x: b.x, y: b.y } : undefined }));
+        set((t) => (b && (t === b || t.kind !== b.kind) ? {} : { blank: b && blankOf(b, t.prep?.blank?.times ?? 1) }));
       },
     );
     const number = (label: string, value: number | undefined, change: (v: number | undefined) => void) => {
@@ -134,20 +256,30 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     const smooth = choice([["", now.some((t) => t.prep?.smooth) && !common((t) => t.prep?.smooth) ? "Differs" : "Don't"], ...WINDOWS.map((n): [string, string] => [String(n), `${n} readings${units && step ? `, ${Number(((n - 1) * step).toPrecision(2))} ${units}` : ""}`])], String(common((t) => t.prep?.smooth) ?? ""), "Smooth over", (v) => set(() => ({ smooth: Number(v) || undefined })));
 
     const [lo, hi] = [now[0].x[0], now[0].x[now[0].x.length - 1]].map((v) => String(Number(v.toPrecision(5))));
-    const form = el("div", { className: "form" }, field("Prepare", which), field(light ? "Divide by a blank" : "Subtract a blank", blank));
+    const form = el("div", { className: "form" }, field("Prepare", which));
+    if (now.some(canSpike)) {
+      const has = now.filter((t) => t.prep?.spikes).length;
+      const spikes = el("input", { type: "checkbox", id: "spikes", checked: has > 0 && has === now.filter(canSpike).length, onchange: () => set((t) => (canSpike(t) ? { spikes: spikes.checked ? SPIKY : undefined } : {})) });
+      form.append(el("label", { className: "check" }, spikes, "Take away spikes from cosmic rays"));
+    }
+    if (now.some(canCorrect)) form.append(...corrections(now));
+    form.append(field(light ? "Divide by a blank" : "Subtract a blank", blank));
     if (!light && now.some((t) => t.prep?.blank)) form.append(field("Blank times", number("Multiply the blank by", common((t) => t.prep?.blank?.times), (v) => set((t) => (t.prep?.blank ? { blank: { ...t.prep.blank, times: v ?? 1 } } : {})))));
+    form.append(...baselines(now));
     if (!light) form.append(pair("Set to zero", "level", ["from", "to"]), field("Multiply by", number("Multiply by, for a dilution", common((t) => t.prep?.times), (v) => set(() => ({ times: v })))));
     form.append(field("Smooth over", smooth), pair("Keep only", "keep", [lo, hi]));
 
-    const back = el("button", { type: "button", className: "quiet", id: "put-back", onclick: () => set(() => ({ blank: undefined, level: undefined, times: undefined, smooth: undefined, keep: undefined })) }, "Put back the recorded readings");
+    const back = el("button", { type: "button", className: "quiet", id: "put-back", onclick: () => set(() => ({ spikes: undefined, response: undefined, inner: undefined, blank: undefined, under: undefined, level: undefined, times: undefined, smooth: undefined, keep: undefined })) }, "Put back the recorded readings");
     back.disabled = !now.some((t) => t.prep);
     const mean = el("button", { type: "button", id: "average", onclick: () => mix(plotted) }, `Average the ${plotted.length} plotted traces`);
+    const see = el("button", { type: "button", id: "see-baseline", onclick: () => apart(now[0]) }, "Plot what was taken off");
     const copy = el("button", { type: "button", id: "copy-trace", onclick: () => host.add(twin(now[0])) }, "Copy this trace");
     inside.replaceChildren(
       el("p", { className: "small" }, "These steps are taken before anything is plotted or measured, in the order they stand here, and are written into the methods text. The recorded readings are kept, so you can change or undo any of them."),
       form,
+      ...(waiting === undefined ? [] : [el("p", { className: "warn" }, "The file doesn\u2019t say at which wavelength this was excited. Type it in, and the correction is made.")]),
       ...notes.map((n) => el("p", { className: "warn" }, n)),
-      el("div", { className: "row" }, ...(plotted.length > 1 ? [mean] : []), ...(now.length === 1 ? [copy] : []), back),
+      el("div", { className: "row" }, ...(plotted.length > 1 ? [mean] : []), ...(now.length === 1 ? [copy] : []), ...(now.length === 1 && now[0].prep?.under ? [see] : []), back),
     );
   }
 
@@ -174,6 +306,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     reset(): void {
       target = EVERY;
       notes = [];
+      waiting = undefined;
     },
   };
 }

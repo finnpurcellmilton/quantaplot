@@ -146,7 +146,7 @@ const isExcitation = (sentence: string) => /^(Emission was excited|Excitation wa
 
 /** The wavelength at which these were excited, or detected in the case of excitation spectra, as far as the files say, and otherwise a gap. */
 function wavelengthOf(traces: Trace[], gap: string): string {
-  const at = unique(traces.map((t) => t.fixed)).sort((a, b) => (a ?? 0) - (b ?? 0));
+  const at = unique(traces.map((t) => t.fixed ?? t.prep?.inner?.fixed)).sort((a, b) => (a ?? 0) - (b ?? 0));
   if (!at.length || at.some((v) => v === undefined)) return gap;
   const said = at.map((v) => String(Number(v!.toFixed(1))));
   return said.length > 3 ? `${said[0]} to ${said[said.length - 1]}` : list(said);
@@ -324,7 +324,7 @@ function recording(traces: Trace[]): Sentence[] {
   const out: Sentence[] = [];
   if (traces.some((t) => t.recorded?.simulated)) out.push({ text: `${traces.every((t) => t.recorded?.simulated) ? "The data are" : "Some of the data are"} simulated examples that come with Quantaplot.` });
   const all = traces.filter((t) => !t.recorded?.simulated);
-  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "name" && t.kind !== "edx" && t.kind !== "xrd" && t.kind !== "nmr");
+  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "raman" && t.xUnit !== "name" && t.kind !== "edx" && t.kind !== "xrd" && t.kind !== "nmr");
   const runs: { what: string[]; name?: string; instrument: string; rest: string }[] = [];
   for (const g of GROUPS) {
     const mine = real.filter((t) => g.kinds.includes(t.kind));
@@ -365,6 +365,9 @@ function recording(traces: Trace[]): Sentence[] {
   out.push(...powders(all.filter((t) => t.kind === "xrd" && !t.calculated)));
   out.push(...resonance(all.filter((t) => t.nmr)), ...planeRecorded(all.filter((t) => t.plane || t.dosy), GAPS.medium));
   if (real.length) out.push({ text: `Samples were measured in ${GAPS.medium} at [temperature], in cells with a path length of [path length].` });
+  for (const name of unique(all.filter((t) => t.xUnit === "raman").map((t) => t.recorded?.instrument))) {
+    out.push({ text: `Raman spectra were recorded on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument]"} with a laser at [laser wavelength] nm and [laser power] at the sample, as the mean of [number] scans of [time] each. Samples were measured as [powders, films or solutions].` });
+  }
   return [...out, ...infrared(all.filter(isInfrared))];
 }
 

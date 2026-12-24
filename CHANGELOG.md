@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.0 (24 December 2026)
+
+Unsaved work is kept, and spectra can be corrected before they are measured.
+
+- **Work that you haven't saved comes back.** If the page closes or the browser crashes, the next visit offers to open the work again. It stays in this browser, on this computer, for a week. You can turn this off under "Save the work", which also removes what was kept. Do that on a computer that others use.
+- **Curved baselines** for Raman, absorption and emission spectra. A smooth curve that passes under the bands, for fluorescence under a Raman spectrum, or scattered light as a power of the wavelength. Until now only infrared spectra had this. "Plot what was taken off" shows the curve over the readings.
+- **Spikes from cosmic rays** can be taken away. The page says where they were.
+- **Emission can be corrected for the detector,** with the factors or the response curve of your instrument.
+- **Emission can be corrected for light that the sample absorbs itself** (the inner filter effect), with its absorption spectrum. A quantum yield from such spectra counts the light absorbed accordingly.
+- **Absolute quantum yields** from an integrating sphere, with two scans or three. They can be corrected for emission that is absorbed again. Under "Quantum yield", choose "In an integrating sphere".
+- All of these steps go into the methods text with their sources, are saved with the work, and can be undone.
+- Corrected: the methods text and the axis called Raman spectra emission.
+
 ## 0.17.1 (24 December 2026)
 
 Corrections to two-dimensional NMR and diffusion, after two reviews of 0.17.0. **If you used 0.17.0 for an edited HSQC spectrum or for diffusion, please open your files again.**

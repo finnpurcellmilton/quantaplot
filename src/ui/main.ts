@@ -1,7 +1,7 @@
 import { toCsv, type Sheet } from "../core/csv";
 import { renderFigure, wrap, type FigureOptions, type FrameStyle, type Geometry, type LegendPlace, type Reference, type Series } from "../core/figure";
 import { barCaption, errorOf, quantityIn, isStack, layBars, meanOf, type BarOptions, type BarStyle, type BarTrace, type ErrorBars } from "../core/bars";
-import { againstPotential, KIND_NAME, list as words, measures, mixed, yLabel } from "../core/labels";
+import { againstPotential, KIND_NAME, list as words, measures, mixed, ramanLabel, yLabel } from "../core/labels";
 import { LINES, ordered, rampOf, slot } from "../core/palette";
 import { hostsOf, insetFont, insetSize, letterOf, letterOn, panelSize, placeOf, renderPanels, type Figure, type Inset, type Layout, type Letters } from "../core/panels";
 import { withScans } from "../core/scan";
@@ -42,6 +42,7 @@ import { barTables, choice, el, rich, segment, segments } from "./dom";
 import { createBars, emptyBars } from "./bars";
 import { barsIn } from "../readers/table";
 import { plusMinus } from "../core/sizes";
+import { createDrafts } from "./drafts";
 import { createHistory } from "./history";
 import { createInsets, SIZES } from "./insets";
 import { createLooks, type Look } from "./looks";
@@ -542,7 +543,10 @@ const writeup = createWriteup($<HTMLDetailsElement>("writeup"), {
 });
 
 const chemistry = createChemistry($("page-chemistry"), $<HTMLDialogElement>("draw"), {
-  changed: () => (unsaved = true),
+  changed() {
+    unsaved = true;
+    drafts.note();
+  },
   png,
   download,
   onFigure(s, name) {
@@ -902,6 +906,7 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     const kinds = mine.map((t) => t.kind);
     const to100 = mine.some((t) => (t.kind === "transmittance" || t.kind === "reflectance") && isPercent(t));
     const own = normalise === "none" && kinds.length > 0 && kinds.every((k) => k === "other");
+    if (group === "raman" && !mixed(kinds) && kinds.every((k) => k === "emission" || k === "other")) return `${ramanLabel(normalise)}${apart ? " (offset)" : ""}`;
     return (own && (shared(mine.map((t) => t.yTitle)) || (!apart && mine.every((t) => againstPotential(t.xTitle)) && "Current"))) || `${yLabel(kinds, normalise, to100 && !apart)}${apart ? " (offset)" : ""}`;
   };
   const light = left(kinds).length > 0 && left(kinds).every((k) => k === "transmittance" || k === "reflectance");
@@ -999,6 +1004,8 @@ function draw(): void {
   $("structures").hidden = !any && !structures.count();
   $("notes").hidden = !any || whole;
   past.note();
+  drafts.note();
+  drafts.render();
   if (!any) {
     notes.overlay((board = null));
     return structures.overlay(null);
@@ -2185,6 +2192,7 @@ async function saveWork(): Promise<void> {
   const pictures = await Promise.all(now.pictures.map(packPicture));
   const packed = await Promise.all(now.traces.map(packSpectrum));
   download(new Blob([writeWork({ ...now, traces: packed, pictures }, version)], { type: "application/json" }), workName);
+  drafts.saved(now);
 }
 saving("work", saveWork);
 saving("copy", async () => {
@@ -2318,6 +2326,28 @@ const past = createHistory({
   },
   busy: () => dragFrom !== null || turning !== null || restoring,
 });
+
+/* ---------- work that wasn't saved ---------- */
+
+const drafts = createDrafts($("drafts"), $<HTMLInputElement>("keep-draft"), version, {
+  take() {
+    const written = chemistry.count() > 0;
+    // an example is quickly there again
+    if (!written && !structures.count() && [...traces, ...micrographs.all()].every((t) => /(^E| e)xample$/.test(t.source))) return null;
+    const names = [...new Set(traces.map((t) => (t.scan ?? t.loop?.replace(/ \d+$/, "") ?? t.name).replace(/[_^]\{([^{}]*)\}/g, "$1"))), ...micrographs.all().map((p) => p.name)];
+    return { work: snapshot(), names: [...names, ...(written ? ["equations and structures"] : [])] };
+  },
+  busy: () => dragFrom !== null || turning !== null || restoring,
+  empty: () => !anything() && !structures.count() && !chemistry.count(),
+  // the same way as a file, so that nothing is taken on trust, and what older versions wrote is understood
+  async open(work, by) {
+    const [packed, pictures] = await Promise.all([Promise.all(work.traces.map(packSpectrum)), Promise.all(work.pictures.map(packPicture))]);
+    await take({ work: writeWork({ ...work, traces: packed, pictures }, by) }, "work.quantaplot");
+    unsaved = true;
+    drafts.note();
+  },
+});
+
 $("undo").addEventListener("click", () => void past.undo());
 $("redo").addEventListener("click", () => void past.redo());
 addEventListener("keydown", (e) => {
@@ -2334,7 +2364,9 @@ addEventListener("keydown", (e) => {
 
 for (const type of ["input", "change"]) {
   $("page-figure").addEventListener(type, (e) => {
-    if (!["file", "folder"].includes((e.target as HTMLElement).id)) unsaved = true;
+    if (["file", "folder", "keep-draft"].includes((e.target as HTMLElement).id)) return;
+    unsaved = true;
+    drafts.note();
   });
 }
 addEventListener("beforeunload", (e) => {

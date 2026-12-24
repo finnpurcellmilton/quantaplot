@@ -27,6 +27,9 @@ body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; back
 #pages a[aria-current] { border-bottom-color: var(--accent); font-weight: 600; }
 a { color: var(--accent); }
 
+#drafts { padding: .7rem 1.1rem; background: var(--panel); border-bottom: 1px solid var(--edge); }
+#drafts p, #drafts ul { margin: 0; padding: 0; list-style: none; }
+#drafts li { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; margin-top: .5rem; overflow-wrap: anywhere; }
 main { flex: 1; display: grid; grid-template-columns: 19rem minmax(0, 1fr) 17rem; align-items: start; }
 section { padding: 1rem 1.1rem 1.5rem; }
 .traces, .settings { background: var(--panel); align-self: stretch; }

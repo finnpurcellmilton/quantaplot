@@ -3,7 +3,7 @@ import type { Crystal } from "./lattice";
 import { isElement } from "./scattering";
 import { ReadError, type Kind, type Radiation, type Recorded, type XUnit } from "./types";
 import { KIND_NAME } from "./labels";
-import { tidyPrep, type Member, type Prep } from "./prepare";
+import { asMember, tidyPrep, type Curve, type Member, type Prep, type Under } from "./prepare";
 import type { Points } from "./process";
 import type { NoteKind, Spot } from "./notes";
 import type { Inset } from "./panels";
@@ -219,12 +219,31 @@ function styleFrom(s: Record<string, unknown>): TraceStyle | undefined {
 const kindFrom = (v: unknown): Kind => (Object.hasOwn(KIND_NAME, text(v)) ? (v as Kind) : "other");
 
 /** How a trace was prepared. A step that can't be read is left out. */
+/** Another trace that this one was corrected with. */
+function curveFrom(v: unknown): Curve | undefined {
+  const points = isObject(v) ? pointsFrom(v) : null;
+  return points && isObject(v) ? { ...(finite(v.id) !== undefined && { id: finite(v.id) }), name: text(v.name), xUnit: unitFrom(v.xUnit), ...points } : undefined;
+}
+const above = (v: unknown): number | undefined => (typeof v === "number" && v > 0 && v < Infinity ? v : undefined);
+function underFrom(v: unknown): Under | undefined {
+  if (!isObject(v)) return undefined;
+  const [width, range, power] = [above(v.width), pairFrom(v.range), finite(v.power)];
+  if (v.way === "smooth" && width) return { way: "smooth", width };
+  return v.way === "scatter" && range ? { way: "scatter", range, ...(power !== undefined && { power }) } : undefined;
+}
+
 function prepFrom(p: Record<string, unknown>): Prep | undefined {
   const smooth = finite(p.smooth);
   const b = isObject(p.blank) ? p.blank : null;
   const points = b && pointsFrom(b);
+  const [response, inner] = [curveFrom(p.response), curveFrom(p.inner)];
+  const i = isObject(p.inner) ? p.inner : {};
   return tidyPrep({
-    blank: b && points ? { id: finite(b.id), name: text(b.name), kind: kindFrom(b.kind), yUnit: text(b.yUnit), times: finite(b.times) ?? 1, ...points } : undefined,
+    spikes: above(p.spikes),
+    response: response && { ...response, divide: (p.response as { divide?: unknown }).divide === true },
+    inner: inner && above(i.fixed) ? { ...inner, path: above(i.path) ?? 1, cell: above(i.cell) ?? 1, fixed: above(i.fixed)! } : undefined,
+    blank: b && points ? { id: finite(b.id), name: text(b.name), kind: kindFrom(b.kind), yUnit: text(b.yUnit), times: finite(b.times) ?? 1, ...(b.corrected === true && { corrected: true }), ...points } : undefined,
+    under: underFrom(p.under),
     level: pairFrom(p.level),
     times: finite(p.times),
     smooth: smooth !== undefined && smooth >= 5 && smooth % 2 === 1 ? smooth : undefined,
@@ -235,7 +254,18 @@ function prepFrom(p: Record<string, unknown>): Prep | undefined {
 function memberFrom(m: Record<string, unknown>): Member {
   const p = isObject(m.prep) ? m.prep : null;
   const b = p && isObject(p.blank) ? p.blank : null;
-  return { name: text(m.name), ...(p && { prep: { ...prepFrom({ ...p, blank: undefined }), ...(b && { blank: { name: text(b.name), times: finite(b.times) ?? 1 } }) } }) };
+  const [r, i] = [p && isObject(p.response) ? p.response : null, p && isObject(p.inner) ? p.inner : null];
+  return {
+    name: text(m.name),
+    ...(p && {
+      prep: {
+        ...asMember({ name: "", prep: prepFrom({ ...p, blank: undefined, response: undefined, inner: undefined }) }).prep,
+        ...(b && { blank: { name: text(b.name), times: finite(b.times) ?? 1 } }),
+        ...(r && { response: { name: text(r.name), divide: r.divide === true } }),
+        ...(i && above(i.fixed) && { inner: { name: text(i.name), path: above(i.path) ?? 1, cell: above(i.cell) ?? 1, fixed: above(i.fixed)! } }),
+      },
+    }),
+  };
 }
 
 /** The names and values of a bar chart. A value that can't be read is left out. */

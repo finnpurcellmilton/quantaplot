@@ -45,6 +45,9 @@ export const SOLVENTS: [name: string, n: number][] = [
 /** The fraction of the light that is absorbed. */
 export const absorbed = (a: number): number => 1 - 10 ** -a;
 
+/** How much light the emission of a solution stands for: what is absorbed in all of it, or what would be without an inner filter effect. */
+export const lightFor = (s: Pick<Solution, "absorbance" | "straight">): number => (s.straight ? Math.LN10 * s.absorbance : absorbed(s.absorbance));
+
 /** Photons emitted, in the units of the instrument, with an optional sloping background taken off. */
 export function emitted(s: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, range: [number, number] | undefined, background: boolean): { area: number; range: [number, number]; cut: number } {
   const p = toUnit(s, "nm");
@@ -74,6 +77,8 @@ export interface Solution {
   name: string;
   absorbance: number;
   area: number;
+  /** The emission was corrected for the inner filter effect, so that it rises with the absorbance itself. */
+  straight?: boolean;
 }
 
 export interface Yield {
@@ -89,8 +94,8 @@ export interface Yield {
 
 /** Φ = Φr · (I / f) / (Ir / fr) · n² / nr², with f = 1 − 10^−A (equation 1 of the IUPAC report). */
 export function relativeYield(sample: Solution[], reference: Solution[], n: number, nRef: number, phiRef: number): Yield {
-  const slope = (list: Solution[], f: (a: number) => number) => throughOrigin(list.map((s) => f(s.absorbance)), list.map((s) => s.area));
-  const [s, r] = [slope(sample, absorbed), slope(reference, absorbed)];
+  const slope = (list: Solution[], f: (s: Solution) => number) => throughOrigin(list.map(f), list.map((s) => s.area));
+  const [s, r] = [slope(sample, lightFor), slope(reference, lightFor)];
   const factor = phiRef * (n / nRef) ** 2;
   const phi = (factor * s.slope) / r.slope;
   const parts = [s, r].flatMap((v) => (v.error === undefined ? [] : [v.error / v.slope]));
@@ -99,6 +104,6 @@ export function relativeYield(sample: Solution[], reference: Solution[], n: numb
     sample: s,
     reference: r,
     error: parts.length ? phi * Math.hypot(...parts) : undefined,
-    withAbsorbance: (factor * slope(sample, (a) => a).slope) / slope(reference, (a) => a).slope,
+    withAbsorbance: (factor * slope(sample, (q) => q.absorbance).slope) / slope(reference, (q) => q.absorbance).slope,
   };
 }

@@ -16,6 +16,8 @@ Plot absorption, emission, infrared (FTIR), CD, NMR, X-ray diffraction, EDX and 
 - **Makes NMR spectra from the recorded signal.** Open the folder of a Bruker experiment, or a file from another spectrometer, and the phase and baseline are done for you. Several spectra are moved apart, with their names on them. [More below](#nmr-spectra).
 - **Plots diffraction patterns with the lines of known crystals.** The angle or q runs along the bottom, and each crystal has a row of lines under the pattern, in a colour of its own. Patterns made with different X-rays, such as copper and molybdenum, are moved to the same angles.
 - **Prepares the data.** Subtract a blank, set the baseline to zero, correct for a dilution, average repeats, smooth, or cut the range. The recorded readings are kept, so any step can be changed or undone, and each one goes into the methods text. Smoothing is by [Savitzky and Golay's method (1964)](https://doi.org/10.1021/ac60214a047).
+- **Takes off a curved baseline.** For fluorescence under a Raman spectrum, a smooth curve that passes under the bands ([Baek and others, 2015](https://doi.org/10.1039/C4AN01061B)). For particles that scatter light, a power of the wavelength fitted where nothing is absorbed. You can plot the curve over the readings to see whether it runs where it should. Spikes from cosmic rays can be taken away too.
+- **Corrects emission.** For the detector, with the correction factors or the response curve of your instrument. For light that the sample absorbs itself (the inner filter effect), with its absorption spectrum and the paths of both cells ([Kothawala and others, 2013](https://doi.org/10.4319/lom.2013.11.616)).
 - **Puts several plots in one figure.** Finish a plot, press "+ Add a panel" and make the next one beside it. Each panel keeps its own traces, axes, measurements and structures. The frames line up, the panels are lettered, and the caption and methods cover them all.
 - **Puts micrographs in figures.** TEM, STEM and SEM pictures open with the scale that is in the file, and get a scale bar. For a PNG or a scan, draw along the bar that is printed on it. Change the brightness and contrast, zoom to a part, and put pictures, histograms and spectra side by side as panels.
 - **Plots points and error bars.** Tables of a few points are drawn as points, and repeats as their mean with the standard deviation. "Draw as" makes any trace a line, points or both.
@@ -145,6 +147,10 @@ Every answer comes with its working, written out line by line with your numbers,
 - **Series of samples.** One number from each spectrum (a value, an area, a ratio or the place of a band), or the points of a table, against concentration, time, pH or temperature. The amounts are read from the names where they are there. It fits a calibration line, with the absorption coefficient, the detection limit and the amount in an unknown; Stern–Volmer quenching; zero, first and second order rates; one-to-one binding; a pKa; or an activation energy. Each constant has an error bar and a 95% range, and you are told when a fuller formula isn't supported by the points.
 - **Energy transfer.** The spectral overlap and the Förster distance from a donor's emission and an acceptor's absorption, and the distance between the two if you type in an efficiency or two lifetimes.
 - **Relative quantum yield.** From one solution or a series of dilutions, against one of five reference dyes or your own. The equation and the reference values are from the [IUPAC technical report by Brouwer (2011)](https://doi.org/10.1351/PAC-REP-10-09-31).
+- **Absolute quantum yield.** From an integrating sphere, with two scans, or three as [de Mello and others (1997)](https://doi.org/10.1002/adma.19970090308) do it. The excitation can be in scans of its own, recorded with a filter. Emission that the sample absorbs again can be corrected for ([Ahn and others, 2007](https://doi.org/10.1063/1.2768926)).
+
+![Two plots from made-up data: a Raman spectrum on a curved background with the fitted baseline under its bands, and three scans in an integrating sphere, where the line of excitation gets lower and emission appears](docs/corrections.png)
+
 - **Lifetimes.** One, two or three exponentials, or a smooth spread of rates (log-normal, gamma or a stretched exponential), fitted to photon counts by maximum likelihood ([Laurence and Chromy, 2010](https://doi.org/10.1038/nmeth0510-338)), with the instrument response if you recorded it. All six fits are shown side by side, and the program suggests the fewest lifetimes that describe the data. It also tells you when those lifetimes [may not mean separate emitters](#two-lifetimes-or-a-spread). You get both average lifetimes, told apart, and the radiative and non-radiative rates if you type in a quantum yield. The fit and its residuals go on the figure. A whole series of decays can be fitted at once.
 - **g-factors.** From a CD trace in mdeg and an absorbance trace, at every wavelength. Solvent scans and a baseline offset can be taken off first. Readings where the absorbance is too low, or the detector voltage is 700 V or more, are left out ([JASCO's advice](https://jascoinc.com/learning-center/best-practices/circular-dichroism-tips-tricks/)).
 
@@ -198,6 +204,10 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | Maps: maxima | 300 simulated scans with noise and 586 known bands, three quarters of them with scattered light | All found, and none that weren't there. Half of the emission maxima are within 0.1 nm of the truth and 95% within 0.5 nm. For excitation, in steps of 5 or 10 nm, it is 0.3 nm and 1.5 nm |
 | Maps: scattered light | The same scans | Found in all 225 that have it, and in 2 of the 75 that don't, where a band lies close to the excitation |
 | Förster distances | 120 simulated pairs, integrated with SciPy, with the constant worked out from Avogadro's number | All within 0.2% |
+| Curved baselines | 960 simulated Raman spectra, with no to much noise and backgrounds up to 50 times as strong as the bands. The width of the widest band was given | Where the background is at most as strong as the bands and the noise is up to 2%, the heights of bands are typically 3 to 4% out, and 90% are within 12%. With backgrounds 50 times as strong they are typically 8% out |
+| Spikes | 600 simulated Raman spectra with 1,131 spikes of one to three readings | 1,109 found, and 9 wrong ones. Nearly all of those were real bands only two or three readings wide |
+| Scattered light | 500 simulated absorption spectra with noise | The power of the wavelength is typically 0.01 out, and the absorbance taken off at the band 0.0006 |
+| Absolute quantum yield | 500 simulated measurements in a sphere, with counting noise | Typically 0.2 percentage points out, and 95% within 0.6. If the lamp changes by 0.5% between scans, it is 0.4 and 2.5 |
 | Relative quantum yield | 84 yields worked out earlier in spreadsheets | 72 match when the spreadsheets' formula is used. In the other 12, a number couldn't be traced to its file |
 | Lifetimes, tail fits | 12 fits by HORIBA's DAS6 software of real decays, over the same range | 17 of 18 lifetimes agree within 1.3%. The other differs by 10%, where this program's fit is slightly closer to the data |
 | Lifetimes, two or three with an instrument response or from the tail | 7 full DAS6 reports | In 5, all 14 lifetimes agree within their error bars. The settings of the other 2 couldn't be matched |
@@ -321,7 +331,8 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - For a picture from a Hitachi or JEOL microscope, open the `.txt` file that was saved with it at the same time.
 - Work with micrographs or 2D NMR spectra is saved with all of their data, so the file can be large.
 - Work saved with version 0.6.0 opens as before. If 0.6.0 opens a figure with several panels, it shows only the one that was on screen.
-- A saved work file (`.quantaplot`) is text and holds your data, so share it as you would share the data. Nothing is saved on its own: the page warns you if you close it with unsaved work.
+- A saved work file (`.quantaplot`) is text and holds your data, so share it as you would share the data.
+- Work that you haven't saved is kept in your browser, on this computer, and offered when you open the page again. It is thrown away after a week, or once you save the work to a file. On a computer that others use, untick "Keep unsaved work in this browser" under "Save the work", which also removes what is there. This is a safety net and no archive: clearing the browser's data removes it, so save what matters.
 - Bonds drawn to the middle of a ring in ChemDraw, as in ferrocene, are left out, and a message says so.
 - Some text files don't name their units. The unit is then a guess, and a menu appears beside the trace so you can correct it.
 - Infrared text files often have no titles. The range and the values then decide whether they are in absorbance or % transmittance; correct it in the list if that's wrong.
@@ -332,6 +343,11 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - Bands are fitted against energy, except in infrared and Raman spectra, where they are fitted against wavenumber.
 - What you do under "Prepare the data" holds for the trace in every panel. To show it both ways, copy the trace first.
 - Smoothing makes narrow bands lower and wider. Fit and measure the readings as recorded where you can, and smooth only for the eye.
+- A smooth baseline doesn't know what is a band and what isn't. Give it the width of the widest band, and look at the curve with "Plot what was taken off". Too small a width eats into broad bands. In absorption spectra of quantum dots it would take away real absorption, so take scattered light off instead.
+- Very narrow bands, only two or three readings wide, can be taken for spikes. The page says where each spike was, so look there.
+- Scattered light is fitted at long wavelengths and is a guess at short ones. If something still absorbs in the range you give, too much is taken off.
+- The correction for the inner filter effect is for a cell lit from the side, with emission seen from its middle. It holds up to an absorbance of about 1.5 for both wavelengths together, and a dilute sample is always better.
+- Emission in a sphere is corrected for the detector only if you or your instrument did so. The line of excitation must not be cut off at its top, and the page warns you if it is.
 - Sizing curves hold for bare dots of one material. A shell, an alloy, charge or strong coupling between dots moves the band. A paper should say which curve was used: for CdSe that absorbs at 550 nm, they give 3.0 to 3.9 nm.
 - The absorption coefficient for CdSe after Jasieniak and co-workers was taken from a program that quotes the paper, because the paper itself couldn't be opened. A note says so where it is used. The other curves and coefficients were read in the papers, except the size curve of the same paper, which three later works quote alike.
 - For quenching, correct for the light that the quencher absorbs itself. A straight Stern–Volmer plot doesn't tell whether quenching happens on contact or in a complex; lifetimes do.
@@ -339,7 +355,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - Tables with fewer than 12 rows are usually read as tables of points and not as spectra. Correct it in the list if that's wrong.
 - Spectra become one scan when at least five in a file have a wavelength in their names, such as "ex 350 nm". "Treat them one by one" undoes that.
 - Between two spectra of a map, heights are straight lines. A maximum in the excitation is only as good as the steps you measured in.
-- A dark sample absorbs its own light, which moves and lowers the maxima of a map. Quantaplot doesn't correct for this, so dilute until the absorbance is below about 0.1.
+- A dark sample absorbs its own light, which moves and lowers the maxima of a map. Quantaplot corrects single spectra for this, but not maps, so dilute until the absorbance is below about 0.1.
 - A surface in 3D hides what is behind it, and heights are hard to read off. Use the map for reading, and 3D for the impression.
 - Bars start at zero, because their length is what people compare. If you cut the axis, a note says so. Points don't have this problem.
 - Error bars mean different things, and a standard error is always shorter than a standard deviation. Say which one you show. With two or three measurements, a 95% confidence interval is very long, and that is honest.
@@ -350,7 +366,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - A note keeps its height on the paper when you scale the traces in another way. Check the arrows after normalising.
 - Looks are kept in your browser on this computer. Clearing the browser's data removes them.
 - The peak list and the Tauc range are suggestions. Look at the plot and choose for yourself.
-- A quantum yield needs both emission spectra measured with the same excitation wavelength, slits and detector settings, and corrected for the detector's response. Quantaplot can't tell whether they were.
+- A quantum yield needs both emission spectra measured with the same excitation wavelength, slits and detector settings, and corrected for the detector's response. Quantaplot can't tell whether your instrument did that. If it didn't, do it under "Prepare the data".
 - For lifetimes, open the raw counts. Normalised decays can be fitted, but their error bars mean nothing.
 - Name the instrument response file with "IRF" or "prompt" and it is recognised. Otherwise, set its kind in the list.
 - Read the methods text before you use it. The settings in it are those stored in the file, and only you know whether the rest is true of your experiment.

@@ -20,6 +20,36 @@ export function example(): Spectrum[] {
 }
 
 /**
+ * Made-up scans of an integrating sphere, excited at 405 nm: with toluene, and with dots in toluene beside the beam and
+ * in it. The beam loses 38% of its photons in the dots, the scattered light another 9%, and the dots send out 71%.
+ */
+export const SPHERE = { phi: 0.71, beam: 0.38, scattered: 0.09 };
+export function exampleSphere(): Spectrum[] {
+  const next = random(405);
+  const normal = () => next() + next() + next() + next() + next() + next() - 3;
+  const x = Float64Array.from({ length: 1141 }, (_, i) => 380 + 0.25 * i);
+  const shape = (at: number, fwhm: number) => {
+    const y = x.map((nm) => Math.exp(-4 * Math.LN2 * ((nm - at) / fwhm) ** 2));
+    const sum = y.reduce((s, v) => s + v, 0);
+    return y.map((v) => v / sum);
+  };
+  const [laser, glow] = [shape(405, 2.6), shape(588, 30)];
+  const { phi, beam, scattered } = SPHERE;
+  const states: [string, number, number][] = [
+    ["Sphere with toluene (simulated)", 1, 0],
+    ["Dots beside the beam (simulated)", 1 - scattered, phi * scattered],
+    ["Dots in the beam (simulated)", (1 - beam) * (1 - scattered), phi * (beam + (1 - beam) * scattered)],
+  ];
+  return states.map(([name, line, band]) => {
+    const y = laser.map((v, i) => {
+      const counts = 2e7 * (line * v + band * glow[i]) + 40;
+      return Math.round(counts + Math.sqrt(counts) * normal() * 1.41);
+    });
+    return { name, source: "Sphere example", kind: "emission", x, y, xUnit: "nm", yUnit: "counts", recorded: { simulated: true }, warnings: [], hidden: true };
+  });
+}
+
+/**
  * A made-up quantum yield measurement: quantum dots in toluene against rhodamine 6G in ethanol, both
  * excited at 480 nm. The emission is scaled so that the dots come out at 62%.
  */

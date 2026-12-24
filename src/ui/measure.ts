@@ -24,12 +24,13 @@ import { mapTool, type Style } from "./map";
 import { nmrTools } from "./nmr";
 import { reportBlock } from "./report";
 import { seriesTool } from "./series";
+import { sphereTool } from "./sphere";
 import { transferTool } from "./transfer";
 import { taken, type Host, type Parts, type Remember, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 import { namesApart } from "../core/planetext";
 
-export type Tool = "peaks" | "bands" | "stokes" | "gap" | "dots" | "yield" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
+export type Tool = "peaks" | "bands" | "stokes" | "gap" | "dots" | "yield" | "sphere" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
 
 const TOOLS: [Tool, string][] = [
   ["peaks", "Peaks"],
@@ -38,6 +39,7 @@ const TOOLS: [Tool, string][] = [
   ["gap", "Band gap"],
   ["dots", "Dot size"],
   ["yield", "Quantum yield"],
+  ["sphere", "Quantum yield in a sphere"],
   ["g", "g-factor"],
   ["life", "Lifetime"],
   ["series", "Series"],
@@ -64,7 +66,7 @@ const SHIFTS: ReadonlySet<Tool> = new Set(["signals", "lines", "amount"]);
 const MAPS: ReadonlySet<Tool> = new Set(["cross", "diffusion"]);
 
 /** The tools that are kept in files of their own. */
-type Own = "bands" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
+type Own = "sphere" | "bands" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
 
 interface Dilution {
   emission?: number;
@@ -158,8 +160,9 @@ export function createMeasure(root: HTMLElement, host: Host) {
     const powder = list.some((t) => t.kind === "xrd");
     const maps = list.some((t) => t.plane) ? "cross" : list.some((t) => t.dosy) ? "diffusion" : null;
     const shifts = !maps && list.some((t) => t.kind === "nmr");
-    const usable = TOOLS.filter(([t]) => (maps || MAPS.has(t) ? t === maps : SHIFTS.has(t) || shifts ? SHIFTS.has(t) && shifts && (t !== "amount" || list.some((q) => q.nmr && countable(q.nmr.nucleus))) : POWDER.has(t) || powder ? POWDER.has(t) && powder : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" || t === "series" || t === "map" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
-    segments(buttons, usable, tool, open);
+    // both ways to a quantum yield are behind one button
+    const usable = TOOLS.filter(([t]) => t !== "sphere" && (maps || MAPS.has(t) ? t === maps : SHIFTS.has(t) || shifts ? SHIFTS.has(t) && shifts && (t !== "amount" || list.some((q) => q.nmr && countable(q.nmr.nucleus))) : POWDER.has(t) || powder ? POWDER.has(t) && powder : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" || t === "series" || t === "map" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
+    segments(buttons, usable, tool === "sphere" ? "yield" : tool, (t) => open(t === "yield" ? (tool === "sphere" ? tool : yields) : t));
     form.replaceChildren();
     if (tool === "peaks") peaksForm();
     else if (tool === "stokes") stokesForm();
@@ -495,7 +498,16 @@ export function createMeasure(root: HTMLElement, host: Host) {
 
   /* ---------- quantum yield ---------- */
 
+  /** The way that was used last. */
+  let yields: "yield" | "sphere" = "yield";
+  const way = () =>
+    field("Measured", choice([["yield", "Against a reference dye"], ["sphere", "In an integrating sphere"]], tool === "sphere" ? "sphere" : "yield", "How the quantum yield was measured", (v) => {
+      yields = v as typeof yields;
+      if (tool !== yields) open(yields);
+    }));
+
   function yieldForm(): void {
+    form.append(way());
     const em = emissions();
     if (em.length < 2) return;
     const abs = absorptions();
@@ -605,7 +617,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
   const shifts = nmrTools(parts);
   const cross = crossTool(parts);
   const diffusion = diffusionTool(parts);
-  const own: Record<Own, ToolPanel> = { cross, diffusion, bands: bandTool(parts), dots: dotsTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern, signals: shifts.signals, lines: shifts.lines, amount: shifts.amount, series: seriesTool(parts), transfer: transferTool(parts), map };
+  const own: Record<Own, ToolPanel> = { sphere: sphereTool(parts, way), cross, diffusion, bands: bandTool(parts), dots: dotsTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern, signals: shifts.signals, lines: shifts.lines, amount: shifts.amount, series: seriesTool(parts), transfer: transferTool(parts), map };
   const isOwn = (t: Tool | null): t is Own => t !== null && t in own;
   const other = () => (isOwn(tool) ? own[tool] : null);
 

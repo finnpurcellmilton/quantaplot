@@ -1,10 +1,11 @@
 import { findFeatures, flatBackground, measurePeak, type Feature, type Peak } from "./peak";
+import type { Prep } from "./prepare";
 import { toUnit, usable } from "./process";
 import { CITE, type Source } from "./sources";
 import { canTauc, fitEdge, isPercent, offset, suggestRange, tauc, type Transition } from "./tauc";
 import type { Spectrum, XUnit } from "./types";
 import { convertX, HC_EV_NM, isPhoton } from "./units";
-import { absorbed, emitted, relativeYield, type Solution, type Standard } from "./yield";
+import { emitted, lightFor, relativeYield, type Solution, type Standard } from "./yield";
 
 /** An answer with the working behind it. Text can hold `_{}` and `^{}` for sub- and superscripts. */
 export interface Report {
@@ -313,7 +314,7 @@ const MAKULA = { ...CITE.makula, text: "Using the baseline: Maku\u0142a, Pacia a
 /* ---------- quantum yield ---------- */
 
 export interface Cuvette {
-  emission: Trace;
+  emission: Trace & { prep?: Prep };
   absorbance: number;
 }
 
@@ -338,28 +339,34 @@ export function yieldReport(o: YieldInput): Report {
   const solve = (list: Cuvette[], role: string): Solution[] =>
     list.map(({ emission, absorbance }) => {
       const i = emitted(emission, o.range, o.background);
-      const f = absorbed(absorbance);
+      const { inner } = emission.prep ?? {};
+      // the light of a corrected spectrum rises with the absorbance over the path in the fluorescence cell
+      const a = inner ? (absorbance * inner.cell) / inner.path : absorbance;
+      const solution: Solution = { name: emission.name, absorbance: a, area: i.area, ...(inner && { straight: true }) };
+      const f = lightFor(solution);
       out.steps.push(
         `${role}, ${emission.name}: I = ${figure(i.area, 5)}, the area from ${i.range[0].toFixed(0)} to ${i.range[1].toFixed(0)} nm${o.background ? " above a straight line between its ends" : ""}. ` +
-          `A = ${figure(absorbance)}${at}, so f = 1 \u2212 10^{\u2212${figure(absorbance)}} = ${figure(f, 5)}.`,
+          (inner ? `A = ${figure(a)}${at}${a === absorbance ? "" : ` for the ${figure(inner.cell)} cm of the fluorescence cell`}. The emission was corrected for the inner filter effect, so it rises with A itself: f = 2.303 A = ${figure(f, 5)}.` : `A = ${figure(absorbance)}${at}, so f = 1 \u2212 10^{\u2212${figure(absorbance)}} = ${figure(f, 5)}.`),
       );
-      if (absorbance > 0.1) out.cautions.push(`${emission.name} has an absorbance of ${figure(absorbance, 2)}. IUPAC advises staying below about 0.1, to avoid inner-filter effects.`);
+      if (absorbance > 0.1 && !inner) out.cautions.push(`${emission.name} has an absorbance of ${figure(absorbance, 2)}. IUPAC advises staying below about 0.1, to avoid inner-filter effects.`);
       else if (absorbance < 0.01) out.cautions.push(`${emission.name} has an absorbance of only ${figure(absorbance, 2)}. A baseline error of 0.001 would change the answer by ${Math.round(0.1 / absorbance)}%.`);
       if (i.cut > 0.03) out.cautions.push(`${emission.name} is still at ${Math.round(100 * i.cut)}% of its height at one end of the range. Widen the range if emission is cut off, or take off the background.`);
       if (o.excitation !== undefined && i.range[0] < o.excitation + 5 && i.range[1] > o.excitation) out.cautions.push(`The range for ${emission.name} starts at ${i.range[0].toFixed(0)} nm, so it may count scattered light from excitation at ${figure(o.excitation)} nm. Start it further above.`);
-      return { name: emission.name, absorbance, area: i.area };
+      return solution;
     });
 
   out.steps.push("\u03a6 = \u03a6_{r} \u00d7 (I/f) / (I_{r}/f_{r}) \u00d7 n^{2}/n_{r}^{2}. I is the integrated emission, f = 1 \u2212 10^{\u2212A} is the fraction of light absorbed, n is the refractive index of the solvent, and r marks the reference.");
+  const straight = [...o.sample, ...o.reference].filter((c) => c.emission.prep?.inner).length;
+  const all = o.sample.length + o.reference.length;
   const [sample, reference] = [solve(o.sample, "Sample"), solve(o.reference, "Reference")];
   const y = relativeYield(sample, reference, o.n, o.nRef, o.phiRef);
   const ratio = (r: string, list: Solution[], v: { slope: number; error?: number }) =>
     list.length === 1
-      ? `I${r}/f${r} = ${figure(list[0].area, 5)} / ${figure(absorbed(list[0].absorbance), 5)} = ${figure(v.slope)}`
+      ? `I${r}/f${r} = ${figure(list[0].area, 5)} / ${figure(lightFor(list[0]), 5)} = ${figure(v.slope)}`
       : `I${r}/f${r} is the slope of I against f through zero for ${list.length} solutions: ${figure(v.slope)} \u00b1 ${figure(v.error ?? 0, 2)}`;
   out.steps.push(`${ratio("", sample, y.sample)}. ${ratio("_{r}", reference, y.reference)}.`);
   out.steps.push(`\u03a6 = ${o.phiRef} \u00d7 (${figure(y.sample.slope)} / ${figure(y.reference.slope)}) \u00d7 (${o.n}^{2} / ${o.nRef}^{2}) = ${figure(y.phi, 3)}.`);
-  if (Math.abs(y.withAbsorbance / y.phi - 1) > 0.02) out.steps.push(`Using A itself in place of f, a common shortcut, would give ${figure(y.withAbsorbance, 3)}. The two agree only when the absorbances are small or equal.`);
+  if (!straight && Math.abs(y.withAbsorbance / y.phi - 1) > 0.02) out.steps.push(`Using A itself in place of f, a common shortcut, would give ${figure(y.withAbsorbance, 3)}. The two agree only when the absorbances are small or equal.`);
   if (o.standard?.error) out.steps.push(`The value for the reference is itself uncertain by \u00b1${o.standard.error}, which is \u00b1${((100 * o.standard.error) / o.standard.phi).toFixed(1)}% of the answer.`);
   out.steps.push("This holds if both were measured with the same excitation wavelength, slits and detector settings, and the spectra are corrected for the detector's response.");
 
@@ -376,12 +383,15 @@ export function yieldReport(o: YieldInput): Report {
     {
       text:
         `Photoluminescence quantum yields were measured relative to ${against} (\u03a6_{r} = ${o.phiRef}), with excitation at ${o.excitation === undefined ? "[excitation wavelength]" : figure(o.excitation)} nm, from \u03a6 = \u03a6_{r} (I/f)/(I_{r}/f_{r}) n^{2}/n_{r}^{2}. ` +
-        `I is the emission integrated from ${covers.join(" nm or ")} nm${o.background ? " above a straight line between the ends" : ""}, f = 1 \u2212 10^{\u2212A} is the fraction of light absorbed, and n is the refractive index of the solvent (${o.n} for the sample and ${o.nRef} for the reference).`,
+        `I is the emission integrated from ${covers.join(" nm or ")} nm${o.background ? " above a straight line between the ends" : ""}, ${straight === all ? "f = 2.303A is the light absorbed without an inner filter effect, for which the emission was corrected" : `f = 1 \u2212 10^{\u2212A} is the fraction of light absorbed${straight ? ", or 2.303A where the emission was corrected for the inner filter effect" : ""}`}, and n is the refractive index of the solvent (${o.n} for the sample and ${o.nRef} for the reference).`,
       cites: [CITE.brouwer],
     },
     ...(o.sample.length > 1 || o.reference.length > 1 ? [{ text: "For a series of dilutions, I/f was taken as the slope of I against f through zero." }] : []),
-    { text: "[Say whether the emission spectra were corrected for the response of the detector.]" },
+    // where they were corrected here, that is said with the other steps
+    ...([...o.sample, ...o.reference].every((c) => c.emission.prep?.response) ? [] : [{ text: "[Say whether the emission spectra were corrected for the response of the detector.]" }]),
   );
+  const seen = [...o.sample, ...o.reference].filter((c) => c.emission.prep?.response);
+  if (seen.length && (seen.length < all || new Set(seen.map((c) => c.emission.prep!.response!.name)).size > 1)) out.cautions.push("Not all of these spectra were corrected for the detector in the same way, so they can\u2019t be compared. Do the same to each under \u201cPrepare the data\u201d.");
   if (y.phi > 1) out.cautions.unshift("The answer is above 100%, so one of the inputs must be wrong.");
   const s = o.standard;
   if (s && o.excitation !== undefined && (o.excitation < s.excitation[0] || o.excitation > s.excitation[1])) out.cautions.push(`${s.name} is recommended for excitation from ${s.excitation[0]} to ${s.excitation[1]} nm.`);

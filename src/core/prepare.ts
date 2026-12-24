@@ -1,10 +1,11 @@
+import { scatterAt, scatterIn, smoothBaseline, spikesIn, STRUCK, without } from "./baseline";
 import { noise, parabola } from "./fit";
 import { list } from "./labels";
 import { valueAt, type Points } from "./process";
 import { CITE } from "./sources";
 import { isPercent } from "./tauc";
 import type { Kind, Spectrum, XUnit } from "./types";
-import { isTime } from "./units";
+import { convertX, isInfrared, isPhoton, isTime } from "./units";
 import type { Sentence } from "./working";
 
 /*
@@ -20,9 +21,46 @@ export interface Blank extends Points {
   yUnit: string;
   /** What it is multiplied by before it is subtracted. */
   times: number;
+  /** Its own readings were already corrected for the detector. */
+  corrected?: true;
 }
 
+/** Another trace that is used to correct this one. */
+export interface Curve extends Points {
+  /** The trace it came from, which may have been removed since. */
+  id?: number;
+  name: string;
+  xUnit: XUnit;
+}
+
+/** What the detector made of the light, or the factors that put that right. */
+export interface Response extends Curve {
+  /** Readings are divided by a response, and multiplied by factors. */
+  divide: boolean;
+}
+
+/** Light that the sample absorbed on its way in or out. */
+export interface Inner extends Curve {
+  /** Path of the light, in cm, where the absorbance was measured, and through the cell of the emission. */
+  path: number;
+  cell: number;
+  /** The wavelength in nm at which the other half of the spectrometer stood. */
+  fixed: number;
+}
+
+/** What is taken off under the bands. */
+export type Under =
+  /** A smooth curve under bands that are at most this wide, in the unit of the trace. */
+  | { way: "smooth"; width: number }
+  /** Scattered light, as a power of the wavelength fitted over this range. Which power that was, once it is known. */
+  | { way: "scatter"; range: [number, number]; power?: number };
+
 export interface Prep {
+  /** Readings that stand this many times the noise above those beside them are replaced. */
+  spikes?: number;
+  response?: Response;
+  inner?: Inner;
+  under?: Under;
   /** Subtracted; transmittance and reflectance are divided by it. */
   blank?: Blank;
   /** The mean of this stretch, in the unit of the trace, is taken to be zero. */
@@ -37,8 +75,10 @@ export interface Prep {
 /** What a mean was made from, with as much of the preparation as its text needs. */
 export interface Member {
   name: string;
-  prep?: Omit<Prep, "blank"> & { blank?: Pick<Blank, "name" | "times"> };
+  prep?: Told;
 }
+/** The steps without the numbers of other traces. */
+type Told = Omit<Prep, "blank" | "response" | "inner"> & { blank?: Pick<Blank, "name" | "times">; response?: Pick<Response, "name" | "divide">; inner?: Pick<Inner, "name" | "path" | "cell" | "fixed"> };
 
 /** A trace that may have been prepared. */
 export interface Preparable extends Points {
@@ -51,7 +91,11 @@ export interface Preparable extends Points {
   averaged?: Member[];
 }
 
-export const asMember = ({ name, prep }: { name: string; prep?: Prep }): Member => ({ name, ...(prep && { prep: { ...prep, blank: prep.blank && { name: prep.blank.name, times: prep.blank.times } } }) });
+export function asMember({ name, prep }: { name: string; prep?: Prep }): Member {
+  if (!prep) return { name };
+  const { blank: b, response: r, inner: i, ...rest } = prep;
+  return { name, prep: { ...rest, ...(b && { blank: { name: b.name, times: b.times } }), ...(r && { response: { name: r.name, divide: r.divide } }), ...(i && { inner: { name: i.name, path: i.path, cell: i.cell, fixed: i.fixed } }) } };
+}
 
 export const WINDOWS = [5, 7, 9, 11, 15, 21, 31, 41, 51];
 
@@ -61,10 +105,24 @@ export const canPrepare = (t: Pick<Preparable, "kind" | "xUnit">): boolean => !i
 /** Zero light is zero already, and a ratio isn't diluted. */
 export const canShift = (t: Pick<Preparable, "kind">): boolean => !isLight(t);
 
+type Of = Pick<Preparable, "kind" | "xUnit">;
+const isGlow = (t: Pick<Preparable, "kind">) => t.kind === "emission" || t.kind === "excitation";
+/** Cosmic rays strike cameras. Counts of X-rays have sharp peaks of their own. */
+export const canSpike = (t: Of): boolean => t.kind !== "edx" && t.kind !== "xrd" && t.xUnit !== "name";
+/** Only light that was sent out needs to be corrected for the detector, and for what the sample absorbed of it. */
+export const canCorrect = (t: Of): boolean => isGlow(t) && isPhoton(t.xUnit);
+/** Bands that point both ways have no curve under them, and infrared spectra and X-rays have a baseline of their own. */
+export const canSmooth = (t: Of & Pick<Preparable, "x">): boolean => canShift(t) && canSpike(t) && t.kind !== "cd" && t.kind !== "g" && !isInfrared(t);
+export const canScatter = (t: Of): boolean => t.kind === "absorption" && isPhoton(t.xUnit);
+
 /** Steps that change nothing are left out, so that they aren't written about. */
 export function tidyPrep(p: Prep): Prep | undefined {
   const out: Prep = {
+    ...(p.spikes && { spikes: p.spikes }),
+    ...(p.response && { response: p.response }),
+    ...(p.inner && { inner: p.inner }),
     ...(p.blank && { blank: p.blank }),
+    ...(p.under && { under: p.under }),
     ...(p.level && { level: p.level }),
     ...(p.times !== undefined && Number.isFinite(p.times) && p.times !== 0 && p.times !== 1 && { times: p.times }),
     ...(p.smooth && { smooth: p.smooth }),
@@ -91,25 +149,105 @@ export function savitzkyGolay({ x, y }: Points, n: number): Float64Array {
 export interface Prepared extends Points {
   /** What the user should know about the result. */
   notes: string[];
+  /** The curve that was taken off under the bands. */
+  under?: Points;
+  /** The power of the wavelength that scattered light was found to fall with. */
+  power?: number;
 }
 
-/** Take the steps, always in this order: blank, zero, factor, smoothing, range. */
-export function prepare(t: Pick<Preparable, "kind" | "yUnit">, raw: Points, p: Prep): Prepared {
+/** The value of a curve at a position in the unit of another trace. */
+const curveAt = (c: Curve, v: number, unit: XUnit): number => valueAt(c, isPhoton(c.xUnit) && isPhoton(unit) ? convertX(v, unit, c.xUnit) : v);
+/** An absorbance this small at the end of its spectrum is taken to stay there. */
+const DARK = 0.01;
+/** Up to this absorbance, at both wavelengths together and in a cell of 1 cm, the correction holds (Kothawala and others). */
+const DEEPEST = 1.5;
+
+/** Take the steps, always in this order: spikes, detector, inner filter, blank, baseline, zero, factor, smoothing, range. */
+export function prepare(t: Pick<Preparable, "kind" | "yUnit"> & { xUnit?: XUnit }, raw: Points, p: Prep): Prepared {
   let { x, y } = raw;
+  const unit = t.xUnit ?? "other";
   const notes: string[] = [];
+  const more: Partial<Prepared> = {};
   const only = (keep: (i: number) => boolean) => {
     const at = [...x.keys()].filter(keep);
     [x, y] = [Float64Array.from(at, (i) => x[i]), Float64Array.from(at, (i) => y[i])];
   };
+  /** The readings that a step could be worked out for. */
+  const known = (step: string, had = x.length) => {
+    only((i) => Number.isFinite(y[i]));
+    if (x.length < had) notes.push(`${had - x.length} of ${had} readings were left out, because ${step}.`);
+  };
+  const of: Of = { kind: t.kind, xUnit: unit };
+  if (p.spikes && canSpike(of)) {
+    const found = spikesIn({ x, y }, p.spikes);
+    if (found.length) y = without({ x, y }, found);
+    const at = found.slice(0, 8).map((s) => Number(((x[s.from] + x[s.to]) / 2).toPrecision(5)));
+    notes.push(found.length ? `${found.length === 1 ? "One spike was" : `${found.length} spikes were`} taken away, at ${list(at.map(String))}${found.length > 8 ? " and further on" : ""}${NAMED[unit] ? ` ${bareUnit(unit)}` : ""}. Check that none of them was a band.` : "No spikes were found.");
+  }
+  const { response: r, inner } = p;
+  const byDetector = (v: number) => {
+    const c = r ? curveAt(r, v, unit) : 1;
+    return c > 0 ? (r?.divide ? 1 / c : c) : NaN;
+  };
+  if (r && canCorrect(of)) {
+    if (x.filter((v) => Number.isFinite(byDetector(v))).length < 2) return { ...raw, notes: [...notes, `${r.name} doesn't cover the range of this trace, so nothing was changed.`] };
+    y = y.map((v, i) => v * byDetector(x[i]));
+    known(`${r.name} doesn't reach them`);
+  }
+  if (inner && canCorrect(of)) {
+    const scale = inner.cell / inner.path;
+    const [first, last] = [inner.y[0], inner.y[inner.y.length - 1]];
+    const absorbance = (v: number) => {
+      const at = isPhoton(inner.xUnit) ? convertX(v, unit, inner.xUnit) : v;
+      // spectra of absorption often stop where nothing is absorbed any more, before the emission ends
+      if (at > inner.x[inner.x.length - 1] && Math.abs(last) < DARK) return scale * last;
+      if (at < inner.x[0] && Math.abs(first) < DARK) return scale * first;
+      return scale * valueAt(inner, at);
+    };
+    const there = absorbance(convertX(inner.fixed, "nm", unit));
+    if (!Number.isFinite(there)) return { ...raw, notes: [...notes, `${inner.name} doesn't reach ${figureOf(inner.fixed)} nm, so nothing was changed.`] };
+    const here = x.map(absorbance);
+    const total = Math.max(...here.filter(Number.isFinite)) + there;
+    y = y.map((v, i) => v * 10 ** ((there + here[i]) / 2));
+    known(`${inner.name} doesn't reach them`);
+    if (x.length < 2) return { ...raw, notes: [...notes, `${inner.name} doesn't cover the range of this trace, so nothing was changed.`] };
+    if (total > DEEPEST) notes.push(`The absorbance at both wavelengths adds up to ${total.toFixed(1)}. This correction holds up to about ${DEEPEST}, so dilute the sample and measure it again.`);
+    else notes.push(`At most ${Math.round(100 * (1 - 10 ** (-total / 2)))}% of the light was lost, at an absorbance of ${total.toFixed(2)} for both wavelengths together.`);
+  }
   if (p.blank) {
     const b = p.blank;
-    const under = x.map((v) => valueAt(b, v));
+    // a blank that was measured on the same instrument needs the same correction
+    const under = x.map((v) => valueAt(b, v) * (r && canCorrect(of) && !b.corrected ? byDetector(v) : 1));
     const full = isPercent(b) ? 100 : 1;
     y = y.map((v, i) => (isLight(t) ? (under[i] > 0 ? (v / under[i]) * full : NaN) : v - b.times * under[i]));
     const had = x.length;
     only((i) => Number.isFinite(y[i]));
     if (x.length < 2) return { ...raw, notes: [`${b.name} doesn't cover the range of this trace, so nothing was changed.`] };
     if (x.length < had) notes.push(`${had - x.length} of ${had} readings were left out, because the blank ${isLight(t) ? "lets no light through there or " : ""}doesn't reach them.`);
+  }
+  const { under } = p;
+  if (under?.way === "smooth" && canSmooth({ ...of, x })) {
+    const z = smoothBaseline({ x, y }, under.width);
+    if (!z) notes.push("There are too few readings for a smooth baseline, so that step was left out.");
+    else {
+      if (t.kind === "absorption") notes.push("A smooth baseline also takes away absorption that rises steadily towards short wavelengths, as that of quantum dots does. For scattered light, choose that instead.");
+      more.under = { x, y: z };
+      y = y.map((v, i) => v - z[i]);
+    }
+  }
+  if (under?.way === "scatter" && canScatter(of)) {
+    const nm = x.map((v) => convertX(v, unit, "nm"));
+    const [a, b] = under.range.map((v) => convertX(v, unit, "nm")).sort((c, d) => c - d);
+    const s = scatterIn(nm, y, [a, b]);
+    if (!s) notes.push("No absorbance above zero lies in the range for scattered light, so that step was left out.");
+    else {
+      const z = nm.map((v) => scatterAt(s, v));
+      more.under = { x, y: z };
+      more.power = s.power;
+      y = y.map((v, i) => v - z[i]);
+      if (s.power < 1 || s.power > 4.5) notes.push(`In that range the absorbance falls with the power ${s.power.toFixed(1)} of the wavelength. Scattering by particles gives 2 to 4, so ${s.power < 1 ? "much of it is an offset, or the baseline of the instrument" : "something still absorbs there"}.`);
+      else notes.push(`The scattering falls with the power ${s.power.toFixed(1)} of the wavelength. It is reached from ${figureOf(a)} to ${figureOf(b)} nm, and what it is elsewhere is a guess that gets worse further away.`);
+    }
   }
   if (p.level && canShift(t)) {
     const [a, b] = p.level;
@@ -135,7 +273,7 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit">, raw: Points, p: P
     if (inside < 2) notes.push("No readings lie in the range to keep, so that step was left out.");
     else only((i) => x[i] >= a && x[i] <= b);
   }
-  return { x, y, notes };
+  return { x, y, notes, ...more };
 }
 
 /**
@@ -172,12 +310,15 @@ export function setPrep(t: Preparable, prep: Prep): string[] {
     delete t.prep;
     return [];
   }
-  const { x, y, notes } = prepare(t, raw, p);
+  const { x, y, notes, power } = prepare(t, raw, p);
+  if (p.under?.way === "scatter") p.under = { way: "scatter", range: p.under.range, ...(power !== undefined && { power }) };
   Object.assign(t, { raw, prep: p, x, y });
   return notes;
 }
 
 const NAMED: Partial<Record<XUnit, string>> = { nm: " nm", eV: " eV", "cm-1": " cm^{\u22121}", raman: " cm^{\u22121}" };
+const bareUnit = (u: XUnit) => ({ nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9" })[u as string] ?? "";
+const figureOf = (v: number) => String(Number(v.toPrecision(4)));
 const between = ([a, b]: [number, number], u: XUnit) => `${Number(a.toPrecision(5))} to ${Number(b.toPrecision(5))}${NAMED[u] ?? ""}`;
 
 /** The steps in a few words each, for the list of traces. */
@@ -185,7 +326,11 @@ export function inShort(t: Pick<Preparable, "kind" | "xUnit" | "prep" | "average
   const p = t.prep ?? {};
   return [
     t.averaged && `mean of ${t.averaged.length}`,
+    p.spikes && canSpike(t) && "spikes taken away",
+    p.response && canCorrect(t) && "corrected for the detector",
+    p.inner && canCorrect(t) && "corrected for the inner filter effect",
     p.blank && `blank ${p.blank.name} ${isLight(t) ? "divided out" : "subtracted"}`,
+    p.under && (p.under.way === "smooth" ? canShift(t) && "smooth baseline subtracted" : canScatter(t) && "scattering subtracted"),
     p.level && canShift(t) && `set to zero from ${between(p.level, t.xUnit)}`,
     p.times !== undefined && canShift(t) && `\u00d7 ${p.times}`,
     p.smooth && `smoothed over ${p.smooth}`,
@@ -197,15 +342,15 @@ export function inShort(t: Pick<Preparable, "kind" | "xUnit" | "prep" | "average
 export function preparation(traces: (Pick<Spectrum, "name" | "kind" | "xUnit"> & Pick<Preparable, "prep" | "averaged">)[]): Sentence[] {
   const all = traces.filter(canPrepare);
   const means = all.filter((t) => t.averaged);
-  const single: Told[] = all.filter((t) => !t.averaged);
+  const single: Shown[] = all.filter((t) => !t.averaged);
   for (const t of means) for (const m of t.averaged!) if (!single.some((s) => s.name === m.name)) single.push({ ...m, kind: t.kind, xUnit: t.xUnit });
   return [...steps(single, !means.some((t) => t.prep)), ...means.map((t) => ({ text: `${t.name} is the mean of the spectra of ${list(t.averaged!.map((m) => m.name))}.` })), ...steps(means, false)];
 }
 
-type Told = Pick<Spectrum, "name" | "kind" | "xUnit"> & { prep?: Member["prep"] };
+type Shown = Pick<Spectrum, "name" | "kind" | "xUnit"> & { prep?: Member["prep"] };
 
 /** `alone` when no other traces are around, so that a step taken for all of these was taken for all there are. */
-function steps(all: Told[], alone: boolean): Sentence[] {
+function steps(all: Shown[], alone: boolean): Sentence[] {
   const out = new Map<string, { names: string[]; write: (of: string, many: boolean) => string; cites?: Sentence["cites"] }>();
   const add = (key: string, name: string, write: (of: string, many: boolean) => string, cites?: Sentence["cites"]) => {
     const had = out.get(key);
@@ -213,11 +358,28 @@ function steps(all: Told[], alone: boolean): Sentence[] {
     else out.set(key, { names: [name], write, cites });
   };
   // one step at a time over all traces, so that the sentences come in the order the steps were taken
+  for (const { name, kind, xUnit, prep: p } of all) if (p?.spikes && canSpike({ kind, xUnit })) add(`spikes ${p.spikes}`, name, (of) => `Spikes from cosmic rays, of at most ${STRUCK} readings and at least ${p.spikes} times as high as the noise, were replaced by straight lines in ${lower(of)}.`);
+  for (const { name, kind, xUnit, prep: p } of all) {
+    if (!p || !canCorrect({ kind, xUnit })) continue;
+    if (p.response) add(`response ${p.response.name} ${p.response.divide}`, name, (of, many) => `${of} ${many ? "were" : "was"} corrected for the response of the detector, by ${p.response!.divide ? "dividing by it" : "multiplying by the factors of the instrument"} (${p.response!.name}).`);
+  }
+  for (const { name, kind, xUnit, prep: p } of all) {
+    if (!p?.inner || !canCorrect({ kind, xUnit })) continue;
+    const i = p.inner;
+    const [own, other] = kind === "emission" ? ["emission", "excitation"] : ["excitation", "emission"];
+    add(`inner ${i.name} ${i.path} ${i.cell} ${i.fixed} ${kind}`, name, (of, many) => `${of} ${many ? "were" : "was"} corrected for the inner filter effect, by multiplying by antilog[(A_{ex} + A_{em})/2], where A_{ex} and A_{em} are the absorbances (${i.name}) at the wavelengths of excitation and emission, for the ${figureOf(i.cell)} cm of the fluorescence cell${i.cell === i.path ? "" : ` and measured over ${figureOf(i.path)} cm`}. The wavelength of ${other} was ${figureOf(i.fixed)} nm, and that of ${own} was scanned.`, [CITE.kothawala]);
+  }
   for (const { name, kind, prep: p } of all) {
     if (!p?.blank) continue;
     const { name: blank, times } = p.blank;
     if (isLight({ kind })) add(`divide ${blank}`, name, (of, many) => `${of} ${many ? "were" : "was"} divided by that of a blank (${blank}).`);
     else add(`blank ${blank} ${times}`, name, (of) => `The spectrum of a blank (${blank})${times === 1 ? "" : `, multiplied by ${times},`} was subtracted from ${lower(of)}.`);
+  }
+  for (const { name, kind, xUnit, prep: p } of all) {
+    const u = p?.under;
+    if (u?.way === "smooth" && canShift({ kind })) add(`smooth baseline ${u.width} ${xUnit}`, name, (of) => `A smooth baseline, stiff enough to pass under bands up to ${figureOf(u.width)}${NAMED[xUnit] ?? ""} wide, was fitted by asymmetrically reweighted penalised least squares and subtracted from ${lower(of)}.`, [CITE.baek]);
+    // each spectrum has a power of its own
+    if (u?.way === "scatter" && canScatter({ kind, xUnit })) add(`scatter ${u.range} ${xUnit} ${u.power?.toFixed(1)}`, name, (of) => `Scattered light was fitted from ${between(u.range, xUnit)} as c\u03bb^{\u2212n}${u.power === undefined ? "" : `, with n = ${u.power.toFixed(1)},`} and subtracted from ${lower(of)}.`, [CITE.leach]);
   }
   for (const { name, kind, xUnit, prep: p } of all) if (p?.level && canShift({ kind })) add(`level ${p.level} ${xUnit}`, name, (of) => `The mean from ${between(p.level!, xUnit)} was subtracted from ${lower(of)}, to set the baseline to zero.`);
   for (const { name, kind, prep: p } of all) if (p?.times !== undefined && canShift({ kind })) add(`times ${p.times}`, name, (of, many) => `${of} ${many ? "were" : "was"} multiplied by ${p.times} [to correct for dilution].`);

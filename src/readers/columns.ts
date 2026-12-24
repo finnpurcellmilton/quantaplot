@@ -136,7 +136,9 @@ function asOne(p: Pair): Spectrum {
   if (said === null && x[x.length - 1] < 1e-3 && /\btime\b/i.test(`${p.xHead} ${p.xTitle}`)) return { ...common, x: x.map((v) => v * 1e9), y, kind: decayKind(`${p.name} ${p.yHead}`), xUnit: "ns", xUnitGuessed: true };
   const xUnit = said ?? (/\.xye?$/i.test(p.source) && x[0] >= 0.5 && x[x.length - 1] <= 170 ? "2theta" : guessUnit(x));
   if (xUnit === "ppm") return { ...plainNmr(x, y, p.name, p.source), xUnitGuessed: said === null };
-  const kind = kindOf(p.yHead);
+  const seen = kindOf(p.yHead);
+  // light that was scattered is no emission, though its counts look the same
+  const kind = xUnit === "raman" && seen === "emission" ? "other" : seen;
   if (xUnit === "2theta" || xUnit === "q" || (xUnit === "other" && kind === "other" && isScan(x, y))) {
     // spacings can be given in nm as well
     const by = xUnit === "q" && /nm/i.test(p.xHead) ? 0.1 : 1;

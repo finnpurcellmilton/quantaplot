@@ -23,8 +23,10 @@ const check = (what, ok, detail = "") => {
 
 const errors = [];
 const outside = [];
-async function open() {
-  const page = await browser.newPage({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+const WINDOW = { viewport: { width: 1440, height: 900 }, acceptDownloads: true };
+/** A page in a browser of its own, or in one where other pages were before. */
+async function open(context) {
+  const page = context ? await context.newPage() : await browser.newPage(WINDOW);
   page.setDefaultTimeout(8000);
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
@@ -2222,6 +2224,232 @@ function onMaps(page) {
   return { settled, press, kind, texts, lines, words, ends, row, tool };
 }
 
+/** Baselines, spikes, the detector and the inner filter effect, and yields from an integrating sphere. */
+async function correcting() {
+  let page = await open();
+  const box = (name) => page.locator(`#prepare [aria-label="${name}"]`);
+  const type = async (at, value) => {
+    await at.fill(String(value));
+    await at.press("Tab");
+  };
+  const settled = () => page.waitForTimeout(150);
+  const give = async (name, columns, traces) => {
+    await page.setInputFiles("#file", { name, mimeType: "text/csv", buffer: csvOf(columns) });
+    await page.waitForFunction((n) => document.querySelectorAll("#list li").length === n, traces);
+    await page.selectOption("#norm", "none");
+  };
+  const notes = async () => (await page.locator("#prepare .inside > .warn").allInnerTexts()).join(" | ");
+  /** Pairs of a position and a value for every plotted trace. */
+  const drawn = async () => {
+    const [, ...lines] = (await download(page, "#csv")).toString().trim().split("\r\n").map((l) => l.split(","));
+    return Array.from({ length: lines[1].length / 2 }, (_, k) => new Map(lines.slice(1).filter((l) => l[2 * k] !== "").map((l) => [Number(l[2 * k]), Number(l[2 * k + 1])])));
+  };
+  const near = (map, x) => [...map].reduce((b, p) => (Math.abs(p[0] - x) < Math.abs(b[0] - x) ? p : b))[1];
+
+  // a Raman spectrum on fluorescence, with two cosmic rays
+  const shift = Array.from({ length: 1101 }, (_, i) => 200 + 2 * i);
+  const random = noise(18);
+  const raman = (x) => 3000 * bell(x, 1001, 12) + 1500 * bell(x, 1602, 30);
+  const strays = { 700: 9000, 1810: 5000 };
+  await give("raman.csv", { "Raman shift (cm-1)": shift, "Counts": shift.map((x) => (raman(x) + 12000 * Math.exp(-(((x - 1300) / 1100) ** 2)) + 400 + 30 * random() + (strays[x] ?? 0)).toFixed(1)) }, 1);
+  await page.click("#prepare summary");
+  await page.check("#spikes");
+  check("cosmic rays are taken away, and the page says where", (await notes()).startsWith("2 spikes were taken away, at 700 and 1810 cm\u207b\u00b9"), await notes());
+  await box("Take off a baseline").selectOption("smooth");
+  await type(box("Width of the widest band"), 40);
+  let [spectrum] = await drawn();
+  const off = [1001, 1602, 500, 1300, 2200, 700].map((x) => near(spectrum, x) - raman(x));
+  check("a curved baseline is taken off a Raman spectrum", off.every((v) => Math.abs(v) < 200), off.map((v) => v.toFixed(0)).join(" "));
+  await page.screenshot({ path: join(pictures, "baseline.png"), fullPage: true });
+  await page.click("#see-baseline");
+  await settled();
+  const three = await drawn();
+  check("the curve can be plotted over the readings", three.length === 3 && Math.abs(near(three[2], 1300) - 12400) < 150 && Math.abs(near(three[1], 700) - near(three[2], 700)) < 200, three.map((m) => near(m, 1300).toFixed(0)).join(" "));
+  await page.screenshot({ path: join(pictures, "baseline-over.png") });
+  await page.click("#to-word");
+  await page.waitForSelector("#writeup .text p");
+  const methods = () => page.locator('#writeup [aria-label="Methods"]').innerText();
+  check("the methods tell of both", (await methods()).includes("Spikes from cosmic rays") && (await methods()).includes("penalised least squares"), (await methods()).slice(0, 500));
+  await box("Trace to prepare").selectOption({ index: 1 });
+  await page.click("#put-back");
+  await settled();
+  check("both can be undone", Math.abs(near((await drawn())[0], 700) - 9000 - 12000 * Math.exp(-((600 / 1100) ** 2)) - 400) < 200 && !(await page.isChecked("#spikes")));
+
+  // absorption of particles that also scatter
+  page = await open();
+  const nm = Array.from({ length: 501 }, (_, i) => 300 + i);
+  const absorbed = (x) => 0.5 * bell(x, 450, 60) + 0.35 * bell(x, 380, 50);
+  await give("abs.csv", { "Wavelength (nm)": nm, "Absorbance": nm.map((x) => (absorbed(x) + 0.05 * (600 / x) ** 3.5).toFixed(6)) }, 1);
+  await page.click("#prepare summary");
+  await box("Take off a baseline").selectOption("scatter");
+  check("a range without absorption is suggested", (await box("Where nothing is absorbed, from").inputValue()) === "700" && (await box("Where nothing is absorbed, to").inputValue()) === "800");
+  await type(box("Where nothing is absorbed, from"), 620);
+  [spectrum] = await drawn();
+  check("scattered light is taken off an absorption spectrum", Math.abs(near(spectrum, 450) - 0.5) < 0.005 && Math.abs(near(spectrum, 320) - absorbed(320)) < 0.01 && (await notes()).includes("power 3.5"), `${near(spectrum, 450)} ${await notes()}`);
+
+  // emission that the sample absorbs in part, seen by a detector that sees less of the red
+  const pl = Array.from({ length: 291 }, (_, i) => 460 + i);
+  const glow = (x) => 1e5 * bell(x, 530, 45);
+  const factor = (x) => 1 + (x - 460) / 200;
+  const lost = (x) => 10 ** (-(absorbed(420) + absorbed(x)) / 2);
+  await give("glow.csv", { "Wavelength (nm)": pl, "PL intensity": pl.map((x) => ((glow(x) * lost(x)) / factor(x)).toFixed(2)) }, 2);
+  await give("factors.csv", { "Wavelength (nm)": pl, "Correction factor": pl.map((x) => factor(x).toFixed(4)) }, 3);
+  const named = (text) => box("Trace to prepare").locator("option").evaluateAll((l, t) => l.find((o) => o.textContent.includes(t))?.value, text);
+  await page.locator("#list .kind, #list select").first().waitFor();
+  await box("Trace to prepare").selectOption(await named("glow"));
+  const pick = async (menu, text) => box(menu).selectOption(await box(menu).locator("option").evaluateAll((l, t) => l.find((o) => o.textContent.includes(t))?.value, text));
+  await pick("Correct for the detector with", "factors");
+  await pick("Correct for absorbed light with", "abs");
+  check("the wavelength of excitation is asked for", /doesn\u2019t say at which wavelength/.test(await notes()), await notes());
+  await type(box("Excitation at, in nm"), 420);
+  check("the light that was lost is told", /At most \d+% of the light was lost/.test(await notes()), await notes());
+  await page.screenshot({ path: join(pictures, "corrected.png"), fullPage: true });
+  const pls = (await drawn()).find((m) => near(m, 530) > 1000);
+  const worst = Math.max(...pl.filter((x) => glow(x) > 2000).map((x) => Math.abs(near(pls, x) / glow(x) - 1)));
+  check("emission comes back as it was sent out", worst < 0.005, `${(100 * worst).toFixed(2)}% off at most`);
+  await page.click("#to-word");
+  await page.waitForSelector("#writeup .text p");
+  check("the methods tell of the detector and the inner filter effect", /corrected for the response of the detector[^]*inner filter effect[^]*420 nm/.test(await methods()), (await methods()).slice(0, 700));
+
+  // an integrating sphere
+  page = await open();
+  await page.click("#example");
+  await page.waitForSelector("#figure svg");
+  await press(page)("Quantum yield");
+  const way = () => page.locator('#measure [aria-label="How the quantum yield was measured"]');
+  check("a quantum yield is measured against a dye at first", (await way().inputValue()) === "yield");
+  await way().selectOption("sphere");
+  await page.click("#clear");
+  await page.waitForFunction(() => !document.querySelector("#list li"));
+  await page.click("#example");
+  await page.waitForSelector("#figure svg");
+  await press(page)("Quantum yield");
+  if ((await way().inputValue()) !== "sphere") await way().selectOption("sphere");
+  await page.screenshot({ path: join(pictures, "sphere-empty.png"), fullPage: true });
+  const example = page.locator("#example-sphere");
+  if (await example.count()) await example.click();
+  await settled();
+  const words = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+  check("the simulated sphere gives the yield it was made with", /71%/.test(await words()) && /38%/.test(await words()), (await words()).slice(0, 200));
+  await page.screenshot({ path: join(pictures, "sphere.png"), fullPage: true });
+  await page.locator('#measure [aria-label="Which scans were recorded"]').selectOption("two");
+  await settled();
+  check("two scans of it give the same yield, and more light absorbed", /7[01]%/.test(await words()) && /4\d%/.test(await words()), (await words()).slice(0, 200));
+  const drawing = await page.locator("#figure svg").innerHTML();
+  const work = await download(page, "#work");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settled();
+  check("the sphere fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: join(pictures, "sphere-phone.png"), fullPage: true });
+  page = await open();
+  await page.setInputFiles("#file", { name: "sphere.quantaplot", mimeType: "", buffer: work });
+  await page.waitForSelector("#figure svg");
+  await settled();
+  check("saved work opens with the sphere as it was", (await page.locator("#figure svg").innerHTML()) === drawing && /7[01]%/.test(await words()), (await words()).slice(0, 120));
+}
+
+/** Work that wasn't saved when the page closed. */
+async function drafts() {
+  const context = await browser.newContext(WINDOW);
+  const paste = (page, text) =>
+    page.evaluate((t) => {
+      const d = new DataTransfer();
+      d.setData("text/plain", t);
+      document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+    }, text);
+  const wave = Array.from({ length: 101 }, (_, i) => 400 + 3 * i);
+  const cells = ["Wavelength (nm)\tCdSe abs\tCdSe em", ...wave.map((x) => [x, Math.exp(-(((x - 520) / 20) ** 2)), 900 * Math.exp(-(((x - 540) / 15) ** 2))].join("\t"))].join("\n");
+  const offered = (page) => page.locator("#drafts li").evaluateAll((l) => l.map((r) => r.querySelector("span").innerText));
+  const kept = (page) => page.waitForTimeout(2300);
+
+  let page = await open(context);
+  check("nothing is offered the first time", !(await page.locator("#drafts").isVisible()));
+  await page.click("#example");
+  await kept(page);
+  await page.close();
+  page = await open(context);
+  await page.waitForTimeout(400);
+  check("nor after only an example", !(await page.locator("#drafts").isVisible()));
+  await paste(page, cells);
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await page.locator("#list .name").first().fill("CdSe_{2} dots");
+  await page.keyboard.press("Tab");
+  await page.fill("#x0", "450");
+  await page.keyboard.press("Enter");
+  await kept(page);
+  const figure = () => page.locator("#figure svg").first().innerHTML();
+  const before = await figure();
+  // another page of the same browser, while the first is still there
+  const other = await open(context);
+  await other.waitForTimeout(400);
+  check("work on a page that is still open isn't offered on another", !(await other.locator("#drafts").isVisible()));
+  await other.close();
+  await page.close();
+
+  page = await open(context);
+  await page.waitForSelector("#drafts:not([hidden])");
+  check("work that wasn't saved is offered when one comes back", (await offered(page)).length === 1 && /^CdSe2 dots, CdSe em today at \d\d:\d\d$/.test((await offered(page))[0]), (await offered(page)).join("|"));
+  await page.screenshot({ path: join(pictures, "drafts.png") });
+  await page.click('#drafts button:text-is("Open it again")');
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await page.waitForTimeout(500);
+  check("and opens as it was", (await figure()) === before && (await page.inputValue("#x0")) === "450");
+  check("after which it isn't offered any more", !(await page.locator("#drafts").isVisible()));
+
+  // the signals of an NMR spectrum are lists of another kind, and parts of longer ones
+  const root = mkdtempSync(join(tmpdir(), "draft-"));
+  for (const [name, bytes] of Object.entries(bruker([{ ppm: 7.3, n: 2 }, { ppm: 2.1, n: 3 }], { title: "Toluene", noise: 0.01, phase: 40 }))) {
+    mkdirSync(dirname(join(root, "1", name)), { recursive: true });
+    writeFileSync(join(root, "1", name), bytes);
+  }
+  await page.setInputFiles("#folder", root);
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 3);
+  await kept(page);
+  const second = await figure();
+  await page.close();
+  page = await open(context);
+  await page.click('#drafts button:text-is("Open it again")');
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 3);
+  await page.waitForTimeout(800);
+  check("so do the signals of an NMR spectrum", (await figure()) === second && (await page.locator("#problems").innerText()) === "", (await page.locator("#problems").innerText()).slice(0, 200));
+
+  await kept(page);
+  await download(page, "#work");
+  await page.waitForTimeout(500);
+  await page.close();
+  page = await open(context);
+  await page.waitForTimeout(400);
+  check("work that was saved to a file isn't kept", !(await page.locator("#drafts").isVisible()), (await offered(page)).join("|"));
+  await paste(page, cells);
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await kept(page);
+  await page.close();
+  page = await open(context);
+  await page.click('#drafts button:text-is("Throw it away")');
+  await page.waitForTimeout(300);
+  check("it can be thrown away", !(await page.locator("#drafts").isVisible()));
+  await paste(page, cells);
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await kept(page);
+  await page.uncheck("#keep-draft");
+  await page.waitForTimeout(400);
+  const stored = () => page.evaluate(() => new Promise((yes, no) => {
+    const r = indexedDB.open("quantaplot", 1);
+    r.onerror = () => no(r.error);
+    r.onsuccess = () => {
+      const t = r.result.transaction(["drafts", "numbers"]);
+      const counts = ["drafts", "numbers"].map((s) => t.objectStore(s).count());
+      t.oncomplete = () => (r.result.close(), yes(counts.map((c) => c.result).join()));
+    };
+  }));
+  check("and the browser can be told to keep nothing", (await stored()) === "0,0", await stored());
+  await page.close();
+  page = await open(context);
+  await page.waitForTimeout(400);
+  check("which holds the next time", !(await page.locator("#keep-draft").isChecked()) && !(await page.locator("#drafts").isVisible()));
+  await context.close();
+}
+
 /** Curves that run back, such as voltammograms. */
 async function loops() {
   const page = await open();
@@ -2459,7 +2687,7 @@ async function dosy() {
 }
 
 try {
-  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops };
+  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, drafts, correcting };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { toCsv } from "../src/core/csv";
 import { readFile } from "../src/readers";
 import { HT_AS_ABSORBANCE, MDEG_PER_DELTA_A } from "../src/readers/jasco";
+import { readText } from "../src/readers/text";
 import { engine } from "./engine";
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -158,4 +159,6 @@ it("hands other formats to OpenReadout", async () => {
   expect([...s.y]).toEqual([1, 2, 3, 4]);
   expect((await read(jdx("INFRARED SPECTRUM", "TRANSMITTANCE"), "ps.jdx"))[0].kind).toBe("transmittance");
   expect((await read(jdx("RAMAN SPECTRUM", "COUNTS"), "ps.jdx"))[0].xUnit).toBe("raman");
+  // counts of scattered light are no emission
+  expect(readText("Raman shift (cm-1)\tCounts\n100\t5\n102\t6\n104\t5\n106\t4", "r.txt")[0]).toMatchObject({ xUnit: "raman", kind: "other" });
 });

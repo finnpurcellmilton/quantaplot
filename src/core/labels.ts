@@ -49,6 +49,9 @@ export function mixed(kinds: Kind[]): boolean {
   return new Set(kinds.map((k) => Y_LABEL[k][0])).size > 1;
 }
 
+/** Light that a sample scatters isn't emission, whatever its column is called. */
+export const ramanLabel = (mode: Normalise): string => (mode === "none" ? "Raman intensity (a.u.)" : "Normalised Raman intensity");
+
 /** `percent` when transmittance and reflectance run to 100 and not to 1. */
 export function yLabel(kinds: Kind[], mode: Normalise, percent = false): string {
   if (kinds.length === 0) return "";

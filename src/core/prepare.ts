@@ -1,4 +1,4 @@
-import { scatterAt, scatterIn, smoothBaseline, spikesIn, STRUCK, sunk, without } from "./baseline";
+import { scatterAt, scatterIn, smoothBaseline, spikesIn, STEEPEST, STRUCK, sunk, without } from "./baseline";
 import { noise, parabola } from "./fit";
 import { list } from "./labels";
 import { valueAt, type Points } from "./process";
@@ -52,8 +52,8 @@ export interface Inner extends Curve {
 export type Under =
   /** A smooth curve under bands that are at most this wide, in the unit of the trace. */
   | { way: "smooth"; width: number }
-  /** Scattered light, as a power of the wavelength fitted over this range. Which power that was, once it is known. */
-  | { way: "scatter"; range: [number, number]; power?: number };
+  /** Scattered light, as a power of the wavelength fitted over this range. Which power that was, once it is known, and whether it had to be held down. */
+  | { way: "scatter"; range: [number, number]; power?: number; held?: boolean };
 
 export interface Prep {
   /** Readings that stand this many times the noise above those beside them are replaced. */
@@ -153,12 +153,16 @@ export interface Prepared extends Points {
   under?: Points;
   /** The power of the wavelength that scattered light was found to fall with. */
   power?: number;
+  /** That power isn't the one that fits best, since that one can't be scattering. */
+  held?: boolean;
 }
 
 /** The value of a curve at a position in the unit of another trace. */
 const curveAt = (c: Curve, v: number, unit: XUnit): number => valueAt(c, isPhoton(c.xUnit) && isPhoton(unit) ? convertX(v, unit, c.xUnit) : v);
 /** An absorbance this small at the end of its spectrum is taken to stay there. */
 const DARK = 0.01;
+/** Below this absorbance it can be the baseline of the instrument, which is seldom better than a few thousandths. */
+const FAINT = 0.004;
 /** From this share of what lies apart from a smooth baseline, what lies below it is worth a word. */
 const CUTS = 0.02;
 /** Up to this absorbance, at both wavelengths together and in a cell of 1 cm, the correction holds (Kothawala and others). */
@@ -199,12 +203,19 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit"> & { xUnit?: XUnit 
   if (inner && canCorrect(of)) {
     const scale = inner.cell / inner.path;
     const [first, last] = [inner.y[0], inner.y[inner.y.length - 1]];
-    const absorbance = (v: number) => {
+    const read = (v: number) => {
       const at = isPhoton(inner.xUnit) ? convertX(v, unit, inner.xUnit) : v;
       // spectra of absorption often stop where nothing is absorbed any more, before the emission ends
       if (at > inner.x[inner.x.length - 1] && Math.abs(last) < DARK) return scale * last;
       if (at < inner.x[0] && Math.abs(first) < DARK) return scale * first;
       return scale * valueAt(inner, at);
+    };
+    // no sample gives light away, so what is below zero comes from the blank or the baseline
+    let below = 0;
+    const absorbance = (v: number) => {
+      const a = read(v);
+      if (a < below) below = a;
+      return a < 0 ? 0 : a;
     };
     const there = absorbance(convertX(inner.fixed, "nm", unit));
     if (!Number.isFinite(there)) return { ...raw, notes: [...notes, `${inner.name} doesn't reach ${figureOf(inner.fixed)} nm, so nothing was changed.`] };
@@ -213,6 +224,7 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit"> & { xUnit?: XUnit 
     y = y.map((v, i) => v * 10 ** ((there + here[i]) / 2));
     known(`${inner.name} doesn't reach them`);
     if (x.length < 2) return { ...raw, notes: [...notes, `${inner.name} doesn't cover the range of this trace, so nothing was changed.`] };
+    if (below < -DARK) notes.push(`${inner.name} goes down to ${below.toFixed(2)} there. No sample has an absorbance below zero, so it was taken as zero. Check its blank and baseline.`);
     if (total > DEEPEST) notes.push(`The absorbance at both wavelengths adds up to ${total.toFixed(1)}. This correction holds up to about ${DEEPEST}, so dilute the sample and measure it again.`);
     else notes.push(`At most ${Math.round(100 * (1 - 10 ** (-total / 2)))}% of the light was lost, at an absorbance of ${total.toFixed(2)} for both wavelengths together.`);
   }
@@ -247,15 +259,25 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit"> & { xUnit?: XUnit 
   if (under?.way === "scatter" && canScatter(of)) {
     const nm = x.map((v) => convertX(v, unit, "nm"));
     const [a, b] = under.range.map((v) => convertX(v, unit, "nm")).sort((c, d) => c - d);
-    const s = scatterIn(nm, y, [a, b]);
-    if (!s) notes.push("No absorbance above zero lies in the range for scattered light, so that step was left out.");
+    // what is cut off in the end mustn't hold it down, such as readings with too little light
+    const kept = p.keep ? Math.min(...p.keep.map((v) => convertX(v, unit, "nm"))) : 0;
+    const s = scatterIn(nm, y, [a, b], kept);
+    if (typeof s === "string") notes.push(s);
     else {
       const z = nm.map((v) => scatterAt(s, v));
       more.under = { x, y: z };
       more.power = s.power;
+      more.held = s.over !== undefined || s.best > STEEPEST || s.best < 0;
       y = y.map((v, i) => v - z[i]);
-      if (s.power < 1 || s.power > 4.5) notes.push(`In that range the absorbance falls with the power ${s.power.toFixed(1)} of the wavelength. Scattering by particles gives 2 to 4, so ${s.power < 1 ? "much of it is an offset, or the baseline of the instrument" : "something still absorbs there"}.`);
-      else notes.push(`The scattering falls with the power ${s.power.toFixed(1)} of the wavelength. It is reached from ${figureOf(a)} to ${figureOf(b)} nm, and what it is elsewhere is a guess that gets worse further away.`);
+      const power = s.power.toFixed(1);
+      const range = `from ${figureOf(a)} to ${figureOf(b)} nm`;
+      if (s.best > STEEPEST) notes.push(`The absorbance ${range} falls faster than scattering can, with the power ${s.best.toFixed(1)} of the wavelength, so something still absorbs there. Particles give at most ${STEEPEST}. ${s.over === undefined ? `So ${STEEPEST} was used` : `That would be more than the whole absorbance near ${Math.round(s.over)} nm, so ${power} was used`}. Choose a range at longer wavelengths if you can.`);
+      else if (s.over !== undefined) notes.push(`The absorbance ${range} falls with the power ${s.best.toFixed(1)} of the wavelength. Scattering like that would be more than the whole absorbance near ${Math.round(s.over)} nm, so the highest power that stays below the spectrum was used, ${power}. This is the most that can be scattering, and the real amount may be less.`);
+      else if (s.power < 1) notes.push(`The absorbance ${range} hardly changes: it ${s.best < 0 ? "rises towards longer wavelengths" : `falls with the power ${power} of the wavelength`}. Scattering by particles gives 1 to 4, so much of this is an offset, or the baseline of the instrument.`);
+      else notes.push(`The scattering falls with the power ${power} of the wavelength. It was fitted ${range}, and what it is elsewhere is a guess that gets worse further away.`);
+      if (s.past !== undefined) notes.push(`From about ${Math.round(s.past)} nm down, the readings are too noisy or too strong to be trusted, and more than all of their absorbance was taken off in places. Leave that part out with \u201cKeep only\u201d.`);
+      const share = 100 * s.share;
+      notes.push(`${share < 1 ? "Less than 1%" : `${share.toFixed(0)}%`} of the absorbance at shorter wavelengths was taken off.${scatterAt(s, b) < FAINT ? ` At ${figureOf(b)} nm the absorbance is so small (${Number(scatterAt(s, b).toPrecision(1))}) that it may be the baseline of the instrument instead.` : ""}`);
     }
   }
   if (p.level && canShift(t)) {
@@ -319,8 +341,8 @@ export function setPrep(t: Preparable, prep: Prep): string[] {
     delete t.prep;
     return [];
   }
-  const { x, y, notes, power } = prepare(t, raw, p);
-  if (p.under?.way === "scatter") p.under = { way: "scatter", range: p.under.range, ...(power !== undefined && { power }) };
+  const { x, y, notes, power, held } = prepare(t, raw, p);
+  if (p.under?.way === "scatter") p.under = { way: "scatter", range: p.under.range, ...(power !== undefined && { power }), ...(held && { held }) };
   Object.assign(t, { raw, prep: p, x, y });
   return notes;
 }
@@ -388,7 +410,7 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
     const u = p?.under;
     if (u?.way === "smooth" && canShift({ kind })) add(`smooth baseline ${u.width} ${p!.keep} ${xUnit}`, name, (of) => `A smooth baseline, stiff enough to pass under bands up to ${figureOf(u.width)}${NAMED[xUnit] ?? ""} wide, was fitted ${p!.keep ? `to the part from ${between(p!.keep, xUnit)} ` : ""}by penalised least squares through the readings that clipping of the bands left untouched, and subtracted from ${lower(of)}.`, [CITE.ryan, CITE.eilers]);
     // each spectrum has a power of its own
-    if (u?.way === "scatter" && canScatter({ kind, xUnit })) add(`scatter ${u.range} ${xUnit} ${u.power?.toFixed(1)}`, name, (of) => `Scattered light was fitted from ${between(u.range, xUnit)} as c\u03bb^{\u2212n}${u.power === undefined ? "" : `, with n = ${u.power.toFixed(1)},`} and subtracted from ${lower(of)}.`, [CITE.leach]);
+    if (u?.way === "scatter" && u.power !== undefined && canScatter({ kind, xUnit })) add(`scatter ${u.range} ${xUnit} ${u.power.toFixed(1)} ${u.held}`, name, (of) => `Scattered light was fitted from ${between(u.range, xUnit)} as c\u03bb^{\u2212n}, with n = ${u.power!.toFixed(1)}${u.held ? ` (the power was kept between 0 and ${STEEPEST}, and low enough for the scattering to stay below the spectrum)` : ""}, and subtracted from ${lower(of)}.`, [CITE.leach]);
   }
   for (const { name, kind, xUnit, prep: p } of all) if (p?.level && canShift({ kind })) add(`level ${p.level} ${xUnit}`, name, (of) => `The mean from ${between(p.level!, xUnit)} was subtracted from ${lower(of)}, to set the baseline to zero.`);
   for (const { name, kind, prep: p } of all) if (p?.times !== undefined && canShift({ kind })) add(`times ${p.times}`, name, (of, many) => `${of} ${many ? "were" : "was"} multiplied by ${p.times} [to correct for dilution].`);

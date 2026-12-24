@@ -15,6 +15,7 @@ import { canReadMattson, readMattson } from "./mattson";
 import { isMrc, readMrc } from "./mrc";
 import { readWithOpenReadout, type Engine } from "./openreadout";
 import { isOrigin, readOrigin } from "./origin";
+import { isPerkinDown, readPerkinDown } from "./perkin";
 import { isEmi, isSer, readEmi, readSer } from "./ser";
 import { isSvg, readDocx } from "./pieces";
 import { namedInText, tracesFrom } from "./named";
@@ -43,6 +44,7 @@ const FEW = 8;
 /** Read a file, whatever wrote it. Rejects with a message meant for the user. */
 export async function openFile(bytes: Uint8Array, name: string, engine?: () => Promise<Engine>): Promise<Opened> {
   if (bytes.length === 0) throw new ReadError("This file is empty.");
+  if (bytes.length > 64 && bytes.every((b) => b === 0)) throw new ReadError("This file holds nothing but zeros, so its readings are gone. That happens when copying or syncing breaks off. Look for another copy, or for an older version of it in your cloud storage.");
   if (isOrigin(bytes)) {
     const { left, ...found } = readOrigin(bytes, name);
     return { ...few(found), ...(left && { left }) } as Opened;
@@ -90,6 +92,7 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
       if (pieces) return { pieces };
       throw new ReadError("Only pictures of equations and structures can be opened again. For a figure, open the saved work it came from (.quantaplot).");
     }
+    if (isPerkinDown(decode(bytes))) return { traces: readPerkinDown(bytes, name) };
     if (isTopspinText(top)) return { traces: [readTopspinText(decode(bytes), name)] };
     if (/^\s*##\s*TITLE\s*=/i.test(top)) {
       const all = decode(bytes);

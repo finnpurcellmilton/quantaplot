@@ -13,7 +13,7 @@ import { lineProfile, periodOf } from "../core/profile";
 import { bell, columnWidth, histogram, plusMinus, summary, type Bell } from "../core/sizes";
 import type { Report, Sentence, Written } from "../core/working";
 import { crystalNamed, crystals } from "./book";
-import { choice, el, rich, segment, segments, table } from "./dom";
+import { choice, el, nameBox, rich, segment, segments, table } from "./dom";
 import { taken, type View } from "./panel";
 import { reportBlock } from "./report";
 
@@ -482,8 +482,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
         const open = el("button", { type: "button", className: "thumb", onclick: () => show(p) }, thumb(p));
         open.setAttribute("aria-label", `Show ${p.name}`);
         open.setAttribute("aria-pressed", String(p === mine));
-        const name = el("input", { type: "text", className: "name", value: p.name, title: p.source });
-        name.setAttribute("aria-label", `Name of the picture from ${p.source}`);
+        const name = nameBox(p.name, `Name of the picture from ${p.source}`, p.source);
         name.oninput = () => (p.name = name.value);
         name.onchange = () => render(front);
         const remove = el("button", { type: "button", className: "remove", onclick: () => drop(p) }, "\u00d7");

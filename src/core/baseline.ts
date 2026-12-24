@@ -181,26 +181,127 @@ export interface Scatter {
   /** Absorbance at 1 nm, and the power of the wavelength that it falls with. */
   size: number;
   power: number;
+  /** How much of the absorbance at shorter wavelengths this is, from 0 to 1. */
+  share: number;
+  /** The power that fits best, whether scattering can have it or not. */
+  best: number;
+  /** Where the scattering would be more than the whole absorbance with that power (or with 4), so that it had to be lower. */
+  over?: number;
+  /** From here down it is more than the readings, which are too noisy or too strong there to hold it back. */
+  past?: number;
 }
+
+/** Small particles scatter with the fourth power of the wavelength (Rayleigh), larger ones with a lower one. */
+export const STEEPEST = 4;
+/** This share of the highest absorbance the scattering may be above the spectrum, for a baseline that isn't quite right. */
+const LOOSE = 0.01;
+/** Where a spectrum has this much noise, in absorbance, and `NOISIER` times that of the rest, too little light came through. */
+const NOISY = 0.02;
+/** Above this absorbance less than a thousandth of the light comes through. */
+const OPAQUE = 3;
+const NOISIER = 6;
+/** Readings that are averaged before the scattering is held against them, on either side, and that tell how much noise there is. */
+const BESIDE = 7;
+
+const NOTHING = "The absorbance in the range for scattered light isn\u2019t above zero, so there is nothing to take off and that step was left out.";
 
 /**
- * Light scattered by particles, as a power of the wavelength, fitted where nothing is absorbed. Taken on logarithms,
- * where each reading counts by the square of its absorbance, so that the noise of all is alike.
+ * Light scattered by particles, as a power of the wavelength, fitted where nothing is absorbed. No particles scatter with
+ * more than the fourth power, and nobody can take off more than there is: the power is lowered until the scattering stays
+ * within the spectrum, down to `least` nm. Without any scattering to be found, what the user should know instead.
  */
-export function scatterIn(nm: ArrayLike<number>, a: ArrayLike<number>, [from, to]: [number, number]): Scatter | null {
-  let [n, s, sx, sy, sxx, sxy] = [0, 0, 0, 0, 0, 0];
-  for (let i = 0; i < nm.length; i++) {
-    if (nm[i] < from || nm[i] > to || !(a[i] > 0)) continue;
-    const [u, v, w] = [Math.log(nm[i]), Math.log(a[i]), a[i] ** 2];
-    [n, s, sx, sy, sxx, sxy] = [n + 1, s + w, sx + w * u, sy + w * v, sxx + w * u * u, sxy + w * u * v];
+export function scatterIn(nm: ArrayLike<number>, a: ArrayLike<number>, [from, to]: [number, number], least = 0): Scatter | string {
+  const order = Array.from(nm, (_, i) => i).filter((i) => Number.isFinite(a[i]) && nm[i] > 0).sort((i, j) => nm[j] - nm[i]);
+  const inside = order.filter((i) => nm[i] >= from && nm[i] <= to);
+  if (inside.length < 5) return "There are too few readings in the range for scattered light, so that step was left out.";
+  const mid = Math.sqrt(nm[inside[0]] * nm[inside[inside.length - 1]]);
+  const logs = inside.map((i) => Math.log(nm[i] / mid));
+  // for each power, the absorbance in the middle of the range that fits best, and what is left over
+  const fit = (power: number): { size: number; left: number } => {
+    let [top, under] = [0, 0];
+    const f = logs.map((u) => Math.exp(-power * u));
+    f.forEach((v, k) => ([top, under] = [top + v * a[inside[k]], under + v * v]));
+    const size = top / under;
+    return { size, left: f.reduce((sum, v, k) => sum + (a[inside[k]] - size * v) ** 2, 0) };
+  };
+  const flat = fit(0);
+  const loose = noise(inside.map((i) => a[i]));
+  if (flat.size > OPAQUE) return `The absorbance in the range for scattered light is ${flat.size.toFixed(1)}. Hardly any light comes through such a sample, so the step was left out. Measure it diluted.`;
+  if (!(flat.size > (3 * loose) / Math.sqrt(inside.length)) || !(mid < nm[inside[0]])) return NOTHING;
+  let best = 0;
+  for (let step = 2, at = 5; step > 0.0001; step /= 4) {
+    // from −11 to 21 at first, then ever closer around the best
+    const tries = Array.from({ length: 17 }, (_, k) => at + (k - 8) * step);
+    best = at = tries.reduce((m, v) => (fit(v).left < fit(m).left ? v : m));
   }
-  const d = s * sxx - sx * sx;
-  if (n < 5 || !(d > 1e-12 * s * sxx)) return null;
-  const slope = (s * sxy - sx * sy) / d;
-  return { size: Math.exp((sy - slope * sx) / s), power: -slope };
+  // fewer towards the ends, as many on one side as on the other, so that a slope doesn't shift them
+  const beside = (list: number[], k: number) => Math.min(BESIDE, k, list.length - 1 - k);
+  const means = (list: number[]) =>
+    list.map((_, k) => {
+      const near = list.slice(k - beside(list, k), k + beside(list, k) + 1);
+      return near.reduce((sum, i) => sum + a[i], 0) / near.length;
+    });
+  // with another power than the best one the curve would leave the spectrum at one end of the range, so it is lowered to touch it
+  const within = means(inside);
+  const sizeOf = (power: number) => Math.min(fit(power).size, ...within.map((v, k) => (v + (3 * loose) / Math.sqrt(2 * beside(inside, k) + 1)) * Math.exp(power * logs[k])));
+  const said = (power: number, over?: number): Scatter | string => {
+    const size = sizeOf(power) * mid ** power;
+    if (!(size > 0)) return NOTHING;
+    let [taken, whole] = [0, 0];
+    for (let k = 0; k < end; k++) if (!lost.has(k)) [taken, whole] = [taken + size * nm[shorter[k]] ** -power, whole + mean[k]];
+    // most of the readings around it, since a few that ran off the scale would raise their mean
+    const past = shorter.findIndex((i, k) => {
+      if (k < end && !lost.has(k)) return false;
+      const near = shorter.slice(Math.max(0, k - BESIDE), k + BESIDE + 1);
+      return 2 * near.filter((j) => size * nm[i] ** -power - a[j] > spare + NOISY).length > near.length;
+    });
+    return { size, power, best, share: whole > 0 ? Math.min(1, taken / whole) : 1, ...(over !== undefined && { over }), ...(past >= 0 && { past: nm[shorter[past]] }) };
+  };
+
+  // what the scattering has to stay within: the spectrum at shorter wavelengths, as far as it can be trusted
+  const shorter = order.filter((i) => nm[i] < from && nm[i] >= least);
+  const mean = means(shorter);
+  const usual = noise(order.map((i) => a[i]));
+  // it ends where most of what follows is noise, while a band too strong to measure is only passed over
+  let [end, calm] = [shorter.length, 0];
+  const lost = new Set<number>();
+  for (let k = Math.floor((shorter.length - 1) / BESIDE) * BESIDE; k >= 0; k -= BESIDE) {
+    const here = noise(shorter.slice(Math.max(0, k - BESIDE), k + BESIDE + 1).map((i) => a[i]));
+    const bad = here > NOISY && here > NOISIER * usual;
+    calm += bad ? -1 : 1;
+    if (bad) for (let j = k - BESIDE; j <= k + BESIDE; j++) lost.add(j);
+    if (bad && calm < 0) [end, calm] = [Math.max(0, k - BESIDE), 0];
+  }
+  const highest = (upTo: number) => mean.slice(0, upTo).reduce((m, v, k) => (v > mean[m] ? k : m), 0);
+  const slack = () => 3 * loose + LOOSE * Math.max(flat.size, mean[highest(end)] ?? 0);
+  // where it turns down to below zero, the blank absorbed more than the sample
+  const sinks = mean.findIndex((v, k) => k < end && !lost.has(k) && v < -slack());
+  if (sinks >= 0) end = highest(sinks);
+  const spare = slack();
+  const above = (power: number): number => {
+    const size = sizeOf(power);
+    let [worst, most] = [-1, spare];
+    for (let k = 0; k < end; k++) {
+      const d = size * (nm[shorter[k]] / mid) ** -power - mean[k];
+      if (d > most && !lost.has(k)) [worst, most] = [k, d];
+    }
+    return worst;
+  };
+  const wanted = Math.min(STEEPEST, Math.max(0, best));
+  const over = above(wanted);
+  if (over < 0) return said(wanted);
+  const lower = above(0);
+  if (lower >= 0) return `The absorbance in the range for scattered light is higher than near ${Math.round(nm[shorter[lower]])} nm. So something absorbs in that range, and the step was left out. Choose another one.`;
+  let [low, high] = [0, wanted];
+  while (high - low > 0.001) {
+    const half = (low + high) / 2;
+    if (above(half) < 0) low = half;
+    else high = half;
+  }
+  return said(low, nm[shorter[over]]);
 }
 
-export const scatterAt = ({ size, power }: Scatter, nm: number): number => size * nm ** -power;
+export const scatterAt = ({ size, power }: Pick<Scatter, "size" | "power">, nm: number): number => size * nm ** -power;
 
 /* ---------- spikes ---------- */
 

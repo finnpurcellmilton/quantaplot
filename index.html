@@ -30,6 +30,7 @@
           <input type="file" id="folder" webkitdirectory hidden />
         </div>
         <ul id="list" class="items"></ul>
+        <ul id="others" class="items"></ul>
         <h2 id="h-pictures" hidden>Micrographs</h2>
         <ul id="pictures" class="items"></ul>
         <ul id="panel-list" class="items"></ul>
@@ -47,283 +48,304 @@
       </section>
 
       <section class="stage" aria-label="Figure">
-        <div class="bar">
-          <div id="panels" role="group" aria-label="Panels of the figure" hidden></div>
-          <div id="tabs" class="segments" role="group" aria-label="Which traces to plot" hidden></div>
-          <div id="steps" role="group" aria-label="Undo and redo" hidden>
-            <button type="button" id="undo" class="quiet" title="Ctrl+Z" disabled>&#x21b6; Undo</button>
-            <button type="button" id="redo" class="quiet" title="Ctrl+Y" disabled>&#x21b7; Redo</button>
+        <div class="view">
+          <div class="bar">
+            <div id="panels" role="group" aria-label="Panels of the figure" hidden></div>
+            <div id="tabs" class="segments" role="group" aria-label="Which traces to plot" hidden></div>
+            <div id="steps" role="group" aria-label="Undo and redo" hidden>
+              <button type="button" id="undo" class="quiet" title="Ctrl+Z" disabled>&#x21b6; Undo</button>
+              <button type="button" id="redo" class="quiet" title="Ctrl+Y" disabled>&#x21b7; Redo</button>
+            </div>
           </div>
-        </div>
-        <div id="empty">
-          <h2>Drop spectra or micrographs here</h2>
-          <p>Absorption, emission, infrared, CD, Raman, EDX or decays. Cary, JASCO, PerkinElmer, Shimadzu, Bruker, Thermo and Renishaw files, Origin projects, Excel workbooks, JCAMP-DX, or any text with columns of numbers. You can also copy cells in a spreadsheet and paste them here.</p>
-          <p>NMR: drop the whole folder of a Bruker, Varian or Agilent experiment, or a JEOL (.jdf) or JCAMP-DX file. COSY, HSQC, HMBC and DOSY open too.</p>
-          <p>X-ray diffraction patterns from Bruker (.raw, .uxd, .brml), PANalytical (.xrdml) and Rigaku (.ras), and crystal structures (.cif).</p>
-          <p>TEM and SEM pictures from Gatan (.dm3, .dm4), TIA (.ser), MRC or TIFF files, with their scale.</p>
-          <div class="row">
-            <button type="button" id="open2" class="primary">Open files</button>
-            <button type="button" id="example">Try an example</button>
+          <div id="empty">
+            <h2>Drop spectra or micrographs here</h2>
+            <div class="row">
+              <button type="button" id="open2" class="primary">Open files</button>
+              <button type="button" id="example">Try an example</button>
+            </div>
+            <dl>
+              <dt>Spectra</dt><dd>Absorption, emission, infrared, Raman, CD, EDX and decays, from Cary, JASCO, PerkinElmer, Shimadzu, HORIBA, Bruker, Thermo and Renishaw</dd>
+              <dt>NMR</dt><dd>The whole folder of a Bruker, Varian or Agilent experiment, or a JEOL file (.jdf). COSY, HSQC, HMBC and DOSY too</dd>
+              <dt>X-ray diffraction</dt><dd>Bruker (.raw, .uxd, .brml), PANalytical (.xrdml), Rigaku (.ras), and crystal structures (.cif)</dd>
+              <dt>Micrographs</dt><dd>TEM and SEM from Gatan (.dm3, .dm4), TIA (.ser), MRC and TIFF, with their scale</dd>
+              <dt>Anything else</dt><dd>Origin projects, Excel workbooks, JCAMP-DX, text with columns of numbers, or cells you copy in a spreadsheet and paste here</dd>
+            </dl>
+            <p class="or">Or, without a spectrum, <button type="button" id="to-chemistry" class="link">write a chemical equation or draw a structure</button> for a paper, or <button type="button" id="to-bars" class="link">make a bar chart</button> from a table.</p>
           </div>
-          <p class="or">Or, without a spectrum, <button type="button" id="to-chemistry" class="link">write a chemical equation or draw a structure</button> for a paper, or <button type="button" id="to-bars" class="link">make a bar chart</button> from a table.</p>
+          <div id="paper" tabindex="0" role="application" aria-label="Figure. Arrow keys move the readout." hidden>
+            <canvas id="plate" aria-hidden="true" hidden></canvas>
+            <div id="figure"></div>
+            <div id="sketch" aria-hidden="true" hidden></div>
+            <div id="fit" hidden></div>
+            <div id="cross" hidden></div>
+            <div id="across" hidden></div>
+            <div id="band" hidden></div>
+            <div id="tip" hidden></div>
+          </div>
+          <p id="hint" hidden>Drag across the figure to zoom. Double-click to see everything.</p>
+          <p id="note" role="status" aria-live="polite" hidden></p>
         </div>
-        <div id="paper" tabindex="0" role="application" aria-label="Figure. Arrow keys move the readout." hidden>
-          <canvas id="plate" aria-hidden="true" hidden></canvas>
-          <div id="figure"></div>
-          <div id="sketch" aria-hidden="true" hidden></div>
-          <div id="fit" hidden></div>
-          <div id="cross" hidden></div>
-          <div id="across" hidden></div>
-          <div id="band" hidden></div>
-          <div id="tip" hidden></div>
+        <div class="desk">
+          <details id="nmr-steps" class="card" hidden><summary>From signal to spectrum</summary></details>
+          <details id="plane-steps" class="card" hidden><summary>From signals to the map</summary></details>
+          <details id="prepare" class="card" hidden><summary>Prepare the data</summary></details>
+          <details id="cells" class="card" open hidden><summary>The numbers</summary></details>
+          <section id="measure" class="measure" aria-label="Measure" hidden></section>
+          <section id="analyse" class="measure" aria-label="Measure on the micrograph" hidden></section>
+          <details id="writeup" class="card" hidden><summary>Caption and methods for Word</summary></details>
         </div>
-        <p id="hint" hidden>Drag across the figure to zoom. Double-click to see everything.</p>
-        <p id="note" role="status" aria-live="polite" hidden></p>
-        <details id="nmr-steps" class="card" hidden><summary>From signal to spectrum</summary></details>
-        <details id="plane-steps" class="card" hidden><summary>From signals to the map</summary></details>
-        <details id="prepare" class="card" hidden><summary>Prepare the data</summary></details>
-        <details id="cells" class="card" open hidden><summary>The numbers</summary></details>
-        <section id="measure" class="measure" aria-label="Measure" hidden></section>
-        <section id="analyse" class="measure" aria-label="Measure on the micrograph" hidden></section>
-        <details id="writeup" class="card" hidden><summary>Caption and methods for Word</summary></details>
       </section>
 
       <section class="settings" aria-labelledby="h-figure" id="settings" hidden>
-        <h2 id="h-figure">Figure</h2>
-
+        <h2 id="h-figure" class="unseen">Figure</h2>
         <div id="styling" class="one" hidden></div>
-        <fieldset id="f-unit" class="one">
-          <legend>Horizontal axis</legend>
-          <div class="segments" id="unit"></div>
-          <label class="check" id="l-jacobian"><input type="checkbox" id="jacobian" checked /> Rescale emission for energy</label>
-        </fieldset>
-        <label class="one" id="l-bars" hidden>Draw as
-          <select id="bars-as">
-            <option value="group">Bars side by side</option>
-            <option value="stack">Stacked bars</option>
-            <option value="share">Stacked bars, each 100%</option>
-            <option value="points">Points</option>
-            <option value="line">Points and lines</option>
-          </select>
-        </label>
-        <label class="one" hidden>Error bars
-          <select id="bars-error">
-            <option value="auto">To suit the numbers</option>
-            <option value="sd">Standard deviation</option>
-            <option value="se">Standard error of the mean</option>
-            <option value="ci">95% confidence interval</option>
-            <option value="given">As typed in the table</option>
-            <option value="none">None</option>
-          </select>
-        </label>
-        <label class="one" hidden>Order
-          <select id="bars-order">
-            <option value="given">As in the table</option>
-            <option value="high">Highest first</option>
-            <option value="low">Lowest first</option>
-          </select>
-        </label>
-        <label class="check one" hidden><input type="checkbox" id="bars-dots" checked /> Show each measurement</label>
-        <label class="check one" hidden><input type="checkbox" id="bars-values" /> Write the values</label>
-        <label class="check one" hidden><input type="checkbox" id="bars-each" /> A colour for each bar</label>
-        <fieldset id="f-plane" class="one" hidden>
-          <legend>Map</legend>
-          <label>Lowest contour <input type="range" id="plane-low" min="-12" max="20" step="1" value="0" /></label>
-          <label class="check" id="l-plane-down"><input type="checkbox" id="plane-down" checked /> Show negative peaks</label>
-          <label class="check" id="l-plane-diagonal"><input type="checkbox" id="plane-diagonal" checked /> Show the diagonal</label>
-          <label>Along the top <select id="plane-over"><option value="auto">To suit it</option></select></label>
-          <label>On the left <select id="plane-beside"><option value="auto">To suit it</option></select></label>
-        </fieldset>
-        <div class="pair one" id="l-range">
-          <label>From <input type="number" id="x0" step="any" /></label>
-          <label>To <input type="number" id="x1" step="any" /></label>
+        <div class="set">
+          <h3>Map</h3>
+          <fieldset id="f-plane" class="one" hidden>
+            <label>Lowest contour <input type="range" id="plane-low" min="-12" max="20" step="1" value="0" /></label>
+            <label class="check" id="l-plane-down"><input type="checkbox" id="plane-down" checked /> Show negative peaks</label>
+            <label class="check" id="l-plane-diagonal"><input type="checkbox" id="plane-diagonal" checked /> Show the diagonal</label>
+            <label>Along the top <select id="plane-over"><option value="auto">To suit it</option></select></label>
+            <label>On the left <select id="plane-beside"><option value="auto">To suit it</option></select></label>
+          </fieldset>
         </div>
-        <fieldset id="f-heights" class="one">
-          <legend>Vertical axis</legend>
-          <div class="pair">
-            <label>From <input type="number" id="y0" step="any" /></label>
-            <label>To <input type="number" id="y1" step="any" /></label>
+        <div class="set">
+          <h3>Axes</h3>
+          <fieldset id="f-unit" class="one">
+            <legend>Horizontal axis</legend>
+            <div class="segments" id="unit"></div>
+            <label class="check" id="l-jacobian"><input type="checkbox" id="jacobian" checked /> Rescale emission for energy</label>
+          </fieldset>
+          <div class="pair one" id="l-range">
+            <label>From <input type="number" id="x0" step="any" /></label>
+            <label>To <input type="number" id="x1" step="any" /></label>
           </div>
-          <div class="pair" id="l-right">
-            <label>Right, from <input type="number" id="r0" step="any" /></label>
-            <label>To <input type="number" id="r1" step="any" /></label>
-          </div>
-          <div class="row" id="l-tall" hidden>
-            <button type="button" id="taller">Taller peaks</button>
-            <button type="button" id="shorter">Shorter peaks</button>
-            <input type="hidden" id="tall" value="1" />
-          </div>
-          <button type="button" id="two-axes" hidden>Give them an axis each</button>
-        </fieldset>
-
-        <label id="l-norm" class="one">Normalise
-          <select id="norm">
-            <option value="none">No, plot the values as measured</option>
-            <option value="max">To the highest point in view</option>
-            <option value="area">To the area in view</option>
-            <option value="at">At one position</option>
-          </select>
-        </label>
-        <label id="l-at" class="one" hidden><span id="at-label">Position</span> <input type="number" id="at" step="any" /></label>
-        <label id="l-as" class="one" hidden>Show infrared as
-          <select id="as">
-            <option value="recorded">Recorded</option>
-            <option value="absorbance">Absorbance</option>
-            <option value="transmittance">Transmittance (%)</option>
-          </select>
-        </label>
-        <label class="check one" id="l-flat" hidden><input type="checkbox" id="flat" /> Take off the baseline</label>
-        <label class="check one" id="l-stack" hidden><input type="checkbox" id="stack" /> Move the traces apart</label>
-        <label id="l-spacing" class="one" hidden>Distance (%) <input type="number" id="spacing" min="0" max="500" step="10" value="100" /></label>
-        <label class="check one" id="l-log"><input type="checkbox" id="log" /> Logarithmic vertical axis</label>
-
-        <label>Size
-          <select id="size">
-            <option value="8.3">One column, 8.3 cm wide</option>
-            <option value="12">Column and a half, 12 cm wide</option>
-            <option value="17.1">Two columns, 17.1 cm wide</option>
-            <option value="24">Slide, 24 cm wide</option>
-            <optgroup label="ACS journals">
-              <option value="8.46">One column, 8.46 cm</option>
-              <option value="17.78">Two columns, 17.78 cm</option>
-            </optgroup>
-            <optgroup label="Nature journals">
-              <option value="8.9">One column, 8.9 cm</option>
-              <option value="18.3">Two columns, 18.3 cm</option>
-            </optgroup>
-            <optgroup label="Elsevier journals">
-              <option value="9">One column, 9 cm</option>
-              <option value="14">Column and a half, 14 cm</option>
-              <option value="19">Two columns, 19 cm</option>
-            </optgroup>
-            <optgroup label="Wiley journals">
-              <option value="8">Smallest, 8 cm</option>
-              <option value="18">Largest, 18 cm</option>
-            </optgroup>
-          </select>
-        </label>
-        <label id="l-columns" hidden>Panels side by side
-          <select id="columns">
-            <option>1</option>
-            <option selected>2</option>
-            <option>3</option>
-            <option>4</option>
-          </select>
-        </label>
-        <label id="l-letters" hidden>Letters
-          <select id="letters">
-            <option value="a">a, b, c</option>
-            <option value="(a)">(a), (b), (c)</option>
-            <option value="A">A, B, C</option>
-            <option value="none">None</option>
-          </select>
-        </label>
-        <label>Shape
-          <select id="ratio">
-            <option value="auto">To suit what is in it</option>
-            <option value="0.76">Standard</option>
-            <option value="1">Square</option>
-            <option value="0.55">Wide</option>
-          </select>
-        </label>
-        <div class="pair">
-          <label>Text (pt) <input type="number" id="font" min="5" max="36" step="0.5" /></label>
-          <label>Line (pt) <input type="number" id="line" min="0.25" max="6" step="0.25" /></label>
+          <fieldset id="f-heights" class="one">
+            <legend>Vertical axis</legend>
+            <div class="pair">
+              <label>From <input type="number" id="y0" step="any" /></label>
+              <label>To <input type="number" id="y1" step="any" /></label>
+            </div>
+            <div class="pair" id="l-right">
+              <label>Right, from <input type="number" id="r0" step="any" /></label>
+              <label>To <input type="number" id="r1" step="any" /></label>
+            </div>
+            <div class="row" id="l-tall" hidden>
+              <button type="button" id="taller">Taller peaks</button>
+              <button type="button" id="shorter">Shorter peaks</button>
+              <input type="hidden" id="tall" value="1" />
+            </div>
+            <button type="button" id="two-axes" hidden>Give them an axis each</button>
+          </fieldset>
+          <label class="check one" id="l-log"><input type="checkbox" id="log" /> Logarithmic vertical axis</label>
+          <details class="one">
+            <summary>Titles and details of the axes</summary>
+            <label>Horizontal <input type="text" id="xlabel" /></label>
+            <label>Vertical <input type="text" id="ylabel" /></label>
+            <label id="l-rlabel" hidden>Vertical, on the right <input type="text" id="rlabel" /></label>
+            <p class="small">Write <code>CuInS_{2}</code> for a subscript and <code>cm^{-1}</code> for a superscript. This works in trace names and notes too.</p>
+            <div id="symbols" class="row" role="group" aria-label="Put a symbol where you were typing"></div>
+            <label class="check" id="l-tint" hidden><input type="checkbox" id="tint" checked /> Axes in the colours of their traces</label>
+            <label id="l-above">Second scale on top
+              <select id="above">
+                <option value="">None</option>
+                <option value="eV">Photon energy (eV)</option>
+                <option value="nm">Wavelength (nm)</option>
+                <option value="um">Wavelength (&#x3bc;m)</option>
+                <option value="cm-1">Wavenumber (cm&#x207b;&#xb9;)</option>
+                <option value="d">Spacing d (&#xc5;)</option>
+              </select>
+            </label>
+            <div class="pair">
+              <label>Across, number every <input type="number" id="xstep" min="0" step="any" placeholder="auto" /></label>
+              <label>Up, number every <input type="number" id="ystep" min="0" step="any" placeholder="auto" /></label>
+            </div>
+            <div class="pair" id="l-gap">
+              <label>Leave out, from <input type="number" id="g0" step="any" /></label>
+              <label>to <input type="number" id="g1" step="any" /></label>
+            </div>
+          </details>
+          <label id="l-frame">Frame
+            <select id="frame">
+              <option value="auto">To suit the data</option>
+              <option value="box">Closed, marks outside</option>
+              <option value="inside">Closed, marks inside</option>
+              <option value="axes">Only the axes</option>
+              <option value="line">Only the horizontal axis</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="grid" /> Grid lines</label>
         </div>
-        <label class="one" id="l-marks">Draw as
-          <select id="marks">
-            <option value="auto">To suit the data</option>
-            <option value="line">Lines</option>
-            <option value="points">Points</option>
-            <option value="both">Points and lines</option>
-            <option value="map">Contour map</option>
-            <option value="surface">3D surface</option>
-            <option value="lines">3D lines</option>
-          </select>
-        </label>
-        <label class="one" id="l-colors">Colours
-          <select id="colors">
-            <option value="distinct">Distinct, for different samples</option>
-            <option value="ordered">Light to dark, for a series</option>
-            <option value="heat">Blue to red, for a temperature</option>
-            <option value="viridis">Purple to green, for a series</option>
-            <option value="grey">Black and grey, for print</option>
-          </select>
-        </label>
-        <label class="one" id="l-legend">Key
-          <select id="legend">
-            <option value="auto">Where it hides nothing</option>
-            <option value="tr">Top right</option>
-            <option value="tl">Top left</option>
-            <option value="br">Bottom right</option>
-            <option value="bl">Bottom left</option>
-            <option value="out">Outside, on the right</option>
-            <option value="along">On the traces, once they are moved apart</option>
-            <option value="none">None</option>
-          </select>
-        </label>
-        <label class="check one" id="l-strip"><input type="checkbox" id="strip" /> Show the visible colours along the axis</label>
-
-        <details class="one">
-          <summary>Titles and details of the axes</summary>
-          <label>Horizontal <input type="text" id="xlabel" /></label>
-          <label>Vertical <input type="text" id="ylabel" /></label>
-          <label id="l-rlabel" hidden>Vertical, on the right <input type="text" id="rlabel" /></label>
-          <p class="small">Write <code>CuInS_{2}</code> for a subscript and <code>cm^{-1}</code> for a superscript. This works in trace names and notes too.</p>
-          <div id="symbols" class="row" role="group" aria-label="Put a symbol where you were typing"></div>
-          <label class="check" id="l-tint" hidden><input type="checkbox" id="tint" checked /> Axes in the colours of their traces</label>
-          <label id="l-above">Second scale on top
-            <select id="above">
-              <option value="">None</option>
-              <option value="eV">Photon energy (eV)</option>
-              <option value="nm">Wavelength (nm)</option>
-              <option value="um">Wavelength (&#x3bc;m)</option>
-              <option value="cm-1">Wavenumber (cm&#x207b;&#xb9;)</option>
-              <option value="d">Spacing d (&#xc5;)</option>
+        <div class="set">
+          <h3>Traces</h3>
+          <label class="one" id="l-bars" hidden>Draw as
+            <select id="bars-as">
+              <option value="group">Bars side by side</option>
+              <option value="stack">Stacked bars</option>
+              <option value="share">Stacked bars, each 100%</option>
+              <option value="points">Points</option>
+              <option value="line">Points and lines</option>
+            </select>
+          </label>
+          <label class="one" hidden>Error bars
+            <select id="bars-error">
+              <option value="auto">To suit the numbers</option>
+              <option value="sd">Standard deviation</option>
+              <option value="se">Standard error of the mean</option>
+              <option value="ci">95% confidence interval</option>
+              <option value="given">As typed in the table</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+          <label class="one" hidden>Order
+            <select id="bars-order">
+              <option value="given">As in the table</option>
+              <option value="high">Highest first</option>
+              <option value="low">Lowest first</option>
+            </select>
+          </label>
+          <label class="check one" hidden><input type="checkbox" id="bars-dots" checked /> Show each measurement</label>
+          <label class="check one" hidden><input type="checkbox" id="bars-values" /> Write the values</label>
+          <label class="check one" hidden><input type="checkbox" id="bars-each" /> A colour for each bar</label>
+          <label id="l-norm" class="one">Normalise
+            <select id="norm">
+              <option value="none">No, plot as measured</option>
+              <option value="max">To the highest point in view</option>
+              <option value="area">To the area in view</option>
+              <option value="at">At one position</option>
+            </select>
+          </label>
+          <label id="l-at" class="one" hidden><span id="at-label">Position</span> <input type="number" id="at" step="any" /></label>
+          <label id="l-as" class="one" hidden>Show infrared as
+            <select id="as">
+              <option value="recorded">Recorded</option>
+              <option value="absorbance">Absorbance</option>
+              <option value="transmittance">Transmittance (%)</option>
+            </select>
+          </label>
+          <label class="check one" id="l-flat" hidden><input type="checkbox" id="flat" /> Take off the baseline</label>
+          <label class="check one" id="l-stack" hidden><input type="checkbox" id="stack" /> Move the traces apart</label>
+          <label id="l-spacing" class="one" hidden>Distance (%) <input type="number" id="spacing" min="0" max="500" step="10" value="100" /></label>
+          <label class="one" id="l-marks">Draw as
+            <select id="marks">
+              <option value="auto">To suit the data</option>
+              <option value="line">Lines</option>
+              <option value="points">Points</option>
+              <option value="both">Points and lines</option>
+              <option value="map">Contour map</option>
+              <option value="surface">3D surface</option>
+              <option value="lines">3D lines</option>
+            </select>
+          </label>
+          <label class="one" id="l-colors">Colours
+            <select id="colors">
+              <option value="distinct">Distinct, for different samples</option>
+              <option value="ordered">Light to dark, for a series</option>
+              <option value="heat">Blue to red, for a temperature</option>
+              <option value="viridis">Purple to green, for a series</option>
+              <option value="grey">Black and grey, for print</option>
+            </select>
+          </label>
+          <label class="one" id="l-legend">Key
+            <select id="legend">
+              <option value="auto">Where it hides nothing</option>
+              <option value="tr">Top right</option>
+              <option value="tl">Top left</option>
+              <option value="br">Bottom right</option>
+              <option value="bl">Bottom left</option>
+              <option value="out">Outside, on the right</option>
+              <option value="along">On the traces, once they are moved apart</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+          <label class="check one" id="l-strip"><input type="checkbox" id="strip" /> Show the visible colours along the axis</label>
+        </div>
+        <div class="set">
+          <h3>Size and text</h3>
+          <label>Size
+            <select id="size">
+              <option value="8.3">One column, 8.3 cm wide</option>
+              <option value="12">Column and a half, 12 cm wide</option>
+              <option value="17.1">Two columns, 17.1 cm wide</option>
+              <option value="24">Slide, 24 cm wide</option>
+              <optgroup label="ACS journals">
+                <option value="8.46">One column, 8.46 cm</option>
+                <option value="17.78">Two columns, 17.78 cm</option>
+              </optgroup>
+              <optgroup label="Nature journals">
+                <option value="8.9">One column, 8.9 cm</option>
+                <option value="18.3">Two columns, 18.3 cm</option>
+              </optgroup>
+              <optgroup label="Elsevier journals">
+                <option value="9">One column, 9 cm</option>
+                <option value="14">Column and a half, 14 cm</option>
+                <option value="19">Two columns, 19 cm</option>
+              </optgroup>
+              <optgroup label="Wiley journals">
+                <option value="8">Smallest, 8 cm</option>
+                <option value="18">Largest, 18 cm</option>
+              </optgroup>
+            </select>
+          </label>
+          <label id="l-columns" hidden>Panels side by side
+            <select id="columns">
+              <option>1</option>
+              <option selected>2</option>
+              <option>3</option>
+              <option>4</option>
+            </select>
+          </label>
+          <label id="l-letters" hidden>Letters
+            <select id="letters">
+              <option value="a">a, b, c</option>
+              <option value="(a)">(a), (b), (c)</option>
+              <option value="A">A, B, C</option>
+              <option value="none">None</option>
+            </select>
+          </label>
+          <label>Shape
+            <select id="ratio">
+              <option value="auto">To suit what is in it</option>
+              <option value="0.76">Standard</option>
+              <option value="1">Square</option>
+              <option value="0.55">Wide</option>
             </select>
           </label>
           <div class="pair">
-            <label>Across, number every <input type="number" id="xstep" min="0" step="any" placeholder="auto" /></label>
-            <label>Up, number every <input type="number" id="ystep" min="0" step="any" placeholder="auto" /></label>
+            <label>Text (pt) <input type="number" id="font" min="5" max="36" step="0.5" /></label>
+            <label>Line (pt) <input type="number" id="line" min="0.25" max="6" step="0.25" /></label>
           </div>
-          <div class="pair" id="l-gap">
-            <label>Leave out, from <input type="number" id="g0" step="any" /></label>
-            <label>to <input type="number" id="g1" step="any" /></label>
-          </div>
-        </details>
-        <label id="l-frame">Frame
-          <select id="frame">
-            <option value="auto">To suit the data</option>
-            <option value="box">Closed, marks outside</option>
-            <option value="inside">Closed, marks inside</option>
-            <option value="axes">Only the axes</option>
-            <option value="line">Only the horizontal axis</option>
-          </select>
-        </label>
-        <label class="check"><input type="checkbox" id="grid" /> Grid lines</label>
+        </div>
         <details id="looks"><summary>Use this look again</summary></details>
 
-        <h2>Save</h2>
-        <div class="row">
-          <button type="button" id="png" class="primary">PNG</button>
-          <button type="button" id="tiff">TIFF</button>
-          <button type="button" id="svg">SVG</button>
-          <button type="button" id="pdf" title="Opens the print window, where you save it as a PDF">PDF</button>
-          <button type="button" id="csv">CSV data</button>
+        <div id="save">
+          <h3>Save</h3>
+          <div class="formats" role="group" aria-label="Save the figure as">
+            <button type="button" id="png" class="primary">PNG</button>
+            <button type="button" id="tiff">TIFF</button>
+            <button type="button" id="svg">SVG</button>
+            <button type="button" id="pdf" title="Opens the print window, where you save it as a PDF">PDF</button>
+            <button type="button" id="csv" title="The readings of the plotted traces, for a spreadsheet">CSV</button>
+          </div>
+          <div class="formats">
+            <button type="button" id="copy">Copy the figure</button>
+            <button type="button" id="work" title="The figure with its traces and settings, in one file. Open it here to go on with it.">Save the work</button>
+          </div>
+          <button type="button" id="to-word" class="quiet">Caption and methods for Word</button>
+          <details id="saving">
+            <summary>Resolution and unsaved work</summary>
+            <label>Resolution of PNG and TIFF
+              <select id="dpi">
+                <option value="300">300 dpi</option>
+                <option value="600" selected>600 dpi</option>
+                <option value="1200">1200 dpi</option>
+              </select>
+            </label>
+            <p class="small">“Save the work” puts the figure with its traces and settings in one file. Open it here to go on with it.</p>
+            <label class="check"><input type="checkbox" id="keep-draft" checked /> Keep unsaved work in this browser for a week, in case the page closes</label>
+          </details>
+          <p id="saved" class="small" role="status" aria-live="polite"></p>
         </div>
-        <label>Resolution of PNG and TIFF
-          <select id="dpi">
-            <option value="300">300 dpi</option>
-            <option value="600" selected>600 dpi</option>
-            <option value="1200">1200 dpi</option>
-          </select>
-        </label>
-        <button type="button" id="copy" class="quiet">Copy the figure</button>
-        <button type="button" id="to-word" class="quiet">Caption and methods for Word</button>
-        <button type="button" id="work">Save the work</button>
-        <p class="small">The figure with its traces and settings, in one file. Open it here to go on with it.</p>
-        <label class="check"><input type="checkbox" id="keep-draft" checked /> Keep unsaved work in this browser for a week, in case the page closes</label>
-        <p id="saved" class="small" role="status" aria-live="polite"></p>
       </section>
     </main>
     <main id="page-chemistry" hidden></main>

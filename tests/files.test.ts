@@ -249,7 +249,7 @@ describe("saved work", () => {
     pictures: [],
     traces: [{ id: 4, name: "Dots_{1}", source: "a.csv", kind: "emission", x: Float64Array.of(400, 500.1, 600), y: Float64Array.of(0.1, NaN, -1e-9), xUnit: "nm", yUnit: "", warnings: ["careful"], visible: true, slot: 2, color: "#aa00ff", recorded: { instrument: "JASCO V-770", scans: 4 } }],
     controls: { log: true, font: "9" },
-    view: { group: "photon", unit: "eV", range: [2, 3], normalise: "max", normaliseChosen: true },
+    view: { group: "photon", unit: "eV", range: [2, 3], normalise: "max", normaliseChosen: true, parked: { ns: { unit: "us", range: [0, 5], log: true, xlabel: "Delay", ylabel: "", marks: "line", xstep: "2", gap: { unit: "us", part: [1, 2] } } } },
     structures: [{ name: "dye", named: true, molfile: "x", size: 80, at: { photon: [0.5, 0.25] } }],
     measure: { tool: "peaks" },
   };

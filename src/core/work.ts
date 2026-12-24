@@ -49,6 +49,25 @@ export interface StoredNote {
 }
 
 /** The settings of one plot. */
+/** Settings of a figure that another one is in the place of. */
+export interface Aside {
+  unit: XUnit;
+  range?: [number, number];
+  log: boolean;
+  xlabel: string;
+  ylabel: string;
+  marks?: string;
+  xstep?: string;
+  ystep?: string;
+}
+
+/** How the traces of another tab were plotted when it was left. */
+export interface Parked extends Aside {
+  rlabel?: string;
+  above?: string;
+  gap?: Plot["view"]["gap"];
+}
+
 export interface Plot {
   /** By the name of their control. */
   controls: Record<string, string | boolean>;
@@ -59,7 +78,9 @@ export interface Plot {
     normalise: string;
     normaliseChosen: boolean;
     /** Settings of the ordinary figure, while a tool's own plot is in its place. */
-    aside?: { unit: XUnit; range?: [number, number]; log: boolean; xlabel: string; ylabel: string; marks?: string; xstep?: string; ystep?: string };
+    aside?: Aside;
+    /** The other tabs, by what is plotted in them. */
+    parked?: Record<string, Parked>;
     /** The part of a vertical axis that was chosen, by how the traces were scaled then. */
     heights?: Record<string, [number, number]>;
     /** Ids of the traces that are measured on the right. */
@@ -141,6 +162,10 @@ export function readWork(source: string): StoredWork {
   };
 }
 
+const asideFrom = (a: Record<string, unknown>): Aside => ({ unit: unitFrom(a.unit), range: pairFrom(a.range), log: a.log === true, xlabel: text(a.xlabel), ylabel: text(a.ylabel), ...(text(a.marks) && { marks: text(a.marks) }), ...(text(a.xstep) && { xstep: text(a.xstep) }), ...(text(a.ystep) && { ystep: text(a.ystep) }) });
+const parkedFrom = (p: Record<string, unknown>): Parked => ({ ...asideFrom(p), ...(text(p.rlabel) && { rlabel: text(p.rlabel) }), ...(text(p.above) && { above: text(p.above) }), ...gapFrom(p.gap) });
+const gapFrom = (g: unknown): { gap?: Parked["gap"] } => (isObject(g) && pairFrom(g.part) ? { gap: { unit: unitFrom(g.unit), part: pairFrom(g.part)! } } : {});
+
 function plotFrom(raw: Record<string, unknown>): Plot {
   const view = isObject(raw.view) ? raw.view : {};
   const aside = isObject(view.aside) ? view.aside : undefined;
@@ -152,10 +177,11 @@ function plotFrom(raw: Record<string, unknown>): Plot {
       range: pairFrom(view.range),
       normalise: text(view.normalise, "none"),
       normaliseChosen: view.normaliseChosen === true,
-      aside: aside && { unit: unitFrom(aside.unit), range: pairFrom(aside.range), log: aside.log === true, xlabel: text(aside.xlabel), ylabel: text(aside.ylabel), ...(text(aside.marks) && { marks: text(aside.marks) }), ...(text(aside.xstep) && { xstep: text(aside.xstep) }), ...(text(aside.ystep) && { ystep: text(aside.ystep) }) },
+      aside: aside && asideFrom(aside),
+      ...(isObject(view.parked) && { parked: Object.fromEntries(Object.entries(view.parked).flatMap(([g, p]) => (isObject(p) ? [[g, parkedFrom(p)]] : []))) }),
       ...(isObject(view.heights) && { heights: Object.fromEntries(Object.entries(view.heights).flatMap(([k, v]) => { const p = pairFrom(v); return p ? [[k, p]] : []; })) }),
       ...(Array.isArray(view.right) && { right: view.right.filter((v): v is number => Number.isInteger(v)) }),
-      ...(isObject(view.gap) && pairFrom(view.gap.part) && { gap: { unit: unitFrom(view.gap.unit), part: pairFrom(view.gap.part)! } }),
+      ...gapFrom(view.gap),
     },
     ...(Array.isArray(raw.notes) && { notes: raw.notes.filter(isObject).flatMap(noteFrom) }),
     structures: (Array.isArray(raw.structures) ? raw.structures : []).filter(isObject).map((s) => ({

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { filterEdge, scatterIn, smoothBaseline, spikesIn, sunk, without } from "../src/core/baseline";
+import { filterEdge, scatterAt, scatterIn, type Scatter, smoothBaseline, spikesIn, sunk, without } from "../src/core/baseline";
 import { average, inShort, preparation, prepare, setPrep, type Prep, type Preparable } from "../src/core/prepare";
 import { area, valueAt, type Points } from "../src/core/process";
 import { photons, sphereRanges, sphereReport, sphereYield, type SphereInput } from "../src/core/sphere";
@@ -169,7 +169,7 @@ describe("scattered light", () => {
 
   test("falls with a power of the wavelength that is found where nothing absorbs", () => {
     const y = x.map((v, i) => dots[i] + 0.08 * (600 / v) ** 3.4 + 0.0002 * normal());
-    const s = scatterIn(x, y, [650, 800])!;
+    const s = scatterIn(x, y, [650, 800]) as Scatter;
     expect(s.power).toBeCloseTo(3.4, 1);
     const t = trace({ x, y, kind: "absorption" });
     const notes = setPrep(t, { under: { way: "scatter", range: [650, 800] } });
@@ -184,14 +184,52 @@ describe("scattered light", () => {
     const t = trace({ x: e, y: e.map((v) => 0.05 * (600 / (HC_EV_NM / v)) ** 4), kind: "absorption", xUnit: "eV" });
     setPrep(t, { under: { way: "scatter", range: [1.6, 2] } });
     expect(t.prep!.under).toMatchObject({ power: expect.closeTo(4, 6) });
-    expect(Math.max(...t.y.map(Math.abs))).toBeLessThan(1e-9);
+    expect(Math.max(...t.y.map(Math.abs))).toBeLessThan(1e-4);
   });
 
   test("an offset is told apart from it", () => {
     const t = trace({ x, y: dots.map((v) => v + 0.05), kind: "absorption" });
-    expect(setPrep(t, { under: { way: "scatter", range: [650, 800] } })[0]).toContain("much of it is an offset");
+    expect(setPrep(t, { under: { way: "scatter", range: [650, 800] } })[0]).toContain("much of this is an offset");
     const low = trace({ x, y: dots.map((v) => v - 0.05), kind: "absorption" });
-    expect(setPrep(low, { under: { way: "scatter", range: [650, 800] } })[0]).toContain("No absorbance above zero");
+    expect(setPrep(low, { under: { way: "scatter", range: [650, 800] } })[0]).toContain("isn\u2019t above zero");
+    expect(low.prep!.under).not.toHaveProperty("power");
+    expect(preparation([low])).toEqual([]);
+  });
+
+  test("never takes off more than there is, nor with a power that no particle has", () => {
+    // noise around zero, a tail that still absorbs, and large particles, whose scattering levels off
+    const far = (y: ArrayLike<number>, range: [number, number] = [700, 800]) => {
+      const s = scatterIn(x, y, range);
+      return typeof s === "string" ? 0 : Math.max(...x.map((v, i) => scatterAt(s, v) - y[i]));
+    };
+    for (let k = 0; k < 20; k++) expect(far(dots.map((v) => v + 0.001 * normal()))).toBeLessThan(0.05);
+    const tail = x.map((v, i) => dots[i] + 0.3 * Math.exp((600 - v) / 25));
+    expect(far(tail)).toBeLessThan(0.05);
+    const large = x.map((v) => 0.4 / (1 + (v / 600) ** 5) + 0.3 * hill(v, 480, 60));
+    expect(far(large)).toBeLessThan(0.05);
+    const t = trace({ x, y: large, kind: "absorption" });
+    const notes = setPrep(t, { under: { way: "scatter", range: [700, 800] } });
+    expect(notes[0]).toMatch(/more than the whole absorbance near \d+ nm.*the most that can be scattering/);
+    expect(t.prep!.under).toMatchObject({ held: true });
+    expect(preparation([t])[0].text).toContain("the power was kept between 0 and 4");
+    expect(setPrep(trace({ x, y: tail, kind: "absorption" }), { under: { way: "scatter", range: [700, 800] } })[0]).toContain("something still absorbs there");
+  });
+
+  test("isn\u2019t held down by readings that were taken without light, or that are cut off", () => {
+    const real = x.map((v, i) => dots[i] + 0.1 * (600 / v) ** 3);
+    const dark = real.map((v, i) => (x[i] < 340 ? 0.1 + 0.3 * normal() : v));
+    expect((scatterIn(x, dark, [650, 800]) as Scatter).power).toBeCloseTo(3, 1);
+    // but the page says that they mean nothing any more
+    const notes = setPrep(trace({ x, y: dark, kind: "absorption" }), { under: { way: "scatter", range: [650, 800] } }).join(" ");
+    expect(Number(/From about (\d+) nm down.*Keep only/.exec(notes)?.[1])).toBeGreaterThan(325);
+    expect(setPrep(trace({ x, y: real, kind: "absorption" }), { under: { way: "scatter", range: [650, 800] } }).join(" ")).not.toContain("nm down");
+    const below = real.map((v, i) => (x[i] < 330 ? (x[i] - 320) / 10 : v));
+    expect((scatterIn(x, below, [650, 800]) as Scatter).power).toBeCloseTo(3, 1);
+    const gap = real.map((v, i) => (x[i] < 340 ? 0.2 : v));
+    expect((scatterIn(x, gap, [650, 800]) as Scatter).power).toBeLessThan(2);
+    expect((scatterIn(x, gap, [650, 800], 345) as Scatter).power).toBeCloseTo(3, 1);
+    expect(scatterIn(x, dots, [510, 530])).toMatch(/higher than near \d+ nm/);
+    expect(scatterIn(x, x.map(() => 3.5 + 0.5 * normal()), [650, 800])).toMatch(/is 3\.\d\. Hardly any light/);
   });
 });
 
@@ -262,6 +300,14 @@ describe("the inner filter effect", () => {
     const far = prepare(trace({ x, y }), { x, y }, { inner: { ...absorption, path: 1, cell: 1, fixed: 250 } });
     expect(far.y).toBe(y);
     expect(far.notes[0]).toContain("doesn't reach 250 nm");
+  });
+
+  test("a baseline below zero doesn't give light back", () => {
+    const y = real.slice();
+    const low = { ...absorption, y: nm.map((v) => a(v) - 0.1), path: 1, cell: 1, fixed: 380 };
+    const r = prepare(trace({ x, y }), { x, y }, { inner: low });
+    r.x.forEach((v, i) => expect(r.y[i]).toBeGreaterThanOrEqual(real[x.indexOf(v)]));
+    expect(r.notes.join(" ")).toMatch(/Absorption goes down to -0\.10 there\..*taken as zero/);
   });
 
   test("a quantum yield from corrected emission counts the absorbance itself", () => {

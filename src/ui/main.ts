@@ -22,7 +22,7 @@ import type { Crystal } from "../core/lattice";
 import { curveName, sweepsApart } from "../core/sweeps";
 import type { Kind, Spectrum, XUnit } from "../core/types";
 import { convertX, COPPER, groupOf, isAngle, isNmr, isPhoton, isTime, X_LABEL } from "../core/units";
-import { readWork, writeWork, type Plot, type Work } from "../core/work";
+import { readWork, writeWork, type Aside, type Parked, type Plot, type Work } from "../core/work";
 import { example, exampleDecay, exampleInfrared } from "../example";
 import { exampleMicrographs, exampleXrays } from "../example-micrographs";
 import { exampleXrd } from "../example-xrd";
@@ -38,7 +38,7 @@ import { version } from "../../package.json";
 import { addCrystals, ownCrystals, setCrystals } from "./book";
 import { createChemistry } from "./chemistry";
 import { chooseTraces } from "./choose";
-import { barTables, choice, el, rich, segment, segments } from "./dom";
+import { barTables, choice, el, nameBox, rich, segment, segments } from "./dom";
 import { createBars, emptyBars } from "./bars";
 import { barsIn } from "../readers/table";
 import { plusMinus } from "../core/sizes";
@@ -93,6 +93,8 @@ let onRight = new Set<number>();
 let gap: { unit: XUnit; part: [number, number] } | undefined;
 /** What was typed for it so far, while one end is missing. */
 let halfGap = ["", ""];
+/** How the other tabs were left. */
+let parked: Record<string, Parked> = {};
 /** The traces whose look is being changed in the list. */
 const styling = new Set<number>();
 /** A figure at its printed size. */
@@ -288,20 +290,41 @@ function chooseScale(): void {
 /** Tools with a plot of their own. */
 const OWN_PLOT: ReadonlySet<string> = new Set(["gap", "bands", "g", "life", "pattern", "series", "transfer", "map"]);
 
-type Aside = NonNullable<Plot["view"]["aside"]>;
 /** The settings of the ordinary figure, kept while a tool's own plot takes its place. */
 let kept: Aside | null = null;
 
 function restore(): void {
   if (!kept) return;
-  ({ unit, range } = kept);
-  input("log").checked = kept.log;
-  input("xlabel").value = kept.xlabel;
-  input("ylabel").value = kept.ylabel;
-  if (kept.marks !== undefined) select("marks").value = kept.marks;
-  input("xstep").value = kept.xstep ?? "";
-  input("ystep").value = kept.ystep ?? "";
+  putAside(kept);
   kept = null;
+}
+
+/** The settings of the ordinary figure that a tool's own plot, or another tab, has differently. */
+const asideNow = (): Aside => ({ unit, range, log: input("log").checked, xlabel: input("xlabel").value, ylabel: input("ylabel").value, marks: isStyle(select("marks").value) ? "auto" : select("marks").value, xstep: input("xstep").value, ystep: input("ystep").value });
+
+function putAside(a: Aside): void {
+  ({ unit, range } = a);
+  input("log").checked = a.log;
+  input("xlabel").value = a.xlabel;
+  input("ylabel").value = a.ylabel;
+  if ([...select("marks").options].some((o) => o.value === a.marks)) select("marks").value = a.marks!;
+  input("xstep").value = a.xstep ?? "";
+  input("ystep").value = a.ystep ?? "";
+}
+
+/** Make way for a tool's own plot, once it has something to plot. Until then the figure stays as it is. */
+function makeWay(): void {
+  const tool = measure.tool();
+  if (kept || tool === null || !OWN_PLOT.has(tool) || !measure.view()) return;
+  kept = asideNow();
+  // the unit of `axisOf`: the shapes of bands are simple against energy
+  if (tool === "gap" || (tool === "bands" && group === "photon")) unit = "eV";
+  if (tool === "bands" && group === "infrared") unit = "cm-1";
+  if (tool === "pattern") unit = "2theta";
+  if (tool === "transfer") unit = "nm";
+  range = undefined;
+  input("log").checked = tool === "life";
+  input("xlabel").value = input("ylabel").value = input("xstep").value = input("ystep").value = "";
 }
 
 const measure = createMeasure($("measure"), {
@@ -317,21 +340,7 @@ const measure = createMeasure($("measure"), {
     place(t, by, name, should);
     treatedAgain([t]);
   },
-  opened: (tool) => {
-    restore();
-    if (tool !== null && OWN_PLOT.has(tool)) {
-      kept = { unit, range, log: input("log").checked, xlabel: input("xlabel").value, ylabel: input("ylabel").value, marks: isStyle(select("marks").value) ? "auto" : select("marks").value, xstep: input("xstep").value, ystep: input("ystep").value };
-      // the unit of `axisOf`: the shapes of bands are simple against energy
-      if (tool === "gap" || (tool === "bands" && group === "photon")) unit = "eV";
-      if (tool === "bands" && group === "infrared") unit = "cm-1";
-      if (tool === "pattern") unit = "2theta";
-      if (tool === "series") unit = "other";
-      if (tool === "transfer") unit = "nm";
-      range = undefined;
-      input("log").checked = tool === "life";
-      input("xlabel").value = input("ylabel").value = input("xstep").value = input("ystep").value = "";
-    }
-  },
+  opened: restore,
   unit: () => unit,
   group: () => group,
   within(g, work) {
@@ -819,10 +828,24 @@ function look(t: Trace): { color: string; dash: string } {
   return { color: t.color ?? auto.color, dash: t.style?.line ? LINES[t.style.line] : auto.dash };
 }
 
-function setGroup(g: string): void {
+/** Turn to another kind of traces. Each has its own axes, which are as they were left when somebody comes `back`. */
+function setGroup(g: string, back = false): void {
   measure.close();
-  if (g !== group) [gap, halfGap, input("xstep").value, input("ystep").value] = [undefined, ["", ""], "", ""];
-  group = g;
+  if (g !== group) {
+    const { [g]: was, [group]: _, ...rest } = parked;
+    parked = inGroup().length ? { ...rest, [group]: { ...asideNow(), rlabel: input("rlabel").value, above: select("above").value, ...(gap && { gap }) } } : rest;
+    group = g;
+    [gap, halfGap] = [back ? was?.gap : undefined, ["", ""]];
+    input("rlabel").value = was?.rlabel ?? "";
+    select("above").value = was?.above ?? "";
+    if (was) {
+      putAside(was);
+      // what was opened since could lie outside of the part that was in view
+      if (!back) range = undefined;
+      return;
+    }
+    for (const id of ["xlabel", "ylabel", "xstep", "ystep"]) input(id).value = "";
+  }
   range = undefined;
   const first = inGroup()[0];
   unit = g === IMAGE ? "other" : g === "photon" ? (first?.xUnit === "cm-1" ? "cm-1" : "nm") : (first?.xUnit ?? "nm");
@@ -1016,8 +1039,7 @@ function draw(): void {
 
   const { series, options, failed, own, plate } = build();
   document.querySelector("main")!.classList.toggle("plate", plate !== null);
-  // a tall picture would push the tools off the screen
-  paper.style.maxWidth = plate ? `${Math.round((72 * options.widthCm) / options.heightCm)}vh` : "";
+  paper.style.setProperty("--wide", String(options.widthCm / options.heightCm));
   if (plate) return drawPlate(plate, options);
   micrographs.paint(options, null);
   $("hint").hidden = !series.length && !own;
@@ -1071,7 +1093,7 @@ function draw(): void {
   const { yRight } = r.geometry;
   const yRange = [...r.geometry.yRange].sort((a, b) => a - b);
   for (const [id, v, set] of [["y0", yRange[0], low?.[0]], ["y1", yRange[1], low?.[1]], ["r0", yRight?.[0], high?.[0]], ["r1", yRight?.[1], high?.[1]]] as const) {
-    input(id).placeholder = v === undefined ? "" : tidyNumber(v);
+    input(id).placeholder = v === undefined ? "" : inShortNumber(v, id[0] === "y" ? yRange : yRight!);
     input(id).value = set === undefined ? "" : tidyNumber(set);
   }
   const cutOut = gapNow();
@@ -1102,6 +1124,11 @@ function drawPlate(plate: Plate, options: FigureOptions): void {
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const tidyNumber = (v: number) => String(Number(v.toPrecision(5)));
+/** An end of an axis, without digits that nobody can see on it. */
+function inShortNumber(v: number, ends: readonly number[]): string {
+  const step = 10 ** (Math.floor(Math.log10(Math.abs(ends[1] - ends[0]))) - 2);
+  return tidyNumber(on("log") || !(step > 0) ? v : Math.round(v / step) * step);
+}
 
 /* ---------- the panels ---------- */
 
@@ -1127,18 +1154,15 @@ const namesOf = (list: Trace[]): string => [...new Set(list.map((t) => t.scan ??
 
 /** The spectra of a scan have one row in the list. */
 function scanRow(name: string, mine: Trace[]): HTMLElement {
-  const elsewhere = groupOf(mine[0]) !== group;
   const seen = mine.filter((t) => t.visible).length;
   const show = el("input", { type: "checkbox", checked: seen > 0, indeterminate: seen > 0 && seen < mine.length });
   show.setAttribute("aria-label", `Plot ${name}`);
   show.onchange = () => {
     for (const t of mine) t.visible = show.checked;
-    if (show.checked && elsewhere) setGroup(groupOf(mine[0]));
     chooseScale();
     update();
   };
-  const title = el("input", { type: "text", className: "name", value: name, title: mine[0].source });
-  title.setAttribute("aria-label", `Name of the scan from ${mine[0].source}`);
+  const title = nameBox(name, `Name of the scan from ${mine[0].source}`, mine[0].source);
   title.onchange = () => {
     const free = freeName(title.value.trim() || name, mine);
     for (const t of mine) t.scan = free;
@@ -1164,7 +1188,6 @@ function scanRow(name: string, mine: Trace[]): HTMLElement {
   const map = el("button", { type: "button", className: "quiet" }, "Map or 3D");
   map.setAttribute("aria-label", `Draw ${name} as a map or in 3D`);
   map.onclick = () => {
-    if (elsewhere) setGroup(groupOf(mine[0]));
     if (!seen) for (const t of mine) t.visible = true;
     whole = false;
     unsaved = true;
@@ -1184,7 +1207,7 @@ function scanRow(name: string, mine: Trace[]): HTMLElement {
   };
   const done = [...new Set(mine.map(inShort).filter(Boolean))];
   return el(
-    "li", { className: seen && !elsewhere ? "scan" : "scan off" }, show, el("span", { className: "ramp" }), title, remove,
+    "li", { className: seen ? "scan" : "scan off" }, show, el("span", { className: "ramp" }), title, remove,
     el("div", { className: "more" }, what, el("span", {}, about)),
     el("div", { className: "more" }, map, apart),
     ...done.map((d) => el("p", { className: "small done" }, rich(capital(d)))),
@@ -1192,15 +1215,42 @@ function scanRow(name: string, mine: Trace[]): HTMLElement {
   );
 }
 
+/** The kinds of figures there are traces for, in the order of the tabs. */
+const groupsNow = (): string[] => [...new Set(traces.map(groupOf))];
+
+/**
+ * A line for the traces of every other tab, which leads there. Lines that are there already stay, or a click that also
+ * ends the typing in a box would be lost, as in `segments`.
+ */
+function others(): void {
+  const lines = groupsNow().filter((g) => g !== group).map((g) => {
+    const mine = traces.filter((t) => groupOf(t) === g);
+    const count = new Set(mine.map((t) => t.scan ?? t.id)).size;
+    return { g, about: `${count}${mine.some((t) => t.warnings.length) ? ", with a remark" : ""}`, names: namesOf(mine) };
+  });
+  const row = $("others");
+  if (lines.map((l) => l.g + l.about).join("|") !== row.dataset.now) {
+    row.replaceChildren(...lines.map((l) => el("li", { className: "group" }, el("button", { type: "button" }, el("span", {}, groupName(l.g)), el("span", { className: "small" }, l.about)))));
+    row.dataset.now = lines.map((l) => l.g + l.about).join("|");
+  }
+  row.hidden = !lines.length;
+  row.querySelectorAll("button").forEach((b, i) => {
+    b.title = `Show ${groupName(lines[i].g)}: ${lines[i].names}`;
+    b.onclick = () => {
+      toTab(lines[i].g);
+      $("tabs").querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    };
+  });
+}
+
 function list(): void {
   const scans = scansIn(traces);
   const rows = rowsNow();
   $("list").replaceChildren(
-    ...traces.flatMap((t) => {
+    ...inGroup().flatMap((t) => {
       if (t.scan !== undefined) return scans.get(t.scan)![0] === t ? [scanRow(t.scan, scans.get(t.scan)!)] : [];
       const li = document.createElement("li");
-      const elsewhere = groupOf(t) !== group;
-      li.className = t.visible && !elsewhere ? "" : "off";
+      li.className = t.visible ? "" : "off";
 
       const show = document.createElement("input");
       show.type = "checkbox";
@@ -1208,7 +1258,6 @@ function list(): void {
       show.setAttribute("aria-label", `Plot ${t.name}`);
       show.onchange = () => {
         t.visible = show.checked;
-        if (t.visible && elsewhere) setGroup(groupOf(t));
         chooseScale();
         update();
       };
@@ -1223,12 +1272,7 @@ function list(): void {
       };
       if (waysOf(t).length > 1) color.onchange = () => list();
 
-      const name = document.createElement("input");
-      name.type = "text";
-      name.className = "name";
-      name.value = t.name;
-      name.title = t.source;
-      name.setAttribute("aria-label", `Name of the trace from ${t.source}`);
+      const name = nameBox(t.name, `Name of the trace from ${t.source}`, t.source);
       name.oninput = () => {
         t.name = name.value;
         draw();
@@ -1270,8 +1314,8 @@ function list(): void {
         more.append("x in", u);
       }
       if (t.kind === "xrd" && !t.calculated && radiationOf(t).guessed !== undefined) more.append(...xraysOf(t));
-      const open = styling.has(t.id) && !elsewhere;
-      if (!elsewhere && !t.plane && !t.dosy) {
+      const open = styling.has(t.id);
+      if (!t.plane && !t.dosy) {
         const b = el("button", { type: "button", className: "quiet", onclick: () => {
           if (open) styling.delete(t.id);
           else styling.add(t.id);
@@ -1302,6 +1346,7 @@ function list(): void {
       return [li];
     }),
   );
+  others();
 }
 
 /** Say what a trace measures. A list of shifts and heights becomes an NMR spectrum, or stops being one. */
@@ -1378,25 +1423,29 @@ function xraysOf(t: Trace): (Node | string)[] {
 }
 
 function tabs(): void {
-  const groups = [...new Set(traces.map(groupOf)), ...(micrographs.count() ? [IMAGE] : [])];
+  const groups = [...groupsNow(), ...(micrographs.count() ? [IMAGE] : [])];
   $("tabs").hidden = groups.length < 2;
-  segments($("tabs"), groups.map((g) => [g, groupName(g)]), group, (g) => {
-    setGroup(g);
-    // a new panel has only one kind of traces on it, and an empty plot of the others helps nobody
-    const own = several() && !shown().length ? inGroup().filter((t, i) => i === 0 || !(t.hidden || t.plane || t.dosy)) : [];
-    for (const t of own) t.visible = true;
-    chooseScale();
-    spread(own);
-    update();
-  });
+  segments($("tabs"), groups.map((g) => [g, groupName(g)]), group, toTab);
+}
+
+function toTab(g: string): void {
+  setGroup(g, true);
+  // a new panel has only one kind of traces on it, and an empty plot of the others helps nobody
+  const own = several() && !shown().length ? inGroup().filter((t, i) => i === 0 || !(t.hidden || t.plane || t.dosy)) : [];
+  for (const t of own) t.visible = true;
+  chooseScale();
+  spread(own);
+  update();
 }
 
 function controls(): void {
+  makeWay();
   let own = ownView();
   // this tool only sets the axis while it has something to plot
   if (kept && measure.tool() === "series") unit = own ? "other" : kept.unit;
   const flat = own?.map !== undefined || own?.scene !== undefined;
-  const style = measure.mapStyle();
+  // a map needs several spectra, and without them the figure stays as it was
+  const style = measure.canMap() ? measure.mapStyle() : null;
   if (style) select("marks").value = style;
   else if (isStyle(select("marks").value)) select("marks").value = "auto";
   for (const o of select("marks").options) if (isStyle(o.value)) o.hidden = o.disabled = !style && !measure.canMap();
@@ -1481,7 +1530,7 @@ interface PanelState {
   /** Ids of the traces that are ticked in it. */
   visible: Set<number>;
   controls: Controls;
-  view: { group: string; unit: XUnit; range?: [number, number]; normalise: Normalise; normaliseChosen: boolean; kept: Aside | null; heights: typeof heights; onRight: Set<number>; gap: typeof gap };
+  view: { group: string; unit: XUnit; range?: [number, number]; normalise: Normalise; normaliseChosen: boolean; kept: Aside | null; heights: typeof heights; onRight: Set<number>; gap: typeof gap; parked: typeof parked };
   structures: Item[];
   notes: NoteItem[];
   measure: MeasureState;
@@ -1506,7 +1555,7 @@ function leavePanel(): PanelState {
   return {
     visible: new Set(traces.filter((t) => t.visible).map((t) => t.id)),
     controls: borrowed ?? controlsNow(OWN_CONTROLS),
-    view: { group, unit, range, normalise, normaliseChosen, kept, heights, onRight, gap },
+    view: { group, unit, range, normalise, normaliseChosen, kept, heights, onRight, gap, parked },
     structures: structures.swap(),
     notes: notes.swap(),
     measure: measure.swap(),
@@ -1519,7 +1568,7 @@ function enterPanel(s: PanelState, behind = false): void {
   for (const t of traces) t.visible = s.visible.has(t.id);
   if (behind) borrowed = s.controls;
   else setControls(s.controls);
-  ({ group, unit, range, normalise, normaliseChosen, kept, heights, onRight, gap } = s.view);
+  ({ group, unit, range, normalise, normaliseChosen, kept, heights, onRight, gap, parked } = s.view);
   structures.swap(s.structures);
   notes.swap(s.notes);
   measure.swap(s.measure);
@@ -1573,7 +1622,7 @@ function drawWhole(): void {
   geometry = null;
   micrographs.paint(build().options, null);
   document.querySelector("main")!.classList.remove("plate");
-  paper.style.maxWidth = "";
+  paper.style.removeProperty("--wide");
   boxes = f.boxes.map((b) => ({ x: b.x / f.width, y: b.y / f.height, width: b.width / f.width, height: b.height / f.height }));
   $("figure").innerHTML = f.svg; // every piece of text in it is escaped by renderBody
   structures.overlay(null);
@@ -1646,6 +1695,7 @@ function addPanel(fill?: () => void): void {
   for (const t of traces) t.visible = fresh !== undefined && ticked.has(t.id) && groupOf(t) === next;
   [normalise, normaliseChosen] = ["none", false];
   setGroup(next);
+  parked = {};
   chooseScale();
   if (picture) micrographs.showing(picture.id);
   fill?.();
@@ -1817,6 +1867,9 @@ function panelBar(): void {
 /* ---------- reading values and zooming ---------- */
 
 const paper = $("paper");
+// the figure takes the height that the buttons above it leave
+const bar = document.querySelector<HTMLElement>(".bar")!;
+new ResizeObserver(() => paper.style.setProperty("--bar", `${bar.offsetHeight}px`)).observe(bar);
 let dragFrom: number | null = null;
 let cursor: number | null = null;
 /** The same up and down, on a map. */
@@ -2223,7 +2276,7 @@ function figureWork(): Work {
 /** The settings of the panel at hand, for saving. The rest of the figure's settings go with the one on screen. */
 const plotNow = (first: boolean): Plot => ({
   controls: { ...(borrowed ?? controlsNow(OWN_CONTROLS)), ...(first && controlsNow(SHARED_CONTROLS)) },
-  view: { group, unit, range, normalise, normaliseChosen, aside: kept ?? undefined, ...(Object.keys(heights).length && { heights }), ...(onRight.size && { right: [...onRight] }), ...(gap && { gap }) },
+  view: { group, unit, range, normalise, normaliseChosen, aside: kept ?? undefined, ...(Object.keys(heights).length && { heights }), ...(onRight.size && { right: [...onRight] }), ...(gap && { gap }), ...(Object.keys(parked).length && { parked }) },
   notes: notes.save((on) => !on.startsWith("image ") || micrographs.all().some((p) => p.id === Number(on.split(" ")[1]))),
   structures: structures.save(),
   measure: structuredClone(measure.save(first)),
@@ -2234,7 +2287,7 @@ const plotNow = (first: boolean): Plot => ({
 async function restorePlot(p: Plot): Promise<void> {
   setControls({ ...NEWER, ...p.controls });
   ({ group, unit, range, normaliseChosen, gap } = p.view);
-  [heights, onRight, halfGap] = [p.view.heights ?? {}, new Set(p.view.right), ["", ""]];
+  [heights, onRight, halfGap, parked] = [p.view.heights ?? {}, new Set(p.view.right), ["", ""], p.view.parked ?? {}];
   notes.load(p.notes);
   normalise = [...select("norm").options].some((o) => o.value === p.view.normalise) ? (p.view.normalise as Normalise) : "none";
   if (anything() && !filled()) {
@@ -2245,7 +2298,7 @@ async function restorePlot(p: Plot): Promise<void> {
   await structures.load(p.structures);
   measure.load(p.measure);
   micrographs.load(p.micrograph);
-  kept = measure.view() ? (p.view.aside ?? null) : null;
+  kept = measure.tool() ? (p.view.aside ?? null) : null;
 }
 
 /** Is work being put on the page? Then it isn't all there yet. */
@@ -2618,7 +2671,8 @@ $("clear").addEventListener("click", () => {
   [panels, active, whole] = [[], 0, false];
   traces = [];
   notes.reset();
-  [heights, onRight, gap, halfGap] = [{}, new Set(), undefined, ["", ""]];
+  [heights, onRight, gap, halfGap, parked] = [{}, new Set(), undefined, ["", ""], {}];
+  for (const id of ["xlabel", "ylabel", "rlabel", "above", "xstep", "ystep"]) input(id).value = "";
   group = "photon";
   range = undefined;
   normalise = "none";

@@ -1,4 +1,6 @@
 import { ReadError, tidy, type Kind, type Recorded, type Spectrum, type XUnit } from "../core/types";
+import { fromDatamax } from "./datamax";
+import { fromPerkin } from "./perkin";
 
 /* The parts of OpenReadout's JSON that are used here. */
 interface Axis {
@@ -74,7 +76,9 @@ function kind(t: TraceInfo, c: TraceInfo["channels"][number]): Kind {
 
 /** The settings worth repeating in a methods section. */
 function recorded({ experiment }: Info): Recorded | undefined {
-  const model = experiment?.instrument?.model;
+  // some programs put the name of a file with settings there
+  const named = experiment?.instrument?.model;
+  const model = named && !/\.\w{3}$/.test(named) ? named : undefined;
   // Varian made the Cary range before Agilent did, so only the newest one is certain to be Agilent's
   const given = experiment?.instrument?.vendor;
   const vendor = given === "Agilent (Varian)" ? (model === "Cary 60" ? "Agilent" : undefined) : given?.replace(/\s*\(.*\)/, "");
@@ -98,6 +102,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
     const info = await file.info();
     const base = source.replace(/\.[^.]+$/, "");
     const how = recorded(info);
+    const scan = /\.spc$/i.test(source) ? fromDatamax(bytes, source) : /\.sp$/i.test(source) ? fromPerkin(bytes) : null;
     const out: Spectrum[] = [];
     for (const t of info.traces ?? []) {
       const axis = t.extra?.axis;
@@ -124,6 +129,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
             hidden: baseline || kind(t, c) === "ht",
             recorded: how,
             warnings: [],
+            ...(scan && info.traces!.length === 1 && t.channels.length === 1 && t.sweep_count === 1 && scan),
           });
         }
       }

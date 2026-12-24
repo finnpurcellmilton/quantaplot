@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.19.0 (24 December 2026)
+
+A clearer page, and corrections to scattered light after trying it on real spectra. **If you took scattered light off a spectrum with an earlier version, please look at it again.**
+
+The page:
+
+- **The figure fits the window, and what you save it with is always in view.** Until now the figure was often taller than a laptop screen, and the buttons to save came after some twenty settings.
+- **On a wide window, the tools and their results stand beside the figure** instead of far below it.
+- **The list of traces shows those of the tab you are on.** The others have one line for each kind, which leads there.
+- **Each tab keeps its own axes.** Until now the part you had zoomed to and the unit were lost when you looked at another tab, and a title typed for one axis was also put on the others.
+- Long names are shown in full.
+- The settings are in groups: axes, traces, size and text.
+- Opening "Map and 3D", or another tool with a plot of its own, no longer changes the figure while there is nothing for it to plot.
+
+Corrections:
+
+- **Corrected: "Scattered light" could take off far more than there is.** That happened in more than half of 863 real absorption spectra, most of them of quantum dots. The power of the wavelength now stays between 0 and 4, the curve stays within the spectrum, and saturated readings are passed over. If there is no scattered light to be found, or hardly any light came through, the page says so and leaves the spectrum as it is. It also says where the readings are too noisy or too strong to be trusted.
+- Corrected: an absorbance below zero, as after taking off a baseline, made the correction for the inner filter effect lower the emission. It now counts as none.
+
+Files:
+
+- UV/Vis spectra from older PerkinElmer instruments open too when they were scanned from long to short wavelengths.
+- Fluorescence files from a PerkinElmer LS 55 give the excitation, the slits and the scan speed, so emission and excitation spectra are told apart.
+- `.SPC` files from DataMax, the software of older SPEX and Jobin Yvon fluorometers, give what was measured, the excitation and the slits.
+- A file that holds nothing but zeros is now called that, instead of a kind that isn't known.
+
 ## 0.18.2 (24 December 2026)
 
 Corrections to Raman spectra and Origin projects, after trying them on more real files. **If you took a smooth baseline off a spectrum with 0.18.0 or 0.18.1, please look at it again.**

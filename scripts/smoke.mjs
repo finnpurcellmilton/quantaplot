@@ -31,8 +31,104 @@ async function open(context) {
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("request", (r) => /^https?:/.test(r.url()) && !r.url().startsWith(`http://localhost:${port}/`) && outside.push(r.url()));
+  // how many traces there are: a line for each of this tab, and one for all of every other tab with their number
+  await page.addInitScript(() => (window.held = () => [...document.querySelectorAll("#list li, #others li")].reduce((n, l) => n + (l.matches(".group") ? parseInt(l.querySelector(".small").textContent) : 1), 0)));
   await page.goto(`http://localhost:${port}/`);
   return page;
+}
+
+/** Remove the traces and pictures of every tab but these. */
+async function only(page, ...tabs) {
+  for (const name of await page.locator("#tabs button").allInnerTexts()) {
+    if (tabs.includes(name)) continue;
+    const rows = name === "Micrographs" ? page.locator("#pictures .remove") : page.locator("#list .remove");
+    if (name !== "Micrographs") await page.click(`#tabs button:text-is("${name}")`);
+    for (let n = await rows.count(); n; n--) await rows.first().click();
+  }
+  await page.click(`#tabs button:text-is("${tabs[0]}")`);
+}
+
+/** The page itself: what fits the window, and the way from one kind of traces to another. */
+async function layout() {
+  let page = await open();
+  const settled = (ms = 250) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const box = (id) => page.evaluate((s) => {
+    const { left, right, top, bottom, width, height } = document.querySelector(s).getBoundingClientRect();
+    return { left, right, top, bottom, width, height };
+  }, id);
+  const size = async (width, height) => {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => scrollTo(0, 0));
+    await settled();
+  };
+  const paper = () => page.evaluate(() => [...document.querySelectorAll("#figure svg")].map((f) => f.outerHTML).join());
+
+  const [start, beside] = [await box("#empty"), await box(".traces")];
+  check("the start page is in the middle of what the list leaves", Math.abs(start.left - beside.right - (1440 - start.right)) < 60, `${start.left - beside.right} and ${1440 - start.right}`);
+  await page.click("#example");
+  await page.waitForSelector("#figure svg");
+  for (const [w, h] of [[1366, 650], [1440, 900], [1920, 950], [2560, 1300], [3413, 1694]]) {
+    await size(w, h);
+    const [p, save, list] = [await box("#paper"), await box("#png"), await box("#list")];
+    check(`the figure and the way to save it are in view at ${w} by ${h}`, p.bottom <= h && save.bottom <= h && save.top > 0 && p.height > 0.4 * h && list.right <= p.left && p.right <= save.left, `${Math.round(p.width)} by ${Math.round(p.height)}`);
+    const [view, desk] = [await box(".view"), await box(".desk")];
+    check(w < 1900 ? "with the tools under the figure" : "with the tools beside the figure", w < 1900 ? desk.top >= view.bottom : desk.left >= view.right && desk.top < p.bottom);
+  }
+  await size(1366, 650);
+  await page.click('#tools button:text-is("Peaks")');
+  await page.locator("#measure").evaluate((m) => m.scrollIntoView());
+  await settled();
+  check("far down the page the traces and the buttons to save stay", (await box("#png")).bottom <= 650 && (await box("#add")).top >= 0 && (await box("#paper")).top < 0);
+
+  // names
+  const name = page.locator("#list .name").first();
+  const low = (await name.boundingBox()).height;
+  await name.fill("Copper indium sulfide dots with a thick shell of zinc sulfide, washed three times and kept in the dark");
+  const cut = () => name.evaluate((n) => [n.scrollWidth - n.clientWidth, n.scrollHeight - n.clientHeight]);
+  check("a long name is shown in full", (await name.boundingBox()).height > 1.5 * low && (await cut()).every((c) => c <= 1), (await cut()).join());
+  await name.press("Enter");
+  check("Enter leaves it without a new line", !/\n/.test(await name.inputValue()) && (await name.evaluate((n) => n !== document.activeElement)));
+  await name.fill("two\nlines");
+  check("and a pasted one has none either", (await name.inputValue()) === "two lines", JSON.stringify(await name.inputValue()));
+
+  // the other kinds
+  const rows = page.locator("#others button");
+  const kinds = async () => (await rows.allInnerTexts()).map((t) => t.replace(/\s+/g, " "));
+  check("traces of other kinds have one line for each kind", (await kinds()).some((t) => t === "Decays 2") && (await kinds()).some((t) => t === "XRD 2") && !(await kinds()).some((t) => t.startsWith("Spectra")), `${await page.locator("#list li").count()} and ${(await kinds()).join("|")}`);
+  const before = await paper();
+  await page.locator("#settings summary", { hasText: "Titles" }).click();
+  await page.fill("#xlabel", "Emission wavelength (nm)");
+  await page.fill("#x0", "480");
+  // the box is left by the press itself, which draws everything anew before the release
+  await rows.filter({ hasText: "Decays" }).click();
+  check("which leads to them, also from a box that was being filled in", (await page.locator('#tabs [aria-pressed="true"]').innerText()) === "Decays" && (await page.locator("#list li").count()) === 2, `${await page.locator('#tabs [aria-pressed="true"]').innerText()}, ${await page.locator("#list li").count()}`);
+  check("and the keyboard goes along", await page.evaluate(() => document.activeElement === document.querySelector('#tabs [aria-pressed="true"]')));
+  check("whose axis keeps its own title", (await paper()).includes("Time (ns)") && (await page.inputValue("#xlabel")) === "");
+  await page.click('#tabs button:text-is("Spectra")');
+  await settled();
+  check("the others wait as they were left", (await page.inputValue("#x0")) === "480" && (await paper()).includes("Emission wavelength") && (await paper()) !== before, await page.inputValue("#x0"));
+
+  // two spectra are too few for a map
+  while ((await page.locator("#list .remove").count()) > 2) await page.locator("#list .remove").last().click();
+  await settled();
+  const [marks, drawn] = [await page.inputValue("#marks"), await paper()];
+  await page.click('#tools button:text-is("Map and 3D")');
+  await settled();
+  check("a tool that can't draw a map leaves the figure alone", (await page.inputValue("#marks")) === marks && (await paper()) === drawn, await page.inputValue("#marks"));
+  await page.click("#to-word");
+  await settled(600);
+  const words = await box("#writeup");
+  check("the caption opens where it can be read", (await page.locator("#writeup").evaluate((d) => d.open)) && words.top < 650 && words.bottom > 0, `${Math.round(words.top)}`);
+  await size(390, 844);
+  check("the page fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: join(pictures, "phone-layout.png"), fullPage: true });
+  await size(1000, 700);
+  check("and in a narrow window", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: join(pictures, "narrow-layout.png"), fullPage: true });
+  await page.click('a[href="#chemistry"]');
+  await settled();
+  await page.screenshot({ path: join(pictures, "narrow-chemistry.png"), fullPage: true });
+  await page.close();
 }
 
 /** Projects, workbooks and ChemDraw files, and work that is saved and opened again. */
@@ -81,15 +177,15 @@ async function saving() {
       document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
     }, text);
   await paste(["nm\tpasted\tcopied", ...wave.map((x, i) => [x, band(500)[i], band(540)[i]].join("\t"))].join("\r\n"));
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 4);
+  await page.waitForFunction(() => held() === 4);
   check("cells pasted from a spreadsheet are plotted", (await names()).slice(2).join() === "pasted,copied");
   await give("book.xlsx", xlsx([["Wavelength (nm)", "abs of dots"], ...wave.map((x, i) => [x, band(440)[i] / 1000])]));
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 5);
+  await page.waitForFunction(() => held() === 5);
   check("a small workbook is plotted without a question", (await names())[4] === "abs of dots");
 
   const counts = Array.from({ length: 500 }, (_, i) => (i < 40 ? 3 : Math.round(8000 * Math.exp(-(i - 40) / 80) + 5)) + (i % 3));
   await give("decay.csv", Buffer.from(`time (ns),counts\n${counts.map((c, i) => `${(i * 0.1).toFixed(1)},${c}`).join("\n")}`));
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 6);
+  await page.waitForFunction(() => held() === 6);
   await page.click('#tabs button:text-is("Spectra")');
 
   // set as much as there is to set
@@ -116,7 +212,7 @@ async function saving() {
   const state = () =>
     page.evaluate(() => ({
       figure: document.querySelector("#figure svg").outerHTML,
-      list: [...document.querySelectorAll("#list li")].map((l) => [...l.querySelectorAll("input, select")].map((c) => (c.type === "checkbox" ? c.checked : c.value))),
+      list: [...document.querySelectorAll("#list li, #others li")].map((l) => [...l.querySelectorAll("input, select, textarea, .group button")].map((c) => (c.type === "checkbox" ? c.checked : c.value || c.innerText))),
       settings: [...document.querySelectorAll("#settings input, #settings select, #molecules input")].map((c) => (c.type === "checkbox" ? c.checked : c.value)),
       measure: document.querySelector("#measure").innerText,
       text: [...document.querySelectorAll("#writeup .text, #writeup ol")].map((t) => t.innerText),
@@ -177,7 +273,7 @@ async function saving() {
   check("and the figure behind it is still there", back.list.length === before.list.length && back.text.join().includes("Typed by hand."));
   await give("broken.quantaplot", saved.bytes.subarray(0, 5000));
   await page.waitForSelector("#problems .warn");
-  check("damaged work changes nothing", (await page.locator("#problems").innerText()).includes("damaged") && (await names()).length === before.list.length);
+  check("damaged work changes nothing", (await page.locator("#problems").innerText()).includes("damaged") && alike(back, await state()).length === 0, alike(back, await state()).join());
   await page.close();
 }
 
@@ -630,7 +726,7 @@ async function plotting() {
   check("the g spectrum takes the figure's place", (await page.locator("#figure svg").innerHTML()).includes("g-factor"));
   await page.screenshot({ path: join(pictures, "g.png"), fullPage: true });
   await page.click("#keep-g");
-  check("g can be kept as a trace", (await page.locator("#list input.name").evaluateAll((l) => l.map((i) => i.value))).some((v) => v.endsWith("(g)")));
+  check("g can be kept as a trace", (await page.locator("#list .name").evaluateAll((l) => l.map((i) => i.value))).some((v) => v.endsWith("(g)")));
   await tool("g-factor");
 
   // a file name must never become markup
@@ -802,9 +898,7 @@ async function panels() {
   const picture = () => page.locator("#figure").innerHTML();
   await page.click("#example");
   // the micrographs, X-rays and NMR spectra have checks of their own
-  for (const kind of ["edx", "xrd", "xrd"]) await page.locator("#list li", { has: page.locator(`option:checked[value="${kind}"]`) }).first().locator(".remove").click();
-  for (let n = 2; n; n--) await page.locator("#pictures .remove").first().click();
-  for (let n = 6; n; n--) await page.locator('#list [aria-label^="Remove Ethyl 4-aminobenzoate"]').first().click();
+  await only(page, "Spectra", "Decays", "Infrared");
   await press(page)("Peaks");
   await page.locator("#answer input[type=checkbox]").first().check();
   await settled();
@@ -1103,7 +1197,7 @@ async function diffraction() {
   const figure = () => page.locator("#figure").innerHTML();
   const written = async () => [...(await figure()).matchAll(/<text[^>]*>([^<]*)</g)].map((m) => m[1]);
   const give = (name, bytes) => page.setInputFiles("#file", { name, mimeType: "", buffer: Buffer.from(bytes) });
-  const traces = (n) => page.waitForFunction((k) => document.querySelectorAll("#list li").length === k && !document.querySelector("#problems .small"), n);
+  const traces = (n) => page.waitForFunction((k) => held() === k && !document.querySelector("#problems .small"), n);
   const value = async (name) => Number(/([\d.]+)/.exec((await answer()).split(name)[1] ?? "")?.[1]);
   await page.click("#example");
   await page.click('#tabs button:text-is("XRD")');
@@ -1212,7 +1306,7 @@ async function series() {
   const nm = Array.from({ length: 151 }, (_, i) => 400 + 2 * i);
   const dye = (micro) => nm.map((x) => (0.05 * micro * bell(x, 520, 40) + 0.003).toFixed(5));
   await give("dye.csv", csvOf({ "Wavelength (nm)": nm, "Dye 0 uM": dye(0), "Dye 2 uM": dye(2), "Dye 4 uM": dye(4), "Dye 8 uM": dye(8), "Dye 12 uM": dye(12), River: dye(5) }));
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 6);
+  await page.waitForFunction(() => held() === 6);
   for (const kind of await page.locator("#list li select").all()) await kind.selectOption("absorption");
   await tool("Series");
   const boxes = page.locator("#samples input");
@@ -1236,7 +1330,7 @@ async function series() {
 
   await page.click("#clear");
   await give("one.csv", csvOf({ "Wavelength (nm)": nm, Abs: dye(3) }));
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 1);
+  await page.waitForFunction(() => held() === 1);
   if ((await page.locator('#tools button[aria-pressed="true"]').count()) === 0) await tool("Series");
   await page.click("#example-series");
   check("quenching is fitted with one constant", /^KSV (29\d|30\d) \u00b1 \d M\u22121/.test(await answer()) && (await page.locator("#forms tr:has(input:checked)").innerText()).includes("Enough"), await answer());
@@ -1314,7 +1408,7 @@ async function series() {
   check("the text says which curve", /sizing curve of Yu and co-workers, which is based on electron microscopy/.test(await page.locator("#writeup").innerText()));
   const cdse = (at, a) => nm.map((x) => (a * bell(x, at, 32) + 1.2 * a * Math.max(0, (at - 30 - x) / 100) ** 1.5).toFixed(5));
   await give("growth.csv", csvOf({ "Wavelength (nm)": nm, "CdSe 1 min": cdse(510, 0.2), "CdSe 5 min": cdse(560, 0.2), "CdSe 30 min": cdse(600, 0.2) }));
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 5);
+  await page.waitForFunction(() => held() === 5);
   for (const i of [2, 3, 4]) await page.locator("#list li select").nth(i).selectOption("absorption");
   await page.waitForFunction(() => document.querySelectorAll("#sizes tbody tr").length === 4);
   const sizes = (await page.locator("#sizes tbody tr").allInnerTexts()).map((r) => Number(r.split("\t")[2]));
@@ -1460,7 +1554,7 @@ async function maps() {
   page = await open();
   const kelvin = [80, 120, 160, 200, 240, 280];
   await give("cold.csv", csvOf({ "Wavelength (nm)": em, ...Object.fromEntries(kelvin.map((T) => [`PL ${T} K`, em.map((x) => ((400 - T) * bell(x, 600 + T / 20, 30)).toFixed(3))])) }));
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 6);
+  await page.waitForFunction(() => held() === 6);
   await press(page)("Map and 3D");
   await settled(300);
   check("a series over temperature gets an axis of temperature", (await figure()).includes("Temperature (K)") && /Highest point 604\.0 nm/.test(await answer()), (await answer()).slice(0, 80));
@@ -1913,8 +2007,8 @@ async function bars() {
   await page.locator(".look select").first().selectOption("stripes");
   await settled();
   check("bars can be striped and have their values on them", (await figure()).includes("<pattern") && (await figure()).includes(">52<"));
-  const box = await page.locator("#paper").boundingBox();
   await page.evaluate(() => scrollTo(0, 0));
+  const box = await page.locator("#paper").boundingBox();
   await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.5);
   check("the pointer reads a name", (await page.locator("#tip").innerText()).replace(/\s+/g, " ") === "Toluene Series 1 61 Second 30", await page.locator("#tip").innerText());
 
@@ -2136,9 +2230,9 @@ async function nmr() {
   }
   await page.click("#clear");
   await page.setInputFiles("#folder", root);
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 3);
+  await page.waitForFunction(() => held() === 3);
   const names = () => page.locator("#list .name").evaluateAll((l) => l.map((i) => i.value));
-  check("a folder opens with all its experiments", (await names()).join() === "Free ligand,On the dots,Free ligand", (await names()).join());
+  check("a folder opens with all its experiments", (await names()).join() === "Free ligand,On the dots" && (await page.locator("#others").innerText()).includes("C NMR"), `${(await names()).join()}, ${await page.locator("#others").innerText()}`);
   await settled();
   check("spectra are moved apart, with their names on them", (await texts()).filter((t) => t === "Free ligand" || t === "On the dots").length === 2 && (await page.locator("#stack").isChecked()));
   await press("Signals");
@@ -2189,7 +2283,7 @@ async function nmr() {
   check("the methods say what was done", ["Fourier transformed", "broadens lines by 0.3 Hz", "zg30", "residual CHCl3 at 7.26 ppm"].every((w) => methods.includes(w)), methods.slice(0, 900));
   await page.click("#clear");
   await page.setInputFiles("#file", { name: "work.json", mimeType: "", buffer: work });
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 3);
+  await page.waitForFunction(() => held() === 3);
   await settled(600);
   if (!(await page.locator("#nmr-text").count())) await press("Signals");
   check("saved work opens with its signals and its steps", (await words()) === kept, await words());
@@ -2235,7 +2329,7 @@ async function correcting() {
   const settled = () => page.waitForTimeout(150);
   const give = async (name, columns, traces) => {
     await page.setInputFiles("#file", { name, mimeType: "text/csv", buffer: csvOf(columns) });
-    await page.waitForFunction((n) => document.querySelectorAll("#list li").length === n, traces);
+    await page.waitForFunction((n) => held() === n, traces);
     await page.selectOption("#norm", "none");
   };
   const notes = async () => (await page.locator("#prepare .inside > .warn").allInnerTexts()).join(" | ");
@@ -2378,7 +2472,16 @@ async function drafts() {
   const wave = Array.from({ length: 101 }, (_, i) => 400 + 3 * i);
   const cells = ["Wavelength (nm)\tCdSe abs\tCdSe em", ...wave.map((x) => [x, Math.exp(-(((x - 520) / 20) ** 2)), 900 * Math.exp(-(((x - 540) / 15) ** 2))].join("\t"))].join("\n");
   const offered = (page) => page.locator("#drafts li").evaluateAll((l) => l.map((r) => r.querySelector("span").innerText));
-  const kept = (page) => page.waitForTimeout(2300);
+  // the page writes 1.5 s after the last change. Its own clock and the turns of its storage tell when that is done, however busy the computer is
+  const kept = (page) => page.evaluate(async () => {
+    await new Promise((r) => setTimeout(r, 2000));
+    const r = indexedDB.open("quantaplot", 1);
+    await new Promise((yes, no) => ((r.onsuccess = yes), (r.onerror = () => no(r.error))));
+    const t = r.result.transaction(["drafts", "numbers"], "readwrite");
+    t.objectStore("drafts").count();
+    await new Promise((yes, no) => ((t.oncomplete = yes), (t.onabort = () => no(t.error))));
+    r.result.close();
+  });
 
   let page = await open(context);
   check("nothing is offered the first time", !(await page.locator("#drafts").isVisible()));
@@ -2389,7 +2492,7 @@ async function drafts() {
   await page.waitForTimeout(400);
   check("nor after only an example", !(await page.locator("#drafts").isVisible()));
   await paste(page, cells);
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await page.waitForFunction(() => held() === 2);
   await page.locator("#list .name").first().fill("CdSe_{2} dots");
   await page.keyboard.press("Tab");
   await page.fill("#x0", "450");
@@ -2409,7 +2512,7 @@ async function drafts() {
   check("work that wasn't saved is offered when one comes back", (await offered(page)).length === 1 && /^CdSe2 dots, CdSe em today at \d\d:\d\d$/.test((await offered(page))[0]), (await offered(page)).join("|"));
   await page.screenshot({ path: join(pictures, "drafts.png") });
   await page.click('#drafts button:text-is("Open it again")');
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await page.waitForFunction(() => held() === 2);
   await page.waitForTimeout(500);
   check("and opens as it was", (await figure()) === before && (await page.inputValue("#x0")) === "450");
   check("after which it isn't offered any more", !(await page.locator("#drafts").isVisible()));
@@ -2424,14 +2527,14 @@ async function drafts() {
   await kept(page);
   check("work is offered after reloading the page", (await reload()).length === 1, (await offered(page)).join("|"));
   await page.click('#drafts button:text-is("Open it again")');
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await page.waitForFunction(() => held() === 2);
   await page.locator("#list .name").first().fill("Changed at the last moment");
   await page.keyboard.press("Tab");
   check("also when it was opened or changed a moment before", (await reload()).length === 1 && (await offered(page))[0].startsWith("Changed at the last moment"), (await offered(page)).join("|"));
   // a second page that was open all along hears of it when the first closes
   const beside = await open(context);
   await page.click('#drafts button:text-is("Open it again")');
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await page.waitForFunction(() => held() === 2);
   await kept(page);
   await beside.reload();
   await beside.waitForTimeout(400);
@@ -2441,7 +2544,7 @@ async function drafts() {
   check("a page that was open beside it offers the work once the first is closed", !early && (await offered(beside)).length === 1, `${early} ${(await offered(beside)).join("|")}`);
   page = beside;
   await page.click('#drafts button:text-is("Open it again")');
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await page.waitForFunction(() => held() === 2);
 
   // the signals of an NMR spectrum are lists of another kind, and parts of longer ones
   const root = mkdtempSync(join(tmpdir(), "draft-"));
@@ -2450,13 +2553,13 @@ async function drafts() {
     writeFileSync(join(root, "1", name), bytes);
   }
   await page.setInputFiles("#folder", root);
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 3);
+  await page.waitForFunction(() => held() === 3);
   await kept(page);
   const second = await figure();
   await page.close();
   page = await open(context);
   await page.click('#drafts button:text-is("Open it again")');
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 3);
+  await page.waitForFunction(() => held() === 3);
   await page.waitForTimeout(800);
   check("so do the signals of an NMR spectrum", (await figure()) === second && (await page.locator("#problems").innerText()) === "", (await page.locator("#problems").innerText()).slice(0, 200));
 
@@ -2468,7 +2571,7 @@ async function drafts() {
   await page.waitForTimeout(400);
   check("work that was saved to a file isn't kept", !(await page.locator("#drafts").isVisible()), (await offered(page)).join("|"));
   await paste(page, cells);
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await page.waitForFunction(() => held() === 2);
   await kept(page);
   await page.close();
   page = await open(context);
@@ -2476,8 +2579,9 @@ async function drafts() {
   await page.waitForTimeout(300);
   check("it can be thrown away", !(await page.locator("#drafts").isVisible()));
   await paste(page, cells);
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await page.waitForFunction(() => held() === 2);
   await kept(page);
+  await page.click("#saving summary");
   await page.uncheck("#keep-draft");
   await page.waitForTimeout(400);
   const stored = () => page.evaluate(() => new Promise((yes, no) => {
@@ -2512,7 +2616,7 @@ async function loops() {
   const current = (scale) => there.map((v, i) => scale * (i > 80 ? -4 * hill(v, 0.55) - 1 : 5 * hill(v, 0.61) + 1));
   const [a, b] = [current(1), current(1.6)];
   await paste(["Potential (V)\tFerrocene\tWith dots", ...there.map((v, i) => [v.toFixed(3), a[i].toFixed(4), b[i].toFixed(4)].join("\t"))].join("\r\n"));
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 4);
+  await page.waitForFunction(() => held() === 4);
   await settled();
   const names = () => page.locator("#list .name").evaluateAll((l) => l.map((i) => i.value));
   check("a pasted voltammogram has its way there and back", (await names()).join() === "Ferrocene (forward),Ferrocene (back),With dots (forward),With dots (back)", (await names()).join());
@@ -2531,12 +2635,12 @@ async function loops() {
   const before = await page.locator("#figure svg").first().innerHTML();
   await page.click("#clear");
   await page.setInputFiles("#file", { name: "work.json", mimeType: "", buffer: work });
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 4);
+  await page.waitForFunction(() => held() === 4);
   await settled();
   check("saved work keeps it as one curve", (await page.locator("#figure svg").first().innerHTML()) === before && (await strokes()).join() === now.join());
   await page.click("#clear");
   await page.setInputFiles("#file", { name: "cv.xlsx", mimeType: "", buffer: Buffer.from(xlsx([["Ewe/V", "<I>/mA"], ...there.map((v, i) => [v, a[i]])])) });
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await page.waitForFunction(() => held() === 2);
   await settled();
   check("a workbook with one opens too", (await texts()).includes("Ewe/V") || (await texts()).some((t) => /Ewe/.test(t)), (await texts()).join("|"));
 }
@@ -2681,7 +2785,7 @@ async function dosy() {
   const work = await download(page, "#work");
   await page.click("#clear");
   await page.setInputFiles("#file", { name: "work.json", mimeType: "", buffer: work });
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length > 10);
+  await page.waitForFunction(() => held() > 10);
   await settled(600);
   await tool("Cross peaks", "#cross-text");
   check("saved work opens with its maps and names", JSON.stringify(await lines()) === kept[0] && (await words()) === kept[1], await words());
@@ -2696,7 +2800,7 @@ async function dosy() {
   put("ester/3", brukerHsqc([{ H: 7.3, C: 128, high: 2 }, { H: 3.6, C: 55, high: -2 }, { H: 1.1, C: 18, high: 3 }], { title: "Ester", phase: 40 }));
   put("ester/4", brukerDiffusion([{ ppm: 7.3, n: 2, D: 1.5e-9 }, { ppm: 3.6, n: 3, D: 3e-10 }], { title: "Mixture", phase: 25 }));
   await page.setInputFiles("#folder", root);
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await page.waitForFunction(() => held() === 2);
   await kind("1H,13C 2D");
   await tool("Cross peaks", "#cross-text");
   await settled();
@@ -2714,7 +2818,7 @@ async function dosy() {
     writeFileSync(join(bare, "7", file), file === "acqus" ? Buffer.from(Buffer.from(bytes).toString("latin1").replace(/ 1000 /, " 0 "), "latin1") : bytes);
   }
   await page.setInputFiles("#folder", bare);
-  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 1);
+  await page.waitForFunction(() => held() === 1);
   await page.evaluate(() => (document.querySelector("#plane-steps").open = true));
   await settled();
   const warned = () => page.locator("#plane-steps .warn").allInnerTexts();
@@ -2734,7 +2838,7 @@ async function dosy() {
 }
 
 try {
-  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, drafts, correcting };
+  const lanes = { layout, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, drafts, correcting };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

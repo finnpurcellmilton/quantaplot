@@ -14,6 +14,22 @@ export function choice(options: [string, string][], value: string, label: string
   return s;
 }
 
+/** A name that can be changed in its place. A long one takes more lines, but it can't have line breaks of its own. */
+export function nameBox(value: string, label: string, title = ""): HTMLTextAreaElement {
+  const box = el("textarea", { className: "name", rows: 1, value, title, spellcheck: false });
+  box.setAttribute("aria-label", label);
+  box.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    box.blur();
+  });
+  // comes before what the list does with it
+  box.addEventListener("input", () => {
+    if (/[\r\n]/.test(box.value)) box.value = box.value.replace(/\s*[\r\n]+\s*/g, " ");
+  });
+  return box;
+}
+
 export function segment(text: string, on: boolean, click: () => void): HTMLButtonElement {
   const b = el("button", { type: "button", textContent: text, onclick: click });
   b.setAttribute("aria-pressed", String(on));

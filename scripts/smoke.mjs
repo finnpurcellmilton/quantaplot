@@ -2564,10 +2564,18 @@ async function drafts() {
   await other.waitForTimeout(400);
   check("work on a page that is still open isn't offered on another", !(await other.locator("#drafts").isVisible()));
   await other.close();
+  // a page that closes lets go of its draft itself, and takes it up again if one goes back to it
+  const holds = (yes) => page.waitForFunction(async (yes) => (await navigator.locks.query()).held.some((l) => l.name.startsWith("quantaplot draft ")) === yes, yes, { polling: 100 }).then(() => true, () => false);
+  await page.evaluate(() => void dispatchEvent(new PageTransitionEvent("pagehide")));
+  const gone = await holds(false);
+  await page.evaluate(() => void dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  check("a page lets go of its draft when it closes, and takes it up again when it comes back", gone && (await holds(true)));
+  await kept(page);
   await page.close();
 
   page = await open(context);
-  await page.waitForSelector("#drafts:not([hidden])");
+  // the processor can be busy with other checks, and the browser closes a page only when it gets to it
+  await page.waitForSelector("#drafts:not([hidden])", { timeout: 90_000 });
   check("work that wasn't saved is offered when one comes back", (await offered(page)).length === 1 && /^CdSe2 dots, CdSe em today at \d\d:\d\d$/.test((await offered(page))[0]), (await offered(page)).join("|"));
   await page.screenshot({ path: join(pictures, "drafts.png") });
   await page.click('#drafts button:text-is("Open it again")');

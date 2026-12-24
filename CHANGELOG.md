@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.0 (24 December 2026)
+
+Particle sizes, tried on 90 real high-resolution micrographs of quantum dots that had been measured by hand. **If you measured particles in crowded or grainy pictures with an earlier version, please measure them again.** In these 90, the mean diameter came out typically 12% too large.
+
+- **Corrected: in crowded pictures at high magnification, particles came out too large, several were taken for one, and many were missed.** Roundish particles are now looked for one by one there, each by the closed line around it. The mean diameter of a picture is now typically 4% from the one by hand, and within 10% in 92% of the pictures. Before, it was within 10% in 33%.
+- **Corrected: grain of the film could be outlined as thousands of small particles, and in some pictures nothing was found at all.** Empty pictures now give no particles, or hardly any.
+- Corrected: a picture with only one or a few particles often gave none.
+- The steps and the methods text say which way was used. For the new one, the page also says that the mean can be trusted more than the spread, which comes out too wide.
+- Pictures in which particles are looked for one by one take longer, usually 2 to 5 seconds, and up to 15 for a large one full of grain.
+- After you close a page with unsaved work, that work is offered sooner when you open Quantaplot again.
+
 ## 0.20.0 (24 December 2026)
 
 - **Examples of one kind.** The start page now has simulated data of ten kinds to choose from, such as a decay, a CD spectrum, a map of excitation and emission, or micrographs. Until now there was one example, with all kinds at once. That one is still there, as "Many kinds together".

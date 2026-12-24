@@ -162,6 +162,39 @@ export function balls(width: number, height: number, list: Ball[], { contrast = 
   return { data, width, height };
 }
 
+/**
+ * Crowded crystals on carbon, as a high-resolution picture shows them: some overlap, the film has a grain of its own, each
+ * crystal has lattice fringes and is darker or lighter depending on how it lies, and the light is uneven.
+ */
+export function crowd(size: number, d: number, { count = Infinity, grain = 0.07, dark = 0.2, seed = 1 } = {}): Pick<Micrograph, "data" | "width" | "height"> & { list: Ball[] } {
+  const next = noise(seed);
+  const flat = () => Math.min(0.999, Math.abs(next()) % 1);
+  const list: Ball[] = [];
+  for (let k = 0; k < 40 * (size / d) ** 2 && list.length < Math.min(count, 0.8 * (size / d) ** 2); k++) {
+    const b = { x: flat() * size, y: flat() * size, d: d * (1 + 0.1 * next()) };
+    if (list.every((q) => Math.hypot(q.x - b.x, q.y - b.y) > (0.95 - 0.12 * flat()) * (q.d + b.d) * 0.5)) list.push(b);
+  }
+  const [thick, fringes] = [new Float32Array(size * size), new Float32Array(size * size)];
+  for (const b of list) {
+    const r = b.d / 2;
+    const [turn, period, strong, fringe] = [3.14 * flat(), (0.05 + 0.03 * flat()) * d, 0.75 + 0.5 * flat(), 0.12 * flat()];
+    for (let y = Math.max(0, Math.floor(b.y - r)); y <= Math.min(size - 1, b.y + r); y++) for (let x = Math.max(0, Math.floor(b.x - r)); x <= Math.min(size - 1, b.x + r); x++) {
+      const rest = r * r - (x + 0.5 - b.x) ** 2 - (y + 0.5 - b.y) ** 2;
+      if (rest <= 0) continue;
+      const t = (2 * Math.sqrt(rest)) / d;
+      thick[y * size + x] += t * strong;
+      fringes[y * size + x] += fringe * t * Math.cos(((x * Math.cos(turn) + y * Math.sin(turn)) * 2 * Math.PI) / period);
+    }
+  }
+  const film = Float32Array.from(thick, () => next());
+  const [fine, coarse] = [blur(film, size, size, 0.018 * d), blur(film, size, size, 0.036 * d)];
+  const carbon = fine.map((v, i) => v - coarse[i]);
+  const usual = Math.sqrt(carbon.reduce((n, v) => n + v * v, 0) / carbon.length);
+  const light = (i: number) => 1 + 0.15 * Math.cos((3 * (i % size)) / size) * Math.sin((2.5 * Math.floor(i / size)) / size + 1);
+  const seen = thick.map((t, i) => 2500 * light(i) * (Math.exp(-dark * t) + fringes[i] + (grain * carbon[i]) / usual));
+  return { data: Float32Array.from(blur(seen, size, size, 0.9), (v) => v * (1 + 0.03 * next())), width: size, height: size, list };
+}
+
 /** Balls of these sizes on a grid, moved a little from their places. */
 export function rows(columns: number, down: number, gap: number, size: (i: number) => number): Ball[] {
   const next = noise(11);

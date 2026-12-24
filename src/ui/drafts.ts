@@ -244,12 +244,24 @@ export function createDrafts(root: HTMLElement, box: HTMLInputElement, version: 
     }).catch(() => undefined);
   });
   // held as long as this page is open, so that others know that its draft isn't left over
-  void navigator.locks?.request(lockOf(id), () => new Promise<void>(() => undefined)).catch(() => undefined);
+  let letGo = (): void => undefined;
+  const hold = () => void navigator.locks?.request(lockOf(id), () => new Promise<void>((done) => (letGo = done))).catch(() => undefined);
+  hold();
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden" && timer) look();
   });
   addEventListener("pagehide", () => {
     if (timer) look();
+    // on a busy computer, a browser can take many seconds to do this for a page that is gone
+    letGo();
+  });
+  addEventListener("pageshow", (e) => {
+    if (!e.persisted) return;
+    // back again, and another page may have taken the draft meanwhile
+    hold();
+    there = new Set();
+    known = null;
+    look();
   });
   void inTurn(find).catch(() => undefined);
 

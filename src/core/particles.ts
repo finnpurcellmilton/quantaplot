@@ -1,4 +1,5 @@
 import { blur, percentiles, resampled, type Micrograph, type Rect } from "./micrograph";
+import { calmer, lap, pointsOf, rings, type Ring } from "./rings";
 
 /* Finding the particles in a picture and measuring them. All lengths in here are in pixels of the picture. */
 
@@ -43,7 +44,7 @@ export const SEARCH: Search = { dark: true, eager: 0, split: true, noClumps: tru
 
 export interface Finding {
   particles: Particle[];
-  /** How many were left out, and why. */
+  /** How many were left out, and why: clumps are several in one, or lack a clear edge all around. */
   cut: number;
   clumps: number;
   outside: number;
@@ -53,6 +54,8 @@ export interface Finding {
   edge: ReturnType<typeof trueEdge>;
   /** The noise that is left after smoothing, over the height of a particle. */
   grain: number;
+  /** Outlined one by one, each along its strongest edge, and not by a level for the whole picture. */
+  singly?: boolean;
 }
 
 const FULL = 0.86;
@@ -73,14 +76,19 @@ function field(m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, sca
 
 /**
  * How large most particles are. The picture is compared with round blobs of many sizes: a blob answers most strongly to the
- * one of its own size. Large ones count for more, as they are few and small ones may be parts of them.
+ * one of its own size. Large ones count for more, as they are few and small ones may be parts of them. The grain of a film
+ * and of a camera makes blobs too, but bright ones as strong as dark ones, and those are passed over.
  */
-export function typicalSize(m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, dark: boolean, least = 0, most = Infinity): number {
+export const typicalSize = (m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, dark: boolean, least = 0, most = Infinity): number => guesses(m, rect, dark, least, most).usual;
+
+/** The usual size, and that of the blob that stands out most. */
+function guesses(m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, dark: boolean, least = 0, most = Infinity): { usual: number; clearest?: number } {
   const RATIO = 2 ** 0.25;
   let scale = Math.min(1, 480 / Math.max(rect.width, rect.height));
   let { v, w, h } = field(m, rect, scale, dark);
   const blobs: { x: number; y: number; d: number; strength: number }[] = [];
   let noise = 0;
+  let beyondGrain = false;
   let size = Math.max(5, least * scale);
   // each halving of the picture serves for sizes up to twice as large
   while (size < Math.min(w, h) / 2.5 && size / scale <= most) {
@@ -94,11 +102,19 @@ export function typicalSize(m: Pick<Micrograph, "data" | "width" | "height">, re
       if (!noise) noise = (d / scale) * (median(a.map(Math.abs)) / 0.6745);
       const enough = (4.5 * noise) / (d / scale);
       const r = Math.max(1, Math.round(d / 4));
+      const here: typeof blobs = [];
+      const against: number[] = [];
       for (let y = r; y < h - r; y++) for (let x = r; x < w - r; x++) {
         const i = y * w + x;
         const t = a[i];
-        if (t > enough && t >= a[i - 1] && t > a[i + 1] && t >= a[i - w] && t > a[i + w]) blobs.push({ x: (x + 0.5) / scale, y: (y + 0.5) / scale, d: d / scale, strength: t });
+        if (t > 0 && t >= a[i - 1] && t > a[i + 1] && t >= a[i - w] && t > a[i + w]) here.push({ x: (x + 0.5) / scale, y: (y + 0.5) / scale, d: d / scale, strength: t });
+        else if (t < 0 && t <= a[i - 1] && t < a[i + 1] && t <= a[i - w] && t < a[i + w]) against.push(-t);
       }
+      // with few to compare, there is no telling
+      beyondGrain ||= against.length <= 12 || quantile(here.map((b) => b.strength), 0.9) > 1.12 * quantile(against, 0.9);
+      // a few particles don't lift the many, but each of them stands out
+      const above = Math.max(enough, beyondGrain ? 0 : 1.5 * against.reduce((a, b) => Math.max(a, b), 0));
+      for (const b of here) if (b.strength > above) blobs.push(b);
     }
     const [hw, hh] = [Math.max(1, w >> 1), Math.max(1, h >> 1)];
     v = resampled({ data: v, width: w, height: h }, { x: 0, y: 0, width: w, height: h }, hw, hh);
@@ -106,16 +122,21 @@ export function typicalSize(m: Pick<Micrograph, "data" | "width" | "height">, re
     scale /= 2;
     size = (size * RATIO ** 4) / 2;
   }
-  if (!blobs.length) return Math.max(least, Math.min(most, 0.05 * Math.max(rect.width, rect.height)));
+  if (!blobs.length) return { usual: Math.max(least, Math.min(most, 0.05 * Math.max(rect.width, rect.height))) };
   // one particle answers to several sizes: the strongest answer counts
   const kept: typeof blobs = [];
   for (const b of blobs.sort((p, q) => q.strength - p.strength).slice(0, 4000)) if (kept.every((k) => Math.hypot(k.x - b.x, k.y - b.y) > 0.5 * Math.max(k.d, b.d))) kept.push(b);
   const top = kept[Math.min(kept.length - 1, Math.max(2, Math.floor(kept.length * 0.05)))]?.strength ?? kept[0].strength;
-  const real = kept.filter((b) => b.strength > 0.35 * top).sort((a, b) => a.d - b.d);
-  const half = real.reduce((n, b) => n + b.d, 0) / 2;
+  const real = kept.filter((b) => b.strength > 0.35 * top);
+  return { usual: halfway(real.map((b) => b.d), 1)!, clearest: kept[0].d };
+}
+
+/** The size at which half of all is reached, where each counts as much as its size to some power. */
+function halfway(sizes: number[], power: number): number | undefined {
+  const sorted = [...sizes].sort((a, b) => a - b);
+  const half = sorted.reduce((n, d) => n + d ** power, 0) / 2;
   let sum = 0;
-  for (const b of real) if ((sum += b.d) >= half) return b.d;
-  return real.at(-1)!.d;
+  return sorted.find((d) => (sum += d ** power) >= half) ?? sorted.at(-1);
 }
 
 /** The value that a share of the numbers lies under. */
@@ -351,16 +372,38 @@ function marked(v: Float32Array, w: number, h: number, d: number, eager: number,
   throw new Error("unreachable");
 }
 
-/** Find the particles in the part `rect` of a picture. */
+/**
+ * Find the particles in the part `rect` of a picture. A level that parts light from dark finds all shapes and sizes, as long
+ * as the particles lie apart. Where they crowd together, or the film is grainy, roundish ones are found one by one instead.
+ */
 export function findParticles(m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, search: Search): Finding {
-  let typical = typicalSize(m, rect, search.dark, search.least, search.most);
+  const { usual, clearest } = guesses(m, rect, search.dark, search.least, search.most);
+  const found = findOf(usual, m, rect, search);
+  // with only a few particles, uneven light can stand for more
+  return found.particles.length || !clearest || clearest > 0.7 * usual ? found : findOf(clearest, m, rect, search);
+}
+
+function findOf(typical: number, m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, search: Search): Finding {
+  const byLevel = levelled(m, rect, search, typical);
+  const usual = (k: (p: Particle) => number) => median(Float32Array.from(byLevel.particles, k));
+  // lines around a middle can't follow rods, and need some pixels to stand out from noise
+  const roundish = !byLevel.particles.length || (usual((p) => p.short / p.long) > 0.6 && usual((p) => p.round) > 0.84);
+  if (!search.split || !search.noClumps || !roundish || Math.max(typical, byLevel.typical) < 30) return byLevel;
+  const singly = oneByOne(m, rect, search, typical);
+  if (!singly) return byLevel;
+  // where both see the same, the level is a little more exact, and it finds small ones among large ones
+  const same = singly.particles.filter((q) => byLevel.particles.some((p) => Math.abs(Math.log(p.size / q.size)) < 0.1 && Math.hypot(p.x - q.x, p.y - q.y) < 0.2 * q.size));
+  // the same goes where it finds fewer, but all of them clean: the others are faint, and may be grain
+  const few = byLevel.particles.length && byLevel.clumps <= 0.15 * byLevel.particles.length ? byLevel.particles.length : Infinity;
+  return same.length >= 0.85 * Math.min(singly.particles.length, few) ? byLevel : singly;
+}
+
+function levelled(m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, search: Search, start: number): Finding {
+  let typical = start;
   let found = seek(m, rect, search, typical);
   for (let round = 0; round < 2; round++) {
     // the first guess may have been the grain of the film or a group of particles: go by what covers most of the area
-    const sizes = found.all.sort((a, b) => a - b);
-    const half = sizes.reduce((n, d) => n + d * d, 0) / 2;
-    let sum = 0;
-    const next = sizes.find((d) => (sum += d * d) >= half);
+    const next = halfway(found.all, 2);
     if (!next || Math.abs(Math.log(next / typical)) < 0.25) break;
     typical = next;
     found = seek(m, rect, search, typical);
@@ -421,6 +464,150 @@ function seek(m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, sear
     else finding.particles.push(p);
   }
   return { finding, all };
+}
+
+/** Find roundish particles one by one: of all closed lines around dark spots, those with the strongest edges. */
+function oneByOne(m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, search: Search, start: number): Finding | null {
+  let typical = start;
+  let found = pick(m, rect, search, typical);
+  for (let round = 0; round < 2; round++) {
+    const next = halfway(found.particles.map((p) => p.size), 2);
+    if (!next || Math.abs(Math.log(next / typical)) < 0.2) break;
+    // what is far smaller than the blobs that stood out is grain
+    if (next < 0.5 * start) return null;
+    typical = next;
+    found = pick(m, rect, search, typical);
+  }
+  const least = search.least ?? 0;
+  const most = search.most ?? Infinity;
+  const particles = found.particles.filter((p) => p.size >= least && p.size <= most);
+  return { ...found, particles, outside: found.particles.length - particles.length };
+}
+
+/** A line around a particle as it is, without evening it out any more. */
+function drawnBy(q: Ring, by = 1): Particle {
+  const { byHand: _, ...p } = measure(pointsOf(q, by), true)!;
+  return p;
+}
+
+interface Candidate {
+  q: Ring;
+  p: Particle;
+  score: number;
+}
+
+/** The clearest rings that don't overlap, the best first. */
+function clearest(found: Ring[], d: number): Candidate[] {
+  const all = found
+    .filter((q) => q.d > 0.35 * d && q.d < 2.6 * d)
+    .map((q): Candidate => {
+      const p = drawnBy(q);
+      // around half a particle or two of them, the line has a hollow
+      const hollow = Math.max(0, 0.985 - p.full);
+      const odd = Math.max(0, Math.abs(Math.log(q.d / (INSIDE * d))) - 0.35);
+      return { q, p, score: q.edge * q.d * q.whole * Math.exp(-12 * hollow - odd ** 2) };
+    })
+    .sort((a, b) => b.score - a.score);
+  const kept: Candidate[] = [];
+  for (const c of all) if (!kept.some((k) => lap(c.q, k.q) > 0.2)) kept.push(c);
+  return kept;
+}
+
+/** The line runs a little inside the edge. */
+const INSIDE = 0.93;
+
+/** Without an edge on one side, with a hollow, or inside something as dark, it can't be measured. */
+const clean = ({ q, p }: Candidate): boolean => q.gap <= 0.2 && q.whole >= 0.75 && p.full >= 0.95 && p.short / p.long >= 0.5 && q.outside <= 0.5;
+
+/**
+ * How clear a ring has to be so that it isn't grain, which makes as many light rings as dark ones: the lowest score from
+ * which on there are at most a share of light ones for each dark one. Between crowded particles there are light rings too.
+ */
+function clearOfGrain(dark: number[], light: number[], share: number): number {
+  const [a, b] = [dark, light].map((l) => Float64Array.from(l).sort().reverse());
+  let least = Infinity;
+  for (let i = 0, j = 0; i < a.length; i++) {
+    while (j < b.length && b[j] >= a[i]) j++;
+    if (j <= share * (i + 1)) least = a[i];
+  }
+  return least;
+}
+
+function pick(m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, search: Search, typical: number): Finding {
+  const longest = Math.max(rect.width, rect.height);
+  const { v, w, h } = field(m, rect, Math.min(1, 26 / typical, 1800 / longest), search.dark);
+  const scale = w / rect.width;
+  const d = typical * scale;
+  const around = rings(v, w, h, d);
+  const kept = clearest(around.dark, d);
+  const usual = quantile(kept.flatMap((c) => (c.q.whole > 0.9 && c.q.d > 0.6 * d ? [c.score] : [])), 0.75);
+  const enough = (0.35 - 0.15 * search.eager) * usual;
+  // small ones are thinner, so less is asked of them
+  const share = (c: Candidate) => c.score / Math.min(1, c.q.d / (INSIDE * d));
+  const whole = ({ q }: Candidate) => q.x - q.d / 2 >= 1 && q.y - q.d / 2 >= 1 && q.x + q.d / 2 <= w - 1 && q.y + q.d / 2 <= h - 1;
+  const real = kept.filter((c) => share(c) >= enough);
+  const light = clearest(around.light, d).filter((c) => share(c) >= enough && whole(c) && clean(c));
+  const good: Candidate[] = [];
+  let odd = 0;
+  // the smaller, the more easily grain passes for one
+  for (const [from, to, most] of [[0, 0.5, 0.25], [0.5, 0.7, 0.25], [0.7, Infinity, 0.5]]) {
+    const sized = (c: Candidate) => whole(c) && c.q.d >= from * INSIDE * d && c.q.d < to * INSIDE * d;
+    const here = real.filter(sized);
+    const least = clearOfGrain(here.filter(clean).map(share), light.filter(sized).map(share), most * 2 ** search.eager);
+    for (const c of here) if (share(c) >= least) {
+      if (clean(c)) good.push(c);
+      else odd++;
+    }
+  }
+  const edge = trueEdge(ringProfile(v, w, h, good.map((c) => c.q), kept.map((c) => c.q)), false, d / 2, 0.012, search.shape);
+  const particles = good.map((c) => inPicture(drawnBy(c.q, edge.ratio), rect, scale));
+  return { particles, cut: real.filter((c) => !whole(c)).length, clumps: odd, outside: 0, typical, edge, grain: 0, singly: true };
+}
+
+/** The mean of the clearest particles from the inside to the outside, as far as no other one is near. */
+function ringProfile(v: Float32Array, w: number, h: number, good: Ring[], all: Ring[]): Profile {
+  const N = 34;
+  const FAR = 1.7;
+  const [sum, n] = [new Float64Array(N), new Float64Array(N)];
+  const read = (x: number, y: number): number => {
+    const [i, j] = [Math.floor(x - 0.5), Math.floor(y - 0.5)];
+    const [a, b, o] = [x - 0.5 - i, y - 0.5 - j, j * w + i];
+    return (v[o] * (1 - a) + v[o + 1] * a) * (1 - b) + (v[o + w] * (1 - a) + v[o + w + 1] * a) * b;
+  };
+  const clear = good.filter((q) => q.whole > 0.95 && q.gap < 0.05).slice(0, 600);
+  for (const q of clear) {
+    const near = all.filter((k) => k !== q && Math.hypot(k.x - q.x, k.y - q.y) < 1.4 * q.d + k.d);
+    // the line itself follows the noise, which makes the edge look sharper than it is: only its slow waves are used here
+    const at = pointsOf({ ...q, r: calmer(q.r, 2) });
+    const lines: number[][] = [];
+    for (let a = 0; a < at.length; a += 2) {
+      const line: number[] = [];
+      for (let k = 0; k < N; k++) {
+        const u = ((k + 0.5) / N) * FAR;
+        const [x, y] = [q.x + u * (at[a] - q.x), q.y + u * (at[a + 1] - q.y)];
+        if (x < 1 || y < 1 || x > w - 1 || y > h - 1 || (u > 1 && near.some((z) => Math.hypot(z.x - x, z.y - y) < 0.62 * z.d))) break;
+        line.push(read(x, y));
+      }
+      if (line.length > 0.75 * N) lines.push(line);
+    }
+    if (lines.length < at.length / 6) continue;
+    // each on its own scale, so that dark ones don't count for more
+    const mean = (l: number[]) => l.reduce((a, b) => a + b, 0) / l.length;
+    const low = mean(lines.flatMap((l) => l.slice(-3)));
+    const height = mean(lines.flatMap((l) => l.slice(0, 6))) - low;
+    if (height > 0) for (const l of lines) l.forEach((t, k) => {
+      sum[k] += (t - low) / height;
+      n[k]++;
+    });
+  }
+  const out: Profile = { at: [], value: [], weight: [] };
+  const most = Math.max(...n);
+  for (let k = 0; k < N; k++) if (n[k] > 0.05 * most) {
+    out.at.push(((k + 0.5) / N) * FAR);
+    out.value.push(sum[k] / n[k]);
+    out.weight.push(Math.sqrt(n[k] / most));
+  }
+  return out;
 }
 
 /** What is left of the background: the mean around each place of everything that lies well away from the particles. */

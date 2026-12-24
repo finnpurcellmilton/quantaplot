@@ -88,6 +88,17 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
   const across = s.median / Math.max(...used.map((p) => p.pixel!));
   const searched = used.filter((p) => p.found && p.particles.some((q) => !q.byHand));
   const shapes = [...new Set(searched.map((p) => p.search.shape))];
+  // crowded or grainy pictures are searched in another way than the others
+  const singly = searched.filter((p) => p.found!.singly).length;
+  const mixed = singly > 0 && singly < searched.length;
+  const ways = [
+    ...(!singly || mixed ? [`To find them${mixed ? ` on ${searched.length - singly} of the pictures` : ""}, the background was taken off, everything that differs from it by more than the noise was outlined, and outlines with a waist were cut there.`] : []),
+    ...(singly ? [`${mixed ? "On the others the" : "The"} particles are crowded or the picture is grainy, so they were looked for one by one: around every spot, the closed line was taken along which the picture changes most from inside to outside. Where two of these overlapped, the clearer one was kept, and what is no clearer than the grain was left out.`] : []),
+  ];
+  const methods = [
+    ...(!singly || mixed ? ["the outlines of particles on the micrographs were found from their contrast with the background, touching particles were divided at their waists"] : []),
+    ...(singly ? [`${mixed ? "in crowded or grainy pictures each particle" : "each particle on the micrographs"} was outlined by the closed line around it along which the brightness changes most`] : []),
+  ].join(", ");
   const doubt = Math.max(0, ...searched.map((p) => p.found!.edge.doubt));
   const cv = (100 * s.sd) / s.mean;
   const what = { size: "the diameter of a circle with the same area as its outline", long: "the longest distance across its outline", short: "the shortest distance across its outline", lines: "the length of a line drawn across it" }[of];
@@ -95,8 +106,8 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
     of === "lines"
       ? `${s.n} line${s.n === 1 ? " was" : "s were"} drawn by hand on ${micrographs(used)}.`
       : `${s.n} particle${s.n === 1 ? " was" : "s were"} outlined on ${micrographs(used)}${byHand ? `, ${byHand === s.n ? "all" : byHand} of them pointed out by hand` : ""}. The size of each is ${what}.`,
-    ...(of !== "lines" && byHand < s.n ? [`To find them, the background was taken off, everything that differs from it by more than the noise was outlined, and outlines with a waist were cut there. The edge was then put where the mean profile of all edges has it, which takes the blur of the picture into account${shapes.length === 1 && shapes[0] ? (shapes[0] === "round" ? " and that round particles get thinner towards their rims" : " and that the particles are flat") : ", and the thinning of a ball towards its rim if there is any"}.`] : []),
-    ...(of !== "lines" && left.cut + left.clumps ? [`Left out: ${[left.cut && `${left.cut} cut off by the edge of the picture`, left.clumps && `${left.clumps} that look like several particles in one`].filter(Boolean).join(" and ")}.`] : []),
+    ...(of !== "lines" && byHand < s.n ? [`${ways.join(" ")} The edge was then put where the mean profile of all edges has it, which takes the blur of the picture into account${shapes.length === 1 && shapes[0] ? (shapes[0] === "round" ? " and that round particles get thinner towards their rims" : " and that the particles are flat") : ", and the thinning of a ball towards its rim if there is any"}.`] : []),
+    ...(of !== "lines" && left.cut + left.clumps ? [`Left out: ${[left.cut && `${left.cut} cut off by the edge of the picture`, left.clumps && `${left.clumps} that look like several particles in one${singly ? " or have no clear edge all around" : ""}`].filter(Boolean).join(" and ")}.`] : []),
     `Pixels were turned into nm with ${pixels.length === 1 ? `${pixels[0]} nm per pixel` : `the scale of each picture (${list(pixels)} nm per pixel)`}.`,
     `Mean = \u03a3d/n = ${measured(s.mean, 4)} nm. Standard deviation = \u221a(\u03a3(d \u2212 mean)^{2}/(n \u2212 1)) = ${measured(s.sd, 3)} nm, which is ${sig(cv, 2)}% of the mean.`,
     `The mean itself is known to \u00b1${sig(s.se, 2)} nm (standard deviation/\u221an), as far as chance goes.`,
@@ -108,6 +119,7 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
     ...(of !== "lines" && across < 16 ? [`The particles are only about ${Math.round(across)} pixels across, so each edge is uncertain by a good part of the size, which also makes the spread look wider. Pictures at a higher magnification would tell more.`] : []),
     ...(of !== "lines" && doubt > 0.025 ? [`The edges are too blurred or noisy to place them exactly, which leaves every size uncertain by about \u00b1${Math.round(100 * doubt)}%, in the same direction.${shapes.includes(undefined) ? " If you know whether the particles are round or flat, choose it under Shape." : ""}`] : []),
     ...(of !== "lines" && searched.some((p) => p.found!.grain > 0.15) ? ["The picture is noisy. Small particles may have been missed, which makes the mean too large."] : []),
+    ...(of !== "lines" && singly ? ["In a crowded or grainy picture, a single outline can easily be 20% off. The mean is more reliable than the spread, which comes out wider than it is."] : []),
     ...(of !== "lines" && byHand < s.n ? ["Look at the outlines before you use these numbers. Click on a wrong one to remove it and on a missed particle to add it."] : []),
     ...scaleDoubts(used),
     CALIBRATION,
@@ -117,7 +129,7 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
       text:
         of === "lines"
           ? "Distances on the micrographs were measured along lines drawn by hand."
-          : `The outlines of particles on the micrographs were found from their contrast with the background, touching particles were divided at their waists, and ${what} was taken as ${{ size: "the diameter", long: "the length", short: "the width", lines: "" }[of]} of each. Particles cut off by the edge of a picture and clumps were left out${byHand ? `, and ${byHand} of ${s.n} outlines were added by hand` : ""}.`,
+          : `${methods[0].toUpperCase()}${methods.slice(1)}, and ${what} was taken as ${{ size: "the diameter", long: "the length", short: "the width", lines: "" }[of]} of each. Particles cut off by the edge of a picture and clumps were left out${byHand ? `, and ${byHand} of ${s.n} outlines were added by hand` : ""}.`,
     },
   ];
   if (s.n === 1) {

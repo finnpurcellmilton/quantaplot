@@ -62,7 +62,8 @@ function openStore(): Promise<IDBDatabase> {
   return answer(r);
 }
 
-const lockOf = (id: string) => `quantaplot draft ${id}`;
+const LOCK = "quantaplot draft ";
+const lockOf = (id: string) => LOCK + id;
 /** Everything that belongs to one draft. */
 const partsOf = (id: string) => IDBKeyRange.bound([id, 0], [id, Infinity]);
 
@@ -131,6 +132,8 @@ export function createDrafts(root: HTMLElement, box: HTMLInputElement, version: 
     for (const [n, v] of lists) if (!there.has(n)) all.put(v.byteLength < v.buffer.byteLength ? (v as Float64Array).slice() : v, [id, n]);
     for (const n of there) if (!lists.has(n)) all.delete([id, n]);
     t.objectStore(DRAFTS).put({ id, at: Date.now(), version, names: now.names, text, parts: [...lists.keys()] } satisfies Draft);
+    // said at once, so that it holds even when the page is closing
+    t.commit?.();
     await finished(t);
     there = new Set(lists.keys());
     known = text;
@@ -157,9 +160,17 @@ export function createDrafts(root: HTMLElement, box: HTMLInputElement, version: 
 
   /* what was left by pages that are gone */
 
+  /** Pages that were open when this one looked. */
+  const others = new Set<string>();
   async function find(): Promise<void> {
+    const held = new Set((await navigator.locks?.query())?.held?.flatMap((l) => l.name ?? []) ?? []);
+    // after a reload the page from before is often still closing, so look again as soon as one of them is gone
+    for (const name of held) {
+      if (!name.startsWith(LOCK) || name === lockOf(id) || others.has(name)) continue;
+      others.add(name);
+      void navigator.locks.request(name, () => undefined).then(() => inTurn(find)).catch(() => undefined);
+    }
     const all = await answer((await db()).transaction(DRAFTS).objectStore(DRAFTS).getAll() as IDBRequest<Draft[]>);
-    const held = new Set((await navigator.locks?.query())?.held?.map((l) => l.name) ?? []);
     const mine = all.filter((d) => d.id !== id && !held.has(lockOf(d.id)));
     const old = mine.filter((d) => !(Date.now() - d.at < WEEK));
     if (old.length) await remove(old.map((d) => d.id));
@@ -197,8 +208,12 @@ export function createDrafts(root: HTMLElement, box: HTMLInputElement, version: 
             open.disabled = false;
             return void row.append(el("p", { className: "warn" }, `That didn\u2019t work: ${(e as Error).message}.`));
           }
-          // it is on this page now, and gets a draft of its own
-          await drop();
+          // it is on this page now, and gets a draft of its own before the old one goes
+          left = left.filter((q) => q !== d);
+          render();
+          await inTurn(write).catch(() => undefined);
+          await inTurn(() => remove([d.id])).catch(() => undefined);
+          look();
         } }, "Open it again");
         const row = el("li", {}, el("span", {}, el("strong", {}, what), ` ${when(d.at)}`), open, el("button", { type: "button", className: "quiet", onclick: () => void drop() }, "Throw it away"));
         return row;

@@ -2396,6 +2396,35 @@ async function drafts() {
   check("and opens as it was", (await figure()) === before && (await page.inputValue("#x0")) === "450");
   check("after which it isn't offered any more", !(await page.locator("#drafts").isVisible()));
 
+  // reloading: the old page is still going when the new one looks, and it has just changed
+  const reload = async () => {
+    page.once("dialog", (d) => d.accept());
+    await page.reload();
+    await page.waitForSelector("#drafts:not([hidden])", { timeout: 4000 }).catch(() => undefined);
+    return offered(page);
+  };
+  await kept(page);
+  check("work is offered after reloading the page", (await reload()).length === 1, (await offered(page)).join("|"));
+  await page.click('#drafts button:text-is("Open it again")');
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await page.locator("#list .name").first().fill("Changed at the last moment");
+  await page.keyboard.press("Tab");
+  check("also when it was opened or changed a moment before", (await reload()).length === 1 && (await offered(page))[0].startsWith("Changed at the last moment"), (await offered(page)).join("|"));
+  // a second page that was open all along hears of it when the first closes
+  const beside = await open(context);
+  await page.click('#drafts button:text-is("Open it again")');
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await kept(page);
+  await beside.reload();
+  await beside.waitForTimeout(400);
+  const early = await beside.locator("#drafts").isVisible();
+  await page.close();
+  await beside.waitForSelector("#drafts:not([hidden])", { timeout: 4000 }).catch(() => undefined);
+  check("a page that was open beside it offers the work once the first is closed", !early && (await offered(beside)).length === 1, `${early} ${(await offered(beside)).join("|")}`);
+  page = beside;
+  await page.click('#drafts button:text-is("Open it again")');
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+
   // the signals of an NMR spectrum are lists of another kind, and parts of longer ones
   const root = mkdtempSync(join(tmpdir(), "draft-"));
   for (const [name, bytes] of Object.entries(bruker([{ ppm: 7.3, n: 2 }, { ppm: 2.1, n: 3 }], { title: "Toluene", noise: 0.01, phase: 40 }))) {

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.1 (24 December 2026)
+
+- **Corrected: after reloading the page, work that wasn't saved was often not offered at once,** only the next time the page was opened.
+- Corrected: work that had just been opened again could be lost if the page closed within a second or two.
+- If two pages are open and one closes with unsaved work, the other offers it, as long as it is empty.
+
 ## 0.18.0 (24 December 2026)
 
 Unsaved work is kept, and spectra can be corrected before they are measured.

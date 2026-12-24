@@ -56,6 +56,8 @@ export interface Finding {
   grain: number;
   /** Outlined one by one, each along its strongest edge, and not by a level for the whole picture. */
   singly?: boolean;
+  /** So many outlines of the level were ragged, and were drawn one by one instead. */
+  mended?: number;
 }
 
 const FULL = 0.86;
@@ -384,7 +386,8 @@ export function findParticles(m: Pick<Micrograph, "data" | "width" | "height">, 
 }
 
 function findOf(typical: number, m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, search: Search): Finding {
-  const byLevel = levelled(m, rect, search, typical);
+  const level = levelled(m, rect, search, typical);
+  const byLevel = level.finding;
   const usual = (k: (p: Particle) => number) => median(Float32Array.from(byLevel.particles, k));
   // lines around a middle can't follow rods, and need some pixels to stand out from noise
   const roundish = !byLevel.particles.length || (usual((p) => p.short / p.long) > 0.6 && usual((p) => p.round) > 0.84);
@@ -395,10 +398,40 @@ function findOf(typical: number, m: Pick<Micrograph, "data" | "width" | "height"
   const same = singly.particles.filter((q) => byLevel.particles.some((p) => Math.abs(Math.log(p.size / q.size)) < 0.1 && Math.hypot(p.x - q.x, p.y - q.y) < 0.2 * q.size));
   // the same goes where it finds fewer, but all of them clean: the others are faint, and may be grain
   const few = byLevel.particles.length && byLevel.clumps <= 0.15 * byLevel.particles.length ? byLevel.particles.length : Infinity;
-  return same.length >= 0.85 * Math.min(singly.particles.length, few) ? byLevel : singly;
+  return same.length >= 0.85 * Math.min(singly.particles.length, few) ? repaired(level, singly) : singly;
 }
 
-function levelled(m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, search: Search, start: number): Finding {
+/** Where particles touch, the level can leave some with a piece of the next one, or take two for a clump. Those are taken from the others. */
+function repaired({ finding: byLevel, odd, cut }: Sought, singly: Finding): Finding {
+  const near = (p: Particle, q: Particle, by: number) => Math.hypot(p.x - q.x, p.y - q.y) < by * q.size;
+  const ragged = (p: Particle, q: Particle) => {
+    const worse = Math.max((q.full - p.full) / 0.04, (q.round - p.round) / 0.1);
+    return worse > 1 || (worse > 0.3 && Math.abs(Math.log(p.size / q.size)) > 0.07);
+  };
+  const instead = new Map<Particle, Particle>();
+  const free: Particle[] = [];
+  for (const q of singly.particles) {
+    const mates = byLevel.particles.filter((p) => near(p, q, 0.5));
+    if (!mates.length) free.push(q);
+    else if (mates.length === 1 && !instead.has(mates[0]) && ragged(mates[0], q)) instead.set(mates[0], q);
+  }
+  // one that the level missed counts only where it went wrong: elsewhere it may be grain
+  const spoilt = [...instead.keys(), ...odd];
+  const more = free.filter((q) => spoilt.some((p) => Math.hypot(p.x - q.x, p.y - q.y) < 0.6 * (p.size + q.size)) || cut.some((p) => p.size > 1.2 * q.size && holds(p, q.x, q.y)));
+  if (!instead.size && !more.length) return byLevel;
+  const clumps = odd.filter((p) => !more.some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 0.5 * p.long)).length;
+  return { ...byLevel, clumps, mended: instead.size + more.length, particles: [...byLevel.particles.map((p) => instead.get(p) ?? p), ...more] };
+}
+
+interface Sought {
+  finding: Finding;
+  all: number[];
+  /** Clumps that were left out, and what the edge of the picture cuts off. */
+  odd: Particle[];
+  cut: Particle[];
+}
+
+function levelled(m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, search: Search, start: number): Sought {
   let typical = start;
   let found = seek(m, rect, search, typical);
   for (let round = 0; round < 2; round++) {
@@ -408,10 +441,10 @@ function levelled(m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, 
     typical = next;
     found = seek(m, rect, search, typical);
   }
-  return found.finding;
+  return found;
 }
 
-function seek(m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, search: Search, typical: number): { finding: Finding; all: number[] } {
+function seek(m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, search: Search, typical: number): Sought {
   // particles about 24 pixels wide are fine enough to measure and coarse enough to be quick
   const longest = Math.max(rect.width, rect.height);
   const scale = Math.min(1, Math.max(24 / typical, 500 / longest), 1600 / longest);
@@ -447,6 +480,7 @@ function seek(m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, sear
   const least = Math.max(search.least ?? 0.35 * typical, 4 / scale);
   const most = search.most ?? Infinity;
   const finding: Finding = { particles: [], cut: 0, clumps: 0, outside: 0, typical, edge, grain };
+  const [odd, cut]: Particle[][] = [[], []];
   const all: number[] = [];
   for (const [i, s] of real.entries()) {
     if (!s) continue;
@@ -459,11 +493,16 @@ function seek(m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, sear
     if (!wider) continue;
     const p = inPicture(wider, rect, scale);
     if (p.size < least || p.size > most) finding.outside++;
-    else if (s.cut) finding.cut++;
-    else if (search.noClumps && (p.full < FULL || (!search.most && p.size > 2.5 * typical))) finding.clumps++;
+    else if (s.cut) {
+      finding.cut++;
+      cut.push(p);
+    } else if (search.noClumps && (p.full < FULL || (!search.most && p.size > 2.5 * typical))) {
+      finding.clumps++;
+      odd.push(p);
+    }
     else finding.particles.push(p);
   }
-  return { finding, all };
+  return { finding, all, odd, cut };
 }
 
 /** Find roundish particles one by one: of all closed lines around dark spots, those with the strongest edges. */

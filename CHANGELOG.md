@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.21.1 (24 December 2026)
+
+- **Corrected: in some pictures where most particles lie apart, a few that touch still got a ragged outline with a piece of the next one, or were missed.** These are now outlined one by one too. The steps and the methods text say for how many.
+
 ## 0.21.0 (24 December 2026)
 
 Particle sizes, tried on 90 real high-resolution micrographs of quantum dots that had been measured by hand. **If you measured particles in crowded or grainy pictures with an earlier version, please measure them again.** In these 90, the mean diameter came out typically 12% too large.

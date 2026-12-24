@@ -91,12 +91,13 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
   // crowded or grainy pictures are searched in another way than the others
   const singly = searched.filter((p) => p.found!.singly).length;
   const mixed = singly > 0 && singly < searched.length;
+  const mended = searched.reduce((n, p) => n + (p.found!.mended ?? 0), 0);
   const ways = [
-    ...(!singly || mixed ? [`To find them${mixed ? ` on ${searched.length - singly} of the pictures` : ""}, the background was taken off, everything that differs from it by more than the noise was outlined, and outlines with a waist were cut there.`] : []),
+    ...(!singly || mixed ? [`To find them${mixed ? ` on ${searched.length - singly} of the pictures` : ""}, the background was taken off, everything that differs from it by more than the noise was outlined, and outlines with a waist were cut there.${mended ? ` That went wrong for ${mended}, as it can where particles touch. ${mended === 1 ? "It was" : "They were"} outlined by the closed line along which the picture changes most from inside to outside.` : ""}`] : []),
     ...(singly ? [`${mixed ? "On the others the" : "The"} particles are crowded or the picture is grainy, so they were looked for one by one: around every spot, the closed line was taken along which the picture changes most from inside to outside. Where two of these overlapped, the clearer one was kept, and what is no clearer than the grain was left out.`] : []),
   ];
   const methods = [
-    ...(!singly || mixed ? ["the outlines of particles on the micrographs were found from their contrast with the background, touching particles were divided at their waists"] : []),
+    ...(!singly || mixed ? ["the outlines of particles on the micrographs were found from their contrast with the background, touching particles were divided at their waists", ...(mended ? [`where this failed (${mended} of them), the closed line around the particle along which the brightness changes most was taken`] : [])] : []),
     ...(singly ? [`${mixed ? "in crowded or grainy pictures each particle" : "each particle on the micrographs"} was outlined by the closed line around it along which the brightness changes most`] : []),
   ].join(", ");
   const doubt = Math.max(0, ...searched.map((p) => p.found!.edge.doubt));

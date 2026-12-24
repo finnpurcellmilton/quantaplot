@@ -147,6 +147,22 @@ describe("particles in a crowd", () => {
     expect(sizeReport([p, loose], "size", "none")!.steps.join(" ")).toMatch(/To find them on 1 of the pictures, the background .* On the others the particles are crowded/);
   });
 
+  it("get a clean outline of their own where the level leaves a ragged one", () => {
+    const dense = crowd(900, 90, { grain: 0.03, dark: 0.25, seed: 3 });
+    const inside = dense.list.filter((b) => Math.min(b.x, b.y) > b.d / 2 && Math.max(b.x, b.y) < 900 - b.d / 2);
+    const f = findParticles(dense, all(dense), SEARCH);
+    expect(f.singly).toBeUndefined();
+    expect(f.mended).toBeGreaterThan(3);
+    // two were missed, and some had a piece of the next one
+    expect(ratios(inside, f).length).toBe(inside.length);
+    expect(f.particles.length).toBeLessThan(inside.length + 3);
+    expect(Math.min(...f.particles.map((p) => p.full))).toBeGreaterThan(0.94);
+    const p = { ...pictureFrom({ ...dense, name: "w", source: "w", pixel: 0.05, unit: "nm", recorded: { method: "TEM" }, warnings: [] }, 1, autoLook(dense)), particles: f.particles, found: f };
+    const told = sizeReport([p], "size", "none")!;
+    expect(told.steps.join(" ")).toContain(`That went wrong for ${f.mended}, as it can where particles touch. They were outlined by the closed line`);
+    expect(told.written.method.map((q) => q.text).join(" ")).toContain(`where this failed (${f.mended} of them), the closed line around the particle`);
+  });
+
   it("keep to the sizes that were asked for", () => {
     const f = findParticles(m, all(m), { ...SEARCH, least: 70 });
     expect(f.particles.length).toBeGreaterThan(20);

@@ -275,7 +275,7 @@ describe("keeping a bar chart", () => {
     expect(back.series[1].cells.slice(0, 2)).toEqual(t.cells);
   });
   it("in saved work", () => {
-    const work: StoredWork = { pictures: [], traces: [{ ...t, id: 1, visible: true, slot: 0, style: { fill: "tint" } }], controls: { "bars-as": "points" }, view: { group: "name", unit: "nm", normalise: "none", normaliseChosen: false }, structures: [], measure: {} };
+    const work: StoredWork = { pictures: [], traces: [{ ...t, nmr: undefined, id: 1, visible: true, slot: 0, style: { fill: "tint" } }], controls: { "bars-as": "points" }, view: { group: "name", unit: "nm", normalise: "none", normaliseChosen: false }, structures: [], measure: {} };
     const back = readWork(writeWork(work, "0"));
     expect(back.traces[0].cells).toEqual(t.cells);
     expect(back.traces[0].given).toBe("sd");

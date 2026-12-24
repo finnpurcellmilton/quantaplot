@@ -1,5 +1,6 @@
 import { bandReport, findBands, widthOf, type Band } from "../core/bands";
-import type { FigureLabel, Reference, Series } from "../core/figure";
+import type { FigureLabel, Reference, Series, Span } from "../core/figure";
+import { countable } from "../core/nmrsignals";
 import { findFeatures } from "../core/peak";
 import type { Points } from "../core/process";
 import { canTauc, fitEdge, tauc, type Transition } from "../core/tauc";
@@ -17,13 +18,14 @@ import { elementsTool } from "./elements";
 import { gTool } from "./gfactor";
 import { lifetimeTool } from "./lifetime";
 import { mapTool, type Style } from "./map";
+import { nmrTools } from "./nmr";
 import { reportBlock } from "./report";
 import { seriesTool } from "./series";
 import { transferTool } from "./transfer";
 import { taken, type Host, type Parts, type Remember, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 
-export type Tool = "peaks" | "bands" | "stokes" | "gap" | "dots" | "yield" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "series" | "transfer" | "map";
+export type Tool = "peaks" | "bands" | "stokes" | "gap" | "dots" | "yield" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "series" | "transfer" | "map";
 
 const TOOLS: [Tool, string][] = [
   ["peaks", "Peaks"],
@@ -41,13 +43,19 @@ const TOOLS: [Tool, string][] = [
   ["xpeaks", "Peaks and sizes"],
   ["crystals", "Which crystal"],
   ["pattern", "Fit the pattern"],
+  ["signals", "Signals"],
+  ["lines", "NMR peaks"],
+  ["amount", "Amounts"],
 ];
 
 /** The tools for X-ray diffraction, which are of no use to other traces. */
 const POWDER: ReadonlySet<Tool> = new Set(["xpeaks", "crystals", "pattern"]);
 
+/** And those for NMR spectra. */
+const SHIFTS: ReadonlySet<Tool> = new Set(["signals", "lines", "amount"]);
+
 /** The tools that are kept in files of their own. */
-type Own = "bands" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "series" | "transfer" | "map";
+type Own = "bands" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "series" | "transfer" | "map";
 
 interface Dilution {
   emission?: number;
@@ -136,7 +144,8 @@ export function createMeasure(root: HTMLElement, host: Host) {
     const time = list.some((t) => family(t.xUnit) === "ns");
     const xrays = list.some((t) => t.xUnit === "keV");
     const powder = list.some((t) => t.kind === "xrd");
-    const usable = TOOLS.filter(([t]) => (POWDER.has(t) || powder ? POWDER.has(t) && powder : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" || t === "series" || t === "map" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
+    const shifts = list.some((t) => t.kind === "nmr");
+    const usable = TOOLS.filter(([t]) => (SHIFTS.has(t) || shifts ? SHIFTS.has(t) && shifts && (t !== "amount" || list.some((q) => q.nmr && countable(q.nmr.nucleus))) : POWDER.has(t) || powder ? POWDER.has(t) && powder : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" || t === "series" || t === "map" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
     segments(buttons, usable, tool, open);
     form.replaceChildren();
     if (tool === "peaks") peaksForm();
@@ -172,7 +181,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
   const say = (text: string) => answer.append(el("p", { className: "small" }, text));
 
   /** The plot itself shows this measurement, so its text has to describe it. */
-  const plotted = () => tool === "gap" || (tool !== "dots" && tool !== "elements" && tool !== "xpeaks" && tool !== "crystals" && other() !== null);
+  const plotted = () => tool === "gap" || (tool !== "dots" && tool !== "elements" && tool !== "xpeaks" && tool !== "crystals" && tool !== null && !SHIFTS.has(tool) && other() !== null);
 
   function show(title: string, r: Report, m: Remember): void {
     current = m;
@@ -325,6 +334,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
   function labels(plotted: { trace: Trace; as: Kind; points: Points }[], unit: XUnit, scaleEmission: boolean, wavelength = COPPER): FigureLabel[] {
     if (unit === "keV") return elements.labels(plotted);
     if (isAngle(unit)) return powder.labels(plotted, unit, wavelength);
+    if (unit === "ppm") return shifts.labels(plotted);
     return named.flatMap(({ id, at }): FigureLabel[] => {
       const of = plotted.findIndex((q) => q.trace.id === id);
       const p = plotted[of];
@@ -579,7 +589,8 @@ export function createMeasure(root: HTMLElement, host: Host) {
   const map = mapTool(parts);
   const elements = elementsTool(parts);
   const powder = diffractionTools(parts);
-  const own: Record<Own, ToolPanel> = { bands: bandTool(parts), dots: dotsTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern, series: seriesTool(parts), transfer: transferTool(parts), map };
+  const shifts = nmrTools(parts);
+  const own: Record<Own, ToolPanel> = { bands: bandTool(parts), dots: dotsTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern, signals: shifts.signals, lines: shifts.lines, amount: shifts.amount, series: seriesTool(parts), transfer: transferTool(parts), map };
   const isOwn = (t: Tool | null): t is Own => t !== null && t in own;
   const other = () => (isOwn(tool) ? own[tool] : null);
 
@@ -657,6 +668,8 @@ export function createMeasure(root: HTMLElement, host: Host) {
     render,
     labels,
     references: (unit: XUnit, wavelength: number): Reference[] => powder.references(unit, wavelength),
+    spans: (plotted: { trace: Trace; points: Points }[]): Span[] => shifts.spans(plotted),
+    nmrMarked: () => shifts.marked(),
     /** The crystals whose lines are under the plot. */
     chosen: () => powder.chosen(),
     chooseCrystals: (names: string[]) => powder.choose(names),

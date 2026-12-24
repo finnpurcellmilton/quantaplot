@@ -16,6 +16,8 @@ export interface Host {
   look(t: Trace): { color: string; dash: string };
   /** Draw the figure again. */
   redraw(): void;
+  /** Move an NMR spectrum by so many ppm, so that this peak is where it should be. */
+  placed(t: Trace, by: number, name: string, should: number): void;
   /** A tool was opened or closed. */
   opened(tool: string | null): void;
   /** An answer changed without the figure changing. */

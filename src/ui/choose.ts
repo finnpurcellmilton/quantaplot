@@ -120,9 +120,22 @@ export async function chooseTraces(file: string, { sets }: Collection): Promise<
     const lines = traces.map(([o, s], i) => {
       let [low, high] = [Infinity, -Infinity];
       for (const v of s.y) if (Number.isFinite(v)) [low, high] = [Math.min(low, v), Math.max(high, v)];
+      // of many readings, the lowest and the highest in each piece are drawn, so that no narrow line is lost
       const step = Math.max(1, Math.floor(s.x.length / 500));
       const points: string[] = [];
-      for (let k = 0; k < s.x.length; k += step) if (Number.isFinite(s.y[k])) points.push(`${((600 * (s.x[k] - lo)) / (hi - lo || 1)).toFixed(1)},${(136 - (132 * (s.y[k] - low)) / (high - low || 1)).toFixed(1)}`);
+      const add = (k: number) => {
+        const x = (600 * (s.x[k] - lo)) / (hi - lo || 1);
+        points.push(`${(s.xUnit === "ppm" ? 600 - x : x).toFixed(1)},${(136 - (132 * (s.y[k] - low)) / (high - low || 1)).toFixed(1)}`);
+      };
+      for (let k = 0; k < s.x.length; k += step) {
+        let [a, b] = [-1, -1];
+        for (let j = k; j < Math.min(k + step, s.x.length); j++) {
+          if (!Number.isFinite(s.y[j])) continue;
+          if (a < 0 || s.y[j] < s.y[a]) a = j;
+          if (b < 0 || s.y[j] > s.y[b]) b = j;
+        }
+        if (a >= 0) for (const j of a === b ? [a] : [Math.min(a, b), Math.max(a, b)]) add(j);
+      }
       const dim = over && o !== over;
       if (open.bars) {
         const [floor, top] = [Math.min(0, low), Math.max(0, high)];

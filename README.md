@@ -1,6 +1,6 @@
 # Quantaplot
 
-Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Follow a series of samples to a calibration line, a rate or a binding constant, compare samples in a bar chart, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
+Plot absorption, emission, infrared (FTIR), CD, NMR, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Turn an NMR signal into a spectrum and its list of peaks for a paper. Follow a series of samples to a calibration line, a rate or a binding constant, compare samples in a bar chart, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
 
 **[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer.
 
@@ -13,6 +13,7 @@ Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay
 - **Overlays and normalises.** Scale to the highest point, the area, or one wavelength. Traces in different units are normalised for you, because their raw heights can't be compared.
 - **Switches between nm, eV and cm⁻¹.** Emission is rescaled when the axis becomes energy, so that band areas and peak positions are right ([Mooney and Kambhampati, 2013](https://doi.org/10.1021/jz401508t)). Absorbance is left alone.
 - **Plots infrared the usual way.** Wavenumbers run from high to low, in absorbance or in % transmittance, whichever way each file was saved. It can take off the baseline, and move traces apart so that a series of samples can be compared.
+- **Makes NMR spectra from the recorded signal.** Open the folder of a Bruker experiment, or a file from another spectrometer, and the phase and baseline are done for you. Several spectra are moved apart, with their names on them. [More below](#nmr-spectra).
 - **Plots diffraction patterns with the lines of known crystals.** The angle or q runs along the bottom, and each crystal has a row of lines under the pattern, in a colour of its own. Patterns made with different X-rays, such as copper and molybdenum, are moved to the same angles.
 - **Prepares the data.** Subtract a blank, set the baseline to zero, correct for a dilution, average repeats, smooth, or cut the range. The recorded readings are kept, so any step can be changed or undone, and each one goes into the methods text. Smoothing is by [Savitzky and Golay's method (1964)](https://doi.org/10.1021/ac60214a047).
 - **Puts several plots in one figure.** Finish a plot, press "+ Add a panel" and make the next one beside it. Each panel keeps its own traces, axes, measurements and structures. The frames line up, the panels are lettered, and the caption and methods cover them all.
@@ -97,6 +98,22 @@ Open the file of a 3D scan and the map is there. Or plot at least three spectra 
 - **Takes out single spectra.** Click on the map, and add the emission spectrum or the excitation spectrum there to your traces.
 - **In nm, eV or cm⁻¹,** with seven scales of colour, linear or logarithmic heights, and each spectrum scaled on its own if you want. "CSV data" saves the heights as one table.
 
+## NMR spectra
+
+![A figure of three panels from simulated data: a proton spectrum of ethyl 4-aminobenzoate with its structure, the signals named and their areas underneath, its carbon spectrum with the shifts over the peaks, and proton spectra of a ligand, free, on quantum dots, and as a mixture of both](docs/nmr.png)
+
+Press "Open a folder" and choose the folder of your sample. All the experiments in it open together, proton, carbon, fluorine or phosphorus. You can also drop folders on the page.
+
+- **From signal to spectrum.** You can start from the recorded signal or from the spectrum that the spectrometer's software made. The phase and the baseline are found for you, and sliders let you change the phase by hand. Broaden the lines or add points if you want.
+- **Where 0 ppm is.** If the solvent isn't where it belongs, you are told, and one button moves the spectrum. The values are those of [Fulmer and others (2010)](https://doi.org/10.1021/om100106e).
+- **Signals.** Each gets its shift, its pattern (d, t, q, dd and so on) with the coupling constants, and its area. The solvent, water and TMS are recognised and left out. The numbers of H are a guess at first: type the right one for a signal that you are sure of, and the others follow. Change a pattern, name what a signal comes from, or drag across the plot to mark one that was missed.
+- **The list for your paper.** It is written while you work, such as ¹H NMR (400 MHz, CDCl₃) δ 4.31 (q, *J* = 7.1 Hz, 2H), 1.36 (t, *J* = 7.1 Hz, 3H), and goes to Word with one button.
+- **Impurities.** Common ones whose known peaks are all there are listed, after [Gottlieb and others (1997)](https://doi.org/10.1021/jo971176v), whose tables cover seven solvents.
+- **Amounts.** From a weighed standard in the tube, you get the concentration of your compound or ligand, how many there are for each quantum dot, or the purity of a solid.
+- **On the figure.** Areas under the signals, shifts over the peaks, assignments and structures. "Taller peaks" brings out small signals, and stays off the spectrum above.
+
+Two-dimensional spectra and DOSY don't open yet.
+
 ## What it measures
 
 Every answer comes with its working, written out line by line with your numbers, so you can check it with a calculator or copy it into a lab book.
@@ -175,6 +192,10 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | Spacings from rings | 150 simulated diffraction patterns, most with a beam stop | 95% are within 0.3%. The right crystal is in the list of six in 135, and first in 87 |
 | Spacings from rings, real patterns | A separate calculation in Python, on 2 patterns | All 6 agree within 0.3% |
 | Lines of a crystal | pymatgen and GEMMI, for 67 crystals | Every line is where they have it. Strengths typically agree within 0.2% |
+| NMR signals | 200 simulated proton signals of 3 to 7 groups of H each, 1,031 in all, with noise and at a random phase. They were turned into spectra and listed without any help | 1,029 found, and one that wasn't there. All shifts are within 0.01 ppm, 95% of the couplings within 0.01 Hz, and 95% of the areas within 1.2%. The pattern is right for 1,018, and most of the others are septets whose outer lines are lost in the noise. All numbers of H are guessed right in 188 of the 200 |
+| NMR patterns that are harder | 720 simulated signals of 14 patterns, with couplings down to 1.3 Hz in lines 1 to 1.6 Hz wide, some leaning to one side | 671 have the right pattern and couplings. The others mostly miss the smallest coupling |
+| NMR phase | 240 simulated signals, turned by any angle | All set right within 6° |
+| NMR spectra from the signal | TopSpin's spectra of the same 15 real signals, proton and carbon at 400 MHz | 190 of its 194 peaks (at least 5% of the tallest) are found, half of them within 0.02 Hz and 95% within 0.4 Hz. Of 69 areas, half agree within 2% and 56 within 8%. The others are weak signals beside strong or wide ones, where the baseline decides |
 | Diffraction peaks | 65 simulated patterns of 12 nm crystals, made with pymatgen, with noise | 195 of the 197 peaks that stand alone were found, half of them within 0.002° of the truth, and two that weren't there. Sizes are typically 1.4% out |
 | Which crystal it is | 260 such patterns, with crystals of 4, 12, 30 and 50 nm, the 30 nm ones all lying partly in one direction | The right crystal is in the first three in all 260, and first in 225. Where another comes first, their patterns are nearly the same |
 | Fits of the whole pattern | The same patterns | Sizes are typically 1% out at 4 and 12 nm and 3% at 50 nm, and the worst is 25% out. Cells are typically 0.1% out at 4 nm and 0.02% at 12 nm |
@@ -224,6 +245,8 @@ Which spread is the right one is harder to say, because the three give similar c
 | TIFF pictures | Quantaplot | 170 real ones agree with tifffile. The scale is read from Zeiss, Tescan, Olympus, AMT and ImageJ files, tried on 135 real ones; 72 of those could be compared with RosettaSciIO, and agree. For FEI/Thermo, Gatan and OME files, and the `.txt` files that Hitachi and JEOL microscopes save beside a picture, it was only tried with made-up ones |
 | MRC `.mrc`, EMSA `.msa` spectra | Quantaplot | Only tried with made-up ones |
 | PNG, JPEG, BMP, GIF, WebP | The browser | Automated tests. They have no scale, so draw along the printed bar |
+| Bruker NMR folders (`fid`, `1r`) | Quantaplot | 15 real experiments. The 442,368 points of TopSpin's spectra agree with a separate reader in Python |
+| Other NMR files: Varian and Agilent folders (`fid` with `procpar`), JEOL `.jdf`, JCAMP-DX `.dx` and `.jdx`, TopSpin's text export, or two columns in ppm | Quantaplot | Only tried with made-up ones, laid out after descriptions of the formats. **If you have a real one, please check it against the spectrometer's own software, and tell me how it went** |
 | Bruker and Siemens diffraction, `.uxd` and `.raw` (RAW1.01) | Quantaplot | 5 real `.uxd` files open. 2 of them were saved as `.raw` too, and hold the same numbers |
 | Other diffraction files: Bruker `.brml` and other kinds of `.raw`, PANalytical `.xrdml`, Philips `.udf` and `.rd`, Rigaku `.ras`, `.rasx` and `.asc` | Quantaplot | Only tried with made-up ones, laid out after descriptions of the formats. **If you have a real one, please check it against an export, and tell me how it went** |
 | Diffraction as `.xy`, `.xye` or other text | Quantaplot | Automated tests, and traces in 3 real Origin projects |
@@ -235,7 +258,7 @@ Which spread is the right one is harder to say, because the three give similar c
 
 "Match" means the same number of points, with every value within 1 part in 100,000 of the tallest.
 
-Edinburgh Instruments `.fs` files, Excel `.xlsb` workbooks and Velox `.emd` files don't open yet. Export the first as CSV or text, save the second as `.xlsx`, and export the third as TIFF.
+Edinburgh Instruments `.fs` files, Excel `.xlsb` workbooks, Velox `.emd` files and MestReNova `.mnova` documents don't open yet. Export the first as CSV or text, save the second as `.xlsx`, export the third as TIFF, and save the last as JCAMP-DX.
 
 If a file doesn't open or looks wrong, please [open an issue](https://github.com/finnpurcellmilton/quantaplot/issues). A sample file helps, as long as you are free to share it publicly.
 
@@ -255,6 +278,11 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - A crystallite size from diffraction isn't a particle size. A particle can hold several crystals, large ones count for more, and strain and faults widen peaks as well. K = 0.9 is the usual choice in Scherrer's equation; for the diameter of spheres it is 1.07, which makes the size 19% larger. Say in your paper which one you used.
 - Diffractometers widen peaks themselves, by about 0.1°. For crystals over 15 nm this matters, so measure a standard such as LaB₆ or silicon and type in its width.
 - Dots under about 5 nm have few planes, and their cells come out about 0.1% wrong whatever the error bar says. Dots that mix zinc blende and wurtzite layers fit neither crystal well, and Quantaplot doesn't model such faults.
+- An NMR area is right only if the sample had time to recover between two pulses, at least five times its longest T1. Quantaplot reads the time from the file and tells you when it was short. For amounts, set it to 30 to 60 s before you measure.
+- Numbers of H next to a wide signal, such as a ligand on a quantum dot, depend on where you say that it ends. Mark it again by dragging if you don't agree.
+- A septet can look like a sextet, because its outer lines are 20 times lower than the middle one. Type the pattern that you know it is.
+- Signals that couple strongly, such as those of many aromatic rings, lean and have extra lines. No simple pattern fits these, and they are listed as m.
+- Carbon spectra are listed without areas, because those don't tell how many carbons there are.
 - Copper is assumed where a file doesn't name its X-rays. A menu in the list lets you correct that.
 - Several crystals often fit the same spacings. Choose the one that your sample can be, and don't take the list as proof.
 - The elements tool suggests what could give each peak. It gives no amounts, and some elements share lines. Copper and carbon usually come from the grid.
@@ -305,7 +333,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 
 ## What's next
 
-What comes next depends on what people need, so please [ask](https://github.com/finnpurcellmilton/quantaplot/issues).
+Two-dimensional NMR and DOSY are likely to be next. The rest depends on what people need, so please [ask](https://github.com/finnpurcellmilton/quantaplot/issues).
 
 ## For developers
 
@@ -323,7 +351,7 @@ To compare the readers with exports from your own instrument, put pairs such as 
 
 ## Credits
 
-Quantaplot is made by [Finn Purcell-Milton](https://orcid.org/0000-0002-3591-9477). Most of the code was written with Claude Code, Anthropic's coding agent. Most instrument formats are read by [OpenReadout](https://github.com/openreadout/openreadout), and Spectragryph was the inspiration. Molecules are read and edited with [OpenChemLib](https://github.com/cheminfo/openchemlib-js), and the ones in the list come from [PubChem](https://pubchem.ncbi.nlm.nih.gov). The Origin, Excel and ChemDraw readers were written for Quantaplot, from real files, [Microsoft's](https://learn.microsoft.com/openspecs/office_file_formats/ms-xls/) and [CambridgeSoft's](https://iupac.github.io/IUPAC-FAIRSpec/cdx_sdk/) descriptions of their formats, and I. Radulov's finding of [how Origin packs its numbers](https://github.com/iliya-radulov/origin_data_rescue). The micrograph readers were written for it too, and checked against [RosettaSciIO](https://github.com/hyperspy/rosettasciio) and [tifffile](https://github.com/cgohlke/tifffile). So were those for diffraction, after the notes of other open readers, and the calculated patterns were checked against [pymatgen](https://pymatgen.org) and [GEMMI](https://gemmi.readthedocs.io). Crystal structures come from the [Crystallography Open Database](https://www.crystallography.net).
+Quantaplot is made by [Finn Purcell-Milton](https://orcid.org/0000-0002-3591-9477). Most of the code was written with Claude Code, Anthropic's coding agent. Most instrument formats are read by [OpenReadout](https://github.com/openreadout/openreadout), and Spectragryph was the inspiration. Molecules are read and edited with [OpenChemLib](https://github.com/cheminfo/openchemlib-js), and the ones in the list come from [PubChem](https://pubchem.ncbi.nlm.nih.gov). The Origin, Excel and ChemDraw readers were written for Quantaplot, from real files, [Microsoft's](https://learn.microsoft.com/openspecs/office_file_formats/ms-xls/) and [CambridgeSoft's](https://iupac.github.io/IUPAC-FAIRSpec/cdx_sdk/) descriptions of their formats, and I. Radulov's finding of [how Origin packs its numbers](https://github.com/iliya-radulov/origin_data_rescue). The micrograph readers were written for it too, and checked against [RosettaSciIO](https://github.com/hyperspy/rosettasciio) and [tifffile](https://github.com/cgohlke/tifffile). So were those for diffraction, after the notes of other open readers, and the calculated patterns were checked against [pymatgen](https://pymatgen.org) and [GEMMI](https://gemmi.readthedocs.io). The NMR readers follow the layouts that [nmrglue](https://www.nmrglue.com) and the makers describe. The shifts of solvents and impurities are from the papers named above, and from [Babij and others (2016)](https://doi.org/10.1021/acs.oprd.5b00417) for two alcohols in methanol. Crystal structures come from the [Crystallography Open Database](https://www.crystallography.net).
 
 The scales of colour are those of [Matplotlib](https://matplotlib.org/) and [ColorBrewer](https://colorbrewer2.org/).
 

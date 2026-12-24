@@ -303,6 +303,25 @@ td { text-align: right; border-top: 1px solid var(--edge); white-space: nowrap; 
 .cells td input { text-align: right; }
 .cells .head { display: flex; align-items: center; gap: 0; }
 .cells [aria-invalid="true"] { border-color: #c0392b; background: color-mix(in srgb, #c0392b 12%, var(--field)); }
+.slide { display: flex; align-items: center; gap: .5rem; margin-top: .2rem; }
+.slide input[type="range"] { flex: 1; min-width: 0; margin: 0; padding: 0; accent-color: var(--accent); }
+.slide input[type="number"] { width: 5.2rem; margin: 0; padding: .2rem .4rem; }
+#nmr-steps .fields > label.wide { flex: 1 1 20rem; }
+#nmr-steps .fields > label:has(> input[type="number"]) { flex-basis: 11rem; }
+.row.place { gap: .4rem; font-size: .95rem; }
+.row.place input { display: inline-block; width: 6rem; margin: 0; padding: .25rem .5rem; }
+#nmr-steps legend { float: left; font-weight: 650; font-size: .95rem; color: var(--ink); }
+#nmr-steps fieldset { padding-top: .8rem; border-top: 1px solid var(--edge); justify-items: start; }
+#nmr-steps fieldset > div { width: 100%; }
+#l-tall button { flex: 1 1 auto; padding-inline: .5rem; font-size: .9rem; white-space: nowrap; }
+.hint-row { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; }
+.hint-row button { padding: .2rem .7rem; }
+#nmr-signals :is(th, td) { padding-right: .7rem; }
+#nmr-signals .short { width: 5.4rem; margin: 0; padding: .2rem .45rem; font-size: .92rem; }
+#nmr-signals td:nth-last-child(3) .short { width: 9.5rem; }
+#nmr-signals tr.off td { color: var(--soft); }
+#nmr-signals tr.off .short { opacity: .6; }
+#nmr-text { max-width: 52rem; line-height: 1.6; overflow-wrap: anywhere; }
 .printing { position: fixed; right: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
 .card .inline { display: flex; align-items: center; gap: .4rem; font-size: .92rem; }
 .card .inline input { display: inline-block; width: 16rem; margin: 0; font-size: .92rem; }

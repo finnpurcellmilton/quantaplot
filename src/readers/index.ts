@@ -21,6 +21,8 @@ import { namedInText, tracesFrom } from "./named";
 import type { Collection } from "./sets";
 import { cellOf, offersIn } from "./table";
 import { decode, looksLikeText, readText } from "./text";
+import { isJcampNmr, readJcampNmr } from "./jcampnmr";
+import { isJeol, isNmrPart, isTopspinText, nmrFolders, readFolders, readJeol, readTopspinText, type Loose } from "./nmr";
 import { isTiff, readSidecar, readTiff } from "./tiff";
 import { readOldWorkbook } from "./xls";
 import { readWorkbook } from "./xlsx";
@@ -30,7 +32,7 @@ import { isZip, openZip } from "./zip";
 const STRUCTURED = /^\s*##\s*TITLE\s*=|^PE\s.*\bPEDS\b/i;
 
 /** What a file turned out to hold. */
-export type Opened = { traces: Spectrum[] } | { collection: Collection } | { drawing: Drawing } | { work: string } | { pictures: Micrograph[] } | { about: About } | { crystals: Crystal[] } | { pieces: Pieces };
+export type Opened = { traces: Spectrum[]; /** What couldn't be read, and why. */ left?: string[] } | { collection: Collection; left?: string[] } | { drawing: Drawing } | { work: string } | { pictures: Micrograph[] } | { about: About } | { crystals: Crystal[] } | { pieces: Pieces };
 
 /** What a file says about a picture that is kept in another one with the same name. */
 export type About = Partial<Pick<Micrograph, "pixel" | "unit">> & { recorded: Shot };
@@ -48,6 +50,9 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     if (names.some((n) => /RawData\d*\.xml$/i.test(n))) return { traces: await readBrml(bytes, name) };
     if (names.some((n) => /Profile\d*\.txt$/i.test(n))) return { traces: await readRasx(bytes, name) };
     if (names.some((n) => /^word\//.test(n))) return { pieces: await readDocx(bytes) };
+    const inside = openZip(bytes);
+    const found = nmrFolders(names.filter((n) => !n.endsWith("/")).map((path) => ({ path, read: async () => (await inside.read(path))! })));
+    if (found.folders.length) return openFolders(found.folders);
     throw new ReadError(/\.xlsb$/i.test(name) ? "Binary workbooks can't be opened. In Excel, save it as an Excel workbook (.xlsx) and open that." : "This is a zip archive or another office file, and not a workbook. Unpack it, or copy the numbers out, and open those.");
   }
   if (isCompound(bytes)) {
@@ -66,6 +71,10 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     if (recorded) return { about: { recorded } };
     throw new ReadError("This .emi file holds only settings. The picture or spectrum is in the .ser file of the same name.");
   }
+  if (isJeol(bytes)) return { traces: [readJeol(bytes, name)] };
+  if (/\.mnova$/i.test(name)) throw new ReadError("Documents of MestReNova can\u2019t be opened. Open the folder or file that came from the spectrometer. Or, in MestReNova, save the spectrum as JCAMP-DX (.jdx) and open that.");
+  if (/\.(esp|spectrus)$/i.test(name)) throw new ReadError("Documents of ACD/Labs can\u2019t be opened. Open the folder or file that came from the spectrometer. Or, in ACD/Labs, export the spectrum as JCAMP-DX (.jdx) and open that.");
+  if (isNmrPart(name)) throw new ReadError("This is one file of the folder that an NMR spectrometer writes for each experiment. Drop the whole folder here, or press \u201cOpen a folder\u201d.");
   if (isBrukerRaw(bytes)) return { traces: readBrukerRaw(bytes, name) };
   if (isPhilipsRaw(bytes)) return { traces: readPhilipsRaw(bytes, name) };
   if (isCdx(bytes)) return { drawing: readChemDraw(bytes) };
@@ -78,6 +87,11 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
       if (pieces) return { pieces };
       throw new ReadError("Only pictures of equations and structures can be opened again. For a figure, open the saved work it came from (.quantaplot).");
     }
+    if (isTopspinText(top)) return { traces: [readTopspinText(decode(bytes), name)] };
+    if (/^\s*##\s*TITLE\s*=/i.test(top)) {
+      const all = decode(bytes);
+      if (isJcampNmr(all)) return { traces: readJcampNmr(all, name) };
+    }
     if (isUxd(top)) return { traces: readUxd(decode(bytes), name) };
     if (isXrdml(top)) return { traces: readXrdml(decode(bytes), name) };
     if (isRas(top)) return { traces: readRas(decode(bytes), name) };
@@ -89,6 +103,13 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     if (beside) return { about: beside };
   }
   return { traces: withScans(await readFile(bytes, name, engine)) };
+}
+
+/** Read the experiments in folders of an NMR spectrometer. */
+export async function openFolders(folders: { path: string; files: Loose[] }[]): Promise<Opened> {
+  const { set, left } = await readFolders(folders);
+  const o = few({ sets: [set] });
+  return { ...o, ...(left.length && { left }) };
 }
 
 function few(c: Collection): Opened {

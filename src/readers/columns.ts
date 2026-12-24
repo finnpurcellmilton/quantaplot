@@ -1,5 +1,6 @@
 import { usualRadiation } from "../core/powder";
 import { conditionOf } from "../core/series";
+import { plainNmr } from "../core/nmr";
 import { tidy, type Kind, type Spectrum, type XUnit } from "../core/types";
 
 /* What column titles say about the numbers under them. Text files, spreadsheets and Origin projects all use this. */
@@ -12,6 +13,7 @@ const ANGLE = /(2|two)\s*[-_*]?\s*(theta|θ|ϑ|th\b)/;
 export function unitOf(header: string): XUnit | null {
   const h = header.toLowerCase();
   if (/raman/.test(h)) return "raman";
+  if (/\bppm\b|chemical shift/.test(h)) return "ppm";
   if (ANGLE.test(h)) return "2theta";
   if (/^\s*q\b.*(\u00e5|ang|nm|a\s*\^?\{?[-\u2212\u207b]|1\s*\/\s*a)|scattering vector/.test(h)) return "q";
   if (/cm\s*\^?\{?[-\u2212\u207b]\s*[1\u00b9]|1\/cm|wavenumber/.test(h)) return "cm-1";
@@ -58,6 +60,8 @@ const SHORT = 12;
 export function guessUnit(x: Float64Array): XUnit {
   const n = x.length;
   const [lo, hi] = [x[0], x[n - 1]];
+  // shifts begin below zero and come in thousands of small, even steps
+  if (n >= 4000 && lo < 0 && lo > -60 && hi > 5 && hi < 260 && hi > -1.5 * lo && (hi - lo) / n < 0.02) return "ppm";
   if (n < SHORT && (hi - lo > 0.1 * hi * (n - 1) || x.some((v, i) => Math.abs(v - lo - (i * (hi - lo)) / (n - 1)) > 0.02 * (hi - lo)))) return "other";
   if (hi > 3300 && hi <= 8000 && lo >= 150 && lo < 2500) return "cm-1";
   const step = (hi - lo) / (n - 1);
@@ -121,6 +125,7 @@ export function spectrumOf(p: Pair): Spectrum {
   // a time without a unit, all of it far below a thousandth, is in seconds
   if (said === null && x[x.length - 1] < 1e-3 && /\btime\b/i.test(`${p.xHead} ${p.xTitle}`)) return { ...common, x: x.map((v) => v * 1e9), y, kind: decayKind(`${p.name} ${p.yHead}`), xUnit: "ns", xUnitGuessed: true };
   const xUnit = said ?? (/\.xye?$/i.test(p.source) && x[0] >= 0.5 && x[x.length - 1] <= 170 ? "2theta" : guessUnit(x));
+  if (xUnit === "ppm") return { ...plainNmr(x, y, p.name, p.source), xUnitGuessed: said === null };
   const kind = kindOf(p.yHead);
   if (xUnit === "2theta" || xUnit === "q" || (xUnit === "other" && kind === "other" && isScan(x, y))) {
     // spacings can be given in nm as well

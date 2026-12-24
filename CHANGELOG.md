@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.0 (24 December 2026)
+
+NMR spectra, from the recorded signal to the list in a paper.
+
+- Opens Bruker folders, one or many at a time, and Varian and Agilent folders, JEOL `.jdf`, JCAMP-DX and text files. Only Bruker's have been tried on real files so far.
+- The signal becomes a spectrum here. Phase and baseline are found automatically, and can be changed by hand. The file's own spectrum can be used instead.
+- A solvent peak that isn't where it belongs is noticed, and one button moves the spectrum.
+- Signals with shifts, patterns, coupling constants and areas, written as papers print them. Numbers of H, patterns and assignments can be typed in, and signals can be marked by dragging.
+- Common impurities are pointed out, for seven solvents.
+- Concentrations, ligands for each quantum dot, and purity, from an internal standard.
+- Areas under the signals, shifts over the peaks and assignments on the figure. Several spectra are moved apart with their names on them, and peaks can be made taller without running into the next one.
+
 ## 0.15.0 (24 December 2026)
 
 Bar charts, notes on micrographs, and PDF files.

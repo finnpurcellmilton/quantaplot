@@ -57,7 +57,7 @@ export const WINDOWS = [5, 7, 9, 11, 15, 21, 31, 41, 51];
 
 const isLight = (t: Pick<Preparable, "kind">) => t.kind === "transmittance" || t.kind === "reflectance";
 /** Counts of single photons have to stay as they are, or their statistics no longer hold. */
-export const canPrepare = (t: Pick<Preparable, "kind" | "xUnit">): boolean => !isTime(t.xUnit) && t.kind !== "ht";
+export const canPrepare = (t: Pick<Preparable, "kind" | "xUnit">): boolean => !isTime(t.xUnit) && t.kind !== "ht" && t.kind !== "nmr";
 /** Zero light is zero already, and a ratio isn't diluted. */
 export const canShift = (t: Pick<Preparable, "kind">): boolean => !isLight(t);
 

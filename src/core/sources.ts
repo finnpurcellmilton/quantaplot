@@ -36,4 +36,7 @@ export const CITE = {
   kuno: { text: "M. Kuno, I. Gushchina, S. Toso and V. Trepalin, J. Phys. Chem. C, 2022, 126, 11867\u201311874", url: "https://doi.org/10.1021/acs.jpcc.2c04734" },
   zepp: { text: "R. G. Zepp, W. M. Sheldon and M. A. Moran, Mar. Chem., 2004, 89, 15\u201336", url: "https://doi.org/10.1016/j.marchem.2004.02.006" },
   bahram: { text: "M. Bahram, R. Bro, C. Stedmon and A. Afkhami, J. Chemom., 2006, 20, 99\u2013105", url: "https://doi.org/10.1002/cem.978" },
+  gottlieb: { text: "H. E. Gottlieb, V. Kotlyar and A. Nudelman, J. Org. Chem., 1997, 62, 7512\u20137515", url: "https://doi.org/10.1021/jo971176v" },
+  fulmer: { text: "G. R. Fulmer, A. J. M. Miller, N. H. Sherden, H. E. Gottlieb, A. Nudelman, B. M. Stoltz, J. E. Bercaw and K. I. Goldberg, Organometallics, 2010, 29, 2176\u20132179", url: "https://doi.org/10.1021/om100106e" },
+  bharti: { text: "S. K. Bharti and R. Roy, TrAC, Trends Anal. Chem., 2012, 35, 5\u201326", url: "https://doi.org/10.1016/j.trac.2012.02.007" },
 } satisfies Record<string, Source>;

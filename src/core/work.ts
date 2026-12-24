@@ -10,7 +10,7 @@ import type { Inset } from "./panels";
 import { LINES } from "./palette";
 import type { Trace, TraceStyle } from "./trace";
 import type { Picture } from "./microscopy";
-import { pictureOf, type PackedPicture } from "./pack";
+import { nmrOf, pictureOf, type PackedPicture, type PackedTrace } from "./pack";
 import { piecesFrom, type Pieces } from "./pieces";
 
 /*
@@ -91,19 +91,23 @@ export interface Work extends Plot {
 
 export const isWork = (top: string): boolean => /^\ufeff?\s*\{\s*"app"\s*:\s*"quantaplot"/.test(top);
 
-/** Work as it comes out of a file, with its pictures still packed. */
-export type StoredWork = Omit<Work, "pictures"> & { pictures: PackedPicture[] };
+/** Work as it comes out of a file, with its pictures and NMR signals still packed. */
+export type StoredWork = Omit<Work, "pictures" | "traces"> & { pictures: PackedPicture[]; traces: PackedTrace[] };
 
-export function writeWork(w: StoredWork, version: string): string {
+export function writeWork(w: Omit<StoredWork, "traces"> & { traces: (Trace | PackedTrace)[] }, version: string): string {
   const { traces, pictures, ...rest } = w;
   const head = { app: APP, format: FORMAT, version, about: "Work saved from Quantaplot, https://finnpurcellmilton.github.io/quantaplot/. Open it there to go on with it. The traces are listed under \"traces\", with their numbers under \"x\" and \"y\"." };
   // one trace to a line, which keeps the rest easy to read
-  const lines = traces.map((t) => JSON.stringify(t, (_, v) => (v instanceof Float64Array ? Array.from(v) : v)));
+  const lines = traces.map((t) => {
+    // the long list of an NMR spectrum is only there to be read by others, as the signal beside it has every digit
+    const [x, y] = t.nmr ? [Array.from(t.x, (v) => Number(v.toFixed(5))), Array.from(t.y, (v) => Number(v.toPrecision(5)))] : [t.x, t.y];
+    return JSON.stringify({ ...t, x, y }, (_, v) => (v instanceof Float64Array ? Array.from(v) : v));
+  });
   const more = pictures.length ? `,\n "pictures": [\n${pictures.map((p) => JSON.stringify(p)).join(",\n")}\n ]` : "";
   return `${JSON.stringify({ ...head, ...rest }, null, 1).replace(/\n\}$/, "")},\n "traces": [\n${lines.join(",\n")}\n ]${more}\n}\n`;
 }
 
-const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "keV", "2theta", "q", "name", "other"];
+const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "keV", "2theta", "q", "ppm", "name", "other"];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, other = ""): string => (typeof v === "string" ? v : other);
 const unitFrom = (v: unknown): XUnit => (UNITS.includes(v as XUnit) ? (v as XUnit) : "other");
@@ -245,12 +249,13 @@ function cellsFrom(v: unknown): Cell[] {
   });
 }
 
-function traceFrom(t: Record<string, unknown>, i: number): Trace {
+function traceFrom(t: Record<string, unknown>, i: number): PackedTrace {
   const cells = t.xUnit === "name" ? cellsFrom(t.cells) : null;
   const points = cells ? pointsOf(cells) : pointsFrom(t);
   const raw = isObject(t.raw) ? pointsFrom(t.raw) : undefined;
   if (!points || raw === null) throw new ReadError(`The numbers of trace ${i + 1} are damaged in this saved work.`);
   const prep = raw && isObject(t.prep) ? prepFrom(t.prep) : undefined;
+  const nmr = t.xUnit === "ppm" ? nmrOf(t.nmr) : undefined;
   return {
     id: Number.isInteger(t.id) ? (t.id as number) : i + 1,
     name: text(t.name),
@@ -269,6 +274,7 @@ function traceFrom(t: Record<string, unknown>, i: number): Trace {
     visible: t.visible === true,
     recorded: isObject(t.recorded) ? recordedFrom(t.recorded) : undefined,
     ...(cells && { cells }),
+    ...(nmr && { nmr }),
     ...(["sd", "se", "ci"].includes(text(t.given)) && { given: t.given as GivenError }),
     radiation: isObject(t.radiation) ? radiationFrom(t.radiation) : undefined,
     calculated: text(t.calculated) || undefined,

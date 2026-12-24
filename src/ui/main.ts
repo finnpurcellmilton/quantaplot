@@ -5,12 +5,14 @@ import { KIND_NAME, list as words, measures, mixed, yLabel } from "../core/label
 import { LINES, ordered, rampOf, slot } from "../core/palette";
 import { hostsOf, insetFont, insetSize, letterOf, letterOn, panelSize, placeOf, renderPanels, type Figure, type Inset, type Layout, type Letters } from "../core/panels";
 import { withScans } from "../core/scan";
-import { packPicture, unpackPicture } from "../core/pack";
+import { packPicture, packSpectrum, unpackPicture, unpackSpectrum } from "../core/pack";
 import type { Board } from "../core/notes";
 import { renderPlate, type Plate } from "../core/plate";
 import { setDpi } from "../core/png";
 import { writeTiff } from "../core/tiffout";
 import { treated, trusted, type ShowAs } from "../core/infrared";
+import { asNmr, nucleusText } from "../core/nmr";
+import { hasNmr, windowOf, without } from "../core/nmrsignals";
 import { inShort } from "../core/prepare";
 import { divide, normaliser, stackStep, toUnit, valueAt, type Normalise } from "../core/process";
 import { calculated, RADIATION, radiationOf } from "../core/powder";
@@ -18,12 +20,14 @@ import { TUBES } from "../core/scattering";
 import { isPercent } from "../core/tauc";
 import type { Crystal } from "../core/lattice";
 import type { Kind, Spectrum, XUnit } from "../core/types";
-import { convertX, COPPER, groupOf, isAngle, isPhoton, isTime, X_LABEL } from "../core/units";
+import { convertX, COPPER, groupOf, isAngle, isNmr, isPhoton, isTime, X_LABEL } from "../core/units";
 import { readWork, writeWork, type Plot, type Work } from "../core/work";
 import { example, exampleDecay, exampleInfrared } from "../example";
 import { exampleMicrographs, exampleXrays } from "../example-micrographs";
 import { exampleXrd } from "../example-xrd";
-import { openFile, readPasted, type About, type Opened } from "../readers";
+import { exampleNmr } from "../example-nmr";
+import { openFile, openFolders, readPasted, type About, type Opened } from "../readers";
+import { nmrFolders } from "../readers/nmr";
 import { looksLikeMolfile } from "../readers/molecule";
 import { timeUnit } from "../core/lifetime";
 import { xrdPeaks } from "../core/xrdpeaks";
@@ -44,6 +48,8 @@ import { createMeasure, type MeasureState } from "./measure";
 import { createMicrographs, type MicrographState } from "./micrographs";
 import { createPrepare } from "./prepare";
 import { PRINTING, printDrawing } from "./print";
+import { filesIn } from "./folders";
+import { createNmrSteps, nmrInShort, place } from "./nmrsteps";
 import { createNotes, type NoteItem } from "./notes";
 import type { Remember, View } from "./panel";
 import { isRaster, readRaster } from "./raster";
@@ -88,10 +94,10 @@ type Paper = Pick<Figure, "svg" | "widthCm" | "heightCm">;
 
 /** Controls that each panel of a figure has for itself. The others hold for the whole figure. */
 const BAR_CONTROLS = ["bars-as", "bars-error", "bars-order", "bars-dots", "bars-values", "bars-each"];
-const OWN_CONTROLS = [...BAR_CONTROLS, "as", "flat", "stack", "spacing", "log", "jacobian", "marks", "colors", "legend", "strip", "xlabel", "ylabel", "at", "rlabel", "tint", "above", "xstep", "ystep"];
+const OWN_CONTROLS = [...BAR_CONTROLS, "as", "flat", "stack", "spacing", "log", "jacobian", "marks", "colors", "legend", "strip", "xlabel", "ylabel", "at", "rlabel", "tint", "above", "xstep", "ystep", "tall"];
 const SHARED_CONTROLS = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid"];
 /** What controls stand at that are missing from work saved before they were there. */
-const NEWER: Controls = { "bars-as": "group", "bars-error": "auto", "bars-order": "given", "bars-dots": true, "bars-values": false, "bars-each": false, marks: "auto", rlabel: "", tint: true, above: "", xstep: "", ystep: "", frame: "box", grid: false };
+const NEWER: Controls = { "bars-as": "group", "bars-error": "auto", "bars-order": "given", "bars-dots": true, "bars-values": false, "bars-each": false, marks: "auto", rlabel: "", tint: true, above: "", xstep: "", ystep: "", frame: "box", grid: false, tall: "1" };
 type Controls = Record<string, string | boolean>;
 
 /** Settings of a panel that isn't on screen, while something is worked out for it. */
@@ -116,7 +122,9 @@ const val = (id: string): string => (borrowed ? String(borrowed[id] ?? "") : inp
 const on = (id: string): boolean => (borrowed ? borrowed[id] === true : input(id).checked);
 
 const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", keV: "EDX", xrd: "XRD", name: "Bar charts", image: "Micrographs", other: "Other" };
-const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", keV: "keV", "2theta": "2\u03b8", q: "q", name: "names", other: "unknown" };
+const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", keV: "keV", "2theta": "2\u03b8", q: "q", ppm: "ppm", name: "names", other: "unknown" };
+/** NMR spectra are grouped by their nucleus. */
+const groupName = (g: string): string => (isNmr(g) ? `${g.slice(4)} NMR` : GROUP_NAME[g]);
 
 const inGroup = () => traces.filter((t) => groupOf(t) === group);
 const shown = () => inGroup().filter((t) => t.visible);
@@ -219,7 +227,7 @@ function scaleNow(): string {
   if (group === BARS) return [BARS, isStack(val("bars-as") as BarStyle) ? val("bars-as") : "", on("log") ? "log" : ""].join("|");
   const own = ownView();
   const rescaled = isPhoton(unit) && on("jacobian") && shown().some((t) => t.kind === "emission");
-  return [own ? (measure.tool() ?? "own") : group, normalise, normalise === "at" ? val("at") : "", group === "infrared" ? showAs() : "", on("flat") ? "flat" : "", stacked() ? `apart ${val("spacing")}` : "", on("log") ? "log" : "", rescaled || own ? unit : ""].join("|");
+  return [own ? (measure.tool() ?? "own") : group, normalise, normalise === "at" ? val("at") : "", group === "infrared" ? showAs() : "", on("flat") ? "flat" : "", stacked() ? `apart ${val("spacing")}` : "", on("log") ? "log" : "", rescaled || own ? unit : "", Number(val("tall")) !== 1 && isNmr(group) ? `tall ${val("tall")}` : ""].filter((q, i) => i < 8 || q).join("|");
 }
 const heightOf = (side: "left" | "right"): [number, number] | undefined => heights[`${side}|${scaleNow()}`];
 function setHeight(side: "left" | "right", part: [number, number] | undefined): void {
@@ -244,7 +252,8 @@ function gapNow(): [number, number] | undefined {
 function chooseScale(): void {
   const both = shown().some((t) => t.calculated) && shown().some((t) => !t.calculated);
   if (group === BARS) normalise = "none";
-  else if (!normaliseChosen) normalise = both || (group !== "infrared" && clash()) ? "max" : "none";
+  // how tall NMR peaks are says nothing from one spectrum to the next
+  else if (!normaliseChosen) normalise = both || (isNmr(group) && shown().length > 1) || (group !== "infrared" && clash()) ? "max" : "none";
 }
 
 /** Tools with a plot of their own. */
@@ -274,6 +283,10 @@ const measure = createMeasure($("measure"), {
   redraw: () => {
     controls();
     draw();
+  },
+  placed: (t, by, name, should) => {
+    place(t, by, name, should);
+    treatedAgain([t]);
   },
   opened: (tool) => {
     restore();
@@ -324,6 +337,14 @@ function quick(): void {
   geometry = board = r.geometry;
   $("figure").innerHTML = r.svg; // every piece of text in it is escaped by renderFigure
 }
+
+/** NMR spectra were taken from their signals again, so their numbers are new ones. */
+function treatedAgain(which: Trace[]): void {
+  unsaved = true;
+  if (which.some((t) => t.visible) && !shown().length) setGroup(groupOf(which[0]));
+  update();
+}
+const nmrSteps = createNmrSteps($<HTMLDetailsElement>("nmr-steps"), { traces: inGroup, changed: treatedAgain, quick });
 
 /** Is this a way of drawing many spectra together, and not one by one? */
 const isStyle = (v: string): v is Style => STYLES.some(([s]) => s === v);
@@ -451,6 +472,7 @@ function told(i: number): Shown {
     infrared: !own && group === "infrared",
     converted: own ? undefined : (["absorption", "transmittance"] as const).find((k) => list.some((t) => t.kind !== k && drawnAs(t).kind === k)),
     flat: !own && (group === "infrared" || group === "xrd") && on("flat"),
+    nmr: !own && isNmr(group) ? { ...measure.nmrMarked(), ...(Number(val("tall")) > 1 && { cut: true }) } : undefined,
     stacked: stacked(),
   };
 }
@@ -549,6 +571,8 @@ function add(spectra: Spectrum[]): void {
   for (const s of spectra) traces.push({ ...s, ...(s.scan !== undefined && { scan: names.get(s.scan) }), id: nextId++, visible: !s.hidden });
   if (first || spectra.every((s) => groupOf(s) !== group)) setGroup(groupOf(spectra[0]));
   chooseScale();
+  // NMR spectra on top of one another can't be read
+  if (isNmr(group) && shown().length > 1 && traces.slice(from).some((t) => groupOf(t) === group)) input("stack").checked = true;
   // nobody wants to see a hundred lines on top of one another
   const scan = traces.slice(from).find((t) => t.scan !== undefined && t.visible && groupOf(t) === group);
   if (scan) measure.showMap(undefined, scan);
@@ -568,9 +592,15 @@ let asides: { file: string; about: About }[] = [];
 /** The first picture that came from the files being opened. Saved work says itself which ones it shows. */
 let newest: number | undefined;
 
-async function open(files: Iterable<File>): Promise<void> {
+async function open(given: Iterable<File>): Promise<void> {
+  // the files of an NMR experiment are only of use together
+  const all = [...given].map((file) => ({ path: file.webkitRelativePath || file.name, file, read: async () => new Uint8Array(await file.arrayBuffer()) }));
+  const { folders } = nmrFolders(all);
+  const inFolders = new Set(folders.flatMap((f) => f.files.map((q) => q.path)));
+  // what else lies in such a folder are notes and pictures of the same spectra
+  const files = all.filter((f) => !inFolders.has(f.path) && !(folders.length && f.path.includes("/") && !/\.(jdf|jdx|dx)$/i.test(f.path))).map((f) => f.file);
   // structures last, so that they find the figure that was opened with them
-  const list = [...files].sort((a, b) => Number(DRAWN.test(a.name)) - Number(DRAWN.test(b.name)));
+  const list = files.sort((a, b) => Number(DRAWN.test(a.name)) - Number(DRAWN.test(b.name)));
   const had = micrographs.count();
   const busyPanel = several() && group === IMAGE && had > 0 ? micrographs.current() : undefined;
   asides = [];
@@ -580,6 +610,18 @@ async function open(files: Iterable<File>): Promise<void> {
   const busy = document.createElement("p");
   busy.className = "small";
   messages().append(busy);
+  if (folders.length) {
+    busy.textContent = folders.length > 1 ? `Reading ${folders.length} NMR experiments\u2026` : "Reading\u2026";
+    const from = folders.length > 1 ? "these folders" : folders[0].path.split("/").slice(-2).join("/") || "The NMR files";
+    try {
+      const o = await openFolders(folders);
+      await take(o, from);
+      for (const w of ("left" in o && o.left) || []) problem(w);
+    } catch (e) {
+      problem(`${from.charAt(0).toUpperCase()}${from.slice(1)}: ${(e as Error).message}`);
+    }
+    update();
+  }
   for (const [i, f] of list.entries()) {
     busy.textContent = list.length > 1 ? `Reading ${i + 1} of ${list.length}\u2026` : "Reading\u2026";
     try {
@@ -627,7 +669,7 @@ async function take(o: Opened, from: string): Promise<void> {
   }
   if ("work" in o) {
     const stored = readWork(o.work);
-    const work: Work = { ...stored, pictures: await Promise.all(stored.pictures.map(unpackPicture)) };
+    const work: Work = { ...stored, traces: await Promise.all(stored.traces.map(unpackSpectrum)), pictures: await Promise.all(stored.pictures.map(unpackPicture)) };
     const before = anything() || structures.count() || chemistry.count() ? snapshot() : null;
     await restoreWork(work);
     workName = from;
@@ -739,8 +781,13 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
   const two = own ? own.right !== undefined : rights.includes(true);
   const left = <T>(all: T[]) => all.filter((_, i) => !rights[i]);
   const gone = goneNow();
+  const shifts = !own && isNmr(group);
+  // an NMR spectrum is a few peaks and a long empty axis, and the solvent is often taller than all of the sample
+  const own1D = shifts ? shown().filter(hasNmr) : [];
+  const window = !range && own1D.length ? own1D.map(windowOf).reduce(([a, b], [c, d]) => [Math.min(a, c), Math.max(b, d)]) : undefined;
+  const real = shifts ? points.map((p, i) => (hasNmr(list[i]) ? { x: p.x, y: without(list[i] as Trace & { nmr: NonNullable<Trace["nmr"]> }) } : p)) : points;
   /** What is left out doesn't count when a trace is scaled to its highest value. */
-  const seen = gone ? points.map((p) => ({ x: p.x, y: p.y.map((v, i) => (p.x[i] > gone[0] && p.x[i] < gone[1] ? NaN : v)) })) : points;
+  const seen = gone ? real.map((p) => ({ x: p.x, y: p.y.map((v, i) => (p.x[i] > gone[0] && p.x[i] < gone[1] ? NaN : v)) })) : real;
   const at = val("at") === "" ? undefined : Number(val("at"));
   const failed: string[] = [];
   /** The values worth showing of each infrared trace, scaled as the trace is. */
@@ -751,20 +798,39 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     if (by === null) failed.push(t.name);
     // a file that runs to 1 beside one that runs to 100
     const up = percent && normalise === "none" && (t.kind === "transmittance" || t.kind === "reflectance") && !isPercent(t) ? 0.01 : 1;
+    if (shifts) {
+      const [a, b] = range ?? window ?? [-Infinity, Infinity];
+      let [lo, hi] = [0, 0];
+      for (let k = 0; k < seen[i].x.length; k++) if (seen[i].x[k] >= a && seen[i].x[k] <= b) [lo, hi] = [Math.min(lo, seen[i].y[k] || 0), Math.max(hi, seen[i].y[k] || 0)];
+      within.push([lo, hi || 1].map((v) => v / (by ?? 1) / (Number(val("tall")) || 1)) as [number, number]);
+    }
     if (group === "infrared") within.push(trusted(t, view[0], view[1]).map((v) => v / ((by ?? 1) * up)) as [number, number]);
     // the first and the last spectrum of a scan say enough about those between them
     const mates = t.scan === undefined ? [] : list.filter((o) => o.scan === t.scan);
     const between = mates.length > 4 && t !== mates[0] && t !== mates[mates.length - 1];
     const { width, shape, hollow, shade, marks } = t.style ?? {};
-    return { label: t.name, ...look(shown()[i]), ...divide(points[i], (by ?? 1) * up), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...(between && { unnamed: true }), ...(rights[i] && { right: true }), width, shape, hollow, shade };
+    return { label: t.name, ...look(shown()[i]), ...divide(points[i], (by ?? 1) * up), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...(between && { unnamed: true }), ...(rights[i] && { right: true }), width: width ?? (shifts ? thinLine() : undefined), shape, hollow, shade };
   });
   const apart = stacked();
   if (apart) {
-    const step = (stackStep(series, range, within.length ? within : undefined) * Math.max(0, Number(val("spacing")) || 0)) / 100;
+    // lines of NMR spectra are so narrow that those of two spectra would cross, so each gets a height of its own
+    const need = shifts ? 1.12 * Math.max(...within.map(([, hi]) => hi)) : stackStep(series, range, within.length ? within : undefined);
+    const step = (need * Math.max(0, Number(val("spacing")) || 0)) / 100;
+    // the areas of a spectrum are written under it, which takes space from the one below
+    const under = new Set(shifts ? measure.spans(list.map((_, i) => ({ trace: shown()[i], points: series[i] }))).map((s) => s.of) : []);
+    under.delete(series.length - 1);
+    const share = Math.min(0.5, (under.size * 3.6 * letterPt()) / Math.max(1, (panelSize(layout(), wideNow).heightCm * 72) / 2.54 - 4 * letterPt()));
+    const more = under.size ? ((series.length * step * share) / (1 - share)) / under.size : 0;
+    let shift = 0;
+    for (let i = series.length - 1; i >= 0; i--) {
+      if (under.has(i)) shift += more;
+      series[i].shift = shift;
+      shift += step;
+    }
     series.forEach((s, i) => {
-      s.shift = (series.length - 1 - i) * step;
       s.y = s.y.map((v) => v + s.shift!);
-      if (within[i]) within[i] = [within[i][0] + s.shift, within[i][1] + s.shift];
+      if (shifts && i) s.lid = s.shift! + 1.02 * within[i][1];
+      if (within[i]) within[i] = [within[i][0] + s.shift!, within[i][1] + s.shift!];
     });
   }
   const yData = left(within).reduce<[number, number]>(([a, b], [lo, hi]) => [Math.min(a, lo), Math.max(b, hi)], [Infinity, -Infinity]);
@@ -789,26 +855,27 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     letter: beside() > 1 && host < 0 ? letterOn(placeOf(panels, active), l.letters) : undefined,
     fontPt: letterPt(),
     linePt: Number(input("line").value) || 1,
-    xLabel: val("xlabel") || own?.xLabel || (!own && unit === "other" && shared(list.map((t) => t.xTitle))) || X_LABEL[unit],
-    yLabel: val("ylabel") || own?.yLabel || titleOf(left(list)),
+    xLabel: val("xlabel") || own?.xLabel || (shifts && `${nucleusText(group.slice(4))} chemical shift (ppm)`) || (!own && unit === "other" && shared(list.map((t) => t.xTitle))) || X_LABEL[unit],
+    yLabel: val("ylabel") || own?.yLabel || (shifts ? "" : titleOf(left(list))),
     ...(two && { right: { label: val("rlabel") || own?.right || titleOf(list.filter((_, i) => rights[i])), range: heightOf("right"), tint: on("tint") } }),
     ...(around && ABOVE[above] && offersAbove().includes(above) && { above: { unit: above as "nm", label: ABOVE[above], wavelength: wave } }),
     gap: gone,
     xStep: step("xstep"),
     yStep: step("ystep"),
-    frame: select("frame").value as FrameStyle,
+    frame: (select("frame").value === "auto" ? (shifts ? "line" : "box") : select("frame").value) as FrameStyle,
     grid: input("grid").checked,
     notes: notes.drawn(),
     xUnit: unit,
     names: own?.names,
-    xRange: own?.names ? own.view : (range ?? own?.view),
-    // infrared and other wavenumber spectra run from high to low by convention
-    xReverse: unit === "cm-1",
+    xRange: own?.names ? own.view : (range ?? own?.view ?? window),
+    // infrared and other wavenumber spectra run from high to low by convention, and so do chemical shifts
+    xReverse: unit === "cm-1" || unit === "ppm",
+    ...(shifts && { spans: measure.spans(list.map((_, i) => ({ trace: shown()[i], points: series[i] }))) }),
     yLog: on("log"),
     yFit: apart || (group === "infrared" && light) || own?.high,
     yData: yData[0] < yData[1] ? yData : undefined,
     yLimits: light && group === "infrared" && normalise === "none" ? [0, yData[1] > (percent ? 115 : 1.15) ? Infinity : percent ? 100 : 1] : undefined,
-    yBare: apart,
+    yBare: apart || shifts,
     legend: val("legend") as LegendPlace,
     map: own?.map,
     scene: own?.scene,
@@ -909,7 +976,7 @@ function draw(): void {
   const messages: string[] = [];
   if (!own && group === "infrared" && val("as") === "recorded" && showAs() !== "recorded") messages.push("Shown as absorbance, because these files weren't all saved in the same units.");
   const left = geometry?.omitted ?? [];
-  const band = group === "keV" || group === "xrd" ? "peak" : "band";
+  const band = group === "keV" || group === "xrd" || isNmr(group) ? "peak" : "band";
   if (left.length) messages.push(`There was no space to name ${left.length === 1 ? (band === "peak" ? left[0] : `the band at ${left[0]}`) : `${left.length} of the weaker ${band}s`}. Make the figure wider, zoom in, or tick fewer ${group === "keV" ? "elements" : `${band}s`}.`);
   if (!own && group === "xrd" && unit === "2theta") {
     const wave = waveNow();
@@ -940,7 +1007,7 @@ function draw(): void {
   });
   input("rlabel").placeholder = options.right?.label ?? "";
   input("xlabel").placeholder = input("xlabel").value ? X_LABEL[unit] : options.xLabel;
-  input("ylabel").placeholder = input("ylabel").value ? yLabel(kinds, normalise) : options.yLabel;
+  input("ylabel").placeholder = !own && isNmr(group) ? "none" : input("ylabel").value ? yLabel(kinds, normalise) : options.yLabel;
   writeup.render();
 }
 
@@ -974,6 +1041,7 @@ function update(): void {
   controls();
   notes.list();
   prepare.render();
+  nmrSteps.render();
   measure.render();
   bars.render();
   micrographs.render(group === IMAGE);
@@ -1108,8 +1176,8 @@ function list(): void {
 
       const more = document.createElement("div");
       more.className = "more";
-      const kind = t.cells ? el("span", {}, `${t.cells.filter((c) => c.values.length).length} values`) : choice(Object.entries(KIND_NAME), t.kind, `What ${t.name} measures`, (v) => {
-        t.kind = v as Kind;
+      const kind = t.cells ? el("span", {}, `${t.cells.filter((c) => c.values.length).length} values`) : t.nmr && !t.xUnitGuessed ? el("span", { className: "small" }, rich(nmrInShort(t))) : choice(Object.entries(KIND_NAME), t.kind, `What ${t.name} measures`, (v) => {
+        asKind(t, v as Kind);
         if (!inGroup().length) setGroup(groupOf(t));
         chooseScale();
         update();
@@ -1117,6 +1185,7 @@ function list(): void {
       more.append(kind);
       if (t.xUnitGuessed) {
         const u = choice(Object.entries(UNIT_NAME), t.xUnit, `Horizontal unit of ${t.name}`, (v) => {
+          if ((v === "ppm") !== (t.kind === "nmr")) asKind(t, v === "ppm" ? "nmr" : "other");
           t.xUnit = v as XUnit;
           setGroup(groupOf(t));
           chooseScale();
@@ -1160,6 +1229,18 @@ function list(): void {
   );
 }
 
+/** Say what a trace measures. A list of shifts and heights becomes an NMR spectrum, or stops being one. */
+function asKind(t: Trace, kind: Kind): void {
+  if (kind === "nmr" && !t.nmr && t.x.length > 15) {
+    // whatever was done to it before is part of it now
+    [t.raw, t.prep] = [undefined, undefined];
+    t.nmr = asNmr(t.x, t.y);
+    [t.x, t.xUnit, t.xUnitGuessed] = [t.nmr.made!.x, "ppm", true];
+  } else if (kind !== "nmr" && t.kind === "nmr") [t.nmr, t.xUnit, t.xUnitGuessed] = [undefined, "other", true];
+  else if (kind === "nmr" && !t.nmr) return;
+  t.kind = kind;
+}
+
 /** The rows of the kind at hand in the list. A scan is one. */
 function rowsNow(): Trace[][] {
   const rows: Trace[][] = [];
@@ -1172,7 +1253,7 @@ function rowsNow(): Trace[][] {
 }
 
 const lookHost = (rows: Trace[][]) => ({
-  width: () => input("line").value,
+  width: () => String((group.startsWith("nmr") && thinLine()) || input("line").value),
   redraw() {
     unsaved = true;
     draw();
@@ -1224,7 +1305,7 @@ function xraysOf(t: Trace): (Node | string)[] {
 function tabs(): void {
   const groups = [...new Set(traces.map(groupOf)), ...(micrographs.count() ? [IMAGE] : [])];
   $("tabs").hidden = groups.length < 2;
-  segments($("tabs"), groups.map((g) => [g, GROUP_NAME[g]]), group, (g) => {
+  segments($("tabs"), groups.map((g) => [g, groupName(g)]), group, (g) => {
     setGroup(g);
     chooseScale();
     update();
@@ -1253,7 +1334,10 @@ function controls(): void {
   $("l-colors").hidden = group === IMAGE || flat;
   $("l-stack").hidden = own !== null || shown().length < 2 || input("log").checked;
   $("l-spacing").hidden = !stacked();
-  $("l-log").hidden = group === "infrared" || flat;
+  const shifts = isNmr(group);
+  $("l-log").hidden = group === "infrared" || flat || shifts;
+  $("l-tall").hidden = !shifts || own !== null;
+  if (shifts) input("log").checked = false;
   if (units.length) {
     $("unit").replaceChildren(
       ...units.map((u) =>
@@ -1740,7 +1824,10 @@ function readout(p: number, clientY?: number): void {
     const q = convertX(x, unit, "q", waveNow());
     const d = `d = ${((2 * Math.PI) / q).toFixed(3)} \u00c5`;
     head.textContent = unit === "q" ? `q = ${x.toFixed(3)} \u00c5\u207b\u00b9 (${d})` : `2\u03b8 = ${x.toFixed(2)}\u00b0 (${d})`;
-  } else head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) || unit === "other" ? Number(x.toPrecision(4)) : x.toFixed(1)} ${unit === "other" ? "" : unit === "raman" ? "cm\u207b\u00b9" : UNIT_NAME[unit]}${other}`;
+  } else head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) || unit === "other" ? Number(x.toPrecision(4)) : unit === "ppm" ? x.toFixed(group === "nmr 1H" ? 3 : 2) : x.toFixed(1)} ${unit === "other" ? "" : unit === "raman" ? "cm\u207b\u00b9" : UNIT_NAME[unit]}${other}`;
+  // the distance between two lines is a coupling constant
+  const mhz = unit === "ppm" ? shown().find((t) => t.nmr?.mhz)?.nmr!.mhz : undefined;
+  if (mhz && dragFrom !== null) head.textContent += `, ${(Math.abs(x - g.toX(dragFrom)) * mhz).toFixed(1)} Hz wide`;
   const rows = drawn.slice(0, 12).flatMap((s) => {
     // between two points there is nothing to read, so take the one under the pointer
     const near = s.marks === "points" ? s.x.reduce((best, q, i) => (Math.abs(g.px(q) - p) < Math.abs(g.px(s.x[best]) - p) ? i : best), 0) : -1;
@@ -1892,6 +1979,12 @@ paper.addEventListener("dblclick", () => {
   setHeight("left", undefined);
   setHeight("right", undefined);
   if (group === BARS) return draw();
+  if (!own && isNmr(group)) {
+    // first the part with peaks in it, and then all that was recorded
+    if (!range && input("tall").value === "1") range = shown().reduce<[number, number] | undefined>((r, t) => [Math.min(r?.[0] ?? Infinity, t.x[0]), Math.max(r?.[1] ?? -Infinity, t.x[t.x.length - 1])], undefined);
+    else [range, input("tall").value] = [undefined, "1"];
+    return draw();
+  }
   range = own?.view && !range && !own.series[0].marks ? [own.series[0].x[0], own.series[0].x[own.series[0].x.length - 1]] : undefined;
   draw();
 });
@@ -1996,7 +2089,8 @@ saving("csv", () => {
 async function saveWork(): Promise<void> {
   const now = snapshot();
   const pictures = await Promise.all(now.pictures.map(packPicture));
-  download(new Blob([writeWork({ ...now, pictures }, version)], { type: "application/json" }), workName);
+  const packed = await Promise.all(now.traces.map(packSpectrum));
+  download(new Blob([writeWork({ ...now, traces: packed, pictures }, version)], { type: "application/json" }), workName);
 }
 saving("work", saveWork);
 saving("copy", async () => {
@@ -2146,7 +2240,7 @@ addEventListener("keydown", (e) => {
 
 for (const type of ["input", "change"]) {
   $("page-figure").addEventListener(type, (e) => {
-    if ((e.target as HTMLElement).id !== "file") unsaved = true;
+    if (!["file", "folder"].includes((e.target as HTMLElement).id)) unsaved = true;
   });
 }
 addEventListener("beforeunload", (e) => {
@@ -2266,6 +2360,8 @@ function style(): [font: string, line: string] {
 }
 /** The sizes that were last set for the user. */
 let styled = "";
+/** The lines of an NMR spectrum are so close together that it needs a thinner one, unless the user chose a width. */
+const thinLine = (): number | undefined => (styled.endsWith(`,${input("line").value}`) ? 0.6 * Number(input("line").value) : undefined);
 /** The panels are wider or narrower now. Text and lines change with them, unless the user chose their own. */
 function restyle(): void {
   if ([input("font").value, input("line").value].join() === styled) size();
@@ -2352,8 +2448,24 @@ picker.addEventListener("change", async () => {
   picker.value = "";
   await open(files);
 });
+const folderPicker = input("folder");
+$("add-folder").addEventListener("click", () => folderPicker.click());
+folderPicker.addEventListener("change", async () => {
+  const files = [...folderPicker.files!];
+  folderPicker.value = "";
+  await open(files);
+});
+for (const [id, by] of [["taller", 1.5], ["shorter", 1 / 1.5]] as const) {
+  $(id).addEventListener("click", () => {
+    const now = (Number(input("tall").value) || 1) * by;
+    // back where it began, without a rest from the division
+    input("tall").value = Math.abs(now - 1) < 1e-6 ? "1" : tidyNumber(Math.min(1e6, Math.max(0.01, now)));
+    unsaved = true;
+    draw();
+  });
+}
 $("example").addEventListener("click", () => {
-  add([...example(), ...exampleDecay(), ...exampleInfrared(), ...exampleXrd(), ...exampleXrays()]);
+  add([...example(), ...exampleDecay(), ...exampleInfrared(), ...exampleNmr(), ...exampleXrd(), ...exampleXrays()]);
   micrographs.add(exampleMicrographs());
   input("strip").checked = true;
   update();
@@ -2413,7 +2525,7 @@ addEventListener("drop", (e) => {
   e.preventDefault();
   depth = 0;
   $("drop").hidden = true;
-  if (e.dataTransfer?.files.length) void open(e.dataTransfer.files);
+  if (e.dataTransfer?.files.length) void filesIn(e.dataTransfer).then(open);
 });
 
 $("to-chemistry").addEventListener("click", () => turn("chemistry"));

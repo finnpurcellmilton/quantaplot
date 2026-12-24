@@ -1,10 +1,11 @@
 import type { Cell, GivenError } from "./bars";
+import type { Nmr } from "./nmr";
 
 /** What a trace measures. It decides the axis label and whether intensities are rescaled in energy. */
-export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "xrd" | "other";
+export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "xrd" | "nmr" | "other";
 
 /** Units an x axis can be stored or shown in. Values that belong to names, for a bar chart, are counted from 1. */
-export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "keV" | "2theta" | "q" | "name" | "other";
+export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "keV" | "2theta" | "q" | "ppm" | "name" | "other";
 
 /** The X-rays that a diffraction pattern was made with. Wavelengths are in ångström. */
 export interface Radiation {
@@ -39,6 +40,8 @@ export interface Spectrum {
   given?: GivenError;
   /** For a diffraction pattern. */
   radiation?: Radiation;
+  /** For an NMR spectrum: the signal behind it, and how that was treated. */
+  nmr?: Nmr;
   /** For a pattern that was worked out and not measured: from what, as part of a sentence. */
   calculated?: string;
   /** The wavelength in nm at which the other half of the spectrometer stood: that of excitation for an emission spectrum, and of emission for an excitation spectrum. */
@@ -64,8 +67,13 @@ export interface Recorded {
   /** Of a fluorescence spectrometer, as in "5 nm". */
   slits?: string;
   response?: string;
-  /** How many scans an infrared spectrum is the average of. */
+  /** How many scans an infrared or NMR spectrum is the average of. */
   scans?: number;
+  /** The program of pulses behind an NMR spectrum, as in "zg30". */
+  pulses?: string;
+  /** The time between a scan and the pulse of the next one, besides that of recording, as in "1 s". */
+  wait?: string;
+  temperature?: string;
   resolution?: string;
   /** What an electron microscope was set to, for an EDX spectrum. */
   voltage?: string;

@@ -1,4 +1,7 @@
 import { list } from "./labels";
+import { nucleusText } from "./nmr";
+import { referenced } from "./nmrsignals";
+import { SOLVENT } from "./shifts";
 import { hostsOf } from "./panels";
 import { partsOf, type Plate } from "./plate";
 import { radiationOf, radiationText } from "./powder";
@@ -14,7 +17,7 @@ import type { Sentence, Written } from "./working";
  * Anything else is left as a gap in square brackets for the author to fill in.
  */
 
-type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded" | "radiation" | "calculated" | "fixed"> & Pick<Preparable, "prep" | "averaged">;
+type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded" | "radiation" | "calculated" | "fixed" | "nmr"> & Pick<Preparable, "prep" | "averaged">;
 
 /** What the figure, or one panel of it, shows and how it was treated. */
 export interface Shown {
@@ -40,6 +43,8 @@ export interface Shown {
   xrays?: boolean;
   /** Diffraction patterns: the crystals whose lines are under the plot, and what angles are given for, in Å. */
   powder?: { references: { name: string; source: string }[]; wavelength: number };
+  /** NMR spectra: whether areas are written under them, and shifts over their peaks. */
+  nmr?: { areas: boolean; shifts: boolean; /** Peaks go out of the figure, because the others were made taller. */ cut?: boolean };
   /** An infrared figure, and what was done to it. */
   infrared?: boolean;
   /** What some traces were converted to for the figure. */
@@ -98,9 +103,10 @@ const KIND: Record<Kind, string> = {
   irf: "instrument response",
   edx: "energy-dispersive X-ray (EDX)",
   xrd: "X-ray diffraction",
+  nmr: "NMR",
   other: "",
 };
-const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms", "2theta": "\u00b0", q: "\u00c5^{\u22121}" };
+const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms", "2theta": "\u00b0", q: "\u00c5^{\u22121}", ppm: "ppm" };
 
 /** The caption of a figure, or of its panels one after another. */
 export function caption(shown: Shown | Shown[]): string {
@@ -121,7 +127,9 @@ export function caption(shown: Shown | Shown[]): string {
 
 const decimals = (v: number) => String(Number(v.toPrecision(4))).replace("-", "\u2212");
 /** "from 400 to 450 nm" */
-const fromTo = ([a, b]: [number, number], unit: XUnit) => `from ${decimals(unit === "cm-1" ? b : a)} to ${decimals(unit === "cm-1" ? a : b)}${UNIT[unit] ? `${unit === "2theta" ? "" : " "}${UNIT[unit]}` : ""}`;
+/** Axes that run from high to low are read that way. */
+const falls = (unit: XUnit) => unit === "cm-1" || unit === "ppm";
+const fromTo = ([a, b]: [number, number], unit: XUnit) => `from ${decimals(falls(unit) ? b : a)} to ${decimals(falls(unit) ? a : b)}${UNIT[unit] ? `${unit === "2theta" ? "" : " "}${UNIT[unit]}` : ""}`;
 
 /** An inset often shows a part of the plot around it, and then only the part has to be said. */
 function insetIn(around: Shown, s: Shown): string[] {
@@ -149,6 +157,7 @@ function describe(s: Shown): string[] {
   const out: string[] = [];
   const has = (k: Kind) => s.traces.some((t) => t.kind === k);
   if (s.own) out.push(s.own.replaceAll(`${GAPS.sample} in ${GAPS.medium}`, of));
+  else if (s.nmr && s.traces.length) out.push(...shifted(s, simulated));
   else {
     const kinds = s.infrared ? ["infrared"] : unique(s.traces.filter((t) => t.kind !== "irf").map((t) => (t.xUnit === "raman" ? "Raman" : KIND[t.kind])));
     const many = s.traces.filter((t) => t.kind !== "irf").length > 1;
@@ -173,7 +182,7 @@ function describe(s: Shown): string[] {
   }
   if (!simulated && !s.together && (has("emission") || has("decay"))) out.push(`${has("emission") ? "Emission was excited" : "Excitation was"} at ${wavelengthOf(s.traces.filter((t) => t.kind === (has("emission") ? "emission" : "decay")), GAPS.excitation)} nm.`);
   if (s.powder?.references.length) out.push(`The bars below mark the lines of ${list(s.powder.references.map((r) => `${r.name} (${r.source})`))}.`);
-  if (s.labelled && !s.own) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
+  if (s.labelled && !s.own && !s.nmr) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
   if (s.strip) out.push(`The coloured bar shows the ${s.unit === "nm" ? "wavelengths" : "energies"} of visible light.`);
   for (const [n, what] of [[s.shaded, "shaded part"], [s.boxes, "box"], [s.circles, "circle"], [s.arrows, "arrow"]] as const) {
     if (n) out.push(n > 1 ? `The ${what}${what === "box" ? "es" : "s"} mark [what they mark].` : `The ${what} marks [what it marks].`);
@@ -182,6 +191,81 @@ function describe(s: Shown): string[] {
     const names = s.structures.map((n) => n || "[name of the structure]");
     out.push(names.length === 1 ? `The structure is ${names[0]}.` : `The structures are ${list(names)}.`);
   }
+  return out;
+}
+
+/** The caption of NMR spectra. */
+function shifted(s: Shown, simulated: boolean): string[] {
+  const known = s.traces.flatMap((t) => t.nmr ?? []);
+  const many = s.traces.length > 1;
+  const nuclei = unique(known.map((n) => nucleusText(n.nucleus)));
+  const solvents = unique(known.map((n) => solventText(n.solvent)));
+  const fields = unique(known.filter((n) => n.mhz > 0).map((n) => Math.round(n.mhz)));
+  const out = [`${list(nuclei)} NMR spectr${many ? "a" : "um"} of ${simulated ? unique(s.traces.map((t) => t.name.replace(/ \(simulated\)$/, ""))).map(lowered).join(" and ") : GAPS.sample} in ${list(solvents)}${fields.length ? ` (${fields.join(" and ")} MHz${simulated ? ", simulated" : ""})` : ""}.`];
+  if (s.normalise === "max") out.push(`${many ? "Each spectrum is" : "The spectrum is"} scaled to its tallest peak in the range shown, not counting that of the solvent.`);
+  else if (s.normalise === "area") out.push(`${many ? "Each spectrum is" : "The spectrum is"} divided by its area in the range shown.`);
+  if (s.stacked) out.push("The spectra are moved apart for clarity.");
+  if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
+  if (s.nmr!.cut) out.push("The tallest peaks are cut off.");
+  if (s.nmr!.areas) out.push(`The numbers under the signals are their areas, in numbers of ${unique(known.map((n) => n.nucleus.replace(/^\d+/, ""))).join(" and ")}.`);
+  if (s.nmr!.shifts) out.push("The numbers over the peaks are chemical shifts in ppm.");
+  return out;
+}
+const lowered = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+const solventText = (s: string | undefined): string => (s ? (SOLVENT[s]?.text ?? s) : GAPS.medium);
+
+/** How NMR spectra were recorded: one sentence for each nucleus and instrument. */
+function resonance(traces: Trace[]): Sentence[] {
+  const out: Sentence[] = [];
+  const key = (t: Trace) => `${t.nmr!.nucleus} ${t.recorded?.instrument} ${Math.round(t.nmr!.mhz)}`;
+  for (const k of unique(traces.map(key))) {
+    const mine = traces.filter((t) => key(t) === k);
+    const r = mine.map((t): Recorded => t.recorded ?? {});
+    const { nucleus, mhz } = mine[0].nmr!;
+    const name = r[0].instrument;
+    const scans = unique(r.flatMap((q) => q.scans ?? []));
+    const settings = [
+      scans.length > 0 && `${scans.join(" or ")} scans`,
+      either(r.map((q) => q.pulses)) && `the pulse program ${either(r.map((q) => q.pulses))}`,
+      either(r.map((q) => q.wait)) && `${either(r.map((q) => q.wait))} between scans`,
+    ].filter(Boolean) as string[];
+    out.push({ text: `${nucleusText(nucleus)} NMR spectra were recorded at ${mhz > 0 ? Math.round(mhz) : "[frequency]"} MHz and ${either(r.map((q) => q.temperature)) || "[temperature]"} on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${name.includes("[") ? "" : " spectrometer"}` : "[instrument]"} in ${unique(mine.map((t) => solventText(t.nmr!.solvent))).join(" or ")}${settings.length ? `, with ${list(settings)}` : ""}.` });
+  }
+  return out;
+}
+
+/** What was done to recorded signals to make spectra of them, and how the shifts were set. */
+function resolved(traces: Trace[]): Sentence[] {
+  const mine = traces.flatMap((t) => (t.nmr ? [{ name: t.name, n: t.nmr }] : []));
+  if (!mine.length) return [];
+  const said = mine.map(({ n }) => {
+    const { how } = n;
+    const own = how.from === "signal" && n.fid;
+    const steps = [
+      own && how.broaden > 0 && `multiplied by an exponential that broadens lines by ${how.broaden} Hz`,
+      own && `Fourier transformed${how.fill ? " after zeros were added to it" : ""}`,
+      (own || how.phase) && "corrected for its phase",
+      how.flat && "freed of a smooth baseline (a polynomial through the parts without signals)",
+    ].filter(Boolean) as string[];
+    return steps.length ? `The ${own ? "recorded signal" : "spectrum"} was ${list(steps)}.` : "";
+  });
+  const out: Sentence[] = [];
+  for (const text of unique(said).filter(Boolean)) {
+    const of = mine.filter((_, i) => said[i] === text);
+    out.push({ text: of.length === mine.length ? (mine.length > 1 ? text.replace(/^The (recorded signal|spectrum) was/, (_, w: string) => `Each ${w} was`) : text) : `For ${list(unique(of.map((q) => `${q.name} (${nucleusText(q.n.nucleus)})`)))}, ${lowered(text)}` });
+  }
+  const refs = mine.map(({ n }) => referenced(n));
+  const kinds = unique(refs.map((s) => s.text));
+  if (kinds.length === 1) return [...out, refs[0]];
+  // spectra that were set by different peaks: for each, which ones
+  const each = kinds.map((text) => {
+    const own = mine.filter((_, i) => refs[i].text === text);
+    const nuclei = unique(own.map((q) => q.n.nucleus));
+    const all = nuclei.every((k) => mine.every((q) => q.n.nucleus !== k || own.includes(q)));
+    const which = all ? `${list(nuclei.map(nucleusText))} NMR spectra` : list(unique(own.map((q) => `${q.name} (${nucleusText(q.n.nucleus)})`)));
+    return `${text.replace(/^.*? relative to (.*)\.$/, "relative to $1")} for ${which}`;
+  });
+  out.push({ text: `Chemical shifts are given ${each.join("; ")}.`, cites: unique(refs.flatMap((s) => s.cites ?? [])) });
   return out;
 }
 
@@ -238,7 +322,7 @@ function recording(traces: Trace[]): Sentence[] {
   const out: Sentence[] = [];
   if (traces.some((t) => t.recorded?.simulated)) out.push({ text: `${traces.every((t) => t.recorded?.simulated) ? "The data are" : "Some of the data are"} simulated examples that come with Quantaplot.` });
   const all = traces.filter((t) => !t.recorded?.simulated);
-  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "name" && t.kind !== "edx" && t.kind !== "xrd");
+  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "name" && t.kind !== "edx" && t.kind !== "xrd" && !t.nmr);
   const runs: { what: string[]; name?: string; instrument: string; rest: string }[] = [];
   for (const g of GROUPS) {
     const mine = real.filter((t) => g.kinds.includes(t.kind));
@@ -277,6 +361,7 @@ function recording(traces: Trace[]): Sentence[] {
     out.push({ text: `Energy-dispersive X-ray (EDX) spectra were recorded on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument and detector]"} at ${volts.join(" or ")}.` });
   }
   out.push(...powders(all.filter((t) => t.kind === "xrd" && !t.calculated)));
+  out.push(...resonance(all.filter((t) => t.nmr)));
   if (real.length) out.push({ text: `Samples were measured in ${GAPS.medium} at [temperature], in cells with a path length of [path length].` });
   return [...out, ...infrared(all.filter(isInfrared))];
 }
@@ -302,7 +387,7 @@ function treated(s: Shown): Sentence[] {
     if (s.flat && s.powder) treatment.push({ text: "The smooth background under the peaks was subtracted from each pattern." });
     else if (s.flat) treatment.push({ text: `A baseline was subtracted from the absorbance of each spectrum: straight lines between its lowest points, as a rubber band stretched under it would lie.` });
     const each = s.traces.length > 1 ? "Each trace was" : "The trace was";
-    if (s.normalise === "max") treatment.push({ text: `${each} divided by its highest value in the range plotted.` });
+    if (s.normalise === "max") treatment.push({ text: `${each} divided by its highest value in the range plotted${s.nmr ? ", not counting the peak of the solvent" : ""}.` });
     else if (s.normalise === "area") treatment.push({ text: `${each} divided by its area in the range plotted.` });
     else if (s.normalise === "at" && s.at !== undefined) treatment.push({ text: `${each} divided by its value at ${s.at} ${UNIT[s.unit] ?? ""}`.trim() + "." });
   }
@@ -328,8 +413,9 @@ function treatments(shown: Shown[]): Sentence[] {
 /** `used` holds every trace behind the figure and the measurements, and `pictures` says how micrographs were taken. */
 export function methods(shown: Shown | Shown[], used: Trace[], measured: Written[], version: string, pictures: Sentence[] = []): Methods {
   const treatment = treatments([shown].flat());
+  const shifts = resolved(used);
   const how: Sentence[] = [];
-  for (const m of measured.flatMap((w) => w.method)) if (!how.some((h) => h.text === m.text)) how.push(m);
+  for (const m of measured.flatMap((w) => w.method)) if (![...how, ...shifts].some((h) => h.text === m.text)) how.push(m);
 
   const sources: Source[] = [];
   const write = (sentences: Sentence[]) =>
@@ -345,7 +431,7 @@ export function methods(shown: Shown | Shown[], used: Trace[], measured: Written
   const program: Sentence = { text: `${measured.length ? "Figures were drawn and values measured" : "Figures were drawn"} with Quantaplot ${version} (https://finnpurcellmilton.github.io/quantaplot/).` };
   return {
     results: measured.map((w) => w.result),
-    methods: [recording(used), pictures, [...preparation(used), ...treatment, ...how, program]].filter((p) => p.length).map(write),
+    methods: [recording(used), pictures, [...preparation(used), ...shifts, ...treatment, ...how, program]].filter((p) => p.length).map(write),
     sources,
   };
 }

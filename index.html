@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Quantaplot: spectra, micrographs and chemical equations for papers</title>
-    <meta name="description" content="Drop in absorption, emission, infrared, CD, X-ray diffraction or decay files, or electron micrographs. Measure peaks, band gaps, quantum yields, crystallite and particle sizes and lattice spacings, and take the figure, caption and methods text to Word. Write chemical equations and draw reaction schemes. Runs in your browser; your files stay on your computer." />
+    <meta name="description" content="Drop in absorption, emission, infrared, CD, NMR, X-ray diffraction or decay files, or electron micrographs. Measure peaks, band gaps, quantum yields, crystallite and particle sizes and lattice spacings, and take the figure, caption and methods text to Word. Write chemical equations and draw reaction schemes. Runs in your browser; your files stay on your computer." />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
@@ -21,9 +21,11 @@
         <h2 id="h-traces">Traces</h2>
         <div class="row">
           <button type="button" id="add" class="primary">Open files</button>
+          <button type="button" id="add-folder" class="quiet" title="NMR spectrometers write a folder for each experiment">Open a folder</button>
           <button type="button" id="clear" class="quiet" hidden>Remove all</button>
           <button type="button" id="add-bars" class="quiet" title="Type or paste numbers that belong to names, such as samples" hidden>+ Bar chart</button>
           <input type="file" id="file" multiple hidden />
+          <input type="file" id="folder" webkitdirectory hidden />
         </div>
         <ul id="list" class="items"></ul>
         <h2 id="h-pictures" hidden>Micrographs</h2>
@@ -54,6 +56,7 @@
         <div id="empty">
           <h2>Drop spectra or micrographs here</h2>
           <p>Absorption, emission, infrared, CD, Raman, EDX or decays. Cary, JASCO, PerkinElmer, Shimadzu, Bruker, Thermo and Renishaw files, Origin projects, Excel workbooks, JCAMP-DX, or any text with columns of numbers. You can also copy cells in a spreadsheet and paste them here.</p>
+          <p>NMR: drop the whole folder of a Bruker, Varian or Agilent experiment, or a JEOL (.jdf) or JCAMP-DX file.</p>
           <p>X-ray diffraction patterns from Bruker (.raw, .uxd, .brml), PANalytical (.xrdml) and Rigaku (.ras), and crystal structures (.cif).</p>
           <p>TEM and SEM pictures from Gatan (.dm3, .dm4), TIA (.ser), MRC or TIFF files, with their scale.</p>
           <div class="row">
@@ -74,6 +77,7 @@
         </div>
         <p id="hint" hidden>Drag across the figure to zoom. Double-click to see everything.</p>
         <p id="note" role="status" aria-live="polite" hidden></p>
+        <details id="nmr-steps" class="card" hidden><summary>From signal to spectrum</summary></details>
         <details id="prepare" class="card" hidden><summary>Prepare the data</summary></details>
         <details id="cells" class="card" open hidden><summary>The numbers</summary></details>
         <section id="measure" class="measure" aria-label="Measure" hidden></section>
@@ -132,6 +136,11 @@
           <div class="pair" id="l-right">
             <label>Right, from <input type="number" id="r0" step="any" /></label>
             <label>To <input type="number" id="r1" step="any" /></label>
+          </div>
+          <div class="row" id="l-tall" hidden>
+            <button type="button" id="taller">Taller peaks</button>
+            <button type="button" id="shorter">Shorter peaks</button>
+            <input type="hidden" id="tall" value="1" />
           </div>
           <button type="button" id="two-axes" hidden>Give them an axis each</button>
         </fieldset>
@@ -238,6 +247,7 @@
             <option value="br">Bottom right</option>
             <option value="bl">Bottom left</option>
             <option value="out">Outside, on the right</option>
+            <option value="along">On the traces, once they are moved apart</option>
             <option value="none">None</option>
           </select>
         </label>
@@ -272,9 +282,11 @@
         </details>
         <label id="l-frame">Frame
           <select id="frame">
+            <option value="auto">To suit the data</option>
             <option value="box">Closed, marks outside</option>
             <option value="inside">Closed, marks inside</option>
             <option value="axes">Only the axes</option>
+            <option value="line">Only the horizontal axis</option>
           </select>
         </label>
         <label class="check"><input type="checkbox" id="grid" /> Grid lines</label>

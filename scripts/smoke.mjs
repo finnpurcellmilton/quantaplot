@@ -1,13 +1,14 @@
 // Drives the built page in a real browser: node scripts/smoke.mjs [folder of spectra] [folder for pictures]
 // Set LANES to run only some parts, such as LANES=panels,saving. Another PORT lets two runs go side by side.
 // Needs `npm run build` first and an installed Chrome (or set CHROME to a Chromium-based browser).
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { availableParallelism } from "node:os";
-import { join, resolve } from "node:path";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { availableParallelism, tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
 import { cdx, noise, opj, xlsx } from "../tests/make.ts";
 import { balls, dm, dmPicture, png, rows, serSpectra, tiff } from "../tests/make-micrographs.ts";
+import { bruker } from "../tests/make-nmr.ts";
 
 const [folder, pictures = "samples"] = process.argv.slice(2);
 mkdirSync(pictures, { recursive: true });
@@ -798,9 +799,10 @@ async function panels() {
   const settled = () => page.evaluate(() => new Promise((r) => setTimeout(r, 150)));
   const picture = () => page.locator("#figure").innerHTML();
   await page.click("#example");
-  // the micrographs and X-rays have checks of their own
+  // the micrographs, X-rays and NMR spectra have checks of their own
   for (const kind of ["edx", "xrd", "xrd"]) await page.locator("#list li", { has: page.locator(`option:checked[value="${kind}"]`) }).first().locator(".remove").click();
   for (let n = 2; n; n--) await page.locator("#pictures .remove").first().click();
+  for (let n = 2; n; n--) await page.locator('#list [aria-label^="Remove Ethyl 4-aminobenzoate"]').first().click();
   await press(page)("Peaks");
   await page.locator("#answer input[type=checkbox]").first().check();
   await settled();
@@ -2009,8 +2011,189 @@ async function printing() {
   check("and so does an equation", equation.title === "equation" && equation.sizes.length === 1 && equation.sizes[0][1] < 1 && equation.fonts > 0, JSON.stringify(equation));
 }
 
+/** NMR spectra: folders of a spectrometer, the steps from the signal, signals, areas and amounts. */
+async function nmr() {
+  const page = await open();
+  const press = (name) => page.click(`#tools button:text-is("${name}")`);
+  // undo takes a step for what is done within a third of a second
+  const settled = (ms = 450) => page.waitForTimeout(ms);
+  const kind = (name) => page.click(`#tabs button:has-text("${name}")`);
+  const words = () => page.locator("#nmr-text").innerText();
+  const texts = () => page.evaluate(() => [...document.querySelectorAll("#figure svg text")].map((t) => t.textContent));
+  const box = (what, at) => page.getByLabel(`${what} the signal at ${at} ppm`);
+  const caption = async () => {
+    await page.evaluate(() => (document.querySelector("#writeup").open = true));
+    await settled(100);
+    return page.locator("#writeup .text").first().innerText();
+  };
+
+  await page.click("#example");
+  await kind("1H NMR");
+  const at = await page.evaluate(() => [...document.querySelectorAll("#figure svg text")].filter((t) => /^[0-8]$/.test(t.textContent)).map((t) => [Number(t.textContent), t.getBoundingClientRect().x]).sort((a, b) => a[0] - b[0]));
+  check("shifts run from the right to the left", at.length > 3 && at.every((p, i) => !i || p[1] < at[i - 1][1]), JSON.stringify(at));
+  await press("Signals");
+  const ester = "7.86 (d, J = 8.7 Hz, 2H), 6.63 (d, J = 8.7 Hz, 2H), 4.31 (q, J = 7.1 Hz, 2H), 4.04 (br s, 2H), 1.36 (t, J = 7.1 Hz, 3H).";
+  check("the signals are written as for a paper", (await words()).endsWith(ester), await words());
+  check("their areas are under the spectrum", (await page.locator("#figure .areas text").count()) === 5);
+  check("the caption says so", (await caption()).includes("areas, in numbers of H"), await caption());
+  await page.screenshot({ path: join(pictures, "nmr.png"), fullPage: true });
+  await box("Number of H of", "1.360").fill("6");
+  await page.keyboard.press("Tab");
+  await settled();
+  check("one number of nuclei decides the others", (await words()).includes("7.86 (d, J = 8.7 Hz, 4H)") && (await page.locator("#measure").innerText()).includes("follow from the signal whose number you typed"), await words());
+  check("the next box has the cursor", await page.evaluate(() => document.activeElement?.dataset.key?.startsWith("note 1.3")));
+  await page.keyboard.type("CH3");
+  await page.keyboard.press("Tab");
+  await settled();
+  check("an assignment is in the text and on the figure", (await words()).includes("6H, CH3)") && (await texts()).includes("CH3"), await words());
+  await box("Pattern of", "4.310").fill("m");
+  await page.keyboard.press("Tab");
+  await settled();
+  check("a pattern can be typed", /4\.3\d\u20134\.2\d \(m, 4H\)/.test(await words()), await words());
+  await box("Count", "4.040").uncheck();
+  await settled();
+  check("a signal can be left out", !(await words()).includes("4.04") && (await page.locator("#figure .areas text").count()) === 4);
+  await page.click("#undo");
+  await settled();
+  check("and undo brings it back", (await words()).includes("4.04"));
+  await page.click("#find-signals");
+  await settled();
+  check("the program can find them all again", (await words()).endsWith(ester), await words());
+  await page.selectOption("select[aria-label='What to show on the figure']", "curves");
+  await settled();
+  check("lines can rise with the areas", (await page.locator("#figure .areas path").count()) > 5);
+  await page.selectOption("select[aria-label='What dragging does']", "mark");
+  const across = async (from, to) => {
+    await page.evaluate(() => scrollTo(0, 0));
+    const all = await page.evaluate(() => [...document.querySelectorAll("#figure svg text")].filter((t) => /^[08]$/.test(t.textContent)).map((t) => { const b = t.getBoundingClientRect(); return [Number(t.textContent), b.x + b.width / 2]; }));
+    const [low, high] = [0, 8].map((v) => all.find((q) => q[0] === v)[1]);
+    const x = (ppm) => low + ((high - low) * ppm) / 8;
+    const b = await page.locator("#paper").boundingBox();
+    await page.mouse.move(x(from), b.y + b.height * 0.4);
+    await page.mouse.down();
+    await page.mouse.move(x((from + to) / 2), b.y + b.height * 0.4);
+    await page.mouse.move(x(to), b.y + b.height * 0.4);
+    await page.mouse.up();
+    await settled();
+  };
+  await across(7.4, 7.1);
+  check("dragging marks a signal", (await words()).includes("7.26 (s"), await words());
+  await page.selectOption("select[aria-label='What dragging does']", "zoom");
+  await across(4.6, 3.8);
+  const range = [Number(await page.inputValue("#x0")), Number(await page.inputValue("#x1"))].sort((a, b) => a - b);
+  check("or zooms", Math.abs(range[0] - 3.8) < 0.05 && Math.abs(range[1] - 4.6) < 0.05, range.join(" to "));
+  await page.locator("#paper").dblclick();
+  await settled();
+
+  await press("NMR peaks");
+  await page.getByLabel("Name every peak on the figure").check();
+  await settled();
+  check("peaks have their shifts on the figure", (await texts()).filter((t) => /^\d\.\d\d$/.test(t)).length > 8 && (await caption()).includes("chemical shifts in ppm"));
+  await page.screenshot({ path: join(pictures, "nmr-peaks.png"), fullPage: true });
+  await press("Amounts");
+  await page.selectOption("select[aria-label='Internal standard']", "Maleic acid");
+  check("a standard brings its numbers along", (await page.getByLabel("Number of H in a molecule of the standard").inputValue()) === "2");
+  await page.getByLabel("Signal of the sample").selectOption({ label: await page.getByLabel("Signal of the sample").locator("option", { hasText: "1.36" }).innerText() });
+  await page.getByLabel("Number of H in a molecule of the sample").fill("3");
+  await page.getByLabel("Signal of the standard").selectOption({ label: await page.getByLabel("Signal of the standard").locator("option", { hasText: "6.63" }).innerText() });
+  await page.getByLabel("Concentration of the standard, in mmol/L").fill("5");
+  await page.keyboard.press("Tab");
+  await settled();
+  const amounts = await page.locator("#answer").innerText();
+  check("areas give a concentration", /Concentration\s+(4\.9\d*|5(\.0\d*)?|5\.1\d*) mmol\/L/.test(amounts), amounts.slice(0, 200));
+
+  await kind("13C NMR");
+  await press("Signals");
+  await settled();
+  check("carbon has shifts and no areas", (await words()).endsWith("166.8, 150.9, 131.6, 120.1, 113.8, 60.3, 14.4.") && (await texts()).includes("166.8") && (await page.locator("#figure .areas").count()) === 0 && (await page.locator('#tools button:text-is("Amounts")').count()) === 0, await words());
+  await page.screenshot({ path: join(pictures, "nmr-carbon.png"), fullPage: true });
+
+  await page.click("#add-panel");
+  await page.screenshot({ path: join(pictures, "nmr-panel-new.png"), fullPage: true });
+  await page.locator("#panels .segments button").nth(0).click();
+  await settled();
+  await page.screenshot({ path: join(pictures, "nmr-panels.png"), fullPage: true });
+
+  // folders as a Bruker spectrometer leaves them, with spectra that are 0.04 ppm off
+  const root = mkdtempSync(join(tmpdir(), "quantaplot-"));
+  const off = 0.04;
+  const sample = (n) => [{ ppm: 7.26 + off, n: 0.4 }, { ppm: 4.12 + off, n: 2, by: [[3, 7.1]] }, { ppm: 2.05 + off, n: 3 }, { ppm: 1.26 + off, n: 3, by: [[2, 7.1]] }, { ppm: 3.4 + off, n }];
+  const folders = { "ligand/1": bruker(sample(1), { noise: 0.01, phase: 70, title: "Free ligand" }), "ligand/2": bruker(sample(0.3), { noise: 0.01, phase: 70, title: "On the dots" }), "ligand/3": bruker([{ ppm: 60.4, n: 1 }, { ppm: 14.2, n: 1 }, { ppm: 77.16, n: 1 }], { nucleus: "13C", mhz: 100.6, width: 24000, centre: 100, noise: 0.01, title: "Free ligand" }) };
+  for (const [folder, files] of Object.entries(folders)) for (const [name, bytes] of Object.entries(files)) {
+    const path = join(root, folder, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, bytes);
+  }
+  await page.click("#clear");
+  await page.setInputFiles("#folder", root);
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 3);
+  const names = () => page.locator("#list .name").evaluateAll((l) => l.map((i) => i.value));
+  check("a folder opens with all its experiments", (await names()).join() === "Free ligand,On the dots,Free ligand", (await names()).join());
+  await settled();
+  check("spectra are moved apart, with their names on them", (await texts()).filter((t) => t === "Free ligand" || t === "On the dots").length === 2 && (await page.locator("#stack").isChecked()));
+  await press("Signals");
+  await settled();
+  check("the program says that the solvent isn't where it belongs", (await page.locator("#answer").innerText()).includes("CHCl3 seems to be at 7.300 ppm"), (await page.locator("#answer").innerText()).slice(0, 150));
+  await page.click("#set-reference");
+  await settled();
+  check("and one button puts it there", (await words()).includes("4.12 (q, J = 7.1 Hz, 2H)") && (await page.locator("#set-reference").count()) === 0, await words());
+  await page.click("#nmr-steps summary");
+  await page.locator("#nmr-steps select[aria-label='Which spectrum to change']").selectOption({ index: 1 });
+  await settled();
+  const steps = () => page.locator("#nmr-steps").innerText();
+  check("the steps say how far it was moved", (await steps()).includes("Moved by \u22120.0400 ppm, with residual CHCl3 at 7.26 ppm"), (await steps()).slice(0, 400));
+  const lowest = () => page.evaluate(() => Number([...document.querySelectorAll("#figure svg path")].flatMap((p) => (p.getAttribute("d").length > 2000 ? [p.getBBox()] : []))[0]?.height));
+  const upright = await lowest();
+  const slider = page.getByLabel("Turn all peaks (\u00b0), slider").or(page.getByLabel("Turn all peaks, slider"));
+  await slider.focus();
+  const before = Number(await slider.inputValue());
+  for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
+  await settled(500);
+  check("the phase turns with a slider", Math.abs(Number(await page.getByLabel("Turn all peaks, in degrees").inputValue()) - before - 3) < 0.6);
+  await page.click("#upside-down");
+  await settled(500);
+  await page.screenshot({ path: join(pictures, "nmr-steps.png"), fullPage: true });
+  await page.click("#phase-again");
+  await settled(500);
+  check("and the program can find it again", Math.abs(Number(await slider.inputValue()) - before) < 0.6 && Math.abs((await lowest()) - upright) < 1);
+  await page.getByLabel("How much wider to make the lines, in Hz").fill("3");
+  await page.keyboard.press("Tab");
+  await settled(600);
+  check("lines can be made wider", (await page.locator("#answer").innerText()).match(/Width of a line\s+(3\.\d|4\.\d) Hz/) !== null, (await page.locator("#answer").innerText()).slice(-900, -600));
+  await page.click("#undo");
+  await settled(500);
+  check("undo takes a step back", (await page.getByLabel("How much wider to make the lines, in Hz").inputValue()) === "0.3");
+  const tall = () => page.evaluate(() => Math.max(...[...document.querySelectorAll("#figure svg path")].filter((p) => p.getAttribute("d").length > 2000).map((p) => p.getBBox().height)));
+  await page.click("#taller");
+  await page.click("#taller");
+  await settled(500);
+  check("taller peaks are cut off below the next spectrum", (await caption()).includes("tallest peaks are cut off"), await caption());
+  await page.click("#shorter");
+  await page.click("#shorter");
+  await settled(500);
+  const kept = await words();
+  const work = await download(page, "#work");
+  const csv = (await download(page, "#csv")).toString("utf8");
+  check("the numbers go into a table", /ppm/.test(csv.slice(0, 200)) && csv.split("\n").length > 8000, csv.slice(0, 120));
+  const methods = await page.locator("#writeup").innerText();
+  check("the methods say what was done", ["Fourier transformed", "broadens lines by 0.3 Hz", "zg30", "residual CHCl3 at 7.26 ppm"].every((w) => methods.includes(w)), methods.slice(0, 900));
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "work.json", mimeType: "", buffer: work });
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 3);
+  await settled(600);
+  if (!(await page.locator("#nmr-text").count())) await press("Signals");
+  check("saved work opens with its signals and its steps", (await words()) === kept, await words());
+  check("and can still be treated again", (await page.locator("#nmr-steps").innerText()).includes("From signal to spectrum"));
+  await page.setViewportSize({ width: 390, height: 844 });
+  check("it fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: join(pictures, "phone-nmr.png"), fullPage: true });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.screenshot({ path: join(pictures, "dark-nmr.png"), fullPage: true });
+}
+
 try {
-  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps, styling, marking, bars, printing };
+  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps, styling, marking, bars, printing, nmr };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

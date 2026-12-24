@@ -38,7 +38,10 @@ export function isInfrared(s: Pick<Spectrum, "x" | "xUnit" | "kind">): boolean {
 }
 
 /** The group a trace is plotted with. Infrared shares its units with UV-visible spectra but not its axis. */
-export const groupOf = (s: Pick<Spectrum, "x" | "xUnit" | "kind">): string => (isInfrared(s) ? "infrared" : family(s.xUnit));
+export const groupOf = (s: Pick<Spectrum, "x" | "xUnit" | "kind"> & { nmr?: { nucleus: string } }): string => (isInfrared(s) ? "infrared" : s.xUnit === "ppm" ? `nmr ${s.nmr?.nucleus ?? "1H"}` : family(s.xUnit));
+
+/** NMR spectra of different nuclei have nothing in common on their axes, so each nucleus is a group of its own. */
+export const isNmr = (group: string): boolean => group.startsWith("nmr ");
 
 function toNm(v: number, from: XUnit): number {
   if (from === "nm") return v;
@@ -78,6 +81,7 @@ export const X_LABEL: Record<XUnit, string> = {
   keV: "X-ray energy (keV)",
   "2theta": "2\u03b8 (\u00b0)",
   q: "q (\u00c5^{-1})",
+  ppm: "Chemical shift (ppm)",
   name: "",
   other: "x",
 };

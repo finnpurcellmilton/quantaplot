@@ -1,9 +1,11 @@
 import type { Look, Pixels, Rect, Shot } from "./micrograph";
 import type { Picture, Stretch } from "./microscopy";
+import { asNmr, develop, startWith, type Fid, type Made, type Nmr, type NmrHow } from "./nmr";
 import { SEARCH, type Particle } from "./particles";
+import type { Trace } from "./trace";
 import { ReadError } from "./types";
 
-/* Micrographs in saved work. Their pixels are packed (deflate) and written in base64, as JSON holds only text. */
+/* Micrographs and NMR signals in saved work. Their numbers are packed (deflate) and written in base64, as JSON holds only text. */
 
 const TYPES = { u8: Uint8Array, i16: Int16Array, u16: Uint16Array, f32: Float32Array } as const;
 type TypeName = keyof typeof TYPES;
@@ -68,6 +70,98 @@ export async function unpackPicture({ pixels, colors, ...rest }: PackedPicture):
   if (c.length !== 4 * n) throw damaged(rest.name);
   return { ...rest, data, color: new Uint8ClampedArray(c.buffer) };
 }
+
+/* ---------- NMR ---------- */
+
+/** The recorded signal, and the spectrum that was in the file, as numbers of four bytes packed with zlib. */
+export interface PackedNmr extends Omit<Nmr, "fid" | "made"> {
+  fid?: { points: number; width: number; centre: number; delay: number; /** The real parts, and then the imaginary ones. */ zlib: string };
+  made?: { points: number; first: number; last: number; /** Whether the imaginary parts follow the real ones. */ both: boolean; zlib: string };
+}
+export type PackedTrace = Omit<Trace, "nmr"> & { nmr?: PackedNmr };
+
+async function packNumbers(...lists: Float64Array[]): Promise<string> {
+  const key = lists[0];
+  const had = done.get(key);
+  if (had) return had;
+  const all = new Float32Array(lists.reduce((n, l) => n + l.length, 0));
+  lists.reduce((at, l) => (all.set(l, at), at + l.length), 0);
+  const text = toBase64(await through(new Uint8Array(all.buffer), new CompressionStream("deflate")));
+  done.set(key, text);
+  return text;
+}
+
+export async function packSpectrum(t: Trace): Promise<PackedTrace> {
+  if (!t.nmr) return t as PackedTrace;
+  const { fid, made, ...rest } = t.nmr;
+  return {
+    ...t,
+    nmr: {
+      ...rest,
+      ...(fid && { fid: { points: fid.re.length, width: fid.width, centre: fid.centre, delay: fid.delay, zlib: await packNumbers(fid.re, fid.im) } }),
+      ...(made && { made: { points: made.x.length, first: made.x[0], last: made.x[made.x.length - 1], both: made.im !== undefined, zlib: await packNumbers(made.y, ...(made.im ? [made.im] : [])) } }),
+    },
+  };
+}
+
+/** The spectrum is worked out again from the signal. Where that is damaged, the numbers beside it are what there is. */
+export async function unpackSpectrum(t: PackedTrace): Promise<Trace> {
+  const { nmr, ...rest } = t;
+  if (!nmr) return rest as Trace;
+  const numbers = async (zlib: string, points: number, times: number): Promise<Float64Array[]> => {
+    const bytes = await through(fromBase64(zlib), new DecompressionStream("deflate"));
+    if (bytes.length !== 4 * points * times) throw new Error("too short");
+    const all = new Float32Array(bytes.buffer);
+    return Array.from({ length: times }, (_, k) => Float64Array.from(all.subarray(k * points, (k + 1) * points)));
+  };
+  try {
+    const { fid: f, made: m, ...about } = nmr;
+    let [fid, made]: [Fid | undefined, Made | undefined] = [undefined, undefined];
+    if (f) {
+      const [re, im] = await numbers(f.zlib, f.points, 2);
+      fid = { re, im, width: f.width, centre: f.centre, delay: f.delay };
+    }
+    if (m) {
+      const [y, im] = await numbers(m.zlib, m.points, m.both ? 2 : 1);
+      made = { x: Float64Array.from({ length: m.points }, (_, i) => m.first + ((m.last - m.first) * i) / (m.points - 1)), y, ...(im && { im }) };
+    }
+    if (!fid && !made) throw new Error("nothing there");
+    const full: Nmr = { ...about, ...(fid && { fid }), ...(made && { made }) };
+    const { x, y } = develop(full);
+    return { ...rest, x, y, nmr: full };
+  } catch {
+    const plain = asNmr(t.x, t.y, { nucleus: nmr.nucleus, mhz: nmr.mhz, solvent: nmr.solvent });
+    return { ...rest, x: plain.made!.x, y: plain.made!.y, nmr: plain, warnings: [...t.warnings, "The recorded signal in this saved work is damaged, so only the spectrum is left."] };
+  }
+}
+
+const between = (v: unknown, lo: number, hi: number, other: number): number => (num(v) === undefined ? other : Math.min(hi, Math.max(lo, v as number)));
+
+/** Check an NMR spectrum from a saved file, which somebody may have edited. */
+export function nmrOf(n: unknown): PackedNmr | undefined {
+  if (!isObject(n) || !/^\d{1,3}[A-Z][a-z]?$/.test(text(n.nucleus))) return undefined;
+  const nucleus = text(n.nucleus);
+  const [f, m] = [n.fid, n.made].map((q) => (isObject(q) && Number.isInteger(q.points) && (q.points as number) > 15 && (q.points as number) <= 2 ** 24 && text(q.zlib) ? q : undefined));
+  const fid = f && positive(f.width) ? { points: f.points as number, width: f.width as number, centre: num(f.centre) ?? 0, delay: between(f.delay, 0, 1000, 0), zlib: text(f.zlib) } : undefined;
+  const made = m && num(m.first) !== undefined && num(m.last)! > num(m.first)! ? { points: m.points as number, first: m.first as number, last: m.last as number, both: m.both === true, zlib: text(m.zlib) } : undefined;
+  if (!fid && !made) return undefined;
+  const h = isObject(n.how) ? n.how : {};
+  const p = isObject(h.phase) ? h.phase : undefined;
+  const usual = startWith({ nucleus });
+  const how: NmrHow = {
+    from: h.from === "signal" && fid ? "signal" : made ? "file" : "signal",
+    broaden: between(h.broaden, 0, 1000, usual.broaden),
+    fill: Math.round(between(h.fill, 0, 3, 1)),
+    ...(p && num(p.pivot) !== undefined && { phase: { zero: between(p.zero, -3600, 3600, 0), first: between(p.first, -36000, 36000, 0), pivot: p.pivot as number } }),
+    flat: h.flat === true,
+    moved: num(h.moved) ?? 0,
+    ...(text(h.by) && { by: text(h.by) }),
+    ...(h.mirror === true && { mirror: true }),
+  };
+  return { nucleus, mhz: between(n.mhz, 0, 5000, 0), ...(n.guessed === true && { guessed: true }), ...(text(n.solvent) && { solvent: text(n.solvent) }), ...(n.both === true && { both: true }), ...(fid && { fid }), ...(made && { made }), how };
+}
+
+/* ---------- micrographs ---------- */
 
 type Raw = Record<string, unknown>;
 const isObject = (v: unknown): v is Raw => typeof v === "object" && v !== null && !Array.isArray(v);

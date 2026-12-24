@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { curveName, sweepsApart, sweepsIn } from "../src/core/sweeps";
+import { curveName, cyclesIn, firstWays, rateIn, sameWay, sweepsApart, sweepsIn } from "../src/core/sweeps";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
 import type { Trace } from "../src/core/trace";
 import { openFile, readPasted, type Opened } from "../src/readers";
@@ -67,26 +67,68 @@ describe("curves that run back", () => {
     expect(all.every((s) => s.x.every((v, i) => i === 0 || v >= s.x[i - 1]))).toBe(true);
   });
 
+  test("a cycle ends where the scan began", () => {
+    const x = there(100, 0, 1, 3);
+    const whole = cyclesIn(x, current(x))!;
+    expect([whole.of, whole.sweeps.map((s) => [s.cycle, s.down])]).toEqual([3, [[1, false], [1, true], [2, false], [2, true], [3, false], [3, true]]]);
+    // from 0.5 up to 1, down to 0, and through 0.5 again
+    const middle = cyclesIn(x.slice(50, 451), current(x.slice(50, 451)))!;
+    expect(middle.sweeps.map((s) => [s.cycle, s.down, s.x[0], s.x.at(-1)])).toEqual([
+      [1, false, 0.5, 1], [1, true, 0, 1], [1, false, 0, 0.5],
+      [2, false, 0.5, 1], [2, true, 0, 1], [2, false, 0, 0.5],
+    ]);
+    expect(cyclesIn(x.slice(0, 90), x.slice(0, 90))).toBeNull();
+  });
+
+  test("of very many cycles a hundred are taken, with the first and the last", () => {
+    const x = there(20, 0, 1, 250);
+    const { sweeps, of } = cyclesIn(x, current(x))!;
+    const cycles = [...new Set(sweeps.map((s) => s.cycle))];
+    expect([of, cycles.length, cycles[0], cycles.at(-1), sweeps.length]).toEqual([250, 100, 1, 250, 200]);
+  });
+
+  test("the scan rate is that of the middle way, and a pause doesn't change it", () => {
+    const x = there(100, 0, 1, 2);
+    expect(rateIn(x.map((_, i) => 0.2 * i), x)).toBeCloseTo(0.05, 6);
+    expect(rateIn(x.map((_, i) => 0.2 * i + (i > 200 ? 30 : 0)), x)).toBeCloseTo(0.05, 6);
+    expect(rateIn([0, 1, 2, 3], [0, -0.1, -0.2, -0.3])).toBeCloseTo(0.1, 6);
+    expect(rateIn([1], [1])).toBeNull();
+  });
+
+  test("a way finds the same one of a blank, from its own cycle or the last", () => {
+    const way = (cycle: number, down: boolean, from: number) => ({ cycle, down, x: Float64Array.of(from, from + 0.25, from + 0.5), y: Float64Array.of(cycle, cycle, cycle) });
+    const blank = [way(1, false, 0.5), way(1, true, 0), way(1, true, 0.5), way(2, false, 0), way(2, false, 0.5), way(2, true, 0)];
+    expect(Array.from(sameWay({ cycle: 1, down: true }, blank)!.x)).toEqual([0, 0.25, 0.5, 0.5, 0.75, 1]);
+    expect(Array.from(sameWay({ cycle: 7, down: false }, blank)!.y)).toEqual([2, 2, 2, 2, 2, 2]);
+    expect(sameWay({ cycle: 1, down: true }, [way(1, false, 0), way(2, false, 0)])).toBeNull();
+    // one sweep serves every way
+    expect(sameWay({ cycle: 1, down: true }, [{ x: Float64Array.of(0, 1), y: Float64Array.of(3, 3) }])!.y[0]).toBe(3);
+  });
+
+  test("one of each curve stands for it", () => {
+    expect(firstWays([{ n: 1, loop: "a" }, { n: 2, loop: "a" }, { n: 3 }, { n: 4 }, { n: 5, loop: "b" }] as { n: number; loop?: string }[]).map((t) => t.n)).toEqual([1, 3, 4, 5]);
+  });
+
   test("the ways share the name of their curve", async () => {
     const [cv] = tracesOf(await openFile(bytes(rows(["E (V)", "I (mA)"], there(100, 0, 1))), "ferrocene.txt"));
     const parts = sweepsApart(cv);
     expect(parts.map((s) => [s.name, s.loop, curveName(s.name)])).toEqual([["ferrocene (forward)", "ferrocene", "ferrocene"], ["ferrocene (back)", "ferrocene", "ferrocene"]]);
     expect(parts.every((s) => !("sweeps" in s))).toBe(true);
-    expect(curveName("CdSe (back in air)")).toBe("CdSe (back in air)");
+    expect(["CdSe (back in air)", "CdSe (cycle 2, sweep 3)", "CdSe (sweep 4)"].map(curveName)).toEqual(["CdSe (back in air)", "CdSe", "CdSe"]);
     const saved = writeWork({ pictures: [], controls: {}, view: { group: "other", unit: "other", normalise: "none", normaliseChosen: false }, structures: [], measure: {}, traces: parts.map((s, i): Trace => ({ ...s, id: i + 1, visible: true })) } as StoredWork, "0");
-    expect(readWork(saved).traces.map((t) => t.loop)).toEqual(["ferrocene", "ferrocene"]);
+    expect(readWork(saved).traces.map((t) => [t.loop, t.kind, t.xUnit, t.yUnit, t.cycle, t.down])).toEqual([["ferrocene", "cv", "V", "A", 1, false], ["ferrocene", "cv", "V", "A", 1, true]]);
   });
 });
 
 describe("where they come from", () => {
   const cv = there(80, 0.2, 1);
-  const ways = (all: ReturnType<typeof sweepsApart>) => all.map((s) => [s.name, s.kind, s.xUnit, s.xTitle, s.yTitle]);
+  const ways = (all: ReturnType<typeof sweepsApart>) => all.map((s) => [s.name, s.kind, s.xUnit, s.yUnit, s.recorded?.reference, Number(Math.max(...s.y).toPrecision(2))]);
 
-  test.each([["Potential (V)", "Current (uA)"], ["Ewe/V", "<I>/mA"], ["E vs. Ag/AgCl (V)", "I (A)"]])("text, pasted cells and workbooks with %s", async (x, y) => {
+  test.each([["Potential (V)", "Current (uA)", 1e-6, undefined], ["Ewe/V", "<I>/mA", 1e-3, undefined], ["E vs. Ag/AgCl (V)", "I (A)", 1, "Ag/AgCl"]])("text, pasted cells and workbooks with %s", async (x, y, by, against) => {
     const text = rows([x, y], cv);
     const cells = text.split("\n").map((l, i) => l.split("\t").map((c) => (i ? Number(c) : c)));
     for (const [o, name] of [[await openFile(bytes(text), "cv.txt"), "cv"], [await openFile(bytes(rows([x, y], cv, ",")), "cv.csv"), "cv"], [readPasted(text), "Pasted"], [await openFile(xlsx(cells), "cv.xlsx"), "My data"]] as const) {
-      expect(ways(tracesOf(o).flatMap(sweepsApart))).toEqual([[`${name} (forward)`, "other", "other", x, y], [`${name} (back)`, "other", "other", x, y]]);
+      expect(ways(tracesOf(o).flatMap(sweepsApart))).toEqual([[`${name} (forward)`, "cv", "V", "A", against, Number((6 * by).toPrecision(2))], [`${name} (back)`, "cv", "V", "A", against, by]]);
     }
   });
 
@@ -95,19 +137,19 @@ describe("where they come from", () => {
     for (const o of [await openFile(bytes(text), "cv.txt"), readPasted(text)]) {
       const all = tracesOf(o).flatMap(sweepsApart);
       expect(all).toHaveLength(4);
-      expect(all.every((s) => s.xTitle === "E (V)" && s.yTitle === "I (A)")).toBe(true);
+      expect(all.every((s) => s.kind === "cv" && s.xUnit === "V" && s.yUnit === "A")).toBe(true);
       expect(new Set(all.map((s) => curveName(s.name))).size).toBe(2);
     }
   });
 
   test("a potential that goes one way, from 0.2 to 1 V, isn't an energy", async () => {
     const [s] = tracesOf(await openFile(bytes(rows(["Potential (V)", "Current (A)"], cv.slice(0, 80))), "lsv.txt"));
-    expect([s.xUnit, s.kind, s.sweeps]).toEqual(["other", "other", undefined]);
+    expect([s.xUnit, s.kind, s.sweeps, s.down]).toEqual(["V", "cv", undefined, false]);
   });
 
   test("with the time in the first column, the current is still against the potential", () => {
     const text = ["Time (s)\tPotential (V)\tCurrent (A)", ...cv.map((v, i) => `${i / 10}\t${v}\t${current(cv)[i]}`)].join("\n");
-    expect(tracesOf(readPasted(text)).map((s) => [s.xTitle, s.yTitle, s.sweeps?.map((w) => w.down)])).toEqual([["Potential (V)", "Current (A)", [false, true]]]);
+    expect(tracesOf(readPasted(text)).map((s) => [s.kind, s.recorded?.scan, s.sweeps?.map((w) => w.down)])).toEqual([["cv", "100 mV/s", [false, true]]]);
   });
 
   test("shifts of a spectrum never run back", () => {

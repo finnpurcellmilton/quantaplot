@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.23.0 (24 December 2026)
+
+**Voltammograms and solar cells.** Files of BioLogic, Gamry and Autolab (NOVA) open directly, as do text exports of other potentiostats and LabVIEW measurement files (`.lvm`).
+
+- **"Redox peaks" lists every couple** with its half-wave potential, the distance of its peaks, the peak currents and how much comes back, and the working for each. Lines on the figure show what the currents are measured from. With ferrocene as the scale you also get the energy of the HOMO or LUMO.
+- **"Scan rates" plots peak currents against the square root of the scan rate** and gives the diffusion coefficient.
+- **"Solar cell" gives the efficiency,** open-circuit voltage, short-circuit current and fill factor.
+- **"Prepare the data" converts potentials** between common reference electrodes, to RHE or to ferrocene. It also takes out the resistance of the solution, divides by the area of the electrode, and turns the current over.
+- **Cycles are told apart.** Plot all of them, all but the first, or one. In the CSV each cycle is one curve.
+- A curve that runs back, such as a voltammogram or a hysteresis loop, is now one entry in the list.
+- Currents are shown in the unit that suits them. If the file doesn't say what they are in, you choose it in the list.
+- The caption and the methods text describe voltammograms and current–voltage curves.
+- The start page has a voltammetry example: one molecule at four scan rates.
+
+Corrections:
+
+- **Corrected: in text exports with a potential, the title "E vs. Ag/AgCl (V)" and others like it weren't understood** when the first column was the time, so both columns were plotted against time.
+
 ## 0.22.0 (24 December 2026)
 
 **Chromatograms.** Runs from HPLC and GC open straight from the files of Agilent, Shimadzu, Thermo (Chromeleon) and Waters (Empower), in the AIA format, and as text.

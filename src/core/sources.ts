@@ -51,5 +51,12 @@ export const CITE = {
   kestin: { text: "J. Kestin, M. Sokolov and W. A. Wakeham, J. Phys. Chem. Ref. Data, 1978, 7, 941\u2013948", url: "https://doi.org/10.1063/1.555581" },
   evans: { text: "R. Evans, G. Dal Poggetto, M. Nilsson and G. A. Morris, Anal. Chem., 2018, 90, 3987\u20133994", url: "https://doi.org/10.1021/acs.analchem.7b05032" },
   pharmacopoeia: { text: "Japanese Pharmacopoeia, 2.00 Chromatography, harmonised with European Pharmacopoeia 2.2.46 and USP \u27e8621\u27e9", url: "https://www.pmda.go.jp/files/000242735.pdf" },
+  nicholson64: { text: "R. S. Nicholson and I. Shain, Anal. Chem., 1964, 36, 706\u2013723", url: "https://doi.org/10.1021/ac60210a007" },
+  nicholson66: { text: "R. S. Nicholson, Anal. Chem., 1966, 38, 1406", url: "https://doi.org/10.1021/ac60242a030" },
+  kissinger: { text: "P. T. Kissinger and W. R. Heineman, J. Chem. Educ., 1983, 60, 702", url: "https://doi.org/10.1021/ed060p702" },
+  elgrishi: { text: "N. Elgrishi, K. J. Rountree, B. D. McCarthy, E. S. Rountree, T. T. Eisenhart and J. L. Dempsey, J. Chem. Educ., 2018, 95, 197\u2013206", url: "https://doi.org/10.1021/acs.jchemed.7b00361" },
+  cardona: { text: "C. M. Cardona, W. Li, A. E. Kaifer, D. Stockdale and G. C. Bazan, Adv. Mater., 2011, 23, 2367\u20132371", url: "https://doi.org/10.1002/adma.201004554" },
+  baikie: { text: "T. K. Baikie, J. R. Harwell, I. D. Baikie, E. Zysman-Colman, I. D. W. Samuel and G. A. Turnbull, ACS Electrochem., 2026, 2, 297", url: "https://doi.org/10.1021/acselectrochem.5c00382" },
+  delft: { text: "TU Delft OpenCourseWare, Solar cell performance", url: "https://ocw.tudelft.nl/course-lectures/solar-cell-performance/" },
   ettre: { text: "L. S. Ettre, Pure Appl. Chem., 1993, 65, 819\u2013872", url: "https://doi.org/10.1351/pac199365040819" },
 } satisfies Record<string, Source>;

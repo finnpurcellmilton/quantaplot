@@ -1,10 +1,12 @@
 import { scatterAt, scatterIn, smoothBaseline, spikesIn, STEEPEST, STRUCK, sunk, without } from "./baseline";
 import { noise, parabola } from "./fit";
+import { FERROCENE, NERNST } from "./currents";
 import { list } from "./labels";
 import { valueAt, type Points } from "./process";
 import { CITE } from "./sources";
+import { curveName } from "./sweeps";
 import { isPercent } from "./tauc";
-import type { Kind, Spectrum, XUnit } from "./types";
+import { tidy, type Kind, type Spectrum, type XUnit } from "./types";
 import { convertX, isInfrared, isPhoton, isTime } from "./units";
 import type { Sentence } from "./working";
 
@@ -55,6 +57,15 @@ export type Under =
   /** Scattered light, as a power of the wavelength fitted over this range. Which power that was, once it is known, and whether it had to be held down. */
   | { way: "scatter"; range: [number, number]; power?: number; held?: boolean };
 
+/** The electrode that potentials were measured against, the one they are given against, and by how many V that moves them. */
+export interface Against {
+  from: string;
+  to: string;
+  shift: number;
+  /** For the reversible hydrogen electrode. */
+  pH?: number;
+}
+
 export interface Prep {
   /** Readings that stand this many times the noise above those beside them are replaced. */
   spikes?: number;
@@ -66,6 +77,13 @@ export interface Prep {
   /** The mean of this stretch, in the unit of the trace, is taken to be zero. */
   level?: [number, number];
   times?: number;
+  /** For voltammograms: the resistance in \u03a9 between the working and the reference electrode, which is still in the potentials. */
+  resistance?: number;
+  against?: Against;
+  /** The current is turned over, so that oxidation points up. */
+  flip?: true;
+  /** The area of the electrode in cm\u00b2, by which the current is divided. */
+  area?: number;
   /** How many readings the smoothing filter spans. An odd number. */
   smooth?: number;
   /** Only this stretch is kept. */
@@ -108,11 +126,16 @@ export const canShift = (t: Pick<Preparable, "kind">): boolean => !isLight(t);
 type Of = Pick<Preparable, "kind" | "xUnit">;
 const isGlow = (t: Pick<Preparable, "kind">) => t.kind === "emission" || t.kind === "excitation";
 /** Cosmic rays strike cameras. Counts of X-rays have sharp peaks of their own. */
-export const canSpike = (t: Of): boolean => t.kind !== "edx" && t.kind !== "xrd" && t.xUnit !== "name";
+export const canSpike = (t: Of): boolean => t.kind !== "edx" && t.kind !== "xrd" && t.xUnit !== "name" && t.xUnit !== "V";
 /** Only light that was sent out needs to be corrected for the detector, and for what the sample absorbed of it. */
 export const canCorrect = (t: Of): boolean => isGlow(t) && isPhoton(t.xUnit);
 /** Bands that point both ways have no curve under them, and infrared spectra and X-rays have a baseline of their own. */
 export const canSmooth = (t: Of & Pick<Preparable, "x">): boolean => canShift(t) && canSpike(t) && t.kind !== "cd" && t.kind !== "g" && !isInfrared(t);
+/** Potentials and currents have steps of their own: the way they point, the resistance and electrode in them, and an area. */
+export const canCharge = (t: Of): boolean => t.kind === "cv" || t.kind === "iv";
+/** Only a potential is against an electrode, and a current without a unit says nothing about volts. */
+export const canRefer = (t: Of): boolean => t.kind === "cv";
+export const canResist = (t: Of & Pick<Preparable, "yUnit">): boolean => t.kind === "cv" && t.yUnit !== "";
 export const canScatter = (t: Of): boolean => t.kind === "absorption" && isPhoton(t.xUnit);
 
 /** Steps that change nothing are left out, so that they aren't written about. */
@@ -122,6 +145,10 @@ export function tidyPrep(p: Prep): Prep | undefined {
     ...(p.response && { response: p.response }),
     ...(p.inner && { inner: p.inner }),
     ...(p.blank && { blank: p.blank }),
+    ...(p.flip && { flip: true as const }),
+    ...(p.resistance && p.resistance > 0 && { resistance: p.resistance }),
+    ...(p.against && { against: p.against }),
+    ...(p.area && p.area > 0 && { area: p.area }),
     ...(p.under && { under: p.under }),
     ...(p.level && { level: p.level }),
     ...(p.times !== undefined && Number.isFinite(p.times) && p.times !== 0 && p.times !== 1 && { times: p.times }),
@@ -168,7 +195,10 @@ const CUTS = 0.02;
 /** Up to this absorbance, at both wavelengths together and in a cell of 1 cm, the correction holds (Kothawala and others). */
 const DEEPEST = 1.5;
 
-/** Take the steps, always in this order: spikes, detector, inner filter, blank, baseline, zero, factor, smoothing, range. */
+/** A resistance is too large once this share of all steps in the potential goes backwards. */
+const FOLDED = 0.05;
+
+/** Take the steps, always in this order: spikes, detector, inner filter, blank, sign, resistance, electrode, area, baseline, zero, factor, smoothing, range. */
 export function prepare(t: Pick<Preparable, "kind" | "yUnit"> & { xUnit?: XUnit }, raw: Points, p: Prep): Prepared {
   let { x, y } = raw;
   const unit = t.xUnit ?? "other";
@@ -238,6 +268,18 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit"> & { xUnit?: XUnit 
     only((i) => Number.isFinite(y[i]));
     if (x.length < 2) return { ...raw, notes: [`${b.name} doesn't cover the range of this trace, so nothing was changed.`] };
     if (x.length < had) notes.push(`${had - x.length} of ${had} readings were left out, because the blank ${isLight(t) ? "lets no light through there or " : ""}doesn't reach them.`);
+  }
+  if (canCharge(of)) {
+    if (p.flip) y = y.map((v) => -v);
+    if (p.resistance && canResist({ ...of, yUnit: t.yUnit })) {
+      const moved = x.map((v, i) => v - y[i] * p.resistance!);
+      const [first, last] = [Math.min(...ends(moved)), Math.max(...ends(moved))];
+      const back = moved.reduce((n, v, i) => n + (i > 0 && v < moved[i - 1] - 0.002 * (last - first) ? 1 : 0), 0);
+      if (back > FOLDED * x.length) notes.push(`With ${figureOf(p.resistance)} \u03a9 the potential runs back on itself in places, so this is more than the resistance can be.`);
+      ({ x, y } = tidy(moved, y));
+    }
+    if (p.against?.shift && canRefer(of)) x = x.map((v) => v + p.against!.shift);
+    if (p.area && t.yUnit === "A") y = y.map((v) => v / p.area!);
   }
   const { under } = p;
   if (under?.way === "smooth" && canSmooth({ ...of, x })) {
@@ -347,8 +389,9 @@ export function setPrep(t: Preparable, prep: Prep): string[] {
   return notes;
 }
 
-const NAMED: Partial<Record<XUnit, string>> = { nm: " nm", eV: " eV", "cm-1": " cm^{\u22121}", raman: " cm^{\u22121}" };
-const bareUnit = (u: XUnit) => ({ nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9" })[u as string] ?? "";
+const ends = (v: Float64Array): number[] => [v[0], v[v.length - 1]];
+const NAMED: Partial<Record<XUnit, string>> = { V: " V", nm: " nm", eV: " eV", "cm-1": " cm^{\u22121}", raman: " cm^{\u22121}" };
+const bareUnit = (u: XUnit) => ({ nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9", V: "V" })[u as string] ?? "";
 const figureOf = (v: number) => String(Number(v.toPrecision(4)));
 const between = ([a, b]: [number, number], u: XUnit) => `${Number(a.toPrecision(5))} to ${Number(b.toPrecision(5))}${NAMED[u] ?? ""}`;
 
@@ -361,6 +404,10 @@ export function inShort(t: Pick<Preparable, "kind" | "xUnit" | "prep" | "average
     p.response && canCorrect(t) && "corrected for the detector",
     p.inner && canCorrect(t) && "corrected for the inner filter effect",
     p.blank && `blank ${p.blank.name} ${isLight(t) ? "divided out" : "subtracted"}`,
+    p.flip && canCharge(t) && "current turned over",
+    p.resistance && canRefer(t) && `corrected for ${figureOf(p.resistance)} \u03a9`,
+    p.against && canRefer(t) && `against ${p.against.to}`,
+    p.area && canCharge(t) && `divided by ${figureOf(p.area)} cm^{2}`,
     p.under && (p.under.way === "smooth" ? canShift(t) && "smooth baseline subtracted" : canScatter(t) && "scattering subtracted"),
     p.level && canShift(t) && `set to zero from ${between(p.level, t.xUnit)}`,
     p.times !== undefined && canShift(t) && `\u00d7 ${p.times}`,
@@ -370,12 +417,15 @@ export function inShort(t: Pick<Preparable, "kind" | "xUnit" | "prep" | "average
 }
 
 /** Sentences for the methods text. Steps that were taken for only some of the traces say which. */
-export function preparation(traces: (Pick<Spectrum, "name" | "kind" | "xUnit"> & Pick<Preparable, "prep" | "averaged">)[]): Sentence[] {
-  const all = traces.filter(canPrepare);
+export function preparation(traces: (Pick<Spectrum, "name" | "kind" | "xUnit" | "loop"> & Pick<Preparable, "prep" | "averaged">)[]): Sentence[] {
+  const able = traces.filter(canPrepare);
+  // the ways of a voltammogram were all treated alike, and are one curve to a reader
+  const curves = new Map(able.filter(canCharge).map((t) => [t.loop ?? t.name, { ...t, name: t.loop === undefined ? t.name : curveName(t.name) }]));
+  const all = able.filter((t) => !canCharge(t));
   const means = all.filter((t) => t.averaged);
   const single: Shown[] = all.filter((t) => !t.averaged);
   for (const t of means) for (const m of t.averaged!) if (!single.some((s) => s.name === m.name)) single.push({ ...m, kind: t.kind, xUnit: t.xUnit });
-  return [...steps(single, !means.some((t) => t.prep)), ...means.map((t) => ({ text: `${t.name} is the mean of the spectra of ${list(t.averaged!.map((m) => m.name))}.` })), ...steps(means, false)];
+  return [...steps([...curves.values()], true), ...steps(single, !means.some((t) => t.prep)), ...means.map((t) => ({ text: `${t.name} is the mean of the spectra of ${list(t.averaged!.map((m) => m.name))}.` })), ...steps(means, false)];
 }
 
 type Shown = Pick<Spectrum, "name" | "kind" | "xUnit"> & { prep?: Member["prep"] };
@@ -404,8 +454,22 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
     if (!p?.blank) continue;
     const { name: blank, times } = p.blank;
     if (isLight({ kind })) add(`divide ${blank}`, name, (of, many) => `${of} ${many ? "were" : "was"} divided by that of a blank (${blank}).`);
-    else add(`blank ${blank} ${times}`, name, (of) => `The spectrum of a blank (${blank})${times === 1 ? "" : `, multiplied by ${times},`} was subtracted from ${lower(of)}.`);
+    else add(`blank ${blank} ${times}`, name, (of) => `The ${noun({ kind })} of a blank (${blank})${times === 1 ? "" : `, multiplied by ${times},`} was subtracted from ${lower(of)}.`);
   }
+  for (const { name, kind, xUnit, prep: p } of all) if (p?.flip && canCharge({ kind, xUnit })) add("flip", name, (of) => `The current was turned over in ${lower(of)}, so that oxidation gives a positive one.`);
+  for (const { name, kind, xUnit, prep: p } of all) if (p?.resistance && canRefer({ kind, xUnit })) add(`resistance ${p.resistance}`, name, (of) => `Potentials in ${lower(of)} were corrected as E \u2212 IR for a resistance R of ${figureOf(p.resistance!)} \u03a9 between the working and the reference electrode [measured by impedance spectroscopy or current interruption].`);
+  for (const { name, kind, xUnit, prep: p } of all) {
+    const a = p?.against;
+    if (!a || !canRefer({ kind, xUnit })) continue;
+    const by = `${Math.abs(a.shift).toFixed(3)} V`;
+    const from = a.from || "[reference electrode]";
+    add(`against ${a.from} ${a.to} ${a.shift}`, name, (of) =>
+      a.pH !== undefined ? `Potentials in ${lower(of)}, measured against ${from}, were converted to the reversible hydrogen electrode (RHE) at pH ${figureOf(a.pH)} by adding ${by}, which is ${(a.shift - NERNST * a.pH).toFixed(3)} V for the electrode and ${NERNST} V for each unit of pH.`
+      : a.to === FERROCENE ? `Potentials in ${lower(of)}, measured against ${from}, are given against the ferrocenium/ferrocene couple (Fc^{+}/Fc), whose half-wave potential was ${(-a.shift).toFixed(3)} V under the same conditions.`
+      : a.shift === 0 ? `Potentials in ${lower(of)} are given against ${a.to}.`
+      : `Potentials in ${lower(of)} were converted from ${from} to ${a.to} by ${a.shift > 0 ? "adding" : "subtracting"} ${by}.`);
+  }
+  for (const { name, kind, xUnit, prep: p } of all) if (p?.area && canCharge({ kind, xUnit })) add(`area ${p.area}`, name, (of) => `The current in ${lower(of)} was divided by the area of the ${kind === "iv" ? "device" : "electrode"}, ${figureOf(p.area!)} cm^{2}.`);
   for (const { name, kind, xUnit, prep: p } of all) {
     const u = p?.under;
     if (u?.way === "smooth" && canShift({ kind })) add(`smooth baseline ${u.width} ${p!.keep} ${xUnit}`, name, (of) => `A smooth baseline, stiff enough to pass under bands up to ${figureOf(u.width)}${NAMED[xUnit] ?? ""} wide, was fitted ${p!.keep ? `to the part from ${between(p!.keep, xUnit)} ` : ""}by penalised least squares through the readings that clipping of the bands left untouched, and subtracted from ${lower(of)}.`, [CITE.ryan, CITE.eilers]);
@@ -417,9 +481,13 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
   for (const { name, prep: p } of all) if (p?.smooth) add(`smooth ${p.smooth}`, name, (of, many) => `${of} ${many ? "were" : "was"} smoothed with a Savitzky\u2013Golay filter of second order over ${p.smooth} readings.`, [CITE.savitzky]);
   return [...out.values()].map(({ names, write, cites }) => {
     const many = names.length > 1;
-    const of = alone && names.length === all.length ? (many ? "All spectra" : "The spectrum") : many ? `The spectra of ${list(names)}` : `The spectrum of ${names[0]}`;
+    const what = noun(all[0]);
+    const every = alone && names.length === all.length;
+    const of = every ? (many ? `All ${plural(what)}` : `The ${what}`) : many ? `The ${plural(what)} of ${list(names)}` : `The ${what} of ${names[0]}`;
     return { text: write(of, many), ...(cites && { cites }) };
   });
 }
 
+const noun = (t: Pick<Spectrum, "kind">): string => (t.kind === "cv" ? "voltammogram" : t.kind === "iv" ? "current\u2013voltage curve" : "spectrum");
+const plural = (s: string): string => (s === "spectrum" ? "spectra" : `${s}s`);
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);

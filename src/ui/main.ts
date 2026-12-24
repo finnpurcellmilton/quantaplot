@@ -1,7 +1,7 @@
 import { toCsv, type Sheet } from "../core/csv";
 import { renderFigure, wrap, type FigureOptions, type FrameStyle, type Geometry, type LegendPlace, type Reference, type Series } from "../core/figure";
 import { barCaption, errorOf, quantityIn, isStack, layBars, meanOf, type BarOptions, type BarStyle, type BarTrace, type ErrorBars } from "../core/bars";
-import { againstPotential, KIND_NAME, list as words, measures, mixed, ramanLabel, unlike, yLabel } from "../core/labels";
+import { againstPotential, KIND_NAME, list as words, measures, unitNow, mixed, ramanLabel, unlike, yLabel } from "../core/labels";
 import { LINES, ordered, rampOf, slot } from "../core/palette";
 import { hostsOf, insetFont, insetSize, letterOf, letterOn, panelSize, placeOf, renderPanels, type Figure, type Inset, type Layout, type Letters } from "../core/panels";
 import { withScans } from "../core/scan";
@@ -23,6 +23,8 @@ import { curveName, sweepsApart } from "../core/sweeps";
 import type { Kind, Spectrum, XUnit } from "../core/types";
 import { convertX, COPPER, groupOf, isAngle, isNmr, isPhoton, isTime, X_LABEL } from "../core/units";
 import { readWork, writeWork, type Aside, type Parked, type Plot, type Work } from "../core/work";
+import { AMPERES, ampsLabel, asElectric, fittingUnit, GIVEN, isDensity, isElectric, isMeasured, voltsLabel } from "../core/currents";
+import { exampleCv } from "../example-cv";
 import { example, exampleCd, exampleDecay, exampleInfrared, exampleRuns, exampleScan } from "../example";
 import { exampleMicrographs, exampleXrays } from "../example-micrographs";
 import { exampleXrd } from "../example-xrd";
@@ -51,6 +53,7 @@ import { createLooks, type Look } from "./looks";
 import { scansIn, STYLES, type Style } from "./map";
 import { createMeasure, type MeasureState } from "./measure";
 import { createMicrographs, type MicrographState } from "./micrographs";
+import { sayUnit } from "./charges";
 import { createPrepare } from "./prepare";
 import { PRINTING, printDrawing } from "./print";
 import { filesIn } from "./folders";
@@ -107,10 +110,10 @@ type Paper = Pick<Figure, "svg" | "widthCm" | "heightCm">;
 /** Controls that each panel of a figure has for itself. The others hold for the whole figure. */
 const BAR_CONTROLS = ["bars-as", "bars-error", "bars-order", "bars-dots", "bars-values", "bars-each"];
 const PLANE_CONTROLS = ["plane-low", "plane-down", "plane-diagonal", "plane-over", "plane-beside"];
-const OWN_CONTROLS = [...BAR_CONTROLS, ...PLANE_CONTROLS, "as", "flat", "stack", "spacing", "log", "jacobian", "marks", "colors", "legend", "strip", "xlabel", "ylabel", "at", "rlabel", "tint", "above", "xstep", "ystep", "tall"];
+const OWN_CONTROLS = [...BAR_CONTROLS, ...PLANE_CONTROLS, "as", "amps", "flat", "stack", "spacing", "log", "jacobian", "marks", "colors", "legend", "strip", "xlabel", "ylabel", "at", "rlabel", "tint", "above", "xstep", "ystep", "tall"];
 const SHARED_CONTROLS = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid"];
 /** What controls stand at that are missing from work saved before they were there. */
-const NEWER: Controls = { "plane-low": "0", "plane-down": true, "plane-diagonal": true, "plane-over": "auto", "plane-beside": "auto", "bars-as": "group", "bars-error": "auto", "bars-order": "given", "bars-dots": true, "bars-values": false, "bars-each": false, marks: "auto", rlabel: "", tint: true, above: "", xstep: "", ystep: "", frame: "box", grid: false, tall: "1" };
+const NEWER: Controls = { amps: "auto", "plane-low": "0", "plane-down": true, "plane-diagonal": true, "plane-over": "auto", "plane-beside": "auto", "bars-as": "group", "bars-error": "auto", "bars-order": "given", "bars-dots": true, "bars-values": false, "bars-each": false, marks: "auto", rlabel: "", tint: true, above: "", xstep: "", ystep: "", frame: "box", grid: false, tall: "1" };
 type Controls = Record<string, string | boolean>;
 
 /** Settings of a panel that isn't on screen, while something is worked out for it. */
@@ -134,10 +137,10 @@ let unsaved = false;
 const val = (id: string): string => (borrowed ? String(borrowed[id] ?? "") : input(id).value);
 const on = (id: string): boolean => (borrowed ? borrowed[id] === true : input(id).checked);
 
-const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", keV: "EDX", xrd: "XRD", min: "Chromatograms", name: "Bar charts", image: "Micrographs", other: "Other" };
-const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", keV: "keV", "2theta": "2\u03b8", q: "q", ppm: "ppm", name: "names", other: "unknown" };
+const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", keV: "EDX", xrd: "XRD", min: "Chromatograms", V: "Voltammetry", name: "Bar charts", image: "Micrographs", other: "Other" };
+const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", keV: "keV", "2theta": "2\u03b8", q: "q", ppm: "ppm", V: "V", name: "names", other: "unknown" };
 /** NMR spectra are grouped by their nucleus. */
-const groupName = (g: string): string => (isNmr(g) ? `${g.slice(4)} NMR` : isPlane(g) ? planeGroupName(g) : GROUP_NAME[g]);
+const groupName = (g: string): string => (g === VOLTS && traces.filter((t) => t.xUnit === "V").every((t) => t.kind === "iv") ? "Current and voltage" : isNmr(g) ? `${g.slice(4)} NMR` : isPlane(g) ? planeGroupName(g) : GROUP_NAME[g]);
 
 const inGroup = () => traces.filter((t) => groupOf(t) === group);
 const shown = () => inGroup().filter((t) => t.visible);
@@ -145,6 +148,8 @@ const shown = () => inGroup().filter((t) => t.visible);
 const IMAGE = "image";
 /** So are values that belong to names. */
 const BARS = "name";
+/** Voltammograms, and the currents of devices against their voltage. */
+const VOLTS = "V";
 const anything = () => traces.length > 0 || micrographs.count() > 0;
 /** Is there anything of the kind that the panel at hand shows? */
 const filled = () => (group === IMAGE ? micrographs.count() > 0 : inGroup().length > 0);
@@ -256,13 +261,31 @@ const clash = () => (group === BARS ? differ() : [false, true].some((side) => un
 /** Do the series of a bar chart on one axis have different titles, such as a yield and a lifetime? */
 const differ = () => !isStack(val("bars-as") as BarStyle) && [false, true].some((side) => new Set(shown().filter((t) => rightOf(t) === side).map((t) => t.yTitle ?? "")).size > 1);
 
+/** The unit that the currents of these traces are drawn in, or null where they have none, or are scaled. */
+function ampsOf(mine: Trace[]): string | null {
+  if (normalise !== "none" || !mine.length || !mine.every(isMeasured) || unlike(mine)) return null;
+  const chosen = val("amps");
+  if (Object.hasOwn(AMPERES, chosen)) return chosen;
+  let highest = 0;
+  for (const t of mine) for (const v of t.y) if (Math.abs(v) > highest) highest = Math.abs(v);
+  return fittingUnit(highest, isDensity(mine[0]));
+}
+/** On a logarithmic axis a current is drawn without its sign. */
+const unsigned = () => group === VOLTS && on("log");
+/** The title of a vertical axis for currents. */
+function currentTitle(mine: Trace[]): string {
+  const [u, dense] = [ampsOf(mine), mine.length > 0 && mine.every(isDensity)];
+  const title = normalise !== "none" || unlike(mine) ? yLabel(mine.map((t) => t.kind), normalise, false, mine.map(unitNow)) : ampsLabel(u, dense);
+  return unsigned() ? `Absolute ${lower(title)}` : title;
+}
+
 /** Says how the vertical axis is scaled now. */
 function scaleNow(): string {
   if (isPlane(group)) return ownView()?.scale ?? group;
   if (group === BARS) return [BARS, isStack(val("bars-as") as BarStyle) ? val("bars-as") : "", on("log") ? "log" : ""].join("|");
   const own = ownView();
   const rescaled = isPhoton(unit) && on("jacobian") && shown().some((t) => t.kind === "emission");
-  return [own ? (measure.tool() ?? "own") : group, normalise, normalise === "at" ? val("at") : "", group === "infrared" ? showAs() : "", on("flat") ? "flat" : "", stacked() ? `apart ${val("spacing")}` : "", on("log") ? "log" : "", rescaled || own ? unit : "", Number(val("tall")) !== 1 && isNmr(group) ? `tall ${val("tall")}` : ""].filter((q, i) => i < 8 || q).join("|");
+  return [own ? (measure.tool() ?? "own") : group, normalise, normalise === "at" ? val("at") : "", group === "infrared" ? showAs() : "", on("flat") ? "flat" : "", stacked() ? `apart ${val("spacing")}` : "", on("log") ? "log" : "", rescaled || own ? unit : "", Number(val("tall")) !== 1 && isNmr(group) ? `tall ${val("tall")}` : "", group === VOLTS && !own ? [false, true].map((side) => ampsOf(shown().filter((t) => rightOf(t) === side))).join("/") : ""].filter((q, i) => i < 8 || q).join("|");
 }
 const heightOf = (side: "left" | "right"): [number, number] | undefined => heights[`${side}|${scaleNow()}`];
 function setHeight(side: "left" | "right", part: [number, number] | undefined): void {
@@ -292,7 +315,7 @@ function chooseScale(): void {
 }
 
 /** Tools with a plot of their own. */
-const OWN_PLOT: ReadonlySet<string> = new Set(["gap", "bands", "g", "life", "pattern", "series", "transfer", "map"]);
+const OWN_PLOT: ReadonlySet<string> = new Set(["gap", "bands", "g", "life", "pattern", "series", "transfer", "map", "rates"]);
 
 /** The settings of the ordinary figure, kept while a tool's own plot takes its place. */
 let kept: Aside | null = null;
@@ -402,8 +425,8 @@ const prepare = createPrepare($<HTMLDetailsElement>("prepare"), {
     measure.moved(which);
     update();
   },
-  add(s) {
-    add([s]);
+  add(...s) {
+    add(s);
     update();
   },
 });
@@ -618,12 +641,12 @@ function add(found: Spectrum[]): void {
   whole = false;
   const first = !inGroup().length;
   // two curves of one name in what was opened are still two
-  const spectra = found.flatMap((s, i) => sweepsApart(s).map((q) => (q.loop === undefined ? q : { ...q, loop: `${q.loop} ${nextId + i}` })));
+  const spectra = found.flatMap((s, i) => sweepsApart(s).map((q) => (q.loop === undefined ? q : { ...q, loop: `${q.loop} ${nextId + (s.sweeps ? i : 0)}` })));
   const names = new Map([...new Set(spectra.flatMap((s) => s.scan ?? []))].map((n) => [n, freeName(n)]));
   const from = traces.length;
   /** Kinds that have the axis on the right to themselves. What is opened now joins them. */
-  const there = new Set(traces.filter((t) => onRight.has(t.id)).map((t) => measures(t.kind, t.yUnit)));
-  for (const t of traces) if (!onRight.has(t.id) && t.visible) there.delete(measures(t.kind, t.yUnit));
+  const there = new Set(traces.filter((t) => onRight.has(t.id)).map((t) => measures(t.kind, unitNow(t))));
+  for (const t of traces) if (!onRight.has(t.id) && t.visible) there.delete(measures(t.kind, unitNow(t)));
   for (const s of spectra) if (s.xUnit !== "name" && there.has(measures(s.kind, s.yUnit))) onRight.add(nextId + spectra.indexOf(s));
   // maps on top of one another are hard to read, so the first of the new ones is shown alone
   for (const s of spectra) {
@@ -833,11 +856,22 @@ function giveSlots(): void {
 /** All ways of the curve that a trace is part of, or only the trace itself. */
 const waysOf = (t: Trace): Trace[] => (t.loop === undefined ? [t] : traces.filter((o) => o.loop === t.loop));
 
+/** The cycles of a voltammogram that is alone on the figure, which are told apart then. */
+function cyclesNow(): number[] | null {
+  const list = shown();
+  if (group !== VOLTS || !list.length || list[0].loop === undefined || list.some((t) => t.loop !== list[0].loop)) return null;
+  const all = [...new Set(list.flatMap((t) => t.cycle ?? []))];
+  return all.length > 1 ? all : null;
+}
+/** More cycles than this go from light to dark, and only the first and the last are in the key. */
+const MANY = 6;
+
 function look(t: Trace): { color: string; dash: string } {
   const mates = t.scan === undefined ? [] : traces.filter((o) => o.scan === t.scan);
   const ramp = rampOf(val("colors"));
   const curves = [...new Set(shown().map((o) => o.loop ?? o))];
-  const auto = mates.length ? { color: ordered(mates.indexOf(t), mates.length, ramp), dash: "" } :
+  const cycles = cyclesNow();
+  const auto = cycles && shown().includes(t) ? (val("colors") === "distinct" && cycles.length <= MANY ? slot(cycles.indexOf(t.cycle!)) : { color: ordered(cycles.indexOf(t.cycle!), cycles.length, ramp), dash: "" }) : mates.length ? { color: ordered(mates.indexOf(t), mates.length, ramp), dash: "" } :
     val("colors") !== "distinct" && shown().includes(t) ? { color: ordered(curves.indexOf(t.loop ?? t), curves.length, ramp), dash: "" } : t.slot === undefined ? { color: "#9aa3b0", dash: "" } : slot(t.slot);
   return { color: t.color ?? auto.color, dash: t.style?.line ? LINES[t.style.line] : auto.dash };
 }
@@ -880,6 +914,8 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
   const wave = waveNow();
   const points = list.map((t) => toUnit(t, unit, scaled, wave));
   const rights = own ? [] : shown().map(rightOf);
+  const amps = group === VOLTS && !own ? [false, true].map((side) => ampsOf(shown().filter((_, i) => rights[i] === side))) : [];
+  const cycles = own ? null : cyclesNow();
   const two = own ? own.right !== undefined : rights.includes(true);
   const left = <T>(all: T[]) => all.filter((_, i) => !rights[i]);
   const gone = goneNow();
@@ -899,7 +935,8 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     const by = normaliser(seen[i], t.kind, normalise, range, at);
     if (by === null) failed.push(t.name);
     // a file that runs to 1 beside one that runs to 100
-    const up = percent && normalise === "none" && (t.kind === "transmittance" || t.kind === "reflectance") && !isPercent(t) ? 0.01 : 1;
+    const up = percent && normalise === "none" && (t.kind === "transmittance" || t.kind === "reflectance") && !isPercent(t) ? 0.01 : (AMPERES[amps[rights[i] ? 1 : 0] ?? ""] ?? 1);
+    if (unsigned()) points[i] = { x: points[i].x, y: points[i].y.map(Math.abs) };
     if (shifts) {
       const [a, b] = range ?? window ?? [-Infinity, Infinity];
       let [lo, hi] = [0, 0];
@@ -913,7 +950,9 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     // a curve that runs back has one name in the key
     const ways = t.loop === undefined ? [t] : list.filter((o) => o.loop === t.loop);
     const { width, shape, hollow, shade, marks } = t.style ?? {};
-    return { label: ways.length > 1 ? curveName(ways[0].name) : t.name, ...look(shown()[i]), ...divide(points[i], (by ?? 1) * up), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...((between || t !== ways[0]) && { unnamed: true }), ...(rights[i] && { right: true }), width: width ?? (shifts ? thinLine() : undefined), shape, hollow, shade };
+    const first = cycles ? list.find((o) => o.cycle === t.cycle) : ways[0];
+    const middle = cycles !== null && cycles.length > MANY && t.cycle !== cycles[0] && t.cycle !== cycles[cycles.length - 1];
+    return { label: cycles ? `Cycle ${t.cycle}` : t.loop !== undefined ? curveName(ways[0].name) : t.name, ...look(shown()[i]), ...divide(points[i], (by ?? 1) * up), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...((between || middle || t !== first) && { unnamed: true }), ...(rights[i] && { right: true }), width: width ?? (shifts ? thinLine() : undefined), shape, hollow, shade, ...(t.loop !== undefined && { way: { of: t.loop, down: t.down, cycle: t.cycle } }) };
   });
   const apart = stacked();
   if (apart) {
@@ -940,6 +979,7 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
   const yData = left(within).reduce<[number, number]>(([a, b], [lo, hi]) => [Math.min(a, lo), Math.max(b, hi)], [Infinity, -Infinity]);
   /** The title of a vertical axis that these traces share. */
   const titleOf = (mine: Trace[]) => {
+    if (group === VOLTS && mine.length) return `${currentTitle(mine)}${apart ? " (offset)" : ""}`;
     const kinds = mine.map((t) => t.kind);
     const to100 = mine.some((t) => (t.kind === "transmittance" || t.kind === "reflectance") && isPercent(t));
     const own = normalise === "none" && kinds.length > 0 && kinds.every((k) => k === "other");
@@ -961,7 +1001,7 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     letter: beside() > 1 && host < 0 ? letterOn(placeOf(panels, active), l.letters) : undefined,
     fontPt: letterPt(),
     linePt: Number(input("line").value) || 1,
-    xLabel: val("xlabel") || own?.xLabel || (shifts && `${nucleusText(group.slice(4))} chemical shift (ppm)`) || (!own && unit === "other" && shared(list.map((t) => t.xTitle))) || X_LABEL[unit],
+    xLabel: val("xlabel") || own?.xLabel || (shifts && `${nucleusText(group.slice(4))} chemical shift (ppm)`) || (!own && unit === "other" && shared(list.map((t) => t.xTitle))) || (!own && unit === "V" && voltsLabel(list)) || X_LABEL[unit],
     yLabel: val("ylabel") || own?.yLabel || (shifts ? "" : titleOf(left(list))),
     ...(two && { right: { label: val("rlabel") || own?.right || titleOf(list.filter((_, i) => rights[i])), range: heightOf("right"), tint: on("tint") } }),
     ...(around && ABOVE[above] && offersAbove().includes(above) && { above: { unit: above as "nm", label: ABOVE[above], wavelength: wave } }),
@@ -993,7 +1033,7 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     residuals: own?.residuals,
     references,
     drawings: structures.drawings(),
-    ...(!own && unit === "min" && { unders: measure.unders(list.map((_, i) => ({ trace: shown()[i], points: series[i] }))) }),
+    ...(!own && (unit === "min" || unit === "V") && { unders: measure.unders(list.map((_, i) => ({ trace: shown()[i], points: series[i] }))) }),
     labels: own ? own.labels : measure.labels(list.map((t, i) => ({ trace: shown()[i], as: t.kind, points: series[i] })), unit, scaled, wave),
   };
   return { series, options, failed, own, plate: group === IMAGE && !own ? micrographs.plate(options, dpi) : null };
@@ -1119,7 +1159,7 @@ function draw(): void {
   });
   input("rlabel").placeholder = options.right?.label ?? "";
   input("xlabel").placeholder = input("xlabel").value ? X_LABEL[unit] : options.xLabel;
-  input("ylabel").placeholder = !own && isNmr(group) ? "none" : input("ylabel").value ? yLabel(kinds, normalise, false, shown().map((t) => t.yUnit)) : options.yLabel;
+  input("ylabel").placeholder = !own && isNmr(group) ? "none" : group === VOLTS && !own && input("ylabel").value ? currentTitle(shown().filter((t) => !rightOf(t))) : input("ylabel").value ? yLabel(kinds, normalise, false, shown().map((t) => t.yUnit)) : options.yLabel;
   writeup.render();
 }
 
@@ -1167,7 +1207,9 @@ function update(): void {
 }
 
 /** Traces by name, with a scan as one. */
-const namesOf = (list: Trace[]): string => [...new Set(list.map((t) => t.scan ?? t.name))].join(", ");
+const namesOf = (list: Trace[]): string => [...new Set(list.map((t) => t.scan ?? nameOfCurve(t)))].join(", ");
+/** The name of a trace, or of the curve that it is one way of. */
+const nameOfCurve = (t: Trace): string => (t.loop === undefined ? t.name : curveName(t.name));
 
 /** The spectra of a scan have one row in the list. */
 function scanRow(name: string, mine: Trace[]): HTMLElement {
@@ -1242,7 +1284,7 @@ const groupsNow = (): string[] => [...new Set(traces.map(groupOf))];
 function others(): void {
   const lines = groupsNow().filter((g) => g !== group).map((g) => {
     const mine = traces.filter((t) => groupOf(t) === g);
-    const count = new Set(mine.map((t) => t.scan ?? t.id)).size;
+    const count = new Set(mine.map((t) => t.scan ?? t.loop ?? t.id)).size;
     return { g, about: `${count}${mine.some((t) => t.warnings.length) ? ", with a remark" : ""}`, names: namesOf(mine) };
   });
   const row = $("others");
@@ -1266,32 +1308,37 @@ function list(): void {
   $("list").replaceChildren(
     ...inGroup().flatMap((t) => {
       if (t.scan !== undefined) return scans.get(t.scan)![0] === t ? [scanRow(t.scan, scans.get(t.scan)!)] : [];
+      // all ways of a curve that runs back have one row
+      const ways = waysOf(t);
+      if (ways[0] !== t) return [];
+      const seen = ways.filter((o) => o.visible).length;
+      const named = nameOfCurve(t);
       const li = document.createElement("li");
-      li.className = t.visible ? "" : "off";
+      li.className = seen ? "" : "off";
 
       const show = document.createElement("input");
       show.type = "checkbox";
-      show.checked = t.visible;
-      show.setAttribute("aria-label", `Plot ${t.name}`);
+      show.checked = seen > 0;
+      show.setAttribute("aria-label", `Plot ${named}`);
       show.onchange = () => {
-        t.visible = show.checked;
+        for (const o of ways) o.visible = show.checked;
         chooseScale();
         update();
       };
 
       const color = document.createElement("input");
       color.type = "color";
-      color.value = look(t).color;
-      color.setAttribute("aria-label", `Colour of ${t.name}`);
+      color.value = look(ways.find((o) => o.visible) ?? t).color;
+      color.setAttribute("aria-label", `Colour of ${named}`);
       color.oninput = () => {
-        for (const o of waysOf(t)) o.color = color.value;
+        for (const o of ways) o.color = color.value;
         draw();
       };
-      if (waysOf(t).length > 1) color.onchange = () => list();
 
-      const name = nameBox(t.name, `Name of the trace from ${t.source}`, t.source);
+      const name = nameBox(named, `Name of the trace from ${t.source}`, t.source);
+      const ends = ways.map((o) => o.name.slice(nameOfCurve(o).length));
       name.oninput = () => {
-        t.name = name.value;
+        ways.forEach((o, i) => (o.name = name.value + ends[i]));
         draw();
       };
       name.onchange = () => {
@@ -1303,32 +1350,44 @@ function list(): void {
       remove.type = "button";
       remove.className = "remove";
       remove.textContent = "\u00d7";
-      remove.setAttribute("aria-label", `Remove ${t.name}`);
+      remove.setAttribute("aria-label", `Remove ${named}`);
       remove.onclick = () => {
-        traces = traces.filter((o) => o !== t);
+        traces = traces.filter((o) => !ways.includes(o));
         if (!filled() && anything()) setGroup(firstGroup());
         update();
       };
 
       const more = document.createElement("div");
       more.className = "more";
-      const kind = t.cells ? el("span", {}, `${t.cells.filter((c) => c.values.length).length} values`) : t.plane || t.dosy ? el("span", { className: "small" }, rich(planeInShort(t))) : t.nmr && !t.xUnitGuessed ? el("span", { className: "small" }, rich(nmrInShort(t))) : choice(Object.entries(KIND_NAME), t.kind, `What ${t.name} measures`, (v) => {
-        asKind(t, v as Kind);
+      const kind = t.cells ? el("span", {}, `${t.cells.filter((c) => c.values.length).length} values`) : t.plane || t.dosy ? el("span", { className: "small" }, rich(planeInShort(t))) : t.nmr && !t.xUnitGuessed ? el("span", { className: "small" }, rich(nmrInShort(t))) : choice(Object.entries(KIND_NAME), t.kind, `What ${named} measures`, (v) => {
+        for (const o of ways) asKind(o, v as Kind);
         if (!inGroup().length) setGroup(groupOf(t));
         chooseScale();
         update();
       });
       more.append(kind);
+      if (ways.length > 1) more.append(partsOf(ways, named));
       if (t.xUnitGuessed) {
-        const u = choice(Object.entries(UNIT_NAME), t.xUnit, `Horizontal unit of ${t.name}`, (v) => {
-          if ((v === "ppm") !== (t.kind === "nmr")) asKind(t, v === "ppm" ? "nmr" : "other");
-          t.xUnit = v as XUnit;
+        const u = choice(Object.entries(UNIT_NAME), t.xUnit, `Horizontal unit of ${named}`, (v) => {
+          for (const o of ways) {
+            if ((v === "ppm") !== (o.kind === "nmr")) asKind(o, v === "ppm" ? "nmr" : "other");
+            else if ((v === "V") !== isElectric(o.kind)) asKind(o, v === "V" ? "cv" : "other");
+            o.xUnit = v as XUnit;
+          }
           setGroup(groupOf(t));
           chooseScale();
           update();
         });
         u.title = "The file doesn't say what the horizontal unit is, so this is a guess.";
         more.append("x in", u);
+      }
+      if (isElectric(t.kind) && (t.yUnit === "" || t.yUnitSaid)) {
+        const u = choice([["", "unknown"], ...Object.keys(GIVEN).map((g): [string, string] => [g, g])], t.yUnitSaid ?? "", `Unit of the current of ${named}`, (v) => {
+          for (const o of ways) sayUnit(o, v);
+          update();
+        });
+        u.title = "The file doesn't say what the current is in.";
+        more.append(t.xUnitGuessed ? "and y in" : "current in", u);
       }
       if (t.kind === "xrd" && !t.calculated && radiationOf(t).guessed !== undefined) more.append(...xraysOf(t));
       const open = styling.has(t.id);
@@ -1340,13 +1399,13 @@ function list(): void {
           $("list").querySelector<HTMLElement>(`[data-look="${t.id}"]`)?.focus();
         } }, "Look");
         b.dataset.look = String(t.id);
-        b.setAttribute("aria-label", `Look of ${t.name}: ${t.cells ? "its bars" : "its line"}, points and place`);
+        b.setAttribute("aria-label", `Look of ${named}: ${t.cells ? "its bars" : "its line"}, points and place`);
         b.setAttribute("aria-expanded", String(open));
         more.append(b);
       }
 
       li.append(show, color, name, remove, more);
-      if (open) li.append(styleOf(t, lookHost(rows)));
+      if (open) li.append(styleOf(t, lookHost(rows, ways)));
       const done = inShort(t);
       if (done) {
         const p = document.createElement("p");
@@ -1354,7 +1413,7 @@ function list(): void {
         p.append(rich(capital(done)));
         li.append(p);
       }
-      for (const w of t.warnings) {
+      for (const w of new Set(ways.flatMap((o) => o.warnings))) {
         const p = document.createElement("p");
         p.className = "warn";
         p.textContent = w;
@@ -1364,6 +1423,28 @@ function list(): void {
     }),
   );
   others();
+}
+
+/** Which cycles of a curve are on the figure, or which of its two ways. */
+function partsOf(ways: Trace[], named: string): HTMLElement {
+  const cycles = [...new Set(ways.flatMap((o) => o.cycle ?? []))];
+  const by: [string, string, (t: Trace) => boolean][] =
+    cycles.length > 1
+      ? [["all", `All ${cycles.length} cycles`, () => true], ["later", "All but the first", (t) => t.cycle !== cycles[0]], ...cycles.map((c): (typeof by)[number] => [String(c), `Cycle ${c}`, (t) => t.cycle === c])]
+      : ways.length === 2
+        ? [["all", "Both ways", () => true], ["0", ways[0].down ? "Down only" : "Up only", (t) => t === ways[0]], ["1", ways[1].down ? "Down only" : "Up only", (t) => t === ways[1]]]
+        : [["all", "All of it", () => true], ...ways.map((w, i): (typeof by)[number] => [String(i), `Sweep ${i + 1}`, (t) => t === w])];
+  const now = by.find(([, , is]) => ways.every((t) => t.visible === is(t)));
+  const none = ways.every((t) => !t.visible);
+  const some = now || none ? [] : [["some", "Some of it"] as [string, string]];
+  return choice([...some, ...by.map(([v, text]): [string, string] => [v, text])], none ? "all" : (now?.[0] ?? "some"), `Part of ${named} to plot`, (v) => {
+    const is = by.find(([k]) => k === v)?.[2];
+    if (!is) return;
+    for (const t of ways) t.visible = is(t);
+    unsaved = true;
+    chooseScale();
+    update();
+  });
 }
 
 /** Say what a trace measures. A list of shifts and heights becomes an NMR spectrum, or stops being one. */
@@ -1379,6 +1460,21 @@ function asKind(t: Trace, kind: Kind): void {
       if (t.raw) t.raw = { ...t.raw, x: t.raw.x.map((v) => v / 60) };
     }
     [t.nmr, t.xUnit, t.xUnitGuessed] = [undefined, "min", true];
+  } else if (isElectric(kind) && !isElectric(t.kind)) {
+    // the titles may say which units the numbers are in
+    const said = asElectric({ ...t, kind: "other", xUnit: "other" });
+    if (isElectric(said.kind)) {
+      const by = (a: Float64Array, b: Float64Array) => a.findIndex((v, i) => v !== 0 && Number.isFinite(b[i]));
+      const [i, j] = [by(t.x, said.x), by(t.y, said.y)];
+      const [p, q] = [i < 0 ? 1 : said.x[i] / t.x[i], j < 0 ? 1 : said.y[j] / t.y[j]];
+      if (t.raw) t.raw = { x: t.raw.x.map((v) => v * p), y: t.raw.y.map((v) => v * q) };
+      [t.x, t.y, t.yUnit, t.recorded] = [said.x, said.y, said.yUnit, said.recorded];
+    } else t.yUnit = "";
+    [t.nmr, t.xUnit, t.xUnitGuessed, t.xTitle, t.yTitle] = [undefined, "V", !isElectric(said.kind) || undefined, undefined, undefined];
+  } else if (!isElectric(kind) && isElectric(t.kind)) {
+    if (t.yUnitSaid) sayUnit(t, "");
+    [t.xTitle, t.yTitle] = ["Potential (V)", t.yUnit ? `Current (${t.yUnit === "A" ? "A" : "A cm^{\u22122}"})` : "Current"];
+    [t.xUnit, t.xUnitGuessed, t.yUnit] = ["other", true, ""];
   } else if (kind !== "chrom" && t.kind === "chrom") [t.xUnit, t.xUnitGuessed] = ["other", true];
   else if (kind !== "nmr" && t.kind === "nmr") [t.nmr, t.xUnit, t.xUnitGuessed] = [undefined, "other", true];
   else if (kind === "nmr" && !t.nmr) return;
@@ -1389,30 +1485,32 @@ function asKind(t: Trace, kind: Kind): void {
 function rowsNow(): Trace[][] {
   const rows: Trace[][] = [];
   for (const t of inGroup()) {
-    const mates = t.scan === undefined ? undefined : rows.find((r) => r[0].scan === t.scan);
+    const mates = t.scan === undefined && t.loop === undefined ? undefined : rows.find((r) => r[0].scan === t.scan && r[0].loop === t.loop);
     if (mates) mates.push(t);
     else rows.push([t]);
   }
   return rows;
 }
 
-const lookHost = (rows: Trace[][]) => ({
+const lookHost = (rows: Trace[][], ways: Trace[]) => ({
   width: () => String((group.startsWith("nmr") && thinLine()) || input("line").value),
   redraw() {
     unsaved = true;
+    for (const o of ways) o.style = ways[0].style;
     draw();
   },
   update() {
     unsaved = true;
+    for (const o of ways) [o.style, o.color] = [ways[0].style, ways[0].color];
     update();
   },
   bars: () => !["points", "line"].includes(val("bars-as")),
   right: (t: Trace) => (!t.visible || (group === BARS ? isStack(val("bars-as") as BarStyle) : ownView()) || shown().length < 2 ? null : rightOf(t)),
-  toRight(t: Trace, right: boolean) {
-    onRight = new Set([...onRight].filter((id) => id !== t.id));
+  toRight(_: Trace, right: boolean) {
+    onRight = new Set([...onRight].filter((id) => !ways.some((o) => o.id === id)));
     // when all are on the right, there is one axis, and this one goes to the other side of it
     if (!right && !shown().some(rightOf)) onRight = new Set([...onRight].filter((id) => !shown().some((o) => o.id === id)));
-    if (right) onRight.add(t.id);
+    if (right) for (const o of ways) onRight.add(o.id);
     chooseScale();
     unsaved = true;
     update();
@@ -1466,7 +1564,7 @@ function controls(): void {
   makeWay();
   let own = ownView();
   // this tool only sets the axis while it has something to plot
-  if (kept && measure.tool() === "series") unit = own ? "other" : kept.unit;
+  if (kept && (measure.tool() === "series" || measure.tool() === "rates")) unit = own ? "other" : kept.unit;
   const flat = own?.map !== undefined || own?.scene !== undefined;
   // a map needs several spectra, and without them the figure stays as it was
   const style = measure.canMap() ? measure.mapStyle() : null;
@@ -1481,6 +1579,7 @@ function controls(): void {
   $("l-norm").hidden = own !== null;
   $("l-strip").hidden = !photon || group === "infrared" || (own?.ownUnit ?? false) || flat;
   $("l-as").hidden = group !== "infrared" || own !== null;
+  $("l-amps").hidden = group !== VOLTS || own !== null || normalise !== "none" || !shown().some(isMeasured);
   $("l-flat").hidden = (group !== "infrared" && group !== "xrd") || own !== null;
   $("l-marks").hidden = group === IMAGE || (own !== null && !flat);
   $("l-colors").hidden = group === IMAGE || flat;
@@ -1993,7 +2092,7 @@ function readout(p: number, clientY?: number): void {
     const q = convertX(x, unit, "q", waveNow());
     const d = `d = ${((2 * Math.PI) / q).toFixed(3)} \u00c5`;
     head.textContent = unit === "q" ? `q = ${x.toFixed(3)} \u00c5\u207b\u00b9 (${d})` : `2\u03b8 = ${x.toFixed(2)}\u00b0 (${d})`;
-  } else head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) || unit === "other" ? Number(x.toPrecision(4)) : unit === "ppm" ? x.toFixed(group === "nmr 1H" ? 3 : 2) : unit === "min" ? x.toFixed(3) : x.toFixed(1)} ${unit === "other" ? "" : unit === "raman" ? "cm\u207b\u00b9" : UNIT_NAME[unit]}${other}`;
+  } else head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) || unit === "other" ? Number(x.toPrecision(4)) : unit === "ppm" ? x.toFixed(group === "nmr 1H" ? 3 : 2) : unit === "V" || unit === "min" ? x.toFixed(3) : x.toFixed(1)} ${unit === "other" ? "" : unit === "raman" ? "cm\u207b\u00b9" : UNIT_NAME[unit]}${other}`;
   // the distance between two lines is a coupling constant
   const mhz = unit === "ppm" ? shown().find((t) => t.nmr?.mhz)?.nmr!.mhz : undefined;
   if (mhz && dragFrom !== null) head.textContent += `, ${(Math.abs(x - g.toX(dragFrom)) * mhz).toFixed(1)} Hz wide`;
@@ -2500,7 +2599,7 @@ for (const id of ["g0", "g1"]) {
 $("two-axes").addEventListener("click", () => {
   if (split()) onRight = new Set([...onRight].filter((id) => !shown().some((t) => t.id === id)));
   else {
-    const says = (t: Trace) => (group === BARS ? (t.yTitle ?? "") : measures(t.kind, t.yUnit));
+    const says = (t: Trace) => (group === BARS ? (t.yTitle ?? "") : measures(t.kind, unitNow(t)));
     const first = says(shown()[0]);
     for (const t of shown()) if (says(t) !== first) onRight.add(t.id);
     // each has its own numbers now, so there is no need to scale them
@@ -2693,6 +2792,7 @@ const EXAMPLES: Record<string, () => Spectrum[]> = {
   nmr: exampleNmr,
   nmr2d: exampleNmr2d,
   chrom: exampleRuns,
+  cv: exampleCv,
   xrd: exampleXrd,
   edx: exampleXrays,
 };
@@ -2723,7 +2823,7 @@ function putExample(spectra: Spectrum[], pictures: boolean): void {
   update();
 }
 for (const b of $("examples").querySelectorAll<HTMLElement>("[data-of]")) b.addEventListener("click", () => void showExample(b, EXAMPLES[b.dataset.of!] ?? (() => []), b.dataset.of === "pictures"));
-$("example").addEventListener("click", () => void showExample($("example"), () => ["spectra", "decay", "infrared", "nmr", "nmr2d", "chrom", "xrd", "edx"].flatMap((k) => EXAMPLES[k]()), true));
+$("example").addEventListener("click", () => void showExample($("example"), () => ["spectra", "decay", "infrared", "nmr", "nmr2d", "chrom", "cv", "xrd", "edx"].flatMap((k) => EXAMPLES[k]()), true));
 $("clear").addEventListener("click", () => {
   const before = snapshot();
   measure.reset();

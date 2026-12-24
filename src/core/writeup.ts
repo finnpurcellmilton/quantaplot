@@ -9,6 +9,7 @@ import { radiationOf, radiationText } from "./powder";
 import { preparation, type Preparable } from "./prepare";
 import type { Normalise } from "./process";
 import { CITE, type Source } from "./sources";
+import { curveName } from "./sweeps";
 import type { Kind, Recorded, Spectrum, XUnit } from "./types";
 import { isInfrared, isPhoton, isTime } from "./units";
 import type { Sentence, Written } from "./working";
@@ -18,7 +19,7 @@ import type { Sentence, Written } from "./working";
  * Anything else is left as a gap in square brackets for the author to fill in.
  */
 
-type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded" | "radiation" | "calculated" | "fixed" | "nmr" | "plane" | "dosy" | "loop"> & Pick<Preparable, "prep" | "averaged">;
+type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded" | "radiation" | "calculated" | "fixed" | "nmr" | "plane" | "dosy" | "loop" | "cycle"> & Pick<Preparable, "prep" | "averaged">;
 
 /** What the figure, or one panel of it, shows and how it was treated. */
 export interface Shown {
@@ -106,9 +107,11 @@ const KIND: Record<Kind, string> = {
   xrd: "X-ray diffraction",
   nmr: "NMR",
   chrom: "chromatogram",
+  cv: "voltammogram",
+  iv: "current\u2013voltage curve",
   other: "",
 };
-const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", "2theta": "\u00b0", q: "\u00c5^{\u22121}", ppm: "ppm" };
+const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", "2theta": "\u00b0", V: "V", q: "\u00c5^{\u22121}", ppm: "ppm" };
 
 /** The caption of a figure, or of its panels one after another. */
 export function caption(shown: Shown | Shown[]): string {
@@ -161,6 +164,7 @@ function describe(s: Shown): string[] {
   if (s.own) out.push(s.own.replaceAll(`${GAPS.sample} in ${GAPS.medium}`, of));
   else if (s.nmr && s.traces.length) out.push(...shifted(s, simulated));
   else if (s.traces.length && s.traces.every((t) => t.kind === "chrom")) out.push(...eluted(s, simulated));
+  else if (s.traces.length && s.traces.every((t) => t.kind === "cv" || t.kind === "iv")) out.push(...swept(s, simulated));
   else {
     const kinds = s.infrared ? ["infrared"] : unique(s.traces.filter((t) => t.kind !== "irf").map((t) => (t.xUnit === "raman" ? "Raman" : KIND[t.kind])));
     // the ways of a curve that runs back are one curve
@@ -186,7 +190,7 @@ function describe(s: Shown): string[] {
   }
   if (!simulated && !s.together && (has("emission") || has("decay"))) out.push(`${has("emission") ? "Emission was excited" : "Excitation was"} at ${wavelengthOf(s.traces.filter((t) => t.kind === (has("emission") ? "emission" : "decay")), GAPS.excitation)} nm.`);
   if (s.powder?.references.length) out.push(`The bars below mark the lines of ${list(s.powder.references.map((r) => `${r.name} (${r.source})`))}.`);
-  if (s.labelled && !s.own && !s.nmr && !s.traces.every((t) => t.kind === "chrom")) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
+  if (s.labelled && !s.own && !s.nmr && !s.traces.every((t) => t.kind === "chrom" || t.kind === "cv")) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
   if (s.strip) out.push(`The coloured bar shows the ${s.unit === "nm" ? "wavelengths" : "energies"} of visible light.`);
   for (const [n, what] of [[s.shaded, "shaded part"], [s.boxes, "box"], [s.circles, "circle"], [s.arrows, "arrow"]] as const) {
     if (n) out.push(n > 1 ? `The ${what}${what === "box" ? "es" : "s"} mark [what they mark].` : `The ${what} marks [what it marks].`);
@@ -225,6 +229,62 @@ function eluted(s: Shown, simulated: boolean): string[] {
   if (s.stacked) out.push("The chromatograms are moved apart for clarity.");
   if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
   if (s.labelled) out.push("Labels over the peaks give their names or retention times in minutes.");
+  return out;
+}
+
+/** "2, 3 and 4" or "2 to 9" */
+const numbers = (v: number[]): string => (v.length > 3 && v.every((n, i) => !i || n === v[i - 1] + 1) ? `${v[0]} to ${v[v.length - 1]}` : list(v.map(String)));
+
+/** "50, 100 and 200 mV/s", or "50 to 400 mV/s" for more of them. */
+function rates(traces: Trace[]): string {
+  const v = unique(traces.flatMap((t) => t.recorded?.scan ?? [])).map((s) => parseFloat(s)).sort((a, b) => a - b);
+  return v.length ? `${v.length > 3 ? `${v[0]} to ${v[v.length - 1]}` : list(v.map(String))} mV/s` : "";
+}
+
+/** The caption of voltammograms, and of the curves of devices. */
+function swept(s: Shown, simulated: boolean): string[] {
+  const curves = unique(s.traces.map((t) => t.loop ?? t.name));
+  const many = curves.length > 1;
+  const back = s.traces.some((t) => t.loop !== undefined);
+  const [cells, devices] = [s.traces.some((t) => t.kind === "cv"), s.traces.some((t) => t.kind === "iv")];
+  const against = unique(s.traces.map((t) => t.prep?.against?.to ?? t.recorded?.reference));
+  const rate = s.traces.every((t) => t.recorded?.scan) ? ` at ${rates(s.traces)}` : "";
+  const what = [cells && `${back ? "cyclic" : "linear sweep"} voltammogram${many ? "s" : ""}`, devices && `current\u2013voltage curve${many ? "s" : ""}`].filter(Boolean).join(" and ");
+  const of = cells ? (simulated ? "a simulated substance" : `${GAPS.sample} in ${GAPS.medium} with [supporting electrolyte]`) : `${simulated ? "a simulated device" : "[device]"} under [light, or in the dark]`;
+  const out = [`${capital(what)} of ${of}${rate}.`];
+  if (cells && against.length === 1 && against[0]) out.push(`Potentials are given against ${against[0]}.`);
+  const cycles = unique(s.traces.flatMap((t) => t.cycle ?? []));
+  if (!many && cycles.length === 1 && cycles[0] > 1) out.push(`Cycle ${cycles[0]} is shown.`);
+  else if (!many && cycles.length > 1) out.push(`Cycles ${numbers(cycles)} are shown.`);
+  const each = many ? "Each curve is" : "The curve is";
+  if (s.normalise === "max") out.push(`${each} scaled to its highest current in the range shown.`);
+  else if (s.normalise === "area") out.push(`${each} divided by its area in the range shown.`);
+  else if (s.normalise === "at" && s.at !== undefined) out.push(`${each} scaled to 1 at ${s.at} V.`);
+  if (s.stacked) out.push("The curves are moved apart for clarity.");
+  if (s.right?.length) out.push(`The axis on the right is for ${list(unique(s.right.map((t) => curveName(t.name))))}.`);
+  if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
+  if (s.labelled) out.push("Numbers at the peaks give potentials in V.");
+  return out;
+}
+
+/** How voltammograms and the curves of devices were recorded, one passage for each instrument. */
+function electric(traces: Trace[]): Sentence[] {
+  const out: Sentence[] = [];
+  const key = (t: Trace) => `${t.kind} ${t.recorded?.instrument}`;
+  for (const k of unique(traces.map(key))) {
+    const mine = traces.filter((t) => key(t) === k);
+    const cell = mine[0].kind === "cv";
+    const name = mine[0].recorded?.instrument;
+    const on = name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${name.includes("[") || /potentiostat/i.test(name) ? "" : cell ? " potentiostat" : ""}` : cell ? "[potentiostat]" : "[source meter]";
+    const rate = rates(mine) || "[scan rate]";
+    const areas = unique(mine.map((t) => (t.prep?.area ? `${t.prep.area} cm\u00b2` : t.recorded?.area)));
+    const area = areas.length === 1 && areas[0] ? areas[0].replace("\u00b2", "^{2}") : "[area]";
+    const reference = unique(mine.map((t) => t.prep?.against?.from ?? t.recorded?.reference));
+    if (cell) {
+      out.push({ text: `Voltammograms were recorded on ${on} at ${rate} and [temperature], with a [material] working electrode (${area}), a [material] counter electrode and ${reference.length === 1 && reference[0] ? `${/^[AEHRS]/.test(reference[0]) ? "an" : "a"} ${reference[0]}` : "a [reference electrode]"} reference electrode.` });
+      out.push({ text: `The solution held [concentration] of ${GAPS.sample} and [concentration] of [supporting electrolyte] in ${GAPS.medium}, and was freed of oxygen with [nitrogen or argon].` });
+    } else out.push({ text: `Current\u2013voltage curves were recorded on ${on} at ${rate}, under [light, such as AM 1.5G at 100 mW cm^{\u22122}], from an active area of ${area}.` });
+  }
   return out;
 }
 
@@ -371,7 +431,7 @@ function recording(traces: Trace[]): Sentence[] {
   const out: Sentence[] = [];
   if (traces.some((t) => t.recorded?.simulated)) out.push({ text: `${traces.every((t) => t.recorded?.simulated) ? "The data are" : "Some of the data are"} simulated examples that come with Quantaplot.` });
   const all = traces.filter((t) => !t.recorded?.simulated);
-  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "raman" && t.xUnit !== "name" && t.kind !== "edx" && t.kind !== "xrd" && t.kind !== "nmr" && t.kind !== "chrom");
+  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "raman" && t.xUnit !== "name" && t.kind !== "edx" && t.kind !== "xrd" && t.kind !== "nmr" && t.kind !== "chrom" && t.xUnit !== "V");
   const runs: { what: string[]; name?: string; instrument: string; rest: string }[] = [];
   for (const g of GROUPS) {
     const mine = real.filter((t) => g.kinds.includes(t.kind));
@@ -411,6 +471,7 @@ function recording(traces: Trace[]): Sentence[] {
   }
   out.push(...powders(all.filter((t) => t.kind === "xrd" && !t.calculated)));
   out.push(...chromatography(all.filter((t) => t.kind === "chrom")));
+  out.push(...electric(all.filter((t) => t.kind === "cv" || t.kind === "iv")));
   out.push(...resonance(all.filter((t) => t.nmr)), ...planeRecorded(all.filter((t) => t.plane || t.dosy), GAPS.medium));
   if (real.length) out.push({ text: `Samples were measured in ${GAPS.medium} at [temperature], in cells with a path length of [path length].` });
   for (const name of unique(all.filter((t) => t.xUnit === "raman").map((t) => t.recorded?.instrument))) {

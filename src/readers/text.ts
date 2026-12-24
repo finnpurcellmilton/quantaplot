@@ -1,7 +1,8 @@
+import { isElectric } from "../core/currents";
 import { isWavelength } from "../core/scan";
 import { sweepsIn } from "../core/sweeps";
 import { ReadError, tidy, type Kind, type Recorded, type Spectrum } from "../core/types";
-import { baseName, decayKind, DRIVEN, isPosition, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
+import { rateText, baseName, decayKind, DRIVEN, isPosition, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
 import { electrodePairs, mended } from "./electrode";
 import { checkG } from "./jasco";
 
@@ -125,12 +126,12 @@ export function readText(text: string, source: string): Spectrum[] {
     (back || even.every((c) => strictlyMonotonic(col[c]))) &&
     (back || even.every((c) => unitOf(text1(c)) !== null && unitOf(text1(c)) === unitOf(text1(0))) || !even.every((c) => strictlyMonotonic(col[c + 1])));
 
-  const make = (cx: number, cy: number, name: string): Spectrum => spectrumOf({ x: col[cx], y: col[cy], xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name: name || baseName(source), source });
+  const make = (cx: number, cy: number, name: string, rate?: number): Spectrum => spectrumOf({ rate, x: col[cx], y: col[cy], xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name: name || baseName(source), source });
 
   const out: Spectrum[] = [];
   const measured = across ? null : electrodePairs(col.map((_, c) => text1(c)).slice(0, used.lastIndexOf(true) + 1), col);
   if (measured) {
-    for (const { x: cx, y: cy } of measured) out.push(make(cx, cy, measured.length > 1 ? `${baseName(source)} (${text1(cy)})` : ""));
+    for (const { x: cx, y: cy, rate } of measured) out.push(make(cx, cy, measured.length > 1 ? `${baseName(source)} (${text1(cy)})` : "", rate));
   } else if (across) {
     for (let c = 1; c < width; c++) if (used[c]) out.push(make(0, c, text1(c)));
   } else if (pairs) {
@@ -153,7 +154,17 @@ export function readText(text: string, source: string): Spectrum[] {
   out.forEach((s, i) => (s.name = names[i]));
   const good = out.filter((s) => s.x.length > 1);
   if (!good.length) throw new ReadError("No columns of numbers were found in this file.");
-  return checkG(told ? good.map((s) => ({ ...s, ...told })) : good);
+  const cell = good.some((s) => isElectric(s.kind)) ? cellSettings(lines.slice(0, block.start)) : {};
+  return checkG(good.map((s) => (isElectric(s.kind) ? { ...s, recorded: { ...cell, ...s.recorded } } : told ? { ...s, ...told } : s)));
+}
+
+/** What CH Instruments, PalmSens and others write over the readings of a voltammogram. */
+function cellSettings(lines: string[]): Recorded {
+  const all = lines.slice(0, 120).join("\n");
+  const rate = /\bscan ?rate\s*(?:\(\s*(m)?V\/s\s*\))?\s*[=:,;\t]\s*"?([\d.]+(?:e[-+]?\d+)?)\s*(m)?(?:V\/s)?/i.exec(all);
+  const volts = rate ? Number(rate[2]) * (rate[1] || rate[3] ? 1e-3 : 1) : 0;
+  const model = /\bCHI\s?(\d{3,4}\w?)\b/.exec(all)?.[1];
+  return { ...(model && { instrument: `CH Instruments CHI${model}` }), ...(volts > 0 && { scan: rateText(volts) }) };
 }
 
 const goesOneWay = (v: number[]): boolean => v.length > 2 && v.every(Number.isFinite) && strictlyMonotonic(v);

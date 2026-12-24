@@ -1,8 +1,10 @@
 import { filterEdge } from "../core/baseline";
-import { asMember, average, canCorrect, canPrepare, canScatter, canShift, canSmooth, canSpike, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
+import { firstWays, curveName, sameWay } from "../core/sweeps";
+import { asMember, average, canCharge, canCorrect, canPrepare, canScatter, canShift, canSmooth, canSpike, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
 import type { Trace } from "../core/trace";
 import type { Recorded, Spectrum, XUnit } from "../core/types";
 import { isPhoton } from "../core/units";
+import { chargeForm, waysIn } from "./charges";
 import { choice, el } from "./dom";
 
 export interface PrepareHost {
@@ -11,10 +13,10 @@ export interface PrepareHost {
   all(): Trace[];
   /** The numbers of some traces changed. */
   changed(which: Trace[]): void;
-  add(s: Spectrum): void;
+  add(...s: Spectrum[]): void;
 }
 
-const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9" };
+const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9", V: "V" };
 const bare = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 const EVERY = "every";
 /** How many times the noise a spike has to stand above the readings beside it. */
@@ -27,6 +29,9 @@ const WIDEST: Partial<Record<XUnit, number>> = { nm: 60, eV: 0.25, "cm-1": 50, r
 const short = (v: number, digits = 2) => Number(v.toPrecision(digits));
 
 /** Blanks, dilutions, smoothing and averages, taken before anything is plotted or measured. */
+/** What is plotted, with every way and cycle of a curve of which some are, so that a curve never holds two scales. */
+const onFigure = (list: Trace[]): Trace[] => list.filter((t) => t.visible || (t.loop !== undefined && waysIn(list, t).some((w) => w.visible)));
+
 export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
   /** One trace, or all that are plotted. */
   let target = EVERY;
@@ -36,6 +41,9 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
   let waiting: number | undefined;
   /** The part that was kept because of the filter's edge, by trace, so that it goes again with the baseline. */
   const started = new Map<number, [number, number]>();
+  const charges = chargeForm();
+  /** The name of a trace, or of the curve that it is a way of. */
+  const nameOf = (t: Trace) => bare(t.loop === undefined ? t.name : curveName(t.name));
   const inside = el("div", { className: "inside" });
   root.append(inside);
   root.ontoggle = () => render();
@@ -44,8 +52,8 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
   function targets(): Trace[] {
     const list = usable();
     const one = list.find((t) => String(t.id) === target);
-    if (one) return [one];
-    const plotted = list.filter((t) => t.visible);
+    if (one) return waysIn(list, one);
+    const plotted = onFigure(list);
     // ranges are typed in the unit of the trace, so traces in other units have to wait their turn
     return plotted.filter((t) => t.xUnit === plotted[0].xUnit);
   }
@@ -54,11 +62,20 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
   function set(step: (t: Trace) => Prep): void {
     const list = targets();
     notes = [];
-    for (const t of list) notes.push(...setPrep(t, { ...t.prep, ...step(t) }).map((n) => (list.length > 1 ? `${bare(t.name)}: ${n}` : n)));
+    const several = firstWays(list).length > 1;
+    for (const t of list) notes.push(...setPrep(t, { ...t.prep, ...step(t) }).map((n) => (several ? `${nameOf(t)}: ${n}` : n)));
+    // the ways of a curve say the same, but for the numbers in it
+    notes = notes.filter((n, i) => notes.findIndex((o) => o.replace(/[\d.]+/g, "") === n.replace(/[\d.]+/g, "")) === i);
     host.changed([...list, ...refresh(list)]);
   }
 
   const blankOf = (b: Trace, times: number): Blank => ({ id: b.id, name: b.name, kind: b.kind, yUnit: b.yUnit, times, x: b.x, y: b.y, ...(b.prep?.response && { corrected: true }) });
+  /** A voltammogram is taken off way by way, as it was recorded, since the potentials of both are put right afterwards. */
+  const blankFor = (t: Trace, b: Trace, times: number): Blank | undefined => {
+    if (!canCharge(b)) return blankOf(b, times);
+    const way = sameWay(t, waysIn(host.all(), b).map((w) => ({ ...(w.raw ?? w), down: w.down, cycle: w.cycle })));
+    return way ? { ...blankOf(b, times), name: nameOf(b), ...way } : undefined;
+  };
   const curveOf = (c: Trace): Curve => ({ id: c.id, name: c.name, xUnit: c.xUnit, x: c.x, y: c.y });
 
   /** Traces that had one of these taken off, or were corrected with it, get the new version of it. */
@@ -67,8 +84,8 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
       const now = (of: { id?: number } | undefined) => of && list.find((q) => q.id === of.id && q !== t);
       const { blank, response, inner } = t.prep ?? {};
       const [b, r, i] = [now(blank), now(response), now(inner)];
-      if (!b && !r && !i) return false;
-      setPrep(t, { ...t.prep, ...(b && { blank: blankOf(b, blank!.times) }), ...(r && { response: { ...response!, ...curveOf(r) } }), ...(i && { inner: { ...inner!, ...curveOf(i) } }) });
+      if ((!b || canCharge(b)) && !r && !i) return false;
+      setPrep(t, { ...t.prep, ...(b && !canCharge(b) && { blank: blankOf(b, blank!.times) }), ...(r && { response: { ...response!, ...curveOf(r) } }), ...(i && { inner: { ...inner!, ...curveOf(i) } }) });
       return true;
     });
   }
@@ -238,33 +255,36 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     root.hidden = !list.length || list[0].xUnit === "name";
     if (root.hidden || !root.open) return;
     if (target !== EVERY && !list.some((t) => String(t.id) === target)) target = EVERY;
-    const plotted = list.filter((t) => t.visible);
+    const plotted = onFigure(list);
     if (target === EVERY && !plotted.length) target = String(list[0].id);
     const now = targets();
-    const which = choice([...(plotted.length ? [[EVERY, plotted.length > 1 ? `Every plotted trace (${now.length === plotted.length || target !== EVERY ? plotted.length : now.length})` : "The plotted trace"] as [string, string]] : []), ...list.map((t): [string, string] => [String(t.id), bare(t.name)])], target, "Trace to prepare", (v) => {
+    const many = firstWays(plotted).length;
+    const which = choice([...(plotted.length ? [[EVERY, many > 1 ? `Every plotted trace (${now.length === plotted.length || target !== EVERY ? many : now.length})` : "The plotted trace"] as [string, string]] : []), ...firstWays(list).map((t): [string, string] => [String(t.id), nameOf(t)])], target, "Trace to prepare", (v) => {
       target = v;
       notes = [];
       waiting = undefined;
+      charges.reset();
       render();
     });
 
     const light = !canShift(now[0]);
     // a blank with a blank of its own could go round in a circle
-    const blanks = list.filter((t) => t.kind === now[0].kind && t.xUnit === now[0].xUnit && !t.prep?.blank && !(now.length === 1 && t === now[0]));
+    const blanks = list.filter((t) => t.kind === now[0].kind && t.xUnit === now[0].xUnit && !t.prep?.blank && firstWays(list).includes(t) && !(firstWays(now).length === 1 && now.includes(t)));
     const chosen = common((t) => t.prep?.blank?.id ?? (t.prep?.blank ? -1 : undefined));
     const gone = now.map((t) => t.prep?.blank).find((b) => b && !blanks.some((t) => t.id === b.id));
     const differs = chosen === undefined && now.some((t) => t.prep?.blank);
     const blank = choice(
-      [["", differs ? "Differs" : "None"], ...(gone ? [["kept", bare(gone.name)] as [string, string]] : []), ...blanks.map((t): [string, string] => [String(t.id), bare(t.name)])],
+      [["", differs ? "Differs" : "None"], ...(gone ? [["kept", bare(gone.name)] as [string, string]] : []), ...blanks.map((t): [string, string] => [String(t.id), nameOf(t)])],
       chosen === undefined ? "" : gone ? "kept" : String(chosen),
       light ? "Divide by a blank" : "Subtract a blank",
       (v) => {
         const b = blanks.find((t) => String(t.id) === v);
         if (v === "kept") return;
         // a blank isn't usually wanted on the figure as well
-        if (b) b.visible = false;
+        const ways = b ? waysIn(host.all(), b) : [];
+        for (const w of ways) w.visible = false;
         // with absorption and emission plotted together, a blank belongs to only one of them
-        set((t) => (b && (t === b || t.kind !== b.kind) ? {} : { blank: b && blankOf(b, t.prep?.blank?.times ?? 1) }));
+        set((t) => (b && (ways.includes(t) || t.kind !== b.kind) ? {} : { blank: b && blankFor(t, b, t.prep?.blank?.times ?? 1) }));
       },
     );
     const number = (label: string, value: number | undefined, change: (v: number | undefined) => void) => {
@@ -290,21 +310,21 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     if (now.some(canCorrect)) form.append(...corrections(now));
     form.append(field(light ? "Divide by a blank" : "Subtract a blank", blank));
     if (!light && now.some((t) => t.prep?.blank)) form.append(field("Blank times", number("Multiply the blank by", common((t) => t.prep?.blank?.times), (v) => set((t) => (t.prep?.blank ? { blank: { ...t.prep.blank, times: v ?? 1 } } : {})))));
-    form.append(...baselines(now));
+    form.append(...charges.build(now, { set, common, field, all: host.all }), ...baselines(now));
     if (!light) form.append(pair("Set to zero", "level", ["from", "to"]), field("Multiply by", number("Multiply by, for a dilution", common((t) => t.prep?.times), (v) => set(() => ({ times: v })))));
     form.append(field("Smooth over", smooth), pair("Keep only", "keep", [lo, hi]));
 
-    const back = el("button", { type: "button", className: "quiet", id: "put-back", onclick: () => set(() => ({ spikes: undefined, response: undefined, inner: undefined, blank: undefined, under: undefined, level: undefined, times: undefined, smooth: undefined, keep: undefined })) }, "Put back the recorded readings");
+    const back = el("button", { type: "button", className: "quiet", id: "put-back", onclick: () => set(() => ({ spikes: undefined, response: undefined, inner: undefined, blank: undefined, flip: undefined, resistance: undefined, against: undefined, area: undefined, under: undefined, level: undefined, times: undefined, smooth: undefined, keep: undefined })) }, "Put back the recorded readings");
     back.disabled = !now.some((t) => t.prep);
     const mean = el("button", { type: "button", id: "average", onclick: () => mix(plotted) }, `Average the ${plotted.length} plotted traces`);
     const see = el("button", { type: "button", id: "see-baseline", onclick: () => apart(now[0]) }, "Plot what was taken off");
-    const copy = el("button", { type: "button", id: "copy-trace", onclick: () => host.add(twin(now[0])) }, "Copy this trace");
+    const copy = el("button", { type: "button", id: "copy-trace", onclick: () => host.add(...twins(now)) }, "Copy this trace");
     inside.replaceChildren(
       el("p", { className: "small" }, "These steps are taken before anything is plotted or measured, in the order they stand here, and are written into the methods text. The recorded readings are kept, so you can change or undo any of them."),
       form,
       ...(waiting === undefined ? [] : [el("p", { className: "warn" }, "The file doesn\u2019t say at which wavelength this was excited. Type it in, and the correction is made.")]),
       ...notes.map((n) => el("p", { className: "warn" }, n)),
-      el("div", { className: "row" }, ...(plotted.length > 1 ? [mean] : []), ...(now.length === 1 ? [copy] : []), ...(now.length === 1 && now[0].prep?.under ? [see] : []), back),
+      el("div", { className: "row" }, ...(plotted.length > 1 && !plotted.some((t) => t.loop) ? [mean] : []), ...(firstWays(now).length === 1 ? [copy] : []), ...(now.length === 1 && now[0].prep?.under ? [see] : []), back),
     );
   }
 
@@ -326,9 +346,14 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     return { ...rest, name: `${t.name} (copy)`, ...(t.prep && { prep: { ...t.prep } }) } as Spectrum;
   };
 
+  /** A curve that runs back is copied with all of its ways. */
+  const twins = (list: Trace[]): Spectrum[] =>
+    list.map((t) => (t.loop === undefined ? twin(t) : { ...twin(t), name: `${curveName(t.name)} (copy)${t.name.slice(curveName(t.name).length)}`, loop: `${t.loop} (copy)` }));
+
   return {
     render,
     reset(): void {
+      charges.reset();
       target = EVERY;
       notes = [];
       waiting = undefined;

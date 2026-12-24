@@ -186,7 +186,7 @@ async function layout() {
     const tab = (await page.locator('#tabs [aria-pressed="true"]').textContent()) ?? "";
     got.push(`${kind}: ${tab} ${await page.evaluate(() => held() + document.querySelectorAll("#pictures li").length)}${sources.every((s) => /(^E| e)xample$/.test(s)) ? "" : " not an example"}`);
   }
-  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2", got.join("|"));
+  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2", got.join("|"));
   check("and the jump buttons are gone from the start page", (await page.click("#clear"), !(await page.locator("#jump").isVisible())));
   await page.close();
 }
@@ -2819,10 +2819,10 @@ async function loops() {
   const current = (scale) => there.map((v, i) => scale * (i > 80 ? -4 * hill(v, 0.55) - 1 : 5 * hill(v, 0.61) + 1));
   const [a, b] = [current(1), current(1.6)];
   await paste(["Potential (V)\tFerrocene\tWith dots", ...there.map((v, i) => [v.toFixed(3), a[i].toFixed(4), b[i].toFixed(4)].join("\t"))].join("\r\n"));
-  await page.waitForFunction(() => held() === 4);
+  await page.waitForFunction(() => held() === 2);
   await settled();
   const names = () => page.locator("#list .name").evaluateAll((l) => l.map((i) => i.value));
-  check("a pasted voltammogram has its way there and back", (await names()).join() === "Ferrocene (forward),Ferrocene (back),With dots (forward),With dots (back)", (await names()).join());
+  check("a pasted voltammogram has one line in the list for its way there and back", (await names()).join() === "Ferrocene,With dots", (await names()).join());
   const strokes = () => page.locator("#figure svg g[clip-path] path").evaluateAll((l) => l.map((p) => p.getAttribute("stroke")).filter((s) => s && s !== "none"));
   const colours = await strokes();
   check("both in one colour, other than that of the next", colours.length === 4 && colours[0] === colours[1] && colours[2] === colours[3] && colours[0] !== colours[2], colours.join());
@@ -2838,14 +2838,129 @@ async function loops() {
   const before = await page.locator("#figure svg").first().innerHTML();
   await page.click("#clear");
   await page.setInputFiles("#file", { name: "work.json", mimeType: "", buffer: work });
-  await page.waitForFunction(() => held() === 4);
+  await page.waitForFunction(() => held() === 2);
   await settled();
   check("saved work keeps it as one curve", (await page.locator("#figure svg").first().innerHTML()) === before && (await strokes()).join() === now.join());
   await page.click("#clear");
   await page.setInputFiles("#file", { name: "cv.xlsx", mimeType: "", buffer: Buffer.from(xlsx([["Ewe/V", "<I>/mA"], ...there.map((v, i) => [v, a[i]])])) });
-  await page.waitForFunction(() => held() === 2);
+  await page.waitForFunction(() => held() === 1);
   await settled();
-  check("a workbook with one opens too", (await texts()).includes("Ewe/V") || (await texts()).some((t) => /Ewe/.test(t)), (await texts()).join("|"));
+  check("a workbook with one opens too, in volts and amperes", (await texts()).includes("Potential (V)") && (await texts()).includes("Current (mA)"), (await texts()).join("|"));
+}
+
+/** Potentials and currents: voltammograms and solar cells. */
+async function volts() {
+  let page = await open();
+  let tool = press(page);
+  const settled = (ms = 200) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const texts = () => page.locator("#figure svg text").evaluateAll((l) => l.map((t) => t.textContent.trim()));
+  const answer = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+  const strokes = () => page.locator("#figure svg g[clip-path] path").evaluateAll((l) => l.map((p) => p.getAttribute("stroke")).filter((s) => s && s !== "none"));
+  const type = async (at, v) => {
+    await page.fill(at, v);
+    await page.press(at, "Tab");
+    await settled();
+  };
+
+  await showExample(page, '#examples [data-of="cv"]');
+  await settled();
+  const said = await texts();
+  check("voltammograms have axes with the current and their electrode", said.includes("Current (\u03bcA)") && said.some((t) => t.startsWith("Potential (V vs Ag/Ag")), said.join("|"));
+  check("and tools of their own", (await page.locator("#tools button").allInnerTexts()).join() === "Redox peaks,Scan rates", (await page.locator("#tools button").allInnerTexts()).join());
+  await tool("Redox peaks");
+  await settled();
+  const first = await answer();
+  check("a couple with its half-wave potential", /Half-wave potential E1\/2 0\.4(09|10|11) V vs Ag\/Ag\+/.test(first), first.slice(0, 500));
+  check("and with the distance of its peaks", /Peak separation \u0394Ep (5[789]|6[012]) mV/.test(first), first.slice(0, 700));
+  check("and how much comes back", /ipc\/ipa (0\.9[89]|1\.0[012]) /.test(first), first.slice(0, 900));
+  check("every voltammogram is in a table", (await page.locator("#redox-all tbody tr").count()) === 4);
+  check("lines are drawn under the peaks", (await page.locator("#figure path.unders").count()) > 0);
+  await page.screenshot({ path: join(pictures, "redox.png"), fullPage: true });
+  await type('[aria-label^="Half-wave potential of ferrocene on the same scale"]', "0.1");
+  check("ferrocene gives the energy of the HOMO", /EHOMO \u22125\.0\d eV/.test(await answer()), (await answer()).slice(0, 1200));
+
+  await tool("Scan rates");
+  await settled();
+  await type('[aria-label^="Concentration of the substance"]', "1");
+  const rates = await answer();
+  check("four scan rates give the diffusion coefficient", /Diffusion coefficient D 2\.[34]\d? \u00d7 10\u22125 cm2\/s/.test(rates), rates.slice(0, 400));
+  check("and say that it diffuses", /Power of the scan rate 0\.(49|5[01])/.test(rates), rates.slice(0, 400));
+  await page.screenshot({ path: join(pictures, "scan-rates.png"), fullPage: true });
+  await page.locator("#writeup summary").first().click();
+  await settled();
+  check("the text knows what was plotted", (await page.locator("#writeup").innerText()).includes("simulated"));
+
+  // three cycles that begin in the middle, against SCE
+  await page.click("#clear");
+  const path = [];
+  for (const [a, b] of [[0.2, 0.8], [0.8, 0], [0, 0.8], [0.8, 0], [0, 0.8], [0.8, 0], [0, 0.2]]) for (let k = 0; k < Math.round(Math.abs(b - a) / 0.005); k++) path.push([a + Math.sign(b - a) * 0.005 * k, Math.sign(b - a)]);
+  const hill = (v, at) => Math.exp(-(((v - at) / 0.05) ** 2));
+  const rows = path.map(([v, way], i) => [0.05 * i, v, way > 0 ? 0.02 + 0.3 * hill(v, 0.45) : -0.02 - 0.3 * hill(v, 0.39)]);
+  const cycled = Buffer.from(["Time (s),E vs. SCE (V),I (mA)", ...rows.map((r) => r.map((q) => q.toFixed(5)).join(","))].join("\n"));
+  await page.setInputFiles("#file", { name: "iron.csv", mimeType: "", buffer: cycled });
+  await page.waitForFunction(() => held() === 1);
+  await settled();
+  const part = page.locator('[aria-label="Part of iron to plot"]');
+  check("cycles are told apart, in the list and in the key", (await part.locator("option").allInnerTexts()).join() === "All 3 cycles,All but the first,Cycle 1,Cycle 2,Cycle 3" && (await texts()).includes("Cycle 3"), (await part.locator("option").allInnerTexts()).join());
+  check("each in a colour of its own", new Set(await strokes()).size === 3, (await strokes()).join());
+  await part.selectOption({ label: "Cycle 2" });
+  await settled();
+  check("one of them can be plotted alone", new Set(await strokes()).size === 1 && !(await texts()).includes("Cycle 1"));
+  const csv = (await download(page, "#csv")).toString("utf8").split("\r\n");
+  check("in the table of numbers a cycle is one curve", csv[1].split(",").length === 2 && Number(csv[2].split(",")[0]) < 0.21 && Number(csv[2].split(",")[0]) > 0.19, csv.slice(0, 3).join(" / "));
+  await tool("Redox peaks");
+  await page.locator("#prepare summary").first().click();
+  await page.selectOption('[aria-label="Electrode to give the potentials against"]', "RHE");
+  await settled();
+  check("a pH is asked for", (await page.locator("#prepare").innerText()).includes("Type the pH"));
+  await type("#ph", "7");
+  check("potentials are given against another electrode", (await texts()).includes("Potential (V vs RHE)") && /E1\/2 1\.07\d V vs RHE/.test(await answer()), (await answer()).slice(0, 300));
+  await type("#area", "0.5");
+  check("and currents for the area of the electrode", (await texts()).some((t) => t.startsWith("Current density (mA cm")), (await texts()).join("|"));
+  await page.check("#turn-current");
+  await settled();
+  check("the current can be turned over, and the peaks stay", /E1\/2 1\.07\d V vs RHE/.test(await answer()) && (await answer()).includes("oxidation gives a negative current"), (await answer()).slice(0, 300));
+  await page.uncheck("#turn-current");
+  await settled();
+  if (!(await page.locator("#writeup").evaluate((d) => d.open))) await page.locator("#writeup summary").first().click();
+  await settled();
+  const words = await page.locator("#writeup").innerText();
+  check("the text says all of it", words.includes("Cycle 2 is shown") && words.includes("at pH 7 by adding 0.655 V") && words.includes("0.5 cm2") && words.includes("at 100 mV/s"), words.slice(0, 1800));
+  await page.screenshot({ path: join(pictures, "cycles.png"), fullPage: true });
+  const was = [await page.locator("#figure svg").first().innerHTML(), await answer()];
+  const work = await download(page, "#work");
+  page = await open();
+  tool = press(page);
+  await page.setInputFiles("#file", { name: "iron.quantaplot", mimeType: "", buffer: work });
+  await page.waitForFunction(() => held() === 1);
+  await settled(400);
+  check("saved work opens with all of it", (await page.locator("#figure svg").first().innerHTML()) === was[0] && (await answer()) === was[1], (await answer()).slice(0, 300));
+
+  // a solar cell
+  await page.click("#clear");
+  const j = (v, at) => 20 * (1 - (Math.exp(v / 0.05) - 1) / (Math.exp(at / 0.05) - 1));
+  const up = Array.from({ length: 111 }, (_, i) => -0.05 + i / 100);
+  await page.setInputFiles("#file", { name: "cell.csv", mimeType: "", buffer: Buffer.from(["Voltage (V),J (mA/cm2)", ...up.map((v) => `${v},${j(v, 1)}`), ...[...up].reverse().map((v) => `${v},${j(v, 0.9)}`)].join("\n")) });
+  await page.waitForFunction(() => held() === 1);
+  await settled();
+  check("a device is plotted against its voltage", (await texts()).includes("Voltage (V)") && (await page.locator("#tools button").allInnerTexts()).join() === "Solar cell", (await texts()).join("|"));
+  await tool("Solar cell");
+  await settled();
+  const cell = await answer();
+  check("a solar cell has its efficiency", /Efficiency 16\.\d\d% .*Voc 1\.000 V .*Jsc 20(\.0+)? mA cm\u22122 .*Fill factor 8\d\.\d%/.test(cell), cell.slice(0, 400));
+  check("and is told how far both ways differ", /The other direction of the scan gives 1\d% less power/.test(cell), cell.slice(0, 900));
+
+  // columns without titles, which only the user can name
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "bare.txt", mimeType: "", buffer: Buffer.from(up.map((v) => `${v.toFixed(3)}\t${(j(v, 1) / 5000).toExponential(5)}`).join("\n")) });
+  await page.waitForFunction(() => held() === 1);
+  await page.selectOption('[aria-label="What bare measures"]', { label: "Current and voltage" });
+  await settled();
+  await tool("Solar cell");
+  check("without a unit it asks for one", (await answer()).includes("Choose its unit in the list"), await answer());
+  await page.selectOption('[aria-label="Unit of the current of bare"]', "A");
+  await settled();
+  check("and takes the one that is chosen", /Isc 4(\.0+)? mA/.test(await answer()) && (await texts()).includes("Current (mA)"), (await answer()).slice(0, 200));
 }
 
 /** Two-dimensional NMR spectra. */
@@ -3041,7 +3156,7 @@ async function dosy() {
 }
 
 try {
-  const lanes = { layout, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, drafts, correcting };
+  const lanes = { layout, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, drafts, correcting };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

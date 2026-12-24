@@ -1,8 +1,8 @@
 # Quantaplot
 
-Plot absorption, emission, infrared (FTIR), CD, NMR, HPLC and GC, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Turn an NMR signal into a spectrum and its list of peaks for a paper, see which signals belong together in COSY, HSQC and HMBC spectra, and measure diffusion (DOSY). Measure the peaks of chromatograms, and follow a series of samples to a calibration line, a rate or a binding constant, compare samples in a bar chart, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
+Plot absorption, emission, infrared (FTIR), CD, NMR, HPLC and GC, voltammograms, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Turn an NMR signal into a spectrum and its list of peaks for a paper, see which signals belong together in COSY, HSQC and HMBC spectra, and measure diffusion (DOSY). Measure the peaks of chromatograms and voltammograms, and follow a series of samples to a calibration line, a rate or a binding constant, compare samples in a bar chart, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
 
-**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of eleven kinds to try.
+**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of twelve kinds to try.
 
 ![Quantaplot showing the absorption and emission of a simulated quantum dot, with the peak position, its width and the working below](docs/screenshot.png)
 
@@ -147,6 +147,20 @@ Open runs from an HPLC or a GC, many together if you like. For Agilent instrumen
 - **Calibration.** "Series" takes the area of a peak from each run, over that of an internal standard if there is one. You get the line, the detection limit and the amount in each sample. Type `? 5` for a sample that should have 5, and you get the recovery.
 - **Only as good as the peak.** You are told when a top is cut off, when two peaks aren't fully apart, when there are too few readings across a peak, and when the instrument's area differs by more than 10%.
 
+## Voltammograms and solar cells
+
+![A figure of two panels from simulated data: cyclic voltammograms of one molecule at four scan rates, with the lines from which the peak currents are measured, and the peak currents against the square root of the scan rate](docs/voltammetry.png)
+
+Open files of BioLogic, Gamry and Autolab (NOVA), text exports of other potentiostats, or paste the columns. A curve that runs back is one entry in the list, and you choose which cycles to plot.
+
+- **Redox peaks.** For each couple you get the half-wave potential, the distance of the peaks, both peak currents and how much comes back on the return scan. The current on the way back is measured from the first peak's own current as it dies away, and [Nicholson's formula](https://doi.org/10.1021/ac60242a030) is given beside it. Drag across the level part of the curve to choose the line yourself.
+- **HOMO and LUMO.** From the onset, once you type in where ferrocene lies. Papers put it at −4.8 or −5.1 eV, so the text always says which value was used.
+- **Scan rates.** Peak currents against the square root of the scan rate, or as logarithms. You see whether the molecule diffuses or sticks to the electrode, and get its diffusion coefficient (Randles and Ševčík).
+- **Potentials against another electrode.** Convert between Ag/AgCl, SCE, Hg/HgO, Hg/Hg₂SO₄, SHE and RHE (type the pH), or give them against ferrocene. Take out the resistance of the solution, divide by the area of the electrode, subtract a blank, or turn the current over. The methods text says each of these.
+- **Solar cells.** Efficiency, open-circuit voltage, short-circuit current and fill factor from a current–voltage curve under light, for both directions of the scan.
+
+A recording at a held potential is plotted as current against time, a battery's charging curve as potential against time, and an impedance as a Nyquist plot. There are no tools to measure these yet.
+
 ## What it measures
 
 Every answer comes with its working, written out line by line with your numbers, so you can check it with a calculator or copy it into a lab book.
@@ -250,6 +264,8 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | Areas of chromatogram peaks | 400 simulated runs with 2,261 peaks, 10 to 1,000 mAU high, with noise, drift and some tailing. Neighbours are at least a resolution of about 1 apart | 2,243 found, and none that weren't there. Areas are typically within 0.3% where a peak stands apart (95% within 2.5%), and 0.5% where neighbours overlap (95% within 5%). Next to a peak more than ten times as high they are typically 4% too small, and up to 26% |
 | Areas of chromatogram peaks, real runs | The areas in the instruments' own results, for 382 peaks in Chromeleon, LabSolutions, ChemStation and AIA files | Of 208 peaks that stand alone, half agree within 2% and three quarters within 10%. The rest differ in where the line under the peak goes. Of all 382, 61% agree within 5%. Retention times are typically within 0.001 min |
 | Plate numbers and symmetry factors, real runs | The same files, where they list them (161 and 148 peaks) | Half agree within 1.3% and 2.2%, and nine in ten within 10% |
+| Redox couples | 1,200 simulated voltammograms of 240 molecules at five scan rates each, from the equation of diffusion, with fast electrons, up to 1% noise and some current that charges the electrode | All found, and 2 that weren't there. Half-wave potentials are typically 0.4 mV from the truth (95% within 1.2 mV). Peak currents are within 0.5% of the Randles–Ševčík equation (95% within 1.7%), and the share that comes back within 0.5% (95% within 2.1%) |
+| Diffusion coefficients from scan rates | The same molecules | Typically 1% out (95% within 5%, the worst 14%) |
 | Diffraction peaks | 65 simulated patterns of 12 nm crystals, made with pymatgen, with noise | 195 of the 197 peaks that stand alone were found, half of them within 0.002° of the truth, and two that weren't there. Sizes are typically 1.4% out |
 | Which crystal it is | 260 such patterns, with crystals of 4, 12, 30 and 50 nm, the 30 nm ones all lying partly in one direction | The right crystal is in the first three in all 260, and first in 225. Where another comes first, their patterns are nearly the same |
 | Fits of the whole pattern | The same patterns | Sizes are typically 1% out at 4 and 12 nm and 3% at 50 nm, and the worst is 25% out. Cells are typically 0.1% out at 4 nm and 0.02% at 12 nm |
@@ -297,6 +313,10 @@ Which spread is the right one is harder to say, because the three give similar c
 | Shimadzu LabSolutions `.lcd`, `.gcd`, `.qgd` and text exports | OpenReadout and Quantaplot | 17 real files open. Another 6, from mass spectrometers that watched chosen ions, don't yet. In one file, 18,000 readings could be compared with an export, and are the same but for a constant factor |
 | Waters Empower `.arw` | Quantaplot | 24 real files open |
 | Chromatograms in the AIA (ANDI) format, `.cdf` | OpenReadout and Quantaplot | 32 real files open |
+| BioLogic EC-Lab `.mpr` and its text export `.mpt` | OpenReadout and Quantaplot | 32 real `.mpr` and 30 real `.mpt` files open, with voltammograms, held potentials and currents, and impedances. 19 recordings were saved both ways, and their 20,424 readings agree. One other, with a single reading, doesn't open |
+| Gamry `.dta` | OpenReadout and Quantaplot | 7 real files open |
+| Autolab `.nox`, from NOVA 1 | Quantaplot | 77 real recordings open. For 64 of them there is a text export by NOVA too, and all readings agree. Files with nothing but raw readings don't open, and none from NOVA 2 was tried |
+| LabVIEW measurement files `.lvm` | Quantaplot | 9 real files open, from the examples of the [lvm_read package](https://github.com/ladisk/lvm_read) |
 | CSV and text with columns of numbers, or cells pasted from a spreadsheet. A curve that runs back, such as a voltammogram, a hysteresis loop or an isotherm, keeps both its ways | Quantaplot | Automated tests |
 | Tables with names down the first column, for bar charts, from the same files | Quantaplot | Automated tests |
 | 3D scans of excitation and emission as text or CSV, from HORIBA (Aqualog, FluoroMax), Hitachi F-7000, Agilent Cary Eclipse and Shimadzu, or any table with the wavelengths across the top | Quantaplot | One real file of each opens, from the examples of the [eemR package](https://github.com/PMassicotte/eemR). Shimadzu's doesn't hold the excitation wavelengths, so you type the first and the step |
@@ -331,6 +351,10 @@ If a file doesn't open or looks wrong, please [open an issue](https://github.com
 In some JASCO files where the software worked out the g-value, it divided CD by the detector (HT) voltage instead of by absorbance. The result is hundreds of times too small. Quantaplot checks for this and tells you. The g-factor tool works it out again from the absorbance.
 
 ## Good to know
+
+- Peaks of a voltammogram lie further apart when the solution has a resistance. Record ferrocene in the same cell: what its peaks have above 59 mV comes from the resistance, and not from your molecule.
+- A half-wave potential is only as good as the reference electrode. A silver wire drifts, so measure ferrocene in the same solution and give potentials against it.
+- If a file doesn't say what the current is in, choose the unit in the list. Without it there are no areas, resistances or efficiencies.
 
 - Where one area ends is a choice, and programs choose differently. Use one program and one setting for all runs of a calibration, and look at the lines under small peaks.
 - A plate number describes the column only if the mobile phase, or the temperature of a GC, stayed the same during the run.

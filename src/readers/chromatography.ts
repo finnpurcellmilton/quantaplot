@@ -1,7 +1,7 @@
 import { runPeaks } from "../core/chromatogram";
 import { ReadError, type Integrated, type Recorded, type Spectrum } from "../core/types";
 import { pointsIn, type Collection, type Offer } from "./sets";
-import type { Info, OpenFile, TraceInfo } from "./openreadout";
+import { wholeTrace, type Info, type OpenFile, type TraceInfo } from "./openreadout";
 
 /*
  * Runs of liquid and gas chromatographs. Their files hold more than chromatograms: the pressure of the pumps, the
@@ -160,7 +160,7 @@ export async function readRuns(file: OpenFile, info: Info, source: string): Prom
   const put = (channel: string, s: Spectrum) => (channels.get(channel) ?? channels.set(channel, []).get(channel)!).push({ ...s, ...(channel && { channel }) });
 
   for (const t of plain) {
-    const d = await file.trace(t.index, { sweep: 0, maxSamples: t.sample_count });
+    const d = await wholeTrace(file, t);
     if (d.truncated) throw new ReadError("The whole chromatogram could not be read from this file.");
     const [yUnit, by] = unitOf(t.channels[0].unit);
     const p = pointsOf(t, samplesOf(d, t.channels[0].index), by);
@@ -220,7 +220,7 @@ const TOPS = 30;
 async function fromArray(file: OpenFile, info: Info, t: TraceInfo, run: string, source: string, alone: boolean): Promise<Collection["sets"]> {
   const waves = t.channels.map((c) => c.extra!.wavelength_nm!);
   const [yUnit, by] = unitOf(t.channels[0].unit);
-  const d = await file.trace(t.index, { sweep: 0, maxSamples: t.sample_count });
+  const d = await wholeTrace(file, t);
   if (d.truncated) throw new ReadError("The whole recording could not be read from this file.");
   const columns = t.channels.map((c) => Float64Array.from(samplesOf(d, c.index), (v) => (v === null ? NaN : v * by)));
   const recorded = recordedOf(info, t);

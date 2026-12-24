@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { electrodePairs, isSwept, mended } from "../src/readers/electrode";
+import { electrodePairs, isEven, isHeld, isSwept, mended } from "../src/readers/electrode";
 import { openFile } from "../src/readers";
 import type { Spectrum } from "../src/core/types";
 import { xlsx } from "./make";
@@ -36,14 +36,16 @@ describe("what a potentiostat writes", () => {
   test("a voltammogram is the current against the potential, with its way back", async () => {
     const [s, ...more] = await traces(utf16(text(HEADS, table(swept))));
     expect(more).toEqual([]);
-    expect([s.xTitle, s.yTitle, s.sweeps?.map((w) => w.down)]).toEqual(["WE(1).Potential (V)", "WE(1).Current (A)", [false, true]]);
+    expect([s.kind, s.xUnit, s.yUnit, s.sweeps?.map((w) => w.down)]).toEqual(["cv", "V", "A", [false, true]]);
+    // 1 V in 600 readings of 0.1 s
+    expect(s.recorded?.scan).toBe("16.7 mV/s");
   });
 
   test("the same table in a workbook gives the same", async () => {
     const rows = [HEADS, ...table(swept).slice(0, 400)];
     const [s, ...more] = await traces(xlsx(rows), "run.xlsx");
     expect(more).toEqual([]);
-    expect([s.xTitle, s.yTitle]).toEqual(["WE(1).Potential (V)", "WE(1).Current (A)"]);
+    expect([s.kind, s.xUnit, s.yUnit]).toEqual(["cv", "V", "A"]);
     const [still] = await traces(xlsx([HEADS, ...table(held).slice(0, 400)]), "run.xlsx");
     expect(still.xTitle).toBe("Time (s)");
   });
@@ -60,7 +62,7 @@ describe("what a potentiostat writes", () => {
   });
 
   test("the columns of other makers", () => {
-    const go = (heads: string[], columns: number[][]) => electrodePairs(heads, columns);
+    const go = (heads: string[], columns: number[][]) => electrodePairs(heads, columns)?.map(({ x, y }) => ({ x, y }));
     const count = times.map((_, i) => i);
     expect(go(["Pt", "T (s)", "Vf (V vs. Ref.)", "Im (A)"], [count, times, swept, current])).toEqual([{ x: 2, y: 3 }]);
     expect(go(["time/s", "Ewe/V", "<I>/mA", "cycle number"], [times, swept, current, count])).toEqual([{ x: 1, y: 2 }]);
@@ -68,6 +70,7 @@ describe("what a potentiostat writes", () => {
     expect(go(["Potential applied (V)", "Time (s)", "WE(1).Current (A)", "WE(1).Potential (V)", "Scan", "Index"], [swept, times, current, swept, count, count])).toEqual([{ x: 0, y: 2 }]);
     // a ring and a disk
     expect(go(["Time (s)", "Potential (V)", "WE(1).Current (A)", "WE(2).Current (A)"], [times, swept, current, current])).toEqual([{ x: 1, y: 2 }, { x: 1, y: 3 }]);
+    expect(go(["Time (s)", "E vs. SCE (V)", "I (mA)"], [times, swept, current])).toEqual([{ x: 1, y: 2 }]);
     // a held current
     expect(go(["Time (s)", "Potential (V)", "Current (A)"], [times, swept, times.map(() => 1e-3)])).toEqual([{ x: 0, y: 1 }]);
   });
@@ -78,6 +81,18 @@ describe("what a potentiostat writes", () => {
     expect(electrodePairs(["Time (s)", "Potential (V)", "Current (A)", "Absorbance"], [times, swept, current, current])).toBeNull();
     expect(electrodePairs(["Potential (V)", "Current (A)", "Potential (V)", "Current (A)", "Index"], [swept, current, swept, current, times])).toBeNull();
     expect(electrodePairs(["", "", ""], [times, swept, current])).toBeNull();
+  });
+
+  test("the scan rate is in V/s, whatever the columns are in", () => {
+    const [volts, millivolts, minutes] = [electrodePairs(["t (s)", "E (V)", "I (A)"], [times, swept, current]), electrodePairs(["t (s)", "E (mV)", "I (A)"], [times, swept.map((v) => 1000 * v), current]), electrodePairs(["Time (min)", "E (V)", "I (A)"], [times.map((t) => t / 60), swept, current])];
+    for (const found of [volts, millivolts, minutes]) expect(found?.[0].rate).toBeCloseTo(1 / 60, 3);
+  });
+
+  test("what is swept changes evenly, and what is held doesn't change", () => {
+    expect([swept, held, current].map((v) => isEven(times, v))).toEqual([true, false, false]);
+    // the potential of a battery that is charged
+    expect(isEven(times, times.map((_, i) => 3 + 0.2 * Math.log(1 + i)))).toBe(false);
+    expect([isHeld(held, 0, 0.005), isHeld(swept, 0, 0.005), isHeld(times.map((_, i) => 1e-3 * (1 + 0.004 * Math.sin(i))), 0.01), isHeld([1], 1)]).toEqual([true, false, true, false]);
   });
 
   test("a step isn't a sweep, and neither is noise", () => {

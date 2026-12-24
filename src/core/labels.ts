@@ -19,6 +19,8 @@ export const KIND_NAME: Record<Kind, string> = {
   xrd: "X-ray diffraction",
   nmr: "NMR",
   chrom: "Chromatogram",
+  cv: "Voltammogram",
+  iv: "Current and voltage",
   other: "Other",
 };
 
@@ -37,6 +39,8 @@ const Y_LABEL: Record<Kind, [plain: string, normalised: string]> = {
   xrd: ["Intensity (a.u.)", "Normalised intensity"],
   nmr: ["Intensity (a.u.)", "Normalised intensity"],
   chrom: ["Signal", "Normalised signal"],
+  cv: ["Current", "Normalised current"],
+  iv: ["Current", "Normalised current"],
   other: ["Intensity (a.u.)", "Normalised intensity"],
 };
 
@@ -47,10 +51,14 @@ export const againstPotential = (xTitle: string | undefined): boolean => /\bpote
 const detected = (yUnit: string): string => (yUnit ? `${/AU$/.test(yUnit) ? "Absorbance" : yUnit === "counts" ? "Intensity" : "Signal"} (${yUnit})` : "Signal");
 
 /** What the values of a kind are, "Absorbance". Kinds that share it can share an axis, and so can detectors with one unit. */
-export const measures = (kind: Kind, yUnit = ""): string => (kind === "chrom" ? detected(yUnit) : Y_LABEL[kind][0]);
+export const measures = (kind: Kind, yUnit = ""): string => (kind === "chrom" ? detected(yUnit) : isCurrent(kind) ? (yUnit === "A/cm2" ? "Current density" : yUnit === "A" ? "Current" : "Current without a unit") : Y_LABEL[kind][0]);
+
+const isCurrent = (kind: Kind): boolean => kind === "cv" || kind === "iv";
+/** The unit of a trace, which becomes another one when a current is divided by the area of its electrode. */
+export const unitNow = (t: { yUnit: string; prep?: { area?: number } }): string => (t.yUnit === "A" && t.prep?.area !== undefined ? "A/cm2" : t.yUnit);
 
 /** The same as `mixed`, for traces whose units count as well. */
-export const unlike = (list: { kind: Kind; yUnit: string }[]): boolean => new Set(list.map((t) => measures(t.kind, t.yUnit))).size > 1;
+export const unlike = (list: { kind: Kind; yUnit: string; prep?: { area?: number } }[]): boolean => new Set(list.map((t) => measures(t.kind, unitNow(t)))).size > 1;
 
 /** Do these traces measure different things, so that raw values cannot share one axis? */
 export function mixed(kinds: Kind[]): boolean {
@@ -64,6 +72,7 @@ export const ramanLabel = (mode: Normalise): string => (mode === "none" ? "Raman
 export function yLabel(kinds: Kind[], mode: Normalise, percent = false, units: string[] = []): string {
   if (kinds.length === 0) return "";
   if (mode === "none" && kinds.every((k) => k === "chrom")) return new Set(units).size > 1 ? "Signal (mixed units)" : detected(units[0] ?? "");
+  if (kinds.every(isCurrent) && units.some((u) => u === "A/cm2")) return units.every((u) => u === "A/cm2") ? (mode === "none" ? "Current density" : "Normalised current density") : mode === "none" ? "Current (mixed units)" : "Normalised current";
   if (mixed(kinds)) return mode === "none" ? "Signal (mixed units)" : "Normalised intensity";
   const label = Y_LABEL[kinds[0]][mode === "none" ? 0 : 1];
   return percent && mode === "none" && (kinds[0] === "transmittance" || kinds[0] === "reflectance") ? `${label} (%)` : label;

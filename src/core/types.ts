@@ -4,11 +4,11 @@ import type { Dosy } from "./dosy";
 import type { Nmr } from "./nmr";
 import type { Plane } from "./plane";
 
-/** What a trace measures. It decides the axis label and whether intensities are rescaled in energy. */
-export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "xrd" | "nmr" | "chrom" | "other";
+/** What a trace measures. "cv" is a voltammogram and "iv" the current of a device against its voltage. It decides the axis label and whether intensities are rescaled in energy. */
+export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "xrd" | "nmr" | "chrom" | "cv" | "iv" | "other";
 
 /** Units an x axis can be stored or shown in. Values that belong to names, for a bar chart, are counted from 1. */
-export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "min" | "keV" | "2theta" | "q" | "ppm" | "name" | "other";
+export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "min" | "keV" | "2theta" | "q" | "ppm" | "V" | "name" | "other";
 
 /** The X-rays that a diffraction pattern was made with. Wavelengths are in ångström. */
 export interface Radiation {
@@ -34,6 +34,8 @@ export interface Spectrum {
   yUnit: string;
   /** The file did not say what the x unit is, so the reader guessed from the range. */
   xUnitGuessed?: boolean;
+  /** The unit that the user gave the currents, because the file has none. They were turned into A or A/cm² with it. */
+  yUnitSaid?: string;
   /** What the file calls the axes, for quantities that this program has no name for. */
   xTitle?: string;
   yTitle?: string;
@@ -61,6 +63,9 @@ export interface Spectrum {
   scan?: string;
   /** The curve that this is one way of, such as a voltammogram. All of its ways share this name. */
   loop?: string;
+  /** Which time round this is, where the curve goes round several times, and whether it was recorded from high to low. */
+  cycle?: number;
+  down?: boolean;
   /** What a reader found out about a curve that runs back. It becomes a trace for each way when it goes on the figure. */
   sweeps?: Sweep[];
   /** Secondary channels (detector voltage, baselines) start hidden. */
@@ -109,6 +114,9 @@ export interface Recorded {
   separation?: "HPLC" | "GC";
   detector?: string;
   injection?: string;
+  /** For a voltammogram: the area of the electrode, as in "0.07 cm\u00b2", and what the potentials are against. */
+  area?: string;
+  reference?: string;
   /** What an electron microscope was set to, for an EDX spectrum. */
   voltage?: string;
   /** The instrument's baseline correction was on. */

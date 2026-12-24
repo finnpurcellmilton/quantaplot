@@ -46,6 +46,23 @@ function namedColumns({ named = [], order = [], xLabel, yLabel, letter }: Sheet)
 }
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** The ways of a curve that runs back one after the other, in the order in which they were recorded. Each cycle is a curve. */
+function whole(series: Series[]): Series[] {
+  const out: Series[] = [];
+  const key = (s: Series) => (s.way?.down === undefined ? undefined : `${s.way.of} ${s.way.cycle}`);
+  const several = new Set(series.filter((s) => s.way && series.some((o) => o.way?.of === s.way!.of && o.way!.cycle !== s.way!.cycle)).map((s) => s.way!.of));
+  for (const s of series) {
+    const last = out[out.length - 1];
+    const way = s.way?.down ? { ...s, x: s.x.slice().reverse(), y: s.y.slice().reverse() } : s;
+    if (last && key(s) !== undefined && key(last) === key(s)) {
+      // the reading at a turn belongs to both ways
+      const from = way.x[0] === last.x[last.x.length - 1] && way.y[0] === last.y[last.y.length - 1] ? 1 : 0;
+      out[out.length - 1] = { ...last, x: Float64Array.from([...last.x, ...way.x.subarray(from)]), y: Float64Array.from([...last.y, ...way.y.subarray(from)]) };
+    } else out.push(s.way && several.has(s.way.of) && !/^Cycle \d+$/.test(s.label) ? { ...way, label: `${s.label}, cycle ${s.way.cycle}` } : way);
+  }
+  return out;
+}
+
 /**
  * The plotted numbers as x, y column pairs with the trace name above, the layout Cary software
  * writes, so that Origin and Excel open it and this program reads it back. Panels go side by side. A map is a table
@@ -56,7 +73,7 @@ export function toCsv(...sheets: Sheet[]): string {
   const all = sheets.flatMap(({ series, xLabel, yLabel, right, residuals, references = [], letter }) => {
     const before = letter ? `${letter}: ` : "";
     return [
-      ...series.flatMap((s) => {
+      ...whole(series).flatMap((s) => {
         const title = s.right && right ? right.label : yLabel;
         return [
           { x: s.x, y: s.y, shift: s.shift ?? 0, label: before + s.label, across: xLabel, title },

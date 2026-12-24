@@ -46,6 +46,8 @@ export interface Series {
   hollow?: boolean;
   /** The area under the line is tinted. */
   shade?: boolean;
+  /** One way of a curve that runs back: which curve, whether it was recorded from right to left, and which time round. */
+  way?: { of: number | string; down?: boolean; cycle?: number };
   /** Written after the name in the key, however much that is shortened. */
   suffix?: string;
   /** Where error bars end, for a series that was moved to the scale of the other axis. */

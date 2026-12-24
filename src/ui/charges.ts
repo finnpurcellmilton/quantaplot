@@ -1,0 +1,111 @@
+import { conventionOf } from "../core/voltammetry";
+import { ELECTRODES, FERROCENE, GIVEN, isElectric, NERNST } from "../core/currents";
+import { canRefer, canResist, setPrep, type Against, type Prep } from "../core/prepare";
+import type { Trace } from "../core/trace";
+import { choice, el } from "./dom";
+
+/* What is put right in a voltammogram: the way its current points, the resistance and the electrode in its potentials, and the area behind its current. */
+
+interface Tools {
+  /** Change a step for all of these traces. */
+  set(step: (t: Trace) => Prep): void;
+  /** What they have in common, or undefined. */
+  common<T>(of: (t: Trace) => T): T | undefined;
+  field(label: string, control: HTMLElement): HTMLElement;
+  all(): Trace[];
+}
+
+/** Electrodes whose potential depends on what is around them, so nothing can be worked out from it. */
+const OTHERS = ["Ag/Ag^{+}", "Ag wire", "Pt wire", "Li/Li^{+}"];
+const RHE = "RHE";
+const plain = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
+const voltsOf = (name: string): number | undefined => ELECTRODES.find((e) => e.name === name)?.volts;
+
+/** The ways of a curve that a trace belongs to. */
+export const waysIn = (all: Trace[], t: Trace): Trace[] => (t.loop === undefined ? [t] : all.filter((o) => o.loop === t.loop));
+
+/** Currents without a unit get this one, or are what the file says again. */
+export function sayUnit(t: Trace, unit: string): void {
+  const by = (GIVEN[unit]?.by ?? 1) / (GIVEN[t.yUnitSaid ?? ""]?.by ?? 1);
+  const times = (v: Float64Array) => (by === 1 ? v : v.map((q) => Number((q * by).toPrecision(12))));
+  t.yUnit = GIVEN[unit]?.unit ?? "";
+  if (unit in GIVEN) t.yUnitSaid = unit;
+  else delete t.yUnitSaid;
+  if (t.raw) {
+    t.raw = { x: t.raw.x, y: times(t.raw.y) };
+    setPrep(t, t.prep ?? {});
+  } else t.y = times(t.y);
+}
+
+/** What potentials were measured against, and the conversion for it, or undefined where nothing changes. */
+function converted(from: string, to: string, more: { pH?: number; fc?: number } = {}): Against | undefined {
+  if (to === "") return from ? { from, to: from, shift: 0 } : undefined;
+  if (to === FERROCENE) return more.fc === undefined ? undefined : { from, to, shift: -more.fc };
+  const volts = voltsOf(from);
+  if (volts === undefined) return undefined;
+  if (to === RHE) return more.pH === undefined ? undefined : { from, to, shift: volts + NERNST * more.pH, pH: more.pH };
+  const other = voltsOf(to);
+  return other === undefined ? undefined : { from, to, shift: Number((volts - other).toFixed(4)) };
+}
+
+export function chargeForm() {
+  /** What was asked for while a number for it is missing. */
+  let asked: string | undefined;
+
+  function build(now: Trace[], { set, common, field, all }: Tools): HTMLElement[] {
+    if (!now.some((t) => isElectric(t.kind))) return [];
+    const out: HTMLElement[] = [];
+    const box = (label: string, said: string, value: number | undefined, change: (v: number | undefined) => void, hint = "", id = "") => {
+      const b = el("input", { type: "number", step: "any", value: value === undefined ? "" : String(value), placeholder: hint, id });
+      b.setAttribute("aria-label", said);
+      b.onchange = () => {
+        const v = b.value.trim() === "" ? undefined : Number(b.value);
+        if (v === undefined || Number.isFinite(v)) change(v);
+      };
+      return field(label, b);
+    };
+    const flipped = now.filter((t) => t.prep?.flip).length;
+    const turn = el("input", { type: "checkbox", id: "turn-current", checked: flipped === now.length, indeterminate: flipped > 0 && flipped < now.length, onchange: () => set(() => ({ flip: turn.checked || undefined })) });
+    out.push(el("label", { className: "check" }, turn, now.some((t) => t.kind === "cv") ? "Turn the current over, so that oxidation points up" : "Turn the current over"));
+
+    if (now.some((t) => canResist(t))) {
+      const differs = common((t) => t.prep?.resistance) === undefined && now.some((t) => t.prep?.resistance);
+      out.push(box("Resistance to take out (\u03a9)", "Resistance between the working and the reference electrode, in ohms", common((t) => t.prep?.resistance), (v) => {
+        // E \u2212 IR needs a current that is positive for oxidation
+        const down = new Set(now.filter((t) => !t.prep?.flip && conventionOf(waysIn(all(), t)) < 0));
+        set((t) => (canResist(t) ? { resistance: v, ...(v && down.has(t) && { flip: true as const }) } : {}));
+      }, differs ? "differs" : "0", "resistance"));
+    }
+
+    if (now.some(canRefer)) {
+      const from = common((t) => t.prep?.against?.from ?? t.recorded?.reference ?? "");
+      const now1 = common((t) => t.prep?.against);
+      const to = asked ?? (now1 && now1.to !== now1.from ? now1.to : "");
+      const known = [...ELECTRODES.map((e) => e.name), ...OTHERS];
+      const names = [...(from && !known.includes(from) ? [from] : []), ...known];
+      const change = (f: string, t: string, more: { pH?: number; fc?: number } = {}) => {
+        const next = t ? converted(f, t, { pH: now1?.pH, ...(now1?.to === FERROCENE && { fc: -now1.shift }), ...more }) : undefined;
+        asked = t && !next && (t === FERROCENE || voltsOf(f) !== undefined) ? t : undefined;
+        set((q) => (canRefer(q) ? { against: next ?? said(q, f) } : {}));
+      };
+      /** Naming the electrode that the file names already is no step. */
+      const said = (q: Trace, f: string): Against | undefined => (f === (q.recorded?.reference ?? "") ? undefined : converted(f, ""));
+      const list = (names: string[]): [string, string][] => names.map((n) => [n, plain(n)]);
+      out.push(field("Measured against", choice([["", from === undefined ? "Differs" : "Not said"], ...list(names)], from ?? "", "Electrode that the potentials were measured against", (v) => change(v, to))));
+      const volts = voltsOf(from ?? "") !== undefined;
+      const targets = [...(volts ? [...ELECTRODES.map((e) => e.name).filter((n) => n !== from), RHE] : []), FERROCENE];
+      out.push(field("Give them against", choice([["", "The same"], ...list(targets)], targets.includes(to) ? to : "", "Electrode to give the potentials against", (v) => change(from ?? "", v))));
+      if (to === RHE) out.push(box("pH of the solution", "pH of the solution", now1?.pH, (pH) => pH !== undefined && change(from ?? "", RHE, { pH }), "0 to 14", "ph"));
+      if (to === FERROCENE) out.push(box("E\u00bd of ferrocene (V)", "Half-wave potential of ferrocene as measured, in V", now1?.to === FERROCENE ? -now1.shift : undefined, (fc) => fc !== undefined && change(from ?? "", FERROCENE, { fc }), "as measured", "ferrocene"));
+      if (asked) out.push(el("p", { className: "warn" }, asked === RHE ? "Type the pH, and the potentials are converted." : "Type the half-wave potential that ferrocene has in the same solution, and the potentials are converted. \u201cRedox peaks\u201d under Measure gives it to you."));
+    }
+
+    if (now.some((t) => t.yUnit === "A")) {
+      const file = common((t) => t.recorded?.area);
+      out.push(box(now.some((t) => t.kind === "cv") ? "Area of the electrode (cm\u00b2)" : "Area of the device (cm\u00b2)", "Area to divide the current by, in square centimetres", common((t) => t.prep?.area), (area) => set((t) => (t.yUnit === "A" ? { area } : {})), file ? `file: ${file.replace(/ cm\u00b2$/, "")}` : "for a density", "area"));
+    }
+    return out;
+  }
+
+  return { build, reset: () => void (asked = undefined) };
+}

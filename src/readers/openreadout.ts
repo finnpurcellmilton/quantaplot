@@ -1,6 +1,7 @@
 import { ReadError, tidy, type Kind, type Recorded, type Spectrum, type XUnit } from "../core/types";
 import { fromDatamax } from "./datamax";
 import { fromPerkin } from "./perkin";
+import { isPotentiostat, readPotentiostat } from "./potentiostat";
 import { hasRuns, readRuns } from "./chromatography";
 import type { Collection } from "./sets";
 
@@ -31,7 +32,7 @@ export interface Info {
   experiment?: {
     sample?: { id?: string };
     instrument?: { vendor?: string; model?: string };
-    method?: { parameters?: Record<string, { value?: string | number; unit?: string } | undefined> };
+    method?: { name?: string; parameters?: Record<string, { value?: string | number; unit?: string } | undefined> };
   };
 }
 interface TraceData {
@@ -49,13 +50,27 @@ interface Scans {
 }
 export interface OpenFile {
   info(): Promise<Info>;
-  trace(i: number, o: { sweep: number; maxSamples: number }): Promise<TraceData>;
+  trace(i: number, o: { sweep: number; maxSamples: number; firstSample?: number }): Promise<TraceData>;
   table(i: number, o: { maxRows: number }): Promise<TableData>;
   scans(o: { run: number; offset: number; limit: number }): Promise<Scans>;
   close(): void;
 }
 export interface Engine {
   open(bytes: Uint8Array, o: { name: string }): Promise<OpenFile>;
+}
+
+/** All readings of a trace. Those of a long recording come in several parts. */
+export async function wholeTrace(file: OpenFile, t: Pick<TraceInfo, "index" | "sample_count">, sweep = 0): Promise<TraceData> {
+  const d = await file.trace(t.index, { sweep, maxSamples: t.sample_count });
+  let n = d.channels[0]?.samples.length ?? 0;
+  while (d.truncated && n > 0 && n < t.sample_count) {
+    const more = await file.trace(t.index, { sweep, firstSample: n, maxSamples: t.sample_count - n });
+    const got = more.channels[0]?.samples.length ?? 0;
+    if (!got) break;
+    d.channels = d.channels.map((c) => ({ ...c, samples: c.samples.concat(more.channels.find((q) => q.index === c.index)?.samples ?? []) }));
+    n += got;
+  }
+  return { ...d, truncated: d.truncated && n < t.sample_count };
 }
 
 let engine: Promise<Engine> | null = null;
@@ -120,6 +135,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
   try {
     const info = await file.info();
     if (hasRuns(info)) return await readRuns(file, info, source);
+    if (isPotentiostat(info)) return await readPotentiostat(file, info, source, recorded(info));
     const base = source.replace(/\.[^.]+$/, "");
     const how = recorded(info);
     const scan = /\.spc$/i.test(source) ? fromDatamax(bytes, source) : /\.sp$/i.test(source) ? fromPerkin(bytes) : null;
@@ -128,7 +144,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
       const axis = t.extra?.axis;
       if (!axis || t.sample_count < 2) continue;
       for (let sweep = 0; sweep < Math.min(t.sweep_count, 500); sweep++) {
-        const d = await file.trace(t.index, { sweep, maxSamples: t.sample_count });
+        const d = await wholeTrace(file, t, sweep);
         const col = (i: number) => (d.channels.find((c) => c.index === i)?.samples ?? []).map((v) => v ?? NaN);
         const x = axis.irregular ? col(axis.channel ?? 0) : Array.from({ length: t.sample_count }, (_, i) => axis.first + (axis.step ?? 1) * i);
         for (const c of t.channels) {

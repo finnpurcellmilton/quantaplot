@@ -87,6 +87,7 @@ export const X_LABEL: Record<XUnit, string> = {
   "2theta": "2\u03b8 (\u00b0)",
   q: "q (\u00c5^{-1})",
   ppm: "Chemical shift (ppm)",
+  V: "Potential (V)",
   name: "",
   other: "x",
 };

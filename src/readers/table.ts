@@ -215,6 +215,7 @@ function offersOf(grid: Grid, source: string, fewest: number, back = false): Off
             yTitle: own,
             name,
             source,
+            rate: measured?.[0].rate,
           }),
       });
     }

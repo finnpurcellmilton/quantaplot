@@ -1,5 +1,6 @@
 import { pointsOf, type Cell, type GivenError } from "./bars";
 import type { Crystal } from "./lattice";
+import { GIVEN } from "./currents";
 import { isElement } from "./scattering";
 import { ReadError, type Integrated, type Kind, type Radiation, type Recorded, type XUnit } from "./types";
 import { KIND_NAME } from "./labels";
@@ -129,7 +130,7 @@ export function writeWork(w: Omit<StoredWork, "traces"> & { traces: (Trace | Pac
   return `${JSON.stringify({ ...head, ...rest }, null, 1).replace(/\n\}$/, "")},\n "traces": [\n${lines.join(",\n")}\n ]${more}\n}\n`;
 }
 
-const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "min", "keV", "2theta", "q", "ppm", "name", "other"];
+const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "min", "keV", "2theta", "q", "ppm", "V", "name", "other"];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, other = ""): string => (typeof v === "string" ? v : other);
 const unitFrom = (v: unknown): XUnit => (UNITS.includes(v as XUnit) ? (v as XUnit) : "other");
@@ -269,6 +270,10 @@ function prepFrom(p: Record<string, unknown>): Prep | undefined {
     response: response && { ...response, divide: (p.response as { divide?: unknown }).divide === true },
     inner: inner && above(i.fixed) ? { ...inner, path: above(i.path) ?? 1, cell: above(i.cell) ?? 1, fixed: above(i.fixed)! } : undefined,
     blank: b && points ? { id: finite(b.id), name: text(b.name), kind: kindFrom(b.kind), yUnit: text(b.yUnit), times: finite(b.times) ?? 1, ...(b.corrected === true && { corrected: true }), ...points } : undefined,
+    resistance: above(p.resistance),
+    against: isObject(p.against) && text(p.against.to) && finite(p.against.shift) !== undefined ? { from: text(p.against.from), to: text(p.against.to), shift: finite(p.against.shift)!, ...(above(p.against.pH) && { pH: above(p.against.pH) }) } : undefined,
+    flip: p.flip === true || undefined,
+    area: above(p.area),
     under: underFrom(p.under),
     level: pairFrom(p.level),
     times: finite(p.times),
@@ -337,6 +342,7 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
     xUnit: unitFrom(t.xUnit),
     yUnit: text(t.yUnit),
     xUnitGuessed: t.xUnitGuessed === true || undefined,
+    ...(text(t.yUnitSaid) in GIVEN && { yUnitSaid: text(t.yUnitSaid) }),
     xTitle: text(t.xTitle) || undefined,
     yTitle: text(t.yTitle) || undefined,
     hidden: t.hidden === true || undefined,
@@ -354,6 +360,8 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
     fixed: finite(t.fixed),
     scan: text(t.scan) || undefined,
     loop: text(t.loop) || undefined,
+    ...(above(t.cycle) && { cycle: above(t.cycle) }),
+    ...(typeof t.down === "boolean" && { down: t.down }),
     warnings: [...(Array.isArray(t.warnings) ? t.warnings.filter((w): w is string => typeof w === "string") : []), ...(lost ? ["What this saved work says about the two-dimensional spectrum is damaged, so only an outline of it is left."] : [])],
     slot: Number.isInteger(t.slot) && (t.slot as number) >= 0 ? (t.slot as number) : undefined,
     color: hex(t.color),

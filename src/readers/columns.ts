@@ -1,7 +1,8 @@
 import { usualRadiation } from "../core/powder";
 import { conditionOf } from "../core/series";
 import { plainNmr } from "../core/nmr";
-import { sweepsIn } from "../core/sweeps";
+import { asElectric } from "../core/currents";
+import { cyclesIn, sweepsIn } from "../core/sweeps";
 import { tidy, type Kind, type Spectrum, type XUnit } from "../core/types";
 
 /* What column titles say about the numbers under them. Text files, spreadsheets and Origin projects all use this. */
@@ -122,15 +123,39 @@ export interface Pair {
   yTitle?: string;
   name: string;
   source: string;
+  /** How fast a potential was changed, in V/s, where there is a time beside it. */
+  rate?: number;
 }
 
 /** A column of positions and a column of values, with what their titles say about them. */
 export function spectrumOf(p: Pair): Spectrum {
   const s = asOne(p);
+  const volts = asElectric(s);
+  if (volts !== s) {
+    const cycles = cyclesIn(p.x, p.y);
+    return asElectric({ ...s, ...(!cycles && { down: falling(p.x) }), ...(p.rate && { recorded: { scan: rateText(p.rate) } }), ...(cycles && { sweeps: cycles.sweeps, warnings: left(cycles.of) }) });
+  }
   // shifts, angles and times only ever go one way
   const sweeps = ["other", "nm", "eV", "cm-1"].includes(s.xUnit) ? sweepsIn(p.x, p.y) : null;
   return sweeps ? { ...s, sweeps } : s;
 }
+
+/** "100 mV/s" from V/s. A rate from the readings is a little off, so one next to a round number is that number. */
+export function rateText(rate: number): string {
+  const [v, round] = [1000 * rate, Number((1000 * rate).toPrecision(1))];
+  const half = Number((v * 2).toPrecision(1)) / 2;
+  const near = [round, half].find((q) => Math.abs(q - v) < 0.012 * v);
+  return `${near ?? Number(v.toPrecision(3))} mV/s`;
+}
+
+/** Was this recorded from high to low? */
+export function falling(x: ArrayLike<number>): boolean {
+  const v = Array.from(x).filter(Number.isFinite);
+  return v[0] > v[v.length - 1];
+}
+
+/** What to say about a voltammogram with more cycles than can be plotted. */
+export const left = (of: number): string[] => (of > 100 ? [`This file has ${of} cycles. A hundred of them are here, from the first to the last at even distances.`] : []);
 
 function asOne(p: Pair): Spectrum {
   const { x, y } = tidy(p.x, p.y);

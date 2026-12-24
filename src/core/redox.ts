@@ -1,0 +1,300 @@
+import { AMPERES, ampsText, fittingUnit } from "./currents";
+import { lineFit } from "./fit";
+import { CITE } from "./sources";
+import { conventionOf, couplesOf, redoxPeaks, type Couple, type RedoxPeak, type Search, type Way } from "./voltammetry";
+import { figure, type Report } from "./working";
+
+/* What the peaks of a voltammogram say: potentials, currents and how well a reaction is undone on the way back, with the working for each. */
+
+/** An oxidation with its reduction, or a peak that has no partner. */
+export interface RedoxRow {
+  cycle: number;
+  ox?: RedoxPeak;
+  red?: RedoxPeak;
+  couple?: Couple;
+}
+
+export interface Redox {
+  sign: 1 | -1;
+  /** Oxidation gives a negative current in these numbers. */
+  over: boolean;
+  peaks: RedoxPeak[];
+  rows: RedoxRow[];
+}
+
+/** The peaks of a curve in pairs. Only ways that are to be seen give any, but all of them count for the baselines. */
+export function redoxOf(ways: Way[], o: Search = {}, seen: (way: number) => boolean = () => true): Redox {
+  const said = conventionOf(ways);
+  const sign = said || (ways.length === 1 && ways[0].down !== undefined ? lone(ways[0]) : 1);
+  const all = redoxPeaks(ways, sign, o);
+  const couples = couplesOf(all, ways, sign);
+  const paired = new Set(couples.flatMap((c) => [c.ox, c.red]));
+  const rows = [
+    ...couples.filter((c) => seen(c.ox.way) || seen(c.red.way)).map((c): RedoxRow => ({ cycle: c.ox.cycle, ox: c.ox, red: c.red, couple: c })),
+    ...all.filter((p) => !paired.has(p) && seen(p.way)).map((p): RedoxRow => ({ cycle: p.cycle, ...(p.ox ? { ox: p } : { red: p }) })),
+  ];
+  return { sign, over: said < 0, peaks: all.filter((p) => seen(p.way)), rows: rows.sort((a, b) => a.cycle - b.cycle || potentialOf(a) - potentialOf(b)) };
+}
+/** One sweep alone: a current that grows while the potential rises is taken for an oxidation, and the same the other way round. */
+function lone(w: Way): 1 | -1 {
+  const most = w.y.reduce((m, v) => (Math.abs(v) > Math.abs(m) ? v : m), 0);
+  return (w.down ? -most : most) < 0 ? -1 : 1;
+}
+
+/** Where a row stands: its half-wave potential, or that of its only peak. */
+export const potentialOf = (r: RedoxRow): number => r.couple?.half ?? (r.ox ?? r.red)!.e;
+
+/** How much comes back, and whether that is from Nicholson's formula: it is better where the second peak has no level current before it. */
+export function backOf({ ox, red, first, ratio }: Couple): { value: number; nicholson: boolean } {
+  const [one, two] = first === "ox" ? [ox, red] : [red, ox];
+  return two.short && ratio ? { value: ratio.value, nicholson: true } : { value: two.height / one.height, nicholson: false };
+}
+
+/** How the energies of the frontier orbitals are found from a voltammogram. */
+export interface Energy {
+  /** The half-wave potential of ferrocene on the same scale, in V. */
+  ferrocene: number;
+  /** How far below the vacuum the level of ferrocene is taken to lie, in eV. */
+  below: number;
+}
+export const LEVELS = [4.8, 5.1, 4.94];
+
+export interface About {
+  name: string;
+  /** Currents are for each square centimetre. */
+  density: boolean;
+  /** They have a unit at all. */
+  measured: boolean;
+  /** As in "100 mV/s". */
+  scan?: string;
+  against?: string;
+  energy?: Energy;
+  /** The potentials were corrected for the resistance of the solution. */
+  corrected?: boolean;
+}
+
+/** A current with the unit that suits the highest of these peaks. */
+export function currentsLike(peaks: RedoxPeak[], a: Pick<About, "density" | "measured">): { unit: string; number(v: number): string; text(v: number): string } {
+  const highest = Math.max(0, ...peaks.map((p) => Math.max(p.height, Math.abs(p.top))));
+  if (!a.measured) return { unit: "", number: (v) => figure(v, 3), text: (v) => figure(v, 3) };
+  const u = fittingUnit(highest, a.density);
+  const unit = ampsText(u, a.density);
+  const number = (v: number) => figure(v / AMPERES[u], 3);
+  return { unit, number, text: (v) => `${number(v)} ${unit}` };
+}
+
+const volts = (v: number, d = 3): string => v.toFixed(d).replace("-", "\u2212");
+const mV = (v: number, d = 0): string => (1000 * v).toFixed(d).replace("-", "\u2212");
+/** What one electron gives at 25 \u00b0C, in mV, when it is exchanged fast: 2.303 RT/F for the distance of the peaks, 2.20 RT/F for that to half of the height. */
+const FAST = 59;
+const HALF = 56.5;
+
+const kindOf = (p: RedoxPeak) => (p.ox ? "anodic" : "cathodic");
+const signOf = (p: RedoxPeak) => (p.ox ? "i_{pa}" : "i_{pc}");
+
+/** How a peak was measured from the current before it. */
+function heightStep(p: RedoxPeak, partner: RedoxPeak | undefined, say: (v: number) => string): string {
+  const [name, base] = [signOf(p), p.base[p.base.length - 1][1]];
+  const [a, b] = p.range;
+  const from = p.typed ? `The straight line that you put through the current from ${volts(a)} to ${volts(b)} V` :
+    p.under === "decay" ? `After the turn, the current of the ${partner ? kindOf(partner) : "first"} peak goes on falling as one over the square root of the time. That curve, put through the current from ${volts(a)} to ${volts(b)} V,` :
+    p.short ? `The tangent to the curve near ${volts((a + b) / 2)} V, where the current changes least,` : `The straight line through the current from ${volts(a)} to ${volts(b)} V`;
+  return `${from} gives ${say(base)} at ${volts(p.e)} V, where the curve is at ${say(p.top)}. So ${name} = |${say(p.top).replace(/ .*$/, "")} \u2212 ${base < 0 ? `(${say(base).replace(/ .*$/, "")})` : say(base).replace(/ .*$/, "")}| = ${say(p.height)}.`;
+}
+
+export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
+  const { ox, red, couple } = row;
+  const c = currentsLike(r.peaks, a);
+  const vs = a.against ? ` vs ${a.against}` : "";
+  const results: Report["results"] = [];
+  const steps: string[] = [];
+  const cautions: string[] = [];
+  const at = a.scan ? ` at ${a.scan}` : "";
+  const sources = [CITE.elgrishi];
+  const method: Report["written"]["method"] = [];
+  let said: string;
+  const flat = [ox, red].filter((p) => p !== undefined);
+
+  if (couple && ox && red) {
+    const apart = Number(mV(couple.apart));
+    results.push(
+      { name: "Half-wave potential E_{1/2}", value: `${volts(couple.half)} V${vs}` },
+      { name: "Peak separation \u0394E_{p}", value: `${mV(couple.apart)} mV`, note: `${FAST} mV for one fast electron at 25 \u00b0C` },
+      { name: "Anodic peak", value: `${volts(ox.e)} V, ${c.text(ox.height)}` },
+      { name: "Cathodic peak", value: `${volts(red.e)} V, ${c.text(red.height)}` },
+    );
+    steps.push(
+      `The anodic peak is at E_{pa} = ${volts(ox.e)} V and the cathodic one at E_{pc} = ${volts(red.e)} V, at the tops of parabolas through the readings around them.`,
+      `Half-wave potential: E_{1/2} = (E_{pa} + E_{pc})/2 = (${volts(ox.e)} + ${red.e < 0 ? `(${volts(red.e)})` : volts(red.e)})/2 = ${volts(couple.half)} V${vs}. It is close to the formal potential when both forms diffuse equally fast.`,
+      `Peak separation: \u0394E_{p} = E_{pa} \u2212 E_{pc} = ${mV(couple.apart)} mV. Electrons that are exchanged fast give 2.303RT/nF = ${FAST}/n mV at 25 \u00b0C.`,
+    );
+    const [first, second] = couple.first === "ox" ? [ox, red] : [red, ox];
+    steps.push(heightStep(first, undefined, c.text), heightStep(second, first, c.text));
+    const back = second.height / first.height;
+    const best = backOf(couple);
+    results.push({
+      name: `${signOf(second)}/${signOf(first)}`, value: best.value.toFixed(2),
+      note: best.nicholson ? "by Nicholson\u2019s formula, as the baseline of the second peak is uncertain" : couple.ratio ? `${couple.ratio.value.toFixed(2)} by Nicholson\u2019s formula` : "1 when nothing is lost",
+    });
+    steps.push(`Ratio of the peak currents: ${signOf(second)}/${signOf(first)} = ${c.number(second.height)}/${c.number(first.height)} = ${back.toFixed(2)}. It is 1 when all that was ${couple.first === "ox" ? "oxidised is reduced" : "reduced is oxidised"} again.`);
+    if (couple.ratio) {
+      const { there, back: b0, turn, value } = couple.ratio;
+      steps.push(`Nicholson\u2019s formula needs no baseline on the way back. With all currents measured from that of the first peak, (${signOf(second)})_{0} = ${c.text(b0)} and the current at the turn is (i_{sp})_{0} = ${c.text(turn)}: ratio = (${signOf(second)})_{0}/${signOf(first)} + 0.485(i_{sp})_{0}/${signOf(first)} + 0.086 = ${(b0 / there).toFixed(3)} + ${((0.485 * turn) / there).toFixed(3)} + 0.086 = ${value.toFixed(2)}.`);
+      sources.push(CITE.nicholson66);
+    }
+    sources.push(CITE.nicholson64, CITE.kissinger);
+    if (apart > 70) cautions.push(`The peaks are ${mV(couple.apart)} mV apart, more than the ${FAST} mV of one electron that is exchanged fast. Either the exchange is slow, or the solution has a resistance${a.corrected ? " that wasn\u2019t taken out fully" : ""}. Ferrocene in the same cell tells which: it is fast, so what it has above ${FAST} mV comes from the resistance.`);
+    else if (apart < 50) cautions.push(`The peaks are only ${mV(couple.apart)} mV apart. That is what ${apart > 24 ? "two electrons at once give" : "a substance that sticks to the electrode gives"}${apart > 24 ? ", or a substance that sticks to the electrode" : ""}.`);
+    const loss = couple.ratio?.value ?? best.value;
+    if (loss < 0.85) cautions.push(`Less comes back than went: the ratio is ${loss.toFixed(2)}. Some of the product reacts on before it is turned back, or leaves the electrode. A faster scan should bring the ratio closer to 1.`);
+    else if (best.value > 1.2) cautions.push("The second peak is larger than the first one. Something else adds to it, or its baseline runs in the wrong place. Look at the lines under the peaks.");
+    said = `shows a redox couple at E_{1/2} = ${volts(couple.half, 2)} V${vs} with a peak separation of ${mV(couple.apart)} mV and ${signOf(second)}/${signOf(first)} = ${best.value.toFixed(2)}${best.nicholson ? " (from Nicholson\u2019s formula)" : ""}${at}`;
+    method.push({ text: `Half-wave potentials are the means of the anodic and the cathodic peak potential.`, cites: [CITE.elgrishi] });
+  } else {
+    const p = (ox ?? red)!;
+    const word = p.ox ? "oxidation" : "reduction";
+    results.push({ name: `Peak potential ${p.ox ? "E_{pa}" : "E_{pc}"}`, value: `${volts(p.e)} V${vs}` }, { name: `Peak current ${signOf(p)}`, value: c.text(p.height) });
+    steps.push(`The ${kindOf(p)} peak is at ${volts(p.e)} V, at the top of a parabola through the readings around it.`, heightStep(p, undefined, c.text));
+    if (p.half !== undefined) {
+      const wide = Math.abs(p.e - p.half);
+      results.push({ name: "|E_{p} \u2212 E_{p/2}|", value: `${mV(wide)} mV`, note: `${HALF} mV for one fast electron at 25 \u00b0C` });
+      steps.push(`The current is half as high at E_{p/2} = ${volts(p.half)} V, so |E_{p} \u2212 E_{p/2}| = ${mV(wide)} mV. Electrons that are exchanged fast give 2.20RT/nF = ${HALF}/n mV at 25 \u00b0C.`);
+    }
+    cautions.push(`No ${p.ox ? "cathodic" : "anodic"} peak belongs to this one, so it has no half-wave potential. The product reacts on, or the scan didn\u2019t come back far enough. A peak without a partner moves with the scan rate, so give the rate with its potential.`);
+    sources.push(CITE.nicholson64);
+    said = `shows ${p.ox ? "an" : "a"} ${word} at E_{p} = ${volts(p.e, 2)} V${vs}${at}, without a peak on the way back`;
+  }
+  const both = flat.length > 1 && flat.every((p) => p.short);
+  if (flat.some((p) => p.short)) cautions.push(`There is little or no level current before ${both ? "these peaks, so their heights are" : `the ${kindOf(flat.find((p) => p.short)!)} peak, so its height is`} uncertain. Start the scan at least 0.2 V before the peak, or drag across the part where you judge the current to be level.`);
+  method.push({
+    text: `Peak currents were measured from the current before the peak, carried on as a straight line${flat.some((p) => p.under === "decay") ? " or, after the turn, as the current of the first peak that falls with one over the square root of the time" : ""}.`,
+    cites: [CITE.kissinger],
+  });
+
+  // the first one to happen says how easily an electron is taken or given
+  const lead = couple ? (couple.first === "ox" ? ox! : red!) : (ox ?? red)!;
+  if (lead.onset !== undefined) {
+    results.push({ name: `Onset of the ${lead.ox ? "oxidation" : "reduction"}`, value: `${volts(lead.onset)} V${vs}` });
+    steps.push(`Onset: the tangent at the steepest rise of the ${kindOf(lead)} peak meets its baseline at ${volts(lead.onset)} V.`);
+  }
+  if (a.energy && lead.onset !== undefined) {
+    const { ferrocene, below } = a.energy;
+    const name = lead.ox ? "E_{HOMO}" : "E_{LUMO}";
+    const level = -(lead.onset - ferrocene + below);
+    results.push({ name, value: `${volts(level, 2)} eV`, note: `with ferrocene at \u2212${below} eV` });
+    steps.push(`${name} = \u2212(E_{onset} \u2212 E_{1/2}(Fc^{+}/Fc) + ${below}) eV = \u2212(${volts(lead.onset)} \u2212 ${ferrocene < 0 ? `(${volts(ferrocene)})` : volts(ferrocene)} + ${below}) eV = ${volts(level, 2)} eV.`);
+    cautions.push(`Papers put ferrocene at \u22124.8 or at \u22125.1 eV, so their energies differ by 0.3 eV. Always say which value was used${below === 4.94 ? "; \u22124.94 \u00b1 0.05 eV is a recent measurement in acetonitrile" : ""}. ${lead.ox ? "" : "The energy from a reduction is that of the added electron, and not the gap of the absorption away from the HOMO. "}`.trim());
+    method.push({ text: `${name.replace("E_", "The energy of the ").replace(/[{}]/g, "")} was estimated from the onset of the ${lead.ox ? "oxidation" : "reduction"} as \u2212(E_{onset} \u2212 E_{1/2}(Fc^{+}/Fc) + ${below}) eV.`, cites: [CITE.baikie] });
+    sources.push(CITE.cardona, CITE.baikie);
+    said += `, which puts its ${lead.ox ? "HOMO" : "LUMO"} at ${volts(level, 2)} eV`;
+  }
+  return { results, steps, cautions, sources: [...new Set(sources)], written: { result: `${a.name} ${said}.`, method } };
+}
+
+/* ---------- several scan rates ---------- */
+
+/** "100 mV/s", "0.1 V/s" and "20 mV s-1" in V/s. */
+export function rateOf(text: string | undefined): number | undefined {
+  const m = /(\d+(?:[.,]\d+)?)[\s_]*(m)?V[\s_/.\u00b7]*(?:s\b|s(?=[-\u2212^\u207b{_])|sec|per s)/i.exec(text ?? "");
+  const v = m ? Number(m[1].replace(",", ".")) * (m[2] ? 1e-3 : 1) : 0;
+  return v > 0 ? v : undefined;
+}
+
+export interface RatePoint {
+  name: string;
+  /** In V/s. */
+  rate: number;
+  /** A peak current as a height, in A or A/cm\u00b2. */
+  i: number;
+  e: number;
+}
+
+export interface RateFit {
+  /** Of the peak current against the square root of the scan rate, in A (V/s)^-1/2. */
+  slope: number;
+  slopeSE?: number;
+  intercept: number;
+  r2: number;
+  /** The power of the scan rate with which the current grows: 0.5 for diffusion, and 1 for what sticks to the electrode. */
+  power: number;
+  powerSE?: number;
+}
+
+export function rateFit(points: RatePoint[]): RateFit | null {
+  if (new Set(points.map((p) => p.rate)).size < 3) return null;
+  const sorted = [...points].sort((a, b) => a.rate - b.rate);
+  const line = (x: number[], y: number[]) => {
+    const l = lineFit({ x: Float64Array.from(x), y: Float64Array.from(y) }, x[0], x[x.length - 1]);
+    const mean = x.reduce((s, v) => s + v, 0) / x.length;
+    return l && { ...l, slopeSE: l.scatter / Math.sqrt(x.reduce((s, v) => s + (v - mean) ** 2, 0)) };
+  };
+  const [root, i] = [sorted.map((p) => Math.sqrt(p.rate)), sorted.map((p) => p.i)];
+  const [l, g] = [line(root, i), line(sorted.map((p) => Math.log10(p.rate)), i.map(Math.log10))];
+  if (!l || !g) return null;
+  const mean = i.reduce((s, v) => s + v, 0) / i.length;
+  const [left, all] = i.reduce(([p, q], v, k) => [p + (v - l.intercept - l.slope * root[k]) ** 2, q + (v - mean) ** 2], [0, 0]);
+  return { slope: l.slope, slopeSE: l.slopeSE, intercept: l.intercept, r2: 1 - left / all, power: g.slope, powerSE: g.slopeSE };
+}
+
+/** 0.4463 F (F/RT)^1/2 at 25 \u00b0C, for currents in A, areas in cm\u00b2, amounts in mol/cm\u00b3 and D in cm\u00b2/s. */
+export const RANDLES = 2.69e5;
+
+export interface RateAbout {
+  density: boolean;
+  ox: boolean;
+  /** Electrons, the concentration in mmol/L and the area in cm\u00b2. */
+  n: number;
+  amount?: number;
+  area?: number;
+}
+
+/** The diffusion coefficient in cm\u00b2/s, after Randles and \u0160ev\u010d\u00edk. */
+export function diffusionOf(f: RateFit, a: RateAbout): number | null {
+  const area = a.density ? 1 : a.area;
+  if (!a.amount || !area) return null;
+  return (f.slope / (RANDLES * a.n ** 1.5 * area * (a.amount * 1e-6))) ** 2;
+}
+
+export function rateReport(points: RatePoint[], a: RateAbout): Report | null {
+  const f = rateFit(points);
+  if (!f) return null;
+  const u = fittingUnit(Math.max(...points.map((p) => p.i)), a.density);
+  const unit = ampsText(u, a.density);
+  const by = (v: number) => figure(v / AMPERES[u], 4);
+  const name = a.ox ? "i_{pa}" : "i_{pc}";
+  const rates = points.map((p) => p.rate).sort((p, q) => p - q);
+  const range = `${figure(1000 * rates[0], 3)} to ${figure(1000 * rates[rates.length - 1], 3)} mV/s`;
+  const power = `${f.power.toFixed(2)}${f.powerSE ? ` \u00b1 ${f.powerSE.toFixed(2)}` : ""}`;
+  const D = diffusionOf(f, a);
+  const results: Report["results"] = [
+    { name: "Power of the scan rate", value: power, note: "0.5 for diffusion, 1 for what sticks to the electrode" },
+    { name: "Slope against \u221av", value: `${by(f.slope)} ${unit} (V/s)^{\u22121/2}`, note: `R^{2} = ${f.r2.toFixed(4)}` },
+  ];
+  const steps = [
+    `The ${a.ox ? "anodic" : "cathodic"} peak currents at ${points.length} scan rates from ${range} were plotted against the square root of the rate. The straight line of least squares is ${name} = ${by(f.slope)} \u221av ${f.intercept < 0 ? "\u2212" : "+"} ${by(Math.abs(f.intercept))} ${unit}, with v in V/s and R^{2} = ${f.r2.toFixed(4)}.`,
+    `Power of the scan rate: the slope of log ${name} against log v is ${power}.`,
+  ];
+  const cautions: string[] = [];
+  const zero = Math.abs(f.intercept) / Math.max(...points.map((p) => p.i));
+  if (zero > 0.08) cautions.push(`The line doesn\u2019t pass through zero: it is off by ${(100 * zero).toFixed(0)}% of the highest current. That points to a baseline that runs in the wrong place, or to something that sticks to the electrode.`);
+  if (f.power > 0.65) cautions.push("The current grows faster than with the square root of the scan rate. Some or all of the substance sticks to the electrode, and then the diffusion coefficient below means nothing.");
+  else if (f.power < 0.4) cautions.push("The current grows more slowly than with the square root of the scan rate. That happens with a small electrode or a stirred solution, or when the resistance of the solution holds the current back at high rates.");
+  const sources = [CITE.nicholson64, CITE.elgrishi];
+  if (D !== null) {
+    results.unshift({ name: "Diffusion coefficient D", value: `${figure(D, 3)} cm^{2}/s`, note: `for n = ${a.n}` });
+    const area = a.density ? "" : ` \u00d7 ${figure(a.area!)}`;
+    steps.push(
+      `After Randles and \u0160ev\u010d\u00edk, for electrons that are exchanged fast at 25 \u00b0C: ${name}${a.density ? "/A" : ""} = 2.69 \u00d7 10^{5} n^{3/2} ${a.density ? "" : "A "}D^{1/2} C v^{1/2}, with ${a.density ? "" : "A in cm^{2}, "}D in cm^{2}/s and C in mol/cm^{3}.`,
+      `D = [slope/(2.69 \u00d7 10^{5} n^{3/2} ${a.density ? "" : "A "}C)]^{2} = [${figure(f.slope)}/(2.69 \u00d7 10^{5} \u00d7 ${figure(a.n ** 1.5, 3)}${area} \u00d7 ${figure(a.amount! * 1e-6)})]^{2} = ${figure(D, 3)} cm^{2}/s.`,
+    );
+    cautions.push("This holds for a flat electrode in a still solution and electrons that are exchanged fast. The peak separation should be near 59/n mV and stay the same at all scan rates.");
+    if (D > 1e-4 || D < 1e-8) cautions.push(`Small molecules in water or acetonitrile have about 0.5 to 3 \u00d7 10^{\u22125} cm^{2}/s, far from this. Check the area, the concentration and the number of electrons.`);
+  }
+  return {
+    results, steps, cautions, sources,
+    written: {
+      result: `The ${a.ox ? "anodic" : "cathodic"} peak current grows with the scan rate to the power of ${power} from ${range}${D === null ? "" : `, and a diffusion coefficient of ${figure(D, 2)} cm^{2}/s follows from its slope against the square root of the rate`}.`,
+      method: D === null ? [] : [{ text: `Diffusion coefficients were calculated with the Randles\u2013\u0160ev\u010d\u00edk equation from peak currents at ${points.length} scan rates, for ${a.n === 1 ? "one electron" : `${a.n} electrons`}, ${figure(a.amount!)} mmol/L${a.density ? "" : ` and an electrode of ${figure(a.area!)} cm^{2}`}.`, cites: [CITE.nicholson64] }],
+    },
+  };
+}

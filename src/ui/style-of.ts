@@ -1,3 +1,4 @@
+import { curveName } from "../core/sweeps";
 import type { Trace, TraceStyle } from "../core/trace";
 import { choice, el, segment } from "./dom";
 
@@ -27,12 +28,13 @@ export function styleOf(t: Trace, host: StyleHost): HTMLElement {
     host.redraw();
   };
   const s = t.style ?? {};
-  const line = choice([["", "Usual line"], ["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"], ["dashdot", "Dash and dot"]], s.line ?? "", `Line of ${t.name}`, (v) => set({ line: (v || undefined) as TraceStyle["line"] }));
+  const named = t.loop === undefined ? t.name : curveName(t.name);
+  const line = choice([["", "Usual line"], ["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"], ["dashdot", "Dash and dot"]], s.line ?? "", `Line of ${named}`, (v) => set({ line: (v || undefined) as TraceStyle["line"] }));
   const width = el("input", { type: "number", min: "0.25", max: "10", step: "0.25", value: s.width === undefined ? "" : String(s.width), placeholder: host.width() });
-  width.setAttribute("aria-label", `Width of the line of ${t.name}, in points`);
+  width.setAttribute("aria-label", `Width of the line of ${named}, in points`);
   width.oninput = () => set({ width: Number(width.value) >= 0.1 ? Number(width.value) : undefined });
-  const marks = choice([["", "Usual"], ["line", "Line"], ["points", "Points"], ["both", "Points and line"]], s.marks ?? "", `Draw ${t.name} as`, (v) => set({ marks: (v || undefined) as TraceStyle["marks"] }));
-  const shape = choice(SHAPES, s.shape === undefined ? "" : String(s.shape), `Points of ${t.name}`, (v) => set({ shape: v === "" ? undefined : Number(v) }));
+  const marks = choice([["", "Usual"], ["line", "Line"], ["points", "Points"], ["both", "Points and line"]], s.marks ?? "", `Draw ${named} as`, (v) => set({ marks: (v || undefined) as TraceStyle["marks"] }));
+  const shape = choice(SHAPES, s.shape === undefined ? "" : String(s.shape), `Points of ${named}`, (v) => set({ shape: v === "" ? undefined : Number(v) }));
   const check = (label: string, key: "hollow" | "shade") => {
     const c = el("input", { type: "checkbox", checked: s[key] === true });
     c.onchange = () => set({ [key]: c.checked || undefined });
@@ -45,16 +47,16 @@ export function styleOf(t: Trace, host: StyleHost): HTMLElement {
     return b;
   };
   const right = host.right(t);
-  const fill = choice([["", "Filled"], ["tint", "Tinted, with an outline"], ["open", "Only an outline"], ["stripes", "Striped"]], s.fill ?? "", `Bars of ${t.name}`, (v) => set({ fill: (v || undefined) as TraceStyle["fill"] }));
+  const fill = choice([["", "Filled"], ["tint", "Tinted, with an outline"], ["open", "Only an outline"], ["stripes", "Striped"]], s.fill ?? "", `Bars of ${named}`, (v) => set({ fill: (v || undefined) as TraceStyle["fill"] }));
   const axis = el("div", { className: "segments" }, segment("Left axis", right === false, () => host.toRight(t, false)), segment("Right axis", right === true, () => host.toRight(t, true)));
   const usual = el("button", { type: "button", className: "quiet", onclick: () => ((t.color = t.style = undefined), host.update()) }, "As it was");
-  usual.setAttribute("aria-label", `Give ${t.name} its usual look back`);
+  usual.setAttribute("aria-label", `Give ${named} its usual look back`);
   return el(
     "div", { className: "look" },
     ...(t.cells
       ? [el("div", { className: "line" }, ...(host.bars() ? [fill] : [shape, check("Hollow points", "hollow")]))]
       : [el("div", { className: "line" }, line, width, "pt"), el("div", { className: "line" }, marks, shape), el("div", { className: "line" }, check("Hollow points", "hollow"), check("Tint the area", "shade"))]),
     ...(right === null ? [] : [axis]),
-    el("div", { className: "line" }, step("\u2191", `Move ${t.name} up`, -1), step("\u2193", `Move ${t.name} down`, 1), usual),
+    el("div", { className: "line" }, step("\u2191", `Move ${named} up`, -1), step("\u2193", `Move ${named} down`, 1), usual),
   );
 }

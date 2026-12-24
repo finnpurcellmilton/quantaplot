@@ -22,6 +22,8 @@ import { namedInText, tracesFrom } from "./named";
 import type { Collection } from "./sets";
 import { cellOf, offersIn } from "./table";
 import { isRunText, readRunText } from "./runtext";
+import { isNox, readNox } from "./autolab";
+import { isLvm, readLvm } from "./lvm";
 import { decode, looksLikeText, readText } from "./text";
 import { isJcampNmr, readJcampNmr } from "./jcampnmr";
 import { isJeol, isNmrPart, isTopspinText, nmrFolders, readFolders, readJeol, readTopspinText, type Loose } from "./nmr";
@@ -31,7 +33,7 @@ import { readWorkbook } from "./xlsx";
 import { isZip, openZip } from "./zip";
 
 /** Text files that have a format of their own, which OpenReadout knows. */
-const STRUCTURED = /^\s*##\s*TITLE\s*=|^PE\s.*\bPEDS\b/i;
+const STRUCTURED = /^\s*##\s*TITLE\s*=|^PE\s.*\bPEDS\b|^\s*EC-Lab ASCII FILE|^EXPLAIN\s|^mode\tox\/red\t|^[^\n]*\btime\/s\t[^\n]*<?Ewe\b/i;
 
 /** Files of chromatographs that are something else as well, such as an archive or a text. */
 const RUNS = /\.(cmbx|dx|rx|arw)$/i;
@@ -85,6 +87,7 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
   if (/\.mnova$/i.test(name)) throw new ReadError("Documents of MestReNova can\u2019t be opened. Open the folder or file that came from the spectrometer. Or, in MestReNova, save the spectrum as JCAMP-DX (.jdx) and open that.");
   if (/\.(esp|spectrus)$/i.test(name)) throw new ReadError("Documents of ACD/Labs can\u2019t be opened. Open the folder or file that came from the spectrometer. Or, in ACD/Labs, export the spectrum as JCAMP-DX (.jdx) and open that.");
   if (isNmrPart(name)) throw new ReadError("This is one file of the folder that an NMR spectrometer writes for each experiment. Drop the whole folder here, or press \u201cOpen a folder\u201d.");
+  if (isNox(bytes)) return { traces: readNox(bytes, name) };
   if (isBrukerRaw(bytes)) return { traces: readBrukerRaw(bytes, name) };
   if (isPhilipsRaw(bytes)) return { traces: readPhilipsRaw(bytes, name) };
   if (isCdx(bytes)) return { drawing: readChemDraw(bytes) };
@@ -105,6 +108,7 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
       if (isJcampNmr(all)) return { traces: readJcampNmr(all, name) };
     }
     if (isUxd(top)) return { traces: readUxd(decode(bytes), name) };
+    if (isLvm(top)) return { traces: readLvm(decode(bytes), name) };
     if (isXrdml(top)) return { traces: readXrdml(decode(bytes), name) };
     if (isRas(top)) return { traces: readRas(decode(bytes), name) };
     if (isRigakuText(top)) return { traces: readRigakuText(decode(bytes), name) };

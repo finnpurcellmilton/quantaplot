@@ -74,7 +74,7 @@ export function area(p: Points, range?: [number, number]): number {
 export type Normalise = "none" | "max" | "area" | "at";
 
 /** Kinds whose signal can be negative are scaled by their largest absolute value. */
-const SIGNED: ReadonlySet<Kind> = new Set(["cd", "g"]);
+const SIGNED: ReadonlySet<Kind> = new Set(["cd", "g", "cv", "iv"]);
 
 /**
  * The number to divide by, or null when the trace cannot be normalised that way (nothing in

@@ -5,7 +5,7 @@ import { distinct, firstName, pointsIn, type Collection, type Offer } from "./se
 import { decode } from "./text";
 
 /**
- * Origin projects. The layout was worked out from 167 real ones and holds for all of them, from Origin 7.5 to
+ * Origin projects. The layout was worked out from 167 real ones, and 296 were read with it, from Origin 7.5 to
  * 2019. There is no Origin code here, nor code from other readers.
  *
  * Both formats hold the same records in the same order: every column of numbers, then every window. A window is
@@ -14,8 +14,10 @@ import { decode } from "./text";
  *
  * | record | offset | content                                                    |
  * | ------ | ------ | ---------------------------------------------------------- |
- * | data   | 0x16   | u16: the type. Without the bit 0x100, wide cells hold only text |
+ * | data   | 0x16   | u16: the type. Without the bit 0x100, wide cells hold only text. |
+ * |        |        | Its low byte is 3 for numbers of single precision          |
  * |        | 0x21   | i32: rows in use. Cells after them are zeros, or left from longer data |
+ * |        | 0x25   | f64: where X starts in a column without one, and at 0x2D its step |
  * |        | 0x3D   | u8: bytes per cell. Over 8, a u16 comes first: 1 for text  |
  * |        | 0x58   | text: book and column, `Book1_A`, or `Book1_A@2` on sheet 2 |
  * | window | 0x02   | text: short name                                           |
@@ -36,6 +38,10 @@ interface Cells {
 
 interface Data {
   name: string;
+  /** Rows in use, whether or not they can be read. */
+  rows: number;
+  /** Start and step of X where no column holds it, as after importing a scan. Null for 1 and 1, which only counts rows. */
+  even: [number, number] | null;
   cells(): Cells | null;
 }
 
@@ -74,8 +80,15 @@ function textAt(b: Uint8Array, at: number, most = Infinity): string {
 
 export const isOrigin = (b: Uint8Array): boolean => /^CPYU?A /.test(String.fromCharCode(...b.subarray(0, 6)));
 
+function headOf(head: Uint8Array): Pick<Data, "name" | "rows" | "even"> {
+  const v = new DataView(head.buffer, head.byteOffset, head.byteLength);
+  const [start, step] = [number(v.getFloat64(0x25, true)), number(v.getFloat64(0x2d, true))];
+  const even = Number.isFinite(start) && Number.isFinite(step) && step !== 0 && !(start === 1 && step === 1);
+  return { name: textAt(head, 0x58, 40), rows: Math.max(0, v.getInt32(0x21, true)), even: even ? [start, step] : null };
+}
+
 function inUse(head: Uint8Array, cells: Cells | null): Cells | null {
-  const rows = Math.max(0, new DataView(head.buffer, head.byteOffset, head.byteLength).getInt32(0x21, true));
+  const { rows } = headOf(head);
   return cells && { numbers: cells.numbers.subarray(0, rows), text: new Map([...cells.text].filter(([row]) => row < rows)) };
 }
 
@@ -101,8 +114,8 @@ function walkOld(b: Uint8Array): Project {
   for (let head = next(); head.length; head = next()) {
     const values = next();
     next();
-    const [width, mixed, name] = [head[0x3d], (head[0x17] & 1) === 1, textAt(head, 0x58, 40)];
-    data.push({ name, cells: () => inUse(head, oldCells(values, width, mixed)) });
+    const [width, mixed] = [head[0x3d], (head[0x17] & 1) === 1];
+    data.push({ ...headOf(head), cells: () => inUse(head, width === 4 && head[0x16] === SINGLE ? singles(values) : oldCells(values, width, mixed)) });
   }
   const windows: Window[] = [];
   for (let head = next(); head.length; head = next()) {
@@ -120,6 +133,24 @@ function walkOld(b: Uint8Array): Project {
     windows.push({ name: textAt(head, 2, 40), title: textAt(head, 0xc3).split("@${")[0], layers });
   }
   return { data, windows };
+}
+
+/** The low byte of the type of a column that holds numbers of single precision. */
+const SINGLE = 3;
+
+/** The shortest number that is the same in single precision: 0.1 and not 0.10000000149011612. */
+function shortest(v: number): number {
+  for (let digits = 6; digits < 9; digits++) {
+    const short = Number(v.toPrecision(digits));
+    if (Math.fround(short) === v) return short;
+  }
+  return v;
+}
+
+/** An empty cell can't be told from these alone, as the number that marks one is too small for single precision. */
+function singles(b: Uint8Array): Cells {
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  return { numbers: Float64Array.from({ length: b.length >> 2 }, (_, i) => number(shortest(v.getFloat32(4 * i, true)))), text: new Map() };
 }
 
 function oldCells(b: Uint8Array, width: number, mixed: boolean): Cells | null {
@@ -176,11 +207,22 @@ function walkNew(b: Uint8Array): Project {
     }
     return plain();
   };
-  /** Some empty records keep the form they had in `.opj`. */
-  const isOldEmpty = () => v.getUint32(p, true) === 0 && b[p + 4] === 10;
+  /** Some records keep the form they had in `.opj`. */
+  const old = (): Uint8Array | null => {
+    const n = v.getUint32(p, true);
+    if (b[p + 4] !== 10 || (n && b[p + 5 + n] !== 10)) return null;
+    const out = b.subarray(p + 5, p + 5 + n);
+    p += 5 + n + (n ? 1 : 0);
+    return out;
+  };
   const oldEmpty = () => {
-    if (!isOldEmpty()) throw broken();
-    p += 5;
+    if (old()?.length !== 0) throw broken();
+  };
+  /** The text of an object can have that form too. Then an empty record ends it, which is all there is where it has no text. */
+  const oldText = (): Uint8Array | null => {
+    const text = old();
+    if (text?.length) oldEmpty();
+    return text;
   };
   const words = (): Uint8Array => {
     if (b[p] === 0 && b[p + 1] === 10) return b.subarray(p, (p += 2) - 2);
@@ -210,7 +252,7 @@ function walkNew(b: Uint8Array): Project {
     const extra = plain();
     plain(), plain(), plain();
     const width = head[0x3d];
-    data.push({ name: textAt(head, 0x58, 40), cells: () => inUse(head, body.length ? newCells(body, width, extra) : null) });
+    data.push({ ...headOf(head), cells: () => inUse(head, body.length ? newCells(body, width, extra) : null) });
   });
   plain();
 
@@ -223,7 +265,7 @@ function walkNew(b: Uint8Array): Project {
       plain(), plain();
       list((o) => {
         plain(), next();
-        const text = isOldEmpty() ? (oldEmpty(), new Uint8Array()) : next();
+        const text = oldText() ?? next();
         next(), plain(), plain();
         layer.objects.push({ name: textAt(o, 0x46, 40), text: textAt(text, 0) });
       });
@@ -395,7 +437,7 @@ function titleOf(w: Window): string {
 /** Titles and comments are often the name of the file that was imported, or its whole path. */
 const words = (s: string) => plainText(/^[A-Z]:\\|^[^\\/]+\.(sp|spc|[db]sw|jws|jdx|dx|txt|csv|dat|asc|prn|xlsx?|fs|ds|td|cd)$/i.test(s.trim()) ? baseName(s) : s);
 
-export function readOrigin(b: Uint8Array, source: string): Collection {
+export function readOrigin(b: Uint8Array, source: string): Collection & { left?: string[] } {
   let project: Project;
   try {
     project = b[4] === 0x41 ? walkNew(b) : walkOld(b);
@@ -446,8 +488,15 @@ export function readOrigin(b: Uint8Array, source: string): Collection {
   };
   const nameOf = (index: number, x: number): string => firstName([...heads(index), ...heads(x)]) ?? "";
 
+  /** The X column of a column, or 0 where its own start and step say what X is. Only then no other column will do. */
+  const besides = (index: number, own: number, other: number): number => own || (data[index - 1]?.even ? 0 : other);
+  const evenly = (index: number): Cells | null => {
+    const { even, rows } = data[index - 1] ?? {};
+    return even ? { numbers: Float64Array.from({ length: rows! }, (_, i) => even[0] + i * even[1]), text: new Map() } : null;
+  };
+
   const offer = (index: number, x: number, given: string, axes: { x: string; y: string }, among: string): Offer | null => {
-    const [ys, xs] = [cells(index), cells(x)];
+    const [ys, xs] = [cells(index), x ? cells(x) : evenly(index)];
     if (!ys || !xs) return null;
     const points = pointsIn(xs.numbers, ys.numbers);
     if (points < 3) return null;
@@ -500,11 +549,14 @@ export function readOrigin(b: Uint8Array, source: string): Collection {
     const first = s.entries.find((i) => columns.get(i)!.role === X) ?? 0;
     const offers = s.entries.flatMap((i) => {
       const c = columns.get(i)!;
-      const o = c.role === Y ? offer(i, c.x || first, "", { x: "", y: "" }, s.title) : null;
+      const o = c.role === Y ? offer(i, besides(i, c.x, first), "", { x: "", y: "" }, s.title) : null;
       return o ? [o] : [];
     });
     if (offers.length) sets.push({ kind: "sheet", title: s.title, about: "", offers: distinct(offers) });
   }
-  if (!sets.length) throw new ReadError("There is nothing to plot in this Origin project: no column of numbers with an X column beside it.");
-  return { sets };
+  // a column that goes missing without a word could be the one that somebody is looking for
+  const lost = [...columns].filter(([index]) => data[index - 1]?.rows > 2 && !cells(index)).map(([, c]) => `${c.book} ${c.short}`);
+  const left = lost.length ? [`${source}: ${lost.length === 1 ? "one column is" : `${lost.length} columns are`} stored in a way that isn't known here and couldn't be read (${lost.slice(0, 6).join(", ")}${lost.length > 6 ? " and more" : ""}). In Origin, export the worksheet as CSV and open that.`] : undefined;
+  if (!sets.length) throw new ReadError(left?.[0] ?? "There is nothing to plot in this Origin project: no column of numbers with an X column beside it.");
+  return { sets, ...(left && { left }) };
 }

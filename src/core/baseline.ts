@@ -1,3 +1,4 @@
+import { noise } from "./fit";
 import { valueAt, type Points } from "./process";
 
 /*
@@ -9,11 +10,16 @@ import { valueAt, type Points } from "./process";
 
 /** The spectrum is brought onto at most this many even steps, which is plenty for a curve that bends slowly. */
 const MOST = 1500;
-/** How many times wider than the widest band the bends are that the curve can follow. Found by trying it on made-up spectra. */
-const WIDER = 10;
-/** What the curve may miss of a strong background, as a share of how much that changes. */
-const MISSED = 0.01;
-const PASSES = 3;
+/** How far to each side a reading is compared, in widths of the widest band. This and the next were found by trying them on made-up spectra. */
+const REACH = 2;
+/** How many times wider than the widest band the bends are that the curve can follow across a band. */
+const WIDER = 6;
+/** Readings this many times the noise above their surroundings belong to a band. */
+const ABOVE = 3;
+/** What the comparison itself may be out, as a share of how much the background changes. */
+const MISSED = 0.003;
+/** Under a strong background the comparison misses a little of each bend, which shows in what is left, so that is gone over again. */
+const PASSES = 2;
 
 /**
  * Solve (W + λ D'D) z = W y for even steps, where D takes second differences. The matrix has five diagonals and is
@@ -37,34 +43,41 @@ function whittaker(y: Float64Array, w: Float64Array, lambda: number): Float64Arr
   return z;
 }
 
-/** The curve under the bands, where what lies above it counts less with each round. */
-function below(y: Float64Array, count: Float64Array, lambda: number): Float64Array {
-  const steps = y.length;
-  let w = count.map((c) => (c ? 1 : 0));
-  let z = whittaker(y, w, lambda);
-  // where there is next to no noise, the little that the curve can't follow must not be taken for bands
-  const [low, high] = z.reduce(([a, b], v) => [Math.min(a, v), Math.max(b, v)], [Infinity, -Infinity]);
-  const least = MISSED * (high - low);
-  for (let round = 0; round < 60; round++) {
-    const under: number[] = [];
-    for (let k = 0; k < steps; k++) if (count[k] && y[k] < z[k]) under.push(y[k] - z[k]);
-    if (under.length < 3) break;
-    const mean = under.reduce((s, v) => s + v, 0) / under.length;
-    const spread = Math.max(least, Math.sqrt(under.reduce((s, v) => s + (v - mean) ** 2, 0) / under.length));
-    if (!(spread > 0)) break;
-    const now = w.map((_, k) => (count[k] ? 1 / (1 + Math.exp(Math.min(500, (2 * (y[k] - z[k] - (2 * spread - mean))) / spread))) : 0));
-    let [moved, all] = [0, 0];
-    for (let k = 0; k < steps; k++) [moved, all] = [moved + (now[k] - w[k]) ** 2, all + w[k] ** 2];
-    w = now;
-    z = whittaker(y, w, lambda);
-    if (moved < 1e-6 * all) break;
-  }
-  return z;
+/** Means over a reading and up to `h` beside it on both sides, fewer near the ends. */
+function running(y: Float64Array, h: number): Float64Array {
+  const n = y.length;
+  const sum = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) sum[i + 1] = sum[i] + y[i];
+  return y.map((_, i) => {
+    const r = Math.min(h, i, n - 1 - i);
+    return (sum[i + r + 1] - sum[i - r]) / (2 * r + 1);
+  });
 }
 
 /**
- * A smooth curve under bands that point upwards, after S.-J. Baek and others: what lies above the curve counts less and
- * less, until only the readings between the bands decide. `width` is that of the widest band, in the unit of `x`.
+ * Cut down whatever stands above the line, or the curve, through its neighbours: far ones first and then nearer ones.
+ * Bands go and the bends of the background stay, after C. G. Ryan and others, and M. Morháč and others for the curve.
+ */
+function clipped(y: Float64Array, reach: number): Float64Array {
+  const n = y.length;
+  let v = y;
+  for (let p = Math.min(reach, (n - 1) >> 1); p > 0; p--) {
+    const q = p >> 1;
+    const now = v.slice();
+    for (let i = p; i < n - p; i++) {
+      const line = (v[i - p] + v[i + p]) / 2;
+      const bend = q ? (4 * (v[i - q] + v[i + q]) - v[i - p] - v[i + p]) / 6 : line;
+      now[i] = Math.min(v[i], Math.max(line, bend));
+    }
+    v = now;
+  }
+  return v;
+}
+
+/**
+ * A smooth curve under bands that point upwards. Each reading is compared with its surroundings to tell whether it
+ * belongs to a band, and a curve is then drawn through the others. Judging that from the curve itself, as is often done,
+ * goes wrong where the background bends more than the curve can. `width` is that of the widest band, in the unit of `x`.
  */
 export function smoothBaseline({ x, y }: Points, width: number): Float64Array | null {
   const n = x.length;
@@ -84,10 +97,18 @@ export function smoothBaseline({ x, y }: Points, width: number): Float64Array | 
   const even = new Float64Array(steps);
   for (const k of full) even[k] = valueAt(means, Math.min(Math.max(k, means.x[0]), means.x[means.x.length - 1]));
   const lambda = Math.min(1e11, ((WIDER * width) / (2 * Math.PI * step)) ** 4);
-  // a stiff curve misses the tops of a strong background by a little, and that is caught by going over what is left
+  // means over a tenth of the width, so that noise doesn't pull the comparison down
+  const h = Math.max(1, Math.round(width / step / 10));
+  const far = Math.max(1, Math.round((REACH * width) / step));
   const z = new Float64Array(steps);
   for (let pass = 0; pass < PASSES; pass++) {
-    const more = below(even.map((v, k) => v - z[k]), count, lambda);
+    const left = even.map((v, k) => v - z[k]);
+    const mean = running(left, h);
+    const ground = clipped(mean, far);
+    const [low, high] = ground.reduce(([a, b], v) => [Math.min(a, v), Math.max(b, v)], [Infinity, -Infinity]);
+    const loose = Math.max((ABOVE * noise(even)) / Math.sqrt(2 * h + 1), MISSED * (high - low), 1e-12 * Math.max(Math.abs(low), Math.abs(high)));
+    // a trace of weight across the bands keeps the sums sound where there is nothing else for a long way
+    const more = whittaker(left, count.map((c, k) => (c ? (mean[k] - ground[k] <= loose ? 1 : 1e-6) : 0)), lambda);
     for (let k = 0; k < steps; k++) z[k] += more[k];
   }
   return x.map((v) => {
@@ -95,6 +116,63 @@ export function smoothBaseline({ x, y }: Points, width: number): Float64Array | 
     const k = Math.min(steps - 2, Math.floor(s));
     return z[k] + (s - k) * (z[k + 1] - z[k]);
   });
+}
+
+/** The filter's edge reaches at most this far beside the start, and slopes are taken over this much, in cm⁻¹. */
+const EDGE = 60;
+const SLOPE = 5;
+/** Less than this share of what follows is as good as no light. */
+const DARK = 0.3;
+
+/**
+ * Where a Raman spectrum begins in earnest, or null. A filter keeps the light of the laser out, and the readings at its
+ * edge fall away, which has nothing to do with the sample. They rise steeply at first and then level off, while the
+ * side of a band gets steeper. And what follows stays up, or the start would lie in a band.
+ */
+export function filterEdge({ x, y }: Points): number | null {
+  const n = x.length;
+  const m = Math.max(4, x.findIndex((v) => v >= x[0] + SLOPE));
+  if (n < 10 * m || !(x[0] < 400)) return null;
+  const rise = (i: number) => {
+    let [sx, sy, sxx, sxy] = [0, 0, 0, 0];
+    for (let k = i; k < i + m; k++) [sx, sy, sxx, sxy] = [sx + x[k], sy + y[k], sxx + x[k] * x[k], sxy + x[k] * y[k]];
+    return (m * sxy - sx * sy) / (m * sxx - sx * sx);
+  };
+  const level = (i: number) => y.slice(i, i + m).reduce((a, b) => a + b, 0) / m;
+  /** Where the slope from here on has all but gone, if what follows stays up. */
+  const levels = (from: number): number | null => {
+    const steep = rise(from);
+    if (!(steep > 0)) return null;
+    for (let i = from + 1; i + 2 * m < n && x[i] < x[0] + EDGE; i++) {
+      const now = rise(i);
+      if (now > 1.5 * steep) return null;
+      if (now > steep / 4) continue;
+      const [low, high] = [(y[0] + y[1]) / 2, level(i)];
+      if (high - low < Math.max(5 * noise(y), 0.08 * Math.abs(high))) return null;
+      for (let k = i; k + m < n && x[k] < x[i] + EDGE; k++) if (level(k) < (low + high) / 2) return null;
+      return i;
+    }
+    return null;
+  };
+  const near = levels(0);
+  if (near !== null) return x[near];
+  // recorded from further inside the filter it is dark at first, so the steepest part comes later
+  let steepest = 0;
+  for (let i = 1; i + m < n && x[i] < x[0] + EDGE; i++) if (rise(i) > rise(steepest)) steepest = i;
+  const far = levels(steepest);
+  return far !== null && (y[0] + y[1]) / 2 < DARK * level(far) ? x[far] : null;
+}
+
+/** How much of what lies apart from the curve, noise aside, lies below it, where nothing should be. A few stray readings don't count. */
+export function sunk(y: ArrayLike<number>, z: ArrayLike<number>): number {
+  const loose = 3 * noise(y);
+  let [above, under, many] = [0, 0, 0];
+  for (let i = 0; i < y.length; i++) {
+    const d = y[i] - z[i];
+    if (d > loose) above += d - loose;
+    else if (d < -loose) [under, many] = [under - d - loose, many + 1];
+  }
+  return many > 0.01 * y.length ? under / (above + under) : 0;
 }
 
 /* ---------- scattered light ---------- */
@@ -159,7 +237,8 @@ export function spikesIn({ y }: Points, least: number): { from: number; to: numb
       let [top, low] = [-Infinity, Infinity];
       for (let i = from; i <= to; i++) [top, low] = [Math.max(top, y[i] - line(i)), Math.min(low, y[i] - line(i))];
       const s = Math.max(noise[from], 0.3 * all);
-      if (!(top > least * s) || low < 0) continue;
+      // sharp bands are three readings wide too, and losing one of those is worse than leaving a small spike
+      if (!(top > (to - from > 1 ? 2 : 1) * least * s) || low < 0) continue;
       // both sides have to be level, but for the noise, or it is the top of a band
       const slope = (a: number, b: number) => (a < 0 || b > n - 1 ? 0 : Math.abs(y[a] - y[b]));
       const most = Math.max(0.08 * top, 3.5 * Math.SQRT2 * s);

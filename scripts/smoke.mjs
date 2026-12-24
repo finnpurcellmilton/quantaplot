@@ -2275,6 +2275,24 @@ async function correcting() {
   await settled();
   check("both can be undone", Math.abs(near((await drawn())[0], 700) - 9000 - 12000 * Math.exp(-((600 / 1100) ** 2)) - 400) < 200 && !(await page.isChecked("#spikes")));
 
+  // glass under a sample, recorded across the edge of the laser filter
+  page = await open();
+  const low = Array.from({ length: 901 }, (_, i) => 101 + i);
+  const glass = (x) => 5000 + 1500 * bell(x, 450, 380) + 1800 * bell(x, 1100, 400);
+  const peaks = (x) => 4000 * bell(x, 396, 24) + 3000 * bell(x, 639, 30);
+  await give("glass.csv", { "Raman shift (cm-1)": low, "Counts": low.map((x) => ((glass(x) + peaks(x)) * (x < 116 ? 1 - 0.4 * ((116 - x) / 15) ** 1.5 : 1) + 20 * random()).toFixed(1)) }, 1);
+  await page.click("#prepare summary");
+  await box("Take off a baseline").selectOption("smooth");
+  [spectrum] = await drawn();
+  const cut = Number(await box("Keep only, from").inputValue());
+  check("the filter's edge is left out, and the page says so", cut > 105 && cut < 120 && Math.min(...spectrum.keys()) >= cut && (await notes()).includes("filter that keeps out the light of the laser"), `${cut} ${await notes()}`);
+  const apart = [200, 396, 639, 800, 950].map((x) => near(spectrum, x) - peaks(x));
+  check("a baseline follows the bends of glass", (await box("Width of the widest band").inputValue()) === "50" && apart.every((v) => Math.abs(v) < 350), apart.map((v) => v.toFixed(0)).join(" "));
+  await page.screenshot({ path: join(pictures, "glass.png"), fullPage: true });
+  await box("Take off a baseline").selectOption("");
+  await settled();
+  check("without the baseline all of it is back", (await box("Keep only, from").inputValue()) === "" && Math.min(...(await drawn())[0].keys()) === 101);
+
   // absorption of particles that also scatter
   page = await open();
   const nm = Array.from({ length: 501 }, (_, i) => 300 + i);

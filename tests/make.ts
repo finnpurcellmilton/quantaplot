@@ -21,12 +21,15 @@ function record(size: number, at: Record<number, Bytes>): Uint8Array {
 export interface Sheet {
   book: string;
   title?: string;
-  columns: { name: string; label: string; role: "X" | "Y"; cells: (number | string | null)[] }[];
+  /** `single` stores numbers in four bytes, as after importing some scans, and `even` is the start and step of X where no column holds it. */
+  columns: { name: string; label: string; role: "X" | "Y"; cells: (number | string | null)[]; single?: true; even?: [number, number]; type?: number }[];
 }
 export interface Graph {
   name: string;
   yTitle?: string;
   legend?: string;
+  /** A text that `.opju` keeps in the form of `.opj`. */
+  comment?: string;
   /** Places in the list of all columns, counted from 1. */
   curves: { y: number; x: number }[];
 }
@@ -36,20 +39,20 @@ const UNUSED = [0, 0, 0, 0, 0, 0, 0, 450, 460];
 
 function parts(sheets: Sheet[], graphs: Graph[]) {
   const all = sheets.flatMap((s) => s.columns.map((c) => ({ ...c, book: s.book })));
-  const data = all.map((c) => ({ head: record(0x80, { 0x16: u16(0x6121), 0x21: u32(c.cells.length), 0x3d: [10], 0x58: letters(`${c.book}_${c.name}`) }), cells: [...c.cells, ...UNUSED] }));
+  const data = all.map((c) => ({ single: c.single, head: record(0x80, { 0x16: u16(c.type ?? (c.single ? 0x6003 : 0x6121)), 0x21: u32(c.cells.length), 0x25: f64(c.even?.[0] ?? 1), 0x2d: f64(c.even?.[1] ?? 1), 0x3d: [c.single ? 4 : 10], 0x58: letters(`${c.book}_${c.name}`) }), cells: [...c.cells, ...UNUSED] }));
   const entry = (at: number, x: number, more: Record<number, Bytes> = {}) => record(0x60, { 0x04: u16(at), 0x23: u16(x), ...more });
   let n = 0;
   const windows = [
     ...sheets.map((s) => {
       const x = n + 1 + s.columns.findIndex((c) => c.role === "X");
-      const entries = s.columns.map((c) => ({ head: entry(++n, c.role === "Y" ? x : 0, { 0x11: [c.role === "X" ? 3 : 0], 0x12: letters(c.name) }), label: c.label }));
-      return { name: s.book, title: s.title ?? "", layer: "Sheet1", objects: [] as { name: string; text: string }[], entries };
+      const entries = s.columns.map((c) => ({ head: entry(++n, c.role === "Y" && !c.even ? x : 0, { 0x11: [c.role === "X" ? 3 : 0], 0x12: letters(c.name) }), label: c.label }));
+      return { name: s.book, title: s.title ?? "", layer: "Sheet1", objects: [] as { name: string; text: string; old?: true }[], entries };
     }),
     ...graphs.map((g) => ({
       name: g.name,
       title: "",
       layer: "",
-      objects: [{ name: "YL", text: g.yTitle ?? "" }, { name: "Legend", text: g.legend ?? "" }],
+      objects: [{ name: "YL", text: g.yTitle ?? "" }, { name: "Legend", text: g.legend ?? "" }, ...(g.comment ? [{ name: "__COMMENTS", text: g.comment, old: true as const }] : [])],
       entries: g.curves.map((c) => ({ head: entry(c.y, c.x), label: "" })),
     })),
   ];
@@ -65,7 +68,7 @@ export function opj(sheets: Sheet[], graphs: Graph[] = []): Uint8Array {
     letters("CPYA 4.3380 200\n"),
     block([1, 2, 3]),
     none,
-    ...data.map((d) => [...block(d.head), ...block(d.cells.flatMap(cell)), ...none]),
+    ...data.map((d) => [...block(d.head), ...block(d.cells.flatMap(d.single ? (c) => [...new Uint8Array(Float32Array.of(Number(c)).buffer)] : cell)), ...none]),
     none,
     ...windows.map((w) => [
       ...block(record(0x100, { 0x02: letters(w.name), 0xc3: letters(w.title) })),
@@ -178,7 +181,7 @@ export function opju(sheets: Sheet[], graphs: Graph[] = []): Uint8Array {
     ...windows.map((w) => [
       ...pack(record(0x100, { 0x02: letters(w.name) })), ...plain(letters(w.title)), ...empty, ...empty,
       ...pack(record(0x100, {})), ...plain(letters(w.layer)), ...empty, ...empty,
-      ...w.objects.flatMap((o) => [...pack(record(0x60, { 0x46: letters(o.name) })), ...empty, ...pack([1]), ...pack(letters(o.text || " ")), ...pack([1]), ...empty, ...empty]),
+      ...w.objects.flatMap((o) => [...pack(record(0x60, { 0x46: letters(o.name) })), ...empty, ...pack([1]), ...(o.old ? [...u32(letters(o.text).length), 10, ...letters(o.text), 10, ...old] : pack(letters(o.text || " "))), ...pack([1]), ...empty, ...empty]),
       ...end,
       ...w.entries.flatMap((e) => [...pack(e.head), ...empty, ...plain(runs(letters(e.label || " "))), ...empty]),
       ...end,

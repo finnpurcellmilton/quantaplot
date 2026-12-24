@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { scatterIn, smoothBaseline, spikesIn, without } from "../src/core/baseline";
+import { filterEdge, scatterIn, smoothBaseline, spikesIn, sunk, without } from "../src/core/baseline";
 import { average, inShort, preparation, prepare, setPrep, type Prep, type Preparable } from "../src/core/prepare";
 import { area, valueAt, type Points } from "../src/core/process";
 import { photons, sphereRanges, sphereReport, sphereYield, type SphereInput } from "../src/core/sphere";
@@ -48,6 +48,15 @@ describe("a smooth curve under the bands", () => {
     expect(Math.max(...z.map((v, i) => Math.abs(v - under[at[i]])))).toBeLessThan(100);
   });
 
+  test("it follows a background that bends within a few hundred wavenumbers, up to the ends", () => {
+    // glass does this, and a curve that judges by itself what a band is gave up here and sank by 2,000
+    const glass = x.map((v) => 5000 + 1500 * hill(v, 450, 380) + 1800 * hill(v, 1100, 400) + 2500 * hill(v, 3300, 500));
+    const y = x.map((_, i) => glass[i] + real[i] + 40 * normal());
+    const z = smoothBaseline({ x, y }, 70)!;
+    expect(Math.max(...z.map((v, i) => Math.abs(v - glass[i])))).toBeLessThan(650);
+    expect(Math.abs(z[z.length - 1] - glass[glass.length - 1])).toBeLessThan(150);
+  });
+
   test("a straight line and a flat one come out as they are", () => {
     for (const slope of [0, 0.7, -3]) {
       const line = x.map((v) => 50 + slope * v);
@@ -59,7 +68,63 @@ describe("a smooth curve under the bands", () => {
   });
 });
 
+describe("a Raman spectrum recorded across the edge of the laser filter", () => {
+  const x = steps(101, 1001, 1.04);
+  // glass bends within a few hundred wavenumbers, and the first readings fall away
+  const under = x.map((v) => 5000 + 1500 * hill(v, 450, 380) + 1800 * hill(v, 1100, 400));
+  const bands = x.map((v) => 9000 * hill(v, 396, 24) + 6000 * hill(v, 639, 30));
+  const lets = x.map((v) => (v < 116 ? 1 - 0.4 * ((116 - v) / 15) ** 1.5 : 1));
+  const y = x.map((_, i) => (under[i] + bands[i]) * lets[i] + 40 * normal());
+  const raman = { kind: "other" as const, xUnit: "raman" as const, yUnit: "" };
+
+  test("the edge is found, and only where there is one", () => {
+    const at = filterEdge({ x, y })!;
+    expect(at).toBeGreaterThan(106);
+    expect(at).toBeLessThan(118);
+    // recorded from further inside, where there is no light at all
+    const dark = filterEdge({ x, y: y.map((v, i) => (v / lets[i]) * (0.02 + 0.98 / (1 + Math.exp(-(x[i] - 122) / 3)))) })!;
+    expect(dark).toBeGreaterThan(122);
+    expect(dark).toBeLessThan(138);
+    // the side of a band isn't an edge, whether it starts below it or on it
+    for (const from of [95, 120, 135, 141]) expect(filterEdge({ x: x.map((v) => v - 101 + from), y: x.map((v, i) => under[i] + 20000 * hill(v - 101 + from, 144, 14) + 40 * normal()) })).toBeNull();
+    expect(filterEdge({ x, y: y.map((v, i) => v / lets[i]) })).toBeNull();
+    expect(filterEdge({ x: x.map((v) => v + 800), y })).toBeNull();
+    expect(filterEdge({ x: x.slice(0, 12), y: y.slice(0, 12) })).toBeNull();
+  });
+
+  test("what is cut off doesn't bend the baseline", () => {
+    const off = (keep?: [number, number]) => {
+      const p = prepare(raman, { x, y }, { under: { way: "smooth", width: 50 }, keep });
+      return Math.max(...[...p.x.keys()].filter((i) => p.x[i] > 125 && p.x[i] < 950).map((i) => Math.abs(p.y[i] - 9000 * hill(p.x[i], 396, 24) - 6000 * hill(p.x[i], 639, 30))));
+    };
+    expect(off([112, 1001])).toBeLessThan(400);
+    const p = prepare(raman, { x, y }, { under: { way: "smooth", width: 50 }, keep: [112, 1001] });
+    expect(p.x[0]).toBeGreaterThanOrEqual(112);
+    expect(p.under!.x).toHaveLength(p.x.length);
+    const [text] = preparation([{ name: "Glass", kind: "other", xUnit: "raman", prep: { under: { way: "smooth", width: 50 }, keep: [112, 1001] } }]);
+    expect(text.text).toContain("was fitted to the part from 112 to 1001 cm");
+  });
+
+  test("a baseline that cuts through the spectrum is pointed out", () => {
+    const of = (width: number) => prepare(raman, { x, y }, { under: { way: "smooth", width }, keep: [118, 1001] }).notes.join(" ");
+    expect(of(1000)).toMatch(/cuts through the spectrum in places, most of all near \d+ cm/);
+    expect(of(50)).toBe("");
+    const flat = x.map(() => 700 + 25 * normal());
+    expect(sunk(flat, x.map(() => 700))).toBe(0);
+  });
+});
+
 describe("spikes", () => {
+  test("a sharp band of three readings stays", () => {
+    const sharp = () => steps(0, 60, 1).map((v) => 3000 + 800 * hill(v, 30, 2.2) + 40 * normal());
+    // noise alone can make one of them look like a spike now and then
+    expect(Array.from({ length: 60 }, () => spikesIn({ x: steps(0, 60, 1), y: sharp() }, 15).length).filter((n) => n).length).toBeLessThan(3);
+    const y = sharp();
+    // three readings that stand far higher do count
+    [y[28], y[29], y[30], y[31], y[32]] = [3010, 4000, 6000, 4300, 2990];
+    expect(spikesIn({ x: steps(0, 60, 1), y }, 15)).toEqual([{ from: 29, to: 31 }]);
+  });
+
   const x = steps(300, 1800, 1.5);
   const clean = x.map((v) => 900 + 3000 * hill(v, 1001, 8) + 800 * hill(v, 1450, 40));
   const noisy = clean.map((v) => v + Math.sqrt(v) * normal());

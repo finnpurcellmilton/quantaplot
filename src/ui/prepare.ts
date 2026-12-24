@@ -1,3 +1,4 @@
+import { filterEdge } from "../core/baseline";
 import { asMember, average, canCorrect, canPrepare, canScatter, canShift, canSmooth, canSpike, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
 import type { Trace } from "../core/trace";
 import type { Recorded, Spectrum, XUnit } from "../core/types";
@@ -18,8 +19,11 @@ const bare = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 const EVERY = "every";
 /** How many times the noise a spike has to stand above the readings beside it. */
 const SPIKY = 15;
-/** Bands are seldom wider than this. */
-const WIDEST: Partial<Record<XUnit, number>> = { nm: 40, eV: 0.15, "cm-1": 100, raman: 100 };
+/**
+ * What is suggested for the widest band. In Raman spectra glass and fluorescence often bend within a few hundred cm⁻¹,
+ * and there a width that is too large does far more harm than one that is a little too small.
+ */
+const WIDEST: Partial<Record<XUnit, number>> = { nm: 60, eV: 0.25, "cm-1": 50, raman: 50 };
 const short = (v: number, digits = 2) => Number(v.toPrecision(digits));
 
 /** Blanks, dilutions, smoothing and averages, taken before anything is plotted or measured. */
@@ -30,6 +34,8 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
   let notes: string[] = [];
   /** An absorption spectrum that was chosen for the inner filter effect, while the wavelength of excitation is still to be typed. */
   let waiting: number | undefined;
+  /** The part that was kept because of the filter's edge, by trace, so that it goes again with the baseline. */
+  const started = new Map<number, [number, number]>();
   const inside = el("div", { className: "inside" });
   root.append(inside);
   root.ontoggle = () => render();
@@ -162,6 +168,13 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     return out;
   }
 
+  /** Where the filter against the laser ends, for Raman spectra that were recorded across its edge and not cut yet. */
+  const edges = (now: Trace[]): number[] =>
+    now.flatMap((t) => {
+      const at = t.xUnit === "raman" && canSmooth(t) && !t.prep?.keep ? filterEdge(t.raw ?? t) : null;
+      return at === null ? [] : [Math.ceil(at)];
+    });
+
   /** A curve that is taken off under the bands. */
   function baselines(now: Trace[]): HTMLElement[] {
     const [smooth, scatter] = [now.some((t) => canSmooth(t)), now.some(canScatter)];
@@ -179,11 +192,23 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
       return t.xUnit === "nm" ? [short(b - (b - a) / 5, 4), short(b, 4)] : [short(a, 4), short(a + (b - a) / 5, 4)];
     };
     const out: HTMLElement[] = [
-      field("Take off a baseline", choice([["", way === undefined && now.some((t) => t.prep?.under) ? "Differs" : "Don\u2019t"], ...(scatter ? [["scatter", "Scattered light, a power of the wavelength"] as [string, string]] : []), ...(smooth ? [["smooth", "A smooth curve under the bands"] as [string, string]] : [])], way ?? "", "Take off a baseline", (v) =>
+      field("Take off a baseline", choice([["", way === undefined && now.some((t) => t.prep?.under) ? "Differs" : "Don\u2019t"], ...(scatter ? [["scatter", "Scattered light, a power of the wavelength"] as [string, string]] : []), ...(smooth ? [["smooth", "A smooth curve under the bands"] as [string, string]] : [])], way ?? "", "Take off a baseline", (v) => {
+        const from = v === "smooth" ? edges(now) : [];
         set((t): Prep => {
           const under: Under | undefined = v === "smooth" && canSmooth(t) ? { way: "smooth", width: widest(t) } : v === "scatter" && canScatter(t) ? { way: "scatter", range: quiet(t) } : undefined;
-          return { under };
-        }))),
+          const had = started.get(t.id);
+          started.delete(t.id);
+          if (had && t.prep?.keep && String(had) === String(t.prep.keep)) return { under, keep: undefined };
+          const at = from.length && t.xUnit === "raman" && !t.prep?.keep ? Math.max(...from) : undefined;
+          if (at === undefined) return { under };
+          started.set(t.id, [at, span(t)[1]]);
+          return { under, keep: started.get(t.id) };
+        });
+        if (from.length) {
+          notes.push(`Below ${Math.max(...from)} cm\u207b\u00b9 the spectrum falls away, as at the edge of the filter that keeps out the light of the laser. That part would bend the baseline, so it was left out. You can change this under \u201cKeep only\u201d.`);
+          render();
+        }
+      })),
     ];
     if (way === "smooth") {
       const width = common((t) => (t.prep?.under?.way === "smooth" ? t.prep.under.width : undefined));
@@ -198,9 +223,9 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
 
   /** The recorded readings with the curve that is taken off, to see whether it runs where it should. */
   function apart(t: Trace): void {
-    const { under } = prepare(t, t.raw ?? t, { ...t.prep, level: undefined, times: undefined, smooth: undefined, keep: undefined });
+    const { under } = prepare(t, t.raw ?? t, { ...t.prep, level: undefined, times: undefined, smooth: undefined });
     if (!under) return;
-    const before = prepare(t, t.raw ?? t, { ...t.prep, under: undefined, level: undefined, times: undefined, smooth: undefined, keep: undefined });
+    const before = prepare(t, t.raw ?? t, { ...t.prep, under: undefined, level: undefined, times: undefined, smooth: undefined });
     const { prep: _, raw: __, averaged: ___, ...rest } = twin(t) as Trace;
     // the copies are only for looking at, so the next change isn't meant for them
     target = String(t.id);

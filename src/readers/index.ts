@@ -43,7 +43,10 @@ const FEW = 8;
 /** Read a file, whatever wrote it. Rejects with a message meant for the user. */
 export async function openFile(bytes: Uint8Array, name: string, engine?: () => Promise<Engine>): Promise<Opened> {
   if (bytes.length === 0) throw new ReadError("This file is empty.");
-  if (isOrigin(bytes)) return few(readOrigin(bytes, name));
+  if (isOrigin(bytes)) {
+    const { left, ...found } = readOrigin(bytes, name);
+    return { ...few(found), ...(left && { left }) } as Opened;
+  }
   if (isZip(bytes)) {
     const { names } = openZip(bytes);
     if (names.some((n) => /^xl\//.test(n))) return few(await readWorkbook(bytes, name));

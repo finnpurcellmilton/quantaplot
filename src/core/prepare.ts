@@ -1,4 +1,4 @@
-import { scatterAt, scatterIn, smoothBaseline, spikesIn, STRUCK, without } from "./baseline";
+import { scatterAt, scatterIn, smoothBaseline, spikesIn, STRUCK, sunk, without } from "./baseline";
 import { noise, parabola } from "./fit";
 import { list } from "./labels";
 import { valueAt, type Points } from "./process";
@@ -159,6 +159,8 @@ export interface Prepared extends Points {
 const curveAt = (c: Curve, v: number, unit: XUnit): number => valueAt(c, isPhoton(c.xUnit) && isPhoton(unit) ? convertX(v, unit, c.xUnit) : v);
 /** An absorbance this small at the end of its spectrum is taken to stay there. */
 const DARK = 0.01;
+/** From this share of what lies apart from a smooth baseline, what lies below it is worth a word. */
+const CUTS = 0.02;
 /** Up to this absorbance, at both wavelengths together and in a cell of 1 cm, the correction holds (Kothawala and others). */
 const DEEPEST = 1.5;
 
@@ -227,10 +229,17 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit"> & { xUnit?: XUnit 
   }
   const { under } = p;
   if (under?.way === "smooth" && canSmooth({ ...of, x })) {
+    // what is cut off in the end mustn't bend the curve, such as the edge of the filter beside a laser line
+    if (p.keep) {
+      const [a, b] = p.keep;
+      if (x.filter((v) => v >= a && v <= b).length > 1) only((i) => x[i] >= a && x[i] <= b);
+    }
     const z = smoothBaseline({ x, y }, under.width);
     if (!z) notes.push("There are too few readings for a smooth baseline, so that step was left out.");
     else {
       if (t.kind === "absorption") notes.push("A smooth baseline also takes away absorption that rises steadily towards short wavelengths, as that of quantum dots does. For scattered light, choose that instead.");
+      const deepest = y.reduce((m, v, i) => (v - z[i] < y[m] - z[m] ? i : m), 0);
+      if (sunk(y, z) > CUTS) notes.push(`The baseline cuts through the spectrum in places, most of all near ${figureOf(Number(x[deepest].toPrecision(3)))}${NAMED[unit] ? ` ${bareUnit(unit)}` : ""}. A smaller width follows it more closely. \u201cPlot what was taken off\u201d shows where it runs.`);
       more.under = { x, y: z };
       y = y.map((v, i) => v - z[i]);
     }
@@ -377,7 +386,7 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
   }
   for (const { name, kind, xUnit, prep: p } of all) {
     const u = p?.under;
-    if (u?.way === "smooth" && canShift({ kind })) add(`smooth baseline ${u.width} ${xUnit}`, name, (of) => `A smooth baseline, stiff enough to pass under bands up to ${figureOf(u.width)}${NAMED[xUnit] ?? ""} wide, was fitted by asymmetrically reweighted penalised least squares and subtracted from ${lower(of)}.`, [CITE.baek]);
+    if (u?.way === "smooth" && canShift({ kind })) add(`smooth baseline ${u.width} ${p!.keep} ${xUnit}`, name, (of) => `A smooth baseline, stiff enough to pass under bands up to ${figureOf(u.width)}${NAMED[xUnit] ?? ""} wide, was fitted ${p!.keep ? `to the part from ${between(p!.keep, xUnit)} ` : ""}by penalised least squares through the readings that clipping of the bands left untouched, and subtracted from ${lower(of)}.`, [CITE.ryan, CITE.eilers]);
     // each spectrum has a power of its own
     if (u?.way === "scatter" && canScatter({ kind, xUnit })) add(`scatter ${u.range} ${xUnit} ${u.power?.toFixed(1)}`, name, (of) => `Scattered light was fitted from ${between(u.range, xUnit)} as c\u03bb^{\u2212n}${u.power === undefined ? "" : `, with n = ${u.power.toFixed(1)},`} and subtracted from ${lower(of)}.`, [CITE.leach]);
   }

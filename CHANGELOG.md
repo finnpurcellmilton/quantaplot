@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.18.2 (24 December 2026)
+
+Corrections to Raman spectra and Origin projects, after trying them on more real files. **If you took a smooth baseline off a spectrum with 0.18.0 or 0.18.1, please look at it again.**
+
+- **Corrected: where the background bends within a few hundred wavenumbers, as that of glass does, a smooth baseline could run far below the spectrum or cut through it.** Bands are now told from the background in another way, which is also described in the methods text. The width suggested for Raman spectra is 50 cm⁻¹ instead of 100, and for spectra in nm it is 60 instead of 40.
+- **Corrected: Origin projects with numbers stored in four bytes, as after importing some scans, didn't open, or opened without those columns.** If a column can't be read, the page now says so.
+- **Corrected: columns that Origin plots from a start and a step, because no column holds X, were left out or plotted against the X of other columns.** Their wavelengths were then wrong.
+- Corrected: taking away spikes could take away a real band only three readings wide.
+- Raman spectra often begin at the edge of the filter that keeps the laser out. That part is now left out when you take off a baseline, and the page says so.
+- What you cut off with "Keep only" no longer bends the baseline.
+- The page says when a baseline cuts through the spectrum, and where.
+- Corrected: some packed Origin projects (`.opju`) with comments on a graph couldn't be read.
+
 ## 0.18.1 (24 December 2026)
 
 - **Corrected: after reloading the page, work that wasn't saved was often not offered at once,** only the next time the page was opened.

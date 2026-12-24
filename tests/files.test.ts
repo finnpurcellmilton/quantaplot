@@ -59,6 +59,41 @@ describe("Origin projects", () => {
     });
   }
 
+  it("reads numbers of single precision, and X that is only a start and a step", async () => {
+    // an imported scan stands to the left of the X column that belongs to others, so that one isn't its own
+    const scans: Sheet = {
+      book: "Scans",
+      columns: [
+        { name: "A", label: "excitation 530 nm\r\ncps", role: "Y", cells: band(600, 30, 4321.98).map((v) => Number(v.toFixed(2))), single: true, even: [545, 0.5] },
+        { name: "B", label: "excitation 470 nm\r\ncps", role: "Y", cells: band(560), even: [485, 2] },
+        { name: "C", label: "Wavelength\r\nnm", role: "X", cells: wave },
+        { name: "D", label: "Absorbance", role: "Y", cells: band(480) },
+      ],
+    };
+    const { sets } = collection(await openFile(opj([scans, SHEETS[0]], [{ name: "Graph1", curves: [{ y: 1, x: 0 }] }]), "a.opj"));
+    const [first, second, third] = sets[1].offers.map((o) => o.read());
+    same(first.x, wave.map((_, i) => 545 + i * 0.5));
+    same(first.y, band(600, 30, 4321.98).map((v) => Number(v.toFixed(2))));
+    same(second.x, wave.map((_, i) => 485 + 2 * i));
+    same(third.x, wave);
+    same(sets[0].offers[0].read().x, [...first.x]);
+  });
+
+  it("names the columns that it can't read", async () => {
+    const odd: Sheet = { book: "Odd", columns: [{ name: "A", label: "", role: "X", cells: wave }, { name: "B", label: "", role: "Y", cells: band(500), single: true, type: 0x6002 }] };
+    await expect(openFile(opj([odd]), "a.opj")).rejects.toThrow("a.opj: one column is stored in a way that isn't known here and couldn't be read (Odd B)");
+    const both = await openFile(opj([odd, ...SHEETS]), "a.opj");
+    expect("left" in both && both.left).toHaveLength(1);
+    expect(collection(both).sets).toHaveLength(2);
+    const fine = await openFile(opj(SHEETS), "a.opj");
+    expect("left" in fine).toBe(false);
+  });
+
+  it("reads a packed project with a text in the old form", async () => {
+    const { sets } = collection(await openFile(opju(SHEETS, [{ ...GRAPHS[0], comment: "Bin size: 2" }]), "a.opju"));
+    expect(sets.map((s) => s.offers.length)).toEqual([2, 2, 1]);
+  });
+
   it("leaves out empty graphs, and says when nothing is left", async () => {
     const zeros: Sheet = { book: "Empty", columns: [{ name: "A", label: "", role: "X", cells: wave }, { name: "B", label: "", role: "Y", cells: wave.map(() => 0) }] };
     await expect(openFile(opj([zeros]), "a.opj")).rejects.toThrow("nothing to plot");

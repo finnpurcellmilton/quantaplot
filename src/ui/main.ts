@@ -23,7 +23,7 @@ import { curveName, sweepsApart } from "../core/sweeps";
 import type { Kind, Spectrum, XUnit } from "../core/types";
 import { convertX, COPPER, groupOf, isAngle, isNmr, isPhoton, isTime, X_LABEL } from "../core/units";
 import { readWork, writeWork, type Aside, type Parked, type Plot, type Work } from "../core/work";
-import { example, exampleDecay, exampleInfrared } from "../example";
+import { example, exampleCd, exampleDecay, exampleInfrared, exampleScan } from "../example";
 import { exampleMicrographs, exampleXrays } from "../example-micrographs";
 import { exampleXrd } from "../example-xrd";
 import { exampleNmr } from "../example-nmr";
@@ -35,6 +35,7 @@ import { timeUnit } from "../core/lifetime";
 import { xrdPeaks } from "../core/xrdpeaks";
 import { piecesInPng } from "../core/pieces";
 import { version } from "../../package.json";
+import { createJump } from "./jump";
 import { addCrystals, ownCrystals, setCrystals } from "./book";
 import { createChemistry } from "./chemistry";
 import { chooseTraces } from "./choose";
@@ -575,6 +576,7 @@ const chemistry = createChemistry($("page-chemistry"), $<HTMLDialogElement>("dra
 /* ---------- the two pages ---------- */
 
 type Page = "figure" | "chemistry";
+const jump = createJump($("jump"));
 const pageNow = (): Page => (location.hash === "#chemistry" ? "chemistry" : "figure");
 
 /** Show the page that the address names. */
@@ -587,6 +589,7 @@ function turned(): void {
     else a.removeAttribute("aria-current");
   }
   if (page === "chemistry") chemistry.show();
+  jump.shown(page === "figure" && !$("settings").hidden);
 }
 function turn(to: Page): void {
   if (to === pageNow()) return;
@@ -1021,6 +1024,7 @@ function draw(): void {
   $("empty").hidden = any;
   $("paper").hidden = !any;
   $("settings").hidden = !any;
+  jump.shown(any && pageNow() === "figure");
   $("writeup").hidden = !any;
   $("clear").hidden = !anything() && !structures.count();
   $("add-bars").hidden = !any || whole;
@@ -2653,13 +2657,46 @@ for (const [id, by] of [["taller", 1.5], ["shorter", 1 / 1.5]] as const) {
     draw();
   });
 }
-$("example").addEventListener("click", () => {
+/** Simulated data of one kind, and of many for figures with several panels. */
+const EXAMPLES: Record<string, () => Spectrum[]> = {
+  spectra: example,
+  decay: exampleDecay,
+  infrared: exampleInfrared,
+  cd: exampleCd,
+  scan: exampleScan,
+  nmr: exampleNmr,
+  nmr2d: exampleNmr2d,
+  xrd: exampleXrd,
+  edx: exampleXrays,
+};
+/** Some take seconds to simulate on a phone, so the button says that it was pressed before the page is busy with it. */
+async function showExample(b: HTMLElement, make: () => Spectrum[], pictures: boolean): Promise<void> {
+  if ($("examples").getAttribute("aria-busy")) return;
+  const said = $("h-examples").textContent;
+  $("h-examples").textContent = "One moment, the data are being simulated";
+  $("examples").setAttribute("aria-busy", "true");
+  b.classList.add("primary");
+  try {
+    await new Promise((r) => setTimeout(r, 30));
+    putExample(make(), pictures);
+  } finally {
+    $("h-examples").textContent = said;
+    $("examples").removeAttribute("aria-busy");
+    b.classList.remove("primary");
+  }
+}
+function putExample(spectra: Spectrum[], pictures: boolean): void {
+  // something else can have been opened in the meantime
+  if ($("empty").hidden) return;
   mapped = new Set();
-  add([...example(), ...exampleDecay(), ...exampleInfrared(), ...exampleNmr(), ...exampleNmr2d(), ...exampleXrd(), ...exampleXrays()]);
-  micrographs.add(exampleMicrographs());
-  input("strip").checked = true;
+  if (spectra.length) add(spectra);
+  if (pictures) micrographs.add(exampleMicrographs());
+  if (!spectra.length) setGroup(IMAGE);
+  input("strip").checked = spectra.some((t) => t.kind === "emission" && t.scan === undefined);
   update();
-});
+}
+for (const b of $("examples").querySelectorAll<HTMLElement>("[data-of]")) b.addEventListener("click", () => void showExample(b, EXAMPLES[b.dataset.of!] ?? (() => []), b.dataset.of === "pictures"));
+$("example").addEventListener("click", () => void showExample($("example"), () => ["spectra", "decay", "infrared", "nmr", "nmr2d", "xrd", "edx"].flatMap((k) => EXAMPLES[k]()), true));
 $("clear").addEventListener("click", () => {
   const before = snapshot();
   measure.reset();

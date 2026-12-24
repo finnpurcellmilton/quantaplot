@@ -27,7 +27,8 @@ const WINDOW = { viewport: { width: 1440, height: 900 }, acceptDownloads: true }
 /** A page in a browser of its own, or in one where other pages were before. */
 async function open(context) {
   const page = context ? await context.newPage() : await browser.newPage(WINDOW);
-  page.setDefaultTimeout(8000);
+  // with many pages at once, one can take a while to simulate its data
+  page.setDefaultTimeout(20_000);
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("request", (r) => /^https?:/.test(r.url()) && !r.url().startsWith(`http://localhost:${port}/`) && outside.push(r.url()));
@@ -35,6 +36,12 @@ async function open(context) {
   await page.addInitScript(() => (window.held = () => [...document.querySelectorAll("#list li, #others li")].reduce((n, l) => n + (l.matches(".group") ? parseInt(l.querySelector(".small").textContent) : 1), 0)));
   await page.goto(`http://localhost:${port}/`);
   return page;
+}
+
+/** Simulated data of many kinds, or of one, once they are on the page. */
+async function showExample(page, button = "#example") {
+  await page.click(button);
+  await page.waitForFunction(() => document.querySelector("#empty").hidden && !document.querySelector("#examples").hasAttribute("aria-busy"));
 }
 
 /** Remove the traces and pictures of every tab but these. */
@@ -65,7 +72,7 @@ async function layout() {
 
   const [start, beside] = [await box("#empty"), await box(".traces")];
   check("the start page is in the middle of what the list leaves", Math.abs(start.left - beside.right - (1440 - start.right)) < 60, `${start.left - beside.right} and ${1440 - start.right}`);
-  await page.click("#example");
+  await showExample(page);
   await page.waitForSelector("#figure svg");
   for (const [w, h] of [[1366, 650], [1440, 900], [1920, 950], [2560, 1300], [3413, 1694]]) {
     await size(w, h);
@@ -119,7 +126,45 @@ async function layout() {
   await settled(600);
   const words = await box("#writeup");
   check("the caption opens where it can be read", (await page.locator("#writeup").evaluate((d) => d.open)) && words.top < 650 && words.bottom > 0, `${Math.round(words.top)}`);
+  // on a phone everything is in one column, and buttons lead to its parts
+  const jump = (name) => page.click(`#jump button:text-is("${name}")`);
+  const here = () => page.locator("#jump [aria-current]").allInnerTexts().then((l) => l.join());
+  const topOf = (s) => page.evaluate((q) => Math.round(document.querySelector(q).getBoundingClientRect().top), s);
+  check("a wide window needs no buttons to jump", !(await page.locator("#jump").isVisible()));
   await size(390, 844);
+  const seen = [];
+  for (const [name, part] of [["Tools", ".desk"], ["Traces", ".traces"], ["Save", "#save"], ["Settings", "#l-range"], ["Figure", ".view"]]) {
+    await jump(name);
+    await settled(100);
+    const top = await topOf(part);
+    seen.push([name, await here(), top].join(" "));
+    if ((await here()) !== name || top < 0 || top > 200) seen.push("wrong");
+  }
+  check("buttons lead to the parts of the page on a phone", !seen.includes("wrong"), seen.join("|"));
+  await jump("Settings");
+  await page.locator("#font").scrollIntoViewIfNeeded();
+  await page.fill("#font", "9");
+  await settled(100);
+  const [at, was] = [await topOf("#font"), await here()];
+  await jump("Figure");
+  await settled(100);
+  const drawnThere = await topOf("#paper");
+  await jump("Settings");
+  await settled(100);
+  check("and back to where a setting was changed", was === "Settings" && drawnThere >= 0 && drawnThere < 500 && Math.abs((await topOf("#font")) - at) <= 2 && at > 0, `${at} and ${await topOf("#font")}`);
+  await jump("Settings");
+  await settled(100);
+  check("a second press leads to the start of them", (await topOf("#l-range")) > 0 && (await topOf("#l-range")) < 200);
+  await page.evaluate(() => scrollTo(0, 1e6));
+  await settled(100);
+  check("the buttons don't lie over the end of the page", await page.evaluate(() => document.querySelector("#settings").getBoundingClientRect().bottom <= document.querySelector("#jump").getBoundingClientRect().top + 1));
+  await page.click('#pages a[href="#chemistry"]');
+  await settled(100);
+  check("the page of equations has none of them", !(await page.locator("#jump").isVisible()));
+  await page.click('#pages a[href="#spectra"]');
+  await settled(100);
+  check("and they are there again with the figure", await page.locator("#jump").isVisible());
+  await page.evaluate(() => scrollTo(0, 0));
   check("the page fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: join(pictures, "phone-layout.png"), fullPage: true });
   await size(1000, 700);
@@ -128,6 +173,20 @@ async function layout() {
   await page.click('a[href="#chemistry"]');
   await settled();
   await page.screenshot({ path: join(pictures, "narrow-chemistry.png"), fullPage: true });
+
+  // an example of each kind by itself
+  await page.click('a[href="#spectra"]');
+  const got = [];
+  for (const kind of await page.locator("#examples [data-of]").evaluateAll((l) => l.map((b) => b.dataset.of))) {
+    await page.click("#clear");
+    await showExample(page, `#examples [data-of="${kind}"]`);
+    await settled(100);
+    const sources = await page.locator("#list .name, #pictures .name").evaluateAll((l) => l.map((n) => n.title));
+    const tab = (await page.locator('#tabs [aria-pressed="true"]').textContent()) ?? "";
+    got.push(`${kind}: ${tab} ${await page.evaluate(() => held() + document.querySelectorAll("#pictures li").length)}${sources.every((s) => /(^E| e)xample$/.test(s)) ? "" : " not an example"}`);
+  }
+  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2", got.join("|"));
+  check("and the jump buttons are gone from the start page", (await page.click("#clear"), !(await page.locator("#jump").isVisible())));
   await page.close();
 }
 
@@ -281,7 +340,7 @@ async function saving() {
 async function writing() {
   const page = await open();
   const picture = () => page.locator("#figure svg").innerHTML();
-  await page.click("#example");
+  await showExample(page);
   await page.click("#add-structure");
   await page.waitForSelector("#draw .sketcher");
   {
@@ -529,7 +588,7 @@ async function equations() {
 
   // to the other page, with a figure on it
   await page.click("#pages a[href='#spectra']");
-  await page.click("#example");
+  await showExample(page);
   await page.waitForSelector("#figure svg");
   await page.click("#pages a[href='#chemistry']");
   await on('.piece[aria-label="Phenol"]').click();
@@ -551,7 +610,7 @@ async function infrared() {
   const page = await open();
   const picture = () => page.locator("#figure svg").innerHTML();
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
-  await page.click("#example");
+  await showExample(page);
   await page.click('#tabs button:text-is("Infrared")');
   check("infrared has an axis of its own, in percent", (await picture()).includes("Transmittance (%)") && (await picture()).includes("Wavenumber (cm"));
   const left = async (v) => (await page.locator("#figure svg text", { hasText: new RegExp(`^${v}$`) }).first().boundingBox()).x;
@@ -603,7 +662,7 @@ async function plotting() {
   const page = await open();
   await page.screenshot({ path: join(pictures, "empty.png") });
 
-  await page.click("#example");
+  await showExample(page);
   check("the example draws two traces", (await page.locator("#figure svg g[clip-path] path").count()) === 2);
   check("mixed units are normalised", (await page.inputValue("#norm")) === "max");
   await page.screenshot({ path: join(pictures, "example.png") });
@@ -896,7 +955,7 @@ async function panels() {
   const letters = () => page.locator("#panels .segments button").allInnerTexts();
   const settled = () => page.evaluate(() => new Promise((r) => setTimeout(r, 150)));
   const picture = () => page.locator("#figure").innerHTML();
-  await page.click("#example");
+  await showExample(page);
   // the micrographs, X-rays and NMR spectra have checks of their own
   await only(page, "Spectra", "Decays", "Infrared");
   await press(page)("Peaks");
@@ -1126,7 +1185,7 @@ async function microscopy() {
 
   // the example: one dot at high resolution
   page = await open();
-  await page.click("#example");
+  await showExample(page);
   await page.locator("#pictures li:nth-child(2) button").first().click();
   await tool("Lattice");
   await page.waitForSelector("#analyse .fits");
@@ -1162,7 +1221,7 @@ async function microscopy() {
 /** X-ray spectra and the elements in them. */
 async function xrays() {
   const page = await open();
-  await page.click("#example");
+  await showExample(page);
   await page.click('#tabs button:text-is("EDX")');
   await press(page)("Elements");
   const names = () => page.locator("#figure svg text").allTextContents();
@@ -1199,7 +1258,7 @@ async function diffraction() {
   const give = (name, bytes) => page.setInputFiles("#file", { name, mimeType: "", buffer: Buffer.from(bytes) });
   const traces = (n) => page.waitForFunction((k) => held() === k && !document.querySelector("#problems .small"), n);
   const value = async (name) => Number(/([\d.]+)/.exec((await answer()).split(name)[1] ?? "")?.[1]);
-  await page.click("#example");
+  await showExample(page);
   await page.click('#tabs button:text-is("XRD")');
   check("patterns are plotted against 2\u03b8", (await figure()).includes("2\u03b8 (\u00b0)") && (await figure()).includes("Intensity (a.u.)"));
 
@@ -1563,7 +1622,7 @@ async function maps() {
   check("closing the tool brings the spectra back", !(await figure()).includes("Temperature (K)") && (await page.inputValue("#marks")) !== "map");
 
   page = await open();
-  await page.click("#example");
+  await showExample(page);
   await press(page)("Map and 3D");
   await page.click("#example-map");
   await settled(400);
@@ -1803,7 +1862,7 @@ async function styling() {
 
   // a micrograph inside a plot, and a plot of a tool with the spectrum inside it
   page = await open();
-  await page.click("#example");
+  await showExample(page);
   await page.locator("#tabs button", { hasText: "Micrographs" }).click();
   await page.click("#add-inset");
   await settled(300);
@@ -1811,7 +1870,7 @@ async function styling() {
   await settled(300);
   check("a micrograph has another one inside it", /Scale bar, 20 nm\. Inset: .*Scale bar, 2 nm\./.test(await page.evaluate(() => document.querySelector("#writeup").open = true).then(caption)), await caption());
   await page.click("#clear");
-  await page.click("#example");
+  await showExample(page);
   await press(page)("Band gap");
   await page.click("#add-inset");
   await settled(300);
@@ -1919,7 +1978,7 @@ async function marking() {
 
   // the same on a plot
   await page.click("#clear");
-  await page.click("#example");
+  await showExample(page);
   await page.waitForSelector("#figure svg");
   await kind("Box");
   await page.keyboard.type("first transition");
@@ -2095,7 +2154,7 @@ async function printing() {
     return { title, framed, sizes, fonts: (text.match(/\/FontFile2/g) ?? []).length, images: (text.match(/\/Subtype \/Image/g) ?? []).length };
   };
   const near = (a, b) => Math.abs(a - b) < 0.03;
-  await page.click("#example");
+  await showExample(page);
   await page.waitForSelector("#figure svg");
   const plot = await made("#pdf", "plot.pdf");
   check("a figure becomes one page of its own size, with its font", plot.framed && plot.sizes.length === 1 && near(plot.sizes[0][0], 8.3) && plot.fonts > 0 && plot.images === 0, JSON.stringify(plot));
@@ -2131,7 +2190,7 @@ async function nmr() {
     return page.locator("#writeup .text").first().innerText();
   };
 
-  await page.click("#example");
+  await showExample(page);
   await kind("1H NMR");
   const at = await page.evaluate(() => [...document.querySelectorAll("#figure svg text")].filter((t) => /^[0-8]$/.test(t.textContent)).map((t) => [Number(t.textContent), t.getBoundingClientRect().x]).sort((a, b) => a[0] - b[0]));
   check("shifts run from the right to the left", at.length > 3 && at.every((p, i) => !i || p[1] < at[i - 1][1]), JSON.stringify(at));
@@ -2425,7 +2484,7 @@ async function correcting() {
 
   // an integrating sphere
   page = await open();
-  await page.click("#example");
+  await showExample(page);
   await page.waitForSelector("#figure svg");
   await press(page)("Quantum yield");
   const way = () => page.locator('#measure [aria-label="How the quantum yield was measured"]');
@@ -2433,7 +2492,7 @@ async function correcting() {
   await way().selectOption("sphere");
   await page.click("#clear");
   await page.waitForFunction(() => !document.querySelector("#list li"));
-  await page.click("#example");
+  await showExample(page);
   await page.waitForSelector("#figure svg");
   await press(page)("Quantum yield");
   if ((await way().inputValue()) !== "sphere") await way().selectOption("sphere");
@@ -2485,7 +2544,7 @@ async function drafts() {
 
   let page = await open(context);
   check("nothing is offered the first time", !(await page.locator("#drafts").isVisible()));
-  await page.click("#example");
+  await showExample(page);
   await kept(page);
   await page.close();
   page = await open(context);
@@ -2655,7 +2714,7 @@ async function nmr2d() {
     return [b.x + x * b.width, b.y + y * b.height];
   };
 
-  await page.click("#example");
+  await showExample(page);
   await kind("1H,13C 2D");
   check("an edited HSQC spectrum has a colour for each sign", (await lines()).length === 2 && (await texts("#figure .key")).join() === "CH, CH3,CH2", JSON.stringify([await lines(), await texts("#figure .key")]));
   check("with the spectra of both nuclei beside it", (await page.locator("#figure .edge").count()) === 2 && (await page.locator("#plane-beside option:checked").innerText()).startsWith("To suit it (Ethyl"), await page.locator("#plane-beside option:checked").innerText());
@@ -2748,7 +2807,7 @@ async function dosy() {
   const page = await open();
   const { settled, kind, texts, lines, words, tool } = onMaps(page);
 
-  await page.click("#example");
+  await showExample(page);
   await kind("DOSY");
   await tool("Diffusion", "#molecules-found");
   const found = () => page.locator("#molecules-found tbody tr").evaluateAll((l) => l.map((r) => r.cells[1].textContent.split(" ")[0]));

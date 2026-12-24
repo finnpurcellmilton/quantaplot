@@ -380,7 +380,11 @@ mark.filled { background: none; padding: 0; }
 #fit { position: absolute; background: rgb(37 125 224 / .1); border-inline: 1px dashed #257de0; pointer-events: none; }
 #empty { width: min(100%, 46rem); margin-top: 6vh; padding: 2.2rem 2.2rem 1.8rem; text-align: center; border: 2px dashed var(--edge); border-radius: 12px; }
 #empty h2 { font-size: 1.5rem; letter-spacing: -.01em; }
-#empty .row { justify-content: center; margin: 1.1rem 0 1.4rem; }
+#empty .row { justify-content: center; margin-top: 1.1rem; }
+#empty .row { margin-bottom: 1rem; }
+#examples { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; margin: 0 0 1.5rem; }
+#examples p { flex-basis: 100%; margin: 0 0 .2rem; color: var(--soft); }
+#examples button { padding: .25rem .7rem; font-size: .92rem; }
 #empty dl { display: grid; grid-template-columns: auto minmax(0, 1fr); margin: 0; text-align: left; }
 #empty :is(dt, dd) { margin: 0; padding: .6rem 0; border-top: 1px solid var(--edge); }
 #empty dt { padding-right: 1.2rem; font-weight: 600; }
@@ -433,6 +437,8 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
   .stage:not(:has(> .desk > :not([hidden]))) { grid-template-columns: minmax(0, 1fr); }
   .view { position: sticky; top: calc(var(--top) + 1.5rem); }
 }
+/* leads to the parts of the page where they come one after the other */
+#jump { display: none; }
 @media (max-width: 68rem) {
   main, main:has(> .settings[hidden]) { grid-template-columns: 17rem minmax(0, 1fr); }
   .traces, .settings { position: static; height: auto; overflow: visible; }
@@ -443,6 +449,12 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
   #save { position: static; order: -1; grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: 0; padding: 0 0 1.1rem; border: 0; border-bottom: 1px solid var(--edge); }
   #save details { flex-basis: 100%; }
   #save .formats button { padding-inline: .7rem; }
+  #jump { position: fixed; inset: auto 0 0; z-index: 5; display: flex; justify-content: center; background: var(--panel); border-top: 1px solid var(--edge); }
+  #jump button { flex: 1 1 0; max-width: 9rem; min-height: 2.9rem; padding: .2rem; border: 0; border-top: 3px solid transparent; border-radius: 0; background: none; }
+  #jump button[aria-current] { border-top-color: var(--accent); color: var(--accent); font-weight: 600; }
+  /* so that it doesn't lie over the end of the page */
+  body:has(> #jump:not([hidden])) { padding-bottom: 3.1rem; }
+  :is(.view, .desk, .traces, #save, .set, #styling):focus { outline: none; }
 }
 @media (max-width: 44rem) {
   main { display: flex; flex-direction: column; align-items: stretch; }

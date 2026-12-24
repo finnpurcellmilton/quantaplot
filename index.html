@@ -61,7 +61,20 @@
             <h2>Drop spectra or micrographs here</h2>
             <div class="row">
               <button type="button" id="open2" class="primary">Open files</button>
-              <button type="button" id="example">Try an example</button>
+            </div>
+            <div id="examples" role="group" aria-labelledby="h-examples">
+              <p id="h-examples">Or try it with simulated data first</p>
+              <button type="button" data-of="spectra">Absorption and emission</button>
+              <button type="button" data-of="decay">Lifetime</button>
+              <button type="button" data-of="infrared">Infrared</button>
+              <button type="button" data-of="cd">CD</button>
+              <button type="button" data-of="scan">Excitation–emission map</button>
+              <button type="button" data-of="nmr">NMR</button>
+              <button type="button" data-of="nmr2d">2D NMR and DOSY</button>
+              <button type="button" data-of="xrd">X-ray diffraction</button>
+              <button type="button" data-of="edx">EDX</button>
+              <button type="button" data-of="pictures">Micrographs</button>
+              <button type="button" id="example" title="For a figure with several panels">Many kinds together</button>
             </div>
             <dl>
               <dt>Spectra</dt><dd>Absorption, emission, infrared, Raman, CD, EDX and decays, from Cary, JASCO, PerkinElmer, Shimadzu, HORIBA, Bruker, Thermo and Renishaw</dd>
@@ -349,6 +362,7 @@
       </section>
     </main>
     <main id="page-chemistry" hidden></main>
+    <nav id="jump" aria-label="Parts of the page" hidden></nav>
     <dialog id="draw" aria-labelledby="h-draw"></dialog>
     <dialog id="choose" aria-labelledby="h-choose"></dialog>
     <div id="drop" hidden><p>Drop to add these files</p></div>

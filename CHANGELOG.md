@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.0 (24 December 2026)
+
+- **Examples of one kind.** The start page now has simulated data of ten kinds to choose from, such as a decay, a CD spectrum, a map of excitation and emission, or micrographs. Until now there was one example, with all kinds at once. That one is still there, as "Many kinds together".
+- **On phones and in narrow windows, buttons at the bottom lead to the figure, the tools, the traces, saving and the settings.** They also remember where you were. So you can change a setting, look at the figure, and go back to that setting with one press.
+
 ## 0.19.0 (24 December 2026)
 
 A clearer page, and corrections to scattered light after trying it on real spectra. **If you took scattered light off a spectrum with an earlier version, please look at it again.**

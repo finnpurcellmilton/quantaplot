@@ -62,6 +62,9 @@ export function placeName(path: string): string {
 /** DEPT and APT spectra have peaks that point up and others that point down. */
 export const BOTH = /dept|apt|jmod/i;
 
+/** The program that wrote a file of settings, as in "TopSpin 4.1.4", which its first line names in newer versions. */
+export const softwareIn = (settings: string): string | undefined => /^##TITLE=.*?((?:TOPSPIN|XWIN-?NMR)\s*(?:Version\s*)?[\d.]+\d)/i.exec(settings)?.[1].replace(/^topspin/i, "TopSpin").replace(/version\s*/i, "");
+
 export const seconds = (v: number) => `${Number(v.toPrecision(3))} s`;
 
 export type Read = (name: string) => Promise<Uint8Array | null>;

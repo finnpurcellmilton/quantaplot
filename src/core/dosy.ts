@@ -1,5 +1,6 @@
 import { baseline, clear, findPhase, frequencyOf, phased, quiet, transformed, type Complex } from "./nmr";
 import type { Sheet, Turn } from "./plane";
+import { SOLVENT } from "./shifts";
 
 /*
  * Diffusion measured by NMR. Two pulses of a field gradient mark where molecules are and look again after a while. The
@@ -39,8 +40,13 @@ export interface Dosy {
   fid: { re: Float32Array; im: Float32Array; points: number; width: number; centre: number; delay: number };
   /** The strength for each row, as the mean over the pulse, in T/m. */
   gradients: number[];
-  /** The gradients were worked out with a usual value for the probe, as the file has none. */
-  guessed?: boolean;
+  /**
+   * What of the gradients the file doesn't say: how strong the probe makes them, or the steps in which they rose as well.
+   * Usual values stand in for it.
+   */
+  guessed?: "strength" | "steps";
+  /** The file doesn't say these either, and nobody has typed them yet. */
+  unknown?: ("pulse" | "wait")[];
   /** Both pulses of a pair together, the time from one to the other side, and the gap in a pair; in seconds. */
   pulse: number;
   wait: number;
@@ -240,13 +246,29 @@ export function areasOf(r: Rows, from: number, to: number): number[] {
 /** The strongest row: the one with the weakest gradient. */
 export const firstRow = (d: Dosy, r: Rows): Float64Array => r.y[d.gradients.slice(0, r.y.length).reduce((best, g, i, all) => (Math.abs(g) < Math.abs(all[best]) ? i : best), 0)];
 
+/**
+ * The height by which signals are strong or faint: that of the tallest one that isn't of the solvent, as water can be
+ * hundreds of times taller than all of the sample. What is left of a solvent that tall reaches far, which sets a limit.
+ */
+function tallest(d: Dosy, r: Rows, y: Float64Array): number {
+  const known = d.nucleus === "1H" && d.solvent ? SOLVENT[d.solvent] : undefined;
+  const places = known ? [...known.H.map((h) => h.at), known.water] : [];
+  // the place of water moves with the temperature and what is dissolved in it
+  const wide = known && known.H[0].at === known.water ? 0.25 : 0.06;
+  const n = y.length;
+  let [all, own] = [0, 0];
+  for (let k = Math.round(n * 0.02); k < n * 0.98; k++) {
+    if (y[k] > all) all = y[k];
+    if (y[k] > own && !places.some((p) => Math.abs(r.x[k] - p) < wide)) own = y[k];
+  }
+  return Math.max(own, 0.2 * all);
+}
+
 /** Every stretch of the spectrum that stands clear of the noise, split where two signals meet in a deep valley. */
 export function dosySignals(d: Dosy, r: Rows, least = 0.01): DosySignal[] {
   const y = firstRow(d, r);
   const n = y.length;
-  let top = 0;
-  for (let k = Math.round(n * 0.02); k < n * 0.98; k++) top = Math.max(top, y[k]);
-  const floor = Math.max(8 * r.noise, least * top);
+  const floor = Math.max(8 * r.noise, least * tallest(d, r, y));
   const b = factorsOf(d);
   const step = (r.x[n - 1] - r.x[0]) / (n - 1);
   // lines of one multiplet are at most this far apart, and a deep valley wider than that separates two signals
@@ -254,11 +276,12 @@ export function dosySignals(d: Dosy, r: Rows, least = 0.01): DosySignal[] {
   const parts: [number, number][] = [];
   for (let k = 1; k < n - 1; k++) {
     if (y[k] < floor) continue;
-    let end = k;
-    while (end + 1 < n && y[end + 1] >= floor * 0.5) end++;
     const last = parts[parts.length - 1];
-    if (last && k - last[1] < near) last[1] = end;
-    else parts.push([k, end]);
+    let [begin, end] = [k, k];
+    while (begin > (last ? last[1] + 1 : 0) && y[begin - 1] >= floor * 0.5) begin--;
+    while (end + 1 < n && y[end + 1] >= floor * 0.5) end++;
+    if (last && begin - last[1] < near) last[1] = end;
+    else parts.push([begin, end]);
     k = end;
   }
   return parts
@@ -288,9 +311,7 @@ export function dosyMap(d: Dosy, r: Rows, range?: [number, number], least = 0.01
   const y = firstRow(d, r);
   const n = y.length;
   const b = factorsOf(d);
-  let top = 0;
-  for (let k = Math.round(n * 0.02); k < n * 0.98; k++) top = Math.max(top, y[k]);
-  const floor = Math.max(8 * r.noise, least * top);
+  const floor = Math.max(8 * r.noise, least * tallest(d, r, y));
   const peaks: { i: number; from: number; to: number; D: number; error: number; height: number }[] = [];
   let last = -1;
   for (let k = 1; k < n - 1; k++) {
@@ -340,18 +361,39 @@ export function dosyMap(d: Dosy, r: Rows, range?: [number, number], least = 0.01
   return { sheet: { z, nx, ny, x: [r.x[0] + (step * (by - 1)) / 2, r.x[0] + step * (by * nx - (by + 1) / 2)], y: [lo, hi] }, peaks: good.map((p) => ({ x: r.x[p.i], D: p.D, error: p.error, height: p.height })).sort((a, c) => c.height - a.height) };
 }
 
+/** Lines of one multiplet are nearer to each other than this, in Hz. */
+const MULTIPLET = 8;
+
 /**
  * Peaks with the same coefficient belong to one kind of molecule. Returns them from the fastest to the slowest. The
- * strong peaks say which kinds there are, so that a faint one with an uncertain coefficient doesn't become a kind.
+ * strong peaks say which kinds there are, so that a faint one with an uncertain coefficient doesn't become a kind. Lines
+ * beside each other whose coefficients are much alike are most likely one multiplet, and count as one peak.
  */
-export function kindsOf(peaks: DosyMap["peaks"]): { D: number; error: number; peaks: DosyMap["peaks"] }[] {
-  const groups: { D: number; error: number; peaks: DosyMap["peaks"] }[] = [];
-  for (const p of [...peaks].sort((a, b) => b.height - a.height)) {
-    const near = groups.reduce<(typeof groups)[number] | undefined>((a, g) => (a && Math.abs(a.D - p.D) <= Math.abs(g.D - p.D) ? a : g), undefined);
-    if (near && Math.abs(near.D - p.D) < Math.max(0.04 * near.D, 3 * p.error)) Object.assign(near, meanOf([...near.peaks, p]), { peaks: [...near.peaks, p] });
-    else groups.push({ D: p.D, error: p.error, peaks: [p] });
+export function kindsOf(peaks: DosyMap["peaks"], mhz = 0): { D: number; error: number; peaks: DosyMap["peaks"] }[] {
+  type Group = { D: number; error: number; height: number; peaks: DosyMap["peaks"] };
+  const signals: Group[] = [];
+  for (const p of [...peaks].sort((a, b) => a.x - b.x)) {
+    const last = signals[signals.length - 1];
+    const beside = last && (p.x - last.peaks[last.peaks.length - 1].x) * mhz < MULTIPLET && mhz > 0;
+    if (beside && Math.abs(last.D - p.D) < Math.max(0.1 * last.D, 3 * Math.hypot(last.error, p.error))) Object.assign(last, meanOf([...last.peaks, p]), { peaks: [...last.peaks, p], height: Math.max(last.height, p.height) });
+    else signals.push({ ...p, peaks: [p] });
   }
-  return groups.sort((a, b) => b.D - a.D);
+  /** How certain the best of these peaks is. How far they are apart says something else: that others lie under some of them. */
+  const surest = (s: Group) => Math.min(...s.peaks.map((p) => p.error));
+  const groups: Group[] = [];
+  for (const s of signals.sort((a, b) => b.height - a.height)) {
+    const near = groups.reduce<Group | undefined>((a, g) => (a && Math.abs(a.D - s.D) <= Math.abs(g.D - s.D) ? a : g), undefined);
+    if (near && Math.abs(near.D - s.D) < Math.max(0.04 * near.D, 3 * surest(s))) Object.assign(near, meanOf([...near.peaks, ...s.peaks]), { peaks: [...near.peaks, ...s.peaks] });
+    else groups.push({ ...s });
+  }
+  // kinds whose peaks scatter over each other can't be told apart
+  const out: Group[] = [];
+  for (const g of groups.sort((a, b) => b.D - a.D)) {
+    const last = out[out.length - 1];
+    if (last && last.D - g.D < Math.max(last.error, g.error)) Object.assign(last, meanOf([...last.peaks, ...g.peaks]), { peaks: [...last.peaks, ...g.peaks] });
+    else out.push(g);
+  }
+  return out.map(({ D, error, peaks: own }) => ({ D, error, peaks: own }));
 }
 
 /** The mean of coefficients, in which the certain ones count most. */
@@ -385,11 +427,25 @@ export const VISCOSITY: Record<string, { a: number; b: number; mass: number }> =
   "THF-d8": { a: 2.208e-5, b: 930.4, mass: 80.16 },
 };
 
+/** The usual solvent for proteins and particles in water: this much of its volume is H2O, and the rest D2O for the lock. */
+export const LIGHT = 0.9;
+
+/** The viscosity of H2O between \u22128 and 150 \u00b0C (J. Kestin, M. Sokolov, W. A. Wakeham, J. Phys. Chem. Ref. Data 1978, 7, 941). */
+function ofWater(temperature: number): number {
+  const [t, d] = [temperature - 273.15, 293.15 - temperature];
+  return 1.002e-3 * 10 ** ((d / (t + 96)) * (1.2364 - 1.37e-3 * d + 5.7e-6 * d * d));
+}
+
 /** In kg/m/s, which is Pa s. */
 export function viscosityOf(solvent: string | undefined, temperature: number): number | undefined {
+  // the two mix almost evenly
+  if (solvent === "H2O/D2O") return temperature > 265 && temperature < 420 ? LIGHT * ofWater(temperature) + (1 - LIGHT) * viscosityOf("D2O", temperature)! : undefined;
   const v = solvent === undefined ? undefined : VISCOSITY[solvent];
   return v && v.a * Math.exp(v.b / temperature);
 }
+
+/** The molar mass of a solvent whose viscosity is known, in g/mol. */
+export const massOf = (solvent: string | undefined): number | undefined => (solvent === "H2O/D2O" ? LIGHT * 18.02 + (1 - LIGHT) * 20.03 : solvent === undefined ? undefined : VISCOSITY[solvent]?.mass);
 
 /** The radius of a ball that moves as fast (Stokes and Einstein), in m. */
 export const radiusOf = (D: number, temperature: number, viscosity: number): number => (BOLTZMANN * temperature) / (6 * Math.PI * viscosity * D);

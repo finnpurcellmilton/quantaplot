@@ -78,6 +78,15 @@ export function brukerPlane(f: PlaneFid | undefined, o: PlaneFile & { made?: She
   return files;
 }
 
+/** Other settings in one of the text files of a folder. */
+export const altered = (files: Record<string, Uint8Array>, name: string, change: (text: string) => string): Record<string, Uint8Array> => ({ ...files, [name]: letters(change(new TextDecoder("latin1").decode(files[name]))) });
+/** The signals of an experiment that was stopped after some of its rows: the file has its full length, with zeros at the end. */
+export function stopped(files: Record<string, Uint8Array>, rows: number, of: number): Record<string, Uint8Array> {
+  const ser = files.ser.slice();
+  ser.fill(0, (ser.length / of) * rows);
+  return { ...files, ser };
+}
+
 /** The two files of a Varian or Agilent folder, with two signals for each wait. */
 export function varianPlane(f: PlaneFid, o: PlaneFile = {}): Record<string, Uint8Array> {
   const { mhz = [MHZ, CARBON], pulses = "HSQCAD" } = o;
@@ -155,6 +164,27 @@ export function jcampPlane({ nx, ny, x, y, z }: Sheet, o: PlaneFile = {}): strin
     return `##PAGE= F1=${hz(y[0] + (j * (y[1] - y[0])) / (ny - 1), 1)}\r\n##FIRST= ${hz(y[1], 1)}, ${hz(x[1], 0)}, ${row[0]}\r\n##DATA TABLE= (F2++(Y..Y)), PROFILE\r\n${squeeze(row)}\r\n`;
   });
   return `##TITLE= ${title}\r\n##JCAMP-DX= 6.0\r\n##DATA TYPE= nD NMR SPECTRUM\r\n##DATA CLASS= NTUPLES\r\n##ORIGIN= Bruker\r\n##.OBSERVE FREQUENCY= ${mhz[0]}\r\n##.OBSERVE NUCLEUS= ^${nuclei[0]}\r\n##.NUCLEUS= ${nuclei[1]}, ${nuclei[0]}\r\n##.SOLVENT NAME= CDCL3\r\n##.PULSE SEQUENCE= ${pulses}\r\n##NTUPLES= nD NMR SPECTRUM\r\n##VAR_NAME= FREQUENCY1, FREQUENCY2, SPECTRUM\r\n##SYMBOL= F1, F2, Y\r\n##VAR_TYPE= INDEPENDENT, INDEPENDENT, DEPENDENT\r\n##VAR_DIM= ${ny}, ${nx}, ${nx}\r\n##UNITS= HZ, HZ, ARBITRARY UNITS\r\n##FACTOR= 1, 1, 0.1\r\n##FIRST= ${hz(y[1], 1)}, ${hz(x[1], 0)}, 0\r\n##LAST= ${hz(y[0], 1)}, ${hz(x[0], 0)}, 0\r\n${pages.join("")}##END NTUPLES= nD NMR SPECTRUM\r\n##END=\r\n`;
+}
+
+/**
+ * Recorded signals as JCAMP-DX. `each` counts the waits on from row to row, though two rows of a pair have the same one,
+ * and `back` is how spectrometers write them whose signals turn the other way round along both axes.
+ */
+export function jcampSignals({ re, im, points, mode, width, centre }: PlaneFid, { scheme, each, back }: { scheme: string; each: boolean; back: boolean }): string {
+  const rows = re.length / points;
+  const pairs = mode !== "tppi";
+  const step = 1 / width[1] / 2;
+  const at = (r: number) => (pairs && !each ? 2 * (r >> 1) : r) * step;
+  /** What stands in a row, and with which sign, when frequencies along the waits have the other one. */
+  const source = (r: number): [number, number] => (!back ? [r, 1] : mode === "echo" ? [r ^ 1, 1] : [r, r % 2 ? -1 : 1]);
+  const pages = Array.from({ length: rows }, (_, r) => {
+    const [from, sign] = source(r);
+    const row = (part: Float32Array, by: number) => squeeze(Array.from({ length: points }, (_, i) => Math.round(part[from * points + i] * by * sign * 1e4)));
+    const page = (symbol: string, body: string) => `##PAGE= T1= ${at(r)}\r\n##DATA TABLE= (T2++(${symbol}..${symbol})), PROFILE\r\n${body}\r\n`;
+    return page("R", row(re, 1)) + page("I", row(im, back ? -1 : 1));
+  });
+  const sent = [0, 1].map((k) => [MHZ, CARBON][k] * (1 + centre[k] / 1e6));
+  return `##TITLE= made up\r\n##JCAMP-DX= 6.0\r\n##DATA TYPE= nD NMR FID\r\n##DATA CLASS= NTUPLES\r\n##.OBSERVE FREQUENCY= ${MHZ}\r\n##.OBSERVE NUCLEUS= ^1H\r\n##.SOLVENT NAME= CDCl3 + 0.03% TMS\r\n##.PULSE SEQUENCE= hsqcedetgp\r\n##.ACQUISITION SCHEME= ${scheme}\r\n##$SF= ${MHZ}\r\n##$SF= ${CARBON}\r\n##$SFO1= ${sent[0]}\r\n##$SFO1= ${sent[1]}\r\n${back ? "##$REVERSE= yes\r\n##$REVERSE= yes\r\n" : ""}##NTUPLES= nD NMR FID\r\n##.NUCLEUS= 13C, 1H\r\n##VAR_NAME= TIME1, TIME2, FID/REAL, FID/IMAG\r\n##SYMBOL= T1, T2, R, I\r\n##VAR_DIM= ${rows}, ${points}, ${points}, ${points}\r\n##UNITS= SECONDS, SECONDS, ARBITRARY UNITS, ARBITRARY UNITS\r\n##FACTOR= 1, 1, 0.0001, 0.0001\r\n##FIRST= 0, 0, 0, 0\r\n##LAST= ${at(rows - 1)}, ${(points - 1) / width[0]}, 0, 0\r\n${pages.join("")}##END NTUPLES= nD NMR FID\r\n##END=\r\n`;
 }
 
 /** The folder of a diffusion experiment with pairs of bipolar pulses. */

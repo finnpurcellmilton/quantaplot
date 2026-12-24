@@ -1,6 +1,7 @@
 import { isWavelength } from "../core/scan";
+import { sweepsIn } from "../core/sweeps";
 import { ReadError, tidy, type Kind, type Recorded, type Spectrum } from "../core/types";
-import { baseName, decayKind, isPosition, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
+import { baseName, decayKind, DRIVEN, isPosition, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
 import { checkG } from "./jasco";
 
 /** Decode text as spectrometer software writes it: UTF-8, UTF-16 with a byte-order mark, or Windows-1252. */
@@ -115,11 +116,13 @@ export function readText(text: string, source: string): Spectrum[] {
   const text1 = (c: number) => head[c] ?? "";
 
   const even = col.map((_, c) => c).filter((c) => c % 2 === 0 && used[c]);
+  // voltammograms one beside the other, each with its own potential, which runs back
+  const back = even.every((c) => DRIVEN.test(text1(c)) && text1(c) === text1(0) && (strictlyMonotonic(col[c]) || sweepsIn(col[c], col[c]) !== null));
   const pairs =
     even.length > 1 &&
     even.every((c) => used[c + 1]) &&
-    even.every((c) => strictlyMonotonic(col[c])) &&
-    (even.every((c) => unitOf(text1(c)) !== null && unitOf(text1(c)) === unitOf(text1(0))) || !even.every((c) => strictlyMonotonic(col[c + 1])));
+    (back || even.every((c) => strictlyMonotonic(col[c]))) &&
+    (back || even.every((c) => unitOf(text1(c)) !== null && unitOf(text1(c)) === unitOf(text1(0))) || !even.every((c) => strictlyMonotonic(col[c + 1])));
 
   const make = (cx: number, cy: number, name: string): Spectrum => spectrumOf({ x: col[cx], y: col[cy], xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name: name || baseName(source), source });
 

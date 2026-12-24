@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.17.1 (24 December 2026)
+
+Corrections to two-dimensional NMR and diffusion, after two reviews of 0.17.0. **If you used 0.17.0 for an edited HSQC spectrum or for diffusion, please open your files again.**
+
+- **Corrected: in edited HSQC spectra shown as the spectrometer's software had left them, CH₂ groups could be labelled as CH and CH₃, and the other way round.** The signs are now judged in the same way as for spectra worked out from the signals. Work saved with 0.17.0 is put right when you open it, unless you turned the signs round yourself.
+- **Corrected: water with a little D₂O for the lock was given the viscosity of pure D₂O,** which made diameters from diffusion about 18% too small. It now has its own. Nothing changes for samples in D₂O.
+- Corrected: spectra recorded with TPPI could come out with their signals in the wrong place.
+- Corrected: a map from a folder that was never processed was up to 0.09 ppm off.
+- Corrected: one end of an axis that runs downwards couldn't be typed in on its own.
+- Corrected: the names of molecules in a diffusion spectrum were lost when you calibrated the gradients.
+- If a diffusion file doesn't say how long the pulses were or how long the molecules had to move, you are told, and can type it in. The methods leave a gap for what isn't known, also for the gradients, instead of a usual value.
+- An experiment that was stopped early opens with what was recorded, and tells you.
+- The lines of one multiplet are no longer taken for two molecules in the table for diffusion.
+- H2BC and HSQC-TOCSY are known as kinds of their own. J-resolved spectra and series such as those of STD and CEST experiments aren't 2D spectra of this kind, and are refused with a reason. Before, they were drawn as if they were.
+- The methods say when only a part of the increments was recorded, name the software of the spectrometer, and include the spectra drawn along the edges of a map.
+- **Curves that run back, such as voltammograms, hysteresis loops and isotherms, keep their shape.** Before, their points were put in order, which joined both ways into a zigzag. Both ways share a colour and a name in the key.
+- A column of potentials, such as 0.2 to 1 V, is no longer taken for photon energies.
+
 ## 0.17.0 (24 December 2026)
 
 Two-dimensional NMR and diffusion.

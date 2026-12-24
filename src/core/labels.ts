@@ -38,6 +38,9 @@ const Y_LABEL: Record<Kind, [plain: string, normalised: string]> = {
   other: ["Intensity (a.u.)", "Normalised intensity"],
 };
 
+/** What is measured against a potential is nearly always a current, whatever its columns are called. */
+export const againstPotential = (xTitle: string | undefined): boolean => /\bpotential\b|^\s*(E|Ewe)\s*[/([]|\bvs\.?\s*(Ag|SCE|Fc|NHE|RHE|SHE|Li)/.test((xTitle ?? "").replace(/^Potential/, "potential"));
+
 /** What the values of a kind are, "Absorbance". Kinds that share it can share an axis. */
 export const measures = (kind: Kind): string => Y_LABEL[kind][0];
 

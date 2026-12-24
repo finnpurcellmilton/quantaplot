@@ -70,9 +70,9 @@ export function recordedPlane(spots: Spot[], o: PlaneRecording): PlaneFid {
       let [a, b] = wave(s.y, 1, t / width[1] / (mode === "tppi" ? 2 : 1));
       if (mode === "size" || (mode === "echo" && !second)) b = -b;
       else if (mode === "tppi") {
-        // each row is a quarter of a turn on from the one before
+        // each row is turned a quarter back from the one before
         const [p, q] = [Math.cos((Math.PI * t) / 2), Math.sin((Math.PI * t) / 2)];
-        [a, b] = [a * p - b * q, 0];
+        [a, b] = [a * p + b * q, 0];
       } else if (mode !== "echo") [a, b] = [(second ? b : a) * (mode === "states-tppi" && t % 2 ? -1 : 1), 0];
       for (let i = 0, k = r * points; i < points; i++, k++) {
         const [p, q] = across[i];

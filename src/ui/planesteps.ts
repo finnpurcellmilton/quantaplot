@@ -1,7 +1,7 @@
 import { coefficientText } from "../core/diffusion";
 import { areasOf, developDosy, factorsOf, firstRow, fitDecay, type Dosy, type DosyHow, type Rows } from "../core/dosy";
 import { nucleusText } from "../core/nmr";
-import { crossPeaks, developPlane, sameNucleus, signed, skyline, startPlane, usualLevels, type Plane, type PlaneHow, type Sort, type Turn } from "../core/plane";
+import { crossPeaks, developPlane, onlySizes, sameNucleus, signed, skyline, startPlane, usualLevels, type Plane, type PlaneHow, type Sort, type Turn } from "../core/plane";
 import { hasNmr } from "../core/nmrsignals";
 import { namesApart } from "../core/planetext";
 import { offsetTo, solventOn } from "../core/planeview";
@@ -13,7 +13,7 @@ import type { NmrHost } from "./nmrsteps";
 
 const bare = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 const minus = (s: string) => s.replace(/-(?=\d)/g, "\u2212");
-const SORTS: [Sort, string][] = [["COSY", "COSY"], ["TOCSY", "TOCSY"], ["NOESY", "NOESY"], ["ROESY", "ROESY"], ["HSQC", "HSQC"], ["HMQC", "HMQC"], ["HMBC", "HMBC"], ["2D", "Another"]];
+const SORTS: [Sort, string][] = [["COSY", "COSY"], ["TOCSY", "TOCSY"], ["NOESY", "NOESY"], ["ROESY", "ROESY"], ["HSQC", "HSQC"], ["HMQC", "HMQC"], ["HMBC", "HMBC"], ["H2BC", "H2BC"], ["HSQC-TOCSY", "HSQC-TOCSY"], ["HMQC-TOCSY", "HMQC-TOCSY"], ["2D", "Another"]];
 /** D of HDO in D2O at 25 \u00b0C in 10^{-10} m\u00b2/s, which many use to calibrate gradients. */
 const HDO = 19.02;
 
@@ -95,7 +95,7 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
     if (p.fid && p.made) steps.append(field("Begin with", choice([["file", "The spectrum in the file"], ["signal", "The recorded signals"]], how.from, "What to begin with", (v) => set({ ...startPlane(p), from: v as PlaneHow["from"], phase: undefined, flip: undefined, moved: how.moved, by: how.by }))));
     const own = how.from === "signal" && p.fid !== undefined;
     if (sameNucleus(p)) steps.append(check("Keep only what is on both sides of the diagonal", how.even === true, "plane-even", (on) => set({ even: on || undefined })));
-    if (signed(p) && p.sort !== "HMBC") steps.append(check("Turn the signs of all peaks round", how.flip === true, "plane-flip", (on) => set({ flip: on || undefined })));
+    if (signed(p) && !onlySizes(p.sort)) steps.append(check("Turn the signs of all peaks round", how.flip === true, "plane-flip", (on) => set({ flip: on || undefined })));
     if (steps.childElementCount) body.push(steps);
 
     if (own && p.fid!.mode !== "size") {
@@ -108,7 +108,7 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
         treatPlane(t, { phase: [now.across, now.up] });
       };
       const [a, b] = p.nuclei.map((n) => bare(nucleusText(n)));
-      block.append(el("div", { className: "fields" }, ...(p.sort === "HMBC" ? [] : sliders(sameNucleus(p) ? "Across" : `Across (${a})`, across, put("across"), () => changed(t))), ...sliders(sameNucleus(p) ? "Upwards" : `Upwards (${b})`, up, put("up"), () => changed(t))));
+      block.append(el("div", { className: "fields" }, ...(onlySizes(p.sort) ? [] : sliders(sameNucleus(p) ? "Across" : `Across (${a})`, across, put("across"), () => changed(t))), ...sliders(sameNucleus(p) ? "Upwards" : `Upwards (${b})`, up, put("up"), () => changed(t))));
       if (how.phase) block.append(el("div", { className: "row" }, el("button", { type: "button", className: "quiet", id: "plane-phase-again", onclick: () => set({ phase: undefined }) }, "Let the program find it")));
       body.push(block);
     }
@@ -127,10 +127,18 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
     }
     // or by the spectra along its axes, which are easier to get right
     const along = host.beside();
-    const off = along.map((q, i) => (q && hasNmr(q) && q.nmr.nucleus === p.nuclei[i] ? offsetTo(sheet, i ? "y" : "x", q) : 0)) as [number, number];
-    if (off.some((v, i) => Math.abs(v) >= (p.nuclei[i] === "1H" ? 0.01 : 0.1))) {
-      const which = [...new Set(along.flatMap((q, i) => (q && off[i] ? [bare(q.name)] : [])))].join(" and ");
-      place.append(el("p", { className: "small" }, `The shifts of the map are ${off.map((v, i) => `${Math.abs(v).toFixed(digits[i] + 1)} ppm ${v < 0 ? "higher" : "lower"} ${i ? "upwards" : "across"}`).join(" and ")} than those of ${which}. `), el("button", { type: "button", id: "line-up", onclick: () => move(off, along.some((q) => q?.nmr?.how.by) ? `the one-dimensional spectra, with ${along.find((q) => q?.nmr?.how.by)!.nmr!.how.by}` : "the one-dimensional spectra") }, "Line it up"));
+    const found = [0, 1].map((i) => {
+      const q = along[i];
+      return q && hasNmr(q) && q.nmr.nucleus === p.nuclei[i] ? offsetTo(sheet, i ? "y" : "x", q) : undefined;
+    });
+    // both axes of one nucleus were recorded with one frequency, so they are off by the same, which the sharper one says best
+    const same = sameNucleus(p) ? (found[0] ?? found[1]) : undefined;
+    const off = [same ?? found[0] ?? 0, same ?? found[1] ?? 0] as [number, number];
+    const far = off.map((v, i) => Math.abs(v) >= (p.nuclei[i] === "1H" ? 0.01 : 0.1));
+    if (far.includes(true)) {
+      const which = [...new Set(along.flatMap((q, i) => (q && far[i] ? [bare(q.name)] : [])))].join(" and ");
+      const by = (v: number, i: number) => `${Math.abs(v).toFixed(digits[i] + 1)} ppm ${v < 0 ? "higher" : "lower"}`;
+      place.append(el("p", { className: "small" }, `The shifts of the map are ${same !== undefined ? by(same, 0) : off.flatMap((v, i) => (far[i] ? [`${by(v, i)} ${i ? "upwards" : "across"}`] : [])).join(" and ")} than those of ${which}. `), el("button", { type: "button", id: "line-up", onclick: () => move(off, along.some((q) => q?.nmr?.how.by) ? `the one-dimensional spectra, with ${along.find((q) => q?.nmr?.how.by)!.nmr!.how.by}` : "the one-dimensional spectra") }, "Line it up"));
     }
     const [x0, y0, x1, y1] = ["Where a peak is now across, in ppm", "Where it is now upwards, in ppm", "Where it belongs across, in ppm", "Where it belongs upwards, in ppm"].map((label) => numberBox("", label));
     place.append(el("div", { className: "row place" }, "The peak at ", x0, " and ", y0, " belongs at ", x1, " and ", y1, " ppm ", el("button", { type: "button", id: "place-plane", onclick: () => {
@@ -195,8 +203,16 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
 
     /* the experiment */
     const pulses = el("fieldset", {}, el("legend", {}, "Gradients"));
-    if (d.guessed) pulses.append(el("p", { className: "warn" }, "The file doesn\u2019t say how strong the gradients of the probe are, so a usual value was taken. Calibrate them with a substance whose D is known."));
-    const time = (key: "pulse" | "wait" | "gap", label: string, name: string) => field(label, numberBox(String(Number((d[key] * 1e3).toPrecision(6))), name, (v) => (v > 0 || (key === "gap" && v === 0)) && set({}, { [key]: v / 1e3 })));
+    if (d.guessed && how.strength === undefined) pulses.append(el("p", { className: "warn" }, "The file doesn\u2019t say how strong the gradients of the probe are, so a usual value was taken. Calibrate them with a substance whose D is known."));
+    else if (d.guessed === "steps") pulses.append(el("p", { className: "warn" }, "The file doesn\u2019t say in which steps the gradients rose, so even ones were taken. Type in the right ones if you know them."));
+    const learnt = (key: string) => {
+      const left = d.unknown?.filter((k) => k !== key);
+      return { unknown: left?.length ? left : undefined };
+    };
+    for (const k of d.unknown ?? []) pulses.append(el("p", { className: "warn" }, `The file doesn\u2019t say ${k === "pulse" ? "how long the gradient pulses (\u03b4)" : "how long the molecules had to move (\u0394)"}${k === "pulse" ? " are" : ""}, so a usual value was taken. Type in the right one. `, el("button", { type: "button", className: "undo", onclick: () => set({}, learnt(k)) }, `${Number((d[k] * 1e3).toPrecision(6))} ms is right`)));
+    const time = (key: "pulse" | "wait" | "gap", label: string, name: string) => field(label, numberBox(String(Number((d[key] * 1e3).toPrecision(6))), name, (v) => {
+      if (v > 0 || (key === "gap" && v === 0)) set({}, { [key]: v / 1e3, ...learnt(key) });
+    }));
     const list = el("textarea", { rows: 2, value: d.gradients.map((g) => String(Number((g * 100).toPrecision(5)))).join(", ") });
     list.setAttribute("aria-label", "Strength of the gradient for each spectrum, in G/cm");
     list.onchange = () => {

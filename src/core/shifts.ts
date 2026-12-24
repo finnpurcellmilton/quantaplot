@@ -35,7 +35,8 @@ export const SOLVENT: Record<string, Solvent> = {
   C6D6: { text: "C_{6}D_{6}", residual: "C_{6}D_{5}H", H: [{ at: 7.16, shape: "s" }], C: [{ at: 128.06, shape: "t" }], water: 0.4, names: ["c6d6", "benzene", "benzene-d6"] },
   CD3CN: { text: "CD_{3}CN", residual: "CD_{2}HCN", H: [{ at: 1.94, shape: "quint" }], C: [{ at: 1.32, shape: "sept" }, { at: 118.26, shape: "s" }], water: 2.13, names: ["cd3cn", "acetonitrile", "acetonitrile-d3", "acetic-nitrile"] },
   CD3OD: { text: "CD_{3}OD", residual: "CD_{2}HOD", H: [{ at: 3.31, shape: "quint" }], C: [{ at: 49, shape: "sept" }], water: 4.87, names: ["cd3od", "meod", "methanol", "methanol-d4", "cd3od_spe", "meoh-d4"] },
-  D2O: { text: "D_{2}O", residual: "HOD", H: [{ at: 4.79, shape: "s" }], C: [], water: 4.79, names: ["d2o", "water", "deuteriumoxide", "deuterium-oxide", "h2o+d2o", "d2o_salt"] },
+  D2O: { text: "D_{2}O", residual: "HOD", H: [{ at: 4.79, shape: "s" }], C: [], water: 4.79, names: ["d2o", "deuteriumoxide", "deuterium-oxide", "d2o_salt"] },
+  "H2O/D2O": { text: "H_{2}O/D_{2}O (9:1)", residual: "H_{2}O", H: [{ at: 4.79, shape: "s" }], C: [], water: 4.79, names: ["h2o+d2o", "h2o/d2o", "d2o/h2o", "d2o+h2o", "h2o:d2o", "h2o-d2o", "h2o", "water", "h2o+d2o_salt"] },
   CD2Cl2: { text: "CD_{2}Cl_{2}", residual: "CDHCl_{2}", H: [{ at: 5.32, shape: "t" }], C: [{ at: 53.84, shape: "quint" }], water: 1.52, names: ["cd2cl2", "dichloromethane", "methylene-chloride-d2", "dichloromethane-d2", "dcm"] },
   "toluene-d8": { text: "toluene-d_{8}", residual: "toluene-d_{7}", H: [{ at: 2.08, shape: "quint" }, { at: 6.97, shape: "quint" }, { at: 7.01, shape: "s" }, { at: 7.09, shape: "m" }], C: [{ at: 20.43, shape: "sept" }, { at: 125.13, shape: "t" }, { at: 127.96, shape: "t" }, { at: 128.87, shape: "t" }, { at: 137.48, shape: "s" }], water: 0.43, names: ["tol", "toluene", "toluene-d8", "c7d8"] },
   "THF-d8": { text: "THF-d_{8}", residual: "THF-d_{7}", H: [{ at: 1.72, shape: "m" }, { at: 3.58, shape: "m" }], C: [{ at: 25.31, shape: "quint" }, { at: 67.21, shape: "quint" }], water: 2.46, names: ["thf", "thf-d8", "c4d8o", "tetrahydrofuran"] },
@@ -44,10 +45,19 @@ export const SOLVENT: Record<string, Solvent> = {
 
 /** The solvent that a file or a person means by this name, or undefined. */
 export function solventNamed(name: string | undefined): string | undefined {
-  const plain = (name ?? "").toLowerCase().replace(/[\s_{}]+/g, (c) => (c.includes("_") ? "_" : "")).replace(/₂/g, "2").replace(/₃/g, "3").replace(/₆/g, "6");
-  if (!plain || plain === "none" || plain === "off") return undefined;
-  const bare = plain.replace(/_/g, "");
-  return Object.keys(SOLVENT).find((k) => k.toLowerCase() === bare || SOLVENT[k].names.some((n) => n === plain || n.replace(/_/g, "") === bare));
+  const said = (name ?? "").toLowerCase().replace(/[{}]/g, "").replace(/₂/g, "2").replace(/₃/g, "3").replace(/₆/g, "6");
+  const exact = (s: string): string | undefined => {
+    const plain = s.replace(/\s+/g, "");
+    const bare = plain.replace(/_/g, "");
+    return bare ? Object.keys(SOLVENT).find((k) => k.toLowerCase() === bare || SOLVENT[k].names.some((n) => n === plain || n.replace(/_/g, "") === bare)) : undefined;
+  };
+  const whole = exact(said);
+  if (whole) return whole;
+  // "CDCl3 + 0.03% TMS", "Chloroform-d 90vol%" and "90% H2O, 10% D2O": what the amounts are, and what else is in there
+  const parts = said.replace(/\b\d+([.,]\d+)?\s*(vol|wt|v\/v|w\/w)?\.?\s*%(\s*\(?(v\/v|w\/w|vol|wt)\b\)?)?|\(\s*\d+\s*:\s*\d+\s*\)/g, ",").split(/[+/,;&]/);
+  const found = [...new Set(parts.flatMap((p) => exact(p) ?? p.split(/\s+/).flatMap((w) => exact(w) ?? [])))];
+  if (found.length === 2 && found.includes("H2O/D2O") && found.includes("D2O")) return "H2O/D2O";
+  return found.length === 1 ? found[0] : undefined;
 }
 
 /** One of the peaks of something that is often in a sample by accident. */

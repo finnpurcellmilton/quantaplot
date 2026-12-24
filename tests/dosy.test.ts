@@ -4,6 +4,7 @@ import { areasOf, developDosy, dosyMap, dosySignals, expectedD, factorsOf, fitDe
 import { packSpectrum, unpackSpectrum } from "../src/core/pack";
 import { planeCaption, planeTreated } from "../src/core/planetext";
 import { dosyWindow } from "../src/core/planeview";
+import { solventNamed } from "../src/core/shifts";
 import type { Trace } from "../src/core/trace";
 import type { Spectrum } from "../src/core/types";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
@@ -12,7 +13,7 @@ import { openFolders } from "../src/readers";
 import { nmrFolders } from "../src/readers/nmr";
 import { noise } from "./make";
 import { loose } from "./make-nmr";
-import { brukerDosy } from "./make-nmr2d";
+import { altered, brukerDosy, stopped } from "./make-nmr2d";
 
 const EXAMPLE = exampleDosy() as Spectrum & { dosy: Dosy };
 /** The coefficients that the example was made with, in 10^-10 m²/s. */
@@ -94,6 +95,31 @@ describe("the equation of diffusion", () => {
   });
 });
 
+describe("solvents", () => {
+  it("knows water with a tenth of heavy water from heavy water", () => {
+    const at = (s: string, t: number) => 1000 * viscosityOf(s, t)!;
+    expect(at("D2O", 298.15)).toBeCloseTo(1.118, 2);
+    // 0.890 mPa s for H2O at 25 \u00b0C, and 0.653 at 40 \u00b0C
+    expect((at("H2O/D2O", 298.15) - 0.1 * at("D2O", 298.15)) / 0.9).toBeCloseTo(0.89, 3);
+    expect((at("H2O/D2O", 313.15) - 0.1 * at("D2O", 313.15)) / 0.9).toBeCloseTo(0.653, 3);
+    for (const name of ["H2O+D2O", "90% H2O, 10% D2O", "H2O/D2O (9:1)", "Water"]) expect(`${name} ${solventNamed(name)}`).toBe(`${name} H2O/D2O`);
+    for (const [name, is] of [["D2O", "D2O"], ["Chloroform-d 90vol%", "CDCl3"], ["CDCl3 + 0.03% TMS", "CDCl3"], ["CDCl3 99.8%", "CDCl3"], ["MeOD", "CD3OD"], ["D2O_salt", "D2O"], ["CDCl3/CD3OD", undefined], ["None", undefined], ["something", undefined]]) expect(`${name} ${solventNamed(name)}`).toBe(`${name} ${is}`);
+    const c = conditionsOf({ ...EXAMPLE.dosy, solvent: "H2O/D2O" }, { temperature: "298.15", viscosity: "" });
+    const fit = decayOf(EXAMPLE.dosy, developDosy(EXAMPLE.dosy), 3.6, 3.68, 1);
+    const report = diffusionReport({ ...EXAMPLE.dosy, solvent: "H2O/D2O" }, { at: 3.64, from: 3.6, to: 3.68 }, { ...fit, decay: fit.decay! }, c);
+    expect(report.steps.join(" ")).toContain("that of a mixture of 90% H_{2}O and 10% D_{2}O");
+    expect(report.sources.map((s) => s.url)).toContain("https://doi.org/10.1063/1.555581");
+  });
+
+  it("writes the corrected time of the sequence Oneshot as it is worked out", () => {
+    const d: Dosy = { ...EXAMPLE.dosy, lean: 0.2 };
+    const fit = decayOf(d, developDosy(d), 3.6, 3.68, 1);
+    const text = diffusionReport(d, { at: 3.64, from: 3.6, to: 3.68 }, { ...fit, decay: fit.decay! }, {}).steps.join(" ");
+    expect(text).toContain("\u0394\u2032 = \u0394 \u2212 (2 \u2212 \u03b1^{2})\u03b4/6 \u2212 (1 \u2212 \u03b1^{2})\u03c4/2 = ");
+    expect(text).toContain("\u03b1 = 0.2");
+  });
+});
+
 describe("a diffusion experiment", () => {
   const rows = developDosy(EXAMPLE.dosy);
 
@@ -101,6 +127,30 @@ describe("a diffusion experiment", () => {
     const peak = (x: number, D: number, error: number, height: number) => ({ x, D: D * 1e-10, error: error * 1e-10, height });
     const kinds = kindsOf([peak(7.86, 16, 0.02, 100), peak(7.84, 20.9, 3.7, 1.5), peak(4.31, 15.9, 0.05, 60), peak(3.64, 2.2, 0.01, 90), peak(3.66, 1.6, 0.4, 1)]);
     expect(kinds.map((k) => [Math.round(k.D * 1e11) / 10, k.peaks.length])).toEqual([[16, 3], [2.2, 2]]);
+  });
+
+  it("counts the lines of one multiplet as one kind, and kinds that scatter over each other as one", () => {
+    const peak = (x: number, D: number, error: number, height: number) => ({ x, D: D * 1e-10, error: error * 1e-10, height });
+    // 7 Hz apart at 400 MHz, with a neighbour under one of them
+    const lines = [peak(1.2, 6, 0.02, 10), peak(1.2175, 6.45, 0.02, 20), peak(1.235, 6.1, 0.02, 10)];
+    expect(kindsOf(lines, 400)).toHaveLength(1);
+    expect(kindsOf([lines[0], { ...lines[1], x: 3 }], 400)).toHaveLength(2);
+    // far apart in speed is another molecule, however near its signal is
+    expect(kindsOf([peak(1.2, 6, 0.02, 10), peak(1.21, 12, 0.02, 9)], 400)).toHaveLength(2);
+  });
+
+  it("isn\u2019t blind to a sample beside a solvent that is hundreds of times taller", () => {
+    const n = 4000;
+    const x = Float64Array.from({ length: n }, (_, k) => (10 * k) / n);
+    const line = (at: number, high: number) => (v: number) => high / (1 + ((v - at) / 0.004) ** 2);
+    const row = (d: number) => x.map((v) => line(4.78, 1000 * d ** 4)(v) + line(2.1, 6 * d)(v));
+    const d: Dosy = { ...EXAMPLE.dosy, solvent: "D2O", gradients: [0.05, 0.1, 0.2, 0.3] };
+    const rows = { x, y: [1, 0.98, 0.93, 0.85].map(row), phase: { zero: 0, first: 0 }, noise: 0.01 };
+    expect(dosySignals(d, rows).some((s) => Math.abs(s.at - 2.1) < 0.01)).toBe(true);
+    expect(dosyMap(d, rows).peaks.some((p) => Math.abs(p.x - 2.1) < 0.01)).toBe(true);
+    // both sides of a signal end at the same height
+    const s = dosySignals(d, rows).find((q) => Math.abs(q.at - 2.1) < 0.01)!;
+    expect(Math.abs(s.at - s.from - (s.to - s.at))).toBeLessThan(0.006);
   });
 
   it("finds the coefficients that the example was made with", () => {
@@ -152,8 +202,12 @@ describe("a diffusion experiment", () => {
     const back = await unpackSpectrum(readWork(saved).traces[0]);
     expect(back.dosy).toEqual(s.dosy);
     const odd = JSON.parse(saved);
+    // times that nobody knows don't take the rest with them
+    Object.assign(odd.traces[0].dosy, { pulse: 0, guessed: true });
+    expect(readWork(JSON.stringify(odd)).traces[0].dosy).toMatchObject({ unknown: ["pulse"], pulse: 2e-3, guessed: "steps" });
     odd.traces[0].dosy.gradients = ["1", 2];
     expect(readWork(JSON.stringify(odd)).traces[0].dosy).toBeUndefined();
+    expect(readWork(JSON.stringify(odd)).traces[0].warnings.join()).toContain("only an outline");
   });
 });
 
@@ -178,10 +232,48 @@ describe("folders of diffusion experiments", () => {
 
   it("says when the strengths of the gradients are only guessed", async () => {
     const s = await open(brukerDosy(EXAMPLE.dosy, { list: false }));
-    expect(s.dosy.guessed).toBe(true);
+    expect(s.dosy.guessed).toBe("steps");
     expect(s.warnings[0]).toContain("no list of gradients (difflist)");
     // the usual range of a usual probe, which the example was made with
     expect(s.dosy.gradients[0]).toBeCloseTo(0.0241, 3);
     expect(s.dosy.gradients[15]).toBeCloseTo(0.457, 3);
+    // the methods don't give them as if they had been read, until something known was measured
+    const said = (d: Dosy) => planeTreated([{ ...s, dosy: d }]).map((q) => q.text).join(" ");
+    expect(said(s.dosy)).toContain("with gradients g from [weakest] to [strongest] G/cm");
+    expect(said({ ...s.dosy, how: { ...s.dosy.how, strength: 1.1, scaledBy: "HDO" } })).toContain("with gradients g from 2.6 to 50.3 G/cm");
+  });
+
+  it("takes the steps of the gradients from TopSpin\u2019s ramp", async () => {
+    const steps = Array.from({ length: 16 }, (_, i) => Math.sqrt(0.01 + (0.63 * i) / 15));
+    const ramp = new TextEncoder().encode(`##TITLE= Difframp\n##NPOINTS= 16\n##XYDATA= (X++(Y..Y))\n${steps.map((v) => v.toFixed(6)).join("\n")}\n##END=\n`);
+    const s = await open({ ...brukerDosy(EXAMPLE.dosy, { list: false }), Difframp: ramp });
+    expect(s.dosy.guessed).toBe("strength");
+    expect(s.dosy.gradients).toHaveLength(16);
+    for (const [i, g] of s.dosy.gradients.entries()) expect(g / s.dosy.gradients[0]).toBeCloseTo(steps[i] / steps[0], 4);
+    expect(s.warnings.join()).toContain("not how strong the probe makes them");
+  });
+
+  it("fits only what was recorded before an experiment was stopped", async () => {
+    const s = await open(stopped(brukerDosy(EXAMPLE.dosy), 11, 16));
+    expect(s.dosy.gradients).toHaveLength(11);
+    expect(s.warnings.join()).toContain("stopped after 11 of 16 gradient strengths");
+    const kinds = kindsOf(dosyMap(s.dosy, developDosy(s.dosy)).peaks, 400).map((k) => k.D * 1e10);
+    [SOLVENT, ESTER, POLYMER].forEach((D, i) => expect(Math.abs(kinds[i] / D - 1)).toBeLessThan(0.02));
+    await expect(open(stopped(brukerDosy(EXAMPLE.dosy), 2, 16))).rejects.toThrow("has only 2 spectra in it, and a fit needs three");
+  });
+
+  it("opens an experiment whose times aren\u2019t in the settings, and leaves gaps for them", async () => {
+    const zero = (files: Record<string, Uint8Array>, key: string, at: number) => altered(files, "acqus", (q) => q.replace(new RegExp(`(##\\$${key}= \\(0\\.\\.63\\)\\n)([^\\n]*)`), (_, head: string, list: string) => head + list.split(" ").map((v, i) => (i === at ? "0" : v)).join(" ")));
+    const s = await open(zero(zero(brukerDosy(EXAMPLE.dosy), "P", 30), "D", 20));
+    expect(s.dosy.unknown).toEqual(["pulse", "wait"]);
+    expect(s.warnings.join()).toContain("how long the gradient pulses are (P30) and how long the molecules had to move (D20), so usual values were taken");
+    expect(planeTreated([s]).map((q) => q.text).join(" ")).toContain("\u03b4 = [pulse length] and \u0394 = [diffusion time]");
+    expect(timeOf(s.dosy)).toBeGreaterThan(0);
+  });
+
+  it("reads the shape of the pulses from the settings of older versions, and knows more names of programs", async () => {
+    const old = altered(brukerDosy(EXAMPLE.dosy), "acqus", (q) => q.replace(/##\$GPNAM= \(0\.\.31\)\n[^\n]*/, "##$GPNAM6= <sine.100>"));
+    expect((await open(old)).dosy.shape).toBe("sine");
+    for (const pulses of ["stegs1s", "stebpgp1s", "ledgp2s", "ledbpgs2s", "dstebpgp3s", "diffSte"]) expect((await open(altered(brukerDosy(EXAMPLE.dosy, { list: false }), "acqus", (q) => q.replace("ledbpgp2s", pulses)))).dosy).toBeDefined();
   });
 });

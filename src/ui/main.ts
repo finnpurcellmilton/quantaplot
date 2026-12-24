@@ -1,7 +1,7 @@
 import { toCsv, type Sheet } from "../core/csv";
 import { renderFigure, wrap, type FigureOptions, type FrameStyle, type Geometry, type LegendPlace, type Reference, type Series } from "../core/figure";
 import { barCaption, errorOf, quantityIn, isStack, layBars, meanOf, type BarOptions, type BarStyle, type BarTrace, type ErrorBars } from "../core/bars";
-import { KIND_NAME, list as words, measures, mixed, yLabel } from "../core/labels";
+import { againstPotential, KIND_NAME, list as words, measures, mixed, yLabel } from "../core/labels";
 import { LINES, ordered, rampOf, slot } from "../core/palette";
 import { hostsOf, insetFont, insetSize, letterOf, letterOn, panelSize, placeOf, renderPanels, type Figure, type Inset, type Layout, type Letters } from "../core/panels";
 import { withScans } from "../core/scan";
@@ -19,6 +19,7 @@ import { calculated, RADIATION, radiationOf } from "../core/powder";
 import { TUBES } from "../core/scattering";
 import { isPercent } from "../core/tauc";
 import type { Crystal } from "../core/lattice";
+import { curveName, sweepsApart } from "../core/sweeps";
 import type { Kind, Spectrum, XUnit } from "../core/types";
 import { convertX, COPPER, groupOf, isAngle, isNmr, isPhoton, isTime, X_LABEL } from "../core/units";
 import { readWork, writeWork, type Plot, type Work } from "../core/work";
@@ -517,6 +518,8 @@ const writeup = createWriteup($<HTMLDetailsElement>("writeup"), {
     const pictures: NonNullable<ReturnType<typeof micrographs.current>>[] = [];
     each(() => {
       behind.push(...(measure.view()?.from ?? shown()));
+      // the spectra drawn along the edges of a map were measured too
+      if (!measure.view() && isPlane(group)) behind.push(...planes.beside().filter((t) => t !== undefined));
       onFigure.push(...measure.onFigure());
       const picture = group === IMAGE ? micrographs.current() : undefined;
       if (!picture) return;
@@ -592,9 +595,11 @@ const toChemistry = () => pageNow() === "chemistry" || !traces.length;
 
 /** Kinds of maps of which one was shown since files were last opened. */
 let mapped = new Set<string>();
-function add(spectra: Spectrum[]): void {
+function add(found: Spectrum[]): void {
   whole = false;
   const first = !inGroup().length;
+  // two curves of one name in what was opened are still two
+  const spectra = found.flatMap((s, i) => sweepsApart(s).map((q) => (q.loop === undefined ? q : { ...q, loop: `${q.loop} ${nextId + i}` })));
   const names = new Map([...new Set(spectra.flatMap((s) => s.scan ?? []))].map((n) => [n, freeName(n)]));
   const from = traces.length;
   /** Kinds that have the axis on the right to themselves. What is opened now joins them. */
@@ -786,6 +791,11 @@ function problem(text: string): HTMLElement {
 function giveSlots(): void {
   for (const t of traces) {
     if (!t.visible || t.slot !== undefined || t.scan !== undefined) continue;
+    const mate = waysOf(t).find((o) => o.slot !== undefined);
+    if (mate) {
+      t.slot = mate.slot;
+      continue;
+    }
     const used = new Set(traces.filter((o) => groupOf(o) === groupOf(t)).map((o) => o.slot));
     let free = 0;
     while (used.has(free)) free++;
@@ -793,11 +803,15 @@ function giveSlots(): void {
   }
 }
 
+/** All ways of the curve that a trace is part of, or only the trace itself. */
+const waysOf = (t: Trace): Trace[] => (t.loop === undefined ? [t] : traces.filter((o) => o.loop === t.loop));
+
 function look(t: Trace): { color: string; dash: string } {
   const mates = t.scan === undefined ? [] : traces.filter((o) => o.scan === t.scan);
   const ramp = rampOf(val("colors"));
+  const curves = [...new Set(shown().map((o) => o.loop ?? o))];
   const auto = mates.length ? { color: ordered(mates.indexOf(t), mates.length, ramp), dash: "" } :
-    val("colors") !== "distinct" && shown().includes(t) ? { color: ordered(shown().indexOf(t), shown().length, ramp), dash: "" } : t.slot === undefined ? { color: "#9aa3b0", dash: "" } : slot(t.slot);
+    val("colors") !== "distinct" && shown().includes(t) ? { color: ordered(curves.indexOf(t.loop ?? t), curves.length, ramp), dash: "" } : t.slot === undefined ? { color: "#9aa3b0", dash: "" } : slot(t.slot);
   return { color: t.color ?? auto.color, dash: t.style?.line ? LINES[t.style.line] : auto.dash };
 }
 
@@ -855,8 +869,10 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     // the first and the last spectrum of a scan say enough about those between them
     const mates = t.scan === undefined ? [] : list.filter((o) => o.scan === t.scan);
     const between = mates.length > 4 && t !== mates[0] && t !== mates[mates.length - 1];
+    // a curve that runs back has one name in the key
+    const ways = t.loop === undefined ? [t] : list.filter((o) => o.loop === t.loop);
     const { width, shape, hollow, shade, marks } = t.style ?? {};
-    return { label: t.name, ...look(shown()[i]), ...divide(points[i], (by ?? 1) * up), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...(between && { unnamed: true }), ...(rights[i] && { right: true }), width: width ?? (shifts ? thinLine() : undefined), shape, hollow, shade };
+    return { label: ways.length > 1 ? curveName(ways[0].name) : t.name, ...look(shown()[i]), ...divide(points[i], (by ?? 1) * up), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...((between || t !== ways[0]) && { unnamed: true }), ...(rights[i] && { right: true }), width: width ?? (shifts ? thinLine() : undefined), shape, hollow, shade };
   });
   const apart = stacked();
   if (apart) {
@@ -885,7 +901,8 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
   const titleOf = (mine: Trace[]) => {
     const kinds = mine.map((t) => t.kind);
     const to100 = mine.some((t) => (t.kind === "transmittance" || t.kind === "reflectance") && isPercent(t));
-    return (normalise === "none" && kinds.every((k) => k === "other") && shared(mine.map((t) => t.yTitle))) || `${yLabel(kinds, normalise, to100 && !apart)}${apart ? " (offset)" : ""}`;
+    const own = normalise === "none" && kinds.length > 0 && kinds.every((k) => k === "other");
+    return (own && (shared(mine.map((t) => t.yTitle)) || (!apart && mine.every((t) => againstPotential(t.xTitle)) && "Current"))) || `${yLabel(kinds, normalise, to100 && !apart)}${apart ? " (offset)" : ""}`;
   };
   const light = left(kinds).length > 0 && left(kinds).every((k) => k === "transmittance" || k === "reflectance");
   const references = own ? own.references : isAngle(unit) ? measure.references(unit, wave) : undefined;
@@ -1194,9 +1211,10 @@ function list(): void {
       color.value = look(t).color;
       color.setAttribute("aria-label", `Colour of ${t.name}`);
       color.oninput = () => {
-        t.color = color.value;
+        for (const o of waysOf(t)) o.color = color.value;
         draw();
       };
+      if (waysOf(t).length > 1) color.onchange = () => list();
 
       const name = document.createElement("input");
       name.type = "text";
@@ -2350,8 +2368,10 @@ for (const id of ["rlabel", "xstep", "ystep"]) input(id).addEventListener("input
 for (const [side, ids] of [["left", ["y0", "y1"]], ["right", ["r0", "r1"]]] as const) {
   for (const id of ids) {
     input(id).addEventListener("change", () => {
-      const now = side === "right" ? geometry?.yRight : geometry?.yRange;
-      if (!now) return;
+      const drawn = side === "right" ? geometry?.yRight : geometry?.yRange;
+      if (!drawn) return;
+      // an axis that runs downwards has its higher end first, but the boxes are for the lower and the higher one
+      const now = [...drawn].sort((a, b) => a - b);
       const [a, b] = ids.map((k, i) => (input(k).value === "" ? now[i] : Number(input(k).value)));
       if (ids.every((k) => input(k).value === "")) setHeight(side, undefined);
       // a logarithmic axis has no place for zero
@@ -2495,6 +2515,8 @@ for (const id of PLANE_CONTROLS) $(id).addEventListener(id === "plane-low" ? "in
   unsaved = true;
   // the names of peaks and the list of them go by the lowest line
   if (id === "plane-low") measure.render();
+  // a map is lined up with the spectra along its axes
+  if (id === "plane-over" || id === "plane-beside") planeSteps.render();
   draw();
 });
 /** Begin a chart whose numbers are typed. */

@@ -38,6 +38,16 @@ interface Row {
   decay: Decay | null;
 }
 
+interface Named {
+  id: number;
+  /** The shift of its strongest peak before the spectrum was moved. Work of older versions has only the coefficient. */
+  at?: number;
+  D: number;
+  on?: boolean;
+  text?: string;
+}
+type Kind = ReturnType<typeof kindsOf>[number];
+
 const minus = (s: string) => s.replace(/-(?=\d)/g, "\u2212");
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 
@@ -52,8 +62,8 @@ export function diffusionTool(p: Parts): DiffusionTool {
     at: undefined as number | undefined,
     temperature: "",
     viscosity: "",
-    /** Kinds of molecules with a line on the map: about where, and what they are called. */
-    named: [] as { id: number; D: number; on?: boolean; text?: string }[],
+    /** Kinds of molecules with a line on the map, or a name. */
+    named: [] as Named[],
   });
   let set = start();
 
@@ -92,7 +102,21 @@ export function diffusionTool(p: Parts): DiffusionTool {
   const change = (t: DosyTrace, row: Row, to: Partial<Part>) => keep(t, partsOf(t).map((q) => (q.from === row.part.from && q.to === row.part.to ? { ...q, ...to } : q)));
   const later = (work: () => void) => afterLeaving(answer, work);
   const picked = (all: Row[]) => all.find((r) => r.part.from === set.at) ?? all.filter((r) => r.decay && r.part.on).sort((a, b) => Math.max(...b.areas) - Math.max(...a.areas))[0] ?? all.find((r) => r.decay);
-  const named = (t: Trace, D: number) => set.named.find((k) => k.id === t.id && Math.abs(k.D / D - 1) < 0.06);
+  const kindsIn = (t: DosyTrace): Kind[] => kindsOf(dosyOf(t).map.peaks, t.dosy.mhz).slice(0, 26);
+  const strongest = (k: Kind) => k.peaks.reduce((a, q) => (q.height > a.height ? q : a));
+  /** What is known of each kind. It stays with the peak that it was given for, as D changes when the gradients are calibrated. */
+  function namesOf(t: DosyTrace, kinds: Kind[]): (Named | undefined)[] {
+    const out: (Named | undefined)[] = kinds.map(() => undefined);
+    const near = t.dosy.nucleus === "1H" ? 0.01 : 0.1;
+    const own = set.named.filter((k) => k.id === t.id);
+    const give = (k: Named, far: (q: Kind) => number, most: number) => {
+      const best = kinds.map((q, i) => ({ i, off: far(q) })).filter(({ i, off }) => !out[i] && off < most).sort((a, b) => a.off - b.off)[0];
+      if (best) out[best.i] = k;
+    };
+    for (const k of own) if (k.at !== undefined) give(k, (q) => Math.min(...q.peaks.map((v) => Math.abs(v.x - t.dosy.how.moved - k.at!))), near);
+    for (const k of own) if (k.at === undefined) give(k, (q) => Math.abs(k.D / q.D - 1), 0.06);
+    return out;
+  }
   const colorOf = (i: number) => slot(i).color;
 
   function makeForm(): void {
@@ -175,31 +199,32 @@ export function diffusionTool(p: Parts): DiffusionTool {
 
     /* ---------- the kinds of molecules ---------- */
 
-    const kinds = kindsOf(dosyOf(t).map.peaks).slice(0, 26);
+    const kinds = kindsIn(t);
     if (kinds.length) {
+      const names = namesOf(t, kinds);
       const cells = kinds.map((k, i) => {
         const size = sizeOf(k.D, d, c);
-        return [named(t, k.D)?.text ?? LETTERS[i], withError(k.D, k.error), size.diameter?.toPrecision(3) ?? "\u2014", size.mass === undefined ? "\u2014" : String(Number(size.mass.toPrecision(2))), k.peaks.slice().sort((a, b) => b.x - a.x).map((q) => minus(q.x.toFixed(dp))).filter((v, j, l) => l.indexOf(v) === j).slice(0, 8).join(", ") + (k.peaks.length > 8 ? "\u2026" : "")];
+        return [names[i]?.text ?? LETTERS[i], withError(k.D, k.error), size.diameter?.toPrecision(3) ?? "\u2014", size.mass === undefined ? "\u2014" : String(Number(size.mass.toPrecision(2))), k.peaks.slice().sort((a, b) => b.x - a.x).map((q) => minus(q.x.toFixed(dp))).filter((v, j, l) => l.indexOf(v) === j).slice(0, 8).join(", ") + (k.peaks.length > 8 ? "\u2026" : "")];
       });
-      const change = (D: number, to: { on?: boolean; text?: string }) => {
-        const had = named(t, D);
-        const next = { ...(had ?? { id: t.id, D }), D, ...to };
+      const change = (i: number, to: { on?: boolean; text?: string }) => {
+        const had = names[i];
+        const next: Named = { ...had, id: t.id, at: strongest(kinds[i]).x - d.how.moved, D: kinds[i].D, ...to };
         set.named = [...set.named.filter((k) => k !== had), ...(next.on || next.text ? [next] : [])];
         later(again);
       };
       answer.append(
         el("h3", {}, "Molecules"),
-        table(["Name", "D, 10^{\u221210} m^{2}/s", "Diameter, nm", "Molar mass, g/mol", "Signals, ppm", "On the map"], kinds.map((k, i) => {
-          const name = input(el("input", { type: "text", value: named(t, k.D)?.text ?? "", placeholder: LETTERS[i], className: "short", autocomplete: "off" }), `kind ${i}`, `Name of molecule ${LETTERS[i]}`);
-          name.onchange = () => change(k.D, { text: name.value.trim() || undefined, ...(name.value.trim() && { on: true }) });
-          const on = input(el("input", { type: "checkbox", checked: named(t, k.D)?.on === true }), `line ${i}`, `Line at the D of ${cells[i][0]} on the map`);
-          on.onchange = () => change(k.D, { on: on.checked || undefined });
+        table(["Name", "D, 10^{\u221210} m^{2}/s", "Diameter, nm", "Molar mass, g/mol", "Signals, ppm", "On the map"], kinds.map((_, i) => {
+          const name = input(el("input", { type: "text", value: names[i]?.text ?? "", placeholder: LETTERS[i], className: "short", autocomplete: "off" }), `kind ${i}`, `Name of molecule ${LETTERS[i]}`);
+          name.onchange = () => change(i, { text: name.value.trim() || undefined, ...(name.value.trim() && { on: true }) });
+          const on = input(el("input", { type: "checkbox", checked: names[i]?.on === true }), `line ${i}`, `Line at the D of ${cells[i][0]} on the map`);
+          on.onchange = () => change(i, { on: on.checked || undefined });
           return el("tr", {}, el("td", {}, name), ...cells[i].slice(1).map((v) => el("td", {}, v)), el("td", {}, on));
         }), "molecules-found"),
         copyable(["Name", "D, 10^{\u221210} m^{2}/s", "Diameter, nm", "Molar mass, g/mol", "Signals, ppm"], cells, "molecules-copy")[1],
       );
       if (!c.viscosity) say(c.temperature ? "For diameters, type the viscosity of the solvent, or choose the solvent under \u201cFrom signals to the map\u201d." : "For diameters, type the temperature of the sample.");
-      else say(`Diameters are those of balls that move as fast, with ligands and solvent that move along. Molar masses are estimates for small molecules without heavy atoms.`);
+      else say(`Diameters are those of balls that move as fast, with ligands and solvent that move along. Molar masses are estimates for small molecules without heavy atoms. Where signals of two molecules overlap, their peaks have a D between those of the two, and can look like a third molecule.`);
     }
 
     /* ---------- the working ---------- */
@@ -261,7 +286,7 @@ export function diffusionTool(p: Parts): DiffusionTool {
       if (set.plot !== "decay") set.plot = "map";
       const isRow = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
       set.lists = (set.lists as unknown[]).filter(isRow).flatMap((l) => (typeof l.id === "number" && Array.isArray(l.items) ? [{ id: l.id, items: l.items.filter(isRow).flatMap((s): Part[] => (Number.isFinite(s.from) && Number.isFinite(s.to) && (s.from as number) < (s.to as number) ? [{ from: s.from as number, to: s.to as number, ...(s.two === true && { two: true }), ...(s.on === true && { on: true }) }] : [])) }] : []));
-      set.named = (set.named as unknown[]).filter(isRow).flatMap((k) => (Number.isFinite(k.id) && (k.D as number) > 0 ? [{ id: k.id as number, D: k.D as number, ...(k.on === true && { on: true }), ...(typeof k.text === "string" && k.text && { text: k.text }) }] : []));
+      set.named = (set.named as unknown[]).filter(isRow).flatMap((k) => (Number.isFinite(k.id) && (k.D as number) > 0 ? [{ id: k.id as number, D: k.D as number, ...(Number.isFinite(k.at) && { at: k.at as number }), ...(k.on === true && { on: true }), ...(typeof k.text === "string" && k.text && { text: k.text }) }] : []));
     },
     swap(next) {
       const was = set;
@@ -270,10 +295,11 @@ export function diffusionTool(p: Parts): DiffusionTool {
     },
     kinds() {
       if (!set.named.some((k) => k.on)) return [];
-      return series().filter((t) => t.visible).flatMap((t) => kindsOf(dosyOf(t).map.peaks).slice(0, 26).flatMap((k, i) => {
-        const own = named(t, k.D);
-        return own?.on ? [{ y: Math.log10(k.D), text: own.text ?? LETTERS[i], color: "#5b6472" }] : [];
-      }));
+      return series().filter((t) => t.visible).flatMap((t) => {
+        const kinds = kindsIn(t);
+        const names = namesOf(t, kinds);
+        return kinds.flatMap((k, i) => (names[i]?.on ? [{ y: Math.log10(k.D), text: names[i].text ?? LETTERS[i], color: "#5b6472" }] : []));
+      });
     },
     pointed(x) {
       if (!series().length) return;

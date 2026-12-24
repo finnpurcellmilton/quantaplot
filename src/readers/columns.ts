@@ -1,6 +1,7 @@
 import { usualRadiation } from "../core/powder";
 import { conditionOf } from "../core/series";
 import { plainNmr } from "../core/nmr";
+import { sweepsIn } from "../core/sweeps";
 import { tidy, type Kind, type Spectrum, type XUnit } from "../core/types";
 
 /* What column titles say about the numbers under them. Text files, spreadsheets and Origin projects all use this. */
@@ -92,6 +93,8 @@ function guessInfrared(y: Float64Array): Kind {
 }
 
 const ELECTRIC = /\b(current|potential|voltage)\b/i;
+/** "Potential (V)", "Ewe/V", "E vs. Ag/AgCl (V)", "Bias [mV]" and "H (Oe)": what a curve that runs back is recorded against. */
+export const DRIVEN = /\b(potential|voltage|bias)\b|^\s*(e|ewe|u|v)\s*[/([]\s*m?v\b|\bvs\.?\s*(ag|sce|fc|nhe|rhe|she|li)|\b(oe|tesla|ka\/m)\b|p\/p_?0/i;
 
 export interface Pair {
   x: ArrayLike<number>;
@@ -108,13 +111,20 @@ export interface Pair {
 
 /** A column of positions and a column of values, with what their titles say about them. */
 export function spectrumOf(p: Pair): Spectrum {
+  const s = asOne(p);
+  // shifts, angles and times only ever go one way
+  const sweeps = ["other", "nm", "eV", "cm-1"].includes(s.xUnit) ? sweepsIn(p.x, p.y) : null;
+  return sweeps ? { ...s, sweeps } : s;
+}
+
+function asOne(p: Pair): Spectrum {
   const { x, y } = tidy(p.x, p.y);
   let said = unitOf(p.xHead);
   const title = p.xTitle?.trim() || p.xHead;
   // absorbance against time is a reaction, and light that is followed for seconds is no photon-counting decay
   const slow = said === "ns" && (kindOf(p.yHead) === "absorption" || (timeScale(p.xHead) === 1e9 && x[x.length - 1] >= 5));
   // a column of concentrations or temperatures isn't one of wavelengths
-  if (slow || (said === null && conditionOf(title) !== null && !(x[x.length - 1] < 1e-3))) said = "other";
+  if (slow || (said === null && ((conditionOf(title) !== null && !(x[x.length - 1] < 1e-3)) || DRIVEN.test(title)))) said = "other";
   const common = { name: p.name, source: p.source, yUnit: "", warnings: [] };
   const titles = { xTitle: p.xTitle?.trim() || undefined, yTitle: p.yTitle?.trim() || undefined };
   if (said === "ns" && ELECTRIC.test(`${p.yHead} ${p.yTitle}`)) return { ...common, ...titles, x, y, kind: "other", xUnit: "other" }; // seconds, not a decay

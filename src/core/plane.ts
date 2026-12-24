@@ -44,8 +44,10 @@ export interface Sheet {
   /** The shifts of the first and last column, and of the first and last row. */
   x: [number, number];
   y: [number, number];
-  /** How many columns and rows make one point of the recording, where this program did the transform. */
+  /** How many columns and rows make one point of the recording. */
   grain?: [number, number];
+  /** Made by another program, which can leave more ripples around the peaks than this one does. */
+  rough?: boolean;
 }
 
 export interface Turn {
@@ -72,7 +74,10 @@ export interface PlaneHow {
 }
 
 /** The experiments that this program knows by name, and what else there is. */
-export type Sort = "COSY" | "TOCSY" | "NOESY" | "ROESY" | "HSQC" | "HMQC" | "HMBC" | "2D";
+export type Sort = "COSY" | "TOCSY" | "NOESY" | "ROESY" | "HSQC" | "HMQC" | "HMBC" | "H2BC" | "HSQC-TOCSY" | "HMQC-TOCSY" | "2D";
+
+/** Couplings leave every peak of these with a phase of its own across, so only sizes are of use along that axis. */
+export const onlySizes = (sort: Sort): boolean => sort === "HMBC" || sort === "H2BC";
 
 /** What is known about a two-dimensional spectrum besides its projection. */
 export interface Plane {
@@ -92,8 +97,10 @@ export interface Plane {
 export const startPlane = (p: Pick<Plane, "made">): PlaneHow => ({ from: p.made ? "file" : "signal", moved: [0, 0] });
 
 export const sameNucleus = (p: Pick<Plane, "nuclei">): boolean => p.nuclei[0] === p.nuclei[1];
+/** Does this map have peaks of both signs, or of the one that is below zero? */
+const goesDown = (s: Sheet): boolean => lowest(s.z) < -0.05 * highest(s.z);
 /** Can peaks have either sign? */
-export const signed = (p: Plane): boolean => (p.how.from === "signal" && p.fid ? p.fid.mode !== "size" : p.made ? lowest(p.made.z) < -0.05 * highest(p.made.z) : false);
+export const signed = (p: Plane): boolean => (p.how.from === "signal" && p.fid ? p.fid.mode !== "size" : p.made ? goesDown(p.made) : false);
 
 const cache = new WeakMap<Float32Array, [number, number]>();
 function ends(z: Float32Array): [number, number] {
@@ -199,8 +206,8 @@ function hyper(f: PlaneFid, sizes: boolean): Hyper {
     }
     fourier.run(a, b);
     for (let j = 0; j < ny; j++) {
-      // rows that follow each other a quarter of a turn on put the middle of the spectrum at a quarter of the width
-      const from = f.mode === "states-tppi" || f.mode === "tppi" ? j : (j + half) % full;
+      // rows that each turn a quarter back put the whole width below zero, and pairs that change their sign move it by half
+      const from = f.mode === "states-tppi" ? j : (j + half) % full;
       real[j * nx + k] = a[from];
       imaginary[j * nx + k] = b[from];
     }
@@ -369,18 +376,36 @@ const rangeOf = (centre: number, hz: number, mhz: number, n: number): [number, n
  * Which sign CH and CH3 have in an edited spectrum; more than 0 for upwards. They are most of the strong peaks, and in
  * some places nothing else is likely. Two hydrogens with shifts of their own on one carbon are a CH2.
  */
-function editedSign(s: Sheet, peaks: Top[]): number {
+function editedSign(s: Sheet, peaks: Top[], mhz: number): number {
+  // two lines of one signal can be this far apart in ppm on a small magnet
+  const apart = Math.max(0.12, 30 / (mhz || 400));
   const list = peaks.map((t) => ({ H: xAt(s, t.i), C: yAt(s, t.j), sign: Math.sign(s.z[t.j * s.nx + t.i]), weight: Math.sqrt(t.height) }));
   let sum = 0;
   for (const { H, C, sign, weight } of list) {
     const aromatic = C > 112 && C < 137 && H > 6.7 && H < 8.6;
     const methoxy = C > 53 && C < 57.5 && H > 3.3 && H < 4.1;
     const methyl = C < 25 && H < 1.3;
-    const pair = list.some((o) => o.sign === sign && Math.abs(o.C - C) < 0.4 && Math.abs(o.H - H) > 0.12 && Math.min(o.weight, weight) > 0.6 * Math.max(o.weight, weight));
+    const pair = list.some((o) => o.sign === sign && Math.abs(o.C - C) < 0.4 && Math.abs(o.H - H) > apart && Math.min(o.weight, weight) > 0.6 * Math.max(o.weight, weight));
     sum += sign * weight * (aromatic ? 1.3 : methoxy ? 1 : methyl ? 0.8 : pair ? -0.4 : 0.3);
   }
   return sum;
 }
+
+/** The strong peaks of a finished spectrum, without the ripples around them. */
+function strongest(s: Sheet): Top[] {
+  const [wide, high] = [12, 8];
+  const all = tops(s.z, s.nx, s.ny, Math.max(8 * scatter(s.z), Math.max(highest(s.z), -lowest(s.z)) * 1e-4), wide, high, 60);
+  return all.filter((t) => !all.some((o) => o.height > 25 * t.height && (Math.abs(o.i - t.i) < wide || Math.abs(o.j - t.j) < high))).slice(0, 40);
+}
+
+/**
+ * Has a finished edited spectrum its CH2 groups pointing up? Those who made it chose which way round it is, so its signs
+ * say as little by themselves as those of the recorded signals.
+ */
+export const madeUpsideDown = (p: Pick<Plane, "edited" | "made" | "mhz">): boolean => {
+  if (!p.edited || !p.made || !goesDown(p.made) || highest(p.made.z) < -0.05 * lowest(p.made.z)) return false;
+  return editedSign(p.made, strongest(p.made), p.mhz[0]) < 0;
+};
 
 /** A spectrum turned round about its middle, across, up or both. */
 function mirrored(s: Sheet, [across, up]: [boolean, boolean]): Sheet {
@@ -396,8 +421,7 @@ export function developPlane(p: Plane): { sheet: Sheet; phase?: [Turn, Turn] } {
   if (!(how.from === "signal" && fid) && !made) return { sheet: { z: new Float32Array(4), nx: 2, ny: 2, x: [0, 1], y: [0, 1] } };
   const own = how.from === "signal" && fid ? fid : undefined;
   const source = own ? own.re : made!.z;
-  // every peak of an HMBC spectrum has a phase of its own across, so only sizes are of use along that axis
-  const sizes = own !== undefined && p.sort === "HMBC";
+  const sizes = own !== undefined && onlySizes(p.sort);
   let had = kept.get(source);
   if (had?.sizes !== sizes) {
     had = { sizes, h: own ? hyper(own, sizes) : { nx: 0, ny: 0, grain: [1, 1], rr: made!.z, ri: made!.z, ir: made!.z, ii: made!.z } };
@@ -418,7 +442,7 @@ export function developPlane(p: Plane): { sheet: Sheet; phase?: [Turn, Turn] } {
       if (!sizes) {
         // both phases are only known but for half a turn, so the spectrum may be upside down
         const { peaks } = had.auto;
-        const up = (p.edited && editedSign(sheet, peaks)) || peaks.reduce((s, t) => s + sheet.z[t.j * h.nx + t.i], 0);
+        const up = (p.edited && editedSign(sheet, peaks, p.mhz[0])) || peaks.reduce((s, t) => s + sheet.z[t.j * h.nx + t.i], 0);
         const over = !how.phase && up < 0;
         // half a turn across does the same, so that is what the phase is
         if (over) phase = [{ zero: phase[0].zero + (phase[0].zero > 0 ? -180 : 180), first: phase[0].first }, phase[1]];
@@ -426,7 +450,7 @@ export function developPlane(p: Plane): { sheet: Sheet; phase?: [Turn, Turn] } {
       }
     }
     if (how.mirror) sheet = mirrored(sheet, how.mirror);
-  } else sheet = how.flip ? { ...made!, z: made!.z.map((v) => -v) } : { ...made! };
+  } else sheet = { ...made!, rough: true, ...(madeUpsideDown(p) !== (how.flip === true) && { z: made!.z.map((v) => -v) }) };
   if (how.even && sameNucleus(p)) sheet = evened(sheet);
   const [dx, dy] = how.moved;
   if (dx || dy) sheet = { ...sheet, x: [sheet.x[0] + dx, sheet.x[1] + dx], y: [sheet.y[0] + dy, sheet.y[1] + dy] };
@@ -450,7 +474,10 @@ export function levelAt(s: Sheet, x: number, y: number): number {
   return (s.z[k] * (1 - a) + s.z[k + 1] * a) * (1 - b) + (s.z[k + s.nx] * (1 - a) + s.z[k + s.nx + 1] * a) * b;
 }
 
-/** Keep of every pair of places on the two sides of the diagonal the smaller value, as noise is rarely on both. */
+/**
+ * Keep of every pair of places on the two sides of the diagonal the smaller value, as noise is rarely on both. What points
+ * up on one side and down on the other isn't the same thing.
+ */
 function evened(s: Sheet): Sheet {
   const z = new Float32Array(s.z.length);
   for (let j = 0; j < s.ny; j++) {
@@ -458,7 +485,7 @@ function evened(s: Sheet): Sheet {
     for (let i = 0; i < s.nx; i++) {
       const own = s.z[j * s.nx + i];
       const other = levelAt(s, y, xAt(s, i));
-      z[j * s.nx + i] = Math.abs(other) < Math.abs(own) ? other : own;
+      z[j * s.nx + i] = own * other <= 0 ? 0 : Math.abs(other) < Math.abs(own) ? other : own;
     }
   }
   return { ...s, z };
@@ -499,10 +526,8 @@ export function usualLevels(s: Sheet): Levels {
   const noise = scatter(s.z);
   const top = Math.max(highest(s.z), -lowest(s.z)) || 1;
   // the usual height of strong peaks says more than the highest, which is often that of a solvent
-  const [wide, high] = [12, 8];
-  const all = tops(s.z, s.nx, s.ny, Math.max(8 * noise, top * 1e-4), wide, high, 60);
   // and the ripples around it, which are there where there is hardly any noise, say nothing
-  const strong = all.filter((t) => !all.some((o) => o.height > 25 * t.height && (Math.abs(o.i - t.i) < wide || Math.abs(o.j - t.j) < high))).slice(0, 40);
+  const strong = strongest(s);
   const usual = strong.length ? strong[Math.min(strong.length - 1, Math.floor(strong.length / 3))].height : top;
   const least = Math.min(Math.max(7 * noise, 0.05 * usual), 0.5 * top);
   return levelsFrom(s, least);
@@ -666,25 +691,31 @@ function middles(s: Sheet, along: "x" | "y"): Float32Array {
  * The peaks above a height, strongest first. The lines of a multiplet count as one peak, whose place is the mean of
  * them. A strong signal leaves a ridge along its whole column, so a peak has to stand out from its own column and row.
  */
-export function crossPeaks(s: Sheet, p: Pick<Plane, "nuclei" | "mhz">, least: number, most = 400): CrossPeak[] {
+export function crossPeaks(s: Sheet, p: Pick<Plane, "nuclei" | "mhz"> & Partial<Pick<Plane, "sort">>, least: number, most = 400): CrossPeak[] {
   const [columns, rows] = [middles(s, "x"), middles(s, "y")];
   const reach = (way: 0 | 1, step: number) => Math.max(3, (WIDE[p.nuclei[way]] ?? 70) / (p.mhz[way] || 1) / step);
   const [dx, dy] = [reach(0, (s.x[1] - s.x[0]) / (s.nx - 1)), reach(1, (s.y[1] - s.y[0]) / (s.ny - 1))];
   const same = sameNucleus(p);
+  // the lines of one peak of a COSY spectrum point up and down in turn, so its signs say nothing and all lines count
+  const mixed = p.sort === "COSY";
   const all = tops(s.z, s.nx, s.ny, least, dx, dy, most);
   // the end of the recording leaves ripples of up to 3% on both sides of a peak
   const [gx, gy] = (s.grain ?? [0, 0]).map((g) => 8 * g);
-  const ripple = (t: Top) => all.some((o) => o.height > 25 * t.height && ((Math.abs(o.i - t.i) <= dx && Math.abs(o.j - t.j) < gy) || (Math.abs(o.j - t.j) <= dy && Math.abs(o.i - t.i) < gx)));
+  const down = (t: Top) => s.z[t.j * s.nx + t.i] < 0;
+  // other programs often leave larger ones up the column, which a peak of the other sign would else be made of
+  const limit = (o: Top, t: Top) => (s.rough && !mixed && down(o) !== down(t) ? 9 : 25);
+  const ripple = (t: Top) => all.some((o) => (Math.abs(o.i - t.i) <= dx && Math.abs(o.j - t.j) < gy && o.height > limit(o, t) * t.height) || (Math.abs(o.j - t.j) <= dy && Math.abs(o.i - t.i) < gx && o.height > 25 * t.height));
   const found = all
     .filter((t) => t.height > 6 * columns[t.i] && t.height > 6 * rows[t.j] && !ripple(t))
     .map((t) => {
-      const sign = Math.sign(s.z[t.j * s.nx + t.i]);
+      const sign = mixed ? 1 : Math.sign(s.z[t.j * s.nx + t.i]);
       let [mi, mj] = [t.i, t.j];
       // the highest point can be at the edge of a multiplet, so look once more around the middle of what was found
       for (let round = 0; round < 2; round++) {
         let [sum, a, b] = [0, 0, 0];
         for (let j = Math.max(0, Math.ceil(mj - dy)); j <= Math.min(s.ny - 1, mj + dy); j++) for (let i = Math.max(0, Math.ceil(mi - dx)); i <= Math.min(s.nx - 1, mi + dx); i++) {
-          const v = s.z[j * s.nx + i] * sign - 0.4 * t.height;
+          const h = s.z[j * s.nx + i];
+          const v = (mixed ? Math.abs(h) : h * sign) - 0.4 * t.height;
           if (v > 0) [sum, a, b] = [sum + v, a + v * i, b + v * j];
         }
         if (!sum) break;

@@ -18,7 +18,7 @@ import type { Sentence, Written } from "./working";
  * Anything else is left as a gap in square brackets for the author to fill in.
  */
 
-type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded" | "radiation" | "calculated" | "fixed" | "nmr" | "plane" | "dosy"> & Pick<Preparable, "prep" | "averaged">;
+type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded" | "radiation" | "calculated" | "fixed" | "nmr" | "plane" | "dosy" | "loop"> & Pick<Preparable, "prep" | "averaged">;
 
 /** What the figure, or one panel of it, shows and how it was treated. */
 export interface Shown {
@@ -161,7 +161,8 @@ function describe(s: Shown): string[] {
   else if (s.nmr && s.traces.length) out.push(...shifted(s, simulated));
   else {
     const kinds = s.infrared ? ["infrared"] : unique(s.traces.filter((t) => t.kind !== "irf").map((t) => (t.xUnit === "raman" ? "Raman" : KIND[t.kind])));
-    const many = s.traces.filter((t) => t.kind !== "irf").length > 1;
+    // the ways of a curve that runs back are one curve
+    const many = s.traces.filter((t, i) => t.kind !== "irf" && (t.loop === undefined || s.traces.findIndex((o) => o.loop === t.loop) === i)).length > 1;
     const worked = s.traces.filter((t) => t.calculated);
     const what = s.powder ? `X-ray diffraction pattern${many ? "s" : ""}` : s.traces.some((t) => isTime(t.xUnit)) ? `${kinds[0] ? "Photoluminescence decay" : "Instrument response"}${many ? "s" : ""}` : capital(`${list(kinds.filter(Boolean))} spectr${many ? "a" : "um"}`.trim());
     if (s.powder && worked.length === s.traces.length) out.push(`X-ray diffraction pattern${many ? "s" : ""} calculated from ${list(worked.map((t) => t.calculated!))}.`);
@@ -414,7 +415,8 @@ function treatments(shown: Shown[]): Sentence[] {
 /** `used` holds every trace behind the figure and the measurements, and `pictures` says how micrographs were taken. */
 export function methods(shown: Shown | Shown[], used: Trace[], measured: Written[], version: string, pictures: Sentence[] = []): Methods {
   const treatment = treatments([shown].flat());
-  const shifts = [...resolved(used), ...planeTreated(used.filter((t) => t.plane || t.dosy))];
+  const first = resolved(used);
+  const shifts = [...first, ...planeTreated(used.filter((t) => t.plane || t.dosy)).filter((s) => !first.some((f) => f.text === s.text))];
   const how: Sentence[] = [];
   for (const m of measured.flatMap((w) => w.method)) if (![...how, ...shifts].some((h) => h.text === m.text)) how.push(m);
 

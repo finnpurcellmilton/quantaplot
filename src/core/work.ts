@@ -127,7 +127,7 @@ export function readWork(source: string): StoredWork {
   const panels = Array.isArray(raw.panels) ? raw.panels.filter(isObject) : [];
   const chemistry = piecesFrom(raw.chemistry);
   return {
-    traces: raw.traces.filter(isObject).map(traceFrom),
+    traces: raw.traces.filter(isObject).map((t, i) => traceFrom(t, i, isBefore(text(raw.version), [0, 17, 1]))),
     pictures: (Array.isArray(raw.pictures) ? raw.pictures.filter(isObject) : []).map(pictureOf),
     ...plotFrom(raw),
     ...(panels.length > 1 && {
@@ -250,16 +250,25 @@ function cellsFrom(v: unknown): Cell[] {
   });
 }
 
-function traceFrom(t: Record<string, unknown>, i: number): PackedTrace {
+/** Was this version of the program out before that one? */
+function isBefore(version: string, that: [number, number, number]): boolean {
+  const own = /^(\d+)\.(\d+)\.(\d+)/.exec(version)?.slice(1).map(Number);
+  if (!own) return false;
+  const k = own.findIndex((v, i) => v !== that[i]);
+  return k >= 0 && own[k] < that[k];
+}
+
+function traceFrom(t: Record<string, unknown>, i: number, older = false): PackedTrace {
   const cells = t.xUnit === "name" ? cellsFrom(t.cells) : null;
   const points = cells ? pointsOf(cells) : pointsFrom(t);
   const raw = isObject(t.raw) ? pointsFrom(t.raw) : undefined;
   if (!points || raw === null) throw new ReadError(`The numbers of trace ${i + 1} are damaged in this saved work.`);
   const prep = raw && isObject(t.prep) ? prepFrom(t.prep) : undefined;
   const shifts = t.xUnit === "ppm";
-  const plane = shifts ? planeFrom(t.plane) : undefined;
+  const plane = shifts ? planeFrom(t.plane, older) : undefined;
   const dosy = shifts && !plane ? dosyFrom(t.dosy) : undefined;
   const nmr = shifts && !plane && !dosy ? nmrOf(t.nmr) : undefined;
+  const lost = shifts && !plane && !dosy && (isObject(t.plane) || isObject(t.dosy));
   return {
     id: Number.isInteger(t.id) ? (t.id as number) : i + 1,
     name: text(t.name),
@@ -286,7 +295,8 @@ function traceFrom(t: Record<string, unknown>, i: number): PackedTrace {
     calculated: text(t.calculated) || undefined,
     fixed: finite(t.fixed),
     scan: text(t.scan) || undefined,
-    warnings: Array.isArray(t.warnings) ? t.warnings.filter((w) => typeof w === "string") : [],
+    loop: text(t.loop) || undefined,
+    warnings: [...(Array.isArray(t.warnings) ? t.warnings.filter((w): w is string => typeof w === "string") : []), ...(lost ? ["What this saved work says about the two-dimensional spectrum is damaged, so only an outline of it is left."] : [])],
     slot: Number.isInteger(t.slot) && (t.slot as number) >= 0 ? (t.slot as number) : undefined,
     color: hex(t.color),
     ...(isObject(t.style) && styleFrom(t.style) && { style: styleFrom(t.style) }),
@@ -313,4 +323,4 @@ function crystalFrom(c: Record<string, unknown>): Crystal[] {
   return atoms.length && atoms.length < 5000 ? [{ name: text(c.name), source: text(c.source), cell, atoms }] : [];
 }
 
-const recordedFrom = (r: Record<string, unknown>): Recorded => Object.fromEntries(Object.entries(r).filter(([k, v]) => (k === "scans" ? typeof v === "number" : k === "baseline" || k === "simulated" ? typeof v === "boolean" : typeof v === "string")));
+const recordedFrom = (r: Record<string, unknown>): Recorded => Object.fromEntries(Object.entries(r).filter(([k, v]) => (k === "scans" || k === "increments" || k === "sampled" ? typeof v === "number" && Number.isFinite(v) && v > 0 : k === "baseline" || k === "simulated" ? typeof v === "boolean" : typeof v === "string")));

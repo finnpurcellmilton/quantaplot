@@ -44,7 +44,11 @@ export function pointsIn(x: ArrayLike<number>, y: ArrayLike<number>): number {
 const QUANTITY =
   /\b(norm(ali[sz]ed)?|rel(ative)?|corr(ected)?|pl|photoluminescence|luminescence|fluorescence|abs(orbance|orption)?|optical density|od|int(ensity|\.)?|counts?|cps|emission|excitation|wavelengths?|wave ?numbers?|raman shift|energy|photon|time|circular dichroism|transmittance|transmission|reflectance|signal|voltage|current|a\.?u\.?|arb\.?|units?|nm|ev|cm\s*\^?\{?-1\}?|mdeg|deg|n?s|[uµμ]s|ms|sec(onds?)?|x|y|data|value|channel|smooth(ed)?|s\d?c?|r\d?c?|\d+(st|nd|rd|th) derivative of|derivative|column|col|sheet)\b/gi;
 
+/** "I (A)", "<I>/mA", "Ewe/V", "M (emu/g)" and "Volume (cm3/g)": a letter alone could be a sample, but not with these units. */
+const WITH_UNIT = /^\s*((<?I>?|[Jj]|[Cc]urrent density)\s*[/([]\s*[mun\u00b5\u03bcpk]?A\b|(E|Ewe|U|V|[Pp]otential)\s*[/([]\s*m?V\b|(M|[Mm]agneti[sz]ation|[Mm]oment)\s*[/([]\s*(emu|A)|([Vv]olume|[Qq]uantity)\b.*[/([]\s*(cm|mmol|mL)|H\s*[/([]\s*(k?Oe|m?T)\b)/;
+
 export const isQuantity = (s: string): boolean =>
+  WITH_UNIT.test(s) ||
   !/[\p{L}\p{N}]/u.test(
     s
       .replace(/(^|\s)(\([^()]*\)|\[[^[\]]*\])/g, " ")

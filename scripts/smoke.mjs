@@ -2222,6 +2222,50 @@ function onMaps(page) {
   return { settled, press, kind, texts, lines, words, ends, row, tool };
 }
 
+/** Curves that run back, such as voltammograms. */
+async function loops() {
+  const page = await open();
+  const { settled, texts } = onMaps(page);
+  const paste = (text) =>
+    page.evaluate((t) => {
+      const d = new DataTransfer();
+      d.setData("text/plain", t);
+      document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+    }, text);
+  const there = Array.from({ length: 161 }, (_, i) => (i <= 80 ? 0.2 + 0.01 * i : 1.8 - 0.01 * i));
+  const hill = (v, at) => Math.exp(-(((v - at) / 0.06) ** 2));
+  const current = (scale) => there.map((v, i) => scale * (i > 80 ? -4 * hill(v, 0.55) - 1 : 5 * hill(v, 0.61) + 1));
+  const [a, b] = [current(1), current(1.6)];
+  await paste(["Potential (V)\tFerrocene\tWith dots", ...there.map((v, i) => [v.toFixed(3), a[i].toFixed(4), b[i].toFixed(4)].join("\t"))].join("\r\n"));
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 4);
+  await settled();
+  const names = () => page.locator("#list .name").evaluateAll((l) => l.map((i) => i.value));
+  check("a pasted voltammogram has its way there and back", (await names()).join() === "Ferrocene (forward),Ferrocene (back),With dots (forward),With dots (back)", (await names()).join());
+  const strokes = () => page.locator("#figure svg g[clip-path] path").evaluateAll((l) => l.map((p) => p.getAttribute("stroke")).filter((s) => s && s !== "none"));
+  const colours = await strokes();
+  check("both in one colour, other than that of the next", colours.length === 4 && colours[0] === colours[1] && colours[2] === colours[3] && colours[0] !== colours[2], colours.join());
+  const said = await texts();
+  check("and with one name in the key", said.filter((t) => t === "Ferrocene").length === 1 && said.filter((t) => t === "With dots").length === 1 && !said.some((t) => t.includes("(back)")), said.join("|"));
+  check("against its potential", said.includes("Potential (V)") && said.includes("Current"), said.join("|"));
+  await page.screenshot({ path: join(pictures, "voltammogram.png"), fullPage: true });
+  await page.locator("#list input[type=color]").first().fill("#aa3377");
+  await settled();
+  const now = await strokes();
+  check("a colour that is chosen is for both ways", now[0] === "#aa3377" && now[1] === "#aa3377" && now[2] === colours[2], now.join());
+  const work = await download(page, "#work");
+  const before = await page.locator("#figure svg").first().innerHTML();
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "work.json", mimeType: "", buffer: work });
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 4);
+  await settled();
+  check("saved work keeps it as one curve", (await page.locator("#figure svg").first().innerHTML()) === before && (await strokes()).join() === now.join());
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "cv.xlsx", mimeType: "", buffer: Buffer.from(xlsx([["Ewe/V", "<I>/mA"], ...there.map((v, i) => [v, a[i]])])) });
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 2);
+  await settled();
+  check("a workbook with one opens too", (await texts()).includes("Ewe/V") || (await texts()).some((t) => /Ewe/.test(t)), (await texts()).join("|"));
+}
+
 /** Two-dimensional NMR spectra. */
 async function nmr2d() {
   const page = await open();
@@ -2263,6 +2307,17 @@ async function nmr2d() {
   await page.mouse.dblclick(...(await paper(0.5, 0.5)));
   await settled();
   check("and a double-click shows all peaks again", (await ends()).join("") === "", (await ends()).join());
+  await page.fill("#y0", "50");
+  await page.keyboard.press("Enter");
+  await settled(200);
+  const above = await ends();
+  check("one end of the axis that runs downwards can be typed in", above[2] === "50" && Number(above[3]) > 130, above.join());
+  await page.fill("#y1", "90");
+  await page.keyboard.press("Enter");
+  await settled(200);
+  check("and then the other", (await ends()).slice(2).join() === "50,90" && (await texts()).includes("60") && !(await texts()).includes("120"), (await ends()).join());
+  await page.mouse.dblclick(...(await paper(0.5, 0.5)));
+  await settled();
   await row("HMBC").locator("input[type=checkbox]").first().check();
   await settled(200);
   check("two maps lie over each other", (await texts("#figure .key")).join() === "HSQC, CH, CH3,HSQC, CH2,HMBC" && (await lines()).length === 3, (await texts("#figure .key")).join());
@@ -2298,6 +2353,11 @@ async function nmr2d() {
   await page.click("#line-up");
   await settled();
   check("and the spectra beside it line it up", (await words()).includes("7.86/131.6"), await words());
+  await page.selectOption("[aria-label='Experiment']", "H2BC");
+  await settled();
+  check("an H2BC spectrum has no signs, so none are told apart", (await texts("#figure .key")).join("") !== "CH, CH3,CH2" && !(await page.locator("#plane-flip").count()), (await texts("#figure .key")).join());
+  await page.selectOption("[aria-label='Experiment']", "HSQC");
+  await settled();
 
   await kind("1H,1H 2D");
   await tool("Cross peaks", "#cross-text");
@@ -2319,6 +2379,14 @@ async function dosy() {
   await page.keyboard.press("Tab");
   await settled();
   check("which can have names on the map", (await texts()).some((t) => t.includes("Ester")), (await texts()).join("|"));
+  await page.locator("#plane-steps summary").click();
+  await page.getByLabel("Shift of the signal whose D is known, in ppm").fill("7.26");
+  await page.getByLabel("Its known D, in 10").fill("30");
+  await page.click("#calibrate");
+  await settled();
+  check("which stay when the gradients are calibrated", right(await found(), 30, 20.9, 2.87) && (await page.locator("#molecules-found tbody tr").nth(1).locator("input[type=text]").inputValue()) === "Ester" && (await texts()).some((t) => t.includes("Ester")), (await found()).join());
+  await page.keyboard.press("Control+z");
+  await settled();
   await page.screenshot({ path: join(pictures, "dosy.png"), fullPage: true });
   await page.selectOption("[aria-label='What to show on the figure']", "decay");
   await settled();
@@ -2362,13 +2430,36 @@ async function dosy() {
   await tool("Diffusion", "#molecules-found");
   await settled();
   check("and one with a diffusion experiment", right(await found(), 15, 3), (await found()).join());
+
+  // a file that doesn't say how long the pulses were
+  await page.click("#clear");
+  const bare = mkdtempSync(join(tmpdir(), "dosy-"));
+  for (const [file, bytes] of Object.entries(brukerDiffusion([{ ppm: 7.3, n: 2, D: 1.5e-9 }], { title: "No pulse", phase: 25 }))) {
+    mkdirSync(dirname(join(bare, "7", file)), { recursive: true });
+    writeFileSync(join(bare, "7", file), file === "acqus" ? Buffer.from(Buffer.from(bytes).toString("latin1").replace(/ 1000 /, " 0 "), "latin1") : bytes);
+  }
+  await page.setInputFiles("#folder", bare);
+  await page.waitForFunction(() => document.querySelectorAll("#list li").length === 1);
+  await page.evaluate(() => (document.querySelector("#plane-steps").open = true));
+  await settled();
+  const warned = () => page.locator("#plane-steps .warn").allInnerTexts();
+  check("a time that the file doesn't give is asked for", (await warned()).some((t) => t.includes("how long the gradient pulses")), (await warned()).join("|"));
+  await page.locator("#plane-steps").getByLabel("Length of the gradient pulse, in ms").fill("3");
+  await page.keyboard.press("Tab");
+  await settled();
+  check("and once it is typed in, that is enough", !(await warned()).some((t) => t.includes("how long the gradient pulses")), (await warned()).join("|"));
+  await page.click("#undo");
+  await settled();
+  await page.click('#plane-steps .warn button:text-is("2 ms is right")');
+  await settled();
+  check("or the usual one is right", !(await warned()).some((t) => t.includes("how long the gradient pulses")) && (await page.locator("#plane-steps").getByLabel("Length of the gradient pulse, in ms").inputValue()) === "2", (await warned()).join("|"));
   await page.setViewportSize({ width: 390, height: 844 });
   check("maps fit on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: join(pictures, "phone-dosy.png"), fullPage: true });
 }
 
 try {
-  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps, styling, marking, bars, printing, nmr, nmr2d, dosy };
+  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

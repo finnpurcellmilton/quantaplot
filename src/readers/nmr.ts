@@ -70,8 +70,9 @@ async function bruker(path: string, read: Read, has: (name: string) => boolean, 
   const a = settingsOf(await textOf(has("acqus") ? "acqus" : "acqu"));
   const p = settingsOf(await textOf(at && (has(at("procs")) ? at("procs") : at("proc"))));
   const nucleus = [a.get("NUC1"), a.get("NUCLEUS"), p.get("AXNUC")].find((n) => n && /^\d+[A-Z][a-z]?$/.test(n));
-  // the frequency that stands for 0 ppm
-  const zero = numberIn(p, "SF") ?? numberIn(a, "BF1") ?? numberIn(a, "SFO1");
+  // the frequency that stands for 0 ppm. A folder that was never processed has the SF of whatever was processed before it.
+  const done = at !== null && has(at("1r"));
+  const zero = (done ? numberIn(p, "SF") : undefined) ?? numberIn(a, "BF1") ?? numberIn(p, "SF") ?? numberIn(a, "SFO1");
   if (!nucleus || !zero) throw new ReadError("The settings of this spectrum are missing. Open the whole folder of the experiment, with its files acqus and procs.");
   const warnings: string[] = [];
 

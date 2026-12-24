@@ -15,8 +15,9 @@ import { exampleNmr } from "../src/example-nmr";
 import { exampleNmr2d, recordedPlane } from "../src/example-nmr2d";
 import { openFile, openFolders } from "../src/readers";
 import { nmrFolders } from "../src/readers/nmr";
+import { editedBy, sortOf } from "../src/readers/nmr2d";
 import { letters, loose } from "./make-nmr";
-import { brukerPlane, CARBON, GROUPS, hsqc, jcampPlane, jeolPlane, MHZ, varianPlane } from "./make-nmr2d";
+import { altered, brukerPlane, CARBON, GROUPS, hsqc, jcampPlane, jcampSignals, jeolPlane, MHZ, stopped, varianPlane } from "./make-nmr2d";
 
 const planeFrom = (fid: PlaneFid, about: Partial<Plane> = {}, how: Partial<PlaneHow> = {}): Plane => ({ sort: "HSQC", nuclei: ["1H", "13C"], mhz: [MHZ, CARBON], edited: true, fid, ...about, how: { ...startPlane({}), ...how } });
 const peaksIn = (p: Plane) => {
@@ -40,6 +41,23 @@ describe("from the signals to a map", () => {
     const [top] = peaksIn(planeFrom(hsqc()));
     expect(top.x).toBeCloseTo(1.14, 2);
     expect(Math.abs(top.y - 18.3)).toBeLessThan(0.15);
+  });
+
+  it("puts TPPI the right way up, by what the pulses do and not by its own simulator", () => {
+    // each row comes half a wait later, and its first pulse is a quarter of a turn on, which mixes what States records apart
+    const fine = hsqc({ mode: "states", rows: 256, width: [4000, 300 * CARBON] });
+    const { points } = fine;
+    const n = 128;
+    const [re, im] = [new Float32Array(n * points), new Float32Array(n * points)];
+    for (let r = 0; r < n; r++) {
+      const [c, s] = [[1, 0], [0, 1], [-1, 0], [0, -1]][r % 4];
+      for (let i = 0; i < points; i++) {
+        const [a, b] = [2 * r * points + i, (2 * r + 1) * points + i];
+        re[r * points + i] = c * fine.re[a] + s * fine.re[b];
+        im[r * points + i] = c * fine.im[a] + s * fine.im[b];
+      }
+    }
+    expect(listed(planeFrom({ ...fine, re, im, mode: "tppi", width: [4000, 150 * CARBON] }))).toBe(RIGHT);
   });
 
   it("finds the phases, also with few peaks and hardly any noise", () => {
@@ -86,7 +104,71 @@ describe("from the signals to a map", () => {
   });
 });
 
+describe("finished spectra of other programs", () => {
+  const made = (turn = 1) => {
+    const { sheet } = developPlane(planeFrom(hsqc()));
+    return turn < 0 ? { ...sheet, z: sheet.z.map((v) => -v) } : sheet;
+  };
+  const finished = (turn: number, how: Partial<PlaneHow> = {}): Plane => ({ ...planeFrom(hsqc()), fid: undefined, made: made(turn), how: { from: "file", moved: [0, 0], ...how } });
+
+  it("tells CH2 groups apart whichever way up somebody left the spectrum", () => {
+    for (const turn of [1, -1]) {
+      expect(listed(finished(turn))).toBe(RIGHT);
+      const rows = inOrder(pairsOf({ name: "A", plane: finished(turn) }), false);
+      expect(rows.map((r) => r.group)).toEqual(["CH, CH_{3}", "CH_{2}", "CH, CH_{3}"]);
+      expect(pairsReport({ name: "A", plane: finished(turn) }, rows).cautions.join()).toContain("Which sign is that of CH_{2} groups was judged");
+      // a person knows better
+      expect(listed(finished(turn, { flip: true }))).toBe(RIGHT.replace(/[+-](?= |$)/g, (c) => (c === "+" ? "-" : "+")));
+    }
+    // what isn't edited stays as it is in the file
+    expect(listed({ ...finished(-1), edited: undefined })).toBe(RIGHT.replace(/[+-](?= |$)/g, (c) => (c === "+" ? "-" : "+")));
+  });
+
+  it("doesn\u2019t take the two lines of a methyl group on a small magnet for the two hydrogens of a CH2 group", () => {
+    const small = 60;
+    const carbon = small * 0.25145;
+    const lines = [{ at: -3.5, share: 0.5 }, { at: 3.5, share: 0.5 }];
+    const spots = [{ x: { ppm: 1.88, lines }, y: { ppm: 17.9 }, high: -3 }, { x: { ppm: 1.28, lines }, y: { ppm: 14.3 }, high: -3 }, { x: { ppm: 4.18, lines }, y: { ppm: 60.1 }, high: 2 }];
+    const fid = recordedPlane(spots, { points: 1024, rows: 128, mhz: [small, carbon], width: [1200, 200 * carbon], centre: [5, 75], mode: "states", noise: 0.05, seed: 3 });
+    expect(listed(planeFrom(fid, { mhz: [small, carbon] }))).toBe("4.18/60- 1.88/18+ 1.28/14+");
+  });
+
+  it("doesn\u2019t list ripples that another program left as CH2 groups", () => {
+    const { sheet } = developPlane(planeFrom(hsqc({ noise: 0.02 })));
+    const z = sheet.z.slice();
+    // a tenth of the strongest peak, upside down, some rows further up in the same column
+    const [i, j] = [Math.round(((1.14 - sheet.x[0]) / (sheet.x[1] - sheet.x[0])) * (sheet.nx - 1)), Math.round(((22.5 - sheet.y[0]) / (sheet.y[1] - sheet.y[0])) * (sheet.ny - 1))];
+    for (let b = -6; b <= 6; b++) for (let a = -6; a <= 6; a++) z[(j + b) * sheet.nx + i + a] -= 0.09 * highest(sheet.z) * Math.exp(-(a * a + b * b) / 8);
+    const p: Plane = { ...finished(1), made: { ...sheet, z } };
+    expect(listed(p)).toBe(RIGHT);
+    // without knowing how far such ripples reach, it would be a group of its own
+    expect(listed({ ...p, made: { ...sheet, z: z.slice(), grain: undefined } }).split(" ")).toHaveLength(4);
+  });
+
+  it("shows nothing where the two sides of the diagonal point in opposite directions", () => {
+    const n = 32;
+    const z = new Float32Array(n * n);
+    [z[20 * n + 8], z[8 * n + 20], z[25 * n + 5], z[5 * n + 25]] = [5, -4, 5, 4];
+    const p: Plane = { sort: "NOESY", nuclei: ["1H", "1H"], mhz: [400, 400], made: { z, nx: n, ny: n, x: [0, 8], y: [0, 8] }, how: { from: "file", moved: [0, 0], even: true } };
+    const { sheet } = developPlane(p);
+    expect([sheet.z[20 * n + 8], sheet.z[8 * n + 20]]).toEqual([0, 0]);
+    expect(sheet.z[25 * n + 5]).toBeCloseTo(4, 5);
+  });
+});
+
 describe("cross peaks", () => {
+  it("finds the middle of peaks whose lines point up and down in turn", () => {
+    // in a COSY spectrum with phases, the lines of one coupling point in opposite directions
+    const anti = [{ at: -4, share: -0.5 }, { at: 4, share: 0.5 }];
+    const pairs = [[7.3, 2.7], [6.9, 1.2], [5.9, 3.2]];
+    const spots = pairs.flatMap(([a, b]) => [[a, b], [b, a]].map(([p, q]) => ({ x: { ppm: p, lines: anti }, y: { ppm: q, lines: anti }, high: 4, turn: 0.4 })));
+    const diagonal = pairs.flat().map((v) => ({ x: { ppm: v }, y: { ppm: v }, high: 1, turn: 0.4 + Math.PI / 2 }));
+    const fid = recordedPlane([...spots, ...diagonal], { points: 1024, rows: 512, mhz: [MHZ, MHZ], width: [4000, 4000], centre: [4.5, 4.5], mode: "states-tppi", noise: 0.15, seed: 12 });
+    const rows = pairsOf({ name: "A", plane: { sort: "COSY", nuclei: ["1H", "1H"], mhz: [MHZ, MHZ], fid, how: { from: "signal", moved: [0, 0], phase: [{ zero: -0.4 * (180 / Math.PI), first: 0 }, { zero: 0, first: 0 }] } } });
+    const found = pairs.map(([a, b]) => rows.find((r) => Math.abs(r.x - a) < 0.004 && Math.abs(r.y - b) < 0.004));
+    expect(found.every((r) => r?.both)).toBe(true);
+  });
+
   it("lists what belongs together in the example", () => {
     const text = (t: PlaneTrace) => pairsText(t, inOrder(pairsOf(t), t.plane.nuclei[0] === t.plane.nuclei[1]));
     expect(text(HSQC)).toBe("^{1}H,^{13}C HSQC (400 MHz, CDCl_{3}): \u03b4_{H}/\u03b4_{C} 7.86/131.6 (CH or CH_{3}), 6.63/113.8 (CH or CH_{3}), 7.26/77.2 (CH or CH_{3}), 4.31/60.3 (CH_{2}), 1.36/14.4 (CH or CH_{3}).");
@@ -283,6 +365,48 @@ describe("files of two-dimensional spectra", () => {
     expect(Math.abs(highest(got.traces[0].plane!.made!.z) - highest(sheet.z))).toBeLessThan(0.1);
   });
 
+  it("leaves out rows that were never recorded, and says so", async () => {
+    const [s] = await from({ a: stopped(brukerPlane(hsqc({ mode: "states" })), 80, 128) });
+    expect(s.plane!.fid!.re.length / s.plane!.fid!.points).toBe(80);
+    expect(s.warnings).toEqual(["The experiment was stopped after 80 of 128 increments."]);
+    expect(listed(s.plane!)).toBe(RIGHT);
+    await expect(from({ a: stopped(brukerPlane(hsqc()), 4, 128) })).rejects.toThrow("stopped before there was enough");
+  });
+
+  it("goes by the frequency of the lock where the settings of the processing are left over from another spectrum", async () => {
+    const files = { ...brukerPlane(hsqc()), "pdata/1/procs": letters(`##$SF= ${MHZ * (1 + 0.09e-6)}\n##END=\n`) };
+    isRight((await from({ a: files }))[0]);
+    // but those of a finished spectrum are its own
+    const { sheet } = developPlane(planeFrom(hsqc()));
+    const [s] = await from({ a: altered(brukerPlane(hsqc(), { made: sheet }), "pdata/1/procs", (q) => q.replace(/SF= [\d.]+/, `SF= ${MHZ * (1 + 0.09e-6)}`)) });
+    expect(s.plane!.mhz[0]).toBeCloseTo(MHZ * (1 + 0.09e-6), 8);
+  });
+
+  it("names experiments by their pulse programs, and refuses what isn\u2019t a map of shifts", async () => {
+    const known: Record<string, string> = { hsqcedetgpsisp23: "HSQC", hsqcdietgpsisp2: "HSQC-TOCSY", hsqcetgpml: "HSQC-TOCSY", HSQCTOXY: "HSQC-TOCSY", "hsqc_dec_club_pn": "HSQC", hmqcgpqf: "HMQC", hmbcgplpndqf: "HMBC", h2bcetgpl3pnd: "H2BC", noesygpphpp: "NOESY", dipsi2etgpsi: "TOCSY", mlevphpp: "TOCSY", cosygpppqf: "COSY", unheard: "2D" };
+    for (const [pulses, sort] of Object.entries(known)) expect(`${pulses} ${sortOf(pulses)}`).toBe(`${pulses} ${sort}`);
+    // a transfer along the chain gives peaks signs of its own
+    expect(editedBy("hsqcedetgpsisp2.3", ["1H", "13C"])).toBe(true);
+    expect(editedBy("hsqcdiedetgpsisp2", ["1H", "13C"])).toBe(false);
+    const fid = hsqc({ points: 64, rows: 16, mode: "size" });
+    const homo = { mhz: [MHZ, MHZ] as [number, number], nuclei: ["1H", "1H"] as [string, string] };
+    for (const [pulses, why] of [["jresqf", "J-resolved"], ["stddiffesgp.3", "saturation transfer"], ["cest_pseudo2d", "CEST"], ["zg2d", "series of simple spectra"]]) await expect(from({ a: brukerPlane(fid, { ...homo, pulses }) })).rejects.toThrow(why);
+    const [s] = await from({ a: brukerPlane(fid, { ...homo, pulses: "mine_v3" }) });
+    expect(s.warnings.join()).toContain("The pulse program mine_v3 isn\u2019t one that this program knows.");
+  });
+
+  it("opens signals in JCAMP-DX files with the right width, however their rows are counted", async () => {
+    const width = 150 * CARBON;
+    for (const [mode, scheme] of [["states", "States"], ["echo", "Echo-Antiecho"], ["tppi", "TPPI"]] as const) for (const each of mode === "tppi" ? [true] : [true, false]) for (const back of [false, true]) {
+      const fid = hsqc({ mode, points: 256, rows: 128 });
+      const got = await openFile(letters(jcampSignals(fid, { scheme, each, back })), "ester.dx");
+      if (!("traces" in got)) throw new Error("no traces");
+      const p = got.traces[0].plane!;
+      expect(Math.abs(p.fid!.width[1] / width - 1)).toBeLessThan(0.01);
+      expect(`${mode} ${each} ${back} ${listed(p)}`).toBe(`${mode} ${each} ${back} ${RIGHT}`);
+    }
+  });
+
   it("says why something can\u2019t be opened", async () => {
     const fid = hsqc({ points: 64, rows: 16 });
     const { ser, ...rest } = brukerPlane(fid);
@@ -327,6 +451,23 @@ describe("saving and writing about maps", () => {
     expect(readWork(JSON.stringify(odd)).traces[0].plane).toBeUndefined();
   });
 
+  it("turns signs round once where an older version needed that by hand", async () => {
+    const { sheet } = developPlane(planeFrom(hsqc()));
+    const s: Spectrum = { ...HSQC, plane: { ...planeFrom(hsqc()), fid: undefined, made: { ...sheet, z: sheet.z.map((v) => -v) }, how: { from: "file", flip: true, moved: [0, 0] } } };
+    const saved = await stored(s);
+    const older = saved.replace('"version": "0"', '"version": "0.17.0"');
+    expect(older).not.toBe(saved);
+    expect(listed((await unpackSpectrum(readWork(older).traces[0])).plane!)).toBe(RIGHT);
+    // and one that is upside down now was turned on purpose
+    expect(listed((await unpackSpectrum(readWork(saved).traces[0])).plane!)).not.toBe(RIGHT);
+  });
+
+  it("says so when a map in saved work can\u2019t be read at all", async () => {
+    const saved = JSON.parse(await stored(HSQC));
+    saved.traces[0].plane.mhz = "fast";
+    expect(readWork(JSON.stringify(saved)).traces[0].warnings.join()).toContain("only an outline of it is left");
+  });
+
   it("tells spectra of one name apart", () => {
     expect(namesApart([HSQC, HMBC, { ...HSQC, name: "Other" }])).toEqual([`${HSQC.name}, HSQC`, `${HSQC.name}, HMBC`, "Other"]);
     expect(keyNames([HSQC, HMBC])).toEqual(["HSQC", "HMBC"]);
@@ -343,6 +484,17 @@ describe("saving and writing about maps", () => {
     expect(text).toContain("^{1}H,^{13}C HSQC spectra were recorded at 400 MHz and 298 K on a Bruker [model] in");
     expect(text).toContain("with 4 scans for each of the 256 increments, the pulse program hsqcedetgpsisp2.3 and 1.5 s between scans.");
     expect(text).toContain("The recorded signals were multiplied by a squared cosine along both axes, filled up with zeros and Fourier transformed twice, and corrected for their phases.");
+    expect(text).toContain("Chemical shifts are given in ppm relative to [reference].");
+    // of a finished spectrum, the file says which program made it, and how much of it was recorded
+    const { sheet } = developPlane(HSQC.plane);
+    const done: Spectrum = { ...s, plane: { ...s.plane!, fid: undefined, made: sheet, how: { from: "file", moved: [0, 0] } }, recorded: { ...s.recorded, increments: 64, sampled: 25, software: "TopSpin 4.1.4" } };
+    const more = methods(shown, [trace(done), trace({ ...HYDROGEN, recorded: undefined, nmr: { ...HYDROGEN.nmr, how: { ...HYDROGEN.nmr.how, by: undefined } } })], [], "1").methods.join(" ");
+    expect(more).toContain("with 4 scans for each of the 64 increments, non-uniform sampling of 25% of all increments, the pulse program");
+    expect(more).toContain("The signals were processed with TopSpin 4.1.4.");
+    expect(more.match(/Chemical shifts are given/g)).toHaveLength(1);
+    const unsaid = methods(shown, [trace({ ...done, plane: { ...done.plane!, fid: undefined }, recorded: { scans: 2 } })], [], "1").methods.join(" ");
+    expect(unsaid).toContain("with 2 scans for each increment.");
+    expect(unsaid).toContain("processed with [software].");
   });
 });
 

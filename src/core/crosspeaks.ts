@@ -37,9 +37,9 @@ export function pairsOf(t: PlaneTrace, least?: number, most = 400): PairRow[] {
   const edited = tellsGroups(p);
   if (!sameNucleus(p)) {
     const top = Math.max(...peaks.map((q) => Math.abs(q.height)));
-    // the first shifts in the lists of a solvent belong to one group in all of them
+    // the lists don't say which hydrogens are on which carbon, but nothing else is likely where two of these shifts meet
     const known = (p.sort === "HSQC" || p.sort === "HMQC") && p.nuclei[0] === "1H" && p.nuclei[1] === "13C" && p.solvent ? SOLVENT[p.solvent] : undefined;
-    const ofSolvent = (q: { x: number; y: number }) => known !== undefined && known.C.length > 0 && Math.abs(q.x - known.H[0].at) < 1.5 * nearness("1H") && Math.abs(q.y - known.C[0].at) < 1.5 * nearness("13C");
+    const ofSolvent = (q: { x: number; y: number }) => known !== undefined && known.H.some((h) => Math.abs(q.x - h.at) < 1.5 * nearness("1H")) && known.C.some((c) => Math.abs(q.y - c.at) < 1.5 * nearness("13C"));
     return peaks.map((q) => ({ x: q.x, y: q.y, share: q.height / top, ...(edited && { group: q.height > 0 ? "CH, CH_{3}" as const : "CH_{2}" as const }), ...(ofSolvent(q) && { solvent: true }) }));
   }
   // what lies on the diagonal, and the lines of a multiplet beside it, say nothing about pairs
@@ -108,10 +108,12 @@ export function pairsReport(t: PlaneTrace, rows: PairRow[], named: (r: PairRow) 
     ],
     cautions: [
       ...(p.edited && signed(p) && !tellsGroups(p) ? ["All peaks have the same sign, so this edited spectrum doesn\u2019t tell CH_{2} groups from CH and CH_{3} groups."] : []),
-      ...(tellsGroups(p) && p.how.from === "signal" && p.fid && !p.how.flip ? ["Which sign is that of CH_{2} groups was judged from where such groups usually are. Check it with a peak that you know. You can turn the signs round under \u201cFrom signals to the map\u201d."] : []),
+      ...(tellsGroups(p) && !p.how.flip ? ["Which sign is that of CH_{2} groups was judged from where such groups usually are. Check it with a peak that you know. You can turn the signs round under \u201cFrom signals to the map\u201d."] : []),
       ...(lone ? [`${lone} ${lone > 1 ? "pairs were" : "pair was"} found on one side of the diagonal only, which can be noise.`] : []),
       ...(p.how.from === "signal" && p.fid && p.fid.mode === "size" && !same ? ["The experiment was recorded without a phase along the vertical axis, so shifts there are less certain."] : []),
       ...(p.sort === "HMBC" ? ["An HMBC spectrum can also show pairs over one bond, as two peaks about 120 to 170 Hz apart around the hydrogen shift."] : []),
+      ...(p.sort === "HSQC-TOCSY" || p.sort === "HMQC-TOCSY" ? ["Besides the hydrogens on a carbon, this spectrum shows those that are coupled to them, so a pair needn\u2019t be one CH group."] : []),
+      ...(p.sort === "H2BC" ? ["An H2BC spectrum shows pairs over two bonds, and only for carbons that carry a hydrogen themselves."] : []),
       ...(p.sort === "NOESY" || p.sort === "ROESY" ? ["Pairs can also come from exchange, and in short experiments from couplings. Compare their signs with that of the diagonal."] : []),
     ],
     sources: [],

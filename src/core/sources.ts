@@ -41,5 +41,6 @@ export const CITE = {
   bharti: { text: "S. K. Bharti and R. Roy, TrAC, Trends Anal. Chem., 2012, 35, 5\u201326", url: "https://doi.org/10.1016/j.trac.2012.02.007" },
   stejskal: { text: "E. O. Stejskal and J. E. Tanner, J. Chem. Phys., 1965, 42, 288\u2013292", url: "https://doi.org/10.1063/1.1695690" },
   sinnaeve: { text: "D. Sinnaeve, Concepts Magn. Reson., Part A, 2012, 40A, 39\u201365", url: "https://doi.org/10.1002/cmr.a.21223" },
+  kestin: { text: "J. Kestin, M. Sokolov and W. A. Wakeham, J. Phys. Chem. Ref. Data, 1978, 7, 941\u2013948", url: "https://doi.org/10.1063/1.555581" },
   evans: { text: "R. Evans, G. Dal Poggetto, M. Nilsson and G. A. Morris, Anal. Chem., 2018, 90, 3987\u20133994", url: "https://doi.org/10.1021/acs.analchem.7b05032" },
 } satisfies Record<string, Source>;

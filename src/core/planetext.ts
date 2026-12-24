@@ -1,7 +1,7 @@
 import type { Dosy } from "./dosy";
 import { list } from "./labels";
 import { nucleusText } from "./nmr";
-import type { Plane } from "./plane";
+import { onlySizes, type Plane } from "./plane";
 import { SOLVENT } from "./shifts";
 import { CITE } from "./sources";
 import type { Recorded, Spectrum } from "./types";
@@ -61,9 +61,12 @@ export function planeRecorded(traces: Known[], gap: string): Sentence[] {
     const scans = unique(r.flatMap((q) => q.scans ?? []));
     const pulses = either(r.map((q) => q.pulses));
     const wait = either(r.map((q) => q.wait));
-    const rows = mine.map((t) => t.plane?.fid && t.plane.fid.re.length / t.plane.fid.points).filter((v): v is number => v !== undefined);
+    const rows = mine.map((t) => t.recorded?.increments ?? (t.plane?.fid && t.plane.fid.re.length / t.plane.fid.points)).filter((v): v is number => v !== undefined);
+    const shares = unique(r.flatMap((q) => q.sampled ?? []));
+    const of = mine[0].dosy ? `of the ${unique(mine.map((t) => t.dosy!.gradients.length)).join(" or ")} gradient strengths` : rows.length === mine.length ? `of the ${unique(rows).join(" or ")} increments` : "increment";
     const settings = [
-      scans.length > 0 && `${scans.join(" or ")} scans for each of the ${mine[0].dosy ? `${unique(mine.map((t) => t.dosy!.gradients.length)).join(" or ")} gradient strengths` : rows.length === mine.length ? `${unique(rows).join(" or ")} increments` : "increments"}`,
+      scans.length > 0 && `${scans.join(" or ")} scan${scans.length === 1 && scans[0] === 1 ? "" : "s"} for each ${of}`,
+      shares.length > 0 && `non-uniform sampling of ${shares.join(" or ")}% of all increments`,
       pulses && `the pulse program ${pulses}`,
       wait && `${wait} between scans`,
     ].filter(Boolean) as string[];
@@ -72,16 +75,13 @@ export function planeRecorded(traces: Known[], gap: string): Sentence[] {
   });
 }
 
-const both = (moved: [number, number]) => moved[0] !== 0 || moved[1] !== 0;
-
-function planeSteps(p: Plane): string[] {
+function planeSteps(p: Plane, r: Recorded = {}): string[] {
   const { how, fid } = p;
   const own = how.from === "signal" && fid;
   const sizes = own && fid.mode === "size";
   return [
-    own ? `The recorded signals were multiplied by ${sizes ? "a squared sine along both axes" : p.sort === "HMBC" ? "a squared sine and, along the waits, by a squared cosine" : "a squared cosine along both axes"}, filled up with zeros and Fourier transformed twice${sizes ? ", and the size of the result is shown" : p.sort === "HMBC" ? ", corrected for the phase of the axis upwards, and the size along the other axis is shown" : ", and corrected for their phases"}.` : "",
+    own ? `The recorded signals were multiplied by ${sizes ? "a squared sine along both axes" : onlySizes(p.sort) ? "a squared sine and, along the waits, by a squared cosine" : "a squared cosine along both axes"}, filled up with zeros and Fourier transformed twice${sizes ? ", and the size of the result is shown" : onlySizes(p.sort) ? ", corrected for the phase of the axis upwards, and the size along the other axis is shown" : ", and corrected for their phases"}.` : r.simulated ? "" : `The signals were processed with ${r.software ?? "[software]"}.`,
     how.even ? "Only what the spectrum has on both sides of its diagonal is shown." : "",
-    how.by ? `Chemical shifts are given relative to ${how.by}.` : both(how.moved) ? "Chemical shifts are given relative to [reference]." : "",
   ].filter(Boolean);
 }
 
@@ -90,25 +90,36 @@ export function dosySteps(d: Dosy): Sentence[] {
   const { how } = d;
   const ms = (s: number) => `${Number((s * 1e3).toPrecision(4))} ms`;
   const kind = `${d.way === "single" ? "single" : "pairs of bipolar"} ${d.shape === "sine" ? "half-sine" : "rectangular"} pulses`;
+  const known = (k: "pulse" | "wait", gap: string) => (d.unknown?.includes(k) ? gap : ms(d[k]));
+  // a usual strength that stands in for one that the file doesn't say is no measurement
+  const strong = d.guessed && how.strength === undefined;
   const g = d.gradients.map((v) => Math.abs(v) * (how.strength ?? 1) * 100).sort((a, b) => a - b);
   return [
     { text: `The spectra were Fourier transformed${how.broaden > 0 ? ` with ${how.broaden} Hz of line broadening` : ""}, corrected for one common phase${how.flat ? " and freed of a smooth baseline" : ""}.` },
-    { text: `Diffusion coefficients D come from fits of I = I_{0} exp(\u2212D(\u03b3g\u03b4)^{2}\u0394\u2032) to the ${d.gradients.length} spectra, with gradients g from ${g[0].toFixed(1)} to ${g[g.length - 1].toFixed(1)} G/cm (mean over the pulse), \u03b4 = ${ms(d.pulse)} and \u0394 = ${ms(d.wait)}. \u0394\u2032 is \u0394 with the correction for ${kind}.`, cites: [CITE.stejskal, CITE.sinnaeve] },
+    { text: `Diffusion coefficients D come from fits of I = I_{0} exp(\u2212D(\u03b3g\u03b4)^{2}\u0394\u2032) to the ${d.gradients.length} spectra, with gradients g from ${strong ? "[weakest]" : g[0].toFixed(1)} to ${strong ? "[strongest]" : g[g.length - 1].toFixed(1)} G/cm (mean over the pulse), \u03b4 = ${known("pulse", "[pulse length]")} and \u0394 = ${known("wait", "[diffusion time]")}. \u0394\u2032 is \u0394 with the correction for ${kind}.`, cites: [CITE.stejskal, CITE.sinnaeve] },
     ...(how.scaledBy ? [{ text: `The gradients were calibrated with ${how.scaledBy}.` }] : []),
-    ...(how.by ? [{ text: `Chemical shifts are given relative to ${how.by}.` }] : []),
   ];
 }
+
+/** How the shifts were set. */
+const placed = (t: Known): string => {
+  const { by } = (t.plane ?? t.dosy!).how;
+  return by ? `Chemical shifts are given relative to ${by}.` : t.recorded?.simulated ? "" : "Chemical shifts are given in ppm relative to [reference].";
+};
 
 /** What was done to the recorded signals. */
 export function planeTreated(traces: Known[]): Sentence[] {
   const out: Sentence[] = [];
-  const said = traces.map((t) => (t.plane ? planeSteps(t.plane).map((text): Sentence => ({ text })) : dosySteps(t.dosy!)));
   const key = (s: Sentence[]) => s.map((q) => q.text).join(" ");
-  for (const text of unique(said.map(key)).filter(Boolean)) {
-    const own = traces.filter((_, i) => key(said[i]) === text);
-    const sentences = said.find((s) => key(s) === text)!;
-    const alone = own.length === traces.length;
-    out.push(...sentences.map((s, i) => (alone || i ? s : { ...s, text: `For ${list(unique(own.map(sortText)))} spectra, ${s.text.charAt(0).toLowerCase()}${s.text.slice(1)}` })));
-  }
+  const say = (said: Sentence[][]) => {
+    for (const text of unique(said.map(key)).filter(Boolean)) {
+      const own = traces.filter((_, i) => key(said[i]) === text);
+      const sentences = said.find((s) => key(s) === text)!;
+      const alone = own.length === traces.length;
+      out.push(...sentences.map((s, i) => (alone || i ? s : { ...s, text: `For ${list(unique(own.map(sortText)))} spectra, ${s.text.charAt(0).toLowerCase()}${s.text.slice(1)}` })));
+    }
+  };
+  say(traces.map((t) => (t.plane ? planeSteps(t.plane, t.recorded).map((text): Sentence => ({ text })) : dosySteps(t.dosy!))));
+  say(traces.map((t) => (placed(t) ? [{ text: placed(t) }] : [])));
   return out;
 }

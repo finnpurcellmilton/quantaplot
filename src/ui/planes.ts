@@ -2,7 +2,7 @@ import { developDosy, dosyMap, firstRow, type DosyMap, type Rows } from "../core
 import { list } from "../core/labels";
 import { nucleusText } from "../core/nmr";
 import { hasNmr, without, type NmrTrace } from "../core/nmrsignals";
-import { crossPeaks, developPlane, highest, levelAt, levelsFrom, lowest, sameNucleus, signed, skyline, tellsGroups, usualLevels, type Levels, type Sheet } from "../core/plane";
+import { crossPeaks, developPlane, highest, levelAt, levelsFrom, lowest, onlySizes, sameNucleus, signed, skyline, tellsGroups, usualLevels, type Levels, type Sheet } from "../core/plane";
 import type { Edge, PlaneLayer, PlaneSet, PlaneSpot } from "../core/planedraw";
 import { keyNames, planeCaption, sortText } from "../core/planetext";
 import { bestPlace, ceiling, dosyWindow, gridFrom, plainSpectrum, planeWindow, type Window2D } from "../core/planeview";
@@ -239,7 +239,7 @@ export function createPlanes(host: PlanesHost) {
       select.replaceChildren(...options.map(([v, text]) => el("option", { value: v, textContent: text })));
       select.value = now;
     }
-    document.getElementById("l-plane-down")!.hidden = !of.some((t) => t.plane && signed(t.plane) && t.plane.sort !== "HMBC");
+    document.getElementById("l-plane-down")!.hidden = !of.some((t) => t.plane && signed(t.plane) && !onlySizes(t.plane.sort));
     document.getElementById("l-plane-diagonal")!.hidden = !same(of);
   }
 

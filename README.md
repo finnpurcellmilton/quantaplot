@@ -116,7 +116,7 @@ Press "Open a folder" and choose the folder of your sample. All the experiments 
 
 ![A figure of four panels from simulated data: HSQC and HMBC spectra of ethyl 4-aminobenzoate over each other, with the proton and carbon spectra along the edges; its COSY spectrum; a DOSY map with a line for chloroform, the ester and a polymer; and the decays of three signals with their fits](docs/nmr2d.png)
 
-COSY, TOCSY, NOESY, ROESY, HSQC, HMQC and HMBC experiments open from the same folder as the rest of your sample.
+COSY, TOCSY, NOESY, ROESY, HSQC, HMQC, HMBC, H2BC and HSQC-TOCSY experiments open from the same folder as the rest of your sample.
 
 - **From signals to a map.** The phases are found for you along both axes, and sliders change them. You can also use the spectrum that the spectrometer's software made. One slider sets the lowest contour.
 - **Spectra along the edges.** The proton and carbon spectra that belong to the map are found among those you opened. If the map is a little off beside them, you are told, and one button lines it up.
@@ -214,9 +214,9 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | NMR patterns that are harder | 720 simulated signals of 14 patterns, with couplings down to 1.3 Hz in lines 1 to 1.6 Hz wide, some leaning to one side | 671 have the right pattern and couplings. The others mostly miss the smallest coupling |
 | NMR phase | 240 simulated signals, turned by any angle | All set right within 6° |
 | NMR spectra from the signal | TopSpin's spectra of the same 15 real signals, proton and carbon at 400 MHz | 190 of its 194 peaks (at least 5% of the tallest) are found, half of them within 0.02 Hz and 95% within 0.4 Hz. Of 69 areas, half agree within 2% and 56 within 8%. The others are weak signals beside strong or wide ones, where the baseline decides |
-| Peaks of 2D NMR spectra | 200 simulated spectra (HSQC, COSY and HMBC) with 1,834 peaks that don't overlap, with noise and at a random phase | All found, and none that weren't there. Shifts are within 0.02 ppm for hydrogen and 0.05 ppm for carbon. The sign of CH₂ groups is right in 117 of the 120 edited HSQC spectra |
+| Peaks of 2D NMR spectra | 200 simulated spectra (HSQC, COSY and HMBC) with 1,805 peaks that don't overlap, with noise and at a random phase | All found, and none that weren't there. Shifts are within 0.02 ppm for hydrogen and 0.05 ppm for carbon. The sign of CH₂ groups is right in 119 of the 120 edited HSQC spectra |
 | 2D NMR spectra from the signals | TopSpin's own spectra of cyclosporin (COSY, HSQC, HMBC) | 177 of its 180 peaks (at least 10% of the tallest) are found here too, all with the same sign. They are typically 0.001 ppm apart for hydrogen and less than 0.1 ppm for carbon |
-| Diffusion | 120 simulated mixtures of one to three molecules, whose coefficients differ by 40% or more | The right number of molecules in 118. All their coefficients are within 1%. Those of the 699 single signals are typically 0.2% out, and 2.6% at most |
+| Diffusion | 120 simulated mixtures of one to three molecules, whose coefficients differ by 40% or more | The right number of molecules in 119. All their coefficients are within 1%. Those of the 691 single signals are typically 0.2% out, and 2.6% at most |
 | The time in the equation of diffusion | The gradients added up in small steps, for single and bipolar pulses, rectangular and half-sine | All agree within 0.005% |
 | Diffraction peaks | 65 simulated patterns of 12 nm crystals, made with pymatgen, with noise | 195 of the 197 peaks that stand alone were found, half of them within 0.002° of the truth, and two that weren't there. Sizes are typically 1.4% out |
 | Which crystal it is | 260 such patterns, with crystals of 4, 12, 30 and 50 nm, the 30 nm ones all lying partly in one direction | The right crystal is in the first three in all 260, and first in 225. Where another comes first, their patterns are nearly the same |
@@ -259,7 +259,7 @@ Which spread is the right one is harder to say, because the three give similar c
 | Origin projects `.opj`, `.opju` | Quantaplot | 167 real projects, from Origin 7.5 to 2019, with 40,119 traces. 3,824 of these could be paired with the instrument's own file: 3,810 agree at every point, to 0.04% of the range, and in 14 the project itself holds other numbers. A project saved in both formats gives the same 253 traces |
 | Excel `.xlsx`, `.xlsm` | Quantaplot | 170 real `.xlsx` workbooks. The 862,387 cells agree with openpyxl. `.xlsm` is the same format, but no real one was tried |
 | Excel 97 to 2003 `.xls` | Quantaplot | 73 real workbooks. The 1,940,680 cells agree with xlrd |
-| CSV and text with columns of numbers, or cells pasted from a spreadsheet | Quantaplot | Automated tests |
+| CSV and text with columns of numbers, or cells pasted from a spreadsheet. A curve that runs back, such as a voltammogram, a hysteresis loop or an isotherm, keeps both its ways | Quantaplot | Automated tests |
 | Tables with names down the first column, for bar charts, from the same files | Quantaplot | Automated tests |
 | 3D scans of excitation and emission as text or CSV, from HORIBA (Aqualog, FluoroMax), Hitachi F-7000, Agilent Cary Eclipse and Shimadzu, or any table with the wavelengths across the top | Quantaplot | One real file of each opens, from the examples of the [eemR package](https://github.com/PMassicotte/eemR). Shimadzu's doesn't hold the excitation wavelengths, so you type the first and the step |
 | Gatan DigitalMicrograph `.dm3`, `.dm4` | Quantaplot | 172 real pictures. Every pixel and every scale agrees with RosettaSciIO |
@@ -268,7 +268,7 @@ Which spread is the right one is harder to say, because the three give similar c
 | MRC `.mrc`, EMSA `.msa` spectra | Quantaplot | Only tried with made-up ones |
 | PNG, JPEG, BMP, GIF, WebP | The browser | Automated tests. They have no scale, so draw along the printed bar |
 | Bruker NMR folders (`fid`, `1r`) | Quantaplot | 15 real experiments. The 442,368 points of TopSpin's spectra agree with a separate reader in Python |
-| Bruker 2D NMR and DOSY folders (`ser`, `2rr`) | Quantaplot | 10 real 2D experiments on three samples, and one real DOSY experiment, open. Where there are proton and carbon spectra of the same sample, the peaks match them, apart from two experiments whose scale is 0.09 ppm off |
+| Bruker 2D NMR and DOSY folders (`ser`, `2rr`) | Quantaplot | 10 real 2D experiments on three samples, and one real DOSY experiment, open. Where there are proton and carbon spectra of the same sample, the peaks match them |
 | Varian and Agilent NMR folders (`fid` with `procpar`) | Quantaplot | 2 real 1D and 3 real 2D experiments on one sample |
 | JEOL `.jdf` | Quantaplot | 5 real 1D files (proton, carbon, fluorine, phosphorus) and 3 real 2D files |
 | NMR as JCAMP-DX, `.dx` and `.jdx` | Quantaplot | 4 real 2D files. Those with one spectrum were only tried with made-up ones |
@@ -309,7 +309,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - A septet can look like a sextet, because its outer lines are 20 times lower than the middle one. Type the pattern that you know it is.
 - Signals that couple strongly, such as those of many aromatic rings, lean and have extra lines. No simple pattern fits these, and they are listed as m.
 - Carbon spectra are listed without areas, because those don't tell how many carbons there are.
-- Series of spectra that measure T1 or T2, 3D spectra, and DOSY from Varian and JEOL spectrometers don't open yet. 2D spectra recorded with only a part of the waits (NUS) open if TopSpin's finished spectrum is in the folder.
+- Series of spectra that measure T1 or T2, J-resolved and 3D spectra, and DOSY from Varian and JEOL spectrometers don't open yet. 2D spectra recorded with only a part of the waits (NUS) open if TopSpin's finished spectrum is in the folder.
 - Which sign is that of the CH₂ groups in an edited HSQC is judged from where such groups usually are. Check it with a peak that you know. One tick turns the signs round.
 - HMBC spectra are shown without signs. They can also hold pairs over one bond, as two peaks 120 to 170 Hz apart.
 - A diffusion coefficient is only as good as the calibration of the gradients and the temperature. Convection in the tube makes it too high.

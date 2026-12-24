@@ -1,6 +1,7 @@
-import { baseName, isPosition, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
+import { baseName, DRIVEN, isPosition, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
 import { isWavelength } from "../core/scan";
 import { conditionOf } from "../core/series";
+import { sweepsIn } from "../core/sweeps";
 import { isResult, namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
 import { readText } from "./text";
@@ -42,7 +43,7 @@ interface Table {
 }
 
 /** Every stretch of numbers in a column. Up to two empty cells don't end it. */
-function runsOf(grid: Grid, column: number, fewest: number): Run[] {
+function runsOf(grid: Grid, column: number, fewest: number, back: boolean): Run[] {
   const cells = grid.columns[column];
   const out: Run[] = [];
   for (let from = 0; from < cells.length; from++) {
@@ -55,7 +56,8 @@ function runsOf(grid: Grid, column: number, fewest: number): Run[] {
     }
     if (to - from >= fewest) {
       const values = cells.slice(from, to);
-      out.push({ column, from, to, rising: values.every(isNumber) && (strictlyMonotonic(values) || (fewest < FEWEST && repeated(values))) });
+      const loop = () => (back || DRIVEN.test(headsOver(grid, column, from)[0]?.text ?? "")) && sweepsIn(values as number[], values as number[]) !== null;
+      out.push({ column, from, to, rising: values.every(isNumber) && (strictlyMonotonic(values) || (fewest < FEWEST && repeated(values)) || loop()) });
     }
     from = to;
   }
@@ -86,9 +88,12 @@ function headsOver(grid: Grid, column: number, row: number): { row: number; text
   return out;
 }
 
-/** Find the tables in a sheet: each has a column of X, which only rises or only falls, and columns beside it. */
-function tablesIn(grid: Grid, fewest: number): Table[] {
-  const runs = grid.columns.flatMap((_, c) => runsOf(grid, c, fewest));
+/**
+ * Find the tables in a sheet: each has a column of X, which only rises or only falls, and columns beside it. The potential
+ * of a voltammogram runs back, and is known by its title. With `back` any column that runs back will do.
+ */
+function tablesIn(grid: Grid, fewest: number, back = false): Table[] {
+  const runs = grid.columns.flatMap((_, c) => runsOf(grid, c, fewest, back));
   const head = (c: number, row: number) => headsOver(grid, c, row)[0]?.text ?? "";
   const tables: Table[] = [];
   const near = (a: number, b: number) => Math.abs(a - b) <= 2;
@@ -159,6 +164,8 @@ export function barsIn(grid: Grid, source: string): OfferSet[] {
 export function offersIn(grids: Grid[], source: string): OfferSet[] {
   const usual = grids.flatMap((g) => offersOf(g, source, FEWEST));
   if (usual.length) return usual;
+  const loops = grids.flatMap((g) => offersOf(g, source, FEWEST, true));
+  if (loops.length) return loops;
   const [bars, short] = [grids.flatMap((g) => barsIn(g, source)), grids.flatMap((g) => offersOf(g, source, FEWEST_OF_ALL))];
   if (!bars.length) return short;
   // beside the names there can be an amount to plot against, and then only the user knows what is wanted
@@ -169,12 +176,12 @@ export function offersIn(grids: Grid[], source: string): OfferSet[] {
   return against ? [...bars, ...short] : bars;
 }
 
-function offersOf(grid: Grid, source: string, fewest: number): OfferSet[] {
+function offersOf(grid: Grid, source: string, fewest: number, back = false): OfferSet[] {
   const special = asExport(grid, source);
   if (special) return special;
   const sets: OfferSet[] = [];
   const offers: Offer[] = [];
-  for (const t of tablesIn(grid, fewest).map((t) => (cornered(grid, t) ? { ...t, from: t.from + 1 } : t))) {
+  for (const t of tablesIn(grid, fewest, back).map((t) => (cornered(grid, t) ? { ...t, from: t.from + 1 } : t))) {
     const xs = Array.from(grid.columns[t.x].slice(t.from, t.to), (v) => (isNumber(v) ? v : NaN));
     const xHead = headsOver(grid, t.x, t.from).map((h) => h.text);
     for (const c of t.columns) {

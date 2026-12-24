@@ -1,3 +1,4 @@
+import type { Sweep } from "./sweeps";
 import type { Cell, GivenError } from "./bars";
 import type { Dosy } from "./dosy";
 import type { Nmr } from "./nmr";
@@ -54,6 +55,10 @@ export interface Spectrum {
   fixed?: number;
   /** The scan that this is a part of, where a file holds a spectrum for each of many wavelengths. All of its spectra share this name. */
   scan?: string;
+  /** The curve that this is one way of, such as a voltammogram. All of its ways share this name. */
+  loop?: string;
+  /** What a reader found out about a curve that runs back. It becomes a trace for each way when it goes on the figure. */
+  sweeps?: Sweep[];
   /** Secondary channels (detector voltage, baselines) start hidden. */
   hidden?: boolean;
   /** How it was recorded, as far as the file says. */
@@ -75,6 +80,11 @@ export interface Recorded {
   response?: string;
   /** How many scans an infrared or NMR spectrum is the average of. */
   scans?: number;
+  /** Rows of a two-dimensional NMR spectrum, and which share of all that belong to its width was recorded, in %. */
+  increments?: number;
+  sampled?: number;
+  /** The program that made a finished spectrum, as in "TopSpin 4.1.4". */
+  software?: string;
   /** The program of pulses behind an NMR spectrum, as in "zg30". */
   pulses?: string;
   /** The time between a scan and the pulse of the next one, besides that of recording, as in "1 s". */

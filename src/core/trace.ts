@@ -1,3 +1,4 @@
+import type { BarFill } from "./bars";
 import type { Member, Prep } from "./prepare";
 import type { LineName } from "./palette";
 import type { Points } from "./process";
@@ -13,6 +14,8 @@ export interface TraceStyle {
   hollow?: boolean;
   /** The area under it is tinted. */
   shade?: boolean;
+  /** How its bars are filled. */
+  fill?: BarFill;
 }
 
 export interface Trace extends Spectrum {

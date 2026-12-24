@@ -1,6 +1,6 @@
 # Quantaplot
 
-Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Follow a series of samples to a calibration line, a rate or a binding constant, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
+Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Follow a series of samples to a calibration line, a rate or a binding constant, compare samples in a bar chart, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
 
 **[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer.
 
@@ -18,9 +18,10 @@ Plot absorption, emission, infrared (FTIR), CD, X-ray diffraction, EDX and decay
 - **Puts several plots in one figure.** Finish a plot, press "+ Add a panel" and make the next one beside it. Each panel keeps its own traces, axes, measurements and structures. The frames line up, the panels are lettered, and the caption and methods cover them all.
 - **Puts micrographs in figures.** TEM, STEM and SEM pictures open with the scale that is in the file, and get a scale bar. For a PNG or a scan, draw along the bar that is printed on it. Change the brightness and contrast, zoom to a part, and put pictures, histograms and spectra side by side as panels.
 - **Plots points and error bars.** Tables of a few points are drawn as points, and repeats as their mean with the standard deviation. "Draw as" makes any trace a line, points or both.
+- **Draws bar charts.** Paste a table of samples and values, or type one. Repeats become a mean with its error bar. [More below](#bar-charts).
 - **Draws maps and 3D plots.** A scan of excitation and emission becomes a contour map, a surface, or a row of lines in 3D, which you turn with the mouse. So does any series of spectra, over time or temperature for example. [More below](#maps-and-3d-plots).
 - **Lets you finish the figure here.** Two vertical axes, a second scale along the top, a break in the axis, insets, arrows and text, and a line style for each trace. Every step can be undone. [More below](#finishing-a-figure).
-- **Saves at the printed size.** Choose the column width of your journal and the text comes out at the point size you set. PNG and TIFF files carry their resolution, so Word places them at the right size. SVG and CSV are there too.
+- **Saves at the printed size.** Choose the column width of your journal and the text comes out at the point size you set. PNG and TIFF files carry their resolution, so Word places them at the right size. SVG, PDF and CSV are there too.
 - **Saves your work.** One file holds the figure with its traces, settings, measurements, structures and text. Open it later and go on where you stopped, or give it to somebody else.
 - **Puts chemical structures on the figure.** Open a ChemDraw or `.mol` file, paste SMILES, draw the molecule, or start from a common dye or ligand. It goes where it covers no data, and you can drag it somewhere else. Bonds and letters keep the ACS proportions that ChemDraw uses.
 - **Writes the caption and methods for Word.** One button copies the figure, a numbered caption, your results, the methods and their references. Another saves them as a Word file. The text repeats what your files and settings say, such as the instrument and its scan speed. What they don't say, such as the solvent, is left as a yellow gap for you to fill in.
@@ -50,7 +51,7 @@ This page works without a spectrum. Type an equation as you would in an e-mail, 
 - **Balances equations.** It says which atoms or charges are off, and finds the numbers if there is one answer. Drawn structures count too, by their formulas. Molar masses are listed below.
 - **Draws structures.** Bonds, wedges, rings and chains with the mouse, and letters over an atom to change it, as in ChemDraw. Groups such as CO2H, OMe or Boc count in the formula. An atom with too many bonds is circled in red. You can also start from a ChemDraw or `.mol` file, SMILES, or a list of 53 common dyes, ligands, solvents and reagents.
 - **Copies to Word.** Equations become Word's own, so you can change them there. Schemes and structures become drawings at their printed size, which stay sharp. Word can number them. After moving one, select everything and press F9 to renumber. "Save all as a Word file" gives you everything at once.
-- **Goes elsewhere too.** PNG and SVG pictures, LaTeX (mhchem), plain text for e-mails, `.mol` files and SMILES.
+- **Goes elsewhere too.** PNG, SVG and PDF, LaTeX (mhchem), plain text for e-mails, `.mol` files and SMILES.
 - **Can be changed later.** Open a picture or Word file that was saved here, and its equations and structures are back. This works even after Word has saved the file again.
 
 ![The same scheme and four equations in Word, numbered (1) to (5)](docs/equations-word.png)
@@ -63,13 +64,26 @@ This page works without a spectrum. Type an equation as you would in an e-mail, 
 
 - **Two vertical axes.** When traces measure different things, press "Give them an axis each". The axes take the colours of their traces. "Look", beside each trace, moves it from one axis to the other.
 - **The axes your way.** Type where each axis starts and ends, or hold Shift and drag a box to zoom in. Put a second scale along the top: eV over nm, μm over cm⁻¹, or the spacing d over 2θ. Leave out a part of the axis where nothing happens, which suits infrared spectra. Set the step between the numbers, and choose the frame and grid lines.
-- **Notes.** Add text, arrows, shaded parts, and upright or level lines. Drag them into place, or type exactly where they stand. They stay with the data when you zoom or change from nm to eV. There are buttons for Greek letters and other symbols.
+- **Notes.** Add text, arrows, boxes, circles, shaded parts, and upright or level lines. Drag them into place, or type exactly where they stand. They stay with the data when you zoom or change from nm to eV. Micrographs take text, arrows, boxes and circles too, in white with a dark rim. There are buttons for Greek letters and other symbols.
 - **Insets.** "+ Add an inset" puts a small copy of the plot inside it. Zoom that in on a part, or show something else in it: another spectrum, a Tauc plot, a table of points or a micrograph. Drag it where you want it, or let it go where it hides least.
 - **The look of each trace.** Dashed or dotted lines, their width, the shape of the points, hollow points, a tinted area, and the order. Five sets of colours cover separate samples, a series, a temperature, and print in black and grey.
 - **The same look every time.** Keep the look of a figure under a name, and use it for the next one. You can also take it from a saved work file, for example from somebody else in the group.
+- **Where a close-up is from.** When one panel or inset shows a part of a micrograph that another panel shows whole, a dashed box marks the place, with the letter of the panel.
 - **Undo.** Ctrl+Z and Ctrl+Y go back and forth through the last 60 steps.
 
 The caption for Word knows about all this. It says which axis is for what, what was left out and what the inset shows.
+
+## Bar charts
+
+![A figure of four panels from made-up data: quantum yields in four solvents as bars with error bars and each measurement as a small circle; the composition of dots as stacked bars; a micrograph with one dot circled and a dashed box; and the part in that box, larger, with an arrow](docs/bars.png)
+
+- **From a table with names.** Copy cells in Excel and paste them onto the page, open a CSV file or workbook, or press "make a bar chart" and type. The table stays under the figure, where you can change the numbers, add rows and series, or swap rows and columns.
+- **Repeats and errors.** Repeats can be in columns ("Run 1", "Run 2"), in rows with the same name, or in one cell as `52; 55; 49`. The bar is their mean. Type `52 ± 3`, or have a column "SD", if you have only the mean.
+- **Error bars you choose.** Standard deviation, standard error or 95% confidence interval. The caption says which, and of how many measurements.
+- **Each measurement can be shown** as a small circle on its bar, which journals ask for more and more.
+- **Five ways to draw them.** Side by side, stacked, stacked to 100%, as points, or as points and lines. Bars can be filled, tinted, outlined or striped, in the order of the table or of their height, with the values written on them.
+- **Two axes** when the table holds two different things, such as a quantum yield and a lifetime.
+- **From the tools here.** The tables of dot sizes, lifetimes and fitted bands have a button "Make a bar chart".
 
 ## Maps and 3D plots
 
@@ -203,6 +217,7 @@ Which spread is the right one is harder to say, because the three give similar c
 | Excel `.xlsx`, `.xlsm` | Quantaplot | 170 real `.xlsx` workbooks. The 862,387 cells agree with openpyxl. `.xlsm` is the same format, but no real one was tried |
 | Excel 97 to 2003 `.xls` | Quantaplot | 73 real workbooks. The 1,940,680 cells agree with xlrd |
 | CSV and text with columns of numbers, or cells pasted from a spreadsheet | Quantaplot | Automated tests |
+| Tables with names down the first column, for bar charts, from the same files | Quantaplot | Automated tests |
 | 3D scans of excitation and emission as text or CSV, from HORIBA (Aqualog, FluoroMax), Hitachi F-7000, Agilent Cary Eclipse and Shimadzu, or any table with the wavelengths across the top | Quantaplot | One real file of each opens, from the examples of the [eemR package](https://github.com/PMassicotte/eemR). Shimadzu's doesn't hold the excitation wavelengths, so you type the first and the step |
 | Gatan DigitalMicrograph `.dm3`, `.dm4` | Quantaplot | 172 real pictures. Every pixel and every scale agrees with RosettaSciIO |
 | TIA (FEI) `.ser`, with the settings from the `.emi` beside it | Quantaplot | 27 real pictures agree with RosettaSciIO in the same way. 13 files of EDX spectra open |
@@ -266,6 +281,10 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - Between two spectra of a map, heights are straight lines. A maximum in the excitation is only as good as the steps you measured in.
 - A dark sample absorbs its own light, which moves and lowers the maxima of a map. Quantaplot doesn't correct for this, so dilute until the absorbance is below about 0.1.
 - A surface in 3D hides what is behind it, and heights are hard to read off. Use the map for reading, and 3D for the impression.
+- Bars start at zero, because their length is what people compare. If you cut the axis, a note says so. Points don't have this problem.
+- Error bars mean different things, and a standard error is always shorter than a standard deviation. Say which one you show. With two or three measurements, a 95% confidence interval is very long, and that is honest.
+- In a table of names, a comma between digits is a decimal comma, unless every one of them could mark thousands.
+- "PDF" opens the print window of your browser. Choose "Save as PDF" there. The page has the size of the figure, and its text stays text. Safari may put it on a larger page.
 - With two vertical axes, only the heights on the same axis can be compared. Where two curves cross then depends on the scales and means nothing.
 - The column widths in the "Size" menu are those that the publishers asked for in December 2026, as far as I could find them. Journals differ, so check the guide of yours.
 - A note keeps its height on the paper when you scale the traces in another way. Check the arrows after normalising.

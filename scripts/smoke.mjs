@@ -1722,8 +1722,295 @@ async function styling() {
   await page.screenshot({ path: join(pictures, "phone-styling.png"), fullPage: true });
 }
 
+/** Notes on pictures, boxes and circles, and the part of a picture that another panel shows. */
+async function marking() {
+  const page = await open();
+  const settled = (ms = 150) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const figure = () => page.locator("#figure svg").innerHTML();
+  const words = async () => (await figure()).replace(/<title>.*?<\/title>/, "").replace(/<tspan[^>]*>|<\/tspan>/g, "");
+  const caption = async () => (await page.locator("#writeup .text").first().innerText()).replace(/\s+/g, " ");
+  const kind = (k) => page.locator("#note-kinds button", { hasText: k }).click();
+  const top = () => page.evaluate(() => scrollTo(0, 0));
+  const list = rows(6, 6, 80, (i) => 30 + (i % 4));
+  const m = balls(480, 480, list);
+  await page.setInputFiles("#file", { name: "grid.dm3", mimeType: "", buffer: Buffer.from(dm(dmPicture(480, 480, [...m.data], 0.25, "nm", { Voltage: 200000 }))) });
+  await page.waitForSelector("#pictures li");
+  await page.evaluate(() => (document.querySelector("#writeup").open = true));
+  check("a picture takes text, arrows, boxes and circles", (await page.locator("#note-kinds button:visible").allInnerTexts()).join() === "Text,Arrow,Box,Circle");
+  await kind("Circle");
+  check("a circle without a name is explained in the caption", (await caption()).includes("The circle marks [what it marks]."), await caption());
+  await page.keyboard.type("twin");
+  await kind("Arrow");
+  await kind("Text");
+  await page.keyboard.type("ZnS shell");
+  await settled();
+  const twice = () => page.evaluate(() => [...document.querySelectorAll("[id]")].map((e) => e.id).filter((id, i, all) => all.indexOf(id) !== i));
+  check("no two things on the page have the same id", (await twice()).length === 0, (await twice()).join());
+  check("they are bright with a dark rim", (await words()).includes(">twin<") && (await figure()).includes('fill="#ffffff"') && (await words()).includes("ZnS shell") && (await caption()).includes("The arrow marks [what it marks]."));
+  await top();
+  // the circle by its lower right corner
+  const drag = async (selector, dx, dy) => {
+    const b = await page.locator(selector).first().boundingBox();
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2 + dx / 2, b.y + b.height / 2 + dy / 2);
+    await page.mouse.move(b.x + b.width / 2 + dx, b.y + b.height / 2 + dy);
+    await page.mouse.up();
+    await settled();
+  };
+  const ellipse = async () => /M[-\d.]+ [-\d.]+a([\d.]+) ([\d.]+)/.exec(await figure())?.slice(1).map(Number);
+  const was = await ellipse();
+  await drag('.grip[aria-label*="twin"][aria-label*="a corner"] >> nth=1', 60, 20);
+  const now = await ellipse();
+  check("a circle is stretched by its corners", now[0] > was[0] + 5 && now[1] > was[1] + 1 && now[0] - was[0] > now[1] - was[1], `${was} to ${now}`);
+  await page.screenshot({ path: join(pictures, "marks.png"), fullPage: true });
+
+  // notes stay on what they mark when the picture is moved
+  const place = async (t) => {
+    const b = await page.locator(`.grip.words[aria-label*="${t}"]`).boundingBox();
+    const p = await page.locator("#paper").boundingBox();
+    return [(b.x + b.width / 2 - p.x) / p.width, (b.y + b.height / 2 - p.y) / p.height];
+  };
+  const first = await place("ZnS");
+  await page.locator("#styling .segments button", { hasText: "+" }).click();
+  await settled();
+  const nearer = await place("ZnS");
+  check("notes stay on their place when the picture is zoomed", Math.abs((nearer[0] - 0.5) / 1.5 - (first[0] - 0.5)) < 0.01 && Math.abs((nearer[1] - 0.5) / 1.5 - (first[1] - 0.5)) < 0.01, `${first} to ${nearer}`);
+  await page.locator("#styling .segments button", { hasText: "+" }).click();
+  await page.locator("#styling .segments button", { hasText: "+" }).click();
+  await settled();
+  check("and go out of view with it", !(await words()).includes("ZnS shell"));
+  await page.locator("#styling .segments button", { hasText: "All" }).click();
+
+  // an inset that shows a part of the same picture
+  await page.click("#add-inset");
+  await settled(300);
+  check("a new inset has no notes", (await page.locator("#note-list li").count()) === 0);
+  for (let i = 0; i < 3; i++) await page.locator("#styling .segments button", { hasText: "+" }).click();
+  await settled();
+  check("and offers to mark its place", await page.getByText("Mark this part in the other panel").isVisible());
+  await page.locator("#panels .segments button", { hasText: "Whole figure" }).click();
+  await settled(300);
+  check("the part that an inset shows is marked on the picture", /stroke="#ffffff"[^>]*stroke-dasharray/.test(await figure()) && (await caption()).includes("The dashed box marks this part."), await caption());
+  await page.screenshot({ path: join(pictures, "marked-part.png"), fullPage: true });
+  await page.locator("#panel-list input[type=checkbox]").first().uncheck();
+  await settled(300);
+  check("so is that of a panel beside it, with its letter", (await caption()).includes("The dashed box in (a) marks this part.") && ((await words()).match(/>b</g) ?? []).length === 3, await caption());
+  await page.screenshot({ path: join(pictures, "marked-panel.png"), fullPage: true });
+  await page.locator("#panels .segments button", { hasText: "b" }).last().click();
+  await page.getByText("Mark this part in the other panel").click();
+  await page.locator("#panels .segments button", { hasText: "Whole figure" }).click();
+  await settled(300);
+  check("unless it shouldn't be", !(await caption()).includes("dashed box"));
+
+  // saved and opened again
+  const [file] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
+  const saved = readFileSync(await file.path());
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "work.quanta", mimeType: "", buffer: saved });
+  await page.waitForFunction(() => document.querySelector("#figure")?.innerHTML.includes("twin"));
+  check("notes on pictures are in saved work", (await words()).includes("ZnS shell") && !(await caption()).includes("dashed box"));
+
+  // the same on a plot
+  await page.click("#clear");
+  await page.click("#example");
+  await page.waitForSelector("#figure svg");
+  await kind("Box");
+  await page.keyboard.type("first transition");
+  await settled();
+  check("a plot takes boxes too", (await words()).includes("first transition") && (await page.locator('.grip[aria-label*="a corner"]').count()) === 4 && (await page.locator("#note-kinds button:visible").count()) === 7);
+  await page.screenshot({ path: join(pictures, "box.png"), fullPage: true });
+}
+
+/** Bar charts from tables that were typed, pasted or made by a tool. */
+async function bars() {
+  const page = await open();
+  const settled = (ms = 150) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const figure = () => page.locator("#figure svg").innerHTML();
+  const caption = async () => (await page.locator("#writeup .text").first().innerText()).replace(/\s+/g, " ");
+  const names = () => page.locator("#list .name").evaluateAll((l) => l.map((i) => i.value));
+  const cells = () => page.locator("table.cells tr").evaluateAll((l) => l.map((r) => [...r.querySelectorAll("input")].map((i) => i.value).join("|")).join(" / "));
+  const at = () => page.evaluate(() => document.activeElement.dataset.at);
+  const count = async () => ((await figure()).match(/<path class="bars" d="([^"]+)"/g) ?? []).join("").split("M").length - 1;
+  const paste = async (text, into) => {
+    await page.evaluate(([t, box]) => {
+      const d = new DataTransfer();
+      d.setData("text/plain", t);
+      (box ? document.querySelector(`[data-at="${box}"]`) : document.body).dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true, cancelable: true }));
+    }, [text, into]);
+    await settled(300);
+  };
+
+  // typed from nothing
+  await page.click("#to-bars");
+  await page.keyboard.type("Hexane\nToluene\nTHF");
+  check("typing goes down the names", (await at()) === "2 -1" && (await cells()) === "|Series 1 / Hexane| / Toluene| / THF|", `${await at()} ${await cells()}`);
+  await page.locator('[data-at="0 0"]').click();
+  await page.keyboard.type("52; 55; 49\n61\nabc");
+  await settled();
+  check("repeats and values become bars", (await count()) === 2 && (await figure()).includes(">Toluene<") && (await figure()).includes('class="dots"'), String(await count()));
+  check("what is no number is pointed out", (await page.locator('[aria-invalid="true"]').count()) === 1);
+  await page.keyboard.press("Control+a");
+  await page.keyboard.type("33");
+  await page.keyboard.press("Tab");
+  await page.locator('[data-at="-1 -1"]').fill("Solvent");
+  await page.getByPlaceholder("such as Quantum yield (%)").fill("Quantum yield (%)");
+  await page.locator("#cells button", { hasText: "+ Series" }).click();
+  await settled();
+  check("a button works while a name is being typed", (await at()) === "-1 1" && (await names()).length === 2, `${await at()} ${await names()}`);
+  await page.keyboard.type("Second");
+  await paste("20\t21\n30\t31\n40\t41\n50\t51", "0 1");
+  check("a block of cells makes the table larger", (await cells()) === "Solvent|Series 1|Second|Series 3 / Hexane|52; 55; 49|20|21 / Toluene|61|30|31 / THF|33|40|41 / Sample 4||50|51", await cells());
+  await page.evaluate(() => (document.querySelector("#writeup").open = true));
+  await settled(500); // each step that can be undone takes a moment
+  await page.locator('#cells [aria-label="Remove Series 3"]').click();
+  await page.locator('#cells [aria-label="Remove Sample 4"]').click();
+  await settled();
+  check("the caption says what the bars are", (await caption()).startsWith("Quantum yield for each solvent. The bars are means of one to three measurements, and the error bars show the standard deviation."), await caption());
+  await settled(500);
+  await page.click("#undo");
+  await settled();
+  check("a row comes back", (await cells()).includes("Sample 4"), await cells());
+  await page.click("#redo");
+  await page.locator("#cells button", { hasText: "Swap" }).click();
+  await settled();
+  check("rows and columns change places", (await cells()) === "|Hexane|Toluene|THF / Series 1|52; 55; 49|61|33 / Second|20|30|40", await cells());
+  await page.locator("#cells button", { hasText: "Swap" }).click();
+  check("and back", (await cells()).startsWith("Solvent|Series 1|Second / Hexane"), await cells());
+  await page.screenshot({ path: join(pictures, "bars-typed.png"), fullPage: true });
+
+  // the ways of drawing them
+  const height = () => page.locator("#y1").getAttribute("placeholder").then(Number);
+  await page.selectOption("#bars-as", "stack");
+  await settled();
+  check("stacked bars reach the sum", (await height()) > 91, String(await height()));
+  await page.selectOption("#bars-as", "share");
+  await settled();
+  check("or all 100%", (await figure()).includes(">Share (%)<") && (await caption()).includes("Each bar is scaled to 100%."), await caption());
+  await page.selectOption("#bars-as", "line");
+  await settled();
+  check("points take the place of bars", (await count()) === 0 && (await caption()).includes("The points are means"));
+  await page.selectOption("#bars-as", "group");
+  await page.fill("#y0", "10");
+  await page.keyboard.press("Tab");
+  check("bars that don't start at zero come with a warning", (await page.locator("#note").innerText()).includes("start at zero"), await page.locator("#note").innerText());
+  await page.fill("#y0", "");
+  await page.keyboard.press("Tab");
+  await page.check("#bars-values");
+  await page.locator("#list [data-look]").first().click();
+  await page.locator(".look select").first().selectOption("stripes");
+  await settled();
+  check("bars can be striped and have their values on them", (await figure()).includes("<pattern") && (await figure()).includes(">52<"));
+  const box = await page.locator("#paper").boundingBox();
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.mouse.move(box.x + box.width * 0.55, box.y + box.height * 0.5);
+  check("the pointer reads a name", (await page.locator("#tip").innerText()).replace(/\s+/g, " ") === "Toluene Series 1 61 Second 30", await page.locator("#tip").innerText());
+
+  // saved, and opened again
+  const save = async (button) => {
+    const [file] = await Promise.all([page.waitForEvent("download"), page.click(button)]);
+    return readFileSync(await file.path());
+  };
+  const [csv, work, before] = [await save("#csv"), await save("#work"), await cells()];
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "work.quanta", mimeType: "", buffer: work });
+  await page.waitForSelector("table.cells");
+  check("saved work brings the table and its look back", (await cells()) === before && (await figure()).includes("<pattern"), await cells());
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "chart.csv", mimeType: "", buffer: csv });
+  await page.waitForSelector("table.cells");
+  check("so do the numbers from the CSV file", (await cells()) === before, `${await cells()} and not ${before}`);
+
+  // two things that were measured on the same samples
+  await page.click("#clear");
+  await paste("Sample\tQuantum yield (%)\tSD\tLifetime (ns)\tSD\nCore\t12\t2\t24\t3\nCore/shell\t61\t3\t210\t12\nGiant shell\t83\t2\t260\t9");
+  await page.waitForSelector("#choose[open]");
+  await page.locator("#choose .head input").check();
+  check("a table of different things is asked about, with bars to look at", (await page.locator("#choose .preview rect").count()) === 6 && (await page.locator("#choose button[type=submit]").innerText()) === "Plot 2 series");
+  await page.click("#choose button[type=submit]");
+  await page.waitForSelector("table.cells");
+  await page.click("#two-axes");
+  await settled();
+  check("a yield and a lifetime get an axis each", (await figure()).includes(">Lifetime (ns)<") && (await caption()).includes("Quantum yield and lifetime for each sample.") && (await caption()).includes("The axis on the right is for the lifetime."), await caption());
+  await page.screenshot({ path: join(pictures, "bars-axes.png"), fullPage: true });
+
+  // beside a spectrum, and from the table of a tool
+  await page.click("#add-panel");
+  const nm = Array.from({ length: 301 }, (_, i) => 400 + i);
+  const dots = (at) => nm.map((x) => (0.4 * Math.exp(-(((x - at) / 14) ** 2)) + 0.9 / (1 + Math.exp((x - at + 60) / 18))).toFixed(5));
+  const [p, q, r] = [530, 560, 590].map(dots);
+  await page.setInputFiles("#file", { name: "dots.csv", mimeType: "", buffer: Buffer.from(["Wavelength (nm),CdSe one,CdSe two,CdSe three", ...nm.map((x, i) => [x, p[i], q[i], r[i]].join(","))].join("\n")) });
+  await settled(400);
+  for (const s of await page.locator("#list li:visible select").all()) await s.selectOption("absorption");
+  await page.locator("#panels .segments button", { hasText: "Whole figure" }).click();
+  await settled(300);
+  check("a chart and spectra stand side by side", (await page.locator("table.cells").count()) === 0 && (await figure()).includes("Wavelength") && (await figure()).includes("Giant shell"));
+  await page.screenshot({ path: join(pictures, "bars-beside.png"), fullPage: true });
+  await page.locator("#panels .segments button", { hasText: "b" }).last().click();
+  await page.click('#tools button:text-is("Dot size")');
+  await page.waitForSelector("#sizes");
+  await page.locator("#measure button", { hasText: "Make a bar chart" }).click();
+  await page.waitForSelector("#choose[open]");
+  await page.locator("#choose li input").first().uncheck();
+  await page.locator("#choose li input").nth(1).check();
+  await page.click("#choose button[type=submit]");
+  await page.waitForSelector("table.cells");
+  check("the table of a tool becomes a chart", (await figure()).includes("CdSe two") && (await names()).some((n) => n.includes("iameter")), `${await names()}`);
+  await page.screenshot({ path: join(pictures, "bars-tool.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 800 });
+  await settled(300);
+  check("the table fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
+
+/** PDF files. The print window itself can't be tested, so the page that goes to it is caught and made into a file here. */
+async function printing() {
+  const page = await open();
+  await page.addInitScript(() => {
+    window.print = () => {
+      const css = document.adoptedStyleSheets.flatMap((s) => [...s.cssRules].map((r) => r.cssText)).join("\n");
+      window.top.printed = { html: document.body.innerHTML, css, title: window.top.document.title, framed: window !== window.top };
+      window.dispatchEvent(new Event("afterprint"));
+    };
+  });
+  await page.reload();
+  /** Press a button, and give what is in the file: its pages with their sizes in cm, fonts and pictures. */
+  const made = async (button, name) => {
+    await page.evaluate(() => delete window.printed);
+    await page.click(button);
+    await page.waitForFunction(() => window.printed);
+    const { html, css, title, framed } = await page.evaluate(() => window.printed);
+    const sheet = await browser.newPage();
+    await sheet.setContent(`<!doctype html><title>${title}</title><body>${html}</body>`);
+    await sheet.addStyleTag({ content: css });
+    const bytes = await sheet.pdf({ path: join(pictures, name), preferCSSPageSize: true, printBackground: true });
+    await sheet.close();
+    const text = bytes.toString("latin1");
+    const sizes = [...text.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].map((m) => [m[1], m[2]].map((v) => (Number(v) * 2.54) / 72));
+    return { title, framed, sizes, fonts: (text.match(/\/FontFile2/g) ?? []).length, images: (text.match(/\/Subtype \/Image/g) ?? []).length };
+  };
+  const near = (a, b) => Math.abs(a - b) < 0.03;
+  await page.click("#example");
+  await page.waitForSelector("#figure svg");
+  const plot = await made("#pdf", "plot.pdf");
+  check("a figure becomes one page of its own size, with its font", plot.framed && plot.sizes.length === 1 && near(plot.sizes[0][0], 8.3) && plot.fonts > 0 && plot.images === 0, JSON.stringify(plot));
+  check("the page says what to choose", (await page.locator("#saved").innerText()).includes("Save as PDF") && plot.title === "figure" && (await page.title()).startsWith("Quantaplot"), await page.title());
+  await page.click("#add-panel");
+  const m = balls(240, 240, rows(3, 3, 80, () => 30));
+  await page.setInputFiles("#file", { name: "grid.dm3", mimeType: "", buffer: Buffer.from(dm(dmPicture(240, 240, [...m.data], 0.25, "nm", { Voltage: 200000 }))) });
+  await page.waitForSelector("#pictures li");
+  await page.locator("#panels .segments button", { hasText: "Whole figure" }).click();
+  await page.waitForFunction(() => document.querySelector("#figure image"));
+  const both = await made("#pdf", "panels.pdf");
+  check("the second file has its name too", both.title === "figure" && (await page.title()).startsWith("Quantaplot"), `${both.title}, ${await page.title()}`);
+  check("a figure of two columns with a picture does too", both.sizes.length === 1 && near(both.sizes[0][0], 17.1) && both.images > 0, JSON.stringify(both));
+  await page.click('a[href="#chemistry"]');
+  await page.fill("#equation", "2 H2 + O2 -> 2 H2O");
+  const equation = await made('#page-chemistry button:text-is("PDF")', "equation.pdf");
+  check("and so does an equation", equation.title === "equation" && equation.sizes.length === 1 && equation.sizes[0][1] < 1 && equation.fonts > 0, JSON.stringify(equation));
+}
+
 try {
-  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps, styling };
+  const lanes = { plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, maps, styling, marking, bars, printing };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

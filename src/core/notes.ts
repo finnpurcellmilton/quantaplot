@@ -1,11 +1,14 @@
 import type { Box } from "./figure";
 import { esc, INK, markup, r2, textWidth } from "./ink";
 
-/* Things that the user writes and draws on a figure: text, arrows, shaded parts and lines across. */
+/* Things that the user writes and draws on a figure: text, arrows, boxes, circles, shaded parts and lines across. */
 
-export type NoteKind = "text" | "arrow" | "part" | "upright" | "level";
+export type NoteKind = "text" | "arrow" | "box" | "ring" | "part" | "upright" | "level";
 
-/** A place on the plot: a value on the horizontal axis, and one on the vertical axis or a share of the plot's height. */
+/**
+ * A place on the plot: a value on the horizontal axis, and one on the vertical axis or a share of the plot's height.
+ * On a picture both are counted in its pixels, from the top left corner.
+ */
 export interface Spot {
   x: number;
   y?: number;
@@ -27,6 +30,19 @@ export interface FigureNote {
   light?: boolean;
 }
 
+/** Where notes can be moved on the paper: a plot or a picture in a figure that was drawn. */
+export interface Board {
+  width: number;
+  height: number;
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+  toX(p: number): number;
+  toY?(p: number): number;
+  notes?: NotePlace[];
+}
+
 /** Where a note went on the paper. */
 export interface NotePlace {
   ends: [number, number][];
@@ -44,6 +60,8 @@ export interface NoteFrame {
   py(y: number): number;
   /** Is this place on the horizontal axis left out? */
   gone?(x: number): boolean;
+  /** On a picture, a place above or below the frame is as much out of view as one beside it. */
+  picture?: boolean;
 }
 
 export interface LaidNote {
@@ -72,13 +90,56 @@ function write(text: string, b: Box, size: number, color: string, light: boolean
 
 const clamp = (v: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : Math.min(Math.max(v, lo), hi));
 
+type Frame = Pick<NoteFrame, "left" | "right" | "top" | "bottom">;
+
+/** The part of a line from a to b that is inside the frame, or null. */
+function cut([ax, ay]: [number, number], [bx, by]: [number, number], f: Frame): [[number, number], [number, number]] | null {
+  let [from, to] = [0, 1];
+  const [dx, dy] = [bx - ax, by - ay];
+  for (const [d, room] of [[-dx, ax - f.left], [dx, f.right - ax], [-dy, ay - f.top], [dy, f.bottom - ay]]) {
+    if (d === 0) {
+      if (room < 0) return null;
+    } else if (d < 0) from = Math.max(from, room / d);
+    else to = Math.min(to, room / d);
+  }
+  return from < to ? [[ax + from * dx, ay + from * dy], [ax + to * dx, ay + to * dy]] : null;
+}
+
+/** The outline of a box, or of the ellipse that fills it, without what would lie outside the frame. */
+function outline(b: Box, round: boolean, f: Frame): string {
+  const [rx, ry] = [b.width / 2, b.height / 2];
+  if (b.x >= f.left - 0.01 && b.y >= f.top - 0.01 && b.x + b.width <= f.right + 0.01 && b.y + b.height <= f.bottom + 0.01) {
+    return round ? `M${r2(b.x)} ${r2(b.y + ry)}a${r2(rx)} ${r2(ry)} 0 1 0 ${r2(b.width)} 0a${r2(rx)} ${r2(ry)} 0 1 0 ${r2(-b.width)} 0Z` : `M${r2(b.x)} ${r2(b.y)}h${r2(b.width)}v${r2(b.height)}h${r2(-b.width)}Z`;
+  }
+  const points = round
+    ? Array.from({ length: 121 }, (_, i): [number, number] => [b.x + rx + rx * Math.cos((Math.PI * i) / 60), b.y + ry + ry * Math.sin((Math.PI * i) / 60)])
+    : ([[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]] as const).map(([i, j]): [number, number] => [b.x + i * b.width, b.y + j * b.height]);
+  let d = "";
+  let last: [number, number] | null = null;
+  for (let i = 1; i < points.length; i++) {
+    const part = cut(points[i - 1], points[i], f);
+    if (!part) {
+      last = null;
+      continue;
+    }
+    const [a, z] = part;
+    // one line for as long as it stays inside, so that dashes run on around it
+    d += `${last && Math.hypot(a[0] - last[0], a[1] - last[1]) < 0.01 ? "" : `M${r2(a[0])} ${r2(a[1])}`}L${r2(z[0])} ${r2(z[1])}`;
+    last = z;
+  }
+  return d;
+}
+
 /**
  * Work out where notes go and draw them. Those outside the part of the axis that is shown are hidden. The names of lines
  * and shaded parts keep clear of what is `taken`.
  */
 export function layNotes(notes: FigureNote[], f: NoteFrame, linePt: number, taken: Box[] = []): LaidNote[] {
   const inView = (p: number) => p >= f.left - 0.5 && p <= f.right + 0.5;
-  const heightOf = (s: Spot) => clamp(s.y !== undefined && Number.isFinite(f.py(s.y)) ? f.py(s.y) : f.bottom - (s.share ?? 0.5) * (f.bottom - f.top), f.top, f.bottom);
+  /** Its height on the paper, also above or below the frame. */
+  const levelOf = (s: Spot) => (s.y !== undefined && Number.isFinite(f.py(s.y)) ? f.py(s.y) : f.bottom - (s.share ?? 0.5) * (f.bottom - f.top));
+  const heightOf = (s: Spot) => clamp(levelOf(s), f.top, f.bottom);
+  const above = (s: Spot) => f.picture === true && (levelOf(s) < f.top - 0.5 || levelOf(s) > f.bottom + 0.5);
   const hidden: LaidNote = { place: { ends: [], hidden: true }, under: "", over: "" };
   /** The names of shaded parts and lines stand side by side at the top, or one below the other. */
   const heads: Box[] = [...taken];
@@ -101,7 +162,7 @@ export function layNotes(notes: FigureNote[], f: NoteFrame, linePt: number, take
     if (n.kind === "text") {
       const [s] = n.at;
       const x = f.px(s.x);
-      if (!text.trim() || !inView(x) || f.gone?.(s.x)) return hidden;
+      if (!text.trim() || !inView(x) || above(s) || f.gone?.(s.x)) return hidden;
       const b = { ...box, x: clamp(x - box.width / 2, f.left, f.right - box.width), y: clamp(heightOf(s) - box.height / 2, f.top, f.bottom - box.height) };
       return { place: { ends: [[b.x + b.width / 2, b.y + b.height / 2]], box: b }, under: "", over: write(text, b, size, color, light) };
     }
@@ -109,7 +170,7 @@ export function layNotes(notes: FigureNote[], f: NoteFrame, linePt: number, take
     if (n.kind === "arrow") {
       const [from, to] = n.at.map((s): [number, number] => [f.px(s.x), heightOf(s)]);
       // the point says what is meant, so without it the arrow means nothing
-      if (!inView(to[0]) || f.gone?.(n.at[1].x)) return hidden;
+      if (!inView(to[0]) || above(n.at[1]) || f.gone?.(n.at[1].x)) return hidden;
       from[0] = clamp(from[0], f.left, f.right);
       const long = Math.hypot(to[0] - from[0], to[1] - from[1]);
       const [ux, uy] = long > 0 ? [(to[0] - from[0]) / long, (to[1] - from[1]) / long] : [0, 1];
@@ -129,6 +190,22 @@ export function layNotes(notes: FigureNote[], f: NoteFrame, linePt: number, take
         over += write(text, words, size, color, light);
       }
       return { place: { ends: [from, to], box: words }, under: "", over };
+    }
+
+    if (n.kind === "box" || n.kind === "ring") {
+      const ends = n.at.map((s): [number, number] => [f.px(s.x), levelOf(s)]);
+      const [[ax, ay], [bx, by]] = ends;
+      const b = { x: Math.min(ax, bx), y: Math.min(ay, by), width: Math.abs(bx - ax), height: Math.abs(by - ay) };
+      const d = outline(b, n.kind === "ring", f);
+      if (!d) return hidden;
+      let over = `${rim(d)}<path d="${d}" fill="none" stroke="${esc(color)}" stroke-width="${r2(wide)}"${dash}/>`;
+      if (!text.trim()) return { place: { ends }, under: "", over };
+      // over it, or else under it, or in it where it fills the height
+      const words = { ...box, x: clamp(b.x + (b.width - box.width) / 2, f.left, f.right - box.width), y: b.y - gap - box.height };
+      if (words.y < f.top) words.y = b.y + b.height + gap;
+      if (words.y + box.height > f.bottom) words.y = Math.max(b.y, f.top) + gap;
+      over += write(text, words, size, color, light);
+      return { place: { ends, box: words }, under: "", over };
     }
 
     if (n.kind === "level") {

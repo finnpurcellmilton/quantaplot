@@ -63,6 +63,8 @@ const blank = () => ({
   named: true,
   inset: false,
   insetAt: "tr" as string,
+  /** Mark the part in view where another panel shows more of the same picture. */
+  placed: true,
   width: "",
   wide: "15",
   set: settings(),
@@ -88,6 +90,8 @@ export interface MicrographHost {
   front(): void;
   /** Another plot takes the place of this one, so a range on its axis has no meaning. */
   switched(): void;
+  /** The settings of the other panels that show a picture. */
+  others(): MicrographState[];
   /** Make a panel beside this one, and let `fill` say what it shows. */
   beside(fill: () => void): void;
   problem(text: string): void;
@@ -346,7 +350,9 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       const size = 0.36;
       inset = { at: st.insetAt as Corner, size, crop: part, pixel: p.pixel && f.pixel, unit: "1/nm", bar: false, marks: st.named ? latticeMarks(p, f, part.width).map((m) => ({ ...m, text: undefined })) : [], href: image(f.shown, part, p.patternLook ?? patternLook(f), inches * size, dpi ?? 220) };
     }
-    return { crop, href: dpi === undefined ? undefined : image(source, crop, look, inches, dpi), pixel, unit, bar: barFor(seen), marks, inset, title: `${isPattern(p) ? "Electron diffraction pattern" : what === "pattern" ? "Fourier transform of a micrograph" : "Micrograph"}: ${p.name}` };
+    // places on a transform are counted from its middle, so that notes stay on their spots when the square changes
+    const f = what === "pattern" ? fieldOf(p) : null;
+    return { crop, href: dpi === undefined ? undefined : image(source, crop, look, inches, dpi), pixel, unit, bar: barFor(seen), marks, inset, ...(f && { counted: { from: f.centre, step: f.pixel } }), ...(what === "picture" && { part: { of: p.id, mark: st.placed } }), title: `${isPattern(p) ? "Electron diffraction pattern" : what === "pattern" ? "Fourier transform of a micrograph" : "Micrograph"}: ${p.name}` };
   }
 
   /** Paint the pixels behind the figure, where they can follow the pointer. */
@@ -356,6 +362,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
     const p = current();
     canvas.hidden = sketch.hidden = !g || !p;
     if (!g || !p) return;
+    if (placing) placing.hidden = st.parts[p.id] === undefined;
     const { source, look, crop } = scene(p, aspectNow());
     const [w, h] = [g.right - g.left, g.bottom - g.top];
     Object.assign(canvas.style, { left: `${(100 * g.left) / g.width}%`, top: `${(100 * g.top) / g.height}%`, width: `${(100 * w) / g.width}%`, height: `${(100 * h) / g.height}%` });
@@ -371,7 +378,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
     const p = current();
     if (!p || !geometry || !drawnWith) return void sketch.replaceChildren();
     const all = [...aids(p, geometry.crop.width), ...more];
-    const { body } = renderPlate({ crop: geometry.crop, unit: "nm", marks: all, title: "" }, { ...drawnWith, letter: drawnWith.letter && "\u200b", id: "sketch-" });
+    const { body } = renderPlate({ crop: geometry.crop, unit: "nm", marks: all, title: "" }, { ...drawnWith, letter: drawnWith.letter && "\u200b", id: "sketch-", notes: undefined });
     // every piece of text in it is escaped by renderPlate
     sketch.innerHTML = all.length ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${geometry.width} ${geometry.height}" font-family="Arial, Helvetica, sans-serif">${body}</svg>` : "";
   }
@@ -1034,6 +1041,9 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
     return l;
   }
 
+  /** The choice to mark the part in view where another panel shows more of the picture, which only makes sense while a part is in view. */
+  let placing: HTMLElement | null = null;
+
   function renderStyle(p: Picture): void {
     const plot = view() !== null;
     styling.replaceChildren();
@@ -1081,8 +1091,15 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       host.redraw();
     };
     const known = p.pixel !== undefined;
+    const twin = !pattern && host.others().some((o) => (o.id ?? pictures[0].id) === p.id);
+    placing = twin ? check("Mark this part in the other panel", st.placed, (on) => {
+      st.placed = on;
+      host.redraw();
+    }) : null;
+    if (placing) placing.hidden = st.parts[p.id] === undefined;
     styling.append(
       el("fieldset", {}, el("legend", {}, "Part in view"), zooms),
+      ...(placing ? [placing] : []),
       ...(colored ? [] : [slider("Brightness", at.bright, (v) => {
         at.bright = v;
         move();
@@ -1373,6 +1390,11 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       const what = p && shows(p);
       return p ? `${p.name}${what && what !== "picture" ? ` (${inText(SHOWS[what])})` : ""}` : "";
     },
+    /** Which picture is on screen, and what of it, for the notes that stand on it. */
+    stand(): string {
+      const p = current();
+      return `image ${p?.id ?? 0} ${p ? shows(p) : ""}`;
+    },
     count: () => pictures.length,
     all: () => pictures,
     current,
@@ -1423,6 +1445,8 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       const s = saved as Record<string, unknown>;
       const { id: _i, tool: _t, parts: _p, bar, set: _s, ...plain } = st;
       Object.assign(st, taken(plain, s));
+      // figures saved before there was such a mark stay as they were
+      st.placed = s.placed === true;
       st.id = typeof s.id === "number" ? s.id : undefined;
       st.tool = TOOLS.find(([t]) => t === s.tool)?.[0] ?? null;
       st.shows = oneOf(st.shows, Object.keys(SHOWS) as Shows[], "picture");

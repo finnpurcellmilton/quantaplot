@@ -10,6 +10,7 @@ import { loadChemistry, readStructure } from "../readers/molecule";
 import { chooseMolecules } from "./choose";
 import { base64, toClipboard } from "./clipboard";
 import { choice, el } from "./dom";
+import { PRINTING, printDrawing } from "./print";
 import { createDrawing, drawIn, type DrawingForm } from "./drawing";
 import { KNOWN } from "./known";
 
@@ -254,6 +255,11 @@ export function createChemistry(root: HTMLElement, dialog: HTMLDialogElement, ho
     host.download(new Blob([svgOf(p)], { type: "image/svg+xml" }), `${fileName(p)}.svg`);
     return `Saved ${fileName(p)}.svg to your downloads. Open it here to change it.`;
   });
+  const savePdf = doing("PDF", (p) => {
+    // the text has to be there before the window opens
+    setTimeout(() => printDrawing(paperOf(p, false).svg, fileName(p)).catch((e: Error) => (say.textContent = `That didn't work: ${e.message}.`)));
+    return PRINTING;
+  });
   const asLatex = doing("Copy as LaTeX", async (p) => {
     const e = read(p as EquationPiece);
     await navigator.clipboard.writeText(latex(e));
@@ -291,7 +297,7 @@ export function createChemistry(root: HTMLElement, dialog: HTMLDialogElement, ho
       el("label", {}, "Letters (pt)", letters),
       widthLabel,
       el("h2", {}, "Save"),
-      el("div", { className: "row" }, savePng, saveSvg, saveMol),
+      el("div", { className: "row" }, savePng, saveSvg, savePdf, saveMol),
       el("label", {}, "PNG resolution", dpi),
       asLatex,
       asSmiles,

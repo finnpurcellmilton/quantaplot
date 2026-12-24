@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.15.0 (24 December 2026)
+
+Bar charts, notes on micrographs, and PDF files.
+
+- Bar charts from a table with names, such as samples or solvents: pasted from Excel, opened from a file, or typed. The table stays under the figure and can be changed there.
+- Repeats become a mean with its standard deviation, standard error or 95% confidence interval, with each measurement as a small circle. Errors from a column or typed as 52 ± 3 are used too. The caption says which they are, and of how many measurements.
+- Bars side by side, stacked, stacked to 100%, or as points; filled, tinted, outlined or striped; with two vertical axes for two different things.
+- The tables of dot sizes, lifetimes and fitted bands can be made into bar charts.
+- Text, arrows, boxes and circles on micrographs. Plots take boxes and circles too.
+- A dashed box shows where a close-up in another panel or an inset comes from.
+- PDF files of figures, equations and structures, through the browser's print window, on a page of their own size.
+
 ## 0.14.0 (23 December 2026)
 
 Finishing a figure: axes, notes, insets and undo.

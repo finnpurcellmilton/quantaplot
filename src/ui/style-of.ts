@@ -8,6 +8,8 @@ export interface StyleHost {
   width(): string;
   redraw(): void;
   update(): void;
+  /** Are the values of a table drawn as bars, and not as points? */
+  bars(): boolean;
   /** Which axis it is on, or null where the plot has only one. */
   right(t: Trace): boolean | null;
   toRight(t: Trace, on: boolean): void;
@@ -43,14 +45,15 @@ export function styleOf(t: Trace, host: StyleHost): HTMLElement {
     return b;
   };
   const right = host.right(t);
+  const fill = choice([["", "Filled"], ["tint", "Tinted, with an outline"], ["open", "Only an outline"], ["stripes", "Striped"]], s.fill ?? "", `Bars of ${t.name}`, (v) => set({ fill: (v || undefined) as TraceStyle["fill"] }));
   const axis = el("div", { className: "segments" }, segment("Left axis", right === false, () => host.toRight(t, false)), segment("Right axis", right === true, () => host.toRight(t, true)));
   const usual = el("button", { type: "button", className: "quiet", onclick: () => ((t.color = t.style = undefined), host.update()) }, "As it was");
   usual.setAttribute("aria-label", `Give ${t.name} its usual look back`);
   return el(
     "div", { className: "look" },
-    el("div", { className: "line" }, line, width, "pt"),
-    el("div", { className: "line" }, marks, shape),
-    el("div", { className: "line" }, check("Hollow points", "hollow"), check("Tint the area", "shade")),
+    ...(t.cells
+      ? [el("div", { className: "line" }, ...(host.bars() ? [fill] : [shape, check("Hollow points", "hollow")]))]
+      : [el("div", { className: "line" }, line, width, "pt"), el("div", { className: "line" }, marks, shape), el("div", { className: "line" }, check("Hollow points", "hollow"), check("Tint the area", "shade"))]),
     ...(right === null ? [] : [axis]),
     el("div", { className: "line" }, step("\u2191", `Move ${t.name} up`, -1), step("\u2193", `Move ${t.name} down`, 1), usual),
   );

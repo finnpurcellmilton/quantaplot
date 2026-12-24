@@ -18,6 +18,10 @@ export interface OfferSet {
   title: string;
   /** What a graph shows, from the title of its axis. */
   about: string;
+  /** The user has to choose even among a few, because they don't all go on one plot. */
+  ask?: boolean;
+  /** These are series of a bar chart. */
+  bars?: boolean;
   offers: Offer[];
 }
 

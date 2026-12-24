@@ -1,5 +1,6 @@
 import { textWidth, writing, type Box, type FigureOptions } from "./figure";
 import { barLength, lengthText, type Rect, type ScaleUnit } from "./micrograph";
+import { layNotes, type Board, type FigureNote } from "./notes";
 
 /* Draws a micrograph as a panel of a figure: the picture, a scale bar, and what was measured on it. Lengths are in points. */
 
@@ -34,17 +35,15 @@ export interface Plate {
   marks: Mark[];
   /** A second picture in a corner, such as the Fourier transform. */
   inset?: { href?: string; at: Corner; size: number; marks: Mark[]; crop: Rect; pixel?: number; unit: ScaleUnit; bar: boolean };
+  /** Where the places of notes are counted from, in pixels, and how many of their units one pixel is. Left out, they are pixels. */
+  counted?: { from: [number, number]; step: number };
+  /** Which picture this is, and whether the part shown should be marked where a panel shows more of the same one. */
+  part?: { of: number; mark: boolean };
   /** For somebody who can't see it. */
   title: string;
 }
 
-export interface PlateGeometry {
-  width: number;
-  height: number;
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
+export interface PlateGeometry extends Required<Board> {
   crop: Rect;
   inset?: Box;
 }
@@ -60,16 +59,16 @@ export function plateFrame(o: Pick<FigureOptions, "widthCm" | "heightCm" | "font
   return o.letter === undefined ? { width, height, left: 0, right: width, top: 0, bottom: height } : { width, height, left: o.fontPt * 0.4, right: width - o.fontPt * 0.4, top: o.fontPt * 1.9, bottom: height - o.fontPt * 0.4 };
 }
 
-type PlateOptions = Pick<FigureOptions, "widthCm" | "heightCm" | "fontPt" | "linePt" | "letter" | "id">;
+type PlateOptions = Pick<FigureOptions, "widthCm" | "heightCm" | "fontPt" | "linePt" | "letter" | "id" | "notes">;
 
 export function renderPlate(p: Plate, o: PlateOptions): { body: string; geometry: PlateGeometry } {
   const g = plateFrame(o);
   const [w, h] = [g.right - g.left, g.bottom - g.top];
   const out: string[] = [];
   const id = o.id ?? "";
-  out.push(`<defs><clipPath id="${id}plate"><rect x="${r2(g.left)}" y="${r2(g.top)}" width="${r2(w)}" height="${r2(h)}"/></clipPath></defs>`);
+  out.push(`<defs><clipPath id="${id}window"><rect x="${r2(g.left)}" y="${r2(g.top)}" width="${r2(w)}" height="${r2(h)}"/></clipPath></defs>`);
   if (p.href) out.push(image(p.href, g.left, g.top, w, h));
-  out.push(`<g clip-path="url(#${id}plate)">`, marks(p.marks, p.crop, { x: g.left, y: g.top, width: w, height: h }, o), `</g>`);
+  out.push(`<g clip-path="url(#${id}window)">`, marks(p.marks, p.crop, { x: g.left, y: g.top, width: w, height: h }, o), `</g>`);
 
   let inset: Box | undefined;
   if (p.inset) {
@@ -84,9 +83,37 @@ export function renderPlate(p: Plate, o: PlateOptions): { body: string; geometry
     if (p.inset.bar && p.inset.pixel) out.push(scaleBar({ at: "bl", text: true, color: "white" }, p.inset.crop, p.inset.pixel, p.inset.unit, { left: b.x, right: b.x + side, top: b.y, bottom: b.y + side }, o.fontPt * 0.8));
   }
   if (p.bar && p.pixel) out.push(scaleBar(p.bar, p.crop, p.pixel, p.unit, g, o.fontPt, inset && p.inset!.at === p.bar.at ? inset : undefined));
+  const { from: [x0, y0], step } = p.counted ?? { from: [0, 0], step: 1 };
+  const [kx, ky] = [w / p.crop.width, h / p.crop.height];
+  const px = (x: number) => g.left + (x0 + x / step - p.crop.x) * kx;
+  const py = (y: number) => g.top + (y0 + y / step - p.crop.y) * ky;
+  const noted = layNotes(o.notes ?? [], { ...g, px, py, picture: true }, o.linePt);
+  out.push(...noted.map((n) => n.under + (n.between ?? "") + n.over));
   if (o.letter) out.push(`<text x="${r2(o.fontPt * 0.4)}" y="${r2(o.fontPt * 1.15)}" font-size="${r2(o.fontPt * 1.15)}" font-weight="bold">${writing(o.letter, o.fontPt)}</text>`);
-  return { body: out.join(""), geometry: { ...g, crop: p.crop, inset } };
+  return { body: out.join(""), geometry: { ...g, crop: p.crop, inset, notes: noted.map((n) => n.place), toX: (v) => (p.crop.x + (v - g.left) / kx - x0) * step, toY: (v) => (p.crop.y + (v - g.top) / ky - y0) * step } };
 }
+
+/**
+ * Which panels show a part of a picture that another one shows more of: pairs of the part and the whole. An inset is
+ * compared with the panel around it first.
+ */
+export function partsOf(panels: (Pick<Plate, "crop" | "part"> | undefined)[], hosts: number[]): [number, number][] {
+  const area = (r: Rect) => r.width * r.height;
+  return panels.flatMap((p, i): [number, number][] => {
+    if (!p?.part?.mark) return [];
+    const holds = (k: number) => {
+      const q = panels[k];
+      if (k === i || !q?.part || q.part.of !== p.part!.of || area(q.crop) < 1.3 * area(p.crop)) return false;
+      const over = [Math.min(p.crop.x + p.crop.width, q.crop.x + q.crop.width) - Math.max(p.crop.x, q.crop.x), Math.min(p.crop.y + p.crop.height, q.crop.y + q.crop.height) - Math.max(p.crop.y, q.crop.y)];
+      return over[0] > 0 && over[1] > 0 && over[0] * over[1] > 0.5 * area(p.crop);
+    };
+    const whole = hosts[i] >= 0 && holds(hosts[i]) ? hosts[i] : panels.findIndex((_, k) => hosts[k] < 0 && holds(k));
+    return whole < 0 ? [] : [[i, whole]];
+  });
+}
+
+/** The box that shows where a part comes from. */
+export const markOf = (crop: Rect, text: string, size: number): FigureNote => ({ kind: "box", text, at: [{ x: crop.x, y: crop.y }, { x: crop.x + crop.width, y: crop.y + crop.height }], size, dashed: true, light: true });
 
 const image = (href: string, x: number, y: number, w: number, h: number): string => `<image x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="${r2(h)}" preserveAspectRatio="none" href="${href}"/>`;
 

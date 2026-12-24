@@ -89,7 +89,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
 
   function render(): void {
     const list = usable();
-    root.hidden = !list.length;
+    root.hidden = !list.length || list[0].xUnit === "name";
     if (root.hidden || !root.open) return;
     if (target !== EVERY && !list.some((t) => String(t.id) === target)) target = EVERY;
     const plotted = list.filter((t) => t.visible);

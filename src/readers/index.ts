@@ -5,6 +5,7 @@ import { withScans } from "../core/scan";
 import { ReadError, type Spectrum } from "../core/types";
 import { isWork } from "../core/work";
 import { isCif, readCif } from "./cif";
+import { baseName } from "./columns";
 import { isCdx, isCdxml, readChemDraw, type Drawing } from "./chemdraw";
 import { isCompound, openCompound } from "./compound";
 import { canReadJascoFlat, readJascoFlat } from "./jasco";
@@ -16,6 +17,7 @@ import { readWithOpenReadout, type Engine } from "./openreadout";
 import { isOrigin, readOrigin } from "./origin";
 import { isEmi, isSer, readEmi, readSer } from "./ser";
 import { isSvg, readDocx } from "./pieces";
+import { namedInText, tracesFrom } from "./named";
 import type { Collection } from "./sets";
 import { cellOf, offersIn } from "./table";
 import { decode, looksLikeText, readText } from "./text";
@@ -91,7 +93,7 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
 
 function few(c: Collection): Opened {
   const offers = c.sets[0].offers;
-  if (c.sets.length > 1) return { collection: c };
+  if (c.sets.length > 1 || c.sets[0].ask) return { collection: c };
   if (offers.length > FEW) {
     // the spectra of one 3D scan belong together, and nobody wants to tick them one by one
     const all = withScans(offers.map((o) => o.read()));
@@ -106,7 +108,14 @@ export function readPasted(text: string): Opened {
   const rows = text.replace(/[\r\n]+$/, "").split(/\r\n|\n|\r/).map((l) => l.split("\t"));
   const columns = Array.from({ length: Math.max(...rows.map((r) => r.length)) }, (_, c) => rows.map((r) => (r[c]?.trim() ? cellOf(r[c]) : undefined)));
   const sets = columns.length > 1 ? offersIn([{ title: "Pasted", columns }], "Pasted") : [];
-  return sets.length ? few({ sets }) : { traces: withScans(readText(text, "Pasted")) };
+  if (sets.length) return few({ sets });
+  try {
+    return { traces: withScans(readText(text, "Pasted")) };
+  } catch (e) {
+    const named = namedInText(text, "Pasted");
+    if (named) return { traces: tracesFrom(named, "Pasted") };
+    throw e;
+  }
 }
 
 /** Read every trace in a file from an instrument, or in text. */
@@ -123,6 +132,8 @@ export async function readFile(bytes: Uint8Array, name: string, engine?: () => P
         return readText(text, name);
       } catch (e) {
         textProblem = e;
+        const named = namedInText(text, baseName(name));
+        if (named) return tracesFrom(named, name);
       }
     }
   }

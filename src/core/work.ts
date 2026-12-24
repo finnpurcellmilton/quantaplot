@@ -1,3 +1,4 @@
+import { pointsOf, type Cell, type GivenError } from "./bars";
 import type { Crystal } from "./lattice";
 import { isElement } from "./scattering";
 import { ReadError, type Kind, type Radiation, type Recorded, type XUnit } from "./types";
@@ -102,7 +103,7 @@ export function writeWork(w: StoredWork, version: string): string {
   return `${JSON.stringify({ ...head, ...rest }, null, 1).replace(/\n\}$/, "")},\n "traces": [\n${lines.join(",\n")}\n ]${more}\n}\n`;
 }
 
-const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "keV", "2theta", "q", "other"];
+const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "keV", "2theta", "q", "name", "other"];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, other = ""): string => (typeof v === "string" ? v : other);
 const unitFrom = (v: unknown): XUnit => (UNITS.includes(v as XUnit) ? (v as XUnit) : "other");
@@ -172,7 +173,7 @@ function insetFrom(i: Record<string, unknown>): Inset {
   return { size: between(i.size, 0.15, 0.9, 0.42), ...(at && { at }), ...(typeof i.ratio === "number" && { ratio: between(i.ratio, 0.2, 3, 0.76) }) };
 }
 
-const NOTES: Record<NoteKind, number> = { text: 1, arrow: 2, part: 2, upright: 1, level: 1 };
+const NOTES: Record<NoteKind, number> = { text: 1, arrow: 2, box: 2, ring: 2, part: 2, upright: 1, level: 1 };
 
 /** A note, or nothing where it doesn't say where it stands. */
 function noteFrom(n: Record<string, unknown>): StoredNote[] {
@@ -206,6 +207,7 @@ function styleFrom(s: Record<string, unknown>): TraceStyle | undefined {
     ...(Number.isInteger(s.shape) && (s.shape as number) >= 0 && (s.shape as number) < 4 && { shape: s.shape as number }),
     ...(s.hollow === true && { hollow: true }),
     ...(s.shade === true && { shade: true }),
+    ...(["solid", "tint", "open", "stripes"].includes(text(s.fill)) && { fill: s.fill as TraceStyle["fill"] }),
   };
   return Object.keys(out).length ? out : undefined;
 }
@@ -231,8 +233,21 @@ function memberFrom(m: Record<string, unknown>): Member {
   return { name: text(m.name), ...(p && { prep: { ...prepFrom({ ...p, blank: undefined }), ...(b && { blank: { name: text(b.name), times: finite(b.times) ?? 1 } }) } }) };
 }
 
+/** The names and values of a bar chart. A value that can't be read is left out. */
+function cellsFrom(v: unknown): Cell[] {
+  const seen = new Set<string>();
+  return (Array.isArray(v) ? v : []).filter(isObject).flatMap((c) => {
+    const name = text(c.name);
+    if (seen.has(name)) return [];
+    seen.add(name);
+    const [error, n] = [finite(c.error), finite(c.n)];
+    return [{ name, values: (Array.isArray(c.values) ? c.values : []).filter((q): q is number => Number.isFinite(q)), ...(error !== undefined && error >= 0 && { error }), ...(n !== undefined && n >= 1 && { n }) }];
+  });
+}
+
 function traceFrom(t: Record<string, unknown>, i: number): Trace {
-  const points = pointsFrom(t);
+  const cells = t.xUnit === "name" ? cellsFrom(t.cells) : null;
+  const points = cells ? pointsOf(cells) : pointsFrom(t);
   const raw = isObject(t.raw) ? pointsFrom(t.raw) : undefined;
   if (!points || raw === null) throw new ReadError(`The numbers of trace ${i + 1} are damaged in this saved work.`);
   const prep = raw && isObject(t.prep) ? prepFrom(t.prep) : undefined;
@@ -253,6 +268,8 @@ function traceFrom(t: Record<string, unknown>, i: number): Trace {
     hidden: t.hidden === true || undefined,
     visible: t.visible === true,
     recorded: isObject(t.recorded) ? recordedFrom(t.recorded) : undefined,
+    ...(cells && { cells }),
+    ...(["sd", "se", "ci"].includes(text(t.given)) && { given: t.given as GivenError }),
     radiation: isObject(t.radiation) ? radiationFrom(t.radiation) : undefined,
     calculated: text(t.calculated) || undefined,
     fixed: finite(t.fixed),

@@ -1,5 +1,7 @@
 import { baseName, isPosition, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
 import { isWavelength } from "../core/scan";
+import { conditionOf } from "../core/series";
+import { isResult, namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
 import { readText } from "./text";
 
@@ -144,10 +146,27 @@ function titlesOf(grid: Grid, t: Table, c: number): { own: string; all: string[]
   return { own: own?.text ?? "", all: [...rows].sort((a, b) => a[0] - b[0]).map(([, text]) => text) };
 }
 
+/** A table with names down its first column, for a bar chart. */
+export function barsIn(grid: Grid, source: string): OfferSet[] {
+  const table = namedIn(grid);
+  if (!table) return [];
+  const traces = tracesFrom(table, source);
+  const first = traces[0]?.yTitle;
+  return traces.length ? [{ kind: "sheet", title: `${grid.title}, as bars`, about: "", ask: traces.some((t) => t.yTitle !== first), bars: true, offers: traces.map((t) => ({ name: t.name, detail: "", points: t.cells!.filter((c) => c.values.length).length, first: t.yTitle === first, read: () => t })) }] : [];
+}
+
 /** The traces in these sheets. Short tables are only offered where there is nothing else, as most of them are summaries. */
 export function offersIn(grids: Grid[], source: string): OfferSet[] {
   const usual = grids.flatMap((g) => offersOf(g, source, FEWEST));
-  return usual.length ? usual : grids.flatMap((g) => offersOf(g, source, FEWEST_OF_ALL));
+  if (usual.length) return usual;
+  const [bars, short] = [grids.flatMap((g) => barsIn(g, source)), grids.flatMap((g) => offersOf(g, source, FEWEST_OF_ALL))];
+  if (!bars.length) return short;
+  // beside the names there can be an amount to plot against, and then only the user knows what is wanted
+  const against = short.some((s) => s.offers.some((o) => {
+    const t = o.read();
+    return !isResult(t.xTitle ?? "") && (t.xUnit !== "other" || conditionOf(t.xTitle ?? "") !== null);
+  }));
+  return against ? [...bars, ...short] : bars;
 }
 
 function offersOf(grid: Grid, source: string, fewest: number): OfferSet[] {

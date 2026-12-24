@@ -1,4 +1,6 @@
 import { list } from "./labels";
+import { hostsOf } from "./panels";
+import { partsOf, type Plate } from "./plate";
 import { radiationOf, radiationText } from "./powder";
 import { preparation, type Preparable } from "./prepare";
 import type { Normalise } from "./process";
@@ -50,8 +52,13 @@ export interface Shown {
   right?: Trace[];
   /** The part of the horizontal axis that is left out. */
   gone?: [number, number];
-  /** How many shaded parts have no name. */
+  /** How many shaded parts, boxes, circles and arrows have no name. */
   shaded?: number;
+  boxes?: number;
+  circles?: number;
+  arrows?: number;
+  /** The part of a picture that is shown. */
+  plate?: Pick<Plate, "crop" | "part">;
   /** Drawn small inside the panel before it. */
   inset?: boolean;
   /** The part of the horizontal axis that is shown, if it isn't all. */
@@ -106,6 +113,7 @@ export function caption(shown: Shown | Shown[]): string {
     return insetIn(panels[around], s);
   });
   const lone = panels.filter((s, i) => !s.inset || !i).length === 1;
+  for (const [part, whole] of partsOf(panels.map((s) => s.plate), hostsOf(panels.map((s) => ({ inset: s.inset ? { size: 0 } : undefined }))))) said[part].push(panels[part].inset ? "The dashed box marks this part." : `The dashed box in (${panels[whole].letter ?? whole + 1}) marks this part.`);
   // what is true of several panels is said once, at the end
   const last = unique(said.flat().filter(isExcitation));
   return [...said.map((s, i) => `${lone || (panels[i].inset && i) ? "" : `(${panels[i].letter ?? i + 1}) `}${s.filter((q) => !isExcitation(q)).join(" ")}`), ...last].join(" ");
@@ -167,7 +175,9 @@ function describe(s: Shown): string[] {
   if (s.powder?.references.length) out.push(`The bars below mark the lines of ${list(s.powder.references.map((r) => `${r.name} (${r.source})`))}.`);
   if (s.labelled && !s.own) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
   if (s.strip) out.push(`The coloured bar shows the ${s.unit === "nm" ? "wavelengths" : "energies"} of visible light.`);
-  if (s.shaded) out.push(s.shaded > 1 ? "The shaded parts mark [what they mark]." : "The shaded part marks [what it marks].");
+  for (const [n, what] of [[s.shaded, "shaded part"], [s.boxes, "box"], [s.circles, "circle"], [s.arrows, "arrow"]] as const) {
+    if (n) out.push(n > 1 ? `The ${what}${what === "box" ? "es" : "s"} mark [what they mark].` : `The ${what} marks [what it marks].`);
+  }
   if (s.structures.length) {
     const names = s.structures.map((n) => n || "[name of the structure]");
     out.push(names.length === 1 ? `The structure is ${names[0]}.` : `The structures are ${list(names)}.`);
@@ -228,7 +238,7 @@ function recording(traces: Trace[]): Sentence[] {
   const out: Sentence[] = [];
   if (traces.some((t) => t.recorded?.simulated)) out.push({ text: `${traces.every((t) => t.recorded?.simulated) ? "The data are" : "Some of the data are"} simulated examples that come with Quantaplot.` });
   const all = traces.filter((t) => !t.recorded?.simulated);
-  const real = all.filter((t) => !isInfrared(t) && t.kind !== "edx" && t.kind !== "xrd");
+  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "name" && t.kind !== "edx" && t.kind !== "xrd");
   const runs: { what: string[]; name?: string; instrument: string; rest: string }[] = [];
   for (const g of GROUPS) {
     const mine = real.filter((t) => g.kinds.includes(t.kind));

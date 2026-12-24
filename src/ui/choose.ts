@@ -80,7 +80,7 @@ export async function chooseTraces(file: string, { sets }: Collection): Promise<
           else chosen.delete(o);
           tell();
         };
-        const row = el("li", {}, el("label", { className: "check" }, box, el("span", {}, rich(o.name))), el("span", { className: "small" }, [`${o.points} points`, o.detail].filter(Boolean).join(", ")));
+        const row = el("li", {}, el("label", { className: "check" }, box, el("span", {}, rich(o.name))), el("span", { className: "small" }, [`${o.points} ${open.bars ? "values" : "points"}`, o.detail].filter(Boolean).join(", ")));
         const look = (on: Offer | null) => () => {
           over = on;
           draw();
@@ -104,7 +104,8 @@ export async function chooseTraces(file: string, { sets }: Collection): Promise<
     every.disabled = !some.length;
     everyText.textContent = `All ${some.length}`;
     take.disabled = !chosen.size;
-    take.textContent = chosen.size ? `Plot ${chosen.size} ${chosen.size === 1 ? "trace" : "traces"}` : "Plot";
+    const bars = sets.some((s) => s.bars && s.offers.some((o) => chosen.has(o)));
+    take.textContent = chosen.size ? `Plot ${chosen.size} ${bars ? "series" : chosen.size === 1 ? "trace" : "traces"}` : "Plot";
     draw();
   }
 
@@ -123,6 +124,12 @@ export async function chooseTraces(file: string, { sets }: Collection): Promise<
       const points: string[] = [];
       for (let k = 0; k < s.x.length; k += step) if (Number.isFinite(s.y[k])) points.push(`${((600 * (s.x[k] - lo)) / (hi - lo || 1)).toFixed(1)},${(136 - (132 * (s.y[k] - low)) / (high - low || 1)).toFixed(1)}`);
       const dim = over && o !== over;
+      if (open.bars) {
+        const [floor, top] = [Math.min(0, low), Math.max(0, high)];
+        const at = (v: number) => 136 - (132 * (v - floor)) / (top - floor || 1);
+        const wide = 600 / s.x.length;
+        return Array.from(s.y, (v, k) => (Number.isFinite(v) ? `<rect x="${(wide * (k + 0.15 + (0.7 * i) / traces.length)).toFixed(1)}" y="${Math.min(at(v), at(0)).toFixed(1)}" width="${((wide * 0.65) / traces.length).toFixed(1)}" height="${Math.abs(at(v) - at(0)).toFixed(1)}" fill="${slot(i).color}" opacity="${dim ? 0.25 : 1}"/>` : "")).join("");
+      }
       return `<polyline points="${points.join(" ")}" fill="none" stroke="${slot(i).color}" stroke-width="${o === over ? 2.5 : 1.5}" opacity="${dim ? 0.25 : 1}" vector-effect="non-scaling-stroke"/>`;
     });
     preview.innerHTML = `<svg viewBox="0 0 600 140" preserveAspectRatio="none" aria-hidden="true">${lines.join("")}</svg>`; // numbers only
@@ -153,7 +160,7 @@ export async function chooseTraces(file: string, { sets }: Collection): Promise<
       "div",
       { className: "choice" },
       el("div", { className: "places" }, search, places),
-      el("div", { className: "offers" }, el("div", { className: "row head" }, title, el("label", { className: "check" }, every, everyText)), list, preview, el("p", { className: "small" }, "In this preview each trace is scaled to its own height.")),
+      el("div", { className: "offers" }, el("div", { className: "row head" }, title, el("label", { className: "check" }, every, everyText)), list, preview, el("p", { className: "small" }, "In this preview each is scaled to its own height.")),
     ),
     el("div", { className: "row end" }, cancel(), take),
   );

@@ -1,3 +1,6 @@
+import { namedIn } from "../readers/named";
+import { cellOf, type Grid } from "../readers/table";
+
 /** Make an element: `el("p", { className: "small" }, "text", child)`. */
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = Object.assign(document.createElement(tag), props);
@@ -47,7 +50,10 @@ export function rich(text: string): DocumentFragment {
 export const table = (head: (string | Node)[], body: HTMLElement[], id = ""): HTMLElement =>
   el("div", { className: "scroll" }, el("table", { id }, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", {}, typeof h === "string" ? rich(h) : h)))), el("tbody", {}, ...body)));
 
-/** A table of plain text with a button that copies it for Excel or Word. */
+/** What makes a bar chart of a table, once the page is ready for that. */
+export const barTables: { make?: (grid: Grid) => void } = {};
+
+/** A table of plain text with a button that copies it for Excel or Word, and one that draws it as bars where it has names. */
 export function copyable(head: string[], rows: string[][], id: string): HTMLElement[] {
   const copied = el("span", { className: "small" });
   copied.setAttribute("role", "status");
@@ -61,5 +67,7 @@ export function copyable(head: string[], rows: string[][], id: string): HTMLElem
       copied.textContent = `That didn't work: ${(e as Error).message}`;
     }
   };
-  return [table(head, rows.map((r) => el("tr", {}, ...r.map((c) => el("td", {}, rich(c))))), id), el("div", { className: "row" }, copy, copied)];
+  const grid: Grid = { title: "Table", columns: head.map((h, c) => [h, ...rows.map((r) => r[c]?.trim() || undefined)].map((v) => (v === undefined ? v : cellOf(v)))) };
+  const chart = barTables.make && namedIn(grid) ? [el("button", { type: "button", className: "quiet", onclick: () => barTables.make!(grid) }, "Make a bar chart")] : [];
+  return [table(head, rows.map((r) => el("tr", {}, ...r.map((c) => el("td", {}, rich(c))))), id), el("div", { className: "row" }, copy, ...chart, copied)];
 }

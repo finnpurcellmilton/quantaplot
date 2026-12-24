@@ -1,5 +1,6 @@
-import type { Box, Geometry } from "../core/figure";
-import type { FigureNote, NoteKind, Spot } from "../core/notes";
+import type { Box } from "../core/figure";
+import type { Board, FigureNote, NoteKind, Spot } from "../core/notes";
+import { brightness } from "../core/palette";
 import type { XUnit } from "../core/types";
 import { convertX, isAngle, isPhoton, isTime } from "../core/units";
 import type { StoredNote } from "../core/work";
@@ -19,8 +20,10 @@ export interface NotesHost {
   changed(): void;
   /** Hide the readout, which would sit on top of a note being moved. */
   quiet(): void;
-  /** Which kind of plot is on screen. A note stays on the kind of plot that it was made for. */
+  /** Which kind of plot is on screen, or which picture. A note stays on the kind of plot that it was made for. */
   plot(): string;
+  /** Is it a picture, and not a plot? */
+  picture(): boolean;
   unit(): XUnit;
   /** Of the X-rays that angles are given for, in \u00c5. */
   wave(): number;
@@ -33,7 +36,13 @@ export interface NotesHost {
   summit(): [number, number] | null;
 }
 
-const NAMES: Record<NoteKind, string> = { text: "Text", arrow: "Arrow", part: "Shaded part", upright: "Upright line", level: "Level line" };
+const NAMES: Record<NoteKind, string> = { text: "Text", arrow: "Arrow", box: "Box", ring: "Circle", part: "Shaded part", upright: "Upright line", level: "Level line" };
+/** Those that say something about a value on an axis, which a picture doesn't have. */
+const ON_AXES: ReadonlySet<NoteKind> = new Set(["part", "upright", "level"]);
+/** Those with two corners. */
+const cornered = (k: NoteKind) => k === "box" || k === "ring";
+/** Which places move, along and up, when a handle of a box or circle is dragged: two corners as they were drawn, all of it, and the other two. */
+const CORNERS: Record<number, [number, number]> = { 0: [0, 0], 1: [1, 1], 3: [0, 1], 4: [1, 0] };
 
 const sameAxis = (a: XUnit, b: XUnit) => a === b || (isPhoton(a) && isPhoton(b)) || (isTime(a) && isTime(b)) || (isAngle(a) && isAngle(b));
 
@@ -42,7 +51,7 @@ export function createNotes(host: NotesHost) {
   const paper = $("paper");
   let items: NoteItem[] = [];
   let nextId = 1;
-  let geometry: Geometry | null = null;
+  let geometry: Board | null = null;
   let grips: { key: string; item: NoteItem; end: number; at: HTMLElement }[] = [];
 
   /** Those on the plot that is on screen, whose axis can show them. */
@@ -56,10 +65,13 @@ export function createNotes(host: NotesHost) {
 
   function drawn(): FigureNote[] {
     const scale = host.scale();
+    const picture = host.picture();
     return here().map((n) => ({
       kind: n.kind,
       text: n.text,
       color: n.color,
+      // on the greys of a picture, bright letters have a dark rim and dark ones a bright rim
+      light: picture && brightness(n.color ?? "#ffffff") > 0.2,
       size: (host.letterPt() * n.size) / 100,
       heads: n.heads,
       dashed: n.dashed,
@@ -85,7 +97,7 @@ export function createNotes(host: NotesHost) {
           words.rows = Math.min(3, n.text.split("\n").length);
           host.redraw();
         };
-        const color = el("input", { type: "color", value: n.color ?? (n.kind === "part" ? "#5b7fa8" : "#191919") });
+        const color = el("input", { type: "color", value: n.color ?? (n.kind === "part" ? "#5b7fa8" : host.picture() ? "#ffffff" : "#191919") });
         color.setAttribute("aria-label", `Colour of the ${title(n)}`);
         color.oninput = () => {
           n.color = color.value;
@@ -133,7 +145,15 @@ export function createNotes(host: NotesHost) {
         return el("li", {}, words, color, remove, el("div", { className: "more" }, size, letters), ...(places.length || more.length ? [el("div", { className: "more" }, ...places, ...more)] : []));
       }),
     );
-    for (const b of $("note-kinds").children) b.toggleAttribute("disabled", geometry === null);
+    offer();
+  }
+
+  /** The buttons that add one. */
+  function offer(): void {
+    for (const b of $("note-kinds").children as Iterable<HTMLButtonElement>) {
+      b.disabled = geometry === null;
+      b.hidden = host.picture() && ON_AXES.has(b.dataset.kind as NoteKind);
+    }
   }
 
   /** The numbers in the list, after something was dragged. */
@@ -153,15 +173,26 @@ export function createNotes(host: NotesHost) {
 
   /* ---------- adding one ---------- */
 
-  const spot = (g: Geometry, [x, y]: [number, number]): Spot => ({ x: g.toX(x), ...(g.toY && { y: g.toY(y) }), share: (g.bottom - y) / (g.bottom - g.top) });
+  const spot = (g: Board, [x, y]: [number, number]): Spot => ({ x: g.toX(x), ...(g.toY && { y: g.toY(y) }), share: (g.bottom - y) / (g.bottom - g.top) });
 
   function add(kind: NoteKind): void {
     const g = geometry;
     if (!g) return;
     const [w, h] = [g.right - g.left, g.bottom - g.top];
     const middle: [number, number] = [g.left + w / 2, g.top + h / 2];
+    const picture = host.picture();
     let at: [number, number][];
-    if (kind === "text") at = [host.free(host.letterPt() * 3, host.letterPt() * 1.4) ?? middle];
+    if (picture) {
+      // each one a little further down than the one before, so that they don't hide each other
+      const side = Math.min(w, h);
+      const by = ((here().length % 6) - 1) * side * 0.06;
+      const [x, y] = [middle[0] + by, middle[1] + by];
+      at = kind === "text" ? [[x, y - side * 0.25]] : kind === "arrow" ? [[x - side * 0.2, y - side * 0.2], [x - side * 0.03, y - side * 0.03]] : [[x - side * 0.14, y - side * 0.14], [x + side * 0.14, y + side * 0.14]];
+    } else if (cornered(kind)) {
+      const [x, y] = host.summit() ?? middle;
+      const [a, b] = [Math.min(Math.max(x, g.left + w * 0.1), g.right - w * 0.1), Math.min(Math.max(y, g.top + h * 0.13), g.bottom - h * 0.13)];
+      at = [[a - w * 0.08, b - h * 0.11], [a + w * 0.08, b + h * 0.11]];
+    } else if (kind === "text") at = [host.free(host.letterPt() * 3, host.letterPt() * 1.4) ?? middle];
     else if (kind === "arrow") {
       // at first it points to the highest point, from where there is space
       const [x, y] = host.summit() ?? middle;
@@ -179,15 +210,19 @@ export function createNotes(host: NotesHost) {
     words?.select();
   }
 
-  $("note-kinds").replaceChildren(...(Object.keys(NAMES) as NoteKind[]).map((k) => el("button", { type: "button", onclick: () => add(k) }, NAMES[k])));
+  $("note-kinds").replaceChildren(...(Object.keys(NAMES) as NoteKind[]).map((k) => {
+    const b = el("button", { type: "button", onclick: () => add(k) }, NAMES[k]);
+    b.dataset.kind = k;
+    return b;
+  }));
 
   /* ---------- moving them on the figure ---------- */
 
-  const place = (h: HTMLElement, b: Box, g: Geometry) =>
+  const place = (h: HTMLElement, b: Box, g: Board) =>
     Object.assign(h.style, { left: `${(100 * b.x) / g.width}%`, top: `${(100 * b.y) / g.height}%`, width: `${(100 * b.width) / g.width}%`, height: `${(100 * b.height) / g.height}%` });
 
   /** Lay handles over the notes in the figure that was just drawn, and remember where on it they stand. */
-  function overlay(g: Geometry | null): void {
+  function overlay(g: Board | null): void {
     geometry = g;
     const mine = g ? here() : [];
     const wanted: typeof grips = [];
@@ -202,9 +237,12 @@ export function createNotes(host: NotesHost) {
         n.at.forEach((s, k) => (s.y = heightAt(n, k, scale) ?? g!.toY!(p.ends[k]?.[1] ?? g!.top)));
         if (n.scale !== undefined) n.known = { ...n.known, [n.scale]: was };
         n.scale = scale;
-      } else n.at.forEach((s, k) => p.ends[k] && (n.kind === "arrow" || n.kind === "text" || n.kind === "level") && (s.share = Number(((g!.bottom - p.ends[k][1]) / (g!.bottom - g!.top)).toFixed(5))));
-      const ends = n.kind === "arrow" ? [0, 1, 2] : n.kind === "part" ? [0, 1, 2] : [0];
+      } else n.at.forEach((s, k) => p.ends[k] && n.kind !== "part" && n.kind !== "upright" && (s.share = Number(((g!.bottom - p.ends[k][1]) / (g!.bottom - g!.top)).toFixed(5))));
+      const ends = cornered(n.kind) ? [0, 1, 3, 4, 2] : n.kind === "arrow" ? [0, 1, 2] : n.kind === "part" ? [0, 1, 2] : [0];
       for (const end of ends) {
+        // a corner out of view has no handle
+        const [cx, cy] = cornered(n.kind) && end !== 2 ? [p.ends[CORNERS[end][0]][0], p.ends[CORNERS[end][1]][1]] : [0, 0];
+        if (cornered(n.kind) && end !== 2 && (cx < g!.left - 1 || cx > g!.right + 1 || cy < g!.top - 1 || cy > g!.bottom + 1)) continue;
         const key = `${n.id} ${end}`;
         const had = grips.find((q) => q.key === key);
         const at = had?.at ?? grip(n, end);
@@ -213,12 +251,14 @@ export function createNotes(host: NotesHost) {
         const dot = (x: number, y: number): Box => ({ x: x - f, y: y - f, width: 2 * f, height: 2 * f });
         const b: Box =
           n.kind === "text" ? p.box!
+          : cornered(n.kind) && end !== 2 ? dot(cx, cy)
+          : cornered(n.kind) ? dot(Math.min(Math.max((x0 + x1) / 2, g!.left), g!.right), Math.min(Math.max((y0 + y1) / 2, g!.top), g!.bottom))
           : n.kind === "arrow" ? (end === 0 ? dot(x0, y0) : end === 1 ? dot(x1, y1) : dot((x0 + x1) / 2, (y0 + y1) / 2))
           : n.kind === "part" ? (end === 2 ? dot((x0 + x1) / 2, g!.bottom - 2.5 * f) : { x: (end ? x1 : x0) - f * 0.6, y: g!.top, width: f * 1.2, height: g!.bottom - g!.top })
           : n.kind === "upright" ? { x: x0 - f * 0.6, y: g!.top, width: f * 1.2, height: g!.bottom - g!.top }
           : { x: g!.left, y: y0 - f * 0.6, width: g!.right - g!.left, height: f * 1.2 };
         at.className = `grip ${n.kind === "text" ? "words" : b.width === b.height ? "dot" : b.width > b.height ? "level" : "upright"}`;
-        at.setAttribute("aria-label", `${title(n)}${n.kind === "arrow" ? [", the tail", ", the point", ""][end] : n.kind === "part" ? [", its beginning", ", its end", ""][end] : ""}. Arrow keys move it, Delete removes it.`);
+        at.setAttribute("aria-label", `${title(n)}${cornered(n.kind) && end !== 2 ? ", a corner" : n.kind === "arrow" ? [", the tail", ", the point", ""][end] : n.kind === "part" ? [", its beginning", ", its end", ""][end] : ""}. Arrow keys move it, Delete removes it.`);
         place(at, b, g!);
         if (!had) paper.append(at);
         wanted.push({ key, item: n, end, at });
@@ -226,19 +266,30 @@ export function createNotes(host: NotesHost) {
     });
     for (const q of grips) if (!wanted.some((w) => w.at === q.at)) q.at.remove();
     grips = wanted;
+    offer();
     tellPlaces();
   }
 
   /** Move an end of a note, or all of it, by so many points. */
-  function shift(n: NoteItem, end: number, from: [number, number][], dx: number, dy: number, g: Geometry): void {
+  function shift(n: NoteItem, end: number, from: [number, number][], dx: number, dy: number, g: Board): void {
     const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
     const all = end === 2 || n.at.length === 1;
-    // all of it stops at the frame together, so that it keeps its shape
+    // all of it stops at the frame together, so that it keeps its shape; what is partly out of view already can go on
     if (all) {
-      dx = clamp(dx, g.left - Math.min(...from.map((p) => p[0])), g.right - Math.max(...from.map((p) => p[0])));
-      dy = clamp(dy, g.top - Math.min(...from.map((p) => p[1])), g.bottom - Math.max(...from.map((p) => p[1])));
+      const [xs, ys] = [from.map((p) => p[0]), from.map((p) => p[1])];
+      dx = clamp(dx, Math.min(0, g.left - Math.min(...xs)), Math.max(0, g.right - Math.max(...xs)));
+      dy = clamp(dy, Math.min(0, g.top - Math.min(...ys)), Math.max(0, g.bottom - Math.max(...ys)));
     }
     n.at = n.at.map((s, k) => {
+      if (cornered(n.kind)) {
+        const [i, j] = all ? [k, k] : CORNERS[end];
+        if (k !== i && k !== j) return s;
+        const to = spot(g, [from[k][0] + dx, from[k][1] + dy]);
+        const inside = spot(g, [clamp(from[k][0] + dx, g.left, g.right), clamp(from[k][1] + dy, g.top, g.bottom)]);
+        const { x, ...up } = all ? to : inside;
+        const { x: _, ...was } = s;
+        return { ...(k === j ? up : was), x: k === i ? back(n, x) : s.x };
+      }
       if (!all && k !== end) return s;
       const to = spot(g, [clamp(from[k][0] + dx, g.left, g.right), clamp(from[k][1] + dy, g.top, g.bottom)]);
       if (n.kind === "part" || n.kind === "upright") return { ...s, x: back(n, to.x) };
@@ -251,8 +302,8 @@ export function createNotes(host: NotesHost) {
   function grip(n: NoteItem, end: number): HTMLElement {
     const h = el("div", { tabIndex: 0 });
     h.setAttribute("role", "button");
-    let from: { x: number; y: number; ends: [number, number][]; k: number; g: Geometry; moved: boolean } | null = null;
-    const endsOf = (g: Geometry) => g.notes![here().indexOf(n)].ends.map((p): [number, number] => [...p]);
+    let from: { x: number; y: number; ends: [number, number][]; k: number; g: Board; moved: boolean } | null = null;
+    const endsOf = (g: Board) => g.notes![here().indexOf(n)].ends.map((p): [number, number] => [...p]);
     h.onpointerenter = () => host.quiet();
     h.onpointerdown = (e) => {
       e.stopPropagation();
@@ -304,8 +355,8 @@ export function createNotes(host: NotesHost) {
     overlay,
     list,
     count: () => here().length,
-    /** Shaded parts that don't say what they mark. */
-    unnamed: () => here().filter((n) => n.kind === "part" && !n.text.trim()).length,
+    /** How many of a kind don't say what they mark. */
+    unnamed: (kind: NoteKind) => here().filter((n) => n.kind === kind && !n.text.trim()).length,
     reset(): void {
       items = [];
     },
@@ -315,7 +366,8 @@ export function createNotes(host: NotesHost) {
       items = next;
       return was;
     },
-    save: (): StoredNote[] => items.map(({ id: _, known: __, ...n }) => ({ ...n, at: n.at.map((s) => ({ ...s })) })),
+    /** For saving, without those on pictures that are gone. */
+    save: (stands: (on: string) => boolean = () => true): StoredNote[] => items.filter((n) => stands(n.on)).map(({ id: _, known: __, ...n }) => ({ ...n, at: n.at.map((s) => ({ ...s })) })),
     load(saved: StoredNote[] = []): void {
       items = saved.map((n) => ({ ...n, at: n.at.map((s) => ({ ...s })), id: nextId++ }));
     },

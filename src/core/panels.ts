@@ -1,5 +1,5 @@
 import { describe, renderBody, wrap, type Box, type Drawn, type FigureOptions, type Series } from "./figure";
-import { renderPlate, type Plate } from "./plate";
+import { markOf, partsOf, renderPlate, type Plate } from "./plate";
 
 /* Several plots in one figure: rows of equal panels whose frames line up, with a letter on each. */
 
@@ -84,6 +84,11 @@ export function renderPanels(all: Panel[], l: Layout): Figure {
   const own = all.flatMap((_, i) => (hosts[i] < 0 ? [i] : []));
   const lone = own.length === 1;
   if (lone) l = { ...l, columns: 1, letters: "none" };
+  // a panel that shows a part of a picture is marked on the one that shows more of it
+  for (const [part, whole] of partsOf(all.map((p) => p.plate), hosts)) {
+    const name = hosts[part] < 0 ? (letterOn(placeOf(all, part), l.letters) ?? "") : "";
+    all = all.map((p, i) => (i === whole ? { ...p, options: { ...p.options, notes: [...(p.options.notes ?? []), markOf(all[part].plate!.crop, name, (hosts[whole] < 0 ? l.fontPt : insetFont(l.fontPt)) * 0.92)] } } : p));
+  }
   const small = all.map((p, i): (Drawn & { svg: string; width: number; height: number }) | null => {
     if (hosts[i] < 0) return null;
     const size = insetSize(p.inset!, panelSize(l, all[hosts[i]].wide).widthCm, l.ratio);

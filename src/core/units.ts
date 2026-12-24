@@ -78,5 +78,6 @@ export const X_LABEL: Record<XUnit, string> = {
   keV: "X-ray energy (keV)",
   "2theta": "2\u03b8 (\u00b0)",
   q: "q (\u00c5^{-1})",
+  name: "",
   other: "x",
 };

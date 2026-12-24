@@ -131,7 +131,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
   function render(): void {
     const list = host.traces();
     named = named.filter((q) => list.some((t) => t.id === q.id));
-    root.hidden = !list.length;
+    root.hidden = !list.length || list[0].xUnit === "name";
     if (root.hidden) return;
     const time = list.some((t) => family(t.xUnit) === "ns");
     const xrays = list.some((t) => t.xUnit === "keV");

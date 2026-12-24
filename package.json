@@ -1,6 +1,6 @@
 {
   "name": "quantaplot",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "description": "Plot and measure spectra and electron micrographs in the browser, straight from the instrument's own files, and write chemical equations and schemes for Word",
   "license": "MIT",
   "private": true,

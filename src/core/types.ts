@@ -1,8 +1,10 @@
+import type { Cell, GivenError } from "./bars";
+
 /** What a trace measures. It decides the axis label and whether intensities are rescaled in energy. */
 export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "xrd" | "other";
 
-/** Units an x axis can be stored or shown in. */
-export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "keV" | "2theta" | "q" | "other";
+/** Units an x axis can be stored or shown in. Values that belong to names, for a bar chart, are counted from 1. */
+export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "keV" | "2theta" | "q" | "name" | "other";
 
 /** The X-rays that a diffraction pattern was made with. Wavelengths are in ångström. */
 export interface Radiation {
@@ -31,6 +33,10 @@ export interface Spectrum {
   /** What the file calls the axes, for quantities that this program has no name for. */
   xTitle?: string;
   yTitle?: string;
+  /** For a bar chart: the names and what was measured for each. `x` and `y` follow from them. */
+  cells?: Cell[];
+  /** What the errors that were given with them are, where the table says it. */
+  given?: GivenError;
   /** For a diffraction pattern. */
   radiation?: Radiation;
   /** For a pattern that was worked out and not measured: from what, as part of a sentence. */

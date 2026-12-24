@@ -66,6 +66,12 @@ export interface View {
   title?: string;
   /** The part of the vertical axis to show. */
   yRange?: [number, number];
+  /** Names along the horizontal axis instead of numbers, for a bar chart. */
+  names?: string[];
+  /** The title of the axis on the right, for the series that are measured there. */
+  right?: string;
+  /** Something the reader of the plot may be misled by. */
+  warning?: string;
   /** The height over the width that suits it. */
   shape?: number;
   /** The heights as a table, for saving. */

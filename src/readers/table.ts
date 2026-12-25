@@ -6,6 +6,7 @@ import { electrodePairs } from "./electrode";
 import { isResult, namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
 import { readText } from "./text";
+import { thermalSets } from "./thermal";
 
 /** A sheet of cells. Empty cells are undefined. */
 export interface Grid {
@@ -162,7 +163,13 @@ export function barsIn(grid: Grid, source: string): OfferSet[] {
 }
 
 /** The traces in these sheets. Short tables are only offered where there is nothing else, as most of them are summaries. */
-export function offersIn(grids: Grid[], source: string): OfferSet[] {
+export function offersIn(all: Grid[], source: string): OfferSet[] {
+  const { sets, taken } = thermalSets(all, source);
+  const rest = all.filter((g) => !taken.has(g));
+  return sets.length ? [...sets, ...rest.flatMap((g) => offersOf(g, source, FEWEST))] : ordinary(rest, source);
+}
+
+function ordinary(grids: Grid[], source: string): OfferSet[] {
   const usual = grids.flatMap((g) => offersOf(g, source, FEWEST));
   if (usual.length) return usual;
   const loops = grids.flatMap((g) => offersOf(g, source, FEWEST, true));

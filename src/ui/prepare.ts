@@ -1,6 +1,8 @@
 import { filterEdge } from "../core/baseline";
 import { firstWays, curveName, sameWay } from "../core/sweeps";
-import { asMember, average, canCharge, canCorrect, canPrepare, canScatter, canShift, canSmooth, canSpike, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
+import { asMember, average, canBlank, canCharge, canCorrect, canPrepare, canScatter, canShift, canSmooth, canSpike, canTurn, canWeigh, canWhole, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
+import { unitNow, unlike } from "../core/labels";
+import { isThermal, rateOfRamp, rateText } from "../core/thermal";
 import type { Trace } from "../core/trace";
 import type { Recorded, Spectrum, XUnit } from "../core/types";
 import { isPhoton } from "../core/units";
@@ -16,7 +18,7 @@ export interface PrepareHost {
   add(...s: Spectrum[]): void;
 }
 
-const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9", V: "V" };
+const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9", V: "V", C: "\u00b0C", K: "K", mins: "min" };
 const bare = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 const EVERY = "every";
 /** How many times the noise a spike has to stand above the readings beside it. */
@@ -185,6 +187,33 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     return out;
   }
 
+  /** The mass of a sample in thermal analysis, and which way its heat flow points. */
+  function weighed(now: Trace[]): HTMLElement[] {
+    const out: HTMLElement[] = [];
+    const heat = now.filter((t) => t.kind === "dsc");
+    if (heat.length) {
+      const flipped = heat.filter((t) => t.prep?.flip).length;
+      const turn = el("input", { type: "checkbox", id: "turn-heat", checked: flipped === heat.length, indeterminate: flipped > 0 && flipped < heat.length, onchange: () => set((t) => (t.kind === "dsc" && canTurn(t) ? { flip: turn.checked || undefined } : {})) });
+      out.push(el("label", { className: "check" }, turn, "Turn the heat flow over, if melting shows as heat set free"));
+    }
+    const box = (label: string, said: string, key: "mass" | "whole", hint: string, can: (t: Trace) => boolean) => {
+      const value = common((t) => t.prep?.[key]);
+      const b = el("input", { type: "number", step: "any", id: key, value: value === undefined ? "" : String(value), placeholder: value === undefined && now.some((t) => t.prep?.[key] !== undefined) ? "differs" : hint });
+      b.setAttribute("aria-label", said);
+      b.onchange = () => {
+        const v = b.value.trim() === "" ? undefined : Number(b.value);
+        if (v === undefined || (Number.isFinite(v) && (key === "whole" || v > 0))) set((t) => (can(t) ? { [key]: v } : {}));
+      };
+      return field(label, b);
+    };
+    if (now.some(canWeigh)) {
+      const file = common((t) => t.recorded?.mass);
+      out.push(box("Mass of the sample (mg)", "Mass of the sample in milligrams", "mass", file ? `file: ${file.replace(/ mg$/, "")}` : heat.length ? "for W/g" : "for mg", canWeigh));
+    }
+    if (now.some(canWhole)) out.push(box(`100% at (${UNIT[now[0].xUnit]})`, "Temperature at which the mass is taken as 100%", "whole", "the start", canWhole));
+    return out;
+  }
+
   /** Where the filter against the laser ends, for Raman spectra that were recorded across its edge and not cut yet. */
   const edges = (now: Trace[]): number[] =>
     now.flatMap((t) => {
@@ -268,15 +297,18 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     });
 
     const light = !canShift(now[0]);
+    // a thermobalance gives a mass and a heat flow, and only the second can have a blank
+    const lead = now.find(canBlank) ?? now[0];
+    const divided = !canShift(lead);
     // a blank with a blank of its own could go round in a circle
-    const blanks = list.filter((t) => t.kind === now[0].kind && t.xUnit === now[0].xUnit && !t.prep?.blank && firstWays(list).includes(t) && !(firstWays(now).length === 1 && now.includes(t)));
+    const blanks = list.filter((t) => t.kind === lead.kind && t.xUnit === lead.xUnit && !t.prep?.blank && (t.kind !== "dsc" || (t.yUnit === lead.yUnit && !t.down === !lead.down)) && firstWays(list).includes(t) && !(firstWays(now).length === 1 && now.includes(t)));
     const chosen = common((t) => t.prep?.blank?.id ?? (t.prep?.blank ? -1 : undefined));
     const gone = now.map((t) => t.prep?.blank).find((b) => b && !blanks.some((t) => t.id === b.id));
     const differs = chosen === undefined && now.some((t) => t.prep?.blank);
     const blank = choice(
       [["", differs ? "Differs" : "None"], ...(gone ? [["kept", bare(gone.name)] as [string, string]] : []), ...blanks.map((t): [string, string] => [String(t.id), nameOf(t)])],
       chosen === undefined ? "" : gone ? "kept" : String(chosen),
-      light ? "Divide by a blank" : "Subtract a blank",
+      divided ? "Divide by a blank" : "Subtract a blank",
       (v) => {
         const b = blanks.find((t) => String(t.id) === v);
         if (v === "kept") return;
@@ -308,13 +340,14 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
       form.append(el("label", { className: "check" }, spikes, "Take away spikes from cosmic rays"));
     }
     if (now.some(canCorrect)) form.append(...corrections(now));
-    form.append(field(light ? "Divide by a blank" : "Subtract a blank", blank));
-    if (!light && now.some((t) => t.prep?.blank)) form.append(field("Blank times", number("Multiply the blank by", common((t) => t.prep?.blank?.times), (v) => set((t) => (t.prep?.blank ? { blank: { ...t.prep.blank, times: v ?? 1 } } : {})))));
-    form.append(...charges.build(now, { set, common, field, all: host.all }), ...baselines(now));
-    if (!light) form.append(pair("Set to zero", "level", ["from", "to"]), field("Multiply by", number("Multiply by, for a dilution", common((t) => t.prep?.times), (v) => set(() => ({ times: v })))));
+    const blanked = now.some(canBlank);
+    if (blanked) form.append(field(divided ? "Divide by a blank" : lead.kind === "dsc" ? "Subtract an empty pan" : "Subtract a blank", blank));
+    if (!divided && now.some((t) => t.prep?.blank)) form.append(field("Blank times", number("Multiply the blank by", common((t) => t.prep?.blank?.times), (v) => set((t) => (t.prep?.blank ? { blank: { ...t.prep.blank, times: v ?? 1 } } : {})))));
+    form.append(...charges.build(now, { set, common, field, all: host.all }), ...weighed(now), ...baselines(now));
+    if (!light) form.append(pair("Set to zero", "level", ["from", "to"]), field("Multiply by", number(now[0].kind === "dsc" ? "Multiply by, for a calibration" : "Multiply by, for a dilution", common((t) => t.prep?.times), (v) => set(() => ({ times: v })))));
     form.append(field("Smooth over", smooth), pair("Keep only", "keep", [lo, hi]));
 
-    const back = el("button", { type: "button", className: "quiet", id: "put-back", onclick: () => set(() => ({ spikes: undefined, response: undefined, inner: undefined, blank: undefined, flip: undefined, resistance: undefined, against: undefined, area: undefined, under: undefined, level: undefined, times: undefined, smooth: undefined, keep: undefined })) }, "Put back the recorded readings");
+    const back = el("button", { type: "button", className: "quiet", id: "put-back", onclick: () => set(() => ({ spikes: undefined, response: undefined, inner: undefined, blank: undefined, flip: undefined, resistance: undefined, against: undefined, area: undefined, mass: undefined, whole: undefined, under: undefined, level: undefined, times: undefined, smooth: undefined, keep: undefined })) }, "Put back the recorded readings");
     back.disabled = !now.some((t) => t.prep);
     const mean = el("button", { type: "button", id: "average", onclick: () => mix(plotted) }, `Average the ${plotted.length} plotted traces`);
     const see = el("button", { type: "button", id: "see-baseline", onclick: () => apart(now[0]) }, "Plot what was taken off");
@@ -329,15 +362,19 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
   }
 
   function mix(list: Trace[]): void {
-    const p = average(list);
+    const p = unlike(list) ? "Only traces in the same unit can be averaged." : new Set(list.map((t) => !!t.down)).size > 1 ? "A heating run and a cooling run can\u2019t be averaged." : average(list);
     if (typeof p === "string") {
       notes = [p];
       return render();
     }
     const first = list[0];
+    const recorded = agreed(list.map((t) => t.recorded)) ?? {};
+    // the times of the readings don\u2019t outlast this, but how fast the sample was heated has to
+    const rates = isThermal(first.kind) ? new Set(list.map((t) => rateText(rateOfRamp(t) ?? NaN))) : new Set<string>();
+    if (rates.size === 1 && ![...rates][0].includes("NaN")) [recorded.scan] = rates;
     for (const t of list) t.visible = false;
     notes = [];
-    host.add({ name: `Mean of ${list.length}`, source: "Average", kind: first.kind, ...p, xUnit: first.xUnit, yUnit: first.yUnit, xTitle: first.xTitle, yTitle: first.yTitle, recorded: agreed(list.map((t) => t.recorded)), warnings: [], averaged: list.map(asMember) } as Spectrum);
+    host.add({ name: `Mean of ${list.length}`, source: "Average", kind: first.kind, ...p, xUnit: first.xUnit, yUnit: unitNow(first), xTitle: first.xTitle, yTitle: first.yTitle, ...(first.down !== undefined && { down: first.down }), ...(first.exo && { exo: first.exo }), ...(Object.keys(recorded).length && { recorded }), warnings: [], averaged: list.map(asMember) } as Spectrum);
   }
 
   /** A second copy, to compare a trace before and after. */

@@ -4,11 +4,11 @@ import type { Dosy } from "./dosy";
 import type { Nmr } from "./nmr";
 import type { Plane } from "./plane";
 
-/** What a trace measures. "cv" is a voltammogram and "iv" the current of a device against its voltage. It decides the axis label and whether intensities are rescaled in energy. */
-export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "xrd" | "nmr" | "chrom" | "cv" | "iv" | "other";
+/** What a trace measures. "cv" is a voltammogram, "iv" the current of a device against its voltage, "dsc" heat flow, "tga" the mass that is left and "dtg" how fast it goes. It decides the axis label and whether intensities are rescaled in energy. */
+export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "xrd" | "nmr" | "chrom" | "cv" | "iv" | "dsc" | "tga" | "dtg" | "temp" | "other";
 
-/** Units an x axis can be stored or shown in. Values that belong to names, for a bar chart, are counted from 1. */
-export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "min" | "keV" | "2theta" | "q" | "ppm" | "V" | "name" | "other";
+/** Units an x axis can be stored or shown in. "C" is \u00b0C, and "mins" the time of a run in an oven, while "min" is that of a chromatogram. Values that belong to names, for a bar chart, are counted from 1. */
+export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "min" | "keV" | "2theta" | "q" | "ppm" | "V" | "C" | "K" | "mins" | "name" | "other";
 
 /** The X-rays that a diffraction pattern was made with. Wavelengths are in ångström. */
 export interface Radiation {
@@ -66,6 +66,12 @@ export interface Spectrum {
   /** Which time round this is, where the curve goes round several times, and whether it was recorded from high to low. */
   cycle?: number;
   down?: boolean;
+  /** For a curve against temperature: when each reading was taken, in s, in the order of the readings as recorded. */
+  clock?: Float64Array;
+  /** For a DTG curve that was worked out here: over how many \u00b0C the slope was taken. */
+  slope?: number;
+  /** Which way the program of the instrument draws heat that is set free. Heat flow is always kept with it pointing up. */
+  exo?: "up" | "down";
   /** What a reader found out about a curve that runs back. It becomes a trace for each way when it goes on the figure. */
   sweeps?: Sweep[];
   /** Secondary channels (detector voltage, baselines) start hidden. */
@@ -117,6 +123,10 @@ export interface Recorded {
   /** For a voltammogram: the area of the electrode, as in "0.07 cm\u00b2", and what the potentials are against. */
   area?: string;
   reference?: string;
+  /** For thermal analysis: the mass of the sample, as in "9.96 mg", the gas over it, and what it lay in. */
+  mass?: string;
+  gas?: string;
+  crucible?: string;
   /** What an electron microscope was set to, for an EDX spectrum. */
   voltage?: string;
   /** The instrument's baseline correction was on. */

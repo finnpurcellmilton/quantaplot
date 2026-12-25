@@ -58,5 +58,11 @@ export const CITE = {
   cardona: { text: "C. M. Cardona, W. Li, A. E. Kaifer, D. Stockdale and G. C. Bazan, Adv. Mater., 2011, 23, 2367\u20132371", url: "https://doi.org/10.1002/adma.201004554" },
   baikie: { text: "T. K. Baikie, J. R. Harwell, I. D. Baikie, E. Zysman-Colman, I. D. W. Samuel and G. A. Turnbull, ACS Electrochem., 2026, 2, 297", url: "https://doi.org/10.1021/acselectrochem.5c00382" },
   delft: { text: "TU Delft OpenCourseWare, Solar cell performance", url: "https://ocw.tudelft.nl/course-lectures/solar-cell-performance/" },
+  ictac: { text: "T. Lever, P. Haines, J. Rouquerol, E. L. Charsley, P. Van Eckeren and D. J. Burlett, Pure Appl. Chem., 2014, 86, 545\u2013553", url: "https://doi.org/10.1515/pac-2012-0609" },
+  iso2: { text: "ISO 11357-2, Plastics \u2013 Differential scanning calorimetry (DSC) \u2013 Part 2: Determination of glass transition temperature and step height, 2020", url: "https://www.iso.org/standard/77310.html" },
+  iso3: { text: "ISO 11357-3, Plastics \u2013 Differential scanning calorimetry (DSC) \u2013 Part 3: Determination of temperature and enthalpy of melting and crystallization, 2025", url: "https://www.iso.org/standard/11357-3" },
+  iso4: { text: "ISO 11358-1, Plastics \u2013 Thermogravimetry (TG) of polymers \u2013 Part 1: General principles, 2022", url: "https://www.iso.org/standard/79999.html" },
+  fischer: { text: "E. W. Fischer, H. J. Sterzel and G. Wegner, Kolloid Z. Z. Polym., 1973, 251, 980\u2013990", url: "https://doi.org/10.1007/BF01498927" },
+  blaine: { text: "R. L. Blaine, Polymer heats of fusion, TA Instruments, TN048", url: "https://www.tainstruments.com/pdf/literature/TN048.pdf" },
   ettre: { text: "L. S. Ettre, Pure Appl. Chem., 1993, 65, 819\u2013872", url: "https://doi.org/10.1351/pac199365040819" },
 } satisfies Record<string, Source>;

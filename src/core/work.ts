@@ -130,7 +130,7 @@ export function writeWork(w: Omit<StoredWork, "traces"> & { traces: (Trace | Pac
   return `${JSON.stringify({ ...head, ...rest }, null, 1).replace(/\n\}$/, "")},\n "traces": [\n${lines.join(",\n")}\n ]${more}\n}\n`;
 }
 
-const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "min", "keV", "2theta", "q", "ppm", "V", "name", "other"];
+const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "min", "keV", "2theta", "q", "ppm", "V", "C", "K", "mins", "name", "other"];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, other = ""): string => (typeof v === "string" ? v : other);
 const unitFrom = (v: unknown): XUnit => (UNITS.includes(v as XUnit) ? (v as XUnit) : "other");
@@ -274,6 +274,8 @@ function prepFrom(p: Record<string, unknown>): Prep | undefined {
     against: isObject(p.against) && text(p.against.to) && finite(p.against.shift) !== undefined ? { from: text(p.against.from), to: text(p.against.to), shift: finite(p.against.shift)!, ...(above(p.against.pH) && { pH: above(p.against.pH) }) } : undefined,
     flip: p.flip === true || undefined,
     area: above(p.area),
+    mass: above(p.mass),
+    whole: finite(p.whole),
     under: underFrom(p.under),
     level: pairFrom(p.level),
     times: finite(p.times),
@@ -362,11 +364,19 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
     loop: text(t.loop) || undefined,
     ...(above(t.cycle) && { cycle: above(t.cycle) }),
     ...(typeof t.down === "boolean" && { down: t.down }),
+    ...clockFrom(t.clock, raw ?? points),
+    ...(above(t.slope) && { slope: above(t.slope) }),
+    ...((t.exo === "up" || t.exo === "down") && { exo: t.exo }),
     warnings: [...(Array.isArray(t.warnings) ? t.warnings.filter((w): w is string => typeof w === "string") : []), ...(lost ? ["What this saved work says about the two-dimensional spectrum is damaged, so only an outline of it is left."] : [])],
     slot: Number.isInteger(t.slot) && (t.slot as number) >= 0 ? (t.slot as number) : undefined,
     color: hex(t.color),
     ...(isObject(t.style) && styleFrom(t.style) && { style: styleFrom(t.style) }),
   };
+}
+
+/** The times of the readings, or nothing where there isn't one for each. */
+function clockFrom(v: unknown, { x }: Points): { clock?: Float64Array } {
+  return Array.isArray(v) && v.length === x.length && v.every(Number.isFinite) ? { clock: Float64Array.from(v) } : {};
 }
 
 /** A peak that the program of the instrument measured. */

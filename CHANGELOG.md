@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.24.0 (25 December 2026)
+
+**Thermal analysis.** DSC and TGA runs open straight from the files of NETZSCH and TA Instruments, and from the text exports of PerkinElmer (Pyris), Mettler Toledo (STARe), NETZSCH and TA.
+
+- **"Transitions" finds glass transitions, melting and crystallisation** in DSC curves, with onsets, heats and the step in the heat capacity, and the working for each. Drag across a peak or a step to mark it yourself. For polymers you get the crystallinity.
+- **"Mass losses" lists every step of a TGA curve,** in % and mg, with its onset and where it is fastest. Type the formula of the compound and you see which small molecules weigh as much as what was lost. One button adds the derivative (DTG).
+- **A run is parted into its heating and cooling,** and each part is one curve.
+- **Heat that is set free points the way your instrument draws it,** or the way you choose, and the axis says which.
+- "Prepare the data" takes the mass of the sample, an empty pan and another temperature for 100%.
+- The caption and the methods text describe DSC and TGA curves.
+- The start page has two new examples: PET heated, cooled and heated again, and calcium oxalate.
+- The grey line at zero stops where a label stands on it.
+
+Corrections:
+
+- **Corrected: "Give currents in" didn't change the figure** until something else was changed too.
+- Long names in the key are cut so that you can still tell them apart.
+
 ## 0.23.0 (24 December 2026)
 
 **Voltammograms and solar cells.** Files of BioLogic, Gamry and Autolab (NOVA) open directly, as do text exports of other potentiostats and LabVIEW measurement files (`.lvm`).

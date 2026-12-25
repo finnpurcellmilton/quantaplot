@@ -8,6 +8,7 @@ import { partsOf, type Plate } from "./plate";
 import { radiationOf, radiationText } from "./powder";
 import { preparation, type Preparable } from "./prepare";
 import type { Normalise } from "./process";
+import { isThermal, massOf, rateOfRamp, rateText } from "./thermal";
 import { CITE, type Source } from "./sources";
 import { curveName } from "./sweeps";
 import type { Kind, Recorded, Spectrum, XUnit } from "./types";
@@ -19,7 +20,7 @@ import type { Sentence, Written } from "./working";
  * Anything else is left as a gap in square brackets for the author to fill in.
  */
 
-type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded" | "radiation" | "calculated" | "fixed" | "nmr" | "plane" | "dosy" | "loop" | "cycle"> & Pick<Preparable, "prep" | "averaged">;
+type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded" | "radiation" | "calculated" | "fixed" | "nmr" | "plane" | "dosy" | "loop" | "cycle" | "down" | "clock" | "slope"> & Pick<Preparable, "prep" | "averaged">;
 
 /** What the figure, or one panel of it, shows and how it was treated. */
 export interface Shown {
@@ -51,6 +52,8 @@ export interface Shown {
   infrared?: boolean;
   /** What some traces were converted to for the figure. */
   converted?: "absorption" | "transmittance";
+  /** Thermal analysis: which way heat that is set free points, and what is written on the curves. */
+  thermal?: { exo?: "up" | "down"; labels?: string };
   /** Baselines were taken off. */
   flat?: boolean;
   /** Traces were moved apart. */
@@ -109,9 +112,13 @@ const KIND: Record<Kind, string> = {
   chrom: "chromatogram",
   cv: "voltammogram",
   iv: "current\u2013voltage curve",
+  dsc: "heat flow (DSC)",
+  tga: "mass (TGA)",
+  dtg: "rate of the mass loss (DTG)",
+  temp: "temperature",
   other: "",
 };
-const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", "2theta": "\u00b0", V: "V", q: "\u00c5^{\u22121}", ppm: "ppm" };
+const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", "2theta": "\u00b0", V: "V", q: "\u00c5^{\u22121}", ppm: "ppm", C: "\u00b0C", K: "K", mins: "min" };
 
 /** The caption of a figure, or of its panels one after another. */
 export function caption(shown: Shown | Shown[]): string {
@@ -165,6 +172,7 @@ function describe(s: Shown): string[] {
   else if (s.nmr && s.traces.length) out.push(...shifted(s, simulated));
   else if (s.traces.length && s.traces.every((t) => t.kind === "chrom")) out.push(...eluted(s, simulated));
   else if (s.traces.length && s.traces.every((t) => t.kind === "cv" || t.kind === "iv")) out.push(...swept(s, simulated));
+  else if (s.traces.length && s.traces.every((t) => isThermal(t.kind))) out.push(...heated(s, simulated));
   else {
     const kinds = s.infrared ? ["infrared"] : unique(s.traces.filter((t) => t.kind !== "irf").map((t) => (t.xUnit === "raman" ? "Raman" : KIND[t.kind])));
     // the ways of a curve that runs back are one curve
@@ -190,7 +198,7 @@ function describe(s: Shown): string[] {
   }
   if (!simulated && !s.together && (has("emission") || has("decay"))) out.push(`${has("emission") ? "Emission was excited" : "Excitation was"} at ${wavelengthOf(s.traces.filter((t) => t.kind === (has("emission") ? "emission" : "decay")), GAPS.excitation)} nm.`);
   if (s.powder?.references.length) out.push(`The bars below mark the lines of ${list(s.powder.references.map((r) => `${r.name} (${r.source})`))}.`);
-  if (s.labelled && !s.own && !s.nmr && !s.traces.every((t) => t.kind === "chrom" || t.kind === "cv")) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
+  if (s.labelled && !s.own && !s.nmr && !s.traces.every((t) => t.kind === "chrom" || t.kind === "cv" || isThermal(t.kind))) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
   if (s.strip) out.push(`The coloured bar shows the ${s.unit === "nm" ? "wavelengths" : "energies"} of visible light.`);
   for (const [n, what] of [[s.shaded, "shaded part"], [s.boxes, "box"], [s.circles, "circle"], [s.arrows, "arrow"]] as const) {
     if (n) out.push(n > 1 ? `The ${what}${what === "box" ? "es" : "s"} mark [what they mark].` : `The ${what} marks [what it marks].`);
@@ -264,6 +272,67 @@ function swept(s: Shown, simulated: boolean): string[] {
   if (s.right?.length) out.push(`The axis on the right is for ${list(unique(s.right.map((t) => curveName(t.name))))}.`);
   if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
   if (s.labelled) out.push("Numbers at the peaks give potentials in V.");
+  return out;
+}
+
+/** The caption of curves from thermal analysis. */
+function heated(s: Shown, simulated: boolean): string[] {
+  const of = (k: Kind) => s.traces.filter((t) => t.kind === k).length;
+  const curves = (k: Kind, name: string) => of(k) > 0 && `${name} curve${of(k) > 1 ? "s" : ""}`;
+  const what = [curves("tga", "TGA"), curves("dtg", "DTG"), curves("dsc", "DSC"), of("temp") > 0 && "temperature"].filter(Boolean) as string[];
+  const real = s.traces.filter((t) => t.kind !== "temp" && t.xUnit !== "mins");
+  const gas = unique(real.map((t) => t.recorded?.gas));
+  const rate = paces(real);
+  const out = [`${capital(list(what))} of ${simulated ? "simulated samples" : GAPS.sample}${rate ? `, recorded at ${rate}` : ""}${gas.length === 1 && gas[0] ? ` under ${gas[0]}` : ""}.`];
+  if (s.thermal?.exo) out.push(`Heat that is set free points ${s.thermal.exo}.`);
+  const each = s.traces.length > 1 ? "Each curve is" : "The curve is";
+  if (s.normalise === "max") out.push(`${each} scaled to its highest value in the range shown.`);
+  else if (s.normalise === "area") out.push(`${each} divided by its area in the range shown.`);
+  else if (s.normalise === "at" && s.at !== undefined) out.push(`${each} scaled to 1 at ${s.at} ${UNIT[s.unit]}.`);
+  if (s.stacked) out.push("The curves are moved apart for clarity.");
+  if (s.right?.length) {
+    const there = unique(s.right.map((t) => t.kind));
+    const apart = there.every((k) => s.traces.every((t) => t.kind !== k || s.right!.includes(t)));
+    out.push(`The axis on the right is for ${apart ? `the ${list(there.map((k) => KIND[k]))}` : list(s.right.map((t) => t.name))}.`);
+  }
+  if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
+  if (s.thermal?.labels) out.push(`Labels give ${s.thermal.labels}.`);
+  return out;
+}
+
+/** "5 and 10 \u00b0C/min", as far as it is known for all of them. */
+function paces(traces: Trace[]): string {
+  const v = traces.map((t) => rateOfRamp(t));
+  if (!v.length || v.some((r) => r === undefined)) return "";
+  const said = unique(v.map((r) => rateText(r!))).sort((a, b) => parseFloat(a) - parseFloat(b)).map((r) => r.replace(" \u00b0C/min", ""));
+  return `${said.length > 3 ? `${said[0]} to ${said[said.length - 1]}` : list(said)} \u00b0C/min`;
+}
+
+/** How curves of thermal analysis were recorded, one passage for each instrument. */
+function thermally(traces: Trace[]): Sentence[] {
+  const out: Sentence[] = [];
+  const degrees = (v: number) => String(Math.round(v)).replace("-", "\u2212");
+  for (const name of unique(traces.map((t) => t.recorded?.instrument))) {
+    const mine = traces.filter((t) => t.recorded?.instrument === name && t.kind !== "temp");
+    if (!mine.length) continue;
+    const [heat, mass] = [mine.some((t) => t.kind === "dsc"), mine.some((t) => t.kind !== "dsc")];
+    // a thermobalance that measures both gives both kinds of curve for one file
+    const both = heat && mass;
+    const what = both ? "Thermogravimetric analysis (TGA) with simultaneous differential scanning calorimetry (DSC)" : heat ? "Differential scanning calorimetry (DSC)" : "Thermogravimetric analysis (TGA)";
+    const masses = unique(mine.flatMap((t) => massOf(t) ?? [])).sort((a, b) => a - b).map((m) => String(Number(m.toPrecision(3))));
+    const pans = unique(mine.map((t) => t.recorded?.crucible));
+    const gases = unique(mine.map((t) => t.recorded?.gas));
+    const ramps = mine.filter((t) => t.xUnit === "C" || t.xUnit === "K");
+    const ends = ramps.map((t) => [t.x[0], t.x[t.x.length - 1]].map((v) => (t.xUnit === "K" ? v - 273.15 : v)));
+    const [lo, hi] = [Math.min(...ends.map((e) => e[0])), Math.max(...ends.map((e) => e[1]))];
+    const [up, down] = [ramps.some((t) => !t.down), ramps.some((t) => t.down)];
+    const range = !ramps.length ? "" : up && down ? ` between ${degrees(lo)} and ${degrees(hi)} \u00b0C` : ` from ${degrees(down ? hi : lo)} to ${degrees(down ? lo : hi)} \u00b0C`;
+    const on = name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument]";
+    out.push({ text: `${what} was carried out on ${on}, with ${masses.length ? `${masses.length > 1 ? `${masses[0]} to ${masses[masses.length - 1]}` : masses[0]} mg` : "[mass]"} of ${GAPS.sample} in ${pans.length === 1 && pans[0] ? `a crucible (${pans[0]})` : heat && !mass ? "[a sealed aluminium pan]" : "[an open alumina crucible]"} under ${gases.length === 1 && gases[0] ? gases[0] : "[gas and flow rate]"}. Samples were ${[up && "heated", down && "cooled"].filter(Boolean).join(" and ") || "heated"} at ${paces(ramps) || "[heating rate]"}${range}.` });
+    if (heat) out.push({ text: "Temperature and heat flow were calibrated with [indium or other standards]." });
+  }
+  const slopes = unique(traces.flatMap((t) => t.slope ?? [])).sort((a, b) => a - b);
+  if (slopes.length) out.push({ text: `DTG curves are the rate at which the mass falls, from the slope of parabolas fitted to ${slopes.length > 1 ? `${slopes[0]} to ${slopes[slopes.length - 1]}` : slopes[0]} \u00b0C of the TGA curve at a time.` });
   return out;
 }
 
@@ -431,7 +500,7 @@ function recording(traces: Trace[]): Sentence[] {
   const out: Sentence[] = [];
   if (traces.some((t) => t.recorded?.simulated)) out.push({ text: `${traces.every((t) => t.recorded?.simulated) ? "The data are" : "Some of the data are"} simulated examples that come with Quantaplot.` });
   const all = traces.filter((t) => !t.recorded?.simulated);
-  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "raman" && t.xUnit !== "name" && t.kind !== "edx" && t.kind !== "xrd" && t.kind !== "nmr" && t.kind !== "chrom" && t.xUnit !== "V");
+  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "raman" && t.xUnit !== "name" && t.kind !== "edx" && t.kind !== "xrd" && t.kind !== "nmr" && t.kind !== "chrom" && t.xUnit !== "V" && !isThermal(t.kind));
   const runs: { what: string[]; name?: string; instrument: string; rest: string }[] = [];
   for (const g of GROUPS) {
     const mine = real.filter((t) => g.kinds.includes(t.kind));
@@ -472,6 +541,7 @@ function recording(traces: Trace[]): Sentence[] {
   out.push(...powders(all.filter((t) => t.kind === "xrd" && !t.calculated)));
   out.push(...chromatography(all.filter((t) => t.kind === "chrom")));
   out.push(...electric(all.filter((t) => t.kind === "cv" || t.kind === "iv")));
+  out.push(...thermally(all.filter((t) => isThermal(t.kind))));
   out.push(...resonance(all.filter((t) => t.nmr)), ...planeRecorded(all.filter((t) => t.plane || t.dosy), GAPS.medium));
   if (real.length) out.push({ text: `Samples were measured in ${GAPS.medium} at [temperature], in cells with a path length of [path length].` });
   for (const name of unique(all.filter((t) => t.xUnit === "raman").map((t) => t.recorded?.instrument))) {

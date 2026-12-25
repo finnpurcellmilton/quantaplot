@@ -4,6 +4,7 @@ import { fromPerkin } from "./perkin";
 import { isPotentiostat, readPotentiostat } from "./potentiostat";
 import { hasRuns, readRuns } from "./chromatography";
 import type { Collection } from "./sets";
+import { isThermalFile, readThermal } from "./thermal";
 
 /* The parts of OpenReadout's JSON that are used here. */
 interface Axis {
@@ -49,7 +50,7 @@ interface Scans {
   scans: { ms_level?: number; rt_s?: number; total_ion_current?: number }[];
 }
 export interface OpenFile {
-  info(): Promise<Info>;
+  info(o?: { view?: "full"; provenance?: boolean }): Promise<Info>;
   trace(i: number, o: { sweep: number; maxSamples: number; firstSample?: number }): Promise<TraceData>;
   table(i: number, o: { maxRows: number }): Promise<TableData>;
   scans(o: { run: number; offset: number; limit: number }): Promise<Scans>;
@@ -136,6 +137,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
     const info = await file.info();
     if (hasRuns(info)) return await readRuns(file, info, source);
     if (isPotentiostat(info)) return await readPotentiostat(file, info, source, recorded(info));
+    if (isThermalFile(info)) return await readThermal(file, info, source, bytes);
     const base = source.replace(/\.[^.]+$/, "");
     const how = recorded(info);
     const scan = /\.spc$/i.test(source) ? fromDatamax(bytes, source) : /\.sp$/i.test(source) ? fromPerkin(bytes) : null;

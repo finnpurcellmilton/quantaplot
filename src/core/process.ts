@@ -1,5 +1,5 @@
 import type { Kind, Spectrum, XUnit } from "./types";
-import { convertX, COPPER, isAngle, isInfrared, isPhoton, isTime, jacobian } from "./units";
+import { convertX, COPPER, isAngle, isHeat, isInfrared, isPhoton, isTime, jacobian } from "./units";
 
 export interface Points {
   x: Float64Array;
@@ -28,7 +28,7 @@ function angles(s: Pick<Spectrum, "x" | "y" | "xUnit" | "radiation">, unit: XUni
  */
 export function toUnit(s: Pick<Spectrum, "x" | "y" | "xUnit" | "kind" | "radiation">, unit: XUnit, scaleEmission = true, wavelength = waveOf(s)): Points {
   if (isAngle(s.xUnit) && isAngle(unit)) return angles(s, unit, wavelength);
-  if (s.xUnit !== unit && isTime(s.xUnit) && isTime(unit)) return { x: s.x.map((v) => convertX(v, s.xUnit, unit)), y: s.y };
+  if (s.xUnit !== unit && ((isTime(s.xUnit) && isTime(unit)) || (isHeat(s.xUnit) && isHeat(unit)))) return { x: s.x.map((v) => convertX(v, s.xUnit, unit)), y: s.y };
   if (s.xUnit === unit || !isPhoton(s.xUnit) || !isPhoton(unit)) return { x: s.x, y: s.y };
   const flip = (s.xUnit === "nm") !== (unit === "nm");
   const xs: number[] = [];
@@ -74,7 +74,7 @@ export function area(p: Points, range?: [number, number]): number {
 export type Normalise = "none" | "max" | "area" | "at";
 
 /** Kinds whose signal can be negative are scaled by their largest absolute value. */
-const SIGNED: ReadonlySet<Kind> = new Set(["cd", "g", "cv", "iv"]);
+const SIGNED: ReadonlySet<Kind> = new Set(["cd", "g", "cv", "iv", "dsc", "dtg"]);
 
 /**
  * The number to divide by, or null when the trace cannot be normalised that way (nothing in

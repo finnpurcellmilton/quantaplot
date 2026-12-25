@@ -13,12 +13,17 @@ const TIME: Partial<Record<XUnit, number>> = { ns: 1, us: 1e3, ms: 1e6 };
 
 export const isTime = (u: XUnit): boolean => u in TIME;
 
+/** Temperatures in \u00b0C and K. */
+export const isHeat = (u: XUnit): boolean => u === "C" || u === "K";
+/** 0 \u00b0C in K. */
+export const KELVIN = 273.15;
+
 /** Angles and scattering vectors of a diffraction pattern. */
 export const isAngle = (u: XUnit): boolean => u === "2theta" || u === "q";
 
 /** Traces can share an axis when their families match. */
 export function family(u: XUnit): string {
-  return isPhoton(u) ? "photon" : isTime(u) ? "ns" : isAngle(u) ? "xrd" : u;
+  return isPhoton(u) ? "photon" : isTime(u) ? "ns" : isAngle(u) ? "xrd" : isHeat(u) ? "heat" : u;
 }
 
 /** Kα₁ of copper in ångström, which most laboratories use. */
@@ -56,6 +61,7 @@ function toNm(v: number, from: XUnit): number {
 export function convertX(v: number, from: XUnit, to: XUnit, wavelength = COPPER): number {
   if (from === to) return v;
   if (isAngle(from) && isAngle(to)) return to === "q" ? toQ(v, wavelength) : toTwoTheta(v, wavelength);
+  if (isHeat(from) && isHeat(to)) return to === "K" ? v + KELVIN : v - KELVIN;
   if (isTime(from) && isTime(to)) return (v * TIME[from]!) / TIME[to]!;
   if (!isPhoton(from) || !isPhoton(to)) throw new Error(`cannot convert ${from} to ${to}`);
   const nm = toNm(v, from);
@@ -88,6 +94,9 @@ export const X_LABEL: Record<XUnit, string> = {
   q: "q (\u00c5^{-1})",
   ppm: "Chemical shift (ppm)",
   V: "Potential (V)",
+  C: "Temperature (\u00b0C)",
+  K: "Temperature (K)",
+  mins: "Time (min)",
   name: "",
   other: "x",
 };

@@ -7,9 +7,8 @@ import type { RedoxPeak, Under as Way } from "../core/voltammetry";
 import { figure } from "../core/working";
 import { waysIn } from "./charges";
 import { choice, copyable, el, rich, table } from "./dom";
-import { taken, type Parts, type ToolPanel, type View } from "./panel";
+import { drawnAt, taken, type Drawn, type Parts, type ToolPanel, type View } from "./panel";
 
-type Drawn = { trace: Trace; points: { x: Float64Array; y: Float64Array; shift?: number } };
 const dash = "\u2014";
 const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 const plain = (v: string) => (v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : undefined);
@@ -170,14 +169,6 @@ export function redoxTools(p: Parts): RedoxTools {
     ];
   }
 
-  /** From the readings to the height at which they are drawn. */
-  function drawnAt(t: Trace, points: Drawn["points"]): (y: number) => number {
-    let best = 0;
-    for (let i = 1; i < t.y.length; i++) if (Math.abs(t.y[i]) > Math.abs(t.y[best])) best = i;
-    const shift = points.shift ?? 0;
-    const by = (points.y[best] - shift) / t.y[best];
-    return (y) => (Number.isFinite(by) ? y * by : y) + shift;
-  }
   /** The peaks of each way on the figure, with where it is drawn. */
   function onFigure(plotted: Drawn[]): { of: number; q: RedoxPeak; row: RedoxRow; up: (y: number) => number }[] {
     return plotted.flatMap(({ trace, points }, of) => {

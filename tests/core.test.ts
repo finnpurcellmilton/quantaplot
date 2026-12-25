@@ -98,6 +98,20 @@ describe("the figure", () => {
     expect(renderFigure([], options).svg).not.toMatch(/NaN|Infinity|undefined/);
   });
 
+  it("the zero line stops where a label stands on it", () => {
+    const lines = (low: number) => {
+      const s = series("a", Array.from({ length: 200 }, (_, i) => (i < 150 ? low : 5)));
+      const { svg, geometry: g } = renderFigure([s], { ...options, labels: [{ x: s.x[60], y: low, text: "548 nm" }] });
+      const y = Number(/<text [^>]*y="([\d.]+)"[^>]*>548 nm/.exec(svg)![1]);
+      return { over: y - g.py(0), pieces: /d="([^"]*)" stroke="#b5b5b5"/.exec(svg)![1].split("M").length - 1 };
+    };
+    // the foot of the letters lies a little under the line, and then far below it
+    const [on, off] = [lines(-0.35), lines(-5)];
+    expect(on.over).toBeGreaterThan(1);
+    expect(on.over).toBeLessThan(5);
+    expect([on.pieces, off.pieces]).toEqual([2, 1]);
+  });
+
   it("keeps the name of a negative band inside the frame", () => {
     const cd = series("CD", Array.from({ length: 200 }, (_, i) => Math.sin(i / 20)));
     const at = Array.from(cd.y).indexOf(Math.min(...cd.y));

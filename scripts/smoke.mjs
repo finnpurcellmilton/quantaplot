@@ -186,7 +186,7 @@ async function layout() {
     const tab = (await page.locator('#tabs [aria-pressed="true"]').textContent()) ?? "";
     got.push(`${kind}: ${tab} ${await page.evaluate(() => held() + document.querySelectorAll("#pictures li").length)}${sources.every((s) => /(^E| e)xample$/.test(s)) ? "" : " not an example"}`);
   }
-  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2", got.join("|"));
+  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|dsc: Thermal analysis 3|tga: Thermal analysis 2|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2", got.join("|"));
   check("and the jump buttons are gone from the start page", (await page.click("#clear"), !(await page.locator("#jump").isVisible())));
   await page.close();
 }
@@ -2867,6 +2867,11 @@ async function volts() {
   const said = await texts();
   check("voltammograms have axes with the current and their electrode", said.includes("Current (\u03bcA)") && said.some((t) => t.startsWith("Potential (V vs Ag/Ag")), said.join("|"));
   check("and tools of their own", (await page.locator("#tools button").allInnerTexts()).join() === "Redox peaks,Scan rates", (await page.locator("#tools button").allInnerTexts()).join());
+  await page.selectOption("#amps", "mA");
+  await settled();
+  check("their unit can be chosen", (await texts()).includes("Current (mA)"), (await texts()).join("|"));
+  await page.selectOption("#amps", "auto");
+  await settled();
   await tool("Redox peaks");
   await settled();
   const first = await answer();
@@ -3155,8 +3160,136 @@ async function dosy() {
   await page.screenshot({ path: join(pictures, "phone-dosy.png"), fullPage: true });
 }
 
+/** Heat flows and masses against temperature. */
+async function heat() {
+  let page = await open();
+  let tool = press(page);
+  const settled = (ms = 250) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const texts = () => page.locator("#figure svg text").evaluateAll((l) => l.map((t) => t.textContent.replace(/\u200b/g, "").trim()));
+  const answer = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+  const strokes = () => page.locator("#figure svg g[clip-path] path").evaluateAll((l) => l.map((p) => p.getAttribute("d")));
+  const cells = (table) => page.locator(`${table} tbody tr`).evaluateAll((l) => l.map((r) => [...r.children].map((c) => c.querySelector("input:not([type=radio]):not([type=checkbox])")?.value ?? c.textContent.trim())));
+  const type = async (at, v) => {
+    await page.fill(at, v);
+    await page.press(at, "Tab");
+    await settled();
+  };
+  const drag = async (a, b) => {
+    const ticks = await page.evaluate(() => [...document.querySelectorAll("#figure svg text")].map((t) => ({ v: t.textContent.trim(), b: t.getBoundingClientRect() })).filter((t) => /^\d+$/.test(t.v)).map((t) => ({ v: Number(t.v), x: t.b.left + t.b.width / 2, y: t.b.top })));
+    const low = Math.max(...ticks.map((t) => t.y));
+    const on = ticks.filter((t) => Math.abs(t.y - low) < 3).sort((p, q) => p.x - q.x);
+    const at = (v) => on[0].x + ((v - on[0].v) * (on.at(-1).x - on[0].x)) / (on.at(-1).v - on[0].v);
+    await page.mouse.move(at(a), low - 60);
+    await page.mouse.down();
+    await page.mouse.move(at(b), low - 60, { steps: 5 });
+    await page.mouse.up();
+    await settled();
+  };
+  const near = (s, v, by) => Math.abs(Number(String(s).replace("\u2212", "-")) - v) <= by;
+
+  // a polyester that is heated, cooled and heated again
+  await showExample(page, '#examples [data-of="dsc"]');
+  await settled();
+  check("a heat flow says which way exothermic peaks point", (await texts()).some((t) => /^Heat flow \(W g.*exo up$/.test(t)) && (await texts()).includes("Temperature (\u00b0C)"), (await texts()).join("|"));
+  check("and has a tool of its own", (await page.locator("#tools button").allInnerTexts()).join() === "Transitions", (await page.locator("#tools button").allInnerTexts()).join());
+  await tool("Transitions");
+  await settled();
+  const first = await cells("#heat");
+  check("a glass transition, a crystallisation and a melting peak are found", first.length === 3 && near(first[0][4], 76, 1.5) && near(first[1][4], 131, 2) && near(first[2][4], 251, 2), JSON.stringify(first));
+  check("with their heats", near(first[1][7], 31, 0.7) && near(first[2][7], 43, 1), JSON.stringify(first));
+  check("those of all runs are in a table", (await page.locator("#heat-all tbody tr").count()) >= 3, String(await page.locator("#heat-all tbody tr").count()));
+  await page.selectOption('[aria-label="Polymer whose crystallinity is worked out"]', "PET");
+  await settled();
+  check("a polymer gives a crystallinity", /Crystallinity [789]\.\d%/.test(await answer()), (await answer()).slice(0, 900));
+  await page.screenshot({ path: join(pictures, "dsc.png"), fullPage: true });
+  const up = await strokes();
+  await page.selectOption("#exo", "down");
+  await settled();
+  check("the curve can be drawn the other way at once", (await texts()).some((t) => /exo down$/.test(t)) && (await strokes()).join() !== up.join(), (await texts()).join("|"));
+  const down = await cells("#heat");
+  check("and nothing else changes", JSON.stringify(down) === JSON.stringify(first), JSON.stringify(down));
+  await page.selectOption('[aria-label="What dragging does"]', "peak");
+  await drag(225, 265);
+  check("dragging marks a peak", (await answer()).includes("You set where it begins and ends.") && near((await cells("#heat")).at(-1)[7], 42.5, 1.5), JSON.stringify(await cells("#heat")));
+  await page.click("#undo-limits");
+  await settled();
+  check("which can be undone", JSON.stringify(await cells("#heat")) === JSON.stringify(first));
+  await page.getByRole("button", { name: "K", exact: true }).click();
+  await settled();
+  check("temperatures can be in kelvins", (await texts()).includes("Temperature (K)"), (await texts()).join("|"));
+
+  // columns from a student's spreadsheet, with a mass in the wrong direction and none in mg
+  await page.click("#clear");
+  const bell = (T, at, wide) => Math.exp(-(((T - at) / wide) ** 2));
+  const run = Array.from({ length: 1501 }, (_, i) => 40 + i * 0.12);
+  // 50 J/g at 10 degrees a minute, of 5 mg
+  const flow = (T) => 1.2 + 0.002 * T + (5 * 50) / (6 * 3 * Math.sqrt(Math.PI)) * bell(T, 160, 3);
+  await page.setInputFiles("#file", { name: "wax.csv", mimeType: "", buffer: Buffer.from(["Time (min),Temperature (\u00b0C),Heat flow (mW)", ...run.map((T) => `${((T - 40) / 10).toFixed(4)},${T.toFixed(3)},${flow(T).toFixed(5)}`)].join("\n")) });
+  await page.waitForFunction(() => held() === 1);
+  await settled();
+  await tool("Transitions");
+  await settled();
+  check("a plain table opens as a DSC curve, without a mass", (await texts()).some((t) => /^Heat flow \(mW\)/.test(t)) && /2(49|50|51)(\.\d)? mJ/.test(await answer()), (await answer()).slice(0, 600));
+  await page.locator("#prepare summary").first().click();
+  await type("#mass", "5");
+  check("the mass gives the heat in J/g", /(49|50|51)\.\d J\/g/.test(await answer()) && (await texts()).some((t) => /W g/.test(t)), (await answer()).slice(0, 600));
+  const way = /Heat set free/.test(await answer());
+  await page.click("#turn-heat");
+  await settled();
+  check("the heat flow can be turned over", /Heat set free/.test(await answer()) !== way, (await answer()).slice(0, 600));
+
+  // a salt on a thermobalance
+  await page.click("#clear");
+  await showExample(page, '#examples [data-of="tga"]');
+  await settled();
+  const both = await texts();
+  check("a mass and its rate have an axis each", both.includes("Mass (%)") && both.some((t) => t.startsWith("Rate of mass loss (%")), both.join("|"));
+  await tool("Mass losses");
+  await settled();
+  const steps = await cells("#weight");
+  check("three steps are found", steps.length === 3 && [12.3, 19.2, 30.1].every((v, i) => near(steps[i][4].replace("%", ""), v, 0.2)), JSON.stringify(steps));
+  await type("#molar", "CaC2O4\u00b7H2O");
+  await page.locator('#weight input[type="radio"]').first().click();
+  await settled();
+  check("a formula says that water left", /1[78]\.\d g\/mol as much as H2O/.test(await answer()), (await answer()).slice(0, 900));
+  await page.screenshot({ path: join(pictures, "tga.png"), fullPage: true });
+  if (!(await page.locator("#prepare").evaluate((d) => d.open))) await page.locator("#prepare summary").first().click();
+  await type("#whole", "300");
+  const later = await cells("#weight");
+  check("the mass at a temperature is taken as 100%", near(later[1][4].replace("%", ""), 21.8, 0.3), JSON.stringify(later));
+  if (!(await page.locator("#writeup").evaluate((d) => d.open))) await page.locator("#writeup summary").first().click();
+  await settled();
+  const words = await page.locator("#writeup").innerText();
+  check("the text says what was done", words.includes("in % of that at 300 \u00b0C") && words.includes("DTG curve of"), words.slice(0, 1500));
+  const was = [await page.locator("#figure svg").first().innerHTML(), await answer()];
+  const work = await download(page, "#work");
+  page = await open();
+  tool = press(page);
+  await page.setInputFiles("#file", { name: "salt.quantaplot", mimeType: "", buffer: work });
+  await page.waitForFunction(() => held() === 2);
+  await settled(400);
+  check("saved work opens with all of it", (await page.locator("#figure svg").first().innerHTML()) === was[0] && (await answer()) === was[1], (await answer()).slice(0, 300));
+
+  // mass and heat flow of one run
+  await page.click("#clear");
+  const left = (T) => 100 - 20 / (1 + Math.exp(-(T - 150) / 4));
+  await page.setInputFiles("#file", { name: "both.csv", mimeType: "", buffer: Buffer.from(["Temperature (\u00b0C),Time (min),Mass (%),Heat flow (W/g) Exo Up", ...run.map((T) => `${T.toFixed(3)},${((T - 40) / 10).toFixed(4)},${left(T).toFixed(4)},${(-0.2 - bell(T, 150, 8)).toFixed(5)}`)].join("\n")) });
+  await page.waitForFunction(() => held() === 2);
+  await settled();
+  check("a run with both has the mass on the left and the heat flow on the right", (await texts()).includes("Mass (%)") && (await texts()).some((t) => /^Heat flow/.test(t)) && (await page.locator("#tools button").allInnerTexts()).join() === "Transitions,Mass losses", (await texts()).join("|"));
+  await tool("Mass losses");
+  await settled();
+  await page.click("#add-dtg");
+  await page.waitForFunction(() => held() === 3);
+  await settled();
+  check("the rate of the loss takes the place of the heat flow", (await texts()).some((t) => t.startsWith("Rate of mass loss")) && !(await texts()).some((t) => /^Heat flow/.test(t)), (await texts()).join("|"));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settled();
+  check("it all fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
+
 try {
-  const lanes = { layout, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, drafts, correcting };
+  const lanes = { layout, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, heat, drafts, correcting };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

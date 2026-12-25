@@ -552,9 +552,8 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
   if (noted.some((n) => n.under)) out.push(`<g clip-path="url(#${id}plot)">${noted.map((n) => n.under).join("")}</g>`);
 
   // zero line, only when the data go through zero
-  if (!o.yLog && !o.spans && yRange[0] < 0 && yRange[1] > 0 && yRange[0] < -0.08 * yRange[1]) {
-    out.push(`<path d="${parts.map(([a, b]) => `M${r2(a)} ${r2(py(0))}H${r2(b)}`).join("")}" stroke="${names ? INK : "#b5b5b5"}" stroke-width="0.5" fill="none"/>`);
-  }
+  const zeroLine = (parts: [number, number][]) => `<path d="${parts.map(([a, b]) => `M${r2(a)} ${r2(py(0))}H${r2(b)}`).join("")}" stroke="${names ? INK : "#b5b5b5"}" stroke-width="0.5" fill="none"/>`;
+  const zeroAt = !o.yLog && !o.spans && yRange[0] < 0 && yRange[1] > 0 && yRange[0] < -0.08 * yRange[1] ? out.push(zeroLine(parts)) - 1 : -1;
 
   // traces
   out.push(`<g clip-path="url(#${id}plot)" fill="none" stroke-linejoin="round" stroke-linecap="round">`);
@@ -596,7 +595,7 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
   }
   for (const u of o.unders ?? []) {
     const s = series[u.of];
-    const deep = (y: number) => r2(Math.min(Math.max(py(y), top - 1000), bottom + 1000));
+    const deep = (y: number) => r2(Math.min(Math.max(py(two && given[u.of]?.right ? across(y) : y), top - 1000), bottom + 1000));
     const d = u.paths.filter((p) => p.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y) && (!o.yLog || y > 0))).map((p) => p.map(([x, y], i) => `${i ? "L" : "M"}${r2(px(x))} ${deep(y)}`).join("")).join("");
     if (s && d) out.push(`<path class="unders" d="${d}" stroke="${esc(s.color)}" stroke-width="${r2(Math.max(0.35, (s.width ?? o.linePt) * 0.5))}"/>`);
   }
@@ -652,6 +651,9 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
   for (const s of series) if (s.texts && s.bars?.stacked) out.push(textsIn(s, small, px, py));
   out.push(...noted.flatMap((n) => n.between ?? []));
   if (areas.length) out.push(`<g class="areas" font-size="${r2(small)}" text-anchor="middle">${areas.map((s) => s.svg).join("")}</g>`);
+  // the zero line stops where a label stands on it
+  const onZero = zeroAt < 0 || names ? [] : tags.filter((t) => t.y < py(0) && t.y + t.height > py(0));
+  if (onZero.length) out[zeroAt] = zeroLine(onZero.reduce<[number, number][]>((left, t) => left.flatMap(([a, b]): [number, number][] => [[a, Math.min(b, t.x - small * 0.2)], [Math.max(a, t.x + t.width + small * 0.2), b]]).filter(([a, b]) => b > a), parts));
   if (tags.length) out.push(`<g font-size="${r2(small)}" text-anchor="middle">`, ...tags.map(leadOf), ...tags.map((t) => writeTag(t, small)), `</g>`);
 
   for (const [i, d] of (o.drawings ?? []).entries()) {
@@ -1129,11 +1131,25 @@ interface Key {
 function measureKey(series: Series[], size: number, most: number): Key {
   const dash = size * 1.7;
   const room = most - dash - size * 0.45;
-  const labels = series.map(({ label, suffix = "" }) => {
-    if (textWidth(label + suffix) * size <= room) return label + suffix;
-    let s = plain(label);
-    while (s.length > 1 && textWidth(`${s}\u2026${suffix}`) * size > room) s = s.slice(0, -1);
-    return `${s.trimEnd()}\u2026${suffix}`;
+  const fits = (s: string) => textWidth(s) * size <= room;
+  /** A name that is cut before `tail`, which stands at its end. */
+  const cut = (s: string, tail: string, suffix: string): string => {
+    let own = s.slice(0, s.length - tail.length);
+    while (own.length > 1 && !fits(`${own.trimEnd()}\u2026${tail}${suffix}`)) own = own.slice(0, -1);
+    return `${own.trimEnd()}\u2026${tail}${suffix}`;
+  };
+  // what stands in brackets at the end tells curves of one file apart
+  const short = series.map(({ label, suffix = "" }) => {
+    if (fits(label + suffix)) return label + suffix;
+    const s = plain(label);
+    const tail = / \([^()]+\)$/.exec(s)?.[0] ?? "";
+    return cut(s, tail && fits(`${s.slice(0, 5)}\u2026${tail}${suffix}`) ? tail : "", suffix);
+  });
+  // names that begin alike and are cut to the same are cut in the middle
+  const labels = short.map((l, i) => {
+    const s = plain(series[i].label);
+    const same = short.some((q, k) => k !== i && q === l && plain(series[k].label) !== s);
+    return same ? cut(s, s.slice(-Math.floor(0.55 * l.length)), series[i].suffix ?? "") : l;
   });
   const line = size * 1.3;
   return { labels, dash, line, width: dash + size * 0.45 + Math.max(...labels.map(textWidth)) * size, height: series.length * line };

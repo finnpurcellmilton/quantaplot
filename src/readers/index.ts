@@ -23,6 +23,7 @@ import type { Collection } from "./sets";
 import { cellOf, offersIn } from "./table";
 import { isRunText, readRunText } from "./runtext";
 import { isNox, readNox } from "./autolab";
+import { cannotRead, isThermalText, plainThermal, readThermalText } from "./thermal";
 import { isLvm, readLvm } from "./lvm";
 import { decode, looksLikeText, readText } from "./text";
 import { isJcampNmr, readJcampNmr } from "./jcampnmr";
@@ -61,6 +62,7 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     if (names.some((n) => /^xl\//.test(n))) return few(await readWorkbook(bytes, name));
     if (names.some((n) => /RawData\d*\.xml$/i.test(n))) return { traces: await readBrml(bytes, name) };
     if (names.some((n) => /Profile\d*\.txt$/i.test(n))) return { traces: await readRasx(bytes, name) };
+    if (names.some((n) => /^Streams\/stream_\d+\.table$/i.test(n))) return opened(await readWithOpenReadout(bytes, name, engine)); // NETZSCH
     if (names.some((n) => /^word\//.test(n))) return { pieces: await readDocx(bytes) };
     const inside = openZip(bytes);
     const found = nmrFolders(names.filter((n) => !n.endsWith("/")).map((path) => ({ path, read: async () => (await inside.read(path))! })));
@@ -101,6 +103,7 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
       throw new ReadError("Only pictures of equations and structures can be opened again. For a figure, open the saved work it came from (.quantaplot).");
     }
     if (isRunText(decode(bytes))) return few(asSet(readRunText(decode(bytes), name)));
+    if (isThermalText(decode(bytes))) return opened(readThermalText(decode(bytes), name));
     if (isPerkinDown(decode(bytes))) return { traces: readPerkinDown(bytes, name) };
     if (isTopspinText(top)) return { traces: [readTopspinText(decode(bytes), name)] };
     if (/^\s*##\s*TITLE\s*=/i.test(top)) {
@@ -118,9 +121,9 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     const beside = readSidecar(decode(bytes));
     if (beside) return { about: beside };
   }
-  const found = await readParts(bytes, name, engine);
-  return Array.isArray(found) ? { traces: withScans(found) } : few(found);
+  return opened(await readParts(bytes, name, engine));
 }
+const opened = (found: Spectrum[] | Collection): Opened => (Array.isArray(found) ? { traces: withScans(found) } : few(found));
 
 /** Read the experiments in folders of an NMR spectrometer. */
 export async function openFolders(folders: { path: string; files: Loose[] }[]): Promise<Opened> {
@@ -150,7 +153,7 @@ export function readPasted(text: string): Opened {
   const sets = columns.length > 1 ? offersIn([{ title: "Pasted", columns }], "Pasted") : [];
   if (sets.length) return few({ sets });
   try {
-    return { traces: withScans(readText(text, "Pasted")) };
+    return opened(plainThermal(text, "Pasted") ?? readText(text, "Pasted"));
   } catch (e) {
     const named = namedInText(text, "Pasted");
     if (named) return { traces: tracesFrom(named, "Pasted") };
@@ -174,7 +177,7 @@ async function readParts(bytes: Uint8Array, name: string, engine?: () => Promise
     const text = decode(bytes);
     if (!STRUCTURED.test(text.slice(0, 400))) {
       try {
-        return readText(text, name);
+        return plainThermal(text, name) ?? readText(text, name);
       } catch (e) {
         textProblem = e;
         const named = namedInText(text, baseName(name));
@@ -186,6 +189,8 @@ async function readParts(bytes: Uint8Array, name: string, engine?: () => Promise
     return await readWithOpenReadout(bytes, name, engine);
   } catch (e) {
     if (e instanceof ReadError) throw e;
+    const known = cannotRead(bytes, (e as Error).message ?? "");
+    if (known) throw new ReadError(known);
     if (textProblem) throw textProblem;
     const code = (e as { code?: string }).code;
     if (code) throw new ReadError(`This file could not be read (${(e as Error).message}).`);

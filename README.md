@@ -1,8 +1,8 @@
 # Quantaplot
 
-Plot absorption, emission, infrared (FTIR), CD, NMR, HPLC and GC, voltammograms, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Turn an NMR signal into a spectrum and its list of peaks for a paper, see which signals belong together in COSY, HSQC and HMBC spectra, and measure diffusion (DOSY). Measure the peaks of chromatograms and voltammograms, and follow a series of samples to a calibration line, a rate or a binding constant, compare samples in a bar chart, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
+Plot absorption, emission, infrared (FTIR), CD, NMR, HPLC and GC, voltammograms, DSC and TGA, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Turn an NMR signal into a spectrum and its list of peaks for a paper, see which signals belong together in COSY, HSQC and HMBC spectra, and measure diffusion (DOSY). Measure the peaks of chromatograms and voltammograms, the transitions of a polymer and the mass that a compound loses as it is heated. Follow a series of samples to a calibration line, a rate or a binding constant, compare samples in a bar chart, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
 
-**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of twelve kinds to try.
+**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of fourteen kinds to try.
 
 ![Quantaplot showing the absorption and emission of a simulated quantum dot, with the peak position, its width and the working below](docs/screenshot.png)
 
@@ -161,6 +161,19 @@ Open files of BioLogic, Gamry and Autolab (NOVA), text exports of other potentio
 
 A recording at a held potential is plotted as current against time, a battery's charging curve as potential against time, and an impedance as a Nyquist plot. There are no tools to measure these yet.
 
+## Thermal analysis
+
+![A figure of two panels from simulated data: DSC curves of PET, heated, cooled and heated again, with the glass transitions and the temperatures of the peaks written on them, and the TGA curve of calcium oxalate monohydrate with the three steps in which it loses mass](docs/thermal.png)
+
+Open files of NETZSCH and TA Instruments as they are, or text exports of PerkinElmer (Pyris), Mettler Toledo (STARe), NETZSCH and TA. A run is parted into its heating and cooling, and each part becomes a curve.
+
+- **Transitions (DSC).** Glass transitions, melting and crystallisation are found for you. A peak gets its temperature, onset, end and heat. A glass transition gets its midpoint, onset, end and the step in the heat capacity. The lines that the numbers are measured from are drawn on the figure. Drag across a peak or a step to mark it yourself.
+- **Crystallinity.** For PE, PP, PET, PBT and PLA, or for another polymer if you type the heat of melting of a perfect crystal. What crystallised while the sample was heated is taken off.
+- **Mass losses (TGA).** Every step gets its loss in % and mg, its onset and end, and the temperature at which it is fastest. You also get what is left at the end, and where 5, 10 and 50% are lost. One button adds the derivative (DTG).
+- **What left.** Type the formula of the compound, such as `CaC2O4·H2O`. Each loss is then given in g/mol, with the small molecules that weigh as much, such as H₂O or CO₂.
+- **Which way is up.** Programs draw heat that is set free up or down. Quantaplot reads from the file which it is, says it on the axis, and turns the curve over if you want. If the file doesn't say, you are told that it is a guess.
+- **Prepare the data.** Type the mass of the sample if the file lacks it, subtract an empty pan, or take 100% at another temperature, such as after the water is gone.
+
 ## What it measures
 
 Every answer comes with its working, written out line by line with your numbers, so you can check it with a calculator or copy it into a lab book.
@@ -266,6 +279,10 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | Plate numbers and symmetry factors, real runs | The same files, where they list them (161 and 148 peaks) | Half agree within 1.3% and 2.2%, and nine in ten within 10% |
 | Redox couples | 1,200 simulated voltammograms of 240 molecules at five scan rates each, from the equation of diffusion, with fast electrons, up to 1% noise and some current that charges the electrode | All found, and 2 that weren't there. Half-wave potentials are typically 0.4 mV from the truth (95% within 1.2 mV). Peak currents are within 0.5% of the Randles–Ševčík equation (95% within 1.7%), and the share that comes back within 0.5% (95% within 2.1%) |
 | Diffusion coefficients from scan rates | The same molecules | Typically 1% out (95% within 5%, the worst 14%) |
+| Glass transitions | 2,000 simulated DSC runs of polymers, at 5, 10 and 20 °C/min, with noise and a bent baseline. 40% of the samples had aged | 1,987 found. Of the other 13, three were put at a temperature 20 to 30 °C too high, and one was taken for a peak. Midpoints are typically 0.06 °C from the truth (95% within 0.5 °C), and 0.4 °C (95% within 1 °C) in aged samples. The step in the heat capacity is typically 3% out (95% within 15%, and within 22% in aged samples) |
+| Melting and crystallisation | The same runs. Half of them crystallise as they are heated | All 2,000 melting peaks and 987 of the 1,000 others found. Temperatures are typically 0.1 °C out (95% within 0.5 °C). Heats of melting are typically within 0.3% where the peak stands apart (95% within 1.3%), and 1.2% where it runs into another (95% within 6.5%). For crystallisation on heating it is 0.8% (95% within 4.5%) and 2.6% (95% within 16%) |
+| Mass losses | 1,000 simulated TGA curves with 2,536 steps, with noise | All 1,769 steps that stand apart found, and none that weren't there. Losses are typically 0.06% of the sample's mass out (95% within 0.17%), and temperatures 0.4 °C (95% within 2 °C). Of the 767 steps that run into another, 742 were found, with losses typically 0.14% out (95% within 1.6%, the worst 14%) |
+| Mass losses, a real run | The four losses that the operator of the instrument had marked | The same to 0.004% of the mass, between the same temperatures |
 | Diffraction peaks | 65 simulated patterns of 12 nm crystals, made with pymatgen, with noise | 195 of the 197 peaks that stand alone were found, half of them within 0.002° of the truth, and two that weren't there. Sizes are typically 1.4% out |
 | Which crystal it is | 260 such patterns, with crystals of 4, 12, 30 and 50 nm, the 30 nm ones all lying partly in one direction | The right crystal is in the first three in all 260, and first in 225. Where another comes first, their patterns are nearly the same |
 | Fits of the whole pattern | The same patterns | Sizes are typically 1% out at 4 and 12 nm and 3% at 50 nm, and the worst is 25% out. Cells are typically 0.1% out at 4 nm and 0.02% at 12 nm |
@@ -317,6 +334,10 @@ Which spread is the right one is harder to say, because the three give similar c
 | Gamry `.dta` | OpenReadout and Quantaplot | 7 real files open |
 | Autolab `.nox`, from NOVA 1 | Quantaplot | 77 real recordings open. For 64 of them there is a text export by NOVA too, and all readings agree. Files with nothing but raw readings don't open, and none from NOVA 2 was tried |
 | LabVIEW measurement files `.lvm` | Quantaplot | 9 real files open, from the examples of the [lvm_read package](https://github.com/ladisk/lvm_read) |
+| NETZSCH `.ngb-sd7`, `.ngb-ss3` and others of this kind | OpenReadout and Quantaplot | 23 real files open, from DSC, TGA and instruments that do both. For 19 curves there is an export by Proteus too. The heat flows agree to about 0.002 W/g. Sharp peaks differ more, because the export corrects for the time that the sensor lags behind. Files in the older format don't open |
+| TA Instruments TRIOS `.tri` | OpenReadout and Quantaplot | 7 real files open. 2 of them were exported too, and agree to 0.0003 W/g. Files of old versions don't open, and neither did the one run with a modulated temperature that I tried |
+| TA Universal Analysis `.001` | OpenReadout and Quantaplot | 6 real files open. For 5 of them there is an export, and it agrees |
+| Text exports of PerkinElmer Pyris, Mettler Toledo STARe, NETZSCH Proteus and TA, and workbooks of NETZSCH and TA | Quantaplot | 44 real ones open: 3 from Pyris, 3 from STARe, 24 from NETZSCH and 14 from TA. Those from Pyris are all TGA. **If you have a DSC export from Pyris, please check it, and tell me how it went** |
 | CSV and text with columns of numbers, or cells pasted from a spreadsheet. A curve that runs back, such as a voltammogram, a hysteresis loop or an isotherm, keeps both its ways | Quantaplot | Automated tests |
 | Tables with names down the first column, for bar charts, from the same files | Quantaplot | Automated tests |
 | 3D scans of excitation and emission as text or CSV, from HORIBA (Aqualog, FluoroMax), Hitachi F-7000, Agilent Cary Eclipse and Shimadzu, or any table with the wavelengths across the top | Quantaplot | One real file of each opens, from the examples of the [eemR package](https://github.com/PMassicotte/eemR). Shimadzu's doesn't hold the excitation wavelengths, so you type the first and the step |
@@ -351,6 +372,13 @@ If a file doesn't open or looks wrong, please [open an issue](https://github.com
 In some JASCO files where the software worked out the g-value, it divided CD by the detector (HT) voltage instead of by absorbance. The result is hundreds of times too small. Quantaplot checks for this and tells you. The g-factor tool works it out again from the absorbance.
 
 ## Good to know
+
+- PerkinElmer's own DSC and TGA files (`.ds8d`, `.tg8d` and the like) don't open. In Pyris, export the run as text, and open that.
+- A first heating shows what was done to a sample before, and a second one shows the material. Compare samples by the same one.
+- Where a DSC peak begins and ends is a choice, above all for broad melting. Look at the line under it, and use the same limits for all samples.
+- The heat of melting of a perfect crystal comes from the literature, which has several values for most polymers. Compare crystallinities only where the same one was used.
+- Steps and peaks move to higher temperatures when you heat faster. Give the rate with every temperature. The methods text does.
+- A balance tells how much left, and not what. Check the molecules that Quantaplot suggests with infrared or mass spectra of the gas.
 
 - Peaks of a voltammogram lie further apart when the solution has a resistance. Record ferrocene in the same cell: what its peaks have above 59 mV comes from the resistance, and not from your molecule.
 - A half-wave potential is only as good as the reference electrode. A silver wire drifts, so measure ferrocene in the same solution and give potentials against it.
@@ -438,7 +466,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 
 ## What's next
 
-Voltammograms and other electrochemistry come next, and then thermal analysis (DSC and TGA). Series of NMR spectra, for T1 and T2 or for following a reaction, could follow. That depends on what people need, so please [ask](https://github.com/finnpurcellmilton/quantaplot/issues).
+Tools for impedance and for the sizes from light scattering could come next, and so could series of NMR spectra, for T1 and T2 or for following a reaction. That depends on what people need, so please [ask](https://github.com/finnpurcellmilton/quantaplot/issues).
 
 ## For developers
 

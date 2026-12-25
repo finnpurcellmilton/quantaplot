@@ -6,10 +6,8 @@ import { across, areaUnit, atLeast, integrated, peakNear, reach, runReport, runR
 import type { Trace } from "../core/trace";
 import { figure } from "../core/working";
 import { choice, copyable, el, rich, table } from "./dom";
-import { taken, type Parts, type ToolPanel } from "./panel";
+import { drawnAt, taken, type Drawn, type Parts, type ToolPanel } from "./panel";
 
-/** A trace as it is drawn: moved up where traces stand apart, and divided by its highest value where that was asked for. */
-type Drawn = { trace: Trace; points: { x: Float64Array; y: Float64Array; shift?: number } };
 
 const dash = "\u2014";
 const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
@@ -242,15 +240,6 @@ export function runsTool(p: Parts): RunsTool {
       );
     }
     return out;
-  }
-
-  /** From the readings to the height at which they are drawn. */
-  function drawnAt(t: Trace, points: Drawn["points"]): (y: number) => number {
-    let best = 0;
-    for (let i = 1; i < t.y.length; i++) if (Math.abs(t.y[i]) > Math.abs(t.y[best])) best = i;
-    const shift = points.shift ?? 0;
-    const by = (points.y[best] - shift) / t.y[best];
-    return (y) => (Number.isFinite(by) ? y * by : y) + shift;
   }
 
   return {

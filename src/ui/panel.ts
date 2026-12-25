@@ -154,6 +154,18 @@ export interface ToolPanel {
   swap(next?: unknown): unknown;
 }
 
+/** A trace as it is drawn: moved up where traces stand apart, turned over, or divided by its highest value where that was asked for. */
+export type Drawn = { trace: Trace; points: { x: Float64Array; y: Float64Array; shift?: number } };
+
+/** From the readings to the height at which they are drawn. */
+export function drawnAt(t: Trace, points: Drawn["points"]): (y: number) => number {
+  let best = 0;
+  for (let i = 1; i < t.y.length; i++) if (Math.abs(t.y[i]) > Math.abs(t.y[best])) best = i;
+  const shift = points.shift ?? 0;
+  const by = (points.y[best] - shift) / t.y[best];
+  return (y) => (Number.isFinite(by) ? y * by : y) + shift;
+}
+
 /** Take saved settings over, except for any that don't look like the ones they replace. */
 export function taken<T extends object>(own: T, saved: unknown): T {
   if (typeof saved !== "object" || saved === null) return own;

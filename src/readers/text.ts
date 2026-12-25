@@ -75,6 +75,27 @@ function findBlock(lines: string[]): Block | null {
   return best && best.end - best.start >= 3 ? best : null;
 }
 
+/** The columns of a plain table with what stands over each, the nearest first, and the lines around them. */
+export function tableIn(text: string): { columns: { heads: string[]; v: number[] }[]; around: string[] } | null {
+  const lines = text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/);
+  const block = findBlock(lines);
+  if (!block) return null;
+  const { split, comma } = block.layout;
+  const rows = lines.slice(block.start, block.end).filter((l) => l.trim() !== "").map((l) => split(l).map((c) => toNumber(c, comma)));
+  const width = Math.max(...rows.map((r) => r.length));
+  const over: string[][] = [];
+  let top = block.start;
+  for (; top > 0 && over.length < 3; top--) {
+    const line = lines[top - 1];
+    if (line.trim() === "") continue;
+    // where spaces part the numbers, the titles have some inside them too
+    const cells = [split(line), line.trim().split(/\s{2,}|\t|(?<=[)\]])\s+/)].find((q) => q.length > 1 && q.length <= width);
+    if (!cells) break;
+    over.push(cells);
+  }
+  return { columns: Array.from({ length: width }, (_, c) => ({ heads: over.map((r) => r[c]?.trim() ?? "").filter(Boolean), v: rows.map((r) => r[c] ?? NaN) })), around: [...lines.slice(0, block.start), ...lines.slice(block.end)] };
+}
+
 export function readText(text: string, source: string): Spectrum[] {
   const lines = text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/);
   if (/^TITLE\t/.test(lines[0]) && lines.some((l) => l.trim() === "XYDATA")) return readJascoText(lines, source);

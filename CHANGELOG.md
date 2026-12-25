@@ -14,6 +14,7 @@
 Also better:
 
 - The version now stands at the top of the page, for when you report a problem.
+- A name for a look can be typed again. The box took no letters, only pasted text.
 
 ## 0.30.0 (25 December 2026)
 

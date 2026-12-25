@@ -2006,7 +2006,8 @@ async function styling() {
   check("the table names the inset and both axes", csv.includes("inset: made up (Absorbance)") && csv.split("\r\n")[1].includes("PL intensity (a.u.)") && csv.split("\r\n")[1].includes("Absorbance"), csv.split("\r\n").slice(0, 2).join(" / "));
   const work = await save("#work");
   await page.click("#looks > summary");
-  await page.fill("#looks input[type=text]", "Thesis");
+  await page.click("#looks input[type=text]");
+  await page.keyboard.type("Thesis");
   await page.keyboard.press("Enter");
   check("a look is kept", (await page.locator("#looks li").innerText()).includes("Thesis"));
   await page.reload();

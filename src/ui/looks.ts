@@ -64,7 +64,10 @@ export function createLooks(root: HTMLElement, host: { now(): Look; use(l: Look)
     }
     list();
   };
-  name.onkeydown = (e) => e.key === "Enter" && keep();
+  // a handler that gives back false keeps the key from the box
+  name.onkeydown = (e) => {
+    if (e.key === "Enter") keep();
+  };
   picker.onchange = async () => {
     const file = picker.files![0];
     picker.value = "";

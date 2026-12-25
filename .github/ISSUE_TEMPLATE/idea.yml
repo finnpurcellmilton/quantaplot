@@ -1,0 +1,15 @@
+name: An idea
+description: Something that Quantaplot should do
+labels: [idea]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do, and with what data?
+    validations:
+      required: true
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it now?
+      description: For example in Origin, CasaXPS or a spreadsheet.

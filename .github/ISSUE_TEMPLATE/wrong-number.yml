@@ -1,0 +1,27 @@
+name: A wrong number
+description: Quantaplot gives a value that you think is wrong
+labels: [wrong number]
+body:
+  - type: markdown
+    attributes:
+      value: "Issues are public. Please don't attach unpublished data, or files that name a person."
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: It stands at the end of the methods text, and from 0.31.0 also at the top of the page.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you measure, and what did you get?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should it be, and how do you know?
+      description: For example from other software, a certificate, or a sum by hand.
+    validations:
+      required: true

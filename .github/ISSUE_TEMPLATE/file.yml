@@ -1,0 +1,27 @@
+name: A file that doesn't open
+description: A file doesn't open, or opens wrongly
+labels: [file format]
+body:
+  - type: markdown
+    attributes:
+      value: "Issues are public. Please attach a file only if you are free to share it. Instrument files often hold the operator's name."
+  - type: input
+    id: instrument
+    attributes:
+      label: Which instrument and software wrote the file?
+    validations:
+      required: true
+  - type: input
+    id: ending
+    attributes:
+      label: How does the file's name end?
+      placeholder: ".spc"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Copy the message that the page gave, if there was one.
+    validations:
+      required: true

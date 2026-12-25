@@ -121,6 +121,15 @@ Those spreadsheets used absorbance itself where the exact equation has 1 − 10^
 | Redox couples | 1,200 simulated voltammograms of 240 molecules at five scan rates each, from the equation of diffusion, with fast electrons, up to 1% noise and some current that charges the electrode | All found, and 2 that weren't there. Half-wave potentials are typically 0.4 mV from the truth (95% within 1.2 mV). Peak currents are within 0.5% of the Randles–Ševčík equation (95% within 1.7%), and the share that comes back within 0.5% (95% within 2.1%) |
 | Diffusion coefficients from scan rates | The same molecules | Typically 1% out (95% within 5%, the worst 14%) |
 
+## Impedance
+
+| What | Against | Result |
+| --- | --- | --- |
+| Reading files | The 17 sample files of [impedance.py](https://github.com/ECSHackWeek/impedance.py), from seven makers' programs, read by impedance.py itself | All 855 readings are the same |
+| Fits of circuits | The same files, 148 fits, each continued by impedance.py from where Quantaplot stopped | 132 can't be improved. In the other 16 impedance.py goes where Quantaplot doesn't let a value go, such as an n below 0.4. None of these is a circuit that Quantaplot would suggest |
+| The check of the data (Kramers–Kronig) | The same files, impedance.py's "lin-KK" with as many elements | What is left over is the same, to 0.00003 of the size of the impedance |
+| Fits, D, k⁰ and the check again | Simulated cells, with diffusion worked out in 600 slices | See [Results](../validation/RESULTS.md#impedance) |
+
 ## DSC and TGA
 
 | What | Against | Result |

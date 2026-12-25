@@ -10,6 +10,8 @@ export interface Sheet {
   series: Series[];
   xLabel: string;
   yLabel: string;
+  /** What both axes divide their values by, as for k\u03a9. */
+  per?: number;
   /** The axis on the right, for the series that are measured on it. */
   right?: { label: string };
   residuals?: Points;
@@ -70,13 +72,15 @@ function whole(series: Series[]): Series[] {
  */
 export function toCsv(...sheets: Sheet[]): string {
   const strip = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
-  const all = sheets.flatMap(({ series, xLabel, yLabel, right, residuals, references = [], letter }) => {
+  const all = sheets.flatMap(({ series: given, xLabel, yLabel, per = 1, right, residuals, references = [], letter }) => {
+    const series = per === 1 ? given : given.map((s) => ({ ...s, x: s.x.map((v) => v / per), y: s.y.map((v) => v / per) }));
     const before = letter ? `${letter}: ` : "";
     return [
       ...whole(series).flatMap((s) => {
         const title = s.right && right ? right.label : yLabel;
         return [
           { x: s.x, y: s.y, shift: s.shift ?? 0, label: before + s.label, across: xLabel, title },
+          ...(s.beside ? [{ x: s.x, y: s.beside.values, shift: 0, label: `${before}${s.label}, ${s.beside.name}`, across: xLabel, title: s.beside.title }] : []),
           ...(s.spread ? [{ x: s.x, y: s.spread, shift: 0, label: `${before}${s.label}, standard deviation`, across: xLabel, title }] : []),
         ];
       }),

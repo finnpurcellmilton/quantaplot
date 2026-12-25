@@ -1,10 +1,11 @@
 import { conventionOf } from "../core/voltammetry";
 import { ELECTRODES, FERROCENE, GIVEN, isElectric, NERNST } from "../core/currents";
-import { canRefer, canResist, ohmsOf, setPrep, type Against, type Prep } from "../core/prepare";
+import { isImpedance } from "../core/impedance";
+import { canRefer, canResist, canSpread, ohmsOf, setPrep, type Against, type Prep } from "../core/prepare";
 import type { Trace } from "../core/trace";
 import { choice, el } from "./dom";
 
-/* What is put right in a voltammogram: the way its current points, the resistance and the electrode in its potentials, and the area behind its current. */
+/* What is put right in a voltammogram: the way its current points, the resistance and the electrode in its potentials, and the area behind its current. An impedance needs only the area. */
 
 interface Tools {
   /** Change a step for all of these traces. */
@@ -53,7 +54,8 @@ export function chargeForm() {
   let asked: string | undefined;
 
   function build(now: Trace[], { set, common, field, all }: Tools): HTMLElement[] {
-    if (!now.some((t) => isElectric(t.kind))) return [];
+    const impeded = now.some((t) => isImpedance(t.kind));
+    if (!impeded && !now.some((t) => isElectric(t.kind))) return [];
     const out: HTMLElement[] = [];
     const box = (label: string, said: string, value: number | undefined, change: (v: number | undefined) => void, hint = "", id = "") => {
       const b = el("input", { type: "number", step: "any", value: value === undefined ? "" : String(value), placeholder: hint, id });
@@ -64,6 +66,10 @@ export function chargeForm() {
       };
       return field(label, b);
     };
+    const file = common((t) => t.recorded?.area);
+    const density = (label: string, said: string, hint: string) => box(label, said, common((t) => t.prep?.area), (area) => set((t) => (canSpread(t) ? { area } : {})), file ? `file: ${file.replace(/ cm\u00b2$/, "")}` : hint, "area");
+    if (impeded) return now.some(canSpread) ? [density("Area of the electrode (cm\u00b2)", "Area to multiply the impedance by, in square centimetres", "for \u03a9 cm\u00b2")] : [];
+
     const flipped = now.filter((t) => t.prep?.flip).length;
     /** The way that oxidation points in the file: up, down, or nobody knows. */
     const points = new Map(now.map((t) => [t, conventionOf(waysIn(all(), t)) * (t.prep?.flip ? -1 : 1)]));
@@ -111,10 +117,7 @@ export function chargeForm() {
       if (asked) out.push(el("p", { className: "warn" }, asked === RHE ? "Type the pH, and the potentials are converted." : "Type the half-wave potential that ferrocene has in the same solution, and the potentials are converted. \u201cRedox peaks\u201d under Measure gives it to you."));
     }
 
-    if (now.some((t) => t.yUnit === "A")) {
-      const file = common((t) => t.recorded?.area);
-      out.push(box(now.some((t) => t.kind === "cv") ? "Area of the electrode (cm\u00b2)" : "Area of the device (cm\u00b2)", "Area to divide the current by, in square centimetres", common((t) => t.prep?.area), (area) => set((t) => (t.yUnit === "A" ? { area } : {})), file ? `file: ${file.replace(/ cm\u00b2$/, "")}` : "for a density", "area"));
-    }
+    if (now.some(canSpread)) out.push(density(now.some((t) => t.kind === "cv") ? "Area of the electrode (cm\u00b2)" : "Area of the device (cm\u00b2)", "Area to divide the current by, in square centimetres", "for a density"));
     return out;
   }
 

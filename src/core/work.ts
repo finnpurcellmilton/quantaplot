@@ -134,7 +134,7 @@ export function writeWork(w: Omit<StoredWork, "traces"> & { traces: (Trace | Pac
   return `${JSON.stringify({ ...head, ...rest }, null, 1).replace(/\n\}$/, "")},\n "traces": [\n${lines.join(",\n")}\n ]${more}\n}\n`;
 }
 
-const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "min", "keV", "2theta", "q", "ppm", "V", "C", "K", "mins", "size", "lag", "mV", "p/p0", "kPa", "name", "other"];
+const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "min", "keV", "2theta", "q", "ppm", "V", "C", "K", "mins", "size", "lag", "mV", "p/p0", "kPa", "ohm", "Hz", "name", "other"];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, other = ""): string => (typeof v === "string" ? v : other);
 const unitFrom = (v: unknown): XUnit => (UNITS.includes(v as XUnit) ? (v as XUnit) : "other");
@@ -370,6 +370,7 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
     ...(above(t.cycle) && { cycle: above(t.cycle) }),
     ...(typeof t.down === "boolean" && { down: t.down }),
     ...clockFrom(t.clock, raw ?? points),
+    ...hertzFrom(t.hertz, raw ?? points),
     ...(above(t.slope) && { slope: above(t.slope) }),
     ...((t.exo === "up" || t.exo === "down") && { exo: t.exo }),
     ...told<Sizing, "sizing">("sizing", t.sizing, SIZING_NUMBERS, SIZING_TEXTS),
@@ -392,6 +393,11 @@ function told<T, K extends string>(as: K, v: unknown, numbers: readonly string[]
 /** The times of the readings, or nothing where there isn't one for each. */
 function clockFrom(v: unknown, { x }: Points): { clock?: Float64Array } {
   return Array.isArray(v) && v.length === x.length && v.every(Number.isFinite) ? { clock: Float64Array.from(v) } : {};
+}
+
+/** The frequencies of an impedance spectrum, one for each of its readings. */
+function hertzFrom(v: unknown, { x }: Points): { hertz?: Float64Array } {
+  return Array.isArray(v) && v.length === x.length && v.every((f) => Number.isFinite(f) && f > 0) ? { hertz: Float64Array.from(v) } : {};
 }
 
 /** A peak that the program of the instrument measured. */

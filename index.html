@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Quantaplot: spectra, micrographs and chemical equations for papers</title>
-    <meta name="description" content="Drop in absorption, emission, infrared, CD, NMR (also 2D and DOSY), HPLC, GC, cyclic voltammetry, DSC, TGA, particle sizes, zeta potentials, gas adsorption, X-ray diffraction or decay files, electron micrographs or AFM images. Measure peaks, band gaps, quantum yields, crystallite and particle sizes, surface areas and lattice spacings, and take the figure, caption and methods text to Word. Write chemical equations and draw reaction schemes. Runs in your browser; your files stay on your computer." />
+    <meta name="description" content="Drop in absorption, emission, infrared, CD, NMR (also 2D and DOSY), HPLC, GC, cyclic voltammetry, impedance, DSC, TGA, particle sizes, zeta potentials, gas adsorption, X-ray diffraction or decay files, electron micrographs or AFM images. Measure peaks, band gaps, quantum yields, crystallite and particle sizes, surface areas and lattice spacings, and take the figure, caption and methods text to Word. Write chemical equations and draw reaction schemes. Runs in your browser; your files stay on your computer." />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
@@ -78,6 +78,7 @@
               <button type="button" data-of="nmr2d">2D NMR and DOSY</button>
               <button type="button" data-of="chrom">HPLC</button>
               <button type="button" data-of="cv">Cyclic voltammetry</button>
+              <button type="button" data-of="eis">Impedance</button>
               <button type="button" data-of="dsc">DSC</button>
               <button type="button" data-of="tga">TGA</button>
               <button type="button" data-of="sizes">Particle sizes and zeta potential</button>
@@ -92,7 +93,7 @@
               <dt>Spectra</dt><dd>Absorption, emission, infrared, Raman, CD, EDX and decays, from Cary, JASCO, PerkinElmer, Shimadzu, HORIBA, Bruker, Thermo and Renishaw</dd>
               <dt>NMR</dt><dd>The whole folder of a Bruker, Varian or Agilent experiment, or a JEOL file (.jdf). COSY, HSQC, HMBC and DOSY too</dd>
               <dt>HPLC and GC</dt><dd>Agilent (.D folders, .dx), Shimadzu (.lcd, .gcd), Chromeleon (.cmbx), Empower (.arw), AIA (.cdf) and text exports</dd>
-              <dt>Voltammetry</dt><dd>BioLogic (.mpr), Gamry (.dta), Autolab (.nox), solar cells, LabVIEW (.lvm), and text exports of other potentiostats</dd>
+              <dt>Electrochemistry</dt><dd>BioLogic (.mpr), Gamry (.dta), Autolab (.nox), impedance (.z and others), solar cells, LabVIEW (.lvm), and text exports of other potentiostats</dd>
               <dt>DSC and TGA</dt><dd>NETZSCH (.ngb), TA Instruments (.tri, .001), and text exports of PerkinElmer, Mettler Toledo, NETZSCH and TA</dd>
               <dt>Particle sizes</dt><dd>Malvern Zetasizer (.dts, .zmes) and its exports, and Anton Paar Litesizer workbooks</dd>
               <dt>Gas adsorption</dt><dd>Micromeritics (.smp), Quantachrome (.qps), AIF, and reports or tables of these, BELSORP, 3P and Anton Paar</dd>
@@ -266,6 +267,18 @@
               <option value="pA">pA</option>
             </select>
           </label>
+          <label id="l-ohms" class="one" hidden>Give impedances in
+            <select id="ohms">
+              <option value="auto">What suits them</option>
+              <option value="m">mΩ</option>
+              <option value="1">Ω</option>
+              <option value="k">kΩ</option>
+              <option value="M">MΩ</option>
+              <option value="G">GΩ</option>
+            </select>
+          </label>
+          <label class="check one" id="l-equal" hidden><input type="checkbox" id="equal" checked /> Same scale on both axes</label>
+          <label class="check one" id="l-decades" hidden><input type="checkbox" id="decades" /> Write frequencies at some points</label>
           <label id="l-exo" class="one" hidden>Heat that is set free (exo)
             <select id="exo">
               <option value="auto">As the instrument draws it</option>

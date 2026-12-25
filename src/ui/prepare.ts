@@ -1,6 +1,6 @@
 import { filterEdge } from "../core/baseline";
 import { firstWays, curveName, sameWay } from "../core/sweeps";
-import { asMember, average, canBlank, canCharge, canCorrect, canPrepare, canScatter, canShift, canSmooth, canSpike, canTurn, canWeigh, canWhole, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
+import { asMember, average, canBlank, canCharge, canCorrect, canCut, canPrepare, canSpread, canScatter, canShift, canSmooth, canSpike, canTurn, canWeigh, canWhole, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
 import { unitNow, unlike } from "../core/labels";
 import { isThermal, rateOfRamp, rateText } from "../core/thermal";
 import type { Trace } from "../core/trace";
@@ -281,7 +281,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
 
   function render(): void {
     const list = usable();
-    root.hidden = !list.length || list[0].xUnit === "name";
+    root.hidden = !list.length || list[0].xUnit === "name" || (!canCut(list[0]) && !list.some(canSpread) && !list.some((t) => t.prep));
     if (root.hidden || !root.open) return;
     if (target !== EVERY && !list.some((t) => String(t.id) === target)) target = EVERY;
     const plotted = onFigure(list);
@@ -345,7 +345,8 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     if (!divided && now.some((t) => t.prep?.blank)) form.append(field("Blank times", number("Multiply the blank by", common((t) => t.prep?.blank?.times), (v) => set((t) => (t.prep?.blank ? { blank: { ...t.prep.blank, times: v ?? 1 } } : {})))));
     form.append(...charges.build(now, { set, common, field, all: host.all }), ...weighed(now), ...baselines(now));
     if (!light) form.append(pair("Set to zero", "level", ["from", "to"]), field("Multiply by", number(now[0].kind === "dsc" ? "Multiply by, for a calibration" : "Multiply by, for a dilution", common((t) => t.prep?.times), (v) => set(() => ({ times: v })))));
-    form.append(field("Smooth over", smooth), pair("Keep only", "keep", [lo, hi]));
+    const cuts = now.every(canCut);
+    if (cuts) form.append(field("Smooth over", smooth), pair("Keep only", "keep", [lo, hi]));
 
     const back = el("button", { type: "button", className: "quiet", id: "put-back", onclick: () => set(() => ({ spikes: undefined, response: undefined, inner: undefined, blank: undefined, flip: undefined, resistance: undefined, down: undefined, against: undefined, area: undefined, mass: undefined, whole: undefined, under: undefined, level: undefined, times: undefined, smooth: undefined, keep: undefined })) }, "Put back the recorded readings");
     back.disabled = !now.some((t) => t.prep);
@@ -355,9 +356,10 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     inside.replaceChildren(
       el("p", { className: "small" }, "These steps are taken before anything is plotted or measured, in the order they stand here, and are written into the methods text. The recorded readings are kept, so you can change or undo any of them."),
       form,
+      ...(cuts ? [] : [el("p", { className: "small" }, "The readings of an impedance spectrum are left as they are. \u201cFit a circuit\u201d under Measure can leave some of them out.")]),
       ...(waiting === undefined ? [] : [el("p", { className: "warn" }, "The file doesn\u2019t say at which wavelength this was excited. Type it in, and the correction is made.")]),
       ...notes.map((n) => el("p", { className: "warn" }, n)),
-      el("div", { className: "row" }, ...(plotted.length > 1 && !plotted.some((t) => t.loop) ? [mean] : []), ...(firstWays(now).length === 1 ? [copy] : []), ...(now.length === 1 && now[0].prep?.under ? [see] : []), back),
+      el("div", { className: "row" }, ...(cuts && plotted.length > 1 && !plotted.some((t) => t.loop) ? [mean] : []), ...(firstWays(now).length === 1 ? [copy] : []), ...(now.length === 1 && now[0].prep?.under ? [see] : []), back),
     );
   }
 

@@ -10,6 +10,7 @@
 | [NMR](nmr.md) | From the signal to the list for a paper, 2D spectra, diffusion (DOSY) |
 | [HPLC and GC](chromatography.md) | Peak areas, calibration, comparing runs |
 | [Voltammograms and solar cells](electrochemistry.md) | Redox potentials, scan rates, HOMO and LUMO, efficiencies |
+| [Impedance](impedance.md) | Nyquist and Bode plots, the Kramers–Kronig check, fits with circuits |
 | [DSC and TGA](thermal.md) | Transitions, crystallinity, mass losses |
 | [Light scattering](scattering.md) | Particle sizes, zeta potentials |
 | [Gas adsorption](adsorption.md) | Surface areas (BET), pores |

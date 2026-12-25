@@ -34,7 +34,7 @@ export interface Taking {
 
 /** The unit in which places in these traces are given. */
 export const axis = (t: Trace): XUnit => (isInfrared(t) ? "cm-1" : isPhoton(t.xUnit) ? "nm" : t.xUnit);
-export const axisName = (u: XUnit): string => (u === "nm" ? "nm" : u === "cm-1" || u === "raman" ? "cm^{\u22121}" : u === "min" || u === "mins" ? "min" : u === "C" ? "\u00b0C" : u === "K" ? "K" : u === "size" ? "nm" : u === "lag" ? "\u03bcs" : u === "mV" ? "mV" : u === "kPa" ? "kPa" : "");
+export const axisName = (u: XUnit): string => (u === "nm" ? "nm" : u === "cm-1" || u === "raman" ? "cm^{\u22121}" : u === "min" || u === "mins" ? "min" : u === "C" ? "\u00b0C" : u === "K" ? "K" : u === "size" ? "nm" : u === "lag" ? "\u03bcs" : u === "mV" ? "mV" : u === "kPa" ? "kPa" : u === "Hz" ? "Hz" : u === "ohm" ? "\u03a9" : "");
 
 /** Light that came through a solution, turned into absorbance, which follows the amount. */
 const absorbed = (t: Trace): Trace => (t.kind === "transmittance" && !isInfrared(t) ? { ...t, y: absorbance(t), kind: "absorption" } : t);

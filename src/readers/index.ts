@@ -26,6 +26,7 @@ import { isRunText, readRunText } from "./runtext";
 import { isNox, readNox } from "./autolab";
 import { isDts, readSizerText, readZmes } from "./sizer";
 import { isSqlite } from "./sqlite";
+import { readImpedanceText } from "./impedance";
 import { isQps, isSmp, readQps, readSmp, readSorptionText } from "./isotherm";
 import { cannotRead, isThermalText, plainThermal, readThermalText } from "./thermal";
 import { isLvm, readLvm } from "./lvm";
@@ -116,6 +117,8 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     if (sizes) return opened(sizes);
     const taken = readSorptionText(decode(bytes), name);
     if (taken) return opened(taken);
+    const cells = readImpedanceText(decode(bytes), name);
+    if (cells) return few(asSet(cells, "Impedance spectra"));
     if (isRunText(decode(bytes))) return few(asSet(readRunText(decode(bytes), name)));
     if (isThermalText(decode(bytes))) return opened(readThermalText(decode(bytes), name));
     if (isPerkinDown(decode(bytes))) return { traces: readPerkinDown(bytes, name) };
@@ -137,7 +140,12 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
   }
   return opened(await readParts(bytes, name, engine));
 }
-const opened = (found: Spectrum[] | Collection): Opened => (Array.isArray(found) ? { traces: withScans(found) } : few(found));
+const opened = (found: Spectrum[] | Collection): Opened => {
+  if (!Array.isArray(found)) return few(found);
+  // a battery that was measured fifty times over
+  const cells = found.filter((s) => s.kind === "eis");
+  return cells.length > FEW ? few(asSet(cells, "Impedance spectra")) : { traces: withScans(found) };
+};
 
 /** Read the experiments in folders of an NMR spectrometer. */
 export async function openFolders(folders: { path: string; files: Loose[] }[]): Promise<Opened> {
@@ -146,7 +154,7 @@ export async function openFolders(folders: { path: string; files: Loose[] }[]): 
   return { ...o, ...(left.length && { left }) };
 }
 
-const asSet = (list: Spectrum[]): Collection => ({ sets: [{ kind: "part", title: "Chromatograms", about: "", offers: list.map((s) => ({ name: s.name, detail: s.yUnit, points: s.x.length, read: () => s })) }] });
+const asSet = (list: Spectrum[], title = "Chromatograms"): Collection => ({ sets: [{ kind: "part", title, about: "", offers: list.map((s) => ({ name: s.name, detail: s.yUnit, points: s.x.length, read: () => s })) }] });
 
 function few(c: Collection): Opened {
   const offers = c.sets[0].offers;
@@ -175,7 +183,8 @@ export function readPasted(text: string): Opened {
   const sets = columns.length > 1 ? offersIn([{ title: "Pasted", columns }], "Pasted") : [];
   if (sets.length) return few({ sets });
   try {
-    return opened(plainThermal(text, "Pasted") ?? fromText(text, "Pasted"));
+    const cells = readImpedanceText(text, "Pasted");
+    return cells ? few(asSet(cells, "Impedance spectra")) : opened(plainThermal(text, "Pasted") ?? fromText(text, "Pasted"));
   } catch (e) {
     const named = namedInText(text, "Pasted");
     if (named) return { traces: tracesFrom(named, "Pasted") };

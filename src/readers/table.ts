@@ -7,6 +7,7 @@ import { holesIn, holesNote, isMissing, isNumeral, marksIn, numberFrom, unsureNo
 import { isResult, namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
 import { readText } from "./text";
+import { impedanceSets } from "./impedance";
 import { isothermSets } from "./isotherm";
 import { sizerSets } from "./sizer";
 import { thermalSets } from "./thermal";
@@ -192,9 +193,10 @@ export function offersIn(sheets: Grid[], source: string): OfferSet[] {
   const sizer = sizerSets(all, source);
   const none = { sets: [], taken: [] };
   const gas = sizer.sets.length ? none : isothermSets(all, source);
-  const thermal = sizer.sets.length || gas.sets.length ? none : thermalSets(all, source);
-  const sets = [...sizer.sets, ...gas.sets, ...thermal.sets];
-  const taken = new Set([...sizer.taken, ...gas.taken, ...thermal.taken]);
+  const cells = sizer.sets.length || gas.sets.length ? none : impedanceSets(all, source);
+  const thermal = sizer.sets.length || gas.sets.length || cells.sets.length ? none : thermalSets(all, source);
+  const sets = [...sizer.sets, ...gas.sets, ...cells.sets, ...thermal.sets];
+  const taken = new Set([...sizer.taken, ...gas.taken, ...cells.taken, ...thermal.taken]);
   const rest = all.filter((g) => !taken.has(g));
   return sets.length ? [...sets, ...rest.flatMap((g) => offersOf(g, source, FEWEST))] : ordinary(rest, source);
 }

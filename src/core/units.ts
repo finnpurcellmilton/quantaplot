@@ -18,16 +18,19 @@ export const isHeat = (u: XUnit): boolean => u === "C" || u === "K";
 /** 0 \u00b0C in K. */
 export const KELVIN = 273.15;
 
+/** An impedance is drawn in its plane, or against the frequency. */
+export const isOhm = (u: XUnit): boolean => u === "ohm" || u === "Hz";
+
 /** Angles and scattering vectors of a diffraction pattern. */
 export const isAngle = (u: XUnit): boolean => u === "2theta" || u === "q";
 
 /** Traces can share an axis when their families match. */
 export function family(u: XUnit): string {
-  return isPhoton(u) ? "photon" : isTime(u) ? "ns" : isAngle(u) ? "xrd" : isHeat(u) ? "heat" : u;
+  return isPhoton(u) ? "photon" : isTime(u) ? "ns" : isAngle(u) ? "xrd" : isHeat(u) ? "heat" : isOhm(u) ? "ohm" : u;
 }
 
-/** Sizes and delays run over many powers of ten, so their axis is logarithmic until the user says otherwise. */
-export const isWide = (u: XUnit): boolean => u === "size" || u === "lag";
+/** Sizes, delays and frequencies run over many powers of ten, so their axis is logarithmic until the user says otherwise. */
+export const isWide = (u: XUnit): boolean => u === "size" || u === "lag" || u === "Hz";
 /** Pressures of an isotherm can have one too, which shows how narrow pores fill. */
 export const canWide = (u: XUnit): boolean => isWide(u) || u === "p/p0" || u === "kPa";
 
@@ -107,6 +110,8 @@ export const X_LABEL: Record<XUnit, string> = {
   mV: "Zeta potential (mV)",
   "p/p0": "Relative pressure (p/p_{0})",
   kPa: "Pressure (kPa)",
+  ohm: "Z\u2032 (\u03a9)",
+  Hz: "Frequency (Hz)",
   name: "",
   other: "x",
 };

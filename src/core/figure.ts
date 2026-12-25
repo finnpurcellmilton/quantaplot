@@ -60,6 +60,8 @@ export interface Series {
   dots?: { x: Float64Array; y: Float64Array };
   /** Written over each point or bar, or in the bar where they are stacked. */
   texts?: string[];
+  /** What else is known of each point, for the table that is saved: the frequency of an impedance. */
+  beside?: { name: string; title: string; values: Float64Array };
 }
 
 /** How the frame is drawn: closed with its marks outside or inside, or the axes alone, or only the horizontal one. */
@@ -88,6 +90,9 @@ export interface FigureLabel {
   upright?: boolean;
   /** Which of the series it belongs to. */
   of?: number;
+  /** On whichever side of its point there is nothing else, and left out where there is no such side. */
+  around?: boolean;
+  color?: string;
   /** How much it matters. Where upright labels crowd, those that matter least are left out. */
   weight?: number;
 }
@@ -120,6 +125,10 @@ export interface FigureOptions {
   /** A logarithmic horizontal axis, for sizes and for delays that run over many powers of ten. */
   xLog?: boolean;
   yLog: boolean;
+  /** One unit is as long across as it is up, as for an impedance in its plane. An axis that has to run over more gets it at its far end, or at both for a part that somebody chose. */
+  equal?: "end" | "both";
+  /** The numbers on both axes are divided by this where they aren\u2019t logarithmic, such as 1000 for k\u03a9. */
+  per?: number;
   /** Fit the vertical axis to the data instead of starting it at zero. */
   yFit?: boolean;
   /** The lowest and highest values worth showing, when noise runs far beyond them. */
@@ -154,7 +163,7 @@ export interface FigureOptions {
   /** What the figure shows, for those who can't see it. Left out, the axes and traces say it. */
   title?: string;
   /** The vertical axis on the right, for the series that say so. It counts once other series are on the left. */
-  right?: { label: string; range?: [number, number]; /** Write both axes in the colours of their traces, if each has one. */ tint?: boolean };
+  right?: { label: string; range?: [number, number]; /** Whether it is logarithmic, where that isn\u2019t so for both. */ log?: boolean; /** Write both axes in the colours of their traces, if each has one. */ tint?: boolean };
   /** A second scale along the top, in another unit of the same axis or as the spacing d. */
   above?: { unit: XUnit | "d" | "um"; label: string; /** Of the X-rays, in \u00c5. */ wavelength?: number };
   /** A part of the horizontal axis that is left out. */
@@ -213,6 +222,8 @@ export interface Geometry {
   solid?: boolean;
   /** What the axis on the right runs over, where there is one. */
   yRight?: [number, number];
+  /** Which of the vertical axes are logarithmic, left and right. */
+  logs?: [boolean, boolean];
   /** Where each note went. */
   notes?: NotePlace[];
   /** A key or a bar of colours takes up the space on the right. */
@@ -323,8 +334,8 @@ export function wrap(body: string, o: Pick<FigureOptions, "widthCm" | "heightCm"
 }
 
 /** The numbers of a logarithmic axis: as they are, or all as powers of ten where some of them would be long. */
-function logTexts(list: number[], [lo, hi]: [number, number]): string[] {
-  const long = hi >= 2e5 || lo < 5e-4;
+function logTexts(list: number[], [lo, hi]: [number, number], most = 2e5): string[] {
+  const long = hi >= most || lo < 5e-4 || (hi >= 1e5 && hi / lo > 1e5);
   const power = (v: number) => Math.abs(Math.log10(v) - Math.round(Math.log10(v))) < 1e-9;
   return list.map((v) => (long && power(v) ? `10^{${minus(Math.round(Math.log10(v)))}}` : String(Number(v.toPrecision(3)))));
 }
@@ -333,8 +344,8 @@ const minus = (v: number): string => String(v).replace("-", "\u2212");
 /** The only colour of these, if they have one. */
 const oneColor = (list: Series[]): string | null => (list.length && list.every((s) => s.color === list[0].color) ? list[0].color : null);
 
-/** `room` and `low` are the shares of the height kept clear above and below the data for the key and labels. */
-function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
+/** `room` and `low` are the shares of the height kept clear above and below the data for the key and labels, and `even` has the ranges for scales that are equal. */
+function draw(given: Series[], o: FigureOptions, room: number, low = 0, even?: { x: [number, number]; y: [number, number]; round: number }): Drawn {
   const two = o.right !== undefined && given.some((s) => s.right) && given.some((s) => !s.right);
   const tints = two && o.right!.tint ? [oneColor(given.filter((s) => !s.right)), oneColor(given.filter((s) => s.right))] : [null, null];
   const tinted = tints[0] !== null && tints[1] !== null && tints[0] !== tints[1];
@@ -359,24 +370,26 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
     xRange = [unlx(a - (b - a) * 0.045), unlx(b + (b - a) * 0.045)];
   }
   if (xRange[0] === xRange[1]) xRange = xLog ? [xRange[0] / 2, xRange[1] * 2] : [xRange[0] - 0.5, xRange[1] + 0.5];
+  if (even) xRange = even.x;
   const [x0, x1] = xRange.map(lx);
   const cut = o.gap && o.gap[0] > xRange[0] && o.gap[1] < xRange[1] && o.gap[0] < o.gap[1] ? o.gap : undefined;
   const gone = (x: number) => cut !== undefined && x > cut[0] && x < cut[1];
   /** What is left out of the horizontal axis doesn't count for the vertical one. */
   const seenOf = (list: Series[]) => (cut ? list.map((s) => ({ ...s, y: s.y.map((v, i) => (gone(s.x[i]) ? NaN : v)) })) : list);
-  const roomy = (r: [number, number]): [number, number] => {
+  const rLog = o.right?.log ?? o.yLog;
+  const roomy = (r: [number, number], log: boolean): [number, number] => {
     if (low > 0) r = [r[1] - (r[1] - r[0]) / (1 - low), r[1]];
-    if (room > 0) r = o.yLog ? [r[0], r[0] * (r[1] / r[0]) ** (1 / (1 - room))] : [r[0], r[0] + (r[1] - r[0]) / (1 - room)];
-    if (o.yLog && !(r[0] > 0)) r = [Math.max(r[1], 1) / 1e4, Math.max(r[1], 1)];
+    if (room > 0) r = log ? [r[0], r[0] * (r[1] / r[0]) ** (1 / (1 - room))] : [r[0], r[0] + (r[1] - r[0]) / (1 - room)];
+    if (log && !(r[0] > 0)) r = [Math.max(r[1], 1) / 1e4, Math.max(r[1], 1)];
     return r[0] === r[1] ? [r[0] - 0.5, r[1] + 0.5] : r;
   };
-  const yRange = roomy(o.yRange ?? autoY(seenOf(two ? given.filter((s) => !s.right) : given), xRange, o.yLog, o.yFit, o.yData));
-  const yRight = two ? roomy(o.right!.range ?? autoY(seenOf(given.filter((s) => s.right)), xRange, o.yLog)) : undefined;
+  const yRange = even?.y ?? roomy(o.yRange ?? autoY(seenOf(two ? given.filter((s) => !s.right) : given), xRange, o.yLog, o.yFit, o.yData), o.yLog);
+  const yRight = two ? roomy(o.right!.range ?? autoY(seenOf(given.filter((s) => s.right)), xRange, rLog), rLog) : undefined;
   /** The value on the left axis at the height of one on the right axis. From here on, everything is drawn against the left one. */
   const across = (v: number): number => {
     const [a, b] = yRight!;
-    if (!o.yLog) return yRange[0] + ((v - a) / (b - a)) * (yRange[1] - yRange[0]);
-    return v > 0 ? yRange[0] * (yRange[1] / yRange[0]) ** (Math.log(v / a) / Math.log(b / a)) : NaN;
+    const share = !rLog ? (v - a) / (b - a) : v > 0 ? Math.log(v / a) / Math.log(b / a) : NaN;
+    return o.yLog ? yRange[0] * (yRange[1] / yRange[0]) ** share : yRange[0] + share * (yRange[1] - yRange[0]);
   };
   if (two) series = given.map((s) => (s.right ? { ...s, y: s.y.map(across), reach: s.spread && { low: s.y.map((v, i) => across(v - s.spread![i])), high: s.y.map((v, i) => across(v + s.spread![i])) }, ...(s.bars && { bars: { ...s.bars, base: s.bars.base.map(across) } }), ...(s.dots && { dots: { x: s.dots.x, y: s.dots.y.map(across) } }), ...(!tinted && { suffix: " (right)" }) } : s));
   /** Lines end at both sides of the part that is left out. */
@@ -409,17 +422,25 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
   const shelf = base - under - (under ? f * 0.6 : 0);
   const bottom = shelf - row * rows.length;
 
-  const upTo = (r: [number, number], step?: number) => (o.yLog ? { ...logTicks(r[0], r[1]), decimals: 0, step: 1 } : (step !== undefined && stepped(r[0], r[1], step)) || atLeastTwo(r[0], r[1], Math.max(2, (bottom - top) / (f * 3.2)), (t) => ((bottom - top) * t.step) / (r[1] - r[0]) > small * 1.2, series.some((s) => s.columns)));
-  const yt = upTo(yRange, o.yStep);
+  const per = o.per ?? 1;
+  /** Round numbers for an axis on which every value is divided by `by`. */
+  const divided = <T extends { major: number[]; minor: number[] }>(by: number, make: (over: number) => T): T => {
+    const t = make(1 / by);
+    return by === 1 ? t : { ...t, major: t.major.map((v) => v * by), minor: t.minor.map((v) => v * by) };
+  };
+  const upTo = (r: [number, number], log: boolean, step?: number, by = 1) => (log ? { ...logTicks(r[0], r[1], xLog), decimals: 0, step: 1 } : divided(by, (k) => (step !== undefined && stepped(k * r[0], k * r[1], k * step)) || atLeastTwo(k * r[0], k * r[1], Math.max(2, (bottom - top) / (f * 3.2)), (t) => ((bottom - top) * t.step) / (k * (r[1] - r[0])) > small * 1.2, series.some((s) => s.columns))));
+  const yt = upTo(yRange, o.yLog, o.yStep, per);
   if (o.yStep !== undefined && ((bottom - top) * (yt.minor[1] - yt.minor[0])) / (yRange[1] - yRange[0]) < CLOSE) yt.minor = [];
   const logText = (v: number) => (v >= 0.01 && v < 1e4 ? String(Number(v.toPrecision(3))) : `10^{${Math.round(Math.log10(v))}}`);
   if (o.yLimits) for (const k of ["major", "minor"] as const) yt[k] = yt[k].filter((v) => v >= o.yLimits![0] && v <= o.yLimits![1]);
   if (o.yBare || style === "line") yt.major = yt.minor = [];
-  const yText = yt.major.map((v) => (o.yLog ? logText(v) : tickText(v, yt.decimals, yt.step)));
+  // where both axes are logarithmic, their numbers are written in the same way
+  const upText = (list: number[], r: [number, number]) => (xLog ? logTexts(list, r, 1.01e4) : list.map(logText));
+  const yText = o.yLog ? upText(yt.major, yRange) : yt.major.map((v) => tickText(v / per, yt.decimals, yt.step));
   const yWidth = Math.max(0, ...yText.map(textWidth)) * small;
   const left = Math.max(f * 0.4 + (o.yLabel ? f * 1.5 : 0) + yWidth + gap + reach, o.insetLeft ?? 0);
-  const rt = yRight ? upTo(yRight) : null;
-  const rText = rt ? rt.major.map((v) => (o.yLog ? logText(v) : tickText(v, rt.decimals, rt.step))) : [];
+  const rt = yRight ? upTo(yRight, rLog) : null;
+  const rText = rt ? (rLog ? upText(rt.major, yRight!) : rt.major.map((v) => tickText(v, rt.decimals, rt.step))) : [];
   /** What the axis on the right takes up beside the plot. */
   const side = rt ? reach + gap + Math.max(0, ...rText.map(textWidth)) * small + (o.right!.label ? f * 1.5 : 0) + f * 0.4 : 0;
   const bar = o.map?.bar ? measureBar(o.map, bottom - top, f, small) : null;
@@ -429,9 +450,9 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
   const hole = cut ? f * 0.7 : 0;
   const [c0, c1] = cut ? cut.map(lx) : [0, 0];
   const spans = x1 - x0 - (c1 - c0);
-  const xt = names ? { major: o.names!.map((_, i) => i + 1), minor: [] as number[], decimals: 0, step: 1 } : xLog ? { ...logTicks(xRange[0], xRange[1], true), decimals: 0, step: 1 } : (o.xStep !== undefined && stepped(xRange[0], xRange[1], o.xStep)) || atLeastTwo(xRange[0], xRange[1], (Math.max(2, (right - left) / (f * 4)) * (xRange[1] - xRange[0])) / spans, (t) => ((right - left) * t.step) / spans > small * (0.5 + Math.max(...t.major.map((v) => textWidth(tickText(v, t.decimals, t.step))))));
+  const xt = names ? { major: o.names!.map((_, i) => i + 1), minor: [] as number[], decimals: 0, step: 1 } : xLog ? { ...logTicks(xRange[0], xRange[1], true), decimals: 0, step: 1 } : divided(per, (k) => (o.xStep !== undefined && stepped(k * xRange[0], k * xRange[1], k * o.xStep)) || atLeastTwo(k * xRange[0], k * xRange[1], (Math.max(2, (right - left) / (f * 4)) * (xRange[1] - xRange[0])) / spans, (t) => ((right - left) * t.step) / (k * spans) > small * (0.5 + Math.max(...t.major.map((v) => textWidth(tickText(v, t.decimals, t.step)))))));
   /** The numbers under the axis. */
-  const xNumbers = (list: number[]) => (xLog ? logTexts(list, xRange) : list.map((v) => tickText(v, xt.decimals, xt.step)));
+  const xNumbers = (list: number[]) => (xLog ? logTexts(list, xRange) : list.map((v) => tickText(v / per, xt.decimals, xt.step)));
   if (!names && !xLog && o.xStep !== undefined && ((right - left) * (xt.minor[1] - xt.minor[0])) / spans < CLOSE) xt.minor = [];
   if (cut) for (const k of ["major", "minor"] as const) xt[k] = xt[k].filter((v) => !(v >= cut[0] && v <= cut[1]));
   // a long number at the end of the axis needs more room than the usual margin
@@ -440,6 +461,18 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
     const share = Math.abs(lx(end) - (o.xReverse ? x1 : x0)) / (x1 - x0);
     const half = (textWidth(xNumbers([end])[0]) * small) / 2 + f * 0.15;
     right = Math.min(right, left + (W - half - left) / Math.max(share, 1e-9));
+  }
+  if (o.equal && !xLog && !o.yLog && !cut && !names) {
+    const each = [(xRange[1] - xRange[0]) / (right - left), (yRange[1] - yRange[0]) / (bottom - top)];
+    // new numbers on the axes change how much space is left for the plot, so this takes a few rounds
+    if (Math.abs(each[0] / each[1] - 1) > 0.002 && (even?.round ?? 0) < 6) {
+      const longer = ([a, b]: [number, number], by: number, chosen: boolean): [number, number] => {
+        const more = (b - a) * (by - 1);
+        return chosen && o.equal === "both" ? [a - more / 2, b + more / 2] : [a, b + more];
+      };
+      const most = Math.max(...each);
+      return draw(given, o, room, low, { x: longer(xRange, most / each[0], o.xRange !== undefined), y: longer(yRange, most / each[1], o.yRange !== undefined), round: (even?.round ?? 0) + 1 });
+    }
   }
 
   const px = (value: number) => {
@@ -486,7 +519,8 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
   const omitted: string[] = [];
   const tags: Tag[] = [
     ...textsOver(series, small, px, py, bottom),
-    ...placeLabels(labels.filter((l) => !l.upright), series, small, { left, right }, xRange, px, py),
+    ...placeLabels(labels.filter((l) => !l.upright && !l.around), series, small, { left, right }, xRange, px, py),
+    ...placeAround(labels.filter((l) => l.around), series, small, { left, right, top, bottom }, px, py),
     ...placeUpright(labels.filter((l) => l.upright && !l.below), series, small, { left, right }, xRange, px, seen, omitted),
     ...placeUpright(labels.filter((l) => l.upright && l.below), series, small, { left, right }, xRange, px, seen, omitted),
   ];
@@ -518,7 +552,7 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
     if (clear) return draw(given, { ...o, legend: clear.c }, room, low);
     const share = (key.height + small * (tags.length ? 2.4 : 1.2)) / (bottom - top);
     // over bars that all reach high, the space for the key would be most of the figure
-    if (!fixed && !o.yLog && !piled && share <= 0.35) {
+    if (!fixed && (!o.yLog || !rLog) && !piled && share <= 0.35) {
       for (const [corner, more] of [["tr", share], ["tl", share], ["tr", 1.8 * share], ["tl", 1.8 * share]] as const) {
         if (more > 0.5) break;
         const grown = draw(given, { ...o, legend: corner }, 1 - (1 - room) * (1 - more), low);
@@ -599,7 +633,8 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
     for (let i = 0; i < s.x.length; i++) {
       const [x, y] = [s.x[i], s.y[i]];
       // keep one point either side of the view so that lines run to the frame
-      const near = (s.x[i + 1] ?? x) >= xRange[0] - pad && (s.x[i - 1] ?? x) <= xRange[1] + pad;
+      const [before, after] = [s.x[i - 1] ?? x, s.x[i + 1] ?? x];
+      const near = Math.max(before, x, after) >= xRange[0] - pad && Math.min(before, x, after) <= xRange[1] + pad;
       if (!near || !Number.isFinite(y) || (o.yLog && y <= 0) || (xLog && x <= 0)) {
         pen = false;
         continue;
@@ -782,7 +817,7 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
   if (key && keyAt) out.push(drawKey(named, key, ...keyAt, small, o, (s) => marked.indexOf(s)));
   if (o.map && bar) out.push(drawBar(o.map, bar, right, top, bottom, f, small));
   if (o.letter) out.push(`<text x="${r2(f * 0.4)}" y="${r2(f * 1.15)}" font-size="${r2(f * 1.15)}" font-weight="bold">${esc(o.letter)}</text>`);
-  return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, toY, drawings, omitted, notes: noted.map((n) => n.place), ...(yRight && { yRight }), ...(cut && { gone: cut }), ...((bar || (key && legend === "out")) && { beside: true }) } };
+  return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, toY, drawings, omitted, notes: noted.map((n) => n.place), ...(yRight && { yRight, logs: [o.yLog, rLog] as [boolean, boolean] }), ...(cut && { gone: cut }), ...((bar || (key && legend === "out")) && { beside: true }) } };
 }
 
 /** Half the width of a point, smaller where there are many. */
@@ -1136,6 +1171,37 @@ function placeLabels(labels: FigureLabel[], series: Series[], size: number, a: {
     const hit = () => out.find((t) => t.x < x + width + size * 0.3 && t.x + t.width > x - size * 0.3 && t.y < y + height && t.y + t.height > y);
     for (let t = hit(); t; t = hit()) y = l.below ? t.y + t.height + 0.01 : t.y - height - 0.01;
     out.push({ text: l.text, x, y, width, height });
+  }
+  return out;
+}
+
+/** Labels that touch their point from the side where they cover nothing. The first ones choose first. */
+function placeAround(labels: FigureLabel[], series: Series[], size: number, a: { left: number; right: number; top: number; bottom: number }, px: (v: number) => number, py: (v: number) => number): Tag[] {
+  const out: Tag[] = [];
+  const height = size * 1.1;
+  const dots = labels.length ? series.flatMap((s) => Array.from(s.x, (x, i) => [px(x), py(s.y[i])])).filter(([x, y]) => Number.isFinite(x) && Number.isFinite(y)) : [];
+  for (const l of labels) {
+    const [x, y, width] = [px(l.x), py(l.y), textWidth(l.text) * size];
+    if (!(x >= a.left && x <= a.right && y >= a.top && y <= a.bottom)) continue;
+    const gap = size * 0.5;
+    const slant = gap * 0.75;
+    const sides: [number, number][] = [
+      [x - width / 2, y - gap - height],
+      [x - slant - width, y - slant - height * 0.8],
+      [x + slant, y - slant - height * 0.8],
+      [x + gap, y - height / 2],
+      [x - gap - width, y - height / 2],
+      [x + slant, y + slant - height * 0.2],
+      [x - width / 2, y + gap],
+      [x - slant - width, y + slant - height * 0.2],
+    ];
+    const near = size * 0.3;
+    const free = ([u, v]: [number, number]) =>
+      u > a.left + 1 && u + width < a.right - 1 && v > a.top + 1 && v + height < a.bottom - 1 &&
+      !dots.some(([p, q]) => p > u - near && p < u + width + near && q > v - near * 0.6 && q < v + height + near * 0.6) &&
+      !out.some((t) => t.x < u + width + near && t.x + t.width > u - near && t.y < v + height && t.y + t.height > v);
+    const at = sides.find(free);
+    if (at) out.push({ text: l.text, x: at[0], y: at[1], width, height, ...(l.color && { color: legible(l.color) }) });
   }
   return out;
 }

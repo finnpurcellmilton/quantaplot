@@ -1,6 +1,7 @@
 import { scatterAt, scatterIn, smoothBaseline, spikesIn, STEEPEST, STRUCK, sunk, without } from "./baseline";
 import { noise, parabola } from "./fit";
 import { FERROCENE, NERNST } from "./currents";
+import { isImpedance } from "./impedance";
 import { list } from "./labels";
 import { valueAt, type Points } from "./process";
 import { CITE } from "./sources";
@@ -86,7 +87,7 @@ export interface Prep {
   against?: Against;
   /** The current is turned over, so that oxidation points up, or the heat flow, so that heat that is set free counts as positive. */
   flip?: true;
-  /** The area of the electrode in cm\u00b2, by which the current is divided. */
+  /** The area of the electrode in cm\u00b2, by which the current is divided, or an impedance multiplied. */
   area?: number;
   /** The mass of the sample in mg, by which a heat flow is divided. */
   mass?: number;
@@ -130,15 +131,19 @@ const isLight = (t: Pick<Preparable, "kind">) => t.kind === "transmittance" || t
 /** Counts of single photons have to stay as they are, or their statistics no longer hold. */
 export const canPrepare = (t: Pick<Preparable, "kind" | "xUnit">): boolean => !isTime(t.xUnit) && t.kind !== "ht" && t.kind !== "nmr" && t.kind !== "temp" && t.kind !== "iso" && !isSizing(t.kind);
 /** Zero light is zero already, and a ratio isn't diluted. A mass in % has a beginning of its own. */
-export const canShift = (t: Pick<Preparable, "kind">): boolean => !isLight(t) && !isWeight(t);
+export const canShift = (t: Pick<Preparable, "kind">): boolean => !isLight(t) && !isWeight(t) && !isImpedance(t.kind);
 const isWeight = (t: Pick<Preparable, "kind">) => t.kind === "tga" || t.kind === "dtg";
 /** A run with nothing in the pan has no mass that a % of it could be. */
-export const canBlank = (t: Pick<Preparable, "kind">): boolean => !isWeight(t);
+export const canBlank = (t: Pick<Preparable, "kind">): boolean => !isWeight(t) && !isImpedance(t.kind);
+/** Each reading of an impedance belongs to a frequency, so none may move or go. A fit can leave some out instead. */
+export const canCut = (t: Pick<Preparable, "kind">): boolean => !isImpedance(t.kind);
+/** A resistance grows as the electrode gets smaller, so it is multiplied by the area. */
+export const canSpread = (t: Pick<Preparable, "kind" | "yUnit">): boolean => t.yUnit === (isImpedance(t.kind) ? "ohm" : "A");
 
 type Of = Pick<Preparable, "kind" | "xUnit">;
 const isGlow = (t: Pick<Preparable, "kind">) => t.kind === "emission" || t.kind === "excitation";
 /** Cosmic rays strike cameras. Counts of X-rays have sharp peaks of their own. */
-export const canSpike = (t: Of): boolean => t.kind !== "edx" && t.kind !== "xrd" && t.xUnit !== "name" && t.xUnit !== "V" && !isHeat(t.xUnit) && t.xUnit !== "mins";
+export const canSpike = (t: Of): boolean => t.kind !== "edx" && t.kind !== "xrd" && !isImpedance(t.kind) && t.xUnit !== "name" && t.xUnit !== "V" && !isHeat(t.xUnit) && t.xUnit !== "mins";
 /** Only light that was sent out needs to be corrected for the detector, and for what the sample absorbed of it. */
 export const canCorrect = (t: Of): boolean => isGlow(t) && isPhoton(t.xUnit);
 /** Bands that point both ways have no curve under them, and infrared spectra and X-rays have a baseline of their own. */
@@ -312,6 +317,7 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
     if (p.against?.shift && canRefer(of)) x = x.map((v) => v + p.against!.shift);
     if (p.area && t.yUnit === "A") y = y.map((v) => v / p.area!);
   }
+  if (p.area && isImpedance(t.kind) && t.yUnit === "ohm") [x, y] = [x.map((v) => v * p.area!), y.map((v) => v * p.area!)];
   const { under } = p;
   if (under?.way === "smooth" && canSmooth({ ...of, x })) {
     // what is cut off in the end mustn't bend the curve, such as the edge of the filter beside a laser line
@@ -363,7 +369,7 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
     }
   }
   if (p.times !== undefined && canShift(t)) y = y.map((v) => v * p.times!);
-  if (p.smooth) {
+  if (p.smooth && canCut(t)) {
     if (x.length < p.smooth) notes.push(`There are only ${x.length} readings, too few to smooth over ${p.smooth}.`);
     else {
       const lost = flattened({ x, y }, p.smooth);
@@ -371,7 +377,7 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
       y = savitzkyGolay({ x, y }, p.smooth);
     }
   }
-  if (p.keep) {
+  if (p.keep && canCut(t)) {
     const [a, b] = p.keep;
     const inside = x.filter((v) => v >= a && v <= b).length;
     if (inside < 2) notes.push("No readings lie in the range to keep, so that step was left out.");
@@ -445,13 +451,14 @@ export function inShort(t: Pick<Preparable, "kind" | "xUnit" | "prep" | "average
     p.resistance && canRefer(t) && `corrected for ${figureOf(p.resistance)} ${ohmsOf(t)}`,
     p.against && canRefer(t) && `against ${p.against.to}`,
     p.area && canCharge(t) && t.yUnit !== "A/cm2" && `divided by ${figureOf(p.area)} cm^{2}`,
+    p.area && isImpedance(t.kind) && t.yUnit !== "ohm cm2" && `times ${figureOf(p.area)} cm^{2}`,
     p.mass && (t.kind === "dsc" ? `divided by ${figureOf(p.mass)} mg` : t.kind === "tga" && `${figureOf(p.mass)} mg of sample`),
     p.whole !== undefined && canWhole(t) && `100% at ${figureOf(p.whole)}${NAMED[t.xUnit] ?? ""}`,
     p.under && (p.under.way === "smooth" ? canShift(t) && "smooth baseline subtracted" : canScatter(t) && "scattering subtracted"),
     p.level && canShift(t) && `set to zero from ${between(p.level, t.xUnit)}`,
     p.times !== undefined && canShift(t) && `\u00d7 ${p.times}`,
-    p.smooth && `smoothed over ${p.smooth}`,
-    p.keep && `cut to ${between(p.keep, t.xUnit)}`,
+    p.smooth && canCut(t) && `smoothed over ${p.smooth}`,
+    p.keep && canCut(t) && `cut to ${between(p.keep, t.xUnit)}`,
   ].filter(Boolean).join(", ");
 }
 
@@ -522,7 +529,8 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
   }
   for (const { name, kind, xUnit, prep: p } of all) if (p?.level && canShift({ kind })) add(`level ${p.level} ${xUnit}`, name, (of) => `The mean from ${between(p.level!, xUnit)} was subtracted from ${lower(of)}, to set the baseline to zero.`);
   for (const { name, kind, prep: p } of all) if (p?.times !== undefined && canShift({ kind })) add(`times ${p.times}`, name, (of, many) => `${of} ${many ? "were" : "was"} multiplied by ${p.times} [${kind === "dsc" ? "to calibrate the heat flow with a standard" : "to correct for dilution"}].`);
-  for (const { name, prep: p } of all) if (p?.smooth) add(`smooth ${p.smooth}`, name, (of, many) => `${of} ${many ? "were" : "was"} smoothed with a Savitzky\u2013Golay filter of second order over ${p.smooth} readings.`, [CITE.savitzky]);
+  for (const { name, kind, yUnit, prep: p } of all) if (p?.area && isImpedance(kind) && yUnit !== "ohm cm2") add(`spread ${p.area}`, name, (of) => `The impedances in ${lower(of)} were multiplied by the area of the electrode, ${figureOf(p.area!)} cm^{2}.`);
+  for (const { name, kind, prep: p } of all) if (p?.smooth && canCut({ kind })) add(`smooth ${p.smooth}`, name, (of, many) => `${of} ${many ? "were" : "was"} smoothed with a Savitzky\u2013Golay filter of second order over ${p.smooth} readings.`, [CITE.savitzky]);
   return [...out.values()].map(({ names, write, cites }) => {
     const many = names.length > 1;
     const what = noun(all[0]);
@@ -532,6 +540,6 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
   });
 }
 
-const noun = (t: Pick<Spectrum, "kind">): string => (t.kind === "cv" ? "voltammogram" : t.kind === "iv" ? "current\u2013voltage curve" : t.kind === "dsc" ? "DSC curve" : t.kind === "tga" ? "TGA curve" : t.kind === "dtg" ? "DTG curve" : "spectrum");
-const plural = (s: string): string => (s === "spectrum" ? "spectra" : `${s}s`);
+const noun = (t: Pick<Spectrum, "kind">): string => (t.kind === "cv" ? "voltammogram" : t.kind === "iv" ? "current\u2013voltage curve" : t.kind === "dsc" ? "DSC curve" : t.kind === "tga" ? "TGA curve" : t.kind === "dtg" ? "DTG curve" : isImpedance(t.kind) ? "impedance spectrum" : "spectrum");
+const plural = (s: string): string => (s.endsWith("spectrum") ? s.replace(/um$/, "a") : `${s}s`);
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);

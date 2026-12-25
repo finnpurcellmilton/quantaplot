@@ -8,6 +8,7 @@ import { canTauc, fitEdge, tauc, type Transition } from "../core/tauc";
 import type { Kind, XUnit } from "../core/types";
 import { convertX, COPPER, family, isAngle, isHeat, isInfrared, isPhoton } from "../core/units";
 import { condenses, isSorption, isUsual } from "../core/adsorption";
+import { isImpedance } from "../core/impedance";
 import { isSizing } from "../core/sizing";
 import { isThermal } from "../core/thermal";
 import { mainFeature, measureOn, peakReport, peakRows, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, yieldReport, type Report, type Row, type Written, type YieldInput } from "../core/working";
@@ -30,6 +31,7 @@ import { reportBlock } from "./report";
 import { redoxTools } from "./redox";
 import { runsTool } from "./runs";
 import { gasTools } from "./gas";
+import { impedanceTools } from "./circuits";
 import { scatterTools } from "./scatter";
 import { deviceTool } from "./device";
 import { seriesTool } from "./series";
@@ -40,7 +42,7 @@ import { taken, type Host, type Parts, type Remember, type ToolPanel, type View 
 import type { Trace } from "../core/trace";
 import { namesApart } from "../core/planetext";
 
-export type Tool = "peaks" | "runs" | "redox" | "rates" | "device" | "heat" | "weight" | "sizes" | "cumulants" | "zeta" | "bet" | "micro" | "pores" | "uptake" | "bands" | "stokes" | "gap" | "dots" | "yield" | "sphere" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
+export type Tool = "peaks" | "runs" | "redox" | "rates" | "device" | "heat" | "weight" | "sizes" | "cumulants" | "zeta" | "bet" | "micro" | "pores" | "uptake" | "check" | "circuit" | "bands" | "stokes" | "gap" | "dots" | "yield" | "sphere" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
 
 const TOOLS: [Tool, string][] = [
   ["peaks", "Peaks"],
@@ -57,6 +59,8 @@ const TOOLS: [Tool, string][] = [
   ["micro", "Micropores (t-plot)"],
   ["pores", "Pore sizes (BJH)"],
   ["uptake", "Uptake"],
+  ["circuit", "Fit a circuit"],
+  ["check", "Check the data"],
   ["bands", "Fit bands"],
   ["stokes", "Stokes shift"],
   ["gap", "Band gap"],
@@ -100,11 +104,17 @@ const PARTICLES: Partial<Record<Tool, Kind>> = { sizes: "psd", cumulants: "acf",
 /** Those for gas adsorption. The first can draw a plot of its own or leave the isotherms, and what they find is worth telling beside those. */
 const SORPTION: ReadonlySet<Tool> = new Set(["bet", "micro", "pores", "uptake"]);
 
+/** Those for impedance spectra. The first draws its fits on the spectra. */
+const IMPEDED: ReadonlySet<Tool> = new Set(["circuit", "check"]);
+
+/** What these find is worth telling beside another plot of the same traces, so it can be kept in the methods. */
+const TOLD: ReadonlySet<Tool> = new Set([...SORPTION, ...IMPEDED]);
+
 /** Tools that only write on the figure. Their text goes into the methods when it is asked for. */
 const ASIDE: ReadonlySet<Tool> = new Set([...POWDER, ...SHIFTS, ...MAPS, ...THERMAL, "sizes", "zeta", "uptake", "dots", "runs", "redox", "device", "elements"].filter((t) => t !== "pattern") as Tool[]);
 
 /** The tools that are kept in files of their own. */
-type Own = "sphere" | "redox" | "rates" | "device" | "heat" | "weight" | "sizes" | "cumulants" | "zeta" | "bet" | "micro" | "pores" | "uptake" | "runs" | "bands" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
+type Own = "sphere" | "redox" | "rates" | "device" | "heat" | "weight" | "sizes" | "cumulants" | "zeta" | "bet" | "micro" | "pores" | "uptake" | "check" | "circuit" | "runs" | "bands" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
 
 interface Dilution {
   emission?: number;
@@ -204,9 +214,10 @@ export function createMeasure(root: HTMLElement, host: Host) {
     // both ways to a quantum yield are behind one button
     const particles = list.some((t) => isSizing(t.kind));
     const gases = list.filter((t) => isSorption(t.kind));
+    const impeded = list.some((t) => isImpedance(t.kind));
     // a surface area needs a gas that can turn into a liquid, and the sizes of pores one for which the equations are known
     const wet = gases.filter((t) => t.xUnit === "p/p0" || condenses(t.gas) !== false);
-    const usable = TOOLS.filter(([t]) => t !== "sphere" && (SORPTION.has(t) || gases.length ? gases.length > 0 && (t === "uptake" || t === "series" || (t === "bet" && wet.length > 0) || ((t === "micro" || t === "pores") && wet.some((q) => q.gas?.gas === undefined || isUsual(q.gas)))) : PARTICLES[t] || particles ? particles && (t === "series" || list.some((q) => q.kind === PARTICLES[t])) : maps || MAPS.has(t) ? t === maps : SHIFTS.has(t) || shifts ? SHIFTS.has(t) && shifts && (t !== "amount" || list.some((q) => q.nmr && countable(q.nmr.nucleus))) : CHARGES.has(t) || charged ? (t === "device" ? list.some((q) => q.kind === "iv") : CHARGES.has(t) && list.some((q) => q.kind === "cv")) : THERMAL.has(t) || heated ? list.some((q) => isHeat(q.xUnit) && ((t === "heat" && q.kind === "dsc") || (t === "weight" && q.kind === "tga"))) : POWDER.has(t) || powder ? POWDER.has(t) && powder : t === "runs" || eluted ? eluted && (t === "runs" || t === "series") : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" || t === "series" || t === "map" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
+    const usable = TOOLS.filter(([t]) => t !== "sphere" && (IMPEDED.has(t) || impeded ? impeded && IMPEDED.has(t) : SORPTION.has(t) || gases.length ? gases.length > 0 && (t === "uptake" || t === "series" || (t === "bet" && wet.length > 0) || ((t === "micro" || t === "pores") && wet.some((q) => q.gas?.gas === undefined || isUsual(q.gas)))) : PARTICLES[t] || particles ? particles && (t === "series" || list.some((q) => q.kind === PARTICLES[t])) : maps || MAPS.has(t) ? t === maps : SHIFTS.has(t) || shifts ? SHIFTS.has(t) && shifts && (t !== "amount" || list.some((q) => q.nmr && countable(q.nmr.nucleus))) : CHARGES.has(t) || charged ? (t === "device" ? list.some((q) => q.kind === "iv") : CHARGES.has(t) && list.some((q) => q.kind === "cv")) : THERMAL.has(t) || heated ? list.some((q) => isHeat(q.xUnit) && ((t === "heat" && q.kind === "dsc") || (t === "weight" && q.kind === "tga"))) : POWDER.has(t) || powder ? POWDER.has(t) && powder : t === "runs" || eluted ? eluted && (t === "runs" || t === "series") : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" || t === "series" || t === "map" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
     segments(buttons, usable, tool === "sphere" ? "yield" : tool, (t) => open(t === "yield" ? (tool === "sphere" ? tool : yields) : t));
     form.replaceChildren();
     if (tool === "peaks") peaksForm();
@@ -242,13 +253,13 @@ export function createMeasure(root: HTMLElement, host: Host) {
   const say = (text: string) => answer.append(el("p", { className: "small" }, text));
 
   /** The plot itself shows this measurement, so its text has to describe it. */
-  const plotted = () => tool === "gap" || (tool !== null && !ASIDE.has(tool) && other() !== null && (!SORPTION.has(tool) || other()!.view() !== null));
+  const plotted = () => tool === "gap" || (tool !== null && !ASIDE.has(tool) && other() !== null && (!TOLD.has(tool) || tool === "circuit" || other()!.view() !== null));
 
   function show(title: string, r: Report, m: Remember): void {
     current = m;
     if (tool) m.made = { tool, group: host.group(), state: structuredClone(stateOf(tool, m.traces)) };
     if (kept.has(m.key)) kept.set(m.key, m);
-    answer.append(...reportBlock(title, r, plotted() && !(tool && SORPTION.has(tool)) ? "" : keep(m)));
+    answer.append(...reportBlock(title, r, plotted() && !(tool && TOLD.has(tool)) ? "" : keep(m)));
   }
 
   /** Adds a measurement to the methods text, or takes it out. */
@@ -668,11 +679,12 @@ export function createMeasure(root: HTMLElement, host: Host) {
   const weight = weightTool(parts);
   const scatter = scatterTools(parts);
   const gases = gasTools(parts);
+  const impeded = impedanceTools(parts);
   const powder = diffractionTools(parts);
   const shifts = nmrTools(parts);
   const cross = crossTool(parts);
   const diffusion = diffusionTool(parts);
-  const own: Record<Own, ToolPanel> = { sphere: sphereTool(parts, way), cross, diffusion, runs, redox: redox.peaks, rates: redox.rates, device: deviceTool(parts), heat, weight, sizes: scatter.sizes, cumulants: scatter.cumulants, zeta: scatter.zeta, ...gases, bands: bandTool(parts), dots: dotsTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern, signals: shifts.signals, lines: shifts.lines, amount: shifts.amount, series: seriesTool(parts, runs), transfer: transferTool(parts), map };
+  const own: Record<Own, ToolPanel> = { sphere: sphereTool(parts, way), cross, diffusion, runs, redox: redox.peaks, rates: redox.rates, device: deviceTool(parts), heat, weight, sizes: scatter.sizes, cumulants: scatter.cumulants, zeta: scatter.zeta, ...gases, ...impeded, bands: bandTool(parts), dots: dotsTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern, signals: shifts.signals, lines: shifts.lines, amount: shifts.amount, series: seriesTool(parts, runs), transfer: transferTool(parts), map };
   const isOwn = (t: Tool | null): t is Own => t !== null && t in own;
   const other = () => (isOwn(tool) ? own[tool] : null);
 
@@ -763,6 +775,12 @@ export function createMeasure(root: HTMLElement, host: Host) {
     pointed(x: number, y: number): void {
       if (tool === "cross") cross.pointed(x, y);
       if (tool === "diffusion") diffusion.pointed(x, y);
+    },
+    /** The circuits fitted to the impedance spectra on the figure, while that tool is open, and the part that is fitted. */
+    fits: () => (tool === "circuit" ? impeded.circuit.fits() : []),
+    fitted: () => (tool === "circuit" ? impeded.circuit.part() : undefined),
+    readingAt(t: Trace, f: number): void {
+      if (tool === "circuit") impeded.circuit.pointed(t, f);
     },
     /** The crystals whose lines are under the plot. */
     chosen: () => powder.chosen(),

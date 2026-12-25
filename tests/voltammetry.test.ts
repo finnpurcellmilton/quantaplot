@@ -418,11 +418,11 @@ describe("files of potentiostats", () => {
     await expect(readPotentiostat({ trace: broken } as unknown as OpenFile, info, "run.mpr", undefined)).rejects.toThrow("whole recording could not be read");
   });
 
-  test("an impedance is drawn as a Nyquist plot, and a file without readings says so", async () => {
+  test("an impedance keeps its frequencies, and a file without readings says so", async () => {
     const frequency = Array.from({ length: 40 }, (_, k) => 1e5 / 1.3 ** k);
     const w = frequency.map((f) => 2 * Math.PI * f * 1e-4);
     const [z] = await read("Potentio Electrochemical Impedance Spectroscopy", { frequency: ["Hz", frequency], z_real: ["Ohm", w.map((q) => 10 + 100 / (1 + q * q))], z_imag_neg: ["Ohm", w.map((q) => (100 * q) / (1 + q * q))] });
-    expect([z.kind, z.xTitle, z.yTitle, Math.max(...z.y) > 45]).toEqual(["other", "Z\u2032 (\u03a9)", "\u2212Z\u2033 (\u03a9)", true]);
+    expect([z.kind, z.xUnit, z.hertz!.length, Math.max(...z.hertz!), Math.max(...z.y) > 45]).toEqual(["eis", "ohm", 40, 1e5, true]);
     await expect(read("Pause", { flags: ["", [1, 2, 3]] })).rejects.toThrow("no potential or current in it to plot");
   });
 });

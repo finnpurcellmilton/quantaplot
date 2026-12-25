@@ -219,7 +219,7 @@ async function layout() {
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
   const heard = () => page.locator("#say").textContent();
   check("what the arrow keys read is told to a screen reader", await until(async () => /nm.*Absorption \(simulated\) [\d.]+/.test(await heard())), await heard());
-  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|dsc: Thermal analysis 3|tga: Thermal analysis 2|sizes: Particle sizes 20|gas: Gas adsorption 5|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2|afm: Micrographs 2", got.join("|"));
+  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|eis: Impedance 3|dsc: Thermal analysis 3|tga: Thermal analysis 2|sizes: Particle sizes 20|gas: Gas adsorption 5|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2|afm: Micrographs 2", got.join("|"));
   check("and the jump buttons are gone from the start page", (await page.click("#clear"), !(await page.locator("#jump").isVisible())));
   await page.close();
 }
@@ -3012,6 +3012,181 @@ async function volts() {
   check("and takes the one that is chosen", /Isc 4(\.0+)? mA/.test(await answer()) && (await texts()).includes("Current (mA)"), (await answer()).slice(0, 200));
 }
 
+/** Impedance spectra: their plane, their frequencies, the check and the circuits. */
+async function impedance() {
+  let page = await open();
+  let tool = press(page);
+  const settled = (ms = 250) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const texts = () => page.locator("#figure svg text").evaluateAll((l) => l.map((t) => t.textContent.trim()));
+  const answer = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+  const drawn = () => page.locator("#figure svg").first().innerHTML();
+  const type = async (at, v) => {
+    await page.fill(at, v);
+    await page.press(at, "Tab");
+    await settled();
+  };
+  const row = (id, n) => page.locator(`#${id} tbody tr`).nth(n).locator("td").allInnerTexts();
+  const near = (s, truth, share) => Math.abs(Number(s) / truth - 1) < share;
+
+  await showExample(page, '#examples [data-of="eis"]');
+  await settled();
+  const said = await texts();
+  check("impedances are plotted in their plane", said.includes("Z\u2032 (\u03a9)") && said.includes("\u2212Z\u2033 (\u03a9)"), said.join("|"));
+  check("with tools of their own", (await page.locator("#tools button").allInnerTexts()).join() === "Fit a circuit,Check the data", (await page.locator("#tools button").allInnerTexts()).join());
+  /** How far apart two neighbouring numbers of an axis are on the paper, for each unit. */
+  const scale = () => page.locator("#figure svg").first().evaluate((svg) => {
+    const all = [...svg.querySelectorAll("text")].map((t) => ({ v: Number(t.textContent.trim()), r: t.getBoundingClientRect() })).filter((t) => Number.isFinite(t.v));
+    const middle = ({ r }) => [r.left + r.width / 2, r.top + r.height / 2];
+    const low = Math.max(...all.map((t) => middle(t)[1]));
+    const under = all.filter((t) => Math.abs(middle(t)[1] - low) < 3).sort((a, b) => a.v - b.v);
+    const beside = all.filter((t) => !under.includes(t)).sort((a, b) => a.v - b.v);
+    const per = (l, k) => Math.abs((middle(l.at(-1))[k] - middle(l[0])[k]) / (l.at(-1).v - l[0].v));
+    return per(under, 0) / per(beside, 1);
+  });
+  check("an ohm is as long on both axes", Math.abs((await scale()) - 1) < 0.02, String(await scale()));
+  await page.uncheck("#equal");
+  await settled();
+  check("unless that is switched off", Math.abs((await scale()) - 1) > 0.05, String(await scale()));
+  await page.check("#equal");
+  await page.selectOption("#ohms", "k");
+  await settled();
+  check("their unit can be chosen", (await texts()).includes("Z\u2032 (k\u03a9)"), (await texts()).join("|"));
+  await page.selectOption("#ohms", "auto");
+  await page.check("#decades");
+  await settled();
+  check("frequencies are written at some points", (await texts()).filter((t) => /^\d+ k?Hz$/.test(t)).length >= 4, (await texts()).join("|"));
+  await page.uncheck("#decades");
+
+  await tool("Fit a circuit");
+  await settled();
+  const first = await answer();
+  check("a circuit is suggested, and drawn", first.includes("simplest circuit that comes down to the noise") && (await page.locator("#circuit-drawing svg").count()) === 1, first.slice(0, 300));
+  const bare = await row("circuit-all", 0);
+  const film = await row("circuit-all", 1);
+  check("its values are those that the example was made of", near(bare[1], 52, 0.01) && near(bare[2], 185, 0.03) && near(film[1], 54, 0.01) && near(film[2], 820, 0.02), `${bare.join(" ")} / ${film.join(" ")}`);
+  check("other circuits can be compared", (await page.locator("#circuits tbody tr").count()) >= 6 && (await page.locator("#circuits").innerText()).includes("suggested"));
+  await type('[aria-label^="Concentration of the oxidised"]', "5");
+  const known = await answer();
+  check("a concentration gives D and the rate constant", /Diffusion coefficient D \((6\.[89]|7\.[01])\d* \u00b1 [\d.]+\) \u00d7 10\u22126 cm2\/s/.test(known) && /k0/.test(known), known.slice(0, 1200));
+  await page.screenshot({ path: join(pictures, "circuit.png"), fullPage: true });
+
+  // a reading that is clicked, on a figure with one spectrum
+  for (let n = await page.locator("#list .remove").count(); n > 1; n--) await page.locator("#list .remove").last().click();
+  await settled();
+  const whole = await answer();
+  const dots = page.locator("#figure svg g[clip-path] path, #figure svg g[clip-path] circle");
+  await page.evaluate(() => scrollTo(0, 0));
+  await settled();
+  const spot = await page.locator("#figure svg").first().evaluate((svg) => {
+    const r = svg.querySelector("g[clip-path]").getBoundingClientRect();
+    return { x: r.left, y: r.top, w: r.width, h: r.height };
+  });
+  check("the readings are points", (await dots.count()) > 0 && spot.w > 100, JSON.stringify(spot));
+  let hit = false;
+  // along the straight part, where the readings are far apart
+  for (let k = 0; k < 14 && !hit; k++) {
+    await page.mouse.click(spot.x + spot.w * (0.98 - 0.01 * k), spot.y + spot.h * (0.04 + 0.01 * k));
+    await settled(120);
+    hit = (await answer()).includes("Left out:");
+  }
+  check("a reading that is clicked is left out of the fit", hit && (await answer()) !== whole, (await answer()).slice(0, 300));
+  await page.click("#fit-all");
+  await settled();
+  check("and can be taken back", (await answer()) === whole, (await answer()).slice(0, 300));
+
+  // against the frequency
+  await page.click('#unit button:text-is("Bode")');
+  await settled();
+  check("a Bode plot has the size and the phase", (await texts()).includes("Frequency (Hz)") && (await texts()).includes("|Z| (\u03a9)") && (await texts()).includes("\u2212Phase (\u00b0)"), (await texts()).join("|"));
+  await page.locator('label:has-text("Dragging") select').selectOption("fit");
+  await settled();
+  await page.evaluate(() => scrollTo(0, 0));
+  await settled();
+  const plot = await page.locator("#figure svg").first().boundingBox();
+  await page.mouse.move(plot.x + plot.width * 0.4, plot.y + plot.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(plot.x + plot.width * 0.6, plot.y + plot.height * 0.5, { steps: 5 });
+  await page.mouse.move(plot.x + plot.width * 0.75, plot.y + plot.height * 0.5, { steps: 5 });
+  await page.mouse.up();
+  await settled();
+  const ends = [await page.inputValue('[aria-label^="Fit from this frequency"]'), await page.inputValue('[aria-label^="Fit up to this frequency"]')].map(Number);
+  check("dragging across it sets what is fitted", ends[0] > 0.5 && ends[1] > 50 * ends[0] && ends[1] < 1e5, ends.join(" to "));
+  await page.click("#fit-all");
+  await settled();
+  check("and that is undone in the same way", (await answer()) === whole);
+  await page.click('#unit button:text-is("Nyquist")');
+  await settled();
+
+  // for the area of the electrode
+  await page.locator("#prepare summary").first().click();
+  await type("#area", "0.0707");
+  check("impedances are given for the area of the electrode", (await texts()).some((t) => /^Z\u2032 \(\u03a9 cm2\u200b?\)$/.test(t)) && near((await answer()).match(/R1 \(?([\d.]+)/)?.[1], 185 * 0.0707, 0.03), `${(await texts()).join("|")} ${(await answer()).slice(0, 500)}`);
+  await type("#area", "");
+
+  // saved numbers and saved work
+  await page.click("#clear");
+  await showExample(page, '#examples [data-of="eis"]');
+  await settled();
+  const names = await page.locator("#list .name").evaluateAll((l) => l.map((n) => n.value ?? n.textContent));
+  const csv = await download(page, "#csv");
+  check("the table of numbers has the frequencies", csv.toString("utf8").split("\r\n")[0].includes("Frequency") || csv.toString("utf8").split("\r\n")[1].includes("Frequency"), csv.toString("utf8").slice(0, 300));
+  await tool("Check the data");
+  await settled();
+  const passed = [await row("kk-all", 0), await row("kk-all", 1), await row("kk-all", 2)];
+  check("the cell that changed is found, and only that one", passed.map((r) => r[1]).join() === "passed,passed,not passed", passed.map((r) => r.join(" ")).join(" / "));
+  check("with what is left over on the figure", (await texts()).includes("Difference (% of |Z|)"), (await texts()).join("|"));
+  await page.screenshot({ path: join(pictures, "kramers-kronig.png"), fullPage: true });
+  await tool("Fit a circuit");
+  await settled();
+  await page.locator('label:has-text("Spectrum") select').first().selectOption({ label: names[2] });
+  await settled();
+  check("a fit of it comes with a warning", (await answer()).includes("don\u2019t pass the Kramers\u2013Kronig check"), (await answer()).slice(0, 300));
+  await page.click("#fit-sound");
+  await settled();
+  const part = await row("circuit-all", 2);
+  check("the part that passes can be fitted alone", (await answer()).includes("simplest circuit") && near(part[1], 53, 0.02), `${part.join(" ")} ${(await answer()).slice(0, 200)}`);
+  if (!(await page.locator("#writeup").evaluate((d) => d.open))) await page.locator("#writeup summary").first().click();
+  await settled();
+  const words = await page.locator("#writeup").innerText();
+  check("the text says that they were simulated, and what the pale points are", words.includes("simulated") && words.includes("pale readings were left out") && words.includes("from 0.1 Hz to 100 kHz") && (await page.locator("#writeup mark").count()) === 0, words.slice(0, 1200));
+  await page.screenshot({ path: join(pictures, "impedance.png"), fullPage: true });
+
+  const was = [await drawn(), await answer()];
+  const work = await download(page, "#work");
+  page = await open();
+  tool = press(page);
+  await page.setInputFiles("#file", { name: "cells.quantaplot", mimeType: "", buffer: work });
+  await page.waitForFunction(() => held() === 3);
+  await settled(500);
+  check("saved work opens with the fit and its range", (await drawn()) === was[0] && (await answer()) === was[1], (await answer()).slice(0, 300));
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "numbers.csv", mimeType: "", buffer: csv });
+  await page.waitForFunction(() => held() === 3);
+  await settled();
+  const again = await page.locator("#list .name").evaluateAll((l) => l.map((n) => n.value ?? n.textContent));
+  check("the table of numbers opens again as the same spectra", again.join() === names.join() && (await texts()).includes("Z\u2032 (\u03a9)"), again.join());
+  await tool("Fit a circuit");
+  await settled();
+  check("with a fit that gives the same", near((await row("circuit-all", 1))[2], Number(film[2]), 0.002), (await row("circuit-all", 1)).join(" "));
+
+  // a file of a potentiostat, with the phase in place of the parts
+  await page.click("#clear");
+  const f = Array.from({ length: 41 }, (_, i) => 10 ** (5 - i / 8));
+  const cell = f.map((q) => {
+    const w = 2 * Math.PI * q;
+    const [R, C] = [1000, 1e-6];
+    const d = 1 + (w * R * C) ** 2;
+    return [q, 100 + R / d, (-w * R * R * C) / d];
+  });
+  await page.setInputFiles("#file", { name: "dummy.txt", mimeType: "", buffer: Buffer.from(["Frequency (Hz)\t|Z| (ohm)\tPhase (deg)", ...cell.map(([q, a, b]) => [q, Math.hypot(a, b), (Math.atan2(b, a) * 180) / Math.PI].map((v) => v.toPrecision(7)).join("\t"))].join("\n")) });
+  await page.waitForFunction(() => held() === 1);
+  await settled();
+  await tool("Fit a circuit");
+  await settled();
+  const dummy = await answer();
+  check("sizes and phases make an impedance too, and a dummy cell is what it is", /R0 \(?100(\.0+)?\b/.test(dummy) && /R1 1(\.0+)? k\u03a9/.test(dummy) && /C1 1(\.0+)? \u03bcF/.test(dummy), dummy.slice(0, 500));
+}
+
 /** Two-dimensional NMR spectra. */
 async function nmr2d() {
   const page = await open();
@@ -3751,7 +3926,7 @@ async function fingers() {
 }
 
 try {
-  const lanes = { layout, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, heat, scatter, gas, heights, drafts, correcting };
+  const lanes = { layout, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, heat, scatter, gas, heights, drafts, correcting };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

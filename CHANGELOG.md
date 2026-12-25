@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.28.0 (25 December 2026)
+
+**[Impedance](docs/impedance.md).** For electrochemical cells, coatings, batteries and sensors.
+
+- **Open** files of BioLogic, Gamry, ZPlot, CH Instruments and VersaStudio, text exports of Autolab, PARSTAT, PowerSuite and others, or paste the columns. An Origin project or a workbook with impedances works too.
+- **Nyquist and Bode plots.** One ohm is as long on both axes of a Nyquist plot. Frequencies can be written beside the points.
+- **Check the data.** The Kramers–Kronig relations show whether the cell changed while it was measured, and which part of the readings you can trust.
+- **Fit a circuit.** Eleven usual circuits are tried, and the simplest one that comes down to the noise is suggested. Every value has its error. You are told when other circuits fit as well, and when the readings don’t fix a value. Click a reading to leave it out, or drag across the range to fit.
+- **What follows from it:** the capacitance behind a constant phase element, the diffusion coefficient and the rate constant of the electron transfer.
+- **Many spectra** are fitted at once, in one table.
+- **[Checked](docs/checks.md#impedance)** against the open program impedance.py on 17 files, where all 855 readings are the same, and with [simulated cells](validation/RESULTS.md#impedance).
+
+Also better:
+
+- On axes with powers of ten, very large ranges are written as powers, and both axes in the same way.
+
 ## 0.27.3 (25 December 2026)
 
 **A guide, and checks that anyone can repeat.**

@@ -1,7 +1,8 @@
 import { asElectric } from "../core/currents";
-import { cyclesIn, rateIn, sweepsIn } from "../core/sweeps";
+import { cyclesIn, rateIn } from "../core/sweeps";
 import { ReadError, tidy, type Recorded, type Spectrum } from "../core/types";
-import { baseName, falling, left, rateText } from "./columns";
+import { baseName, falling, left, rateText, strictlyMonotonic } from "./columns";
+import { beginnings, impedanceSpectrum } from "./impedance";
 import { isEven, isHeld } from "./electrode";
 import { wholeTrace, type Info, type OpenFile, type TraceInfo } from "./openreadout";
 
@@ -41,22 +42,28 @@ export async function readPotentiostat(file: OpenFile, info: Info, source: strin
     // the last one belongs to the check that Gamry makes while it records an impedance
     if (t.sample_count < 2 || (/^fracurve/i.test(t.name) && info.traces!.length > 1)) continue;
     const read = await channels(file, t);
-    const made = plotted(read, `${t.name} ${info.experiment?.method?.name ?? ""}`);
+    const technique = `${t.name} ${info.experiment?.method?.name ?? ""}`;
+    const cells = impedances(read, technique, `${base}${info.traces!.filter((q) => q.channels.some((c) => c.name === "z_real")).length > 1 ? ` (${t.name.toLowerCase()})` : ""}`, source, recorded);
+    if (cells.length) {
+      out.push(...cells);
+      continue;
+    }
+    const made = plotted(read, technique);
     if (!made) continue;
     const rate = made.swept && (volts(set) ?? (read("time") && rateIn(read("time")!, made.x)));
     const [heldBack, word] = [/open circuit/i.test(t.name) && info.traces!.length > 1, info.traces!.length > 1 ? ` (${t.name.toLowerCase()})` : ""];
     const { x, y } = tidy(made.x, made.y);
+    const lost = made.xTitle.startsWith("Z") ? ["The frequencies of this impedance are not in the file, so it can only be drawn. No circuit can be fitted to it."] : [];
     if (x.length < 2) continue;
     const s: Spectrum = {
-      name: `${base}${/\bcurves?\b/i.test(word) ? "" : word}`, source, x, y, kind: "other", xUnit: "other", yUnit: "", xTitle: made.xTitle, yTitle: made.yTitle, warnings: [],
+      name: `${base}${/\bcurves?\b/i.test(word) ? "" : word}`, source, x, y, kind: "other", xUnit: "other", yUnit: "", xTitle: made.xTitle, yTitle: made.yTitle, warnings: lost,
       recorded: { ...recorded, ...(rate && { scan: rateText(rate) }) },
       ...(heldBack && { hidden: true }),
     };
     const cycles = made.swept ? cyclesIn(made.x, made.y) : null;
     if (cycles) out.push(asElectric({ ...s, sweeps: cycles.sweeps, warnings: left(cycles.of) }));
     else {
-      const sweeps = made.xTitle.startsWith("Z") ? sweepsIn(made.x, made.y) : null;
-      out.push(asElectric(sweeps ? { ...s, sweeps } : made.swept ? { ...s, down: falling(made.x) } : s));
+      out.push(asElectric(made.swept ? { ...s, down: falling(made.x) } : s));
     }
   }
   if (!out.length) throw new ReadError(`This is a ${info.format.name} file, but there is no potential or current in it to plot.`);
@@ -90,18 +97,26 @@ async function channels(file: OpenFile, t: TraceInfo): Promise<Read & { unit(nam
   return read;
 }
 
+/** The impedance spectra in a recording, one for each time that the frequencies were gone through. */
+function impedances(read: Read & { unit(name: string): string }, technique: string, name: string, source: string, recorded: Recorded): Spectrum[] {
+  const [f, re, neg, im] = ["frequency", "z_real", "z_imag_neg", "z_imag"].map(read);
+  if (!f || !re?.some(Number.isFinite) || !(neg ?? im) || /modulo/i.test(technique) || f.filter((v) => v > 0).length <= f.length / 2) return [];
+  const at = f.flatMap((v, i) => (v > 0 && Number.isFinite(re[i]) && (re[i] !== 0 || (neg ?? im)![i] !== 0) ? [i] : []));
+  const volts = POTENTIAL.map(read).find((v) => v?.some((q) => Number.isFinite(q) && q !== 0));
+  const from = beginnings(at.map((i) => f[i]));
+  const parts = from.map((a, k) => at.slice(a, from[k + 1])).filter((p) => p.length > 3);
+  const means = parts.map((p) => (volts ? (p.reduce((a, i) => a + volts[i], 0) / p.length).toFixed(2) : "NaN"));
+  const byVolts = means.every((v) => v !== "NaN") && new Set(means).size === parts.length;
+  return parts.map((p, k) => impedanceSpectrum({ name: parts.length < 2 ? name : byVolts ? `${name}, ${means[k].replace("-", "\u2212")} V` : `${name} (${k + 1})`, f: p.map((i) => f[i]), re: p.map((i) => re[i]), im: p.map((i) => (neg ? neg[i] : -im![i])) }, source, recorded));
+}
+
 /** What to plot against what. */
 function plotted(read: Read & { unit(name: string): string }, technique: string): { x: number[]; y: number[]; xTitle: string; yTitle: string; swept?: boolean } | null {
   const first = (names: string[]) => names.find((n) => read(n)?.some(Number.isFinite));
   const [e, i, z] = [first(POTENTIAL), first(CURRENT), first(["z_real"])];
-  const frequency = read("frequency");
-  if (z && frequency && !/modulo/i.test(technique) && frequency.filter((f) => f > 0).length > frequency.length / 2) {
-    const [negative, other] = [read("z_imag_neg"), read("z_imag")];
-    const y = negative ?? other?.map((v) => -v);
-    if (!y) return null;
-    const on = (v: number[]) => v.map((q, k) => (frequency[k] > 0 ? q : NaN));
-    return { x: on(read(z)!), y: on(y), xTitle: "Z\u2032 (\u03a9)", yTitle: "\u2212Z\u2033 (\u03a9)" };
-  }
+  const [neg, im] = [read("z_imag_neg"), read("z_imag")];
+  // an impedance that lost its frequencies can still be drawn, unless they are what stands in the first of its columns
+  if (z && !read("frequency") && (neg ?? im) && !strictlyMonotonic(read(z)!)) return { x: read(z)!, y: neg ?? im!.map((v) => -v), xTitle: "Z\u2032 (\u03a9)", yTitle: "\u2212Z\u2033 (\u03a9)" };
   const time = read("time");
   // a time that counts from midnight or from an earlier step says nothing
   const begun = time?.find(Number.isFinite) ?? 0;

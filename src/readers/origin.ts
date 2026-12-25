@@ -1,5 +1,6 @@
 import { ReadError } from "../core/types";
 import { baseName, spectrumOf, unitOf, kindOf } from "./columns";
+import { impedanceSets } from "./impedance";
 import { unpackFpc, unpackLz4, unpackRuns, varint } from "./packing";
 import { distinct, firstName, pointsIn, type Collection, type Offer } from "./sets";
 import { decode } from "./text";
@@ -546,6 +547,16 @@ export function readOrigin(b: Uint8Array, source: string): Collection & { left?:
     if (offers.length) sets.push({ kind: "graph", title: titleOf(w), about: titles.find(Boolean) ?? "", offers: distinct(offers) });
   }
   for (const s of sheets) {
+    // an impedance needs three columns together, so it is looked for in the whole sheet
+    const whole = s.entries.map((i): (string | number | undefined)[] => {
+      const c = columns.get(i)!;
+      return [c.note, c.unit ? `${c.long} (${c.unit})` : c.long, ...Array.from(cells(i)?.numbers ?? [], (v) => (Number.isFinite(v) ? v : undefined))];
+    });
+    const spectra = impedanceSets([{ title: s.title, columns: whole }], source).sets;
+    if (spectra.length) {
+      sets.push(...spectra);
+      continue;
+    }
     const first = s.entries.find((i) => columns.get(i)!.role === X) ?? 0;
     const offers = s.entries.flatMap((i) => {
       const c = columns.get(i)!;

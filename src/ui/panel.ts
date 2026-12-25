@@ -83,6 +83,12 @@ export interface View {
   unit?: XUnit;
   /** Whether its vertical axis is logarithmic, where the user can't choose that. */
   yLog?: boolean;
+  /** Whether the axis on the right is, where it isn\u2019t as the other. */
+  rightLog?: boolean;
+  /** Both axes have one scale. */
+  equal?: "end" | "both";
+  /** The numbers on both axes are divided by this. */
+  per?: number;
   /** Whether its horizontal axis is logarithmic where that of the figure is. */
   xLog?: boolean;
   /** What tells its vertical axis from that of other plots of the same tool. */

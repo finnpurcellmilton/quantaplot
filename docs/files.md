@@ -18,8 +18,9 @@
 | Shimadzu LabSolutions `.lcd`, `.gcd`, `.qgd` and text exports | OpenReadout and Quantaplot | 17 real files open. Another 6, from mass spectrometers that watched chosen ions, don't yet. In one file, 18,000 readings could be compared with an export, and are the same but for a constant factor |
 | Waters Empower `.arw` | Quantaplot | 24 real files open |
 | Chromatograms in the AIA (ANDI) format, `.cdf` | OpenReadout and Quantaplot | 32 real files open |
-| BioLogic EC-Lab `.mpr` and its text export `.mpt` | OpenReadout and Quantaplot | 32 real `.mpr` and 30 real `.mpt` files open, with voltammograms, held potentials and currents, and impedances. 19 recordings were saved both ways, and their 20,424 readings agree. One other, with a single reading, doesn't open |
-| Gamry `.dta` | OpenReadout and Quantaplot | 7 real files open |
+| BioLogic EC-Lab `.mpr` and its text export `.mpt` | OpenReadout and Quantaplot | 32 real `.mpr` and 30 real `.mpt` files open, with voltammograms, held potentials and currents, and impedances with their frequencies. 19 recordings were saved both ways, and their 20,424 readings agree. One other, with a single reading, doesn't open |
+| Gamry `.dta` | OpenReadout and Quantaplot | 7 real files open, and 2 more with impedances |
+| Impedances as text: ZPlot and ZView `.z`, CH Instruments, Autolab, PowerSuite, VersaStudio `.par`, and tables with the frequency and Z′ and Z″, or \|Z\| and the phase | Quantaplot | 14 real files open, from the examples of [impedance.py](https://github.com/ECSHackWeek/impedance.py). For the formats that it reads as well, the readings agree |
 | Autolab `.nox`, from NOVA 1 | Quantaplot | 77 real recordings open. For 64 of them there is a text export by NOVA too, and all readings agree. Files with nothing but raw readings don't open, and none from NOVA 2 was tried |
 | LabVIEW measurement files `.lvm` | Quantaplot | 9 real files open, from the examples of the [lvm_read package](https://github.com/ladisk/lvm_read) |
 | NETZSCH `.ngb-sd7`, `.ngb-ss3` and others of this kind | OpenReadout and Quantaplot | 23 real files open, from DSC, TGA and instruments that do both. For 19 curves there is an export by Proteus too. The heat flows agree to about 0.002 W/g. Sharp peaks differ more, because the export corrects for the time that the sensor lags behind. Files in the older format don't open |

@@ -52,6 +52,9 @@ export function legible(color: string): string {
   return c;
 }
 
+/** A light shade of a colour, for what is on the figure but doesn’t count. */
+export const pale = (color: string): string => `#${[1, 3, 5].map((i) => Math.round(255 - 0.38 * (255 - parseInt(color.slice(i, i + 2), 16))).toString(16).padStart(2, "0")).join("")}`;
+
 /** Approximate screen colour of monochromatic light (after D. Bruton's piecewise fit). */
 export function wavelengthColor(nm: number): string {
   let r = 0;

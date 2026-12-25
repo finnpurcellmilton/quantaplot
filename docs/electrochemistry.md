@@ -12,7 +12,7 @@ Open files of BioLogic, Gamry and Autolab (NOVA), text exports of other potentio
 - **Potentials against another electrode.** Convert between Ag/AgCl, SCE, Hg/HgO, Hg/Hg₂SO₄, SHE and RHE (type the pH), or give them against ferrocene. Take out the resistance of the solution, divide by the area of the electrode, subtract a blank, or turn the current over. The methods text says each of these.
 - **Solar cells.** Efficiency, open-circuit voltage, short-circuit current and fill factor from a current–voltage curve under light, for both directions of the scan.
 
-A recording at a held potential is plotted as current against time, a battery's charging curve as potential against time, and an impedance as a Nyquist plot. There are no tools to measure these yet.
+A recording at a held potential is plotted as current against time, and a battery's charging curve as potential against time. There are no tools to measure these yet. Impedances have [a page of their own](impedance.md).
 
 ## Good to know
 

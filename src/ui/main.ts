@@ -13,7 +13,7 @@ import { writeTiff } from "../core/tiffout";
 import { treated, trusted, type ShowAs } from "../core/infrared";
 import { asNmr, nucleusText } from "../core/nmr";
 import { hasNmr, windowOf, without } from "../core/nmrsignals";
-import { inShort } from "../core/prepare";
+import { inShort, setPrep } from "../core/prepare";
 import { divide, normaliser, stackStep, toUnit, valueAt, type Normalise } from "../core/process";
 import { calculated, RADIATION, radiationOf } from "../core/powder";
 import { TUBES } from "../core/scattering";
@@ -21,7 +21,7 @@ import { isPercent } from "../core/tauc";
 import type { Crystal } from "../core/lattice";
 import { curveName, sweepsApart } from "../core/sweeps";
 import type { Kind, Spectrum, XUnit } from "../core/types";
-import { canWide, convertX, COPPER, groupOf, isAngle, isHeat, isNmr, isPhoton, isTime, isWide, X_LABEL } from "../core/units";
+import { canWide, convertX, COPPER, groupOf, isAngle, isHeat, isNmr, isOhm, isPhoton, isTime, isWide, X_LABEL } from "../core/units";
 import { axisName } from "../core/series";
 import { isSizing, partWith } from "../core/sizing";
 import { AMOUNTS, inAmounts, isSorption, type Amount } from "../core/adsorption";
@@ -31,6 +31,7 @@ import { AMPERES, ampsLabel, asElectric, fittingUnit, GIVEN, isDensity, isElectr
 import { exampleCv } from "../example-cv";
 import { exampleDsc, exampleTga } from "../example-heat";
 import { exampleGas } from "../example-gas";
+import { exampleImpedance } from "../example-eis";
 import { exampleSizes } from "../example-sizes";
 import { example, exampleCd, exampleDecay, exampleInfrared, exampleRuns, exampleScan } from "../example";
 import type { Micrograph } from "../core/micrograph";
@@ -70,6 +71,7 @@ import { createPrepare } from "./prepare";
 import { PRINTING, printDrawing } from "./print";
 import { filesIn } from "./folders";
 import { createNmrSteps, nmrInShort, place } from "./nmrsteps";
+import { createImpedances } from "./impedances";
 import { createPlanes, isPlane, planeGroupName } from "./planes";
 import { planeInShort } from "../core/planetext";
 import { createNotes, type NoteItem } from "./notes";
@@ -122,10 +124,11 @@ type Paper = Pick<Figure, "svg" | "widthCm" | "heightCm">;
 /** Controls that each panel of a figure has for itself. The others hold for the whole figure. */
 const BAR_CONTROLS = ["bars-as", "bars-error", "bars-order", "bars-dots", "bars-values", "bars-each"];
 const PLANE_CONTROLS = ["plane-low", "plane-down", "plane-diagonal", "plane-over", "plane-beside"];
-const OWN_CONTROLS = [...BAR_CONTROLS, ...PLANE_CONTROLS, "as", "amps", "exo", "flat", "stack", "spacing", "log", "jacobian", "marks", "colors", "legend", "strip", "xlabel", "ylabel", "at", "rlabel", "tint", "above", "xstep", "ystep", "tall", "xlog", "taken"];
+const OHM_CONTROLS = ["ohms", "equal", "decades"];
+const OWN_CONTROLS = [...BAR_CONTROLS, ...PLANE_CONTROLS, ...OHM_CONTROLS, "as", "amps", "exo", "flat", "stack", "spacing", "log", "jacobian", "marks", "colors", "legend", "strip", "xlabel", "ylabel", "at", "rlabel", "tint", "above", "xstep", "ystep", "tall", "xlog", "taken"];
 const SHARED_CONTROLS = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid"];
 /** What controls stand at that are missing from work saved before they were there. */
-const NEWER: Controls = { exo: "auto", amps: "auto", "plane-low": "0", "plane-down": true, "plane-diagonal": true, "plane-over": "auto", "plane-beside": "auto", "bars-as": "group", "bars-error": "auto", "bars-order": "given", "bars-dots": true, "bars-values": false, "bars-each": false, marks: "auto", rlabel: "", tint: true, above: "", xstep: "", ystep: "", frame: "box", grid: false, tall: "1", xlog: true, taken: "auto" };
+const NEWER: Controls = { exo: "auto", amps: "auto", "plane-low": "0", "plane-down": true, "plane-diagonal": true, "plane-over": "auto", "plane-beside": "auto", ohms: "auto", equal: true, decades: false, "bars-as": "group", "bars-error": "auto", "bars-order": "given", "bars-dots": true, "bars-values": false, "bars-each": false, marks: "auto", rlabel: "", tint: true, above: "", xstep: "", ystep: "", frame: "box", grid: false, tall: "1", xlog: true, taken: "auto" };
 type Controls = Record<string, string | boolean>;
 
 /** Settings of a panel that isn't on screen, while something is worked out for it. */
@@ -149,8 +152,8 @@ let unsaved = false;
 const val = (id: string): string => (borrowed ? String(borrowed[id] ?? "") : input(id).value);
 const on = (id: string): boolean => (borrowed ? borrowed[id] === true : input(id).checked);
 
-const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", keV: "EDX", xrd: "XRD", min: "Chromatograms", V: "Voltammetry", heat: "Thermal analysis", mins: "Against time", size: "Particle sizes", lag: "Correlograms", mV: "Zeta potential", "p/p0": "Gas adsorption", kPa: "Gas uptake", name: "Bar charts", image: "Micrographs", other: "Other" };
-const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", keV: "keV", "2theta": "2\u03b8", q: "q", ppm: "ppm", V: "V", C: "\u00b0C", K: "K", mins: "min (oven)", size: "diameter, nm", lag: "delay, \u03bcs", mV: "mV", "p/p0": "p/p\u2080", kPa: "kPa", name: "names", other: "unknown" };
+const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", keV: "EDX", xrd: "XRD", min: "Chromatograms", V: "Voltammetry", heat: "Thermal analysis", mins: "Against time", size: "Particle sizes", lag: "Correlograms", mV: "Zeta potential", "p/p0": "Gas adsorption", kPa: "Gas uptake", ohm: "Impedance", name: "Bar charts", image: "Micrographs", other: "Other" };
+const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", keV: "keV", "2theta": "2\u03b8", q: "q", ppm: "ppm", V: "V", C: "\u00b0C", K: "K", mins: "min (oven)", size: "diameter, nm", lag: "delay, \u03bcs", mV: "mV", "p/p0": "p/p\u2080", kPa: "kPa", ohm: "Nyquist", Hz: "Bode", name: "names", other: "unknown" };
 /** NMR spectra are grouped by their nucleus. */
 const groupName = (g: string): string => (g === VOLTS && traces.filter((t) => t.xUnit === "V").every((t) => t.kind === "iv") ? "Current and voltage" : isNmr(g) ? `${g.slice(4)} NMR` : isPlane(g) ? planeGroupName(g) : GROUP_NAME[g]);
 
@@ -162,12 +165,14 @@ const IMAGE = "image";
 const BARS = "name";
 /** Voltammograms, and the currents of devices against their voltage. */
 const VOLTS = "V";
+/** Impedance spectra, in their plane or against the frequency. */
+const OHM = "ohm";
 const anything = () => traces.length > 0 || micrographs.count() > 0;
 /** Is there anything of the kind that the panel at hand shows? */
 const filled = () => (group === IMAGE ? micrographs.count() > 0 : inGroup().length > 0);
 const firstGroup = () => (traces.length ? groupOf(traces[0]) : IMAGE);
 /** The plot of a tool that takes the place of the figure. */
-const ownView = (): View | null => (group === IMAGE ? micrographs.view() : group === BARS ? barsView() : (measure.view() ?? (isPlane(group) ? planes.view() : null)));
+const ownView = (): View | null => (group === IMAGE ? micrographs.view() : group === BARS ? barsView() : (measure.view() ?? (isPlane(group) ? planes.view() : group === OHM ? impedances.view() : null)));
 
 /** Maps of shifts against shifts, or against how fast molecules move. */
 const planes = createPlanes({
@@ -189,6 +194,29 @@ const planes = createPlanes({
   marks: () => measure.kinds(),
   pointed: (x, y) => measure.pointed(x, y),
 });
+
+const impedances = createImpedances({
+  shown: () => shown(),
+  look: (t) => look(t),
+  value: (id) => val(id),
+  on: (id) => on(id),
+  unit: () => unit,
+  range: () => range,
+  height: () => heightOf("left"),
+  zoom(x, y) {
+    range = x;
+    setHeight("left", y);
+    unsaved = true;
+    draw();
+  },
+  span: () => geometry && { x: Math.abs(geometry.xRange[1] - geometry.xRange[0]), y: Math.abs(geometry.yRange[1] - geometry.yRange[0]) },
+  fits: () => measure.fits(),
+  part: () => measure.fitted(),
+  fitting: () => measure.dragFits(),
+  pointed: (t, f) => measure.readingAt(t, f),
+});
+/** What the numbers on the axes are divided by, and so those in the boxes for their ends, as for k\u03a9. */
+const perNow = (): number => (group === OHM && !measure.view() ? impedances.per() : 1);
 
 /** The series of a bar chart as they are to be drawn, with the settings for all of them. */
 function barsNow(): { traces: BarTrace[]; options: BarOptions } {
@@ -337,6 +365,8 @@ function currentTitle(mine: Trace[]): string {
 /** Says how the vertical axis is scaled now. */
 function scaleNow(): string {
   if (isPlane(group)) return ownView()?.scale ?? group;
+  // the plane and the frequencies have nothing in common, and an axis in k\u03a9 is the same as one in \u03a9
+  if (group === OHM && !measure.view()) return `${OHM} ${unit}`;
   if (group === BARS) return [BARS, isStack(val("bars-as") as BarStyle) ? val("bars-as") : "", on("log") ? "log" : ""].join("|");
   const own = ownView();
   const rescaled = isPhoton(unit) && on("jacobian") && shown().some((t) => t.kind === "emission");
@@ -370,9 +400,9 @@ function chooseScale(): void {
 }
 
 /** Tools with a plot of their own. */
-const OWN_PLOT: ReadonlySet<string> = new Set(["gap", "bands", "g", "life", "pattern", "series", "transfer", "map", "rates", "bet", "micro", "pores"]);
-/** The horizontal axis of those for gas adsorption, where the usual one is a pressure. */
-const AXIS_OF: Record<string, XUnit> = { bet: "p/p0", micro: "other", pores: "size" };
+const OWN_PLOT: ReadonlySet<string> = new Set(["gap", "bands", "g", "life", "pattern", "series", "transfer", "map", "rates", "bet", "micro", "pores", "check", "circuit"]);
+/** The horizontal axis of those for gas adsorption and impedance, where the usual one is something else. */
+const AXIS_OF: Record<string, XUnit> = { bet: "p/p0", micro: "other", pores: "size", check: "Hz", circuit: "Hz" };
 
 /** The settings of the ordinary figure, kept while a tool's own plot takes its place. */
 let kept: Aside | null = null;
@@ -497,9 +527,14 @@ const structures = createStructures({
     update();
   },
   quiet: () => leave(),
-  plot: () => (measure.view() ? measure.tool()! : group),
+  plot: () => plotNamed(),
   letterPt: () => letterPt() * 0.92,
 });
+
+/** What stands on the figure, for what belongs only to that: a kind of traces, or the plot of a tool. */
+function plotNamed(): string {
+  return measure.view() ? measure.tool()! : group === OHM && !impedances.inPlane() ? `${OHM} Hz` : group;
+}
 
 /** Size of the letters in the panel at hand. */
 const letterPt = () => {
@@ -522,7 +557,7 @@ const notes = createNotes({
     draw();
   },
   quiet: () => leave(),
-  plot: () => (group === IMAGE ? micrographs.stand() : measure.view() ? measure.tool()! : group),
+  plot: () => (group === IMAGE ? micrographs.stand() : plotNamed()),
   picture: () => group === IMAGE && !micrographs.view(),
   unit: () => unit,
   wave: () => waveNow(),
@@ -1073,7 +1108,7 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
   const size = host < 0 ? panelSize(l, wideNow) : insetSize(insetNow()!, panelSize(l, panels[host].wide).widthCm, l.ratio);
   const around = own ? !own.ownUnit && !own.map && !own.scene : true;
   const above = val("above");
-  const step = (id: string) => (Number(val(id)) > 0 ? Number(val(id)) : undefined);
+  const step = (id: string) => (Number(val(id)) > 0 ? Number(val(id)) * (own?.per ?? 1) : undefined);
   // rows of lines under a pattern would otherwise take their height from the plot
   if (!several() && select("ratio").value === "auto") size.heightCm += ((references?.length ?? 0) * 2 * (Number(input("font").value) || 8) * 2.54) / 72;
   const options: FigureOptions = {
@@ -1083,7 +1118,9 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     linePt: Number(input("line").value) || 1,
     xLabel: val("xlabel") || own?.xLabel || (shifts && `${nucleusText(group.slice(4))} chemical shift (ppm)`) || (!own && unit === "other" && shared(list.map((t) => t.xTitle))) || (!own && unit === "V" && voltsLabel(list)) || X_LABEL[unit],
     yLabel: val("ylabel") || own?.yLabel || (shifts ? "" : titleOf(left(list))),
-    ...(two && { right: { label: val("rlabel") || own?.right || titleOf(list.filter((_, i) => rights[i])), range: heightOf("right"), tint: on("tint") } }),
+    ...(two && { right: { label: val("rlabel") || own?.right || titleOf(list.filter((_, i) => rights[i])), range: heightOf("right"), log: own?.rightLog, tint: on("tint") } }),
+    equal: own?.equal,
+    per: own?.per,
     ...(around && ABOVE[above] && offersAbove().includes(above) && { above: { unit: above as "nm", label: ABOVE[above], wavelength: wave } }),
     gap: gone,
     xStep: step("xstep"),
@@ -1227,17 +1264,18 @@ function draw(): void {
   note.textContent = messages.join(" ");
   note.hidden = !messages.length;
 
-  input("x0").placeholder = tidyNumber(r.geometry.xRange[0]);
-  input("x1").placeholder = tidyNumber(r.geometry.xRange[1]);
+  const per = own?.per ?? 1;
+  input("x0").placeholder = tidyNumber(r.geometry.xRange[0] / per);
+  input("x1").placeholder = tidyNumber(r.geometry.xRange[1] / per);
   // an end that nobody typed stays an empty box, with the number in grey
-  input("x0").value = range && range[0] !== untyped[0] ? tidyNumber(range[0]) : "";
-  input("x1").value = range && range[1] !== untyped[1] ? tidyNumber(range[1]) : "";
+  input("x0").value = range && range[0] !== untyped[0] ? tidyNumber(range[0] / per) : "";
+  input("x1").value = range && range[1] !== untyped[1] ? tidyNumber(range[1] / per) : "";
   const [low, high] = [own?.yRange ? undefined : heightOf("left"), heightOf("right")];
   const { yRight } = r.geometry;
   const yRange = [...r.geometry.yRange].sort((a, b) => a - b);
   for (const [id, v, set] of [["y0", yRange[0], low?.[0]], ["y1", yRange[1], low?.[1]], ["r0", yRight?.[0], high?.[0]], ["r1", yRight?.[1], high?.[1]]] as const) {
-    input(id).placeholder = v === undefined ? "" : inShortNumber(v, id[0] === "y" ? yRange : yRight!);
-    input(id).value = set === undefined ? "" : tidyNumber(set);
+    input(id).placeholder = v === undefined ? "" : inShortNumber(v / per, (id[0] === "y" ? yRange : yRight!).map((e) => e / per), r.geometry.logs?.[id[0] === "y" ? 0 : 1] ?? options.yLog);
+    input(id).value = set === undefined ? "" : tidyNumber(set / per);
   }
   const cutOut = gapNow();
   ["g0", "g1"].forEach((id, i) => {
@@ -1268,9 +1306,9 @@ const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const tidyNumber = (v: number) => String(Number(v.toPrecision(5)));
 /** An end of an axis, without digits that nobody can see on it. */
-function inShortNumber(v: number, ends: readonly number[]): string {
+function inShortNumber(v: number, ends: readonly number[], log: boolean): string {
   const step = 10 ** (Math.floor(Math.log10(Math.abs(ends[1] - ends[0]))) - 2);
-  return tidyNumber(on("log") || !(step > 0) ? v : Math.round(v / step) * step);
+  return tidyNumber(log || !(step > 0) ? v : Math.round(v / step) * step);
 }
 
 /* ---------- the panels ---------- */
@@ -1326,7 +1364,7 @@ function scanRow(name: string, mine: Trace[]): HTMLElement {
     update();
   };
   const { kind } = mine[0];
-  const what = choice(Object.entries(KIND_NAME), kind, `What ${name} measures`, (v) => {
+  const what = choice(kindsFor(mine[0]), kind, `What ${name} measures`, (v) => {
     for (const t of mine) t.kind = v as Kind;
     if (!inGroup().length) setGroup(groupOf(mine[0]));
     chooseScale();
@@ -1450,7 +1488,7 @@ function list(): void {
 
       const more = document.createElement("div");
       more.className = "more";
-      const kind = t.cells ? el("span", {}, `${t.cells.filter((c) => c.values.length).length} values`) : t.plane || t.dosy ? el("span", { className: "small" }, rich(planeInShort(t))) : t.nmr && !t.xUnitGuessed ? el("span", { className: "small" }, rich(nmrInShort(t))) : choice(Object.entries(KIND_NAME), t.kind, `What ${named} measures`, (v) => {
+      const kind = t.cells ? el("span", {}, `${t.cells.filter((c) => c.values.length).length} values`) : t.plane || t.dosy ? el("span", { className: "small" }, rich(planeInShort(t))) : t.nmr && !t.xUnitGuessed ? el("span", { className: "small" }, rich(nmrInShort(t))) : choice(kindsFor(t), t.kind, `What ${named} measures`, (v) => {
         for (const o of ways) asKind(o, v as Kind);
         if (!inGroup().length) setGroup(groupOf(t));
         chooseScale();
@@ -1538,8 +1576,25 @@ function partsOf(ways: Trace[], named: string): HTMLElement {
   });
 }
 
+/** What a trace can be said to measure. An impedance is of no use without its frequencies. */
+const kindsFor = (t: Trace): [string, string][] => Object.entries(KIND_NAME).filter(([k]) => k !== "eis" || t.hertz !== undefined);
+
 /** Say what a trace measures. A list of shifts and heights becomes an NMR spectrum, or stops being one. */
 function asKind(t: Trace, kind: Kind): void {
+  if (kind === "eis" && t.kind === "eis") return;
+  if (kind === "eis") {
+    // the frequencies belong to the readings as they were recorded
+    if (t.prep) setPrep(t, {});
+    const dense = /cm/.test(t.yTitle ?? "");
+    [t.kind, t.xUnit, t.yUnit, t.xUnitGuessed, t.xTitle, t.yTitle] = ["eis", "ohm", dense ? "ohm cm2" : "ohm", undefined, undefined, undefined];
+    return;
+  }
+  if (t.kind === "eis") {
+    const u = t.yUnit === "ohm cm2" ? "\u03a9 cm^{2}" : "\u03a9";
+    if (t.prep) setPrep(t, {});
+    [t.kind, t.xUnit, t.yUnit, t.xUnitGuessed, t.xTitle, t.yTitle] = ["other", "other", "", true, `Z\u2032 (${u})`, `\u2212Z\u2033 (${u})`];
+    if (kind === "other") return;
+  }
   if (kind === "nmr" && !t.nmr && t.x.length > 15) {
     // whatever was done to it before is part of it now
     [t.raw, t.prep] = [undefined, undefined];
@@ -1674,25 +1729,31 @@ function controls(): void {
   // this tool only sets the axis while it has something to plot
   if (kept && (measure.tool() === "series" || measure.tool() === "rates")) unit = own ? "other" : kept.unit;
   // without its own plot, this figure has the isotherms again
-  if (!own && AXIS_OF[measure.tool() ?? ""]) restore();
+  if (!measure.view() && AXIS_OF[measure.tool() ?? ""]) {
+    restore();
+    own = ownView();
+  }
   const flat = own?.map !== undefined || own?.scene !== undefined;
   // a map needs several spectra, and without them the figure stays as it was
   const style = measure.canMap() ? measure.mapStyle() : null;
   if (style) select("marks").value = style;
   else if (isStyle(select("marks").value)) select("marks").value = "auto";
   for (const o of select("marks").options) if (isStyle(o.value)) o.hidden = o.disabled = !style && !measure.canMap();
-  document.querySelector("#f-unit legend")!.textContent = flat ? "Axes" : "Horizontal axis";
   $("l-legend").hidden = flat;
   const photon = isPhoton(unit);
-  const units: XUnit[] = photon ? (group === "infrared" ? ["cm-1", "nm", "eV"] : ["nm", "eV", "cm-1"]) : isTime(unit) ? ["ns", "us", "ms"] : isAngle(unit) ? ["2theta", "q"] : isHeat(unit) ? ["C", "K"] : [];
-  $("f-unit").hidden = !units.length || (own?.ownUnit ?? false);
+  const units: XUnit[] = photon ? (group === "infrared" ? ["cm-1", "nm", "eV"] : ["nm", "eV", "cm-1"]) : isTime(unit) ? ["ns", "us", "ms"] : isAngle(unit) ? ["2theta", "q"] : isHeat(unit) ? ["C", "K"] : isOhm(unit) ? ["ohm", "Hz"] : [];
+  /** Impedance spectra as they are, and not a plot that a tool made of them. */
+  const ohms = group === OHM && !measure.view();
+  $("f-unit").hidden = !units.length || ((own?.ownUnit ?? false) && !ohms);
+  document.querySelector("#f-unit legend")!.textContent = flat ? "Axes" : ohms ? "Plot" : "Horizontal axis";
   $("l-norm").hidden = own !== null;
   $("l-strip").hidden = !photon || group === "infrared" || (own?.ownUnit ?? false) || flat;
   $("l-as").hidden = group !== "infrared" || own !== null;
   $("l-amps").hidden = group !== VOLTS || own !== null || normalise !== "none" || !shown().some(isMeasured);
   $("l-exo").hidden = !heats().length;
   $("l-flat").hidden = (group !== "infrared" && group !== "xrd") || own !== null;
-  $("l-marks").hidden = group === IMAGE || (own !== null && !flat);
+  $("l-marks").hidden = group === IMAGE || (own !== null && !flat && !ohms);
+  for (const id of OHM_CONTROLS) $(id).closest("label")!.hidden = !ohms || !impedances.inPlane();
   $("l-colors").hidden = group === IMAGE || flat;
   const maps = isPlane(group);
   planes.controls();
@@ -1704,7 +1765,7 @@ function controls(): void {
   $("l-stack").hidden = own !== null || shown().length < 2 || input("log").checked;
   $("l-spacing").hidden = !stacked();
   const shifts = isNmr(group);
-  $("l-log").hidden = group === "infrared" || flat || shifts || maps;
+  $("l-log").hidden = group === "infrared" || flat || shifts || maps || group === OHM;
   $("l-xlog").hidden = !canWide(unit) || (own !== null && (!own.xLog || own.unit !== undefined));
   $("l-taken").hidden = own !== null || normalise !== "none" || !shown().some((t) => isSorption(t.kind));
   $("l-tall").hidden = !shifts || own !== null;
@@ -1713,6 +1774,15 @@ function controls(): void {
     $("unit").replaceChildren(
       ...units.map((u) =>
         segment(UNIT_NAME[u], u === unit, () => {
+          if (u === unit) return;
+          if (ohms) {
+            // these are two plots of the same readings, and share neither an axis nor its title
+            [unit, range] = [u, undefined];
+            input("xlog").checked = isWide(u);
+            for (const id of ["xlabel", "ylabel", "rlabel", "xstep", "ystep"]) input(id).value = "";
+            unsaved = true;
+            return update();
+          }
           const wave = waveNow();
           const move = (v: number) => convertX(v, unit, u, wave);
           if (range) range = [move(range[0]), move(range[1])].sort((a, b) => a - b) as [number, number];
@@ -1730,7 +1800,7 @@ function controls(): void {
   $("l-jacobian").hidden = !photon || own !== null || !shown().some((t) => t.kind === "emission" && t.xUnit !== unit);
   select("norm").value = normalise;
   $("l-columns").hidden = $("l-letters").hidden = !(beside() > 1);
-  const two = split();
+  const two = split() || (ohms && own?.right !== undefined);
   const bars = group === BARS;
   for (const id of BAR_CONTROLS) $(id).closest("label")!.hidden = !bars;
   if (bars) {
@@ -1744,6 +1814,7 @@ function controls(): void {
   const upright = own?.scene !== undefined || group === IMAGE || own?.plane !== undefined;
   $("f-heights").hidden = own?.yRange !== undefined || flat || group === IMAGE;
   $("l-right").hidden = $("l-rlabel").hidden = $("l-tint").hidden = !two;
+  if (ohms) $("l-tint").hidden = true;
   const apart = $("two-axes");
   apart.hidden = (own !== null && !bars) || (bars && isStack(select("bars-as").value as BarStyle)) || !(two || (group !== "infrared" && clash()));
   apart.textContent = two ? "One vertical axis again" : "Give them an axis each";
@@ -2154,9 +2225,10 @@ const upTo = (p: number): number => geometry!.yRange[0] + ((geometry!.bottom - p
 
 /** The value at this height on one of the vertical axes of a plot. */
 function valueOn(g: Geometry, side: "left" | "right", p: number): number {
+  const log = g.logs ? g.logs[side === "right" ? 1 : 0] : (ownView()?.yLog ?? on("log"));
   const [lo, hi] = side === "right" && g.yRight ? g.yRight : g.yRange;
   const share = (g.bottom - p) / (g.bottom - g.top);
-  return on("log") && lo > 0 ? lo * (hi / lo) ** share : lo + share * (hi - lo);
+  return log && lo > 0 ? lo * (hi / lo) ** share : lo + share * (hi - lo);
 }
 
 /** A map is read across and up. */
@@ -2222,7 +2294,7 @@ function readout(p: number, clientY?: number): void {
     const q = convertX(x, unit, "q", waveNow());
     const d = `d = ${((2 * Math.PI) / q).toFixed(3)} \u00c5`;
     head.textContent = unit === "q" ? `q = ${x.toFixed(3)} \u00c5\u207b\u00b9 (${d})` : `2\u03b8 = ${x.toFixed(2)}\u00b0 (${d})`;
-  } else head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) || canWide(unit) || unit === "other" ? Number(x.toPrecision(4)) : unit === "ppm" ? x.toFixed(group === "nmr 1H" ? 3 : 2) : unit === "V" || unit === "min" ? x.toFixed(3) : unit === "mins" ? x.toFixed(2) : x.toFixed(1)} ${unit === "other" ? "" : unit === "mins" ? "min" : unit === "raman" ? "cm\u207b\u00b9" : unit === "size" ? "nm" : unit === "lag" ? "\u03bcs" : UNIT_NAME[unit]}${other}`;
+  } else head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) || canWide(unit) || unit === "other" ? Number(x.toPrecision(4)) : unit === "ppm" ? x.toFixed(group === "nmr 1H" ? 3 : 2) : unit === "V" || unit === "min" ? x.toFixed(3) : unit === "mins" ? x.toFixed(2) : x.toFixed(1)} ${unit === "other" ? "" : unit === "mins" ? "min" : unit === "raman" ? "cm\u207b\u00b9" : unit === "size" ? "nm" : unit === "lag" ? "\u03bcs" : unit === "Hz" ? "Hz" : UNIT_NAME[unit]}${other}`;
   // the distance between two lines is a coupling constant
   const mhz = unit === "ppm" ? shown().find((t) => t.nmr?.mhz)?.nmr!.mhz : undefined;
   if (mhz && dragFrom !== null) head.textContent += `, ${(Math.abs(x - g.toX(dragFrom)) * mhz).toFixed(1)} Hz wide`;
@@ -2737,7 +2809,7 @@ for (const [side, ids] of [["left", ["y0", "y1"]], ["right", ["r0", "r1"]]] as c
       if (!drawn) return;
       // an axis that runs downwards has its higher end first, but the boxes are for the lower and the higher one
       const now = [...drawn].sort((a, b) => a - b);
-      const [a, b] = ids.map((k, i) => (input(k).value === "" ? now[i] : Number(input(k).value)));
+      const [a, b] = ids.map((k, i) => (input(k).value === "" ? now[i] : Number(input(k).value) * perNow()));
       if (ids.every((k) => input(k).value === "")) setHeight(side, undefined);
       // a logarithmic axis has no place for zero
       else if (a !== b && !((ownView()?.yLog ?? on("log")) && Math.min(a, b) <= 0)) setHeight(side, [Math.min(a, b), Math.max(a, b)]);
@@ -2860,7 +2932,7 @@ for (const id of ["x0", "x1"]) {
       draw();
     }
     const all = geometry!.xRange;
-    const [a, b] = [first === "" ? all[0] : Number(first), last === "" ? all[1] : Number(last)];
+    const [a, b] = [first === "" ? all[0] : Number(first) * perNow(), last === "" ? all[1] : Number(last) * perNow()];
     untyped = [first === "" ? all[0] : undefined, last === "" ? all[1] : undefined];
     zoomTo(first === "" && last === "" ? undefined : a === b ? before : [Math.min(a, b), Math.max(a, b)]);
   });
@@ -2882,6 +2954,10 @@ const bars = createBars($("cells"), {
   },
 });
 for (const id of BAR_CONTROLS) $(id).addEventListener("change", update);
+for (const id of OHM_CONTROLS) $(id).addEventListener("change", () => {
+  unsaved = true;
+  draw();
+});
 for (const id of PLANE_CONTROLS) $(id).addEventListener(id === "plane-low" ? "input" : "change", () => {
   unsaved = true;
   // the names of peaks and the list of them go by the lowest line
@@ -2950,6 +3026,7 @@ const EXAMPLES: Record<string, () => Spectrum[]> = {
   nmr2d: exampleNmr2d,
   chrom: exampleRuns,
   cv: exampleCv,
+  eis: exampleImpedance,
   dsc: exampleDsc,
   tga: exampleTga,
   sizes: exampleSizes,
@@ -2986,7 +3063,7 @@ function putExample(spectra: Spectrum[], pictures?: () => Micrograph[]): void {
   update();
 }
 for (const b of $("examples").querySelectorAll<HTMLElement>("[data-of]")) b.addEventListener("click", () => void showExample(b, EXAMPLES[b.dataset.of!] ?? (() => []), { pictures: exampleMicrographs, afm: exampleAfm }[b.dataset.of!]));
-$("example").addEventListener("click", () => void showExample($("example"), () => ["spectra", "decay", "infrared", "nmr", "nmr2d", "chrom", "cv", "dsc", "sizes", "gas", "xrd", "edx"].flatMap((k) => EXAMPLES[k]()), exampleMicrographs));
+$("example").addEventListener("click", () => void showExample($("example"), () => ["spectra", "decay", "infrared", "nmr", "nmr2d", "chrom", "cv", "eis", "dsc", "sizes", "gas", "xrd", "edx"].flatMap((k) => EXAMPLES[k]()), exampleMicrographs));
 $("clear").addEventListener("click", () => {
   const before = snapshot();
   measure.reset();

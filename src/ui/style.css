@@ -327,6 +327,9 @@ th .check { color: inherit; font-size: inherit; justify-content: flex-end; }
 .results dd span { color: var(--soft); }
 .working ol { margin: 0; padding-left: 1.4rem; display: grid; gap: .45rem; max-width: 46rem; }
 sub, sup { line-height: 0; }
+.circuit { overflow-x: auto; }
+.circuit svg { display: block; }
+#circuits :is(th, td):is(:nth-child(2), :last-child) { text-align: left; }
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; font-size: .92rem; font-variant-numeric: tabular-nums; }
 th { font-weight: 500; font-size: .85rem; color: var(--soft); text-align: right; white-space: nowrap; }

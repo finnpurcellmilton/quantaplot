@@ -30,6 +30,7 @@ export const KIND_NAME: Record<Kind, string> = {
   acf: "Correlogram (DLS)",
   zeta: "Zeta potential",
   iso: "Gas adsorption",
+  eis: "Impedance",
   other: "Other",
 };
 
@@ -58,6 +59,7 @@ const Y_LABEL: Record<Kind, [plain: string, normalised: string]> = {
   acf: ["g_{2} \u2212 1", "Normalised g_{2} \u2212 1"],
   zeta: ["Intensity (a.u.)", "Normalised intensity"],
   iso: ["Quantity adsorbed", "Normalised quantity adsorbed"],
+  eis: ["\u2212Z\u2033 (\u03a9)", "Normalised \u2212Z\u2033"],
   other: ["Intensity (a.u.)", "Normalised intensity"],
 };
 
@@ -81,11 +83,11 @@ function shares(units: string[], mode: Normalise): string {
 }
 
 /** What the values of a kind are, "Absorbance". Kinds that share it can share an axis, and so can detectors with one unit. */
-export const measures = (kind: Kind, yUnit = ""): string => (kind === "chrom" ? detected(yUnit) : isCurrent(kind) ? (yUnit === "A/cm2" ? "Current density" : yUnit === "A" ? "Current" : "Current without a unit") : kind === "dsc" ? `Heat flow in ${yUnit || "no unit"}` : kind === "zeta" ? `Zeta potentials in ${yUnit || "no unit"}` : kind === "iso" && yUnit === "cm3" ? "Gas taken up by the whole sample" : Y_LABEL[kind][0]);
+export const measures = (kind: Kind, yUnit = ""): string => (kind === "chrom" ? detected(yUnit) : isCurrent(kind) ? (yUnit === "A/cm2" ? "Current density" : yUnit === "A" ? "Current" : "Current without a unit") : kind === "dsc" ? `Heat flow in ${yUnit || "no unit"}` : kind === "zeta" ? `Zeta potentials in ${yUnit || "no unit"}` : kind === "iso" && yUnit === "cm3" ? "Gas taken up by the whole sample" : kind === "eis" && yUnit === "ohm cm2" ? "\u2212Z\u2033 (\u03a9 cm^{2})" : Y_LABEL[kind][0]);
 
 const isCurrent = (kind: Kind): boolean => kind === "cv" || kind === "iv";
-/** The unit of a trace, which becomes another one when a current is divided by the area of its electrode, or a heat flow by the mass of the sample. */
-export const unitNow = (t: { yUnit: string; prep?: { area?: number; mass?: number } }): string => (t.yUnit === "A" && t.prep?.area !== undefined ? "A/cm2" : t.yUnit === "mW" && t.prep?.mass !== undefined ? "W/g" : t.yUnit);
+/** The unit of a trace, which becomes another one when a current is divided by the area of its electrode or an impedance multiplied by it, or a heat flow divided by the mass of the sample. */
+export const unitNow = (t: { yUnit: string; prep?: { area?: number; mass?: number } }): string => (t.yUnit === "A" && t.prep?.area !== undefined ? "A/cm2" : t.yUnit === "ohm" && t.prep?.area !== undefined ? "ohm cm2" : t.yUnit === "mW" && t.prep?.mass !== undefined ? "W/g" : t.yUnit);
 
 /** The same as `mixed`, for traces whose units count as well. */
 export const unlike = (list: { kind: Kind; yUnit: string; prep?: { area?: number; mass?: number } }[]): boolean => new Set(list.map((t) => measures(t.kind, unitNow(t)))).size > 1;

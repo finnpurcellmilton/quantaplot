@@ -4,7 +4,7 @@
 
 **[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)** · [Guide](docs/README.md) · [Changes](CHANGELOG.md) · [Report a problem](https://github.com/finnpurcellmilton/quantaplot/issues)
 
-There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of seventeen kinds to try.
+There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of eighteen kinds to try.
 
 ![Quantaplot showing the absorption and emission of a simulated quantum dot, with the peak position, its width and the working below](docs/screenshot.png)
 
@@ -18,6 +18,7 @@ There is nothing to install, and your files stay on your computer. If you have n
 | [NMR](docs/nmr.md) | Bruker, Varian, JEOL, JCAMP-DX | Phase and baseline, shifts, couplings, areas, COSY, HSQC, HMBC, DOSY |
 | [HPLC and GC](docs/chromatography.md) | Agilent, Shimadzu, Chromeleon, Empower, AIA | Areas, resolution, plate numbers, calibration |
 | [Voltammograms, solar cells](docs/electrochemistry.md) | BioLogic, Gamry, Autolab, text | Half-wave potentials, diffusion coefficients, HOMO and LUMO, efficiencies |
+| [Impedance](docs/impedance.md) | BioLogic, Gamry, ZPlot, CH Instruments, text | Nyquist and Bode plots, the Kramers–Kronig check, fits with circuits |
 | [DSC and TGA](docs/thermal.md) | NETZSCH, TA Instruments, text exports of others | Glass transitions, melting, crystallinity, mass losses |
 | [Light scattering](docs/scattering.md) | Zetasizer, Litesizer | Sizes, zeta potentials, isoelectric points |
 | [Gas adsorption](docs/adsorption.md) | Micromeritics, Quantachrome, AIF, reports of others | Surface areas (BET), t-plots, pore sizes (BJH) |
@@ -37,7 +38,7 @@ There is nothing to install, and your files stay on your computer. If you have n
 
 ## Can you trust the numbers?
 
-Check for yourself. `npm run validate` measures data whose answers are known: certified fits of NIST, and 13 sets of simulated data. It runs on GitHub before any new version goes online. Here are [the results](validation/RESULTS.md).
+Check for yourself. `npm run validate` measures data whose answers are known: certified fits of NIST, and 14 sets of simulated data. It runs on GitHub before any new version goes online. Here are [the results](validation/RESULTS.md).
 
 The readers and the measurements were also compared with instrument software, other programs and real files. [These tables](docs/checks.md) say how far they agree, and where they don't. Even so, look at the plot and the working before you publish a number, and read the notes at the end of each page of the guide.
 

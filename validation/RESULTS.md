@@ -1,6 +1,6 @@
 # Results
 
-Written by `npm run validate -- --write` for version 0.27.3. [What this is](README.md).
+Written by `npm run validate -- --write` for version 0.28.0. [What this is](README.md).
 
 ## Gas adsorption
 
@@ -85,6 +85,22 @@ Simulated runs of polymers at 10 °C/min, with a sensor that lags behind, and of
 | Mass losses | 100 TGA runs with one to three steps | 199 of 199 found, and none that weren't there | at least 198, and at most 1 wrong |
 | How much is lost | the same, in % of the sample | Half within 0.077%, 95% within 0.24% | 0.2% and 0.6% |
 | Where it is fastest | the same | Half within 0.39 °C, 95% within 3.3 °C | 1 °C and 6 °C |
+
+## Impedance
+
+Cells put together from resistors, constant phase elements and diffusion, with complex numbers written out here. Diffusion through a layer is a ladder of 600 thin slices, each with its own resistance and capacity.
+
+| What | On what | Result | Limit |
+| --- | --- | --- | --- |
+| Resistance of the charge transfer | 50 cells with diffusion, noise 0.5% | Half within 0.13%, 95% within 0.54% | 0.4% and 1.5% |
+| Capacitance behind the constant phase element, by the equation of Brug | the same | Half within 0.24%, 95% within 1.2% | 0.8% and 3% |
+| Diffusion coefficient | the same, with 1 to 10 mM of both forms | Half within 0.5%, 95% within 2.2% | 1% and 4% |
+| Rate constant k⁰ | the same | Half within 0.13%, 95% within 0.6% | 0.4% and 1.5% |
+| Both resistances of two arcs | 30 cells whose arcs overlap, noise 0.5% | Half within 0.18%, 95% within 0.96% | 0.6% and 3% |
+| Resistance and time of diffusion through a layer | 20 cells, half with a wall that lets nothing out | Half within 0.45%, 95% within 2.3% | 1.5% and 6% |
+| Ranges of 1.96 standard errors | every value of these 100 cells | The truth is inside in 93.1% | 95% promised, 91 to 99% allowed |
+| The circuit that is suggested | the same cells | 87 of 100 right, 13 with fewer elements, none with more | at least 80 right, and at most 3 with more |
+| The check for a cell that changed | 40 cells whose resistance grows while they are measured, and the 100 that don't change | 38 of 40 noticed, and none of the 100 blamed | at least 36, and at most 2 blamed |
 
 ## Lifetimes
 

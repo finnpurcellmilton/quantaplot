@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+**[XPS](docs/xps.md).** Open the spectra of an X-ray photoelectron spectrometer, correct their charge, fit the states and get the composition.
+
+- **Files:** VAMAS, PHI, Thermo Avantage, text of SPECS, Scienta and CasaXPS, and tables. All regions of all samples come in together, and one click shows the same region of every sample.
+- **Elements in a survey** are suggested from all of their lines, and named on the figure.
+- **Fits of states** over a Shirley or Tougaard background or a straight line. The two lines of a level are tied by the right ratio and distance. Fits with one to five states stand side by side, and you are told when a state isn't needed.
+- **Charge correction** with C 1s, Au 4f or a line of your own, for all regions of a sample at once.
+- **Atomic percentages** from narrow regions or a survey, with the working, for all samples in one table.
+- **Caption and methods text** name the background, the shape of the lines and everything that was held.
+
+Also better:
+
+- The version now stands at the top of the page, for when you report a problem.
+
 ## 0.30.0 (25 December 2026)
 
 **[The same steps on many files](docs/many.md).** Measure one sample, press "Do the same for many files", and add the others.

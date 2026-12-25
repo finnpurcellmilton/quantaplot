@@ -82,6 +82,16 @@ Those spreadsheets used absorbance itself where the exact equation has 1 − 10^
 | Heights of particles, simulated | 480 balls of 5 to 11 nm, felt by a tip with a radius of 10 nm | All found, and none that weren't there. The mean is within 0.02 nm of the truth, and a single height is typically 0.1 nm out |
 | Roughness | SciPy, on 53 channels of real AFM files | Sq, Sa, Sz, skewness and kurtosis are the same to 10 digits |
 
+## XPS
+
+| What | Against | Result |
+| --- | --- | --- |
+| Fits of states | SciPy, on 45 regions of 12 real files | In 36, both find the same best fit. The energies of its 70 states agree within 0.0002 eV, and their areas within 0.003% of the whole. The other nine hold no clear line. The two end up apart there, and Quantaplot warns you |
+| Tougaard's background | CasaXPS, on a real Fe 2p region | Within 0.05% |
+| Distance of the two lines of a level, when it is fitted | The table that the program uses otherwise, on real spectra | Pt 4f 3.32 eV (3.35 in the table), Pd 3d 5.29 (5.26), Ag 3d 6.01 (6.00), Ti 2p of TiO₂ 5.71 (5.75) |
+| Elements in surveys | 24 real surveys of metals and compounds that the file names, such as CuO, NiO, Cr₂O₃ and SnO₂ | The elements of the compound are suggested in all. Some weak ones that are hardly there come up as well, such as Mg in CuO. Judge for yourself |
+| States, compositions, cross sections and escape depths | Simulated spectra and published values | Part of the [checks that you can run](../validation/RESULTS.md) |
+
 ## Powder diffraction
 
 | What | Against | Result |

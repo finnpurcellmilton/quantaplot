@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { atomsOf, atomsReport, factorsIn, noAtoms, type AtomLine } from "../src/core/atoms";
-import { coreIn, CORES } from "../src/core/levels";
-import { coreOf, countIn, foundAt, isSurvey, mainOf, pairOf, parted, regionName, sampleOf, topOf } from "../src/core/photo";
+import { coreIn } from "../src/core/levels";
+import { coreOf, countIn, foundAt, isSurvey, mainOf, pairOf, parted, regionName, sampleOf, topOf, USUAL } from "../src/core/photo";
 import { inShort, preparation, prepare } from "../src/core/prepare";
 import { groundOf } from "../src/core/shirley";
 import { enough, stateReport, stretchOf } from "../src/core/stated";
@@ -44,8 +44,8 @@ describe("levels and regions", () => {
       const [a, b] = coreIn(line)!.strength.Al;
       expect((a + b) / sigma, line).toBeCloseTo(1, 1.5);
     }
-    // the areas of the two lines of a level are about as the numbers of their electrons
-    for (const [element, cores] of CORES) for (const c of cores) if (c.split && c.strength.Al[1] && c.at > 60) expect(Math.abs(c.strength.Al[1] / c.strength.Al[0] / { p: 1 / 2, d: 2 / 3, f: 3 / 4 }[c.shell[1]]! - 1), `${element} ${c.shell}`).toBeLessThan(0.3);
+    // for the line that each element is measured by, the areas are as the numbers of electrons in the two levels
+    for (const c of USUAL.map((e) => mainOf(e)!)) if (c.split) expect(Math.abs(c.strength.Al[1] / c.strength.Al[0] / pairOf(c)!.ratio - 1), `${c.element} ${c.shell}`).toBeLessThan(0.1);
   });
   it("measures each element by its usual line", () => {
     expect(["C", "Ti", "Au", "Si", "Al", "Mg", "Cd", "Pb", "Cu"].map((e) => mainOf(e)!.shell)).toEqual(["1s", "2p", "4f", "2p", "2p", "1s", "3d", "4f", "2p"]);

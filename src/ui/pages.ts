@@ -1,5 +1,6 @@
 /** The two pages, figures and chemistry, and the messages on them. */
 
+import { version } from "../../package.json";
 import { guideFor } from "./guide";
 import { $, now } from "./now";
 import { anything } from "./scale";
@@ -34,6 +35,7 @@ export function turn(to: Page): void {
   turned();
 }
 addEventListener("hashchange", turned);
+$("version").textContent = `Version ${version}`;
 
 /** Where to say something: on the page that is on screen. */
 export const messages = () => (pageNow() === "figure" ? $("problems") : chemistry.problems);

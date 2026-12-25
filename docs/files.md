@@ -60,6 +60,11 @@ If a table comes out wrong, you can [say how to read it](#how-a-file-was-read).
 | JEOL `.jdf` | Quantaplot | 5 real 1D files (proton, carbon, fluorine, phosphorus) and 3 real 2D files |
 | NMR as JCAMP-DX, `.dx` and `.jdx` | Quantaplot | 4 real 2D files. Those with one spectrum were only tried with made-up ones |
 | TopSpin's text export, or two columns in ppm | Quantaplot | Only tried with made-up ones. **If you have a real one of any of these NMR files, please check it against the spectrometer's own software, and tell me how it went** |
+| XPS in the VAMAS format (ISO 14976), `.vms` | Quantaplot | 25 of 26 real files open, and the other one is damaged. 156 of their spectra were also read with the [vamas package](https://pypi.org/project/vamas/), and all 82,194 readings agree |
+| PHI MultiPak, `.spe` and `.pro` | Quantaplot | 2 real files open, a survey and a depth profile with 84 spectra. Values not compared with an export |
+| XPS as text from SPECS (SpecsLab `.xy`), Scienta (SES) and CasaXPS | Quantaplot | 3, 4 and 2 real files open |
+| Thermo Avantage, `.vgd` | Quantaplot | Only tried with made-up ones, laid out after a description of the format. **If you have a real one, please check it against an export, and tell me how it went** |
+| XPS as tables with binding or kinetic energies, and workbooks that Avantage exports | Quantaplot | Automated tests |
 | Bruker and Siemens diffraction, `.uxd` and `.raw` (RAW1.01) | Quantaplot | 5 real `.uxd` files open. 2 of them were saved as `.raw` too, and hold the same numbers |
 | Other diffraction files: Bruker `.brml` and other kinds of `.raw`, PANalytical `.xrdml`, Philips `.udf` and `.rd`, Rigaku `.ras`, `.rasx` and `.asc` | Quantaplot | Only tried with made-up ones, laid out after descriptions of the formats. **If you have a real one, please check it against an export, and tell me how it went** |
 | Diffraction as `.xy`, `.xye` or other text | Quantaplot | Automated tests, and traces in 3 real Origin projects |

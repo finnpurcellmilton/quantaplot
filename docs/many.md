@@ -31,6 +31,7 @@ You can add more measurements to the same table, such as a peak and then a band 
 | DSC and TGA | Transitions, Mass losses |
 | Light scattering | Particle sizes, Size from the decay, Zeta potential |
 | Gas adsorption | Surface area (BET), Micropores (t-plot), Pore sizes (BJH), Uptake |
+| XPS | Fit states |
 | Powder diffraction | Peaks and sizes, Fit the pattern |
 
 Measurements that need two traces, such as a quantum yield, are still made one by one. So are NMR spectra, micrographs and EDX spectra. For how a value changes from sample to sample, use "Series".

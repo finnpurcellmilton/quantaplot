@@ -18,7 +18,8 @@ export function ticks(lo: number, hi: number, target: number, counted = false): 
   return { major, minor, decimals, step };
 }
 
-export function logTicks(lo: number, hi: number): { major: number[]; minor: number[] } {
+/** With `few`, an axis that holds fewer than two powers of ten has numbers at 2 and 5 as well, or at all of them. */
+export function logTicks(lo: number, hi: number, few = false): { major: number[]; minor: number[] } {
   const major: number[] = [];
   const minor: number[] = [];
   for (let d = Math.floor(Math.log10(lo)); d <= Math.ceil(Math.log10(hi)); d++) {
@@ -26,6 +27,18 @@ export function logTicks(lo: number, hi: number): { major: number[]; minor: numb
       const v = k * 10 ** d;
       if (v >= lo * 0.9999 && v <= hi * 1.0001) (k === 1 ? major : minor).push(v);
     }
+  }
+  if (few && major.length < 2) {
+    const all = [...major, ...minor].sort((a, b) => a - b);
+    const digit = (v: number) => Math.round(v / 10 ** Math.floor(Math.log10(v) + 1e-9));
+    const some = all.filter((v) => [1, 2, 5].includes(digit(v)));
+    // within a small part of a power of ten the steps are nearly even
+    if (all.length < 2) {
+      const even = ticks(lo, hi, 4);
+      return { major: even.major.filter((v) => v > 0), minor: even.minor.filter((v) => v > 0) };
+    }
+    const chosen = some.length > 1 ? some : all;
+    return { major: chosen, minor: all.filter((v) => !chosen.includes(v)) };
   }
   return { major, minor };
 }

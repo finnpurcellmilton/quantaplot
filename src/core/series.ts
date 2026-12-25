@@ -3,15 +3,18 @@ import { absorbance, treated } from "./infrared";
 import { toUnit, usable, valueAt, type Points } from "./process";
 import type { Spectrum, XUnit } from "./types";
 import { convertX, isInfrared, isPhoton } from "./units";
+import { isWeight, meanOf, sizePeaks } from "./sizing";
 import { mainFeature, peakRows } from "./working";
 import { emitted } from "./yield";
 
 /* A series of spectra: one number from each, and what was changed from one to the next. */
 
-type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind">;
+type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind" | "sizing">;
 
 /** What to take from each spectrum. */
-export type Take = "at" | "top" | "area" | "place" | "peak" | "tall";
+export type Take = "at" | "top" | "area" | "place" | "peak" | "tall" | "mean" | "pdi" | "main" | "zeta";
+/** Numbers that a measurement of particles has: the Z-average, the polydispersity index, the largest peak, and the zeta potential. */
+export const FROM_PARTICLES: ReadonlySet<Take> = new Set(["mean", "pdi", "main", "zeta"]);
 
 export interface Taking {
   take: Take;
@@ -30,7 +33,7 @@ export interface Taking {
 
 /** The unit in which places in these traces are given. */
 export const axis = (t: Trace): XUnit => (isInfrared(t) ? "cm-1" : isPhoton(t.xUnit) ? "nm" : t.xUnit);
-export const axisName = (u: XUnit): string => (u === "nm" ? "nm" : u === "cm-1" || u === "raman" ? "cm^{\u22121}" : u === "min" || u === "mins" ? "min" : u === "C" ? "\u00b0C" : u === "K" ? "K" : "");
+export const axisName = (u: XUnit): string => (u === "nm" ? "nm" : u === "cm-1" || u === "raman" ? "cm^{\u22121}" : u === "min" || u === "mins" ? "min" : u === "C" ? "\u00b0C" : u === "K" ? "K" : u === "size" ? "nm" : u === "lag" ? "\u03bcs" : u === "mV" ? "mV" : "");
 
 /** Light that came through a solution, turned into absorbance, which follows the amount. */
 const absorbed = (t: Trace): Trace => (t.kind === "transmittance" && !isInfrared(t) ? { ...t, y: absorbance(t), kind: "absorption" } : t);
@@ -59,6 +62,9 @@ function meanNear(p: Points, at: number, around: number): number {
 
 /** The number taken from one spectrum, or NaN where it has none. */
 export function takeFrom(t: Trace, o: Taking): number {
+  if (o.take === "mean" || o.take === "pdi") return t.sizing?.[o.take] ?? NaN;
+  if (o.take === "main") return sizePeaks(t)[0]?.mean ?? NaN;
+  if (o.take === "zeta") return t.sizing?.zeta ?? meanOf(t).mean;
   const p = readings(t);
   if (o.take === "at") {
     if (o.at === undefined) return NaN;
@@ -106,6 +112,8 @@ export interface Taken {
   place?: boolean;
   /** Belongs to one substance and not to the whole sample. */
   peak?: boolean;
+  /** Can be above or below zero, and where it is zero has a name. */
+  zeta?: boolean;
 }
 
 export function describeTaking(list: Trace[], o: Taking): Taken {
@@ -119,6 +127,10 @@ export function describeTaking(list: Trace[], o: Taking): Taken {
     if (o.second) return { label: `${capital(of(o.at, o.called))} / ${of(o.second.at, o.second.called)}`, words: `the ${of(o.at, o.called)} divided by the ${of(o.second.at, o.second.called)}`, peak: true };
     return { label: `${capital(of(o.at, o.called))}${unit}`, words: `the ${of(o.at, o.called)}`, peak: true };
   }
+  if (o.take === "mean") return { label: "Z-average diameter (nm)", words: "the Z-average diameter", place: true };
+  if (o.take === "pdi") return { label: "Polydispersity index", words: "the polydispersity index" };
+  if (o.take === "main") return { label: `Diameter of the main peak${isWeight(t.yUnit) ? ` by ${t.yUnit}` : ""} (nm)`, words: `the diameter of the main peak${isWeight(t.yUnit) ? ` by ${t.yUnit}` : ""}`, place: true };
+  if (o.take === "zeta") return { label: "Zeta potential (mV)", words: "the zeta potential", place: true, zeta: true };
   const u = axisName(axis(t));
   const unit = u ? ` ${u}` : "";
   const kind = isInfrared(t) && t.kind !== "other" ? "absorption" : t.kind === "transmittance" ? "absorption" : t.kind;

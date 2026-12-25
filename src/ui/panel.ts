@@ -83,6 +83,8 @@ export interface View {
   unit?: XUnit;
   /** Whether its vertical axis is logarithmic, where the user can't choose that. */
   yLog?: boolean;
+  /** Whether its horizontal axis is logarithmic where that of the figure is. */
+  xLog?: boolean;
   /** What tells its vertical axis from that of other plots of the same tool. */
   scale?: string;
   /** Names along the horizontal axis instead of numbers, for a bar chart. */

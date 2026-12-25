@@ -9,6 +9,7 @@ import { radiationOf, radiationText } from "./powder";
 import { preparation, type Preparable } from "./prepare";
 import type { Normalise } from "./process";
 import { isThermal, massOf, rateOfRamp, rateText } from "./thermal";
+import { isSizing, isWeight } from "./sizing";
 import { CITE, type Source } from "./sources";
 import { curveName } from "./sweeps";
 import type { Kind, Recorded, Spectrum, XUnit } from "./types";
@@ -20,7 +21,7 @@ import type { Sentence, Written } from "./working";
  * Anything else is left as a gap in square brackets for the author to fill in.
  */
 
-type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "recorded" | "radiation" | "calculated" | "fixed" | "nmr" | "plane" | "dosy" | "loop" | "cycle" | "down" | "clock" | "slope"> & Pick<Preparable, "prep" | "averaged">;
+type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "sizing" | "recorded" | "radiation" | "calculated" | "fixed" | "nmr" | "plane" | "dosy" | "loop" | "cycle" | "down" | "clock" | "slope"> & Pick<Preparable, "prep" | "averaged"> & Partial<Pick<Spectrum, "yUnit">>;
 
 /** What the figure, or one panel of it, shows and how it was treated. */
 export interface Shown {
@@ -54,6 +55,8 @@ export interface Shown {
   converted?: "absorption" | "transmittance";
   /** Thermal analysis: which way heat that is set free points, and what is written on the curves. */
   thermal?: { exo?: "up" | "down"; labels?: string };
+  /** Particles in a liquid: what is written on the curves. */
+  particles?: { labels: string };
   /** Baselines were taken off. */
   flat?: boolean;
   /** Traces were moved apart. */
@@ -116,9 +119,12 @@ const KIND: Record<Kind, string> = {
   tga: "mass (TGA)",
   dtg: "rate of the mass loss (DTG)",
   temp: "temperature",
+  psd: "particle sizes",
+  acf: "correlogram",
+  zeta: "zeta potential",
   other: "",
 };
-const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", "2theta": "\u00b0", V: "V", q: "\u00c5^{\u22121}", ppm: "ppm", C: "\u00b0C", K: "K", mins: "min" };
+const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", "2theta": "\u00b0", V: "V", q: "\u00c5^{\u22121}", ppm: "ppm", C: "\u00b0C", K: "K", mins: "min", size: "nm", lag: "\u03bcs", mV: "mV" };
 
 /** The caption of a figure, or of its panels one after another. */
 export function caption(shown: Shown | Shown[]): string {
@@ -168,11 +174,13 @@ function describe(s: Shown): string[] {
   const of = simulated ? (s.infrared || s.powder ? "simulated samples" : "simulated quantum dots") : s.infrared || s.xrays || s.powder ? GAPS.sample : `${GAPS.sample} in ${GAPS.medium}`;
   const out: string[] = [];
   const has = (k: Kind) => s.traces.some((t) => t.kind === k);
-  if (s.own) out.push(s.own.replaceAll(`${GAPS.sample} in ${GAPS.medium}`, of));
+  if (s.own && s.traces.length && s.traces.every((t) => isSizing(t.kind))) out.push(s.own.replaceAll(GAPS.medium, liquidOf(s.traces)).replaceAll(GAPS.sample, simulated ? "simulated particles" : GAPS.sample));
+  else if (s.own) out.push(s.own.replaceAll(`${GAPS.sample} in ${GAPS.medium}`, of));
   else if (s.nmr && s.traces.length) out.push(...shifted(s, simulated));
   else if (s.traces.length && s.traces.every((t) => t.kind === "chrom")) out.push(...eluted(s, simulated));
   else if (s.traces.length && s.traces.every((t) => t.kind === "cv" || t.kind === "iv")) out.push(...swept(s, simulated));
   else if (s.traces.length && s.traces.every((t) => isThermal(t.kind))) out.push(...heated(s, simulated));
+  else if (s.traces.length && s.traces.every((t) => isSizing(t.kind))) out.push(...dispersed(s, simulated));
   else {
     const kinds = s.infrared ? ["infrared"] : unique(s.traces.filter((t) => t.kind !== "irf").map((t) => (t.xUnit === "raman" ? "Raman" : KIND[t.kind])));
     // the ways of a curve that runs back are one curve
@@ -198,7 +206,7 @@ function describe(s: Shown): string[] {
   }
   if (!simulated && !s.together && (has("emission") || has("decay"))) out.push(`${has("emission") ? "Emission was excited" : "Excitation was"} at ${wavelengthOf(s.traces.filter((t) => t.kind === (has("emission") ? "emission" : "decay")), GAPS.excitation)} nm.`);
   if (s.powder?.references.length) out.push(`The bars below mark the lines of ${list(s.powder.references.map((r) => `${r.name} (${r.source})`))}.`);
-  if (s.labelled && !s.own && !s.nmr && !s.traces.every((t) => t.kind === "chrom" || t.kind === "cv" || isThermal(t.kind))) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
+  if (s.labelled && !s.own && !s.nmr && !s.traces.every((t) => t.kind === "chrom" || t.kind === "cv" || isThermal(t.kind) || isSizing(t.kind))) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
   if (s.strip) out.push(`The coloured bar shows the ${s.unit === "nm" ? "wavelengths" : "energies"} of visible light.`);
   for (const [n, what] of [[s.shaded, "shaded part"], [s.boxes, "box"], [s.circles, "circle"], [s.arrows, "arrow"]] as const) {
     if (n) out.push(n > 1 ? `The ${what}${what === "box" ? "es" : "s"} mark [what they mark].` : `The ${what} marks [what it marks].`);
@@ -333,6 +341,65 @@ function thermally(traces: Trace[]): Sentence[] {
   }
   const slopes = unique(traces.flatMap((t) => t.slope ?? [])).sort((a, b) => a - b);
   if (slopes.length) out.push({ text: `DTG curves are the rate at which the mass falls, from the slope of parabolas fitted to ${slopes.length > 1 ? `${slopes[0]} to ${slopes[slopes.length - 1]}` : slopes[0]} \u00b0C of the TGA curve at a time.` });
+  return out;
+}
+
+/** The liquid of these measurements, as part of a sentence, or a gap. */
+function liquidOf(traces: Trace[]): string {
+  const said = unique(traces.map((t) => t.sizing?.liquid));
+  const [one] = said;
+  return said.length === 1 && one ? (/^(water|toluene|ethanol|methanol|hexane|chloroform)$/i.test(one) ? one.toLowerCase() : one) : GAPS.medium;
+}
+const temperaturesOf = (traces: Trace[]): string => {
+  const v = unique(traces.map((t) => (t.sizing?.temperature === undefined ? undefined : Math.round(t.sizing.temperature))));
+  return !v.length || v.some((q) => q === undefined) ? "" : `${list((v as number[]).sort((a, b) => a - b).map(String))} \u00b0C`;
+};
+
+/** The caption of size distributions, correlograms and zeta potentials. */
+function dispersed(s: Shown, simulated: boolean): string[] {
+  const { kind } = s.traces[0];
+  const many = s.traces.length > 1;
+  const of = `${simulated ? "simulated particles" : GAPS.sample} in ${liquidOf(s.traces)}${temperaturesOf(s.traces) && ` at ${temperaturesOf(s.traces)}`}`;
+  const weights = unique(s.traces.map((t) => t.yUnit ?? "")).filter(isWeight);
+  const out = [
+    kind === "psd" ? `Size distribution${many ? "s" : ""}${weights.length ? ` by ${list(weights)}` : ""} of ${of}, from dynamic light scattering.` : kind === "acf" ? `Correlogram${many ? "s" : ""} of ${of}, from dynamic light scattering.` : `Distribution${many ? "s" : ""} of the zeta potential of ${of}.`,
+  ];
+  const each = many ? "Each curve is" : "The curve is";
+  if (s.normalise === "max") out.push(`${each} scaled to its highest value in the range shown.`);
+  else if (s.normalise === "area") out.push(`${each} divided by its area in the range shown.`);
+  else if (s.normalise === "at" && s.at !== undefined) out.push(`${each} scaled to 1 at ${s.at} ${UNIT[s.unit]}.`);
+  if (s.stacked) out.push("The curves are moved apart for clarity.");
+  if (s.right?.length) out.push(`The axis on the right is for ${list(s.right.map((t) => t.name))}.`);
+  if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
+  if (s.particles?.labels) out.push(`Labels give ${s.particles.labels}.`);
+  return out;
+}
+
+/** How particles in a liquid were measured, one passage for each instrument. */
+function scattered(traces: Trace[]): Sentence[] {
+  const out: Sentence[] = [];
+  for (const name of unique(traces.map((t) => t.recorded?.instrument))) {
+    const mine = traces.filter((t) => t.recorded?.instrument === name);
+    const on = name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument]";
+    const [light, field] = [mine.filter((t) => t.kind !== "zeta"), mine.filter((t) => t.kind === "zeta")];
+    const same = (list: Trace[], key: "wavelength" | "angle" | "viscosity" | "index") => {
+      const v = unique(list.map((t) => (t.sizing?.[key] === undefined ? undefined : Number(t.sizing[key]!.toPrecision(4)))));
+      return v.length === 1 ? v[0] : undefined;
+    };
+    if (light.length) {
+      const [laser, angle] = [same(light, "wavelength"), same(light, "angle")];
+      out.push({ text: `Dynamic light scattering (DLS) was measured on ${on} at ${temperaturesOf(light) || "[temperature]"}, with a laser at ${laser ?? "[laser wavelength]"} nm and a scattering angle of ${angle ?? "[angle]"}\u00b0.`, cites: [CITE.iso22412] });
+      const [eta, n] = [same(light, "viscosity"), same(light, "index")];
+      out.push({ text: `Samples were dispersed in ${liquidOf(light)} at [concentration]${eta || n ? `, for which the program used ${[eta && `a viscosity of ${eta} mPa s`, n && `a refractive index of ${n}`].filter(Boolean).join(" and ")}` : ""}, and [filtered through a membrane of pore size].` });
+      const weights = unique(light.filter((t) => t.kind === "psd").map((t) => t.yUnit)).filter((w): w is "volume" | "number" => w === "volume" || w === "number");
+      const material = unique(light.map((t) => t.sizing?.material));
+      if (weights.length) out.push({ text: `Distributions by ${list(weights)} were calculated by the program of the instrument from those by intensity with Mie theory, with a refractive index of [index] and an absorption of [absorption] for ${material.length === 1 && material[0] ? material[0].toLowerCase() : "the particles"}.` });
+    }
+    if (field.length) {
+      const [models, eta] = [unique(field.map((t) => t.sizing?.model)), same(field, "viscosity")];
+      out.push({ text: `Zeta potentials were measured by electrophoretic light scattering on ${on} at ${temperaturesOf(field) || "[temperature]"} in [type of cell]. Samples were dispersed in ${liquidOf(field)}${eta ? ` (viscosity ${eta} mPa s)` : ""} with [concentration of salt] at pH [pH]. The program of the instrument calculated them from the electrophoretic mobility with ${models.length === 1 && models[0] ? models[0] : "[Smoluchowski]"}\u2019s equation.`, cites: [CITE.delgado] });
+    }
+  }
   return out;
 }
 
@@ -500,7 +567,7 @@ function recording(traces: Trace[]): Sentence[] {
   const out: Sentence[] = [];
   if (traces.some((t) => t.recorded?.simulated)) out.push({ text: `${traces.every((t) => t.recorded?.simulated) ? "The data are" : "Some of the data are"} simulated examples that come with Quantaplot.` });
   const all = traces.filter((t) => !t.recorded?.simulated);
-  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "raman" && t.xUnit !== "name" && t.kind !== "edx" && t.kind !== "xrd" && t.kind !== "nmr" && t.kind !== "chrom" && t.xUnit !== "V" && !isThermal(t.kind));
+  const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "raman" && t.xUnit !== "name" && t.kind !== "edx" && t.kind !== "xrd" && t.kind !== "nmr" && t.kind !== "chrom" && t.xUnit !== "V" && !isThermal(t.kind) && !isSizing(t.kind));
   const runs: { what: string[]; name?: string; instrument: string; rest: string }[] = [];
   for (const g of GROUPS) {
     const mine = real.filter((t) => g.kinds.includes(t.kind));
@@ -542,6 +609,7 @@ function recording(traces: Trace[]): Sentence[] {
   out.push(...chromatography(all.filter((t) => t.kind === "chrom")));
   out.push(...electric(all.filter((t) => t.kind === "cv" || t.kind === "iv")));
   out.push(...thermally(all.filter((t) => isThermal(t.kind))));
+  out.push(...scattered(all.filter((t) => isSizing(t.kind))));
   out.push(...resonance(all.filter((t) => t.nmr)), ...planeRecorded(all.filter((t) => t.plane || t.dosy), GAPS.medium));
   if (real.length) out.push({ text: `Samples were measured in ${GAPS.medium} at [temperature], in cells with a path length of [path length].` });
   for (const name of unique(all.filter((t) => t.xUnit === "raman").map((t) => t.recorded?.instrument))) {

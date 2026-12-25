@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.25.0 (25 December 2026)
+
+**Particle sizes and zeta potentials.** Files of the Malvern Zetasizer (`.dts` and `.zmes`) open as they are, and so do its exports and the workbooks of the Anton Paar Litesizer.
+
+- **"Particle sizes" lists the Z-average, the polydispersity index and every peak,** and puts the runs of a sample together with their standard deviation.
+- **"Size from the decay" fits the correlogram** and shows how the size follows from it. Correct the viscosity or the temperature if they were wrong in the instrument.
+- **"Zeta potential" works with the value in the file,** or works it out again from the mobility with Smoluchowski's, Hückel's or Henry's equation.
+- **"Series" plots the zeta potential, the mean size or the polydispersity against pH,** a concentration or a time, and finds the isoelectric point.
+- **Sizes and delay times have a logarithmic axis,** which you can turn off.
+- The means of many samples can be opened as a bar chart straight from the file.
+- The caption and the methods text describe all of this.
+- The start page has a new example: titanium dioxide that clumps at its isoelectric point.
+
 ## 0.24.0 (25 December 2026)
 
 **Thermal analysis.** DSC and TGA runs open straight from the files of NETZSCH and TA Instruments, and from the text exports of PerkinElmer (Pyris), Mettler Toledo (STARe), NETZSCH and TA.

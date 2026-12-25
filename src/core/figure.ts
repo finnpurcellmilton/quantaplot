@@ -117,6 +117,8 @@ export interface FigureOptions {
   xRange?: [number, number];
   yRange?: [number, number];
   xReverse: boolean;
+  /** A logarithmic horizontal axis, for sizes and for delays that run over many powers of ten. */
+  xLog?: boolean;
   yLog: boolean;
   /** Fit the vertical axis to the data instead of starting it at zero. */
   yFit?: boolean;
@@ -277,18 +279,18 @@ const HAIR = 0.1;
  * A trace with far more points than the figure has places for, such as an NMR spectrum, with only the first, last, highest
  * and lowest of those that fall on one place. It looks the same and takes a small part of the time and space.
  */
-function thinned(s: Series, o: Pick<FigureOptions, "xRange" | "widthCm">): Series {
+function thinned(s: Series, o: Pick<FigureOptions, "xRange" | "widthCm" | "xLog">): Series {
   const n = s.x.length;
   const places = Math.ceil((o.widthCm * PT_PER_CM) / HAIR);
   if (n < 5 * places || s.marks || s.columns || s.bars || s.spread || s.names) return s;
-  const [a, b] = o.xRange ?? [s.x[0], s.x[n - 1]];
+  const [a, b] = o.xLog ? (o.xRange?.every((v) => v > 0) ? o.xRange : [s.x.find((v) => v > 0) ?? 1, s.x[n - 1]]) : (o.xRange ?? [s.x[0], s.x[n - 1]]);
   let first = 0;
   let last = n - 1;
   while (first < n - 1 && s.x[first + 1] < a) first++;
   while (last > 0 && s.x[last - 1] > b) last--;
   if (last - first < 5 * places) return s;
   const keep: number[] = [];
-  const placeOf = (i: number) => Math.floor(((s.x[i] - a) / (b - a)) * places);
+  const placeOf = o.xLog ? (i: number) => Math.floor((Math.log(s.x[i] / a) / Math.log(b / a)) * places) : (i: number) => Math.floor(((s.x[i] - a) / (b - a)) * places);
   for (let i = first; i <= last; ) {
     const place = placeOf(i);
     let [low, high, end] = [i, i, i];
@@ -320,6 +322,14 @@ export function wrap(body: string, o: Pick<FigureOptions, "widthCm" | "heightCm"
   ].join("");
 }
 
+/** The numbers of a logarithmic axis: as they are, or all as powers of ten where some of them would be long. */
+function logTexts(list: number[], [lo, hi]: [number, number]): string[] {
+  const long = hi >= 2e5 || lo < 5e-4;
+  const power = (v: number) => Math.abs(Math.log10(v) - Math.round(Math.log10(v))) < 1e-9;
+  return list.map((v) => (long && power(v) ? `10^{${minus(Math.round(Math.log10(v)))}}` : String(Number(v.toPrecision(3)))));
+}
+const minus = (v: number): string => String(v).replace("-", "\u2212");
+
 /** The only colour of these, if they have one. */
 const oneColor = (list: Series[]): string | null => (list.length && list.every((s) => s.color === list[0].color) ? list[0].color : null);
 
@@ -336,10 +346,20 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
   const f = o.fontPt;
   const small = f * 0.92;
 
-  let xRange = o.xRange ?? extent(given, "x") ?? [0, 1];
+  const xLog = o.xLog === true && !o.names;
+  /** Places along the axis go by these numbers, which are the logarithms on a logarithmic axis. */
+  const lx = xLog ? Math.log10 : (v: number) => v;
+  const unlx = xLog ? (v: number) => 10 ** v : (v: number) => v;
+  let xRange = o.xRange ?? extent(given, "x", undefined, xLog) ?? [0, 1];
+  // a logarithmic axis has no place for zero
+  if (xLog && !(xRange[0] > 0)) xRange = [Math.min(extent(given, "x", undefined, true)?.[0] ?? 1, xRange[1] > 0 ? xRange[1] / 10 : 1), xRange[1] > 0 ? xRange[1] : 10];
   // points stand clear of the frame, where a line would run into it
-  if (!o.xRange && given.some((s) => s.marks)) xRange = [xRange[0] - (xRange[1] - xRange[0]) * 0.045, xRange[1] + (xRange[1] - xRange[0]) * 0.045];
-  if (xRange[0] === xRange[1]) xRange = [xRange[0] - 0.5, xRange[1] + 0.5];
+  if (!o.xRange && given.some((s) => s.marks)) {
+    const [a, b] = xRange.map(lx);
+    xRange = [unlx(a - (b - a) * 0.045), unlx(b + (b - a) * 0.045)];
+  }
+  if (xRange[0] === xRange[1]) xRange = xLog ? [xRange[0] / 2, xRange[1] * 2] : [xRange[0] - 0.5, xRange[1] + 0.5];
+  const [x0, x1] = xRange.map(lx);
   const cut = o.gap && o.gap[0] > xRange[0] && o.gap[1] < xRange[1] && o.gap[0] < o.gap[1] ? o.gap : undefined;
   const gone = (x: number) => cut !== undefined && x > cut[0] && x < cut[1];
   /** What is left out of the horizontal axis doesn't count for the vertical one. */
@@ -407,36 +427,40 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
 
   /** The mark where the axis is broken, and how much of the axis is left. */
   const hole = cut ? f * 0.7 : 0;
-  const spans = xRange[1] - xRange[0] - (cut ? cut[1] - cut[0] : 0);
-  const xt = names ? { major: o.names!.map((_, i) => i + 1), minor: [] as number[], decimals: 0, step: 1 } : (o.xStep !== undefined && stepped(xRange[0], xRange[1], o.xStep)) || atLeastTwo(xRange[0], xRange[1], (Math.max(2, (right - left) / (f * 4)) * (xRange[1] - xRange[0])) / spans, (t) => ((right - left) * t.step) / spans > small * (0.5 + Math.max(...t.major.map((v) => textWidth(tickText(v, t.decimals, t.step))))));
-  if (!names && o.xStep !== undefined && ((right - left) * (xt.minor[1] - xt.minor[0])) / spans < CLOSE) xt.minor = [];
+  const [c0, c1] = cut ? cut.map(lx) : [0, 0];
+  const spans = x1 - x0 - (c1 - c0);
+  const xt = names ? { major: o.names!.map((_, i) => i + 1), minor: [] as number[], decimals: 0, step: 1 } : xLog ? { ...logTicks(xRange[0], xRange[1], true), decimals: 0, step: 1 } : (o.xStep !== undefined && stepped(xRange[0], xRange[1], o.xStep)) || atLeastTwo(xRange[0], xRange[1], (Math.max(2, (right - left) / (f * 4)) * (xRange[1] - xRange[0])) / spans, (t) => ((right - left) * t.step) / spans > small * (0.5 + Math.max(...t.major.map((v) => textWidth(tickText(v, t.decimals, t.step))))));
+  /** The numbers under the axis. */
+  const xNumbers = (list: number[]) => (xLog ? logTexts(list, xRange) : list.map((v) => tickText(v, xt.decimals, xt.step)));
+  if (!names && !xLog && o.xStep !== undefined && ((right - left) * (xt.minor[1] - xt.minor[0])) / spans < CLOSE) xt.minor = [];
   if (cut) for (const k of ["major", "minor"] as const) xt[k] = xt[k].filter((v) => !(v >= cut[0] && v <= cut[1]));
   // a long number at the end of the axis needs more room than the usual margin
   const end = xt.major[o.xReverse ? 0 : xt.major.length - 1];
   if (end !== undefined && !names && legend !== "out" && !bar) {
-    const share = Math.abs(end - xRange[o.xReverse ? 1 : 0]) / (xRange[1] - xRange[0]);
-    const half = (textWidth(tickText(end, xt.decimals, xt.step)) * small) / 2 + f * 0.15;
+    const share = Math.abs(lx(end) - (o.xReverse ? x1 : x0)) / (x1 - x0);
+    const half = (textWidth(xNumbers([end])[0]) * small) / 2 + f * 0.15;
     right = Math.min(right, left + (W - half - left) / Math.max(share, 1e-9));
   }
 
-  const px = (x: number) => {
+  const px = (value: number) => {
+    const x = lx(value);
     if (cut) {
       const k = (right - left - hole) / spans;
-      const p = x <= cut[0] ? (x - xRange[0]) * k : x >= cut[1] ? right - left - (xRange[1] - x) * k : (cut[0] - xRange[0]) * k + (hole * (x - cut[0])) / (cut[1] - cut[0]);
+      const p = x <= c0 ? (x - x0) * k : x >= c1 ? right - left - (x1 - x) * k : (c0 - x0) * k + (hole * (x - c0)) / (c1 - c0);
       return o.xReverse ? right - p : left + p;
     }
-    const t = (x - xRange[0]) / (xRange[1] - xRange[0]);
+    const t = (x - x0) / (x1 - x0);
     return left + (o.xReverse ? 1 - t : t) * (right - left);
   };
   const toX = (p: number) => {
     if (cut) {
       const k = (right - left - hole) / spans;
       const q = o.xReverse ? right - p : p - left;
-      const first = (cut[0] - xRange[0]) * k;
-      return q <= first ? xRange[0] + q / k : q >= first + hole ? xRange[1] - (right - left - q) / k : cut[0] + ((q - first) / hole) * (cut[1] - cut[0]);
+      const first = (c0 - x0) * k;
+      return unlx(q <= first ? x0 + q / k : q >= first + hole ? x1 - (right - left - q) / k : c0 + ((q - first) / hole) * (c1 - c0));
     }
     const t = (p - left) / (right - left);
-    return xRange[0] + (o.xReverse ? 1 - t : t) * (xRange[1] - xRange[0]);
+    return unlx(x0 + (o.xReverse ? 1 - t : t) * (x1 - x0));
   };
   /** The parts of the plot from side to side, left and right of a break. */
   const parts: [number, number][] = cut ? (() => { const [a, b] = [px(cut[0]), px(cut[1])].sort((p, q) => p - q); return [[left, a], [b, right]]; })() : [[left, right]];
@@ -557,7 +581,7 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
 
   // traces
   out.push(`<g clip-path="url(#${id}plot)" fill="none" stroke-linejoin="round" stroke-linecap="round">`);
-  const pad = (xRange[1] - xRange[0]) * 0.02;
+  const pad = xLog ? 0 : (xRange[1] - xRange[0]) * 0.02;
   // areas lie under the lines
   for (const s of [...lines.filter((q) => q.fill), ...lines.filter((q) => !q.fill)]) {
     if (s.marks === "points") continue;
@@ -576,7 +600,7 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
       const [x, y] = [s.x[i], s.y[i]];
       // keep one point either side of the view so that lines run to the frame
       const near = (s.x[i + 1] ?? x) >= xRange[0] - pad && (s.x[i - 1] ?? x) <= xRange[1] + pad;
-      if (!near || !Number.isFinite(y) || (o.yLog && y <= 0)) {
+      if (!near || !Number.isFinite(y) || (o.yLog && y <= 0) || (xLog && x <= 0)) {
         pen = false;
         continue;
       }
@@ -684,7 +708,7 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
 
   // the scale along the top
   let above: ReturnType<typeof uneven>["major"] = [];
-  if (o.above) {
+  if (o.above && !xLog) {
     const { unit, wavelength } = o.above;
     const spacing = unit === "d";
     const [own, by]: [XUnit, number] = unit === "um" ? ["nm", 1000] : unit === "d" ? ["q", 1] : [unit, 1];
@@ -720,8 +744,8 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0): Drawn {
     let last = -Infinity;
     return at.map((_, i) => i).sort((i, j) => at[i] - at[j]).filter((i) => at[i] - half[i] >= last && ((last = at[i] + half[i]), true));
   };
-  const xText = names ? [] : xt.major.map((v) => tickText(v, xt.decimals, xt.step));
-  const xShown = !names && (o.xStep !== undefined || cut) ? new Set(apart(xt.major.map(px), xText.map((t) => (textWidth(t) * small) / 2 + small * 0.12))) : null;
+  const xText = names ? [] : xNumbers(xt.major);
+  const xShown = !names && (o.xStep !== undefined || cut || xLog) ? new Set(apart(xt.major.map(px), xText.map((t) => (textWidth(t) * small) / 2 + small * 0.12))) : null;
   const yShown = o.yStep !== undefined ? new Set(apart(yt.major.map(py), yText.map(() => small * 0.5))) : null;
   const ink = (color: string) => (color === INK ? "" : ` fill="${color}"`);
   out.push(

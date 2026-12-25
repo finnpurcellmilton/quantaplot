@@ -1,7 +1,7 @@
 import type { Series } from "../core/figure";
 import { DISTINCT } from "../core/palette";
 import { relate, repeats, type Answer, type Asked, type Relation } from "../core/relations";
-import { alike, axis, axisName, conditionOf, conditionsFrom, describeTaking, inUnit, isMolar, takeFrom, UNITS, whereTheyDiffer, type Take, type Taken, type Taking, type What } from "../core/series";
+import { alike, axis, axisName, conditionOf, conditionsFrom, describeTaking, FROM_PARTICLES, inUnit, isMolar, takeFrom, UNITS, whereTheyDiffer, type Take, type Taken, type Taking, type What } from "../core/series";
 import { likeliest, sameIn, sharedPeaks, type RunRow, type SharedPeak } from "../core/runs";
 import type { Kind } from "../core/types";
 import { figure, type Report } from "../core/working";
@@ -11,12 +11,14 @@ import { taken, type Parts, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 
 const WHAT: [What, string][] = [["concentration", "Concentration"], ["time", "Time"], ["ph", "pH"], ["temperature", "Temperature"], ["other", "Something else"]];
-const RELATIONS: Record<Relation, string> = { none: "Only the points", line: "A straight line", quench: "Quenching (Stern\u2013Volmer)", rate: "Reaction rate", bind: "Binding, one to one", pka: "pKa", arrhenius: "Activation energy (Arrhenius)" };
-const FITS: Record<What, Relation[]> = { concentration: ["none", "line", "quench", "bind"], time: ["none", "line", "rate"], ph: ["none", "line", "pka"], temperature: ["none", "line", "arrhenius"], other: ["none", "line"] };
+const RELATIONS: Record<Relation, string> = { none: "Only the points", line: "A straight line", quench: "Quenching (Stern\u2013Volmer)", rate: "Reaction rate", bind: "Binding, one to one", pka: "pKa", arrhenius: "Activation energy (Arrhenius)", zero: "Where it crosses zero" };
+const FITS: Record<What, Relation[]> = { concentration: ["none", "line", "quench", "bind", "zero"], time: ["none", "line", "rate"], ph: ["none", "line", "pka", "zero"], temperature: ["none", "line", "arrhenius"], other: ["none", "line", "zero"] };
 const TAKES: [Take, string][] = [["at", "The value at one place"], ["top", "The highest value"], ["area", "The area under it"], ["place", "The position of the band"]];
 /** And from chromatograms. */
 const FROM_RUNS: [Take, string][] = [["peak", "The area of a peak"], ["tall", "The height of a peak"], ["area", "The area between two times"], ["at", "The value at one time"]];
-const KINDS: Partial<Record<Kind, string>> = { absorption: "Absorption", emission: "Emission", excitation: "Excitation", transmittance: "Transmittance", reflectance: "Reflectance", cd: "CD", g: "g-factor", chrom: "Chromatograms", other: "Other" };
+/** And from measurements of particles. */
+const FROM_SIZES: Partial<Record<Kind, [Take, string][]>> = { psd: [["mean", "The Z-average"], ["pdi", "The polydispersity index"], ["main", "The size of the largest peak"]], acf: [["mean", "The Z-average"], ["pdi", "The polydispersity index"]], zeta: [["zeta", "The zeta potential"]] };
+const KINDS: Partial<Record<Kind, string>> = { absorption: "Absorption", emission: "Emission", excitation: "Excitation", transmittance: "Transmittance", reflectance: "Reflectance", cd: "CD", g: "g-factor", chrom: "Chromatograms", psd: "Particle sizes", acf: "Correlograms", zeta: "Zeta potentials", other: "Other" };
 const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 
 const start = () => ({
@@ -120,7 +122,13 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
   }
 
   const eluted = (list: Trace[]) => list.length > 0 && list[0].kind === "chrom";
-  const usedTake = (list: Trace[], s: Settings): Take => (FROM_RUNS.some(([k]) => k === s.take) && (eluted(list) || (s.take !== "peak" && s.take !== "tall")) ? (s.take as Take) : eluted(list) ? "peak" : TAKES.some(([k]) => k === s.take) ? (s.take as Take) : "at");
+  /** What can be taken from measurements of particles. Not every file has a Z-average. */
+  const sized = (list: Trace[]) => (list.length ? FROM_SIZES[list[0].kind] : undefined);
+  function sizeTake(list: Trace[], s: Settings): Take {
+    const all = sized(list)!;
+    return all.find(([k]) => k === s.take)?.[0] ?? all.find(([k]) => list.some((t) => Number.isFinite(takeFrom(t, { take: k }))))?.[0] ?? all[0][0];
+  }
+  const usedTake = (list: Trace[], s: Settings): Take => (sized(list) ? sizeTake(list, s) : FROM_RUNS.some(([k]) => k === s.take) && (eluted(list) || (s.take !== "peak" && s.take !== "tall")) ? (s.take as Take) : eluted(list) ? "peak" : TAKES.some(([k]) => k === s.take) ? (s.take as Take) : "at");
   /** The peaks that can be followed, and which of them are. */
   function peaksIn(list: Trace[], s: Settings): { all: SharedPeak[]; one?: SharedPeak; standard?: SharedPeak } {
     const all = sharedPeaks(list.map(rowsOf));
@@ -136,6 +144,7 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
       const { one, standard } = peaksIn(list, s);
       return { take, at: one?.t, called: one?.name, ...(standard && { second: { at: standard.t, how: "over" as const, called: standard.name } }) };
     }
+    if (FROM_PARTICLES.has(take)) return { take };
     const [from, to] = [parse(s.from), parse(s.to)];
     const range: [number, number] | undefined = from === undefined && to === undefined ? undefined : [Math.min(from ?? -Infinity, to ?? Infinity), Math.max(from ?? -Infinity, to ?? Infinity)];
     const second = parse(s.at2);
@@ -151,7 +160,7 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
     const title = t.yTitle?.trim();
     if (!title) return { label: "Value", words: "the values" };
     const bare = title.replace(/\s*[([/]\s*[^()[\]]*[)\]]?\s*$/, "") || title;
-    return { label: title, words: flat(bare).length < 4 ? bare : `the ${/^[A-Z][a-z]/.test(bare) ? bare.charAt(0).toLowerCase() + bare.slice(1) : bare}` };
+    return { label: title, ...(/\bzeta\b|\u03b6/i.test(title) && { zeta: true, place: true }), words: flat(bare).length < 4 ? bare : `the ${/^[A-Z][a-z]/.test(bare) ? bare.charAt(0).toLowerCase() + bare.slice(1) : bare}` };
   }
 
   /** The area or height of the peak that is followed, or NaN in a run that doesn't have it. */
@@ -222,7 +231,7 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
   /** What these numbers most often follow. */
   function usual(o: Asked, points: boolean): Relation {
     if (o.what === "time") return "rate";
-    if (o.what === "ph") return "pka";
+    if (o.what === "ph") return o.taken.zeta ? "zero" : "pka";
     if (o.what === "temperature") return points && !o.taken.light && !o.taken.absorbance && o.readings.every((r) => r.y > 0) ? "arrhenius" : "none";
     if (o.what === "other" || o.taken.place) return "none";
     const mean = o.readings.reduce((t, r) => t + r.x, 0) / o.readings.length;
@@ -283,7 +292,7 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
         })));
       }
       const { take } = a.taking;
-      form.append(field("Take from each", choice(eluted(a.list) ? FROM_RUNS : TAKES, take, "What to take from each spectrum", (v) => {
+      form.append(field("Take from each", choice(sized(a.list) ?? (eluted(a.list) ? FROM_RUNS : TAKES), take, "What to take from each spectrum", (v) => {
         set.take = v as Take;
         again();
       })));
@@ -310,7 +319,7 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
           })),
         );
         if (set.second) form.append(field(`Second place${unit}`, typed(set.at2, `Second place${unit}`, (v) => (set.at2 = v))));
-      } else {
+      } else if (!FROM_PARTICLES.has(take)) {
         form.append(field(`From${unit}`, typed(set.from, `From${unit}`, (v) => (set.from = v), "start")), field(`to${unit}`, typed(set.to, `To${unit}`, (v) => (set.to = v), "end")));
         if (take === "area") {
           form.append(check("Take off a straight line between the ends", set.background, (on) => {
@@ -404,7 +413,8 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
   function result(): void {
     const a = now();
     if (!a) {
-      say(inPoints(set) ? "This needs a table of numbers." : "This takes one number from each of several spectra, such as those of a dilution series or a titration, and follows it. Plot at least two of the same kind.");
+      const many = host.traces().some((t) => FROM_SIZES[t.kind]) ? "This takes one number from each of several measurements, such as the size over time or the zeta potential at each pH, and follows it." : "This takes one number from each of several spectra, such as those of a dilution series or a titration, and follows it.";
+      say(inPoints(set) ? "This needs a table of numbers." : `${many} Plot at least two of the same kind.`);
       if (host.group() === "photon") answer.append(el("button", { type: "button", id: "example-series", onclick: example }, "Try simulated data"));
       return;
     }

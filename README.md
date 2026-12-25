@@ -1,8 +1,8 @@
 # Quantaplot
 
-Plot absorption, emission, infrared (FTIR), CD, NMR, HPLC and GC, voltammograms, DSC and TGA, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Turn an NMR signal into a spectrum and its list of peaks for a paper, see which signals belong together in COSY, HSQC and HMBC spectra, and measure diffusion (DOSY). Measure the peaks of chromatograms and voltammograms, the transitions of a polymer and the mass that a compound loses as it is heated. Follow a series of samples to a calibration line, a rate or a binding constant, compare samples in a bar chart, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
+Plot absorption, emission, infrared (FTIR), CD, NMR, HPLC and GC, voltammograms, DSC and TGA, particle sizes and zeta potentials, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Turn an NMR signal into a spectrum and its list of peaks for a paper, see which signals belong together in COSY, HSQC and HMBC spectra, and measure diffusion (DOSY). Measure the peaks of chromatograms and voltammograms, the transitions of a polymer and the mass that a compound loses as it is heated. Work out particle sizes and zeta potentials from light scattering. Follow a series of samples to a calibration line, a rate or a binding constant, compare samples in a bar chart, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
 
-**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of fourteen kinds to try.
+**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of fifteen kinds to try.
 
 ![Quantaplot showing the absorption and emission of a simulated quantum dot, with the peak position, its width and the working below](docs/screenshot.png)
 
@@ -174,6 +174,18 @@ Open files of NETZSCH and TA Instruments as they are, or text exports of PerkinE
 - **Which way is up.** Programs draw heat that is set free up or down. Quantaplot reads from the file which it is, says it on the axis, and turns the curve over if you want. If the file doesn't say, you are told that it is a guess.
 - **Prepare the data.** Type the mass of the sample if the file lacks it, subtract an empty pan, or take 100% at another temperature, such as after the water is gone.
 
+## Particle sizes and zeta potentials
+
+![A figure of two panels from simulated data: size distributions of titanium dioxide particles in water at two pH values, three runs of each, with the mean sizes written at the peaks, and the zeta potential against pH, which crosses zero at pH 6.1](docs/scattering.png)
+
+Open files of a Zetasizer as they are (`.dts` and `.zmes`), its exports, or the workbooks of an Anton Paar Litesizer. You choose from the list of measurements: sizes by intensity, volume or number, correlograms, zeta potentials, or the means of all samples as bars.
+
+- **Particle sizes.** The Z-average and the polydispersity index from the file, and the mean, width and share of every peak. Runs of one sample are put together, with their mean and standard deviation. A warning tells you when the sample is too broad for the method, or when a distribution by number was only calculated.
+- **Size from the decay.** The correlogram is what was really measured. Quantaplot fits it (by the method of cumulants), draws the fit over it, and shows how the size follows from the temperature, viscosity and angle. Correct the viscosity and you get the corrected size.
+- **Zeta potential.** The value in the file, or one worked out again from the mobility with Smoluchowski's, Hückel's or Henry's equation. For particles below about 100 nm in little salt, the choice changes the answer by up to a half.
+- **Isoelectric point.** Plot the zeta potential against pH, and get the pH at which it is zero.
+- **A logarithmic axis** for sizes and delay times, or a plain one if you prefer.
+
 ## What it measures
 
 Every answer comes with its working, written out line by line with your numbers, so you can check it with a calculator or copy it into a lab book.
@@ -283,6 +295,11 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | Melting and crystallisation | The same runs. Half of them crystallise as they are heated | All 2,000 melting peaks and 987 of the 1,000 others found. Temperatures are typically 0.1 °C out (95% within 0.5 °C). Heats of melting are typically within 0.3% where the peak stands apart (95% within 1.3%), and 1.2% where it runs into another (95% within 6.5%). For crystallisation on heating it is 0.8% (95% within 4.5%) and 2.6% (95% within 16%) |
 | Mass losses | 1,000 simulated TGA curves with 2,536 steps, with noise | All 1,769 steps that stand apart found, and none that weren't there. Losses are typically 0.06% of the sample's mass out (95% within 0.17%), and temperatures 0.4 °C (95% within 2 °C). Of the 767 steps that run into another, 742 were found, with losses typically 0.14% out (95% within 1.6%, the worst 14%) |
 | Mass losses, a real run | The four losses that the operator of the instrument had marked | The same to 0.004% of the mass, between the same temperatures |
+| Particle sizes from the decay (DLS) | The Z-averages in 20 real Zetasizer files, for 1,103 correlograms, with the range that its program had fitted | For narrow samples (polydispersity index up to 0.3) half agree within 0.13% and 90% within 2.9%. From 0.3 to 0.6 half agree within 1.9%, and above that within 13%, because the answer then depends on the way of fitting. If Quantaplot chooses the range, it is 0.19%, 4.2% and 16% |
+| The same, from another instrument | The mean sizes in 39 workbooks of a Litesizer, all of broad samples | They typically differ by 10%. Its program must fit differently, and I couldn't find out how |
+| The same, simulated | 1,000 correlograms with noise, of particles of 10 to 1,000 nm | Sizes are typically within 0.2% where the polydispersity index is below 0.1, 0.6% up to 0.2, and 2% up to 0.43. The index comes out too low for broad samples, by 0.03 at 0.15 and 0.11 at 0.3, as is known of this method |
+| Peaks of size distributions | The export of the Zetasizer program, for 151 measurements | Mean sizes agree within 0.03%, and shares within 0.1 percentage points |
+| Zeta potentials | The values in the same files, for 310 measurements | The means of the curves are the same. Worked out from the mobility, they agree within 0.3% |
 | Diffraction peaks | 65 simulated patterns of 12 nm crystals, made with pymatgen, with noise | 195 of the 197 peaks that stand alone were found, half of them within 0.002° of the truth, and two that weren't there. Sizes are typically 1.4% out |
 | Which crystal it is | 260 such patterns, with crystals of 4, 12, 30 and 50 nm, the 30 nm ones all lying partly in one direction | The right crystal is in the first three in all 260, and first in 225. Where another comes first, their patterns are nearly the same |
 | Fits of the whole pattern | The same patterns | Sizes are typically 1% out at 4 and 12 nm and 3% at 50 nm, and the worst is 25% out. Cells are typically 0.1% out at 4 nm and 0.02% at 12 nm |
@@ -338,6 +355,10 @@ Which spread is the right one is harder to say, because the three give similar c
 | TA Instruments TRIOS `.tri` | OpenReadout and Quantaplot | 7 real files open. 2 of them were exported too, and agree to 0.0003 W/g. Files of old versions don't open, and neither did the one run with a modulated temperature that I tried |
 | TA Universal Analysis `.001` | OpenReadout and Quantaplot | 6 real files open. For 5 of them there is an export, and it agrees |
 | Text exports of PerkinElmer Pyris, Mettler Toledo STARe, NETZSCH Proteus and TA, and workbooks of NETZSCH and TA | Quantaplot | 44 real ones open: 3 from Pyris, 3 from STARe, 24 from NETZSCH and 14 from TA. Those from Pyris are all TGA. **If you have a DSC export from Pyris, please check it, and tell me how it went** |
+| Malvern Zetasizer Nano `.dts` | Quantaplot | 20 real files open, with sizes, correlograms and zeta potentials. Where they were exported too, the numbers agree |
+| Zetasizer Pro and Ultra `.zmes` | Quantaplot | 2 real files open, both with sizes. **If you have one with zeta potentials, please check it, and tell me how it went** |
+| Exports of the Zetasizer program as text, CSV or `.xlsx`, and distributions copied from it | Quantaplot | 19 real exports open, 4 of them with the curves, and 8 copied distributions |
+| Anton Paar Litesizer workbooks (Kalliope) | Quantaplot | 39 real ones open, with sizes, correlograms and zeta potentials |
 | CSV and text with columns of numbers, or cells pasted from a spreadsheet. A curve that runs back, such as a voltammogram, a hysteresis loop or an isotherm, keeps both its ways | Quantaplot | Automated tests |
 | Tables with names down the first column, for bar charts, from the same files | Quantaplot | Automated tests |
 | 3D scans of excitation and emission as text or CSV, from HORIBA (Aqualog, FluoroMax), Hitachi F-7000, Agilent Cary Eclipse and Shimadzu, or any table with the wavelengths across the top | Quantaplot | One real file of each opens, from the examples of the [eemR package](https://github.com/PMassicotte/eemR). Shimadzu's doesn't hold the excitation wavelengths, so you type the first and the step |
@@ -372,6 +393,11 @@ If a file doesn't open or looks wrong, please [open an issue](https://github.com
 In some JASCO files where the software worked out the g-value, it divided CD by the detector (HT) voltage instead of by absorbance. The result is hundreds of times too small. Quantaplot checks for this and tells you. The g-factor tool works it out again from the absorbance.
 
 ## Good to know
+
+- Light scattering counts big particles far more than small ones, and sees the ligands and the liquid that move with a particle. Expect larger sizes than from an electron microscope.
+- For light scattering, compare Z-averages only between samples with one narrow peak. If the polydispersity index is above about 0.5, take the size as a rough guide.
+- A distribution by volume or number is calculated from the one by intensity, with the refractive index that was typed for the particles. Show the one by intensity too.
+- A zeta potential belongs to one pH and one concentration of salt. Give both, and the equation that was used.
 
 - PerkinElmer's own DSC and TGA files (`.ds8d`, `.tg8d` and the like) don't open. In Pyris, export the run as text, and open that.
 - A first heating shows what was done to a sample before, and a second one shows the material. Compare samples by the same one.
@@ -466,7 +492,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 
 ## What's next
 
-Tools for impedance and for the sizes from light scattering could come next, and so could series of NMR spectra, for T1 and T2 or for following a reaction. That depends on what people need, so please [ask](https://github.com/finnpurcellmilton/quantaplot/issues).
+Surface areas from gas adsorption (BET) come next, and then pictures from atomic force microscopes. Tools for impedance could follow, and so could series of NMR spectra, for T1 and T2 or for following a reaction. That depends on what people need, so please [ask](https://github.com/finnpurcellmilton/quantaplot/issues).
 
 ## For developers
 

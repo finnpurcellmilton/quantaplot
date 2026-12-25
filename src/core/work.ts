@@ -2,6 +2,7 @@ import { pointsOf, type Cell, type GivenError } from "./bars";
 import type { Crystal } from "./lattice";
 import { GIVEN } from "./currents";
 import { isElement } from "./scattering";
+import { SIZING_NUMBERS, SIZING_TEXTS, type Sizing } from "./sizing";
 import { ReadError, type Integrated, type Kind, type Radiation, type Recorded, type XUnit } from "./types";
 import { KIND_NAME } from "./labels";
 import { asMember, tidyPrep, type Curve, type Member, type Prep, type Under } from "./prepare";
@@ -60,6 +61,8 @@ export interface Aside {
   marks?: string;
   xstep?: string;
   ystep?: string;
+  /** Whether the horizontal axis is logarithmic, for kinds that can have one. */
+  xlog?: boolean;
 }
 
 /** How the traces of another tab were plotted when it was left. */
@@ -130,7 +133,7 @@ export function writeWork(w: Omit<StoredWork, "traces"> & { traces: (Trace | Pac
   return `${JSON.stringify({ ...head, ...rest }, null, 1).replace(/\n\}$/, "")},\n "traces": [\n${lines.join(",\n")}\n ]${more}\n}\n`;
 }
 
-const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "min", "keV", "2theta", "q", "ppm", "V", "C", "K", "mins", "name", "other"];
+const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "min", "keV", "2theta", "q", "ppm", "V", "C", "K", "mins", "size", "lag", "mV", "name", "other"];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, other = ""): string => (typeof v === "string" ? v : other);
 const unitFrom = (v: unknown): XUnit => (UNITS.includes(v as XUnit) ? (v as XUnit) : "other");
@@ -163,7 +166,7 @@ export function readWork(source: string): StoredWork {
   };
 }
 
-const asideFrom = (a: Record<string, unknown>): Aside => ({ unit: unitFrom(a.unit), range: pairFrom(a.range), log: a.log === true, xlabel: text(a.xlabel), ylabel: text(a.ylabel), ...(text(a.marks) && { marks: text(a.marks) }), ...(text(a.xstep) && { xstep: text(a.xstep) }), ...(text(a.ystep) && { ystep: text(a.ystep) }) });
+const asideFrom = (a: Record<string, unknown>): Aside => ({ unit: unitFrom(a.unit), range: pairFrom(a.range), log: a.log === true, xlabel: text(a.xlabel), ylabel: text(a.ylabel), ...(text(a.marks) && { marks: text(a.marks) }), ...(text(a.xstep) && { xstep: text(a.xstep) }), ...(text(a.ystep) && { ystep: text(a.ystep) }), ...(a.xlog === false && { xlog: false }) });
 const parkedFrom = (p: Record<string, unknown>): Parked => ({ ...asideFrom(p), ...(text(p.rlabel) && { rlabel: text(p.rlabel) }), ...(text(p.above) && { above: text(p.above) }), ...gapFrom(p.gap) });
 const gapFrom = (g: unknown): { gap?: Parked["gap"] } => (isObject(g) && pairFrom(g.part) ? { gap: { unit: unitFrom(g.unit), part: pairFrom(g.part)! } } : {});
 
@@ -367,11 +370,21 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
     ...clockFrom(t.clock, raw ?? points),
     ...(above(t.slope) && { slope: above(t.slope) }),
     ...((t.exo === "up" || t.exo === "down") && { exo: t.exo }),
+    ...sizingFrom(t.sizing),
     warnings: [...(Array.isArray(t.warnings) ? t.warnings.filter((w): w is string => typeof w === "string") : []), ...(lost ? ["What this saved work says about the two-dimensional spectrum is damaged, so only an outline of it is left."] : [])],
     slot: Number.isInteger(t.slot) && (t.slot as number) >= 0 ? (t.slot as number) : undefined,
     color: hex(t.color),
     ...(isObject(t.style) && styleFrom(t.style) && { style: styleFrom(t.style) }),
   };
+}
+
+/** What an instrument said about particles, as far as it makes sense. */
+function sizingFrom(v: unknown): { sizing?: Sizing } {
+  if (typeof v !== "object" || v === null) return {};
+  const o = v as Record<string, unknown>;
+  const numbers = SIZING_NUMBERS.flatMap((k) => (typeof o[k] === "number" && Number.isFinite(o[k]) ? [[k, o[k]]] : []));
+  const texts = SIZING_TEXTS.flatMap((k) => (typeof o[k] === "string" ? [[k, o[k]]] : []));
+  return numbers.length + texts.length ? { sizing: Object.fromEntries([...numbers, ...texts]) as Sizing } : {};
 }
 
 /** The times of the readings, or nothing where there isn't one for each. */

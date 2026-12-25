@@ -21,12 +21,15 @@ import { isPercent } from "../core/tauc";
 import type { Crystal } from "../core/lattice";
 import { curveName, sweepsApart } from "../core/sweeps";
 import type { Kind, Spectrum, XUnit } from "../core/types";
-import { convertX, COPPER, groupOf, isAngle, isHeat, isNmr, isPhoton, isTime, X_LABEL } from "../core/units";
+import { convertX, COPPER, groupOf, isAngle, isHeat, isNmr, isPhoton, isTime, isWide, X_LABEL } from "../core/units";
+import { axisName } from "../core/series";
+import { isSizing, partWith } from "../core/sizing";
 import { heatLabel, isThermal } from "../core/thermal";
 import { readWork, writeWork, type Aside, type Parked, type Plot, type Work } from "../core/work";
 import { AMPERES, ampsLabel, asElectric, fittingUnit, GIVEN, isDensity, isElectric, isMeasured, voltsLabel } from "../core/currents";
 import { exampleCv } from "../example-cv";
 import { exampleDsc, exampleTga } from "../example-heat";
+import { exampleSizes } from "../example-sizes";
 import { example, exampleCd, exampleDecay, exampleInfrared, exampleRuns, exampleScan } from "../example";
 import { exampleMicrographs, exampleXrays } from "../example-micrographs";
 import { exampleXrd } from "../example-xrd";
@@ -36,6 +39,7 @@ import { openFile, openFolders, readPasted, type About, type Opened } from "../r
 import { folderOf, runFiles, toldApart } from "../readers/chromatography";
 import { nmrFolders } from "../readers/nmr";
 import { looksLikeMolfile } from "../readers/molecule";
+import { asParticles } from "../readers/particles";
 import { timeUnit } from "../core/lifetime";
 import { xrdPeaks } from "../core/xrdpeaks";
 import { piecesInPng } from "../core/pieces";
@@ -112,10 +116,10 @@ type Paper = Pick<Figure, "svg" | "widthCm" | "heightCm">;
 /** Controls that each panel of a figure has for itself. The others hold for the whole figure. */
 const BAR_CONTROLS = ["bars-as", "bars-error", "bars-order", "bars-dots", "bars-values", "bars-each"];
 const PLANE_CONTROLS = ["plane-low", "plane-down", "plane-diagonal", "plane-over", "plane-beside"];
-const OWN_CONTROLS = [...BAR_CONTROLS, ...PLANE_CONTROLS, "as", "amps", "exo", "flat", "stack", "spacing", "log", "jacobian", "marks", "colors", "legend", "strip", "xlabel", "ylabel", "at", "rlabel", "tint", "above", "xstep", "ystep", "tall"];
+const OWN_CONTROLS = [...BAR_CONTROLS, ...PLANE_CONTROLS, "as", "amps", "exo", "flat", "stack", "spacing", "log", "jacobian", "marks", "colors", "legend", "strip", "xlabel", "ylabel", "at", "rlabel", "tint", "above", "xstep", "ystep", "tall", "xlog"];
 const SHARED_CONTROLS = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid"];
 /** What controls stand at that are missing from work saved before they were there. */
-const NEWER: Controls = { exo: "auto", amps: "auto", "plane-low": "0", "plane-down": true, "plane-diagonal": true, "plane-over": "auto", "plane-beside": "auto", "bars-as": "group", "bars-error": "auto", "bars-order": "given", "bars-dots": true, "bars-values": false, "bars-each": false, marks: "auto", rlabel: "", tint: true, above: "", xstep: "", ystep: "", frame: "box", grid: false, tall: "1" };
+const NEWER: Controls = { exo: "auto", amps: "auto", "plane-low": "0", "plane-down": true, "plane-diagonal": true, "plane-over": "auto", "plane-beside": "auto", "bars-as": "group", "bars-error": "auto", "bars-order": "given", "bars-dots": true, "bars-values": false, "bars-each": false, marks: "auto", rlabel: "", tint: true, above: "", xstep: "", ystep: "", frame: "box", grid: false, tall: "1", xlog: true };
 type Controls = Record<string, string | boolean>;
 
 /** Settings of a panel that isn't on screen, while something is worked out for it. */
@@ -139,8 +143,8 @@ let unsaved = false;
 const val = (id: string): string => (borrowed ? String(borrowed[id] ?? "") : input(id).value);
 const on = (id: string): boolean => (borrowed ? borrowed[id] === true : input(id).checked);
 
-const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", keV: "EDX", xrd: "XRD", min: "Chromatograms", V: "Voltammetry", heat: "Thermal analysis", mins: "Against time", name: "Bar charts", image: "Micrographs", other: "Other" };
-const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", keV: "keV", "2theta": "2\u03b8", q: "q", ppm: "ppm", V: "V", C: "\u00b0C", K: "K", mins: "min (oven)", name: "names", other: "unknown" };
+const GROUP_NAME: Record<string, string> = { photon: "Spectra", infrared: "Infrared", raman: "Raman", ns: "Decays", keV: "EDX", xrd: "XRD", min: "Chromatograms", V: "Voltammetry", heat: "Thermal analysis", mins: "Against time", size: "Particle sizes", lag: "Correlograms", mV: "Zeta potential", name: "Bar charts", image: "Micrographs", other: "Other" };
+const UNIT_NAME: Record<XUnit, string> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "Raman shift", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", keV: "keV", "2theta": "2\u03b8", q: "q", ppm: "ppm", V: "V", C: "\u00b0C", K: "K", mins: "min (oven)", size: "diameter, nm", lag: "delay, \u03bcs", mV: "mV", name: "names", other: "unknown" };
 /** NMR spectra are grouped by their nucleus. */
 const groupName = (g: string): string => (g === VOLTS && traces.filter((t) => t.xUnit === "V").every((t) => t.kind === "iv") ? "Current and voltage" : isNmr(g) ? `${g.slice(4)} NMR` : isPlane(g) ? planeGroupName(g) : GROUP_NAME[g]);
 
@@ -253,6 +257,9 @@ function marksOf(t: Trace): Series["marks"] {
 }
 const stacked = () => on("stack") && !on("log") && !ownView() && shown().length > 1 && !split();
 
+/** Sizes and delays run over many powers of ten, so their axis is logarithmic unless the user wants it otherwise. */
+const acrossLog = () => isWide(unit) && on("xlog");
+
 /** Curves of thermal analysis, against temperature or against time. */
 const thermal = () => group === "heat" || group === "mins";
 const heats = () => (thermal() && !ownView() ? shown().filter((t) => t.kind === "dsc") : []);
@@ -361,11 +368,12 @@ function restore(): void {
 }
 
 /** The settings of the ordinary figure that a tool's own plot, or another tab, has differently. */
-const asideNow = (): Aside => ({ unit, range, log: input("log").checked, xlabel: input("xlabel").value, ylabel: input("ylabel").value, marks: isStyle(select("marks").value) ? "auto" : select("marks").value, xstep: input("xstep").value, ystep: input("ystep").value });
+const asideNow = (): Aside => ({ unit, range, log: input("log").checked, xlabel: input("xlabel").value, ylabel: input("ylabel").value, marks: isStyle(select("marks").value) ? "auto" : select("marks").value, xstep: input("xstep").value, ystep: input("ystep").value, xlog: input("xlog").checked });
 
 function putAside(a: Aside): void {
   ({ unit, range } = a);
   input("log").checked = a.log;
+  input("xlog").checked = a.xlog ?? true;
   input("xlabel").value = a.xlabel;
   input("ylabel").value = a.ylabel;
   if ([...select("marks").options].some((o) => o.value === a.marks)) select("marks").value = a.marks!;
@@ -575,6 +583,7 @@ function told(i: number): Shown {
     infrared: !own && group === "infrared",
     converted: own ? undefined : (["absorption", "transmittance"] as const).find((k) => list.some((t) => t.kind !== k && drawnAs(t).kind === k)),
     thermal: !own && thermal() ? { ...(heats().length && { exo: exoNow() }), labels: measure.labelling(list) } : undefined,
+    particles: !own && list.some((t) => isSizing(t.kind)) ? { labels: measure.labelling(list) } : undefined,
     flat: !own && (group === "infrared" || group === "xrd") && on("flat"),
     nmr: !own && isNmr(group) ? { ...measure.nmrMarked(), ...(Number(val("tall")) > 1 && { cut: true }) } : undefined,
     stacked: stacked(),
@@ -935,6 +944,7 @@ function setGroup(g: string, back = false): void {
   unit = g === IMAGE ? "other" : g === "photon" ? (first?.xUnit === "cm-1" ? "cm-1" : "nm") : (first?.xUnit ?? "nm");
   if (g === "ns") unit = timeUnit(Math.max(0, ...inGroup().map((t) => convertX(t.x[t.x.length - 1], t.xUnit, "ns")))).unit;
   input("log").checked = g === "ns";
+  input("xlog").checked = true;
 }
 
 /** What every trace says, if they agree. */
@@ -958,7 +968,7 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
   const shifts = !own && isNmr(group);
   // an NMR spectrum is a few peaks and a long empty axis, and the solvent is often taller than all of the sample
   const own1D = shifts ? shown().filter(hasNmr) : [];
-  const window = !range && own1D.length ? own1D.map(windowOf).reduce(([a, b], [c, d]) => [Math.min(a, c), Math.max(b, d)]) : undefined;
+  const window = !range && own1D.length ? own1D.map(windowOf).reduce(([a, b], [c, d]) => [Math.min(a, c), Math.max(b, d)]) : !range && !own && unit === "mV" ? partWith(points) : undefined;
   const real = shifts ? points.map((p, i) => (hasNmr(list[i]) ? { x: p.x, y: without(list[i] as Trace & { nmr: NonNullable<Trace["nmr"]> }) } : p)) : points;
   /** What is left out doesn't count when a trace is scaled to its highest value. */
   const seen = gone ? real.map((p) => ({ x: p.x, y: p.y.map((v, i) => (p.x[i] > gone[0] && p.x[i] < gone[1] ? NaN : v)) })) : real;
@@ -1055,6 +1065,7 @@ function build(dpi?: number): { series: Series[]; options: FigureOptions; failed
     // infrared and other wavenumber spectra run from high to low by convention, and so do chemical shifts
     xReverse: !own?.unit && (unit === "cm-1" || unit === "ppm"),
     ...(shifts && { spans: measure.spans(list.map((_, i) => ({ trace: shown()[i], points: series[i] }))) }),
+    xLog: (!own || own.xLog === true) && acrossLog(),
     yLog: own?.yLog ?? on("log"),
     yFit: apart || (group === "infrared" && light) || own?.high || (thermal() && left(kinds).every((k) => k === "dsc" || k === "temp")),
     yData: yData[0] < yData[1] ? yData : undefined,
@@ -1518,7 +1529,12 @@ function asKind(t: Trace, kind: Kind): void {
     else if (!isHeat(t.xUnit) && t.xUnit !== "mins") [t.xUnit, t.xUnitGuessed] = [t.x[0] > 250 ? "K" : "C", true];
     if (kind === "dsc") t.yUnit = /W\s*\/\s*g|W.?g\^?\{?[-\u2212\u207b]/.test(t.yTitle ?? "") ? "W/g" : /mW/.test(t.yTitle ?? "") ? "mW" : t.yUnit;
     t.nmr = undefined;
-  } else if (!isThermal(kind) && isThermal(t.kind) && kind !== "other") [t.xUnit, t.xUnitGuessed] = ["other", true];
+  } else if (isSizing(kind) && t.kind !== kind) {
+    Object.assign(t, asParticles(t, kind));
+    if (t.raw) [t.raw, t.prep] = [undefined, undefined];
+    t.nmr = undefined;
+  } else if (isSizing(t.kind) && !isSizing(kind)) [t.xUnit, t.xUnitGuessed, t.yUnit] = ["other", true, ""];
+  else if (!isThermal(kind) && isThermal(t.kind) && kind !== "other") [t.xUnit, t.xUnitGuessed] = ["other", true];
   else if (kind !== "chrom" && t.kind === "chrom") [t.xUnit, t.xUnitGuessed] = ["other", true];
   else if (kind !== "nmr" && t.kind === "nmr") [t.nmr, t.xUnit, t.xUnitGuessed] = [undefined, "other", true];
   else if (kind === "nmr" && !t.nmr) return;
@@ -1639,6 +1655,7 @@ function controls(): void {
   $("l-spacing").hidden = !stacked();
   const shifts = isNmr(group);
   $("l-log").hidden = group === "infrared" || flat || shifts || maps;
+  $("l-xlog").hidden = !isWide(unit) || (own !== null && !own.xLog);
   $("l-tall").hidden = !shifts || own !== null;
   if (shifts) input("log").checked = false;
   if (units.length) {
@@ -1686,9 +1703,9 @@ function controls(): void {
   $("l-gap").hidden = own !== null || group === IMAGE;
   $("l-frame").hidden = upright;
   input("grid").parentElement!.hidden = (upright && !maps) || flat;
-  for (const id of ["xstep", "ystep"]) input(id).parentElement!.hidden = (upright && !maps) || (bars && id === "xstep");
+  for (const id of ["xstep", "ystep"]) input(id).parentElement!.hidden = (upright && !maps) || (id === "xstep" && (bars || acrossLog()));
   $("l-at").hidden = normalise !== "at" || own !== null;
-  $("at-label").textContent = `Position (${UNIT_NAME[unit]})`;
+  $("at-label").textContent = `Position (${isWide(unit) ? axisName(unit) : UNIT_NAME[unit]})`;
 }
 
 /* ---------- several panels in one figure ---------- */
@@ -2137,7 +2154,7 @@ function readout(p: number, clientY?: number): void {
     const q = convertX(x, unit, "q", waveNow());
     const d = `d = ${((2 * Math.PI) / q).toFixed(3)} \u00c5`;
     head.textContent = unit === "q" ? `q = ${x.toFixed(3)} \u00c5\u207b\u00b9 (${d})` : `2\u03b8 = ${x.toFixed(2)}\u00b0 (${d})`;
-  } else head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) || unit === "other" ? Number(x.toPrecision(4)) : unit === "ppm" ? x.toFixed(group === "nmr 1H" ? 3 : 2) : unit === "V" || unit === "min" ? x.toFixed(3) : unit === "mins" ? x.toFixed(2) : x.toFixed(1)} ${unit === "other" ? "" : unit === "mins" ? "min" : unit === "raman" ? "cm\u207b\u00b9" : UNIT_NAME[unit]}${other}`;
+  } else head.textContent = `${unit === "eV" ? x.toFixed(3) : isTime(unit) || isWide(unit) || unit === "other" ? Number(x.toPrecision(4)) : unit === "ppm" ? x.toFixed(group === "nmr 1H" ? 3 : 2) : unit === "V" || unit === "min" ? x.toFixed(3) : unit === "mins" ? x.toFixed(2) : x.toFixed(1)} ${unit === "other" ? "" : unit === "mins" ? "min" : unit === "raman" ? "cm\u207b\u00b9" : unit === "size" ? "nm" : unit === "lag" ? "\u03bcs" : UNIT_NAME[unit]}${other}`;
   // the distance between two lines is a coupling constant
   const mhz = unit === "ppm" ? shown().find((t) => t.nmr?.mhz)?.nmr!.mhz : undefined;
   if (mhz && dragFrom !== null) head.textContent += `, ${(Math.abs(x - g.toX(dragFrom)) * mhz).toFixed(1)} Hz wide`;
@@ -2611,7 +2628,7 @@ $("to-word").addEventListener("click", () => {
 /* ---------- controls ---------- */
 
 for (const id of ["jacobian", "strip"]) input(id).addEventListener("change", draw);
-for (const id of ["as", "amps", "exo", "flat", "stack", "log"]) $(id).addEventListener("change", update);
+for (const id of ["as", "amps", "exo", "flat", "stack", "log", "xlog"]) $(id).addEventListener("change", update);
 input("spacing").addEventListener("input", draw);
 for (const id of ["font", "line", "xlabel", "ylabel", "at"]) input(id).addEventListener("input", draw);
 input("font").addEventListener("change", structures.list);
@@ -2840,6 +2857,7 @@ const EXAMPLES: Record<string, () => Spectrum[]> = {
   cv: exampleCv,
   dsc: exampleDsc,
   tga: exampleTga,
+  sizes: exampleSizes,
   xrd: exampleXrd,
   edx: exampleXrays,
 };
@@ -2870,7 +2888,7 @@ function putExample(spectra: Spectrum[], pictures: boolean): void {
   update();
 }
 for (const b of $("examples").querySelectorAll<HTMLElement>("[data-of]")) b.addEventListener("click", () => void showExample(b, EXAMPLES[b.dataset.of!] ?? (() => []), b.dataset.of === "pictures"));
-$("example").addEventListener("click", () => void showExample($("example"), () => ["spectra", "decay", "infrared", "nmr", "nmr2d", "chrom", "cv", "dsc", "xrd", "edx"].flatMap((k) => EXAMPLES[k]()), true));
+$("example").addEventListener("click", () => void showExample($("example"), () => ["spectra", "decay", "infrared", "nmr", "nmr2d", "chrom", "cv", "dsc", "sizes", "xrd", "edx"].flatMap((k) => EXAMPLES[k]()), true));
 $("clear").addEventListener("click", () => {
   const before = snapshot();
   measure.reset();

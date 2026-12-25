@@ -430,8 +430,8 @@ export const VISCOSITY: Record<string, { a: number; b: number; mass: number }> =
 /** The usual solvent for proteins and particles in water: this much of its volume is H2O, and the rest D2O for the lock. */
 export const LIGHT = 0.9;
 
-/** The viscosity of H2O between \u22128 and 150 \u00b0C (J. Kestin, M. Sokolov, W. A. Wakeham, J. Phys. Chem. Ref. Data 1978, 7, 941). */
-function ofWater(temperature: number): number {
+/** The viscosity of H2O in Pa s, between \u22128 and 150 \u00b0C (J. Kestin, M. Sokolov, W. A. Wakeham, J. Phys. Chem. Ref. Data 1978, 7, 941). The temperature is in K. */
+export function ofWater(temperature: number): number {
   const [t, d] = [temperature - 273.15, 293.15 - temperature];
   return 1.002e-3 * 10 ** ((d / (t + 96)) * (1.2364 - 1.37e-3 * d + 5.7e-6 * d * d));
 }

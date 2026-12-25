@@ -2,6 +2,7 @@ import { usualRadiation } from "../core/powder";
 import { conditionOf } from "../core/series";
 import { plainNmr } from "../core/nmr";
 import { asElectric } from "../core/currents";
+import { particleCurve } from "./particles";
 import { cyclesIn, sweepsIn } from "../core/sweeps";
 import { tidy, type Kind, type Spectrum, type XUnit } from "../core/types";
 
@@ -158,6 +159,8 @@ export function falling(x: ArrayLike<number>): boolean {
 export const left = (of: number): string[] => (of > 100 ? [`This file has ${of} cycles. A hundred of them are here, from the first to the last at even distances.`] : []);
 
 function asOne(p: Pair): Spectrum {
+  const particles = particleCurve(p);
+  if (particles) return particles;
   const { x, y } = tidy(p.x, p.y);
   let said = unitOf(p.xHead);
   const title = p.xTitle?.trim() || p.xHead;

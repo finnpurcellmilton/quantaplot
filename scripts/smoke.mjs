@@ -186,7 +186,7 @@ async function layout() {
     const tab = (await page.locator('#tabs [aria-pressed="true"]').textContent()) ?? "";
     got.push(`${kind}: ${tab} ${await page.evaluate(() => held() + document.querySelectorAll("#pictures li").length)}${sources.every((s) => /(^E| e)xample$/.test(s)) ? "" : " not an example"}`);
   }
-  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|dsc: Thermal analysis 3|tga: Thermal analysis 2|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2", got.join("|"));
+  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|dsc: Thermal analysis 3|tga: Thermal analysis 2|sizes: Particle sizes 20|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2", got.join("|"));
   check("and the jump buttons are gone from the start page", (await page.click("#clear"), !(await page.locator("#jump").isVisible())));
   await page.close();
 }
@@ -3288,8 +3288,143 @@ async function heat() {
   check("it all fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }
 
+/** Sizes, correlograms and zeta potentials from light scattering. */
+async function scatter() {
+  let page = await open();
+  let tool = press(page);
+  const settled = (ms = 250) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const texts = () => page.locator("#figure svg text").evaluateAll((l) => l.map((t) => t.textContent.replace(/\u200b/g, "").trim()));
+  const answer = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+  const cells = (table) => page.locator(`${table} tbody tr`).evaluateAll((l) => l.map((r) => [...r.children].map((c) => c.textContent.trim())));
+  const tab = async (name) => {
+    await page.click(`#tabs button:text-is("${name}")`);
+    await settled();
+  };
+  /** Where a power of ten or another number stands on the horizontal axis. */
+  const spots = () => page.evaluate(() => {
+    const all = [...document.querySelectorAll("#figure svg text")].map((t) => ({ v: t.querySelector("tspan") ? String(10 ** Number(t.querySelector("tspan").textContent.replace("\u2212", "-"))) : t.textContent.trim(), b: t.getBoundingClientRect() })).filter((t) => /^1(0+)?$/.test(t.v));
+    const low = Math.max(...all.map((t) => t.b.top));
+    return all.filter((t) => Math.abs(t.b.top - low) < 3).map((t) => ({ v: Number(t.v), x: t.b.left + t.b.width / 2, y: t.b.top }));
+  });
+  const drag = async (a, b) => {
+    const [p, q] = (await spots()).sort((m, n) => m.v - n.v).slice(-2);
+    const at = (v) => p.x + ((q.x - p.x) * Math.log(v / p.v)) / Math.log(q.v / p.v);
+    await page.mouse.move(at(a), p.y - 60);
+    await page.mouse.down();
+    await page.mouse.move(at(b), p.y - 60, { steps: 5 });
+    await page.mouse.up();
+    await settled();
+  };
+
+  await showExample(page, '#examples [data-of="sizes"]');
+  await settled();
+  const on = await spots();
+  check("sizes have a logarithmic axis", (await texts()).includes("Diameter (nm)") && (await texts()).includes("Intensity (%)") && on.length === 5 && Math.abs(on[2].x - on[1].x - (on[3].x - on[2].x)) < 12, JSON.stringify(on));
+  await page.click("#xlog");
+  await settled();
+  check("which can be a plain one", (await texts()).includes("2000"), (await texts()).join("|"));
+  await tab("Correlograms");
+  check("only for the kind that is on the figure", (await page.isChecked("#xlog")) && (await spots()).length > 3, (await texts()).join("|"));
+  await tab("Particle sizes");
+  check("and comes back as it was left", !(await page.isChecked("#xlog")) && (await texts()).includes("2000"), (await texts()).join("|"));
+  await page.click("#xlog");
+  await settled();
+  await tool("Particle sizes");
+  await settled();
+  const repeats = await cells("#sizes-repeats");
+  check("repeats of a sample are put together", repeats.length === 2 && repeats[0][1] === "3" && /^88(\.\d)? \u00b1 \d/.test(repeats[0][2]), JSON.stringify(repeats));
+  check("with one label for all of them", (await texts()).filter((t) => /^\d+(\.\d+)?( \u00b1 \d+(\.\d+)?)? nm$/.test(t)).length === 2, (await texts()).join("|"));
+  await page.screenshot({ path: join(pictures, "sizes.png"), fullPage: true });
+  await drag(20, 300);
+  const [from, to] = await Promise.all(["#x0", "#x1"].map((q) => page.inputValue(q)));
+  check("dragging zooms to the sizes under the mouse", Math.abs(Number(from) / 20 - 1) < 0.05 && Math.abs(Number(to) / 300 - 1) < 0.05, `${from} ${to}`);
+  await page.fill("#x0", "");
+  await page.fill("#x1", "");
+  await page.press("#x1", "Tab");
+  await settled();
+
+  await tab("Correlograms");
+  await tool("Size from the decay");
+  await settled();
+  const fits = await cells("#cumulants-all");
+  check("the decay gives the size that the program gives", fits.length === 6 && fits.every((r) => Math.abs(Number(r[1]) / Number(r[3]) - 1) < 0.03), JSON.stringify(fits));
+  const size = async () => Number(/Hydrodynamic diameter ([\d.]+) nm/.exec(await answer())?.[1]);
+  const was = await size();
+  await page.getByLabel("Viscosity of the liquid in mPa").fill("1.78");
+  await page.getByLabel("Viscosity of the liquid in mPa").press("Tab");
+  await settled();
+  check("a liquid twice as thick means half the size", Math.abs(was / (await size()) - 2) < 0.02, `${was} ${await size()}`);
+  await page.getByLabel("Viscosity of the liquid in mPa").fill("");
+  await page.getByLabel("Viscosity of the liquid in mPa").press("Tab");
+  await page.selectOption('[aria-label="What dragging does"]', "end");
+  await drag(20, 100);
+  const end = Number(await page.getByLabel("The last delay that is fitted").inputValue());
+  check("dragging says where the fit ends", Math.abs(end / 100 - 1) < 0.06, String(end));
+
+  await tab("Zeta potential");
+  await tool("Zeta potential");
+  await settled();
+  check("zeta potentials are listed", (await cells("#zeta-all")).length === 8 && /Zeta potential [+]?\d\d\.\d mV/.test(await answer()), JSON.stringify(await cells("#zeta-all")));
+  await page.selectOption('[aria-label="Equation that turns the mobility into a zeta potential"]', "henry");
+  await settled();
+  check("Henry\u2019s equation asks for what it needs", (await answer()).includes("needs the diameter"), (await answer()).slice(0, 300));
+  await page.getByLabel("Diameter of the particles in nm").fill("20");
+  await page.getByLabel("Diameter of the particles in nm").press("Tab");
+  await page.getByLabel("Concentration of a salt").fill("1");
+  await page.getByLabel("Concentration of a salt").press("Tab");
+  await settled();
+  check("and then gives a value", (await answer()).includes("with Henry\u2019s equation") && (await answer()).includes("\u03baa"), (await answer()).slice(0, 900));
+  await tool("Series");
+  await settled(400);
+  check("zeta potentials against pH give the isoelectric point", /Isoelectric point pH 6\.[012]/.test(await answer()), (await answer()).slice(0, 400));
+  await page.screenshot({ path: join(pictures, "zeta.png"), fullPage: true });
+  if (!(await page.locator("#writeup").evaluate((d) => d.open))) await page.locator("#writeup summary").first().click();
+  await settled();
+  const words = await page.locator("#writeup").innerText();
+  check("the text says how it was measured", words.includes("Zeta potential of simulated particles in water against pH") && words.includes("Isoelectric points are the pH"), words.slice(0, 1500));
+  const before = [await page.locator("#figure svg").first().innerHTML(), await answer()];
+  const work = await download(page, "#work");
+  page = await open();
+  tool = press(page);
+  await page.setInputFiles("#file", { name: "sizes.quantaplot", mimeType: "", buffer: work });
+  await page.waitForFunction(() => held() === 20);
+  await settled(400);
+  check("saved work opens with all of it", (await page.locator("#figure svg").first().innerHTML()) === before[0] && (await answer()) === before[1], (await answer()).slice(0, 300));
+
+  // an export of the Zetasizer program with many samples
+  await page.click("#clear");
+  const classes = Array.from({ length: 70 }, (_, i) => 0.4 * (10000 / 0.4) ** (i / 69));
+  const head = ["Sample Name", "Z-Average (d.nm)", "PdI", ...classes.map((_, i) => `Sizes[${i + 1}] (d.nm)`), ...classes.map((_, i) => `Intensities[${i + 1}] (Percent)`)];
+  const line = (name, at) => [name, at, 0.1, ...classes.map((v) => v.toFixed(3)), ...classes.map((v) => (17 * Math.exp(-((Math.log(v / at) / 0.35) ** 2) / 2)).toFixed(3))];
+  await page.setInputFiles("#file", { name: "export.txt", mimeType: "", buffer: Buffer.from([head, ...["Gold", "Silica", "Latex", "Clay"].flatMap((n, k) => [1, 2, 3].map((r) => line(`${n} ${r}`, 50 * 2 ** k + r)))].map((r) => r.join("\t")).join("\n")) });
+  await page.waitForSelector("#choose[open]");
+  await settled();
+  const middle = await page.evaluate(() => Math.max(...[...document.querySelectorAll("#choose .preview polyline")].map((p) => {
+    const at = p.getAttribute("points").split(" ").map((q) => q.split(",").map(Number));
+    return at.reduce((a, b) => (b[1] < a[1] ? b : a))[0];
+  })));
+  check("the window that asks shows sizes on a logarithmic axis", middle > 300 && middle < 500, String(middle));
+  await page.click('#choose >> text="Mean size of each sample, as bars (1)"');
+  await page.locator('#choose .offers input[type="checkbox"]').nth(1).check();
+  await page.click('#choose button:has-text("Plot 1 series")');
+  await settled(500);
+  check("mean sizes can be bars, one for each sample", ["Gold", "Silica", "Latex", "Clay"].every((n, i, l) => l.length === 4) && (await texts()).includes("Silica") && !(await texts()).includes("Silica 1"), (await texts()).join("|"));
+
+  // two columns copied from the program, and a kind that the user chooses
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "copy.txt", mimeType: "", buffer: Buffer.from(["Size (d.nm)\tNumber (Percent)", ...classes.map((v) => `${v.toFixed(2)}\t${(20 * Math.exp(-((Math.log(v / 60) / 0.3) ** 2) / 2)).toFixed(3)}`)].join("\n")) });
+  await page.waitForFunction(() => held() === 1);
+  await settled();
+  await tool("Particle sizes");
+  await settled();
+  check("a distribution by number comes with a warning", (await texts()).includes("Number (%)") && (await answer()).includes("isn\u2019t measured"), (await answer()).slice(0, 400));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settled();
+  check("it all fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
+
 try {
-  const lanes = { layout, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, heat, drafts, correcting };
+  const lanes = { layout, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, heat, scatter, drafts, correcting };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

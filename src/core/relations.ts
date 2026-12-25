@@ -1,4 +1,5 @@
 import { atEnd, chance, fitCurve, type Curve, type CurveFit, type Fitted, type Sought } from "./curve";
+import { list } from "./labels";
 import { withError } from "./lifetime";
 import type { Points } from "./process";
 import { isMolar, SCALE, type Taken, type What } from "./series";
@@ -8,7 +9,7 @@ import { figure, type Report } from "./working";
 
 /* What a series of numbers follows: a straight line, quenching, a rate, binding, a pKa or an activation energy. */
 
-export type Relation = "none" | "line" | "quench" | "rate" | "bind" | "pka" | "arrhenius";
+export type Relation = "none" | "line" | "quench" | "rate" | "bind" | "pka" | "arrhenius" | "zero";
 
 export interface Reading {
   name: string;
@@ -147,7 +148,7 @@ export function relate(o: Asked): Answer | string {
   const readings = o.readings.filter((r) => Number.isFinite(r.x) && Number.isFinite(r.y)).sort((a, b) => a.x - b.x);
   const base: Answer = {
     points: readings, curveName: "", xLabel: axisTitle(o), yLabel: o.taken.label, high: o.taken.place ?? false, left: [], fitted: [], report: null, found: [], choices: [], heads: [],
-    caption: `${o.taken.peak ? o.taken.label.replace(/ \([^()]*\)$/, "") : `${o.taken.label.replace(/ \((a\.u\.|mdeg|nm|cm\^\{\u22121\})\)$/, "")} of [sample] in [solvent]`} against ${inWords(o)}`,
+    caption: `${o.taken.peak ? o.taken.label.replace(/ \([^()]*\)$/, "") : `${o.taken.label.replace(/ \((a\.u\.|mdeg|nm|mV|cm\^\{\u22121\})\)$/, "")} of [sample] in [solvent]`} against ${inWords(o)}`,
   };
   if (readings.length < 2) return "This needs at least two samples with a number each. Type them in the table.";
   if (o.relation === "none") return { ...base, caption: `${base.caption}.` };
@@ -160,6 +161,7 @@ export function relate(o: Asked): Answer | string {
   if (o.relation === "rate") return rate(asked, base);
   if (o.relation === "bind") return bind(asked, base);
   if (o.relation === "pka") return pka(asked, base);
+  if (o.relation === "zero") return crossing(asked, base);
   return arrhenius(asked, base);
 }
 
@@ -634,6 +636,56 @@ function arrhenius(o: Asked, base: Answer): Answer | string {
     report: out,
     found: [energy, cut],
     caption: `Arrhenius plot of [sample] in [solvent], from ${o.taken.words}. The line is a fit with an activation energy of ${figure(energy.value, 3)} kJ mol^{\u22121}.`,
+  };
+}
+
+/* ---------- where a value crosses zero ---------- */
+
+/** The place where values change their sign, such as the pH at which particles have no zeta potential. */
+function crossing(o: Asked, base: Answer): Answer | string {
+  const g = repeats(o.readings);
+  const iep = o.taken.zeta === true && o.what === "ph";
+  const s = symbolOf(o);
+  const [unit, w] = [o.unit && ` ${o.unit}`, o.taken.words];
+  const found: (Fitted & { from: (typeof g)[0]; to: (typeof g)[0] })[] = [];
+  for (let i = 1; i < g.length; i++) {
+    const [p, q] = [g[i - 1], g[i]];
+    // a value of zero is where the line before it ends, and counts once
+    if (!(p.y * q.y < 0 || (q.y === 0 && p.y !== 0) || (i === 1 && p.y === 0))) continue;
+    const rise = q.y - p.y;
+    const at = p.x - (p.y * (q.x - p.x)) / rise;
+    const errors = [p, q].map((v) => v.sd / Math.sqrt(v.n));
+    const error = ((q.x - p.x) / rise ** 2) * Math.hypot(q.y * errors[0], p.y * errors[1]);
+    found.push({ value: at, error, range: [at - 2 * error, at + 2 * error], from: p, to: q });
+  }
+  if (!found.length) return `${capital(w)} ${w.endsWith("s") ? "don\u2019t change their" : "doesn\u2019t change its"} sign, so there is no place where ${iep ? "it" : "they"} cross${iep ? "es" : ""} zero. Measure further ${iep && g.every((v) => v.y < 0) ? "down in pH" : iep ? "up in pH" : "out"}.`;
+  const out = empty();
+  const name = iep ? "Isoelectric point" : "Crosses zero at";
+  const said = (v: Fitted) => `${iep ? "pH " : ""}${v.error > 0 ? pm(v.value, v.error) : iep ? v.value.toFixed(1) : figure(v.value, 3)}${unit}`;
+  for (const v of found) out.results.push({ name, value: said(v), note: `between ${figure(v.from.x)} and ${figure(v.to.x)}${unit}` });
+  out.steps.push(iep ? "At the isoelectric point the zeta potential is zero, and particles don\u2019t move in an electric field." : `This is where a straight line between two neighbouring points crosses zero, where y is ${w}.`);
+  for (const v of found) {
+    const [p, q] = [v.from, v.to];
+    out.steps.push(`${capital(w)} ${p.n > 1 || q.n > 1 ? "is on average" : "is"} ${figure(p.y, 3)} at ${s} ${figure(p.x)}${unit} and ${figure(q.y, 3)} at ${s} ${figure(q.x)}${unit}. A straight line between them crosses zero at ${s} = ${figure(p.x)} + ${figure(q.x - p.x)} \u00d7 ${figure(Math.abs(p.y), 3)} / (${figure(Math.abs(p.y), 3)} + ${figure(Math.abs(q.y), 3)}) = ${figure(v.value, 3)}${unit}.`);
+  }
+  if (found.some((v) => v.error > 0)) out.steps.push("Its standard error comes from the scatter of the repeats on both sides.");
+  if (iep) out.steps.push("Ions other than H^{+} and OH^{\u2212} that stick to the surface move the isoelectric point. Only without them is it also the pH at which the surface has no charge.");
+  const wide = found.filter((v) => iep && v.to.x - v.from.x > 1.5);
+  if (wide.length) out.cautions.push(`The points on both sides are ${figure(wide[0].to.x - wide[0].from.x)} pH units apart, and the curve between them needn\u2019t be straight. Measure once or twice more in between.`);
+  if (found.length > 1) out.cautions.push(`${capital(w)} crosses zero ${found.length} times. ${iep ? "Particles near the isoelectric point clump, which makes values there scatter. Measure those again." : "Check the points in between."}`);
+  if (iep) out.sources.push(CITE.delgado);
+  out.written = {
+    result: `${iep ? "Isoelectric point" : `${capital(w)} crosses zero`} at ${list(found.map(said))} (n = ${o.readings.length}).`,
+    method: [{ text: `${iep ? "Isoelectric points are the pH at which the zeta potential is zero, from" : `The place where ${w} is zero was found from`} a straight line between the neighbouring points on both sides.`, ...(iep && { cites: [CITE.delgado] }) }],
+  };
+  return {
+    ...base,
+    high: true,
+    curve: { x: Float64Array.from(g, (v) => v.x), y: Float64Array.from(g, (v) => v.y) },
+    curveName: "Lines between the points",
+    report: out,
+    found: found.map(({ value, error, range }) => ({ value, error, range })),
+    caption: `${base.caption}. Lines join neighbouring points, and cross zero at ${list(found.map(said))}.`,
   };
 }
 

@@ -23,6 +23,8 @@ import type { Collection } from "./sets";
 import { cellOf, offersIn } from "./table";
 import { isRunText, readRunText } from "./runtext";
 import { isNox, readNox } from "./autolab";
+import { isDts, readSizerText, readZmes } from "./sizer";
+import { isSqlite } from "./sqlite";
 import { cannotRead, isThermalText, plainThermal, readThermalText } from "./thermal";
 import { isLvm, readLvm } from "./lvm";
 import { decode, looksLikeText, readText } from "./text";
@@ -72,7 +74,9 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
   if (isCompound(bytes)) {
     const streams = openCompound(bytes);
     if (streams.has("Workbook") || streams.has("Book") || streams.has("EncryptedPackage")) return few(readOldWorkbook(bytes, name));
+    if (isDts(streams)) return opened(await readWithOpenReadout(bytes, name, engine));
   }
+  if (isSqlite(bytes)) return opened(readZmes(bytes, name));
   if (isDm(bytes)) return { pictures: [readDm(bytes, name)] };
   if (isTiff(bytes)) return { pictures: [await readTiff(bytes, name)] };
   if (isMrc(bytes)) return { pictures: [readMrc(bytes, name)] };
@@ -102,6 +106,8 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
       if (pieces) return { pieces };
       throw new ReadError("Only pictures of equations and structures can be opened again. For a figure, open the saved work it came from (.quantaplot).");
     }
+    const sizes = readSizerText(decode(bytes), name);
+    if (sizes) return opened(sizes);
     if (isRunText(decode(bytes))) return few(asSet(readRunText(decode(bytes), name)));
     if (isThermalText(decode(bytes))) return opened(readThermalText(decode(bytes), name));
     if (isPerkinDown(decode(bytes))) return { traces: readPerkinDown(bytes, name) };

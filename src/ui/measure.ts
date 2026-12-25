@@ -7,6 +7,7 @@ import type { Points } from "../core/process";
 import { canTauc, fitEdge, tauc, type Transition } from "../core/tauc";
 import type { Kind, XUnit } from "../core/types";
 import { convertX, COPPER, family, isAngle, isHeat, isInfrared, isPhoton } from "../core/units";
+import { isSizing } from "../core/sizing";
 import { isThermal } from "../core/thermal";
 import { mainFeature, measureOn, peakReport, peakRows, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, yieldReport, type Report, type Row, type Written, type YieldInput } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
@@ -27,6 +28,7 @@ import { nmrTools } from "./nmr";
 import { reportBlock } from "./report";
 import { redoxTools } from "./redox";
 import { runsTool } from "./runs";
+import { scatterTools } from "./scatter";
 import { deviceTool } from "./device";
 import { seriesTool } from "./series";
 import { sphereTool } from "./sphere";
@@ -36,7 +38,7 @@ import { taken, type Host, type Parts, type Remember, type ToolPanel, type View 
 import type { Trace } from "../core/trace";
 import { namesApart } from "../core/planetext";
 
-export type Tool = "peaks" | "runs" | "redox" | "rates" | "device" | "heat" | "weight" | "bands" | "stokes" | "gap" | "dots" | "yield" | "sphere" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
+export type Tool = "peaks" | "runs" | "redox" | "rates" | "device" | "heat" | "weight" | "sizes" | "cumulants" | "zeta" | "bands" | "stokes" | "gap" | "dots" | "yield" | "sphere" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
 
 const TOOLS: [Tool, string][] = [
   ["peaks", "Peaks"],
@@ -46,6 +48,9 @@ const TOOLS: [Tool, string][] = [
   ["device", "Solar cell"],
   ["heat", "Transitions"],
   ["weight", "Mass losses"],
+  ["sizes", "Particle sizes"],
+  ["cumulants", "Size from the decay"],
+  ["zeta", "Zeta potential"],
   ["bands", "Fit bands"],
   ["stokes", "Stokes shift"],
   ["gap", "Band gap"],
@@ -83,11 +88,14 @@ const CHARGES: ReadonlySet<Tool> = new Set(["redox", "rates", "device"]);
 /** Those for thermal analysis. */
 const THERMAL: ReadonlySet<Tool> = new Set(["heat", "weight"]);
 
+/** Those for particles in a liquid, each for one kind of curve. */
+const PARTICLES: Partial<Record<Tool, Kind>> = { sizes: "psd", cumulants: "acf", zeta: "zeta" };
+
 /** Tools that only write on the figure. Their text goes into the methods when it is asked for. */
-const ASIDE: ReadonlySet<Tool> = new Set([...POWDER, ...SHIFTS, ...MAPS, ...THERMAL, "dots", "runs", "redox", "device", "elements"].filter((t) => t !== "pattern") as Tool[]);
+const ASIDE: ReadonlySet<Tool> = new Set([...POWDER, ...SHIFTS, ...MAPS, ...THERMAL, "sizes", "zeta", "dots", "runs", "redox", "device", "elements"].filter((t) => t !== "pattern") as Tool[]);
 
 /** The tools that are kept in files of their own. */
-type Own = "sphere" | "redox" | "rates" | "device" | "heat" | "weight" | "runs" | "bands" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
+type Own = "sphere" | "redox" | "rates" | "device" | "heat" | "weight" | "sizes" | "cumulants" | "zeta" | "runs" | "bands" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
 
 interface Dilution {
   emission?: number;
@@ -185,7 +193,8 @@ export function createMeasure(root: HTMLElement, host: Host) {
     const eluted = list.some((t) => t.kind === "chrom");
     const heated = list.some((t) => isThermal(t.kind));
     // both ways to a quantum yield are behind one button
-    const usable = TOOLS.filter(([t]) => t !== "sphere" && (maps || MAPS.has(t) ? t === maps : SHIFTS.has(t) || shifts ? SHIFTS.has(t) && shifts && (t !== "amount" || list.some((q) => q.nmr && countable(q.nmr.nucleus))) : CHARGES.has(t) || charged ? (t === "device" ? list.some((q) => q.kind === "iv") : CHARGES.has(t) && list.some((q) => q.kind === "cv")) : THERMAL.has(t) || heated ? list.some((q) => isHeat(q.xUnit) && ((t === "heat" && q.kind === "dsc") || (t === "weight" && q.kind === "tga"))) : POWDER.has(t) || powder ? POWDER.has(t) && powder : t === "runs" || eluted ? eluted && (t === "runs" || t === "series") : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" || t === "series" || t === "map" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
+    const particles = list.some((t) => isSizing(t.kind));
+    const usable = TOOLS.filter(([t]) => t !== "sphere" && (PARTICLES[t] || particles ? particles && (t === "series" || list.some((q) => q.kind === PARTICLES[t])) : maps || MAPS.has(t) ? t === maps : SHIFTS.has(t) || shifts ? SHIFTS.has(t) && shifts && (t !== "amount" || list.some((q) => q.nmr && countable(q.nmr.nucleus))) : CHARGES.has(t) || charged ? (t === "device" ? list.some((q) => q.kind === "iv") : CHARGES.has(t) && list.some((q) => q.kind === "cv")) : THERMAL.has(t) || heated ? list.some((q) => isHeat(q.xUnit) && ((t === "heat" && q.kind === "dsc") || (t === "weight" && q.kind === "tga"))) : POWDER.has(t) || powder ? POWDER.has(t) && powder : t === "runs" || eluted ? eluted && (t === "runs" || t === "series") : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" || t === "series" || t === "map" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
     segments(buttons, usable, tool === "sphere" ? "yield" : tool, (t) => open(t === "yield" ? (tool === "sphere" ? tool : yields) : t));
     form.replaceChildren();
     if (tool === "peaks") peaksForm();
@@ -374,6 +383,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
   function labels(plotted: { trace: Trace; as: Kind; points: Points & { shift?: number } }[], unit: XUnit, scaleEmission: boolean, wavelength = COPPER): FigureLabel[] {
     if (unit === "min") return runs.labels(plotted);
     if (unit === "V") return redox.peaks.labels(plotted);
+    if (unit === "size" || unit === "mV") return scatter.labels(plotted);
     if (plotted.some((q) => isThermal(q.trace.kind)) && isHeat(unit)) return [...heat.labels(plotted), ...weight.labels(plotted)];
     if (unit === "keV") return elements.labels(plotted);
     if (isAngle(unit)) return powder.labels(plotted, unit, wavelength);
@@ -644,11 +654,12 @@ export function createMeasure(root: HTMLElement, host: Host) {
   const redox = redoxTools(parts);
   const heat = heatTool(parts);
   const weight = weightTool(parts);
+  const scatter = scatterTools(parts);
   const powder = diffractionTools(parts);
   const shifts = nmrTools(parts);
   const cross = crossTool(parts);
   const diffusion = diffusionTool(parts);
-  const own: Record<Own, ToolPanel> = { sphere: sphereTool(parts, way), cross, diffusion, runs, redox: redox.peaks, rates: redox.rates, device: deviceTool(parts), heat, weight, bands: bandTool(parts), dots: dotsTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern, signals: shifts.signals, lines: shifts.lines, amount: shifts.amount, series: seriesTool(parts, runs), transfer: transferTool(parts), map };
+  const own: Record<Own, ToolPanel> = { sphere: sphereTool(parts, way), cross, diffusion, runs, redox: redox.peaks, rates: redox.rates, device: deviceTool(parts), heat, weight, sizes: scatter.sizes, cumulants: scatter.cumulants, zeta: scatter.zeta, bands: bandTool(parts), dots: dotsTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern, signals: shifts.signals, lines: shifts.lines, amount: shifts.amount, series: seriesTool(parts, runs), transfer: transferTool(parts), map };
   const isOwn = (t: Tool | null): t is Own => t !== null && t in own;
   const other = () => (isOwn(tool) ? own[tool] : null);
 
@@ -729,8 +740,8 @@ export function createMeasure(root: HTMLElement, host: Host) {
     spans: (plotted: { trace: Trace; points: Points }[]): Span[] => shifts.spans(plotted),
     /** The lines behind what was measured on chromatograms, voltammograms and curves of thermal analysis. */
     unders: (plotted: { trace: Trace; points: Points & { shift?: number } }[]): Under[] => (plotted.some((q) => isHeat(q.trace.xUnit)) ? [...heat.unders(plotted), ...weight.unders(plotted)] : (plotted[0]?.trace.xUnit === "V" ? redox.peaks : runs).unders(plotted)),
-    /** What is written on curves of thermal analysis, "temperatures in \u00b0C". */
-    labelling: (plotted: Trace[]): string => [heat.says(plotted), weight.says(plotted)].filter(Boolean).join(", and "),
+    /** What is written on curves of thermal analysis or on those of particles, "temperatures in \u00b0C". */
+    labelling: (plotted: Trace[]): string => [heat.says(plotted), weight.says(plotted), scatter.says(plotted)].filter(Boolean).join(", and "),
     nmrMarked: () => shifts.marked(),
     /** Names of cross peaks, and lines at coefficients of diffusion. */
     spots: (): PlaneSpot[] => cross.spots(),

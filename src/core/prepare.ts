@@ -4,6 +4,7 @@ import { FERROCENE, NERNST } from "./currents";
 import { list } from "./labels";
 import { valueAt, type Points } from "./process";
 import { CITE } from "./sources";
+import { isSizing } from "./sizing";
 import { curveName } from "./sweeps";
 import { isPercent } from "./tauc";
 import { massOf } from "./thermal";
@@ -125,7 +126,7 @@ export const WINDOWS = [5, 7, 9, 11, 15, 21, 31, 41, 51];
 
 const isLight = (t: Pick<Preparable, "kind">) => t.kind === "transmittance" || t.kind === "reflectance";
 /** Counts of single photons have to stay as they are, or their statistics no longer hold. */
-export const canPrepare = (t: Pick<Preparable, "kind" | "xUnit">): boolean => !isTime(t.xUnit) && t.kind !== "ht" && t.kind !== "nmr" && t.kind !== "temp";
+export const canPrepare = (t: Pick<Preparable, "kind" | "xUnit">): boolean => !isTime(t.xUnit) && t.kind !== "ht" && t.kind !== "nmr" && t.kind !== "temp" && !isSizing(t.kind);
 /** Zero light is zero already, and a ratio isn't diluted. A mass in % has a beginning of its own. */
 export const canShift = (t: Pick<Preparable, "kind">): boolean => !isLight(t) && !isWeight(t);
 const isWeight = (t: Pick<Preparable, "kind">) => t.kind === "tga" || t.kind === "dtg";

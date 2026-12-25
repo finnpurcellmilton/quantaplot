@@ -4,6 +4,7 @@ import { fromPerkin } from "./perkin";
 import { isPotentiostat, readPotentiostat } from "./potentiostat";
 import { hasRuns, readRuns } from "./chromatography";
 import type { Collection } from "./sets";
+import { readDts } from "./sizer";
 import { isThermalFile, readThermal } from "./thermal";
 
 /* The parts of OpenReadout's JSON that are used here. */
@@ -137,6 +138,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
     const info = await file.info();
     if (hasRuns(info)) return await readRuns(file, info, source);
     if (isPotentiostat(info)) return await readPotentiostat(file, info, source, recorded(info));
+    if (info.format.id === "malvern-zetasizer-dts") return await readDts(bytes, file, info, source);
     if (isThermalFile(info)) return await readThermal(file, info, source, bytes);
     const base = source.replace(/\.[^.]+$/, "");
     const how = recorded(info);

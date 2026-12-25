@@ -26,6 +26,9 @@ export function family(u: XUnit): string {
   return isPhoton(u) ? "photon" : isTime(u) ? "ns" : isAngle(u) ? "xrd" : isHeat(u) ? "heat" : u;
 }
 
+/** Sizes and delays run over many powers of ten, so their axis is logarithmic until the user says otherwise. */
+export const isWide = (u: XUnit): boolean => u === "size" || u === "lag";
+
 /** Kα₁ of copper in ångström, which most laboratories use. */
 export const COPPER = 1.540593;
 
@@ -97,6 +100,9 @@ export const X_LABEL: Record<XUnit, string> = {
   C: "Temperature (\u00b0C)",
   K: "Temperature (K)",
   mins: "Time (min)",
+  size: "Diameter (nm)",
+  lag: "Delay time (\u03bcs)",
+  mV: "Zeta potential (mV)",
   name: "",
   other: "x",
 };

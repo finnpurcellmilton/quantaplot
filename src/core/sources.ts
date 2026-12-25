@@ -64,5 +64,11 @@ export const CITE = {
   iso4: { text: "ISO 11358-1, Plastics \u2013 Thermogravimetry (TG) of polymers \u2013 Part 1: General principles, 2022", url: "https://www.iso.org/standard/79999.html" },
   fischer: { text: "E. W. Fischer, H. J. Sterzel and G. Wegner, Kolloid Z. Z. Polym., 1973, 251, 980\u2013990", url: "https://doi.org/10.1007/BF01498927" },
   blaine: { text: "R. L. Blaine, Polymer heats of fusion, TA Instruments, TN048", url: "https://www.tainstruments.com/pdf/literature/TN048.pdf" },
+  iso22412: { text: "ISO 22412, Particle size analysis \u2013 Dynamic light scattering (DLS), 2025", url: "https://www.iso.org/standard/85505.html" },
+  koppel: { text: "D. E. Koppel, J. Chem. Phys., 1972, 57, 4814\u20134820", url: "https://doi.org/10.1063/1.1678153" },
+  bhattacharjee: { text: "S. Bhattacharjee, J. Controlled Release, 2016, 235, 337\u2013351", url: "https://doi.org/10.1016/j.jconrel.2016.06.017" },
+  delgado: { text: "A. V. Delgado, F. Gonz\u00e1lez-Caballero, R. J. Hunter, L. K. Koopal and J. Lyklema, J. Colloid Interface Sci., 2007, 309, 194\u2013224", url: "https://doi.org/10.1016/j.jcis.2006.12.075" },
+  ohshima: { text: "H. Ohshima, J. Colloid Interface Sci., 1994, 168, 269\u2013271", url: "https://doi.org/10.1006/jcis.1994.1419" },
+  malmberg: { text: "C. G. Malmberg and A. A. Maryott, J. Res. Natl. Bur. Stand., 1956, 56, 1\u20138", url: "https://doi.org/10.6028/jres.056.001" },
   ettre: { text: "L. S. Ettre, Pure Appl. Chem., 1993, 65, 819\u2013872", url: "https://doi.org/10.1351/pac199365040819" },
 } satisfies Record<string, Source>;

@@ -35,7 +35,7 @@ async function open(context) {
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("request", (r) => /^https?:/.test(r.url()) && !r.url().startsWith(`http://localhost:${port}/`) && outside.push(r.url()));
   // how many traces there are: a line for each of this tab, and one for all of every other tab with their number
-  await page.addInitScript(() => (window.held = () => [...document.querySelectorAll("#list li, #others li")].reduce((n, l) => n + (l.matches(".group") ? parseInt(l.querySelector(".small").textContent) : 1), 0)));
+  await page.addInitScript(() => (window.held = () => [...document.querySelectorAll("#list li:not(#region), #others li")].reduce((n, l) => n + (l.matches(".group") ? parseInt(l.querySelector(".small").textContent) : 1), 0)));
   await page.goto(`http://localhost:${port}/`);
   return page;
 }
@@ -219,7 +219,7 @@ async function layout() {
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
   const heard = () => page.locator("#say").textContent();
   check("what the arrow keys read is told to a screen reader", await until(async () => /nm.*Absorption \(simulated\) [\d.]+/.test(await heard())), await heard());
-  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|eis: Impedance 3|dsc: Thermal analysis 3|tga: Thermal analysis 2|sizes: Particle sizes 20|gas: Gas adsorption 5|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2|afm: Micrographs 2", got.join("|"));
+  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|eis: Impedance 3|dsc: Thermal analysis 3|tga: Thermal analysis 2|sizes: Particle sizes 20|gas: Gas adsorption 5|xrd: XRD 2|xps: XPS 8|edx: EDX 1|pictures: Micrographs 2|afm: Micrographs 2", got.join("|"));
   check("and the jump buttons are gone from the start page", (await page.click("#clear"), !(await page.locator("#jump").isVisible())));
   await page.close();
 }

@@ -113,7 +113,7 @@ function regionOf(sample: (typeof MADE)[number], region: string, [from, to, step
   const seen = x.slice(at);
   return {
     name: `${sample.sample}, ${region === "Survey" ? "survey" : region}`,
-    source: "Simulated",
+    source: "Example",
     x: seen,
     y,
     kind: "xps",

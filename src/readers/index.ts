@@ -25,6 +25,7 @@ import { isRunText, readRunText } from "./runtext";
 import { isNox, readNox } from "./autolab";
 import { isDts, readSizerText, readZmes } from "./sizer";
 import { isSqlite } from "./sqlite";
+import { isQps, isSmp, readQps, readSmp, readSorptionText } from "./isotherm";
 import { cannotRead, isThermalText, plainThermal, readThermalText } from "./thermal";
 import { isLvm, readLvm } from "./lvm";
 import { decode, looksLikeText, readText } from "./text";
@@ -77,6 +78,8 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     if (isDts(streams)) return opened(await readWithOpenReadout(bytes, name, engine));
   }
   if (isSqlite(bytes)) return opened(readZmes(bytes, name));
+  if (isSmp(bytes)) return { traces: readSmp(bytes, name) };
+  if (isQps(bytes)) return { traces: readQps(bytes, name) };
   if (isDm(bytes)) return { pictures: [readDm(bytes, name)] };
   if (isTiff(bytes)) return { pictures: [await readTiff(bytes, name)] };
   if (isMrc(bytes)) return { pictures: [readMrc(bytes, name)] };
@@ -108,6 +111,8 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     }
     const sizes = readSizerText(decode(bytes), name);
     if (sizes) return opened(sizes);
+    const taken = readSorptionText(decode(bytes), name);
+    if (taken) return opened(taken);
     if (isRunText(decode(bytes))) return few(asSet(readRunText(decode(bytes), name)));
     if (isThermalText(decode(bytes))) return opened(readThermalText(decode(bytes), name));
     if (isPerkinDown(decode(bytes))) return { traces: readPerkinDown(bytes, name) };

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.26.0 (25 December 2026)
+
+**Gas adsorption.** Isotherms open straight from the sample files of Micromeritics (`.smp`) and Quantachrome (`.qps`), from reports and tables of these, BELSORP, 3P, Anton Paar and Hiden, and from the open formats AIF and JSON (NIST, pyGAPS).
+
+- **"Surface area (BET)" chooses the range of the fit by the rules of Rouquerol** and shows the working. Drag across the plot to choose your own. The volume of all pores comes with it.
+- **"Micropores (t-plot)" gives the volume of the narrow pores** and the area outside of them.
+- **"Pore sizes (BJH)" draws the distribution** from either branch.
+- **"Uptake" reads off how much is taken up** at a pressure, in mmol/g, cm³/g and mg/g.
+- Adsorption has filled symbols and desorption hollow ones, and amounts can be in cm³(STP)/g, mmol/g or mg/g.
+- "Series" can plot surface areas and pore volumes against anything, such as the temperature a sample was heated to.
+- The caption and the methods text describe all of this.
+- The start page has a new example: a silica with pores of 8 nm, a carbon with narrow pores, and grains without any.
+
 ## 0.25.0 (25 December 2026)
 
 **Particle sizes and zeta potentials.** Files of the Malvern Zetasizer (`.dts` and `.zmes`) open as they are, and so do its exports and the workbooks of the Anton Paar Litesizer.

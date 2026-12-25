@@ -1,8 +1,8 @@
 # Quantaplot
 
-Plot absorption, emission, infrared (FTIR), CD, NMR, HPLC and GC, voltammograms, DSC and TGA, particle sizes and zeta potentials, X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Turn an NMR signal into a spectrum and its list of peaks for a paper, see which signals belong together in COSY, HSQC and HMBC spectra, and measure diffusion (DOSY). Measure the peaks of chromatograms and voltammograms, the transitions of a polymer and the mass that a compound loses as it is heated. Work out particle sizes and zeta potentials from light scattering. Follow a series of samples to a calibration line, a rate or a binding constant, compare samples in a bar chart, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
+Plot absorption, emission, infrared (FTIR), CD, NMR, HPLC and GC, voltammograms, DSC and TGA, particle sizes and zeta potentials, gas adsorption (BET), X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Turn an NMR signal into a spectrum and its list of peaks for a paper, see which signals belong together in COSY, HSQC and HMBC spectra, and measure diffusion (DOSY). Measure the peaks of chromatograms and voltammograms, the transitions of a polymer and the mass that a compound loses as it is heated. Work out particle sizes and zeta potentials from light scattering, and surface areas and pore sizes from gas adsorption. Follow a series of samples to a calibration line, a rate or a binding constant, compare samples in a bar chart, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
 
-**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of fifteen kinds to try.
+**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of sixteen kinds to try.
 
 ![Quantaplot showing the absorption and emission of a simulated quantum dot, with the peak position, its width and the working below](docs/screenshot.png)
 
@@ -186,6 +186,18 @@ Open files of a Zetasizer as they are (`.dts` and `.zmes`), its exports, or the 
 - **Isoelectric point.** Plot the zeta potential against pH, and get the pH at which it is zero.
 - **A logarithmic axis** for sizes and delay times, or a plain one if you prefer.
 
+## Gas adsorption
+
+![A figure of two panels from simulated data: isotherms of nitrogen on three solids, with filled symbols for adsorption and hollow ones for desorption, and the pore sizes of two of them, with a peak at 8 nm for the silica with pores](docs/adsorption.png)
+
+Open sample files of Micromeritics (`.smp`) and Quantachrome (`.qps`) as they are, the reports and tables of these and other makers, or the open formats AIF and JSON.
+
+- **Surface area (BET).** Quantaplot chooses the range of the fit by the rules of Rouquerol, and shows for each rule whether it holds. Drag across the plot to choose your own range. It warns you when the BET equation doesn't suit the sample, such as a zeolite, or when there was too little sample in the tube.
+- **Micropores (t-plot).** The volume of pores narrower than 2 nm, and the area outside of them, with one of four equations for the thickness of the layer.
+- **Pore sizes (BJH).** From the adsorption or the desorption branch, as dV/dlog D, dV/dD or the sum. The peak near 3.8 nm that isn't from pores gets a warning.
+- **Uptake.** How much is taken up at a pressure, in mmol/g, cm³/g and mg/g, for carbon dioxide, hydrogen and other gases.
+- **Both ways of an isotherm** are one curve, with filled symbols for adsorption and hollow ones for desorption. Amounts can be in cm³(STP)/g, mmol/g or mg/g.
+
 ## What it measures
 
 Every answer comes with its working, written out line by line with your numbers, so you can check it with a calculator or copy it into a lab book.
@@ -300,6 +312,13 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | The same, simulated | 1,000 correlograms with noise, of particles of 10 to 1,000 nm | Sizes are typically within 0.2% where the polydispersity index is below 0.1, 0.6% up to 0.2, and 2% up to 0.43. The index comes out too low for broad samples, by 0.03 at 0.15 and 0.11 at 0.3, as is known of this method |
 | Peaks of size distributions | The export of the Zetasizer program, for 151 measurements | Mean sizes agree within 0.03%, and shares within 0.1 percentage points |
 | Zeta potentials | The values in the same files, for 310 measurements | The means of the curves are the same. Worked out from the mobility, they agree within 0.3% |
+| Surface areas (BET) | The areas in five reports of a Micromeritics program, fitted over the same range | The same within 0.0001 m²/g, and C within 0.002%. The micropore volumes of the t-plots agree within 0.0005% |
+| Surface areas, chosen range | Nitrogen on four reference materials of BAM (P109, P114, P115 and P116), whose certified areas are 1396, 24.5, 147 and 325 m²/g | 1375, 24.7, 150 and 335 m²/g, which is 1 to 3% away. All but the third are within the uncertainty of the certificate |
+| Surface areas and t-plots | [pyGAPS](https://github.com/pauliacomi/pyGAPS), a Python package, over the same ranges of the same four | The same to all digits |
+| Pore sizes (BJH) | pyGAPS, for the same four | Volumes agree within 2%, and the peaks within 0.2 nm for pores up to 5 nm |
+| The same, against reports | Ten distributions in the same five reports, all of active carbons | Volumes agree within 0.01% in six. In the other four, the report shifts all diameters by the same 0.1 to 0.5 nm, and I couldn't find out why. That moves pores across the limit of 1.7 nm, and the volumes then differ by 5 to 80%. Don't use this method for solids whose pores are nearly all that narrow |
+| Pore sizes, simulated | 1,000 isotherms with noise, of cylinders 3 to 30 nm wide | The peak is typically 3% from the true width (95% within 12%), which is about the distance between two readings |
+| Micropore volumes, simulated | 1,000 isotherms with noise, 0.05 to 0.45 cm³/g | Typically 1.7% out (95% within 2.3%) |
 | Diffraction peaks | 65 simulated patterns of 12 nm crystals, made with pymatgen, with noise | 195 of the 197 peaks that stand alone were found, half of them within 0.002° of the truth, and two that weren't there. Sizes are typically 1.4% out |
 | Which crystal it is | 260 such patterns, with crystals of 4, 12, 30 and 50 nm, the 30 nm ones all lying partly in one direction | The right crystal is in the first three in all 260, and first in 225. Where another comes first, their patterns are nearly the same |
 | Fits of the whole pattern | The same patterns | Sizes are typically 1% out at 4 and 12 nm and 3% at 50 nm, and the worst is 25% out. Cells are typically 0.1% out at 4 nm and 0.02% at 12 nm |
@@ -359,6 +378,10 @@ Which spread is the right one is harder to say, because the three give similar c
 | Zetasizer Pro and Ultra `.zmes` | Quantaplot | 2 real files open, both with sizes. **If you have one with zeta potentials, please check it, and tell me how it went** |
 | Exports of the Zetasizer program as text, CSV or `.xlsx`, and distributions copied from it | Quantaplot | 19 real exports open, 4 of them with the curves, and 8 copied distributions |
 | Anton Paar Litesizer workbooks (Kalliope) | Quantaplot | 39 real ones open, with sizes, correlograms and zeta potentials |
+| Micromeritics sample files `.smp` | Quantaplot | 10 real files open, of an ASAP 2020 and a TriStar II Plus. For 9 of them there is a report. 8 agree to 6 digits or more. The other was saved before the free space of the tube was typed in, and you are told so |
+| Quantachrome `.qps`, of a NOVA, an Autosorb or a Quadrasorb | Quantaplot | 24 real files open. 5 of them were exported too, and agree within 0.0004% |
+| Adsorption information files `.aif`, and isotherms as `.json` from the [database of NIST](https://adsorption.nist.gov/) and from pyGAPS | Quantaplot | 14 real files of the first kind open, one of the second, and 30 of the third |
+| Reports and tables of gas adsorption as workbooks, CSV or text, from Micromeritics, Quantachrome, BELSORP, 3P, Anton Paar Kaomi and Hiden | Quantaplot | 32 real ones open. 7 were also read with [another program](https://github.com/AIF-development-team/adsorption-file-parser), and give the same numbers |
 | CSV and text with columns of numbers, or cells pasted from a spreadsheet. A curve that runs back, such as a voltammogram, a hysteresis loop or an isotherm, keeps both its ways | Quantaplot | Automated tests |
 | Tables with names down the first column, for bar charts, from the same files | Quantaplot | Automated tests |
 | 3D scans of excitation and emission as text or CSV, from HORIBA (Aqualog, FluoroMax), Hitachi F-7000, Agilent Cary Eclipse and Shimadzu, or any table with the wavelengths across the top | Quantaplot | One real file of each opens, from the examples of the [eemR package](https://github.com/PMassicotte/eemR). Shimadzu's doesn't hold the excitation wavelengths, so you type the first and the step |
@@ -393,6 +416,11 @@ If a file doesn't open or looks wrong, please [open an issue](https://github.com
 In some JASCO files where the software worked out the g-value, it divided CD by the detector (HT) voltage instead of by absorbance. The result is hundreds of times too small. Quantaplot checks for this and tells you. The g-factor tool works it out again from the absorbance.
 
 ## Good to know
+
+- A BET area depends on the range of the fit. Give the range and the value of C with it. For solids with pores narrower than 2 nm, call it an apparent surface area.
+- Dry the sample well before gas adsorption, weigh it after that, and have at least some square metres in the tube. Quantaplot can't see from the readings that a sample was wet or its mass wrong.
+- BJH gives pores below about 10 nm as 20 to 30% too narrow. The methods from density functional theory (DFT) do better, and Quantaplot doesn't have them.
+- The program of a Micromeritics instrument lets you correct the free space of the tube after a run. A `.smp` file has what was saved last, so check its result against the report once.
 
 - Light scattering counts big particles far more than small ones, and sees the ligands and the liquid that move with a particle. Expect larger sizes than from an electron microscope.
 - For light scattering, compare Z-averages only between samples with one narrow peak. If the polydispersity index is above about 0.5, take the size as a rough guide.
@@ -492,7 +520,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 
 ## What's next
 
-Surface areas from gas adsorption (BET) come next, and then pictures from atomic force microscopes. Tools for impedance could follow, and so could series of NMR spectra, for T1 and T2 or for following a reaction. That depends on what people need, so please [ask](https://github.com/finnpurcellmilton/quantaplot/issues).
+Pictures from atomic force microscopes come next. Tools for impedance could follow, and so could series of NMR spectra, for T1 and T2 or for following a reaction. That depends on what people need, so please [ask](https://github.com/finnpurcellmilton/quantaplot/issues).
 
 ## For developers
 

@@ -29,6 +29,7 @@ export const KIND_NAME: Record<Kind, string> = {
   psd: "Particle sizes (DLS)",
   acf: "Correlogram (DLS)",
   zeta: "Zeta potential",
+  iso: "Gas adsorption",
   other: "Other",
 };
 
@@ -56,6 +57,7 @@ const Y_LABEL: Record<Kind, [plain: string, normalised: string]> = {
   psd: ["Share (%)", "Normalised share"],
   acf: ["g_{2} \u2212 1", "Normalised g_{2} \u2212 1"],
   zeta: ["Intensity (a.u.)", "Normalised intensity"],
+  iso: ["Quantity adsorbed", "Normalised quantity adsorbed"],
   other: ["Intensity (a.u.)", "Normalised intensity"],
 };
 
@@ -65,6 +67,13 @@ export const againstPotential = (xTitle: string | undefined): boolean => /\bpote
 /** What a detector gives: absorbance in mAU, a current in pA or counts of ions. */
 const detected = (yUnit: string): string => (yUnit ? `${/AU$/.test(yUnit) ? "Absorbance" : yUnit === "counts" ? "Intensity" : "Signal"} (${yUnit})` : "Signal");
 
+/** Amounts of a gas that a solid takes up, for each gram of it. */
+const AMOUNT: Record<string, string> = { "cm3/g": "cm^{3}(STP) g^{\u22121}", "mmol/g": "mmol g^{\u22121}", "mg/g": "mg g^{\u22121}", cm3: "cm^{3}(STP)" };
+export const amountLabel = (units: string[]): string => {
+  const one = units.length > 0 && units.every((u) => u === units[0]) ? AMOUNT[units[0]] : undefined;
+  return `Quantity adsorbed${one ? ` (${one})` : units.length > 1 ? " (mixed units)" : ""}`;
+};
+
 /** Shares of a size distribution are counted by the light that particles scatter, by their volume or by their number. */
 function shares(units: string[], mode: Normalise): string {
   const one = units.length > 0 && units.every((u) => u === units[0]) && isWeight(units[0]) ? units[0] : "share";
@@ -72,7 +81,7 @@ function shares(units: string[], mode: Normalise): string {
 }
 
 /** What the values of a kind are, "Absorbance". Kinds that share it can share an axis, and so can detectors with one unit. */
-export const measures = (kind: Kind, yUnit = ""): string => (kind === "chrom" ? detected(yUnit) : isCurrent(kind) ? (yUnit === "A/cm2" ? "Current density" : yUnit === "A" ? "Current" : "Current without a unit") : kind === "dsc" ? `Heat flow in ${yUnit || "no unit"}` : kind === "zeta" ? `Zeta potentials in ${yUnit || "no unit"}` : Y_LABEL[kind][0]);
+export const measures = (kind: Kind, yUnit = ""): string => (kind === "chrom" ? detected(yUnit) : isCurrent(kind) ? (yUnit === "A/cm2" ? "Current density" : yUnit === "A" ? "Current" : "Current without a unit") : kind === "dsc" ? `Heat flow in ${yUnit || "no unit"}` : kind === "zeta" ? `Zeta potentials in ${yUnit || "no unit"}` : kind === "iso" && yUnit === "cm3" ? "Gas taken up by the whole sample" : Y_LABEL[kind][0]);
 
 const isCurrent = (kind: Kind): boolean => kind === "cv" || kind === "iv";
 /** The unit of a trace, which becomes another one when a current is divided by the area of its electrode, or a heat flow by the mass of the sample. */
@@ -97,6 +106,7 @@ export function yLabel(kinds: Kind[], mode: Normalise, percent = false, units: s
   if (kinds.every((k) => k === "psd")) return shares(units, mode);
   if (kinds.every((k) => k === "zeta") && mode === "none" && units.length && units.every((u) => u === "%")) return "Relative frequency (%)";
   if (kinds.every((k) => k === "zeta") && mode === "none" && units.length && units.every((u) => u === "counts")) return "Total counts";
+  if (kinds.every((k) => k === "iso") && mode === "none") return amountLabel(units);
   if (mixed(kinds)) return mode === "none" ? "Signal (mixed units)" : "Normalised intensity";
   const label = Y_LABEL[kinds[0]][mode === "none" ? 0 : 1];
   return percent && mode === "none" && (kinds[0] === "transmittance" || kinds[0] === "reflectance") ? `${label} (%)` : label;

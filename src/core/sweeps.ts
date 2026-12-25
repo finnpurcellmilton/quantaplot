@@ -131,6 +131,7 @@ export function sweepsApart(s: Spectrum): Spectrum[] {
   const there = sweeps.length === 2 && sweeps[0].down !== sweeps[1].down;
   const several = new Set(sweeps.map((w) => w.cycle)).size > 1;
   const word = (i: number): string => {
+    if (s.kind === "iso" && (there || sweeps.length === 1)) return sweeps[i].down ? "desorption" : "adsorption";
     if (there) return i ? "back" : "forward";
     if (!several) return `sweep ${i + 1}`;
     const { cycle } = sweeps[i];
@@ -153,4 +154,4 @@ export function sameWay(of: { down?: boolean; cycle?: number }, ways: (Pick<Swee
 }
 
 /** The name of the whole curve. */
-export const curveName = (name: string): string => name.replace(/ \((forward|back|(cycle \d+, )?sweep \d+)\)$/, "");
+export const curveName = (name: string): string => name.replace(/ \((forward|back|adsorption|desorption|(cycle \d+, )?sweep \d+)\)$/, "");

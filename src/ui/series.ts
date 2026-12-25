@@ -16,9 +16,9 @@ const FITS: Record<What, Relation[]> = { concentration: ["none", "line", "quench
 const TAKES: [Take, string][] = [["at", "The value at one place"], ["top", "The highest value"], ["area", "The area under it"], ["place", "The position of the band"]];
 /** And from chromatograms. */
 const FROM_RUNS: [Take, string][] = [["peak", "The area of a peak"], ["tall", "The height of a peak"], ["area", "The area between two times"], ["at", "The value at one time"]];
-/** And from measurements of particles. */
-const FROM_SIZES: Partial<Record<Kind, [Take, string][]>> = { psd: [["mean", "The Z-average"], ["pdi", "The polydispersity index"], ["main", "The size of the largest peak"]], acf: [["mean", "The Z-average"], ["pdi", "The polydispersity index"]], zeta: [["zeta", "The zeta potential"]] };
-const KINDS: Partial<Record<Kind, string>> = { absorption: "Absorption", emission: "Emission", excitation: "Excitation", transmittance: "Transmittance", reflectance: "Reflectance", cd: "CD", g: "g-factor", chrom: "Chromatograms", psd: "Particle sizes", acf: "Correlograms", zeta: "Zeta potentials", other: "Other" };
+/** And from measurements of particles, or isotherms. */
+const FROM_SIZES: Partial<Record<Kind, [Take, string][]>> = { psd: [["mean", "The Z-average"], ["pdi", "The polydispersity index"], ["main", "The size of the largest peak"]], acf: [["mean", "The Z-average"], ["pdi", "The polydispersity index"]], zeta: [["zeta", "The zeta potential"]], iso: [["bet", "The BET surface area"], ["volume", "The volume of all pores"], ["at", "The uptake at one pressure"]] };
+const KINDS: Partial<Record<Kind, string>> = { absorption: "Absorption", emission: "Emission", excitation: "Excitation", transmittance: "Transmittance", reflectance: "Reflectance", cd: "CD", g: "g-factor", chrom: "Chromatograms", psd: "Particle sizes", acf: "Correlograms", zeta: "Zeta potentials", iso: "Isotherms", other: "Other" };
 const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 
 const start = () => ({
@@ -117,6 +117,8 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
     const all = kinds(s);
     const kind = (all.find(([k]) => k === s.kind) ?? all[0])?.[0];
     const mine = plotted(s).filter((t) => t.kind === kind);
+    // one number for each isotherm, from the way up where there is one
+    if (kind === "iso") return mine.filter((t) => !t.down || !mine.some((o) => o !== t && o.loop !== undefined && o.loop === t.loop && !o.down));
     // areas from two detectors can't be compared
     return kind === "chrom" ? mine.filter((t) => t.yUnit === mine[0].yUnit && t.channel === mine[0].channel) : mine;
   }
@@ -413,7 +415,7 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
   function result(): void {
     const a = now();
     if (!a) {
-      const many = host.traces().some((t) => FROM_SIZES[t.kind]) ? "This takes one number from each of several measurements, such as the size over time or the zeta potential at each pH, and follows it." : "This takes one number from each of several spectra, such as those of a dilution series or a titration, and follows it.";
+      const many = host.traces().some((t) => FROM_SIZES[t.kind]) ? host.traces().some((t) => t.kind === "iso") ? "This takes one number from each of several isotherms, such as the surface area after activation at different temperatures, and follows it." : "This takes one number from each of several measurements, such as the size over time or the zeta potential at each pH, and follows it." : "This takes one number from each of several spectra, such as those of a dilution series or a titration, and follows it.";
       say(inPoints(set) ? "This needs a table of numbers." : `${many} Plot at least two of the same kind.`);
       if (host.group() === "photon") answer.append(el("button", { type: "button", id: "example-series", onclick: example }, "Try simulated data"));
       return;

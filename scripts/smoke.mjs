@@ -186,7 +186,7 @@ async function layout() {
     const tab = (await page.locator('#tabs [aria-pressed="true"]').textContent()) ?? "";
     got.push(`${kind}: ${tab} ${await page.evaluate(() => held() + document.querySelectorAll("#pictures li").length)}${sources.every((s) => /(^E| e)xample$/.test(s)) ? "" : " not an example"}`);
   }
-  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|dsc: Thermal analysis 3|tga: Thermal analysis 2|sizes: Particle sizes 20|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2", got.join("|"));
+  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|dsc: Thermal analysis 3|tga: Thermal analysis 2|sizes: Particle sizes 20|gas: Gas adsorption 5|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2", got.join("|"));
   check("and the jump buttons are gone from the start page", (await page.click("#clear"), !(await page.locator("#jump").isVisible())));
   await page.close();
 }
@@ -3423,8 +3423,131 @@ async function scatter() {
   check("it all fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }
 
+/** Isotherms: surface areas, micropores, pore sizes and uptakes. */
+async function gas() {
+  let page = await open();
+  let tool = press(page);
+  const settled = (ms = 250) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const texts = () => page.locator("#figure svg text").evaluateAll((l) => l.map((t) => t.textContent.replace(/\u200b/g, "").trim()));
+  const answer = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+  const cells = (table) => page.locator(`${table} tbody tr`).evaluateAll((l) => l.map((r) => [...r.children].map((c) => c.textContent.trim())));
+  const give = async (files) => {
+    await page.setInputFiles("#file", files);
+    await settled(500);
+  };
+  const fill = async (label, v) => {
+    await page.getByLabel(label).fill(v);
+    await page.getByLabel(label).press("Tab");
+    await settled();
+  };
+  const text = (name, rows) => ({ name, mimeType: "", buffer: Buffer.from(rows.map((r) => (Array.isArray(r) ? r.join("\t") : r)).join("\n")) });
+  /** Drag from one number on the horizontal axis to another. */
+  const drag = async (a, b) => {
+    const marks = await page.evaluate(() => {
+      const all = [...document.querySelectorAll("#figure svg text")].filter((t) => /^0?\.?\d+$/.test(t.textContent.trim())).map((t) => ({ v: Number(t.textContent), b: t.getBoundingClientRect() }));
+      const low = Math.max(...all.map((t) => t.b.top));
+      return all.filter((t) => Math.abs(t.b.top - low) < 3).map((t) => ({ v: t.v, x: t.b.left + t.b.width / 2, y: t.b.top })).sort((m, n) => m.v - n.v);
+    });
+    const [p, q] = [marks[0], marks[marks.length - 1]];
+    const at = (v) => p.x + ((q.x - p.x) * (v - p.v)) / (q.v - p.v);
+    await page.mouse.move(at(a), p.y - 60);
+    await page.mouse.down();
+    await page.mouse.move(at(b), p.y - 60, { steps: 5 });
+    await page.mouse.up();
+    await settled();
+  };
+
+  await showExample(page, '#examples [data-of="gas"]');
+  await settled();
+  const tabs = await page.locator("#tabs button").allInnerTexts();
+  check("isotherms at 77 K and those in kPa have tabs of their own", tabs.some((t) => t.startsWith("Gas adsorption")) && tabs.some((t) => t.startsWith("Gas uptake")), tabs.join("|"));
+  check("isotherms are against the relative pressure", (await texts()).includes("Relative pressure (p/p0)") && (await texts()).includes("Quantity adsorbed (cm3(STP) g\u22121)"), (await texts()).join("|"));
+  check("with both ways, and one name for each sample", (await texts()).filter((t) => /silica|carbon/i.test(t)).length === 3, (await texts()).join("|"));
+  await page.selectOption("#taken", "mmol/g");
+  await settled();
+  check("amounts can be in mmol", (await texts()).includes("Quantity adsorbed (mmol g\u22121)"), (await texts()).join("|"));
+  await page.screenshot({ path: join(pictures, "isotherms.png"), fullPage: true });
+  await page.selectOption("#taken", "auto");
+
+  await tool("Surface area (BET)");
+  await settled();
+  const areas = await cells("#bet-all");
+  check("surface areas are those the example was made with", areas.length === 3 && Math.abs(Number(areas[0][1]) / 499 - 1) < 0.01 && Math.abs(Number(areas[1][1]) / 1155 - 1) < 0.01 && Math.abs(Number(areas[2][1]) / 49 - 1) < 0.01, JSON.stringify(areas));
+  check("the figure is a BET plot", (await texts()).some((t) => t.startsWith("(p/p0)/[n(1")), (await texts()).join("|"));
+  await page.screenshot({ path: join(pictures, "bet.png"), fullPage: true });
+  await drag(0.1, 0.2);
+  const [from, to] = await Promise.all(["The relative pressure at which the fit begins", "The relative pressure at which the fit ends"].map((l) => page.getByLabel(l).inputValue()));
+  check("dragging sets the range of the fit", Math.abs(Number(from) - 0.1) < 0.012 && Math.abs(Number(to) - 0.2) < 0.012 && (await answer()).includes("chosen by you"), `${from} ${to}`);
+  await page.click('button:text-is("Find the range")');
+  await settled();
+  check("and a button finds it again", (await answer()).includes("by the rules of Rouquerol") && (await cells("#bet-all"))[0][1] === areas[0][1]);
+
+  await tool("Micropores (t-plot)");
+  await settled();
+  const micro = await cells("#micro-all");
+  check("only the carbon has micropores to speak of", Number(micro[0][1]) < 0.02 && Math.abs(Number(micro[1][1]) / 0.4 - 1) < 0.05 && micro[2][1] === "none", JSON.stringify(micro));
+  await tool("Pore sizes (BJH)");
+  await settled();
+  await page.selectOption('[aria-label="Branch of the isotherm"]', "down");
+  await settled();
+  const sizes = await cells("#pores-all");
+  check("the silica has the pores it was made with", sizes[0][1] === "desorption" && Math.abs(Number(sizes[0][2]) / 8 - 1) < 0.05, JSON.stringify(sizes));
+  check("pore sizes have a logarithmic axis", (await texts()).includes("Pore diameter (nm)") && (await texts()).some((t) => t.startsWith("dV/dlog D")), (await texts()).join("|"));
+  await page.screenshot({ path: join(pictures, "pores.png"), fullPage: true });
+  if (!(await page.locator("#writeup").evaluate((d) => d.open))) await page.locator("#writeup summary").first().click();
+  await settled();
+  const words = await page.locator("#writeup").innerText();
+  check("the text says how it was worked out", words.includes("Barrett, Joyner and Halenda") && words.includes("isotherms of nitrogen at 77 K"), words.slice(0, 1500));
+
+  await page.locator("#tabs button", { hasText: "Gas uptake" }).click();
+  await settled();
+  await tool("Uptake");
+  await fill("The pressure at which the amount is read", "15");
+  check("uptakes are read at a pressure", /Uptake at 15 kPa [\d.]+ mmol\/g/.test(await answer()) && (await cells("#uptake-all")).length === 2, (await answer()).slice(0, 300));
+  const before = [await page.locator("#figure svg").first().innerHTML(), await answer()];
+  const work = await download(page, "#work");
+  page = await open();
+  tool = press(page);
+  await page.setInputFiles("#file", { name: "gas.quantaplot", mimeType: "", buffer: work });
+  await page.waitForFunction(() => held() === 5);
+  await settled(400);
+  check("saved work opens with all of it", (await page.locator("#figure svg").first().innerHTML()) === before[0] && (await answer()) === before[1], (await answer()).slice(0, 300));
+
+  // a report without a mass, in Torr and with both ways in one table
+  await page.click("#clear");
+  const up = [0.01, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.5, 0.7, 0.9, 0.98];
+  const layers = (x) => (20 * 90 * x) / ((1 - x) * (1 + 89 * x));
+  const ways = [...up, 0.9, 0.7, 0.5, 0.3];
+  await give(text("powder.txt", [["Absolute Pressure (Torr)", "Quantity Adsorbed (cm\u00b3/g STP)"], ...ways.map((v) => [(v * 760).toFixed(3), layers(v).toFixed(4)])]));
+  check("absolute pressures alone are shown in kPa", (await page.locator("#tabs").innerText()).includes("Gas") && (await texts()).includes("Pressure (kPa)"), (await texts()).join("|"));
+  await tool("Surface area (BET)");
+  await settled();
+  check("a missing saturation pressure is asked for", (await answer()).includes("1 atm was taken") && /BET surface area 87\.\d/.test(await answer()), (await answer()).slice(0, 300));
+  await fill("Saturation pressure of the gas in kPa", "105");
+  check("and a typed one is used", !(await answer()).includes("1 atm was taken") && !/BET surface area 87\.0/.test(await answer()), (await answer()).slice(0, 300));
+
+  // numbers without titles, set to gas adsorption by hand, taken back and exported
+  await page.click("#clear");
+  await give(text("plain.csv", ["a,b", ...up.map((v) => `${v},${layers(v).toFixed(4)}`)]));
+  await page.locator("#list select").first().selectOption("iso");
+  await settled();
+  check("any numbers can be set to gas adsorption", (await texts()).includes("Relative pressure (p/p0)") && (await page.locator("#tools button").allInnerTexts()).some((t) => t.includes("BET")), (await texts()).join("|"));
+  await page.keyboard.press("Control+z");
+  await settled();
+  check("which can be undone", !(await texts()).includes("Relative pressure (p/p0)"), (await texts()).join("|"));
+  await page.keyboard.press("Control+y");
+  await settled();
+  await tool("Surface area (BET)");
+  await settled();
+  check("and done again", /BET surface area 87\.\d/.test(await answer()), (await answer()).slice(0, 300));
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settled();
+  check("it all fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await page.screenshot({ path: join(pictures, "gas-phone.png"), fullPage: true });
+}
+
 try {
-  const lanes = { layout, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, heat, scatter, drafts, correcting };
+  const lanes = { layout, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, heat, scatter, gas, drafts, correcting };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

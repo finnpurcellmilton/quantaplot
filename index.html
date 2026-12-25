@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Quantaplot: spectra, micrographs and chemical equations for papers</title>
-    <meta name="description" content="Drop in absorption, emission, infrared, CD, NMR (also 2D and DOSY), HPLC, GC, cyclic voltammetry, DSC, TGA, particle sizes, zeta potentials, X-ray diffraction or decay files, or electron micrographs. Measure peaks, band gaps, quantum yields, crystallite and particle sizes and lattice spacings, and take the figure, caption and methods text to Word. Write chemical equations and draw reaction schemes. Runs in your browser; your files stay on your computer." />
+    <meta name="description" content="Drop in absorption, emission, infrared, CD, NMR (also 2D and DOSY), HPLC, GC, cyclic voltammetry, DSC, TGA, particle sizes, zeta potentials, gas adsorption, X-ray diffraction or decay files, or electron micrographs. Measure peaks, band gaps, quantum yields, crystallite and particle sizes, surface areas and lattice spacings, and take the figure, caption and methods text to Word. Write chemical equations and draw reaction schemes. Runs in your browser; your files stay on your computer." />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
@@ -76,6 +76,7 @@
               <button type="button" data-of="dsc">DSC</button>
               <button type="button" data-of="tga">TGA</button>
               <button type="button" data-of="sizes">Particle sizes and zeta potential</button>
+              <button type="button" data-of="gas">Gas adsorption (BET, pore sizes)</button>
               <button type="button" data-of="xrd">X-ray diffraction</button>
               <button type="button" data-of="edx">EDX</button>
               <button type="button" data-of="pictures">Micrographs</button>
@@ -88,6 +89,7 @@
               <dt>Voltammetry</dt><dd>BioLogic (.mpr), Gamry (.dta), Autolab (.nox), solar cells, LabVIEW (.lvm), and text exports of other potentiostats</dd>
               <dt>DSC and TGA</dt><dd>NETZSCH (.ngb), TA Instruments (.tri, .001), and text exports of PerkinElmer, Mettler Toledo, NETZSCH and TA</dd>
               <dt>Particle sizes</dt><dd>Malvern Zetasizer (.dts, .zmes) and its exports, and Anton Paar Litesizer workbooks</dd>
+              <dt>Gas adsorption</dt><dd>Micromeritics (.smp), Quantachrome (.qps), AIF, and reports or tables of these, BELSORP, 3P and Anton Paar</dd>
               <dt>X-ray diffraction</dt><dd>Bruker (.raw, .uxd, .brml), PANalytical (.xrdml), Rigaku (.ras), and crystal structures (.cif)</dd>
               <dt>Micrographs</dt><dd>TEM and SEM from Gatan (.dm3, .dm4), TIA (.ser), MRC and TIFF, with their scale</dd>
               <dt>Anything else</dt><dd>Origin projects, Excel workbooks, JCAMP-DX, text with columns of numbers, or cells you copy in a spreadsheet and paste here</dd>
@@ -261,6 +263,14 @@
               <option value="auto">As the instrument draws it</option>
               <option value="up">Points up</option>
               <option value="down">Points down</option>
+            </select>
+          </label>
+          <label id="l-taken" class="one" hidden>Give amounts in
+            <select id="taken">
+              <option value="auto">What is usual</option>
+              <option value="cm3/g">cm³(STP)/g</option>
+              <option value="mmol/g">mmol/g</option>
+              <option value="mg/g">mg/g</option>
             </select>
           </label>
           <label class="check one" id="l-flat" hidden><input type="checkbox" id="flat" /> Take off the baseline</label>

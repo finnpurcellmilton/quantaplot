@@ -3,18 +3,19 @@ import { absorbance, treated } from "./infrared";
 import { toUnit, usable, valueAt, type Points } from "./process";
 import type { Spectrum, XUnit } from "./types";
 import { convertX, isInfrared, isPhoton } from "./units";
+import { areaOf } from "./adsorbed";
 import { isWeight, meanOf, sizePeaks } from "./sizing";
 import { mainFeature, peakRows } from "./working";
 import { emitted } from "./yield";
 
 /* A series of spectra: one number from each, and what was changed from one to the next. */
 
-type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind" | "sizing">;
+type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind" | "sizing" | "gas" | "recorded" | "down">;
 
 /** What to take from each spectrum. */
-export type Take = "at" | "top" | "area" | "place" | "peak" | "tall" | "mean" | "pdi" | "main" | "zeta";
-/** Numbers that a measurement of particles has: the Z-average, the polydispersity index, the largest peak, and the zeta potential. */
-export const FROM_PARTICLES: ReadonlySet<Take> = new Set(["mean", "pdi", "main", "zeta"]);
+export type Take = "at" | "top" | "area" | "place" | "peak" | "tall" | "mean" | "pdi" | "main" | "zeta" | "bet" | "volume";
+/** Numbers that a measurement of particles or an isotherm has: the Z-average, the polydispersity index, the largest peak and the zeta potential, or the surface area and the volume of the pores. */
+export const FROM_PARTICLES: ReadonlySet<Take> = new Set(["mean", "pdi", "main", "zeta", "bet", "volume"]);
 
 export interface Taking {
   take: Take;
@@ -33,7 +34,7 @@ export interface Taking {
 
 /** The unit in which places in these traces are given. */
 export const axis = (t: Trace): XUnit => (isInfrared(t) ? "cm-1" : isPhoton(t.xUnit) ? "nm" : t.xUnit);
-export const axisName = (u: XUnit): string => (u === "nm" ? "nm" : u === "cm-1" || u === "raman" ? "cm^{\u22121}" : u === "min" || u === "mins" ? "min" : u === "C" ? "\u00b0C" : u === "K" ? "K" : u === "size" ? "nm" : u === "lag" ? "\u03bcs" : u === "mV" ? "mV" : "");
+export const axisName = (u: XUnit): string => (u === "nm" ? "nm" : u === "cm-1" || u === "raman" ? "cm^{\u22121}" : u === "min" || u === "mins" ? "min" : u === "C" ? "\u00b0C" : u === "K" ? "K" : u === "size" ? "nm" : u === "lag" ? "\u03bcs" : u === "mV" ? "mV" : u === "kPa" ? "kPa" : "");
 
 /** Light that came through a solution, turned into absorbance, which follows the amount. */
 const absorbed = (t: Trace): Trace => (t.kind === "transmittance" && !isInfrared(t) ? { ...t, y: absorbance(t), kind: "absorption" } : t);
@@ -65,6 +66,10 @@ export function takeFrom(t: Trace, o: Taking): number {
   if (o.take === "mean" || o.take === "pdi") return t.sizing?.[o.take] ?? NaN;
   if (o.take === "main") return sizePeaks(t)[0]?.mean ?? NaN;
   if (o.take === "zeta") return t.sizing?.zeta ?? meanOf(t).mean;
+  if (o.take === "bet" || o.take === "volume") {
+    const a = areaOf(t);
+    return typeof a === "string" ? NaN : o.take === "bet" ? a.fit.area : (a.pores?.volume ?? NaN);
+  }
   const p = readings(t);
   if (o.take === "at") {
     if (o.at === undefined) return NaN;
@@ -84,6 +89,8 @@ export function takeFrom(t: Trace, o: Taking): number {
 
 /** The band where these spectra differ most, which is where to read them until the user says otherwise. */
 export function whereTheyDiffer(list: Trace[]): number | undefined {
+  // isotherms have no bands, and rise to the highest pressure that all of them reach
+  if (list.length && list.every((t) => t.kind === "iso")) return Number((0.995 * Math.min(...list.map((t) => t.x[t.x.length - 1]))).toPrecision(2));
   const all = list.map((t) => ({ t, p: readings(usable(t as Spectrum).trace) }));
   let best: { at: number; by: number } | undefined;
   for (const { t } of all) {
@@ -131,6 +138,9 @@ export function describeTaking(list: Trace[], o: Taking): Taken {
   if (o.take === "pdi") return { label: "Polydispersity index", words: "the polydispersity index" };
   if (o.take === "main") return { label: `Diameter of the main peak${isWeight(t.yUnit) ? ` by ${t.yUnit}` : ""} (nm)`, words: `the diameter of the main peak${isWeight(t.yUnit) ? ` by ${t.yUnit}` : ""}`, place: true };
   if (o.take === "zeta") return { label: "Zeta potential (mV)", words: "the zeta potential", place: true, zeta: true };
+  if (o.take === "bet") return { label: "BET surface area (m^{2} g^{\u22121})", words: "the BET surface area" };
+  if (o.take === "volume") return { label: "Pore volume (cm^{3} g^{\u22121})", words: "the volume of all pores" };
+  if (t.kind === "iso") return { label: `Uptake at ${t.xUnit === "p/p0" ? `p/p_{0} = ${o.at ?? "?"}` : `${o.at ?? "?"} kPa`} (cm^{3}(STP) g^{\u22121})`, words: `the uptake at ${t.xUnit === "p/p0" ? `p/p_{0} = ${o.at ?? "?"}` : `${o.at ?? "?"} kPa`}` };
   const u = axisName(axis(t));
   const unit = u ? ` ${u}` : "";
   const kind = isInfrared(t) && t.kind !== "other" ? "absorption" : t.kind === "transmittance" ? "absorption" : t.kind;

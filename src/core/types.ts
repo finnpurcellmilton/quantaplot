@@ -4,12 +4,13 @@ import type { Dosy } from "./dosy";
 import type { Nmr } from "./nmr";
 import type { Plane } from "./plane";
 import type { Sizing } from "./sizing";
+import type { Sorption } from "./adsorption";
 
-/** What a trace measures. "cv" is a voltammogram, "iv" the current of a device against its voltage, "dsc" heat flow, "tga" the mass that is left and "dtg" how fast it goes. "psd" is a distribution of particle sizes, "acf" the correlogram it comes from and "zeta" a distribution of zeta potentials. It decides the axis label and whether intensities are rescaled in energy. */
-export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "xrd" | "nmr" | "chrom" | "cv" | "iv" | "dsc" | "tga" | "dtg" | "temp" | "psd" | "acf" | "zeta" | "other";
+/** What a trace measures. "cv" is a voltammogram, "iv" the current of a device against its voltage, "dsc" heat flow, "tga" the mass that is left and "dtg" how fast it goes. "psd" is a distribution of particle sizes, "acf" the correlogram it comes from and "zeta" a distribution of zeta potentials. "iso" is an isotherm: how much gas a solid takes up. It decides the axis label and whether intensities are rescaled in energy. */
+export type Kind = "absorption" | "emission" | "excitation" | "cd" | "ht" | "g" | "transmittance" | "reflectance" | "decay" | "irf" | "edx" | "xrd" | "nmr" | "chrom" | "cv" | "iv" | "dsc" | "tga" | "dtg" | "temp" | "psd" | "acf" | "zeta" | "iso" | "other";
 
-/** Units an x axis can be stored or shown in. "C" is \u00b0C, and "mins" the time of a run in an oven, while "min" is that of a chromatogram. "size" is a diameter in nm, "lag" the delay of a correlogram in \u03bcs, and "mV" a zeta potential. Values that belong to names, for a bar chart, are counted from 1. */
-export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "min" | "keV" | "2theta" | "q" | "ppm" | "V" | "C" | "K" | "mins" | "size" | "lag" | "mV" | "name" | "other";
+/** Units an x axis can be stored or shown in. "C" is \u00b0C, and "mins" the time of a run in an oven, while "min" is that of a chromatogram. "size" is a diameter in nm, "lag" the delay of a correlogram in \u03bcs, and "mV" a zeta potential. "p/p0" is a pressure relative to that at which the gas turns into a liquid, and "kPa" one that isn’t. Values that belong to names, for a bar chart, are counted from 1. */
+export type XUnit = "nm" | "eV" | "cm-1" | "raman" | "ns" | "us" | "ms" | "min" | "keV" | "2theta" | "q" | "ppm" | "V" | "C" | "K" | "mins" | "size" | "lag" | "mV" | "p/p0" | "kPa" | "name" | "other";
 
 /** The X-rays that a diffraction pattern was made with. Wavelengths are in ångström. */
 export interface Radiation {
@@ -73,6 +74,8 @@ export interface Spectrum {
   slope?: number;
   /** For light scattering and zeta potentials: what the instrument was set to and what its program worked out. */
   sizing?: Sizing;
+  /** For an isotherm: the gas, and what its program worked out. */
+  gas?: Sorption;
   /** Which way the program of the instrument draws heat that is set free. Heat flow is always kept with it pointing up. */
   exo?: "up" | "down";
   /** What a reader found out about a curve that runs back. It becomes a trace for each way when it goes on the figure. */

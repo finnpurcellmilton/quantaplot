@@ -28,6 +28,8 @@ export function family(u: XUnit): string {
 
 /** Sizes and delays run over many powers of ten, so their axis is logarithmic until the user says otherwise. */
 export const isWide = (u: XUnit): boolean => u === "size" || u === "lag";
+/** Pressures of an isotherm can have one too, which shows how narrow pores fill. */
+export const canWide = (u: XUnit): boolean => isWide(u) || u === "p/p0" || u === "kPa";
 
 /** Kα₁ of copper in ångström, which most laboratories use. */
 export const COPPER = 1.540593;
@@ -103,6 +105,8 @@ export const X_LABEL: Record<XUnit, string> = {
   size: "Diameter (nm)",
   lag: "Delay time (\u03bcs)",
   mV: "Zeta potential (mV)",
+  "p/p0": "Relative pressure (p/p_{0})",
+  kPa: "Pressure (kPa)",
   name: "",
   other: "x",
 };

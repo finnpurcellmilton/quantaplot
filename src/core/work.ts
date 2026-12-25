@@ -3,6 +3,7 @@ import type { Crystal } from "./lattice";
 import { GIVEN } from "./currents";
 import { isElement } from "./scattering";
 import { SIZING_NUMBERS, SIZING_TEXTS, type Sizing } from "./sizing";
+import { SORPTION_NUMBERS, SORPTION_TEXTS, type Sorption } from "./adsorption";
 import { ReadError, type Integrated, type Kind, type Radiation, type Recorded, type XUnit } from "./types";
 import { KIND_NAME } from "./labels";
 import { asMember, tidyPrep, type Curve, type Member, type Prep, type Under } from "./prepare";
@@ -133,7 +134,7 @@ export function writeWork(w: Omit<StoredWork, "traces"> & { traces: (Trace | Pac
   return `${JSON.stringify({ ...head, ...rest }, null, 1).replace(/\n\}$/, "")},\n "traces": [\n${lines.join(",\n")}\n ]${more}\n}\n`;
 }
 
-const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "min", "keV", "2theta", "q", "ppm", "V", "C", "K", "mins", "size", "lag", "mV", "name", "other"];
+const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "min", "keV", "2theta", "q", "ppm", "V", "C", "K", "mins", "size", "lag", "mV", "p/p0", "kPa", "name", "other"];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, other = ""): string => (typeof v === "string" ? v : other);
 const unitFrom = (v: unknown): XUnit => (UNITS.includes(v as XUnit) ? (v as XUnit) : "other");
@@ -166,7 +167,7 @@ export function readWork(source: string): StoredWork {
   };
 }
 
-const asideFrom = (a: Record<string, unknown>): Aside => ({ unit: unitFrom(a.unit), range: pairFrom(a.range), log: a.log === true, xlabel: text(a.xlabel), ylabel: text(a.ylabel), ...(text(a.marks) && { marks: text(a.marks) }), ...(text(a.xstep) && { xstep: text(a.xstep) }), ...(text(a.ystep) && { ystep: text(a.ystep) }), ...(a.xlog === false && { xlog: false }) });
+const asideFrom = (a: Record<string, unknown>): Aside => ({ unit: unitFrom(a.unit), range: pairFrom(a.range), log: a.log === true, xlabel: text(a.xlabel), ylabel: text(a.ylabel), ...(text(a.marks) && { marks: text(a.marks) }), ...(text(a.xstep) && { xstep: text(a.xstep) }), ...(text(a.ystep) && { ystep: text(a.ystep) }), ...(typeof a.xlog === "boolean" && { xlog: a.xlog }) });
 const parkedFrom = (p: Record<string, unknown>): Parked => ({ ...asideFrom(p), ...(text(p.rlabel) && { rlabel: text(p.rlabel) }), ...(text(p.above) && { above: text(p.above) }), ...gapFrom(p.gap) });
 const gapFrom = (g: unknown): { gap?: Parked["gap"] } => (isObject(g) && pairFrom(g.part) ? { gap: { unit: unitFrom(g.unit), part: pairFrom(g.part)! } } : {});
 
@@ -370,7 +371,8 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
     ...clockFrom(t.clock, raw ?? points),
     ...(above(t.slope) && { slope: above(t.slope) }),
     ...((t.exo === "up" || t.exo === "down") && { exo: t.exo }),
-    ...sizingFrom(t.sizing),
+    ...told<Sizing, "sizing">("sizing", t.sizing, SIZING_NUMBERS, SIZING_TEXTS),
+    ...told<Sorption, "gas">("gas", t.gas, SORPTION_NUMBERS, SORPTION_TEXTS),
     warnings: [...(Array.isArray(t.warnings) ? t.warnings.filter((w): w is string => typeof w === "string") : []), ...(lost ? ["What this saved work says about the two-dimensional spectrum is damaged, so only an outline of it is left."] : [])],
     slot: Number.isInteger(t.slot) && (t.slot as number) >= 0 ? (t.slot as number) : undefined,
     color: hex(t.color),
@@ -378,13 +380,12 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
   };
 }
 
-/** What an instrument said about particles, as far as it makes sense. */
-function sizingFrom(v: unknown): { sizing?: Sizing } {
+/** What an instrument said about particles or about an isotherm, as far as it makes sense. */
+function told<T, K extends string>(as: K, v: unknown, numbers: readonly string[], texts: readonly string[]): { [k in K]?: T } {
   if (typeof v !== "object" || v === null) return {};
   const o = v as Record<string, unknown>;
-  const numbers = SIZING_NUMBERS.flatMap((k) => (typeof o[k] === "number" && Number.isFinite(o[k]) ? [[k, o[k]]] : []));
-  const texts = SIZING_TEXTS.flatMap((k) => (typeof o[k] === "string" ? [[k, o[k]]] : []));
-  return numbers.length + texts.length ? { sizing: Object.fromEntries([...numbers, ...texts]) as Sizing } : {};
+  const all = [...numbers.filter((k) => typeof o[k] === "number" && Number.isFinite(o[k])), ...texts.filter((k) => typeof o[k] === "string")];
+  return all.length ? ({ [as]: Object.fromEntries(all.map((k) => [k, o[k]])) } as { [k in K]?: T }) : {};
 }
 
 /** The times of the readings, or nothing where there isn't one for each. */

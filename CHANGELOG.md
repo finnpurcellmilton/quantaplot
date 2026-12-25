@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.27.3 (25 December 2026)
+
+**A guide, and checks that anyone can repeat.**
+
+- **[A guide](docs/README.md) with a page for each technique** takes the place of the long README. Notes on what to look out for are now at the end of the page they belong to.
+- **"Help" leads to the page that fits what you have plotted,** and opens beside your work.
+- **[Validation](validation/README.md).** `npm run validate` measures data with known answers: eleven certified data sets of NIST, and simulated data for every technique. [The results](validation/RESULTS.md) list the errors, and a version whose errors grow over their limits doesn't go online.
+
 ## 0.27.2 (25 December 2026)
 
 **Only corrections again.** Two reviews of the whole program named these faults, and each was checked before anything was changed. They can change a number, so if you used an earlier version for one of the things below, please look at the result again.

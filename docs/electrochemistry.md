@@ -1,0 +1,22 @@
+# Voltammograms and solar cells
+
+[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+
+![A figure of two panels from simulated data: cyclic voltammograms of one molecule at four scan rates, with the lines from which the peak currents are measured, and the peak currents against the square root of the scan rate](voltammetry.png)
+
+Open files of BioLogic, Gamry and Autolab (NOVA), text exports of other potentiostats, or paste the columns. A curve that runs back is one entry in the list, and you choose which cycles to plot.
+
+- **Redox peaks.** For each couple you get the half-wave potential, the distance of the peaks, both peak currents and how much comes back on the return scan. The current on the way back is measured from the first peak's own current as it dies away, and [Nicholson's formula](https://doi.org/10.1021/ac60242a030) is given beside it. Drag across the level part of the curve to choose the line yourself.
+- **HOMO and LUMO.** From the onset, once you type in where ferrocene lies. Papers put it at −4.8 or −5.1 eV, so the text always says which value was used.
+- **Scan rates.** Peak currents against the square root of the scan rate, or as logarithms. You see whether the molecule diffuses or sticks to the electrode, and get its diffusion coefficient (Randles and Ševčík).
+- **Potentials against another electrode.** Convert between Ag/AgCl, SCE, Hg/HgO, Hg/Hg₂SO₄, SHE and RHE (type the pH), or give them against ferrocene. Take out the resistance of the solution, divide by the area of the electrode, subtract a blank, or turn the current over. The methods text says each of these.
+- **Solar cells.** Efficiency, open-circuit voltage, short-circuit current and fill factor from a current–voltage curve under light, for both directions of the scan.
+
+A recording at a held potential is plotted as current against time, a battery's charging curve as potential against time, and an impedance as a Nyquist plot. There are no tools to measure these yet.
+
+## Good to know
+
+- Peaks of a voltammogram lie further apart when the solution has a resistance. Record ferrocene in the same cell: what its peaks have above 59 mV comes from the resistance, and not from your molecule.
+- A half-wave potential is only as good as the reference electrode. A silver wire drifts, so measure ferrocene in the same solution and give potentials against it.
+- The potential of an Hg/HgO electrode depends on the hydroxide in it: 0.108 V against SHE in 1 M NaOH and 0.105 V in 1 M KOH, as [measured and calculated](https://doi.org/10.1021/acscatal.2c05655). Many papers use 0.098 or 0.14 V, which moves their overpotentials by as much as 32 mV. Say which value you used.
+- If a file doesn't say what the current is in, choose the unit in the list. Without it there are no areas, resistances or efficiencies.

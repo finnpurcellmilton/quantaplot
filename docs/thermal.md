@@ -1,0 +1,23 @@
+# DSC and TGA
+
+[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+
+![A figure of two panels from simulated data: DSC curves of PET, heated, cooled and heated again, with the glass transitions and the temperatures of the peaks written on them, and the TGA curve of calcium oxalate monohydrate with the three steps in which it loses mass](thermal.png)
+
+Open files of NETZSCH and TA Instruments as they are, or text exports of PerkinElmer (Pyris), Mettler Toledo (STARe), NETZSCH and TA. A run is parted into its heating and cooling, and each part becomes a curve.
+
+- **Transitions (DSC).** Glass transitions, melting and crystallisation are found for you. A peak gets its temperature, onset, end and heat. A glass transition gets its midpoint, onset, end and the step in the heat capacity. The lines that the numbers are measured from are drawn on the figure. Drag across a peak or a step to mark it yourself.
+- **Crystallinity.** For PE, PP, PET, PBT and PLA, or for another polymer if you type the heat of melting of a perfect crystal. What crystallised while the sample was heated is taken off.
+- **Mass losses (TGA).** Every step gets its loss in % and mg, its onset and end, and the temperature at which it is fastest. You also get what is left at the end, and where 5, 10 and 50% are lost. One button adds the derivative (DTG).
+- **What left.** Type the formula of the compound, such as `CaC2O4·H2O`. Each loss is then given in g/mol, with the small molecules that weigh as much, such as H₂O or CO₂.
+- **Which way is up.** Programs draw heat that is set free up or down. Quantaplot reads from the file which it is, says it on the axis, and turns the curve over if you want. If the file doesn't say, you are told that it is a guess.
+- **Prepare the data.** Type the mass of the sample if the file lacks it, subtract an empty pan, or take 100% at another temperature, such as after the water is gone.
+
+## Good to know
+
+- PerkinElmer's own DSC and TGA files (`.ds8d`, `.tg8d` and the like) don't open. In Pyris, export the run as text, and open that.
+- A first heating shows what was done to a sample before, and a second one shows the material. Compare samples by the same one.
+- Where a DSC peak begins and ends is a choice, above all for broad melting. Look at the line under it, and use the same limits for all samples.
+- The heat of melting of a perfect crystal comes from the literature, which has several values for most polymers. Compare crystallinities only where the same one was used.
+- Steps and peaks move to higher temperatures when you heat faster. Give the rate with every temperature. The methods text does.
+- A balance tells how much left, and not what. Check the molecules that Quantaplot suggests with infrared or mass spectra of the gas.

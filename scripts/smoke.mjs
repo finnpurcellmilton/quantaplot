@@ -3722,6 +3722,7 @@ async function fingers() {
   await page.locator("#skip").focus();
   await page.keyboard.press("Enter");
   check("and to the figure once there is one", (await focused()) === "paper", await focused());
+  check("help leads to the page of the guide that fits the plot", /\/docs\/spectra\.md$/.test(await page.getAttribute("#help", "href")), await page.getAttribute("#help", "href"));
   await page.click("#clear");
   check("work that was removed can be brought back", await until(async () => (await page.locator("#problems .undo").count()) === 1));
   await showExample(page);

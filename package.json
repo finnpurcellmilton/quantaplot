@@ -1,6 +1,6 @@
 {
   "name": "quantaplot",
-  "version": "0.27.2",
+  "version": "0.27.3",
   "description": "Plot and measure spectra and electron micrographs in the browser, straight from the instrument's own files, and write chemical equations and schemes for Word",
   "license": "MIT",
   "private": true,
@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "validate": "node validation/run.mjs"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

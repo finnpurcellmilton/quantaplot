@@ -1,0 +1,20 @@
+# Guide
+
+[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/). "Help" on the page leads to the part of this guide that fits what is plotted.
+
+| Page | What it covers |
+| --- | --- |
+| [Making a figure](figures.md) | Opening files, panels, axes, notes, insets, bar charts, maps and 3D, saving, Word |
+| [Absorption, emission, CD, Raman and infrared](spectra.md) | Peaks, overlapping bands, band gaps, quantum yields, sizes of quantum dots, calibration, kinetics, binding |
+| [Lifetimes](lifetimes.md) | Decays with one or several lifetimes, or a smooth spread |
+| [NMR](nmr.md) | From the signal to the list for a paper, 2D spectra, diffusion (DOSY) |
+| [HPLC and GC](chromatography.md) | Peak areas, calibration, comparing runs |
+| [Voltammograms and solar cells](electrochemistry.md) | Redox potentials, scan rates, HOMO and LUMO, efficiencies |
+| [DSC and TGA](thermal.md) | Transitions, crystallinity, mass losses |
+| [Light scattering](scattering.md) | Particle sizes, zeta potentials |
+| [Gas adsorption](adsorption.md) | Surface areas (BET), pores |
+| [Powder diffraction](diffraction.md) | Crystallite sizes, which crystal it is, fits of the whole pattern |
+| [Electron micrographs, AFM images and EDX](microscopy.md) | Particle sizes, lattice spacings, steps, roughness, elements |
+| [Equations, schemes and structures](equations.md) | Writing chemistry for papers and Word |
+| [Files it opens](files.md) | Every format, and how its reader was checked |
+| [How the measurements were checked](checks.md) | Tables of errors against other programs, real files and known answers |

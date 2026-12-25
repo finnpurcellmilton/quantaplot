@@ -1,0 +1,51 @@
+# NMR
+
+[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+
+## One-dimensional spectra
+
+![A figure of three panels from simulated data: a proton spectrum of ethyl 4-aminobenzoate with its structure, the signals named and their areas underneath, its carbon spectrum with the shifts over the peaks, and proton spectra of a ligand, free, on quantum dots, and as a mixture of both](nmr.png)
+
+Press "Open a folder" and choose the folder of your sample. All the experiments in it open together, proton, carbon, fluorine or phosphorus. You can also drop folders on the page.
+
+- **From signal to spectrum.** You can start from the recorded signal or from the spectrum that the spectrometer's software made. The phase and the baseline are found for you, and sliders let you change the phase by hand. Broaden the lines or add points if you want.
+- **Where 0 ppm is.** If the solvent isn't where it belongs, you are told, and one button moves the spectrum. The values are those of [Fulmer and others (2010)](https://doi.org/10.1021/om100106e).
+- **Signals.** Each gets its shift, its pattern (d, t, q, dd and so on) with the coupling constants, and its area. The solvent, water and TMS are recognised and left out. The numbers of H are a guess at first: type the right one for a signal that you are sure of, and the others follow. Change a pattern, name what a signal comes from, or drag across the plot to mark one that was missed.
+- **The list for your paper.** It is written while you work, such as ¹H NMR (400 MHz, CDCl₃) δ 4.31 (q, *J* = 7.1 Hz, 2H), 1.36 (t, *J* = 7.1 Hz, 3H), and goes to Word with one button.
+- **Impurities.** Common ones whose known peaks are all there are listed, after [Gottlieb and others (1997)](https://doi.org/10.1021/jo971176v), whose tables cover seven solvents.
+- **Amounts.** From a weighed standard in the tube, you get the concentration of your compound or ligand, how many there are for each quantum dot, or the purity of a solid.
+- **On the figure.** Areas under the signals, shifts over the peaks, assignments and structures. "Taller peaks" brings out small signals, and stays off the spectrum above.
+
+## Two-dimensional spectra
+
+![A figure of four panels from simulated data: HSQC and HMBC spectra of ethyl 4-aminobenzoate over each other, with the proton and carbon spectra along the edges; its COSY spectrum; a DOSY map with a line for chloroform, the ester and a polymer; and the decays of three signals with their fits](nmr2d.png)
+
+COSY, TOCSY, NOESY, ROESY, HSQC, HMQC, HMBC, H2BC and HSQC-TOCSY experiments open from the same folder as the rest of your sample.
+
+- **From signals to a map.** The phases are found for you along both axes, and sliders change them. You can also use the spectrum that the spectrometer's software made. One slider sets the lowest contour.
+- **Spectra along the edges.** The proton and carbon spectra that belong to the map are found among those you opened. If the map is a little off beside them, you are told, and one button lines it up.
+- **Two maps over each other,** such as HSQC and HMBC, each in its own colour. In an edited HSQC, CH₂ groups have a colour of their own.
+- **Which shifts belong together.** You get a table of all peaks and a line for your paper, such as δH/δC 4.31/60.3 (CH₂). Click a peak on the map to write its shifts or a name beside it.
+
+## Diffusion (DOSY)
+
+- **A coefficient for each signal,** with its error. The kind of pulses, their lengths and the gradients are read from the file, and you can correct them.
+- **Which signals belong to one molecule.** Signals with the same coefficient are put together. Give each molecule a name, and it goes on the map.
+- **How large it is.** You get the diameter of a ball that moves as fast (Stokes and Einstein). For small molecules in one of nine solvents there is also an estimate of the molar mass, after [Evans and others (2018)](https://doi.org/10.1021/acs.analchem.7b05032).
+- **Free and bound ligand.** Where a signal comes from both, tick "Two kinds", and you get both coefficients and the share of the slow one.
+- **Calibration.** Choose a signal whose coefficient you know, such as that of HDO in D₂O, and the gradients are corrected by it.
+- **The decays** can be plotted with their fits, to see whether one coefficient is enough.
+
+## Good to know
+
+- An NMR area is right only if the sample had time to recover between two pulses, at least five times its longest T1. Quantaplot reads the time from the file and tells you when it was short. For amounts, set it to 30 to 60 s before you measure.
+- Numbers of H next to a wide signal, such as a ligand on a quantum dot, depend on where you say that it ends. Mark it again by dragging if you don't agree.
+- A septet can look like a sextet, because its outer lines are 20 times lower than the middle one. Type the pattern that you know it is.
+- Signals that couple strongly, such as those of many aromatic rings, lean and have extra lines. No simple pattern fits these, and they are listed as m.
+- Carbon spectra are listed without areas, because those don't tell how many carbons there are.
+- Series of spectra that measure T1 or T2, J-resolved and 3D spectra, and DOSY from Varian and JEOL spectrometers don't open yet. 2D spectra recorded with only a part of the waits (NUS) open if TopSpin's finished spectrum is in the folder.
+- Which sign is that of the CH₂ groups in an edited HSQC is judged from where such groups usually are. Check it with a peak that you know. One tick turns the signs round.
+- HMBC spectra are shown without signs. They can also hold pairs over one bond, as two peaks 120 to 170 Hz apart.
+- A diffusion coefficient is only as good as the calibration of the gradients and the temperature. Convection in the tube makes it too high.
+- Where the signals of two molecules overlap, the coefficient lies between theirs. Use a signal that stands alone.
+- The diameter from diffusion includes ligands and the solvent that moves along, so for quantum dots it is larger than that from a micrograph.

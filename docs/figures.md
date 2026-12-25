@@ -1,0 +1,109 @@
+# Making a figure
+
+[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+
+Drop files onto the page and they are plotted. What is said here holds for all kinds of data. The other pages of the guide are about one kind each.
+
+## From files to a figure
+
+- **Opens native files.** Drop in files from different instruments together, with no exporting first.
+- **Opens Origin projects and Excel workbooks.** You see the graphs and sheets inside, with a preview, and tick the traces you want. Origin itself isn't needed. You can also copy cells in a spreadsheet and paste them onto the page.
+
+![Choosing traces from a made-up Origin project: its graphs and sheets on the left, the traces of one graph with a preview on the right](origin.png)
+
+- **Overlays and normalises.** Scale to the highest point, the area, or one wavelength. Traces in different units are normalised for you, because their raw heights can't be compared.
+- **Switches between nm, eV and cm⁻¹.** Emission is rescaled when the axis becomes energy, so that band areas and peak positions are right ([Mooney and Kambhampati, 2013](https://doi.org/10.1021/jz401508t)). Absorbance is left alone.
+- **Prepares the data.** Subtract a blank, set the baseline to zero, correct for a dilution, average repeats, smooth, or cut the range. The recorded readings are kept, so any step can be changed or undone, and each one goes into the methods text. Smoothing is by [Savitzky and Golay's method (1964)](https://doi.org/10.1021/ac60214a047).
+- **Puts several plots in one figure.** Finish a plot, press "+ Add a panel" and make the next one beside it. Each panel keeps its own traces, axes, measurements and structures. The frames line up, the panels are lettered, and the caption and methods cover them all.
+
+![A figure of four panels made from simulated data: spectra with a chemical structure, a fitted decay, infrared spectra and a CD spectrum fitted with four bands](panels.png)
+
+- **Plots points and error bars.** Tables of a few points are drawn as points, and repeats as their mean with the standard deviation. "Draw as" makes any trace a line, points or both.
+- **Draws bar charts.** Paste a table of samples and values, or type one. Repeats become a mean with its error bar. [More below](#bar-charts).
+- **Draws maps and 3D plots.** A scan of excitation and emission becomes a contour map, a surface, or a row of lines in 3D, which you turn with the mouse. So does any series of spectra, over time or temperature for example. [More below](#maps-and-3d-plots).
+- **Lets you finish the figure here.** Two vertical axes, a second scale along the top, a break in the axis, insets, arrows and text, and a line style for each trace. Every step can be undone. [More below](#finishing-a-figure).
+- **Saves at the printed size.** Choose the column width of your journal and the text comes out at the point size you set. PNG and TIFF files carry their resolution, so Word places them at the right size. SVG, PDF and CSV are there too.
+- **Saves your work.** One file holds the figure with its traces, settings, measurements, structures and text. Open it later and go on where you stopped, or give it to somebody else.
+- **Puts chemical structures on the figure.** Open a ChemDraw or `.mol` file, paste SMILES, draw the molecule, or start from a common dye or ligand. It goes where it covers no data, and you can drag it somewhere else. Bonds and letters keep the ACS proportions that ChemDraw uses.
+- **Writes the caption and methods for Word.** One button copies the figure, a numbered caption, your results, the methods and their references. Another saves them as a Word file. The text repeats what your files and settings say, such as the instrument and its scan speed. What they don't say, such as the solvent, is left as a yellow gap for you to fill in.
+
+![A page in Word with a figure that has a chemical structure on it, a numbered caption, the results, the methods and a reference](word.png)
+
+## Finishing a figure
+
+![A figure of four panels from simulated data: absorption and emission with an axis each, energies along the top, an arrow and a dashed line; infrared spectra with a break in the axis; emission from 80 to 300 K in blue to red, with the intensities in an inset; and an absorption spectrum with its Tauc plot in an inset](styling.png)
+
+- **Two vertical axes.** When traces measure different things, press "Give them an axis each". The axes take the colours of their traces. "Look", beside each trace, moves it from one axis to the other.
+- **The axes your way.** Type where each axis starts and ends, or hold Shift and drag a box to zoom in. Put a second scale along the top: eV over nm, μm over cm⁻¹, or the spacing d over 2θ. Leave out a part of the axis where nothing happens, which suits infrared spectra. Set the step between the numbers, and choose the frame and grid lines.
+- **Notes.** Add text, arrows, boxes, circles, shaded parts, and upright or level lines. Drag them into place, or type exactly where they stand. They stay with the data when you zoom or change from nm to eV. Micrographs take text, arrows, boxes and circles too, in white with a dark rim. There are buttons for Greek letters and other symbols.
+- **Insets.** "+ Add an inset" puts a small copy of the plot inside it. Zoom that in on a part, or show something else in it: another spectrum, a Tauc plot, a table of points or a micrograph. Drag it where you want it, or let it go where it hides least.
+- **The look of each trace.** Dashed or dotted lines, their width, the shape of the points, hollow points, a tinted area, and the order. Five sets of colours cover separate samples, a series, a temperature, and print in black and grey.
+- **The same look every time.** Keep the look of a figure under a name, and use it for the next one. You can also take it from a saved work file, for example from somebody else in the group.
+- **Where a close-up is from.** When one panel or inset shows a part of a micrograph that another panel shows whole, a dashed box marks the place, with the letter of the panel.
+- **Undo.** Ctrl+Z and Ctrl+Y go back and forth through the last 60 steps.
+
+The caption for Word knows about all this. It says which axis is for what, what was left out and what the inset shows.
+
+## Bar charts
+
+![A figure of four panels from made-up data: quantum yields in four solvents as bars with error bars and each measurement as a small circle; the composition of dots as stacked bars; a micrograph with one dot circled and a dashed box; and the part in that box, larger, with an arrow](bars.png)
+
+- **From a table with names.** Copy cells in Excel and paste them onto the page, open a CSV file or workbook, or press "make a bar chart" and type. The table stays under the figure, where you can change the numbers, add rows and series, or swap rows and columns.
+- **Repeats and errors.** Repeats can be in columns ("Run 1", "Run 2"), in rows with the same name, or in one cell as `52; 55; 49`. The bar is their mean. Type `52 ± 3`, or have a column "SD", if you have only the mean.
+- **Error bars you choose.** Standard deviation, standard error or 95% confidence interval. The caption says which, and of how many measurements.
+- **Each measurement can be shown** as a small circle on its bar, which journals ask for more and more.
+- **Five ways to draw them.** Side by side, stacked, stacked to 100%, as points, or as points and lines. Bars can be filled, tinted, outlined or striped, in the order of the table or of their height, with the values written on them.
+- **Two axes** when the table holds two different things, such as a quantum yield and a lifetime.
+- **From the tools here.** The tables of dot sizes, lifetimes and fitted bands have a button "Make a bar chart".
+
+## Maps and 3D plots
+
+![A figure of four panels from simulated data: a contour map of excitation and emission, the same as a surface in 3D, three spectra taken out of it, and emission spectra from 80 to 300 K as lines in 3D](maps.png)
+
+Open the file of a 3D scan and the map is there. Or plot at least three spectra and press "Map and 3D".
+
+- **Three ways to draw it.** A contour map with a scale of colours, a surface (with a map under it if you like), or each spectrum as a line that hides what is behind it. Drag to turn a surface, and drag across a map to zoom in.
+- **Takes out scattered light.** The lines at the excitation wavelength and at twice that are found, and their width is measured. They are left white ([Zepp and others, 2004](https://doi.org/10.1016/j.marchem.2004.02.006)) or bridged ([Bahram and others, 2006](https://doi.org/10.1002/cem.978)), and you can show them or type another width. The Raman line of the solvent can go too.
+- **Finds the maxima.** Each gets its excitation and emission wavelength, in a table and on the figure. You also see whether the emission moves with the excitation wavelength.
+- **Takes out single spectra.** Click on the map, and add the emission spectrum or the excitation spectrum there to your traces.
+- **In nm, eV or cm⁻¹,** with seven scales of colour, linear or logarithmic heights, and each spectrum scaled on its own if you want. "CSV data" saves the heights as one table.
+
+## Good to know
+
+### Files
+
+- From an Origin project you get the numbers, the names and which traces belong together. Where no column holds X, as after importing a scan, it comes from the start and step that Origin keeps for the column. Colours, fonts, fitted curves drawn as functions, and matrices stay behind. Projects from versions after 2019 haven't been tried.
+- In a workbook, X is the column that Excel's own chart uses, or else the first column of a table. Put a heading over each column and it becomes the name of the trace.
+- Text files may have marks between the thousands (1,234.5 or 1.234,5), words where a reading is missing (nan, OVER, <0.001), remarks between the rows and several tables. You are told below the trace what was left out, and how a number was read that can mean two things, such as 1,234.
+- Tables with fewer than 12 rows are usually read as tables of points and not as spectra. Correct it in the list if that's wrong.
+- Some text files don't name their units. The unit is then a guess, and a menu appears beside the trace so you can correct it.
+- In a table of names, a comma between digits is a decimal comma, unless every one of them could mark thousands.
+
+### Figures
+
+- What you do under "Prepare the data" holds for the trace in every panel. To show it both ways, copy the trace first.
+- With two vertical axes, only the heights on the same axis can be compared. Where two curves cross then depends on the scales and means nothing.
+- The column widths in the "Size" menu are those that the publishers asked for in December 2026, as far as I could find them. Journals differ, so check the guide of yours.
+- A note keeps its height on the paper when you scale the traces in another way. Check the arrows after normalising.
+- Looks are kept in your browser on this computer. Clearing the browser's data removes them.
+- "PDF" opens the print window of your browser. Choose "Save as PDF" there. The page has the size of the figure, and its text stays text. Safari may put it on a larger page.
+
+### Bars and maps
+
+- Bars start at zero, because their length is what people compare. If you cut the axis, a note says so. Points don't have this problem.
+- Error bars mean different things, and a standard error is always shorter than a standard deviation. Say which one you show. With two or three measurements, a 95% confidence interval is very long, and that is honest.
+- Spectra become one scan when at least five in a file have a wavelength in their names, such as "ex 350 nm". "Treat them one by one" undoes that.
+- Between two spectra of a map, heights are straight lines. A maximum in the excitation is only as good as the steps you measured in.
+- A dark sample absorbs its own light, which moves and lowers the maxima of a map. Quantaplot corrects single spectra for this, but not maps, so dilute until the absorbance is below about 0.1.
+- A surface in 3D hides what is behind it, and heights are hard to read off. Use the map for reading, and 3D for the impression.
+
+### Texts, structures and saved work
+
+- Read the methods text before you use it. The settings in it are those stored in the file, and only you know whether the rest is true of your experiment.
+- To describe a measurement, press "Add it to the methods text" under its working.
+- Bonds drawn to the middle of a ring in ChemDraw, as in ferrocene, are left out, and a message says so.
+- Write `CuInS_{2}` for a subscript and `cm^{-1}` for a superscript, in names, titles and notes.
+- Work with micrographs or 2D NMR spectra is saved with all of their data, so the file can be large.
+- Work saved with version 0.6.0 opens as before. If 0.6.0 opens a figure with several panels, it shows only the one that was on screen.
+- A saved work file (`.quantaplot`) is text and holds your data, so share it as you would share the data.
+- Work that you haven't saved is kept in your browser, on this computer, and offered when you open the page again. It is thrown away after a week, or once you save the work to a file. On a computer that others use, untick "Keep unsaved work in this browser" under "Save the work", which also removes what is there. The offer itself has a button that does the same. This is a safety net and no archive: clearing the browser's data removes it, so save what matters.

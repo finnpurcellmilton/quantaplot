@@ -49,6 +49,7 @@ import { timeUnit } from "../core/lifetime";
 import { xrdPeaks } from "../core/xrdpeaks";
 import { piecesInPng } from "../core/pieces";
 import { version } from "../../package.json";
+import { guideFor } from "./guide";
 import { createJump } from "./jump";
 import { addCrystals, ownCrystals, setCrystals } from "./book";
 import { createChemistry } from "./chemistry";
@@ -680,6 +681,11 @@ function turned(): void {
   }
   if (page === "chemistry") chemistry.show();
   jump.shown(page === "figure" && !$("settings").hidden);
+  help();
+}
+/** "Help" leads to the page of the guide that fits what is on screen. */
+function help(): void {
+  $<HTMLAnchorElement>("help").href = guideFor(pageNow() === "chemistry" ? "chemistry" : anything() ? group : "");
 }
 function turn(to: Page): void {
   if (to === pageNow()) return;
@@ -1287,6 +1293,7 @@ function update(): void {
   measure.render();
   bars.render();
   micrographs.render(group === IMAGE);
+  help();
   draw();
 }
 

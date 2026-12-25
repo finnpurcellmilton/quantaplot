@@ -1,0 +1,20 @@
+# X-ray powder diffraction
+
+[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+
+- **Plots diffraction patterns with the lines of known crystals.** The angle or q runs along the bottom, and each crystal has a row of lines under the pattern, in a colour of its own. Patterns made with different X-rays, such as copper and molybdenum, are moved to the same angles.
+
+![Two simulated patterns of CdSe quantum dots. On the left, the lines of two crystals under them and the planes named on the peaks. On the right, a fit of one of them that gives the share, cell and size of each crystal](diffraction.png)
+
+- **Peaks and crystallite sizes.** Peaks are found and fitted together on a smooth background, so that wide ones that overlap are told apart. You get the angle, the spacing d, the width and the size from Scherrer's equation. Lines from Kα₂ and the width of the diffractometer itself are allowed for.
+- **Which crystal it is.** The whole pattern is compared with those of 65 crystals, mostly semiconductors, metals and oxides, or with any other whose CIF file you open. Tick the ones that your sample can be, and their lines go under the plot and their planes on the peaks. What the first one leaves over is compared as well, which finds mixtures.
+- **A fit of the whole pattern.** It gives the cell, the size of the crystals and, for a mixture, how much there is of each, all with error bars ([Rietveld, 1969](https://doi.org/10.1107/S0021889869006558)). A sample that lies too high, strain, and crystals that lie in one direction can be allowed for. The atoms stay where the crystal structure has them, so this isn't a full structure refinement.
+- **The pattern to expect.** From any of these crystals or a CIF file, at the size you type in.
+
+## Good to know
+
+- Many crystals have nearly the same diffraction pattern, above all when they are small. Zinc blende CdSe, InAs and ZnTe can't be told apart by it. What went into the sample has to decide.
+- A crystallite size from diffraction isn't a particle size. A particle can hold several crystals, large ones count for more, and strain and faults widen peaks as well. K = 0.9 is the usual choice in Scherrer's equation; for the diameter of spheres it is 1.07, which makes the size 19% larger. Say in your paper which one you used.
+- Diffractometers widen peaks themselves, by about 0.1°. For crystals over 15 nm this matters, so measure a standard such as LaB₆ or silicon and type in its width.
+- Dots under about 5 nm have few planes, and their cells come out about 0.1% wrong whatever the error bar says. Dots that mix zinc blende and wurtzite layers fit neither crystal well, and Quantaplot doesn't model such faults.
+- Copper is assumed where a file doesn't name its X-rays. A menu in the list lets you correct that.

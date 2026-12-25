@@ -2811,7 +2811,7 @@ async function drafts() {
   await kept(page);
   await page.close();
   page = await open(context);
-  check("somebody else can have all of it thrown away", await page.locator("#drafts button.link").isVisible());
+  check("somebody else can have all of it thrown away", await until(() => page.locator("#drafts button.link").isVisible()));
   await page.click('#drafts button:text-is("Throw it away")');
   await page.waitForTimeout(300);
   check("it can be thrown away", !(await page.locator("#drafts").isVisible()));

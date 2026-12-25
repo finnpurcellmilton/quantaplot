@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
   <body>
+    <a id="skip" href="#">Skip to the figure</a>
     <header class="top">
       <h1><img src="./icon.svg" alt="" width="26" height="26" />Quantaplot</h1>
       <nav id="pages" aria-label="Pages"><a href="#spectra">Figure</a><a href="#chemistry">Equations and structures</a></nav>
@@ -405,7 +406,7 @@
         </div>
       </section>
     </main>
-    <main id="page-chemistry" hidden></main>
+    <main id="page-chemistry" tabindex="-1" hidden></main>
     <nav id="jump" aria-label="Parts of the page" hidden></nav>
     <dialog id="draw" aria-labelledby="h-draw"></dialog>
     <dialog id="choose" aria-labelledby="h-choose"></dialog>

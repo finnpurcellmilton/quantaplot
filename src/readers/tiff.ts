@@ -10,8 +10,9 @@ import { inflate } from "./zip";
 export const isTiff = (b: Uint8Array): boolean => (b[0] === 0x49 && b[1] === 0x49 && b[2] === 42 && b[3] === 0) || (b[0] === 0x4d && b[1] === 0x4d && b[2] === 0 && b[3] === 42);
 
 const BYTES = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
-/** More pixels than this don't fit in the memory of a page. */
+/** More pixels or bytes than this don't fit in the memory of a page. */
 const MOST = 2 ** 28;
+const MOST_BYTES = 2 ** 31;
 
 export interface Field {
   numbers(): number[];
@@ -97,7 +98,7 @@ export async function samplesOf(b: Uint8Array, page: Page, little: boolean): Pro
   const predictor = one(317, 1);
   const planar = one(284, 1) === 2 && samples > 1;
   if (!width || !height) throw damaged();
-  if (width * height > MOST) throw new ReadError(`This picture is too large to open (${width} \u00d7 ${height} pixels).`);
+  if (width * height > MOST || width * height * samples * (bits / 8) > MOST_BYTES) throw new ReadError(`This picture is too large to open (${width} \u00d7 ${height} pixels).`);
   if (![1, 5, 8, 32773, 32946].includes(packing) || ![8, 16, 32, 64].includes(bits) || (bits === 64 && format !== 3) || colors > 3) throw new ReadError("This kind of TIFF can't be opened yet. Save it as an uncompressed TIFF or as PNG, and open that.");
 
   const size = bits / 8;

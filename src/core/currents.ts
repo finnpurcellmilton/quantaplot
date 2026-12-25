@@ -113,14 +113,17 @@ export interface Electrode {
 
 /**
  * Potentials in water at 25 \u00b0C, as Metrohm gives them (application note AN-EC-002). That for 3 M KCl follows from the
- * same standard potential of 0.222 V and the activity of chloride in it.
+ * same standard potential of 0.222 V and the activity of chloride in it. Those of Hg/HgO are from Kawashima et al.
+ * (doi 10.1021/acscatal.2c05655), who calculated them and measured the same within 3 mV. The 0.140 V that Metrohm gives
+ * for 1 M NaOH belongs to about 0.25 M.
  */
 export const ELECTRODES: Electrode[] = [
   { id: "agcl", name: "Ag/AgCl (sat. KCl)", volts: 0.197 },
   { id: "agcl3", name: "Ag/AgCl (3 M KCl)", volts: 0.21 },
   { id: "sce", name: "SCE", volts: 0.241 },
   { id: "hg2so4", name: "Hg/Hg_{2}SO_{4} (0.5 M H_{2}SO_{4})", volts: 0.68 },
-  { id: "hgo", name: "Hg/HgO (1 M NaOH)", volts: 0.14 },
+  { id: "hgo", name: "Hg/HgO (1 M NaOH)", volts: 0.108 },
+  { id: "hgokoh", name: "Hg/HgO (1 M KOH)", volts: 0.105 },
   { id: "she", name: "SHE", volts: 0 },
 ];
 /** 2.303 RT/F at 25 \u00b0C, in V for each step of pH. */

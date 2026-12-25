@@ -325,6 +325,7 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | The same, from another instrument | The mean sizes in 39 workbooks of a Litesizer, all of broad samples | They typically differ by 10%. Its program must fit differently, and I couldn't find out how |
 | The same, simulated | 1,000 correlograms with noise, of particles of 10 to 1,000 nm | Sizes are typically within 0.2% where the polydispersity index is below 0.1, 0.6% up to 0.2, and 2% up to 0.43. The index comes out too low for broad samples, by 0.03 at 0.15 and 0.11 at 0.3, as is known of this method |
 | Peaks of size distributions | The export of the Zetasizer program, for 151 measurements | Mean sizes agree within 0.03%, and shares within 0.1 percentage points |
+| D10, D50 and D90 | 17 values from the undersize columns of a Zetasizer's exports, and 167 values that a Litesizer's program states | Zetasizer: half agree within 0.02%, and all within 0.07%. Litesizer: half within 0.06% and 90% within 0.08%. The other 12 are nearly all D10 by number, where the stated value doesn't fit the file's own distribution either |
 | Zeta potentials | The values in the same files, for 310 measurements | The means of the curves are the same. Worked out from the mobility, they agree within 0.3% |
 | Surface areas (BET) | The areas in five reports of a Micromeritics program, fitted over the same range | The same within 0.0001 m²/g, and C within 0.002%. The micropore volumes of the t-plots agree within 0.0005% |
 | Surface areas, chosen range | Nitrogen on four reference materials of BAM (P109, P114, P115 and P116), whose certified areas are 1396, 24.5, 147 and 325 m²/g | 1375, 24.7, 150 and 335 m²/g, which is 1 to 3% away. All but the third are within the uncertainty of the certificate |
@@ -464,6 +465,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 
 - Peaks of a voltammogram lie further apart when the solution has a resistance. Record ferrocene in the same cell: what its peaks have above 59 mV comes from the resistance, and not from your molecule.
 - A half-wave potential is only as good as the reference electrode. A silver wire drifts, so measure ferrocene in the same solution and give potentials against it.
+- The potential of an Hg/HgO electrode depends on the hydroxide in it: 0.108 V against SHE in 1 M NaOH and 0.105 V in 1 M KOH, as [measured and calculated](https://doi.org/10.1021/acscatal.2c05655). Many papers use 0.098 or 0.14 V, which moves their overpotentials by as much as 32 mV. Say which value you used.
 - If a file doesn't say what the current is in, choose the unit in the list. Without it there are no areas, resistances or efficiencies.
 
 - Where one area ends is a choice, and programs choose differently. Use one program and one setting for all runs of a calibration, and look at the lines under small peaks.

@@ -347,7 +347,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     if (!light) form.append(pair("Set to zero", "level", ["from", "to"]), field("Multiply by", number(now[0].kind === "dsc" ? "Multiply by, for a calibration" : "Multiply by, for a dilution", common((t) => t.prep?.times), (v) => set(() => ({ times: v })))));
     form.append(field("Smooth over", smooth), pair("Keep only", "keep", [lo, hi]));
 
-    const back = el("button", { type: "button", className: "quiet", id: "put-back", onclick: () => set(() => ({ spikes: undefined, response: undefined, inner: undefined, blank: undefined, flip: undefined, resistance: undefined, against: undefined, area: undefined, mass: undefined, whole: undefined, under: undefined, level: undefined, times: undefined, smooth: undefined, keep: undefined })) }, "Put back the recorded readings");
+    const back = el("button", { type: "button", className: "quiet", id: "put-back", onclick: () => set(() => ({ spikes: undefined, response: undefined, inner: undefined, blank: undefined, flip: undefined, resistance: undefined, down: undefined, against: undefined, area: undefined, mass: undefined, whole: undefined, under: undefined, level: undefined, times: undefined, smooth: undefined, keep: undefined })) }, "Put back the recorded readings");
     back.disabled = !now.some((t) => t.prep);
     const mean = el("button", { type: "button", id: "average", onclick: () => mix(plotted) }, `Average the ${plotted.length} plotted traces`);
     const see = el("button", { type: "button", id: "see-baseline", onclick: () => apart(now[0]) }, "Plot what was taken off");

@@ -126,8 +126,9 @@ export function sphereRanges(blank: Filled): { line: [number, number]; band: [nu
 }
 
 /** Did the detector have more light than it can count? Its highest readings are then all alike. */
-function full(t: Trace, power: boolean, [a, b]: [number, number]): boolean {
-  const p = photons(t, power);
+function full(t: Trace, [a, b]: [number, number]): boolean {
+  // as they were recorded, because a flat top is no longer flat once it is turned into photons
+  const p = photons(t, false);
   const y = [...t.y].length === p.y.length ? p.y.filter((_, i) => p.x[i] >= a && p.x[i] <= b) : p.y;
   const top = y.reduce((m, v) => Math.max(m, v), 0);
   let [run, most] = [0, 0];
@@ -167,7 +168,7 @@ export function sphereReport(o: SphereInput, r: SphereYield, corrected = false):
   if (value > 1) out.cautions.push("The answer is above 100%, so something is wrong. Look at the ranges, at which scan is which, and at whether the scans of the line were recorded with a filter or a shorter time.");
   if (r.phi < 0) out.cautions.push("There is less light in the range of the emission with the sample than without. Check which scan is which.");
   if (r.absorbed < 0.1) out.cautions.push(`The sample absorbed only ${percent(r.absorbed)} of the light, so a small change of the lamp or laser between the scans makes a large error.`);
-  for (const f of [o.blank, o.sample, ...(o.beside ? [o.beside] : [])]) if (full(f.line, o.power, o.line)) out.cautions.push(`The line of excitation in ${f.line.name} is cut off at its top, so the detector had more light than it can count. Record it with a filter or a shorter time.`);
+  for (const f of [o.blank, o.sample, ...(o.beside ? [o.beside] : [])]) if (full(f.line, o.line)) out.cautions.push(`The line of excitation in ${f.line.name} is cut off at its top, so the detector had more light than it can count. Record it with a filter or a shorter time.`);
   const s = photons(o.sample.band, o.power);
   const top = s.y.reduce((m, v, i) => (s.x[i] >= o.band[0] && s.x[i] <= o.band[1] ? Math.max(m, v) : m), 0);
   const still = Math.max(edge(s, o.band, 1), edge(s, o.band, -1)) / top;

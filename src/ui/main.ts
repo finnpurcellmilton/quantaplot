@@ -666,6 +666,9 @@ type Page = "figure" | "chemistry";
 const jump = createJump($("jump"));
 const pageNow = (): Page => (location.hash === "#chemistry" ? "chemistry" : "figure");
 
+/** What to do with a mouse, said for a finger where that is all there is. */
+const forFingers = (hint: string): string => (matchMedia("(pointer: coarse)").matches ? hint.replace(", or hold Shift to zoom to a box", "").replaceAll("Double-click", "Double-tap") : hint);
+
 /** Show the page that the address names. */
 function turned(): void {
   const page = pageNow();
@@ -868,7 +871,10 @@ function opened(list: Crystal[]): void {
 }
 
 /** Say something in the panel, with a way to undo it. */
-function offer(text: string, label: string, undo: () => Promise<void>): void {
+/** The offer to bring back what was removed, which would throw away what was opened since. */
+let regret: HTMLElement | undefined;
+
+function offer(text: string, label: string, undo: () => Promise<void>): HTMLElement {
   const p = problem(text);
   const b = document.createElement("button");
   b.type = "button";
@@ -880,6 +886,7 @@ function offer(text: string, label: string, undo: () => Promise<void>): void {
     unsaved = true;
   };
   p.querySelector("span")!.append(" ", b);
+  return p;
 }
 
 function problem(text: string): HTMLElement {
@@ -1183,7 +1190,7 @@ function draw(): void {
   // there is nothing to read under the pointer in three dimensions
   if (geometry.solid) leave();
 
-  $("hint").textContent = own?.hint ?? `${panels[active]?.inset && active ? "This is the inset. Choose what it shows, for example by dragging across a part, then press \u201cWhole figure\u201d. " : ""}Drag across the figure to zoom, or hold Shift to zoom to a box. Double-click to see everything.`;
+  $("hint").textContent = forFingers(own?.hint ?? `${panels[active]?.inset && active ? "This is the inset. Choose what it shows, for example by dragging across a part, then press \u201cWhole figure\u201d. " : ""}Drag across the figure to zoom, or hold Shift to zoom to a box. Double-click to see everything.`);
   const fit = $("fit");
   fit.hidden = !own?.range;
   if (own?.range) {
@@ -1263,6 +1270,10 @@ function inShortNumber(v: number, ends: readonly number[]): string {
 /* ---------- the panels ---------- */
 
 function update(): void {
+  if (regret && anything()) {
+    regret.remove();
+    regret = undefined;
+  }
   giveSlots();
   list();
   structures.list();
@@ -2085,6 +2096,23 @@ function panelBar(): void {
 /* ---------- reading values and zooming ---------- */
 
 const paper = $("paper");
+/* Browsers don't agree on whether two taps of a finger are a double-click, so here they always are, and only once. */
+let tap = { time: 0, x: 0, y: 0 };
+let pressed = { ...tap };
+const near = (a: typeof tap, e: PointerEvent, room: number) => Math.hypot(a.x - e.clientX, a.y - e.clientY) < room;
+addEventListener("dblclick", (e) => e.isTrusted && e.timeStamp - tap.time < 700 && e.stopPropagation(), { capture: true });
+paper.addEventListener("pointerdown", (e) => (pressed = { time: e.timeStamp, x: e.clientX, y: e.clientY }));
+paper.addEventListener("pointerup", (e) => {
+  if (e.pointerType !== "touch" || !near(pressed, e, 12) || e.timeStamp - pressed.time > 400) return;
+  const twice = e.timeStamp - tap.time < 400 && near(tap, e, 36);
+  tap = { time: e.timeStamp, x: e.clientX, y: e.clientY };
+  if (twice) setTimeout(() => paper.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, clientX: e.clientX, clientY: e.clientY })));
+});
+$("skip").onclick = (e) => {
+  // the address names the page, so it has to stay as it is
+  e.preventDefault();
+  (pageNow() === "chemistry" ? $("page-chemistry") : $("empty").hidden ? paper : $("open2")).focus();
+};
 // the figure takes the height that the buttons above it leave
 const bar = document.querySelector<HTMLElement>(".bar")!;
 new ResizeObserver(() => paper.style.setProperty("--bar", `${bar.offsetHeight}px`)).observe(bar);
@@ -2466,7 +2494,7 @@ saving("csv", () => {
     return [...(own?.sheet ? [{ series: [], xLabel: options.xLabel, yLabel: options.yLabel, table: own.sheet, letter }] : series.length ? [{ series, ...options, letter }] : []), ...(group === IMAGE ? micrographs.sheets(letter) : [])];
   };
   const sheets = whole ? each((i) => sheet([beside() > 1 ? letterAt(i) : "", i && panels[i].inset ? "inset" : ""].filter(Boolean).join(" "))).flat() : sheet();
-  if (!sheets.length) throw new Error("there are no numbers to save yet, so measure something on the picture first");
+  if (!sheets.length) throw new Error(group === IMAGE ? "there are no numbers to save yet, so measure something on the picture first" : "there is no curve on the figure, so tick one in the list first");
   // the byte-order mark makes Excel read accents and superscripts correctly
   download(new Blob(["\ufeff", toCsv(...sheets)], { type: "text/csv" }), "figure.csv");
 });
@@ -2479,7 +2507,7 @@ async function saveWork(): Promise<void> {
 }
 saving("work", saveWork);
 saving("copy", async () => {
-  await navigator.clipboard.write([new ClipboardItem({ "image/png": png(300) })]);
+  await navigator.clipboard.write([new ClipboardItem({ "image/png": png(Number(select("dpi").value)) })]);
   $("saved").textContent = "Copied. Paste it into Word or PowerPoint, then set the width to match the size above.";
 });
 
@@ -2972,7 +3000,8 @@ $("clear").addEventListener("click", () => {
   $("problems").replaceChildren();
   update();
   // the other page stays as it is, and may have changed by then
-  offer("Everything was removed.", "Bring it back", () => restoreWork({ ...before, chemistry: snapshot().chemistry }));
+  $("saved").textContent = "";
+  regret = offer("Everything was removed.", "Bring it back", () => restoreWork({ ...before, chemistry: snapshot().chemistry }));
   unsaved = false;
 });
 

@@ -2,6 +2,7 @@ import { condenses, GASES, gasFrom, MMOL, type Sorption } from "../core/adsorpti
 import { sweepsIn, type Sweep } from "../core/sweeps";
 import { ReadError, tidy, type Recorded, type Spectrum } from "../core/types";
 import { baseName } from "./columns";
+import { numberFrom, surelyIn, type Mark } from "./numbers";
 import { distinct, isQuantity, type OfferSet } from "./sets";
 import { cellsOf } from "./sizer";
 import type { Grid } from "./table";
@@ -103,15 +104,19 @@ function isotherm(m: Measured, source: string): Spectrum | null {
 
 type Value = number | string | undefined;
 const text = (v: Value): string => (v === undefined ? "" : String(v).trim());
-/** "4,295E-05", "1 022.29" and "1,022.29" are numbers. */
-function number(v: Value): number {
+/** "4,295E-05", "1 022.29" and "1,022.29" are numbers. "1,022" is one with a decimal comma, unless `mark` says that decimals stand behind a point in this file. */
+function number(v: Value, mark?: Mark): number {
   if (typeof v === "number") return v;
-  const s = text(v).replace(/[\s\u00a0]/g, "");
+  const s = text(v).replace(/[\s\u00a0]/g, "").replace(/^[\u2010-\u2013\u2212]/, "-");
   if (!/^[+-]?[\d.,]+(e[+-]?\d+)?$/i.test(s)) return NaN;
-  return Number(s.includes(".") ? s.replace(/,/g, "") : s.replace(",", "."));
+  const own = numberFrom(s, surelyIn([s]) ?? mark ?? (s.includes(".") ? "." : ","));
+  return Number.isNaN(own) ? numberFrom(s, ".") : own;
 }
 /** The number at the front of "594.9649 m\u00b2/g". */
-const led = (v: Value): number => (typeof v === "number" ? v : number(/^[+-]?[\d\s\u00a0.,]*\d(?:e[+-]?\d+)?/i.exec(text(v))?.[0]));
+const ledBy = (v: Value, mark?: Mark): number => (typeof v === "number" ? v : number(/^[+-]?[\d\s\u00a0.,]*\d(?:e[+-]?\d+)?/i.exec(text(v))?.[0], mark));
+const led = (v: Value): number => ledBy(v);
+/** The mark before the decimals in these sheets, where any number shows it. */
+const markOf = (grids: Grid[]): Mark | undefined => surelyIn(grids.flatMap((g) => g.columns.flatMap((c) => c.filter((v) => typeof v === "string"))));
 
 const RELATIVE = /^\s*(relative pressure|p\s*\/\s*p[\s_^{]*([o0s\u00b0\u00ba\u2070\u2080]|sat))/i;
 const ABSOLUTE = /^\s*((absolute|equilibrium)?\s*pressure\b|p[e]?\s*[/([]\s*(k?pa|mbar|bar|torr|mm\s?hg|hpa|atm|psi)\b)/i;
@@ -213,8 +218,9 @@ const kelvin = (v: Value): number => {
 const dried = (temperature: number, hours: number): string | undefined => (temperature > 0 ? `${Number(temperature.toFixed(0))} \u00b0C${hours > 0 ? `, ${Number(hours.toPrecision(3))} h` : ""}` : undefined);
 
 /** What the head of a report says about the measurement. */
-function headOf(grids: Grid[]): { gas: Sorption; name: string; recorded: Recorded } {
+function headOf(grids: Grid[], mark = markOf(grids)): { gas: Sorption; name: string; recorded: Recorded } {
   const said = (title: RegExp, below = 0) => beside(grids, title, below);
+  const led = (v: Value) => ledBy(v, mark);
   const gas: Sorption = {
     gas: gasFrom(text(said(/^(analysis )?(adsorptive|adsorbate|gas)\s*:?$/i) ?? (said(/^adsorbate$/i) || nameUnder(grids, /^adsorbate$/i)))),
     temperature: kelvin(said(/^(analysis bath temp\.?|adsorption temperature|bath temp(erature|\.)?|meas\. temp\.\/K)\s*:?$/i)),
@@ -263,7 +269,8 @@ function over(grid: Grid, t: Table, column: number): string[] {
 
 /** The isotherms in these sheets. */
 function measuredIn(grids: Grid[], source: string): { list: Measured[]; from: Set<Grid>; report: boolean } {
-  const head = headOf(grids);
+  const mark = markOf(grids);
+  const head = headOf(grids, mark);
   const report = Boolean(head.gas.gas || head.gas.mass);
   const list: (Measured & { way?: boolean; at: Table; grid: Grid })[] = [];
   const from = new Set<Grid>();
@@ -288,7 +295,7 @@ function measuredIn(grids: Grid[], source: string): { list: Measured[]; from: Se
         for (let r = t.row + 1; r < until; r++) {
           const flag = grid.columns.slice(0, 3).map((col) => text(col[r])).find((v) => /^(ads|des)(orption)?\.?$/i.test(v));
           if (flag) down = /^d/i.test(flag);
-          const cell = (col: number | undefined) => (col === undefined ? NaN : number(grid.columns[col][r]));
+          const cell = (col: number | undefined) => (col === undefined ? NaN : number(grid.columns[col][r], mark));
           const [rel, p, p0, y] = [cell(t.rel), cell(t.abs) * (byP ?? 1), cell(t.sat) * (byP0 ?? byP ?? 1), cell(c) * by];
           // nothing gets that far above saturation
           if (!Number.isFinite(y) || !(Number.isFinite(rel) || Number.isFinite(p)) || rel > 1.5) continue;
@@ -348,8 +355,9 @@ function ofPygaps(said: (key: string) => string, rows: Value[][], source: string
   if (!by) return null;
   const mode = said("pressure_mode");
   const kpa = pressureIn(said("pressure_unit")) ?? 1;
+  const mark = surelyIn(rows.flatMap(([a, b]) => [a, b].filter((v) => typeof v === "string")));
   const readings = rows.flatMap(([a, b, way]): Reading[] => {
-    const [x, y] = [number(a), number(b) * by];
+    const [x, y] = [number(a, mark), number(b, mark) * by];
     return Number.isFinite(x) && Number.isFinite(y) ? [{ y, down: /^(des|1$|true)/i.test(text(way)), ...(/^rel/i.test(mode) ? { rel: x / (/%/.test(mode) ? 100 : 1) } : { p: x * kpa }) }] : [];
   });
   const one = isotherm({ name: said("material") || baseName(source), detail: "", gas, recorded: {}, readings }, source);
@@ -407,8 +415,9 @@ function readPrinted(lines: string[], source: string): Spectrum[] | null {
   const by = amountIn(unit("quantity"), gas.gas) ?? 1;
   const kpa = pressureIn(unit("absolute"));
   const readings: Reading[] = [];
+  const mark = surelyIn(lines.slice(first).flatMap((l) => l.trim().split(/\s+/)));
   for (const l of lines.slice(first)) {
-    const v = l.trim().split(/\s+/).map(number);
+    const v = l.trim().split(/\s+/).map((c) => number(c, mark));
     if (/[a-z]{3}/i.test(l) && readings.length) break;
     if (v.length < order.length - 2 || !Number.isFinite(v[0]) || v.length < 2) continue;
     const y = v[order.indexOf("quantity")] * by;

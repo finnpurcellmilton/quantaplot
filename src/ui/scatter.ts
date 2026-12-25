@@ -1,7 +1,7 @@
 import type { FigureLabel } from "../core/figure";
 import { valueAt } from "../core/process";
-import { cumulantReport, isWater, mv, nm, opticsOf, pd, sizeFrom, sizesReport, spread, zetaOf, zetaReport, type Model, type Optics, type Typed, type ZetaTyped } from "../core/scattered";
-import { sampleOf, sizeBelow, sizePeaks, stepOf, type SizePeak } from "../core/sizing";
+import { cumulantReport, isWater, mv, nm, opticsOf, pd, sizeFrom, sizesReport, sizeUnder, spread, zetaOf, zetaReport, type Model, type Optics, type Typed, type ZetaTyped } from "../core/scattered";
+import { sampleOf, sizePeaks, stepOf, type SizePeak } from "../core/sizing";
 import type { Trace } from "../core/trace";
 import { figure } from "../core/working";
 import { choice, copyable, el } from "./dom";
@@ -80,7 +80,7 @@ export function scatterTools(p: Parts): ScatterTools {
       const names = options(all).map(([, n]) => n);
       const row = (o: Trace) => {
         const peaks = sizePeaks(o);
-        return [o.sizing?.mean, o.sizing?.pdi, peaks[0]?.mean, peaks[0]?.sd, sizeBelow(o, 50)];
+        return [o.sizing?.mean, o.sizing?.pdi, peaks[0]?.mean, peaks[0]?.sd, sizeUnder(o, 50)];
       };
       const size = (v: number | undefined) => (Number.isFinite(v) ? nm(v!) : dash);
       const body = all.map((o, i) => {

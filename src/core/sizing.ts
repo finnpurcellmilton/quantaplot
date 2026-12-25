@@ -146,8 +146,16 @@ export function partWith(list: Points[]): [number, number] | undefined {
   return part[1] - part[0] < 0.8 * (b - a) ? part : undefined;
 }
 
-/** The size below which this share, in %, of a distribution lies. Shares belong to classes whose sizes are given, and fall evenly over the logarithm of the size. */
-export function sizeBelow({ x, y }: Points, share: number): number {
+/**
+ * The size below which this share, in %, of a distribution lies. Shares belong to classes, and fall evenly over the logarithm
+ * of the size. The size of a class is its middle, or its upper end.
+ */
+export function sizeBelow({ x, y }: Points, share: number, upper = false): number {
+  const n = x.length;
+  if (n < 2) return NaN;
+  // the classes at both ends are as wide as those beside them
+  const next = (i: number) => (i < 0 ? x[0] ** 2 / x[1] : i < n ? x[i] : x[n - 1] ** 2 / x[n - 2]);
+  const end = (i: number) => (upper ? next(i) : Math.sqrt(next(i) * next(i + 1)));
   let all = 0;
   for (const v of y) all += Math.max(0, v || 0);
   const want = (share / 100) * all;
@@ -155,8 +163,7 @@ export function sizeBelow({ x, y }: Points, share: number): number {
   for (let i = 0; i < x.length; i++) {
     const v = Math.max(0, y[i] || 0);
     if (v > 0 && sum + v >= want) {
-      const before = i ? x[i - 1] : x[i] ** 2 / x[Math.min(1, x.length - 1)];
-      return before * (x[i] / before) ** ((want - sum) / v);
+      return end(i - 1) * (end(i) / end(i - 1)) ** ((want - sum) / v);
     }
     sum += v;
   }

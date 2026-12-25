@@ -20,11 +20,12 @@ export function openCompound(b: Uint8Array): Map<string, () => Uint8Array> {
   if ((size !== 512 && size !== 4096) || small !== 64) throw broken();
   const start = (sector: number) => (sector + 1) * size;
   const perSector = size / 4;
+  const sectors = Math.ceil(b.length / size);
 
   // where the table of sectors itself is kept: 109 places in the header, then a chain
   const tables: number[] = [];
   for (let i = 0; i < 109; i++) tables.push(u32(76 + 4 * i));
-  for (let s = u32(68), n = u32(72); s < LAST && n > 0; n--) {
+  for (let s = u32(68), n = Math.min(u32(72), sectors); s < LAST && n > 0; n--) {
     for (let i = 0; i < perSector - 1; i++) tables.push(u32(start(s) + 4 * i));
     s = u32(start(s) + size - 4);
   }
@@ -45,7 +46,6 @@ export function openCompound(b: Uint8Array): Map<string, () => Uint8Array> {
     sectors.forEach((s, i) => i * unit < out.length && out.set(from(s).subarray(0, out.length - i * unit), i * unit));
     return out;
   };
-  const sectors = Math.ceil(b.length / size);
   const read = (first: number, length: number) => gather(chain(first, next, sectors), size, (s) => b.subarray(start(s), start(s) + size), length);
 
   const directory = read(u32(48), Infinity);

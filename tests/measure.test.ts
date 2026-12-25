@@ -336,6 +336,28 @@ describe("the working", () => {
     }
   });
 
+  it("gives no band gap for a line that isn't on an edge", () => {
+    // a strong band, with a slow rise beyond it
+    const over = trace("absorption", (nm) => {
+      const e = HC_EV_NM / nm;
+      return Math.sqrt(Math.max(0, e < 2.4 ? 3 * (e - 1.2) : 3.6 + 0.8 * (e - 2.4))) / e;
+    }, 300, 1000);
+    for (const base of [false, true]) {
+      const r = taucReport(over, "direct", [2.5, 3.2], base)!;
+      expect(r.results[0].value).toBe("\u2014");
+      expect(r.results).toHaveLength(1);
+      expect(r.cautions.join()).toContain("below 0 eV");
+      expect(r.written.result).toContain("no band gap was found");
+    }
+    // a line that leaves the trace before it meets zero
+    const cut = trace("absorption", (nm) => Math.sqrt(Math.max(0, HC_EV_NM / nm - 1.6)) / (HC_EV_NM / nm), 300, 600);
+    expect(taucReport(cut, "direct", [2.2, 2.6], false)!.cautions.join()).toContain("the trace only begins at 2.07 eV");
+    // a band under the edge is no baseline
+    const dye = trace("absorption", (nm) => Math.exp(-0.5 * ((HC_EV_NM / nm - 2.2) / 0.08) ** 2) + 0.05 * Math.sqrt(Math.max(0, HC_EV_NM / nm - 2.5)), 300, 1100);
+    const r = taucReport(dye, "direct", [2.7, 3.3], true)!;
+    expect(r.cautions.join()).toContain("it is no baseline");
+    expect(parseFloat(r.results[0].value)).toBeGreaterThan(2.4);
+  });
   it("says when a Tauc line has been fitted above the first band", () => {
     const [abs] = example();
     expect(taucReport(abs, "direct", suggestFit(abs, "direct")!, false)!.cautions.join(" ")).not.toContain("above the first band");

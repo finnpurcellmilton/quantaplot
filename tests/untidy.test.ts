@@ -57,6 +57,13 @@ describe("marks between the thousands", () => {
     expect(v.y[0]).toBe(1.4);
   });
 
+  test("a dash for a minus sign keeps its row", async () => {
+    for (const dash of ["\u2212", "\u2013"]) {
+      const [t] = all(readPasted(["Potential (V)\tCurrent (A)", ...[-3, -2, -1, 0, 1, 2, 3].map((v) => `${v < 0 ? dash : ""}${Math.abs(v)}.0\t${v + 5}`)].join("\n")));
+      expect([...t.x]).toEqual([-3, -2, -1, 0, 1, 2, 3]);
+    }
+  });
+
   test("where both can be meant, it says how the numbers were read", async () => {
     const [t] = await file(table((nm) => us(1000 + counts(nm))));
     expect(t.y[0]).toBeCloseTo(1050, 0);
@@ -65,6 +72,8 @@ describe("marks between the thousands", () => {
 
   test("single numbers", () => {
     expect(["1,234.5", "1,23", "1'234", "\u22125", "1e3", "1.2D-3", "12,34.5", "abc", ""].map((s) => numberFrom(s, "."))).toEqual([1234.5, NaN, 1234, -5, 1000, 0.0012, NaN, NaN, NaN]);
+    // dashes that word processors put in the place of a minus sign
+    expect(["\u20135", "\u20141,5", "\u20110.5", "\uff0d2"].map((s) => numberFrom(s, "."))).toEqual([-5, NaN, -0.5, -2]);
     expect(["1.234,5", "1,23", "1.23", "-0,5"].map((s) => numberFrom(s, ","))).toEqual([1234.5, 1.23, NaN, -0.5]);
     expect(marksIn([["400,5", "401,0"], ["1.234", "2.345"]], "\t").decimal).toEqual([",", ","]);
     expect(["nan", "-1.#IND", "#N/A", "OVER", "<0.001", "---", "n.d."].every(isMissing)).toBe(true);

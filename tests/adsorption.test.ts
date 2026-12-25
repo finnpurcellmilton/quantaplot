@@ -306,6 +306,21 @@ describe("files", () => {
     expect(all).toHaveLength(1);
     expect(Math.max(...all[0].x)).toBeLessThan(1);
   });
+  test("a comma between the thousands is no decimal comma", () => {
+    // more gas than 1000 cm\u00b3/g, as active carbons take up
+    const [x, y] = [[0.05, 0.1, 0.2, 0.4, 0.8], [850, 950, 1050, 1234, 1400]];
+    const text = (p: (v: number) => string, q: (v: number) => string, sep: string) => ["Relative pressure (p/p0)" + sep + "Quantity adsorbed (cm3/g STP)", ...x.map((v, i) => p(v) + sep + q(y[i]))].join("\n");
+    const us = (v: number) => v.toLocaleString("en-US");
+    const de = (v: number, digits = 2) => v.toLocaleString("de-DE", { minimumFractionDigits: digits });
+    for (const s of [text(String, us, "\t"), text(String, (v) => us(v) + ".50", "\t"), text(de, (v) => de(v, 1), ";"), text(de, (v) => de(v, 0), "\t")]) {
+      const [t] = readSorptionText(s, "a.txt")!;
+      expect([...t.x]).toEqual(x);
+      expect([...t.y].map(Math.trunc)).toEqual(y);
+    }
+    // alone, 1,234 still is a number with a decimal comma
+    const [low] = readSorptionText(text(de, (v) => de(v / 1000, 3), ";"), "a.txt")!;
+    expect(low.y[3]).toBeCloseTo(1.234, 9);
+  });
   test("a table of pyGAPS", () => {
     const rows = UP.map((v) => `${v * 1e5},${grains(v) / MMOL},ads`);
     const [t] = readSorptionText(["material,MCM", "adsorbate,nitrogen", "temperature,77.355", "pressure_mode,absolute", "pressure_unit,Pa", "material_basis,mass", "material_unit,g", "loading_basis,molar", "loading_unit,mmol", "data:[pressure,loading,branch,(otherdata)]", "pressure,loading,branch", ...rows].join("\n"), "m.csv")!;

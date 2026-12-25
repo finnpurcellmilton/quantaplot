@@ -7,7 +7,7 @@ import { renderFigure, type FigureOptions, type Series } from "../src/core/figur
 import { KIND_NAME, unlike, yLabel } from "../src/core/labels";
 import { canPrepare, type Preparable } from "../src/core/prepare";
 import { relate, type Asked } from "../src/core/relations";
-import { cumulantReport, opticsOf, sizeFrom, sizesReport, zetaOf, zetaReport } from "../src/core/scattered";
+import { cumulantReport, opticsOf, sizeFrom, sizesReport, sizeUnder, zetaOf, zetaReport } from "../src/core/scattered";
 import { describeTaking, takeFrom } from "../src/core/series";
 import { bySample, cumulants, debyeLength, diameterOf, henry, meanOf, partWith, sampleOf, scattering, sizeBelow, sizePeaks, stepOf, waterPermittivity, waterViscosity, zetaFrom, type Sizing } from "../src/core/sizing";
 import { logTicks } from "../src/core/ticks";
@@ -45,7 +45,17 @@ describe("size distributions", () => {
   test("the size below which a share lies", () => {
     const { sizes } = scattered({ at: 100, wide: 0.3, seed: 1 });
     // the sum of a bell on a logarithmic axis reaches half at its middle
-    expect(off(sizeBelow(sizes, 50), 100 / stepOf(sizes.x) ** 0.5)).toBeLessThan(0.005);
+    expect(off(sizeBelow(sizes, 50), 100)).toBeLessThan(0.005);
+    // where a size is the upper end of its class, half a step less
+    expect(off(sizeBelow(sizes, 50, true), 100 / stepOf(sizes.x) ** 0.5)).toBeLessThan(0.005);
+    const by = (instrument: string) => sizeUnder(asTrace({ ...sizes, recorded: { instrument } }), 50);
+    expect([by("Zetasizer Nano ZS"), by("Anton Paar Litesizer 500")]).toEqual([sizeBelow(sizes, 50), sizeBelow(sizes, 50, true)]);
+    // a third of the shares in each of three classes, whose middles are 10, 20 and 40
+    const three = { x: Float64Array.of(10, 20, 40), y: Float64Array.of(1, 1, 1) };
+    expect(sizeBelow(three, 50)).toBeCloseTo(20, 9);
+    expect(sizeBelow(three, 100 / 3)).toBeCloseTo(Math.sqrt(200), 9);
+    expect(sizeBelow(three, 100 / 3, true)).toBeCloseTo(10, 9);
+    expect(sizeBelow(three, 100)).toBeCloseTo(40 * Math.SQRT2, 9);
     const wide = Math.hypot(0.3, 0.14);
     expect(off(sizeBelow(sizes, 90) / sizeBelow(sizes, 10), Math.exp(2 * 1.2816 * wide))).toBeLessThan(0.02);
     expect(sizeBelow({ x: sizes.x, y: new Float64Array(70) }, 50)).toBeNaN();
@@ -168,6 +178,19 @@ describe("zeta potentials", () => {
     expect(zetaOf(t, { model: "henry" })).toMatch(/needs the diameter/);
     expect(zetaOf({ ...t, sizing: { ...said, liquid: "Toluene" } }, { model: "huckel" })).toBe("Type the relative permittivity of Toluene.");
     expect(zetaOf({ ...t, sizing: {} }, { model: "file" })).toMatchObject({ from: "curve" });
+  });
+  test("another temperature brings the viscosity of water along", () => {
+    const s = (o: object) => zetaOf(t, { model: "smoluchowski", ...o }) as { zeta: number; viscosity: number };
+    // \u03b6 goes with the viscosity over the permittivity: 0.653 / 73.15 at 40 \u00b0C
+    expect(s({ temperature: 40 }).viscosity).toBeCloseTo(0.653, 2);
+    expect(s({ temperature: 40 }).zeta / s({}).zeta).toBeCloseTo((waterViscosity(40) / waterPermittivity(40)) / (said.viscosity! / waterPermittivity(said.temperature!)), 6);
+    // the temperature of the file, and a viscosity that was typed, stay as they are
+    expect(s({ temperature: said.temperature }).viscosity).toBe(said.viscosity);
+    expect(s({ temperature: 40, viscosity: 1.2 }).viscosity).toBe(1.2);
+    const steps = zetaReport(t, { model: "smoluchowski", temperature: 40 });
+    expect(typeof steps !== "string" && steps.steps.join()).toContain("in the file belong to");
+    const oil = zetaReport({ ...t, sizing: { ...said, liquid: "Ethanol" } }, { model: "smoluchowski", temperature: 40, permittivity: 22 });
+    expect(typeof oil !== "string" && oil.cautions.join()).toContain("Type that of Ethanol at 40 \u00b0C");
   });
   test("a report", () => {
     const r = zetaReport(t, { model: "henry", diameter: 20, salt: 1 });

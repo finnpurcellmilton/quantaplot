@@ -152,13 +152,16 @@ const ORDER: Record<string, number> = { "1": 1, "2": 2, "3": 3, "1.5": 4, dative
 const WEDGE: Record<string, [mark: number, turned: boolean]> = { Hash: [6, false], WedgeBegin: [1, false], WedgeEnd: [1, true], WedgedHashBegin: [6, false], WedgedHashEnd: [6, true], HollowWedgeBegin: [1, false], HollowWedgeEnd: [1, true], Wavy: [4, false] };
 
 export function readChemDraw(b: Uint8Array): Drawing {
-  let tree: Thing;
   try {
-    tree = treeOf(b);
+    return drawingIn(treeOf(b));
   } catch (e) {
+    // a damaged file can end too early, or hold thousands of objects inside one another
     if (!(e instanceof RangeError)) throw e;
     throw new ReadError("This ChemDraw file is damaged and couldn't be read.");
   }
+}
+
+function drawingIn(tree: Thing): Drawing {
   const labels = captions(tree);
   const found: { atoms: Atom[]; bonds: Bond[] }[] = [];
   const ions: Atom[] = [];

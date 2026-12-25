@@ -538,11 +538,11 @@ export function createMeasure(root: HTMLElement, host: Host) {
     if (edge) {
       const line = (from: number, to: number, m: number, c: number) => ({ x: Float64Array.of(from, to), y: Float64Array.of(m * from + c, m * to + c) });
       const over = range[1] + 0.25 * (range[1] - range[0]);
-      series.push({ label: `Fit, E_{g} = ${edge.gap.toFixed(2)} eV`, color: "#191919", dash: "3 2", ...line(edge.gap, over, edge.line.slope, edge.line.intercept) });
+      series.push({ label: edge.gap > 0 ? `Fit, E_{g} = ${edge.gap.toFixed(2)} eV` : "Fit", color: "#191919", dash: "3 2", ...line(edge.gap, over, edge.line.slope, edge.line.intercept) });
       if (edge.base) series.push({ label: "Baseline", color: "#6b7280", dash: "1 2", ...line(edge.base.range[0], edge.gap, edge.base.line.slope, edge.base.line.intercept) });
     }
     const view: [number, number] | undefined = edge && range ? [Math.max(p.x[0], edge.gap - 0.4), Math.min(p.x[p.x.length - 1], range[1] + Math.max(0.35, 0.5 * (range[1] - range[0])))] : undefined;
-    return { series, yLabel: TAUC_LABEL[gap.transition], range, view, ownUnit: true, from: [t], caption: `Tauc plot of [sample] in [solvent] for a ${gap.transition}, allowed transition.${edge ? ` The dashed line is fitted from ${range[0].toFixed(2)} to ${range[1].toFixed(2)} eV and meets ${edge.base ? "the baseline" : "zero"} at E_{g} = ${edge.gap.toFixed(2)} eV.` : ""}`, hint: gap.drag === "fit" ? "Drag across the straight part of the edge to fit it. Double-click to see the whole plot." : undefined };
+    return { series, yLabel: TAUC_LABEL[gap.transition], range, view, ownUnit: true, from: [t], caption: `Tauc plot of [sample] in [solvent] for a ${gap.transition}, allowed transition.${edge && edge.gap > 0 ? ` The dashed line is fitted from ${range[0].toFixed(2)} to ${range[1].toFixed(2)} eV and meets ${edge.base ? "the baseline" : "zero"} at E_{g} = ${edge.gap.toFixed(2)} eV.` : ""}`, hint: gap.drag === "fit" ? "Drag across the straight part of the edge to fit it. Double-click to see the whole plot." : undefined };
   }
 
   /* ---------- quantum yield ---------- */

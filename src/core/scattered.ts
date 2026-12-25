@@ -39,11 +39,16 @@ const BROAD = 0.5;
 /** Particles as large as this, in nm, sink while they are measured. */
 const SINKS = 3000;
 
+/** The program of the Litesizer counts all of a class as smaller than the size that stands for it, and that of the Zetasizer one half. */
+const countsWhole = (t: Curve): boolean => /anton paar|litesizer/i.test(t.recorded?.instrument ?? "");
+/** The size below which this share, in %, of a distribution lies, as the program of the instrument finds it. */
+export const sizeUnder = (t: Curve, share: number): number => sizeBelow(t, share, countsWhole(t));
+
 export function sizesReport(t: Curve, mates: Curve[] = [t]): Report {
   const w = weightOf(t);
   const said: Sizing = t.sizing ?? {};
   const peaks = sizePeaks(t);
-  const [d10, d50, d90] = [10, 50, 90].map((q) => sizeBelow(t, q));
+  const [d10, d50, d90] = [10, 50, 90].map((q) => sizeUnder(t, q));
   const out: Report = { results: [], steps: [], cautions: [], sources: [], written: { result: "", method: [] } };
   if (said.mean !== undefined) out.results.push({ name: "Z-average", value: `${nm(said.mean)} nm`, note: "from the file" });
   if (said.pdi !== undefined) out.results.push({ name: "Polydispersity index", value: pd(said.pdi), note: pdiText(said.pdi) });
@@ -60,7 +65,7 @@ export function sizesReport(t: Curve, mates: Curve[] = [t]): Report {
   out.steps.push(`The distribution gives a share I to each of ${t.x.length} classes of size, counted by ${COUNTED[w]}. A peak ends where the shares reach zero or in the valley beside it.`);
   const p = peaks[0];
   if (p) out.steps.push(...peakSteps(t, p, peaks.length > 1 ? "The largest peak" : "The peak"));
-  if (Number.isFinite(d50)) out.steps.push(`D50 is the diameter below which half of the distribution lies. Adding up the shares from the smallest size reaches 50% at ${nm(d50)} nm, 10% at ${nm(d10)} nm and 90% at ${nm(d90)} nm. Within a class, the share is taken to be even over the logarithm of the size.`);
+  if (Number.isFinite(d50)) out.steps.push(`D50 is the diameter below which half of the distribution lies. Adding up the shares from the smallest size reaches 50% at ${nm(d50)} nm, 10% at ${nm(d10)} nm and 90% at ${nm(d90)} nm. Within a class, the share is taken to be even over the logarithm of the size. ${countsWhole(t) ? "The size that the file gives for a class is its upper end, as in the program of the Litesizer." : "The size that the file gives for a class is its middle, as in the program of the Zetasizer."}`);
   if (said.mean !== undefined) out.steps.push(`The Z-average is no mean of this distribution. The program finds it from the first part of the correlogram with one fit (cumulants), and it is the most repeatable number that light scattering gives. It counts particles by the light they scatter.`);
   if (said.mean !== undefined && said.pdi !== undefined && said.pdi > 0) out.steps.push(`The polydispersity index is the square of the relative width. For sizes in one peak, ${pd(said.pdi)} means a standard deviation of about (${pd(said.pdi)})^{(1/2)} \u00d7 ${nm(said.mean)} nm = ${nm(Math.sqrt(said.pdi) * said.mean)} nm.`);
   out.steps.push("Light scattering sees a particle with its shell of ligands and the liquid that moves with it. Small particles scatter with the sixth power of their size, so a few large ones outweigh many small ones. Both make these sizes larger than those from an electron microscope.");
@@ -235,7 +240,9 @@ export function zetaOf(t: Curve, o: ZetaTyped): ZetaValue | string {
   const temperature = o.temperature ?? s.temperature;
   if (temperature === undefined) return "The file doesn\u2019t say the temperature. Type it above.";
   const water = isWater(s.liquid);
-  const viscosity = o.viscosity ?? s.viscosity ?? (water ? waterViscosity(temperature) : undefined);
+  // the viscosity in the file belongs to the temperature in the file
+  const moved = s.viscosity !== undefined && o.temperature !== undefined && o.temperature !== s.temperature;
+  const viscosity = o.viscosity ?? (water && (moved || s.viscosity === undefined) ? waterViscosity(temperature) : s.viscosity);
   const permittivity = o.permittivity ?? (water ? waterPermittivity(temperature) : undefined);
   if (viscosity === undefined) return "Type the viscosity of the liquid.";
   if (permittivity === undefined) return `Type the relative permittivity of ${s.liquid ?? "the liquid"}.`;
@@ -268,6 +275,7 @@ export function zetaReport(t: Curve, o: ZetaTyped, mates: Curve[] = [t]): Report
   if (all.length > 1) out.results.push({ name: `Mean of ${all.length} repeats`, value: `${spread(all)} mV`, note: "with their standard deviation" });
 
   out.steps.push(`The curve gives how much of the scattered light comes from particles with each zeta potential. Its mean is \u03a3(I \u00d7 \u03b6)/\u03a3I = ${mv(curve.mean)} mV and its standard deviation ${mv(curve.sd)} mV.`);
+  const moved = s.viscosity !== undefined && o.viscosity === undefined && o.temperature !== undefined && o.temperature !== s.temperature;
   if (v.from === "mobility") {
     const f = Number(v.factor!.toPrecision(4));
     out.steps.push(`The particles move with a mobility of \u03bc = ${full(s.mobility!, 4)} \u03bcm\u00b7cm/(V\u00b7s) = ${full(s.mobility!, 4)} \u00d7 10^{\u22128} m^{2}/(V\u00b7s).`);
@@ -278,6 +286,8 @@ export function zetaReport(t: Curve, o: ZetaTyped, mates: Curve[] = [t]): Report
       out.steps.push(`The relative permittivity is that of water at ${figure(v.temperature!, 3)} \u00b0C.`);
       out.sources.push(CITE.malmberg);
     }
+    if (moved && isWater(s.liquid)) out.steps.push(`So is the viscosity. The ${figure(s.viscosity!)} mPa\u00b7s in the file ${s.temperature === undefined ? "belong to another temperature" : `belong to ${figure(s.temperature, 3)} \u00b0C`}.`);
+    else if (moved) out.cautions.push(`The viscosity is still the one in the file${s.temperature === undefined ? "" : `, for ${figure(s.temperature, 3)} \u00b0C`}. Type that of ${s.liquid ?? "the liquid"} at ${figure(v.temperature!, 3)} \u00b0C.`);
     if (o.model === "henry") out.sources.push(CITE.ohshima);
   } else if (v.from === "file") out.steps.push(`The program of the instrument measured how fast the particles move in the field${s.model ? ` and turned that into \u03b6 with ${s.model}\u2019s equation` : ""}. ${Math.abs(curve.mean - v.zeta) > 1 ? "It takes its mean from the phase of the light, which can differ from the mean of the curve." : ""}`.trim());
   out.steps.push("As a rule of thumb, charge alone keeps particles in water apart when \u03b6 is above about +30 mV or below about \u221230 mV. Particles with long ligands or polymers on them can be stable at zero. A zeta potential belongs to one pH and one concentration of salt, so give both with it.");

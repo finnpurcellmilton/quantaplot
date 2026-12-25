@@ -275,6 +275,7 @@ function prepFrom(p: Record<string, unknown>): Prep | undefined {
     inner: inner && above(i.fixed) ? { ...inner, path: above(i.path) ?? 1, cell: above(i.cell) ?? 1, fixed: above(i.fixed)! } : undefined,
     blank: b && points ? { id: finite(b.id), name: text(b.name), kind: kindFrom(b.kind), yUnit: text(b.yUnit), times: finite(b.times) ?? 1, ...(b.corrected === true && { corrected: true }), ...points } : undefined,
     resistance: above(p.resistance),
+    down: p.down === true || undefined,
     against: isObject(p.against) && text(p.against.to) && finite(p.against.shift) !== undefined ? { from: text(p.against.from), to: text(p.against.to), shift: finite(p.against.shift)!, ...(above(p.against.pH) && { pH: above(p.against.pH) }) } : undefined,
     flip: p.flip === true || undefined,
     area: above(p.area),

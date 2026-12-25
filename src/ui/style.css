@@ -51,6 +51,9 @@ h2 { margin: 0 0 .6rem; font-size: 1rem; font-weight: 650; }
 #save .quiet { padding: .1rem 0; text-align: left; }
 #save .small { margin: 0; }
 #saved:empty { display: none; }
+#skip { position: absolute; z-index: 6; left: .5rem; top: -4rem; padding: .5rem .9rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; }
+#skip:focus { top: .4rem; }
+#page-chemistry:focus { outline: none; }
 .unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 button, input, select, textarea { font: inherit; color: inherit; }
@@ -445,6 +448,11 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
   .stage:has(> .desk) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; max-width: 148rem; margin-inline: auto; align-items: start; gap: 1.5rem; }
   .stage:not(:has(> .desk > :not([hidden]))) { grid-template-columns: minmax(0, 1fr); }
   .view { position: sticky; top: calc(var(--top) + 1.5rem); }
+}
+/* fingers need more room than the point of a mouse */
+@media (pointer: coarse) {
+  main :is(button, select, input[type="number"], input[type="text"], input:not([type])), .top nav:last-child a { min-height: 2.6rem; }
+  .top nav:last-child a { display: inline-flex; align-items: center; }
 }
 /* leads to the parts of the page where they come one after the other */
 #jump { display: none; }

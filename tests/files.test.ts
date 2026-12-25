@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
 import { openFile, readPasted, type Opened } from "../src/readers";
 import { readChemDraw } from "../src/readers/chemdraw";
+import { openCompound } from "../src/readers/compound";
+import { openZip } from "../src/readers/zip";
 import { parseMolecule, toStructure } from "../src/readers/molecule";
 import { plainText, readOrigin } from "../src/readers/origin";
 import { unpackFpc, unpackLz4, unpackRuns } from "../src/readers/packing";
@@ -325,4 +327,31 @@ it("reads nothing past the end of damaged files", async () => {
       expect(error === null || error.name === "ReadError", `${name} cut at ${k}/30: ${error?.stack}`).toBe(true);
     }
   }
+});
+
+describe("damaged files", () => {
+  const u16 = (v: number) => [v & 255, v >> 8];
+  it("says so for objects nested thousands deep in a ChemDraw file", () => {
+    const deep = 9000;
+    const b = Uint8Array.from([...enc("VjCD0100"), 4, 3, 2, 1, ...new Array(16).fill(0), ...Array.from({ length: deep }, () => [...u16(0x8002), 1, 0, 0, 0]).flat(), ...new Array(2 * deep + 2).fill(0)]);
+    expect(() => readChemDraw(b)).toThrow("This ChemDraw file is damaged");
+  });
+  it("notices a file in an archive that stops too early", async () => {
+    const [name, size] = [enc("a.txt"), [...u16(500), 0, 0]];
+    const local = [0x50, 0x4b, 3, 4, 20, 0, ...new Array(12).fill(0), ...size, ...size, 5, 0, 0, 0, ...name, 65, 65, 65];
+    const central = [0x50, 0x4b, 1, 2, 20, 0, 20, 0, ...new Array(12).fill(0), ...size, ...size, 5, 0, ...new Array(16).fill(0), ...name];
+    const end = [0x50, 0x4b, 5, 6, 0, 0, 0, 0, 1, 0, 1, 0, ...u16(central.length), 0, 0, ...u16(local.length), 0, 0, 0, 0];
+    await expect(openZip(Uint8Array.from([...local, ...central, ...end])).read("a.txt")).rejects.toThrow("damaged");
+  });
+  it("leaves a loop in the table of an old Office file", () => {
+    const b = new Uint8Array(3072);
+    const v = new DataView(b.buffer);
+    b.set([0xd0, 0xcf, 0x11, 0xe0]);
+    v.setUint16(30, 9, true);
+    v.setUint16(32, 6, true);
+    for (const [at, to] of [[48, 0xfffffffe], [68, 1], [72, 0xfffffff0], [1024 + 508, 1]]) v.setUint32(at, to, true);
+    const began = performance.now();
+    openCompound(b);
+    expect(performance.now() - began).toBeLessThan(200);
+  });
 });

@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.27.2 (25 December 2026)
+
+**Only corrections again.** Two reviews of the whole program named these faults, and each was checked before anything was changed. They can change a number, so if you used an earlier version for one of the things below, please look at the result again.
+
+- **Corrected: the potential of the Hg/HgO electrode.** Quantaplot took 0.140 V against SHE in 1 M NaOH, from a manufacturer's table. Measured and calculated it is [0.108 V](https://doi.org/10.1021/acscatal.2c05655), so every potential converted to or from this electrode was 32 mV out, and overpotentials with it. There is now an entry for 1 M KOH (0.105 V) too. Work that you saved keeps the old value until you choose the electrode again.
+- **Corrected: taking out the resistance of the solution from curves on which oxidation points down**, the older American way of plotting. The correction went the wrong way there.
+- **Corrected: D10, D50 and D90 of Zetasizer files** came out about 7% too small. They now agree with the undersize columns of the instrument's own exports. Those of the Litesizer were right and stay as they were.
+- **Corrected: the zeta potential after you change the temperature.** The viscosity of water now changes with it. For another liquid you are asked to type it.
+- **Corrected: "5% lost" in a TGA curve** could be set off by one noisy reading. The mass now has to stay below for 10 °C.
+- **Corrected: a Tauc plot of a trace without an edge** could give a band gap from its baseline, or one below 0 eV. It now says that there is none, or warns you.
+- **Corrected: a quantum yield from an integrating sphere** looks for an overloaded detector in the readings as they were recorded. After a correction, a line that is cut off at its top went unnoticed.
+- **Corrected: a quantum yield against a reference dye, if only one of the two was corrected for the inner filter.** Their absorbances were then taken for different cells. The text now names the cell, and warns you if the widths differ.
+- **Corrected: minus signs.** A number with a long dash or another kind of minus sign in front was left out or lost its sign. In isotherms, `1,234` in a file with decimal points is now 1234.
+
+Also better:
+
+- **On a phone or tablet** two taps on the figure show everything again, the buttons are large enough for a finger, and the hints speak of taps.
+- "Copy the figure" uses the resolution you chose for saving.
+- "Bring it back" goes away once you have started something new. It used to stay, and could replace what you had done since.
+- The Tab key first finds a link that leads past the top of the page to the figure.
+- Damaged ZIP, Office, ChemDraw and TIFF files give a message, and can't hold up the page.
+
 ## 0.27.1 (25 December 2026)
 
 **Only corrections.** A review of the whole program found faults that can change a number. If you used an earlier version for one of the things below, please look at the result again.

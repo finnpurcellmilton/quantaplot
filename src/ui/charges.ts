@@ -65,7 +65,10 @@ export function chargeForm() {
       return field(label, b);
     };
     const flipped = now.filter((t) => t.prep?.flip).length;
-    const turn = el("input", { type: "checkbox", id: "turn-current", checked: flipped === now.length, indeterminate: flipped > 0 && flipped < now.length, onchange: () => set(() => ({ flip: turn.checked || undefined })) });
+    /** The way that oxidation points in the file: up, down, or nobody knows. */
+    const points = new Map(now.map((t) => [t, conventionOf(waysIn(all(), t)) * (t.prep?.flip ? -1 : 1)]));
+    const down = (t: Trace, flip: boolean): true | undefined => points.get(t)! * (flip ? -1 : 1) < 0 || undefined;
+    const turn = el("input", { type: "checkbox", id: "turn-current", checked: flipped === now.length, indeterminate: flipped > 0 && flipped < now.length, onchange: () => set((t) => ({ flip: turn.checked || undefined, down: down(t, turn.checked) })) });
     out.push(el("label", { className: "check" }, turn, now.some((t) => t.kind === "cv") ? "Turn the current over, so that oxidation points up" : "Turn the current over"));
 
     if (now.some((t) => canResist(t))) {
@@ -73,10 +76,14 @@ export function chargeForm() {
       const units = [...new Set(now.filter(canResist).map(ohmsOf))];
       const perArea = units.some((u) => u.includes("cm"));
       out.push(box(`Resistance to take out (${units.join(" or ").replace("^{2}", "\u00b2")})`, `Resistance between the working and the reference electrode, in ohms${perArea ? units.length > 1 ? ", or in ohms times square centimetres for a current density" : " times square centimetres" : ""}`, common((t) => t.prep?.resistance), (v) => {
-        // E \u2212 IR needs a current that is positive for oxidation
-        const down = new Set(now.filter((t) => !t.prep?.flip && conventionOf(waysIn(all(), t)) < 0));
-        set((t) => (canResist(t) ? { resistance: v, ...(v && down.has(t) && { flip: true as const }) } : {}));
+        // E \u2212 IR needs a current that is positive for oxidation, so it is turned over, unless it was turned back by hand
+        set((t) => {
+          if (!canResist(t)) return {};
+          const flip = Boolean(t.prep?.flip || (v && points.get(t)! < 0 && !t.prep?.down));
+          return { resistance: v, flip: flip || undefined, down: down(t, flip) };
+        });
       }, differs ? "differs" : "0", "resistance"));
+      if (now.some((t) => canResist(t) && t.prep?.resistance && !points.get(t))) out.push(el("p", { className: "small" }, "These curves don\u2019t show which way oxidation points. It is taken to point up. If it doesn\u2019t, turn the current over."));
       if (perArea) out.push(el("p", { className: "small" }, "For a current density, type the resistance in \u03a9 times the area of the electrode in cm\u00b2: 20 \u03a9 at an electrode of 0.07 cm\u00b2 is 1.4 \u03a9 cm\u00b2."));
     }
 
@@ -100,6 +107,7 @@ export function chargeForm() {
       out.push(field("Give them against", choice([["", "The same"], ...list(targets)], targets.includes(to) ? to : "", "Electrode to give the potentials against", (v) => change(from ?? "", v))));
       if (to === RHE) out.push(box("pH of the solution", "pH of the solution", now1?.pH, (pH) => pH !== undefined && change(from ?? "", RHE, { pH }), "0 to 14", "ph"));
       if (to === FERROCENE) out.push(box("E\u00bd of ferrocene (V)", "Half-wave potential of ferrocene as measured, in V", now1?.to === FERROCENE ? -now1.shift : undefined, (fc) => fc !== undefined && change(from ?? "", FERROCENE, { fc }), "as measured", "ferrocene"));
+      if (to && to !== FERROCENE && [from, to].some((e) => e?.startsWith("Hg/HgO"))) out.push(el("p", { className: "small" }, "Hg/HgO is taken to lie at 0.108 V against SHE in 1 M NaOH and 0.105 V in 1 M KOH, as calculated and measured (doi 10.1021/acscatal.2c05655). Many papers use 0.098 or 0.14 V, so their overpotentials can differ by up to 32 mV."));
       if (asked) out.push(el("p", { className: "warn" }, asked === RHE ? "Type the pH, and the potentials are converted." : "Type the half-wave potential that ferrocene has in the same solution, and the potentials are converted. \u201cRedox peaks\u201d under Measure gives it to you."));
     }
 

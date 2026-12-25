@@ -12,8 +12,11 @@ const GROUPED: Record<Mark, RegExp> = { ",": /^[+-]?[1-9]\d{0,2}(,\d{3})+(\.\d*)
 /** Apostrophes and spaces are never decimal marks. */
 const SPACED = /^[+-]?[1-9]\d{0,2}(['\u2019\u00a0\u2009\u202f ]\d{3})+(?!\d)/;
 
+/** Minus signs and the dashes that word processors and people put in their place. */
+const MINUS = "\\-\u2010-\u2013\u2212\uff0d";
+const LEADING = new RegExp(`^[${MINUS}](?=[\\d.,])`);
 const bare = (s: string): string => {
-  const t = s.trim().replace(/^\u2212/, "-");
+  const t = s.trim().replace(LEADING, "-");
   return SPACED.test(t) ? t.replace(/['\u2019\u00a0\u2009\u202f ](?=\d{3})/g, "") : t;
 };
 const other = (m: Mark): Mark => (m === "," ? "." : ",");
@@ -32,7 +35,7 @@ export function numberFrom(s: string, decimal: Mark): number {
 }
 
 /** Digits and marks, and no more than an exponent beside them. Most other texts end here, which keeps long files quick. */
-const DIGITS = /^\s*[+\-\u2212]?[\d.,'\u2019\u00a0\u2009\u202f ]*\d[\d.,]*([eEdD][+-]?\d+)?\s*$/;
+const DIGITS = new RegExp(`^\\s*[+${MINUS}]?[\\d.,'\u2019\u00a0\u2009\u202f ]*\\d[\\d.,]*([eEdD][+-]?\\d+)?\\s*$`);
 
 /** Can this be a number, whichever mark is which? */
 export const isNumeral = (s: string): boolean => PLAIN.test(s) || (DIGITS.test(s) && (Number.isFinite(numberFrom(s, ".")) || Number.isFinite(numberFrom(s, ","))));
@@ -52,6 +55,16 @@ function saidBy(s: string): Mark | "either" | null {
   if (!GROUPED[mark].test(t)) return mark;
   // twice in one number is only possible between thousands
   return t.indexOf(mark) !== t.lastIndexOf(mark) ? other(mark) : "either";
+}
+
+/** The mark before the decimals that these cells show for certain, if they do. */
+export function surelyIn(cells: Iterable<string>): Mark | undefined {
+  const count = { ".": 0, ",": 0 };
+  for (const s of cells) {
+    const said = saidBy(s);
+    if (said === "." || said === ",") count[said]++;
+  }
+  return count["."] === count[","] ? undefined : count["."] > count[","] ? "." : ",";
 }
 
 export interface Marks {

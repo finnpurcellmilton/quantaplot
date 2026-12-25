@@ -3709,8 +3709,48 @@ async function heights() {
   check("it all fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }
 
+/** Keys, fingers, and what the page says about the work it holds. */
+async function fingers() {
+  const page = await open();
+  const focused = () => page.evaluate(() => document.activeElement.id);
+  await page.keyboard.press("Tab");
+  check("the first thing the Tab key finds is a way past the top", (await focused()) === "skip", await focused());
+  await page.keyboard.press("Enter");
+  check("it leads to opening files while there is no figure", (await focused()) === "open2", await focused());
+  await showExample(page);
+  await page.waitForSelector("#figure svg");
+  await page.locator("#skip").focus();
+  await page.keyboard.press("Enter");
+  check("and to the figure once there is one", (await focused()) === "paper", await focused());
+  await page.click("#clear");
+  check("work that was removed can be brought back", await until(async () => (await page.locator("#problems .undo").count()) === 1));
+  await showExample(page);
+  check("until something new is there", await until(async () => (await page.locator("#problems .undo").count()) === 0), await page.locator("#problems").innerText());
+  for (const box of await page.locator("#list input[type=checkbox]").all()) await box.uncheck();
+  await page.click("#csv");
+  check("a table of no curves isn't saved, and the page says why", await until(async () => /tick/i.test(await page.locator("#saved").innerText())), await page.locator("#saved").innerText());
+
+  const phone = await open(await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }));
+  await showExample(phone);
+  await phone.waitForSelector("#figure svg");
+  check("on a phone the hint speaks of fingers", /double-tap/i.test(await phone.locator("#hint").innerText()), await phone.locator("#hint").innerText());
+  check("and buttons are high enough for them", (await phone.locator("#png").boundingBox()).height >= 38, `${(await phone.locator("#png").boundingBox()).height}`);
+  await phone.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+  const { x, y, width, height } = await phone.locator("#paper").boundingBox();
+  const touch = await phone.context().newCDPSession(phone);
+  const finger = (type, at) => touch.send("Input.dispatchTouchEvent", { type, touchPoints: at === undefined ? [] : [{ x: x + at * width, y: y + height / 2 }] });
+  const ticks = async () => (await phone.locator("#figure svg text").allTextContents()).slice(0, 6).join(" ");
+  const whole = await ticks();
+  await finger("touchStart", 0.4);
+  for (let k = 1; k <= 8; k++) await finger("touchMove", 0.4 + 0.03 * k);
+  await finger("touchEnd");
+  check("drawing a finger across the figure zooms", await until(async () => (await ticks()) !== whole), await ticks());
+  await touch.send("Input.synthesizeTapGesture", { x: Math.round(x + width / 2), y: Math.round(y + height / 2), tapCount: 2, duration: 30 });
+  check("and two taps show everything again", await until(async () => (await ticks()) === whole), await ticks());
+}
+
 try {
-  const lanes = { layout, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, heat, scatter, gas, heights, drafts, correcting };
+  const lanes = { layout, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, heat, scatter, gas, heights, drafts, correcting };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

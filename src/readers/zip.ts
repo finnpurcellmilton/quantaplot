@@ -37,6 +37,7 @@ export function openZip(b: Uint8Array): Archive {
     if (f.at + 30 > b.length || v.getUint32(f.at, true) !== 0x04034b50 || f.size > MOST) throw broken();
     const start = f.at + 30 + v.getUint16(f.at + 26, true) + v.getUint16(f.at + 28, true);
     const packed = b.subarray(start, start + f.packed);
+    if (packed.length !== f.packed || (f.method === 0 && f.packed !== f.size)) throw broken();
     if (f.method === 0) return packed;
     if (f.method !== 8) throw broken();
     return inflate(packed, f.size).catch(() => {

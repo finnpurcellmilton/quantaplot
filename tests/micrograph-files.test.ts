@@ -46,7 +46,52 @@ describe("DigitalMicrograph files", () => {
   });
 });
 
+/** Lempel, Ziv and Welch's codes as the TIFF specification has them written, with a bit more one code early. */
+function packLzw(b: Uint8Array): Uint8Array {
+  const out: number[] = [];
+  let [hold, held, bits] = [0, 0, 9];
+  const put = (code: number) => {
+    hold = (hold << bits) | code;
+    for (held += bits; held >= 8; held -= 8) out.push((hold >> (held - 8)) & 255);
+    hold &= (1 << held) - 1;
+  };
+  let table = new Map<string, number>();
+  const clear = () => {
+    put(256);
+    [table, bits] = [new Map(), 9];
+  };
+  clear();
+  let run = "";
+  const codeOf = (s: string) => (s.length === 1 ? s.charCodeAt(0) : table.get(s)!);
+  for (const v of b) {
+    const c = String.fromCharCode(v);
+    if (!run || table.has(run + c)) {
+      run += c;
+      continue;
+    }
+    put(codeOf(run));
+    table.set(run + c, 258 + table.size);
+    const next = 258 + table.size;
+    if (next === 4095) clear();
+    else if (next === 512 || next === 1024 || next === 2048) bits++;
+    run = c;
+  }
+  put(codeOf(run));
+  if (258 + table.size + 1 === 1 << bits) bits++;
+  put(257);
+  if (held) out.push((hold << (8 - held)) & 255);
+  return Uint8Array.from(out);
+}
+
 describe("TIFF files", () => {
+  it("unpacks long strips, whose codes grow from 9 to 12 bits and begin again", () => {
+    let s = 5;
+    const b = Uint8Array.from({ length: 30000 }, (_, i) => ((s = (s * 16807) % 2147483647) % (i % 5000 < 2500 ? 4 : 200)));
+    expect(Buffer.compare(unpackLzw(packLzw(b), b.length), b)).toBe(0);
+  });
+  it("refuses a picture that needs more memory than a page has", async () => {
+    expect(await said(openFile(tiff(16000, 16000, [0], { 277: [1000] }), "a.tif"))).toMatch(/ReadError: .*too large/);
+  });
   const read = (extra: Extra = {}, o?: Parameters<typeof tiff>[4]) => picture(tiff(W, H, ramp, extra, o), "a.tif");
 
   it.each([[8, true], [8, false], [16, true], [16, false]])("reads %i bits, little-endian %s", async (bits, little) => {

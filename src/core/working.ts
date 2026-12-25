@@ -252,6 +252,7 @@ export function taucReport(s: Trace, transition: Transition, range: [number, num
   const edge = fitEdge(p, range, useBase);
   if (!edge) return null;
   const y = TAUC_LABEL[transition].replace(" (a.u.)", "");
+  const real = edge.gap > 0;
   const signed = (v: number) => (v < 0 ? `\u2212 ${figure(-v, 5)}` : `+ ${figure(v, 5)}`);
   const percent = s.kind === "absorption" ? "" : `${isPercent(s) ? ", after dividing the percentages by 100" : ""}${s.yUnit ? "" : `. The file doesn\u2019t say if its readings are percentages. They were taken for ${isPercent(s) ? "percentages, because many are over 2" : "shares from 0 to 1, because hardly any is over 2"}`}`;
   const start =
@@ -262,8 +263,8 @@ export function taucReport(s: Trace, transition: Transition, range: [number, num
         : `The Kubelka\u2013Munk function F(R) = (1 \u2212 R)^{2} / 2R stands in for \u03b1${percent}.`;
   const out: Report = {
     results: [
-      { name: "Band gap", value: `${edge.gap.toFixed(2)} eV`, note: `${transition}, allowed` },
-      { name: "If the range moves by 10%", value: `${edge.spread[0].toFixed(3)} to ${edge.spread[1].toFixed(3)} eV` },
+      { name: "Band gap", value: real ? `${edge.gap.toFixed(2)} eV` : "\u2014", note: `${transition}, allowed` },
+      ...(real ? [{ name: "If the range moves by 10%", value: `${edge.spread[0].toFixed(3)} to ${edge.spread[1].toFixed(3)} eV` }] : []),
     ],
     steps: [
       `${y} is plotted against photon energy h\u03bd. ${start}`,
@@ -272,7 +273,7 @@ export function taucReport(s: Trace, transition: Transition, range: [number, num
     cautions: [],
     sources: [],
     written: {
-      result: `${s.name}: optical band gap of ${edge.gap.toFixed(2)} eV (${transition}, allowed), from a line fitted between ${range[0].toFixed(2)} and ${range[1].toFixed(2)} eV.`,
+      result: !real ? `${s.name}: no band gap was found.` : `${s.name}: optical band gap of ${edge.gap.toFixed(2)} eV (${transition}, allowed), from a line fitted between ${range[0].toFixed(2)} and ${range[1].toFixed(2)} eV.`,
       method: [
         {
           text: `Optical band gaps were estimated from Tauc plots of ${y} against photon energy, for ${transition}, allowed transitions, with ${s.kind === "absorption" ? "absorbance" : s.kind === "transmittance" ? "\u2212log_{10}(transmittance)" : "the Kubelka\u2013Munk function of the reflectance"} in place of \u03b1. A straight line fitted to the edge was extended to ${edge.base ? "the baseline below it" : "zero"}.`,
@@ -290,9 +291,11 @@ export function taucReport(s: Trace, transition: Transition, range: [number, num
     out.sources.push(MAKULA);
   } else {
     out.steps.push(`The line meets zero at E_{g} = ${figure(-edge.line.intercept, 5)} / ${figure(edge.line.slope, 5)} = ${edge.gap.toFixed(3)} eV.`);
-    if (useBase) out.cautions.push("There isn't enough flat trace below the edge to use as a baseline, so the line is taken to zero.");
+    if (useBase) out.cautions.push(edge.steep ? "What lies below the edge climbs almost as fast as the edge itself, so it is no baseline, and the line is taken to zero. There may be another band below it." : "There isn't enough flat trace below the edge to use as a baseline, so the line is taken to zero.");
   }
   out.cautions.push(...impossible(s));
+  if (!real) out.cautions.push("The line meets zero below 0 eV, which no band gap can be. This range doesn\u2019t lie on an edge. Choose the steepest straight rise.");
+  else if (edge.gap < p.x[0]) out.cautions.push(`The line meets zero at ${edge.gap.toFixed(2)} eV, but the trace only begins at ${p.x[0].toFixed(2)} eV, so nothing shows that the edge starts there. Choose a steeper stretch, or measure to longer wavelengths.`);
   if (edge.line.points < 8) out.cautions.push(`Only ${edge.line.points} readings are in the range. Fit a longer stretch, or measure with a smaller step.`);
   if (edge.spread[1] - edge.spread[0] > 0.05) out.cautions.push("The answer depends strongly on which part is fitted. Look for a longer straight stretch, and quote the range you used.");
   if (!useBase && offset(p, edge, range) > 0.05) {
@@ -339,19 +342,24 @@ export const percent = (phi: number): string => `${100 * phi < 9.95 ? (100 * phi
 export function yieldReport(o: YieldInput): Report {
   const out: Report = { results: [], steps: [], cautions: [], sources: [BROUWER], written: { result: "", method: [] } };
   const at = o.excitation === undefined ? "" : ` at ${figure(o.excitation)} nm`;
+  // two solutions can only be compared in cells of one width, so one that wasn't corrected is taken to have stood in the same cell as those that were
+  const cells = new Map([...o.sample, ...o.reference].flatMap(({ emission: { prep } }) => (prep?.inner ? [[prep.inner.cell / prep.inner.path, prep.inner.cell] as const] : [])));
+  const [[over, wide]] = cells.size === 1 ? cells : [[1, 1] as const];
   const solve = (list: Cuvette[], role: string): Solution[] =>
     list.map(({ emission, absorbance }) => {
       const i = emitted(emission, o.range, o.background);
       const { inner } = emission.prep ?? {};
       // the light of a corrected spectrum rises with the absorbance over the path in the fluorescence cell
-      const a = inner ? (absorbance * inner.cell) / inner.path : absorbance;
+      const a = absorbance * (inner ? inner.cell / inner.path : over);
+      const within = a === absorbance ? "" : ` for the ${figure(inner ? inner.cell : wide)} cm of the fluorescence cell`;
       const solution: Solution = { name: emission.name, absorbance: a, area: i.area, ...(inner && { straight: true }) };
       const f = lightFor(solution);
       out.steps.push(
         `${role}, ${emission.name}: I = ${figure(i.area, 5)}, the area from ${i.range[0].toFixed(0)} to ${i.range[1].toFixed(0)} nm${o.background ? " above a straight line between its ends" : ""}. ` +
-          (inner ? `A = ${figure(a)}${at}${a === absorbance ? "" : ` for the ${figure(inner.cell)} cm of the fluorescence cell`}. The emission was corrected for the inner filter effect, so it rises with A itself: f = 2.303 A = ${figure(f, 5)}.` : `A = ${figure(absorbance)}${at}, so f = 1 \u2212 10^{\u2212${figure(absorbance)}} = ${figure(f, 5)}.`),
+          (inner ? `A = ${figure(a)}${at}${within}. The emission was corrected for the inner filter effect, so it rises with A itself: f = 2.303 A = ${figure(f, 5)}.` : `A = ${figure(a)}${at}${within}, so f = 1 \u2212 10^{\u2212${figure(a)}} = ${figure(f, 5)}.`),
       );
-      if (absorbance > 0.1 && !inner) out.cautions.push(`${emission.name} has an absorbance of ${figure(absorbance, 2)}. IUPAC advises staying below about 0.1, to avoid inner-filter effects.`);
+      if (a !== absorbance && !inner) out.cautions.push(`${emission.name} wasn\u2019t corrected for the inner filter effect, as others here were. It was taken to have stood in the same cell, ${figure(wide)} cm wide. If its cell was another one, the answer is wrong.`);
+      if (a > 0.1 && !inner) out.cautions.push(`${emission.name} has an absorbance of ${figure(a, 2)}${within}. IUPAC advises staying below about 0.1, to avoid inner-filter effects.`);
       else if (absorbance < 0.01) out.cautions.push(`${emission.name} has an absorbance of only ${figure(absorbance, 2)}. A baseline error of 0.001 would change the answer by ${Math.round(0.1 / absorbance)}%.`);
       if (i.cut > 0.03) out.cautions.push(`${emission.name} is still at ${Math.round(100 * i.cut)}% of its height at one end of the range. Widen the range if emission is cut off, or take off the background.`);
       if (o.excitation !== undefined && i.range[0] < o.excitation + 5 && i.range[1] > o.excitation) out.cautions.push(`The range for ${emission.name} starts at ${i.range[0].toFixed(0)} nm, so it may count scattered light from excitation at ${figure(o.excitation)} nm. Start it further above.`);
@@ -359,6 +367,7 @@ export function yieldReport(o: YieldInput): Report {
     });
 
   out.steps.push("\u03a6 = \u03a6_{r} \u00d7 (I/f) / (I_{r}/f_{r}) \u00d7 n^{2}/n_{r}^{2}. I is the integrated emission, f = 1 \u2212 10^{\u2212A} is the fraction of light absorbed, n is the refractive index of the solvent, and r marks the reference.");
+  if (cells.size > 1) out.cautions.push("The solutions stood in cells of different widths. Their emission can only be compared if the instrument collects light from the whole width of each. Measure them in the same cell.");
   const straight = [...o.sample, ...o.reference].filter((c) => c.emission.prep?.inner).length;
   const all = o.sample.length + o.reference.length;
   const [sample, reference] = [solve(o.sample, "Sample"), solve(o.reference, "Reference")];
@@ -392,7 +401,7 @@ export function yieldReport(o: YieldInput): Report {
     {
       text:
         `Photoluminescence quantum yields were measured relative to ${against} (\u03a6_{r} = ${o.phiRef}), with excitation at ${o.excitation === undefined ? "[excitation wavelength]" : figure(o.excitation)} nm, from \u03a6 = \u03a6_{r} (I/f)/(I_{r}/f_{r}) n^{2}/n_{r}^{2}. ` +
-        `I is the emission integrated from ${covers.join(" nm or ")} nm${o.background ? " above a straight line between the ends" : ""}, ${straight === all ? "f = 2.303A is the light absorbed without an inner filter effect, for which the emission was corrected" : `f = 1 \u2212 10^{\u2212A} is the fraction of light absorbed${straight ? ", or 2.303A where the emission was corrected for the inner filter effect" : ""}`}, and n is the refractive index of the solvent (${o.n} for the sample and ${o.nRef} for the reference).`,
+        `I is the emission integrated from ${covers.join(" nm or ")} nm${o.background ? " above a straight line between the ends" : ""}, ${straight === all ? "f = 2.303A is the light absorbed without an inner filter effect, for which the emission was corrected" : `f = 1 \u2212 10^{\u2212A} is the fraction of light absorbed${straight ? ", or 2.303A where the emission was corrected for the inner filter effect" : ""}`}${over === 1 ? "" : `, where A is the absorbance over the ${figure(wide)} cm of the fluorescence cell`}, and n is the refractive index of the solvent (${o.n} for the sample and ${o.nRef} for the reference).`,
       cites: [CITE.brouwer],
     },
     ...(o.sample.length > 1 || o.reference.length > 1 ? [{ text: `For a series of dilutions, I/f was taken as the slope of I against f through zero.${scatter ? ` The error given is the standard error of the slopes${known ? `, together with that of the reference (\u00b1${o.standard!.error})` : ", without that of the reference"}.` : ""}` }] : []),

@@ -81,6 +81,8 @@ export interface Prep {
   times?: number;
   /** For voltammograms: the resistance between the working and the reference electrode, which is still in the potentials. In \u03a9, or in \u03a9 cm\u00b2 for a current density. */
   resistance?: number;
+  /** Oxidation points down on the figure, so the current that the resistance is multiplied by has the other sign. */
+  down?: true;
   against?: Against;
   /** The current is turned over, so that oxidation points up, or the heat flow, so that heat that is set free counts as positive. */
   flip?: true;
@@ -162,7 +164,7 @@ export function tidyPrep(p: Prep): Prep | undefined {
     ...(p.inner && { inner: p.inner }),
     ...(p.blank && { blank: p.blank }),
     ...(p.flip && { flip: true as const }),
-    ...(p.resistance && p.resistance > 0 && { resistance: p.resistance }),
+    ...(p.resistance && p.resistance > 0 && { resistance: p.resistance, ...(p.down && { down: true as const }) }),
     ...(p.against && { against: p.against }),
     ...(p.area && p.area > 0 && { area: p.area }),
     ...(p.mass && p.mass > 0 && { mass: p.mass }),
@@ -300,7 +302,8 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
   }
   if (canCharge(of)) {
     if (p.resistance && canResist({ ...of, yUnit: t.yUnit })) {
-      const moved = x.map((v, i) => v - y[i] * p.resistance!);
+      const ohms = p.down ? -p.resistance : p.resistance;
+      const moved = x.map((v, i) => v - y[i] * ohms);
       const [first, last] = [Math.min(...ends(moved)), Math.max(...ends(moved))];
       const back = moved.reduce((n, v, i) => n + (i > 0 && v < moved[i - 1] - 0.002 * (last - first) ? 1 : 0), 0);
       if (back > FOLDED * x.length) notes.push(`With ${figureOf(p.resistance)} ${ohmsOf(t)} the potential runs back on itself in places, so this is more than the resistance can be.`);
@@ -498,7 +501,7 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
   for (const { name, kind, prep: p } of all) if (p?.flip && kind === "dsc") add("turn", name, (of) => `The heat flow was turned over in ${lower(of)}, because the file gives heat that is set free as negative.`);
   for (const { name, kind, prep: p } of all) if (p?.mass && kind === "dsc") add(`mass ${p.mass}`, name, (of) => `The heat flow in ${lower(of)} was divided by the mass of the sample, ${figureOf(p.mass!)} mg.`);
   for (const { name, kind, xUnit, prep: p } of all) if (p?.whole !== undefined && canWhole({ kind, xUnit })) add(`whole ${p.whole}`, name, (of) => `The mass in ${lower(of)} is given in % of that at ${figureOf(p.whole!)}${NAMED[xUnit]}.`);
-  for (const { name, kind, xUnit, yUnit, prep: p } of all) if (p?.resistance && canRefer({ kind, xUnit })) add(`resistance ${p.resistance} ${ohmsOf({ yUnit })}`, name, (of) => `Potentials in ${lower(of)} were corrected as E \u2212 IR for a resistance R of ${figureOf(p.resistance!)} ${ohmsOf({ yUnit })} between the working and the reference electrode [measured by impedance spectroscopy or current interruption].`);
+  for (const { name, kind, xUnit, yUnit, prep: p } of all) if (p?.resistance && canRefer({ kind, xUnit })) add(`resistance ${p.resistance} ${ohmsOf({ yUnit })} ${p.down}`, name, (of) => `Potentials in ${lower(of)} were corrected as E \u2212 IR for a resistance R of ${figureOf(p.resistance!)} ${ohmsOf({ yUnit })} between the working and the reference electrode [measured by impedance spectroscopy or current interruption]${p.down ? ", with I positive for oxidation, which points down in the figure" : ""}.`);
   for (const { name, kind, xUnit, prep: p } of all) {
     const a = p?.against;
     if (!a || !canRefer({ kind, xUnit })) continue;

@@ -188,16 +188,26 @@ export function lossOf(w: Weighing, from: number, to: number, wide = widthFor(w)
   return { from, to, before, after, loss, onset: meets(before), end: meets(after), middle, fastest: g.x[best], rate: -slope };
 }
 
-/** Where the mass has fallen by so many % of what it was at `start`, for good. */
+/** So many \u00b0C below a mass are no wobble any more. */
+const STAYS = 10;
+
+/** Where the mass has first fallen by so many % of what it was at `start`, to stay there for a while. What it gains again later, as with oxygen, changes nothing. */
 export function lostAt(w: Weighing, share: number, start = w.x[0], wide = widthFor(w)): number | null {
   const s = smooth(gridded(w), wide / 2);
   const g = gridded(w);
   const first = g.x.findIndex((v) => v >= start);
   if (first < 0) return null;
-  const goal = level(w, start, wide / 2) * (1 - share / 100);
-  // from the end back to the last place above it, so that a wobble doesn't count
-  let i = g.x.length - 1;
-  if (s.y[i] > goal) return null;
-  while (i > first && s.y[i] <= goal) i--;
-  return s.y[i + 1] === s.y[i] ? g.x[i] : g.x[i] + ((goal - s.y[i]) * (g.x[i + 1] - g.x[i])) / (s.y[i + 1] - s.y[i]);
+  const whole = level(w, start, wide / 2);
+  // a second heating can begin with nothing left on the pan
+  if (!(whole > 0)) return null;
+  const goal = whole * (1 - share / 100);
+  const n = g.x.length;
+  for (let i = first; i < n; i++) {
+    if (!(s.y[i] <= goal)) continue;
+    let j = i;
+    while (j < n - 1 && s.y[j] <= goal && g.x[j] - g.x[i] < Math.max(STAYS, wide)) j++;
+    if (s.y[j] <= goal) return i === first ? g.x[i] : g.x[i - 1] + ((goal - s.y[i - 1]) * (g.x[i] - g.x[i - 1])) / (s.y[i] - s.y[i - 1]);
+    i = j;
+  }
+  return null;
 }

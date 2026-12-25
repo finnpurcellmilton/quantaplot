@@ -3,7 +3,7 @@ import { ampsIn, asElectric, ELECTRODES, fittingUnit, NERNST, voltsIn, voltsLabe
 import { toCsv } from "../src/core/csv";
 import { cellOf, cellReport, efficiency } from "../src/core/device";
 import { unlike, yLabel } from "../src/core/labels";
-import { inShort, preparation, prepare, setPrep, type Preparable } from "../src/core/prepare";
+import { inShort, preparation, prepare, setPrep, tidyPrep, type Preparable } from "../src/core/prepare";
 import { backOf, diffusionOf, rateFit, rateOf, rateReport, redoxOf, redoxReport, type RatePoint } from "../src/core/redox";
 import { cyclesIn, sweepsApart } from "../src/core/sweeps";
 import type { Spectrum } from "../src/core/types";
@@ -279,6 +279,18 @@ describe("preparing potentials and currents", () => {
     const p = prepare(bare, bare, { resistance: 1000, area: 0.5 });
     expect([p.x[100], p.y[100]]).toEqual([1, 1e-5]);
   });
+  test("the resistance is taken out the right way, whichever way oxidation points", () => {
+    const t = cv();
+    const over = cv({ y: t.y.map((v) => -v) });
+    const [up, down] = [prepare(t, t, { resistance: 1000 }), prepare(over, over, { resistance: 1000, down: true })];
+    expect(up.x[100]).toBeCloseTo(0.99, 9);
+    expect([...down.x]).toEqual([...up.x]);
+    expect(down.y[100]).toBeCloseTo(-1e-5, 12);
+    const s = { ...over, prep: { resistance: 1000, down: true } } as unknown as Spectrum & Preparable;
+    expect(preparation([s]).map((q) => q.text).join(" ")).toContain("with I positive for oxidation, which points down in the figure");
+    // without a resistance there is nothing to remember
+    expect(tidyPrep({ down: true })).toBeUndefined();
+  });
   test("a current density needs the resistance times the area, and every text says so", () => {
     // 0.1 mA through 0.07 cm\u00b2 and 1000 \u03a9 is 0.1 V, whichever way the current is given
     const [amps, dense] = [cv({ y: Float64Array.from({ length: 101 }, () => 1e-4) }), cv({ yUnit: "A/cm2", y: Float64Array.from({ length: 101 }, () => 1e-4 / 0.07) })];
@@ -314,6 +326,12 @@ describe("preparing potentials and currents", () => {
     expect(at.agcl).toBeLessThan(at.agcl3);
     expect(at.agcl3).toBeLessThan(at.sce);
     expect(at.sce).toBeLessThan(at.hg2so4);
+  });
+  test("Hg/HgO follows from the hydroxide in it", () => {
+    const at = Object.fromEntries(ELECTRODES.map((e) => [e.id, e.volts]));
+    // 0.0983 V, less 59 mV for each factor of ten in the activity of hydroxide, which is 0.677 and 0.748 of the concentration
+    expect(at.hgo).toBeCloseTo(0.0983 - NERNST * Math.log10(0.677), 3);
+    expect(at.hgokoh).toBeCloseTo(0.0983 - NERNST * Math.log10(0.748), 2);
   });
 });
 

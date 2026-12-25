@@ -326,6 +326,24 @@ describe("the inner filter effect", () => {
     expect(r.written.method[0].text).toContain("f = 2.303A is the light absorbed");
     expect(yieldReport(o(false)).results[0].value).not.toBe("40%");
   });
+
+  test("a narrow cell counts for both, also where only one was corrected", () => {
+    const at = { id: 5, name: "A", xUnit: "nm" as const, x: nm, y: nm.map(() => 0) };
+    const cuvette = (cell: number | undefined) => {
+      const t = trace({ x, y: real });
+      if (cell) setPrep(t, { inner: { ...at, path: 1, cell, fixed: 420 } });
+      return { emission: t, absorbance: 0.02 };
+    };
+    const phi = (a?: number, b?: number) => yieldReport({ sample: [cuvette(a)], reference: [cuvette(b)], excitation: 420, background: false, n: 1.33, nRef: 1.33, phiRef: 0.5 });
+    // the same solution twice has the same yield, whatever was corrected
+    for (const [a, b] of [[undefined, undefined], [1, undefined], [0.4, undefined], [undefined, 0.4], [0.4, 0.4]]) expect(parseFloat(phi(a, b).results[0].value)).toBeCloseTo(50, -0.5);
+    const r = phi(0.4);
+    expect(r.cautions.join()).toContain("in the same cell, 0.4 cm wide");
+    expect(r.steps.join()).toContain("A = 0.008 at 420 nm for the 0.4 cm of the fluorescence cell, so f = 1");
+    expect(r.written.method[0].text).toContain("over the 0.4 cm of the fluorescence cell");
+    expect(phi(1).cautions).toEqual([]);
+    expect(phi(0.4, 1).cautions.join()).toContain("cells of different widths");
+  });
 });
 
 describe("the order of the steps", () => {
@@ -457,6 +475,9 @@ describe("an integrating sphere", () => {
     const r = sphereYield(o);
     if (typeof r === "string") throw new Error(r);
     expect(sphereReport(o, r).cautions.join()).toContain("cut off at its top");
+    // a flat top is found in readings of power too
+    const watts = { ...o, power: true };
+    expect(sphereReport(watts, sphereYield(watts) as never).cautions.join()).toContain("cut off at its top");
     const weak = input(states(0.6, 0.03, 0), false);
     expect(sphereReport(weak, sphereYield(weak) as never).cautions.join()).toContain("absorbed only 3.0%");
   });

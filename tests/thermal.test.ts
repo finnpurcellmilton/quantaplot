@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { eventsIn, glassOf, meltOf, scanOf } from "../src/core/calorimetry";
 import { renderFigure, type FigureOptions } from "../src/core/figure";
-import { lossOf, lostAt, rateCurve, stagesIn, weighingOf, widthFor } from "../src/core/gravimetry";
+import { lossOf, lostAt, rateCurve, stagesIn, weighingOf, widthFor, type Weighing } from "../src/core/gravimetry";
 import { yLabel } from "../src/core/labels";
 import { goneAt, leaving, leftAt, lossReport, lossRows, molarMassOf, wholeMass } from "../src/core/losses";
 import { average, canBlank, canPrepare, canShift, canSmooth, canSpike, canTurn, canWeigh, canWhole, inShort, preparation, prepare, setPrep, type Preparable } from "../src/core/prepare";
@@ -205,6 +205,20 @@ describe("losses of a TGA curve", () => {
     expect(lostAt(w, 60)).toBeNull();
     expect(leftAt(t)!.mass).toBeCloseTo(45, 1);
     expect(leftAt(t, 300)!.mass).toBeCloseTo(80, 1);
+  });
+  test("a share is gone where the mass first falls that far, also if it is gained again", () => {
+    const x = Float64Array.from({ length: 1201 }, (_, i) => 30 + i / 2);
+    const step = (T: number, at: number) => 1 / (1 + Math.exp(-(T - at) / 6));
+    const run = (f: (T: number) => number) => lostAt({ x, y: x.map(f) } as Weighing, 5)!;
+    const once = run((T) => 100 - 10 * step(T, 250));
+    expect(once).toBeCloseTo(250, 0);
+    // oxygen taken up, and a second loss later
+    expect(run((T) => 100 - 10 * step(T, 250) + 12 * step(T, 500))).toBeCloseTo(once, 1);
+    expect(run((T) => 100 - 10 * step(T, 250) + 7 * step(T, 400) - 47 * step(T, 560))).toBeCloseTo(once, 1);
+    // nothing was left on the pan to begin with
+    expect(lostAt({ x, y: x.map(() => -2) } as Weighing, 5)).toBeNull();
+    // a jolt of the balance isn't a loss
+    expect(run((T) => 100 - 10 * step(T, 250) - (T > 100 && T < 104 ? 20 : 0))).toBeCloseTo(once, 1);
   });
   test("a level curve has no steps, and a gain is one of its own", () => {
     expect(stagesIn({ ...tgaCurve({ from: 30, to: 700, rate: 10, steps: [] }) })).toEqual([]);

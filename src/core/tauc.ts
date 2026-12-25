@@ -94,6 +94,8 @@ export interface Edge {
   line: Line;
   /** The line through the flat part below the edge, if it was used. */
   base?: { line: Line; range: [number, number] };
+  /** What lies below the edge climbs too fast to be a baseline. */
+  steep?: true;
   /** The smallest and largest gap when either end of the range moves by 10% of its width. */
   spread: [number, number];
 }
@@ -105,13 +107,18 @@ function below(p: Points, root: number): { line: Line; range: [number, number] }
   return line && line.points >= 5 ? { line, range } : null;
 }
 
+/** The edge has to climb so many times as fast as what is under it. Otherwise the two lines meet far from where the edge begins. */
+const CLIMBS = 2;
+
 export function fitEdge(p: Points, range: [number, number], useBase: boolean): Edge | null {
   const solve = (lo: number, hi: number) => {
     const line = lineFit(p, lo, hi);
     if (!line || !(line.slope > 0)) return null;
-    const base = useBase ? below(p, line.root) : null;
+    const under = useBase ? below(p, line.root) : null;
+    const steep = under !== null && line.slope < CLIMBS * under.line.slope;
+    const base = steep ? null : under;
     const gap = base ? (base.line.intercept - line.intercept) / (line.slope - base.line.slope) : line.root;
-    return { line, base: base ?? undefined, gap };
+    return { line, base: base ?? undefined, gap, ...(steep && { steep: true as const }) };
   };
   const main = solve(...range);
   if (!main) return null;

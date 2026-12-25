@@ -4012,6 +4012,187 @@ async function heights() {
   check("it all fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }
 
+/** The same measurement on many files, with one table of what came out. */
+async function many() {
+  let page = await open();
+  const settled = (ms = 300) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const nm = Array.from({ length: 201 }, (_, i) => 400 + 2 * i);
+  // a band near 560 nm, one near 430 nm, and a little scatter that is the same every time
+  const dots = (at, k, from = 400, to = 800) => {
+    const x = nm.filter((v) => v >= from && v <= to);
+    return csvOf({ "Wavelength (nm)": x, Absorbance: x.map((v, i) => (0.5 * bell(v, at, 40) + 0.3 * bell(v, 430, 30) + 0.001 * Math.sin(i * 7.3 + k)).toFixed(5)) });
+  };
+  const give = (on, files) => on.setInputFiles(on === page ? "#file" : on, files.map(([name, buffer]) => ({ name, mimeType: "", buffer: Buffer.from(buffer) })));
+  const add = async (files, was = /measured\./) => {
+    await page.locator(".many-files").first().setInputFiles(files.map(([name, buffer]) => ({ name, mimeType: "", buffer: Buffer.from(buffer) })));
+    await page.waitForFunction((n) => held() >= n, files.length);
+    await ready(was);
+  };
+  const ready = async (what = /measured\./) => {
+    await settled();
+    await until(async () => what.test(await page.locator("#many").innerText()));
+  };
+  const cells = async (nth = 0) => (await page.locator(".many-table").nth(nth).locator("tr:not(.note)").evaluateAll((l) => l.map((r) => {
+    const under = r.nextElementSibling?.matches(".note") ? r.nextElementSibling : null; // the remarks stand on a line of their own
+    return [...[...r.children].map((c) => c.innerText.replace(/\s+/g, " ").trim()), under?.innerText.replace(/\s+/g, " ").trim() ?? ""];
+  })));
+  const row = async (name) => (await cells()).find((r) => r[1] === name) ?? [];
+  const status = () => page.locator("#many-status").innerText();
+  const names = () => page.locator("#list .name").evaluateAll((l) => l.map((n) => n.value));
+
+  await give(page, [["run 1.csv", dots(560, 1)]]);
+  await page.waitForFunction(() => held() === 1);
+  check("without a measurement there is no table", await page.locator("#many").isHidden());
+  await press(page)("Peaks");
+  await page.click("#to-many");
+  await ready();
+  check("one button under an answer starts a table", (await cells()).length === 2 && /^560\.\d$/.test((await row("run 1"))[2]), JSON.stringify(await cells()));
+  const shift = [0, 0.6, -0.4, 0.9, 0.3, -0.8, 0.5, -0.2, 0.7];
+  const files = shift.map((d, i) => [`run ${i + 2}.csv`, dots(560 + d, i + 2)]);
+  check("which the button then says", (await page.locator("#answer .for-many").innerText()) === "It is in the table of many files.");
+  const figure = await page.locator("#figure").innerHTML();
+  await add([...files, ["odd.csv", dots(610, 20)], ["short.csv", dots(560.4, 21, 500, 640)], ["same.csv", files[2][1]], ["broken.csv", "nothing in here"], ["light.csv", csvOf({ "Wavelength (nm)": nm, "Intensity (counts)": nm.map((v) => Math.round(4000 * bell(v, 590, 30))) })], ["decay.csv", csvOf({ "Time (ns)": nm.map((v) => v - 400), Counts: nm.map((v) => Math.round(4000 * Math.exp((400 - v) / 60))) })]]);
+  check("more files go through the same steps", (await status()).startsWith("All 13 were measured. 3 need a look."), await status());
+  check("the one that lies far away is marked", (await row("odd")).at(-1) === "Far from the others: Peak and FWHM." && (await page.locator(".many-table td.far").count()) === 3, (await row("odd")).join(" | "));
+  check("and one with a shorter range, one that is there twice, and a file that can\u2019t be read", (await row("short")).at(-1).startsWith("Covers only 500 to 640 nm") && (await row("same")).at(-1) === "Holds the same readings as run 4." && (await row("broken.csv")).at(-1).startsWith("Not opened."), JSON.stringify((await cells()).slice(-3)));
+  check("another kind of file is named", (await page.locator("#many .warn").allInnerTexts()).join() === "light.csv and decay.csv hold nothing for this table (Absorption). Their traces are in the list.", (await page.locator("#many .warn").allInnerTexts()).join());
+  check("the figure stays as it was", (await page.locator("#figure").innerHTML()) === figure && (await page.locator("#list input[type=checkbox]:checked").count()) === 1);
+  await page.locator("#many-only").check();
+  check("the ones with a remark can be shown alone", (await cells()).length === 5, `${(await cells()).length}`);
+  await page.screenshot({ path: join(pictures, "many.png"), fullPage: true });
+  await page.locator("#many-only").uncheck();
+
+  await page.locator('[aria-label="Count odd"]').uncheck();
+  await ready();
+  check("one that doesn\u2019t count has no remark, and isn\u2019t counted", (await row("odd")).at(-1) === "" && (await status()).startsWith("All 12 were measured. 2 need"), await status());
+  await page.locator("#many-mean").check();
+  await ready();
+  const mean = (await cells()).at(-1);
+  check("repeats have a mean and a standard deviation", mean[1] === "Mean \u00b1 standard deviation of 12" && /^560\.\d\d \u00b1 0\.\d\d$/.test(mean[2]), mean.join(" | "));
+  const csv = String(await download(page, "#many-save")).replace("\ufeff", "").split(/\r?\n/);
+  check("the table can be saved for a spreadsheet", csv[0] === "Sample,Peak (nm),Peak (eV),FWHM (nm),FWHM (meV),Remarks" && csv.length === 13 && csv.some((l) => l.startsWith("run 1,560,2.214,40,158")), csv.slice(0, 3).join(" / "));
+  await page.click("#many-tell");
+  await settled();
+  const told = async () => (await page.locator("#writeup").evaluate((d) => ((d.open = true), d.innerText))).replace(/\s+/g, " ");
+  await told();
+  await settled();
+  check("the methods text tells about it", (await told()).includes("The results for 12 samples (peaks) are listed in Table [number]. Means and standard deviations are: Peak, 560.") && (await told()).includes("All 12 were measured in the same way."), (await told()).slice(420, 660));
+
+  await page.locator('.many-table button:text-is("run 5")').click();
+  await settled();
+  check("a click on a name shows that one with its working", (await page.locator("#measure select").first().locator("option:checked").innerText()) === "run 5" && (await names()).length > 0 && (await page.locator("#answer").innerText()).includes("It is in the table of many files."));
+  // the band near 430 nm instead of the main one
+  await page.locator('#answer tr:has-text("430.0") input[type=radio], #answer tr:has-text("430.0") button').first().click();
+  await settled();
+  check("with other settings there are three things to do", (await page.locator("#many-all, #many-one, #many-more").allInnerTexts()).join("|") === "Use these settings for the whole table|Use them only for run 5|Add as more columns", (await page.locator("#many-all, #many-one, #many-more").allInnerTexts()).join("|"));
+  await page.click("#many-one");
+  await ready();
+  check("they can hold for one trace", (await row("run 5"))[2] === "430.0" && (await row("run 5")).at(-1).includes("Has settings of its own.") && (await row("run 6"))[2].startsWith("560"), (await row("run 5")).join(" | "));
+  check("which the methods text says", (await told()).includes("in the same way, but for run 5, for which the settings were adjusted"), (await told()).slice(-300));
+  await page.locator('.many-table button:text-is("Undo")').click();
+  await ready();
+  check("and not any more", (await row("run 5"))[2] === "560.9", (await row("run 5")).join(" | "));
+  await page.click("#many-more");
+  await ready();
+  const both = await cells();
+  check("or be measured besides", both[0].slice(1, 3).join() === "Peaks near 560 nm,Peaks near 430 nm" || both[0].join("|").includes("430"), both.slice(0, 3).map((r) => r.join("|")).join(" / "));
+  await page.screenshot({ path: join(pictures, "many-two.png"), fullPage: true });
+  check("and all of them are counted", (await told()).includes("All 12 were measured in the same way.") && (await told()).includes("for 12 samples (peaks) are listed") && (await told()).includes("Peaks near 430 nm: Peak, 430."), (await told()).slice(420, 900));
+
+  const before = (await cells()).filter((r) => r[1] !== "broken.csv");
+  const kept = await download(page, "#work");
+  await page.keyboard.press("Control+z");
+  const undone = await until(async () => (await cells())[0].length === 7);
+  await page.keyboard.press("Control+y");
+  check("steps can be undone and done again", undone && (await until(async () => JSON.stringify(await cells()) === JSON.stringify(before))), (await cells())[1].join("|"));
+  page = await open();
+  await page.setInputFiles("#file", { name: "work.svg", mimeType: "", buffer: kept });
+  await page.waitForFunction(() => held() === 15);
+  await page.locator("#many").evaluate((d) => (d.open = true));
+  await ready();
+  check("saved work keeps the table", JSON.stringify(await cells()) === JSON.stringify(before), (await cells())[1]?.join("|"));
+
+  // each panel of a figure has tables of its own
+  await page.click("#add-panel");
+  await settled();
+  await page.locator("#panels .segments button").nth(1).click();
+  await ready();
+  check("each panel has its own tables", (await cells()).length === before.length, `${(await cells()).length}`);
+
+  // what was done to the first trace is done to the others
+  page = await open();
+  await give(page, [["run 1.csv", dots(560, 1)]]);
+  await page.waitForFunction(() => held() === 1);
+  await page.click("#prepare summary");
+  const times = page.locator('#prepare [aria-label="Multiply by, for a dilution"]');
+  await times.fill("4");
+  await times.press("Tab");
+  await press(page)("Peaks");
+  await page.click("#to-many");
+  await ready();
+  await add([["run 2.csv", dots(561, 2)]], /All 2 were measured/);
+  const done = () => page.locator("#list .done").allInnerTexts();
+  check("added files are prepared like the first one", (await done()).length === 2 && new Set(await done()).size === 1, (await done()).join(" | "));
+  await give(page, [["run 3.csv", dots(562, 3)]]);
+  await until(async () => (await page.locator("#many-prepare").count()) === 1);
+  check("and one that isn\u2019t is pointed out", (await page.locator("#many").innerText()).includes("1 of 3 is prepared in another way than run 1."));
+  await page.click("#many-prepare");
+  check("and can be with one click", await until(async () => (await done()).length === 3 && new Set(await done()).size === 1 && (await page.locator("#many-prepare").count()) === 0), (await done()).join(" | "));
+  await page.locator("#many ol .remove").click();
+  check("without its last step the table is gone", await until(async () => page.locator("#many").isHidden()));
+
+  // files that hold more than is wanted
+  page = await open();
+  const project = (k) => {
+    const of = (book, title, ats) => ({ book, title, columns: [{ name: "A", label: "Wavelength\r\nnm\r\n", role: "X", cells: nm }, ...ats.map((at, i) => ({ name: "BCDEFGHIJ"[i], label: `PL\r\n\r\nrun ${k} dot ${at}`, role: "Y", cells: nm.map((x) => 1000 * bell(x, at + k, 40)) }))] });
+    return opj([of("Book1", "Sizes", [470, 520, 570]), of("Book2", "Others", [450, 455, 460, 465])], []);
+  };
+  await give(page, [["one.opj", project(1)]]);
+  await page.waitForSelector("#choose[open]");
+  await page.locator("#choose li input").nth(1).check();
+  await page.click("#choose button[type=submit]");
+  await page.waitForFunction(() => held() === 1);
+  await press(page)("Peaks");
+  await page.click("#to-many");
+  await ready();
+  await add([["two.opj", project(2)], ["three.opj", project(3)]], /All 3 were measured/);
+  check("what was chosen from the first file is taken from the others", (await cells()).slice(1).map((r) => `${r[1]} ${r[2]}`).join() === "run 1 dot 520 521.0,run 2 dot 520 522.0,run 3 dot 520 523.0" && (await page.locator("#many .warn").innerText()) === "Of files with a choice of traces, the same ones were taken as from one.opj.", `${JSON.stringify(await cells())} ${await page.locator("#many .warn").allInnerTexts()}`);
+
+  // every kind of measurement, with the simulated data
+  page = await open();
+  for (const [kind, tool, first, column] of [
+    ["chrom", "Peaks and areas", "All 6", "Area (mAU\u00b7s)"], ["cv", "Redox peaks", "All 4", "ipc/ipa"], ["eis", "Fit a circuit", "All 3", "R1 (\u03a9)"], ["dsc", "Transitions", "All 2", "Onset (\u00b0C)"],
+    ["sizes", "Particle sizes", "All 6", "D50 (nm)"], ["gas", "Surface area (BET)", "All 3", "BET surface area (m2/g)"], ["xrd", "Peaks and sizes", "All 2", "Size of the crystals (nm)"], ["decay", "Lifetime", "The one trace", "Amplitude average (ns)"],
+  ]) {
+    await page.reload();
+    await showExample(page, `[data-of="${kind}"]`);
+    await press(page)(tool);
+    await page.locator("#to-many").click();
+    await ready();
+    const [head, ...rows] = await cells();
+    check(`${tool} can be made on many`, (await status()).startsWith(first) && head.includes(column) && rows.every((r) => r[head.indexOf(column)] !== "\u2014"), `${await status()} ${head.slice(2).filter(Boolean).join(", ")}`);
+    if (kind === "sizes") {
+      await press(page)("Series");
+      check("sizes at some pH don\u2019t get a pK\u2090 by themselves", await until(async () => (await page.locator("#answer").innerText()).length > 20) && !/pKa/.test(await page.locator("#answer").innerText()), (await page.locator("#answer").innerText()).slice(0, 200));
+    }
+  }
+
+  // 200 files
+  page = await open();
+  await give(page, [["run 1.csv", dots(560, 1)]]);
+  await page.waitForFunction(() => held() === 1);
+  await press(page)("Peaks");
+  await page.click("#to-many");
+  await ready();
+  const began = Date.now();
+  await add(Array.from({ length: 199 }, (_, i) => [`run ${i + 2}.csv`, dots(560 + 2 * Math.sin(i * 1.7), i)]), /200 were measured\./);
+  check("two hundred files take seconds", (await cells()).length === 201 && Date.now() - began < 15_000, `${Date.now() - began} ms, ${await status()}`);
+  await page.screenshot({ path: join(pictures, "many-200.png") });
+  await page.locator('.many-table button:text-is("run 100")').click();
+  check("and one of them is soon on the figure", await until(async () => (await page.locator("#measure select").first().locator("option:checked").innerText()) === "run 100"));
+  check("the list of traces stays short", (await page.locator("#list .folded summary").innerText()) === "198 more that aren\u2019t plotted", await page.locator("#list .folded summary").innerText());
+}
+
 /** Keys, fingers, and what the page says about the work it holds. */
 async function fingers() {
   const page = await open();
@@ -4054,7 +4235,7 @@ async function fingers() {
 }
 
 try {
-  const lanes = { layout, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, heat, scatter, gas, heights, drafts, correcting };
+  const lanes = { layout, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

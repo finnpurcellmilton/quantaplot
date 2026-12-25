@@ -128,6 +128,8 @@ export interface Remember {
 /** Parts of the panel that every tool uses. */
 export interface Parts {
   host: Host;
+  /** A measurement is being repeated on another trace, so a peak that was asked for has to be there. */
+  strict: boolean;
   form: HTMLElement;
   answer: HTMLElement;
   field(label: string, control: HTMLElement): HTMLElement;

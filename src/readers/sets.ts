@@ -60,6 +60,44 @@ export const isQuantity = (s: string): boolean =>
 /** The first of these that names a sample. */
 export const firstName = (names: string[]): string | undefined => names.map((s) => s.trim()).find((s) => s && !isQuantity(s) && !/^[\d.,\s+-]+$/.test(s));
 
+/** What was chosen from a file, to take the same from the next one. */
+export interface Choice {
+  file: string;
+  /** Nothing but what is ticked at first. */
+  usual: boolean;
+  sets: { title: string; at: number; all: boolean; some: { name: string; at: number }[]; of: number }[];
+}
+export function choiceOf(file: string, { sets }: Collection, chosen: ReadonlySet<Offer>): Choice {
+  const offers = sets.flatMap((s) => s.offers);
+  return {
+    file,
+    usual: offers.some((o) => o.first) && offers.every((o) => chosen.has(o) === (o.first === true)),
+    sets: sets.flatMap((s, at) => {
+      const some = s.offers.flatMap((o, i) => (chosen.has(o) ? [{ name: o.name, at: i }] : []));
+      return some.length ? [{ title: s.title, at, all: some.length === s.offers.length, some, of: s.offers.length }] : [];
+    }),
+  };
+}
+
+/** The same choice in another file: by the names, or by their places where the names are those of samples. Nothing if it isn't there. */
+export function chosenAgain({ sets }: Collection, c: Choice): Offer[] | null {
+  const usual = sets.flatMap((s) => s.offers.filter((o) => o.first));
+  if (c.usual) return usual.length ? usual : null;
+  const out: Offer[] = [];
+  for (const q of c.sets) {
+    const s = sets.find((o) => o.title === q.title) ?? sets[q.at];
+    if (!s) return null;
+    if (q.all) out.push(...s.offers);
+    else {
+      const found = q.some.map((o) => s.offers.find((p) => p.name === o.name));
+      const by = found.every(Boolean) ? found : s.offers.length === q.of ? q.some.map((o) => s.offers[o.at]) : null;
+      if (!by) return null;
+      out.push(...(by as Offer[]));
+    }
+  }
+  return out.length ? [...new Set(out)] : null;
+}
+
 /** Give traces that share a name something to tell them apart by. */
 export function distinct(offers: Offer[]): Offer[] {
   const seen = new Map<string, number>();

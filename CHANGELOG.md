@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.30.0 (25 December 2026)
+
+**[The same steps on many files](docs/many.md).** Measure one sample, press "Do the same for many files", and add the others.
+
+- **One table with all the results.** It works for 21 kinds of measurements, from peaks and lifetimes to impedance and pore sizes, and you can put several in one table.
+- **It shows where to look.** What couldn't be measured, values far from the others, files that are there twice or cover a shorter range, and the doubts that each measurement has. A click on a name shows that sample with its working.
+- **Settings for one sample alone** when it needs them. The table and the methods text say so.
+- **Take it away** as a table for Excel or Word, as CSV, as a bar chart, or as a sentence in the methods text, with means and standard deviations for repeats.
+- **New files are prepared like the first one,** and stay off the figure until you want them there. Where a file asks which of its traces to take, you choose once.
+
+Also better:
+
+- **Opening many files is much faster.** In a long list, the traces that aren't plotted are folded away.
+- **Corrected: particle sizes at different pH** were fitted with the curve of an acid when you opened "Series", which gave a p*K*ₐ without meaning. The points are now plotted without a curve. Zeta potentials still give the isoelectric point.
+- **Undo** now also covers "Add it to the methods text".
+- "Dot size" warns you when the name of a trace says another material than the curve.
+
 ## 0.29.0 (25 December 2026)
 
 **[See how a file was read, and correct it](docs/files.md#how-a-file-was-read).** Text files and workbooks don't always say what their columns hold, and then Quantaplot has to guess.

@@ -126,6 +126,7 @@ export function weightTool(p: Parts): WeightTool {
       say(`The mass changes by less than ${settings(t).least}% in any step. Lower the smallest step, or choose \u201cSets the ends of a step\u201d and drag across it.`);
       return void answer.append(...ends(t));
     }
+    if (p.strict && set.at !== undefined && !lossNear(rows, set.at)) return say(`No step was found near ${degrees(set.at, 0)} \u00b0C.`);
     const chosen = chosenIn(rows);
     const body = rows.map((r, i) => {
       const { of } = r;
@@ -227,7 +228,10 @@ export function weightTool(p: Parts): WeightTool {
     reset() {
       set = start();
     },
-    state: (of) => ({ ...structuredClone(set), ...(of && { trace: of[0].id }) }),
+    state(of) {
+      const rows = of ? rowsOf(of[0]) : [];
+      return { ...structuredClone(set), ...(of && { trace: of[0].id }), ...(rows.length && { at: chosenIn(rows).at }) };
+    },
     load(saved) {
       set = taken(start(), saved);
       const numbers = (v: unknown, keys: string[]) => typeof v === "object" && v !== null && keys.every((k) => Number.isFinite((v as Record<string, unknown>)[k]));

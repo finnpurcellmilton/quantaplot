@@ -21,7 +21,7 @@ import { isPercent } from "../core/tauc";
 import type { Crystal } from "../core/lattice";
 import { curveName, firstWays, sweepsApart } from "../core/sweeps";
 import type { Kind, Spectrum, XUnit } from "../core/types";
-import { canWide, convertX, COPPER, groupOf, isAngle, isHeat, isNmr, isOhm, isPhoton, isTime, isWide, X_LABEL } from "../core/units";
+import { canWide, convertX, COPPER, family, groupOf, isAngle, isHeat, isNmr, isOhm, isPhoton, isTime, isWide, X_LABEL } from "../core/units";
 import { axisName } from "../core/series";
 import { isSizing, partWith } from "../core/sizing";
 import { AMOUNTS, inAmounts, isSorption, type Amount } from "../core/adsorption";
@@ -47,6 +47,7 @@ import { nmrFolders } from "../readers/nmr";
 import { looksLikeMolfile } from "../readers/molecule";
 import { asIsotherm } from "../readers/isotherm";
 import { asParticles } from "../readers/particles";
+import { chosenAgain, type Choice } from "../readers/sets";
 import { timeUnit } from "../core/lifetime";
 import { xrdPeaks } from "../core/xrdpeaks";
 import { piecesInPng } from "../core/pieces";
@@ -448,7 +449,12 @@ function makeWay(): void {
 const measure = createMeasure($("measure"), {
   traces: inGroup,
   all: () => traces,
-  measured: () => writeup.render(),
+  measured() {
+    writeup.render();
+    // what is told in the text can be undone too, although the figure stays the same
+    past.note();
+    drafts.note();
+  },
   look: (t) => look(t as Trace),
   redraw: () => {
     controls();
@@ -480,6 +486,36 @@ const measure = createMeasure($("measure"), {
   tool: () => measure.tool(),
   whole: () => (range = undefined),
   quick,
+}, {
+  card: $<HTMLDetailsElement>("many"),
+  page: {
+    async open(files, like) {
+      const from: { name: string; traces: Trace[] }[] = [];
+      const same: typeof following = { choice: choices.get(like.source) };
+      following = same;
+      await open(files, (fresh, name) => {
+        prepare.like(like, fresh.filter((t) => sameKind(t, like)));
+        if (fresh.length) from.push({ name, traces: fresh });
+        else if (!lost.some((l) => l.name === name)) lost.push({ name, why: "No trace was taken from it" });
+      }).finally(() => (following = undefined));
+      return { lost, from, after: same.used };
+    },
+    prepare(like, which) {
+      prepare.like(like, which.flatMap(waysOf));
+      measure.moved(which);
+      unsaved = true;
+      update();
+    },
+    changed: () => (unsaved = true),
+    save: (name, text) => download(new Blob(["\ufeff", text], { type: "text/csv" }), name),
+    reveal(t) {
+      const ways = waysOf(t);
+      if (ways.some((o) => o.visible)) return;
+      for (const o of ways) o.visible = true;
+      chooseScale();
+      update();
+    },
+  },
 });
 
 /** Draw nothing but the figure again, while something on it moves. */
@@ -495,6 +531,24 @@ function quick(): void {
   const r = renderFigure(series, options);
   geometry = board = r.geometry;
   $("figure").innerHTML = r.svg; // every piece of text in it is escaped by renderFigure
+}
+
+/** What was chosen from files that hold many traces, by the names of the files. */
+const choices = new Map<string, Choice>();
+/** While files are added to a table, the same is chosen from each. */
+let following: { choice?: Choice; used?: string } | undefined;
+
+/** Files that were opened last and gave nothing, with the reason. */
+let lost: { name: string; why: string }[] = [];
+
+/** Is this trace like another one, or can it be, where the file only made the program guess? */
+function sameKind(t: Trace, like: Trace): boolean {
+  // a table without headings can only be the same thing if it covers about the same range
+  const [a, b] = [t, like].map(({ x }) => [Math.min(x[0], x[x.length - 1]), Math.max(x[0], x[x.length - 1])]);
+  const both = Math.min(a[1], b[1]) - Math.max(a[0], b[0]);
+  if (t.kind !== like.kind && t.kind === "other" && both > 0.5 * Math.max(a[1] - a[0], b[1] - b[0]) && kindsFor(t).some(([k]) => k === like.kind)) asKind(t, like.kind);
+  if (t.kind === like.kind && t.xUnitGuessed && t.xUnit !== like.xUnit && family(t.xUnit) === family(like.xUnit)) t.xUnit = like.xUnit;
+  return t.kind === like.kind && family(t.xUnit) === family(like.xUnit);
 }
 
 /** NMR spectra were taken from their signals again, so their numbers are new ones. */
@@ -756,14 +810,16 @@ function add(found: Spectrum[]): void {
   for (const t of traces) if (!onRight.has(t.id) && t.visible) there.delete(measures(t.kind, unitNow(t)));
   for (const s of spectra) if (s.xUnit !== "name" && there.has(measures(s.kind, s.yUnit))) onRight.add(nextId + spectra.indexOf(s));
   // maps on top of one another are hard to read, so the first of the new ones is shown alone
-  for (const s of spectra) {
+  for (const s of following ? [] : spectra) {
     if (!s.plane && !s.dosy) continue;
     const g = groupOf(s);
     if (mapped.has(g)) s.hidden = true;
     else for (const t of traces) if (groupOf(t) === g) t.visible = false;
     mapped.add(g);
   }
-  for (const s of spectra) traces.push({ ...s, ...(s.scan !== undefined && { scan: names.get(s.scan) }), id: nextId++, visible: !s.hidden });
+  for (const s of spectra) traces.push({ ...s, ...(s.scan !== undefined && { scan: names.get(s.scan) }), id: nextId++, visible: !s.hidden && !following });
+  // what goes into a table leaves the figure as it is
+  if (following) return;
   if (first || spectra.every((s) => groupOf(s) !== group)) setGroup(groupOf(spectra[0]));
   toSides(traces.slice(from));
   chooseScale();
@@ -793,7 +849,8 @@ let asides: { file: string; about: About }[] = [];
 /** The first picture that came from the files being opened. Saved work says itself which ones it shows. */
 let newest: number | undefined;
 
-async function open(given: Iterable<File>): Promise<void> {
+/** `taken` hears of the traces of each file, before they are drawn. */
+async function open(given: Iterable<File>, taken?: (fresh: Trace[], name: string) => void): Promise<void> {
   // the files of an NMR experiment are only of use together
   const all = [...given].map((file) => ({ path: file.webkitRelativePath || file.name, file, read: async () => new Uint8Array(await file.arrayBuffer()) }));
   const { folders } = nmrFolders(all);
@@ -812,6 +869,7 @@ async function open(given: Iterable<File>): Promise<void> {
   mapped = new Set();
   $("problems").replaceChildren();
   chemistry.problems.replaceChildren();
+  lost = [];
   const busy = document.createElement("p");
   busy.className = "small";
   messages().append(busy);
@@ -828,6 +886,7 @@ async function open(given: Iterable<File>): Promise<void> {
     update();
   }
   for (const name of empty) problem(`${name}: there is no chromatogram in this folder that can be read here (.ch, .uv, .ms or .cdf). Export it from the program of the instrument as AIA (.cdf) or as text.`);
+  let drawn = performance.now();
   for (const [i, { file: f, path }] of list.entries()) {
     const was = new Set(traces);
     busy.textContent = list.length > 1 ? `Reading ${i + 1} of ${list.length}\u2026` : "Reading\u2026";
@@ -844,11 +903,16 @@ async function open(given: Iterable<File>): Promise<void> {
       else await takeFile({ name: f.name, bytes: async () => new Uint8Array(await f.arrayBuffer()) });
     } catch (e) {
       problem(`${f.name}: ${(e as Error).message}`);
+      lost.push({ name: f.name, why: (e as Error).message });
     }
+    taken?.(traces.filter((t) => !was.has(t)), f.name);
     for (const t of traces) if (t.kind === "chrom" && !was.has(t)) runs.set(t, folderOf(path));
     // the list can't have two of one name, and there is no use in drawing it before all are there
     if (i === list.length - 1) for (const [t, name] of toldApart([...runs].map(([t, folder]) => ({ t, folder })))) t.name = name;
+    // with many files, most of the time would go into drawing those that came before
+    if (i < list.length - 1 && performance.now() - drawn < 500) continue;
     update();
+    drawn = performance.now();
   }
   busy.remove();
   // the first of several, unless this panel of the figure has its picture already
@@ -895,6 +959,7 @@ async function takeFile(f: Source): Promise<void> {
     if (!(await leavesFrom(f, bytes))) throw e;
     f.table = true;
     files.set(nextFile, f);
+    lost.push({ name: f.name, why: (e as Error).message });
     return void unread(f.name === PASTED ? `What you pasted couldn't be plotted. ${(e as Error).message.replace("in this file", "in it")}` : `${f.name}: ${(e as Error).message}`, nextFile++);
   }
   await take(o, f.name);
@@ -940,7 +1005,7 @@ async function sayHow(file: number): Promise<boolean> {
   if (said === "auto") {
     forgetFor(leaves, f.name);
     const o = f.name === PASTED ? readPasted(new TextDecoder().decode(bytes)) : await openFile(bytes, f.name);
-    const some = "traces" in o ? o.traces : "collection" in o ? await chooseTraces(f.name, o.collection) : [];
+    const some = "traces" in o ? o.traces : "collection" in o ? (await chooseTraces(f.name, o.collection)).some : [];
     if (!some.length) return false;
     readAgain(file, mine, some);
   } else {
@@ -1031,14 +1096,20 @@ async function take(o: Opened, from: string): Promise<void> {
   turn("figure");
   if ("traces" in o) add(o.traces);
   else if ("collection" in o) {
-    const some = await chooseTraces(from, o.collection);
+    const again = following?.choice && chosenAgain(o.collection, following.choice);
+    if (again) following!.used = following!.choice!.file;
+    const { some, choice } = again ? { some: again.map((q) => q.read()) } : await chooseTraces(from, o.collection);
+    if (choice) {
+      choices.set(from, choice);
+      if (following) following.choice = choice;
+    }
     if (some.length) add(withScans(some));
   } else if ("pictures" in o) {
     whole = false;
     const had = micrographs.count();
     micrographs.add(o.pictures);
     newest ??= micrographs.all()[had]?.id;
-    setGroup(IMAGE);
+    if (!following) setGroup(IMAGE);
   } else if ("about" in o) asides.push({ file: from, about: o.about });
   else opened(addCrystals(o.crystals));
 }
@@ -1579,8 +1650,7 @@ function others(): void {
 function list(): void {
   const scans = scansIn(traces);
   const rows = rowsNow();
-  $("list").replaceChildren(
-    ...inGroup().flatMap((t) => {
+  const items = inGroup().flatMap((t) => {
       if (t.scan !== undefined) return scans.get(t.scan)![0] === t ? [scanRow(t.scan, scans.get(t.scan)!)] : [];
       // all ways of a curve that runs back have one row
       const ways = waysOf(t);
@@ -1701,9 +1771,21 @@ function list(): void {
       const how = readingOf(t);
       if (how) li.append(how);
       return [li];
-    }),
-  );
+  });
+  $("list").replaceChildren(...folded(items));
   others();
+}
+
+/** So many traces that aren't plotted are folded away in a list that is longer than this. */
+const [FOLDED, LONG] = [6, 14];
+let unfolded = false;
+/** Traces that aren't on the figure would hide the others in a long list, so they go to its end behind one line. */
+function folded(items: HTMLElement[]): HTMLElement[] {
+  const off = items.filter((li) => li.classList.contains("off"));
+  if (off.length < FOLDED || items.length <= LONG) return items;
+  const box = el("details", { open: unfolded }, el("summary", {}, `${off.length} more that aren\u2019t plotted`), el("ul", { className: "items" }, ...off));
+  box.ontoggle = () => (unfolded = box.open);
+  return [...items.filter((li) => !off.includes(li)), el("li", { className: "folded" }, box)];
 }
 
 /** Which cycles of a curve are on the figure, or which of its two ways. */

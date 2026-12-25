@@ -1,6 +1,6 @@
 import { drawStructure, type Structure } from "../core/structure";
 import type { Spectrum } from "../core/types";
-import type { Collection, Offer, OfferSet } from "../readers/sets";
+import { choiceOf, type Choice, type Collection, type Offer, type OfferSet } from "../readers/sets";
 import { el, rich } from "./dom";
 import { sketch } from "./sketch";
 
@@ -30,7 +30,7 @@ export const cancel = () => el("button", { type: "button", className: "quiet", o
 const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 
 /** Ask which traces of a project or workbook to plot. Resolves with none when the user cancels. */
-export async function chooseTraces(file: string, { sets }: Collection): Promise<Spectrum[]> {
+export async function chooseTraces(file: string, { sets }: Collection): Promise<{ some: Spectrum[]; choice?: Choice }> {
   const chosen = new Set(sets.flatMap((s) => s.offers.filter((o) => o.first)));
   const read = new Map<Offer, Spectrum>();
   const get = (o: Offer) => read.get(o) ?? read.set(o, o.read()).get(o)!;
@@ -150,7 +150,7 @@ export async function chooseTraces(file: string, { sets }: Collection): Promise<
     el("div", { className: "row end" }, cancel(), take),
   );
   showPlaces();
-  return (await ask(form, search)) ? sets.flatMap((s) => s.offers).filter((o) => chosen.has(o)).map(get) : [];
+  return (await ask(form, search)) ? { some: sets.flatMap((s) => s.offers).filter((o) => chosen.has(o)).map(get), choice: choiceOf(file, { sets }, chosen) } : { some: [] };
 }
 
 /** Ask which molecules of a drawing to take, by their place in the list. */

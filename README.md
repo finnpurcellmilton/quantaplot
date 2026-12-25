@@ -30,6 +30,7 @@ There is nothing to install, and your files stay on your computer. If you have n
 [Every format, and how its reader was checked](docs/files.md). When a table doesn't say what its columns hold, you see what was guessed, and [can correct it](docs/files.md#how-a-file-was-read) for all files of that kind.
 
 - **Figures at the size of the journal.** [Several panels](docs/figures.md), two axes, insets, notes, breaks, contour maps and 3D plots, saved as PNG, TIFF, SVG or PDF.
+- **Many files at once.** Measure one sample and [do the same with all the others](docs/many.md). One table holds the results, and marks what failed or stands out.
 - **The working is shown.** Every answer is written out line by line with your numbers, so you can check it with a calculator.
 - **Text for your paper.** A numbered caption, the results, the methods and their references go to Word with one button. What the files don't say is left as a yellow gap.
 - **Chemistry.** Draw structures, and write [equations and schemes](docs/equations.md) that Word can edit.

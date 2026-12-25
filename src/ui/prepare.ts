@@ -389,8 +389,23 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
   const twins = (list: Trace[]): Spectrum[] =>
     list.map((t) => (t.loop === undefined ? twin(t) : { ...twin(t), name: `${curveName(t.name)} (copy)${t.name.slice(curveName(t.name).length)}`, loop: `${t.loop} (copy)` }));
 
+  /**
+   * Prepare traces like another one. What belongs to one sample alone isn't carried over: its mass, the resistance of its
+   * cell, and the light that it absorbs itself.
+   */
+  function like(from: Trace, which: Trace[]): void {
+    const { mass: _, resistance: __, inner: ___, blank, ...rest } = from.prep ?? {};
+    const b = blank && host.all().find((t) => t.id === blank.id);
+    for (const t of which) {
+      const { mass, resistance, inner } = t.prep ?? {};
+      const off = blank && (b && canCharge(b) ? blankFor(t, b, blank.times) : blank);
+      setPrep(t, { ...structuredClone(rest), ...(off && off.id !== t.id && { blank: off }), ...(mass !== undefined && { mass }), ...(resistance !== undefined && { resistance }), ...(inner && { inner }) });
+    }
+  }
+
   return {
     render,
+    like,
     reset(): void {
       charges.reset();
       target = EVERY;

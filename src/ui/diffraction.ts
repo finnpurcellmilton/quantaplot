@@ -107,7 +107,11 @@ export function diffractionTools(p: Parts): DiffractionTools {
     if (!peaks.length) return say("No peak stands out clearly from the background of this pattern.");
     const { radiation } = asAngles(t);
     const main = peaks.reduce((a, b) => (b.area > a.area ? b : a));
-    const mine = peaks.find((q) => set.at !== undefined && Math.abs(q.at - set.at) < 0.1) ?? main;
+    // from sample to sample a line moves by more than it does in one pattern
+    const reach = p.strict ? 0.5 : 0.1;
+    const near = peaks.filter((q) => set.at !== undefined && Math.abs(q.at - set.at) < reach).sort((a, b) => Math.abs(a.at - set.at!) - Math.abs(b.at - set.at!))[0];
+    if (p.strict && set.at !== undefined && !near) return say(`No peak was found near ${set.at.toFixed(1)}\u00b0.`);
+    const mine = near ?? main;
     const o = sizes();
     const tick = (which: XrdPeak[], on: boolean, focus: string) => {
       set.named = set.named.filter((q) => q.id !== t.id || !which.some((b) => Math.abs(b.at - q.at) < 0.1));
@@ -387,7 +391,17 @@ export function diffractionTools(p: Parts): DiffractionTools {
   };
 
   return {
-    peaks: { form: peaksForm, result: peaksResult, ...still, ...beside },
+    peaks: {
+      form: peaksForm,
+      result: peaksResult,
+      ...still,
+      ...beside,
+      state(of?: Trace[]) {
+        const all = of ? listed(of[0]) : [];
+        const one = all.find((q) => set.at !== undefined && Math.abs(q.at - set.at) < 0.1) ?? (all.length ? all.reduce((a, b) => (b.area > a.area ? b : a)) : undefined);
+        return of ? { ...stateOf(of), ...(one && { at: one.at }) } : {};
+      },
+    },
     crystals: {
       form: crystalsForm,
       result: crystalsResult,

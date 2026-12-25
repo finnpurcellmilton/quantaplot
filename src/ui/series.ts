@@ -233,7 +233,8 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
   /** What these numbers most often follow. */
   function usual(o: Asked, points: boolean): Relation {
     if (o.what === "time") return "rate";
-    if (o.what === "ph") return o.taken.zeta ? "zero" : "pka";
+    // sizes of particles change with the pH too, but not along the curve of an acid
+    if (o.what === "ph") return o.taken.zeta ? "zero" : FROM_PARTICLES.has(set.take as Take) || sized(members(set)) ? "none" : "pka";
     if (o.what === "temperature") return points && !o.taken.light && !o.taken.absorbance && o.readings.every((r) => r.y > 0) ? "arrhenius" : "none";
     if (o.what === "other" || o.taken.place) return "none";
     const mean = o.readings.reduce((t, r) => t + r.x, 0) / o.readings.length;

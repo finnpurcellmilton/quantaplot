@@ -15,6 +15,8 @@ export function dotsTool(p: Parts): ToolPanel {
     trace: undefined as number | undefined,
     /** Empty while it is taken from the name of the trace. */
     material: "",
+    /** For a trace whose name says nothing, where the others are made of this. */
+    otherwise: "",
     curve: "",
     /** The chosen band. */
     at: undefined as number | undefined,
@@ -27,7 +29,7 @@ export function dotsTool(p: Parts): ToolPanel {
   let set = start();
 
   const list = () => host.traces().filter((t) => t.kind === "absorption" || t.kind === "transmittance");
-  const materialOf = (t: Trace) => (set.material in MATERIALS ? set.material : materialIn(t.name));
+  const materialOf = (t: Trace) => (set.material in MATERIALS ? set.material : materialIn(t.name) ?? (set.otherwise in MATERIALS ? set.otherwise : undefined));
   const curveOf = (t: Trace): Curve | undefined => {
     const all = curvesFor(materialOf(t) ?? "");
     return all.find((c) => c.id === set.curve) ?? all[0];
@@ -153,7 +155,7 @@ export function dotsTool(p: Parts): ToolPanel {
     state(of) {
       if (!of) return { ...set };
       const c = curveOf(of[0]);
-      return { ...set, trace: of[0].id, material: c?.material ?? "", curve: c?.id ?? "", at: c && placeOf(of[0], c)?.at };
+      return { ...set, trace: of[0].id, material: c?.material ?? "", otherwise: c?.material ?? "", curve: c?.id ?? "", at: c && placeOf(of[0], c)?.at };
     },
     load(saved) {
       set = taken(start(), saved);

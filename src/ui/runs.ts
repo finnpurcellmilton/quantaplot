@@ -136,6 +136,7 @@ export function runsTool(p: Parts): RunsTool {
     if (missed) answer.append(el("p", { className: "warn" }, missed));
     missed = "";
     if (!rows.length) return say("No peak stands out clearly from the noise here. Lower the smallest height, or choose \u201cSets the ends of a peak\u201d and drag across it.");
+    if (p.strict && set.at !== undefined && !peakNear(rows, set.at)) return say(`No peak was found near ${set.at.toFixed(2)} min.`);
     const unit = areaUnit(t.yUnit);
     const chosen = chosenIn(rows);
     const made = rows.some((r) => r.maker);
@@ -271,7 +272,10 @@ export function runsTool(p: Parts): RunsTool {
     reset() {
       set = start();
     },
-    state: (of) => ({ ...structuredClone(set), ...(of && { trace: of[0].id }) }),
+    state(of) {
+      const rows = of ? rowsOf(of[0]) : [];
+      return { ...structuredClone(set), ...(of && { trace: of[0].id }), ...(rows.length && { at: chosenIn(rows).t }) };
+    },
     load(saved) {
       set = taken(start(), saved);
       const numbers = <T extends string>(v: unknown, keys: T[]): v is Record<T, number> => typeof v === "object" && v !== null && keys.every((k) => Number.isFinite((v as Record<string, unknown>)[k]));

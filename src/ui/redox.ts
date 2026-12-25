@@ -61,10 +61,11 @@ export function redoxTools(p: Parts): RedoxTools {
     return r;
   }
   /** The row that was asked for, or the one whose peaks stand out most. */
+  const nearIn = (rows: RedoxRow[]): RedoxRow[] =>
+    set.at === undefined ? [] : rows.filter((r) => Math.abs(potentialOf(r) - set.at!) < 0.06).sort((a, b) => Number(b.cycle === set.cycle) - Number(a.cycle === set.cycle) || Math.abs(potentialOf(a) - set.at!) - Math.abs(potentialOf(b) - set.at!));
   function chosenIn(rows: RedoxRow[]): RedoxRow {
-    const near = set.at === undefined ? [] : rows.filter((r) => Math.abs(potentialOf(r) - set.at!) < 0.06).sort((a, b) => Number(b.cycle === set.cycle) - Number(a.cycle === set.cycle) || Math.abs(potentialOf(a) - set.at!) - Math.abs(potentialOf(b) - set.at!));
     const high = (r: RedoxRow) => (r.couple ? 1e3 : 1) * Math.max(r.ox?.height ?? 0, r.red?.height ?? 0);
-    return near[0] ?? rows.reduce((a, b) => (high(b) > 1.02 * high(a) ? b : a));
+    return nearIn(rows)[0] ?? rows.reduce((a, b) => (high(b) > 1.02 * high(a) ? b : a));
   }
   function about(t: Trace): About {
     const against = againstOf(t);
@@ -122,6 +123,7 @@ export function redoxTools(p: Parts): RedoxTools {
     missed = "";
     if (!r.rows.length) return say("No peak stands out in this voltammogram. A blank taken off under \u201cPrepare the data\u201d can bring a small one out.");
     if (r.over) answer.append(el("p", { className: "small" }, "In this file oxidation gives a negative current. The peaks were read accordingly. \u201cTurn the current over\u201d under \u201cPrepare the data\u201d makes it point up."));
+    if (p.strict && set.at !== undefined && !nearIn(r.rows).length) return say(`No peak was found near ${volts(set.at, 2)} V.`);
     const chosen = chosenIn(r.rows);
     const a = about(t);
     const c = currentsLike(r.peaks, a);
@@ -206,7 +208,11 @@ export function redoxTools(p: Parts): RedoxTools {
     reset() {
       set = start();
     },
-    state: (of) => ({ ...structuredClone(set), ...(of && { trace: of[0].id }) }),
+    state(of) {
+      const rows = of ? redox(of[0]).rows : [];
+      const one = rows.length ? chosenIn(rows) : undefined;
+      return { ...structuredClone(set), ...(of && { trace: of[0].id }), ...(one && { at: potentialOf(one), cycle: one.cycle }) };
+    },
     load(saved) {
       set = taken(start(), saved);
       set.typed = (set.typed as unknown[]).filter((q): q is (typeof set.typed)[number] => {

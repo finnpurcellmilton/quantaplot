@@ -150,6 +150,13 @@ Those spreadsheets used absorbance itself where the exact equation has 1 − 10^
 | D10, D50 and D90 | 17 values from the undersize columns of a Zetasizer's exports, and 167 values that a Litesizer's program states | Zetasizer: half agree within 0.02%, and all within 0.07%. Litesizer: half within 0.06% and 90% within 0.08%. The other 12 are nearly all D10 by number, where the stated value doesn't fit the file's own distribution either |
 | Zeta potentials | The values in the same files, for 310 measurements | The means of the curves are the same. Worked out from the mobility, they agree within 0.3% |
 
+## Many files at once
+
+| What | Against | Result |
+| --- | --- | --- |
+| Values marked as far from the others, where nothing is wrong | 30,000 simulated columns for each number of samples from 5 to 40, and 8,000 for 60 to 200, with values that scatter like a bell curve | 0.7 to 1.3% of the columns have a marked value. The aim was 1% |
+| The same, where one value is off by ten standard deviations | The same columns | Found in 15% with 5 samples, 36% with 6, 83% with 10, 94% with 15 and 99% with 20 |
+
 ## Gas adsorption
 
 | What | Against | Result |

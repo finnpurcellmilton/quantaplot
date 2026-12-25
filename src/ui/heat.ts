@@ -150,6 +150,7 @@ export function heatTool(p: Parts): HeatTool {
     missed = "";
     if (!rows) return say("The file doesn\u2019t say how fast the sample was heated, which is needed for heats. Type the heating rate.");
     if (!rows.length) return say("No peak or glass transition stands out here. Lower the smallest peak, or choose what to mark under \u201cDragging on the plot\u201d and drag across it.");
+    if (p.strict && set.at !== undefined && !rowNear(rows, set.at)) return say(`No peak or step was found near ${degrees(set.at)} \u00b0C.`);
     const chosen = chosenIn(rows);
     const down = !!t.down;
     const mark = (r: HeatRow) => ({ at: r.at, down });
@@ -256,7 +257,10 @@ export function heatTool(p: Parts): HeatTool {
     reset() {
       set = start();
     },
-    state: (of) => ({ ...structuredClone(set), ...(of && { trace: of[0].id }) }),
+    state(of) {
+      const rows = (of && rowsOf(of[0])) || [];
+      return { ...structuredClone(set), ...(of && { trace: of[0].id }), ...(rows.length && { at: chosenIn(rows).at }) };
+    },
     load(saved) {
       set = taken(start(), saved);
       const good = (v: unknown, numbers: string[], more: (q: Record<string, unknown>) => boolean) => typeof v === "object" && v !== null && numbers.every((k) => Number.isFinite((v as Record<string, unknown>)[k])) && more(v as Record<string, unknown>);

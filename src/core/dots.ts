@@ -477,6 +477,8 @@ export function dotsReport(o: DotsInput, found: Dots): Report {
   }
   if (place.type === "shoulder") say("The first band is a shoulder, not a peak, so its place and its absorbance are less certain, and so are the size and the concentration.");
   if (place.type === "typed" && k.reads === "half" && found.inside) out.steps.push("This curve needs the wavelength where half of the absorbance is left, not that of the peak.");
+  const called = materialIn(o.trace.name);
+  if (called && called !== k.material) say(`The name of this trace says ${MATERIALS[called]}, and the curve is for ${material}.`);
   if (SHELL.test(o.trace.name)) say("This looks like a core with a shell. These curves are for bare dots, and a shell moves the band. Measure the cores before the shell goes on.");
 
   const [size, c] = [`${found.d.toFixed(1)} nm`, found.c];

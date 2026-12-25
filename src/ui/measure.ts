@@ -41,6 +41,7 @@ import { weightTool } from "./weight";
 import { taken, type Host, type Parts, type Remember, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 import { namesApart } from "../core/planetext";
+import { createMany, type ManyPage, type Repeat } from "./many";
 
 export type Tool = "peaks" | "runs" | "redox" | "rates" | "device" | "heat" | "weight" | "sizes" | "cumulants" | "zeta" | "bet" | "micro" | "pores" | "uptake" | "check" | "circuit" | "bands" | "stokes" | "gap" | "dots" | "yield" | "sphere" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
 
@@ -113,6 +114,14 @@ const TOLD: ReadonlySet<Tool> = new Set([...SORPTION, ...IMPEDED]);
 /** Tools that only write on the figure. Their text goes into the methods when it is asked for. */
 const ASIDE: ReadonlySet<Tool> = new Set([...POWDER, ...SHIFTS, ...MAPS, ...THERMAL, "sizes", "zeta", "uptake", "dots", "runs", "redox", "device", "elements"].filter((t) => t !== "pattern") as Tool[]);
 
+/** Tools that measure one trace, so that they can do the same with many. */
+const ONE: ReadonlySet<Tool> = new Set(["peaks", "runs", "redox", "device", "heat", "weight", "sizes", "cumulants", "zeta", "bet", "micro", "pores", "uptake", "check", "circuit", "bands", "gap", "dots", "life", "xpeaks", "pattern"]);
+/** The unit of the positions of peaks, where a tool finds them. */
+const PLACES: Partial<Record<Tool, (at: number) => string>> = { runs: (at) => `${at.toFixed(2)} min`, heat: (at) => `${at.toFixed(0)} \u00b0C`, weight: (at) => `${at.toFixed(0)} \u00b0C`, redox: (at) => `${at.toFixed(2).replace("-", "\u2212")} V`, xpeaks: (at) => `${at.toFixed(1)}\u00b0` };
+const UNITS: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", keV: "keV", "2theta": "\u00b0", V: "V", C: "\u00b0C", K: "K", mins: "min", size: "nm", lag: "\u03bcs", mV: "mV", kPa: "kPa", Hz: "Hz" };
+/** So far from the place that was asked for may a band be, when others are looked at for the same one. */
+const NEAR: Partial<Record<XUnit, number>> = { nm: 25, eV: 0.1, "cm-1": 25, raman: 25 };
+
 /** The tools that are kept in files of their own. */
 type Own = "sphere" | "redox" | "rates" | "device" | "heat" | "weight" | "sizes" | "cumulants" | "zeta" | "bet" | "micro" | "pores" | "uptake" | "check" | "circuit" | "runs" | "bands" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
 
@@ -147,10 +156,13 @@ const blank = () => ({
     reference: [{ typed: "" }] as Dilution[],
   },
   own: {} as Partial<Record<Own, unknown>>,
+  /** The tables over many traces. */
+  many: undefined as unknown,
 });
 export type MeasureState = ReturnType<typeof blank>;
 
-export function createMeasure(root: HTMLElement, host: Host) {
+/** `more` is the card for many files, and what the page does for it. "strict" makes a panel that repeats what was measured in another one. */
+export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLDetailsElement; page: ManyPage } | "strict" = "strict") {
   let { tool, current, named, peaks, stokes, gap, qy } = blank();
   /** Measurements to describe in the methods text. */
   const kept = new Map<string, Remember>();
@@ -199,6 +211,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
 
   /** Build the panel again, after the traces or a choice changed. */
   function render(): void {
+    many?.render();
     const list = host.traces();
     named = named.filter((q) => list.some((t) => t.id === q.id));
     root.hidden = !list.length || list[0].xUnit === "name" || list[0].xUnit === "mins";
@@ -255,11 +268,18 @@ export function createMeasure(root: HTMLElement, host: Host) {
   /** The plot itself shows this measurement, so its text has to describe it. */
   const plotted = () => tool === "gap" || (tool !== null && !ASIDE.has(tool) && other() !== null && (!TOLD.has(tool) || tool === "circuit" || other()!.view() !== null));
 
+  /** What the last measurement came to, for the panel that only repeats them. */
+  let found: Report | null = null;
+
   function show(title: string, r: Report, m: Remember): void {
     current = m;
+    found = r;
+    if (more === "strict") return;
     if (tool) m.made = { tool, group: host.group(), state: structuredClone(stateOf(tool, m.traces)) };
     if (kept.has(m.key)) kept.set(m.key, m);
-    answer.append(...reportBlock(title, r, plotted() && !(tool && TOLD.has(tool)) ? "" : keep(m)));
+    const t = tool;
+    const offers = many && t && ONE.has(t) ? [many.offer(t, rawOf(t), () => stateOf(t, m.traces), m.traces[0])] : [];
+    answer.append(...reportBlock(title, r, plotted() && !(tool && TOLD.has(tool)) ? "" : keep(m), ...offers));
   }
 
   /** Adds a measurement to the methods text, or takes it out. */
@@ -270,6 +290,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
     b.onclick = () => {
       if (!kept.delete(m.key)) kept.set(m.key, m);
       tell();
+      if (more !== "strict") more.page.changed();
       host.measured();
     };
     return b;
@@ -305,10 +326,20 @@ export function createMeasure(root: HTMLElement, host: Host) {
     const background = peaks.background && t.kind !== "cd" && t.kind !== "g";
     const rows = peakRows(t, background);
     if (!rows.length) return say("No clear peak was found in this trace.");
-    const chosen = rows.find((r) => r.feature.at === peaks.at) ?? mainFeature(t, rows)!;
+    const chosen = rows.find((r) => r.feature.at === peaks.at) ?? nearest(t, rows) ?? mainFeature(t, rows)!;
+    if (more === "strict" && peaks.at !== undefined && !nearest(t, rows)) return say(`No peak was found near ${placeOf("peaks", peaks.at, t)}.`);
     if (rows.length > 1 || chosen.feature.type !== "shoulder") answer.append(peakTable(t, rows, chosen));
     const r = peakReport(t, chosen.feature, background);
     if (r) show(`${t.name}`, r, { key: `peaks ${t.id} ${chosen.feature.at}`, traces: [t], again: () => peakReport(t, chosen.feature, background) });
+  }
+
+  /** Among many traces the same band stands at slightly different places. */
+  function nearest<T extends Row | Band>(t: Trace, rows: T[]): T | undefined {
+    const at = peaks.at;
+    if (at === undefined || more !== "strict") return undefined;
+    const place = (r: T) => ("feature" in r ? r.feature.at : r.at);
+    const reach = NEAR[t.xUnit] ?? 0.03 * Math.abs(t.x[t.x.length - 1] - t.x[0]);
+    return rows.filter((r) => Math.abs(place(r) - at) <= reach).sort((a, b) => Math.abs(place(a) - at) - Math.abs(place(b) - at))[0];
   }
 
   /* ---------- infrared bands ---------- */
@@ -328,7 +359,8 @@ export function createMeasure(root: HTMLElement, host: Host) {
     const bands = bandsOf(t);
     if (!bands.length) return say("No clear band was found in this trace.");
     const strongest = bands.reduce((a, b) => (b.height > a.height ? b : a));
-    const chosen = bands.find((b) => b.at === peaks.at) ?? strongest;
+    const chosen = bands.find((b) => b.at === peaks.at) ?? nearest(t, bands) ?? strongest;
+    if (more === "strict" && peaks.at !== undefined && !nearest(t, bands)) return say(`No band was found near ${placeOf("peaks", peaks.at, t)}.`);
     answer.append(bandTable(t, bands, chosen), el("p", { className: "small" }, "Tick the bands to name on the figure and to list in a report. With none ticked, the list has them all."));
     const report = () => {
       const now = bandsOf(t);
@@ -670,7 +702,42 @@ export function createMeasure(root: HTMLElement, host: Host) {
     show(`Relative quantum yield of ${sample[0].emission.name}`, yieldReport(o), { key: `yield ${sample[0].emission.id}`, traces: behind, again: () => yieldReport(o) });
   }
 
-  const parts: Parts = { host, form, answer, field, check, number, pick, options, say, show, refresh: result, again, rebuild: render };
+  /** Where a peak is, in words. */
+  const placeOf = (tool: Tool, at: number, t: Trace): string => PLACES[tool]?.(at) ?? (tool === "peaks" ? `${t.xUnit === "nm" || t.xUnit === "cm-1" || t.xUnit === "raman" ? at.toFixed(0) : String(Number(at.toPrecision(4)))}${UNITS[t.xUnit] ? ` ${UNITS[t.xUnit]}` : ""}` : "");
+
+  /** The settings of a tool as the user left them. Those for diffraction are kept in one of its three tools. */
+  const rawOf = (t: Tool): object => stateOf(t === "xpeaks" || t === "pattern" ? "crystals" : t);
+
+  /** The traces that are being measured away from the page. */
+  let subject: Trace[] = [];
+  let second: ReturnType<typeof createMeasure> | undefined;
+  const aside = () => (second ??= createMeasure(el("section"), { ...host, traces: () => subject, all: () => subject, range: () => undefined, view: () => null, tool: () => null, redraw() {}, opened() {}, measured() {}, whole() {}, quick() {}, placed() {}, add() {} }));
+
+  const many = more === "strict" ? null : createMany(more.card, {
+    traces: host.traces,
+    beside: () => host.traces().filter((t) => t.kind === "irf"),
+    attempt(t, state, of) {
+      subject = of;
+      try {
+        return aside().attempt(t as Tool, state);
+      } finally {
+        subject = [];
+      }
+    },
+    show(t, state) {
+      setState(t as Tool, state);
+      if (tool !== t) open(t as Tool);
+      else again();
+      root.scrollIntoView({ block: "start" });
+    },
+    name: (t) => TOOLS.find(([k]) => k === t)?.[1] ?? t,
+    where: (t, at, of) => placeOf(t as Tool, at, of),
+    unitName: (u) => UNITS[u] ?? "",
+    told: () => host.measured(),
+    page: more.page,
+  });
+
+  const parts: Parts = { host, strict: more === "strict", form, answer, field, check, number, pick, options, say, show, refresh: result, again, rebuild: render };
   const map = mapTool(parts);
   const elements = elementsTool(parts);
   const runs = runsTool(parts);
@@ -727,12 +794,13 @@ export function createMeasure(root: HTMLElement, host: Host) {
 
   /** `shared` adds what belongs to the whole figure: the measurements in the methods text. */
   function save(shared = true): object {
-    return { tool, named, ...(shared && { kept: [...kept.values()].flatMap((m) => m.made ?? []) }), state: Object.fromEntries(TOOLS.map(([t]) => [t, stateOf(t)])) };
+    return { tool, named, many: many?.save(), ...(shared && { kept: [...kept.values()].flatMap((m) => m.made ?? []) }), state: Object.fromEntries(TOOLS.map(([t]) => [t, stateOf(t)])) };
   }
 
   /** Put saved settings back, and make the measurements again that had been added to the methods text. */
   function load(saved: unknown): void {
-    const s = (saved ?? {}) as { tool?: unknown; named?: unknown; kept?: unknown; state?: Record<string, unknown> };
+    const s = (saved ?? {}) as { tool?: unknown; named?: unknown; kept?: unknown; many?: unknown; state?: Record<string, unknown> };
+    many?.load(s.many, (t) => isTool(t) && ONE.has(t));
     const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((q) => typeof q === "object" && q !== null) : []);
     named = list(s.named).filter((q): q is { id: number; at: number } => typeof q.id === "number" && typeof q.at === "number");
     for (const m of list(s.kept)) {
@@ -753,13 +821,26 @@ export function createMeasure(root: HTMLElement, host: Host) {
 
   /** Go over to another panel of the figure, or to a new one, and hand back the state of this one. */
   function swap(next: MeasureState = blank()): MeasureState {
-    const was = { tool, current, named, peaks, stokes, gap, qy, own: Object.fromEntries(Object.entries(own).map(([k, t]) => [k, t.swap(next.own[k as Own])])) };
+    const was = { tool, current, named, peaks, stokes, gap, qy, many: many?.swap(next.many), own: Object.fromEntries(Object.entries(own).map(([k, t]) => [k, t.swap(next.own[k as Own])])) };
     ({ tool, current, named, peaks, stokes, gap, qy } = next);
     return was;
   }
 
   return {
     render,
+    /** Make a measurement with these settings, and say what came of it. */
+    attempt(t: Tool, state: object): Repeat {
+      setState(t, state);
+      [tool, found] = [t, null];
+      try {
+        work();
+      } catch (e) {
+        return { results: [], doubts: [], failed: `This went wrong: ${(e as Error).message}` };
+      }
+      const r = found as Report | null;
+      if (r) return { results: r.results, doubts: r.cautions, method: r.written.method };
+      return { results: [], doubts: [], failed: answer.querySelector("p")?.textContent || "Nothing was found." };
+    },
     labels,
     references: (unit: XUnit, wavelength: number): Reference[] => powder.references(unit, wavelength),
     spans: (plotted: { trace: Trace; points: Points }[]): Span[] => shifts.spans(plotted),
@@ -810,7 +891,8 @@ export function createMeasure(root: HTMLElement, host: Host) {
       const all = host.all();
       for (const [key, m] of kept) if (!m.traces.every((t) => all.includes(t))) kept.delete(key);
       const list = [...new Map([...kept, ...shown.filter((m) => !kept.has(m.key)).map((m): [string, Remember] => [m.key, m])]).values()];
-      return { written: list.flatMap((m) => m.again()?.written ?? []), traces: list.flatMap((m) => m.traces) };
+      const tables = many?.written();
+      return { written: [...list.flatMap((m) => m.again()?.written ?? []), ...(tables?.written ?? [])], traces: [...list.flatMap((m) => m.traces), ...(tables?.traces ?? [])] };
     },
     /** Fit a range that was dragged across the plot. */
     dragged(range: [number, number]): void {
@@ -820,6 +902,7 @@ export function createMeasure(root: HTMLElement, host: Host) {
     },
     reset(): void {
       for (const t of Object.values(own)) t.reset();
+      many?.reset();
       named = [];
       kept.clear();
       gap.range = undefined;

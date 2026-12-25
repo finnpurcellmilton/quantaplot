@@ -205,6 +205,12 @@ describe("naming dots", () => {
     for (const c of CURVES) expect(curvesFor(c.material)).toContain(c);
   });
 
+  it("says when the name of the trace names another material than the curve", () => {
+    const named = (name: string) => dotsReport(at("cdse-yu", { ...SAMPLE, name }), solved(at("cdse-yu", { ...SAMPLE, name }))).cautions.join();
+    expect(named("CdTe 3")).toContain("The name of this trace says CdTe, and the curve is for CdSe.");
+    for (const name of ["CdSe 3", "Sample 3"]) expect(named(name)).not.toContain("The name of this trace");
+  });
+
   it("warns about a shell", () => {
     const o = at("cdse-yu", { ...SAMPLE, name: "CdSe/ZnS dots" });
     expect(dotsReport(o, solved(o)).cautions.join()).toContain("a core with a shell");

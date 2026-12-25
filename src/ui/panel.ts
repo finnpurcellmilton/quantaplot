@@ -58,7 +58,7 @@ export interface View {
   ownUnit?: boolean;
   /** Fit the vertical axis to the data instead of starting it at zero. */
   high?: boolean;
-  residuals?: Points;
+  residuals?: Points & { sticks?: boolean };
   /** Rows of lines under the plot. */
   references?: Reference[];
   labels?: FigureLabel[];

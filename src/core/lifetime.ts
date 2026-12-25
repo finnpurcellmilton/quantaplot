@@ -171,7 +171,8 @@ export function withError(v: number, error: number): string {
   if (!(error > 0) || !Number.isFinite(error)) return figure(v, 3);
   const last = Math.floor(Math.log10(error));
   const decimals = Math.min(Math.max(0, error / 10 ** last < 2 ? 1 - last : -last), 6);
-  return `${v.toFixed(decimals)} \u00b1 ${error.toFixed(decimals)}`.replace("-", "\u2212");
+  const value = v.toFixed(decimals);
+  return `${Number(value) === 0 ? value.replace("-", "") : value} \u00b1 ${error.toFixed(decimals)}`.replace("-", "\u2212");
 }
 
 export function lifetimeReport(o: LifetimeInput, r: Lifetime): Report {

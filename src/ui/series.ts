@@ -1,18 +1,20 @@
 import type { Series } from "../core/figure";
 import { DISTINCT } from "../core/palette";
-import { relate, repeats, type Answer, type Asked, type Relation } from "../core/relations";
+import { formulaText, typedFrom, understand, untyped } from "../core/owned";
+import { relate, repeats, sidesOf, type Answer, type Asked, type Relation } from "../core/relations";
 import { alike, axis, axisName, conditionOf, conditionsFrom, describeTaking, FROM_PARTICLES, inUnit, isMolar, takeFrom, UNITS, whereTheyDiffer, type Take, type Taken, type Taking, type What } from "../core/series";
 import { likeliest, sameIn, sharedPeaks, type RunRow, type SharedPeak } from "../core/runs";
 import type { Kind } from "../core/types";
 import { figure, type Report } from "../core/working";
 import { exampleSeries } from "../example";
 import { choice, copyable, el, rich, table } from "./dom";
+import { formulaBox } from "./ownbox";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 
 const WHAT: [What, string][] = [["concentration", "Concentration"], ["time", "Time"], ["ph", "pH"], ["temperature", "Temperature"], ["other", "Something else"]];
-const RELATIONS: Record<Relation, string> = { none: "Only the points", line: "A straight line", quench: "Quenching (Stern\u2013Volmer)", rate: "Reaction rate", bind: "Binding, one to one", pka: "pKa", arrhenius: "Activation energy (Arrhenius)", zero: "Where it crosses zero" };
-const FITS: Record<What, Relation[]> = { concentration: ["none", "line", "quench", "bind", "zero"], time: ["none", "line", "rate"], ph: ["none", "line", "pka", "zero"], temperature: ["none", "line", "arrhenius"], other: ["none", "line", "zero"] };
+const RELATIONS: Record<Relation, string> = { none: "Only the points", line: "A straight line", quench: "Quenching (Stern\u2013Volmer)", rate: "Reaction rate", bind: "Binding, one to one", pka: "pKa", arrhenius: "Activation energy (Arrhenius)", zero: "Where it crosses zero", own: "A formula of your own" };
+const FITS: Record<What, Relation[]> = { concentration: ["none", "line", "quench", "bind", "zero", "own"], time: ["none", "line", "rate", "own"], ph: ["none", "line", "pka", "zero", "own"], temperature: ["none", "line", "arrhenius", "own"], other: ["none", "line", "zero", "own"] };
 const TAKES: [Take, string][] = [["at", "The value at one place"], ["top", "The highest value"], ["area", "The area under it"], ["place", "The position of the band"]];
 /** And from chromatograms. */
 const FROM_RUNS: [Take, string][] = [["peak", "The area of a peak"], ["tall", "The height of a peak"], ["area", "The area between two times"], ["at", "The value at one time"]];
@@ -60,6 +62,8 @@ const start = () => ({
   straight: false,
   /** Draw repeats of the same condition as their mean. */
   merge: true,
+  /** A formula of the user's own, and its values. */
+  own: untyped(),
 });
 type Settings = ReturnType<typeof start>;
 
@@ -227,6 +231,7 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
     const asked: Asked = { readings, unknown, what, unit, title, taken: given, relation: "none", ...common, amount: undefined };
     asked.relation = FITS[what].includes(s.relation as Relation) ? (s.relation as Relation) : usual(asked, points);
     asked.amount = parse(asked.relation === "bind" ? s.partner : s.first);
+    if (asked.relation === "own") asked.own = s.own;
     return { list, points, taking, what, unit, rows, wrong, asked };
   }
 
@@ -249,6 +254,15 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
   }
 
   /* ---------- the form ---------- */
+
+  const box = formulaBox(p, {
+    now: () => set.own,
+    usual: () => "even",
+    changed() {
+      refresh();
+      host.redraw();
+    },
+  });
 
   /** Parts of the form that follow what is typed, so that the boxes themselves can stay. */
   let follow: { extras: HTMLElement; head: HTMLElement; amount: HTMLElement; cells: Map<number, HTMLElement>; made: string } | null = null;
@@ -390,23 +404,24 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
       set[key] = on;
       again();
     });
-    const box = (label: string, key: "path" | "tau" | "end" | "first" | "partner", hint: string) => field(label, typed(set[key], label, (v) => (set[key] = v), hint));
+    const number = (label: string, key: "path" | "tau" | "end" | "first" | "partner", hint: string) => field(label, typed(set[key], label, (v) => (set[key] = v), hint));
     const parts: HTMLElement[] = [field("The points follow", choice(FITS[a.what].map((r) => [r, RELATIONS[r]]), relation, "What the points follow", (v) => {
       set.relation = v as Relation;
       set.form = "";
       again();
     }))];
     if (relation === "line") {
-      if (beer) parts.push(box("Path length (cm)", "path", ""));
+      if (beer) parts.push(number("Path length (cm)", "path", ""));
       if (a.points && a.what === "concentration") parts.push(field("Values of unknown samples", typed(set.unknown, "Values of unknown samples, with spaces between them", (v) => (set.unknown = v), "such as 0.42 0.57", "text")));
       parts.push(tick("Through zero", "origin"));
     }
     if (relation === "quench") {
-      if (molar) parts.push(box("Lifetime without quencher (ns)", "tau", "optional"));
+      if (molar) parts.push(number("Lifetime without quencher (ns)", "tau", "optional"));
       if (a.points) parts.push(tick("The values are F\u2080/F already", "ratio"));
     }
-    if (relation === "rate") parts.push(box("Value at the end", "end", "fitted"), box("Concentration at the start (M)", "first", "optional"), tick("Draw it as a straight line", "straight"));
-    if (relation === "bind") parts.push(box(`Concentration of the partner${a.unit && ` (${a.unit})`}`, "partner", "far below Kd"));
+    if (relation === "rate") parts.push(number("Value at the end", "end", "fitted"), number("Concentration at the start (M)", "first", "optional"), tick("Draw it as a straight line", "straight"));
+    if (relation === "bind") parts.push(number(`Concentration of the partner${a.unit && ` (${a.unit})`}`, "partner", "far below Kd"));
+    if (relation === "own") parts.push(...box.build());
     if (twice) parts.push(tick("Draw repeats as their mean", "merge"));
     follow.extras.replaceChildren(...parts);
   }
@@ -434,6 +449,13 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
     const over = !peaks ? [] : a.rows.filter((r) => r.text.trim() && [a.taking, a.taking.second].some((q) => q?.at !== undefined && sameIn(rowsOf(r.trace), q.at, q.called)?.flat)).map((r) => flat(r.trace.name));
     if (over.length) answer.append(el("p", { className: "warn" }, `The top of the peak is cut off in ${over.join(", ")}, because the detector had reached its limit. Leave ${over.length > 1 ? "them" : "it"} out, or dilute and measure again.`));
     const r = solve(a);
+    if (a.asked.relation === "own") {
+      const { x, y } = sidesOf(a.asked);
+      const understood = understand(set.own, x);
+      box.follow({ understood, x, y, ...(typeof r !== "string" && { fit: r.own }) });
+      // what is wrong with it stands under the box
+      if ("problem" in understood) return void answer.append(...values(a, null));
+    }
     if (typeof r === "string") return say(r);
     if (r.choices.length > 1) answer.append(forms(r));
     if (r.left.length) say(`Not on this plot, because the logarithm or the reciprocal of what is left there isn\u2019t a usable number: ${r.left.map(flat).join(", ")}.`);
@@ -454,7 +476,11 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
     answer.append(...values(a, r));
   }
 
-  const titleOf = (a: Asking) => `${a.points ? (a.list.length > 1 ? `${a.list.length} tables` : flat(a.list[0].name)) : a.asked.taken.words.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase())}, ${RELATIONS[a.asked.relation].replace(/^./, (c) => (a.asked.relation === "pka" ? c : c.toLowerCase()))}`;
+  function ownTitle(a: Asking): string {
+    const u = understand(set.own, sidesOf(a.asked).x);
+    return "problem" in u ? "" : formulaText(u);
+  }
+  const titleOf = (a: Asking) => `${a.points ? (a.list.length > 1 ? `${a.list.length} tables` : flat(a.list[0].name)) : a.asked.taken.words.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase())}, ${a.asked.relation === "own" ? ownTitle(a) : RELATIONS[a.asked.relation].replace(/^./, (c) => (a.asked.relation === "pka" ? c : c.toLowerCase()))}`;
 
   /** The settings with every choice of the program written out. */
   function settled(a: Asking): Settings {
@@ -476,19 +502,19 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
   }
 
   /** The numbers behind the plot, to copy, and a way to keep them. */
-  function values(a: Asking, r: Answer): HTMLElement[] {
+  function values(a: Asking, r: Answer | null): HTMLElement[] {
     const sorted = [...a.asked.readings].filter((q) => Number.isFinite(q.x) && Number.isFinite(q.y)).sort((p, q) => p.x - q.x);
     if (sorted.length < 2 || sorted.length > 400) return [];
     const x = a.what === "ph" ? "pH" : a.what === "other" ? a.asked.title || "x" : `${WHAT.find(([w]) => w === a.what)![1]}${a.unit && `, ${a.unit}`}`;
-    const fitted = r.fitted.length === sorted.length;
+    const fitted = r?.fitted.length === sorted.length;
     const head = [...(a.points ? [] : ["Sample"]), x, a.asked.taken.label, ...(fitted ? ["Fit", "Difference"] : [])];
-    const rows = sorted.map((q, i) => [...(a.points ? [] : [q.name]), figure(q.x, 6), figure(q.y, 5), ...(fitted ? [figure(r.fitted[i], 5), figure(q.y - r.fitted[i], 2)] : [])]);
+    const rows = sorted.map((q, i) => [...(a.points ? [] : [q.name]), figure(q.x, 6), figure(q.y, 5), ...(fitted ? [figure(r!.fitted[i], 5), figure(q.y - r!.fitted[i], 2)] : [])]);
     const box = el("details", { open: listOpen }, el("summary", {}, "The numbers"), ...copyable(head, rows, "numbers"));
     box.ontoggle = () => (listOpen = box.open);
     if (a.points) return [box];
     const keep = el("button", { type: "button", id: "keep-series" }, "Keep the points as a trace");
     keep.onclick = () =>
-      host.add([{ name: a.asked.taken.label.replace(/ \([^()]*\)$/, ""), source: "Series", kind: "other", x: Float64Array.from(sorted, (q) => q.x), y: Float64Array.from(sorted, (q) => q.y), xUnit: "other", yUnit: "", xTitle: r.xLabel === "ln k" ? x : axisText(a), yTitle: a.asked.taken.label, warnings: [] }]);
+      host.add([{ name: a.asked.taken.label.replace(/ \([^()]*\)$/, ""), source: "Series", kind: "other", x: Float64Array.from(sorted, (q) => q.x), y: Float64Array.from(sorted, (q) => q.y), xUnit: "other", yUnit: "", xTitle: r?.xLabel === "ln k" ? x : axisText(a), yTitle: a.asked.taken.label, warnings: [] }]);
     return [box, keep];
   }
   const axisText = (a: Asking) => (a.what === "ph" ? "pH" : a.what === "other" ? a.asked.title || "" : `${WHAT.find(([w]) => w === a.what)![1]}${a.unit && ` (${a.unit})`}`);
@@ -544,6 +570,7 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
     load(saved) {
       set = taken(start(), saved);
       set.only = set.only.filter((v) => typeof v === "number");
+      set.own = typedFrom(taken(untyped(), set.own));
       set.values = Object.fromEntries(Object.entries(set.values).filter(([, v]) => typeof v === "string"));
     },
     swap(next) {

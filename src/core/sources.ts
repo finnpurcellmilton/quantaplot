@@ -8,6 +8,7 @@ export const CITE = {
   mooney: { text: "J. Mooney and P. Kambhampati, J. Phys. Chem. Lett., 2013, 4, 3316\u20133318", url: "https://doi.org/10.1021/jz401508t" },
   makula: { text: "P. Maku\u0142a, M. Pacia and W. Macyk, J. Phys. Chem. Lett., 2018, 9, 6814\u20136817", url: "https://doi.org/10.1021/acs.jpclett.8b02892" },
   brouwer: { text: "A. M. Brouwer, Pure Appl. Chem., 2011, 83, 2213\u20132228", url: "https://doi.org/10.1351/PAC-REP-10-09-31" },
+  marquardt: { text: "D. W. Marquardt, J. Soc. Ind. Appl. Math., 1963, 11, 431\u2013441", url: "https://doi.org/10.1137/0111030" },
   laurence: { text: "T. A. Laurence and B. A. Chromy, Nat. Methods, 2010, 7, 338\u2013339", url: "https://doi.org/10.1038/nmeth0510-338" },
   li: { text: "Y. Li, S. Natakorn, Y. Chen, M. Safar, M. Cunningham, J. Tian and D. D.-U. Li, Front. Phys., 2020, 8, 576862", url: "https://doi.org/10.3389/fphy.2020.576862" },
   vanDriel: { text: "A. F. van Driel, I. S. Nikolaev, P. Vergeer, P. Lodahl, D. Vanmaekelbergh and W. L. Vos, Phys. Rev. B, 2007, 75, 035329", url: "https://doi.org/10.1103/PhysRevB.75.035329" },

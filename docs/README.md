@@ -6,6 +6,7 @@
 | --- | --- |
 | [Making a figure](figures.md) | Opening files, panels, axes, notes, insets, bar charts, maps and 3D, saving, Word |
 | [Many files at once](many.md) | The same measurements on all samples, in one table that marks what stands out |
+| [A formula of your own](formula.md) | Typing a formula and fitting it to a trace or a series of samples |
 | [Absorption, emission, CD, Raman and infrared](spectra.md) | Peaks, overlapping bands, band gaps, quantum yields, sizes of quantum dots, calibration, kinetics, binding |
 | [Lifetimes](lifetimes.md) | Decays with one or several lifetimes, or a smooth spread |
 | [NMR](nmr.md) | From the signal to the list for a paper, 2D spectra, diffusion (DOSY) |

@@ -650,7 +650,7 @@ async function infrared() {
   const left = async (v) => (await page.locator("#figure svg text", { hasText: new RegExp(`^${v}$`) }).first().boundingBox()).x;
   check("it runs from high to low", (await left(3000)) < (await left(1000)));
   await page.click('#tools button:text-is("Peaks")');
-  check("only the tools for bands and series are offered", (await page.locator("#tools button").allInnerTexts()).join() === "Peaks,Fit bands,Series,Map and 3D");
+  check("only the tools for bands, formulas and series are offered", (await page.locator("#tools button").allInnerTexts()).join() === "Peaks,Fit bands,Fit a formula,Series,Map and 3D");
   const table = async () => (await page.locator("#answer tbody tr").allInnerTexts()).map((t) => t.trim().split(/\s+/));
   const rows = await table();
   check("the bands of the ligand are found", ["2922", "2853", "1708", "1464", "722"].every((v) => rows.some((r) => Math.abs(Number(r[0]) - Number(v)) <= 1)), rows.map((r) => r[0]).join(", "));
@@ -3056,7 +3056,7 @@ async function volts() {
   await settled();
   const said = await texts();
   check("voltammograms have axes with the current and their electrode", said.includes("Current (\u03bcA)") && said.some((t) => t.startsWith("Potential (V vs Ag/Ag")), said.join("|"));
-  check("and tools of their own", (await page.locator("#tools button").allInnerTexts()).join() === "Redox peaks,Scan rates", (await page.locator("#tools button").allInnerTexts()).join());
+  check("and tools of their own", (await page.locator("#tools button").allInnerTexts()).join() === "Redox peaks,Scan rates,Fit a formula", (await page.locator("#tools button").allInnerTexts()).join());
   await page.selectOption("#amps", "mA");
   await settled();
   check("their unit can be chosen", (await texts()).includes("Current (mA)"), (await texts()).join("|"));
@@ -3138,7 +3138,7 @@ async function volts() {
   await page.setInputFiles("#file", { name: "cell.csv", mimeType: "", buffer: Buffer.from(["Voltage (V),J (mA/cm2)", ...up.map((v) => `${v},${j(v, 1)}`), ...[...up].reverse().map((v) => `${v},${j(v, 0.9)}`)].join("\n")) });
   await page.waitForFunction(() => held() === 1);
   await settled();
-  check("a device is plotted against its voltage", (await texts()).includes("Voltage (V)") && (await page.locator("#tools button").allInnerTexts()).join() === "Solar cell", (await texts()).join("|"));
+  check("a device is plotted against its voltage", (await texts()).includes("Voltage (V)") && (await page.locator("#tools button").allInnerTexts()).join() === "Solar cell,Fit a formula", (await texts()).join("|"));
   await tool("Solar cell");
   await settled();
   const cell = await answer();
@@ -3684,7 +3684,7 @@ async function heat() {
   await showExample(page, '#examples [data-of="dsc"]');
   await settled();
   check("a heat flow says which way exothermic peaks point", (await texts()).some((t) => /^Heat flow \(W g.*exo up$/.test(t)) && (await texts()).includes("Temperature (\u00b0C)"), (await texts()).join("|"));
-  check("and has a tool of its own", (await page.locator("#tools button").allInnerTexts()).join() === "Transitions", (await page.locator("#tools button").allInnerTexts()).join());
+  check("and has a tool of its own", (await page.locator("#tools button").allInnerTexts()).join() === "Transitions,Fit a formula", (await page.locator("#tools button").allInnerTexts()).join());
   await tool("Transitions");
   await settled();
   const first = await cells("#heat");
@@ -3769,7 +3769,7 @@ async function heat() {
   await page.setInputFiles("#file", { name: "both.csv", mimeType: "", buffer: Buffer.from(["Temperature (\u00b0C),Time (min),Mass (%),Heat flow (W/g) Exo Up", ...run.map((T) => `${T.toFixed(3)},${((T - 40) / 10).toFixed(4)},${left(T).toFixed(4)},${(-0.2 - bell(T, 150, 8)).toFixed(5)}`)].join("\n")) });
   await page.waitForFunction(() => held() === 2);
   await settled();
-  check("a run with both has the mass on the left and the heat flow on the right", (await texts()).includes("Mass (%)") && (await texts()).some((t) => /^Heat flow/.test(t)) && (await page.locator("#tools button").allInnerTexts()).join() === "Transitions,Mass losses", (await texts()).join("|"));
+  check("a run with both has the mass on the left and the heat flow on the right", (await texts()).includes("Mass (%)") && (await texts()).some((t) => /^Heat flow/.test(t)) && (await page.locator("#tools button").allInnerTexts()).join() === "Transitions,Mass losses,Fit a formula", (await texts()).join("|"));
   await tool("Mass losses");
   await settled();
   await page.click("#add-dtg");
@@ -4380,8 +4380,121 @@ async function fingers() {
   check("and two taps show everything again", await until(async () => (await ticks()) === whole), await ticks());
 }
 
+/** A formula that is typed, fitted to a trace and to a series. */
+async function formulas() {
+  let page = await open();
+  let tool = press(page);
+  const give = (name, data) => page.setInputFiles("#file", { name, mimeType: "", buffer: Buffer.from(data) });
+  const answer = async () => ((await page.locator("#answer .results").count()) ? (await page.locator("#answer .results").innerText()).replace(/\s+/g, " ") : "");
+  const said = async () => (await page.locator("#formula-said").innerText()).replace(/\s+/g, " ");
+  const figure = () => page.locator("#figure svg").innerHTML();
+  const type = (f) => page.fill('input[aria-label="Formula"]', f);
+  const seed = (n) => () => (n = (n * 48271) % 2147483647) / 2147483647 - 0.5;
+
+  // twelve rates for a Km of 2.2 mM and a Vmax of 12 μM/min
+  let next = seed(3);
+  const amounts = [0, 0.5, 1, 1.5, 2, 3, 4, 6, 8, 12, 16, 24];
+  await give("rates.csv", csvOf({ "[S] / mM": amounts, "Rate (\u03bcM/min)": amounts.map((c) => ((12 * c) / (2.2 + c) + 0.1 * next()).toFixed(4)) }));
+  await page.waitForSelector("#figure svg");
+  await tool("Fit a formula");
+  const box = page.locator('input[aria-label="Formula"]');
+  check("a formula is asked for", (await said()) !== "" || (await box.getAttribute("placeholder")).startsWith("y ="), await said());
+  await box.click();
+  await page.keyboard.type("v = Vmax*x/(Km + x)", { delay: 15 });
+  check("a typed formula is fitted without start values", await until(async () => /^Vmax (11\.9|12\.0)\d* \u00b1 0\.0\d+ \u03bcM\/min .*Km 2\.[12]\d* \u00b1 0\.0\d+ mM/.test(await answer())), await answer());
+  check("the box keeps the cursor", await box.evaluate((b) => b === document.activeElement));
+  check("the formula stands there as in a paper", (await said()).startsWith("v = Vmax x/(Km + x), where x is [S] in mM"), await said());
+  const drawn = await figure();
+  check("the fit and its residuals are drawn", drawn.includes(">Fit<") && drawn.includes("Res. ("));
+  await page.screenshot({ path: join(pictures, "formula.png"), fullPage: true });
+  await type("v = Vmax x/(Km + x)");
+  check("a mistake is explained", await until(async () => (await said()) === "Put * between \u201cVmax\u201d and \u201cx\u201d."), await said());
+  check("and leaves no old answer behind", (await answer()) === "");
+  await type("v = Vmax*q/(Km + q)");
+  await page.selectOption('select[aria-label="Name on the horizontal axis"]', "q");
+  check("another name can stand for the axis", await until(async () => /Km 2\.[12]/.test(await answer())), await answer());
+  await type("v = Vmax*x/(Km + x) + c");
+  await until(async () => (await page.locator("#own-values tr").count()) === 4);
+  await page.fill('input[aria-label="Start value of c"]', "0");
+  await page.locator('input[aria-label="Hold c"]').check();
+  check("a value can be held", await until(async () => /c 0 \u03bcM\/min held/.test(await answer())), await answer());
+  await page.fill('input[aria-label="Unit of Km"]', "mmol/L");
+  check("and a unit typed", await until(async () => /Km 2\.\d+ \u00b1 0\.\d+ mmol\/L/.test(await answer())), await answer());
+  await page.locator("#writeup summary").first().click();
+  const text = async () => (await page.locator("#writeup").innerText()).replace(/\s+/g, " ");
+  check("the caption and the methods have the formula", await until(async () => /fitted with v = Vmax x\/\(Km \+ x\) \+ c, where Vmax = /.test(await text()) && /with v = Vmax x\/\(Km \+ x\) \+ c by unweighted least squares \(Levenberg\u2013Marquardt\), with c = 0 \u03bcM\/min held/.test(await text())), (await text()).slice(0, 600));
+  const csv = String(await download(page, "#csv")).replace("\ufeff", "").split(/\r?\n/);
+  check("the curve is saved with the readings", /,Fit/.test(csv[0]) && csv.length > 400, csv.slice(0, 2).join(" / "));
+  const [saved] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
+  const work = readFileSync(await saved.path());
+  const [was, told] = [await figure(), await answer()];
+  page = await open();
+  tool = press(page);
+  await give("made.quantaplot", work);
+  check("saved work opens with the formula and its fit", await until(async () => (await page.locator('input[aria-label="Formula"]').count()) === 1 && (await answer()) === told && (await figure()) === was), await answer());
+  check("with what was held", (await page.locator('input[aria-label="Hold c"]').isChecked()) && (await page.inputValue('input[aria-label="Unit of Km"]')) === "mmol/L");
+  await page.setViewportSize({ width: 375, height: 800 });
+  check("it fits a phone", await until(async () => (await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)) <= 0) && (await page.locator("#own-values").evaluate((t) => t.getBoundingClientRect().right <= innerWidth)), `${await page.evaluate(() => document.documentElement.scrollWidth)} px`);
+  await page.screenshot({ path: join(pictures, "formula-phone.png"), fullPage: true });
+
+  // three bands of emission, one after the other
+  page = await open();
+  tool = press(page);
+  next = seed(7);
+  const nm = Array.from({ length: 251 }, (_, i) => 450 + i);
+  const band = (at, wide, tall) => nm.map((v) => (tall * bell(v, at, wide) + 5 + 8 * next()).toFixed(2));
+  await give("pl.csv", csvOf({ "Wavelength (nm)": nm, "Dots A": band(534, 28, 900), "Dots B": band(561, 33, 700), "Dots C": band(590, 38, 500) }));
+  await page.waitForFunction(() => held() === 3);
+  for (const kind of await page.locator("#list li select").all()) await kind.selectOption("emission");
+  await tool("Fit a formula");
+  await page.selectOption('select[aria-label="Known formula to start from"]', "Gaussian band");
+  check("a known formula can be chosen", await until(async () => /x0 534\.\d+ \u00b1 0\.\d+ nm .*w 2[78]\.\d+ \u00b1 0\.\d+ nm/.test(await answer())), await answer());
+  check("with what its values mean", (await said()).includes("w its full width at half of the height"), await said());
+  await page.click("#fit-all");
+  const rows = () => page.locator("#all-formula tr").evaluateAll((l) => l.map((r) => [...r.children].map((c) => c.innerText.trim())));
+  check("all traces can be fitted the same way", await until(async () => (await rows()).length === 4) && (await rows()).slice(1).map((r) => Math.round(parseFloat(r[2]))).join() === "534,561,590", JSON.stringify(await rows()));
+  await page.locator("#f-unit input[value=eV], #f-unit button:has-text(\"eV\")").first().click();
+  check("in another unit it is fitted again", await until(async () => /x0 2\.32\d* \u00b1 0\.000\d+ eV/.test(await answer())), await answer());
+  await page.click("#to-many");
+  const table = () => page.locator(".many-table").first().innerText();
+  check("many files can be fitted with it", await until(async () => /All 3 were measured/.test(await page.locator("#many-status").innerText())) && /Dots C/.test(await table()) && (await page.locator("#many").innerText()).includes("y = h*exp("), (await table()).replace(/\s+/g, " ").slice(0, 300));
+
+  // two lifetimes, 3 and 18 ns, from the end of the pulse
+  page = await open();
+  tool = press(page);
+  next = seed(11);
+  const ns = Array.from({ length: 1000 }, (_, i) => Number((0.12 * i).toFixed(2)));
+  await give("decay.csv", csvOf({ "Time (ns)": ns, Counts: ns.map((t) => { const c = t < 6 ? 4 : 6000 * Math.exp((6 - t) / 3) + 3000 * Math.exp((6 - t) / 18) + 4; return Math.max(0, Math.round(c + Math.sqrt(c) * 2.45 * (next() + next()))); }) }));
+  await page.waitForSelector("#figure svg");
+  await tool("Fit a formula");
+  await page.selectOption('select[aria-label="Known formula to start from"]', "Two exponential decays");
+  check("a decay is fitted behind its pulse", await until(async () => /t1 (2\.9|3\.0|3\.1)\d* \u00b1 0\.\d+ ns .*t2 1[78]\.\d+ \u00b1 0\.\d+ ns/.test(await answer())), await answer());
+  check("with weights for counts, and time from where it starts", (await page.locator('label:has-text("Count the time") input').isChecked()) && (await page.locator("#answer").innerText()).includes("because counts scatter by the root of their number"));
+  const plot = await page.locator("#figure svg").boundingBox();
+  await page.mouse.move(plot.x + 0.4 * plot.width, plot.y + 0.4 * plot.height);
+  await page.mouse.down();
+  await page.mouse.move(plot.x + 0.8 * plot.width, plot.y + 0.4 * plot.height, { steps: 4 });
+  await page.mouse.up();
+  check("dragging sets the range", await until(async () => Number(await page.inputValue('input[aria-label="Fit from"]')) > 20 && Number(await page.inputValue('input[aria-label="Fit to"]')) < 110), `${await page.inputValue('input[aria-label="Fit from"]')} to ${await page.inputValue('input[aria-label="Fit to"]')}`);
+
+  // a titration with a dissociation constant of 3 μM
+  page = await open();
+  tool = press(page);
+  next = seed(13);
+  const wave = Array.from({ length: 101 }, (_, i) => 450 + i);
+  await give("titration.csv", csvOf({ "Wavelength (nm)": wave, ...Object.fromEntries([0, 0.5, 1, 2, 3, 5, 8, 12, 18, 25].map((c) => [`Dye ${c} uM`, wave.map((v) => ((0.1 + (0.8 * c) / (3 + c)) * bell(v, 500, 25) + 0.003 * next()).toFixed(5))])) }));
+  await page.waitForFunction(() => held() === 10);
+  for (const kind of await page.locator("#list li select").all()) await kind.selectOption("absorption");
+  await tool("Series");
+  await page.selectOption('#measure select[aria-label="What the points follow"]', "own");
+  await type("y = a + b*x/(K + x)");
+  check("a series can follow a formula of one\u2019s own", await until(async () => /K (2\.9|3\.0|3\.1)\d* \u00b1 0\.0\d+ \u03bcM/.test(await answer())), await answer());
+  check("which is drawn through the points", (await figure()).includes(">Fit<"));
+  await page.screenshot({ path: join(pictures, "formula-series.png"), fullPage: true });
+}
+
 try {
-  const lanes = { layout, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons };
+  const lanes = { layout, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

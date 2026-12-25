@@ -213,7 +213,7 @@ export function chooseScale(): void {
 }
 
 /** Tools with a plot of their own. */
-const OWN_PLOT: ReadonlySet<string> = new Set(["gap", "bands", "g", "life", "pattern", "series", "transfer", "map", "rates", "bet", "micro", "pores", "check", "circuit", "states", "atoms"]);
+const OWN_PLOT: ReadonlySet<string> = new Set(["gap", "bands", "g", "life", "pattern", "series", "transfer", "map", "rates", "bet", "micro", "pores", "check", "circuit", "states", "atoms", "formula"]);
 /** The horizontal axis of those for gas adsorption and impedance, where the usual one is something else. */
 export const AXIS_OF: Record<string, XUnit> = { bet: "p/p0", micro: "other", pores: "size", check: "Hz", circuit: "Hz" };
 
@@ -249,7 +249,7 @@ export function makeWay(): void {
   if (tool === "transfer") now.unit = "nm";
   if (AXIS_OF[tool]) [now.unit, input("xlog").checked] = [AXIS_OF[tool], isWide(AXIS_OF[tool])];
   now.range = undefined;
-  input("log").checked = tool === "life";
+  input("log").checked = tool === "life" || (tool === "formula" && inGroup().some((t) => t.kind === "decay"));
   input("xlabel").value = input("ylabel").value = input("xstep").value = input("ystep").value = "";
 }
 

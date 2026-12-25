@@ -7,7 +7,7 @@ import type { Row } from "../check";
 export const title = "Certified fits of NIST";
 export const about = "The [Statistical Reference Datasets](https://www.itl.nist.gov/div898/strd/) of NIST, the American institute of standards, come with answers that were worked out to 11 figures or more. Quantaplot doesn't see the answers. It starts from the poorer of the two guesses that NIST gives.";
 
-interface Certified {
+export interface Certified {
   x: number[];
   y: number[];
   /** What NIST says, with its standard error, and the two guesses. */
@@ -16,7 +16,7 @@ interface Certified {
 
 const number = "[-+]?\\d*\\.?\\d+(?:[eE][-+]?\\d+)?";
 
-function read(name: string): Certified {
+export function read(name: string): Certified {
   const text = readFileSync(new URL(`../nist/${name}.dat`, import.meta.url), "utf8").replace(/\r/g, "");
   const data = text.slice(text.lastIndexOf("Data:")).split("\n").slice(1).flatMap((l) => {
     const v = l.trim().split(/\s+/).map(Number);
@@ -31,7 +31,7 @@ function read(name: string): Certified {
 }
 
 /** To how many figures two numbers agree. */
-const figures = (is: number, should: number): number => (is === should ? 15 : Math.min(15, Math.max(0, -Math.log10(Math.abs(is / should - 1)))));
+export const figures = (is: number, should: number): number => (is === should ? 15 : Math.min(15, Math.max(0, -Math.log10(Math.abs(is / should - 1)))));
 
 function compare(what: string, cases: string, is: number[], should: number[], errors: number[], known: number[], least: number): Row {
   const [a, b] = [Math.min(...is.map((v, i) => figures(v, should[i]))), Math.min(...errors.map((v, i) => figures(v, known[i])))];

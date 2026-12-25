@@ -33,6 +33,7 @@ You can add more measurements to the same table, such as a peak and then a band 
 | Gas adsorption | Surface area (BET), Micropores (t-plot), Pore sizes (BJH), Uptake |
 | XPS | Fit states |
 | Powder diffraction | Peaks and sizes, Fit the pattern |
+| Most of these, and tables of numbers | [Fit a formula](formula.md) |
 
 Measurements that need two traces, such as a quantum yield, are still made one by one. So are NMR spectra, micrographs and EDX spectra. For how a value changes from sample to sample, use "Series".
 

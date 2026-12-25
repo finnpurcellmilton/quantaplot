@@ -71,6 +71,18 @@ Patterns with lines where Bragg's law puts them and as wide as Scherrer's equati
 | Two error bars | the same | The truth is inside in 95.8% | 95% promised, 88 to 100% allowed |
 | Lines of the cubic crystals in the list | 300 lines, against Bragg's law | Half within 0.000001°, 95% within 0.000001° | 0.00001° and 0.00001° |
 
+## Typed formulas, on the certified fits of NIST
+
+All sets for nonlinear fits with one variable, 26 of 27. The formula is typed as NIST prints it, and no start values are given, so Quantaplot has to find them. NIST says how hard each set is.
+
+| What | On what | Result | Limit |
+| --- | --- | --- | --- |
+| Sets of lower difficulty, without start values | 8 sets: Misra1a, Chwirut2, Chwirut1, Lanczos3, Gauss1, Gauss2, DanWood, Misra1b | Values agree to 8 figures or more, and standard errors to 8 | 5 and 4 |
+| Sets of average difficulty, without start values | 9 sets: Kirby2, Hahn1, MGH17, Lanczos2, Gauss3, Misra1c, Misra1d, Roszman1, ENSO | Values agree to 6 figures or more, and standard errors to 8 | 5 and 4 |
+| Sets of higher difficulty, without start values | 8 sets: MGH09, Thurber, BoxBOD, Rat42, MGH10, Eckerle4, Rat43, Bennett5 | Values agree to 7 figures or more, and standard errors to 7 | 5 and 4 |
+| Readings without noise, without start values | Lanczos1, average difficulty | Values agree to 10 figures or more | 5 |
+| Start values typed: the poorer of the two guesses that NIST gives | All 26 sets | 23 end at the certified values, and 3 with the warning that there is a better fit | 26 together, and at least 20 at the values |
+
 ## DSC and TGA
 
 Simulated runs of polymers at 10 °C/min, with a sensor that lags behind, and of compounds that lose mass in steps after Arrhenius.
@@ -101,6 +113,27 @@ Cells put together from resistors, constant phase elements and diffusion, with c
 | Ranges of 1.96 standard errors | every value of these 100 cells | The truth is inside in 93.1% | 95% promised, 91 to 99% allowed |
 | The circuit that is suggested | the same cells | 87 of 100 right, 13 with fewer elements, none with more | at least 80 right, and at most 3 with more |
 | The check for a cell that changed | 40 cells whose resistance grows while they are measured, and the 100 that don't change | 38 of 40 noticed, and none of the 100 blamed | at least 36, and at most 2 blamed |
+
+## Typed formulas, on simulated data
+
+Curves that follow a formula of the menu, with values drawn at random and noise. No start values are given. The curves are written apart from the formulas that are fitted. A 95% range that is honest holds the true value in 95 of 100 fits.
+
+| What | On what | Result | Limit |
+| --- | --- | --- | --- |
+| Time of an exponential decay | 40 curves, 40 readings, noise 2% | Half within 3.3%, 95% within 7.9% | 5% and 15% |
+| The longer of two times | 40 curves, 600 readings, noise of counting | Half within 0.38%, 95% within 1% | 1% and 3% |
+| Power of a stretched exponential | 40 curves, 80 readings, noise 1% | Half within 1%, 95% within 3.2% | 2% and 7% |
+| Time of one oscillation | 40 curves, 150 readings, noise 5% | Half within 0.12%, 95% within 0.6% | 0.3% and 1.5% |
+| Michaelis constant | 40 curves, 10 points, noise 2% | Half within 3.4%, 95% within 9.7% | 7% and 18% |
+| Hill's power | 40 curves, 14 points, noise 2% | Half within 5.3%, 95% within 14% | 8% and 25% |
+| Dose half-way | 40 curves, 12 doses over four powers of ten, noise 2% | Half within 3.4%, 95% within 14% | 7% and 25% |
+| Constant of a Langmuir isotherm | 40 curves, 9 points, noise 1.5% | Half within 3.9%, 95% within 7.2% | 7% and 15% |
+| Activation energy | 40 curves, 8 temperatures from 290 to 350 K, noise 4% of each value | Half within 0.82%, 95% within 2.3% | 1.5% and 5% |
+| Where two straight lines meet | 40 curves, 16 points, noise 0.4 mN/m where the surface tension is about 50 | Half within 0.71%, 95% within 4.3% | 2% and 10% |
+| Width of a Lorentzian band | 40 curves, 121 readings, noise 2% | Half within 0.75%, 95% within 2.4% | 2% and 7% |
+| Middle of a step | 40 curves, 50 readings, noise 2% | Half within 0.12%, 95% within 0.61% | 0.4% and 1.6% |
+| The 95% ranges of all their values | the same 480 fits, 1680 values | The truth is inside in 94.5% | 95% promised, 92 to 98% allowed |
+| Fits that are at least as close to the readings as the true curve is | the same | 480 of 480 | 99% |
 
 ## Lifetimes
 
@@ -158,6 +191,21 @@ Proton signals as a spectrometer records them, with noise and at a random phase.
 | Areas | all of them | Half within 0.25%, 95% within 0.7% | 0.8% and 2% |
 | Diffusion coefficients | 200 decays over 16 gradients, noise 0.4% | Half within 0.3%, 95% within 0.94% | 0.8% and 2.5% |
 | Two error bars of the coefficient | the same | The truth is inside in 94.0% | 95% promised, 88 to 99% allowed |
+
+## Photoelectron spectra (XPS)
+
+Lines are products of a Gaussian and a Lorentzian curve, in pairs where the level has two. Electrons that lose energy on their way out make the background: a part of it is flat like a Shirley step and a part follows Tougaard's universal curve. The counts scatter as counts do.
+
+| What | On what | Result | Limit |
+| --- | --- | --- | --- |
+| States: how many | 90 regions of six levels with one to three states, 1.5 to 2.6 widths apart, and 1,000 to 30,000 counts | The right number is taken in 83 | at least 77 |
+| States: energies | The same regions, with the right number of states over a Shirley background | Half within 0.0025 eV, 95% within 0.011 eV | 0.015 eV and 0.08 eV |
+| States: shares of the area | The same | Half within 0.11 percentage points, 95% within 0.95 percentage points | 0.8 percentage points and 5 percentage points |
+| States: error bars of the shares | The same, two standard errors | The truth is inside in 86.7% | 95% promised, 75 to 100% allowed |
+| Composition | 48 simulated samples of three or four elements with 3 to 70% of each, and the same escape depths and cross sections as in the program | Half within 0.15 at.%, 95% within 1.4 at.% | 0.4 at.% and 2 at.% |
+| Elements in surveys | 80 simulated surveys with C, O and one to three of 34 other elements, half of the samples charged by 1 to 5 eV, without Auger lines | 312 of 320 found, and none that weren't there | at least 304, and at most 25 wrong |
+| Cross sections | Those that Scofield printed in 1976 for 16 levels, for Al Kα | Half within 0.019%, 95% within 0.2% | 0.5% and 1.5% |
+| Escape depth | The formula TPP-2M for 13 solids, from 400 to 1,400 eV | It grows with the energy to the power of 0.68 to 0.77, and 0.75 is used | within 0.07 of 0.75 |
 
 ## Light scattering
 

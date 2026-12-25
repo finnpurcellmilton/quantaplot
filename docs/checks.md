@@ -22,6 +22,8 @@ Two kinds of checks were made.
 | Overlapping bands, real spectra | SciPy, starting from 12 random guesses, on 90 absorption, emission and CD spectra | In 84, SciPy finds no better fit. In five it lowers the sum of squares by 3 to 11%, and in one by almost three times. The error bars are typically the same |
 | Smoothing | SciPy's Savitzky–Golay filter | The same, to 13 figures |
 | Fits to a series | SciPy, on 3,600 simulated series with noise: lines, quenching, rates, binding, pKa and activation energies | The same constants, to a ten-thousandth of their error bars. The 95% ranges hold the true value in 92.5 to 96.5% of the series |
+| [Typed formulas](formula.md) | The 26 certified nonlinear fits of NIST that have one variable, without start values | All 26 are found. The values agree to 6 figures or more, and the errors to 7. From the poorer of the two guesses that NIST gives, 23 are found, and the other three come with a warning that there is a better fit |
+| Typed formulas put together at random | 873 formulas with up to 9 values, on made-up curves with noise | In 863, the fit is at least as close to the readings as the true curve, give or take 5%. In the other 10 it isn't. These have very high powers, poles between the readings, waves faster than the readings, or an axis that hardly changes |
 | Sizes and concentrations of quantum dots | 390 simulated spectra with noise, for 13 of the curves, with the answers worked out separately in Python | Sizes are within 0.4%, and concentrations within 1.1%. This checks the sums and the reading of the band, not the published curves themselves |
 | Förster distances | 120 simulated pairs, integrated with SciPy, with the constant worked out from Avogadro's number | All within 0.2% |
 

@@ -1,15 +1,17 @@
 import { atEnd, chance, fitCurve, type Curve, type CurveFit, type Fitted, type Sought } from "./curve";
 import { list } from "./labels";
 import { withError } from "./lifetime";
+import { fitTyped, formulaText, ownReport, sideOf, understand, unitsFor, untyped, valuesText, type Owned, type Side, type Typed } from "./owned";
 import type { Points } from "./process";
 import { isMolar, SCALE, type Taken, type What } from "./series";
 import { CITE } from "./sources";
 import { t95 } from "./stats";
+import { about, between, pm, RANGE } from "./valued";
 import { figure, type Report } from "./working";
 
-/* What a series of numbers follows: a straight line, quenching, a rate, binding, a pKa or an activation energy. */
+/* What a series of numbers follows: a straight line, quenching, a rate, binding, a pKa, an activation energy or a formula that the user typed. */
 
-export type Relation = "none" | "line" | "quench" | "rate" | "bind" | "pka" | "arrhenius" | "zero";
+export type Relation = "none" | "line" | "quench" | "rate" | "bind" | "pka" | "arrhenius" | "zero" | "own";
 
 export interface Reading {
   name: string;
@@ -43,6 +45,8 @@ export interface Asked {
   amount?: number;
   /** Draw the plot on which this relation is a straight line. */
   straight?: boolean;
+  /** A formula of the user's own, with what was said about its values. */
+  own?: Typed;
 }
 
 export interface Choice {
@@ -73,25 +77,14 @@ export interface Answer {
   heads: string[];
   form?: string;
   caption: string;
+  /** What came of a formula of the user's own. */
+  own?: Owned;
 }
+
+export { pm };
 
 /* ---------- writing numbers ---------- */
 
-/** A value with its standard error, as (1.23 ± 0.04) × 10^5 when large or small. */
-export function pm(v: number, error: number): string {
-  if (!(error > 1e-6 * Math.abs(v)) || !Number.isFinite(error)) return figure(v, 4);
-  const size = Math.max(Math.abs(v), error);
-  if (error >= 100 && size < 1e5) {
-    // 84200 ± 500: figures that the error swallows are left out
-    const last = 10 ** (Math.floor(Math.log10(error)) - (error / 10 ** Math.floor(Math.log10(error)) < 2 ? 1 : 0));
-    return `${Math.round(v / last) * last} \u00b1 ${Math.round(error / last) * last}`.replace("-", "\u2212");
-  }
-  if (size < 1e5 && size >= 1e-3) return withError(v, error);
-  const power = Math.floor(Math.log10(size));
-  return `(${withError(v / 10 ** power, error / 10 ** power)}) \u00d7 10^{${String(power).replace("-", "\u2212")}}`;
-}
-/** A constant that can't be below zero. Once its error is as large as itself, "4 ± 9" would say nothing. */
-const about = (v: number, error: number): string => (error < Math.abs(v) ? pm(v, error) : `about ${figure(v, 2)}`);
 const signed = (v: number, digits = 4): string => (v < 0 ? `(${figure(v, digits)})` : figure(v, digits));
 const p6 = (v: number) => Number(v.toPrecision(6));
 const f6 = (v: number) => figure(v, 6);
@@ -100,13 +93,6 @@ const from = (sum: number, ...parts: number[]): string => {
   const largest = Math.max(...parts.map(Math.abs), Math.abs(sum));
   const digits = 5 - Math.max(0, Math.ceil(Math.log10(largest / Math.max(Math.abs(sum), largest * 1e-5))));
   return figure(sum, Math.max(1, digits));
-};
-const between = ([lo, hi]: [number, number], unit = ""): string => {
-  const u = unit && ` ${unit}`;
-  if (!Number.isFinite(hi) && !(lo > 0)) return "the points don't set it";
-  if (!Number.isFinite(hi)) return `95%: above ${figure(lo, 3)}${u}`;
-  if (lo === 0 || lo === -Infinity) return `95%: below ${figure(hi, 3)}${u}`;
-  return `95%: ${figure(lo, 3)} to ${figure(hi, 3)}${u}`;
 };
 const per = (unit: string): string => (unit === "%" ? "%^{\u22121}" : /^[^/]+\/[^/]+$/.test(unit) ? `(${unit})^{\u22121}` : unit ? `${unit}^{\u22121}` : "");
 const times = (v: Fitted, by: number): Fitted => ({ value: v.value * by, error: v.error * by, range: [v.range[0] * by, v.range[1] * by] });
@@ -120,8 +106,6 @@ const inWords = (o: Asked) => ({ concentration: "concentration", time: "time", t
 const symbolOf = (o: Asked) => ({ concentration: "c", time: "t", temperature: "T", ph: "pH", other: "x" })[o.what];
 
 /* ---------- the parts that every answer has ---------- */
-
-const RANGE = "The range in which the truth lies 95 times in 100 is where the misfit has risen by a set amount (Student's t). It needn't be even on both sides.";
 
 function empty(): Report {
   return { results: [], steps: [], cautions: [], sources: [], written: { result: "", method: [] } };
@@ -162,10 +146,43 @@ export function relate(o: Asked): Answer | string {
   if (o.relation === "bind") return bind(asked, base);
   if (o.relation === "pka") return pka(asked, base);
   if (o.relation === "zero") return crossing(asked, base);
+  if (o.relation === "own") return typed(asked, base);
   return arrhenius(asked, base);
 }
 
 const few = (n: number, least: number): string => `This needs at least ${least} samples, and there ${n === 1 ? "is" : "are"} ${n}. With fewer, the curve goes through every point whatever they are, and there is nothing to judge it by.`;
+
+/* ---------- a formula of one's own ---------- */
+
+/** Both axes in words, for a formula and the units of its values. */
+export function sidesOf(o: Asked): { x: Side; y: Side } {
+  const x = o.what === "other" ? sideOf(o.title?.trim() || "what was changed") : { words: o.what === "ph" ? "the pH" : `the ${inWords(o)}`, unit: o.unit };
+  return { x: o.what === "other" && !o.title?.trim() ? { words: "what was changed", unit: "" } : x, y: { words: o.taken.words, unit: sideOf(o.taken.label).unit } };
+}
+
+function typed(o: Asked, base: Answer): Answer | string {
+  const own = o.own ?? untyped();
+  const { x: across, y: up } = sidesOf(o);
+  const u = understand(own, across);
+  if ("problem" in u) return u.problem;
+  const x = o.readings.map((r) => r.x);
+  const r = fitTyped(own, u, Float64Array.from(x), Float64Array.from(o.readings, (q) => q.y), false);
+  if (typeof r === "string") return r;
+  const units = unitsFor(u, own.units, across, up);
+  const values = valuesText(r, units);
+  const [lo, hi] = [r.fit.x[0], r.fit.x[r.fit.x.length - 1]];
+  const xs = Float64Array.from({ length: 501 }, (_, i) => lo + ((hi - lo) * i) / 500);
+  return {
+    ...base,
+    curve: { x: xs, y: r.fit.at(xs) },
+    curveName: "Fit",
+    fitted: [...r.fit.at(Float64Array.from(x))],
+    report: ownReport(r, { x: across, y: up, units, weigh: own.weigh || "even", of: "points" }),
+    found: r.fit.names.map((n) => r.fit.found[n]),
+    own: r,
+    caption: `${base.caption}. The line is a fit with ${formulaText(r)}${values && `, where ${values}`}${values.endsWith(".") ? "" : "."}`,
+  };
+}
 
 /* ---------- a straight line ---------- */
 

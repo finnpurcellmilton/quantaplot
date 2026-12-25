@@ -32,6 +32,7 @@ There is nothing to install, and your files stay on your computer. If you have n
 
 - **Figures at the size of the journal.** [Several panels](docs/figures.md), two axes, insets, notes, breaks, contour maps and 3D plots, saved as PNG, TIFF, SVG or PDF.
 - **Many files at once.** Measure one sample and [do the same with all the others](docs/many.md). One table holds the results, and marks what failed or stands out.
+- **A formula of your own.** [Type it](docs/formula.md), and it is fitted to a trace or a series, with error bars and without start values.
 - **The working is shown.** Every answer is written out line by line with your numbers, so you can check it with a calculator.
 - **Text for your paper.** A numbered caption, the results, the methods and their references go to Word with one button. What the files don't say is left as a yellow gap.
 - **Chemistry.** Draw structures, and write [equations and schemes](docs/equations.md) that Word can edit.
@@ -40,7 +41,7 @@ There is nothing to install, and your files stay on your computer. If you have n
 
 ## Can you trust the numbers?
 
-Check for yourself. `npm run validate` measures data whose answers are known: certified fits of NIST, and 15 sets of simulated data. It runs on GitHub before any new version goes online. Here are [the results](validation/RESULTS.md).
+Check for yourself. `npm run validate` measures data whose answers are known: certified fits of NIST, and 16 sets of simulated data. It runs on GitHub before any new version goes online. Here are [the results](validation/RESULTS.md).
 
 The readers and the measurements were also compared with instrument software, other programs and real files. [These tables](docs/checks.md) say how far they agree, and where they don't. Even so, look at the plot and the working before you publish a number, and read the notes at the end of each page of the guide.
 

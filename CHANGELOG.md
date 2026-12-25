@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased: after XPS
+
+**[A formula of your own](docs/formula.md).** Type it, such as `y = a*exp(-x/t) + c`, and it is fitted to a trace or to a series of samples.
+
+- **No start values are needed.** All 26 certified nonlinear fits of NIST with one variable come out right without them. You can type some, or hold a value that you know.
+- **21 known formulas to start from,** such as Michaelis–Menten, Hill, Langmuir, Arrhenius, a stretched exponential, or two lines that meet.
+- **Errors, 95% ranges, residuals and the working,** with one point worked out in numbers. You are told which values can't be told apart, and when other values fit as well.
+- **The formula goes into the caption, the results and the methods text,** written as in a paper.
+- **For many samples:** all plotted traces in one table, or the same fit on many files.
+
 ## Unreleased
 
 **[XPS](docs/xps.md).** Open the spectra of an X-ray photoelectron spectrometer, correct their charge, fit the states and get the composition.

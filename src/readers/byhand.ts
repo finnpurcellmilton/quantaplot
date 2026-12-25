@@ -1,0 +1,442 @@
+import { isElectric } from "../core/currents";
+import { sweepsIn } from "../core/sweeps";
+import { tidy, type Kind, type Place, type Spectrum, type XUnit } from "../core/types";
+import { isWork } from "../core/work";
+import { usualRadiation } from "../core/powder";
+import { withScans } from "../core/scan";
+import { baseName, falling, kindOf, spectrumOf, strictlyMonotonic } from "./columns";
+import { isCompound, openCompound } from "./compound";
+import { mended } from "./electrode";
+import { holesIn, holesNote, isNumeral, marksIn, numberFrom, type Mark } from "./numbers";
+import { isQuantity } from "./sets";
+import { letters, titlesOf, type Grid } from "./table";
+import { cellSettings, cellsOf, decode, isXray, lostNote, looksLikeText, numbered, oneBelowTheOther, settingsIn, tablesParted, widest } from "./text";
+import { openOldWorkbook } from "./xls";
+import { openWorkbook } from "./xlsx";
+import { isZip, openZip } from "./zip";
+
+/*
+ * Reading a table the way the user says: which lines hold it, what parts the cells, which mark stands before the
+ * decimals, and what is in each column. What was said once can be used again for the next file like it.
+ */
+
+/** A text, or a sheet of a workbook, by its lines. */
+export interface Leaf {
+  /** The name of the sheet, and nothing for a text. */
+  title: string;
+  lines: string[];
+  /** The cells of a sheet, with real numbers in them, and the sheet itself. */
+  rows?: (number | string | undefined)[][];
+  grid?: Grid;
+}
+
+/** What a column holds: positions, readings, or something that isn't wanted. */
+export type Role = "x" | "y" | "";
+
+/** One table, from its first line with readings to the last. */
+export interface Span {
+  from: number;
+  to: number;
+  titles?: number;
+}
+
+export interface Way {
+  /** Which sheet, by its place in the workbook. */
+  leaf: number;
+  sep: string;
+  /** Left out when it is as each column looks. */
+  decimal?: Mark;
+  tables: Span[];
+  roles: Role[];
+  /** What the numbers in a column are, by a key of POSITIONS or READINGS. Without an entry the title says it. */
+  says: Record<number, string>;
+  /** Where no column holds the positions: the first of them, and the step from one to the next. */
+  even?: { first: number; step: number };
+}
+
+/* ---------- what a column can be said to hold ---------- */
+
+interface Said {
+  text: string;
+  /** The title that would say it. The numbers are then read as they always are under such a title. */
+  head: string;
+  /** Where no title leads to it by itself. */
+  xUnit?: XUnit;
+  kind?: Kind;
+  yUnit?: string;
+}
+
+export const POSITIONS: Record<string, Said> = {
+  nm: { text: "Wavelength (nm)", head: "Wavelength (nm)", xUnit: "nm" },
+  eV: { text: "Energy (eV)", head: "Energy (eV)", xUnit: "eV" },
+  "cm-1": { text: "Wavenumber (cm\u207b\u00b9)", head: "Wavenumber (cm-1)", xUnit: "cm-1" },
+  raman: { text: "Raman shift (cm\u207b\u00b9)", head: "Raman shift (cm-1)", xUnit: "raman" },
+  "2theta": { text: "Angle 2\u03b8 (\u00b0)", head: "2theta", xUnit: "2theta" },
+  q: { text: "q (\u00c5\u207b\u00b9)", head: "q (A-1)", xUnit: "q" },
+  qnm: { text: "q (nm\u207b\u00b9)", head: "q (nm-1)", xUnit: "q" },
+  ns: { text: "Time (ns)", head: "Time (ns)" },
+  us: { text: "Time (\u03bcs)", head: "Time (us)" },
+  ms: { text: "Time (ms)", head: "Time (ms)" },
+  s: { text: "Time (s)", head: "Time (s)" },
+  min: { text: "Retention time (min)", head: "Retention time (min)", xUnit: "min", kind: "chrom" },
+  ppm: { text: "Chemical shift (ppm)", head: "Chemical shift (ppm)" },
+  V: { text: "Potential or voltage (V)", head: "Potential (V)" },
+  mV: { text: "Potential or voltage (mV)", head: "Potential (mV)" },
+  keV: { text: "X-ray energy (keV)", head: "", xUnit: "keV", kind: "edx" },
+  C: { text: "Temperature (\u00b0C)", head: "Temperature (\u00b0C)" },
+  K: { text: "Temperature (K)", head: "Temperature (K)" },
+  other: { text: "Something else", head: "", xUnit: "other" },
+};
+
+export const READINGS: Record<string, Said> = {
+  absorption: { text: "Absorbance", head: "Absorbance", kind: "absorption" },
+  T: { text: "Transmittance (%)", head: "Transmittance (%)", kind: "transmittance", yUnit: "%" },
+  T1: { text: "Transmittance, 0 to 1", head: "Transmittance", kind: "transmittance" },
+  R: { text: "Reflectance (%)", head: "Reflectance (%)", kind: "reflectance", yUnit: "%" },
+  R1: { text: "Reflectance, 0 to 1", head: "Reflectance", kind: "reflectance" },
+  emission: { text: "Emission intensity", head: "Emission intensity", kind: "emission" },
+  excitation: { text: "Excitation intensity", head: "Excitation intensity", kind: "excitation" },
+  counts: { text: "Counts", head: "Counts" },
+  signal: { text: "Signal of a detector (mAU)", head: "Signal (mAU)" },
+  cd: { text: "Circular dichroism (mdeg)", head: "CD (mdeg)", kind: "cd" },
+  A: { text: "Current (A)", head: "Current (A)" },
+  mA: { text: "Current (mA)", head: "Current (mA)" },
+  uA: { text: "Current (\u03bcA)", head: "Current (uA)" },
+  nA: { text: "Current (nA)", head: "Current (nA)" },
+  mAcm: { text: "Current density (mA/cm\u00b2)", head: "Current density (mA/cm2)" },
+  uAcm: { text: "Current density (\u03bcA/cm\u00b2)", head: "Current density (uA/cm2)" },
+  other: { text: "Something else", head: "", kind: "other" },
+};
+
+/** The key for what a trace is now, where the page let the user change it. */
+export function saidOf(t: Pick<Spectrum, "xUnit" | "kind" | "yUnit">): { x?: string; y?: string } {
+  const x = t.xUnit in POSITIONS && t.xUnit !== "other" ? t.xUnit : undefined;
+  const y = t.kind === "transmittance" ? (t.yUnit === "%" ? "T" : "T1") : t.kind === "reflectance" ? (t.yUnit === "%" ? "R" : "R1") : t.kind in READINGS && t.kind !== "other" ? t.kind : undefined;
+  return { ...(x && { x }), ...(y && { y }) };
+}
+
+/* ---------- the lines and cells of a file ---------- */
+
+const lineOf = (row: (number | string | undefined)[]): string => row.map((c) => (c === undefined ? "" : String(c).replace(/[\t\r\n]+/g, " "))).join("\t").trimEnd();
+
+function leafOf(grid: Grid): Leaf {
+  const { title, columns } = grid;
+  const height = widest(columns);
+  const rows = Array.from({ length: height }, (_, r) => columns.map((c) => c[r]));
+  return { title, rows, grid, lines: rows.map(lineOf) };
+}
+
+export const leafOfText = (text: string): Leaf => ({ title: "", lines: text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/) });
+
+/** The lines of a text file, or of every sheet in a workbook. Null for any other file. */
+export async function leavesOf(bytes: Uint8Array, name: string): Promise<Leaf[] | null> {
+  let leaves: Leaf[];
+  if (isZip(bytes)) {
+    if (!openZip(bytes).names.some((n) => /^xl\//.test(n))) return null;
+    leaves = (await openWorkbook(bytes)).grids.map(leafOf);
+  } else if (isCompound(bytes)) {
+    const streams = openCompound(bytes);
+    if (!streams.has("Workbook") && !streams.has("Book")) return null;
+    leaves = openOldWorkbook(bytes).map(leafOf);
+  } else {
+    if (!looksLikeText(bytes) || /\.(svg|cdxml|cif|mol|sdf)$/i.test(name)) return null;
+    const text = decode(bytes);
+    if (isWork(text.slice(0, 4000)) || /^\ufeff?\s*<\??\w/.test(text)) return null;
+    leaves = [leafOfText(text)];
+  }
+  const some = leaves.filter((l) => l.lines.reduce((n, s) => n + (/\d/.test(s) ? 1 : 0), 0) > 2);
+  return some.length ? some : null;
+}
+
+/** The cells in one line. */
+export const cellsAt = (leaf: Leaf, line: number, sep: string): (number | string)[] =>
+  leaf.rows && sep === "\t" ? Array.from(leaf.rows[line] ?? [], (c) => c ?? "") : cellsOf(leaf.lines[line] ?? "", sep);
+
+/** The titles in a line, one for each column. Where blanks part the cells, there are some inside the titles too. */
+export function titlesAt(leaf: Leaf, line: number | undefined, sep: string, width: number): string[] {
+  if (line === undefined) return Array.from({ length: width }, () => "");
+  const cells = cellsAt(leaf, line, sep).map(String);
+  const wide = sep === " " && cells.length !== width ? (leaf.lines[line].trim().split(/\s{2,}|\t/).length === width ? leaf.lines[line].trim().split(/\s{2,}|\t/) : mended(cells, width)) : cells;
+  return Array.from({ length: width }, (_, c) => wide[c]?.trim() ?? "");
+}
+
+export interface Table extends Span {
+  width: number;
+}
+
+const isWord = (c: number | string): boolean => typeof c === "string" && c.trim() !== "" && !isNumeral(c);
+
+/** The tables that are found when the cells are parted like this, with the line that seems to name their columns. */
+export function tablesOf(leaf: Leaf, sep: string): Table[] {
+  const tables = tablesParted(leaf.lines, sep);
+  return tables.map((t, k) => {
+    const stop = k ? tables[k - 1].to : -1;
+    let i = t.from - 1;
+    while (i > stop && i >= t.from - 3 && (leaf.lines[i] ?? "").trim() === "") i--;
+    const cells = i > stop && i >= 0 ? cellsAt(leaf, i, sep) : [];
+    const named = cells.length > 1 && cells.some(isWord);
+    return { ...t, ...(named && { titles: i }) };
+  });
+}
+
+/** What parts the cells of this text, by which way gives the longest table. */
+export function sepOf(leaf: Leaf): string {
+  if (leaf.rows?.some((r) => r.filter((c) => typeof c === "number").length > 1)) return "\t";
+  let [best, most] = ["\t", 0];
+  for (const sep of ["\t", ";", ",", " "]) {
+    const rows = tablesOf(leaf, sep).reduce((n, t) => Math.max(n, t.to - t.from + 1), 0);
+    if (rows > 1.02 * most) [best, most] = [sep, rows];
+  }
+  if (most) return best;
+  // one column of numbers, or a table that isn't recognised
+  const count = (sep: string) => leaf.lines.reduce((n, l) => n + (l.includes(sep) ? 1 : 0), 0);
+  return ["\t", ";", ","].find((s) => count(s) > leaf.lines.length / 2) ?? "\t";
+}
+
+/** A column that only counts, or that repeats the positions in another unit, isn't a reading. */
+function rolesFor(leaf: Leaf, sep: string, t: Table | undefined): Role[] {
+  if (!t) return [];
+  const titles = titlesAt(leaf, t.titles, sep, t.width);
+  const some = columnsOf(leaf, { from: t.from, to: Math.min(t.to, t.from + 200) }, sep, t.width).numbers;
+  const full = some.map((c) => c.filter(Number.isFinite).length > 0.5 * c.length);
+  const first = full.indexOf(true);
+  const x = full.findIndex((f, c) => f && strictlyMonotonic(some[c]) && !/^(index|no\.?|nr\.?|#|points?|row)$/i.test(titles[c]));
+  return full.map((f, c) => (c === (x < 0 ? first : x) && full.filter(Boolean).length > 1 ? "x" : f ? "y" : ""));
+}
+
+/** How to begin: as the traces were read, or as the longest table suggests. */
+export function startWith(leaves: Leaf[], places: Place[] = [], leaf = 0): Way {
+  const [p] = places;
+  if (p) {
+    const k = Math.max(0, leaves.findIndex((l) => l.title === (p.sheet ?? "")));
+    const mine = places.filter((q) => q.sheet === p.sheet && q.sep === p.sep);
+    const width = Math.max(...mine.flatMap((q) => [q.x, q.y]).map((c) => c + 1), ...tablesOf(leaves[k], p.sep).filter((t) => mine.some((q) => q.from <= t.to && q.to >= t.from)).map((t) => t.width));
+    const tables = mine.filter((q, i) => mine.findIndex((o) => o.from === q.from && o.to === q.to) === i).map(({ from, to, titles }): Span => ({ from, to, ...(titles !== undefined && { titles }) }));
+    const roles = Array.from({ length: width }, (_, c): Role => (mine.some((q) => q.x === c) ? "x" : mine.some((q) => q.y === c) ? "y" : ""));
+    return { leaf: k, sep: p.sep, tables: tables.sort((a, b) => a.from - b.from), roles, says: {} };
+  }
+  return freshWay(leaves, leaf, sepOf(leaves[leaf]));
+}
+
+/** One table of a file, by itself the longest that this way to part the cells gives, or else a column of numbers. */
+export function freshWay(leaves: Leaf[], leaf: number, sep: string, one?: Table): Way {
+  const l = leaves[leaf];
+  const best = one ?? tablesOf(l, sep).reduce<Table | undefined>((a, b) => (!a || b.to - b.from > a.to - a.from ? b : a), undefined) ?? loneColumn(l, sep);
+  const span = best && { from: best.from, to: best.to, ...(best.titles !== undefined && { titles: best.titles }) };
+  return { leaf, sep, tables: span ? [span] : [], roles: rolesFor(l, sep, best), says: {}, ...(best?.width === 1 && { even: { first: 1, step: 1 } }) };
+}
+
+/** The longest stretch of lines that begin with a number, for a file with only one column. */
+function loneColumn(leaf: Leaf, sep: string): Table | undefined {
+  let best: Table | undefined;
+  for (let i = 0; i < leaf.lines.length; i++) {
+    const starts = (k: number) => cellsAt(leaf, k, sep).some((c) => typeof c === "number" || isNumeral(c));
+    if (!starts(i)) continue;
+    let to = i;
+    while (to + 1 < leaf.lines.length && starts(to + 1)) to++;
+    if (!best || to - i > best.to - best.from) {
+      const width = widest(Array.from({ length: Math.min(20, to - i + 1) }, (_, k) => cellsAt(leaf, i + k, sep)));
+      best = { from: i, to, width, ...(i > 0 && cellsAt(leaf, i - 1, sep).some(isWord) && { titles: i - 1 }) };
+    }
+    i = to;
+  }
+  return best;
+}
+
+/** The columns of a table as numbers and as they are written, with the mark before their decimals. */
+export function columnsOf(leaf: Leaf, { from, to }: Span, sep: string, width: number, decimal?: Mark): { numbers: number[][]; cells: (number | string)[][]; marks: Mark[]; unsure?: string } {
+  const rows = Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => cellsAt(leaf, from + i, sep));
+  const cells = Array.from({ length: width }, (_, c) => rows.map((r) => r[c] ?? ""));
+  const found = marksIn(cells.map((c) => c.map((v) => (typeof v === "string" ? v : ""))), sep);
+  const marks = decimal ? cells.map(() => decimal) : found.decimal;
+  return { cells, marks, numbers: cells.map((c, k) => c.map((v) => (typeof v === "number" ? v : v === "" ? NaN : numberFrom(v, marks[k])))), ...(!decimal && found.unsure && { unsure: found.unsure }) };
+}
+
+/** The column with the positions for a reading: the nearest one on its left, or else the first. */
+export const xFor = (roles: Role[], y: number): number => {
+  const left = roles.findLastIndex((r, c) => r === "x" && c < y);
+  return left >= 0 ? left : roles.indexOf("x");
+};
+
+/* ---------- reading ---------- */
+
+function curve(x: number[], y: number[], [xHead, yHead, ySure]: [string, string, string?], [xSaid, ySaid]: [Said | undefined, Said | undefined], name: string, source: string): Spectrum {
+  const [xTitle, yTitle] = [xSaid?.head || xHead, ySaid?.head || yHead];
+  const plain = (kind: Kind, xUnit: XUnit): Spectrum => ({ ...tidy(x, y), name, source, kind, xUnit, yUnit: ySaid?.yUnit ?? "", warnings: [], ...(xUnit === "other" && { xTitle: xHead || undefined }), ...(kind === "other" && { yTitle: yHead || undefined }) });
+  if (xSaid === POSITIONS.other) {
+    const sweeps = sweepsIn(x, y);
+    return { ...plain(ySaid?.kind ?? kindOf(yTitle), "other"), ...(sweeps && { sweeps }) };
+  }
+  if (xSaid?.kind) return { ...plain(xSaid.kind, xSaid.xUnit!), yUnit: xSaid.kind === "edx" ? "counts" : (/\b(mAU|AU|nRIU|pA|nA|LU|nC|mV)\b/.exec(yTitle)?.[1] ?? "") };
+  const s = spectrumOf({ x, y, xHead: xTitle, yHead: ySaid ? ySaid.head : (ySure ?? yHead), xTitle, yTitle, name, source });
+  if (xSaid) delete s.xUnitGuessed;
+  // the title that says it may not be enough, as for light that is scattered or for infrared spectra
+  if (ySaid?.kind && s.kind !== ySaid.kind && !["decay", "irf", "xrd", "nmr"].includes(s.kind)) return { ...s, kind: ySaid.kind, yUnit: ySaid.yUnit ?? "", ...(ySaid.kind === "other" && { yTitle: yHead || undefined }) };
+  return s;
+}
+
+/** The traces of a file, read as the user says. */
+export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
+  const leaf = leaves[way.leaf];
+  const width = way.roles.length;
+  const base = leaf.title || baseName(source);
+  const ys = way.roles.flatMap((r, c) => (r === "y" ? [c] : []));
+  const out: Spectrum[] = [];
+  const recorded = settingsIn(leaf.lines.filter((_, i) => !way.tables.some((t) => i >= t.from && i <= t.to)));
+  for (const span of way.tables) {
+    const { numbers, cells } = columnsOf(leaf, span, way.sep, width, way.decimal);
+    const height = Math.max(0, span.to - span.from + 1);
+    const heads = titlesAt(leaf, span.titles, way.sep, width);
+    // the line above the titles can name the samples
+    const over = span.titles ? titlesAt(leaf, span.titles - 1, way.sep, width) : [];
+    const sampled = over.filter((s) => s !== "" && !isNumeral(s)).length > 0 && cellsAt(leaf, span.titles! - 1, way.sep).length > 1;
+    const counted = Array.from({ length: height }, (_, i) => (way.even?.first ?? 1) + i * (way.even?.step ?? 1));
+    // lines without a position are left out, and the user is told when they hold something
+    const xs = way.roles.flatMap((r, c) => (r === "x" ? [c] : []));
+    const lost = Array.from({ length: height }, (_, i) => i).filter((i) => leaf.lines[span.from + i]?.trim() && ![...(xs.length ? xs : ys)].some((c) => Number.isFinite(numbers[c][i])));
+    // the same title over all of them tells none from the others
+    const alike = ys.length > 1 && ys.every((c) => heads[c] === heads[ys[0]]);
+    const notes = lostNote(leaf.lines, { rows: [span.from, span.to], lost: lost.map((i) => span.from + i) });
+    for (const c of ys) {
+      const at = xFor(way.roles, c);
+      const [x, y] = [at < 0 ? counted : numbers[at], numbers[c]];
+      const group = sampled ? over.slice(0, c + 1).findLast((s, k) => s !== "" && (k === c || k >= Math.max(at, 0))) : undefined;
+      const label = heads[c];
+      // in a sheet a title can stand over several columns, and its kind in another line than its name
+      const all = leaf.grid && way.sep === "\t" && span.titles !== undefined ? titlesOf(leaf.grid, { from: span.titles + 1, columns: [Math.max(at, 0)] }, c).all : null;
+      const names = all?.filter((s, i) => !isQuantity(s) && all.indexOf(s) === i).join(", ");
+      const own = label !== "" && !isQuantity(label) && kindOf(label) === "other" ? label : "";
+      const name = names || ((group && !isQuantity(group) ? group : "") || (ys.length > 1 ? own || (alike && label ? base : label ? `${base} (${label})` : `${base} ${leaf.rows ? letters(c) : c + (at === 0 ? 0 : 1)}`) : own && leaf.title ? own : base));
+      const [xSaid, ySaid] = [POSITIONS[way.says[at]], READINGS[way.says[c]]];
+      const place: Place = { ...(leaf.title && { sheet: leaf.title }), sep: way.sep, from: span.from, to: span.to, ...(span.titles !== undefined && { titles: span.titles }), x: at, y: c };
+      const holes = holesNote(holesIn(x, y, (i) => String(cells[c][i] ?? ""), ys.length === 1));
+      const more = { at: place, ...(recorded && { recorded }) };
+      const said: [string, string] = [at < 0 ? "" : heads[at], label];
+      const sure = [label, ...(all ?? [])].find((s) => kindOf(s) !== "other") ?? label;
+      const stack = ys.length === 1 && at >= 0 ? oneBelowTheOther(x, y) : null;
+      if (stack) {
+        for (const [i, p] of stack.entries()) out.push({ ...curve(p.x, p.y, said, [xSaid, ySaid], `${name} ${i + 1}`, source), ...more, scan: name, warnings: notes });
+        continue;
+      }
+      if (!way.says[at] && !way.says[c] && !said.some(Boolean) && at >= 0 && isXray(x, y)) {
+        out.push({ ...curve(x.map((v) => v / 1000), y, said, [POSITIONS.keV, undefined], name, source), ...more, xUnitGuessed: true, warnings: [...holes, ...notes] });
+        continue;
+      }
+      const s = curve(x, y, [...said, sure], [xSaid, ySaid], name, source);
+      const about = { ...(isElectric(s.kind) ? cellSettings(leaf.lines.slice(0, span.from)) : recorded), ...s.recorded };
+      out.push({ ...s, ...more, ...(Object.keys(about).length && { recorded: about }), warnings: [...s.warnings, ...holes, ...notes], ...(s.kind === "xrd" && !s.radiation && { radiation: usualRadiation() }), ...(s.xUnit === "V" && !s.sweeps && { down: falling(x) }) });
+    }
+  }
+  // in a sheet, columns are told apart by their letters
+  if (leaf.rows && way.sep === "\t") {
+    const twice = out.filter((s) => out.some((o) => o !== s && o.name === s.name));
+    for (const s of twice) s.name = `${s.name} (${letters(s.at!.y)})`;
+  }
+  numbered(out);
+  return withScans(out.filter((s) => s.x.length > 1));
+}
+
+/* ---------- files like one that was read before ---------- */
+
+/** What the user said about a file, for the next one like it. */
+export interface Kept {
+  /** The file that it was said about. */
+  name: string;
+  ext: string;
+  sep: string;
+  decimal?: Mark;
+  roles: Role[];
+  says: Record<number, string>;
+  even?: { first: number; step: number };
+  /** The titles of the columns, if there are any, and how many lines they stand above the readings. */
+  titles?: string[];
+  up?: number;
+  /** Without titles: from where to where the positions went. */
+  range?: [number, number];
+  /** Lines at both ends of a table that were left out. */
+  skip: [number, number];
+  /** Which of the tables with so many columns, and all of them if this is left out. */
+  which?: number[];
+}
+
+const extOf = (name: string): string => (/\.([^./\\]+)$/.exec(name)?.[1] ?? "").toLowerCase();
+/** Small letters, with all numbers alike, so that "Sample 12 (nm)" is the same as "sample 3 (nm)". */
+const loose = (s: string): string => s.toLowerCase().replace(/\d+([.,]\d+)*/g, "#").replace(/\s+/g, " ").trim();
+const overlap = (a: Span, b: Span): number => Math.min(a.to, b.to) - Math.max(a.from, b.from) + 1;
+
+/** How far the first column of positions goes. */
+function rangeOf(leaf: Leaf, span: Span, way: Pick<Way, "sep" | "roles" | "decimal">): [number, number] | undefined {
+  const c = way.roles.indexOf("x");
+  if (c < 0) return undefined;
+  const v = columnsOf(leaf, span, way.sep, way.roles.length, way.decimal).numbers[c].filter(Number.isFinite);
+  return v.length ? [v.reduce((a, b) => Math.min(a, b), Infinity), v.reduce((a, b) => Math.max(a, b), -Infinity)] : undefined;
+}
+
+/** The tables with so many columns. One column of numbers is a table only when that is what was asked for. */
+function withWidth(leaf: Leaf, sep: string, width: number): Table[] {
+  const same = tablesOf(leaf, sep).filter((t) => t.width === width);
+  const lone = width === 1 && !same.length ? loneColumn(leaf, sep) : undefined;
+  return lone?.width === 1 ? [lone] : same;
+}
+
+/** What to keep of a way to read, or null where nothing would tell that another file is like this one. */
+export function keptFrom(leaves: Leaf[], way: Way, name: string): Kept | null {
+  const leaf = leaves[way.leaf];
+  const width = way.roles.length;
+  const same = withWidth(leaf, way.sep, width);
+  const mine = way.tables.map((s) => same.findIndex((t) => overlap(t, s) > 0));
+  const first = way.tables[0];
+  if (!first || mine[0] < 0) return null;
+  const table = same[mine[0]];
+  const titles = first.titles === undefined ? [] : titlesAt(leaf, first.titles, way.sep, width).map(loose);
+  const named = titles.some((t) => t !== "" && t !== "#");
+  const range = rangeOf(leaf, first, way);
+  if (!named && !range) return null;
+  const { sep, decimal, roles, says, even } = way;
+  return {
+    name, ext: extOf(name), sep, roles, says, skip: [Math.max(0, first.from - table.from), Math.max(0, table.to - first.to)],
+    ...(decimal && { decimal }), ...(even && { even }), ...(named ? { titles } : { range }), ...(first.titles !== undefined && { up: first.from - first.titles }),
+    ...(new Set(mine).size < same.length && { which: [...new Set(mine)].filter((k) => k >= 0) }),
+  };
+}
+
+/** Is this table like the one that it was said about? Columns that were taken as they are may have other names. */
+function isLike(leaf: Leaf, t: Table, k: Kept, ext: string): Span | null {
+  const from = t.from + k.skip[0];
+  const to = t.to - k.skip[1];
+  if (t.width !== k.roles.length || to - from < 1) return null;
+  const line = from - (k.up ?? 0);
+  if (line < 0) return null;
+  if (k.titles) {
+    const titles = titlesAt(leaf, line, k.sep, t.width).map(loose);
+    const counts = k.roles.map((r, c) => r !== "y" || c in k.says || !k.roles.includes("x"));
+    return titles.some(Boolean) && titles.every((s, c) => !counts[c] || s === k.titles![c]) ? { from, to, titles: line } : null;
+  }
+  const now = rangeOf(leaf, { from, to }, k);
+  // a line of names over them says that this is another kind of table
+  if (ext !== k.ext || !now || !k.range || (t.titles !== undefined && k.up === undefined)) return null;
+  const both = Math.min(now[1], k.range[1]) - Math.max(now[0], k.range[0]);
+  return both >= 0.5 * Math.max(now[1] - now[0], k.range[1] - k.range[0]) ? { from, to, ...(k.up !== undefined && { titles: line }) } : null;
+}
+
+/** How to read this file, if something was said about one like it. Of a workbook, every sheet with a table has to be like it. */
+export function wayFor(leaves: Leaf[], name: string, kept: Kept[]): Way[] | null {
+  const ext = extOf(name);
+  const known = new Map<string, Table[][]>();
+  const tables = (sep: string, width: number) => {
+    const key = `${sep} ${Math.min(width, 2)}`;
+    return known.get(key) ?? known.set(key, leaves.map((l) => (width > 1 ? tablesOf(l, sep) : withWidth(l, sep, 1)))).get(key)!;
+  };
+  for (const k of [...kept].reverse()) {
+    const ways: Way[] = [];
+    let strange = false;
+    for (const [i, list] of tables(k.sep, k.roles.length).entries()) {
+      const same = list.filter((t) => t.width === k.roles.length);
+      const spans = same.flatMap((t, n) => (k.which && !k.which.includes(n) ? [] : (isLike(leaves[i], t, k, ext) ?? [])));
+      if (spans.length) ways.push({ leaf: i, sep: k.sep, ...(k.decimal && { decimal: k.decimal }), tables: spans, roles: [...k.roles], says: { ...k.says }, ...(k.even && { even: k.even }) });
+      else if (list.some((t) => t.to - t.from > 6)) strange = true;
+    }
+    if (ways.length && !(leaves.length > 1 && strange)) return ways;
+  }
+  return null;
+}

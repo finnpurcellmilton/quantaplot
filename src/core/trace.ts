@@ -32,4 +32,6 @@ export interface Trace extends Spectrum {
   prep?: Prep;
   /** The traces that this is the mean of. */
   averaged?: Member[];
+  /** The file it was opened from, as long as the page is open: its number, the name that the reader gave the trace, and whether the user said how to read it, now or for an earlier file like it. */
+  opened?: { file: number; name: string; said?: "now" | "before" };
 }

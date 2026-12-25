@@ -115,7 +115,7 @@ export function marksIn(columns: string[][], sep: string): Marks {
 }
 
 /** What to tell of numbers that could have been meant the other way. */
-export const unsureNote = (s: string): string => `Numbers such as ${s} were read as ${numberFrom(s, ".")}, with the comma between the thousands. If it is a decimal comma, save the file with decimal points and open it again.`;
+export const unsureNote = (s: string): string => `Numbers such as ${s} were read as ${numberFrom(s, ".")}, with the comma between the thousands. If it is a decimal comma, say so under \u201cHow it was read\u201d.`;
 
 /** Places without a number in a curve. */
 export interface Hole {

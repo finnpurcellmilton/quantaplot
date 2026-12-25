@@ -1,16 +1,15 @@
 import { drawStructure, type Structure } from "../core/structure";
-import { slot } from "../core/palette";
 import type { Spectrum } from "../core/types";
-import { isWide } from "../core/units";
 import type { Collection, Offer, OfferSet } from "../readers/sets";
 import { el, rich } from "./dom";
+import { sketch } from "./sketch";
 
 /* Projects, workbooks and drawings can hold hundreds of things. These two windows ask which to take. */
 
 const dialog = () => document.getElementById("choose") as HTMLDialogElement;
 
 /** Show a form in the window. Resolves true when it is sent, and false when it is closed in any other way. */
-function ask(form: HTMLFormElement, focus: HTMLElement): Promise<boolean> {
+export function ask(form: HTMLFormElement, focus: HTMLElement): Promise<boolean> {
   const d = dialog();
   return new Promise((done) => {
     let sent = false;
@@ -27,7 +26,7 @@ function ask(form: HTMLFormElement, focus: HTMLElement): Promise<boolean> {
   });
 }
 
-const cancel = () => el("button", { type: "button", className: "quiet", onclick: () => dialog().close() }, "Cancel");
+export const cancel = () => el("button", { type: "button", className: "quiet", onclick: () => dialog().close() }, "Cancel");
 const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 
 /** Ask which traces of a project or workbook to plot. Resolves with none when the user cancels. */
@@ -118,41 +117,7 @@ export async function chooseTraces(file: string, { sets }: Collection): Promise<
     const ticked = some.filter((o) => chosen.has(o));
     const plotted = new Set((ticked.length ? ticked : some).slice(0, 12));
     if (over) plotted.add(over);
-    const traces = [...plotted].map((o) => [o, get(o)] as const).filter(([, s]) => s.x.length > 1);
-    // sizes and delays run over several powers of ten
-    const wide = traces.length > 0 && traces.every(([, s]) => isWide(s.xUnit));
-    const along = wide ? Math.log : (v: number) => v;
-    const first = (x: ArrayLike<number>) => along(wide ? (Array.from(x).find((v) => v > 0) ?? 1) : x[0]);
-    const [lo, hi] = [Math.min(...traces.map(([, s]) => first(s.x))), Math.max(...traces.map(([, s]) => along(s.x[s.x.length - 1])))];
-    const lines = traces.map(([o, s], i) => {
-      let [low, high] = [Infinity, -Infinity];
-      for (const v of s.y) if (Number.isFinite(v)) [low, high] = [Math.min(low, v), Math.max(high, v)];
-      // of many readings, the lowest and the highest in each piece are drawn, so that no narrow line is lost
-      const step = Math.max(1, Math.floor(s.x.length / 500));
-      const points: string[] = [];
-      const add = (k: number) => {
-        const x = (600 * (along(s.x[k]) - lo)) / (hi - lo || 1);
-        points.push(`${(s.xUnit === "ppm" ? 600 - x : x).toFixed(1)},${(136 - (132 * (s.y[k] - low)) / (high - low || 1)).toFixed(1)}`);
-      };
-      for (let k = 0; k < s.x.length; k += step) {
-        let [a, b] = [-1, -1];
-        for (let j = k; j < Math.min(k + step, s.x.length); j++) {
-          if (!Number.isFinite(s.y[j]) || (wide && !(s.x[j] > 0))) continue;
-          if (a < 0 || s.y[j] < s.y[a]) a = j;
-          if (b < 0 || s.y[j] > s.y[b]) b = j;
-        }
-        if (a >= 0) for (const j of a === b ? [a] : [Math.min(a, b), Math.max(a, b)]) add(j);
-      }
-      const dim = over && o !== over;
-      if (open.bars) {
-        const [floor, top] = [Math.min(0, low), Math.max(0, high)];
-        const at = (v: number) => 136 - (132 * (v - floor)) / (top - floor || 1);
-        const each = 600 / s.x.length;
-        return Array.from(s.y, (v, k) => (Number.isFinite(v) ? `<rect x="${(each * (k + 0.15 + (0.7 * i) / traces.length)).toFixed(1)}" y="${Math.min(at(v), at(0)).toFixed(1)}" width="${((each * 0.65) / traces.length).toFixed(1)}" height="${Math.abs(at(v) - at(0)).toFixed(1)}" fill="${slot(i).color}" opacity="${dim ? 0.25 : 1}"/>` : "")).join("");
-      }
-      return `<polyline points="${points.join(" ")}" fill="none" stroke="${slot(i).color}" stroke-width="${o === over ? 2.5 : 1.5}" opacity="${dim ? 0.25 : 1}" vector-effect="non-scaling-stroke"/>`;
-    });
-    preview.innerHTML = `<svg viewBox="0 0 600 140" preserveAspectRatio="none" aria-hidden="true">${lines.join("")}</svg>`; // numbers only
+    preview.innerHTML = sketch([...plotted].map((o) => ({ s: get(o), dim: over !== null && o !== over, bold: o === over })), open.bars === true); // numbers only
   }
 
   search.oninput = showPlaces;

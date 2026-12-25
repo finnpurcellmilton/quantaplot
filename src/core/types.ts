@@ -24,6 +24,21 @@ export interface Radiation {
   guessed?: boolean;
 }
 
+/** Where in a table of a file a trace was read. Lines and columns are counted from 0. */
+export interface Place {
+  /** The sheet of a workbook. */
+  sheet?: string;
+  /** What parts the cells of a line. */
+  sep: string;
+  /** The first line with readings, and the last. */
+  from: number;
+  to: number;
+  /** The line with the titles, if there is one. */
+  titles?: number;
+  x: number;
+  y: number;
+}
+
 /** One trace as read from a file. `x` always ascends and holds only finite values. */
 export interface Spectrum {
   name: string;
@@ -86,6 +101,8 @@ export interface Spectrum {
   hidden?: boolean;
   /** How it was recorded, as far as the file says. */
   recorded?: Recorded;
+  /** Where it stands in a file with a table. */
+  at?: Place;
   /** Things the user should know about this trace. */
   warnings: string[];
 }

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.29.0 (25 December 2026)
+
+**[See how a file was read, and correct it](docs/files.md#how-a-file-was-read).** Text files and workbooks don't always say what their columns hold, and then Quantaplot has to guess.
+
+- **"How it was read"** appears under a trace when something was guessed or left out. It shows the lines of the file, which of them are titles and readings, and what each column was taken for.
+- **You can change all of it:** how the cells are parted, points or commas for decimals, the lines, the tables or sheets, which column holds what, and in which unit. A small plot shows what comes out. For a file without positions you type the first one and the step.
+- **It remembers.** The next file like it is read in the same way, and says so. Files that are open already can follow at once. This stays in your browser.
+- **Names, colours and corrections stay** when a file is read again, and undo works.
+- **A table that couldn't be read** now offers "Say how to read it".
+
+Also better:
+
+- **Corrected: names from settings.** In a text file with a line such as "Scans; 32" and an empty line above its table, a trace could take its name from the setting.
+
 ## 0.28.0 (25 December 2026)
 
 **[Impedance](docs/impedance.md).** For electrochemical cells, coatings, batteries and sensors.

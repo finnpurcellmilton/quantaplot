@@ -128,7 +128,8 @@ export function writeWork(w: Omit<StoredWork, "traces"> & { traces: (Trace | Pac
   const lines = traces.map((t) => {
     // the long list of an NMR spectrum is only there to be read by others, as the signal beside it has every digit
     const [x, y] = t.nmr || t.plane || t.dosy ? [Array.from(t.x, (v) => Number(v.toFixed(5))), Array.from(t.y, (v) => Number(v.toPrecision(5)))] : [t.x, t.y];
-    return JSON.stringify({ ...t, x, y }, (_, v) => (v instanceof Float64Array ? Array.from(v) : v));
+    // which file it came from is only known while the page is open
+    return JSON.stringify({ ...t, x, y, at: undefined, opened: undefined }, (_, v) => (v instanceof Float64Array ? Array.from(v) : v));
   });
   const more = pictures.length ? `,\n "pictures": [\n${pictures.map((p) => JSON.stringify(p)).join(",\n")}\n ]` : "";
   return `${JSON.stringify({ ...head, ...rest }, null, 1).replace(/\n\}$/, "")},\n "traces": [\n${lines.join(",\n")}\n ]${more}\n}\n`;

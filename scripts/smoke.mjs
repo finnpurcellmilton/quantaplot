@@ -3187,6 +3187,134 @@ async function impedance() {
   check("sizes and phases make an impedance too, and a dummy cell is what it is", /R0 \(?100(\.0+)?\b/.test(dummy) && /R1 1(\.0+)? k\u03a9/.test(dummy) && /C1 1(\.0+)? \u03bcF/.test(dummy), dummy.slice(0, 500));
 }
 
+/** How a file was read, and reading it again as the user says. */
+async function reading() {
+  const page = await open();
+  const settled = (ms = 300) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const texts = () => page.locator("#figure svg text").evaluateAll((l) => l.map((t) => t.textContent.trim()));
+  const names = () => page.locator("#list .name").evaluateAll((l) => l.map((n) => n.value));
+  const how = page.locator('#list button:text-is("How it was read")');
+  const window_ = page.locator("#choose");
+  const column = (n, what) => page.locator(`#choose [aria-label="${what === "is" ? `What the numbers in column ${n} are` : `What column ${n} holds`}"]`);
+  const shown = async () => (await page.locator("#read-result").innerText()).replace(/\s+/g, " ");
+  const x = Array.from({ length: 81 }, (_, i) => 1200 + 10 * i);
+  const dip = (v, at) => 90 - 40 * Math.exp(-(((v - at) / 40) ** 2));
+  const file = (k) => ["Instrument: made up", "", `Pos;First ${k};Second ${k};Flag`, ...x.map((v) => [v, dip(v, 1500).toFixed(3), dip(v, 1700).toFixed(3), 1].join(";").replaceAll(".", ",")), "", "Pos;Lamp", ...x.map((v) => `${v};${v % 7}`)].join("\n");
+  const give = async (name, text, count) => {
+    await page.setInputFiles("#file", [].concat(name).map((n, i) => ({ name: n, mimeType: "", buffer: Buffer.from([].concat(text)[i]) })));
+    if (count) await page.waitForFunction((n) => held() === n, count);
+    await settled();
+  };
+
+  await give("good.csv", csvOf({ "Wavelength (nm)": x.map((v) => v / 2), Absorbance: x.map((v) => bell(v, 1500, 90)) }), 1);
+  check("a file that says all of it has no button about that in its row", (await how.count()) === 0);
+  await page.locator('#list button:text-is("Look")').click();
+  check("but one where its look is set", (await how.count()) === 1);
+  await page.click("#clear");
+
+  await give(["odd1.csv", "odd2.csv"], [file(1), file(2)], 6);
+  check("a file with a guess in it leads to how it was read", (await how.count()) === 2 && (await page.locator("#list").innerText()).includes("Another table in this file was not read"));
+  await page.locator("#list .name").nth(1).fill("My own name");
+  const color = await page.locator('#list input[type="color"]').nth(1).inputValue();
+  await how.first().click();
+  await settled();
+  check("the window says what was guessed", (await window_.innerText()).includes("nm is a guess") && (await window_.innerText()).includes("Another table"));
+  check("and shows the lines with the titles and the readings", (await page.locator(".fromfile tr.titles td").allInnerTexts()).join() === "Pos,First 1,Second 1,Flag" && (await page.locator(".fromfile tr.out").first().innerText()).includes("Instrument"));
+  check("with what it gives", (await shown()).startsWith("This gives 3 traces: First 1 (81 points, 1200 to 2000 nm)"), await shown());
+  await column(1, "is").selectOption("raman");
+  await column(4).selectOption("");
+  await column(2, "is").selectOption("T");
+  check("which follows what is chosen", (await shown()) === "This gives 2 traces: First 1 (81 points, 1200 to 2000 cm\u207b\u00b9) and Second 1 (81 points, 1200 to 2000 cm\u207b\u00b9).", await shown());
+  await column(1).selectOption("");
+  check("without positions they are counted", (await window_.innerText()).includes("No column holds the positions") && (await shown()).includes("1 to 81"), await shown());
+  await column(1).selectOption("x");
+  await column(1, "is").selectOption("raman");
+  await column(3, "is").selectOption("T");
+  await page.screenshot({ path: join(pictures, "reading.png") });
+  await page.check("#read-keep");
+  await page.check("#read-also");
+  await page.click('#choose button:text-is("Read it like this")');
+  await page.waitForFunction(() => held() === 4);
+  await settled();
+  check("both files are read like that", (await texts()).some((t) => t.startsWith("Raman shift (cm\u22121")) && (await names()).join() === "First 1,My own name,First 2,Second 2", `${(await names()).join()} ${(await texts()).join("|")}`);
+  check("and keep the look that they had", (await page.locator('#list input[type="color"]').nth(1).inputValue()) === color);
+  check("the numbers are the same", (await download(page, "#csv")).toString("utf8").includes("1500,50,"));
+  await page.locator("#steps button").first().click();
+  await page.waitForFunction(() => held() === 6);
+  await page.locator("#steps button").nth(1).click();
+  await page.waitForFunction(() => held() === 4);
+  check("that can be undone, and done again", true);
+  await give("odd3.csv", file(3), 6);
+  check("the next file like them is read like that by itself, and says so", (await names()).slice(4).join() === "First 3,Second 3" && (await page.locator("#list li").nth(4).innerText()).includes("Read the way you set for files like this"), (await names()).join());
+  const work = (await download(page, "#work")).toString("utf8");
+  check("saved work holds nothing about the files on this computer", !work.includes('"opened"') && !work.includes('"at":{'));
+  await how.last().click();
+  await settled();
+  await page.click("#read-auto");
+  await page.waitForFunction(() => held() === 7);
+  check("Quantaplot can read it by itself again, and forgets the other way", (await page.evaluate(() => localStorage.getItem("quantaplot-files"))) === "[]");
+
+  // the other table, by its lines
+  await page.click("#clear");
+  await give("odd4.csv", file(4), 3);
+  await how.first().click();
+  await settled();
+  const tables = page.locator("#choose .tables input");
+  check("every table of the file is there to choose", (await tables.count()) === 2);
+  await tables.nth(1).check();
+  await settled();
+  check("one with other columns takes the place of the first", (await shown()).startsWith("This gives one trace: odd4 (81 points"), await shown());
+  await page.fill('[aria-label="The last line with readings"]', "97");
+  await page.press('[aria-label="The last line with readings"]', "Tab");
+  await settled();
+  check("only some lines can be taken", /This gives one trace: odd4 \(\d\d? points/.test(await shown()) && !(await shown()).includes("81 points"), await shown());
+  await page.click('#choose button:text-is("Cancel")');
+  await settled();
+  check("cancelling changes nothing", (await names()).length === 3);
+
+  // a file that Quantaplot can't read
+  await page.click("#clear");
+  await give("alone.txt", ["Intensity", ...x.map((v) => dip(v, 1500).toFixed(2))].join("\n"));
+  await page.waitForSelector('#problems button:text-is("Say how to read it")');
+  check("a file that couldn\u2019t be read leads there too", (await page.locator("#problems").innerText()).includes("Say how to read it"), await page.locator("#problems").innerText());
+  await page.click('#problems button:text-is("Say how to read it")');
+  await settled();
+  for (const [label, v] of [["The first position", "300"], ["The step from one position to the next", "2"]]) {
+    await page.fill(`[aria-label="${label}"]`, v);
+    await page.press(`[aria-label="${label}"]`, "Tab");
+  }
+  await page.click('#choose button:text-is("Read it like this")');
+  await page.waitForFunction(() => held() === 1);
+  await settled();
+  check("and is plotted then, without the message", (await texts()).includes("Wavelength (nm)") && !(await page.locator("#problems").innerText()).includes("alone.txt"), (await texts()).join("|"));
+
+  // a workbook with two sheets
+  await page.click("#clear");
+  const sheet = [["Pos", "Dots", "Lamp"], ...x.map((v) => [v, dip(v, 1500), dip(v, 1800)])];
+  await give("book.xlsx", [xlsx(sheet)], 2);
+  await how.first().click();
+  await settled();
+  check("columns of a sheet go by their letters", (await page.locator(".fromfile thead span").allInnerTexts()).join() === "A,B,C" && !(await window_.innerText()).includes("The cells are parted by"));
+  await column(3).selectOption("");
+  await page.click('#choose button:text-is("Read it like this")');
+  await page.waitForFunction(() => held() === 1);
+  check("a sheet is read by hand as well", (await names()).join() === "Dots", (await names()).join());
+
+  // pasted cells
+  await page.click("#clear");
+  await page.evaluate((t) => {
+    const d = new DataTransfer();
+    d.setData("text/plain", t);
+    document.body.dispatchEvent(new ClipboardEvent("paste", { clipboardData: d, bubbles: true }));
+  }, x.map((v) => `${v}\t${dip(v, 1500)}\t${dip(v, 1800)}`).join("\n"));
+  await page.waitForFunction(() => held() === 2);
+  await settled();
+  await how.first().click();
+  await settled();
+  check("so are cells that were pasted", (await window_.innerText()).includes("How what you pasted is read") && (await shown()).startsWith("This gives 2 traces: Pasted 1 (81 points"), await shown());
+  await page.click('#choose button:text-is("Cancel")');
+}
+
 /** Two-dimensional NMR spectra. */
 async function nmr2d() {
   const page = await open();
@@ -3926,7 +4054,7 @@ async function fingers() {
 }
 
 try {
-  const lanes = { layout, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, heat, scatter, gas, heights, drafts, correcting };
+  const lanes = { layout, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, heat, scatter, gas, heights, drafts, correcting };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

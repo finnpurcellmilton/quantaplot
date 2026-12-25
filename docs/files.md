@@ -2,6 +2,8 @@
 
 [Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
+If a table comes out wrong, you can [say how to read it](#how-a-file-was-read).
+
 | Files | Read by | Checked how |
 | --- | --- | --- |
 | Varian and Agilent Cary `.dsw`, `.bsw` | OpenReadout | 165 `.dsw` files match the CSV the instrument software exported |
@@ -70,5 +72,35 @@
 "Match" means the same number of points, with every value within 1 part in 100,000 of the tallest.
 
 Edinburgh Instruments `.fs` files, Excel `.xlsb` workbooks, Velox `.emd` files and MestReNova `.mnova` documents don't open yet. Export the first as CSV or text, save the second as `.xlsx`, export the third as TIFF, and save the last as JCAMP-DX.
+
+## How a file was read
+
+Text files and workbooks don't always say what their columns hold. Quantaplot then guesses, and "How it was read" appears under the trace in the list. It is also there when a part of the file was left out. For any other table you find it under "Look".
+
+![The window for a made-up file of a home-made spectrometer: which line has the titles, where the readings begin and end, what each column holds, and a small plot of what this gives](reading.png)
+
+The window shows the lines of the file, and what Quantaplot took them for. You can change:
+
+- how the cells are parted, and whether decimals have a point or a comma,
+- the line with the titles, and the first and last line with readings,
+- which tables to read, if there are several, or which sheet of a workbook,
+- what each column holds: positions, readings, or nothing that you need,
+- what the numbers are, such as a Raman shift in cm⁻¹ or a transmittance in %.
+
+If no column holds the positions, type the first one and the step. The small plot shows what comes out, before you decide.
+
+- **The next file like it.** Tick "Read files like this one the same way from now on". Such files are known by the titles of their columns, and numbers in the titles may differ. Without titles they are known by their ending, how many columns they have, and the range of the positions. The list then says "Read the way you set for files like this".
+- **Files that are open already** can be read in the same way at once. Those that aren't like this one are left as they were, and you are told which.
+- **Nothing of yours is lost.** Names, colours and lines that you chose stay. So does what you did under "Prepare the data", unless the numbers now mean something else. Undo works too.
+- **To go back,** press "Let Quantaplot read it by itself". This also forgets what was kept for such files.
+- **A file that couldn't be read** as a table leads to the same window, by "Say how to read it".
+
+What you set is kept in this browser, on this computer, and nowhere else. It holds the titles of the columns, or the range of the positions, and the name of one file of each kind, but no readings. The list at the end of the window lets you remove each kind.
+
+- Only tables in text files, workbooks and pasted cells can be read by hand. Files that instruments save in their own formats, and Origin projects, say what they hold.
+- A column of a sheet that has the same number in every row is left out. The window lets you add it.
+- Saved work holds the traces and not the files. After you open it again, "How it was read" is no longer there.
+
+## If it doesn't open
 
 If a file doesn't open or looks wrong, please [open an issue](https://github.com/finnpurcellmilton/quantaplot/issues). A sample file helps, as long as you are free to share it publicly.

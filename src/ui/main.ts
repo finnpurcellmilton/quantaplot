@@ -19,7 +19,7 @@ import { calculated, RADIATION, radiationOf } from "../core/powder";
 import { TUBES } from "../core/scattering";
 import { isPercent } from "../core/tauc";
 import type { Crystal } from "../core/lattice";
-import { curveName, sweepsApart } from "../core/sweeps";
+import { curveName, firstWays, sweepsApart } from "../core/sweeps";
 import type { Kind, Spectrum, XUnit } from "../core/types";
 import { canWide, convertX, COPPER, groupOf, isAngle, isHeat, isNmr, isOhm, isPhoton, isTime, isWide, X_LABEL } from "../core/units";
 import { axisName } from "../core/series";
@@ -41,6 +41,7 @@ import { exampleXrd } from "../example-xrd";
 import { exampleNmr } from "../example-nmr";
 import { exampleNmr2d } from "../example-nmr2d";
 import { openFile, openFolders, readPasted, type About, type Opened } from "../readers";
+import { leafOfText, leavesOf, readBy, wayFor, type Leaf } from "../readers/byhand";
 import { folderOf, runFiles, toldApart } from "../readers/chromatography";
 import { nmrFolders } from "../readers/nmr";
 import { looksLikeMolfile } from "../readers/molecule";
@@ -72,6 +73,7 @@ import { PRINTING, printDrawing } from "./print";
 import { filesIn } from "./folders";
 import { createNmrSteps, nmrInShort, place } from "./nmrsteps";
 import { createImpedances } from "./impedances";
+import { askHow, forgetFor, keptWays } from "./reading";
 import { createPlanes, isPlane, planeGroupName } from "./planes";
 import { planeInShort } from "../core/planetext";
 import { createNotes, type NoteItem } from "./notes";
@@ -839,7 +841,7 @@ async function open(given: Iterable<File>): Promise<void> {
           turn("chemistry");
         }
       } else if (isRaster(f)) await take({ pictures: [await readRaster(f)] }, f.name);
-      else await take(await openFile(new Uint8Array(await f.arrayBuffer()), f.name), f.name);
+      else await takeFile({ name: f.name, bytes: async () => new Uint8Array(await f.arrayBuffer()) });
     } catch (e) {
       problem(`${f.name}: ${(e as Error).message}`);
     }
@@ -859,6 +861,148 @@ async function open(given: Iterable<File>): Promise<void> {
     if (!mine.length && !traces.some((t) => belongs(t.source))) problem(`${file} holds the settings of a picture. Open it together with the picture, which has the same name.`);
   }
   if (asides.length || newest !== undefined) update();
+}
+
+/* ---------- how a table was read ---------- */
+
+/** A file that is open, to be read again. */
+interface Source {
+  name: string;
+  bytes(): Promise<Uint8Array>;
+  /** Does it hold lines or sheets that can be read by hand? */
+  table?: boolean;
+}
+/** They stay as long as the page does. */
+const files = new Map<number, Source>();
+let nextFile = 1;
+const leavesFrom = async (f: Source, bytes: Uint8Array): Promise<Leaf[] | null> => (f.name === PASTED ? [leafOfText(new TextDecoder().decode(bytes))] : leavesOf(bytes, f.name).catch(() => null));
+const PASTED = "what you pasted";
+const sourceOf = (f: Source): string => (f.name === PASTED ? "Pasted" : f.name);
+
+/** Read a file, the way that the user said for an earlier one like it if there is one, and remember where the traces came from. */
+async function takeFile(f: Source): Promise<void> {
+  const bytes = await f.bytes();
+  const was = new Set(traces);
+  const kept = keptWays.all();
+  const leaves = kept.length ? await leavesFrom(f, bytes) : null;
+  const ways = leaves && wayFor(leaves, f.name, kept);
+  const known = ways?.flatMap((w) => readBy(leaves!, w, sourceOf(f))) ?? [];
+  let o: Opened;
+  try {
+    o = known.length ? { traces: known } : f.name === PASTED ? readPasted(new TextDecoder().decode(bytes)) : await openFile(bytes, f.name);
+  } catch (e) {
+    // a table that wasn't recognised can still be read with some help
+    if (!(await leavesFrom(f, bytes))) throw e;
+    f.table = true;
+    files.set(nextFile, f);
+    return void unread(f.name === PASTED ? `What you pasted couldn't be plotted. ${(e as Error).message.replace("in this file", "in it")}` : `${f.name}: ${(e as Error).message}`, nextFile++);
+  }
+  await take(o, f.name);
+  if (!("traces" in o) && !("collection" in o)) return;
+  const fresh = traces.filter((t) => !was.has(t));
+  if (!fresh.length) return;
+  f.table = fresh.some((t) => t.at) || (await leavesFrom(f, bytes)) !== null;
+  files.set(nextFile, f);
+  for (const t of fresh) t.opened = { file: nextFile, name: t.name, ...(known.length && { said: "before" as const }) };
+  nextFile++;
+}
+
+/** Tell that a file couldn't be read, with a way to say how it should be. */
+function unread(text: string, file: number): void {
+  const p = problem(text);
+  const b = el("button", { type: "button", className: "undo", onclick: async () => (await sayHow(file)) && p.remove() }, "Say how to read it");
+  p.querySelector("span")!.append(" ", b);
+}
+
+/** Show how a file was read, and read it again as the user says. */
+async function sayHow(file: number): Promise<boolean> {
+  const f = files.get(file)!;
+  let bytes: Uint8Array;
+  try {
+    bytes = await f.bytes();
+  } catch {
+    problem(`${f.name} can't be read any more. It was moved or changed since you opened it. Open it again.`);
+    return false;
+  }
+  const leaves = await leavesFrom(f, bytes);
+  if (!leaves) {
+    problem(`${f.name} holds no table that can be read by hand.`);
+    return false;
+  }
+  const from = (n: number) => traces.filter((t) => t.opened?.file === n);
+  const mine = from(file);
+  const ending = (s: string) => /\.[^.]*$/.exec(s.toLowerCase())?.[0];
+  const others = [...files].filter(([n, o]) => n !== file && o.table && o.name !== PASTED && ending(o.name) === ending(f.name) && from(n).length);
+  const guessed = mine.find((t) => t.xUnitGuessed);
+  const remarks = [...(guessed ? [`The file doesn't say what the positions are. ${UNIT_NAME[guessed.xUnit] === "unknown" ? "They aren\u2019t known" : `${UNIT_NAME[guessed.xUnit]} is a guess`}.`] : []), ...mine.flatMap((t) => t.warnings)];
+  const said = await askHow({ leaves, file: f.name, source: sourceOf(f), now: firstWays(mine), remarks, said: mine.some((t) => t.opened?.said), others: others.length, unitName: (u) => UNIT_NAME[u] });
+  if (!said) return false;
+  if (said === "auto") {
+    forgetFor(leaves, f.name);
+    const o = f.name === PASTED ? readPasted(new TextDecoder().decode(bytes)) : await openFile(bytes, f.name);
+    const some = "traces" in o ? o.traces : "collection" in o ? await chooseTraces(f.name, o.collection) : [];
+    if (!some.length) return false;
+    readAgain(file, mine, some);
+  } else {
+    const sheet = leaves[said.way.leaf].title;
+    readAgain(file, sheet ? mine.filter((t) => !t.at || t.at.sheet === sheet) : mine, said.traces, "now");
+    if (said.also && said.kept) {
+      const strange: string[] = [];
+      for (const [n, o] of others) {
+        const more = await o.bytes().then((b) => leavesFrom(o, b)).catch(() => null);
+        const same = more && wayFor(more, o.name, [said.kept])?.flatMap((w) => readBy(more, w, o.name));
+        if (same?.length) readAgain(n, from(n), same, "now");
+        else strange.push(o.name);
+      }
+      if (strange.length) problem(`Not like ${f.name}, and left as ${strange.length > 1 ? "they were" : "it was"}: ${strange.slice(0, 5).join(", ")}${strange.length > 5 ? ` and ${strange.length - 5} more` : ""}.`);
+    }
+  }
+  if (!filled() && anything()) setGroup(firstGroup());
+  unsaved = true;
+  update();
+  return true;
+}
+
+/** Put traces that were read again in the place of those that were there, with their looks and the names that the user gave them. */
+function readAgain(file: number, old: Trace[], fresh: Spectrum[], said?: "now"): void {
+  const key = (t: Trace) => [t.at?.sheet, t.at?.from, t.at?.y, t.down, t.cycle].join("|");
+  // spectra one below the other stand in the same columns, and take turns
+  const had = new Map<string, Trace[]>();
+  for (const t of old) had.set(key(t), [...(had.get(key(t)) ?? []), t]);
+  const first = traces.findIndex((t) => old.includes(t));
+  traces = traces.filter((t) => !old.includes(t));
+  const count = traces.length;
+  add(withScans(fresh));
+  const mine = traces.splice(count);
+  for (const t of mine) {
+    const was = had.get(key(t))?.shift();
+    const name = t.name;
+    if (was) {
+      const renamed = was.opened && was.name !== was.opened.name;
+      onRight.delete(t.id);
+      Object.assign(t, { id: was.id, visible: was.visible, ...(was.slot !== undefined && { slot: was.slot }), ...(was.color && { color: was.color }), ...(was.style && { style: was.style }), ...(renamed && { name: was.name }) });
+      // what was done to the readings still makes sense if they are of the same kind
+      if (was.prep && was.kind === t.kind && was.xUnit === t.xUnit && was.yUnit === t.yUnit) setPrep(t, was.prep);
+    }
+    t.opened = { file, name, ...(said && { said }) };
+  }
+  traces.splice(first < 0 ? count : first, 0, ...mine);
+  chooseScale();
+}
+
+/** Traces of a file that something was guessed about, left out of, or said about by the user. */
+const inDoubt = (t: Trace): boolean => t.xUnitGuessed === true || t.warnings.length > 0 || t.opened?.said !== undefined || (t.kind === "other" && !t.yTitle && !t.cells);
+
+/** The way to the window that shows how a file was read, in the row of its first trace in the list. */
+function readingOf(t: Trace, always = false): HTMLElement | null {
+  const file = t.opened && files.get(t.opened.file);
+  if (!file?.table || t.cells) return null;
+  const mine = inGroup().filter((o) => o.opened?.file === t.opened!.file);
+  if (!always && (mine[0] !== t || !mine.some(inDoubt))) return null;
+  const b = el("button", { type: "button", className: "quiet", onclick: () => void sayHow(t.opened!.file) }, "How it was read");
+  b.setAttribute("aria-label", `How ${file.name} was read`);
+  if (always) return b;
+  return el("p", { className: "small done" }, ...(t.opened!.said === "before" ? ["Read the way you set for files like this. "] : []), b);
 }
 
 /** Put on the page what a file turned out to hold, after asking which parts if there are many. */
@@ -1400,6 +1544,7 @@ function scanRow(name: string, mine: Trace[]): HTMLElement {
     el("div", { className: "more" }, map, apart),
     ...done.map((d) => el("p", { className: "small done" }, rich(capital(d)))),
     ...[...new Set(mine.flatMap((t) => t.warnings))].map((w) => el("p", { className: "warn" }, w)),
+    ...(readingOf(mine[0]) ? [readingOf(mine[0])!] : []),
   );
 }
 
@@ -1534,7 +1679,12 @@ function list(): void {
       }
 
       li.append(show, color, name, remove, more);
-      if (open) li.append(styleOf(t, lookHost(rows, ways)));
+      if (open) {
+        const looks = styleOf(t, lookHost(rows, ways));
+        const how = readingOf(t) ? null : readingOf(t, true);
+        if (how) looks.append(el("div", { className: "line" }, how));
+        li.append(looks);
+      }
       const done = inShort(t);
       if (done) {
         const p = document.createElement("p");
@@ -1548,6 +1698,8 @@ function list(): void {
         p.textContent = w;
         li.append(p);
       }
+      const how = readingOf(t);
+      if (how) li.append(how);
       return [li];
     }),
   );
@@ -3101,7 +3253,8 @@ addEventListener("paste", (e) => {
   } else if (/\d[^\n]*\n[^\n]*\d/.test(text)) {
     e.preventDefault();
     $("problems").replaceChildren();
-    (async () => take(readPasted(text), "what you pasted"))().then(update, (error: Error) => problem(`What you pasted couldn't be plotted. ${error.message.replace("in this file", "in it")}`));
+    const pasted = new TextEncoder().encode(text);
+    takeFile({ name: PASTED, bytes: async () => pasted }).then(update, (error: Error) => problem(`What you pasted couldn't be plotted. ${error.message.replace("in this file", "in it")}`));
   } else if (files.length && !text) {
     e.preventDefault();
     void open(files);

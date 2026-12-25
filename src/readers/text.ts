@@ -1,7 +1,7 @@
 import { isElectric } from "../core/currents";
 import { isWavelength } from "../core/scan";
 import { sweepsIn } from "../core/sweeps";
-import { ReadError, tidy, type Kind, type Recorded, type Spectrum } from "../core/types";
+import { ReadError, tidy, type Kind, type Place, type Recorded, type Spectrum } from "../core/types";
 import { rateText, baseName, decayKind, DRIVEN, isPosition, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
 import { electrodePairs, mended } from "./electrode";
 import { checkG } from "./jasco";
@@ -45,6 +45,8 @@ const byComma = (line: string) =>
 interface Layout {
   sep: string;
   split(line: string): string[];
+  /** Which of the cells these are, where some were left out. */
+  kept?: number[];
 }
 
 const LAYOUTS: Layout[] = [
@@ -176,7 +178,21 @@ function withoutWords(lines: string[], layout: Layout): Layout | null {
     const cells = layout.split(l);
     return cells.length === width ? cells.filter((_, c) => !words[c]) : cells;
   };
-  return { ...layout, split };
+  return { ...layout, split, kept: words.flatMap((w, c) => (w ? [] : [c])) };
+}
+
+/** The cells of a line that are parted by this. */
+export const cellsOf = (line: string, sep: string): string[] => (LAYOUTS.find((l) => l.sep === sep) ?? LAYOUTS[3]).split(line);
+
+/** Every table in a text whose cells are parted by this, with its first line and its last, and how many columns it has. */
+export function tablesParted(lines: string[], sep: string): { from: number; to: number; width: number }[] {
+  const layout = LAYOUTS.find((l) => l.sep === sep) ?? LAYOUTS[3];
+  const rowsIn = (list: Block[]) => list.reduce((n, b) => Math.max(n, b.rows.length), 0);
+  const plain = blocksIn(lines, layout);
+  const fewer = withoutWords(lines, layout);
+  const other = fewer ? blocksIn(lines, fewer) : [];
+  const blocks = rowsIn(other) > rowsIn(plain) ? other : plain;
+  return blocks.filter((b) => b.rows.length >= FEWEST).map(({ rows }) => ({ from: rows[0], to: rows[rows.length - 1], width: widest(rows.map((i) => layout.split(lines[i]))) }));
 }
 
 /** Fewer rows than this make no table, and a second table in a file has at least as many as the other number. */
@@ -287,14 +303,14 @@ export function readTables(text: string, source: string): Spectrum[][] {
 }
 
 /** Give traces with the same name a number each. */
-function numbered(list: Spectrum[]): void {
+export function numbered(list: Spectrum[]): void {
   const same = (s: Spectrum) => list.filter((q) => q.name === s.name);
   const names = list.map((s) => (same(s).length > 1 ? `${s.name} ${same(s).indexOf(s) + 1}` : s.name));
   list.forEach((s, i) => (s.name = names[i]));
 }
 
 /** What to tell of lines that stood between the readings and hold none. Titles that come again on every page are no loss. */
-function lostNote(lines: string[], { rows, lost }: Block): string[] {
+export function lostNote(lines: string[], { rows, lost }: Block): string[] {
   const over = new Set(lines.slice(Math.max(0, rows[0] - 4), rows[0]).map((l) => l.trim()));
   const real = lost.map((i) => lines[i].trim()).filter((l) => !over.has(l));
   if (!real.length) return [];
@@ -308,10 +324,15 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const start = block.rows[0];
   const { cells, rows, marks, unsure } = numbersOf(lines, block, layout);
   // the line above the numbers names the columns; the one above that can name the samples
-  const above = lines.slice(Math.max(from, start - 3), start).filter((l) => l.trim() !== "").map(split);
+  const tops = lines.map((_, i) => i).slice(Math.max(from, start - 3), start).filter((i) => lines[i].trim() !== "");
+  const above = tops.map((i) => split(lines[i]));
   const before = rows.length;
   const across = numbersAcross(rows, above, marks);
-  if (rows.length < before) cells.shift();
+  const shifted = rows.length < before;
+  if (shifted) cells.shift();
+  const titled = shifted ? start : across ? tops.findLast((_, i) => above[i].slice(1, 3).every((c) => c !== "" && isNumeral(c))) : tops.at(-1);
+  /** Where a curve stands, by the columns of the file. */
+  const placeOf = (x: number, y: number): Place => ({ sep: layout.sep, from: block.rows[shifted ? 1 : 0], to: block.rows[block.rows.length - 1], ...(titled !== undefined && { titles: titled }), x: layout.kept?.[x] ?? x, y: layout.kept?.[y] ?? y });
   const recorded = settingsIn(around);
   const told = recorded && { recorded };
   const width = widest(rows);
@@ -320,7 +341,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const remarks = [...(unsure ? [unsureNote(unsure)] : []), ...lostNote(lines, block)];
 
   if (width === 2 && isXray(col[0], col[1])) {
-    return [{ ...tidy(col[0].map((v) => v / 1000), col[1]), name: baseName(source), source, kind: "edx", xUnit: "keV", yUnit: "counts", xUnitGuessed: true, warnings: remarks }];
+    return [{ ...tidy(col[0].map((v) => v / 1000), col[1]), name: baseName(source), source, kind: "edx", xUnit: "keV", yUnit: "counts", xUnitGuessed: true, at: placeOf(0, 1), warnings: remarks }];
   }
 
   if (width === 2 && !across) {
@@ -328,7 +349,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     if (parts) {
       const base = baseName(source);
       const warnings = [`This file has ${parts.length} spectra one below the other, and doesn\u2019t say what changed from one to the next. Type that under \u201cMap and 3D\u201d.`];
-      return parts.map((p, i) => ({ ...spectrumOf({ ...p, xHead: above.at(-1)?.[0] ?? "", yHead: above.at(-1)?.[1] ?? "", name: `${base} ${i + 1}`, source }), ...told, scan: base, warnings: [...warnings, ...remarks] }));
+      return parts.map((p, i) => ({ ...spectrumOf({ ...p, xHead: above.at(-1)?.[0] ?? "", yHead: above.at(-1)?.[1] ?? "", name: `${base} ${i + 1}`, source }), ...told, scan: base, at: placeOf(0, 1), warnings: [...warnings, ...remarks] }));
     }
   }
 
@@ -338,7 +359,9 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const distinct = own.length > 3 && own.slice(1).every((s, i) => s !== "" && !own.includes(s, i + 2));
   const head = across ? [x, ...across] : own;
   // a few titles over many columns with names of their own are those of the quantities
-  const over = across || (distinct && (above.at(-2) ?? []).filter(Boolean).length < own.length / 2) ? [] : (above.at(-2) ?? []);
+  // a setting that a blank line parts from the table names nothing
+  const apart = tops.length > 1 && tops.at(-1)! - tops.at(-2)! > 1 && above.at(-2)!.filter(Boolean).length < used.filter(Boolean).length;
+  const over = across || apart || (distinct && (above.at(-2) ?? []).filter(Boolean).length < own.length / 2) ? [] : (above.at(-2) ?? []);
   const text1 = (c: number) => head[c] ?? "";
 
   const even = col.map((_, c) => c).filter((c) => c % 2 === 0 && used[c]);
@@ -353,7 +376,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const holes: Hole[][] = [];
   const make = (cx: number, cy: number, name: string, rate?: number): Spectrum => {
     holes.push(holesIn(col[cx], col[cy], (i) => cells[i][cy] ?? "", width === 2));
-    return spectrumOf({ rate, x: col[cx], y: col[cy], xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name: name || baseName(source), source });
+    return { ...spectrumOf({ rate, x: col[cx], y: col[cy], xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name: name || baseName(source), source }), at: placeOf(cx, cy) };
   };
 
   const out: Spectrum[] = [];
@@ -391,7 +414,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
 const APART = 4;
 
 /** What CH Instruments, PalmSens and others write over the readings of a voltammogram. */
-function cellSettings(lines: string[]): Recorded {
+export function cellSettings(lines: string[]): Recorded {
   const all = lines.slice(0, 120).join("\n");
   const rate = /\bscan ?rate\s*(?:\(\s*(m)?V\/s\s*\))?\s*[=:,;\t]\s*"?([\d.]+(?:e[-+]?\d+)?)\s*(m)?(?:V\/s)?/i.exec(all);
   const volts = rate ? Number(rate[2]) * (rate[1] || rate[3] ? 1e-3 : 1) : 0;
@@ -440,7 +463,7 @@ function numbersAcross(rows: number[][], above: string[][], marks: Mark[]): stri
 const STACK = 5;
 
 /** Spectra one below the other in the same two columns, as Shimadzu writes a 3D scan: the wavelengths start again for each. */
-function oneBelowTheOther(x: number[], y: number[]): { x: number[]; y: number[] }[] | null {
+export function oneBelowTheOther(x: number[], y: number[]): { x: number[]; y: number[] }[] | null {
   const way = Math.sign(x[1] - x[0]);
   const n = x.findIndex((v, i) => i > 0 && Math.sign(v - x[i - 1]) !== way);
   const near = Math.abs(x[1] - x[0]) / 10;
@@ -449,7 +472,7 @@ function oneBelowTheOther(x: number[], y: number[]): { x: number[]; y: number[] 
 }
 
 /** What Hitachi's FL Solutions and the Cary software write around the readings. Of a setting that changes in the file, nothing is said. */
-function settingsIn(lines: string[]): Recorded | undefined {
+export function settingsIn(lines: string[]): Recorded | undefined {
   const said = new Map<string, Set<string>>();
   for (const l of lines) {
     const m = /^\s*"?([a-z][^:\t]{1,40}?)\s*(?::\s|:?\t|\s{3,})\s*(\S.*?)[\s",]*$/i.exec(l);
@@ -478,7 +501,7 @@ function settingsIn(lines: string[]): Recorded | undefined {
 }
 
 /** EDX spectra come out of FEI's TIA as energies in eV, in even steps from zero or a little below, and whole counts. */
-function isXray(x: number[], y: number[]): boolean {
+export function isXray(x: number[], y: number[]): boolean {
   const step = x[1] - x[0];
   return x.length >= 500 && [2.5, 5, 10, 20, 40].includes(step) && x[0] <= 0 && x[0] > -2000 && x.at(-1)! >= 5000 && x.every((v, i) => Math.abs(v - x[0] - i * step) < 1e-6) && y.every((v) => v >= 0 && v === Math.round(v));
 }

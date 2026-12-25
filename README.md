@@ -27,7 +27,7 @@ There is nothing to install, and your files stay on your computer. If you have n
 | [AFM images](docs/microscopy.md#afm-images) | Bruker, Asylum, JPK, Nanosurf, Nanonis, Gwyddion and others | Steps, roughness, heights of particles |
 | [Tables](docs/figures.md#bar-charts) | Excel, CSV, Origin projects, cells you paste | Bar charts with error bars |
 
-[Every format, and how its reader was checked](docs/files.md)
+[Every format, and how its reader was checked](docs/files.md). When a table doesn't say what its columns hold, you see what was guessed, and [can correct it](docs/files.md#how-a-file-was-read) for all files of that kind.
 
 - **Figures at the size of the journal.** [Several panels](docs/figures.md), two axes, insets, notes, breaks, contour maps and 3D plots, saved as PNG, TIFF, SVG or PDF.
 - **The working is shown.** Every answer is written out line by line with your numbers, so you can check it with a calculator.

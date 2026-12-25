@@ -11,6 +11,7 @@ Drop files onto the page and they are plotted. What is said here holds for all k
 
 ![Choosing traces from a made-up Origin project: its graphs and sheets on the left, the traces of one graph with a preview on the right](origin.png)
 
+- **Shows how it read a table.** If Quantaplot had to guess what a column holds, or left something out, "How it was read" shows the lines of the file, and lets you correct it. It remembers this for the next file of the same kind. [How that works](files.md#how-a-file-was-read).
 - **Overlays and normalises.** Scale to the highest point, the area, or one wavelength. Traces in different units are normalised for you, because their raw heights can't be compared.
 - **Switches between nm, eV and cm⁻¹.** Emission is rescaled when the axis becomes energy, so that band areas and peak positions are right ([Mooney and Kambhampati, 2013](https://doi.org/10.1021/jz401508t)). Absorbance is left alone.
 - **Prepares the data.** Subtract a blank, set the baseline to zero, correct for a dilution, average repeats, smooth, or cut the range. The recorded readings are kept, so any step can be changed or undone, and each one goes into the methods text. Smoothing is by [Savitzky and Golay's method (1964)](https://doi.org/10.1021/ac60214a047).

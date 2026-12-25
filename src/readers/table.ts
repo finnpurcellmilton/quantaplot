@@ -167,7 +167,7 @@ function cornered(grid: Grid, t: Table): boolean {
 }
 
 /** What is written over a column, and over the group of columns it belongs to, from the top down. */
-function titlesOf(grid: Grid, t: Table, c: number): { own: string; all: string[] } {
+export function titlesOf(grid: Grid, t: Pick<Table, "from" | "columns">, c: number): { own: string; all: string[] } {
   const mine = headsOver(grid, c, t.from);
   const own = mine[0];
   const rows = new Map(mine.map((h) => [h.row, h.text]));
@@ -227,7 +227,8 @@ function offersOf(grid: Grid, source: string, fewest: number, back = false): Off
     const measured = electrodePairs(t.columns.map((c) => titlesOf(grid, t, c).own), t.columns.map(numbers));
     const across = measured ? t.columns[measured[0].x] : t.x;
     const xs = numbers(across);
-    const xHead = headsOver(grid, across, t.from).map((h) => h.text);
+    const headsAt = headsOver(grid, across, t.from);
+    const xHead = headsAt.map((h) => h.text);
     for (const c of t.columns) {
       if (measured ? !measured.some((q) => t.columns[q.y] === c) : c === t.x) continue;
       const ys = xs.map((_, i) => {
@@ -257,8 +258,10 @@ function offersOf(grid: Grid, source: string, fewest: number, back = false): Off
             source,
             rate: measured?.[0].rate,
           });
+          const named = headsAt[0] ?? headsOver(grid, c, t.from)[0];
+          const at = { sheet: grid.title, sep: "\t", from: t.from, to: t.to - 1, ...(named && { titles: named.row }), x: across, y: c };
           const notes = [...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(grid.unsure ? [unsureNote(grid.unsure)] : [])];
-          return notes.length ? { ...s, warnings: [...s.warnings, ...notes] } : s;
+          return { ...s, at, ...(notes.length && { warnings: [...s.warnings, ...notes] }) };
         },
       });
     }
@@ -280,7 +283,7 @@ function asExport(grid: Grid, source: string): OfferSet[] | null {
   try {
     const traces = readText(lines.join("\n"), source);
     const name = (s: string) => (s.startsWith(baseName(source)) ? s.replace(baseName(source), () => grid.title) : s);
-    return [{ kind: "sheet", title: grid.title, about: "", offers: distinct(traces.map((t, i) => ({ name: name(t.name), detail: `${grid.title} ${i + 1}`, points: t.x.length, read: () => ({ ...t, name: name(t.name) }) }))) }];
+    return [{ kind: "sheet", title: grid.title, about: "", offers: distinct(traces.map((t, i) => ({ name: name(t.name), detail: `${grid.title} ${i + 1}`, points: t.x.length, read: () => ({ ...t, name: name(t.name), ...(t.at && { at: { ...t.at, sheet: grid.title } }) }) }))) }];
   } catch {
     return null;
   }

@@ -523,7 +523,7 @@ export function readCasa(text: string, source: string): Found {
     const energy = rows.map((r) => r[e]);
     const same = { region: regionFrom(region), sample: said(sample), energy, kinetic: false, unit: "cps" as const, photon };
     list.push({ ...same, y: rows.map((r) => r[y]), ...(time && { time }) });
-    const places = about("Position").map(Number);
+    const places = about("Position").map((c) => (c === "" ? NaN : Number(c)));
     titles.slice(y + 1).forEach((t, k) => {
       if (!t) return;
       const kind = /^background/i.test(t) ? "background" : /^envelope/i.test(t) ? "sum" : "line";

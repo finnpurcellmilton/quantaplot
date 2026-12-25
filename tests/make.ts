@@ -247,24 +247,45 @@ export function xlsx(rows: Cell[][], chart?: string, more: Record<string, Cell[]
   });
 }
 
-/** The container of old Office files, with one stream of at least 4096 bytes. */
-export function compound(name: string, stream: Uint8Array): Uint8Array {
-  const data = new Uint8Array(Math.max(4096, Math.ceil(stream.length / 512) * 512));
-  data.set(stream);
-  const n = data.length / 512;
-  const chain = Array.from({ length: 128 }, (_, i) => (i === 0 ? 0xfffffffd : i === 1 ? 0xfffffffe : i < 2 + n ? (i === 1 + n ? 0xfffffffe : i + 1) : 0xffffffff));
+/** The container of old Office files. Streams under 4096 bytes share one of their own. */
+export function compounds(streams: Record<string, Uint8Array>): Uint8Array {
+  const all = Object.entries(streams);
+  const END = 0xfffffffe;
+  const table: number[] = [0xfffffffd];
+  const sectors: Uint8Array[] = [];
+  /** Lay bytes into sectors one after the other, and return where they begin. */
+  const lay = (b: Uint8Array): number => {
+    if (!b.length) return END;
+    const first = 1 + sectors.length;
+    const n = Math.ceil(b.length / 512);
+    for (let i = 0; i < n; i++) {
+      sectors.push(record(512, { 0: b.subarray(512 * i, 512 * (i + 1)) }));
+      table.push(i === n - 1 ? END : first + i + 1);
+    }
+    return first;
+  };
+  const small = all.filter(([, b]) => b.length < 4096);
+  const [pool, links, begins]: [Uint8Array[], number[], Map<string, number>] = [[], [], new Map()];
+  for (const [name, b] of small) {
+    begins.set(name, links.length);
+    const n = Math.max(1, Math.ceil(b.length / 64));
+    for (let i = 0; i < n; i++) links.push(i === n - 1 ? END : links.length + 1);
+    pool.push(record(64 * n, { 0: b }));
+  }
+  const shared = join(...pool);
+  const [poolAt, linksAt] = [lay(shared), lay(join(...links.map(u32)))];
+  for (const [name, b] of all) if (b.length >= 4096) begins.set(name, lay(b));
   const entry = (title: string, type: number, first: number, size: number) => record(128, { 0: [...title].flatMap((c) => u16(c.charCodeAt(0))), 64: u16(2 * title.length + 2), 66: [type], 116: u32(first), 120: u32(size) });
+  const directory = lay(join(entry("Root Entry", 5, poolAt, shared.length), ...all.map(([name, b]) => entry(name, 2, begins.get(name)!, b.length))));
   return join(
-    record(76, { 0: [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1], 26: u16(3), 28: u16(0xfffe), 30: u16(9), 32: u16(6), 44: u32(1), 48: u32(1), 56: u32(4096), 60: u32(0xfffffffe), 68: u32(0xfffffffe) }),
+    record(76, { 0: [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1], 26: u16(3), 28: u16(0xfffe), 30: u16(9), 32: u16(6), 44: u32(1), 48: u32(directory), 56: u32(4096), 60: u32(linksAt), 68: u32(END) }),
     u32(0),
     ...Array.from({ length: 108 }, () => u32(0xffffffff)),
-    ...chain.map(u32),
-    entry("Root Entry", 5, 0xfffffffe, 0),
-    entry(name, 2, 2, data.length),
-    new Uint8Array(256),
-    data,
+    ...Array.from({ length: 128 }, (_, i) => u32(table[i] ?? 0xffffffff)),
+    ...sectors,
   );
 }
+export const compound = (name: string, stream: Uint8Array): Uint8Array => compounds({ [name]: record(Math.max(4096, stream.length), { 0: stream }) });
 
 /** A workbook of Excel 97 to 2003 with one sheet. The table of strings is cut in the middle of a word. */
 export function xls(rows: Cell[][]): Uint8Array {

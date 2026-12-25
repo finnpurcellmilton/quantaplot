@@ -30,6 +30,8 @@ export interface SurveyLine {
   /** The weaker one of two, which is never named. */
   second?: boolean;
   auger?: boolean;
+  /** This much higher lies a second line that a survey doesn't separate from it. */
+  with?: number;
 }
 
 type Survey = Points & { photo?: Photo; raw?: Points };
@@ -87,18 +89,33 @@ export function surveyPeaks(t: Survey): SurveyPeak[] {
   const tops: SurveyPeak[] = [];
   const step = (t.x[n - 1] - t.x[0]) / (n - 1);
   const reach = Math.max(1, Math.round(1.5 / step));
+  const stride = Math.max(1, Math.round(0.8 / step));
+  const soft = Array.from(t.y, (_, i) => {
+    let [sum, all] = [0, 0];
+    for (let k = Math.max(0, i - stride); k <= Math.min(n - 1, i + stride); k++) {
+      const w = stride + 1 - Math.abs(k - i);
+      [sum, all] = [sum + w * t.y[k], all + w];
+    }
+    return sum / all;
+  });
   for (let i = 1; i < n - 1; i++) {
     if (seen[i].sure < SURE) continue;
     let top = true;
     for (let j = Math.max(0, i - reach); j <= Math.min(n - 1, i + reach) && top; j++) top = seen[j].net < seen[i].net || j === i || (seen[j].net === seen[i].net && j > i);
     if (!top) continue;
-    // the highest reading nearby, a little smoothed
+    // uphill from there to the top of the line, which the wide averages miss where two lines lie close together
     let at = i;
-    const soft = (k: number) => (t.y[Math.max(0, k - 1)] + 2 * t.y[k] + t.y[Math.min(n - 1, k + 1)]) / 4;
-    for (let k = Math.max(0, i - reach); k <= Math.min(n - 1, i + reach); k++) if (soft(k) > soft(at)) at = k;
-    tops.push({ at: t.x[Math.abs(t.x[at] - t.x[i]) < 1.6 ? at : i], net: seen[i].net, sure: seen[i].sure });
+    for (;;) {
+      let next = at;
+      for (let k = Math.max(0, at - stride); k <= Math.min(n - 1, at + stride); k++) if (soft[k] > soft[next]) next = k;
+      if (next === at || Math.abs(t.x[next] - t.x[i]) > 3.6) break;
+      at = next;
+    }
+    const same = tops.find((p) => p.at === t.x[at]);
+    if (!same) tops.push({ at: t.x[at], net: seen[i].net, sure: seen[i].sure });
+    else if (seen[i].net > same.net) Object.assign(same, { net: seen[i].net, sure: seen[i].sure });
   }
-  return tops;
+  return tops.sort((a, b) => a.at - b.at);
 }
 
 /** The escape of electrons from deeper down grows with their energy to about this power. */
@@ -118,7 +135,7 @@ export function linesIn(element: string, t: Pick<Survey, "x" | "photo">): Survey
     const [a, b] = c.strength[tube];
     // two lines that a survey doesn't separate are one
     const apart = c.split > 3.5;
-    out.push({ element, name: c.shell, at: c.at, main: c.shell === main?.shell, strength: (apart ? a : a + b) * seen });
+    out.push({ element, name: c.shell, at: c.at, main: c.shell === main?.shell, strength: (apart ? a : a + b) * seen, ...(!apart && c.split > 1.5 && { with: c.split }) });
     if (apart) out.push({ element, name: c.shell, at: c.at + c.split, main: false, strength: b * seen, second: true });
   }
   const auger = augerOf(element);
@@ -175,13 +192,14 @@ function match(element: string, t: Survey, peaks: SurveyPeak[], all: Sieve[], mo
   const main = lines.find((l) => l.main) ?? lines[0];
   if (!main || main.auger) return null;
   let winner: ElementSeen | null = null;
-  for (const start of peaks) {
-    const shift = start.at - main.at - moved;
+  // the top of two lines in one is the first of them, or the second where another state adds to it
+  for (const [start, beyond] of peaks.flatMap((p) => (main.with ? [0, main.with] : [0]).map((b) => [p, b] as const))) {
+    const shift = start.at - main.at - moved - beyond;
     if (shift < CHEMISTRY[0] || shift > CHEMISTRY[1]) continue;
     const found: ElementSeen["found"] = [];
     const absent: SurveyLine[] = [];
     for (const line of lines) {
-      const at = line.at + moved + shift;
+      const at = line.at + moved + shift + (line === main ? beyond : 0);
       // lines of the outer s shells are broad, and what is around them is not flat
       const slack = line.auger ? 9 : line === main ? 0.01 : 1.6 + (line.at > 600 || /s|3p|4[pd]|5/.test(line.name) ? 1.2 : 0);
       const near = peaks.filter((p) => Math.abs(p.at - at) <= slack && !found.some((f) => f.peak === p)).sort((a, b) => (line.auger ? b.sure - a.sure : Math.abs(a.at - at) - Math.abs(b.at - at)))[0];
@@ -198,7 +216,7 @@ function match(element: string, t: Survey, peaks: SurveyPeak[], all: Sieve[], mo
     }
     // a peak that another element explains already says little, and so does one that stands where electrons of a stronger peak lost energy
     const worth = (p: SurveyPeak) => Math.min(Math.log2(p.sure / SURE + 1), 5) * (taken.has(p) ? 0.12 : lossOf(p, peaks) ? 0.35 : 1);
-    const weight = found.reduce((sum, f) => sum + worth(f.peak) * (f.line.auger ? 0.6 : 1), 0) - absent.reduce((sum, l) => sum + 2.5 * Math.min(1, (3 * l.strength) / main.strength), 0) - 0.12 * Math.max(0, Math.abs(shift - 1) - 1);
+    const weight = found.reduce((sum, f) => sum + worth(f.peak) * (f.line.auger ? 0.6 : 1), 0) - absent.reduce((sum, l) => sum + 2.5 * Math.min(1, (3 * l.strength) / main.strength), 0) - 0.12 * Math.max(0, Math.abs(shift - 1) - 1) - (beyond ? 0.5 : 0);
     if (!winner || weight > winner.weight) winner = { element, found, absent, shift, weight };
   }
   return winner;

@@ -458,7 +458,7 @@ export function inShort(t: Pick<Preparable, "kind" | "xUnit" | "prep" | "average
   const p = t.prep ?? {};
   return [
     t.averaged && `mean of ${t.averaged.length}`,
-    p.charge && isPhoto(t) && `moved by ${signed(p.charge.to - p.charge.at)} eV, for ${p.charge.line} at ${figureOf(p.charge.to)} eV`,
+    p.charge && p.charge.to !== p.charge.at && isPhoto(t) && `moved by ${signed(p.charge.to - p.charge.at)} eV, for ${p.charge.line} at ${figureOf(p.charge.to)} eV`,
     p.spikes && canSpike(t) && "spikes taken away",
     p.response && canCorrect(t) && "corrected for the detector",
     p.inner && canCorrect(t) && "corrected for the inner filter effect",
@@ -505,7 +505,7 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
   // one step at a time over all traces, so that the sentences come in the order the steps were taken
   for (const { name, kind, prep: p } of all) {
     const c = p?.charge;
-    if (!c || !isPhoto({ kind })) continue;
+    if (!c || c.at === c.to || !isPhoto({ kind })) continue;
     add(`charge ${c.line} ${c.at} ${c.to}`, name, (of) => `Binding energies in ${lower(of)} were corrected for the charge of the sample by ${signed(c.to - c.at)} eV, which sets the ${c.line} line${c.line === "C 1s" ? " of adventitious carbon" : ""} to ${figureOf(c.to)} eV.`, [CITE.charging]);
   }
   for (const { name, kind, xUnit, prep: p } of all) if (p?.spikes && canSpike({ kind, xUnit })) add(`spikes ${p.spikes}`, name, (of) => `Spikes from cosmic rays, of at most ${STRUCK} readings and at least ${p.spikes} times as high as the noise, were replaced by straight lines in ${lower(of)}.`);

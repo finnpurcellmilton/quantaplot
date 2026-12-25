@@ -10,7 +10,9 @@ import { GROUND_NAME, type Ground } from "../core/shirley";
 import { stretchOf } from "../core/stated";
 import { DEEPER, linesIn, suggestInSurvey, surveyPeaks } from "../core/surveyed";
 import type { Trace } from "../core/trace";
+import { plain } from "../core/ink";
 import { figure } from "../core/working";
+import { baseName } from "../readers/columns";
 import { choice, copyable, el, rich, table } from "./dom";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
 
@@ -58,7 +60,7 @@ export function atomsTool(p: Parts): ToolPanel {
     const t = counted().find((q) => q.id === set.trace);
     return all.find((q) => t && sampleOf(q) === sampleOf(t)) ?? all[0];
   };
-  const nameOfSample = (t: Trace): string => [t.photo?.sample, t.photo?.at].filter(Boolean).join(", ") || t.source;
+  const nameOfSample = (t: Trace): string => [t.photo?.sample, t.photo?.at].filter(Boolean).join(", ") || baseName(t.source);
 
   const narrow = (t: Trace): { trace: Trace; core: Core }[] =>
     counted().filter((q) => sampleOf(q) === sampleOf(t) && !isSurvey(q)).flatMap((q) => {
@@ -78,7 +80,18 @@ export function atomsTool(p: Parts): ToolPanel {
     if (!had) guessed.set(t.y, (had = suggestInSurvey(t, surveyPeaks(t)).map((e) => e.element)));
     return had;
   }
-  const typed = (t: Trace): string => set.elements.find((e) => e.id === t.id)?.text ?? suggested(t).join(", ");
+  /** The surveys of one sample at many depths or times. They are searched for the same elements, so that each has a value at every one. */
+  const levelsOf = (t: Trace): Trace[] => (t.photo?.sample && t.photo.at ? counted().filter((q) => q.source === t.source && q.photo?.sample === t.photo!.sample && q.photo?.at && isSurvey(q)) : [t]);
+  function typed(t: Trace): string {
+    const own = set.elements.find((e) => e.id === t.id);
+    if (own) return own.text;
+    const levels = levelsOf(t);
+    const said = set.elements.findLast((e) => levels.some((q) => q.id === e.id));
+    if (said) return said.text;
+    const found = levels.flatMap(suggested);
+    // what only one survey out of many shows is more likely a mistake
+    return [...new Set(found)].filter((e) => levels.length < 4 || found.filter((q) => q === e).length > 1).join(", ");
+  }
   /** The lines of a survey to use, one for each element, or the ones that were named. */
   function named(t: Trace): { cores: Core[]; unknown: string[] } {
     const cores: Core[] = [];
@@ -141,7 +154,7 @@ export function atomsTool(p: Parts): ToolPanel {
     const one = chosen(all)?.line;
     const survey = surveyOf(t);
     form.append(
-      field("Sample", choice(samples().map((q): [string, string] => [String(q.id), nameOfSample(q)]), String(t.id), "Sample", (v) => {
+      field("Sample", choice(samples().map((q): [string, string] => [String(q.id), plain(nameOfSample(q))]), String(t.id), "Sample", (v) => {
         set.trace = Number(v);
         host.whole();
         again();

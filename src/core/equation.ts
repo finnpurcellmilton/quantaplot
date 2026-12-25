@@ -107,7 +107,7 @@ export function spelled(text: string): string {
 
 const STATE = /\((s|l|g|aq|cr|am|sol|solv|surr|ads|surf|vap|gas|liq|solid)\)$/;
 const minus = (s: string) => s.replace(/-/g, "\u2212");
-const METAL = /^(Li|Be|Na|Mg|Al|K|Ca|Sc|Ti|V|Cr|Mn|Fe|Co|Ni|Cu|Zn|Ga|Ge|Rb|Sr|Y|Zr|Nb|Mo|Tc|Ru|Rh|Pd|Ag|Cd|In|Sn|Sb|Cs|Ba|La|Ce|Pr|Nd|Pm|Sm|Eu|Gd|Tb|Dy|Ho|Er|Tm|Yb|Lu|Hf|Ta|W|Re|Os|Ir|Pt|Au|Hg|Tl|Pb|Bi|Po|Ra|Ac|Th|Pa|U|Np|Pu|Am|Cm|Ln|M)$/;
+export const METAL = /^(Li|Be|Na|Mg|Al|K|Ca|Sc|Ti|V|Cr|Mn|Fe|Co|Ni|Cu|Zn|Ga|Ge|Rb|Sr|Y|Zr|Nb|Mo|Tc|Ru|Rh|Pd|Ag|Cd|In|Sn|Sb|Cs|Ba|La|Ce|Pr|Nd|Pm|Sm|Eu|Gd|Tb|Dy|Ho|Er|Tm|Yb|Lu|Hf|Ta|W|Re|Os|Ir|Pt|Au|Hg|Tl|Pb|Bi|Po|Ra|Ac|Th|Pa|U|Np|Pu|Am|Cm|Ln|M)$/;
 /** Bare numbers and signs after an element that is no metal, and what else they could mean. */
 const NONMETAL: Record<string, [asCharge: boolean, name: string, other: string]> = {
   "O2-": [true, "oxide", "O2^-"], "S2-": [true, "sulfide", "S2^-"], "Se2-": [true, "selenide", "Se2^-"], "Te2-": [true, "telluride", "Te2^-"], "P3-": [true, "phosphide", "P3^-"], "As3-": [true, "arsenide", "As3^-"],

@@ -10,6 +10,7 @@ import { example, exampleCd, exampleDecay, exampleInfrared, exampleRuns, example
 import type { Micrograph } from "../core/micrograph";
 import { exampleAfm } from "../example-afm";
 import { exampleMicrographs, exampleXrays } from "../example-micrographs";
+import { exampleXps } from "../example-xps";
 import { exampleXrd } from "../example-xrd";
 import { exampleNmr } from "../example-nmr";
 import { exampleNmr2d } from "../example-nmr2d";
@@ -37,6 +38,7 @@ const EXAMPLES: Record<string, () => Spectrum[]> = {
   gas: exampleGas,
   xrd: exampleXrd,
   edx: exampleXrays,
+  xps: exampleXps,
 };
 /** Some take seconds to simulate on a phone, so the button says that it was pressed before the page is busy with it. */
 async function showExample(b: HTMLElement, make: () => Spectrum[], pictures?: () => Micrograph[]): Promise<void> {
@@ -67,4 +69,4 @@ function putExample(spectra: Spectrum[], pictures?: () => Micrograph[]): void {
   update();
 }
 for (const b of $("examples").querySelectorAll<HTMLElement>("[data-of]")) b.addEventListener("click", () => void showExample(b, EXAMPLES[b.dataset.of!] ?? (() => []), { pictures: exampleMicrographs, afm: exampleAfm }[b.dataset.of!]));
-$("example").addEventListener("click", () => void showExample($("example"), () => ["spectra", "decay", "infrared", "nmr", "nmr2d", "chrom", "cv", "eis", "dsc", "sizes", "gas", "xrd", "edx"].flatMap((k) => EXAMPLES[k]()), exampleMicrographs));
+$("example").addEventListener("click", () => void showExample($("example"), () => ["spectra", "decay", "infrared", "nmr", "nmr2d", "chrom", "cv", "eis", "dsc", "sizes", "gas", "xrd", "edx", "xps"].flatMap((k) => EXAMPLES[k]()), exampleMicrographs));

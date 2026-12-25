@@ -181,7 +181,7 @@ export function atomsReport(sample: string, atoms: Atom[], ways: Ways): Report {
   if (carbon && carbon.share.v > 0.05 && atoms.length > 2) step("Carbon from the air lies on top of nearly every sample. It weakens the lines of everything below it, those of slow electrons the most. The ratios of the other elements say more than their shares.");
 
   const shares = atoms.filter((a) => a.clear);
-  out.written.result = `${sample}: ${list(shares.map((a) => `${(100 * a.share.v).toFixed(1)} at.% ${a.line.core.element}`))}${atoms.length > shares.length ? `; ${list(atoms.filter((a) => !a.clear).map((a) => a.line.core.element))} not found` : ""}.`;
+  out.written.result = `${sample}: ${list(shares.map((a) => `${(100 * a.share.v).toFixed(1)} at.% ${a.line.core.element}`))}${atoms.length > shares.length ? `; ${list(atoms.filter((a) => !a.clear).map((a) => a.line.core.element))} not clear of the noise` : ""}.`;
   const grounds = [...new Set(lines.map((l) => (l.ground === "line" ? "straight" : GROUND_NAME[l.ground].replace(" background", ""))))];
   out.written.method.push({
     text: `Atomic percentages were worked out from the areas of ${list(atoms.map(name))}${survey ? " in the survey" : ""} over ${list(grounds)} backgrounds${worked.length ? `, divided by ${list(["photoionisation cross sections", ...(worked[0].passed !== undefined ? ["the transmission of the analyser"] : []), `the escape depth of the electrons, taken to go as the kinetic energy to the power of ${figure(ways.deeper, 3)}`])}` : ", divided by the sensitivity factors of the instrument"}${worked.length && worked.length < atoms.length ? ` (${list(atoms.filter(own).map(name))}: factors of the instrument)` : ""}.`,

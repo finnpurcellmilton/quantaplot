@@ -1,3 +1,4 @@
+import { METAL } from "../core/equation";
 import type { FigureLabel, Series } from "../core/figure";
 import { yLabel } from "../core/labels";
 import { nameOf } from "../core/levels";
@@ -228,7 +229,8 @@ export function statesTool(p: Parts): ToolPanel {
         },
       }, f.states.length === 1 ? "Name it and add others" : "Name them and set their energies"));
     }
-    if (!w.tail && !w.rows.length && f.alike > 0.5) {
+    const metal = coreOf(t);
+    if (!w.tail && !w.rows.length && f.alike > 0.5 && metal && METAL.test(metal.element) && Math.abs(f.states[0].x.v - metal.at) < 1.2) {
       // lines of metals lean to one side, which more states would only imitate
       const tailed = solve(t, blank(f.states.length, { ...w, tail: true }), { ...w, tail: true });
       if (typeof tailed !== "string" && tailed.chi < 0.5 * f.chi) {

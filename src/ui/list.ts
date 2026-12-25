@@ -9,7 +9,7 @@ import { TUBES } from "../core/scattering";
 import { curveName } from "../core/sweeps";
 import type { Kind, XUnit } from "../core/types";
 import { groupOf, isHeat, X_LABEL } from "../core/units";
-import { isPhoto, photonName, photonOf, PHOTONS } from "../core/photo";
+import { isCounted, isPhoto, photonName, photonOf, PHOTONS, regionName } from "../core/photo";
 import { isSizing } from "../core/sizing";
 import { isSorption } from "../core/adsorption";
 import { isThermal } from "../core/thermal";
@@ -160,6 +160,23 @@ function others(): void {
   });
 }
 
+/** Photoelectron spectra come as many regions of a few samples, and one region at a time is what a figure can show. */
+function regionRow(): HTMLElement[] {
+  const all = inGroup().filter(isPhoto);
+  const regions = [...new Set(all.filter(isCounted).map(regionName))];
+  if (regions.length < 2) return [];
+  const shownNow = [...new Set(all.filter((t) => t.visible).map(regionName))];
+  const menu = choice([...(shownNow.length === 1 ? [] : [["", shownNow.length ? "Several" : "None"] as [string, string]]), ...regions.map((r): [string, string] => [r, capital(r)])], shownNow.length === 1 ? shownNow[0] : "", "Region to show", (v) => {
+    if (!v) return;
+    for (const t of all) t.visible = isCounted(t) && regionName(t) === v;
+    now.range = undefined;
+    chooseScale();
+    update();
+    $("list").querySelector<HTMLElement>("#region select")?.focus();
+  });
+  return [el("li", { id: "region" }, el("label", {}, "Show the region ", menu))];
+}
+
 function list(): void {
   const scans = scansIn(now.traces);
   const rows = rowsNow();
@@ -287,7 +304,7 @@ function list(): void {
       if (how) li.append(how);
       return [li];
   });
-  $("list").replaceChildren(...folded(items));
+  $("list").replaceChildren(...regionRow(), ...folded(items));
   others();
 }
 

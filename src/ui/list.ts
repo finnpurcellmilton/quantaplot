@@ -463,9 +463,10 @@ const lookHost = (rows: Trace[][], ways: Trace[]) => ({
 
 /** Which X-rays knocked the electrons out, where the file doesn't say. The other traces of the file were made with the same. */
 function photonsOf(t: Trace): (Node | string)[] {
+  // what is chosen for one file goes for the others that nothing was chosen for yet, since they are mostly from the same instrument
   const set = (photon: number) => {
     for (const o of now.traces) {
-      if (!isPhoto(o) || o.photo?.guessed === undefined || o.source !== t.source) continue;
+      if (!isPhoto(o) || o.photo?.guessed === undefined || (o.source !== t.source && !o.photo.guessed)) continue;
       const by = o.photo.kinetic ? photon - photonOf(o) : 0;
       o.photo = { ...o.photo, photon, guessed: false };
       const moved = (x: Float64Array) => x.map((v) => Number((v + by).toFixed(5)));

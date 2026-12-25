@@ -428,7 +428,7 @@ td { text-align: right; border-top: 1px solid var(--edge); white-space: nowrap; 
 #writeup .head { justify-content: space-between; }
 #writeup h3 { margin: 0; font-size: .95rem; font-weight: 650; }
 #writeup .part { padding: 0; max-width: 50rem; }
-#writeup .text { padding: .6rem .8rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--field); overflow-wrap: anywhere; white-space: pre-wrap; }
+#writeup .text { flex: 1 1 100%; padding: .6rem .8rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--field); overflow-wrap: anywhere; white-space: pre-wrap; }
 #writeup .text p { margin: 0; }
 #writeup .text p + p { margin-top: .6rem; }
 #writeup ol { padding-left: 1.4rem; margin-top: .6rem; display: grid; gap: .2rem; overflow-wrap: anywhere; }

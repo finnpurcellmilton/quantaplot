@@ -295,7 +295,7 @@ export function statesTool(p: Parts): ToolPanel {
     const region = core && !isSurvey(t) ? nameOf(core) : regionName(t);
     const label = yLabel(["xps"], "none", false, [t.yUnit]);
     const hint = set.drag === "fit" ? "Drag across the lines to fit. Double-click to see everything." : undefined;
-    const what = `${region.charAt(0).toUpperCase()}${region.slice(1)} region of the X-ray photoelectron spectrum of ${t.photo?.sample || "[sample]"}`;
+    const what = `${region.charAt(0).toUpperCase()}${region.slice(1)} region of the X-ray photoelectron spectrum of ${t.recorded?.simulated ? "simulated " : ""}${t.photo?.sample || "[sample]"}`;
     const { color } = host.look(t);
     const margin = 0.12 * (range[1] - range[0]);
     const seen: [number, number] = [Math.max(t.x[0], range[0] - margin), Math.min(t.x[t.x.length - 1], range[1] + margin)];

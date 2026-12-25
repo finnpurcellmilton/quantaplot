@@ -2547,6 +2547,151 @@ function onMaps(page) {
 }
 
 /** Baselines, spikes, the detector and the inner filter effect, and yields from an integrating sphere. */
+async function electrons() {
+  let page = await open();
+  let tool = press(page);
+  const settled = (ms = 300) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const texts = () => page.locator("#figure svg text").evaluateAll((l) => l.map((t) => t.textContent.replace(/\u200b/g, "").trim()));
+  const answer = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+  const cells = (table) => page.locator(`${table} tbody tr`).evaluateAll((l) => l.map((r) => [...r.children].map((c) => c.textContent.trim())));
+  const named = async () => (await page.locator("#list li:not(#region):not(.off) textarea.name").evaluateAll((l) => l.map((b) => b.value)));
+  const region = async (name) => {
+    await page.locator("#region select").selectOption({ label: name });
+    await settled();
+  };
+  const spots = () => page.evaluate(() => {
+    const all = [...document.querySelectorAll("#figure svg text")].map((t) => ({ v: Number(t.textContent.trim() || NaN), b: t.getBoundingClientRect() })).filter((t) => t.v > 20 && t.v < 1300);
+    const low = Math.max(...all.map((t) => t.b.top));
+    return all.filter((t) => Math.abs(t.b.top - low) < 3).map((t) => ({ v: t.v, x: t.b.left + t.b.width / 2, y: t.b.top }));
+  });
+  const drag = async (a, b, up = 150) => {
+    await page.locator("#paper").scrollIntoViewIfNeeded();
+    const [p, q] = (await spots()).sort((m, n) => m.v - n.v);
+    const at = (v) => p.x + ((q.x - p.x) * (v - p.v)) / (q.v - p.v);
+    await page.mouse.move(at(a), p.y - up);
+    await page.mouse.down();
+    await page.mouse.move(at(b), p.y - up, { steps: 5 });
+    await page.mouse.up();
+    await settled();
+  };
+  const fill = async (box, value) => {
+    await box.fill(value);
+    await box.blur();
+    await settled();
+  };
+
+  await showExample(page, '#examples [data-of="xps"]');
+  await settled();
+  const on = (await spots()).sort((m, n) => m.v - n.v);
+  check("binding energies go up to the left", (await texts()).includes("Binding energy (eV)") && on.length > 3 && on[0].x > on.at(-1).x, JSON.stringify(on));
+  check("one region of both samples is there at first", (await named()).join("|") === "TiO_{2}, Ti 2p|TiO_{2}, etched, Ti 2p", (await named()).join("|"));
+  await region("O 1s");
+  check("a menu shows another region of all samples", (await named()).join("|") === "TiO_{2}, O 1s|TiO_{2}, etched, O 1s" && (await page.locator("#region select").inputValue()) === "O 1s", (await named()).join("|"));
+  await region("Survey");
+
+  await tool("Elements");
+  await settled();
+  check("elements are suggested from a survey", /O 1s 532.*C 1s 287.*Ti 2p 460/.test(await answer()), (await answer()).slice(0, 500));
+  await page.click('#answer button:has-text("Tick all")');
+  await settled();
+  const shown = await texts();
+  check("and named on the figure", ["O 1s", "C 1s", "Ti 2p", "O KLL"].filter((t) => !shown.includes(t)).length === 0, (await texts()).join("|"));
+  check("a charge is noticed", (await answer()).includes("the sample held a charge"), (await answer()).slice(-900));
+  await tool("Elements");
+
+  await region("Ti 2p");
+  await page.click("#prepare > summary");
+  await page.locator('[aria-label="Correct the charge with"]').selectOption({ index: 1 });
+  await settled();
+  const remarks = async () => (await page.locator("#list .done").allInnerTexts()).join("|");
+  check("the charge is found from C 1s, for every region of a sample", ((await remarks()).match(/Moved by \u22121\.6\d eV, for C 1s at 284\.8 eV/g) ?? []).length === 4 && ((await remarks()).match(/Moved by/g) ?? []).length === 8, await remarks());
+  await page.click("#prepare > summary");
+
+  await tool("Fit states");
+  await settled(700);
+  await page.locator("#measure select").first().selectOption({ label: "TiO2, etched, Ti 2p" });
+  await settled(700);
+  check("the program finds two states", /takes 2 states/.test(await answer()), (await answer()).slice(0, 300));
+  await page.click("#name-states");
+  await settled();
+  for (const [i, n] of [[0, "Ti^{3+}"], [1, "Ti^{4+}"]]) await fill(page.locator("#state-rows input[type=text]").nth(i), n);
+  const share = async () => Number(/Ti3\+ [\d.]+ \u00b1 [\d.]+ eV [\d.]+ eV wide, ([\d.]+)/.exec(await answer())?.[1]);
+  check("with the shares that they were made with", Math.abs((await share()) - 28.1) < 1.5, (await answer()).slice(0, 400));
+  check("named on the figure, with the residuals below", (await texts()).includes("Ti3+") && (await texts()).includes("Ti4+") && (await texts()).includes("Shirley background") && (await texts()).some((t) => t.startsWith("Res.")), (await texts()).join("|"));
+  await page.screenshot({ path: join(pictures, "states.png"), fullPage: true });
+  const ends = async () => Promise.all(["Fit from", "Fit to"].map((l) => page.locator(`[aria-label="${l}"]`).inputValue()));
+  const [before] = await ends();
+  await drag(454.5, 467);
+  const [from, to] = await ends();
+  check("dragging sets the range to fit", Math.abs(from - 454.5) < 0.15 && Math.abs(to - 467) < 0.15, `${before}: ${from} ${to}`);
+  await page.locator('[aria-label="Background"]').selectOption("tougaard");
+  await settled(500);
+  check("another background gives nearly the same", Math.abs((await share()) - 28.1) < 2 && (await texts()).includes("Tougaard background"), (await answer()).slice(0, 300));
+  await page.locator('[aria-label="Background"]').selectOption("shirley");
+  await settled(500);
+  await page.click("#to-word");
+  await settled(400);
+  const written = async () => (await page.locator("#writeup").innerText()).replace(/\s+/g, " ");
+  check("the caption says what is drawn", (await written()).includes("Ti 2p region of the X-ray photoelectron spectrum of simulated TiO2, etched, fitted with 2 states: Ti3+, Ti4+."), (await written()).slice(0, 700));
+  check("the methods say what was held", /over a Shirley background with products of Gaussian and Lorentzian functions \(30% Lorentzian\).*held at a splitting of 5\.75 eV and at an area ratio of 2:1/.test(await written()), (await written()).slice(0, 2500));
+
+  const table = await download(page, "#csv");
+  const rows = table.toString("utf8").replace(/^\ufeff/, "").split(/\r?\n/);
+  check("the table has the readings, the states and the residuals", /Ti3\+.*Ti4\+.*Fit.*Residuals/.test(rows[0]) && rows.length > 200, rows.slice(0, 2).join(" / "));
+  const work = await download(page, "#work");
+
+  await tool("Composition");
+  await settled(500);
+  const atoms = async () => Object.fromEntries((await cells("#atoms")).map((r) => [r[1], Number.parseFloat(r[5])]));
+  const first = await atoms();
+  check("the composition is the one the sample was made with", Math.abs(first["Ti 2p"] - 22) < 0.6 && Math.abs(first["O 1s"] - 52) < 0.6 && Math.abs(first["C 1s"] - 26) < 0.6, JSON.stringify(first));
+  const all = await cells("#all-atoms");
+  check("all samples are in one table", all.length === 2 && all[1][0] === "TiO2, etched" && Math.abs(Number.parseFloat(all[1][1]) - 32) < 1, JSON.stringify(all));
+  await page.locator("#atoms input[type=checkbox]").nth(2).uncheck();
+  await settled();
+  const without = await atoms();
+  check("a line can be left out", Math.abs(without["Ti 2p"] + without["O 1s"] - 100) < 0.11 && Math.abs(without["O 1s"] / without["Ti 2p"] - first["O 1s"] / first["Ti 2p"]) < 0.02, JSON.stringify(without));
+  await page.locator("#atoms input[type=checkbox]").nth(2).check();
+  await settled();
+  await page.locator("#measure summary", { hasText: "Factors" }).click();
+  await fill(page.locator("#atom-factors"), "Ti 2p 2.001, O 1s 0.780, C 1s 0.278");
+  check("the factors of an instrument can be typed", (await cells("#atoms")).map((r) => Number(r[4]).toFixed(2)).join() === "2.00,0.78,0.28", JSON.stringify(await cells("#atoms")));
+  await fill(page.locator("#atom-factors"), "");
+  await page.locator('[aria-label="Areas from"]').selectOption("survey");
+  await settled(500);
+  const wide = await atoms();
+  check("a survey gives about the same", Math.abs(wide["Ti 2p"] - 22) < 3 && Math.abs(wide["C 1s"] - 26) < 3, JSON.stringify(wide));
+  await page.screenshot({ path: join(pictures, "composition.png"), fullPage: true });
+  await page.context().close();
+
+  page = await open();
+  tool = press(page);
+  await page.setInputFiles("#file", { name: "etched.quantaplot", mimeType: "application/json", buffer: work });
+  await page.waitForSelector("#figure svg");
+  await settled(800);
+  check("saved work comes back with its states and charge", Math.abs((await share()) - 28.1) < 2 && ((await remarks()).match(/Moved by/g) ?? []).length === 8, `${(await answer()).slice(0, 200)} ${await remarks()}`);
+  await page.context().close();
+
+  // a table with kinetic energies, whose X-rays aren't said, and two files of one sample
+  page = await open();
+  tool = press(page);
+  const line = (at, high, from, kinetic) => Array.from({ length: 161 }, (_, i) => from + 0.1 * i).map((v) => `${(kinetic ? 1486.6 - v : v).toFixed(2)},${Math.round(400 + high * bell(v, at, 1.3) + (v > at ? 0.05 * high : 0))}`);
+  await page.setInputFiles("#file", [
+    { name: "Film_C1s.csv", mimeType: "text/csv", buffer: Buffer.from(["Kinetic Energy (eV),Counts", ...line(285.6, 3000, 278, true)].join("\n")) },
+    { name: "Film_O1s.csv", mimeType: "text/csv", buffer: Buffer.from(["Kinetic Energy (eV),Counts", ...line(532.1, 7000, 524, true)].join("\n")) },
+  ]);
+  await page.waitForSelector("#figure svg");
+  await settled(500);
+  check("kinetic energies become binding energies", (await texts()).includes("Binding energy (eV)") && (await spots()).every((s) => s.v < 560), (await texts()).join("|"));
+  check("and the regions of one sample are told apart", (await page.locator("#region option").allInnerTexts()).filter((t) => /1s/.test(t)).sort().join() === "C 1s,O 1s", (await page.locator("#region").innerText()));
+  await region("C 1s");
+  const tubes = page.locator('#list select[aria-label^="X-rays"]');
+  await tubes.first().selectOption("Mg K\u03b1");
+  await settled();
+  check("a menu changes the X-rays that were guessed, for all such files", (await tubes.evaluateAll((l) => l.map((s) => s.value))).join() === "Mg K\u03b1,Mg K\u03b1" && (await spots()).length > 2 && (await spots()).every((s) => s.v > 40 && s.v < 65), JSON.stringify(await spots()));
+  await page.context().close();
+}
+
 async function correcting() {
   let page = await open();
   const box = (name) => page.locator(`#prepare [aria-label="${name}"]`);
@@ -4235,7 +4380,7 @@ async function fingers() {
 }
 
 try {
-  const lanes = { layout, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting };
+  const lanes = { layout, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

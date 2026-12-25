@@ -205,6 +205,10 @@ describe("fits of states", () => {
     expect(r.written.result).toContain("with Ti^{3+} and Ti^{4+}, with Ti 2p_{3/2} at 456.9 and 458.6 eV and 28% and 72% of the area, respectively");
     expect(r.written.method.map((m) => m.text).join(" ")).toContain("held at a splitting of 5.75 eV and at an area ratio of 2:1");
     expect(r.cautions.join(" ")).toContain("If the sample held a charge");
+    // and so is the width, which is less than w for a product of the two curves
+    const [, ofW, wide] = [...(/half maximum is ([\d.]+) w/.exec(r.steps.join(" ")) ?? []), /^([\d.]+) eV wide/.exec(r.results[0].note ?? "")?.[1]].map(Number);
+    expect(ofW).toBeCloseTo(0.958, 2);
+    expect(ofW * Number(/w = ([\d.]+) eV\. Area/.exec(r.steps.join(" "))![1])).toBeCloseTo(wide, 1);
     // the area that the working gives is the one it is worked out from
     const [, h, w, area] = /h = ([\d.]+), w = ([\d.]+) eV\. Area = [\d.]+ \u00d7 h \u00d7 w \u00d7 \(1 \+ 0\.5\) = ([\d.]+)/.exec(r.steps.join(" "))!.map(Number);
     expect((h * w * 1.5 * sizeOf("product", 0.3).area) / area).toBeCloseTo(1, 2);

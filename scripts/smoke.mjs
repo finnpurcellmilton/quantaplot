@@ -3555,6 +3555,14 @@ async function heights() {
     await page.click(`#analyse button:text-is("${name}")`);
     await settled();
   };
+  /** Wait until something holds, because a slow computer takes its time, and say whether it does. */
+  const until = async (holds) => {
+    for (let k = 0; k < 60; k++) {
+      if (await holds()) return true;
+      await settled(150);
+    }
+    return false;
+  };
   const answer = async () => (await page.locator("#analyse").innerText()).replace(/\s+/g, " ");
   const list = async () => (await page.locator("#pictures").innerText()).replace(/\s+/g, " ");
   const texts = () => page.locator("#figure svg text").evaluateAll((l) => l.map((t) => t.textContent.trim()));
@@ -3564,6 +3572,8 @@ async function heights() {
   };
   /** Drag on the picture between two places, as shares of its width and height without the colour bar. */
   const drag = async (from, to) => {
+    // the header lies over the top of a page that has moved
+    await page.evaluate(() => scrollTo(0, 0));
     const box = await page.locator("#paper canvas").first().boundingBox();
     const at = ([x, y]) => [box.x + x * box.width, box.y + y * box.height];
     await page.mouse.move(...at(from));
@@ -3585,8 +3595,7 @@ async function heights() {
   check("and have a bar of colours with heights", (await texts()).includes("Height (nm)"), (await texts()).join("|"));
   await page.screenshot({ path: join(pictures, "afm-opened.png"), fullPage: true });
   await page.click('#pictures button:text-is("Level the lines too")');
-  await settled(600);
-  check("the advice levels the lines", !/jump/.test(await list()), await list());
+  check("the advice levels the lines", await until(async () => !/jump/.test(await list())), await list());
   await page.click("#undo");
   await page.waitForFunction(() => /jump/.test(document.querySelector("#pictures").innerText));
   await page.click("#redo");
@@ -3599,8 +3608,7 @@ async function heights() {
   check("a line over an edge gives the height of a flake", Math.abs(step - 0.9) < 0.06, (await answer()).slice(0, 600));
   await page.screenshot({ path: join(pictures, "afm-step.png"), fullPage: true });
   await page.click("#beside");
-  await settled(600);
-  check("its profile goes into a panel beside the picture", (await texts()).includes("Distance (nm)"), (await texts()).join("|"));
+  check("its profile goes into a panel beside the picture", await until(async () => (await texts()).includes("Distance (nm)")), (await texts()).join("|"));
   await page.click('#panels button:text-is("Whole figure")');
   await page.waitForSelector("#figure image");
   const whole = await texts();
@@ -3610,23 +3618,23 @@ async function heights() {
   await showExample(page, '#examples [data-of="afm"]');
   await tool("Level");
   await page.getByLabel("What to do to each scan line").selectOption("level");
-  await settled(600);
+  await until(async () => !/jump/.test(await list()));
   check("Level says what was done", /A tilt of 0\.2\d*\u00b0 was taken off\. The ground, which is \d+% of the picture/.test(await answer()), (await answer()).slice(0, 500));
   await drag([0.02, 0.02], [0.12, 0.1]);
-  check("parts can be marked as flat", (await answer()).includes("The ground in the boxes"), (await answer()).slice(0, 500));
+  check("parts can be marked as flat", await until(async () => (await answer()).includes("The ground in the boxes")), (await answer()).slice(0, 500));
   await page.click('button:text-is("Find the ground by itself again")');
-  await settled(500);
+  await until(async () => !(await answer()).includes("The ground in the boxes"));
   await tool("Roughness");
   const all = Number(/Sq ([\d.]+) nm/.exec(await answer())?.[1]);
   await drag([0.66, 0.6], [0.7, 0.7]);
+  await until(async () => (await answer()).includes("The part in the blue box"));
   const part = Number(/Sq ([\d.]+) nm/.exec(await answer())?.[1]);
   check("a flake alone is smoother than the whole picture", all > 0.45 && all < 0.65 && part > 0.02 && part < 0.2, `${all} and ${part} nm`);
   const table = (await download(page, "#csv")).toString("utf8").split("\r\n");
   check("roughness is saved as a table", /^\ufeff?,Sq,Sa,Sz$/.test(table[0]) && table.length === 5 && Number(table[2].split(",")[1]).toPrecision(2) === part.toPrecision(2), table.join("|"));
   await page.click('button:text-is("Use the whole picture again")');
   await page.click('#analyse button:text-is("Distribution")');
-  await settled();
-  check("the heights are shown as a distribution with their levels", (await texts()).some((t) => /^0\.\d+ nm$/.test(t)) && (await texts()).includes("Height (nm)"), (await texts()).join("|"));
+  check("the heights are shown as a distribution with their levels", await until(async () => (await texts()).some((t) => /^0\.\d+ nm$/.test(t)) && (await texts()).some((t) => t.startsWith("Share of the area"))), (await texts()).join("|"));
   await page.screenshot({ path: join(pictures, "afm-heights.png"), fullPage: true });
   await page.click('#analyse button:text-is("Picture")');
 
@@ -3647,8 +3655,7 @@ async function heights() {
   page = await open();
   await page.setInputFiles("#file", { name: "afm.quantaplot", mimeType: "", buffer: work });
   await page.waitForFunction(() => document.querySelectorAll("#pictures li").length === 2);
-  await settled(800);
-  check("saved work opens with all of it", (await page.locator("#figure").innerHTML()) === before[0] && (await answer()) === before[1], (await answer()).slice(0, 300));
+  check("saved work opens with all of it", await until(async () => (await page.locator("#figure").innerHTML()) === before[0] && (await answer()) === before[1]), (await answer()).slice(0, 300));
 
   // files of three makers, with their other channels
   await page.click("#clear");
@@ -3657,8 +3664,7 @@ async function heights() {
   await give(3, ["a.jpk", jpk(scan)], ["b.gwy", gwy(scan)], ["c.nid", nid(scan)]);
   check("files of JPK, Gwyddion and Nanosurf open", ((await list()).match(/AFM height, (tapping mode, )?480 nm wide, 48 \u00d7 32 pixels/g) ?? []).length === 3, await list());
   await page.locator("#pictures li").first().locator("select").selectOption({ label: "Phase (\u00b0)" });
-  await settled(500);
-  check("another channel opens as a picture of its own", (await page.locator("#pictures li").count()) === 4 && (await texts()).includes("Phase (\u00b0)"), `${await list()} ${(await texts()).join("|")}`);
+  check("another channel opens as a picture of its own", await until(async () => (await page.locator("#pictures li").count()) === 4 && (await texts()).includes("Phase (\u00b0)")), `${await list()} ${(await texts()).join("|")}`);
   await give(5, ["curves.nid", nid(scan, { curves: true })]);
   check("a file with curves alone gives a message", (await page.locator("#problems").innerText()).includes("holds curves and no picture"), await page.locator("#problems").innerText());
   const values = (await download(page, "#csv")).toString("utf8").split("\r\n");

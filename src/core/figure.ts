@@ -46,6 +46,8 @@ export interface Series {
   hollow?: boolean;
   /** The area under the line is tinted. */
   shade?: boolean;
+  /** The tint reaches down to these heights and not to zero, as for a line that stands on a background. */
+  over?: Float64Array;
   /** One way of a curve that runs back: which curve, whether it was recorded from right to left, and which time round. */
   way?: { of: number | string; down?: boolean; cycle?: number };
   /** Written after the name in the key, however much that is shortened. */
@@ -630,6 +632,7 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0, even?: {
     }
     let d = "";
     let pen = false;
+    const runs: number[][] = [];
     for (let i = 0; i < s.x.length; i++) {
       const [x, y] = [s.x[i], s.y[i]];
       // keep one point either side of the view so that lines run to the frame
@@ -642,10 +645,16 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0, even?: {
       // far outside the frame some renderers overflow, so stop just beyond it
       const cy = Math.min(Math.max(py(Math.min(y, s.lid ?? Infinity)), top - 1000), bottom + 1000);
       d += `${pen ? "L" : "M"}${r2(px(x))} ${r2(cy)}`;
+      if (s.over) (pen ? runs[runs.length - 1] : (runs[runs.length] = [])).push(i);
       pen = true;
     }
     const thick = s.width ?? o.linePt;
-    if (d && (s.fill || s.shade) && !o.yLog) {
+    if (s.shade && s.over && !o.yLog) {
+      const deep = (y: number) => r2(Math.min(Math.max(py(y), top - 1000), bottom + 1000));
+      const around = runs.map((r) => `M${r.map((i) => `${r2(px(s.x[i]))} ${deep(s.y[i])}`).join("L")}L${[...r].reverse().map((i) => `${r2(px(s.x[i]))} ${deep(s.over![i])}`).join("L")}Z`).join("");
+      if (around) out.push(`<path class="over" d="${around}" fill="${esc(s.color)}" fill-opacity="0.22" stroke="none"/>`);
+    }
+    if (d && (s.fill || (s.shade && !s.over)) && !o.yLog) {
       const zero = r2(Math.min(Math.max(py(s.right && two ? across(0) : (s.shift ?? 0)), top), bottom));
       const down = d.replace(/M([-\d.]+) ([-\d.]+)([^M]*)/g, (_, x: string, y: string, rest: string) => `M${x} ${zero}L${x} ${y}${rest}L${/([-\d.]+) [-\d.]+$/.exec(rest || `${x} ${y}`)![1]} ${zero}Z`);
       out.push(`<path d="${down}" fill="${esc(s.color)}" fill-opacity="${s.fill ? 0.3 : 0.18}" stroke="none"/>`);

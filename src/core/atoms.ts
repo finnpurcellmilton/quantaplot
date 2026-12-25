@@ -1,0 +1,207 @@
+import { list } from "./labels";
+import { CORES, nameOf, type Core } from "./levels";
+import { countIn, isSurvey, photonName, photonOf, tubeOf } from "./photo";
+import type { Points } from "./process";
+import { endsOf, GROUND_NAME, groundOf, type Ground } from "./shirley";
+import { CITE } from "./sources";
+import { inEv, lineNames, type PhotoTrace } from "./stated";
+import { DEEPER } from "./surveyed";
+import { figure, type Report } from "./working";
+
+/* How many atoms of each element a photoelectron spectrum shows, from the areas of its lines. */
+
+type Measured = PhotoTrace & { raw?: Points; yUnit?: string };
+
+export interface AtomLine {
+  trace: Measured;
+  core: Core;
+  range: [number, number];
+  ground: Ground;
+}
+
+export interface Ways {
+  /** The escape depth grows with this power of the kinetic energy. */
+  deeper: number;
+  /** Factors of the instrument, by the name of the level, "C 1s". They take the place of all that is worked out here. */
+  own?: Map<string, number>;
+}
+
+export interface Atom {
+  line: AtomLine;
+  under: { x: Float64Array; y: Float64Array; ground: Float64Array };
+  /** Where its highest point lies, in eV. */
+  top: number;
+  /** Above the background, in the unit of the readings times eV, with what the counting leaves open. */
+  area: number;
+  error: number;
+  /** Both lines of the level lie inside the range. */
+  both: boolean;
+  /** The cross section of the lines inside, over that of C 1s. */
+  strength: number;
+  /** Kinetic energy, in eV. */
+  energy: number;
+  /** What the instrument lets through there. */
+  passed?: number;
+  /** What the area is divided by. */
+  factor: number;
+  /** The share of all atoms, from 0 to 1. */
+  share: { v: number; error: number };
+  /** More than three times its uncertainty. */
+  clear: boolean;
+}
+
+/** The background under one line, and the area above it. */
+function areaIn({ trace: t, range, ground }: AtomLine): Pick<Atom, "under" | "area" | "error" | "top"> | null {
+  const at = [...t.x.keys()].filter((i) => t.x[i] >= range[0] && t.x[i] <= range[1]);
+  if (at.length < 5) return null;
+  const [x, y] = [Float64Array.from(at, (i) => t.x[i]), Float64Array.from(at, (i) => t.y[i])];
+  const n = x.length;
+  const under = groundOf({ x, y }, ground).y;
+  const count = countIn((t.raw ?? t).y, t.photo?.count) ?? 0;
+  let [area, scatter, top] = [0, 0, 0];
+  for (let i = 0; i < n; i++) {
+    const width = (x[Math.min(i + 1, n - 1)] - x[Math.max(i - 1, 0)]) / 2;
+    area += (y[i] - under[i]) * width;
+    scatter += count * Math.max(y[i], 0) * width * width;
+    if (y[i] - under[i] > y[top] - under[top]) top = i;
+  }
+  // the background hangs on the few readings at each end
+  const k = Math.min(endsOf(n), n >> 1);
+  const ends = (count * (Math.max(y[0], 0) + Math.max(y[n - 1], 0))) / k;
+  return { under: { x, y, ground: under }, area, error: Math.sqrt(scatter + (ends * (x[n - 1] - x[0]) ** 2) / 4), top: x[top] };
+}
+
+/** What stands in the way of a composition, in words. */
+export function noAtoms(lines: AtomLine[], ways: Ways): string | null {
+  if (!lines.length) return "No region of this sample shows a line that is known here.";
+  const strange = lines.find((l) => !tubeOf(l.trace) && !ways.own?.has(nameOf(l.core)));
+  if (strange) return `Cross sections are known here for Al K\u03b1 and Mg K\u03b1 X-rays, not for ${figure(photonOf(strange.trace), 5)} eV. Type the factors of your instrument instead.`;
+  return null;
+}
+
+export function atomsOf(lines: AtomLine[], ways: Ways): Atom[] {
+  const lets = (l: AtomLine, top: number): number | undefined => {
+    const { photo, prep, raw } = l.trace;
+    const x = (raw ?? l.trace).x;
+    if (!photo?.passed || photo.passed.length !== x.length) return undefined;
+    // as it was recorded, before a charge was taken off
+    const place = top - (prep?.charge ? prep.charge.to - prep.charge.at : 0);
+    let near = 0;
+    for (let i = 1; i < x.length; i++) if (Math.abs(x[i] - place) < Math.abs(x[near] - place)) near = i;
+    return photo.passed[near];
+  };
+  const found = lines.flatMap((line) => {
+    const a = areaIn(line);
+    if (!a) return [];
+    return [{ line, ...a, passed: lets(line, a.top) }];
+  });
+  // a transmission that is known for some of the regions only can't be used
+  const all = found.every((a) => a.passed !== undefined);
+  const parts = found.map((a) => {
+    const { core, range, trace } = a.line;
+    const both = core.split > 0 && a.top + core.split + 0.8 <= range[1];
+    const [first, second] = core.strength[tubeOf(trace) ?? "Al"];
+    const strength = first + (both ? second : 0);
+    const energy = photonOf(trace) - core.at;
+    const passed = all ? a.passed : undefined;
+    const factor = ways.own?.get(nameOf(core)) ?? strength * (passed ?? 1) * (energy / 1000) ** ways.deeper;
+    return { ...a, passed, both, strength, energy, factor };
+  });
+  const amount = (a: (typeof parts)[number]) => Math.max(a.area, 0) / a.factor;
+  const sum = parts.reduce((s, a) => s + amount(a), 0);
+  const off = parts.map((a) => (a.error / a.factor) ** 2);
+  const total = off.reduce((s, v) => s + v, 0);
+  return parts.map((a, i): Atom => {
+    const v = sum > 0 ? amount(a) / sum : 0;
+    return { ...a, share: { v, error: sum > 0 ? Math.sqrt((1 - v) ** 2 * off[i] + v * v * (total - off[i])) / sum : 0 }, clear: a.area > 3 * a.error };
+  });
+}
+
+/** "45.2", "0.8" or "< 0.3", in %. */
+export const atPercent = (a: Pick<Atom, "share" | "clear">, error = false): string => {
+  if (!a.clear) return `< ${Math.max(0.1, 100 * (a.share.v + 3 * a.share.error)).toFixed(1)}`;
+  const e = 100 * a.share.error;
+  return `${(100 * a.share.v).toFixed(1)}${error && e > 0 ? ` \u00b1 ${Math.max(e, 0.1).toFixed(1)}` : ""}`;
+};
+
+/** Lines of the other elements that lie inside the range of one. */
+function strangers(a: AtomLine, all: AtomLine[]): string[] {
+  return [...new Set(all.map((l) => l.core.element))].flatMap((e) =>
+    e === a.core.element ? [] : (CORES.get(e) ?? []).flatMap((c) => {
+      const tube = tubeOf(a.trace) ?? "Al";
+      const strong = c.strength[tube][0] > 0.12 * a.core.strength[tube][0];
+      return strong && (within(c.at, a.range) || (c.split > 0 && within(c.at + c.split, a.range))) ? [nameOf(c)] : [];
+    }),
+  );
+}
+const within = (at: number, [from, to]: [number, number]): boolean => at + 1 > from && at + 1 < to;
+
+export function atomsReport(sample: string, atoms: Atom[], ways: Ways): Report {
+  const out: Report = { results: [], steps: [], cautions: [], sources: [], written: { result: "", method: [] } };
+  const lines = atoms.map((a) => a.line);
+  const survey = lines.some((l) => isSurvey(l.trace));
+  const name = (a: Atom) => (a.line.core.split && !a.both ? lineNames(a.line.core)[0] : nameOf(a.line.core));
+  const own = (a: Atom) => ways.own?.has(nameOf(a.line.core)) ?? false;
+  const worked = atoms.filter((a) => !own(a));
+  for (const a of atoms) out.results.push({ name: a.line.core.element, value: `${atPercent(a, true)} at.%`, note: `from ${name(a)}` });
+
+  const step = (s: string) => out.steps.push(s);
+  step(`The area of a line above its background goes with the number of atoms, so each area is divided by a factor that says how strongly the element shows. The shares of what comes out are the shares of the atoms.`);
+  if (worked.length) step(`Factor = \u03c3${worked[0].passed !== undefined ? " \u00b7 T" : ""} \u00b7 (E_{k}/1000 eV)^{${figure(ways.deeper, 3)}}. Here \u03c3 is the cross section for ${photonName(photonOf(worked[0].line.trace)) ?? "these X-rays"} over that of C 1s, from the tables in xraylib, which agree with those of Scofield to 1%${worked[0].passed !== undefined ? ", T the share of the electrons that the instrument lets through, from the file" : ""}, and E_{k} the kinetic energy, h\u03bd less the binding energy. Faster electrons escape from deeper down, by about the power ${figure(ways.deeper, 3)} of their energy.`);
+  for (const a of atoms) {
+    const o = own(a);
+    const range = `${inEv(a.line.range[0])} to ${inEv(a.line.range[1])} eV`;
+    step(`${name(a)}: area ${figure(a.area)}${a.error > 0 ? ` \u00b1 ${figure(a.error, 2)}` : ""} over a ${GROUND_NAME[a.line.ground]} from ${range}. ${o ? `Factor ${figure(a.factor, 4)}, as it was typed.` : `Factor ${figure(a.strength, 4)}${a.passed !== undefined ? ` \u00d7 ${figure(a.passed, 4)}` : ""} \u00d7 ${(a.energy / 1000).toFixed(3)}^{${figure(ways.deeper, 3)}} = ${figure(a.factor, 4)}.`} ${figure(a.area, 4)}/${figure(a.factor, 4)} = ${figure(a.area / a.factor, 4)}.`);
+  }
+  step(`Sum: ${figure(atoms.reduce((s, a) => s + Math.max(a.area, 0) / a.factor, 0), 4)}. Each part over it gives ${atoms.map((a) => `${a.line.core.element} ${(100 * a.share.v).toFixed(1)}%`).join(", ")}.`);
+  step("Errors come from the counting of electrons alone. The factors add far more: such a composition is usually right to within 10 to 20% of each value. Compare it between samples that were measured alike, where most of that cancels out.");
+  step("This holds for a surface whose elements are mixed evenly over the top 5 to 10 nm. Hydrogen and helium don\u2019t show in XPS, so they aren\u2019t counted.");
+
+  const doubt = (s: string) => out.cautions.push(s);
+  if (atoms.length === 1) doubt("There is only one element, so its share is 100% whatever its area.");
+  if (survey) doubt("The areas are from a survey. Weak lines and ones that overlap come out better from narrow regions.");
+  if (worked.length && worked[0].passed === undefined) {
+    const passes = [...new Set(lines.map((l) => l.trace.photo?.pass).filter((v) => v !== undefined))];
+    doubt(`The file doesn\u2019t say how many electrons the instrument lets through at each energy, so all energies count as equal. ${passes.length > 1 ? `The regions also differ in their pass energy (${list(passes.map((v) => `${figure(v, 3)} eV`))}), which changes that a lot, so their areas can\u2019t be compared.` : "Elements whose lines lie far apart can be off by a factor of two. Type the factors of your instrument if you have them."}`);
+  }
+  const units = [...new Set(lines.map((l) => l.trace.yUnit ?? ""))];
+  if (units.length > 1 || (units[0] === "counts" && !survey)) doubt("The readings are counts and not counts per second. That is all right only if every region was measured for the same time per reading.");
+  const changed = lines.filter((l) => l.trace.prep?.under || l.trace.prep?.level || l.trace.prep?.times);
+  if (changed.length) doubt(`${list(changed.map((l) => nameOf(l.core)))} ${changed.length === 1 ? "was" : "were"} changed in height under \u201cPrepare\u201d, which changes the areas.`);
+  for (const a of atoms) {
+    if (a.area <= 0) doubt(`${name(a)} has no area above its background. Move the ends of its range beside the line, or leave it out.`);
+    else if (!a.clear) doubt(`${name(a)} doesn\u2019t stand out from the noise, so only an upper limit is given.`);
+    const { core, range } = a.line;
+    if (a.area > 0 && core.split && !a.both && a.top + core.split - 1.5 < range[1]) doubt(`The range of ${nameOf(core)} ends inside its second line. Widen it to take in both lines, or end it before the second one.`);
+    if (a.top - range[0] < 0.6 || range[1] - a.top < 0.6) doubt(`The highest reading of ${nameOf(core)} lies at an end of its range. Something else is there, or the range has to move.`);
+    const others = strangers(a.line, lines);
+    if (others.length) doubt(`${list(others)} ${others.length === 1 ? "lies" : "lie"} in the range of ${nameOf(core)} and adds to its area. Use another line, or take off what the other element should give.`);
+  }
+  const carbon = atoms.find((a) => a.line.core.element === "C");
+  if (carbon && carbon.share.v > 0.05 && atoms.length > 2) step("Carbon from the air lies on top of nearly every sample. It weakens the lines of everything below it, those of slow electrons the most. The ratios of the other elements say more than their shares.");
+
+  const shares = atoms.filter((a) => a.clear);
+  out.written.result = `${sample}: ${list(shares.map((a) => `${(100 * a.share.v).toFixed(1)} at.% ${a.line.core.element}`))}${atoms.length > shares.length ? `; ${list(atoms.filter((a) => !a.clear).map((a) => a.line.core.element))} not found` : ""}.`;
+  const grounds = [...new Set(lines.map((l) => (l.ground === "line" ? "straight" : GROUND_NAME[l.ground].replace(" background", ""))))];
+  out.written.method.push({
+    text: `Atomic percentages were worked out from the areas of ${list(atoms.map(name))}${survey ? " in the survey" : ""} over ${list(grounds)} backgrounds${worked.length ? `, divided by ${list(["photoionisation cross sections", ...(worked[0].passed !== undefined ? ["the transmission of the analyser"] : []), `the escape depth of the electrons, taken to go as the kinetic energy to the power of ${figure(ways.deeper, 3)}`])}` : ", divided by the sensitivity factors of the instrument"}${worked.length && worked.length < atoms.length ? ` (${list(atoms.filter(own).map(name))}: factors of the instrument)` : ""}.`,
+    cites: worked.length ? [CITE.xraylib, ...(ways.deeper === DEEPER ? [CITE.tanuma] : [])] : [],
+  });
+  const grounded = [...new Set(lines.map((l) => l.ground))].flatMap((g) => (g === "shirley" ? [CITE.shirley] : g === "tougaard" ? [CITE.tougaard] : []));
+  out.sources.push(...(worked.length ? [CITE.scofield, CITE.xraylib, CITE.tanuma] : []), CITE.brundle, ...grounded);
+  return out;
+}
+
+/** Factors that were typed, as in "C 1s 0.296, O 1s 0.711", and what of it couldn't be read. */
+export function factorsIn(text: string, read: (name: string) => Core | null): { own: Map<string, number>; unread: string[] } {
+  const own = new Map<string, number>();
+  const unread: string[] = [];
+  for (const part of text.split(/[;\n]|,(?!\d)/).map((q) => q.trim()).filter(Boolean)) {
+    const m = part.match(/^(.*?)[\s=:]+(\d*[.,]?\d+)$/);
+    const core = m && read(m[1]);
+    const v = m ? Number(m[2].replace(",", ".")) : 0;
+    if (core && v > 0) own.set(nameOf(core), v);
+    else unread.push(part);
+  }
+  return { own, unread };
+}

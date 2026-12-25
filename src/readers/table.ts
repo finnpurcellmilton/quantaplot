@@ -1,4 +1,4 @@
-import { baseName, DRIVEN, isPosition, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
+import { baseName, DRIVEN, isPosition, kindOf, positionIn, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
 import { isWavelength } from "../core/scan";
 import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
@@ -250,7 +250,7 @@ function offersOf(grid: Grid, source: string, fewest: number, back = false): Off
           const s = spectrumOf({
             x: xs,
             y: ys,
-            xHead: xHead.find((s) => unitOf(s) !== null) ?? "",
+            xHead: positionIn(xHead),
             yHead: [own, ...all].find((s) => kindOf(s) !== "other") ?? "",
             xTitle: xHead[0],
             yTitle: own,

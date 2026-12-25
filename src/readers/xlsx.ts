@@ -1,5 +1,5 @@
 import { ReadError } from "../core/types";
-import { kindOf, spectrumOf, unitOf } from "./columns";
+import { kindOf, positionIn, spectrumOf } from "./columns";
 import { distinct, firstName, pointsIn, type Collection, type Offer, type OfferSet } from "./sets";
 import { cellOf, letters, offersIn, type Grid } from "./table";
 import { attributes, down, every, parseXml, unescape, type Element } from "./xml";
@@ -171,7 +171,7 @@ function chartOffers(xml: Element, grids: Grid[], sheet: string, title: string, 
           spectrumOf({
             x: x.numbers,
             y: y.numbers,
-            xHead: [...over(x), xTitle].find((t) => unitOf(t) !== null) ?? "",
+            xHead: positionIn([...over(x), xTitle]),
             yHead: [said, ...over(y), yTitle].find((t) => kindOf(t) !== "other") ?? "",
             xTitle: xTitle || over(x)[0],
             yTitle: yTitle || over(y)[0],

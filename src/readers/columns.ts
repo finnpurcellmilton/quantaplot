@@ -2,6 +2,8 @@ import { usualRadiation } from "../core/powder";
 import { conditionOf } from "../core/series";
 import { plainNmr } from "../core/nmr";
 import { asElectric } from "../core/currents";
+import { coreIn } from "../core/levels";
+import { parted, PHOTONS, type Photo } from "../core/photo";
 import { particleCurve } from "./particles";
 import { cyclesIn, sweepsIn } from "../core/sweeps";
 import { tidy, type Kind, type Spectrum, type XUnit } from "../core/types";
@@ -10,11 +12,16 @@ import { tidy, type Kind, type Spectrum, type XUnit } from "../core/types";
 
 export const baseName = (f: string) => f.replace(/^.*[\\/]/, "").replace(/\.[^.]+$/, "");
 
+/** "Binding Energy (eV)", "BE (eV)" and "B.E.", but not "Be" for beryllium. */
+const isBound = (head: string) => /\bbinding[\s_-]*energ|\bbindungsenerg/i.test(head) || /\b(BE|B\.\s?E\.?)\s*([([/,]?\s*(eV|E)\b.*)?$/.test(head);
+const isKinetic = (head: string) => /\bkineti(c|sche)[\s_-]*energ/i.test(head) || /\b(KE|K\.\s?E\.?)\s*([([/,]?\s*(eV|E)\b.*)?$/.test(head);
+
 /** "2theta", "2-Theta", "2θ (°)", "°2Th." and "Two theta". */
 const ANGLE = /(2|two)\s*[-_*]?\s*(theta|θ|ϑ|th\b)/;
 
 export function unitOf(header: string): XUnit | null {
   const h = header.toLowerCase();
+  if (isBound(header) || isKinetic(header)) return "BE";
   if (/raman/.test(h)) return "raman";
   if (/\bppm\b|chemical shift/.test(h)) return "ppm";
   if (ANGLE.test(h)) return "2theta";
@@ -25,6 +32,9 @@ export function unitOf(header: string): XUnit | null {
   if (timeScale(h) !== null) return "ns";
   return null;
 }
+
+/** Of the titles over a column of positions, the one that says most. A bare "eV" can stand under "Binding Energy". */
+export const positionIn = (heads: string[]): string => heads.find((h) => unitOf(h) === "BE") ?? heads.find((h) => h && unitOf(h) !== null) ?? "";
 
 /** How many ns one unit of a time column is, or null when the header doesn't name a time unit. */
 export function timeScale(header: string): number | null {
@@ -128,6 +138,37 @@ export interface Pair {
   rate?: number;
 }
 
+/** Without titles, a name such as "C1s" says that these are electrons, as long as the energies of that level are among them. */
+function isLevel({ name, source }: Pair, x: Float64Array): boolean {
+  const [from, to] = [x[0], x[x.length - 1]];
+  return x.length > 20 && [name, baseName(source)].some((n) => {
+    const core = coreIn(n.replace(/_/g, " "));
+    return core !== null && to - from < 80 && core.at > from - 1 && core.at < to + 1;
+  });
+}
+
+/** Photoelectrons, as programs of XPS instruments write them to tables. The curves of a fit are kept, but not shown. */
+function electrons(p: Pair, x: Float64Array, y: Float64Array, guessed: boolean): Spectrum {
+  const { name, source } = p;
+  const warnings: string[] = [];
+  const kinetic = isKinetic(p.xHead) && !isBound(p.xHead);
+  const [tube, photon] = PHOTONS.find(([, e]) => e > x[x.length - 1]) ?? PHOTONS[0];
+  if (kinetic) {
+    warnings.push(`The file gives kinetic energies and doesn\u2019t say which X-rays were used. Binding energies were worked out for ${tube} (${photon} eV). If that is wrong, choose the X-rays beside this trace.`);
+    [x, y] = [x.map((v) => Number((photon - v).toFixed(5))).reverse(), Float64Array.from(y).reverse()];
+  }
+  const file = baseName(source);
+  const [mine, whole] = [parted(name), parted(file)];
+  const title = `${p.yHead} ${name}`;
+  const part: Photo["part"] | undefined = /\bback\s?gn?r?o?u?n?d\b/i.test(title) ? "background" : /\benvelope\b/i.test(title) ? "sum" : undefined;
+  const region = mine.region ?? whole.region;
+  // files with one region each belong together when the rest of their names agrees
+  const [sample, apart] = name === file ? [mine.rest, mine.region !== undefined] : mine.region ? [mine.rest.length > 2 ? mine.rest : undefined, false] : whole.region ? [name, true] : [undefined, false];
+  const photo: Photo = { ...(kinetic && { photon, kinetic }), guessed: true, ...(region && { region }), ...(sample && region && { sample }), ...(apart && { apart }), ...(part && { part }) };
+  const unit = /\b(cps|counts?)\b\s*[/.\s]*\s*(s\b|sec|per s)|\bcps\b/i.test(title) ? "cps" : /\bcounts?\b/i.test(title) ? "counts" : "";
+  return { name, source, x, y, kind: "xps", xUnit: "BE", ...(guessed && { xUnitGuessed: true }), yUnit: unit, photo, ...(part && { hidden: true }), warnings };
+}
+
 /** A column of positions and a column of values, with what their titles say about them. */
 export function spectrumOf(p: Pair): Spectrum {
   const s = asOne(p);
@@ -163,6 +204,7 @@ function asOne(p: Pair): Spectrum {
   if (particles) return particles;
   const { x, y } = tidy(p.x, p.y);
   let said = unitOf(p.xHead);
+  if (said === "BE" || (said === null && isLevel(p, x))) return electrons(p, x, y, said === null);
   const title = p.xTitle?.trim() || p.xHead;
   if (isRun(title, p.yTitle?.trim() || p.yHead, x)) return { name: p.name, source: p.source, x, y, kind: "chrom", xUnit: "min", yUnit: detectorUnit(p.yTitle?.trim() || p.yHead), warnings: [] };
   // absorbance against time is a reaction, and light that is followed for seconds is no photon-counting decay

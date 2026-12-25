@@ -6,6 +6,7 @@ import { SIZING_NUMBERS, SIZING_TEXTS, type Sizing } from "./sizing";
 import { SORPTION_NUMBERS, SORPTION_TEXTS, type Sorption } from "./adsorption";
 import { ReadError, type Integrated, type Kind, type Radiation, type Recorded, type XUnit } from "./types";
 import { KIND_NAME } from "./labels";
+import type { Photo } from "./photo";
 import { asMember, tidyPrep, type Curve, type Member, type Prep, type Under } from "./prepare";
 import type { Points } from "./process";
 import type { NoteKind, Spot } from "./notes";
@@ -135,7 +136,7 @@ export function writeWork(w: Omit<StoredWork, "traces"> & { traces: (Trace | Pac
   return `${JSON.stringify({ ...head, ...rest }, null, 1).replace(/\n\}$/, "")},\n "traces": [\n${lines.join(",\n")}\n ]${more}\n}\n`;
 }
 
-const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "min", "keV", "2theta", "q", "ppm", "V", "C", "K", "mins", "size", "lag", "mV", "p/p0", "kPa", "ohm", "Hz", "name", "other"];
+const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "min", "keV", "2theta", "q", "ppm", "V", "C", "K", "mins", "size", "lag", "mV", "p/p0", "kPa", "ohm", "Hz", "BE", "name", "other"];
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, other = ""): string => (typeof v === "string" ? v : other);
 const unitFrom = (v: unknown): XUnit => (UNITS.includes(v as XUnit) ? (v as XUnit) : "other");
@@ -270,7 +271,9 @@ function prepFrom(p: Record<string, unknown>): Prep | undefined {
   const points = b && pointsFrom(b);
   const [response, inner] = [curveFrom(p.response), curveFrom(p.inner)];
   const i = isObject(p.inner) ? p.inner : {};
+  const c = isObject(p.charge) ? p.charge : {};
   return tidyPrep({
+    charge: finite(c.at) !== undefined && finite(c.to) !== undefined ? { line: text(c.line), at: finite(c.at)!, to: finite(c.to)! } : undefined,
     spikes: above(p.spikes),
     response: response && { ...response, divide: (p.response as { divide?: unknown }).divide === true },
     inner: inner && above(i.fixed) ? { ...inner, path: above(i.path) ?? 1, cell: above(i.cell) ?? 1, fixed: above(i.fixed)! } : undefined,
@@ -372,6 +375,7 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
     ...(typeof t.down === "boolean" && { down: t.down }),
     ...clockFrom(t.clock, raw ?? points),
     ...hertzFrom(t.hertz, raw ?? points),
+    ...(isObject(t.photo) && { photo: photoFrom(t.photo, raw ?? points) }),
     ...(above(t.slope) && { slope: above(t.slope) }),
     ...((t.exo === "up" || t.exo === "down") && { exo: t.exo }),
     ...told<Sizing, "sizing">("sizing", t.sizing, SIZING_NUMBERS, SIZING_TEXTS),
@@ -399,6 +403,21 @@ function clockFrom(v: unknown, { x }: Points): { clock?: Float64Array } {
 /** The frequencies of an impedance spectrum, one for each of its readings. */
 function hertzFrom(v: unknown, { x }: Points): { hertz?: Float64Array } {
   return Array.isArray(v) && v.length === x.length && v.every((f) => Number.isFinite(f) && f > 0) ? { hertz: Float64Array.from(v) } : {};
+}
+
+/** What a file said about a photoelectron spectrum. */
+function photoFrom(v: Record<string, unknown>, { x }: Points): Photo {
+  const passed = Array.isArray(v.passed) && v.passed.length === x.length && v.passed.every((q) => Number.isFinite(q) && q > 0) ? Float64Array.from(v.passed) : undefined;
+  return {
+    ...(above(v.photon) && { photon: above(v.photon) }),
+    ...(typeof v.guessed === "boolean" && { guessed: v.guessed }),
+    ...Object.fromEntries((["region", "sample", "at"] as const).flatMap((k) => (text(v[k]) ? [[k, text(v[k])]] : []))),
+    ...(passed && { passed }),
+    ...(above(v.count) && { count: above(v.count) }),
+    ...(above(v.pass) && { pass: above(v.pass) }),
+    ...Object.fromEntries((["mono", "flood", "apart", "kinetic"] as const).flatMap((k) => (v[k] === true ? [[k, true]] : []))),
+    ...(["line", "background", "sum"].includes(v.part as string) && { part: v.part as Photo["part"] }),
+  };
 }
 
 /** A peak that the program of the instrument measured. */

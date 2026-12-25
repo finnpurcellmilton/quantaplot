@@ -9,6 +9,7 @@ import { TUBES } from "../core/scattering";
 import { curveName } from "../core/sweeps";
 import type { Kind, XUnit } from "../core/types";
 import { groupOf, isHeat, X_LABEL } from "../core/units";
+import { isPhoto, photonName, photonOf, PHOTONS } from "../core/photo";
 import { isSizing } from "../core/sizing";
 import { isSorption } from "../core/adsorption";
 import { isThermal } from "../core/thermal";
@@ -228,6 +229,7 @@ function list(): void {
           for (const o of ways) {
             if ((v === "ppm") !== (o.kind === "nmr")) asKind(o, v === "ppm" ? "nmr" : "other");
             else if ((v === "V") !== isElectric(o.kind)) asKind(o, v === "V" ? "cv" : "other");
+            else if ((v === "BE") !== isPhoto(o)) asKind(o, v === "BE" ? "xps" : "other");
             o.xUnit = v as XUnit;
           }
           setGroup(groupOf(t));
@@ -246,6 +248,7 @@ function list(): void {
         more.append(t.xUnitGuessed ? "and y in" : "current in", u);
       }
       if (t.kind === "xrd" && !t.calculated && radiationOf(t).guessed !== undefined) more.append(...xraysOf(t));
+      if (isPhoto(t) && !t.calculated && t.photo?.guessed !== undefined) more.append(...photonsOf(t));
       const open = styling.has(t.id);
       if (!t.plane && !t.dosy) {
         const b = el("button", { type: "button", className: "quiet", onclick: () => {
@@ -352,6 +355,11 @@ export function asKind(t: Trace, kind: Kind): void {
       if (t.raw) t.raw = { ...t.raw, x: t.raw.x.map((v) => v / 60) };
     }
     [t.nmr, t.xUnit, t.xUnitGuessed] = [undefined, "min", true];
+  } else if (kind === "xps" && t.kind !== "xps") {
+    [t.nmr, t.xUnit, t.xUnitGuessed, t.photo] = [undefined, "BE", true, t.photo ?? { guessed: true }];
+  } else if (t.kind === "xps" && kind !== "xps") {
+    if (t.prep?.charge) setPrep(t, { ...t.prep, charge: undefined });
+    [t.xUnit, t.xUnitGuessed, t.xTitle] = ["other", true, X_LABEL.BE];
   } else if (isElectric(kind) && !isElectric(t.kind)) {
     // the titles may say which units the numbers are in
     const said = asElectric({ ...t, kind: "other", xUnit: "other" });
@@ -435,6 +443,33 @@ const lookHost = (rows: Trace[][], ways: Trace[]) => ({
     $("list").querySelector<HTMLElement>(`[data-step="${t.id} ${by}"]:enabled, [data-step="${t.id} ${-by}"]`)?.focus();
   },
 });
+
+/** Which X-rays knocked the electrons out, where the file doesn't say. The other traces of the file were made with the same. */
+function photonsOf(t: Trace): (Node | string)[] {
+  const set = (photon: number) => {
+    for (const o of now.traces) {
+      if (!isPhoto(o) || o.photo?.guessed === undefined || o.source !== t.source) continue;
+      const by = o.photo.kinetic ? photon - photonOf(o) : 0;
+      o.photo = { ...o.photo, photon, guessed: false };
+      const moved = (x: Float64Array) => x.map((v) => Number((v + by).toFixed(5)));
+      if (by && o.raw) {
+        o.raw = { ...o.raw, x: moved(o.raw.x) };
+        setPrep(o, o.prep ?? {});
+      } else if (by) o.x = moved(o.x);
+    }
+    now.unsaved = true;
+    update();
+  };
+  const photon = photonOf(t);
+  const name = photonName(photon);
+  const c = choice([...PHOTONS.map(([n]): [string, string] => [n, n]), ["", "Other"]], name ?? "", `X-rays that ${t.name} was made with`, (v) => set(PHOTONS.find(([n]) => n === v)?.[1] ?? 1000));
+  c.title = "The file doesn\u2019t say which X-rays were used, so aluminium was assumed.";
+  if (name) return [c];
+  const energy = el("input", { type: "number", min: "10", max: "20000", step: "any", value: String(photon) });
+  energy.setAttribute("aria-label", `Energy of the X-rays for ${t.name}, in eV`);
+  energy.onchange = () => Number(energy.value) >= 10 && Number(energy.value) <= 20000 && set(Number(energy.value));
+  return [c, energy, "eV"];
+}
 
 /** Which X-rays a pattern was made with, where the file doesn't say. */
 function xraysOf(t: Trace): (Node | string)[] {

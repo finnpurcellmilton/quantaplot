@@ -1,3 +1,4 @@
+import { isCounted, isPhoto, regionName } from "../core/photo";
 import { cellText, columnsOf, csvOf, farOff, headOf, meanAndSpread, oddOnes, plainTable, shareDoubts, spreadText, type Column, type Outcome, type Shared } from "../core/many";
 import { KIND_NAME, list as words } from "../core/labels";
 import { inShort } from "../core/prepare";
@@ -35,6 +36,8 @@ interface Table {
   axis: string;
   down: boolean;
   channel?: string;
+  /** For photoelectron spectra: the region, "Ti 2p". */
+  region?: string;
   yUnit?: string;
   scanned: boolean;
   steps: Step[];
@@ -92,8 +95,8 @@ const LOOKS = new Set(["trace", "drag", "all", "write", "lines", "on", "cells", 
 /** Names of peaks count, because they go into the results. */
 const NAMED = new Set(["runs", "heat", "weight"]);
 /** For these tools the program chooses something for the first trace that has to be the same for all, or the columns wouldn't match. */
-const SAME: Record<string, string[]> = { bands: ["n", "shape", "baseline"], life: ["n", "shape"], circuit: ["layout", "cpe", "diffusion"], dots: ["otherwise"], peaks: [], runs: ["at"], heat: ["at"], weight: ["at"], redox: ["at", "cycle"], xpeaks: ["at"] };
-const MODELS: Record<string, [string, string]> = { bands: ["band", "bands"], life: ["lifetime", "lifetimes"] };
+const SAME: Record<string, string[]> = { bands: ["n", "shape", "baseline"], life: ["n", "shape"], circuit: ["layout", "cpe", "diffusion"], states: ["way", "ways"], dots: ["otherwise"], peaks: [], runs: ["at"], heat: ["at"], weight: ["at"], redox: ["at", "cycle"], xpeaks: ["at"] };
+const MODELS: Record<string, [string, string]> = { bands: ["band", "bands"], life: ["lifetime", "lifetimes"], states: ["state", "states"] };
 /** So long may the page be busy at a time, in ms. */
 const TURN = 30;
 
@@ -117,7 +120,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
 
   /* ---------- which traces, and with which settings ---------- */
 
-  const belongs = (t: Trace, k: Table) => t.kind === k.kind && family(t.xUnit) === k.axis && !t.calculated && (t.scan !== undefined) === k.scanned && (k.kind !== "dsc" || !!t.down === k.down) && (k.kind !== "chrom" || (t.channel === k.channel && t.yUnit === k.yUnit));
+  const belongs = (t: Trace, k: Table) => t.kind === k.kind && family(t.xUnit) === k.axis && !t.calculated && (t.scan !== undefined) === k.scanned && (k.kind !== "dsc" || !!t.down === k.down) && (k.kind !== "xps" || (isCounted(t) && regionName(t) === k.region)) && (k.kind !== "chrom" || (t.channel === k.channel && t.yUnit === k.yUnit));
   const rowsOf = (k: Table): Trace[] => firstWays(host.traces().filter((t) => belongs(t, k)));
   const tableFor = (t: Trace): Table | undefined => tables.find((k) => belongs(t, k));
   const ownOf = (k: Table, t: Trace, s: Step) => k.own.find((o) => o.id === t.id && o.step === s.id);
@@ -187,7 +190,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
 
   function addStep(tool: string, raw: object, full: Record<string, unknown>, t: Trace): void {
     let k = tableFor(t);
-    if (!k) tables.push((k = { kind: t.kind, axis: family(t.xUnit), down: !!t.down, ...(t.channel !== undefined && { channel: t.channel }), yUnit: t.yUnit, scanned: t.scan !== undefined, steps: [], out: [], own: [], mean: false, told: false }));
+    if (!k) tables.push((k = { kind: t.kind, axis: family(t.xUnit), down: !!t.down, ...(t.channel !== undefined && { channel: t.channel }), ...(isPhoto(t) && { region: regionName(t) }), yUnit: t.yUnit, scanned: t.scan !== undefined, steps: [], out: [], own: [], mean: false, told: false }));
     k.steps.push({ id: nextStep++, ...stepFrom(tool, raw, full, t) });
   }
   function stepFrom(tool: string, raw: object, full: Record<string, unknown>, t: Trace): Omit<Step, "id"> {
@@ -240,9 +243,10 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
   /* ---------- the card ---------- */
 
   function details(s: Step): string {
-    const range = Array.isArray(s.state.range) && s.state.range.length === 2 ? (s.state.range as number[]) : undefined;
+    const state = s.tool === "states" ? (s.state.way as Step["state"]) : s.state;
+    const range = Array.isArray(state.range) && state.range.length === 2 ? (state.range as number[]) : undefined;
     const span = range && `from ${range.map((v) => Number(v.toPrecision(4))).join(" to ")}`;
-    const n = Number(s.state.n);
+    const n = Array.isArray(state.rows) && state.rows.length ? state.rows.length : Number(state.n);
     const parts = [
       ...(s.tool === "peaks" && s.where === undefined ? ["the main one of each"] : []),
       ...(s.tool === "gap" ? [String(s.state.transition), span ? `${span} eV` : "range suggested for each"] : []),
@@ -318,7 +322,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     return { rows, columns, far, shared: shared.map((s) => ({ ...s, ...(s.from !== undefined && { of: flat(nameOf(counting[s.from].t)) }) })), jobs };
   }
 
-  const kindName = (k: Table) => `${KIND_NAME[k.kind]}${k.kind === "dsc" ? (k.down ? ", cooling" : ", heating") : ""}${k.channel ? `, ${k.channel}` : ""}`;
+  const kindName = (k: Table) => `${KIND_NAME[k.kind]}${k.kind === "dsc" ? (k.down ? ", cooling" : ", heating") : ""}${k.channel ? `, ${k.channel}` : ""}${k.region ? `, ${k.region}` : ""}`;
 
   function section(k: Table): { parts: HTMLElement[]; jobs: Job[] } {
     const { rows, columns, far, shared, jobs } = made(k);
@@ -515,7 +519,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
         const steps = objects(k.steps).flatMap((s): Step[] => (typeof s.tool === "string" && can(s.tool) && isObject(s.state) && typeof s.id === "number" ? [{ id: s.id, tool: s.tool, state: s.state, said: String(s.said ?? ""), from: Number(s.from), ...(typeof s.where === "string" && { at: s.at, where: s.where }) }] : []));
         if (!steps.length || typeof k.kind !== "string" || !(k.kind in KIND_NAME)) return [];
         return [{
-          kind: k.kind as Kind, axis: String(k.axis), down: k.down === true, ...(typeof k.channel === "string" && { channel: k.channel }), ...(typeof k.yUnit === "string" && { yUnit: k.yUnit }), scanned: k.scanned === true, steps,
+          kind: k.kind as Kind, axis: String(k.axis), down: k.down === true, ...(typeof k.channel === "string" && { channel: k.channel }), ...(typeof k.region === "string" && { region: k.region }), ...(typeof k.yUnit === "string" && { yUnit: k.yUnit }), scanned: k.scanned === true, steps,
           out: Array.isArray(k.out) ? k.out.filter((v): v is number => typeof v === "number") : [],
           own: objects(k.own).flatMap((o) => (typeof o.id === "number" && typeof o.step === "number" && isObject(o.state) ? [{ id: o.id, step: o.step, state: o.state }] : [])),
           mean: k.mean === true, told: k.told === true,

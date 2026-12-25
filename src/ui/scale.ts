@@ -213,7 +213,7 @@ export function chooseScale(): void {
 }
 
 /** Tools with a plot of their own. */
-const OWN_PLOT: ReadonlySet<string> = new Set(["gap", "bands", "g", "life", "pattern", "series", "transfer", "map", "rates", "bet", "micro", "pores", "check", "circuit"]);
+const OWN_PLOT: ReadonlySet<string> = new Set(["gap", "bands", "g", "life", "pattern", "series", "transfer", "map", "rates", "bet", "micro", "pores", "check", "circuit", "states", "atoms"]);
 /** The horizontal axis of those for gas adsorption and impedance, where the usual one is something else. */
 export const AXIS_OF: Record<string, XUnit> = { bet: "p/p0", micro: "other", pores: "size", check: "Hz", circuit: "Hz" };
 

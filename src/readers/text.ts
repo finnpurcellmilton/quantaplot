@@ -2,7 +2,7 @@ import { isElectric } from "../core/currents";
 import { isWavelength } from "../core/scan";
 import { sweepsIn } from "../core/sweeps";
 import { ReadError, tidy, type Kind, type Place, type Recorded, type Spectrum } from "../core/types";
-import { rateText, baseName, decayKind, DRIVEN, isPosition, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
+import { rateText, baseName, decayKind, DRIVEN, isPosition, kindOf, positionIn, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
 import { electrodePairs, mended } from "./electrode";
 import { checkG } from "./jasco";
 import { holesIn, holesNote, isMissing, isNumeral, marksIn, numberFrom, unsureNote, type Hole, type Mark } from "./numbers";
@@ -354,7 +354,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   }
 
   // numbers across the top name the columns, and what stands around them says what is in the first
-  const x = above.map((l) => l[0]).findLast((s) => s && unitOf(s) !== null) ?? "";
+  const x = positionIn(above.map((l) => l[0] ?? "").reverse());
   const own = mended(above.at(-1) ?? [], used.filter(Boolean).length);
   const distinct = own.length > 3 && own.slice(1).every((s, i) => s !== "" && !own.includes(s, i + 2));
   const head = across ? [x, ...across] : own;

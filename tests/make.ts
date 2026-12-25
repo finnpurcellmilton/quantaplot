@@ -218,7 +218,7 @@ export type Cell = number | string | null;
 const letter = (c: number) => String.fromCharCode(65 + c);
 
 /** A workbook with one sheet, given by rows, and perhaps a chart. */
-export function xlsx(rows: Cell[][], chart?: string): Uint8Array {
+export function xlsx(rows: Cell[][], chart?: string, more: Record<string, Cell[][]> = {}, first = "My data"): Uint8Array {
   const shared: string[] = [];
   const cell = (v: Cell, r: number, c: number) => {
     if (v === null) return "";
@@ -227,13 +227,16 @@ export function xlsx(rows: Cell[][], chart?: string): Uint8Array {
     shared.push(v);
     return `<c r="${letter(c)}${r + 1}" t="s"><v>${shared.length - 1}</v></c>`;
   };
-  const sheet = rows.map((row, r) => `<row r="${r + 1}">${row.map((v, c) => cell(v, r, c)).join("")}</row>`).join("");
+  const sheet = (of: Cell[][]) => `<worksheet><sheetData>${of.map((row, r) => `<row r="${r + 1}">${row.map((v, c) => cell(v, r, c)).join("")}</row>`).join("")}</sheetData></worksheet>`;
+  const others = Object.entries(more).map(([name, of], i) => ({ name, n: i + 2, xml: sheet(of) }));
+  const main = sheet(rows);
   return zipped({
     "[Content_Types].xml": "<Types/>",
     "_rels/.rels": links(link("rId1", "officeDocument", "xl/workbook.xml")),
-    "xl/workbook.xml": `<workbook xmlns:r="r"><sheets><sheet name="My data" sheetId="1" r:id="rId1"/></sheets></workbook>`,
-    "xl/_rels/workbook.xml.rels": links(link("rId1", "worksheet", "worksheets/sheet1.xml"), link("rId2", "sharedStrings", "/xl/sharedStrings.xml")),
-    "xl/worksheets/sheet1.xml": `<worksheet><sheetData>${sheet}</sheetData></worksheet>`,
+    "xl/workbook.xml": `<workbook xmlns:r="r"><sheets><sheet name="${xml(first)}" sheetId="1" r:id="rId1"/>${others.map((o) => `<sheet name="${xml(o.name)}" sheetId="${o.n}" r:id="rId${o.n + 1}"/>`).join("")}</sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": links(link("rId1", "worksheet", "worksheets/sheet1.xml"), link("rId2", "sharedStrings", "/xl/sharedStrings.xml"), ...others.map((o) => link(`rId${o.n + 1}`, "worksheet", `worksheets/sheet${o.n}.xml`))),
+    "xl/worksheets/sheet1.xml": main,
+    ...Object.fromEntries(others.map((o) => [`xl/worksheets/sheet${o.n}.xml`, o.xml])),
     "xl/sharedStrings.xml": `<sst>${shared.map((s) => `<si><r><t>${xml(s.slice(0, 2))}</t></r><r><t xml:space="preserve">${xml(s.slice(2))}</t></r></si>`).join("")}</sst>`,
     ...(chart && {
       "xl/worksheets/_rels/sheet1.xml.rels": links(link("rId1", "drawing", "../drawings/drawing1.xml")),

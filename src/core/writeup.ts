@@ -16,7 +16,7 @@ import { isSizing, isWeight } from "./sizing";
 import { CITE, type Source } from "./sources";
 import { curveName } from "./sweeps";
 import type { Kind, Recorded, Spectrum, XUnit } from "./types";
-import { isInfrared, isPhoton, isTime } from "./units";
+import { isFalling, isInfrared, isPhoton, isTime } from "./units";
 import type { Sentence, Written } from "./working";
 
 /**
@@ -129,9 +129,10 @@ const KIND: Record<Kind, string> = {
   zeta: "zeta potential",
   iso: "gas adsorption",
   eis: "impedance",
+  xps: "X-ray photoelectron",
   other: "",
 };
-const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", "2theta": "\u00b0", V: "V", q: "\u00c5^{\u22121}", ppm: "ppm", C: "\u00b0C", K: "K", mins: "min", size: "nm", lag: "\u03bcs", mV: "mV", "p/p0": "", kPa: "kPa", ohm: "\u03a9", Hz: "Hz" };
+const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", "2theta": "\u00b0", V: "V", q: "\u00c5^{\u22121}", ppm: "ppm", C: "\u00b0C", K: "K", mins: "min", size: "nm", lag: "\u03bcs", mV: "mV", "p/p0": "", kPa: "kPa", ohm: "\u03a9", Hz: "Hz", BE: "eV" };
 
 /** The caption of a figure, or of its panels one after another. */
 export function caption(shown: Shown | Shown[]): string {
@@ -153,8 +154,7 @@ export function caption(shown: Shown | Shown[]): string {
 const decimals = (v: number) => String(Number(v.toPrecision(4))).replace("-", "\u2212");
 /** "from 400 to 450 nm" */
 /** Axes that run from high to low are read that way. */
-const falls = (unit: XUnit) => unit === "cm-1" || unit === "ppm";
-const fromTo = ([a, b]: [number, number], unit: XUnit) => `from ${decimals(falls(unit) ? b : a)} to ${decimals(falls(unit) ? a : b)}${UNIT[unit] ? `${unit === "2theta" ? "" : " "}${UNIT[unit]}` : ""}`;
+const fromTo = ([a, b]: [number, number], unit: XUnit) => `from ${decimals(isFalling(unit) ? b : a)} to ${decimals(isFalling(unit) ? a : b)}${UNIT[unit] ? `${unit === "2theta" ? "" : " "}${UNIT[unit]}` : ""}`;
 
 /** An inset often shows a part of the plot around it, and then only the part has to be said. */
 function insetIn(around: Shown, s: Shown): string[] {

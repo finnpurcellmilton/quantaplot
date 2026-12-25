@@ -6,6 +6,8 @@ import { isThermal, rateOfRamp, rateText } from "../core/thermal";
 import type { Trace } from "../core/trace";
 import type { Recorded, Spectrum, XUnit } from "../core/types";
 import { isPhoton } from "../core/units";
+import { isPhoto } from "../core/photo";
+import { chargedForm, lineFor, matesOf } from "./charged";
 import { chargeForm, waysIn } from "./charges";
 import { choice, el } from "./dom";
 
@@ -18,7 +20,7 @@ export interface PrepareHost {
   add(...s: Spectrum[]): void;
 }
 
-const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9", V: "V", C: "\u00b0C", K: "K", mins: "min" };
+const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9", V: "V", C: "\u00b0C", K: "K", mins: "min", BE: "eV" };
 const bare = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 const EVERY = "every";
 /** How many times the noise a spike has to stand above the readings beside it. */
@@ -44,6 +46,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
   /** The part that was kept because of the filter's edge, by trace, so that it goes again with the baseline. */
   const started = new Map<number, [number, number]>();
   const charges = chargeForm();
+  const charged = chargedForm();
   /** The name of a trace, or of the curve that it is a way of. */
   const nameOf = (t: Trace) => bare(t.loop === undefined ? t.name : curveName(t.name));
   const inside = el("div", { className: "inside" });
@@ -68,7 +71,10 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     for (const t of list) notes.push(...setPrep(t, { ...t.prep, ...step(t) }).map((n) => (several ? `${nameOf(t)}: ${n}` : n)));
     // the ways of a curve say the same, but for the numbers in it
     notes = notes.filter((n, i) => notes.findIndex((o) => o.replace(/[\d.]+/g, "") === n.replace(/[\d.]+/g, "")) === i);
-    host.changed([...list, ...refresh(list)]);
+    // a charge moves every line of a sample, whether or not it is on the figure
+    const mates = matesOf(list, host.all()).filter((t) => "charge" in step(t));
+    for (const t of mates) setPrep(t, { ...t.prep, charge: step(t).charge });
+    host.changed([...list, ...mates, ...refresh(list)]);
   }
 
   const blankOf = (b: Trace, times: number): Blank => ({ id: b.id, name: b.name, kind: b.kind, yUnit: b.yUnit, times, x: b.x, y: b.y, ...(b.prep?.response && { corrected: true }) });
@@ -293,6 +299,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
       notes = [];
       waiting = undefined;
       charges.reset();
+      charged.reset();
       render();
     });
 
@@ -343,12 +350,12 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     const blanked = now.some(canBlank);
     if (blanked) form.append(field(divided ? "Divide by a blank" : lead.kind === "dsc" ? "Subtract an empty pan" : "Subtract a blank", blank));
     if (!divided && now.some((t) => t.prep?.blank)) form.append(field("Blank times", number("Multiply the blank by", common((t) => t.prep?.blank?.times), (v) => set((t) => (t.prep?.blank ? { blank: { ...t.prep.blank, times: v ?? 1 } } : {})))));
-    form.append(...charges.build(now, { set, common, field, all: host.all }), ...weighed(now), ...baselines(now));
+    form.append(...charged.build(now, { set, common, field, all: host.all }), ...charges.build(now, { set, common, field, all: host.all }), ...weighed(now), ...baselines(now));
     if (!light) form.append(pair("Set to zero", "level", ["from", "to"]), field("Multiply by", number(now[0].kind === "dsc" ? "Multiply by, for a calibration" : "Multiply by, for a dilution", common((t) => t.prep?.times), (v) => set(() => ({ times: v })))));
     const cuts = now.every(canCut);
     if (cuts) form.append(field("Smooth over", smooth), pair("Keep only", "keep", [lo, hi]));
 
-    const back = el("button", { type: "button", className: "quiet", id: "put-back", onclick: () => set(() => ({ spikes: undefined, response: undefined, inner: undefined, blank: undefined, flip: undefined, resistance: undefined, down: undefined, against: undefined, area: undefined, mass: undefined, whole: undefined, under: undefined, level: undefined, times: undefined, smooth: undefined, keep: undefined })) }, "Put back the recorded readings");
+    const back = el("button", { type: "button", className: "quiet", id: "put-back", onclick: () => set(() => ({ charge: undefined, spikes: undefined, response: undefined, inner: undefined, blank: undefined, flip: undefined, resistance: undefined, down: undefined, against: undefined, area: undefined, mass: undefined, whole: undefined, under: undefined, level: undefined, times: undefined, smooth: undefined, keep: undefined })) }, "Put back the recorded readings");
     back.disabled = !now.some((t) => t.prep);
     const mean = el("button", { type: "button", id: "average", onclick: () => mix(plotted) }, `Average the ${plotted.length} plotted traces`);
     const see = el("button", { type: "button", id: "see-baseline", onclick: () => apart(now[0]) }, "Plot what was taken off");
@@ -358,7 +365,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
       form,
       ...(cuts ? [] : [el("p", { className: "small" }, "The readings of an impedance spectrum are left as they are. \u201cFit a circuit\u201d under Measure can leave some of them out.")]),
       ...(waiting === undefined ? [] : [el("p", { className: "warn" }, "The file doesn\u2019t say at which wavelength this was excited. Type it in, and the correction is made.")]),
-      ...notes.map((n) => el("p", { className: "warn" }, n)),
+      ...[...charged.notes(), ...notes].map((n) => el("p", { className: "warn" }, n)),
       el("div", { className: "row" }, ...(cuts && plotted.length > 1 && !plotted.some((t) => t.loop) ? [mean] : []), ...(firstWays(now).length === 1 ? [copy] : []), ...(now.length === 1 && now[0].prep?.under ? [see] : []), back),
     );
   }
@@ -391,15 +398,16 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
 
   /**
    * Prepare traces like another one. What belongs to one sample alone isn't carried over: its mass, the resistance of its
-   * cell, and the light that it absorbs itself.
+   * cell, and the light that it absorbs itself. The charge of a sample is found from the same line in its own spectra.
    */
   function like(from: Trace, which: Trace[]): void {
-    const { mass: _, resistance: __, inner: ___, blank, ...rest } = from.prep ?? {};
+    const { mass: _, resistance: __, inner: ___, blank, charge, ...rest } = from.prep ?? {};
     const b = blank && host.all().find((t) => t.id === blank.id);
     for (const t of which) {
       const { mass, resistance, inner } = t.prep ?? {};
       const off = blank && (b && canCharge(b) ? blankFor(t, b, blank.times) : blank);
-      setPrep(t, { ...structuredClone(rest), ...(off && off.id !== t.id && { blank: off }), ...(mass !== undefined && { mass }), ...(resistance !== undefined && { resistance }), ...(inner && { inner }) });
+      const line = charge && isPhoto(t) ? lineFor(charge.line, t, host.all(), []) : null;
+      setPrep(t, { ...structuredClone(rest), ...(line && { charge: { ...charge!, at: line.at } }), ...(off && off.id !== t.id && { blank: off }), ...(mass !== undefined && { mass }), ...(resistance !== undefined && { resistance }), ...(inner && { inner }) });
     }
   }
 
@@ -408,6 +416,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     like,
     reset(): void {
       charges.reset();
+      charged.reset();
       target = EVERY;
       notes = [];
       waiting = undefined;

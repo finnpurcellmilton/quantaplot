@@ -21,6 +21,9 @@ export const KELVIN = 273.15;
 /** An impedance is drawn in its plane, or against the frequency. */
 export const isOhm = (u: XUnit): boolean => u === "ohm" || u === "Hz";
 
+/** Axes that run from high to low by convention. */
+export const isFalling = (u: XUnit): boolean => u === "cm-1" || u === "ppm" || u === "BE";
+
 /** Angles and scattering vectors of a diffraction pattern. */
 export const isAngle = (u: XUnit): boolean => u === "2theta" || u === "q";
 
@@ -112,6 +115,7 @@ export const X_LABEL: Record<XUnit, string> = {
   kPa: "Pressure (kPa)",
   ohm: "Z\u2032 (\u03a9)",
   Hz: "Frequency (Hz)",
+  BE: "Binding energy (eV)",
   name: "",
   other: "x",
 };

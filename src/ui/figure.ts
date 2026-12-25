@@ -12,7 +12,8 @@ import { divide, normaliser, stackStep, toUnit } from "../core/process";
 import { radiationOf } from "../core/powder";
 import { isPercent } from "../core/tauc";
 import { curveName } from "../core/sweeps";
-import { convertX, groupOf, isAngle, isHeat, isNmr, isPhoton, isWide, X_LABEL } from "../core/units";
+import { convertX, groupOf, isAngle, isFalling, isHeat, isNmr, isPhoton, isWide, X_LABEL } from "../core/units";
+import { isSurvey } from "../core/photo";
 import { isSizing, partWith } from "../core/sizing";
 import { isSorption } from "../core/adsorption";
 import { AMPERES, voltsLabel } from "../core/currents";
@@ -264,12 +265,12 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
     xUnit: own?.unit ?? now.unit,
     names: own?.names,
     xRange: own?.names || own?.unit ? own.view : (now.range ?? own?.view ?? window),
-    // infrared and other wavenumber spectra run from high to low by convention, and so do chemical shifts
-    xReverse: !own?.unit && (now.unit === "cm-1" || now.unit === "ppm"),
+    // infrared and other wavenumber spectra run from high to low by convention, and so do chemical shifts and binding energies
+    xReverse: !own?.unit && isFalling(now.unit),
     ...(shifts && { spans: measure.spans(list.map((_, i) => ({ trace: shown()[i], points: series[i] }))) }),
     xLog: own?.unit ? own.xLog === true : (!own || own.xLog === true) && acrossLog(),
     yLog: own?.yLog ?? on("log"),
-    yFit: apart || (now.group === "infrared" && light) || own?.high || (thermal() && left(kinds).every((k) => k === "dsc" || k === "temp")),
+    yFit: apart || (now.group === "infrared" && light) || own?.high || (!own && now.unit === "BE" && !shown().some(isSurvey)) || (thermal() && left(kinds).every((k) => k === "dsc" || k === "temp")),
     yData: yData[0] < yData[1] ? yData : undefined,
     yLimits: light && now.group === "infrared" && now.normalise === "none" ? [0, yData[1] > (percent ? 115 : 1.15) ? Infinity : percent ? 100 : 1] : undefined,
     yBare: apart || shifts,

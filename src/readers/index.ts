@@ -17,6 +17,7 @@ import { isMrc, readMrc } from "./mrc";
 import { readWithOpenReadout, type Engine } from "./openreadout";
 import { isOrigin, readOrigin } from "./origin";
 import { isPerkinDown, readPerkinDown } from "./perkin";
+import { cannotReadPhoto, isCasa, isPhi, isScienta, isSpecs, isThermo, isVamas, readCasa, readPhi, readScienta, readSpecs, readThermo, readVamas, type Found } from "./photo";
 import { isEmi, isSer, readEmi, readSer } from "./ser";
 import { isSvg, readDocx } from "./pieces";
 import { namedInText, tracesFrom } from "./named";
@@ -77,6 +78,7 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
   if (isCompound(bytes)) {
     const streams = openCompound(bytes);
     if (streams.has("Workbook") || streams.has("Book") || streams.has("EncryptedPackage")) return few(readOldWorkbook(bytes, name));
+    if (isThermo(streams)) return fromPhoto(readThermo(streams, name));
     if (isDts(streams)) return opened(await readWithOpenReadout(bytes, name, engine));
   }
   if (isSqlite(bytes)) return opened(readZmes(bytes, name));
@@ -100,6 +102,9 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
   if (/\.mnova$/i.test(name)) throw new ReadError("Documents of MestReNova can\u2019t be opened. Open the folder or file that came from the spectrometer. Or, in MestReNova, save the spectrum as JCAMP-DX (.jdx) and open that.");
   if (/\.(esp|spectrus)$/i.test(name)) throw new ReadError("Documents of ACD/Labs can\u2019t be opened. Open the folder or file that came from the spectrometer. Or, in ACD/Labs, export the spectrum as JCAMP-DX (.jdx) and open that.");
   if (isNmrPart(name)) throw new ReadError("This is one file of the folder that an NMR spectrometer writes for each experiment. Drop the whole folder here, or press \u201cOpen a folder\u201d.");
+  if (isPhi(bytes)) return fromPhoto(readPhi(bytes, name));
+  const elsewhere = cannotReadPhoto(name);
+  if (elsewhere) throw new ReadError(elsewhere);
   if (isNox(bytes)) return { traces: readNox(bytes, name) };
   if (isBrukerRaw(bytes)) return { traces: readBrukerRaw(bytes, name) };
   if (isPhilipsRaw(bytes)) return { traces: readPhilipsRaw(bytes, name) };
@@ -113,6 +118,10 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
       if (pieces) return { pieces };
       throw new ReadError("Only pictures of equations and structures can be opened again. For a figure, open the saved work it came from (.quantaplot).");
     }
+    if (isVamas(top)) return fromPhoto(readVamas(decode(bytes), name));
+    if (isSpecs(top)) return fromPhoto(readSpecs(decode(bytes), name));
+    if (isScienta(top)) return fromPhoto(readScienta(decode(bytes), name));
+    if (isCasa(top)) return fromPhoto(readCasa(decode(bytes), name));
     const sizes = readSizerText(decode(bytes), name);
     if (sizes) return opened(sizes);
     const taken = readSorptionText(decode(bytes), name);
@@ -140,6 +149,8 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
   }
   return opened(await readParts(bytes, name, engine));
 }
+/** The regions of one sample belong together, so they are all listed, and those that aren't looked at first start hidden. */
+const fromPhoto = ({ set, left }: Found): Opened => ({ ...(set.sets.length > 1 ? { collection: set } : { traces: set.sets[0].offers.map((o) => (o.first ? o.read() : { ...o.read(), hidden: true })) }), ...(left && { left }) });
 const opened = (found: Spectrum[] | Collection): Opened => {
   if (!Array.isArray(found)) return few(found);
   // a battery that was measured fifty times over

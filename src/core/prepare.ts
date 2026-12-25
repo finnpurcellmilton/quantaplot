@@ -2,6 +2,7 @@ import { scatterAt, scatterIn, smoothBaseline, spikesIn, STEEPEST, STRUCK, sunk,
 import { noise, parabola } from "./fit";
 import { FERROCENE, NERNST } from "./currents";
 import { isImpedance } from "./impedance";
+import { isPhoto } from "./photo";
 import { list } from "./labels";
 import { valueAt, type Points } from "./process";
 import { CITE } from "./sources";
@@ -69,7 +70,18 @@ export interface Against {
   pH?: number;
 }
 
+/** The charge that a sample held while its electrons were counted moves all of its lines alike. */
+export interface Charge {
+  /** The line that is set to a known energy, "C 1s". */
+  line: string;
+  /** Where it was found, and where it belongs, in eV. */
+  at: number;
+  to: number;
+}
+
 export interface Prep {
+  /** For photoelectron spectra. */
+  charge?: Charge;
   /** Readings that stand this many times the noise above those beside them are replaced. */
   spikes?: number;
   response?: Response;
@@ -134,7 +146,7 @@ export const canPrepare = (t: Pick<Preparable, "kind" | "xUnit">): boolean => !i
 export const canShift = (t: Pick<Preparable, "kind">): boolean => !isLight(t) && !isWeight(t) && !isImpedance(t.kind);
 const isWeight = (t: Pick<Preparable, "kind">) => t.kind === "tga" || t.kind === "dtg";
 /** A run with nothing in the pan has no mass that a % of it could be. */
-export const canBlank = (t: Pick<Preparable, "kind">): boolean => !isWeight(t) && !isImpedance(t.kind);
+export const canBlank = (t: Pick<Preparable, "kind">): boolean => !isWeight(t) && !isImpedance(t.kind) && !isPhoto(t);
 /** Each reading of an impedance belongs to a frequency, so none may move or go. A fit can leave some out instead. */
 export const canCut = (t: Pick<Preparable, "kind">): boolean => !isImpedance(t.kind);
 /** A resistance grows as the electrode gets smaller, so it is multiplied by the area. */
@@ -143,7 +155,7 @@ export const canSpread = (t: Pick<Preparable, "kind" | "yUnit">): boolean => t.y
 type Of = Pick<Preparable, "kind" | "xUnit">;
 const isGlow = (t: Pick<Preparable, "kind">) => t.kind === "emission" || t.kind === "excitation";
 /** Cosmic rays strike cameras. Counts of X-rays have sharp peaks of their own. */
-export const canSpike = (t: Of): boolean => t.kind !== "edx" && t.kind !== "xrd" && !isImpedance(t.kind) && t.xUnit !== "name" && t.xUnit !== "V" && !isHeat(t.xUnit) && t.xUnit !== "mins";
+export const canSpike = (t: Of): boolean => t.kind !== "edx" && t.kind !== "xrd" && !isPhoto(t) && !isImpedance(t.kind) && t.xUnit !== "name" && t.xUnit !== "V" && !isHeat(t.xUnit) && t.xUnit !== "mins";
 /** Only light that was sent out needs to be corrected for the detector, and for what the sample absorbed of it. */
 export const canCorrect = (t: Of): boolean => isGlow(t) && isPhoton(t.xUnit);
 /** Bands that point both ways have no curve under them, and infrared spectra and X-rays have a baseline of their own. */
@@ -164,6 +176,7 @@ export const canScatter = (t: Of): boolean => t.kind === "absorption" && isPhoto
 /** Steps that change nothing are left out, so that they aren't written about. */
 export function tidyPrep(p: Prep): Prep | undefined {
   const out: Prep = {
+    ...(p.charge && Number.isFinite(p.charge.at) && Number.isFinite(p.charge.to) && { charge: p.charge }),
     ...(p.spikes && { spikes: p.spikes }),
     ...(p.response && { response: p.response }),
     ...(p.inner && { inner: p.inner }),
@@ -223,7 +236,7 @@ const DEEPEST = 1.5;
 /** A resistance is too large once this share of all steps in the potential goes backwards. */
 const FOLDED = 0.05;
 
-/** Take the steps, always in this order: spikes, detector, inner filter, blank, sign, resistance, electrode, area or mass, baseline, zero, factor, smoothing, range. */
+/** Take the steps, always in this order: charge of the sample, spikes, detector, inner filter, blank, sign, resistance, electrode, area or mass, baseline, zero, factor, smoothing, range. */
 export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { xUnit?: XUnit }, raw: Points, p: Prep): Prepared {
   let { x, y } = raw;
   const unit = t.xUnit ?? "other";
@@ -239,6 +252,7 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
     if (x.length < had) notes.push(`${had - x.length} of ${had} readings were left out, because ${step}.`);
   };
   const of: Of = { kind: t.kind, xUnit: unit };
+  if (p.charge && isPhoto(t)) x = x.map((v) => v + p.charge!.to - p.charge!.at);
   if (p.spikes && canSpike(of)) {
     const found = spikesIn({ x, y }, p.spikes);
     if (found.length) y = without({ x, y }, found);
@@ -433,8 +447,9 @@ export function wholeAt(p: Points, at: number): number {
 }
 
 const ends = (v: Float64Array): number[] => [v[0], v[v.length - 1]];
-const NAMED: Partial<Record<XUnit, string>> = { V: " V", nm: " nm", eV: " eV", "cm-1": " cm^{\u22121}", raman: " cm^{\u22121}", min: " min", mins: " min", C: " \u00b0C", K: " K" };
-const bareUnit = (u: XUnit) => ({ nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9", V: "V", min: "min", mins: "min", C: "\u00b0C", K: "K" })[u as string] ?? "";
+const NAMED: Partial<Record<XUnit, string>> = { V: " V", nm: " nm", eV: " eV", "cm-1": " cm^{\u22121}", raman: " cm^{\u22121}", BE: " eV", min: " min", mins: " min", C: " \u00b0C", K: " K" };
+const bareUnit = (u: XUnit) => ({ nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9", BE: "eV", V: "V", min: "min", mins: "min", C: "\u00b0C", K: "K" })[u as string] ?? "";
+const signed = (v: number) => `${v < 0 ? "\u2212" : "+"}${Math.abs(v).toFixed(2)}`;
 const figureOf = (v: number) => String(Number(v.toPrecision(4)));
 const between = ([a, b]: [number, number], u: XUnit) => `${Number(a.toPrecision(5))} to ${Number(b.toPrecision(5))}${NAMED[u] ?? ""}`;
 
@@ -443,6 +458,7 @@ export function inShort(t: Pick<Preparable, "kind" | "xUnit" | "prep" | "average
   const p = t.prep ?? {};
   return [
     t.averaged && `mean of ${t.averaged.length}`,
+    p.charge && isPhoto(t) && `moved by ${signed(p.charge.to - p.charge.at)} eV, for ${p.charge.line} at ${figureOf(p.charge.to)} eV`,
     p.spikes && canSpike(t) && "spikes taken away",
     p.response && canCorrect(t) && "corrected for the detector",
     p.inner && canCorrect(t) && "corrected for the inner filter effect",
@@ -487,6 +503,11 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
     else out.set(key, { names: [name], write, cites });
   };
   // one step at a time over all traces, so that the sentences come in the order the steps were taken
+  for (const { name, kind, prep: p } of all) {
+    const c = p?.charge;
+    if (!c || !isPhoto({ kind })) continue;
+    add(`charge ${c.line} ${c.at} ${c.to}`, name, (of) => `Binding energies in ${lower(of)} were corrected for the charge of the sample by ${signed(c.to - c.at)} eV, which sets the ${c.line} line${c.line === "C 1s" ? " of adventitious carbon" : ""} to ${figureOf(c.to)} eV.`, [CITE.charging]);
+  }
   for (const { name, kind, xUnit, prep: p } of all) if (p?.spikes && canSpike({ kind, xUnit })) add(`spikes ${p.spikes}`, name, (of) => `Spikes from cosmic rays, of at most ${STRUCK} readings and at least ${p.spikes} times as high as the noise, were replaced by straight lines in ${lower(of)}.`);
   for (const { name, kind, xUnit, prep: p } of all) {
     if (!p || !canCorrect({ kind, xUnit })) continue;

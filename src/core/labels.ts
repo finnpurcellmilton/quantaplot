@@ -31,6 +31,7 @@ export const KIND_NAME: Record<Kind, string> = {
   zeta: "Zeta potential",
   iso: "Gas adsorption",
   eis: "Impedance",
+  xps: "Photoelectrons (XPS)",
   other: "Other",
 };
 
@@ -60,6 +61,7 @@ const Y_LABEL: Record<Kind, [plain: string, normalised: string]> = {
   zeta: ["Intensity (a.u.)", "Normalised intensity"],
   iso: ["Quantity adsorbed", "Normalised quantity adsorbed"],
   eis: ["\u2212Z\u2033 (\u03a9)", "Normalised \u2212Z\u2033"],
+  xps: ["Intensity (a.u.)", "Normalised intensity"],
   other: ["Intensity (a.u.)", "Normalised intensity"],
 };
 
@@ -68,6 +70,9 @@ export const againstPotential = (xTitle: string | undefined): boolean => /\bpote
 
 /** What a detector gives: absorbance in mAU, a current in pA or counts of ions. */
 const detected = (yUnit: string): string => (yUnit ? `${/AU$/.test(yUnit) ? "Absorbance" : yUnit === "counts" ? "Intensity" : "Signal"} (${yUnit})` : "Signal");
+
+/** Electrons that were counted, in all or for each second. */
+const ELECTRONS: Record<string, string> = { counts: "Counts", cps: "Intensity (counts s^{\u22121})" };
 
 /** Amounts of a gas that a solid takes up, for each gram of it. */
 const AMOUNT: Record<string, string> = { "cm3/g": "cm^{3}(STP) g^{\u22121}", "mmol/g": "mmol g^{\u22121}", "mg/g": "mg g^{\u22121}", cm3: "cm^{3}(STP)" };
@@ -109,6 +114,7 @@ export function yLabel(kinds: Kind[], mode: Normalise, percent = false, units: s
   if (kinds.every((k) => k === "zeta") && mode === "none" && units.length && units.every((u) => u === "%")) return "Relative frequency (%)";
   if (kinds.every((k) => k === "zeta") && mode === "none" && units.length && units.every((u) => u === "counts")) return "Total counts";
   if (kinds.every((k) => k === "iso") && mode === "none") return amountLabel(units);
+  if (kinds.every((k) => k === "xps") && mode === "none" && units.length && units.every((u) => u === units[0]) && ELECTRONS[units[0]]) return ELECTRONS[units[0]];
   if (mixed(kinds)) return mode === "none" ? "Signal (mixed units)" : "Normalised intensity";
   const label = Y_LABEL[kinds[0]][mode === "none" ? 0 : 1];
   return percent && mode === "none" && (kinds[0] === "transmittance" || kinds[0] === "reflectance") ? `${label} (%)` : label;

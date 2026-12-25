@@ -69,6 +69,8 @@ interface Said {
 export const POSITIONS: Record<string, Said> = {
   nm: { text: "Wavelength (nm)", head: "Wavelength (nm)", xUnit: "nm" },
   eV: { text: "Energy (eV)", head: "Energy (eV)", xUnit: "eV" },
+  BE: { text: "Binding energy (eV)", head: "Binding Energy (eV)", xUnit: "BE" },
+  KE: { text: "Kinetic energy of electrons (eV)", head: "Kinetic Energy (eV)", xUnit: "BE" },
   "cm-1": { text: "Wavenumber (cm\u207b\u00b9)", head: "Wavenumber (cm-1)", xUnit: "cm-1" },
   raman: { text: "Raman shift (cm\u207b\u00b9)", head: "Raman shift (cm-1)", xUnit: "raman" },
   "2theta": { text: "Angle 2\u03b8 (\u00b0)", head: "2theta", xUnit: "2theta" },

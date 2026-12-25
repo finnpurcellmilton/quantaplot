@@ -1,8 +1,8 @@
 # Quantaplot
 
-Plot absorption, emission, infrared (FTIR), CD, NMR, HPLC and GC, voltammograms, DSC and TGA, particle sizes and zeta potentials, gas adsorption (BET), X-ray diffraction, EDX and decay data, and open electron micrographs, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Turn an NMR signal into a spectrum and its list of peaks for a paper, see which signals belong together in COSY, HSQC and HMBC spectra, and measure diffusion (DOSY). Measure the peaks of chromatograms and voltammograms, the transitions of a polymer and the mass that a compound loses as it is heated. Work out particle sizes and zeta potentials from light scattering, and surface areas and pore sizes from gas adsorption. Follow a series of samples to a calibration line, a rate or a binding constant, compare samples in a bar chart, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
+Plot absorption, emission, infrared (FTIR), CD, NMR, HPLC and GC, voltammograms, DSC and TGA, particle sizes and zeta potentials, gas adsorption (BET), X-ray diffraction, EDX and decay data, and open electron micrographs and AFM images, straight from the instrument's own files, Origin projects or Excel. Measure peaks, overlapping bands, band gaps, quantum yields, lifetimes, g-factors, sizes of quantum dots, particles and crystallites, and lattice spacings with the working shown. Draw excitation–emission scans as maps or in 3D. Turn an NMR signal into a spectrum and its list of peaks for a paper, see which signals belong together in COSY, HSQC and HMBC spectra, and measure diffusion (DOSY). Measure the peaks of chromatograms and voltammograms, the transitions of a polymer and the mass that a compound loses as it is heated. Work out particle sizes and zeta potentials from light scattering, and surface areas and pore sizes from gas adsorption. Level AFM images, and measure steps, roughness and the heights of particles. Follow a series of samples to a calibration line, a rate or a binding constant, compare samples in a bar chart, and save a figure at journal size, with several panels if you need them. Add a chemical structure to it, and take the figure, caption and methods text to Word together. On a page of their own, write chemical equations and draw reaction schemes for papers and Word files.
 
-**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of sixteen kinds to try.
+**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)**. It runs in the browser on Windows, Mac or Linux. There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of seventeen kinds to try.
 
 ![Quantaplot showing the absorption and emission of a simulated quantum dot, with the peak position, its width and the working below](docs/screenshot.png)
 
@@ -198,6 +198,19 @@ Open sample files of Micromeritics (`.smp`) and Quantachrome (`.qps`) as they ar
 - **Uptake.** How much is taken up at a pressure, in mmol/g, cm³/g and mg/g, for carbon dioxide, hydrogen and other gases.
 - **Both ways of an isotherm** are one curve, with filled symbols for adsorption and hollow ones for desorption. Amounts can be in cm³(STP)/g, mmol/g or mg/g.
 
+## AFM images
+
+![A figure of four panels from simulated data: an AFM image of flakes with a bar of colours for the heights, the profile of a line over the edge of one with a step of 0.909 nm, an image of particles with outlines, and the histogram of their heights](docs/afm.png)
+
+Open the files of Bruker, Asylum Research, JPK, Nanosurf, NT-MDT, Nanonis, WSxM and Gwyddion as they are. You see the heights first, and can open the other channels, such as phase, beside them.
+
+- **Levelling.** The tilt is taken off when a file opens. Flakes and particles don't pull on it, because Quantaplot looks for the ground between them. If the ground is bent or the scan lines jump, it tells you, and one click puts that right. You can also mark the parts that are flat yourself, and go back to the values as they were recorded.
+- **Step heights.** Draw a line over an edge to get the thickness of a flake or the depth of a groove, with an error.
+- **Particle heights.** The tip makes particles look wider than they are, but not higher. So Quantaplot gives the height of each one above the ground around it, with a histogram.
+- **Roughness.** Sq (also called RMS), Sa and more, for the whole image or for a box that you draw. The levels of a layered sample are shown as peaks in the distribution of heights.
+- **Colours.** A bar beside the image says which colour stands for which height. Type in the lowest and highest value, or give several images the same colours so that they can be compared.
+- **Images from a scanning tunnelling microscope** (Nanonis) open too.
+
 ## What it measures
 
 Every answer comes with its working, written out line by line with your numbers, so you can check it with a calculator or copy it into a lab book.
@@ -319,6 +332,11 @@ It also points out common problems: absorbance above 0.1, emission cut off at th
 | The same, against reports | Ten distributions in the same five reports, all of active carbons | Volumes agree within 0.01% in six. In the other four, the report shifts all diameters by the same 0.1 to 0.5 nm, and I couldn't find out why. That moves pores across the limit of 1.7 nm, and the volumes then differ by 5 to 80%. Don't use this method for solids whose pores are nearly all that narrow |
 | Pore sizes, simulated | 1,000 isotherms with noise, of cylinders 3 to 30 nm wide | The peak is typically 3% from the true width (95% within 12%), which is about the distance between two readings |
 | Micropore volumes, simulated | 1,000 isotherms with noise, 0.05 to 0.45 cm³/g | Typically 1.7% out (95% within 2.3%) |
+| Levelling of AFM images, simulated | 240 images of flakes that cover 20 to 55% of a tilted ground, some also bent or with jumping scan lines | Nothing but the noise was left in any of them. The thickness of the flakes is typically 0.2 to 0.3% out. If each scan line is only matched to the last, it comes out 3% too low |
+| Step heights, simulated | 1,200 lines over steps of 0.34 to 100 nm | For 1 nm with noise of 0.1 nm, typically 0.02 nm out on a levelled image and 0.035 nm on a tilted one. The error bars fit where the noise is random. On ground with slow waves, they are too short by up to half. Where the noise is about a quarter of the step, 11 to 16% of the steps weren't found |
+| Lines without a step | 1,200 simulated ones, half of them over wavy ground | No step was found on plain noise. On wavy ground, one was found by mistake in 5 to 9% of the lines |
+| Heights of particles, simulated | 480 balls of 5 to 11 nm, felt by a tip with a radius of 10 nm | All found, and none that weren't there. The mean is within 0.02 nm of the truth, and a single height is typically 0.1 nm out |
+| Roughness | SciPy, on 53 channels of real AFM files | Sq, Sa, Sz, skewness and kurtosis are the same to 10 digits |
 | Diffraction peaks | 65 simulated patterns of 12 nm crystals, made with pymatgen, with noise | 195 of the 197 peaks that stand alone were found, half of them within 0.002° of the truth, and two that weren't there. Sizes are typically 1.4% out |
 | Which crystal it is | 260 such patterns, with crystals of 4, 12, 30 and 50 nm, the 30 nm ones all lying partly in one direction | The right crystal is in the first three in all 260, and first in 225. Where another comes first, their patterns are nearly the same |
 | Fits of the whole pattern | The same patterns | Sizes are typically 1% out at 4 and 12 nm and 3% at 50 nm, and the worst is 25% out. Cells are typically 0.1% out at 4 nm and 0.02% at 12 nm |
@@ -390,6 +408,15 @@ Which spread is the right one is harder to say, because the three give similar c
 | TIFF pictures | Quantaplot | 170 real ones agree with tifffile. The scale is read from Zeiss, Tescan, Olympus, AMT and ImageJ files, tried on 135 real ones; 72 of those could be compared with RosettaSciIO, and agree. For FEI/Thermo, Gatan and OME files, and the `.txt` files that Hitachi and JEOL microscopes save beside a picture, it was only tried with made-up ones |
 | MRC `.mrc`, EMSA `.msa` spectra | Quantaplot | Only tried with made-up ones |
 | PNG, JPEG, BMP, GIF, WebP | The browser | Automated tests. They have no scale, so draw along the printed bar |
+| Bruker NanoScope AFM files, `.spm` and `.001` | Quantaplot | 4 real files open. 9 channels of 2 of them agree with [AFMReader](https://github.com/AFM-SPM/AFMReader) and [pySPM](https://github.com/scholi/pySPM). The other 2 are from an older version of the program. AFMReader couldn't open them, and they look right |
+| Asylum Research AFM files, `.ibw` | Quantaplot | 1 real file. Its heights agree with AFMReader, forwards and backwards |
+| JPK `.jpk` and `.jpk-qi-image` | Quantaplot | 2 real files. 7 channels agree with AFMReader |
+| Nanosurf `.nid` | Quantaplot | 5 real files. 13 channels of 4 of them agree with [NSFopen](https://pypi.org/project/NSFopen/), Nanosurf's own reader |
+| Nanonis `.sxm` (AFM and STM) | Quantaplot | 2 real files. All 10 channels agree with [nanonispy](https://github.com/underchemist/nanonispy) |
+| WSxM `.stp` and `.top`, Gwyddion `.gwy` | Quantaplot | 4 and 1 real files. All 12 channels agree with AFMReader and [gwyfile](https://github.com/tuxu/gwyfile) |
+| Gwyddion's simple format, `.gsf` | Quantaplot | Only tried with made-up ones |
+| NT-MDT `.mdt` | Quantaplot | 6 real files open. One has the newer kind of frame, and agrees with [PyMDT](https://github.com/symartin/PyMDT). The other five look right, but I had no other program to compare them with |
+| Park Systems `.tiff` | Quantaplot | Only tried with a made-up one, laid out after a description of the format. **If you have a real one, please check it, and tell me how it went** |
 | Bruker NMR folders (`fid`, `1r`) | Quantaplot | 15 real experiments. The 442,368 points of TopSpin's spectra agree with a separate reader in Python |
 | Bruker 2D NMR and DOSY folders (`ser`, `2rr`) | Quantaplot | 10 real 2D experiments on three samples, and one real DOSY experiment, open. Where there are proton and carbon spectra of the same sample, the peaks match them |
 | Varian and Agilent NMR folders (`fid` with `procpar`) | Quantaplot | 2 real 1D and 3 real 2D experiments on one sample |
@@ -447,6 +474,12 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - In a workbook, X is the column that Excel's own chart uses, or else the first column of a table. Put a heading over each column and it becomes the name of the trace.
 - The scale in a microscope's files is often a few percent off, and always in the same direction. Check it with a known lattice or grating before you compare sizes with those of others.
 - The rim of a round particle is thin and faint, so where its edge is depends on its shape. Quantaplot reads the shape from how the edges fade. In small or blurred pictures it can't, and says how uncertain that makes the sizes. If you know whether the particles are round or flat, choose it.
+- An AFM's height scale is only as good as its last calibration, and errors of a few percent are common. Measure a step or grating of known height now and then.
+- Take the size of round particles from their height in an AFM image, never from their width. The tip adds 5 to 20 nm to the width.
+- The first layer of a flake often measures 0.3 to 1 nm more than its thickness, because water lies under it. Steps from one layer to the next don't have this error.
+- Compare the roughness of two AFM images only if they are of the same size and have the same number of points.
+- Levelling line by line can put a line at the wrong height if a flake covers nearly all of it. Look for streaks beside wide things.
+- Force curves can't be opened yet, and neither can AFM files in HDF5 (`.nhf`, `.h5-jpk`, `.ardf`). Save those images as `.gwy` with [Gwyddion](https://gwyddion.net), which is free.
 - Piles and overlapping particles need a person. Look at the outlines before you use the numbers.
 - In crowded or grainy micrographs, trust the mean diameter more than the spread. A single outline can easily be 20% off there, which makes the standard deviation larger than it is.
 - Many crystals have nearly the same diffraction pattern, above all when they are small. Zinc blende CdSe, InAs and ZnTe can't be told apart by it. What went into the sample has to decide.
@@ -520,7 +553,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 
 ## What's next
 
-Pictures from atomic force microscopes come next. Tools for impedance could follow, and so could series of NMR spectra, for T1 and T2 or for following a reaction. That depends on what people need, so please [ask](https://github.com/finnpurcellmilton/quantaplot/issues).
+Tools for impedance could come next, and so could force curves from an AFM, or series of NMR spectra, for T1 and T2 or for following a reaction. That depends on what people need, so please [ask](https://github.com/finnpurcellmilton/quantaplot/issues).
 
 ## For developers
 

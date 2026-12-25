@@ -33,6 +33,8 @@ import { exampleDsc, exampleTga } from "../example-heat";
 import { exampleGas } from "../example-gas";
 import { exampleSizes } from "../example-sizes";
 import { example, exampleCd, exampleDecay, exampleInfrared, exampleRuns, exampleScan } from "../example";
+import type { Micrograph } from "../core/micrograph";
+import { exampleAfm } from "../example-afm";
 import { exampleMicrographs, exampleXrays } from "../example-micrographs";
 import { exampleXrd } from "../example-xrd";
 import { exampleNmr } from "../example-nmr";
@@ -1124,17 +1126,21 @@ let suited = 0.76;
 function suit(): void {
   suited = 0.76;
   const hosts = hostsOf(panels);
-  const shapes = each((i) => ({ alone: !(hosts[i] >= 0), shape: group === IMAGE ? micrographs.shape() : (ownView()?.shape ?? null), wide: several() && panels[i].wide })).filter((s) => s.alone);
-  const narrow = shapes.some((s) => !s.wide) ? shapes.filter((s) => !s.wide) : shapes;
-  // a plot can take the shape of the pictures beside it, but not the other way round
-  const wanted = narrow.flatMap((s) => s.shape ?? []);
-  if (!wanted.length) return;
-  const limits = wanted.length < narrow.length ? [0.55, 1.05] : [0.3, 1.6];
-  const shape = Math.min(Math.max(wanted.reduce((sum, s) => sum + s, 0) / wanted.length, limits[0]), limits[1]);
   const l = layout();
+  const lettered = beside() > 1 && l.letters !== "none";
   // the letter stands above the picture, which leaves the picture a little less than its panel
   const [f, w] = [l.fontPt, (panelSize({ ...l, ratio: 1 }).widthCm * 72) / 2.54];
-  suited = beside() > 1 && l.letters !== "none" ? (shape * (w - 0.8 * f) + 2.3 * f) / w : shape;
+  const shapes = each((i) => ({ alone: !(hosts[i] >= 0), key: group === IMAGE ? micrographs.beside(w, f, lettered) : [0, 0], shape: group === IMAGE ? micrographs.shape() : (ownView()?.shape ?? null), wide: several() && panels[i].wide })).filter((s) => s.alone);
+  const narrow = shapes.some((s) => !s.wide) ? shapes.filter((s) => !s.wide) : shapes;
+  // a plot can take the shape of the pictures beside it, but not the other way round
+  const wanted = narrow.flatMap((s) => (s.shape ? [{ shape: s.shape, key: s.key }] : []));
+  if (!wanted.length) return;
+  const limits = wanted.length < narrow.length ? [0.55, 1.05] : [0.3, 1.6];
+  const mean = (v: (s: (typeof wanted)[number]) => number) => wanted.reduce((sum, s) => sum + v(s), 0) / wanted.length;
+  const shape = Math.min(Math.max(mean((s) => s.shape), limits[0]), limits[1]);
+  // and so does a colour bar beside it
+  const [room, pad] = [mean((s) => s.key[0]), mean((s) => s.key[1])];
+  suited = lettered ? (shape * (w - 0.8 * f - room) + 2.3 * f) / w : (shape * (w - room) + pad) / w;
 }
 
 function draw(): void {
@@ -2889,7 +2895,7 @@ const EXAMPLES: Record<string, () => Spectrum[]> = {
   edx: exampleXrays,
 };
 /** Some take seconds to simulate on a phone, so the button says that it was pressed before the page is busy with it. */
-async function showExample(b: HTMLElement, make: () => Spectrum[], pictures: boolean): Promise<void> {
+async function showExample(b: HTMLElement, make: () => Spectrum[], pictures?: () => Micrograph[]): Promise<void> {
   if ($("examples").getAttribute("aria-busy")) return;
   const said = $("h-examples").textContent;
   $("h-examples").textContent = "One moment, the data are being simulated";
@@ -2904,18 +2910,18 @@ async function showExample(b: HTMLElement, make: () => Spectrum[], pictures: boo
     b.classList.remove("primary");
   }
 }
-function putExample(spectra: Spectrum[], pictures: boolean): void {
+function putExample(spectra: Spectrum[], pictures?: () => Micrograph[]): void {
   // something else can have been opened in the meantime
   if ($("empty").hidden) return;
   mapped = new Set();
   if (spectra.length) add(spectra);
-  if (pictures) micrographs.add(exampleMicrographs());
+  if (pictures) micrographs.add(pictures());
   if (!spectra.length) setGroup(IMAGE);
   input("strip").checked = spectra.some((t) => t.kind === "emission" && t.scan === undefined);
   update();
 }
-for (const b of $("examples").querySelectorAll<HTMLElement>("[data-of]")) b.addEventListener("click", () => void showExample(b, EXAMPLES[b.dataset.of!] ?? (() => []), b.dataset.of === "pictures"));
-$("example").addEventListener("click", () => void showExample($("example"), () => ["spectra", "decay", "infrared", "nmr", "nmr2d", "chrom", "cv", "dsc", "sizes", "gas", "xrd", "edx"].flatMap((k) => EXAMPLES[k]()), true));
+for (const b of $("examples").querySelectorAll<HTMLElement>("[data-of]")) b.addEventListener("click", () => void showExample(b, EXAMPLES[b.dataset.of!] ?? (() => []), { pictures: exampleMicrographs, afm: exampleAfm }[b.dataset.of!]));
+$("example").addEventListener("click", () => void showExample($("example"), () => ["spectra", "decay", "infrared", "nmr", "nmr2d", "chrom", "cv", "dsc", "sizes", "gas", "xrd", "edx"].flatMap((k) => EXAMPLES[k]()), exampleMicrographs));
 $("clear").addEventListener("click", () => {
   const before = snapshot();
   measure.reset();

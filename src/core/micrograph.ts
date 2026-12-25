@@ -1,3 +1,5 @@
+import { colourAt, type ScaleName } from "./scales.ts";
+
 /** A picture from a microscope, with the size of its pixels. */
 
 export type Pixels = Uint8Array | Uint8ClampedArray | Int16Array | Uint16Array | Float32Array;
@@ -22,11 +24,27 @@ export interface Micrograph {
   scaleFrom?: "file" | "typed" | "drawn";
   recorded: Shot;
   warnings: string[];
+  /** The unit of the values, when they are measured and not just brightness: "nm" for the heights of an AFM. */
+  zUnit?: string;
+  /** What was recorded, such as "Height" or "Phase". */
+  channel?: string;
+  /** What else was recorded in the same scan. */
+  others?: Layer[];
 }
+
+/** One of the things that a scanning probe microscope records at once. */
+export interface Layer extends Pick<Micrograph, "width" | "height" | "pixel"> {
+  channel: string;
+  zUnit: string;
+  data: Float32Array;
+}
+
+/** Heights, and not a phase or how far the tip swings. Readers turn every length into nm. */
+export const isHeight = (m: Pick<Micrograph, "zUnit" | "channel">): boolean => m.zUnit === "nm" && !/ampl|defl|error|deform|indent/i.test(m.channel ?? "");
 
 /** How a picture was taken, as far as its file says. */
 export interface Shot {
-  method?: "TEM" | "STEM" | "SEM";
+  method?: "TEM" | "STEM" | "SEM" | "AFM" | "STM";
   /** Maker and model. */
   instrument?: string;
   /** Accelerating voltage in kV. */
@@ -35,6 +53,10 @@ export interface Shot {
   detector?: string;
   /** In seconds. */
   exposure?: number;
+  /** How the tip was led, such as "tapping mode", for an AFM. */
+  mode?: string;
+  /** Lines a second, for an AFM. */
+  rate?: number;
   /** Made up by this program, for trying it out. */
   simulated?: boolean;
 }
@@ -103,12 +125,28 @@ export interface Look {
   /** 1 leaves the greys in proportion. */
   gamma: number;
   invert: boolean;
+  /** Colours in place of greys. */
+  colors?: ScaleName;
 }
 
 /** Black and white points that leave out one pixel in 300 at either end. */
 export function autoLook(m: Pick<Micrograph, "data" | "width">, rect?: Rect): Look {
   const [black, white] = percentiles(m.data, [0.3, 99.7], rect && { width: m.width, rect });
   return { black, white: white > black ? white : black + 1, gamma: 1, invert: false };
+}
+
+/** Round spans for a colour bar. */
+const SPANS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+
+/** Colours for measured values: from about the lowest to about the highest, over a round number. */
+export function heightLook(m: Pick<Micrograph, "data" | "width" | "zUnit" | "channel">, rect?: Rect): Look {
+  const [low, high] = percentiles(m.data, [0.1, 99.8], rect && { width: m.width, rect });
+  const need = Math.max(high - low, 1e-6);
+  const e = 10 ** Math.floor(Math.log10(need));
+  const span = SPANS.find((s) => s * e >= need * 0.995)! * e;
+  // what is left over goes to the bright end, but the ground at zero keeps its colour in every picture of a kind
+  const step = e / 10;
+  return { black: Number((Math.floor(low / step + 0.02) * step).toPrecision(6)), white: Number((Math.floor(low / step + 0.02) * step + span).toPrecision(6)), gamma: 1, invert: false, colors: isHeight(m) ? "gold" : "grey" };
 }
 
 /**
@@ -131,18 +169,29 @@ export function develop(m: Pick<Micrograph, "data" | "width" | "height" | "color
 
 export const resampled = (m: Pick<Micrograph, "data" | "width" | "height">, rect: Rect, width: number, height: number): Float32Array => resample((i) => m.data[i], m.width, m.height, rect, width, height, m.data);
 
-/** Turn values into greys. */
+/** Red, green and blue for a share of the way from the lowest colour to the highest. */
+export function shadeAt(look: Pick<Look, "gamma" | "invert" | "colors">, share: number): [number, number, number] {
+  const t = Math.min(Math.max(share, 0), 1) ** (1 / look.gamma);
+  const v = look.invert ? 1 - t : t;
+  if (!look.colors || look.colors === "grey") return [Math.round(255 * v), Math.round(255 * v), Math.round(255 * v)];
+  const hex = colourAt(look.colors, v);
+  return [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number];
+}
+
+/** Turn values into greys or colours. */
 export function tone(values: ArrayLike<number>, look: Look, out = new Uint8ClampedArray(4 * values.length)): Uint8ClampedArray<ArrayBuffer> {
   const span = look.white - look.black || 1;
-  const steps = new Uint8Array(1025);
+  const steps = new Uint8Array(3 * 1025);
   for (let i = 0; i <= 1024; i++) {
-    const v = 255 * (i / 1024) ** (1 / look.gamma);
-    steps[i] = Math.round(look.invert ? 255 - v : v);
+    const c = shadeAt(look, i / 1024);
+    for (let j = 0; j < 3; j++) steps[3 * i + j] = c[j];
   }
   for (let k = 0; k < values.length; k++) {
     const t = (values[k] - look.black) / span;
-    const v = steps[t <= 0 ? 0 : t >= 1 ? 1024 : Math.round(t * 1024)];
-    out[4 * k] = out[4 * k + 1] = out[4 * k + 2] = v;
+    const at = 3 * (t <= 0 ? 0 : t >= 1 ? 1024 : Math.round(t * 1024));
+    out[4 * k] = steps[at];
+    out[4 * k + 1] = steps[at + 1];
+    out[4 * k + 2] = steps[at + 2];
     out[4 * k + 3] = 255;
   }
   return out as Uint8ClampedArray<ArrayBuffer>;

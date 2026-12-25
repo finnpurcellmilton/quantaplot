@@ -4,6 +4,7 @@ import { piecesInXml, type Pieces } from "../core/pieces";
 import { withScans } from "../core/scan";
 import { ReadError, type Spectrum } from "../core/types";
 import { isWork } from "../core/work";
+import { readProbe, readProbeTiff } from "./afm";
 import { isCif, readCif } from "./cif";
 import { baseName } from "./columns";
 import { isCdx, isCdxml, readChemDraw, type Drawing } from "./chemdraw";
@@ -78,10 +79,12 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     if (isDts(streams)) return opened(await readWithOpenReadout(bytes, name, engine));
   }
   if (isSqlite(bytes)) return opened(readZmes(bytes, name));
+  const probed = readProbe(bytes, name);
+  if (probed) return { pictures: [probed] };
   if (isSmp(bytes)) return { traces: readSmp(bytes, name) };
   if (isQps(bytes)) return { traces: readQps(bytes, name) };
   if (isDm(bytes)) return { pictures: [readDm(bytes, name)] };
-  if (isTiff(bytes)) return { pictures: [await readTiff(bytes, name)] };
+  if (isTiff(bytes)) return { pictures: [(await readProbeTiff(bytes, name)) ?? (await readTiff(bytes, name))] };
   if (isMrc(bytes)) return { pictures: [readMrc(bytes, name)] };
   if (isSer(bytes)) {
     const s = readSer(bytes, name);

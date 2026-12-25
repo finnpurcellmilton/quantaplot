@@ -13,14 +13,17 @@ const BYTES = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8];
 /** More pixels than this don't fit in the memory of a page. */
 const MOST = 2 ** 28;
 
-interface Field {
+export interface Field {
   numbers(): number[];
   text(): string;
   at: number;
   length: number;
 }
 
-function fields(b: Uint8Array): { page: Map<number, Field>; pages: number; little: boolean } {
+export type Page = Map<number, Field>;
+
+/** The pictures in a file by their fields. Reading those of all takes a while, so it is only done when asked for. */
+export function fields(b: Uint8Array, every = false): { page: Page; pages: number; little: boolean; all: Page[] } {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const little = b[0] === 0x49;
   const directory = (at: number): [Map<number, Field>, number] => {
@@ -29,7 +32,8 @@ function fields(b: Uint8Array): { page: Map<number, Field>; pages: number; littl
     for (let i = 0; i < n; i++) {
       const p = at + 2 + 12 * i;
       const [tag, type, count] = [v.getUint16(p, little), v.getUint16(p + 2, little), v.getUint32(p + 4, little)];
-      const length = (BYTES[type] ?? 0) * count;
+      if (!BYTES[type]) continue;
+      const length = BYTES[type] * count;
       const from = length <= 4 ? p + 8 : v.getUint32(p + 8, little);
       if (from + length > b.length) continue;
       const one = (q: number): number => {
@@ -51,20 +55,37 @@ function fields(b: Uint8Array): { page: Map<number, Field>; pages: number; littl
     return [out, v.getUint32(at + 2 + 12 * n, little)];
   };
   const [page, next] = directory(v.getUint32(4, little));
+  const all = [page];
   let pages = 1;
-  for (let at = next; at && at + 2 <= b.length && pages < 10_000; pages++) at = v.getUint32(at + 2 + 12 * v.getUint16(at, little), little);
-  return { page, pages, little };
+  // in a damaged file they may lead back to one that has been read
+  const been = new Set<number>();
+  for (let at = next; at && at + 2 <= b.length && pages < (every ? 500 : 10_000) && !been.has(at); pages++) {
+    been.add(at);
+    if (!every) at = v.getUint32(at + 2 + 12 * v.getUint16(at, little), little);
+    else {
+      const [one, after] = directory(at);
+      all.push(one);
+      at = after;
+    }
+  }
+  return { page, pages, little, all };
 }
 
-export async function readTiff(b: Uint8Array, source: string): Promise<Micrograph> {
-  const damaged = () => new ReadError("This TIFF file is cut short or damaged.");
-  let head: ReturnType<typeof fields>;
-  try {
-    head = fields(b);
-  } catch {
-    throw damaged();
-  }
-  const { page, pages, little } = head;
+const damaged = () => new ReadError("This TIFF file is cut short or damaged.");
+
+interface Samples {
+  width: number;
+  height: number;
+  /** Numbers for each pixel, and the bits of each. */
+  samples: number;
+  bits: number;
+  /** 0 white is zero, 1 black is zero, 2 colour, 3 a table of colours. */
+  colors: number;
+  values: Uint8Array | Int8Array | Uint16Array | Int16Array | Uint32Array | Int32Array | Float32Array | Float64Array;
+}
+
+/** The numbers of one picture, unpacked. */
+export async function samplesOf(b: Uint8Array, page: Page, little: boolean): Promise<Samples> {
   const all = (tag: number): number[] => page.get(tag)?.numbers() ?? [];
   const one = (tag: number, other: number): number => all(tag)[0] ?? other;
   const [width, height] = [one(256, 0), one(257, 0)];
@@ -116,13 +137,25 @@ export async function readTiff(b: Uint8Array, source: string): Promise<Micrograp
   }
 
   const values = bits === 8 ? (format === 2 ? new Int8Array(flat.buffer) : flat) : bits === 16 ? (format === 2 ? new Int16Array(flat.buffer) : new Uint16Array(flat.buffer)) : bits === 64 ? new Float64Array(flat.buffer) : format === 3 ? new Float32Array(flat.buffer) : format === 2 ? new Int32Array(flat.buffer) : new Uint32Array(flat.buffer);
+  return { width, height, samples, bits, colors, values };
+}
+
+export async function readTiff(b: Uint8Array, source: string): Promise<Micrograph> {
+  let head: ReturnType<typeof fields>;
+  try {
+    head = fields(b);
+  } catch {
+    throw damaged();
+  }
+  const { page, pages, little } = head;
+  const { width, height, samples, bits, colors, values } = await samplesOf(b, page, little);
   const n = width * height;
   let data: Pixels;
   let color: Uint8ClampedArray | undefined;
   if (colors === 3 || (colors === 2 && samples >= 3)) {
     const rgba = new Uint8ClampedArray(4 * n);
     if (colors === 3) {
-      const table = all(320).map((v) => v >> 8);
+      const table = page.get(320)?.numbers().map((v) => v >> 8) ?? [];
       const m = table.length / 3;
       for (let i = 0; i < n; i++) {
         const v = values[i * samples];

@@ -1,11 +1,13 @@
 import type { Look, Pixels, Rect, Shot } from "./micrograph";
-import type { Picture, Stretch } from "./microscopy";
+import { relevel, type Picture, type Stretch } from "./microscopy";
 import { asNmr, develop, startWith, type Fid, type Made, type Nmr, type NmrHow } from "./nmr";
 import { between, done, isObject, num, packed, positive, squeeze, text, unpacked, unsqueeze, type Raw } from "./packing";
 import { packDosy, packPlane, unpackDosy, unpackPlane, type PackedDosy, type PackedPlane } from "./packplane";
 import { SEARCH, type Particle } from "./particles";
 import { developDosy, firstRow } from "./dosy";
 import { developPlane, skyline } from "./plane";
+import { SCALE_NAMES } from "./scales";
+import type { Levelling } from "./surface";
 import type { Trace } from "./trace";
 import { ReadError } from "./types";
 
@@ -14,7 +16,7 @@ import { ReadError } from "./types";
 const TYPES = { u8: Uint8Array, i16: Int16Array, u16: Uint16Array, f32: Float32Array } as const;
 type TypeName = keyof typeof TYPES;
 
-export interface PackedPicture extends Omit<Picture, "data" | "color"> {
+export interface PackedPicture extends Omit<Picture, "data" | "color" | "raw" | "ground" | "others"> {
   /** Little-endian numbers, row by row, packed with zlib. */
   pixels: { type: TypeName; zlib: string };
   /** Red, green, blue and opacity. */
@@ -23,7 +25,9 @@ export interface PackedPicture extends Omit<Picture, "data" | "color"> {
 
 const bytesOf = (a: Pixels | Uint8ClampedArray): Uint8Array<ArrayBuffer> => new Uint8Array(a.buffer as ArrayBuffer, a.byteOffset, a.byteLength);
 
-export async function packPicture({ data, color, ...rest }: Picture): Promise<PackedPicture> {
+export async function packPicture({ data: seen, color, raw, ground: _g, others: _o, ...rest }: Picture): Promise<PackedPicture> {
+  // heights are kept as they were recorded, and levelled again when the work is opened
+  const data = raw ?? seen;
   const type: TypeName = data instanceof Float32Array ? "f32" : data instanceof Uint16Array ? "u16" : data instanceof Int16Array ? "i16" : "u8";
   const pack = async (a: Pixels | Uint8ClampedArray) => {
     const text = done.get(a) ?? (await squeeze(bytesOf(a)));
@@ -48,7 +52,11 @@ export async function unpackPicture({ pixels, colors, ...rest }: PackedPicture):
   const Type = TYPES[pixels.type];
   if (bytes.length !== n * Type.BYTES_PER_ELEMENT) throw damaged(rest.name);
   const data: Pixels = new Type(bytes.buffer);
-  if (!colors) return { ...rest, data };
+  if (!colors) {
+    const p: Picture = { ...rest, data };
+    if (p.level) relevel(p, p.level);
+    return p;
+  }
   const c = await unpack(colors);
   if (c.length !== 4 * n) throw damaged(rest.name);
   return { ...rest, data, color: new Uint8ClampedArray(c.buffer) };
@@ -167,19 +175,27 @@ function particleFrom(p: Raw): Particle[] {
 function shotFrom(v: unknown): Shot {
   if (!isObject(v)) return {};
   return {
-    method: (["TEM", "STEM", "SEM"] as const).find((m) => m === v.method),
+    method: (["TEM", "STEM", "SEM", "AFM", "STM"] as const).find((m) => m === v.method),
     instrument: text(v.instrument) || undefined,
     voltage: positive(v.voltage),
     magnification: positive(v.magnification),
     detector: text(v.detector) || undefined,
     exposure: positive(v.exposure),
+    ...(text(v.mode) && { mode: text(v.mode) }),
+    ...(positive(v.rate) && { rate: positive(v.rate) }),
     simulated: v.simulated === true || undefined,
   };
 }
 
 function lookFrom(v: Raw): Look {
   const [black, white] = [num(v.black) ?? 0, num(v.white) ?? 255];
-  return { black, white: white === black ? black + 1 : white, gamma: Math.min(Math.max(positive(v.gamma) ?? 1, 0.1), 10), invert: v.invert === true };
+  return { black, white: white === black ? black + 1 : white, gamma: Math.min(Math.max(positive(v.gamma) ?? 1, 0.1), 10), invert: v.invert === true, ...(SCALE_NAMES.includes(v.colors as never) && { colors: v.colors as Look["colors"] }) };
+}
+
+function levelFrom(v: unknown): Levelling | undefined {
+  if (!isObject(v)) return undefined;
+  const flat = objects(v.flat).flatMap((r) => rectFrom(r) ?? []);
+  return { surface: (["none", "plane", "bow", "wave"] as const).find((s) => s === v.surface) ?? "none", lines: (["none", "match", "level", "slope", "bow"] as const).find((s) => s === v.lines) ?? "none", ...(flat.length && { flat }) };
 }
 
 /** Check a picture from a saved file, which somebody may have edited. */
@@ -223,6 +239,8 @@ export function pictureOf(p: Raw, i: number): PackedPicture {
     centreBy: p.centreBy === "hand" ? "hand" : p.centreBy === "found" ? "found" : undefined,
     spots: objects(p.spots).flatMap((s) => (num(s.kx) !== undefined && num(s.ky) !== undefined ? [{ kx: s.kx as number, ky: s.ky as number }] : [])),
     rings: Array.isArray(p.rings) ? p.rings.filter((k) => positive(k) !== undefined) : undefined,
+    ...(typeof p.zUnit === "string" && { zUnit: p.zUnit, channel: text(p.channel) || undefined, level: levelFrom(p.level) }),
+    area: rectFrom(p.area),
     pixels: { type, zlib: text(pixels.zlib) },
     colors: text(p.colors) || undefined,
   };

@@ -9,6 +9,7 @@ import { preview } from "vite";
 import { cdx, noise, opj, xlsx } from "../tests/make.ts";
 import { balls, dm, dmPicture, png, rows, serSpectra, tiff } from "../tests/make-micrographs.ts";
 import { bruker, brukerDiffusion, brukerHsqc } from "../tests/make-nmr.ts";
+import { gwy, jpk, nid } from "../tests/make-probes.ts";
 import { andi, run as injection } from "../tests/make-runs.ts";
 
 const [folder, pictures = "samples"] = process.argv.slice(2);
@@ -186,7 +187,7 @@ async function layout() {
     const tab = (await page.locator('#tabs [aria-pressed="true"]').textContent()) ?? "";
     got.push(`${kind}: ${tab} ${await page.evaluate(() => held() + document.querySelectorAll("#pictures li").length)}${sources.every((s) => /(^E| e)xample$/.test(s)) ? "" : " not an example"}`);
   }
-  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|dsc: Thermal analysis 3|tga: Thermal analysis 2|sizes: Particle sizes 20|gas: Gas adsorption 5|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2", got.join("|"));
+  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|dsc: Thermal analysis 3|tga: Thermal analysis 2|sizes: Particle sizes 20|gas: Gas adsorption 5|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2|afm: Micrographs 2", got.join("|"));
   check("and the jump buttons are gone from the start page", (await page.click("#clear"), !(await page.locator("#jump").isVisible())));
   await page.close();
 }
@@ -3546,8 +3547,129 @@ async function gas() {
   await page.screenshot({ path: join(pictures, "gas-phone.png"), fullPage: true });
 }
 
+/** Pictures of an atomic force microscope: levelling, roughness, steps and heights of particles. */
+async function heights() {
+  let page = await open();
+  const settled = (ms = 300) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const tool = async (name) => {
+    await page.click(`#analyse button:text-is("${name}")`);
+    await settled();
+  };
+  const answer = async () => (await page.locator("#analyse").innerText()).replace(/\s+/g, " ");
+  const list = async () => (await page.locator("#pictures").innerText()).replace(/\s+/g, " ");
+  const texts = () => page.locator("#figure svg text").evaluateAll((l) => l.map((t) => t.textContent.trim()));
+  const pick = async (n) => {
+    await page.locator("#pictures .thumb").nth(n).click();
+    await settled();
+  };
+  /** Drag on the picture between two places, as shares of its width and height without the colour bar. */
+  const drag = async (from, to) => {
+    const box = await page.locator("#paper canvas").first().boundingBox();
+    const at = ([x, y]) => [box.x + x * box.width, box.y + y * box.height];
+    await page.mouse.move(...at(from));
+    await page.mouse.down();
+    await page.mouse.move(...at([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]), { steps: 3 });
+    await page.mouse.move(...at(to), { steps: 3 });
+    await page.mouse.up();
+    await settled();
+  };
+  const give = async (n, ...files) => {
+    await page.setInputFiles("#file", files.map(([name, bytes]) => ({ name, mimeType: "", buffer: Buffer.from(bytes) })));
+    await page.waitForFunction((k) => document.querySelectorAll("#pictures li").length === k || document.querySelector("#problems .small, #problems p"), n);
+    await settled();
+  };
+
+  await showExample(page, '#examples [data-of="afm"]');
+  await page.waitForFunction(() => /jump/.test(document.querySelector("#pictures").innerText));
+  check("AFM pictures say how they were taken", /AFM height, tapping mode, 3\.07 \u03bcm wide, 512 \u00d7 512 pixels/.test(await list()), await list());
+  check("and have a bar of colours with heights", (await texts()).includes("Height (nm)"), (await texts()).join("|"));
+  await page.screenshot({ path: join(pictures, "afm-opened.png"), fullPage: true });
+  await page.click('#pictures button:text-is("Level the lines too")');
+  await settled(600);
+  check("the advice levels the lines", !/jump/.test(await list()), await list());
+  await page.click("#undo");
+  await page.waitForFunction(() => /jump/.test(document.querySelector("#pictures").innerText));
+  await page.click("#redo");
+  await page.waitForFunction(() => !/jump/.test(document.querySelector("#pictures").innerText));
+  check("which can be undone and done again", true);
+
+  await tool("Line profile");
+  await drag([0.35, 0.18], [0.33, 0.05]);
+  const step = Number(/([\d.]+) (?:\u00b1 [\d.]+ )?nm/.exec(/Step height .*/.exec(await answer())?.[0] ?? "")?.[1]);
+  check("a line over an edge gives the height of a flake", Math.abs(step - 0.9) < 0.06, (await answer()).slice(0, 600));
+  await page.screenshot({ path: join(pictures, "afm-step.png"), fullPage: true });
+  await page.click("#beside");
+  await settled(600);
+  check("its profile goes into a panel beside the picture", (await texts()).includes("Distance (nm)"), (await texts()).join("|"));
+  await page.click('#panels button:text-is("Whole figure")');
+  await page.waitForSelector("#figure image");
+  const whole = await texts();
+  check("the whole figure has both", whole.includes("Distance (nm)") && whole.filter((t) => t === "Height (nm)").length === 2, whole.join("|"));
+
+  page = await open();
+  await showExample(page, '#examples [data-of="afm"]');
+  await tool("Level");
+  await page.getByLabel("What to do to each scan line").selectOption("level");
+  await settled(600);
+  check("Level says what was done", /A tilt of 0\.2\d*\u00b0 was taken off\. The ground, which is \d+% of the picture/.test(await answer()), (await answer()).slice(0, 500));
+  await drag([0.02, 0.02], [0.12, 0.1]);
+  check("parts can be marked as flat", (await answer()).includes("The ground in the boxes"), (await answer()).slice(0, 500));
+  await page.click('button:text-is("Find the ground by itself again")');
+  await settled(500);
+  await tool("Roughness");
+  const all = Number(/Sq ([\d.]+) nm/.exec(await answer())?.[1]);
+  await drag([0.66, 0.6], [0.7, 0.7]);
+  const part = Number(/Sq ([\d.]+) nm/.exec(await answer())?.[1]);
+  check("a flake alone is smoother than the whole picture", all > 0.45 && all < 0.65 && part > 0.02 && part < 0.2, `${all} and ${part} nm`);
+  const table = (await download(page, "#csv")).toString("utf8").split("\r\n");
+  check("roughness is saved as a table", /^\ufeff?,Sq,Sa,Sz$/.test(table[0]) && table.length === 5 && Number(table[2].split(",")[1]).toPrecision(2) === part.toPrecision(2), table.join("|"));
+  await page.click('button:text-is("Use the whole picture again")');
+  await page.click('#analyse button:text-is("Distribution")');
+  await settled();
+  check("the heights are shown as a distribution with their levels", (await texts()).some((t) => /^0\.\d+ nm$/.test(t)) && (await texts()).includes("Height (nm)"), (await texts()).join("|"));
+  await page.screenshot({ path: join(pictures, "afm-heights.png"), fullPage: true });
+  await page.click('#analyse button:text-is("Picture")');
+
+  await pick(1);
+  await tool("Particles");
+  await page.click("#find");
+  await page.waitForSelector("#analyse .results");
+  const [, mean, n] = /Mean height ([\d.]+) \u00b1.*?n = (\d+)/.exec(await answer()) ?? [];
+  check("particles are measured by their height", Math.abs(mean - 8) < 0.2 && n > 110, `${mean} nm, n = ${n}`);
+  await page.screenshot({ path: join(pictures, "afm-particles.png"), fullPage: true });
+  if (!(await page.locator("#writeup").evaluate((d) => d.open))) await page.locator("#writeup summary").first().click();
+  await settled();
+  const words = await page.locator("#writeup").innerText();
+  check("the caption and the methods speak of AFM", words.includes("AFM height image of a simulated sample") && /To level the images/.test(words) && !/micrograph/i.test(words), words.slice(0, 1500));
+
+  const before = [await page.locator("#figure").innerHTML(), await answer()];
+  const work = await download(page, "#work");
+  page = await open();
+  await page.setInputFiles("#file", { name: "afm.quantaplot", mimeType: "", buffer: work });
+  await page.waitForFunction(() => document.querySelectorAll("#pictures li").length === 2);
+  await settled(800);
+  check("saved work opens with all of it", (await page.locator("#figure").innerHTML()) === before[0] && (await answer()) === before[1], (await answer()).slice(0, 300));
+
+  // files of three makers, with their other channels
+  await page.click("#clear");
+  const [W, H] = [48, 32];
+  const scan = { width: W, height: H, nm: Array.from({ length: W * H }, (_, i) => 20 + 0.1 * (i % W) + 0.2 * Math.floor(i / W) + ((i % W) > 24 ? 3 : 0) + 0.3 * Math.sin(12.9898 * i)), across: 480, down: 320 };
+  await give(3, ["a.jpk", jpk(scan)], ["b.gwy", gwy(scan)], ["c.nid", nid(scan)]);
+  check("files of JPK, Gwyddion and Nanosurf open", ((await list()).match(/AFM height, (tapping mode, )?480 nm wide, 48 \u00d7 32 pixels/g) ?? []).length === 3, await list());
+  await page.locator("#pictures li").first().locator("select").selectOption({ label: "Phase (\u00b0)" });
+  await settled(500);
+  check("another channel opens as a picture of its own", (await page.locator("#pictures li").count()) === 4 && (await texts()).includes("Phase (\u00b0)"), `${await list()} ${(await texts()).join("|")}`);
+  await give(5, ["curves.nid", nid(scan, { curves: true })]);
+  check("a file with curves alone gives a message", (await page.locator("#problems").innerText()).includes("holds curves and no picture"), await page.locator("#problems").innerText());
+  const values = (await download(page, "#csv")).toString("utf8").split("\r\n");
+  check("the values of a picture can be saved", values.length === W + 3 && values[1].split(",").length === H + 1, `${values.length} lines, ${values[1].slice(0, 80)}`);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settled();
+  check("it all fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+}
+
 try {
-  const lanes = { layout, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, heat, scatter, gas, drafts, correcting };
+  const lanes = { layout, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, heat, scatter, gas, heights, drafts, correcting };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

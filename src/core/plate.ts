@@ -1,5 +1,7 @@
 import { textWidth, writing, type Box, type FigureOptions } from "./figure";
-import { barLength, lengthText, type Rect, type ScaleUnit } from "./micrograph";
+import { markup } from "./ink";
+import { marksFor } from "./map";
+import { barLength, lengthText, shadeAt, type Look, type Rect, type ScaleUnit } from "./micrograph";
 import { layNotes, type Board, type FigureNote } from "./notes";
 
 /* Draws a micrograph as a panel of a figure: the picture, a scale bar, and what was measured on it. Lengths are in points. */
@@ -39,30 +41,69 @@ export interface Plate {
   counted?: { from: [number, number]; step: number };
   /** Which picture this is, and whether the part shown should be marked where a panel shows more of the same one. */
   part?: { of: number; mark: boolean };
+  /** What the colours mean, as a bar to the right of the picture. */
+  key?: Key;
+  /** The width that is kept free for such a bar. */
+  room?: number;
   /** For somebody who can't see it. */
   title: string;
+}
+
+/** Colours and the values they stand for. */
+export interface Key {
+  look: Look;
+  label: string;
 }
 
 export interface PlateGeometry extends Required<Board> {
   crop: Rect;
   inset?: Box;
+  room: number;
 }
 
 const PT_PER_CM = 72 / 2.54;
 const YELLOW = "#ffd23f";
 const r2 = (v: number) => String(Math.round(v * 100) / 100);
 
-/** Where the picture goes in its panel. Alone, it fills the figure. */
-export function plateFrame(o: Pick<FigureOptions, "widthCm" | "heightCm" | "fontPt" | "letter">): { width: number; height: number; left: number; right: number; top: number; bottom: number } {
+const keySizes = (f: number) => ({ gap: f * 0.7, thick: f * 1.05, small: f * 0.92, tick: f * 0.3 });
+const spanOf = ({ look }: Key): { range: [number, number]; log: false } => ({ range: [look.black, look.white], log: false });
+/** How much width a colour bar takes beside a picture of about this height. */
+export function keyRoom(key: Key, height: number, f: number): number {
+  const s = keySizes(f);
+  return s.gap + s.thick + f * 0.55 + Math.max(0, ...marksFor(spanOf(key), height, s.small).text.map(textWidth)) * s.small + (key.label ? f * 1.45 : f * 0.2);
+}
+
+function drawKey(key: Key, g: { right: number; top: number; bottom: number }, room: number, f: number): string {
+  const s = keySizes(f);
+  const [lo, hi] = [key.look.black, key.look.white];
+  const at = (v: number) => g.bottom - ((v - lo) / (hi - lo)) * (g.bottom - g.top);
+  const [x0, x1] = [g.right + s.gap, g.right + s.gap + s.thick];
+  const steps = key.look.gamma === 1 && !key.look.colors ? 64 : 96;
+  // from the bottom up, each colour reaches to the top, so that no gaps can show between them
+  const blocks = Array.from({ length: steps }, (_, i) => `<path d="M${r2(x0)} ${r2(g.bottom - (i / steps) * (g.bottom - g.top))}H${r2(x1)}V${r2(g.top)}H${r2(x0)}Z" fill="#${shadeAt(key.look, (i + 0.5) / steps).map((c) => c.toString(16).padStart(2, "0")).join("")}"/>`);
+  const m = marksFor(spanOf(key), g.bottom - g.top, s.small);
+  return [
+    ...blocks,
+    `<path d="M${r2(x0)} ${r2(g.top)}H${r2(x1)}V${r2(g.bottom)}H${r2(x0)}Z${m.at.map((v) => `M${r2(x1)} ${r2(at(v))}h${r2(s.tick)}`).join("")}" fill="none" stroke="#000000" stroke-width="${r2(Math.max(0.5, f / 12))}"/>`,
+    `<g font-size="${r2(s.small)}">${m.at.map((v, i) => `<text x="${r2(x1 + f * 0.5)}" y="${r2(at(v) + s.small * 0.35)}">${markup(m.text[i], s.small)}</text>`).join("")}</g>`,
+    key.label ? `<text transform="translate(${r2(g.right + room - f * 0.35)} ${r2((g.top + g.bottom) / 2)}) rotate(-90)" text-anchor="middle" font-size="${r2(f)}">${writing(key.label, f)}</text>` : "",
+  ].join("");
+}
+
+export const KEY_PAD = 0.45;
+/** Where the picture goes in its panel. Alone, it fills the figure, but for the `room` of a colour bar at its right. */
+export function plateFrame(o: Pick<FigureOptions, "widthCm" | "heightCm" | "fontPt" | "letter">, room = 0): { width: number; height: number; left: number; right: number; top: number; bottom: number } {
   const [width, height] = [o.widthCm * PT_PER_CM, o.heightCm * PT_PER_CM];
   // the letter stands above the picture, on the same line as those of plots
-  return o.letter === undefined ? { width, height, left: 0, right: width, top: 0, bottom: height } : { width, height, left: o.fontPt * 0.4, right: width - o.fontPt * 0.4, top: o.fontPt * 1.9, bottom: height - o.fontPt * 0.4 };
+  // the numbers at the ends of a colour bar reach a little over it
+  const pad = room ? o.fontPt * KEY_PAD : 0;
+  return o.letter === undefined ? { width, height, left: 0, right: width - room, top: pad, bottom: height - pad } : { width, height, left: o.fontPt * 0.4, right: width - o.fontPt * 0.4 - room, top: o.fontPt * 1.9, bottom: height - o.fontPt * 0.4 };
 }
 
 type PlateOptions = Pick<FigureOptions, "widthCm" | "heightCm" | "fontPt" | "linePt" | "letter" | "id" | "notes">;
 
 export function renderPlate(p: Plate, o: PlateOptions): { body: string; geometry: PlateGeometry } {
-  const g = plateFrame(o);
+  const g = plateFrame(o, p.room);
   const [w, h] = [g.right - g.left, g.bottom - g.top];
   const out: string[] = [];
   const id = o.id ?? "";
@@ -89,8 +130,9 @@ export function renderPlate(p: Plate, o: PlateOptions): { body: string; geometry
   const py = (y: number) => g.top + (y0 + y / step - p.crop.y) * ky;
   const noted = layNotes(o.notes ?? [], { ...g, px, py, picture: true }, o.linePt);
   out.push(...noted.map((n) => n.under + (n.between ?? "") + n.over));
+  if (p.key) out.push(drawKey(p.key, g, p.room ?? 0, o.fontPt));
   if (o.letter) out.push(`<text x="${r2(o.fontPt * 0.4)}" y="${r2(o.fontPt * 1.15)}" font-size="${r2(o.fontPt * 1.15)}" font-weight="bold">${writing(o.letter, o.fontPt)}</text>`);
-  return { body: out.join(""), geometry: { ...g, crop: p.crop, inset, notes: noted.map((n) => n.place), toX: (v) => (p.crop.x + (v - g.left) / kx - x0) * step, toY: (v) => (p.crop.y + (v - g.top) / ky - y0) * step } };
+  return { body: out.join(""), geometry: { ...g, crop: p.crop, inset, room: p.room ?? 0, notes: noted.map((n) => n.place), toX: (v) => (p.crop.x + (v - g.left) / kx - x0) * step, toY: (v) => (p.crop.y + (v - g.top) / ky - y0) * step } };
 }
 
 /**

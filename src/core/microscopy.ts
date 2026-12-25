@@ -1,11 +1,12 @@
 import { doubt, type Spot } from "./fft";
 import { list } from "./labels";
 import { angleBetween, planeText, spacing, type Crystal, type Index, type Solution } from "./lattice";
-import { lengthText, type Look, type Micrograph, type Rect } from "./micrograph";
+import { heightLook, isHeight, lengthText, type Look, type Micrograph, type Pixels, type Rect } from "./micrograph";
 import { SEARCH, type Finding, type Particle, type Search } from "./particles";
-import type { Period } from "./profile";
+import type { Curve, Period } from "./profile";
 import { plusMinus, summary, type Bell } from "./sizes";
 import { CITE } from "./sources";
+import { AS_RECORDED, levelled, particleHeights, roughness, whole, type Heights, type Levelled, type Levelling, type Step } from "./surface";
 import type { Report, Sentence } from "./working";
 
 /* What was measured on micrographs, with the working behind it. */
@@ -35,6 +36,12 @@ export interface Picture extends Micrograph {
   spots: { kx: number; ky: number }[];
   /** Rings that were chosen, in 1/nm from the middle. Without them, all that stand out are taken. */
   rings?: number[];
+  /** What was done to measured values, such as heights, and the values before that. `data` is what came out. */
+  level?: Levelling;
+  raw?: Pixels;
+  ground?: Omit<Levelled, "data">;
+  /** The part whose roughness is measured. Left out, all of the picture. */
+  area?: Rect;
 }
 
 export const pictureFrom = (m: Micrograph, id: number, look: Look): Picture => {
@@ -42,15 +49,49 @@ export const pictureFrom = (m: Micrograph, id: number, look: Look): Picture => {
   return { ...m, id, look, search, particles: [], lines: [], spots: [] };
 };
 
-/** Particles are dark where electrons are lost on the way through, and bright where scattered ones are collected. */
-export const isDark = (p: Pick<Picture, "search" | "recorded">): boolean => p.search.dark ?? !(p.recorded.method === "STEM" || p.recorded.method === "SEM");
+/** From a scanning probe: its values are measured heights, voltages and so on, and not brightness. */
+export const isProbe = (p: Pick<Picture, "recorded" | "zUnit">): boolean => p.zUnit !== undefined || p.recorded.method === "AFM" || p.recorded.method === "STM";
 
-export type SizeOf = "size" | "long" | "short" | "lines";
-export const SIZE_NAME: Record<SizeOf, string> = { size: "Diameter", long: "Length", short: "Width", lines: "Distance" };
+export const PLANE: Levelling = { surface: "plane", lines: "none" };
+
+/** Level the heights of a picture anew, always from the values as they were recorded. */
+export function relevel(p: Picture, how: Levelling): void {
+  const raw = p.raw ?? p.data;
+  const { data, ...ground } = levelled(raw, p.width, p.height, how);
+  const recorded = how.surface === "none" && how.lines === "none";
+  Object.assign(p, { raw, level: how, ground, data: recorded ? raw : data });
+}
+
+/** A picture whose values were measured gets its colours, and heights lose their tilt. */
+export function asMeasured(p: Picture): Picture {
+  if (p.zUnit === undefined) return p;
+  relevel(p, isHeight(p) ? PLANE : AS_RECORDED);
+  p.look = heightLook(p);
+  p.search = { ...p.search, shape: "flat" };
+  return p;
+}
+
+/** Particles are dark where electrons are lost on the way through, and bright where scattered ones are collected. */
+export const isDark = (p: Pick<Picture, "search" | "recorded">): boolean => p.search.dark ?? !["STEM", "SEM", "AFM", "STM"].includes(p.recorded.method ?? "");
+
+export type SizeOf = "size" | "long" | "short" | "lines" | "height";
+export const SIZE_NAME: Record<SizeOf, string> = { size: "Diameter", long: "Length", short: "Width", lines: "Distance", height: "Height" };
+
+const tall = new WeakMap<Particle[], { data: Pixels; dark: boolean; heights: number[] }>();
+/** How far each particle stands above the ground around it, or how deep each hole is. */
+export function heightsIn(p: Picture): number[] {
+  const dark = isDark(p);
+  const had = tall.get(p.particles);
+  if (had?.data === p.data && had.dark === dark) return had.heights;
+  const heights = particleHeights(dark ? Float32Array.from(p.data, (v) => -v) : p.data, p.width, p.height, p.particles);
+  tall.set(p.particles, { data: p.data, dark, heights });
+  return heights;
+}
 
 /** The sizes on these pictures in nm. Pictures without a scale have none to give. */
 export function sizesOn(pictures: Picture[], of: SizeOf): number[] {
   return pictures.flatMap((p) => {
+    if (of === "height") return isHeight(p) && p.particles.length ? heightsIn(p) : [];
     if (!p.pixel || p.unit !== "nm") return [];
     const k = p.pixel;
     return of === "lines" ? p.lines.map((l) => k * Math.hypot(l.b[0] - l.a[0], l.b[1] - l.a[1])) : p.particles.map((q) => k * q[of]);
@@ -60,9 +101,27 @@ export function sizesOn(pictures: Picture[], of: SizeOf): number[] {
 const sig = (v: number, n = 3) => String(Number(v.toPrecision(n)));
 /** A measured value, which keeps its last zeros: 0.350 says more than 0.35. */
 export const measured = (v: number, n = 3): string => (Math.abs(v) < 10 ** n && Math.abs(v) >= 1e-4 ? v.toPrecision(n) : sig(v, n));
-const micrographs = (pictures: Pick<Picture, "recorded">[]) => {
+/** Numbers that are compared with each other, with the same number of decimals. */
+export function alike(values: number[], digits = 3): (v: number) => string {
+  const top = Math.max(...values.map(Math.abs), 1e-9);
+  const decimals = Math.min(6, Math.max(0, digits - 1 - Math.floor(Math.log10(top))));
+  return (v) => {
+    const s = v.toFixed(decimals);
+    return Number(s) === 0 ? "0" : s.replace("-", "\u2212");
+  };
+}
+const micrographs = (pictures: Pick<Picture, "recorded" | "zUnit">[]) => {
+  if (pictures.every(isProbe)) return pictures.length === 1 ? `an ${probed(pictures[0])}` : `${pictures.length} ${new Set(pictures.map((p) => p.recorded.method)).size === 1 ? (pictures[0].recorded.method ?? "AFM") : "scanning probe"} images`;
   const methods = [...new Set(pictures.map((p) => p.recorded.method ?? "electron"))];
   return `${pictures.length === 1 ? (methods[0] === "electron" ? "an electron micrograph" : `${methods[0] === "SEM" || methods[0] === "STEM" ? "an" : "a"} ${methods[0]} micrograph`) : `${pictures.length} ${methods.length === 1 ? methods[0] : "electron"} micrographs`}`;
+};
+
+/** "AFM height image", "STM phase image". */
+export const probed = (p: Pick<Picture, "recorded" | "zUnit" | "channel">): string => `${p.recorded.method ?? "AFM"} ${isHeight(p) ? "height " : p.channel ? `${plainChannel(p.channel)} ` : ""}image`;
+/** "Phase, backwards" is the phase, and names that are made of letters stay as they are. */
+const plainChannel = (c: string): string => {
+  const s = c.replace(/, backwards$/, "");
+  return /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
 };
 
 /** Reasons to doubt the scale itself. */
@@ -74,18 +133,23 @@ function scaleDoubts(pictures: Picture[]): string[] {
   return out;
 }
 
+const probeScale = (p: Picture) => `The height scale of an ${p.recorded.method ?? "AFM"} is as good as its last calibration, and errors of a few percent are common. Measure a step or grating of known height with the same scanner to check it.`;
 const CALIBRATION = "The scale that a microscope writes into its files is often off by a few percent, in the same direction for every picture taken with it. Compare it with a picture of a known lattice or grating before you compare sizes with those of others.";
 
 export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report | null {
   const s = summary(sizesOn(pictures, of));
   if (!s) return null;
   const used = pictures.filter((p) => (of === "lines" ? p.lines.length : p.particles.length) > 0);
-  const name = SIZE_NAME[of].toLowerCase();
+  const probe = used.every(isProbe);
+  const up = of === "height";
+  const holes = up && used.every(isDark);
+  const [title, name] = holes ? ["Depth", "depth"] : [SIZE_NAME[of], SIZE_NAME[of].toLowerCase()];
+  const thing = holes ? "hole" : "particle";
   const value = plusMinus(s.mean, s.sd);
-  const pixels = [...new Set(used.map((p) => sig(p.pixel!, 4)))];
+  const pixels = [...new Set(used.flatMap((p) => (p.pixel ? sig(p.pixel, 4) : [])))];
   const byHand = used.reduce((n, p) => n + p.particles.filter((q) => q.byHand).length, 0);
   const left = used.reduce((a, p) => ({ cut: a.cut + (p.found?.cut ?? 0), clumps: a.clumps + (p.found?.clumps ?? 0) }), { cut: 0, clumps: 0 });
-  const across = s.median / Math.max(...used.map((p) => p.pixel!));
+  const across = up ? (summary(used.flatMap((p) => p.particles.map((q) => q.size)))?.median ?? 0) : s.median / Math.max(...used.map((p) => p.pixel!));
   const searched = used.filter((p) => p.found && p.particles.some((q) => !q.byHand));
   const shapes = [...new Set(searched.map((p) => p.search.shape))];
   // crowded or grainy pictures are searched in another way than the others
@@ -97,50 +161,56 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
     ...(singly ? [`${mixed ? "On the others the" : "The"} particles are crowded or the picture is grainy, so they were looked for one by one: around every spot, the closed line was taken along which the picture changes most from inside to outside. Where two of these overlapped, the clearer one was kept, and what is no clearer than the grain was left out.`] : []),
   ];
   const methods = [
-    ...(!singly || mixed ? ["the outlines of particles on the micrographs were found from their contrast with the background, touching particles were divided at their waists", ...(mended ? [`where this failed (${mended} of them), the closed line around the particle along which the brightness changes most was taken`] : [])] : []),
-    ...(singly ? [`${mixed ? "in crowded or grainy pictures each particle" : "each particle on the micrographs"} was outlined by the closed line around it along which the brightness changes most`] : []),
+    ...(!singly || mixed ? [`the outlines of ${thing}s on the ${probe ? "images" : "micrographs"} were found from their ${holes ? "depth below" : probe ? "height above" : "contrast with"} the ${probe ? "ground" : "background"}, touching ${thing}s were divided at their waists`, ...(mended ? [`where this failed (${mended} of them), the closed line around the particle along which the ${probe ? "height" : "brightness"} changes most was taken`] : [])] : []),
+    ...(singly ? [`${mixed ? "in crowded or grainy pictures each particle" : `each ${thing} on the ${probe ? "images" : "micrographs"}`} was outlined by the closed line around it along which the ${probe ? "height" : "brightness"} changes most`] : []),
   ].join(", ");
   const doubt = Math.max(0, ...searched.map((p) => p.found!.edge.doubt));
   const cv = (100 * s.sd) / s.mean;
-  const what = { size: "the diameter of a circle with the same area as its outline", long: "the longest distance across its outline", short: "the shortest distance across its outline", lines: "the length of a line drawn across it" }[of];
+  const what = { size: "the diameter of a circle with the same area as its outline", long: "the longest distance across its outline", short: "the shortest distance across its outline", lines: "the length of a line drawn across it", height: holes ? "how far its deepest point lies below the ground around it" : "how far its highest point stands above the ground around it" }[of];
   const steps = [
     of === "lines"
       ? `${s.n} line${s.n === 1 ? " was" : "s were"} drawn by hand on ${micrographs(used)}.`
-      : `${s.n} particle${s.n === 1 ? " was" : "s were"} outlined on ${micrographs(used)}${byHand ? `, ${byHand === s.n ? "all" : byHand} of them pointed out by hand` : ""}. The size of each is ${what}.`,
-    ...(of !== "lines" && byHand < s.n ? [`${ways.join(" ")} The edge was then put where the mean profile of all edges has it, which takes the blur of the picture into account${shapes.length === 1 && shapes[0] ? (shapes[0] === "round" ? " and that round particles get thinner towards their rims" : " and that the particles are flat") : ", and the thinning of a ball towards its rim if there is any"}.`] : []),
+      : `${s.n} ${thing}${s.n === 1 ? " was" : "s were"} outlined on ${micrographs(used)}${byHand ? `, ${byHand === s.n ? "all" : byHand} of them pointed out by hand` : ""}. The ${up ? name : "size"} of each is ${what}.`,
+    ...(of !== "lines" && byHand < s.n ? [`${ways.join(" ")}${up ? "" : probe && shapes.every((q) => q === "flat") ? " The outlines lie at about half of the height." : ` The edge was then put where the mean profile of all edges has it, which takes the blur of the picture into account${shapes.length === 1 && shapes[0] ? (shapes[0] === "round" ? " and that round particles get thinner towards their rims" : " and that the particles are flat") : ", and the thinning of a ball towards its rim if there is any"}.`}`] : []),
+    ...(up ? [`The ground is the middle of all heights in a ring around the ${thing}, where no other one lies. The ${holes ? "deepest" : "highest"} point is read off a curved surface through the 25 pixels around it, so that noise counts less. In ${thing}s less than 12 pixels wide it is a single pixel.`] : []),
     ...(of !== "lines" && left.cut + left.clumps ? [`Left out: ${[left.cut && `${left.cut} cut off by the edge of the picture`, left.clumps && `${left.clumps} that look like several particles in one${singly ? " or have no clear edge all around" : ""}`].filter(Boolean).join(" and ")}.`] : []),
-    `Pixels were turned into nm with ${pixels.length === 1 ? `${pixels[0]} nm per pixel` : `the scale of each picture (${list(pixels)} nm per pixel)`}.`,
+    ...(up ? [] : [`Pixels were turned into nm with ${pixels.length === 1 ? `${pixels[0]} nm per pixel` : `the scale of each picture (${list(pixels)} nm per pixel)`}.`]),
     `Mean = \u03a3d/n = ${measured(s.mean, 4)} nm. Standard deviation = \u221a(\u03a3(d \u2212 mean)^{2}/(n \u2212 1)) = ${measured(s.sd, 3)} nm, which is ${sig(cv, 2)}% of the mean.`,
     `The mean itself is known to \u00b1${sig(s.se, 2)} nm (standard deviation/\u221an), as far as chance goes.`,
     ...(curve === "lognormal" ? [`The curve is the log-normal one with the geometric mean, ${measured(s.gm, 3)} nm, and the geometric standard deviation, ${measured(s.gsd, 3)}, of the sizes.`] : curve === "normal" ? ["The curve is the normal one with this mean and standard deviation. It isn\u2019t fitted to the columns."] : []),
-    ...(of === "size" ? [`Weighted by volume, the mean is ${measured(s.byVolume, 3)} nm (\u03a3d^{4}/\u03a3d^{3}). X-ray diffraction sees something closer to this, as large particles scatter most.`] : []),
+    ...(of === "size" && !probe ? [`Weighted by volume, the mean is ${measured(s.byVolume, 3)} nm (\u03a3d^{4}/\u03a3d^{3}). X-ray diffraction sees something closer to this, as large particles scatter most.`] : []),
   ];
   const cautions = [
-    ...(of !== "lines" && s.n < 100 ? [`${s.n} particle${s.n === 1 ? " is" : "s are"} few for a size distribution. A few hundred, from several places on the grid, are usual.`] : []),
-    ...(of !== "lines" && across < 16 ? [`The particles are only about ${Math.round(across)} pixels across, so each edge is uncertain by a good part of the size, which also makes the spread look wider. Pictures at a higher magnification would tell more.`] : []),
-    ...(of !== "lines" && doubt > 0.025 ? [`The edges are too blurred or noisy to place them exactly, which leaves every size uncertain by about \u00b1${Math.round(100 * doubt)}%, in the same direction.${shapes.includes(undefined) ? " If you know whether the particles are round or flat, choose it under Shape." : ""}`] : []),
+    ...(of !== "lines" && s.n < 100 ? [`${s.n} ${thing}${s.n === 1 ? " is" : "s are"} few for a size distribution. A few hundred, from several places on the ${probe ? "sample" : "grid"}, are usual.`] : []),
+    ...(up && across < 8 ? [`The ${thing}s are only about ${Math.round(across)} pixels across, so their ${holes ? "deepest" : "highest"} points may lie between pixels. A scan of a smaller area would tell more.`] : []),
+    ...(up ? [holes ? "The tip may be too wide to reach the bottom of narrow holes. Then they are deeper than this." : "Where particles lie close together, the tip doesn\u2019t reach the ground between them, and they seem too low. Soft ones are pressed flat by the tip."] : []),
+    ...(probe && !up && of !== "lines" ? ["The tip is felt along with the particles and makes them look wider than they are, often by 5 to 20 nm. It doesn\u2019t change how high they are, so for round particles take the height as the diameter."] : []),
+    ...(!up && of !== "lines" && across < 16 ? [`The particles are only about ${Math.round(across)} pixels across, so each edge is uncertain by a good part of the size, which also makes the spread look wider. Pictures at a higher magnification would tell more.`] : []),
+    ...(!probe && of !== "lines" && doubt > 0.025 ? [`The edges are too blurred or noisy to place them exactly, which leaves every size uncertain by about \u00b1${Math.round(100 * doubt)}%, in the same direction.${shapes.includes(undefined) ? " If you know whether the particles are round or flat, choose it under Shape." : ""}`] : []),
     ...(of !== "lines" && searched.some((p) => p.found!.grain > 0.15) ? ["The picture is noisy. Small particles may have been missed, which makes the mean too large."] : []),
     ...(of !== "lines" && singly ? ["In a crowded or grainy picture, a single outline can easily be 20% off. The mean is more reliable than the spread, which comes out wider than it is."] : []),
     ...(of !== "lines" && byHand < s.n ? ["Look at the outlines before you use these numbers. Click on a wrong one to remove it and on a missed particle to add it."] : []),
-    ...scaleDoubts(used),
-    CALIBRATION,
+    ...(up ? [] : scaleDoubts(used)),
+    probe ? probeScale(used[0]) : CALIBRATION,
   ];
   const method: Sentence[] = [
     {
       text:
         of === "lines"
-          ? "Distances on the micrographs were measured along lines drawn by hand."
-          : `${methods[0].toUpperCase()}${methods.slice(1)}, and ${what} was taken as ${{ size: "the diameter", long: "the length", short: "the width", lines: "" }[of]} of each. Particles cut off by the edge of a picture and clumps were left out${byHand ? `, and ${byHand} of ${s.n} outlines were added by hand` : ""}.`,
+          ? `Distances on the ${probe ? "images" : "micrographs"} were measured along lines drawn by hand.`
+          : `${methods[0].toUpperCase()}${methods.slice(1)}, and ${up ? `the ${name} of each was taken as the distance of its ${holes ? "deepest" : "highest"} point from the ground around it` : `${what} was taken as ${{ size: "the diameter", long: "the length", short: "the width", lines: "", height: "" }[of]} of each`}. ${holes ? "Those" : "Particles"} cut off by the edge of a picture and clumps were left out${byHand ? `, and ${byHand} of ${s.n} outlines were added by hand` : ""}.`,
+      ...(probe && !holes && of !== "lines" && { cites: [CITE.pcc6] }),
     },
   ];
+  const sources = probe && !holes && of !== "lines" ? [CITE.pcc6] : [];
   if (s.n === 1) {
     const one = `${measured(s.mean, 3)} nm`;
     return {
-      results: [{ name: SIZE_NAME[of], value: one, note: of === "lines" ? "" : "one particle" }],
-      steps: [steps[0], steps.find((q) => q.startsWith("Pixels"))!],
+      results: [{ name: title, value: one, note: of === "lines" ? "" : `one ${thing}` }],
+      steps: [steps[0], ...steps.filter((q) => /^(Pixels|The ground) /.test(q))],
       cautions: cautions.slice(of === "lines" ? 0 : 1),
-      sources: [],
-      written: { result: `The ${of === "lines" ? "distance" : `${name} of the particle`} is ${one}.`, method },
+      sources,
+      written: { result: `The ${of === "lines" ? "distance" : `${name} of the ${thing}`} is ${one}.`, method },
     };
   }
   return {
@@ -151,8 +221,8 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
     ],
     steps,
     cautions,
-    sources: [],
-    written: { result: `The ${of === "lines" ? "distances have a mean" : `particles have a mean ${name}`} of ${value} nm (mean \u00b1 standard deviation, n = ${s.n}).`, method },
+    sources,
+    written: { result: `The ${of === "lines" ? "distances have a mean" : `${thing}s have a mean ${name}`} of ${value} nm (mean \u00b1 standard deviation, n = ${s.n}).`, method },
   };
 }
 
@@ -162,21 +232,158 @@ export function periodReport(p: Picture, r: Period): Report {
   const [a, b] = [p.profile!.a, p.profile!.b];
   const length = Math.hypot(b[0] - a[0], b[1] - a[1]) * p.pixel!;
   const value = `${measured(d, 3)} nm`;
+  const probe = isProbe(p);
   return {
-    results: [{ name: "Distance from fringe to fringe", value, note: `${Math.floor(r.fringes)} fringes${r.clear < 0.35 ? ", hard to see" : ""}` }],
+    results: [{ name: probe ? "Period" : "Distance from fringe to fringe", value, note: `${Math.floor(r.fringes)} ${probe ? "of them on the line" : "fringes"}${r.clear < 0.35 ? ", hard to see" : ""}` }],
     steps: [
-      `The brightness was read along the line, ${sig(length, 3)} nm long, as the mean over a strip ${p.profile!.wide} pixels wide.`,
+      `The ${valueName(p)} was read along the line, ${sig(length, 3)} nm long, as the mean over a strip ${p.profile!.wide} pixels wide.`,
       "Slow changes were taken off with a parabola. The strongest period in what is left was found with a Fourier transform, and then moved until its wave leaves the least behind.",
       `Period = ${sig(r.d, 4)} pixels \u00d7 ${sig(p.pixel!, 4)} nm = ${measured(d, 4)} nm. The noise allows \u00b1${sig(se, 1)} nm.`,
     ],
     cautions: [
-      "This is the distance between planes only if the line runs at right angles to the fringes. At an angle of 10\u00b0 to that, it comes out 1.5% too long. The Lattice tool finds the direction by itself.",
-      ...(r.fringes < 8 ? ["There are few fringes on this line. A longer one gives a better value."] : []),
+      `This is the ${probe ? "period" : "distance between planes"} only if the line runs at right angles to the ${probe ? "pattern" : "fringes"}. At an angle of 10\u00b0 to that, it comes out 1.5% too long. The Lattice tool finds the direction by itself.`,
+      ...(r.fringes < 8 ? [`There are few ${probe ? "periods" : "fringes"} on this line. A longer one gives a better value.`] : []),
       ...scaleDoubts([p]),
-      CALIBRATION,
+      probe ? "The scale across the picture is as good as the last calibration of the scanner, and errors of a few percent are common. A grating of known period tells." : CALIBRATION,
     ],
     sources: [],
-    written: { result: `The lattice fringes are ${value} apart.`, method: [{ text: "Fringe spacings were taken from the period of the brightness along a line across the fringes." }] },
+    written: probe
+      ? { result: `The pattern repeats every ${value}.`, method: [{ text: `Periods were taken from the ${valueName(p)} along a line across the pattern.` }] }
+      : { result: `The lattice fringes are ${value} apart.`, method: [{ text: "Fringe spacings were taken from the period of the brightness along a line across the fringes." }] },
+  };
+}
+
+/** What the numbers of a picture are: brightness, height, phase. */
+export const valueName = (p: Pick<Picture, "recorded" | "zUnit" | "channel">): string => (!isProbe(p) ? "brightness" : isHeight(p) ? "height" : p.channel ? plainChannel(p.channel) : "signal");
+/** The same with its unit, for an axis. */
+export const valueLabel = (p: Pick<Picture, "recorded" | "zUnit" | "channel">): string => {
+  const n = valueName(p);
+  return `${n[0].toUpperCase()}${n.slice(1)}${p.zUnit ? ` (${p.zUnit})` : ""}`;
+};
+
+/* ---------- heights ---------- */
+
+/** What was done to level a picture, for the methods text. Empty when nothing was. */
+export function levellingText(how: Levelling): string {
+  const flat = how.flat?.length ? "the parts that were marked as flat" : "the ground";
+  const first = { none: "", plane: `a tilted plane fitted to ${flat} was subtracted`, bow: `a surface of the second degree fitted to ${flat} was subtracted`, wave: `a surface of the third degree fitted to ${flat} was subtracted` }[how.surface];
+  const second = { none: "", match: "every scan line was shifted by the median of its differences from the line before", level: `${flat} in every scan line was brought to the same height`, slope: `a straight line fitted to ${flat} was subtracted from every scan line`, bow: `a parabola fitted to ${flat} was subtracted from every scan line` }[how.lines];
+  // the same words needn't come twice
+  return [first, first && how.lines !== "none" ? second.replace(flat, how.flat?.length ? "these parts" : "the ground") : second].filter(Boolean).join(", and ");
+}
+
+/** What was taken off, for the page: the tilt in degrees, and how even the ground is now. */
+export function levelNotes(p: Picture): string[] {
+  const g = p.ground;
+  if (!g || !p.level || (p.level.surface === "none" && p.level.lines === "none")) return [];
+  const slope = p.pixel && isHeight(p) ? (180 / Math.PI) * Math.atan(Math.hypot(...g.tilt) / p.pixel) : 0;
+  return [
+    ...(slope > 0.0005 ? [`A tilt of ${sig(slope, 2)}\u00b0 was taken off.`] : []),
+    `${p.level.flat?.length ? "The ground in the boxes" : `The ground, which is ${Math.round(100 * g.ground)}% of the picture,`} lies at zero and varies by \u00b1${sig(g.spread, 2)} ${p.zUnit} (standard deviation).`,
+  ];
+}
+
+/** Degrees stand right behind their number, unlike other units. */
+export const closed = (s: string) => s.replace(/(\d) \u00b0/g, "$1\u00b0");
+const closeUp = (r: Report): Report => ({ ...r, results: r.results.map((q) => ({ ...q, value: closed(q.value), note: q.note && closed(q.note) })), steps: r.steps.map(closed), cautions: r.cautions.map(closed), written: { result: closed(r.written.result), method: r.written.method } });
+
+export const stepReport = (p: Picture, s: Step, c: Curve): Report => closeUp(aboutStep(p, s, c));
+/** A line across a surface without a clear step or period. */
+export const lineReport = (p: Picture, c: Curve): Report => closeUp(aboutLine(p, c));
+/** The roughness of an area, and the levels that stand out in it. */
+export const areaReport = (p: Picture, h: Heights): Report => closeUp(aboutArea(p, h));
+
+function aboutStep(p: Picture, s: Step, c: Curve): Report {
+  const value = `${measured(Math.abs(s.height), 3)} ${p.zUnit}`;
+  const [a, b] = [p.profile!.a, p.profile!.b];
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]) * (p.pixel ?? 1);
+  const unit = p.pixel ? "nm" : "pixels";
+  const two = s.edges.length === 2;
+  const kind = two ? (s.height > 0 ? "raised part" : "groove") : "step";
+  const scale = isHeight(p);
+  const at = s.edges.map((e) => sig(e * (p.pixel ?? 1), 3));
+  return {
+    results: [
+      { name: two ? (s.height > 0 ? "Height" : "Depth") : "Step height", value, note: `${kind}, \u00b1${sig(s.se, 1)} ${p.zUnit} from the scatter` },
+      ...(two && p.pixel ? [{ name: "Width", value: `${measured((s.edges[1] - s.edges[0]) * p.pixel, 3)} nm`, note: "from edge to edge" }] : []),
+      reliefOf(p, c),
+    ],
+    steps: [
+      `The ${valueName(p)} was read along the line, ${sig(length, 3)} ${unit} long, as the mean over a strip ${p.profile!.wide} pixel${p.profile!.wide === 1 ? "" : "s"} wide.`,
+      `The ${two ? "edges are" : "edge is"} where ${two ? "two levels" : "a level on either side"} with a common slope leave the least behind: at ${list(at)} ${unit}.`,
+      `Two parallel lines were fitted to the readings on ${two ? "the ground on both sides and on the part between the edges" : "either side"}. Readings near ${two ? "the edges" : "the edge"} were left out, as the tip rounds ${two ? "them" : "it"} off. ${s.ground.length} readings are on ${two ? "the ground" : "one level"} and ${s.top.length} on the other${two ? " level" : ""}.`,
+      `The distance between the lines is ${measured(Math.abs(s.height), 4)} \u00b1 ${sig(s.se, 1)} ${p.zUnit}. ${s.slope ? `The slope that they share is ${sig(s.slope / (p.pixel ?? 1), 2).replace("-", "\u2212")} ${p.zUnit} per ${p.pixel ? "nm" : "pixel"}.` : "There is no clear slope along the line, so both were taken as level."}`,
+    ],
+    cautions: [
+      "This is one line across one edge. Repeat it at a few places and give the mean and the spread. The levels under Roughness use all pixels in a box at once.",
+      ...(two && (s.edges[1] - s.edges[0]) * (p.pixel ?? 1) < 60 && s.height < 0 ? ["A tip may be too wide to reach the bottom of a narrow groove. Then it is deeper than this."] : []),
+      ...(scale && Math.abs(s.height) < 2 ? ["The first layer on another material often measures 0.3 to 1 nm more than its thickness, because water lies under it and the tip is drawn to the two materials differently. Steps from layer to layer don\u2019t have this error."] : []),
+      ...(p.level && p.level.lines !== "none" && p.level.lines !== "match" ? ["The scan lines were levelled one by one. Lines with hardly any ground may have been moved, so look at the picture along the line."] : []),
+      ...(scale ? [probeScale(p)] : []),
+    ],
+    sources: [CITE.iso5436],
+    written: {
+      result: `The ${two && s.height > 0 ? "height" : two ? "depth" : "height of the step"} is ${value}.`,
+      method: [{ text: "Step heights were taken from profiles across the edges, as the distance between two parallel lines fitted to the levels on either side, without the readings close to the edge.", cites: [CITE.iso5436] }],
+    },
+  };
+}
+
+function reliefOf(p: Picture, c: Curve): Report["results"][number] {
+  const [low, high] = [Math.min(...c.value), Math.max(...c.value)];
+  return { name: "Highest minus lowest", value: `${measured(high - low, 3)} ${p.zUnit}`, note: "along the line" };
+}
+
+function aboutLine(p: Picture, c: Curve): Report {
+  const r = reliefOf(p, c);
+  return {
+    results: [r],
+    steps: [`The ${valueName(p)} was read along the line as the mean over a strip ${p.profile!.wide} pixel${p.profile!.wide === 1 ? "" : "s"} wide. There is no single clear step along it and nothing that repeats regularly.`],
+    cautions: ["The longer the line, the more this grows. Roughness, over an area, says more about a surface.", ...(isHeight(p) ? [probeScale(p)] : [])],
+    sources: [],
+    written: { result: `Along the line, the ${valueName(p)} varies by ${r.value}.`, method: [{ text: `Profiles of the ${valueName(p)} were read along lines on the images.` }] },
+  };
+}
+
+function aboutArea(p: Picture, h: Heights): Report {
+  const r = roughness(p.data, p.width, p.height, p.area, isHeight(p) ? p.pixel : undefined);
+  const part = whole(p.area, p.width, p.height);
+  const unit = p.zUnit;
+  const side = (n: number) => (p.pixel ? lengthText(n * p.pixel, p.unit) : `${n} pixels`);
+  const size = `${side(part.width)} \u00d7 ${side(part.height)}`;
+  const n = (q: number, digits = 3) => measured(q, digits).replace("-", "\u2212");
+  const v = (q: number) => `${n(q)} ${unit}`;
+  const height = isHeight(p);
+  const l3 = alike(h.levels.map((l) => l.at));
+  const [a, b] = h.levels.length > 1 ? [...h.levels].sort((q, w) => w.area - q.area).slice(0, 2).sort((q, w) => q.at - w.at) : [];
+  const from = p.area ? "in the box" : "in the picture";
+  const how = p.level && levellingText(p.level);
+  return {
+    results: [
+      { name: "Sq", value: v(r.Sq), note: "root mean square roughness, also called Rq or RMS" },
+      { name: "Sa", value: v(r.Sa), note: "mean roughness, also called Ra" },
+      { name: "Sz", value: v(r.Sz), note: "highest minus lowest point" },
+      ...(b ? [{ name: "Between the levels", value: v(b.at - a.at), note: `from ${l3(a.at)} to ${l3(b.at)} ${unit}, the ${h.levels.length > 2 ? "two largest" : "two"} peaks among the ${height ? "heights" : "values"}` }] : []),
+    ],
+    steps: [
+      `All ${r.n.toLocaleString("en")} pixels ${from} were used, ${size}.${how ? ` Before that, ${how}.` : " The picture was not levelled."}`,
+      `The mean ${valueName(p)} is ${n(r.mean)} ${unit}. Sa is the mean distance from it, and Sq the root of the mean squared distance. The highest point lies ${v(r.Sp)} above it (Sp) and the lowest ${v(r.Sv)} below (Sv).`,
+      `Skewness Ssk = ${sig(r.Ssk, 2).replace("-", "\u2212")}: above zero, peaks stand out, and below, holes do. Kurtosis Sku = ${sig(r.Sku, 2)}: 3 for heights that follow a bell curve, and more with a few extreme ones.`,
+      ...(r.Sdr !== undefined ? [`The surface is ${sig(r.Sdr, 2)}% larger than the area below it (Sdr), as far as this scan resolves it.`] : []),
+      ...(h.levels.length > 1 ? [`${h.levels.length} levels stand out among the ${height ? "heights" : "values"}: ${list(h.levels.map((l) => `${l3(l.at)} ${unit} (${Math.round(l.area)}% of the area)`))}. Each is the middle of the upper half of its peak.`] : []),
+    ],
+    cautions: [
+      "Roughness grows with the size of the area, and it depends on the levelling and the tip. Compare only pictures of the same size with the same number of points, levelled in the same way, and give the size with the value.",
+      ...(p.level?.surface === "none" && height ? ["The picture isn\u2019t levelled, so the tilt of the sample counts as roughness. Use Level first."] : []),
+      ...(h.levels.length > 1 ? ["The area has more than one level. For the roughness of one of them, drag a box over that alone."] : []),
+      ...(p.ground && r.Sq < 1.3 * p.ground.noise ? [`Most of this is noise: neighbouring pixels differ by \u00b1${sig(p.ground.noise, 2)} ${unit} by chance.`] : []),
+      ...(height ? [probeScale(p)] : []),
+    ],
+    sources: [CITE.iso25178],
+    written: {
+      result: `The root mean square roughness Sq is ${v(r.Sq)} over ${size}.${b ? ` The two main levels are ${v(b.at - a.at)} apart.` : ""}`,
+      method: [{ text: `The roughness was worked out from the ${height ? "heights" : "values"} of all pixels in the area${b ? ", and the distance between levels from the peaks in the distribution of the heights" : ""}.`, cites: [CITE.iso25178] }],
+    },
   };
 }
 
@@ -283,8 +490,34 @@ export function nameRings(ds: number[], planes: { hkl: Index; d: number; strengt
 
 export const expectedAt = (c: Crystal, h: Index | null | undefined): number | undefined => (h ? spacing(c.cell, h) : undefined);
 
-/** What the methods say about how micrographs were taken and shown. */
+/** What the methods say about how pictures were taken and shown. */
 export function aboutPictures(pictures: Picture[]): Sentence[] {
+  const [probes, others] = [pictures.filter(isProbe), pictures.filter((p) => !isProbe(p))];
+  return [...(others.length ? aboutMicrographs(others) : []), ...(probes.length ? aboutProbes(probes) : [])];
+}
+
+function aboutProbes(pictures: Picture[]): Sentence[] {
+  const out: Sentence[] = [];
+  const real = pictures.filter((p) => !p.recorded.simulated);
+  if (real.length < pictures.length) out.push({ text: `${real.length ? "Some of the AFM images are" : pictures.length > 1 ? "The AFM images are" : "The AFM image is"} simulated, an example that comes with Quantaplot.` });
+  const seen = new Set<string>();
+  for (const p of real) {
+    const { method, instrument, mode, rate } = p.recorded;
+    const on = instrument ? `${/^[aeiou]|^NT/i.test(instrument) ? "an" : "a"} ${instrument}${/microscope/i.test(instrument) ? "" : " microscope"}` : "[microscope]";
+    seen.add(`${method ?? "AFM"} images were recorded on ${on}${method === "STM" ? " at [bias] V and [current] nA" : ` in ${mode ?? "[tapping mode]"} with [type of probe]`}, with ${p.width} points a line${rate ? ` at ${sig(rate, 2)} line${sig(rate, 2) === "1" ? "" : "s"} per second` : ""}.`);
+  }
+  out.push(...[...seen].map((text) => ({ text })));
+  if (real.length) out.push({ text: "Samples were prepared by [drop-casting a dilute dispersion onto freshly cleaved mica]." });
+  const ways = [...new Set(pictures.flatMap((p) => (p.level && levellingText(p.level)) || []))];
+  const [plain] = ways;
+  if (ways.length === 1) out.push({ text: `To level the images, ${plain}.` });
+  else if (ways.length) out.push({ text: `The images were levelled in ${["two", "three", "four"][ways.length - 2] ?? ways.length} ways: ${ways.join("; or ")}.` });
+  const curved = pictures.filter((p) => p.look.gamma !== 1);
+  if (curved.length) out.push({ text: `The colours follow the values with a gamma of ${list([...new Set(curved.map((p) => sig(p.look.gamma, 2)))])}.` });
+  return out;
+}
+
+function aboutMicrographs(pictures: Picture[]): Sentence[] {
   const out: Sentence[] = [];
   const real = pictures.filter((p) => !p.recorded.simulated);
   if (real.length < pictures.length) out.push({ text: `${real.length ? "Some of the micrographs are" : pictures.length > 1 ? "The micrographs are" : "The micrograph is"} simulated, an example that comes with Quantaplot.` });
@@ -303,15 +536,20 @@ export function aboutPictures(pictures: Picture[]): Sentence[] {
   return out;
 }
 
+/** What a caption calls the sample. */
+export const sampleOf = (p: Pick<Picture, "recorded" | "zUnit">): string => (!p.recorded.simulated ? "[sample]" : isProbe(p) ? "a simulated sample" : "simulated quantum dots");
+
 /** "TEM micrograph of [sample]. Scale bar, 50 nm." */
-export function pictureCaption(p: Picture, o: { shows: "picture" | "pattern"; bar?: number; inset: boolean; /** How many particles are outlined, or "some" when others lie outside the part shown. */ outlined: number | "some"; named?: string }): string {
-  const of = p.recorded.simulated ? "simulated quantum dots" : "[sample]";
-  const kind = p.unit === "1/nm" ? "Electron diffraction pattern" : o.shows === "pattern" ? `Fourier transform of a ${p.recorded.method ?? "electron"} micrograph` : `${p.recorded.method ?? "Electron"} micrograph`;
+export function pictureCaption(p: Picture, o: { shows: "picture" | "pattern"; bar?: number; inset: boolean; /** A colour bar stands beside the picture. */ key?: boolean; /** How many particles are outlined, or "some" when others lie outside the part shown. */ outlined: number | "some"; named?: string }): string {
+  const of = sampleOf(p);
+  const probe = isProbe(p);
+  const kind = probe ? (o.shows === "pattern" ? `Fourier transform of an ${probed(p)}` : `${probed(p)}`) : p.unit === "1/nm" ? "Electron diffraction pattern" : o.shows === "pattern" ? `Fourier transform of a ${p.recorded.method ?? "electron"} micrograph` : `${p.recorded.method ?? "Electron"} micrograph`;
   return [
     `${kind} of ${of}.`,
     o.outlined ? `The ${o.outlined === "some" ? "" : `${o.outlined} `}particles that were measured are outlined.` : "",
     o.inset ? "The inset is the Fourier transform of the picture." : "",
     o.named ? `Spots and rings are named after planes of ${o.named}.` : "",
+    probe && !o.key && o.shows === "picture" ? `${closed(`The colours span ${sig(p.look.white - p.look.black, 3)} ${p.zUnit}`).trim()}.` : "",
     o.bar ? `Scale bar, ${lengthText(o.bar, o.shows === "pattern" ? "1/nm" : p.unit)}.` : "",
   ].filter(Boolean).join(" ");
 }

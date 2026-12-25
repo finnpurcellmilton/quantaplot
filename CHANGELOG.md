@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.27.0 (25 December 2026)
+
+**AFM images.** The files of Bruker NanoScope (`.spm`), Asylum Research (`.ibw`), JPK (`.jpk`), Nanosurf (`.nid`), NT-MDT (`.mdt`), Nanonis (`.sxm`), WSxM (`.stp`, `.top`), Park (`.tiff`) and Gwyddion (`.gwy`, `.gsf`) open as they are, with all their channels.
+
+- **"Level" takes off the tilt, a bow and the jumps between scan lines** without being misled by flakes or particles. The tilt goes when a file opens, and a note tells you if more is needed.
+- **"Line profile" gives the height of a step** with its error, or the period of a grating.
+- **"Particles" gives the height of each particle** above the ground around it, because the tip makes its width too large.
+- **"Roughness" gives Sq, Sa and more** for the whole image or a box, and the levels of a layered sample.
+- **A bar of colours beside the image** says which colour stands for which height. There are six sets of colours, and several images can share one range.
+- The caption and the methods text describe all of this, and CSV saves the heights or the roughness of all images.
+- The start page has a new example: flakes on silicon and particles on mica.
+
 ## 0.26.0 (25 December 2026)
 
 **Gas adsorption.** Isotherms open straight from the sample files of Micromeritics (`.smp`) and Quantachrome (`.qps`), from reports and tables of these, BELSORP, 3P, Anton Paar and Hiden, and from the open formats AIF and JSON (NIST, pyGAPS).

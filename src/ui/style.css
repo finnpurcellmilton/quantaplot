@@ -130,6 +130,8 @@ textarea.name { display: block; max-height: 12em; resize: none; field-sizing: co
 #styling { display: grid; gap: .7rem; }
 #styling input[type="range"], .form input[type="range"] { padding: 0; accent-color: var(--accent); }
 #styling .pair { align-items: end; }
+#styling > .quiet { justify-self: start; padding: 0; text-align: left; }
+#styling > .small { margin: 0; }
 .shows .segments button { padding: .25rem .7rem; }
 .shows .small { margin: 0; }
 .fits { display: grid; gap: .6rem; }

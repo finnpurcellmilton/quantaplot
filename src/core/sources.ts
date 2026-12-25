@@ -81,5 +81,8 @@ export const CITE = {
   magee: { text: "R. W. Magee, Rubber Chem. Technol., 1995, 68, 590\u2013600", url: "https://doi.org/10.5254/1.3538760" },
   halsey: { text: "G. Halsey, J. Chem. Phys., 1948, 16, 931\u2013937", url: "https://doi.org/10.1063/1.1746689" },
   kruk: { text: "M. Kruk, M. Jaroniec and A. Sayari, Langmuir, 1997, 13, 6267\u20136273", url: "https://doi.org/10.1021/la970776m" },
+  iso25178: { text: "ISO 25178-2, Geometrical product specifications (GPS) \u2013 Surface texture: Areal \u2013 Part 2: Terms, definitions and surface texture parameters, 2021", url: "https://www.iso.org/standard/74591.html" },
+  iso5436: { text: "ISO 5436-1, Geometrical Product Specifications (GPS) \u2013 Surface texture: Profile method; Measurement standards \u2013 Part 1: Material measures, 2000", url: "https://www.iso.org/standard/21978.html" },
+  pcc6: { text: "NIST and Nanotechnology Characterization Laboratory, NCL method PCC-6, Size measurement of nanoparticles using atomic force microscopy, 2009", url: "https://dctd.cancer.gov/drug-discovery-development/assays/nano/ncl-methods-pcc6.pdf" },
   groen: { text: "J. C. Groen, L. A. A. Peffer and J. P\u00e9rez-Ram\u00edrez, Microporous Mesoporous Mater., 2003, 60, 1\u201317", url: "https://doi.org/10.1016/S1387-1811(03)00339-1" },
 } satisfies Record<string, Source>;

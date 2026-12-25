@@ -23,7 +23,7 @@ describe("the guide", () => {
   });
 
   test("every kind of plot has a page there", () => {
-    const groups = [...text("src/ui/main.ts").match(/const GROUP_NAME[^{]*\{(.*?)\};/)![1].matchAll(/(?:"([^"]+)"|(\w+)): "/g)].map(([, a, b]) => a ?? b);
+    const groups = [...text("src/ui/now.ts").match(/const GROUP_NAME[^{]*\{(.*?)\};/)![1].matchAll(/(?:"([^"]+)"|(\w+)): "/g)].map(([, a, b]) => a ?? b);
     expect(groups).toContain("photon");
     for (const g of [...groups, "nmr 1H", "2d 1H 13C", "dosy 1H", "chemistry", ""]) {
       const [file, anchor] = guideFor(g).split("/docs/")[1].split("#");

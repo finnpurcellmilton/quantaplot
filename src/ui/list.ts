@@ -1,0 +1,454 @@
+/** The list of traces, and bringing the whole page up to date. */
+
+import { type BarStyle, isStack } from "../core/bars";
+import { KIND_NAME, yLabel } from "../core/labels";
+import { asNmr } from "../core/nmr";
+import { inShort, setPrep } from "../core/prepare";
+import { RADIATION, radiationOf } from "../core/powder";
+import { TUBES } from "../core/scattering";
+import { curveName } from "../core/sweeps";
+import type { Kind, XUnit } from "../core/types";
+import { groupOf, isHeat, X_LABEL } from "../core/units";
+import { isSizing } from "../core/sizing";
+import { isSorption } from "../core/adsorption";
+import { isThermal } from "../core/thermal";
+import { asElectric, GIVEN, isElectric } from "../core/currents";
+import { asIsotherm } from "../readers/isotherm";
+import { asParticles } from "../readers/particles";
+import { choice, el, nameBox, rich } from "./dom";
+import { scansIn } from "./map";
+import { sayUnit } from "./charges";
+import { nmrInShort } from "./nmrsteps";
+import { planeInShort } from "../core/planetext";
+import { styleOf } from "./style-of";
+import type { Trace } from "../core/trace";
+import { controls, tabs, toTab } from "./controls";
+import { draw, giveSlots, look, setGroup } from "./figure";
+import { $, BARS, capital, groupName, IMAGE, inGroup, input, now, shown, styling, UNIT_NAME, val } from "./now";
+import { freeName } from "./opening";
+import { help } from "./pages";
+import { panelBar } from "./panels";
+import { readingOf } from "./reread";
+import { anything, chooseScale, filled, firstGroup, ownView, rightOf, waysOf } from "./scale";
+import { thinLine } from "./styling";
+import { bars, measure, micrographs, nmrSteps, notes, planeSteps, prepare, structures } from "./tools";
+
+/** NMR spectra were taken from their signals again, so their numbers are new ones. */
+export function treatedAgain(which: Trace[]): void {
+  now.unsaved = true;
+  if (which.some((t) => t.visible) && !shown().length) setGroup(groupOf(which[0]));
+  update();
+}
+
+export function update(): void {
+  if (now.regret && anything()) {
+    now.regret.remove();
+    now.regret = undefined;
+  }
+  giveSlots();
+  list();
+  structures.list();
+  tabs();
+  panelBar();
+  controls();
+  notes.list();
+  prepare.render();
+  nmrSteps.render();
+  planeSteps.render();
+  measure.render();
+  bars.render();
+  micrographs.render(now.group === IMAGE);
+  help();
+  draw();
+}
+
+/** Traces by name, with a scan as one. */
+export const namesOf = (list: Trace[]): string => [...new Set(list.map((t) => t.scan ?? nameOfCurve(t)))].join(", ");
+/** The name of a trace, or of the curve that it is one way of. */
+const nameOfCurve = (t: Trace): string => (t.loop === undefined ? t.name : curveName(t.name));
+
+/** The spectra of a scan have one row in the list. */
+function scanRow(name: string, mine: Trace[]): HTMLElement {
+  const seen = mine.filter((t) => t.visible).length;
+  const show = el("input", { type: "checkbox", checked: seen > 0, indeterminate: seen > 0 && seen < mine.length });
+  show.setAttribute("aria-label", `Plot ${name}`);
+  show.onchange = () => {
+    for (const t of mine) t.visible = show.checked;
+    chooseScale();
+    update();
+  };
+  const title = nameBox(name, `Name of the scan from ${mine[0].source}`, mine[0].source);
+  title.onchange = () => {
+    const free = freeName(title.value.trim() || name, mine);
+    for (const t of mine) t.scan = free;
+    update();
+  };
+  const remove = el("button", { type: "button", className: "remove" }, "\u00d7");
+  remove.setAttribute("aria-label", `Remove ${name}`);
+  remove.onclick = () => {
+    now.traces = now.traces.filter((o) => !mine.includes(o));
+    if (!filled() && anything()) setGroup(firstGroup());
+    update();
+  };
+  const { kind } = mine[0];
+  const what = choice(kindsFor(mine[0]), kind, `What ${name} measures`, (v) => {
+    for (const t of mine) t.kind = v as Kind;
+    if (!inGroup().length) setGroup(groupOf(mine[0]));
+    chooseScale();
+    update();
+  });
+  const at = mine.flatMap((t) => t.fixed ?? []);
+  const [lo, hi] = [Math.min(...at), Math.max(...at)].map((v) => Number(v.toFixed(1)));
+  const about = `${mine.length} spectra${at.length ? `, ${kind === "excitation" ? "emission" : "excited"} at ${lo} to ${hi} nm` : ""}`;
+  const map = el("button", { type: "button", className: "quiet" }, "Map or 3D");
+  map.setAttribute("aria-label", `Draw ${name} as a map or in 3D`);
+  map.onclick = () => {
+    if (!seen) for (const t of mine) t.visible = true;
+    now.whole = false;
+    now.unsaved = true;
+    measure.showMap(undefined, mine[0]);
+    update();
+  };
+  const apart = el("button", { type: "button", className: "quiet" }, "Treat them one by one");
+  apart.setAttribute("aria-label", `Treat the spectra of ${name} one by one`);
+  apart.onclick = () => {
+    if (measure.mapStyle()) measure.close();
+    for (const t of mine) {
+      if (/^[\d.,]+( nm)?$/.test(t.name)) t.name = `${name}, ${t.name}`;
+      t.scan = undefined;
+    }
+    now.unsaved = true;
+    update();
+  };
+  const done = [...new Set(mine.map(inShort).filter(Boolean))];
+  return el(
+    "li", { className: seen ? "scan" : "scan off" }, show, el("span", { className: "ramp" }), title, remove,
+    el("div", { className: "more" }, what, el("span", {}, about)),
+    el("div", { className: "more" }, map, apart),
+    ...done.map((d) => el("p", { className: "small done" }, rich(capital(d)))),
+    ...[...new Set(mine.flatMap((t) => t.warnings))].map((w) => el("p", { className: "warn" }, w)),
+    ...(readingOf(mine[0]) ? [readingOf(mine[0])!] : []),
+  );
+}
+
+/** The kinds of figures there are traces for, in the order of the tabs. */
+export const groupsNow = (): string[] => [...new Set(now.traces.map(groupOf))];
+
+/**
+ * A line for the traces of every other tab, which leads there. Lines that are there already stay, or a click that also
+ * ends the typing in a box would be lost, as in `segments`.
+ */
+function others(): void {
+  const lines = groupsNow().filter((g) => g !== now.group).map((g) => {
+    const mine = now.traces.filter((t) => groupOf(t) === g);
+    const count = new Set(mine.map((t) => t.scan ?? t.loop ?? t.id)).size;
+    return { g, about: `${count}${mine.some((t) => t.warnings.length) ? ", with a remark" : ""}`, names: namesOf(mine) };
+  });
+  const row = $("others");
+  if (lines.map((l) => l.g + l.about).join("|") !== row.dataset.now) {
+    row.replaceChildren(...lines.map((l) => el("li", { className: "group" }, el("button", { type: "button" }, el("span", {}, groupName(l.g)), el("span", { className: "small" }, l.about)))));
+    row.dataset.now = lines.map((l) => l.g + l.about).join("|");
+  }
+  row.hidden = !lines.length;
+  row.querySelectorAll("button").forEach((b, i) => {
+    b.title = `Show ${groupName(lines[i].g)}: ${lines[i].names}`;
+    b.onclick = () => {
+      toTab(lines[i].g);
+      $("tabs").querySelector<HTMLElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    };
+  });
+}
+
+function list(): void {
+  const scans = scansIn(now.traces);
+  const rows = rowsNow();
+  const items = inGroup().flatMap((t) => {
+      if (t.scan !== undefined) return scans.get(t.scan)![0] === t ? [scanRow(t.scan, scans.get(t.scan)!)] : [];
+      // all ways of a curve that runs back have one row
+      const ways = waysOf(t);
+      if (ways[0] !== t) return [];
+      const seen = ways.filter((o) => o.visible).length;
+      const named = nameOfCurve(t);
+      const li = document.createElement("li");
+      li.className = seen ? "" : "off";
+
+      const show = document.createElement("input");
+      show.type = "checkbox";
+      show.checked = seen > 0;
+      show.setAttribute("aria-label", `Plot ${named}`);
+      show.onchange = () => {
+        for (const o of ways) o.visible = show.checked;
+        chooseScale();
+        update();
+      };
+
+      const color = document.createElement("input");
+      color.type = "color";
+      color.value = look(ways.find((o) => o.visible) ?? t).color;
+      color.setAttribute("aria-label", `Colour of ${named}`);
+      color.oninput = () => {
+        for (const o of ways) o.color = color.value;
+        draw();
+      };
+
+      const name = nameBox(named, `Name of the trace from ${t.source}`, t.source);
+      const ends = ways.map((o) => o.name.slice(nameOfCurve(o).length));
+      name.oninput = () => {
+        ways.forEach((o, i) => (o.name = name.value + ends[i]));
+        draw();
+      };
+      name.onchange = () => {
+        measure.render();
+        bars.render();
+      };
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "remove";
+      remove.textContent = "\u00d7";
+      remove.setAttribute("aria-label", `Remove ${named}`);
+      remove.onclick = () => {
+        now.traces = now.traces.filter((o) => !ways.includes(o));
+        if (!filled() && anything()) setGroup(firstGroup());
+        update();
+      };
+
+      const more = document.createElement("div");
+      more.className = "more";
+      const kind = t.cells ? el("span", {}, `${t.cells.filter((c) => c.values.length).length} values`) : t.plane || t.dosy ? el("span", { className: "small" }, rich(planeInShort(t))) : t.nmr && !t.xUnitGuessed ? el("span", { className: "small" }, rich(nmrInShort(t))) : choice(kindsFor(t), t.kind, `What ${named} measures`, (v) => {
+        for (const o of ways) asKind(o, v as Kind);
+        if (!inGroup().length) setGroup(groupOf(t));
+        chooseScale();
+        update();
+      });
+      more.append(kind);
+      if (ways.length > 1) more.append(partsOf(ways, named));
+      if (t.xUnitGuessed) {
+        const u = choice(Object.entries(UNIT_NAME), t.xUnit, `Horizontal unit of ${named}`, (v) => {
+          for (const o of ways) {
+            if ((v === "ppm") !== (o.kind === "nmr")) asKind(o, v === "ppm" ? "nmr" : "other");
+            else if ((v === "V") !== isElectric(o.kind)) asKind(o, v === "V" ? "cv" : "other");
+            o.xUnit = v as XUnit;
+          }
+          setGroup(groupOf(t));
+          chooseScale();
+          update();
+        });
+        u.title = "The file doesn't say what the horizontal unit is, so this is a guess.";
+        more.append("x in", u);
+      }
+      if (isElectric(t.kind) && (t.yUnit === "" || t.yUnitSaid)) {
+        const u = choice([["", "unknown"], ...Object.keys(GIVEN).map((g): [string, string] => [g, g])], t.yUnitSaid ?? "", `Unit of the current of ${named}`, (v) => {
+          for (const o of ways) sayUnit(o, v);
+          update();
+        });
+        u.title = "The file doesn't say what the current is in.";
+        more.append(t.xUnitGuessed ? "and y in" : "current in", u);
+      }
+      if (t.kind === "xrd" && !t.calculated && radiationOf(t).guessed !== undefined) more.append(...xraysOf(t));
+      const open = styling.has(t.id);
+      if (!t.plane && !t.dosy) {
+        const b = el("button", { type: "button", className: "quiet", onclick: () => {
+          if (open) styling.delete(t.id);
+          else styling.add(t.id);
+          list();
+          $("list").querySelector<HTMLElement>(`[data-look="${t.id}"]`)?.focus();
+        } }, "Look");
+        b.dataset.look = String(t.id);
+        b.setAttribute("aria-label", `Look of ${named}: ${t.cells ? "its bars" : "its line"}, points and place`);
+        b.setAttribute("aria-expanded", String(open));
+        more.append(b);
+      }
+
+      li.append(show, color, name, remove, more);
+      if (open) {
+        const looks = styleOf(t, lookHost(rows, ways));
+        const how = readingOf(t) ? null : readingOf(t, true);
+        if (how) looks.append(el("div", { className: "line" }, how));
+        li.append(looks);
+      }
+      const done = inShort(t);
+      if (done) {
+        const p = document.createElement("p");
+        p.className = "small done";
+        p.append(rich(capital(done)));
+        li.append(p);
+      }
+      for (const w of new Set(ways.flatMap((o) => o.warnings))) {
+        const p = document.createElement("p");
+        p.className = "warn";
+        p.textContent = w;
+        li.append(p);
+      }
+      const how = readingOf(t);
+      if (how) li.append(how);
+      return [li];
+  });
+  $("list").replaceChildren(...folded(items));
+  others();
+}
+
+/** So many traces that aren't plotted are folded away in a list that is longer than this. */
+const [FOLDED, LONG] = [6, 14];
+let unfolded = false;
+/** Traces that aren't on the figure would hide the others in a long list, so they go to its end behind one line. */
+function folded(items: HTMLElement[]): HTMLElement[] {
+  const off = items.filter((li) => li.classList.contains("off"));
+  if (off.length < FOLDED || items.length <= LONG) return items;
+  const box = el("details", { open: unfolded }, el("summary", {}, `${off.length} more that aren\u2019t plotted`), el("ul", { className: "items" }, ...off));
+  box.ontoggle = () => (unfolded = box.open);
+  return [...items.filter((li) => !off.includes(li)), el("li", { className: "folded" }, box)];
+}
+
+/** Which cycles of a curve are on the figure, or which of its two ways. */
+function partsOf(ways: Trace[], named: string): HTMLElement {
+  const cycles = [...new Set(ways.flatMap((o) => o.cycle ?? []))];
+  const by: [string, string, (t: Trace) => boolean][] =
+    cycles.length > 1
+      ? [["all", `All ${cycles.length} cycles`, () => true], ["later", "All but the first", (t) => t.cycle !== cycles[0]], ...cycles.map((c): (typeof by)[number] => [String(c), `Cycle ${c}`, (t) => t.cycle === c])]
+      : ways.length === 2
+        ? [["all", "Both ways", () => true], ["0", ways[0].down ? "Down only" : "Up only", (t) => t === ways[0]], ["1", ways[1].down ? "Down only" : "Up only", (t) => t === ways[1]]]
+        : [["all", "All of it", () => true], ...ways.map((w, i): (typeof by)[number] => [String(i), `Sweep ${i + 1}`, (t) => t === w])];
+  const shows = by.find(([, , is]) => ways.every((t) => t.visible === is(t)));
+  const none = ways.every((t) => !t.visible);
+  const some = shows || none ? [] : [["some", "Some of it"] as [string, string]];
+  return choice([...some, ...by.map(([v, text]): [string, string] => [v, text])], none ? "all" : (shows?.[0] ?? "some"), `Part of ${named} to plot`, (v) => {
+    const is = by.find(([k]) => k === v)?.[2];
+    if (!is) return;
+    for (const t of ways) t.visible = is(t);
+    now.unsaved = true;
+    chooseScale();
+    update();
+  });
+}
+
+/** What a trace can be said to measure. An impedance is of no use without its frequencies. */
+export const kindsFor = (t: Trace): [string, string][] => Object.entries(KIND_NAME).filter(([k]) => k !== "eis" || t.hertz !== undefined);
+
+/** Say what a trace measures. A list of shifts and heights becomes an NMR spectrum, or stops being one. */
+export function asKind(t: Trace, kind: Kind): void {
+  if (kind === "eis" && t.kind === "eis") return;
+  if (kind === "eis") {
+    // the frequencies belong to the readings as they were recorded
+    if (t.prep) setPrep(t, {});
+    const dense = /cm/.test(t.yTitle ?? "");
+    [t.kind, t.xUnit, t.yUnit, t.xUnitGuessed, t.xTitle, t.yTitle] = ["eis", "ohm", dense ? "ohm cm2" : "ohm", undefined, undefined, undefined];
+    return;
+  }
+  if (t.kind === "eis") {
+    const u = t.yUnit === "ohm cm2" ? "\u03a9 cm^{2}" : "\u03a9";
+    if (t.prep) setPrep(t, {});
+    [t.kind, t.xUnit, t.yUnit, t.xUnitGuessed, t.xTitle, t.yTitle] = ["other", "other", "", true, `Z\u2032 (${u})`, `\u2212Z\u2033 (${u})`];
+    if (kind === "other") return;
+  }
+  if (kind === "nmr" && !t.nmr && t.x.length > 15) {
+    // whatever was done to it before is part of it now
+    [t.raw, t.prep] = [undefined, undefined];
+    t.nmr = asNmr(t.x, t.y);
+    [t.x, t.xUnit, t.xUnitGuessed] = [t.nmr.made!.x, "ppm", true];
+  } else if (kind === "chrom" && t.xUnit !== "min") {
+    if (/[([]\s*s(ec|econds)?\s*[)\]]/i.test(t.xTitle ?? "")) {
+      t.x = t.x.map((v) => v / 60);
+      if (t.raw) t.raw = { ...t.raw, x: t.raw.x.map((v) => v / 60) };
+    }
+    [t.nmr, t.xUnit, t.xUnitGuessed] = [undefined, "min", true];
+  } else if (isElectric(kind) && !isElectric(t.kind)) {
+    // the titles may say which units the numbers are in
+    const said = asElectric({ ...t, kind: "other", xUnit: "other" });
+    if (isElectric(said.kind)) {
+      const by = (a: Float64Array, b: Float64Array) => a.findIndex((v, i) => v !== 0 && Number.isFinite(b[i]));
+      const [i, j] = [by(t.x, said.x), by(t.y, said.y)];
+      const [p, q] = [i < 0 ? 1 : said.x[i] / t.x[i], j < 0 ? 1 : said.y[j] / t.y[j]];
+      if (t.raw) t.raw = { x: t.raw.x.map((v) => v * p), y: t.raw.y.map((v) => v * q) };
+      [t.x, t.y, t.yUnit, t.recorded] = [said.x, said.y, said.yUnit, said.recorded];
+    } else t.yUnit = "";
+    [t.nmr, t.xUnit, t.xUnitGuessed, t.xTitle, t.yTitle] = [undefined, "V", !isElectric(said.kind) || undefined, undefined, undefined];
+  } else if (!isElectric(kind) && isElectric(t.kind)) {
+    if (t.yUnitSaid) sayUnit(t, "");
+    [t.xTitle, t.yTitle] = ["Potential (V)", t.yUnit ? `Current (${t.yUnit === "A" ? "A" : "A cm^{\u22122}"})` : "Current"];
+    [t.xUnit, t.xUnitGuessed, t.yUnit] = ["other", true, ""];
+  } else if (isThermal(kind) && !isThermal(t.kind)) {
+    if (kind === "temp") [t.xUnit, t.xUnitGuessed] = ["mins", true];
+    else if (!isHeat(t.xUnit) && t.xUnit !== "mins") [t.xUnit, t.xUnitGuessed] = [t.x[0] > 250 ? "K" : "C", true];
+    if (kind === "dsc") t.yUnit = /W\s*\/\s*g|W.?g\^?\{?[-\u2212\u207b]/.test(t.yTitle ?? "") ? "W/g" : /mW/.test(t.yTitle ?? "") ? "mW" : t.yUnit;
+    t.nmr = undefined;
+  } else if (isSizing(kind) && t.kind !== kind) {
+    Object.assign(t, asParticles(t, kind));
+    if (t.raw) [t.raw, t.prep] = [undefined, undefined];
+    t.nmr = undefined;
+  } else if (isSorption(kind) && !isSorption(t.kind)) {
+    Object.assign(t, asIsotherm(t));
+    [t.raw, t.prep, t.nmr] = [undefined, undefined, undefined];
+  } else if (isSorption(t.kind) && !isSorption(kind)) {
+    [t.xTitle, t.yTitle] = [X_LABEL[t.xUnit], yLabel(["iso"], "none", false, [t.yUnit])];
+    [t.xUnit, t.xUnitGuessed, t.yUnit] = ["other", true, ""];
+  } else if (isSizing(t.kind) && !isSizing(kind)) [t.xUnit, t.xUnitGuessed, t.yUnit] = ["other", true, ""];
+  else if (!isThermal(kind) && isThermal(t.kind) && kind !== "other") [t.xUnit, t.xUnitGuessed] = ["other", true];
+  else if (kind !== "chrom" && t.kind === "chrom") [t.xUnit, t.xUnitGuessed] = ["other", true];
+  else if (kind !== "nmr" && t.kind === "nmr") [t.nmr, t.xUnit, t.xUnitGuessed] = [undefined, "other", true];
+  else if (kind === "nmr" && !t.nmr) return;
+  t.kind = kind;
+}
+
+/** The rows of the kind at hand in the list. A scan is one. */
+function rowsNow(): Trace[][] {
+  const rows: Trace[][] = [];
+  for (const t of inGroup()) {
+    const mates = t.scan === undefined && t.loop === undefined ? undefined : rows.find((r) => r[0].scan === t.scan && r[0].loop === t.loop);
+    if (mates) mates.push(t);
+    else rows.push([t]);
+  }
+  return rows;
+}
+
+const lookHost = (rows: Trace[][], ways: Trace[]) => ({
+  width: () => String((now.group.startsWith("nmr") && thinLine()) || input("line").value),
+  redraw() {
+    now.unsaved = true;
+    for (const o of ways) o.style = ways[0].style;
+    draw();
+  },
+  update() {
+    now.unsaved = true;
+    for (const o of ways) [o.style, o.color] = [ways[0].style, ways[0].color];
+    update();
+  },
+  bars: () => !["points", "line"].includes(val("bars-as")),
+  right: (t: Trace) => (!t.visible || (now.group === BARS ? isStack(val("bars-as") as BarStyle) : ownView()) || shown().length < 2 ? null : rightOf(t)),
+  toRight(_: Trace, right: boolean) {
+    now.onRight = new Set([...now.onRight].filter((id) => !ways.some((o) => o.id === id)));
+    // when all are on the right, there is one axis, and this one goes to the other side of it
+    if (!right && !shown().some(rightOf)) now.onRight = new Set([...now.onRight].filter((id) => !shown().some((o) => o.id === id)));
+    if (right) for (const o of ways) now.onRight.add(o.id);
+    chooseScale();
+    now.unsaved = true;
+    update();
+  },
+  can: (t: Trace, by: -1 | 1) => rows[rows.findIndex((r) => r[0] === t) + by] !== undefined,
+  move(t: Trace, by: -1 | 1) {
+    const i = rows.findIndex((r) => r[0] === t);
+    const next = rows.map((r, k) => (k === i ? rows[i + by] : k === i + by ? rows[i] : r)).flat();
+    // traces of other kinds keep their places in the list
+    now.traces = now.traces.map((o) => (groupOf(o) === now.group ? next.shift()! : o));
+    now.unsaved = true;
+    update();
+    $("list").querySelector<HTMLElement>(`[data-step="${t.id} ${by}"]:enabled, [data-step="${t.id} ${-by}"]`)?.focus();
+  },
+});
+
+/** Which X-rays a pattern was made with, where the file doesn't say. */
+function xraysOf(t: Trace): (Node | string)[] {
+  const { tube, first } = radiationOf(t);
+  const set = (r: Trace["radiation"]) => {
+    t.radiation = { ...r!, guessed: false };
+    now.unsaved = true;
+    update();
+  };
+  const c = choice([...TUBES.map((k): [string, string] => [k, `${k} K\u03b1`]), ["", "Other"]], tube ?? "", `X-rays that ${t.name} was made with`, (v) => set(v ? RADIATION[v as (typeof TUBES)[number]] : { first }));
+  c.title = "The file doesn't say which X-rays were used, so copper was assumed.";
+  if (tube) return [c];
+  const wave = el("input", { type: "number", min: "0.1", max: "10", step: "any", value: String(first) });
+  wave.setAttribute("aria-label", `Wavelength for ${t.name}, in \u00e5ngstr\u00f6m`);
+  wave.onchange = () => Number(wave.value) > 0.05 && Number(wave.value) < 20 && set({ first: Number(wave.value) });
+  return [c, wave, "\u00c5"];
+}

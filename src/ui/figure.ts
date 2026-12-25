@@ -1,0 +1,438 @@
+/** Draws the panel at hand. */
+
+import { type FigureOptions, type FrameStyle, type LegendPlace, renderFigure, type Series, wrap } from "../core/figure";
+import { againstPotential, mixed, ramanLabel, yLabel } from "../core/labels";
+import { LINES, ordered, rampOf, slot } from "../core/palette";
+import { hostsOf, insetSize, letterOn, panelSize, placeOf } from "../core/panels";
+import { type Plate, renderPlate } from "../core/plate";
+import { trusted } from "../core/infrared";
+import { nucleusText } from "../core/nmr";
+import { hasNmr, windowOf, without } from "../core/nmrsignals";
+import { divide, normaliser, stackStep, toUnit } from "../core/process";
+import { radiationOf } from "../core/powder";
+import { isPercent } from "../core/tauc";
+import { curveName } from "../core/sweeps";
+import { convertX, groupOf, isAngle, isHeat, isNmr, isPhoton, isWide, X_LABEL } from "../core/units";
+import { isSizing, partWith } from "../core/sizing";
+import { isSorption } from "../core/adsorption";
+import { AMPERES, voltsLabel } from "../core/currents";
+import { timeUnit } from "../core/lifetime";
+import type { View } from "./panel";
+import type { Trace } from "../core/trace";
+import type { Shown } from "../core/writeup";
+import { $, beside, IMAGE, inGroup, input, now, on, type Paper, paper, select, several, shown, tidyNumber, val, VOLTS } from "./now";
+import { forFingers, pageNow } from "./pages";
+import { drawWhole, each, insetNow, layout, letterAt, wholeFigure } from "./panels";
+import { leave } from "./pointer";
+import { acrossLog, ampsOf, anything, asideNow, clash, currentTitle, drawnAs, exoNow, filled, gapNow, goneNow, heats, heightOf, letterPt, marksOf, ownView, putAside, rightOf, showAs, stacked, thermal, thermalTitle, unsigned, waveNow, waysOf } from "./scale";
+import { thinLine } from "./styling";
+import { drafts, insets, jump, measure, micrographs, notes, past, structures, writeup } from "./tools";
+
+/** Draw nothing but the figure again, while something on it moves. */
+export function quick(): void {
+  if (now.whole || !now.board) return;
+  const { series, options, plate } = build();
+  if (plate) {
+    const { body, geometry: g } = renderPlate(plate, options);
+    $("figure").innerHTML = wrap(body, { ...options, background: false }, g.width, g.height, plate.title); // every piece of text in it is escaped by renderPlate
+    now.board = g;
+    return;
+  }
+  const r = renderFigure(series, options);
+  now.geometry = now.board = r.geometry;
+  $("figure").innerHTML = r.svg; // every piece of text in it is escaped by renderFigure
+}
+
+/** What the caption and the methods need to know about the panel at hand. */
+export function told(i: number): Shown {
+  const { options, own, plate, series } = build();
+  const list = own ? own.from : shown();
+  const rights = own ? [] : shown().filter(rightOf);
+  return {
+    letter: letterAt(i),
+    inset: several() && i > 0 && now.panels[i].inset !== undefined,
+    part: own || now.group === IMAGE ? undefined : now.range,
+    right: rights.length ? rights : undefined,
+    gone: goneNow(),
+    shaded: notes.unnamed("part"),
+    boxes: notes.unnamed("box"),
+    circles: notes.unnamed("ring"),
+    // on a plot they often stand beside a text that says it
+    arrows: plate ? notes.unnamed("arrow") : 0,
+    ...(plate && { plate: { crop: plate.crop, part: plate.part } }),
+    traces: list,
+    unit: now.unit,
+    normalise: own ? "none" : now.normalise,
+    at: val("at") === "" ? undefined : Number(val("at")),
+    rescaled: !own && on("jacobian") && list.some((t) => t.kind === "emission" && t.xUnit !== now.unit),
+    strip: options.strip,
+    labelled: !own && options.labels!.length > 0,
+    structures: plate ? [] : structures.names(),
+    own: now.group === IMAGE ? micrographs.caption(plate) : own?.caption,
+    together: own?.map !== undefined || own?.scene !== undefined,
+    xrays: !own && now.group === "keV",
+    powder: now.group === "xrd" ? { references: own ? [] : measure.chosen(), wavelength: waveNow() } : undefined,
+    infrared: !own && now.group === "infrared",
+    converted: own ? undefined : (["absorption", "transmittance"] as const).find((k) => list.some((t) => t.kind !== k && drawnAs(t).kind === k)),
+    thermal: !own && thermal() ? { ...(heats().length && { exo: exoNow() }), labels: measure.labelling(list) } : undefined,
+    particles: !own && list.some((t) => isSizing(t.kind)) ? { labels: measure.labelling(list) } : undefined,
+    gas: !own && list.some((t) => isSorption(t.kind)) ? { hollow: list.some((t) => t.down) && series.some((s) => s.marks) } : undefined,
+    flat: !own && (now.group === "infrared" || now.group === "xrd") && on("flat"),
+    nmr: !own && isNmr(now.group) ? { ...measure.nmrMarked(), ...(Number(val("tall")) > 1 && { cut: true }) } : undefined,
+    stacked: stacked(),
+  };
+}
+
+/** Colours are given out per group, so spectra don't use up the ones for decays. */
+export function giveSlots(): void {
+  for (const t of now.traces) {
+    if (!t.visible || t.slot !== undefined || t.scan !== undefined) continue;
+    const mate = waysOf(t).find((o) => o.slot !== undefined);
+    if (mate) {
+      t.slot = mate.slot;
+      continue;
+    }
+    const used = new Set(now.traces.filter((o) => groupOf(o) === groupOf(t)).map((o) => o.slot));
+    let free = 0;
+    while (used.has(free)) free++;
+    t.slot = free;
+  }
+}
+
+/** The cycles of a voltammogram that is alone on the figure, which are told apart then. */
+function cyclesNow(): number[] | null {
+  const list = shown();
+  if (now.group !== VOLTS || !list.length || list[0].loop === undefined || list.some((t) => t.loop !== list[0].loop)) return null;
+  const all = [...new Set(list.flatMap((t) => t.cycle ?? []))];
+  return all.length > 1 ? all : null;
+}
+/** More cycles than this go from light to dark, and only the first and the last are in the key. */
+const MANY = 6;
+
+export function look(t: Trace): { color: string; dash: string } {
+  const mates = t.scan === undefined ? [] : now.traces.filter((o) => o.scan === t.scan);
+  const ramp = rampOf(val("colors"));
+  const curves = [...new Set(shown().map((o) => o.loop ?? o))];
+  const cycles = cyclesNow();
+  const auto = cycles && shown().includes(t) ? (val("colors") === "distinct" && cycles.length <= MANY ? slot(cycles.indexOf(t.cycle!)) : { color: ordered(cycles.indexOf(t.cycle!), cycles.length, ramp), dash: "" }) : mates.length ? { color: ordered(mates.indexOf(t), mates.length, ramp), dash: "" } :
+    val("colors") !== "distinct" && shown().includes(t) ? { color: ordered(curves.indexOf(t.loop ?? t), curves.length, ramp), dash: "" } : t.slot === undefined ? { color: "#9aa3b0", dash: "" } : slot(t.slot);
+  return { color: t.color ?? auto.color, dash: t.style?.line ? LINES[t.style.line] : auto.dash };
+}
+
+/** Turn to another kind of traces. Each has its own axes, which are as they were left when somebody comes `back`. */
+export function setGroup(g: string, back = false): void {
+  measure.close();
+  if (g !== now.group) {
+    const { [g]: was, [now.group]: _, ...rest } = now.parked;
+    now.parked = inGroup().length ? { ...rest, [now.group]: { ...asideNow(), rlabel: input("rlabel").value, above: select("above").value, ...(now.gap && { gap: now.gap }) } } : rest;
+    now.group = g;
+    [now.gap, now.halfGap] = [back ? was?.gap : undefined, ["", ""]];
+    input("rlabel").value = was?.rlabel ?? "";
+    select("above").value = was?.above ?? "";
+    if (was) {
+      putAside(was);
+      // what was opened since could lie outside of the part that was in view
+      if (!back) now.range = undefined;
+      return;
+    }
+    for (const id of ["xlabel", "ylabel", "xstep", "ystep"]) input(id).value = "";
+  }
+  now.range = undefined;
+  const first = inGroup()[0];
+  now.unit = g === IMAGE ? "other" : g === "photon" ? (first?.xUnit === "cm-1" ? "cm-1" : "nm") : (first?.xUnit ?? "nm");
+  if (g === "ns") now.unit = timeUnit(Math.max(0, ...inGroup().map((t) => convertX(t.x[t.x.length - 1], t.xUnit, "ns")))).unit;
+  input("log").checked = g === "ns";
+  input("xlog").checked = isWide(now.unit);
+}
+
+/** What every trace says, if they agree. */
+export const shared = (all: (string | undefined)[]): string => (all.length && all.every((s) => s === all[0]) ? (all[0] ?? "") : "");
+
+/** The plot of the panel at hand. A micrograph needs `dpi` when its pixels have to be in the drawing. */
+export function build(dpi?: number): { series: Series[]; options: FigureOptions; failed: string[]; own: View | null; plate: Plate | null } {
+  const own = ownView();
+  const list = own ? [] : shown().map(drawnAs);
+  const scaled = on("jacobian");
+  const kinds = list.map((t) => t.kind);
+  const percent = list.some((t) => (t.kind === "transmittance" || t.kind === "reflectance") && isPercent(t));
+  const wave = waveNow();
+  const points = list.map((t) => toUnit(t, now.unit, scaled, wave));
+  const rights = own ? [] : shown().map(rightOf);
+  const amps = now.group === VOLTS && !own ? [false, true].map((side) => ampsOf(shown().filter((_, i) => rights[i] === side))) : [];
+  const cycles = own ? null : cyclesNow();
+  const two = own ? own.right !== undefined : rights.includes(true);
+  const left = <T>(all: T[]) => all.filter((_, i) => !rights[i]);
+  const gone = goneNow();
+  const shifts = !own && isNmr(now.group);
+  // an NMR spectrum is a few peaks and a long empty axis, and the solvent is often taller than all of the sample
+  const own1D = shifts ? shown().filter(hasNmr) : [];
+  const window = !now.range && own1D.length ? own1D.map(windowOf).reduce(([a, b], [c, d]) => [Math.min(a, c), Math.max(b, d)]) : !now.range && !own && now.unit === "mV" ? partWith(points) : undefined;
+  const real = shifts ? points.map((p, i) => (hasNmr(list[i]) ? { x: p.x, y: without(list[i] as Trace & { nmr: NonNullable<Trace["nmr"]> }) } : p)) : points;
+  /** What is left out doesn't count when a trace is scaled to its highest value. */
+  const seen = gone ? real.map((p) => ({ x: p.x, y: p.y.map((v, i) => (p.x[i] > gone[0] && p.x[i] < gone[1] ? NaN : v)) })) : real;
+  const at = val("at") === "" ? undefined : Number(val("at"));
+  const failed: string[] = [];
+  /** The values worth showing of each infrared trace, scaled as the trace is. */
+  const within: [number, number][] = [];
+  /** Both ways of an isotherm have points of one shape. */
+  const solids = list.some((t) => isSorption(t.kind)) ? [...new Set(list.map((t) => t.loop ?? t.id))] : [];
+  const view = now.range && now.group === "infrared" ? now.range.map((v) => convertX(v, now.unit, "cm-1")).sort((a, b) => a - b) : [];
+  const series = own?.series ?? list.map((t, i): Series => {
+    const by = normaliser(seen[i], t.kind, now.normalise, now.range, at);
+    if (by === null) failed.push(t.name);
+    // a file that runs to 1 beside one that runs to 100
+    const up = percent && now.normalise === "none" && (t.kind === "transmittance" || t.kind === "reflectance") && !isPercent(t) ? 0.01 : (AMPERES[amps[rights[i] ? 1 : 0] ?? ""] ?? 1);
+    if (unsigned()) points[i] = { x: points[i].x, y: points[i].y.map(Math.abs) };
+    if (shifts) {
+      const [a, b] = now.range ?? window ?? [-Infinity, Infinity];
+      let [lo, hi] = [0, 0];
+      for (let k = 0; k < seen[i].x.length; k++) if (seen[i].x[k] >= a && seen[i].x[k] <= b) [lo, hi] = [Math.min(lo, seen[i].y[k] || 0), Math.max(hi, seen[i].y[k] || 0)];
+      within.push([lo, hi || 1].map((v) => v / (by ?? 1) / (Number(val("tall")) || 1)) as [number, number]);
+    }
+    if (now.group === "infrared") within.push(trusted(t, view[0], view[1]).map((v) => v / ((by ?? 1) * up)) as [number, number]);
+    // the first and the last spectrum of a scan say enough about those between them
+    const mates = t.scan === undefined ? [] : list.filter((o) => o.scan === t.scan);
+    const between = mates.length > 4 && t !== mates[0] && t !== mates[mates.length - 1];
+    // a curve that runs back has one name in the key
+    const ways = t.loop === undefined ? [t] : list.filter((o) => o.loop === t.loop);
+    const { width, shape, hollow, shade, marks } = t.style ?? {};
+    const first = cycles ? list.find((o) => o.cycle === t.cycle) : ways[0];
+    const middle = cycles !== null && cycles.length > MANY && t.cycle !== cycles[0] && t.cycle !== cycles[cycles.length - 1];
+    return { label: cycles ? `Cycle ${t.cycle}` : t.loop !== undefined ? curveName(ways[0].name) : t.name, ...look(shown()[i]), ...divide(points[i], (by ?? 1) * up), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...((between || middle || t !== first) && { unnamed: true }), ...(rights[i] && { right: true }), width: width ?? (shifts ? thinLine() : undefined), shape: shape ?? (isSorption(t.kind) ? solids.indexOf(t.loop ?? t.id) : undefined), hollow: isSorption(t.kind) && t.down ? !hollow : hollow, shade, ...(t.loop !== undefined && { way: { of: t.loop, down: t.down, cycle: t.cycle } }) };
+  });
+  const apart = stacked();
+  if (apart) {
+    // lines of NMR spectra are so narrow that those of two spectra would cross, so each gets a height of its own
+    const need = shifts ? 1.12 * Math.max(...within.map(([, hi]) => hi)) : stackStep(series, now.range, within.length ? within : undefined);
+    const step = (need * Math.max(0, Number(val("spacing")) || 0)) / 100;
+    // the areas of a spectrum are written under it, which takes space from the one below
+    const under = new Set(shifts ? measure.spans(list.map((_, i) => ({ trace: shown()[i], points: series[i] }))).map((s) => s.of) : []);
+    under.delete(series.length - 1);
+    const share = Math.min(0.5, (under.size * 3.6 * letterPt()) / Math.max(1, (panelSize(layout(), now.wideNow).heightCm * 72) / 2.54 - 4 * letterPt()));
+    const more = under.size ? ((series.length * step * share) / (1 - share)) / under.size : 0;
+    let shift = 0;
+    for (let i = series.length - 1; i >= 0; i--) {
+      if (under.has(i)) shift += more;
+      series[i].shift = shift;
+      shift += step;
+    }
+    series.forEach((s, i) => {
+      s.y = s.y.map((v) => v + s.shift!);
+      if (shifts && i) s.lid = s.shift! + 1.02 * within[i][1];
+      if (within[i]) within[i] = [within[i][0] + s.shift!, within[i][1] + s.shift!];
+    });
+  }
+  const yData = left(within).reduce<[number, number]>(([a, b], [lo, hi]) => [Math.min(a, lo), Math.max(b, hi)], [Infinity, -Infinity]);
+  /** The title of a vertical axis that these traces share. */
+  const titleOf = (mine: Trace[]) => {
+    if (now.group === VOLTS && mine.length) return `${currentTitle(mine)}${apart ? " (offset)" : ""}`;
+    const said = thermal() && thermalTitle(mine);
+    if (said) return `${said}${apart ? " (offset)" : ""}`;
+    const kinds = mine.map((t) => t.kind);
+    const to100 = mine.some((t) => (t.kind === "transmittance" || t.kind === "reflectance") && isPercent(t));
+    const own = now.normalise === "none" && kinds.length > 0 && kinds.every((k) => k === "other");
+    if (now.group === "raman" && !mixed(kinds) && kinds.every((k) => k === "emission" || k === "other")) return `${ramanLabel(now.normalise)}${apart ? " (offset)" : ""}`;
+    return (own && (shared(mine.map((t) => t.yTitle)) || (!apart && mine.every((t) => againstPotential(t.xTitle)) && "Current"))) || `${yLabel(kinds, now.normalise, to100 && !apart, mine.map((t) => t.yUnit))}${apart ? " (offset)" : ""}`;
+  };
+  const light = left(kinds).length > 0 && left(kinds).every((k) => k === "transmittance" || k === "reflectance");
+  const references = own ? own.references : isAngle(now.unit) ? measure.references(now.unit, wave) : undefined;
+  const l = layout();
+  const host = hostsOf(now.panels)[now.active] ?? -1;
+  const size = host < 0 ? panelSize(l, now.wideNow) : insetSize(insetNow()!, panelSize(l, now.panels[host].wide).widthCm, l.ratio);
+  const around = own ? !own.ownUnit && !own.map && !own.scene : true;
+  const above = val("above");
+  const step = (id: string) => (Number(val(id)) > 0 ? Number(val(id)) * (own?.per ?? 1) : undefined);
+  // rows of lines under a pattern would otherwise take their height from the plot
+  if (!several() && select("ratio").value === "auto") size.heightCm += ((references?.length ?? 0) * 2 * (Number(input("font").value) || 8) * 2.54) / 72;
+  const options: FigureOptions = {
+    ...size,
+    letter: beside() > 1 && host < 0 ? letterOn(placeOf(now.panels, now.active), l.letters) : undefined,
+    fontPt: letterPt(),
+    linePt: Number(input("line").value) || 1,
+    xLabel: val("xlabel") || own?.xLabel || (shifts && `${nucleusText(now.group.slice(4))} chemical shift (ppm)`) || (!own && now.unit === "other" && shared(list.map((t) => t.xTitle))) || (!own && now.unit === "V" && voltsLabel(list)) || X_LABEL[now.unit],
+    yLabel: val("ylabel") || own?.yLabel || (shifts ? "" : titleOf(left(list))),
+    ...(two && { right: { label: val("rlabel") || own?.right || titleOf(list.filter((_, i) => rights[i])), range: heightOf("right"), log: own?.rightLog, tint: on("tint") } }),
+    equal: own?.equal,
+    per: own?.per,
+    ...(around && ABOVE[above] && offersAbove().includes(above) && { above: { unit: above as "nm", label: ABOVE[above], wavelength: wave } }),
+    gap: gone,
+    xStep: step("xstep"),
+    yStep: step("ystep"),
+    frame: (select("frame").value === "auto" ? (shifts ? "line" : "box") : select("frame").value) as FrameStyle,
+    grid: input("grid").checked,
+    notes: notes.drawn(),
+    xUnit: own?.unit ?? now.unit,
+    names: own?.names,
+    xRange: own?.names || own?.unit ? own.view : (now.range ?? own?.view ?? window),
+    // infrared and other wavenumber spectra run from high to low by convention, and so do chemical shifts
+    xReverse: !own?.unit && (now.unit === "cm-1" || now.unit === "ppm"),
+    ...(shifts && { spans: measure.spans(list.map((_, i) => ({ trace: shown()[i], points: series[i] }))) }),
+    xLog: own?.unit ? own.xLog === true : (!own || own.xLog === true) && acrossLog(),
+    yLog: own?.yLog ?? on("log"),
+    yFit: apart || (now.group === "infrared" && light) || own?.high || (thermal() && left(kinds).every((k) => k === "dsc" || k === "temp")),
+    yData: yData[0] < yData[1] ? yData : undefined,
+    yLimits: light && now.group === "infrared" && now.normalise === "none" ? [0, yData[1] > (percent ? 115 : 1.15) ? Infinity : percent ? 100 : 1] : undefined,
+    yBare: apart || shifts,
+    legend: val("legend") as LegendPlace,
+    map: own?.map,
+    scene: own?.scene,
+    plane: own?.plane,
+    title: own?.title,
+    yRange: own?.yRange ?? heightOf("left") ?? own?.yView,
+    strip: on("strip") && !own?.ownUnit && !own?.map && !own?.scene && isPhoton(now.unit) && now.group !== "infrared",
+    background: true,
+    residuals: own?.residuals,
+    references,
+    drawings: structures.drawings(),
+    ...(!own && (now.unit === "min" || now.unit === "V" || isHeat(now.unit)) && { unders: measure.unders(list.map((_, i) => ({ trace: shown()[i], points: series[i] }))) }),
+    labels: own ? own.labels : measure.labels(list.map((t, i) => ({ trace: shown()[i], as: t.kind, points: series[i] })), now.unit, scaled, wave),
+  };
+  return { series, options, failed, own, plate: now.group === IMAGE && !own ? micrographs.plate(options, dpi) : null };
+}
+
+/** Titles of a second scale along the top, and which ones the axis at hand can have. */
+const ABOVE: Record<string, string> = { eV: "Photon energy (eV)", nm: "Wavelength (nm)", um: "Wavelength (\u03bcm)", "cm-1": "Wavenumber (cm^{-1})", d: "d (\u00c5)" };
+export const offersAbove = (): string[] => (isAngle(now.unit) ? ["d"] : isPhoton(now.unit) ? (now.group === "infrared" ? ["um", "eV", "cm-1"] : ["eV", "nm", "cm-1"]).filter((u) => u !== now.unit && !(u === "um" && now.unit === "nm")) : []);
+
+/** The figure as it is saved: the panel on screen, or all of them. */
+export function figureNow(dpi: number, all = now.whole): Paper {
+  if (all) return wholeFigure(dpi);
+  const { series, options, plate } = build(dpi);
+  const { widthCm, heightCm } = options;
+  if (!plate) return { svg: renderFigure(series, options).svg, widthCm, heightCm };
+  const { body, geometry: g } = renderPlate(plate, options);
+  return { svg: wrap(body, options, g.width, g.height, plate.title), widthCm, heightCm };
+}
+function suit(): void {
+  now.suited = 0.76;
+  const hosts = hostsOf(now.panels);
+  const l = layout();
+  const lettered = beside() > 1 && l.letters !== "none";
+  // the letter stands above the picture, which leaves the picture a little less than its panel
+  const [f, w] = [l.fontPt, (panelSize({ ...l, ratio: 1 }).widthCm * 72) / 2.54];
+  const shapes = each((i) => ({ alone: !(hosts[i] >= 0), key: now.group === IMAGE ? micrographs.beside(w, f, lettered) : [0, 0], shape: now.group === IMAGE ? micrographs.shape() : (ownView()?.shape ?? null), wide: several() && now.panels[i].wide })).filter((s) => s.alone);
+  const narrow = shapes.some((s) => !s.wide) ? shapes.filter((s) => !s.wide) : shapes;
+  // a plot can take the shape of the pictures beside it, but not the other way round
+  const wanted = narrow.flatMap((s) => (s.shape ? [{ shape: s.shape, key: s.key }] : []));
+  if (!wanted.length) return;
+  const limits = wanted.length < narrow.length ? [0.55, 1.05] : [0.3, 1.6];
+  const mean = (v: (s: (typeof wanted)[number]) => number) => wanted.reduce((sum, s) => sum + v(s), 0) / wanted.length;
+  const shape = Math.min(Math.max(mean((s) => s.shape), limits[0]), limits[1]);
+  // and so does a colour bar beside it
+  const [room, pad] = [mean((s) => s.key[0]), mean((s) => s.key[1])];
+  now.suited = lettered ? (shape * (w - 0.8 * f - room) + 2.3 * f) / w : (shape * (w - room) + pad) / w;
+}
+
+export function draw(): void {
+  const any = anything() && (filled() || several());
+  $("empty").hidden = any;
+  $("paper").hidden = !any;
+  $("settings").hidden = !any;
+  jump.shown(any && pageNow() === "figure");
+  $("writeup").hidden = !any;
+  $("below").hidden = !any;
+  $("clear").hidden = !anything() && !structures.count();
+  $("add-bars").hidden = !any || now.whole;
+  $("structures").hidden = !any && !structures.count();
+  $("notes").hidden = !any || now.whole;
+  past.note();
+  drafts.note();
+  drafts.render();
+  if (!any) {
+    notes.overlay((now.board = null));
+    return structures.overlay(null);
+  }
+  if (select("ratio").value === "auto") suit();
+  if (now.whole) return drawWhole();
+  insets.overlay(null);
+
+  const { series, options, failed, own, plate } = build();
+  document.querySelector("main")!.classList.toggle("plate", plate !== null);
+  paper.style.setProperty("--wide", String(options.widthCm / options.heightCm));
+  if (plate) return drawPlate(plate, options);
+  micrographs.paint(options, null);
+  $("hint").hidden = !series.length && !own;
+  const r = renderFigure(series, options);
+  now.geometry = r.geometry;
+  now.drawn = series;
+  now.under = options.references ?? [];
+  $("figure").innerHTML = r.svg; // every piece of text in it is escaped by renderFigure
+  structures.overlay(now.geometry);
+  notes.overlay((now.board = now.geometry.solid ? null : now.geometry));
+  $("notes").hidden = now.geometry.solid === true;
+  // there is nothing to read under the pointer in three dimensions
+  if (now.geometry.solid) leave();
+
+  $("hint").textContent = forFingers(own?.hint ?? `${now.panels[now.active]?.inset && now.active ? "This is the inset. Choose what it shows, for example by dragging across a part, then press \u201cWhole figure\u201d. " : ""}Drag across the figure to zoom, or hold Shift to zoom to a box. Double-click to see everything.`);
+  const fit = $("fit");
+  fit.hidden = !own?.range;
+  if (own?.range) {
+    // in percent, so that it stays put when the window is resized
+    const g = r.geometry;
+    const [a, b] = own.range.map((v) => Math.min(Math.max(g.px(v), g.left), g.right)).sort((p, q) => p - q);
+    Object.assign(fit.style, { left: `${(100 * a) / g.width}%`, width: `${(100 * (b - a)) / g.width}%`, top: `${(100 * g.top) / g.height}%`, height: `${(100 * (g.bottom - g.top)) / g.height}%` });
+  }
+
+  const note = $("note");
+  const kinds = own ? [] : shown().filter((t) => !rightOf(t)).map((t) => drawnAs(t).kind);
+  const different = !own && now.group !== "infrared" && clash();
+  const messages: string[] = [];
+  if (!own && now.group === "infrared" && val("as") === "recorded" && showAs() !== "recorded") messages.push("Shown as absorbance, because these files weren't all saved in the same units.");
+  const left = now.geometry?.omitted ?? [];
+  const band = now.group === "keV" || now.group === "xrd" || isNmr(now.group) ? "peak" : "band";
+  if (left.length) messages.push(`There was no space to name ${left.length === 1 ? (band === "peak" ? left[0] : `the band at ${left[0]}`) : `${left.length} of the weaker ${band}s`}. Make the figure wider, zoom in, or tick fewer ${now.group === "keV" ? "elements" : `${band}s`}.`);
+  if (!own && now.group === "xrd" && now.unit === "2theta") {
+    const wave = waveNow();
+    const moved = shown().filter((t) => Math.abs(radiationOf(t).first / wave - 1) > 1e-4);
+    if (moved.length) messages.push(`Made with other X-rays, so moved to the angles where the same planes would show with \u03bb = ${wave.toFixed(4)} \u00c5: ${moved.map((t) => t.name).join(", ")}.`);
+  }
+  if (!series.length && !own) messages.push(several() ? "Nothing is plotted in this panel yet. Tick traces in the list, or open more files." : "Every trace is hidden. Tick one in the list to plot it.");
+  if (own?.warning) messages.push(own.warning);
+  if (failed.length) messages.push(`Not normalised, because there is no positive signal to divide by there: ${failed.length > 8 ? `${failed.length} traces` : failed.join(", ")}.`);
+  else if (different && now.normalise === "none") messages.push("These traces are in different units, so their heights can't be compared. Normalise them, or give them an axis each.");
+  else if (different && !now.normaliseChosen) messages.push("Normalised, because these traces are in different units. You can also give them an axis each.");
+  note.textContent = messages.join(" ");
+  note.hidden = !messages.length;
+
+  const per = own?.per ?? 1;
+  input("x0").placeholder = tidyNumber(r.geometry.xRange[0] / per);
+  input("x1").placeholder = tidyNumber(r.geometry.xRange[1] / per);
+  // an end that nobody typed stays an empty box, with the number in grey
+  input("x0").value = now.range && now.range[0] !== now.untyped[0] ? tidyNumber(now.range[0] / per) : "";
+  input("x1").value = now.range && now.range[1] !== now.untyped[1] ? tidyNumber(now.range[1] / per) : "";
+  const [low, high] = [own?.yRange ? undefined : heightOf("left"), heightOf("right")];
+  const { yRight } = r.geometry;
+  const yRange = [...r.geometry.yRange].sort((a, b) => a - b);
+  for (const [id, v, set] of [["y0", yRange[0], low?.[0]], ["y1", yRange[1], low?.[1]], ["r0", yRight?.[0], high?.[0]], ["r1", yRight?.[1], high?.[1]]] as const) {
+    input(id).placeholder = v === undefined ? "" : inShortNumber(v / per, (id[0] === "y" ? yRange : yRight!).map((e) => e / per), r.geometry.logs?.[id[0] === "y" ? 0 : 1] ?? options.yLog);
+    input(id).value = set === undefined ? "" : tidyNumber(set / per);
+  }
+  const cutOut = gapNow();
+  ["g0", "g1"].forEach((id, i) => {
+    if (cutOut || document.activeElement !== input(id)) input(id).value = cutOut ? tidyNumber(cutOut[i]) : now.halfGap[i];
+  });
+  input("rlabel").placeholder = options.right?.label ?? "";
+  input("xlabel").placeholder = input("xlabel").value ? X_LABEL[now.unit] : options.xLabel;
+  input("ylabel").placeholder = !own && isNmr(now.group) ? "none" : now.group === VOLTS && !own && input("ylabel").value ? currentTitle(shown().filter((t) => !rightOf(t))) : thermal() && !own && input("ylabel").value && thermalTitle(shown().filter((t) => !rightOf(t))) ? thermalTitle(shown().filter((t) => !rightOf(t)))! : input("ylabel").value ? yLabel(kinds, now.normalise, false, shown().map((t) => t.yUnit)) : options.yLabel;
+  writeup.render();
+}
+
+/** A micrograph: its pixels are painted on a canvas, and the drawing over it has everything else. */
+function drawPlate(plate: Plate, options: FigureOptions): void {
+  const { body, geometry: g } = renderPlate(plate, options);
+  [now.geometry, now.drawn] = [null, []];
+  $("figure").innerHTML = wrap(body, { ...options, background: false }, g.width, g.height, plate.title); // every piece of text in it is escaped by renderPlate
+  micrographs.paint(options, g);
+  structures.overlay(null);
+  notes.overlay((now.board = g));
+  for (const id of ["cross", "band", "fit", "note"]) $(id).hidden = true;
+  $("structures").hidden = true;
+  $("hint").hidden = false;
+  $("hint").textContent = micrographs.hint();
+  writeup.render();
+}
+/** An end of an axis, without digits that nobody can see on it. */
+function inShortNumber(v: number, ends: readonly number[], log: boolean): string {
+  const step = 10 ** (Math.floor(Math.log10(Math.abs(ends[1] - ends[0]))) - 2);
+  return tidyNumber(log || !(step > 0) ? v : Math.round(v / step) * step);
+}

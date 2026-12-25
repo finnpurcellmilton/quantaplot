@@ -279,6 +279,15 @@ describe("preparing potentials and currents", () => {
     const p = prepare(bare, bare, { resistance: 1000, area: 0.5 });
     expect([p.x[100], p.y[100]]).toEqual([1, 1e-5]);
   });
+  test("a current density needs the resistance times the area, and every text says so", () => {
+    // 0.1 mA through 0.07 cm\u00b2 and 1000 \u03a9 is 0.1 V, whichever way the current is given
+    const [amps, dense] = [cv({ y: Float64Array.from({ length: 101 }, () => 1e-4) }), cv({ yUnit: "A/cm2", y: Float64Array.from({ length: 101 }, () => 1e-4 / 0.07) })];
+    expect(prepare(amps, amps, { resistance: 1000 }).x[50]).toBeCloseTo(0.4, 9);
+    expect(prepare(dense, dense, { resistance: 70 }).x[50]).toBeCloseTo(0.4, 9);
+    const t = { ...dense, prep: { resistance: 70 } } as unknown as Spectrum & Preparable;
+    expect(inShort(t)).toBe("corrected for 70 \u03a9 cm^{2}");
+    expect(preparation([t]).map((s) => s.text).join(" ")).toContain("a resistance R of 70 \u03a9 cm^{2}");
+  });
   test("a resistance that is too large is noticed", () => {
     const x = Float64Array.from({ length: 201 }, (_, i) => i / 200);
     const t = cv({ x, y: x.map((v) => 1e-4 * Math.exp(-(((v - 0.5) / 0.05) ** 2))) });

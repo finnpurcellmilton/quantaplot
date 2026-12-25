@@ -104,6 +104,13 @@ function tabled(t: Trace, o: RunOptions): RunRow[] {
   });
 }
 
+/** Limits so many widths apart, or a line that climbs or falls by this share of the height, show a baseline that drifts. */
+const APART = 8;
+const STEEP = 0.1;
+
+/** Does the area depend much on where the line under the peak ends, because the baseline drifts there? Limits set by hand are the user's own. */
+export const drifting = (r: Pick<RunRow, "from" | "to" | "half" | "base" | "height" | "hand">): boolean => !r.hand && ((r.half !== undefined && r.to - r.from > APART * r.half) || Math.abs(r.base[1] - r.base[0]) > STEEP * r.height);
+
 /** "4.21 min", with as many digits as the sharpness of the peak deserves. */
 export const minutes = (t: number, digits = 3): string => `${t.toFixed(digits)} min`;
 export const areaUnit = (yUnit: string): string => (yUnit ? `${yUnit}\u00b7s` : "");
@@ -171,6 +178,7 @@ export function runReport(t: Trace, rows: RunRow[], row: RunRow, o: RunOptions):
   if (row.joined.some(Boolean) && (row.resolution ?? 9) < 1.5) cautions.push("This peak and the one before it are not fully separated (R_{s} is below 1.5), so where one area ends and the other begins is a choice.");
   else if (row.joined.some(Boolean) && !row.half) cautions.push("A neighbour is in the way of this peak at half of its height, so it has no width, plates or resolution.");
   else if (row.joined[1] && (rows[i + 1]?.resolution ?? 9) < 1.5) cautions.push("This peak and the one after it are not fully separated (R_{s} is below 1.5), so where one area ends and the other begins is a choice.");
+  if (drifting(row)) cautions.push("The baseline drifts under this peak, so its area depends on where the line under it ends. Look at both ends on the plot. Drag across the peak to set them yourself, or first subtract a run without a sample, under \u201cPrepare the data\u201d.");
   const across = t.x.filter((x) => x >= row.from && x <= row.to).length;
   if (across < 15) cautions.push(`Only ${across} readings lie across this peak. About 20 are needed for a reliable area, so record more of them each second.`);
   if (row.noise && row.noise.ratio < 10) cautions.push(row.noise.ratio < 3 ? "The signal is less than three times the noise, which is below the usual limit of detection." : "The signal is less than ten times the noise, which is below the usual limit for measuring an amount.");

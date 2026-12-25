@@ -5,11 +5,28 @@ import { ReadError, tidy, type Kind, type Recorded, type Spectrum } from "../cor
 import { rateText, baseName, decayKind, DRIVEN, isPosition, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
 import { electrodePairs, mended } from "./electrode";
 import { checkG } from "./jasco";
+import { holesIn, holesNote, isMissing, isNumeral, marksIn, numberFrom, unsureNote, type Hole, type Mark } from "./numbers";
 
-/** Decode text as spectrometer software writes it: UTF-8, UTF-16 with a byte-order mark, or Windows-1252. */
+/** UTF-16 without a mark at its beginning: every second byte of plain letters and digits is zero. */
+function wide(b: Uint8Array): "utf-16le" | "utf-16be" | null {
+  if (b[0] === 0xff && b[1] === 0xfe) return "utf-16le";
+  if (b[0] === 0xfe && b[1] === 0xff) return "utf-16be";
+  const n = Math.min(b.length - (b.length % 2), 2048);
+  if (n < 40) return null;
+  const zeros = [0, 0];
+  for (let i = 0; i < n; i++) {
+    if (b[i] === 0) zeros[i % 2]++;
+    // small whole numbers in a binary file look alike, but some of them are no characters
+    else if (b[i] < 9 || (b[i] > 13 && b[i] < 32)) return null;
+  }
+  const [few, most] = [0.01 * n, 0.45 * n];
+  return zeros[0] < few && zeros[1] > most ? "utf-16le" : zeros[1] < few && zeros[0] > most ? "utf-16be" : null;
+}
+
+/** Decode text as spectrometer software writes it: UTF-8, UTF-16, or Windows-1252. */
 export function decode(b: Uint8Array): string {
-  if (b[0] === 0xff && b[1] === 0xfe) return new TextDecoder("utf-16le").decode(b);
-  if (b[0] === 0xfe && b[1] === 0xff) return new TextDecoder("utf-16be").decode(b);
+  const two = wide(b);
+  if (two) return new TextDecoder(two).decode(b);
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(b);
   } catch {
@@ -17,74 +34,213 @@ export function decode(b: Uint8Array): string {
   }
 }
 
-export function looksLikeText(b: Uint8Array): boolean {
-  if ((b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff)) return true;
-  return b.length > 0 && !b.subarray(0, 8192).includes(0);
-}
+export const looksLikeText = (b: Uint8Array): boolean => wide(b) !== null || (b.length > 0 && !b.subarray(0, 8192).includes(0));
 
-const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eEdD][+-]?\d+)?$/;
-
-function toNumber(s: string, comma: boolean): number {
-  const t = comma ? s.replace(",", ".") : s;
-  return NUMBER.test(t) ? Number(t.replace(/[dD]/, "e")) : NaN;
-}
-
-interface Layout {
-  split(line: string): string[];
-  comma: boolean;
-}
-
-const bySep = (sep: string) => (line: string) => line.split(sep).map((c) => c.trim().replace(/^"(.*)"$/, "$1").trim());
+const unquoted = (c: string): string => (c.startsWith('"') ? c.replace(/^"(.*)"$/, "$1").trim() : c);
+const bySep = (sep: string) => (line: string) => line.split(sep).map((c) => unquoted(c.trim()));
 /** Commas inside quotes do not separate. */
 const byComma = (line: string) =>
   line.includes('"') ? [...line.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].slice(0, -1).map((m) => m[1].trim().replace(/^"(.*)"$/s, "$1").replace(/""/g, '"').trim()) : bySep(",")(line);
 
-const LAYOUTS: Layout[] = [
-  { split: bySep("\t"), comma: false },
-  { split: bySep("\t"), comma: true },
-  { split: bySep(";"), comma: false },
-  { split: bySep(";"), comma: true },
-  { split: byComma, comma: false },
-  { split: (l) => l.trim().split(/\s+/), comma: false },
-  { split: (l) => l.trim().split(/\s+/), comma: true },
-];
-
-interface Block {
-  start: number;
-  end: number;
-  layout: Layout;
+interface Layout {
+  sep: string;
+  split(line: string): string[];
 }
 
-/** The longest run of lines that hold at least two numbers and nothing else. */
-function findBlock(lines: string[]): Block | null {
-  let best: Block | null = null;
-  for (const layout of LAYOUTS) {
-    const good = lines.map((l) => {
-      if (!l || !/\d/.test(l)) return false;
-      const cells = layout.split(l).filter((c) => c !== "");
-      return cells.length >= 2 && cells.every((c) => Number.isFinite(toNumber(c, layout.comma)));
-    });
-    for (let i = 0; i < good.length; i++) {
-      if (!good[i]) continue;
-      let j = i;
-      while (j < good.length && (good[j] || (lines[j].trim() === "" && good[j + 1]))) j++;
-      if (!best || j - i > best.end - best.start) best = { start: i, end: j, layout };
-      i = j;
-    }
+const LAYOUTS: Layout[] = [
+  { sep: "\t", split: bySep("\t") },
+  { sep: ";", split: bySep(";") },
+  { sep: ",", split: byComma },
+  { sep: " ", split: (l) => l.trim().split(/\s+/) },
+];
+
+/** Where commas part the cells, a space inside one doesn't stand between thousands: "1,5 123,4" is two numbers. */
+const numeral = (cell: string, sep: string): boolean => isNumeral(cell) && !(sep === "," && cell.includes(" "));
+
+/** The longest of these, without handing them all over at once, which fails for very many. */
+export const widest = (rows: ArrayLike<unknown>[]): number => rows.reduce((most, r) => Math.max(most, r.length), 0);
+
+/** A row has at least two numbers, or one and words for readings that are missing. A part of one begins with a number, and has something else beside it, or nothing. */
+type Row = "row" | "part" | null;
+
+function rowOf(cells: string[], sep: string): Row {
+  let [full, numbers, words] = [0, 0, 0];
+  let begins = false;
+  for (const c of cells) {
+    if (c === "") continue;
+    full++;
+    if (numeral(c, sep)) {
+      numbers++;
+      begins ||= full === 1;
+    } else if (!isMissing(c)) words++;
   }
-  return best && best.end - best.start >= 3 ? best : null;
+  if (full >= 2 && !words && (numbers === full || begins)) return "row";
+  return begins ? "part" : null;
+}
+
+interface Block {
+  /** The lines that hold a row, and those that were left out between them. */
+  rows: number[];
+  lost: number[];
+}
+
+/** So many lines of something else can stand between the rows of one table, such as a remark or its titles again on a new page. */
+const BETWEEN = 5;
+
+/** The tables in a text whose cells are parted like this. One goes on past a line that holds something else, as long as its first column does. */
+function blocksIn(lines: string[], { sep, split }: Layout): Block[] {
+  const cells = lines.map((l) => (/\d/.test(l) ? split(l) : null));
+  const kind = cells.map((c): Row => (c ? rowOf(c, sep) : null));
+  const blank = (i: number) => lines[i].trim() === "";
+  const runs: Block[] = [];
+  for (let i = 0; i < kind.length; i++) {
+    if (kind[i] !== "row") continue;
+    const rows = [i];
+    let j = i + 1;
+    for (; j < kind.length && (kind[j] === "row" || (blank(j) && kind[j + 1] === "row")); j++) if (kind[j] === "row") rows.push(j);
+    runs.push({ rows, lost: [] });
+    i = j;
+  }
+  if (!runs.length) return [];
+  // the mark in the first column, to see where it goes on
+  const mark = marksIn([runs.flatMap((r) => r.rows.map((i) => cells[i]![0]))], sep).decimal[0];
+  const at = (i: number) => numberFrom(cells[i]?.[0] ?? "", mark);
+  /** The usual step of the first column, with the way that it goes. */
+  const stepOf = ({ rows }: Block, end: "first" | "last"): number => {
+    const near = end === "first" ? rows.slice(0, 12) : rows.slice(-12);
+    const steps = near.slice(1).map((i, k) => at(i) - at(near[k])).filter((d) => Number.isFinite(d) && d !== 0);
+    return steps.sort((a, b) => a - b)[steps.length >> 1] ?? NaN;
+  };
+  const inOrder = (all: number[], way: number) => all.every((v, i) => Number.isFinite(v) && (i === 0 || (v - all[i - 1]) * way > 0));
+  /** Does the table go on from `a` to `b`, with these lines between? */
+  const goesOn = (a: Block, b: Block, between: number[]): boolean => {
+    const [last, next] = [at(a.rows[a.rows.length - 1]), at(b.rows[0])];
+    const steps = [stepOf(a, "last"), stepOf(b, "first")].filter(Number.isFinite);
+    if (!steps.length || !steps.every((d) => (next - last) * d > 0)) return false;
+    if (between.length && between.every((i) => kind[i] === "part")) return inOrder([last, ...between.map(at), next], next - last);
+    return between.length <= BETWEEN && Math.abs(next - last) <= 1.6 * (between.length + 1) * Math.max(...steps.map(Math.abs));
+  };
+  const out: Block[] = [runs[0]];
+  for (const b of runs.slice(1)) {
+    const a = out[out.length - 1];
+    const between: number[] = [];
+    for (let i = a.rows[a.rows.length - 1] + 1; i < b.rows[0]; i++) if (!blank(i)) between.push(i);
+    if (!goesOn(a, b, between)) {
+      out.push(b);
+      continue;
+    }
+    for (const i of between) (kind[i] === "part" ? a.rows : a.lost).push(i);
+    for (const i of b.rows) a.rows.push(i);
+  }
+  // the first and last readings can be missing as well, such as "<0.001" on both sides of a peak
+  for (const [k, b] of out.entries()) {
+    const width = cells[b.rows[0]]!.length;
+    const reach = (from: number, way: 1 | -1, stop: number): number[] => {
+      const more: number[] = [];
+      const step = stepOf(b, way > 0 ? "last" : "first") * way;
+      for (let [i, had] = [from + way, at(from)]; i !== stop && kind[i] === "part" && cells[i]!.length === width && (at(i) - had) * step > 0 && Math.abs(at(i) - had) < 1.6 * Math.abs(step); [i, had] = [i + way, at(i)]) more.push(i);
+      return more;
+    };
+    const after = reach(b.rows[b.rows.length - 1], 1, out[k + 1]?.rows[0] ?? lines.length);
+    b.rows = [...reach(b.rows[0], -1, k ? out[k - 1].rows[out[k - 1].rows.length - 1] : -1).reverse(), ...b.rows, ...after];
+  }
+  return out;
+}
+
+/** A time of day, as programs that log readings write it before each of them. */
+const CLOCK = /\b\d{1,2}:\d{2}(:\d{2})?\b/;
+
+/**
+ * The same way to part the cells, without columns that hold words all the way down, such as "OK" for each reading, or the
+ * time of day before it. Names that differ from row to row are left in place, as those belong to a bar chart.
+ */
+function withoutWords(lines: string[], layout: Layout): Layout | null {
+  if (layout.sep === " ") return null;
+  const tables = new Map<number, string[][]>();
+  for (const l of lines) {
+    if (!/\d/.test(l)) continue;
+    const cells = layout.split(l);
+    if (cells.length < 3 || cells.filter((c) => c !== "" && numeral(c, layout.sep)).length < 2) continue;
+    const had = tables.get(cells.length);
+    if (had) had.push(cells);
+    else tables.set(cells.length, [cells]);
+  }
+  const [width, rows] = [...tables].reduce<[number, string[][]]>((a, b) => (b[1].length > a[1].length ? b : a), [0, []]);
+  if (rows.length < SECOND) return null;
+  const words = Array.from({ length: width }, (_, c) => {
+    const texts = rows.map((r) => r[c]).filter((v) => v !== "" && !numeral(v, layout.sep) && !isMissing(v));
+    return texts.length > 0.9 * rows.length && (texts.every((v) => CLOCK.test(v)) || (c > 0 && new Set(texts).size <= Math.max(3, 0.1 * rows.length)));
+  });
+  if (!words.includes(true)) return null;
+  const split = (l: string) => {
+    const cells = layout.split(l);
+    return cells.length === width ? cells.filter((_, c) => !words[c]) : cells;
+  };
+  return { ...layout, split };
+}
+
+/** Fewer rows than this make no table, and a second table in a file has at least as many as the other number. */
+const FEWEST = 3;
+const SECOND = 8;
+const ALL = 0.98;
+
+interface Found {
+  layout: Layout;
+  /** The table with the most rows, and others like it, in the order of the file. */
+  blocks: Block[];
+  /** Other tables with many rows, which hold something else. */
+  others: Block[];
+}
+
+/** The longest table of numbers in a text, and those that are like it. */
+function findBlocks(lines: string[]): Found | null {
+  let best: { layout: Layout; blocks: Block[]; main: Block } | null = null;
+  const attempt = (layout: Layout): void => {
+    const blocks = blocksIn(lines, layout);
+    const main = blocks.reduce<Block | null>((a, b) => (!a || b.rows.length > a.rows.length ? b : a), null);
+    if (main && (!best || main.rows.length > best.main.rows.length)) best = { layout, blocks, main };
+  };
+  // once a table has nearly every line with a digit in it, no other way to part the cells can do better
+  const most = lines.reduce((n, l) => n + (/\d/.test(l) ? 1 : 0), 0);
+  const done = (): boolean => best !== null && best.main.rows.length > ALL * most;
+  for (const layout of LAYOUTS) if (!done()) attempt(layout);
+  for (const layout of LAYOUTS) {
+    const fewer = done() ? null : withoutWords(lines, layout);
+    if (fewer) attempt(fewer);
+  }
+  if (!best) return null;
+  const { layout, blocks, main } = best as { layout: Layout; blocks: Block[]; main: Block };
+  if (main.rows.length < FEWEST) return null;
+  const width = (b: Block) => layout.split(lines[b.rows[b.rows.length >> 1]]).length;
+  const titles = (b: Block) => {
+    let i = b.rows[0] - 1;
+    while (i >= 0 && lines[i].trim() === "") i--;
+    return i >= 0 && !blocks.some((q) => q.rows[q.rows.length - 1] === i) ? lines[i].trim() : "";
+  };
+  const many = blocks.filter((b) => b !== main && b.rows.length >= SECOND);
+  const alike = many.filter((b) => width(b) === width(main) && titles(b) === titles(main));
+  return { layout, blocks: [main, ...alike].sort((a, b) => a.rows[0] - b.rows[0]), others: many.filter((b) => !alike.includes(b)) };
+}
+
+/** The cells of a table and the numbers in them, by row, with the mark that stands before their decimals. */
+function numbersOf(lines: string[], { rows: at }: Block, { sep, split }: Layout): { cells: string[][]; rows: number[][]; marks: Mark[]; unsure?: string } {
+  const cells = at.map((i) => split(lines[i]));
+  const { decimal, unsure } = marksIn(Array.from({ length: widest(cells) }, (_, c) => cells.map((r) => r[c] ?? "")), sep);
+  return { cells, rows: cells.map((r) => r.map((s, c) => numberFrom(s, decimal[c]))), marks: decimal, ...(unsure && { unsure }) };
 }
 
 /** The columns of a plain table with what stands over each, the nearest first, and the lines around them. */
 export function tableIn(text: string): { columns: { heads: string[]; v: number[] }[]; around: string[] } | null {
   const lines = text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/);
-  const block = findBlock(lines);
-  if (!block) return null;
-  const { split, comma } = block.layout;
-  const rows = lines.slice(block.start, block.end).filter((l) => l.trim() !== "").map((l) => split(l).map((c) => toNumber(c, comma)));
-  const width = Math.max(...rows.map((r) => r.length));
+  const found = findBlocks(lines);
+  if (!found) return null;
+  const block = found.blocks.reduce((a, b) => (b.rows.length > a.rows.length ? b : a));
+  const { split } = found.layout;
+  const { rows } = numbersOf(lines, block, found.layout);
+  const [first, last] = [block.rows[0], block.rows[block.rows.length - 1]];
+  const width = widest(rows);
   const over: string[][] = [];
-  let top = block.start;
+  let top = first;
   for (; top > 0 && over.length < 3; top--) {
     const line = lines[top - 1];
     if (line.trim() === "") continue;
@@ -93,31 +249,78 @@ export function tableIn(text: string): { columns: { heads: string[]; v: number[]
     if (!cells) break;
     over.push(cells);
   }
-  return { columns: Array.from({ length: width }, (_, c) => ({ heads: over.map((r) => r[c]?.trim() ?? "").filter(Boolean), v: rows.map((r) => r[c] ?? NaN) })), around: [...lines.slice(0, block.start), ...lines.slice(block.end)] };
+  return { columns: Array.from({ length: width }, (_, c) => ({ heads: over.map((r) => r[c]?.trim() ?? "").filter(Boolean), v: rows.map((r) => r[c] ?? NaN) })), around: [...lines.slice(0, first), ...lines.slice(last + 1)] };
 }
 
-export function readText(text: string, source: string): Spectrum[] {
-  const lines = text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/);
-  if (/^TITLE\t/.test(lines[0]) && lines.some((l) => l.trim() === "XYDATA")) return readJascoText(lines, source);
-  if (/^#FORMAT\s*:\s*EMSA/i.test(lines[0])) return readEmsa(lines, source);
-  const cal = lines.slice(0, 80).map((l) => /time calibration\s*[:=]\s*([\d.eE+-]+)\s*(ns|sec)\/ch/i.exec(l)).find(Boolean);
-  if (cal) return readDecay(lines, Number(cal[1]) * (cal[2].toLowerCase() === "ns" ? 1 : 1e9), source);
+export const readText = (text: string, source: string): Spectrum[] => readTables(text, source).flat();
 
-  const block = findBlock(lines);
-  if (!block) throw new ReadError("No columns of numbers were found in this file.");
-  const { split, comma } = block.layout;
-  const rows = lines.slice(block.start, block.end).filter((l) => l.trim() !== "").map((l) => split(l).map((c) => toNumber(c, comma)));
+/** The spectra in a text, a list for each table in it. */
+export function readTables(text: string, source: string): Spectrum[][] {
+  const lines = text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/);
+  if (/^TITLE\t/.test(lines[0]) && lines.some((l) => l.trim() === "XYDATA")) return [readJascoText(lines, source)];
+  if (/^#FORMAT\s*:\s*EMSA/i.test(lines[0])) return [readEmsa(lines, source)];
+  const cal = lines.slice(0, 80).map((l) => /time calibration\s*[:=]\s*([\d.eE+-]+)\s*(ns|sec)\/ch/i.exec(l)).find(Boolean);
+  if (cal) return [readDecay(lines, Number(cal[1]) * (cal[2].toLowerCase() === "ns" ? 1 : 1e9), source)];
+
+  const found = findBlocks(lines);
+  if (!found) throw new ReadError("No columns of numbers were found in this file.");
+  const { blocks, others } = found;
+  const inside = new Set(blocks.flatMap((b) => b.rows));
+  const around = lines.filter((_, i) => !inside.has(i));
+  const tables: Spectrum[][] = [];
+  let problem: unknown;
+  for (const [k, b] of blocks.entries()) {
+    try {
+      tables.push(readBlock(lines, b, k ? blocks[k - 1].rows[blocks[k - 1].rows.length - 1] + 1 : 0, found.layout, around, source));
+    } catch (e) {
+      problem = e;
+    }
+  }
+  if (!tables.length) throw problem;
+  const all = tables.flat();
+  if (tables.length > 1) numbered(all);
+  if (others.length) {
+    const [rows, line] = [others[0].rows.length, others[0].rows[0] + 1];
+    all[0].warnings = [...all[0].warnings, others.length > 1 ? `${others.length} other tables in this file were not read. The first has ${rows} rows and begins in line ${line}.` : `Another table in this file was not read. It has ${rows} rows and begins in line ${line}.`];
+  }
+  return tables;
+}
+
+/** Give traces with the same name a number each. */
+function numbered(list: Spectrum[]): void {
+  const same = (s: Spectrum) => list.filter((q) => q.name === s.name);
+  const names = list.map((s) => (same(s).length > 1 ? `${s.name} ${same(s).indexOf(s) + 1}` : s.name));
+  list.forEach((s, i) => (s.name = names[i]));
+}
+
+/** What to tell of lines that stood between the readings and hold none. Titles that come again on every page are no loss. */
+function lostNote(lines: string[], { rows, lost }: Block): string[] {
+  const over = new Set(lines.slice(Math.max(0, rows[0] - 4), rows[0]).map((l) => l.trim()));
+  const real = lost.map((i) => lines[i].trim()).filter((l) => !over.has(l));
+  if (!real.length) return [];
+  const one = `\u201c${real[0].length > 50 ? `${real[0].slice(0, 48)}\u2026` : real[0].replace(/\s+/g, " ")}\u201d`;
+  return [real.length > 1 ? `${real.length} lines between the readings were left out, such as ${one}.` : `A line between the readings was left out: ${one}.`];
+}
+
+/** The spectra in one table of a text. What stands over it is no further up than line `from`. */
+function readBlock(lines: string[], block: Block, from: number, layout: Layout, around: string[], source: string): Spectrum[] {
+  const { split } = layout;
+  const start = block.rows[0];
+  const { cells, rows, marks, unsure } = numbersOf(lines, block, layout);
   // the line above the numbers names the columns; the one above that can name the samples
-  const above = lines.slice(Math.max(0, block.start - 3), block.start).filter((l) => l.trim() !== "").map(split);
-  const across = numbersAcross(rows, above, comma);
-  const recorded = settingsIn([...lines.slice(0, block.start), ...lines.slice(block.end)]);
+  const above = lines.slice(Math.max(from, start - 3), start).filter((l) => l.trim() !== "").map(split);
+  const before = rows.length;
+  const across = numbersAcross(rows, above, marks);
+  if (rows.length < before) cells.shift();
+  const recorded = settingsIn(around);
   const told = recorded && { recorded };
-  const width = Math.max(...rows.map((r) => r.length));
+  const width = widest(rows);
   const col = Array.from({ length: width }, (_, c) => rows.map((r) => r[c] ?? NaN));
   const used = col.map((c) => c.some(Number.isFinite));
+  const remarks = [...(unsure ? [unsureNote(unsure)] : []), ...lostNote(lines, block)];
 
   if (width === 2 && isXray(col[0], col[1])) {
-    return [{ ...tidy(col[0].map((v) => v / 1000), col[1]), name: baseName(source), source, kind: "edx", xUnit: "keV", yUnit: "counts", xUnitGuessed: true, warnings: [] }];
+    return [{ ...tidy(col[0].map((v) => v / 1000), col[1]), name: baseName(source), source, kind: "edx", xUnit: "keV", yUnit: "counts", xUnitGuessed: true, warnings: remarks }];
   }
 
   if (width === 2 && !across) {
@@ -125,7 +328,7 @@ export function readText(text: string, source: string): Spectrum[] {
     if (parts) {
       const base = baseName(source);
       const warnings = [`This file has ${parts.length} spectra one below the other, and doesn\u2019t say what changed from one to the next. Type that under \u201cMap and 3D\u201d.`];
-      return parts.map((p, i) => ({ ...spectrumOf({ ...p, xHead: above.at(-1)?.[0] ?? "", yHead: above.at(-1)?.[1] ?? "", name: `${base} ${i + 1}`, source }), ...told, scan: base, warnings }));
+      return parts.map((p, i) => ({ ...spectrumOf({ ...p, xHead: above.at(-1)?.[0] ?? "", yHead: above.at(-1)?.[1] ?? "", name: `${base} ${i + 1}`, source }), ...told, scan: base, warnings: [...warnings, ...remarks] }));
     }
   }
 
@@ -147,7 +350,11 @@ export function readText(text: string, source: string): Spectrum[] {
     (back || even.every((c) => strictlyMonotonic(col[c]))) &&
     (back || even.every((c) => unitOf(text1(c)) !== null && unitOf(text1(c)) === unitOf(text1(0))) || !even.every((c) => strictlyMonotonic(col[c + 1])));
 
-  const make = (cx: number, cy: number, name: string, rate?: number): Spectrum => spectrumOf({ rate, x: col[cx], y: col[cy], xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name: name || baseName(source), source });
+  const holes: Hole[][] = [];
+  const make = (cx: number, cy: number, name: string, rate?: number): Spectrum => {
+    holes.push(holesIn(col[cx], col[cy], (i) => cells[i][cy] ?? "", width === 2));
+    return spectrumOf({ rate, x: col[cx], y: col[cy], xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name: name || baseName(source), source });
+  };
 
   const out: Spectrum[] = [];
   const measured = across ? null : electrodePairs(col.map((_, c) => text1(c)).slice(0, used.lastIndexOf(true) + 1), col);
@@ -170,14 +377,18 @@ export function readText(text: string, source: string): Spectrum[] {
     }
   }
   // repeats often stand in columns with the same title
-  const same = (s: Spectrum) => out.filter((q) => q.name === s.name);
-  const names = out.map((s) => (same(s).length > 1 ? `${s.name} ${same(s).indexOf(s) + 1}` : s.name));
-  out.forEach((s, i) => (s.name = names[i]));
+  numbered(out);
+  // one remark for each curve, or one for all of them where there are many
+  const notes = holes.filter((h) => h.length).length > APART ? out.map(() => holesNote(holes.flat(), true)) : holes.map((h) => holesNote(h));
+  out.forEach((s, i) => (s.warnings = [...s.warnings, ...notes[i], ...remarks]));
   const good = out.filter((s) => s.x.length > 1);
   if (!good.length) throw new ReadError("No columns of numbers were found in this file.");
-  const cell = good.some((s) => isElectric(s.kind)) ? cellSettings(lines.slice(0, block.start)) : {};
+  const cell = good.some((s) => isElectric(s.kind)) ? cellSettings(lines.slice(0, start)) : {};
   return checkG(good.map((s) => (isElectric(s.kind) ? { ...s, recorded: { ...cell, ...s.recorded } } : told ? { ...s, ...told } : s)));
 }
+
+/** More curves than this with missing readings get one remark together. */
+const APART = 4;
 
 /** What CH Instruments, PalmSens and others write over the readings of a voltammogram. */
 function cellSettings(lines: string[]): Recorded {
@@ -195,11 +406,13 @@ const written = (v: number[]): string[] => v.map(String);
  * Numbers across the top of a table, such as the excitation wavelengths of a 3D scan: the row itself, in a line above
  * the readings or as their first line. In the second case it is taken out of `rows`.
  */
-function numbersAcross(rows: number[][], above: string[][], comma: boolean): string[] | null {
-  const width = Math.max(...rows.slice(1).map((r) => r.length));
+function numbersAcross(rows: number[][], above: string[][], marks: Mark[]): string[] | null {
+  const width = widest(rows.slice(1));
+  // titles are written like the numbers below them, and the first column has none
+  const mark = marks.slice(1).filter((m) => m === ",").length > marks.length / 2 ? "," : (marks[1] ?? ".");
   // HORIBA's Aqualog has two more lines between them and the readings
   for (const line of [...above].reverse()) {
-    const v = line.slice(1, width).map((c) => toNumber(c, comma));
+    const v = line.slice(1, width).map((c) => numberFrom(c, mark));
     if (width > 3 && v.length === width - 1 && line.slice(width).every((c) => c === "") && goesOneWay(v)) return written(v);
   }
   if (rows.length < 4 || width < 4) return null;
@@ -211,7 +424,7 @@ function numbersAcross(rows: number[][], above: string[][], comma: boolean): str
   if (taller && corner && full.length === width - 1 && goesOneWay(full)) {
     // a row that only counts the columns says less than their names above it
     const counts = full.every((v, i) => v === i + 1);
-    if (counts && above.at(-1)?.slice(1, width).every((c) => c !== "" && Number.isNaN(toNumber(c, comma)))) return null;
+    if (counts && above.at(-1)?.slice(1, width).every((c) => c !== "" && Number.isNaN(numberFrom(c, mark)))) return null;
     rows.shift();
     return written(full);
   }
@@ -303,8 +516,9 @@ function jascoInfrared(lines: string[]): Pick<Recorded, "scans" | "resolution"> 
 function readJascoText(lines: string[], source: string): Spectrum[] {
   const start = lines.findIndex((l) => l.trim() === "XYDATA");
   const head = new Map(lines.slice(0, start).map((l) => [l.split("\t")[0].trim(), l.split("\t").slice(1).join(" ").trim()]));
-  const rows = lines.slice(start + 1).map((l) => l.trim().split(/\s+/).map((c) => toNumber(c, false))).filter((r) => r.length > 1 && r.every(Number.isFinite));
-  if (rows.length < 2) throw new ReadError("This JASCO export holds no data.");
+  const found = findBlocks(lines.slice(start + 1));
+  if (!found) throw new ReadError("This JASCO export holds no data.");
+  const { cells, rows } = numbersOf(lines.slice(start + 1), found.blocks[0], found.layout);
   const unit = unitOf(head.get("XUNITS") ?? "");
   const x = rows.map((r) => r[0]);
   const model = /\b(J|V|FP|FT\/IR)-\w+/.exec(head.get("SPECTROMETER/DATA SYSTEM") ?? "")?.[0];
@@ -325,7 +539,7 @@ function readJascoText(lines: string[], source: string): Spectrum[] {
       yUnit: kind === "cd" ? "mdeg" : kind === "ht" ? "V" : "",
       hidden: c > 1,
       recorded,
-      warnings: [],
+      warnings: holesNote(holesIn(x, y, (i) => cells[i][c] ?? "")),
     });
   }
   return checkG(out);
@@ -338,7 +552,7 @@ function readJascoText(lines: string[], source: string): Spectrum[] {
 function readDecay(lines: string[], nsPerChannel: number, source: string): Spectrum[] {
   const top = lines.findIndex((l) => /^\s*chan\b/i.test(l));
   const head = top < 0 ? [] : lines[top].trim().split(/\s+/).map((h) => h.toLowerCase());
-  const rows = lines.slice(top < 0 ? 1 : top + 1).map((l) => l.trim().split(/\s+/).map((c) => toNumber(c, false))).filter((r) => r.length >= 2 && r.every(Number.isFinite));
+  const rows = lines.slice(top < 0 ? 1 : top + 1).map((l) => l.trim().split(/\s+/).map((c) => numberFrom(c, "."))).filter((r) => r.length >= 2 && r.every(Number.isFinite));
   if (rows.length < 2 || !(nsPerChannel > 0)) throw new ReadError("This decay file holds no data.");
   const base = baseName(source);
   const make = (c: number, name: string, kind: Kind, hidden: boolean): Spectrum => ({ ...tidy(rows.map((r) => (r[0] - 1) * nsPerChannel), rows.map((r) => r[c] ?? NaN)), name, source, kind, xUnit: "ns", yUnit: "counts", hidden, recorded: { instrument: "HORIBA [model]" }, warnings: [] });

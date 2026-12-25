@@ -253,7 +253,7 @@ export function taucReport(s: Trace, transition: Transition, range: [number, num
   if (!edge) return null;
   const y = TAUC_LABEL[transition].replace(" (a.u.)", "");
   const signed = (v: number) => (v < 0 ? `\u2212 ${figure(-v, 5)}` : `+ ${figure(v, 5)}`);
-  const percent = s.kind !== "absorption" && isPercent(s) ? ", after dividing the percentages by 100" : "";
+  const percent = s.kind === "absorption" ? "" : `${isPercent(s) ? ", after dividing the percentages by 100" : ""}${s.yUnit ? "" : `. The file doesn\u2019t say if its readings are percentages. They were taken for ${isPercent(s) ? "percentages, because many are over 2" : "shares from 0 to 1, because hardly any is over 2"}`}`;
   const start =
     s.kind === "absorption"
       ? "Absorbance stands in for \u03b1. The two are proportional, and the scale doesn't change where the line meets zero."

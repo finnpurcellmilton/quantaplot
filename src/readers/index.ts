@@ -21,7 +21,7 @@ import { isEmi, isSer, readEmi, readSer } from "./ser";
 import { isSvg, readDocx } from "./pieces";
 import { namedInText, tracesFrom } from "./named";
 import type { Collection } from "./sets";
-import { cellOf, offersIn } from "./table";
+import { offersIn } from "./table";
 import { isRunText, readRunText } from "./runtext";
 import { isNox, readNox } from "./autolab";
 import { isDts, readSizerText, readZmes } from "./sizer";
@@ -29,7 +29,7 @@ import { isSqlite } from "./sqlite";
 import { isQps, isSmp, readQps, readSmp, readSorptionText } from "./isotherm";
 import { cannotRead, isThermalText, plainThermal, readThermalText } from "./thermal";
 import { isLvm, readLvm } from "./lvm";
-import { decode, looksLikeText, readText } from "./text";
+import { decode, looksLikeText, readTables, widest } from "./text";
 import { isJcampNmr, readJcampNmr } from "./jcampnmr";
 import { isJeol, isNmrPart, isTopspinText, nmrFolders, readFolders, readJeol, readTopspinText, type Loose } from "./nmr";
 import { isTiff, readSidecar, readTiff } from "./tiff";
@@ -160,14 +160,22 @@ function few(c: Collection): Opened {
   return { traces: withScans(offers.map((o) => (some && !o.first ? { ...o.read(), hidden: true } : o.read()))) };
 }
 
+/** The spectra in a text. Where several tables hold very many, the user picks some. */
+function fromText(text: string, name: string): Spectrum[] | Collection {
+  const tables = readTables(text, name);
+  const all = tables.flat();
+  if (tables.length < 2 || all.length <= FEW) return all;
+  return { sets: [{ kind: "part", title: `${tables.length} tables in this file`, about: "", offers: tables.flatMap((list, i) => list.map((s) => ({ name: s.name, detail: `table ${i + 1}`, points: s.x.length, read: () => s }))) }] };
+}
+
 /** Cells copied from a spreadsheet, or any other text with columns of numbers. */
 export function readPasted(text: string): Opened {
   const rows = text.replace(/[\r\n]+$/, "").split(/\r\n|\n|\r/).map((l) => l.split("\t"));
-  const columns = Array.from({ length: Math.max(...rows.map((r) => r.length)) }, (_, c) => rows.map((r) => (r[c]?.trim() ? cellOf(r[c]) : undefined)));
+  const columns = Array.from({ length: widest(rows) }, (_, c) => rows.map((r) => r[c]?.trim() || undefined));
   const sets = columns.length > 1 ? offersIn([{ title: "Pasted", columns }], "Pasted") : [];
   if (sets.length) return few({ sets });
   try {
-    return opened(plainThermal(text, "Pasted") ?? readText(text, "Pasted"));
+    return opened(plainThermal(text, "Pasted") ?? fromText(text, "Pasted"));
   } catch (e) {
     const named = namedInText(text, "Pasted");
     if (named) return { traces: tracesFrom(named, "Pasted") };
@@ -191,7 +199,7 @@ async function readParts(bytes: Uint8Array, name: string, engine?: () => Promise
     const text = decode(bytes);
     if (!STRUCTURED.test(text.slice(0, 400))) {
       try {
-        return plainThermal(text, name) ?? readText(text, name);
+        return plainThermal(text, name) ?? fromText(text, name);
       } catch (e) {
         textProblem = e;
         const named = namedInText(text, baseName(name));

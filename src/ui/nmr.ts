@@ -332,7 +332,9 @@ export function nmrTools(p: Parts): NmrTools {
   function labels(plotted: { trace: Trace; points: Points }[]): FigureLabel[] {
     return plotted.flatMap(({ trace: t, points }, of): FigureLabel[] => {
       if (!hasNmr(t)) return [];
-      const by = Math.max(...points.y.map((v) => (Number.isFinite(v) ? v : -Infinity))) / Math.max(...t.y);
+      // one by one, because a spectrum can have too many readings to hand over at once
+      const highest = (y: ArrayLike<number>) => Array.prototype.reduce.call(y, (m, v) => ((v as number) > (m as number) ? v : m), -Infinity) as number;
+      const by = highest(points.y) / highest(t.y);
       const top = (from: number, to: number) => {
         let [best, at] = [-Infinity, (from + to) / 2];
         for (let i = 0; i < points.x.length; i++) if (points.x[i] >= from && points.x[i] <= to && points.y[i] > best) [best, at] = [points.y[i], points.x[i]];

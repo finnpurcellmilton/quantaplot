@@ -10,9 +10,15 @@ export const TAUC_KINDS: ReadonlySet<Kind> = new Set(["absorption", "transmittan
 
 export const canTauc = (s: Pick<Spectrum, "kind" | "xUnit">): boolean => TAUC_KINDS.has(s.kind) && isPhoton(s.xUnit);
 
-/** Is this stored as 0 to 100 and not 0 to 1? */
+/** So many readings over 2 can't be shares from 0 to 1. A few can, where a detector had next to no light. */
+const OVER = 0.05;
+
+/** Is this stored as 0 to 100 and not 0 to 1? The file may say so, and otherwise the readings do. */
 export function isPercent(s: Pick<Spectrum, "y" | "yUnit">): boolean {
-  return s.yUnit.includes("%") || s.y.some((v) => v > 2);
+  if (s.yUnit.includes("%")) return true;
+  let over = 0;
+  for (const v of s.y) if (v > 2) over++;
+  return over > OVER * s.y.length;
 }
 
 /**

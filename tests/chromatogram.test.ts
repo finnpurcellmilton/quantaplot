@@ -35,6 +35,18 @@ describe("finding the peaks of a run", () => {
     }
   });
 
+  test("the baseline of a gradient isn't taken for the end of a peak, nor for a neighbour", () => {
+    // it climbs by 20 mAU until 15 min, and falls back
+    const under = (t: number) => (t < 15 ? 20 * (t / 15) ** 1.6 : 20 * Math.exp(-(((t - 15) / 1.2) ** 2)));
+    const peaks = [[3.5, 1500], [6.2, 4000], [8.6, 400], [11.3, 6000], [13.6, 900]].map(([t, area]) => ({ t, area, sigma: 0.05, tail: 0.02 }));
+    const found = runPeaks(run(peaks, { to: 20, noise: 0.05, under }), SUIT);
+    for (const p of peaks) {
+      const q = found.find((f) => Math.abs(f.t - p.t) < 0.1)!;
+      expect(Math.abs(q.area / p.area - 1), `at ${p.t}`).toBeLessThan(0.05);
+      expect(q.to - q.from).toBeLessThan(1);
+    }
+  });
+
   test("a tail belongs to its peak", () => {
     const [p] = runPeaks(run([{ t: 4, area: 600, sigma: 0.04, tail: 0.08 }], { noise: 0.05 }), SUIT);
     expect(off(p.area, 600)).toBeLessThan(2.5);
@@ -177,6 +189,7 @@ describe("what the table of a run says", () => {
     expect(say(run([{ t: 3, area: 60000, sigma: 0.05 }], { cut: 1000 }))).toContain("cut off");
     expect(say(run([{ t: 3, area: 600, sigma: 0.05 }, { t: 3.2, area: 600, sigma: 0.05 }]), 1)).toContain("not fully separated");
     expect(say(run([{ t: 3, area: 600, sigma: 0.05 }, { t: 3.15, area: 600, sigma: 0.05 }]), 1)).toContain("A neighbour is in the way");
+    expect(say(run([{ t: 3, area: 60, sigma: 0.05 }], { under: (t) => 4 * t }))).toContain("The baseline drifts under this peak");
     expect(say(run([{ t: 3, area: 600, sigma: 0.05 }], { step: 1 / 20 }))).toMatch(/Only \d+ readings/);
     expect(say(run([{ t: 3, area: 600, sigma: 0.05 }]), 0, { integrated: [{ t: 3, area: 400 }] })).toContain("differs by more than 10%");
   });

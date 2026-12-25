@@ -219,6 +219,11 @@ function work(p: Points, r: Radiation): PeakFit {
     if (next.sum > 0.97 * best.sum) break;
     best = next;
   }
+  // the widths so far come from a rough search, and they set the limits and the steps of the fit, so once more with the fitted ones
+  if (best.peaks.length) {
+    const next = fitAll(p, sigma, best.peaks.map((q) => ({ at: nearest(p.x, q.at), width: q.width / step, sure: q.sure })), r, step);
+    if (next.peaks.length >= best.peaks.length) best = next;
+  }
   const top = Math.max(0, ...best.peaks.map((q) => q.area));
   return { ...best, peaks: best.peaks.map((q) => ({ ...q, share: q.area / top })) };
 }
@@ -308,8 +313,8 @@ function hills(x: Float64Array, first: number, span: number, order: number): Flo
 }
 
 function fitGroup(p: Points, sigma: Float64Array, g: { from: number; to: number; of: Seen[] }, r: Radiation, step: number, floor: number): (PeakFit & { sum: number }) | null {
-  // ten readings across the narrowest peak are enough
-  const by = Math.max(1, Math.floor(Math.min(...g.of.map((q) => q.width)) / 10));
+  // twenty readings across the narrowest peak are enough
+  const by = Math.max(1, Math.floor(Math.min(...g.of.map((q) => q.width)) / 20));
   const count = Math.floor((g.to - g.from + 1) / by);
   const x = new Float64Array(count);
   const y = new Float64Array(count);

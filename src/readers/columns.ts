@@ -183,6 +183,7 @@ function asOne(p: Pair): Spectrum {
   const seen = kindOf(p.yHead);
   // light that was scattered is no emission, though its counts look the same
   const kind = xUnit === "raman" && seen === "emission" ? "other" : seen;
+  if ((kind === "transmittance" || kind === "reflectance") && /%|\bpercent/i.test(`${p.yHead} ${p.yTitle ?? ""}`)) common.yUnit = "%";
   if (xUnit === "2theta" || xUnit === "q" || (xUnit === "other" && kind === "other" && isScan(x, y))) {
     // spacings can be given in nm as well
     const by = xUnit === "q" && /nm/i.test(p.xHead) ? 0.1 : 1;

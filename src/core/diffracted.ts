@@ -37,7 +37,7 @@ export interface SizeInput {
 
 export const sizeText = (q: XrdPeak, r: Radiation, o: SizeInput): string => {
   const s = scherrer(q, r.first, o.instrument, o.K);
-  return s.limit ? `over ${sig(s.size, 1)}` : sig(s.size, s.size < 10 ? 2 : 2);
+  return s.limit ? `over ${sig(s.size, 1)}` : sig(s.size, 2);
 };
 
 const instrumentCaution = "The width that the diffractometer gives by itself was left at 0.1\u00b0, which is typical and not measured. For crystals this large it matters. Measure a standard with large crystals, such as LaB_{6}, and type the width of its lines.";
@@ -48,6 +48,7 @@ export function xrdPeakReport(name: string, q: XrdPeak, all: XrdPeak[], r: Radia
   const cautions: string[] = [];
   if (s.limit) cautions.push(`This peak is hardly wider than the diffractometer makes it, so the size is only a lower limit.`);
   else if (!o.known && s.size > 15) cautions.push(instrumentCaution);
+  if (!Number.isFinite(q.widthError)) cautions.push("The width of this peak ended at the edge of what the fit allows, so it has no error, and the size is only a rough guess. Record it for longer, so that it has more counts.");
   const beside = all.filter((p) => p !== q && Math.abs(p.at - q.at) < 0.8 * (p.width + q.width));
   if (beside.length) cautions.push(`This peak runs into ${beside.length === 1 ? `the one at ${degrees(beside[0].at, 1)}` : `those at ${list(beside.map((p) => degrees(p.at, 1)))}`}, which makes its width and size less certain. If the crystal has two lines here that weren\u2019t told apart, the size comes out too small.`);
   if (r.guessed) cautions.push("The file doesn\u2019t say which X-rays were used, so copper was assumed. Set them in the list of traces.");
@@ -63,7 +64,7 @@ export function xrdPeakReport(name: string, q: XrdPeak, all: XrdPeak[], r: Radia
       `Bragg\u2019s law gives the distance between the planes: d = \u03bb/(2 sin \u03b8) = ${r.first.toFixed(4)}/(2 \u00d7 sin ${degrees(theta, 3)}) = ${sig(q.d, 4)} \u00c5.`,
       `The diffractometer alone would make the peak b = ${o.instrument}\u00b0 wide. What small crystals add is \u03b2 = B \u2212 b^{2}/B = ${q.width.toFixed(3)} \u2212 ${o.instrument}^{2}/${q.width.toFixed(3)} = ${s.own.toFixed(3)}\u00b0 = ${sig((s.own * Math.PI) / 180, 3)} rad.`,
       `Scherrer\u2019s equation gives the size: L = K\u03bb/(\u03b2 cos \u03b8) = ${o.K} \u00d7 ${(r.first / 10).toFixed(5)}/(${sig((s.own * Math.PI) / 180, 3)} \u00d7 cos ${degrees(theta, 2)}) = ${sig(s.size, 3)} nm.`,
-      `K depends on the shape of the crystals and on what is called their size. 0.9 is the usual choice. With K = 1.07 the result is the diameter of spheres, here ${sig((s.size * 1.07) / o.K, 3)} nm.`,
+      `K depends on the shape of the crystals and on what is called their size. 0.9 is the usual choice. With K = 1.07 the result is the diameter of spheres, here ${sig((s.size * 1.07) / o.K, 3)} nm. The \u00b1 only says how well the peak could be fitted. The choice of K, the width of the diffractometer and strain can change the size by more than that.`,
       "The size is an average that leans towards the largest crystals. A particle that is made of several crystals counts as several, and strain or faults widen peaks as well, which makes crystals seem smaller than they are.",
     ],
     cautions,

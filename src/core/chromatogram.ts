@@ -178,23 +178,52 @@ function prepare(p: Points): Ready | null {
 /** A peak ends where the trace falls by less than this share of its height over the width of the peak. */
 const LEVEL = 0.001;
 
-/** Where a peak ends on one side: where the trace is level, or the lowest point before the next peak. */
-function foot(r: Ready, top: Ready["tops"][number], way: 1 | -1, stop: number): number {
+/** On a baseline that drifts, a trace is never level. So far from its top, in widths, and so low, as a share of its height, a peak can end there as well. */
+const FAR = 2;
+const LOW = 0.05;
+/** The trace has to fall there no faster than it goes on to do further out, but for this share. The front of a peak is steeper, and only ends where the drift is plain. */
+const DRIFT = { back: 0.4, front: 0.5 };
+/** Over so many widths further out. */
+const ONWARD = 3;
+/** A tail comes back to the level from before its peak, and drift doesn't. This share of the height is as good as that level. */
+const BACK = 0.01;
+
+/**
+ * Where a peak ends on one side: where the trace is level, where it only drifts on, or at the lowest point before the next
+ * peak. “Across” is the level of the trace on the other side of the peak.
+ */
+function foot(r: Ready, top: Ready["tops"][number], way: 1 | -1, stop: number, across = Infinity): number {
   const { s, p } = r;
   const { i, prominence, wide } = top;
   const tolerance = Math.max(0.5 * r.swing, 3 * r.left, LEVEL * prominence);
+  /** The place one width further on, and the lowest point on the way there. */
+  const onward = (from: number): { to: number; low: number } => {
+    let to = from;
+    while (to !== stop && Math.abs(p.x[to] - p.x[from]) < wide) to += way;
+    let low = Infinity;
+    for (let q = from; q !== to + way; q += way) low = Math.min(low, s[q]);
+    return { to, low };
+  };
+  /** How far the trace falls over each width from here on. */
+  const drift = (from: number, low: number): number => {
+    let [at, had, falls] = [from, low, 0];
+    for (let k = 0; k < ONWARD && at !== stop; k++) {
+      const next = onward(at);
+      if (Math.abs(p.x[next.to] - p.x[at]) < 0.9 * wide) break;
+      falls++;
+      [at, had] = [next.to, Math.min(had, next.low)];
+    }
+    return falls ? (low - had) / falls : 0;
+  };
   let j = i;
   // past the steep part first, so that a flat top doesn't count
   while (j !== stop && s[j] > s[i] - prominence / 2) j += way;
-  let far = j;
-  let low = Infinity;
-  while (j !== stop) {
-    // the lowest point within one width further on
-    while (far !== stop && Math.abs(p.x[far] - p.x[j]) < wide) far += way;
-    low = Infinity;
-    for (let q = j; q !== far + way; q += way) low = Math.min(low, s[q]);
-    if (s[j] - low < tolerance) return j;
-    j += way;
+  for (; j !== stop; j += way) {
+    const { to, low } = onward(j);
+    const fall = s[j] - low;
+    if (fall < tolerance) return j;
+    if (Math.abs(p.x[j] - p.x[i]) < FAR * wide || fall > LOW * prominence || s[j] > across + Math.max(tolerance, BACK * prominence)) continue;
+    if (fall - drift(to, low) < Math.max(tolerance, (way > 0 ? DRIFT.back : DRIFT.front) * fall)) return j;
   }
   return j;
 }
@@ -219,6 +248,9 @@ interface Limits {
 const TAIL = 2.5;
 /** And only a peak this many times lower counts as standing on it. A larger one that overlaps would lose too much to a line of its own. */
 const RIDER = 10;
+
+/** Peaks that come out one after the other have similar widths. Beside one that stands clear, a top so many times wider is a bend of the baseline. */
+const UNLIKE = 2.5;
 
 /** Where a line from the start of a small peak touches the tail behind it. */
 function touching(r: Ready, a: number, top: number, end: number): number {
@@ -252,8 +284,17 @@ function limits(r: Ready, parting: Parting): (Limits & { i: number })[] {
 function limitsOf(r: Ready, tops: Ready["tops"], parting: Parting): (Limits & { i: number })[] {
   const { s, p } = r;
   const n = s.length;
+  /** Is one of these two the bend of a baseline that drifts, and no peak like the other? */
+  const unlike = (q: number, line: (i: number) => number): boolean => {
+    const [slim, broad] = tops[q].wide < tops[q + 1].wide ? [tops[q], tops[q + 1]] : [tops[q + 1], tops[q]];
+    return broad.wide > UNLIKE * slim.wide && slim.prominence > 0.5 * (s[slim.i] - line(slim.i));
+  };
   const valley = tops.slice(1).map((t, k) => lowest(s, tops[k].i, t.i));
-  const feet = tops.map((t, k) => [foot(r, t, -1, k ? valley[k - 1] : 0), foot(r, t, 1, k < tops.length - 1 ? valley[k] : n - 1)]);
+  const ends = (k: number, across: [number?, number?] = []) => [foot(r, tops[k], -1, k ? valley[k - 1] : 0, across[1]), foot(r, tops[k], 1, k < tops.length - 1 ? valley[k] : n - 1, across[0])];
+  const feet = tops.map((_, k) => {
+    const [a, b] = ends(k);
+    return ends(k, [s[a], s[b]]);
+  });
   const out: (Limits & { i: number })[] = [];
   for (let k = 0; k < tops.length; ) {
     let m = k;
@@ -267,16 +308,17 @@ function limitsOf(r: Ready, tops: Ready["tops"], parting: Parting): (Limits & { 
         const over = s[valley[q]] - line(valley[q]);
         if ((parting === "valley" || over < near(q)) && over < by) [worst, by] = [q, over];
       }
+      for (let q = from; q < to && worst < 0; q++) if (unlike(q, line)) worst = q;
       if (worst >= 0) {
         split(from, worst, a, valley[worst]);
         return split(worst + 1, to, valley[worst], b);
       }
-      const ends = (q: number): [number, number] => [q === from ? a : valley[q - 1], q === to ? b : valley[q]];
+      const around = (q: number): [number, number] => [q === from ? a : valley[q - 1], q === to ? b : valley[q]];
       const riders = new Map<number, number>();
       if (parting === "suit") for (const [q, on] of ridersIn(from, to, line)) riders.set(q, on);
       const own = new Map<number, Limits & { i: number }>();
       for (let q = from; q <= to; q++) {
-        const [u, v] = ends(q);
+        const [u, v] = around(q);
         const joined: [boolean, boolean] = [q > from, q < to];
         if (riders.has(q)) {
           const after = riders.get(q)! < q;
@@ -286,7 +328,7 @@ function limitsOf(r: Ready, tops: Ready["tops"], parting: Parting): (Limits & { 
       }
       for (const [q, on] of riders) {
         const parent = own.get(on)!;
-        parent.b = Math.max(parent.b, ends(q)[1]);
+        parent.b = Math.max(parent.b, around(q)[1]);
         parent.base[1] = line(parent.b);
         (parent.riders ??= []).push(own.get(q)!);
       }

@@ -1,6 +1,6 @@
 import { conventionOf } from "../core/voltammetry";
 import { ELECTRODES, FERROCENE, GIVEN, isElectric, NERNST } from "../core/currents";
-import { canRefer, canResist, setPrep, type Against, type Prep } from "../core/prepare";
+import { canRefer, canResist, ohmsOf, setPrep, type Against, type Prep } from "../core/prepare";
 import type { Trace } from "../core/trace";
 import { choice, el } from "./dom";
 
@@ -70,11 +70,14 @@ export function chargeForm() {
 
     if (now.some((t) => canResist(t))) {
       const differs = common((t) => t.prep?.resistance) === undefined && now.some((t) => t.prep?.resistance);
-      out.push(box("Resistance to take out (\u03a9)", "Resistance between the working and the reference electrode, in ohms", common((t) => t.prep?.resistance), (v) => {
+      const units = [...new Set(now.filter(canResist).map(ohmsOf))];
+      const perArea = units.some((u) => u.includes("cm"));
+      out.push(box(`Resistance to take out (${units.join(" or ").replace("^{2}", "\u00b2")})`, `Resistance between the working and the reference electrode, in ohms${perArea ? units.length > 1 ? ", or in ohms times square centimetres for a current density" : " times square centimetres" : ""}`, common((t) => t.prep?.resistance), (v) => {
         // E \u2212 IR needs a current that is positive for oxidation
         const down = new Set(now.filter((t) => !t.prep?.flip && conventionOf(waysIn(all(), t)) < 0));
         set((t) => (canResist(t) ? { resistance: v, ...(v && down.has(t) && { flip: true as const }) } : {}));
       }, differs ? "differs" : "0", "resistance"));
+      if (perArea) out.push(el("p", { className: "small" }, "For a current density, type the resistance in \u03a9 times the area of the electrode in cm\u00b2: 20 \u03a9 at an electrode of 0.07 cm\u00b2 is 1.4 \u03a9 cm\u00b2."));
     }
 
     if (now.some(canRefer)) {

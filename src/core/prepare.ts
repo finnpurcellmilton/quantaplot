@@ -79,7 +79,7 @@ export interface Prep {
   /** The mean of this stretch, in the unit of the trace, is taken to be zero. */
   level?: [number, number];
   times?: number;
-  /** For voltammograms: the resistance in \u03a9 between the working and the reference electrode, which is still in the potentials. */
+  /** For voltammograms: the resistance between the working and the reference electrode, which is still in the potentials. In \u03a9, or in \u03a9 cm\u00b2 for a current density. */
   resistance?: number;
   against?: Against;
   /** The current is turned over, so that oxidation points up, or the heat flow, so that heat that is set free counts as positive. */
@@ -145,6 +145,8 @@ export const canSmooth = (t: Of & Pick<Preparable, "x">): boolean => canShift(t)
 export const canCharge = (t: Of): boolean => t.kind === "cv" || t.kind === "iv";
 /** Only a potential is against an electrode, and a current without a unit says nothing about volts. */
 export const canRefer = (t: Of): boolean => t.kind === "cv";
+/** Volts from a current density take a resistance times an area. */
+export const ohmsOf = (t: { yUnit?: string }): string => (t.yUnit === "A/cm2" ? "\u03a9 cm^{2}" : "\u03a9");
 export const canResist = (t: Of & Pick<Preparable, "yUnit">): boolean => t.kind === "cv" && t.yUnit !== "";
 /** Heat flows can point the wrong way, and are divided by the mass of the sample. */
 export const canTurn = (t: Of): boolean => canCharge(t) || t.kind === "dsc";
@@ -301,7 +303,7 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
       const moved = x.map((v, i) => v - y[i] * p.resistance!);
       const [first, last] = [Math.min(...ends(moved)), Math.max(...ends(moved))];
       const back = moved.reduce((n, v, i) => n + (i > 0 && v < moved[i - 1] - 0.002 * (last - first) ? 1 : 0), 0);
-      if (back > FOLDED * x.length) notes.push(`With ${figureOf(p.resistance)} \u03a9 the potential runs back on itself in places, so this is more than the resistance can be.`);
+      if (back > FOLDED * x.length) notes.push(`With ${figureOf(p.resistance)} ${ohmsOf(t)} the potential runs back on itself in places, so this is more than the resistance can be.`);
       ({ x, y } = tidy(moved, y));
     }
     if (p.against?.shift && canRefer(of)) x = x.map((v) => v + p.against!.shift);
@@ -428,7 +430,7 @@ const figureOf = (v: number) => String(Number(v.toPrecision(4)));
 const between = ([a, b]: [number, number], u: XUnit) => `${Number(a.toPrecision(5))} to ${Number(b.toPrecision(5))}${NAMED[u] ?? ""}`;
 
 /** The steps in a few words each, for the list of traces. */
-export function inShort(t: Pick<Preparable, "kind" | "xUnit" | "prep" | "averaged">): string {
+export function inShort(t: Pick<Preparable, "kind" | "xUnit" | "prep" | "averaged"> & { yUnit?: string }): string {
   const p = t.prep ?? {};
   return [
     t.averaged && `mean of ${t.averaged.length}`,
@@ -437,9 +439,9 @@ export function inShort(t: Pick<Preparable, "kind" | "xUnit" | "prep" | "average
     p.inner && canCorrect(t) && "corrected for the inner filter effect",
     p.blank && `blank ${p.blank.name} ${isLight(t) ? "divided out" : "subtracted"}`,
     p.flip && canTurn(t) && `${t.kind === "dsc" ? "heat flow" : "current"} turned over`,
-    p.resistance && canRefer(t) && `corrected for ${figureOf(p.resistance)} \u03a9`,
+    p.resistance && canRefer(t) && `corrected for ${figureOf(p.resistance)} ${ohmsOf(t)}`,
     p.against && canRefer(t) && `against ${p.against.to}`,
-    p.area && canCharge(t) && `divided by ${figureOf(p.area)} cm^{2}`,
+    p.area && canCharge(t) && t.yUnit !== "A/cm2" && `divided by ${figureOf(p.area)} cm^{2}`,
     p.mass && (t.kind === "dsc" ? `divided by ${figureOf(p.mass)} mg` : t.kind === "tga" && `${figureOf(p.mass)} mg of sample`),
     p.whole !== undefined && canWhole(t) && `100% at ${figureOf(p.whole)}${NAMED[t.xUnit] ?? ""}`,
     p.under && (p.under.way === "smooth" ? canShift(t) && "smooth baseline subtracted" : canScatter(t) && "scattering subtracted"),
@@ -451,7 +453,7 @@ export function inShort(t: Pick<Preparable, "kind" | "xUnit" | "prep" | "average
 }
 
 /** Sentences for the methods text. Steps that were taken for only some of the traces say which. */
-export function preparation(traces: (Pick<Spectrum, "name" | "kind" | "xUnit" | "loop"> & Pick<Preparable, "prep" | "averaged">)[]): Sentence[] {
+export function preparation(traces: (Pick<Spectrum, "name" | "kind" | "xUnit" | "loop"> & { yUnit?: string } & Pick<Preparable, "prep" | "averaged">)[]): Sentence[] {
   const able = traces.filter(canPrepare);
   // the ways of a voltammogram were all treated alike, and are one curve to a reader
   const curves = new Map(able.filter(canCharge).map((t) => [t.loop ?? t.name, { ...t, name: t.loop === undefined ? t.name : curveName(t.name) }]));
@@ -460,11 +462,11 @@ export function preparation(traces: (Pick<Spectrum, "name" | "kind" | "xUnit" | 
   if (nouns.length > 1) return [...steps([...curves.values()], true), ...nouns.flatMap((n) => preparation(all.filter((t) => noun(t) === n)))];
   const means = all.filter((t) => t.averaged);
   const single: Shown[] = all.filter((t) => !t.averaged);
-  for (const t of means) for (const m of t.averaged!) if (!single.some((s) => s.name === m.name)) single.push({ ...m, kind: t.kind, xUnit: t.xUnit });
+  for (const t of means) for (const m of t.averaged!) if (!single.some((s) => s.name === m.name)) single.push({ ...m, kind: t.kind, xUnit: t.xUnit, yUnit: t.yUnit });
   return [...steps([...curves.values()], true), ...steps(single, !means.some((t) => t.prep)), ...means.map((t) => ({ text: `${t.name} is the mean of the ${plural(noun(t))} of ${list(t.averaged!.map((m) => m.name))}.` })), ...steps(means, false)];
 }
 
-type Shown = Pick<Spectrum, "name" | "kind" | "xUnit"> & { prep?: Member["prep"] };
+type Shown = Pick<Spectrum, "name" | "kind" | "xUnit"> & { yUnit?: string } & { prep?: Member["prep"] };
 
 /** `alone` when no other traces are around, so that a step taken for all of these was taken for all there are. */
 function steps(all: Shown[], alone: boolean): Sentence[] {
@@ -496,7 +498,7 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
   for (const { name, kind, prep: p } of all) if (p?.flip && kind === "dsc") add("turn", name, (of) => `The heat flow was turned over in ${lower(of)}, because the file gives heat that is set free as negative.`);
   for (const { name, kind, prep: p } of all) if (p?.mass && kind === "dsc") add(`mass ${p.mass}`, name, (of) => `The heat flow in ${lower(of)} was divided by the mass of the sample, ${figureOf(p.mass!)} mg.`);
   for (const { name, kind, xUnit, prep: p } of all) if (p?.whole !== undefined && canWhole({ kind, xUnit })) add(`whole ${p.whole}`, name, (of) => `The mass in ${lower(of)} is given in % of that at ${figureOf(p.whole!)}${NAMED[xUnit]}.`);
-  for (const { name, kind, xUnit, prep: p } of all) if (p?.resistance && canRefer({ kind, xUnit })) add(`resistance ${p.resistance}`, name, (of) => `Potentials in ${lower(of)} were corrected as E \u2212 IR for a resistance R of ${figureOf(p.resistance!)} \u03a9 between the working and the reference electrode [measured by impedance spectroscopy or current interruption].`);
+  for (const { name, kind, xUnit, yUnit, prep: p } of all) if (p?.resistance && canRefer({ kind, xUnit })) add(`resistance ${p.resistance} ${ohmsOf({ yUnit })}`, name, (of) => `Potentials in ${lower(of)} were corrected as E \u2212 IR for a resistance R of ${figureOf(p.resistance!)} ${ohmsOf({ yUnit })} between the working and the reference electrode [measured by impedance spectroscopy or current interruption].`);
   for (const { name, kind, xUnit, prep: p } of all) {
     const a = p?.against;
     if (!a || !canRefer({ kind, xUnit })) continue;
@@ -508,7 +510,7 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
       : a.shift === 0 ? `Potentials in ${lower(of)} are given against ${a.to}.`
       : `Potentials in ${lower(of)} were converted from ${from} to ${a.to} by ${a.shift > 0 ? "adding" : "subtracting"} ${by}.`);
   }
-  for (const { name, kind, xUnit, prep: p } of all) if (p?.area && canCharge({ kind, xUnit })) add(`area ${p.area}`, name, (of) => `The current in ${lower(of)} was divided by the area of the ${kind === "iv" ? "device" : "electrode"}, ${figureOf(p.area!)} cm^{2}.`);
+  for (const { name, kind, xUnit, yUnit, prep: p } of all) if (p?.area && yUnit !== "A/cm2" && canCharge({ kind, xUnit })) add(`area ${p.area}`, name, (of) => `The current in ${lower(of)} was divided by the area of the ${kind === "iv" ? "device" : "electrode"}, ${figureOf(p.area!)} cm^{2}.`);
   for (const { name, kind, xUnit, prep: p } of all) {
     const u = p?.under;
     if (u?.way === "smooth" && canShift({ kind })) add(`smooth baseline ${u.width} ${p!.keep} ${xUnit}`, name, (of) => `A smooth baseline, stiff enough to pass under bands up to ${figureOf(u.width)}${NAMED[xUnit] ?? ""} wide, was fitted ${p!.keep ? `to the part from ${between(p!.keep, xUnit)} ` : ""}by penalised least squares through the readings that clipping of the bands left untouched, and subtracted from ${lower(of)}.`, [CITE.ryan, CITE.eilers]);

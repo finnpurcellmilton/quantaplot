@@ -2,7 +2,7 @@ import type { Parting } from "../core/chromatogram";
 import type { FigureLabel, Under } from "../core/figure";
 import { list } from "../core/labels";
 import { valueAt } from "../core/process";
-import { across, areaUnit, atLeast, integrated, peakNear, reach, runReport, runRows, type RunOptions, type RunRow } from "../core/runs";
+import { across, areaUnit, atLeast, drifting, integrated, peakNear, reach, runReport, runRows, type RunOptions, type RunRow } from "../core/runs";
 import type { Trace } from "../core/trace";
 import { figure } from "../core/working";
 import { choice, copyable, el, rich, table } from "./dom";
@@ -171,7 +171,7 @@ export function runsTool(p: Parts): RunsTool {
       };
       const cells = [
         `${r.t.toFixed(3)}${r.hand ? " (by hand)" : ""}`,
-        atLeast(r, r.area),
+        `${drifting(r) ? "~ " : ""}${atLeast(r, r.area)}`,
         r.share?.toFixed(2) ?? dash,
         atLeast(r, r.height),
         r.half?.toFixed(3) ?? dash,
@@ -188,9 +188,12 @@ export function runsTool(p: Parts): RunsTool {
     const top = table(head, body, "runs");
     const under = el("div", { id: "runs-more" });
     answer.append(top);
+    const loose = rows.filter((r) => !r.out && drifting(r)).length;
+    const drift = loose ? el("p", { className: "small", id: "runs-drift" }, `~ The baseline drifts under ${loose === 1 ? "one peak" : `${loose} peaks`}, so ${loose === 1 ? "its area depends" : "their areas depend"} on where the line ends. Select a peak to read more.`) : null;
     /** The working and the other runs, which depend on the names. */
     function below(): void {
       while (top.nextSibling) top.nextSibling.remove();
+      if (drift) answer.append(drift);
       const now = rowsOf(t);
       const report = () => {
         const all = rowsOf(t);

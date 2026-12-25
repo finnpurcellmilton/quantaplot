@@ -3,6 +3,7 @@ import { isWavelength } from "../core/scan";
 import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
 import { electrodePairs } from "./electrode";
+import { holesIn, holesNote, isMissing, isNumeral, marksIn, numberFrom, unsureNote } from "./numbers";
 import { isResult, namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
 import { readText } from "./text";
@@ -15,6 +16,8 @@ export interface Grid {
   title: string;
   /** Cells by column, then by row. */
   columns: (number | string | undefined)[][];
+  /** A number stored as text that could have been meant another way. */
+  unsure?: string;
 }
 
 const NUMBER = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i;
@@ -46,7 +49,26 @@ interface Table {
   x: number;
 }
 
-/** Every stretch of numbers in a column. Up to two empty cells don't end it. */
+/** Where numbers are stored as text, such as "1,234", they are read as the column shows that they are meant. */
+export function inNumbers(grid: Grid): Grid {
+  const texts = grid.columns.map((c) => c.some((v) => typeof v === "string" && isNumeral(v)));
+  if (!texts.includes(true)) return grid;
+  const { decimal, unsure } = marksIn(grid.columns.map((c) => Array.from(c, (v) => (v === undefined ? "" : String(v)))), "\t");
+  const columns = grid.columns.map((cells, c) => (texts[c] ? Array.from(cells, (v) => {
+    const n = typeof v === "string" ? numberFrom(v, decimal[c]) : NaN;
+    return Number.isFinite(n) ? n : v;
+  }) : cells));
+  return { ...grid, columns, ...(unsure && { unsure }) };
+}
+
+/** Does this cell hold words where a reading should be? Its row begins with a number then, as all others do. */
+function isGap(grid: Grid, column: number, row: number): boolean {
+  if (isMissing(String(grid.columns[column][row]))) return true;
+  const first = grid.columns.findIndex((c) => c[row] !== undefined && c[row] !== "");
+  return first !== column && isNumber(grid.columns[first][row]);
+}
+
+/** Every stretch of numbers in a column. Up to two empty cells don't end it, and neither do words for missing readings. */
 function runsOf(grid: Grid, column: number, fewest: number, back: boolean): Run[] {
   const cells = grid.columns[column];
   const out: Run[] = [];
@@ -56,7 +78,7 @@ function runsOf(grid: Grid, column: number, fewest: number, back: boolean): Run[
     for (let gap = 0, r = to; r < cells.length && gap < 3; r++) {
       if (isNumber(cells[r])) [to, gap] = [r + 1, 0];
       else if (cells[r] === undefined || cells[r] === "") gap++;
-      else break;
+      else if (!isGap(grid, column, r)) break;
     }
     if (to - from >= fewest) {
       const values = cells.slice(from, to);
@@ -165,7 +187,8 @@ export function barsIn(grid: Grid, source: string): OfferSet[] {
 }
 
 /** The traces in these sheets. Short tables are only offered where there is nothing else, as most of them are summaries. */
-export function offersIn(all: Grid[], source: string): OfferSet[] {
+export function offersIn(sheets: Grid[], source: string): OfferSet[] {
+  const all = sheets.map(inNumbers);
   const sizer = sizerSets(all, source);
   const none = { sets: [], taken: [] };
   const gas = sizer.sets.length ? none : isothermSets(all, source);
@@ -219,8 +242,9 @@ function offersOf(grid: Grid, source: string, fewest: number, back = false): Off
         name,
         detail: `${grid.title} ${letters(c)}`,
         points,
-        read: () =>
-          spectrumOf({
+        read: () => {
+          const says = (i: number) => String(grid.columns[c][t.from + i] ?? "");
+          const s = spectrumOf({
             x: xs,
             y: ys,
             xHead: xHead.find((s) => unitOf(s) !== null) ?? "",
@@ -230,7 +254,10 @@ function offersOf(grid: Grid, source: string, fewest: number, back = false): Off
             name,
             source,
             rate: measured?.[0].rate,
-          }),
+          });
+          const notes = [...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(grid.unsure ? [unsureNote(grid.unsure)] : [])];
+          return notes.length ? { ...s, warnings: [...s.warnings, ...notes] } : s;
+        },
       });
     }
   }

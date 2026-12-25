@@ -1,0 +1,262 @@
+/** Opening files: finding out what they hold, and putting it on the page. */
+
+import { measures, unitNow } from "../core/labels";
+import { withScans } from "../core/scan";
+import { unpackPicture, unpackSpectrum } from "../core/pack";
+import { calculated, RADIATION } from "../core/powder";
+import type { Crystal } from "../core/lattice";
+import { sweepsApart } from "../core/sweeps";
+import type { Spectrum } from "../core/types";
+import { family, groupOf, isNmr } from "../core/units";
+import { readWork, type Work } from "../core/work";
+import { type About, type Opened, openFile, openFolders, readPasted } from "../readers";
+import { readBy, wayFor } from "../readers/byhand";
+import { folderOf, runFiles, toldApart } from "../readers/chromatography";
+import { nmrFolders } from "../readers/nmr";
+import { type Choice, chosenAgain } from "../readers/sets";
+import { piecesInPng } from "../core/pieces";
+import { addCrystals } from "./book";
+import { chooseTraces } from "./choose";
+import { keptWays } from "./reading";
+import { isRaster, readRaster } from "./raster";
+import type { Trace } from "../core/trace";
+import { setGroup } from "./figure";
+import { asKind, kindsFor, update } from "./list";
+import { $, IMAGE, inGroup, input, now, several, shown } from "./now";
+import { messages, offer, pageNow, problem, turn } from "./pages";
+import { files, leavesFrom, PASTED, type Source, sourceOf, unread } from "./reread";
+import { restoreWork, snapshot } from "./restoring";
+import { anything, chooseScale, toSides } from "./scale";
+import { chemistry, measure, micrographs, structures } from "./tools";
+
+/** What was chosen from files that hold many traces, by the names of the files. */
+export const choices = new Map<string, Choice>();
+
+/** Is this trace like another one, or can it be, where the file only made the program guess? */
+export function sameKind(t: Trace, like: Trace): boolean {
+  // a table without headings can only be the same thing if it covers about the same range
+  const [a, b] = [t, like].map(({ x }) => [Math.min(x[0], x[x.length - 1]), Math.max(x[0], x[x.length - 1])]);
+  const both = Math.min(a[1], b[1]) - Math.max(a[0], b[0]);
+  if (t.kind !== like.kind && t.kind === "other" && both > 0.5 * Math.max(a[1] - a[0], b[1] - b[0]) && kindsFor(t).some(([k]) => k === like.kind)) asKind(t, like.kind);
+  if (t.kind === like.kind && t.xUnitGuessed && t.xUnit !== like.xUnit && family(t.xUnit) === family(like.xUnit)) t.xUnit = like.xUnit;
+  return t.kind === like.kind && family(t.xUnit) === family(like.xUnit);
+}
+
+/** Files that hold a molecule and not a spectrum. */
+const MOLECULE = /\.(mol|sdf|mdl|smi)$/i;
+const DRAWN = /\.(mol|sdf|mdl|smi|cdx|cdxml)$/i;
+/** Structures go on the figure, if there is one, and otherwise on the page of equations and structures. */
+const toChemistry = () => pageNow() === "chemistry" || !now.traces.length;
+export function add(found: Spectrum[]): void {
+  now.whole = false;
+  const first = !inGroup().length;
+  // two curves of one name in what was opened are still two
+  const spectra = found.flatMap((s, i) => sweepsApart(s).map((q) => (q.loop === undefined ? q : { ...q, loop: `${q.loop} ${now.nextId + (s.sweeps ? i : 0)}` })));
+  const names = new Map([...new Set(spectra.flatMap((s) => s.scan ?? []))].map((n) => [n, freeName(n)]));
+  const from = now.traces.length;
+  /** Kinds that have the axis on the right to themselves. What is opened now joins them. */
+  const there = new Set(now.traces.filter((t) => now.onRight.has(t.id)).map((t) => measures(t.kind, unitNow(t))));
+  for (const t of now.traces) if (!now.onRight.has(t.id) && t.visible) there.delete(measures(t.kind, unitNow(t)));
+  for (const s of spectra) if (s.xUnit !== "name" && there.has(measures(s.kind, s.yUnit))) now.onRight.add(now.nextId + spectra.indexOf(s));
+  // maps on top of one another are hard to read, so the first of the new ones is shown alone
+  for (const s of now.following ? [] : spectra) {
+    if (!s.plane && !s.dosy) continue;
+    const g = groupOf(s);
+    if (now.mapped.has(g)) s.hidden = true;
+    else for (const t of now.traces) if (groupOf(t) === g) t.visible = false;
+    now.mapped.add(g);
+  }
+  for (const s of spectra) now.traces.push({ ...s, ...(s.scan !== undefined && { scan: names.get(s.scan) }), id: now.nextId++, visible: !s.hidden && !now.following });
+  // what goes into a table leaves the figure as it is
+  if (now.following) return;
+  if (first || spectra.every((s) => groupOf(s) !== now.group)) setGroup(groupOf(spectra[0]));
+  toSides(now.traces.slice(from));
+  chooseScale();
+  spread(now.traces.slice(from));
+}
+
+/** Draws traces that were just put on the plot so that they can be told apart. */
+export function spread(fresh: Trace[]): void {
+  // NMR spectra on top of one another can't be read
+  if (isNmr(now.group) && shown().length > 1 && fresh.some((t) => groupOf(t) === now.group)) input("stack").checked = true;
+  // nobody wants to see a hundred lines on top of one another
+  const scan = fresh.find((t) => t.scan !== undefined && t.visible && groupOf(t) === now.group);
+  if (scan) measure.showMap(undefined, scan);
+}
+
+/** A name that no other scan has. */
+export function freeName(name: string, own: Trace[] = []): string {
+  const used = new Set(now.traces.filter((t) => !own.includes(t)).map((t) => t.scan));
+  let free = name;
+  for (let n = 2; used.has(free); n++) free = `${name} (${n})`;
+  return free;
+}
+
+const bareName = (file: string) => file.replace(/\.[^.]+$/, "");
+/** Files with the settings of a picture that is in another file. */
+let asides: { file: string; about: About }[] = [];
+/** The first picture that came from the files being opened. Saved work says itself which ones it shows. */
+let newest: number | undefined;
+
+/** `taken` hears of the traces of each file, before they are drawn. */
+export async function open(given: Iterable<File>, taken?: (fresh: Trace[], name: string) => void): Promise<void> {
+  // the files of an NMR experiment are only of use together
+  const all = [...given].map((file) => ({ path: file.webkitRelativePath || file.name, file, read: async () => new Uint8Array(await file.arrayBuffer()) }));
+  const { folders } = nmrFolders(all);
+  const inFolders = new Set(folders.flatMap((f) => f.files.map((q) => q.path)));
+  // what else lies in such a folder are notes and pictures of the same spectra
+  const others = all.filter((f) => !inFolders.has(f.path) && !(folders.length && f.path.includes("/") && !/\.(jdf|jdx|dx)$/i.test(f.path)));
+  const { wanted, empty } = runFiles(others.map((f) => f.path));
+  // structures last, so that they find the figure that was opened with them
+  const list = others.filter((f) => wanted.has(f.path)).sort((a, b) => Number(DRAWN.test(a.file.name)) - Number(DRAWN.test(b.file.name)));
+  /** Where each chromatogram came from. */
+  const runs = new Map<Trace, string | undefined>();
+  const had = micrographs.count();
+  const busyPanel = several() && now.group === IMAGE && had > 0 ? micrographs.current() : undefined;
+  asides = [];
+  newest = undefined;
+  now.mapped = new Set();
+  $("problems").replaceChildren();
+  chemistry.problems.replaceChildren();
+  now.lost = [];
+  const busy = document.createElement("p");
+  busy.className = "small";
+  messages().append(busy);
+  if (folders.length) {
+    busy.textContent = folders.length > 1 ? `Reading ${folders.length} NMR experiments\u2026` : "Reading\u2026";
+    const from = folders.length > 1 ? "these folders" : folders[0].path.split("/").slice(-2).join("/") || "The NMR files";
+    try {
+      const o = await openFolders(folders);
+      await take(o, from);
+      for (const w of ("left" in o && o.left) || []) problem(w);
+    } catch (e) {
+      problem(`${from.charAt(0).toUpperCase()}${from.slice(1)}: ${(e as Error).message}`);
+    }
+    update();
+  }
+  for (const name of empty) problem(`${name}: there is no chromatogram in this folder that can be read here (.ch, .uv, .ms or .cdf). Export it from the program of the instrument as AIA (.cdf) or as text.`);
+  let drawn = performance.now();
+  for (const [i, { file: f, path }] of list.entries()) {
+    const was = new Set(now.traces);
+    busy.textContent = list.length > 1 ? `Reading ${i + 1} of ${list.length}\u2026` : "Reading\u2026";
+    try {
+      const kept = /\.png$/i.test(f.name) ? piecesInPng(new Uint8Array(await f.arrayBuffer())) : null;
+      if (kept) await take({ pieces: kept }, f.name);
+      else if (MOLECULE.test(f.name)) {
+        if (!toChemistry()) await structures.read(await f.text(), bareName(f.name));
+        else {
+          await chemistry.addText(await f.text(), bareName(f.name));
+          turn("chemistry");
+        }
+      } else if (isRaster(f)) await take({ pictures: [await readRaster(f)] }, f.name);
+      else await takeFile({ name: f.name, bytes: async () => new Uint8Array(await f.arrayBuffer()) });
+    } catch (e) {
+      problem(`${f.name}: ${(e as Error).message}`);
+      now.lost.push({ name: f.name, why: (e as Error).message });
+    }
+    taken?.(now.traces.filter((t) => !was.has(t)), f.name);
+    for (const t of now.traces) if (t.kind === "chrom" && !was.has(t)) runs.set(t, folderOf(path));
+    // the list can't have two of one name, and there is no use in drawing it before all are there
+    if (i === list.length - 1) for (const [t, name] of toldApart([...runs].map(([t, folder]) => ({ t, folder })))) t.name = name;
+    // with many files, most of the time would go into drawing those that came before
+    if (i < list.length - 1 && performance.now() - drawn < 500) continue;
+    update();
+    drawn = performance.now();
+  }
+  busy.remove();
+  // the first of several, unless this panel of the figure has its picture already
+  if (newest !== undefined) micrographs.showing(busyPanel && micrographs.all().includes(busyPanel) ? busyPanel.id : newest);
+  for (const { file, about } of asides) {
+    const bare = bareName(file).toLowerCase();
+    const belongs = (source: string) => bareName(source).toLowerCase() === bare || (/\.emi$/i.test(file) && bareName(source).toLowerCase().startsWith(`${bare}_`));
+    const mine = micrographs.all().filter((p) => belongs(p.source));
+    for (const p of mine) micrographs.tellAbout(p, about);
+    if (!mine.length && !now.traces.some((t) => belongs(t.source))) problem(`${file} holds the settings of a picture. Open it together with the picture, which has the same name.`);
+  }
+  if (asides.length || newest !== undefined) update();
+}
+
+/** Read a file, the way that the user said for an earlier one like it if there is one, and remember where the traces came from. */
+export async function takeFile(f: Source): Promise<void> {
+  const bytes = await f.bytes();
+  const was = new Set(now.traces);
+  const kept = keptWays.all();
+  const leaves = kept.length ? await leavesFrom(f, bytes) : null;
+  const ways = leaves && wayFor(leaves, f.name, kept);
+  const known = ways?.flatMap((w) => readBy(leaves!, w, sourceOf(f))) ?? [];
+  let o: Opened;
+  try {
+    o = known.length ? { traces: known } : f.name === PASTED ? readPasted(new TextDecoder().decode(bytes)) : await openFile(bytes, f.name);
+  } catch (e) {
+    // a table that wasn't recognised can still be read with some help
+    if (!(await leavesFrom(f, bytes))) throw e;
+    f.table = true;
+    files.set(now.nextFile, f);
+    now.lost.push({ name: f.name, why: (e as Error).message });
+    return void unread(f.name === PASTED ? `What you pasted couldn't be plotted. ${(e as Error).message.replace("in this file", "in it")}` : `${f.name}: ${(e as Error).message}`, now.nextFile++);
+  }
+  await take(o, f.name);
+  if (!("traces" in o) && !("collection" in o)) return;
+  const fresh = now.traces.filter((t) => !was.has(t));
+  if (!fresh.length) return;
+  f.table = fresh.some((t) => t.at) || (await leavesFrom(f, bytes)) !== null;
+  files.set(now.nextFile, f);
+  for (const t of fresh) t.opened = { file: now.nextFile, name: t.name, ...(known.length && { said: "before" as const }) };
+  now.nextFile++;
+}
+
+/** Put on the page what a file turned out to hold, after asking which parts if there are many. */
+export async function take(o: Opened, from: string): Promise<void> {
+  if ("pieces" in o) {
+    await chemistry.load(o.pieces, true);
+    now.unsaved = true;
+    return turn("chemistry");
+  }
+  if ("drawing" in o) {
+    const there = toChemistry();
+    const warnings = await (there ? chemistry.addDrawing(o.drawing, from) : structures.drawing(o.drawing, from));
+    if (there && warnings) turn("chemistry");
+    for (const w of warnings ?? []) problem(`${from}: ${w}`);
+    return;
+  }
+  if ("work" in o) {
+    const stored = readWork(o.work);
+    const work: Work = { ...stored, traces: await Promise.all(stored.traces.map(unpackSpectrum)), pictures: await Promise.all(stored.pictures.map(unpackPicture)) };
+    const before = anything() || structures.count() || chemistry.count() ? snapshot() : null;
+    await restoreWork(work);
+    now.workName = from;
+    if (before) offer(`${from} took the place of what was on the page.`, "Go back", () => restoreWork(before));
+    return;
+  }
+  turn("figure");
+  if ("traces" in o) add(o.traces);
+  else if ("collection" in o) {
+    const again = now.following?.choice && chosenAgain(o.collection, now.following.choice);
+    if (again) now.following!.used = now.following!.choice!.file;
+    const { some, choice } = again ? { some: again.map((q) => q.read()) } : await chooseTraces(from, o.collection);
+    if (choice) {
+      choices.set(from, choice);
+      if (now.following) now.following.choice = choice;
+    }
+    if (some.length) add(withScans(some));
+  } else if ("pictures" in o) {
+    now.whole = false;
+    const had = micrographs.count();
+    micrographs.add(o.pictures);
+    newest ??= micrographs.all()[had]?.id;
+    if (!now.following) setGroup(IMAGE);
+  } else if ("about" in o) asides.push({ file: from, about: o.about });
+  else opened(addCrystals(o.crystals));
+}
+
+/** Crystals from a CIF: their lines go under a pattern, if there is one, and otherwise the pattern to expect is drawn. */
+function opened(list: Crystal[]): void {
+  const names = list.map((c) => c.name.replace(/[_^]\{([^{}]*)\}/g, "$1")).join(", ");
+  if (now.traces.some((t) => groupOf(t) === "xrd")) {
+    if (now.group !== "xrd") setGroup("xrd");
+    now.whole = false;
+    measure.chooseCrystals(list.map((c) => c.name));
+    now.unsaved = true;
+  } else if (!anything()) add(list.map((c) => ({ ...calculated(c, { ...RADIATION.Cu }, 20), source: "Quantaplot" })));
+  else problem(`${names} was added to the crystals that diffraction patterns and micrographs are compared with.`);
+}

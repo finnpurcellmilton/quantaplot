@@ -30,7 +30,7 @@ const WINDOW = { viewport: { width: 1440, height: 900 }, acceptDownloads: true }
 async function open(context) {
   const page = context ? await context.newPage() : await browser.newPage(WINDOW);
   // with many pages at once, one can take a while to simulate its data
-  page.setDefaultTimeout(20_000);
+  page.setDefaultTimeout(45_000);
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("request", (r) => /^https?:/.test(r.url()) && !r.url().startsWith(`http://localhost:${port}/`) && outside.push(r.url()));

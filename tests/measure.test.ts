@@ -294,6 +294,23 @@ describe("the working", () => {
     expect(r.cautions).toEqual([]);
   });
 
+  it("counts the error of the reference in that of the yield", () => {
+    const o = cuvettes();
+    // half and twice as much dye, with areas that are 2% off the line
+    const more = (c: (typeof o.sample)[0]) => [c, ...[[0.5, 1.02], [0.75, 0.98]].map(([k, off]) => ({ absorbance: Number((-Math.log10(1 - k * (1 - 10 ** -c.absorbance))).toFixed(3)), emission: { ...c.emission, y: c.emission.y.map((v) => v * k * off) } }))];
+    const one = yieldReport(o);
+    expect(one.results[0].note).toBe("against Rhodamine 6G in ethanol, whose own error makes this at least \u00b11.0");
+    const series = { ...o, sample: more(o.sample[0]), reference: more(o.reference[0]) };
+    const [known, typed] = [yieldReport(series), yieldReport({ ...series, standard: undefined })];
+    const size = (r: Report) => Number(/^\u00b1([\d.]+) from the scatter/.exec(r.results[0].note!)![1]);
+    expect(size(known)).toBeGreaterThan(size(typed));
+    expect(size(known)).toBeCloseTo(Math.hypot(size(typed), (62 * 0.015) / 0.95), 0);
+    expect(known.results[0].note).toContain("and the error of the reference");
+    expect(typed.results[0].note).toContain("The error of the reference is not in it");
+    expect(known.written.method.map((m) => m.text).join(" ")).toContain("together with that of the reference (\u00b10.015)");
+    expect(wrongSums(text(known)).wrong).toEqual([]);
+  });
+
   it("warns about what makes a yield doubtful", () => {
     const o = cuvettes();
     const said = (change: Partial<YieldInput>) => yieldReport({ ...o, ...change }).cautions.join(" ");

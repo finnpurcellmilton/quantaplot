@@ -56,6 +56,10 @@
               <button type="button" id="undo" class="quiet" title="Ctrl+Z" disabled>&#x21b6; Undo</button>
               <button type="button" id="redo" class="quiet" title="Ctrl+Y" disabled>&#x21b7; Redo</button>
             </div>
+            <div id="below" role="group" aria-label="Below the figure" hidden>
+              <button type="button" id="to-prepare" title="Smooth, subtract, take a baseline off and more, below the figure">&darr; Prepare</button>
+              <button type="button" id="to-measure" title="Peaks, areas, fits and more, below the figure">&darr; Measure</button>
+            </div>
           </div>
           <div id="empty">
             <h2>Drop spectra or micrographs here</h2>
@@ -110,6 +114,7 @@
           </div>
           <p id="hint" hidden>Drag across the figure to zoom. Double-click to see everything.</p>
           <p id="note" role="status" aria-live="polite" hidden></p>
+          <p id="say" class="unseen" role="status" aria-live="polite"></p>
         </div>
         <div class="desk">
           <details id="nmr-steps" class="card" hidden><summary>From signal to spectrum</summary></details>
@@ -123,7 +128,7 @@
       </section>
 
       <section class="settings" aria-labelledby="h-figure" id="settings" hidden>
-        <h2 id="h-figure" class="unseen">Figure</h2>
+        <h2 id="h-figure" class="unseen">Settings of the figure</h2>
         <div id="styling" class="one" hidden></div>
         <div class="set">
           <h3>Map</h3>

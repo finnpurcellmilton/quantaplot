@@ -128,6 +128,14 @@ describe("texts with more than one table", () => {
     expect(found[0].warnings).toEqual(["Another table in this file was not read. It has 9 rows and begins in line 305."]);
   });
 
+  test("many tables are offered to choose from", async () => {
+    const text = Array.from({ length: 12 }, (_, i) => `Sample ${i + 1}\nWavelength (nm)\tAbsorbance\n${part(at(450 + 15 * i))}\n`).join("\n");
+    const o = await openFile(new TextEncoder().encode(text), "a.txt");
+    if (!("collection" in o)) throw new Error("not offered");
+    const [set] = o.collection.sets;
+    expect([set.title, set.offers.length, set.offers[11].name, set.offers[11].detail]).toEqual(["12 tables in this file", 12, "Sample 12", "table 12"]);
+  });
+
   test("words beside every reading are left out", async () => {
     const flags = await file(["Wavelength (nm),Absorbance,Flag", ...NM.map((nm) => `${nm},${at(550)(nm).toFixed(4)},OK`)].join("\n"), "a.csv");
     const clock = await file(["Time,Wavelength (nm),Absorbance", ...NM.map((nm, i) => `12:0${Math.floor(i / 60)}:${String(i % 60).padStart(2, "0")},${nm},${at(550)(nm).toFixed(4)}`)].join("\n"), "a.csv");

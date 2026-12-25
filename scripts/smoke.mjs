@@ -46,6 +46,15 @@ async function showExample(page, button = "#example") {
   await page.waitForFunction(() => document.querySelector("#empty").hidden && !document.querySelector("#examples").hasAttribute("aria-busy"));
 }
 
+/** Wait until something holds, because a slow computer takes its time, and say whether it does. */
+async function until(holds) {
+  for (let k = 0; k < 60; k++) {
+    if (await holds()) return true;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+  return false;
+}
+
 /** Remove the traces and pictures of every tab but these. */
 async function only(page, ...tabs) {
   for (const name of await page.locator("#tabs button").allInnerTexts()) {
@@ -83,7 +92,23 @@ async function layout() {
     const [view, desk] = [await box(".view"), await box(".desk")];
     check(w < 1900 ? "with the tools under the figure" : "with the tools beside the figure", w < 1900 ? desk.top >= view.bottom : desk.left >= view.right && desk.top < p.bottom);
   }
+  await size(1920, 950);
+  check("beside the figure the tools need no buttons that lead to them", !(await page.locator("#below").isVisible()));
   await size(1366, 650);
+  const above = await box("#to-measure");
+  check("under it, they do", above.top > 0 && above.bottom <= (await box("#paper")).top, `${Math.round(above.top)}`);
+  for (const [button, part] of [["#to-measure", "#measure"], ["#to-prepare", "#prepare"]]) {
+    await page.click(button);
+    const there = () => page.evaluate((s) => {
+      const r = document.querySelector(s).getBoundingClientRect();
+      const ends = Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) < 2;
+      return r.top >= document.querySelector(".top").offsetHeight && (r.top < 90 || (ends && r.bottom <= innerHeight)) && document.querySelector(s).contains(document.activeElement);
+    }, part);
+    check(`one leads to ${part}`, await until(there), JSON.stringify(await box(part)));
+    await page.evaluate(() => scrollTo(0, 0));
+    await settled();
+  }
+  await page.locator("#prepare > summary").click();
   await page.click('#tools button:text-is("Peaks")');
   await page.locator("#measure").evaluate((m) => m.scrollIntoView());
   await settled();
@@ -187,6 +212,13 @@ async function layout() {
     const tab = (await page.locator('#tabs [aria-pressed="true"]').textContent()) ?? "";
     got.push(`${kind}: ${tab} ${await page.evaluate(() => held() + document.querySelectorAll("#pictures li").length)}${sources.every((s) => /(^E| e)xample$/.test(s)) ? "" : " not an example"}`);
   }
+  check("and the keyboard goes on from the figure", await page.evaluate(() => document.activeElement.id) === "paper");
+  await page.click("#clear");
+  await showExample(page, '#examples [data-of="spectra"]');
+  await settled(100);
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+  const heard = () => page.locator("#say").textContent();
+  check("what the arrow keys read is told to a screen reader", await until(async () => /nm.*Absorption \(simulated\) [\d.]+/.test(await heard())), await heard());
   check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|dsc: Thermal analysis 3|tga: Thermal analysis 2|sizes: Particle sizes 20|gas: Gas adsorption 5|xrd: XRD 2|edx: EDX 1|pictures: Micrographs 2|afm: Micrographs 2", got.join("|"));
   check("and the jump buttons are gone from the start page", (await page.click("#clear"), !(await page.locator("#jump").isVisible())));
   await page.close();
@@ -2779,6 +2811,7 @@ async function drafts() {
   await kept(page);
   await page.close();
   page = await open(context);
+  check("somebody else can have all of it thrown away", await page.locator("#drafts button.link").isVisible());
   await page.click('#drafts button:text-is("Throw it away")');
   await page.waitForTimeout(300);
   check("it can be thrown away", !(await page.locator("#drafts").isVisible()));
@@ -2802,6 +2835,16 @@ async function drafts() {
   page = await open(context);
   await page.waitForTimeout(400);
   check("which holds the next time", !(await page.locator("#keep-draft").isChecked()) && !(await page.locator("#drafts").isVisible()));
+  await paste(page, cells);
+  await page.waitForFunction(() => held() === 2);
+  await page.click("#saving summary");
+  await page.check("#keep-draft");
+  await kept(page);
+  await page.close();
+  page = await open(context);
+  await page.click("#drafts button.link");
+  await page.waitForTimeout(400);
+  check("and it can be told so where the work is offered", !(await page.locator("#drafts").isVisible()) && !(await page.locator("#keep-draft").isChecked()) && (await stored()) === "0,0", await stored());
   await context.close();
 }
 
@@ -3554,14 +3597,6 @@ async function heights() {
   const tool = async (name) => {
     await page.click(`#analyse button:text-is("${name}")`);
     await settled();
-  };
-  /** Wait until something holds, because a slow computer takes its time, and say whether it does. */
-  const until = async (holds) => {
-    for (let k = 0; k < 60; k++) {
-      if (await holds()) return true;
-      await settled(150);
-    }
-    return false;
   };
   const answer = async () => (await page.locator("#analyse").innerText()).replace(/\s+/g, " ");
   const list = async () => (await page.locator("#pictures").innerText()).replace(/\s+/g, " ");

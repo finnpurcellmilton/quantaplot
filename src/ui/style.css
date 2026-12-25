@@ -247,6 +247,8 @@ dialog .end { justify-content: flex-end; }
 .stage { padding: 1.5rem; }
 .view, .desk { width: 100%; }
 .desk:not(:has(> :not([hidden]))) { display: none; }
+/* what is led to stops below the header */
+.desk > * { scroll-margin-top: calc(var(--top) + .8rem); }
 .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem 1.4rem; }
 .bar:not(:has(> :not([hidden]))) { display: none; }
 #tabs { flex-wrap: wrap; justify-content: center; gap: .3rem; min-width: 0; max-width: 100%; }
@@ -256,6 +258,10 @@ dialog .end { justify-content: flex-end; }
 #panels { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
 #panels:not(:has(.segments)) { order: 1; }
 #panels .segments button { min-width: 2.6rem; white-space: nowrap; }
+/* on a laptop the tools begin below the edge of the window, so these lead to them */
+#below { display: flex; gap: .4rem; order: 3; }
+#below button { padding: .3rem .7rem; white-space: nowrap; }
+main:not(:has(:is(#nmr-steps, #plane-steps, #prepare):not([hidden]))) #to-prepare, main:not(:has(:is(#measure, #analyse):not([hidden]))) #to-measure { display: none; }
 #panel-list li { grid-template-columns: auto minmax(0, 1fr) auto; }
 #panel-list .open { padding: .2rem .35rem; text-align: left; overflow-wrap: anywhere; }
 #panel-list .more { grid-column: 2 / -1; }
@@ -264,7 +270,7 @@ dialog .end { justify-content: flex-end; }
 #panel-list .more .check:first-child { margin-left: .5rem; }
 #panel-list .more input[type="range"] { flex: 1; min-width: 0; margin-left: .4rem; padding: 0; accent-color: var(--accent); }
 #panel-list .inside > b { color: var(--soft); font-weight: 400; }
-.whole :is(#list, #others, #pictures, #h-pictures, #structures, #notes, #tabs, #prepare, .measure, .one), .plate .one:not(#styling), main:not(.whole) #panel-list { display: none !important; }
+.whole :is(#list, #others, #pictures, #h-pictures, #structures, #notes, #tabs, #prepare, #below, .measure, .one), .plate .one:not(#styling), main:not(.whole) #panel-list { display: none !important; }
 .whole #paper { width: min(100%, 60rem); cursor: pointer; }
 /* the whole figure is in view at once, unless that made it too small to read */
 #paper { position: relative; width: min(100%, 75rem, max(27rem, (100vh - var(--top) - var(--bar, 2.4rem) - 5.2rem) * var(--wide, 99))); background: #fff; border-radius: 4px; box-shadow: 0 1px 3px rgb(20 33 58 / .18), 0 8px 28px rgb(20 33 58 / .1); touch-action: pan-y; cursor: crosshair; user-select: none; }
@@ -435,6 +441,7 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
 
 /* with room for it, what is measured stands beside the figure instead of below it */
 @media (min-width: 118rem) {
+  #below { display: none; }
   .stage:has(> .desk) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; max-width: 148rem; margin-inline: auto; align-items: start; gap: 1.5rem; }
   .stage:not(:has(> .desk > :not([hidden]))) { grid-template-columns: minmax(0, 1fr); }
   .view { position: sticky; top: calc(var(--top) + 1.5rem); }
@@ -452,6 +459,7 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
   #save details { flex-basis: 100%; }
   #save .formats button { padding-inline: .7rem; }
   #jump { position: fixed; inset: auto 0 0; z-index: 5; display: flex; justify-content: center; background: var(--panel); border-top: 1px solid var(--edge); }
+  #below { display: none; }
   #jump button { flex: 1 1 0; max-width: 9rem; min-height: 2.9rem; padding: .2rem; border: 0; border-top: 3px solid transparent; border-radius: 0; background: none; }
   #jump button[aria-current] { border-top-color: var(--accent); color: var(--accent); font-weight: 600; }
   /* so that it doesn't lie over the end of the page */

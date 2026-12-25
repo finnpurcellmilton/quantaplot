@@ -370,13 +370,19 @@ export function yieldReport(o: YieldInput): Report {
   out.steps.push(`${ratio("", sample, y.sample)}. ${ratio("_{r}", reference, y.reference)}.`);
   out.steps.push(`\u03a6 = ${o.phiRef} \u00d7 (${figure(y.sample.slope)} / ${figure(y.reference.slope)}) \u00d7 (${o.n}^{2} / ${o.nRef}^{2}) = ${figure(y.phi, 3)}.`);
   if (!straight && Math.abs(y.withAbsorbance / y.phi - 1) > 0.02) out.steps.push(`Using A itself in place of f, a common shortcut, would give ${figure(y.withAbsorbance, 3)}. The two agree only when the absorbances are small or equal.`);
-  if (o.standard?.error) out.steps.push(`The value for the reference is itself uncertain by \u00b1${o.standard.error}, which is \u00b1${((100 * o.standard.error) / o.standard.phi).toFixed(1)}% of the answer.`);
+  // the reference is as uncertain as it was measured, however well the dilutions agree
+  const known = o.standard?.error ? o.standard.error / o.standard.phi : 0;
+  const scatter = y.error !== undefined && y.error > 0 ? y.error : 0;
+  const total = Math.hypot(scatter, known * y.phi);
+  if (known) out.steps.push(`The value for the reference is itself uncertain by \u00b1${o.standard!.error}, which is \u00b1${(100 * known).toFixed(1)}% of the answer.${scatter ? ` With the \u00b1${(100 * scatter).toFixed(1)} from the scatter between dilutions, that makes \u00b1\u221a(${(100 * scatter).toFixed(1)}^{2} + ${(100 * known * y.phi).toFixed(1)}^{2}) = \u00b1${(100 * total).toFixed(1)}.` : ""}`);
   out.steps.push("This holds if both were measured with the same excitation wavelength, slits and detector settings, and the spectra are corrected for the detector's response.");
 
   out.results.push({
     name: "Quantum yield",
     value: Number.isFinite(y.phi) ? percent(y.phi) : "\u2014",
-    note: y.error !== undefined && y.error > 0 ? `\u00b1${(100 * y.error).toFixed(1)} from the scatter between dilutions` : `${o.standard ? `against ${o.standard.name} in ${o.standard.solvent}` : `against a reference of ${o.phiRef}`}`,
+    note: scatter
+      ? `\u00b1${(100 * total).toFixed(1)} from the scatter between dilutions${known ? " and the error of the reference" : ". The error of the reference is not in it"}`
+      : o.standard ? `against ${o.standard.name} in ${o.standard.solvent}${known ? `, whose own error makes this at least \u00b1${(100 * total).toFixed(1)}` : ""}` : `against a reference of ${o.phiRef}`,
   });
   const against = o.standard ? `${o.standard.name} in ${o.standard.solvent}` : "[reference dye and its solvent]";
   const [value] = out.results;
@@ -389,7 +395,7 @@ export function yieldReport(o: YieldInput): Report {
         `I is the emission integrated from ${covers.join(" nm or ")} nm${o.background ? " above a straight line between the ends" : ""}, ${straight === all ? "f = 2.303A is the light absorbed without an inner filter effect, for which the emission was corrected" : `f = 1 \u2212 10^{\u2212A} is the fraction of light absorbed${straight ? ", or 2.303A where the emission was corrected for the inner filter effect" : ""}`}, and n is the refractive index of the solvent (${o.n} for the sample and ${o.nRef} for the reference).`,
       cites: [CITE.brouwer],
     },
-    ...(o.sample.length > 1 || o.reference.length > 1 ? [{ text: "For a series of dilutions, I/f was taken as the slope of I against f through zero." }] : []),
+    ...(o.sample.length > 1 || o.reference.length > 1 ? [{ text: `For a series of dilutions, I/f was taken as the slope of I against f through zero.${scatter ? ` The error given is the standard error of the slopes${known ? `, together with that of the reference (\u00b1${o.standard!.error})` : ", without that of the reference"}.` : ""}` }] : []),
     // where they were corrected here, that is said with the other steps
     ...([...o.sample, ...o.reference].every((c) => c.emission.prep?.response) ? [] : [{ text: "[Say whether the emission spectra were corrected for the response of the detector.]" }]),
   );

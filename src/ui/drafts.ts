@@ -218,6 +218,8 @@ export function createDrafts(root: HTMLElement, box: HTMLInputElement, version: 
         const row = el("li", {}, el("span", {}, el("strong", {}, what), ` ${when(d.at)}`), open, el("button", { type: "button", className: "quiet", onclick: () => void drop() }, "Throw it away"));
         return row;
       })),
+      // the switch for this is among the settings, where nobody looks for it who finds the work of somebody else
+      el("p", { className: "small" }, "Do others use this computer too? ", el("button", { type: "button", className: "link", onclick: () => box.click() }, "Throw all of it away and keep no copies here"), "."),
     );
   }
 

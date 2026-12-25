@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.27.1 (25 December 2026)
+
+**Only corrections.** A review of the whole program found faults that can change a number. If you used an earlier version for one of the things below, please look at the result again.
+
+- **Corrected: numbers with a mark between the thousands could be read as decimals.** `1,234` in a text file, or in cells copied from Excel, became 1.234, and only for the readings above 999. Now 1,234.5, 1.234,5, 1'234.5 and 1 234,5 are all understood. Where `1,234` can mean both, a remark tells you how it was read.
+- **Corrected: a file could lose readings without a word.** One "nan", "OVER" or remark between the rows ended the table there. Now the rest is read as well, and a remark tells you where a number is missing.
+- **Corrected: only one of several tables in a text file was read.** Now each becomes a trace of its own. You choose from a list if there are many.
+- **Corrected: areas of chromatogram peaks on a drifting baseline.** With a gradient, a peak could reach far into the baseline beside it, and in simulated runs one area in seven was more than 20% out. It is now one in thirty-five. With long tails it is still one in eight, so most areas that depend much on the baseline have a "~" in front of them, and a note says what to do.
+- **Corrected: crystallite sizes came out too small for weak patterns.** 20 nm was measured as 17.6 nm when the tallest peak had 500 counts, with an error that didn't cover the difference. It is now 20 nm, and the error holds.
+- **Corrected: taking out the resistance of the solution** when the current was given per cm². The resistance is then asked for in Ω cm², and not in Ω.
+- **Corrected: transmittance in % could be taken for a fraction** in a Tauc plot, or the other way round, because one reading decided it. The title of the column or most of the readings decide now, and the working says which it was.
+- **Corrected: the error of a quantum yield left out the error of the reference dye.** It is in it now, and the text says so.
+- **Corrected in the README:** the check of chromatogram areas said that the simulated runs had a drifting baseline. They had none. It was repeated with one, and with baselines that bend.
+
+Also better:
+
+- Text files with hundreds of thousands of rows open. They used to stop with an error.
+- "Prepare" and "Measure" above the figure lead to the tools below it, which start under the edge of the window on a laptop.
+- What the arrow keys read off the figure is told to screen readers, and the keyboard goes on from the figure when an example opens.
+- Text saved as UTF-16 without its mark opens.
+- The offer to bring back unsaved work has a button that throws all of it away and keeps no copies, for computers that others use too.
+
 ## 0.27.0 (25 December 2026)
 
 **AFM images.** The files of Bruker NanoScope (`.spm`), Asylum Research (`.ibw`), JPK (`.jpk`), Nanosurf (`.nid`), NT-MDT (`.mdt`), Nanonis (`.sxm`), WSxM (`.stp`, `.top`), Park (`.tiff`) and Gwyddion (`.gwy`, `.gsf`) open as they are, with all their channels.

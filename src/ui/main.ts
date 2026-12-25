@@ -1150,6 +1150,7 @@ function draw(): void {
   $("settings").hidden = !any;
   jump.shown(any && pageNow() === "figure");
   $("writeup").hidden = !any;
+  $("below").hidden = !any;
   $("clear").hidden = !anything() && !structures.count();
   $("add-bars").hidden = !any || whole;
   $("structures").hidden = !any && !structures.count();
@@ -2359,6 +2360,15 @@ paper.addEventListener("dblclick", () => {
   range = own?.view && !range && !own.series[0].marks ? [own.series[0].x[0], own.series[0].x[own.series[0].x.length - 1]] : undefined;
   draw();
 });
+let saying = 0;
+/** Tell a screen reader what stands under the readout, once the keys have come to rest. */
+function sayReadout(): void {
+  clearTimeout(saying);
+  saying = window.setTimeout(() => {
+    const lines = [...$("tip").children].map((row) => [...row.children].map((c) => c.textContent).filter(Boolean).join(" ") || row.textContent);
+    $("say").textContent = $("tip").hidden ? "" : lines.join(", ");
+  }, 350);
+}
 paper.addEventListener("keydown", (e) => {
   if (!geometry) return;
   const own = ownView();
@@ -2372,13 +2382,16 @@ paper.addEventListener("keydown", (e) => {
   const step = own?.names ? (geometry.right - geometry.left) / own.names.length : ((geometry.right - geometry.left) / 200) * (e.shiftKey ? 10 : 1);
   if (own?.read && (way || e.key === "Enter")) {
     const [p, q] = [cursor ?? (geometry.left + geometry.right) / 2, cursorUp ?? (geometry.top + geometry.bottom) / 2];
-    if (way) readMap(own, Math.min(Math.max(p + way[0] * step, geometry.left), geometry.right), Math.min(Math.max(q + way[1] * step, geometry.top), geometry.bottom));
-    else own.pointed?.(geometry.toX(p), upTo(q));
+    if (way) {
+      readMap(own, Math.min(Math.max(p + way[0] * step, geometry.left), geometry.right), Math.min(Math.max(q + way[1] * step, geometry.top), geometry.bottom));
+      sayReadout();
+    } else own.pointed?.(geometry.toX(p), upTo(q));
     return e.preventDefault();
   }
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
     const from = cursor ?? (geometry.left + geometry.right) / 2;
     readout(Math.min(Math.max(from + (e.key === "ArrowLeft" ? -step : step), geometry.left), geometry.right));
+    sayReadout();
     e.preventDefault();
   } else if (e.key === "Escape") {
     leave();
@@ -2650,12 +2663,27 @@ addEventListener("keydown", (e) => {
   else chemistry.saveWork();
 });
 
-$("to-word").addEventListener("click", () => {
-  const panel = $<HTMLDetailsElement>("writeup");
-  panel.open = true;
-  panel.scrollIntoView({ behavior: "smooth", block: "start" });
-  panel.querySelector("summary")!.focus({ preventScroll: true });
-});
+/** Bring the first of these parts that is there onto the screen, opened, and go on from it with the keyboard too. */
+function lead(...ids: string[]): void {
+  const part = ids.map((id) => $(id)).find((e) => !e.hidden);
+  if (!part) return;
+  const head = part.querySelector<HTMLElement>(":scope > summary") ?? part;
+  if (head === part) part.tabIndex = -1;
+  const show = () => {
+    part.scrollIntoView({ behavior: "smooth", block: "start" });
+    head.focus({ preventScroll: true });
+  };
+  if (part instanceof HTMLDetailsElement && !part.open) {
+    // what is in it is only made once it opens, and the page may be too short to scroll until then
+    part.addEventListener("toggle", () => requestAnimationFrame(show), { once: true });
+    part.open = true;
+    return;
+  }
+  show();
+}
+$("to-word").addEventListener("click", () => lead("writeup"));
+$("to-prepare").addEventListener("click", () => lead("nmr-steps", "plane-steps", "prepare"));
+$("to-measure").addEventListener("click", () => lead("measure", "analyse"));
 
 /* ---------- controls ---------- */
 
@@ -2904,6 +2932,8 @@ async function showExample(b: HTMLElement, make: () => Spectrum[], pictures?: ()
   try {
     await new Promise((r) => setTimeout(r, 30));
     putExample(make(), pictures);
+    // the button is gone with the start page, so the keyboard goes on from the figure
+    if ($("empty").hidden && [document.body, b].includes(document.activeElement as HTMLElement)) paper.focus({ preventScroll: true });
   } finally {
     $("h-examples").textContent = said;
     $("examples").removeAttribute("aria-busy");

@@ -55,6 +55,47 @@ describe("the lines of a powder", () => {
   });
 });
 
+describe("the size from a pattern of gold with few counts", () => {
+  // lines as wide as Scherrer's formula says, spread by an instrument of 0.1 degrees
+  const [size, a, instrument] = [20, 4.0782, 0.1];
+  const x = Float64Array.from({ length: 1101 }, (_, i) => 30 + i * 0.02);
+  const pure = new Float64Array(x.length);
+  for (const [n, height] of [[3, 100], [4, 48]]) {
+    for (const [wave, part] of [[Cu.first, 1], [Cu.second!, 0.5]]) {
+      const half = Math.asin((wave * Math.sqrt(n)) / 2 / a);
+      const at = (360 / Math.PI) * half;
+      const width = ((180 / Math.PI) * 0.09 * wave) / (size * Math.cos(half));
+      const shifts = Array.from({ length: 25 }, (_, i) => (i - 12) / 4);
+      const all = shifts.reduce((s, z) => s + Math.exp((-z * z) / 2), 0);
+      x.forEach((v, i) => {
+        for (const z of shifts) pure[i] += (height * part * Math.exp((-z * z) / 2)) / all / (1 + 4 * ((v - at - (z * instrument) / 2.3548) / width) ** 2) / 100;
+      });
+    }
+  }
+  const found = (top: number) => {
+    const next = noise(12);
+    return Array.from({ length: 24 }, () => {
+      const y = pure.map((v) => {
+        const mean = 150 + top * v;
+        return Math.max(0, Math.round(mean + Math.sqrt(mean) * next()));
+      });
+      const peak = xrdPeaks({ x, y, xUnit: "2theta", radiation: { ...Cu } }).peaks.filter((p) => Math.abs(p.at - 38.19) < 0.5).sort((b, c) => c.area - b.area)[0];
+      return scherrer(peak, Cu.first, instrument, 0.9);
+    });
+  };
+
+  it("is right on average, and its error covers the truth", () => {
+    for (const top of [500, 5000]) {
+      const all = found(top);
+      const mean = all.reduce((s, v) => s + v.size, 0) / all.length;
+      expect(Math.abs(mean / size - 1)).toBeLessThan(0.04);
+      const told = all.filter((v) => Number.isFinite(v.error));
+      expect(told.length).toBeGreaterThan(20);
+      expect(told.filter((v) => Math.abs(v.size - size) < 2 * v.error!).length / told.length).toBeGreaterThan(0.8);
+    }
+  });
+});
+
 describe("angles and q", () => {
   it("turn into each other", () => {
     expect(toQ(28.442, Cu.first)).toBeCloseTo((2 * Math.PI) / 3.1356, 3);

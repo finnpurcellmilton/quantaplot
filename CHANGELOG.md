@@ -1,16 +1,6 @@
 # Changelog
 
-## Unreleased: after XPS
-
-**[A formula of your own](docs/formula.md).** Type it, such as `y = a*exp(-x/t) + c`, and it is fitted to a trace or to a series of samples.
-
-- **No start values are needed.** All 26 certified nonlinear fits of NIST with one variable come out right without them. You can type some, or hold a value that you know.
-- **21 known formulas to start from,** such as Michaelis–Menten, Hill, Langmuir, Arrhenius, a stretched exponential, or two lines that meet.
-- **Errors, 95% ranges, residuals and the working,** with one point worked out in numbers. You are told which values can't be told apart, and when other values fit as well.
-- **The formula goes into the caption, the results and the methods text,** written as in a paper.
-- **For many samples:** all plotted traces in one table, or the same fit on many files.
-
-## Unreleased
+## 0.31.0 (26 December 2026)
 
 **[XPS](docs/xps.md).** Open the spectra of an X-ray photoelectron spectrometer, correct their charge, fit the states and get the composition.
 
@@ -20,6 +10,14 @@
 - **Charge correction** with C 1s, Au 4f or a line of your own, for all regions of a sample at once.
 - **Atomic percentages** from narrow regions or a survey, with the working, for all samples in one table.
 - **Caption and methods text** name the background, the shape of the lines and everything that was held.
+
+**[A formula of your own](docs/formula.md).** Type it, such as `y = a*exp(-x/t) + c`, and it is fitted to a trace or to a series of samples.
+
+- **No start values are needed.** All 26 certified nonlinear fits of NIST with one variable come out right without them. You can type some, or hold a value that you know.
+- **21 known formulas to start from,** such as Michaelis–Menten, Hill, Langmuir, Arrhenius, a stretched exponential, or two lines that meet.
+- **Errors, 95% ranges, residuals and the working,** with one point worked out in numbers. You are told which values can't be told apart, and when other values fit as well.
+- **The formula goes into the caption, the results and the methods text,** written as in a paper.
+- **For many samples:** all plotted traces in one table, or the same fit on many files.
 
 Also better:
 

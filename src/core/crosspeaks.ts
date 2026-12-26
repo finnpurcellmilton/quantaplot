@@ -1,5 +1,5 @@
 import { nucleusText } from "./nmr";
-import { crossPeaks, developPlane, sameNucleus, signed, tellsGroups, usualLevels } from "./plane";
+import { crossPeaks, developPlane, sameNucleus, signed, tellsGroups, usualLevels, type CrossPeak, type Sheet } from "./plane";
 import { sortText } from "./planetext";
 import { SOLVENT } from "./shifts";
 import type { Spectrum } from "./types";
@@ -19,6 +19,8 @@ export interface PairRow {
   both?: boolean;
   /** In an edited spectrum: what the sign says. */
   group?: "CH, CH_{3}" | "CH_{2}";
+  /** Its sign says nothing, as a much higher peak of the other sign is right beside it. */
+  unclear?: boolean;
   /** The peak lies where that of the solvent belongs. */
   solvent?: boolean;
 }
@@ -28,6 +30,26 @@ const minus = (s: string) => s.replace(/-(?=\d)/g, "\u2212");
 export const shiftText = (v: number, nucleus: string): string => minus(v.toFixed(nucleus === "1H" ? 2 : 1));
 /** How far two shifts can be apart and still be the same, in ppm. */
 export const nearness = (nucleus: string): number => (nucleus === "1H" ? 0.03 : 0.4);
+
+/** How far beside a strong peak its lobes of the other sign can be along the lower axis, in Hz, and how much lower they are. */
+const LOBE = { far: 40, times: 4 };
+/** The same up the other axis, in the finest steps that the recording tells apart. */
+const RIPPLE = { far: 1.5, times: 8 };
+
+/**
+ * Peaks that can be a part of a much higher one of the other sign right beside them. Couplings between hydrogens leave
+ * lobes at the foot of a strong peak in its own row, and the end of the recording leaves ripples in its column.
+ */
+function lobes(peaks: CrossPeak[], s: Sheet, p: PlaneTrace["plane"]): Set<CrossPeak> {
+  const [a, b] = p.nuclei.map(nearness);
+  const beside = LOBE.far / (p.mhz[0] || 400);
+  const above = (RIPPLE.far * (s.grain?.[1] ?? 0) * Math.abs(s.y[1] - s.y[0])) / (s.ny - 1);
+  return new Set(peaks.filter((q) => peaks.some((o) => {
+    if (Math.sign(o.height) === Math.sign(q.height)) return false;
+    const [dx, dy, times] = [Math.abs(o.x - q.x), Math.abs(o.y - q.y), Math.abs(o.height / q.height)];
+    return (dy < b && dx < beside && times >= LOBE.times) || (dx < a && dy < above && times >= RIPPLE.times);
+  })));
+}
 
 /** All peaks above a height, with the two halves of a spectrum of equal nuclei put together. */
 export function pairsOf(t: PlaneTrace, least?: number, most = 400): PairRow[] {
@@ -40,7 +62,9 @@ export function pairsOf(t: PlaneTrace, least?: number, most = 400): PairRow[] {
     // the lists don't say which hydrogens are on which carbon, but nothing else is likely where two of these shifts meet
     const known = (p.sort === "HSQC" || p.sort === "HMQC") && p.nuclei[0] === "1H" && p.nuclei[1] === "13C" && p.solvent ? SOLVENT[p.solvent] : undefined;
     const ofSolvent = (q: { x: number; y: number }) => known !== undefined && known.H.some((h) => Math.abs(q.x - h.at) < 1.5 * nearness("1H")) && known.C.some((c) => Math.abs(q.y - c.at) < 1.5 * nearness("13C"));
-    return peaks.map((q) => ({ x: q.x, y: q.y, share: q.height / top, ...(edited && { group: q.height > 0 ? "CH, CH_{3}" as const : "CH_{2}" as const }), ...(ofSolvent(q) && { solvent: true }) }));
+    const parts = edited ? lobes(peaks, sheet, p) : undefined;
+    const says = (q: CrossPeak): Partial<PairRow> => (parts?.has(q) ? { unclear: true } : { group: q.height > 0 ? "CH, CH_{3}" : "CH_{2}" });
+    return peaks.map((q) => ({ x: q.x, y: q.y, share: q.height / top, ...(edited && says(q)), ...(ofSolvent(q) && { solvent: true }) }));
   }
   // what lies on the diagonal, and the lines of a multiplet beside it, say nothing about pairs
   const wide = Math.max(0.05, 30 / (p.mhz[0] || 400));
@@ -96,6 +120,7 @@ export function pairsReport(t: PlaneTrace, rows: PairRow[], named: (r: PairRow) 
   const same = sameNucleus(p);
   const [a, b] = p.nuclei.map(nucleusText);
   const lone = rows.filter((r) => r.both === false).length;
+  const unclear = rows.filter((r) => r.unclear);
   return {
     results: [
       { name: same ? "Pairs" : "Peaks", value: String(rows.length), ...(tellsGroups(p) && { note: `${rows.filter((r) => r.group === "CH_{2}").length} of CH_{2} groups` }) },
@@ -104,11 +129,15 @@ export function pairsReport(t: PlaneTrace, rows: PairRow[], named: (r: PairRow) 
       `A peak is a point higher than all others within the width of a multiplet around it, above the lowest contour, and at least 6 times as high as the scatter of its own column and row.`,
       `Its shifts are the middle of the part of it that is higher than 40% of its top.`,
       ...(same ? [`A peak at (${a}, ${b}) and its mirror image on the other side of the diagonal are one pair. Peaks on the diagonal are left out.`] : []),
-      ...(tellsGroups(p) ? ["In this edited spectrum, CH and CH_{3} groups point up and CH_{2} groups point down."] : []),
+      ...(tellsGroups(p) ? [
+        "In this edited spectrum, CH and CH_{3} groups point up and CH_{2} groups point down.",
+        ...(unclear.length ? [`A weak peak gets no group where one of the other sign is right beside it: one at least ${LOBE.times} times as high at the same shift of ${b} and within ${LOBE.far} Hz, or one at least ${RIPPLE.times} times as high at the same shift of ${a} and hardly further off than the recording tells apart.`] : []),
+      ] : []),
     ],
     cautions: [
       ...(p.edited && signed(p) && !tellsGroups(p) ? ["All peaks have the same sign, so this edited spectrum doesn\u2019t tell CH_{2} groups from CH and CH_{3} groups."] : []),
       ...(tellsGroups(p) && !p.how.flip ? ["Which sign is that of CH_{2} groups was judged from where such groups usually are. Check it with a peak that you know. You can turn the signs round under \u201cFrom signals to the map\u201d."] : []),
+      ...(unclear.length ? [`${unclear.length > 1 ? `${unclear.length} weak peaks have` : "1 weak peak has"} no group: ${unclear.map((r) => pairText(r, p.nuclei)).join(", ")}. A much stronger peak of the other sign is right beside ${unclear.length > 1 ? "each of them" : "it"}, and strong peaks often leave such a trace. Leave out what isn\u2019t real.`] : []),
       ...(lone ? [`${lone} ${lone > 1 ? "pairs were" : "pair was"} found on one side of the diagonal only, which can be noise.`] : []),
       ...(p.how.from === "signal" && p.fid && p.fid.mode === "size" && !same ? ["The experiment was recorded without a phase along the vertical axis, so shifts there are less certain."] : []),
       ...(p.sort === "HMBC" ? ["An HMBC spectrum can also show pairs over one bond, as two peaks about 120 to 170 Hz apart around the hydrogen shift."] : []),

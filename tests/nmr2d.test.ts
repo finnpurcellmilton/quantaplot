@@ -172,6 +172,39 @@ describe("cross peaks", () => {
     expect(pairsOf(HMBC).map((r) => `${r.x.toFixed(2)}/${r.y.toFixed(0)}`).sort()).toEqual(["1.36/60", "4.31/14", "4.31/167", "6.63/114", "6.63/120", "7.86/132", "7.86/151", "7.86/167"]);
   });
 
+  it("doesn\u2019t call the foot of a strong peak a CH2 group", () => {
+    // an aromatic CH, a CH3 and a CH2 group, which tell the signs apart
+    const known = [{ H: 7.9, C: 125, high: 9 }, { H: 1.1, C: 18.3, high: 9 }, { H: 2.6, C: 35, high: -6 }];
+    const rows = (more: typeof GROUPS) => {
+      const t = { name: "", plane: planeFrom(hsqc({ groups: [...known, ...more], rows: 256, noise: 0.02 })) };
+      const found = inOrder(pairsOf(t), false);
+      return { found, says: found.filter((r) => (r.y > 40 && r.y < 100) || r.y > 130).map((r) => `${pairText(r, t.plane.nuclei)} ${r.group ?? "?"}`).sort(), text: pairsText(t, found), cautions: pairsReport(t, found).cautions.join() };
+    };
+    // in its row, 25 Hz off, as in a real spectrum of a zinc complex
+    const row = rows([{ H: 7.25, C: 132.7, high: 10 }, { H: 7.187, C: 132.7, high: -2 }]);
+    expect(row.says).toEqual(["7.18/132.7 ?", "7.25/132.7 CH, CH_{3}"]);
+    expect(row.found.filter((r) => r.unclear)).toHaveLength(1);
+    expect(row.text).toMatch(/7\.18\/132\.7, .*2\.60\/35\.0 \(CH_\{2\}\), /);
+    expect(row.cautions).toContain("1 weak peak has no group: 7.18/132.7.");
+    // in its column, where the end of the recording leaves ripples, on both kinds of peaks
+    const step = 150 / 128;
+    expect(rows([{ H: 3.8, C: 60, high: 10 }, { H: 3.8, C: 60 + 1.3 * step, high: -1 }]).says.map((v) => v.split(" ").slice(1).join(" "))).toEqual(["CH, CH_{3}", "?"]);
+    expect(rows([{ H: 3.8, C: 60, high: -10 }, { H: 3.8, C: 60 + 1.3 * step, high: 1 }]).says.map((v) => v.split(" ").slice(1).join(" "))).toEqual(["CH_{2}", "?"]);
+    // but real groups keep their names: one that isn't much lower, and low ones that are further off
+    for (const more of [
+      [{ H: 3.8, C: 60, high: 6 }, { H: 3.737, C: 60, high: -2 }],
+      [{ H: 3.8, C: 60, high: 10 }, { H: 3.65, C: 60, high: -1 }],
+      [{ H: 3.8, C: 60, high: 10 }, { H: 3.737, C: 62.5, high: -1 }],
+      [{ H: 3.8, C: 60, high: 10 }, { H: 3.8, C: 64, high: -1 }],
+    ]) {
+      const { found, says, cautions } = rows(more);
+      expect(says.filter((v) => v.endsWith(" CH_{2}"))).toHaveLength(1);
+      expect(says).toHaveLength(2);
+      expect(found.some((r) => r.unclear)).toBe(false);
+      expect(cautions).not.toContain("no group");
+    }
+  });
+
   it("knows the peak of the solvent, but only where that belongs", () => {
     const solvent = (p: Plane) => pairsOf({ name: "", plane: p }).filter((r) => r.solvent).map((r) => pairText(r, p.nuclei));
     expect(solvent(HSQC.plane)).toEqual(["7.26/77.2"]);

@@ -30,6 +30,9 @@ interface Marked {
 /** A share as a number of percent with two digits. */
 const percentOf = (v: number) => String(Number((100 * v).toPrecision(2)));
 
+/** What a peak of an edited spectrum belongs to, as the table says it. */
+const groupText = (r: PairRow) => r.group ?? (r.unclear ? "unclear" : "");
+
 /** More rows than this are mostly noise, and nobody reads them. */
 const MOST = 150;
 
@@ -132,7 +135,7 @@ export function crossTool(p: Parts): CrossTool {
       return el(
         "tr", { className: skipped(r, m) ? "off" : "" },
         el("td", {}, shiftText(r.x, nuclei[0])), el("td", {}, shiftText(r.y, nuclei[1])),
-        ...(edited ? [el("td", {}, rich(r.group ?? ""))] : []),
+        ...(edited ? [el("td", {}, rich(groupText(r)))] : []),
         el("td", {}, `${percentOf(Math.abs(r.share))}${!edited && r.share < 0 ? " (down)" : ""}`),
         el("td", {}, name),
         el("td", {}, box([r], `Name the peak at ${where} on the figure`, `on ${key}`, (q) => q?.on === true, (on) => ({ on: on || undefined }))),
@@ -145,7 +148,7 @@ export function crossTool(p: Parts): CrossTool {
     const [a, b] = nuclei.map(nucleusText);
     answer.append(table([same ? `${a}, ppm` : `${a}, ppm`, same ? `with ${b}, ppm` : `${b}, ppm`, ...(edited ? ["Group"] : []), "Height, %", "Name", everyone, "Report"], body, "cross-peaks"));
     const nameOf = (r: PairRow) => markOf(t, r)?.text ?? "";
-    const plain = reported.map((r) => [shiftText(r.x, nuclei[0]), shiftText(r.y, nuclei[1]), ...(edited ? [r.group ?? ""] : []), percentOf(r.share), nameOf(r)]);
+    const plain = reported.map((r) => [shiftText(r.x, nuclei[0]), shiftText(r.y, nuclei[1]), ...(edited ? [groupText(r)] : []), percentOf(r.share), nameOf(r)]);
     answer.append(copyable([`${a}, ppm`, `${b}, ppm`, ...(edited ? ["Group"] : []), "Height, %", "Name"], plain, "cross-copy")[1]);
     const line = el("p", { id: "cross-text" }, rich(pairsText(t, reported, nameOf)));
     const copied = el("span", { className: "small" });

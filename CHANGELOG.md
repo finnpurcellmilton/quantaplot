@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.32.1 (26 December 2026)
+
+- **Edited HSQC spectra no longer show CH₂ groups that aren't there.** Strong peaks often leave a weak trace of the other sign right beside them, which was listed as a CH₂ group, or beside a strong CH₂ group as CH or CH₃. Such peaks are now listed as "unclear" and have no group in the line for a paper. If you have reported a very weak CH₂ group from an earlier version, check it.
+
 ## 0.32.0 (26 December 2026)
 
 **[PDF files are downloaded directly](docs/figures.md).** The print window is gone.

@@ -45,6 +45,7 @@ COSY, TOCSY, NOESY, ROESY, HSQC, HMQC, HMBC, H2BC and HSQC-TOCSY experiments ope
 - Carbon spectra are listed without areas, because those don't tell how many carbons there are.
 - Series of spectra that measure T1 or T2, J-resolved and 3D spectra, and DOSY from Varian and JEOL spectrometers don't open yet. 2D spectra recorded with only a part of the waits (NUS) open if TopSpin's finished spectrum is in the folder.
 - Which sign is that of the CH₂ groups in an edited HSQC is judged from where such groups usually are. Check it with a peak that you know. One tick turns the signs round.
+- Strong peaks in an edited HSQC often leave a weak trace of the other sign right beside them. Such a peak is listed as "unclear", without a group, and the working names it. Leave it out of the report if it isn't real.
 - HMBC spectra are shown without signs. They can also hold pairs over one bond, as two peaks 120 to 170 Hz apart.
 - A diffusion coefficient is only as good as the calibration of the gradients and the temperature. Convection in the tube makes it too high.
 - Where the signals of two molecules overlap, the coefficient lies between theirs. Use a signal that stands alone.

@@ -24,7 +24,7 @@ Drop files onto the page and they are plotted. What is said here holds for all k
 - **Draws bar charts.** Paste a table of samples and values, or type one. Repeats become a mean with its error bar. [More below](#bar-charts).
 - **Draws maps and 3D plots.** A scan of excitation and emission becomes a contour map, a surface, or a row of lines in 3D, which you turn with the mouse. So does any series of spectra, over time or temperature for example. [More below](#maps-and-3d-plots).
 - **Lets you finish the figure here.** Two vertical axes, a second scale along the top, a break in the axis, insets, arrows and text, and a line style for each trace. Every step can be undone. [More below](#finishing-a-figure).
-- **Saves at the printed size.** Choose the column width of your journal and the text comes out at the point size you set. PNG and TIFF files carry their resolution, so Word places them at the right size. SVG, PDF and CSV are there too.
+- **Saves at the printed size.** Choose the column width of your journal and the text comes out at the point size you set. PNG and TIFF files carry their resolution, so Word places them at the right size. A PDF is one page of the size of the figure, with sharp lines, its text as text, and its font inside. SVG and CSV are there too.
 - **Saves your work.** One file holds the figure with its traces, settings, measurements, structures and text. Open it later and go on where you stopped, or give it to somebody else.
 - **Puts chemical structures on the figure.** Open a ChemDraw or `.mol` file, paste SMILES, draw the molecule, or start from a common dye or ligand. It goes where it covers no data, and you can drag it somewhere else. Bonds and letters keep the ACS proportions that ChemDraw uses.
 - **Writes the caption and methods for Word.** One button copies the figure, a numbered caption, your results, the methods and their references. Another saves them as a Word file. The text repeats what your files and settings say, such as the instrument and its scan speed. What they don't say, such as the solvent, is left as a yellow gap for you to fill in.
@@ -88,7 +88,8 @@ Open the file of a 3D scan and the map is there. Or plot at least three spectra 
 - The column widths in the "Size" menu are those that the publishers asked for in December 2026, as far as I could find them. Journals differ, so check the guide of yours.
 - A note keeps its height on the paper when you scale the traces in another way. Check the arrows after normalising.
 - Looks are kept in your browser on this computer. Clearing the browser's data removes them.
-- "PDF" opens the print window of your browser. Choose "Save as PDF" there. The page has the size of the figure, and its text stays text. Safari may put it on a larger page.
+- The letters of a PDF are Liberation Sans, a free font as wide as Arial that looks almost the same. If your journal insists on Arial itself, send a TIFF, which takes the Arial of your computer.
+- Letters that this font lacks, such as Chinese or Arabic ones, go into a PDF as very fine dots (about 2000 to the inch at 9 pt). You can still search for them, but not for words that run from the right.
 
 ### Bars and maps
 

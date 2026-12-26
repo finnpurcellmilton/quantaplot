@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.32.0 (26 December 2026)
+
+**[PDF files are downloaded directly](docs/figures.md).** The print window is gone.
+
+- **One page of exactly the size of the figure.** Lines stay sharp, text stays text, and the font is inside, as journals ask.
+- **Small files.** A plot takes about 20 kB, and micrographs keep every dot of the 600 dpi picture.
+- **Any letters.** Chinese, Arabic or rare signs in the name of a sample are drawn too.
+- **Equations and structures** saved as a PDF can be opened here again and changed, like PNG and SVG.
+
 ## 0.31.0 (26 December 2026)
 
 **[XPS](docs/xps.md).** Open the spectra of an X-ray photoelectron spectrometer, correct their charge, fit the states and get the composition.

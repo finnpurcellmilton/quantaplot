@@ -70,4 +70,4 @@ To compare the readers with exports from your own instrument, put pairs such as 
 
 Quantaplot is made by [Finn Purcell-Milton](https://orcid.org/0000-0002-3591-9477). Most of the code was written with Claude Code, Anthropic's coding agent. Most instrument formats are read by [OpenReadout](https://github.com/openreadout/openreadout), molecules by [OpenChemLib](https://github.com/cheminfo/openchemlib-js), and Spectragryph was the inspiration. [All sources](docs/credits.md)
 
-MIT licence. OpenReadout is included under its own [MIT licence](public/vendor/openreadout/README.md), and OpenChemLib under its [BSD licence](public/vendor/openchemlib/LICENSE).
+MIT licence. OpenReadout is included under its own [MIT licence](public/vendor/openreadout/README.md), OpenChemLib under its [BSD licence](public/vendor/openchemlib/LICENSE), and the font Liberation Sans under the [SIL Open Font License](public/vendor/liberation/LICENSE).

@@ -19,7 +19,8 @@ import { isOrigin, readOrigin } from "./origin";
 import { isPerkinDown, readPerkinDown } from "./perkin";
 import { cannotReadPhoto, isCasa, isPhi, isScienta, isSpecs, isThermo, isVamas, readCasa, readPhi, readScienta, readSpecs, readThermo, readVamas, type Found } from "./photo";
 import { isEmi, isSer, readEmi, readSer } from "./ser";
-import { isSvg, readDocx } from "./pieces";
+import { isPdf } from "../core/pdf";
+import { isSvg, piecesInPicture, readDocx } from "./pieces";
 import { namedInText, tracesFrom } from "./named";
 import type { Collection } from "./sets";
 import { offersIn } from "./table";
@@ -109,6 +110,11 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
   if (isBrukerRaw(bytes)) return { traces: readBrukerRaw(bytes, name) };
   if (isPhilipsRaw(bytes)) return { traces: readPhilipsRaw(bytes, name) };
   if (isCdx(bytes)) return { drawing: readChemDraw(bytes) };
+  if (isPdf(bytes)) {
+    const pieces = piecesInPicture(bytes);
+    if (pieces) return { pieces };
+    throw new ReadError("Only PDFs of equations and structures that were saved here can be opened again. For a figure, open the saved work it came from (.quantaplot).");
+  }
   if (looksLikeText(bytes)) {
     const top = decode(bytes.subarray(0, 4000));
     if (isCdxml(top)) return { drawing: readChemDraw(bytes) };

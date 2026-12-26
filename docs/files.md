@@ -71,7 +71,7 @@ If a table comes out wrong, you can [say how to read it](#how-a-file-was-read).
 | Crystal structures, `.cif` | Quantaplot | 68 of 68 give the same atoms as GEMMI |
 | ChemDraw `.cdx`, `.cdxml` | Quantaplot | 104 real files with 160 molecules. The 133 without typed labels have the same atoms and bonds as in RDKit. The other 27 are drawn with their labels as they stand |
 | Molecules as `.mol`, `.sdf` (the first one) or SMILES | OpenChemLib | Automated tests |
-| Equations and structures saved here as `.png`, `.svg` or `.docx` | Quantaplot | Automated tests, and after Word had saved the file again |
+| Equations and structures saved here as `.png`, `.svg`, `.pdf` or `.docx` | Quantaplot | Automated tests, and after Word had saved the file again |
 | JCAMP-DX, Shimadzu, Bruker OPUS, Thermo OMNIC, Renishaw, GRAMS `.spc`, other JASCO `.jws` | OpenReadout | By OpenReadout; not tested here on real files beyond JCAMP-DX. For infrared, `.spa` and OPUS files were only tried with made-up ones |
 
 "Match" means the same number of points, with every value within 1 part in 100,000 of the tallest.

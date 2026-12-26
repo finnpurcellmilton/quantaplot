@@ -6,7 +6,7 @@ import { setDpi } from "../core/png";
 import { writeTiff } from "../core/tiffout";
 import { writeWork } from "../core/work";
 import { version } from "../../package.json";
-import { printDrawing, PRINTING } from "./print";
+import { pdf } from "./pdf";
 import { build, figureNow } from "./figure";
 import { $, beside, IMAGE, now, type Paper, select } from "./now";
 import { each, letterAt } from "./panels";
@@ -68,10 +68,7 @@ saving("tiff", async () => {
   download(writeTiff(canvas.width, canvas.height, dpi, (row, count) => from.getImageData(0, row, canvas.width, count).data), "figure.tif");
 });
 saving("svg", () => download(new Blob([figureNow(600).svg], { type: "image/svg+xml" }), "figure.svg"));
-saving("pdf", async () => {
-  $("saved").textContent = PRINTING;
-  await printDrawing(figureNow(600).svg, "figure");
-});
+saving("pdf", async () => download(await pdf(figureNow(600).svg), "figure.pdf"));
 saving("csv", () => {
   const sheet = (letter?: string): Sheet[] => {
     const { series, options, own } = build();

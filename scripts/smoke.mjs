@@ -4,6 +4,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { inflateSync } from "node:zlib";
 import { chromium } from "playwright-core";
 import { preview } from "vite";
 import { cdx, noise, opj, xlsx } from "../tests/make.ts";
@@ -2297,38 +2298,58 @@ async function bars() {
   check("the table fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 }
 
-/** PDF files. The print window itself can't be tested, so the page that goes to it is caught and made into a file here. */
+/** PDF files: downloaded like any other, one page of the size of the drawing, with their text and font inside. */
 async function printing() {
   const page = await open();
-  await page.addInitScript(() => {
-    window.print = () => {
-      const css = document.adoptedStyleSheets.flatMap((s) => [...s.cssRules].map((r) => r.cssText)).join("\n");
-      window.top.printed = { html: document.body.innerHTML, css, title: window.top.document.title, framed: window !== window.top };
-      window.dispatchEvent(new Event("afterprint"));
-    };
-  });
-  await page.reload();
-  /** Press a button, and give what is in the file: its pages with their sizes in cm, fonts and pictures. */
+  await page.evaluate(() => (window.print = () => (window.printed = true)));
+  /** Press a button, and give what is in the file: its pages with their sizes in cm, fonts, pictures and words. */
   const made = async (button, name) => {
-    await page.evaluate(() => delete window.printed);
-    await page.click(button);
-    await page.waitForFunction(() => window.printed);
-    const { html, css, title, framed } = await page.evaluate(() => window.printed);
-    const sheet = await browser.newPage();
-    await sheet.setContent(`<!doctype html><title>${title}</title><body>${html}</body>`);
-    await sheet.addStyleTag({ content: css });
-    const bytes = await sheet.pdf({ path: join(pictures, name), preferCSSPageSize: true, printBackground: true });
-    await sheet.close();
+    const [d] = await Promise.all([page.waitForEvent("download"), page.click(button)]);
+    const path = join(pictures, name);
+    await d.saveAs(path);
+    const bytes = readFileSync(path);
     const text = bytes.toString("latin1");
-    const sizes = [...text.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].map((m) => [m[1], m[2]].map((v) => (Number(v) * 2.54) / 72));
-    return { title, framed, sizes, fonts: (text.match(/\/FontFile2/g) ?? []).length, images: (text.match(/\/Subtype \/Image/g) ?? []).length };
+    const streams = [...text.matchAll(/(<<[^\n]*?\/Length (\d+) >>)\nstream\n/g)].map((m) => {
+      const raw = bytes.subarray(m.index + m[0].length, m.index + m[0].length + Number(m[2]));
+      return { dict: m[1], data: m[1].includes("/FlateDecode") && !m[1].includes("/Subtype /Image") ? inflateSync(raw).toString("latin1") : "" };
+    });
+    const count = (what) => text.split(what).length - 1;
+    return {
+      file: d.suggestedFilename(),
+      sizes: [...text.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].map((m) => [m[1], m[2]].map((v) => (Number(v) * 2.54) / 72)),
+      fonts: count("/FontFile2"),
+      images: count("/ColorSpace /Device") - count("/ShadingType"),
+      masks: count("/ImageMask"),
+      texts: streams.reduce((n, s) => n + (s.data.match(/^BT /gm) ?? []).length, 0),
+      letters: streams.flatMap((s) => [...s.data.matchAll(/^<\w{4}> <(\w+)>$/gm)].map((m) => String.fromCharCode(...m[1].match(/.{4}/g).map((h) => parseInt(h, 16))))).join(""),
+      kB: Math.round(bytes.length / 1024),
+      path,
+    };
   };
-  const near = (a, b) => Math.abs(a - b) < 0.03;
+  const short = ({ letters, path, ...rest }) => JSON.stringify(rest);
+  const near = (a, b) => Math.abs(a - b) < 0.01;
   await showExample(page);
   await page.waitForSelector("#figure svg");
   const plot = await made("#pdf", "plot.pdf");
-  check("a figure becomes one page of its own size, with its font", plot.framed && plot.sizes.length === 1 && near(plot.sizes[0][0], 8.3) && plot.fonts > 0 && plot.images === 0, JSON.stringify(plot));
-  check("the page says what to choose", (await page.locator("#saved").innerText()).includes("Save as PDF") && plot.title === "figure" && (await page.title()).startsWith("Quantaplot"), await page.title());
+  check("a figure is downloaded as one page of its own size, with its font", plot.file === "figure.pdf" && plot.sizes.length === 1 && near(plot.sizes[0][0], 8.3) && plot.fonts > 0 && plot.images === 0 && plot.kB < 100, short(plot));
+  check("and nothing is printed", !(await page.evaluate(() => window.printed)) && (await page.locator("#saved").innerText()) === "Saved figure.pdf to your downloads.", await page.locator("#saved").innerText());
+  check("its text stays text", plot.texts >= (await page.locator("#figure svg text").count()) && [..."Wavelength (nm)"].every((c) => plot.letters.includes(c)), `${plot.texts} pieces, ${plot.letters}`);
+  // every kind of figure there is
+  const kinds = await page.locator("#tabs button").allInnerTexts();
+  const failures = [];
+  for (const [i, kind] of kinds.entries()) {
+    await page.locator("#tabs button").nth(i).click();
+    await page.waitForTimeout(120);
+    const p = await made("#pdf", `kind-${i}.pdf`).catch(async () => ({ sizes: [], said: await page.locator("#saved").innerText() }));
+    if (p.sizes.length !== 1 || !p.fonts) failures.push(`${kind}: ${p.said ?? short(p)}`);
+  }
+  check("every kind of figure can be a PDF", kinds.length > 10 && !failures.length, failures.join(" | ") || `${kinds.length} kinds`);
+  await page.locator("#tabs button").first().click();
+  const name = page.locator("#list li:not(#region):not(.off) textarea.name").first();
+  await name.fill("\u91cf\u5b50\u30c9\u30c3\u30c8 5 nm");
+  await page.waitForFunction(() => document.querySelector("#figure svg").textContent.includes("\u91cf\u5b50"));
+  const foreign = await made("#pdf", "foreign.pdf");
+  check("letters that the font lacks are drawn, and can be searched for", foreign.masks > 0 && foreign.letters.includes("\u91cf\u5b50\u30c9\u30c3\u30c8"), short(foreign));
   await page.click("#add-panel");
   const m = balls(240, 240, rows(3, 3, 80, () => 30));
   await page.setInputFiles("#file", { name: "grid.dm3", mimeType: "", buffer: Buffer.from(dm(dmPicture(240, 240, [...m.data], 0.25, "nm", { Voltage: 200000 }))) });
@@ -2336,12 +2357,25 @@ async function printing() {
   await page.locator("#panels .segments button", { hasText: "Whole figure" }).click();
   await page.waitForFunction(() => document.querySelector("#figure image"));
   const both = await made("#pdf", "panels.pdf");
-  check("the second file has its name too", both.title === "figure" && (await page.title()).startsWith("Quantaplot"), `${both.title}, ${await page.title()}`);
-  check("a figure of two columns with a picture does too", both.sizes.length === 1 && near(both.sizes[0][0], 17.1) && both.images > 0, JSON.stringify(both));
+  check("a figure of two columns with a picture does too", both.sizes.length === 1 && near(both.sizes[0][0], 17.1) && both.images === 1 && both.fonts > plot.fonts, short(both));
   await page.click('a[href="#chemistry"]');
   await page.fill("#equation", "2 H2 + O2 -> 2 H2O");
   const equation = await made('#page-chemistry button:text-is("PDF")', "equation.pdf");
-  check("and so does an equation", equation.title === "equation" && equation.sizes.length === 1 && equation.sizes[0][1] < 1 && equation.fonts > 0, JSON.stringify(equation));
+  check("and so does an equation", equation.file === "equation.pdf" && equation.sizes.length === 1 && equation.sizes[0][1] < 1 && equation.fonts > 0, short(equation));
+  await page.fill("#equation", "");
+  await page.setInputFiles("#file", equation.path);
+  check("which can be opened again to change it", await until(async () => (await page.locator("#equation").inputValue()) === "2 H2 + O2 -> 2 H2O"), await page.locator("#equation").inputValue());
+  // without its font there is no file, but the page says why, and goes on
+  const other = await open();
+  await showExample(other, '#examples [data-of="infrared"]');
+  const before = errors.length;
+  await other.route("**/vendor/liberation/*", (r) => r.abort());
+  await other.click("#pdf");
+  check("the page says it when the font doesn\u2019t load", await until(async () => (await other.locator("#saved").innerText()).startsWith("That didn't work: the font for the PDF didn't load, so check your connection")), await other.locator("#saved").innerText());
+  errors.splice(before, errors.length, ...errors.slice(before).filter((e) => !/ERR_FAILED/.test(e)));
+  await other.unroute("**/vendor/liberation/*");
+  const [d] = await Promise.all([other.waitForEvent("download"), other.click("#pdf")]);
+  check("and it works once the connection is back", d.suggestedFilename() === "figure.pdf");
 }
 
 /** NMR spectra: folders of a spectrometer, the steps from the signal, signals, areas and amounts. */

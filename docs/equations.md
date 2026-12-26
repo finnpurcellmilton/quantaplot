@@ -18,7 +18,7 @@ This page works without a spectrum. Type an equation as you would in an e-mail, 
 - **Draws structures.** Bonds, wedges, rings and chains with the mouse, and letters over an atom to change it, as in ChemDraw. Groups such as CO2H, OMe or Boc count in the formula. An atom with too many bonds is circled in red. You can also start from a ChemDraw or `.mol` file, SMILES, or a list of 53 common dyes, ligands, solvents and reagents.
 - **Copies to Word.** Equations become Word's own, so you can change them there. Schemes and structures become drawings at their printed size, which stay sharp. Word can number them. After moving one, select everything and press F9 to renumber. "Save all as a Word file" gives you everything at once.
 - **Goes elsewhere too.** PNG, SVG and PDF, LaTeX (mhchem), plain text for e-mails, `.mol` files and SMILES.
-- **Can be changed later.** Open a picture or Word file that was saved here, and its equations and structures are back. This works even after Word has saved the file again.
+- **Can be changed later.** Open a picture, PDF or Word file that was saved here, and its equations and structures are back. This works even after Word has saved the file again.
 
 ![The same scheme and four equations in Word, numbered (1) to (5)](equations-word.png)
 
@@ -30,5 +30,5 @@ This page works without a spectrum. Type an equation as you would in an e-mail, 
 - A balanced equation can still be wrong. Only atoms and charges are counted.
 - Word makes pasted pictures coarser when it saves (220 dpi). This happens to schemes that are pasted with a number beside them. For print, use "Save all as a Word file", where they stay sharp.
 - Word has no equilibrium arrow with one side shorter, so its own equations show ⇌. Pictures show it as drawn.
-- Only pictures and Word files that were saved here open as equations. Pictures from ChemDraw don't, so open the ChemDraw file itself. You get its structures, and not its arrows and text.
+- Only pictures, PDFs and Word files that were saved here open as equations. Pictures from ChemDraw don't, so open the ChemDraw file itself. You get its structures, and not its arrows and text.
 - Molecules with bridges or cages can come out badly laid out from SMILES. Move the atoms, or open a drawing of them.

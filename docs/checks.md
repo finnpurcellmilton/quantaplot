@@ -191,3 +191,16 @@ Those spreadsheets used absorbance itself where the exact equation has 1 − 10^
 | Equations for Word and LaTeX | Word for Windows, 103 equations, and pdfLaTeX with mhchem, 628 equations, with every special sign | All open, without errors |
 | The page for Word | Pasted into, and opened in, Word for Windows | The figure keeps its size and Word numbers the caption. Other word processors haven't been tried |
 | The sums in the working | Done again by a script, on 420 real spectra, 117 CD files, 11 decays, 332 infrared spectra and 301 spectra with fitted bands | All 22,144 agree to the last figure shown |
+
+## PDF files
+
+These are 264 drawings of every kind that the page makes, from plots and maps to micrographs and equations.
+
+| What | Against | Result |
+| --- | --- | --- |
+| How they look | Chrome's own drawing at 288 dpi, with the same font, against the PDF in MuPDF, Poppler, and PDFium, which Chrome and Edge use | The typical one differs in 0.2 of 10,000 dots, and 90% in fewer than 1. The worst, a tiny equation in PDFium, differs in 50, because the program rounds the page to whole dots |
+| Their text | The words of the drawings, 6,226 in all | All are in the file, and can be searched for and copied |
+| Their form | Ghostscript, set to stop at any warning, and qpdf | No complaints |
+| In LaTeX | pdfLaTeX, with 40 of them | All are taken in |
+
+They haven't been tried in Illustrator, Acrobat or Affinity.

@@ -1,4 +1,5 @@
-import { isPng, piecesInPng, piecesInXml, type Pieces } from "../core/pieces";
+import { carriedIn, isPdf } from "../core/pdf";
+import { isPng, parsePieces, piecesInPng, piecesInXml, type Pieces } from "../core/pieces";
 import { ReadError } from "../core/types";
 import { decode } from "./text";
 import { openZip } from "./zip";
@@ -6,6 +7,7 @@ import { openZip } from "./zip";
 /** Pictures that were saved here hold what they were drawn from. Returns null for any other picture. */
 export function piecesInPicture(b: Uint8Array): Pieces | null {
   if (isPng(b)) return piecesInPng(b);
+  if (isPdf(b)) return parsePieces(carriedIn(b) ?? "");
   return piecesInXml(decode(b));
 }
 

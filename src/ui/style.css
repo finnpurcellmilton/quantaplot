@@ -249,6 +249,7 @@ dialog .end { justify-content: flex-end; }
 #many ol.steps li { padding: .1rem 0; }
 #many ol.steps select { padding: .1rem .3rem; }
 #many .remove { padding: .05rem .4rem; border-color: transparent; background: none; color: var(--soft); }
+#many .with { display: inline-flex; align-items: center; }
 #many #many-status { margin: 0; font-weight: 600; }
 #many #many-status + .warn { margin-top: 0; }
 .for-many { display: contents; }

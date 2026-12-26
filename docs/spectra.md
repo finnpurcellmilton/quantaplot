@@ -2,6 +2,8 @@
 
 [Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
+Is this your first time? [Your first day](first-day.md) goes through a figure and a quantum yield step by step, with practice files.
+
 Every answer comes with its working, written out line by line with your numbers, so you can check it with a calculator or copy it into a lab book.
 
 ## Preparing spectra
@@ -70,7 +72,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 ### Quantum yields and emission
 
 - Some PerkinElmer fluorescence files don't say whether a scan is emission or excitation. They open as emission; change it in the list if that's wrong, because only emission is rescaled in energy.
-- A quantum yield needs both emission spectra measured with the same excitation wavelength, slits and detector settings, and corrected for the detector's response. Quantaplot can't tell whether your instrument did that. If it didn't, do it under "Prepare the data".
+- A quantum yield needs both emission spectra measured with the same excitation wavelength, slits and detector settings, and corrected for the detector's response. Where the files hold these settings, Quantaplot compares them and tells you what was different. Text exports of Shimadzu say whether the program corrected the readings ("CorrectionData") or not ("RawData"). Most other files don't, so you have to know it. If yours weren't corrected, do it under "Prepare the data".
 - Emission in a sphere is corrected for the detector only if you or your instrument did so. The line of excitation must not be cut off at its top, and the page warns you if it is.
 
 ### Quantum dots, quenching and energy transfer

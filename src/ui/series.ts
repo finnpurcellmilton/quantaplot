@@ -449,7 +449,7 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
     const over = !peaks ? [] : a.rows.filter((r) => r.text.trim() && [a.taking, a.taking.second].some((q) => q?.at !== undefined && sameIn(rowsOf(r.trace), q.at, q.called)?.flat)).map((r) => flat(r.trace.name));
     if (over.length) answer.append(el("p", { className: "warn" }, `The top of the peak is cut off in ${over.join(", ")}, because the detector had reached its limit. Leave ${over.length > 1 ? "them" : "it"} out, or dilute and measure again.`));
     const full = a.points ? [] : a.rows.filter((r) => r.text.trim() && cutIn(r.trace, a.taking)).map((r) => flat(r.trace.name));
-    if (full.length) answer.append(el("p", { className: "warn" }, `The top of ${full.join(", ")} is flat, with several readings of the same value, so the detector was probably saturated. ${full.length > 1 ? "Their values are" : "Its value is"} too low. Leave ${full.length > 1 ? "them" : "it"} out, or measure again with narrower slits.`));
+    if (full.length) answer.append(el("p", { className: "warn" }, `The top of ${full.join(", ")} is flat, with several readings of the same value, so the detector was probably saturated. ${a.taking.take === "place" ? "The band can be anywhere in the flat part." : `${full.length > 1 ? "Their values are" : "Its value is"} too low.`} Leave ${full.length > 1 ? "them" : "it"} out, or measure again with narrower slits.`));
     const r = solve(a);
     if (a.asked.relation === "own") {
       const { x, y } = sidesOf(a.asked);

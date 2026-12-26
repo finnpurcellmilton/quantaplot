@@ -5,6 +5,7 @@ import { readWork, writeWork, type StoredWork } from "../src/core/work";
 import { yieldReport, type YieldInput } from "../src/core/working";
 import { STANDARDS } from "../src/core/yield";
 import { openFile, readFile } from "../src/readers";
+import { leafOfText, readBy, startWith } from "../src/readers/byhand";
 import { readTables } from "../src/readers/text";
 import { bySize, dataSet, downBy } from "../src/readers/shimadzu";
 import { engine } from "./engine";
@@ -97,6 +98,24 @@ describe("3D scans", () => {
     expect([down[0].kind, down.length]).toEqual(["excitation", em.length]);
     expect([across[0].kind, across.length]).toEqual(["emission", ex.length]);
   });
+
+  /** A table of a scan whose first column holds the wavelengths `down`, and nothing else says which ones these are. */
+  const plain = (down: number[], across: number[], at: (down: number, across: number) => number) => drop([["", ...across.map((v) => v.toFixed(1))].join(","), ...down.map((d) => [d.toFixed(1), ...across.map((c) => at(d, c).toFixed(3))].join(","))].join("\n"));
+
+  test("also where the middle of the two ranges would tell the opposite", async () => {
+    // excitation from 420 to 700 nm, each time with the emission from 300 to 700 nm
+    const emission = await plain(range(300, 700, 4), range(420, 700, 10), (m, x) => glow(x - 60, m - 60));
+    expect([emission[0].kind, emission[0].fixed]).toEqual(["emission", 420]);
+    // emission at 380 to 480 nm, each time with the excitation from 300 to 700 nm
+    const excitation = await plain(range(300, 700, 4), range(380, 480, 10), (x, m) => 900 * band(x, 390, 20) * band(m, 470, 30) + 3000 * band(m, x, 5));
+    expect([excitation[0].kind, excitation[0].fixed]).toEqual(["excitation", 380]);
+  });
+
+  test("a few bright readings on a side that was hardly recorded don\u2019t decide it", async () => {
+    // only what was excited at 430 nm or more has readings below its own wavelength, and those are stray light
+    const list = await plain(range(400, 800, 4), range(350, 450, 10), (m, x) => (m < x - 25 ? 5000 + 400 * (m % 3) * x : glow(x, m)));
+    expect([list[0].kind, list[0].fixed]).toEqual(["emission", 350]);
+  });
 });
 
 describe("UVProbe and LabSolutions UV-Vis", () => {
@@ -116,6 +135,19 @@ describe("UVProbe and LabSolutions UV-Vis", () => {
       const [s] = await read(['"film.spc - RawData"', `"Wavelength nm.","${title}"`, ...xs.map((x) => `${x.toFixed(2)},${(100 * 10 ** -curve(x)).toFixed(3)}`)].join("\n"));
       expect(s).toMatchObject({ name: "film", kind, yUnit: "%" });
     }
+  });
+
+  test("also where all of them are so low that they could be absorbances", async () => {
+    for (const [title, kind] of [["T%", "transmittance"], ["%T", "transmittance"], ["Trans.", "transmittance"], ["R%", "reflectance"], ["Refl.", "reflectance"], ["Ref.", "reflectance"]] as const) {
+      const [s] = await read(['"film.spc - RawData"', `"Wavelength nm.","${title}"`, ...xs.map((x) => `${x.toFixed(2)},${(0.02 + 3 * curve(x)).toFixed(3)}`)].join("\n"));
+      expect([title, s.kind]).toEqual([title, kind]);
+    }
+  });
+
+  test("a table that is read by hand keeps the settings", () => {
+    const leaves = [leafOfText(fluorescence())];
+    const [s] = readBy(leaves, startWith(leaves), "scan.txt");
+    expect(s.recorded).toMatchObject({ instrument: "Shimadzu RF-6000", sensitivity: "High" });
   });
 
   test("a folder isn't part of the name", () => {

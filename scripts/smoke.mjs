@@ -10,6 +10,7 @@ import { preview } from "vite";
 import { cdx, noise, opj, xlsx } from "../tests/make.ts";
 import { balls, dm, dmPicture, png, rows, serSpectra, tiff } from "../tests/make-micrographs.ts";
 import { bruker, brukerDiffusion, brukerHsqc } from "../tests/make-nmr.ts";
+import { practiceFiles } from "../tests/make-practice.ts";
 import { gwy, jpk, nid } from "../tests/make-probes.ts";
 import { andi, run as injection } from "../tests/make-runs.ts";
 
@@ -4665,8 +4666,135 @@ async function formulas() {
   await page.screenshot({ path: join(pictures, "formula-series.png"), fullPage: true });
 }
 
+/** The steps of docs/first-day.md, on a laptop. The names and the numbers that the guide prints must be the ones on the page. */
+async function student() {
+  const guide = readFileSync("docs/first-day.md", "utf8");
+  const page = await open(await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true }));
+  page.setDefaultTimeout(15_000);
+  const seen = new Set();
+  /** Let the page settle, and remember every line on it. */
+  const look = async () => {
+    await page.waitForTimeout(350);
+    for (const l of await page.evaluate(() => [...document.querySelectorAll("body, select")].flatMap((e) => e.innerText.split(/[\n\t]/)))) seen.add(l.replace(/^[^\p{L}\d]+/u, "").trim());
+  };
+  const files = Object.entries(practiceFiles()).map(([name, text]) => ({ name: name.split("/").at(-1), folder: name.includes("/"), mimeType: "", buffer: Buffer.from(text) }));
+  const give = async (folder) => {
+    const mine = files.filter((f) => f.folder === folder);
+    await page.setInputFiles("#file", mine.map(({ folder: _, ...f }) => f));
+    await page.waitForFunction((n) => held() === n, mine.length);
+    await look();
+  };
+  const tool = async (name) => {
+    await page.click(`#tools button:text-is("${name}"), #tools button:has(:text-is("${name}"))`);
+    await look();
+  };
+  const pick = async (label, option) => {
+    await page.getByLabel(label, { exact: true }).selectOption({ label: option });
+    await look();
+  };
+  const answer = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+  const side = async (name) => {
+    await page.click(`#sides :text-is("${name}")`);
+    await look();
+  };
+  /** What the guide says, found by a pattern with the numbers in brackets. */
+  const said = (pattern) => pattern.exec(guide.replace(/\s+/g, " "))?.slice(1).map(Number) ?? [];
+
+  await give(false);
+  const kinds = await page.locator("#list li select").evaluateAll((l) => l.map((k) => k.selectedOptions[0].text));
+  check("first day: two spectra are absorption and two emission", [...kinds].sort().join() === "Absorption,Absorption,Emission,Emission", kinds.join());
+  check("first day: the line under the figure says why they are equally high", (await page.locator("#note").innerText()).includes("Normalised, because these traces are in different units."));
+
+  await tool("Peaks");
+  await pick("Trace to measure", "Dots emission");
+  const [at, wide] = said(/The peak is at (\d+) nm, and it is (\d+) nm wide/);
+  const peak = /Peak (\d+\.\d) nm ([\d.]+) eV FWHM (\d+\.\d) nm/.exec(await answer())?.slice(1).map(Number) ?? [];
+  check("first day: the peak is where the guide says", at === Math.round(peak[0]) && wide === Math.round(peak[2]), `${at}, ${wide}: ${peak}`);
+  const [energy, , plain] = said(/The peak is at ([\d.]+) eV, but 1239\.84 \/ (\d+) gives (\d\.\d+)/);
+  check("first day: and so are its energies", Math.abs(energy - peak[1]) < 0.0051 && Math.abs(plain - 1239.84 / peak[0]) < 0.0051 && (await answer()).includes("meV away"), `${energy}, ${plain}: ${peak}`);
+
+  await tool("Quantum yield");
+  const light = async (nm) => {
+    await page.getByLabel("Excitation wavelength in nm").fill(nm);
+    await look();
+  };
+  await light("480");
+  await pick("Solvent of the sample", "Water");
+  await pick("Emission of sample", "Dots emission");
+  await pick("Absorbance of sample", "Dots absorption");
+  await pick("Reference", "Rhodamine 6G in ethanol");
+  await pick("Emission of reference", "Rhodamine 6G emission");
+  await pick("Absorbance of reference", "Rhodamine 6G absorption");
+  const percent = async () => Number(/Quantum yield (\d+(?:\.\d+)?)%/.exec(await answer())?.[1]);
+  const [right] = said(/You should get (\d+)%/);
+  check("first day: the quantum yield is the one in the guide", (await percent()) === right, `${await percent()}%`);
+  check("first day: nothing on the page doubts it", (await page.locator("#answer .warn").count()) === 0, (await page.locator("#answer .warn").allInnerTexts()).join(" | "));
+  await light("470");
+  const [wrong] = said(/The answer becomes (\d+)%/);
+  check("first day: the wrong light gives a wrong answer without a warning", (await percent()) === wrong && (await page.locator("#answer .warn").count()) === 0, `${await percent()}%`);
+  await light("480");
+  await page.click('#answer button:text-is("Add it to the methods text")');
+  await look();
+
+  await side("Settings");
+  await side("Save");
+  const [work] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
+  check("first day: the work can be saved", work.suggestedFilename().endsWith(".quantaplot"), work.suggestedFilename());
+  await page.click("#writeup > summary");
+  await look();
+  const text = await page.locator("#writeup").innerText();
+  check("first day: the text for Word has the quantum yield in it, and gaps", text.includes(`quantum yield of ${right}%`) && text.includes("[instrument]"), text.slice(0, 900));
+
+  await page.click("#clear");
+  await give(true);
+  await side("Tools");
+  if ((await page.locator('#tools button[aria-pressed="true"]').allInnerTexts()).join() !== "Peaks") await tool("Peaks");
+  await page.click("#to-many");
+  await until(async () => (await page.locator("#many").innerText()).includes("needs a look"));
+  await look();
+  const doubt = await page.locator("#many tr.note").allInnerTexts();
+  check("first day: one of six needs a look", (await page.locator("#many-status").innerText()) === "All 6 were measured. 1 needs a look." && doubt.length === 1 && doubt[0].includes("The top is flat"), doubt.join(" | "));
+  await page.locator('[aria-label="Count Dots 40 min"]').uncheck();
+  await tool("Series");
+  await pick("What to take from each spectrum", "The position of the band");
+  await pick("What the points follow", "Only the points");
+  const times = await page.locator("#samples input").evaluateAll((l) => l.map((b) => b.value));
+  check("first day: the times come from the names", times.join() === "10,20,30,40,50,60", times.join());
+  check("first day: the flat one is named, for what is wrong with its place", (await answer()).includes("The top of Dots 40 min is flat") && (await answer()).includes("The band can be anywhere in the flat part."), await answer());
+  await page.getByLabel("Value for Dots 40 min").fill("");
+  await look();
+  check("first day: and no longer once it is left out", !(await answer()).includes("flat"), await answer());
+  const places = (await page.locator("#samples tr").allInnerTexts()).flatMap((r) => (/(\d+\.\d)\s*$/.exec(r) ? [Math.round(Number(/(\d+\.\d)\s*$/.exec(r)[1]))] : []));
+  const ends = said(/The band moves from (\d+) to (\d+) nm/);
+  check("first day: the band moves as the guide says", places[0] === ends[0] && places.at(-1) === ends[1] && places.length === 6, `${ends}: ${places}`);
+  await page.screenshot({ path: join(pictures, "first-day.png") });
+
+  await page.locator("#list li button:text-is(\"Look\")").first().click();
+  await look();
+  const names = [...new Set([...guide.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]))].filter((n) => n !== "bold");
+  const all = [...seen].join("\n");
+  const missing = names.filter((n) => !(seen.has(n) || (/[.,]/.test(n) && all.includes(n))));
+  check("first day: every name in bold is on the page", !missing.length && names.length > 25, missing.length ? missing.join(" | ") : `${names.length} names`);
+
+  // files that do say how they were recorded fill it in, and object to another wavelength
+  const other = await open();
+  const settings = ['"Model (S/N):"\t"RF-6000 (A00000000000SA)"', '"Spectrum Type:"\t"Emission"', '"EX Wavelength:"\t"480.0 nm"', ""].join("\r\n");
+  await other.setInputFiles("#file", files.filter((f) => !f.folder).map((f) => ({ name: f.name, mimeType: "", buffer: Buffer.concat([Buffer.from(f.name.includes("emission") ? `${settings}\r\n` : ""), f.buffer]) })));
+  await other.waitForFunction(() => held() === 4);
+  await press(other)("Quantum yield");
+  const filled = other.getByLabel("Excitation wavelength in nm");
+  check("the light is taken from files that say it", await until(async () => (await filled.inputValue()) === "480"), await filled.inputValue());
+  await other.getByLabel("Solvent of the sample").selectOption("Water");
+  for (const [role, name] of [["sample", "Dots"], ["reference", "Rhodamine 6G"]]) for (const of of ["Emission", "Absorbance"]) await other.getByLabel(`${of} of ${role}`, { exact: true }).selectOption({ label: `${name} ${of === "Emission" ? "emission" : "absorption"}` });
+  await other.getByLabel("Reference", { exact: true }).selectOption({ label: "Rhodamine 6G in ethanol" });
+  const reply = async () => (await other.locator("#answer").innerText()).replace(/\s+/g, " ");
+  check("which gives the same yield", await until(async () => (await reply()).includes(`Quantum yield ${right}%`)) && !(await reply()).includes("The file of"), (await reply()).slice(0, 300));
+  await filled.fill("470");
+  check("and another wavelength is doubted", await until(async () => (await reply()).includes("says that it was excited at 480 nm, and not at 470 nm.")), (await reply()).slice(0, 900));
+}
+
 try {
-  const lanes = { layout, laptop, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas };
+  const lanes = { layout, laptop, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, student };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

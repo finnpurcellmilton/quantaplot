@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.34.0 (26 December 2026)
+
+**Your first day.** A [new page of the guide](docs/first-day.md) is for students who begin to record spectra. It leads through a figure, a peak, a quantum yield and a series of samples, with practice files whose right answers are known. Then it says how to record spectra for a quantum yield, and what to check before you hand in a number.
+
+**Files of Shimadzu spectrometers** were tried on 19 real exports that others have made public. Most of them had not been read as they are meant.
+
+- Names, settings and the wavelength of excitation are read from the files. If all emission spectra were excited at the same wavelength, the quantum yield tool fills it in.
+- A relative quantum yield says so if the files show that sample and reference were recorded with other light, other slits or another sensitivity, or that only one of them was corrected for the detector.
+- LabSolutions UV-Vis files (`.vspd`) open directly. This was only tried with made-up ones. If you have a real one, please check it against its text export.
+
+**Corrected.** Look again at what you made from
+
+- **3D scans of an RF-6000.** Excitation and emission were swapped.
+- **excitation spectra from LabSolutions RF.** They were taken for emission, and so rescaled on an axis in eV.
+- **text from UVProbe and LabSolutions UV-Vis.** Many spectra were listed as "Other" and without a name, or with the whole path of the file as the name, which can hold names of people.
+- **files in which some lines have a wavelength and no reading.** They didn't open. Neither did text from Shimadzu's infrared programs.
+- **an already corrected emission spectrum** that is corrected for the detector a second time. You are now told.
+
+When a series takes the place of a band and the detector was saturated, the page said that the value was too low. It now says that the band can be anywhere in the flat part.
+
 ## 0.33.0 (26 December 2026)
 
 Every tool and every reader was checked for data that are left out without a word, and for sentences that promise too much. There were many. **Some results from earlier versions need another look.** They are listed under "Corrected".

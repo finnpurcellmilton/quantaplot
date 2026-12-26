@@ -2,7 +2,7 @@
 
 **Plot and measure the data of a chemistry lab in your browser.** Drop in files as the instruments saved them, measure with the working shown, and take the figure, its caption and the methods text to Word.
 
-**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)** · [Guide](docs/README.md) · [Changes](CHANGELOG.md) · [Report a problem](https://github.com/finnpurcellmilton/quantaplot/issues)
+**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)** · [Your first day](docs/first-day.md) · [Guide](docs/README.md) · [Changes](CHANGELOG.md) · [Report a problem](https://github.com/finnpurcellmilton/quantaplot/issues)
 
 There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of nineteen kinds to try.
 

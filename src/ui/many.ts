@@ -502,7 +502,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     const able = barTables.make ? columns.filter((c) => namedIn(grid(c))) : [];
     if (!able.length || rows.length < 2) return [];
     const which = choice(able.map((c, i) => [String(i), flat(headOf(c))]), "0", "Column for the bar chart", () => {});
-    return [el("button", { type: "button", className: "quiet", id: "many-bars", onclick: () => barTables.make!(grid(able[Number(which.value)])) }, "Bar chart of"), which];
+    return [el("span", { className: "with" }, el("button", { type: "button", className: "quiet", id: "many-bars", onclick: () => barTables.make!(grid(able[Number(which.value)])) }, "Bar chart of"), which)];
   }
 
   function render(): void {

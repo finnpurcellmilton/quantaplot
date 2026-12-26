@@ -126,7 +126,7 @@ export function pairsReport(t: PlaneTrace, rows: PairRow[], named: (r: PairRow) 
       { name: same ? "Pairs" : "Peaks", value: String(rows.length), ...(tellsGroups(p) && { note: `${rows.filter((r) => r.group === "CH_{2}").length} of CH_{2} groups` }) },
     ],
     steps: [
-      `A peak is a point higher than all others within the width of a multiplet around it, above the lowest contour, and at least 6 times as high as the scatter of its own column and row.`,
+      `A peak is a point higher than all others within the width of a multiplet around it, above the lowest contour, and at least 6 times as high as the scatter of its own column and row.${p.sort === "HSQC" || p.sort === "HMQC" ? " Signals at the edge of the vertical axis that belong to no carbon are left out, and a peak near one of them must be at least 8 times as high as the scatter there." : ""}`,
       `Its shifts are the middle of the part of it that is higher than 40% of its top.`,
       ...(same ? [`A peak at (${a}, ${b}) and its mirror image on the other side of the diagonal are one pair. Peaks on the diagonal are left out.`] : []),
       ...(tellsGroups(p) ? [

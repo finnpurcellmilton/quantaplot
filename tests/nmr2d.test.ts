@@ -205,6 +205,39 @@ describe("cross peaks", () => {
     }
   });
 
+  it("doesn\u2019t list signals at the edge of the axis, nor the noise beside them", () => {
+    // hydrogens without a carbon signal don't change with the waits, but are a little stronger or weaker from row to row
+    const edged = (groups: typeof GROUPS, steady = 0.4, not = 0.1): PlaneFid => {
+      const f = hsqc({ mode: "states-tppi", rows: 256, noise: 0.02, groups });
+      const [re, im] = [f.re.slice(), f.im.slice()];
+      for (let r = 0; r < 256; r++) {
+        let by = steady;
+        for (let k = 3; k < 14; k++) by += not * Math.cos((2 * Math.PI * k * (r >> 1)) / 128 + 2.4 * k * k + (r % 2) * 1.7 * k);
+        for (let i = 0; i < f.points; i++) {
+          re[r * f.points + i] += by * f.re[i];
+          im[r * f.points + i] += by * f.im[i];
+        }
+      }
+      return { ...f, re, im };
+    };
+    const seen = (p: Plane, sort = p.sort) => {
+      const { sheet } = developPlane(p);
+      return crossPeaks(sheet, { ...p, sort }, usualLevels(sheet).least).sort((a, b) => b.y - a.y || b.x - a.x).map((q) => `${q.x.toFixed(2)}/${q.y.toFixed(0)}${q.height > 0 ? "+" : "-"}`);
+    };
+    const three = RIGHT.split(" ");
+    const known = [{ H: 7.31, C: 128.4, high: 3 }, { H: 3.62, C: 55.2, high: -3 }, { H: 1.14, C: 18.3, high: 3 }];
+    // both kinds would be taken for peaks where nobody looks out for them
+    const many = seen(planeFrom(edged(known)), "2D");
+    expect(many.filter((q) => /\/(0|149)[+-]$/.test(q)).length).toBeGreaterThan(2);
+    expect(many.filter((q) => !three.includes(q) && !/\/(0|149)[+-]$/.test(q)).length).toBeGreaterThan(2);
+    expect(seen(planeFrom(edged(known)))).toEqual(three);
+    // real groups near the edge stay, with a signal at the edge of their column and without
+    const near = [...known, { H: 0.4, C: 5, high: 2 }, { H: 5.1, C: 143, high: 2 }];
+    for (const f of [edged(near, 0.2, 0.02), edged(near, 0, 0)]) expect(seen(planeFrom(f))).toEqual(["5.10/143+", ...three, "0.40/5+"]);
+    // and so do silicone grease and TMS, which are there themselves
+    expect(seen(planeFrom(edged([...known, { H: 0.07, C: 1.1, high: 1 }], 0, 0)))).toEqual([...three, "0.07/1+"]);
+  });
+
   it("knows the peak of the solvent, but only where that belongs", () => {
     const solvent = (p: Plane) => pairsOf({ name: "", plane: p }).filter((r) => r.solvent).map((r) => pairText(r, p.nuclei));
     expect(solvent(HSQC.plane)).toEqual(["7.26/77.2"]);

@@ -687,6 +687,40 @@ function middles(s: Sheet, along: "x" | "y"): Float32Array {
   });
 }
 
+/** How far beside the edge its noise reaches, in the finest steps that the recording tells apart, and how much higher peaks there have to be. */
+const EDGE = { far: 16, times: 8 };
+
+/** The usual scatter of values, some of which can belong to peaks. */
+const scatterAmong = (sizes: number[]): number => sizes.sort((a, b) => a - b)[Math.floor(0.35 * sizes.length)] / 0.454;
+
+/**
+ * Hydrogens that aren't on a carbon with a signal leave one at the edge of the upper axis, as it doesn't change during the
+ * waits. Where it is unsteady, there is more noise beside it than in the rest of its column. This says which peaks are that
+ * signal, or hardly higher than the noise beside it. Only for pairs over one bond, where a hydrogen has one peak: columns
+ * with many of them have no place that shows the noise alone.
+ */
+function ofEdge(s: Sheet, sort: string | undefined, all: Top[]): (t: Top) => boolean {
+  const { z, nx, ny } = s;
+  if ((sort !== "HSQC" && sort !== "HMQC") || !s.grain) return () => false;
+  const [wide, step] = s.grain.map((g) => Math.max(1, Math.round(g)));
+  const reach = Math.min(EDGE.far * step, ny >> 2);
+  // both ends of the axis are the same place
+  const size = (i: number, j: number) => Math.abs(z[((j + ny) % ny) * nx + i]);
+  const off = (t: Top) => Math.min(t.j, ny - t.j);
+  return (t) => {
+    if (off(t) > reach) return false;
+    if (off(t) <= 1.5 * step) return all.some((o) => o.height > t.height && off(o) > 3 * step && Math.abs(o.i - t.i) <= wide);
+    let edge = 0;
+    for (let j = -step; j <= step; j++) for (let i = Math.max(0, t.i - wide); i <= Math.min(nx - 1, t.i + wide); i++) edge = Math.max(edge, size(i, j));
+    if (edge <= t.height) return false;
+    // the noise is less further off, so it is taken from around the peak and from what is nearer to the edge, on both sides
+    const [around, nearer]: number[][] = [[], []];
+    for (let d = 2 * step + 1; d <= reach; d++) around.push(size(t.i, t.j - d), size(t.i, t.j + d));
+    for (let j = 2 * step + 1; j <= Math.max(off(t), 8 * step); j++) for (const k of [j, ny - j]) if (Math.abs(k - t.j) > 2 * step) nearer.push(size(t.i, k));
+    return t.height < EDGE.times * Math.max(scatterAmong(around), scatterAmong(nearer));
+  };
+}
+
 /**
  * The peaks above a height, strongest first. The lines of a multiplet count as one peak, whose place is the mean of
  * them. A strong signal leaves a ridge along its whole column, so a peak has to stand out from its own column and row.
@@ -705,8 +739,9 @@ export function crossPeaks(s: Sheet, p: Pick<Plane, "nuclei" | "mhz"> & Partial<
   // other programs often leave larger ones up the column, which a peak of the other sign would else be made of
   const limit = (o: Top, t: Top) => (s.rough && !mixed && down(o) !== down(t) ? 9 : 25);
   const ripple = (t: Top) => all.some((o) => (Math.abs(o.i - t.i) <= dx && Math.abs(o.j - t.j) < gy && o.height > limit(o, t) * t.height) || (Math.abs(o.j - t.j) <= dy && Math.abs(o.i - t.i) < gx && o.height > 25 * t.height));
+  const edge = ofEdge(s, p.sort, all);
   const found = all
-    .filter((t) => t.height > 6 * columns[t.i] && t.height > 6 * rows[t.j] && !ripple(t))
+    .filter((t) => t.height > 6 * columns[t.i] && t.height > 6 * rows[t.j] && !ripple(t) && !edge(t))
     .map((t) => {
       const sign = mixed ? 1 : Math.sign(s.z[t.j * s.nx + t.i]);
       let [mi, mj] = [t.i, t.j];

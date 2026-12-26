@@ -94,8 +94,13 @@ const isCurrent = (kind: Kind): boolean => kind === "cv" || kind === "iv";
 /** The unit of a trace, which becomes another one when a current is divided by the area of its electrode or an impedance multiplied by it, or a heat flow divided by the mass of the sample. */
 export const unitNow = (t: { yUnit: string; prep?: { area?: number; mass?: number } }): string => (t.yUnit === "A" && t.prep?.area !== undefined ? "A/cm2" : t.yUnit === "ohm" && t.prep?.area !== undefined ? "ohm cm2" : t.yUnit === "mW" && t.prep?.mass !== undefined ? "W/g" : t.yUnit);
 
+/** Titles of readings that aren't in the usual unit of their kind: an absorption coefficient, a molar CD or an ellipticity. */
+const SCALED = /\bmolar\b|\bmol\b|dmol|coefficient|absorptivity|\bM\s*\^?\{?[-\u2212\u207b]|\bcm\s*\^?\{?[-\u2212\u207b]?\s*[12\u00b9\u00b2]|\u03b5|\bepsilon\b|\bmrw\b/i;
+/** The title of such readings. "Absorbance" or "CD (mdeg)" would be wrong for them, and so are rules for either. */
+export const scaledTitle = (t: { kind: Kind; yTitle?: string }): string | undefined => ((t.kind === "absorption" || t.kind === "cd") && t.yTitle && SCALED.test(t.yTitle) ? t.yTitle : undefined);
+
 /** The same as `mixed`, for traces whose units count as well. */
-export const unlike = (list: { kind: Kind; yUnit: string; prep?: { area?: number; mass?: number } }[]): boolean => new Set(list.map((t) => measures(t.kind, unitNow(t)))).size > 1;
+export const unlike = (list: { kind: Kind; yUnit: string; yTitle?: string; prep?: { area?: number; mass?: number } }[]): boolean => new Set(list.map((t) => scaledTitle(t) ?? measures(t.kind, unitNow(t)))).size > 1;
 
 /** Do these traces measure different things, so that raw values cannot share one axis? */
 export function mixed(kinds: Kind[]): boolean {

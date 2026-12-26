@@ -5,9 +5,9 @@ import type { Trace } from "../core/trace";
 import { isCounted, isSurvey } from "../core/photo";
 import { explainSurvey, surveyPeaks, surveyReport, suggestInSurvey } from "../core/surveyed";
 import type { Report } from "../core/working";
-import { elementsReport, explain, symbolsIn } from "../core/elements";
-import { suggestElements, xrayPeaks } from "../core/xrays";
-import { choice, el, table } from "./dom";
+import { elementsReport, explain, shallowText, symbolsIn } from "../core/elements";
+import { sortedPeaks, suggestElements } from "../core/xrays";
+import { choice, el, pointing, table } from "./dom";
 import { taken, type Parts, type ToolPanel } from "./panel";
 
 const markup = (name: string) => name.replace("\u2082", "_{2}");
@@ -17,6 +17,8 @@ interface Reading {
   /** The elements that would account for the peaks. */
   guesses: string[];
   peaks: { at: number; net: number }[];
+  /** What was seen besides and isn't counted as a peak. */
+  besides?: string;
   of(elements: string[]): Told;
 }
 interface Told {
@@ -27,13 +29,14 @@ interface Told {
 }
 
 function xraysIn(t: Trace): Reading {
-  const peaks = xrayPeaks(t.x, t.y);
+  const { clear: peaks, shallow } = sortedPeaks(t.x, t.y);
   const to = t.x[t.x.length - 1];
   return {
     peaks,
+    besides: shallowText(shallow),
     guesses: suggestElements(peaks, to).map((g) => g.element),
     of(elements) {
-      const e = explain(peaks, elements, to);
+      const e = explain(peaks, elements, to, shallow);
       return {
         elements: e.elements.map(({ element, found, absent }) => ({ element, found: found.map((f) => ({ at: f.peak.at, net: f.peak.net, name: markup(f.line.name), main: f.line.main, text: `${f.line.name} ${f.line.at.toFixed(2)}` })), absent: absent.map((l) => `${l.name} ${l.at.toFixed(2)}`) })),
         peaks: e.peaks.map((q) => ({ at: q.peak.at.toFixed(3), net: q.peak.net.toFixed(0), fits: q.fits.map((l) => `${l.element} ${l.name}`).join(", ") })),
@@ -118,9 +121,9 @@ export function elementsTool(p: Parts): ToolPanel & { labels(plotted: { trace: T
   function result(): void {
     if (!spectra().length) return say("This needs an EDX spectrum, or a survey from XPS.");
     const t = current();
-    const { peaks, guesses, of } = seen(t);
+    const { peaks, guesses, of, besides } = seen(t);
     const unit = t.kind === "edx" ? "keV" : "eV";
-    if (!peaks.length) return say("No peak stands out clearly from the background of this spectrum.");
+    if (!peaks.length) return say(`No peak stands out clearly from the background of this spectrum. ${besides ?? ""}`.trim());
     const chosen = chosenOf(t);
     const list = [...new Set([...guesses, ...chosen])];
     const rows = of(list).elements.map(({ element, found, absent }) => {
@@ -146,9 +149,12 @@ export function elementsTool(p: Parts): ToolPanel & { labels(plotted: { trace: T
       ticks,
     );
     const others = el("details", {}, el("summary", {}, `All ${peaks.length} peaks and what they could be`));
-    others.append(table([unit, t.kind === "edx" ? "Counts above background" : "Height above background", "Fits the lines of"], of(chosen).peaks.map((q) => el("tr", {}, el("td", {}, q.at), el("td", {}, q.net), el("td", {}, q.fits || "\u2014"))), "xray-peaks"));
+    others.append(table([unit, t.kind === "edx" ? "Counts above background" : "Height above background", "Fits the lines of"], of(chosen).peaks.map((q) => pointing(el("tr", {}, el("td", {}, q.at), el("td", {}, q.net), el("td", {}, q.fits || "\u2014")), t.xUnit, Number(q.at))), "xray-peaks"));
     answer.append(others);
-    if (!chosen.length) return;
+    if (!chosen.length) {
+      if (besides) say(besides);
+      return;
+    }
     const report = () => {
       const mine = chosenOf(t);
       return mine.length ? seen(t).of(mine).report(t.photo?.sample || t.name, Boolean(t.recorded?.simulated)) : null;

@@ -1,6 +1,6 @@
 # Results
 
-Written by `npm run validate -- --write` for version 0.32.3. [What this is](README.md).
+Written by `npm run validate -- --write` for version 0.33.0. [What this is](README.md).
 
 ## Gas adsorption
 
@@ -36,7 +36,7 @@ Spectra added up from bands at random places, with noise.
 | What | On what | Result | Limit |
 | --- | --- | --- | --- |
 | Place of an emission band | 200 spectra, noise 0.5% | Half within 0.038 nm, 95% within 0.1 nm | 0.1 nm and 0.25 nm |
-| Its width | the same | Half within 0.26%, 95% within 0.72% | 0.8% and 2% |
+| Its width | the same | Half within 0.27%, 95% within 0.72% | 0.8% and 2% |
 | Its place once the axis is in eV | the same, against the exact answer | Half within 0.021 meV, 95% within 0.21 meV | 0.06 meV and 0.6 meV |
 | Its area in eV, against that in nm (Jacobian) | the same | Half within 0.00027%, 95% within 0.00043% | 0.0008% and 0.0012% |
 | Overlapping bands, taken apart | 90 spectra of one to three bands, noise 1% | 180 of 180 found, and none that weren't there | at least 177, and at most 0 wrong |
@@ -198,10 +198,10 @@ Lines are products of a Gaussian and a Lorentzian curve, in pairs where the leve
 
 | What | On what | Result | Limit |
 | --- | --- | --- | --- |
-| States: how many | 90 regions of six levels with one to three states, 1.5 to 2.6 widths apart, and 1,000 to 30,000 counts | The right number is taken in 83 | at least 77 |
-| States: energies | The same regions, with the right number of states over a Shirley background | Half within 0.0025 eV, 95% within 0.011 eV | 0.015 eV and 0.08 eV |
-| States: shares of the area | The same | Half within 0.11 percentage points, 95% within 0.95 percentage points | 0.8 percentage points and 5 percentage points |
-| States: error bars of the shares | The same, two standard errors | The truth is inside in 86.7% | 95% promised, 75 to 100% allowed |
+| States: how many | 90 regions of six levels with one to three states, 1.5 to 2.6 widths apart, and 1,000 to 30,000 counts | The right number is taken in 90 | at least 77 |
+| States: energies | The same regions, with the right number of states over a Shirley background | Half within 0.0023 eV, 95% within 0.0099 eV | 0.015 eV and 0.08 eV |
+| States: shares of the area | The same | Half within 0.1 percentage points, 95% within 0.5 percentage points | 0.8 percentage points and 5 percentage points |
+| States: error bars of the shares | The same, two standard errors | The truth is inside in 84.7% | 95% promised, 75 to 100% allowed |
 | Composition | 48 simulated samples of three or four elements with 3 to 70% of each, and the same escape depths and cross sections as in the program | Half within 0.15 at.%, 95% within 1.4 at.% | 0.4 at.% and 2 at.% |
 | Elements in surveys | 80 simulated surveys with C, O and one to three of 34 other elements, half of the samples charged by 1 to 5 eV, without Auger lines | 312 of 320 found, and none that weren't there | at least 304, and at most 25 wrong |
 | Cross sections | Those that Scofield printed in 1976 for 16 levels, for Al Kα | Half within 0.019%, 95% within 0.2% | 0.5% and 1.5% |

@@ -13,6 +13,8 @@ export interface SolventPeak {
   at: number;
   /** As in "quint". */
   shape: string;
+  /** The coupling with deuterium in a 13C spectrum, in Hz. */
+  J?: number;
 }
 
 export interface Solvent {
@@ -29,18 +31,18 @@ export interface Solvent {
 }
 
 export const SOLVENT: Record<string, Solvent> = {
-  CDCl3: { text: "CDCl_{3}", residual: "CHCl_{3}", H: [{ at: 7.26, shape: "s" }], C: [{ at: 77.16, shape: "t" }], water: 1.56, names: ["cdcl3", "chloroform-d", "chloroform", "chcl3", "cdcl3_spe"] },
-  "acetone-d6": { text: "acetone-d_{6}", residual: "acetone-d_{5}", H: [{ at: 2.05, shape: "quint" }], C: [{ at: 29.84, shape: "sept" }, { at: 206.26, shape: "s" }], water: 2.84, names: ["acetone", "acetone-d6", "(cd3)2co", "cd3cocd3"] },
-  "DMSO-d6": { text: "DMSO-d_{6}", residual: "DMSO-d_{5}", H: [{ at: 2.5, shape: "quint" }], C: [{ at: 39.52, shape: "sept" }], water: 3.33, names: ["dmso", "dmso-d6", "(cd3)2so", "dmso_spe"] },
-  C6D6: { text: "C_{6}D_{6}", residual: "C_{6}D_{5}H", H: [{ at: 7.16, shape: "s" }], C: [{ at: 128.06, shape: "t" }], water: 0.4, names: ["c6d6", "benzene", "benzene-d6"] },
-  CD3CN: { text: "CD_{3}CN", residual: "CD_{2}HCN", H: [{ at: 1.94, shape: "quint" }], C: [{ at: 1.32, shape: "sept" }, { at: 118.26, shape: "s" }], water: 2.13, names: ["cd3cn", "acetonitrile", "acetonitrile-d3", "acetic-nitrile"] },
-  CD3OD: { text: "CD_{3}OD", residual: "CD_{2}HOD", H: [{ at: 3.31, shape: "quint" }], C: [{ at: 49, shape: "sept" }], water: 4.87, names: ["cd3od", "meod", "methanol", "methanol-d4", "cd3od_spe", "meoh-d4"] },
+  CDCl3: { text: "CDCl_{3}", residual: "CHCl_{3}", H: [{ at: 7.26, shape: "s" }], C: [{ at: 77.16, shape: "t", J: 32 }], water: 1.56, names: ["cdcl3", "chloroform-d", "chloroform", "chcl3", "cdcl3_spe"] },
+  "acetone-d6": { text: "acetone-d_{6}", residual: "acetone-d_{5}", H: [{ at: 2.05, shape: "quint" }], C: [{ at: 29.84, shape: "sept", J: 19.4 }, { at: 206.26, shape: "s" }], water: 2.84, names: ["acetone", "acetone-d6", "(cd3)2co", "cd3cocd3"] },
+  "DMSO-d6": { text: "DMSO-d_{6}", residual: "DMSO-d_{5}", H: [{ at: 2.5, shape: "quint" }], C: [{ at: 39.52, shape: "sept", J: 21 }], water: 3.33, names: ["dmso", "dmso-d6", "(cd3)2so", "dmso_spe"] },
+  C6D6: { text: "C_{6}D_{6}", residual: "C_{6}D_{5}H", H: [{ at: 7.16, shape: "s" }], C: [{ at: 128.06, shape: "t", J: 24.3 }], water: 0.4, names: ["c6d6", "benzene", "benzene-d6"] },
+  CD3CN: { text: "CD_{3}CN", residual: "CD_{2}HCN", H: [{ at: 1.94, shape: "quint" }], C: [{ at: 1.32, shape: "sept", J: 20.6 }, { at: 118.26, shape: "s" }], water: 2.13, names: ["cd3cn", "acetonitrile", "acetonitrile-d3", "acetic-nitrile"] },
+  CD3OD: { text: "CD_{3}OD", residual: "CD_{2}HOD", H: [{ at: 3.31, shape: "quint" }], C: [{ at: 49, shape: "sept", J: 21.4 }], water: 4.87, names: ["cd3od", "meod", "methanol", "methanol-d4", "cd3od_spe", "meoh-d4"] },
   D2O: { text: "D_{2}O", residual: "HOD", H: [{ at: 4.79, shape: "s" }], C: [], water: 4.79, names: ["d2o", "deuteriumoxide", "deuterium-oxide", "d2o_salt"] },
   "H2O/D2O": { text: "H_{2}O/D_{2}O (9:1)", residual: "H_{2}O", H: [{ at: 4.79, shape: "s" }], C: [], water: 4.79, names: ["h2o+d2o", "h2o/d2o", "d2o/h2o", "d2o+h2o", "h2o:d2o", "h2o-d2o", "h2o", "water", "h2o+d2o_salt"] },
-  CD2Cl2: { text: "CD_{2}Cl_{2}", residual: "CDHCl_{2}", H: [{ at: 5.32, shape: "t" }], C: [{ at: 53.84, shape: "quint" }], water: 1.52, names: ["cd2cl2", "dichloromethane", "methylene-chloride-d2", "dichloromethane-d2", "dcm"] },
-  "toluene-d8": { text: "toluene-d_{8}", residual: "toluene-d_{7}", H: [{ at: 2.08, shape: "quint" }, { at: 6.97, shape: "quint" }, { at: 7.01, shape: "s" }, { at: 7.09, shape: "m" }], C: [{ at: 20.43, shape: "sept" }, { at: 125.13, shape: "t" }, { at: 127.96, shape: "t" }, { at: 128.87, shape: "t" }, { at: 137.48, shape: "s" }], water: 0.43, names: ["tol", "toluene", "toluene-d8", "c7d8"] },
-  "THF-d8": { text: "THF-d_{8}", residual: "THF-d_{7}", H: [{ at: 1.72, shape: "m" }, { at: 3.58, shape: "m" }], C: [{ at: 25.31, shape: "quint" }, { at: 67.21, shape: "quint" }], water: 2.46, names: ["thf", "thf-d8", "c4d8o", "tetrahydrofuran"] },
-  "DMF-d7": { text: "DMF-d_{7}", residual: "DMF-d_{6}", H: [{ at: 2.75, shape: "quint" }, { at: 2.92, shape: "quint" }, { at: 8.03, shape: "s" }], C: [{ at: 29.76, shape: "sept" }, { at: 34.89, shape: "sept" }, { at: 163.15, shape: "t" }], water: 3.5, names: ["dmf", "dmf-d7"] },
+  CD2Cl2: { text: "CD_{2}Cl_{2}", residual: "CDHCl_{2}", H: [{ at: 5.32, shape: "t" }], C: [{ at: 53.84, shape: "quint", J: 27.2 }], water: 1.52, names: ["cd2cl2", "dichloromethane", "methylene-chloride-d2", "dichloromethane-d2", "dcm"] },
+  "toluene-d8": { text: "toluene-d_{8}", residual: "toluene-d_{7}", H: [{ at: 2.08, shape: "quint" }, { at: 6.97, shape: "quint" }, { at: 7.01, shape: "s" }, { at: 7.09, shape: "m" }], C: [{ at: 20.43, shape: "sept", J: 19.2 }, { at: 125.13, shape: "t", J: 24 }, { at: 127.96, shape: "t", J: 24 }, { at: 128.87, shape: "t", J: 24 }, { at: 137.48, shape: "s" }], water: 0.43, names: ["tol", "toluene", "toluene-d8", "c7d8"] },
+  "THF-d8": { text: "THF-d_{8}", residual: "THF-d_{7}", H: [{ at: 1.72, shape: "m" }, { at: 3.58, shape: "m" }], C: [{ at: 25.31, shape: "quint", J: 20.2 }, { at: 67.21, shape: "quint", J: 22.2 }], water: 2.46, names: ["thf", "thf-d8", "c4d8o", "tetrahydrofuran"] },
+  "DMF-d7": { text: "DMF-d_{7}", residual: "DMF-d_{6}", H: [{ at: 2.75, shape: "quint" }, { at: 2.92, shape: "quint" }, { at: 8.03, shape: "s" }], C: [{ at: 29.76, shape: "sept", J: 21 }, { at: 34.89, shape: "sept", J: 21 }, { at: 163.15, shape: "t", J: 29.5 }], water: 3.5, names: ["dmf", "dmf-d7"] },
 };
 
 /** The solvent that a file or a person means by this name, or undefined. */

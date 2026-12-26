@@ -3,7 +3,8 @@
 import type { Geometry } from "../core/figure";
 import { errorOf, meanOf } from "../core/bars";
 import { valueAt } from "../core/process";
-import { canWide, convertX, isAngle, isNmr, isPhoton, isTime } from "../core/units";
+import { canWide, convertX, isAngle, isHeat, isNmr, isPhoton, isTime } from "../core/units";
+import type { XUnit } from "../core/types";
 import { el, rich } from "./dom";
 import { plusMinus } from "../core/sizes";
 import type { View } from "./panel";
@@ -171,7 +172,36 @@ function readout(p: number, clientY?: number): void {
   tip.style.transform = `translate(${Math.max(0, left)}px, ${Math.min(y, g.bottom * k - tip.offsetHeight - 8)}px)`;
 }
 
+/** Where on the figure is what this row of a table is about? */
+function pointFrom(row: HTMLElement | null | undefined): void {
+  if (!row || !now.geometry || now.geometry.solid || now.whole || now.dragFrom !== null) return void (pointed && leave());
+  const own = ownView();
+  const [from, to] = [row.dataset.unit as XUnit, own?.unit ?? now.unit];
+  const alike = from === to || [isPhoton, isAngle, isHeat].some((is) => is(from) && is(to));
+  const g = now.geometry;
+  const p = alike && !own?.names ? g.px(convertX(Number(row.dataset.x), from, to, waveNow())) : NaN;
+  leave();
+  if (!(p >= g.left - 0.5 && p <= g.right + 0.5)) return;
+  const k = scale();
+  const mark = (id: string, at: Partial<CSSStyleDeclaration>) => {
+    Object.assign($(id).style, at);
+    $(id).classList.add("from-table");
+    $(id).hidden = false;
+  };
+  pointed = true;
+  mark("cross", { left: `${p * k}px`, top: `${g.top * k}px`, height: `${(g.bottom - g.top) * k}px` });
+  if (row.dataset.y === undefined || !own?.read) return;
+  const q = g.bottom - ((Number(row.dataset.y) - g.yRange[0]) / (g.yRange[1] - g.yRange[0])) * (g.bottom - g.top);
+  if (q >= g.top && q <= g.bottom) mark("across", { top: `${q * k}px`, left: `${g.left * k}px`, width: `${(g.right - g.left) * k}px` });
+}
+let pointed = false;
+const desk = document.querySelector<HTMLElement>(".desk")!;
+for (const type of ["pointerover", "focusin"]) desk.addEventListener(type, (e) => pointFrom((e.target as HTMLElement).closest<HTMLElement>("tr[data-x]")));
+for (const type of ["pointerleave", "focusout"]) desk.addEventListener(type, () => pointFrom(null));
+
 export function leave(): void {
+  pointed = false;
+  for (const id of ["cross", "across"]) $(id).classList.remove("from-table");
   cursor = cursorUp = null;
   for (const id of ["cross", "across", "tip", "band"]) $(id).hidden = true;
 }

@@ -67,26 +67,34 @@ export function surelyIn(cells: Iterable<string>): Mark | undefined {
   return count["."] === count[","] ? undefined : count["."] > count[","] ? "." : ",";
 }
 
+/** A number that could have been meant the other way, as it is written, and the mark that was taken to stand before its decimals. */
+export interface Unsure {
+  text: string;
+  as: Mark;
+}
+
 export interface Marks {
   /** The mark before the decimals of each column. */
   decimal: Mark[];
-  /** A number that could have been meant the other way, as it is written. */
-  unsure?: string;
+  unsure?: Unsure;
 }
 
-/** So many whole numbers without a mark among others with three digits behind theirs show that it stands between thousands. */
+/** A whole number below this has no mark between its thousands. Beside "1,234" it shows that the mark stands there, as a column with three decimals would have "987,000". */
+const THOUSAND = 1000;
+/** So many of them leave no doubt. */
 const WHOLE = 3;
 
-/** Which mark stands before the decimals in each of these columns of one table, whose cells were parted by `sep`. */
-export function marksIn(columns: string[][], sep: string): Marks {
+/** Which mark stands before the decimals in each of these columns of one table, whose cells were parted by `sep`. `usual` is the one of this computer, for cells from its clipboard. */
+export function marksIn(columns: string[][], sep: string, usual?: Mark): Marks {
   const seen = columns.map((cells) => {
-    const count = { ".": 0, ",": 0, either: 0, whole: 0, mark: "." as Mark, example: "" };
+    const count = { ".": 0, ",": 0, either: 0, whole: 0, long: 0, mark: "." as Mark, example: "" };
     for (const s of cells) {
       if (s === "") continue;
       const said = saidBy(s);
       if (said === null) {
         // a zero looks the same however the others are written
-        if (isNumeral(s) && Number(numberFrom(s, ".")) !== 0) count.whole++;
+        const v = isNumeral(s) ? Math.abs(Number(numberFrom(s, "."))) : 0;
+        if (v !== 0) count[v < THOUSAND ? "whole" : "long"]++;
         continue;
       }
       count[said]++;
@@ -96,26 +104,125 @@ export function marksIn(columns: string[][], sep: string): Marks {
   });
   const sum = (m: Mark) => seen.reduce((a, c) => a + c[m], 0);
   const known: Mark | null = sum(",") === sum(".") ? null : sum(",") > sum(".") ? "," : ".";
-  let unsure: string | undefined;
+  let unsure: Unsure | undefined;
   const open = seen.filter((c) => c.either > 0 && !c["."] && !c[","]);
   const both = new Set(open.map((c) => c.mark)).size > 1;
+  const guess = (c: (typeof seen)[number], m: Mark): Mark => {
+    unsure ??= { text: c.example, as: m };
+    return m;
+  };
   const decimal = seen.map((c): Mark => {
     if (c["."] || c[","]) return c[","] > c["."] ? "," : ".";
     if (!c.either) return known ?? ".";
     if (known) return known;
-    if (c.whole >= WHOLE) return other(c.mark);
+    if (c.whole >= WHOLE && !c.long) return other(c.mark);
+    // from here on it is a guess, and that is told
+    if (c.whole && !c.long) return guess(c, other(c.mark));
+    if (!c.long && usual) return guess(c, usual);
     // semicolons part the cells where the comma is taken
-    if (both) return sep === ";" ? "," : ".";
-    if (c.mark === ".") return ".";
-    if (sep === ";" || seen.every((q) => q.either > 0 || q.whole === 0)) return ",";
-    unsure ??= c.example;
-    return ".";
+    if (both) return sep === ";" ? guess(c, ",") : guess(c, ".");
+    if (c.mark === ".") return c.long ? "." : guess(c, ".");
+    if (sep === ";" || c.long || seen.every((q) => q.either > 0 || !(q.whole + q.long))) return guess(c, ",");
+    return guess(c, ".");
   });
   return { decimal, ...(unsure && { unsure }) };
 }
 
 /** What to tell of numbers that could have been meant the other way. */
-export const unsureNote = (s: string): string => `Numbers such as ${s} were read as ${numberFrom(s, ".")}, with the comma between the thousands. If it is a decimal comma, say so under \u201cHow it was read\u201d.`;
+export function unsureNote({ text, as }: Unsure, again = true): string {
+  const mark = text.includes(",") ? "comma" : "point";
+  const between = (mark === "comma") === (as === ".");
+  return `Numbers such as ${text} were read as ${numberFrom(text, as)}, with ${between ? `the ${mark} between the thousands` : `a decimal ${mark}`}.${again ? ` If ${between ? `it is a decimal ${mark}` : "it stands between the thousands"}, say so under \u201cHow it was read\u201d.` : ""}`;
+}
+
+/* ---------- times and dates ---------- */
+
+const DATE = String.raw`\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.](?:\d{4}|\d{2})`;
+const CLOCK = new RegExp(String.raw`^(?:(${DATE})[\sT,]+)?(\d{1,4}):([0-5]?\d)(?::([0-5]?\d(?:[.,]\d+)?))?\s*(?:([ap])\.?m\.?)?$`, "i");
+const DAY = new RegExp(`^(${DATE})$`);
+/** "10:05:30", "0:30", "2:15 pm", also behind a date. */
+export const isClock = (s: string): boolean => CLOCK.test(s.trim());
+export const isDate = (s: string): boolean => DAY.test(s.trim());
+
+/** The days that these dates are after the first of them. Where day and month can be told both ways, the way in which they pass sooner is taken. */
+function daysOf(dates: (string | undefined)[]): number[] {
+  const parts = dates.map((d) => d?.split(/[-/.]/).map(Number));
+  const way = (order: (p: number[]) => [number, number, number]): number[] =>
+    parts.map((p) => {
+      if (!p) return NaN;
+      const [y, m, d] = p[0] > 31 ? (p as [number, number, number]) : order(p);
+      return m > 12 || d > 31 ? NaN : Date.UTC(y < 100 ? 2000 + y : y, m - 1, d) / 86_400_000;
+    });
+  const span = (days: number[]): number => {
+    const v = days.filter((_, i) => parts[i]);
+    return v.every(Number.isFinite) && v.every((q, i) => i === 0 || q >= v[i - 1]) ? v[v.length - 1] - v[0] : Infinity;
+  };
+  const [dayFirst, monthFirst] = [way(([d, m, y]) => [y, m, d]), way(([m, d, y]) => [y, m, d])];
+  return span(monthFirst) < span(dayFirst) ? monthFirst : dayFirst;
+}
+
+export interface Elapsed {
+  /** The time since the first of them, and NaN for cells that hold none. */
+  since: number[];
+  unit: "s" | "min" | "h" | "days";
+  /** Where minutes and seconds could have been hours and minutes. */
+  note?: string;
+}
+
+/** So many of the cells hold a time where a column is one of times. */
+const MOSTLY = 0.9;
+const TIMES = 3;
+
+/** How much time has gone by since the first of these cells, if they are times of a clock or dates. `title` is what stands over them. */
+export function elapsedIn(cells: string[], title = ""): Elapsed | null {
+  const full = cells.filter((s) => s.trim() !== "");
+  if (full.length < TIMES) return null;
+  const clocks = cells.map((s) => CLOCK.exec(s.trim()));
+  if (clocks.filter(Boolean).length < MOSTLY * full.length) {
+    if (full.filter(isDate).length < MOSTLY * full.length) return null;
+    const days = daysOf(cells.map((s) => (isDate(s) ? s.trim() : undefined)));
+    const first = days.find(Number.isFinite);
+    return first === undefined || days.every((d) => !Number.isFinite(d) || d === first) ? null : { since: days.map((d) => d - first), unit: "days" };
+  }
+  const known = clocks.filter((m) => m !== null);
+  const short = known.every((m) => m[4] === undefined);
+  // two numbers can be hours and minutes, or minutes and seconds
+  const said = /m{1,2}:s{1,2}/i.test(title) ? true : /h{1,2}:m{1,2}/i.test(title) ? false : undefined;
+  const seconds = short && !known.some((m) => m[1] || m[5]) && (said ?? (known.some((m) => Number(m[2]) > 23) || Number(known[0][2]) === 0));
+  const read = clocks.map((m) => {
+    if (!m) return NaN;
+    const hours = m[5] ? (Number(m[2]) % 12) + (m[5].toLowerCase() === "p" ? 12 : 0) : Number(m[2]);
+    return seconds ? hours * 60 + Number(m[3]) : hours * 3600 + Number(m[3]) * 60 + Number((m[4] ?? "0").replace(",", "."));
+  });
+  const dates = known.every((m) => m[1]) ? daysOf(clocks.map((m) => m?.[1])) : [];
+  let all = read.map((t, i) => t + 86_400 * dates[i]);
+  const real = all.filter(Number.isFinite);
+  if (!dates.length || real.some((t, i) => t < real[i - 1])) {
+    // past midnight a clock begins again, also beside a date that is only that of the first reading
+    let [days, before] = [0, NaN];
+    all = read.map((t) => {
+      if (before - t > 43_200) days++;
+      if (Number.isFinite(t)) before = t;
+      return t + 86_400 * days;
+    });
+  }
+  const first = all.find(Number.isFinite)!;
+  const since = all.map((t) => t - first);
+  const longest = since.reduce((a, b) => (b > a ? b : a), 0);
+  if (!(longest > 0)) return null;
+  const unit = longest <= 600 ? "s" : longest <= 172_800 ? "min" : "h";
+  const by = { s: 1, min: 60, h: 3600 }[unit];
+  const one = clocks.findIndex((m, i) => m && since[i] > 0);
+  const note = short && said === undefined && !known.some((m) => m[1] || m[5]) ? `Times such as ${cells[one].trim()} were read as ${seconds ? "minutes and seconds" : "hours and minutes"}. If that is wrong, write h:mm or mm:ss into the title over them.` : undefined;
+  return { since: since.map((t) => Number((t / by).toPrecision(12))), unit, ...(note && { note }) };
+}
+
+/** The title of a column of times that is now one of the time that has gone by. */
+export const elapsedTitle = (unit: Elapsed["unit"]): string => `Time (${unit})`;
+
+/** Cells such as "85.0%" without their sign, where a whole column has it. */
+const SHARE = /^\s*[-+]?[\d.,]*\d\s?%\s*$/;
+export const withoutPercent = (cells: string[]): string[] => (cells.filter((s) => SHARE.test(s)).length >= TIMES ? cells.map((s) => (SHARE.test(s) ? s.replace("%", "").trim() : s)) : cells);
 
 /** Places without a number in a curve. */
 export interface Hole {

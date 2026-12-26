@@ -89,12 +89,23 @@ export function loadEngine(): Promise<Engine> {
   return engine;
 }
 
+/** More spectra than this in one file, such as those of a map, are too many to plot. */
+const MOST = 500;
+
+/** How many nm or eV one of the unit in the file is. Older infrared spectra are recorded in \u03bcm. */
+function scaleOf(a: Axis): number {
+  const u = (a.unit ?? "").trim();
+  if (/^(micro ?met(er|re)s?|microns?|[u\u00b5\u03bc]m)$/i.test(u)) return 1000;
+  if (/^(ang(strom)?s?|\u00e5(ngstr\u00f6ms?)?|A)$/i.test(u)) return 0.1;
+  return u === "meV" ? 1e-3 : u === "keV" ? 1000 : 1;
+}
+
 function unit(a: Axis, dataType = ""): XUnit {
   const q = `${a.quantity ?? ""} ${a.unit ?? ""} ${dataType}`.toLowerCase();
   if (q.includes("raman")) return "raman";
-  if (/wavelength|\bnm\b/.test(q)) return "nm";
+  if (/wavelength|\bnm\b|micro ?met|\bmicrons?\b|angstrom/.test(q)) return "nm";
   if (/wavenumber|cm|1\/cm/.test(q)) return "cm-1";
-  if (/energy|\bev\b/.test(q)) return "eV";
+  if (/energy|\b[mk]?ev\b/.test(q)) return "eV";
   return "other";
 }
 
@@ -131,6 +142,14 @@ function recorded({ experiment }: Info): Recorded | undefined {
   return Object.values(out).some(Boolean) ? out : undefined;
 }
 
+/** JCAMP-DX files say how many readings they have. One that was cut off has fewer. */
+function shortOf(bytes: Uint8Array, [s, ...more]: Spectrum[]): string | null {
+  const top = new TextDecoder("latin1").decode(bytes.subarray(0, 20_000));
+  if (more.length || !/^\s*##\s*TITLE\s*=/i.test(top)) return null;
+  const said = Number(/^##\s*NPOINTS\s*=\s*(\d+)/im.exec(top)?.[1]);
+  return said > s.x.length + 1 ? `The file says that it has ${said} readings, and only ${s.x.length} could be read. It may have been cut off.` : null;
+}
+
 /** The traces of a file, or for the runs of a chromatograph the sets to choose from. */
 export async function readWithOpenReadout(bytes: Uint8Array, source: string, get: () => Promise<Engine> = loadEngine): Promise<Spectrum[] | Collection> {
   const file = await (await get()).open(bytes, { name: source });
@@ -144,10 +163,13 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
     const how = recorded(info);
     const scan = /\.spc$/i.test(source) ? fromDatamax(bytes, source) : /\.sp$/i.test(source) ? fromPerkin(bytes) : null;
     const out: Spectrum[] = [];
+    let of = 0;
     for (const t of info.traces ?? []) {
       const axis = t.extra?.axis;
       if (!axis || t.sample_count < 2) continue;
-      for (let sweep = 0; sweep < Math.min(t.sweep_count, 500); sweep++) {
+      const by = scaleOf(axis);
+      of = Math.max(of, t.sweep_count);
+      for (let sweep = 0; sweep < Math.min(t.sweep_count, MOST); sweep++) {
         const d = await wholeTrace(file, t, sweep);
         const col = (i: number) => (d.channels.find((c) => c.index === i)?.samples ?? []).map((v) => v ?? NaN);
         const x = axis.irregular ? col(axis.channel ?? 0) : Array.from({ length: t.sample_count }, (_, i) => axis.first + (axis.step ?? 1) * i);
@@ -160,7 +182,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
           // files with one trace are best known by their file name; the stored title is often stale
           const many = (info.traces!.length > 1 || t.sweep_count > 1) && given;
           out.push({
-            ...tidy(x, y),
+            ...tidy(by === 1 ? x : x.map((v) => Number((v * by).toPrecision(12))), y),
             name: baseline ? `${base} (baseline)` : many ? given : base,
             source,
             kind: kind(t, c),
@@ -176,6 +198,9 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
     }
     const good = out.filter((s) => s.x.length > 1);
     if (!good.length) throw new ReadError(`This is a ${info.format.name} file, but there is no spectrum in it to plot.`);
+    if (of > MOST) good[0].warnings = [...good[0].warnings, `This file has ${of} spectra. The first ${MOST} are here.`];
+    const short = shortOf(bytes, good);
+    if (short) good[0].warnings = [...good[0].warnings, short];
     return good;
   } finally {
     file.close();

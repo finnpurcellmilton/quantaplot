@@ -674,7 +674,12 @@ export interface CrossPeak {
   height: number;
   /** It can be a signal that belongs to no carbon, or noise beside one, as these lie at the ends of the upper axis. */
   edge?: boolean;
+  /** It can be a ripple that a much higher peak leaves on both sides of itself in its column or row. */
+  ripple?: boolean;
 }
+
+/** How much higher a peak is than the ripples that the end of the recording leaves beside it, or other programs, and how many of the finest steps they reach. */
+export const RIPPLES = { times: 25, rough: 9, far: 8 };
 
 /** Peaks nearer to each other than this are the lines of one signal, in Hz. */
 const WIDE: Record<string, number> = { "1H": 16, "19F": 30 };
@@ -746,14 +751,25 @@ export function crossPeaks(s: Sheet, p: Pick<Plane, "nuclei" | "mhz"> & Partial<
   const mixed = p.sort === "COSY";
   const all = tops(s.z, s.nx, s.ny, least, dx, dy, most);
   // the end of the recording leaves ripples of up to 3% on both sides of a peak
-  const [gx, gy] = (s.grain ?? [0, 0]).map((g) => 8 * g);
+  const [gx, gy] = (s.grain ?? [0, 0]).map((g) => RIPPLES.far * g);
   const down = (t: Top) => s.z[t.j * s.nx + t.i] < 0;
-  // other programs often leave larger ones up the column, which a peak of the other sign would else be made of
-  const limit = (o: Top, t: Top) => (s.rough && !mixed && down(o) !== down(t) ? 9 : 25);
-  const ripple = (t: Top) => all.some((o) => (Math.abs(o.i - t.i) <= dx && Math.abs(o.j - t.j) < gy && o.height > limit(o, t) * t.height) || (Math.abs(o.j - t.j) <= dy && Math.abs(o.i - t.i) < gx && o.height > 25 * t.height));
+  // other programs often leave larger ones up the column, on one side or both, and those of the other sign look like CH2 groups
+  const rough = (o: Top, t: Top) => s.rough === true && !mixed && down(o) !== down(t);
+  /** Is there something like it at the same distance on the other side of the higher peak? A cross peak has nothing there. */
+  const mirrored = (o: Top, t: Top) => {
+    const [wide, high] = (s.grain ?? [1, 1]).map((g) => Math.ceil(0.75 * g) + 1);
+    let most = 0;
+    for (let j = 2 * o.j - t.j - high; j <= 2 * o.j - t.j + high; j++) for (let i = Math.max(0, 2 * o.i - t.i - wide); i <= Math.min(s.nx - 1, 2 * o.i - t.i + wide); i++) most = Math.max(most, Math.abs(s.z[((j + 2 * s.ny) % s.ny) * s.nx + i]));
+    return most > 0.4 * t.height;
+  };
+  const ripple = (t: Top) => all.some((o) => {
+    if (o.height <= RIPPLES.rough * t.height) return false;
+    const [column, row] = [Math.abs(o.i - t.i) <= dx && Math.abs(o.j - t.j) < gy, Math.abs(o.j - t.j) <= dy && Math.abs(o.i - t.i) < gx];
+    return (column && rough(o, t)) || ((column || row) && o.height > RIPPLES.times * t.height && mirrored(o, t));
+  });
   const edge = ofEdge(s, p.sort);
   const found = all
-    .filter((t) => t.height > 6 * columns[t.i] && t.height > 6 * rows[t.j] && !ripple(t))
+    .filter((t) => t.height > 6 * columns[t.i] && t.height > 6 * rows[t.j])
     .map((t) => {
       const sign = mixed ? 1 : Math.sign(s.z[t.j * s.nx + t.i]);
       let [mi, mj] = [t.i, t.j];
@@ -768,9 +784,9 @@ export function crossPeaks(s: Sheet, p: Pick<Plane, "nuclei" | "mhz"> & Partial<
         if (!sum) break;
         [mi, mj] = [a / sum, b / sum];
       }
-      return { x: xAt(s, mi), y: yAt(s, mj), height: t.height * sign, ...(edge(t) && { edge: true }) };
+      return { x: xAt(s, mi), y: yAt(s, mj), height: t.height * sign, ...(edge(t) && { edge: true }), ...(ripple(t) && { ripple: true }) };
     });
   // the outer lines of a wide multiplet can be a peak of their own, whose middle is that of the whole again
   const near = p.nuclei.map((n, k) => ((WIDE[n] ?? 70) * (same ? 1.3 : 1)) / (p.mhz[k] || 1));
-  return found.filter((q, k) => !found.some((o, i) => i < k && Math.sign(o.height) === Math.sign(q.height) && Math.abs(o.x - q.x) < near[0] && Math.abs(o.y - q.y) < near[1]));
+  return found.filter((q, k) => !found.some((o, i) => i < k && (q.ripple || !o.ripple) && Math.sign(o.height) === Math.sign(q.height) && Math.abs(o.x - q.x) < near[0] && Math.abs(o.y - q.y) < near[1]));
 }

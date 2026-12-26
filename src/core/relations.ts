@@ -269,12 +269,32 @@ function line(o: Asked, base: Answer): Answer | string {
     const falls = slope.value < 0;
     out.cautions.push(`The points bend away from a straight line, more than chance would explain (p = ${figure(chance(f, bent), 2)}). ${falls ? (o.taken.light && o.what === "concentration" ? "Emission that falls as something is added is seldom straight. Try the fit for quenching." : "Fit only the straight part.") : o.taken.absorbance && down ? "High absorbances often come out too low, because of stray light. Leave out the strongest samples." : o.taken.light && down ? "Strong samples absorb much of the light before it reaches the middle of the cell. Keep the absorbance below 0.1." : "Fit only the straight part."}`);
   }
-  if (o.taken.absorbance && Math.max(...y) > 2) out.cautions.push(`The highest absorbance is ${figure(Math.max(...y), 3)}. Above about 2, stray light makes most instruments read too low.`);
+  strong(o, out);
   if (cut && slope.value > 0 && o.what === "concentration" && f.dof > 1 && (cut.range[0] > 0 || cut.range[1] < 0)) out.cautions.push(`The line doesn't go through zero (95%: ${figure(cut.range[0], 3)} to ${figure(cut.range[1], 3)}). The blank may differ from the solvent of the standards.`);
 
   out.written.result = `${capital(w)} against ${inWords(o)}: slope of ${pm(slope.value, slope.error)}${unit && ` ${unit}`}${beer ? `, or a molar absorption coefficient of ${pm(slope.value / SCALE[o.unit] / path, slope.error / SCALE[o.unit] / path)} M^{\u22121} cm^{\u22121}` : ""} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).${names.length ? ` ${names.join("; ")}.` : ""}`;
   out.written.method.unshift({ text: `${capital(w)} was fitted against ${inWords(o)} with a straight line${o.origin ? " through zero" : ""} by unweighted least squares.${beer ? ` The path length was ${path} cm.` : ""} Errors are one standard error.` });
   return { ...base, curve: drawn(f, o.origin ? [0, ...x] : x), curveName: "Straight line", fitted: f.fit, report: out, found: f.scale, caption: `${base.caption}, with a straight line fitted${o.origin ? " through zero" : ""}.` };
+}
+
+/** Say so where little light was left to measure. */
+function strong(o: Asked, out: Report): void {
+  const most = Math.max(...o.readings.map((r) => r.y));
+  if (o.taken.absorbance && most > 2) out.cautions.push(`The highest absorbance is ${figure(most, 3)}. Above about 2, stray light makes most instruments read too low.`);
+}
+
+/** How unlikely it has to be that chance makes a fuller curve fit better, before that is said. */
+const RARE = 0.01;
+
+/** Does the same curve fit clearly better if it is `m` times as steep? The best of a few such, which is far quicker than to look for the best of all. */
+function steeper(x: number[], y: number[], less: CurveFit, make: (m: number) => Curve): { m: number; p: number } | null {
+  let best: { m: number; f: CurveFit } | undefined;
+  for (const m of [0.4, 0.55, 0.75, 1.35, 1.8, 2.5]) {
+    const f = fitCurve(x, y, make(m));
+    if (f && !(f.sum >= (best?.f.sum ?? less.sum))) best = { m, f };
+  }
+  const p = best && best.f.dof > 1 ? chance(less, { ...best.f, dof: best.f.dof - 1 }) : 1;
+  return best && p < RARE ? { m: best.m, p } : null;
 }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -432,17 +452,24 @@ function rate(o: Asked, base: Answer): Answer | string {
   const seconds = SCALE[o.unit] ?? NaN;
   const [t0, t1] = [Math.min(...x), Math.max(...x)];
 
-  let half: number;
+  /** Undefined where the value has nowhere known to go. */
+  let half: number | undefined;
+  /** How long a value that changes evenly takes to get halfway to where it ends, or to zero. */
+  const halfway = (from: number, k: number) => {
+    const t = ((end ?? 0) - from) / 2 / k;
+    return t > 0 ? t : undefined;
+  };
   const word = { "0": "zero", "1": "first", "2": "second" }[form]!;
   const tEnd = end === undefined ? (f.scale[1]?.value ?? 0) : end;
   if (form === "0") {
     const k = f.scale[0];
     const start = f.scale[1].value;
-    half = Math.abs((start - (end ?? 0)) / 2 / k.value);
+    half = halfway(start, k.value);
     out.results.push({ name: "Rate", value: `${pm(Math.abs(k.value), k.error)} ${unit}`, note: `${k.value < 0 ? "falling" : "rising"}; ${between(k.value < 0 ? [-k.range[1], -k.range[0]] : k.range)}` });
     out.steps.push(`Zero order: the value changes by the same amount in every ${o.unit || "unit of time"}, y = y_{0} ${k.value < 0 ? "\u2212" : "+"} kt, where y is ${o.taken.words}.`, `Best fit: k = ${pm(Math.abs(k.value), k.error)} ${unit}, from y_{0} = ${pm(start, f.scale[1].error)}.`);
     const [last, y5, k5] = [o.readings.at(-1)!, Number(start.toPrecision(5)), Number(Math.abs(k.value).toPrecision(5))];
     out.steps.push(`To check, at ${figure(last.x)} ${o.unit}: ${figure(y5, 5)} ${k.value < 0 ? "\u2212" : "+"} ${figure(k5, 5)} \u00d7 ${f6(p6(last.x))} = ${from(y5 + Math.sign(k.value) * k5 * p6(last.x), y5)}. Measured: ${figure(last.y)}.`, usualDistance(f));
+    if (half !== undefined) out.steps.push(`Half-life = (y_{0} \u2212 y_{\u221e})/2k${end === undefined ? ", if the value goes on falling to zero," : ` with y_{\u221e} = ${figure(end)}`} = ${figure(half, 3)} ${o.unit}. At this order it depends on how much there was at the start.`);
   } else {
     const k = f.v[0];
     half = form === "1" ? Math.LN2 / k.value : 1 / k.value;
@@ -468,7 +495,7 @@ function rate(o: Asked, base: Answer): Answer | string {
     const model = form === "1" ? rest + size * Math.exp(-Number((five * last.x).toPrecision(5))) : rest + size / (1 + five * p6(last.x));
     out.steps.push(form === "1" ? `To check, at ${figure(last.x)} ${o.unit}: ${figure(rest, 5)} + ${signed(size, 5)} \u00d7 e^{\u2212${figure(Number((five * last.x).toPrecision(5)), 5)}} = ${from(model, rest, size)}. Measured: ${figure(last.y)}.` : `To check, at ${figure(last.x)} ${o.unit}: ${figure(rest, 5)} + ${signed(size, 5)} / (1 + ${figure(five, 5)} \u00d7 ${f6(last.x)}) = ${from(model, rest, size)}. Measured: ${figure(last.y)}.`);
     out.steps.push(usualDistance(f), RANGE);
-    const lives = (t1 - t0) / half;
+    const lives = (t1 - t0) / half!;
     if (end === undefined && lives < (form === "1" ? 2 : 3)) out.cautions.push(`The reaction was followed for only ${figure(lives, 2)} half-li${lives < 1.05 && lives > 0.95 ? "fe" : "ves"}, so where it ends is a guess that the rate depends on. Follow it for longer, or type the end value if you know it.`);
     if (!Number.isFinite(k.range[1]) || k.range[0] <= 0) out.cautions.push("The points don't fix this rate. Its value here is only the best guess.");
     if (lives > 60) out.cautions.push("The reaction was over before the second reading. Measure more often at the start.");
@@ -477,20 +504,21 @@ function rate(o: Asked, base: Answer): Answer | string {
   const off = score(f) - score(best[1]);
   if (off > 6) out.cautions.push(`${capital({ "0": "zero", "1": "first", "2": "second" }[best[0]]!)} order fits these points clearly better.`);
   if (f.dof < 3) out.cautions.push(`With ${n} points, the errors are only a rough guide, and the order can't be judged.`);
+  strong(o, out);
   if (form === "1" && !out.cautions.length) out.steps.push("If other reactants are in large excess, this is a pseudo-first-order constant, which holds for their concentration only.");
 
   const k = form === "0" ? { ...f.scale[0], value: Math.abs(f.scale[0].value) } : f.v[0];
   out.written = {
-    result: `${capital(o.taken.words)} against time: ${word} order, ${form === "2" ? "k[A]_{0}" : "k"} = ${about(k.value, k.error)} ${unit}, with ${form === "2" ? "a first half-life" : "a half-life"} of ${figure(half, 3)} ${o.unit} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).`,
+    result: `${capital(o.taken.words)} against time: ${word} order, ${form === "2" ? "k[A]_{0}" : "k"} = ${about(k.value, k.error)} ${unit}${half === undefined ? "" : `, with ${form === "2" ? "a first half-life" : "a half-life"} of ${figure(half, 3)} ${o.unit}`} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).`,
     method: [{ text: `Rate constants were found by fitting ${o.taken.words} against time with the equation for a ${word}-order reaction by unweighted least squares${form === "0" ? "" : end === undefined ? ", with the end value fitted as well" : `, with an end value of ${figure(end)}`}. Errors are one standard error.` }],
   };
   const NAMES: Record<string, string> = { "0": "Zero order", "1": "First order", "2": "Second order" };
   const choices = ["0", "1", "2"].flatMap((key): Choice[] => {
     const g = fits[key];
     if (!g) return [];
-    const [kv, h] = key === "0" ? [Math.abs(g.scale[0].value), Math.abs((g.scale[1].value - (end ?? 0)) / 2 / g.scale[0].value)] : [g.v[0].value, (key === "1" ? Math.LN2 : 1) / g.v[0].value];
+    const [kv, h] = key === "0" ? [Math.abs(g.scale[0].value), halfway(g.scale[1].value, g.scale[0].value)] : [g.v[0].value, (key === "1" ? Math.LN2 : 1) / g.v[0].value];
     const gap = score(g) - score(best[1]);
-    return [{ form: key, name: NAMES[key], cells: [figure(kv, 3), figure(h, 3), figure(g.r2, 5)], verdict: key === best[0] ? "Fits best" : gap < 2 ? "Can't be told apart" : gap < 6 ? "Fits less well" : "Clearly worse" }];
+    return [{ form: key, name: NAMES[key], cells: [figure(kv, 3), h === undefined ? "\u2014" : figure(h, 3), figure(g.r2, 5)], verdict: key === best[0] ? "Fits best" : gap < 2 ? "Can't be told apart" : gap < 6 ? "Fits less well" : "Clearly worse" }];
   });
 
   const answer: Answer = { ...base, curve: drawn(f, x), curveName: `${NAMES[form]} fit`, fitted: f.fit, report: out, found: [form === "0" ? f.scale[0] : f.v[0]], choices, heads: ["Order", `k, ${unit}`, `Half-life${o.unit && `, ${o.unit}`}`, "R^{2}"], form, caption: `${base.caption}, with a fit of ${word} order.` };
@@ -521,6 +549,18 @@ const bound = (x: number, k: number, h: number): number => {
   const s = h + x + k;
   // written so that nothing is lost when one amount is far larger than the others
   return (2 * x) / (s + Math.sqrt(Math.max(0, s * s - 4 * h * x)));
+};
+
+/** The same where the curve can be steeper or less steep, by `m`. What stays free is found by halving the range it lies in. */
+const boundBy = (x: number, k: number, h: number, m: number): number => {
+  const share = (c: number) => (c > 0 ? 1 / (1 + (k / c) ** m) : 0);
+  let [lo, hi] = [0, x];
+  if (h > 0) for (let i = 0; i < 40; i++) {
+    const c = (lo + hi) / 2;
+    if (c + h * share(c) > x) hi = c;
+    else lo = c;
+  }
+  return share(hi);
 };
 
 function bind(o: Asked, base: Answer): Answer | string {
@@ -563,7 +603,11 @@ function bind(o: Asked, base: Answer): Answer | string {
   if (atEnd(sought, k.value) || !Number.isFinite(k.range[1]) || k.range[0] <= 0) out.cautions.push(k.range[0] <= 0 && Number.isFinite(k.range[1]) ? "Binding is too strong for these concentrations: only an upper limit for K_{d} can be given. Use a more dilute sample." : "The points don't fix K_{d}, because they are nearly on a straight line. Go to higher concentrations.");
   else if (full < 0.6) out.cautions.push(`Only ${(100 * full).toFixed(0)}% is bound at the last point, so K_{d} and the full change are hard to tell apart. Go to higher concentrations, to 80% or more.`);
   if (h > 10 * k.value) out.cautions.push("The partner is more than ten times as concentrated as K_{d}, so nearly everything added is bound. That shows how many bind, but K_{d} only poorly.");
+  // the same curve, but steeper or less steep
+  const other = steeper(x, y, f, (m) => ({ sought: [sought], shapes: (q, [c]) => [q.map((v) => boundBy(v, c, h, m)), q.map(() => 1)] }));
+  if (other) out.cautions.push(`One-to-one binding misses the points by more than chance would explain (p = ${figure(other.p, 2)}). They rise ${other.m > 1 ? `more steeply, as when several bind together${h ? "" : " or the partner is not dilute enough"}` : "less steeply, as when there are places of different strength"}. K_{d} then means little.`);
   if (f.dof < 3) out.cautions.push(`With ${n} points, the errors are only a rough guide.`);
+  strong(o, out);
   out.sources.push(CITE.thordarson);
   out.written = {
     result: `Binding, from ${o.taken.words}: K_{d} = ${about(k.value, k.error)} ${u} (n = ${n}, ${(100 * full).toFixed(0)}% bound at the highest concentration).`,
@@ -598,7 +642,10 @@ function pka(o: Asked, base: Answer): Answer | string {
   if (!Number.isFinite(k.range[0]) || !Number.isFinite(k.range[1])) out.cautions.push("The points don't fix the pK_{a}. Its value here is only the best guess.");
   const near = x.filter((v) => Math.abs(v - k.value) < 1).length;
   if (near < 3) out.cautions.push(`Only ${near} reading${near === 1 ? " lies" : "s lie"} within one pH unit of the pK_{a}, where the curve is steepest. Measure more there.`);
+  const other = steeper(x, y, f, (m) => ({ sought: [sought], shapes: (q, [c]) => [q.map((v) => 1 - share(m * v, m * c)), q.map((v) => share(m * v, m * c))] }));
+  if (other) out.cautions.push(`One proton misses the points by more than chance would explain (p = ${figure(other.p, 2)}). They change ${other.m > 1 ? "more steeply" : "over a wider range of pH, as when two protons come off one after the other"}. The pK_{a} then means little. Fit a part of the range with one step in it.`);
   if (f.dof < 3) out.cautions.push(`With ${n} points, the errors are only a rough guide.`);
+  strong(o, out);
   out.written = {
     result: `pK_{a} of ${withError(k.value, k.error)}, from ${o.taken.words} at ${n} values of pH from ${figure(Math.min(...x), 3)} to ${figure(Math.max(...x), 3)}.`,
     method: [{ text: `The pK_{a} was found by fitting ${o.taken.words} against pH with the Henderson\u2013Hasselbalch equation for one proton by unweighted least squares, with the values of both forms fitted as well. It holds for the ionic strength and temperature of these solutions.` }],

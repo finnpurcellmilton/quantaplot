@@ -2,6 +2,7 @@ import { usualRadiation } from "../core/powder";
 import { conditionOf } from "../core/series";
 import { plainNmr } from "../core/nmr";
 import { asElectric } from "../core/currents";
+import { scaledTitle } from "../core/labels";
 import { coreIn } from "../core/levels";
 import { parted, PHOTONS, type Photo } from "../core/photo";
 import { particleCurve } from "./particles";
@@ -19,19 +20,44 @@ const isKinetic = (head: string) => /\bkineti(c|sche)[\s_-]*energ/i.test(head) |
 /** "2theta", "2-Theta", "2θ (°)", "°2Th." and "Two theta". */
 const ANGLE = /(2|two)\s*[-_*]?\s*(theta|θ|ϑ|th\b)/;
 
-export function unitOf(header: string): XUnit | null {
+/** Shifts are given in ppm, and so are concentrations of metals and gases: "Cu (ppm)". Only what is known to be a shift is one. */
+const SHIFT = /chemical shift|^\W*(ppm|(\u03b4|delta|shifts?|[fx]\s?[12]?|((1\s?)?h|(13\s?)?c|(19\s?)?f|(31\s?)?p|\d{1,3}\s?[a-z]{1,2}|proton|carbon|fluorine|phosphorus)(\s*(nmr|shifts?))?)\s*[([/,_]*\s*(in\s*)?ppm)\W*$/;
+/** Lengths that aren't those of waves. */
+const LENGTH = /\b(size|diameter|radius|thickness|height|depth|distance|displacement|length|width|fwhm|spacing|separation|roughness|pore|[xyzdr])\b/;
+/** Energies that are given in another unit than eV: "Energy (kJ/mol)". */
+const JOULES = /\b(k?j|k?cal|hartree|ha|rydberg|ry|kwh|wh)\b/;
+
+interface Position {
+  unit: XUnit;
+  /** How many of it one unit of the title is. */
+  by: number;
+}
+
+/** What a title says about positions, or null. A title such as "Energy (kJ/mol)" names a quantity that isn't one of those used here. */
+function positionOf(header: string): Position | null {
   const h = header.toLowerCase();
-  if (isBound(header) || isKinetic(header)) return "BE";
-  if (/raman/.test(h)) return "raman";
-  if (/\bppm\b|chemical shift/.test(h)) return "ppm";
-  if (ANGLE.test(h)) return "2theta";
-  if (/^\s*q\b.*(\u00e5|ang|nm|a\s*\^?\{?[-\u2212\u207b]|1\s*\/\s*a)|scattering vector/.test(h)) return "q";
-  if (/cm\s*\^?\{?[-\u2212\u207b]\s*[1\u00b9]|1\/cm|wavenumber/.test(h)) return "cm-1";
-  if (/\bev\b|energy/.test(h)) return "eV";
-  if (/\bnm\b|nanomet|wavelength|lambda|^wav$/.test(h)) return "nm";
-  if (timeScale(h) !== null) return "ns";
+  const one = (unit: XUnit, by = 1): Position => ({ unit, by });
+  if (isBound(header) || isKinetic(header)) return one("BE");
+  if (/raman/.test(h)) return one("raman");
+  if (SHIFT.test(h) && !/\bhz\b/.test(h)) return one("ppm");
+  if (ANGLE.test(h)) return one("2theta");
+  if (/^\s*q\b.*(\u00e5|ang|nm|a\s*\^?\{?[-\u2212\u207b]|1\s*\/\s*a)|scattering vector/.test(h)) return one("q");
+  if (/cm\s*\^?\{?[-\u2212\u207b]\s*[1\u00b9]|1\/cm|wavenumber/.test(h)) return one("cm-1");
+  if (/\bkev\b/.test(h)) return one("eV", 1000);
+  if (/\bmeV\b/.test(header)) return one("eV", 1e-3);
+  if (/\bev\b/.test(h) || (/energy/.test(h) && !JOULES.test(h) && !/\bmev\b/.test(h))) return one("eV");
+  const wave = /wavelength|lambda|\u03bb|^wav$/.test(h);
+  if (wave && /(^|[^a-z])[u\u00b5\u03bc]m\b|\bmicron|micromet/.test(h)) return one("nm", 1000);
+  if (wave && (/\u00e5|\u212b|\bang(strom)?s?\b/.test(h) || /[([/]\s*A\s*[)\]]?\s*$/.test(header))) return one("nm", 0.1);
+  if (wave || (/\bnm\b|nanomet/.test(h) && !LENGTH.test(h))) return one("nm");
+  if (timeScale(h) !== null) return one("ns");
   return null;
 }
+
+export const unitOf = (header: string): XUnit | null => positionOf(header)?.unit ?? null;
+
+/** Does a title name a unit that none of the positions here has, such as a size in nm or an amount in ppm? Then nothing is guessed from the numbers. */
+const isElse = (title: string): boolean => unitOf(title) === null && (/\b(ppm|ppb|nm|hz|mev)\b|(^|[^a-z])[u\u00b5\u03bc]m\b|\u00e5/i.test(title) || (/energy/i.test(title) && JOULES.test(title.toLowerCase())));
 
 /** Of the titles over a column of positions, the one that says most. A bare "eV" can stand under "Binding Energy". */
 export const positionIn = (heads: string[]): string => heads.find((h) => unitOf(h) === "BE") ?? heads.find((h) => h && unitOf(h) !== null) ?? "";
@@ -54,18 +80,22 @@ export const decayKind = (name: string): Kind => (PROMPT.test(name.replace(/_/g,
 export function kindOf(header: string): Kind {
   const h = header.toLowerCase();
   if (/^g[\s_-]*(value|factor)?$/.test(h)) return "g";
-  if (/mdeg|circular|\bcd\b/.test(h)) return "cd";
+  // Cd is cadmium, and cd/m2 the unit of brightness
+  if (/mdeg|circular/.test(h) || /\bCD\b/.test(header) || /^\s*cd\s*$/.test(header)) return "cd";
   if (/\bht\b/.test(h)) return "ht";
   if (/%\s*t\b|transmi/.test(h)) return "transmittance";
   if (/%\s*r\b|reflect/.test(h)) return "reflectance";
-  if (/\babs|absorb|optical density|\bo\.?d\.?\b|^a$|^au$/.test(h)) return "absorption";
+  if (/\babs(olute)?\.?\s+(emission|intensity|irradiance|pl|fluor)/.test(h)) return "emission";
+  if (/\babs(?!olut|orptan|ciss|en[ct])|absorb|optical density|\bo\.?d\.?\b|^a$|^au$/.test(h)) return "absorption";
   if (/excitation/.test(h)) return "excitation";
   if (/\bint|counts|\bcps\b|fluor|emission|lumin|\bpl\b|\bs1c?\b|\bfl spectrum\b/.test(h)) return "emission";
   return "other";
 }
 
 /** "Retention time (min)", "R.Time (min)" and "RT [min]" say it all. A plain "Time (min)" needs a detector beside it. */
-const RETENTION = /\bretention\b|^\s*r\.?\s?t(ime)?\b\.?\s*([([/]\s*min|$)/i;
+const RETENTION = /\bretention\b|^\s*r\.?\s?t(ime)?\b\.?\s*([([/]\s*(min|s(ec)?\b)|$)/i;
+/** How many minutes one of its unit is. */
+const minutesIn = (title: string): number => (/\b(s|sec|seconds?)\b/i.test(title) ? 1 / 60 : /\b(h|hrs?|hours?)\b/i.test(title) ? 60 : 1);
 const MINUTES = /\btime\b.*\bmin|^\s*min(utes?)?\.?\s*$/i;
 /** The units and names that chromatographs give their readings: mAU, pA, \u03bcV, nRIU, LU and counts. */
 const DETECTOR = /\bmAU\b|\bnRIU\b|\bpA\b|\bLU\b|\b(m|[u\u00b5\u03bc])V\b|\bTIC\b|\b(FID|TCD|ECD|DAD|PDA|VWD|RID|ELSD)\d?[A-Z]?\b|\bnm\b/;
@@ -170,16 +200,31 @@ function electrons(p: Pair, x: Float64Array, y: Float64Array, guessed: boolean):
 }
 
 /** A column of positions and a column of values, with what their titles say about them. */
-export function spectrumOf(p: Pair): Spectrum {
-  const s = asOne(p);
+export function spectrumOf(given: Pair): Spectrum {
+  const by = positionOf(given.xHead)?.by ?? 1;
+  // "Wavelength (\u03bcm)" and "Energy (keV)" are turned into the units used here
+  const p = by === 1 ? given : { ...given, x: Array.from(given.x, (v) => Number((v * by).toPrecision(12))) };
+  const s = /\bkeV\b/i.test(given.xHead) ? (xraysOf(given) ?? asOne(p)) : asOne(p);
   const volts = asElectric(s);
   if (volts !== s) {
     const cycles = cyclesIn(p.x, p.y);
     return asElectric({ ...s, ...(!cycles && { down: falling(p.x) }), ...(p.rate && { recorded: { scan: rateText(p.rate) } }), ...(cycles && { sweeps: cycles.sweeps, warnings: left(cycles.of) }) });
   }
-  // shifts, angles and times only ever go one way
-  const sweeps = ["other", "nm", "eV", "cm-1"].includes(s.xUnit) ? sweepsIn(p.x, p.y) : null;
+  // shifts only ever go one way
+  if (!["other", "nm", "eV", "cm-1", "raman", "2theta", "ns"].includes(s.xUnit) || s.x.length < 2) return s;
+  const [lo, hi] = [s.x[0], s.x[s.x.length - 1]];
+  const real = tidy(p.x, p.y).x;
+  const scale = hi === lo ? 1 : (hi - lo) / (real[real.length - 1] - real[0]);
+  const sweeps = sweepsIn(scale === 1 ? p.x : Array.from(p.x, (v) => v * scale), p.y);
   return sweeps ? { ...s, sweeps } : s;
+}
+
+/** A spectrum of X-rays that were counted, unless its readings are something else, such as how much of a beam in keV is absorbed. */
+function xraysOf(p: Pair): Spectrum | null {
+  if (kindOf(p.yHead) !== "emission" && p.yHead.trim() && !PLAIN.test(p.yHead)) return null;
+  const { x, y } = tidy(p.x, p.y);
+  if (!(x[x.length - 1] <= 100)) return null;
+  return { name: p.name, source: p.source, x, y, kind: "edx", xUnit: "keV", yUnit: "counts", warnings: [] };
 }
 
 /** "100 mV/s" from V/s. A rate from the readings is a little off, so one next to a round number is that number. */
@@ -206,11 +251,11 @@ function asOne(p: Pair): Spectrum {
   let said = unitOf(p.xHead);
   if (said === "BE" || (said === null && isLevel(p, x))) return electrons(p, x, y, said === null);
   const title = p.xTitle?.trim() || p.xHead;
-  if (isRun(title, p.yTitle?.trim() || p.yHead, x)) return { name: p.name, source: p.source, x, y, kind: "chrom", xUnit: "min", yUnit: detectorUnit(p.yTitle?.trim() || p.yHead), warnings: [] };
+  if (isRun(title, p.yTitle?.trim() || p.yHead, x)) return { name: p.name, source: p.source, x: minutesIn(title) === 1 ? x : x.map((v) => v * minutesIn(title)), y, kind: "chrom", xUnit: "min", yUnit: detectorUnit(p.yTitle?.trim() || p.yHead), warnings: [] };
   // absorbance against time is a reaction, and light that is followed for seconds is no photon-counting decay
   const slow = said === "ns" && (kindOf(p.yHead) === "absorption" || (timeScale(p.xHead) === 1e9 && x[x.length - 1] >= 5));
   // a column of concentrations or temperatures isn't one of wavelengths
-  if (slow || (said === null && ((conditionOf(title) !== null && !(x[x.length - 1] < 1e-3)) || DRIVEN.test(title)))) said = "other";
+  if (slow || (said === null && ((conditionOf(title) !== null && !(x[x.length - 1] < 1e-3)) || DRIVEN.test(title) || isElse(title)))) said = "other";
   const common = { name: p.name, source: p.source, yUnit: "", warnings: [] };
   const titles = { xTitle: p.xTitle?.trim() || undefined, yTitle: p.yTitle?.trim() || undefined };
   if (said === "ns" && ELECTRIC.test(`${p.yHead} ${p.yTitle}`)) return { ...common, ...titles, x, y, kind: "other", xUnit: "other" }; // seconds, not a decay
@@ -231,14 +276,62 @@ function asOne(p: Pair): Spectrum {
     const by = xUnit === "q" && /nm/i.test(p.xHead) ? 0.1 : 1;
     return { ...common, x: by === 1 ? x : x.map((v) => v * by), y, kind: "xrd", xUnit: xUnit === "q" ? "q" : "2theta", xUnitGuessed: said === null, radiation: usualRadiation() };
   }
-  return { ...common, ...(xUnit === "other" && { xTitle: titles.xTitle ?? (p.xHead.trim() || undefined) }), ...(kind === "other" && { yTitle: titles.yTitle }), x, y, kind: kind === "other" && xUnit === "cm-1" ? guessInfrared(y) : kind, xUnit, xUnitGuessed: said === null };
+  return { ...common, ...(xUnit === "other" && { xTitle: titles.xTitle ?? (p.xHead.trim() || undefined) }), ...((kind === "other" || scaledTitle({ kind, yTitle: titles.yTitle })) && { yTitle: titles.yTitle }), x, y, kind: kind === "other" && xUnit === "cm-1" ? guessInfrared(y) : kind, xUnit, xUnitGuessed: said === null };
 }
 
 /** Titles of columns that only number the rows. */
 const COUNTER = /^(index|no\.?|nr\.?|#|chan(nel)?|points?|row)$/i;
 
-/** Is this column another X, such as eV beside nm, or a count of the rows? */
-export const isPosition = (head: string, values: ArrayLike<number>): boolean => COUNTER.test(head.trim()) || (unitOf(head) !== null && kindOf(head) === "other" && strictlyMonotonic(values));
+/** Units of light, of which each can be worked out from the others. */
+const LIGHT: ReadonlySet<XUnit> = new Set(["nm", "eV", "cm-1"]);
+const inWaves = (v: number, { unit, by }: Position): number => (unit === "nm" ? 1e7 / (v * by) : unit === "eV" ? (v * by * 1e7) / 1239.84 : v * by);
+
+/**
+ * Does this column only repeat the X column in another unit, such as eV beside nm, or count the rows? Without X only its
+ * title is asked. A size in nm or a position of a peak that rises with the time is a reading like any other.
+ */
+export function isPosition(head: string, values: ArrayLike<number>, xHead = "", xs?: ArrayLike<number>): boolean {
+  if (COUNTER.test(head.trim())) return true;
+  const [mine, main] = [positionOf(head), positionOf(xHead)];
+  if (!mine || kindOf(head) !== "other" || !strictlyMonotonic(values)) return false;
+  if (!xs || !main) return main !== null || !xHead.trim();
+  if (LIGHT.has(mine.unit) && LIGHT.has(main.unit)) return Array.from(values).every((v, i) => !Number.isFinite(v) || !Number.isFinite(xs[i]) || Math.abs(inWaves(v, mine) / inWaves(xs[i], main) - 1) < 0.01);
+  if (mine.unit === "ns" || main.unit === "ns") return mine.unit === main.unit;
+  // the spacing or the length of a vector beside an angle, or a column that is there twice
+  return mine.unit !== main.unit || Array.from(values).every((v, i) => !Number.isFinite(v) || v === xs[i]);
+}
+
+/** What is left of a title without the number or the name of a sample behind it: "X1" and "x_A" are both "x". */
+const stem = (title: string): string => title.trim().toLowerCase().replace(/\d+/g, "").split(/[\s_([/-]/)[0];
+
+/**
+ * Without titles that name positions, X and Y can still take turns, as where every sample has positions of its own.
+ * Every other column only rises or only falls then, in steps like those of the first, and those between don't all.
+ */
+export function takeTurns(titles: string[], columns: ArrayLike<number>[]): boolean {
+  const n = columns.length;
+  if (n < 4 || n % 2) return false;
+  const xs = columns.flatMap((_, c) => (c % 2 ? [] : [c]));
+  if (!xs.every((c) => strictlyMonotonic(columns[c])) || columns.every((c) => strictlyMonotonic(c))) return false;
+  // four columns with four names are one of positions and three of readings
+  if (titles.slice(0, n).every((s) => s?.trim()) && new Set(xs.map((c) => stem(titles[c]))).size > 1) return false;
+  const reach = (c: number): [number, number] => {
+    const v = Array.from(columns[c]).filter(Number.isFinite);
+    return [Math.abs(v[v.length - 1] - v[0]) / (v.length - 1), Math.max(...[v[0], v[v.length - 1]].map(Math.abs))];
+  };
+  const near = (a: number, b: number) => a / b < LIKE && b / a < LIKE;
+  const [step, size] = reach(xs[0]);
+  return xs.every((c) => near(reach(c)[0], step) && near(reach(c)[1], size));
+}
+/** Positions of two samples can differ this much in their steps and sizes. */
+const LIKE = 6;
+
+/** Does this column never go back, and stand still only now and then, as a time that was rounded does? */
+export function neverBack(a: ArrayLike<number>): boolean {
+  const v = Array.from(a).filter(Number.isFinite);
+  const up = v[v.length - 1] > v[0];
+  return v.length > 2 && new Set(v).size > v.length / 2 && v.every((y, i) => i === 0 || (up ? y >= v[i - 1] : y <= v[i - 1]));
+}
 
 export const strictlyMonotonic = (a: ArrayLike<number>) => {
   const v = Array.from(a).filter(Number.isFinite);

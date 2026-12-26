@@ -140,6 +140,10 @@ describe("JASCO CD files", () => {
     expect((await read(bytes, "a.jws"))[0].recorded).toEqual({ instrument: "JASCO J-810", bandwidth: "1 nm", response: "1 s", scan: "100 nm/min", interval: "1 nm" });
     bytes.fill(0x7e, 0x140, 0x400);
     expect((await read(bytes, "a.jws"))[0].recorded).toEqual({ interval: "1 nm" });
+    const melt = await read(["TITLE\tx", "ORIGIN\tJASCO", "XUNITS\tTemperature [C]", "YUNITS\tCD[mdeg]", "XYDATA", "20\t-9", "25\t-8", "30\t-4", "35\t-1"].join("\r\n"), "melt.txt");
+    expect(melt[0]).toMatchObject({ kind: "cd", xUnit: "other", xTitle: "Temperature [C]" });
+    const slow = await read(["TITLE\tx", "ORIGIN\tJASCO", "XUNITS\tTime [sec]", "YUNITS\tINTENSITY", "XYDATA", "0\t9", "1\t8", "2\t7", "3\t6"].join("\r\n"), "slow.txt");
+    expect([slow[0].xUnit, slow[0].xTitle, slow[0].x[3]]).toEqual(["other", "Time [sec]", 3]);
     const exported = (more: string[]) => read(["TITLE\tx", "ORIGIN\tJASCO", ...more, "XUNITS\tNANOMETERS", "YUNITS\tCD[mdeg]", "XYDATA", "402\t1", "401\t2", "400\t3"].join("\r\n"), "a.txt");
     expect((await exported(["SPECTROMETER/DATA SYSTEM\tJASCO Corp., J-810, Rev. 1.00", "DELTAX\t-1"]))[0].recorded).toEqual({ instrument: "JASCO J-810", interval: "1 nm" });
     expect((await exported([]))[0].recorded?.instrument).toBe("JASCO [model]");

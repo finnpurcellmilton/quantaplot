@@ -410,8 +410,20 @@ export function compareCircuits(z: Impedance, noise: number, weights: Weights = 
   return out;
 }
 
-/** Do the readings fix every value of this fit at least roughly? */
-export const isSound = (f: CircuitFit): boolean => partsOf(f.circuit).every((k) => k === "L" || (f.values[k]! > 0 && f.errors[k]! < f.values[k]!));
+/**
+ * The resistance in series can be too small to see beside everything else. This is what it is below then, and null if the
+ * readings fix it or if it may be large.
+ */
+export function unseenSeries(f: CircuitFit): number | null {
+  const [v, e] = [f.values.R0, f.errors.R0];
+  if (v === undefined || e === undefined || (v > 0 && e < 0.5 * v)) return null;
+  const least = f.z.re.reduce((m, r, i) => Math.min(m, Math.hypot(r, f.z.im[i])), Infinity);
+  const below = Math.max(v + 2 * e, 2 * f.miss * least);
+  return below < 0.1 * least ? below : null;
+}
+
+/** Do the readings fix every value of this fit at least roughly? One that is too small to see does no harm. */
+export const isSound = (f: CircuitFit): boolean => partsOf(f.circuit).every((k) => k === "L" || (f.values[k]! > 0 && f.errors[k]! < f.values[k]!) || (k === "R0" && unseenSeries(f) !== null));
 
 /** The same circuit, whatever stands in the place of a capacitor. */
 export const sameCircuit = (a: Circuit, b: Circuit): boolean => a.layout === b.layout && a.cpe === b.cpe && a.diffusion === b.diffusion && a.cable === b.cable;

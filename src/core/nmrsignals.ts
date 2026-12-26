@@ -1,6 +1,7 @@
 import { list } from "./labels";
 import { nucleusText, type Nmr } from "./nmr";
-import { expected, findPeaks, fits, integral, knownOf, misplaced, nameSignal, narrowest, perProton, signalsOf, type Found, type Known, type NmrPeak, type Signal } from "./nmrpeaks";
+import { expected, findPeaks, fits, integral, knownOf, misplaced, nameSignal, narrowest, perProton, signalsOf, solventLines, upright, type Found, type Known, type NmrPeak, type Signal } from "./nmrpeaks";
+import type { Points } from "./process";
 import type { Multiplet } from "./multiplet";
 import { SOLVENT } from "./shifts";
 import { CITE } from "./sources";
@@ -45,6 +46,10 @@ export interface SignalRow {
   /** How many nuclei the area stands for. */
   n: number;
   known?: Known;
+  /** Its tallest line points down. */
+  down?: true;
+  /** Its lines are all less tall than `usualShare` of the tallest one. */
+  weak?: true;
 }
 
 const offsets = new WeakMap<Float64Array, Map<string, number>>();
@@ -67,25 +72,134 @@ const strange = (t: NmrTrace) => {
   return (q: NmrPeak, narrow: number) => all.some((e) => Math.abs(e.at - q.at - off) < 2 * e.near && fits(e, q.width, narrow));
 };
 
+const below = new WeakMap<Float64Array, NmrPeak[]>();
+/** Clear lines that point down, as tall as a tenth of the tallest. The other half of a line in the wrong phase isn't one. */
+function pointingDown(t: NmrTrace): NmrPeak[] {
+  let had = below.get(t.y);
+  if (!had) {
+    const { peaks, noise } = findPeaks(t, t.nmr.mhz, 0, undefined, true);
+    const top = Math.max(0, ...peaks.map((q) => q.height));
+    const f = t.nmr.mhz || 1;
+    had = peaks.filter((q) => q.down && q.height > Math.max(0.1 * top, 20 * noise) && !peaks.some((o) => !o.down && o.height > 0.5 * q.height && Math.abs(o.at - q.at) * f < 6 * Math.max(o.width, q.width)));
+    below.set(t.y, had);
+  }
+  return had;
+}
+
+/** Signals of a DEPT-135 or an APT spectrum point up or down, and both count. The file doesn't always say that it is one. */
+export const signedLines = (t: NmrTrace): boolean => t.nmr.both === true || (t.nmr.nucleus === "13C" && pointingDown(t).length > 0);
+const pointsOf = (t: NmrTrace): Points => (signedLines(t) ? { x: t.x, y: upright(t.y) } : t);
+
+/** Lines have to be this share of the tallest one to be listed as a matter of course. */
+export const usualShare = (nucleus: string): number => (nucleus === "1H" ? 0.01 : 0.03);
+
 const peaksOf = new WeakMap<Float64Array, Map<string, Found>>();
 /** The lines of a spectrum that reach this share of the tallest one of the sample. */
 export function linesOf(t: NmrTrace, least?: number): Found {
-  const share = least ?? (t.nmr.nucleus === "1H" ? 0.01 : 0.03);
-  const key = [share, t.nmr.mhz, t.nmr.solvent, t.nmr.nucleus, t.nmr.how.by].join(" ");
+  const share = least ?? usualShare(t.nmr.nucleus);
+  const both = signedLines(t);
+  const key = [share, t.nmr.mhz, t.nmr.solvent, t.nmr.nucleus, t.nmr.how.by, both].join(" ");
   const had = peaksOf.get(t.y) ?? new Map<string, Found>();
   peaksOf.set(t.y, had);
   let found = had.get(key);
-  if (!found) had.set(key, (found = findPeaks(t, t.nmr.mhz, share, strange(t))));
+  if (!found) had.set(key, (found = findPeaks(t, t.nmr.mhz, share, strange(t), both)));
   return found;
 }
 
-/** The signals that the program finds. Those that aren't from the sample, or hardly there at all, aren't counted. */
+/** Whether a line lies further from the place of the solvent, water or reference than that is ever found in a clean sample. */
+const unsure = (known: Known, at: number, t: NmrTrace): boolean => {
+  const e = placeOf(known, t);
+  return e !== undefined && Math.abs(at + offsetOf(t) - e.at) > e.sure;
+};
+const placeOf = (known: Known, t: NmrTrace) => expected(t.nmr.nucleus, t.nmr.solvent).find((e) => e.of === known.of && e.name === known.name);
+const tallest = (peaks: NmrPeak[]): NmrPeak => peaks.reduce((a, b) => (b.height > a.height ? b : a));
+
+/**
+ * One proton in a hundred sits on a carbon-13, which splits its line into two that stand far apart to either side of it.
+ */
+const satellite = (q: NmrPeak, peaks: NmrPeak[], mhz: number): boolean =>
+  peaks.some((t) => {
+    const d = Math.abs(q.at - t.at) * mhz;
+    return q.height < 0.012 * t.height && d > 55 && d < 135 && peaks.some((o) => Math.abs(o.at + q.at - 2 * t.at) * mhz < 2.5 && o.height < 2 * q.height && q.height < 2 * o.height);
+  });
+
+/** At most so many weak signals are listed. */
+const MOST = 12;
+
+/** Signals that are clear of the noise, but less tall than what is usually listed: broad ones, quaternary carbons and impurities. */
+function weaker(t: NmrTrace, listed: Signal[]): { signals: Signal[]; more: number } {
+  const { nucleus, mhz, solvent } = t.nmr;
+  const f = mhz || 1;
+  const all = linesOf(t, 0.0005);
+  const free = all.peaks.filter((q) => q.height > 8 * all.noise && !listed.some((s) => q.at > s.from - 6 / f && q.at < s.to + 6 / f) && !(nucleus === "1H" && satellite(q, all.peaks, f)));
+  const signals = signalsOf(pointsOf(t), { ...all, peaks: free }, nucleus, mhz, solvent, offsetOf(t))
+    .filter((s) => !s.known)
+    // what is listed already keeps its place
+    .map((s) => ({ ...s, from: Math.max(s.from, ...listed.map((l) => (l.to <= s.peaks[0].at ? l.to : -Infinity))), to: Math.min(s.to, ...listed.map((l) => (l.from >= s.peaks[s.peaks.length - 1].at ? l.from : Infinity))) }));
+  const kept = [...signals].sort((a, b) => tallest(b.peaks).height - tallest(a.peaks).height).slice(0, MOST);
+  return { signals: signals.filter((s) => kept.includes(s)), more: signals.length - kept.length };
+}
+
+/**
+ * The signals that the program finds. Those that aren't from the sample aren't counted, nor are weak ones that stand for
+ * less than half a nucleus or can't be counted at all. What could be from the sample after all is said by `doubtsAbout`.
+ */
 export function suggested(t: NmrTrace): Listed[] {
   const { nucleus, mhz, solvent, how } = t.nmr;
-  const all = signalsOf(t, linesOf(t), nucleus, mhz, solvent, offsetOf(t)).map((s) => ({ s, area: s.known ? 0 : integral(t, s.from, s.to, mhz) }));
-  const least = countable(nucleus) ? 0.003 * all.reduce((sum, a) => sum + a.area, 0) : -Infinity;
-  return all.map(({ s, area }) => ({ from: s.from - how.moved, to: s.to - how.moved, ...((s.known || area < least) && { skip: true }) }));
+  const [p, counts] = [pointsOf(t), countable(nucleus)];
+  const sized = (s: Signal) => ({ s, area: integral(p, s.from, s.to, mhz) });
+  const main = signalsOf(p, linesOf(t), nucleus, mhz, solvent, offsetOf(t)).map(sized);
+  const own = main.filter(({ s }) => !s.known);
+  const least = counts ? 0.003 * own.reduce((sum, a) => sum + a.area, 0) : -Infinity;
+  const mine = own.filter((a) => a.area >= least).map((a) => a.area);
+  const weak = weaker(t, main.map(({ s }) => s)).signals.map(sized);
+  let unit = counts && mine.length ? perProton(mine) : Infinity;
+  // a weak signal can be the one proton that all the others are multiples of
+  if (unit < Infinity) unit = perProton([...mine, ...weak.filter((a) => a.area >= 0.4 * unit).map((a) => a.area)]);
+  const listed = (s: Signal, skip: boolean): Listed => ({ from: s.from - how.moved, to: s.to - how.moved, ...(skip && { skip }) });
+  return [
+    // as large as a signal of the sample, and not quite where water or TMS is
+    ...main.map(({ s, area }) => listed(s, s.known ? !(area >= 0.8 * unit && unsure(s.known, tallest(s.peaks).at, t)) : area < least)),
+    ...weak.flatMap(({ s, area }) => (counts && area < 0.03 * unit ? [] : [listed(s, !(area >= 0.5 * unit))])),
+  ].sort((a, b) => a.from - b.from);
 }
+
+/** What the list of signals can be wrong about, or doesn't show. */
+export function doubtsAbout(t: NmrTrace, rows: SignalRow[]): string[] {
+  const { nucleus, mhz } = t.nmr;
+  const [counts, symbol] = [countable(nucleus), symbolOf(nucleus)];
+  const at = (list: number[]) => listOfPpm([...list].sort((a, b) => b - a), nucleus);
+  const out: string[] = [];
+  const several = rows.some((r) => !r.item.skip && !r.known);
+  const known = rows.filter((r) => r.known && !r.item.note).sort((a, b) => b.at - a.at);
+  for (const r of known.filter((q) => !q.item.skip)) {
+    const should = placeOf(r.known!, t)!.at.toFixed(nucleus === "1H" ? 2 : 1);
+    const large = counts && several && Number.isFinite(r.n) ? `, but a little off, and as large as ${r.n.toFixed(1)} ${symbol}` : "";
+    out.push(`The signal at ${ppm(r.at, nucleus)} is close to where ${r.known!.name} is (${should} ppm)${large}. It is counted. Untick it if it is ${r.known!.name}.`);
+  }
+  // those of a size that could be a signal of the sample, or hide one
+  const large = known.filter((r) => counts && several && r.item.skip && r.n >= 0.8 && r.n < 15);
+  if (large.length) out.push(`Not counted, because ${large.length === 1 ? "it lies" : "they lie"} where the solvent, water or the reference is: ${list(large.map((r) => `${minus(r.at.toFixed(nucleus === "1H" ? 2 : 1))} ppm (${r.known!.name}, as large as ${r.n.toFixed(1)} ${symbol})`))}. Tick ${large.length === 1 ? "it if it is from your sample, or if a signal of yours lies under it" : "one if it is from your sample, or if a signal of yours lies under it"}.`);
+  const weak = rows.filter((r) => r.weak && r.item.skip && !r.known);
+  if (weak.length && !counts) out.push(`${weak.length === 1 ? "A weaker line is" : `${weak.length} weaker lines are`} in the list but not counted: ${at(weak.map((r) => r.at))}. ${nucleus === "13C" ? "Carbons without hydrogen are often this weak. " : ""}Tick ${weak.length === 1 ? "it" : "them"} if ${weak.length === 1 ? "it is" : "they are"} from your sample.`);
+  else if (weak.length) out.push(`${weak.length === 1 ? "A weak signal of less than half a nucleus is" : `${weak.length} weak signals of less than half a nucleus are`} in the list but not counted: ${at(weak.map((r) => r.at))}.`);
+  const { more } = weaker(t, signalsOf(pointsOf(t), linesOf(t), nucleus, mhz, t.nmr.solvent, offsetOf(t)));
+  if (more) out.push(`${more} more signal${more === 1 ? " is" : "s are"} weaker still and not in the list. Drag across one to mark it.`);
+  if (!signedLines(t)) {
+    const down = pointingDown(t);
+    if (down.length) out.push(`${down.length === 1 ? "A line points" : `${down.length} lines point`} down, at ${at(down.slice(0, 8).map((q) => q.at))}${down.length > 8 ? " and more" : ""}, and ${down.length === 1 ? "isn\u2019t" : "aren\u2019t"} in the list. If the whole spectrum should point up, correct its phase.`);
+  }
+  const { ends } = linesOf(t);
+  if (ends.length) out.push(`There ${ends.length === 1 ? "is a line" : "are lines"} at the very end of the spectrum, at ${at(ends.map((q) => q.at))}, which ${ends.length === 1 ? "isn\u2019t" : "aren\u2019t"} in the list. The filter of the spectrometer changes heights there.`);
+  // two lines of the same height are a doublet or two singlets, and only its partner tells
+  if (nucleus === "1H" && !rows.some((r) => !r.item.skip && /\bm\b|br/.test(r.kind))) {
+    const alone = rows.filter((r) => !r.item.skip && !r.item.kind && r.kind === "d" && !rows.some((o) => o !== r && o.m.J.some((J) => Math.abs(J - r.m.J[0]) < Math.max(0.7, 0.06 * J))));
+    if (alone.length) out.push(`The doublet${alone.length === 1 ? "" : "s"} at ${at(alone.map((r) => r.at))} ${alone.length === 1 ? "has a coupling constant" : "have coupling constants"} that no other signal shows. ${alone.length === 1 ? "It" : "Each"} can also be two singlets side by side.`);
+  }
+  return out;
+}
+
+const listOfPpm = (v: number[], nucleus: string): string => `${list(v.map((q) => minus(q.toFixed(nucleus === "1H" ? 2 : 1))))} ppm`;
 
 /** Put a part that was dragged over in the list. Signals that it covers go, and others end where it begins. */
 export function withPart(list: Listed[], from: number, to: number): Listed[] {
@@ -102,21 +216,25 @@ const named = new WeakMap<Float64Array, Map<string, Multiplet>>();
 
 export function rowsOf(t: NmrTrace, items: Listed[], counted?: Counted): SignalRow[] {
   const { nucleus, mhz, solvent, how } = t.nmr;
-  const found = linesOf(t);
+  const [found, p] = [linesOf(t), pointsOf(t)];
   const had = named.get(t.y) ?? new Map<string, Multiplet>();
   named.set(t.y, had);
+  const carbon = nucleus === "13C" ? solventLines(found.peaks, solvent, mhz, offsetOf(t)) : undefined;
   const rows = items.map((item): SignalRow => {
     const [from, to] = [item.from + how.moved, item.to + how.moved];
     const peaks = found.peaks.filter((q) => q.at >= from && q.at <= to);
     // weak peaks count where somebody marked them
-    const lines = peaks.length ? peaks : linesOf(t, 0.0005).peaks.filter((q) => q.at >= from && q.at <= to);
+    const all = peaks.length ? peaks : linesOf(t, 0.0005).peaks.filter((q) => q.at >= from && q.at <= to);
+    // a carbon of the sample can lie among the lines of the solvent, and has its own row
+    const ofSolvent = carbon ? all.filter((q) => carbon.has(q)) : [];
+    const lines = ofSolvent.length > 1 ? ofSolvent : all;
     const key = [from, to, mhz, item.kind].join(" ");
     let m = had.get(key);
-    if (!m) had.set(key, (m = nucleus === "13C" && !item.kind ? alone(lines, from, to, mhz) : nameSignal(t, { from, to, peaks: lines }, mhz, found.noise, item.kind)));
+    if (!m) had.set(key, (m = nucleus === "13C" && !item.kind ? alone(lines, from, to, mhz) : nameSignal(p, { from, to, peaks: lines }, mhz, found.noise, item.kind)));
     const s: Signal | undefined = lines.length ? { from, to, peaks: lines } : undefined;
-    return { item, from, to, m, at: m.at / (mhz || 1), kind: item.kind?.trim() || (m.name === "s" && m.width > 8 ? "br s" : m.name), area: integral(t, from, to, mhz), n: NaN, known: s && knownOf(s.peaks, nucleus, solvent, offsetOf(t), narrowest(found.peaks)) };
+    return { item, from, to, m, at: m.at / (mhz || 1), kind: item.kind?.trim() || (m.name === "s" && m.width > 8 ? "br s" : m.name), area: integral(p, from, to, mhz), n: NaN, known: s && knownOf(s.peaks, nucleus, mhz, solvent, offsetOf(t), narrowest(found.peaks), carbon), ...(lines.length && tallest(lines).down && { down: true }), ...(!peaks.length && { weak: true }) };
   });
-  const unit = counted ? integral(t, counted.from + how.moved, counted.to + how.moved, mhz) / counted.n : perProton(rows.filter((r) => !r.item.skip).map((r) => r.area));
+  const unit = counted ? integral(p, counted.from + how.moved, counted.to + how.moved, mhz) / counted.n : perProton(rows.filter((r) => !r.item.skip).map((r) => r.area));
   for (const r of rows) r.n = r.area / unit;
   return rows;
 }
@@ -152,7 +270,7 @@ export function assigned(note: string): string {
 /** One signal, "7.26 (d, J = 8.1 Hz, 2H)". */
 export function signalText(r: SignalRow, nucleus: string): string {
   const note = assigned(r.item.note?.trim() ?? "");
-  if (nucleus === "13C") return `${minus(r.at.toFixed(1))}${note ? ` (${note})` : ""}`;
+  if (nucleus === "13C") return `${minus(r.at.toFixed(1))}${note ? ` (${note})` : r.down ? " (negative)" : ""}`;
   const digits = nucleus === "1H" ? 2 : 1;
   const many = /\bm\b/.test(r.kind);
   const at = many ? `${minus(r.to.toFixed(digits))}\u2013${minus(r.from.toFixed(digits))}` : minus(r.at.toFixed(digits));
@@ -195,7 +313,7 @@ export function signalReport(t: NmrTrace, rows: SignalRow[], picked: SignalRow, 
   const inside = linesOf(t).peaks.filter((q) => q.at >= picked.from && q.at <= picked.to);
   const reference = counted ? rows.find((r) => Math.abs(r.item.from - counted.from) < 1e-9 && Math.abs(r.item.to - counted.to) < 1e-9) : undefined;
   const digits = nucleus === "1H" ? 3 : 2;
-  const cautions: string[] = [];
+  const cautions = doubtsAbout(t, rows);
   const wait = betweenPulses(t);
   if (t.nmr.guessed) cautions.push("The file doesn\u2019t say at how many MHz this was recorded, so the coupling constants in Hz rest on a guess. Set it under \u201cFrom signal to spectrum\u201d.");
   if (counts && wait > 0 && wait < 5) cautions.push(`Only ${seconds(wait)} passed from one pulse to the next. Signals that relax slowly, often aromatic ones and those of solvents, then come out too small.`);

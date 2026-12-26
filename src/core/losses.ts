@@ -152,12 +152,13 @@ export function lossReport(t: Mass, rows: LossRow[], r: LossRow, more: LossExtra
   const what = gain ? "gain" : "loss";
   const wide = widthFor(weighingOf(t));
   const molar = more.molar && (lost / 100) * more.molar;
-  const fits = molar && !gain ? leaving(molar) : [];
+  const whole = l.running === undefined && l.begun === undefined;
+  const fits = molar && !gain && whole ? leaving(molar) : [];
   const results: Report["results"] = [
-    { name: gain ? "Mass gained" : "Mass lost", value: share(lost), ...(mg && { note: `${full((lost * mg) / 100)} mg` }) },
-    ...(molar ? [{ name: gain ? "Gained by one mole" : "Lost by one mole", value: `${molar.toFixed(1)} g/mol`, ...(fits.length && { note: `as much as ${list(fits.map((f) => f.text)).replace(/ and ([^ ]*(?: [^ ]*)?)$/, " or $1")}` }) }] : []),
+    { name: gain ? "Mass gained" : "Mass lost", value: `${whole ? "" : "at least "}${share(lost)}`, ...(mg && { note: `${full((lost * mg) / 100)} mg` }) },
+    ...(molar ? [{ name: gain ? "Gained by one mole" : "Lost by one mole", value: `${whole ? "" : "at least "}${molar.toFixed(1)} g/mol`, ...(fits.length && { note: `as much as ${list(fits.map((f) => f.text)).replace(/ and ([^ ]*(?: [^ ]*)?)$/, " or $1")}` }) }] : []),
     { name: "Fastest at", value: degrees(l.fastest), note: `the peak of the DTG curve, ${figure(Math.abs(l.rate), 3)}% for each \u00b0C` },
-    { name: "Onset", value: degrees(l.onset), note: "extrapolated" },
+    ...(l.onset === undefined ? [] : [{ name: "Onset", value: degrees(l.onset), note: "extrapolated" }]),
     { name: `Half of the ${what} by`, value: degrees(l.middle) },
   ];
   const steps = [
@@ -165,10 +166,15 @@ export function lossReport(t: Mass, rows: LossRow[], r: LossRow, more: LossExtra
     gain ? `Gain: ${share(l.after)} \u2212 ${share(l.before)} = ${share(lost)} of the mass at the beginning.` : `Loss: ${share(l.before)} \u2212 ${share(l.after)} = ${share(lost)} of the mass at the beginning.`,
     ...(mg ? [`In mg: ${figure(lost)}% \u00d7 ${figure(mg)} mg = ${full((lost * mg) / 100)} mg.${t.prep?.whole !== undefined ? ` 100% is the mass at ${figure(t.prep.whole)} ${t.xUnit === "K" ? "K" : "\u00b0C"}, ${figure(mg)} mg, of the ${figure(massOf(t)!)} mg that were weighed in.` : ""}`] : []),
     `The mass changes fastest at ${degrees(l.fastest)}, by ${figure(Math.abs(l.rate), 3)}% for each \u00b0C. This slope is that of parabolas fitted to ${figure(wide)} \u00b0C of the curve at a time.`,
-    `The tangent there meets the mass before the step at ${degrees(l.onset)}, the extrapolated onset, and the mass after it at ${degrees(l.end)}.`,
+    ...(l.onset !== undefined || l.end !== undefined ? [`The tangent there meets the mass ${[l.onset !== undefined && `before the step at ${degrees(l.onset)}, the extrapolated onset`, l.end !== undefined && `after ${l.onset === undefined ? "the step" : "it"} at ${degrees(l.end)}`].filter(Boolean).join(", and the mass ")}.`] : []),
   ];
-  if (molar) steps.push(`One mole of ${t.prep?.whole === undefined ? "the compound" : `what was there at ${figure(t.prep.whole)} ${t.xUnit === "K" ? "K" : "\u00b0C"}`} weighs ${figure(more.molar!, 5)} g, and ${figure(lost)}% of that is ${molar.toFixed(1)} g.${fits.length ? ` ${fits.map((f) => `${f.text} ${/^\d/.test(f.text) ? "weigh" : "weighs"} ${f.mass.toFixed(1)} g`).join(", ")}.` : gain ? "" : " No small number of water, CO_{2}, CO or other common small molecules has this mass."}`);
+  if (molar) steps.push(`One mole of ${t.prep?.whole === undefined ? "the compound" : `what was there at ${figure(t.prep.whole)} ${t.xUnit === "K" ? "K" : "\u00b0C"}`} weighs ${figure(more.molar!, 5)} g, and ${figure(lost)}% of that is ${molar.toFixed(1)} g.${fits.length ? ` ${fits.map((f) => `${f.text} ${/^\d/.test(f.text) ? "weigh" : "weighs"} ${f.mass.toFixed(1)} g`).join(", ")}.` : gain || !whole ? "" : " No small number of water, CO_{2}, CO or other common small molecules has this mass."}`);
   const cautions: string[] = [];
+  for (const q of rows.filter((v) => v === r || !v.out)) {
+    const which = q === r ? "this step" : `the step at ${degrees(q.at, 0)}`;
+    if (q.of.running !== undefined) cautions.push(`The run ended while ${which} was still going on: the mass changed at ${figure(100 * q.of.running, 2)}% of the fastest rate there. Its ${q.of.loss < 0 ? "gain" : "loss"} is only what came until then. Let the next run go on until the mass is level.`);
+    if (q.of.begun !== undefined) cautions.push(`${which.charAt(0).toUpperCase()}${which.slice(1)} was already going on when the curve begins, at ${figure(100 * q.of.begun, 2)}% of the fastest rate. What ${q.of.loss < 0 ? "came" : "left"} before that isn\u2019t in its ${q.of.loss < 0 ? "gain" : "loss"}.`);
+  }
   if (fits.length) cautions.push("A balance says how much left, and not what. Other molecules can weigh the same, such as N_{2}, C_{2}H_{4} and CO, so check it with infrared or mass spectra of the gas, or with what is left.");
   const next = rows.filter((q) => q !== r).find((q) => Math.abs(q.stage.from - r.stage.to) < 0.5 || Math.abs(q.stage.to - r.stage.from) < 0.5);
   if (next) cautions.push(`This step runs into the ${next.at > r.at ? "next" : "last"} one. They are parted where the mass changes most slowly between them, so a part of each belongs to the other. A slower heating rate parts them better.`);
@@ -177,7 +183,7 @@ export function lossReport(t: Mass, rows: LossRow[], r: LossRow, more: LossExtra
   const counted = rows.filter((q) => !q.out);
   const left = leftAt(t, more.end);
   if (left && left.mass < -0.3) cautions.push(`The mass goes below zero, to ${share(left.mass)}. The zero of the balance has moved, or a run with an empty pan wasn\u2019t taken off, so the losses can be off by as much.`);
-  const said = counted.map((q) => `${share(Math.abs(q.of.loss))}${q.name ? ` (${q.name})` : ""} ${q.of.loss < 0 ? "gained " : ""}from ${figure(q.stage.from, 3)} to ${figure(q.stage.to, 3)} \u00b0C (fastest at ${figure(q.at, 3)} \u00b0C)`);
+  const said = counted.map((q) => `${q.of.running !== undefined || q.of.begun !== undefined ? "at least " : ""}${share(Math.abs(q.of.loss))}${q.name ? ` (${q.name})` : ""} ${q.of.loss < 0 ? "gained " : ""}from ${figure(q.stage.from, 3)} to ${figure(q.stage.to, 3)} \u00b0C (fastest at ${figure(q.at, 3)} \u00b0C)`);
   const losses = counted.length > 0 && counted.every((q) => q.of.loss > 0);
   return {
     results,

@@ -1,9 +1,9 @@
-import type { Look, Pixels, Rect, Shot } from "./micrograph";
+import type { Layer, Look, Pixels, Rect, Shot } from "./micrograph";
 import { relevel, type Picture, type Stretch } from "./microscopy";
 import { asNmr, develop, startWith, type Fid, type Made, type Nmr, type NmrHow } from "./nmr";
 import { between, done, isObject, num, packed, positive, squeeze, text, unpacked, unsqueeze, type Raw } from "./packing";
 import { packDosy, packPlane, unpackDosy, unpackPlane, type PackedDosy, type PackedPlane } from "./packplane";
-import { SEARCH, type Particle } from "./particles";
+import { SEARCH, type Finding, type Left, type Particle } from "./particles";
 import { developDosy, firstRow } from "./dosy";
 import { developPlane, skyline } from "./plane";
 import { SCALE_NAMES } from "./scales";
@@ -21,26 +21,45 @@ export interface PackedPicture extends Omit<Picture, "data" | "color" | "raw" | 
   pixels: { type: TypeName; zlib: string };
   /** Red, green, blue and opacity. */
   colors?: string;
+  /** What a scanning probe recorded besides, such as the phase. */
+  others?: PackedLayer[];
 }
+
+/** Its numbers have four bytes each. */
+type PackedLayer = Omit<Layer, "data"> & { zlib: string };
 
 const bytesOf = (a: Pixels | Uint8ClampedArray): Uint8Array<ArrayBuffer> => new Uint8Array(a.buffer as ArrayBuffer, a.byteOffset, a.byteLength);
 
-export async function packPicture({ data: seen, color, raw, ground: _g, others: _o, ...rest }: Picture): Promise<PackedPicture> {
+export async function packPicture({ data: seen, color, raw, ground: _g, others, ...rest }: Picture): Promise<PackedPicture> {
   // heights are kept as they were recorded, and levelled again when the work is opened
   const data = raw ?? seen;
-  const type: TypeName = data instanceof Float32Array ? "f32" : data instanceof Uint16Array ? "u16" : data instanceof Int16Array ? "i16" : "u8";
   const pack = async (a: Pixels | Uint8ClampedArray) => {
     const text = done.get(a) ?? (await squeeze(bytesOf(a)));
     done.set(a, text);
     return text;
   };
-  return { ...rest, pixels: { type, zlib: await pack(data) }, ...(color && { colors: await pack(color) }) };
+  const layers: PackedLayer[] = [];
+  for (const { data: own, ...l } of others ?? []) layers.push({ ...l, zlib: await pack(own) });
+  const type: TypeName = data instanceof Float32Array ? "f32" : data instanceof Uint16Array ? "u16" : data instanceof Int16Array ? "i16" : "u8";
+  return { ...rest, pixels: { type, zlib: await pack(data) }, ...(color && { colors: await pack(color) }), ...(layers.length && { others: layers }) };
 }
 
 const damaged = (name: string) => new ReadError(`The picture ${name || "in this saved work"} is damaged.`);
 
-export async function unpackPicture({ pixels, colors, ...rest }: PackedPicture): Promise<Picture> {
-  const n = rest.width * rest.height;
+export async function unpackPicture({ pixels, colors, others, ...about }: PackedPicture): Promise<Picture> {
+  const n = about.width * about.height;
+  const layers: Layer[] = [];
+  let lost = 0;
+  for (const { zlib, ...l } of others ?? []) {
+    try {
+      const bytes = await unsqueeze(zlib);
+      if (bytes.length !== l.width * l.height * 4) throw new Error("too short");
+      layers.push({ ...l, data: new Float32Array(bytes.buffer) });
+    } catch {
+      lost++;
+    }
+  }
+  const rest = { ...about, ...(layers.length && { others: layers }), ...(lost && { warnings: [...about.warnings, "Another channel of this picture is damaged in the saved work, and was left out."] }) };
   const unpack = async (s: string) => {
     try {
       return await unsqueeze(s);
@@ -198,6 +217,35 @@ function levelFrom(v: unknown): Levelling | undefined {
   return { surface: (["none", "plane", "bow", "wave"] as const).find((s) => s === v.surface) ?? "none", lines: (["none", "match", "level", "slope", "bow"] as const).find((s) => s === v.lines) ?? "none", ...(flat.length && { flat }) };
 }
 
+function layersFrom(v: unknown): PackedLayer[] | undefined {
+  const all = objects(v).flatMap((l): PackedLayer[] => {
+    const [width, height] = [positive(l.width), positive(l.height)];
+    if (!width || !height || !Number.isInteger(width) || !Number.isInteger(height) || width * height > 2 ** 28 || !text(l.zlib)) return [];
+    return [{ channel: text(l.channel), zUnit: text(l.zUnit), width, height, ...(positive(l.pixel) && { pixel: positive(l.pixel) }), zlib: text(l.zlib) }];
+  });
+  return all.length ? all : undefined;
+}
+
+/** What a search left out. Files from before 0.33 only have how many there were, so those have no place. */
+function foundIn(f: Raw): Omit<Finding, "particles"> {
+  const why = ["cut", "clump", "small", "large", "faint"] as const;
+  const edge = isObject(f.edge) ? f.edge : {};
+  const many = (n: unknown, w: Left["why"]): Left[] => Array.from({ length: Math.min(1e5, Math.max(0, Math.round(num(n) ?? 0))) }, () => ({ x: 0, y: 0, size: 0, why: w }));
+  return {
+    left: Array.isArray(f.left)
+      ? objects(f.left).flatMap((q) => {
+          const reason = why.find((w) => w === q.why);
+          return reason && num(q.x) !== undefined && num(q.y) !== undefined && num(q.size) !== undefined ? [{ x: q.x as number, y: q.y as number, size: q.size as number, why: reason }] : [];
+        })
+      : [...many(f.cut, "cut"), ...many(f.clumps, "clump")],
+    typical: num(f.typical) ?? 0,
+    grain: num(f.grain) ?? 0,
+    edge: { ratio: num(edge.ratio) ?? 1, power: num(edge.power) ?? 0, blur: num(edge.blur) ?? 0, off: num(edge.off) ?? 0, doubt: num(edge.doubt) ?? 0 },
+    ...(f.singly === true && { singly: true }),
+    ...(positive(f.mended) && { mended: positive(f.mended) }),
+  };
+}
+
 /** Check a picture from a saved file, which somebody may have edited. */
 export function pictureOf(p: Raw, i: number): PackedPicture {
   const [width, height] = [positive(p.width), positive(p.height)];
@@ -231,18 +279,19 @@ export function pictureOf(p: Raw, i: number): PackedPicture {
       shape: search.shape === "round" || search.shape === "flat" ? search.shape : undefined,
     },
     particles: objects(p.particles).flatMap(particleFrom),
-    found: found ? { cut: num(found.cut) ?? 0, clumps: num(found.clumps) ?? 0, outside: num(found.outside) ?? 0, typical: num(found.typical) ?? 0, grain: num(found.grain) ?? 0, edge: { ratio: 1, power: 0, blur: 0, off: 0, doubt: (isObject(found.edge) && num(found.edge.doubt)) || 0 } } : undefined,
+    found: found ? foundIn(found) : undefined,
     lines: objects(p.lines).flatMap(stretch),
     profile: line && { ...line, wide: Math.max(1, num((p.profile as Raw).wide) ?? 1) },
     square: rectFrom(p.square),
     centre: point(p.centre),
-    centreBy: p.centreBy === "hand" ? "hand" : p.centreBy === "found" ? "found" : undefined,
+    centreBy: p.centreBy === "hand" || p.centreBy === "found" || p.centreBy === "glow" ? p.centreBy : undefined,
     spots: objects(p.spots).flatMap((s) => (num(s.kx) !== undefined && num(s.ky) !== undefined ? [{ kx: s.kx as number, ky: s.ky as number }] : [])),
     rings: Array.isArray(p.rings) ? p.rings.filter((k) => positive(k) !== undefined) : undefined,
     ...(typeof p.zUnit === "string" && { zUnit: p.zUnit, channel: text(p.channel) || undefined, level: levelFrom(p.level) }),
     area: rectFrom(p.area),
     pixels: { type, zlib: text(pixels.zlib) },
     colors: text(p.colors) || undefined,
+    others: layersFrom(p.others),
   };
 }
 

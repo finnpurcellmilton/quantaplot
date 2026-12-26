@@ -57,54 +57,76 @@
               <button type="button" id="undo" class="quiet" title="Ctrl+Z" disabled>&#x21b6; Undo</button>
               <button type="button" id="redo" class="quiet" title="Ctrl+Y" disabled>&#x21b7; Redo</button>
             </div>
-            <div id="below" role="group" aria-label="Below the figure" hidden>
-              <button type="button" id="to-prepare" title="Smooth, subtract, take a baseline off and more, below the figure">&darr; Prepare</button>
-              <button type="button" id="to-measure" title="Peaks, areas, fits and more, below the figure">&darr; Measure</button>
-            </div>
           </div>
           <div id="empty">
-            <h2>Drop spectra or micrographs here</h2>
-            <div class="row">
-              <button type="button" id="open2" class="primary">Open files</button>
-            </div>
+            <h2>Drop your files here</h2>
+            <div class="row"><button type="button" id="open2" class="primary">Open files</button><button type="button" id="folder2">Open a folder</button></div>
             <div id="examples" role="group" aria-labelledby="h-examples">
-              <p id="h-examples">Or try it with simulated data first</p>
-              <button type="button" data-of="spectra">Absorption and emission</button>
-              <button type="button" data-of="decay">Lifetime</button>
-              <button type="button" data-of="infrared">Infrared</button>
-              <button type="button" data-of="cd">CD</button>
-              <button type="button" data-of="scan">Excitation–emission map</button>
-              <button type="button" data-of="nmr">NMR</button>
-              <button type="button" data-of="nmr2d">2D NMR and DOSY</button>
-              <button type="button" data-of="chrom">HPLC</button>
-              <button type="button" data-of="cv">Cyclic voltammetry</button>
-              <button type="button" data-of="eis">Impedance</button>
-              <button type="button" data-of="dsc">DSC</button>
-              <button type="button" data-of="tga">TGA</button>
-              <button type="button" data-of="sizes">Particle sizes and zeta potential</button>
-              <button type="button" data-of="gas">Gas adsorption (BET, pore sizes)</button>
-              <button type="button" data-of="xrd">X-ray diffraction</button>
-              <button type="button" data-of="xps">XPS</button>
-              <button type="button" data-of="edx">EDX</button>
-              <button type="button" data-of="pictures">Micrographs</button>
-              <button type="button" data-of="afm">AFM images</button>
-              <button type="button" id="example" title="For a figure with several panels">Many kinds together</button>
+              <p id="h-examples">Or press a button below to try it with simulated data first</p>
+              <dl>
+                <div>
+                  <dt>Spectra</dt>
+                  <dd class="try"><button type="button" data-of="spectra">Absorption and emission</button><button type="button" data-of="decay">Lifetime</button><button type="button" data-of="infrared">Infrared</button><button type="button" data-of="cd">CD</button><button type="button" data-of="scan">Excitation–emission map</button></dd>
+                  <dd>Cary, JASCO, PerkinElmer, Shimadzu, HORIBA, Bruker, Thermo and Renishaw. Raman too</dd>
+                </div>
+                <div>
+                  <dt>NMR</dt>
+                  <dd class="try"><button type="button" data-of="nmr">1D</button><button type="button" data-of="nmr2d">2D and DOSY</button></dd>
+                  <dd>The whole folder of a Bruker, Varian or Agilent experiment, or a JEOL file (.jdf)</dd>
+                </div>
+                <div>
+                  <dt>HPLC and GC</dt>
+                  <dd class="try"><button type="button" data-of="chrom" aria-label="Try it: HPLC and GC">Try it</button></dd>
+                  <dd>Agilent (.D folders, .dx), Shimadzu (.lcd, .gcd), Chromeleon (.cmbx), Empower (.arw) and AIA (.cdf)</dd>
+                </div>
+                <div>
+                  <dt>Electrochemistry</dt>
+                  <dd class="try"><button type="button" data-of="cv">Cyclic voltammetry</button><button type="button" data-of="eis">Impedance</button></dd>
+                  <dd>BioLogic (.mpr), Gamry (.dta), Autolab (.nox), impedance (.z and others) and LabVIEW (.lvm). Solar cells too</dd>
+                </div>
+                <div>
+                  <dt>Thermal analysis</dt>
+                  <dd class="try"><button type="button" data-of="dsc">DSC</button><button type="button" data-of="tga">TGA</button></dd>
+                  <dd>NETZSCH (.ngb), TA Instruments (.tri, .001), and exports of PerkinElmer and Mettler Toledo</dd>
+                </div>
+                <div>
+                  <dt>Particle sizes and zeta potential</dt>
+                  <dd class="try"><button type="button" data-of="sizes" aria-label="Try it: Particle sizes and zeta potential">Try it</button></dd>
+                  <dd>Malvern Zetasizer (.dts, .zmes) and its exports, and Anton Paar Litesizer workbooks</dd>
+                </div>
+                <div>
+                  <dt>Gas adsorption</dt>
+                  <dd class="try"><button type="button" data-of="gas">BET and pore sizes</button></dd>
+                  <dd>Micromeritics (.smp), Quantachrome (.qps), AIF, and reports of these, BELSORP, 3P and Anton Paar</dd>
+                </div>
+                <div>
+                  <dt>Surface and elements</dt>
+                  <dd class="try"><button type="button" data-of="xps">XPS</button><button type="button" data-of="edx">EDX</button></dd>
+                  <dd>VAMAS (.vms), PHI (.spe, .pro), Thermo (.vgd), and text of SPECS, Scienta and CasaXPS</dd>
+                </div>
+                <div>
+                  <dt>X-ray diffraction</dt>
+                  <dd class="try"><button type="button" data-of="xrd" aria-label="Try it: X-ray diffraction">Try it</button></dd>
+                  <dd>Bruker (.raw, .uxd, .brml), PANalytical (.xrdml), Rigaku (.ras), and crystal structures (.cif)</dd>
+                </div>
+                <div>
+                  <dt>Micrographs</dt>
+                  <dd class="try"><button type="button" data-of="pictures">TEM</button></dd>
+                  <dd>TEM and SEM from Gatan (.dm3, .dm4), TIA (.ser), MRC and TIFF, with their scale</dd>
+                </div>
+                <div>
+                  <dt>AFM</dt>
+                  <dd class="try"><button type="button" data-of="afm" aria-label="Try it: AFM">Try it</button></dd>
+                  <dd>Bruker NanoScope (.spm, .000), Asylum (.ibw), JPK, Park, Nanosurf (.nid), NT-MDT (.mdt), Nanonis (.sxm), WSxM and Gwyddion</dd>
+                </div>
+                <div>
+                  <dt>Anything else</dt>
+                  <dd class="try"><button type="button" id="example" title="For a figure with several panels">Many kinds together</button></dd>
+                  <dd>Origin projects, Excel workbooks, JCAMP-DX, text with columns of numbers, or cells that you copy in a spreadsheet and paste here</dd>
+                </div>
+              </dl>
             </div>
-            <dl>
-              <dt>Spectra</dt><dd>Absorption, emission, infrared, Raman, CD, EDX and decays, from Cary, JASCO, PerkinElmer, Shimadzu, HORIBA, Bruker, Thermo and Renishaw</dd>
-              <dt>NMR</dt><dd>The whole folder of a Bruker, Varian or Agilent experiment, or a JEOL file (.jdf). COSY, HSQC, HMBC and DOSY too</dd>
-              <dt>HPLC and GC</dt><dd>Agilent (.D folders, .dx), Shimadzu (.lcd, .gcd), Chromeleon (.cmbx), Empower (.arw), AIA (.cdf) and text exports</dd>
-              <dt>Electrochemistry</dt><dd>BioLogic (.mpr), Gamry (.dta), Autolab (.nox), impedance (.z and others), solar cells, LabVIEW (.lvm), and text exports of other potentiostats</dd>
-              <dt>DSC and TGA</dt><dd>NETZSCH (.ngb), TA Instruments (.tri, .001), and text exports of PerkinElmer, Mettler Toledo, NETZSCH and TA</dd>
-              <dt>Particle sizes</dt><dd>Malvern Zetasizer (.dts, .zmes) and its exports, and Anton Paar Litesizer workbooks</dd>
-              <dt>Gas adsorption</dt><dd>Micromeritics (.smp), Quantachrome (.qps), AIF, and reports or tables of these, BELSORP, 3P and Anton Paar</dd>
-              <dt>XPS</dt><dd>VAMAS (.vms), PHI (.spe, .pro), Thermo (.vgd), and text of SPECS, Scienta and CasaXPS</dd>
-              <dt>X-ray diffraction</dt><dd>Bruker (.raw, .uxd, .brml), PANalytical (.xrdml), Rigaku (.ras), and crystal structures (.cif)</dd>
-              <dt>Micrographs</dt><dd>TEM and SEM from Gatan (.dm3, .dm4), TIA (.ser), MRC and TIFF, with their scale</dd>
-              <dt>AFM</dt><dd>Images from Bruker NanoScope (.spm, .000), Asylum (.ibw), JPK, Park, Nanosurf (.nid), NT-MDT (.mdt), Nanonis (.sxm), WSxM and Gwyddion</dd>
-              <dt>Anything else</dt><dd>Origin projects, Excel workbooks, JCAMP-DX, text with columns of numbers, or cells you copy in a spreadsheet and paste here</dd>
-            </dl>
-            <p class="or">Or, without a spectrum, <button type="button" id="to-chemistry" class="link">write a chemical equation or draw a structure</button> for a paper, or <button type="button" id="to-bars" class="link">make a bar chart</button> from a table.</p>
+            <p class="or">Or, without any data, <button type="button" id="to-chemistry" class="link">write a chemical equation or draw a structure</button> for a paper, or <button type="button" id="to-bars" class="link">make a bar chart</button> from a table.</p>
           </div>
           <div id="paper" tabindex="0" role="application" aria-label="Figure. Arrow keys move the readout." hidden>
             <canvas id="plate" aria-hidden="true" hidden></canvas>
@@ -120,6 +142,7 @@
           <p id="note" role="status" aria-live="polite" hidden></p>
           <p id="say" class="unseen" role="status" aria-live="polite"></p>
         </div>
+        <nav id="sides" aria-label="Beside the figure" hidden></nav>
         <div class="desk">
           <details id="nmr-steps" class="card" hidden><summary>From signal to spectrum</summary></details>
           <details id="plane-steps" class="card" hidden><summary>From signals to the map</summary></details>

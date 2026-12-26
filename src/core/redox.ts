@@ -102,6 +102,17 @@ function heightStep(p: RedoxPeak, partner: RedoxPeak | undefined, say: (v: numbe
   return `${from} gives ${say(base)} at ${volts(p.e)} V, where the curve is at ${say(p.top)}. So ${name} = |${say(p.top).replace(/ .*$/, "")} \u2212 ${base < 0 ? `(${say(base).replace(/ .*$/, "")})` : say(base).replace(/ .*$/, "")}| = ${say(p.height)}.`;
 }
 
+/** The peak that came first in a row. */
+const leadOf = ({ couple, ox, red }: RedoxRow): RedoxPeak => (couple ? (couple.first === "ox" ? ox! : red!) : (ox ?? red)!);
+/** The largest peak of the same kind in the same cycle that lies well before this one, or undefined. What only goes back again doesn't count. */
+function beforeIt(r: Redox, p: RedoxPeak): RedoxPeak | undefined {
+  const way = p.ox ? 1 : -1;
+  return r.rows.map(leadOf).filter((q) => q.ox === p.ox && q.cycle === p.cycle && way * (p.e - q.e) > 0.08).sort((q, s) => s.height - q.height)[0];
+}
+
+/** Peaks further apart than this, in V, can be two reactions rather than one that goes both ways. */
+const APART = 0.2;
+
 export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
   const { ox, red, couple } = row;
   const c = currentsLike(r.peaks, a);
@@ -145,10 +156,11 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
     sources.push(CITE.nicholson64, CITE.kissinger);
     if (apart > 70) cautions.push(`The peaks are ${mV(couple.apart)} mV apart, more than the ${FAST} mV of one electron that is exchanged fast. Either the exchange is slow, or the solution has a resistance${a.corrected ? " that wasn\u2019t taken out fully" : ""}. Ferrocene in the same cell tells which: it is fast, so what it has above ${FAST} mV comes from the resistance.`);
     else if (apart < 50) cautions.push(`The peaks are only ${mV(couple.apart)} mV apart. That is what ${apart > 24 ? "two electrons at once give" : "a substance that sticks to the electrode gives"}${apart > 24 ? ", or a substance that sticks to the electrode" : ""}.`);
+    if (couple.apart > APART) cautions.push(`So far apart, the two peaks can also belong to two reactions: what the ${couple.first === "ox" ? "oxidation" : "reduction"} made can have turned into something else, which is ${couple.first === "ox" ? "reduced" : "oxidised"} here. Then there is no half-wave potential. Compare with a faster scan: the peaks of a slow couple move further apart, and a product that takes time to form shows less.`);
     const loss = couple.ratio?.value ?? best.value;
     if (loss < 0.85) cautions.push(`Less comes back than went: the ratio is ${loss.toFixed(2)}. Some of the product reacts on before it is turned back, or leaves the electrode. A faster scan should bring the ratio closer to 1.`);
     else if (best.value > 1.2) cautions.push("The second peak is larger than the first one. Something else adds to it, or its baseline runs in the wrong place. Look at the lines under the peaks.");
-    said = `shows a redox couple at E_{1/2} = ${volts(couple.half, 2)} V${vs} with a peak separation of ${mV(couple.apart)} mV and ${signOf(second)}/${signOf(first)} = ${best.value.toFixed(2)}${best.nicholson ? " (from Nicholson\u2019s formula)" : ""}${at}`;
+    said = couple.apart > APART ? `shows ${couple.first === "ox" ? "an oxidation" : "a reduction"} at E_{p} = ${volts(first.e, 2)} V${vs}${at} and, on the way back, ${couple.first === "ox" ? "a reduction" : "an oxidation"} at ${volts(second.e, 2)} V, ${mV(couple.apart)} mV away` : `shows a redox couple at E_{1/2} = ${volts(couple.half, 2)} V${vs} with a peak separation of ${mV(couple.apart)} mV and ${signOf(second)}/${signOf(first)} = ${best.value.toFixed(2)}${best.nicholson ? " (from Nicholson\u2019s formula)" : ""}${at}`;
     method.push({ text: `Half-wave potentials are the means of the anodic and the cathodic peak potential.`, cites: [CITE.elgrishi] });
   } else {
     const p = (ox ?? red)!;
@@ -172,12 +184,18 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
   });
 
   // the first one to happen says how easily an electron is taken or given
-  const lead = couple ? (couple.first === "ox" ? ox! : red!) : (ox ?? red)!;
+  const lead = leadOf(row);
   if (lead.onset !== undefined) {
     results.push({ name: `Onset of the ${lead.ox ? "oxidation" : "reduction"}`, value: `${volts(lead.onset)} V${vs}` });
     steps.push(`Onset: the tangent at the steepest rise of the ${kindOf(lead)} peak meets its baseline at ${volts(lead.onset)} V.`);
   }
-  if (a.energy && lead.onset !== undefined) {
+  const sooner = lead.onset === undefined ? undefined : beforeIt(r, lead);
+  const word = lead.ox ? "oxidation" : "reduction";
+  // the first electron that goes says where the HOMO is, however large the peaks after it are
+  const isFirst = !sooner || sooner.height < 0.1 * lead.height;
+  if (a.energy && sooner && !isFirst) cautions.push(`Another ${word} comes before this one, at ${volts(sooner.e)} V. The ${lead.ox ? "HOMO" : "LUMO"} follows from the first ${word} alone, so it isn\u2019t given here. Choose that row in the table for it.`);
+  if (a.energy && lead.onset !== undefined && isFirst) {
+    if (sooner) cautions.push(`A small ${word} comes before this one, at ${volts(sooner.e)} V and with ${figure((100 * sooner.height) / lead.height, 1)}% of its height. If it belongs to the same substance and not to an impurity, the ${lead.ox ? "HOMO" : "LUMO"} follows from that one.`);
     const { ferrocene, below } = a.energy;
     const name = lead.ox ? "E_{HOMO}" : "E_{LUMO}";
     const level = -(lead.onset - ferrocene + below);
@@ -207,6 +225,8 @@ export interface RatePoint {
   /** A peak current as a height, in A or A/cm\u00b2. */
   i: number;
   e: number;
+  /** There was too little level current before the peak for a sure height. */
+  short?: boolean;
 }
 
 export interface RateFit {
@@ -275,6 +295,8 @@ export function rateReport(points: RatePoint[], a: RateAbout): Report | null {
     `Power of the scan rate: the slope of log ${name} against log v is ${power}.`,
   ];
   const cautions: string[] = [];
+  const short = points.filter((p) => p.short).length;
+  if (short) cautions.push(`There is little or no level current before ${short === points.length ? "these peaks" : `${short} of these ${points.length} peaks`}, so their heights are uncertain and most likely too small. ${D === null ? "The slope is then too small as well" : "The diffusion coefficient goes with the square of them, so it can be too small by a factor of two or more"}. Start the scans at least 0.2 V before the peak.`);
   const zero = Math.abs(f.intercept) / Math.max(...points.map((p) => p.i));
   if (zero > 0.08) cautions.push(`The line doesn\u2019t pass through zero: it is off by ${(100 * zero).toFixed(0)}% of the highest current. That points to a baseline that runs in the wrong place, or to something that sticks to the electrode.`);
   if (f.power > 0.65) cautions.push("The current grows faster than with the square root of the scan rate. Some or all of the substance sticks to the electrode, and then the diffusion coefficient below means nothing.");

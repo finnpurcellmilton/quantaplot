@@ -1,3 +1,4 @@
+import { list } from "../core/labels";
 import { exoIn, programmeOf, rateText, rising, stageNames, turnsIn, type Ramp } from "../core/thermal";
 import { ReadError, type Recorded, type Spectrum } from "../core/types";
 import { KELVIN } from "../core/units";
@@ -5,7 +6,7 @@ import { baseName } from "./columns";
 import { wholeTrace, type Info, type OpenFile, type TraceInfo } from "./openreadout";
 import type { Collection, OfferSet } from "./sets";
 import type { Grid } from "./table";
-import { tableIn } from "./text";
+import { plainTables } from "./text";
 import { isZip, openZip } from "./zip";
 
 /*
@@ -54,6 +55,8 @@ export interface Run {
 
 /** A temperature that was held for longer than this, in s, can be what the run was made for. */
 const LONG = 300;
+/** One between two heating runs that takes this long, in s, is worth looking at too. */
+const LONGER = 600;
 /** And this much, in %, that is lost while it is held says that it was. */
 const LOST = 1;
 /** Holding for this share of a whole run says so too. */
@@ -142,8 +145,14 @@ export function curvesOf(run: Run): Spectrum[] {
       const y = h.y.map((v) => v * by);
       const unit = perGram ? "W/g" : h.unit;
       ramps.forEach((r, i) => add("dsc", y, unit, stages[i], r, r.rate, { exo: run.drawn ?? way, warnings, ...((k > 0 && h.part) && { hidden: true }) }, h.part));
-      if (!t || !(ramps.length === 0 || holds.reduce((s, q) => s + (t[q.to] - t[q.from] > LONG ? t[q.to] - t[q.from] : 0), 0) > MOSTLY * (t[t.length - 1] - t[0]))) return;
-      out.push(...againstTime(run, both ? "DSC" : "", { kind: "dsc", y, yUnit: unit, exo: run.drawn ?? way, warnings, recorded: base, ...((k > 0 && h.part) && { hidden: true }) }, t));
+      if (!t) return;
+      const mostly = ramps.length === 0 || holds.reduce((s, q) => s + (t[q.to] - t[q.from] > LONG ? t[q.to] - t[q.from] : 0), 0) > MOSTLY * (t[t.length - 1] - t[0]);
+      const left = mostly || k > 0 ? [] : notPlotted(t, T, holds, programme.ramps.filter((r) => !ramps.includes(r)));
+      if (!mostly && !left.length) return;
+      const whole = againstTime(run, [both && "DSC", !mostly && "whole run, against time"].filter(Boolean).join(", "), { kind: "dsc", y, yUnit: unit, exo: run.drawn ?? way, warnings, recorded: base, ...((!mostly || (k > 0 && h.part)) && { hidden: true }) }, t);
+      const first = out.find((s) => s.kind === "dsc");
+      if (left.length && whole.length && first) first.warnings = [...first.warnings, `The file also holds ${list(left)}, which ${left.length > 1 ? "aren\u2019t" : "isn\u2019t"} in ${ramps.length > 1 ? "these curves" : "this curve"}. The trace \u201c${whole[0].name}\u201d shows the whole run. It is hidden at first.`];
+      out.push(...whole);
     });
   }
 
@@ -151,9 +160,15 @@ export function curvesOf(run: Run): Spectrum[] {
     const lost = holds.filter((h) => t[h.to] - t[h.from] > LONG).reduce((s, h) => s + Math.abs(mass[h.to] - mass[h.from]), 0);
     if (!out.some((s) => s.kind === "tga") || lost > LOST) out.push(...againstTime(run, both ? "TGA" : "", { kind: "tga", y: mass, yUnit: "%", recorded: base, warnings: [] }, t));
   }
-  if (t && out.some((s) => s.xUnit === "mins")) out.push(...againstTime(run, "temperature", { kind: "temp", y: T, yUnit: "\u00b0C", recorded: base, warnings: [] }, t));
+  if (t && out.some((s) => s.xUnit === "mins")) out.push(...againstTime(run, "temperature", { kind: "temp", y: T, yUnit: "\u00b0C", recorded: base, warnings: [], ...(out.every((s) => s.xUnit !== "mins" || s.hidden) && { hidden: true }) }, t));
   for (const w of run.warnings ?? []) for (const s of out) s.warnings = [...s.warnings, w];
   return out;
+}
+
+/** What a run holds besides the curves that are made of it, in words: "25 min at 128 \u00b0C". */
+function notPlotted(t: Float64Array, T: Float64Array, holds: { from: number; to: number }[], uneven: Ramp[]): string[] {
+  const long = holds.filter((h) => t[h.to] - t[h.from] >= LONGER).map((h) => `${Math.round((t[h.to] - t[h.from]) / 60)} min at ${Math.round(T[(h.from + h.to) >> 1])} \u00b0C`);
+  return [...long, ...uneven.map((r) => `${r.down ? "cooling" : "heating"} from ${Math.round(T[r.from])} to ${Math.round(T[r.to])} \u00b0C at an uneven rate`)];
 }
 
 /** The whole run against time, in min from its start. */
@@ -293,10 +308,7 @@ export function runsIn(columns: Column[], source: string, about: About = {}): Ru
   }
   const exo = about.exo ?? columns.flatMap((c) => c.heads).map(pointsIn).find(Boolean);
   const runs = groups.flatMap((g) => runsOf(g, source, { ...about, ...(exo && { exo }) }));
-  // several of one name are told apart by numbers
-  const same = (r: Run) => runs.filter((q) => q.name === r.name);
-  const names = runs.map((r) => (same(r).length > 1 ? `${r.name} ${same(r).indexOf(r) + 1}` : r.name));
-  return runs.map((r, i) => ({ ...r, name: names[i] }));
+  return apart(runs);
 }
 
 function runsOf(g: { k: Known; v: Numbers }[], source: string, about: About): Run[] {
@@ -305,6 +317,9 @@ function runsOf(g: { k: Known; v: Numbers }[], source: string, about: About): Ru
   if (!warm) return [];
   const kelvin = /^K/i.test(warm.k.unit) || (!warm.k.unit && Math.min(...Array.from(warm.v).filter(Number.isFinite).slice(0, 5)) > 270 && /\(K\)|kelvin/i.test(warm.k.rest));
   const T = kelvin ? Float64Array.from(warm.v, (v) => v - KELVIN) : warm.v;
+  // a run that begins at room temperature in kelvin
+  const first = Array.from(warm.v).find(Number.isFinite) ?? NaN;
+  const doubt = !kelvin && !warm.k.unit && first > 285 && first < 310 ? [`The file doesn\u2019t give the unit of the temperature, so \u00b0C was taken. It begins at ${Number(first.toPrecision(4))}, which would be room temperature in kelvin. If it is, add \u201c(K)\u201d to the title of that column and open the file again.`] : [];
   const clock = all("time")[0];
   const t = clock ? seconds(clock.v, clock.k.unit, T) : null;
   const under = all("under")[0]?.v;
@@ -330,7 +345,7 @@ function runsOf(g: { k: Known; v: Numbers }[], source: string, about: About): Ru
     const extra = several ? [] : main.filter((h) => h !== best && h.unit === best?.unit && !/^(W\/g|mW)$/.test(h.unit));
     const made = massIn(mass, about.sample);
     const sample = made?.sample ?? about.sample;
-    return [{ ...run, heat: heats, ...(made && { mass: made.mass, warnings: made.warnings }), ...(isMass(sample) && { sample }) }, ...extra.map((h, i) => ({ ...run, name: `${run.name} ${i + 2}`, heat: [h], ...(isMass(sample) && { sample }) }))];
+    return [{ ...run, heat: heats, warnings: [...doubt, ...(made?.warnings ?? [])], ...(made && { mass: made.mass }), ...(isMass(sample) && { sample }) }, ...extra.map((h, i) => ({ ...run, warnings: doubt, name: `${run.name} ${i + 2}`, heat: [h], ...(isMass(sample) && { sample }) }))];
   });
 }
 
@@ -410,9 +425,9 @@ export function joined(runs: Run[]): Run[] {
 /** Readings that a column needs. */
 const READINGS = 8;
 
-/** Where the numbers of a column begin, or -1. Cells before the first reading of a signal can be empty. */
-function beginning(v: Grid["columns"][number]): number {
-  for (let r = 0; r < v.length; r++) {
+/** Where the numbers of a column begin from this row on, or -1. Cells before the first reading of a signal can be empty. */
+function beginning(v: Grid["columns"][number], start: number): number {
+  for (let r = start; r < v.length; r++) {
     if (typeof v[r] !== "number") continue;
     let n = 0;
     for (let k = r; k < v.length && n < READINGS && typeof v[k] !== "string"; k++) if (typeof v[k] === "number") n++;
@@ -438,24 +453,33 @@ export function thermalSets(grids: Grid[], source: string): { sets: OfferSet[]; 
     recorded: { ...((ta || model) && { instrument: `${ta ? "TA Instruments " : ""}${model?.replace(/^(DSC|TGA|SDT)(\d)/, "$1 $2") ?? "[model]"}` }), ...(pan && { crucible: pan }) },
   };
   const found: { grid: Grid; runs: Run[] }[] = [];
-  for (const g of grids) {
-    const at = g.columns.map(beginning);
+  /** The runs of one sheet, which can stand one below the other as well. */
+  const runsOfSheet = (g: Grid, start: number): Run[] => {
+    const at = g.columns.map((v) => beginning(v, start));
     const columns = g.columns.flatMap((v, c): { from: number; heads: string[] }[] => {
       if (at[c] < 0) return [];
       // what stands over the first numbers of the table, wherever this column begins
       const heads: string[] = [];
       // TRIOS writes the name of the step into the first row
-      for (let r = at[c] - 1; r >= (ta ? 1 : 0) && heads.length < 3; r--) {
+      for (let r = at[c] - 1; r >= Math.max(start, ta ? 1 : 0) && heads.length < 3; r--) {
         if (typeof v[r] === "number") break;
         if (v[r] !== undefined && v[r] !== "") heads.push(String(v[r]).trim());
       }
       return [{ from: at[c], heads }];
     });
-    if (!isThermalTable(columns.map((c) => c.heads))) continue;
+    if (!isThermalTable(columns.map((c) => c.heads))) return [];
     const from = Math.min(...columns.map((c) => c.from));
     const own = g.columns.filter((_, c) => at[c] >= 0);
     const to = Math.max(...own.map((v) => { const k = v.findIndex((q, r) => r > from + READINGS && typeof q === "string" && q !== ""); return k < 0 ? v.length : k; }));
     const runs = runsIn(own.map((v, c) => ({ heads: columns[c].heads, v: Float64Array.from({ length: to - from }, (_, r) => (typeof v[from + r] === "number" ? (v[from + r] as number) : NaN)) })), source, { ...about, told: ratesIn([g.title, cell(g, 0, 0)]) });
+    if (!runs.length) return [];
+    const more = runsOfSheet(g, to);
+    if (!more.length && g.columns.some((v) => beginning(v, to) >= 0)) runs[0].warnings = [...(runs[0].warnings ?? []), `Another table in this sheet was not read. It is below row ${to}.`];
+    // what stands below can go on where the table over it ended
+    return more.length ? apart(joined([...runs, ...more])) : runs;
+  };
+  for (const g of grids) {
+    const runs = runsOfSheet(g, 0);
     if (runs.length) found.push({ grid: g, runs });
   }
   if (!ta && !found.some((f) => f.runs.some((r) => r.T.length >= ROWS))) return { sets: [], taken: new Set() };
@@ -470,18 +494,28 @@ export function thermalSets(grids: Grid[], source: string): { sets: OfferSet[]; 
   return { sets, taken: new Set(sets.length ? [...found.map((f) => f.grid), ...(ta ? grids : [])] : []) };
 }
 
+/** Runs of one name are told apart by numbers. */
+function apart(runs: Run[]): Run[] {
+  const same = (r: Run) => runs.filter((q) => q.name === r.name);
+  const names = runs.map((r) => (same(r).length > 1 ? `${r.name} ${same(r).indexOf(r) + 1}` : r.name));
+  return runs.map((r, i) => ({ ...r, name: names[i] }));
+}
+
 /** A table that somebody made has a reading for every few degrees at least. Shorter ones are of something else, such as solubilities. */
 const ROWS = 40;
 
 /** A plain table of a temperature with a heat flow or a mass, or nothing where the text holds something else. */
 export function plainThermal(text: string, source: string): Spectrum[] | Collection | null {
   if (!/temp|\bT\b|\bTs\b|\u00b0C/i.test(text.slice(0, 20000))) return null;
-  const found = tableIn(text);
-  if (!found || found.columns[0].v.length < ROWS || !isThermalTable(found.columns.map((c) => c.heads))) return null;
+  const found = plainTables(text);
+  if (!found || Math.max(...found.tables.map((t) => t.columns[0].v.length)) < ROWS || !found.tables.every((t) => isThermalTable(t.columns.map((c) => c.heads)))) return null;
   const said = found.around.join("\n");
   const mass = /\b(?:sample|initial)\s*(?:mass|weight|size)\s*(?:[([/]\s*mg\s*[)\]]?)?\s*[:=,;\t]\s*"?(\d+(?:[.,]\d+)?)[ \t]*(\w*)/i.exec(said);
   const exo = pointsIn(said);
-  const runs = runsIn(found.columns, source, { ...(mass && /^(mg)?$/.test(mass[2]) && { sample: Number(mass[1].replace(",", ".")) }), ...(exo && { exo }) });
+  const about = { ...(mass && /^(mg)?$/.test(mass[2]) && { sample: Number(mass[1].replace(",", ".")) }), ...(exo && { exo }) };
+  const several = found.tables.length > 1;
+  const runs = apart(joined(found.tables.flatMap((t) => runsIn(t.columns, source, { ...about, ...(several && t.name && { name: t.name }) }))));
+  if (found.notes.length && runs.length) runs[0].warnings = [...(runs[0].warnings ?? []), ...found.notes];
   const curves = runs.flatMap(curvesOf);
   return curves.length ? asCurves(runs) : null;
 }

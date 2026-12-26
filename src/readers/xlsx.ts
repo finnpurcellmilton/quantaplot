@@ -1,7 +1,8 @@
 import { ReadError } from "../core/types";
 import { kindOf, positionIn, spectrumOf } from "./columns";
 import { distinct, firstName, pointsIn, type Collection, type Offer, type OfferSet } from "./sets";
-import { cellOf, letters, offersIn, type Grid } from "./table";
+import { asShown, shownBy, type Shown } from "./shown";
+import { blankNote, cellOf, letters, offersIn, type Grid } from "./table";
 import { attributes, down, every, parseXml, unescape, type Element } from "./xml";
 import { isZip, openZip, type Archive } from "./zip";
 
@@ -33,10 +34,25 @@ const entryText = (s: string) => Array.from(s.replace(/<(?:\w+:)?rPh\b[\s\S]*?<\
 
 const ROW = /<(?:\w+:)?row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g;
 const CELL = /<(?:\w+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g;
+const FORMULA = /<(?:\w+:)?f\b/;
 const VALUE = /<(?:\w+:)?v(?:\s[^>]*)?>([^<]*)<\//;
 
-function cells(xml: string, shared: string[]): Grid["columns"] {
+/** How the cells of each style show a number. */
+function stylesIn(xml: string): Shown[] {
+  const codes = new Map(Array.from(xml.matchAll(/<(?:\w+:)?numFmt\b((?:[^>"']|"[^"]*"|'[^']*')*)>/g), (m): [string, string] => {
+    const { numFmtId, formatCode } = attributes(m[1]);
+    return [numFmtId, formatCode ?? ""];
+  }));
+  const list = /<(?:\w+:)?cellXfs\b[^>]*>([\s\S]*?)<\/(?:\w+:)?cellXfs>/.exec(xml)?.[1] ?? "";
+  return Array.from(list.matchAll(/<(?:\w+:)?xf\b([^>]*)>/g), (m) => {
+    const id = attributes(m[1]).numFmtId ?? "0";
+    return shownBy(Number(id), codes.get(id));
+  });
+}
+
+function cells(xml: string, shared: string[], styles: Shown[]): Pick<Grid, "columns" | "blank"> {
   const columns: Grid["columns"] = [];
+  let blank = 0;
   let row = -1;
   for (const [, about, inside] of xml.matchAll(ROW)) {
     const named = attributes(about).r;
@@ -50,16 +66,19 @@ function cells(xml: string, shared: string[]): Grid["columns"] {
       const v = VALUE.exec(content)?.[1];
       let value: number | string | undefined;
       if (type === "inlineStr") value = cellOf(entryText(content));
-      else if (v === undefined || type === "e") continue;
+      else if (v === undefined || type === "e") {
+        if (v === undefined && FORMULA.test(content)) blank++;
+        continue;
+      }
       else if (type === "s") value = cellOf(shared[Number(v)] ?? "");
       else if (type === "str" || type === "d") value = cellOf(unescape(v));
-      else if (type !== "b") value = Number(v);
+      else if (type !== "b") value = asShown(Number(v), styles[Number(/\bs\s*=\s*["'](\d+)/.exec(a)?.[1] ?? -1)]);
       if (value === undefined || value === "" || Number.isNaN(value)) continue;
       while (columns.length <= column) columns.push([]);
       columns[column][row] = value;
     }
   }
-  return columns;
+  return { columns, ...(blank && { blank }) };
 }
 
 const columnOf = (s: string): number => [...s].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1;
@@ -78,13 +97,15 @@ export async function openWorkbook(b: Uint8Array): Promise<Workbook> {
   const strings = [...links.values()].find((l) => l.type === "sharedStrings")?.path;
   const shared = Array.from(((strings && (await zip.text(strings))) || "").matchAll(/<(?:\w+:)?si\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?si>)/g), (m) => entryText(m[1] ?? ""));
 
+  const looks = [...links.values()].find((l) => l.type === "styles")?.path;
+  const styles = stylesIn((looks && (await zip.text(looks))) || "");
   const [grids, charts]: [Workbook["grids"], Workbook["charts"]] = [[], []];
   for (const s of every(parseXml(book), "sheet")) {
     const link = links.get(s.attr.id);
     const xml = link && (await zip.text(link.path));
     if (!link || !xml) continue;
     const title = s.attr.name ?? "";
-    if (link.type === "worksheet") grids.push({ title, columns: cells(xml, shared) });
+    if (link.type === "worksheet") grids.push({ title, ...cells(xml, shared, styles) });
     for (const drawing of (await linksOf(zip, link.path)).values()) {
       if (drawing.type !== "drawing") continue;
       for (const c of (await linksOf(zip, drawing.path)).values()) {
@@ -100,7 +121,8 @@ export async function readWorkbook(b: Uint8Array, source: string): Promise<Colle
   const { grids, charts } = await openWorkbook(b);
   const sets: OfferSet[] = charts.flatMap(({ sheet, xml }, i) => chartOffers(xml, grids, sheet, charts.length > 1 ? `Chart ${i + 1}` : "Chart", source));
   sets.push(...offersIn(grids, source));
-  if (!sets.length) throw new ReadError("No columns to plot were found in this workbook. It needs a column of X values, which only rise or only fall, with a column of Y values beside it.");
+  const blank = grids.reduce((n, g) => n + (g.blank ?? 0), 0);
+  if (!sets.length) throw new ReadError(blank ? `No columns to plot were found in this workbook. ${blankNote(blank).replace("of this sheet ", "")}` : "No columns to plot were found in this workbook. It needs a column of X values, which only rise or only fall, with a column of Y values beside it.");
   return { sets };
 }
 

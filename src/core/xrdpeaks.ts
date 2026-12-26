@@ -397,10 +397,12 @@ export interface Scherrer {
   /** In nm. */
   size: number;
   error: number;
-  /** What small crystals add to the width, in degrees. */
+  /** What small crystals add to the width, in degrees. For a limit, all of the width. */
   own: number;
-  /** The instrument makes up most of the width, so the size is no more than a lower limit. */
+  /** The instrument makes up most of the width, so the size is no more than a lower limit: that of crystals that made all of the width. */
   limit: boolean;
+  /** By how much the size changes when the width of the instrument is wrong, as a ratio of the two shares. */
+  leans: number;
 }
 
 /**
@@ -409,7 +411,8 @@ export interface Scherrer {
  */
 export function scherrer(q: Pick<XrdPeak, "at" | "width" | "widthError">, wavelength: number, instrument: number, K: number): Scherrer {
   const limit = q.width < 1.4 * instrument;
-  const own = Math.max(q.width - (instrument * instrument) / q.width, 0.02 * q.width);
+  // what is left of a width like the instrument's could be anything, but it can't be more than all
+  const own = limit ? q.width : q.width - (instrument * instrument) / q.width;
   const size = (0.1 * K * wavelength) / (((own * Math.PI) / 180) * Math.cos((q.at * Math.PI) / 360));
-  return { size, error: (size * q.widthError * (1 + (instrument / q.width) ** 2)) / own, own, limit };
+  return { size, error: (size * q.widthError * (1 + (instrument / q.width) ** 2)) / own, own, limit, leans: (2 * instrument * instrument) / (q.width * own) };
 }

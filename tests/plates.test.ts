@@ -92,7 +92,7 @@ describe("saved work with pictures", () => {
   const kinds: [string, Pixels][] = [["bytes", Uint8Array.from(values)], ["16-bit numbers", Uint16Array.from(values, (v) => 257 * v)], ["numbers with a sign", Int16Array.from(values, (v) => 100 * v - 9000)], ["decimals", Float32Array.from(values, (v) => v / 7)]];
 
   it.each(kinds)("brings back %s exactly", async (_, data) => {
-    const found = { cut: 1, clumps: 2, outside: 3, typical: 20, grain: 0.1, edge: { ratio: 1, power: 0, blur: 0, off: 0, doubt: 0.04 } };
+    const found = { left: [{ x: 1, y: 2, size: 3, why: "faint" as const }, { x: 4, y: 5, size: 6, why: "clump" as const }], typical: 20, grain: 0.1, edge: { ratio: 1, power: 0, blur: 0, off: 0, doubt: 0.04 } };
     const p = { ...picture({ data }), found, search: { eager: 0, split: true, noClumps: true, shape: "flat" as const }, lines: [{ a: [1, 2] as [number, number], b: [3, 4] as [number, number] }], spots: [{ kx: 2.8, ky: -0.1 }], particles: [{ x: 5, y: 6, area: 20, size: 5, long: 6, short: 4, round: 0.9, full: 1, outline: [1, 2, 3, 4, 5, 6] }] };
     const [back] = readWork(writeWork(work([await packPicture(p)]), "0.8.0")).pictures;
     const q = await unpackPicture(back);

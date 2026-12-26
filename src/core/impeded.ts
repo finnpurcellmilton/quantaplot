@@ -1,4 +1,4 @@
-import { acrossSurface, between, compareCircuits, FLATTEST, impedanceOf, isSound, partsOf, throughLayer, timeOf, type Circuit, type CircuitFit, type Compared, type Impedance, type Part, type Values } from "./impedance";
+import { acrossSurface, between, compareCircuits, FLATTEST, impedanceOf, isSound, partsOf, throughLayer, timeOf, unseenSeries, type Circuit, type CircuitFit, type Compared, type Impedance, type Part, type Values } from "./impedance";
 import { failing, kramersKronig, soundRange, type Check } from "./kramers";
 import { list } from "./labels";
 import { plusMinus } from "./sizes";
@@ -220,12 +220,17 @@ export function circuitReport(t: Spectrum, f: CircuitFit, j: Judged, cell: Cell 
   const out = empty();
   const [n, last] = [z.f.length, z.f.length - 1];
   const wide = `${hertz(z.f[last])} to ${hertz(z.f[0])}`;
-  const loose = parts.filter((k) => isLoose(f, k));
+  const unseen = unseenSeries(f);
+  const loose = parts.filter((k) => isLoose(f, k) && !(k === "R0" && unseen !== null));
   for (const k of parts) {
     if (k === "n1" || k === "n2") continue;
     if (k === "Q1" || k === "Q2") {
       const i = Number(k[1]) as 1 | 2;
       out.results.push({ name: signOf(k, c.cpe), value: valueText(t, f, k), ...(c.cpe && { note: `n_{${i}} = ${valueText(t, f, `n${i}`)}` }) });
+      continue;
+    }
+    if (k === "R0" && unseen !== null) {
+      out.results.push({ name: SIGN.R0, value: `less than about ${quantity(unseen, Infinity, "\u03a9", 1)}${perArea(t) ? " cm^{2}" : ""}`, note: "in series with the rest, and too small to see beside it" });
       continue;
     }
     out.results.push({ name: SIGN[k], value: loose.includes(k) && k !== "s" ? `about ${valueText(t, { ...f, errors: { ...f.errors, [k]: Infinity } }, k)}` : valueText(t, f, k), note: loose.includes(k) ? "not fixed by the readings" : c.layout === "one" && k === "R1" ? "the width of the arc, such as that of the charge transfer" : NOTE[k] });
@@ -295,7 +300,7 @@ export function circuitReport(t: Spectrum, f: CircuitFit, j: Judged, cell: Cell 
   if (z.f[0] / z.f[last] < 100) out.cautions.push("The readings run over less than two powers of ten in frequency, which is little for a circuit.");
 
   out.sources.push(CITE.cnls, ...(c.cpe && c.layout !== "line" ? [CITE.brug, CITE.hirschorn] : []), ...(c.diffusion !== "none" ? [CITE.jacobsen] : []), CITE.lazanas);
-  const said = parts.filter((q) => q !== "L" && !loose.includes(q)).map((q) => `${signOf(q, c.cpe)} = ${valueText(t, f, q)}`);
+  const said = parts.filter((q) => q !== "L" && !loose.includes(q)).map((q) => `${signOf(q, c.cpe)} ${q === "R0" && unseen !== null ? `< ${quantity(unseen, Infinity, "\u03a9", 1)}${perArea(t) ? " cm^{2}" : ""}` : `= ${valueText(t, f, q)}`}`);
   out.written = {
     result: `${t.name}: ${list(said)}, fitted from ${wide}.`,
     method: [

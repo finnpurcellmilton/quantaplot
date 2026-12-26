@@ -6,7 +6,7 @@
 
 There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of nineteen kinds to try.
 
-![Quantaplot showing the absorption and emission of a simulated quantum dot, with the peak position, its width and the working below](docs/screenshot.png)
+![Quantaplot showing the absorption and emission of a simulated quantum dot, with the peaks in a table beside the figure and the working under it](docs/screenshot.png)
 
 ## What it can do
 
@@ -33,7 +33,7 @@ There is nothing to install, and your files stay on your computer. If you have n
 - **Figures at the size of the journal.** [Several panels](docs/figures.md), two axes, insets, notes, breaks, contour maps and 3D plots, saved as PNG, TIFF, SVG or PDF.
 - **Many files at once.** Measure one sample and [do the same with all the others](docs/many.md). One table holds the results, and marks what failed or stands out.
 - **A formula of your own.** [Type it](docs/formula.md), and it is fitted to a trace or a series, with error bars and without start values.
-- **The working is shown.** Every answer is written out line by line with your numbers, so you can check it with a calculator.
+- **The working is shown.** Every answer is written out line by line with your numbers, so you can check it with a calculator. What was left out, and what makes an answer doubtful, stands beside it.
 - **Text for your paper.** A numbered caption, the results, the methods and their references go to Word with one button. What the files don't say is left as a yellow gap.
 - **Chemistry.** Draw structures, and write [equations and schemes](docs/equations.md) that Word can edit.
 

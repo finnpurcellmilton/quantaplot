@@ -4,7 +4,7 @@ import { countIn, isSurvey, photonName, photonOf, tubeOf } from "./photo";
 import type { Points } from "./process";
 import { endsOf, GROUND_NAME, groundOf, type Ground } from "./shirley";
 import { CITE } from "./sources";
-import { inEv, lineNames, type PhotoTrace } from "./stated";
+import { inEv, leftBeside, lineNames, type PhotoTrace } from "./stated";
 import { DEEPER } from "./surveyed";
 import { figure, type Report } from "./working";
 
@@ -174,6 +174,8 @@ export function atomsReport(sample: string, atoms: Atom[], ways: Ways): Report {
     const { core, range } = a.line;
     if (a.area > 0 && core.split && !a.both && a.top + core.split - 1.5 < range[1]) doubt(`The range of ${nameOf(core)} ends inside its second line. Widen it to take in both lines, or end it before the second one.`);
     if (a.top - range[0] < 0.6 || range[1] - a.top < 0.6) doubt(`The highest reading of ${nameOf(core)} lies at an end of its range. Something else is there, or the range has to move.`);
+    const beside = leftBeside(a.line.trace, core, range, `is counted for ${nameOf(core)}`);
+    if (beside) doubt(beside);
     const others = strangers(a.line, lines);
     if (others.length) doubt(`${list(others)} ${others.length === 1 ? "lies" : "lie"} in the range of ${nameOf(core)} and adds to its area. Use another line, or take off what the other element should give.`);
   }

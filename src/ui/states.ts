@@ -6,7 +6,7 @@ import { DISTINCT } from "../core/palette";
 import { coreOf, countIn, isCounted, isSurvey, pairOf, regionName } from "../core/photo";
 import { valueAt } from "../core/process";
 import { GROUND_NAME, type Ground } from "../core/shirley";
-import { enough, inEv, inPercent, lineNames, stateReport, stretchOf } from "../core/stated";
+import { enough, inEv, inPercent, lineNames, ownWidths, stateReport, stretchOf, whyEnough } from "../core/stated";
 import { fitStates, MOST, overOthers, type LineShape, type StatesFit, type StatesInput, type StateStart } from "../core/states";
 import type { Trace } from "../core/trace";
 import { figure } from "../core/working";
@@ -31,7 +31,8 @@ const usual = () => ({
   lines: "pair" as string,
   split: "",
   wider: false,
-  widths: false,
+  /** Undefined lets the program decide. */
+  widths: undefined as boolean | undefined,
   /** Lines of a metal, where the program places the states. */
   tail: false,
   n: undefined as number | undefined,
@@ -85,7 +86,7 @@ export function statesTool(p: Parts): ToolPanel {
       freeSplit: w.lines === "split" || w.lines === "ratio",
       freeRatio: w.lines === "ratio",
       wider: w.wider,
-      freeWidths: w.widths && states.length > 1,
+      freeWidths: widthsOf(t, w) && states.length > 1,
       states,
     };
   };
@@ -113,9 +114,18 @@ export function statesTool(p: Parts): ToolPanel {
     }
     return out;
   }
+  /** So many states do with widths of their own, if that takes fewer of them or comes much closer, and otherwise null. */
+  const withOwn = (t: Trace, w: Way): number | null => {
+    const all = models(t, { ...w, widths: false });
+    return all.length ? ownWidths(all, (n) => solve(t, blank(n, w), { ...w, widths: true })) : null;
+  };
+  function widthsOf(t: Trace, w: Way): boolean {
+    return w.widths ?? withOwn(t, w) !== null;
+  }
   function chosen(t: Trace, w = wayOf(t)): StatesFit | string {
     if (w.rows.length) return solve(t, rowsOf(w), w);
-    if (w.n) return solve(t, blank(w.n, w), w);
+    const n = w.n ?? (w.widths === undefined ? withOwn(t, w) : null);
+    if (n) return solve(t, blank(n, w), w);
     const all = models(t, w);
     return all.length ? all[enough(all)] : solve(t, blank(1, w), w);
   }
@@ -169,7 +179,7 @@ export function statesTool(p: Parts): ToolPanel {
         host.redraw();
       })),
       ...(pair && w.lines !== "one" ? [check(`${core!.element} ${core!.shell} lines at higher energies may be broader`, w.wider, (on) => change("wider", on))] : []),
-      check("Each state has a width of its own", w.widths, (on) => change("widths", on)),
+      check("Each state has a width of its own", widthsOf(t, w), (on) => change("widths", on)),
       ...(w.rows.length ? [] : [check("Lines have the tail of a metal", w.tail, (on) => change("tail", on))]),
     );
     if (w.range) form.append(el("button", { type: "button", className: "quiet", onclick: () => change("range", undefined) }, "Suggest a range"));
@@ -217,7 +227,12 @@ export function statesTool(p: Parts): ToolPanel {
     if (!w.rows.length) {
       const all = models(t);
       if (all.length > 1) {
-        say(`${w.n ? "" : `The program takes ${f.states.length === 1 ? "one state" : `${f.states.length} states`}, because more don\u2019t bring the fit much closer. `}More states always fit better. Take those that the chemistry explains.`);
+        const taken = f.states.length === 1 ? "one state" : `${f.states.length} states`;
+        const apart = w.n || w.widths !== undefined ? null : withOwn(t, w);
+        const shared = apart ? models(t, { ...w, widths: false }) : [];
+        const like = apart ? enough(shared) + 1 : 0;
+        const why = apart ? `${taken}, each with a width of its own, because ${like > apart ? `with one width for all it would take ${like} of them` : "that brings the fit much closer than one width for all"}` : `${taken}, ${whyEnough(all)}`;
+        say(`${w.n ? "" : `The program takes ${why}. `}More states always fit better. Take those that the chemistry explains.`);
         answer.append(modelTable(t, all, f.states.length));
       }
       answer.append(el("button", {
@@ -259,7 +274,7 @@ export function statesTool(p: Parts): ToolPanel {
         answer.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
       };
       const left = f.alike > 0.8 ? "Run in waves" : f.alike > 0.4 ? "Slight waves" : "Like noise";
-      return el("tr", {}, el("td", {}, radio), ...[String(i + 1), f.states.map((s) => s.x.v.toFixed(1)).join(", "), f.states[0].width.v.toFixed(2), f.even ? "\u2014" : figure(f.chi, 3), left].map((c) => el("td", {}, rich(c))));
+      return el("tr", {}, el("td", {}, radio), ...[String(i + 1), f.states.map((s) => s.x.v.toFixed(1)).join(", "), [...new Set(f.states.map((s) => s.width.v.toFixed(2)))].join(", "), f.even ? "\u2014" : figure(f.chi, 3), left].map((c) => el("td", {}, rich(c))));
     });
     return table(["", "States", "Energies, eV", "FWHM, eV", all[0].even ? "" : "\u03c7^{2} per reading", "Residuals"], body, "state-models");
   }
@@ -277,7 +292,7 @@ export function statesTool(p: Parts): ToolPanel {
     const name = (i: number) => f.states[i].name || (states.length > 1 ? `State ${i + 1}` : "State");
     const head = ["Sample", ...f.states.flatMap((_, i) => [`${name(i)}, eV`, "FWHM, eV", ...(states.length > 1 ? ["Share, %"] : [])]), ...(f.even ? [] : ["\u03c7^{2} per reading"])];
     const rows = others.map((q) => {
-      const r = q === t ? f : solve(q, states, { ...w, rows: [] });
+      const r = q === t ? f : solve(q, states, { ...w, rows: [], widths: widthsOf(t, w) });
       if (typeof r === "string") return [q.name, ...head.slice(1).map(() => "\u2014")];
       return [q.name, ...r.states.flatMap((s) => [inEv(s.x.v), s.width.v.toFixed(2), ...(states.length > 1 ? [inPercent(s.share)] : [])]), ...(f.even ? [] : [figure(r.chi, 3)])];
     });
@@ -324,6 +339,8 @@ export function statesTool(p: Parts): ToolPanel {
   /** Settings from saved work, as far as they are what they should be. */
   const wayFrom = (saved: unknown): Way => {
     const w = taken(usual(), saved);
+    const widths = (saved as { widths?: unknown } | null | undefined)?.widths;
+    w.widths = typeof widths === "boolean" ? widths : undefined;
     if (!GROUNDS.some(([g]) => g === w.ground)) w.ground = "shirley";
     if (w.shape !== "sum") w.shape = "product";
     if (w.mix !== "fit" && !(Number(w.mix) >= 0 && Number(w.mix) <= 100)) w.mix = "30";
@@ -351,7 +368,7 @@ export function statesTool(p: Parts): ToolPanel {
       const t = of[0] as Trace;
       const [w, f] = [wayOf(t), chosen(t)];
       // on other spectra the same number of states is placed anew, unless energies were typed
-      return structuredClone({ ...set, trace: t.id, ways: [], way: { ...w, ...(typeof f !== "string" && !w.rows.length && { n: f.states.length }) } });
+      return structuredClone({ ...set, trace: t.id, ways: [], way: { ...w, widths: widthsOf(t, w), ...(typeof f !== "string" && !w.rows.length && { n: f.states.length }) } });
     },
     load(saved) {
       set = taken(start(), saved);

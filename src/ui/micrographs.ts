@@ -1,32 +1,34 @@
 import type { Sheet } from "../core/csv";
 import { patternLook, pickRing, pickSpot, placeOf, radial, reachOf, recorded, searchRings, searchSpots, spotFrom, squareOf, transformed, type Field } from "../core/diffraction";
-import type { Spot } from "../core/fft";
+import { LARGEST, type Spot } from "../core/fft";
 import type { FigureLabel, FigureOptions, Series } from "../core/figure";
+import { list as listed } from "../core/labels";
 import { identify, identifyRings, planeText, ringsOf, solve, spacing, type Centring, type Crystal, type Index, type Solution } from "../core/lattice";
 import { autoLook, barLength, brightness, cropFor, develop, heightLook, isHeight, lengthText, toNm, type Look, type Micrograph, type Rect } from "../core/micrograph";
 import { aboutPictures, asMeasured, closed, heightsIn, isDark, isProbe, latticeReport, nameRings, periodReport, pictureCaption, pictureFrom, probed, ringReport, sampleOf, SIZE_NAME, sizeReport, sizesOn, valueLabel, type Picture, type RingFound, type SizeOf, measured } from "../core/microscopy";
 import { slot } from "../core/palette";
 import { valueAt } from "../core/process";
-import { findParticles, holds, measure, particleAt } from "../core/particles";
+import { holds, measure, particleAt, type Left, type Particle } from "../core/particles";
 import { KEY_PAD, keyRoom, plateFrame, renderPlate, type Bar, type Corner, type Key, type Mark, type Plate, type PlateGeometry } from "../core/plate";
 import { lineProfile, periodOf } from "../core/profile";
 import { bell, columnWidth, histogram, plusMinus, summary, type Bell } from "../core/sizes";
 import type { Report, Sentence, Written } from "../core/working";
 import { crystalNamed, crystals } from "./book";
-import { choice, el, nameBox, rich, segment, segments, table } from "./dom";
+import { choice, el, nameBox, rich, segment, segments, shownName, table } from "./dom";
 import { adviceFor, adviceText, areaOf, channelOf, colourForm, heightsView, levelAs, levelForm, levelTold, lineAnswer, lineView, markFlat, roughnessSheet, thinkAbout, valuesSheet } from "./heights";
 import { taken, type View } from "./panel";
 import { reportBlock } from "./report";
+import { createSearcher } from "./searching";
 
 type Tool = "level" | "area" | "particles" | "distances" | "profile" | "lattice" | "scale";
-const TOOLS: [Tool, string][] = [
-  ["level", "Level"],
-  ["area", "Roughness"],
-  ["particles", "Particles"],
-  ["distances", "Distances"],
-  ["profile", "Line profile"],
-  ["lattice", "Lattice"],
-  ["scale", "Scale"],
+const TOOLS: [Tool, string, string][] = [
+  ["level", "Level", "Takes off a tilted or bent ground"],
+  ["area", "Roughness", "Of all of it, or of a part (Sa, Sq)"],
+  ["particles", "Particles", "Sizes, their mean and a histogram"],
+  ["distances", "Distances", "By hand, from point to point"],
+  ["profile", "Line profile", "Brightness or height along a line"],
+  ["lattice", "Lattice", "Spacings and planes, by fringes or spots"],
+  ["scale", "Scale", "How long a pixel is"],
 ];
 /** What the figure shows: the picture, its Fourier transform, or a plot of what was measured. */
 type Shows = "picture" | "pattern" | "sizes" | "profile" | "radial" | "heights";
@@ -107,7 +109,17 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 const sig = (v: number, n = 3) => String(Number(v.toPrecision(n)));
 const positive = (v: string): number | undefined => (Number(v) > 0 ? Number(v) : undefined);
 const outOf = (r: Rect, q: { x: number; y: number }) => q.x < r.x || q.y < r.y || q.x > r.x + r.width || q.y > r.y + r.height;
-const painted = () => new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done)));
+/** The edge of a part cuts through it, or touches it. The edge of the picture itself can't: what is measured there is whole. */
+const crosses = (r: Rect, q: Particle, p: Picture) => {
+  const room = 0.03 * q.size;
+  const [left, top] = [r.x > 0 ? r.x + room : -Infinity, r.y > 0 ? r.y + room : -Infinity];
+  const [right, bottom] = [r.x + r.width < p.width ? r.x + r.width - room : Infinity, r.y + r.height < p.height ? r.y + r.height - room : Infinity];
+  return q.outline.some((v, i) => (i % 2 ? v < top || v > bottom : v < left || v > right));
+};
+/** The points of a circle, x and y one after the other. */
+const around = (x: number, y: number, r: number): number[] => Array.from({ length: 72 }, (_, i) => (i % 2 ? y + r * Math.sin((Math.PI * (i - 1)) / 36) : x + r * Math.cos((Math.PI * i) / 36)));
+/** What a search saw and didn't count, where nobody has added it since. */
+const leftOn = (p: Picture): Left[] => (p.found?.left ?? []).filter((l) => l.size && !p.particles.some((q) => Math.hypot(q.x - l.x, q.y - l.y) < 0.6 * q.long && holds(q, l.x, l.y)));
 
 export function createMicrographs(list: HTMLElement, root: HTMLElement, styling: HTMLElement, canvas: HTMLCanvasElement, sketch: HTMLElement, tip: HTMLElement, host: MicrographHost) {
   let pictures: Picture[] = [];
@@ -127,7 +139,16 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
   let ruler: { id: number; a: [number, number]; b: [number, number] } | null = null;
   let barTyped = "";
   let barUnit = "nm";
+  /** What to say while particles are looked for. The page can be used meanwhile. */
   let working = "";
+  /** Counts the searches, so that one that was overtaken by another leaves things alone. */
+  let turn = 0;
+  const searcher = createSearcher();
+  const quit = () => {
+    turn++;
+    working = "";
+    searcher.stop();
+  };
 
   const current = (): Picture | undefined => pictures.find((p) => p.id === st.id) ?? pictures[0];
   const isPattern = (p: Picture) => p.unit === "1/nm";
@@ -332,6 +353,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       out.push({ shape: "outline", points: [s.x, s.y, s.x + s.width, s.y, s.x + s.width, s.y + s.height, s.x, s.y + s.height], color: blue, dash: true });
     }
     if (what === "picture" && isPattern(p) && st.tool === "lattice") out.push({ shape: "cross", at: fieldOf(p).centre, color: blue });
+    if (what === "picture" && st.tool === "particles") for (const l of leftOn(p)) if (l.why !== "cut") out.push({ shape: "outline", points: around(l.x, l.y, 0.6 * l.size + 0.003 * across), color: "#ffb347", dash: true });
     const box = (r: Rect): Mark => ({ shape: "outline", points: corners(r), color: blue, dash: true });
     if (what === "picture" && st.tool === "level") out.push(...(p.level?.flat ?? []).map(box));
     if (what === "picture" && st.tool === "area" && p.area) out.push(box(p.area));
@@ -424,8 +446,8 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       const sizes = sizesFor(p, s);
       const all = summary(sizes);
       if (!all) return null;
-      const width = positive(st.width) ?? columnWidth(all);
-      const h = histogram(sizes, width);
+      const h = histogram(sizes, positive(st.width) ?? columnWidth(all));
+      const width = h.width;
       const text = `${plusMinus(all.mean, all.sd)} nm (n = ${all.n})`;
       const columns: Series = { label: text, color: ink.color, dash: "", columns: width, x: Float64Array.from(h.bins, (b) => b.from), y: Float64Array.from(h.bins, (b) => b.count) };
       const series = [columns];
@@ -525,7 +547,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
         const remove = el("button", { type: "button", className: "remove", onclick: () => drop(p) }, "\u00d7");
         remove.setAttribute("aria-label", `Remove ${p.name}`);
         const said = facts(p);
-        const li = el("li", { className: p === mine ? "" : "off" }, open, name, remove, el("div", { className: "more" }, el("span", {}, rich(said || `${p.width} \u00d7 ${p.height} pixels`))));
+        const li = el("li", { className: p === mine ? "" : "off" }, open, shownName(name), remove, el("div", { className: "more" }, el("span", {}, rich(said || `${p.width} \u00d7 ${p.height} pixels`))));
         if (!p.pixel) li.append(el("p", { className: "warn" }, "The size of a pixel isn\u2019t in this file. ", el("button", { type: "button", className: "quiet", onclick: () => show(p, "scale") }, "Set the scale")));
         if (p.others?.length) {
           const more = choice([["", "Open another channel\u2026"], ...p.others.map((l, k): [string, string] => [String(k), `${l.channel}${l.zUnit ? ` (${l.zUnit})` : ""}`])], "", `Another channel of ${p.name}`, (v) => {
@@ -683,8 +705,14 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
     answer.replaceChildren();
     const p = current();
     if (p) {
-      if (working) say(working);
-      else if (st.tool === "level") for (const t of levelTold(p)) say(t);
+      if (working && st.tool === "particles") {
+        const end = button("Stop", () => {
+          searcher.stop();
+          form.querySelector<HTMLElement>("#find")?.focus();
+        }, "quiet");
+        end.id = "stop";
+        say(`${working} `, end);
+      } else if (st.tool === "level") for (const t of levelTold(p)) say(t);
       else if (st.tool === "area") areaResult(p);
       else if (st.tool === "particles") particlesResult(p);
       else if (st.tool === "distances") distancesResult(p);
@@ -714,7 +742,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
     b.id = "keep-reading";
     const tell = () => (b.textContent = kept.has(key) ? "Take it out of the methods text" : "Add it to the methods text");
     tell();
-    answer.append(...reportBlock(r.title, r.report, view() ? "" : b));
+    answer.append(...reportBlock(r.title, r.report, view() ? [] : [b]));
   }
 
   /* ---------- roughness ---------- */
@@ -733,26 +761,54 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
 
   /* ---------- particles ---------- */
 
+  /** Draw the page anew, and leave what somebody is typing meanwhile where it is. */
+  function keeping(work: () => void): void {
+    const box = document.activeElement;
+    const typed = box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement ? box.value : undefined;
+    work();
+    if (!box || box.isConnected) return;
+    const label = box.getAttribute("aria-label");
+    const next = box.id ? document.getElementById(box.id) : [...document.querySelectorAll<HTMLElement>(box.tagName)].find((b) => label && b.getAttribute("aria-label") === label);
+    if (typed !== undefined && next) (next as HTMLInputElement).value = typed;
+    next?.focus({ preventScroll: true });
+  }
+
   async function find(which: Picture[]): Promise<void> {
-    const before = which.map((p) => ({ p, particles: p.particles, found: p.found }));
-    const lost = which.some((p) => touched.has(p.id));
+    quit();
+    const mine = turn;
+    const before: Pick<Picture, "particles" | "found">[] = [];
+    const lost: Picture[] = [];
     for (const [i, p] of which.entries()) {
       working = which.length > 1 ? `Looking at picture ${i + 1} of ${which.length}\u2026` : "Looking for particles\u2026";
       result();
-      await painted();
       // a part that isn't in view keeps what was found there
       const rect = inView(p);
-      const { particles, ...found } = findParticles(p, rect, { ...p.search, dark: isDark(p) });
-      const others = p.particles.filter((q) => outOf(rect, q) || (q.byHand && !particles.some((f) => holds(f, q.x, q.y) || holds(q, f.x, f.y))));
+      const got = await searcher.find({ m: p, rect, search: { ...p.search, dark: isDark(p) } });
+      if (mine !== turn) return;
+      if (!got) break;
+      // it can have been removed meanwhile
+      if (!pictures.includes(p)) continue;
+      const { particles, ...found } = got;
+      if (touched.has(p.id)) {
+        before.push({ particles: p.particles, found: p.found });
+        lost.push(p);
+      }
+      // so does one that the edge of that part cuts through: the search can't measure it now
+      const others = p.particles.filter((q) => (q.byHand || crosses(rect, q, p)) && !particles.some((f) => holds(f, q.x, q.y) || holds(q, f.x, f.y)));
+      const was = others.some((q) => !q.byHand) ? p.found : undefined;
       p.particles = [...others, ...particles];
-      p.found = found;
+      p.found = {
+        ...found,
+        left: [...(was?.left ?? []).filter((l) => l.size && outOf(rect, l)), ...found.left].filter((l) => !p.particles.some((q) => holds(q, l.x, l.y))),
+        ...(was && { grain: Math.max(was.grain, found.grain), edge: was.edge.doubt > found.edge.doubt ? was.edge : found.edge, mended: (was.mended ?? 0) + (found.mended ?? 0) }),
+      };
       touched.delete(p.id);
     }
     working = "";
-    host.switched();
-    host.update();
-    if (lost) host.offer("Particles were looked for again, and your changes by hand were replaced.", "Go back", () => {
-      for (const b of before) [b.p.particles, b.p.found] = [b.particles, b.found];
+    if (st.tool === "particles") host.switched();
+    keeping(() => host.update());
+    if (lost.length) host.offer("Particles were looked for again, and your changes by hand were replaced.", "Go back", () => {
+      for (const [i, p] of lost.entries()) [p.particles, p.found] = [before[i].particles, before[i].found];
       host.update();
     });
   }
@@ -760,7 +816,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
   function particlesForm(p: Picture): void {
     const k = p.pixel ?? 1;
     const unit = p.pixel ? "nm" : "pixels";
-    const refresh = () => (p.particles.length ? void find([p]) : again());
+    const refresh = () => (p.particles.length || working ? void find([p]) : again());
     const eager = el("input", { type: "range", min: "-1", max: "1", step: "0.1", value: String(p.search.eager) });
     eager.setAttribute("aria-label", "Sensitivity");
     eager.onchange = () => {
@@ -816,6 +872,8 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       again();
     };
     const all = summary(sizesFor(p, s));
+    const typed = positive(st.width);
+    const drawn = typed && histogram(sizesFor(p, s), typed).width;
     return el(
       "div",
       { className: "fields" },
@@ -823,12 +881,23 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       ...(many.length > 1 || s.pooled ? [field("From", choice([["one", "This picture"], ["all", many.length === 2 ? "Both pictures together" : `All ${many.length} pictures together`]], s.pooled ? "all" : "one", "Which pictures", (v) => change(() => (s.pooled = v === "all"))))] : []),
       field("Curve", choice([["none", "None"], ["normal", "Normal"], ["lognormal", "Log-normal"]], s.curve, "Curve in the histogram", (v) => change(() => (s.curve = v as Bell)))),
       field("Column width (nm)", number(st.width, "Width of the columns in nm", (v) => change(() => (st.width = v)), all ? sig(columnWidth(all)) : "")),
+      ...(typed && drawn !== typed ? [el("p", { className: "small" }, `That would be more columns than can be told apart, so each is ${sig(drawn!)} nm wide.`)] : []),
     );
   }
 
   function particlesResult(p: Picture): void {
     if (!p.particles.length) return say(p.found ? `No particles were found in the part in view. Move the sensitivity to the right, ${isProbe(p) ? "check that the picture is level" : "check whether they are darker or brighter than the background"}, or click on one to add it.` : "The part of the picture in view is searched. Zoom in first to leave out a printed strip or a bad area.");
     say("Click on a particle to remove it or on a missed one to add it. Drag across one to draw a circle.");
+    const left = leftOn(p).filter((l) => l.why !== "cut");
+    if (left.length) {
+      const n = (why: Left["why"]) => left.filter((l) => l.why === why).length;
+      const parts = [[n("faint"), isProbe(p) ? "much lower than the others" : "much fainter than the others"], [n("small"), "smaller"], [n("large"), "larger"], [n("clump"), "several in one, or without a clear edge"]] as const;
+      const more = p.search.eager < 1 && n("faint") > 0;
+      say(`${left.length === 1 ? "One more spot wasn\u2019t counted and has" : `${left.length} more spots weren\u2019t counted and have`} a dashed circle: ${listed(parts.filter(([k]) => k).map(([k, text]) => `${k} ${text}`))}. Click on one to count it. `, ...(more ? [button(isProbe(p) ? "Count lower ones too" : "Count fainter ones too", () => {
+        p.search = { ...p.search, eager: 1 };
+        void find([p]);
+      }, "quiet")] : []));
+    }
     const crop = inView(p);
     const outside = p.particles.filter((q) => outOf(crop, q));
     if (outside.length) say(`${outside.length} of the ${p.particles.length} particles lie outside the part in view and count too. `, button("Remove those", () => {
@@ -965,7 +1034,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
     const count = s.rings ? rings.length : p.spots.length;
     const where = isPattern(p) ? "the pattern" : "the transform";
     const what = s.rings ? "ring" : "spot";
-    if (!isPattern(p) && shows(p) === "picture") say("The square is transformed. Drag to choose another part, such as a single particle.");
+    if (!isPattern(p) && shows(p) === "picture") say(`The square is transformed. Drag to choose another part, such as a single particle.${f.pattern && squareOf(p, st.parts[p.id] ?? full(p)).width === LARGEST && Math.max(p.width, p.height) > LARGEST ? ` At most ${LARGEST} pixels on a side are taken, so the rest of the picture isn\u2019t looked at. Click on it to move the square there.` : ""}`);
     if (!count) return say(s.rings ? `No clear rings were found. Click on one in ${where} to add it.` : `No clear spots were found. ${isPattern(p) ? "Click on one to add it." : "Choose a part with lattice fringes, or open the Fourier transform and click on a spot."}`);
     say(`Click on a ${what} in ${where} to remove it or on a missed one to add it.`);
     answer.append(s.rings ? ringTable(p, rings) : spotTable(p), crystalChoice(p, rings));
@@ -1265,8 +1334,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
   const corners = (r: Rect) => [r.x, r.y, r.x + r.width, r.y, r.x + r.width, r.y + r.height, r.x, r.y + r.height];
   function circleFrom(d: Drag): number[] {
     const [x, y] = [(d.from[0] + d.to[0]) / 2, (d.from[1] + d.to[1]) / 2];
-    const r = Math.hypot(d.to[0] - d.from[0], d.to[1] - d.from[1]) / 2;
-    return Array.from({ length: 72 }, (_, i) => (i % 2 ? y + r * Math.sin((Math.PI * (i - 1)) / 36) : x + r * Math.cos((Math.PI * i) / 36)));
+    return around(x, y, Math.hypot(d.to[0] - d.from[0], d.to[1] - d.from[1]) / 2);
   }
 
   function tell(text: string | null, e?: PointerEvent): void {
@@ -1299,7 +1367,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
 
   paper.addEventListener("pointerdown", (e) => {
     const p = current();
-    if (!geometry || !p || (e.button !== 0 && e.button !== 1) || working) return;
+    if (!geometry || !p || (e.button !== 0 && e.button !== 1) || (working && st.tool === "particles")) return;
     const at = placeAt(e);
     drag = { mode: modeOf(e, p), from: at, to: at, screen: [e.clientX, e.clientY], crop: geometry.crop, far: false };
     paper.setPointerCapture(e.pointerId);
@@ -1552,7 +1620,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       autos.clear();
       images.clear();
       ruler = null;
-      working = "";
+      quit();
       st = blank();
     },
     /** Take the pictures of saved work. */

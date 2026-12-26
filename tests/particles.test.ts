@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { exampleMicrographs } from "../src/example-micrographs";
 import type { Rect } from "../src/core/micrograph";
-import { findParticles, holds, particleAt, SEARCH, typicalSize, type Finding } from "../src/core/particles";
+import { findParticles, leftFor, holds, particleAt, SEARCH, typicalSize, type Finding } from "../src/core/particles";
 import { bell, columnWidth, histogram, plusMinus, summary } from "../src/core/sizes";
 import { sizeReport, sizesOn, pictureFrom } from "../src/core/microscopy";
 import { autoLook } from "../src/core/micrograph";
@@ -47,7 +47,7 @@ describe("finding particles", () => {
     const part = { x: 0, y: 0, width: 252, height: 504 };
     const f = findParticles(m, part, SEARCH);
     expect(f.particles.length).toBe(36);
-    expect(f.cut).toBe(9);
+    expect(leftFor(f, "cut")).toBe(9);
     expect(f.particles.every((p) => p.x < 252)).toBe(true);
   });
 
@@ -133,6 +133,12 @@ describe("a list of sizes", () => {
   });
 
   it("goes into columns, a size on the border into the one above it", () => {
+    // columns that would be too many get wider, and the largest particle keeps its place
+    const wide = histogram([1, 1.1, 1.2, 90], 0.01);
+    expect(wide.bins.length).toBeLessThanOrEqual(400);
+    expect(wide.bins.reduce((n, b) => n + b.count, 0)).toBe(4);
+    expect(wide.bins.at(-1)).toMatchObject({ count: 1 });
+    expect(wide.width).toBeCloseTo(0.23, 9);
     const h = histogram([0.3, 0.35, 0.6, 0.61], 0.1);
     expect(h.bins.map((b) => [Number(b.from.toFixed(2)), b.count])).toEqual([[0.3, 2], [0.4, 0], [0.5, 0], [0.6, 2]]);
     // Scott's rule gives 0.752 here

@@ -15,6 +15,7 @@ Open runs from an HPLC or a GC, many together if you like. For Agilent instrumen
 
 ## Good to know
 
+- Very small peaks aren't in the table at first. Under it you see how many there are and what share of all areas they have, which matters when you report a purity.
 - Where one area ends is a choice, and programs choose differently. Use one program and one setting for all runs of a calibration, and look at the lines under small peaks.
 - A plate number describes the column only if the mobile phase, or the temperature of a GC, stayed the same during the run.
 - Runs from a mass spectrometer open as the total of all ions. Those that only watched chosen ions (SIM or MRM) don't open yet, except as text.

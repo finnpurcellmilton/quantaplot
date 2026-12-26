@@ -1,6 +1,6 @@
 import { list } from "./labels";
-import { RATIO, SPINS, type Core } from "./levels";
-import { isSurvey, regionName, type Photo } from "./photo";
+import { CORES, nameOf, RATIO, SPINS, type Core } from "./levels";
+import { isSurvey, mainOf, regionName, USUAL, type Photo } from "./photo";
 import type { Prep } from "./prepare";
 import type { Points } from "./process";
 import { GROUND_NAME, type Ground } from "./shirley";
@@ -24,9 +24,76 @@ const softened = ({ x, y }: Points, half: number): Float64Array =>
     return sum / n;
   });
 
+/** A line of its own beside a stretch of a spectrum. */
+export interface Beside {
+  /** Its highest point, in eV. */
+  at: number;
+  /** Half of its width at half of its height. */
+  half: number;
+  /** Its height over that of the highest line in the stretch. */
+  high: number;
+}
+
+/**
+ * Lines outside a stretch: places where the spectrum rises clear of its noise and falls again. A rise that goes on to the
+ * end of the spectrum isn't one.
+ */
+export function besides(p: Points, [from, to]: [number, number]): Beside[] {
+  const n = p.x.length;
+  if (n < 20) return [];
+  const step = (p.x[n - 1] - p.x[0]) / (n - 1);
+  const reach = Math.max(1, Math.round(0.3 / step));
+  const soft = softened(p, reach);
+  const inside = [...p.x.keys()].filter((i) => p.x[i] >= from - step / 2 && p.x[i] <= to + step / 2);
+  if (inside.length < 5) return [];
+  const [a, b] = [inside[0], inside[inside.length - 1]];
+  const height = Math.max(...inside.map((i) => soft[i] - soft[a] - ((soft[b] - soft[a]) * (i - a)) / (b - a)));
+  if (!(height > 0)) return [];
+  // the scatter of these means, from how far each lies off the middle of two others that share no readings with it
+  const w = 2 * reach + 1;
+  const off = [...p.x.keys()].filter((i) => i >= w && i < n - w && (i < a - w || i > b + w)).map((i) => Math.abs(soft[i - w] - 2 * soft[i] + soft[i + w]) / Math.sqrt(6)).sort((q, r) => q - r);
+  // noise alone rises by five times its scatter somewhere in one spectrum of seven, by seven times in one of a hundred
+  const least = Math.max((7 * (off[off.length >> 1] ?? 0)) / 0.6745, 0.01 * height);
+  const out: Beside[] = [];
+  for (const [start, by] of [[b, 1], [a, -1]]) {
+    let [low, top] = [start, -1];
+    for (let i = start; i >= 0 && i < n; i += by) {
+      if (top < 0) {
+        if (soft[i] < soft[low]) low = i;
+        else if (soft[i] - soft[low] > least) top = i;
+      } else if (soft[i] > soft[top]) top = i;
+      else if (soft[top] - soft[i] > (soft[top] - soft[low]) / 2) {
+        out.push({ at: p.x[top], half: Math.abs(p.x[i] - p.x[top]), high: (soft[top] - soft[low]) / height });
+        [low, top] = [i, -1];
+      }
+    }
+  }
+  return out;
+}
+
+/** The usual line of another common element at this energy, such as "K 2p" at 293 eV beside C 1s, or another line of the same one. */
+const elseAt = (at: number, core: Pick<Core, "element" | "shell"> | null): string | undefined => {
+  const own = (CORES.get(core?.element ?? "") ?? []).filter((c) => c.shell !== core?.shell).find((c) => [c.at, c.at + c.split].some((e) => at > e - 1 && at < e + 5));
+  const c = own ?? USUAL.slice(0, 36).filter((e) => e !== core?.element).map((e) => mainOf(e)).find((m) => m && at > m.at - 2 && at < m.at + 1.2);
+  return c ? nameOf(c) : undefined;
+};
+
+/** What to say about lines outside the range that was taken, or null. */
+export function leftBeside(t: PhotoTrace, core: Pick<Core, "element" | "shell"> | null, range: [number, number], counted = "was fitted"): string | null {
+  const some = isSurvey(t) ? [] : besides(t, range).filter((q) => q.high > 0.03).sort((a, b) => a.at - b.at);
+  if (!some.length) return null;
+  const one = some.length === 1;
+  const each = some.map((q) => {
+    const other = elseAt(q.at, core);
+    return `${q.at.toFixed(1)} eV (about ${figure(100 * q.high, q.high < 0.095 ? 1 : 2)}% as high as the main line${other ? `; ${other} lies near there too` : ""})`;
+  });
+  return `The spectrum also has ${one ? "a line" : "lines"} at ${list(each)}, outside the range that ${counted}. If ${one ? "it is" : "one of them is"} another state${core ? ` or a satellite of ${nameOf(core)}` : ""}, widen the range.`;
+}
+
 /**
  * The stretch around a line, or around both lines of a level, up to where the spectrum has come down on each side. The
- * background touches the spectrum there. `near` is where the line should be, if that is known.
+ * background touches the spectrum there. `near` is where the line should be, if that is known. Lines beside it that can
+ * be other states of the same element, such as an oxide beside its metal, are taken in.
  */
 export function stretchOf(p: Points, core: Pick<Core, "element" | "shell" | "split"> | null, near?: [number, number]): [number, number] {
   const n = p.x.length;
@@ -52,18 +119,72 @@ export function stretchOf(p: Points, core: Pick<Core, "element" | "shell" | "spl
     const least = Math.min(...some.map((i) => soft[i]));
     return p.x[some.find((i) => soft[i] <= least + 0.02 * over(top))!];
   };
-  const lo = down(p.x[top] - 2 * width, p.x[top] - reach);
-  const hi = second + 2 * width > last ? down(p.x[top] + 2 * width, p.x[top] + (core?.split ? 0.6 * core.split : reach)) : down(second + 2 * width, second + reach);
+  let lo = down(p.x[top] - 2 * width, p.x[top] - reach);
+  let hi = second + 2 * width > last ? down(p.x[top] + 2 * width, p.x[top] + (core?.split ? 0.6 * core.split : reach)) : down(second + 2 * width, second + reach);
+  // chemistry moves a line by up to about 9 eV. X-rays that aren't filtered give weak copies about 10 eV lower down
+  const split = core?.split ?? 0;
+  const [least, most] = [Math.max(p.x[top] - 8.5, near?.[0] ?? first), Math.min(p.x[top] + (split < 3 ? 9.5 : split + 6.5), near?.[1] ?? last)];
+  for (const q of besides(p, [lo, hi])) {
+    // a weak one far away changes the background more than it adds
+    if (q.at < least || q.at > most || q.high < (q.at - second > 5.5 ? 0.08 : p.x[top] - q.at > 5.5 ? 0.25 : 0.01) || elseAt(q.at, core)) continue;
+    const past = 2 * Math.max(q.half, width);
+    if (q.at > hi) hi = Math.max(hi, down(q.at + past, q.at + past + 4));
+    else lo = Math.min(lo, down(q.at - past, q.at - past - 4));
+  }
   return [Number(Math.max(lo - 0.5, first).toFixed(2)), Number(Math.min(hi + 0.5, last).toFixed(2))];
+}
+
+/** Why no more states are taken after some of them. */
+type Halt = "noise" | "gain" | "small" | "last";
+function halt(a: StatesFit, b: StatesFit | undefined, c?: StatesFit): Halt | null {
+  if (!b) return "last";
+  if (a.chi < 1.5) return "noise";
+  // a small state counts if the spectrum shows it plainly
+  const small = (f: StatesFit) => f.states.some((s) => s.share.v < 0.03 && !(a.chi / f.chi > 3 && s.share.v > 0.005 && s.share.v > 8 * s.share.error));
+  if (a.chi / b.chi >= 1.6) return small(b) ? "small" : null;
+  // with a state missing on each side, one more helps little, and two more a lot
+  return c && a.chi / c.chi > 2.56 && !small(c) ? null : "gain";
 }
 
 /** The first number of states after which another one doesn't improve the fit by much, counted from 0. */
 export function enough(fits: StatesFit[]): number {
-  for (let i = 0; i + 1 < fits.length; i++) {
-    const [a, b] = [fits[i], fits[i + 1]];
-    if (a.chi < 1.5 || a.chi / b.chi < 1.6 || b.states.some((s) => s.share.v < 0.03)) return i;
+  const i = fits.findIndex((f, k) => halt(f, fits[k + 1], fits[k + 2]));
+  return Math.max(0, i);
+}
+
+/** Why `enough` stops where it does, to follow "The program takes 2 states". */
+export function whyEnough(fits: StatesFit[]): string {
+  const i = enough(fits);
+  const [a, b] = [fits[i], fits[i + 1]];
+  // without counts, the misfit has no size of its own
+  const from = (f: StatesFit) => figure(f.chi, 3);
+  const why = halt(a, b, fits[i + 2]);
+  if (why === "noise") return a.even ? "because the fit is close already" : "because the fit is about as close as the scatter of the counts allows";
+  if (why === "gain" && b!.chi >= a.chi) return "because one more brings the fit no closer";
+  if (why === "gain") return a.even ? "because one more would bring the fit only a little closer" : `because one more would bring \u03c7^{2} per reading only from ${from(a)} to ${from(b!)}`;
+  if (why === "small") return "because one more would add a state with less than 3% of the area";
+  return `the most that it tries by itself${i > 0 && a.chi > 1.5 ? ", and the last one still brought the fit much closer" : ""}`;
+}
+
+/**
+ * How many states, if each one may have a width of its own, do as well as `shared`, the fits with one width for all, or
+ * null if that doesn't help. An oxide is broader than its metal, and with one width it takes several states to make it.
+ */
+export function ownWidths(shared: StatesFit[], own: (n: number) => StatesFit | string): number | null {
+  const k = enough(shared);
+  const least = shared[k].chi;
+  if (k < 1 && least < 1.5) return null;
+  for (let n = 2; n <= Math.min(k + 1, 4); n++) {
+    const f = own(n);
+    if (typeof f === "string") return null;
+    const widths = f.states.map((s) => s.width.v);
+    const at = [...f.states].sort((a, b) => a.x.v - b.x.v);
+    // where lines lie over one another, widths of their own can stand for anything: a tail, a third state or the background
+    const apart = at.every((s, i) => !i || s.x.v - at[i - 1].x.v > 0.65 * (s.width.v + at[i - 1].width.v));
+    const sound = apart && !f.ended.includes("widths") && Math.max(...widths) < 2.6 && f.states.every((s) => s.share.v > 0.03 && s.share.error < 0.3 * s.share.v);
+    if (sound && (n === k + 1 ? f.chi < least / 1.6 : f.chi < Math.max(1.5, 1.15 * least))) return n;
   }
-  return Math.max(0, fits.length - 1);
+  return null;
 }
 
 /** Two decimals, as energies of electrons are given. */
@@ -142,6 +263,8 @@ export function stateReport({ trace: t, core, range, input: o, fit: f, others }:
   /* reasons for doubt */
   const doubt = (s: string) => out.cautions.push(s);
   if (isSurvey(t)) doubt("This is a survey, whose lines are too coarse for states. Fit a narrow region instead.");
+  const beside = leftBeside(t, core, range);
+  if (beside) doubt(beside);
   if (!t.prep?.charge && t.recorded?.simulated !== true) doubt("The energies are as they were measured. If the sample held a charge, all of them are off by the same amount. \u201cPrepare\u201d in the list of traces corrects that.");
   if (t.prep?.smooth) doubt("The spectrum was smoothed before the fit. That makes its lines broader, and the errors too small. Fit the spectrum as it was recorded.");
   if (isMultiplet(core) && core) doubt(`The 2p level of ${core.element} splits into several lines for a single state, with satellites besides, when the metal has unpaired electrons. One doublet for each state is then too simple. Compare with whole spectra of pure compounds.`);
@@ -151,6 +274,7 @@ export function stateReport({ trace: t, core, range, input: o, fit: f, others }:
   if (f.under.open) doubt("The background didn\u2019t settle. Move the ends of the range to places where the spectrum is flat.");
   f.states.forEach((s, i) => {
     if (!(s.height.v > 0) || s.share.v < 0.005) doubt(`${name(i)} came out with almost no area. The spectrum doesn\u2019t need it.`);
+    else if (s.clear < 6) doubt(`${name(i)} hardly stands out from the noise. It may be nothing but noise.`);
     else if (s.stopped) doubt(`${name(i)} ran away from where it was put, as far as it may. It may not be there.`);
     else if (!(s.share.error < 0.3 * s.share.v) && n > 1) doubt(`${name(i)} is poorly fixed by the spectrum, because it can trade places with the others. Hold its energy at a value from a pure compound, or leave it out.`);
   });

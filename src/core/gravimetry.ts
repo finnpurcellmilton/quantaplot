@@ -161,7 +161,13 @@ export interface Loss {
   /** Where it is fastest, and how fast, in % for each \u00b0C. */
   fastest: number;
   rate: number;
+  /** The rate where the curve begins or ends, as a share of the fastest, if the step reaches up to there and is still going on. */
+  begun?: number;
+  running?: number;
 }
+
+/** A step is still going on at the end of a curve if the rate there is above this share of its fastest, and was already going on at the start above the second. */
+const [RUNNING, BEGUN] = [0.05, 0.25];
 
 const level = ({ x, y }: Points, at: number, within: number): number => {
   let [n, sum] = [0, 0];
@@ -185,7 +191,10 @@ export function lossOf(w: Weighing, from: number, to: number, wide = widthFor(w)
   const meets = (v: number) => g.x[best] + (v - s.y[best]) / slope;
   const back = half > 0 ? half - 1 : half;
   const middle = s.y[half] === s.y[back] ? g.x[half] : g.x[back] + (((before + after) / 2 - s.y[back]) * (g.x[half] - g.x[back])) / (s.y[half] - s.y[back]);
-  return { from, to, before, after, loss, onset: meets(before), end: meets(after), middle, fastest: g.x[best], rate: -slope };
+  const last = g.x.length - 1;
+  const [begun, running] = [s.slope[0] / slope, s.slope[last] / slope];
+  const [open, cut] = [from - g.x[0] < wide && begun > BEGUN, g.x[last] - to < wide && running > RUNNING];
+  return { from, to, before, after, loss, onset: open ? undefined : meets(before), end: cut ? undefined : meets(after), middle, fastest: g.x[best], rate: -slope, ...(open && { begun: Math.min(begun, 1) }), ...(cut && { running: Math.min(running, 1) }) };
 }
 
 /** So many \u00b0C below a mass are no wobble any more. */

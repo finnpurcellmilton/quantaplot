@@ -105,6 +105,9 @@ export function divide(p: Points, by: number): Points {
 
 /** The top of a band up to this absorbance can be believed, if the band comes down on its other side. */
 const BRIGHT = 2.5;
+/** No instrument gives an absorbance as high as this. Traces that go there often hold something else, such as an absorption coefficient. */
+const NEVER = 20;
+
 /** From one reading to the next, the slope of a band grows by no more than this. */
 const EVEN = 4;
 
@@ -118,6 +121,7 @@ export function usable<T extends Pick<Spectrum, "x" | "y" | "xUnit" | "kind"> & 
   // a reading of 0.8 that was multiplied by 10 for a dilution is still a good one
   const by = Math.max(1, Math.abs(s.prep?.times ?? 1));
   const n = s.x.length;
+  if (s.y.reduce((k, v) => k + (v > NEVER * by ? 1 : 0), 0) > 0.05 * n) return { trace: s };
   const red = s.xUnit === "nm" ? n - 1 : 0;
   const step = red ? -1 : 1;
   const change = (i: number) => Math.abs(s.y[i] - s.y[i - step]);

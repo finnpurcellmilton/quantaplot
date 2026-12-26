@@ -1,10 +1,10 @@
 import type { FigureLabel, Span } from "../core/figure";
 import { impurities, misplaced, type NmrPeak } from "../core/nmrpeaks";
-import { amountReport, assigned, countable, hasNmr, linesOf, offsetOf, paperText, ppm, rowsOf, signalReport, STANDARDS, suggested, symbolOf, withPart, type AmountInput, type Counted, type Listed, type NmrTrace, type SignalRow } from "../core/nmrsignals";
+import { amountReport, assigned, countable, doubtsAbout, hasNmr, linesOf, offsetOf, paperText, ppm, rowsOf, signalReport, STANDARDS, suggested, symbolOf, withPart, type AmountInput, type Counted, type Listed, type NmrTrace, type SignalRow } from "../core/nmrsignals";
 import type { Points } from "../core/process";
 import type { Trace } from "../core/trace";
 import { toClipboard } from "./clipboard";
-import { choice, copyable, el, rich, table } from "./dom";
+import { choice, copyable, el, pointing, rich, table } from "./dom";
 import { afterLeaving } from "./leaving";
 import { taken, type Parts, type ToolPanel } from "./panel";
 
@@ -52,6 +52,8 @@ export function nmrTools(p: Parts): NmrTools {
     amount: { sample: undefined as number | undefined, n: "", standard: undefined as number | undefined, name: "", nStandard: "", concentration: "", dots: "", mgSample: "", gSample: "", mgStandard: "", gStandard: "", purity: "100" },
   });
   let set = start();
+  /** The table of weak signals stays open while they are gone through. */
+  let weakOpen = false;
 
   const spectra = () => host.traces().filter(hasNmr);
   const current = () => pick(set.trace, spectra()) as Trace & NmrTrace;
@@ -128,7 +130,9 @@ export function nmrTools(p: Parts): NmrTools {
     const H = nucleus === "1H";
     const [counts, couples] = [countable(nucleus), nucleus !== "13C"];
     const picked = all.find((r) => r.item.from === set.at) ?? all.filter((r) => !r.item.skip).reduce<SignalRow | undefined>((a, b) => (a && a.at > b.at ? a : b), undefined) ?? all[0];
-    const body = [...all].sort((a, b) => b.at - a.at).map((r) => {
+    /** The weak ones that aren't counted would make the table long, so they have one of their own. */
+    const idle = all.filter((r) => r.weak && r.item.skip && !r.known);
+    const line = (r: SignalRow) => {
       const where = `${minus(r.at.toFixed(H ? 3 : 2))}`;
       const key = r.item.from.toFixed(5);
       const box = <K extends keyof HTMLElementTagNameMap>(e: HTMLElementTagNameMap[K], name: string, label: string) => {
@@ -152,7 +156,7 @@ export function nmrTools(p: Parts): NmrTools {
         if (v > 0 && r.area > 0) set.counted = [...set.counted.filter((c) => c.id !== t.id), { id: t.id, from: r.item.from, to: r.item.to, n: v }];
         later(again);
       };
-      const note = box<"input">(el("input", { type: "text", value: r.item.note ?? "", className: "short", autocomplete: "off", placeholder: r.known ? r.known.name.replace(/[_^]\{([^{}]*)\}/g, "$1") : "" }), "note", `What the signal at ${where} ppm comes from`);
+      const note = box<"input">(el("input", { type: "text", value: r.item.note ?? "", className: "short", autocomplete: "off", placeholder: r.known ? `${r.known.name.replace(/[_^]\{([^{}]*)\}/g, "$1")}${r.item.skip ? "" : "?"}` : "" }), "note", `What the signal at ${where} ppm comes from`);
       note.onchange = () => {
         change(t, r, { note: note.value.trim() || undefined });
         later(again);
@@ -167,14 +171,28 @@ export function nmrTools(p: Parts): NmrTools {
         keepList(t, listOf(t).filter((s) => s.from !== r.item.from));
         again();
       };
-      const row = el("tr", { className: r.item.skip ? "off" : "" }, el("td", {}, radio), el("td", {}, where));
+      const row = pointing(el("tr", { className: r.item.skip ? "off" : "" }, el("td", {}, radio), el("td", {}, where)), "ppm", r.at);
       if (couples) row.append(el("td", {}, kind), el("td", {}, r.m.J.length && !/\bm\b|\bs\b/.test(r.kind) ? r.m.J.map((j) => j.toFixed(1)).join(", ") : "\u2014"));
       if (counts) row.append(el("td", {}, n));
       row.append(el("td", {}, note), el("td", {}, use), el("td", {}, remove));
       return row;
-    });
-    answer.append(table(["", "ppm", ...(couples ? ["Pattern", "J, Hz"] : []), ...(counts ? [`Number of ${symbolOf(nucleus)}`] : []), "Assigned to", "Count", ""], body, "nmr-signals"));
+    };
+    const head = ["", "ppm", ...(couples ? ["Pattern", "J, Hz"] : []), ...(counts ? [`Number of ${symbolOf(nucleus)}`] : []), "Assigned to", "Count", ""];
+    const inTable = (which: SignalRow[], id: string) => table(head, [...which].sort((a, b) => b.at - a.at).map(line), id);
+    answer.append(inTable(all.filter((r) => !idle.includes(r)), "nmr-signals"));
     if (counts) say(countedOf(t) ? `Areas follow from the signal whose number you typed.` : `The numbers of ${symbolOf(nucleus)} are a guess. Type the right one for a signal that you are sure of, and the others follow.`);
+    const doubts = doubtsAbout(t, all);
+    answer.append(...doubts.map((d) => el("p", { className: "warn" }, rich(d))));
+    if (idle.length) {
+      const count = el("button", { type: "button", id: "count-weak" }, idle.length === 1 ? "Count it" : `Count all ${idle.length}`);
+      count.onclick = () => {
+        keepList(t, listOf(t).map((s) => (idle.some((r) => r.item.from === s.from) ? { ...s, skip: undefined } : s)));
+        again();
+      };
+      const fold = el("details", { open: weakOpen, id: "weak-signals" }, el("summary", {}, idle.length === 1 ? "The weak signal" : `The ${idle.length} weak signals`), inTable(idle, "nmr-weak"), el("div", { className: "row" }, count));
+      fold.ontoggle = () => void (weakOpen = fold.open);
+      answer.append(fold);
+    }
     const could = impurities(linesOf(t).peaks, nucleus, t.nmr.solvent, offsetOf(t)).filter((i) => all.some((r) => !r.item.skip && i.at.some((q) => q >= r.from && q <= r.to)));
     if (could.length) {
       const details = el("details", {}, el("summary", {}, `Peaks that could come from ${could.length === 1 ? "a common impurity" : "common impurities"}`));
@@ -184,24 +202,24 @@ export function nmrTools(p: Parts): NmrTools {
     const text = paperText(t, all);
     const copied = el("span", { className: "small" });
     copied.setAttribute("role", "status");
-    const line = el("p", { id: "nmr-text" }, slanted(text));
+    const words = el("p", { id: "nmr-text" }, slanted(text));
     const copy = el("button", { type: "button", id: "copy-nmr" }, "Copy for a paper");
     copy.onclick = async () => {
       try {
-        await toClipboard(line.outerHTML, line.textContent!);
+        await toClipboard(words.outerHTML, words.textContent!);
         copied.textContent = "Copied. Paste it into Word.";
       } catch (e) {
         copied.textContent = `That didn't work: ${(e as Error).message}`;
       }
     };
-    answer.append(el("h3", {}, "For a paper"), line, el("div", { className: "row" }, copy, copied));
+    answer.append(el("h3", {}, "For a paper"), words, el("div", { className: "row" }, copy, copied));
     const report = () => {
       const now = rows(t);
       const r = now.find((q) => q.item.from === picked.item.from) ?? now[0];
       return r ? signalReport(t, now, r, countedOf(t)) : null;
     };
     const r = report();
-    if (r) show(`${t.name}, signal at ${ppm(picked.at, nucleus)}`, r, { key: `nmr ${t.id}`, traces: [t], again: report });
+    if (r) show(`${t.name}, signal at ${ppm(picked.at, nucleus)}`, r, { key: `nmr ${t.id}`, traces: [t], again: report, above: doubts });
   }
 
   /* ---------- peaks ---------- */
@@ -243,11 +261,11 @@ export function nmrTools(p: Parts): NmrTools {
       return b;
     };
     const down = [...peaks].reverse();
-    const cells = down.map((q) => [minus(q.at.toFixed(nucleus === "1H" ? 3 : 2)), minus((q.at * mhz).toFixed(1)), ((100 * q.height) / tall).toFixed(1), q.width.toFixed(1), (q.height / noise).toFixed(0)]);
+    const cells = down.map((q) => [minus(q.at.toFixed(nucleus === "1H" ? 3 : 2)), minus((q.at * mhz).toFixed(1)), (q.down ? "\u2212" : "") + ((100 * q.height) / tall).toFixed(1), q.width.toFixed(1), (q.height / noise).toFixed(0)]);
     const head = ["ppm", "Hz", "Height, %", "Width, Hz", "Over the noise"];
     answer.append(
       el("p", { className: "small" }, `${peaks.length} peaks.`),
-      table([...head, el("label", { className: "check" }, box(peaks, "Name every peak on the figure", "all"), " On the figure")], down.map((q, i) => el("tr", {}, ...cells[i].map((c) => el("td", {}, c)), el("td", {}, box([q], `Name ${cells[i][0]} ppm on the figure`, q.at.toFixed(4))))), "nmr-peaks"),
+      table([...head, el("label", { className: "check" }, box(peaks, "Name every peak on the figure", "all"), " On the figure")], down.map((q, i) => pointing(el("tr", {}, ...cells[i].map((c) => el("td", {}, c)), el("td", {}, box([q], `Name ${cells[i][0]} ppm on the figure`, q.at.toFixed(4)))), "ppm", q.at)), "nmr-peaks"),
       copyable(head, cells, "nmr-peaks-copy")[1],
     );
   }
@@ -341,10 +359,11 @@ export function nmrTools(p: Parts): NmrTools {
         return { x: at, y: best };
       };
       const mine = set.named.filter((k) => k.id === t.id);
-      const step = t.x.length > 1 ? 2.5 * (t.x[1] - t.x[0]) : 0;
+      // over a line that points down, the text stands on the baseline beside it
+      const step = (down?: true) => (down ? 30 / (t.nmr.mhz || 1) : t.x.length > 1 ? 2.5 * (t.x[1] - t.x[0]) : 0);
       const text = (at: number) => minus(at.toFixed(digitsOf(t)));
-      const over = withShifts(t) ? rows(t).filter((r) => !r.item.skip && !r.item.note && !mine.some((k) => k.at + t.nmr.how.moved >= r.from && k.at + t.nmr.how.moved <= r.to)).map((r) => ({ ...top(r.at - step, r.at + step), x: r.at, text: text(r.at), upright: true, of, weight: r.area * by })) : [];
-      const shifts = mine.length ? linesOf(t, 0.0005).peaks.filter((q) => isNamed(t, q)).map((q) => ({ ...top(q.at - step, q.at + step), x: q.at, text: text(q.at), upright: true, of, weight: q.height * by })) : [];
+      const over = withShifts(t) ? rows(t).filter((r) => !r.item.skip && !r.item.note && !mine.some((k) => k.at + t.nmr.how.moved >= r.from && k.at + t.nmr.how.moved <= r.to)).map((r) => ({ ...top(r.at - step(r.down), r.at + step(r.down)), x: r.at, text: text(r.at), upright: true, of, weight: r.area * by })) : [];
+      const shifts = mine.length ? linesOf(t, 0.0005).peaks.filter((q) => isNamed(t, q)).map((q) => ({ ...top(q.at - step(q.down), q.at + step(q.down)), x: q.at, text: text(q.at), upright: true, of, weight: q.height * by })) : [];
       const notes = set.used ? listOf(t).filter((s) => s.note && !s.skip).map((s) => ({ ...top(s.from + t.nmr.how.moved, s.to + t.nmr.how.moved), text: assigned(s.note!), of })) : [];
       return [...shifts, ...over, ...notes].filter((l) => Number.isFinite(l.y));
     });

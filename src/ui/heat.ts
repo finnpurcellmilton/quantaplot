@@ -4,10 +4,10 @@ import { unitNow } from "../core/labels";
 import { valueAt } from "../core/process";
 import { rateOfRamp } from "../core/thermal";
 import type { Trace } from "../core/trace";
-import { crystalsOf, heatReport, heatRows, heatText, heatUnit, rowNear, usualName, WHOLE, type Extra, type HeatOptions, type HeatRow } from "../core/transitions";
+import { crystalsOf, heatReport, heatRows, heatText, heatUnit, notListed, rowNear, usualName, WHOLE, type Extra, type HeatOptions, type HeatRow } from "../core/transitions";
 import { isHeat, KELVIN } from "../core/units";
 import { full } from "../core/working";
-import { choice, copyable, el, rich, table } from "./dom";
+import { choice, copyable, el, pointing, rich, table } from "./dom";
 import { drawnAt, taken, type Drawn, type Parts, type ToolPanel } from "./panel";
 
 const dash = "\u2014";
@@ -78,7 +78,7 @@ export function heatTool(p: Parts): HeatTool {
   function extra(t: Trace, rows: HeatRow[]): Extra {
     const whole = unitNow(t) === "W/g" ? wholeOf() : null;
     const of = whole && crystalsOf(rows, !!t.down, whole.heat, Math.min(100, plus(set.part) ?? 100) / 100);
-    return { rate: typedRate(t), ...(whole && of && { crystals: { of, name: whole.name, cite: whole.cite } }) };
+    return { rate: typedRate(t), unfinished: whole ? notListed(t, settings(t)).unfinished : null, ...(whole && of && { crystals: { of, name: whole.name, cite: whole.cite } }) };
   }
 
   function build(): void {
@@ -149,7 +149,9 @@ export function heatTool(p: Parts): HeatTool {
     if (missed) answer.append(el("p", { className: "warn" }, missed));
     missed = "";
     if (!rows) return say("The file doesn\u2019t say how fast the sample was heated, which is needed for heats. Type the heating rate.");
-    if (!rows.length) return say("No peak or glass transition stands out here. Lower the smallest peak, or choose what to mark under \u201cDragging on the plot\u201d and drag across it.");
+    const more = p.strict ? [] : besides(t);
+    if (!rows.length) answer.append(...more);
+    if (!rows.length) return say(more.some((q) => q.className !== "small") ? "There is nothing else that can be measured here." : "No peak or glass transition stands out here. Lower the smallest peak, or choose what to mark under \u201cDragging on the plot\u201d and drag across it.");
     if (p.strict && set.at !== undefined && !rowNear(rows, set.at)) return say(`No peak or step was found near ${degrees(set.at)} \u00b0C.`);
     const chosen = chosenIn(rows);
     const down = !!t.down;
@@ -186,9 +188,9 @@ export function heatTool(p: Parts): HeatTool {
         host.redraw();
         answer.querySelector<HTMLInputElement>(`[data-counts="${i}"]`)?.focus();
       };
-      return el("tr", {}, el("td", {}, radio), el("td", {}, counts), el("td", {}, name), el("td", {}, `${capital(what)}${r.hand ? " (by hand)" : ""}`), ...cellsOf(r, t, rateNow(t)).map((c) => el("td", {}, rich(c))));
+      return pointing(el("tr", {}, el("td", {}, radio), el("td", {}, counts), el("td", {}, name), el("td", {}, `${capital(what)}${r.hand ? " (by hand)" : ""}`), ...cellsOf(r, t, rateNow(t)).map((c) => el("td", {}, rich(c)))), "C", r.at);
     });
-    const top = table(["", "Counts", "Name", "What it is", ...headsOf(t)], body, "heat");
+    const top = el("div", {}, table(["", "Counts", "Name", "What it is", ...headsOf(t)], body, "heat"), ...more);
     answer.append(top);
     /** The working and the other curves, which depend on the names. */
     function below(): void {
@@ -203,6 +205,22 @@ export function heatTool(p: Parts): HeatTool {
       answer.append(...together(t));
     }
     below();
+  }
+
+  /** What the search found and left out. */
+  function besides(t: Trace): HTMLElement[] {
+    const { unfinished: u, early, settled } = notListed(t, settings(t));
+    const out: HTMLElement[] = [];
+    if (u) out.push(el("p", { className: "warn", id: "heat-unfinished" }, `The run ended in the middle of a peak${u.left < 0.98 ? ` near ${degrees(u.top)} \u00b0C` : ""}: the curve leaves its level at about ${degrees(u.from)} \u00b0C and isn\u2019t back when the run ends. ${u.exo ? "Heat is set free" : "Heat is taken up"} there, and how much can\u2019t be measured. Let the next run go on until the curve is level again, about ${t.down ? "20 \u00b0C lower" : "20 \u00b0C higher"} than the peak.`));
+    for (const e of early) {
+      out.push(el("p", { className: "warn heat-early" }, `There is also a step at ${degrees(e.at)} \u00b0C, ${Math.round(e.after)} s after the start, where a calorimeter is often still settling, so it isn\u2019t in the table. If it can be a glass transition, begin the next run about 50 \u00b0C ${t.down ? "above" : "below"} it. `, el("button", { type: "button", className: "quiet", onclick: () => {
+        set.hand = [...set.hand, { id: t.id, kind: "glass", from: e.span.from, to: e.span.to }];
+        set.at = e.at;
+        again();
+      } }, "Count it all the same")));
+    }
+    if (!early.length && !rowsOf(t)?.some((r) => r.glass)) out.push(el("p", { className: "small", id: "heat-settled" }, `Glass transitions aren\u2019t looked for ${t.down ? "above" : "below"} ${degrees(settled)} \u00b0C, in the first 100 s of the run, because a calorimeter is often still settling then. If one may lie there, look at the curve and mark it by hand.`));
+    return out;
   }
 
   /** What every curve on the figure shows. */

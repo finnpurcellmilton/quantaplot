@@ -1,8 +1,9 @@
+import { heldAgainst } from "./handlines";
 import { doubt, type Spot } from "./fft";
 import { list } from "./labels";
 import { angleBetween, planeText, spacing, type Crystal, type Index, type Solution } from "./lattice";
 import { heightLook, isHeight, lengthText, type Look, type Micrograph, type Pixels, type Rect } from "./micrograph";
-import { SEARCH, type Finding, type Particle, type Search } from "./particles";
+import { leftFor, runTogether, SEARCH, type Finding, type Left, type Particle, type Search } from "./particles";
 import type { Curve, Period } from "./profile";
 import { plusMinus, summary, type Bell } from "./sizes";
 import { CITE } from "./sources";
@@ -31,7 +32,8 @@ export interface Picture extends Micrograph {
   square?: Rect;
   /** The middle of a diffraction pattern. */
   centre?: [number, number];
-  centreBy?: "found" | "hand";
+  /** Glow: no position of the turned pattern stood out, so the middle of the glow around the beam had to do. */
+  centreBy?: "found" | "glow" | "hand";
   /** Spots of the pattern in 1/nm from its middle; up is positive. */
   spots: { kx: number; ky: number }[];
   /** Rings that were chosen, in 1/nm from the middle. Without them, all that stand out are taken. */
@@ -136,36 +138,60 @@ function scaleDoubts(pictures: Picture[]): string[] {
 const probeScale = (p: Picture) => `The height scale of an ${p.recorded.method ?? "AFM"} is as good as its last calibration, and errors of a few percent are common. Measure a step or grating of known height with the same scanner to check it.`;
 const CALIBRATION = "The scale that a microscope writes into its files is often off by a few percent, in the same direction for every picture taken with it. Compare it with a picture of a known lattice or grating before you compare sizes with those of others.";
 
+/**
+ * How far one outline is off in a crowded or grainy picture, as a share of the size. In four out of five of 82 real
+ * pictures of quantum dots that were also measured by hand, it was between 0.10 and 0.15, and nothing in a picture told
+ * which. Taking it off the spread made some pictures better and others worse, so it is said instead.
+ */
+const OUTLINE_ERROR = 0.12;
+
 export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report | null {
   const s = summary(sizesOn(pictures, of));
   if (!s) return null;
-  const used = pictures.filter((p) => (of === "lines" ? p.lines.length : p.particles.length) > 0);
-  const probe = used.every(isProbe);
   const up = of === "height";
+  // without a scale a picture has no sizes to give
+  const used = pictures.filter((p) => (up || (p.pixel && p.unit === "nm")) && (of === "lines" ? p.lines.length : p.particles.length) > 0);
+  const probe = used.every(isProbe);
   const holes = up && used.every(isDark);
   const [title, name] = holes ? ["Depth", "depth"] : [SIZE_NAME[of], SIZE_NAME[of].toLowerCase()];
   const thing = holes ? "hole" : "particle";
   const value = plusMinus(s.mean, s.sd);
   const pixels = [...new Set(used.flatMap((p) => (p.pixel ? sig(p.pixel, 4) : [])))];
   const byHand = used.reduce((n, p) => n + p.particles.filter((q) => q.byHand).length, 0);
-  const left = used.reduce((a, p) => ({ cut: a.cut + (p.found?.cut ?? 0), clumps: a.clumps + (p.found?.clumps ?? 0) }), { cut: 0, clumps: 0 });
+  const left = (...why: Left["why"][]) => used.reduce((n, p) => n + leftFor(p.found, ...why), 0);
   const across = up ? (summary(used.flatMap((p) => p.particles.map((q) => q.size)))?.median ?? 0) : s.median / Math.max(...used.map((p) => p.pixel!));
   const searched = used.filter((p) => p.found && p.particles.some((q) => !q.byHand));
   const shapes = [...new Set(searched.map((p) => p.search.shape))];
   // crowded or grainy pictures are searched in another way than the others
   const singly = searched.filter((p) => p.found!.singly).length;
+  const divided = searched.filter((p) => p.search.split).length;
+  const parted = searched.every((p) => p.search.noClumps);
+  /** "6 nm" when all pictures were searched with the same typed limit. */
+  const typed = (which: "least" | "most"): string | undefined => {
+    const all = [...new Set(searched.map((p) => (p.search[which] && p.pixel ? `${sig(p.search[which]! * p.pixel, 3)} nm` : "")))];
+    return all.length === 1 ? all[0] || undefined : "the limit typed for the picture";
+  };
+  const [smallest, largest] = [typed("least"), typed("most")];
+  const limits = [smallest && `smaller than ${smallest}`, largest && `larger than ${largest}`].filter(Boolean).join(" or ");
   const mixed = singly > 0 && singly < searched.length;
   const mended = searched.reduce((n, p) => n + (p.found!.mended ?? 0), 0);
   const ways = [
-    ...(!singly || mixed ? [`To find them${mixed ? ` on ${searched.length - singly} of the pictures` : ""}, the background was taken off, everything that differs from it by more than the noise was outlined, and outlines with a waist were cut there.${mended ? ` That went wrong for ${mended}, as it can where particles touch. ${mended === 1 ? "It was" : "They were"} outlined by the closed line along which the picture changes most from inside to outside.` : ""}`] : []),
+    ...(!singly || mixed ? [`To find them${mixed ? ` on ${searched.length - singly} of the pictures` : ""}, the background was taken off, everything that differs from it by more than the noise was outlined${divided === searched.length ? ", and outlines with a waist were cut there" : divided ? `, and on ${divided} of the pictures outlines with a waist were cut there` : ". Those that touch weren\u2019t cut apart"}.${mended ? ` That went wrong for ${mended}, as it can where particles touch. ${mended === 1 ? "It was" : "They were"} outlined by the closed line along which the picture changes most from inside to outside.` : ""}`] : []),
     ...(singly ? [`${mixed ? "On the others the" : "The"} particles are crowded or the picture is grainy, so they were looked for one by one: around every spot, the closed line was taken along which the picture changes most from inside to outside. Where two of these overlapped, the clearer one was kept, and what is no clearer than the grain was left out.`] : []),
   ];
   const methods = [
-    ...(!singly || mixed ? [`the outlines of ${thing}s on the ${probe ? "images" : "micrographs"} were found from their ${holes ? "depth below" : probe ? "height above" : "contrast with"} the ${probe ? "ground" : "background"}, touching ${thing}s were divided at their waists`, ...(mended ? [`where this failed (${mended} of them), the closed line around the particle along which the ${probe ? "height" : "brightness"} changes most was taken`] : [])] : []),
+    ...(!singly || mixed ? [`the outlines of ${thing}s on the ${probe ? "images" : "micrographs"} were found from their ${holes ? "depth below" : probe ? "height above" : "contrast with"} the ${probe ? "ground" : "background"}`, ...(divided ? [`touching ${thing}s were divided at their waists`] : []), ...(mended ? [`where this failed (${mended} of them), the closed line around the particle along which the ${probe ? "height" : "brightness"} changes most was taken`] : [])] : []),
     ...(singly ? [`${mixed ? "in crowded or grainy pictures each particle" : `each ${thing} on the ${probe ? "images" : "micrographs"}`} was outlined by the closed line around it along which the ${probe ? "height" : "brightness"} changes most`] : []),
   ].join(", ");
+  // what doesn't rise above the noise by as much as the search asks for, as a share of the usual height
+  const lost = Math.min(1, Math.max(0, ...searched.map((p) => 1.4 * (3 - p.search.eager) * p.found!.grain)));
   const doubt = Math.max(0, ...searched.map((p) => p.found!.edge.doubt));
   const cv = (100 * s.sd) / s.mean;
+  // the errors of outlines add to the spread of the sizes, while a height hardly depends on where the outline is
+  const loose = singly > 0 && !up && of !== "lines" && s.n > 1;
+  const hand = up || of === "lines" ? null : heldAgainst(used);
+  const percent = (share: number) => `${sig(100 * Math.abs(share), Math.abs(share) < 0.1 ? 1 : 2)}%`;
+  const less = Math.sqrt(Math.max(0, cv ** 2 - (100 * OUTLINE_ERROR) ** 2));
   const what = { size: "the diameter of a circle with the same area as its outline", long: "the longest distance across its outline", short: "the shortest distance across its outline", lines: "the length of a line drawn across it", height: holes ? "how far its deepest point lies below the ground around it" : "how far its highest point stands above the ground around it" }[of];
   const steps = [
     of === "lines"
@@ -173,22 +199,45 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
       : `${s.n} ${thing}${s.n === 1 ? " was" : "s were"} outlined on ${micrographs(used)}${byHand ? `, ${byHand === s.n ? "all" : byHand} of them pointed out by hand` : ""}. The ${up ? name : "size"} of each is ${what}.`,
     ...(of !== "lines" && byHand < s.n ? [`${ways.join(" ")}${up ? "" : probe && shapes.every((q) => q === "flat") ? " The outlines lie at about half of the height." : ` The edge was then put where the mean profile of all edges has it, which takes the blur of the picture into account${shapes.length === 1 && shapes[0] ? (shapes[0] === "round" ? " and that round particles get thinner towards their rims" : " and that the particles are flat") : ", and the thinning of a ball towards its rim if there is any"}.`}`] : []),
     ...(up ? [`The ground is the middle of all heights in a ring around the ${thing}, where no other one lies. The ${holes ? "deepest" : "highest"} point is read off a curved surface through the 25 pixels around it, so that noise counts less. In ${thing}s less than 12 pixels wide it is a single pixel.`] : []),
-    ...(of !== "lines" && left.cut + left.clumps ? [`Left out: ${[left.cut && `${left.cut} cut off by the edge of the picture`, left.clumps && `${left.clumps} that look like several particles in one${singly ? " or have no clear edge all around" : ""}`].filter(Boolean).join(" and ")}.`] : []),
+    ...(of !== "lines" && left("cut", "clump", "small", "large", "faint")
+      ? [`Left out: ${list([
+          left("cut") && `${left("cut")} cut off at the edge`,
+          left("clump") && `${left("clump")} that look like several particles in one${singly ? " or have no clear edge all around" : ""}`,
+          left("small") && `${left("small")} smaller than ${smallest ?? "about a third of the usual size"}`,
+          left("large") && `${left("large")} ${largest ? `larger than ${largest}` : "more than 2.5 times as wide as most"}`,
+          left("faint") && `${left("faint")} much ${probe ? (holes ? "shallower" : "lower") : "fainter"} than the others`,
+        ].filter((q) => typeof q === "string"))}.`]
+      : []),
+    ...(of !== "lines" && searched.length && !parted ? ["What looks like several particles in one was measured as one."] : []),
     ...(up ? [] : [`Pixels were turned into nm with ${pixels.length === 1 ? `${pixels[0]} nm per pixel` : `the scale of each picture (${list(pixels)} nm per pixel)`}.`]),
     `Mean = \u03a3d/n = ${measured(s.mean, 4)} nm. Standard deviation = \u221a(\u03a3(d \u2212 mean)^{2}/(n \u2212 1)) = ${measured(s.sd, 3)} nm, which is ${sig(cv, 2)}% of the mean.`,
     `The mean itself is known to \u00b1${sig(s.se, 2)} nm (standard deviation/\u221an), as far as chance goes.`,
+    ...(hand ? [`${hand.n} of the particles also have a line drawn across them by hand. Each outline was compared with its line, along the line. On average the outlines are ${percent(hand.larger)} ${hand.larger < 0 ? "smaller" : "larger"} (\u00b1${percent(hand.se)}), and beyond that a single one is ${percent(hand.scatter)} off (standard deviation).`] : []),
     ...(curve === "lognormal" ? [`The curve is the log-normal one with the geometric mean, ${measured(s.gm, 3)} nm, and the geometric standard deviation, ${measured(s.gsd, 3)}, of the sizes.`] : curve === "normal" ? ["The curve is the normal one with this mean and standard deviation. It isn\u2019t fitted to the columns."] : []),
     ...(of === "size" && !probe ? [`Weighted by volume, the mean is ${measured(s.byVolume, 3)} nm (\u03a3d^{4}/\u03a3d^{3}). X-ray diffraction sees something closer to this, as large particles scatter most.`] : []),
   ];
+  // what somebody left out on purpose needs no warning
+  // and specks of a few pixels are noise
+  const tiny = smallest ? 0 : used.reduce((n, p) => n + (p.found?.left ?? []).filter((q) => q.why === "small" && q.size >= 5).length, 0);
+  const missed = left("faint") + tiny;
+  const many = (n: number, share: number) => of !== "lines" && n >= Math.max(3, share * s.n);
   const cautions = [
+    ...(many(missed, 0.05) ? [`${missed} ${left("faint") ? (probe ? (holes ? "shallower" : "lower") : "fainter") : "smaller"}${left("faint") && tiny ? " or smaller" : ""} spots weren\u2019t counted. They can be grain or dirt, but if they are ${thing}s, the mean is too large. Move the sensitivity to the right${tiny ? " and type a smallest size" : ""} to count them.`] : []),
+    ...(!largest && of !== "lines" && left("large") ? [`${left("large")} large spot${left("large") === 1 ? " was" : "s were"} left out, more than 2.5 times as wide as most ${thing}s. If ${left("large") === 1 ? "it is a single one" : "they are single ones"} and not ${left("large") === 1 ? "a heap" : "heaps"}, the mean is too small. Click on ${left("large") === 1 ? "it" : "them"} to count ${left("large") === 1 ? "it" : "them"}.`] : []),
+    ...(many(left("clump"), 0.1) ? [`${left("clump")} that look like several ${thing}s in one were left out. If large ones touch each other more often than small ones, the mean is too small.`] : []),
     ...(of !== "lines" && s.n < 100 ? [`${s.n} ${thing}${s.n === 1 ? " is" : "s are"} few for a size distribution. A few hundred, from several places on the ${probe ? "sample" : "grid"}, are usual.`] : []),
     ...(up && across < 8 ? [`The ${thing}s are only about ${Math.round(across)} pixels across, so their ${holes ? "deepest" : "highest"} points may lie between pixels. A scan of a smaller area would tell more.`] : []),
     ...(up ? [holes ? "The tip may be too wide to reach the bottom of narrow holes. Then they are deeper than this." : "Where particles lie close together, the tip doesn\u2019t reach the ground between them, and they seem too low. Soft ones are pressed flat by the tip."] : []),
     ...(probe && !up && of !== "lines" ? ["The tip is felt along with the particles and makes them look wider than they are, often by 5 to 20 nm. It doesn\u2019t change how high they are, so for round particles take the height as the diameter."] : []),
     ...(!up && of !== "lines" && across < 16 ? [`The particles are only about ${Math.round(across)} pixels across, so each edge is uncertain by a good part of the size, which also makes the spread look wider. Pictures at a higher magnification would tell more.`] : []),
+    ...(!probe && of !== "lines" && searched.some((p) => runTogether(p.found!.edge)) ? ["The particles lie so close together that hardly any background shows between them, and their edges can\u2019t be placed exactly. Sizes can come out up to 10% too small."] : []),
     ...(!probe && of !== "lines" && doubt > 0.025 ? [`The edges are too blurred or noisy to place them exactly, which leaves every size uncertain by about \u00b1${Math.round(100 * doubt)}%, in the same direction.${shapes.includes(undefined) ? " If you know whether the particles are round or flat, choose it under Shape." : ""}`] : []),
-    ...(of !== "lines" && searched.some((p) => p.found!.grain > 0.15) ? ["The picture is noisy. Small particles may have been missed, which makes the mean too large."] : []),
-    ...(of !== "lines" && singly ? ["In a crowded or grainy picture, a single outline can easily be 20% off. The mean is more reliable than the spread, which comes out wider than it is."] : []),
+    ...(of !== "lines" && lost > 0.35 ? [`The picture is noisy. What is less than ${Math.round(20 * lost) * 5}% as ${probe ? (holes ? "deep" : "high") : "strong"} as most ${thing}s is lost in the grain${probe ? "" : ", and so are round particles that are smaller than the others by as much"}. If there are any, the mean is too large.`] : []),
+    ...(loose && !hand
+      ? [`In crowded or grainy pictures, a single outline is typically 10 to 15% too large or too small. The mean hardly suffers, but the spread comes out wider than it is. ${less > 0.4 * cv ? `The ${sig(cv, 2)}% found here may be nearer ${sig(less, 2)}%` : `The ${sig(cv, 2)}% found here is hardly more than such errors make by themselves, so the particles may be much more alike`}. For a better value, draw lines across 20 or more particles with the Distances tool, large and small ones as they come.`]
+      : []),
+    ...(hand && Math.abs(hand.larger) > Math.max(0.03, 2 * hand.se) ? [`The outlines are ${percent(hand.larger)} ${hand.larger < 0 ? "smaller" : "larger"} than the lines drawn by hand across the same particles, which is more than chance explains. Look at both before you trust the mean.`] : []),
+    ...(hand && hand.scatter > 0.5 * (cv / 100) ? [`Single outlines are ${percent(hand.scatter)} off from the lines drawn by hand, and this makes the spread of ${sig(cv, 2)}% wider than it is. The spread of the lines is closer to the truth, if they were drawn across large and small particles as they came.`] : []),
     ...(of !== "lines" && byHand < s.n ? ["Look at the outlines before you use these numbers. Click on a wrong one to remove it and on a missed particle to add it."] : []),
     ...(up ? [] : scaleDoubts(used)),
     probe ? probeScale(used[0]) : CALIBRATION,
@@ -198,7 +247,7 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
       text:
         of === "lines"
           ? `Distances on the ${probe ? "images" : "micrographs"} were measured along lines drawn by hand.`
-          : `${methods[0].toUpperCase()}${methods.slice(1)}, and ${up ? `the ${name} of each was taken as the distance of its ${holes ? "deepest" : "highest"} point from the ground around it` : `${what} was taken as ${{ size: "the diameter", long: "the length", short: "the width", lines: "", height: "" }[of]} of each`}. ${holes ? "Those" : "Particles"} cut off by the edge of a picture and clumps were left out${byHand ? `, and ${byHand} of ${s.n} outlines were added by hand` : ""}.`,
+          : `${methods[0].toUpperCase()}${methods.slice(1)}, and ${up ? `the ${name} of each was taken as the distance of its ${holes ? "deepest" : "highest"} point from the ground around it` : `${what} was taken as ${{ size: "the diameter", long: "the length", short: "the width", lines: "", height: "" }[of]} of each`}. ${holes ? "Those" : "Particles"} cut off at the edge${searched.length && !parted ? "" : " and clumps"} were left out${limits ? `, and so were those ${limits}` : ""}${byHand ? `, and ${byHand} of ${s.n} outlines were added by hand` : ""}.${hand ? ` Compared with lines drawn by hand across ${hand.n} of the particles, the outlines were on average ${percent(hand.larger)} ${hand.larger < 0 ? "smaller" : "larger"}, and single ones scattered by ${percent(hand.scatter)}, which is part of the standard deviation of the sizes.` : loose ? " The standard deviation of the sizes includes the errors of single outlines, which are typically 10 to 15% in such pictures." : ""}`,
       ...(probe && !holes && of !== "lines" && { cites: [CITE.pcc6] }),
     },
   ];
@@ -217,7 +266,7 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
     results: [
       { name: `Mean ${name}`, value: `${value} nm`, note: `standard deviation, n = ${s.n}` },
       { name: "Median", value: `${measured(s.median, 3)} nm`, note: `from ${measured(s.min, 3)} to ${measured(s.max, 3)} nm` },
-      { name: "Spread", value: `${sig(cv, 2)}%`, note: "standard deviation over mean" },
+      { name: "Spread", value: `${sig(cv, 2)}%`, note: `standard deviation over mean${loose || (hand && hand.scatter > 0.5 * (cv / 100)) ? ", with the errors of the outlines" : ""}` },
     ],
     steps,
     cautions,
@@ -395,6 +444,9 @@ export interface Reading {
   solution?: Solution;
 }
 
+const centreText = (p: Picture): string => ({ hand: "set by hand", glow: "taken from the glow around the beam", found: "found by turning the pattern by 180\u00b0 and laying it over itself" })[p.centreBy ?? "found"];
+const glowDoubt = (p: Picture): string[] => (p.centreBy === "glow" ? ["The spots or rings were too faint to find the middle of the pattern from them, so it was taken from the glow around the beam. A beam stop can move that by a few pixels, which blurs rings and hides faint ones. Look at the cross on the picture, and set the middle by hand if it is off."] : []);
+
 export function latticeReport(p: Picture, r: Reading): Report | null {
   if (!r.spots.length) return null;
   // planes make spots at twice and three times the distance too, which say nothing new
@@ -416,12 +468,14 @@ export function latticeReport(p: Picture, r: Reading): Report | null {
     steps: [
       transform
         ? `A square ${sig(side, 3)} nm wide was transformed (two-dimensional Fourier transform, faded out towards its edges). Regular fringes become a pair of spots on either side of the middle.`
-        : `The middle of the diffraction pattern was ${p.centreBy === "hand" ? "set by hand" : "found by turning the pattern by 180\u00b0 and laying it over itself"}.`,
+        : `The middle of the diffraction pattern was ${centreText(p)}.`,
       `A spot at a distance k from the middle stands for planes that are d = 1/k apart. The first is at ${sig(1 / first.d, 4)} nm^{\u22121}: d = 1/${sig(1 / first.d, 4)} = ${measured(first.d, 4)} nm.${own.length < r.spots.length ? " Spots at twice, three or four times the distance of another one belong to the same planes." : ""}`,
       ...(transform ? [`The pattern has steps of 1/${sig(side, 3)} nm, so a spacing is known to about half a step: \u00b1d^{2}/(2 \u00d7 ${sig(side, 3)} nm) = \u00b1${sig(off(first.d)!, 1)} nm. A larger square makes the steps finer.`] : []),
       ...(s ? [`${s.crystal.name}, seen along ${planeText(s.zone, "[]")}, has planes with these spacings and directions: ${s.hits} of ${s.planes.length} spots fit, with distances off by ${sig(s.offD, 2)}% and angles by ${sig(s.offAngle, 2)}\u00b0. (${s.crystal.source}.)`] : []),
     ],
     cautions: [
+      ...(s && s.hits < s.planes.length ? [`${s.planes.length - s.hits} of the ${s.planes.length} spots ${s.planes.length - s.hits === 1 ? "doesn\u2019t" : "don\u2019t"} fit ${s.crystal.name}. Another crystal may explain all of them, or two may lie on top of each other.`] : []),
+      ...(transform ? [] : glowDoubt(p)),
       ...(s && s.hits < 3 ? ["Two spots fit many crystals. A third one that isn\u2019t their sum or double says much more."] : []),
       ...(s ? ["Crystals with nearly the same spacings can\u2019t be told apart this way. Composition (EDX) or X-ray diffraction has to decide between them."] : []),
       ...(s && Math.abs(s.scale - 1) > 0.015 ? [`All spacings are ${sig(100 * Math.abs(s.scale - 1), 2)}% ${s.scale > 1 ? "longer" : "shorter"} than in this crystal. That can be the calibration of the microscope as well as another crystal.`] : []),
@@ -430,7 +484,7 @@ export function latticeReport(p: Picture, r: Reading): Report | null {
     ],
     sources: s?.crystal.source.includes("Open Database") ? [CITE.cod] : [],
     written: {
-      result: `${transform ? "The Fourier transform of the lattice image" : "The electron diffraction pattern"} shows spacings of ${list(said)}${s ? `, as expected for ${s.crystal.name} seen along ${planeText(s.zone, "[]")}` : ""}.`,
+      result: `${transform ? "The Fourier transform of the lattice image" : "The electron diffraction pattern"} shows spacings of ${list(said)}${!s ? "" : s.hits === s.planes.length ? `, as expected for ${s.crystal.name} seen along ${planeText(s.zone, "[]")}` : `. ${s.hits} of the ${s.planes.length} spots fit ${s.crystal.name} seen along ${planeText(s.zone, "[]")}`}.`,
       method: [
         { text: transform ? "Lattice spacings were taken from the positions of the spots in Fourier transforms of the micrographs." : "Lattice spacings were taken from the distances of the spots from the middle of the diffraction pattern." },
         ...(s ? [{ text: `They were compared with the structure of ${s.crystal.name} (${s.crystal.source}).`, cites: s.crystal.source.includes("Open Database") ? [CITE.cod] : [] }] : []),
@@ -462,18 +516,20 @@ export function ringReport(p: Picture, rings: RingFound[], crystal: Crystal | nu
   return {
     results: rings.slice(0, 4).map((r, i) => ({ name: `Ring ${i + 1}`, value: `${measured(r.d, 3)} nm`, note: r.plane ? planeText(r.plane) : "" })),
     steps: [
-      transform ? "The strength of the Fourier transform was averaged around its middle, at every distance from it." : `The brightness was averaged around the middle of the pattern, which was ${p.centreBy === "hand" ? "set by hand" : "found by turning the pattern by 180\u00b0 and laying it over itself"}, at every distance from it.`,
+      transform ? "The strength of the Fourier transform was averaged around its middle, at every distance from it." : `The brightness was averaged around the middle of the pattern, which was ${centreText(p)}, at every distance from it.`,
       `A ring at a distance k from the middle stands for planes that are d = 1/k apart. The first is at ${sig(1 / rings[0].d, 4)} nm^{\u22121}: d = ${measured(rings[0].d, 4)} nm.`,
       ...(crystal ? [`${crystal.name} accounts for ${fit.length} of ${rings.length} rings${fit.length ? `, which are ${sig(Math.abs(off), 2)}% ${off >= 0 ? "wider" : "narrower"} in d on average` : ""}. (${crystal.source}.)`] : []),
     ],
     cautions: [
+      ...(crystal && fit.length < rings.length ? [`${rings.length - fit.length} of the ${rings.length} rings ${rings.length - fit.length === 1 ? "doesn\u2019t" : "don\u2019t"} fit ${crystal.name}. Another crystal may explain all of them, or the sample may hold more than one.`] : []),
+      ...(transform ? [] : glowDoubt(p)),
       ...(crystal && fit.length < 3 ? ["One or two rings fit many crystals. Look for the ones that should be there and aren\u2019t."] : []),
       ...scaleDoubts([p]),
       ...(transform ? [] : ["The camera length written into the file is often off by a few percent. A pattern of gold taken on the same day settles it."]),
     ],
     sources: crystal?.source.includes("Open Database") ? [CITE.cod] : [],
     written: {
-      result: `The ${transform ? "Fourier transform" : "electron diffraction pattern"} shows rings at ${list(rings.slice(0, 6).map((r) => `${measured(r.d, 3)} nm${r.plane ? ` ${planeText(r.plane)}` : ""}`))}${crystal && fit.length > 1 ? `, as expected for ${crystal.name}` : ""}.`,
+      result: `The ${transform ? "Fourier transform" : "electron diffraction pattern"} shows rings at ${list(rings.slice(0, 6).map((r) => `${measured(r.d, 3)} nm${r.plane ? ` ${planeText(r.plane)}` : ""}`))}${!crystal || !fit.length || rings.length === 1 ? "" : fit.length === rings.length ? `, as expected for ${crystal.name}` : `. ${fit.length} of the ${rings.length} fit ${crystal.name}`}.`,
       method: [{ text: `Lattice spacings were taken from the rings in the mean of the ${transform ? "Fourier transform" : "diffraction pattern"} around its middle.` }, ...(crystal ? [{ text: `They were compared with the structure of ${crystal.name} (${crystal.source}).`, cites: crystal.source.includes("Open Database") ? [CITE.cod] : [] }] : [])],
     },
   };

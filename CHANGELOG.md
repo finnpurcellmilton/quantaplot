@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.33.0 (26 December 2026)
+
+Every tool and every reader was checked for data that are left out without a word, and for sentences that promise too much. There were many. **Some results from earlier versions need another look.** They are listed under "Corrected".
+
+**A page that keeps the figure in view**
+
+- **The tools stand beside the figure** instead of below it. On a laptop, the settings and the buttons to save are behind tabs in the same column, and tables fit into it.
+- **Each tool says what it is for** until you choose one.
+- **Move the mouse over a row** in a table of results, and a line on the figure shows where it is.
+- **Doubts about the other traces.** When you measure one trace and others are on the figure too, you see what is doubtful about those.
+- **The page answers while particles are looked for,** and "Stop" ends the search. In large pictures it used to freeze for many seconds.
+
+**New for micrographs**
+
+- **Small particles in large pictures.** Pictures at low magnification, with thousands of particles less than a hundredth as wide as the picture, gave next to none where they crowd. Now [most are found](docs/checks.md#electron-microscopy).
+- **Check the outlines yourself.** Draw lines across some of the particles with "Distances". The report compares each outline with its line.
+- **What was seen and not counted** has a dashed circle and a reason, and a click counts it.
+
+**Corrected: tables and files.** Look again at what you made from
+
+- **pasted cells with marks between the thousands,** such as 1,234. The numbers could be 1,000 times too small.
+- **percent cells in Excel.** 85% was read as 0.85.
+- **columns in μm, Å, keV, meV or seconds,** which could be taken for nm, eV or minutes. Concentrations in ppm could be taken for an NMR spectrum.
+- **workbooks where one X value comes twice.** The X column could be dropped.
+- **tables such as Time, Control, Sample A, Sample B,** which could be read as two pairs of X and Y.
+- **times written as h:mm:ss.** The column was left out, and the next one became X.
+- **Chromeleon runs saved as text,** which ended at the first reading with a mark between the thousands.
+- **tables with several DSC or TGA runs.** Only the first was read.
+- **JASCO text files against time or temperature.** Seconds were read as nanoseconds, and degrees as nanometres.
+- **the same scan recorded again and again, one below the other.** Now each becomes a trace.
+
+You are now told about a second table in a file, formulas without a result, cells that hold no number, and numbers, times and temperatures that can be read in two ways.
+
+**Corrected: measurements.** Look again at
+
+- **sizes of quantum dots** too large for their sizing curve. They could be worked out from the second band, and come out far too small. Now there is no size, and the reason. A spectrum in M⁻¹ cm⁻¹ no longer gives a concentration.
+- **sharp bands,** as in Raman spectra. They were smoothed too much before they were measured, and could be moved, merged or missed.
+- **emission and quantum yields with a saturated detector.** A flat top went unnoticed in most cases. So did an absorbance above 2 in kinetics, binding and pKa.
+- **sizes of particles.** Small, faint and large ones were left out without a word, which can move the mean either way. In crowded pictures you are now told by about how much the errors of the outlines widen the spread.
+- **spacings from pictures wider than 2048 pixels.** Only their top left corner was transformed. Now you choose the part.
+- **crystallite sizes given as "at least".** Some of these limits were far too high.
+- **crystals named for spots and rings.** The text could say "as expected" for one that doesn't fit.
+- **NMR lists.** Weak signals, signals that point down in DEPT and APT spectra, and large signals of your compound where water, TMS or a solvent usually is were left out without a word. Peaks of 2D spectra that can be ripples of a strong one were too. Now they are listed and marked.
+- **purities from HPLC.** Peaks under 1% weren't counted, which made the purity too high. You now see how many there are, and their share.
+- **XPS fits and compositions.** The range that was suggested could cut off a second state. In a series of surveys, an element seen in only one of them was dropped without a word.
+- **HOMO and LUMO.** They could come from the second oxidation or reduction if that was the larger one.
+- **DSC and TGA runs that end too early.** Melting near the end could be called exothermic, or be missed, and a loss that was still going on was given as complete.
+- **lifetimes with the background taken "before the pulse".** Where hardly anything was recorded there, it was fitted instead, and the text didn't say so.
+- **half-lives of reactions of zero order** where the signal rises. They meant nothing.
+- **DOSY signals** with an uncertain coefficient, which disappeared from the table.
+
 ## 0.32.3 (26 December 2026)
 
 - **Peaks near the ends of the carbon axis are no longer left out without telling you.** Version 0.32.2 removed peaks near the top and bottom of the carbon axis of HSQC and HMQC spectra if they could be noise, and some of them can be real. They are now in the list, marked "Noise?", and are reported if you tick them. **If you used 0.32.2, open such spectra again** and look for peaks near the ends of the axis.

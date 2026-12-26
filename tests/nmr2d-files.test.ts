@@ -10,7 +10,7 @@ import { altered, brukerPlane, CARBON, GROUPS, hsqc, jcampPlane, jcampSignals, j
 const planeFrom = (fid: PlaneFid, about: Partial<Plane> = {}, how: Partial<PlaneHow> = {}): Plane => ({ sort: "HSQC", nuclei: ["1H", "13C"], mhz: [MHZ, CARBON], edited: true, fid, ...about, how: { ...startPlane({}), ...how } });
 const peaksIn = (p: Plane) => {
   const { sheet } = developPlane(p);
-  return crossPeaks(sheet, p, usualLevels(sheet).least);
+  return crossPeaks(sheet, p, usualLevels(sheet).least).filter((q) => !q.ripple);
 };
 /** The three groups, wherever they were recorded: "7.31/128.4 + , ...", by falling shifts. */
 const listed = (p: Plane): string => peaksIn(p).sort((a, b) => b.y - a.y).map((q) => `${q.x.toFixed(2)}/${q.y.toFixed(0)}${q.height > 0 ? "+" : "-"}`).join(" ");

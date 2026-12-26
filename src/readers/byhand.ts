@@ -4,10 +4,10 @@ import { tidy, type Kind, type Place, type Spectrum, type XUnit } from "../core/
 import { isWork } from "../core/work";
 import { usualRadiation } from "../core/powder";
 import { withScans } from "../core/scan";
-import { baseName, falling, kindOf, spectrumOf, strictlyMonotonic } from "./columns";
+import { baseName, falling, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
 import { isCompound, openCompound } from "./compound";
 import { mended } from "./electrode";
-import { holesIn, holesNote, isNumeral, marksIn, numberFrom, type Mark } from "./numbers";
+import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isNumeral, marksIn, numberFrom, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { isQuantity } from "./sets";
 import { letters, titlesOf, type Grid } from "./table";
 import { cellSettings, cellsOf, decode, isXray, lostNote, looksLikeText, numbered, oneBelowTheOther, settingsIn, tablesParted, widest } from "./text";
@@ -199,10 +199,13 @@ export function sepOf(leaf: Leaf): string {
 function rolesFor(leaf: Leaf, sep: string, t: Table | undefined): Role[] {
   if (!t) return [];
   const titles = titlesAt(leaf, t.titles, sep, t.width);
-  const some = columnsOf(leaf, { from: t.from, to: Math.min(t.to, t.from + 200) }, sep, t.width).numbers;
+  const { numbers: some, times } = columnsOf(leaf, { from: t.from, to: Math.min(t.to, t.from + 200) }, sep, t.width);
   const full = some.map((c) => c.filter(Number.isFinite).length > 0.5 * c.length);
   const first = full.indexOf(true);
-  const x = full.findIndex((f, c) => f && strictlyMonotonic(some[c]) && !/^(index|no\.?|nr\.?|#|points?|row)$/i.test(titles[c]));
+  const steady = full.map((f, c) => f && strictlyMonotonic(some[c]) && !/^(index|no\.?|nr\.?|#|points?|row)$/i.test(titles[c]));
+  // positions with a title come before the times of a clock beside them
+  const best = steady.findIndex((s, c) => s && !(times[c] && steady.some((q, k) => q && k !== c && unitOf(titles[k]) !== null)));
+  const x = best < 0 ? steady.indexOf(true) : best;
   return full.map((f, c) => (c === (x < 0 ? first : x) && full.filter(Boolean).length > 1 ? "x" : f ? "y" : ""));
 }
 
@@ -246,12 +249,15 @@ function loneColumn(leaf: Leaf, sep: string): Table | undefined {
 }
 
 /** The columns of a table as numbers and as they are written, with the mark before their decimals. */
-export function columnsOf(leaf: Leaf, { from, to }: Span, sep: string, width: number, decimal?: Mark): { numbers: number[][]; cells: (number | string)[][]; marks: Mark[]; unsure?: string } {
+export function columnsOf(leaf: Leaf, { from, to }: Span, sep: string, width: number, decimal?: Mark): { numbers: number[][]; cells: (number | string)[][]; marks: Mark[]; unsure?: Unsure; times: (string | undefined)[] } {
   const rows = Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => cellsAt(leaf, from + i, sep));
   const cells = Array.from({ length: width }, (_, c) => rows.map((r) => r[c] ?? ""));
   const found = marksIn(cells.map((c) => c.map((v) => (typeof v === "string" ? v : ""))), sep);
   const marks = decimal ? cells.map(() => decimal) : found.decimal;
-  return { cells, marks, numbers: cells.map((c, k) => c.map((v) => (typeof v === "number" ? v : v === "" ? NaN : numberFrom(v, marks[k])))), ...(!decimal && found.unsure && { unsure: found.unsure }) };
+  // times of a clock are read as the time that has gone by
+  const passed = cells.map((c) => (c.some((v) => typeof v === "string" && isClock(v)) ? elapsedIn(c.map(String)) : null));
+  const numbers = cells.map((c, k) => passed[k]?.since ?? (c.some((v) => typeof v === "string" && v.includes("%")) ? withoutPercent(c.map(String)) : c).map((v) => (typeof v === "number" ? v : v === "" ? NaN : numberFrom(v, marks[k]))));
+  return { cells, marks, numbers, times: passed.map((p) => p ? elapsedTitle(p.unit) : undefined), ...(!decimal && found.unsure && { unsure: found.unsure }) };
 }
 
 /** The column with the positions for a reading: the nearest one on its left, or else the first. */
@@ -286,9 +292,9 @@ export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
   const out: Spectrum[] = [];
   const recorded = settingsIn(leaf.lines.filter((_, i) => !way.tables.some((t) => i >= t.from && i <= t.to)));
   for (const span of way.tables) {
-    const { numbers, cells } = columnsOf(leaf, span, way.sep, width, way.decimal);
+    const { numbers, cells, times } = columnsOf(leaf, span, way.sep, width, way.decimal);
     const height = Math.max(0, span.to - span.from + 1);
-    const heads = titlesAt(leaf, span.titles, way.sep, width);
+    const heads = titlesAt(leaf, span.titles, way.sep, width).map((h, c) => times[c] ?? h);
     // the line above the titles can name the samples
     const over = span.titles ? titlesAt(leaf, span.titles - 1, way.sep, width) : [];
     const sampled = over.filter((s) => s !== "" && !isNumeral(s)).length > 0 && cellsAt(leaf, span.titles! - 1, way.sep).length > 1;

@@ -1,5 +1,6 @@
 import { namedIn } from "../readers/named";
 import { cellOf, type Grid } from "../readers/table";
+import type { XUnit } from "../core/types";
 
 /** Make an element: `el("p", { className: "small" }, "text", child)`. */
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -30,6 +31,26 @@ export function nameBox(value: string, label: string, title = ""): HTMLTextAreaE
   return box;
 }
 
+/** The name as it looks on the figure, over the box, until the box is typed in: TiO\u2082 instead of TiO_{2}. */
+export function shownName(box: HTMLTextAreaElement): HTMLElement {
+  const nice = el("span", { className: "nice" });
+  nice.setAttribute("aria-hidden", "true");
+  const whole = el("div", { className: "named" }, box, nice);
+  const show = () => {
+    nice.hidden = !/[_^]\{[^{}]*\}/.test(box.value);
+    nice.replaceChildren(rich(box.value));
+  };
+  box.addEventListener("input", show);
+  show();
+  return whole;
+}
+
+/** A row of a table that the figure points at while the mouse or the keyboard is on it: where it lies, and how far up on a map. */
+export function pointing(row: HTMLTableRowElement, unit: XUnit, x: number, y?: number): HTMLTableRowElement {
+  Object.assign(row.dataset, { unit, x: String(x), ...(y !== undefined && { y: String(y) }) });
+  return row;
+}
+
 export function segment(text: string, on: boolean, click: () => void): HTMLButtonElement {
   const b = el("button", { type: "button", textContent: text, onclick: click });
   b.setAttribute("aria-pressed", String(on));
@@ -38,14 +59,21 @@ export function segment(text: string, on: boolean, click: () => void): HTMLButto
 
 /**
  * A row of such buttons. Those that are there already stay, because leaving a text box can redraw the page between the
- * press and the release of the mouse, and a click on a button that was replaced in between is lost.
+ * press and the release of the mouse, and a click on a button that was replaced in between is lost. The third part of a
+ * choice says what it is for, which the page can show beside it.
  */
-export function segments<T extends string>(row: HTMLElement, choices: (readonly [T, string])[], on: T | null, click: (v: T) => void): void {
+export function segments<T extends string>(row: HTMLElement, choices: (readonly [T, string, string?])[], on: T | null, click: (v: T) => void): void {
   const had = [...row.children] as HTMLButtonElement[];
   if (had.length !== choices.length || had.some((b, i) => b.textContent !== choices[i][1])) row.replaceChildren(...choices.map(([, text]) => segment(text, false, () => {})));
-  choices.forEach(([v], i) => {
+  row.classList.toggle("menu", on === null && choices.some((c) => c[2]));
+  choices.forEach(([v, text, use], i) => {
     const b = row.children[i] as HTMLButtonElement;
     b.onclick = () => click(v);
+    if (use) {
+      b.dataset.use = use;
+      b.setAttribute("aria-label", text);
+      b.setAttribute("aria-description", use);
+    }
     b.setAttribute("aria-pressed", String(v === on));
   });
 }

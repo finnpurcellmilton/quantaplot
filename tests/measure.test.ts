@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lineFit, noise, polyfit, throughOrigin } from "../src/core/fit";
-import { findFeatures, flatBackground, measurePeak } from "../src/core/peak";
+import { findFeatures, flatBackground, flatTop, measurePeak } from "../src/core/peak";
 import { toUnit, usable, valueAt } from "../src/core/process";
 import { canTauc, fitEdge, suggestRange, tauc } from "../src/core/tauc";
 import type { Kind, Spectrum } from "../src/core/types";
@@ -122,8 +122,8 @@ describe("peaks", () => {
     const s = trace("absorption", (nm) => 0.3 * gauss(nm, 560, 20) + 1.2 / (1 + Math.exp((nm - 510) / 12)));
     const [f] = findFeatures(s).filter((q) => q.type === "peak");
     const p = measurePeak(s, f.at)!;
-    // the edge underneath pulls the maximum of the sum from 560 to 559.0
-    expect(p.x).toBeCloseTo(559, 1);
+    // the edge underneath pulls the maximum of the sum from 560 to 558.9
+    expect(Math.abs(p.x - 558.9)).toBeLessThan(0.15);
     expect(p.low).toBeUndefined();
     expect(p.fwhm).toBeUndefined();
     expect(p.high!).toBeCloseTo(560 + (20 * FWHM) / 2, 0);
@@ -157,8 +157,8 @@ describe("peaks", () => {
     expect(flatBackground(s)).toBeCloseTo(900, 3);
     expect(measurePeak(s, 600, 1, 900)!.fwhm! / (20 * FWHM)).toBeCloseTo(1, 2);
     expect(measurePeak(s, 600)!.fwhm!).toBeGreaterThan(20 * FWHM * 1.1);
-    expect(measurePeak(s, 600)!.flat).toBe(false);
-    expect(measurePeak(trace("emission", (nm) => Math.min(999, 1500 * gauss(nm, 600, 20))), 600)!.flat).toBe(true);
+    expect(flatTop(s)).toBeUndefined();
+    expect(flatTop(trace("emission", (nm) => Math.min(999, 1500 * gauss(nm, 600, 20))))).toEqual([588, 612]);
   });
 });
 

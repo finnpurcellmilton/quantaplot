@@ -88,9 +88,15 @@ export function atomsTool(p: Parts): ToolPanel {
     const levels = levelsOf(t);
     const said = set.elements.findLast((e) => levels.some((q) => q.id === e.id));
     if (said) return said.text;
-    const found = levels.flatMap(suggested);
-    // what only one survey out of many shows is more likely a mistake
-    return [...new Set(found)].filter((e) => levels.length < 4 || found.filter((q) => q === e).length > 1).join(", ");
+    const once = seenOnce(t).map((q) => q.element);
+    return [...new Set(levels.flatMap(suggested))].filter((e) => !once.includes(e)).join(", ");
+  }
+  /** Elements that one survey out of many shows and the others don't, which is more likely a mistake. The first and the last can: carbon lies on top, and what is underneath comes last. */
+  function seenOnce(t: Trace): { element: string; at: Trace }[] {
+    const levels = levelsOf(t);
+    if (levels.length < 4) return [];
+    const each = levels.map(suggested);
+    return each.slice(1, -1).flatMap((some, i) => some.filter((e) => each.filter((q) => q.includes(e)).length === 1).map((element) => ({ element, at: levels[i + 1] })));
   }
   /** The lines of a survey to use, one for each element, or the ones that were named. */
   function named(t: Trace): { cores: Core[]; unknown: string[] } {
@@ -233,6 +239,8 @@ export function atomsTool(p: Parts): ToolPanel {
     const survey = fromSurvey(t) ? surveyOf(t) : undefined;
     const unknown = survey ? named(survey).unknown : [];
     if (unknown.length) answer.append(el("p", { className: "warn" }, `${unknown.join(", ")}: no element or line that this survey can show.`));
+    const once = survey && !set.elements.some((e) => levelsOf(survey).some((q) => q.id === e.id)) ? seenOnce(survey) : [];
+    if (once.length) answer.append(el("p", { className: "warn", id: "atoms-once" }, `${once.map((q) => `${q.element} (${plain(nameOfSample(q.at))})`).join(", ")}: found in one survey of this series and in no other, so left out. Add ${once.length === 1 ? "it" : "them"} to the elements above if you expect ${once.length === 1 ? "it" : "them"}.`));
     if (!all.length) return say(survey ? "Type the elements whose lines the survey shows." : "No region of this sample has the name of a line, such as \u201cC 1s\u201d. Rename the traces, or use a survey.");
     const on = chosen(all).line;
     const rows = all.map(({ line, used }) => {

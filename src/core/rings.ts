@@ -101,7 +101,7 @@ function distinct(all: Spot[], w: number, h: number, d: number): Spot[] {
     if (!free) continue;
     kept.push(p);
     cells[j * across + i].push(p);
-    if (kept.length === 6000) break;
+    if (kept.length === 60000) break;
   }
   return kept;
 }

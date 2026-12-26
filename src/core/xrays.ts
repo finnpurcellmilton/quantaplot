@@ -70,9 +70,15 @@ export interface XrayPeak {
 }
 
 /** The peaks of an EDX spectrum that stand out from the background by more than chance allows. */
-export function xrayPeaks(x: ArrayLike<number>, y: ArrayLike<number>): XrayPeak[] {
+export const xrayPeaks = (x: ArrayLike<number>, y: ArrayLike<number>): XrayPeak[] => sortedPeaks(x, y).clear;
+
+/** A peak has to add this much to the background under it. In long recordings, less can be a bend of the background as well. */
+export const SHALLOW = 0.1;
+
+/** The clear peaks, and those above chance that add so little to a high background that they may be a bend in it. */
+export function sortedPeaks(x: ArrayLike<number>, y: ArrayLike<number>): { clear: XrayPeak[]; shallow: XrayPeak[] } {
   const n = x.length;
-  if (n < 30) return [];
+  if (n < 30) return { clear: [], shallow: [] };
   const step = (x[n - 1] - x[0]) / (n - 1);
   // peaks are cut off step by step from the narrowest to the widest, on a scale that keeps small ones in view
   const soft = blur(y, n, 1, Math.max(0.6, (0.35 * peakWidth(2)) / step));
@@ -84,30 +90,33 @@ export function xrayPeaks(x: ArrayLike<number>, y: ArrayLike<number>): XrayPeak[
   }
   // smoothing leaves some noise, and the cutting follows its lower side
   const ground = blur(under.map((v) => v * v - 1), n, 1, Math.max(1, peakWidth(2) / step));
-  const out: XrayPeak[] = [];
+  const out: (XrayPeak & { shallow: boolean })[] = [];
   for (let i = 2; i < n - 2; i++) {
     // the peak at zero comes from the electronics
     if (x[i] < 0.15 || soft[i] < soft[i - 1] || soft[i] <= soft[i + 1]) continue;
     const w = Math.max(1, Math.round((0.6 * peakWidth(x[i])) / step));
-    let [net, all, sum, weight] = [0, 0, 0, 0];
+    let [net, all, below, sum, weight] = [0, 0, 0, 0, 0];
     for (let j = Math.max(0, i - w); j <= Math.min(n - 1, i + w); j++) {
       const over = y[j] - ground[j];
       net += over;
       all += y[j] + ground[j];
+      below += ground[j];
       if (over > 0 && Math.abs(j - i) <= Math.max(1, w / 1.5)) {
         sum += over * x[j];
         weight += over;
       }
     }
     const sure = net / Math.sqrt(Math.max(all, 1));
-    if (sure < 6 || net < 0.05 * all) continue;
+    if (sure < 6) continue;
     const at = weight ? sum / weight : x[i];
     const last = out.at(-1);
+    const peak = { at, net, sure, shallow: net < SHALLOW * below };
     if (last && at - last.at < 0.7 * peakWidth(at)) {
-      if (net > last.net) out[out.length - 1] = { at, net, sure };
-    } else out.push({ at, net, sure });
+      if (net > last.net) out[out.length - 1] = peak;
+    } else out.push(peak);
   }
-  return out;
+  const [clear, shallow] = [false, true].map((s) => out.filter((p) => p.shallow === s).map(({ at, net, sure }) => ({ at, net, sure })));
+  return { clear, shallow };
 }
 
 /** Radioactive elements are only shown when somebody asks for them. */

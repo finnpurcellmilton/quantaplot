@@ -144,7 +144,7 @@ export function createPlanes(host: PlanesHost) {
   /** One signal that is far taller than all others, often of a solvent, is cut off so that the others can be seen. */
   function lid(t: Trace, along: "x" | "y", line: Points, range: [number, number]): number | undefined {
     const sheet = sheetOf(t);
-    const peaks = once(sheet.z, `peaks ${t.plane!.how.moved}`, () => crossPeaks(sheet, t.plane!, usualOf(sheet).least, 300)).filter((q) => q[along] >= range[0] && q[along] <= range[1]);
+    const peaks = once(sheet.z, `peaks ${t.plane!.how.moved}`, () => crossPeaks(sheet, t.plane!, usualOf(sheet).least, 300)).filter((q) => !q.ripple && q[along] >= range[0] && q[along] <= range[1]);
     const heights = peaks.map((q) => Math.abs(q.height)).sort((a, b) => b - a);
     return heights.length < 4 || heights[0] < 3 * heights[2] ? undefined : Math.min(highestIn(line.x, line.y, range), 1.3 * heights[2]);
   }

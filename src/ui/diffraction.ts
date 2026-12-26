@@ -12,7 +12,7 @@ import type { XUnit } from "../core/types";
 import { convertX, toQ, toTwoTheta } from "../core/units";
 import { asAngles, xrdPeaks, type XrdPeak } from "../core/xrdpeaks";
 import { crystalNamed, crystals, ownCrystals } from "./book";
-import { choice, el, rich, table } from "./dom";
+import { choice, el, pointing, rich, table } from "./dom";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
 
 const plain = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
@@ -136,7 +136,7 @@ export function diffractionTools(p: Parts): DiffractionTools {
         answer.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
       };
       const cells = [q.at.toFixed(2), sig(q.d, 4), q.width.toFixed(q.width < 1 ? 3 : 2), sig(100 * q.share, 2), sizeText(q, radiation, o)];
-      return el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box([q], `Name ${where} on the figure`, q.at.toFixed(2))));
+      return pointing(el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box([q], `Name ${where} on the figure`, q.at.toFixed(2)))), "2theta", q.at);
     });
     answer.append(table(["", "2\u03b8, \u00b0", "d, \u00c5", "FWHM, \u00b0", "Area, %", "Size, nm", el("label", { className: "check" }, box(peaks, "Name every peak on the figure", "all"), " On the figure")], rows, "xrd-peaks"));
     const report = () => {

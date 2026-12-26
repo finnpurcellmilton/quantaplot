@@ -214,7 +214,14 @@ export function zipped(files: Record<string, string>): Uint8Array {
 const link = (id: string, type: string, target: string) => `<Relationship Id="${id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`;
 const links = (...l: string[]) => `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${l.join("")}</Relationships>`;
 const xml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-export type Cell = number | string | null;
+/** A number that a workbook shows in another way, as a share in % or as a time or a date. */
+export interface Styled {
+  v: number;
+  as: "percent" | "clock" | "date";
+}
+export type Cell = number | string | null | Styled;
+/** The places of these formats among the styles of a workbook. The first two are plain. */
+const STYLES = ["", "", "percent", "clock", "date"];
 const letter = (c: number) => String.fromCharCode(65 + c);
 
 /** A workbook with one sheet, given by rows, and perhaps a chart. */
@@ -223,6 +230,7 @@ export function xlsx(rows: Cell[][], chart?: string, more: Record<string, Cell[]
   const cell = (v: Cell, r: number, c: number) => {
     if (v === null) return "";
     if (typeof v === "number") return `<c r="${letter(c)}${r + 1}" s="1"><v>${v}</v></c>`;
+    if (typeof v === "object") return `<c r="${letter(c)}${r + 1}" s="${STYLES.indexOf(v.as)}"><v>${v.v}</v></c>`;
     if (c % 2) return `<c r="${letter(c)}${r + 1}" t="inlineStr"><is><t>${xml(v)}</t></is></c>`;
     shared.push(v);
     return `<c r="${letter(c)}${r + 1}" t="s"><v>${shared.length - 1}</v></c>`;
@@ -234,7 +242,7 @@ export function xlsx(rows: Cell[][], chart?: string, more: Record<string, Cell[]
     "[Content_Types].xml": "<Types/>",
     "_rels/.rels": links(link("rId1", "officeDocument", "xl/workbook.xml")),
     "xl/workbook.xml": `<workbook xmlns:r="r"><sheets><sheet name="${xml(first)}" sheetId="1" r:id="rId1"/>${others.map((o) => `<sheet name="${xml(o.name)}" sheetId="${o.n}" r:id="rId${o.n + 1}"/>`).join("")}</sheets></workbook>`,
-    "xl/_rels/workbook.xml.rels": links(link("rId1", "worksheet", "worksheets/sheet1.xml"), link("rId2", "sharedStrings", "/xl/sharedStrings.xml"), ...others.map((o) => link(`rId${o.n + 1}`, "worksheet", `worksheets/sheet${o.n}.xml`))),
+    "xl/_rels/workbook.xml.rels": links(link("rId1", "worksheet", "worksheets/sheet1.xml"), link("rId2", "sharedStrings", "/xl/sharedStrings.xml"), link("rId99", "styles", "styles.xml"), ...others.map((o) => link(`rId${o.n + 1}`, "worksheet", `worksheets/sheet${o.n}.xml`))),
     "xl/worksheets/sheet1.xml": main,
     ...Object.fromEntries(others.map((o) => [`xl/worksheets/sheet${o.n}.xml`, o.xml])),
     "xl/sharedStrings.xml": `<sst>${shared.map((s) => `<si><r><t>${xml(s.slice(0, 2))}</t></r><r><t xml:space="preserve">${xml(s.slice(2))}</t></r></si>`).join("")}</sst>`,
@@ -244,6 +252,7 @@ export function xlsx(rows: Cell[][], chart?: string, more: Record<string, Cell[]
       "xl/drawings/_rels/drawing1.xml.rels": links(link("rId1", "chart", "../charts/chart1.xml")),
       "xl/charts/chart1.xml": chart,
     }),
+    "xl/styles.xml": `<styleSheet><numFmts count="1"><numFmt numFmtId="164" formatCode="[h]:mm:ss;@"/></numFmts><cellStyleXfs count="1"><xf numFmtId="9"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0"/><xf numFmtId="0"/><xf numFmtId="10" applyNumberFormat="1"/><xf numFmtId="164"/><xf numFmtId="14"/></cellXfs></styleSheet>`,
   });
 }
 
@@ -300,6 +309,8 @@ export function xls(rows: Cell[][]): Uint8Array {
   const globals = (place: number) => [
     rec(0x809, u16(0x600), u16(5), new Uint8Array(12)),
     rec(0x85, u32(place), [0, 0], [5, 0], letters("Sheet")),
+    rec(0x41e, u16(164), u16(5), [0], letters("h:mm;")),
+    ...[0, 0, 10, 164, 14].map((id) => rec(0xe0, u16(0), u16(id), new Uint8Array(16))),
     rec(0xfc, u32(strings.length), u32(strings.length), flat.slice(0, cut)),
     rec(0x3c, [0], flat.slice(cut)),
     rec(0x0a),
@@ -308,8 +319,9 @@ export function xls(rows: Cell[][]): Uint8Array {
   let s = 0;
   const cells = rows.flatMap((row, r) =>
     row.flatMap((v, c) => {
-      const at = [...u16(r), ...u16(c), ...u16(0)];
+      const at = [...u16(r), ...u16(c), ...u16(v !== null && typeof v === "object" ? STYLES.indexOf(v.as) : 0)];
       if (v === null) return [];
+      if (typeof v === "object") return [rec(0x203, at, f64(v.v))];
       if (typeof v === "string") return [rec(0xfd, at, u32(s++))];
       if (Number.isInteger(v)) return [rec(0x27e, at, u32((v << 2) | 2))];
       return [r % 2 ? rec(0x203, at, f64(v)) : rec(0x06, at, f64(v), new Uint8Array(8))]; // half of them are results of formulas

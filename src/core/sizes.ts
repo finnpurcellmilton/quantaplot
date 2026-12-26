@@ -51,6 +51,10 @@ export function columnWidth(s: Summary): number {
   return [1, 2, 2.5, 5, 10].reduce((best, m) => (Math.abs(Math.log((m * e) / want)) < Math.abs(Math.log((best * e) / want)) ? m : best), 1) * e;
 }
 
+/** More columns than this can't be told apart. */
+const MOST_COLUMNS = 400;
+
+/** How many sizes lie in each column. Columns so narrow that there would be too many of them get wider, so that no size is left out. */
 export function histogram(sizes: number[], width: number): Histogram {
   const v = sizes.filter((d) => d > 0);
   if (!v.length || !(width > 0)) return { width, bins: [] };
@@ -58,8 +62,9 @@ export function histogram(sizes: number[], width: number): Histogram {
   const at = (d: number) => Math.floor(d / width + 1e-9);
   const first = at(v.reduce((a, b) => Math.min(a, b)));
   const last = at(v.reduce((a, b) => Math.max(a, b)));
-  const bins = Array.from({ length: Math.min(last - first + 1, 400) }, (_, i) => ({ from: (first + i) * width, count: 0 }));
-  for (const d of v) if (bins[at(d) - first]) bins[at(d) - first].count++;
+  if (last - first >= MOST_COLUMNS) return histogram(sizes, width * Math.ceil((last - first + 2) / MOST_COLUMNS));
+  const bins = Array.from({ length: last - first + 1 }, (_, i) => ({ from: (first + i) * width, count: 0 }));
+  for (const d of v) bins[at(d) - first].count++;
   return { width, bins };
 }
 

@@ -1,0 +1,155 @@
+import { describe, expect, it } from "vitest";
+import { develop, startWith, steady, type Nmr } from "../src/core/nmr";
+import { findPeaks, misplaced, perProton } from "../src/core/nmrpeaks";
+import { doubtsAbout, linesOf, paperText, rowsOf, signalReport, suggested, type NmrTrace } from "../src/core/nmrsignals";
+import { recorded, type Group, type Recording } from "./make-nmr";
+
+/* What the list of NMR signals leaves out, or can't know, it has to say. */
+
+function spectrum(groups: Group[], o: Recording & { nucleus?: string; solvent?: string; both?: true; late?: number } = {}): NmrTrace {
+  const { mhz = 400, width = 6000, centre = 5, nucleus = "1H", solvent = "CDCl3", late = 0 } = o;
+  const { re, im } = recorded(groups, { points: 16384, noise: 0.01, phase: 30, ...o, mhz, width, centre });
+  const fid = { re: steady(Float64Array.from(re.slice(late))), im: steady(Float64Array.from(im.slice(late))), width, centre, delay: 0 };
+  const nmr: Nmr = { nucleus, mhz, solvent, fid, ...(o.both && { both: true }), how: startWith({ nucleus, fid }) };
+  return { name: "made up", ...develop(nmr), nmr };
+}
+const CARBON = { nucleus: "13C", mhz: 100.6, width: 24000, centre: 100, points: 32768 };
+const listed = (t: NmrTrace) => rowsOf(t, suggested(t));
+const counted = (t: NmrTrace) => listed(t).filter((r) => !r.item.skip).map((r) => r.at.toFixed(t.nmr.nucleus === "1H" ? 2 : 1)).sort((a, b) => Number(b) - Number(a));
+const asides = (t: NmrTrace) => listed(t).filter((r) => r.item.skip).map((r) => r.at.toFixed(t.nmr.nucleus === "1H" ? 2 : 1)).sort((a, b) => Number(b) - Number(a));
+const said = (t: NmrTrace) => doubtsAbout(t, listed(t)).join(" ");
+const chloroform: Group = { ppm: 7.26, n: 0.3 };
+const three = (at: number, J: number, n: number): Group[] => [-1, 0, 1].map((k) => ({ ppm: at + (k * J) / 100.6, n, width: 2 }));
+
+describe("signals where the solvent, water or TMS is", () => {
+  it("counts a tert-butyl group close to water, and says so", () => {
+    const t = spectrum([chloroform, { ppm: 1.47, n: 9, width: 1.2 }, { ppm: 3.12, n: 2, by: [[3, 6.8]] }, { ppm: 3.62, n: 3 }]);
+    expect(counted(t)).toEqual(["3.62", "3.12", "1.47"]);
+    expect(said(t)).toMatch(/1\.47 ppm is close to where water is \(1\.56 ppm\), but a little off, and as large as 9\.\d H\. It is counted/);
+  });
+
+  it("counts the methyl groups of a silyl ether close to TMS", () => {
+    const t = spectrum([chloroform, { ppm: 0.02, n: 6 }, { ppm: 0.88, n: 9 }, { ppm: 3.6, n: 2, by: [[2, 6.5]] }]);
+    expect(counted(t)).toEqual(["3.60", "0.88", "0.02"]);
+    expect(said(t)).toContain("Untick it if it is TMS");
+  });
+
+  it("says how large a signal is that it takes for water", () => {
+    const t = spectrum([{ ppm: 2.5, n: 0.4, by: [[4, 1.8]] }, { ppm: 3.33, n: 3 }, { ppm: 7.8, n: 2, by: [[1, 8.8]] }, { ppm: 6.95, n: 2, by: [[1, 8.8]] }, { ppm: 4.42, n: 2 }], { solvent: "DMSO-d6" });
+    expect(counted(t)).not.toContain("3.33");
+    expect(said(t)).toMatch(/Not counted, because it lies where the solvent, water or the reference is: 3\.33 ppm \(water, as large as \d\.\d H\)/);
+  });
+
+  it("doesn't mention the traces of water and chloroform that every spectrum has", () => {
+    const t = spectrum([chloroform, { ppm: 1.56, n: 0.2 }, { ppm: 0, n: 0.3 }, { ppm: 2.1, n: 3 }, { ppm: 3.7, n: 3 }, { ppm: 4.2, n: 2 }]);
+    expect(counted(t)).toEqual(["4.20", "3.70", "2.10"]);
+    expect(said(t)).toBe("");
+  });
+
+  it("counts a doublet in the very place of water", () => {
+    const methyl = spectrum([chloroform, { ppm: 1.56, n: 3, by: [[1, 6.8]] }, { ppm: 3.72, n: 1, by: [[3, 6.8]] }, { ppm: 6.9, n: 2 }]);
+    expect(counted(methyl)).toEqual(["6.90", "3.72", "1.56"]);
+    // water itself is one line
+    expect(asides(spectrum([chloroform, { ppm: 1.56, n: 1.2 }, { ppm: 3.72, n: 2 }, { ppm: 6.9, n: 2 }]))).toEqual(["7.26", "1.56"]);
+  });
+
+  it("tells a doublet from the single line of chloroform beside it", () => {
+    const t = spectrum([{ ppm: 7.285, n: 0.3 }, { ppm: 7.244, n: 2, by: [[1, 8]] }, { ppm: 7.1, n: 2, by: [[1, 8]] }, { ppm: 1.52, n: 3, by: [[1, 7.2]] }, { ppm: 3.72, n: 1, by: [[3, 7.2]] }]);
+    expect(counted(t)).toEqual(["7.24", "7.10", "3.72", "1.52"]);
+    expect(misplaced(linesOf(t), "1H", 400, "CDCl3")!.at).toBeCloseTo(7.285, 2);
+  });
+});
+
+describe("weak signals", () => {
+  const ester: Group[] = [...three(77.16, 32.1, 1.5), { ppm: 29.71, n: 8, width: 2 }, { ppm: 31.9, n: 1, width: 2 }, { ppm: 14.1, n: 1, width: 2 }, { ppm: 66.1, n: 1, width: 2 }, { ppm: 130.6, n: 2, width: 2 }, { ppm: 123.5, n: 2, width: 2 }, { ppm: 135.9, n: 0.2, width: 2 }, { ppm: 150.5, n: 0.15, width: 2 }, { ppm: 164.7, n: 0.2, width: 2 }];
+
+  it("lists carbons without hydrogen beside tall lines, and leaves them to the user", () => {
+    const t = spectrum(ester, { ...CARBON, noise: 0.005 });
+    expect(counted(t)).toEqual(["130.6", "123.5", "66.1", "31.9", "29.7", "14.1"]);
+    expect(asides(t)).toEqual(["164.7", "150.5", "135.9", "77.2"]);
+    expect(said(t)).toMatch(/3 weaker lines are in the list but not counted: 164\.7, 150\.5 and 135\.9 ppm\. Carbons without hydrogen are often this weak/);
+  });
+
+  it("counts a broad proton that is low but as large as the others", () => {
+    const t = spectrum([chloroform, { ppm: 1.3, n: 9, width: 0.8 }, { ppm: 0.98, n: 9, width: 0.8 }, { ppm: 5.42, n: 1, width: 18 }, { ppm: 3.27, n: 2, by: [[1, 6.3]] }, { ppm: 7.7, n: 2, by: [[1, 8.5]] }]);
+    expect(counted(t)).toEqual(["7.70", "5.42", "3.27", "1.30", "0.98"]);
+    expect(listed(t).filter((r) => !r.item.skip).map((r) => r.n.toFixed(0))).toEqual(["9", "9", "2", "1", "2"]);
+  });
+
+  it("doesn't take the lines of carbon-13 on both sides of a tall one for signals", () => {
+    const t = spectrum([chloroform, { ppm: 3.7, n: 9 }, { ppm: 3.7 + 72 / 400, n: 0.05 }, { ppm: 3.7 - 72 / 400, n: 0.05 }, { ppm: 6.2, n: 3 }], { noise: 0.002 });
+    expect(listed(t).map((r) => r.at.toFixed(2)).sort()).toEqual(["3.70", "6.20", "7.26"]);
+  });
+});
+
+describe("how much is one proton", () => {
+  it("is what makes most sense, also where there are few signals", () => {
+    const of = (areas: number[]) => areas.map((a) => (a / perProton(areas)).toFixed(1));
+    for (const areas of [[9, 2], [9, 1], [6, 6, 1], [12, 1], [9, 2, 2], [3, 9, 1]]) expect(of(areas.map((a) => 37 * a))).toEqual(areas.map((a) => a.toFixed(1)));
+  });
+});
+
+describe("carbon spectra", () => {
+  it("lists lines that point down in a DEPT-135, also where the file doesn't say that it is one", () => {
+    const groups = [{ ppm: 128.3, n: 2 }, { ppm: 127.9, n: 2 }, { ppm: 125.6, n: 1 }, { ppm: 60.3, n: -1 }, { ppm: 28.9, n: -1 }, { ppm: 14.3, n: 1 }].map((g) => ({ ...g, width: 2 }));
+    for (const both of [true, undefined] as const) {
+      const t = spectrum(groups, { ...CARBON, both });
+      expect(paperText(t, listed(t))).toContain("128.3, 127.9, 125.6, 60.3 (negative), 28.9 (negative), 14.3");
+    }
+  });
+
+  it("finds a carbon between the lines of the solvent", () => {
+    const t = spectrum([...three(77.16, 32.1, 3), { ppm: 77.75, n: 1, width: 2 }, { ppm: 75.6, n: 1, width: 2 }, { ppm: 55.5, n: 1, width: 2 }], CARBON);
+    expect(counted(t)).toEqual(["77.8", "75.6", "55.5"]);
+    // also right between two of them, where each keeps a place of its own
+    const amid = spectrum([...three(77.16, 32.1, 3), { ppm: 77.32, n: 1, width: 2 }, { ppm: 55.5, n: 1, width: 2 }], CARBON);
+    expect(counted(amid)).toEqual(["77.3", "55.5"]);
+    const [one, solvent] = [listed(amid).find((r) => Math.abs(r.at - 77.32) < 0.02)!, listed(amid).find((r) => r.item.skip)!];
+    expect([one.from > 77.2, one.to < 77.44, solvent.from < 76.8, solvent.to > 77.52, solvent.at.toFixed(1)]).toEqual([true, true, true, true, "77.2"]);
+  });
+
+  it("knows the noise of a spectrum whose lines point both ways", () => {
+    const t = spectrum([{ ppm: 128.3, n: 2, width: 2 }, { ppm: 60.3, n: -1, width: 2 }], { ...CARBON, both: true });
+    const [up, both] = [false, true].map((b) => findPeaks(t, 100.6, 0.01, undefined, b));
+    expect(both.noise).toBe(up.noise);
+  });
+
+  it("goes by the middle line of a split solvent", () => {
+    const lines = [1, 3, 6, 7, 6, 3, 1].map((n, i) => ({ ppm: 38.2 + ((i - 3) * 21) / 100.6, n: n / 2, width: 2 }));
+    const t = spectrum([...lines, { ppm: 128, n: 2, width: 2 }, { ppm: 60, n: 1, width: 2 }], { ...CARBON, solvent: "DMSO-d6" });
+    expect(misplaced(linesOf(t), "13C", 100.6, "DMSO-d6")!.at).toBeCloseTo(38.2, 1);
+  });
+
+  it("finds the phase of a recording that began some points late", () => {
+    const groups = [14.1, 22.7, 31.9, 55.2, 60.4, 72.8, 101.3, 114.2, 121.6, 128.4, 131.9, 143.8, 155.6, 170.2].map((ppm) => ({ ppm, n: 1, width: 2 }));
+    const t = spectrum(groups, { ...CARBON, noise: 0.002, late: 3 });
+    expect(counted(t)).toEqual([...groups].reverse().map((g) => g.ppm.toFixed(1)));
+    expect(paperText(t, listed(t))).not.toContain("negative");
+  });
+});
+
+describe("what isn't in the list", () => {
+  it("names lines that point down in a proton spectrum", () => {
+    const t = spectrum([chloroform, { ppm: 1.2, n: 3 }, { ppm: 3.7, n: 3 }, { ppm: 4.6, n: -2 }], { both: undefined });
+    t.nmr.both = undefined;
+    expect(said(t)).toMatch(/A line points down, at 4\.60 ppm, and isn\u2019t in the list/);
+  });
+
+  it("names lines at the very end of the spectrum", () => {
+    const t = spectrum([chloroform, { ppm: 1.2, n: 3 }, { ppm: 3.7, n: 3 }, { ppm: 12.4, n: 1, width: 3 }]);
+    expect(said(t)).toMatch(/line at the very end of the spectrum, at 12\.40 ppm/);
+  });
+
+  it("says that a doublet without a partner can be two singlets", () => {
+    const lone = spectrum([chloroform, { ppm: 3.88, n: 3 }, { ppm: 3.86, n: 3 }, { ppm: 6.8, n: 3 }]);
+    expect(said(lone)).toMatch(/doublet at 3\.87 ppm has a coupling constant that no other signal shows\. It can also be two singlets/);
+    const pair = spectrum([chloroform, { ppm: 7.8, n: 2, by: [[1, 8.8]] }, { ppm: 6.9, n: 2, by: [[1, 8.8]] }, { ppm: 3.8, n: 3 }]);
+    expect(said(pair)).toBe("");
+  });
+
+  it("puts all this first among the cautions of a signal", () => {
+    const t = spectrum([chloroform, { ppm: 1.47, n: 9 }, { ppm: 3.62, n: 3 }]);
+    const rows = listed(t);
+    expect(signalReport(t, rows, rows[1]).cautions[0]).toBe(doubtsAbout(t, rows)[0]);
+  });
+});

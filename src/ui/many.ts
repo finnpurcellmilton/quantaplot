@@ -1,5 +1,5 @@
 import { isCounted, isPhoto, regionName } from "../core/photo";
-import { cellText, columnsOf, csvOf, farOff, headOf, meanAndSpread, oddOnes, plainTable, shareDoubts, spreadText, type Column, type Outcome, type Shared } from "../core/many";
+import { cellText, columnsOf, csvOf, farOff, headOf, meanAndSpread, notOfAll, oddOnes, plainTable, shareDoubts, spreadText, type Column, type Outcome, type Shared } from "../core/many";
 import { KIND_NAME, list as words } from "../core/labels";
 import { inShort } from "../core/prepare";
 import { curveName, firstWays } from "../core/sweeps";
@@ -186,11 +186,53 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     }, 0);
   }
 
+  let turn: number | undefined;
+  /**
+   * A tool can list every trace on the figure in one table, but it explains only the one that was chosen. This says what
+   * there is to doubt about the others. `said` is what the tool says about the chosen one.
+   */
+  function mates(tool: string, raw: object, full: Record<string, unknown>, t: Trace, said: string[]): HTMLElement {
+    const root = el("div", { id: "others-doubts" });
+    const k = tableOf(t);
+    const step: Step = { id: 0, ...stepFrom(tool, raw, full, t) };
+    const mine = waysIn(host.traces(), t);
+    const others = rowsOf(k).filter((q) => q.id !== t.id && !mine.includes(q) && waysIn(host.traces(), q).some((w) => w.visible));
+    const jobs = others.map((q) => jobFor(k, step, q));
+    const left = jobs.filter((j) => !known.has(j.key));
+    const tell = () => {
+      const own = notOfAll([said, ...jobs.map((j) => known.get(j.key)!.doubts)]).slice(1);
+      const notes = others.flatMap((q, i) => {
+        const failed = known.get(jobs[i].key)!.failed;
+        const text = [...(failed === undefined ? [] : [`This one couldn\u2019t be measured. ${sentence(failed)}`]), ...own[i]];
+        return text.length ? [el("p", { className: "warn" }, el("b", {}, rich(nameOf(q))), ": ", rich(text.join(" ")))] : [];
+      });
+      root.replaceChildren(...notes.slice(0, 6), ...(notes.length > 6 ? [el("p", { className: "small" }, `${notes.length - 6} more need a look. \u201cDo the same for many files\u201d shows them all.`)] : []));
+    };
+    clearTimeout(turn);
+    if (!left.length) tell();
+    else {
+      root.append(el("p", { className: "small" }, "Checking the others\u2026"));
+      const go = () => {
+        if (!root.isConnected) return;
+        const until = performance.now() + TURN;
+        while (left.length && performance.now() < until) {
+          const j = left.shift()!;
+          if (!known.has(j.key)) known.set(j.key, j.run());
+        }
+        if (left.length) turn = window.setTimeout(go, 0);
+        else tell();
+      };
+      turn = window.setTimeout(go, 0);
+    }
+    return root;
+  }
+
   /* ---------- adding to a table ---------- */
 
+  const tableOf = (t: Trace): Table => ({ kind: t.kind, axis: family(t.xUnit), down: !!t.down, ...(t.channel !== undefined && { channel: t.channel }), ...(isPhoto(t) && { region: regionName(t) }), yUnit: t.yUnit, scanned: t.scan !== undefined, steps: [], out: [], own: [], mean: false, told: false });
   function addStep(tool: string, raw: object, full: Record<string, unknown>, t: Trace): void {
     let k = tableFor(t);
-    if (!k) tables.push((k = { kind: t.kind, axis: family(t.xUnit), down: !!t.down, ...(t.channel !== undefined && { channel: t.channel }), ...(isPhoto(t) && { region: regionName(t) }), yUnit: t.yUnit, scanned: t.scan !== undefined, steps: [], out: [], own: [], mean: false, told: false }));
+    if (!k) tables.push((k = tableOf(t)));
     k.steps.push({ id: nextStep++, ...stepFrom(tool, raw, full, t) });
   }
   function stepFrom(tool: string, raw: object, full: Record<string, unknown>, t: Trace): Omit<Step, "id"> {
@@ -512,6 +554,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
   return {
     render,
     offer,
+    mates,
     written,
     save: () => structuredClone(tables),
     /** Saved tables, without what doesn't look like one. `can` says which tools there are. */

@@ -11,6 +11,8 @@ export interface NmrPeak {
   height: number;
   /** At half its height, in Hz. */
   width: number;
+  /** It points down, as those of CH_{2} groups do in a DEPT-135. */
+  down?: true;
 }
 
 /** Of a peak that isn't from the sample. */
@@ -19,6 +21,8 @@ export type Known = { of: "solvent" | "water" | "reference"; name: string };
 export interface Found {
   peaks: NmrPeak[];
   noise: number;
+  /** Clear lines at the very ends, where the filter of the spectrometer bends the baseline. They aren't among the others. */
+  ends: NmrPeak[];
 }
 
 /** Water makes a narrow line where it hardly dissolves, and can make a very wide one where it swaps its protons. */
@@ -32,6 +36,10 @@ export type Expected = Known & {
   shape: string;
   /** How wide its lines are at most, in Hz. Something wider at the same place is from the sample, such as a ligand on a dot. */
   wide: number;
+  /** Between the lines of a carbon next to deuterium, in Hz. */
+  J?: number;
+  /** Where it really is most of the time, in ppm around `at`. Further out it is only a guess. */
+  sure: number;
 };
 
 /** Is this peak at most as wide as the solvent's could be? If all lines of a spectrum are wide, so are those of the solvent. */
@@ -44,9 +52,9 @@ export function expected(nucleus: string, solvent: string | undefined): Expected
   const H = nucleus === "1H";
   const out: Expected[] = [];
   if (!H && nucleus !== "13C") return out;
-  for (const p of (H ? s?.H : s?.C) ?? []) out.push({ of: "solvent", name: H ? s!.residual : s!.text, at: p.at, near: H ? 0.05 : 0.8, shape: p.shape, wide: !H ? 40 : p.at === s!.water ? 40 : 20 });
-  if (H && s && s.water !== s.H[0].at) out.push({ of: "water", name: "water", at: s.water, near: 0.1, shape: "s", wide: DRY.includes(solvent!) ? 15 : 80 });
-  out.push({ of: "reference", name: "TMS", at: 0, near: H ? 0.03 : 0.3, shape: "s", wide: 10 });
+  for (const p of (H ? s?.H : s?.C) ?? []) out.push({ of: "solvent", name: H ? s!.residual : s!.text, at: p.at, near: H ? 0.05 : 0.8, shape: p.shape, wide: !H ? 40 : p.at === s!.water ? 40 : 20, sure: H ? 0.02 : 0.15, ...(p.J && { J: p.J }) });
+  if (H && s && s.water !== s.H[0].at) out.push({ of: "water", name: "water", at: s.water, near: 0.1, shape: "s", wide: DRY.includes(solvent!) ? 15 : 80, sure: DRY.includes(solvent!) ? 0.05 : 0.08 });
+  out.push({ of: "reference", name: "TMS", at: 0, near: H ? 0.03 : 0.3, shape: "s", wide: 10, sure: H ? 0.012 : 0.15 });
   return out;
 }
 
@@ -57,18 +65,43 @@ export function knownAt(at: number, nucleus: string, solvent: string | undefined
 }
 
 /**
- * All lines that stand clear of the noise and are at least the share `least` as tall as the tallest of the sample.
- * Ripples beside a very tall line come from the end of the recording and are left out.
+ * The nearest point on one side of `i` whose reading is at most `level`, or the end. Where the baseline of a clean
+ * spectrum lies a little above zero, that can be far away, so whole blocks of readings above the level are passed over.
  */
-export function findPeaks(p: Points, mhz: number, least = 0.01, apart: (q: NmrPeak, narrow: number) => boolean = () => false): Found {
-  const { x, y } = p;
+function falling(y: ArrayLike<number>): (i: number, way: 1 | -1, level: number) => number {
+  const n = y.length;
+  const lows = new Float64Array(Math.ceil(n / 64)).fill(Infinity);
+  for (let i = 0; i < n; i++) if (y[i] < lows[i >> 6]) lows[i >> 6] = y[i];
+  return (i, way, level) => {
+    let k = i;
+    while (k > 0 && k < n - 1 && y[k] > level) {
+      const block = k >> 6;
+      const starts = way > 0 ? (k & 63) === 0 : (k & 63) === 63;
+      if (starts && lows[block] > level) k = way > 0 ? Math.min(n - 1, (block + 1) << 6) : Math.max(0, (block << 6) - 1);
+      else k += way;
+    }
+    return k;
+  };
+}
+
+/**
+ * All lines that stand clear of the noise and are at least the share `least` as tall as the tallest of the sample.
+ * Ripples beside a very tall line come from the end of the recording and are left out. With `both`, lines that point down
+ * count like the others.
+ */
+export function findPeaks(p: Points, mhz: number, least = 0.01, apart: (q: NmrPeak, narrow: number) => boolean = () => false, both = false): Found {
+  const { x } = p;
+  const y = both ? upright(p.y) : p.y;
   const n = x.length;
-  const noise = quiet(y);
+  const noise = quiet(p.y);
   const hz = n > 1 ? ((x[n - 1] - x[0]) / (n - 1)) * (mhz || 1) : 1;
   const all: (NmrPeak & { i: number })[] = [];
   // the ends are where the filter of the spectrometer bends the baseline
   const edge = Math.round(n * 0.015);
-  for (let i = Math.max(1, edge); i < n - 1 - edge; i++) {
+  const fall = falling(y);
+  const sums = new Float64Array(n + 1);
+  for (let i = 0; i < n; i++) sums[i + 1] = sums[i] + y[i];
+  for (let i = 1; i < n - 1; i++) {
     const v = y[i];
     if (!(v > 6 * noise && v > y[i - 1] && v >= y[i + 1])) continue;
     const need = Math.max(4 * noise, 0.025 * v);
@@ -80,18 +113,16 @@ export function findPeaks(p: Points, mhz: number, least = 0.01, apart: (q: NmrPe
     if (v - right < need) continue;
     const bend = y[i - 1] - 2 * v + y[i + 1];
     const off = bend < 0 ? (0.5 * (y[i - 1] - y[i + 1])) / bend : 0;
-    let [l, r] = [i, i];
-    while (l > 0 && y[l] > v / 2) l--;
-    while (r < n - 1 && y[r] > v / 2) r++;
+    const [l, r] = [fall(i, -1, v / 2), fall(i, 1, v / 2)];
     const part = (k: number, o: number) => (y[k] === y[o] ? 0 : (v / 2 - y[k]) / (y[o] - y[k]));
     // where a neighbour hides one side, the other one says how wide the line is
     const [toLeft, toRight] = [i - l - part(l, l + 1), r - i - part(r, r - 1)];
     // on the side of a broad signal, noise alone makes tops, but they hardly rise above what is around them
     if (v - Math.max(low, right) < 12 * noise) {
       const [near, far] = [1, 4].map((k) => Math.ceil(k * Math.max(2, Math.min(toLeft, toRight) * 2)));
-      let [sum, count] = [0, 0];
-      for (let k = near; k <= far; k++) for (const o of [i - k, i + k]) if (o >= 0 && o < n) [sum, count] = [sum + y[o], count + 1];
-      if (v - sum / (count || 1) < 6 * noise) continue;
+      const parts = [[i - far, i - near + 1], [i + near, i + far + 1]].map((e) => e.map((k) => Math.min(n, Math.max(0, k))));
+      const count = parts.reduce((s, [a, b]) => s + b - a, 0);
+      if (v - parts.reduce((s, [a, b]) => s + sums[b] - sums[a], 0) / (count || 1) < 6 * noise) continue;
     }
     const half = 2 * Math.min(toLeft + off, toRight - off);
     // one over the height of a line is a parabola, which three points give exactly. That counts where there are few.
@@ -99,15 +130,53 @@ export function findPeaks(p: Points, mhz: number, least = 0.01, apart: (q: NmrPe
     const exact = half < 8 && y[i - 1] > 0 && y[i + 1] > 0 && q > 0 ? 2 * Math.sqrt((1 / v - (p * p) / (4 * q)) / q) : NaN;
     all.push({ i, at: x[i] + off * (x[1] - x[0]), height: v, width: (Math.abs(exact / half - 1) < 0.3 ? exact : half) * hz });
   }
-  const narrow = narrowest(all);
-  const top = Math.max(0, ...all.filter((q) => !apart(q, narrow)).map((q) => q.height));
-  const tall = [...all].sort((a, b) => b.height - a.height).slice(0, 12);
+  const inside = (q: { i: number }) => q.i >= edge && q.i < n - 1 - edge;
+  const narrow = narrowest(all.filter(inside));
+  const top = Math.max(0, ...all.filter((q) => inside(q) && !apart(q, narrow)).map((q) => q.height));
+  const tall = all.filter(inside).sort((a, b) => b.height - a.height).slice(0, 12);
   const kept = all.filter((q) => q.height >= least * (top || 1) && !tall.some((t) => {
     if (t === q || q.height > 0.05 * t.height) return false;
     const d = (Math.abs(t.at - q.at) * (mhz || 1)) / Math.max(t.width, 2 * hz);
     return q.height < (0.25 * t.height) / (1 + d) && d < 20;
   }));
-  return { peaks: kept.map(({ at, height, width }) => ({ at, height, width })), noise };
+  const plain = ({ i, at, height, width }: (typeof all)[number]): NmrPeak => ({ at, height, width, ...(p.y[i] < 0 && { down: true }) });
+  return { peaks: kept.filter(inside).map(plain), noise, ends: kept.filter((q) => !inside(q) && q.height > Math.max(0.05 * top, 20 * noise)).map(plain) };
+}
+
+const turned = new WeakMap<Float64Array, Float64Array>();
+/** The same readings with those below zero turned up. */
+export function upright(y: Float64Array): Float64Array {
+  let had = turned.get(y);
+  if (!had) turned.set(y, (had = y.map(Math.abs)));
+  return had;
+}
+
+/**
+ * The lines of a carbon solvent are split by deuterium into 3, 5 or 7 with the same distance between them. Whatever else
+ * lies among them is from the sample. For each line of the solvent, which of its peaks it is.
+ */
+export function solventLines(peaks: NmrPeak[], solvent: string | undefined, mhz: number, off = 0): Map<NmrPeak, Expected> {
+  const out = new Map<NmrPeak, Expected>();
+  const f = mhz || 1;
+  for (const e of expected("13C", solvent)) {
+    if (e.of !== "solvent") continue;
+    const many = { t: 1, quint: 2, sept: 3 }[e.shape] ?? 0;
+    const near = peaks.filter((q) => !q.down && Math.abs(q.at + off - e.at) < e.near + (many * (e.J ?? 0)) / f && fits(e, q.width, narrowest(peaks)));
+    let best: { mine: NmrPeak[]; worth: number } | undefined;
+    for (const middle of near) {
+      if (Math.abs(middle.at + off - e.at) > e.near) continue;
+      const mine = near.filter((q) => {
+        const k = many && e.J ? Math.round(((q.at - middle.at) * f) / e.J) : 0;
+        return Math.abs(k) <= many && Math.abs((q.at - middle.at) * f - k * (e.J ?? 0)) < (q === middle ? 1 : Math.min(4, Math.max(2.5, 0.8 * q.width)));
+      });
+      // the lines lie evenly around the middle one, and none is taller than it
+      const even = mine.filter((q) => mine.some((o) => Math.abs(q.at + o.at - 2 * middle.at) * f < 8)).reduce((s, q) => s + Math.min(q.height, 1.3 * middle.height), 0);
+      const worth = even - (2 * middle.height * Math.abs(middle.at + off - e.at)) / e.near;
+      if (!best || worth > best.worth) best = { mine, worth };
+    }
+    for (const q of best?.mine ?? []) out.set(q, e);
+  }
+  return out;
 }
 
 export interface Signal {
@@ -155,23 +224,34 @@ export function signalsOf(p: Points, found: Found, nucleus: string, mhz: number,
   const { peaks, noise } = found;
   const f = mhz || 1;
   const groups: NmrPeak[][] = [];
+  // carbon is recorded without its couplings, except for those of the solvent
+  const carbon = nucleus === "13C" ? solventLines(peaks, solvent, mhz, off) : undefined;
   for (const q of peaks) {
     const last = groups[groups.length - 1];
-    // carbon is recorded without its couplings, except for those of the solvent
-    const reach = nucleus === "13C" ? (solventNear(q.at + off, nucleus, solvent) ? 40 : 0) : 20;
-    if (last && (q.at - last[last.length - 1].at) * f < reach) last.push(q);
+    if (carbon) {
+      const of = carbon.get(q);
+      const mine = of && groups.find((g) => carbon.get(g[0]) === of);
+      if (mine) mine.push(q);
+      else groups.push([q]);
+    } else if (last && (q.at - last[last.length - 1].at) * f < 20) last.push(q);
     else groups.push([q]);
   }
   const step = p.x[1] - p.x[0];
   const index = (ppm: number) => Math.min(p.x.length - 1, Math.max(0, Math.round((ppm - p.x[0]) / step)));
   const low = (a: number, b: number) => p.y.subarray(index(a), index(b) + 1).reduce((m, v) => Math.min(m, v), Infinity);
   const all = groups.flatMap((g) => (nucleus === "13C" ? [g] : parted(g, f, low)));
-  return all.map((g, k): Signal => {
+  const amid = (g: NmrPeak[]) => all.some((o) => o !== g && o[0].at < g[0].at && o[o.length - 1].at > g[g.length - 1].at);
+  return all.map((g): Signal => {
+    // a carbon between the lines of the solvent has only the place around itself
+    if (carbon && amid(g)) return { from: g[0].at - Math.min(4, 1.5 * g[0].width) / f, to: g[0].at + Math.min(4, 1.5 * g[0].width) / f, peaks: g };
     const width = Math.max(...g.map((q) => q.width));
     const tall = Math.max(...g.map((q) => q.height));
     // most of a line lies within some widths of its middle, but the foot of a tall one can go on under others
     const most = Math.max(4, Math.min(30, 12 * width), 6 * width) / f;
-    const [before, after] = [all[k - 1], all[k + 1]];
+    // a neighbour that lies between the lines of this one is no end
+    const [first, last] = [g[0].at, g[g.length - 1].at];
+    const before = all.reduce((m, o) => (o[o.length - 1].at < first ? Math.max(m, o[o.length - 1].at) : m), -Infinity);
+    const after = all.reduce((m, o) => (o[0].at > last ? Math.min(m, o[0].at) : m), Infinity);
     // the foot of a broad line is lower than the noise, but not when neighbouring readings are put together
     const some = Math.max(1, Math.min(200, Math.round(width / 4 / (step * f))));
     const least = Math.max((2.5 * noise) / Math.sqrt(some), 0.002 * tall);
@@ -189,14 +269,13 @@ export function signalsOf(p: Points, found: Found, nucleus: string, mhz: number,
       }
       return (p.x[i] - stop) * way >= 0 ? p.x[low] : p.x[i];
     };
-    const [a, b] = [g[0], g[g.length - 1]];
-    const from = walk(a.at, -1, before ? before[before.length - 1].at : -Infinity);
-    const to = walk(b.at, 1, after ? after[0].at : Infinity);
-    const known = knownOf(g, nucleus, solvent, off, narrowest(peaks));
+    const from = walk(first, -1, before);
+    const to = walk(last, 1, after);
+    const known = knownOf(g, nucleus, mhz, solvent, off, narrowest(peaks), carbon);
     return { from, to, peaks: g, ...(known && { known }) };
   }).map((s, k, list) => {
     // two neighbours share the place between them
-    const next = list[k + 1];
+    const next = list.slice(k + 1).find((o) => o.to > s.to);
     if (next && next.from < s.to) {
       const half = (s.to + next.from) / 2;
       [s.to, next.from] = [half, half];
@@ -205,14 +284,26 @@ export function signalsOf(p: Points, found: Found, nucleus: string, mhz: number,
   });
 }
 
-const solventNear = (at: number, nucleus: string, solvent?: string): boolean => expected(nucleus, solvent).some((e) => e.of === "solvent" && Math.abs(e.at - at) < e.near);
+/** Does another line of about the same height stand so near that the two are a doublet, and neither is a single line? */
+const paired = (q: NmrPeak, peaks: NmrPeak[], mhz: number, least: number): boolean =>
+  peaks.some((o) => {
+    const d = Math.abs(o.at - q.at) * (mhz || 1);
+    return o !== q && d < 20 && d > Math.max(least, q.width) && o.height > 0.6 * q.height && q.height > 0.6 * o.height;
+  });
 
-/** The solvent, water or the reference, when that is most of a signal. */
-export function knownOf(g: NmrPeak[], nucleus: string, solvent?: string, off = 0, narrow = 0): Known | undefined {
+/** The solvent, water or the reference, when that is most of a signal. `carbon` says which lines are those of the solvent. */
+export function knownOf(g: NmrPeak[], nucleus: string, mhz: number, solvent?: string, off = 0, narrow = 0, carbon?: Map<NmrPeak, Expected>): Known | undefined {
   const tall = g.reduce((a, b) => (b.height > a.height ? b : a));
+  const mine = carbon?.get(tall);
+  if (mine) return { of: mine.of, name: mine.name };
   const known = knownAt(tall.at + off, nucleus, solvent, tall.width, narrow);
+  if (carbon && known?.of === "solvent") return undefined;
   if (!known) return undefined;
   if (known.of === "solvent" && nucleus !== "1H") return known;
+  // two lines alike are a doublet of the sample, except for HDO, which deuterium splits a little
+  const least = known.of === "water" && !DRY.includes(solvent!) ? 3.5 : 1.5;
+  const single = expected(nucleus, solvent).some((e) => e.of === known.of && e.name === known.name && e.shape === "s" && Math.abs(e.at - tall.at - off) <= e.near);
+  if (single && paired(tall, g, mhz, least)) return undefined;
   // the others are single lines, or narrow ones
   const near = g.filter((q) => Math.abs(q.at - tall.at) < 0.03).reduce((s, q) => s + q.height, 0);
   return near > 0.6 * g.reduce((s, q) => s + q.height, 0) ? known : undefined;
@@ -247,6 +338,9 @@ export function nameSignal(p: Points, s: Pick<Signal, "from" | "to" | "peaks">, 
   return (said && multipletAs(x, y, seen, said)) ?? multiplet(x, y, seen, noise);
 }
 
+/** The lines to one side of the middle one, next to one, two or three deuterium nuclei, as a share of its height. */
+const SPLIT: Record<string, number[]> = { t: [1], quint: [2 / 3, 1 / 3], sept: [6 / 7, 3 / 7, 1 / 7] };
+
 /** A known peak that isn't where it belongs, and how far the spectrum has to move to put it there. */
 export interface Misplaced {
   name: string;
@@ -265,13 +359,22 @@ export function misplaced(found: Found, nucleus: string, mhz: number, solvent: s
   const all = expected(nucleus, solvent);
   const f = mhz || 1;
   const { peaks } = found;
-  // the three lines of CDCl3 are equally high, and the middle one counts
-  const middle = (q: NmrPeak): number => {
-    const beside = (way: 1 | -1) => peaks.some((o) => Math.abs((o.at - q.at) * f * way - 32.1) < 2 && o.height > 0.5 * q.height && o.height < 2 * q.height);
-    return beside(1) && beside(-1) ? 2 : 1;
+  // deuterium splits the line of a carbon solvent, and the middle one counts: there, both sides look the same
+  const middle = (e: (typeof all)[number], q: NmrPeak): number => {
+    const heights = SPLIT[e.shape];
+    if (H || !heights || !e.J) return 1;
+    const beside = (k: number) => Math.max(0, ...peaks.filter((o) => Math.abs((o.at - q.at) * f - k * e.J!) < 2.5).map((o) => o.height));
+    const alike = heights.reduce((s, _, i) => s + Math.min(beside(i + 1), beside(-i - 1), q.height), 0) / q.height;
+    return 1 + Math.min(1, alike / heights.reduce((s, h) => s + h, 0));
   };
   const narrow = narrowest(peaks);
-  const near = (e: (typeof all)[number]) => peaks.filter((q) => Math.abs(q.at - e.at) < reach && fits(e, q.width, narrow)).map((q) => ({ e, q, by: e.at - q.at, weight: (e.of === "solvent" ? 2 : 1) * (!H && e.name === "CDCl_{3}" ? middle(q) : 1) }));
+  // one half of a doublet isn't the single line of CHCl3, unless there is no other
+  const single = (e: (typeof all)[number]) => {
+    const inReach = peaks.filter((q) => Math.abs(q.at - e.at) < reach && fits(e, q.width, narrow));
+    const alone = H && e.shape === "s" ? inReach.filter((q) => !paired(q, peaks, f, 3.5)) : inReach;
+    return alone.length ? alone : inReach;
+  };
+  const near = (e: (typeof all)[number]) => single(e).map((q) => ({ e, q, by: e.at - q.at, weight: (e.of === "solvent" ? 2 : 1) * middle(e, q) }));
   const options = all.flatMap(near);
   // water moves with what is dissolved, so it doesn't count except in D2O, where there is nothing else
   const firm = options.filter((o) => o.e.of === "solvent" || (o.e.of === "reference" && o.q.height > 0.02 * Math.max(...peaks.map((q) => q.height))));
@@ -295,6 +398,8 @@ export function perProton(areas: number[]): number {
   const least = Math.min(...sample);
   // most signals of a molecule stand for one to three protons, however small those of its impurities are
   const usual = [...sample].sort((a, b) => a - b)[sample.length >> 1];
+  // a few signals say little about what is usual
+  const share = 0.06 * Math.min(1, sample.length / 7);
   let best = { cost: Infinity, unit: least };
   // each of them could be the one that is right, and some are off because they are broad or lie on a neighbour
   for (const a of sample) {
@@ -305,7 +410,7 @@ export function perProton(areas: number[]): number {
           const v = b / u;
           const whole = Math.max(1, Math.round(v));
           return s + Math.min(1, ((v - whole) / (0.16 + 0.045 * whole)) ** 2);
-        }, 0) / sample.length + (0.05 * least) / u + 0.06 * Math.min(12, usual / u) + 2 * Math.abs(by - 1);
+        }, 0) / sample.length + (0.05 * least) / u + share * Math.min(12, usual / u) + 2 * Math.abs(by - 1);
         if (cost < best.cost) best = { cost, unit: u };
       }
     }

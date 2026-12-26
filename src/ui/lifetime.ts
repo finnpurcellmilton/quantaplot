@@ -134,7 +134,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
         again();
         answer.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
       };
-      return el("tr", {}, el("td", {}, radio), ...[label, text, f.chi < 100 ? f.chi.toFixed(3) : figure(f.chi, 3), f.squares > 0 ? f.durbinWatson.toFixed(2) : "", r.whole ? verdict : ""].map((c) => el("td", {}, c)));
+      return el("tr", {}, el("td", {}, radio), ...[label, r.whole ? verdict : "", text, f.chi < 100 ? f.chi.toFixed(3) : figure(f.chi, 3), f.squares > 0 ? f.durbinWatson.toFixed(2) : ""].map((c) => el("td", {}, c)));
     };
     const few = r.fits.flatMap((f, i) => {
       if (!f) return [];
@@ -149,7 +149,8 @@ export function lifetimeTool(p: Parts): ToolPanel {
       const text = `${figure(convertX(f.spread.tau, "ns", u), 3)}, ${widthText(f.spread)}`;
       return [row(f, `${SHAPE_NAME[s][0].toUpperCase()}${SHAPE_NAME[s].slice(1)}`, text, r.fits[r.enough - 1] ? VERDICT[verdict(r, f)](NUMBER[r.enough - 1]) : "", () => (set.shape = s))];
     });
-    return table(["", "Model", `Lifetimes, ${name} (share of the light)`, "\u03c7^{2}", "Durbin\u2013Watson", ""], [...few, ...smooth], "models");
+    // the verdict stands where a narrow window shows it
+    return table(["", "Model", r.whole ? "Verdict" : "", `Lifetimes, ${name} (share of the light)`, "\u03c7^{2}", "Durbin\u2013Watson"], [...few, ...smooth], "models");
   }
 
   function components(r: Lifetime): HTMLElement {

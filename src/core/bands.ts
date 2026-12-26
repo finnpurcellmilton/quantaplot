@@ -1,6 +1,6 @@
 import { noise, smooth } from "./fit";
 import { absorbance, OPAQUE, opaque, rubberBand } from "./infrared";
-import { maxima, measurePeak, setting, type Peak } from "./peak";
+import { flatTop, maxima, measurePeak, setting, type Peak } from "./peak";
 import { valueAt } from "./process";
 import { isPercent } from "./tauc";
 import type { Spectrum } from "./types";
@@ -30,7 +30,8 @@ export interface Band {
 
 /** The furthest, in cm⁻¹, that readings are smoothed to either side. Bands of solids and liquids are rarely narrower than 8. */
 const WIDEST = 4;
-const MOST = 40;
+/** More than anyone would want to read. */
+const MOST = 100;
 /** Above this absorbance (3% of the light), small dents in a band are more likely noise than two bands. */
 const DIM = 1.5;
 
@@ -80,19 +81,22 @@ function prepare(s: Trace): Prepared {
 }
 
 /** Bands from high to low wavenumber. Those that stand out by less than `least` of the strongest are left out. */
-export function findBands(s: Trace, least = 0.03): Band[] {
+export const findBands = (s: Trace, least = 0.03): Band[] => clearestBands(s, least).list;
+
+/** The clearest bands, and how many less clear ones are left out of the list. */
+export function clearestBands(s: Trace, least = 0.03): { list: Band[]; more: number } {
   const last = found.get(s.y);
-  if (last?.kind === s.kind && last.least === least) return last.bands;
-  const bands = search(s, least);
-  found.set(s.y, { kind: s.kind, least, bands });
-  return bands;
+  if (last?.kind === s.kind && last.least === least) return last;
+  const made = { kind: s.kind, least, ...search(s, least) };
+  found.set(s.y, made);
+  return made;
 }
 
 /** The last answer for each trace, because the figure asks again each time it is drawn. */
-const found = new WeakMap<Float64Array, { kind: Spectrum["kind"]; least: number; bands: Band[] }>();
+const found = new WeakMap<Float64Array, { kind: Spectrum["kind"]; least: number; list: Band[]; more: number }>();
 
-function search(s: Trace, least: number): Band[] {
-  if (s.x.length < 7) return [];
+function search(s: Trace, least: number): { list: Band[]; more: number } {
+  if (s.x.length < 7) return { list: [], more: 0 };
   const { x, a, flat, bad } = prepare(s);
   const p = { x, y: flat };
   const care = { widest: WIDEST, lag: lagOf(p) };
@@ -105,8 +109,9 @@ function search(s: Trace, least: number): Band[] {
   const beside = (i: number) => bad.slice(Math.max(0, i - near), i + near + 1).includes(true);
   const all = maxima(y).filter(({ i, prominence }) => y[i] > 0 && (bad[i] || (!beside(i) && (prominence > 10 * left[i] && (a[i] < DIM || prominence > 0.1 * y[i])))));
   const top = Math.max(0, ...all.map(({ i }) => y[i]));
-  const kept = all.filter(({ i, prominence }) => prominence >= least * top && y[i] >= least * top).sort((a, b) => b.prominence - a.prominence).slice(0, MOST);
+  const kept = all.filter(({ i, prominence }) => prominence >= least * top && y[i] >= least * top).sort((a, b) => b.prominence - a.prominence);
   const bands = kept
+    .slice(0, MOST)
     .flatMap(({ i, prominence }): Band[] => {
       if (bad[i]) {
         let [a, b] = [i, i];
@@ -134,7 +139,7 @@ function search(s: Trace, least: number): Band[] {
     b.peak = { ...b.peak!, low: undefined, high: undefined, fwhm: undefined };
     b.fwhm = undefined;
   }
-  return bands;
+  return { list: bands, more: Math.max(0, kept.length - MOST) };
 }
 
 /** Where a band crosses half its height, rounded so that subtracting them gives the width that is shown. Narrow bands get one decimal. */
@@ -189,7 +194,7 @@ export function bandReport(s: Trace, all: Band[], band: Band, listed: Band[]): R
     } else out.steps.push(`The trace doesn't fall to half of the height (${half}) on both sides before it meets another band, so no width is given.`);
     out.results.push({ name: known ? "Absorbance above the baseline" : "Height above the baseline", value: figure(p.height, 3) });
     if (known && valueAt({ x, y: a }, band.x) > 2) out.cautions.push("Less than 1% of the light came through here, so the band may look lower and broader than it is.");
-    if (p.flat) out.cautions.push("The top is flat over several readings, so it was probably cut off.");
+    if (!light && flatTop(s, band.at)) out.cautions.push("The top is flat, with several readings of the same value, so it was probably cut off.");
   }
   const share = Math.min(100, Math.round((100 * band.height) / top.height));
   out.steps.push(band === top ? `This is the strongest band, so it is marked ${band.strength}.` : `It is ${share}% as high as the strongest band, at ${top.x.toFixed(0)} ${CM}, which makes it ${WORD[band.strength]} (${band.strength}). Strong is over two thirds, weak is under one third.`);

@@ -54,7 +54,7 @@ const HIGH = 3;
 /** A calorimeter needs this long, in s, until a ramp is steady. */
 const SETTLES = 45;
 /** A step that comes sooner than this after the start, in s, is seldom that of a glass. */
-const EARLY = 100;
+export const EARLY = 100;
 /** Glasses soften over several °C. Where more than this share of the way up, to the top of an aged one, lies within 2 °C, it is a jump of the instrument or of the sample. */
 const SUDDEN = 0.7;
 /** Steps of glass transitions, in J/(g K). */
@@ -107,12 +107,35 @@ function usually(x: Float64Array, slope: Float64Array): Float64Array {
   return x.map((v) => valueAt(p, v));
 }
 
+/** Something large that was still going on where the run ended, so that it has no other side to measure it from. */
+export interface Unfinished {
+  /** Where it began, in \u00b0C. */
+  from: number;
+  /** Where the curve is furthest from its level before, or the end of the run if it was still on its way. */
+  top: number;
+  exo: boolean;
+  /** How far the curve still is from that level at the end, as a share of the furthest it was. */
+  left: number;
+}
+
 /** Peaks and glass transitions. `least` is the smallest that counts, in % of the height of the tallest peak. */
-export function eventsIn(c: Scan, least = 2): Span[] {
+export const eventsIn = (c: Scan, least = 2): Span[] => lookThrough(c, least).spans;
+
+export interface Look {
+  spans: Span[];
+  /** What the run ended in the middle of. */
+  unfinished: Unfinished | null;
+  /** Steps like those of glass transitions that come so soon after the start that the calorimeter can have made them. */
+  early: Span[];
+}
+
+export function lookThrough(c: Scan, least = 2): Look {
+  let unfinished: Unfinished | null = null;
+  const early: Span[] = [];
   const g = gridded(c);
   const n = g.x.length;
   const range = g.x[n - 1] - g.x[0];
-  if (n < 30 || !(range > 0)) return [];
+  if (n < 30 || !(range > 0)) return { spans: [], unfinished, early };
   // as a heat capacity that rises where heat is taken up, whichever way the temperature went
   const all = sorted(g.y);
   const by = c.perGram ? 60 / c.rate : HIGH / (all[Math.floor(0.99 * (n - 1))] - all[Math.floor(0.01 * (n - 1))] || 1);
@@ -182,19 +205,57 @@ export function eventsIn(c: Scan, least = 2): Span[] {
   };
   zones = zones.map(([a, b]): [number, number] => {
     const near = (starts: boolean) => (starts ? 2.5 * SETTLES * (c.rate / 60) : 0) + 2 * half;
-    const from = g.x[a] - g.x[0] <= near(!c.down) ? Math.max(a, calm(0, b)) : a;
-    return [from, g.x[n - 1] - g.x[b] <= near(c.down) ? Math.min(b, calm(n - 1, from)) : b];
+    const [first, last] = [g.x[a] - g.x[0] <= near(!c.down), g.x[n - 1] - g.x[b] <= near(c.down)];
+    if (c.down ? first : last) {
+      const cut = ending(c.down ? (last ? Math.min(b, calm(n - 1, a)) : b) : first ? Math.max(a, calm(0, b)) : a);
+      if (cut) return c.down ? [cut[0], cut[1]] : [cut[1], cut[0]];
+    }
+    const from = first ? Math.max(a, calm(0, b)) : a;
+    return [from, last ? Math.min(b, calm(n - 1, from)) : b];
   }).filter(([a, b]) => b - a > 4 && off.subarray(a, b + 1).some((v) => Math.abs(v) > still));
   const found = zones.flatMap(([a, b]) => sortedOut(a, b));
   const tallest = Math.max(0, ...found.map((f) => (f.kind === "peak" ? f.height : 0)));
-  return found.filter((f) => f.kind === "glass" || f.height > (least / 100) * tallest).map(({ kind, from, to }) => ({ kind, from, to })).filter(real);
+  const spans = found.filter((f) => f.kind === "glass" || f.height > (least / 100) * tallest).map(({ kind, from, to }) => ({ kind, from, to })).filter(real);
+  return { spans, unfinished, early };
+
+  /**
+   * A large peak at the end of the run. If the curve is back at its level when the run ends, the peak reaches up to there.
+   * If not, only what came before it can be measured. Gives the ends of what is left to look at, the later one first, or
+   * null where nothing large is going on. `start` is where this part of the curve begins, in the order of time.
+   */
+  function ending(start: number): [number, number] | null {
+    const end = c.down ? 0 : n - 1;
+    const way = c.down ? 1 : -1;
+    const from = (i: number) => Math.abs(s.y[i] - s.y[start] - usual[start] * (g.x[i] - g.x[start]));
+    let highest = 0;
+    for (let i = start; i !== end; i -= way) highest = Math.max(highest, from(i));
+    // smaller ones can be steps of glass transitions, which don't come back
+    if (highest < Math.max(STEPS[1], 4 * loud)) return null;
+    let [top, k] = [end, end];
+    while (k !== start && (from(top) < 0.1 * highest || from(k) >= Math.max(0.01 * from(top), loud))) {
+      k += way;
+      if (from(k) > from(top)) top = k;
+    }
+    const left = from(end) / from(top);
+    // the curve can also be quiet after the peak, and begin to drift
+    if (left < 0.1) return from(calm(end, start)) > 0.02 * from(top) ? [end, start] : null;
+    // a curve without a unit can be small all over, and a step that stays the largest thing in it
+    if (!c.perGram && left > 0.6) return null;
+    unfinished = { from: g.x[k], top: g.x[top], exo: c.down === s.y[top] > s.y[start], left };
+    let before = 0;
+    for (let i = start; i !== k; i -= way) before = Math.max(before, from(i));
+    return before > 0.05 * from(top) ? [k, start] : [start, start];
+  }
 
   /** Is this more than the curve finding its level after the start? */
   function real(f: Span): boolean {
     const since = (T: number) => (60 / c.rate) * (c.down ? g.x[n - 1] - T : T - g.x[0]);
     if (f.kind === "glass") {
       const own = glassOf(c, f.from, f.to);
-      return own !== null && own.aged < 1.5 * AGED && since(own.middle) > EARLY && Math.abs(level(c, own.middle + 1, 0.5) - level(c, own.middle - 1, 0.5)) < SUDDEN * (1 + own.aged) * own.step;
+      if (!own || !(own.aged < 1.5 * AGED) || !(Math.abs(level(c, own.middle + 1, 0.5) - level(c, own.middle - 1, 0.5)) < SUDDEN * (1 + own.aged) * own.step)) return false;
+      if (since(own.middle) > EARLY) return true;
+      early.push(f);
+      return false;
     }
     const own = meltOf(c, f.from, f.to);
     if (!own || !(own.heat > (c.perGram ? FAINT : 0))) return false;

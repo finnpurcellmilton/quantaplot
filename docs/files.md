@@ -100,6 +100,16 @@ If no column holds the positions, type the first one and the step. The small plo
 - **To go back,** press "Let Quantaplot read it by itself". This also forgets what was kept for such files.
 - **A file that couldn't be read** as a table leads to the same window, by "Say how to read it".
 
+You are also told, under the trace in the list, when
+
+- a file holds other tables that were not read, or more than 500 spectra,
+- cells hold no number, or have a formula without its result, as in workbooks that a program wrote and Excel never saved,
+- a number such as 1.234 or a time such as 10:30 can be read in two ways, and which one was taken,
+- commas seem to stand both inside the numbers and between them,
+- a temperature has no unit and could be in kelvin.
+
+The same scan recorded again and again, one below the other, becomes a trace for each scan.
+
 What you set is kept in this browser, on this computer, and nowhere else. It holds the titles of the columns, or the range of the positions, and the name of one file of each kind, but no readings. The list at the end of the window lets you remove each kind.
 
 - Only tables in text files, workbooks and pasted cells can be read by hand. Files that instruments save in their own formats, and Origin projects, say what they hold.

@@ -1,7 +1,8 @@
 import { filterEdge } from "../core/baseline";
 import { firstWays, curveName, sameWay } from "../core/sweeps";
-import { asMember, average, canBlank, canCharge, canCorrect, canCut, canPrepare, canSpread, canScatter, canShift, canSmooth, canSpike, canTurn, canWeigh, canWhole, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
+import { asMember, average, bareUnit, canBlank, canCharge, canCorrect, canCut, canPrepare, canSpread, canScatter, canShift, canSmooth, canSpike, canTurn, canWeigh, canWhole, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
 import { unitNow, unlike } from "../core/labels";
+import { figure } from "../core/working";
 import { isThermal, rateOfRamp, rateText } from "../core/thermal";
 import type { Trace } from "../core/trace";
 import type { Recorded, Spectrum, XUnit } from "../core/types";
@@ -383,7 +384,13 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     if (rates.size === 1 && ![...rates][0].includes("NaN")) [recorded.scan] = rates;
     for (const t of list) t.visible = false;
     notes = [];
-    host.add({ name: `Mean of ${list.length}`, source: "Average", kind: first.kind, ...p, xUnit: first.xUnit, yUnit: unitNow(first), xTitle: first.xTitle, yTitle: first.yTitle, ...(first.down !== undefined && { down: first.down }), ...(first.exo && { exo: first.exo }), ...(Object.keys(recorded).length && { recorded }), warnings: [], averaged: list.map(asMember) } as Spectrum);
+    // the mean reaches only as far as all of them do
+    const [from, to] = [Math.min(...list.map((t) => t.x[0])), Math.max(...list.map((t) => t.x[t.x.length - 1]))];
+    const step = (p.x[p.x.length - 1] - p.x[0]) / (p.x.length - 1);
+    const short = p.x[0] - from > 1.5 * step || to - p.x[p.x.length - 1] > 1.5 * step;
+    const unit = bareUnit(first.xUnit) && ` ${bareUnit(first.xUnit)}`;
+    const warnings = short ? [`This mean covers only ${figure(p.x[0])} to ${figure(p.x[p.x.length - 1])}${unit}, where all ${list.length} traces have readings. Together they go from ${figure(from)} to ${figure(to)}${unit}.`] : [];
+    host.add({ name: `Mean of ${list.length}`, source: "Average", kind: first.kind, ...p, xUnit: first.xUnit, yUnit: unitNow(first), xTitle: first.xTitle, yTitle: first.yTitle, ...(first.down !== undefined && { down: first.down }), ...(first.exo && { exo: first.exo }), ...(Object.keys(recorded).length && { recorded }), warnings, averaged: list.map(asMember) } as Spectrum);
   }
 
   /** A second copy, to compare a trace before and after. */

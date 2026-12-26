@@ -124,10 +124,13 @@ export function rateIn(times: ArrayLike<number>, xs: ArrayLike<number>): number 
   return rates.length ? rates.sort((a, b) => a - b)[rates.length >> 1] : null;
 }
 
-/** A curve that runs back as traces for each of its ways, and any other as it is. */
+/** A curve that runs back as traces for each of its ways, repeated scans as traces of their own, and any other as it is. */
 export function sweepsApart(s: Spectrum): Spectrum[] {
   const { sweeps, ...rest } = s;
   if (!sweeps) return [s];
+  // scans that all run the same way are no loop. Each can be measured and coloured by itself.
+  const scans = s.kind !== "cv" && s.kind !== "iv" && s.kind !== "iso" && sweeps.length > 1 && sweeps.every((w) => w.down === sweeps[0].down && w.cycle === undefined);
+  if (scans) return sweeps.map(({ x, y }, i) => ({ ...rest, x, y, name: `${s.name} (scan ${i + 1})`, warnings: i ? [] : s.warnings }));
   const there = sweeps.length === 2 && sweeps[0].down !== sweeps[1].down;
   const several = new Set(sweeps.map((w) => w.cycle)).size > 1;
   const word = (i: number): string => {

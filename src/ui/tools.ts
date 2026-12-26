@@ -5,6 +5,7 @@ import { packPicture, packSpectrum } from "../core/pack";
 import { writeWork } from "../core/work";
 import { version } from "../../package.json";
 import { createJump } from "./jump";
+import { createSides } from "./sides";
 import { createChemistry } from "./chemistry";
 import { createBars } from "./bars";
 import { createDrafts } from "./drafts";
@@ -288,6 +289,7 @@ export const chemistry = createChemistry($("page-chemistry"), $<HTMLDialogElemen
   open: () => input("file").click(),
 });
 export const jump = createJump($("jump"));
+export const sides = createSides($("sides"), $("page-figure"));
 
 export const past = createHistory({
   take: () => apart(figureWork()),

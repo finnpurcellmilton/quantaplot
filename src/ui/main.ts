@@ -24,7 +24,7 @@ picker.addEventListener("change", async () => {
 });
 
 const folderPicker = input("folder");
-$("add-folder").addEventListener("click", () => folderPicker.click());
+for (const id of ["add-folder", "folder2"]) $(id).addEventListener("click", () => folderPicker.click());
 folderPicker.addEventListener("change", async () => {
   const files = [...folderPicker.files!];
   folderPicker.value = "";

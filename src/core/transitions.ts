@@ -1,4 +1,4 @@
-import { capacity, eventsIn, glassOf, meltOf, scanOf, type Glass, type Melt, type Scan, type Span } from "./calorimetry";
+import { capacity, EARLY, eventsIn, glassOf, lookThrough, meltOf, scanOf, type Glass, type Melt, type Scan, type Span, type Unfinished } from "./calorimetry";
 import { list, unitNow } from "./labels";
 import { CITE, type Source } from "./sources";
 import { massOf, rateText } from "./thermal";
@@ -49,6 +49,32 @@ export function heatRows(t: Heat, o: HeatOptions): HeatRow[] | null {
   if (had.size > 60) had.clear();
   had.set(key, rows);
   return rows;
+}
+
+export interface NotListed {
+  /** What the run ended in the middle of, unless it was marked by hand. */
+  unfinished: Unfinished | null;
+  /** Steps close to the start of the run: where they lie, and how many seconds after the start. */
+  early: { span: Span; at: number; after: number }[];
+  /** Glass transitions are listed from here on, in \u00b0C. */
+  settled: number;
+}
+
+/** What the search found and left out of the table, to be told. */
+export function notListed(t: Heat, o: HeatOptions): NotListed {
+  const c = scanOf(t, unitNow(t), o.rate);
+  if (!c) return { unfinished: null, early: [], settled: NaN };
+  const { unfinished, early } = lookThrough(c, o.least);
+  const own = (at: number) => (o.hand ?? []).some((h) => at >= h.from && at <= h.to);
+  const start = c.down ? c.x[c.x.length - 1] : c.x[0];
+  return {
+    settled: start + ((c.down ? -1 : 1) * EARLY * c.rate) / 60,
+    unfinished: unfinished && !own(unfinished.top) ? unfinished : null,
+    early: early.flatMap((span) => {
+      const at = glassOf(c, span.from, span.to)?.middle;
+      return at === undefined || own(at) ? [] : [{ span, at, after: (Math.abs(at - start) * 60) / c.rate }];
+    }),
+  };
 }
 
 function tabled(c: Scan, o: HeatOptions): HeatRow[] {
@@ -128,6 +154,7 @@ export function crystalsOf(rows: HeatRow[], down: boolean, whole: number, part: 
 export interface Extra {
   crystals?: { of: Crystals; name: string; cite?: Source };
   rate?: number;
+  unfinished?: Unfinished | null;
 }
 
 export function heatReport(t: Heat, r: HeatRow, more: Extra = {}): Report {
@@ -146,6 +173,7 @@ export function heatReport(t: Heat, r: HeatRow, more: Extra = {}): Report {
     report.results.push({ name: "Crystallinity", value: `${x.share.toFixed(1)}%`, note: `against ${figure(x.whole)} J/g for ${name}` });
     steps.push(`Crystallinity: X_{c} = (\u0394H${c.down ? "_{c}" : "_{m} \u2212 \u0394H_{cc}"}) / (w \u00b7 \u0394H\u00b0) = ${c.down ? heatText(x.melted) : `(${heatText(x.melted)} \u2212 ${heatText(x.formed)})`} / (${figure(x.part)} \u00d7 ${figure(x.whole)}) = ${x.share.toFixed(1)}%. ${c.down ? "It adds up the exothermic peaks that count." : "It adds up the endothermic peaks that count, and takes off what crystallised only while the sample was heated."} w is the share of the polymer in the sample, and \u0394H\u00b0 the heat of melting of a crystal without gaps.`);
     cautions.push(`The heat of melting of a perfect crystal can\u2019t be measured directly, and the literature has several values${name === WHOLE.PLA.name ? ", for PLA from 93 to 106 J/g" : ""}. Compare crystallinities only where the same value was used.`);
+    if (more.unfinished && !c.down) cautions.push(`The run ended in the middle of ${more.unfinished.exo ? "an exothermic" : "an endothermic"} peak, whose heat isn\u2019t in this. If that is part of the ${more.unfinished.exo ? "crystallisation" : "melting"}, the crystallinity is wrong.`);
     if (x.share < 0 || x.share > 100) cautions.push("A crystallinity has to lie between 0 and 100%. Check which peaks count, the mass of the sample and \u0394H\u00b0.");
     report.method.push({ text: `The degree of crystallinity was calculated as X_{c} = ${c.down ? "\u0394H_{c}" : "(\u0394H_{m} \u2212 \u0394H_{cc})"}/(w \u00b7 \u0394H\u00b0), where ${c.down ? "\u0394H_{c} is the enthalpy of crystallisation" : "\u0394H_{m} and \u0394H_{cc} are the enthalpies of melting and of cold crystallisation"}, w is the mass fraction of the polymer (${figure(x.part)}) and \u0394H\u00b0 = ${figure(x.whole)} J g^{\u22121} is the enthalpy of melting of fully crystalline ${name}.`, ...(cite && { cites: [cite] }) });
     report.said.push(`a crystallinity of ${x.share.toFixed(1)}%`);
@@ -185,6 +213,7 @@ export function heatReport(t: Heat, r: HeatRow, more: Extra = {}): Report {
     const across = t.x.filter((x) => x >= p.from && x <= p.to).length;
     if (across < 20) own.push(`Only ${across} readings lie across this peak, which is too few for a reliable area.`);
     if (Math.abs(p.base[1] - p.base[0]) > 0.35 * p.height) own.push("The curve lies much higher on one side of this peak than on the other, so the heat depends on where the line begins and ends. Drag across the peak to try other ends.");
+    if (c.down ? p.from - c.x[0] < 0.1 * (p.to - p.from) : c.x[c.x.length - 1] - p.to < 0.1 * (p.to - p.from)) own.push("The run ends right after this peak. If the curve wasn\u2019t level there yet, some of the heat is missing. Let the next run go on for longer.");
     const at = c.down ? "on cooling" : "on heating";
     return {
       results,
@@ -211,6 +240,8 @@ export function heatReport(t: Heat, r: HeatRow, more: Extra = {}): Report {
     if (c.perGram) steps.push(`Step in the heat capacity: \u0394c_{p} = \u0394\u03a6/\u03b2 = ${withUnit(g.step, unit, 3)} / ${figure(c.rate / 60, 3)} K/s = ${full(cp, 2)} J/(g \u00b7 K).`);
     const own: string[] = [];
     if (g.aged > 0.15 && !(c.perGram && cp < 0.05)) own.push("The curve goes past the line after the step and comes back. A sample does this when it was kept for a while below its glass transition, or cooled more slowly than it is heated now. Heat it past the transition, cool it and heat it again to see the step alone.");
+    const after = ((c.down ? c.x[c.x.length - 1] - g.middle : g.middle - c.x[0]) * 60) / c.rate;
+    if (after < 150) own.push(`This step comes only ${Math.round(after)} s after the start, while the calorimeter may still be settling. That can shift it, and make the step too small. Begin the next run about 50 \u00b0C ${c.down ? "above" : "below"} it.`);
     if (g.to - g.from > 60) own.push("This step is wide, so its place depends on where the two lines are drawn. Drag across it to try other ends.");
     if (c.perGram && cp < 0.05) own.push("This step is very small. It may be a bend of the baseline.");
     return {

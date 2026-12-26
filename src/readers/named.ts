@@ -58,6 +58,8 @@ export interface NamedTable {
   series: { name: string; yTitle?: string; cells: Cell[]; given?: GivenError }[];
   /** Cells with something in them that is no number. */
   unread: string[];
+  /** The row, counted from 1, in which another such table begins, which wasn't read. */
+  below?: number;
 }
 
 /** How a comma between digits is meant in this column: 1,234 is only a thousand and more where every comma could be. */
@@ -78,6 +80,7 @@ export function namedIn(grid: Grid): NamedTable | null {
 
   // the longest stretch of rows with a name and a number to its right
   let best: { c: number; from: number; to: number } | null = null;
+  const all: { from: number; to: number }[] = [];
   for (let c = 0; c < wide - 1; c++) {
     const named = (r: number) => {
       if (isEmpty(at(c, r))) return false;
@@ -90,7 +93,10 @@ export function namedIn(grid: Grid): NamedTable | null {
       // an empty row between can be one of the table, and so can names without a value
       while (to < height && (named(to) || named(to + 1) || (!isEmpty(at(c, to)) && named(to + 2)))) to++;
       const texts = Array.from({ length: to - from }, (_, i) => at(c, from + i)).filter((v) => typeof v === "string" && !isEmpty(v) && !cellFrom(v)?.values.length);
-      if (texts.length >= 2 && texts.length > (to - from) / 2 && (!best || to - from > best.to - best.from)) best = { c, from, to };
+      if (texts.length >= 2 && texts.length > (to - from) / 2) {
+        all.push({ from, to });
+        if (!best || to - from > best.to - best.from) best = { c, from, to };
+      }
       from = to;
     }
     // names stand to the left of everything that belongs to them
@@ -98,6 +104,7 @@ export function namedIn(grid: Grid): NamedTable | null {
   }
   if (!best) return null;
   let { from } = best;
+  const other = all.find((t) => t.to !== best.to);
   const { c: first, to } = best;
   // a row of titles can have numbers in it, such as "Sample, 1, 2, 3", which then number the columns
   const isTitles = (r: number) => repeats(titlesAt(r).filter(Boolean)) && !isEmpty(at(first, r)) && to - r > 2;
@@ -192,7 +199,7 @@ export function namedIn(grid: Grid): NamedTable | null {
     return { name, yTitle: shared ?? (all.length > 1 && isMeasured(all[1]) ? all[1] : found.length === 1 || /[([]/.test(title) || isMeasured(title) ? title || undefined : undefined), cells, ...(kinds.get(f) && { given: kinds.get(f) }) };
   });
   // "Name" over the names says nothing
-  const turned = runsDown({ title: grid.title, across: (text(at(first, head)) || (above ? text(at(first, head - 1)) : "")).replace(/^names?$/i, ""), series, unread });
+  const turned = runsDown({ title: grid.title, across: (text(at(first, head)) || (above ? text(at(first, head - 1)) : "")).replace(/^names?$/i, ""), series, unread, ...(other && { below: other.from + 1 }) });
   return turned.series.some((s) => s.cells.length > 1 && s.cells.some((c) => c.values.length)) ? turned : null;
 }
 
@@ -216,7 +223,10 @@ function runsDown(t: NamedTable): NamedTable {
 export function tracesFrom(t: NamedTable, source: string): Spectrum[] {
   return t.series.filter((s) => s.cells.some((c) => c.values.length)).map((s, i) => ({
     ...pointsOf(s.cells), name: s.name, source, kind: "other", xUnit: "name", yUnit: "", xTitle: t.across || undefined, yTitle: s.yTitle, cells: s.cells, ...(s.given && { given: s.given }),
-    warnings: i === 0 && t.unread.length ? [`${t.unread.length === 1 ? "One cell holds" : `${t.unread.length} cells hold`} no number, such as \u201c${t.unread[0].slice(0, 30)}\u201d, and ${t.unread.length === 1 ? "was" : "were"} left out.`] : [],
+    warnings: i ? [] : [
+      ...(t.unread.length ? [`${t.unread.length === 1 ? "One cell holds" : `${t.unread.length} cells hold`} no number, such as \u201c${t.unread[0].slice(0, 30)}\u201d, and ${t.unread.length === 1 ? "was" : "were"} left out.`] : []),
+      ...(t.below ? [`Another table with names was not read. It is at row ${t.below}.`] : []),
+    ],
   }));
 }
 

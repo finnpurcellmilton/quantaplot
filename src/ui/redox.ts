@@ -6,7 +6,7 @@ import type { Trace } from "../core/trace";
 import type { RedoxPeak, Under as Way } from "../core/voltammetry";
 import { figure } from "../core/working";
 import { waysIn } from "./charges";
-import { choice, copyable, el, rich, table } from "./dom";
+import { choice, copyable, el, pointing, rich, table } from "./dom";
 import { drawnAt, taken, type Drawn, type Parts, type ToolPanel, type View } from "./panel";
 
 const dash = "\u2014";
@@ -63,9 +63,18 @@ export function redoxTools(p: Parts): RedoxTools {
   /** The row that was asked for, or the one whose peaks stand out most. */
   const nearIn = (rows: RedoxRow[]): RedoxRow[] =>
     set.at === undefined ? [] : rows.filter((r) => Math.abs(potentialOf(r) - set.at!) < 0.06).sort((a, b) => Number(b.cycle === set.cycle) - Number(a.cycle === set.cycle) || Math.abs(potentialOf(a) - set.at!) - Math.abs(potentialOf(b) - set.at!));
-  function chosenIn(rows: RedoxRow[]): RedoxRow {
+  function chosenIn(rows: RedoxRow[], energy = false): RedoxRow {
     const high = (r: RedoxRow) => (r.couple ? 1e3 : 1) * Math.max(r.ox?.height ?? 0, r.red?.height ?? 0);
-    return nearIn(rows)[0] ?? rows.reduce((a, b) => (high(b) > 1.02 * high(a) ? b : a));
+    const near = nearIn(rows)[0];
+    if (near) return near;
+    if (energy) {
+      // a HOMO follows from the first oxidation, and a LUMO from the first reduction
+      const best = rows.reduce((a, b) => (high(b) > 1.02 * high(a) ? b : a));
+      const isOx = (r: RedoxRow) => (r.couple ? r.couple.first === "ox" : !!r.ox);
+      const like = rows.filter((r) => isOx(r) === isOx(best) && r.cycle === best.cycle && Math.max(r.ox?.height ?? 0, r.red?.height ?? 0) > 0.1 * Math.max(best.ox?.height ?? 0, best.red?.height ?? 0));
+      return like.reduce((a, b) => ((potentialOf(b) < potentialOf(a)) === isOx(best) ? b : a));
+    }
+    return rows.reduce((a, b) => (high(b) > 1.02 * high(a) ? b : a));
   }
   function about(t: Trace): About {
     const against = againstOf(t);
@@ -124,8 +133,8 @@ export function redoxTools(p: Parts): RedoxTools {
     if (!r.rows.length) return say("No peak stands out in this voltammogram. A blank taken off under \u201cPrepare the data\u201d can bring a small one out.");
     if (r.over) answer.append(el("p", { className: "small" }, "In this file oxidation gives a negative current. The peaks were read accordingly. \u201cTurn the current over\u201d under \u201cPrepare the data\u201d makes it point up."));
     if (p.strict && set.at !== undefined && !nearIn(r.rows).length) return say(`No peak was found near ${volts(set.at, 2)} V.`);
-    const chosen = chosenIn(r.rows);
     const a = about(t);
+    const chosen = chosenIn(r.rows, a.energy !== undefined);
     const c = currentsLike(r.peaks, a);
     const cycles = new Set(r.rows.map((q) => q.cycle)).size > 1;
     const cells = (q: RedoxRow) => [
@@ -143,7 +152,7 @@ export function redoxTools(p: Parts): RedoxTools {
         p.refresh();
         answer.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
       };
-      return el("tr", {}, el("td", {}, radio), ...[...(cycles ? [String(q.cycle)] : []), ...cells(q)].map((v) => el("td", {}, v)));
+      return pointing(el("tr", {}, el("td", {}, radio), ...[...(cycles ? [String(q.cycle)] : []), ...cells(q)].map((v) => el("td", {}, v))), "V", potentialOf(q));
     });
     answer.append(table(["", ...(cycles ? ["Cycle"] : []), ...heads].map((h) => (h ? rich(h) : h)), body, "redox"));
     const at = potentialOf(chosen);
@@ -191,7 +200,7 @@ export function redoxTools(p: Parts): RedoxTools {
       const rows = redox(t).rows;
       const ox = set.drag === "ox";
       const all = rows.flatMap((r) => (ox ? r.ox : r.red) ?? []);
-      const chosen = rows.length ? chosenIn(rows) : undefined;
+      const chosen = rows.length ? chosenIn(rows, about(t).energy !== undefined) : undefined;
       // the line belongs to the peak that was chosen, or to the one that comes next after it
       const target = (ox ? chosen?.ox : chosen?.red) ?? all.sort((a, b) => Math.abs(a.e - (range[0] + range[1]) / 2) - Math.abs(b.e - (range[0] + range[1]) / 2))[0];
       if (!target) missed = `There is no ${ox ? "oxidation" : "reduction"} here to put a line under.`;
@@ -210,7 +219,7 @@ export function redoxTools(p: Parts): RedoxTools {
     },
     state(of) {
       const rows = of ? redox(of[0]).rows : [];
-      const one = rows.length ? chosenIn(rows) : undefined;
+      const one = rows.length ? chosenIn(rows, !!of && about(of[0]).energy !== undefined) : undefined;
       return { ...structuredClone(set), ...(of && { trace: of[0].id }), ...(one && { at: potentialOf(one), cycle: one.cycle }) };
     },
     load(saved) {
@@ -288,7 +297,7 @@ export function redoxTools(p: Parts): RedoxTools {
       return { t: o, rate: rateNow(o), q: how.peak === "ox" ? row?.ox : row?.red };
     });
   }
-  const pointsNow = (): RatePoint[] => measured().flatMap(({ t, rate, q }) => (rate !== undefined && q ? [{ name: nameOf(t), rate, i: q.height, e: q.e }] : []));
+  const pointsNow = (): RatePoint[] => measured().flatMap(({ t, rate, q }) => (rate !== undefined && q ? [{ name: nameOf(t), rate, i: q.height, e: q.e, ...(q.short && { short: true }) }] : []));
   const areaOf = (t: Trace): number | undefined => plus(how.area) ?? plus((t.recorded?.area ?? "").replace(/ cm\u00b2$/, ""));
   function setup() {
     const t = curves().find(seen);

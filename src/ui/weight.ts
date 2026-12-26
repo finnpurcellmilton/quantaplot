@@ -6,7 +6,7 @@ import type { Trace } from "../core/trace";
 import type { Spectrum } from "../core/types";
 import { isHeat, KELVIN } from "../core/units";
 import { full } from "../core/working";
-import { choice, copyable, el, rich, table } from "./dom";
+import { choice, copyable, el, pointing, rich, table } from "./dom";
 import { drawnAt, taken, type Drawn, type Parts, type ToolPanel } from "./panel";
 
 const dash = "\u2014";
@@ -160,16 +160,17 @@ export function weightTool(p: Parts): WeightTool {
         answer.querySelector<HTMLInputElement>(`[data-counts="${i}"]`)?.focus();
       };
       const lost = molar && (of.loss / 100) * molar;
+      const least = leastOf(r);
       const cells = [
         `${degrees(r.stage.from, 0)} to ${degrees(r.stage.to, 0)}${r.hand ? " (by hand)" : ""}`,
-        share(of.loss),
-        ...(mg ? [full((of.loss * mg) / 100)] : []),
-        ...(lost ? [`${lost.toFixed(1)}${lost > 0 && leaving(lost)[0] ? ` (${leaving(lost)[0].text}?)` : ""}`] : []),
+        least + share(of.loss),
+        ...(mg ? [least + full((of.loss * mg) / 100)] : []),
+        ...(lost ? [`${least}${lost.toFixed(1)}${lost > 0 && !least && leaving(lost)[0] ? ` (${leaving(lost)[0].text}?)` : ""}`] : []),
         degrees(of.onset),
         degrees(of.fastest),
         degrees(of.end),
       ];
-      return el("tr", {}, el("td", {}, radio), el("td", {}, counts), el("td", {}, name), ...cells.map((c) => el("td", {}, rich(c))));
+      return pointing(el("tr", {}, el("td", {}, radio), el("td", {}, counts), el("td", {}, name), ...cells.map((c) => el("td", {}, rich(c)))), "C", of.fastest);
     });
     const top = table(["", "Counts", "Name", "Step (\u00b0C)", "Loss", ...(mg ? ["Loss (mg)"] : []), ...(molar ? ["Loss (g/mol)"] : []), "Onset (\u00b0C)", "Fastest (\u00b0C)", "End (\u00b0C)"], body, "weight");
     answer.append(top);
@@ -188,6 +189,9 @@ export function weightTool(p: Parts): WeightTool {
     below();
   }
 
+  /** What was lost by a step that goes on beyond the curve is more than what the curve shows. */
+  const leastOf = ({ of }: LossRow): string => (of.running === undefined && of.begun === undefined ? "" : of.loss < 0 ? "\u2264 " : "\u2265 ");
+
   /** What is left, and where the first few % are gone, for every curve on the figure. */
   function ends(t: Trace): HTMLElement[] {
     const mates = curves().filter((o) => o.visible || o === t);
@@ -197,7 +201,7 @@ export function weightTool(p: Parts): WeightTool {
       const left = leftAt(o, at);
       const mg = wholeMass(o);
       const all = rowsOf(o).filter((r) => !r.out);
-      return [names[i], ...goneAt(o).map((v) => degrees(v)), all.map((r) => share(r.of.loss)).join(", ") || dash, left ? `${share(left.mass)} at ${degrees(left.at, 0)} \u00b0C` : dash, ...(mates.some(wholeMass) ? [left && mg ? full((left.mass * mg) / 100) : dash] : [])];
+      return [names[i], ...goneAt(o).map((v) => degrees(v)), all.map((r) => leastOf(r) + share(r.of.loss)).join(", ") || dash, left ? `${share(left.mass)} at ${degrees(left.at, 0)} \u00b0C` : dash, ...(mates.some(wholeMass) ? [left && mg ? full((left.mass * mg) / 100) : dash] : [])];
     });
     return [el("h3", {}, mates.length > 1 ? "Every curve on the figure" : "The whole curve"), ...copyable(["Curve", ...GONE.map((v) => `${v}% lost by (\u00b0C)`), "Steps", "Left", ...(mates.some(wholeMass) ? ["Left (mg)"] : [])], body, "weight-all")];
   }

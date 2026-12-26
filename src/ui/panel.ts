@@ -121,6 +121,8 @@ export interface Remember {
   key: string;
   traces: Trace[];
   again(): Report | null;
+  /** Cautions that the tool shows itself, where they are of more use. */
+  above?: string[];
   /** How it was made, to make it again from saved work. */
   made?: { tool: string; group: string; state: unknown };
 }

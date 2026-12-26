@@ -324,7 +324,12 @@ export function findPhase(s: Complex, width: number, nucleus: string, both = fal
   const weight = all.map((b) => Math.sqrt(b.weight));
   const total = weight.reduce((a, v) => a + v, 0);
   const from = (rounds: number): Phase[] => {
-    const start = straight(all, weight, total, fold, rounds);
+    let start = straight(all, weight, total, fold, rounds);
+    // where the lines disagree with any usual slope, the recording may have begun some points late, which makes it steep
+    if (all.length >= 12 && start.agree < 0.75) {
+      const steep = straight(all, weight, total, fold, rounds, 1500);
+      if (steep.agree > start.agree + 0.15) start = steep;
+    }
     return [level(s, width, start), start];
   };
   const found = from(9);
@@ -351,9 +356,9 @@ function negative(s: Complex, p: Phase): number {
 }
 
 /** The straight line on which the phases of the lines lie. With every round, those far from it count less. */
-function straight(all: Beam[], weight: number[], total: number, fold: number, rounds: number): Phase {
-  let best = { score: -Infinity, zero: 0, first: 0 };
-  for (let first = -400; first <= 400; first += 2) {
+function straight(all: Beam[], weight: number[], total: number, fold: number, rounds: number, most = 400): Phase & { agree: number } {
+  let best = { score: -Infinity, zero: 0, first: 0, agree: 0 };
+  for (let first = -most; first <= most; first += 2) {
     let [c, d] = [0, 0];
     const angles = all.map((b) => fold * (b.angle - first * RADIAN * b.at));
     for (let round = 0; round < rounds; round++) {
@@ -367,8 +372,9 @@ function straight(all: Beam[], weight: number[], total: number, fold: number, ro
       }
     }
     // with few lines many slopes do as well, and then the small ones are the likely ones
-    const score = Math.hypot(c, d) / total - 5e-4 * Math.abs(first);
-    if (score > best.score) best = { score, zero: Math.atan2(d, c) / fold / RADIAN, first };
+    const agree = Math.hypot(c, d) / total;
+    const score = agree - (0.2 * Math.abs(first)) / most;
+    if (score > best.score) best = { score, zero: Math.atan2(d, c) / fold / RADIAN, first, agree };
   }
   return best;
 }

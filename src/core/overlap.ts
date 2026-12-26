@@ -1,18 +1,18 @@
 import { AREA, areaFactor, fitBands, fitFrom, MOST, type BandFit, type Baseline, type FittedBand, type Shape } from "./bandfit";
 import { findBands } from "./bands";
 import { absorbance, opaque, treated } from "./infrared";
-import { list } from "./labels";
+import { list, scaledTitle } from "./labels";
 import { withError } from "./lifetime";
-import { findFeatures, measurePeak } from "./peak";
+import { findFeatures, flatTop, measurePeak } from "./peak";
 import { toUnit, usable, type Points } from "./process";
 import { CITE } from "./sources";
 import type { Spectrum, XUnit } from "./types";
 import { convertX, HC_EV_NM, isInfrared, isPhoton } from "./units";
-import { figure, type Report } from "./working";
+import { figure, impossible, type Report } from "./working";
 
 /* Fitting the overlapping bands of one spectrum: what to fit, where to start, and the working. */
 
-type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind">;
+type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind" | "yTitle">;
 
 export interface OverlapInput {
   trace: Trace;
@@ -67,6 +67,21 @@ export function toFit(t: Trace): Points {
 function only(p: Points, keep: (i: number) => boolean): Points {
   const at = [...p.x.keys()].filter((i) => keep(i) && Number.isFinite(p.y[i]));
   return { x: Float64Array.from(at, (i) => p.x[i]), y: Float64Array.from(at, (i) => p.y[i]) };
+}
+
+/** Stretches inside the range where no light came through, so that no reading there could be used. */
+function gaps(t: Trace, [lo, hi]: [number, number]): [number, number][] {
+  if (!isInfrared(t)) return [];
+  const a = treated(t, "absorbance", false);
+  const kept = new Set(toFit(t).x);
+  const out: [number, number][] = [];
+  for (let i = 0, open = false; i < a.x.length; i++) {
+    const gone = a.x[i] >= lo && a.x[i] <= hi && !kept.has(a.x[i]);
+    if (gone && open) out[out.length - 1][1] = a.x[i];
+    else if (gone) out.push([a.x[i], a.x[i]]);
+    open = gone;
+  }
+  return out;
 }
 
 /** How wide a band is taken to be when it can't be measured, because it is a shoulder or sits on an edge. */
@@ -229,14 +244,25 @@ export function overlapReport(o: OverlapInput, r: Overlap): Report {
   const span = f.x[f.x.length - 1] - f.x[0];
   const top = Math.max(...bands.map((b) => Math.abs(b.height.v)));
   const tallest = f.total.reduce((m, v, i) => Math.max(m, Math.abs(v), Math.abs(v - f.under[i])), 0);
+  const dark = gaps(o.trace, r.range);
+  const lost = (b: FittedBand) => dark.some(([a, z]) => b.x.v > a - b.width.v / 4 && b.x.v < z + b.width.v / 4);
+  if (dark.length) {
+    const cut = bands.flatMap((b, i) => (lost(b) ? [i + 1] : []));
+    say(`Almost no light came through from ${list(dark.map(([a, z]) => `${a.toFixed(0)} to ${z.toFixed(0)}`))} ${u}, so the readings there are left out.${cut.length ? ` The top of ${n === 1 ? "the band" : `band${cut.length > 1 ? "s" : ""} ${list(cut.map(String))}`} is missing. Its height and area are worked out from the sides alone and depend on the shape that was chosen. Measure a thinner or more dilute sample.` : ""}`);
+  }
   bands.forEach((b, i) => {
     if (Math.abs(b.height.v) < 0.003 * top) say(`${name(i)} came out with almost no height. The data don't need it, so use fewer bands.`);
-    else if (Math.abs(b.height.v) > 3 * tallest) say(`${name(i)} is ${(Math.abs(b.height.v) / tallest).toFixed(0)} times taller than the data, and only fits because another band cancels it. Use fewer bands.`);
+    else if (Math.abs(b.height.v) > 3 * tallest && !lost(b)) say(`${name(i)} is ${(Math.abs(b.height.v) / tallest).toFixed(0)} times taller than the data, ${n > 1 ? "and only fits because another band cancels it. Use fewer bands." : "so most of it lies outside the readings or is cancelled by the baseline."}`);
     else if (b.width.v > 1.2 * span) say(`${name(i)} is broader than the range, so it acts as a baseline and not as a band.`);
     else if (b.x.v - f.x[0] < 0.02 * span || f.x[f.x.length - 1] - b.x.v < 0.02 * span) say(`${name(i)} sits at the end of the range, so half of it is a guess. Widen the range if you can.`);
     else if (!(b.x.error < 0.25 * b.width.v && b.height.error < 0.5 * Math.abs(b.height.v))) say(`${name(i)} is poorly fixed by the data: it overlaps so much with the others that they can trade places. Use fewer bands, or a narrower choice of shape.`);
   });
   if (f.alike > 0.8 && f.scatter > 0.004 * top) say(`The residuals run in waves, so the model misses something: another band, a different shape, or the baseline.`);
+  out.cautions.push(...impossible(o.trace));
+  const flat = isInfrared(o.trace) ? undefined : flatTop(within(o.trace, isPhoton(o.trace.xUnit) ? ([convertX(r.range[0], r.unit, o.trace.xUnit), convertX(r.range[1], r.unit, o.trace.xUnit)].sort((a, b) => a - b) as [number, number]) : r.range));
+  if (flat) say("The top is flat, with several readings of the same value, so the detector was probably saturated. The bands are then too low and too wide.");
+  const most = Math.max(...f.total);
+  if ((o.trace.kind === "absorption" || isLight(o.trace)) && !dark.length && most > 2 && !scaledTitle(o.trace)) say(`The absorbance goes up to ${figure(most, 3)}. Above about 2, stray light makes most instruments read too low, and the bands come out too low and too wide.`);
   if (o.trace.kind === "absorption" && r.unit === "eV" && Math.max(...f.under) < 0.5 * f.total[f.total.length - 1] && f.total[f.total.length - 1] > 0.6 * Math.max(...f.total)) say("The absorption keeps rising at the high-energy end of the range. A constant or a straight line doesn't describe such a rise, so the areas depend strongly on where the range ends.");
   return out;
 }

@@ -13,12 +13,13 @@ import { readWork, writeWork, type StoredWork } from "../src/core/work";
 import { methods, type Shown } from "../src/core/writeup";
 import { exampleNmr } from "../src/example-nmr";
 import { exampleNmr2d, recordedPlane } from "../src/example-nmr2d";
+import { noise } from "./make";
 import { CARBON, GROUPS, hsqc, MHZ } from "./make-nmr2d";
 
 const planeFrom = (fid: PlaneFid, about: Partial<Plane> = {}, how: Partial<PlaneHow> = {}): Plane => ({ sort: "HSQC", nuclei: ["1H", "13C"], mhz: [MHZ, CARBON], edited: true, fid, ...about, how: { ...startPlane({}), ...how } });
 const peaksIn = (p: Plane) => {
   const { sheet } = developPlane(p);
-  return crossPeaks(sheet, p, usualLevels(sheet).least);
+  return crossPeaks(sheet, p, usualLevels(sheet).least).filter((q) => !q.ripple);
 };
 /** The three groups, wherever they were recorded: "7.31/128.4 + , ...", by falling shifts. */
 const listed = (p: Plane): string => peaksIn(p).sort((a, b) => b.y - a.y).map((q) => `${q.x.toFixed(2)}/${q.y.toFixed(0)}${q.height > 0 ? "+" : "-"}`).join(" ");
@@ -141,6 +142,24 @@ describe("finished spectra of other programs", () => {
     expect(listed({ ...p, made: { ...sheet, z: z.slice(), grain: undefined } }).split(" ")).toHaveLength(4);
   });
 
+  it("marks ripples in a COSY as well, and doesn\u2019t widen the window for them", () => {
+    const n = 256;
+    const z = new Float32Array(n * n);
+    const next = noise(3);
+    for (let i = 0; i < z.length; i++) z[i] = 0.2 * next();
+    const put = (x: number, y: number, h: number) => {
+      const [i, j] = [x, y].map((v) => Math.round((v / 8) * (n - 1)));
+      for (let b = -8; b <= 8; b++) for (let a = -8; a <= 8; a++) z[(j + b) * n + i + a] += h * Math.exp(-(a * a + b * b) / 8);
+    };
+    // two groups that couple, what the end of the recording leaves on both sides of their peak, and three others
+    for (const [x, y, h] of [[5, 5, 900], [3, 3, 900], [5, 3, 900], [5, 3.6, 34], [5, 2.4, 34], [6, 6, 300], [6.5, 6.5, 300], [7, 7, 300], [6.5, 6, 300], [7, 6, 300], [7, 6.5, 300]]) for (const [a, b] of x === y ? [[x, y]] : [[x, y], [y, x]]) put(a, b, h);
+    const p: Plane = { sort: "COSY", nuclei: ["1H", "1H"], mhz: [400, 400], made: { z, nx: n, ny: n, x: [0, 8], y: [0, 8], grain: [4, 4] }, how: { from: "file", moved: [0, 0] } };
+    const rows = pairsOf({ name: "a", plane: p }, 5);
+    expect(rows.map((r) => `${r.x.toFixed(1)}/${r.y.toFixed(1)}${r.ripple ? " ripple" : ""}`).sort()).toEqual(["5.0/2.4 ripple", "5.0/3.0", "5.0/3.6 ripple", "6.5/6.0", "7.0/6.0", "7.0/6.5"]);
+    const w = planeWindow(developPlane(p).sheet, p);
+    expect([w.x[0] > 2.6, w.x[1] < 7.5]).toEqual([true, true]);
+  });
+
   it("shows nothing where the two sides of the diagonal point in opposite directions", () => {
     const n = 32;
     const z = new Float32Array(n * n);
@@ -208,6 +227,46 @@ describe("cross peaks", () => {
       expect(found.some((r) => r.unclear)).toBe(false);
       expect(cautions).not.toContain("no group");
     }
+  });
+
+  describe("beside a much higher peak", () => {
+    const [methoxy, near] = [{ H: 3.8, C: 55.4, high: 8 }, { H: 3.79, C: 59.4, high: -0.26 }];
+    const at = (rows: ReturnType<typeof pairsOf>, x: number, y: number) => rows.filter((r) => Math.abs(r.x - x) < 0.04 && Math.abs(r.y - y) < 0.5);
+
+    it("lists a group that is weak because its hydrogen is split a lot", () => {
+      const t = { name: "", plane: planeFrom(hsqc({ rows: 256, noise: 0.005, groups: [methoxy, near, { H: 1.2, C: 14.5, high: 5 }, { H: 3.65, C: 30, high: -5 }] })) };
+      const rows = pairsOf(t, usualLevels(developPlane(t.plane).sheet).least / 2);
+      expect(at(rows, near.H, near.C)).toMatchObject([{ group: "CH_{2}" }]);
+      expect(at(rows, near.H, near.C)[0].ripple).toBeUndefined();
+    });
+
+    it("marks what is there on both sides, and says so", () => {
+      const { sheet } = developPlane(planeFrom(hsqc({ rows: 256, noise: 0.005, groups: [methoxy, { H: 1.2, C: 14.5, high: 5 }, { H: 3.65, C: 30, high: -5 }] })));
+      const z = sheet.z.slice();
+      const place = (v: number, [a, b]: [number, number], n: number) => Math.round(((v - a) / (b - a)) * (n - 1));
+      for (const y of [51.4, 59.4]) {
+        const [i, j] = [place(3.8, sheet.x, sheet.nx), place(y, sheet.y, sheet.ny)];
+        for (let b = -6; b <= 6; b++) for (let a = -6; a <= 6; a++) z[(j + b) * sheet.nx + i + a] += 0.03 * highest(sheet.z) * Math.exp(-(a * a + b * b) / 8);
+      }
+      const t = { name: "", plane: { ...planeFrom(hsqc()), fid: undefined, made: { ...sheet, z }, how: { from: "file" as const, moved: [0, 0] as [number, number] } } };
+      const rows = pairsOf(t, 0.01 * highest(sheet.z));
+      expect([51.4, 59.4].map((y) => at(rows, 3.8, y)[0].ripple)).toEqual([true, true]);
+      expect(rows.filter(setApart).every((r) => r.ripple)).toBe(true);
+      const { cautions, steps } = pairsReport(t, rows.filter((r) => !setApart(r)), undefined, rows.filter(setApart));
+      expect(cautions.join()).toMatch(/weak peaks that can be ripples of a much higher peak aren\u2019t reported: .*Tick what is real/);
+      expect(steps.join()).toContain("less than 1/25 as high as another one near it");
+    });
+
+    it("lists pairs of a NOESY spectrum near the diagonal, which is much higher", () => {
+      const H = [7.85, 7.45, 4.35, 3.85, 3.62, 1.3];
+      const of = (ppm: number, width: number) => ({ ppm, width });
+      const close = [[0, 1], [3, 4], [2, 5]];
+      const spots = [...H.map((v) => ({ x: of(v, 1.5), y: of(v, 4), high: 100 })), ...close.flatMap(([a, b]) => [[a, b], [b, a]].map(([i, j]) => ({ x: of(H[i], 1.5), y: of(H[j], 4), high: -2.5 })))];
+      const fid = recordedPlane(spots, { points: 1024, rows: 256, mhz: [400, 400], width: [4000, 4000], centre: [4.5, 4.5], mode: "states-tppi", noise: 0.05, seed: 3 });
+      const t = { name: "", plane: { ...planeFrom(fid, { sort: "NOESY", nuclei: ["1H", "1H"], mhz: [400, 400], edited: undefined }) } };
+      const rows = pairsOf(t, usualLevels(developPlane(t.plane).sheet).least / 10).filter((r) => r.both && !setApart(r));
+      for (const [a, b] of close) expect(rows.some((r) => Math.abs(r.x - H[a]) < 0.04 && Math.abs(r.y - H[b]) < 0.04)).toBe(true);
+    });
   });
 
   describe("near the ends of the carbon axis", () => {
@@ -289,7 +348,7 @@ describe("cross peaks", () => {
     it("says which peaks aren\u2019t reported, and reports them on demand", () => {
       const t = { name: "", plane: planeFrom(edged({ groups: known }, [0.4, 0.4], 0.1)) };
       const rows = inOrder(pairsOf(t), false);
-      const [apart, sure] = [rows.filter(setApart), rows.filter((r) => !setApart(r))];
+      const [apart, sure] = [rows.filter((r) => r.edge), rows.filter((r) => !setApart(r))];
       expect(sure.map(name)).toEqual(three);
       expect(Math.max(...sure.map((r) => Math.abs(r.share)))).toBe(1);
       // heights are given as shares of the highest peak that is reported, even if the signal at the edge is higher

@@ -1,6 +1,7 @@
 import { ReadError } from "../core/types";
 import { openCompound } from "./compound";
 import type { Collection } from "./sets";
+import { asShown, shownBy, type Shown } from "./shown";
 import { cellOf, offersIn, type Grid } from "./table";
 
 /*
@@ -8,7 +9,7 @@ import { cellOf, offersIn, type Grid } from "./table";
  * (https://learn.microsoft.com/openspecs/office_file_formats/ms-xls/).
  */
 
-const RECORD = { formula: 0x06, end: 0x0a, locked: 0x2f, continued: 0x3c, sheet: 0x85, numbers: 0xbd, strings: 0xfc, shared: 0xfd, number: 0x203, text: 0x204, result: 0x207, packed: 0x27e, start: 0x809 } as const;
+const RECORD = { formula: 0x06, end: 0x0a, locked: 0x2f, continued: 0x3c, sheet: 0x85, numbers: 0xbd, strings: 0xfc, style: 0xe0, shared: 0xfd, number: 0x203, code: 0x41e, text: 0x204, result: 0x207, packed: 0x27e, start: 0x809 } as const;
 
 interface Rec {
   id: number;
@@ -49,6 +50,9 @@ export function openOldWorkbook(file: Uint8Array): Grid[] {
     sharedStrings(b, v, pieces, shared);
   }
 
+  const codes = new Map(records.filter((r) => r.id === RECORD.code && r.size > 4).map(({ at }): [number, string] => [v.getUint16(at, true), modern ? plain(at + 2) : letters(at + 3, b[at + 2], false)]));
+  const styles = records.filter((r) => r.id === RECORD.style).map(({ at }): Shown => shownBy(v.getUint16(at + 2, true), codes.get(v.getUint16(at + 2, true))));
+
   const grids: Grid[] = [];
   for (const s of records.filter((r) => r.id === RECORD.sheet)) {
     if (b[s.at + 5] !== 0) continue; // a sheet that holds a chart or a macro
@@ -68,14 +72,15 @@ export function openOldWorkbook(file: Uint8Array): Grid[] {
       else if (id === RECORD.end && --depth === 0) break;
       if (depth !== 1 || size < 6) continue; // a chart inside the sheet has records of its own
       const [row, column] = [v.getUint16(at, true), v.getUint16(at + 2, true)];
-      if (id === RECORD.number) put(row, column, v.getFloat64(at + 6, true));
-      else if (id === RECORD.packed) put(row, column, packed(v, at + 6));
-      else if (id === RECORD.numbers) for (let k = 0; 4 + 6 * k + 6 < size; k++) put(row, column + k, packed(v, at + 6 + 6 * k));
+      const show = (value: number, styled: number) => asShown(value, styles[v.getUint16(styled, true)]);
+      if (id === RECORD.number) put(row, column, show(v.getFloat64(at + 6, true), at + 4));
+      else if (id === RECORD.packed) put(row, column, show(packed(v, at + 6), at + 4));
+      else if (id === RECORD.numbers) for (let k = 0; 4 + 6 * k + 6 < size; k++) put(row, column + k, show(packed(v, at + 6 + 6 * k), at + 4 + 6 * k));
       else if (id === RECORD.shared) put(row, column, cellOf(shared[v.getUint32(at + 6, true)] ?? ""));
       else if (id === RECORD.text) put(row, column, cellOf(plain(at + 6)));
       else if (id === RECORD.formula) {
         // the result is a number, unless its last two bytes are 0xFFFF
-        if (v.getUint16(at + 12, true) !== 0xffff) put(row, column, v.getFloat64(at + 6, true));
+        if (v.getUint16(at + 12, true) !== 0xffff) put(row, column, show(v.getFloat64(at + 6, true), at + 4));
         else if (b[at + 6] === 0) awaiting = [row, column];
       } else if (id === RECORD.result && awaiting) {
         put(...awaiting, cellOf(plain(at)));

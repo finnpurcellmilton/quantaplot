@@ -199,6 +199,13 @@ export function shareDoubts(all: string[][]): { shared: Shared[]; own: string[][
   return { shared: [...counted].filter(([k]) => most.has(k)).map(([, { first: _, ...c }]) => c), own: all.map((row) => row.filter((s) => !most.has(key(s)))) };
 }
 
+/** What is said about each of them, less what is said about every one. Sentences that differ only in their numbers are the same. */
+export function notOfAll(all: string[][]): string[][] {
+  const key = (s: string) => s.replace(/[\d.,\u2212]+/g, "#");
+  const keys = all.map((row) => new Set(row.map(key)));
+  return all.map((row) => row.filter((s) => !keys.every((k) => k.has(key(s)))));
+}
+
 /**
  * Why each trace may not belong with the others: a shorter range than most, or the same readings as one before it.
  * `ends` are the first and last frequency where the positions are something else.

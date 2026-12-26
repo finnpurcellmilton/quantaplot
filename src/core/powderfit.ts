@@ -41,8 +41,10 @@ export interface PhaseFit {
   cellErrors: number[];
   /** How wide small crystals make the lines, at half height in 1/Å. Sizes follow from it. */
   width: Known;
-  /** The lines are hardly wider than those of the instrument. */
-  limit: boolean;
+  /** The lines are hardly wider than those of the instrument. Only the most that `width` could be is known then: all of theirs, which is this. */
+  limit?: number;
+  /** The width of the instrument in the middle of the pattern, in the same unit. */
+  instrument: number;
   /** Δd/d. */
   strain?: Known;
   /** By weight, of all that is crystalline. */
@@ -291,7 +293,8 @@ function describe(p: Points, sigma: Float64Array, q: Ready, phases: Phase[], r: 
       cell,
       cellErrors,
       width: { v: width, error: known ? known * worse : Infinity },
-      limit: width < 0.4 * instrument,
+      limit: width < 0.4 * instrument ? width + instrument : undefined,
+      instrument,
       strain: o.strain ? { v: v[m + 2], error: u[m + 2] * worse } : undefined,
       share: { v: 0, error: loose ? 0 : (e.scale[k] / s.scale[k]) * worse },
       part: parts[k],

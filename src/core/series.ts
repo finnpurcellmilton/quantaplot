@@ -1,5 +1,7 @@
 import { findBands } from "./bands";
 import { absorbance, treated } from "./infrared";
+import { scaledTitle } from "./labels";
+import { flatTop } from "./peak";
 import { toUnit, usable, valueAt, type Points } from "./process";
 import type { Spectrum, XUnit } from "./types";
 import { convertX, isInfrared, isPhoton } from "./units";
@@ -61,6 +63,36 @@ function meanNear(p: Points, at: number, around: number): number {
   return n ? sum / n : valueAt(p, at);
 }
 
+/** One reading further than this from an end is still at the end. */
+const NEARLY = 1.5;
+const reach = (p: Points): [number, number] => [p.x[0], p.x[p.x.length - 1]];
+const stepIn = (p: Points) => (p.x[p.x.length - 1] - p.x[0]) / Math.max(1, p.x.length - 1);
+
+/**
+ * The range to take areas over, so that they can be compared: what was asked for, as far as any of these spectra reach,
+ * or else the part that all of them cover. Undefined where all of them end at the same places.
+ */
+export function areaRange(list: Trace[], range?: [number, number]): [number, number] | undefined {
+  const all = list.map(readings).filter((p) => p.x.length > 1);
+  if (!all.length) return range;
+  const ends = all.map(reach);
+  const most: [number, number] = [Math.min(...ends.map((e) => e[0])), Math.max(...ends.map((e) => e[1]))];
+  if (range) return [Math.max(range[0], most[0]), Math.min(range[1], most[1])];
+  const least: [number, number] = [Math.max(...ends.map((e) => e[0])), Math.min(...ends.map((e) => e[1]))];
+  const near = NEARLY * Math.max(...all.map(stepIn));
+  return least[0] - most[0] < near && most[1] - least[1] < near ? undefined : least;
+}
+
+/** Is the top of this spectrum missing, where the number is taken from it? */
+export function cutIn(t: Trace, o: Taking): boolean {
+  if (t.kind !== "emission" && t.kind !== "excitation") return false;
+  const top = flatTop(t);
+  if (!top) return false;
+  if (o.take !== "at") return o.take === "area" || o.take === "top" || o.take === "place";
+  const [a, b] = top.map((v) => (isPhoton(t.xUnit) ? convertX(v, t.xUnit, "nm") : v)).sort((p, q) => p - q);
+  return [o.at, o.second?.at].some((v) => v !== undefined && v >= a && v <= b);
+}
+
 /** The number taken from one spectrum, or NaN where it has none. */
 export function takeFrom(t: Trace, o: Taking): number {
   if (o.take === "mean" || o.take === "pdi") return t.sizing?.[o.take] ?? NaN;
@@ -79,7 +111,13 @@ export function takeFrom(t: Trace, o: Taking): number {
     return o.second.how === "minus" ? v - w : v / w;
   }
   // already in the unit of the axis, so nothing is left to convert
-  if (o.take === "area") return emitted({ ...p, xUnit: "nm", kind: t.kind }, o.range, o.background ?? false).area;
+  if (o.take === "area") {
+    const near = NEARLY * stepIn(p);
+    const [a, b] = reach(p);
+    // an area over less than the others would only look smaller
+    if (o.range && (a > o.range[0] + near || b < o.range[1] - near)) return NaN;
+    return emitted({ ...p, xUnit: "nm", kind: t.kind }, o.range, o.background ?? false).area;
+  }
   if (o.take === "place") return bandsOf(t, o.range).main ?? NaN;
   const [lo, hi] = o.range ?? [-Infinity, Infinity];
   let top = NaN;
@@ -144,10 +182,12 @@ export function describeTaking(list: Trace[], o: Taking): Taken {
   const u = axisName(axis(t));
   const unit = u ? ` ${u}` : "";
   const kind = isInfrared(t) && t.kind !== "other" ? "absorption" : t.kind === "transmittance" ? "absorption" : t.kind;
-  const what = { absorption: "absorbance", emission: "emission", excitation: "excitation", cd: "CD", g: "g-factor", reflectance: "reflectance", ht: "detector voltage" }[kind as string] ?? "signal";
-  const capital = `${what.charAt(0).toUpperCase()}${what.slice(1)}`;
-  const flags = { absorbance: kind === "absorption" && !(o.take === "at" && o.second?.how === "over"), light: kind === "emission" || kind === "excitation" };
-  const own = kind === "chrom" ? t.yUnit && ` (${t.yUnit})` : { cd: " (mdeg)", emission: " (a.u.)", excitation: " (a.u.)" }[kind as string] ?? "";
+  // an absorption coefficient is called by its own title, and no rule for an absorbance holds for it
+  const scaled = scaledTitle(t);
+  const what = scaled ?? { absorption: "absorbance", emission: "emission", excitation: "excitation", cd: "CD", g: "g-factor", reflectance: "reflectance", ht: "detector voltage" }[kind as string] ?? "signal";
+  const capital = scaled ?? `${what.charAt(0).toUpperCase()}${what.slice(1)}`;
+  const flags = { absorbance: kind === "absorption" && !scaled && !(o.take === "at" && o.second?.how === "over"), light: kind === "emission" || kind === "excitation" };
+  const own = scaled ? "" : kind === "chrom" ? t.yUnit && ` (${t.yUnit})` : { cd: " (mdeg)", emission: " (a.u.)", excitation: " (a.u.)" }[kind as string] ?? "";
   const n = (v: number | undefined) => (v === undefined ? "?" : String(Number(v.toFixed(2))));
   const near = o.around ? `, as the mean of the readings within ${n(o.around)}${unit}` : "";
   const range = o.range ? ` from ${n(o.range[0])} to ${n(o.range[1])}${unit}` : "";

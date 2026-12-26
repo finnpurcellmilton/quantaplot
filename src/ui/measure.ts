@@ -1,8 +1,8 @@
-import { bandReport, findBands, widthOf, type Band } from "../core/bands";
+import { bandReport, clearestBands, findBands, widthOf, type Band } from "../core/bands";
 import type { FigureLabel, Reference, Series, Span, Under } from "../core/figure";
 import type { PlaneLayer, PlaneSpot } from "../core/planedraw";
 import { countable } from "../core/nmrsignals";
-import { findFeatures } from "../core/peak";
+import { clearest, findFeatures } from "../core/peak";
 import { isCounted, isSurvey } from "../core/photo";
 import type { Points } from "../core/process";
 import { canTauc, fitEdge, tauc, type Transition } from "../core/tauc";
@@ -13,11 +13,11 @@ import { isImpedance } from "../core/impedance";
 import { isSizing } from "../core/sizing";
 import { isThermal } from "../core/thermal";
 import { canFit } from "../core/ownreadings";
-import { mainFeature, measureOn, peakReport, peakRows, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, yieldReport, type Report, type Row, type Written, type YieldInput } from "../core/working";
+import { impossible, mainFeature, measureOn, peakReport, peakRows, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, yieldReport, type Report, type Row, type Written, type YieldInput } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
 import { valueAt } from "../core/process";
 import { exampleYield } from "../example";
-import { choice, el, segments, table } from "./dom";
+import { choice, el, pointing, rich, segments, table } from "./dom";
 import { atomsTool } from "./atoms";
 import { bandTool } from "./bandfit";
 import { diffractionTools } from "./diffraction";
@@ -50,46 +50,47 @@ import { createMany, type ManyPage, type Repeat } from "./many";
 
 export type Tool = "peaks" | "states" | "atoms" | "runs" | "redox" | "rates" | "device" | "heat" | "weight" | "sizes" | "cumulants" | "zeta" | "bet" | "micro" | "pores" | "uptake" | "check" | "circuit" | "bands" | "formula" | "stokes" | "gap" | "dots" | "yield" | "sphere" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
 
-const TOOLS: [Tool, string][] = [
-  ["peaks", "Peaks"],
-  ["elements", "Elements"],
-  ["states", "Fit states"],
-  ["atoms", "Composition"],
-  ["runs", "Peaks and areas"],
-  ["redox", "Redox peaks"],
-  ["rates", "Scan rates"],
-  ["device", "Solar cell"],
-  ["heat", "Transitions"],
-  ["weight", "Mass losses"],
-  ["sizes", "Particle sizes"],
-  ["cumulants", "Size from the decay"],
-  ["zeta", "Zeta potential"],
-  ["bet", "Surface area (BET)"],
-  ["micro", "Micropores (t-plot)"],
-  ["pores", "Pore sizes (BJH)"],
-  ["uptake", "Uptake"],
-  ["circuit", "Fit a circuit"],
-  ["check", "Check the data"],
-  ["bands", "Fit bands"],
-  ["stokes", "Stokes shift"],
-  ["gap", "Band gap"],
-  ["dots", "Dot size"],
-  ["yield", "Quantum yield"],
-  ["sphere", "Quantum yield in a sphere"],
-  ["g", "g-factor"],
-  ["life", "Lifetime"],
-  ["formula", "Fit a formula"],
-  ["series", "Series"],
-  ["transfer", "Energy transfer"],
-  ["map", "Map and 3D"],
-  ["xpeaks", "Peaks and sizes"],
-  ["crystals", "Which crystal"],
-  ["pattern", "Fit the pattern"],
-  ["signals", "Signals"],
-  ["lines", "NMR peaks"],
-  ["amount", "Amounts"],
-  ["cross", "Cross peaks"],
-  ["diffusion", "Diffusion"],
+/** Each with its name, and with what it is for. */
+const TOOLS: [Tool, string, string][] = [
+  ["peaks", "Peaks", "Position, height and width (FWHM)"],
+  ["elements", "Elements", "Which elements the peaks belong to"],
+  ["states", "Fit states", "Chemical states of one element"],
+  ["atoms", "Composition", "Atomic percent, from the areas of lines"],
+  ["runs", "Peaks and areas", "Retention, areas, resolution, purity"],
+  ["redox", "Redox peaks", "Potentials, currents, HOMO and LUMO"],
+  ["rates", "Scan rates", "What limits the current. Needs three"],
+  ["device", "Solar cell", "Voltage, current, fill factor, efficiency"],
+  ["heat", "Transitions", "Glass transition, melting and their heat"],
+  ["weight", "Mass losses", "How much is lost in each step, and where"],
+  ["sizes", "Particle sizes", "Mean size and width of each peak"],
+  ["cumulants", "Size from the decay", "Z-average and polydispersity"],
+  ["zeta", "Zeta potential", "And whether it keeps particles apart"],
+  ["bet", "Surface area (BET)", "Per gram, from the start of the isotherm"],
+  ["micro", "Micropores (t-plot)", "Pores under 2 nm, and the area outside"],
+  ["pores", "Pore sizes (BJH)", "Pore volume against diameter"],
+  ["uptake", "Uptake", "How much gas is taken up at a pressure"],
+  ["circuit", "Fit a circuit", "Resistances, capacitances and the like"],
+  ["check", "Check the data", "Can they be trusted (Kramers\u2013Kronig)?"],
+  ["bands", "Fit bands", "Takes overlapping bands apart"],
+  ["stokes", "Stokes shift", "From absorption to emission. Needs both"],
+  ["gap", "Band gap", "From where the absorption begins (Tauc)"],
+  ["dots", "Dot size", "Diameter of quantum dots, and how many"],
+  ["yield", "Quantum yield", "Against a reference dye, or in a sphere"],
+  ["sphere", "Quantum yield in a sphere", ""],
+  ["g", "g-factor", "CD over absorbance. Needs both"],
+  ["life", "Lifetime", "From a decay, with one or more parts"],
+  ["formula", "Fit a formula", "Your own, or one from a list"],
+  ["series", "Series", "A value against concentration, time\u2026"],
+  ["transfer", "Energy transfer", "Between two dyes (F\u00f6rster)"],
+  ["map", "Map and 3D", "Many spectra together"],
+  ["xpeaks", "Peaks and sizes", "Angles, spacings and crystal size"],
+  ["crystals", "Which crystal", "Known crystals with lines in these places"],
+  ["pattern", "Fit the pattern", "Cell, size and shares (Rietveld)"],
+  ["signals", "Signals", "Shifts, integrals, multiplets and J"],
+  ["lines", "NMR peaks", "Every line, with its shift and height"],
+  ["amount", "Amounts", "Purity, against an internal standard"],
+  ["cross", "Cross peaks", "Which shifts belong together"],
+  ["diffusion", "Diffusion", "Coefficient and size of each molecule"],
 ];
 
 /** The tools for X-ray diffraction, which are of no use to other traces. */
@@ -272,10 +273,13 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     else if (tool === "gap") gapResult();
     else if (tool === "yield") yieldResult();
     else if (tool) own[tool].result();
+    // a table of all traces, with the working of one of them
+    const [now, all] = [current as Remember | null, answer.querySelector("[id$='-all'], [id^='all-'], #sizes")];
+    if (many && now && all && tool && ONE.has(tool)) answer.append(many.mates(tool, rawOf(tool), { ...stateOf(tool, now.traces) }, now.traces[0], found!.cautions));
     return current;
   }
 
-  const say = (text: string) => answer.append(el("p", { className: "small" }, text));
+  const say = (text: string) => answer.append(el("p", { className: "small" }, rich(text)));
 
   /** The plot itself shows this measurement, so its text has to describe it. */
   const plotted = () => tool === "gap" || (tool !== null && !ASIDE.has(tool) && other() !== null && (!TOLD.has(tool) || tool === "circuit" || other()!.view() !== null));
@@ -291,7 +295,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     if (kept.has(m.key)) kept.set(m.key, m);
     const t = tool;
     const offers = many && t && ONE.has(t) ? [many.offer(t, rawOf(t), () => stateOf(t, m.traces), m.traces[0])] : [];
-    answer.append(...reportBlock(title, r, plotted() && !(tool && TOLD.has(tool)) ? "" : keep(m), ...offers));
+    answer.append(...reportBlock(title, r, [plotted() && !(tool && TOLD.has(tool)) ? "" : keep(m), ...offers], m.above));
   }
 
   /** Adds a measurement to the methods text, or takes it out. */
@@ -337,10 +341,16 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     if (isInfrared(t)) return bandsResult(t);
     const background = peaks.background && t.kind !== "cd" && t.kind !== "g";
     const rows = peakRows(t, background);
-    if (!rows.length) return say("No clear peak was found in this trace.");
+    if (!rows.length) {
+      say("No clear peak was found in this trace.");
+      for (const c of impossible(t)) answer.append(el("p", { className: "warn" }, c));
+      return;
+    }
     const chosen = rows.find((r) => r.feature.at === peaks.at) ?? nearest(t, rows) ?? mainFeature(t, rows)!;
     if (more === "strict" && peaks.at !== undefined && !nearest(t, rows)) return say(`No peak was found near ${placeOf("peaks", peaks.at, t)}.`);
     if (rows.length > 1 || chosen.feature.type !== "shoulder") answer.append(peakTable(t, rows, chosen));
+    const { more: left } = clearest(t);
+    if (left) say(`${left} less clear peak${left > 1 ? "s are" : " is"} not in this list. Cut the trace to the part you need under \u201cPrepare the data\u201d to see ${left > 1 ? "them" : "it"}.`);
     const r = peakReport(t, chosen.feature, background);
     if (r) show(`${t.name}`, r, { key: `peaks ${t.id} ${chosen.feature.at}`, traces: [t], again: () => peakReport(t, chosen.feature, background) });
   }
@@ -356,7 +366,8 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
 
   /* ---------- infrared bands ---------- */
 
-  const bandsOf = (t: Trace) => findBands(t, Math.max(0.1, Number(peaks.least) || 0) / 100);
+  const least = () => Math.max(0.1, Number(peaks.least) || 0) / 100;
+  const bandsOf = (t: Trace) => findBands(t, least());
   const isNamed = (t: Trace, at: number) => named.some((q) => q.id === t.id && q.at === at);
   /** The bands to report: those ticked, or all but the ones that come from the air or the diamond. */
   function listed(t: Trace): Band[] {
@@ -373,7 +384,9 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     const strongest = bands.reduce((a, b) => (b.height > a.height ? b : a));
     const chosen = bands.find((b) => b.at === peaks.at) ?? nearest(t, bands) ?? strongest;
     if (more === "strict" && peaks.at !== undefined && !nearest(t, bands)) return say(`No band was found near ${placeOf("peaks", peaks.at, t)}.`);
-    answer.append(bandTable(t, bands, chosen), el("p", { className: "small" }, "Tick the bands to name on the figure and to list in a report. With none ticked, the list has them all."));
+    answer.append(bandTable(t, bands, chosen), el("p", { className: "small" }, `Tick the bands to name on the figure and to list in a report. With none ticked, the list has them all${bands.some((b) => b.stray) && bands.some((b) => !b.stray) ? " but those of the air or the diamond" : ""}.`));
+    const { more: left } = clearestBands(t, least());
+    if (left) say(`${left} weaker band${left > 1 ? "s are" : " is"} not in this list.`);
     const report = () => {
       const now = bandsOf(t);
       const band = now.find((b) => b.at === chosen.at) ?? now[0];
@@ -411,7 +424,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
         answer.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
       };
       const cells = [`${where}${b.stray ? ` (${b.stray}?)` : ""}`, widthOf(b) ?? "\u2014", b.cut ? "cut off" : String(Number(b.height.toPrecision(3))), { s: "strong", m: "medium", w: "weak" }[b.strength]];
-      return el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box([b], `Name ${where} on the figure`, String(b.at))));
+      return pointing(el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box([b], `Name ${where} on the figure`, String(b.at)))), "cm-1", b.x);
     });
     return table(head, body);
   }
@@ -441,7 +454,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
         ...(ph ? [r.energy ? r.energy.x.toFixed(3) : "", r.own.fwhm?.toFixed(1) ?? "\u2014", r.energy?.fwhm === undefined ? "\u2014" : (1000 * r.energy.fwhm).toFixed(0)] : [r.own.fwhm?.toFixed(1) ?? "\u2014"]),
         r.height === undefined ? "\u2014" : Math.abs(r.height) >= 1e5 ? r.height.toExponential(2) : String(Number(r.height.toPrecision(4))),
       ];
-      return el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box));
+      return pointing(el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box)), ph ? "nm" : t.xUnit, r.own.x);
     });
     return table(head, body);
   }

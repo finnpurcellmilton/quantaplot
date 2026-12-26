@@ -56,6 +56,8 @@ export interface FittedState {
   share: Value;
   /** It ran to the end of the stretch that it may be in. */
   stopped?: boolean;
+  /** How far it stands out: all of its readings together, over what the noise adds to them. Noise alone can make about 4. */
+  clear: number;
 }
 
 export interface StatesFit {
@@ -387,6 +389,7 @@ function told(s: Setup, t: Tried, under: Under, even: boolean): StatesFit {
     const stopped = knob >= 0 && (model.at[i] <= knobs[knob].low + 1e-6 || model.at[i] >= knobs[knob].high - 1e-6);
     return {
       name: q.name,
+      clear: Math.sqrt(parts[i].reduce((sum, v, k) => sum + (v * s.weight[k]) ** 2, 0) / (even ? Math.max(chi, 1e-12) : 1)),
       tail: q.tail === true,
       held: knob < 0,
       x: of((r) => r.at[i]),

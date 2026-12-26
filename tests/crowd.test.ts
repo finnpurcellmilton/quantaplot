@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Rect } from "../src/core/micrograph";
-import { findParticles, SEARCH, type Finding } from "../src/core/particles";
+import { findParticles, SEARCH, typicalSize, type Finding } from "../src/core/particles";
+import { rings } from "../src/core/rings";
 import { sizeReport, pictureFrom } from "../src/core/microscopy";
 import { autoLook } from "../src/core/micrograph";
 import { noise } from "./make";
@@ -28,7 +29,7 @@ describe("particles in a crowd", () => {
     const told = sizeReport([p], "size", "none")!;
     expect(told.steps.join(" ")).toMatch(/looked for one by one: around every spot/);
     expect(told.steps.join(" ")).not.toContain("waist");
-    expect(told.cautions.join(" ")).toContain("spread, which comes out wider than it is");
+    expect(told.cautions.join(" ")).toMatch(/10 to 15% too large or too small.*the spread comes out wider than it is/);
     expect(told.written.method.map((q) => q.text).join(" ")).toMatch(/^Each particle on the micrographs was outlined by the closed line around it/);
     const loose = { ...p, id: 2, found: { ...f, singly: undefined } };
     expect(sizeReport([p, loose], "size", "none")!.steps.join(" ")).toMatch(/To find them on 1 of the pictures, the background .* On the others the particles are crowded/);
@@ -48,6 +49,31 @@ describe("particles in a crowd", () => {
     const told = sizeReport([p], "size", "none")!;
     expect(told.steps.join(" ")).toContain(`That went wrong for ${f.mended}, as it can where particles touch. They were outlined by the closed line`);
     expect(told.written.method.map((q) => q.text).join(" ")).toContain(`where this failed (${f.mended} of them), the closed line around the particle`);
+  });
+
+  it("are found where thousands of small ones fill a large picture", () => {
+    // less than a hundredth of the width, which a small copy of the picture doesn\u2019t show
+    const [n, d] = [400, 16];
+    const piece = crowd(n, d);
+    const [w, h] = [4 * n, n];
+    // turned over from piece to piece, so that the edges fit
+    const over = (k: number) => (Math.floor(k / n) % 2 ? n - 1 - (k % n) : k % n);
+    const wide = { width: w, height: h, data: Float32Array.from({ length: w * h }, (_, i) => piece.data[Math.floor(i / w) * n + over(i % w)]) };
+    expect(Math.abs(Math.log(typicalSize(wide, all(wide), true) / d))).toBeLessThan(0.4);
+    const f = findParticles(wide, all(wide), SEARCH);
+    expect(f.singly).toBe(true);
+    const list = [0, 1, 2, 3].flatMap((k) => piece.list.map((b) => ({ ...b, x: k * n + (k % 2 ? n - b.x : b.x) }))).filter((b) => b.y > d && b.y < h - d && b.x > d && b.x < w - d);
+    const r = ratios(list, f);
+    expect(r.length).toBeGreaterThan(0.88 * list.length);
+    expect(Math.abs(mean(r) - 1)).toBeLessThan(0.08);
+  });
+
+  it("aren\u2019t dropped after the first six thousand", () => {
+    const [n, step] = [90, 12];
+    const side = n * step;
+    const v = Float32Array.from({ length: side * side }, (_, i) => Math.exp(-((((i % side) % step) - 5.3) ** 2 + ((Math.floor(i / side) % step) - 5.3) ** 2) / 8));
+    const seen = new Set(rings(v, side, side, 8).dark.map((q) => `${Math.floor(q.x / step)} ${Math.floor(q.y / step)}`));
+    expect(seen.size).toBeGreaterThan(0.95 * n * n);
   });
 
   it("keep to the sizes that were asked for", () => {

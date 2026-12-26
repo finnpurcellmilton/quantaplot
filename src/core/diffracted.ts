@@ -1,6 +1,6 @@
 import { list } from "./labels";
 import { planeText, type Crystal } from "./lattice";
-import { linesOf, radiationText, SPHERE, systemOf } from "./powder";
+import { linesOf, RADIATION, radiationText, SPHERE, systemOf } from "./powder";
 import type { PatternFit, PatternInput, PhaseFit } from "./powderfit";
 import type { Match } from "./powdermatch";
 import { CITE } from "./sources";
@@ -35,11 +35,24 @@ export interface SizeInput {
   known: boolean;
 }
 
-export const sizeText = (q: XrdPeak, r: Radiation, o: SizeInput): string => {
-  const s = scherrer(q, r.first, o.instrument, o.K);
-  return s.limit ? `over ${sig(s.size, 1)}` : sig(s.size, 2);
+/** A lower limit, rounded down so that it stays one. */
+const least = (v: number): string => {
+  const place = 10 ** (Math.floor(Math.log10(v)) - 1);
+  return sig(Math.floor(v / place + 1e-9) * place, 2);
 };
 
+export const sizeText = (q: XrdPeak, r: Radiation, o: SizeInput): string => {
+  const s = scherrer(q, r.first, o.instrument, o.K);
+  return s.limit ? `over ${least(s.size)}` : sig(s.size, 2);
+};
+
+/** What was taken in place of a wavelength that the file doesn't tell. */
+const guessedText = (r: Radiation): string =>
+  Math.abs(r.first / RADIATION.Cu.first - 1) < 1e-3
+    ? "The file doesn\u2019t say which X-rays were used, so copper was assumed. Set them in the list of traces."
+    : `The file doesn\u2019t say which X-rays were used. The pattern reaches further than copper can, so a wavelength of ${sig(r.first, 4)} \u00c5 was made up to turn q into angles. The distances between planes don\u2019t depend on it, but the angles do. Set the X-rays in the list of traces.`;
+
+const leansText = (leans: number): string => `Much of the width comes from the diffractometer. If the width typed for it is wrong by 10%, the size changes by about ${Math.round(10 * leans)}%.`;
 const instrumentCaution = "The width that the diffractometer gives by itself was left at 0.1\u00b0, which is typical and not measured. For crystals this large it matters. Measure a standard with large crystals, such as LaB_{6}, and type the width of its lines.";
 
 export function xrdPeakReport(name: string, q: XrdPeak, all: XrdPeak[], r: Radiation, o: SizeInput): Report {
@@ -47,30 +60,31 @@ export function xrdPeakReport(name: string, q: XrdPeak, all: XrdPeak[], r: Radia
   const theta = q.at / 2;
   const cautions: string[] = [];
   if (s.limit) cautions.push(`This peak is hardly wider than the diffractometer makes it, so the size is only a lower limit.`);
-  else if (!o.known && s.size > 15) cautions.push(instrumentCaution);
+  if (!o.known && s.size > 15) cautions.push(instrumentCaution);
+  else if (!s.limit && s.leans > 1) cautions.push(leansText(s.leans));
   if (!Number.isFinite(q.widthError)) cautions.push("The width of this peak ended at the edge of what the fit allows, so it has no error, and the size is only a rough guess. Record it for longer, so that it has more counts.");
   const beside = all.filter((p) => p !== q && Math.abs(p.at - q.at) < 0.8 * (p.width + q.width));
   if (beside.length) cautions.push(`This peak runs into ${beside.length === 1 ? `the one at ${degrees(beside[0].at, 1)}` : `those at ${list(beside.map((p) => degrees(p.at, 1)))}`}, which makes its width and size less certain. If the crystal has two lines here that weren\u2019t told apart, the size comes out too small.`);
-  if (r.guessed) cautions.push("The file doesn\u2019t say which X-rays were used, so copper was assumed. Set them in the list of traces.");
+  if (r.guessed) cautions.push(guessedText(r));
   return {
     results: [
       { name: "2\u03b8", value: `${within(q.at, q.error, 4)}\u00b0` },
       { name: "d", value: `${sig(q.d, 4)} \u00c5` },
       { name: "Width (FWHM)", value: `${within(q.width, q.widthError, 3)}\u00b0` },
-      { name: "Size of the crystals", value: s.limit ? `over ${sig(s.size, 1)} nm` : `${within(s.size, s.error, 3)} nm`, note: `K = ${o.K}` },
+      { name: "Size of the crystals", value: s.limit ? `over ${least(s.size)} nm` : `${within(s.size, s.error, 3)} nm`, note: `K = ${o.K}` },
     ],
     steps: [
       `The peak was fitted with a shape between a Gaussian and a Lorentzian (${percent(q.mix)} Lorentzian) on a smooth background${r.second ? ", together with the smaller copy of it that K\u03b1_{2} makes. The numbers are those of K\u03b1_{1}" : ""}. It is at 2\u03b8 = ${within(q.at, q.error, 5)}\u00b0 and ${within(q.width, q.widthError, 3)}\u00b0 wide at half height.`,
       `Bragg\u2019s law gives the distance between the planes: d = \u03bb/(2 sin \u03b8) = ${r.first.toFixed(4)}/(2 \u00d7 sin ${degrees(theta, 3)}) = ${sig(q.d, 4)} \u00c5.`,
-      `The diffractometer alone would make the peak b = ${o.instrument}\u00b0 wide. What small crystals add is \u03b2 = B \u2212 b^{2}/B = ${q.width.toFixed(3)} \u2212 ${o.instrument}^{2}/${q.width.toFixed(3)} = ${s.own.toFixed(3)}\u00b0 = ${sig((s.own * Math.PI) / 180, 3)} rad.`,
-      `Scherrer\u2019s equation gives the size: L = K\u03bb/(\u03b2 cos \u03b8) = ${o.K} \u00d7 ${(r.first / 10).toFixed(5)}/(${sig((s.own * Math.PI) / 180, 3)} \u00d7 cos ${degrees(theta, 2)}) = ${sig(s.size, 3)} nm.`,
+      `The diffractometer alone would make the peak b = ${o.instrument}\u00b0 wide. ${s.limit ? `That is so much of its width that what small crystals add can\u2019t be told. It is less than all of it, \u03b2 = B = ${q.width.toFixed(3)}` : `What small crystals add is \u03b2 = B \u2212 b^{2}/B = ${q.width.toFixed(3)} \u2212 ${o.instrument}^{2}/${q.width.toFixed(3)} = ${s.own.toFixed(3)}`}\u00b0 = ${sig((s.own * Math.PI) / 180, 3)} rad.`,
+      `Scherrer\u2019s equation gives the size: L = K\u03bb/(\u03b2 cos \u03b8) = ${o.K} \u00d7 ${(r.first / 10).toFixed(5)}/(${sig((s.own * Math.PI) / 180, 3)} \u00d7 cos ${degrees(theta, 2)}) = ${sig(s.size, 3)} nm.${s.limit ? " The crystals are larger than that, and this peak can\u2019t say by how much." : ""}`,
       `K depends on the shape of the crystals and on what is called their size. 0.9 is the usual choice. With K = 1.07 the result is the diameter of spheres, here ${sig((s.size * 1.07) / o.K, 3)} nm. The \u00b1 only says how well the peak could be fitted. The choice of K, the width of the diffractometer and strain can change the size by more than that.`,
       "The size is an average that leans towards the largest crystals. A particle that is made of several crystals counts as several, and strain or faults widen peaks as well, which makes crystals seem smaller than they are.",
     ],
     cautions,
     sources: [CITE.langford, CITE.halder],
     written: {
-      result: `The XRD peak of ${name} at 2\u03b8 = ${degrees(q.at, 1)} (d = ${sig(q.d, 3)} \u00c5) is ${degrees(q.width, 2)} wide at half height, which gives a crystallite size of ${s.limit ? "at least " : ""}${sig(s.size, s.limit ? 1 : 2)} nm.`,
+      result: `The XRD peak of ${name} at 2\u03b8 = ${degrees(q.at, 1)} (d = ${sig(q.d, 3)} \u00c5) is ${degrees(q.width, 2)} wide at half height, which gives a crystallite size of ${s.limit ? `at least ${least(s.size)}` : sig(s.size, 2)} nm.`,
       method: [{ text: `Crystallite sizes were estimated from the widths of peaks in the XRD patterns with Scherrer\u2019s equation (K = ${o.K}), after taking off an instrumental width of ${o.instrument}\u00b0.`, cites: [CITE.langford, CITE.halder] }],
     },
   };
@@ -132,7 +146,7 @@ export function crystalReport(name: string, chosen: Chosen[], peaks: XrdPeak[], 
   if (missing.length) cautions.push(`No peak was found where strong lines should be: ${list(missing.slice(0, 5))}. Crystals that all lie in the same direction can hide lines.`);
   const widths = peaks.filter((p) => p.share > 0.2).map((p) => p.width).sort((a, b) => a - b);
   if (widths[widths.length >> 1] > 0.8 && chosen.some((c) => /zinc blende|wurtzite/.test(c.crystal.name))) cautions.push("Zinc blende and wurtzite are the same layers in another order. Small crystals often mix the two, and their patterns are then somewhere in between.");
-  if (r.guessed) cautions.push("The file doesn\u2019t say which X-rays were used, so copper was assumed. Set them in the list of traces.");
+  if (r.guessed) cautions.push(guessedText(r));
   const named = assigned.filter((a) => a.by.length).map((a) => `${degrees(a.peak.at, 1)} ${chosen.length > 1 ? a.by.slice(0, 2).map((b) => `${b.hkl} of ${b.crystal}`).join(" or ") : a.by.map((b) => b.hkl).join(" and ")}`);
   const cod = chosen.some((c) => c.crystal.source.startsWith("Crystallography Open Database"));
   const result = `The XRD pattern of ${name} fits ${list(chosen.map((c) => c.crystal.name))} (${list(chosen.map((c) => c.crystal.source))}).`;
@@ -163,9 +177,9 @@ export function cellOf(f: PhaseFit): { name: string; value: string; off: number 
   return keep.filter((i) => f.cellErrors[i] > 0).map((i) => ({ name: EDGE[i], value: `${within(f.cell[i], f.cellErrors[i], 5)}${i < 3 ? " \u00c5" : "\u00b0"}`, off: f.cell[i] / listed[i] - 1 }));
 }
 
-/** In nm: with K as in Scherrer's equation, or the diameter of spheres. */
+/** In nm: with K as in Scherrer's equation, or the diameter of spheres. For lines hardly wider than the instrument's, the least that it can be. */
 export function sizeOf(f: PhaseFit, K: number): { v: number; error: number } {
-  const v = (0.1 * K) / f.width.v;
+  const v = (0.1 * K) / (f.limit ?? f.width.v);
   return { v, error: (v * f.width.error) / f.width.v };
 }
 
@@ -180,14 +194,18 @@ export function patternReport(name: string, fit: PatternFit, input: PatternInput
   for (const f of fit.phases) for (const c of cellOf(f)) if (Math.abs(c.off) > 0.045) cautions.push(`${c.name} of ${f.crystal.name} ended at the most that the fit allows, 5% from the listed value, so this isn\u2019t the right crystal.`);
   const limited = fit.phases.filter((f) => f.limit && !unseen.includes(f));
   if (limited.length) cautions.push(`The lines of ${list(limited.map((f) => f.crystal.name))} are hardly wider than the diffractometer makes them, so ${limited.length === 1 ? "its size is" : "their sizes are"} only a lower limit.`);
-  else if (!o.known && fit.phases.some((f) => sizeOf(f, o.K).v > 15)) cautions.push(instrumentCaution);
-  if (fit.radiation.guessed) cautions.push("The file doesn\u2019t say which X-rays were used, so copper was assumed. Set them in the list of traces.");
+  if (!o.known && fit.phases.some((f) => sizeOf(f, o.K).v > 15)) cautions.push(instrumentCaution);
+  else {
+    const leans = Math.max(0, ...fit.phases.filter((f) => !f.limit && !unseen.includes(f)).map((f) => f.instrument / f.width.v));
+    if (leans > 1) cautions.push(leansText(leans));
+  }
+  if (fit.radiation.guessed) cautions.push(guessedText(fit.radiation));
   if (fit.phases.some((f) => /zinc blende|wurtzite/.test(f.crystal.name) && sizeOf(f, 1).v < 12) && gof > 1.2) cautions.push("Zinc blende and wurtzite are the same layers in another order. Small crystals often have layers out of order, which this fit doesn\u2019t know. The shares and sizes of the two are then only a description.");
   if (many) cautions.push("The shares are of what is crystalline. Ligands, solvent and anything without order aren\u2019t counted.");
-  if (fit.B.v > 5.5 || fit.B.v < 0.02) cautions.push("How much the atoms move came out at the edge of what is possible. That often makes up for something else, such as a rough surface or a background that isn\u2019t right.");
+  if (!input.loose && (fit.B.v > 5.5 || fit.B.v < 0.02)) cautions.push("How much the atoms move came out at the edge of what is possible. That often makes up for something else, such as a rough surface or a background that isn\u2019t right.");
   const sizes = (f: PhaseFit) => {
     const s = sizeOf(f, o.K);
-    return f.limit ? `over ${sig(s.v, 1)} nm` : `${within(s.v, s.error, 3)} nm`;
+    return f.limit ? `over ${least(s.v)} nm` : `${within(s.v, s.error, 3)} nm`;
   };
   const spheres = (f: PhaseFit) => sizeOf(f, SPHERE);
   const results = fit.phases.flatMap((f) => [
@@ -200,7 +218,7 @@ export function patternReport(name: string, fit: PatternFit, input: PatternInput
   const shifted = fit.shift ? ` The sample was allowed to lie too high or too low, which moves lines by an amount that goes with cos \u03b8: ${within(fit.shift.v, fit.shift.error, 2)}\u00b0 at low angles.` : "";
   const method: Sentence[] = [
     { text: `XRD patterns were fitted as a whole with patterns calculated from crystal structures on a polynomial background, after Rietveld.`, cites: [CITE.rietveld, ...(fit.phases.some((f) => f.crystal.source.startsWith("Crystallography Open Database")) ? [CITE.cod] : [])] },
-    { text: `The cell, the width of the lines and one overall displacement parameter were refined, and the atoms were kept in place. Lines were given the pseudo-Voigt shape of Thompson, Cox and Hastings, and sizes were taken from their widths with K = ${o.K} and an instrumental width of ${o.instrument}\u00b0.`, cites: [CITE.thompson, CITE.langford] },
+    { text: `${input.loose ? "The cell and the width of the lines were refined" : "The cell, the width of the lines and one overall displacement parameter were refined"}, and the atoms were kept in place. Lines were given the pseudo-Voigt shape of Thompson, Cox and Hastings, and sizes were taken from their widths with K = ${o.K} and an instrumental width of ${o.instrument}\u00b0.`, cites: [CITE.thompson, CITE.langford] },
     ...(many ? [{ text: "Shares by weight followed from the scale factors, the cell volumes and the masses in the cells.", cites: [CITE.hill] }] : []),
     ...(input.loose ? [{ text: "Every line had a strength of its own." }] : []),
   ];
@@ -208,9 +226,11 @@ export function patternReport(name: string, fit: PatternFit, input: PatternInput
     results: [...results, { name: "R_{wp}", value: `${sig(100 * fit.rwp, 3)}%`, note: `${sig(100 * fit.expected, 3)}% would be left by noise alone` }],
     steps: [
       `The pattern of ${list(fit.phases.map((f) => f.crystal.name))} was worked out for ${radiationText(fit.radiation)} from where the atoms are, and fitted to ${fit.x.length} readings from ${degrees(fit.x[0], 1)} to ${degrees(fit.x[fit.x.length - 1], 1)} on a background with ${input.terms} terms. Each reading counts by its uncertainty, which comes from the scatter of the readings themselves.`,
-      `The cell, the width of the lines and how much the atoms move were changed until the differences were smallest. The atoms stay at their listed places in the cell.${shifted}${input.loose ? " Every line had a strength of its own, for crystals that lie in the same direction." : ""}`,
-      `Small crystals make every line of ${first.crystal.name} ${sig(first.width.v, 3)} \u00c5^{\u22121} wide in 1/d, on top of ${o.instrument}\u00b0 from the diffractometer. Size = K over this width = ${o.K}/${sig(first.width.v, 3)} \u00c5 = ${sig(sizeOf(first, o.K).v, 3)} nm. Lines of spheres that wide belong to a diameter of ${sig(SPHERE, 3)}/${sig(first.width.v, 3)} \u00c5 = ${sig(spheres(first).v, 3)} nm.`,
-      `The atoms move or are out of place by B = ${within(fit.B.v, fit.B.error, 2)} \u00c5^{2}, one value for all of them.`,
+      `${input.loose ? "The cell and the width of the lines" : "The cell, the width of the lines and how much the atoms move"} were changed until the differences were smallest. The atoms stay at their listed places in the cell.${shifted}${input.loose ? " Every line had a strength of its own, for crystals that lie in the same direction." : ""}`,
+      first.limit
+        ? `The lines of ${first.crystal.name} are hardly wider than the ${o.instrument}\u00b0 that the diffractometer gives. Even if small crystals made all of their width, ${sig(first.limit, 3)} \u00c5^{\u22121} in 1/d, the size would be K over this width = ${o.K}/${sig(first.limit, 3)} \u00c5 = ${sig(sizeOf(first, o.K).v, 3)} nm, so it is larger.`
+        : `Small crystals make every line of ${first.crystal.name} ${sig(first.width.v, 3)} \u00c5^{\u22121} wide in 1/d, on top of ${o.instrument}\u00b0 from the diffractometer. Size = K over this width = ${o.K}/${sig(first.width.v, 3)} \u00c5 = ${sig(sizeOf(first, o.K).v, 3)} nm. Lines of spheres that wide belong to a diameter of ${sig(SPHERE, 3)}/${sig(first.width.v, 3)} \u00c5 = ${sig(spheres(first).v, 3)} nm.`,
+      input.loose ? `How much the atoms move or are out of place was held at B = ${sig(fit.B.v, 2)} \u00c5^{2}, as free strengths of the lines take its place.` : `The atoms move or are out of place by B = ${within(fit.B.v, fit.B.error, 2)} \u00c5^{2}, one value for all of them.`,
       ...(many ? ["The share of a crystal is its scale factor times the mass and the volume of its cell, over the sum of these for all."] : []),
       "The uncertainties are one standard error of this fit. They don\u2019t include what the model gets wrong, such as crystals of many sizes or shapes.",
     ],

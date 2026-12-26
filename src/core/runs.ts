@@ -104,6 +104,16 @@ function tabled(t: Trace, o: RunOptions): RunRow[] {
   });
 }
 
+/** The peaks that are too small to be in the table: how many, and what share of all areas they would have. */
+export function leftOut(t: Trace, o: RunOptions): { many: number; share: number } {
+  const rows = runRows(t, o);
+  if (!(o.least > 0) || !rows.length) return { many: 0, share: 0 };
+  const small = runRows(t, { ...o, least: 0 }).filter((r) => !r.out && !rows.some((q) => r.t >= q.from && r.t <= q.to));
+  const counted = rows.reduce((s, r) => s + (r.out ? 0 : r.area), 0);
+  const area = small.reduce((s, r) => s + r.area, 0);
+  return { many: small.length, share: area > 0 ? (100 * area) / (counted + area) : 0 };
+}
+
 /** Limits so many widths apart, or a line that climbs or falls by this share of the height, show a baseline that drifts. */
 const APART = 8;
 const STEEP = 0.1;
@@ -175,9 +185,14 @@ export function runReport(t: Trace, rows: RunRow[], row: RunRow, o: RunOptions):
 
   const cautions: string[] = [];
   if (row.flat) cautions.push("The top is cut off, because the detector had reached its limit. The true area and height are larger. Dilute the sample or inject less.");
-  if (row.joined.some(Boolean) && (row.resolution ?? 9) < 1.5) cautions.push("This peak and the one before it are not fully separated (R_{s} is below 1.5), so where one area ends and the other begins is a choice.");
-  else if (row.joined.some(Boolean) && !row.half) cautions.push("A neighbour is in the way of this peak at half of its height, so it has no width, plates or resolution.");
-  else if (row.joined[1] && (rows[i + 1]?.resolution ?? 9) < 1.5) cautions.push("This peak and the one after it are not fully separated (R_{s} is below 1.5), so where one area ends and the other begins is a choice.");
+  /** A peak and its neighbour that share a line under them. Where the lower one has no width of its own, there is no resolution either. */
+  const mixed = (q: RunRow | undefined) => (q === undefined ? "" : q.resolution === undefined ? "overlap so much that no resolution can be given" : q.resolution < 1.5 ? "are not fully separated (R_{s} is below 1.5)" : "");
+  const [first, next] = [row.joined[0] ? mixed(row) : "", row.joined[1] ? mixed(rows[i + 1]) : ""];
+  for (const [who, how] of first === next ? [["both of its neighbours", first]] : [["the one before it", first], ["the one after it", next]]) if (how) cautions.push(`This peak and ${who} ${how}, so where one area ends and the other begins is a choice.`);
+  if (row.joined.some(Boolean) && !row.half) cautions.push("A neighbour is in the way of this peak at half of its height, so it has no width, plates or resolution.");
+  else if (row.tailing && (row.tailing > 1.3 || row.tailing < 0.77)) cautions.push(`This peak isn\u2019t symmetrical (A_{s} = ${row.tailing.toFixed(2)}). The column can do that, or a second substance hidden at its foot, which its area then includes.`);
+  const small = leftOut(t, o);
+  if (row.share !== undefined && small.share >= 0.1) cautions.push(`${small.many === 1 ? "A smaller peak is" : `${small.many} smaller peaks are`} not in the table, as ${small.many === 1 ? "it is" : "they are"} less than ${figure(o.least)}% as high as the tallest. With ${small.many === 1 ? "it" : "them"}, this peak has ${(row.share * (1 - small.share / 100)).toFixed(2)}% of all areas. Set the smallest peak to 0 to list ${small.many === 1 ? "it" : "them"}.`);
   if (drifting(row)) cautions.push("The baseline drifts under this peak, so its area depends on where the line under it ends. Look at both ends on the plot. Drag across the peak to set them yourself, or first subtract a run without a sample, under \u201cPrepare the data\u201d.");
   const across = t.x.filter((x) => x >= row.from && x <= row.to).length;
   if (across < 15) cautions.push(`Only ${across} readings lie across this peak. About 20 are needed for a reliable area, so record more of them each second.`);

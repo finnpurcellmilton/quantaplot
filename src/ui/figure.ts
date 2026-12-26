@@ -1,7 +1,7 @@
 /** Draws the panel at hand. */
 
 import { type FigureOptions, type FrameStyle, type LegendPlace, renderFigure, type Series, wrap } from "../core/figure";
-import { againstPotential, mixed, ramanLabel, yLabel } from "../core/labels";
+import { againstPotential, mixed, ramanLabel, scaledTitle, yLabel } from "../core/labels";
 import { LINES, ordered, rampOf, slot } from "../core/palette";
 import { hostsOf, insetSize, letterOn, panelSize, placeOf } from "../core/panels";
 import { type Plate, renderPlate } from "../core/plate";
@@ -231,6 +231,7 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
     if (said) return `${said}${apart ? " (offset)" : ""}`;
     const kinds = mine.map((t) => t.kind);
     const to100 = mine.some((t) => (t.kind === "transmittance" || t.kind === "reflectance") && isPercent(t));
+    if (now.normalise === "none" && mine.some(scaledTitle)) return `${shared(mine.map(scaledTitle)) || "Signal (mixed units)"}${apart ? " (offset)" : ""}`;
     const own = now.normalise === "none" && kinds.length > 0 && kinds.every((k) => k === "other");
     if (now.group === "raman" && !mixed(kinds) && kinds.every((k) => k === "emission" || k === "other")) return `${ramanLabel(now.normalise)}${apart ? " (offset)" : ""}`;
     return (own && (shared(mine.map((t) => t.yTitle)) || (!apart && mine.every((t) => againstPotential(t.xTitle)) && "Current"))) || `${yLabel(kinds, now.normalise, to100 && !apart, mine.map((t) => t.yUnit))}${apart ? " (offset)" : ""}`;
@@ -331,7 +332,6 @@ export function draw(): void {
   $("settings").hidden = !any;
   jump.shown(any && pageNow() === "figure");
   $("writeup").hidden = !any;
-  $("below").hidden = !any;
   $("clear").hidden = !anything() && !structures.count();
   $("add-bars").hidden = !any || now.whole;
   $("structures").hidden = !any && !structures.count();

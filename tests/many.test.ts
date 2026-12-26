@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellText, columnsOf, csvOf, farOff, headOf, limitFor, meanAndSpread, oddOnes, plainTable, shareDoubts, spreadText, valueIn, type Cell, type Outcome } from "../src/core/many";
+import { cellText, columnsOf, csvOf, farOff, headOf, limitFor, meanAndSpread, notOfAll, oddOnes, plainTable, shareDoubts, spreadText, valueIn, type Cell, type Outcome } from "../src/core/many";
 
 const cell = (n: number, step = 0.01, err?: number): Cell => ({ n, step, ...(err !== undefined && { err, errStep: step }) });
 const cells = (list: number[], step = 0.01) => list.map((n) => cell(n, step));
@@ -173,4 +173,12 @@ describe("taking it away", () => {
   });
   it("numbers that are all the same have no spread", () => expect(spreadText(meanAndSpread(cells([2.883, 2.883, 2.883], 0.001))!)).toBe("2.883 \u00b1 0"));
   it("one number has none either", () => expect(meanAndSpread([cell(1), undefined])).toBeNull());
+});
+
+describe("doubts about the others in a table", () => {
+  it("are those that don\u2019t hold for every one", () => {
+    const [level, flat] = [(v: string) => `The lower end is at ${v}% of the peak.`, "The top is flat."];
+    expect(notOfAll([[level("5")], [level("12.1"), flat], [level("7"), "Only 3 readings."]])).toEqual([[], [flat], ["Only 3 readings."]]);
+    expect(notOfAll([[], [flat]])).toEqual([[], [flat]]);
+  });
 });

@@ -1,5 +1,5 @@
 import { nucleusText } from "./nmr";
-import { crossPeaks, developPlane, EDGE, sameNucleus, signed, tellsGroups, usualLevels, type CrossPeak, type Sheet } from "./plane";
+import { crossPeaks, developPlane, EDGE, RIPPLES, sameNucleus, signed, tellsGroups, usualLevels, type CrossPeak, type Sheet } from "./plane";
 import { sortText } from "./planetext";
 import { SOLVENT } from "./shifts";
 import type { Spectrum } from "./types";
@@ -25,10 +25,12 @@ export interface PairRow {
   solvent?: boolean;
   /** It is near an end of the upper axis and can be noise, or a signal that belongs to no carbon. */
   edge?: boolean;
+  /** It can be a ripple of a much higher peak in its column or row. Of a pair, both halves are. */
+  ripple?: boolean;
 }
 
 /** Peaks that are only reported if somebody asks for them. */
-export const setApart = (r: PairRow): boolean => r.solvent === true || r.edge === true;
+export const setApart = (r: PairRow): boolean => r.solvent === true || r.edge === true || r.ripple === true;
 
 const minus = (s: string) => s.replace(/-(?=\d)/g, "\u2212");
 /** Shifts of hydrogen are given to 0.01 ppm, and those of other nuclei to 0.1 ppm. */
@@ -74,7 +76,7 @@ export function pairsOf(t: PlaneTrace, least?: number, most = 400): PairRow[] {
     const ofSolvent = (q: { x: number; y: number }) => known !== undefined && known.H.some((h) => Math.abs(q.x - h.at) < 1.5 * nearness("1H")) && known.C.some((c) => Math.abs(q.y - c.at) < 1.5 * nearness("13C"));
     const parts = edited ? lobes(peaks, sheet, p) : undefined;
     const says = (q: CrossPeak): Partial<PairRow> => (parts?.has(q) ? { unclear: true } : { group: q.height > 0 ? "CH, CH_{3}" : "CH_{2}" });
-    return peaks.map((q) => ({ x: q.x, y: q.y, share: q.height / top, ...(edited && says(q)), ...(ofSolvent(q) && { solvent: true }), ...(q.edge && { edge: true }) }));
+    return peaks.map((q) => ({ x: q.x, y: q.y, share: q.height / top, ...(edited && says(q)), ...(ofSolvent(q) && { solvent: true }), ...(q.edge && { edge: true }), ...(q.ripple && { ripple: true }) }));
   }
   // what lies on the diagonal, and the lines of a multiplet beside it, say nothing about pairs
   const wide = Math.max(0.05, 30 / (p.mhz[0] || 400));
@@ -93,7 +95,7 @@ export function pairsOf(t: PlaneTrace, least?: number, most = 400): PairRow[] {
     if (mate >= 0) used.add(mate);
     // the lower axis is the sharper one, so both shifts are read there where both peaks are
     const [a, b] = mate >= 0 ? [q.x, off[mate].x] : [q.x, q.y];
-    out.push({ x: Math.max(a, b), y: Math.min(a, b), share: Math.max(Math.abs(q.height), mate >= 0 ? Math.abs(off[mate].height) : 0) * Math.sign(q.height), both: mate >= 0 });
+    out.push({ x: Math.max(a, b), y: Math.min(a, b), share: Math.max(Math.abs(q.height), mate >= 0 ? Math.abs(off[mate].height) : 0) * Math.sign(q.height), both: mate >= 0, ...(q.ripple && (mate < 0 || off[mate].ripple) && { ripple: true }) });
   });
   const top = Math.max(...out.map((q) => Math.abs(q.share)));
   return out.map((q) => ({ ...q, share: q.share / top }));
@@ -133,14 +135,16 @@ function listOf(rows: PairRow[], nuclei: [string, string], most = 12): string {
   return all.length > most + 1 ? `${all.slice(0, most).join(", ")} and ${all.length - most} more` : all.join(", ");
 }
 
-/** The list with the way it was made. `without` are peaks near the ends of the upper axis that aren't in it. */
-export function pairsReport(t: PlaneTrace, rows: PairRow[], named: (r: PairRow) => string = () => "", without: PairRow[] = []): Report {
+/** The list with the way it was made. `apart` are peaks that aren't in it, as they are near the ends of the upper axis or can be ripples. */
+export function pairsReport(t: PlaneTrace, rows: PairRow[], named: (r: PairRow) => string = () => "", apart: PairRow[] = []): Report {
   const p = t.plane;
   const same = sameNucleus(p);
   const [a, b] = p.nuclei.map(nucleusText);
+  const { sheet } = developPlane(p);
   const lone = rows.filter((r) => r.both === false).length;
   // somebody who names a peak knows what it is
   const unclear = rows.filter((r) => r.unclear && !named(r));
+  const [ripples, without] = [apart.filter((r) => r.ripple), apart.filter((r) => !r.ripple)];
   const atEdge = without.length > 0 || rows.some((r) => r.edge);
   const element = ELEMENT[p.nuclei[1]] ?? b;
   return {
@@ -151,6 +155,7 @@ export function pairsReport(t: PlaneTrace, rows: PairRow[], named: (r: PairRow) 
       `A peak is a point higher than all others within the width of a multiplet around it, above the lowest contour, and at least 6 times as high as the scatter of its own column and row.`,
       `Its shifts are the middle of the part of it that is higher than 40% of its top.`,
       ...(atEdge ? [`Hydrogens that aren\u2019t on a ${element} can leave signals at the ends of the vertical axis, with more noise beside them. A peak right at an end, or less than ${EDGE.times} times as high as the scatter beside such a signal, is only reported if somebody ticked it.`] : []),
+      ...(ripples.length || rows.some((r) => r.ripple) ? [`The end of the recording leaves ripples on both sides of a high peak, in its column and row. A peak less than 1/${RIPPLES.times} as high as another one near it there, with something similar at the same distance on the other side, is only reported if somebody ticked it.${sheet.rough && signed(p) ? ` So is one in the same column that points the other way and is less than 1/${RIPPLES.rough} as high.` : ""}`] : []),
       ...(same ? [`A peak at (${a}, ${b}) and its mirror image on the other side of the diagonal are one pair. Peaks on the diagonal are left out.`] : []),
       ...(tellsGroups(p) ? [
         "In this edited spectrum, CH and CH_{3} groups point up and CH_{2} groups point down.",
@@ -162,6 +167,7 @@ export function pairsReport(t: PlaneTrace, rows: PairRow[], named: (r: PairRow) 
       ...(tellsGroups(p) && !p.how.flip ? ["Which sign is that of CH_{2} groups was judged from where such groups usually are. Check it with a peak that you know. You can turn the signs round under \u201cFrom signals to the map\u201d."] : []),
       ...(unclear.length ? [`${unclear.length > 1 ? `${unclear.length} weak peaks have` : "1 weak peak has"} no group: ${unclear.map((r) => pairText(r, p.nuclei)).join(", ")}. A much stronger peak of the other sign is right beside ${unclear.length > 1 ? "each of them" : "it"}, and strong peaks often leave such a trace. Leave out what isn\u2019t real.`] : []),
       ...(without.length ? [`${without.length > 1 ? `${without.length} peaks` : "1 peak"} near the ends of the vertical axis ${without.length > 1 ? "aren\u2019t" : "isn\u2019t"} reported: ${listOf(without, p.nuclei)}. ${without.length > 1 ? "They" : "It"} can be noise, or belong to hydrogens that aren\u2019t on a ${element}. Look at ${without.length > 1 ? "them" : "it"} on the map, and tick what is real.`] : []),
+      ...(ripples.length ? [`${ripples.length > 1 ? `${ripples.length} weak ${same ? "pairs" : "peaks"} that can be ripples of a much higher peak aren\u2019t` : `1 weak ${same ? "pair" : "peak"} that can be a ripple of a much higher peak isn\u2019t`} reported: ${listOf(ripples, p.nuclei)}. Tick what is real.`] : []),
       ...(lone ? [`${lone} ${lone > 1 ? "pairs were" : "pair was"} found on one side of the diagonal only, which can be noise.`] : []),
       ...(p.how.from === "signal" && p.fid && p.fid.mode === "size" && !same ? ["The experiment was recorded without a phase along the vertical axis, so shifts there are less certain."] : []),
       ...(p.sort === "HMBC" ? ["An HMBC spectrum can also show pairs over one bond, as two peaks about 120 to 170 Hz apart around the hydrogen shift."] : []),

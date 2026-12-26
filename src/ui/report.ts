@@ -1,8 +1,8 @@
 import { plainReport, type Report } from "../core/working";
 import { el, rich } from "./dom";
 
-/** An answer with its working, and a button that copies both. `more` goes beside that button. */
-export function reportBlock(title: string, r: Report, ...more: (Node | string)[]): HTMLElement[] {
+/** An answer with its working, and a button that copies both. `more` goes beside that button, and cautions that are `above` aren't said again. */
+export function reportBlock(title: string, r: Report, more: (Node | string)[] = [], above: string[] = []): HTMLElement[] {
   const list = el("dl", { className: "results" });
   for (const v of r.results) {
     const value = el("dd", {}, el("b", {}, rich(v.value)));
@@ -29,5 +29,5 @@ export function reportBlock(title: string, r: Report, ...more: (Node | string)[]
       copied.textContent = `That didn't work: ${(e as Error).message}`;
     }
   };
-  return [list, ...r.cautions.map((c) => el("p", { className: "warn" }, rich(c))), el("h3", {}, "Working"), working, el("div", { className: "row" }, copy, ...more, copied)];
+  return [list, ...r.cautions.filter((c) => !above.includes(c)).map((c) => el("p", { className: "warn" }, rich(c))), el("h3", {}, "Working"), working, el("div", { className: "row" }, copy, ...more, copied)];
 }

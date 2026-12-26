@@ -1,6 +1,6 @@
 /** What the controls of the figure do. */
 
-import { measures, unitNow } from "../core/labels";
+import { measures, scaledTitle, unitNow } from "../core/labels";
 import type { Normalise } from "../core/process";
 import { groupOf } from "../core/units";
 import { readWork } from "../core/work";
@@ -20,7 +20,7 @@ import { controlsNow, each, setControls } from "./panels";
 import { zoomTo } from "./pointer";
 import { anything, chooseScale, isStyle, ownView, perNow, setHeight, split } from "./scale";
 import { restyle, size, style } from "./styling";
-import { chemistry, drafts, measure, past, planeSteps, structures } from "./tools";
+import { chemistry, drafts, measure, past, planeSteps, sides, structures } from "./tools";
 
 $("undo").addEventListener("click", () => void past.undo());
 $("redo").addEventListener("click", () => void past.redo());
@@ -54,27 +54,18 @@ addEventListener("keydown", (e) => {
   else chemistry.saveWork();
 });
 
-/** Bring the first of these parts that is there onto the screen, opened, and go on from it with the keyboard too. */
-function lead(...ids: string[]): void {
-  const part = ids.map((id) => $(id)).find((e) => !e.hidden);
-  if (!part) return;
-  const head = part.querySelector<HTMLElement>(":scope > summary") ?? part;
-  if (head === part) part.tabIndex = -1;
+/** The caption and the methods, opened, and the keyboard goes on from there. */
+$("to-word").addEventListener("click", () => {
+  const part = $<HTMLDetailsElement>("writeup");
   const show = () => {
     part.scrollIntoView({ behavior: "smooth", block: "start" });
-    head.focus({ preventScroll: true });
+    part.querySelector<HTMLElement>("summary")!.focus({ preventScroll: true });
   };
-  if (part instanceof HTMLDetailsElement && !part.open) {
-    // what is in it is only made once it opens, and the page may be too short to scroll until then
-    part.addEventListener("toggle", () => requestAnimationFrame(show), { once: true });
-    part.open = true;
-    return;
-  }
-  show();
-}
-$("to-word").addEventListener("click", () => lead("writeup"));
-$("to-prepare").addEventListener("click", () => lead("nmr-steps", "plane-steps", "prepare"));
-$("to-measure").addEventListener("click", () => lead("measure", "analyse"));
+  if (part.open) return show();
+  // what is in it is only made once it opens, and the page may be too short to scroll until then
+  part.addEventListener("toggle", () => requestAnimationFrame(show), { once: true });
+  part.open = true;
+});
 
 for (const id of ["jacobian", "strip"]) input(id).addEventListener("change", draw);
 for (const id of ["as", "amps", "exo", "taken", "flat", "stack", "log", "xlog"]) $(id).addEventListener("change", update);
@@ -110,7 +101,7 @@ for (const id of ["g0", "g1"]) {
 $("two-axes").addEventListener("click", () => {
   if (split()) now.onRight = new Set([...now.onRight].filter((id) => !shown().some((t) => t.id === id)));
   else {
-    const says = (t: Trace) => (now.group === BARS ? (t.yTitle ?? "") : measures(t.kind, unitNow(t)));
+    const says = (t: Trace) => (now.group === BARS ? (t.yTitle ?? "") : (scaledTitle(t) ?? measures(t.kind, unitNow(t))));
     const first = says(shown()[0]);
     for (const t of shown()) if (says(t) !== first) now.onRight.add(t.id);
     // each has its own numbers now, so there is no need to scale them
@@ -213,6 +204,7 @@ for (const id of ["to-bars", "add-bars"]) {
     now.unsaved = true;
     update();
     $<HTMLDetailsElement>("cells").open = true;
+    sides.bring($("cells"));
     const first = $("cells").querySelector<HTMLInputElement>('[data-at="0 -1"]');
     first?.focus();
     first?.select();

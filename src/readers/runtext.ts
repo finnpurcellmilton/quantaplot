@@ -1,5 +1,6 @@
 import { tidy, type Integrated, type Recorded, type Spectrum } from "../core/types";
 import { baseName } from "./columns";
+import { isNumeral, marksIn, numberFrom } from "./numbers";
 
 /* Chromatograms that LabSolutions and Chromeleon wrote as text, with the settings and the peaks around the readings. */
 
@@ -23,16 +24,17 @@ export function readRunText(text: string, source: string): Spectrum[] {
 
 /** Two columns of numbers from this line on, for as long as they go on. `value` is the column of the readings. */
 function columns(lines: string[], from: number, value: number, by: number): { x: Float64Array; y: Float64Array } {
-  const [x, y]: number[][] = [[], []];
-  const split = (l: string) => l.split(l.includes("\t") ? "\t" : l.includes(";") ? ";" : ",");
+  const sep = [lines[from] ?? ""].map((l) => (l.includes("\t") ? "\t" : l.includes(";") ? ";" : ","))[0];
+  const [t, v]: string[][] = [[], []];
   for (let i = from; i < lines.length; i++) {
-    const cells = split(lines[i]);
-    const [t, v] = [number(cells[0]), number(cells[value])];
-    if (!Number.isFinite(t) || !Number.isFinite(v)) break;
-    x.push(t);
-    y.push(v * by);
+    const cells = lines[i].split(sep).map((c) => c.trim());
+    if (!isNumeral(cells[0] ?? "") || !isNumeral(cells[value] ?? "")) break;
+    t.push(cells[0]);
+    v.push(cells[value]);
   }
-  return tidy(x, y);
+  // with marks between the thousands, as in "1,234.567", or without
+  const { decimal } = marksIn([t, v], sep);
+  return tidy(t.map((s) => numberFrom(s, decimal[0])), v.map((s) => numberFrom(s, decimal[1]) * by));
 }
 
 function shimadzu(lines: string[], source: string): Spectrum[] {

@@ -4,7 +4,7 @@
 
 Quantaplot fits one, two or three exponentials, or a smooth spread of rates (log-normal, gamma or a stretched exponential), to photon counts by maximum likelihood ([Laurence and Chromy, 2010](https://doi.org/10.1038/nmeth0510-338)), with the instrument response if you recorded it. All six fits are shown side by side, and the program suggests the fewest lifetimes that describe the data. It also tells you when those lifetimes [may not mean separate emitters](#two-lifetimes-or-a-spread). You get both average lifetimes, told apart, and the radiative and non-radiative rates if you type in a quantum yield. The fit and its residuals go on the figure. A whole series of decays can be fitted at once.
 
-![A simulated decay fitted with two lifetimes, with the residuals underneath and the six models to choose from below](lifetime.png)
+![A simulated decay fitted with two lifetimes, with the residuals underneath and the six models to choose from beside it](lifetime.png)
 
 ## Two average lifetimes
 

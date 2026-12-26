@@ -2,10 +2,10 @@ import type { Parting } from "../core/chromatogram";
 import type { FigureLabel, Under } from "../core/figure";
 import { list } from "../core/labels";
 import { valueAt } from "../core/process";
-import { across, areaUnit, atLeast, drifting, integrated, peakNear, reach, runReport, runRows, type RunOptions, type RunRow } from "../core/runs";
+import { across, areaUnit, atLeast, drifting, integrated, leftOut, peakNear, reach, runReport, runRows, type RunOptions, type RunRow } from "../core/runs";
 import type { Trace } from "../core/trace";
 import { figure } from "../core/working";
-import { choice, copyable, el, rich, table } from "./dom";
+import { choice, copyable, el, pointing, rich, table } from "./dom";
 import { drawnAt, taken, type Drawn, type Parts, type ToolPanel } from "./panel";
 
 
@@ -183,18 +183,21 @@ export function runsTool(p: Parts): RunsTool {
         r.noise ? figure(r.noise.ratio, 3) : dash,
         ...(made ? [r.maker ? figure(r.maker.area) : dash] : []),
       ];
-      return el("tr", {}, el("td", {}, radio), el("td", {}, counts), el("td", {}, name), ...cells.map((c) => el("td", {}, rich(c))));
+      return pointing(el("tr", {}, el("td", {}, radio), el("td", {}, counts), el("td", {}, name), ...cells.map((c) => el("td", {}, rich(c)))), "min", r.t);
     });
     const head = ["", "Counts", "Name", "t_{R} (min)", `Area${unit && ` (${unit})`}`, "Area %", `Height${t.yUnit && ` (${t.yUnit})`}`, "W_{\u00bd} (min)", "N", "A_{s}", "R_{s}", ...(held ? ["k"] : []), "S/N", ...(made ? ["Instrument\u2019s area"] : [])];
     const top = table(head, body, "runs");
     const under = el("div", { id: "runs-more" });
     answer.append(top);
+    const small = leftOut(t, settings(t));
+    const rest = small.many ? el("p", { className: "small", id: "runs-rest" }, `${small.many === 1 ? "1 smaller peak isn\u2019t" : `${small.many} smaller peaks aren\u2019t`} in the table${small.share >= 0.005 ? `, with ${small.share < 0.1 ? small.share.toFixed(2) : small.share.toFixed(1)}% of all areas together` : ""}. Set the smallest peak to 0 to list ${small.many === 1 ? "it" : "them"}.`) : null;
     const loose = rows.filter((r) => !r.out && drifting(r)).length;
     const drift = loose ? el("p", { className: "small", id: "runs-drift" }, `~ The baseline drifts under ${loose === 1 ? "one peak" : `${loose} peaks`}, so ${loose === 1 ? "its area depends" : "their areas depend"} on where the line ends. Select a peak to read more.`) : null;
     /** The working and the other runs, which depend on the names. */
     function below(): void {
       while (top.nextSibling) top.nextSibling.remove();
       if (drift) answer.append(drift);
+      if (rest) answer.append(rest);
       const now = rowsOf(t);
       const report = () => {
         const all = rowsOf(t);

@@ -22,7 +22,7 @@ function around(at: number[], nucleus: string, ends: [number, number]): [number,
 
 /** The part of a spectrum that has peaks. Both axes show the same part where they are of the same nucleus. */
 export function planeWindow(s: Sheet, p: Plane): Window2D {
-  const all = crossPeaks(s, p, usualLevels(s).least, 300);
+  const all = crossPeaks(s, p, usualLevels(s).least, 300).filter((q) => !q.ripple);
   if (!all.length) return { x: s.x, y: s.y };
   // a tall signal leaves noise all along its column, which would stretch the window
   const near = p.nuclei[0] === "1H" ? 0.03 : 0.3;

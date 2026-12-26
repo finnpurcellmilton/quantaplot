@@ -180,7 +180,7 @@ export function radialMean(m: Picture, cx: number, cy: number, reach = Infinity,
  * picture is laid over its turned self in every position, and the best one tells. The glow around the beam says where to
  * look, because the shadow of a beam stop has a middle of its own. A sharper look at the rings follows.
  */
-export function centreOf(m: Picture): [number, number] {
+export function centreOf(m: Picture): { at: [number, number]; by: "turned" | "glow" } {
   const longest = Math.max(m.width, m.height);
   const scale = Math.min(1, 512 / longest);
   const [w, h] = [Math.round(m.width * scale), Math.round(m.height * scale)];
@@ -211,10 +211,10 @@ export function centreOf(m: Picture): [number, number] {
     // with only a few faint spots, no position stands out, and the glow says more
     const mean = near.reduce((a, b) => a + b, 0) / near.length;
     const spread = Math.sqrt(near.reduce((a, b) => a + (b - mean) ** 2, 0) / near.length);
-    if (off(at) > 0.9 * reach || best < mean + 5 * spread) return [glow[0] / scale, glow[1] / scale];
+    if (off(at) > 0.9 * reach || best < mean + 5 * spread) return { at: [glow[0] / scale, glow[1] / scale], by: "glow" };
   }
   const rough: [number, number] = [((at % n) + 1) / 2 / scale, (Math.floor(at / n) + 1) / 2 / scale];
-  return sharpest(m, rough);
+  return { at: sharpest(m, rough), by: "turned" };
 }
 
 /** Where the brightness rises to from most sides, or null when it doesn't rise to one place. */

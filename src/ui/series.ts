@@ -2,7 +2,7 @@ import type { Series } from "../core/figure";
 import { DISTINCT } from "../core/palette";
 import { formulaText, typedFrom, understand, untyped } from "../core/owned";
 import { relate, repeats, sidesOf, type Answer, type Asked, type Relation } from "../core/relations";
-import { alike, axis, axisName, conditionOf, conditionsFrom, describeTaking, FROM_PARTICLES, inUnit, isMolar, takeFrom, UNITS, whereTheyDiffer, type Take, type Taken, type Taking, type What } from "../core/series";
+import { alike, areaRange, axis, axisName, conditionOf, conditionsFrom, cutIn, describeTaking, FROM_PARTICLES, inUnit, isMolar, takeFrom, UNITS, whereTheyDiffer, type Take, type Taken, type Taking, type What } from "../core/series";
 import { likeliest, sameIn, sharedPeaks, type RunRow, type SharedPeak } from "../core/runs";
 import type { Kind } from "../core/types";
 import { figure, type Report } from "../core/working";
@@ -154,7 +154,7 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
     const [from, to] = [parse(s.from), parse(s.to)];
     const range: [number, number] | undefined = from === undefined && to === undefined ? undefined : [Math.min(from ?? -Infinity, to ?? Infinity), Math.max(from ?? -Infinity, to ?? Infinity)];
     const second = parse(s.at2);
-    if (take !== "at") return { take, range, background: s.background };
+    if (take !== "at") return { take, range: take === "area" ? once(`reach ${list.map((t) => t.id)} ${range}`, list.map((t) => t.y), () => areaRange(list, range)) : range, background: s.background };
     const at = parse(s.at) ?? once(`differ ${list.map((t) => t.id)}`, list.map((t) => t.y), () => whereTheyDiffer(list));
     return { take: "at", at, around: parse(s.around), second: s.second && second !== undefined ? { at: second, how: s.second } : undefined };
   }
@@ -445,9 +445,11 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
     if (a.wrong.length) say(`${a.wrong.map((w) => `\u201c${w}\u201d`).join(", ")} ${a.wrong.length > 1 ? "aren\u2019t numbers" : "isn\u2019t a number"}.`);
     const lost = a.rows.filter((r) => r.text.trim() && !Number.isFinite(r.y)).map((r) => flat(r.trace.name));
     const peaks = a.taking.take === "peak" || a.taking.take === "tall";
-    if (lost.length) say(peaks ? `No such peak was found in ${lost.join(", ")}.` : `There is nothing to read there in ${lost.join(", ")}.`);
+    if (lost.length) say(a.taking.take === "area" ? `No area for ${lost.join(", ")}, which ${lost.length > 1 ? "don\u2019t" : "doesn\u2019t"} reach over the whole range. Choose a range that all of them cover.` : peaks ? `No such peak was found in ${lost.join(", ")}.` : `There is nothing to read there in ${lost.join(", ")}.`);
     const over = !peaks ? [] : a.rows.filter((r) => r.text.trim() && [a.taking, a.taking.second].some((q) => q?.at !== undefined && sameIn(rowsOf(r.trace), q.at, q.called)?.flat)).map((r) => flat(r.trace.name));
     if (over.length) answer.append(el("p", { className: "warn" }, `The top of the peak is cut off in ${over.join(", ")}, because the detector had reached its limit. Leave ${over.length > 1 ? "them" : "it"} out, or dilute and measure again.`));
+    const full = a.points ? [] : a.rows.filter((r) => r.text.trim() && cutIn(r.trace, a.taking)).map((r) => flat(r.trace.name));
+    if (full.length) answer.append(el("p", { className: "warn" }, `The top of ${full.join(", ")} is flat, with several readings of the same value, so the detector was probably saturated. ${full.length > 1 ? "Their values are" : "Its value is"} too low. Leave ${full.length > 1 ? "them" : "it"} out, or measure again with narrower slits.`));
     const r = solve(a);
     if (a.asked.relation === "own") {
       const { x, y } = sidesOf(a.asked);

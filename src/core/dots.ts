@@ -1,5 +1,6 @@
 import { smooth } from "./fit";
 import { absorbance } from "./infrared";
+import { scaledTitle } from "./labels";
 import { flatBackground, setting } from "./peak";
 import { toUnit, usable, valueAt, type Points } from "./process";
 import { CITE, type Source } from "./sources";
@@ -323,14 +324,22 @@ function search(t: Trace, reads: Reads, background: boolean): Omit<Survey, "key"
 /** The places in a spectrum where this curve could be read, from long wavelengths to short. */
 export const placesIn = (t: Trace, c: Curve, background = false): Place[] => survey(t, c.reads, background).places;
 
-/** The place to start from: the first band that this curve can be used for. */
+/** Bands below this part of the height of the next one are more likely an impurity or a fault of the instrument. */
+const SLIGHT = 1 / 6;
+
+/** The place to start from: the first band, also where the dots are too large for this curve. */
 export function firstPlace(t: Trace, c: Curve, background = false): Place | undefined {
   const { s, places, rows } = survey(t, c.reads, background);
   const fits = places.filter((q) => sizeFrom(c, q.nm));
   const among = fits.length ? fits : places;
   const main = mainFeature(s, among.flatMap((q) => rows.get(q) ?? []));
-  return among.find((q) => main && rows.get(q) === main) ?? among[0];
+  const first = among.find((q) => main && rows.get(q) === main) ?? among[0];
+  // without this, dots too large for the curve would get the size that belongs to their second band
+  return first && (before(places, first).find((q) => q.type !== "bend" && !sizeFrom(c, q.nm)) ?? first);
 }
+
+/** Bands at longer wavelengths than this one that are too high to pass over, the longest first. */
+const before = (places: Place[], than: Place): Place[] => places.filter((q) => q.nm > than.nm + 1 && q.a > SLIGHT * than.a);
 
 /** A wavelength that was typed, for a band that isn't found. */
 export function typedPlace(t: Trace, nm: number, background = false): Place {
@@ -379,6 +388,8 @@ export function dots(o: DotsInput): Dots | string {
   const e = k.epsilon;
   if (!e) return { ...out, without: `${curveName(k)} gives sizes only.` };
   if (e.reach && !(place.nm >= e.reach[0] && place.nm <= e.reach[1])) return { ...out, without: `The absorption coefficient of ${curveName(k)} holds from ${e.reach[0]} to ${e.reach[1]} nm only.` };
+  const scaled = scaledTitle(o.trace);
+  if (scaled) return { ...out, without: `This spectrum gives \u201c${scaled}\u201d and not an absorbance, so it can\u2019t tell how many dots there are.` };
   const path = o.path ?? 1;
   const times = o.diluted ?? 1;
   if (!(path > 0) || !(times > 0)) return { ...out, without: "The path length and the dilution have to be above zero." };
@@ -470,6 +481,9 @@ export function dotsReport(o: DotsInput, found: Dots): Report {
     out.steps.push(`Other curves for ${material}: ${others.map((q) => `${curveName(q.c)} (${way(q.c)}) gives ${q.d.toFixed(2)} nm${q.inside ? "" : ", outside its sizes"}`).join("; ")}. Sizes from X-ray scattering are often larger than those from microscope images${e ? ", and \u03b5 rises steeply with size, so use the \u03b5 of one paper only with the size from the same paper" : ""}. In a paper, say which curve you used.`);
     out.sources.push(CITE.kuno);
   }
+
+  const [longer] = place.type === "typed" ? [] : before(placesIn(o.trace, k, o.background), place);
+  if (longer) say(`There is also a band at ${longer.nm.toFixed(1)} nm. If it is one of these dots, it is their first band and not the one used here, and the size is wrong.`);
 
   if (!found.inside) {
     const good = others.filter((q) => q.inside).map((q) => curveName(q.c));

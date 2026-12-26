@@ -301,6 +301,8 @@ export interface DosyMap {
   sheet: Sheet;
   /** Each peak with its coefficient, from the strongest down. */
   peaks: { x: number; D: number; error: number; height: number }[];
+  /** Shifts of peaks whose coefficient is too uncertain to draw them. */
+  vague: number[];
 }
 
 /**
@@ -313,6 +315,7 @@ export function dosyMap(d: Dosy, r: Rows, range?: [number, number], least = 0.01
   const b = factorsOf(d);
   const floor = Math.max(8 * r.noise, least * tallest(d, r, y));
   const peaks: { i: number; from: number; to: number; D: number; error: number; height: number }[] = [];
+  const vague: number[] = [];
   let last = -1;
   for (let k = 1; k < n - 1; k++) {
     if (y[k] < floor || y[k] < y[k - 1] || y[k] <= y[k + 1]) continue;
@@ -331,11 +334,15 @@ export function dosyMap(d: Dosy, r: Rows, range?: [number, number], least = 0.01
       return sum / (q - p + 1);
     });
     const fit = fitDecay(b.slice(0, heights.length), heights);
-    if (!fit) continue;
+    if (!fit) {
+      vague.push(k);
+      continue;
+    }
     peaks.push({ i: k, from, to, D: fit.species[0].D, error: fit.species[0].error, height: y[k] });
     last = peaks.length - 1;
   }
   const good = peaks.filter((p) => p.error < 0.3 * p.D);
+  vague.push(...peaks.filter((p) => !good.includes(p)).map((p) => p.i));
   const logs = good.map((p) => Math.log10(p.D)).sort((u, v) => u - v);
   const [lo, hi] = range ?? (logs.length ? [Math.floor((logs[0] - 0.35) * 4) / 4, Math.ceil((logs[logs.length - 1] + 0.35) * 4) / 4] : [-11, -8]);
   const nx = Math.min(4096, n);
@@ -358,7 +365,7 @@ export function dosyMap(d: Dosy, r: Rows, range?: [number, number], least = 0.01
     }
   }
   const step = (r.x[n - 1] - r.x[0]) / (n - 1);
-  return { sheet: { z, nx, ny, x: [r.x[0] + (step * (by - 1)) / 2, r.x[0] + step * (by * nx - (by + 1) / 2)], y: [lo, hi] }, peaks: good.map((p) => ({ x: r.x[p.i], D: p.D, error: p.error, height: p.height })).sort((a, c) => c.height - a.height) };
+  return { sheet: { z, nx, ny, x: [r.x[0] + (step * (by - 1)) / 2, r.x[0] + step * (by * nx - (by + 1) / 2)], y: [lo, hi] }, peaks: good.map((p) => ({ x: r.x[p.i], D: p.D, error: p.error, height: p.height })).sort((a, c) => c.height - a.height), vague: vague.sort((a, c) => c - a).map((i) => r.x[i]) };
 }
 
 /** Lines of one multiplet are nearer to each other than this, in Hz. */

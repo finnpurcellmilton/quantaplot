@@ -4,9 +4,10 @@ import type { Series } from "../core/figure";
 import { slot } from "../core/palette";
 import type { PlaneLayer } from "../core/planedraw";
 import type { Trace } from "../core/trace";
+import { list } from "../core/labels";
 import { GAPS } from "../core/writeup";
 import { SOLVENT } from "../core/shifts";
-import { choice, copyable, el, table } from "./dom";
+import { choice, copyable, el, pointing, table } from "./dom";
 import { afterLeaving } from "./leaving";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
 import { dosyOf } from "./planes";
@@ -75,9 +76,11 @@ export function diffusionTool(p: Parts): DiffusionTool {
   function suggested(t: DosyTrace): Part[] {
     const { rows } = dosyOf(t);
     const { moved } = t.dosy.how;
-    const found = dosySignals(t.dosy, rows).filter((s) => s.decay && s.decay.species[0].error < 0.5 * s.decay.species[0].D);
+    const found = dosySignals(t.dosy, rows);
+    // those whose D is hardly known are in the table too, and it says how uncertain they are
+    const sure = found.filter((s) => s.decay && s.decay.species[0].error < 0.5 * s.decay.species[0].D);
     const chosen: typeof found = [];
-    for (const s of [...found].sort((a, b) => Math.max(...b.areas) - Math.max(...a.areas))) {
+    for (const s of [...sure].sort((a, b) => Math.max(...b.areas) - Math.max(...a.areas))) {
       const D = s.decay!.species[0].D;
       if (chosen.length < 4 && chosen.every((q) => Math.abs(q.decay!.species[0].D / D - 1) > 0.12)) chosen.push(s);
     }
@@ -183,7 +186,7 @@ export function diffusionTool(p: Parts): DiffusionTool {
       remove.setAttribute("aria-label", `Remove the signal at ${where}`);
       const species = r.decay?.species ?? [];
       const share = slowShare(species);
-      return el("tr", {}, el("td", {}, radio), el("td", {}, minus(r.at.toFixed(dp))), el("td", {}, species.map((s) => withError(s.D, s.error)).join("; ") || "\u2014"), el("td", {}, share === undefined ? "\u2014" : `${(100 * share).toFixed(0)}`), el("td", {}, two), el("td", {}, on), el("td", {}, remove));
+      return pointing(el("tr", {}, el("td", {}, radio), el("td", {}, minus(r.at.toFixed(dp))), el("td", {}, species.map((s) => withError(s.D, s.error)).join("; ") || "\u2014"), el("td", {}, share === undefined ? "\u2014" : `${(100 * share).toFixed(0)}`), el("td", {}, two), el("td", {}, on), el("td", {}, remove)), "ppm", r.at);
     });
     answer.append(table(["", "ppm", "D, 10^{\u221210} m^{2}/s", "Slow, %", "Two kinds", "On the plot", ""], body, "diffusion"));
     const [from, to] = ["Begin of the signal, in ppm", "End of the signal, in ppm"].map((label) => input(el("input", { type: "number", step: "any" }), label, label));
@@ -226,6 +229,9 @@ export function diffusionTool(p: Parts): DiffusionTool {
       if (!c.viscosity) say(c.temperature ? "For diameters, type the viscosity of the solvent, or choose the solvent under \u201cFrom signals to the map\u201d." : "For diameters, type the temperature of the sample.");
       else say(`Diameters are those of balls that move as fast, with ligands and solvent that move along. Molar masses are estimates for small molecules without heavy atoms. Where signals of two molecules overlap, their peaks have a D between those of the two, and can look like a third molecule.`);
     }
+
+    const vague = [...new Set(dosyOf(t).map.vague.map((v) => minus(v.toFixed(dp))))];
+    if (vague.length) say(`Not on the map, because their D is too uncertain: ${vague.length > 12 ? `${vague.slice(0, 12).join(", ")} and ${vague.length - 12} more` : list(vague)} ppm. Stronger gradients or more scans would tell.`);
 
     /* ---------- the working ---------- */
 

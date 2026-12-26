@@ -16,7 +16,7 @@ import { isThermal } from "../core/thermal";
 import { asElectric, GIVEN, isElectric } from "../core/currents";
 import { asIsotherm } from "../readers/isotherm";
 import { asParticles } from "../readers/particles";
-import { choice, el, nameBox, rich } from "./dom";
+import { choice, el, nameBox, rich, shownName } from "./dom";
 import { scansIn } from "./map";
 import { sayUnit } from "./charges";
 import { nmrInShort } from "./nmrsteps";
@@ -123,7 +123,7 @@ function scanRow(name: string, mine: Trace[]): HTMLElement {
   };
   const done = [...new Set(mine.map(inShort).filter(Boolean))];
   return el(
-    "li", { className: seen ? "scan" : "scan off" }, show, el("span", { className: "ramp" }), title, remove,
+    "li", { className: seen ? "scan" : "scan off" }, show, el("span", { className: "ramp" }), shownName(title), remove,
     el("div", { className: "more" }, what, el("span", {}, about)),
     el("div", { className: "more" }, map, apart),
     ...done.map((d) => el("p", { className: "small done" }, rich(capital(d)))),
@@ -280,7 +280,7 @@ function list(): void {
         more.append(b);
       }
 
-      li.append(show, color, name, remove, more);
+      li.append(show, color, shownName(name), remove, more);
       if (open) {
         const looks = styleOf(t, lookHost(rows, ways));
         const how = readingOf(t) ? null : readingOf(t, true);

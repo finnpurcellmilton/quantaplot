@@ -197,7 +197,9 @@ function fromText(text: string, name: string): Spectrum[] | Collection {
 export function readPasted(text: string): Opened {
   const rows = text.replace(/[\r\n]+$/, "").split(/\r\n|\n|\r/).map((l) => l.split("\t"));
   const columns = Array.from({ length: widest(rows) }, (_, c) => rows.map((r) => r[c]?.trim() || undefined));
-  const sets = columns.length > 1 ? offersIn([{ title: "Pasted", columns }], "Pasted") : [];
+  // Excel and other programs copy numbers as this computer writes them
+  const usual = new Intl.NumberFormat().format(1.5).includes(",") ? "," : ".";
+  const sets = columns.length > 1 ? offersIn([{ title: "Pasted", columns, usual }], "Pasted") : [];
   if (sets.length) return few({ sets });
   try {
     const cells = readImpedanceText(text, "Pasted");

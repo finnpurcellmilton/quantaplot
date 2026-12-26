@@ -448,7 +448,7 @@ export function wholeAt(p: Points, at: number): number {
 
 const ends = (v: Float64Array): number[] => [v[0], v[v.length - 1]];
 const NAMED: Partial<Record<XUnit, string>> = { V: " V", nm: " nm", eV: " eV", "cm-1": " cm^{\u22121}", raman: " cm^{\u22121}", BE: " eV", min: " min", mins: " min", C: " \u00b0C", K: " K" };
-const bareUnit = (u: XUnit) => ({ nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9", BE: "eV", V: "V", min: "min", mins: "min", C: "\u00b0C", K: "K" })[u as string] ?? "";
+export const bareUnit = (u: XUnit) => ({ nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9", BE: "eV", V: "V", min: "min", mins: "min", C: "\u00b0C", K: "K" })[u as string] ?? "";
 const signed = (v: number) => `${v < 0 ? "\u2212" : "+"}${Math.abs(v).toFixed(2)}`;
 const figureOf = (v: number) => String(Number(v.toPrecision(4)));
 const between = ([a, b]: [number, number], u: XUnit) => `${Number(a.toPrecision(5))} to ${Number(b.toPrecision(5))}${NAMED[u] ?? ""}`;

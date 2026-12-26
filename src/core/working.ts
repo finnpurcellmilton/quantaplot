@@ -1,4 +1,4 @@
-import { findFeatures, flatBackground, measurePeak, type Feature, type Peak } from "./peak";
+import { BROAD, findFeatures, flatBackground, flatTop, measurePeak, type Feature, type Peak } from "./peak";
 import type { Prep } from "./prepare";
 import { toUnit, usable } from "./process";
 import { CITE, type Source } from "./sources";
@@ -66,8 +66,14 @@ export function measureOn(whole: Trace, f: Feature, unit: XUnit, background: boo
   const s = usable(whole).trace;
   const under = background ? flatBackground(s) : 0;
   const y = under ? s.y.map((v) => v - under) : s.y;
-  const at = isPhoton(s.xUnit) && isPhoton(unit) ? convertX(f.at, s.xUnit, unit) : f.at;
-  return measurePeak(toUnit({ ...s, y }, unit, scaleEmission), at, f.type === "trough" ? -1 : 1);
+  const sign = f.type === "trough" ? -1 : 1;
+  const as = (x: number) => (isPhoton(s.xUnit) && isPhoton(unit) ? convertX(x, s.xUnit, unit) : x);
+  const peak = measurePeak(toUnit({ ...s, y }, unit, scaleEmission), as(f.at), sign, 0, s.kind === "cd" || s.kind === "g" ? BROAD : undefined);
+  // looked for in the readings as they are, because rescaling makes equal ones differ
+  const flat = peak && flatTop(s, f.at, sign);
+  if (!flat) return peak;
+  const [a, b] = [as(flat[0]), as(flat[1])].sort((p, q) => p - q);
+  return { ...peak, x: (a + b) / 2, error: (b - a) / 2, flat: [a, b] };
 }
 
 /**
@@ -146,7 +152,8 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
 
   out.results.push({ name: f.type === "trough" ? "Trough" : "Peak", value: `${position(p.x, unit)} ${u}`.trim(), note: e ? `${e.x.toFixed(3)} eV` : undefined });
   if (background) out.steps.push(`A flat background of ${figure(flatBackground(s))}, the mean of the lower end of the trace, is taken off first.`);
-  out.steps.push(`${word} point: a smooth curve through the ${p.fitted} readings around the top puts it at ${position(p.x, unit)} ${u}. ${p.error >= (photon ? 0.05 : 0.5) ? `Their scatter makes that uncertain by about \u00b1${figure(p.error, 1)} ${u}.` : `Readings are ${figure(p.step, 2)} ${u} apart.`}`);
+  if (p.flat) out.steps.push(`The top is flat from ${position(p.flat[0], unit)} to ${position(p.flat[1], unit)} ${u}, where the readings stop at one value, so it is missing. The position is the middle of that, ${position(p.x, unit)} ${u}.`);
+  else out.steps.push(`${word} point: a smooth curve through the ${p.fitted} readings around the top puts it at ${position(p.x, unit)} ${u}. ${p.error >= (photon ? 0.05 : 0.5) ? `Their scatter makes that uncertain by about \u00b1${figure(p.error, 1)} ${u}.` : `Readings are ${figure(p.step, 2)} ${u} apart.`}`);
 
   const half = figure(Number(p.height.toPrecision(4)) / 2, 5);
   const [low, high] = [p.low, p.high].map((v) => (v === undefined ? undefined : round(v, 1)));
@@ -187,18 +194,21 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   if (e && rescaled) out.written.method.push({ text: "For values in eV, emission intensities were first multiplied by \u03bb^{2}/hc.", cites: [CITE.mooney] });
 
   out.cautions.push(...impossible(s));
-  if (p.flat) out.cautions.push("The top is flat over several readings, so the detector was probably saturated. The true peak is higher and its width is smaller.");
-  if (rescaled && !background) {
+  if (p.flat) out.cautions.push(`${CUT} The true peak is higher, its width is smaller, and it can be anywhere in the flat part.`);
+  if (s.kind !== "cd" && s.kind !== "g" && !background && broad) {
     const left = flatBackground(s) / p.height;
-    if (left > 0.03) out.cautions.push(`The lower end of this trace is at ${Math.round(100 * left)}% of the peak. If that is background and not emission, take it off, or the width comes out too large.`);
+    if (left > 0.03) out.cautions.push(`The lower end of this trace is at ${Math.round(100 * left)}% of the peak. If that is background${s.kind === "emission" ? " and not emission" : s.kind === "absorption" ? " or scattering" : ""}, take it off, or the width comes out too large.`);
   }
   return out;
 }
 
+/** What to say where the top of a trace is missing. */
+export const CUT = "The top is flat, with several readings of the same value, so the detector was probably saturated.";
+
 const MOONEY = { ...CITE.mooney, text: "Rescaling emission for energy: Mooney and Kambhampati, J. Phys. Chem. Lett. 2013, 4, 3316" };
 
 /** Say so when part of an absorption trace was left out. */
-function impossible(s: Trace): string[] {
+export function impossible(s: Trace): string[] {
   const { from } = usable(s);
   return from === undefined ? [] : [`Readings below ${from.toFixed(0)} nm are left out. They jump or are impossible as absorbances, usually because the solvent or sample lets no light through there.`];
 }
@@ -348,6 +358,11 @@ export function yieldReport(o: YieldInput): Report {
   const solve = (list: Cuvette[], role: string): Solution[] =>
     list.map(({ emission, absorbance }) => {
       const i = emitted(emission, o.range, o.background);
+      const flat = flatTop(emission);
+      if (flat) {
+        const [a, b] = flat.map((v) => convertX(v, emission.xUnit, "nm")).sort((p, q) => p - q);
+        out.cautions.push(`The top of ${emission.name} is flat from ${a.toFixed(0)} to ${b.toFixed(0)} nm, with several readings of the same value, so the detector was probably saturated. Its area is too small, which makes the yield too ${role === "Sample" ? "low" : "high"}. Measure it again with narrower slits, and the ${role === "Sample" ? "reference" : "sample"} with the same ones.`);
+      }
       const { inner } = emission.prep ?? {};
       // the light of a corrected spectrum rises with the absorbance over the path in the fluorescence cell
       const a = absorbance * (inner ? inner.cell / inner.path : over);

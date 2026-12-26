@@ -19,14 +19,14 @@ Every answer comes with its working, written out line by line with your numbers,
 - **Infrared bands.** Position, width, height and strength (s, m or w), measured in absorbance even when the plot shows transmittance. You get the list as papers print it, such as 2922 (s), 1708 (s), 1464 (w) cm⁻¹, and the positions are written on the figure without overlapping. Bands that are cut off because the sample was too thick are marked, and so are those that may come from water vapour or CO₂ in the air, or from the diamond of an ATR accessory.
 - **Stokes shift.** The gap between an absorption band and an emission band, worked out in energy.
 
-![A simulated CD spectrum fitted with four overlapping bands, with the residuals underneath and the fits with one to five bands listed below](bands.png)
+![A simulated CD spectrum fitted with four overlapping bands, with the residuals underneath and the fits with one to five bands listed beside it](bands.png)
 
-![Simulated infrared spectra of a fatty acid, free and bound to quantum dots, with the bands named on the figure and listed in a table below](infrared.png)
+![Simulated infrared spectra of a fatty acid, free and bound to quantum dots, with the bands named on the figure and listed in a table beside it](infrared.png)
 
 - **Band gap.** A Tauc plot for direct or indirect transitions, from absorbance, transmittance or reflectance (Kubelka–Munk). Drag across the straight part to fit it. The line can go to zero or to the baseline below the edge ([Makuła, Pacia and Macyk, 2018](https://doi.org/10.1021/acs.jpclett.8b02892)). You also see how far the answer moves if the range does.
 - **Size and concentration of quantum dots.** From the first band in the absorption spectrum, with published sizing curves for CdSe, CdS, CdTe, ZnSe, ZnO, PbS, PbSe, InP, CuInS₂ and CsPbBr₃. You choose the curve and see what the others would give, because curves made from microscope images and from X-ray scattering [can differ by a quarter or more](https://doi.org/10.1021/acs.jpcc.2c04734). Concentrations are given where the same paper has absorption coefficients. A growth series is listed in one table.
 
-![Four simulated absorption spectra of growing CdSe quantum dots, with the size and concentration of one of them below](dots.png)
+![Four simulated absorption spectra of growing CdSe quantum dots, with the size and concentration of one of them beside the plot](dots.png)
 
 - **Series of samples.** One number from each spectrum (a value, an area, a ratio or the place of a band), or the points of a table, against concentration, time, pH or temperature. The amounts are read from the names where they are there. It fits a calibration line, with the absorption coefficient, the detection limit and the amount in an unknown; Stern–Volmer quenching; zero, first and second order rates; one-to-one binding; a pKa; or an activation energy. You can also [type a formula of your own](formula.md). Each constant has an error bar and a 95% range, and you are told when a fuller formula isn't supported by the points.
 - **Energy transfer.** The spectral overlap and the Förster distance from a donor's emission and an acceptor's absorption, and the distance between the two if you type in an efficiency or two lifetimes.
@@ -37,7 +37,7 @@ Every answer comes with its working, written out line by line with your numbers,
 - **Absolute quantum yield.** From an integrating sphere, with two scans, or three as [de Mello and others (1997)](https://doi.org/10.1002/adma.19970090308) do it. The excitation can be in scans of its own, recorded with a filter. Emission that the sample absorbs again can be corrected for ([Ahn and others, 2007](https://doi.org/10.1063/1.2768926)).
 - **g-factors.** From a CD trace in mdeg and an absorbance trace, at every wavelength. Solvent scans and a baseline offset can be taken off first. Readings where the absorbance is too low, or the detector voltage is 700 V or more, are left out ([JASCO's advice](https://jascoinc.com/learning-center/best-practices/circular-dichroism-tips-tricks/)).
 
-It also points out common problems: absorbance above 0.1, emission cut off at the end of the scan, scattered excitation light, a saturated detector, too few readings across a band, a Tauc plot used on quantum dots, more lifetimes than the data support, lifetimes that change with the range you fit, an instrument response from another measurement, a dot too large or too small for its sizing curve, or a calibration used beyond its last point.
+It also points out common problems: absorbance above 0.1 for a quantum yield or above 2 in a series, emission cut off at the end of the scan, scattered excitation light, a top that is flat because the detector was saturated, too few readings across a band, a Tauc plot used on quantum dots, more lifetimes than the data support, lifetimes that change with the range you fit, an instrument response from another measurement, a dot too large or too small for its sizing curve, or a calibration used beyond its last point.
 
 ## A warning about JASCO g-values
 
@@ -48,6 +48,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 ### Bands
 
 - The peak list and the Tauc range are suggestions. Look at the plot and choose for yourself.
+- When one trace is measured and others are on the figure, what is doubtful about the others is listed under the answer.
 - More bands always fit better, so a good fit doesn't prove that the bands are real. Take the fewest that leave no waves in the residuals and that you can explain. The error bars don't cover the choice of shape, baseline or number of bands.
 - With many broad bands, very different fits can be almost equally good, and Quantaplot may not find the very best one. Type the positions you expect to start from those.
 - Bands are fitted against energy, except in infrared and Raman spectra, where they are fitted against wavenumber.
@@ -74,6 +75,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 
 ### Quantum dots, quenching and energy transfer
 
+- Dots whose first band lies beyond the end of a sizing curve get no size from it. Their second band can lie within it, and would give a size that is far too small.
 - Sizing curves hold for bare dots of one material. A shell, an alloy, charge or strong coupling between dots moves the band. A paper should say which curve was used: for CdSe that absorbs at 550 nm, they give 3.0 to 3.9 nm.
 - The absorption coefficient for CdSe after Jasieniak and co-workers was taken from a program that quotes the paper, because the paper itself couldn't be opened. A note says so where it is used. The other curves and coefficients were read in the papers, except the size curve of the same paper, which three later works quote alike.
 - For quenching, correct for the light that the quencher absorbs itself. A straight Stern–Volmer plot doesn't tell whether quenching happens on contact or in a complex; lifetimes do.

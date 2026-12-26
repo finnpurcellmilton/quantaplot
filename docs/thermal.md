@@ -16,6 +16,8 @@ Open files of NETZSCH and TA Instruments as they are, or text exports of PerkinE
 ## Good to know
 
 - PerkinElmer's own DSC and TGA files (`.ds8d`, `.tg8d` and the like) don't open. In Pyris, export the run as text, and open that.
+- A peak or a loss that is still going on when the run ends is listed with a warning, because a part of it is missing. Let the next run go on until the curve is level.
+- Holds and uneven ramps aren't plotted against the temperature. You are told what they are, and the whole run against time is in the list, hidden at first.
 - A first heating shows what was done to a sample before, and a second one shows the material. Compare samples by the same one.
 - Where a DSC peak begins and ends is a choice, above all for broad melting. Look at the line under it, and use the same limits for all samples.
 - The heat of melting of a perfect crystal comes from the literature, which has several values for most polymers. Compare crystallinities only where the same one was used.

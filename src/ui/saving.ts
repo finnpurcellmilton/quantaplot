@@ -12,7 +12,7 @@ import { $, beside, IMAGE, now, type Paper, select } from "./now";
 import { each, letterAt } from "./panels";
 import { snapshot } from "./restoring";
 import { barsNow } from "./scale";
-import { drafts, micrographs } from "./tools";
+import { drafts, micrographs, sides } from "./tools";
 
 /** The figure in dots, on white. */
 async function dots(dpi: number, { svg, widthCm, heightCm }: Paper = figureNow(dpi)): Promise<HTMLCanvasElement> {
@@ -56,6 +56,7 @@ function saving(id: string, work: () => Promise<void> | void): void {
       now.unsaved = false;
     } catch (e) {
       $("saved").textContent = `That didn't work: ${(e as Error).message}.`;
+      sides.bring($("saved"));
     }
   });
 }

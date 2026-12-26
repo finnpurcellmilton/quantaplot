@@ -48,8 +48,35 @@ export interface Care {
   ready?: { curve: Float64Array; left: Float64Array };
 }
 
-/** Choose a window just wide enough to bring the noise near the top under 0.3% of the full height. */
-export function setting(p: Points, { widest: most, lag }: Care = { widest: Infinity, lag: 1 }): Setting {
+/** For CD, whose bands are broad and whose noise comes in waves that could pass for narrow ones. */
+export const BROAD: Care = { widest: Infinity, lag: 1 };
+
+/** Smooth over no more than this part of the narrowest band, which leaves its height and place alone. */
+const PART = 0.6;
+/** A band is clear without smoothing if it is this part of the full height, and this many times the noise. */
+const CLEAR = { height: 0.2, noise: 25 };
+
+/** How many readings lie in the upper half of the narrowest band that is clear without smoothing. Spikes of one or two don't count. */
+function narrowest(p: Points, sigma: Float64Array, span: number): number {
+  const step = (p.x[p.x.length - 1] - p.x[0]) / (p.x.length - 1);
+  const y = smooth(p, 2.2 * step).y;
+  let least = Infinity;
+  for (const sign of [1, -1]) {
+    for (const { i, prominence } of maxima(sign > 0 ? y : y.map((v) => -v))) {
+      if (prominence < Math.max(CLEAR.height * span, CLEAR.noise * sigma[i])) continue;
+      const half = sign * y[i] - prominence / 2;
+      let [a, b] = [i, i];
+      while (a > 0 && sign * p.y[a - 1] > half) a--;
+      while (b < y.length - 1 && sign * p.y[b + 1] > half) b++;
+      if (b - a > 1) least = Math.min(least, b - a + 1);
+    }
+  }
+  return least;
+}
+
+/** Choose a window just wide enough to bring the noise near the top under 0.3% of the full height, but not to flatten a band. */
+export function setting(p: Points, care?: Care): Setting {
+  const { widest: most, lag } = care ?? BROAD;
   const n = p.x.length;
   const sorted = Float64Array.from(p.y).sort();
   const [lo, hi] = [sorted[Math.floor(n * 0.02)], sorted[Math.ceil(n * 0.98) - 1]];
@@ -59,7 +86,8 @@ export function setting(p: Points, { widest: most, lag }: Care = { widest: Infin
   // a parabola through m points keeps about sqrt(2.25 / m) of the noise
   const wanted = 2.25 * lag * (Math.max(top, noise(p.y, lag)) / (0.003 * (hi - lo))) ** 2;
   const step = (p.x[n - 1] - p.x[0]) / (n - 1);
-  const m = Math.min(Math.max(5, wanted), Math.max(5, Math.min(61, n / 12, (2 * most) / step)));
+  const bands = care || wanted <= 5 ? Infinity : PART * narrowest(p, sigma, hi - lo);
+  const m = Math.min(Math.max(5, wanted), Math.max(5, Math.min(61, n / 12, (2 * most) / step, bands)));
   return { half: step * (m / 2), left: sigma.map((v) => v * Math.min(1, Math.sqrt((2.25 * lag) / m))), lo, hi };
 }
 
@@ -93,13 +121,19 @@ export function maxima(y: Float64Array): { i: number; prominence: number }[] {
   return out;
 }
 
-export function findFeatures(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">): Feature[] {
+/** More than anyone would want to read. */
+const MOST = 60;
+
+export const findFeatures = (whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">): Feature[] => clearest(whole).list;
+
+/** The clearest features, and how many less clear ones are left out of the list. */
+export function clearest(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">): { list: Feature[]; more: number } {
   const s = usable(whole).trace;
-  if (s.x.length < 7) return [];
+  if (s.x.length < 7) return { list: [], more: 0 };
   const p = { x: s.x, y: s.y };
-  const { half, left: noiseAt, lo, hi } = setting(p);
-  const y = smooth(p, half).y;
   const signed = SIGNED.has(s.kind);
+  const { half, left: noiseAt, lo, hi } = setting(p, signed ? BROAD : undefined);
+  const y = smooth(p, half).y;
   const edge = s.kind === "absorption" && isPhoton(s.xUnit);
   const wide = edge ? toUnit(s, "eV") : null;
   const curve = wide ? smooth(wide, BEND, 7) : null;
@@ -117,9 +151,53 @@ export function findFeatures(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">
     }
   }
   found.sort((a, b) => b.prominence - a.prominence);
-  found.length = Math.min(found.length, 10);
+  const more = Math.max(0, found.length - MOST);
+  found.length -= more;
   if (wide && curve) found.push(...shoulders(s, wide, curve, wave, lo, span, found));
-  return found.sort((a, b) => a.at - b.at);
+  return { list: found.sort((a, b) => a.at - b.at), more };
+}
+
+/** This many of the readings in a flat top have the highest value. The others lie below it only because of noise. */
+const FLAT = 0.6;
+
+/**
+ * Where the top of the band at `at`, or else of the whole trace, is missing because the detector or the file could go no
+ * higher: from the first to the last reading with the highest value. Readings with few decimals also repeat at the top of
+ * a broad band, but there the trace falls slowly beside them.
+ */
+export function flatTop({ x, y }: Points, at?: number, sign: 1 | -1 = 1): [number, number] | undefined {
+  const n = x.length;
+  let [from, to] = [0, n - 1];
+  if (at !== undefined) {
+    let i = 0;
+    for (let k = 1; k < n; k++) if (Math.abs(x[k] - at) < Math.abs(x[i] - at)) i = k;
+    const half = (sign * y[i]) / 2;
+    if (!(half > 0)) return undefined;
+    [from, to] = [i, i];
+    while (from > 0 && sign * y[from - 1] > half) from--;
+    while (to < n - 1 && sign * y[to + 1] > half) to++;
+  }
+  let most = -Infinity;
+  for (let k = from; k <= to; k++) most = Math.max(most, sign * y[k]);
+  if (!(most > 0)) return undefined;
+  let best: [number, number, number] = [0, 0, 0];
+  for (let k = from, a = -1, count = 0, last = -9; k <= to; k++) {
+    if (sign * y[k] !== most) continue;
+    if (k - last > 3) [a, count] = [k, 0];
+    [count, last] = [count + 1, k];
+    if (count > best[2]) best = [a, k, count];
+  }
+  const [a, b, count] = best;
+  const long = b - a + 1;
+  if (count < 3 || count < FLAT * long) return undefined;
+  // the smallest step between readings here, and how far the trace has fallen at one length from the middle
+  const beside = Math.ceil(long / 2);
+  let [least, fall] = [Infinity, 0];
+  for (let k = Math.max(1, a - 2 * long); k < Math.min(n, b + 2 * long); k++) if (y[k] !== y[k - 1]) least = Math.min(least, Math.abs(y[k] - y[k - 1]));
+  for (const k of [a - beside, b + beside]) if (k >= 0 && k < n) fall = Math.max(fall, most - sign * y[k]);
+  if (!(fall > 2 * ((2 * long) / (long - 1)) ** 2 * least)) return undefined;
+  if (at !== undefined && (at < x[a] - (x[b] - x[a]) || at > x[b] + (x[b] - x[a]))) return undefined;
+  return [x[a], x[b]];
 }
 
 /** Bands that don't rise to a maximum show as a minimum in the second derivative against energy. */
@@ -165,8 +243,8 @@ export interface Peak {
   fitted: number;
   /** Gap between points at the top. */
   step: number;
-  /** Several equal readings at the top: the detector was probably saturated. */
-  flat: boolean;
+  /** The top is missing, because the detector or the file could go no higher: from where to where. */
+  flat?: [number, number];
 }
 
 /** The mean of the lower end of a trace, taken as its flat background. */
@@ -241,11 +319,6 @@ export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, backgroun
   };
   const [low, high] = [cross(-1), cross(1)];
 
-  let most = -Infinity;
-  for (let k = a; k <= b; k++) most = Math.max(most, y[k]);
-  let run = 0;
-  let longest = 0;
-  for (let k = a; k <= b; k++) longest = Math.max(longest, (run = y[k] === most ? run + 1 : 0));
   return {
     x: top.x,
     error: top.error,
@@ -255,7 +328,6 @@ export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, backgroun
     fwhm: low !== undefined && high !== undefined ? high - low : undefined,
     fitted: b - a + 1,
     step: (p.x[Math.min(n - 1, i + 1)] - p.x[Math.max(0, i - 1)]) / 2,
-    flat: longest >= 4,
   };
 }
 

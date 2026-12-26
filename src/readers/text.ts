@@ -2,10 +2,11 @@ import { isElectric } from "../core/currents";
 import { isWavelength } from "../core/scan";
 import { sweepsIn } from "../core/sweeps";
 import { ReadError, tidy, type Kind, type Place, type Recorded, type Spectrum } from "../core/types";
-import { rateText, baseName, decayKind, DRIVEN, isPosition, kindOf, positionIn, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
+import { conditionOf } from "../core/series";
+import { rateText, baseName, decayKind, DRIVEN, isPosition, kindOf, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf } from "./columns";
 import { electrodePairs, mended } from "./electrode";
 import { checkG } from "./jasco";
-import { holesIn, holesNote, isMissing, isNumeral, marksIn, numberFrom, unsureNote, type Hole, type Mark } from "./numbers";
+import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, unsureNote, type Hole, type Mark, type Unsure } from "./numbers";
 
 /** UTF-16 without a mark at its beginning: every second byte of plain letters and digits is zero. */
 function wide(b: Uint8Array): "utf-16le" | "utf-16be" | null {
@@ -47,6 +48,8 @@ interface Layout {
   split(line: string): string[];
   /** Which of the cells these are, where some were left out. */
   kept?: number[];
+  /** What to tell of times that were read from a clock. */
+  note?: string;
 }
 
 const LAYOUTS: Layout[] = [
@@ -119,7 +122,7 @@ function blocksIn(lines: string[], { sep, split }: Layout): Block[] {
     const [last, next] = [at(a.rows[a.rows.length - 1]), at(b.rows[0])];
     const steps = [stepOf(a, "last"), stepOf(b, "first")].filter(Number.isFinite);
     if (!steps.length || !steps.every((d) => (next - last) * d > 0)) return false;
-    if (between.length && between.every((i) => kind[i] === "part")) return inOrder([last, ...between.map(at), next], next - last);
+    if (between.length && between.every((i) => kind[i] === "part" && Number.isFinite(at(i)))) return inOrder([last, ...between.map(at), next], next - last);
     return between.length <= BETWEEN && Math.abs(next - last) <= 1.6 * (between.length + 1) * Math.max(...steps.map(Math.abs));
   };
   const out: Block[] = [runs[0]];
@@ -131,7 +134,7 @@ function blocksIn(lines: string[], { sep, split }: Layout): Block[] {
       out.push(b);
       continue;
     }
-    for (const i of between) (kind[i] === "part" ? a.rows : a.lost).push(i);
+    for (const i of between) (kind[i] === "part" && Number.isFinite(at(i)) ? a.rows : a.lost).push(i);
     for (const i of b.rows) a.rows.push(i);
   }
   // the first and last readings can be missing as well, such as "<0.001" on both sides of a peak
@@ -150,35 +153,63 @@ function blocksIn(lines: string[], { sep, split }: Layout): Block[] {
 }
 
 /** A time of day, as programs that log readings write it before each of them. */
-const CLOCK = /\b\d{1,2}:\d{2}(:\d{2})?\b/;
+const CLOCK = /\b\d{1,4}:\d{2}(:\d{2})?\b/;
 
 /**
  * The same way to part the cells, without columns that hold words all the way down, such as "OK" for each reading, or the
- * time of day before it. Names that differ from row to row are left in place, as those belong to a bar chart.
+ * time of day before it. Where the readings have no other positions than the times of a clock, those become the time that
+ * has gone by. Names that differ from row to row are left in place, as those belong to a bar chart.
  */
 function withoutWords(lines: string[], layout: Layout): Layout | null {
   if (layout.sep === " ") return null;
-  const tables = new Map<number, string[][]>();
-  for (const l of lines) {
+  const tables = new Map<number, { rows: string[][]; at: number[] }>();
+  for (const [i, l] of lines.entries()) {
     if (!/\d/.test(l)) continue;
     const cells = layout.split(l);
-    if (cells.length < 3 || cells.filter((c) => c !== "" && numeral(c, layout.sep)).length < 2) continue;
-    const had = tables.get(cells.length);
-    if (had) had.push(cells);
-    else tables.set(cells.length, [cells]);
+    const numbers = cells.filter((c) => c !== "" && numeral(c, layout.sep)).length;
+    if (cells.length < 2 || numbers < (cells.length > 2 && !cells.some(isClock) ? 2 : 1) || (cells.length === 2 && !isClock(cells[0]))) continue;
+    const had = tables.get(cells.length) ?? { rows: [], at: [] };
+    had.rows.push(cells);
+    had.at.push(i);
+    tables.set(cells.length, had);
   }
-  const [width, rows] = [...tables].reduce<[number, string[][]]>((a, b) => (b[1].length > a[1].length ? b : a), [0, []]);
+  const [width, { rows, at }] = [...tables].reduce((a, b) => (b[1].rows.length > a[1].rows.length ? b : a), [0, { rows: [], at: [] }] as [number, { rows: string[][]; at: number[] }]);
   if (rows.length < SECOND) return null;
   const words = Array.from({ length: width }, (_, c) => {
     const texts = rows.map((r) => r[c]).filter((v) => v !== "" && !numeral(v, layout.sep) && !isMissing(v));
-    return texts.length > 0.9 * rows.length && (texts.every((v) => CLOCK.test(v)) || (c > 0 && new Set(texts).size <= Math.max(3, 0.1 * rows.length)));
+    return texts.length > 0.9 * rows.length && (texts.every((v) => CLOCK.test(v)) || texts.every(isDate) || (c > 0 && new Set(texts).size <= Math.max(3, 0.1 * rows.length)));
   });
   if (!words.includes(true)) return null;
+  const titled = lines.slice(Math.max(0, at[0] - 3), at[0]).findLastIndex((l) => l.trim() !== "") + Math.max(0, at[0] - 3);
+  const titles = at[0] > 0 && titled < at[0] ? layout.split(lines[titled] ?? "") : [];
+  const times = timesIn(rows, words, titles.length === width ? titles : [], layout.sep);
+  if (times) words[times.column] = false;
+  const passed = new Map(times ? at.map((i, k) => [lines[i], times.cells[k]]) : []);
   const split = (l: string) => {
     const cells = layout.split(l);
-    return cells.length === width ? cells.filter((_, c) => !words[c]) : cells;
+    if (cells.length !== width) return cells;
+    if (times) cells[times.column] = passed.get(l) ?? (l === lines[titled] ? times.title : cells[times.column]);
+    return cells.filter((_, c) => !words[c]);
   };
-  return { ...layout, split, kept: words.flatMap((w, c) => (w ? [] : [c])) };
+  return { ...layout, split, kept: words.flatMap((w, c) => (w ? [] : [c])), ...(times?.note && { note: times.note }) };
+}
+
+/** A number without a decimal mark, which can stand among others whichever mark they have. */
+const markless = (v: number): string => (Number.isFinite(v) ? v.toExponential(11).replace(/^(-?\d)\.(\d+)e(.*)$/, (_, a, b, e) => `${a}${b}e${Number(e) - 11}`) : "");
+
+/** Times of a clock are the positions of a table where the first column of numbers holds none itself. */
+function timesIn(rows: string[][], words: boolean[], titles: string[], sep: string): { column: number; cells: string[]; title: string; note?: string } | null {
+  const column = words.findIndex((w, c) => w && rows.every((r) => r[c] === "" || CLOCK.test(r[c])));
+  const next = words.indexOf(false);
+  if (column < 0 || next < 0) return null;
+  const own = rows.map((r) => r[next]);
+  const title = titles[next] ?? "";
+  const mark = marksIn([own], sep).decimal[0];
+  if (strictlyMonotonic(own.map((s) => numberFrom(s, mark))) && (!title || unitOf(title) !== null || conditionOf(title)?.what === "time" || DRIVEN.test(title))) return null;
+  // the date can stand in a column of its own
+  const day = words.findIndex((w, c) => w && c !== column && rows.every((r) => isDate(r[c])));
+  const passed = elapsedIn(rows.map((r) => (day < 0 ? r[column] : `${r[day]} ${r[column]}`)), titles[column]);
+  return passed && { column, cells: passed.since.map(markless), title: elapsedTitle(passed.unit), ...(passed.note && { note: passed.note }) };
 }
 
 /** The cells of a line that are parted by this. */
@@ -204,7 +235,7 @@ interface Found {
   layout: Layout;
   /** The table with the most rows, and others like it, in the order of the file. */
   blocks: Block[];
-  /** Other tables with many rows, which hold something else. */
+  /** Other tables, which hold something else or are too short. */
   others: Block[];
 }
 
@@ -235,44 +266,80 @@ function findBlocks(lines: string[]): Found | null {
   };
   const many = blocks.filter((b) => b !== main && b.rows.length >= SECOND);
   const alike = many.filter((b) => width(b) === width(main) && titles(b) === titles(main));
-  return { layout, blocks: [main, ...alike].sort((a, b) => a.rows[0] - b.rows[0]), others: many.filter((b) => !alike.includes(b)) };
+  // over a table there can be numbers among the settings, but what stands under it was measured or worked out
+  const below = blocks.filter((b) => b.rows.length < SECOND && b.rows[0] > main.rows[0] && (b.rows.length >= FEWEST || width(b) === width(main)));
+  return { layout, blocks: [main, ...alike].sort((a, b) => a.rows[0] - b.rows[0]), others: [...many.filter((b) => !alike.includes(b)), ...below].sort((a, b) => a.rows[0] - b.rows[0]) };
 }
 
 /** The cells of a table and the numbers in them, by row, with the mark that stands before their decimals. */
-function numbersOf(lines: string[], { rows: at }: Block, { sep, split }: Layout): { cells: string[][]; rows: number[][]; marks: Mark[]; unsure?: string } {
+function numbersOf(lines: string[], { rows: at }: Block, { sep, split }: Pick<Layout, "sep" | "split">): { cells: string[][]; rows: number[][]; marks: Mark[]; unsure?: Unsure } {
   const cells = at.map((i) => split(lines[i]));
   const { decimal, unsure } = marksIn(Array.from({ length: widest(cells) }, (_, c) => cells.map((r) => r[c] ?? "")), sep);
   return { cells, rows: cells.map((r) => r.map((s, c) => numberFrom(s, decimal[c]))), marks: decimal, ...(unsure && { unsure }) };
 }
 
-/** The columns of a plain table with what stands over each, the nearest first, and the lines around them. */
-export function tableIn(text: string): { columns: { heads: string[]; v: number[] }[]; around: string[] } | null {
-  const lines = text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/);
+/** A plain table by its columns, with what stands over each of them, the nearest first. */
+export interface PlainTable {
+  columns: { heads: string[]; v: number[] }[];
+  /** A line over the titles that can name the sample. */
+  name?: string;
+}
+
+/** The plain tables of a text that are like its longest, the lines around them, and what to tell of what was left out or could be wrong. */
+export function plainTables(text: string): { tables: PlainTable[]; around: string[]; notes: string[] } | null {
+  const lines = withoutSigns(text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/));
   const found = findBlocks(lines);
   if (!found) return null;
-  const block = found.blocks.reduce((a, b) => (b.rows.length > a.rows.length ? b : a));
-  const { split } = found.layout;
-  const { rows } = numbersOf(lines, block, found.layout);
-  const [first, last] = [block.rows[0], block.rows[block.rows.length - 1]];
-  const width = widest(rows);
-  const over: string[][] = [];
-  let top = first;
-  for (; top > 0 && over.length < 3; top--) {
-    const line = lines[top - 1];
-    if (line.trim() === "") continue;
-    // where spaces part the numbers, the titles have some inside them too
-    const cells = [split(line), line.trim().split(/\s{2,}|\t|(?<=[)\]])\s+/)].find((q) => q.length > 1 && q.length <= width);
-    if (!cells) break;
-    over.push(cells);
-  }
-  return { columns: Array.from({ length: width }, (_, c) => ({ heads: over.map((r) => r[c]?.trim() ?? "").filter(Boolean), v: rows.map((r) => r[c] ?? NaN) })), around: [...lines.slice(0, first), ...lines.slice(last + 1)] };
+  const { split, note } = found.layout;
+  const notes = new Set<string>(note ? [note] : []);
+  const inside = new Set(found.blocks.flatMap((b) => b.rows));
+  const tables = found.blocks.map((block, k): PlainTable => {
+    const { rows, unsure } = numbersOf(lines, block, found.layout);
+    if (unsure) notes.add(unsureNote(unsure, false));
+    for (const l of lostNote(lines, block)) notes.add(l);
+    const width = widest(rows);
+    const over: string[][] = [];
+    let top = block.rows[0];
+    let name: string | undefined;
+    const stop = k ? found.blocks[k - 1].rows[found.blocks[k - 1].rows.length - 1] + 1 : 0;
+    for (; top > stop && over.length < 3; top--) {
+      const line = lines[top - 1];
+      if (line.trim() === "") continue;
+      // where spaces part the numbers, the titles have some inside them too
+      const cells = [split(line), line.trim().split(/\s{2,}|\t|(?<=[)\]])\s+/)].find((q) => q.length > 1 && q.length <= width);
+      if (!cells) {
+        if (over.length) name = line.trim();
+        break;
+      }
+      over.push(cells);
+    }
+    return { columns: Array.from({ length: width }, (_, c) => ({ heads: over.map((r) => r[c]?.trim() ?? "").filter(Boolean), v: rows.map((r) => r[c] ?? NaN) })), ...(name && { name }) };
+  });
+  const other = othersNote(found.others);
+  return { tables, around: lines.filter((_, i) => !inside.has(i)), notes: [...notes, ...(other ? [other] : [])] };
+}
+
+function othersNote(others: Block[]): string | null {
+  if (!others.length) return null;
+  const [n, line] = [others[0].rows.length, others[0].rows[0] + 1];
+  const long = `${n} ${n > 1 ? "rows" : "row"}`;
+  return others.length > 1 ? `${others.length} other tables in this file were not read. The first has ${long} and begins in line ${line}.` : `Another table in this file was not read. It has ${long} and begins in line ${line}.`;
+}
+
+/** Lines whose readings all have a sign for per cent behind them, without it. Titles such as "10%" keep theirs. */
+function withoutSigns(lines: string[]): string[] {
+  const signed = /\d\s?%\s*"?\s*(?=[\t;,]|$)/;
+  const begins = /^\s*"?[-+]?[\d.]/;
+  const rows = lines.filter((l) => begins.test(l));
+  if (rows.length < FEWEST || rows.filter((l) => signed.test(l)).length < 0.5 * rows.length) return lines;
+  return lines.map((l) => (begins.test(l) ? l.replace(/(\d)\s?%(?=\s*"?\s*([\t;,]|$))/g, "$1") : l));
 }
 
 export const readText = (text: string, source: string): Spectrum[] => readTables(text, source).flat();
 
 /** The spectra in a text, a list for each table in it. */
 export function readTables(text: string, source: string): Spectrum[][] {
-  const lines = text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/);
+  const lines = withoutSigns(text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/));
   if (/^TITLE\t/.test(lines[0]) && lines.some((l) => l.trim() === "XYDATA")) return [readJascoText(lines, source)];
   if (/^#FORMAT\s*:\s*EMSA/i.test(lines[0])) return [readEmsa(lines, source)];
   const cal = lines.slice(0, 80).map((l) => /time calibration\s*[:=]\s*([\d.eE+-]+)\s*(ns|sec)\/ch/i.exec(l)).find(Boolean);
@@ -295,10 +362,8 @@ export function readTables(text: string, source: string): Spectrum[][] {
   if (!tables.length) throw problem;
   const all = tables.flat();
   if (tables.length > 1) numbered(all);
-  if (others.length) {
-    const [rows, line] = [others[0].rows.length, others[0].rows[0] + 1];
-    all[0].warnings = [...all[0].warnings, others.length > 1 ? `${others.length} other tables in this file were not read. The first has ${rows} rows and begins in line ${line}.` : `Another table in this file was not read. It has ${rows} rows and begins in line ${line}.`];
-  }
+  const other = othersNote(others);
+  if (other) all[0].warnings = [...all[0].warnings, other];
   return tables;
 }
 
@@ -338,7 +403,10 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const width = widest(rows);
   const col = Array.from({ length: width }, (_, c) => rows.map((r) => r[c] ?? NaN));
   const used = col.map((c) => c.some(Number.isFinite));
-  const remarks = [...(unsure ? [unsureNote(unsure)] : []), ...lostNote(lines, block)];
+  // "300,5,0,123" under two titles is two numbers with decimal commas, and nothing says so but the titles
+  const names = titled === undefined ? [] : split(lines[titled]).filter((c) => c !== "");
+  const doubled = layout.sep === "," && names.length > 1 && cells[0].length === 2 * names.length && cells.slice(0, 200).every((r) => r.every((c) => /^\s*-?\d+\s*$/.test(c)));
+  const remarks = [...(doubled ? [`There are ${names.length} titles over ${2 * names.length} columns of whole numbers. If commas stand inside the numbers as well as between them, the columns are wrong. Save the file with semicolons or tabs between the columns, and open it again.`] : []), ...(unsure ? [unsureNote(unsure)] : []), ...(layout.note ? [layout.note] : []), ...lostNote(lines, block)];
 
   if (width === 2 && isXray(col[0], col[1])) {
     return [{ ...tidy(col[0].map((v) => v / 1000), col[1]), name: baseName(source), source, kind: "edx", xUnit: "keV", yUnit: "counts", xUnitGuessed: true, at: placeOf(0, 1), warnings: remarks }];
@@ -371,7 +439,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     even.length > 1 &&
     even.every((c) => used[c + 1]) &&
     (back || even.every((c) => strictlyMonotonic(col[c]))) &&
-    (back || even.every((c) => unitOf(text1(c)) !== null && unitOf(text1(c)) === unitOf(text1(0))) || !even.every((c) => strictlyMonotonic(col[c + 1])));
+    (back || even.every((c) => unitOf(text1(c)) !== null && unitOf(text1(c)) === unitOf(text1(0))) || takeTurns(even.flatMap((c) => [text1(c), text1(c + 1)]), even.flatMap((c) => [col[c], col[c + 1]])));
 
   const holes: Hole[][] = [];
   const make = (cx: number, cy: number, name: string, rate?: number): Spectrum => {
@@ -390,7 +458,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   } else {
     // the third column of an .xye file is the uncertainty of the second
     const all = col.map((_, c) => c).filter((c) => c > 0 && used[c] && !(c === 2 && /\.xye$/i.test(source)));
-    const own = all.filter((c) => !isPosition(text1(c), col[c]));
+    const own = all.filter((c) => !isPosition(text1(c), col[c], text1(0), col[0]));
     const ys = own.length ? own : all;
     for (const c of ys) {
       // a column headed only "Abs" says what it is, not which sample
@@ -542,7 +610,10 @@ function readJascoText(lines: string[], source: string): Spectrum[] {
   const found = findBlocks(lines.slice(start + 1));
   if (!found) throw new ReadError("This JASCO export holds no data.");
   const { cells, rows } = numbersOf(lines.slice(start + 1), found.blocks[0], found.layout);
-  const unit = unitOf(head.get("XUNITS") ?? "");
+  // "Time [sec]" of a reaction and "Temperature [C]" of a melting curve are no wavelengths, and seconds no decay
+  const across = head.get("XUNITS") ?? "";
+  const named = unitOf(across);
+  const unit = across && (named === null || named === "ns") ? "other" : named;
   const x = rows.map((r) => r[0]);
   const model = /\b(J|V|FP|FT\/IR)-\w+/.exec(head.get("SPECTROMETER/DATA SYSTEM") ?? "")?.[0];
   const step = Math.abs(Number(head.get("DELTAX") || NaN));
@@ -559,6 +630,7 @@ function readJascoText(lines: string[], source: string): Spectrum[] {
       kind,
       xUnit: unit ?? "nm",
       xUnitGuessed: unit === null,
+      ...(unit === "other" && { xTitle: across }),
       yUnit: kind === "cd" ? "mdeg" : kind === "ht" ? "V" : "",
       hidden: c > 1,
       recorded,

@@ -1,6 +1,6 @@
 import { circuitDrawing } from "../core/circuitdraw";
 import type { Series } from "../core/figure";
-import { compareCircuits, DIFFUSIONS, fitCircuit, hasCable, isSound, LAYOUTS, partsOf, sameCircuit, type Circuit, type CircuitFit, type Compared, type Diffusion, type Impedance, type Layout, type Part, type Weights } from "../core/impedance";
+import { compareCircuits, DIFFUSIONS, fitCircuit, hasCable, isSound, LAYOUTS, partsOf, sameCircuit, unseenSeries, type Circuit, type CircuitFit, type Compared, type Diffusion, type Impedance, type Layout, type Part, type Weights } from "../core/impedance";
 import { capacitance, checkReport, circuitReport, circuitText, DIFFUSE, hertz, isLoose, judge, noiseOf, ohmOf, percent, readings, signOf, verdict, type Cell, type Range } from "../core/impeded";
 import { kramersKronig } from "../core/kramers";
 import type { Trace } from "../core/trace";
@@ -396,7 +396,7 @@ export function impedanceTools(p: Parts): ImpedanceTools {
     const unit = (k: Part): string => (k[0] === "n" ? "" : k[0] === "Q" ? (c.cpe ? ` (\u03bcS s^{n}${per})` : ` (\u03bcF${per})`) : k === "s" ? ` (\u03a9${by} s^{\u2212\u00bd})` : k === "tw" ? " (s)" : k === "L" ? ` (\u03bcH${by})` : ` (\u03a9${by})`);
     const times = (k: Part): number => (k[0] === "Q" || k === "L" ? 1e6 : 1);
     const behind = (c.cpe && c.layout !== "line" ? (c.layout === "one" ? [1] : [1, 2]) : []) as (1 | 2)[];
-    const value = (f: CircuitFit, k: Part) => (f.values[k] === undefined ? dash : isLoose(f, k) ? "not fixed" : plain(f.values[k]! * times(k)));
+    const value = (f: CircuitFit, k: Part) => (f.values[k] === undefined ? dash : k === "R0" && unseenSeries(f) !== null ? `< ${plain(Number(unseenSeries(f)!.toPrecision(1)))}` : isLoose(f, k) ? "not fixed" : plain(f.values[k]! * times(k)));
     everyone("circuit-all", ["Spectrum", ...parts.map((k) => `${signOf(k, c.cpe)}${unit(k)}`), ...behind.map((i) => `Capacitance ${i} (\u03bcF${per})`), "Misfit (%)"], all.map(({ t, fit }) =>
       fit ? [t.name, ...parts.map((k) => value(fit, k)), ...behind.map((i) => (isLoose(fit, `R${i}`) || !(fit.values.R0! > 0) ? dash : plain(1e6 * capacitance(fit, i).value))), plain(100 * fit.miss)] : [t.name, ...parts.map(() => dash), ...behind.map(() => dash), dash]));
     if (mixed) say("Some of these spectra are for each cm\u00b2 of the electrode and others aren\u2019t, so their values can\u2019t be compared.");

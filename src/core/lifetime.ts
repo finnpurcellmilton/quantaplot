@@ -215,7 +215,11 @@ export function lifetimeReport(o: LifetimeInput, r: Lifetime): Report {
   out.steps.push("A channel with y counts scatters by about \u221ay. The fit finds the curve that makes the recorded counts most likely (maximum likelihood for Poisson counts), which stays correct where counts are few.");
   const heights = c.map((v) => five(v.amplitude));
   const list = told ? [told.fitted] : c.map((v, i) => `\u03c4${n > 1 ? SUB[i] : ""} = ${withError(t(v.tau), t(v.tauError))} ${u} with B${n > 1 ? SUB[i] : ""} = ${heights[i]}`);
-  out.steps.push(`Best fit: ${list.join("; ")}. ${o.background === "free" ? "The fitted background is" : "The background is held at"} A = ${f.backgroundError === undefined ? figure(f.background, 4) : withError(f.background, f.backgroundError)} counts.`);
+  /** Empty channels before the pulse can be a quiet detector or a part that wasn't recorded, so they give no level, and it was fitted. */
+  const instead = o.background === "before" && r.window.before === undefined;
+  const loose = o.background === "free" || instead;
+  if (instead) out.steps.push("Before the pulse, nothing was counted or hardly anything was recorded, so there is no level to take the background from. It was fitted with the decay.");
+  out.steps.push(`Best fit: ${list.join("; ")}. ${loose ? "The fitted background is" : "The background is held at"} A = ${f.backgroundError === undefined ? figure(f.background, 4) : withError(f.background, f.backgroundError)} counts.`);
   if (told) out.steps.push(...told.steps);
   else if (n > 1) {
     const taus = c.map((v) => five(t(v.tau)));
@@ -330,7 +334,7 @@ export function lifetimeReport(o: LifetimeInput, r: Lifetime): Report {
     const why = c[0].tau < gap ? `had mostly died away before the fit starts, ${figure(t(gap), 2)} ${u} after the peak, so its height is a guess` : `is too short for this measurement: ${pulse * 0.1 > r.step ? `the instrument response is ${figure(t(pulse), 2)} ${u} wide` : `one channel is ${figure(t(r.step), 2)} ${u}`}`;
     say(`The ${figure(t(c[0].tau), 2)} ${u} part ${why}.${rest > 1.03 * mean.byAmplitude ? ` It is often scattered light, and it changes the amplitude average. Without it that average would be ${figure(t(rest))} ${u}.` : ""}`);
   }
-  if (r.whole && !beaten && f.backgroundError !== undefined && f.background < -3 * f.backgroundError) say(`The fitted background is ${figure(f.background, 3)} counts, and there can't be fewer than none. ${spread ? "This curve falls more slowly than the decay does. Try another model" : "Try another number of lifetimes"}, or hold the background at the level before the pulse.`);
+  if (r.whole && !beaten && f.backgroundError !== undefined && f.background < -3 * f.backgroundError) say(`The fitted background is ${figure(f.background, 3)} counts, and there can't be fewer than none. ${spread ? "This curve falls more slowly than the decay does. Try another model" : "Try another number of lifetimes"}, or ${r.window.before === undefined ? "set the background to none" : "hold the background at the level before the pulse"}.`);
   const long = c[n - 1].tau;
   const open = r.range[1] - o.decay.x[w.peak];
   if (spread && !spread.none) {
@@ -338,8 +342,8 @@ export function lifetimeReport(o: LifetimeInput, r: Lifetime): Report {
     if (!Number.isFinite(mean.byAmplitude)) say("The spread is so wide that this curve never dies away, so it has no average lifetime. The log-normal spread and the stretched exponential always have one.");
     else if (late > 0.1) say(`${(100 * late).toFixed(0)}% of the area under this curve comes after the last channel fitted, where nothing was measured. The averages rest on that part, so record for longer.`);
   }
-  if (o.background === "free" && open < 3 * long) say(`Only ${figure(t(open), 3)} ${u} were recorded after the peak, less than three times the longest lifetime. The background and that lifetime can't be separated well. Record for longer.`);
-  else if (o.background === "free" && w.before !== undefined && r.whole) {
+  if (loose && open < 3 * long) say(`${instead ? "There are no counts before the pulse to take the background from, so it was fitted. If the detector really counted nothing there, set the background to none. " : ""}Only ${figure(t(open), 3)} ${u} were recorded after the peak, less than three times the longest lifetime. The background and that lifetime can't be separated well. Record for longer.`);
+  else if (loose && w.before !== undefined && r.whole) {
     const area = spread ? (spread.amplitude * Math.min(mean.byAmplitude, open)) / r.step : c.reduce((s, v) => s + (v.amplitude * v.tau) / r.step, 0);
     const light = area * (r.prompt ? r.prompt.y.reduce((s, v) => s + v, 0) : 1);
     const extra = (f.background - w.before) * (w.hi - w.lo + 1);

@@ -1,9 +1,9 @@
-import { baseName, DRIVEN, isPosition, kindOf, positionIn, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
+import { baseName, DRIVEN, isPosition, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf } from "./columns";
 import { isWavelength } from "../core/scan";
 import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
 import { electrodePairs } from "./electrode";
-import { holesIn, holesNote, isMissing, isNumeral, marksIn, numberFrom, unsureNote } from "./numbers";
+import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { isResult, namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
 import { readText } from "./text";
@@ -18,7 +18,13 @@ export interface Grid {
   /** Cells by column, then by row. */
   columns: (number | string | undefined)[][];
   /** A number stored as text that could have been meant another way. */
-  unsure?: string;
+  unsure?: Unsure;
+  /** What to tell of times that were read from a clock. */
+  note?: string;
+  /** How many cells have a formula and no result. Programs that write workbooks without working them out leave such. */
+  blank?: number;
+  /** The mark before the decimals on this computer, where the cells come from its clipboard. */
+  usual?: Mark;
 }
 
 const NUMBER = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i;
@@ -40,6 +46,8 @@ interface Run {
   from: number;
   to: number;
   rising: boolean;
+  /** It never goes back, but stands still now and then, as times do that were rounded. */
+  climbs: boolean;
 }
 
 interface Table {
@@ -51,15 +59,50 @@ interface Table {
 }
 
 /** Where numbers are stored as text, such as "1,234", they are read as the column shows that they are meant. */
-export function inNumbers(grid: Grid): Grid {
+export function inNumbers(given: Grid): Grid {
+  const grid = passed({ ...given, columns: given.columns.map((c) => (c.some((v) => typeof v === "string" && v.includes("%")) ? shares(c) : c)) });
   const texts = grid.columns.map((c) => c.some((v) => typeof v === "string" && isNumeral(v)));
   if (!texts.includes(true)) return grid;
-  const { decimal, unsure } = marksIn(grid.columns.map((c) => Array.from(c, (v) => (v === undefined ? "" : String(v)))), "\t");
+  const { decimal, unsure } = marksIn(grid.columns.map((c) => Array.from(c, (v) => (v === undefined ? "" : String(v)))), "\t", grid.usual);
   const columns = grid.columns.map((cells, c) => (texts[c] ? Array.from(cells, (v) => {
     const n = typeof v === "string" ? numberFrom(v, decimal[c]) : NaN;
     return Number.isFinite(n) ? n : v;
   }) : cells));
   return { ...grid, columns, ...(unsure && { unsure }) };
+}
+
+/** "85.0%" all the way down a column is the number that its title speaks of. */
+function shares(cells: Grid["columns"][number]): Grid["columns"][number] {
+  const texts = Array.from(cells, (v) => (typeof v === "string" ? v : ""));
+  const bare = withoutPercent(texts);
+  return bare === texts ? cells : Array.from(cells, (v, i) => (typeof v === "string" ? bare[i] : v));
+}
+
+export const blankNote = (n: number): string => `${n === 1 ? "One cell of this sheet has a formula" : `${n} cells of this sheet have formulas`} without a result, so ${n === 1 ? "it was" : "they were"} left out. Open the workbook in Excel or LibreOffice and save it there, which works them out.`;
+
+/** Times of a clock and dates as the time that has gone by, unless the column beside them holds positions of its own. */
+function passed(grid: Grid): Grid {
+  const columns = [...grid.columns];
+  let note: string | undefined;
+  for (const [c, cells] of grid.columns.entries()) {
+    const timed = (v: unknown): v is string => typeof v === "string" && (isClock(v) || isDate(v));
+    const from = cells.findIndex(timed);
+    if (from < 0) continue;
+    let to = from + 1;
+    while (to < cells.length && timed(cells[to])) to++;
+    if (to - from < FEWEST_OF_ALL || (to - from < FEWEST && !isClock(cells[from] as string))) continue;
+    const beside = Array.from((grid.columns[c + 1] ?? []).slice(from, to), (v) => (typeof v === "number" ? v : NaN));
+    const title = String(grid.columns[c + 1]?.slice(0, from).findLast((v) => v !== undefined && v !== "") ?? "");
+    if (beside.every(Number.isFinite) && strictlyMonotonic(beside) && (!title || unitOf(title) !== null || conditionOf(title)?.what === "time" || DRIVEN.test(title))) continue;
+    const over = cells.slice(0, from).findLastIndex((v) => typeof v === "string" && v !== "");
+    const since = elapsedIn(cells.slice(from, to) as string[], over < 0 ? "" : String(cells[over]));
+    // names of samples can look like dates
+    if (!since || (since.unit === "days" && ((over >= 0 && !/date|datum|\bdays?\b|time/i.test(String(cells[over]))) || !neverBack(since.since)))) continue;
+    note ??= since.note;
+    columns[c] = Array.from(cells, (v, r) => (r === over ? elapsedTitle(since.unit) : r >= from && r < to ? since.since[r - from] : v));
+    if (over < 0 && from > 0) columns[c][from - 1] = elapsedTitle(since.unit);
+  }
+  return { ...grid, columns, ...(note && { note }) };
 }
 
 /** Does this cell hold words where a reading should be? Its row begins with a number then, as all others do. */
@@ -84,7 +127,8 @@ function runsOf(grid: Grid, column: number, fewest: number, back: boolean): Run[
     if (to - from >= fewest) {
       const values = cells.slice(from, to);
       const loop = () => (back || DRIVEN.test(headsOver(grid, column, from)[0]?.text ?? "")) && sweepsIn(values as number[], values as number[]) !== null;
-      out.push({ column, from, to, rising: values.every(isNumber) && (strictlyMonotonic(values) || (fewest < FEWEST && repeated(values)) || loop()) });
+      const rising = values.every(isNumber) && (strictlyMonotonic(values) || (fewest < FEWEST && repeated(values)) || loop());
+      out.push({ column, from, to, rising, climbs: rising || (values.every(isNumber) && neverBack(values)) });
     }
     from = to;
   }
@@ -144,7 +188,7 @@ function tablesIn(grid: Grid, fewest: number, back = false): Table[] {
         continue;
       }
     }
-    if (run.rising) tables.push({ from: run.from, to: run.to, columns: [c], x: c });
+    if (run.climbs) tables.push({ from: run.from, to: run.to, columns: [c], x: c });
   }
   return tables.flatMap((t) => inTurns(grid, t, head));
 }
@@ -153,10 +197,8 @@ function tablesIn(grid: Grid, fewest: number, back = false): Table[] {
 function inTurns(grid: Grid, t: Table, head: (c: number, row: number) => string): Table[] {
   const n = t.columns.length;
   if (t.x !== t.columns[0] || n < 4 || n % 2 || t.columns.some((c) => head(c, t.from) !== "" && unitOf(head(c, t.from)) !== null && c !== t.x)) return [t];
-  const steady = (c: number) => strictlyMonotonic(grid.columns[c].slice(t.from, t.to).filter(isNumber));
-  const xs = t.columns.filter((_, i) => i % 2 === 0);
-  if (!xs.every(steady) || t.columns.every(steady)) return [t];
-  return xs.map((x) => ({ ...t, columns: [x, x + 1], x }));
+  if (!takeTurns(t.columns.map((c) => head(c, t.from)), t.columns.map((c) => grid.columns[c].slice(t.from, t.to).filter(isNumber)))) return [t];
+  return t.columns.filter((_, i) => i % 2 === 0).map((x) => ({ ...t, columns: [x, x + 1], x }));
 }
 
 /** Is the first row the wavelengths of a 3D scan, with a zero in the corner? */
@@ -183,6 +225,7 @@ export function barsIn(grid: Grid, source: string): OfferSet[] {
   const table = namedIn(grid);
   if (!table) return [];
   const traces = tracesFrom(table, source);
+  if (grid.unsure && traces[0]) traces[0].warnings = [...traces[0].warnings, unsureNote(grid.unsure, false)];
   const first = traces[0]?.yTitle;
   return traces.length ? [{ kind: "sheet", title: `${grid.title}, as bars`, about: "", ask: traces.some((t) => t.yTitle !== first), bars: true, offers: traces.map((t) => ({ name: t.name, detail: "", points: t.cells!.filter((c) => c.values.length).length, first: t.yTitle === first, read: () => t })) }] : [];
 }
@@ -238,7 +281,7 @@ function offersOf(grid: Grid, source: string, fewest: number, back = false): Off
       const points = pointsIn(xs, ys);
       if (points < fewest) continue;
       const { own, all } = titlesOf(grid, t, c);
-      if (isPosition(own, ys)) continue;
+      if (isPosition(own, ys, positionIn(xHead) || xHead[0], xs)) continue;
       const named = all.filter((s, i) => !isQuantity(s) && all.indexOf(s) === i);
       const name = named.join(", ") || grid.title;
       offers.push({
@@ -260,7 +303,7 @@ function offersOf(grid: Grid, source: string, fewest: number, back = false): Off
           });
           const named = headsAt[0] ?? headsOver(grid, c, t.from)[0];
           const at = { sheet: grid.title, sep: "\t", from: t.from, to: t.to - 1, ...(named && { titles: named.row }), x: across, y: c };
-          const notes = [...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(grid.unsure ? [unsureNote(grid.unsure)] : [])];
+          const notes = [...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(grid.unsure ? [unsureNote(grid.unsure)] : []), ...(grid.note ? [grid.note] : []), ...(grid.blank ? [blankNote(grid.blank)] : [])];
           return { ...s, at, ...(notes.length && { warnings: [...s.warnings, ...notes] }) };
         },
       });

@@ -1,4 +1,4 @@
-import { findSpots, patternOf, spotAt, spotNear, usual, type Pattern, type Spot } from "./fft";
+import { findSpots, LARGEST, patternOf, spotAt, spotNear, usual, type Pattern, type Spot } from "./fft";
 import { blur, percentiles, type Look, type Micrograph, type Rect } from "./micrograph";
 import { centreOf, radialMean, ringPeaks, settledOn, type Curve } from "./profile";
 import type { Picture } from "./microscopy";
@@ -23,10 +23,12 @@ export interface Field {
   pattern?: Pattern;
 }
 
-/** The square to transform: the one that was chosen, or the largest in the part that is in view. */
-export function squareOf(p: Pick<Picture, "square" | "width" | "height">, view: Rect): Rect {
-  if (p.square) return p.square;
-  const side = Math.max(16, Math.min(Math.floor(Math.min(view.width, view.height)), p.width, p.height));
+/** The square to transform: the one that was chosen, or the largest in the part that is in view, in its middle. */
+export function squareOf(p: Pick<Picture, "square" | "width" | "height">, inView: Rect): Rect {
+  const view = p.square ?? inView;
+  // what is drawn on the picture has to be what is transformed
+  const side = Math.max(16, Math.min(Math.floor(Math.min(view.width, view.height)), p.width, p.height, LARGEST));
+  if (p.square && side === p.square.width) return p.square;
   const at = (from: number, length: number, limit: number) => Math.min(Math.max(Math.round(from + (length - side) / 2), 0), limit - side);
   return { x: at(view.x, view.width, p.width), y: at(view.y, view.height, p.height), width: side, height: side };
 }
@@ -56,8 +58,9 @@ export function transformed(p: Pick<Picture, "data" | "width" | "height" | "pixe
 /** A recorded pattern with its middle, which is looked for when nobody has set it. */
 export function recorded(p: Picture): Field {
   if (!p.centre) {
-    p.centre = centreOf(p);
-    p.centreBy = "found";
+    const { at, by } = centreOf(p);
+    p.centre = at;
+    p.centreBy = by === "glow" ? "glow" : "found";
   }
   return { data: p.data, width: p.width, height: p.height, pixel: p.pixel ?? 1, centre: p.centre, shown: p };
 }

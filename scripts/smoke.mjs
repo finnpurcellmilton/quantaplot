@@ -26,7 +26,9 @@ const check = (what, ok, detail = "") => {
 
 const errors = [];
 const outside = [];
-const WINDOW = { viewport: { width: 1440, height: 900 }, acceptDownloads: true };
+/** A window with room for everything beside each other, where nothing hides behind a tab. */
+const WIDE = { width: 1920, height: 950 };
+const WINDOW = { viewport: WIDE, acceptDownloads: true };
 /** A page in a browser of its own, or in one where other pages were before. */
 async function open(context) {
   const page = context ? await context.newPage() : await browser.newPage(WINDOW);
@@ -82,38 +84,71 @@ async function layout() {
   };
   const paper = () => page.evaluate(() => [...document.querySelectorAll("#figure svg")].map((f) => f.outerHTML).join());
 
-  const [start, beside] = [await box("#empty"), await box(".traces")];
-  check("the start page is in the middle of what the list leaves", Math.abs(start.left - beside.right - (1440 - start.right)) < 60, `${start.left - beside.right} and ${1440 - start.right}`);
+  const start = await box("#empty");
+  check("the start page is in the middle of the window", Math.abs(start.left - (WIDE.width - start.right)) < 20 && !(await page.locator("#h-traces").isVisible()), `${start.left} and ${WIDE.width - start.right}`);
   await showExample(page);
   await page.waitForSelector("#figure svg");
-  for (const [w, h] of [[1366, 650], [1440, 900], [1920, 950], [2560, 1300], [3413, 1694]]) {
+  const menu = () => page.evaluate(() => [...document.querySelectorAll("#tools button")].map((b) => getComputedStyle(b, "::after").content.replace(/^"|"$|^none$/g, "")));
+  const uses = await menu();
+  check("each tool says what it is for", uses.length > 3 && uses.every((t) => t.length > 10), uses.join(" | "));
+  await page.locator("#tools button").first().click();
+  await settled();
+  check("until one is chosen", (await menu()).every((t) => !t) && (await page.locator("#tools button").first().getAttribute("aria-description"))?.length > 10, (await menu()).join(" | "));
+  await page.locator("#tools button").first().click();
+  await settled();
+  const side = (name) => page.click(`#sides button:text-is("${name}")`);
+  const seenOf = (...ids) => page.evaluate((all) => all.filter((q) => document.querySelector(q).offsetHeight > 0).join(), ids);
+  const parts = ["#measure", "#prepare", "#writeup", "#l-range", "#save"];
+  for (const [w, h] of [[1100, 700], [1366, 650], [1440, 900], [1536, 730], [1920, 950], [2560, 1300], [3413, 1694]]) {
     await size(w, h);
-    const [p, save, list] = [await box("#paper"), await box("#png"), await box("#list")];
-    check(`the figure and the way to save it are in view at ${w} by ${h}`, p.bottom <= h && save.bottom <= h && save.top > 0 && p.height > 0.4 * h && list.right <= p.left && p.right <= save.left, `${Math.round(p.width)} by ${Math.round(p.height)}`);
-    const [view, desk] = [await box(".view"), await box(".desk")];
-    check(w < 1900 ? "with the tools under the figure" : "with the tools beside the figure", w < 1900 ? desk.top >= view.bottom : desk.left >= view.right && desk.top < p.bottom);
+    const [p, list, view, desk] = [await box("#paper"), await box("#list"), await box(".view"), await box(".desk")];
+    check(`the figure and its tools are side by side at ${w} by ${h}`, p.bottom <= h && p.height > (w < 1200 ? 0.35 : 0.4) * h && list.right <= p.left && desk.left >= view.right && desk.top < p.bottom && p.width > 350, `${Math.round(p.width)} by ${Math.round(p.height)}`);
+    const tabs = await page.locator("#sides").isVisible();
+    if (tabs) await side("Save");
+    const save = await box("#png");
+    check(`${tabs ? "and saving is behind a tab" : "and so are the buttons to save it"}`, tabs === w < 1888 && save.top > 0 && save.bottom <= h && p.right <= save.left);
+    if (tabs) await side("Tools");
   }
-  await size(1920, 950);
-  check("beside the figure the tools need no buttons that lead to them", !(await page.locator("#below").isVisible()));
   await size(1366, 650);
-  const above = await box("#to-measure");
-  check("under it, they do", above.top > 0 && above.bottom <= (await box("#paper")).top, `${Math.round(above.top)}`);
-  for (const [button, part] of [["#to-measure", "#measure"], ["#to-prepare", "#prepare"]]) {
-    await page.click(button);
-    const there = () => page.evaluate((s) => {
-      const r = document.querySelector(s).getBoundingClientRect();
-      const ends = Math.abs(scrollY + innerHeight - document.documentElement.scrollHeight) < 2;
-      return r.top >= document.querySelector(".top").offsetHeight && (r.top < 90 || (ends && r.bottom <= innerHeight)) && document.querySelector(s).contains(document.activeElement);
-    }, part);
-    check(`one leads to ${part}`, await until(there), JSON.stringify(await box(part)));
-    await page.evaluate(() => scrollTo(0, 0));
-    await settled();
+  const got3 = [];
+  for (const name of ["Settings", "Save", "Tools"]) {
+    await side(name);
+    got3.push(`${await page.locator("#sides [aria-current]").innerText()}: ${await seenOf(...parts)}`);
   }
+  check("on a laptop three tabs share the column beside it", got3.join(" | ") === "Settings: #l-range | Save: #writeup,#save | Tools: #measure,#prepare", got3.join(" | "));
   await page.locator("#prepare > summary").click();
   await page.click('#tools button:text-is("Peaks")');
   await page.locator("#measure").evaluate((m) => m.scrollIntoView());
   await settled();
-  check("far down the page the traces and the buttons to save stay", (await box("#png")).bottom <= 650 && (await box("#add")).top >= 0 && (await box("#paper")).top < 0);
+  const [down, still] = [await page.evaluate(() => scrollY), await box("#paper")];
+  check("the figure stays in view beside a long answer", down > 100 && still.top > 0 && still.bottom <= 650 && (await box("#sides")).top > 0, `${down}`);
+  await side("Settings");
+  const from = await page.evaluate(() => scrollY);
+  await side("Tools");
+  check("and a tab is found again where it was left", from === 0 && Math.abs((await page.evaluate(() => scrollY)) - down) < 2, `${from}, ${await page.evaluate(() => scrollY)} of ${down}`);
+  await side("Tools");
+  check("until it is pressed again", (await page.evaluate(() => scrollY)) === 0);
+  // a row of a table shows its place on the figure
+  await page.locator("#answer table tbody tr").last().hover();
+  const line = await box("#cross");
+  const shown = await page.evaluate(() => Number(document.querySelector("#answer table tbody tr:last-child").dataset.x));
+  check("a row of a table points at its place on the figure", (await page.locator("#cross.from-table").isVisible()) && line.left > (await box("#paper")).left && shown > 300, `${shown} nm at ${line.left}`);
+  await page.locator("#h-traces").hover();
+  check("as long as the mouse is on it", !(await page.locator("#cross").isVisible()));
+  await side("Settings");
+  await page.click("#add-bars");
+  check("a new bar chart turns to the table for its numbers", (await page.locator("#cells").isVisible()) && (await page.evaluate(() => document.activeElement.closest("#cells") !== null)));
+  await page.click("#undo");
+  await settled();
+  await page.locator("#panels button", { hasText: "Add a panel" }).click();
+  await settled();
+  if (await page.locator('#panels button:text-is("Whole figure")').count()) await page.click('#panels button:text-is("Whole figure")');
+  await settled();
+  check("a figure of several panels has settings, but nothing to measure", (await page.locator("main.whole").count()) === 1 && (await page.locator("#sides button:visible").allInnerTexts()).join() === "Settings,Save" && !/measure|prepare/.test(await seenOf(...parts)), await seenOf(...parts));
+  await size(WIDE.width, WIDE.height);
+  await page.reload();
+  await showExample(page);
+  await page.waitForSelector("#figure svg");
 
   // names
   const name = page.locator("#list .name").first();
@@ -121,6 +156,14 @@ async function layout() {
   await name.fill("Copper indium sulfide dots with a thick shell of zinc sulfide, washed three times and kept in the dark");
   const cut = () => name.evaluate((n) => [n.scrollWidth - n.clientWidth, n.scrollHeight - n.clientHeight]);
   check("a long name is shown in full", (await name.boundingBox()).height > 1.5 * low && (await cut()).every((c) => c <= 1), (await cut()).join());
+  await name.press("Enter");
+  await name.fill("CuInS_{2}, 2 h");
+  await name.press("Enter");
+  const nice = page.locator("#list .nice").first();
+  check("subscripts in a name are shown as such", (await nice.innerHTML()) === "CuInS<sub>2</sub>, 2 h" && (await name.evaluate((n) => getComputedStyle(n).color)) === "rgba(0, 0, 0, 0)", await nice.innerHTML());
+  await name.focus();
+  check("until the name is edited", !(await nice.isVisible()) && (await name.evaluate((n) => getComputedStyle(n).color)) !== "rgba(0, 0, 0, 0)");
+  await name.fill("Copper indium sulfide");
   await name.press("Enter");
   check("Enter leaves it without a new line", !/\n/.test(await name.inputValue()) && (await name.evaluate((n) => n !== document.activeElement)));
   await name.fill("two\nlines");
@@ -220,9 +263,41 @@ async function layout() {
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
   const heard = () => page.locator("#say").textContent();
   check("what the arrow keys read is told to a screen reader", await until(async () => /nm.*Absorption \(simulated\) [\d.]+/.test(await heard())), await heard());
-  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|eis: Impedance 3|dsc: Thermal analysis 3|tga: Thermal analysis 2|sizes: Particle sizes 20|gas: Gas adsorption 5|xrd: XRD 2|xps: XPS 8|edx: EDX 1|pictures: Micrographs 2|afm: Micrographs 2", got.join("|"));
+  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|eis: Impedance 3|dsc: Thermal analysis 3|tga: Thermal analysis 2|sizes: Particle sizes 20|gas: Gas adsorption 5|xps: XPS 8|edx: EDX 1|xrd: XRD 2|pictures: Micrographs 2|afm: Micrographs 2", got.join("|"));
   check("and the jump buttons are gone from the start page", (await page.click("#clear"), !(await page.locator("#jump").isVisible())));
   await page.close();
+}
+
+/** Every tool with every example on a laptop: nothing may be wider than the column that it is in. */
+async function laptop() {
+  const kinds = ["spectra", "decay", "infrared", "cd", "scan", "nmr", "nmr2d", "chrom", "cv", "eis", "dsc", "tga", "sizes", "gas", "xrd", "xps", "edx", "pictures", "afm"];
+  const [out, count] = [[], { n: 0 }];
+  const work = async () => {
+    for (let kind = kinds.shift(); kind; kind = kinds.shift()) {
+      const page = await open(await browser.newContext({ viewport: { width: kinds.length % 2 ? 1366 : 1100, height: 700 } }));
+      await showExample(page, `#examples [data-of="${kind}"]`);
+      const tabs = (await page.locator("#tabs").isVisible()) ? await page.locator("#tabs button").allInnerTexts() : [""];
+      for (const tab of tabs) {
+        if (tab) await page.click(`#tabs button:text-is("${tab}")`);
+        const tools = page.locator(":is(#tools, #analyse .tools) button:visible");
+        for (let i = 0; i < (await tools.count()); i++) {
+          const [name, on] = [await tools.nth(i).innerText(), (await tools.nth(i).getAttribute("aria-pressed")) === "true"];
+          if (!on) await tools.nth(i).click();
+          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 60))));
+          count.n++;
+          const over = await page.evaluate(() => [...document.querySelectorAll(".desk :is(section, details, div, p, form, ul, label, button), .traces *, #sides")].filter((e) => {
+            if (!e.offsetWidth || e.closest(".scroll > *, .circuit > *, .cells, .unseen")) return false;
+            const [r, c] = [e.getBoundingClientRect(), e.closest(".desk, .traces, #sides").getBoundingClientRect()];
+            return r.right > c.right + 1 || r.left < c.left - 1 || c.right > innerWidth + 1;
+          }).map((e) => `${e.tagName}#${e.id}.${e.className}`).slice(0, 2).join(" "));
+          if (over) out.push(`${kind} ${tab} ${name}: ${over}`);
+        }
+      }
+      await page.context().close();
+    }
+  };
+  await Promise.all([work(), work(), work()]);
+  check("no tool is wider than its column on a laptop", !out.length && count.n > 80, `${count.n} tools${out.length ? `, ${out.join(" | ")}` : ""}`);
 }
 
 /** Projects, workbooks and ChemDraw files, and work that is saved and opened again. */
@@ -476,7 +551,7 @@ async function writing() {
   await page.waitForSelector("#draw .sketcher");
   await page.screenshot({ path: join(pictures, "phone-draw.png") });
   await page.keyboard.press("Escape");
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize(WIDE);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: join(pictures, "dark-write-up.png"), fullPage: true });
   await page.click("#add-structure");
@@ -603,7 +678,7 @@ async function equations() {
   both.push(await fits());
   await page.screenshot({ path: join(pictures, "phone-equation.png"), fullPage: true });
   check("the page fits on a phone", both.every(Boolean), both.join());
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize(WIDE);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: join(pictures, "dark-equation.png"), fullPage: true });
   await on(".piece").last().click();
@@ -688,7 +763,7 @@ async function infrared() {
   await page.setViewportSize({ width: 390, height: 844 });
   check("infrared fits on a phone", await fits());
   await page.screenshot({ path: join(pictures, "phone-infrared.png"), fullPage: true });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize(WIDE);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: join(pictures, "dark-infrared.png"), fullPage: true });
 }
@@ -781,7 +856,7 @@ async function plotting() {
     const chosen = async () => (await page.locator("#models tr:has(input:checked)").innerText()).replace(/\s+/g, " ");
     check("smooth spreads of rates are fitted beside them", (await page.locator("#models tbody tr").count()) === 6);
     await page.locator('#models input[aria-label="Use a log-normal spread of rates"]').check();
-    check("two lifetimes aren't taken for a smooth spread", /Log-normal spread .*\u03c3 = 0\.\d+ .*Worse than two/.test(await chosen()), await chosen());
+    check("two lifetimes aren't taken for a smooth spread", /Log-normal spread Worse than two .*\u03c3 = 0\.\d+/.test(await chosen()), await chosen());
     check("the spread is measured, and said to fit less well", /Middle lifetime .* Spread of ln k 0\.\d+/.test(await answer()) && (await page.locator("#answer").innerText()).includes("Two exponentials fit these counts clearly better"), await answer());
     check("its curve is drawn", (await page.locator("#figure svg").innerHTML()).includes("Fit, log-normal spread"));
     await page.screenshot({ path: join(pictures, "lifetime-spread.png"), fullPage: true });
@@ -847,7 +922,7 @@ async function plotting() {
   await page.setViewportSize({ width: 390, height: 844 });
   check("the tables fit on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: join(pictures, "phone-lifetime.png"), fullPage: true });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize(WIDE);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: join(pictures, "dark-lifetime.png"), fullPage: true });
   await page.emulateMedia({ colorScheme: "light" });
@@ -872,7 +947,7 @@ async function plotting() {
   check("no sideways scrolling on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: join(pictures, "phone.png"), fullPage: true });
   await page.emulateMedia({ colorScheme: "dark" });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize(WIDE);
   await page.screenshot({ path: join(pictures, "dark.png") });
 }
 
@@ -978,7 +1053,7 @@ async function preparing() {
   await page.setViewportSize({ width: 390, height: 844 });
   check("preparing and fitting fit on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: join(pictures, "phone-bands.png"), fullPage: true });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize(WIDE);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: join(pictures, "dark-bands.png"), fullPage: true });
 }
@@ -1087,7 +1162,7 @@ async function panels() {
   await page.setViewportSize({ width: 390, height: 844 });
   check("panels fit on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: join(pictures, "phone-panels.png"), fullPage: true });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize(WIDE);
   await page.selectOption("#columns", "2");
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: join(pictures, "dark-panels.png"), fullPage: true });
@@ -1140,6 +1215,17 @@ async function microscopy() {
   await settled();
   check("a click takes one away, and another adds it", less === 63 && (await count()) === 64, `${less}, then ${await count()}`);
   await page.screenshot({ path: join(pictures, "particles.png"), fullPage: true });
+
+  // lines by hand across ten of them
+  await tool("Distances");
+  for (const b of list.slice(0, 10)) await drag([b.x, b.y - b.d / 2], [b.x, b.y + b.d / 2], 480);
+  await tool("Particles");
+  await settled();
+  const held = (await page.locator("#analyse").textContent()).replace(/\s+/g, " ");
+  check("the outlines are compared with lines drawn by hand", /10 of the particles also have a line drawn across them by hand\..* On average the outlines are [\d.]+% (larger|smaller)/.test(held), /\d+ of the particles also[^.]*\..{0,260}/.exec(held)?.[0]);
+  await tool("Distances");
+  await page.click('#analyse button:text-is("Remove all")');
+  await tool("Particles");
 
   // one with its settings in a text file beside it, as Hitachi writes them
   const other = balls(300, 200, [{ x: 100, y: 100, d: 40 }]);
@@ -1204,6 +1290,33 @@ async function microscopy() {
   await settled();
   check("a distance is measured along a line", Math.abs(Number(/(\d+\.\d+) nm/.exec(await answer())?.[1]) - 50) < 1, /(\d+\.\d+) nm/.exec(await answer())?.[0]);
 
+  // a large and noisy one keeps the search busy for seconds, and the page answers meanwhile
+  const many = Array.from({ length: 1225 }, (_, k) => ({ x: 40 + 58 * (k % 35), y: 40 + 58 * Math.floor(k / 35), d: 34 + 8 * Math.sin(3 * k) }));
+  const big = balls(2080, 2080, many, { contrast: 0.35, noisy: 0.7, seed: 3 }).data;
+  const [low, high] = big.reduce(([a, b], v) => [Math.min(a, v), Math.max(b, v)], [Infinity, -Infinity]);
+  const loud = await open();
+  await loud.setInputFiles("#file", { name: "big.tif", mimeType: "image/tiff", buffer: Buffer.from(tiff(2080, 2080, Array.from(big, (v) => Math.round((255 * (v - low)) / (high - low))))) });
+  await loud.waitForSelector("#figure image, #paper canvas");
+  await loud.click('#analyse button:text-is("Particles")');
+  const turns = () => loud.evaluate(() => new Promise((done) => {
+    let [n, longest, last] = [0, 0, performance.now()];
+    const tick = () => {
+      const now = performance.now();
+      [longest, last] = [Math.max(longest, now - last), now];
+      if (++n < 30) setTimeout(tick, 10);
+      else done(longest);
+    };
+    tick();
+  }));
+  await loud.click("#find");
+  await loud.waitForSelector("#stop");
+  const silent = await turns();
+  check("the page answers while particles are looked for", silent < 1000 && (await loud.locator("#stop").count()) === 1, `silent for ${Math.round(silent)} ms at most`);
+  await loud.click("#stop");
+  await loud.waitForSelector("#stop", { state: "detached" });
+  check("the search can be stopped, and the keyboard is back at its button", (await loud.evaluate(() => document.activeElement.id)) === "find" && !(await loud.locator("#analyse .results").count()), await loud.evaluate(() => document.activeElement.id));
+  await loud.close();
+
   // zooming with the keyboard and back
   const all = await figure();
   await page.locator("#paper").focus();
@@ -1248,7 +1361,7 @@ async function microscopy() {
   await page.setViewportSize({ width: 390, height: 844 });
   check("the tools fit on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), await page.evaluate(() => `${document.documentElement.scrollWidth} px`));
   await page.screenshot({ path: join(pictures, "phone-micrographs.png"), fullPage: true });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize(WIDE);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: join(pictures, "dark-micrographs.png"), fullPage: true });
 }
@@ -2554,7 +2667,7 @@ async function nmr() {
   await page.setViewportSize({ width: 390, height: 844 });
   check("it fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: join(pictures, "phone-nmr.png"), fullPage: true });
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize(WIDE);
   await page.emulateMedia({ colorScheme: "dark" });
   await page.screenshot({ path: join(pictures, "dark-nmr.png"), fullPage: true });
 }
@@ -2647,6 +2760,13 @@ async function electrons() {
   await page.locator("#measure select").first().selectOption({ label: "TiO2, etched, Ti 2p" });
   await settled(700);
   check("the program finds two states", /takes 2 states/.test(await answer()), (await answer()).slice(0, 300));
+  // all regions of a kind are fitted in the same way, and what is wrong with the others is said too
+  await page.locator("#measure select").first().selectOption({ label: "TiO2, Ti 2p" });
+  await page.click("#fit-all");
+  const doubts = async () => ((await page.locator("#others-doubts").count()) ? (await page.locator("#others-doubts").innerText()).replace(/\s+/g, " ") : "");
+  check("a fit that is wrong for another sample is noticed there", await until(async () => /^TiO2, etched.*residuals run in waves/.test(await doubts())), await doubts());
+  await page.locator("#measure select").first().selectOption({ label: "TiO2, etched, Ti 2p" });
+  await settled(700);
   await page.click("#name-states");
   await settled();
   for (const [i, n] of [[0, "Ti^{3+}"], [1, "Ti^{4+}"]]) await fill(page.locator("#state-rows input[type=text]").nth(i), n);
@@ -3178,6 +3298,13 @@ async function volts() {
   const cell = await answer();
   check("a solar cell has its efficiency", /Efficiency 16\.\d\d% .*Voc 1\.000 V .*Jsc 20(\.0+)? mA cm\u22122 .*Fill factor 8\d\.\d%/.test(cell), cell.slice(0, 400));
   check("and is told how far both ways differ", /The other direction of the scan gives 1\d% less power/.test(cell), cell.slice(0, 900));
+
+  // the same scan again and again, one below the other
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "film.csv", mimeType: "", buffer: Buffer.from(["Raman shift (cm-1),Intensity", ...[1, 1.1, 1.2].flatMap((k) => Array.from({ length: 300 }, (_, i) => `${200 + 5 * i},${(k * (50 + 900 * bell(i, 100, 6))).toFixed(1)}`))].join("\n")) });
+  await page.waitForFunction(() => held() === 3);
+  const scans = await page.locator("#list textarea.name").evaluateAll((l) => l.map((b) => b.value));
+  check("scans one below the other become traces of their own", scans.join() === "film (scan 1),film (scan 2),film (scan 3)", scans.join());
 
   // columns without titles, which only the user can name
   await page.click("#clear");
@@ -4539,7 +4666,7 @@ async function formulas() {
 }
 
 try {
-  const lanes = { layout, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas };
+  const lanes = { layout, laptop, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

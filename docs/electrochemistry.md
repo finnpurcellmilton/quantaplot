@@ -7,7 +7,7 @@
 Open files of BioLogic, Gamry and Autolab (NOVA), text exports of other potentiostats, or paste the columns. A curve that runs back is one entry in the list, and you choose which cycles to plot.
 
 - **Redox peaks.** For each couple you get the half-wave potential, the distance of the peaks, both peak currents and how much comes back on the return scan. The current on the way back is measured from the first peak's own current as it dies away, and [Nicholson's formula](https://doi.org/10.1021/ac60242a030) is given beside it. Drag across the level part of the curve to choose the line yourself.
-- **HOMO and LUMO.** From the onset, once you type in where ferrocene lies. Papers put it at −4.8 or −5.1 eV, so the text always says which value was used.
+- **HOMO and LUMO.** From the onset of the first oxidation and the first reduction, once you type in where ferrocene lies. Papers put it at −4.8 or −5.1 eV, so the text always says which value was used.
 - **Scan rates.** Peak currents against the square root of the scan rate, or as logarithms. You see whether the molecule diffuses or sticks to the electrode, and get its diffusion coefficient (Randles and Ševčík).
 - **Potentials against another electrode.** Convert between Ag/AgCl, SCE, Hg/HgO, Hg/Hg₂SO₄, SHE and RHE (type the pH), or give them against ferrocene. Take out the resistance of the solution, divide by the area of the electrode, subtract a blank, or turn the current over. The methods text says each of these.
 - **Solar cells.** Efficiency, open-circuit voltage, short-circuit current and fill factor from a current–voltage curve under light, for both directions of the scan.

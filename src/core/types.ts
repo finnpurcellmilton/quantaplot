@@ -131,6 +131,10 @@ export interface Recorded {
   /** Of a fluorescence spectrometer, as in "5 nm". */
   slits?: string;
   response?: string;
+  /** How strongly the detector of a fluorescence spectrometer was set to react, as in "High". */
+  sensitivity?: string;
+  /** The program of the instrument corrected emission for the lamp and the detector, or says that it didn't. */
+  corrected?: boolean;
   /** How many scans an infrared or NMR spectrum is the average of. */
   scans?: number;
   /** Rows of a two-dimensional NMR spectrum, and which share of all that belong to its width was recorded, in %. */

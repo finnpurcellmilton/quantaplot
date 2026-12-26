@@ -10,6 +10,7 @@ import { mended } from "./electrode";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isNumeral, marksIn, numberFrom, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { isQuantity } from "./sets";
 import { letters, titlesOf, type Grid } from "./table";
+import { fromShimadzu } from "./shimadzu";
 import { cellSettings, cellsOf, decode, isXray, lostNote, looksLikeText, numbered, oneBelowTheOther, settingsIn, tablesParted, widest } from "./text";
 import { openOldWorkbook } from "./xls";
 import { openWorkbook } from "./xlsx";
@@ -290,7 +291,8 @@ export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
   const base = leaf.title || baseName(source);
   const ys = way.roles.flatMap((r, c) => (r === "y" ? [c] : []));
   const out: Spectrum[] = [];
-  const recorded = settingsIn(leaf.lines.filter((_, i) => !way.tables.some((t) => i >= t.from && i <= t.to)));
+  const around = leaf.lines.filter((_, i) => !way.tables.some((t) => i >= t.from && i <= t.to));
+  const recorded = settingsIn(around) ?? fromShimadzu(around)?.recorded;
   for (const span of way.tables) {
     const { numbers, cells, times } = columnsOf(leaf, span, way.sep, width, way.decimal);
     const height = Math.max(0, span.to - span.from + 1);

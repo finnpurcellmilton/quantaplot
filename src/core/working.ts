@@ -3,7 +3,7 @@ import type { Prep } from "./prepare";
 import { toUnit, usable } from "./process";
 import { CITE, type Source } from "./sources";
 import { canTauc, fitEdge, isPercent, offset, suggestRange, tauc, type Transition } from "./tauc";
-import type { Spectrum, XUnit } from "./types";
+import type { Recorded, Spectrum, XUnit } from "./types";
 import { convertX, HC_EV_NM, isPhoton } from "./units";
 import { emitted, lightFor, relativeYield, type Solution, type Standard } from "./yield";
 
@@ -330,7 +330,7 @@ const MAKULA = { ...CITE.makula, text: "Using the baseline: Maku\u0142a, Pacia a
 /* ---------- quantum yield ---------- */
 
 export interface Cuvette {
-  emission: Trace & { prep?: Prep };
+  emission: Trace & { prep?: Prep; /** The wavelength of excitation, in nm, where the file says it. */ fixed?: number; recorded?: Recorded };
   absorbance: number;
 }
 
@@ -421,13 +421,41 @@ export function yieldReport(o: YieldInput): Report {
     },
     ...(o.sample.length > 1 || o.reference.length > 1 ? [{ text: `For a series of dilutions, I/f was taken as the slope of I against f through zero.${scatter ? ` The error given is the standard error of the slopes${known ? `, together with that of the reference (\u00b1${o.standard!.error})` : ", without that of the reference"}.` : ""}` }] : []),
     // where they were corrected here, that is said with the other steps
-    ...([...o.sample, ...o.reference].every((c) => c.emission.prep?.response) ? [] : [{ text: "[Say whether the emission spectra were corrected for the response of the detector.]" }]),
+    ...([...o.sample, ...o.reference].every((c) => c.emission.prep?.response) ? [] : [{ text: [...o.sample, ...o.reference].every(byInstrument) ? "The emission spectra were corrected for the response of the instrument by its own program." : "[Say whether the emission spectra were corrected for the response of the detector.]" }]),
   );
   const seen = [...o.sample, ...o.reference].filter((c) => c.emission.prep?.response);
+  out.cautions.push(...unlike([...o.sample, ...o.reference], o.excitation));
   if (seen.length && (seen.length < all || new Set(seen.map((c) => c.emission.prep!.response!.name)).size > 1)) out.cautions.push("Not all of these spectra were corrected for the detector in the same way, so they can\u2019t be compared. Do the same to each under \u201cPrepare the data\u201d.");
   if (y.phi > 1) out.cautions.unshift("The answer is above 100%, so one of the inputs must be wrong.");
   const s = o.standard;
   if (s && o.excitation !== undefined && (o.excitation < s.excitation[0] || o.excitation > s.excitation[1])) out.cautions.push(`${s.name} is recommended for excitation from ${s.excitation[0]} to ${s.excitation[1]} nm.`);
+  return out;
+}
+
+/** The file says that the program of the instrument has corrected this emission. */
+const byInstrument = ({ emission }: Cuvette): boolean => emission.recorded?.corrected === true && !emission.prep?.response;
+
+/** What the files say was different between the spectra of a relative quantum yield, which have to be recorded in the same way. */
+function unlike(all: Cuvette[], excitation?: number): string[] {
+  const out: string[] = [];
+  const spectra = [...new Map(all.map((c) => [c.emission, c])).values()];
+  /** "QD1 with 5 nm and R6G with 3 nm", where the files differ. */
+  const differ = (of: (c: Cuvette) => string | undefined): string | null => {
+    const said = spectra.flatMap((c) => (of(c) === undefined ? [] : [[c.emission.name, of(c)!] as const]));
+    const other = said.find(([, v]) => v !== said[0][1]);
+    return other ? `${said[0][0]} with ${said[0][1]} and ${other[0]} with ${other[1]}` : null;
+  };
+  const at = (c: Cuvette) => (c.emission.fixed === undefined ? undefined : `${figure(c.emission.fixed)} nm`);
+  const light = differ(at);
+  const typed = spectra.find((c) => excitation !== undefined && c.emission.fixed !== undefined && Math.abs(c.emission.fixed - excitation) > 0.5);
+  if (light) out.push(`The files say that these spectra were excited at different wavelengths: ${light}. The lamp isn\u2019t equally bright at both, so they can\u2019t be compared.`);
+  else if (typed) out.push(`The file of ${typed.emission.name} says that it was excited at ${at(typed)}, and not at ${figure(excitation!)} nm. The absorbance has to be the one at the wavelength of excitation.`);
+  const slits = differ((c) => c.emission.recorded?.slits);
+  if (slits) out.push(`The files say that these spectra were recorded with different slits: ${slits}. Wider slits let more light through, so they can\u2019t be compared.`);
+  const strength = differ((c) => c.emission.recorded?.sensitivity);
+  if (strength) out.push(`The files say that these spectra were recorded with different sensitivities of the detector: ${strength}. Measure both with the same one.`);
+  const raw = spectra.filter((c) => c.emission.recorded?.corrected === false && !c.emission.prep?.response);
+  if (raw.length) out.push(raw.length < spectra.length && spectra.some(byInstrument) ? `The program of the instrument corrected some of these spectra for the lamp and the detector, but not ${raw.map((c) => c.emission.name).join(", ")}. Export all of them corrected.` : `The file${raw.length > 1 ? "s" : ""} of ${raw.map((c) => c.emission.name).join(", ")} hold${raw.length > 1 ? "" : "s"} raw readings. If sample and reference shine in different colours, export the corrected ones from the program of the instrument, or correct them under \u201cPrepare the data\u201d.`);
   return out;
 }
 

@@ -6,6 +6,7 @@ import { conditionOf } from "../core/series";
 import { rateText, baseName, decayKind, DRIVEN, isPosition, kindOf, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf } from "./columns";
 import { electrodePairs, mended } from "./electrode";
 import { checkG } from "./jasco";
+import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, unsureNote, type Hole, type Mark, type Unsure } from "./numbers";
 
 /** UTF-16 without a mark at its beginning: every second byte of plain letters and digits is zero. */
@@ -56,7 +57,8 @@ const LAYOUTS: Layout[] = [
   { sep: "\t", split: bySep("\t") },
   { sep: ";", split: bySep(";") },
   { sep: ",", split: byComma },
-  { sep: " ", split: (l) => l.trim().split(/\s+/) },
+  // a title in quotes can have spaces inside it: "Wavelength nm." "Abs."
+  { sep: " ", split: (l) => (l.includes('"') ? [...l.trim().replace(/^#\s*(?=")/, "").matchAll(/"([^"]*)"(?=\s|$)|\S+/g)].map((m) => (m[1] ?? m[0]).trim()) : l.trim().split(/\s+/)) },
 ];
 
 /** Where commas part the cells, a space inside one doesn't stand between thousands: "1,5 123,4" is two numbers. */
@@ -116,13 +118,17 @@ function blocksIn(lines: string[], { sep, split }: Layout): Block[] {
     const steps = near.slice(1).map((i, k) => at(i) - at(near[k])).filter((d) => Number.isFinite(d) && d !== 0);
     return steps.sort((a, b) => a - b)[steps.length >> 1] ?? NaN;
   };
+  const evenly = (all: number[]) => all.every((v, i) => i === 0 || (v !== all[0] && Math.abs(v - all[i - 1] - (all[1] - all[0])) < 0.01 * Math.abs(all[1] - all[0])));
   const inOrder = (all: number[], way: number) => all.every((v, i) => Number.isFinite(v) && (i === 0 || (v - all[i - 1]) * way > 0));
   /** Does the table go on from `a` to `b`, with these lines between? */
   const goesOn = (a: Block, b: Block, between: number[]): boolean => {
     const [last, next] = [at(a.rows[a.rows.length - 1]), at(b.rows[0])];
     const steps = [stepOf(a, "last"), stepOf(b, "first")].filter(Number.isFinite);
+    const empty = between.length > 0 && between.every((i) => kind[i] === "part" && Number.isFinite(at(i)));
+    // where every other reading is missing, no two of them stand together to give the step
+    if (!steps.length && empty) return evenly([last, ...between.map(at), next]);
     if (!steps.length || !steps.every((d) => (next - last) * d > 0)) return false;
-    if (between.length && between.every((i) => kind[i] === "part" && Number.isFinite(at(i)))) return inOrder([last, ...between.map(at), next], next - last);
+    if (empty) return inOrder([last, ...between.map(at), next], next - last);
     return between.length <= BETWEEN && Math.abs(next - last) <= 1.6 * (between.length + 1) * Math.max(...steps.map(Math.abs));
   };
   const out: Block[] = [runs[0]];
@@ -143,7 +149,7 @@ function blocksIn(lines: string[], { sep, split }: Layout): Block[] {
     const reach = (from: number, way: 1 | -1, stop: number): number[] => {
       const more: number[] = [];
       const step = stepOf(b, way > 0 ? "last" : "first") * way;
-      for (let [i, had] = [from + way, at(from)]; i !== stop && kind[i] === "part" && cells[i]!.length === width && (at(i) - had) * step > 0 && Math.abs(at(i) - had) < 1.6 * Math.abs(step); [i, had] = [i + way, at(i)]) more.push(i);
+      for (let [i, had] = [from + way, at(from)]; i !== stop && kind[i] === "part" && (cells[i]!.length === width || (sep === " " && cells[i]!.length === 1)) && (at(i) - had) * step > 0 && Math.abs(at(i) - had) < 1.6 * Math.abs(step); [i, had] = [i + way, at(i)]) more.push(i);
       return more;
     };
     const after = reach(b.rows[b.rows.length - 1], 1, out[k + 1]?.rows[0] ?? lines.length);
@@ -398,8 +404,11 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const titled = shifted ? start : across ? tops.findLast((_, i) => above[i].slice(1, 3).every((c) => c !== "" && isNumeral(c))) : tops.at(-1);
   /** Where a curve stands, by the columns of the file. */
   const placeOf = (x: number, y: number): Place => ({ sep: layout.sep, from: block.rows[shifted ? 1 : 0], to: block.rows[block.rows.length - 1], ...(titled !== undefined && { titles: titled }), x: layout.kept?.[x] ?? x, y: layout.kept?.[y] ?? y });
-  const recorded = settingsIn(around);
-  const told = recorded && { recorded };
+  const shimadzu = fromShimadzu(around);
+  const recorded = settingsIn(around) ?? shimadzu?.recorded;
+  // the wavelengths of excitation can go down a 3D scan, and those of emission across
+  const down = across ? downBy(above.map((l) => l[0] ?? "").findLast((s) => s !== "") ?? "") : null;
+  const told = shimadzu || recorded || down ? { ...shimadzu, ...(recorded && { recorded }), ...(down && { kind: (down === "ex" ? "excitation" : "emission") as Kind }) } : undefined;
   const width = widest(rows);
   const col = Array.from({ length: width }, (_, c) => rows.map((r) => r[c] ?? NaN));
   const used = col.map((c) => c.some(Number.isFinite));
@@ -430,7 +439,10 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   // a setting that a blank line parts from the table names nothing
   const apart = tops.length > 1 && tops.at(-1)! - tops.at(-2)! > 1 && above.at(-2)!.filter(Boolean).length < used.filter(Boolean).length;
   const over = across || apart || (distinct && (above.at(-2) ?? []).filter(Boolean).length < own.length / 2) ? [] : (above.at(-2) ?? []);
-  const text1 = (c: number) => head[c] ?? "";
+  /** "RawData ..." over a column says what was done to the readings, and nothing about what they are. */
+  const text1 = (c: number) => (c > 0 && dataSet(head[c] ?? "") ? "" : (head[c] ?? ""));
+  const lone = above.flatMap((l) => (l.filter(Boolean).length === 1 ? (dataSet(l[0]) ?? []) : []))[0];
+  const bothSets = ["RawData", "CorrectionData"].every((w) => around.some((l) => l.includes(w)));
 
   const even = col.map((_, c) => c).filter((c) => c % 2 === 0 && used[c]);
   // voltammograms one beside the other, each with its own potential, which runs back
@@ -442,10 +454,15 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     (back || even.every((c) => unitOf(text1(c)) !== null && unitOf(text1(c)) === unitOf(text1(0))) || takeTurns(even.flatMap((c) => [text1(c), text1(c + 1)]), even.flatMap((c) => [col[c], col[c + 1]])));
 
   const holes: Hole[][] = [];
-  const make = (cx: number, cy: number, name: string, rate?: number): Spectrum => {
+  const make = (cx: number, cy: number, title: string, rate?: number): Spectrum => {
     holes.push(holesIn(col[cx], col[cy], (i) => cells[i][cy] ?? "", width === 2));
-    return { ...spectrumOf({ rate, x: col[cx], y: col[cy], xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name: name || baseName(source), source }), at: placeOf(cx, cy) };
+    const set = dataSet(title) ?? (across ? lone : dataSet(head[cy] ?? ""));
+    const name = dataSet(title) ? `${set!.name || (width > 2 ? `${baseName(source)} ${cy}` : baseName(source))}${bothSets && !set!.corrected ? " (raw)" : ""}` : title || baseName(source);
+    const s = { ...spectrumOf({ rate, x: col[cx], y: col[cy], xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name, source }), at: placeOf(cx, cy) };
+    if (set) stages.set(s, set.corrected);
+    return s;
   };
+  const stages = new Map<Spectrum, boolean>();
 
   const out: Spectrum[] = [];
   const measured = across ? null : electrodePairs(col.map((_, c) => text1(c)).slice(0, used.lastIndexOf(true) + 1), col);
@@ -462,7 +479,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     const ys = own.length ? own : all;
     for (const c of ys) {
       // a column headed only "Abs" says what it is, not which sample
-      const label = ys.length > 1 ? text1(c) : "";
+      const label = ys.length > 1 ? (dataSet(head[c] ?? "") ? head[c] : text1(c)) : "";
       const said = over[c] || (label && kindOf(label) !== "other" ? `${baseName(source)} (${label})` : label) || (ys.length === 1 ? over[0] : "");
       out.push(make(0, c, said || (ys.length > 1 ? `${baseName(source)} ${c}` : "")));
     }
@@ -475,7 +492,14 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const good = out.filter((s) => s.x.length > 1);
   if (!good.length) throw new ReadError("No columns of numbers were found in this file.");
   const cell = good.some((s) => isElectric(s.kind)) ? cellSettings(lines.slice(0, start)) : {};
-  return checkG(good.map((s) => (isElectric(s.kind) ? { ...s, recorded: { ...cell, ...s.recorded } } : told ? { ...s, ...told } : s)));
+  const sized = isWavelengthTitle(text1(0)) && !across && !told?.kind && good.every((s) => s.kind === "other") ? bySize(good) : null;
+  if (sized?.note) good[0].warnings = [...good[0].warnings, sized.note];
+  return checkG(good.map((s) => {
+    if (isElectric(s.kind)) return { ...s, recorded: { ...cell, ...s.recorded } };
+    const kind = told?.kind ?? sized?.kind ?? s.kind;
+    const corrected = (kind === "emission" || kind === "excitation") && stages.has(s) ? { corrected: stages.get(s)! } : null;
+    return { ...s, ...told, kind, ...(kind !== s.kind && kind !== "other" && { yTitle: undefined, ...((kind === "transmittance" || kind === "reflectance") && s.y.some((v) => v > 1.5) && { yUnit: "%" }) }), ...((told?.recorded || corrected) && { recorded: { ...s.recorded, ...told?.recorded, ...corrected } }) };
+  }));
 }
 
 /** More curves than this with missing readings get one remark together. */
@@ -498,7 +522,9 @@ const written = (v: number[]): string[] => v.map(String);
  * the readings or as their first line. In the second case it is taken out of `rows`.
  */
 function numbersAcross(rows: number[][], above: string[][], marks: Mark[]): string[] | null {
-  const width = widest(rows.slice(1));
+  let width = widest(rows.slice(1));
+  // a mark at the end of every row makes a column with nothing in it
+  while (width > 1 && rows.slice(1).every((r) => !Number.isFinite(r[width - 1]))) width--;
   // titles are written like the numbers below them, and the first column has none
   const mark = marks.slice(1).filter((m) => m === ",").length > marks.length / 2 ? "," : (marks[1] ?? ".");
   // HORIBA's Aqualog has two more lines between them and the readings

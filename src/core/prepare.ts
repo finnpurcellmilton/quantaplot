@@ -267,6 +267,7 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
   if (r && canCorrect(of)) {
     if (x.filter((v) => Number.isFinite(byDetector(v))).length < 2) return { ...raw, notes: [...notes, `${r.name} doesn't cover the range of this trace, so nothing was changed.`] };
     y = y.map((v, i) => v * byDetector(x[i]));
+    if (t.recorded?.corrected) notes.push("The file says that the program of the instrument has corrected this spectrum already. Now it is corrected twice.");
     known(`${r.name} doesn't reach them`);
   }
   if (inner && canCorrect(of)) {

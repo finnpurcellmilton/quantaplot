@@ -2,7 +2,7 @@ import type { Crystal } from "../core/lattice";
 import type { Micrograph, Shot } from "../core/micrograph";
 import { piecesInXml, type Pieces } from "../core/pieces";
 import { withScans } from "../core/scan";
-import { ReadError, type Spectrum } from "../core/types";
+import { ReadError, tidy, type Spectrum } from "../core/types";
 import { isWork } from "../core/work";
 import { readProbe, readProbeTiff } from "./afm";
 import { isCif, readCif } from "./cif";
@@ -35,6 +35,7 @@ import { isLvm, readLvm } from "./lvm";
 import { decode, looksLikeText, readTables, widest } from "./text";
 import { isJcampNmr, readJcampNmr } from "./jcampnmr";
 import { isJeol, isNmrPart, isTopspinText, nmrFolders, readFolders, readJeol, readTopspinText, type Loose } from "./nmr";
+import { bySize, pairsIn, plainPairs } from "./shimadzu";
 import { isTiff, readSidecar, readTiff } from "./tiff";
 import { readOldWorkbook } from "./xls";
 import { readWorkbook } from "./xlsx";
@@ -211,6 +212,12 @@ export function readPasted(text: string): Opened {
   }
 }
 
+/** What was measured isn't known from the numbers alone, so the user is told what they were taken for. */
+function fromShimadzuFile({ x, y }: { x: Float64Array; y: Float64Array }, name: string): Spectrum {
+  const by = bySize([{ y }]);
+  return { ...tidy(x, y), name: baseName(name), source: name, kind: by?.kind ?? "other", xUnit: "nm", yUnit: by?.kind === "transmittance" ? "%" : "", warnings: [by?.note ?? "The file doesn\u2019t say what was measured. If it is emission or excitation, choose that in the list."] };
+}
+
 /** Read every trace in a file from an instrument, or in text. */
 export async function readFile(bytes: Uint8Array, name: string, engine?: () => Promise<Engine>): Promise<Spectrum[]> {
   const found = await readParts(bytes, name, engine);
@@ -225,6 +232,8 @@ async function readParts(bytes: Uint8Array, name: string, engine?: () => Promise
   let textProblem: unknown;
   if (looksLikeText(bytes) && !RUNS.test(name)) {
     const text = decode(bytes);
+    const pairs = plainPairs(text);
+    if (pairs) return [fromText(pairs.table, name)].flat().map((s) => ("sets" in s ? s : { ...s, ...(pairs.name && { name: pairs.name }), at: undefined })) as Spectrum[];
     if (!STRUCTURED.test(text.slice(0, 400))) {
       try {
         return plainThermal(text, name) ?? fromText(text, name);
@@ -238,6 +247,8 @@ async function readParts(bytes: Uint8Array, name: string, engine?: () => Promise
   try {
     return await readWithOpenReadout(bytes, name, engine);
   } catch (e) {
+    const kept = isCompound(bytes) ? pairsIn(openCompound(bytes)) : null;
+    if (kept) return [fromShimadzuFile(kept, name)];
     if (e instanceof ReadError) throw e;
     const known = cannotRead(bytes, (e as Error).message ?? "");
     if (known) throw new ReadError(known);

@@ -446,4 +446,4 @@ function crystalFrom(c: Record<string, unknown>): Crystal[] {
   return atoms.length && atoms.length < 5000 ? [{ name: text(c.name), source: text(c.source), cell, atoms }] : [];
 }
 
-const recordedFrom = (r: Record<string, unknown>): Recorded => Object.fromEntries(Object.entries(r).filter(([k, v]) => (k === "scans" || k === "increments" || k === "sampled" ? typeof v === "number" && Number.isFinite(v) && v > 0 : k === "baseline" || k === "simulated" ? typeof v === "boolean" : typeof v === "string")));
+const recordedFrom = (r: Record<string, unknown>): Recorded => Object.fromEntries(Object.entries(r).filter(([k, v]) => (k === "scans" || k === "increments" || k === "sampled" ? typeof v === "number" && Number.isFinite(v) && v > 0 : k === "baseline" || k === "simulated" || k === "corrected" ? typeof v === "boolean" : typeof v === "string")));

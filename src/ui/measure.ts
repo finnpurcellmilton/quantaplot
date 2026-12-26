@@ -627,6 +627,9 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     form.append(way());
     const em = emissions();
     if (em.length < 2) return;
+    // the files often say at which wavelength they were excited
+    const said = new Set(em.map((t) => t.fixed));
+    if (qy.excitation === "" && said.size === 1 && em[0].fixed !== undefined) qy.excitation = String(em[0].fixed);
     const abs = absorptions();
     const rows = (list: Dilution[], role: string) =>
       list.map((d, i) => {

@@ -83,8 +83,8 @@ export function kindOf(header: string): Kind {
   // Cd is cadmium, and cd/m2 the unit of brightness
   if (/mdeg|circular/.test(h) || /\bCD\b/.test(header) || /^\s*cd\s*$/.test(header)) return "cd";
   if (/\bht\b/.test(h)) return "ht";
-  if (/%\s*t\b|transmi/.test(h)) return "transmittance";
-  if (/%\s*r\b|reflect/.test(h)) return "reflectance";
+  if (/%\s*t\b|\bt\s*%|transmi|^trans\.?$/.test(h)) return "transmittance";
+  if (/%\s*r\b|\br\s*%|reflect|^refl?\.$/.test(h)) return "reflectance";
   if (/\babs(olute)?\.?\s+(emission|intensity|irradiance|pl|fluor)/.test(h)) return "emission";
   if (/\babs(?!olut|orptan|ciss|en[ct])|absorb|optical density|\bo\.?d\.?\b|^a$|^au$/.test(h)) return "absorption";
   if (/excitation/.test(h)) return "excitation";

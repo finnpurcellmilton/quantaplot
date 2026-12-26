@@ -44,6 +44,30 @@ const FEWEST = 5;
 /** Signals that watch the lamp, in HORIBA's names. */
 const LAMP = /^R\d?c?$/i;
 
+/** Scattered light reaches this far from the wavelength of excitation, in nm. */
+const BESIDE = 25;
+
+/**
+ * Which way a scan was recorded, by the side that has the signal: light only comes out at longer wavelengths than it goes
+ * in. Null where one side was hardly recorded, or neither stands out.
+ */
+function brighter(run: { s: Spectrum; at: number }[]): "emission" | "excitation" | null {
+  const sides = { above: [] as number[], below: [] as number[] };
+  for (const { s, at } of run) {
+    if (s.xUnit !== "nm") return null;
+    s.x.forEach((x, i) => Math.abs(x - at) > BESIDE && Number.isFinite(s.y[i]) && sides[x > at ? "above" : "below"].push(s.y[i]));
+  }
+  const few = 0.1 * (sides.above.length + sides.below.length);
+  if (sides.above.length < few || sides.below.length < few) return null;
+  // the brightest twentieth of each side, above what is usual there
+  const height = (v: number[]) => {
+    const sorted = Float64Array.from(v).sort();
+    return sorted[Math.floor(0.95 * (sorted.length - 1))] - sorted[Math.floor(0.2 * (sorted.length - 1))];
+  };
+  const [above, below] = [height(sides.above), height(sides.below)];
+  return above > 2 * below ? "emission" : below > 2 * above ? "excitation" : null;
+}
+
 /**
  * Find the scans among the spectra of one file, by the wavelengths in their names. Each spectrum of a scan gets the
  * name of the scan and its own wavelength, and the others stay as they are.
@@ -76,8 +100,8 @@ export function withScans(list: Spectrum[]): Spectrum[] {
       if (!of && !steps.every((v) => Math.abs(v - steps[0]) < 0.05 * steps[0])) continue;
       const { kind } = run[0].s;
       const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
-      // light comes out at longer wavelengths than it goes in
-      const guess = mean(at) > mean(run.map((m) => (m.s.x[0] + m.s.x[m.s.x.length - 1]) / 2)) && run[0].s.xUnit === "nm" ? "excitation" : "emission";
+      // light comes out at longer wavelengths than it goes in, so that side has the signal where both were scanned
+      const guess = brighter(run.map((m) => ({ s: m.s, at: m.said.at }))) ?? (mean(at) > mean(run.map((m) => (m.s.x[0] + m.s.x[m.s.x.length - 1]) / 2)) && run[0].s.xUnit === "nm" ? "excitation" : "emission");
       const as = of === "ex" ? "emission" : of === "em" ? "excitation" : kind === "other" ? guess : kind;
       const own = stem || run[0].s.source.replace(/^.*[\\/]/, "").replace(/\.[^.]+$/, "");
       let name = own;

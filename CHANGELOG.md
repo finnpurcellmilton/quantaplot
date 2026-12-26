@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.32.3 (26 December 2026)
+
+- **Peaks near the ends of the carbon axis are no longer left out without telling you.** Version 0.32.2 removed peaks near the top and bottom of the carbon axis of HSQC and HMQC spectra if they could be noise, and some of them can be real. They are now in the list, marked "Noise?", and are reported if you tick them. **If you used 0.32.2, open such spectra again** and look for peaks near the ends of the axis.
+- Fewer real peaks there are taken for noise, also in spectra with few steps along the carbon axis, in those recorded with TPPI, and in finished ones of which only a part was kept.
+- A CH₂ group beside a strong CH₃ group keeps its name if their carbons have different shifts.
+
 ## 0.32.2 (26 December 2026)
 
 - **HSQC and HMQC spectra no longer list false peaks near the top and bottom of the carbon axis.** Signals that belong to no carbon lie at the edge of the axis. They, and the noise beside them, could be listed as groups at shifts such as 168 or 2 ppm, where no such group can be.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inOrder, pairsOf, pairText, pairsReport, pairsText, type PlaneTrace } from "../src/core/crosspeaks";
+import { inOrder, pairsOf, pairText, pairsReport, pairsText, setApart, type PlaneTrace } from "../src/core/crosspeaks";
 import { renderFigure } from "../src/core/figure";
 import { without, type NmrTrace } from "../src/core/nmrsignals";
 import { packSpectrum, unpackSpectrum } from "../src/core/pack";
@@ -190,12 +190,17 @@ describe("cross peaks", () => {
     const step = 150 / 128;
     expect(rows([{ H: 3.8, C: 60, high: 10 }, { H: 3.8, C: 60 + 1.3 * step, high: -1 }]).says.map((v) => v.split(" ").slice(1).join(" "))).toEqual(["CH, CH_{3}", "?"]);
     expect(rows([{ H: 3.8, C: 60, high: -10 }, { H: 3.8, C: 60 + 1.3 * step, high: 1 }]).says.map((v) => v.split(" ").slice(1).join(" "))).toEqual(["CH_{2}", "?"]);
+    // somebody who names such a peak knows what it is
+    const t = { name: "", plane: planeFrom(hsqc({ groups: [...known, { H: 7.25, C: 132.7, high: 10 }, { H: 7.187, C: 132.7, high: -2 }], rows: 256, noise: 0.02 })) };
+    expect(pairsReport(t, pairsOf(t), (r) => (r.unclear ? "C-4" : "")).cautions.join()).not.toContain("no group");
     // but real groups keep their names: one that isn't much lower, and low ones that are further off
     for (const more of [
       [{ H: 3.8, C: 60, high: 6 }, { H: 3.737, C: 60, high: -2 }],
       [{ H: 3.8, C: 60, high: 10 }, { H: 3.65, C: 60, high: -1 }],
       [{ H: 3.8, C: 60, high: 10 }, { H: 3.737, C: 62.5, high: -1 }],
       [{ H: 3.8, C: 60, high: 10 }, { H: 3.8, C: 64, high: -1 }],
+      // beside it, but on another carbon, whose shift is hardly different
+      [{ H: 3.8, C: 60, high: 10 }, { H: 3.73, C: 60.25, high: -2 }],
     ]) {
       const { found, says, cautions } = rows(more);
       expect(says.filter((v) => v.endsWith(" CH_{2}"))).toHaveLength(1);
@@ -205,14 +210,16 @@ describe("cross peaks", () => {
     }
   });
 
-  it("doesn\u2019t list signals at the edge of the axis, nor the noise beside them", () => {
-    // hydrogens without a carbon signal don't change with the waits, but are a little stronger or weaker from row to row
-    const edged = (groups: typeof GROUPS, steady = 0.4, not = 0.1): PlaneFid => {
-      const f = hsqc({ mode: "states-tppi", rows: 256, noise: 0.02, groups });
-      const [re, im] = [f.re.slice(), f.im.slice()];
-      for (let r = 0; r < 256; r++) {
-        let by = steady;
-        for (let k = 3; k < 14; k++) by += not * Math.cos((2 * Math.PI * k * (r >> 1)) / 128 + 2.4 * k * k + (r % 2) * 1.7 * k);
+  describe("near the ends of the carbon axis", () => {
+    /** Hydrogens without a carbon signal don't change with the waits, but can be a little stronger or weaker from row to row. */
+    const edged = (o: Parameters<typeof hsqc>[0], steady: [number, number], not = 0): PlaneFid => {
+      const f = hsqc({ mode: "states-tppi", rows: 256, noise: 0.02, ...o });
+      const [re, im, rows] = [f.re.slice(), f.im.slice(), f.re.length / f.points];
+      const long = f.mode === "tppi" ? rows : rows / 2;
+      for (let r = 0; r < rows; r++) {
+        const t = f.mode === "tppi" ? r : r >> 1;
+        let by = f.mode === "tppi" ? steady[0] : steady[r % 2];
+        for (let k = 3; k < 14; k++) by += not * Math.cos((2 * Math.PI * k * t) / long + 2.4 * k * k + (r % 2) * 1.7 * k);
         for (let i = 0; i < f.points; i++) {
           re[r * f.points + i] += by * f.re[i];
           im[r * f.points + i] += by * f.im[i];
@@ -220,22 +227,87 @@ describe("cross peaks", () => {
       }
       return { ...f, re, im };
     };
-    const seen = (p: Plane, sort = p.sort) => {
-      const { sheet } = developPlane(p);
-      return crossPeaks(sheet, { ...p, sort }, usualLevels(sheet).least).sort((a, b) => b.y - a.y || b.x - a.x).map((q) => `${q.x.toFixed(2)}/${q.y.toFixed(0)}${q.height > 0 ? "+" : "-"}`);
-    };
-    const three = RIGHT.split(" ");
+    const name = (q: { x: number; y: number }) => `${q.x.toFixed(2)}/${q.y.toFixed(0)}`;
+    /** All peaks, highest shifts first, with a question mark on those that can be something else. */
+    const seen = (p: Plane) => peaksIn(p).sort((a, b) => b.y - a.y || b.x - a.x).map((q) => `${name(q)}${q.edge ? "?" : ""}`);
     const known = [{ H: 7.31, C: 128.4, high: 3 }, { H: 3.62, C: 55.2, high: -3 }, { H: 1.14, C: 18.3, high: 3 }];
-    // both kinds would be taken for peaks where nobody looks out for them
-    const many = seen(planeFrom(edged(known)), "2D");
-    expect(many.filter((q) => /\/(0|149)[+-]$/.test(q)).length).toBeGreaterThan(2);
-    expect(many.filter((q) => !three.includes(q) && !/\/(0|149)[+-]$/.test(q)).length).toBeGreaterThan(2);
-    expect(seen(planeFrom(edged(known)))).toEqual(three);
-    // real groups near the edge stay, with a signal at the edge of their column and without
-    const near = [...known, { H: 0.4, C: 5, high: 2 }, { H: 5.1, C: 143, high: 2 }];
-    for (const f of [edged(near, 0.2, 0.02), edged(near, 0, 0)]) expect(seen(planeFrom(f))).toEqual(["5.10/143+", ...three, "0.40/5+"]);
-    // and so do silicone grease and TMS, which are there themselves
-    expect(seen(planeFrom(edged([...known, { H: 0.07, C: 1.1, high: 1 }], 0, 0)))).toEqual([...three, "0.07/1+"]);
+    const three = known.map((g) => name({ x: g.H, y: g.C }));
+
+    it("marks signals of no carbon and the noise beside them, but never removes a peak", () => {
+      const p = planeFrom(edged({ groups: known }, [0.4, 0.4], 0.1));
+      const all = seen(p);
+      expect(all.filter((q) => !q.endsWith("?"))).toEqual(three);
+      // both kinds are there: right at the edge, and further in
+      expect(all.filter((q) => /\/(0|1|149|150)\?$/.test(q)).length).toBeGreaterThan(2);
+      expect(all.filter((q) => q.endsWith("?") && !/\/(0|1|149|150)\?$/.test(q)).length).toBeGreaterThan(2);
+      const { sheet } = developPlane(p);
+      const { least } = usualLevels(sheet);
+      expect(crossPeaks(sheet, p, least).map(name)).toEqual(crossPeaks(sheet, { ...p, sort: "2D" }, least).map(name));
+      // hydrogens on no carbon at all, as those of water, have nothing else in their column
+      expect(seen(planeFrom(hsqc({ rows: 256, noise: 0.02, groups: [...known, { H: 4.8, C: 0.4, high: 2 }] })))).toEqual([...three, "4.80/0?"]);
+    });
+
+    it("leaves real groups alone where nothing is at the edge", () => {
+      // few steps, so that one of them is 2.6 or 5.2 ppm wide, and higher peaks in the same columns
+      for (const [rows, high, low] of [[128, 162, 3], [64, 158, 7]]) {
+        const fid = hsqc({ rows, noise: 0.02, width: [4000, 165 * CARBON], centre: [4.5, 82.5], groups: [...known, { H: 7.31, C: high, high: 2.5 }, { H: 1.14, C: low, high: 2.5 }] });
+        const found = seen(planeFrom(fid)).filter((q) => /^(7\.31|1\.14)\/(1[56]\d|[2-7])\??$/.test(q));
+        // where steps are that wide, the ripples of a peak near one end come in at the other, which only gives marked ones
+        expect(found.filter((q) => !q.endsWith("?"))).toHaveLength(2);
+      }
+      // silicone grease, and an aromatic CH group from beyond the upper end that comes in at the lower one
+      expect(seen(planeFrom(hsqc({ rows: 256, noise: 0.02, groups: [...known, { H: 0.07, C: 1.1, high: 1 }, { H: 7.31, C: 151.2, high: 2 }] })))).toEqual([...three, "7.31/1", "0.07/1"]);
+      // a finished spectrum of which another program kept only a part
+      const { sheet: full } = developPlane(planeFrom(hsqc({ rows: 256, noise: 0.02, groups: [...known, { H: 7.31, C: 143.5, high: 2 }, { H: 1.14, C: 11.5, high: 2 }] })));
+      const [from, to] = [10, 145].map((v) => Math.round((v / 150) * full.ny));
+      const at = (j: number) => full.y[0] + (j * (full.y[1] - full.y[0])) / (full.ny - 1);
+      const made = { ...full, ny: to - from, z: full.z.slice(from * full.nx, to * full.nx), y: [at(from), at(to - 1)] as [number, number] };
+      expect(seen({ ...planeFrom(hsqc()), fid: undefined, made, how: { from: "file", moved: [0, 0] } })).toEqual(["7.31/143", ...three, "1.14/11"].map((q) => (q === "7.31/143" ? expect.stringMatching(/^7\.31\/14[34]$/) : q === "1.14/11" ? expect.stringMatching(/^1\.14\/1[12]$/) : q)));
+    });
+
+    it("tells real groups from the noise beside a higher signal at the edge", () => {
+      const real = { H: 1.14, C: 10, high: 0.65 };
+      const strong = [{ H: 7.31, C: 128.4, high: 5 }, { H: 3.62, C: 55.2, high: -5 }, { H: 1.14, C: 18.3, high: 5 }, real];
+      const says = (fid: PlaneFid, at = "1.14/10") => seen(planeFrom(fid)).filter((q) => q.startsWith(at));
+      // a steady signal has a long smooth tail if it has a phase of its own, but no noise
+      for (const angle of [0, 45, 90]) {
+        const steady: [number, number] = [0.35 * Math.cos((angle * Math.PI) / 180), 0.35 * Math.sin((angle * Math.PI) / 180)];
+        const p = planeFrom(edged({ groups: strong }, steady));
+        const { sheet } = developPlane(p);
+        expect(Math.max(...[0, 1, 2, 3, 4].map((j) => Math.abs(sheet.z[j * sheet.nx + Math.round(((1.14 - sheet.x[0]) / (sheet.x[1] - sheet.x[0])) * (sheet.nx - 1))])))).toBeGreaterThan(1.3 * Math.abs(levelAt(sheet, 1.14, 10)));
+        expect(says(p.fid!)).toEqual(["1.14/10"]);
+      }
+      // the same group is marked where the signal is as unsteady as that
+      expect(says(edged({ groups: strong }, [0.35, 0.35], 0.05))).toEqual(["1.14/10?"]);
+      // with TPPI such signals are at the upper end only, and say nothing about the lower one
+      const tppi = edged({ mode: "tppi", groups: [{ H: 7.31, C: 128.4, high: 4 }, { H: 3.62, C: 55.2, high: -4 }, { H: 1.14, C: 50, high: 4 }, { H: 1.14, C: 5, high: 0.8 }] }, [0.8, 0], 0.16);
+      expect(says(tppi, "1.14/5").filter((q) => /\/5\??$/.test(q))).toEqual(["1.14/5"]);
+      expect(seen(planeFrom(tppi)).filter((q) => q.endsWith("?")).length).toBeGreaterThan(2);
+      expect(seen(planeFrom(tppi)).filter((q) => q.endsWith("?")).every((q) => Number(q.split("/")[1].slice(0, -1)) > 130)).toBe(true);
+    });
+
+    it("says which peaks aren\u2019t reported, and reports them on demand", () => {
+      const t = { name: "", plane: planeFrom(edged({ groups: known }, [0.4, 0.4], 0.1)) };
+      const rows = inOrder(pairsOf(t), false);
+      const [apart, sure] = [rows.filter(setApart), rows.filter((r) => !setApart(r))];
+      expect(sure.map(name)).toEqual(three);
+      expect(Math.max(...sure.map((r) => Math.abs(r.share)))).toBe(1);
+      // heights are given as shares of the highest peak that is reported, even if the signal at the edge is higher
+      const giant = pairsOf({ name: "", plane: planeFrom(hsqc({ rows: 256, noise: 0.02, groups: [...known, { H: 4.8, C: 0.4, high: 9 }] })) });
+      expect(giant.find((r) => r.edge)!.share).toBeGreaterThan(2);
+      expect(Math.max(...giant.filter((r) => !r.edge).map((r) => Math.abs(r.share)))).toBe(1);
+      const { cautions, steps, written } = pairsReport(t, sure, undefined, apart);
+      expect(cautions.join()).toContain(`${apart.length} peaks near the ends of the vertical axis aren\u2019t reported: ${pairText(apart[0], t.plane.nuclei)}, `);
+      expect(cautions.join()).toContain(`and ${apart.length - 12} more. They can be noise, or belong to hydrogens that aren\u2019t on a carbon.`);
+      expect(steps.join()).toContain("can leave signals at the ends of the vertical axis");
+      expect(written!.result).not.toContain(pairText(apart[0], t.plane.nuclei));
+      const ticked = pairsReport(t, [apart[0], ...sure], undefined, apart.slice(1));
+      expect(ticked.written!.result).toContain(`${pairText(apart[0], t.plane.nuclei)} (CH`);
+      // nothing is said about it where there is no such peak, and another nucleus has its own name
+      expect(JSON.stringify(pairsReport(t, sure))).not.toContain("ends of the vertical axis");
+      expect(pairsReport({ ...t, plane: { ...t.plane, nuclei: ["1H", "15N"] } }, sure, undefined, [apart[0]]).cautions.join()).toContain("1 peak near the ends of the vertical axis isn\u2019t reported: ");
+      expect(pairsReport({ ...t, plane: { ...t.plane, nuclei: ["1H", "15N"] } }, sure, undefined, [apart[0]]).cautions.join()).toContain("It can be noise, or belong to hydrogens that aren\u2019t on a nitrogen.");
+    });
   });
 
   it("knows the peak of the solvent, but only where that belongs", () => {

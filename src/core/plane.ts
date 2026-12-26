@@ -48,6 +48,8 @@ export interface Sheet {
   grain?: [number, number];
   /** Made by another program, which can leave more ripples around the peaks than this one does. */
   rough?: boolean;
+  /** The two ends of the upper axis are different places. In other spectra, what leaves at one end comes in at the other. */
+  apart?: boolean;
 }
 
 export interface Turn {
@@ -433,7 +435,7 @@ export function developPlane(p: Plane): { sheet: Sheet; phase?: [Turn, Turn] } {
   let phase: [Turn, Turn] | undefined;
   if (own) {
     const { h } = had;
-    const at = { nx: h.nx, ny: h.ny, grain: h.grain, x: rangeOf(own.centre[0], own.width[0], p.mhz[0] || 1, h.nx), y: rangeOf(own.centre[1], own.width[1], p.mhz[1] || 1, h.ny) };
+    const at = { nx: h.nx, ny: h.ny, grain: h.grain, x: rangeOf(own.centre[0], own.width[0], p.mhz[0] || 1, h.nx), y: rangeOf(own.centre[1], own.width[1], p.mhz[1] || 1, h.ny), ...(own.mode === "tppi" && { apart: true }) };
     if (own.mode === "size") sheet = { ...at, z: h.rr.map((v, k) => Math.hypot(v, h.ri[k])) };
     else {
       had.auto ??= phases(h);
@@ -670,6 +672,8 @@ export interface CrossPeak {
   y: number;
   /** Its height, below zero for one that points down. */
   height: number;
+  /** It can be a signal that belongs to no carbon, or noise beside one, as these lie at the ends of the upper axis. */
+  edge?: boolean;
 }
 
 /** Peaks nearer to each other than this are the lines of one signal, in Hz. */
@@ -688,35 +692,43 @@ function middles(s: Sheet, along: "x" | "y"): Float32Array {
 }
 
 /** How far beside the edge its noise reaches, in the finest steps that the recording tells apart, and how much higher peaks there have to be. */
-const EDGE = { far: 16, times: 8 };
+export const EDGE = { far: 16, times: 7 };
 
 /** The usual scatter of values, some of which can belong to peaks. */
-const scatterAmong = (sizes: number[]): number => sizes.sort((a, b) => a - b)[Math.floor(0.35 * sizes.length)] / 0.454;
+const scatterAmong = (values: number[]): number => (values.length ? values.map(Math.abs).sort((a, b) => a - b)[Math.floor(0.35 * values.length)] / 0.454 : 0);
 
 /**
  * Hydrogens that aren't on a carbon with a signal leave one at the edge of the upper axis, as it doesn't change during the
- * waits. Where it is unsteady, there is more noise beside it than in the rest of its column. This says which peaks are that
- * signal, or hardly higher than the noise beside it. Only for pairs over one bond, where a hydrogen has one peak: columns
- * with many of them have no place that shows the noise alone.
+ * waits. Where it is unsteady, there is more noise beside it than in the rest of its column. This says which peaks can be
+ * that signal, or its noise. Real ones can be there too, so they are only marked. This is only for pairs over one bond,
+ * where a hydrogen has one peak: columns with many of them have no place that shows the noise alone.
  */
-function ofEdge(s: Sheet, sort: string | undefined, all: Top[]): (t: Top) => boolean {
+function ofEdge(s: Sheet, sort: string | undefined): (t: Top) => boolean {
   const { z, nx, ny } = s;
   if ((sort !== "HSQC" && sort !== "HMQC") || !s.grain) return () => false;
   const [wide, step] = s.grain.map((g) => Math.max(1, Math.round(g)));
   const reach = Math.min(EDGE.far * step, ny >> 2);
-  // both ends of the axis are the same place
-  const size = (i: number, j: number) => Math.abs(z[((j + ny) % ny) * nx + i]);
-  const off = (t: Top) => Math.min(t.j, ny - t.j);
   return (t) => {
-    if (off(t) > reach) return false;
-    if (off(t) <= 1.5 * step) return all.some((o) => o.height > t.height && off(o) > 3 * step && Math.abs(o.i - t.i) <= wide);
+    const low = t.j < ny / 2;
+    const off = low ? t.j : ny - t.j;
+    if (off > reach) return false;
+    /** What is `d` rows from the edge on the side of the peak. Rows below zero are those at the other end, which is the same place. */
+    const value = (d: number, i = t.i) => z[(((low ? d : -d) + ny) % ny) * nx + i];
+    const sign = Math.sign(value(off));
+    if (off <= Math.max(1, step / 2)) return true;
+    // with a phase of its own, that signal points up on one side of the edge and down on the other
+    if (off <= 1.5 * step && (s.apart || Array.from({ length: Math.ceil(1.5 * step) }, (_, d) => -sign * value(-d - 1)).some((v) => v > t.height / 4))) return true;
     let edge = 0;
-    for (let j = -step; j <= step; j++) for (let i = Math.max(0, t.i - wide); i <= Math.min(nx - 1, t.i + wide); i++) edge = Math.max(edge, size(i, j));
+    for (let d = s.apart ? 1 : -step; d <= step; d++) for (let i = Math.max(0, t.i - wide); i <= Math.min(nx - 1, t.i + wide); i++) edge = Math.max(edge, Math.abs(value(d, i)));
     if (edge <= t.height) return false;
+    // such a signal also has a smooth tail, which isn't noise, so only what differs from the places on both sides counts
+    const differs = (d: number) => (value(d) - (value(d - step) + value(d + step)) / 2) / Math.sqrt(1.5);
+    const free = (d: number) => Math.abs(d) > 3 * step && Math.abs(d - off) > 3 * step && !(s.apart && d < 0);
     // the noise is less further off, so it is taken from around the peak and from what is nearer to the edge, on both sides
     const [around, nearer]: number[][] = [[], []];
-    for (let d = 2 * step + 1; d <= reach; d++) around.push(size(t.i, t.j - d), size(t.i, t.j + d));
-    for (let j = 2 * step + 1; j <= Math.max(off(t), 8 * step); j++) for (const k of [j, ny - j]) if (Math.abs(k - t.j) > 2 * step) nearer.push(size(t.i, k));
+    for (let d = off - reach; d <= off + reach; d++) if (free(d)) around.push(differs(d));
+    const far = Math.max(off, Math.min(8 * step, ny >> 2));
+    for (let d = -far; d <= far; d++) if (free(d)) nearer.push(differs(d));
     return t.height < EDGE.times * Math.max(scatterAmong(around), scatterAmong(nearer));
   };
 }
@@ -739,9 +751,9 @@ export function crossPeaks(s: Sheet, p: Pick<Plane, "nuclei" | "mhz"> & Partial<
   // other programs often leave larger ones up the column, which a peak of the other sign would else be made of
   const limit = (o: Top, t: Top) => (s.rough && !mixed && down(o) !== down(t) ? 9 : 25);
   const ripple = (t: Top) => all.some((o) => (Math.abs(o.i - t.i) <= dx && Math.abs(o.j - t.j) < gy && o.height > limit(o, t) * t.height) || (Math.abs(o.j - t.j) <= dy && Math.abs(o.i - t.i) < gx && o.height > 25 * t.height));
-  const edge = ofEdge(s, p.sort, all);
+  const edge = ofEdge(s, p.sort);
   const found = all
-    .filter((t) => t.height > 6 * columns[t.i] && t.height > 6 * rows[t.j] && !ripple(t) && !edge(t))
+    .filter((t) => t.height > 6 * columns[t.i] && t.height > 6 * rows[t.j] && !ripple(t))
     .map((t) => {
       const sign = mixed ? 1 : Math.sign(s.z[t.j * s.nx + t.i]);
       let [mi, mj] = [t.i, t.j];
@@ -756,7 +768,7 @@ export function crossPeaks(s: Sheet, p: Pick<Plane, "nuclei" | "mhz"> & Partial<
         if (!sum) break;
         [mi, mj] = [a / sum, b / sum];
       }
-      return { x: xAt(s, mi), y: yAt(s, mj), height: t.height * sign };
+      return { x: xAt(s, mi), y: yAt(s, mj), height: t.height * sign, ...(edge(t) && { edge: true }) };
     });
   // the outer lines of a wide multiplet can be a peak of their own, whose middle is that of the whole again
   const near = p.nuclei.map((n, k) => ((WIDE[n] ?? 70) * (same ? 1.3 : 1)) / (p.mhz[k] || 1));

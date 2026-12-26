@@ -3647,7 +3647,7 @@ async function dosy() {
     mkdirSync(dirname(join(root, name, file)), { recursive: true });
     writeFileSync(join(root, name, file), bytes);
   });
-  put("ester/3", brukerHsqc([{ H: 7.3, C: 128, high: 2 }, { H: 3.6, C: 55, high: -2 }, { H: 1.1, C: 18, high: 3 }, { H: 6.6, C: 110, high: 2 }, { H: 6.54, C: 110, high: -0.35 }], { title: "Ester", phase: 40 }));
+  put("ester/3", brukerHsqc([{ H: 7.3, C: 128, high: 2 }, { H: 3.6, C: 55, high: -2 }, { H: 1.1, C: 18, high: 3 }, { H: 6.6, C: 110, high: 2 }, { H: 6.54, C: 110, high: -0.35 }, { H: 4.8, C: 1.2, high: 1.5 }], { title: "Ester", phase: 40 }));
   put("ester/4", brukerDiffusion([{ ppm: 7.3, n: 2, D: 1.5e-9 }, { ppm: 3.6, n: 3, D: 3e-10 }], { title: "Mixture", phase: 25 }));
   await page.setInputFiles("#folder", root);
   await page.waitForFunction(() => held() === 2);
@@ -3655,8 +3655,17 @@ async function dosy() {
   await tool("Cross peaks", "#cross-text");
   await settled();
   check("a folder with an HSQC experiment opens", / 7\.30\/1(28\.0|27\.9|28\.1) \(CH or CH3\), .*3\.60\/5(5\.0|4\.9|5\.1) \(CH2\), 1\.10\/1(8\.0|7\.9|8\.1) \(CH or CH3\)\.$/.test(await words()), await words());
-  const weak = await page.locator("#cross-peaks tbody tr", { hasText: "unclear" }).evaluateAll((l) => l.map((r) => r.cells[0].textContent));
+  const weak = await page.locator("#cross-peaks tbody tr:not(.off)", { hasText: "unclear" }).evaluateAll((l) => l.map((r) => r.cells[0].textContent));
   check("a weak trace beside a strong peak isn\u2019t called a CH2 group", weak.length === 1 && Math.abs(weak[0] - 6.54) < 0.02 && (await words()).includes(`${weak[0]}/`) && (await words()).split("(CH2)").length === 2, `${weak.join()} | ${await words()}`);
+  // a signal right at the end of the carbon axis, as of water, which is on no carbon
+  const outer = page.locator("#cross-peaks tbody tr.off");
+  const inWords = async () => /4\.80\/(0|1)\.\d \(CH or CH3\)/.test(await words());
+  const saysSo = async () => /1 near the ends of the vertical axis can be noise\. It isn.t reported unless you tick it\./.test(await page.locator("body").innerText());
+  const before = [await outer.count(), await outer.first().textContent().catch(() => ""), await inWords(), await saysSo()];
+  check("a peak at the end of the carbon axis is listed as unclear, and isn\u2019t reported unasked", before[0] === 1 && /^4\.80.*unclear/.test(before[1]) && !before[2] && before[3], `${before.join(" | ")} | ${await words()}`);
+  await page.getByLabel(/^Report the peak at 4\.80/).check();
+  await settled();
+  check("one tick reports it", (await outer.count()) === 0 && (await inWords()) && !(await saysSo()), await words());
   await kind("DOSY");
   await tool("Diffusion", "#molecules-found");
   await settled();

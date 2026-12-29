@@ -2,7 +2,7 @@ import { smooth } from "./fit";
 import { absorbance } from "./infrared";
 import { scaledTitle } from "./labels";
 import { flatBackground, setting } from "./peak";
-import { toUnit, usable, valueAt, type Points } from "./process";
+import { toUnit, usable, valueAt, withoutSteps, type Points } from "./process";
 import { CITE, type Source } from "./sources";
 import type { Spectrum } from "./types";
 import { convertX, HC_EV_NM } from "./units";
@@ -256,7 +256,7 @@ const WIDE = 0.1;
 
 /** Where the second derivative against energy is lowest, which is where broad bands lie that don't rise to a maximum. */
 function bends(s: Trace): number[] {
-  const p = toUnit(s, "eV");
+  const p = toUnit(withoutSteps(s), "eV");
   const n = p.x.length;
   if (n < 20 || p.x[n - 1] - p.x[0] < 4 * WIDE) return [];
   const { y, bend } = smooth(p, WIDE, 7);

@@ -5,7 +5,7 @@ import { treated } from "./infrared";
 import { ramanLabel, unitNow, yLabel } from "./labels";
 import { sideOf, type Side } from "./owned";
 import type { Weigh } from "./ownfit";
-import { toUnit, usable, type Points } from "./process";
+import { partsOut, toUnit, usable, type Points } from "./process";
 import { isPercent } from "./tauc";
 import { heatLabel } from "./thermal";
 import type { Trace } from "./trace";
@@ -85,7 +85,8 @@ function made(t: Trace, unit: XUnit): Readable {
   else if (t.kind === "other") title = t.yTitle?.trim() || (t.xUnit === "other" ? "Value" : yLabel(["other"], "none"));
   else {
     const u = usable(t);
-    if (u.from !== undefined) before.push(`Readings below ${u.from.toFixed(0)} nm were left out, because no light came through there.`);
+    const out = partsOut(u);
+    if (out) before.push(`Readings ${out} were left out, because no light came through there.`);
     s = u.trace;
     title = yLabel([t.kind], "none", isPercent(t), [unitNow(t)]);
   }

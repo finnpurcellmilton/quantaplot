@@ -1,8 +1,8 @@
-import { BROAD, clearest, findFeatures, flatBackground, flatTop, measurePeak, stretchOf, type Feature, type Peak } from "./peak";
+import { BROAD, clearest, findFeatures, flatBackground, flatTop, measurePeak, NEXT, stretchOf, type Feature, type Peak } from "./peak";
 import { list } from "./labels";
 import { noise } from "./fit";
 import { doneOf, type Prep } from "./prepare";
-import { toUnit, usable, type Points } from "./process";
+import { partsOut, stepsIn, toUnit, usable, withoutSteps, type Points } from "./process";
 import { sampleIn } from "./samples";
 import { CITE, type Source } from "./sources";
 import type { Table } from "./tables";
@@ -81,14 +81,20 @@ export const position = (v: number, unit: XUnit): string => (unit === "eV" ? v.t
 /** Measure a feature on a given axis. The background comes off before emission is rescaled. */
 export function measureOn(whole: Trace, f: Feature, unit: XUnit, background: boolean, scaleEmission = true): Peak | null {
   if (f.type === "shoulder") return null;
-  const s = usable(whole).trace;
+  const { trace, holes } = usable(whole);
+  // as it was recorded around the feature
+  const s = withoutSteps(trace, f.at);
   const under = background ? flatBackground(s) : 0;
   const y = under ? s.y.map((v) => v - under) : s.y;
   const sign = f.type === "trough" ? -1 : 1;
   const as = (x: number) => (isPhoton(s.xUnit) && isPhoton(unit) ? convertX(x, s.xUnit, unit) : x);
   const peak = measurePeak(toUnit({ ...s, y }, unit, scaleEmission), as(f.at), sign, 0, s.kind === "cd" || s.kind === "g" ? BROAD : undefined, stretchOf(f, as));
+  if (!peak) return null;
+  // a line across readings that were left out would be a guess
+  const gone = (x?: number) => x !== undefined && holes.some(([a, b]) => convertX(x, unit, "nm") >= a && convertX(x, unit, "nm") <= b);
+  for (const side of ["low", "high"] as const) if (gone(peak[side])) peak[side] = peak.fwhm = undefined;
   // looked for on the axis of the file, because rescaling makes equal readings differ
-  const flat = peak && flatTop(s, f.at, sign);
+  const flat = flatTop(s, f.at, sign);
   if (!flat) return peak;
   const [a, b] = [as(flat[0]), as(flat[1])].sort((p, q) => p - q);
   return { ...peak, x: (a + b) / 2, error: (b - a) / 2, flat: [a, b] };
@@ -192,13 +198,19 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   const u = photon ? "nm" : unit === "raman" ? "cm^{\u22121}" : "";
   const e = inEnergy(s, f, p, background);
   const rescaled = s.kind === "emission";
+  const good = usable(s);
+  const steps = stepsIn(good.trace);
+  const part = withoutSteps(good.trace, f.at, steps);
+  const gap = good.holes.length ? " or the part that was left out" : "";
   const word = f.type === "trough" ? "Lowest" : "Highest";
   const end = f.type === "trough" ? "bottom" : "top";
 
   out.results.push({ name: f.type === "trough" ? "Trough" : "Peak", value: `${position(p.x, unit)} ${u}`.trim(), note: e ? `${e.x.toFixed(3)} eV` : undefined });
-  if (background) out.steps.push(`A flat background of ${figure(flatBackground(s))}, the mean of the lower end of the trace, is taken off first.`);
+  if (background) out.steps.push(`A flat background of ${figure(flatBackground(part))}, the mean of the lower end of the trace, is taken off first.`);
   if (p.flat) out.steps.push(`${s.raw ? "As recorded, the" : "The"} ${end} is flat from ${position(p.flat[0], unit)} to ${position(p.flat[1], unit)} ${u}, where the readings stop at one value, so it is missing. The position is the middle of that, ${position(p.x, unit)} ${u}.`);
   else out.steps.push(`${word} point: a smooth curve through the ${p.fitted} readings around the top puts it at ${position(p.x, unit)} ${u}. ${p.error >= (photon ? 0.05 : 0.5) ? `Their scatter and the shape of the band make that uncertain by about \u00b1${figure(p.error, 1)} ${u}.` : `Readings are ${figure(p.step, 2)} ${u} apart.`}`);
+
+  if (steps.some(({ at }) => at > (p.low ?? p.x) && at < (p.high ?? p.x))) out.steps.push("The trace jumps within this band. To read its place and width, the far side of the jump was moved to meet the near one.");
 
   const half = figure(Number(p.height.toPrecision(4)) / 2, 5);
   const [low, high] = [p.low, p.high].map((v) => (v === undefined ? undefined : round(v, 1)));
@@ -210,11 +222,11 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   } else if (photon && high !== undefined && s.kind === "absorption") {
     const side = high - round(p.x, 1);
     const wide = e!.x - e!.low!;
-    out.steps.push(`Half of the height is ${figure(p.height)} / 2 = ${half}. Only the long-wavelength side falls that far, at ${high.toFixed(1)} nm, because the other side runs into stronger absorption.`);
+    out.steps.push(`Half of the height is ${figure(p.height)} / 2 = ${half}. Only the long-wavelength side falls that far, at ${high.toFixed(1)} nm, because the other side runs into stronger absorption${gap}.`);
     out.steps.push(`So only the half width (HWHM) can be read: ${high.toFixed(1)} \u2212 ${nm(p.x)} = ${side.toFixed(1)} nm, or ${ev(e!.x)} \u2212 ${ev(e!.low!)} = ${ev(wide)} eV.`);
     out.results.push({ name: "Half width (HWHM)", value: `${side.toFixed(1)} nm`, note: `${mev(wide)} meV` });
   } else {
-    out.steps.push(`The trace doesn't fall to half of the height (${half}) on both sides before it ends or meets a taller band, so no width is given.`);
+    out.steps.push(`The trace doesn't fall to half of the height (${half}) on both sides before it ends or meets a taller band${gap}, so no width is given.`);
   }
 
   if (e && rescaled) {
@@ -244,7 +256,7 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   if (p.flat && s.kind === "cd") out.cautions.push(`The ${end} is flat, so it went over the end of the scale that the instrument was set to. The true one is ${end === "top" ? "higher" : "deeper"}, its width is smaller, and it can be anywhere in the flat part. Record it again on a larger scale or with a weaker sample.`);
   else if (p.flat) out.cautions.push(`${CUT} The true peak is higher, its width is smaller, and it can be anywhere in the flat part.`);
   if (s.kind !== "cd" && s.kind !== "g" && !background && broad) {
-    const left = flatBackground(s) / p.height;
+    const left = flatBackground(part) / p.height;
     if (left > 0.03) out.cautions.push(`The lower end of this trace is at ${Math.round(100 * left)}% of the peak. If that is background${s.kind === "emission" ? " and not emission" : s.kind === "absorption" ? " or scattering" : ""}, take it off, or the width comes out too large.`);
   }
   return out;
@@ -255,10 +267,19 @@ export const CUT = "The top is flat, with several readings of the same value, so
 
 const MOONEY = { ...CITE.mooney, text: "Rescaling emission for energy: Mooney and Kambhampati, J. Phys. Chem. Lett. 2013, 4, 3316" };
 
-/** Say so when part of an absorption trace was left out. */
+/** Below this many nm it is common that no light comes through, so nothing has to be said on how to use those readings. */
+const VISIBLE = 400;
+
+/** Say so when part of an absorption trace was left out, and where a trace jumps because the instrument changed something. */
 export function impossible(s: Trace): string[] {
-  const { from } = usable(s);
-  return from === undefined ? [] : [`Readings below ${from.toFixed(0)} nm are left out. They jump or are impossible as absorbances, usually because the solvent or sample lets no light through there.`];
+  const good = usable(s);
+  const [out, steps] = [partsOut(good), stepsIn(good.trace)];
+  const beside = good.holes.length ? ` No band is listed within ${NEXT} nm of the gap, because one side of it would be missing.` : "";
+  const way = good.from !== undefined && good.from >= VISIBLE ? " If those at short wavelengths are good, type their range at \u201cKeep only\u201d under \u201cPrepare the data\u201d." : "";
+  return [
+    ...(out ? [`Readings ${out} are left out. They jump or are impossible as absorbances, usually because the solvent or sample lets no light through there.${beside}${way}`] : []),
+    ...(steps.length ? [`The trace jumps ${steps.map(({ at, by }) => `by ${figure(Math.abs(by), 2)} at ${at.toFixed(0)} nm`).join(" and ")}, from one reading to the next. Instruments do that where they change the detector, the lamp or the grating. The two sides don\u2019t fit together, so don\u2019t compare heights across it. A small band right beside it isn\u2019t listed, because it can come from the jump.`] : []),
+  ];
 }
 
 /** Say where an absorption trace turns down because its light ends, and why no peak is listed there. */
@@ -380,7 +401,10 @@ export function taucReport(s: Trace, transition: Transition, range: [number, num
       ...(real && !edge.next ? [{ name: "If the range moves by 10%", value: `${edge.spread[0].toFixed(3)} to ${edge.spread[1].toFixed(3)} eV` }] : []),
       ...(instead?.results ?? []),
     ],
-    steps: [`${y} is plotted against photon energy h\u03bd. ${start}`],
+    steps: [
+      `${y} is plotted against photon energy h\u03bd. ${start}`,
+      ...(stepsIn(usable(s).trace).length ? ["The trace jumps. Before the plot was made, its part at longer wavelengths was moved to meet the rest."] : []),
+    ],
     cautions: [],
     sources: [],
     written: {

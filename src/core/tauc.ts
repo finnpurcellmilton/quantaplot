@@ -1,5 +1,5 @@
 import { lineFit, smooth, type Line } from "./fit";
-import { toUnit, usable, type Points } from "./process";
+import { toUnit, usable, withoutSteps, type Points } from "./process";
 import type { Kind, Spectrum } from "./types";
 import { HC_EV_NM, isPhoton } from "./units";
 
@@ -23,10 +23,11 @@ export function isPercent(s: Pick<Spectrum, "y" | "yUnit">): boolean {
 
 /**
  * What stands in for α, against photon energy. Only the shape matters for the band gap, so absorbance does.
- * Reflectance goes through Kubelka–Munk, (1 − R)² / 2R.
+ * Reflectance goes through Kubelka–Munk, (1 − R)² / 2R. A step of the instrument is closed first, because it climbs
+ * faster than any edge, and no baseline can be laid across it.
  */
 function alpha(s: Pick<Spectrum, "x" | "y" | "xUnit" | "yUnit" | "kind">): Points {
-  const p = toUnit(usable(s).trace, "eV");
+  const p = toUnit(withoutSteps(usable(s).trace), "eV");
   const scale = s.kind !== "absorption" && isPercent(s) ? 100 : 1;
   const x: number[] = [];
   const y: number[] = [];

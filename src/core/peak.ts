@@ -1,5 +1,5 @@
 import { noise, polyfit, smooth } from "./fit";
-import { toUnit, usable, valueAt, type Points } from "./process";
+import { BESIDE, stepsIn, toUnit, usable, valueAt, withoutSteps, type Points } from "./process";
 import type { Kind, Spectrum } from "./types";
 import { convertX, isPhoton } from "./units";
 
@@ -128,6 +128,8 @@ export function maxima(y: Float64Array): { i: number; prominence: number }[] {
 
 /** More than anyone would want to read. */
 const MOST = 60;
+/** No peak is looked for so close, in nm, to a patch without light. */
+export const NEXT = 30;
 
 export const findFeatures = (whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, every = false): Feature[] => clearest(whole, every).list;
 
@@ -171,7 +173,9 @@ function lightEnds({ x, y }: Points, curve: Float64Array, f: Feature, nm: (x: nu
  * its light ends, which isn't listed unless `every` top is asked for.
  */
 export function clearest(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, every = false): { list: Feature[]; more: number; turn?: number } {
-  const { trace: s, from } = usable(whole);
+  const { trace, from, holes } = usable(whole);
+  const steps = stepsIn(trace);
+  const s = withoutSteps(trace, undefined, steps);
   if (s.x.length < 7) return { list: [], more: 0 };
   const p = { x: s.x, y: s.y };
   const signed = SIGNED.has(s.kind);
@@ -182,7 +186,7 @@ export function clearest(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, ev
   const curve = wide ? smooth(wide, BEND, 7) : null;
   const wave = wide && curve ? ripple(wide, curve.y) : 0;
   const span = hi - lo;
-  const found: Feature[] = [];
+  let found: Feature[] = [];
   for (const sign of signed ? [1, -1] : [1]) {
     const up = sign > 0 ? y : y.map((v) => -v);
     let last: { i: number; f: Feature } | undefined;
@@ -203,6 +207,8 @@ export function clearest(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, ev
     }
   }
   const nm = (x: number) => convertX(x, s.xUnit, "nm");
+  // beside a patch without light one side of a band is missing, and a small top right beside a step can come from it
+  found = found.filter((f) => !holes.some(([a, b]) => nm(f.at) > a - NEXT && nm(f.at) < b + NEXT) && !steps.some(({ i, by }) => f.at > s.x[i - BESIDE] && f.at < s.x[i + BESIDE - 1] && f.prominence < 2 * Math.abs(by)));
   const turned: Feature[] = [];
   while (edge && !every && found.length) {
     const last = found.reduce((a, b) => (nm(b.at) < nm(a.at) ? b : a));
@@ -218,7 +224,9 @@ export function clearest(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, ev
     // the corner of a top that was cut off flat bends as a shoulder does
     const corners = found.flatMap((f) => flatTop(whole, f.at) ?? []);
     const taken = [...found, ...turned].map((f) => f.at).concat(corners).map((x) => convertX(x, s.xUnit, "eV"));
-    found.push(...shoulders(s, wide, curve, wave, lo, span, taken).filter((f) => turn === undefined || nm(f.at) > nm(turn)));
+    const ends = holes.flat().map((x) => convertX(x, "nm", "eV"));
+    const clear = (x: number) => (turn === undefined || nm(x) > nm(turn)) && !ends.some((e) => Math.abs(e - convertX(x, s.xUnit, "eV")) < BEND);
+    found.push(...shoulders(s, wide, curve, wave, lo, span, taken).filter((f) => clear(f.at)));
   }
   return { list: found.sort((a, b) => a.at - b.at), more, turn };
 }

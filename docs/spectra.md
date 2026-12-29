@@ -51,6 +51,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 
 - The peak list and the Tauc range are suggestions. Look at the plot and choose for yourself.
 - Where the solvent, the cuvette or a sample that is too strong takes all the light, the absorbance turns and falls. That top isn't listed as a peak, and the page says where it is. A real band less than about 10 nm from there can't be told from it. Another solvent, a quartz cuvette or a weaker sample shows it.
+- In the near infrared, only the patch in which the solvent takes all the light is left out, and the bands on both sides of it are still found. The trace can also jump where the instrument changes its lamp or its detector, often near 350 and 860 nm. That isn't a band. The page names the place and closes the jump before it reads positions, widths and band gaps, but heights on its two sides don't fit together.
 - When one trace is measured and others are on the figure, what is doubtful about the others is listed under the answer.
 - More bands always fit better, so a good fit doesn't prove that the bands are real. Take the fewest that leave no waves in the residuals and that you can explain. The error bars don't cover the choice of shape, baseline or number of bands.
 - With many broad bands, very different fits can be almost equally good, and Quantaplot may not find the very best one. Type the positions you expect to start from those.

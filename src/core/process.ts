@@ -128,17 +128,100 @@ const NEVER = 20;
 /** From one reading to the next, the slope of a band grows by no more than this. */
 const EVEN = 4;
 
+/** So many readings on each side show whether a trace runs evenly there. */
+export const BESIDE = 8;
+
+/**
+ * How much the trace jumps just before reading `i`, if it runs evenly on both sides. Spectrophotometers do that where they
+ * change the detector, the lamp or the grating. No band does: it takes several readings, or comes down again at once.
+ */
+function jumpAt({ x, y }: Points, i: number): number | undefined {
+  if (i < BESIDE || i + BESIDE > x.length) return undefined;
+  const gap = x[i] - x[i - 1];
+  if (gap > (1.5 * (x[i + BESIDE - 1] - x[i])) / (BESIDE - 1)) return undefined;
+  /** The line through the readings of one side: its height in the gap, and how far they scatter about it. Written out, because this is asked for every reading. */
+  const side = (from: number) => {
+    let [u, v, uu, uv, vv] = [0, 0, 0, 0, 0];
+    for (let k = from; k < from + BESIDE; k++) {
+      const across = (x[k] - x[i]) / gap + 0.5;
+      const up = y[k] - y[i];
+      u += across / BESIDE;
+      v += up / BESIDE;
+      uu += across * across;
+      uv += across * up;
+      vv += up * up;
+    }
+    const slope = (uv - BESIDE * u * v) / (uu - BESIDE * u * u);
+    return { level: v - slope * u, off: Math.sqrt(Math.max(0, vv - BESIDE * v * v - slope * (uv - BESIDE * u * v)) / (BESIDE - 2)) };
+  };
+  const [a, b] = [side(i - BESIDE), side(i)];
+  const by = b.level - a.level;
+  return Math.abs(by) > 8 * Math.max(a.off, b.off) ? by : undefined;
+}
+
+/** A place where a trace jumps from one reading to the next. */
+export interface Step {
+  /** The first reading behind it. */
+  i: number;
+  /** In nm. */
+  at: number;
+  /** How much higher the trace goes on. */
+  by: number;
+}
+
+const STEPPED: ReadonlySet<Kind> = new Set(["absorption", "transmittance", "reflectance"]);
+
+/** The steps in a UV-visible or near-infrared trace that are 1% of its height or more. */
+export function stepsIn(s: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">): Step[] {
+  if (!STEPPED.has(s.kind) || !isPhoton(s.xUnit) || isInfrared(s)) return [];
+  const sorted = Float64Array.from(s.y).sort();
+  const n = sorted.length;
+  const least = 0.01 * (sorted[Math.ceil(0.98 * n) - 1] - sorted[Math.floor(0.02 * n)]);
+  const out: Step[] = [];
+  for (let i = BESIDE; i + BESIDE <= n; i++) {
+    if (!(Math.abs(s.y[i] - s.y[i - 1]) > 0.7 * least)) continue;
+    const by = jumpAt(s, i);
+    if (by !== undefined && Math.abs(by) > least) out.push({ i, at: convertX((s.x[i] + s.x[i - 1]) / 2, s.xUnit, "nm"), by });
+  }
+  return out;
+}
+
+/**
+ * The trace with its steps closed, because one would pass for a peak, a shoulder or an edge. The part around `keep` stays as
+ * it was recorded, and what lies behind a step from there is moved. Unless it is given, that is the part at short wavelengths.
+ */
+export function withoutSteps<T extends Pick<Spectrum, "x" | "y" | "xUnit" | "kind">>(s: T, keep = s.xUnit === "nm" ? -Infinity : Infinity, steps = stepsIn(s)): T {
+  if (!steps.length) return s;
+  const moved = (y: number, k: number) => steps.reduce((v, { i, by }) => (keep < s.x[i] ? (k >= i ? v - by : v) : k < i ? v + by : v), y);
+  return { ...s, y: s.y.map(moved) };
+}
+
+/**
+ * Beyond this many nm, light that was gone comes back at shorter wavelengths, because solvents absorb there in narrow bands.
+ * Below it, a jump is where the light ends, however even the readings behind it look.
+ */
+const NEAR_INFRARED = 700;
+/** Light is there again where the readings run evenly over so many nm, or over at least so many readings and 10 nm up to the end of the trace. */
+const BACK = { nm: 100, readings: 12 };
+
+/** Which readings `usable` left out: "below 290 nm". */
+export const partsOut = ({ from, holes }: { from?: number; holes: [number, number][] }): string =>
+  [...holes.map(([a, b]) => `from ${a.toFixed(0)} to ${b.toFixed(0)} nm`), ...(from === undefined ? [] : [`below ${from.toFixed(0)} nm`])].join(" and ");
+
 /**
  * The part of an absorption trace that can be real. Where the solvent or sample lets no light through,
  * instruments write values such as 10 or -5, or jump. Going from long wavelength to short, everything
  * from the first such reading on is left out. `from` is the wavelength it was cut at.
+ *
+ * In the near infrared only the patch without light is left out, and light has to come back behind it. These `holes` are
+ * given in nm. A step is no reason to leave anything out there.
  */
-export function usable<T extends Points & Pick<Spectrum, "xUnit" | "kind"> & { prep?: { times?: number } }>(s: T): { trace: T; from?: number } {
-  if (s.kind !== "absorption" || !isPhoton(s.xUnit) || isInfrared(s)) return { trace: s };
+export function usable<T extends Points & Pick<Spectrum, "xUnit" | "kind"> & { prep?: { times?: number } }>(s: T): { trace: T; from?: number; holes: [number, number][] } {
+  if (s.kind !== "absorption" || !isPhoton(s.xUnit) || isInfrared(s)) return { trace: s, holes: [] };
   // a reading of 0.8 that was multiplied by 10 for a dilution is still a good one
   const by = Math.max(1, Math.abs(s.prep?.times ?? 1));
   const n = s.x.length;
-  if (s.y.reduce((k, v) => k + (v > NEVER * by ? 1 : 0), 0) > 0.05 * n) return { trace: s };
+  if (s.y.reduce((k, v) => k + (v > NEVER * by ? 1 : 0), 0) > 0.05 * n) return { trace: s, holes: [] };
   const red = s.xUnit === "nm" ? n - 1 : 0;
   const step = red ? -1 : 1;
   const change = (i: number) => Math.abs(s.y[i] - s.y[i - step]);
@@ -164,6 +247,32 @@ export function usable<T extends Points & Pick<Spectrum, "xUnit" | "kind"> & { p
     }
     return 0;
   };
+  const nm = (i: number) => convertX(s.x[i], s.xUnit, "nm");
+  /**
+   * Where an even stretch begins, going from reading `i` one way. It begins at an absorbance under 1. Blocked light can
+   * read as an even -0.05, so behind a dark patch some readings have to be above zero.
+   */
+  const evenFrom = (i: number, way: number): number | undefined => {
+    let [start, above] = [i, i - way];
+    const lights = () => way !== step || (above - start) * way >= 0;
+    for (let j = i; j >= 0 && j < n; j += way) {
+      const v = s.y[j];
+      if (v > 0) above = j;
+      const bright = v > -0.25 * by && v < BRIGHT * by;
+      const jumps = j !== start && Math.abs(v - s.y[j - way]) > Math.max(0.02 * by, 0.05 * v);
+      if (!bright || jumps || (j === start && v >= by)) start = bright && v < by ? j : j + way;
+      else if (Math.abs(nm(j) - nm(start)) >= BACK.nm && Math.abs(j - start) >= BACK.readings && lights()) return start;
+    }
+    const last = way > 0 ? n - 1 : 0;
+    return (last - start) * way >= BACK.readings && Math.abs(nm(last) - nm(start)) >= 10 && lights() ? start : undefined;
+  };
+  /** The patches without light, from the first to the last reading. */
+  const dark: [number, number][] = [];
+  const lit = (a: number, b: number): { trace: T; holes: [number, number][] } => {
+    const good = (i: number) => !dark.some(([p, q]) => i >= p && i <= q);
+    const own = dark.length ? pick(s, Array.from({ length: b - a }, (_, k) => a + k).filter(good)) : between(s, a, b);
+    return { trace: { ...s, ...own }, holes: dark.map(([p, q]) => (red ? [nm(p), nm(q)] : [nm(q), nm(p)])) };
+  };
   let [lo, hi] = [Infinity, -Infinity];
   /** Up to this reading, steep changes were found to belong to a band. */
   let past = 0;
@@ -172,16 +281,27 @@ export function usable<T extends Points & Pick<Spectrum, "xUnit" | "kind"> & { p
     const steep = k > past && change(i) > 0.1 * by && change(i) > 0.3 * Math.max(hi - lo, change(i) / 2);
     const on = steep ? band(i, k) : 0;
     if (on) past = k + on;
-    if (v > 5 * by || v < -0.25 * by || (steep && !on)) {
+    const impossible = v > 5 * by || v < -0.25 * by;
+    const far = nm(i) > NEAR_INFRARED;
+    if (impossible || (steep && !on && !(far && v < BRIGHT * by && jumpAt(s, red ? i + 1 : i) !== undefined))) {
       // the few readings beside a jump are usually already wrong
       const [a, b] = red ? [i + 4, n] : [0, i - 3];
-      if (b - a < 7) return { trace: s };
-      return { trace: { ...s, ...between(s, a, b) }, from: convertX(s.x[red ? a : b - 1], s.xUnit, "nm") };
+      const again = far ? evenFrom(i, step) : undefined;
+      if (again !== undefined) {
+        const before = k ? evenFrom(i - step, -step) : undefined;
+        const ends = [before === undefined ? red : before - 2 * step, again + 2 * step].map((j) => Math.min(n - 1, Math.max(0, j)));
+        dark.push(red ? [ends[1], ends[0]] : [ends[0], ends[1]]);
+        [i, k] = [again, Math.abs(again - red)];
+        past = k;
+        continue;
+      }
+      if (b - a < 7) break;
+      return { ...lit(a, b), from: nm(red ? a : b - 1) };
     }
     lo = Math.min(lo, v);
     hi = Math.max(hi, v);
   }
-  return { trace: s };
+  return dark.length ? lit(0, n) : { trace: s, holes: [] };
 }
 
 /** Light comes through again where so many readings in a row, over 10 nm or more, are even and lower than 1. */

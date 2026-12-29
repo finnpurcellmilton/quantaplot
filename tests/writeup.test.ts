@@ -125,6 +125,11 @@ describe("the wavelength of excitation", () => {
     expect(yieldOf(x, light("Dye", { fixed: 480 })).method[0].text).toContain("[excitation wavelength]");
   });
 
+  it("goes with that of detection for excitation spectra, which is asked for as well", () => {
+    expect(all([light("A", { kind: "excitation", fixed: 610 })], [])).toContain("with detection at 610 nm and slits of [slit widths]");
+    expect(all([light("A", { kind: "excitation" })], [])).toContain("with detection at [detection wavelength] nm and slits of [slit widths]");
+  });
+
   it("is doubted where two were typed for one spectrum", () => {
     const doubts = (measured: ReturnType<typeof yieldOf>[]) => methods(shown([]), [], measured, "1").lines.results.map((p) => p[0].doubts);
     expect(doubts([yieldOf(a, dye, 480), yieldOf(b, dye, 480)])).toEqual([undefined, undefined]);

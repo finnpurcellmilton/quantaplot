@@ -773,7 +773,7 @@ function recording(traces: Trace[], typed: Typed): Sentence[] {
       if (r.every((q) => q.baseline)) rest += `${settings.length ? "," : ""} and the instrument's baseline correction on`;
       const slits = `slits of ${either(r.map((q) => q.slits)) || "[slit widths]"}`;
       if (g.kinds[0] === "emission") rest += `, with excitation at ${wavelengthOf(these, GAPS.excitation, typed)} and ${slits}`;
-      if (g.kinds[0] === "excitation" && these.some((t) => waveOf(t, typed) !== undefined)) rest += `, with detection at ${wavelengthOf(these, GAPS.detection, typed)} and ${slits}`;
+      if (g.kinds[0] === "excitation") rest += `, with detection at ${wavelengthOf(these, GAPS.detection, typed)} and ${slits}`;
       if (g.kinds[0] === "decay") rest += `, with excitation at ${wavelengthOf(these, GAPS.pulse, typed)} and detection at ${GAPS.detection} nm`;
       if (curve) {
         // light that is followed over time is that of one wavelength

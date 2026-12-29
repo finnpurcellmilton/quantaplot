@@ -186,6 +186,12 @@ describe("Igor experiments", () => {
     expect((await open(igor([wave("wave0", 520)]), "tuesday.pxp"))[0].name).toBe("tuesday");
   });
 
+  it("say that the readings of a wave without a scale are only counted", async () => {
+    const { y } = wave("dots", 520);
+    const list = await open(igor([{ name: "wavelength", y: y.map((_, i) => 400 + 5 * i) }, { name: "dots", y }, { name: "decay", y, step: 0.5 }]), "a.pxp");
+    expect(list.map((t) => [t.name, t.xUnit, t.x[60], t.xTitle, t.xUnitGuessed])).toEqual([["wavelength", "other", 60, "Number of the reading", true], ["dots", "other", 60, "Number of the reading", true], ["decay", "other", 30, undefined, true]]);
+  });
+
   const sets = async (bytes: Uint8Array) => ((await openFile(bytes, "a.pxp", engine)) as { collection: Collection }).collection.sets;
   it("offer their waves by the folders they lie in, where there are many", async () => {
     const [all, ...more] = await sets(igor(Array.from({ length: 12 }, (_, i) => wave(`run${i}`, 500 + 5 * i))));

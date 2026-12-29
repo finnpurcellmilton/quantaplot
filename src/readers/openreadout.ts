@@ -120,7 +120,9 @@ function across(t: TraceInfo, a: Axis, kind: Kind, x: number[]): Across {
   const raman = /raman/i.test(t.extra?.data_type ?? "");
   const light = [said, own].map(positionOf).find((p) => p && /^(nm|eV|cm-1|raman)$/.test(p.unit));
   if (light) return { by: light.by, xUnit: raman && light.unit === "cm-1" ? "raman" : light.unit };
-  const xTitle = own || said;
+  // Igor only counts the readings of a wave until somebody gives it a scale. The values of X may lie in another wave
+  const counted = t.extra?.wave !== undefined && a.first === 0 && a.step === 1;
+  const xTitle = own || said || (counted ? "Number of the reading" : "");
   if (!xTitle) {
     const guess = raman ? "raman" : guessUnit(tidy(x, x).x);
     return { by: 1, xUnit: guess === "ppm" ? "other" : guess, xUnitGuessed: true };

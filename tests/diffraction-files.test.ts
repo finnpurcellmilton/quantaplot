@@ -115,13 +115,14 @@ describe("files of PANalytical, Philips and Rigaku diffractometers", () => {
     expect(t.recorded).toMatchObject({ averaging: "1.5 s" });
   });
 
+  const udf = `SampleIdent,made up,/\nAnode,Cu,/\nLabdaAlpha1,1.54060,/\nLabdaAlpha2,1.54439,/\nDataAngleRange,   20.0000,   50.0000,/\nScanStepSize,   0.500,/\nScanStepTime,   1.00,/\nRawScan\n${counts.join(",  ")}/\n`;
+  const rd = join(
+    bytes(250, (v, text) => (text(0, "V3RD"), v.setFloat64(214, 0.5, true), v.setFloat64(222, 20, true), v.setFloat64(230, 50, true))),
+    new Uint8Array(Uint16Array.from(counts, (c) => Math.ceil(Math.sqrt(100 * c))).buffer),
+  );
+
   it("reads .udf and the .rd before it", async () => {
-    isPattern((await read("a.udf", `SampleIdent,made up,/\nAnode,Cu,/\nLabdaAlpha1,1.54060,/\nLabdaAlpha2,1.54439,/\nDataAngleRange,   20.0000,   50.0000,/\nScanStepSize,   0.500,/\nScanStepTime,   1.00,/\nRawScan\n${counts.join(",  ")}/\n`))[0]);
-    const roots = counts.map((c) => Math.ceil(Math.sqrt(100 * c)));
-    const rd = join(
-      bytes(250, (v, text) => (text(0, "V3RD"), v.setFloat64(214, 0.5, true), v.setFloat64(222, 20, true), v.setFloat64(230, 50, true))),
-      new Uint8Array(Uint16Array.from(roots).buffer),
-    );
+    isPattern((await read("a.udf", udf))[0]);
     const [t] = await read("a.rd", rd);
     close(t.x, angles);
     // roots are kept as whole numbers, which rounds the counts
@@ -130,11 +131,42 @@ describe("files of PANalytical, Philips and Rigaku diffractometers", () => {
 
   const ras = `*RAS_DATA_START\n*RAS_HEADER_START\n*HW_XG_TARGET_NAME "Cu"\n*HW_XG_WAVE_LENGTH_ALPHA1 "1.540593"\n*HW_XG_WAVE_LENGTH_ALPHA2 "1.544414"\n*MEAS_SCAN_AXIS_X "TwoThetaTheta"\n*MEAS_SCAN_UNIT_Y "counts"\n*RAS_HEADER_END\n*RAS_INT_START\n${angles.map((x, i) => `${x.toFixed(4)} ${(counts[i] / (counts[i] > 500 ? 10 : 1)).toFixed(4)} ${counts[i] > 500 ? "10.0000" : "1.0000"}`).join("\n")}\n*RAS_INT_END\n*RAS_DATA_END\n`;
 
+  const asc = `*TYPE \t\t=  Raw\n*WAVE_LENGTH1\t=  1.54059\n*TARGET_NAME =  Cu\n*BEGIN\n*START\t\t=  20.000\n*STOP\t\t=  50.000\n*STEP\t\t=  0.500\n*COUNT\t\t=  ${counts.length}\n${counts.join(", ")}\n*END\n*EOF\n`;
+
   it("reads .ras, .rasx and .asc", async () => {
     isPattern((await read("a.ras", ras))[0]);
     expect((await read("a.ras", ras.replace("TwoThetaTheta", "Omega")))[0]).toMatchObject({ kind: "other", xTitle: "Omega (\u00b0)" });
     isPattern((await read("a.rasx", zipped({ "root.xml": "<x/>", "Data0/MesurementConditions0.xml": "<x><TargetName>Cu</TargetName><WavelengthKalpha1>1.540593</WavelengthKalpha1><WavelengthKalpha2>1.544414</WavelengthKalpha2></x>", "Data0/Profile0.txt": angles.map((x, i) => `${x}\t${counts[i]}\t1`).join("\n") })))[0]);
-    isPattern((await read("a.asc", `*TYPE \t\t=  Raw\n*WAVE_LENGTH1\t=  1.54059\n*TARGET_NAME =  Cu\n*BEGIN\n*START\t\t=  20.000\n*STOP\t\t=  50.000\n*STEP\t\t=  0.500\n*COUNT\t\t=  ${counts.length}\n${counts.join(", ")}\n*END\n*EOF\n`))[0]);
+    isPattern((await read("a.asc", asc))[0]);
+  });
+
+  it("leaves the readings of a copy that broke off at their angles, and says so", async () => {
+    const more = `<positions axis="2Theta"><listPositions>${angles.join(" ")}</listPositions></positions>`;
+    const listed = xrdml(`<counts unit="counts">${counts.join(" ")}</counts>`, more).replace(/<positions axis="2Theta" unit.*?<\/positions>/, "");
+    const thinned = xrdml(`<counts unit="counts">${counts.map((c) => c / 10).join(" ")}</counts>`, `<beamAttenuationFactors>${counts.map(() => 10).join(" ")}</beamAttenuationFactors>`);
+    for (const [name, file] of [["a.udf", udf], ["a.rd", rd], ["a.ras", ras.replace("*MEAS", '*MEAS_SCAN_START "20.0000"\n*MEAS_SCAN_STOP "50.0000"\n*MEAS')], ["a.asc", asc], ["a.xrdml", listed], ["b.xrdml", thinned]] as const) {
+      const [whole] = await read(name, file);
+      expect(whole.warnings).toEqual([]);
+      const end = typeof file === "string" && name.endsWith(".xrdml") ? file.indexOf("</counts>") : file.length;
+      const [part] = await read(name, file.slice(0, end - (name === "a.ras" ? 130 : 45)));
+      const n = part.x.length;
+      expect(n).toBeGreaterThan(20);
+      expect(n).toBeLessThan(59);
+      close(part.x, angles.slice(0, n));
+      close(part.y, [...whole.y].slice(0, n), 1e-9);
+      expect(part.warnings).toEqual([`The file says that this scan goes to 50\u00b0, and its readings end at ${angles[n - 1]}\u00b0. The file may have been cut off, or the scan was stopped.`]);
+    }
+    expect((await read("a.ras", ras.slice(0, -130)))[0].warnings).toEqual(["This file ends too early, so the last readings of this scan are missing."]);
+    // between the first angle and the last, nobody can tell where the readings that are left belong
+    const file = xrdml(`<intensities unit="counts">${counts.join(" ")}</intensities>`);
+    const cut = file.slice(0, file.indexOf("</intensities>") - 45);
+    await expect(read("a.xrdml", cut)).rejects.toThrow("ends too early, so the angles of its readings aren\u2019t known. Look for another copy");
+    const [scan] = /<scan .*<\/scan>/.exec(file)!;
+    const two = await read("a.xrdml", cut.replace("<scan ", `${scan}<scan `));
+    expect(two).toHaveLength(1);
+    close(two[0].x, angles);
+    expect(two[0].warnings).toEqual(["The file ends too early in its last scan, so the angles of the readings there aren\u2019t known. That scan was left out."]);
+    expect((await read("a.xrdml", file.slice(0, -40)))[0].warnings).toEqual(["This file ends too early, so it may have had more scans."]);
   });
 });
 

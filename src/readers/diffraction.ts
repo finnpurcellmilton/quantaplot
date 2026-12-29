@@ -19,6 +19,10 @@ interface Scan {
   perSecond?: boolean;
   /** What was turned, where that wasn't the usual 2θ. */
   axis?: string;
+  /** From where to where the scan goes, as the file says. */
+  range?: (number | undefined)[];
+  /** The mark after the last reading is missing. */
+  cut?: boolean;
 }
 
 interface Head {
@@ -29,6 +33,12 @@ interface Head {
 
 /** Digits that rounding or 32-bit numbers left behind: 0.0200000 and 0.019999. */
 const clean = (v: number) => Number(v.toPrecision(5));
+
+/** What to say of a scan whose readings end before the angle that the file gives for its end. */
+function endsEarly({ range: [from, to] = [], cut }: Scan, first: number, last: number, step: number): string[] {
+  if (from === undefined || to === undefined || Math.abs(from - first) > 1.5 * step || last > to - 1.5 * step) return cut ? ["This file ends too early, so the last readings of this scan are missing."] : [];
+  return [`The file says that this scan goes to ${clean(to)}\u00b0, and its readings end at ${clean(last)}\u00b0. The file may have been cut off, or the scan was stopped.`];
+}
 
 function traces(scans: Scan[], head: Head, source: string): Spectrum[] {
   const base = baseName(source);
@@ -42,7 +52,7 @@ function traces(scans: Scan[], head: Head, source: string): Spectrum[] {
     if (!s.axis && !(points.x[0] > -20 && points.x[n - 1] <= 180)) throw new ReadError("The angles in this file make no sense, so it may be damaged, or of a kind that this reader doesn\u2019t know. Save it as .xy or .csv in the program of the diffractometer, and open that.");
     const recorded: Recorded = { instrument: head.instrument, interval: step > 0 ? `${clean(step)}\u00b0` : undefined, averaging: s.time && s.time > 0 ? `${clean(s.time)} s` : undefined };
     const name = good.length > 1 ? `${base} ${s.name && !good.some((o) => o !== s && o.name === s.name) ? s.name : i + 1}` : base;
-    const common = { ...points, name, source, yUnit: s.perSecond ? "counts/s" : "counts", recorded, warnings: [] };
+    const common = { ...points, name, source, yUnit: s.perSecond ? "counts/s" : "counts", recorded, warnings: endsEarly(s, points.x[0], points.x[n - 1], step) };
     // a rocking curve isn't a pattern
     if (s.axis) return { ...common, kind: "other", xUnit: "other", xTitle: `${s.axis} (\u00b0)`, yTitle: s.perSecond ? "Counts per second" : "Counts" };
     return { ...common, kind: "xrd", xUnit: "2theta", radiation: head.radiation };
@@ -222,25 +232,40 @@ export function readXrdml(text: string, source: string): Spectrum[] {
   // a monochromator can leave one of the two lines
   const only = /1$/.test(used?.attr.intended ?? "");
   const radiation = radiationFrom(positive(one(used, "kAlpha1")), one(doc, "anodeMaterial"), only || one(used, "ratioKAlpha2KAlpha1") === "0" ? 0 : positive(one(used, "kAlpha2")));
-  const scans = every(doc, "scan").flatMap((scan): Scan[] => {
+  // the last scan of a copy that broke off has lost some of its readings
+  const open = ["counts", "intensities"].some((tag) => text.lastIndexOf(`<${tag}`) > text.lastIndexOf(`</${tag}>`));
+  let lost = "";
+  const scans = every(doc, "scan").flatMap((scan, k, all): Scan[] => {
+    const cut = open && k === all.length - 1;
     const seconds = numbersIn(one(scan, "commonCountingTime") ?? "")[0];
     const block = every(scan, "intensities")[0] ?? every(scan, "counts")[0];
     if (!block) return [];
     const factors = numbersIn(one(scan, "beamAttenuationFactors") ?? "");
-    const raw = numbersIn(block.text);
-    // counts are as they were recorded, and intensities have been corrected for the attenuator already
-    const y = block.tag === "counts" && factors.length === raw.length ? raw.map((v, i) => v * factors[i]) : raw;
+    // the last number of all may have lost its end
+    const raw = cut ? numbersIn(block.text).slice(0, -1) : numbersIn(block.text);
     const drives = every(scan, "positions");
     const moved = drives.find((d) => /^2Theta$/i.test(d.attr.axis ?? "") && (one(d, "startPosition") || one(d, "listPositions"))) ?? drives.find((d) => one(d, "startPosition"));
     if (!moved) return [];
     const listed = numbersIn(one(moved, "listPositions") ?? "");
     const [from, to] = [Number(one(moved, "startPosition")), Number(one(moved, "endPosition"))];
-    const x = listed.length === y.length ? listed : y.map((_, i) => from + ((to - from) * i) / Math.max(1, y.length - 1));
+    const of = cut ? Math.max(listed.length, factors.length) : raw.length;
+    if (of < raw.length) {
+      // from the first angle and the last alone, nobody can tell where the readings that are left belong
+      lost = `The file ends too early${all.length > 1 ? " in its last scan" : ""}, so the angles of ${all.length > 1 ? "the" : "its"} readings${all.length > 1 ? " there" : ""} aren\u2019t known.`;
+      return [];
+    }
+    // counts are as they were recorded, and intensities have been corrected for the attenuator already
+    const y = block.tag === "counts" && factors.length === of ? raw.map((v, i) => v * factors[i]) : raw;
+    const x = listed.length === of ? listed.slice(0, y.length) : y.map((_, i) => from + ((to - from) * i) / Math.max(1, of - 1));
     const axis = moved.attr.axis ?? "";
-    return [{ x, y, time: seconds, axis: /^2Theta$/i.test(axis) ? undefined : axis || "Angle", perSecond: /cps/i.test(block.attr.unit ?? "") }];
+    return [{ x, y, range: cut ? [x[0], listed.length === of ? listed[of - 1] : to] : [], time: seconds, axis: /^2Theta$/i.test(axis) ? undefined : axis || "Angle", perSecond: /cps/i.test(block.attr.unit ?? "") }];
   });
   const system = every(doc, "diffractometer")[0]?.attr.name;
-  return traces(scans, { radiation, instrument: system ? `PANalytical ${system}`.replace(/^PANalytical (?=PANalytical)/, "") : "PANalytical [model]" }, source);
+  if (lost && !scans.length) throw new ReadError(lost);
+  const found = traces(scans, { radiation, instrument: system ? `PANalytical ${system}`.replace(/^PANalytical (?=PANalytical)/, "") : "PANalytical [model]" }, source);
+  const whole = text.includes(`</${/<(xrdMeasurements?)[\s>]/.exec(text)?.[1]}>`);
+  if (lost || (!whole && !open)) found[found.length - 1].warnings.push(lost ? `${lost} That scan was left out.` : "This file ends too early, so it may have had more scans.");
+  return found;
 }
 
 export const isUdf = (top: string): boolean => /^SampleIdent\s*,/.test(top);
@@ -248,7 +273,10 @@ export const isUdf = (top: string): boolean => /^SampleIdent\s*,/.test(top);
 export function readUdf(text: string, source: string): Spectrum[] {
   const [top, rest = ""] = text.split(/^RawScan\s*$/m);
   const get = (key: string) => new RegExp(`^${key}\\s*,(.*),\\s*/`, "m").exec(top)?.[1].trim();
-  const scan: Scan = { start: numbersIn(get("DataAngleRange") ?? "")[0], step: numbersIn(get("ScanStepSize") ?? "")[0], time: numbersIn(get("ScanStepTime") ?? "")[0], y: numbersIn(rest.split("/")[0]) };
+  const range = numbersIn(get("DataAngleRange") ?? "");
+  // where the stroke after the last number is missing, that number may have lost its end
+  const [body, end] = rest.split("/");
+  const scan: Scan = { range, start: range[0], step: numbersIn(get("ScanStepSize") ?? "")[0], time: numbersIn(get("ScanStepTime") ?? "")[0], cut: end === undefined, y: numbersIn(body).slice(0, end === undefined ? -1 : undefined) };
   const [first, second] = numbersIn(get("LabdaAlpha1") ?? "").concat(numbersIn(get("LabdaAlpha2") ?? ""));
   return traces([scan], { radiation: radiationFrom(first, get("Anode"), second), instrument: "Philips [model]" }, source);
 }
@@ -263,7 +291,7 @@ export function readPhilipsRaw(bytes: Uint8Array, source: string): Spectrum[] {
   const [step, start, end] = [214, 222, 230].map((at) => v.getFloat64(at, true));
   const n = Math.min(Math.round((end - start) / step) + 1, (bytes.length - from) >> 1);
   const y = Array.from({ length: Math.max(0, n) }, (_, i) => Math.floor(0.01 * v.getUint16(from + 2 * i, true) ** 2));
-  return traces([{ start, step: clean(step), y }], { radiation: radiationFrom(undefined, ["Cu", "Mo", "Fe", "Cr"][bytes[85]]), instrument: "Philips [model]" }, source);
+  return traces([{ start, step: clean(step), range: [start, end], y }], { radiation: radiationFrom(undefined, ["Cu", "Mo", "Fe", "Cr"][bytes[85]]), instrument: "Philips [model]" }, source);
 }
 
 /* ---------- Rigaku ---------- */
@@ -284,11 +312,15 @@ export function readRas(text: string, source: string): Spectrum[] {
     const second = positive(head.get("HW_XG_WAVE_LENGTH_ALPHA2"));
     radiation ??= radiationFrom(positive(head.get("HW_XG_WAVE_LENGTH_ALPHA1")), head.get("HW_XG_TARGET_NAME"), second);
     instrument ||= head.get("MEAS_COND_XG_NAME") ?? head.get("HW_GONIOMETER_NAME") ?? "";
-    const rows = rest.split(/^\*RAS_INT_END/m)[0].split(/\r\n|\n|\r/).map(numbersIn).filter((r) => r.length >= 2);
+    const [body, end] = rest.split(/^\*RAS_INT_END/m);
+    const rows = body.split(/\r\n|\n|\r/).map(numbersIn).filter((r) => r.length >= 2);
+    // the last line of a copy that broke off isn't whole
+    if (end === undefined) rows.pop();
     const axis = head.get("MEAS_SCAN_AXIS_X_INTERNAL") ?? head.get("MEAS_SCAN_AXIS_X") ?? "";
     const speed = head.get("MEAS_SCAN_SPEED_UNIT") ?? "";
     // the third column is how much an attenuator took off
-    scans.push({ x: rows.map((r) => r[0]), y: rows.map((r) => r[1] * (r[2] ?? 1)), time: /sec|step/i.test(speed) && !/min/i.test(speed) ? positive(head.get("MEAS_SCAN_SPEED")) : undefined, perSecond: /cps/i.test(head.get("MEAS_SCAN_UNIT_Y") ?? ""), axis: alone(axis) });
+    const range = [positive(head.get("MEAS_SCAN_START")), positive(head.get("MEAS_SCAN_STOP"))];
+    scans.push({ x: rows.map((r) => r[0]), y: rows.map((r) => r[1] * (r[2] ?? 1)), range, cut: end === undefined, time: /sec|step/i.test(speed) && !/min/i.test(speed) ? positive(head.get("MEAS_SCAN_SPEED")) : undefined, perSecond: /cps/i.test(head.get("MEAS_SCAN_UNIT_Y") ?? ""), axis: alone(axis) });
   }
   return traces(scans, { radiation: radiation ?? radiationFrom(), instrument: "Rigaku [model]" }, source);
 }
@@ -316,7 +348,7 @@ export function readRigakuText(text: string, source: string): Spectrum[] {
   const scans: Scan[] = [];
   let y: number[] = [];
   const close = () => {
-    if (y.length) scans.push({ start: Number(head.get("START")), step: Number(head.get("STEP")), y, axis: alone(head.get("SCAN_AXIS") ?? ""), perSecond: /cps/i.test(head.get("YUNIT") ?? "") });
+    if (y.length) scans.push({ start: Number(head.get("START")), step: Number(head.get("STEP")), range: numbersIn(`${head.get("START")} ${head.get("STOP") ?? ""}`), y, axis: alone(head.get("SCAN_AXIS") ?? ""), perSecond: /cps/i.test(head.get("YUNIT") ?? "") });
     y = [];
   };
   for (const line of text.split(/\r\n|\n|\r/)) {
@@ -328,6 +360,8 @@ export function readRigakuText(text: string, source: string): Spectrum[] {
       if (setting[2] !== undefined) head.set(setting[1], setting[2].trim());
     }
   }
+  // what no *END follows may have lost the end of its last number
+  if (y.length < Number(head.get("COUNT"))) y.pop();
   close();
   return traces(scans, { radiation: radiationFrom(positive(head.get("WAVE_LENGTH1")), head.get("TARGET_NAME"), positive(head.get("WAVE_LENGTH2"))), instrument: "Rigaku [model]" }, source);
 }

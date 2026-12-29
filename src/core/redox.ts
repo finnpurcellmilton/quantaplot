@@ -22,6 +22,8 @@ export interface Redox {
   over: boolean;
   peaks: RedoxPeak[];
   rows: RedoxRow[];
+  /** So many more peaks were found and left out. */
+  others: number;
 }
 
 /** The peaks of a curve in pairs. Only ways that are to be seen give any, but all of them count for the baselines. */
@@ -35,7 +37,8 @@ export function redoxOf(ways: Way[], o: Search = {}, seen: (way: number) => bool
     ...couples.filter((c) => seen(c.ox.way) || seen(c.red.way)).map((c): RedoxRow => ({ cycle: c.ox.cycle, ox: c.ox, red: c.red, couple: c })),
     ...all.filter((p) => !paired.has(p) && seen(p.way)).map((p): RedoxRow => ({ cycle: p.cycle, ...(p.ox ? { ox: p } : { red: p }) })),
   ];
-  return { sign, over: said < 0, peaks: all.filter((p) => seen(p.way)), rows: rows.sort((a, b) => a.cycle - b.cycle || potentialOf(a) - potentialOf(b)) };
+  const peaks = all.filter((p) => seen(p.way));
+  return { sign, over: said < 0, peaks, rows: rows.sort((a, b) => a.cycle - b.cycle || potentialOf(a) - potentialOf(b)), others: peaks.reduce((n, p) => n + (p.others ?? 0), 0) };
 }
 /** One sweep alone: a current that grows while the potential rises is taken for an oxidation, and the same the other way round. */
 function lone(w: Way): 1 | -1 {

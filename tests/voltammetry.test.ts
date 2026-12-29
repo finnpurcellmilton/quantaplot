@@ -121,6 +121,19 @@ describe("the peaks of a voltammogram", () => {
     expect([couple!.first, red!.under, Math.abs(ox!.e - ox!.half!) > 0.052, Math.abs(ox!.e - ox!.half!) < 0.062]).toEqual(["ox", "decay", true, true]);
   });
 
+  test("more peaks than are measured in one sweep are counted", () => {
+    const of = (n: number) => {
+      const each = Array.from({ length: n }, (_, k) => voltammogram({ ...CELL, half: 0.3 + 0.4 * k, turns: [0, 0.2 + 0.4 * n, 0], step: 0.004 }));
+      return redoxOf(cyclesIn(each[0].e, each[0].i.map((_, k) => each.reduce((s, q) => s + q.i[k], 0)))!.sweeps);
+    };
+    const [eight, ten] = [of(8), of(10)];
+    expect([eight.rows.filter((r) => r.couple).length, eight.others]).toEqual([8, 0]);
+    expect([ten.peaks.filter((q) => q.ox).length, ten.peaks.filter((q) => !q.ox).length, ten.others]).toEqual([8, 8, 4]);
+    // a hum of 3% of the peak on the current of a single couple
+    const hum = redoxOf(waysOf({}, (_, e) => 0.03 * should() * Math.sin((2 * Math.PI * e) / 0.03)));
+    expect([hum.rows.length, hum.rows[0].couple !== undefined, hum.others > 16]).toEqual([1, true, true]);
+  });
+
   test("the convention doesn't matter, and is told from the curve", () => {
     const [a, b] = [redoxOf(waysOf()).rows[0], redoxOf(turned(waysOf()))];
     expect([b.sign, b.over]).toEqual([-1, true]);

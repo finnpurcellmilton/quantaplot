@@ -60,6 +60,8 @@ export interface RedoxPeak {
   stands?: Stands;
   /** The user chose where the baseline is taken. */
   typed?: true;
+  /** So many more peaks of its sweep were left out. Only the first one of a sweep says it. */
+  others?: number;
 }
 
 export interface Couple {
@@ -77,7 +79,8 @@ const EACH = 0.01;
 /** A peak rises above both sides by this share of all that the curve spans, and by this many times the noise. */
 const LEAST = 0.015;
 const NOISES = 8;
-const MOST = 8;
+/** More peaks than this in one sweep are mostly noise, so only those that stand out most are measured. */
+export const MOST = 8;
 /** A current of this share of a peak is little beside it. */
 const LITTLE = 0.03;
 /** Less room than this before a peak, in V, shows no level current. */
@@ -248,9 +251,9 @@ export function redoxPeaks(ways: Way[], sign: 1 | -1, o: Search = {}): RedoxPeak
     const reach = reachIn(run);
     const soft = eased(run, reach);
     const least = Math.max(LEAST * span, NOISES * noise(run.z) * 0.4);
-    // more peaks than this are spikes, and only the highest of them count
-    let tops = summits(soft.z, least);
-    for (let more = least; tops.length > MOST; ) tops = summits(soft.z, (more *= 1.5));
+    const found = summits(soft.z, least);
+    const tops = found.length > MOST ? foremost(soft.z, found) : found;
+    let others = found.length - tops.length;
     // an oxidation and its reduction cancel after a while, so older ones are left out in pairs
     const oldest = fading.length ? started + 2 * ((sweep - started) >> 1) - 2 : 0;
     fading = fading.filter((p) => p.sweep >= oldest);
@@ -290,8 +293,10 @@ export function redoxPeaks(ways: Way[], sign: 1 | -1, o: Search = {}): RedoxPeak
         ...(base.short && { short: true }),
         ...(base.stands && { stands: base.stands }),
         ...(typed && { typed: true }),
+        ...(others && { others }),
         ...edge(run, soft, base.at, base.range[1], i, u, top, real),
       };
+      others = 0;
       prev = { u, w: width((k) => base.at(run.u[k])), rest: base.rest };
       if (!out.length) started = sweep;
       if (o.under !== "line") fading = [...(base.fading ?? fading), { at: run.before + u, w: prev.w, h: run.way * height, sweep, rest: base.rest(u) }];
@@ -306,9 +311,36 @@ const highest = (v: ArrayLike<number>) => Array.from(v).reduce((a, b) => Math.ma
 const lowest = (v: ArrayLike<number>) => Array.from(v).reduce((a, b) => Math.min(a, b), Infinity);
 const inWay = (w: Way, e: number) => e >= w.x[0] && e <= w.x[w.x.length - 1];
 
+interface Summit {
+  i: number;
+  left: number;
+}
+/**
+ * Those that stand out most, of more than can be measured. The one that stands out least goes first, and the valleys
+ * beside it become one. Once the next stands out far more than the last that went, those that went were noise.
+ */
+function foremost(z: Float64Array, tops: Summit[]): Summit[] {
+  let end = tops[tops.length - 1].i;
+  for (let k = end; k < z.length; k++) if (z[k] < z[end]) end = k;
+  const [on, lows] = [tops.map((t) => t.i), [...tops.map((t) => t.left), end]];
+  let [most, last]: [Summit[], number] = [tops, Infinity];
+  while (on.length) {
+    const out = on.map((i, k) => z[i] - Math.max(z[lows[k]], z[lows[k + 1]]));
+    const least = Math.min(...out);
+    const now = on.map((i, k) => ({ i, left: lows[k] }));
+    if (on.length === MOST) most = now;
+    if (on.length <= MOST && least > 1.5 * last) return now;
+    const k = out.indexOf(least);
+    on.splice(k, 1);
+    lows.splice(k, 2, z[lows[k]] < z[lows[k + 1]] ? lows[k] : lows[k + 1]);
+    last = least;
+  }
+  return most;
+}
+
 /** Where a curve is highest between places at which it is lower by `least`, and the lowest place before each of these. */
-function summits(z: Float64Array, least: number): { i: number; left: number }[] {
-  const out: { i: number; left: number }[] = [];
+function summits(z: Float64Array, least: number): Summit[] {
+  const out: Summit[] = [];
   let [low, top, up] = [0, 0, true];
   for (let i = 1; i < z.length; i++) {
     if (up) {

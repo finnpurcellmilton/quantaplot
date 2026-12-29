@@ -6,6 +6,8 @@ import type { Work } from "../core/work";
  */
 
 const STEPS = 60;
+/** So many bytes may be held by older steps alone, such as micrographs that were removed. */
+const HELD = 300e6;
 /** Typing that goes on within this time, in ms, stays one step, or a paragraph would push out all that was done before it. */
 const PAUSE = 3000;
 
@@ -17,6 +19,8 @@ interface Step {
   /** `seen` as text: the figure, and the caption and methods. */
   figure: string;
   text: string;
+  /** The numbers in it. */
+  held: Set<ArrayBufferLike>;
   /** When the caption or the methods were typed, if nothing else changed. */
   typed: number;
 }
@@ -34,22 +38,39 @@ export interface History {
   redo(): Promise<void>;
 }
 
-export function createHistory(host: { take(): Work; put(w: Work): Promise<void>; told(can: { undo: boolean; redo: boolean }): void; /** Something is being dragged. */ busy(): boolean }): History {
+export function createHistory(host: { take(): Work; put(w: Work): Promise<void>; told(can: { undo: boolean; redo: boolean }): void; /** Something is being dragged. */ busy(): boolean }, most = HELD): History {
   const names = new WeakMap<object, number>();
   let last = 0;
   const nameOf = (o: object): number => {
     if (!names.has(o)) names.set(o, ++last);
     return names.get(o)!;
   };
-  /** A part of the work as text, with each array of numbers by a name, to see whether anything changed. */
-  const sign = (v: unknown): string => JSON.stringify(v, (_, o) => (ArrayBuffer.isView(o) ? `#${nameOf(o)}` : o)) ?? "";
-  const signs = (w: Work) => ({ figure: sign({ ...w, text: undefined }), text: sign(w.text) });
+  /** The parts of the work as text, with each array of numbers by a name, to see whether anything changed. */
+  function signs(w: Work): Pick<Step, "figure" | "text" | "held"> {
+    const held = new Set<ArrayBufferLike>();
+    const sign = (v: unknown): string => JSON.stringify(v, (_, o) => (ArrayBuffer.isView(o) ? (held.add(o.buffer), `#${nameOf(o)}`) : o)) ?? "";
+    return { figure: sign({ ...w, text: undefined }), text: sign(w.text), held };
+  }
   let steps: Step[] = [];
   let at = -1;
   let timer = 0;
   let resting = false;
 
   const tell = () => host.told({ undo: at > 0, redo: at < steps.length - 1 });
+  /** Drop the oldest steps while they hold too much that is nowhere else. The last change can be taken back whatever it weighs. */
+  function lighten(): void {
+    const held = new Set(steps[at].held);
+    let weight = 0;
+    for (let i = at - 1; i >= 0; i--) {
+      const own = [...steps[i].held].filter((b) => !held.has(b));
+      for (const b of own) held.add(b);
+      weight += own.reduce((sum, b) => sum + b.byteLength, 0);
+      if (!own.length || weight <= most || i === at - 1) continue;
+      steps = steps.slice(i + 1);
+      at = steps.length - 1;
+      return;
+    }
+  }
   function look(): void {
     clearTimeout(timer);
     timer = 0;
@@ -63,6 +84,7 @@ export function createHistory(host: { take(): Work; put(w: Work): Promise<void>;
     if (typed && typed - was.typed < PAUSE) at--;
     steps = [...steps.slice(0, at + 1), { made: work, seen: work, ...now, typed }].slice(-STEPS);
     at = steps.length - 1;
+    lighten();
     tell();
   }
   /** What is on the page now is still the step at hand. */

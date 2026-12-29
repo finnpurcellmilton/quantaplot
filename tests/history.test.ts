@@ -49,6 +49,45 @@ describe("undo", () => {
     expect(page).toMatchObject({ grid: false, methods: "The slits were 5 nm wide." });
   });
 
+  it("lets go of pictures that only old steps hold once they weigh too much, but not of the last one", async () => {
+    let picture: Uint8Array | undefined;
+    const view = (most: number) => {
+      picture = undefined;
+      const steps = createHistory({
+        take: () => ({ pictures: picture ? [{ data: picture }] : [] }) as unknown as Work,
+        put: async (w) => void (picture = w.pictures[0]?.data as Uint8Array | undefined),
+        told: (c) => (can = c),
+        busy: () => false,
+      }, most);
+      const set = (p?: Uint8Array) => {
+        picture = p;
+        steps.note();
+        vi.advanceTimersByTime(1000);
+      };
+      steps.begin();
+      return { steps, set };
+    };
+    const back = async (steps: ReturnType<typeof createHistory>) => {
+      const seen: (number | undefined)[] = [];
+      while (can.undo) {
+        await steps.undo();
+        seen.push(picture?.[0]);
+      }
+      return seen;
+    };
+    const all = view(2500);
+    for (let i = 1; i <= 5; i++) {
+      all.set(new Uint8Array(1000).fill(i));
+      all.set();
+    }
+    expect(await back(all.steps)).toEqual([5, undefined, 4, undefined]);
+    // one that is too heavy by itself can still be brought back, with what was done before it
+    const one = view(500);
+    one.set(new Uint8Array(1000).fill(1));
+    one.set();
+    expect(await back(one.steps)).toEqual([1, undefined]);
+  });
+
   it("keeps what was typed apart from a change that follows at once", async () => {
     change({ methods: "Typed" }, 50);
     // the keyboard leaves the text

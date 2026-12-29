@@ -1,6 +1,7 @@
 import type { FigureLabel, Span } from "../core/figure";
 import { impurities, withoutList, type NmrPeak } from "../core/nmrpeaks";
 import { amountReport, assigned, countable, doubtsAbout, hasNmr, linesOf, offsetOf, paperText, placeIn, placeText, ppm, rowsOf, signalReport, STANDARDS, suggested, symbolOf, tally, withPart, type AmountInput, type Counted, type Listed, type NmrTrace, type SignalRow } from "../core/nmrsignals";
+import type { NamedSignal } from "../core/crosspeaks";
 import type { Points } from "../core/process";
 import type { Trace } from "../core/trace";
 import { copyLine } from "./report";
@@ -16,6 +17,8 @@ export interface NmrTools {
   spans(plotted: { trace: Trace; points: Points }[]): Span[];
   /** What is on the figure besides the spectra, for the caption. */
   marked(): { areas: boolean; shifts: boolean };
+  /** The signals of a spectrum with what they were assigned to, if that was typed for any of them. */
+  names(t: Trace): NamedSignal[];
 }
 
 const minus = (s: string) => s.replace(/-(?=\d)/g, "\u2212");
@@ -414,6 +417,7 @@ export function nmrTools(p: Parts): NmrTools {
     amount: { ...shared, state: own, load: whole, reset: () => {}, swap: () => undefined, form: amountForm, result: amountResult },
     labels,
     spans,
+    names: (t) => (hasNmr(t) && set.lists.some((l) => l.id === t.id && l.items.some((s) => s.note?.trim())) ? rows(t).map((r) => ({ from: r.from, to: r.to, text: r.item.skip ? "" : r.item.note?.trim() ?? "" })) : []),
     marked: () => {
       const shownNow = spectra().filter((t) => t.visible);
       return { areas: shownNow.some(withAreas), shifts: shownNow.some(withShifts) || set.named.some((k) => shownNow.some((t) => t.id === k.id)) };

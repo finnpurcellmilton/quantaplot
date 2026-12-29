@@ -25,7 +25,7 @@ COSY, TOCSY, NOESY, ROESY, HSQC, HMQC, HMBC, H2BC and HSQC-TOCSY experiments ope
 - **From signals to a map.** The phases are found for you along both axes, and sliders change them. You can also use the spectrum that the spectrometer's software made. One slider sets the lowest contour.
 - **Spectra along the edges.** The proton and carbon spectra that belong to the map are found among those you opened. If the map is a little off beside them, you are told, and one button lines it up.
 - **Two maps over each other,** such as HSQC and HMBC, each in its own colour. In an edited HSQC, CH₂ groups have a colour of their own.
-- **Which shifts belong together.** You get a table of all peaks and a line for your paper, such as δH/δC 4.31/60.3 (CH₂). Click a peak on the map to write its shifts or a name beside it.
+- **Which shifts belong together.** You get a table of all peaks and a line for your paper, such as δH/δC 4.31/60.3 (CH₂). Click a peak on the map to write its shifts or a name beside it. Names that you typed for the signals of the spectra along the edges are filled in, as in H-3/C-3.
 
 ## Diffusion (DOSY)
 

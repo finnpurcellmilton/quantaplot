@@ -116,6 +116,7 @@ export const measure = createMeasure($("measure"), {
   },
   range: () => now.range,
   least: (t) => planes.least(t),
+  along: (t) => planes.along(t),
   view: () => now.geometry && { x: Math.abs(now.geometry.xRange[1] - now.geometry.xRange[0]), y: Math.abs(now.geometry.yRange[1] - now.geometry.yRange[0]) },
   tool: () => measure.tool(),
   compound: () => structures.compound(),

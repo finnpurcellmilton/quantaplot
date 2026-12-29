@@ -819,7 +819,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   const impeded = impedanceTools(parts);
   const powder = diffractionTools(parts);
   const shifts = nmrTools(parts);
-  const cross = crossTool(parts);
+  const cross = crossTool(parts, shifts.names);
   const diffusion = diffusionTool(parts);
   const own: Record<Own, ToolPanel> = { sphere: sphereTool(parts, way), cross, diffusion, runs, redox: redox.peaks, rates: redox.rates, device: deviceTool(parts), heat, weight, sizes: scatter.sizes, cumulants: scatter.cumulants, zeta: scatter.zeta, ...gases, ...impeded, bands: bandTool(parts), formula: formulaTool(parts), dots: dotsTool(parts), g: gTool(parts), life: lifetimeTool(parts), elements, states: statesTool(parts), atoms: atomsTool(parts), xpeaks: powder.peaks, crystals: powder.crystals, pattern: powder.pattern, signals: shifts.signals, lines: shifts.lines, amount: shifts.amount, series: seriesTool(parts, runs), transfer: transferTool(parts), map };
   const isOwn = (t: Tool | null): t is Own => t !== null && t in own;

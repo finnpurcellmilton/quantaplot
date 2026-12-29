@@ -4924,6 +4924,22 @@ async function nmr2d() {
   await kind("1H,1H 2D");
   await tool("Cross peaks", "#cross-text");
   check("a COSY spectrum has its diagonal and its pairs", (await words()).endsWith("7.86\u20136.63, 4.31\u20131.36.") && (await lines()).length > 0, await words());
+
+  // names typed at the signals of the spectrum along the axes
+  await kind("1H NMR");
+  await press("Signals");
+  await settled();
+  for (const [at, name] of [["4.310", "H-5"], ["1.360", "CH3"]]) {
+    await page.getByLabel(`What the signal at ${at} ppm comes from`).fill(name);
+    await page.keyboard.press("Tab");
+    await settled();
+  }
+  await kind("1H,1H 2D");
+  await tool("Cross peaks", "#cross-text");
+  check("pairs take the names of their signals", (await words()).endsWith("7.86\u20136.63, 4.31\u20131.36 (H-5/CH3)."), await words());
+  await kind("1H,13C 2D");
+  await tool("Cross peaks", "#cross-text");
+  check("and one that was typed for a pair stays", (await words()).includes("4.31/60.3 (OCH2), 1.36/14.4 (CH3)"), await words());
 }
 
 /** Diffusion, saved work with maps, and folders of a spectrometer. */

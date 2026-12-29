@@ -108,6 +108,9 @@ export function createPlanes(host: PlanesHost) {
     return best?.t;
   }
 
+  /** The spectra along the axes of a map: those that were chosen, or else those that fit. */
+  const along = (t: Trace): (Trace | undefined)[] => (["x", "y"] as const).map((way, k) => candidates(t.plane?.nuclei[k] ?? "").find((c) => String(c.id) === host.value(k ? "plane-beside" : "plane-over")) ?? fitting(t, way));
+
   /** `cut` if something in it is taller than the space it has. */
   type Along = { edge?: Edge; from?: Trace; cut?: boolean };
   const highestIn = (x: ArrayLike<number>, y: ArrayLike<number>, range: [number, number]): number => {
@@ -251,5 +254,5 @@ export function createPlanes(host: PlanesHost) {
     return [edge(of, "x", now).from, edge(of, "y", now).from];
   }
 
-  return { view, controls, beside, least: (t: Trace) => levelsOf(sheetOf(t)).least };
+  return { view, controls, beside, along, least: (t: Trace) => levelsOf(sheetOf(t)).least };
 }

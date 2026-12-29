@@ -41,6 +41,8 @@ export interface Host {
   quick(): void;
   /** The height of the lowest contour of a two-dimensional spectrum on the figure. */
   least(t: Trace): number;
+  /** The one-dimensional spectra along the axes of a two-dimensional one. */
+  along(t: Trace): (Trace | undefined)[];
   /** How long both axes of the figure are, in their units. */
   view(): { x: number; y: number } | null;
   /** The tool that is open. */

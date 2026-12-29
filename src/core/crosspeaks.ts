@@ -134,6 +134,33 @@ export function pairsOf(t: PlaneTrace, least?: number, most = 400, among: PlaneT
   return out.map((q) => ({ ...q, share: q.share / top }));
 }
 
+/** A signal of a one-dimensional spectrum, with the name that was typed for it, or an empty one. */
+export interface NamedSignal {
+  from: number;
+  to: number;
+  text: string;
+}
+
+/** The name of the one signal at a shift. Between two of them it is anybody's guess, so there is none. */
+function nameAt(v: number, signals: NamedSignal[], near: number): string {
+  const within = (room: number) => signals.filter((s) => v > s.from - room && v < s.to + room);
+  const at = within(0).length ? within(0) : within(near);
+  return at.length === 1 ? at[0].text : "";
+}
+
+/**
+ * What a pair of a list is called by the names of the signals at its two shifts: "H-3/C-3". One name will do for a pair
+ * over one bond. Any other needs both, as one alone would look like the name of the pair.
+ */
+export function nameFrom(r: PairRow, rows: PairRow[], p: PlaneTrace["plane"], signals: [NamedSignal[], NamedSignal[]]): string {
+  if (r.unclear || setApart(r)) return "";
+  const near = p.nuclei.map(nearness);
+  const [a, b] = [r.x, r.y].map((v, k) => nameAt(v, signals[k], near[k]));
+  if (a && b) return a === b && !sameNucleus(p) ? a : `${a}/${b}`;
+  // a hydrogen is on one carbon, so a lower peak at the same shift is something else
+  return isDirect(p) && (b || rows.every((o) => Math.abs(o.x - r.x) >= near[0] || Math.abs(o.share) <= Math.abs(r.share))) ? a || b : "";
+}
+
 /** The rows in the order of a report: by the shift of the other nucleus, or by the higher shift among equal ones. */
 export const inOrder = (rows: PairRow[], same: boolean): PairRow[] => [...rows].sort((a, b) => (same ? b.x - a.x || b.y - a.y : b.y - a.y || b.x - a.x));
 

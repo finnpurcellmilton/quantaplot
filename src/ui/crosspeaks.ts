@@ -1,5 +1,6 @@
-import { inOrder, nearness, pairsOf, pairsReport, pairsText, pairText, setApart, shiftText, type PairRow, type PlaneTrace } from "../core/crosspeaks";
+import { inOrder, nameFrom, nearness, pairsOf, pairsReport, pairsText, pairText, setApart, shiftText, type NamedSignal, type PairRow, type PlaneTrace } from "../core/crosspeaks";
 import { nucleusText } from "../core/nmr";
+import { assigned } from "../core/nmrsignals";
 import { sameNucleus, tellsGroups } from "../core/plane";
 import type { PlaneSpot } from "../core/planedraw";
 import type { Trace } from "../core/trace";
@@ -22,6 +23,7 @@ interface Marked {
   y: number;
   /** Its name is on the figure. */
   on?: boolean;
+  /** An empty one where the name of its signals isn't wanted. */
   text?: string;
   /** Left out of the report. Where this isn't said, only that of the solvent is, and those that can be noise, ripples or halves. */
   skip?: boolean;
@@ -36,8 +38,8 @@ const groupText = (r: PairRow, out = false) => (r.unclear || (r.edge && out) ? "
 /** More rows than this are mostly noise, and nobody reads them. */
 const MOST = 150;
 
-/** The list of peaks of a two-dimensional spectrum. */
-export function crossTool(p: Parts): CrossTool {
+/** The list of peaks of a two-dimensional spectrum. `names` gives the signals of another one with what they were assigned to. */
+export function crossTool(p: Parts, names: (t: Trace) => NamedSignal[]): CrossTool {
   const { host, form, answer, field, check, pick, options, say, show, again } = p;
   const start = () => ({
     trace: undefined as number | undefined,
@@ -45,6 +47,8 @@ export function crossTool(p: Parts): CrossTool {
     /** Of equal nuclei: only pairs that are there on both sides of the diagonal. */
     both: true,
     order: "shift" as "shift" | "height",
+    /** Peaks take the names of their signals, which they didn't up to version 0.34. */
+    given: true,
   });
   let set = start();
   /** The table of ripples stays open while they are gone through. */
@@ -81,7 +85,12 @@ export function crossTool(p: Parts): CrossTool {
     const had = markOf(t, r);
     const { moved } = t.plane.how;
     const now = { ...(had ?? { id: t.id, x: r.x - moved[0], y: r.y - moved[1] }), ...to };
-    set.marked = [...set.marked.filter((m) => m !== had), ...(now.on || now.text || now.skip !== undefined ? [now] : [])];
+    set.marked = [...set.marked.filter((m) => m !== had), ...(now.on || now.text !== undefined || now.skip !== undefined ? [now] : [])];
+  }
+  /** What peaks are called by the names that were typed for the signals along the axes. */
+  function namer(t: Trace & PlaneTrace, rows: PairRow[]): (r: PairRow) => string {
+    const [across, up] = host.along(t).map((s) => (s ? names(s) : []));
+    return (r) => (across.length || up.length ? nameFrom(r, rows, t.plane, [across, up]) : "");
   }
   const skipped = (r: PairRow, m?: Marked) => m?.skip ?? setApart(r);
   /** The peaks that are reported. */
@@ -116,6 +125,7 @@ export function crossTool(p: Parts): CrossTool {
     const found = all(t);
     if (!found.length) return say(same && set.both ? "No pair of peaks was found on both sides of the diagonal above the lowest contour. Lower that in the settings of the figure, or untick the box above." : "No peak was found above the lowest contour. Lower that in the settings of the figure.");
     const edited = tellsGroups(t.plane);
+    const given = namer(t, found);
     const rows = set.order === "height" ? found : inOrder(found, same);
     const box = (which: PairRow[], label: string, key: string, get: (m: Marked | undefined, r: PairRow) => boolean, to: (on: boolean) => Partial<Marked>) => {
       const b = el("input", { type: "checkbox", checked: which.length > 0 && which.every((r) => get(markOf(t, r), r)) });
@@ -131,13 +141,14 @@ export function crossTool(p: Parts): CrossTool {
       const where = pairText(r, nuclei);
       const key = `${r.x.toFixed(3)} ${r.y.toFixed(2)}`;
       const m = markOf(t, r);
-      const name = el("input", { type: "text", value: m?.text ?? "", className: "short", autocomplete: "off" });
+      const name = el("input", { type: "text", value: m?.text ?? given(r), className: "short", autocomplete: "off" });
       name.setAttribute("aria-label", `Name of the peak at ${where}`);
       name.dataset.key = `name ${key}`;
       if (setApart(r)) name.placeholder = r.solvent ? "Solvent" : r.ripple ? "Ripple?" : r.half ? "One bond?" : "Noise?";
       name.onchange = () => {
         // whoever types a name wants to see it on the figure
-        mark(t, r, { text: name.value.trim() || undefined, ...(name.value.trim() && { on: true }) });
+        const typed = name.value.trim();
+        mark(t, r, { text: typed === given(r) ? undefined : typed, ...(typed && { on: true }) });
         keeping(again);
       };
       return pointing(el(
@@ -159,7 +170,7 @@ export function crossTool(p: Parts): CrossTool {
     const main = rows.filter((r) => !ripples.includes(r));
     const lone = same && set.both ? pairsOf(t, host.least(t)).filter((r) => r.both === false).length : 0;
     const everyone = el("label", { className: "check" }, box(reported, "Name every peak on the figure", "every", (q) => q?.on === true, (on) => ({ on: on || undefined })), " On the figure");
-    say(`${main.length} ${same ? (main.length === 1 ? "pair" : "pairs") : main.length === 1 ? "peak" : "peaks"} above the lowest contour${rows.length === MOST ? ", the strongest ones" : ""}.${lone ? ` ${lone} more ${lone === 1 ? "is" : "are"} on one side of the diagonal only.` : ""} ${host.tool() === "cross" ? "Click a peak on the map to name it on the figure." : ""}${solvents ? ` ${solvents > 1 ? "Those of the solvent aren" : "That of the solvent isn"}\u2019t reported unless you tick ${solvents > 1 ? "them" : "it"}.` : ""}${outside.length ? ` ${outside.length} near the ends of the vertical axis can be noise. ${outside.length > 1 ? "They aren" : "It isn"}\u2019t reported unless you tick ${outside.length > 1 ? "them" : "it"}.` : ""}${halves.length ? ` ${halves.length} can be ${halves.length > 1 ? "halves of pairs" : "half of a pair"} over one bond, which the ${halves[0].half} spectrum shows as one peak. ${halves.length > 1 ? "They aren" : "It isn"}\u2019t reported unless you tick ${halves.length > 1 ? "them" : "it"}.` : ""}`);
+    say(`${main.length} ${same ? (main.length === 1 ? "pair" : "pairs") : main.length === 1 ? "peak" : "peaks"} above the lowest contour${rows.length === MOST ? ", the strongest ones" : ""}.${lone ? ` ${lone} more ${lone === 1 ? "is" : "are"} on one side of the diagonal only.` : ""} ${host.tool() === "cross" ? "Click a peak on the map to name it on the figure." : ""}${rows.some((r) => given(r) && markOf(t, r)?.text === undefined) ? " Names that you typed for the signals of the spectra along the axes are filled in." : ""}${solvents ? ` ${solvents > 1 ? "Those of the solvent aren" : "That of the solvent isn"}\u2019t reported unless you tick ${solvents > 1 ? "them" : "it"}.` : ""}${outside.length ? ` ${outside.length} near the ends of the vertical axis can be noise. ${outside.length > 1 ? "They aren" : "It isn"}\u2019t reported unless you tick ${outside.length > 1 ? "them" : "it"}.` : ""}${halves.length ? ` ${halves.length} can be ${halves.length > 1 ? "halves of pairs" : "half of a pair"} over one bond, which the ${halves[0].half} spectrum shows as one peak. ${halves.length > 1 ? "They aren" : "It isn"}\u2019t reported unless you tick ${halves.length > 1 ? "them" : "it"}.` : ""}`);
     const [a, b] = nuclei.map(nucleusText);
     const head = [`${a}, ppm`, same ? `with ${b}, ppm` : `${b}, ppm`, ...(edited ? ["Group"] : []), "Height, %", "Name"];
     answer.append(table([...head, everyone, "Report"], main.map(lineOf), "cross-peaks"));
@@ -168,7 +179,7 @@ export function crossTool(p: Parts): CrossTool {
       fold.ontoggle = () => void (ripplesOpen = fold.open);
       answer.append(fold);
     }
-    const nameOf = (r: PairRow) => markOf(t, r)?.text ?? "";
+    const nameOf = (r: PairRow) => markOf(t, r)?.text ?? assigned(given(r));
     const plain = reported.map((r) => [shiftText(r.x, nuclei[0]), shiftText(r.y, nuclei[1]), ...(edited ? [groupText(r)] : []), percentOf(r.share), nameOf(r)]);
     answer.append(copyable([`${a}, ppm`, `${b}, ppm`, ...(edited ? ["Group"] : []), "Height, %", "Name"], plain, "cross-copy")[1]);
     const line = el("p", { id: "cross-text" }, rich(pairsText(t, reported, nameOf)));
@@ -198,7 +209,10 @@ export function crossTool(p: Parts): CrossTool {
     load(saved) {
       set = taken(start(), saved);
       const isRow = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
-      set.marked = (set.marked as unknown[]).filter(isRow).flatMap((m): Marked[] => ([m.id, m.x, m.y].every(Number.isFinite) ? [{ id: m.id as number, x: m.x as number, y: m.y as number, ...(m.on === true && { on: true }), ...(typeof m.text === "string" && m.text && { text: m.text }), ...(typeof m.skip === "boolean" && { skip: m.skip }) }] : []));
+      // on a figure of older work, a peak without a name keeps its shifts
+      const older = !isRow(saved) || saved.given !== true;
+      set.given = true;
+      set.marked = (set.marked as unknown[]).filter(isRow).flatMap((m): Marked[] => ([m.id, m.x, m.y].every(Number.isFinite) ? [{ id: m.id as number, x: m.x as number, y: m.y as number, ...(m.on === true && { on: true }), ...(typeof m.text === "string" ? { text: m.text } : older && m.on === true && { text: "" }), ...(typeof m.skip === "boolean" && { skip: m.skip }) }] : []));
     },
     swap(next) {
       const was = set;
@@ -210,11 +224,13 @@ export function crossTool(p: Parts): CrossTool {
       return maps().filter((t) => t.visible).flatMap((t) => {
         const mine = set.marked.filter((m) => m.id === t.id && m.on);
         if (!mine.length) return [];
-        const rows = pairsOf(t, host.least(t));
+        const rows = pairsOf(t, host.least(t), undefined, maps());
+        const given = namer(t, rows);
         const { how, nuclei } = t.plane;
         return mine.map((m): PlaneSpot => {
-          const r = peakOf(t, rows, m) ?? { x: m.x + how.moved[0], y: m.y + how.moved[1] };
-          return { x: r.x, y: r.y, text: m.text ?? (sameNucleus(t.plane) ? pairText(r, nuclei) : `${shiftText(r.x, nuclei[0])}, ${shiftText(r.y, nuclei[1])}`) };
+          const found = peakOf(t, rows, m);
+          const r = found ?? { x: m.x + how.moved[0], y: m.y + how.moved[1] };
+          return { x: r.x, y: r.y, text: (m.text ?? (found && assigned(given(found)))) || (sameNucleus(t.plane) ? pairText(r, nuclei) : `${shiftText(r.x, nuclei[0])}, ${shiftText(r.y, nuclei[1])}`) };
         });
       });
     },

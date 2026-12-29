@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { inOrder, pairsOf, pairText, pairsReport, pairsText, setApart, type PlaneTrace } from "../src/core/crosspeaks";
+import { inOrder, nameFrom, pairsOf, pairText, pairsReport, pairsText, setApart, type PlaneTrace } from "../src/core/crosspeaks";
 import { renderFigure } from "../src/core/figure";
 import { textWidth } from "../src/core/ink";
 import { without, type NmrTrace } from "../src/core/nmrsignals";
@@ -420,6 +420,28 @@ describe("cross peaks", () => {
       expect(pairsReport({ ...t, plane: { ...t.plane, nuclei: ["1H", "15N"] } }, sure, undefined, [apart[0]]).cautions.join()).toContain("1 peak near the ends of the vertical axis isn\u2019t reported: ");
       expect(pairsReport({ ...t, plane: { ...t.plane, nuclei: ["1H", "15N"] } }, sure, undefined, [apart[0]]).cautions.join()).toContain("It can be noise, or belong to hydrogens that aren\u2019t on a nitrogen.");
     });
+  });
+
+  it("names pairs by the names of the signals at their shifts, unless it isn\u2019t sure", () => {
+    const signal = (from: number, to: number, text: string) => ({ from, to, text });
+    const H = [signal(1.3, 1.42, "CH3"), signal(4.25, 4.37, "H-1"), signal(6.6, 6.66, "H-3"), signal(6.65, 6.7, ""), signal(7.82, 7.9, "H-2")];
+    const C = [signal(14.3, 14.5, "CH3"), signal(60.2, 60.4, "C-1"), signal(113.7, 113.9, ""), signal(166, 167, "C=O")];
+    const [HSQC_, COSY_, HMBC_] = [HSQC, COSY, HMBC].map((t) => t.plane);
+    const at = (x: number, y: number, more = {}) => ({ x, y, share: 1, ...more });
+    const name = (r: ReturnType<typeof at>, p: Plane, signals: Parameters<typeof nameFrom>[3] = [H, C], others: ReturnType<typeof at>[] = []) => nameFrom(r, [r, ...others], p, signals);
+    expect(name(at(1.36, 14.4), HSQC_)).toBe("CH3");
+    expect(name(at(4.31, 60.6), HSQC_)).toBe("H-1/C-1");
+    expect(name(at(4.31, 166.7), HMBC_)).toBe("H-1/C=O");
+    expect(name(at(7.86, 6.62), COSY_, [H, H])).toBe("H-2/H-3");
+    // one name will do for a pair over one bond, which a hydrogen has only once, but not for others
+    expect(name(at(6.62, 113.8), HSQC_)).toBe("H-3");
+    expect(name(at(6.62, 113.8), HSQC_, [H, C], [at(6.62, 131.6, { share: 0.2 })])).toBe("H-3");
+    expect(name(at(6.62, 131.6, { share: 0.2 }), HSQC_, [H, C], [at(6.62, 113.8)])).toBe("");
+    expect(name(at(6.62, 113.8), HMBC_)).toBe("");
+    // where two signals meet, beside all of them, and for what can be a ripple
+    expect(name(at(6.655, 113.8), HSQC_)).toBe("");
+    expect(name(at(1.46, 14.4), HSQC_, [H, []])).toBe("");
+    expect(name(at(1.36, 14.4, { ripple: true }), HSQC_)).toBe("");
   });
 
   it("knows the peak of the solvent, but only where that belongs", () => {

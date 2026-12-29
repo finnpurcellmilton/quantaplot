@@ -1848,6 +1848,20 @@ async function axes() {
   const caption = await page.locator('#writeup [aria-label="Caption"]').innerText();
   check("and the caption says so", caption.includes("not counting absorbances below 287 nm"), caption);
 
+  // the name of a band stands over it on the axis of its curve, whatever the numbers on the other one
+  await page.click("#two-axes");
+  await page.click('#tools button:text-is("Peaks")');
+  await page.locator("#answer", { hasText: "nm" }).waitFor();
+  for (const i of [0, 1]) {
+    await byLabel(page, "Trace to measure").selectOption({ index: i });
+    await page.getByLabel(/^Name (the band at )?5\d\d(\.\d)? nm on the figure$/).first().check();
+  }
+  const over = () => page.evaluate(() => [...document.querySelectorAll("#figure svg text")].filter((q) => /^5\d\d nm$/.test(q.textContent)).map((q) => Number(q.getAttribute("y"))));
+  const high = await over();
+  check("the names of bands stand over their curves on both axes", high.length === 2 && high[1] > 0 && high[1] < high[0] && (await top()) < 0.8, `${high}; ${await top()}`);
+  await page.screenshot({ path: join(pictures, "names-on-two-axes.png") });
+  await page.click("#two-axes");
+
   const low = () => page.getAttribute("#y0", "placeholder").then(Number);
   await page.evaluate(() => document.querySelectorAll("#settings details").forEach((d) => (d.open = true)));
   await page.selectOption("#marks", "points");

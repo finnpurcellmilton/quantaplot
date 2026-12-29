@@ -231,6 +231,8 @@ export interface Geometry {
   labels?: Box[];
   /** Upright labels that there was no space for. */
   omitted: string[];
+  /** Labels at readings that run out of the frame, which went with them. */
+  beyond?: string[];
   /** What was done to names that are too long, in the key, on the traces or along the axis. `missing` had no space at all. */
   names?: (Shortened & { missing?: number })[];
   /** Drawn in three dimensions, so a place on the paper isn't one on the axes. */
@@ -551,7 +553,10 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
     return o.yLog ? 10 ** v : v;
   };
 
-  const labels = (o.labels ?? []).filter((l) => !gone(l.x)).map((l) => (two && l.of !== undefined && given[l.of]?.right ? { ...l, y: across(l.y) } : l));
+  /** The axis is fitted to all that counts, so what lies above or below it runs out of the frame. Making room for its label would press the rest flat. */
+  const runsOut = (l: FigureLabel) => !fixed && !l.upright && !l.around && l.x >= xRange[0] && l.x <= xRange[1] && (l.y > yRange[1] || l.y < yRange[0]);
+  const onCurves = (o.labels ?? []).filter((l) => !gone(l.x)).map((l) => (two && l.of !== undefined && given[l.of]?.right ? { ...l, y: across(l.y) } : l));
+  const labels = onCurves.filter((l) => !runsOut(l));
   /** The key, where its corner is known. */
   const keyBox = (): Box[] => {
     if (!key || legend === "auto" || legend === "out") return [];
@@ -918,7 +923,7 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   if (key && keyAt) out.push(drawKey(named, key, ...keyAt, small, o, (s) => marked.indexOf(s)));
   if (o.map && bar) out.push(drawBar(o.map, bar, right, top, bottom, f, small));
   if (o.letter) out.push(`<text x="${r2(f * 0.4)}" y="${r2(f * 1.15)}" font-size="${r2(f * 1.15)}" font-weight="bold">${esc(o.letter)}</text>`);
-  return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, toY, drawings, labels: tags, omitted, names: [key && { ...key, missing: named.length - key.rows.length }, names, onLines && lineNames(named, small, left, right)].filter((n) => !!n), notes: noted.map((n) => n.place), ...(yRight && { yRight, logs: [o.yLog, rLog] as [boolean, boolean] }), ...(cut && { gone: cut }), ...((bar || (key && legend === "out")) && { beside: true }) } };
+  return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, toY, drawings, labels: tags, omitted, beyond: onCurves.filter(runsOut).map((l) => l.text), names: [key && { ...key, missing: named.length - key.rows.length }, names, onLines && lineNames(named, small, left, right)].filter((n) => !!n), notes: noted.map((n) => n.place), ...(yRight && { yRight, logs: [o.yLog, rLog] as [boolean, boolean] }), ...(cut && { gone: cut }), ...((bar || (key && legend === "out")) && { beside: true }) } };
 }
 
 /** How far apart the points of a series are where it was drawn last, which the key has to know too. */

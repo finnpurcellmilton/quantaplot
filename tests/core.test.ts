@@ -339,6 +339,22 @@ describe("the figure", () => {
     expect(heights[0]).toBeLessThan(g.top);
   });
 
+  it("keeps a label with its curve on either axis, and lets one go with a reading that runs out of the frame", () => {
+    const list = [series("a", [0.1, 0.5, 0.1]), { ...series("b", [100, 90000, 100]), right: true }];
+    const drawn = (y: number, of?: number, more: Partial<FigureOptions> = {}) => renderFigure(list, { ...options, right: { label: "PL" }, labels: [{ x: 2, y, text: "560 nm", ...(of !== undefined && { of }) }], ...more }).geometry;
+    const [left, right] = [drawn(0.5, 0), drawn(90000, 1)];
+    expect(right.labels).toHaveLength(1);
+    expect(right.labels![0].y).toBeCloseTo(left.labels![0].y, 6);
+    expect([left, right].map((g) => g.beyond)).toEqual([[], []]);
+    // the axis isn't stretched for a label far above it, which would press the curves flat
+    const gone = drawn(90000);
+    expect([gone.labels, gone.beyond, gone.omitted]).toEqual([[], ["560 nm"], []]);
+    expect(gone.yRange).toEqual(renderFigure(list, { ...options, right: { label: "PL" } }).geometry.yRange);
+    expect(drawn(-3).beyond).toEqual(["560 nm"]);
+    // nor does it count where it isn't in view at all
+    expect(drawn(90000, undefined, { xRange: [1, 1.5] }).beyond).toEqual([]);
+  });
+
   it("maps the pointer back to the axis, also when reversed", () => {
     for (const xReverse of [false, true]) {
       const { geometry: g } = renderFigure([series("a", [1, 5, 2])], { ...options, xReverse });

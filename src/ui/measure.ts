@@ -519,7 +519,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       const x = measureOn(t, f, unit, false, scaleEmission)?.x ?? (isPhoton(t.xUnit) ? convertX(f.at, t.xUnit, unit) : f.at);
       const y = valueAt(p.points, x);
       const name = unit === "eV" ? `${x.toFixed(2)} eV` : unit === "nm" ? `${x.toFixed(0)} nm` : x.toFixed(0);
-      return Number.isFinite(y) ? [{ x, y, text: name, below: f.type === "trough" }] : [];
+      return Number.isFinite(y) ? [{ x, y, text: name, below: f.type === "trough", of }] : [];
     });
   }
 

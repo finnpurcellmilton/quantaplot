@@ -115,7 +115,7 @@ export function columnsOf(all: (Outcome | undefined)[][]): Column[] {
     });
     out.push(...mine);
   }
-  // "size of the crystals" starts a column, but the a of a cell stays small
+  // "crystallite size" starts a column, but the a of a cell stays small
   const start = (s: string) => (/^[a-z]{3,} /.test(s) ? s.charAt(0).toUpperCase() + s.slice(1) : s);
   return out.map(({ of, name, names, unit, cells }) => ({ of, name: start(names.size > 1 ? alike(name) : name), unit, cells }));
 }

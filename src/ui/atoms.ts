@@ -220,10 +220,10 @@ export function atomsTool(p: Parts): ToolPanel {
       set.deeper = deeper.value;
       again();
     };
-    const more = el("details", { open: set.factors !== "" || Number(set.deeper) !== DEEPER }, el("summary", {}, "Factors"));
+    const more = el("details", { open: set.factors !== "" || Number(set.deeper) !== DEEPER }, el("summary", {}, "Sensitivity factors"));
     more.append(
       el("p", { className: "small" }, "The areas are divided by cross sections, the transmission of the analyser if the file holds it, and the escape depth. If your instrument comes with sensitivity factors that cover all of this, type them here, and they are used instead."),
-      el("div", { className: "form" }, field("Factors of your instrument", factors), field("Escape depth goes as this power of the kinetic energy", deeper)),
+      el("div", { className: "form" }, field("Sensitivity factors (RSF) of your instrument", factors), field("Escape depth: power of the kinetic energy", deeper)),
     );
     form.append(el("div", { className: "wide" }, more));
   }

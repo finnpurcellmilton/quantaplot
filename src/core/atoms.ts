@@ -88,7 +88,7 @@ function areaIn({ trace: t, range, ground }: AtomLine): Pick<Atom, "under" | "ar
 export function noAtoms(lines: AtomLine[], ways: Ways): string | null {
   if (!lines.length) return "No region of this sample shows a line that is known here.";
   const strange = lines.find((l) => !tubeOf(l.trace) && !ways.own?.has(nameOf(l.core)));
-  if (strange) return `Cross sections are known here for Al K\u03b1 and Mg K\u03b1 X-rays, not for ${figure(photonOf(strange.trace), 5)} eV. Type the factors of your instrument instead.`;
+  if (strange) return `Cross sections are known here for Al K\u03b1 and Mg K\u03b1 X-rays, not for ${figure(photonOf(strange.trace), 5)} eV. Type the sensitivity factors of your instrument instead.`;
   return null;
 }
 
@@ -161,7 +161,7 @@ export function atomsReport(sample: string, atoms: Atom[], ways: Ways, missing: 
   for (const a of atoms) out.results.push({ name: a.line.core.element, value: `${atPercent(a, true)} at.%`, note: `from ${name(a)}` });
 
   const step = (s: string) => out.steps.push(s);
-  step(`The area of a line above its background goes with the number of atoms, so each area is divided by a factor that says how strongly the element shows. The shares of what comes out are the shares of the atoms.`);
+  step(`The area of a line above its background goes with the number of atoms, so each area is divided by a sensitivity factor, which says how strongly the element shows. The shares of what comes out are the shares of the atoms.`);
   if (worked.length) step(`Factor = \u03c3${worked[0].passed !== undefined ? " \u00b7 T" : ""} \u00b7 (E_{k}/1000 eV)^{${figure(ways.deeper, 3)}}. Here \u03c3 is the cross section for ${photonName(photonOf(worked[0].line.trace)) ?? "these X-rays"} over that of C 1s, from the tables in xraylib and those of Scofield, which agree to about 1%${worked[0].passed !== undefined ? ", T the share of the electrons that the instrument lets through, from the file" : ""}, and E_{k} the kinetic energy, h\u03bd less the binding energy. Faster electrons escape from deeper down, by about the power ${figure(ways.deeper, 3)} of their energy.`);
   for (const a of atoms) {
     const o = own(a);
@@ -179,7 +179,7 @@ export function atomsReport(sample: string, atoms: Atom[], ways: Ways, missing: 
   if (survey) doubt("The areas are from a survey. Weak lines and ones that overlap come out better from narrow regions.");
   if (worked.length && worked[0].passed === undefined) {
     const passes = [...new Set(lines.map((l) => l.trace.photo?.pass).filter((v) => v !== undefined))];
-    doubt(`The file doesn\u2019t say how many electrons the instrument lets through at each energy, so all energies count as equal. ${passes.length > 1 ? `The regions also differ in their pass energy (${list(passes.map((v) => `${figure(v, 3)} eV`))}), which changes that a lot, so their areas can\u2019t be compared.` : "Elements whose lines lie far apart can be off by a factor of two. Type the factors of your instrument if you have them."}`);
+    doubt(`The file doesn\u2019t say how many electrons the instrument lets through at each energy, so all energies count as equal. ${passes.length > 1 ? `The regions also differ in their pass energy (${list(passes.map((v) => `${figure(v, 3)} eV`))}), which changes that a lot, so their areas can\u2019t be compared.` : "Elements whose lines lie far apart can be off by a factor of two. Type the sensitivity factors of your instrument if you have them."}`);
   }
   const units = [...new Set(lines.map((l) => l.trace.yUnit ?? ""))];
   if (units.length > 1 || (units[0] === "counts" && !survey)) doubt("The readings are counts and not counts per second. That is all right only if every region was measured for the same time per reading.");

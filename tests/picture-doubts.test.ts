@@ -250,7 +250,7 @@ describe("the size of crystals from narrow lines", () => {
     const said = (first: number) => [xrdPeakReport("gold", line(0.5), [], guess(first), o), crystalReport("gold", [{ crystal: crystal("Au") }], [line(0.5)], [], guess(first), [30, 80])].map((r) => r.cautions.join(" "));
     for (const c of said(Cu.first)) expect(c).toContain("so copper was assumed");
     for (const c of said(0.5214)) expect(c).toMatch(/a wavelength of 0\.5214 \u00c5 was made up to turn q into angles/);
-    expect(xrdPeakReport("gold", line(0.1), [], Cu, o).results.find((r) => r.name === "Size of the crystals")!.value).toBe("over 84 nm");
+    expect(xrdPeakReport("gold", line(0.1), [], Cu, o).results.find((r) => r.name === "Crystallite size")!.value).toBe("over 84 nm");
   });
 
   it("goes for the fit of a whole pattern as well", () => {

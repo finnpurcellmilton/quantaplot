@@ -80,8 +80,8 @@ export function diffractionTools(p: Parts): DiffractionTools {
       again();
     }));
   const sizeFields = () => [
-    field("K, for the shape", number(set.K, "Scherrer constant K", (v) => (set.K = v))),
-    field("Width from the instrument (\u00b0)", number(set.instrument, "Width of a line from the diffractometer alone, in degrees", (v) => (set.instrument = v), "0.1")),
+    field("Shape factor K", number(set.K, "Shape factor K, or Scherrer constant", (v) => (set.K = v))),
+    field("Instrumental broadening (\u00b0)", number(set.instrument, "Instrumental broadening: the width of a line from the diffractometer alone, in degrees", (v) => (set.instrument = v), "0.1")),
   ];
 
   /* ---------- peaks and sizes ---------- */
@@ -202,7 +202,7 @@ export function diffractionTools(p: Parts): DiffractionTools {
     };
     form.append(
       traceField(),
-      field("Made of only, such as Cd Se O", elements),
+      field("Elements in the sample, such as Cd Se O", elements),
       field("On the figure", choice([["lines", "Lines of the crystals under the plot"], ["planes", "Lines, and planes over the peaks"], ["none", "Nothing"]], set.names, "What to show on the figure", (v) => {
         set.names = v as typeof set.names;
         host.redraw();
@@ -254,7 +254,7 @@ export function diffractionTools(p: Parts): DiffractionTools {
     if (!ticked.length) return;
 
     const nm = el("input", { type: "number", min: "1", max: "500", step: "any", value: set.size });
-    nm.setAttribute("aria-label", "Size of the crystals in nm");
+    nm.setAttribute("aria-label", "Crystallite size in nm");
     nm.oninput = () => (set.size = nm.value);
     const add = el("button", { type: "button", id: "add-calculated" }, "Add");
     add.onclick = () => {
@@ -262,7 +262,7 @@ export function diffractionTools(p: Parts): DiffractionTools {
       const [a, b] = endOf(t);
       host.add(ticked.map((c) => ({ ...calculated(c, asAngles(t).radiation, size, [Math.max(3, Math.floor(a)), Math.min(150, Math.ceil(b))]), source: "Quantaplot" })));
     };
-    answer.append(el("div", { className: "row" }, el("label", { className: "inline" }, "Add the pattern to expect of crystals ", nm, " nm across"), add));
+    answer.append(el("div", { className: "row" }, el("label", { className: "inline" }, "Add the calculated pattern of crystals ", nm, " nm across"), add));
 
     const report = () => {
       const now = matching(t, []);
@@ -335,26 +335,26 @@ export function diffractionTools(p: Parts): DiffractionTools {
       field("Fit from (\u00b0)", from),
       field("to (\u00b0)", to),
       field("Terms of the background", redo(terms, "terms")),
-      field("K, for the shape", redo(number(set.K, "Scherrer constant K", () => {}), "K")),
-      field("Width from the instrument (\u00b0)", redo(number(set.instrument, "Width of a line from the diffractometer alone, in degrees", () => {}, "0.1"), "instrument")),
+      field("Shape factor K", redo(number(set.K, "Shape factor K, or Scherrer constant", () => {}), "K")),
+      field("Instrumental broadening (\u00b0)", redo(number(set.instrument, "Instrumental broadening: the width of a line from the diffractometer alone, in degrees", () => {}, "0.1"), "instrument")),
       field("Dragging on the plot", choice([["fit", "Sets the range to fit"], ["zoom", "Zooms"]], set.drag, "What dragging does", (v) => {
         set.drag = v as typeof set.drag;
         host.redraw();
       })),
-      check("The sample may lie too high or too low", set.height, toggle("height")),
-      check("Spacings differ within the crystals (strain)", set.strain, toggle("strain")),
-      ...(chosen(t).length === 1 ? [check("Let every line have its own strength, for crystals that lie in one direction", set.loose, toggle("loose"))] : [check("Show the part of each crystal", set.parts, toggle("parts"))]),
+      check("Sample displacement (too high or too low)", set.height, toggle("height")),
+      check("Microstrain (spacings differ within the crystals)", set.strain, toggle("strain")),
+      ...(chosen(t).length === 1 ? [check("Preferred orientation (every line with an intensity of its own)", set.loose, toggle("loose"))] : [check("Show the part of each crystal", set.parts, toggle("parts"))]),
     );
     if (set.range) form.append(el("button", { type: "button", className: "quiet", onclick: () => ((set.range = undefined), again()) }, "Suggest a range"));
   }
 
   function patternResult(): void {
     if (!patterns().length) return say("This needs a diffraction pattern.");
-    if (!chosen(current()).length) return say("First choose what the sample is made of, under \u201cIdentify phases\u201d. The fit then finds the cell, the size of the crystals and how much there is of each.");
+    if (!chosen(current()).length) return say("First choose what the sample is made of, under \u201cIdentify phases\u201d. The fit then finds the cell, the crystallite size and how much there is of each.");
     const t = current();
     const o = input(t, chosen(t));
     const fit = fitOf(t, o);
-    if (!fit) return say(o.loose ? "This crystal has too many lines to give each its own strength. Untick that, or fit a shorter range." : "There are too few readings to fit in this range.");
+    if (!fit) return say(o.loose ? "This crystal has too many lines to give each an intensity of its own. Untick \u201cPreferred orientation\u201d, or fit a shorter range." : "There are too few readings to fit in this range.");
     show(`${t.name}, fit of the whole pattern`, patternReport(t.name, fit, o, sizes(), o.height ? null : fitOf(t, { ...o, height: true })), { key: `pattern ${t.id}`, traces: [t] });
   }
 

@@ -145,7 +145,7 @@ export function statesTool(p: Parts): ToolPanel {
     };
     const [from, to] = ends(["Fit from", "Fit to"], range, String, (now) => change("range", now));
     const split = el("input", { type: "number", step: "any", min: "0", value: w.split, placeholder: pair ? pair.split.toFixed(2) : "" });
-    split.setAttribute("aria-label", "Distance of the two lines in eV");
+    split.setAttribute("aria-label", "Spin\u2013orbit splitting, in eV");
     split.onchange = () => change("split", split.value);
     const [a, b] = { p: [2, 1], d: [3, 2], f: [4, 3] }[core?.shell[1] ?? ""] ?? [1, 1];
     form.append(
@@ -155,12 +155,12 @@ export function statesTool(p: Parts): ToolPanel {
         again();
       })),
       field("Background", choice(GROUNDS, w.ground, "Background", (v) => change("ground", v))),
-      field("Lines", choice([["product", "Gaussian \u00d7 Lorentzian"], ["sum", "Gaussian + Lorentzian"]], w.shape, "Shape of the lines", (v) => change("shape", v))),
-      field("Share of Lorentzian", choice([...["0", "10", "20", "30", "40", "50", "70", "90"].map((v): [string, string] => [v, v === "30" ? "30%, as is usual" : `${v}%`]), ["fit", "Fitted"]], w.mix, "Share of Lorentzian", (v) => change("mix", v))),
+      field("Line shape", choice([["product", "Gaussian \u00d7 Lorentzian (GL)"], ["sum", "Gaussian + Lorentzian (SGL)"]], w.shape, "Line shape", (v) => change("shape", v))),
+      field("Lorentzian share", choice([...["0", "10", "20", "30", "40", "50", "70", "90"].map((v): [string, string] => [v, v === "30" ? "30% (usual)" : `${v}%`]), ["fit", "Fitted"]], w.mix, "Lorentzian share", (v) => change("mix", v))),
       ...(pair && core
         ? [
-            field(`Lines of each state`, choice([["pair", `Two, with areas ${a} : ${b}`], ["split", `Two, ${a} : ${b}, distance fitted`], ["ratio", "Two, distance and areas fitted"], ["one", "One"]], w.lines, "Lines of each state", (v) => change("lines", v))),
-            ...(w.lines === "one" ? [] : [field("Distance of the two (eV)", split)]),
+            field("Doublet", choice([["pair", `Areas ${a} : ${b}`], ["split", `Areas ${a} : ${b}, splitting fitted`], ["ratio", "Areas and splitting fitted"], ["one", "No, single lines"]], w.lines, "Doublet", (v) => change("lines", v))),
+            ...(w.lines === "one" ? [] : [field("Spin\u2013orbit splitting (eV)", split)]),
           ]
         : []),
       field("Fit from (eV)", from),
@@ -171,7 +171,7 @@ export function statesTool(p: Parts): ToolPanel {
       })),
       ...(pair && w.lines !== "one" ? [check(`${core!.element} ${core!.shell} lines at higher energies may be broader`, w.wider, (on) => change("wider", on))] : []),
       check("Each state has a width of its own", widthsOf(t, w), (on) => change("widths", on)),
-      ...(w.rows.length ? [] : [check("Lines have the tail of a metal", w.tail, (on) => change("tail", on))]),
+      ...(w.rows.length ? [] : [check("Asymmetric lines (metals)", w.tail, (on) => change("tail", on))]),
     );
     if (w.range) form.append(el("button", { type: "button", className: "quiet", onclick: () => change("range", undefined) }, "Suggest a range"));
     if (w.rows.length) form.append(rowTable(t, w));
@@ -202,11 +202,11 @@ export function statesTool(p: Parts): ToolPanel {
         own(t).rows.splice(i, 1);
         again();
       };
-      return el("tr", {}, ...[name, at, box("held", "Hold"), box("tail", "Tail for"), off].map((c) => el("td", {}, c)));
+      return el("tr", {}, ...[name, at, box("held", "Hold"), box("tail", "Asymmetric line for"), off].map((c) => el("td", {}, c)));
     });
     const more = el("button", { type: "button", className: "quiet", id: "add-state", onclick: () => (own(t).rows.push({ name: "", at: "", held: false, tail: false }), again()) }, "Add a state");
     const back = el("button", { type: "button", className: "quiet", onclick: () => ((own(t).rows = []), again()) }, "Place them automatically");
-    return el("div", { className: "wide" }, table(["State", "Starts at (eV)", "Held there", "Tail of a metal", ""], body, "state-rows"), el("div", { className: "row" }, ...(w.rows.length < MOST ? [more] : []), back));
+    return el("div", { className: "wide" }, table(["State", "Starts at (eV)", "Held there", "Asymmetric", ""], body, "state-rows"), el("div", { className: "row" }, ...(w.rows.length < MOST ? [more] : []), back));
   }
 
   function result(): void {
@@ -240,7 +240,7 @@ export function statesTool(p: Parts): ToolPanel {
       // lines of metals lean to one side, which more states would only imitate
       const tailed = solve(t, blank(f.states.length, { ...w, tail: true }), { ...w, tail: true });
       if (typeof tailed !== "string" && tailed.chi < 0.5 * f.chi) {
-        answer.append(el("p", { className: "small" }, "With the tail that lines of metals have, the fit comes much closer. ", el("button", { type: "button", className: "quiet", id: "use-tail", onclick: () => ((own(t).tail = true), again()) }, "Use it for this region")));
+        answer.append(el("p", { className: "small" }, "With asymmetric lines, as metals have, the fit comes much closer. ", el("button", { type: "button", className: "quiet", id: "use-tail", onclick: () => ((own(t).tail = true), again()) }, "Use it for this region")));
       }
     }
     const others = overOthers(part(t, rangeOf(t)), input(t, statesOf(f, w)), f);

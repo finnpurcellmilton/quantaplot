@@ -231,8 +231,8 @@ export function stateReport({ trace: t, core, range, input: o, fit: f, others }:
   f.states.forEach((s, i) => {
     out.results.push({ name: s.name || (n === 1 ? "Line" : `State ${i + 1}`), value: `${inEv(s.x.v, s.held ? undefined : s.x.error)} eV`, note: [`${s.width.v.toFixed(2)} eV wide`, n > 1 && `${inPercent(s.share)}% of the area`, s.held && "held there"].filter(Boolean).join(", ") });
   });
-  if (f.pair && o.freeSplit) out.results.push({ name: "Distance of the two lines", value: `${inEv(f.pair.split.v, f.pair.split.error)} eV` });
-  if (f.pair && o.freeRatio) out.results.push({ name: "Ratio of their areas", value: `${figure(f.pair.ratio.v, 3)} \u00b1 ${figure(f.pair.ratio.error, 2)}` });
+  if (f.pair && o.freeSplit) out.results.push({ name: "Spin\u2013orbit splitting", value: `${inEv(f.pair.split.v, f.pair.split.error)} eV` });
+  if (f.pair && o.freeRatio) out.results.push({ name: "Area ratio of the doublet", value: `${figure(f.pair.ratio.v, 3)} \u00b1 ${figure(f.pair.ratio.error, 2)}` });
 
   /* working */
   const step = (s: string) => out.steps.push(s);
@@ -244,11 +244,11 @@ export function stateReport({ trace: t, core, range, input: o, fit: f, others }:
   const plain = sizeOf(o.shape, f.mix.v).width;
   const narrower = Math.abs(plain - 1) > 0.0005;
   step(`Each state is ${SHAPES[o.shape]}, ${EQUATION[o.shape]} with z = (E \u2212 E_{0})/w. Here h is the height, E_{0} the binding energy, w ${narrower ? "sets the width" : "the full width at half maximum"} and m ${narrower ? "is " : ""}the share of Lorentzian${o.mix === null ? `, which was fitted as ${figure(f.mix.v, 2)}${f.mix.error > 0 && Number.isFinite(f.mix.error) ? ` \u00b1 ${figure(f.mix.error, 1)}` : ""}` : `, held at ${figure(o.mix, 2)}`}.${narrower ? ` The full width at half maximum is ${plain.toFixed(3)} w.` : ""}`);
-  if (f.tail) step(`Metals can take up any small amount of energy, so their lines have a tail to higher binding energies. It is made by a width that grows across the line, from w to 2w/(1 + exp(\u2212a(z \u2212 b))), with a = ${figure(f.tail.steep.v, 2)} and b = ${figure(f.tail.off.v, 2)} from the fit. The full width at half maximum is then ${sizeOf(o.shape, f.mix.v, f.tail.steep.v, f.tail.off.v).width.toFixed(3)} w.`);
+  if (f.tail) step(`Metals can take up any small amount of energy, so their lines are asymmetric, with a tail to higher binding energies. It is made by a width that grows across the line, from w to 2w/(1 + exp(\u2212a(z \u2212 b))), with a = ${figure(f.tail.steep.v, 2)} and b = ${figure(f.tail.off.v, 2)} from the fit. The full width at half maximum is then ${sizeOf(o.shape, f.mix.v, f.tail.steep.v, f.tail.off.v).width.toFixed(3)} w.`);
   if (f.pair && core) {
     const letter = core.shell[1];
     const [a, b] = { p: [4, 2], d: [6, 4], f: [8, 6] }[letter] ?? [2, 1];
-    step(`Every state gives two lines, ${main} and ${second}. ${o.freeRatio ? `Their areas should be as ${a} to ${b}, the numbers of electrons in the two levels, and the fit gives ${figure(f.pair.ratio.v, 3)} for the second over the first.` : `Their areas are as ${a} to ${b}, the numbers of electrons in the two levels.`} ${o.freeSplit ? `The distance between them was fitted.` : `They are held ${inEv(f.pair.split.v)} eV apart.`}${o.wider ? ` The second line came out ${figure(f.pair.wider.v, 3)} times as broad as the first.` : ""}`);
+    step(`Spin\u2013orbit splitting gives every state two lines, ${main} and ${second}. ${o.freeRatio ? `Their areas should be as ${a} to ${b}, the numbers of electrons in the two levels, and the fit gives ${figure(f.pair.ratio.v, 3)} for the second over the first.` : `Their areas are as ${a} to ${b}, the numbers of electrons in the two levels.`} ${o.freeSplit ? `The splitting was fitted.` : `They are held ${inEv(f.pair.split.v)} eV apart.`}${o.wider ? ` The second line came out ${figure(f.pair.wider.v, 3)} times as broad as the first.` : ""}`);
   }
   step(`Least squares over ${f.readings} readings finds the ${f.values} values that bring the model as close to the spectrum as it gets. ${f.even ? "All readings count alike." : "Each reading counts by how sure it is: electrons that are counted scatter by the square root of their number."}`);
   const size = (tail: boolean) => sizeOf(o.shape, f.mix.v, tail ? f.tail?.steep.v : 0, tail ? f.tail?.off.v : 0).area;

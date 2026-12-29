@@ -222,7 +222,7 @@ describe("peaks", () => {
     const t = made([{ at: 40, width: 1, high: 2000 }]);
     const { peaks } = xrdPeaks(t);
     const said = xrdPeakReport("s", peaks[0], peaks, Cu, { K: 0.9, instrument: 0.1, known: true });
-    expect(said.results.map((r) => r.name)).toContain("Size of the crystals");
+    expect(said.results.map((r) => r.name)).toContain("Crystallite size");
     expect(said.steps.join(" ")).toMatch(/Bragg/);
   });
 });

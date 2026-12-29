@@ -99,7 +99,7 @@ export function xrdPeakReport(name: string, q: XrdPeak, all: XrdPeak[], r: Radia
       { name: "2\u03b8", value: `${within(q.at, q.error, 4)}\u00b0` },
       { name: "d", value: `${sig(q.d, 4)} \u00c5` },
       { name: "Width (FWHM)", value: `${within(q.width, q.widthError, 3)}\u00b0` },
-      { name: "Size of the crystals", value: floor ? `over ${least(s.size)} nm` : `${within(s.size, s.error, 3)} nm`, note: `K = ${o.K}` },
+      { name: "Crystallite size", value: floor ? `over ${least(s.size)} nm` : `${within(s.size, s.error, 3)} nm`, note: `K = ${o.K}` },
     ],
     steps: [
       `The peak was fitted with a shape between a Gaussian and a Lorentzian (${percent(q.mix)} Lorentzian) on a smooth background${r.second ? ", together with the smaller copy of it that K\u03b1_{2} makes. The numbers are those of K\u03b1_{1}" : ""}. It is at 2\u03b8 = ${within(q.at, q.error, 5)}\u00b0 and ${within(q.width, q.widthError, 3)}\u00b0 wide at half height.`,
@@ -223,7 +223,7 @@ export function patternReport(name: string, fit: PatternFit, input: PatternInput
     const then = cellOf(free.phases[k]).find((q) => q.name === c.name);
     return then && Math.abs(then.off - c.off) > 3 * c.error ? [`${c.name}${many ? ` of ${f.crystal.name}` : ""} is ${then.value} and not ${c.value}`] : [];
   }));
-  if (moved.length) cautions.push(`If the sample lies too high or too low, ${list(moved)}, and the fit is closer (R_{wp} of ${sig(100 * free!.rwp, 3)} and not ${sig(100 * fit.rwp, 3)}%). Tick \u201cThe sample may lie too high or too low\u201d, or mix in a standard whose cell is known, such as silicon.`);
+  if (moved.length) cautions.push(`If the sample lies too high or too low, ${list(moved)}, and the fit is closer (R_{wp} of ${sig(100 * free!.rwp, 3)} and not ${sig(100 * fit.rwp, 3)}%). Tick \u201cSample displacement\u201d, or mix in a standard whose cell is known, such as silicon.`);
   const unseen = fit.phases.filter((f) => !Number.isFinite(f.width.error) || f.cellErrors.every((e) => !Number.isFinite(e) || e === 0) || (many && f.share.v < 2 * f.share.error));
   if (unseen.length) cautions.push(`${list(unseen.map((f) => f.crystal.name))} ${unseen.length === 1 ? "isn\u2019t" : "aren\u2019t"} clearly there. Take ${unseen.length === 1 ? "it" : "them"} out of the fit.`);
   if (gof > 1.6 && fit.alike > 0.5) cautions.push(`The fit misses the readings by ${sig(gof, 2)} times what noise explains, and in waves. The uncertainties take that into account, but look at the differences under the plot: a wrong or missing crystal, faults in the layers, or crystals that lie in the same direction can be behind it.`);
@@ -249,8 +249,8 @@ export function patternReport(name: string, fit: PatternFit, input: PatternInput
   const results = fit.phases.flatMap((f) => [
     ...(many ? [{ name: of(f, "share by weight"), value: `${within(100 * f.share.v, 100 * f.share.error, 3)}%` }] : []),
     ...cellOf(f).map((c) => ({ name: of(f, c.name), value: c.value, note: Math.abs(c.off) < 5e-5 ? "as listed" : `${sig(100 * Math.abs(c.off), 2)}% ${c.off > 0 ? "above" : "below"} the listed value` })),
-    { name: of(f, "size of the crystals"), value: sizes(f), note: `K = ${o.K}${f.limit ? "" : `; as spheres ${sig(spheres(f).v, 3)} nm across`}` },
-    ...(f.strain ? [{ name: of(f, "strain, \u0394d/d"), value: `${within(100 * f.strain.v, 100 * f.strain.error, 2)}%` }] : []),
+    { name: of(f, "crystallite size"), value: sizes(f), note: `K = ${o.K}${f.limit ? "" : `; as spheres ${sig(spheres(f).v, 3)} nm across`}` },
+    ...(f.strain ? [{ name: of(f, "microstrain, \u0394d/d"), value: `${within(100 * f.strain.v, 100 * f.strain.error, 2)}%` }] : []),
   ]);
   const first = fit.phases[0];
   const from = fit.phases.map((f) => `${f.crystal.name}: ${f.crystal.source}`);

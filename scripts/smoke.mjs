@@ -2535,7 +2535,7 @@ async function diffraction() {
   await page.locator("#list li", { has: page.locator('option:checked[value="xrd"]') }).first().locator(".name").fill("CdSe dots");
   await press(page)("Peaks and sizes");
   check("a click on a tool counts straight after a name was typed", (await page.locator("#tools button[aria-pressed=true]").count()) === 1);
-  const size = await value("Size of the crystals");
+  const size = await value("Crystallite size");
   check("a peak gives the size of the crystals", size > 2.8 && size < 3.3, `${size} nm with K = 0.9`);
   await page.locator('#answer [data-peak="all"]').check();
   check("peaks are named by their angle", (await written()).includes("25.3\u00b0"));
@@ -2591,7 +2591,7 @@ async function diffraction() {
   await press(page)("Identify phases");
   await page.waitForSelector("#answer .fits");
   check("and is compared like the others", /MgO, madeupite/.test(await page.locator("#answer .fits li").first().innerText()), (await page.locator("#answer .fits li").first().innerText()).trim());
-  await page.fill('#answer input[aria-label="Size of the crystals in nm"]', "8");
+  await page.fill('#answer input[aria-label="Crystallite size in nm"]', "8");
   await page.click("#add-calculated");
   await traces(2);
   check("the pattern to expect can be added", /calculated/i.test(await page.locator("#list .name").nth(1).inputValue()) || /8 nm/.test(await page.locator("#list .name").nth(1).inputValue()), await page.locator("#list .name").nth(1).inputValue());
@@ -2631,7 +2631,7 @@ async function diffraction() {
   await press(page)("Fit the pattern");
   await page.waitForSelector("#answer .results");
   const low = (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
-  await byLabel(page, "The sample may lie too high or too low").check();
+  await byLabel(page, "Sample displacement").check();
   await settled(400);
   const ticked = (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
   check("a sample that lies too low is noticed, until its height is fitted", /If the sample lies too high or too low, a is [45]\.\d+ .* and not 5\.0/.test(low) && !ticked.includes("If the sample lies"), `${low.slice(0, 700)} | ${ticked.slice(0, 300)}`);
@@ -4192,7 +4192,7 @@ async function electrons() {
   check("a line can be left out", Math.abs(without["Ti 2p"] + without["O 1s"] - 100) < 0.11 && Math.abs(without["O 1s"] / without["Ti 2p"] - first["O 1s"] / first["Ti 2p"]) < 0.02, JSON.stringify(without));
   await page.locator("#atoms input[type=checkbox]").nth(2).check();
   await settled();
-  await page.locator("#measure summary", { hasText: "Factors" }).click();
+  await page.locator("#measure summary", { hasText: "Sensitivity factors" }).click();
   await fill(page.locator("#atom-factors"), "Ti 2p 2.001, O 1s 0.780, C 1s 0.278");
   check("the factors of an instrument can be typed", (await cells("#atoms")).map((r) => Number(r[4]).toFixed(2)).join() === "2.00,0.78,0.28", JSON.stringify(await cells("#atoms")));
   await fill(page.locator("#atom-factors"), "");
@@ -6143,7 +6143,7 @@ async function many() {
   page = await open();
   for (const [kind, tool, first, column] of [
     ["chrom", "Peaks and areas", "All 6", "Area (mAU\u00b7s)"], ["cv", "Redox peaks", "All 4", "ipc/ipa"], ["eis", "Fit a circuit", "All 3", "R1 (\u03a9)"], ["dsc", "Transitions", "All 2", "Onset (\u00b0C)"],
-    ["sizes", "Particle sizes", "All 6", "D50 (nm)"], ["gas", "Surface area (BET)", "All 3", "BET surface area (m2/g)"], ["xrd", "Peaks and sizes", "All 2", "Size of the crystals (nm)"], ["decay", "Lifetime", "The one trace", "Amplitude average (ns)"],
+    ["sizes", "Particle sizes", "All 6", "D50 (nm)"], ["gas", "Surface area (BET)", "All 3", "BET surface area (m2/g)"], ["xrd", "Peaks and sizes", "All 2", "Crystallite size (nm)"], ["decay", "Lifetime", "The one trace", "Amplitude average (ns)"],
   ]) {
     await page.reload();
     await showExample(page, `[data-of="${kind}"]`);

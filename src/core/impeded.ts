@@ -310,10 +310,10 @@ export function circuitReport(t: Spectrum, f: CircuitFit, j: Judged, cell: Cell 
 
   const w = "\u03c9 = 2\u03c0f";
   out.steps.unshift(
-    `The circuit is ${circuitText(c)}. A dash stands for \u201cone after the other\u201d, where impedances add up, and \u2225 for \u201cbeside each other\u201d, where one over the impedances adds up.`,
+    `The circuit is ${circuitText(c)}. A dash stands for parts in series, whose impedances add up, and \u2225 for parts in parallel, where one over the impedances adds up.`,
     [
       c.cpe && parts.includes("n1") ? `Q is a constant phase element: Z = 1/[Q(j\u03c9)^{n}], with ${w}. It takes the place of a capacitor, because real surfaces are uneven.` : parts.includes("Q1") ? `C is a capacitor: Z = 1/(j\u03c9C), with ${w}.` : "",
-      c.diffusion === "deep" ? "W is diffusion into a deep liquid: Z = \u03c3(1 \u2212 j)/\u221a\u03c9." : c.diffusion === "open" ? "W_{s} is diffusion through a layer that lets it out at the far side: Z = R_{W} tanh\u221a(j\u03c9\u03c4_{W})/\u221a(j\u03c9\u03c4_{W})." : c.diffusion === "closed" ? "W_{o} is diffusion into a layer with a wall at the far side: Z = R_{W} coth\u221a(j\u03c9\u03c4_{W})/\u221a(j\u03c9\u03c4_{W})." : "",
+      c.diffusion === "deep" ? "W is semi-infinite diffusion, into a deep liquid (Warburg): Z = \u03c3(1 \u2212 j)/\u221a\u03c9." : c.diffusion === "open" ? "W_{s} is finite, transmissive diffusion, through a layer that lets it out at the far side: Z = R_{W} tanh\u221a(j\u03c9\u03c4_{W})/\u221a(j\u03c9\u03c4_{W})." : c.diffusion === "closed" ? "W_{o} is finite, reflective diffusion, into a layer with a wall at the far side: Z = R_{W} coth\u221a(j\u03c9\u03c4_{W})/\u221a(j\u03c9\u03c4_{W})." : "",
     ].filter(Boolean).join(" "),
     `The real and imaginary parts of ${n} readings from ${wide} were fitted together (complex nonlinear least squares). ${f.weights === "size" ? "Each difference is divided by |Z|, so small and large impedances count alike." : "All differences count the same, so the largest impedances decide."}`,
     `Typical misfit: \u221a[\u03a3|Z_{measured} \u2212 Z_{fit}|^{2}/|Z|^{2}/(2 \u00d7 ${n} \u2212 ${parts.length})] = ${percent(f.miss)}. \u00b1 is one standard error, from how sharply the misfit rises around the best values.`,

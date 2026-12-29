@@ -29,7 +29,6 @@ const ELSEWHERE = new Set([
   "Export ASCII data", "Auto", "relative amplitude",
   "Frequency (Hz)", "Z\u2032 (\u03a9)", "\u2212Z\u2033 (\u03a9)", "(K)",
   "C 1s", "Dots 2 h absorption", "Dots 2 h emission",
-  "one after the other", "beside each other",
 ]);
 /** What stands in a card or in a tool, by the files that make it. */
 const PLACES: Record<string, string[]> = {

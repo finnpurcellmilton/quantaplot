@@ -583,6 +583,19 @@ export function conditionOf(title: string): Condition | null {
   return { what: said, unit: "", by: 1, name: tidy(odd?.name ?? t), ...(odd && { odd: odd.text.trim() }) };
 }
 
+const CALLED: Partial<Record<What, string>> = { concentration: "Concentration", time: "Time", ph: "pH", temperature: "Temperature" };
+
+/** One title for the amounts of several samples, which each table gives a name of its own: "Conc. dye (uM)" and "Conc. dots (uM)" are "Conc. (\u03bcM)". */
+export function commonTitle(titles: string[]): string {
+  const all = titles.map(conditionOf);
+  const [one] = all;
+  if (!one || !all.every((c) => c?.what === one.what && c.unit === one.unit)) return "";
+  const bare = (word: string) => word.replace(/\d+$/, "");
+  const [first, ...others] = titles.map((t) => t.replace(/[([/][^()[\]]*[)\]]?\s*$/, "").trim().split(/\s+/));
+  const kept = first.map((w) => (others.every((l) => l.includes(w)) ? w : others.every((l) => l.some((q) => bare(q).toLowerCase() === bare(w).toLowerCase())) ? bare(w) : "")).filter(Boolean);
+  return `${kept.join(" ") || CALLED[one.what]}${one.unit && ` (${one.unit})`}`;
+}
+
 /** An amount in another unit. */
 export function inUnit(v: number, from: string, to: string): number {
   if (from === to || !alike(from, to)) return v;

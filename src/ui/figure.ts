@@ -13,6 +13,7 @@ import { beyond, hasNmr, windowOf, without } from "../core/nmrsignals";
 import { blankOutside, divide, normaliser, stackStep, toUnit, type Normalise, type Points } from "../core/process";
 import { darkness } from "../core/dark";
 import { radiationOf } from "../core/powder";
+import { commonTitle } from "../core/series";
 import { isPercent } from "../core/tauc";
 import { curveName } from "../core/sweeps";
 import { convertX, groupOf, isAngle, isFalling, isHeat, isNmr, isPhoton, isWide, X_LABEL } from "../core/units";
@@ -373,7 +374,7 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
     fontPt: letterPt(),
     linePt: Number(input("line").value) || 1,
     largePoints: input("old-colors").checked,
-    xLabel: val("xlabel") || own?.xLabel || (shifts && `${nucleusText(now.group.slice(4))} chemical shift (ppm)`) || (!own && now.unit === "other" && shared(list.map((t) => t.xTitle))) || (!own && now.unit === "V" && voltsLabel(list)) || X_LABEL[now.unit],
+    xLabel: val("xlabel") || own?.xLabel || (shifts && `${nucleusText(now.group.slice(4))} chemical shift (ppm)`) || (!own && now.unit === "other" && (shared(list.map((t) => t.xTitle)) || commonTitle(list.map((t) => t.xTitle ?? "")))) || (!own && now.unit === "V" && voltsLabel(list)) || X_LABEL[now.unit],
     yLabel: val("ylabel") || own?.yLabel || (shifts ? "" : titleOf(left(list))),
     typed: { x: !!val("xlabel"), y: !!val("ylabel"), right: !!val("rlabel") },
     ...(two && { right: { label: val("rlabel") || own?.right || titleOf(list.filter((_, i) => rights[i])), range: heightOf("right"), log: own?.rightLog, tint: on("tint") } }),

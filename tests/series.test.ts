@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, howTaken, inOrder, leftOut, listIn, readingsOf, seriesIn, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
+import { across, commonTitle, conditionOf, conditionsFrom, describeTaking, doubtOf, howTaken, inOrder, leftOut, listIn, readingsOf, seriesIn, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
 import { astray, bend, lineThrough, offZero, pm, pointsOf, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
@@ -561,6 +561,15 @@ describe("numbers from spectra", () => {
     expect(["[KI] / mM", "Time (min)", "pH", "Temperature (\u00b0C)", "c (uM)", "Conc", "T (K)", "Voltage (V)"].map((t) => conditionOf(t)).map((c) => c && [c.what, c.unit, c.name])).toEqual([
       ["concentration", "mM", "[KI]"], ["time", "min", "Time"], ["ph", "", "pH"], ["temperature", "\u00b0C", "Temperature"], ["concentration", "\u03bcM", "c"], ["concentration", "", "Conc"], ["temperature", "K", "T"], null,
     ]);
+  });
+
+  it("finds one title for samples that each call their amounts after themselves", () => {
+    expect(commonTitle(["Conc. dye (uM)", "Conc. dots (\u00b5M)"])).toBe("Conc. (\u03bcM)");
+    expect(commonTitle(["c1 (mM)", "c2 (mM)", "c3 (mM)"])).toBe("c (mM)");
+    expect(commonTitle(["CO2 dose 1 (mM)", "CO2 dose 2 (mM)"])).toBe("CO2 dose (mM)");
+    expect(commonTitle(["[KI] / mM", "[KBr] / mM"])).toBe("Concentration (mM)");
+    expect(commonTitle(["Time / min", "t (min)"])).toBe("Time (min)");
+    expect([["c (mM)", "c (uM)"], ["c (mM)", "Time (min)"], ["c (mM)", ""], ["Voltage 1 (V)", "Voltage 2 (V)"], []].map(commonTitle)).toEqual(["", "", "", "", ""]);
   });
 });
 

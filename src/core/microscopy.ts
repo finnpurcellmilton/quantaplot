@@ -457,12 +457,11 @@ export function latticeReport(p: Picture, r: Reading): Report | null {
   const transform = r.step !== undefined;
   const s = r.solution;
   const angle = second ? between(first, second) : undefined;
-  const off = (d: number) => (r.step ? doubt(d, r.step) : undefined);
   const side = r.step ? 1 / r.step : 0;
   const said = own.slice(0, 4).map((q) => `${measured(q.d, 3)} nm${q.plane ? ` for ${planeText(q.plane)}` : ""}`);
   return {
     results: [
-      ...own.slice(0, 3).map((q, i) => ({ name: own.length > 1 ? `Spacing ${i + 1}` : "Spacing", value: `${measured(q.d, 3)} nm`, note: [q.plane && planeText(q.plane), off(q.d) && `\u00b1${sig(off(q.d)!, 1)}`].filter(Boolean).join(", ") })),
+      ...own.slice(0, 3).map((q, i) => ({ name: own.length > 1 ? `Spacing ${i + 1}` : "Spacing", value: `${measured(q.d, 3)} nm`, note: q.plane ? planeText(q.plane) : "" })),
       ...(second && angle !== undefined ? [{ name: `Angle between 1 and ${own.indexOf(second) + 1}`, value: `${angle.toFixed(1)}\u00b0`, note: s && first.plane && second.plane ? `${angleOf(s, first.plane, second.plane).toFixed(1)}\u00b0 in ${s.crystal.name}` : "" }] : []),
     ],
     steps: [
@@ -470,7 +469,7 @@ export function latticeReport(p: Picture, r: Reading): Report | null {
         ? `A square ${sig(side, 3)} nm wide was transformed (two-dimensional Fourier transform, faded out towards its edges). Regular fringes become a pair of spots on either side of the middle.`
         : `The middle of the diffraction pattern was ${centreText(p)}.`,
       `A spot at a distance k from the middle stands for planes that are d = 1/k apart. The first is at ${sig(1 / first.d, 4)} nm^{\u22121}: d = 1/${sig(1 / first.d, 4)} = ${measured(first.d, 4)} nm.${own.length < r.spots.length ? " Spots at twice, three or four times the distance of another one belong to the same planes." : ""}`,
-      ...(transform ? [`The pattern has steps of 1/${sig(side, 3)} nm, so a spacing is known to about half a step: \u00b1d^{2}/(2 \u00d7 ${sig(side, 3)} nm) = \u00b1${sig(off(first.d)!, 1)} nm. A larger square makes the steps finer.`] : []),
+      ...(transform ? [`The pattern has steps of 1/${sig(side, 3)} nm. Half a step is \u00b1d^{2}/(2 \u00d7 ${sig(side, 3)} nm) = \u00b1${sig(doubt(first.d, r.step!), 1)} nm, and a larger square makes the steps finer. An error in the scale of the picture comes on top: if that is 2%, it makes \u00b1${sig(0.02 * first.d, 1)} nm.`] : []),
       ...(s ? [`${s.crystal.name}, seen along ${planeText(s.zone, "[]")}, has planes with these spacings and directions: ${s.hits} of ${s.planes.length} spots fit, with distances off by ${sig(s.offD, 2)}% and angles by ${sig(s.offAngle, 2)}\u00b0. (${s.crystal.source}.)`] : []),
     ],
     cautions: [

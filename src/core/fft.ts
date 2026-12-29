@@ -172,19 +172,50 @@ export function spotAt(p: Pattern, x: number, y: number, ratio = 0): Spot {
   return { kx, ky, d: 1 / Math.hypot(kx, ky), angle: ((angle % 180) + 180) % 180, ratio };
 }
 
+const middle = (v: number[]): number => v.sort((a, b) => a - b)[v.length >> 1] ?? 0;
+
+/** The share of pictures without order that show a spot by chance: about one or two in a hundred. */
+const CHANCE = 0.01;
+
 /**
- * The spots that stand out, strongest first, one of each pair. In a picture without order the strength at one distance from
- * the middle varies by a known law (Rayleigh's), and `least` times the usual one is beyond what chance gives.
+ * How many times the usual strength no place reaches by chance. In a picture without order the strength at one distance from
+ * the middle varies by a known law (Rayleigh's): a share of 2^(-t^2) of all places is above t times the usual one. So the
+ * more places a pattern has, the stronger the strongest of them.
  */
-export function findSpots(p: Pattern, most = 12, least = 4.6): Spot[] {
+const beyondChance = (p: Pattern): number => Math.max(4.6, Math.sqrt(Math.log2(((Math.PI / 2) * ((p.n / 2) * (p.pixel / p.step)) ** 2) / CHANCE)));
+
+/** The spots that stand out, strongest first, one of each pair: at least `least` times as strong as is usual there. */
+export function findSpots(p: Pattern, most = 12, least = beyondChance(p)): Spot[] {
   const { n, data } = p;
   const h = n / 2;
-  const base = usual(p);
+  const step = p.step / p.pixel;
   // rings of the support film and streaks are not spots, so a spot has to stand out from its surroundings too
-  const wide = Math.max(4, Math.round((6 * p.step) / p.pixel));
-  const near = Math.max(1, Math.round((1.5 * p.step) / p.pixel));
+  const wide = Math.max(4, Math.round(6 * step));
+  const near = Math.max(1, Math.round(1.5 * step));
+  // few places lie on a small circle, which leaves its middle value uncertain, so those of its neighbours count too
+  const alone = usual(p);
+  const base = alone.map((v, r) => {
+    const few = alone.subarray(Math.max(0, r - Math.round(2 * step)), r + Math.round(2 * step) + 1);
+    return Math.max(v, few.reduce((a, b) => a + b, 0) / few.length);
+  });
   // close to the middle, large shapes in the picture are strong everywhere
-  const inner = Math.max(5 * (p.step / p.pixel), 6);
+  const inner = Math.max(5 * step, 6);
+  const at = (x: number, y: number) => data[Math.min(n - 1, Math.max(0, Math.round(y))) * n + Math.min(n - 1, Math.max(0, Math.round(x)))];
+  /**
+   * How strong the pattern usually is right beside a place, along the line through the middle and along the circle. Noise
+   * between the lines of a scan or a camera makes a streak through the middle, and a support film makes rings that aren't
+   * quite round. Neither is a spot.
+   */
+  const beside = (x: number, y: number, r: number): number => {
+    const [cos, sin] = [(x - h) / r, (y - h) / r];
+    const [line, arc]: number[][] = [[], []];
+    const reach = Math.max(20 * step, r / 2);
+    for (let q = Math.max(inner, r - reach); q < Math.min(h - 1, r + reach); q++) if (Math.abs(q - r) > 2 * near) line.push(at(h + q * cos, h + q * sin) / (base[Math.round(q)] || Infinity));
+    for (let s = 2 * near + 1; s <= Math.min(16 * step, 1.5 * r); s++) for (const turn of [-s / r, s / r]) for (const q of [r - step, r, r + step]) {
+      arc.push(at(h + q * (cos * Math.cos(turn) - sin * Math.sin(turn)), h + q * (sin * Math.cos(turn) + cos * Math.sin(turn))));
+    }
+    return Math.max(middle(line) * base[Math.round(r)], middle(arc));
+  };
   const found: { x: number; y: number; ratio: number }[] = [];
   for (let y = 1; y <= h; y++) {
     for (let x = 1; x < n - 1; x++) {
@@ -206,7 +237,7 @@ export function findSpots(p: Pattern, most = 12, least = 4.6): Spot[] {
         sum += data[(y + j) * n + x + i];
         count++;
       }
-      if (v * count > 0.75 * least * sum) found.push({ x, y, ratio });
+      if (v * count > 0.75 * least * sum && v >= least * beside(x, y, r)) found.push({ x, y, ratio });
     }
   }
   return found

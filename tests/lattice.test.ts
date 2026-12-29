@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { exampleAfm } from "../src/example-afm";
 import { exampleMicrographs, exampleXrays } from "../src/example-micrographs";
-import { patternLook, radial, recorded, searchRings, searchSpots, spotFrom, transformed } from "../src/core/diffraction";
+import { patternLook, radial, recorded, searchRings, searchSpots, spotFrom, squareOf, transformed } from "../src/core/diffraction";
 import { elementsReport, explain, symbolsIn } from "../src/core/elements";
 import { patternOf, transform } from "../src/core/fft";
 import { angleBetween, identify, identifyRings, KNOWN, planeText, reflections, ringsOf, spacing } from "../src/core/lattice";
 import { autoLook, type Micrograph } from "../src/core/micrograph";
-import { latticeReport, nameRings, pictureFrom, ringReport } from "../src/core/microscopy";
+import { latticeReport, nameRings, pictureFrom, PLANE, relevel, ringReport } from "../src/core/microscopy";
 import { lineProfile, periodOf } from "../src/core/profile";
 import { linesOf, suggestElements, xrayPeaks } from "../src/core/xrays";
 import { noise } from "./make";
@@ -70,6 +71,10 @@ describe("the Fourier transform", () => {
     expect([best[0].crystal.name, best[0].hits]).toEqual(["CdSe, zinc blende", 4]);
     expect(best[0].offAngle).toBeLessThan(1);
     expect(patternLook(f).white).toBeGreaterThan(patternLook(f).black);
+    // the steps of the pattern say little about how far off a spacing can be, as the scale of the picture can be off by more
+    const r = latticeReport(picture(m), { spots, step: f.step })!;
+    expect(r.results.map((q) => q.note).join()).not.toContain("\u00b1");
+    expect(r.steps.join(" ")).toContain("if that is 2%, it makes \u00b10.007 nm.");
   });
 
   it("can be read as rings, as for many small crystals", () => {
@@ -78,6 +83,35 @@ describe("the Fourier transform", () => {
     // the spots of the other planes are lost in the mean of a whole circle
     expect(ds.length).toBe(1);
     expect(Math.abs(ds[0] / 0.3509 - 1)).toBeLessThan(0.01);
+  });
+
+  it("shows no spots where there is no lattice", () => {
+    const n = 256;
+    const found = (make: (next: () => number) => (x: number, y: number) => number, seed: number) => {
+      const next = noise(seed);
+      const at = make(next);
+      const data = Float32Array.from({ length: n * n }, (_, i) => at(i % n, Math.floor(i / n)) + next());
+      return searchSpots(transformed({ data, width: n, height: n, pixel: 1 }, { x: 0, y: 0, width: n, height: n })).length;
+    };
+    const list = (next: () => number) => Float32Array.from({ length: n }, next);
+    const seeds = [1, 2, 3, 4];
+    const plain = () => () => 0;
+    // each line of a scan lies a little higher or lower than the one before, and so do the rows and columns of a camera
+    const scanned = (next: () => number) => { const l = list(next); return (_: number, y: number) => 2 * l[y]; };
+    const camera = (next: () => number) => { const [c, r] = [list(next), list(next)]; return (x: number, y: number) => 0.6 * (c[x] + r[y]); };
+    for (const make of [plain, scanned, camera]) expect(seeds.map((k) => found(make, k))).toEqual([0, 0, 0, 0]);
+    // fringes are found under the same noise, also where they lie along the lines
+    const fringes = (next: () => number) => { const l = list(next); return (x: number, y: number) => l[y] + 0.5 * Math.cos((2 * Math.PI * (x + 0.3 * y)) / 7) + Math.cos((2 * Math.PI * y) / 9); };
+    for (const k of seeds) expect(found(fringes, k)).toBe(2);
+  });
+
+  it("shows no spots in the examples that have no lattice", () => {
+    for (const m of [exampleMicrographs()[0], ...exampleAfm()]) {
+      const p = picture(m);
+      if (p.zUnit) relevel(p, PLANE);
+      const f = transformed(p, squareOf(p, { x: 0, y: 0, width: p.width, height: p.height }));
+      expect(searchSpots(f).map((q) => q.d.toFixed(2)), m.name).toEqual([]);
+    }
   });
 
   it("has steps that a larger square makes finer", () => {

@@ -248,24 +248,24 @@ function work(p: Points, r: Radiation): PeakFit {
   const more = hidden(p.y, seenNoise);
   const sigma = seenNoise.map((v) => v * more);
   const widest = Math.min(n / 3, 7 / step);
-  let seen = thin(bulges(p.y, sigma, widest), r, p.x, step);
-  let best = fitAll(p, sigma, seen, r, step, more);
-  // what the first round left standing shows the peaks that hid beside others
+  const fitted = (q: Part): Seen[] => q.peaks.map((k) => ({ at: nearest(p.x, k.at), width: k.width / step, sure: k.sure }));
+  let best = fitAll(p, sigma, thin(bulges(p.y, sigma, widest), r, p.x, step), r, step, more);
+  let last = best;
+  // what a round leaves standing shows the peaks that hid beside others. The second goes on from the first even where that spoilt something: it often takes both
   for (let round = 0; round < 2; round++) {
-    const rest = p.y.map((v, i) => v - best.total[i]);
-    const wide = best.peaks.map((q) => q.width / step);
-    const others = bulges(rest, sigma.map((v, i) => Math.hypot(v, 0.03 * Math.max(0, best.total[i] - best.under[i]))), Math.min(widest, 2 * Math.max(6, ...wide)), 6).filter((q) => best.peaks.every((k) => Math.abs(k.at - p.x[q.at]) > 0.45 * Math.max(k.width, q.width * step)));
+    const rest = p.y.map((v, i) => v - last.total[i]);
+    const wide = last.peaks.map((q) => q.width / step);
+    const others = bulges(rest, sigma.map((v, i) => Math.hypot(v, 0.03 * Math.max(0, last.total[i] - last.under[i]))), Math.min(widest, 2 * Math.max(6, ...wide)), 6).filter((q) => last.peaks.every((k) => {
+      // one that is much narrower can be one of two that were taken for a single wide peak
+      const apart = q.width * step < 0.5 * k.width ? 0.25 : 0.45;
+      return Math.abs(k.at - p.x[q.at]) > apart * Math.max(k.width, q.width * step);
+    }));
     if (!others.length) break;
-    seen = [...best.peaks.map((q) => ({ at: nearest(p.x, q.at), width: q.width / step, sure: q.sure })), ...others.slice(0, 12)];
-    const next = fitAll(p, sigma, seen, r, step, more);
-    if (next.sum > 0.97 * best.sum) break;
-    best = next;
+    last = fitAll(p, sigma, [...fitted(last), ...others.slice(0, 12)], r, step, more);
+    best = better(best, last, p, sigma);
   }
   // the widths so far come from a rough search, and they set the limits and the steps of the fit, so once more with the fitted ones
-  if (best.peaks.length) {
-    const next = fitAll(p, sigma, best.peaks.map((q) => ({ at: nearest(p.x, q.at), width: q.width / step, sure: q.sure })), r, step, more);
-    if (next.peaks.length >= best.peaks.length) best = next;
-  }
+  if (best.peaks.length) best = better(best, fitAll(p, sigma, fitted(best), r, step, more), p, sigma, true);
   const top = Math.max(0, ...best.peaks.map((q) => q.area));
   return { ...best, peaks: best.peaks.map((q) => ({ ...q, share: q.area / top })) };
 }
@@ -307,6 +307,38 @@ function thin(all: Seen[], r: Radiation, x: Float64Array, step: number): Seen[] 
 
 interface Part extends PeakFit {
   sum: number;
+  /** The first and the last reading of each group of peaks that was fitted together. */
+  spans: [number, number][];
+}
+
+/**
+ * Two fits put together: the second counts in each stretch of peaks where it takes off 3% of all that the first left over, and where it
+ * only `refines` the first, also where it is as close. New peaks can mend one place and spoil another, so a fit is neither taken nor left as a whole.
+ */
+function better(a: Part, b: Part, p: Points, sigma: Float64Array, refines = false): Part {
+  const [total, under] = [Float64Array.from(b.total), Float64Array.from(b.under)];
+  const off = (v: Float64Array, from: number, to: number) => {
+    let sum = 0;
+    for (let i = from; i <= to; i++) sum += ((p.y[i] - v[i]) / sigma[i]) ** 2;
+    return sum;
+  };
+  const stretches: [number, number][] = [];
+  for (const [from, to] of [...a.spans, ...b.spans].sort((q, k) => q[0] - k[0])) {
+    const last = stretches.at(-1);
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+    else stretches.push([from, to]);
+  }
+  const kept = stretches.map(([from, to]) => {
+    const [was, is] = [a, b].map((q) => q.peaks.filter((k) => k.at >= p.x[from] && k.at <= p.x[to]));
+    const [before, after] = [a, b].map((q) => off(q.total, from, to));
+    const later = after < before - 0.03 * a.sum || (refines && after < 1.05 * before && is.length >= was.length);
+    if (!later) {
+      total.set(a.total.subarray(from, to + 1), from);
+      under.set(a.under.subarray(from, to + 1), from);
+    }
+    return { peaks: later ? is : was, spans: (later ? b : a).spans.filter((s) => s[0] >= from && s[1] <= to) };
+  });
+  return { peaks: kept.flatMap((k) => k.peaks), total, under, sum: off(total, 0, total.length - 1), spans: kept.flatMap((k) => k.spans) };
 }
 
 /** Fit peaks that reach into each other together, and the others one by one, each group on its own background. */
@@ -339,7 +371,7 @@ function fitAll(p: Points, sigma: Float64Array, seen: Seen[], r: Radiation, step
   for (let i = 0; i < n; i++) sum += ((p.y[i] - total[i]) / sigma[i]) ** 2;
   // the same peak can come out of two groups that touch
   const kept = peaks.sort((a, b) => b.sure - a.sure).filter((q, i, all) => !all.slice(0, i).some((o) => Math.abs(o.at - q.at) < 0.25 * Math.max(o.width, q.width)));
-  return { peaks: kept.sort((a, b) => a.at - b.at).map((q) => ({ ...q, share: 1 })), total, under, sum };
+  return { peaks: kept.sort((a, b) => a.at - b.at).map((q) => ({ ...q, share: 1 })), total, under, sum, spans: groups.map((g) => [g.from, g.to]) };
 }
 
 /** Bernstein's polynomials, which make any smooth curve, and never one below zero while none of them is. */

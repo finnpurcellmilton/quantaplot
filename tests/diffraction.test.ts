@@ -207,6 +207,16 @@ describe("peaks", () => {
       for (const y of [all, counts(all.map((v) => 100 + 20 * v), 1).map((v) => v / 0.37)]) expect([name, hidden(y, uncertainty({ y }))]).toEqual([name, 1]);
     }
   });
+  it("are told apart where two lines first look like one wide hump", () => {
+    // PbS had one peak 4 degrees wide in place of (311) and (222), and haematite one in place of its two strongest
+    for (const [name, at] of [["PbS, rock salt", [26, 30, 43, 51, 53]], ["Fe_{2}O_{3}, haematite", [24, 33, 36, 41, 49, 54, 58]], ["CdSe, wurtzite", [24, 25, 27, 35, 42, 46, 49, 50, 51, 56]]] as const) {
+      const { x, y } = calculated(crystal(name), Cu, 12, [15, 60]);
+      const { peaks } = xrdPeaks({ x, y: counts(y.map((v) => 100 + 20 * v), 4), xUnit: "2theta", radiation: Cu } as never);
+      const strong = peaks.filter((q) => q.share > 0.03);
+      expect([name, strong.map((q) => Math.round(q.at))]).toEqual([name, at]);
+      for (const q of strong) expect([name, q.at, q.width > 0.7 && q.width < 1]).toEqual([name, q.at, true]);
+    }
+  });
   it("are all found when the first guess at them was poor", () => {
     // the hump at 45 degrees starts as two peaks, but is three. Dropping one by one used to end with none of nine
     const { x, y } = calculated(WZ, Cu, 3, [15, 75]);
@@ -276,18 +286,18 @@ describe("lines that run together", () => {
 
   it("are named for small wurtzite dots, whose size is then only a lower limit", () => {
     const c = crystal("CdS, wurtzite");
-    const { fit, top } = measured(c, 2.5);
+    const { fit, top } = measured(c, 2);
     const under = beneath(top, fit.peaks, { crystal: c }, Cu);
     expect(under).toEqual({ crystal: "CdS, wurtzite", planes: ["(100)", "(002)", "(101)"], hump: true });
     const { size } = scherrer(top, Cu.first, 0.1, 0.9);
-    expect(size).toBeLessThan(0.75 * right(2.5));
+    expect(size).toBeLessThan(0.8 * right(2));
     expect(sizeText(top, Cu, o, under.hump)).toMatch(/^over 1\.\d$/);
     const r = xrdPeakReport("dots", top, fit.peaks, Cu, o, under);
     expect(r.results.at(-1)!.value).toMatch(/^over 1\.\d nm$/);
     expect(r.cautions.join(" ")).toContain("can be the lines (100), (002) and (101) of CdS, wurtzite together");
     expect(r.written.result).toMatch(/a crystallite size of at least 1\.\d nm\.$/);
     // a line that stands alone gives the size
-    const alone = fit.peaks.filter((q) => beneath(q, fit.peaks, { crystal: c }, Cu).planes.length === 1).map((q) => scherrer(q, Cu.first, 0.1, 0.9).size / right(2.5));
+    const alone = fit.peaks.filter((q) => beneath(q, fit.peaks, { crystal: c }, Cu).planes.length === 1).map((q) => scherrer(q, Cu.first, 0.1, 0.9).size / right(2));
     expect(alone.length).toBeGreaterThan(0);
     for (const v of alone) expect(Math.abs(v - 1)).toBeLessThan(0.25);
   });

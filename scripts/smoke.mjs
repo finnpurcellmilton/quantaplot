@@ -1486,6 +1486,18 @@ async function plotting() {
       seen.push(await now());
     }
     check("the quantum yield of one decay isn't used for the next", seen.join() === "40 Radiative rate 5.00,\u2009no rate,40 Radiative rate 5.00".replace("\u2009", " "), seen.join("; "));
+    const [saved] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
+    const work = readFileSync(await saved.path(), "utf8");
+    const [typed] = /"phi": ?\{[^}]*"40"\s*\}/.exec(work) ?? [""];
+    const [other, got] = [await open(), []];
+    // as it was up to 0.34.0, one yield for all; and with a number where there should be text
+    for (const phi of ['"phi": "40"', typed.replace('"40"', "40")]) {
+      await other.setInputFiles("#file", { name: "old.quantaplot", mimeType: "", buffer: Buffer.from(work.replace(typed, phi)) });
+      await other.waitForSelector("#answer .results");
+      got.push(/Radiative rate\s+\S+/.exec(await other.locator("#answer .results").innerText())?.[0].replace(/\s+/g, " ") ?? "no rate");
+    }
+    check("saved work keeps a yield that was typed, and survives one that isn't text", typed !== "" && got.join() === "Radiative rate 5.00,no rate", `${typed} ${got.join("; ")}`);
+    await other.close();
   }
   await page.locator('#models input[aria-label="Use a stretched exponential"]').check();
   const smooth = (await page.locator("#all-decays").innerText()).replace(/\s+/g, " ");

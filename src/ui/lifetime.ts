@@ -179,7 +179,11 @@ export function lifetimeTool(p: Parts): ToolPanel {
     const each = (i: number) => (now.n > 1 ? [`\u03c4_{${i + 1}}, ${name}`, "Share of the amplitude", "Share of the light"] : [`\u03c4, ${name}`]);
     const what = symbols ? [`${symbols.tau}, ${name}`, symbols.width] : Array.from({ length: now.n }, (_, i) => each(i)).flat();
     // a radiative rate needs a yield, and those belong to one decay each
-    const rates = list.some((d) => phiOf(d) !== undefined);
+    const yieldOf = (d: Trace) => {
+      const phi = phiOf(d);
+      return phi !== undefined && phi > 0 && phi <= 1 ? phi : undefined;
+    };
+    const rates = list.some((d) => yieldOf(d) !== undefined);
     const head = ["Sample", ...what, ...(mixed ? [`Amplitude average, ${name}`, `Intensity average, ${name}`] : []), "\u03c7^{2}", ...(rates ? ["Quantum yield, %", "k_{r}, \u03bcs^{\u22121}", "k_{nr}, \u03bcs^{\u22121}"] : [])];
     const rows = list.map((d) => {
       const r = d.id === current().id ? now : fitted(d, { ...input(d, false), exponentials: now.n, shape: now.shape, only: true });
@@ -196,8 +200,8 @@ export function lifetimeTool(p: Parts): ToolPanel {
         f.spread
           ? [withError(t(f.spread.tau), error(t(f.spread.tauError))), width(f.spread)]
           : f.components.flatMap((c, i) => [withError(t(c.tau), error(t(c.tauError))), ...(now.n > 1 ? [percent(share.amplitude[i], 1), percent(share.light[i], 1)] : [])]);
-      const phi = phiOf(d);
-      const rate = (part: number) => fixed((1000 * part) / mean.byAmplitude, 3);
+      const phi = yieldOf(d);
+      const rate = (part: number) => fixed(Number.isFinite(mean.byAmplitude) ? (1000 * part) / mean.byAmplitude : NaN, 3);
       const last = phi === undefined ? ["\u2014", "\u2014", "\u2014"] : [figure(100 * phi), rate(phi), rate(1 - phi)];
       return [d.name, ...own, ...(mixed ? [fixed(t(mean.byAmplitude), 4), fixed(t(mean.byLight), 4)] : []), f.chi.toFixed(3), ...(rates ? last : [])];
     });
@@ -239,6 +243,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
     state: (of) => ({ ...set, ...(of && { trace: of[0].id, prompt: of[1]?.id ?? null }) }),
     load(saved) {
       set = taken(start(), saved);
+      set.phi = Object.fromEntries(Object.entries(set.phi).filter(([, v]) => typeof v === "string"));
       // up to 0.34.0 there was one for all decays, typed for the one on show
       const { phi } = (saved ?? {}) as { phi?: unknown };
       const t = pick(set.trace, host.all().filter((q) => q.kind === "decay")) as Trace | undefined;

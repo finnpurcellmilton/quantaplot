@@ -36,7 +36,7 @@ Draw a finger across the figure to zoom, and tap it twice to see everything. One
 
 ## Colours and small print
 
-- The first eight colours can be told apart with the common forms of colour blindness. "Look" also gives lines dashes, and points other shapes.
+- Colour-blind readers can tell the usual colours of the traces apart. [More about colours and lines](figures.md#finishing-a-figure).
 - The page can be enlarged to 400%, follows the size of letters that you set in the browser, and has a dark look if your computer asks for one. In Windows it takes over a contrast theme.
 
 ## What doesn't work yet

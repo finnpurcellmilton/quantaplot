@@ -25,7 +25,7 @@ Drop files onto the page and they are plotted. What is said here holds for all k
 - **Draws bar charts.** Paste a table of samples and values, or type one. Repeats become a mean with its error bar. [More below](#bar-charts).
 - **Draws maps and 3D plots.** A scan of excitation and emission becomes a contour map, a surface, or a row of lines in 3D, which you turn with the mouse. So does any series of spectra, over time or temperature for example. [More below](#maps-and-3d-plots).
 - **Lets you finish the figure here.** Two vertical axes, a second scale along the top, a break in the axis, insets, arrows and text, and a line style for each trace. Every step can be undone. [More below](#finishing-a-figure).
-- **Saves at the printed size.** Choose the column width of your journal, or the width of a page in Word, and the text comes out at the point size you set. The page says how high the figure is, and when that is more than journals print. PNG and TIFF files carry their resolution, so Word places them at the right size. A PDF is one page of the size of the figure, with sharp lines, its text as text, and its font inside. SVG and CSV are there too.
+- **Saves at the printed size.** Choose the column width of your journal, or the width of a page in Word, and the text comes out at the point size you set. The page says how high the figure is, and when that is more than journals print. PNG and TIFF are saved at 600 dpi, or at 300 or 1200 if you choose that under "Resolution and unsaved work". They carry their resolution, so Word places them at the right size. A PDF is one page of the size of the figure, with sharp lines, its text as text, and its font inside. SVG and CSV are there too.
 - **Saves your work.** One file holds the figure with its traces, settings, measurements, structures and text. Open it later and go on where you stopped, or give it to somebody else.
 - **Puts chemical structures on the figure.** Open a ChemDraw or `.mol` file, paste SMILES, draw the molecule, or start from a common dye or ligand. It goes where it covers no data, and you can drag it somewhere else. Bonds and letters keep the ACS proportions that ChemDraw uses.
 - **Writes the caption and methods for Word.** One button copies the figure, a numbered caption, your results, the methods and their references. Another saves them as a Word file. The text repeats what your files and settings say, such as the instrument and its scan speed. What they don't say, such as the solvent, is left as a yellow gap for you to fill in. What there is to check about a number stands behind it, also in yellow. If you keep two or more results, their values stand in a table as well, and so does the table of many files. Change what you like: your own sentences stay as they are, and the others go on following the data.
@@ -36,19 +36,19 @@ Drop files onto the page and they are plotted. What is said here holds for all k
 
 ![A figure of four panels from simulated data: absorption and emission with an axis each, energies along the top, an arrow and a dashed line; infrared spectra with a break in the axis; emission from 80 to 300 K in blue to red, with the intensities in an inset; and an absorption spectrum with its Tauc plot in an inset](styling.png)
 
-- **Two vertical axes.** When traces measure different things, press "Give them an axis each". The axes take the colours of their traces. "Look", beside each trace, moves it from one axis to the other.
-- **The axes your way.** Type where each axis starts and ends, or hold Shift and drag a box to zoom in. Put a second scale along the top: eV over nm, μm over cm⁻¹, or the spacing d over 2θ. Leave out a part of the axis where nothing happens, which suits infrared spectra. Set the step between the numbers, and choose the frame and grid lines. Sizes, times, and tables without values below zero, such as doses, can have a logarithmic horizontal axis. Long numbers share one power of ten, which stands in the title, as in "Intensity (10⁵ counts)". A title that you type stays as you typed it, and each number has the power instead.
-- **Notes.** Add text, arrows, boxes, circles, shaded parts, and upright or level lines. Drag them into place, or type exactly where they stand. They stay with the data when you zoom or change from nm to eV. Micrographs take text, arrows, boxes and circles too, in white with a dark rim. There are buttons for Greek letters and other symbols.
+- **Two vertical axes.** When traces measure different things, press "Use two vertical axes". The axes take the colours of their traces. "Look", beside each trace, moves it from one axis to the other.
+- **The axes your way.** Type where each axis starts and ends, or hold Shift and drag a box to zoom in. Put a second scale along the top: eV over nm, μm over cm⁻¹, or the spacing d over 2θ. Put a break into the axis where nothing happens, which suits infrared spectra. Set the step between the numbers, and choose the frame and grid lines. Sizes, times, and tables without values below zero, such as doses, can have a logarithmic horizontal axis. Long numbers share one power of ten, which stands in the title, as in "Intensity (10⁵ counts)". A title that you type stays as you typed it, and each number has the power instead.
+- **Notes.** Add text, arrows, boxes, circles, shaded parts, and vertical or horizontal lines. Drag them into place, or type exactly where they stand. They stay with the data when you zoom or change from nm to eV. Micrographs take text, arrows, boxes and circles too, in white with a dark rim. There are buttons for Greek letters and other symbols.
 - **Insets.** "+ Add an inset" puts a small copy of the plot inside it. Zoom that in on a part, or show something else in it: another spectrum, a Tauc plot, a table of points or a micrograph. It starts at a size at which it hides nothing. Drag it where you want it, or let it find a free place, for which the vertical axis can grow a little. If an inset covers something, the page says so.
 - **The look of each trace.** Dashed or dotted lines, their width, the shape of the points, hollow points, a tinted area, and the order. Five sets of colours cover separate samples, a series, and print in black and grey.
 - **Lines that don't run together.** NMR, infrared, Raman, XRD, EDX and XPS spectra and decays have thinner lines than other plots, so that close bands and noise stay apart. Points are smaller where they would lie on each other. A width that you choose is used as it is.
 - **A series in its order.** Files that are opened together come in the order of the times, concentrations or other amounts in their names, with 30 min before 1 h. For traces that were opened one after the other, press "Put in order" above the list. "Untick all" hides all of them at once, when you want to look at only one or two.
 - **A series is seen as one.** When the names of four or more traces give a time, a concentration, a pH or a temperature that only rises or falls, the colours go from blue for the lowest to red for the highest. The page says so under the figure, and you can choose others under Settings.
 - **Colours for every eye.** All colours stand out from white as journals ask for lines, and colour-blind readers can tell the eight for separate samples apart. With more than eight samples on one plot, the colours come again with dashed lines. Work saved with version 0.34 or before keeps the colours it had, until you untick "Colours and lines of version 0.34" under Settings.
-- **One colour for each sample.** Traces with the same name have the same colour in every panel, whatever was measured, and the key names each sample once. If you choose another colour for one of them, you can give it to the others too. "Same name, same colour" under Settings turns this off.
-- **The same look every time.** Keep the look of a figure under a name, and use it for the next one. Samples of the same name get the colours they had there, in whatever order you open them. You can also take it from a saved work file, for example from somebody else in the group.
+- **One colour for each sample.** Traces with the same name have the same colour in every panel, whatever was measured, and the legend names each sample once. If you choose another colour for one of them, you can give it to the others too. "Same name, same colour" under Settings turns this off.
+- **The same style every time.** "Save this style for other figures", at the end of the settings, keeps the style of a figure under a name, for the next ones. Samples of the same name get the colours they had there, in whatever order you open them. You can also take it from a saved work file, for example from somebody else in the group.
 - **Where a close-up is from.** When one panel or inset shows a part of a micrograph that another panel shows whole, a dashed box marks the place, with the letter of the panel.
-- **Undo.** Ctrl+Z and Ctrl+Y (⌘Z and ⇧⌘Z on a Mac) go back and forth through the last 60 steps. [All keys](keys.md#keys).
+- **Undo.** You can go back through the last 60 steps, and forth again. [All keys](keys.md#keys).
 
 The caption for Word knows about all this. It says which axis is for what, what was left out and what the inset shows.
 
@@ -61,7 +61,7 @@ The caption for Word knows about all this. It says which axis is for what, what 
 - **Error bars you choose.** Standard deviation, standard error or 95% confidence interval. The caption says which, and of how many measurements.
 - **Each measurement can be shown** as a small circle on its bar, which journals ask for more and more.
 - **Five ways to draw them.** Side by side, stacked, stacked to 100%, as points, or as points and lines. Bars can be filled, tinted, outlined or striped, in the order of the table or of their height, with the values written on them.
-- **Two axes** when the table holds things in two units, such as a quantum yield in % and a lifetime in ns. "One vertical axis again" undoes that. With three units or more, use a panel for some of them.
+- **Two axes** when the table holds things in two units, such as a quantum yield in % and a lifetime in ns. "Use one vertical axis" undoes that. With three units or more, use a panel for some of them.
 - **From the tools here.** The tables of dot sizes, lifetimes and fitted bands have a button "Make a bar chart".
 
 ## Maps and 3D plots
@@ -71,10 +71,10 @@ The caption for Word knows about all this. It says which axis is for what, what 
 Open the file of a 3D scan and the map is there. Or plot at least three spectra and press "Map and 3D".
 
 - **Three ways to draw it.** A contour map with a scale of colours, a surface (with a map under it if you like), or each spectrum as a line that hides what is behind it. Drag to turn a surface, and drag across a map to zoom in.
-- **Takes out scattered light.** The lines at the excitation wavelength, at two and three times that and at half of it are found, and their width is measured. The last three are there because a grating also lets through light of a half and a third of the wavelength it is set to. They are left white ([Zepp and others, 2004](https://doi.org/10.1016/j.marchem.2004.02.006)) or bridged ([Bahram and others, 2006](https://doi.org/10.1002/cem.978)), and you can show them or type another width. The Raman line of the solvent can go too.
+- **Removes scattered light.** The lines at the excitation wavelength, at two and three times that and at half of it are found, and their width is measured. The last three are there because a grating also lets through light of a half and a third of the wavelength it is set to. They are left white ([Zepp and others, 2004](https://doi.org/10.1016/j.marchem.2004.02.006)) or bridged ([Bahram and others, 2006](https://doi.org/10.1002/cem.978)), and you can show them or type another width. The Raman line of the solvent can go too.
 - **Finds the maxima.** Each gets its excitation and emission wavelength, in a table and on the figure. Scattered light isn't among them, even if you show it. You also see whether the emission moves with the excitation wavelength.
-- **Takes out single spectra.** Click on the map, and add the emission spectrum or the excitation spectrum there to your traces.
-- **In nm, eV or cm⁻¹,** with seven scales of colour, linear or logarithmic heights, and each spectrum scaled on its own if you want. "CSV data" saves the heights as one table.
+- **Extracts single spectra.** Click on the map, and add the emission spectrum or the excitation spectrum there to your traces.
+- **In nm, eV or cm⁻¹,** with seven scales of colour, linear or logarithmic heights, and each spectrum scaled on its own if you want. "CSV" saves the heights as one table.
 
 ## Good to know
 
@@ -93,9 +93,7 @@ Open the file of a 3D scan and the map is there. Or plot at least three spectra 
 - With two vertical axes, only the heights on the same axis can be compared. Where two curves cross then depends on the scales and means nothing.
 - The column widths in the "Size" menu are those that the publishers asked for in December 2026, as far as I could find them. Journals differ, so check the guide of yours.
 - A note keeps its height on the paper when you scale the traces in another way. Check the arrows after normalising.
-- Looks are kept in your browser on this computer. Clearing the browser's data removes them, and Safari removes them by itself after a week without a visit. A file with your work keeps its look too, and you can take it from there.
-- The letters of a PDF are Liberation Sans, a free font as wide as Arial that looks almost the same. If your journal insists on Arial itself, send a TIFF, which takes the Arial of your computer.
-- Letters that this font lacks, such as Chinese or Arabic ones, go into a PDF as very fine dots (about 2000 to the inch at 9 pt). You can still search for them, but not for words that run from the right.
+- Styles are kept in your browser on this computer. They go when you clear its data, and Safari removes them after a week without a visit. Save the work too, and take the style from that file.
 
 ### Bars and maps
 
@@ -106,14 +104,14 @@ Open the file of a 3D scan and the map is there. Or plot at least three spectra 
 - A dark sample absorbs its own light, which moves and lowers the maxima of a map. Quantaplot corrects single spectra for this, but not maps, so dilute until the absorbance is below about 0.1.
 - A surface in 3D hides what is behind it, and heights are hard to read off. Use the map for reading, and 3D for the impression.
 
-### Texts, structures and saved work
+### Texts and structures
 
 - Read the methods text before you use it. The settings in it are those stored in the file, and only you know whether the rest is true of your experiment.
 - To describe a measurement, press "Add it to the methods text" under its working.
-- Copied from Safari, the number of a figure is plain text, and Word doesn't count it. "Save as a Word file" gives a number that Word counts.
 - Bonds drawn to the middle of a ring in ChemDraw, as in ferrocene, are left out, and a message says so.
 - Write `CuInS_{2}` for a subscript and `cm^{-1}` for a superscript, in names, titles and notes.
-- Work with micrographs or 2D NMR spectra is saved with all of their data, so the file can be large.
-- Work saved with version 0.6.0 opens as before. If 0.6.0 opens a figure with several panels, it shows only the one that was on screen.
-- A saved work file (`.quantaplot`) is text and holds your data, so share it as you would share the data.
-- Work that you haven't saved is kept in your browser, on this computer, and offered when you open the page again. It is thrown away once you save the work to a file, and otherwise when the page is next opened after more than a week. On a computer that others use, press "Keep no copies here" in the message that comes with the first copy, or "Throw all of it away and keep no copies here" where work is offered. Both also take away the looks and the ways to read tables that are kept in this browser. To stop the copies alone, untick "Keep unsaved work in this browser" under "Save the work". This is a safety net and no archive: clearing the browser's data removes it, so save what matters.
+
+### Saved and unsaved work
+
+- A saved work file (`.quantaplot`) is text and holds your data, so share it as you would share the data. With micrographs or 2D NMR spectra it can be large.
+- Work that you haven't saved is kept in your browser, on this computer, and offered when you open the page again. It is thrown away once you save the work to a file, and otherwise when the page is next opened after more than a week. On a computer that others use, press "Keep no copies here" in the message that comes with the first copy, or "Throw all of it away and keep no copies here" where work is offered. Both also remove the styles and the ways to read tables that are kept in this browser. To stop the copies alone, untick "Keep unsaved work in this browser" under "Resolution and unsaved work". This is a safety net and no archive: clearing the browser's data removes it, so save what matters.

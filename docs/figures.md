@@ -44,7 +44,7 @@ Drop files onto the page and they are plotted. What is said here holds for all k
 - **A series is seen as one.** When the names of four or more traces give a time, a concentration, a pH or a temperature that only rises or falls, the colours go from blue for the lowest to red for the highest. The page says so under the figure, and you can choose others under Settings.
 - **Colours for every eye.** All colours stand out from white as journals ask for lines, and colour-blind readers can tell the eight for separate samples apart. Work saved with version 0.34 or before keeps the colours it had, until you untick "Colours of version 0.34" under Settings.
 - **One colour for each sample.** Traces with the same name have the same colour in every panel, whatever was measured, and the key names each sample once. If you choose another colour for one of them, you can give it to the others too. "Same name, same colour" under Settings turns this off.
-- **The same look every time.** Keep the look of a figure under a name, and use it for the next one. You can also take it from a saved work file, for example from somebody else in the group.
+- **The same look every time.** Keep the look of a figure under a name, and use it for the next one. Samples of the same name get the colours they had there, in whatever order you open them. You can also take it from a saved work file, for example from somebody else in the group.
 - **Where a close-up is from.** When one panel or inset shows a part of a micrograph that another panel shows whole, a dashed box marks the place, with the letter of the panel.
 - **Undo.** Ctrl+Z and Ctrl+Y go back and forth through the last 60 steps. [All keys](keys.md#keys).
 

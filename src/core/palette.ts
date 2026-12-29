@@ -1,3 +1,5 @@
+import type { TraceStyle } from "./trace";
+
 /**
  * Eight colours in a fixed order, some dark and some light, as that is a difference which colour-blind people see too.
  * Each has a contrast to white of 3 or more, so that thin lines are seen in print, and the first four differ the most.
@@ -67,6 +69,30 @@ export function placesFor(here: readonly Placed[], elsewhere: readonly Placed[],
     t.slot = twin?.slot ?? (free < DISTINCT.length ? free : lowest(all.filter((o) => o.group === t.group)));
   }
   return mine.map((t) => t.slot!);
+}
+
+/** A trace as a look remembers it. Looks that were kept until version 0.34 have no names, only an order. */
+export interface Remembered {
+  name?: string;
+  kind?: string;
+  color?: string;
+  slot?: number;
+  style?: TraceStyle;
+}
+
+/**
+ * What a look has for each of these traces: all of it for the same name and kind, the colour alone for something else
+ * that was measured of the same sample, and nothing for a trace that it doesn't know.
+ */
+export function remembered(traces: readonly { name: string; kind: string; style?: TraceStyle }[], look: readonly Remembered[]): (Remembered | undefined)[] {
+  const left = [...look];
+  return traces.map((t) => {
+    const same = left.findIndex((q) => q.name === t.name && q.kind === t.kind);
+    if (same >= 0) return left.splice(same, 1)[0];
+    const sample = look.filter((q) => q.name === t.name);
+    // one more trace of a name and kind has to differ from the first
+    return sample.length && sample.every((q) => q.kind !== t.kind) ? { ...sample[0], style: t.style } : undefined;
+  });
 }
 
 /**

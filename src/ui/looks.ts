@@ -1,4 +1,4 @@
-import type { TraceStyle } from "../core/trace";
+import type { Remembered } from "../core/palette";
 import { el } from "./dom";
 
 /* Looks that are used again: the size, letters, lines, frame and colours of a figure, without its data. They stay in this browser. */
@@ -7,7 +7,9 @@ export interface Look {
   /** By the name of their control. */
   controls: Record<string, string | boolean>;
   /** How the traces are drawn, in the order they are plotted in. */
-  traces: { color?: string; style?: TraceStyle }[];
+  traces: Remembered[];
+  /** The rest of that figure, as in other panels, for samples of the same name. */
+  others?: Remembered[];
 }
 
 export const KEY = "quantaplot-looks";

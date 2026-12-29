@@ -1,6 +1,7 @@
 /** What the controls of the figure do. */
 
 import { measures, scaledTitle, unitNow } from "../core/labels";
+import { remembered, type Remembered } from "../core/palette";
 import type { Normalise } from "../core/process";
 import { groupOf } from "../core/units";
 import { readWork } from "../core/work";
@@ -12,7 +13,7 @@ import { barsIn } from "../readers/table";
 import { createLooks, type Look } from "./looks";
 import { symbols } from "./symbols";
 import type { Trace } from "../core/trace";
-import { draw, giveAgain, setGroup } from "./figure";
+import { draw, giveAgain, giveSlots, setGroup } from "./figure";
 import { update } from "./list";
 import { $, BAR_CONTROLS, BARS, input, LOOK, NEWER, now, OHM_CONTROLS, on, OWN_CONTROLS, PLANE_CONTROLS, select, shown, tidyNumber } from "./now";
 import { add, take } from "./opening";
@@ -123,16 +124,34 @@ $("two-axes").addEventListener("click", () => {
 });
 symbols($("symbols"), $("page-figure"), input("xlabel"));
 
+/** What a look keeps of the traces: those on the panel that is `open`, and the others. */
+function remember<T extends Pick<Trace, "name" | "kind" | "color" | "slot" | "style" | "scan">>(all: T[], open: (t: T) => boolean): Pick<Look, "traces" | "others"> {
+  const some = (on: boolean) => all.filter((t) => t.scan === undefined && open(t) === on).map(({ name, kind, color, slot, style }): Remembered => ({ name, kind, color, slot, style }));
+  return { traces: some(true), others: some(false) };
+}
+
 createLooks($("looks"), {
-  now: (): Look => ({ controls: controlsNow(LOOK), traces: shown().filter((t) => t.scan === undefined).map(({ color, style }) => ({ color, style })) }),
+  now: (): Look => ({ controls: controlsNow(LOOK), ...remember(now.traces, (t) => t.visible && groupOf(t) === now.group) }),
   use(l) {
     // looks that were kept until version 0.34 don't say that they had its colours
     const had: Look["controls"] = { "old-colors": true, ...l.controls };
     const mine = Object.fromEntries(LOOK.flatMap((id) => (had[id] === undefined || (id === "marks" && isStyle(String(had[id]))) ? [] : [[id, had[id]]])));
     setControls(mine);
+    const traces = now.traces.filter((t) => t.scan === undefined);
+    const known = remembered(traces, [...l.traces, ...(l.others ?? [])]);
+    const byNames = known.some((q) => q);
+    const taken = new Set(known.map((q) => q?.slot));
+    if (byNames) traces.forEach((t, i) => {
+      const q = known[i];
+      if (q) [t.color, t.style, t.slot] = [q.color, q.style, q.slot ?? t.slot];
+      // a sample that is new here can't have the colour of one that came with the look
+      else if (taken.has(t.slot)) t.slot = undefined;
+    });
     each(() => {
       if (now.borrowed) now.borrowed = { ...now.borrowed, ...Object.fromEntries(Object.entries(mine).filter(([id]) => OWN_CONTROLS.includes(id))) };
-      shown().filter((t) => t.scan === undefined).forEach((t, i) => Object.assign(t, { color: l.traces[i]?.color, style: l.traces[i]?.style }));
+      if (byNames) return giveSlots();
+      // where all samples are others, it goes by the order, as far as the look has any
+      shown().filter((t) => t.scan === undefined).slice(0, l.traces.length).forEach((t, i) => Object.assign(t, { color: l.traces[i].color, style: l.traces[i].style }));
     });
     now.styled = style().join();
     now.unsaved = true;
@@ -143,7 +162,7 @@ createLooks($("looks"), {
     if (!("work" in o)) throw new Error(`${file.name} isn't work saved from Quantaplot.`);
     const w = readWork(o.work);
     const seen = new Set(w.panels?.[w.active ?? 0]?.visible ?? w.traces.filter((t) => t.visible).map((t) => t.id));
-    return { controls: { ...NEWER, ...w.controls }, traces: w.traces.filter((t) => seen.has(t.id) && groupOf(t) === w.view.group && t.scan === undefined).map(({ color, style }) => ({ color, style })) };
+    return { controls: { ...NEWER, ...w.controls }, ...remember(w.traces, (t) => seen.has(t.id) && groupOf(t) === w.view.group) };
   },
 });
 select("marks").addEventListener("change", () => {

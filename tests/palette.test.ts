@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DISTINCT, isGrey, oldColours, ordered, placesFor, slot, tidyKey, type Placed } from "../src/core/palette";
+import { DISTINCT, isGrey, oldColours, ordered, placesFor, remembered, slot, tidyKey, type Placed } from "../src/core/palette";
 
 const absorption = (...names: string[]): Placed[] => names.map((name) => ({ name, group: "photon", kind: "absorption" }));
 const emission = (...names: string[]): Placed[] => names.map((name) => ({ name, group: "photon", kind: "emission" }));
@@ -78,6 +78,26 @@ function closest(colors: readonly string[], eye: string): number {
   const seen = colors.map((c) => oklab(times(EYES[eye], linear(c))));
   return 100 * Math.min(...seen.flatMap((a, i) => seen.slice(0, i).map((b) => Math.hypot(...a.map((v, k) => v - b[k])))));
 }
+
+describe("a look that is used again", () => {
+  const look = [
+    { name: "2 h", kind: "absorption", slot: 0, style: { width: 2 } },
+    { name: "4 h", kind: "absorption", slot: 1, color: "#aa3377" },
+    { name: "2 h", kind: "emission", slot: 0, style: { line: "dashed" as const } },
+  ];
+  const has = (...traces: [string, string][]) => remembered(traces.map(([name, kind]) => ({ name, kind, style: { hollow: true } })), look);
+
+  it("goes by the names, and not by the order", () => {
+    expect(has(["4 h", "absorption"], ["2 h", "emission"], ["2 h", "absorption"])).toEqual([look[1], look[2], look[0]]);
+  });
+
+  it("gives other measurements of a sample its colour alone, and nothing to samples that it doesn't know", () => {
+    expect(has(["4 h", "decay"], ["8 h", "absorption"])).toEqual([{ ...look[1], style: { hollow: true } }, undefined]);
+    // a second spectrum of the same kind has to differ from the first
+    expect(has(["4 h", "absorption"], ["4 h", "absorption"])).toEqual([look[1], undefined]);
+    expect(remembered([{ name: "2 h", kind: "absorption" }], [{ color: "#aa3377" }])).toEqual([undefined]);
+  });
+});
 
 describe("the key", () => {
   const drawn = () => [

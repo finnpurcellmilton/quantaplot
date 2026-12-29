@@ -6137,6 +6137,28 @@ async function colours() {
   await settled();
   check("work from before keeps its colours until they are given up", old !== own && old === own.replace(/#\w{6}/g, (c) => eight[c] ?? c) && JSON.stringify(await list()) === own, old);
 
+  // a look goes to the same samples of another figure, in whatever order they are opened there
+  await page.click("#clear");
+  await give("absorption", "dots", "tea");
+  await page.locator('#list input[aria-label="Colour of tea"]').fill("#117733");
+  await page.click("#add-panel");
+  await give("decay", "dye");
+  const dye = await of("dye");
+  await page.locator("#panels .segments button", { hasText: "a" }).last().click();
+  await page.click("#looks > summary");
+  await page.fill("#looks input[type=text]", "Group");
+  await page.keyboard.press("Enter");
+  const there = { ...Object.fromEntries(await list()), dye: dye[0] };
+  await page.click("#clear");
+  await give("absorption", "dye", "salt", "tea");
+  await give("emission", "dots", "salt");
+  await page.click('#looks button[aria-label="Use the look Group"]');
+  await settled();
+  const here = await list();
+  check("a look gives each sample the colour that it had there, in any panel", here.every(([n, c]) => n === "salt" || c === there[n]) && there.tea === "#117733", JSON.stringify([there, here]));
+  check("and one that it doesn't know a colour that none of them has", new Set(await of("salt")).size === 1 && !Object.values(there).includes((await of("salt"))[0]), JSON.stringify(here));
+  await page.click('#looks button[aria-label="Remove the look Group"]');
+
   await page.click("#clear");
   await give("absorption", "0 mM KI", "5 mM KI", "10 mM KI", "20 mM KI");
   const series = JSON.stringify(await list());

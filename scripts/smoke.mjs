@@ -4841,6 +4841,13 @@ async function nmr2d() {
   await showExample(page);
   await kind("1H,13C 2D");
   check("an edited HSQC spectrum has a colour for each sign", (await lines()).length === 2 && (await texts("#figure .key")).join() === "CH, CH3,CH2", JSON.stringify([await lines(), await texts("#figure .key")]));
+  const tint = row("HSQC").locator("input[type=color]");
+  const usual = await tint.inputValue();
+  await tint.fill("#f45600");
+  await settled();
+  check("which isn't red beside an orange one", (await lines()).map(([c]) => c).join() === "#f45600,#257de0", JSON.stringify(await lines()));
+  await tint.fill(usual);
+  await settled();
   check("with the spectra of both nuclei beside it", (await page.locator("#figure .edge").count()) === 2 && (await page.locator("#plane-beside option:checked").innerText()).startsWith("To suit it (Ethyl"), await page.locator("#plane-beside option:checked").innerText());
   check("one map is shown at a time", !(await row("HMBC").locator("input[type=checkbox]").first().isChecked()));
   await press("Cross peaks");

@@ -42,9 +42,17 @@ const UP = "\u2070\u00b9\u00b2\u00b3\u2074\u2075\u2076\u2077\u2078\u2079";
 const raised = (s: string) => s.replace(/\^\{([^{}]*)\}/g, (_, t: string) => t.replace(/\d/g, (d) => UP[Number(d)]).replace(/[-\u2212]/g, "\u207b")).replace(/_\{([^{}]*)\}/g, "$1");
 const minus = (s: string) => s.replace(/-(?=\d)/g, "\u2212");
 
-const RED = "#ec4647";
+const partsOf = (color: string) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
 /** Half of a colour and half of white. */
-const lighter = (color: string) => `#${[1, 3, 5].map((i) => Math.round((parseInt(color.slice(i, i + 2), 16) + 255) / 2).toString(16).padStart(2, "0")).join("")}`;
+const lighter = (color: string) => `#${partsOf(color).map((v) => Math.round((v + 255) / 2).toString(16).padStart(2, "0")).join("")}`;
+/**
+ * The colour of the peaks that point down where a map is alone: red beside a blue one, and blue beside all others. Red
+ * looks like orange, and to one man in twelve like green.
+ */
+function under(color: string): string {
+  const [r, g, b] = partsOf(color);
+  return b > r && b >= g ? "#ec4647" : "#257de0";
+}
 
 /** What takes a while to work out, by the numbers it was worked out from. */
 const kept = new WeakMap<object, Map<string, unknown>>();
@@ -168,7 +176,7 @@ export function createPlanes(host: PlanesHost) {
       const sheet = sheetOf(t);
       const color = host.color(t);
       const two = t.plane !== undefined && tellsGroups(t.plane);
-      return { name: names[k], sheet, levels: levelsOf(sheet), color, under: alone ? (color === RED ? "#257de0" : RED) : lighter(color), upOnly: !host.on("plane-down"), ...(two && { signs: ["CH, CH_{3}", "CH_{2}"] as [string, string] }) };
+      return { name: names[k], sheet, levels: levelsOf(sheet), color, under: alone ? under(color) : lighter(color), upOnly: !host.on("plane-down"), ...(two && { signs: ["CH, CH_{3}", "CH_{2}"] as [string, string] }) };
     });
     const [over, beside] = [edge(of, "x", now), edge(of, "y", now)];
     const nuclei = dosy ? [of[0].dosy!.nucleus] : of[0].plane!.nuclei;

@@ -59,7 +59,7 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
     return ([["zero", "Zero-order phase", 180], ["first", "First-order phase", 400]] as const).map(([key, name, most]) => {
       const label = axis ? `${axis}: ${name.toLowerCase()}` : name;
       const slider = el("input", { type: "range", min: String(-most), max: String(most), step: "1", value: String(own[key]) });
-      const box = el("input", { type: "number", step: "1", value: own[key].toFixed(0) });
+      const box = el("input", { type: "number", step: "1", value: own[key].toFixed(0).replace(/^-0$/, "0") });
       slider.setAttribute("aria-label", `${label}, slider`);
       box.setAttribute("aria-label", `${label}, in degrees`);
       slider.oninput = () => {

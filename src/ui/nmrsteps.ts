@@ -76,7 +76,7 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
     const row = el("div", { className: "fields" });
     const turn = (key: "zero" | "first", label: string, most: number) => {
       const slider = el("input", { type: "range", min: String(-most), max: String(most), step: "0.5", value: String(now[key]) });
-      const box = el("input", { type: "number", step: "0.5", value: now[key].toFixed(1) });
+      const box = el("input", { type: "number", step: "0.5", value: now[key].toFixed(1).replace(/^-0\.0$/, "0.0") });
       slider.setAttribute("aria-label", `${label}, slider`);
       box.setAttribute("aria-label", `${label}, in degrees`);
       const to = (v: number) => treat(t, { phase: { ...now, [key]: v } });

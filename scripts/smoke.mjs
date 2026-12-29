@@ -365,6 +365,8 @@ async function laptop() {
   // the page for equations has settings too, but none that hide behind tabs
   const page = await open(await browser.newContext({ viewport: { width: 1366, height: 768 } }));
   await page.click('#pages :text("Equations and structures")');
+  // the page turns a moment after the click
+  await page.waitForSelector("#page-chemistry .stage");
   const [stage, settings, copy] = await page.evaluate(() => [...["#page-chemistry .stage", "#page-chemistry .settings"].map((s) => document.querySelector(s).getBoundingClientRect().toJSON()), getComputedStyle(document.querySelector("#page-chemistry .settings .primary"))].map((v) => (v instanceof CSSStyleDeclaration ? [v.color, v.backgroundColor] : v)));
   check("equations have their settings beside them on a laptop", stage.width > 700 && Math.abs(settings.top - stage.top) < 2 && settings.left >= stage.right - 1 && copy[0] !== copy[1], `${Math.round(stage.width)} points wide, settings at ${Math.round(settings.left)}, ${Math.round(settings.top)}; ${copy.join(" on ")}`);
   await page.context().close();
@@ -1218,7 +1220,8 @@ async function writing() {
     await page.mouse.move(from.x + from.width / 2 - 30, from.y + from.height / 2 + 20, { steps: 4 });
     await page.mouse.up();
     const to = await page.locator(".mol").boundingBox();
-    check("dragging moves it and doesn't zoom", Math.abs(to.x - from.x + 30) < 1.5 && Math.abs(to.y - from.y - 20) < 1.5 && (await page.inputValue("#x0")) === view, `${(to.x - from.x).toFixed(1)}, ${(to.y - from.y).toFixed(1)} px`);
+    // the axis grew to make space for it and goes back now, so its numbers can be wider and the frame a little narrower
+    check("dragging moves it and doesn't zoom", Math.abs(to.x - from.x + 30) < 7 && Math.abs(to.y - from.y - 20) < 1.5 && (await page.inputValue("#x0")) === view, `${(to.x - from.x).toFixed(1)}, ${(to.y - from.y).toFixed(1)} px`);
   }
   await page.setInputFiles("#file", { name: "ethanol.mol", mimeType: "", buffer: Buffer.from("\n  t\n\n  3  2  0  0  0  0  0  0  0  0999 V2000\n    0.0000    0.0000    0.0000 C   0  0\n    1.3000    0.7500    0.0000 C   0  0\n    2.6000    0.0000    0.0000 O   0  0\n  1  2  1  0\n  2  3  1  0\nM  END\n") });
   await page.waitForFunction(() => document.querySelectorAll(".mol").length === 2);

@@ -72,7 +72,7 @@ describe("emission at the ends of the range", () => {
     const r = ask(dots(1.82, 0.35, 490, 700), { background: true });
     expect(value(r)).toBe("\u2014");
     expect(r.cautions[0]).toBe("No light is left of dots, so there is no yield. The straight line subtracted more than there was.");
-    expect(r.written.result).toBe("dots: no quantum yield was found, because no emission was left after the background was subtracted.");
+    expect(r.written.result).toBe("dots: no quantum yield could be determined, because no emission remained after the background was subtracted.");
     const s = dots(2.0, 0.3, 490, 850);
     expect(ask({ ...s, y: s.y.map((v) => v - 1e6) }).cautions[0]).toContain("More was subtracted as a blank or background than there was.");
   });

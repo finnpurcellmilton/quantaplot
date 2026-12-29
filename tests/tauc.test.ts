@@ -62,7 +62,7 @@ describe("band gaps where there is no edge", () => {
     expect(said(r)).toContain("No straight edge was found in this trace");
     expect(r.steps.join(" ")).toContain("This is no band gap.");
     expect(r.steps.join(" ")).not.toContain("E_{g}");
-    expect(r.written.result).toMatch(/no band gap was found\. The absorption onset at \d\.\d\d eV/);
+    expect(r.written.result).toMatch(/no band gap could be determined\. The absorption onset at \d\.\d\d eV/);
     expect(r.written.method.map((m) => m.text).join(" ")).not.toContain("band gap");
     expect(wrongSums(plainReport("t", r)).wrong).toEqual([]);
   });

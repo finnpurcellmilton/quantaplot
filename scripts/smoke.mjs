@@ -6143,7 +6143,7 @@ async function many() {
   const told = async () => (await page.locator("#writeup").evaluate((d) => ((d.open = true), d.innerText))).replace(/\s+/g, " ");
   await told();
   await settled();
-  check("the methods text tells about it", (await told()).includes("The results for 12 samples (peaks) are listed in Table 1. Means and standard deviations are: Peak, 560.") && (await told()).includes("All 12 were measured in the same way."), (await told()).slice(420, 660));
+  check("the methods text tells about it", (await told()).includes("The results for 12 samples (peaks) are listed in Table 1. Means and standard deviations are: Peak, 560.") && (await told()).includes("All 12 samples were analysed in the same way."), (await told()).slice(420, 660));
   {
     const [t] = await listedIn(page);
     const there = (await cells()).filter((r) => r[1] && !/^(odd|broken\.csv|Mean .*)$/.test(r[1]));
@@ -6162,7 +6162,7 @@ async function many() {
   await page.click("#many-one");
   await ready();
   check("they can hold for one trace", (await row("run 5"))[2] === "430.0" && (await row("run 5")).at(-1).includes("Has settings of its own.") && (await row("run 6"))[2].startsWith("560"), (await row("run 5")).join(" | "));
-  check("which the methods text says", (await told()).includes("in the same way, but for run 5, for which the settings were adjusted"), (await told()).slice(-300));
+  check("which the methods text says", (await told()).includes("in the same way, except for run 5, for which the settings were adjusted"), (await told()).slice(-300));
   await page.locator('.many-table button:text-is("Undo")').click();
   await ready();
   check("and not any more", (await row("run 5"))[2] === "560.9", (await row("run 5")).join(" | "));
@@ -6171,7 +6171,7 @@ async function many() {
   const both = await cells();
   check("or be measured besides", both[0].slice(1, 3).join() === "Peaks near 560 nm,Peaks near 430 nm" || both[0].join("|").includes("430"), both.slice(0, 3).map((r) => r.join("|")).join(" / "));
   await page.screenshot({ path: join(pictures, "many-two.png"), fullPage: true });
-  check("and all of them are counted", (await told()).includes("All 12 were measured in the same way.") && (await told()).includes("for 12 samples (peaks) are listed") && (await told()).includes("Peaks near 430 nm: Peak, 430."), (await told()).slice(420, 900));
+  check("and all of them are counted", (await told()).includes("All 12 samples were analysed in the same way.") && (await told()).includes("for 12 samples (peaks) are listed") && (await told()).includes("Peaks near 430 nm: Peak, 430."), (await told()).slice(420, 900));
 
   const before = (await cells()).filter((r) => r[1] !== "broken.csv");
   const kept = await download(page, "#work");
@@ -6618,7 +6618,7 @@ async function yields() {
   await page.screenshot({ path: join(pictures, "yields.png"), fullPage: true });
   const told = async () => (await page.locator("#writeup").evaluate((d) => ((d.open = true), d.innerText))).replace(/\s+/g, " ");
   await told();
-  check("the methods text tells how all were measured", await until(async () => (await told()).includes("The results for 3 samples (quantum yield) are listed in Table 1. Means and standard deviations are: Quantum yield, 31.6 \u00b1 1.8%.") && (await told()).includes("measured relative to Rhodamine 6G in ethanol") && (await told()).includes("All 3 were measured in the same way.")), (await told()).slice(400, 1400));
+  check("the methods text tells how all were measured", await until(async () => (await told()).includes("The results for 3 samples (quantum yield) are listed in Table 1. Means and standard deviations are: Quantum yield, 31.6 \u00b1 1.8%.") && (await told()).includes("measured relative to Rhodamine 6G in ethanol") && (await told()).includes("All 3 samples were analysed in the same way.")), (await told()).slice(400, 1400));
   const before = JSON.stringify(await cells());
   const kept = await download(page, "#work");
   page = await open();

@@ -186,7 +186,7 @@ describe("solvents", () => {
     expect(set.how.scaledBy).toBe("HDO at 4.70 ppm, taken as D = 1.90 \u00d7 10^{\u22129} m^{2}/s at 25 \u00b0C");
     expect(diffusionReport(set, ethanol[0], { areas: ethanol[0].areas, decay: ethanol[0].decay }, at("298.15")).steps).toContain(`The gradients are taken as 89.5% of what the file says, from ${set.how.scaledBy}.`);
     const treated = planeTreated([{ ...EXAMPLE, dosy: set }]).find((s) => s.text.includes("calibrated"))!;
-    expect([treated.text, treated.cites?.length]).toEqual([`The gradients were calibrated with ${set.how.scaledBy}.`, 1]);
+    expect([treated.text, treated.cites?.length]).toEqual([`The gradients were calibrated with ${set.how.scaledBy!.replace("D = ", "~{D} = ")}.`, 1]);
   });
 
   it("knows water with a tenth of heavy water from heavy water", () => {

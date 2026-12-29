@@ -411,7 +411,7 @@ export function taucReport(s: Trace, transition: Transition, range: [number, num
     cautions: [],
     sources: [],
     written: {
-      result: real ? `${s.name}: optical band gap of ${edge.gap.toFixed(2)} eV (${transition}, allowed), from a line fitted between ${range![0].toFixed(2)} and ${range![1].toFixed(2)} eV.` : `${s.name}: no band gap was found${instead ? `. The ${instead.result}` : ""}.`,
+      result: real ? `${s.name}: optical band gap of ${edge.gap.toFixed(2)} eV (${transition}, allowed), from a line fitted between ${range![0].toFixed(2)} and ${range![1].toFixed(2)} eV.` : `${s.name}: no band gap could be determined${instead ? `. The ${instead.result}` : ""}.`,
       method: [
         real || !instead
           ? {
@@ -633,7 +633,7 @@ export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solut
   }
   const against = o.standard ? `${o.standard.name} in ${o.standard.solvent}` : "[reference dye and its solvent]";
   const [value] = out.results;
-  out.written.result = !found ? `${o.sample[0].emission.name}: no quantum yield was found, because no emission was left after the background was subtracted.` : `${o.sample[0].emission.name}: photoluminescence quantum yield of ${scatter ? withError(y.phi, total) : value.value}, relative to ${against}.`;
+  out.written.result = !found ? `${o.sample[0].emission.name}: no quantum yield could be determined, because no emission remained after the background was subtracted.` : `${o.sample[0].emission.name}: photoluminescence quantum yield of ${scatter ? withError(y.phi, total) : value.value}, relative to ${against}.`;
   const covers = [...new Set([...o.sample, ...o.reference].map((c) => emitted(c.emission, o.range, o.background).range.map((v) => v.toFixed(0)).join(" to ")))];
   out.written.method.push(
     {

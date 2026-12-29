@@ -270,7 +270,7 @@ export function landscapeReport(l: Landscape, o: Asked, t: Told): Report | null 
     if (top.edgeX) out.cautions.push(`The highest point is where the spectra end, at ${where(top.x)}. The real maximum can lie outside them.`);
     if (light(o.kind) && same >= 5 && limit > 0) out.cautions.push(`${same} readings have the same highest value, ${figure(limit, 5)}, so the detector was at its limit there. Heights around them mean nothing.`);
     if (o.kind === "absorption" && o.own === "nm" && most > 2) out.cautions.push(`The absorbance goes up to ${figure(most, 3)}. Above about 2, stray light makes most instruments read too low.`);
-    out.written = { result: `${t.name}: highest at ${where(top.x)} and ${at(top.y)}.`, method: smoothed.map((s) => ({ ...s, text: s.text.replace(" before that", "") })) };
+    out.written = { result: `${t.name}: maximum at ${where(top.x)} and ${at(top.y)}.`, method: smoothed.map((s) => ({ ...s, text: s.text.replace(" before that", "") })) };
     return out;
   }
 
@@ -312,7 +312,7 @@ export function landscapeReport(l: Landscape, o: Asked, t: Told): Report | null 
   const spectra = o.what === "excitation" ? `${o.rows.length} emission spectra, recorded for excitation from ${span(ys, 1)} nm${stepOf(ys)}` : `${o.rows.length} excitation spectra, recorded for emission from ${span(ys, 1)} nm${stepOf(ys)}`;
   const shown = l.scatter.length ? [{ text: `Scattered light (${list(l.scatter.map((s) => RAYS[s.of]))}) was ${o.light === "cut" ? "removed" : "replaced by linear interpolation"} within ${list(l.scatter.map((s) => `\u00b1${round(s.half, 1)} nm of ${NAMES[s.of]}`))}.`, cites: [o.light === "cut" ? CITE.zepp : CITE.bahram] }] : [];
   out.written = {
-    result: `${t.name}: highest emission at an excitation wavelength of ${ex.toFixed(1)} nm and an emission wavelength of ${em.toFixed(1)} nm.`,
+    result: `${t.name}: emission maximum at an excitation wavelength of ${ex.toFixed(1)} nm and an emission wavelength of ${em.toFixed(1)} nm.`,
     method: [
       { text: `The excitation\u2013emission map was assembled from ${spectra}.` },
       ...smoothed.map((s) => ({ ...s, text: s.text.replace("before that", "first") })),

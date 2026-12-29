@@ -1,5 +1,5 @@
 import type { Dosy } from "./dosy";
-import { italics } from "./ink";
+import { italicNote, italics } from "./ink";
 import { KIND_NAME, list, lowered } from "./labels";
 import { nucleusText } from "./nmr";
 import { onlySizes, type Plane } from "./plane";
@@ -106,7 +106,7 @@ export function dosySteps(d: Dosy): Sentence[] {
   return [
     { text: `The FIDs were ${how.broaden > 0 ? `multiplied by an exponential window function (line broadening ${how.broaden} Hz) and ` : ""}Fourier transformed. The spectra were phase-corrected with the same phase${how.flat ? ", and a polynomial baseline was subtracted from each" : ""}.` },
     { text: `Diffusion coefficients ~{D} were obtained from fits of the Stejskal\u2013Tanner equation, ${italics("I = I_{0} exp(\u2212D(\u03b3g\u03b4)^{2}~{\u0394}\u2032)")}, to the ${d.gradients.length} spectra, with gradient strengths ~{g} from ${strong ? "[weakest]" : g[0].toFixed(1)} to ${strong ? "[strongest]" : g[g.length - 1].toFixed(1)} G/cm (mean over the pulse), a ${d.way === "bipolar" ? "total " : ""}gradient pulse length ~{\u03b4} of ${known("pulse", "[pulse length]")} and a diffusion time ~{\u0394} of ${known("wait", "[diffusion time]")}. ~{\u0394}\u2032 is ~{\u0394} corrected for the finite length of ${kind}.`, cites: [CITE.stejskal, CITE.sinnaeve] },
-    ...(how.scaledBy ? [{ text: `The gradients were calibrated with ${how.scaledBy}.`, ...(how.scaledBy.startsWith("HDO") && { cites: [CITE.mills] }) }] : []),
+    ...(how.scaledBy ? [{ text: `The gradients were calibrated with ${italicNote(how.scaledBy)}.`, ...(how.scaledBy.startsWith("HDO") && { cites: [CITE.mills] }) }] : []),
   ];
 }
 

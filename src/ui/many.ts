@@ -634,7 +634,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
         w: {
           result: `The r${what} are listed in Table [number].${means.length ? ` Means and standard deviations are: ${means.join(". ")}.` : ""}`,
           table: { ...listed(k, all), title: `R${what}.` },
-          method: [...method, ...(n > 1 ? [{ text: `All ${n} were measured in the same way${other.length ? `, but for ${words(other)}, for which the settings were adjusted` : ""}.` }] : [])],
+          method: [...method, ...(n > 1 ? [{ text: `All ${n} samples were analysed in the same way${other.length ? `, except for ${words(other)}, for which the settings were adjusted` : ""}.` }] : [])],
         },
         traces: [...new Set(counting.flatMap((r) => [r.t, ...k.steps.flatMap((s) => (s.tool === "yield" && !apart(k, s, r.t) ? besideYield(asYield(stateFor(k, s, r.t))) : []))]))],
       }];

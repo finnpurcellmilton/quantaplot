@@ -372,7 +372,7 @@ describe("the working", () => {
       expect(r.results[0].value).toBe("\u2014");
       expect(r.results).toHaveLength(1);
       expect(r.cautions.join()).toContain("below 0 eV");
-      expect(r.written.result).toContain("no band gap was found");
+      expect(r.written.result).toContain("no band gap could be determined");
     }
     // a line that leaves the trace before it meets zero
     const cut = trace("absorption", (nm) => Math.sqrt(Math.max(0, HC_EV_NM / nm - 1.6)) / (HC_EV_NM / nm), 300, 600);

@@ -105,6 +105,18 @@ describe("surface area", () => {
     expect(carbon.written.result).toMatch(/^Carbon: an apparent BET/);
     expect(carbon.cautions.join(" ")).toMatch(/narrower than 2 nm/);
   });
+  test("a range is only to end earlier where n(1 \u2212 p/p\u2080) has its top in it", () => {
+    const told = (t: Partial<Trace>, range: [number, number]) => report(betReport(asTrace(t as Partial<Spectrum>), {}, range)).cautions.filter((c) => c.startsWith("n(1"));
+    // one reading is 1% too low, while the whole still rises
+    const p = exact(100, 80);
+    const noisy = { x: p.x, y: p.y.map((v, i) => (i === 20 ? 0.99 * v : v)) };
+    expect(told(noisy, [0.05, 0.3])).toEqual([expect.stringMatching(/goes up and down within the range, although it is highest beyond it, at p\/p\u2080 0\.500\./)]);
+    const [said] = told(isothermOf(SILICA, { seed: 1, noise: 0 }).sweeps![0], [0.05, 0.35]);
+    const end = Number(/End it at p\/p\u2080 ([\d.]+) or below/.exec(said)![1]);
+    expect(end).toBeGreaterThan(0.2);
+    expect(end).toBeLessThan(0.33);
+    expect(told(p, [0.05, 0.3])).toEqual([]);
+  });
   test("the methods say what the plus-minus is, where there is one", () => {
     const wet = asTrace({ ...isothermOf(SILICA, { seed: 4 }).sweeps![0] });
     for (const r of [report(betReport(wet)), report(tReport(wet, "harkins"))]) {

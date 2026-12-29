@@ -105,7 +105,9 @@ export function betReport(t: Isotherm, given: Given = {}, range?: [number, numbe
 
   if (!(f.c > 0)) out.cautions.push("C is negative, so the fit has no meaning. End the range at a lower pressure.");
   else {
-    if (!f.rising) out.cautions.push(`n(1 \u2212 p/p\u2080) falls within the range, and the BET equation doesn\u2019t hold there. End it at p/p\u2080 ${share(f.highest)} or below.`);
+    if (!f.rising) out.cautions.push(f.highest > f.to
+      ? `n(1 \u2212 p/p\u2080) goes up and down within the range, although it is highest beyond it, at p/p\u2080 ${share(f.highest)}. That is usually scatter of the readings, as with too little sample, and no reason for another range.`
+      : `n(1 \u2212 p/p\u2080) falls within the range, and the BET equation doesn\u2019t hold there. End it at p/p\u2080 ${share(f.highest)} or below.`);
     if (!f.within) out.cautions.push(`The full layer is reached at p/p\u2080 ${share(f.filled)}, outside of the range that was fitted. ${f.filled < f.from ? "Begin" : "End"} the range ${f.filled < f.from ? "lower" : "higher"} if you have readings there.`);
     else if (Math.abs(f.expected / f.filled - 1) > 0.2) out.cautions.push(`The equation puts the full layer at p/p\u2080 ${share(f.expected)}, but the isotherm reaches it at ${share(f.filled)}. More than 20% between them means that the range doesn\u2019t suit the equation well.`);
     if (f.c < WEAKEST) out.cautions.push(`C is only ${figure(f.c, 2)}. The gas is held so weakly that no first layer forms, and the BET method can\u2019t be used.`);

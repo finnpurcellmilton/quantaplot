@@ -5,7 +5,7 @@ import type { Engine } from "../src/readers/openreadout";
 import type { Spectrum } from "../src/core/types";
 import { caption, methods, type Shown } from "../src/core/writeup";
 import { engine } from "./engine";
-import { andi, run } from "./make-runs";
+import { andi, chemstation, run } from "./make-runs";
 import { xlsx } from "./make";
 
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -33,6 +33,36 @@ describe("the exchange format of chromatographs", () => {
     const [s] = tracesOf(await openFile(b, "gas.cdf", engine));
     expect([s.yUnit, s.recorded?.separation, s.recorded?.detector]).toEqual(["\u03bcV", "GC", "FID"]);
     expect(Math.max(...s.y)).toBeCloseTo(Math.max(...made.y), 2);
+  });
+});
+
+describe("files of ChemStation", () => {
+  const y = Array.from(made.y, (v) => Math.round(1000 * v));
+  const versions = ["30", "81", "130", "179", "181"] as const;
+
+  test("whole files of every version open with their times", async () => {
+    for (const version of versions) {
+      const [s] = tracesOf(await openFile(chemstation(version, y), "DAD1A.ch", engine));
+      expect([version, s.x.length, s.warnings]).toEqual([version, y.length, []]);
+      expect(s.x[600]).toBeCloseTo((600 * 200) / 60000, 6);
+      expect(s.y[600]).toBeCloseTo(y[600], 6);
+    }
+    // a detector with steps of its own is no reason for doubt where the file ends as it should
+    expect(tracesOf(await openFile(chemstation("130", y, { step: 291.2 }), "DAD1A.ch", engine))[0].warnings).toEqual([]);
+  });
+
+  test("the readings of a copy that broke off aren't stretched over the whole run", async () => {
+    let told = 0;
+    for (const version of versions) for (const part of [0.5, 0.603, 0.7, 0.802, 0.901]) {
+      const whole = chemstation(version, y);
+      const head = version === "30" || version === "81" ? 1024 : 6144;
+      const cut = whole.slice(0, Math.round(head + part * (whole.length - head)));
+      const got = await openFile(cut, "DAD1A.ch", engine).then((o) => tracesOf(o)[0].warnings.join(), (e: Error) => e.message);
+      // where the end can't be told from a reading, the steps of time are the only sign, and a detector may have odd ones
+      if (version !== "30" && version !== "130" && got.startsWith("This file may have been cut off")) told++;
+      else expect([version, part, got]).toEqual([version, part, "This file ends too early, so the times of its readings aren\u2019t known. Look for another copy, or for an older version of it in your cloud storage."]);
+    }
+    expect(told).toBeLessThan(11);
   });
 });
 

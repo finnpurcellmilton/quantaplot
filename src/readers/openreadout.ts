@@ -1,4 +1,5 @@
 import { ReadError, tidy, type Kind, type Recorded, type Spectrum, type XUnit } from "../core/types";
+import { doubtsOfTimes } from "./chemstation";
 import { fromDatamax } from "./datamax";
 import { fromPerkin } from "./perkin";
 import { isPotentiostat, readPotentiostat } from "./potentiostat";
@@ -158,7 +159,12 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
   const file = await reader.open(bytes, { name: source });
   try {
     const info = await file.info();
-    if (hasRuns(info)) return await readRuns(file, info, source);
+    if (hasRuns(info)) {
+      const [run] = info.traces ?? [];
+      const { step = 0, unit: per = "" } = run?.extra?.axis ?? {};
+      const n = run?.sample_count ?? info.spectra?.[0]?.scan_count ?? 0;
+      return await readRuns(file, info, source, info.format.id === "chemstation" ? doubtsOfTimes(bytes, n, step * (/^s/i.test(per) ? 1e3 : 6e4)) : []);
+    }
     if (isPotentiostat(info)) return await readPotentiostat(file, info, source, recorded(info));
     if (info.format.id === "malvern-zetasizer-dts") return await readDts(bytes, file, info, source);
     if (isThermalFile(info)) return await readThermal(file, info, source, bytes);
@@ -200,7 +206,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
       }
     }
     const good = out.filter((s) => s.x.length > 1);
-    if (!good.length) throw new ReadError(`This is a ${info.format.name} file, but there is no spectrum in it to plot.`);
+    if (!good.length) throw new ReadError(`No curve was found in this file (${info.format.name}). It may have broken off early, or hold only the settings of a measurement.`);
     if (of > MOST) good[0].warnings = [...good[0].warnings, `This file has ${of} spectra. The first ${MOST} are here.`];
     good[0].warnings = [...good[0].warnings, ...shortOf(bytes, good)];
     return good;

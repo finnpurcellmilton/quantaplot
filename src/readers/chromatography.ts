@@ -146,8 +146,8 @@ function pointsOf(t: TraceInfo, samples: (number | null)[], by: number): { x: Fl
 
 const offerOf = (s: Spectrum, detail: string, first = false): Offer => ({ name: s.name, detail, points: s.x.length, read: () => s, ...(first && { first }) });
 
-/** The chromatograms of a file, in sets when there are too many of them to plot at once. */
-export async function readRuns(file: OpenFile, info: Info, source: string): Promise<Collection> {
+/** The chromatograms of a file, in sets when there are too many of them to plot at once. `doubts` is what to say of each. */
+export async function readRuns(file: OpenFile, info: Info, source: string, doubts: string[] = []): Promise<Collection> {
   const base = source.replace(/\.[^.]+$/, "");
   const all = (info.traces ?? []).filter((t) => isRun(t) && t.sample_count > 9);
   const plain = all.filter((t) => t.channels.length <= 3 && !isStatus(t));
@@ -166,7 +166,7 @@ export async function readRuns(file: OpenFile, info: Info, source: string): Prom
     const p = pointsOf(t, samplesOf(d, t.channels[0].index), by);
     if (!pointsIn(p.x, p.y)) continue;
     const integrated = vendor.of(t, by);
-    put(channelOf(t), { ...p, name: sampleOf(t), source, kind: "chrom", xUnit: "min", yUnit, recorded: recordedOf(info, t), ...(integrated && { integrated }), warnings: [] });
+    put(channelOf(t), { ...p, name: sampleOf(t), source, kind: "chrom", xUnit: "min", yUnit, recorded: recordedOf(info, t), ...(integrated && { integrated }), warnings: [...doubts] });
   }
   for (const [i, r] of (info.spectra ?? []).entries()) {
     if (plain.some((t) => /^TIC/i.test(t.name))) break;
@@ -176,7 +176,7 @@ export async function readRuns(file: OpenFile, info: Info, source: string): Prom
     const { manufacturer: maker, model } = r.instrument ?? {};
     const about = `${words(r.extra?.file_type)} ${words(r.extra?.separation)} ${model ?? ""} ${source}`;
     const by = /\bgc|gas chrom|\.qgd$/i.test(about) || /electron impact|\bEI\b/i.test(words(r.extra?.ionization)) ? "GC" : /\blc|liquid/i.test(about) ? "HPLC" : undefined;
-    put("TIC", { ...s, name: run, source, kind: "chrom", xUnit: "min", yUnit: "counts", recorded: { ...(maker && { instrument: `${maker} ${model && !/instrum|^[GL]CMS/i.test(model) ? model : "[model]"}` }), ...(by && { separation: by }), detector: "mass spectrometer" }, warnings: [] });
+    put("TIC", { ...s, name: run, source, kind: "chrom", xUnit: "min", yUnit: "counts", recorded: { ...(maker && { instrument: `${maker} ${model && !/instrum|^[GL]CMS/i.test(model) ? model : "[model]"}` }), ...(by && { separation: by }), detector: "mass spectrometer" }, warnings: [...doubts] });
   }
 
   const several = channels.size > 1;
@@ -191,7 +191,7 @@ export async function readRuns(file: OpenFile, info: Info, source: string): Prom
   const sets: Collection["sets"] = [];
   if (count && count <= FEW) sets.push({ kind: "part", title: "Chromatograms", about: "", offers: named.flatMap(([channel, list]) => list.map((s) => offerOf(s, channel, arrays.length > 0))) });
   else for (const [channel, list] of named) sets.push({ kind: "part", title: channel || "Chromatograms", about: "", offers: list.map((s) => offerOf(s, s.yUnit)) });
-  for (const t of arrays) sets.push(...(await fromArray(file, info, t, sampleOf(t), source, !count)));
+  for (const t of arrays) sets.push(...(await fromArray(file, info, t, sampleOf(t), source, !count, doubts)));
   if (!sets.some((s) => s.offers.length)) throw new ReadError((info.tables ?? []).length && !all.length ? "This file holds only the results of a run. Open the file with its readings, which is beside it (.dx)." : "There is no chromatogram in this file. If the run was made with a mass spectrometer that only watched chosen ions, export those traces as text and open that.");
   return { sets: sets.filter((s) => s.offers.length) };
 }
@@ -217,7 +217,7 @@ async function ionsOf(file: OpenFile, run: number, r: NonNullable<Info["spectra"
 const TOPS = 30;
 
 /** A diode array: chromatograms at any wavelength, and the spectrum of what came out at each peak. */
-async function fromArray(file: OpenFile, info: Info, t: TraceInfo, run: string, source: string, alone: boolean): Promise<Collection["sets"]> {
+async function fromArray(file: OpenFile, info: Info, t: TraceInfo, run: string, source: string, alone: boolean, doubts: string[]): Promise<Collection["sets"]> {
   const waves = t.channels.map((c) => c.extra!.wavelength_nm!);
   const [yUnit, by] = unitOf(t.channels[0].unit);
   const d = await wholeTrace(file, t);
@@ -227,7 +227,7 @@ async function fromArray(file: OpenFile, info: Info, t: TraceInfo, run: string, 
   const nearest = (w: number) => waves.reduce((best, v, i) => (Math.abs(v - w) < Math.abs(waves[best] - w) ? i : best), 0);
   const at = (i: number): Spectrum => {
     const p = pointsOf(t, Array.from(columns[i]), 1);
-    return { ...p, name: `${run}, ${Math.round(waves[i])} nm`, channel: `${Math.round(waves[i])} nm`, source, kind: "chrom", xUnit: "min", yUnit, recorded: { ...recorded, separation: "HPLC", detector: `diode array at ${Math.round(waves[i])} nm` }, warnings: [] };
+    return { ...p, name: `${run}, ${Math.round(waves[i])} nm`, channel: `${Math.round(waves[i])} nm`, source, kind: "chrom", xUnit: "min", yUnit, recorded: { ...recorded, separation: "HPLC", detector: `diode array at ${Math.round(waves[i])} nm` }, warnings: [...doubts] };
   };
   // steps of 10 nm, and the wavelengths that people ask for
   const steps = [...new Set([...USUAL, ...Array.from({ length: 80 }, (_, i) => 190 + 10 * i)].filter((w) => w >= waves[0] - 1 && w <= waves[waves.length - 1] + 1).map(nearest))].sort((a, b) => a - b);
@@ -249,7 +249,7 @@ async function fromArray(file: OpenFile, info: Info, t: TraceInfo, run: string, 
       name: `At ${q.t.toFixed(2)} min`,
       detail: "less what is under the peak",
       points: waves.length,
-      read: () => ({ name, source, kind: "absorption", x: Float64Array.from(waves), y: Float64Array.from(waves, (_, k) => (columns[k][i] - columns[k][a] - share * (columns[k][b] - columns[k][a])) / (yUnit === "mAU" ? 1000 : 1)), xUnit: "nm", yUnit: "", recorded: { ...(recorded.instrument && { instrument: recorded.instrument }) }, warnings: [] }),
+      read: () => ({ name, source, kind: "absorption", x: Float64Array.from(waves), y: Float64Array.from(waves, (_, k) => (columns[k][i] - columns[k][a] - share * (columns[k][b] - columns[k][a])) / (yUnit === "mAU" ? 1000 : 1)), xUnit: "nm", yUnit: "", recorded: { ...(recorded.instrument && { instrument: recorded.instrument }) }, warnings: [...doubts] }),
     };
   });
   return [

@@ -566,14 +566,17 @@ const wordsOf = (title: string): string[] => title.replace(/[([/][^()[\]]*[)\]]?
  */
 export function isNext([x, y]: string[], [nextX, nextY]: string[]): boolean {
   const scale = scaleOf(x);
-  if (scale !== scaleOf(nextX) || errorIn(y) || errorIn(nextX)) return false;
+  // the next sample can have its amounts in another unit, as in "Conc. A (mM)" and "Conc. B (uM)"
+  const other = scale !== scaleOf(nextX);
+  const quantity = conditionOf(x)?.what;
+  if ((other && (!quantity || quantity !== conditionOf(nextX)?.what)) || errorIn(y) || errorIn(nextX)) return false;
   if (scale !== null && x.trim().toLowerCase() === nextX.trim().toLowerCase()) return true;
   const [a, b, c, d] = [x, y, nextX, nextY].map(wordsOf);
   const share = (one: string[], two: string[], ...others: string[][]) => one.some((w) => two.includes(w) && !others.some((o) => o.includes(w)));
   const readings = share(b, d, a, c) || (kindOf(y) !== "other" && kindOf(y) === kindOf(nextY));
   // or the readings are only called by the name that is in the title of their amounts
   const named = share(a, b, c) && share(c, d, a);
-  return (readings || named) && (share(a, c, b, d) || (scale !== null && scaleOf(y) !== scale));
+  return (readings || named) && (share(a, c, b, d) || (!other && scale !== null && scaleOf(y) !== scale));
 }
 
 /** Positions of two samples can differ this much in their steps and sizes. */

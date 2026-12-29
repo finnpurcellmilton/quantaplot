@@ -332,6 +332,7 @@ describe("two samples side by side, each with amounts of its own", () => {
   test.each([
     ["c (mM)", "Absorbance", "c (mM)", "Absorbance"], ["c1 (mM)", "A1", "c2 (mM)", "A2"], ["Conc. dye (uM)", "Abs dye", "Conc. dots (uM)", "Abs dots"],
     ["[dye] / uM", "Signal dye", "[dots] / uM", "Signal dots"], ["Dose A (mM)", "A", "Dose B (mM)", "B"], ["Temperature 1 (\u00b0C)", "Ratio 1", "Temperature 2 (\u00b0C)", "Ratio 2"],
+    ["Conc. A (mM)", "Abs A", "Conc. B (uM)", "Abs B"], ["Concentration (mM)", "Absorbance", "Concentration (uM)", "Absorbance"], ["Time (s)", "Signal 1", "Time (min)", "Signal 2"],
   ])("are read apart, in any order: %s, %s, %s, %s", async (...heads) => {
     for (const gap of [false, true]) for (const [first, second] of [[false, false], [true, false], [false, true], [true, true]]) {
       for (const [how, found] of await everyWay(table(heads, gap, first, second))) expect([how, gap, first, second, ...shown(found)]).toEqual([how, gap, first, second, ...both]);

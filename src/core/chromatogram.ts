@@ -51,7 +51,10 @@ export interface RunPeak {
 
 /** What is known of a trace before any peak is measured. */
 interface Ready {
+  /** The readings, but with deep dips filled up. */
   p: Points;
+  /** Those dips: the first, the last and the deepest reading of each, and how deep it is. */
+  filled: { a: number; b: number; at: number; deep: number }[];
   /** The smoothed trace. */
   s: Float64Array;
   /** Width at half height of the narrow peaks, in minutes. */
@@ -131,14 +134,14 @@ const WAVES = { scatter: 10, near: 1 / 3, alike: 1.6 };
  * In a run that is full of peaks this fifth holds peaks as well, and their height would pass for the swing. Only stretches
  * between the peaks count there, short ones if need be, and it is nothing where there are none.
  */
-function swingOf(p: Points, s: Float64Array, wide: number, left: number, seen: { i: number; wide: number }[]): Pick<Ready, "swing" | "waves"> {
+function swingOf(p: Points, s: Float64Array, wide: number, left: number, seen: { i: number; wide: number }[], filled: Ready["filled"]): Pick<Ready, "swing" | "waves"> {
   const n = s.length;
   const size = (peaks: number, w = wide) => Math.max(8, Math.min(n, Math.round((peaks * w * (n - 1)) / (p.x[n - 1] - p.x[0]))));
   /** Stretches of so many readings, each half over the one before it, with the quietest first. */
   const stretches = (long: number) => {
     const all: { a: number; b: number; swing: number }[] = [];
     for (let a = 0; a + long <= n; a += long >> 1) all.push({ a, b: a + long, swing: swingIn(p.x, s, a, a + long) });
-    return all.filter((q) => q.swing > 0).sort((q, r) => q.swing - r.swing);
+    return all.filter((q) => q.swing > 0 && !filled.some((d) => d.a < q.b && d.b > q.a)).sort((q, r) => q.swing - r.swing);
   };
   const all = stretches(size(6));
   if (!all.length) return { swing: 0, waves: false };
@@ -180,11 +183,19 @@ function within(y: Float64Array, i: number, v: number): number {
 /** How far below the highest reading of all a top that was cut off can lie, as a share of it. */
 const CLIP = 0.002;
 
+/** Whether hardly anything stands out above the middle reading, but much goes down from it. */
+function hangs(y: Float64Array): boolean {
+  const sorted = y.slice().sort();
+  const [lo, mid, hi] = [0, 0.5, 1].map((share) => part(sorted, share));
+  return hi - mid < Math.max(6 * noise(y), CLIP * (hi - lo)) && mid - lo > 5 * (hi - mid);
+}
+
 /** Stretches in which the highest reading hardly changes, while the peak around them is not much wider. */
 function cutTops(p: Points, lo: number, hi: number): [number, number][] {
   const { x, y } = p;
   const level = hi - CLIP * (hi - lo);
   const found: [number, number][] = [];
+  if (hangs(y)) return found;
   for (let i = 0; i < y.length; i++) {
     if (!(y[i] >= level)) continue;
     let k = i;
@@ -204,22 +215,95 @@ function cutTops(p: Points, lo: number, hi: number): [number, number][] {
   });
 }
 
-const known = new WeakMap<Float64Array, Ready | null>();
+/** The trace as it is, the one in which peaks are looked for, and what points down. */
+interface Known {
+  plain: Ready;
+  r: Ready;
+  downs: RunPeak[];
+}
 
-export function ready(p: Points): Ready | null {
+const known = new WeakMap<Float64Array, Known | null>();
+/** More rounds than this hardly change anything. */
+const ROUNDS = 4;
+
+/**
+ * Peaks beside a deep dip would begin at its tip, and those that are small beside its depth would pass for ripple. So deep dips
+ * are filled up to the level beside them first. Where that is becomes clearer once the peaks there are known, hence the rounds.
+ */
+function study(p: Points): Known | null {
   const had = known.get(p.y);
   if (had !== undefined) return had;
-  const made = prepare(p);
+  const plain = prepare(p);
+  let r = plain;
+  let seen: ReturnType<typeof dips> | undefined;
+  for (let k = 0; r && k < ROUNDS; k++) {
+    seen = dips(p, r, !k);
+    const deep = deepOnes(plain!, r, seen.found);
+    if (deep.length === r.filled.length && deep.every(({ a, b }, i) => a === r!.filled[i].a && b === r!.filled[i].b)) break;
+    [r, seen] = [prepare(fill(plain!, deep), deep, noise(p.y)), undefined];
+  }
+  const made = plain && r && { plain, r, downs: (seen && !seen.raised ? seen : dips(p, r)).found };
   known.set(p.y, made);
   return made;
 }
 
-function prepare(p: Points): Ready | null {
+export const ready = (p: Points): Ready | null => study(p)?.r ?? null;
+
+/**
+ * A dip is deep from this share of the height of the tallest peak on. One that is wider than so many of the peaks is a
+ * baseline. It reaches so many of its widths to either side at most, and what runs into it but has less than this share of its
+ * depth belongs to its way back.
+ */
+const DIP = { deep: 0.3, wide: 3, reach: 3, share: 0.1 };
+
+/** The dips that are deep, with others that run into them, and where they begin and end. */
+function deepOnes({ s }: Ready, r: Ready, downs: RunPeak[]): Ready["filled"] {
+  const { x } = r.p;
+  const highest = s.reduce((a, b) => Math.max(a, b), -Infinity);
+  /** The width at half of the depth, also where ripple parts the dip. */
+  const width = (d: RunPeak): number => {
+    let [a, b] = [at(x, d.t), at(x, d.t)];
+    const level = s[a] + d.height / 2;
+    while (a > 0 && s[a] < level) a--;
+    while (b < s.length - 1 && s[b] < level) b++;
+    return x[b] - x[a];
+  };
+  const deep = (d: RunPeak): boolean => {
+    const next = r.tops.findIndex((t) => x[t.i] > d.t);
+    const beside = [r.tops[next < 0 ? r.tops.length - 1 : next - 1], r.tops[next]];
+    // one that was filled stays so, unless it turns out to be far less deep
+    const least = DIP.deep * (r.filled.some((f) => x[f.a] <= d.t && x[f.b] >= d.t) ? 0.5 : 1);
+    return d.height > least * (highest + Math.max(...d.base)) && width(d) < DIP.wide * Math.max(r.wide, ...beside.map((t) => t?.wide ?? 0));
+  };
+  const out: Ready["filled"] = [];
+  for (let k = 0; k < downs.length; ) {
+    let m = k + 1;
+    while (m < downs.length && (downs[m].joined[0] || downs[m].from - downs[m - 1].to < width(downs[m - 1]))) m++;
+    const all = downs.slice(k, m);
+    const most = all.reduce((d, q) => (q.height > d.height ? q : d));
+    if (all.some(deep)) {
+      const own = all.filter((d) => d.height > DIP.share * most.height);
+      const [first, last] = [own[0], own[own.length - 1]];
+      const next = all.find((d) => d.from > last.t);
+      out.push({ a: at(x, Math.max(first.from, first.t - DIP.reach * width(first))), b: at(x, Math.min(last.to, last.t + DIP.reach * width(last), next?.from ?? Infinity)), at: at(x, most.t), deep: most.height });
+    }
+    k = m;
+  }
+  return out;
+}
+
+/** The trace with these dips filled up to a line between their ends. */
+function fill({ p, s }: Ready, deep: Ready["filled"]): Points {
+  const y = Float64Array.from(p.y);
+  for (const { a, b } of deep) for (let i = a; i <= b; i++) y[i] = Math.max(y[i], s[a] + ((s[b] - s[a]) * (p.x[i] - p.x[a])) / (p.x[b] - p.x[a] || 1));
+  return { x: p.x, y };
+}
+
+function prepare(p: Points, filled: Ready["filled"] = [], sigma = noise(p.y)): Ready | null {
   const n = p.x.length;
   if (n < 10) return null;
   const long = p.x[n - 1] - p.x[0];
   const step = long / (n - 1);
-  const sigma = noise(p.y);
   let [lo, hi] = [Infinity, -Infinity];
   for (const v of p.y) [lo, hi] = [Math.min(lo, v), Math.max(hi, v)];
   if (!(hi > lo)) return null;
@@ -237,9 +321,14 @@ function prepare(p: Points): Ready | null {
   const cuts = cutTops(p, lo, hi);
   for (const [a, b] of cuts) s.fill(hi, a, b + 1);
 
-  const { swing, waves } = swingOf(p, s, wide, left, seen);
-  const tops = maxima(s).filter((m) => m.prominence > Math.max(2 * swing, 8 * left, 1e-4 * (hi - lo))).map((m) => ({ ...m, wide: widthAt(p.x, s, m.i, m.prominence) }));
-  return { p, s, wide, swing, waves, left, cuts, tops };
+  const { swing, waves } = swingOf(p, s, wide, left, seen, filled);
+  // the level at the ends of a dip is known to about a thousandth of its depth, and a peak there has to stand out from that
+  const unknown = (x: number, wide: number) => filled.reduce((sum, d) => sum + (x > p.x[d.a] - wide && x < p.x[d.b] + wide ? LEVEL * d.deep : 0), 0);
+  const tops = maxima(s)
+    .filter((m) => m.prominence > Math.max(2 * swing, 8 * left, 1e-4 * (hi - lo)))
+    .map((m) => ({ ...m, wide: widthAt(p.x, s, m.i, m.prominence) }))
+    .filter((m) => m.prominence > 2.5 * unknown(p.x[m.i], m.wide));
+  return { p, filled, s, wide, swing, waves, left, cuts, tops };
 }
 
 /** A peak ends where the trace falls by less than this share of its height over the width of the peak. */
@@ -309,6 +398,10 @@ interface Limits {
   joined: [boolean, boolean];
   /** Small peaks on the tail of this one, whose areas are not its own. */
   riders?: Limits[];
+  /** One end depends on what one takes a dip for. */
+  tip?: boolean;
+  /** The level at the other end of what stands beside a filled dip. */
+  level?: number;
 }
 
 /** The ends of a peak are lost, and its area is too small, once the noise that is left, or the swing of the baseline, is this share of its height. */
@@ -334,6 +427,9 @@ const RIDER = 10;
 /** Peaks that come out one after the other have similar widths. Beside one that stands clear, a top so many times wider is a bend of the baseline. */
 const UNLIKE = 2.5;
 
+/** What a dip leaves under the foot of a peak is no matter up to this share of its height. */
+const DOUBT = 0.1;
+
 /** Where a line from the start of a small peak touches the tail behind it. */
 function touching(r: Ready, a: number, top: number, end: number): number {
   let [best, least] = [end, Infinity];
@@ -344,8 +440,8 @@ function touching(r: Ready, a: number, top: number, end: number): number {
   return best;
 }
 
-/** Where every top that stands out begins and ends, and the lines under them. */
-function limits(r: Ready, parting: Parting): (Limits & { i: number })[] {
+/** Where every top that stands out begins and ends, and the lines under them. With `all`, clear tops stay in the list also where a line that starts in a deep dip is far below them. */
+function limits(r: Ready, parting: Parting, all = false): (Limits & { i: number })[] {
   const once = limitsOf(r, r.tops, parting);
   // a dip of less than a hundredth between two tops is the ripple on one top, once the line under them is known
   const tops = r.tops.filter((t, k) => {
@@ -356,7 +452,7 @@ function limits(r: Ready, parting: Parting): (Limits & { i: number })[] {
       const dip = q < k ? u.a : u.b;
       const high = r.s[t.i] - line(u, t.i);
       const other = r.s[r.tops[q].i] - line(v, r.tops[q].i);
-      return (other > high || (other === high && q < k)) && r.s[dip] - line(u, dip) > 0.99 * high;
+      return (other > high || (other === high && q < k)) && r.s[dip] - line(u, dip) > 0.99 * high && !(all && r.s[t.i] - r.s[dip] > 0.01 * high);
     };
     return !(beside(k - 1) || beside(k + 1));
   });
@@ -372,7 +468,17 @@ function limitsOf(r: Ready, tops: Ready["tops"], parting: Parting): (Limits & { 
     return broad.wide > UNLIKE * slim.wide && slim.prominence > 0.5 * (s[slim.i] - line(slim.i));
   };
   const valley = tops.slice(1).map((t, k) => lowest(s, tops[k].i, t.i));
-  const ends = (k: number, across: [number?, number?] = []) => [foot(r, tops[k], -1, k ? valley[k - 1] : 0, across[1]), foot(r, tops[k], 1, k < tops.length - 1 ? valley[k] : n - 1, across[0])];
+  /** How far a peak can reach to one side: to the lowest point before the next one, or to a filled dip. */
+  const room = (k: number, way: 1 | -1): number => {
+    const [i, q] = [tops[k].i, way > 0 ? k : k - 1];
+    const far = valley[q] ?? (way > 0 ? n - 1 : 0);
+    return r.filled.reduce((end, d) => {
+      if (way * (d.at - i) <= 0) return end;
+      const edge = way > 0 ? (d.a >= i ? d.a : d.at) : d.b <= i ? d.b : d.at;
+      return way > 0 ? Math.min(end, edge) : Math.max(end, edge);
+    }, far);
+  };
+  const ends = (k: number, across: [number?, number?] = []) => [foot(r, tops[k], -1, room(k, -1), across[1]), foot(r, tops[k], 1, room(k, 1), across[0])];
   const feet = tops.map((_, k) => {
     const [a, b] = ends(k);
     return ends(k, [s[a], s[b]]);
@@ -415,20 +521,33 @@ function limitsOf(r: Ready, tops: Ready["tops"], parting: Parting): (Limits & { 
     }
     return had;
   };
+  /** Where the trace comes down from a top to this level, on the way to that end. */
+  const down = (top: number, end: number, level: number): number => {
+    let i = top;
+    while (i !== end && s[i] > level) i += Math.sign(end - top);
+    return i === top ? end : i;
+  };
   const out: (Limits & { i: number })[] = [];
   for (let k = 0; k < tops.length; ) {
     let m = k;
-    while (m < tops.length - 1 && p.x[feet[m + 1][0]] - p.x[feet[m][1]] < Math.max(tops[m].wide, tops[m + 1].wide)) m++;
+    while (m < tops.length - 1 && p.x[feet[m + 1][0]] - p.x[feet[m][1]] < Math.max(tops[m].wide, tops[m + 1].wide) && !r.filled.some((d) => d.at > tops[m].i && d.at < tops[m + 1].i)) m++;
     const group = levelled(k, m);
     /** The level of the line at the ends of the group, and at the valleys in it. */
     const high = (i: number) => (i === group.a ? group.base[0] : i === group.b ? group.base[1] : s[i]);
     const near = (q: number) => Math.max(0.5 * r.swing, 3 * r.left, 0.01 * Math.min(tops[q].prominence, tops[q + 1].prominence));
+    // behind a deep dip the baseline comes back slowly, and a valley no higher than where it has come back to lies on it
+    const [behind, ahead] = [r.filled.some((d) => group.a >= d.a && p.x[group.a] - p.x[d.b] < tops[k].wide), r.filled.some((d) => group.b <= d.b && p.x[d.a] - p.x[group.b] < tops[m].wide)];
+    const back = Math.max(ahead ? group.base[0] : -Infinity, behind ? group.base[1] : -Infinity);
     // where the line under a group would run over the trace, the group is two
     const split = (from: number, to: number, a: number, b: number): void => {
-      const line = (i: number) => high(a) + ((high(b) - high(a)) * (p.x[i] - p.x[a])) / (p.x[b] - p.x[a] || 1);
+      // the trace beside a filled dip says little of the baseline, so the level at the other end holds
+      const [here, there] = [behind && a === group.a, ahead && b === group.b];
+      const level = here === there ? undefined : high(here ? b : a);
+      const [first, last] = [level ?? high(a), level ?? high(b)];
+      const line = (i: number) => first + ((last - first) * (p.x[i] - p.x[a])) / (p.x[b] - p.x[a] || 1);
       let [worst, by] = [-1, Infinity];
       for (let q = from; q < to; q++) {
-        const over = s[valley[q]] - line(valley[q]);
+        const over = s[valley[q]] - Math.max(line(valley[q]), back);
         if ((parting === "valley" || over < near(q)) && over < by) [worst, by] = [q, over];
       }
       for (let q = from; q < to && worst < 0; q++) if (unlike(q, line)) worst = q;
@@ -436,7 +555,14 @@ function limitsOf(r: Ready, tops: Ready["tops"], parting: Parting): (Limits & { 
         split(from, worst, a, valley[worst]);
         return split(worst + 1, to, valley[worst], b);
       }
-      const around = (q: number): [number, number] => [q === from ? a : valley[q - 1], q === to ? b : valley[q]];
+      const [start, end] = level === undefined ? [a, b] : [down(tops[from].i, a, level), down(tops[to].i, b, level)];
+      const around = (q: number): [number, number] => [q === from ? start : valley[q - 1], q === to ? end : valley[q]];
+      /** Whether a peak depends on what one takes the dip beside it for: its foot is cut off, or something of the dip lies under it. */
+      const unsure = (q: number): boolean => {
+        const [edge, i] = [here ? a : b, tops[q].i];
+        if (level === undefined || q !== (here ? from : to)) return false;
+        return Math.abs(high(edge) - level) > DOUBT * (s[i] - level) || Math.abs(p.x[i] - p.x[here ? start : end]) < tops[q].wide;
+      };
       const riders = new Map<number, number>();
       if (parting === "suit") for (const [q, on] of ridersIn(from, to, line)) riders.set(q, on);
       const own = new Map<number, Limits & { i: number }>();
@@ -447,7 +573,7 @@ function limitsOf(r: Ready, tops: Ready["tops"], parting: Parting): (Limits & { 
           const after = riders.get(q)! < q;
           const w = after ? touching(r, u, tops[q].i, v) : v;
           own.set(q, { i: tops[q].i, a: u, b: w, base: [high(u), high(w)], joined });
-        } else own.set(q, { i: tops[q].i, a: u, b: v, base: [line(u), line(v)], joined });
+        } else own.set(q, { i: tops[q].i, a: u, b: v, base: [line(u), line(v)], joined, tip: unsure(q), level });
       }
       for (const [q, on] of riders) {
         const parent = own.get(on)!;
@@ -527,28 +653,54 @@ export function measureRun({ p, s, cuts }: Ready, l: Limits, hand = false): RunP
   const cut = cuts.find((c) => top >= c[0] && top <= c[1]) ?? (flat > 4 ? [last - flat + 1, last] : undefined);
   // cut off, so that the middle is the best guess, and the shape says nothing of the column
   const t = cut ? (p.x[cut[0]] + p.x[cut[1]]) / 2 : (fit?.x ?? p.x[top]);
-  return { t, from, to, base, height: cut ? high : height, area: 60 * area, half: middle && middle[1] - middle[0], low: cut ? undefined : pair(0.05), joined: l.joined, flat: Boolean(cut), ...(hand && { hand }) };
+  return { t, from, to, base, height: cut ? high : height, area: 60 * area, half: middle && middle[1] - middle[0], low: cut ? undefined : pair(0.05), joined: l.joined, flat: Boolean(cut), ...(hand && { hand }), ...(l.tip && { tip: true }) };
 }
 
 /** So many times the swing of the baseline, and the scatter that is left in it, a peak that points down has to be deep, and so many times deeper to be clear by itself. */
 const DEEP = { swing: 4, scatter: 40, clear: 2.5 };
-const lows = new WeakMap<Float64Array, { found: RunPeak[]; least: number }>();
+const leastDown = (r: Ready): number => Math.max(DEEP.swing * r.swing, DEEP.scatter * r.left);
 
-/** The peaks that point down. Those that point up are first cut off at the level that they stand on, or the valleys between them would look the same. */
-export function peaksDown(p: Points, clear = true): RunPeak[] {
-  const r = ready(p);
-  if (!r) return [];
-  let low = lows.get(p.y);
-  if (!low) {
-    const y = p.y.map((v) => -v);
-    for (const { a, b, base } of limits(r, "suit")) for (let i = a; i <= b; i++) y[i] = Math.max(y[i], -Math.max(...base));
+/**
+ * What points down in a trace. The peaks that point up are first cut off at the level that they stand on, or the valleys
+ * between them would look the same. What stands between two deep dips ends at their tips, and says nothing of that level. It
+ * is raised to the one beyond both, if asked for.
+ */
+function dips(p: Points, r: Ready, raise = false): { found: RunPeak[]; raised: boolean } {
+  const { s } = r;
+  const y = p.y.map((v) => -v);
+  const all = (under: Ready | null, by: Ready | null) => (under ? limits(under, "suit") : []).flatMap((l) => measureRun(under!, l) ?? []).filter((q) => q.height > leastDown(by!));
+  if (raise && hangs(p.y)) {
     const under = prepare({ x: p.x, y });
-    const least = Math.max(DEEP.swing * r.swing, DEEP.scatter * r.left);
-    low = { found: (under ? limits(under, "suit") : []).flatMap((l) => measureRun(under!, l) ?? []).filter((q) => q.height > least), least };
-    lows.set(p.y, low);
+    return { found: all(under, under), raised: true };
   }
-  const { found, least } = low;
-  return clear ? found.filter((q) => q.height > DEEP.clear * least) : found;
+  const ups = limits(r, "suit", raise);
+  const own = ups.map((l) => l.level ?? Math.max(...l.base));
+  /** The highest level from a peak on to one side, up to the first stretch without peaks. */
+  const beyond = (k: number, way: 1 | -1): number => {
+    let high = own[k];
+    for (let q = k; ups[q]; q += way) {
+      high = Math.max(high, own[q]);
+      const [a, b] = way > 0 ? [ups[q].b, ups[q + 1]?.a ?? s.length - 1] : [ups[q - 1]?.b ?? 0, ups[q].a];
+      for (let i = a; i <= b; i++) high = Math.max(high, s[i]);
+      if (b > a) break;
+    }
+    return high;
+  };
+  const highest = raise ? s.reduce((a, b) => Math.max(a, b), -Infinity) : 0;
+  let raised = raise && ups.length > limits(r, "suit").length;
+  ups.forEach(({ a, b }, k) => {
+    let level = own[k];
+    const other = raise ? Math.min(beyond(k, -1), beyond(k, 1)) : level;
+    if (other - level > DIP.share * (highest - other)) [level, raised] = [other, true];
+    for (let i = a; i <= b; i++) y[i] = Math.max(y[i], -level);
+  });
+  return { found: all(prepare({ x: p.x, y }), r), raised };
+}
+
+/** The peaks that point down. */
+export function peaksDown(p: Points, clear = true): RunPeak[] {
+  const all = study(p);
+  return all ? all.downs.filter((q) => !clear || q.height > DEEP.clear * leastDown(all.r)) : [];
 }
 
 /**
@@ -582,15 +734,15 @@ function besideOne(r: Ready, q: RunPeak, downs: RunPeak[]): RunPeak {
 
 /** The peaks of a chromatogram in the order in which they came out. */
 export function runPeaks(p: Points, o: Integration): RunPeak[] {
-  const r = ready(p);
-  if (!r) return [];
+  const seen = study(p);
+  if (!seen) return [];
+  const { plain, r, downs } = seen;
   const [lo, hi] = o.range ?? [-Infinity, Infinity];
   const byHand = (o.hand ?? []).flatMap(([from, to]): RunPeak[] => {
     const [a, b] = [Math.max(0, at(p.x, from)), Math.min(p.x.length - 1, at(p.x, to))];
-    const q = b - a < 3 ? null : measureRun(r, { a, b, base: [r.s[a], r.s[b]], joined: [false, false] }, true);
+    const q = b - a < 3 ? null : measureRun(plain, { a, b, base: [plain.s[a], plain.s[b]], joined: [false, false] }, true);
     return q ? [q] : [];
   });
-  const downs = peaksDown(p, false);
   const found = limits(r, o.parting).flatMap((l) => measureRun(r, l) ?? []).map((q) => besideOne(r, q, downs));
   const all = found.filter((q) => q.t >= lo && q.t <= hi);
   // a solvent peak that was cut off says nothing of how large the others ought to be
@@ -614,7 +766,7 @@ interface Calm {
 export function quiet(p: Points): (q: RunPeak) => Calm | undefined {
   const r = ready(p);
   if (!r) return () => undefined;
-  const ups = limits(r, "suit").map((l) => [l.a, l.b]);
+  const ups = [...limits(r, "suit"), ...r.filled].map(({ a, b }) => [a, b]);
   const downs = peaksDown(p, false).filter((d) => d.half !== undefined);
   const between = (taken: number[][]): [number, number][] => {
     const gaps: [number, number][] = [];

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { quiet, runPeaks, type Integration } from "../src/core/chromatogram";
+import { peaksDown, quiet, runPeaks, type Integration } from "../src/core/chromatogram";
 import { renderFigure, type FigureOptions } from "../src/core/figure";
 import { forSheet } from "../src/core/labels";
 import { relate } from "../src/core/relations";
@@ -167,6 +167,43 @@ describe("finding the peaks of a run", () => {
     expect(row.noise).toBeUndefined();
     expect(runReport(broad, rows, row, SUIT).steps.join(" ")).toContain("no signal-to-noise ratio, because");
     expect(rows[0].noise!.ratio).toBeGreaterThan(50);
+  });
+
+  test("a deep dip neither hides the peaks beside it nor lends them its depth", () => {
+    const high = (t: number, height: number, sigma: number): Peak => ({ t, area: 60 * height * sigma * Math.sqrt(2 * Math.PI), sigma });
+    // a refractive index detector: the solvent goes forty times deeper than the peaks are high, and comes back slowly
+    const peaks = [high(2, 500, 0.06), high(5, 350, 0.08), high(5.6, 900, 0.08), high(7, 480, 0.1)];
+    const back = (t: number) => (t > 4 ? -300 * (1 - Math.exp(-(t - 4) / 0.1)) * Math.exp(-(t - 4) / 0.4) : 0);
+    const made = run([...peaks, high(4, -4e4, 0.08)], { to: 14, noise: 0.5, under: back });
+    const found = runPeaks(made, SUIT);
+    expect(found.map((p) => p.t.toFixed(1))).toEqual(["2.0", "5.0", "5.6", "7.0"]);
+    // the first one behind it stands on the way back, so its area has a mark
+    expect(found.map((p) => Boolean(p.tip))).toEqual([false, true, false, false]);
+    found.forEach((p, i) => expect(off(p.area, peaks[i].area)).toBeLessThan(p.tip ? 15 : 1));
+    found.forEach((p) => expect(quiet(made)(p)!.h).toBeLessThan(10));
+
+    // a polymer before two dips of the solvent: what lies between them is no peak
+    const polymer = high(6.5, 7, 0.35);
+    const [own, ...others] = runPeaks(run([polymer, high(10, -3, 0.2), high(11.6, -1.1, 0.3)], { to: 20, noise: 0.003 }), SUIT);
+    expect(off(own.area, polymer.area)).toBeLessThan(2);
+    others.forEach((p) => expect(p.area).toBeLessThan(0.02 * own.area));
+
+    // one that runs into the dip is measured from the level before it, with a mark
+    const [cut] = runPeaks(run([high(3.6, 500, 0.08), high(4, -4e4, 0.08)], { to: 8, noise: 0.5 }), SUIT);
+    expect(cut.t).toBeCloseTo(3.6, 1);
+    expect(cut.height).toBeLessThan(600);
+    expect(cut.tip).toBe(true);
+
+    // a weak peak far from a dip is found just as without it
+    const weak = high(6, 8, 0.05);
+    const [alone, far] = [[weak], [weak, high(2, -2e4, 0.05)]].map((all) => runPeaks(run(all, { noise: 1 }), SUIT));
+    expect(far.map((p) => p.t.toFixed(1))).toEqual(["6.0"]);
+    expect(off(far[0].area, alone[0].area)).toBeLessThan(5);
+
+    // where all peaks point down, what lies between them is the baseline
+    const down = run([80, 30, 60, 45, 90, 40, 50, 60, 70, 30].map((h, i) => high(2 + 0.4 * i, -h, 0.05)), { to: 8, noise: 0.05 });
+    expect(runPeaks(down, SUIT)).toEqual([]);
+    expect(peaksDown(down)).toHaveLength(10);
   });
 });
 

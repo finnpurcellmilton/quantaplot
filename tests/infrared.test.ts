@@ -484,6 +484,30 @@ describe("infrared figures", () => {
     expect(across.at(-1)).toBeLessThan(geometry.right);
   });
 
+  it("have lines to their bands that cross neither a band, nor a label, nor each other", () => {
+    const x = Float64Array.from({ length: 1801 }, (_, i) => 400 + 2 * i);
+    const bands = [[1732, 70], [1654, 66], [1600, 40], [1546, 60], [1496, 45], [1466, 52], [1272, 60], [1240, 58], [1176, 63], [1120, 60]];
+    const y = x.map((v) => 95 - bands.reduce((n, [at, deep]) => n + deep / (1 + ((v - at) / 9) ** 2), 0));
+    for (const below of [true, false]) {
+      // the same upside down, as absorbance
+      const s: Series = { label: "made up", color: "#000000", dash: "", x, y: below ? y : y.map((v) => 100 - v) };
+      const labels = bands.map(([at, weight]) => ({ x: at, y: s.y[(at - 400) / 2], text: String(at), upright: true, below, of: 0, weight }));
+      const { svg, geometry: g } = renderFigure([s], { ...options, labels, yFit: true });
+      const lines = [...svg.matchAll(/<path d="M([\d.]+) ([\d.]+)V([\d.]+)L([\d.]+) ([\d.]+)" stroke="#8a8a8a"/g)].map((m) => m.slice(1).map(Number)).sort((p, q) => p[0] - q[0]);
+      expect(g.labels!.length + g.omitted.length).toBe(bands.length);
+      expect(lines.length).toBeGreaterThan(6);
+      const way = below ? 1 : -1;
+      lines.forEach(([at, tip, knee, to, end], i) => {
+        // straight on from the band, then aside behind the last band that is passed, and there the labels begin
+        expect(way * (knee - tip)).toBeGreaterThanOrEqual(0);
+        const passed = Array.from(x.keys()).filter((k) => g.px(x[k]) >= Math.min(at, to) - 0.5 && g.px(x[k]) <= Math.max(at, to) + 0.5);
+        for (const k of passed) expect(way * (knee - g.py(s.y[k]))).toBeGreaterThan(0);
+        for (const b of g.labels!) expect(way > 0 ? b.y > end : b.y + b.height < end).toBe(true);
+        if (i) expect([knee, end, to > lines[i - 1][3]]).toEqual([lines[0][2], lines[0][4], true]);
+      });
+    }
+  });
+
   it("leave out the names of the weakest bands where there is no space", () => {
     const s = exampleInfrared()[0];
     const at = Array.from({ length: 40 }, (_, i) => 420 + 14 * i);

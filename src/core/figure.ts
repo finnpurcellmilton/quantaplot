@@ -787,7 +787,7 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   // the zero line stops where a label stands on it
   const onZero = zeroAt < 0 || names ? [] : tags.filter((t) => t.y < py(0) && t.y + t.height > py(0));
   if (onZero.length) out[zeroAt] = zeroLine(onZero.reduce<[number, number][]>((left, t) => left.flatMap(([a, b]): [number, number][] => [[a, Math.min(b, t.x - small * 0.2)], [Math.max(a, t.x + t.width + small * 0.2), b]]).filter(([a, b]) => b > a), parts));
-  if (tags.length) out.push(`<g font-size="${r2(small)}" text-anchor="middle">`, ...tags.map(leadOf), ...tags.map((t) => writeTag(t, small, t.crossed || tags.some((u) => u.lead && overlap(t, { x: Math.min(u.lead[0], u.lead[2]), y: Math.min(u.lead[1], u.lead[3]), width: Math.abs(u.lead[0] - u.lead[2]), height: Math.abs(u.lead[1] - u.lead[3]) })))), `</g>`);
+  if (tags.length) out.push(`<g font-size="${r2(small)}" text-anchor="middle">`, ...tags.map(leadOf), ...tags.map((t) => writeTag(t, small, t.crossed || tags.some((u) => alongLead(u).some((b) => overlap(t, b))))), `</g>`);
 
   for (const [i, d] of (o.drawings ?? []).entries()) {
     const b = drawings[i];
@@ -1112,15 +1112,18 @@ function referenceRow(r: Reference, a: Pick<Strip, "left" | "right" | "top" | "b
 interface Tag extends Box {
   text: string;
   upright?: boolean;
-  /** A thin line from the band to a label that had to move aside. */
-  lead?: [x1: number, y1: number, x2: number, y2: number];
+  /** A thin line from the band to a label that had to move aside: straight on to the height `knee`, and then to the label. */
+  lead?: { x: number; y: number; knee: number; to: [number, number] };
   color?: string;
   /** It stands on a line, which stops around the letters. */
   crossed?: boolean;
 }
 
 /** Drawn before any of the letters, so that a line never crosses the label of another band. */
-const leadOf = ({ lead: l }: Tag): string => (l ? `<path d="M${r2(l[0])} ${r2(l[1])}L${r2(l[2])} ${r2(l[3])}" stroke="#8a8a8a" stroke-width="0.4" fill="none"/>` : "");
+const leadOf = ({ lead: l }: Tag): string => (l ? `<path d="M${r2(l.x)} ${r2(l.y)}V${r2(l.knee)}L${r2(l.to[0])} ${r2(l.to[1])}" stroke="#8a8a8a" stroke-width="0.4" fill="none"/>` : "");
+
+/** What the two parts of such a line run through. */
+const alongLead = ({ lead: l }: Tag): Box[] => (l ? [[l.x, l.y, l.x, l.knee], [l.x, l.knee, ...l.to]].map(([a, b, c, d]) => ({ x: Math.min(a, c), y: Math.min(b, d), width: Math.abs(a - c), height: Math.abs(b - d) })) : []);
 
 function writeTag(t: Tag, size: number, crossed: boolean): string {
   const at = t.upright ? `transform="translate(${r2(t.x + t.width / 2 + size * 0.35)} ${r2(t.y + t.height / 2)}) rotate(-90)"` : `x="${r2(t.x + t.width / 2)}" y="${r2(t.y + size * 0.82)}"`;
@@ -1183,25 +1186,38 @@ function placeUpright(labels: FigureLabel[], series: Series[], size: number, a: 
       row.splice(row.indexOf(least), 1);
     }
     const own = of === undefined ? series : series.slice(of, of + 1);
-    row.forEach((l, i) => {
+    const all = row.map((l, i) => {
       const [at, x] = [px(l.x), middle[i]];
-      const [from, to] = [Math.min(at, x) - width / 2, Math.max(at, x) + width / 2];
-      const height = textWidth(l.text) * size;
-      /** The furthest that the trace reaches towards the label where it stands. */
-      let edge = py(l.y);
+      return { text: l.text, at, x, tip: py(l.y), from: Math.min(at, x) - width / 2, to: Math.max(at, x) + width / 2, height: textWidth(l.text) * size };
+    });
+    /** 1 where labels stand under their bands, and -1 where they stand over them. */
+    const way = labels[0].below ? 1 : -1;
+    while (all.length) {
+      // labels that share a part of the axis stand in one row. Their lines go straight past all bands of the row and only
+      // then aside, so that none crosses a band or another line
+      const crowd = all.splice(0, 1);
+      while (all.length && all[0].from < Math.max(...crowd.map((l) => l.to)) - 0.01) crowd.push(...all.splice(0, 1));
+      const [from, to] = [crowd[0].from, Math.max(...crowd.map((l) => l.to))];
+      /** The furthest that the trace reaches towards the labels where they stand. */
+      let edge = Math.max(...crowd.map((l) => way * l.tip));
       for (const s of own) for (let k = 0; k < s.x.length; k++) {
         const p = px(s.x[k]);
-        if (p < from || p > to || !Number.isFinite(s.y[k])) continue;
-        edge = l.below ? Math.max(edge, py(s.y[k])) : Math.min(edge, py(s.y[k]));
+        if (p >= from && p <= to && Number.isFinite(s.y[k])) edge = Math.max(edge, way * py(s.y[k]));
       }
-      let moved = Math.abs(x - at) > size * 0.12 || Math.abs(edge - py(l.y)) > size;
-      const reach = moved ? gap + size * 0.45 : gap;
-      let y = l.below ? edge + reach : edge - reach - height;
-      const hit = () => [...taken, ...out.slice(0, before)].find((t) => t.x < x + width / 2 - 0.01 && t.x + t.width > x - width / 2 + 0.01 && t.y < y + height && t.y + t.height > y);
-      for (let t = hit(); t; t = hit(), moved = true) y = l.below ? t.y + t.height + gap : t.y - height - gap;
-      const near = l.below ? y - size * 0.12 : y + height + size * 0.12;
-      out.push({ text: l.text, upright: true, x: x - width / 2, y, width, height, lead: moved ? [at, py(l.y) + (l.below ? 1 : -1) * size * 0.12, x, near] : undefined });
-    });
+      const aside = Math.max(...crowd.map((l) => Math.abs(l.x - l.at)));
+      const slope = size * Math.min(1.4, 0.45 + (0.35 * aside) / width);
+      const led = aside > size * 0.12 || crowd.some((l) => edge - way * l.tip > size);
+      /** The end of the labels that is nearest to the trace. */
+      let start = edge + (led ? gap + slope : gap);
+      const boxOf = (l: (typeof crowd)[number]): Box => ({ x: l.x - width / 2, y: way > 0 ? start : -start - l.height, width, height: l.height });
+      const hit = () => [...taken, ...out.slice(0, before)].find((t) => crowd.map(boxOf).some((b) => t.x < b.x + width - 0.01 && t.x + t.width > b.x + 0.01 && t.y < b.y + b.height && t.y + t.height > b.y));
+      for (let t = hit(); t; t = hit()) start = (way > 0 ? t.y + t.height : -t.y) + gap;
+      for (const l of crowd) {
+        const moved = led || start - way * l.tip > gap + size;
+        const [y, end] = [way * l.tip + size * 0.12, start - size * 0.12];
+        out.push({ text: l.text, upright: true, ...boxOf(l), lead: moved ? { x: l.at, y: way * y, knee: way * Math.max(y, end - slope), to: [l.x, way * end] } : undefined });
+      }
+    }
   }
   return out;
 }

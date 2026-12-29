@@ -183,8 +183,9 @@ export interface Scatter {
   power: number;
   /** How much of the absorbance at shorter wavelengths this is, from 0 to 1. */
   share: number;
-  /** The power that fits best, whether scattering can have it or not. */
+  /** The power that fits best, whether scattering can have it or not, and the standard error that noise gives it. */
   best: number;
+  unsure: number;
   /** Where the scattering would be more than the whole absorbance with that power (or with 4), so that it had to be lower. */
   over?: number;
   /** From here down it is more than the readings, which are too noisy or too strong there to hold it back. */
@@ -193,8 +194,8 @@ export interface Scatter {
 
 /** Small particles scatter with the fourth power of the wavelength (Rayleigh), larger ones with a lower one. */
 export const STEEPEST = 4;
-/** Noise and the last of an absorption can make scattering seem a little steeper than that. */
-export const TOO_STEEP = STEEPEST + 0.3;
+/** Something still absorbs where the spectrum falls faster. The last of a band makes it seem a little steeper too, and so does noise. */
+export const tooSteep = (s: Scatter): boolean => s.best - 2 * s.unsure > STEEPEST + 0.3;
 /** Where a spectrum is taken to absorb nothing, until the user says otherwise: the fifth of it at the longest wavelengths. */
 export const quietPart = (from: number, to: number): [number, number] => [Number((to - (to - from) / 5).toPrecision(4)), Number(to.toPrecision(4))];
 /** This share of the highest absorbance the scattering may be above the spectrum, for a baseline that isn't quite right. */
@@ -238,6 +239,8 @@ export function scatterIn(nm: ArrayLike<number>, a: ArrayLike<number>, [from, to
     const tries = Array.from({ length: 17 }, (_, k) => at + (k - 8) * step);
     best = at = tries.reduce((m, v) => (fit(v).left < fit(m).left ? v : m));
   }
+  // for readings that are spread evenly over the range
+  const unsure = (loose / Math.sqrt(inside.length) / flat.size) * ((Math.sqrt(12) * mid) / (nm[inside[0]] - nm[inside[inside.length - 1]]));
   // fewer towards the ends, as many on one side as on the other, so that a slope doesn't shift them
   const beside = (list: number[], k: number) => Math.min(BESIDE, k, list.length - 1 - k);
   const means = (list: number[]) =>
@@ -259,7 +262,7 @@ export function scatterIn(nm: ArrayLike<number>, a: ArrayLike<number>, [from, to
       const near = shorter.slice(Math.max(0, k - BESIDE), k + BESIDE + 1);
       return 2 * near.filter((j) => size * nm[i] ** -power - a[j] > spare + NOISY).length > near.length;
     });
-    return { size, power, best, share: whole > 0 ? Math.min(1, taken / whole) : 1, ...(over !== undefined && { over }), ...(past >= 0 && { past: nm[shorter[past]] }) };
+    return { size, power, best, unsure, share: whole > 0 ? Math.min(1, taken / whole) : 1, ...(over !== undefined && { over }), ...(past >= 0 && { past: nm[shorter[past]] }) };
   };
 
   // what the scattering has to stay within: the spectrum at shorter wavelengths, as far as it can be trusted

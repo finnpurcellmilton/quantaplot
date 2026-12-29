@@ -215,6 +215,18 @@ describe("scattered light", () => {
     expect(setPrep(trace({ x, y: tail, kind: "absorption" }), { under: { way: "scatter", range: [700, 800] } })[0]).toContain("something still absorbs there");
   });
 
+  test("small particles, with the fourth power, are no reason to say that something still absorbs", () => {
+    const wrong = [0.0001, 0.0003, 0.001].map((loud) => {
+      let said = 0;
+      for (let k = 0; k < 20; k++) {
+        const notes = setPrep(trace({ x, y: x.map((v, i) => 0.2 * dots[i] + 0.01 * (600 / v) ** 4 + loud * normal()), kind: "absorption" }), { under: { way: "scatter", range: [650, 800] } });
+        if (notes[0].includes("faster than scattering can")) said++;
+      }
+      return said;
+    });
+    expect(Math.max(...wrong)).toBeLessThan(3);
+  });
+
   test("isn\u2019t held down by readings that were taken without light, or that are cut off", () => {
     const real = x.map((v, i) => dots[i] + 0.1 * (600 / v) ** 3);
     const dark = real.map((v, i) => (x[i] < 340 ? 0.1 + 0.3 * normal() : v));

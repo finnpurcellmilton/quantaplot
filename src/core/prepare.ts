@@ -1,4 +1,4 @@
-import { scatterAt, scatterIn, smoothBaseline, spikesIn, STEEPEST, STRUCK, sunk, without } from "./baseline";
+import { scatterAt, scatterIn, smoothBaseline, spikesIn, STEEPEST, STRUCK, sunk, tooSteep, without } from "./baseline";
 import { noise, parabola } from "./fit";
 import { FERROCENE, NERNST } from "./currents";
 import { isImpedance } from "./impedance";
@@ -384,7 +384,7 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
       y = y.map((v, i) => v - z[i]);
       const power = s.power.toFixed(1);
       const range = `from ${figureOf(a)} to ${figureOf(b)} nm`;
-      if (s.best > STEEPEST) notes.push(`The absorbance ${range} falls faster than scattering can, with the power ${s.best.toFixed(1)} of the wavelength, so something still absorbs there. Particles give at most ${STEEPEST}. ${s.over === undefined ? `So ${STEEPEST} was used` : `That would be more than the whole absorbance near ${Math.round(s.over)} nm, so ${power} was used`}. Choose a range at longer wavelengths if you can.`);
+      if (tooSteep(s)) notes.push(`The absorbance ${range} falls faster than scattering can, with the power ${s.best.toFixed(1)} of the wavelength, so something still absorbs there. Particles give at most ${STEEPEST}. ${s.over === undefined ? `So ${STEEPEST} was used` : `That would be more than the whole absorbance near ${Math.round(s.over)} nm, so ${power} was used`}. Choose a range at longer wavelengths if you can.`);
       else if (s.over !== undefined) notes.push(`The absorbance ${range} falls with the power ${s.best.toFixed(1)} of the wavelength. Scattering like that would be more than the whole absorbance near ${Math.round(s.over)} nm, so the highest power that stays below the spectrum was used, ${power}. This is the most that can be scattering, and the real amount may be less.`);
       else if (s.power < 1) notes.push(`The absorbance ${range} hardly changes: it ${s.best < 0 ? "rises towards longer wavelengths" : `falls with the power ${power} of the wavelength`}. Scattering by particles gives 1 to 4, so much of this is an offset, or the baseline of the instrument.`);
       else notes.push(`The scattering falls with the power ${power} of the wavelength. It was fitted ${range}, and what it is elsewhere is a guess that gets worse further away.`);

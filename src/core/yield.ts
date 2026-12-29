@@ -1,4 +1,4 @@
-import { quietPart, scatterAt, scatterIn, TOO_STEEP } from "./baseline";
+import { quietPart, scatterAt, scatterIn, tooSteep } from "./baseline";
 import { noise, throughOrigin } from "./fit";
 import { area, toUnit, valueAt, type Points } from "./process";
 import type { Spectrum } from "./types";
@@ -118,14 +118,10 @@ export function lostIn(t: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, nm: numb
   const [level, loose] = [y.reduce((s, v) => s + v, 0) / y.length, noise(y) / Math.sqrt(y.length)];
   if (level < -3 * loose) return { range, left: level, here: level, power: 0, least: level + 2 * loose };
   const s = scatterIn(p.x, p.y, range);
-  if (typeof s === "string") return null;
-  // the error of the power, for readings spread evenly over the range
-  const mid = (range[0] + range[1]) / 2;
-  const unsure = (loose / level) * ((Math.sqrt(12) * mid) / (range[1] - range[0]));
-  if (s.best - 2 * unsure > TOO_STEEP) return null;
+  if (typeof s === "string" || tooSteep(s)) return null;
   const here = scatterAt(s, nm);
   // at the least it is an offset, the same everywhere
-  return { range, left: scatterAt(s, range[1]), here, power: s.power, least: Math.max(level - 2 * loose, here * (1 - 2 * Math.log(mid / nm) * unsure)) };
+  return { range, left: scatterAt(s, range[1]), here, power: s.power, least: Math.max(level - 2 * loose, here * (1 - 2 * Math.log((range[0] + range[1]) / 2 / nm) * s.unsure)) };
 }
 
 /** One cuvette: its absorbance at the excitation wavelength and its integrated emission. */

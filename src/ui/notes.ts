@@ -53,6 +53,8 @@ export function createNotes(host: NotesHost) {
   let nextId = 1;
   let geometry: Board | null = null;
   let grips: { key: string; item: NoteItem; end: number; at: HTMLElement }[] = [];
+  /** Those in the list. */
+  let listed: NoteItem[] = [];
 
   /** Those on the plot that is on screen, whose axis can show them. */
   const here = () => items.filter((n) => n.on === host.plot() && sameAxis(n.unit, host.unit()));
@@ -87,7 +89,7 @@ export function createNotes(host: NotesHost) {
   const number = (value: number) => String(Number(value.toPrecision(5)));
 
   function list(): void {
-    const mine = here();
+    const mine = (listed = here());
     $("note-list").replaceChildren(
       ...mine.map((n) => {
         const words = el("textarea", { rows: Math.min(3, n.text.split("\n").length), value: n.text, placeholder: n.kind === "text" ? "Text" : "Name, if you like", className: "name" });
@@ -266,7 +268,10 @@ export function createNotes(host: NotesHost) {
     });
     for (const q of grips) if (!wanted.some((w) => w.at === q.at)) q.at.remove();
     grips = wanted;
-    offer();
+    // a tool that draws a plot of its own has other notes on it, or none
+    const now = here();
+    if (now.length !== listed.length || now.some((n, i) => n !== listed[i])) list();
+    else offer();
     tellPlaces();
   }
 

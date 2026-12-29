@@ -305,6 +305,13 @@ async function laptop() {
   };
   await Promise.all([work(), work(), work()]);
   check("no tool is wider than its column on a laptop", !out.length && count.n > 80, `${count.n} tools${out.length ? `, ${out.join(" | ")}` : ""}`);
+
+  // the page for equations has settings too, but none that hide behind tabs
+  const page = await open(await browser.newContext({ viewport: { width: 1366, height: 768 } }));
+  await page.click('#pages :text("Equations and structures")');
+  const [stage, settings, copy] = await page.evaluate(() => [...["#page-chemistry .stage", "#page-chemistry .settings"].map((s) => document.querySelector(s).getBoundingClientRect().toJSON()), getComputedStyle(document.querySelector("#page-chemistry .settings .primary"))].map((v) => (v instanceof CSSStyleDeclaration ? [v.color, v.backgroundColor] : v)));
+  check("equations have their settings beside them on a laptop", stage.width > 700 && Math.abs(settings.top - stage.top) < 2 && settings.left >= stage.right - 1 && copy[0] !== copy[1], `${Math.round(stage.width)} points wide, settings at ${Math.round(settings.left)}, ${Math.round(settings.top)}; ${copy.join(" on ")}`);
+  await page.context().close();
 }
 
 /** Nearly every change draws a part of the page again. What is typed next has to arrive all the same, and the keyboard must not get lost. */
@@ -2675,6 +2682,25 @@ async function marking() {
   await settled();
   check("a plot takes boxes too", (await words()).includes("first transition") && (await page.locator('.grip[aria-label*="a corner"]').count()) === 4 && (await page.locator("#note-kinds button:visible").count()) === 7);
   await page.screenshot({ path: join(pictures, "box.png"), fullPage: true });
+
+  // a tool that draws a plot of its own has another axis, where the notes of the spectra have no place
+  await page.click("#clear");
+  const dye = (x, c) => c * 0.04 * Math.exp(-(((x - 520) / 30) ** 2));
+  const wave = Array.from({ length: 251 }, (_, i) => 400 + i);
+  const text = [`Wavelength (nm),${[2, 5, 10, 20].map((c) => `${c} uM`).join()}`, ...wave.map((x) => [x, ...[2, 5, 10, 20].map((c) => dye(x, c).toFixed(5))].join())].join("\n");
+  await page.setInputFiles("#file", { name: "standards.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
+  await page.waitForSelector("#figure svg");
+  await kind("Upright line");
+  const listed = () => page.locator("#note-list li").count();
+  const ends = () => page.locator("#x0, #x1").evaluateAll((l) => l.map((i) => Number(i.placeholder)));
+  const at = [await listed(), ...(await ends())];
+  await press(page)("Series");
+  await settled();
+  const on = [await listed(), ...(await ends())];
+  await press(page)("Series");
+  await settled();
+  const again = [await listed(), ...(await ends())];
+  check("notes on spectra stay there while a tool shows a plot of its own", at.join() === "1,400,650" && on[0] === 0 && on[2] > 20 && on[2] < 25 && again.join() === at.join(), [at, on, again].map((q) => q.join(" ")).join("; "));
 }
 
 /** Bar charts from tables that were typed, pasted or made by a tool. */

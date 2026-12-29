@@ -10,7 +10,7 @@ Open VAMAS files (`.vms`), which every instrument can write, the files of PHI an
 - **Charge.** Under "Prepare", set C 1s to 284.8 eV, Au 4f₇/₂ to 84.0 eV, or any line of your own to where it belongs. All regions of the sample move together.
 - **Fit states.** Choose the background (Shirley, Tougaard or a straight line) and the shape of the lines (a Gaussian and a Lorentzian, multiplied or added up). The two lines of a p, d or f level are tied to each other: their areas are 2 : 1, 3 : 2 or 4 : 3, and their distance comes from a table. You can type another distance, or have it fitted. Name the states, put them where you want them, or hold them there. Metals can have a tail.
 - **How many states.** Fits with one to five states are listed side by side. The program takes the smallest number after which the fit hardly gets better. The chemistry has the last word.
-- **Composition.** Atomic percentages from the narrow regions, or from the survey. The areas are divided by the cross sections, by the share of electrons that the instrument lets through, if the file holds it, and by the escape depth. If your instrument has sensitivity factors of its own, type them in.
+- **Composition.** Atomic percentages from the narrow regions, or from the survey. The areas are divided by the cross sections, by the share of electrons that the instrument lets through, if the file holds it, and by the escape depth. If your instrument has sensitivity factors of its own, type them in. An element that the survey shows but that has no narrow region is named, because the others come out too high without it.
 - **Many samples.** A fit can be [repeated on many files](many.md), and the composition of every sample stands in one table, such as for a depth profile.
 
 ## Good to know

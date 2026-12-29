@@ -1760,6 +1760,9 @@ async function axes() {
   check("the page says how high the figure is, and when that is too much", single === "The whole figure is 8.3 \u00d7 6.3 cm." && /^The whole figure is 17\.1 \u00d7 26\.\d cm\. Most journals print no more than 23 cm/.test(tall) && (await page.locator("#dimensions.warn").count()) === 1, `${single}; ${tall}`);
   await page.selectOption("#columns", "2");
   check("and takes that back", /^The whole figure is 17\.1 \u00d7 6\.\d cm\.$/.test(await paper()) && (await page.locator("#dimensions.warn").count()) === 0, await paper());
+  await page.selectOption("#columns", "4");
+  await page.selectOption("#size", "8.3");
+  check("and says when its panels are too low to be read", /Its panels are too low for letters of \d+ pt\. Choose fewer columns, a wider figure or smaller letters\.$/.test(await paper()), await paper());
 }
 
 /** A control by the name that it has itself, also where the words beside it come first in what it is called (see `field` in ui/dom.ts). */

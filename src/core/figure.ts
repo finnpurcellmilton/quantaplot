@@ -450,10 +450,10 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   const besides = key && legend === "out" ? key.width + f * (two ? 1.1 : 0.3) : 0;
   /** Names along the axis, laid out for about the width that the plot will have. */
   const names: NameRow | null = o.names?.length ? layNames(o.names, { small, tall: H * 0.42, left: Math.max(f * 3.6, o.insetLeft ?? 0), wide: W - Math.max(f * 4.4, o.insetLeft ?? 0) - Math.max(f * (two ? 4 : 1.1) + besides, o.insetRight ?? 0) }) : null;
-  /** Where the horizontal axis is; the same as the bottom of the plot unless residuals come between. */
-  const base = H - (reach + gap + (names?.height ?? small) + (o.xLabel ? gap * 1.2 + f * 1.15 : 0) + f * 0.3);
+  /** Where the horizontal axis is; the same as the bottom of the plot unless residuals come between. Without space for the letters it runs into them, because above the top it would turn the plot upside down. */
+  const base = Math.max(top + f * 0.5, H - (reach + gap + (names?.height ?? small) + (o.xLabel ? gap * 1.2 + f * 1.15 : 0) + f * 0.3));
   const rows = o.references ?? [];
-  const height = Math.max(0, base - top);
+  const height = base - top;
   const wanted = { row: rows.length ? Math.min(f * 2, (height * 0.42) / rows.length) : 0, strip: 0, gap: 0 };
   if (o.residuals) Object.assign(wanted, { strip: Math.max(f * 3, (height - wanted.row * rows.length) * 0.2), gap: f * 0.6 });
   const between = wanted.row * rows.length + wanted.strip + wanted.gap;
@@ -506,6 +506,7 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
     const half = (textWidth(xNumbers([end])[0]) * small) / 2 + f * 0.15;
     right = Math.min(right, left + (W - half - left) / Math.max(share, 1e-9));
   }
+  right = Math.max(right, left + f * 0.5);
   if (o.equal && !xLog && !o.yLog && !cut && !names) {
     const each = [(xRange[1] - xRange[0]) / (right - left), (yRange[1] - yRange[0]) / (bottom - top)];
     // new numbers on the axes change how much space is left for the plot, so this takes a few rounds

@@ -450,14 +450,18 @@ function suit(): void {
   now.suited = lettered ? (shape * (w - 0.8 * f - room) + 2.3 * f) / w : (shape * (w - room) + pad) / w;
 }
 
-/** Say how large the figure is on paper, and when that is more than a journal prints. */
+/** Say how large the figure is on paper, when that is more than a journal prints, and when its plots are too low to be read. */
 function tellSize(heightCm: number): void {
   const size = select("size").value;
   const nature = ["8.9", "18.3"].includes(size);
   // a slide has no page to fit on
   const tall = size !== "24" && heightCm > (nature ? 17.05 : 23.35);
-  $("dimensions").className = tall ? "warn" : "small";
-  $("dimensions").textContent = `The ${several() ? "whole " : ""}figure is ${Number(size)} \u00d7 ${heightCm.toFixed(1)} cm.${tall ? (nature ? " Nature prints no more than 17 cm in height." : " Most journals print no more than 23 cm in height, with the caption.") : ""}`;
+  const l = layout();
+  // numbers, titles and the letter of a panel take five and a half letters of the height, and a plot needs two
+  const low = ((several() ? panelSize(l).heightCm : heightCm) * 72) / 2.54 < 7.5 * l.fontPt;
+  const less = `too low for letters of ${l.fontPt} pt. Choose`;
+  $("dimensions").className = tall || low ? "warn" : "small";
+  $("dimensions").textContent = `The ${several() ? "whole " : ""}figure is ${Number(size)} \u00d7 ${heightCm.toFixed(1)} cm.${tall ? (nature ? " Nature prints no more than 17 cm in height." : " Most journals print no more than 23 cm in height, with the caption.") : ""}${low ? (several() ? ` Its panels are ${less} fewer columns, a wider figure or smaller letters.` : ` That is ${less} a larger figure or smaller letters.`) : ""}`;
 }
 
 export function draw(): void {

@@ -548,6 +548,13 @@ describe("the figure of a map", () => {
     expect(shown(up)).not.toContain("CH2");
   });
 
+  it("is drawn the right way round in a panel without space for its letters", () => {
+    for (const [widthCm, heightCm] of [[2.57, 1.41], [1.85, 1.02]]) {
+      const { svg, geometry: g } = draw(layer(), { widthCm, heightCm, letter: "a" });
+      expect([g.right > g.left, g.bottom > g.top, /(width|height)="-/.test(svg)]).toEqual([true, true, false]);
+    }
+  });
+
   it("has the letter of a panel over a title on the left", () => {
     const { svg } = draw(layer({ beside: undefined }), { widthCm: 4, heightCm: 2.9, fontPt: 7, letter: "b" });
     const [, y, size] = /translate\([\d.]+ ([\d.]+)\) rotate\(-90\)" text-anchor="middle" font-size="([\d.]+)">/.exec(svg)!.map(Number);

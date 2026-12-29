@@ -296,6 +296,9 @@ describe("the strip of residuals", () => {
       });
       expect(res.y - res.half - counts.y - counts.half, what).toBeGreaterThan(0);
     }
+    // four in a row in a figure of 8.3 cm have no space for their letters, but the plot still isn't turned upside down
+    const { px, py, bottom, top } = draw({ widthCm: 1.85, heightCm: 1.39, fontPt: 8, yLabel: "Intensity (a.u.)", residuals }).geometry;
+    expect([bottom > top, py(100) > py(1000), px(50) > px(10)]).toEqual([true, true, true]);
     // a figure of the usual size is as before: the strip has three letters, or a fifth of the height
     const usual = { widthCm: 8.3, heightCm: 6.3, fontPt: 8, letter: undefined };
     const [bare, with_] = [draw(usual).geometry, draw({ ...usual, residuals }).geometry];

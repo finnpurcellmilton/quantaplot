@@ -123,8 +123,9 @@ export function drawPlane(layer: PlaneLayer, o: FigureOptions): Drawn {
   const onRight = layer.beside !== undefined;
   const left = Math.max(onRight ? f * 0.5 + tall + f * 0.25 : numbers, o.insetLeft ?? 0);
   const xTicks = (width: number) => (o.xStep !== undefined && stepped(xRange[0], xRange[1], o.xStep)) || atLeastTwo(xRange[0], xRange[1], Math.max(2, width / (f * 4)), (t) => (width * t.step) / (xRange[1] - xRange[0]) > small * (0.5 + Math.max(...t.major.map((v) => textWidth(tickText(v, t.decimals, t.step))))));
-  const right = W - Math.max(onRight ? numbers : f * 1.1, o.insetRight ?? 0);
-  const bottom = base;
+  // a panel without space for its letters doesn't turn the plot inside out
+  const right = Math.max(left + f * 0.5, W - Math.max(onRight ? numbers : f * 1.1, o.insetRight ?? 0));
+  const bottom = Math.max(top + f * 0.5, base);
   const xt = xTicks(right - left);
   const px = (x: number) => right - ((x - xRange[0]) / (xRange[1] - xRange[0])) * (right - left);
   const toX = (p: number) => xRange[0] + ((right - p) / (right - left)) * (xRange[1] - xRange[0]);

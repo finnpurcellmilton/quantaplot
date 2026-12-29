@@ -231,6 +231,18 @@ describe("files that can't be read", () => {
   /** An engine that gives up in one way. */
   const failing = (message: string, code?: string) => async () => ({ open: () => Promise.reject(Object.assign(new Error(message), { code })) }) as unknown as Engine;
 
+  it("are told what is the matter first, and then of zeros at their end", async () => {
+    const b = new Uint8Array(6000);
+    b.set(odd);
+    const zeros = "The last 95% of this file are zeros. Copying or syncing may have broken off, and then its end is missing, or stands here as zeros. Look for another copy";
+    // counts whose last channels are empty, of a kind that isn't read here
+    expect(await why(b, "a.phu", failing("unrecognized file format: a.phu", "unknown_format"))).toMatch(new RegExp(`^ReadError: Quantaplot doesn\u2019t know this kind of file\\. If it holds a measurement, export that .* and open that\\. ${zeros}`));
+    // they are the reason themselves where a file is damaged
+    expect(await why(b, "a.spc", failing("galactic-spc: corrupt file: no block", "corrupt_file"))).toMatch(new RegExp(`^ReadError: ${zeros}`));
+    // and rows that weren't recorded where an experiment was stopped
+    expect(await why(b, "ser")).toMatch(/^ReadError: This is one file of the folder that an NMR spectrometer writes for each experiment\. Drop the whole folder here, [^.]*\.$/);
+  });
+
   it("are told by their own program, and what to save there", async () => {
     // the folder xl/ is also in a workbook of the binary kind, whatever its name
     for (const name of ["a.xlsb", "a.xlsx"]) expect(await why(zipped({ "xl/workbook.bin": "x", "xl/worksheets/sheet1.bin": "x" }), name)).toMatch(/In Excel, save it as an Excel workbook/);
@@ -290,22 +302,24 @@ describe("text of which a copy broke off", () => {
   });
   it("is read up to the zeros that stand in place of its end", async () => {
     const b = enc(text);
-    b.fill(0, Math.round(b.length / 2));
+    b.fill(0, Math.round(b.length / 2) + 9);
     const { left, curves } = await read(b);
     expect(curves[0].x.length).toBeGreaterThan(n / 2 - 5);
     expect(curves[1].y.at(-1)).toBeCloseTo(0.5 + (curves[1].x.length - 1) / 50, 9);
-    expect(left).toEqual([expect.stringMatching(/^a\.csv: 50 % of this file are zeros in place of text, so readings are missing at its end\./)]);
+    expect(left).toEqual([expect.stringMatching(/^a\.csv: \d+% of this file are zeros in place of text, so readings are missing at its end\./)]);
+    // after a whole line, they can also be there to fill up the file
+    expect((await read(`${text}\r\n${"\0".repeat(200)}`)).left).toEqual([expect.stringMatching(/so readings may be missing at its end\./)]);
     // by hand, the same lines are there, and the same remark
     const leaves = (await leavesOf(b, "a.csv"))!;
     expect(leaves[0].lines.filter((l) => /\d/.test(l))).toHaveLength(curves[0].x.length);
-    expect(readBy(leaves, startWith(leaves), "a.csv")[0].warnings).toEqual([expect.stringMatching(/^50 % of this file are zeros/)]);
+    expect(readBy(leaves, startWith(leaves), "a.csv")[0].warnings).toEqual([expect.stringMatching(/^\d+% of this file are zeros/)]);
   });
   it("is refused where zeros stand among its numbers", async () => {
     const [gap, digit, words] = [enc(text), enc(text), enc(text)];
     gap.fill(0, 300, 400);
     digit[300 + text.slice(300).search(/\d\d\d\d/)] = 0;
     words[10] = 0;
-    await expect(read(gap)).rejects.toThrow(/% of this file are zeros in place of text, so readings are missing\. That happens when copying or syncing breaks off\. Look for another copy/);
+    await expect(read(gap)).rejects.toThrow(/\d% of this file are zeros in place of text, so readings are missing\. That happens when copying or syncing breaks off\. Look for another copy/);
     await expect(read(digit)).rejects.toThrow("Some numbers in this file hold zeros in place of digits, so it is damaged. Look for another copy");
     expect(await leavesOf(gap, "a.csv")).toBeNull();
     const { left, curves } = await read(words);
@@ -360,10 +374,10 @@ describe("files that say how much they hold", () => {
     expect("left" in (await open(whole, "a.spe"))).toBe(false);
     const zeros = whole.slice().fill(0, whole.length - 3000);
     const o = await open(zeros, "a.spe");
-    expect("left" in o && o.left).toEqual([expect.stringMatching(/^a\.spe: The last \d+ % of this file are zeros\. .* Look for another copy/)]);
+    expect("left" in o && o.left).toEqual([expect.stringMatching(/^a\.spe: The last \d+% of this file are zeros\. .* Look for another copy/)]);
     const picture = mrc(64, 64, Array.from({ length: 64 * 64 }, (_, i) => 1 + (i % 200)), 0.5);
     const p = await open(picture.slice().fill(0, picture.length - 2500), "a.mrc");
-    expect("pictures" in p && p.pictures[0].warnings).toEqual([expect.stringMatching(/^The last \d+ % of this file are zeros/)]);
+    expect("pictures" in p && p.pictures[0].warnings).toEqual([expect.stringMatching(/^The last \d+% of this file are zeros/)]);
   });
 });
 

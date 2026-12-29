@@ -32,7 +32,14 @@ function noTable(name: string, top: string): string | undefined {
 export function refusal(e: unknown, name: string, text?: string, lost?: string): ReadError {
   const said = e instanceof ReadError ? e.message : undefined;
   const known = ELSEWHERE.find(([re]) => re.test(name))?.[1] ?? (text === undefined || (said && !said.startsWith("No columns of numbers")) ? undefined : noTable(name, text));
-  if (known ?? lost) return new ReadError((known ?? lost)!, { cause: e });
+  if (known) return new ReadError(known, { cause: e });
+  const why = reason(e);
+  if (!lost) return why;
+  // zeros explain damage, and why a text holds nothing. Any other reason comes first, as whole files can end in zeros too
+  return new ReadError(text !== undefined || /damaged|cut short|too early|is empty/.test(why.message) ? lost : `${why.message} ${lost}`, { cause: e });
+}
+
+function reason(e: unknown): ReadError {
   if (e instanceof ReadError) return /(damaged|cut short|too early)[^.]*\.$/.test(e.message) ? new ReadError(`${e.message} ${COPY}`) : e;
   const { code, message = "" } = e as { code?: string; message?: string };
   const say = (what: string, words = ` (${message.replace(/(corrupt file|unsupported feature): /g, "").slice(0, 200)})`) => new ReadError(what + words, { cause: e });
@@ -58,7 +65,7 @@ export function shortTables(b: Uint8Array): string[] {
   });
 }
 
-/** What to say of a file that isn't text and ends in many zeros. No whole file that was looked at does (over 1100, from all kinds of instruments). */
+/** What to say of a file that isn't text and ends in many zeros. None of over 1100 whole files did, but a picture that is black at its lower edge can. */
 export function emptyEnd(b: Uint8Array): string | undefined {
   let n = 0;
   while (n < b.length && b[b.length - 1 - n] === 0) n++;
@@ -66,7 +73,7 @@ export function emptyEnd(b: Uint8Array): string | undefined {
   // the last page of a database can be new, and then it is empty but for its first bytes. A page of 65536 is written as 1
   const page = letters(b.subarray(0, 13)) === "SQLite format" ? new DataView(b.buffer, b.byteOffset).getUint16(16) : 0;
   if (n < (page === 1 ? 65536 : page)) return undefined;
-  return `The last ${Math.round((100 * n) / b.length)} % of this file are zeros. That happens when copying or syncing breaks off, and then the readings at its end are lost, or stand here as zeros. ${COPY}`;
+  return `The last ${Math.round((100 * n) / b.length)}% of this file are zeros. Copying or syncing may have broken off, and then its end is missing, or stands here as zeros. ${COPY}`;
 }
 
 /** Is this text throughout? The zeros that a broken copy leaves in it don't count. */
@@ -91,17 +98,18 @@ const letters = (b: Uint8Array) => new TextDecoder("windows-1252").decode(b);
 
 /** Text without zeros. At the end they stand for readings that are missing, and between words they mean nothing. Anywhere else the file can't be read. */
 function withoutZeros(b: Uint8Array): { bytes: Uint8Array; lost?: string } {
-  const share = (n: number, where: string) => `${Math.max(1, Math.round((100 * n) / b.length))} % of this file are zeros in place of text, so readings are missing${where}. That happens when copying or syncing breaks off. ${COPY}`;
+  const share = (n: number, what: string) => `${Math.max(1, Math.round((100 * n) / b.length))}% of this file are zeros in place of text, so readings ${what}. That happens when copying or syncing breaks off. ${COPY}`;
   let end = b.length;
   while (end && b[end - 1] === 0) end--;
   const zeros = b.length - end;
-  // the line before them has lost its end
+  // the line before them has lost its end. If it is whole, they can also be there to fill up the file
+  const whole = b[end - 1] === 10 || b[end - 1] === 13;
   if (zeros > 7) while (end && b[end - 1] !== 10 && b[end - 1] !== 13) end--;
   const text = letters(b.subarray(0, end));
   const gaps = [...text.matchAll(/\0{8,}/g)];
-  if (gaps.length) throw new ReadError(share(zeros + gaps.reduce((n, m) => n + m[0].length, 0), ""));
+  if (gaps.length) throw new ReadError(share(zeros + gaps.reduce((n, m) => n + m[0].length, 0), "are missing"));
   if (text.split(/[\r\n]+/).some((l) => l.includes("\0") && NUMBERS.test(l.replace(/\0/g, "")))) throw new ReadError(`Some numbers in this file hold zeros in place of digits, so it is damaged. ${COPY}`);
-  return { bytes: b.subarray(0, end).filter((c) => c !== 0), ...(zeros > 7 && { lost: share(zeros, " at its end") }) };
+  return { bytes: b.subarray(0, end).filter((c) => c !== 0), ...(zeros > 7 && { lost: share(zeros, `${whole ? "may be" : "are"} missing at its end`) }) };
 }
 
 /** Where the last line begins if it isn't whole: with fewer cells than those before it, or a shorter number in a column where all are of one length. */

@@ -100,6 +100,28 @@ export function placeText(t: Pick<NmrTrace, "nmr" | "recorded">, m: Misplaced): 
   return { right, text: `${text}${moves && !known ? " That is for 23 \u00b0C. Water is 0.01 ppm lower for each degree above it, and the file doesn\u2019t say how warm the sample was." : ""}` };
 }
 
+export interface Places<T> {
+  /** Their known peak isn't where it belongs. */
+  move: { t: T; m: Misplaced }[];
+  right: T[];
+  /** No known peak was found in these. */
+  unknown: T[];
+  /** Somebody placed these already. */
+  placed: T[];
+}
+/** For several spectra, such as those of a titration, where the known peak of each is. */
+export function placesOf<T extends NmrTrace>(list: T[]): Places<T> {
+  const out: Places<T> = { move: [], right: [], unknown: [], placed: [] };
+  for (const t of list) {
+    const m = t.nmr.how.by ? null : placeIn(t);
+    if (t.nmr.how.by) out.placed.push(t);
+    else if (!m) out.unknown.push(t);
+    else if (placeText(t, m).right) out.right.push(t);
+    else out.move.push({ t, m });
+  }
+  return out;
+}
+
 /** What is known to be at this place, for a peak that somebody puts there. */
 export const nameAt = (t: Pick<NmrTrace, "nmr" | "recorded">, at: number): string | undefined =>
   expected(t.nmr.nucleus, t.nmr.solvent, waterIn(t)).find((e) => Math.abs(e.at - at) < (isWater(t.nmr.solvent) ? 0.006 : 0.001))?.name;

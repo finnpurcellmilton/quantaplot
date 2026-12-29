@@ -1,5 +1,5 @@
 import { canTurn, develop, NUCLEI, nucleusText, startWith, type Nmr, type NmrHow } from "../core/nmr";
-import { hasNmr, linesOf, nameAt, placeIn, placeText, referenceName, type NmrTrace } from "../core/nmrsignals";
+import { hasNmr, linesOf, nameAt, placeIn, placesOf, placeText, referenceName, type NmrTrace } from "../core/nmrsignals";
 import { SOLVENT } from "../core/shifts";
 import type { Trace } from "../core/trace";
 import { choice, el, field, rich } from "./dom";
@@ -159,6 +159,32 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
     return block;
   }
 
+  /** The same for several spectra. Each goes by its own peak, and those that somebody placed stay. */
+  function references(list: (Trace & NmrTrace)[]): HTMLElement {
+    const block = el("fieldset", {}, el("legend", {}, "Where 0 ppm is"));
+    const digits = list.every((t) => t.nmr.nucleus === "1H") ? 3 : 2;
+    const { move, right, unknown, placed } = placesOf(list);
+    const of = (n: number) => (n < list.length ? `${n} of the ${list.length} spectra` : n === 2 ? "both spectra" : `all ${n} spectra`);
+    const range = (by: number[]) => [...new Set([Math.min(...by), Math.max(...by)].map((v) => minus(v.toFixed(digits))))].join(" to ");
+    const line = (text: string, ...more: HTMLElement[]) => block.append(el("p", { className: "small" }, rich(text), ...more));
+    if (move.length) {
+      const names = [...new Set(move.map(({ m }) => m.name))];
+      const [one] = names;
+      line(`In ${of(move.length)}, ${names.length === 1 ? one : "the solvent or the reference"} isn\u2019t where it belongs. To put it there, ${move.length === 1 ? "it moves" : "they move"} by ${range(move.map(({ m }) => m.by))} ppm.`);
+      block.append(el("button", { type: "button", id: "place-each", onclick: () => {
+        for (const { t, m } of move) place(t, m.by, m.name, m.should);
+        changed(move.map(({ t }) => t));
+      } }, `Set each to its own ${names.length === 1 ? bare(one) : "solvent"}`));
+    }
+    if (right.length) line(`In ${of(right.length)}, the solvent or the reference is where it belongs.`);
+    if (unknown.length) line(`No known peak was found in ${unknown.map((t) => `\u201c${t.name}\u201d`).join(", ")}.`);
+    if (placed.length) line(`Moved: ${of(placed.length)}, by ${range(placed.map((t) => t.nmr.how.moved))} ppm. `, el("button", { type: "button", className: "undo", id: "places-back", onclick: () => {
+      for (const t of placed) treat(t, { moved: 0, by: undefined });
+      changed(placed);
+    } }, "Move them back"));
+    return block;
+  }
+
   function render(): void {
     const list = usable();
     root.hidden = !list.length;
@@ -196,8 +222,8 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
     body.push(steps);
 
     if (one && canTurn(one.nmr)) body.push(phase(one));
-    else if (!one) body.push(el("p", { className: "small" }, "Choose one spectrum to change its phase or to move it."));
-    if (one) body.push(reference(one));
+    else if (!one) body.push(el("p", { className: "small" }, "Choose one spectrum to change its phase or to move it by hand."));
+    body.push(one ? reference(one) : references(now));
 
     const nucleus = common((t) => t.nmr.nucleus)!;
     const about = el("fieldset", {}, el("legend", {}, "About the spectrum"));

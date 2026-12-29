@@ -3809,9 +3809,14 @@ async function nmr() {
   await settled();
   check("and one button puts it there", (await words()).includes("4.12 (q, J = 7.1 Hz, 2H)") && (await page.locator("#set-reference").count()) === 0, await words());
   await page.click("#nmr-steps summary");
-  await page.locator("#nmr-steps select[aria-label='Which spectrum to change']").selectOption({ index: 1 });
   await settled();
   const steps = () => page.locator("#nmr-steps").innerText();
+  check("of several spectra, the page says which are off", (await steps()).includes("In 1 of the 2 spectra, CHCl3 isn\u2019t where it belongs. To put it there, it moves by \u22120.040 ppm."), (await steps()).slice(0, 500));
+  await page.click("#place-each");
+  await settled();
+  check("and one button sets each to its own solvent", (await steps()).includes("Moved: both spectra, by \u22120.040 ppm.") && (await page.locator("#place-each").count()) === 0, (await steps()).slice(0, 500));
+  await page.locator("#nmr-steps select[aria-label='Which spectrum to change']").selectOption({ index: 1 });
+  await settled();
   check("the steps say how far it was moved", (await steps()).includes("Moved by \u22120.0400 ppm, with residual CHCl3 at 7.26 ppm"), (await steps()).slice(0, 400));
   const lowest = () => page.evaluate(() => Number([...document.querySelectorAll("#figure svg path")].flatMap((p) => (p.getAttribute("d").length > 2000 ? [p.getBBox()] : []))[0]?.height));
   const upright = await lowest();

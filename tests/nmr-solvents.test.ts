@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { develop, startWith, steady, type Nmr } from "../src/core/nmr";
 import { impurities, withoutList } from "../src/core/nmrpeaks";
-import { doubtsAbout, placeIn, referenced, rowsOf, suggested, type NmrTrace } from "../src/core/nmrsignals";
+import { doubtsAbout, placeIn, placesOf, referenced, rowsOf, suggested, type NmrTrace } from "../src/core/nmrsignals";
 import { IMPURITIES, LISTED, SOLVENT, solventNamed } from "../src/core/shifts";
 import { recorded, type Group } from "./make-nmr";
 
@@ -64,6 +64,17 @@ describe("solvents", () => {
     const [methyl, oh] = [{ ppm: 2.04, n: 1 }, { ppm: 11.9, n: 3 }];
     expect(Math.abs(placeIn(spectrum("acetic acid-d4", [...sample, methyl, oh]))!.by)).toBeLessThan(0.004);
     expect(placeIn(spectrum("TFA-d", [...sample, { ppm: 11.3, n: 3 }]))).toBeNull();
+  });
+
+  it("puts each of several spectra in its own place, and leaves those that somebody placed", () => {
+    const moved = (by: number) => spectrum("CDCl3", [...sample, { ppm: 7.26, n: 0.5 }].map((g) => ({ ...g, ppm: g.ppm + by })));
+    const [low, right, high, more] = [-0.015, 0, 0.008, 0.021].map(moved);
+    const [bare, byHand] = [spectrum("CDCl3", sample), moved(0.01)];
+    byHand.nmr = { ...byHand.nmr, how: { ...byHand.nmr.how, moved: 0.01, by: "a known peak at 4.30 ppm" } };
+    const all = placesOf([low, right, high, more, bare, byHand]);
+    expect(all.move.map(({ t }) => t)).toEqual([low, high, more]);
+    all.move.forEach(({ m }, i) => expect(m.by).toBeCloseTo([0.015, -0.008, -0.021][i], 3));
+    expect([all.right, all.unknown, all.placed]).toEqual([[right], [bare], [byHand]]);
   });
 
   it("goes by the name in the file, and by the solvent where something is dissolved in it", () => {

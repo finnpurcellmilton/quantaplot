@@ -3,12 +3,13 @@ import { median } from "./grid";
 import { absorbance, OPAQUE, opaque, rubberBand } from "./infrared";
 import { list } from "./labels";
 import { careFor, flatTop, maxima, measurePeak, setting, type Peak } from "./peak";
+import type { Asked } from "./prepare";
 import { valueAt, type Points } from "./process";
 import { isPercent } from "./tauc";
 import type { Spectrum } from "./types";
 import { figure, type Report } from "./working";
 
-type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind"> & { prep?: { smooth?: number } };
+type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind"> & Pick<Asked, "prep" | "raw">;
 
 /** A band in an infrared spectrum, measured in absorbance above a rubber-band baseline. */
 export interface Band {

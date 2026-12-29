@@ -11,7 +11,7 @@ You can make a figure and measure on it without a mouse. This page says how, and
 | Everywhere | Tab, Shift+Tab | Go to the next control, or back. The first one is "Skip to the figure" |
 | | Ctrl+Z, Ctrl+Y | Undo, and do it again |
 | | Ctrl+S | Save your work in a file |
-| | Ctrl+V | Plot cells that you copied in a spreadsheet |
+| | Ctrl+V | Plot cells that you copied in a spreadsheet. Without a keyboard, press "paste here" on the start page |
 | On a figure | ← → | Read the values there. With Shift, the steps are 20 times as large |
 | | Enter, move on, Enter | Set the two ends of a part. The figure zooms to it, or the open tool uses it, just as when you drag with the mouse. Escape leaves it |
 | | 0 | Show everything |
@@ -22,7 +22,7 @@ You can make a figure and measure on it without a mouse. This page says how, and
 | | + − | Change the size of an inset |
 | | Enter, Delete | Open an inset or a structure, remove a note or a structure |
 
-On a Mac, press ⌘ in place of Ctrl.
+On a Mac, press ⌘ in place of Ctrl, and ⇧⌘Z in place of Ctrl+Y.
 
 ## Screen readers
 

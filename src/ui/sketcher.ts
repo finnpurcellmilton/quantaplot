@@ -2,6 +2,7 @@ import { BOND, drawStructure, type Structure } from "../core/structure";
 import { addAtom, atomAt, beside, bestAngle, bondAt, centre, chain, change, charge, EMPTY, extend, flip, join, merge, move, near, relabel, remove, ring, rotate, whole, zigzag, type Kind, type Sketch, type Target } from "../core/sketch";
 import { build, complete, readStructure, tidied, type Chemistry } from "../readers/molecule";
 import { el } from "./dom";
+import { keysHere } from "./mac";
 
 /** A place to draw a structure, in the style in which it is printed. */
 export interface Sketcher {
@@ -100,8 +101,8 @@ export function createSketcher(ocl: Chemistry, changed: (s: Structure) => void):
     return b;
   };
   const bond = (order: Kind["order"], stereo?: Kind["stereo"]): Tool => ({ does: "bond", kind: { order, stereo } });
-  const undo = button("Go back a step (Ctrl+Z)", "undo", () => step(past, future));
-  const redo = button("Do it again (Ctrl+Y)", "redo", () => step(future, past));
+  const undo = button(keysHere("Go back a step (Ctrl+Z)"), "undo", () => step(past, future));
+  const redo = button(keysHere("Do it again (Ctrl+Y)"), "redo", () => step(future, past));
   group(
     "Edit",
     pick("Select and move", "select", { does: "select" }, "Drag to move an atom or bond, or around several to select them. Double-click selects the whole molecule."),

@@ -6,6 +6,7 @@ import { looksLikeMolfile } from "../readers/molecule";
 import { setCrystals } from "./book";
 import { filesIn } from "./folders";
 import { update } from "./list";
+import { keysHere } from "./mac";
 import { $, input, LOOK, NEW_WORK, now, OWN_CONTROLS } from "./now";
 import { open, takeFile } from "./opening";
 import { offer, pageNow, problem, turn, turned } from "./pages";
@@ -63,6 +64,27 @@ $("clear").addEventListener("click", () => {
   now.unsaved = false;
 });
 
+/** Numbers in more than one line. */
+const CELLS = /\d[^\n]*\n[^\n]*\d/;
+function pasteCells(text: string): void {
+  $("problems").replaceChildren();
+  const pasted = new TextEncoder().encode(text);
+  takeFile({ name: PASTED, bytes: async () => pasted }).then(update, (error: Error) => problem(`What you pasted couldn't be plotted. ${error.message.replace("in this file", "in it")}`));
+}
+// a tablet has no keys for it, and Safari before 18.4 doesn't tell a page of them
+$("paste-here").addEventListener("click", async () => {
+  $("problems").replaceChildren();
+  let text: string | undefined;
+  try {
+    text = await navigator.clipboard.readText();
+  } catch {
+    // the browser can't, or the user didn't allow it
+  }
+  if (text === undefined) problem(keysHere("The browser didn\u2019t let the page see what you copied. Press Ctrl+V instead."));
+  else if (CELLS.test(text)) pasteCells(text);
+  else problem("There are no rows of numbers in what you copied last. Copy the cells in the spreadsheet first.");
+});
+
 /** Cells copied in Excel arrive as text, with a picture of them beside it. */
 addEventListener("paste", (e) => {
   if ((e.target as HTMLElement).closest?.("input, textarea, [contenteditable], dialog") || document.querySelector("dialog[open]")) return;
@@ -72,11 +94,9 @@ addEventListener("paste", (e) => {
     if (!looksLikeMolfile(text)) return;
     e.preventDefault();
     void chemistry.addText(text, "").catch((error: Error) => problem(error.message));
-  } else if (/\d[^\n]*\n[^\n]*\d/.test(text)) {
+  } else if (CELLS.test(text)) {
     e.preventDefault();
-    $("problems").replaceChildren();
-    const pasted = new TextEncoder().encode(text);
-    takeFile({ name: PASTED, bytes: async () => pasted }).then(update, (error: Error) => problem(`What you pasted couldn't be plotted. ${error.message.replace("in this file", "in it")}`));
+    pasteCells(text);
   } else if (files.length && !text) {
     e.preventDefault();
     void open(files);

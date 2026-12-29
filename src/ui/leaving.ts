@@ -47,7 +47,8 @@ function place(): Place | undefined {
   return { control, signs, around };
 }
 
-const seen = (e: Element): boolean => e.isConnected && e.checkVisibility();
+// Safari has no checkVisibility before 17.4
+const seen = (e: Element): boolean => e.isConnected && (e.checkVisibility?.() ?? true);
 
 /** If the control that had the keyboard is gone, give it to the one that was drawn instead, or to that of the next row. */
 function back(at: Place | undefined): void {

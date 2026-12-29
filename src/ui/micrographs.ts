@@ -1428,7 +1428,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
   });
   paper.addEventListener("wheel", (e) => {
     // without Ctrl the wheel scrolls the page
-    if (!geometry || !e.ctrlKey) return;
+    if (!geometry || !(e.ctrlKey || e.metaKey)) return;
     e.preventDefault();
     zoom(1.0015 ** Math.max(-300, Math.min(300, e.deltaY)), placeAt(e));
   }, { passive: false });

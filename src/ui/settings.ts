@@ -11,6 +11,7 @@ import { barTables } from "./dom";
 import { emptyBars } from "./bars";
 import { barsIn } from "../readers/table";
 import { createLooks, type Look } from "./looks";
+import { keysHere } from "./mac";
 import { symbols } from "./symbols";
 import type { Trace } from "../core/trace";
 import { draw, drawSoon, giveAgain, giveSlots, setGroup } from "./figure";
@@ -31,6 +32,7 @@ const step = (back: boolean) => {
 };
 $("undo").addEventListener("click", () => step(true));
 $("redo").addEventListener("click", () => step(false));
+for (const id of ["undo", "redo"]) $(id).title = keysHere($(id).title);
 addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || pageNow() !== "figure" || document.querySelector("dialog[open]")) return;
   const key = e.key.toLowerCase();

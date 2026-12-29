@@ -17,7 +17,8 @@ export function symbols(row: HTMLElement, page: HTMLElement, first: Field): void
     if (isField(e.target)) last = e.target;
   });
   const put = (before: string, after = "") => {
-    const field = last.isConnected && last.checkVisibility() ? last : first;
+    // Safari has no checkVisibility before 17.4
+    const field = last.isConnected && (last.checkVisibility?.() ?? true) ? last : first;
     const [from, to] = [field.selectionStart ?? field.value.length, field.selectionEnd ?? field.value.length];
     const chosen = field.value.slice(from, to);
     field.focus();

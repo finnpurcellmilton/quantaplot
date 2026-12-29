@@ -28,6 +28,7 @@ import type { View } from "./panel";
 import type { Trace } from "../core/trace";
 import { isMeasured } from "../readers/named";
 import { tells, type Shown } from "../core/writeup";
+import { keysHere } from "./mac";
 import { $, BARS, beside, IMAGE, inGroup, input, lower, now, on, paper, select, several, shown, TAB_CONTROLS, tidyNumber, val, VOLTS, type Paper } from "./now";
 import { forFingers, pageNow } from "./pages";
 import { asNew, controlsNow, drawWhole, each, insetNow, layout, letterAt, otherPanels, setControls, wholeFigure } from "./panels";
@@ -625,7 +626,7 @@ const how = { mouse: "", keys: "" };
 const hint = document.createTextNode("");
 /** Says under the figure what can be done with it, and `more` after that. For a screen reader it is called after what it shows, as the title inside it isn't read out. */
 export function tellHow(mouse: string, keys: string, ...more: Node[]): void {
-  Object.assign(how, { mouse: forFingers(mouse), keys });
+  Object.assign(how, { mouse: keysHere(forFingers(mouse)), keys });
   paper.setAttribute("aria-label", `Figure: ${$("figure").querySelector("title")?.textContent ?? ""}`);
   paper.setAttribute("aria-description", keys);
   $("hint").replaceChildren(hint, ...more);

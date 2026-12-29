@@ -673,6 +673,37 @@ async function mistakes(errors) {
   await until(() => less.locator("#saved").innerText());
   check("one that can't copy pictures says that in plain words", (await less.locator("#saved").innerText()) === "That didn't work: this browser is too old to copy it. Save it as a file instead.", await less.locator("#saved").innerText());
   await older.close();
+  // Safari before 18.4 doesn't tell a page what is pasted, and before 17.4 not what is visible. What was copied is made up
+  const safari = await browser.newContext(WINDOW);
+  await safari.addInitScript(() => {
+    Object.defineProperty(navigator, "platform", { value: "MacIntel" });
+    delete Element.prototype.checkVisibility;
+    navigator.clipboard.readText = async () => {
+      if (!window.cells) throw new DOMException("not allowed", "NotAllowedError");
+      return window.cells;
+    };
+  });
+  const mac = await open(safari);
+  const told = () => mac.locator("#problems").innerText();
+  const pasteHere = async (cells) => {
+    await mac.evaluate((c) => (window.cells = c), cells);
+    await mac.click("#paste-here");
+  };
+  await pasteHere("");
+  await until(told);
+  check("where a page may not see what was copied, the keys for it are named", (await told()).includes("Press \u2318V instead."), await told());
+  await pasteHere("a sentence that was copied");
+  await until(async () => /no rows of numbers/.test(await told()));
+  check("something else than a table is told apart, in place of that", /^There are no rows of numbers in what you copied last\./.test(await told()), await told());
+  await pasteHere(Array.from({ length: 40 }, (_, i) => `${400 + 5 * i}\t${i * (40 - i)}`).join("\n"));
+  await until(() => mac.evaluate(() => held() === 1));
+  check("cells can be pasted without keys", await mac.evaluate(() => held() === 1), await told());
+  check("keys are called as on a Mac there", [await mac.getAttribute("#undo", "title"), await mac.getAttribute("#redo", "title")].join() === "\u2318Z,\u21e7\u2318Z", `${await mac.getAttribute("#undo", "title")}, ${await mac.getAttribute("#redo", "title")}`);
+  await mac.locator("#settings summary", { hasText: "Titles" }).click();
+  await mac.click("#ylabel");
+  await mac.click('#symbols button[aria-label="alpha"]');
+  check("and the buttons for symbols work", (await mac.inputValue("#ylabel")) === "\u03b1", await mac.inputValue("#ylabel"));
+  await safari.close();
   const off = await browser.newPage({ ...WINDOW, javaScriptEnabled: false });
   await off.goto(`http://localhost:${port}/`);
   check("and one without JavaScript says what it needs", (await off.locator("body").innerText()).includes("Quantaplot needs JavaScript"));

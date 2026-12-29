@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { scaledTitle } from "../src/core/labels";
 import { sweepsApart } from "../src/core/sweeps";
 import type { Spectrum } from "../src/core/types";
 import { openFile, readPasted, type Opened } from "../src/readers";
@@ -189,8 +190,6 @@ describe("results over a time or a dose", () => {
   test("don\u2019t take in the light that was measured", async () => {
     expect(await axes(["PL intensity (a.u.)", "Peak PL intensity (a.u.)", "PL (counts/s)", "PL (cps)", "Max absorbance", "Absorbance at 470 nm", "Abs (slit width 2 nm)", "OD600", "Transmittance at 550 nm (%)"]))
       .toEqual(["emission", "emission", "emission", "emission", "absorption", "absorption", "absorption", "absorption", "transmittance"]);
-    // "coefficient" has "efficien" in it
-    expect(await axes(["Absorption coefficient (cm-1)"])).toEqual(["absorption"]);
   });
 
   test("are known over wavelengths where the title and its unit both say so", async () => {
@@ -714,6 +713,25 @@ describe("a column with few readings", () => {
     // programs of instruments write dozens of them
     const [t] = all(await openFile(xlsx([["Time (min)", "Mass (mg)", ...Array.from({ length: 12 }, (_, i) => `Flow ${i + 1} (sccm)`)], ...times.map((t): Cell[] => [t, 400 - t, ...Array.from({ length: 12 }, () => 0)])]), "a.xlsx", engine));
     expect(t.warnings).toEqual(["\u201cFlow 1 (sccm)\u201d (0), \u201cFlow 2 (sccm)\u201d (0), \u201cFlow 3 (sccm)\u201d (0) and 9 more are the same in every row and were left out. You can change that under \u201cHow it was read\u201d."]);
+  });
+});
+
+describe("readings that were divided by one of them", () => {
+  const over = async (x: string, y: string) => (await everyWay([[x, y], ...[0, 1, 2, 4, 6, 8, 10].map((v): Cell[] => [v, 1 - v / 20])])).map(([, [t, ...more]]) => [t.kind, t.xUnit, t.yTitle, more.length]);
+
+  test.each(["Normalised absorbance", "Normalized Abs", "Abs (norm.)", "abs_norm", "Rel. absorbance", "Absorbance (rel. units)", "Abs/Abs0", "Abs/Abs_max", "A/A0"])("%s over an amount or a time is called so, and is no absorbance", async (title) => {
+    for (const x of ["Concentration (mM)", "Time (min)"]) expect(await over(x, title)).toEqual(Array(6).fill(["other", "other", title, 0]));
+  });
+  test("an absorption coefficient is no absorbance either", async () => {
+    expect(await over("Temperature (K)", "Absorption coefficient (cm-1)")).toEqual(Array(6).fill(["other", "other", "Absorption coefficient (cm-1)", 0]));
+  });
+  test("a plain absorbance still is one", async () => {
+    for (const title of ["Absorbance", "Abs (a.u.)", "Absorbance / a.u.", "Absorbance at normal incidence"]) expect(await over("Concentration (mM)", title)).toEqual(Array(6).fill(["absorption", "other", undefined, 0]));
+  });
+  test("a spectrum stays an absorption spectrum, but gives no amount", async () => {
+    for (const [title, says] of [["Norm. abs", "Normalised absorbance"], ["Absorbance", undefined]]) {
+      for (const [, [t]] of await everyWay([["Wavelength (nm)", title!], ...NM.map((nm): Cell[] => [nm, bell(nm, 520)])])) expect([t.kind, t.xUnit, scaledTitle(t)]).toEqual(["absorption", "nm", says]);
+    }
   });
 });
 

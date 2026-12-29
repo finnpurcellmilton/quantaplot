@@ -361,8 +361,8 @@ function asOne(p: Pair): Spectrum {
   if (own !== undefined) return { ...common, ...(xUnit === "other" && { xTitle: titles.xTitle ?? (p.xHead.trim() || undefined) }), yTitle: own, x, y, kind: "other", xUnit, xUnitGuessed: said === null };
   const { kind: seen, ...fixed } = lightOf(p, x, y, xUnit);
   Object.assign(common, fixed);
-  // light that was scattered is no emission, though its counts look the same
-  const kind = xUnit === "raman" && seen === "emission" ? "other" : seen;
+  // light that was scattered is no emission, though its counts look the same, and no absorption coefficient follows from normalised readings
+  const kind = (xUnit === "raman" && seen === "emission") || (xUnit === "other" && seen === "absorption" && scaledTitle({ kind: seen, ...titles })) ? "other" : seen;
   if ((kind === "transmittance" || kind === "reflectance") && /%|\bpercent/i.test(`${p.yHead} ${p.yTitle ?? ""}`)) common.yUnit = "%";
   if (xUnit === "2theta" || xUnit === "q" || (xUnit === "other" && kind === "other" && isScan(x, y))) {
     // spacings can be given in nm as well

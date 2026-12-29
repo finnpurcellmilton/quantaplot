@@ -1,12 +1,13 @@
 import { ReadError, tidy, type Kind, type Recorded, type Spectrum, type XUnit } from "../core/types";
 import { doubtsOfTimes } from "./chemstation";
+import { eclipseSettings, isEclipse } from "./cary";
 import { fromDatamax } from "./datamax";
-import { fromPerkin } from "./perkin";
+import { fromPerkin, fromPerkinBlocks, isLuminescence, type Block } from "./perkin";
 import { isPotentiostat, readPotentiostat } from "./potentiostat";
 import { hasRuns, readRuns } from "./chromatography";
 import type { Collection } from "./sets";
 import { readDts } from "./sizer";
-import { isThermalFile, readThermal } from "./thermal";
+import { isThermalFile, readThermal, vendorOf } from "./thermal";
 import { missing, shortTables } from "./trouble";
 
 /* The parts of OpenReadout's JSON that are used here. */
@@ -151,6 +152,23 @@ function shortOf(bytes: Uint8Array, [s, ...more]: Spectrum[]): string[] {
   return missing(Number(/^##\s*NPOINTS\s*=\s*(\d+)/im.exec(top)?.[1]), s.x.length);
 }
 
+/** What the settings of a fluorescence spectrum say, where OpenReadout has no names for them. `x` are its wavelengths. */
+async function settingsOf(file: OpenFile, info: Info, bytes: Uint8Array, source: string): Promise<(t: TraceInfo, sweep: number, x: Float64Array) => Partial<Spectrum> | null> {
+  const model = info.experiment?.instrument?.model;
+  if (isEclipse(model)) {
+    const find = eclipseSettings(await vendorOf(file, "cary"));
+    return (t, sweep, x) => find(t.extra?.spectrum_names?.[sweep]?.trim() ?? "", x);
+  }
+  const [only, ...more] = info.traces ?? [];
+  if (more.length || only?.channels.length !== 1 || only.sweep_count !== 1) return () => null;
+  if (/\.spc$/i.test(source)) return () => fromDatamax(bytes, source);
+  if (!/\.sp$/i.test(source)) return () => null;
+  const text = fromPerkin(bytes);
+  if (text || !isLuminescence(model) || !only.extra?.axis || unit(only.extra.axis) !== "nm") return () => text;
+  const { blocks } = (await vendorOf(file)) as { blocks?: Block[] };
+  return (_t, _sweep, x) => fromPerkinBlocks(blocks ?? [], model!, x[0], x[x.length - 1]);
+}
+
 /** The traces of a file, or for the runs of a chromatograph the sets to choose from. */
 export async function readWithOpenReadout(bytes: Uint8Array, source: string, get: () => Promise<Engine> = loadEngine): Promise<Spectrum[] | Collection> {
   const reader = await get().catch((e: Error) => {
@@ -173,7 +191,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
     if (isThermalFile(info)) return await readThermal(file, info, source, bytes);
     const base = source.replace(/\.[^.]+$/, "");
     const how = recorded(info);
-    const scan = /\.spc$/i.test(source) ? fromDatamax(bytes, source) : /\.sp$/i.test(source) ? fromPerkin(bytes) : null;
+    const said = await settingsOf(file, info, bytes, source);
     const out: Spectrum[] = [];
     let of = 0;
     for (const t of info.traces ?? []) {
@@ -193,8 +211,9 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
           const given = t.extra?.spectrum_names?.[sweep]?.trim() || t.extra?.title?.trim();
           // files with one trace are best known by their file name; the stored title is often stale
           const many = (info.traces!.length > 1 || t.sweep_count > 1) && given;
+          const points = tidy(by === 1 ? x : x.map((v) => Number((v * by).toPrecision(12))), y);
           out.push({
-            ...tidy(by === 1 ? x : x.map((v) => Number((v * by).toPrecision(12))), y),
+            ...points,
             name: baseline ? `${base} (baseline)` : many ? given : base,
             source,
             kind: kind(t, c),
@@ -203,7 +222,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
             hidden: baseline || kind(t, c) === "ht",
             recorded: how,
             warnings: [],
-            ...(scan && info.traces!.length === 1 && t.channels.length === 1 && t.sweep_count === 1 && scan),
+            ...said(t, sweep, points.x),
           });
         }
       }

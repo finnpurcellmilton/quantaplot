@@ -7,9 +7,10 @@ If a table comes out wrong, you can [say how to read it](#how-a-file-was-read).
 | Files | Read by | Checked how |
 | --- | --- | --- |
 | Varian and Agilent Cary `.dsw`, `.bsw` | OpenReadout | 165 `.dsw` files match the CSV the instrument software exported |
+| Cary Eclipse fluorescence `.fdsw` | OpenReadout, and Quantaplot for the settings | The readings of real files match the CSV the instrument software exported. The kind, the excitation and the slits were only tried with made-up ones |
 | JASCO CD `.jws` (flat files, such as from a J-810) | Quantaplot | 119 files match the instrument software's text export |
 | Mattson FTIR `.abs` | Quantaplot | 119 files match the tables the instrument software exported, to the 2 decimals it prints |
-| PerkinElmer `.sp`, including LS 55 fluorescence | OpenReadout, and Quantaplot for the settings | 192 files open: 75 UV/Vis spectra scanned from long to short wavelengths and 117 fluorescence spectra, 115 of them with their excitation and slits. Values not compared with an export. Infrared `.sp` files were only tried with made-up ones |
+| PerkinElmer `.sp`, including LS 55 fluorescence | OpenReadout, and Quantaplot for the settings | 192 files open: 75 UV/Vis spectra scanned from long to short wavelengths and 117 fluorescence spectra, 115 of them with their excitation and slits. Values not compared with an export. Infrared `.sp` files, and the settings in the binary `.sp` files that an LS 55 leaves after smoothing, were only tried with made-up ones |
 | DataMax `.SPC` from SPEX and Jobin Yvon fluorometers | OpenReadout, and Quantaplot for the settings | 48 files open with their kind and excitation. Values not compared with an export |
 | HORIBA (IBH) decay text files, with the prompt if it is in the file | Quantaplot | Opened on 18 real files |
 | Origin projects `.opj`, `.opju` | Quantaplot | 296 real projects, from Origin 7.5 to 2019. 292 open, with 67,712 traces, and the other 4 hold nothing to plot. In 167 of them, 3,824 traces could be paired with the instrument's own file: 3,810 agree at every point, to 0.04% of the range, and in 14 the project itself holds other numbers. A project saved in both formats gives the same 253 traces |

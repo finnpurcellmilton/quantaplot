@@ -3,8 +3,9 @@ import type { Spectrum } from "../src/core/types";
 import { openFile } from "../src/readers";
 import { engine } from "./engine";
 import { gauss } from "./make";
+import { cary, eclipse, pepe, type CarySpectrum, type Lamp } from "./make-spectra";
 
-/* Files with made-up readings, laid out as older PerkinElmer and SPEX instruments write them. */
+/* Files with made-up readings, laid out as older PerkinElmer, SPEX and Cary instruments write them. */
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const open = async (bytes: Uint8Array, name: string) => ((await openFile(bytes, name, engine)) as { traces: Spectrum[] }).traces;
@@ -37,6 +38,95 @@ describe("PerkinElmer spectra as text", () => {
     const [u] = await open(peds("FL", other, ["NM", ""], across(350, 550, 0.5, 500)), "dots.sp");
     expect(u).toMatchObject({ kind: "excitation", fixed: 600, recorded: { slits: "5 nm for excitation and 2.5 nm for emission" } });
     expect(u.recorded).not.toHaveProperty("scan");
+  });
+});
+
+const steps = (from: number, to: number, by = 1): number[] => Array.from({ length: Math.round((to - from) / by) + 1 }, (_, i) => from + i * by);
+const band = (x: number[], at: number): number[] => x.map((v) => 100 * gauss(v, at, 40));
+
+describe("binary PerkinElmer spectra", () => {
+  const scan = (from: number, to: number, at: number, lamps: Lamp[], units: [string, string] = ["nm", ""]) => open(pepe(steps(from, to, 0.5), band(steps(from, to, 0.5), at), units, lamps), "dots.sp");
+  const lamp = (fixed: number, slits: [number, number] = [5, 5]): Lamp => ({ model: "LS55", fixed, slits });
+
+  it("from an LS 55 give the excitation and the slits, and so what was scanned", async () => {
+    const [t, ...rest] = await scan(500, 650, 560, [lamp(400)]);
+    expect(rest).toEqual([]);
+    expect(t).toMatchObject({ name: "dots", kind: "emission", xUnit: "nm", fixed: 400, recorded: { instrument: "PerkinElmer LS55", slits: "5 nm" }, warnings: [] });
+    expect([t.x.length, t.x[0], t.x[300], t.y[120]]).toEqual([301, 500, 650, 100]);
+    expect((await scan(350, 550, 500, [lamp(600, [5, 2.5])]))[0]).toMatchObject({ kind: "excitation", fixed: 600, recorded: { slits: "5 nm for excitation and 2.5 nm for emission" }, warnings: [] });
+    // from the very wavelength of excitation on
+    expect((await scan(400, 650, 560, [lamp(400)]))[0]).toMatchObject({ kind: "emission", warnings: [] });
+  });
+
+  it("say so when they were scanned across the wavelength that stood still", async () => {
+    const [t] = await scan(390, 650, 560, [lamp(400)]);
+    expect(t).toMatchObject({ kind: "emission", fixed: 400 });
+    expect(t.warnings).toEqual(["The file gives one fixed wavelength, 400 nm, and it lies inside the scan. This was taken for emission, because most of the scan lies above it. If it is excitation, choose that in the list."]);
+    const [u] = await scan(250, 560, 500, [lamp(540)]);
+    expect(u).toMatchObject({ kind: "excitation", fixed: 540 });
+    expect(u.warnings[0]).toContain("This was taken for excitation, because most of the scan lies below it. If it is emission,");
+  });
+
+  it("stay as they are if they come from another instrument, or if the settings don't agree", async () => {
+    expect((await scan(300, 800, 560, [], ["nm", "A"]))[0]).toMatchObject({ kind: "absorption", xUnit: "nm" });
+    for (const lamps of [[], [{ ...lamp(400), model: "Lambda 35" }], [{ ...lamp(400), unset: true as const }], [lamp(400), lamp(420)]]) {
+      const [t] = await scan(500, 650, 560, lamps);
+      expect(t.kind).toBe("other");
+      expect(t).not.toHaveProperty("fixed");
+    }
+    // a time drive, with both wavelengths fixed
+    expect((await scan(0, 60, 30, [lamp(400)], ["min", ""]))[0]).toMatchObject({ kind: "other", xUnit: "other" });
+  });
+});
+
+describe("spectra from a Cary Eclipse", () => {
+  const spectrum = (name: string, scanned: string, from: number, to: number, at: number, light: [string, string][], more?: string[]): CarySpectrum => ({ name, x: steps(from, to), y: band(steps(from, to), at), said: eclipse(scanned, from, to, light), more });
+  const emission = (name: string, ex: number, more?: string[]) => spectrum(name, "Emission", 410, 650, 520, [["Ex. Wavelength (nm)", ex.toFixed(2)]], more);
+  const excitation = (name: string, em: number) => spectrum(name, "Excitation", 250, 510, 480, [["Em. Wavelength (nm)", em.toFixed(2)]]);
+
+  it("have their kind, their unit and their settings, as in the CSV export", async () => {
+    const [t, ...rest] = await open(cary([emission("dye", 400)]), "run 1.FDSW");
+    expect(rest).toEqual([]);
+    const recorded = { instrument: "Cary Eclipse", slits: "5 nm for excitation and 10 nm for emission", scan: "120 nm/min", interval: "1 nm", averaging: "0.5 s" };
+    expect(t).toMatchObject({ name: "run 1", kind: "emission", xUnit: "nm", fixed: 400, recorded });
+    expect([t.x.length, t.x[0], t.x[240], t.y[110]]).toEqual([241, 410, 650, 100]);
+    const rows = steps(410, 650).map((x) => `${x},${(100 * gauss(x, 520, 40)).toFixed(6)},`);
+    const csv = ["dye,", "Wavelength (nm),Intensity (a.u.),", ...rows, "", "dye", ...eclipse("Emission", 410, 650, [["Ex. Wavelength (nm)", "400.00"]]).map(([k, v]) => k.padEnd(34) + v), ""].join("\r\n");
+    expect((await open(enc(csv), "run 1.csv"))[0]).toMatchObject({ kind: "emission", xUnit: "nm", recorded });
+  });
+
+  it("each have their own, also under one name", async () => {
+    const list = await open(cary([emission("dye", 400), excitation("dye", 520), emission("dye", 380), { ...emission("base", 380), baseline: true }]), "a.FBSW");
+    // OpenReadout puts those over the same wavelengths together
+    expect(list.map((t) => [t.name, t.kind, t.xUnit, t.fixed, t.x[0], t.hidden])).toEqual([
+      ["dye", "emission", "nm", 400, 410, false],
+      ["dye", "emission", "nm", 380, 410, false],
+      ["dye", "excitation", "nm", 520, 250, false],
+      ["a (baseline)", "emission", "nm", 380, 410, true],
+    ]);
+  });
+
+  it("give the excitation of each spectrum of a 3D scan, and not the one with which it began", async () => {
+    const at = [250, 270, 290, 310, 330];
+    const list = await open(cary(at.map((v) => emission(`dye_EX_${v.toFixed(2)}`, 250, ["3-D Mode                          ON", "Method Log     :", `[Excitation (nm)] , ${v.toFixed(4)}`, ""]))), "eem.FDSW");
+    expect(list.map((t) => [t.kind, t.fixed, t.scan])).toEqual(at.map((v) => ["emission", v, "dye"]));
+    // where the file has only the first one
+    const [t] = await open(cary([emission("dye", 250, ["3-D Mode                          ON", ""])]), "eem.FDSW");
+    expect(t.kind).toBe("emission");
+    expect(t).not.toHaveProperty("fixed");
+  });
+
+  it("are neither emission nor excitation where both wavelengths move", async () => {
+    const [t] = await open(cary([spectrum("dye", "Synchronous", 250, 450, 350, [["Delta wavelength (nm)", "50.00"]])]), "dye.FDSW");
+    expect(t).toMatchObject({ kind: "other", xUnit: "nm", yTitle: "Intensity (both wavelengths scanned together)" });
+    expect(t).not.toHaveProperty("fixed");
+  });
+
+  it("change nothing for the other instruments of this range", async () => {
+    const uv = (yMode: string): CarySpectrum => ({ name: "dots", x: steps(300, 700).reverse(), y: band(steps(300, 700).reverse(), 520), said: [["Instrument", "Cary 60"], ["X Mode", "Nanometers"], ["Y Mode", yMode], ["UV-Vis Scan Rate (nm/min)", "600.000"]] });
+    const recorded = { instrument: "Agilent Cary 60", scan: "600 nm/min" };
+    expect((await open(cary([uv("Abs")]), "dots.DSW"))[0]).toMatchObject({ kind: "absorption", xUnit: "nm", recorded });
+    expect((await open(cary([uv("%T")]), "dots.DSW"))[0]).toMatchObject({ kind: "transmittance", xUnit: "nm", yUnit: "%", recorded });
   });
 });
 

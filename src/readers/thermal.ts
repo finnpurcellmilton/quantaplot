@@ -766,7 +766,7 @@ const sampleMass = (info: Info): number | undefined => {
 };
 
 /** The parts of what the file says that OpenReadout has no names for. */
-async function vendorOf(file: OpenFile, key?: string): Promise<Record<string, unknown>> {
+export async function vendorOf(file: OpenFile, key?: string): Promise<Record<string, unknown>> {
   const { vendor } = (await file.info({ view: "full", provenance: false })) as Info & { vendor?: Record<string, unknown> };
   return ((key ? vendor?.[key] : vendor) ?? {}) as Record<string, unknown>;
 }

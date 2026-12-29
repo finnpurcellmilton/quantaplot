@@ -512,7 +512,7 @@ function readingBefore(c: number, of: (string[] | undefined)[], before: number[]
 }
 
 /** Titles of columns that only number the rows. */
-const COUNTER = /^(index|no\.?|nr\.?|#|chan(nel)?|points?|row)$/i;
+export const COUNTER = /^(index|no\.?|nr\.?|#|chan(nel)?|points?|row)$/i;
 
 /** Units of light, of which each can be worked out from the others. */
 const LIGHT: ReadonlySet<XUnit> = new Set(["nm", "eV", "cm-1"]);

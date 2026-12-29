@@ -5,7 +5,7 @@ import { ReadError, tidy, type Kind, type Place, type Recorded, type Spectrum } 
 import { conditionOf } from "../core/series";
 import { alikeInSteps, aloneNote, rateText, baseName, decayKind, DRIVEN, errorIn, errorsAmong, errorsNote, isNext, isPosition, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type Beside } from "./columns";
 import { electrodePairs, mended } from "./electrode";
-import { listed, listedOver, loneIn, overTable, titleFor } from "./heads";
+import { countsRows, listed, listedOver, loneIn, overTable, titleFor } from "./heads";
 import { checkG } from "./jasco";
 import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, mayHaveErrors, numberFrom, plusMinus, unsureNote, type Hole, type Mark, type Unsure } from "./numbers";
@@ -449,16 +449,20 @@ export function lostNote(lines: string[], { rows, lost }: Block): string[] {
   return [real.length > 1 ? `${real.length} lines between the readings were left out, such as ${one}.` : `A line between the readings was left out: ${one}.`];
 }
 
-/** The spectra in one table of a text. What stands over it is no further up than line `from`, but for `titles` that it shares with the table above. */
-function readBlock(lines: string[], block: Block, from: number, layout: Layout, around: string[], source: string, titles?: number): Spectrum[] {
+/**
+ * The spectra in one table of a text. What stands over it is no further up than line `from`, but for `titles` that it
+ * shares with the table above. `counts` are columns that only count the rows.
+ */
+function readBlock(lines: string[], block: Block, from: number, layout: Layout, around: string[], source: string, titles?: number, counts: number[] = []): Spectrum[] {
   const { split } = layout;
   const start = block.rows[0];
   const found = numbersOf(lines, block, layout);
+  for (const r of found.rows) for (const c of counts) r[c] = NaN;
   const { full, cells, rows, errors, marks, title } = withoutEmpty(found, layout.sep);
   const { unsure } = found;
   // a name stands before the first reading of each sample only, and the rows under it are no table without that one
   const first = start > from ? split(lines[start - 1]) : [];
-  if (first.slice(0, full[0]).some(Boolean) && first.filter((c) => numeral(c, layout.sep)).length > 1) throw new ReadError("No columns of numbers were found in this file.");
+  if (first.slice(0, full[0]).some((s, c) => s && !counts.includes(c)) && first.filter((c) => numeral(c, layout.sep)).length > 1) throw new ReadError("No columns of numbers were found in this file.");
   const tops = [...(titles === undefined ? [] : [titles]), ...lines.map((_, i) => i).slice(Math.max(from, start - 3), start).filter((i) => !isBlank(lines[i]))];
   const above = tops.map((i) => title(split(lines[i])));
   const before = rows.length;
@@ -492,6 +496,8 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   }
 
   const own = heads.at(-1)?.cells ?? [];
+  const counting = across ? [] : full.filter((_, c) => countsRows([0, 1, 2].map((k) => own[c + k] ?? ""), col.slice(c, c + 3)));
+  if (counting.length) return readBlock(lines, block, from, layout, around, source, titles, [...counts, ...counting]);
   if (width === 2 && !across) {
     const parts = oneBelowTheOther(col[0], col[1]);
     if (parts) {
@@ -546,7 +552,9 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const alone: string[][] = [];
   const make = (cx: number, cy: number, title: string, rate?: number): Spectrum => {
     holes.push(holesIn(col[cx], col[cy], (i) => cells[i][cy] ?? "", width === 2));
-    alone.push(across ? [] : aloneNote(aloneUnder(lines, block.rows[block.rows.length - 1], layout, full[cx], full[cy], marks[cy]), text1(cx)));
+    // readings without a position can stand between the others too
+    const inside = col[cy].flatMap((v, i): [number, string][] => (Number.isFinite(v) && !Number.isFinite(col[cx][i]) ? [[v, wordIn(split(lines[block.rows[i]]), layout.sep)]] : []));
+    alone.push(across ? [] : aloneNote([...inside, ...aloneUnder(lines, block.rows[block.rows.length - 1], layout, full[cx], full[cy], marks[cy])], text1(cx)));
     const set = dataSet(title) ?? (across ? lone : dataSet(head[cy] ?? ""));
     const name = dataSet(title) ? `${set!.name || (width > 2 ? `${baseName(source)} ${cy}` : baseName(source))}${bothSets && !set!.corrected ? " (raw)" : ""}` : title || baseName(source);
     const s = { ...spectrumOf({ rate, x: col[cx], y: col[cy], ...beside.get(cy), xHead: text1(cx), yHead: says(cy, cx), xTitle: text1(cx), yTitle: says(cy, cx) || text1(cy), name, source }), at: placeOf(cx, cy, beside.get(cy)?.at) };
@@ -630,6 +638,9 @@ function smallBeside(col: number[][], full: number[]): { from: number; to: numbe
   return from < 0 ? null : { from, to: col.length, rows: Math.max(...count.slice(from)) };
 }
 
+/** The first word in a line, such as the name of a sample. */
+const wordIn = (cells: string[], sep: string): string => cells.find((c) => c !== "" && !numeral(c, sep) && !isMissing(c)) ?? "";
+
 /** Readings in column `y` right under a table that ends in line `last`, where column `x` holds no number, with the first word in their line. */
 function aloneUnder(lines: string[], last: number, { sep, split }: Layout, x: number, y: number, mark: Mark): [number, string][] {
   const out: [number, string][] = [];
@@ -642,7 +653,7 @@ function aloneUnder(lines: string[], last: number, { sep, split }: Layout, x: nu
     else {
       const v = numberFrom(cells[y] ?? "", mark);
       if (!Number.isFinite(v) || numeral(cells[x] ?? "", sep)) break;
-      out.push([v, cells.find((c) => c !== "" && !numeral(c, sep) && !isMissing(c)) ?? ""]);
+      out.push([v, wordIn(cells, sep)]);
       gap = 0;
     }
   }

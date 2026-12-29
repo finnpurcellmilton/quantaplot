@@ -1,5 +1,5 @@
 import { conditionOf } from "../core/series";
-import { DRIVEN, errorIn, isResult, kindOf, unitOf } from "./columns";
+import { COUNTER, DRIVEN, errorIn, isResult, kindOf, neverBack, unitOf } from "./columns";
 import { isNumeral } from "./numbers";
 import { isQuantity } from "./sets";
 
@@ -35,6 +35,21 @@ const isAcross = (s: string): boolean => {
   if (unit !== null) return !["nm", "eV", "ns"].includes(unit) || !isResult(s);
   return DRIVEN.test(s) || (conditionOf(s) !== null && !isResult(s) && kindOf(s) === "other");
 };
+/** Titles of a column that numbers the samples, the runs or the images. Python calls it "Unnamed: 0" where it had none. */
+const NUMBERS = /^((serial|sample|data|scan|point|row|entry|exp\.?|experiment|run|standard|s\.?|sl\.?)[\s_]*(no\.?|nr\.?|number|#|index|id)|samples?|scans?|data[\s_]*points?|entry|standards?|runs?|vials?|tubes?|frames?|slices?|steps?|pixels?|number|id|unnamed: \d+)$/i;
+
+/**
+ * Does a column only count the rows or the samples, so that the positions stand in the next one? Python writes such a
+ * column without a title. The titles and the numbers are those of this column and the two behind it.
+ */
+export function countsRows([head, next, third]: string[], [own, along, readings]: ArrayLike<number>[]): boolean {
+  if (!readings || !(isAcross(next) || /^(x|distance|position|depth)\b(?!.*\bpeak)/i.test(next)) || !Array.from(own).every((v, i) => Number.isInteger(v) && v === own[0] + i)) return false;
+  if (head) return COUNTER.test(head) || NUMBERS.test(head);
+  // "Time 0 s" and "Time 10 s" are two readings beside wavelengths that have no title
+  const bare = (s: string) => s.replace(/[\d.,]+/g, "");
+  return bare(next) !== bare(third) && (neverBack(along) || !/\d/.test(next));
+}
+
 /** What stands before a row of names, where the positions have none. */
 const LABEL = /^(comments?|samples?(\s*names?)?|names?|labels?|legends?|series|id)$/i;
 /** Errors and the number of runs belong to the readings beside them. */

@@ -4,7 +4,7 @@ import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
 import type { Spectrum } from "../core/types";
 import { electrodePairs } from "./electrode";
-import { arranged, isLetter, isUnit, listedOver, loneIn, titleFor, withUnit, type Row } from "./heads";
+import { arranged, countsRows, isLetter, isUnit, listedOver, loneIn, titleFor, withUnit, type Row } from "./heads";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, plusMinus, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
@@ -176,11 +176,12 @@ function runsOf(grid: Grid, column: number, fewest: number, named: Set<number>, 
     if (to - from >= fewest) {
       const values = remarks.size ? cells.slice(from, to).filter((_, i) => !remarks.has(from + i)) : cells.slice(from, to);
       const title = titleOver(grid, column, from);
-      const loop = () => (also === "back" || DRIVEN.test(title)) && sweepsIn(values as number[], values as number[]) !== null;
-      const rising = values.every(isNumber) && (strictlyMonotonic(values) || (fewest < FEWEST && repeated(values)) || loop());
       const given = values.filter(isNumber);
+      const whole = values.every((v) => v === undefined || v === "" || isNumber(v));
+      const loop = () => (also === "back" || DRIVEN.test(title)) && sweepsIn(given, given) !== null;
+      const rising = whole && (strictlyMonotonic(given) || (fewest < FEWEST && repeated(given)) || loop());
       const titled = also === "titled" && title !== "" && given.length > (2 / 3) * values.length && new Set(given).size > 2;
-      out.push({ column, from, to, rising, climbs: rising || titled || (values.every(isNumber) && neverBack(values)) });
+      out.push({ column, from, to, rising, climbs: rising || titled || (whole && neverBack(given)) });
     }
     from = to;
   }
@@ -223,10 +224,15 @@ function titleOver(grid: Grid, column: number, row: number): string {
  */
 function tablesIn(grid: Grid, fewest: number, also?: Wanted): Table[] {
   const named = rowsNamed(grid);
-  const runs = grid.columns.flatMap((_, c) => runsOf(grid, c, fewest, named, also));
+  const all = grid.columns.flatMap((_, c) => runsOf(grid, c, fewest, named, also));
   const head = (c: number, row: number) => titleOver(grid, c, row);
   const tables: Table[] = [];
   const near = (a: number, b: number) => Math.abs(a - b) <= 2;
+  // a column that only counts the rows is no X
+  const runs = all.filter(({ column, from, to }) => {
+    const beside = [0, 1, 2].map((k) => Array.from(grid.columns[column + k]?.slice(from, to) ?? [], (v) => (isNumber(v) ? v : NaN)));
+    return !beside.every((v) => v.some(Number.isFinite)) || !countsRows([0, 1, 2].map((k) => head(column + k, from)), beside);
+  });
   const pairs = new Map(runs.map((r) => [r, runs.some((q) => q.column === r.column + 1 && near(q.from, r.from)) ? [head(r.column, r.from), head(r.column + 1, r.from)] : null]));
   /** Do the titles say that another sample begins with the second of these columns, not far from the first? */
   const follows = (a: Run, b: Run) => {

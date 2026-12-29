@@ -6,10 +6,10 @@ import { isWork } from "../core/work";
 import { usualRadiation } from "../core/powder";
 import { withScans } from "../core/scan";
 import { ERROR_NAME, type GivenError } from "../core/bars";
-import { baseName, errorIn, errorsAmong, falling, kindOf, ownersOf, spectrumOf, strictlyMonotonic, unitOf, withBeside, type Beside, type Role } from "./columns";
+import { baseName, COUNTER, errorIn, errorsAmong, falling, kindOf, ownersOf, spectrumOf, strictlyMonotonic, unitOf, withBeside, type Beside, type Role } from "./columns";
 import { isCompound, openCompound } from "./compound";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isNumeral, marksIn, numberFrom, plusMinus, withoutPercent, type Mark, type Unsure } from "./numbers";
-import { arranged, isLetter, listed, listedOver, loneIn, overTable, titleFor, type Row } from "./heads";
+import { arranged, countsRows, isLetter, listed, listedOver, loneIn, overTable, titleFor, type Row } from "./heads";
 import { isQuantity } from "./sets";
 import { headsIn, letters, nameOf, rowsOver, titlesOf, type Grid } from "./table";
 import { fromShimadzu } from "./shimadzu";
@@ -180,13 +180,13 @@ export interface Table extends Span {
 
 const upTo = (width: number): number[] => Array.from({ length: width }, (_, c) => c);
 
-/** The rows of titles over a table, with what its columns hold last. No line up to `stop` is one of them. */
-function rowsFor(leaf: Leaf, { from, width }: Pick<Table, "from" | "width">, sep: string, x: number, stop = -1): Row[] {
-  if (leaf.grid && sep === "\t") return headsIn(leaf.grid, upTo(width), from, x);
+/** The rows of titles over a table, with what its `used` columns hold last. No line up to `stop` is one of them. */
+function rowsFor(leaf: Leaf, { from, width }: Pick<Table, "from" | "width">, sep: string, x: number, stop = -1, used = upTo(width)): Row[] {
+  if (leaf.grid && sep === "\t") return headsIn(leaf.grid, used, from, x);
   const properties = listedOver((at) => listed(cellsOf(leaf.lines[at], sep), sep, width), stop + 1, from, x);
   if (properties) return properties;
   const lines = [from - 3, from - 2, from - 1].filter((i) => i > stop && leaf.lines[i]?.trim());
-  return overTable(lines.map((at) => ({ at, cells: titlesAt(leaf, at, sep, width) })), width, sep, x);
+  return overTable(lines.map((at) => ({ at, cells: titlesAt(leaf, at, sep, width).map((s, c) => (used.includes(c) ? s : "")) })), width, sep, x);
 }
 
 const isWord = (c: number | string): boolean => typeof c === "string" && c.trim() !== "" && !isNumeral(c);
@@ -225,7 +225,8 @@ function rolesFor(leaf: Leaf, sep: string, t: Table | undefined): Role[] {
   const { numbers: some, times } = columnsOf(leaf, { from: t.from, to: Math.min(t.to, t.from + 200) }, sep, t.width);
   const full = some.map((c) => c.filter(Number.isFinite).length > 0.5 * c.length);
   const first = full.indexOf(true);
-  const steady = full.map((f, c) => f && strictlyMonotonic(some[c]) && !/^(index|no\.?|nr\.?|#|points?|row)$/i.test(titles[c]));
+  const counts = full.map((_, c) => COUNTER.test(titles[c]) || countsRows([c, c + 1, c + 2].map((k) => titles[k] ?? ""), some.slice(c, c + 3)));
+  const steady = full.map((f, c) => f && strictlyMonotonic(some[c]) && !counts[c]);
   // positions with a title come before the times of a clock beside them
   const best = steady.findIndex((s, c) => s && !(times[c] && steady.some((q, k) => q && k !== c && unitOf(titles[k]) !== null)));
   const x = best < 0 ? steady.indexOf(true) : best;
@@ -315,7 +316,9 @@ function headsFor(leaf: Leaf, { from, titles }: Span, { sep, roles }: Way): Row[
   if (titles === undefined) return [];
   const width = roles.length;
   const x = Math.max(roles.indexOf("x"), 0);
-  const rows = rowsFor(leaf, { from, width }, sep, x);
+  // a column that only counts has a title that says nothing about the others
+  const used = upTo(width).filter((c) => roles[c] && roles[c] !== "n");
+  const rows = rowsFor(leaf, { from, width }, sep, x, -1, used.length ? used : undefined);
   if (rows.at(-1)?.at === titles) return rows;
   const row = (at: number): Row => ({ at, cells: titlesAt(leaf, at, sep, width) });
   // the second spectrum under the same titles has only its name over it

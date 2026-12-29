@@ -570,3 +570,42 @@ describe("spectra one below the other, under titles that stand there once", () =
     for (const [how, [t]] of await everyWay([["Concentration (uM)", Q], ...amounts.map((c): Cell[] => [c, 0.01 * c]), ["Unknowns", null], [null, 0.33], [null, 0.44]])) expect([how, t.x.length, t.warnings[0]?.split(". ")[0]]).toEqual([how, 8, "2 readings have no concentration beside them and were left out: 0.33 and 0.44"]);
   });
 });
+
+describe("a first column that only counts the rows", () => {
+  const count = (rows: Cell[][], from = 1): Cell[][] => rows.map((r, i) => [i + from, ...r]);
+  const spectrum = NM.map((nm): Cell[] => [nm, bell(nm, 520)]);
+  const amounts = [0, 1, 2, 5, 10, 20, 50, 100].map((c): Cell[] => [c, 0.01 * c]);
+  const each = async (rows: Cell[][], ...expected: unknown[]) => {
+    for (const [how, found] of await ways(rows)) expect([how, ...found.map(seen)]).toEqual([how, ...expected]);
+  };
+
+  test.each([["No.", 1], ["Index", 0], ["Data point", 1], ["Unnamed: 0", 0], [null, 0], [null, 101]] as const)("called %s and beginning with %d is no horizontal axis", async (title, from) => {
+    await each([[title, W, Q], ...count(spectrum, from)], ["absorption", "nm", 61, 400, 700, 520]);
+    await each([[title, "Wavelength", Q], [null, "nm", "a.u."], ...count(spectrum, from)], ["absorption", "nm", 61, 400, 700, 520]);
+  });
+
+  test("can number the samples of a calibration, also those that are unknown", async () => {
+    for (const [how, [t, ...more]] of await everyWay([["Sample", "Concentration (uM)", Q], ...count(amounts), [9, null, 0.33], [10, null, 0.44]])) {
+      expect([how, more.length, ...seen(t), t.xTitle, t.warnings[0]?.split(". ")[0]]).toEqual([how, 0, "absorption", "other", 8, 0, 100, 100, "Concentration (uM)", "2 readings have no concentration beside them and were left out: 0.33 and 0.44"]);
+    }
+  });
+
+  test("can be written before each of two samples", async () => {
+    await each([["No.", W, "dots A", "No.", W, "dots B"], ...NM.map((nm, i): Cell[] => [i + 1, nm, bell(nm, 480), i + 1, nm + 50, bell(nm, 560)])], ["other", "nm", 61, 400, 700, 480], ["other", "nm", 61, 450, 750, 610]);
+  });
+
+  test("is one of positions where the titles say so, or where the next is a reading", async () => {
+    const at = (nm: number): Cell[] => [bell(nm, 420), bell(nm, 440)];
+    const steps = Array.from({ length: 61 }, (_, i) => 400 + i);
+    const stays = [["other", "nm", 61, 400, 460, 420], ["other", "nm", 61, 400, 460, 440]];
+    await each([[null, "Time 0 s", "Time 10 s"], ...steps.map((nm) => [nm, ...at(nm)])], ...stays);
+    await each([[null, "pH 7", "PBS"], ...steps.map((nm) => [nm, ...at(nm)])], ...stays);
+    await each([["Time (s)", "Temperature (C)", "Signal"], ...count(steps.map((nm): Cell[] => [nm / 10, bell(nm, 420)]))], ["other", "other", 61, 1, 61, 61], ["other", "other", 61, 1, 61, 21]);
+  });
+});
+
+test("a reading with no wavelength beside it is told of, and mixes nothing up", async () => {
+  for (const [how, found] of await everyWay([[W, "dots A", "dots B"], ...NM.map((nm): Cell[] => [nm === 520 ? null : nm, bell(nm, 480), bell(nm, 560)])])) {
+    expect([how, ...found.map((t) => [t.name, ...seen(t).slice(1), ...t.warnings])]).toEqual([how, ...[["dots A", 480], ["dots B", 560]].map(([name, top]) => [name, "nm", 60, 400, 700, top, "One reading has no X value beside it and was left out: 0.189."])]);
+  }
+});

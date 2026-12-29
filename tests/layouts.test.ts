@@ -745,6 +745,31 @@ describe("positions in another column than the first", () => {
   });
 });
 
+describe("tables side by side that aren't equally long", () => {
+  const [N, T, A] = ["Name", "Time (h)", "Area (counts)"];
+  const down = (i: number) => Number((90 * Math.exp(-i / 5)).toFixed(2));
+  test("are both read, with the names of their points, and shown once in the window", async () => {
+    const over: Cell[][] = [["Coated dots", null, null, "Bare dots", null, null], [T, A, null, T, A, N]];
+    const rows = (few: number, many: number, turned = false) => Array.from({ length: many }, (_, i): Cell[] => {
+      const [line, points]: Cell[][] = [[i, down(i), null], i < few ? [2 * i, down(2 * i), `P${i}`] : [null, null, null]];
+      return turned ? [...points, ...line.slice(0, 2)] : [...line, ...points];
+    });
+    const line = ["Coated dots", 40, 39, undefined];
+    for (const few of [2, 5, 12]) {
+      const points = ["Bare dots", few, 2 * few - 2, Array.from({ length: few }, (_, i) => `P${i}`).join()];
+      const said = (list: Spectrum[]) => list.map((t) => [t.name, t.x.length, t.x[t.x.length - 1], t.called?.join()]);
+      for (const [how, found] of await ways([...over, ...rows(few, 40)])) expect([how, ...said(found)]).toEqual([how, line, points]);
+      for (const [how, found] of await ways([["Bare dots", null, null, "Coated dots", null], [T, A, N, T, A], ...rows(few, 40, true)])) expect([how, ...said(found)]).toEqual([how, points, line]);
+    }
+  });
+  test("keep their names where some points have none", async () => {
+    const names = ["Blank", null, "S1", "S2", null, "S3"];
+    for (const at of [0, 2]) for (const [how, [t]] of await ways([[T, A], ...names.map((_, i): Cell[] => [i, down(i)])].map((r, i) => [...r.slice(0, at), i ? names[i - 1] : "Sample", ...r.slice(at)]))) {
+      expect([how, [...t.x], t.called]).toEqual([how, [0, 1, 2, 3, 4, 5], ["Blank", "", "S1", "S2", "", "S3"]]);
+    }
+  });
+});
+
 describe("a powder pattern of PANalytical's programs", () => {
   const PATTERN = Array.from({ length: 900 }, (_, i): Cell[] => [Number((5 + 0.08 * i).toFixed(4)), Math.round(40 + 900 * Math.exp(-(((0.08 * i - 23.4) / 0.2) ** 2)))]);
   test("is known by its angles, and is called by its file", async () => {

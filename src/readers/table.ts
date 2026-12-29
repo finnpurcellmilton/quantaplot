@@ -4,7 +4,7 @@ import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
 import type { Spectrum } from "../core/types";
 import { electrodePairs } from "./electrode";
-import { acrossIn, arranged, countsRows, isApart, isLetter, isSection, isUnit, listedOver, loneIn, titleFor, withUnit, type Row } from "./heads";
+import { acrossIn, areNames, arranged, countsRows, isApart, isHeaded, isLetter, isNames, isSection, isUnit, listedOver, loneIn, titleFor, withUnit, type Row } from "./heads";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, plusMinus, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, type Offer, type OfferSet } from "./sets";
@@ -208,6 +208,33 @@ function repeated(v: number[]): boolean {
   return new Set(v).size > 2 && v.every((x, i) => i === 0 || (up ? x >= v[i - 1] : x <= v[i - 1]));
 }
 
+/** The columns of a short table beside a long one that has the title of its positions again, or a name over them as well, such as the points that a line was fitted to. */
+function shortIn(grid: Grid, long: Run[], head: (c: number, row: number) => string): Run[] {
+  const out: Run[] = [];
+  for (const top of new Set(long.map((r) => r.from))) {
+    const mine = long.filter((r) => r.from === top);
+    const firsts = mine.filter((r) => r.climbs && head(r.column, top));
+    const over = new Set(firsts.map((r) => head(r.column, top).toLowerCase()));
+    const saved = mine[0] === firsts[0] && headedAt(grid, mine[0].column, top);
+    let open = false;
+    for (const c of firsts.length ? grid.columns.keys() : []) {
+      const run = mine.some((r) => r.column === c) ? undefined : runsOf(grid, c, 2, new Set()).find((r) => Math.abs(r.from - top) <= 2);
+      // two readings are enough here
+      const climbs = run && (run.climbs || (run.to - run.from === 2 && grid.columns[c][run.from] !== grid.columns[c][run.from + 1]));
+      const begins = climbs && (over.has(head(c, top).toLowerCase()) || (saved && headedAt(grid, c, top)));
+      open = run !== undefined && (open || begins === true);
+      if (open) out.push(begins ? { ...run!, rising: true, climbs: true } : run!);
+    }
+  }
+  return out;
+}
+
+/** Does the name of a trace stand over the positions in this column, as in the files of this page? */
+function headedAt(grid: Grid, column: number, from: number): boolean {
+  const [mine, next] = [column, column + 1].map((c) => headsOver(grid, c, from).map((h) => h.text));
+  return mine.length < 3 && isHeaded([mine[1], next[1]], [mine[0], next[0]]);
+}
+
 /** Columns with few readings, in or right beside a table, whose titles stand in the same row as the others. */
 function sparseIn(grid: Grid, runs: Run[], head: (c: number, row: number) => string): Run[] {
   const out: Run[] = [];
@@ -266,7 +293,8 @@ function titleOver(grid: Grid, column: number, row: number): string {
 function tablesIn(grid: Grid, fewest: number, also?: Wanted): Table[] {
   const named = rowsNamed(grid);
   const head = (c: number, row: number) => titleOver(grid, c, row);
-  const long = grid.columns.flatMap((_, c) => runsOf(grid, c, fewest, named, also));
+  const found = grid.columns.flatMap((_, c) => runsOf(grid, c, fewest, named, also));
+  const long = [...found, ...shortIn(grid, found, head)].sort((a, b) => a.column - b.column || a.from - b.from);
   const all = [...long, ...sparseIn(grid, long, head)].sort((a, b) => a.column - b.column || a.from - b.from);
   const tables: Table[] = [];
   const near = (a: number, b: number) => Math.abs(a - b) <= 2;
@@ -282,6 +310,7 @@ function tablesIn(grid: Grid, fewest: number, also?: Wanted): Table[] {
     const [first, second] = far > 1 && far <= BESIDE && near(a.from, b.from) ? [pairs.get(a), pairs.get(b)] : [];
     return !!first?.[0] && !!second?.[0] && isNext(first, second);
   };
+  const headed = new Set(runs.filter((r) => r.rising && headedAt(grid, r.column, r.from)));
   // the last column that nothing was found for, as the readings beside it can be against that one
   let lost: number | undefined;
   for (const run of runs) {
@@ -292,7 +321,7 @@ function tablesIn(grid: Grid, fewest: number, also?: Wanted): Table[] {
       if (beside) beside.apart = c;
       continue;
     }
-    const next = runs.some((r) => follows(r, run) && tables.some((t) => t.x === r.column && near(t.from, r.from)));
+    const next = runs.some((r) => (follows(r, run) || (headed.has(run) && headed.has(r) && near(r.from, run.from))) && tables.some((t) => t.x === r.column && near(t.from, r.from)));
     if (beside) {
       const xTitle = head(beside.x, beside.from);
       const again = run.rising && !errorIn(title) && (title !== "" && title.toLowerCase() === xTitle.toLowerCase() || (unitOf(title) !== null && unitOf(title) === unitOf(xTitle) && beside.columns.length > 1));
@@ -380,11 +409,7 @@ export function nameOf({ own, all }: { own: string; all: string[] }, alike: bool
   return (over.length > 1 ? over.filter((s) => !/^(mean|average|avg\.?)$/i.test(s)) : over).join(", ");
 }
 
-/** Words that differ from row to row, such as the names of samples. Times and dates are none. */
-function isNamed(cells: Grid["columns"][number] = [], { from, to }: Pick<Table, "from" | "to">): boolean {
-  const some = cells.slice(from, to).filter((v) => typeof v === "string" && v.trim() !== "" && !isNumeral(v) && !isMissing(v) && !isClock(v) && !isDate(v));
-  return some.length > 0.8 * (to - from) && new Set(some).size >= some.length / 3;
-}
+const isNamed = (cells: Grid["columns"][number] = [], { from, to }: Pick<Table, "from" | "to">): boolean => areNames(Array.from({ length: to - from }, (_, i) => cells[from + i]));
 
 /**
  * The column with the names of the samples. It stands between the amounts and the readings, or else next to them, on the
@@ -467,7 +492,11 @@ function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): O
   const sets: OfferSet[] = [];
   const offers: Offer[] = [];
   const taken = new Map<number, number>();
-  for (const t of tablesIn(grid, fewest, also).map((t) => (cornered(grid, t) ? { ...t, from: t.from + 1 } : t))) {
+  const tables = tablesIn(grid, fewest, also).map((t) => (cornered(grid, t) ? { ...t, from: t.from + 1 } : t));
+  /** Over the readings of how many tables each title stands. */
+  const over = new Map<string, number>();
+  for (const t of tables) for (const title of new Set(t.columns.filter((c) => c !== t.x).map((c) => titleOver(grid, c, t.from)))) over.set(title, (over.get(title) ?? 0) + 1);
+  for (const t of tables) {
     const numbers = (c: number) => Array.from(grid.columns[c].slice(t.from, t.to), (v) => (isNumber(v) ? v : NaN));
     // a potentiostat writes the time first, and that is seldom what the current is plotted against
     const used = [...new Set([t.x, ...t.columns])];
@@ -482,10 +511,11 @@ function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): O
     const what = (c: number) => titleFor(titles, c, across, (k) => !t.columns.includes(k - 1));
     const errorsOf = measured ? new Map<number, ErrorColumn>() : errorsAmong([t.x, ...t.columns.filter((c) => c !== t.x)].map((c) => ({ at: c, title: title(c), v: numbers(c) })));
     const errors = [...errorsOf.values()].flatMap((e) => [e.at, ...e.more]);
-    const names = namesBeside(grid, t, taken);
+    // samples can be numbered
+    const names = t.columns.find((c) => c !== t.x && isNames(title(c))) ?? namesBeside(grid, t, taken);
     const called = names === undefined ? undefined : xs.map((_, i) => String(grid.columns[names][t.from + i] ?? "").trim());
-    const readings = t.columns.filter((c) => (measured ? measured.some((q) => t.columns[q.y] === c) : c !== t.x && !errors.includes(c)));
-    const alike = readings.length > 1 && readings.every((c) => (what(c) || titles[c]) === (what(readings[0]) || titles[readings[0]]));
+    const readings = t.columns.filter((c) => (measured ? measured.some((q) => t.columns[q.y] === c) : c !== t.x && c !== names && !errors.includes(c)));
+    const alike = readings.length > 1 ? readings.every((c) => (what(c) || titles[c]) === (what(readings[0]) || titles[readings[0]])) : over.get(titles[readings[0]])! > 1;
     const left: Left = { single: [], same: [], ...(t.apart !== undefined && { apart: [numbers(t.apart).filter(Number.isFinite).length, grid.sep === undefined ? letters(t.apart) : t.apart + 1] }) };
     let first: number | undefined;
     for (const c of readings) {

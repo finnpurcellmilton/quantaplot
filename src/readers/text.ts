@@ -6,8 +6,9 @@ import { ReadError, tidy, type Kind, type Place, type Radiation, type Recorded, 
 import { conditionOf } from "../core/series";
 import { alikeInSteps, aloneNote, rateText, baseName, decayKind, DRIVEN, errorIn, errorsAmong, errorsNote, isNext, isPosition, kindOf, neverBack, leftNote, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type Beside, type Left } from "./columns";
 import { electrodePairs, mended } from "./electrode";
-import { acrossIn, countsRows, isApart, isSetting, listed, listedOver, loneIn, overTable, titleFor } from "./heads";
+import { acrossIn, areHeaded, areNames, countsRows, isApart, isHeaded, isSetting, listed, listedOver, loneIn, overTable, titleFor } from "./heads";
 import { checkG } from "./jasco";
+import { pointsIn } from "./sets";
 import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, markOver, marksIn, mayHaveErrors, numberFrom, plusMinus, unsureNote, type Hole, type Mark, type Unsure } from "./numbers";
 import { missing } from "./trouble";
@@ -52,6 +53,8 @@ interface Layout {
   split(line: string): string[];
   /** Which of the cells these are, where some were left out. */
   kept?: number[];
+  /** The columns with the names of points in a file of this page. `split` gives them empty. */
+  names?: number[];
   /** What to tell of times that were read from a clock. */
   note?: string;
 }
@@ -229,12 +232,22 @@ function timesIn(rows: string[][], words: boolean[], titles: string[], sep: stri
   return passed && { column, cells: passed.since.map(markless), title: elapsedTitle(passed.unit), ...(passed.note && { note: passed.note }) };
 }
 
+/**
+ * The same way to part the cells, with the names of points apart where this page saved them: under "Name" behind the
+ * readings, with the names of the traces in the line above. They can be numbers, and the next trace can be longer.
+ */
+function withNames(lines: string[], layout: Layout): Layout {
+  const [over = [], titles = []] = lines.slice(0, 2).map(layout.split);
+  const names = titles.flatMap((t, c) => (c > 1 && t === "Name" && over.some(Boolean) && !over[c] && !over[c - 1] ? [c] : []));
+  return names.length ? { ...layout, names, split: (l) => layout.split(l).map((s, c) => (names.includes(c) ? "" : s)) } : layout;
+}
+
 /** The cells of a line that are parted by this. */
 export const cellsOf = (line: string, sep: string): string[] => (LAYOUTS.find((l) => l.sep === sep) ?? LAYOUTS[3]).split(line);
 
 /** Every table in a text whose cells are parted by this, with its first line and its last, and how many columns it has. */
 export function tablesParted(lines: string[], sep: string): { from: number; to: number; width: number }[] {
-  const layout = LAYOUTS.find((l) => l.sep === sep) ?? LAYOUTS[3];
+  const layout = withNames(lines, LAYOUTS.find((l) => l.sep === sep) ?? LAYOUTS[3]);
   const rowsIn = (list: Block[]) => list.reduce((n, b) => Math.max(n, b.rows.length), 0);
   const plain = blocksIn(lines, layout);
   const fewer = withoutWords(lines, layout);
@@ -267,8 +280,9 @@ function findBlocks(lines: string[]): Found | null {
   // once a table has nearly every line with a digit in it, no other way to part the cells can do better
   const most = lines.reduce((n, l) => n + (/\d/.test(l) ? 1 : 0), 0);
   const done = (): boolean => best !== null && best.main.rows.length > ALL * most;
-  for (const layout of LAYOUTS) if (!done()) attempt(layout);
-  for (const layout of LAYOUTS) {
+  const layouts = LAYOUTS.map((l) => withNames(lines, l));
+  for (const layout of layouts) if (!done()) attempt(layout);
+  for (const layout of layouts) {
     const fewer = done() ? null : withoutWords(lines, layout);
     if (fewer) attempt(fewer);
   }
@@ -485,7 +499,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   if (shifted) for (const r of [cells, errors]) r?.shift();
   const width = widest(rows);
   const col = Array.from({ length: width }, (_, c) => rows.map((r) => r[c] ?? NaN));
-  const small = across ? null : smallBeside(col, full);
+  const small = across || layout.names ? null : smallBeside(col, full);
   const used = col.map((c, i) => c.some(Number.isFinite) && !(small && i >= small.from && i < small.to));
   const many = used.filter(Boolean).length;
   // what each column holds comes last, and the names of the samples before that
@@ -523,7 +537,9 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const distinct = own.length > 3 && own.slice(1).every((s, i) => s !== "" && !own.includes(s, i + 2));
   const head = across ? [x, ...across] : own;
   // a few titles over many columns with names of their own are those of the quantities
-  const over = distinct && (heads.at(-2)?.cells ?? []).filter(Boolean).length < own.length / 2 ? [] : (heads.at(-2)?.cells ?? []);
+  const names = heads.at(-2)?.cells ?? [];
+  const headed = !across && areHeaded(names, own);
+  const over = distinct && !headed && names.filter(Boolean).length < own.length / 2 ? [] : names;
   /** "RawData ..." over a column says what was done to the readings, and nothing about what they are. */
   const text1 = (c: number) => (c > 0 && dataSet(head[c] ?? "") ? "" : (head[c] ?? ""));
   const says = (c: number, x: number) => (head[c] && !text1(c) ? "" : titleFor(col.map((_, k) => text1(k)), c, x, (k) => full[k] - full[k - 1] > 1));
@@ -546,7 +562,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
    */
   const begins = (c: number): boolean => {
     if (c < 2 || c === width - 1 || !used[c] || errorIn(text1(c))) return false;
-    if (used[c + 1] && isNext([text1(0), text1(1)], [text1(c), text1(c + 1)])) return true;
+    if (used[c + 1] && ((headed && isHeaded(names, own, c) && (strictlyMonotonic(col[c]) || pointsIn(col[c], col[c + 1]) === 2)) || isNext([text1(0), text1(1)], [text1(c), text1(c + 1)]))) return true;
     const [mine, main] = [text1(c).trim().toLowerCase(), text1(0).trim().toLowerCase()];
     if (mine && mine === main) return neverBack(col[c]) || DRIVEN.test(mine) || (text1(c + 1) === text1(1) && text1(1).trim().toLowerCase() !== main);
     return full[c] - full[c - 1] > 1 && strictlyMonotonic(col[c]) && (mine ? unitOf(mine) !== null && unitOf(mine) === unitOf(main) : !main && alikeInSteps(col[0], col[c]));
@@ -559,6 +575,17 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     if (own?.some(Number.isFinite)) beside.set(c, { errors: own, given: errorIn(text1(c))?.is });
   });
 
+  const cellsIn = layout.kept || layout.names ? block.rows.map((i) => cellsOf(lines[i], layout.sep)) : found.cells;
+  /** The names of the points of a curve, which stand behind its readings and their errors, and their column in the file. */
+  const namesOf = (cx: number, cy: number): { names?: number; called?: string[] } => {
+    let names = inFile(cy) + 1;
+    const holds = () => full.findIndex((_, c) => inFile(c) === names);
+    while (holds() > 0 && errorIn(text1(holds()))) names++;
+    if (layout.sep === " " || holds() >= 0) return {};
+    const called = cellsIn.map((r) => r[names] ?? "");
+    const mine = called.filter((_, i) => Number.isFinite(col[cx][i]) && Number.isFinite(col[cy][i]));
+    return (layout.names?.includes(names) ? mine.some(Boolean) : areNames(mine)) ? { names, called } : {};
+  };
   const holes: Hole[][] = [];
   const alone: string[][] = [];
   const left: Left = { single: [], same: [], ...(small && { apart: [small.rows, inFile(small.from) + 1] }) };
@@ -570,7 +597,8 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     if (col[cy].filter((v, i) => Number.isFinite(v) && Number.isFinite(col[cx][i])).length === 1) left.single.push(text1(cy) || `Column ${inFile(cy) + 1}`);
     const set = dataSet(title) ?? (across ? lone : dataSet(head[cy] ?? ""));
     const name = dataSet(title) ? `${set!.name || (width > 2 ? `${baseName(source)} ${cy}` : baseName(source))}${bothSets && !set!.corrected ? " (raw)" : ""}` : title || baseName(source);
-    const s = { ...spectrumOf({ rate, x: col[cx], y: col[cy], ...beside.get(cy), xHead: text1(cx), yHead: says(cy, cx), xTitle: text1(cx), yTitle: says(cy, cx) || text1(cy), name, source }), at: placeOf(cx, cy, beside.get(cy)?.at) };
+    const { names, called } = across ? {} : namesOf(cx, cy);
+    const s = { ...spectrumOf({ rate, x: col[cx], y: col[cy], ...beside.get(cy), called, xHead: text1(cx), yHead: says(cy, cx), xTitle: text1(cx), yTitle: says(cy, cx) || text1(cy), name, source }), at: { ...placeOf(cx, cy, beside.get(cy)?.at), ...(names !== undefined && { names }) } };
     if (s.xUnit === "nm" && (s.kind === "emission" || s.kind === "excitation")) Object.assign(s, modes.get(name)?.shift() ?? modes.get("")?.[0]);
     if (set) stages.set(s, set.corrected);
     if (s.kind === "xrd" && tube) s.radiation = { ...tube };

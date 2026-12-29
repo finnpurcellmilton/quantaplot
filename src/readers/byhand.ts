@@ -252,9 +252,15 @@ export function startWith(leaves: Leaf[], places: Place[] = [], leaf = 0): Way {
     const k = Math.max(0, leaves.findIndex((l) => l.title === (p.sheet ?? "")));
     const mine = places.filter((q) => q.sheet === p.sheet && q.sep === p.sep);
     const width = Math.max(...mine.flatMap((q) => [q.x, q.y, q.errors ?? 0, q.names ?? 0]).map((c) => c + 1), ...tablesOf(leaves[k], p.sep).filter((t) => mine.some((q) => q.from <= t.to && q.to >= t.from)).map((t) => t.width));
-    const tables = mine.filter((q, i) => mine.findIndex((o) => o.from === q.from && o.to === q.to) === i).map(({ from, to, titles }): Span => ({ from, to, ...(titles !== undefined && { titles }) }));
+    const tables: Span[] = [];
+    for (const { from, to, titles } of [...mine].sort((a, b) => a.from - b.from)) {
+      // tables side by side in a sheet are one here, though one of them can be longer
+      const same = tables.find((t) => t.titles === titles && from <= t.to);
+      if (same) same.to = Math.max(same.to, to);
+      else tables.push({ from, to, ...(titles !== undefined && { titles }) });
+    }
     const roles = Array.from({ length: width }, (_, c): Role => (mine.some((q) => q.x === c) ? "x" : mine.some((q) => q.y === c) ? "y" : mine.some((q) => q.errors === c) ? "e" : mine.some((q) => q.names === c) ? "n" : ""));
-    return { leaf: k, sep: p.sep, tables: tables.sort((a, b) => a.from - b.from), roles, says: {} };
+    return { leaf: k, sep: p.sep, tables, roles, says: {} };
   }
   return freshWay(leaves, leaf, sepOf(leaves[leaf]));
 }
@@ -314,10 +320,10 @@ function errorsFor(roles: Role[], heads: string[], y: number): number | undefine
   return mine[as.findIndex((r, i) => r === "e" && mine[owners[i] ?? as.lastIndexOf("y", i)] === y)];
 }
 
-/** The column with the names of these readings. In one table they all stand before the positions, or all behind them. */
+/** The column with the names of these readings. In one table they all stand before the positions, or all behind them and their readings. */
 function namesFor(roles: Role[], y: number): number {
   const across = xFor(roles, y);
-  return roles.indexOf("n") < roles.indexOf("x") ? roles.findLastIndex((r, c) => r === "n" && c < across) : roles.findIndex((r, c) => r === "n" && c > across);
+  return roles.indexOf("n") < roles.indexOf("x") ? roles.findLastIndex((r, c) => r === "n" && c < across) : roles.findIndex((r, c) => r === "n" && c > across && xFor(roles, c) === across);
 }
 
 /** The rows over a table with that of the titles last, as where it is read by itself, unless the user chose another line. */
@@ -398,12 +404,15 @@ export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
     const lost = Array.from({ length: height }, (_, i) => i).filter((i) => leaf.lines[span.from + i]?.trim() && ![...(xs.length ? xs : ys)].some((c) => Number.isFinite(numbers[c][i])));
     /** What was measured in a column. */
     const what = (c: number) => titleFor(heads, c, Math.max(xFor(way.roles, c), 0), (k) => !numbers[k - 1].some(Number.isFinite));
-    // the same title over all of them tells none from the others, also where it stands over the first of them only
-    const alike = ys.length > 1 && ys.every((c) => (what(c) || heads[c]) === (what(ys[0]) || heads[ys[0]]));
+    // the same title over all readings with these positions tells none from the others, and nor does one that others have too
+    const same = (a: number, b: number) => (what(a) || heads[a]) === (what(b) || heads[b]);
+    const mates = (c: number) => ys.filter((k) => k !== c && xFor(way.roles, k) === xFor(way.roles, c));
+    const areAlike = (c: number) => (mates(c).length ? mates(c).every((k) => same(k, c)) : ys.some((k) => k !== c && same(k, c)));
     const shared = ys.some((c) => !heads[c]);
     const notes = [...(leaf.lost ? [leaf.lost] : []), ...lostNote(leaf.lines, { rows: [span.from, span.to], lost: lost.map((i) => span.from + i) }), ...cutNotes(leaf, way.sep, span, way.as)];
     for (const c of ys) {
       const at = xFor(way.roles, c);
+      const alike = areAlike(c);
       const [x, y] = [at < 0 ? counted : numbers[at], numbers[c]];
       const group = sampled ? over.slice(0, c + 1).findLast((s, k) => s !== "" && (k === c || k >= Math.max(at, 0))) : undefined;
       const label = heads[c];

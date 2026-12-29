@@ -1,6 +1,6 @@
 import { conditionOf } from "../core/series";
 import { COUNTER, DRIVEN, errorIn, inNoOrder, isEven, isNext, isResult, kindOf, neverBack, scaleOf, strictlyMonotonic, unitOf } from "./columns";
-import { isNumeral } from "./numbers";
+import { isClock, isDate, isMissing, isNumeral } from "./numbers";
 import { isQuantity } from "./sets";
 
 /*
@@ -16,6 +16,12 @@ const UNIT = new RegExp(`^[([]?\\s*(?:(?:1\\s?/\\s?)?\\(?${ONE}(?:\\s?[/\u00b7\u
 const LETTER = /^[([]?[A-Z](-?\d+)?[)\]]?$/;
 export const isLetter = (s: string): boolean => LETTER.test(s);
 const differ = (some: string[]): boolean => new Set(some.filter(isLetter)).size > 1;
+
+/** Do words that differ from row to row stand in most of these cells, such as the names of samples? Times and dates are none. */
+export function areNames(cells: unknown[]): boolean {
+  const some = cells.filter((v) => typeof v === "string" && v.trim() !== "" && !isNumeral(v) && !isMissing(v) && !isClock(v) && !isDate(v));
+  return some.length > cells.length / 2 && new Set(some).size >= some.length / 3;
+}
 
 /** Is this a unit and nothing else, such as "nm", "(a.u.)" or "mA/cm2"? A dash says that there is none. */
 export const isUnit = (s: string): boolean => UNIT.test(s.trim());
@@ -87,8 +93,10 @@ export function isApart([across, before, title, next]: string[], v: number[], be
 /** What stands before a row of names, where the positions have none. */
 export const LABEL = /^(comments?|samples?(\s*names?)?|names?|labels?|legends?|series|id)$/i;
 const isCounted = (s: string): boolean => /^\(?n\)?$/i.test(s.trim());
-/** Errors and the number of runs belong to the readings beside them. */
-const isBeside = (s: string): boolean => errorIn(s) !== null || isCounted(s);
+/** Does this stand over the names of the points, as in the files that this page saves? */
+export const isNames = (s: string): boolean => /^names?$/i.test(s.trim());
+/** Errors, names and the number of runs belong to the readings beside them. */
+const isBeside = (s: string): boolean => errorIn(s) !== null || isCounted(s) || isNames(s);
 const MEAN = /^(mean|average|avg\.?)$/i;
 const MEASURED = /\b(current|voltage|potential|charge|resistance|pressure|mass|weight|volume|rate|ratio|fraction|area|height|density|signal|response)\b/i;
 
@@ -198,13 +206,27 @@ function nameOverTitles(list: Row[], x: number): Row[] {
 /** "[Scan points]" and "[Data]" head a part of a file. */
 export const isSection = (s: string): boolean => /^\[[^[\]]*(data|points|scan|reading|measure|result|condition|parameter|header)[^[\]]*\]$/i.test(s);
 
+/**
+ * Does a trace with positions of its own begin in column `c`? In the files of this page its name stands over those, and
+ * nothing over its readings. `names` and `titles` are the two rows over the table.
+ */
+export function isHeaded(names: (string | undefined)[], titles: (string | undefined)[], c = 0): boolean {
+  const [name, title] = [names[c] ?? "", titles[c] ?? ""];
+  return name !== "" && !names[c + 1] && !isAcross(name) && kindOf(title) === "other" && !isResult(title) && !errorIn(titles[c + 1] ?? "");
+}
+/** Are there several such traces? */
+export const areHeaded = (names: string[], titles: string[], x = 0): boolean => isHeaded(names, titles, x) && titles.some((_, c) => c > x + 1 && isHeaded(names, titles, c));
+
 /** The rows over a table in one order: names of samples, and then what each column holds, with its unit. `x` is the column of positions. */
 export function arranged(given: Row[], x = 0): Row[] {
   const width = given.reduce((n, r) => Math.max(n, r.cells.length), 0);
   const list = given.map(({ at, cells }): Row => ({ at, cells: Array.from({ length: width }, (_, c) => cells[c]?.trim() ?? "") }));
   // a line drawn under the titles is none of them, and nor is the heading of this part of the file
   const isLine = ({ cells }: Row) => cells.some(Boolean) && cells.every((s) => !s || /^[-=_*~\u2500]{3,}$/.test(s) || isSection(s));
-  return unitsUnderNames(namesFirst(nameOverTitles(withUnits(list.filter((r) => !isLine(r)), x), x), x), x);
+  const rows = list.filter((r) => !isLine(r));
+  // the name of a trace can sound like a title
+  if (rows.length > 1 && areHeaded(rows[rows.length - 2].cells, rows[rows.length - 1].cells, x)) return rows;
+  return unitsUnderNames(namesFirst(nameOverTitles(withUnits(rows, x), x), x), x);
 }
 
 /**

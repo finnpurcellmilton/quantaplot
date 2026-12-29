@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toCsv } from "../src/core/csv";
+import { toCsv, type Sheet } from "../src/core/csv";
 import { asElectric } from "../src/core/currents";
 import { type FigureOptions, renderFigure, type Series } from "../src/core/figure";
 import { treated } from "../src/core/infrared";
@@ -7,9 +7,11 @@ import { setPrep } from "../src/core/prepare";
 import { divide, toUnit, usable } from "../src/core/process";
 import { sweepsApart, sweepsIn } from "../src/core/sweeps";
 import type { Trace } from "../src/core/trace";
-import { openFile } from "../src/readers";
+import { openFile, readPasted } from "../src/readers";
+import { cellsOf } from "../src/readers/text";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
 import { caption } from "../src/core/writeup";
+import { xlsx } from "./make";
 
 /* The errors and the names that a table gives its readings stay beside them, whatever is done to a trace. */
 
@@ -152,5 +154,55 @@ describe("errors and names on the figure", () => {
     expect(caption({ ...shown, barred: ["sd"] })).toContain("Error bars show the standard deviation.");
     expect(caption({ ...shown, barred: ["given"] })).toContain("Error bars show [what the error bars are].");
     expect(caption(shown)).not.toContain("rror bars");
+  });
+});
+
+describe("a figure that was saved as CSV opens again", () => {
+  const named = (n: number, before = "P") => Array.from({ length: n }, (_, i) => `${before}${i}`);
+  /** So many points of a decay with these errors and names. */
+  const one = (label: string, n: number, more: { errors?: true; names?: string[]; every?: number } = {}): Series => {
+    const at = Float64Array.from({ length: n }, (_, i) => (more.every ?? 6) * i);
+    return { label, color: "", dash: "", x: at, y: at.map((v) => Number((label.length * Math.exp(-v / 90)).toFixed(4))), ...(more.errors && { spread: at.map((_, i) => (i + 1) / 100) }), ...(more.names && { names: more.names }) };
+  };
+  const sheet = (...series: Series[]): Sheet => ({ series, xLabel: "Time (h)", yLabel: "PL area (a.u.)" });
+  /** As the file, copied from Excel, and as the workbook that Excel makes of it. */
+  const expectAgain = async (...sheets: Sheet[]) => {
+    const csv = toCsv(...sheets);
+    const rows = csv.trimEnd().split("\r\n").map((l) => cellsOf(l, ",").map((c) => (c === "" ? null : Number.isNaN(Number(c)) ? c : Number(c))));
+    const all = sheets.flatMap((s) => s.series.map((q) => ({ ...q, label: s.letter ? `${s.letter}: ${q.label}` : q.label, title: s.yLabel })));
+    for (const how of ["csv", "pasted", "xlsx"]) {
+      const o = how === "csv" ? await openFile(new TextEncoder().encode(`\ufeff${csv}`), "figure.csv") : how === "pasted" ? readPasted(rows.map((r) => r.map((c) => c ?? "").join("\t")).join("\r\n")) : await openFile(xlsx(rows), "figure.xlsx");
+      const traces = "traces" in o ? o.traces : [];
+      // a workbook with one curve calls it by all that stands over it
+      const name = (q: (typeof all)[number]) => (all.length > 1 || how === "csv" ? q.label : `${q.label}, ${q.title}`);
+      expect([how, ...traces.map((t) => [t.name, [...t.x], [...t.y], t.errors && [...t.errors], t.called, t.warnings])]).toEqual([how, ...all.map((q) => [name(q), [...q.x], [...q.y], q.spread && [...q.spread], q.names, []])]);
+    }
+  };
+
+  it.each([[5, 6, 7], [7, 6, 5], [3, 5], [2, 5], [3, 9], [9, 3], [60, 2]])("with errors of %d and %d points", async (...many) => {
+    await expectAgain(sheet(...many.filter(Number.isFinite).map((n, i) => one(`Sample ${"I".repeat(i + 1)}`, n, { errors: true }))));
+  });
+
+  it("where every trace has something else beside its points, and few of them", async () => {
+    await expectAgain(sheet(one("Bare", 3, { errors: true, names: named(3) }), one("Coated", 4, { errors: true }), one("Fitted", 5)));
+    await expectAgain(sheet(one("Coated", 5, { names: named(5) }), one("Bare", 6, { names: named(6, "Q") })));
+  });
+
+  it("with the names of points beside a longer line", async () => {
+    await expectAgain(sheet(one("Bare", 6, { errors: true, names: named(6) }), one("Bare, fit", 60)));
+    await expectAgain(sheet(one("Bare, fit", 60), one("Bare", 6, { names: named(6) }), one("Coated", 3, { errors: true, names: named(3), every: 40 })));
+  });
+
+  it("with names that are numbers, or that some points don't have", async () => {
+    for (const names of [["1", "2", "3", "4", "5", "6"], ["a", "", "c", "", "e", "f"]]) {
+      await expectAgain(sheet(one("Bare", 6, { errors: true, names })));
+      await expectAgain(sheet(one("Bare", 6, { names }), one("Bare, fit", 60)));
+    }
+  });
+
+  it("with panels of other quantities", async () => {
+    const spectrum: Sheet = { series: [one("Dots", 60)], xLabel: "Wavelength (nm)", yLabel: "Absorbance", letter: "a" };
+    await expectAgain(spectrum, { ...sheet(one("Bare", 6, { errors: true, names: named(6) }), one("Bare, fit", 80)), letter: "b" });
+    await expectAgain(spectrum, { series: [one("Rates", 60), one("Rates, fit", 40)], xLabel: "Dose", yLabel: "Rate (1/s)", letter: "b" });
   });
 });

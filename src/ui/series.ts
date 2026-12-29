@@ -4,7 +4,7 @@ import { DISTINCT } from "../core/palette";
 import { formulaText, typedFrom, understand, untyped } from "../core/owned";
 import { relate, repeats, sidesOf, type Answer, type Asked, type Relation } from "../core/relations";
 import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, inUnit, isMolar, parse, type Sort, sortsIn, stemOf, type Take, takeFrom, type Taken, type Taking, typedIn, UNITS, type What, whereTheyDiffer } from "../core/series";
-import { likeliest, type RunRow, sameIn, type SharedPeak, sharedPeaks } from "../core/runs";
+import { likeliest, sameIn, type SharedPeak, sharedPeaks } from "../core/runs";
 import type { Kind } from "../core/types";
 import { figure } from "../core/working";
 import { exampleSeries } from "../example";

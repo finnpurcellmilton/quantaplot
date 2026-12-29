@@ -294,6 +294,21 @@ interface Limits {
   riders?: Limits[];
 }
 
+/** The ends of a peak are lost, and its area is too small, once the noise that is left, or the swing of the baseline, is this share of its height. */
+const WEAK = { noise: 0.001, swing: 0.02 };
+/** So many widths from its top a clear peak is over, but for less than a hundredth, with room for a tail behind it. */
+const CLEAN = { front: 1.4, back: 2.5 };
+/** The baseline beside a weak peak is the mean over so many widths. */
+const BESIDE = 1.5;
+
+/** A stretch of baseline: from u to v, with its middle and its mean. */
+interface Level {
+  u: number;
+  v: number;
+  x: number;
+  y: number;
+}
+
 /** Further from its top than this many widths, a peak without a tail is over, so that what is left there is a tail. */
 const TAIL = 2.5;
 /** And only a peak this many times lower counts as standing on it. A larger one that overlaps would lose too much to a line of its own. */
@@ -345,14 +360,55 @@ function limitsOf(r: Ready, tops: Ready["tops"], parting: Parting): (Limits & { 
     const [a, b] = ends(k);
     return ends(k, [s[a], s[b]]);
   });
+  // a hump much wider than the peaks is part of the baseline
+  const weak = (q: number) => tops[q].wide < 3 * r.wide && (r.left > WEAK.noise * tops[q].prominence || r.swing > WEAK.swing * tops[q].prominence);
+  /** Where the baseline beside a weak peak can be read: behind the place where a clear peak would end, and before the next peak. */
+  const beside = (q: number, way: 1 | -1): Level | undefined => {
+    if (!weak(q)) return undefined;
+    const next = tops[q + way];
+    const reach = (k: number, w: 1 | -1) => p.x[tops[k].i] + w * (w < 0 ? CLEAN.front : CLEAN.back) * tops[k].wide;
+    const past = (u: number, v: number) => (way > 0 ? Math.min(u, v) : Math.max(u, v));
+    const other = next && p.x[feet[q + way][way > 0 ? 0 : 1]];
+    const room = next ? (weak(q + way) ? past(other, reach(q + way, way > 0 ? -1 : 1)) : other) : p.x[way > 0 ? n - 1 : 0];
+    const far = past(room, reach(q, way) + way * BESIDE * tops[q].wide);
+    const near = past(reach(q, way), far - way * 0.5 * BESIDE * tops[q].wide);
+    if (way * (near - p.x[feet[q][way > 0 ? 1 : 0]]) <= 0) return undefined;
+    const [u, v] = [at(p.x, Math.min(near, far)), at(p.x, Math.max(near, far))];
+    if (v - u < 3) return undefined;
+    let sum = 0;
+    for (let i = u; i <= v; i++) sum += p.y[i];
+    return { u, v, x: (p.x[u] + p.x[v]) / 2, y: sum / (v - u + 1) };
+  };
+  /** The ends of what stands between two feet, and the line under it. Beside weak peaks this is the baseline there, if it is level or drifts evenly. */
+  const levelled = (k: number, m: number): Omit<Limits, "joined"> => {
+    const had = { a: feet[k][0], b: feet[m][1], base: [s[feet[k][0]], s[feet[m][1]]] as [number, number] };
+    const [before, after] = [beside(k, -1), beside(m, 1)];
+    const loose = Math.max(0.5 * r.swing, 3 * r.left);
+    for (const [u, v] of [[before, after], [before, undefined], [undefined, after]]) {
+      if (!u && !v) continue;
+      const [x0, y0, x1, y1] = [u?.x ?? p.x[had.a], u?.y ?? had.base[0], v?.x ?? p.x[had.b], v?.y ?? had.base[1]];
+      const above = (i: number) => s[i] - y0 - ((y1 - y0) * (p.x[i] - x0)) / (x1 - x0);
+      const level = (q?: Level) => !q || s.subarray(q.u, q.v + 1).every((_, i) => Math.abs(above(q.u + i)) < 2 * loose);
+      if (!level(u) || !level(v) || [had.a, had.b].some((i) => above(i) < -loose || above(i) > 2 * loose)) continue;
+      const [a, b] = [u ? u.v : had.a, v ? v.u : had.b];
+      const now = { a, b, base: [s[a] - above(a), s[b] - above(b)] as [number, number] };
+      // more than that isn't what the noise hides of a peak
+      const share = areaOver(p, now) / areaOver(p, had);
+      if (share > 0.75 && share < 1.35) return now;
+    }
+    return had;
+  };
   const out: (Limits & { i: number })[] = [];
   for (let k = 0; k < tops.length; ) {
     let m = k;
     while (m < tops.length - 1 && p.x[feet[m + 1][0]] - p.x[feet[m][1]] < Math.max(tops[m].wide, tops[m + 1].wide)) m++;
+    const group = levelled(k, m);
+    /** The level of the line at the ends of the group, and at the valleys in it. */
+    const high = (i: number) => (i === group.a ? group.base[0] : i === group.b ? group.base[1] : s[i]);
     const near = (q: number) => Math.max(0.5 * r.swing, 3 * r.left, 0.01 * Math.min(tops[q].prominence, tops[q + 1].prominence));
     // where the line under a group would run over the trace, the group is two
     const split = (from: number, to: number, a: number, b: number): void => {
-      const line = (i: number) => s[a] + ((s[b] - s[a]) * (p.x[i] - p.x[a])) / (p.x[b] - p.x[a] || 1);
+      const line = (i: number) => high(a) + ((high(b) - high(a)) * (p.x[i] - p.x[a])) / (p.x[b] - p.x[a] || 1);
       let [worst, by] = [-1, Infinity];
       for (let q = from; q < to; q++) {
         const over = s[valley[q]] - line(valley[q]);
@@ -373,7 +429,7 @@ function limitsOf(r: Ready, tops: Ready["tops"], parting: Parting): (Limits & { 
         if (riders.has(q)) {
           const after = riders.get(q)! < q;
           const w = after ? touching(r, u, tops[q].i, v) : v;
-          own.set(q, { i: tops[q].i, a: u, b: w, base: [s[u], s[w]], joined });
+          own.set(q, { i: tops[q].i, a: u, b: w, base: [high(u), high(w)], joined });
         } else own.set(q, { i: tops[q].i, a: u, b: v, base: [line(u), line(v)], joined });
       }
       for (const [q, on] of riders) {
@@ -387,22 +443,22 @@ function limitsOf(r: Ready, tops: Ready["tops"], parting: Parting): (Limits & { 
     /** The small peaks behind a large one, on its tail, each with the peak that it stands on. */
     const ridersIn = (from: number, to: number, line: (i: number) => number): [number, number][] => {
       const found: [number, number][] = [];
-      const high = (q: number) => s[tops[q].i] - line(tops[q].i);
+      const above = (q: number) => s[tops[q].i] - line(tops[q].i);
       for (let on = from; on < to; ) {
         let q = on + 1;
-        while (q <= to && RIDER * high(q) < high(on) && p.x[valley[q - 1]] - p.x[tops[on].i] > TAIL * tops[on].wide) found.push([q++, on]);
+        while (q <= to && RIDER * above(q) < above(on) && p.x[valley[q - 1]] - p.x[tops[on].i] > TAIL * tops[on].wide) found.push([q++, on]);
         on = q;
       }
       return found;
     };
-    split(k, m, feet[k][0], feet[m][1]);
+    split(k, m, group.a, group.b);
     k = m + 1;
   }
   return out;
 }
 
 /** The area between the readings and a straight line under them, times minutes. */
-function areaOver(p: Points, { a, b, base }: Limits): number {
+function areaOver(p: Points, { a, b, base }: Omit<Limits, "joined">): number {
   let area = 0;
   for (let i = a + 1; i <= b; i++) area += ((p.y[i] + p.y[i - 1]) / 2) * (p.x[i] - p.x[i - 1]);
   return area - ((base[0] + base[1]) / 2) * (p.x[b] - p.x[a]);
@@ -490,7 +546,7 @@ function besideOne(r: Ready, q: RunPeak, downs: RunPeak[]): RunPeak {
   const [before, after] = [tip(q.from, q.joined[0]), tip(q.to, q.joined[1])];
   const tips = [before, after].flatMap((d) => d ?? []);
   // two dips at its sides look like one that holds the peak
-  const within = deep.some((d) => d.from < q.from && q.from - d.from < 2 * wide && d.to > q.to && d.to - q.to < 2 * wide);
+  const within = deep.some((d) => d.from < q.from && d.to > q.to && (d.half ?? Infinity) < q.to - q.from + 2 * wide);
   if (!tips.length && !within) return q;
   const unsure = { ...q, tip: true };
   // a hump and a broad dip are the baseline, and a spike says nothing of it

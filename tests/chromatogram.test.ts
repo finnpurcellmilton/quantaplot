@@ -250,6 +250,15 @@ describe("what the table of a run says", () => {
     for (const o of [{}, { under: (t: number) => 5 * t }, { under: (t: number) => 5 / (1 + Math.exp(-(t - 4) / 0.05)) }]) expect(first(o).cautions).not.toMatch(/dips|points down/);
   });
 
+  test("weak peaks come out right on average, and not a little too small", () => {
+    // so many times higher than the readings scatter: signal-to-noise ratios of about 30, 10 and 5
+    for (const [times, tail, most] of [[100, 0.06, 0.01], [30, 0, 0.015], [30, 0.06, 0.015], [15, 0, 0.03]] as const) {
+      const clean = run([{ t: 3, area: 100, sigma: 0.05, tail }], { to: 6 });
+      const share = Array.from({ length: 25 }, (_, seed) => runPeaks(run([{ t: 3, area: 100, sigma: 0.05, tail }], { to: 6, noise: Math.max(...clean.y) / times, seed: seed + 1 }), SUIT).find((p) => Math.abs(p.t - 3) < 0.1)!.area / 100);
+      expect(Math.abs(share.reduce((a, v) => a + v, 0) / share.length - 1)).toBeLessThan(most);
+    }
+  });
+
   test("a height that was cut off has no plates, symmetry or resolution", () => {
     const [a, b] = runRows(trace(run([{ t: 3, area: 60000, sigma: 0.05 }, { t: 5, area: 200, sigma: 0.05 }], { cut: 1000 })), SUIT);
     expect([a.plates, a.tailing, b.resolution]).toEqual([undefined, undefined, undefined]);

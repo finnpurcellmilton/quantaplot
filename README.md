@@ -23,7 +23,7 @@ It is free and open source, there is nothing to install, and [your files stay on
 | [Light scattering](docs/scattering.md) | Zetasizer, Litesizer | Sizes, zeta potentials, isoelectric points |
 | [Gas adsorption](docs/adsorption.md) | Micromeritics, Quantachrome, AIF, reports of others | Surface areas (BET), t-plots, pore sizes (BJH) |
 | [XPS](docs/xps.md) | VAMAS, PHI, Thermo\*, and text of SPECS, Scienta and CasaXPS | Elements, charge correction, fitted peaks, atomic percentages |
-| [Powder diffraction](docs/diffraction.md) | Bruker, PANalytical\*, Rigaku\* and others, CIF | Crystallite sizes, phases, fits of the whole pattern |
+| [Powder diffraction](docs/diffraction.md) | Bruker, PANalytical\*, Rigaku\* and others, CIF | Crystallite sizes, phases, fits of the whole pattern (Rietveld) |
 | [Electron micrographs, EDX](docs/microscopy.md) | Gatan, FEI, TIFF, MRC\* | Particle sizes, lattice spacings, elements |
 | [AFM images](docs/microscopy.md#afm-images) | Bruker, Asylum, JPK, Nanosurf, Nanonis, Gwyddion and others | Steps, roughness, heights of particles |
 | [Tables](docs/figures.md#bar-charts) | Excel, CSV, Origin projects, cells you paste | Bar charts with error bars |

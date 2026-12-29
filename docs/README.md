@@ -4,7 +4,7 @@
 
 | Page | What it covers |
 | --- | --- |
-| [How do I …?](how-do-i.md) | One line for each question, with the place on the page: two axes, a legend, a calibration line, 600 dpi and some 80 others |
+| [How do I …?](how-do-i.md) | One line for each question, with the place on the page: two axes, a legend, a calibration line, 600 dpi and about a hundred others |
 | [Your first day](first-day.md) | For anyone who begins to record spectra: a figure, a quantum yield and a series with practice files, and what to check before you hand in a number |
 | [Five weeks with quantum dots](five-weeks.md) | For a longer project, with practice files: many quantum yields, fading, quenching, a calibration line and infrared |
 | [Making a figure](figures.md) | Opening files, panels, axes, notes, insets, bar charts, maps and 3D, saving, Word |
@@ -12,7 +12,7 @@
 | [A formula of your own](formula.md) | Typing a formula and fitting it to a trace or a series of samples |
 | [Absorption, emission, CD, Raman and infrared](spectra.md) | Peaks, overlapping bands, band gaps, quantum yields, sizes of quantum dots, calibration, kinetics, binding |
 | [Lifetimes](lifetimes.md) | Decays with one or several lifetimes, or a smooth spread |
-| [NMR](nmr.md) | From the signal to the list for a paper, 2D spectra, diffusion (DOSY) |
+| [NMR](nmr.md) | From the FID to the list for a paper, 2D spectra, diffusion (DOSY) |
 | [HPLC and GC](chromatography.md) | Peak areas, calibration, comparing runs |
 | [Voltammograms and solar cells](electrochemistry.md) | Redox potentials, scan rates, HOMO and LUMO, efficiencies |
 | [Impedance](impedance.md) | Nyquist and Bode plots, the Kramers–Kronig check, fits with circuits |
@@ -20,7 +20,7 @@
 | [Light scattering](scattering.md) | Particle sizes, zeta potentials |
 | [Gas adsorption](adsorption.md) | Surface areas (BET), pores |
 | [XPS](xps.md) | Elements in a survey, charge correction, fits of peaks, atomic percentages |
-| [Powder diffraction](diffraction.md) | Crystallite sizes, phases, fits of the whole pattern |
+| [Powder diffraction](diffraction.md) | Crystallite sizes, phases, fits of the whole pattern (Rietveld) |
 | [Electron micrographs, AFM images and EDX](microscopy.md) | Particle sizes, lattice spacings, steps, roughness, elements |
 | [Equations, schemes and structures](equations.md) | Writing chemistry for papers and Word |
 | [Keys, screen readers and phones](keys.md) | Working without a mouse, what is read out, and what doesn't work yet |

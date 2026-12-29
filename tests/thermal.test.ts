@@ -156,14 +156,14 @@ describe("transitions of a DSC curve", () => {
     expect(crystalsOf(rows[1], true, WHOLE.PET.heat, 1)!.formed).toBe(0);
   });
   describe("a crystallinity", () => {
-    const of = (events: Parameters<typeof dscCurve>[0]["events"], whole: number, more: { to?: number; out?: number[]; from?: number } = {}) => {
-      const { out, ...run } = more;
+    const of = (events: Parameters<typeof dscCurve>[0]["events"], whole: number, more: { to?: number; out?: number[]; from?: number; name?: string } = {}) => {
+      const { out, name = "the polymer", ...run } = more;
       const o = { ...RUN, ...run };
       const t = asTrace({ ...dscCurve({ ...o, events }), down: o.to < o.from });
       const rows = heatRows(t, { least: 2, out })!;
       const x = crystalsOf(rows, o.to < o.from, whole, 1)!;
-      const report = heatReport(t, rows.find((r) => r.peak && !r.out)!, { crystals: { of: x, name: "the polymer" } });
-      return { share: x.share, cautions: report.cautions.join("\n"), steps: report.steps.join("\n") };
+      const report = heatReport(t, rows.find((r) => r.peak && !r.out)!, { crystals: { of: x, name } });
+      return { share: x.share, cautions: report.cautions.join("\n"), steps: report.steps.join("\n"), sources: report.sources.map((s) => s.url) };
     };
     const nylon = { at: 220, heat: -60, wide: [6, 2.6] as [number, number] };
     const water = { at: 105, heat: -45, wide: [17, 14] as [number, number] };
@@ -194,6 +194,13 @@ describe("transitions of a DSC curve", () => {
       expect(film(25.4).cautions).toContain("This is a small difference between two large heats. If one of them is wrong by 5%, the crystallinity is wrong by about 1.5 percentage points.");
       expect(film(28.5).cautions).toContain("small difference");
       expect(film(12).cautions).not.toContain("small difference");
+    });
+    test("of PLA says how far apart the heats in the literature are, and where that is from", () => {
+      const melts = { at: 170, heat: -40, wide: [5, 3] as [number, number] };
+      const [pla, other] = [of([melts], 93, { name: WHOLE.PLA.name }), of([melts], 93)];
+      expect(pla.cautions).toContain("for PLA from 82 to 203 J/g");
+      expect(pla.sources).toContain("https://doi.org/10.1016/j.eurpolymj.2015.07.024");
+      expect(other.cautions + other.sources.join()).not.toMatch(/PLA|eurpolymj/);
     });
     test("on cooling, counts what is set free, and doubts what is set free far away", () => {
       const cooled = of([{ at: 180, heat: 50, wide: [4, 3] }, { at: -20, heat: 30, wide: [3, 3] }], 230, { from: 260, to: -60 });

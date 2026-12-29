@@ -69,6 +69,7 @@ export const CITE = {
   iso3: { text: "ISO 11357-3, Plastics \u2013 Differential scanning calorimetry (DSC) \u2013 Part 3: Determination of temperature and enthalpy of melting and crystallization, 2025", url: "https://www.iso.org/standard/11357-3" },
   iso4: { text: "ISO 11358-1, Plastics \u2013 Thermogravimetry (TG) of polymers \u2013 Part 1: General principles, 2022", url: "https://www.iso.org/standard/79999.html" },
   fischer: { text: "E. W. Fischer, H. J. Sterzel and G. Wegner, Kolloid Z. Z. Polym., 1973, 251, 980\u2013990", url: "https://doi.org/10.1007/BF01498927" },
+  righetti: { text: "M. C. Righetti, M. Gazzano, M. L. Di Lorenzo and R. Androsch, Eur. Polym. J., 2015, 70, 215\u2013220", url: "https://doi.org/10.1016/j.eurpolymj.2015.07.024" },
   blaine: { text: "R. L. Blaine, Polymer heats of fusion, TA Instruments, TN048", url: "https://www.tainstruments.com/pdf/literature/TN048.pdf" },
   iso22412: { text: "ISO 22412, Particle size analysis \u2013 Dynamic light scattering (DLS), 2025", url: "https://www.iso.org/standard/85505.html" },
   koppel: { text: "D. E. Koppel, J. Chem. Phys., 1972, 57, 4814\u20134820", url: "https://doi.org/10.1063/1.1678153" },

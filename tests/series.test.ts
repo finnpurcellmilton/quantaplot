@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { across, unitsAcross, commonTitle, conditionOf, conditionsFrom, describeTaking, doubtOf, hereTwice, howTaken, inOrder, leftOut, listIn, notAllThere, readingsOf, seriesIn, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
-import { astray, bend, leftBy, lineThrough, offZero, pm, pointsOf, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
+import { astray, bend, bySample, leftBy, lineThrough, offZero, pm, pointsOf, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { runs } from "../src/core/docx";
 import { untyped } from "../src/core/owned";
 import { fChance, t95, tChance } from "../src/core/stats";
@@ -89,6 +89,7 @@ describe("checks of a straight line", () => {
   const AT = [0, 50, 100, 150, 200, 250, 300];
   const SCATTER = [0.0013, -0.0021, 0.0008, 0.0002, -0.0015, 0.0024, -0.0009];
   const made = (change: (v: number, i: number) => number = (v) => v) => AT.map((x, i) => change(0.002344 * x, i) + SCATTER[i]);
+  const made7 = made;
   const warned = (y: number[], more: Partial<Asked> = {}) => solved({ ...ask("line", AT, y, "concentration", "\u03bcM", ABSORBANCE), ...more }).report!.cautions.join(" ");
 
   it("find one standard that was made badly", () => {
@@ -122,6 +123,23 @@ describe("checks of a straight line", () => {
     // three standards read twice, the same each time, on a line to 0.001
     const [three, alike] = [[2, 2, 4, 4, 8, 8], [0.164, 0.164, 0.33, 0.33, 0.658, 0.658]];
     expect(bend(three, alike, lineThrough(three, alike)!)).toBeNull();
+  });
+
+  it("say that every \u00b1 is too small where each solution was read three times", () => {
+    const [made, x] = [[0.166, 0.325, 0.498, 0.659, 0.815], [2, 4, 6, 8, 10].flatMap((v) => [v, v, v])];
+    const y = made.flatMap((v) => [v - 0.001, v, v + 0.001]);
+    const { report } = solved(ask("line", x, y, "concentration", "\u03bcM", ABSORBANCE));
+    // the error of a line through the means of the five
+    expect(lineThrough([2, 4, 6, 8, 10], made)!.scale[0].error).toBeCloseTo(7.9e-4, 5);
+    expect(report!.steps.at(-1)).toContain("the standard error of the slope is 0.008649 / 10.9545 = 7.90 \u00d7 10^{\u22124}.");
+    expect(report!.cautions).toEqual(["Repeated readings agree far better with one another than with the line. If each sample was made once and read several times, every \u00b1 here is too small. With each sample counted once, the molar absorption coefficient is 81600 \u00b1 800 M^{\u22121} cm^{\u22121}."]);
+    expect(solved(ask("line", x, y, "time", "h", ABSORBANCE)).report!.cautions.join()).toMatch(/With each sample counted once, the slope is 0\.0816 \u00b1 0\.0008 h\^\{\u22121\}\.$/);
+    // solutions that were all made by themselves scatter as the line does
+    const apart = y.map((v, i) => v + [0.009, -0.007, 0.002, -0.01, 0.006][i % 5]);
+    expect(bySample(x, apart, lineThrough(x, apart)!)).toBeNull();
+    // and one standard of seven that was read twice changes next to nothing
+    const [once, again] = [[...AT, AT[3]], [...made7(), made7()[3]]];
+    expect(bySample(once, again, lineThrough(once, again)!)).toBeNull();
   });
 
   it("know what makes a line level off, in emission and in any other counts", () => {

@@ -235,6 +235,22 @@ export function bend(x: number[], y: number[], line: CurveFit): { p: number; lev
   return bent && p < 0.05 ? { p, levels: bent.scale[0].value * line.scale[0].value < 0 } : null;
 }
 
+/**
+ * Readings of one sample share what went wrong when it was made. Then they agree far better with one another than with the line, and
+ * errors that count each reading as a sample are too small. The scatter of the samples about the line, for which each of them counts
+ * once, or null where repeats scatter as much as the rest.
+ */
+export function bySample(x: number[], y: number[], line: CurveFit): { sum: number; dof: number; samples: number } | null {
+  const each = [...new Set(x)].map((v) => y.filter((_, i) => x[i] === v));
+  const dof = each.length - line.scale.length;
+  if (each.length === x.length || dof < 1 || !scatters(line, y)) return null;
+  const within = each.reduce((t, own) => t + own.reduce((u, v) => u + (v - own.reduce((a, b) => a + b, 0) / own.length) ** 2, 0), 0);
+  const sum = line.sum - within;
+  // one sample of many that was read twice changes little
+  if (Math.sqrt(sum / dof) < 1.2 * line.sd) return null;
+  return chance(line, { ...line, sum: within, dof: x.length - each.length }) < 0.05 ? { sum, dof, samples: each.length } : null;
+}
+
 /** Where a straight line meets the axis, if the points say that this isn't at zero: the range that holds it 95 times in 100. */
 export function offZero(line: CurveFit): [number, number] | null {
   const cut = line.scale[1] as Fitted | undefined;
@@ -365,6 +381,16 @@ function line(o: Asked, base: Answer): Answer | string {
   } else if (bent) {
     const falls = slope.value < 0;
     out.cautions.push(`The points bend away from a straight line, more than chance would explain (p = ${figure(bent.p, 2)}). ${falls ? (o.taken.light && o.what === "concentration" ? "Emission that falls as something is added is seldom straight. Try the fit for quenching." : "Fit only the straight part.") : o.taken.absorbance && bent.levels ? "High absorbances often come out too low, because of stray light. Leave out the strongest samples." : o.taken.light && bent.levels ? "In fluorescence, strong samples absorb much of the light before it reaches the middle of the cell. Keep the absorbance below 0.1 there. Otherwise fit only the straight part." : "Fit only the straight part."}`);
+  } else {
+    const own = bySample(x, y, f);
+    if (own) {
+      const all = Number(own.sum.toPrecision(6));
+      const apart = Number(Math.sqrt(all / own.dof).toPrecision(4));
+      const error = apart / p6(Math.sqrt(sxx));
+      const e = times({ ...slope, error }, 1 / SCALE[o.unit] / path);
+      out.steps.push(`With each sample counted once, the usual distance of the means from the line is (\u03a3md^{2}/(${own.samples} \u2212 ${own.samples - own.dof}))^{(1/2)} = (${figure(all, 6)} / ${own.dof})^{(1/2)} = ${figure(apart)}, where m is the number of readings of a sample. With that in place of s, the standard error of the slope is ${figure(apart)} / ${figure(p6(Math.sqrt(sxx)), 6)} = ${figure(error, 3)}.`);
+      out.cautions.push(`Repeated readings agree far better with one another than with the line. If each sample was made once and read several times, every \u00b1 here is too small. With each sample counted once, the ${beer ? `molar absorption coefficient is ${pm(e.value, e.error)} M^{\u22121} cm^{\u22121}` : `slope is ${pm(slope.value, error)}${unit && ` ${unit}`}`}.`);
+    }
   }
   strong(o, out);
   const off = slope.value > 0 && o.what === "concentration" && offZero(f);

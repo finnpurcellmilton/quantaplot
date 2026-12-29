@@ -61,7 +61,7 @@ What the page doubts now goes to Word with the number, in yellow, as "[Check: ..
 
 - **concentrations in mol dm⁻³, µmol/L, nmol/L, pM or 10⁻⁴ M.** These units weren't known, and the numbers were taken for mM. So an absorption coefficient was 1000 times too large with mol dm⁻³, 1000 times too small with µmol/L, and a million times with nmol/L.
 - **several kinds of samples plotted together,** which were averaged as repeats, several tables in different units, and amounts whose unit was changed after they had been typed. A file that was opened twice counted as a repeat without a word.
-- **calibration lines whose standards were read two or three times.** A third to a half of the straight ones were said to bend, with the advice to leave out the strongest samples.
+- **calibration lines whose standards were read two or three times.** A third to a half of the straight ones were said to bend, with the advice to leave out the strongest samples. And their ± was about half of what it should be, as each reading counted as a sample of its own, which is also how Excel and Origin count. Now the page says so, and gives the better one.
 - **normalised absorbances over a concentration.** They gave an absorption coefficient, which means nothing.
 - **quenching and rates where the page chose the form.** With few points it took one that was too complicated in up to 14% of plain series.
 

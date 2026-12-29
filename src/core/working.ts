@@ -687,8 +687,11 @@ const BROUWER = { ...CITE.brouwer, text: "Equation and reference values: Brouwer
 /** How a doubt looks beside a number that leaves the page. In Word it is yellow as well. */
 export const toCheck = (doubt: string) => `[Check: ${doubt}]`;
 
-/** What came out for a sample, as rows of a table: sample, quantity and value. */
-export const valueRows = (sample: string, { results }: Report): string[][] => results.map((v) => [sample, v.name, `${v.value}${v.note ? ` (${v.note})` : ""}`]);
+/** What came out for a sample, as rows of a table: sample, quantity and value, the same as the table of many samples lists. */
+export function valueRows(sample: string, { results, table }: Report): string[][] {
+  const all: Report["results"] = table ?? results;
+  return all.map((v) => [sample, v.name, `${v.value}${v.note ? ` (${v.note})` : ""}`]);
+}
 
 /** Plain text for a lab book, with superscripts as ^2 and subscripts run on. */
 export function plainReport(title: string, r: Report): string {

@@ -7,7 +7,7 @@ import type { Trace } from "../src/core/trace";
 import type { Spectrum } from "../src/core/types";
 import { HC_EV_NM } from "../src/core/units";
 import { readWork, writeWork } from "../src/core/work";
-import { percent, plainReport, yieldReport, type Cuvette, type Report, type YieldInput } from "../src/core/working";
+import { percent, plainReport, valueRows, yieldReport, type Cuvette, type Report, type YieldInput } from "../src/core/working";
 import { lostIn, STANDARDS } from "../src/core/yield";
 import { isYield, notSamples, tidy, yieldFrom, yieldInput, yieldOf, type YieldSettings } from "../src/core/yields";
 import { normal } from "../src/example";
@@ -347,7 +347,10 @@ describe("many samples against one reference", () => {
 
   test("a series of dilutions has no single absorbance, and its yield an error", () => {
     const list = [{ emission: 1, absorption: 2, typed: "" }, { emission: 3, absorption: 4, typed: "" }];
-    expect(table([get({ sample: list }) as Report])).toEqual([["Quantum yield (%)", expect.stringMatching(/^2\d\.\d \u00b1 \d+\.\d$/)]]);
+    const r = get({ sample: list }) as Report;
+    expect(table([r])).toEqual([["Quantum yield (%)", expect.stringMatching(/^2\d\.\d \u00b1 \d+\.\d$/)]]);
+    // a table of kept results has it with the figures of the sentence, where papers put brackets around them
+    expect(r.written.result).toContain(`quantum yield of (${valueRows("S1", r)[0][2].replace("%", "")})%, relative`);
     expect(notSamples({ ...chosen, sample: list })).toEqual([5, 3]);
   });
 

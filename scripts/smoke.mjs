@@ -2612,6 +2612,19 @@ async function diffraction() {
   await page.locator('#answer .fits [data-crystal="CdSe, wurtzite"]').check();
   await page.locator('#answer .fits [data-crystal="CdSe, zinc blende"]').check();
   await page.screenshot({ path: join(pictures, "crystals.png"), fullPage: true });
+  // the name of a crystal comes straight after its lines
+  const inks = async () => {
+    const drawn = await figure();
+    return ["CdSe, zinc blende", "CdSe, wurtzite"].map((name) => new RegExp(`stroke="(#[0-9a-f]{6})"[^>]*></path><text[^>]*>${name}<`).exec(drawn)?.[1]);
+  };
+  const inTwo = await inks();
+  await page.locator("#list li input[type=checkbox]").first().uncheck();
+  await settled();
+  const inOne = await inks();
+  const ofTraces = await page.locator('#list li input[type="color"]').evaluateAll((l) => l.map((e) => e.value));
+  check("a crystal has the colour of no pattern, and keeps it when one is hidden", new Set([...inTwo, ...ofTraces]).size === 4 && inOne.join() === inTwo.join(), `${inTwo} then ${inOne}, traces ${ofTraces}`);
+  await page.locator("#list li input[type=checkbox]").first().check();
+  await settled();
 
   await press(page)("Fit the pattern");
   await page.waitForSelector("#answer .results");

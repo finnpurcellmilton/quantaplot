@@ -2,7 +2,7 @@ import type { FigureLabel, Reference, Series } from "../core/figure";
 import { crystalReport, patternReport, sizeText, xrdPeakReport, assign, beneath, type Beneath, type Chosen, type SizeInput } from "../core/diffracted";
 import { planeText, type Crystal } from "../core/lattice";
 import { list } from "../core/labels";
-import { slot } from "../core/palette";
+import { DISTINCT } from "../core/palette";
 import { calculated, farthest, linesOf, radiationOf } from "../core/powder";
 import { fitPattern, type PatternFit, type PatternInput } from "../core/powderfit";
 import { elementsIn, madeOf, matches, type Match } from "../core/powdermatch";
@@ -67,8 +67,13 @@ export function diffractionTools(p: Parts): DiffractionTools {
   /** Those of several patterns, each once. */
   const together = (list: Trace[]): Crystal[] => [...new Set(list.flatMap(chosen))];
   const onFigure = () => patterns().filter((t) => t.visible);
-  /** A crystal has the same colour in every plot, and it isn't that of a pattern. */
-  const colorOf = (c: Crystal): string => slot(onFigure().length + [...new Set([...together(onFigure()), ...together(patterns())])].indexOf(c)).color;
+  /** A crystal has the same colour in every plot, and it isn't that of a pattern, also of one that isn't ticked. */
+  function colorOf(c: Crystal): string {
+    const used = new Set(patterns().map((t) => host.look(t).color));
+    const free = DISTINCT.filter((color) => !used.has(color));
+    const own = free.length ? free : DISTINCT;
+    return own[together(patterns()).indexOf(c) % own.length];
+  }
   const endOf = (t: Trace) => {
     const { x } = asAngles(t);
     return [x[0], x[x.length - 1]] as [number, number];

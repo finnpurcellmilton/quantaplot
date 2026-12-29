@@ -8,7 +8,7 @@ import { convertX, isInfrared, isPhoton } from "./units";
 import { sideOf } from "./owned";
 import { areaOf } from "./adsorbed";
 import { isWeight, meanOf, sizePeaks } from "./sizing";
-import { figure, mainFeature, peakRows } from "./working";
+import { figure, mainFeature, peakRows, type Row } from "./working";
 import { emitted } from "./yield";
 
 /* A series of spectra: one number from each, and what was changed from one to the next. */
@@ -45,6 +45,16 @@ const absorbed = (t: Trace): Trace => (t.kind === "transmittance" && !isInfrared
 /** The readings that numbers are taken from. */
 const readings = (t: Trace): Points => (isInfrared(t) ? treated(t, "absorbance", false) : toUnit(absorbed(t), axis(t)));
 
+/** The tops in a spectrum, which stay known as long as its readings do. To find them takes a while. */
+function topsIn(t: Trace): Row[] {
+  const last = known.get(t.y);
+  if (last?.kind === t.kind && last.xUnit === t.xUnit) return last.rows;
+  const rows = peakRows(absorbed(t), false).filter((r) => r.feature.type !== "shoulder");
+  known.set(t.y, { kind: t.kind, xUnit: t.xUnit, rows });
+  return rows;
+}
+const known = new WeakMap<Float64Array, Pick<Trace, "kind" | "xUnit"> & { rows: Row[] }>();
+
 /** Where the bands of a trace are, and the one that most people would want. Shoulders are left out. */
 function bandsOf(t: Trace, [lo, hi]: [number, number] = [-Infinity, Infinity]): { all: number[]; main: number | undefined } {
   const inside = (x: number) => x >= lo && x <= hi;
@@ -52,9 +62,8 @@ function bandsOf(t: Trace, [lo, hi]: [number, number] = [-Infinity, Infinity]): 
     const bands = findBands(t).filter((b) => inside(b.x) && !b.stray);
     return { all: bands.map((b) => b.x), main: bands.reduce<(typeof bands)[0] | undefined>((a, b) => (a && a.height >= b.height ? a : b), undefined)?.x };
   }
-  const s = absorbed(t);
-  const rows = peakRows(s, false).filter((r) => r.feature.type !== "shoulder" && inside(r.own.x));
-  return { all: rows.map((r) => r.own.x), main: mainFeature(s, rows)?.own.x };
+  const rows = topsIn(t).filter((r) => inside(r.own.x));
+  return { all: rows.map((r) => r.own.x), main: mainFeature(absorbed(t), rows)?.own.x };
 }
 
 function meanNear(p: Points, at: number, around: number): number {
@@ -142,6 +151,34 @@ export function whereTheyDiffer(list: Trace[]): number | undefined {
   }
   if (!best) return undefined;
   return Number(best.at.toFixed(list.every((t) => axis(t) === "nm") ? 0 : 1));
+}
+
+/** Bands below this share of the strongest don't count, because noise moves their tops. */
+const FAINT = 0.2;
+
+/** From where to where the band at this place moves through a set of spectra, if that is far enough to change what is read here by 5% or more. */
+export function wanders(list: Trace[], at: number): [number, number] | null {
+  const nearest = (rows: Row[]) => rows.reduce<Row | undefined>((a, b) => (a && Math.abs(a.own.x - at) <= Math.abs(b.own.x - at) ? a : b), undefined);
+  const all = list.flatMap((t) => {
+    const top = isPhoton(t.xUnit) && !isInfrared(t) ? nearest(topsIn(t)) : undefined;
+    return top ? [{ top, p: readings(t) }] : [];
+  });
+  const first = nearest(all.map((q) => q.top))?.own;
+  const wide = first?.fwhm ?? 40;
+  if (!first || Math.abs(first.x - at) > wide / 2) return null;
+  const away = (q: (typeof all)[0]) => Math.abs(q.top.own.x - first.x);
+  let [from, to] = [first.x, first.x];
+  // outwards in steps that are no wider than the band, so that it isn't taken for another one
+  const mine = [...all].sort((a, b) => away(a) - away(b)).flatMap(({ top: { own }, p }) => {
+    if (own.x < from - wide || own.x > to + wide) return [];
+    [from, to] = [Math.min(from, own.x), Math.max(to, own.x)];
+    return [{ x: own.x, top: meanNear(p, own.x, wide / 10), here: meanNear(p, at, wide / 10) }];
+  });
+  const least = FAINT * Math.max(...mine.map((q) => q.top));
+  const seen = mine.filter((q) => q.top > least);
+  const [places, shares] = [seen.map((q) => q.x), seen.map((q) => q.here / q.top)];
+  const ends: [number, number] = [Math.min(...places), Math.max(...places)];
+  return ends[1] - ends[0] > 5 && Math.min(...shares) < 0.95 * Math.max(...shares) ? ends : null;
 }
 
 /** What an axis or a report calls the number, and what kind of number it is. */

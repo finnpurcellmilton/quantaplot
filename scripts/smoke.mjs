@@ -1894,6 +1894,7 @@ async function series() {
   await page.selectOption('#measure select[aria-label="Unit"]', "\u03bcM");
   await boxes.nth(4).fill("");
   await page.locator("#writeup summary").first().click();
+  await settled();
   const leaves = "Dye 12 uM (0.603) was left out of the fit.";
   check("a standard without an amount is named in the working and in the text", (await page.locator("#answer").textContent()).includes(leaves) && (await page.locator("#writeup").innerText()).includes(leaves), await page.locator("#writeup").innerText());
   await page.locator("#writeup summary").first().click();
@@ -1911,8 +1912,8 @@ async function series() {
 
   // two kinds of samples at the same times, of which one fades ten times faster
   await page.click("#clear");
-  const fading = (name, k) => Object.fromEntries([0, 1, 2, 4, 8, 16].map((h) => [`${name} ${h} h`, nm.map((x) => (900 * Math.exp(-k * h) * bell(x, 520, 40) + 3).toFixed(3))]));
-  await give("fading.csv", csvOf({ "Wavelength (nm)": nm, ...fading("Bare", 0.5), ...fading("Coated", 0.05) }));
+  const fading = (name, k, wide = 40, moves = 0) => Object.fromEntries([0, 1, 2, 4, 8, 16].map((h) => [`${name} ${h} h`, nm.map((x) => (900 * Math.exp(-k * h) * bell(x, 520 - moves * h, wide) + 3).toFixed(3))]));
+  await give("fading.csv", csvOf({ "Wavelength (nm)": nm, ...fading("Bare", 0.5), ...fading("Coated", 0.05, 14, 1.2) }));
   await page.waitForFunction(() => held() === 12);
   for (const kind of await page.locator("#list li select").all()) await kind.selectOption("emission");
   if ((await page.locator('#tools button[aria-pressed="true"]').count()) === 0) await tool("Series");
@@ -1921,6 +1922,9 @@ async function series() {
   check("samples of different kinds aren't averaged or fitted together", (await told()).includes("samples of 2 kinds: \u201cBare\u201d and \u201cCoated\u201d") && (await points("#257de0")) === 6 && (await points("#f47230")) === 6 && !(await told()).includes("Rate constant"), await told());
   await which.selectOption("Bare");
   check("one kind can be chosen, and is fitted by itself", /Rate constant k 0\.5\d* /.test(await told()) && (await boxes.count()) === 6, await told());
+  check("a band that stays gets no remark", !(await told()).includes("The band moves"), await told());
+  await which.selectOption("Coated");
+  check("and one that moves away from the place gets one", /The band moves between 50\d and 520 nm in these spectra/.test(await told()), await told());
   await which.selectOption("all");
   check("or all of them, which the working says", (await told()).includes("samples of 2 kinds are taken as one series"), await told());
   await which.selectOption("");

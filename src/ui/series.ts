@@ -3,7 +3,7 @@ import { list as joined } from "../core/labels";
 import { DISTINCT } from "../core/palette";
 import { formulaText, typedFrom, understand, untyped } from "../core/owned";
 import { relate, repeats, sidesOf, type Answer, type Asked, type Relation } from "../core/relations";
-import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, inUnit, isMolar, leftOut, listIn, parse, readingsOf, sortsIn, stemOf, takeFrom, typedIn, UNITS, whereTheyDiffer, type Sort, type Take, type Taken, type Taking, type What } from "../core/series";
+import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, inUnit, isMolar, leftOut, listIn, parse, readingsOf, sortsIn, stemOf, takeFrom, typedIn, UNITS, wanders, whereTheyDiffer, type Sort, type Take, type Taken, type Taking, type What } from "../core/series";
 import { likeliest, sameIn, sharedPeaks, type SharedPeak } from "../core/runs";
 import type { Kind } from "../core/types";
 import { figure } from "../core/working";
@@ -292,6 +292,12 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     asked.amount = parse(asked.relation === "bind" ? s.partner : s.first);
     if (asked.relation === "own") asked.own = s.own;
     if (sort) asked.sample = sort;
+    // where one form turns into another, as an acid does, one place is right although the band seems to move
+    if (!points && taking.at !== undefined && taking.take === "at" && taking.second?.how !== "over" && !apart.length && what !== "ph" && asked.relation !== "bind") {
+      const { at } = taking;
+      const moves = once(`moves ${list.map((t) => t.id)} ${at}`, list.map((t) => t.y), () => wanders(list, at));
+      if (moves) doubts.push(`The band moves between ${moves.map((v) => v.toFixed(0)).join(" and ")} nm in these spectra, so what is read at ${figure(at)} nm changes with its place, and not only with its height. To follow the band, take \u201cThe highest value\u201d in a range around it. One place is right only where one substance turns into another and all spectra cross in the same point.`);
+    }
     return { list, points, taking, what, unit, given: own, rows, apart, sort, wrong, clash, asked };
   }
 

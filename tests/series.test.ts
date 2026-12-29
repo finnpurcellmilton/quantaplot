@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, leftOut, listIn, readingsOf, sortsIn, stemOf, takeFrom, typedIn, whereTheyDiffer, type Taken, type What } from "../src/core/series";
+import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, leftOut, listIn, readingsOf, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
 import { astray, bend, lineThrough, offZero, pm, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
@@ -361,6 +361,27 @@ describe("numbers from spectra", () => {
     expect(takeFrom(s, { take: "at", at: 900 })).toBeNaN();
     // light that came through is turned into absorbance
     expect(takeFrom(spectrum("T", "transmittance", () => 10), { take: "at", at: 500 })).toBeCloseTo(1, 12);
+  });
+
+  it("notices a band that moves away from the place where it is read", () => {
+    // a dye that fades over two hours while its band moves from 554 to 531 nm, or stays
+    const random = noise(11);
+    const fading = (nm: (i: number) => number, wide = 32, up = 0.002) => [0, 10, 20, 30, 45, 60, 90, 120].map((min, i) => {
+      const s = spectrum(`${min} min`, "absorption", (x) => 0.02 + Math.exp(-0.0185 * min) * gauss(x, nm(i), wide));
+      return { ...s, y: s.y.map((v) => v + up * random()) };
+    });
+    const moved = wanders(fading((i) => 554 - 3.3 * i), 554)!;
+    expect(moved.map(Math.round)[1]).toBe(554);
+    expect(moved[0]).toBeLessThan(542);
+    expect(wanders(fading(() => 554), 554)).toBeNull();
+    // on the side of a band, or where a small move hardly changes a broad one
+    expect(wanders(fading((i) => 554 - 3.3 * i), 565)).not.toBeNull();
+    expect(wanders(fading((i) => 554 - i, 120, 0), 554)).toBeNull();
+    // further than its own width, step by step
+    expect(wanders([0, 1, 2, 3, 4].map((i) => spectrum(`${i} min`, "absorption", (x) => gauss(x, 520 + 15 * i, 25))), 520)!.map(Math.round)).toEqual([520, 580]);
+    // the other band of these spectra is none of its business
+    expect(wanders(series, 520)).toBeNull();
+    expect(wanders(fading((i) => 554 - 3.3 * i), 700)).toBeNull();
   });
 
   it("says what was taken", () => {

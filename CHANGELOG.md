@@ -25,15 +25,16 @@ The whole program was reviewed with Claude, the AI that most of it was written w
 - **emission from a detector at its limit,** if a blank was subtracted or the spectrum was smoothed afterwards. The warning was missing, so a quantum yield could be too high or too low.
 - **radiative and non-radiative rates of a series of decays.** The quantum yield that was typed for one was used for all.
 - **emission corrected for the inner filter effect in a narrow cell.** The page didn't say which of the two widths to type, and with the wrong one the emission is up to 23% too high. It is the one along the beam.
-- **lists of peaks and their errors:** maxima of excitation–emission maps (most of those listed in a real scan were noise), the errors of g-factors (2 to 22 times too small), lists of infrared bands with 1653, 1684, 1700, 1717 or 1734 in them, which can be water vapour, lists of bands from smoothed spectra, where noise could pass for bands, and the ± of peaks in broad or smoothed bands, which was too small.
+- **lists of peaks and their errors:** maxima of excitation–emission maps (most of those listed in a real scan were noise, and the highest place could be one at the edge), the errors of g-factors (2 to 22 times too small), lists of infrared bands with 1653, 1684, 1700, 1717 or 1734 in them, which can be water vapour, lists of bands from smoothed spectra, where noise could pass for bands, and the ± of peaks in broad or smoothed bands, which was too small.
 
 **Corrected: the text for Word.** Look again at
 
 - **a text that was copied after the data had been prepared in another way.** Results that had been added kept their old numbers. In one example the text said 48% where the panel said 25%, which was right. Now the text follows the data. Sentences that you changed stay as you wrote them, with a yellow note if their data are different now.
 - **methods that name a blank, a detector curve, a baseline or another step.** If it couldn't be used, the text still said that it had been. A blank that doesn't fit also kept all other steps from being taken.
+- **methods for several samples that weren't all measured in the same way,** as where the dye has a band gap and the dots have onsets. They told only how the first one was measured.
 - **a text begun after "Remove all".** Sample, solvent and excitation of the last figure stayed in it.
 
-What the page doubts now goes to Word with the number, in yellow, as "[Check: ...]". Results that share a table come with the table. Curves over time or potential are no longer called spectra, and names such as [Ru(bpy)3]Cl2 no longer look like gaps to fill in.
+What the page doubts now goes to Word with the number, in yellow, as "[Check: ...]". An R² of 0.99999 is no longer rounded to 1. Results that share a table come with the table. Curves over time or potential are no longer called spectra, and names such as [Ru(bpy)3]Cl2 no longer look like gaps to fill in.
 
 **Corrected: tables and files.** Saved work keeps the readings as they were, so open these files again. Look again at what you made from
 
@@ -109,10 +110,12 @@ Dust in light scattering is noticed, with what it does to the size. Zeta potenti
 
 - **The legend** no longer cuts long names, runs off the figure beside a second axis, or loses the names from the 19th trace on.
 - **Naming a band on a figure with two vertical axes** no longer stops the page for a minute.
+- **Figures in saved work can look a little different.** The legend takes less room, so an axis may end lower, and long numbers share one power of ten in the title.
+- **On a phone,** an example opens with its figure in view, and long names no longer cut the numbers beside them (0.499 could be read as 0.49).
 - **Each tab keeps its own scaling.** A baseline that was subtracted from infrared spectra was also subtracted from diffraction patterns.
 - **A saved style** goes by the names of the samples. It could give them each other's colours.
 - **A blank in another unit** is converted. One in AU was subtracted from a run in mAU as it stood. A trace that you set to "Transmittance" after its blank is now divided by the blank, which was subtracted before. Repeats in tables with two rows at the same time are averaged with their own rows.
-- **Undo takes back the last thing you did,** and typing is a step of its own. A trace that becomes another kind stays in every panel.
+- **Undo takes back the last thing you did,** and typing is a step of its own. With the keyboard, you keep your place. A trace that becomes another kind stays in every panel.
 - **Damaged work still opens,** as far as it is whole.
 - **A mistake in the program no longer goes unnoticed.** The page says so, goes on, and offers to save your work.
 - **Molar masses with isotopes,** such as `^{13}CO2`, were those without the label.

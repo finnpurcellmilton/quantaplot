@@ -64,7 +64,7 @@ export function weightTool(p: Parts): WeightTool {
     if (!curves().length) return;
     set.on = true;
     const t = current();
-    const molar = el("input", { type: "text", value: set.molar, autocomplete: "off", spellcheck: false, placeholder: "146.1, or CaC2O4\u00b7H2O" });
+    const molar = el("input", { type: "text", value: set.molar, autocomplete: "off", spellcheck: false, placeholder: "such as CaC2O4\u00b7H2O" });
     molar.setAttribute("aria-label", "Molar mass of the compound in grams per mole, or its formula");
     molar.id = "molar";
     molar.oninput = () => {

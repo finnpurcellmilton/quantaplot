@@ -1,6 +1,7 @@
 import { ReadError, tidy, type Spectrum } from "../core/types";
 import { baseName, spectrumOf } from "./columns";
 import { electrodePairs } from "./electrode";
+import { missing } from "./trouble";
 
 /*
  * Measurement files of LabVIEW (.lvm): a header with a word and its values on each line, and under it a table for each
@@ -15,6 +16,8 @@ const UNITS: Record<string, string> = { volts: "V", volt: "V", amps: "A", amp: "
 interface Part {
   titles: string[];
   rows: number[][];
+  /** What it says is missing. */
+  short: string[];
 }
 
 export function readLvm(text: string, source: string): Spectrum[] {
@@ -57,7 +60,7 @@ export function readLvm(text: string, source: string): Spectrum[] {
     }
     const along = head.get("X_Dimension");
     const titled = own.flatMap((c) => [/^time$/i.test(along?.[c] || "Time") ? "Time (s)" : along![c], named(names[c], head.get("Y_Unit_Label")?.[c])]);
-    parts.push({ titles: titled, rows });
+    parts.push({ titles: titled, rows, short: missing(Math.max(0, ...own.map((c) => number(head.get("Samples")?.[c]) || 0)), rows.length) });
     head = new Map();
   }
   const all = joined(parts.filter((p) => p.rows.length > 1));
@@ -66,7 +69,7 @@ export function readLvm(text: string, source: string): Spectrum[] {
   return all.flatMap((p, i) => signalsOf(p, all.length > 1 ? `${base} ${i + 1}` : base, source));
 }
 
-function signalsOf({ titles, rows }: Part, base: string, source: string): Spectrum[] {
+function signalsOf({ titles, rows, short }: Part, base: string, source: string): Spectrum[] {
   const column = titles.map((_, c) => rows.map((r) => r[c]));
   const some = titles.flatMap((_, c) => (c % 2 === 1 && column[c].some(Number.isFinite) ? [c] : []));
   // where all share their time, a voltage and a current belong together
@@ -76,8 +79,11 @@ function signalsOf({ titles, rows }: Part, base: string, source: string): Spectr
   const list: { x: number; y: number; rate?: number }[] = pairs ?? some.map((c) => ({ x: c - 1, y: c }));
   return list.map(({ x, y, rate }): Spectrum => {
     const name = list.length > 1 ? `${base} (${titles[y].replace(/ \([^()]*\)$/, "")})` : base;
-    if (x % 2 === 1) return spectrumOf({ rate, x: column[x], y: column[y], xHead: titles[x], yHead: titles[y], xTitle: titles[x], yTitle: titles[y], name, source });
-    return { ...tidy(column[x], column[y]), name, source, kind: "other", xUnit: "other", yUnit: "", xTitle: titles[x], yTitle: titles[y], warnings: [] };
+    if (x % 2 === 1) {
+      const s = spectrumOf({ rate, x: column[x], y: column[y], xHead: titles[x], yHead: titles[y], xTitle: titles[x], yTitle: titles[y], name, source });
+      return { ...s, warnings: [...s.warnings, ...short] };
+    }
+    return { ...tidy(column[x], column[y]), name, source, kind: "other", xUnit: "other", yUnit: "", xTitle: titles[x], yTitle: titles[y], warnings: short };
   });
 }
 
@@ -92,8 +98,10 @@ function joined(parts: Part[]): Part[] {
   for (const p of parts) {
     const last = out[out.length - 1];
     const goesOn = last && last.titles.join("\t") === p.titles.join("\t") && p.rows[0][0] > last.rows[last.rows.length - 1][0];
-    if (goesOn) last.rows.push(...p.rows);
-    else out.push({ titles: p.titles, rows: [...p.rows] });
+    if (goesOn) {
+      last.rows.push(...p.rows);
+      last.short = p.short;
+    } else out.push({ ...p, rows: [...p.rows] });
   }
   return out;
 }

@@ -7,6 +7,7 @@ import { numberFrom, surelyIn, type Mark } from "./numbers";
 import { distinct, isQuantity, type OfferSet } from "./sets";
 import { cellsOf } from "./sizer";
 import type { Grid } from "./table";
+import { missing } from "./trouble";
 
 /*
  * Gas adsorption: files of Micromeritics (.smp) and Quantachrome (.qps), reports and tables of both and of BELSORP, 3P and Anton
@@ -649,7 +650,8 @@ export function readQps(b: Uint8Array, source: string): Spectrum[] {
   const mass = num(admin, "sampleWeight");
   const whole = !(mass > 0);
   const readings: Reading[] = [];
-  const count = Math.min(5000, num(data, "NPoints") || 0);
+  const points = num(data, "NPoints") || 0;
+  const count = Math.min(5000, points);
   for (let i = 0; i < count; i++) {
     const at = (c: number) => num(data, `Pt#${c}#${String(i).padStart(3, "0")}`);
     const flag = word(data, `PtFlg${String(i).padStart(3, "0")}`);
@@ -666,5 +668,5 @@ export function readQps(b: Uint8Array, source: string): Spectrum[] {
   const model = word(admin, "instrumentType").replace(/\s*(S\/?N|serial|station)\b.*$/i, "").replace(/[\u2122\u00ae]/g, "").trim();
   const one = isotherm({ name: name || baseName(source), detail: "", gas, whole, recorded: { instrument: `Quantachrome ${model || "[model]"}` }, readings: readings.some((r) => r.down) ? readings : readings.map(({ down: _, ...r }) => r) }, source);
   if (!one) throw new ReadError("The isotherm in this file has too few readings to plot.");
-  return [one];
+  return [{ ...one, warnings: [...one.warnings, ...missing(points, readings.length)] }];
 }

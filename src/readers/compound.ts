@@ -46,7 +46,12 @@ export function openCompound(b: Uint8Array): Map<string, () => Uint8Array> {
     sectors.forEach((s, i) => i * unit < out.length && out.set(from(s).subarray(0, out.length - i * unit), i * unit));
     return out;
   };
-  const read = (first: number, length: number) => gather(chain(first, next, sectors), size, (s) => b.subarray(start(s), start(s) + size), length);
+  const read = (first: number, length: number) => {
+    const used = chain(first, next, sectors);
+    // a copy that broke off has lost sectors, or the table that says which come next
+    if (used.some((s, i) => start(s) >= b.length && i * size < length) || (length < Infinity && used.length * size < length)) throw new ReadError("This file ends too early, so its copy may have broken off.");
+    return gather(used, size, (s) => b.subarray(start(s), start(s) + size), length);
+  };
 
   const directory = read(u32(48), Infinity);
   const d = new DataView(directory.buffer);

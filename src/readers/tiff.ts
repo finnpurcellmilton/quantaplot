@@ -118,6 +118,8 @@ export async function samplesOf(b: Uint8Array, page: Page, little: boolean): Pro
     const [column, row] = [i % across, Math.floor(i / across)];
     const rows = tiled ? th : Math.min(th, height - row * th);
     const packed = b.subarray(starts[k], starts[k] + (lengths[k] ?? (packing === 1 ? rowBytes * rows : b.length)));
+    // a copy that broke off has nothing for its last rows, which must not become black
+    if (starts[k] + (packing === 1 ? rowBytes * (rows - 1) : (lengths[k] ?? 0)) > b.length) throw damaged();
     let raw: Uint8Array;
     // changed in place below, so the bytes of the file itself are left alone
     if (packing === 1) raw = padded(packed, rowBytes * rows);

@@ -11,7 +11,10 @@ import { parseMolecule, toStructure } from "../src/readers/molecule";
 import { plainText, readOrigin } from "../src/readers/origin";
 import { unpackFpc, unpackLz4, unpackRuns } from "../src/readers/packing";
 import type { Collection } from "../src/readers/sets";
+import { engine } from "./engine";
 import { cdx, compound, join, opj, opju, packFpc, runs, xls, xlsx, zipped, type Cell, type Graph, type Sheet } from "./make";
+import { mrc, serSpectra, tiff } from "./make-micrographs";
+import { C1S, phi, scienta, specs, WIDE } from "./make-photo";
 
 const wave = Array.from({ length: 41 }, (_, i) => 400 + 5 * i);
 const band = (at: number, width = 30, high = 1) => wave.map((x) => high * Math.exp(-(((x - at) / width) ** 2)));
@@ -265,6 +268,60 @@ describe("text of which a copy broke off", () => {
     expect(await leavesOf(gap, "a.csv")).toBeNull();
     const { left, curves } = await read(words);
     expect([left, curves[0].x.length, curves[0].xUnit]).toEqual([[], n, "nm"]);
+  });
+});
+
+describe("files that say how much they hold", () => {
+  const open = async (b: Uint8Array | string, name: string) => openFile(typeof b === "string" ? enc(b) : b, name, async () => engine());
+  const said = async (b: Uint8Array | string, name: string) => traces(await open(b, name)).flatMap((t) => t.warnings);
+  const short = (all: number, there: number, what = "readings") => `The file says that it has ${all} ${what}, and only ${there} could be read. It may have been cut off.`;
+  /** The text without its last lines. */
+  const without = (text: string, n: number) => `${text.trimEnd().split("\r\n").slice(0, -n || undefined).join("\r\n")}\r\n`;
+
+  it("tell when readings are missing", async () => {
+    const all = C1S.x.length;
+    const table = scienta([C1S]);
+    expect([await said(without(table, 0), "a.txt"), await said(without(table, 20), "a.txt")]).toEqual([[], [short(all, all - 20)]]);
+
+    const scans = specs([C1S], { scans: 3 }).replace(/# Number of Scans:.*/, `$&\r\n# Values/Curve:       ${all}`);
+    const mean = (n: number) => `The file keeps ${n} scans apart. This is their mean.`;
+    expect(await said(without(scans, 0), "a.xy")).toEqual([mean(3)]);
+    expect(await said(without(scans, 20), "a.xy")).toEqual([mean(2), `One scan has ${all - 20} readings and the others ${all}, so it was left out of the mean.`, short(all, all - 20)]);
+
+    const signal = ["LabVIEW Measurement", "Separator\tTab", "***End_of_Header***", "", "Channels\t1", "Samples\t30", "X0\t0", "Delta_X\t0.5", "***End_of_Header***", "X_Value\tLevel\tComment", ...wave.slice(0, 30).map((v) => `\t${v}`)].join("\r\n");
+    expect([await said(without(signal, 0), "a.lvm"), await said(without(signal, 9), "a.lvm")]).toEqual([[], [short(30, 21)]]);
+
+    // two lines of titles, and a tab before every reading
+    const curve = ["EXPLAIN", "TAG\tCORPOT", "TITLE\tLABEL\tMade up\tTest", "OCVCURVE\tTABLE\t41", "\tPt\tT\tVf\tVm\tAch", "\t#\ts\tV vs. Ref.\tV\tV", ...wave.map((_, i) => `\t${i}\t${i / 2}\t${(0.1 + i / 1000).toFixed(4)}\t0\t0`)].join("\r\n");
+    expect([await said(without(curve, 0), "a.dta"), await said(without(curve, 11), "a.dta")]).toEqual([[], [short(41, 30)]]);
+
+    const many = serSpectra(Array.from({ length: 8 }, () => [1, 2, 3]), 10);
+    const [sum] = traces(await open(many.subarray(0, many.length - 12), "a.ser"));
+    expect([sum.name, [...sum.y], sum.warnings]).toEqual(["a, sum of 5", [5, 10, 15], [short(8, 5, "spectra")]]);
+  });
+
+  it("aren't filled up where their end is lost", async () => {
+    const old = xls([["nm", "A"], ...wave.map((x, i): Cell[] => [x, i])]);
+    expect(traces(await open(old, "a.xls"))[0].x.length).toBe(41);
+    await expect(open(old.subarray(0, 0.7 * old.length), "a.xls")).rejects.toThrow(/ends too early.*Look for another copy/);
+    // the third part of the sheet lies beyond the end of the file
+    const lost = old.slice();
+    lost[512 + 4 * 2] = 200;
+    await expect(open(lost, "a.xls")).rejects.toThrow(/ends too early.*Look for another copy/);
+    const picture = tiff(64, 64, Array.from({ length: 64 * 64 }, (_, i) => 1 + (i % 200)));
+    expect("pictures" in (await open(picture, "a.tif"))).toBe(true);
+    await expect(open(picture.subarray(0, 0.7 * picture.length), "a.tif")).rejects.toThrow(/cut short or damaged.*Look for another copy/);
+  });
+
+  it("say so where zeros stand in place of their end", async () => {
+    const whole = phi([WIDE]);
+    expect("left" in (await open(whole, "a.spe"))).toBe(false);
+    const zeros = whole.slice().fill(0, whole.length - 3000);
+    const o = await open(zeros, "a.spe");
+    expect("left" in o && o.left).toEqual([expect.stringMatching(/^a\.spe: The last \d+ % of this file are zeros\. .* Look for another copy/)]);
+    const picture = mrc(64, 64, Array.from({ length: 64 * 64 }, (_, i) => 1 + (i % 200)), 0.5);
+    const p = await open(picture.slice().fill(0, picture.length - 2500), "a.mrc");
+    expect("pictures" in p && p.pictures[0].warnings).toEqual([expect.stringMatching(/^The last \d+ % of this file are zeros/)]);
   });
 });
 

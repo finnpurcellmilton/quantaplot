@@ -8,6 +8,7 @@ import { electrodePairs, mended } from "./electrode";
 import { checkG } from "./jasco";
 import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, unsureNote, type Hole, type Mark, type Unsure } from "./numbers";
+import { missing } from "./trouble";
 
 /** UTF-16 without a mark at its beginning: every second byte of plain letters and digits is zero. */
 function wide(b: Uint8Array): "utf-16le" | "utf-16be" | null {
@@ -661,7 +662,9 @@ function readEmsa(lines: string[], source: string): Spectrum[] {
   if (start < 0 || y.length < 2 || !x.every(Number.isFinite)) throw new ReadError("This EMSA file holds no data.");
   const loss = /^(ELS|EEL)/i.test(head.get("SIGNALTYPE") ?? "");
   const per = /^kev$/i.test(head.get("XUNITS") ?? "") ? 1 : 1000;
-  const common = { name: head.get("TITLE") || baseName(source), source, yUnit: "counts", warnings: [] };
+  // some programs count both numbers of a pair
+  const said = Number(head.get("NPOINTS"));
+  const common = { name: head.get("TITLE") || baseName(source), source, yUnit: "counts", warnings: said === numbers.length ? [] : missing(said, y.length) };
   if (loss) return [{ ...tidy(x.map((v) => (v * 1000) / per), y), ...common, kind: "other", xUnit: "other", xTitle: "Energy loss (eV)", yTitle: "Counts" }];
   const volts = Number(head.get("BEAMKV"));
   return [{ ...tidy(x.map((v) => v / per), y), ...common, kind: "edx", xUnit: "keV", ...(volts > 0 && { recorded: { voltage: `${volts} kV` } }) }];

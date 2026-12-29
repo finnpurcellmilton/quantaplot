@@ -200,6 +200,8 @@ describe("other files from microscopes", () => {
     expect([...y.y]).toEqual([5, 6, 7, 8, 9]);
     const xy = await read(`${head}#XUNITS      : keV\r\n#DATATYPE    : XY\r\n#SPECTRUM    : data\r\n0.5, 3\r\n0.6, 4\r\n#ENDOFDATA   :\r\n`);
     expect([[...xy.x], [...xy.y]]).toEqual([[0.5, 0.6], [3, 4]]);
+    const said = async (n: number) => (await read(`${head}#NPOINTS     : ${n}.\r\n#XUNITS      : keV\r\n#DATATYPE    : XY\r\n#SPECTRUM    : data\r\n0.5, 3\r\n0.6, 4\r\n0.7, 5\r\n`)).warnings;
+    expect([await said(3), await said(6), await said(9)]).toEqual([[], [], ["The file says that it has 9 readings, and only 3 could be read. It may have been cut off."]]);
   });
 
   it("knows the text that TIA exports from an X-ray spectrum", async () => {

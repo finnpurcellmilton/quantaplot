@@ -3,6 +3,7 @@ import type { Photo } from "../core/photo";
 import { ReadError, type Recorded, type Spectrum } from "../core/types";
 import { baseName } from "./columns";
 import type { Collection, Offer } from "./sets";
+import { missing } from "./trouble";
 
 /*
  * Files of photoelectron spectrometers. VAMAS is the format that all of them can write (W. A. Dench et al., Surf. Interface
@@ -404,10 +405,13 @@ export function readSpecs(text: string, source: string): Found {
       const key = `${count}|${cycle}|${labels.join()}`;
       const before = all.get(key);
       const values = rows.map((r) => r[y]);
+      const short = missing(Number(setting("Values/Curve")), values.length);
       if (before && before.y.length === values.length) {
         before.y = Float64Array.from(before.y, (v, i) => (v * before.scans + values[i]) / (before.scans + 1));
         before.scans++;
-      } else if (!before) {
+      } else if (before) {
+        before.warnings = [...(before.warnings ?? []), `One scan has ${values.length} readings and the others ${before.y.length}, so it was left out of the mean.`, ...short];
+      } else {
         const kinetic = /kinetic/i.test(setting("Energy Axis") ?? "") || /yes/i.test(setting("Kinetic Energy Axis") ?? "") || (setting("Binding Energy") === undefined && !/binding/i.test(setting("Energy Axis") ?? ""));
         const dwell = above(Number(setting("Dwell Time")));
         const perScan = above(Number(setting("Number of Scans"))) ?? 1;
@@ -427,6 +431,7 @@ export function readSpecs(text: string, source: string): Found {
           mono: /mono/i.test(lamp),
           recorded: { instrument: ["SPECS", said(setting("Analyzer"))].filter(Boolean).join(" ") },
           scans: 1,
+          warnings: short,
         });
       }
     }
@@ -454,7 +459,7 @@ export function readSpecs(text: string, source: string): Found {
   for (const [k, r] of all) r.at = cycles.get(k.split("|")[0])!.size > 1 ? `cycle ${Number(r.at) + 1}` : undefined;
   for (const r of list) {
     if (r.scans < 2) continue;
-    r.warnings = [`The file keeps ${r.scans} scans apart. This is their mean.`];
+    r.warnings = [`The file keeps ${r.scans} scans apart. This is their mean.`, ...(r.warnings ?? [])];
     if (r.time) r.time *= r.scans;
     r.recorded = { ...r.recorded, scans: r.scans };
   }
@@ -493,6 +498,7 @@ export function readScienta(text: string, source: string): Found {
       photon: above(Number(info.get("excitation energy"))),
       pass: above(Number(info.get("pass energy"))),
       recorded: { instrument: model ? `Scienta ${model}` : "Scienta [model]", ...(scans && { scans }) },
+      warnings: missing(Number(info.get("dimension 1 size")), rows.length),
     });
   }
   return offered(list, source);

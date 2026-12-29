@@ -46,6 +46,26 @@ export function refusal(e: unknown, name: string, text?: string, lost?: string):
 /** What to say where a file knows how many readings it has, and fewer are there. */
 export const missing = (said: number | undefined, got: number, what = "readings"): string[] => (said && said > got + 1 ? [`The file says that it has ${said} ${what}, and only ${got} could be read. It may have been cut off.`] : []);
 
+/** Gamry says for some tables of its files how many lines they have. */
+export function shortTables(b: Uint8Array): string[] {
+  const lines = letters(b).split(/\r\n|\n|\r/);
+  if (!/^EXPLAIN\s*$/.test(lines[0])) return [];
+  return lines.flatMap((l, i) => {
+    const said = /^\w+\tTABLE\t(\d+)\s*$/.exec(l)?.[1];
+    // two lines of titles come first, and every reading begins with a tab
+    const end = said ? lines.findIndex((q, k) => k > i + 2 && !q.startsWith("\t")) : 0;
+    return said ? missing(Number(said), (end < 0 ? lines.length : end) - i - 3) : [];
+  });
+}
+
+/** What to say of a file that isn't text and ends in many zeros. No whole file that was looked at does (over 1100, from all kinds of instruments). */
+export function emptyEnd(b: Uint8Array): string | undefined {
+  let n = 0;
+  while (n < b.length && b[b.length - 1 - n] === 0) n++;
+  if (n < 2048 || n < 0.05 * b.length) return undefined;
+  return `The last ${Math.round((100 * n) / b.length)} % of this file are zeros. That happens when copying or syncing breaks off, and then the readings at its end are lost, or stand here as zeros. ${COPY}`;
+}
+
 /** Is this text throughout? The zeros that a broken copy leaves in it don't count. */
 function isPlain(b: Uint8Array): boolean {
   let foreign = 0;

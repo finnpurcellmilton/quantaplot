@@ -7,7 +7,7 @@ import { hasRuns, readRuns } from "./chromatography";
 import type { Collection } from "./sets";
 import { readDts } from "./sizer";
 import { isThermalFile, readThermal } from "./thermal";
-import { missing } from "./trouble";
+import { missing, shortTables } from "./trouble";
 
 /* The parts of OpenReadout's JSON that are used here. */
 interface Axis {
@@ -165,7 +165,10 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
       const n = run?.sample_count ?? info.spectra?.[0]?.scan_count ?? 0;
       return await readRuns(file, info, source, info.format.id === "chemstation" ? doubtsOfTimes(bytes, n, step * (/^s/i.test(per) ? 1e3 : 6e4)) : []);
     }
-    if (isPotentiostat(info)) return await readPotentiostat(file, info, source, recorded(info));
+    if (isPotentiostat(info)) {
+      const all = await readPotentiostat(file, info, source, recorded(info));
+      return all.map((s, i) => (i === all.length - 1 ? { ...s, warnings: [...s.warnings, ...shortTables(bytes)] } : s));
+    }
     if (info.format.id === "malvern-zetasizer-dts") return await readDts(bytes, file, info, source);
     if (isThermalFile(info)) return await readThermal(file, info, source, bytes);
     const base = source.replace(/\.[^.]+$/, "");

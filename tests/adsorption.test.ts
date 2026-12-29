@@ -465,6 +465,8 @@ describe("binary files", () => {
     const [whole] = readQps(qps({ adminData: { ...admin, sampleWeight: 0 }, "material.Adsorbate": { name: "Nitrogen" }, Data: data }), "d.qps");
     expect(whole).toMatchObject({ yUnit: "cm3" });
     expect(whole.warnings[0]).toMatch(/doesn\u2019t say how much sample/);
+    const [less] = readQps(qps({ adminData: admin, "material.Adsorbate": { name: "Nitrogen" }, Data: { ...data, NPoints: 20 } }), "d.qps");
+    expect([t.warnings, less.warnings]).toEqual([[], [`The file says that it has 20 readings, and only ${both.length} could be read. It may have been cut off.`]]);
     expect(() => readQps(qps({ adminData: admin }), "d.qps")).toThrow(/holds no isotherm/);
   });
 });

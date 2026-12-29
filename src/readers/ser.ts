@@ -2,6 +2,7 @@ import { compact, toNm, type Micrograph } from "../core/micrograph";
 import { ReadError, type Spectrum } from "../core/types";
 import type { Collection, Offer } from "./sets";
 import { shotFromTia } from "./tiff";
+import { missing } from "./trouble";
 
 /*
  * .ser files from FEI's TIA (ES Vision): pictures from a camera or a scan, and EDX spectra. Layout as described by
@@ -74,9 +75,9 @@ export function readSer(b: Uint8Array, source: string): { picture: Micrograph } 
     if (starts.length > 1) {
       // one of many places holds few counts; together they show what is there
       const sum = (): Spectrum => {
-        const all = starts.map((p) => spectrum(p, `${name}, sum of ${starts.length}`));
+        const all = starts.map((p) => spectrum(p, name));
         const same = all.filter((s) => s.y.length === all[0].y.length);
-        return { ...all[0], y: all[0].y.map((_, i) => same.reduce((n, s) => n + s.y[i], 0)) };
+        return { ...all[0], name: `${name}, sum of ${same.length}`, y: all[0].y.map((_, i) => same.reduce((n, s) => n + s.y[i], 0)), warnings: missing(there, starts.length, "spectra") };
       };
       offers.unshift({ first: true, name: "All added up", detail: `${starts.length} spectra`, points: offers[0].points, read: sum });
     }

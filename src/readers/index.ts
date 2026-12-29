@@ -37,7 +37,7 @@ import { isJcampNmr, readJcampNmr } from "./jcampnmr";
 import { isJeol, isNmrPart, isTopspinText, nmrFolders, readFolders, readJeol, readTopspinText, type Loose } from "./nmr";
 import { bySize, pairsIn, plainPairs } from "./shimadzu";
 import { isTiff, readSidecar, readTiff } from "./tiff";
-import { mendText, refusal } from "./trouble";
+import { emptyEnd, mendText, refusal } from "./trouble";
 import { readOldWorkbook } from "./xls";
 import { readWorkbook } from "./xlsx";
 import { isZip, openZip } from "./zip";
@@ -61,10 +61,11 @@ const FEW = 8;
 export async function openFile(bytes: Uint8Array, name: string, engine?: () => Promise<Engine>): Promise<Opened> {
   if (bytes.length === 0) throw new ReadError("This file is empty.");
   if (bytes.length > 64 && bytes.every((b) => b === 0)) throw new ReadError("This file holds nothing but zeros, so its readings are gone. That happens when copying or syncing breaks off. Look for another copy, or for an older version of it in your cloud storage.");
-  const { bytes: whole, lost, torn } = mendText(bytes);
+  const { bytes: whole, lost = emptyEnd(bytes), torn } = mendText(bytes);
   try {
     const o = await readAny(whole, name, engine);
     if ("traces" in o ? !o.traces.length : "collection" in o && !o.collection.sets.some((s) => s.offers.length)) throw new ReadError(("left" in o && o.left?.[0]) || "No curve was found in this file. It may have broken off early, or hold only the settings of a measurement.");
+    if ("pictures" in o && lost) return { pictures: o.pictures.map((p) => ({ ...p, warnings: [...p.warnings, lost] })) };
     if (!("traces" in o) && !("collection" in o)) return o;
     // some readers know themselves how many readings there should be
     const told = lost || ("traces" in o && o.traces.some((t) => t.warnings.some((w) => /cut off|too early/.test(w))));

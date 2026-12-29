@@ -14,7 +14,7 @@ Measure one sample as usual. Then let Quantaplot do the same with all the others
 4. **Look at the ones with a remark.** Click a name to see that sample on the figure, with its working.
 5. **Take the table with you.** Copy it into Excel or Word, save it as CSV, draw a bar chart of a column, or have it described in the methods text.
 
-You can add more measurements to the same table, such as a peak and then a band gap. It is saved with your work, and every step can be undone. The other panels of a figure have tables of their own.
+You can add more measurements to the same table, such as a peak and then a band gap. It is saved with your work, and every step can be undone. The other panels of a figure have tables of their own. If **+ Add a panel** gives these traces a panel, the table goes along with them.
 
 **For one sample alone.** Click its name and change what you like, such as the range of a fit. You can then use this for that sample only, for the whole table, or as more columns. The table and the methods text say which samples have settings of their own.
 

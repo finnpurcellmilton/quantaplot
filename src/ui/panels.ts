@@ -205,6 +205,17 @@ const FRESH = () => {
   return { measure: measure.swap(s.measure), micrographs: micrographs.swap(s.micrographs) };
 };
 
+/** What was set and typed in the tools about traces of this group, in the panel where that was done: one with a table of them, or else one that shows them in another tab. */
+function toolsAbout(group: string): object {
+  const mine = now.traces.filter((t) => groupOf(t) === group);
+  const kinds = new Set<string>(mine.map((t) => t.kind));
+  const all = each(() => {
+    const tools = measure.along(kinds);
+    return { tools, weight: 2 * tools.many.length + Number(mine.some((t) => t.visible)) };
+  });
+  return all.reduce((a, b) => (b.weight > a.weight ? b : a)).tools;
+}
+
 /**
  * A new panel starts with a kind of traces that no other panel shows, with the next micrograph, or with nothing ticked.
  * `fill` puts something of one kind into it instead, such as a plot about a micrograph.
@@ -217,6 +228,7 @@ export function addPanel(fill?: () => void, kind = IMAGE): void {
   const picture = unseen && (now.group === IMAGE || !other) ? unseen : undefined;
   const fresh = picture ? undefined : other;
   const next = fill ? kind : picture ? IMAGE : fresh ? groupOf(fresh) : now.group;
+  const tools = fresh && toolsAbout(next);
   if (!several()) {
     now.panels = [{ wide: false, state: null }];
     now.active = 0;
@@ -232,6 +244,7 @@ export function addPanel(fill?: () => void, kind = IMAGE): void {
   [now.normalise, now.normaliseChosen] = ["none", false];
   setGroup(next);
   now.parked = {};
+  if (tools) measure.load(tools);
   chooseScale();
   if (picture) micrographs.showing(picture.id);
   fill?.();

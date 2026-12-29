@@ -1634,6 +1634,26 @@ async function panels() {
   await page.waitForFunction(() => held() === 1);
   const left = await inEach();
   check("and shows what is left of a file that was read another way", left === "odd; odd", left);
+
+  // what was typed about the decays goes with them when they get a panel
+  await page.click("#clear");
+  const t = Array.from({ length: 120 }, (_, i) => i);
+  const wave = Array.from({ length: 81 }, (_, i) => 400 + 5 * i);
+  const file = (name, columns) => ({ name, mimeType: "", buffer: csvOf(columns) });
+  await page.setInputFiles("#file", [file("dots.csv", { "Wavelength (nm)": wave, Absorbance: wave.map((v) => bell(v, 520, 30)) }), ...[20, 30].map((tau) => file(`decay ${tau}.csv`, { "Time (ns)": t, Counts: t.map((v) => Math.round(9000 * Math.exp(-v / tau))) }))]);
+  await page.waitForFunction(() => held() === 3);
+  await page.click('#tabs button:text-is("Decays")');
+  await press(page)("Lifetime");
+  await page.locator('[aria-label^="Quantum yield in percent"]').fill("62");
+  await page.keyboard.press("Tab");
+  await page.click("#to-many");
+  await page.waitForSelector(".many-table");
+  await page.click('#tabs button:text-is("Spectra")');
+  await page.click("#add-panel");
+  await settled();
+  const table = await page.locator(".many-table").count();
+  await press(page)("Lifetime");
+  check("what was typed about traces goes with them into a panel of their own", table === 1 && (await page.locator('[aria-label^="Quantum yield in percent"]').inputValue()) === "62", `${table} tables`);
   await page.close();
 }
 

@@ -932,6 +932,10 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     chosen: () => powder.chosen(),
     chooseCrystals: (names: string[]) => powder.choose(names),
     moved,
+    /** The settings of all tools, for another panel that takes over traces of these kinds. Of the tables it gets those that are about them. */
+    along(kinds: Set<string>): { many: unknown[] } {
+      return { ...structuredClone(save(false)), tool: null, many: (many?.save() ?? []).filter((k) => kinds.has(k.kind)) } as { many: unknown[] };
+    },
     save,
     load,
     swap,

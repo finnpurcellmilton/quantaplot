@@ -1,5 +1,6 @@
 import { MDEG_PER_DELTA_A } from "../readers/jasco";
 import { noise } from "./fit";
+import { withError } from "./lifetime";
 import { toUnit, usable, valueAt, type Points } from "./process";
 import { CITE } from "./sources";
 import type { Spectrum } from "./types";
@@ -34,8 +35,25 @@ export interface GSpectrum extends Points {
   /** Readings left out because of low absorbance and of high detector voltage. */
   weak: number;
   dark: number;
-  /** Point-to-point scatter of the CD, in mdeg. */
+  /** Scatter of single readings of the CD, in mdeg, and how many times more of it stays in a mean because neighbours are alike. */
   scatter: number;
+  alike: number;
+}
+
+/** Instruments average while they scan, mostly over less than this, in nm. */
+const APART = 3;
+
+/**
+ * Neighbouring readings that share light differ too little, and so tell too little of the scatter. Readings further apart
+ * tell all of it, but also differ by the bend of the bands. Fourth differences take that off.
+ */
+function scatterOf({ x, y }: Points): { scatter: number; alike: number } {
+  const v = y.filter(Number.isFinite);
+  const near = noise(v);
+  const lag = Math.max(1, Math.round((APART * (x.length - 1)) / (x[x.length - 1] - x[0])));
+  const bends = v.slice(lag, -lag).map((q, i) => v[i] - 2 * q + v[i + 2 * lag]);
+  const far = noise(bends, lag) * Math.sqrt(6 / 70);
+  return far > near ? { scatter: far, alike: far / near } : { scatter: near, alike: 1 };
 }
 
 /** Subtract a blank and the value at one wavelength. NaN where the blank wasn't measured. */
@@ -78,7 +96,7 @@ export function gSpectrum(o: GInput): GSpectrum | string {
   if (!both) return "The CD and absorbance traces don't cover the same wavelengths.";
   if (keep.length < 5) return dark > weak ? `The detector voltage is above ${HT_LIMIT} V almost everywhere, so there is no usable CD here.` : "The absorbance is too low almost everywhere to divide by. Lower the limit only if you trust the baseline.";
   const pick = (k: "x" | "g" | "cd" | "a") => Float64Array.from(keep, (v) => v[k]);
-  return { x: pick("x"), y: pick("g"), cd: pick("cd"), a: pick("a"), weak, dark, scatter: noise(cd.y.filter(Number.isFinite)) };
+  return { x: pick("x"), y: pick("g"), cd: pick("cd"), a: pick("a"), weak, dark, ...scatterOf(cd) };
 }
 
 export interface GAt {
@@ -95,6 +113,14 @@ export function gText(v: number, digits = 3): string {
   return `${m} \u00d7 10^{${Number(e)}}`.replace(/-/g, "\u2212");
 }
 
+/** With its error, as (1.23 ± 0.04) × 10⁻³. */
+function gWithError(v: number, error: number): string {
+  if (!(error > 0)) return gText(v);
+  const power = v === 0 || Math.abs(v) >= 0.1 ? 0 : Math.floor(Math.log10(Math.abs(v)));
+  const text = withError(v / 10 ** power, error / 10 ** power).replace("-", "\u2212");
+  return power ? `(${text}) \u00d7 10^{\u2212${-power}}` : text;
+}
+
 /** g at one wavelength, from the mean of the readings around it. */
 export function gAt(s: GSpectrum, x: number): GAt | null {
   const [cd, a] = [near({ x: s.x, y: s.cd }, x), near({ x: s.x, y: s.a }, x)];
@@ -109,7 +135,7 @@ export function gReport(o: GInput, s: GSpectrum, x: number): Report | null {
   const delta = theta / MDEG_PER_DELTA_A;
   const g = delta / a;
   const count = s.x.reduce((n, q) => n + Number(Math.abs(q - x) <= 2 + 1e-9), 0);
-  const error = s.scatter / Math.sqrt(count) / MDEG_PER_DELTA_A / v.a;
+  const error = (s.scatter * Math.min(1, s.alike / Math.sqrt(count))) / MDEG_PER_DELTA_A / v.a;
   const at = `${x.toFixed(1)} nm`;
   const out: Report = {
     results: [
@@ -121,13 +147,13 @@ export function gReport(o: GInput, s: GSpectrum, x: number): Report | null {
     cautions: [],
     sources: [],
     written: {
-      result: `${o.cd.name}: g = ${gText(g)} at ${at}.`,
+      result: `${o.cd.name}: g = ${gWithError(g, error)} at ${at}.`,
       method: [
         { text: `The dissymmetry factor is g = \u0394A/A, with \u0394A = \u03b8/${MDEG_PER_DELTA_A} for the CD signal \u03b8 in mdeg.`, cites: [CITE.jasco] },
         ...(o.cdBlank || o.absorbanceBlank ? [{ text: `A scan of the solvent was subtracted from the ${[o.cdBlank && "CD", o.absorbanceBlank && "absorbance"].filter(Boolean).join(" and the ")} first.` }] : []),
         ...(o.zeroAt !== undefined ? [{ text: `Both were set to zero at ${figure(o.zeroAt)} nm.` }] : []),
         ...(o.factor !== 1 ? [{ text: `Absorbance was multiplied by ${o.factor}, because [it was measured in another cell or at another dilution].` }] : []),
-        { text: `Values are means over the readings within 2 nm. Readings with an absorbance below ${o.least}${o.ht ? ` or a detector voltage of ${HT_LIMIT} V or more` : ""} were left out.`, cites: o.ht ? [CITE.jascoTips] : undefined },
+        { text: `Values are means over the readings within 2 nm${error > 0 ? ", and their uncertainties (\u00b1) are standard errors from the noise in the CD" : ""}. Readings with an absorbance below ${o.least}${o.ht ? ` or a detector voltage of ${HT_LIMIT} V or more` : ""} were left out.`, cites: o.ht ? [CITE.jascoTips] : undefined },
       ],
     },
   };
@@ -139,7 +165,7 @@ export function gReport(o: GInput, s: GSpectrum, x: number): Report | null {
     o.factor === 1 ? `Absorbance at ${at} is A = ${figure(a)}.` : `Absorbance at ${at}, multiplied by ${o.factor} for the different cell or dilution, is A = ${figure(a)}.`,
     `g = \u0394A/A = ${figure(Number(delta.toPrecision(5)), 5)} / ${figure(a)} = ${gText(g, 4)}.`,
     `g is ${g < 0 ? "negative, so right" : "positive, so left"}-handed light is absorbed more strongly here. Because g is a ratio, it doesn't depend on concentration or path length, as long as both were the same for the two measurements.`,
-    "The \u00b1 covers only the scatter from point to point. A baseline that drifts between scans is often the larger error, so repeat the measurement if the size of g matters.",
+    `The \u00b1 is one standard error and covers only the noise in the CD. Instruments average while they scan, which makes neighbouring readings alike, so the noise is taken from readings ${APART} nm apart. A baseline that drifts between scans is often the larger error, so repeat the measurement if the size of g matters.`,
   );
   out.sources.push(JASCO_THEORY);
 

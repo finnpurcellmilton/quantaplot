@@ -7,6 +7,12 @@ import { exampleCd } from "../src/example";
 import { times } from "./photons";
 import { wrongSums } from "./sums";
 
+/** The same "random" numbers every run. */
+const random = (seed: number) => () => {
+  seed = (seed * 1664525 + 1013904223) >>> 0;
+  return seed / 2 ** 32;
+};
+
 describe("g-factors", () => {
   const spec = (kind: Kind, f: (nm: number) => number, from = 400, to = 700): Spectrum => {
     const x = Float64Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -52,6 +58,30 @@ describe("g-factors", () => {
     expect(gSpectrum({ ...base(), absorbance: spec("absorption", () => 1, 750, 900) })).toContain("don't cover the same wavelengths");
     expect(gSpectrum({ ...base(), absorbance: spec("absorption", () => 0.001) })).toContain("too low almost everywhere");
     expect(gSpectrum({ ...base(), zeroAt: 900 })).toContain("lies outside");
+  });
+
+  it("has an error that fits, also where the instrument averaged over neighbouring readings", () => {
+    // readings every 0.1 nm, each the mean over 1.7 nm: 2 s at 50 nm/min
+    for (const [step, over] of [[0.1, 17], [1, 1]]) {
+      const x = Float64Array.from({ length: Math.round(200 / step) + 1 }, (_, i) => 450 + i * step);
+      const next = random(5);
+      const off: number[] = [];
+      const said: number[] = [];
+      for (let k = 0; k < 60; k++) {
+        const raw = Array.from({ length: x.length + over }, () => next() + next() + next() - 1.5);
+        const cd = x.map((nm, i) => 3 * band(nm) + (0.3 * raw.slice(i, i + over).reduce((s, v) => s + v, 0)) / Math.sqrt(over));
+        const o: GInput = { cd: { ...spec("cd", () => 0), x, y: cd }, absorbance: { ...spec("absorption", () => 0), x, y: x.map((nm) => 0.5 * band(nm)) }, factor: 1, least: 0.05 };
+        const s = gSpectrum(o);
+        if (typeof s === "string") throw new Error(s);
+        const [v, e] = /g = \(([\d.]+) \u00b1 ([\d.]+)\) \u00d7 10\^\{\u22124\}/.exec(gReport(o, s, 550)!.written.result)!.slice(1).map(Number);
+        off.push((v - (3 / 32980 / 0.5) * 1e4) ** 2);
+        said.push(e);
+      }
+      const mean = (v: number[]) => v.reduce((s, q) => s + q, 0) / v.length;
+      const ratio = mean(said) / Math.sqrt(mean(off));
+      expect(ratio).toBeGreaterThan(0.75);
+      expect(ratio).toBeLessThan(1.6);
+    }
   });
 
   it("adds up for a reader who checks it, on the simulated data too", () => {

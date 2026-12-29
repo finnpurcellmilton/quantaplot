@@ -38,6 +38,27 @@ export function wavelengthIn(name: string): Said | null {
   return { stem, at, ...(word && { of: word.toLowerCase().slice(0, 2) as "ex" | "em" }) };
 }
 
+/** "Excitation 300-500 nm" says what was scanned, and no wavelength that something stood at. */
+const RANGE = /\d{3,4}([.,]\d+)?\s*(nm)?\s*(-|\u2013|\u2014|to|\.\.)\s*\d{3,4}([.,]\d+)?/gi;
+/** People begin a scan a little below the wavelength of excitation, or end it a little past that of emission. */
+const NEAR = 5;
+
+/**
+ * What was scanned from one wavelength to another, where the name of the spectrum gives the one that the other half of
+ * the spectrometer stood at. Light comes out at longer wavelengths than it goes in, so "Excitation 400 nm" over a scan
+ * from 470 to 700 nm names an emission spectrum. Null for a wavelength inside the scan, which can be that of a band.
+ */
+export function scannedBy(name: string, from: number, to: number): { kind: "emission" | "excitation"; fixed?: number } | null {
+  const text = name.replace(RANGE, " ");
+  const said = wavelengthIn(text);
+  if (!said?.of) return null;
+  const { at, of } = said;
+  if (of === "ex" && at <= from + NEAR) return { kind: "emission", fixed: at };
+  if (of === "em" && at >= to - NEAR) return { kind: "excitation", fixed: at };
+  // the word fits the scan, and the wavelength is that at which it was watched
+  return /\d\s*nm\b/i.test(text) && (at > to || at < from) ? { kind: of === "ex" ? "excitation" : "emission" } : null;
+}
+
 /** Fewer spectra than this are looked at one by one. */
 const FEWEST = 5;
 
@@ -78,7 +99,8 @@ export function withScans(list: Spectrum[]): Spectrum[] {
     if (s.scan !== undefined || !isPhoton(s.xUnit) || isInfrared(s) || !["emission", "excitation", "other"].includes(s.kind)) continue;
     const said = wavelengthIn(s.name);
     if (!said) continue;
-    const key = [said.stem, said.of, s.kind, s.xUnit].join("|");
+    // a word beside the wavelength says what was scanned, whatever each of them was taken for
+    const key = [said.stem, said.of ?? s.kind, s.xUnit].join("|");
     groups.set(key, [...(groups.get(key) ?? []), { s, said }]);
   }
   const names = new Set(list.map((s) => s.scan).filter((s) => s !== undefined));

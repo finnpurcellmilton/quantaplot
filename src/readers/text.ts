@@ -453,6 +453,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const recorded = settingsIn(around) ?? shimadzu?.recorded;
   // the wavelengths of excitation can go down a 3D scan, and those of emission across
   const down = across ? downBy(above.map((l) => l[0] ?? "").findLast((s) => s !== "") ?? "") : null;
+  const modes = modesIn(around);
   const told = shimadzu || recorded || down ? { ...shimadzu, ...(recorded && { recorded }), ...(down && { kind: (down === "ex" ? "excitation" : "emission") as Kind }) } : undefined;
   const width = widest(rows);
   const col = Array.from({ length: width }, (_, c) => rows.map((r) => r[c] ?? NaN));
@@ -522,6 +523,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     const set = dataSet(title) ?? (across ? lone : dataSet(head[cy] ?? ""));
     const name = dataSet(title) ? `${set!.name || (width > 2 ? `${baseName(source)} ${cy}` : baseName(source))}${bothSets && !set!.corrected ? " (raw)" : ""}` : title || baseName(source);
     const s = { ...spectrumOf({ rate, x: col[cx], y: col[cy], ...beside.get(cy), xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name, source }), at: placeOf(cx, cy, beside.get(cy)?.at) };
+    if (s.xUnit === "nm" && (s.kind === "emission" || s.kind === "excitation")) Object.assign(s, modes.get(name)?.shift() ?? modes.get("")?.[0]);
     if (set) stages.set(s, set.corrected);
     return s;
   };
@@ -634,6 +636,29 @@ export function oneBelowTheOther(x: number[], y: number[]): { x: number[]; y: nu
   const near = Math.abs(x[1] - x[0]) / 10;
   if (n < 8 || x.length % n || x.length / n < STACK || !x.every((v, i) => Math.abs(v - x[i % n]) < near)) return null;
   return Array.from({ length: x.length / n }, (_, k) => ({ x: x.slice(k * n, (k + 1) * n), y: y.slice(k * n, (k + 1) * n) }));
+}
+
+/** Which half of a fluorimeter was scanned, and where the other one stood, as its program wrote it down. */
+interface Mode {
+  kind: "emission" | "excitation";
+  fixed?: number;
+}
+
+/**
+ * The Cary Eclipse lists the settings of each spectrum below the readings, under its name, and Hitachi's FL Solutions
+ * lists those of its one spectrum without a name. In order, because two spectra can have the same name.
+ */
+function modesIn(lines: string[]): Map<string, Mode[]> {
+  const out = new Map<string, Mode[]>();
+  let [name, mode] = ["", undefined as Mode | undefined];
+  for (const [i, l] of lines.entries()) {
+    if (/^\s*collection time\b/i.test(lines[i + 1] ?? "")) [name, mode] = [l.replace(/[\s,;]+$/, "").trim(), undefined];
+    const scanned = /^\s*scan mode:?\s+(emission|excitation)\b/i.exec(l)?.[1].toLowerCase() as Mode["kind"] | undefined;
+    if (scanned) out.set(name, [...(out.get(name) ?? []), (mode = { kind: scanned })]);
+    const stood = /^\s*(ex|em)(?:\. wavelength \(nm\)| wl:)\s+([\d.]+)/i.exec(l);
+    if (stood && mode && !mode.kind.startsWith(stood[1].toLowerCase()) && Number(stood[2]) > 0) mode.fixed = Number(stood[2]);
+  }
+  return out;
 }
 
 /** What Hitachi's FL Solutions and the Cary software write around the readings. Of a setting that changes in the file, nothing is said. */

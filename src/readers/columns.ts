@@ -5,10 +5,12 @@ import { asElectric } from "../core/currents";
 import { list, scaledTitle } from "../core/labels";
 import { coreIn } from "../core/levels";
 import { parted, PHOTONS, type Photo } from "../core/photo";
+import { scannedBy } from "../core/scan";
 import { particleCurve } from "./particles";
 import { cyclesIn, sweepsIn, type Sweep } from "../core/sweeps";
 import type { GivenError } from "../core/bars";
 import { inOrder, SINGLE, tidy, type Kind, type Spectrum, type XUnit } from "../core/types";
+import { convertX } from "../core/units";
 
 /* What column titles say about the numbers under them. Text files, spreadsheets and Origin projects all use this. */
 
@@ -293,6 +295,25 @@ export function falling(x: ArrayLike<number>): boolean {
 /** What to say about a voltammogram with more cycles than can be plotted. */
 export const left = (of: number): string[] => (of > 100 ? [`This file has ${of} cycles. A hundred of them are here, from the first to the last at even distances.`] : []);
 
+/** Light of which more is said than its brightness, whatever wavelength stands beside it. */
+const OTHER_LIGHT = /anisotrop|polari[sz]|\bcpl\b|\braman\b|\bratio\b/i;
+
+/**
+ * The kind of a curve by its title. For emission and excitation spectra the wavelength in the title or in the name of the
+ * curve has the last word, since "Excitation 400 nm" is what many call the emission spectrum that was excited there.
+ */
+function lightOf(p: Pair, x: Float64Array, y: Float64Array, xUnit: XUnit): { kind: Kind; fixed?: number } {
+  const kind = kindOf(p.yHead);
+  const lit = kind === "emission" || kind === "excitation";
+  if ((xUnit !== "nm" && xUnit !== "eV") || !(lit || kind === "other") || OTHER_LIGHT.test(`${p.yHead} ${p.yTitle ?? ""}`)) return { kind };
+  const [from, to] = [x[0], x[x.length - 1]].map((v) => convertX(v, xUnit, "nm")).sort((a, b) => a - b);
+  // the name of a curve whose title says something else can be about another reading
+  const said = [p.yHead, ...(lit || !p.yHead.trim() ? [p.yTitle ?? "", p.name] : [])].map((s) => scannedBy(s, from, to)).find((s) => s !== null);
+  // samples are also called by where they emit, so without a word for light it can be their absorbance
+  const absorbance = !lit && said?.kind === "excitation" && y.every((v) => !(v > 10));
+  return said && !absorbance ? said : { kind };
+}
+
 function asOne(p: Pair): Spectrum {
   const particles = particleCurve(p);
   if (particles) return particles;
@@ -320,7 +341,8 @@ function asOne(p: Pair): Spectrum {
   if (xUnit === "ppm") return { ...plainNmr(x, y, p.name, p.source), xUnitGuessed: said === null };
   const own = result(LIGHT.has(xUnit) || xUnit === "raman");
   if (own !== undefined) return { ...common, ...(xUnit === "other" && { xTitle: titles.xTitle ?? (p.xHead.trim() || undefined) }), yTitle: own, x, y, kind: "other", xUnit, xUnitGuessed: said === null };
-  const seen = kindOf(p.yHead);
+  const { kind: seen, ...fixed } = lightOf(p, x, y, xUnit);
+  Object.assign(common, fixed);
   // light that was scattered is no emission, though its counts look the same
   const kind = xUnit === "raman" && seen === "emission" ? "other" : seen;
   if ((kind === "transmittance" || kind === "reflectance") && /%|\bpercent/i.test(`${p.yHead} ${p.yTitle ?? ""}`)) common.yUnit = "%";

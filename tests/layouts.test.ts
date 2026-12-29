@@ -192,3 +192,43 @@ describe("results over a time or a dose", () => {
     expect(found.map((t) => [t.name, t.kind, t.yTitle])).toEqual([["Emission maximum (nm), Dots A", "other", "Emission maximum (nm)"], ["Emission maximum (nm), Dots B", "other", "Emission maximum (nm)"]]);
   });
 });
+
+describe("the wavelength in the name of an emission or excitation spectrum", () => {
+  const from = (a: number, b: number) => Array.from({ length: 50 }, (_, i) => a + ((b - a) * i) / 49);
+  const over = (nm: number[], ...heads: string[]): Cell[][] => [[W, ...heads], ...nm.map((v): Cell[] => [v, ...heads.map((_, k) => 500 * bell(v, 440 + 100 * k))])];
+  const kinds = async (rows: Cell[][]) => {
+    const [first, ...rest] = (await everyWay(rows)).map(([, found]) => found.map((t) => [t.kind, t.fixed]));
+    for (const r of rest) expect(r).toEqual(first);
+    return first;
+  };
+
+  test("says what was scanned, whichever word stands beside it", async () => {
+    expect(await kinds(over(from(470, 700), "Excitation 400 nm", "QD1 ex 450"))).toEqual([["emission", 400], ["emission", 450]]);
+    expect(await kinds(over(from(300, 545), "Emission 560 nm", "QD1 em620"))).toEqual([["excitation", 560], ["excitation", 620]]);
+    expect(await kinds([["Energy (eV)", "Emission 560 nm"], ...from(2.3, 4.1).map((v): Cell[] => [v, 100 * v])])).toEqual([["excitation", 560]]);
+  });
+
+  test("changes nothing where it can be that of a band, or of the end of the scan", async () => {
+    expect(await kinds(over(from(470, 700), "PL of QD em 560", "Emission (ex 350 nm)"))).toEqual([["emission", undefined], ["emission", 350]]);
+    expect(await kinds(over(from(300, 500), "Excitation 300-500 nm", "Excitation (300 to 500 nm)"))).toEqual([["excitation", undefined], ["excitation", undefined]]);
+  });
+
+  test("changes nothing where another reading is named, or can be meant", async () => {
+    expect(await kinds(over(from(300, 600), "Absorbance of QD em 620", "Anisotropy, em 620"))).toEqual([["absorption", undefined], ["other", undefined]]);
+    // dots called by where they emit, with readings that can be their absorbance
+    expect(await kinds([[W, "QD em 620"], ...from(300, 600).map((v): Cell[] => [v, bell(v, 420)])])).toEqual([["other", undefined]]);
+  });
+
+  test("leaves a scan of many wavelengths one scan, also where some of them lie within it", async () => {
+    const at = [300, 350, 400, 450, 500, 550];
+    const found = await text(over(from(420, 700), ...at.map((v) => `ex ${v} nm`)).map((r) => r.join(",")).join("\n"));
+    expect(found.map((t) => [t.kind, t.fixed, t.scan])).toEqual(at.map((v) => ["emission", v, "a"]));
+  });
+
+  test("is not needed where the program of the fluorimeter wrote down what it scanned", async () => {
+    const settings = (mode: string, other: string, at: number) => ["dye", "Collection Time: 05/01/2026 10:00:00", "Instrument                        Cary Eclipse", `Scan mode                         ${mode}`, `${other}. Wavelength (nm)               ${at.toFixed(2)}`, ""];
+    const [em, ex] = [from(420, 650), from(250, 500)];
+    const file = ["dye,,dye,,", `${W},Intensity (a.u.),${W},Intensity (a.u.),`, ...em.map((v, i) => `${v},${500 * bell(v, 520)},${ex[i]},${500 * bell(ex[i], 400)},`), "", ...settings("Emission", "Ex", 400), ...settings("Excitation", "Em", 520)];
+    expect((await text(file.join("\r\n"))).map((t) => [t.kind, t.fixed, t.x[0]])).toEqual([["emission", 400, 420], ["excitation", 520, 250]]);
+  });
+});

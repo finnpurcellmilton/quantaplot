@@ -1,7 +1,8 @@
 import { BROAD, type Feature, findFeatures, flatBackground, flatTop, measurePeak, type Peak, stretchOf } from "./peak";
 import { list } from "./labels";
 import type { Prep } from "./prepare";
-import { toUnit, usable, type Points } from "./process";
+import { type Points, toUnit, usable } from "./process";
+import { sampleIn } from "./samples";
 import { CITE, type Source } from "./sources";
 import { canTauc, fitEdge, isPercent, offset, suggestRange, tauc, type Transition } from "./tauc";
 import type { Recorded, Spectrum, XUnit } from "./types";
@@ -397,6 +398,7 @@ export function yieldReport(o: YieldInput): Report {
     list.map((c) => {
       const { emission, absorbance, from } = c;
       const i = emitted(emission, o.range, o.background);
+      if (from && sampleIn(from.name) !== sampleIn(emission.name)) out.cautions.push(`The absorbance of ${emission.name} was read from ${from.name}. If these aren\u2019t the same sample, the yield is wrong.`);
       const flat = flatTop(emission);
       if (flat) {
         const [a, b] = flat.map((v) => convertX(v, emission.xUnit, "nm")).sort((p, q) => p - q);

@@ -2,10 +2,12 @@ import { describe, expect, test } from "vitest";
 import { quietPart } from "../src/core/baseline";
 import { prepare } from "../src/core/prepare";
 import { valueAt } from "../src/core/process";
+import type { Trace } from "../src/core/trace";
 import type { Spectrum } from "../src/core/types";
 import { HC_EV_NM } from "../src/core/units";
 import { plainReport, yieldReport, type Report, type YieldInput } from "../src/core/working";
 import { lostIn, STANDARDS } from "../src/core/yield";
+import { yieldInput, type YieldSettings } from "../src/core/yields";
 import { normal } from "../src/example";
 import { wrongSums } from "./sums";
 
@@ -136,5 +138,33 @@ describe("absorbance that isn't absorbed light", () => {
     // noise alone is no offset either: 200 spectra
     const found = Array.from({ length: 200 }, (_, k) => lostIn(absorb(() => 0, 0.05, 300, 800, k + 1), 470)).filter((l) => l && Math.abs(l.least) > 0.05 * 0.05);
     expect(found).toHaveLength(0);
+  });
+});
+
+describe("from the choices in the panel to a yield", () => {
+  /** The absorption of a solution with so much absorbance at 470 nm, and none from 700 nm on. */
+  const dark = (name: string, a: number): Spectrum => {
+    const x = range(350, 800);
+    const y = x.map((nm) => (a * Math.max(0, 700 - nm) ** 2) / 230 ** 2);
+    return { name, source: name, kind: "absorption", xUnit: "nm", yUnit: "", x, y, warnings: [] };
+  };
+  const shine = (name: string, phi: number, a: number) => light(name, band(2.0, 0.3), phi, a, 1.333, range(490, 850));
+  const traces = [shine("S1 em", 0.32, 0.08), dark("S1 abs", 0.08), shine("S2 em", 0.2, 0.05), dark("S2 abs", 0.05), light("dye em", dye, 0.95, 0.05, 1.3614, range(490, 800)), dark("dye abs", 0.05)].map((t, i): Trace => ({ ...t, id: i + 1, visible: true }));
+  const chosen: YieldSettings = { excitation: "470", from: "", to: "", background: false, solvent: "Water", n: "1.333", standard: "Rhodamine 6G", phi: "0.95", nRef: "1.3614", sample: [{ emission: 1, absorption: 2, typed: "" }], reference: [{ emission: 5, absorption: 6, typed: "" }] };
+  const get = (more: Partial<YieldSettings> = {}, all = traces): Report | string => {
+    const o = yieldInput({ ...chosen, ...more }, all);
+    return typeof o === "string" ? o : yieldReport(o);
+  };
+  const phi = (r: Report | string) => (typeof r === "string" ? r : value(r));
+
+  test("each sample with its own absorbance", () => {
+    expect([phi(get()), phi(get({ sample: [{ emission: 3, absorption: 4, typed: "" }] }))]).toEqual(["32%", "20%"]);
+    expect((get() as Report).cautions).toEqual([]);
+  });
+
+  test("the absorbance of another sample is told", () => {
+    const r = get({ sample: [{ emission: 3, absorption: 2, typed: "" }] }) as Report;
+    expect(value(r)).toBe("13%");
+    expect(r.cautions).toEqual(["The absorbance of S2 em was read from S1 abs. If these aren\u2019t the same sample, the yield is wrong."]);
   });
 });

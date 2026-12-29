@@ -4878,10 +4878,10 @@ async function student() {
   await light("480");
   await pick("Solvent of the sample", "Water");
   await pick("Emission of sample", "Dots emission");
-  await pick("Absorbance of sample", "Dots absorption");
   await pick("Reference", "Rhodamine 6G in ethanol");
   await pick("Emission of reference", "Rhodamine 6G emission");
-  await pick("Absorbance of reference", "Rhodamine 6G absorption");
+  const absorbances = await page.locator("select[aria-label^='Absorbance of ']").evaluateAll((all) => all.map((s) => s.selectedOptions[0].text));
+  check("first day: the absorbance of the same sample is chosen with the emission", absorbances.join() === "Dots absorption,Rhodamine 6G absorption", absorbances.join());
   const percent = async () => Number(/Quantum yield (\d+(?:\.\d+)?)%/.exec(await answer())?.[1]);
   const [right] = said(/You should get (\d+)%/);
   check("first day: the quantum yield is the one in the guide", (await percent()) === right, `${await percent()}%`);

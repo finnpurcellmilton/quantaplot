@@ -46,8 +46,8 @@ The quantum yield says how many photons come out for each one that is absorbed. 
 
 1. Press **Quantum yield**.
 2. Type `480` under **Excitation (nm)**. That is the light that both solutions were lit with.
-3. Under **Sample**, choose the solvent **Water**, the emission "Dots emission" and the absorbance "Dots absorption".
-4. Under **Reference**, choose **Rhodamine 6G in ethanol**, the emission "Rhodamine 6G emission" and the absorbance "Rhodamine 6G absorption".
+3. Under **Sample**, choose the solvent **Water** and the emission "Dots emission". The absorbance is then taken from "Dots absorption", because its name says that it is the same sample.
+4. Under **Reference**, choose **Rhodamine 6G in ethanol** and the emission "Rhodamine 6G emission".
 
 Scroll down in that column to the answer. You should get 32%, which is the value that these files were made with.
 

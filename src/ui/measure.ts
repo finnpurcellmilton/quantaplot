@@ -13,9 +13,11 @@ import { isImpedance } from "../core/impedance";
 import { isSizing } from "../core/sizing";
 import { isThermal } from "../core/thermal";
 import { canFit } from "../core/ownreadings";
-import { impossible, mainFeature, measureOn, NO_TOP, peakReport, peakRows, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, yieldReport, type Report, type Row, type Written, type YieldInput } from "../core/working";
+import { impossible, mainFeature, measureOn, NO_TOP, peakReport, peakRows, position, type Report, type Row, stokesReport, suggestFit, TAUC_LABEL, taucReport, type Written, type YieldInput, yieldReport } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
+import { yieldInput, type Dilution } from "../core/yields";
 import { valueAt } from "../core/process";
+import { ofSample } from "../core/samples";
 import { exampleYield } from "../example";
 import { choice, el, pointing, rich, segments, table } from "./dom";
 import { atomsTool } from "./atoms";
@@ -137,13 +139,6 @@ const NEAR: Partial<Record<XUnit, number>> = { nm: 25, eV: 0.1, "cm-1": 25, rama
 
 /** The tools that are kept in files of their own. */
 type Own = "states" | "atoms" | "sphere" | "redox" | "rates" | "device" | "heat" | "weight" | "sizes" | "cumulants" | "zeta" | "bet" | "micro" | "pores" | "uptake" | "check" | "circuit" | "runs" | "bands" | "formula" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
-
-interface Dilution {
-  emission?: number;
-  /** An absorption trace, or undefined for a typed value. */
-  absorption?: number;
-  typed: string;
-}
 
 /** Everything that belongs to one panel of the figure. */
 const blank = () => ({
@@ -640,7 +635,11 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
           { className: "dilution" },
           field("Emission", choice([["", "Choose\u2026"], ...options(em)], byId(d.emission) ? String(d.emission) : "", `Emission of ${which}`, (v) => {
             d.emission = v ? Number(v) : undefined;
-            result();
+            // with the absorbance of the sample before, the yield would be wrong and look right
+            const e = byId(d.emission);
+            const mine = e ? ofSample(e.name, abs) : [];
+            d.absorption = mine.length === 1 ? mine[0].id : undefined;
+            render();
           })),
           field("Absorbance", source),
         );
@@ -700,30 +699,10 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       answer.append(b);
       return;
     }
-    const n = (v: string) => (v.trim() === "" ? undefined : Number(v));
-    const excitation = n(qy.excitation);
-    const missing: string[] = [];
-    const solve = (list: Dilution[], role: string) =>
-      list.map((d) => {
-        const emission = byId(d.emission);
-        const abs = byId(d.absorption);
-        const absorbance = abs ? (excitation === undefined ? undefined : valueAt(abs, isPhoton(abs.xUnit) ? convertX(excitation, "nm", abs.xUnit) : excitation)) : n(d.typed);
-        if (!emission) missing.push(`an emission trace for the ${role}`);
-        if (abs && excitation === undefined) missing.push("the excitation wavelength");
-        else if (abs && !Number.isFinite(absorbance)) missing.push(`an excitation wavelength that ${abs.name} covers`);
-        else if (!(absorbance! > 0)) missing.push(`an absorbance above zero for the ${role}`);
-        return { emission: emission!, absorbance: absorbance!, from: abs };
-      });
-    const [sample, reference] = [solve(qy.sample, "sample"), solve(qy.reference, "reference")];
-    if (!(n(qy.n)! > 0)) missing.push("the sample's solvent");
-    if (!(n(qy.phi)! > 0)) missing.push("the reference and its quantum yield");
-    else if (!(n(qy.nRef)! > 0)) missing.push("the refractive index of the reference's solvent");
-    if (missing.length) return say(`Still needed: ${[...new Set(missing)].join("; ")}.`);
-    const [from, to] = [n(qy.from) ?? -Infinity, n(qy.to) ?? Infinity];
-    const standard = STANDARDS.find((s) => s.name === qy.standard && s.phi === n(qy.phi));
-    const o: YieldInput = { sample, reference, excitation, range: to > from ? [from, to] : undefined, background: qy.background, n: n(qy.n)!, nRef: n(qy.nRef)!, phiRef: n(qy.phi)!, standard };
+    const o = yieldInput(qy, host.traces());
+    if (typeof o === "string") return say(o);
     const behind = [...qy.sample, ...qy.reference].flatMap((d) => [byId(d.emission), byId(d.absorption)]).filter((t) => t !== undefined);
-    show(`Relative quantum yield of ${sample[0].emission.name}`, yieldReport(o), { key: `yield ${sample[0].emission.id}`, traces: behind, again: () => yieldReport(o) });
+    show(`Relative quantum yield of ${o.sample[0].emission.name}`, yieldReport(o), { key: `yield ${qy.sample[0].emission}`, traces: behind, again: () => yieldReport(o) });
   }
 
   /** Where a peak is, in words. */

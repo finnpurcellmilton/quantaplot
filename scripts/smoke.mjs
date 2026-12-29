@@ -5080,7 +5080,7 @@ async function reading() {
   const color = await page.locator('#list input[type="color"]').nth(1).inputValue();
   await how.first().click();
   await settled();
-  check("the window says what was guessed", (await window_.innerText()).includes("nm is a guess") && (await window_.innerText()).includes("Another table"));
+  check("the window says what was guessed", (await window_.innerText()).includes("nm was a guess") && (await window_.innerText()).includes("Another table"));
   check("and shows the lines with the titles and the readings", (await page.locator(".fromfile tr.titles td").allInnerTexts()).join() === "Pos,First 1,Second 1,Flag" && (await page.locator(".fromfile tr.out").first().innerText()).includes("Instrument"));
   check("with what it gives", (await shown()).startsWith("This gives 3 traces: First 1 (81 points, 1200 to 2000 nm)"), await shown());
   await column(1, "is").selectOption("raman");

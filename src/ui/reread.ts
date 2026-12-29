@@ -60,7 +60,7 @@ async function sayHow(file: number): Promise<boolean> {
   const ending = (s: string) => /\.[^.]*$/.exec(s.toLowerCase())?.[0];
   const others = [...files].filter(([n, o]) => n !== file && o.table && o.name !== PASTED && ending(o.name) === ending(f.name) && from(n).length);
   const guessed = mine.find((t) => t.xUnitGuessed);
-  const remarks = [...(guessed ? [`The file doesn't say what the positions are. ${UNIT_NAME[guessed.xUnit] === "unknown" ? "They aren\u2019t known" : `${UNIT_NAME[guessed.xUnit]} is a guess`}.`] : []), ...mine.flatMap((t) => t.warnings)];
+  const remarks = [...(guessed ? [`The file doesn't say what the positions are. ${UNIT_NAME[guessed.xUnit] === "unknown" ? "They aren\u2019t known" : `${UNIT_NAME[guessed.xUnit]} was a guess`}.`] : []), ...mine.flatMap((t) => t.warnings)];
   const said = await askHow({ leaves, file: f.name, source: sourceOf(f), now: firstWays(mine), remarks, said: mine.some((t) => t.opened?.said), others: others.length, unitName: (u) => UNIT_NAME[u] });
   if (!said) return false;
   if (said === "auto") {

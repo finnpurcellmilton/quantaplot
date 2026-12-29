@@ -1247,6 +1247,7 @@ async function preparing() {
   const type = async (name, value) => {
     await box(name).fill(String(value));
     await box(name).press("Tab");
+    await page.waitForTimeout(150);
   };
   await box("Subtract a blank").selectOption({ label: "runs (Abs solvent)" });
   const left = await page.locator("#list input[type=checkbox]").evaluateAll((l) => l.map((c) => c.checked).join());
@@ -3256,11 +3257,12 @@ async function electrons() {
 async function correcting() {
   let page = await open();
   const box = (name) => page.locator(`#prepare [aria-label="${name}"]`);
+  const settled = () => page.waitForTimeout(150);
   const type = async (at, value) => {
     await at.fill(String(value));
     await at.press("Tab");
+    await settled();
   };
-  const settled = () => page.waitForTimeout(150);
   const give = async (name, columns, traces) => {
     await page.setInputFiles("#file", { name, mimeType: "text/csv", buffer: csvOf(columns) });
     await page.waitForFunction((n) => held() === n, traces);

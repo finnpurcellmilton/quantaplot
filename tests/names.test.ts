@@ -64,13 +64,6 @@ const OLD: [RegExp, string][] = [
   [/\bshare of (the )?(light|amplitude|lorentzian)\b/i, "intensity fraction, amplitude fraction, Lorentzian share"],
   [/\bthe ground\b(?! state)/i, "background, or substrate for what a sample lies on"],
 ];
-/** Sentences for Word that still have one of them, by their files. */
-const STILL = new Set([
-  "src/core/atoms.ts worked out", "src/ui/atoms.ts worked out", "src/core/diffracted.ts taking off", "src/core/losses.ts were parted", "src/core/runs.ts are parted",
-  "src/core/microscopy.ts taken off", "src/core/microscopy.ts the ground", "src/core/microscopy.ts worked out", "src/core/planetext.ts recorded signals", "src/ui/diffusion.ts The key",
-  "src/core/prepare.ts turned over", "src/core/prepare.ts set free", "src/core/relations.ts taken off", "src/core/working.ts taken off",
-  "src/core/writeup.ts moved apart", "src/core/writeup.ts set free", "src/core/writeup.ts recorded signal",
-]);
 
 const Q = "\u201c([^\u201c\u201d]+)\u201d";
 const all = (r: RegExp) => lines.flatMap(({ where, said }) => [...said.matchAll(r)].map((m) => ({ where, m })));
@@ -119,7 +112,7 @@ describe("the names in the guide", () => {
 
 describe("the words of the page", () => {
   test("are the terms of chemists, and not those that they took the place of", () => {
-    const back = lines.flatMap(({ where, said }) => OLD.flatMap(([old, now]) => [...said.matchAll(new RegExp(old, "gi"))].filter(([m]) => !STILL.has(`${where.split(":")[0]} ${m}`)).map(([m]) => `${where} ${m}. Say: ${now}`)));
+    const back = lines.flatMap(({ where, said }) => OLD.flatMap(([old, now]) => [...said.matchAll(new RegExp(old, "gi"))].map(([m]) => `${where} ${m}. Say: ${now}`)));
     expect(back).toEqual([]);
   });
 });

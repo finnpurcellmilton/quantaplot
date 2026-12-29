@@ -1621,7 +1621,7 @@ async function plotting() {
   await page.keyboard.press("Enter");
   await until(async () => !(await pair()).includes("Dots A abs"));
   pairs.push(await pair());
-  check("a Stokes shift is taken between the spectra of one sample, also when one gets another name", pairs.join() === "Dots A abs and Dots A em,CdSe in toluene and Dots A em", pairs.join(", then "));
+  check("a Stokes shift is taken between the spectra of one sample, also when one gets another name", pairs.join() === "pairs (Dots A abs) and pairs (Dots A em),CdSe in toluene and pairs (Dots A em)", pairs.join(", then "));
 
   await page.click("#clear");
   const decays = Array.from({ length: 900 }, (_, i) => [i / 10, ...[8, 16].map((tau) => (i < 60 ? 3 : Math.round(9000 * Math.exp((60 - i) / 10 / tau)) + 3))].join(","));

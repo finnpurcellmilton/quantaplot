@@ -327,7 +327,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     const at = whereKept(now);
     if (at >= 0) kept[at] = now;
     const offers = many && ONE.has(t) ? [many.offer(t, rawOf(t), () => stateOf(t, m.traces), m.traces[0])] : [];
-    const [came, how] = reportBlock(title, r, [plotted() && !TOLD.has(t) ? "" : keep(now), ...offers], m.above);
+    const [came, how] = reportBlock(title, r, [plotted() && !TOLD.has(t) ? el("span", { className: "small" }, "It is in the text for Word as long as this tool is open.") : keep(now), ...offers], m.above);
     // these doubts are also copied with the table of all samples, and there they have to say whose they are
     for (const e of came) if (e.matches(".warn")) e.dataset.of = whose({ title, traces: m.traces });
     answer.append(...came);

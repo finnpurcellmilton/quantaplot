@@ -88,7 +88,7 @@ export function createImpedances(host: ImpedancesHost) {
     const all = of.map((t, i) => ({ t, i, z: impedanceOf(t)!, made: styled(t, i) }));
     const fits = host.fits().filter((q) => of.includes(q.t));
     const units = areaOf(of);
-    const warning = units.length > 1 ? "Some of these spectra are for each cm\u00b2 of the electrode and others aren\u2019t, so they can\u2019t be compared. Type the area of the electrode under \u201cPrepare\u201d." : undefined;
+    const warning = units.length > 1 ? "Some of these spectra are for each cm\u00b2 of the electrode and others aren\u2019t, so they can\u2019t be compared. Type the area of the electrode under \u201cPrepare the data\u201d." : undefined;
     const common = { from: of, ownUnit: true, warning };
     return { ...common, ...(inPlane() ? plane(all, fits, units) : waves(all, fits, units)) };
   }

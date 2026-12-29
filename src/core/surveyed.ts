@@ -333,7 +333,7 @@ export function surveyReport(name: string, e: SurveyExplained): Report {
   if (doubtful.length) cautions.push(`${doubtful.join(". ")}. A narrow region shows the shape of the line, which often decides it.`);
   const left = e.peaks.filter((p) => !p.named && !p.why);
   if (left.length) cautions.push(`${left.length === 1 ? "One peak isn\u2019t" : `${left.length} peaks aren\u2019t`} accounted for: ${list(left.slice(0, 6).map((p) => `${at0(p.peak.at)} eV${p.others.length ? ` (${p.others.map(surveyName).join(" or ")}?)` : ""}`))}${left.length > 6 ? " and more" : ""}.`);
-  if (e.moved) cautions.push(`All lines lie about ${Math.abs(e.moved).toFixed(0)} eV too ${e.moved > 0 ? "high" : "low"}, by the look of C 1s and O 1s, so the sample held a charge. \u201cPrepare\u201d in the list of traces corrects that.`);
+  if (e.moved) cautions.push(`All lines lie about ${Math.abs(e.moved).toFixed(0)} eV too ${e.moved > 0 ? "high" : "low"}, by the look of C 1s and O 1s, so the sample held a charge. Correct it under \u201cPrepare the data\u201d.`);
   return {
     results: [{ name: "Elements", value: there.length ? list(there.map((q) => q.element)) : "none" }],
     steps: [

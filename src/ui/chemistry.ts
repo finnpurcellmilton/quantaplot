@@ -211,7 +211,7 @@ export function createChemistry(root: HTMLElement, dialog: HTMLDialogElement, ho
       // as lines and letters where the browser can. HTML, which a number needs, can only hold it as dots.
       if (!own && !number && globalThis.ClipboardItem?.supports?.("image/svg+xml")) {
         await copyMade({ "image/svg+xml": svgOf(p), "image/png": pngOf(p, 600) });
-        return "Copied. Paste it into Word, where it has its printed size and stays sharp.";
+        return "Copied. Paste it into Word, where it has its printed size and stays sharp. To change it later, open the Word file here.";
       }
       await toClipboard(blocks(p, "page").then((b) => htmlOf(b, base64)), own ? plainEquation(read(p as EquationPiece)) : title(p));
       if (own && SAFARI) return "Copied as text, because Safari doesn\u2019t hand on equations. For one that you can change in Word, use \u201cSave all as a Word file\u201d.";

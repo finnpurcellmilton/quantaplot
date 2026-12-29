@@ -347,7 +347,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     const smooth = choice([["", now.some((t) => t.prep?.smooth) && !common((t) => t.prep?.smooth) ? "Differs" : "None"], ...WINDOWS.map((n): [string, string] => [String(n), `${n} readings${units && step ? `, ${Number(((n - 1) * step).toPrecision(2))} ${units}` : ""}`])], String(common((t) => t.prep?.smooth) ?? ""), "Smoothing (Savitzky\u2013Golay)", (v) => set(() => ({ smooth: Number(v) || undefined })));
 
     const [lo, hi] = [now[0].x[0], now[0].x[now[0].x.length - 1]].map((v) => String(Number(v.toPrecision(5))));
-    const form = el("div", { className: "form" }, field("Prepare", which));
+    const form = el("div", { className: "form" }, field("Trace", which));
     if (now.some(canSpike)) {
       const has = now.filter((t) => t.prep?.spikes).length;
       const spikes = el("input", { type: "checkbox", id: "spikes", checked: has > 0 && has === now.filter(canSpike).length, onchange: () => set((t) => (canSpike(t) ? { spikes: spikes.checked ? SPIKY : undefined } : {})) });

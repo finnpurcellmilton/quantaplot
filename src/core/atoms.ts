@@ -184,7 +184,7 @@ export function atomsReport(sample: string, atoms: Atom[], ways: Ways, missing: 
   const units = [...new Set(lines.map((l) => l.trace.yUnit ?? ""))];
   if (units.length > 1 || (units[0] === "counts" && !survey)) doubt("The readings are counts and not counts per second. That is all right only if every region was measured for the same time per reading.");
   const changed = lines.filter(({ trace }) => doneOf(trace).under || doneOf(trace).level || doneOf(trace).times);
-  if (changed.length) doubt(`${list(changed.map((l) => nameOf(l.core)))} ${changed.length === 1 ? "was" : "were"} changed in height under \u201cPrepare\u201d, which changes the areas.`);
+  if (changed.length) doubt(`${list(changed.map((l) => nameOf(l.core)))} ${changed.length === 1 ? "was" : "were"} changed in height under \u201cPrepare the data\u201d, which changes the areas.`);
   for (const a of atoms) {
     if (a.area <= 0) doubt(`${name(a)} has no area above its background. Move the ends of its range beside the line, or leave it out.`);
     else if (!a.clear) doubt(a.stands ? `The area of ${name(a)} hangs so much on the readings at the ends of its range that only an upper limit is given. If you see a line there, end the range closer to it.` : `${name(a)} doesn\u2019t stand out from the noise, so only an upper limit is given.`);

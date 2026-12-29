@@ -266,7 +266,7 @@ export function stateReport({ trace: t, core, range, input: o, fit: f, others }:
   if (isSurvey(t)) doubt("This is a survey, whose lines are too coarse for states. Fit a narrow region instead.");
   const beside = leftBeside(t, core, range);
   if (beside) doubt(beside);
-  if (!t.prep?.charge && t.recorded?.simulated !== true) doubt("The energies are as they were measured. If the sample held a charge, all of them are off by the same amount. \u201cPrepare\u201d in the list of traces corrects that.");
+  if (!t.prep?.charge && t.recorded?.simulated !== true) doubt("The energies are as they were measured. If the sample held a charge, all of them are off by the same amount. Correct the charge under \u201cPrepare the data\u201d.");
   if (doneOf(t).smooth) doubt("The spectrum was smoothed before the fit. That makes its lines broader, and the errors too small. Fit the spectrum as it was recorded.");
   if (isMultiplet(core) && core) doubt(`The 2p level of ${core.element} splits into several lines for a single state, with satellites besides, when the metal has unpaired electrons. One doublet for each state is then too simple. Compare with whole spectra of pure compounds.`);
   if (paired && f.states.some((s) => s.x.v + f.pair!.split.v > f.x[f.x.length - 1] - 0.5 * s.width.v)) doubt(`${second || "The second line"} of ${n === 1 ? "this state" : "at least one state"} lies outside the range, or at its end. Widen the range, or fit one line only.`);

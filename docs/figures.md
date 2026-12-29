@@ -13,7 +13,7 @@ Drop files onto the page and they are plotted. What is said here holds for all k
 
 - **Keeps the figure in view.** The tools stand beside it, and each says what it is for until you choose one. On a laptop, the settings and the buttons to save are behind tabs in the same column. Move the mouse over a row in a table of results, and a line on the figure shows where it is.
 - **Shows how it read a table.** If Quantaplot had to guess what a column holds, or left something out, "How it was read" shows the lines of the file, and lets you correct it. It remembers this for the next file of the same kind. [How that works](files.md#how-a-file-was-read).
-- **Overlays and normalises.** Scale to the highest point, the area, or one wavelength. Traces in different units are normalised for you, because their raw heights can't be compared.
+- **Overlays and normalises.** Scale to the highest point, the area, or one wavelength. Traces in different units are normalised for you, because their raw heights can't be compared. Absorbances where no light came through don't count for the scale. They run out of the figure, which is said below it.
 - **Switches between nm, eV and cm⁻¹.** Emission is rescaled when the axis becomes energy, so that band areas and peak positions are right ([Mooney and Kambhampati, 2013](https://doi.org/10.1021/jz401508t)). Absorbance is left alone.
 - **Prepares the data.** Subtract a blank, set the baseline to zero, correct for a dilution, average repeats, smooth, or cut the range. The recorded readings are kept, so any step can be changed or undone, and each one goes into the methods text. Smoothing is by [Savitzky and Golay's method (1964)](https://doi.org/10.1021/ac60214a047).
 - **Repeats a measurement on many files.** Measure one, press "Do the same for many files", and get one table for all. [How that works](many.md).
@@ -95,7 +95,7 @@ Open the file of a 3D scan and the map is there. Or plot at least three spectra 
 
 ### Bars and maps
 
-- Bars start at zero, because their length is what people compare. If you cut the axis, a note says so. Points don't have this problem.
+- Bars start at zero, because their length is what people compare. If you cut the axis, a note says so. Points don't have this problem, so where all of them lie far from zero, the axis is fitted to them. Type 0 at its lower end to see the zero as well.
 - Error bars mean different things, and a standard error is always shorter than a standard deviation. Say which one you show. With two or three measurements, a 95% confidence interval is very long, and that is honest.
 - Spectra become one scan when at least five in a file have a wavelength in their names, such as "ex 350 nm". "Treat them one by one" undoes that.
 - Between two spectra of a map, heights are straight lines. A maximum in the excitation is only as good as the steps you measured in.

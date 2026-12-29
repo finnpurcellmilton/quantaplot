@@ -135,6 +135,8 @@ export interface FigureOptions {
   per?: number;
   /** Fit the vertical axis to the data instead of starting it at zero. */
   yFit?: boolean;
+  /** Start at zero even where all is points, because they are readings of a spectrum or an isotherm. */
+  yZero?: boolean;
   /** The lowest and highest values worth showing, when noise runs far beyond them. */
   yData?: [number, number];
   /** Numbers stop here, although the axis can go on to make space for labels: a transmittance can't be 125%. */
@@ -262,13 +264,15 @@ function extent(series: Series[], pick: "x" | "y", within?: [number, number], po
   return lo <= hi ? [lo, hi] : null;
 }
 
-export function autoY(series: Series[], xRange: [number, number], log: boolean, fit = false, data?: [number, number]): [number, number] {
+/** The range of a vertical axis. Points far from zero would lie in a thin strip of it, so they are fitted, unless the axis has to begin at `zero`. */
+export function autoY(series: Series[], xRange: [number, number], log: boolean, fit = false, data?: [number, number], zero = false): [number, number] {
   const e = data && !log ? data : extent(series, "y", xRange, log);
   if (!e) return log ? [1, 10] : [0, 1];
   if (log) return [e[0] * 0.8, Math.max(e[1] * 1.5, e[0] * 10)];
   const [lo, hi] = e;
   if (lo === hi) return lo === 0 ? [0, 1] : [Math.min(0, lo * 1.1), Math.max(0, hi * 1.1)];
   if (fit) return [lo - (hi - lo) * 0.06, hi + (hi - lo) * 0.06];
+  if (!zero && (lo > hi / 3 || hi < lo / 3) && series.every((s) => s.marks && !s.bars)) return [lo - (hi - lo) * 0.08, hi + (hi - lo) * 0.08];
   const pad = (hi - Math.min(lo, 0)) * 0.06;
   // a point at zero would lie half under the frame
   if (lo >= 0 && series.some((s) => s.marks && s.y.some((y) => y < 0.03 * hi))) return [-pad * 0.75, hi + pad];
@@ -387,8 +391,8 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0, even?: {
     if (log && !(r[0] > 0)) r = [Math.max(r[1], 1) / 1e4, Math.max(r[1], 1)];
     return r[0] === r[1] ? [r[0] - 0.5, r[1] + 0.5] : r;
   };
-  const yRange = even?.y ?? roomy(o.yRange ?? autoY(seenOf(two ? given.filter((s) => !s.right) : given), xRange, o.yLog, o.yFit, o.yData), o.yLog);
-  const yRight = two ? roomy(o.right!.range ?? autoY(seenOf(given.filter((s) => s.right)), xRange, rLog), rLog) : undefined;
+  const yRange = even?.y ?? roomy(o.yRange ?? autoY(seenOf(two ? given.filter((s) => !s.right) : given), xRange, o.yLog, o.yFit, o.yData, o.yZero), o.yLog);
+  const yRight = two ? roomy(o.right!.range ?? autoY(seenOf(given.filter((s) => s.right)), xRange, rLog, false, undefined, o.yZero), rLog) : undefined;
   /** The value on the left axis at the height of one on the right axis. From here on, everything is drawn against the left one. */
   const across = (v: number): number => {
     const [a, b] = yRight!;

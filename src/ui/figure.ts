@@ -336,6 +336,7 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
     xLog: own?.unit ? own.xLog === true : (!own || own.xLog === true) && acrossLog(),
     yLog: own?.yLog ?? on("log"),
     yFit: apart || (now.group === "infrared" && light) || own?.high || (!own && now.unit === "BE" && !shown().some(isSurvey)) || (thermal() && left(kinds).every((k) => k === "dsc" || k === "temp")),
+    yZero: !own && now.unit !== "other",
     yData: yData[0] < yData[1] ? yData : undefined,
     yLimits: light && now.group === "infrared" && now.normalise === "none" ? [0, yData[1] > (percent ? 115 : 1.15) ? Infinity : percent ? 100 : 1] : undefined,
     yBare: apart || shifts,

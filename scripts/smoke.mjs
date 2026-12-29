@@ -1196,7 +1196,7 @@ async function plotting() {
 
 /** What sets the scale of the axes, and how their numbers, their titles and the key are written. */
 async function axes() {
-  const page = await open();
+  let page = await open();
   const nm = Array.from({ length: 601 }, (_, i) => 200 + i);
   const give = (name, columns) => page.setInputFiles("#file", { name, mimeType: "text/csv", buffer: csvOf(columns) });
   const top = () => page.getAttribute("#y1", "placeholder").then(Number);
@@ -1220,6 +1220,17 @@ async function axes() {
   await page.waitForSelector("#writeup .text p");
   const caption = await page.locator('#writeup [aria-label="Caption"]').innerText();
   check("and the caption says so", caption.includes("not counting absorbances below 287 nm"), caption);
+
+  const low = () => page.getAttribute("#y0", "placeholder").then(Number);
+  await page.evaluate(() => document.querySelectorAll("#settings details").forEach((d) => (d.open = true)));
+  await page.selectOption("#marks", "points");
+  check("a spectrum begins at zero, also as points", (await low()) <= 0, String(await low()));
+
+  page = await open();
+  await give("growth.csv", { "Growth time (h)": [1, 2, 4, 6, 9], "Band edge (eV)": [2.71, 2.48, 2.34, 2.15, 2.04] });
+  await page.waitForFunction(() => held() === 1);
+  check("points far from zero get an axis that fits them", (await low()) > 1.9 && (await low()) < 2.04, String(await low()));
+  await page.screenshot({ path: join(pictures, "far-from-zero.png") });
 }
 
 const press = (page) => (name) => page.click(`#tools button:text-is("${name}")`);

@@ -135,6 +135,19 @@ describe("the figure", () => {
     for (const [x] of many.at) expect(x).toBeGreaterThan(many.g.right);
   });
 
+  it("fits its axis to points that lie far from zero, but not to bars, lines or the readings of a spectrum", () => {
+    const range = (y: number[], as: Partial<Series> = { marks: "points" }, more: Partial<FigureOptions> = {}) => renderFigure([{ ...series("a", y), ...as }], { ...options, ...more }).geometry.yRange;
+    const near = (a: number, b: number) => [expect.closeTo(a, 9), expect.closeTo(b, 9)];
+    expect(range([548, 562, 580])).toEqual(near(545.44, 582.56));
+    expect(range([-31, -36, -27], { marks: "both" })).toEqual(near(-36.72, -26.28));
+    // error bars take their space too
+    expect(range([2, 2.1], { marks: "points", spread: Float64Array.of(0.1, 0.1) })).toEqual(near(1.876, 2.224));
+    expect(range([20, 61, 70])[0]).toBe(0);
+    for (const [as, more] of [[{}, {}], [{ marks: "points" }, { yZero: true }], [{ marks: "points", bars: { width: 0.5, base: new Float64Array(3), fill: "solid", stacked: false } }, {}]] as [Partial<Series>, Partial<FigureOptions>][]) expect(range([548, 562, 580], as, more)[0]).toBe(0);
+    const right = renderFigure([series("b", [1, 2, 1]), { ...series("a", [548, 562, 580]), marks: "points", right: true }], { ...options, right: { label: "nm" } }).geometry.yRight!;
+    expect(right[0]).toBeGreaterThan(500);
+  });
+
   it("fits its axes to the readings that count, and lets the others run out of the frame", () => {
     const wall = (label: string, right = false): Series => ({ ...series(label, [10, 10, 0.4, 0.6, 0.1]), counts: [2, Infinity], ...(right && { right }) });
     const top = (list: Series[], more: Partial<FigureOptions> = {}) => renderFigure(list, { ...options, ...more }).geometry;

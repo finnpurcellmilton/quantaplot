@@ -6,7 +6,7 @@ import { ReadError, tidy, type Kind, type Place, type Radiation, type Recorded, 
 import { conditionOf } from "../core/series";
 import { alikeInSteps, aloneNote, rateText, baseName, decayKind, DRIVEN, errorIn, errorsAmong, errorsNote, isNext, isPosition, kindOf, neverBack, leftNote, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type Beside, type Left } from "./columns";
 import { electrodePairs, mended } from "./electrode";
-import { acrossIn, areHeaded, areNames, countsRows, isApart, isHeaded, isSetting, listed, listedOver, loneIn, overTable, titleFor } from "./heads";
+import { acrossIn, areHeaded, areNames, countsRows, isApart, isHeaded, isSetting, lacksFirst, listed, listedOver, loneIn, overTable, titleFor } from "./heads";
 import { checkG } from "./jasco";
 import { pointsIn } from "./sets";
 import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
@@ -42,7 +42,7 @@ export function decode(b: Uint8Array): string {
 
 export const looksLikeText = (b: Uint8Array): boolean => wide(b) !== null || (b.length > 0 && !b.subarray(0, 8192).includes(0));
 
-const unquoted = (c: string): string => (c.startsWith('"') ? c.replace(/^"(.*)"$/, "$1").trim() : c);
+export const unquoted = (c: string): string => (c.startsWith('"') ? c.replace(/^"(.*)"$/, "$1").trim() : c);
 const bySep = (sep: string) => (line: string) => line.split(sep).map((c) => unquoted(c.trim()));
 /** Commas inside quotes do not separate. */
 const byComma = (line: string) =>
@@ -102,6 +102,20 @@ interface Block {
 /** So many rows of nothing but zeros at the end of a table are no readings any more, but a formula that was dragged down to the last row of its sheet. There can be a million of them. */
 export const TAIL = 100;
 
+/** So many rows show how a table is written. */
+export const ENOUGH = 200;
+
+/** The lines of a text, with an empty title over the names of the rows if R wrote it. */
+function withFirst(lines: string[]): string[] {
+  const top = lines.findIndex((l) => !isBlank(l));
+  const rows = lines.slice(top + 1, top + 1 + ENOUGH).filter((l) => !isBlank(l));
+  if (rows.length < FEWEST) return lines;
+  const layout = LAYOUTS.find(({ split }) => split(rows[0]).length > 1 && split(rows[0]).length === split(lines[top]).length + 1);
+  const quoted = rows.every((l) => /^"[^"]*"[\t ,;]/.test(l) && /\d/.test(l.replace(/"[^"]*"/g, "")));
+  if (!layout || !lacksFirst(layout.split(lines[top]), rows.map(layout.split), quoted ? "quotes" : "text")) return lines;
+  return lines.map((l, i) => (i === top ? `${layout.sep === " " ? '"" ' : layout.sep}${l}` : l));
+}
+
 /** The lines of a text, with only the first of such rows. */
 export function linesOf(text: string): string[] {
   const lines = text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/);
@@ -109,7 +123,7 @@ export function linesOf(text: string): string[] {
   while (to > 0 && lines[to - 1].trim() === "") to--;
   let from = to;
   while (from > 0 && lines[from - 1] === lines[to - 1]) from--;
-  return to - from > TAIL && /^ *[\t,;][\s,;".0eE+-]*$/.test(lines[from]) ? lines.slice(0, from + 1) : lines;
+  return to - from > TAIL && /^ *[\t,;][\s,;".0eE+-]*$/.test(lines[from]) ? lines.slice(0, from + 1) : withFirst(lines);
 }
 
 /** Excel writes the marks between the cells in an empty row too. */

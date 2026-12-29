@@ -1,6 +1,6 @@
 import { conditionOf } from "../core/series";
 import { COUNTER, DRIVEN, errorIn, inNoOrder, isEven, isNext, isResult, kindOf, neverBack, scaleOf, strictlyMonotonic, unitOf } from "./columns";
-import { isClock, isDate, isMissing, isNumeral } from "./numbers";
+import { isClock, isDate, isMissing, isNumeral, numberFrom } from "./numbers";
 import { isQuantity } from "./sets";
 
 /*
@@ -54,6 +54,32 @@ export function countsRows([head, next, third]: string[], [own, along, readings]
   // "Time 0 s" and "Time 10 s" are two readings beside wavelengths that have no title
   const bare = (s: string) => s.replace(/[\d.,]+/g, "");
   return bare(next) !== bare(third) && (neverBack(along) || !/\d/.test(next));
+}
+
+/**
+ * R writes the names of the rows before a table, which are 1, 2, 3 where there are no others, and gives them no title. So the
+ * first line has one cell less than the rest, and every title stands one column too early. Where of all numbers only those
+ * names are in quotes, that is certain. Otherwise they could be times of 1, 2, 3 s, with a column at the end that nobody gave
+ * a title. In a sheet that is usual, and in a text the line is then as long as the others.
+ */
+export function lacksFirst(titles: string[], rows: string[][], from: "quotes" | "text" | "sheet"): boolean {
+  const [first, last] = [titles[0], titles.length];
+  if (rows.length < 3 || !titles.every(Boolean) || isNumeral(first) || !rows.every((r) => r.length === last + 1 && r[0]) || rows.every((r) => !r[last])) return false;
+  const own = rows.map((r) => Number(r[0]));
+  if (from === "quotes" && own.every(Number.isFinite)) return true;
+  // names never stand under the title of a quantity
+  const named = (r: string[]) => /^[^\d.,+-]/.test(r[0]) && !isMissing(r[0]) && r.slice(1).every((s) => !s || isNumeral(s) || isMissing(s));
+  if (rows.every(named)) return isAcross(first) || sayWhat([first]) > 0;
+  const along = rows.map((r) => numberFrom(r[1], r[1].includes(",") ? "," : "."));
+  if (last < 2 || !own.every((v, i) => Number.isInteger(v) && v > (own[i - 1] ?? 0)) || !along.every(Number.isFinite) || !strictlyMonotonic(along)) return false;
+  const [unit, what] = [unitOf(first), conditionOf(first)?.what];
+  if (unit === "nm") return own[0] < 100 && along.every((v) => v >= 100);
+  if (!own.every((v, i) => v === i + 1)) return false;
+  if (unit === "cm-1") return true;
+  // the names that R gives have no blanks and no brackets
+  if (rows.length < 5 || /[\s()[\]]/.test(first) || COUNTER.test(first) || NUMBERS.test(first) || LABEL.test(first)) return false;
+  // readings are hardly ever as even as times
+  return (from === "text" && what !== undefined && what !== "time") || (isEven(along, 1.01) && (what !== "time" || along[1] > along[0]));
 }
 
 /**

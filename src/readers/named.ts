@@ -3,7 +3,7 @@ import type { Spectrum } from "../core/types";
 import { errorIn, isResult } from "./columns";
 import { isQuantity } from "./sets";
 import { cellOf, type Grid } from "./table";
-import { isBlank } from "./text";
+import { isBlank, linesOf } from "./text";
 
 /* Tables whose first column holds names and not numbers, such as samples or solvents. They become bar charts. */
 
@@ -217,7 +217,7 @@ export function tracesFrom(t: NamedTable, source: string): Spectrum[] {
 
 /** Text as a sheet of cells. */
 export function gridOf(source: string, title: string): Grid {
-  const lines = source.replace(/^\ufeff/, "").replace(/[\r\n]+$/, "").split(/\r\n|\n|\r/);
+  const lines = linesOf(source.replace(/[\r\n]+$/, ""));
   const some = lines.filter((l) => l.trim());
   const most = (sep: RegExp) => some.filter((l) => sep.test(l)).length > some.length * 0.6;
   // a semicolon separates columns where there is one on every line, and repeats within a cell otherwise

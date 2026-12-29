@@ -391,6 +391,62 @@ describe("a formula that was dragged on below the readings", () => {
   });
 });
 
+/* What write.table of R does unless it is told otherwise: the names of the rows first, in quotes, and no title over them. */
+describe("a table of R, which has no title over the names of its rows", () => {
+  const table = (heads: string[], rows: Cell[][], names: Cell[], sep: string, quotes: boolean) => {
+    const of = (v: Cell) => (quotes && typeof v === "string" ? `"${v}"` : String(v));
+    return [heads, ...rows.map((r, i) => [names[i], ...r])].map((r) => r.map(of).join(sep)).join("\n") + "\n";
+  };
+  const counted = (n: number, from = 1) => Array.from({ length: n }, (_, i) => String(i + from));
+  const both = [["A", 480], ["B", 520]] as const;
+  const spectra = NM.map((nm): Cell[] => [nm, ...both.map(([, top]) => bell(nm, top))]);
+  const kinds = [" ", "\t", ",", ";"].flatMap((sep) => [true, false].map((quotes): [string, boolean] => [sep, quotes]));
+  const isRight = (found: Spectrum[]) => expect(found.map((t) => [t.name, ...seen(t), t.warnings])).toEqual(both.map(([name, top]) => [name, "other", "nm", 61, 400, 700, top, []]));
+
+  test.each(kinds)("has its titles one column too early: %j between the cells, quotes %s", async (sep, quotes) => {
+    const csv = table(["wavelength", "A", "B"], spectra, counted(61), sep, quotes);
+    const found = await text(csv, "a.txt");
+    isRight(found);
+    isRight(all(readPasted(csv)));
+    const leaves = (await leavesOf(new TextEncoder().encode(csv), "a.txt"))!;
+    isRight(readBy(leaves, startWith(leaves, found.map((r) => r.at!)), "a.txt"));
+    const [times] = await text(table(["time", "abs"], spectra.map(([, y], i) => [30 * i, y]), counted(61), sep, quotes));
+    expect([times.xTitle, times.kind, times.x[60], times.y[16]]).toEqual(["time", "absorption", 1800, bell(480, 480)]);
+    const amounts = await text(table(["conc", "abs"], [0, 1, 2, 5, 10, 20].map((c) => [c, c / 40]), counted(6), sep, quotes));
+    expect(amounts.map((t) => [t.xTitle, [...t.x], [...t.y]])).toEqual([["conc", [0, 1, 2, 5, 10, 20], [0, 0.025, 0.05, 0.125, 0.25, 0.5]]]);
+    // the rows that are left of a longer table keep their numbers
+    isRight(await text(table(["wavelength", "A", "B"], spectra, counted(61, 21), sep, quotes), "a.txt"));
+  });
+  test("can come in a sheet", async () => {
+    const rows = [["wavelength", "A", "B"], ...spectra.map((r, i): Cell[] => [i + 1, ...r])];
+    for (const [, found] of await ways(rows)) isRight(found);
+  });
+  test("can have names of samples down its side", async () => {
+    for (const [sep, quotes] of kinds.slice(2)) {
+      const found = await text(table(["qy", "lifetime"], [[41, 12.1], [52, 14.8], [61, 17.2]], ["dots A", "dots B", "dots C"], sep, quotes));
+      expect(found.map((t) => [t.name, t.cells?.map((c) => [c.name, ...c.values])])).toEqual([["qy", [["dots A", 41], ["dots B", 52], ["dots C", 61]]], ["lifetime", [["dots A", 12.1], ["dots B", 14.8], ["dots C", 17.2]]]]);
+    }
+  });
+
+  const falling = NM.map((_, i) => Math.round(2000 * Math.exp(-i / 15)));
+  test.each<[string, string, (i: number) => (number | string)[], number, number]>([
+    ["marks at the ends of the rows", "Wavelength (nm),Abs", (i) => [NM[i], bell(NM[i], 480), ""], 1, 400],
+    ["such marks after times that count", "time,abs", (i) => [i + 1, 1 + i / 100, ""], 1, 1],
+    ["times that count, beside a column without a title", "Time (s),Counts", (i) => [i + 1, falling[i], bell(NM[i], 480)], 2, 1],
+    ["the same where the counts are even", "Time (s),Counts", (i) => [i + 1, 100 + 20 * i, bell(NM[i], 480)], 2, 1],
+    ["the same with a title without its unit", "time,counts", (i) => [i + 1, falling[i], bell(NM[i], 480)], 2, 1],
+    ["channels", "Channel,Counts", (i) => [i + 1, 100 + 20 * i, bell(NM[i], 480)], 2, 1],
+  ])("isn't seen in %s", async (_, heads, row, curves, from) => {
+    const lines = NM.map((__, i) => row(i));
+    const found = [await text([heads, ...lines.map((r) => r.join(","))].join("\n")), all(await openFile(xlsx([heads.split(","), ...lines.map((r) => r.map((v): Cell => (v === "" ? null : v)))]), "a.xlsx", engine))];
+    for (const traces of found) expect(traces.map((t) => t.x[0])).toEqual(Array(curves).fill(from));
+  });
+  test("isn't seen where names have a title", async () => {
+    const [first] = await text('"Sample","Abs"\n"dots A",0.1,0.02\n"dots B",0.2,0.02\n"dots C",0.3,0.03\n');
+    expect([first.name, first.cells?.map((c) => c.values)]).toEqual(["Abs", [[0.1], [0.2], [0.3]]]);
+  });
+});
+
 describe("two samples side by side, each with amounts of its own", () => {
   const [amounts, signal] = [[1, 2, 4, 8, 16, 32], [0.05, 0.11, 0.2, 0.41, 0.79, 1.62]];
   const mixed = [3, 0, 5, 1, 4, 2];

@@ -4,11 +4,11 @@ import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
 import type { Spectrum } from "../core/types";
 import { electrodePairs } from "./electrode";
-import { acrossIn, areNames, arranged, countsRows, isApart, isHeaded, isLetter, isNames, isSection, isUnit, listedOver, loneIn, titleFor, withUnit, type Row } from "./heads";
+import { acrossIn, areNames, arranged, countsRows, isApart, isHeaded, isLetter, isNames, isSection, isUnit, lacksFirst, listedOver, loneIn, titleFor, withUnit, type Row } from "./heads";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, plusMinus, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, type Offer, type OfferSet } from "./sets";
-import { lostNote, readText, TAIL } from "./text";
+import { ENOUGH, lostNote, readText, TAIL } from "./text";
 import { impedanceSets } from "./impedance";
 import { lyingIn } from "./lying";
 import { isothermSets } from "./isotherm";
@@ -446,15 +446,30 @@ export function barsIn(grid: Grid, source: string): OfferSet[] {
   return traces.length ? [{ kind: "sheet", title: `${grid.title}, as bars`, about: "", ask: traces.some((t) => t.yTitle !== first), bars: true, offers: traces.map((t) => ({ name: t.name, detail: "", points: t.cells!.filter((c) => c.values.length).length, first: t.yTitle === first, read: () => t })) }] : [];
 }
 
+/** A sheet with an empty title over the names of the rows, if its table came from R. */
+function withFirst(grid: Grid): Grid {
+  const { columns } = grid;
+  const isFull = (v: unknown) => v !== undefined && v !== "";
+  const wide = columns.findLastIndex((c) => c.some(isFull)) + 1;
+  if (wide < 3) return grid;
+  const top = Math.min(...columns.map((c) => c.findIndex(isFull)).filter((r) => r >= 0));
+  const [titles, ...rows] = Array.from({ length: ENOUGH }, (_, i) => columns.slice(0, wide).map((c) => String(c[top + i] ?? "").trim())).filter((r) => r.some(Boolean));
+  if (titles.pop() || !lacksFirst(titles, rows, "sheet")) return grid;
+  return { ...grid, columns: columns.map((c, k) => Object.assign([...c], { [top]: k ? columns[k - 1][top] : undefined })) };
+}
+
 /** A sheet with only the first of the many rows of zeros at its end. */
-export function withoutTail(grid: Grid): Grid {
+function withoutTail(grid: Grid): Grid {
   const last = Math.max(-1, ...grid.columns.map((c) => c.findLastIndex((v) => v !== undefined && v !== "" && v !== 0)));
   return grid.columns.some((c) => c.length - last > TAIL) ? { ...grid, columns: grid.columns.map((c) => c.slice(0, last + 2)) } : grid;
 }
 
+/** A sheet as it is read. */
+export const tended = (grid: Grid): Grid => withFirst(withoutTail(grid));
+
 /** The traces in these sheets. Short tables are only offered where there is nothing else, as most of them are summaries. */
 export function offersIn(sheets: Grid[], source: string): OfferSet[] {
-  const all = sheets.map(withoutTail).map(inNumbers);
+  const all = sheets.map(tended).map(inNumbers);
   const sizer = sizerSets(all, source);
   const none = { sets: [], taken: [] };
   const gas = sizer.sets.length ? none : isothermSets(all, source);

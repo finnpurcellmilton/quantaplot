@@ -34,7 +34,7 @@ import { isQps, isSmp, readQps, readSmp, readSorptionText } from "./isotherm";
 import { cannotRead, isThermalText, plainThermal, readThermalText } from "./thermal";
 import { isLvm, readLvm } from "./lvm";
 import { lyingInText } from "./lying";
-import { decode, isBlank, looksLikeText, readTables, widest } from "./text";
+import { decode, isBlank, linesOf, looksLikeText, readTables, unquoted, widest } from "./text";
 import { isJcampNmr, readJcampNmr } from "./jcampnmr";
 import { isJeol, isNmrPart, isTopspinText, nmrFolders, readFolders, readJeol, readTopspinText, type Loose } from "./nmr";
 import { bySize, pairsIn, plainPairs } from "./shimadzu";
@@ -236,8 +236,8 @@ function onItsSide(text: string, name: string): Collection | null {
 
 /** Cells copied from a spreadsheet, or any other text with columns of numbers. */
 export function readPasted(text: string): Opened {
-  const rows = text.replace(/[\r\n]+$/, "").split(/\r\n|\n|\r/).map((l) => l.split("\t"));
-  const columns = Array.from({ length: widest(rows) }, (_, c) => rows.map((r) => r[c]?.trim() || undefined));
+  const rows = linesOf(text.replace(/[\r\n]+$/, "")).map((l) => l.split("\t"));
+  const columns = Array.from({ length: widest(rows) }, (_, c) => rows.map((r) => unquoted(r[c]?.trim() ?? "") || undefined));
   // Excel and other programs copy numbers as this computer writes them
   const usual = new Intl.NumberFormat().format(1.5).includes(",") ? "," : ".";
   const sets = columns.length > 1 ? offersIn([{ title: "Pasted", columns, usual }], "Pasted") : [];

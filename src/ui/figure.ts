@@ -538,16 +538,19 @@ const KEYS = {
   picture: "Plus and minus zoom, the arrow keys move the picture, and 0 shows all of it. Measuring on it needs a pointer.",
 };
 const how = { mouse: "", keys: "" };
-/** Says under the figure what can be done with it. For a screen reader it is called after what it shows, as the title inside it isn't read out. */
-export function tellHow(mouse: string, keys: string): void {
+const hint = document.createTextNode("");
+/** Says under the figure what can be done with it, and `more` after that. For a screen reader it is called after what it shows, as the title inside it isn't read out. */
+export function tellHow(mouse: string, keys: string, ...more: Node[]): void {
   Object.assign(how, { mouse: forFingers(mouse), keys });
   paper.setAttribute("aria-label", `Figure: ${$("figure").querySelector("title")?.textContent ?? ""}`);
   paper.setAttribute("aria-description", keys);
+  $("hint").replaceChildren(hint, ...more);
   showHow();
 }
 /** With the keys for whoever came to the figure with them. */
 export function showHow(): void {
-  $("hint").textContent = paper.matches(":focus-visible") ? how.keys : how.mouse;
+  // a button behind it stays where it is, as the figure loses the focus while that is being pressed
+  hint.data = paper.matches(":focus-visible") ? how.keys : how.mouse;
 }
 /** An end of an axis, without digits that nobody can see on it. */
 function inShortNumber(v: number, ends: readonly number[], log: boolean): string {

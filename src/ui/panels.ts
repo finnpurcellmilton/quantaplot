@@ -146,9 +146,25 @@ export function drawWhole(): void {
   leave();
   $("fit").hidden = $("note").hidden = true;
   $("hint").hidden = false;
-  tellHow(`Click a panel to change it.${now.panels.some((p, i) => i && p.inset) ? " Drag an inset to move it, or its corner to change its size." : ""}`, "The buttons above it open a panel.");
+  tellHow(`Click a panel to change it.${now.panels.some((p, i) => i && p.inset) ? " Drag an inset to move it, or its corner to change its size." : ""}`, "The buttons above it open a panel.", ...openTools());
   insets.overlay(f);
   writeup.render();
+}
+
+/** Which panels show the plot of a tool. One that was opened to look up a number stays open, and would go into the file unnoticed. */
+function openTools(): Node[] {
+  return each(() => measure.instead()).flatMap((tool, i) => {
+    if (!tool) return [];
+    const close = () => {
+      const here = now.active;
+      goTo(i);
+      measure.close();
+      goTo(here);
+      now.unsaved = true;
+      update();
+    };
+    return [el("br"), `${nameOf(i)} shows the plot of a tool that is open there, \u201c${tool}\u201d. `, el("button", { type: "button", className: "link", onclick: close }, "Close it")];
+  }).map((n) => (typeof n === "string" ? document.createTextNode(n) : n));
 }
 
 export function openAt(e: MouseEvent): void {

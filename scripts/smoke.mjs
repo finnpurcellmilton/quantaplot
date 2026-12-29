@@ -1652,8 +1652,18 @@ async function panels() {
   await page.click("#add-panel");
   await settled();
   const table = await page.locator(".many-table").count();
+  await bar(0);
+  const plain = await picture();
+  await bar(2);
   await press(page)("Lifetime");
   check("what was typed about traces goes with them into a panel of their own", table === 1 && (await page.locator('[aria-label^="Quantum yield in percent"]').inputValue()) === "62", `${table} tables`);
+  await bar(0);
+  const hint = (await page.locator("#hint").innerText()).replace(/\s+/g, " ");
+  const drawn = await picture();
+  await page.screenshot({ path: join(pictures, "open-tool.png") });
+  await page.click('#hint button:text-is("Close it")');
+  await settled();
+  check("the whole figure says that an open tool draws a panel, and closes it", hint.includes("Panel b shows the plot of a tool that is open there, \u201cLifetime\u201d.") && drawn !== plain && (await page.locator("#hint button").count()) === 0 && (await picture()) === plain, hint);
   await page.close();
 }
 

@@ -942,6 +942,8 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     /** The plot that takes the figure's place while the tool is open, if it has one. */
     view: () => (tool === "gap" ? taucView() : (other()?.view() ?? null)),
     tool: () => tool,
+    /** The name of the open tool, if its own plot takes the place of the figure. A map is a way to draw the traces, and is chosen as such. */
+    instead: () => (tool && tool !== "map" && (tool === "gap" ? taucView() : other()?.view()) ? TOOLS.find(([t]) => t === tool)![1] : undefined),
     dragFits: () => (tool === "gap" ? gap.drag === "fit" : (other()?.dragFits() ?? false)),
     /** What dragging does now, in the words of the menu in the form. */
     dragDoes: () => form.querySelector<HTMLSelectElement>('[aria-label="What dragging does"]')?.selectedOptions[0]?.text ?? "",

@@ -2307,9 +2307,13 @@ async function diffraction() {
   await traces(3);
   const choose = page.locator('#list select[aria-label^="X-rays"]');
   check("where a file doesn't name the X-rays, they can be chosen", (await choose.count()) === 1);
+  await page.selectOption('#measure select[aria-label="Pattern"]', { index: 2 });
+  const nearest = async () => (await page.locator("#answer .fits li").first().innerText()).trim();
+  const both = await nearest();
   await choose.selectOption({ label: "Cu K\u03b1\u2081 only" });
   await settled();
   check("also as one line alone, which the menu keeps", (await choose.locator("option:checked").innerText()) === "Cu K\u03b1\u2081 only", await choose.inputValue());
+  check("and the crystals are compared anew with that line", /cell 0\.0\d+% larger/.test(both) && !/cell/.test(await nearest()), `${both} | ${await nearest()}`);
   // 80\u00b0 with molybdenum are more than copper can reach, and 60\u00b0 aren't
   const reach = () => page.locator("#x1").getAttribute("placeholder").then(Number);
   const far = await reach();

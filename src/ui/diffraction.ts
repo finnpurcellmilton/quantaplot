@@ -108,7 +108,7 @@ export function diffractionTools(p: Parts): DiffractionTools {
     // lines run together where they are wide
     if (!ticked.length && !fit.peaks.some((q) => q.width > 1.5)) return () => undefined;
     const some = ticked.length ? ticked : crystals().filter((c) => madeOf(c, elementsIn(set.elements)));
-    const key = [pattern.radiation.first, ...some.map((c) => c.name)].join("|");
+    const key = [pattern.radiation.first, pattern.radiation.second, ...some.map((c) => c.name)].join("|");
     let had = looked.get(t.y);
     if (had?.key !== key) {
       const near = matches(pattern, pattern.radiation, some, fit, { rough: true });
@@ -174,7 +174,7 @@ export function diffractionTools(p: Parts): DiffractionTools {
   function matching(t: Trace, known: Crystal[]): Match[] {
     const pattern = asAngles(t);
     const elements = elementsIn(set.elements);
-    const key = [pattern.radiation.first, elements, known.map((c) => c.name), chosen(t).map((c) => c.name), ownCrystals().map((c) => c.name)].join("|");
+    const key = [pattern.radiation.first, pattern.radiation.second, elements, known.map((c) => c.name), chosen(t).map((c) => c.name), ownCrystals().map((c) => c.name)].join("|");
     const had = found.get(t.y) ?? new Map<string, Match[]>();
     found.set(t.y, had);
     let list = had.get(key);

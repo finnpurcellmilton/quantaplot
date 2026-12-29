@@ -120,6 +120,8 @@ export function controls(): void {
   }
   $("l-jacobian").hidden = !photon || own !== null || !shown().some((t) => t.kind === "emission" && t.xUnit !== now.unit);
   select("norm").value = now.normalise;
+  const bands = [...select("norm").options].find((o) => o.value === "band")!;
+  bands.hidden = bands.disabled = now.normalise !== "band" && !(now.group === "photon" && shown().some((t) => t.kind === "absorption"));
   $("l-columns").hidden = $("l-letters").hidden = !(beside() > 1);
   const two = split() || (ohms && own?.right !== undefined);
   const bars = now.group === BARS;

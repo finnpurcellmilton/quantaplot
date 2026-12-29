@@ -238,7 +238,9 @@ export function readWork(source: string): StoredWork & { lost: string[] } {
 }
 
 const asideFrom = (a: Record<string, unknown>, older: boolean): Aside => ({ unit: unitFrom(a.unit), range: pairFrom(a.range), log: a.log === true, xlabel: text(a.xlabel), ylabel: text(a.ylabel), ...(text(a.marks) && { marks: text(a.marks) }), ...(text(a.xstep) && { xstep: text(a.xstep) }), ...(text(a.ystep) && { ystep: text(a.ystep) }), ...(typeof a.xlog === "boolean" && { xlog: a.xlog && (!older || couldWide(unitFrom(a.unit))) }) });
-const parkedFrom = (p: Record<string, unknown>, older: boolean): Parked => ({ ...asideFrom(p, older), ...(isObject(p.controls) && { normalise: text(p.normalise, "none"), normaliseChosen: p.normaliseChosen === true, controls: controlsFrom(p.controls) }), ...(text(p.rlabel) && { rlabel: text(p.rlabel) }), ...(text(p.above) && { above: text(p.above) }), ...gapFrom(p.gap) });
+/** Before 0.35, the page took the highest points of absorption and emission by itself, and now it may take the first bands. Such work stays as it was. */
+const chosen = (v: Record<string, unknown>, group: string, older: boolean): boolean => v.normaliseChosen === true || (older && group === "photon" && v.normalise === "max");
+const parkedFrom = (p: Record<string, unknown>, group: string, older: boolean): Parked => ({ ...asideFrom(p, older), ...(isObject(p.controls) && { normalise: text(p.normalise, "none"), normaliseChosen: chosen(p, group, older), controls: controlsFrom(p.controls) }), ...(text(p.rlabel) && { rlabel: text(p.rlabel) }), ...(text(p.above) && { above: text(p.above) }), ...gapFrom(p.gap) });
 const gapFrom = (g: unknown): { gap?: Parked["gap"] } => (isObject(g) && pairFrom(g.part) ? { gap: { unit: unitFrom(g.unit), part: pairFrom(g.part)! } } : {});
 
 const controlsFrom = (v: unknown): Plot["controls"] => (isObject(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string | boolean] => typeof e[1] === "string" || typeof e[1] === "boolean")) : {});
@@ -254,9 +256,9 @@ function plotFrom(raw: Record<string, unknown>, older: boolean): Plot {
       unit: unitFrom(view.unit),
       range: pairFrom(view.range),
       normalise: text(view.normalise, "none"),
-      normaliseChosen: view.normaliseChosen === true,
+      normaliseChosen: chosen(view, text(view.group, "photon"), older),
       aside: aside && asideFrom(aside, older),
-      ...(isObject(view.parked) && { parked: Object.fromEntries(Object.entries(view.parked).flatMap(([g, p]) => (isObject(p) ? [[g, parkedFrom(p, older)]] : []))) }),
+      ...(isObject(view.parked) && { parked: Object.fromEntries(Object.entries(view.parked).flatMap(([g, p]) => (isObject(p) ? [[g, parkedFrom(p, g, older)]] : []))) }),
       ...(isObject(view.heights) && { heights: Object.fromEntries(Object.entries(view.heights).flatMap(([k, v]) => { const p = pairFrom(v); return p ? [[k, p]] : []; })) }),
       ...(Array.isArray(view.right) && { right: view.right.filter((v): v is number => Number.isInteger(v)) }),
       ...gapFrom(view.gap),

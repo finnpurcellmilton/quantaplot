@@ -1575,7 +1575,7 @@ async function plotting() {
 
   await showExample(page);
   check("the example draws two traces", (await page.locator("#figure svg g[clip-path] path").count()) === 2);
-  check("mixed units are normalised", (await page.inputValue("#norm")) === "max");
+  check("mixed units are normalised, with the first band of the dots as high as their emission", (await page.inputValue("#norm")) === "band" && (await page.getAttribute("#y1", "placeholder")) === "1.5", await page.getAttribute("#y1", "placeholder"));
   await page.screenshot({ path: join(pictures, "example.png") });
 
   await page.click("#unit button:nth-child(2)");
@@ -1831,6 +1831,7 @@ async function axes() {
 
   // toluene lets no light through below 284 nm, and the instrument writes 10 there
   const dots = (v) => 0.4 * bell(v, 530, 30) + 0.7 * Math.exp((284 - v) / 90);
+  const steep = (v) => 0.4 * bell(v, 530, 30) + 1.4 * Math.exp((284 - v) / 90);
   await give("dots.csv", { "Wavelength (nm)": nm, Absorbance: nm.map((v) => (v < 284 ? 10 : dots(v))) });
   await page.waitForFunction(() => held() === 1);
   check("readings without light don't set the scale", (await top()) < 0.8 && (await note()).includes("Absorbances below 287 nm jump or are impossible"), `${await top()}; ${await note()}`);
@@ -1840,25 +1841,40 @@ async function axes() {
   const box = await page.locator("#paper").boundingBox();
   await page.mouse.dblclick(box.x + box.width * 0.6, box.y + box.height * 0.4);
   check("and a double-click brings the spectrum back", (await top()) < 0.8, String(await top()));
+  page = await open();
+  await give("dots.csv", { "Wavelength (nm)": nm, Absorbance: nm.map((v) => (v < 284 ? 10 : steep(v))) });
   await give("light.csv", { "Wavelength (nm)": nm, "PL intensity": nm.map((v) => 5000 * bell(v, 545, 28)) });
   await page.waitForFunction(() => held() === 2);
-  check("nor do they count when spectra are normalised", (await page.inputValue("#norm")) === "max" && (await top()) < 1.6 && (await note()).includes("Show all readings"), `${await top()}; ${await note()}`);
+  // beside emission, absorption is 1 at its first band, and what rises above it runs out of the figure
   await page.click("#to-word");
   await page.waitForSelector("#writeup .text p");
-  const caption = await page.locator('#writeup [aria-label="Caption"]').innerText();
-  check("and the caption says so", caption.includes("not counting absorbances below 287 nm"), caption);
+  const caption = () => page.locator('#writeup [aria-label="Caption"]').innerText();
+  check("absorption beside emission goes by its first band", (await page.inputValue("#norm")) === "band" && (await top()) === 1.5 && (await note()).includes("Each absorption spectrum is 1 at its first band") && (await note()).includes("Stronger absorption beyond the first band runs out"), `${await top()}; ${await note()}`);
+  await page.locator("#note-kinds button", { hasText: "Arrow" }).click();
+  // the handles of an arrow above the paper would all be on its upper edge
+  const grips = await page.locator(".grip").evaluateAll((l) => l.map((e) => Math.round(e.getBoundingClientRect().top - document.querySelector("#paper").getBoundingClientRect().top)));
+  check("a new arrow points to a place on the figure, and not to where a curve has left it", grips.length === 3 && new Set(grips).size === 3, grips.join());
+  await page.click("#undo");
+  await page.click('#tools button:text-is("Peaks")');
+  await byLabel(page, "Trace to measure").selectOption({ index: 0 });
+  const place = await page.locator("#answer tbody tr", { has: page.locator("input:checked") }).locator("td").nth(1).innerText();
+  check("and the caption gives the place that Peaks finds", (await caption()).includes(`normalised to the first absorption band (${place} nm)`), `${place}; ${await caption()}`);
+  await page.screenshot({ path: join(pictures, "first-bands.png") });
+  await page.locator("#note button", { hasText: "Show all of it" }).click();
+  check("the rest of it can be shown, without the readings of 10", (await top()) > 1.5 && (await top()) < 9 && !(await note()).includes("runs out"), `${await top()}; ${await note()}`);
+  await page.selectOption("#norm", "max");
+  check("nor do they count when spectra are normalised to the highest point", (await top()) < 1.4 && (await note()).includes("Show all readings"), `${await top()}; ${await note()}`);
+  check("and the caption says so", (await caption()).includes("not counting absorbances below 287 nm"), await caption());
 
   // the name of a band stands over it on the axis of its curve, whatever the numbers on the other one
   await page.click("#two-axes");
-  await page.click('#tools button:text-is("Peaks")');
-  await page.locator("#answer", { hasText: "nm" }).waitFor();
   for (const i of [0, 1]) {
     await byLabel(page, "Trace to measure").selectOption({ index: i });
     await page.getByLabel(/^Name (the band at )?5\d\d(\.\d)? nm on the figure$/).first().check();
   }
   const over = () => page.evaluate(() => [...document.querySelectorAll("#figure svg text")].filter((q) => /^5\d\d nm$/.test(q.textContent)).map((q) => Number(q.getAttribute("y"))));
   const high = await over();
-  check("the names of bands stand over their curves on both axes", high.length === 2 && high[1] > 0 && high[1] < high[0] && (await top()) < 0.8, `${high}; ${await top()}`);
+  check("the names of bands stand over their curves on both axes", high.length === 2 && high[1] > 0 && high[1] < high[0] && (await top()) < 1.6, `${high}; ${await top()}`);
   await page.screenshot({ path: join(pictures, "names-on-two-axes.png") });
   await page.click("#two-axes");
 

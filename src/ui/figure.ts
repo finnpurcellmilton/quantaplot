@@ -12,6 +12,7 @@ import { nucleusText } from "../core/nmr";
 import { beyond, hasNmr, windowOf, without } from "../core/nmrsignals";
 import { blankOutside, divide, normaliser, stackStep, toUnit, type Normalise, type Points } from "../core/process";
 import { darkness } from "../core/dark";
+import { bandNotes, ENDS, firstBand, type FirstBand } from "../core/firstband";
 import { radiationOf } from "../core/powder";
 import { commonTitle, unitsAcross } from "../core/series";
 import { isPercent } from "../core/tauc";
@@ -58,7 +59,10 @@ export function told(i: number): Shown {
   const { options, own, plate, series } = build();
   const list = own ? own.from : shown();
   const rights = own ? [] : shown().filter(rightOf);
-  const dark = own ? [] : now.normalise === "max" || now.normalise === "area" ? shown().filter((_, k) => series[k].counts) : running(series);
+  const bands = bandsNow();
+  // readings without light matter for the scale of whatever goes by its highest value, and otherwise only where they are cut off
+  const high = own ? [] : shown().filter((_, k) => series[k].counts && !bands[k] && now.normalise !== "none" && now.normalise !== "at");
+  const dark = own ? [] : high.length ? high : running(series);
   const words = now.group === IMAGE ? micrographs.caption(plate) : own?.caption;
   const answers = now.group === IMAGE ? micrographs.answers() : measure.onFigure().map((m) => m.report);
   return {
@@ -78,6 +82,7 @@ export function told(i: number): Shown {
     normalise: own ? "none" : now.normalise,
     at: val("at") === "" ? undefined : Number(val("at")),
     dark: dark.length ? darkness(dark) : undefined,
+    ...(!own && now.normalise === "band" && { bands }),
     rescaled: !own && on("jacobian") && list.some((t) => t.kind === "emission" && t.xUnit !== now.unit),
     strip: options.strip,
     labelled: !own && options.labels!.length > 0,
@@ -253,6 +258,9 @@ const headsOf = (list: Trace[]): string[] => list.map((t) => t.yTitle?.trim() ??
 /** Those of them that run out of the figure, because nobody has set the axis. */
 const running = (series: Series[]): Trace[] => shown().filter((t, i) => series[i].counts && !heightOf(rightOf(t) ? "right" : "left"));
 
+/** The first bands of the absorption spectra, where these are what each of them is scaled to. */
+const bandsNow = (): (FirstBand | undefined)[] => (now.normalise === "band" ? shown().map(firstBand) : []);
+
 const WHAT: Record<What, string> = { concentration: "concentrations", time: "times", ph: "pH values", temperature: "temperatures", other: "numbers" };
 
 /** What every trace says, if they agree. */
@@ -287,6 +295,12 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
   const seen = gone ? real.map((p) => ({ x: p.x, y: p.y.map((v, i) => (p.x[i] > gone[0] && p.x[i] < gone[1] ? NaN : v)) })) : real;
   const clear = own ? [] : shown().map(clearOf);
   const at = val("at") === "" ? undefined : Number(val("at"));
+  const bands = own ? [] : bandsNow();
+  /** Somebody who zoomed in on the rise behind a band wants to see all of it. */
+  const inSight = (b: FirstBand) => {
+    const x = convertX(b.at, "nm", now.unit);
+    return !(now.range && (x < now.range[0] || x > now.range[1])) && !(gone && x > gone[0] && x < gone[1]);
+  };
   const failed: string[] = [];
   /** The values worth showing of each infrared trace, scaled as the trace is. */
   const within: [number, number][] = [];
@@ -295,7 +309,7 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
   const view = now.range && now.group === "infrared" ? now.range.map((v) => convertX(v, now.unit, "cm-1")).sort((a, b) => a - b) : [];
   const ramp = rampNow();
   const series = own?.series ?? list.map((t, i): Series => {
-    const by = normaliser(clear[i] && now.normalise !== "at" ? blankOutside(seen[i], clear[i]) : seen[i], t.kind, now.normalise, now.range, at);
+    const by = bands[i]?.height ?? normaliser(clear[i] && now.normalise !== "at" ? blankOutside(seen[i], clear[i]) : seen[i], t.kind, now.normalise, now.range, at);
     if (by === null) failed.push(t.name);
     // a file that runs to 1 beside one that runs to 100
     const up = percent && now.normalise === "none" && (t.kind === "transmittance" || t.kind === "reflectance") && !isPercent(t) ? 0.01 : (AMPERES[amps[rights[i] ? 1 : 0] ?? ""] ?? 1);
@@ -315,7 +329,7 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
     const { shape, hollow, shade, marks } = t.style ?? {};
     const first = cycles ? list.find((o) => o.cycle === t.cycle) : ways[0];
     const middle = cycles !== null && cycles.length > MANY && t.cycle !== cycles[0] && t.cycle !== cycles[cycles.length - 1];
-    return { label: cycles ? `Cycle ${t.cycle}` : t.loop !== undefined ? curveName(ways[0].name) : t.name, ...look(shown()[i], ramp), ...readings(divide(points[i], (by ?? 1) * up), t), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...((between || middle || t !== first) && { unnamed: true }), ...(rights[i] && { right: true }), ...(clear[i] && { counts: clear[i] }), shape: shape ?? (isSorption(t.kind) ? solids.indexOf(t.loop ?? t.id) : undefined), hollow: isSorption(t.kind) && t.down ? !hollow : hollow, shade, ...(t.loop !== undefined && { way: { of: t.loop, down: t.down, cycle: t.cycle } }) };
+    return { label: cycles ? `Cycle ${t.cycle}` : t.loop !== undefined ? curveName(ways[0].name) : t.name, ...look(shown()[i], ramp), ...readings(divide(points[i], (by ?? 1) * up), t), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...((between || middle || t !== first) && { unnamed: true }), ...(rights[i] && { right: true }), ...(clear[i] && { counts: clear[i] }), ...(bands[i] && !stacked() && inSight(bands[i]!) && { upTo: ENDS }), shape: shape ?? (isSorption(t.kind) ? solids.indexOf(t.loop ?? t.id) : undefined), hollow: isSorption(t.kind) && t.down ? !hollow : hollow, shade, ...(t.loop !== undefined && { way: { of: t.loop, down: t.down, cycle: t.cycle } }) };
   });
   const apart = stacked();
   if (apart) {
@@ -557,7 +571,8 @@ function paint(): void {
   if (own?.warning) messages.push(own.warning);
   if (failed.length) messages.push(`Not normalised, because there is no positive signal to divide by there: ${failed.length > 8 ? `${failed.length} traces` : failed.join(", ")}.`);
   else if (different && now.normalise === "none") messages.push("These traces are in different units, so their heights can't be compared. Normalise them, or use two vertical axes.");
-  else if (different && !now.normaliseChosen) messages.push("Normalised, because these traces are in different units. You can also use two vertical axes.");
+  else if (different && !now.normaliseChosen) messages.push(`Normalised, because these traces are in different units. ${now.normalise === "band" ? "Each absorption spectrum is 1 at its first band, and each emission spectrum at its highest point. " : ""}You can also use two vertical axes.`);
+  if (!own && now.normalise === "band") messages.push(...bandNotes(shown(), bandsNow()));
   const across = own || now.unit !== "other" ? [] : unitsAcross(shown().map((t) => t.xTitle ?? "")).filter(Boolean);
   if (across.length > 1) messages.push(`Along the horizontal axis, these traces are in different units (${across.map(plain).join(", ")}), so they can\u2019t be compared. Use a panel for each unit, or change the unit in one of the tables.`);
   const ramp = own && now.group !== BARS ? null : rampNow();
@@ -566,18 +581,24 @@ function paint(): void {
   const lost = offLog(series, { ...options, yLog: options.yLog && now.group !== "ns" && (!own || own.names !== undefined) });
   if (lost) messages.push(`${lost === 1 ? "One reading at zero or below isn\u2019t" : `${lost} readings at zero or below aren\u2019t`} on the figure, because a logarithmic axis has no zero.`);
   const dark = own ? [] : running(series);
-  if (dark.length) messages.push(`Absorbances ${darkness(dark)} jump or are impossible, usually because no light came through there. They don\u2019t set the scale, so they run out of the figure. `);
+  /** What runs out of the frame, the button that shows it, and what the axis is fitted to then. */
+  const outside: [said: string, button: string, all: (s: Series) => Series | undefined][] = [];
+  if (dark.length) outside.push([`Absorbances ${darkness(dark)} jump or are impossible, usually because no light came through there. They don\u2019t set the scale, so they run out of the figure.`, "Show all readings", (s) => s.counts && s]);
+  const counted = (s: Series): Series => (s.counts ? { ...s, ...blankOutside(s, s.counts) } : s);
+  const { xRange, gone, beyond: names = [] } = r.geometry;
+  const rises = (s: Series) => s.upTo !== undefined && counted(s).y.some((v, i) => v > (s.right ? r.geometry.yRight! : r.geometry.yRange)[1] && s.x[i] >= xRange[0] && s.x[i] <= xRange[1] && !(gone && s.x[i] > gone[0] && s.x[i] < gone[1]));
+  if (series.some((s) => rises(s) && !heightOf(s.right ? "right" : "left"))) outside.push([`Stronger absorption beyond the first band runs out of the figure${names.length ? `, with the name${names.length > 1 ? `s of ${names.length} bands` : ` of the band at ${names[0]}`}` : ""}.`, "Show all of it", (s) => (s.upTo === undefined ? undefined : counted(s))]);
   note.textContent = messages.join(" ");
-  sayNew(note.textContent.trim(), "note");
-  if (dark.length) note.append(el("button", { type: "button", className: "link", textContent: "Show all readings", onclick: () => {
+  sayNew([...messages, ...outside.map(([said]) => said)].join(" "), "note");
+  for (const [said, button, all] of outside) note.append(` ${said} `, el("button", { type: "button", className: "link", textContent: button, onclick: () => {
     for (const side of ["left", "right"] as const) {
       const mine = series.filter((s) => (s.right ? "right" : "left") === side);
-      if (mine.some((s) => s.counts)) setHeight(side, autoY(mine, r.geometry.xRange, on("log")));
+      if (mine.some(all)) setHeight(side, autoY(mine.map((s) => all(s) ?? s), xRange, on("log")));
     }
     now.unsaved = true;
     draw();
   } }));
-  note.hidden = !messages.length;
+  note.hidden = !messages.length && !outside.length;
 
   const per = own?.per ?? 1;
   input("x0").placeholder = tidyNumber(r.geometry.xRange[0] / per);

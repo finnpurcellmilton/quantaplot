@@ -88,7 +88,8 @@ export function area(p: Points, range?: [number, number]): number {
   return sum;
 }
 
-export type Normalise = "none" | "max" | "area" | "at";
+/** To "band" goes by the first band of an absorption spectrum, and by the highest value for all else. */
+export type Normalise = "none" | "max" | "band" | "area" | "at";
 
 /** Kinds whose signal can be negative are scaled by their largest absolute value. */
 export const SIGNED: ReadonlySet<Kind> = new Set(["cd", "g", "cv", "iv", "dsc", "dtg"]);

@@ -13,6 +13,7 @@ The page shows only the tools and settings that fit the traces on the figure. If
 | How do I … | Where it is |
 | --- | --- |
 | bring spectra to the same height (normalise, normalize) | **Settings**, **Normalise** |
+| bring the first absorption band of dots to 1, beside their emission | **Settings**, **Normalise**, then **To the first band of each**. It is there when an absorption spectrum is on the figure |
 | use two y axes | **Settings**, **Use two vertical axes**. The button is there when the traces are in different units |
 | put spectra above each other (stack them with an offset) | **Settings**, **Stack the traces**, then **Offset (%)** |
 | move or hide the legend (the key) | **Settings**, **Legend** |

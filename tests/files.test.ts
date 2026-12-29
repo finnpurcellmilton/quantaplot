@@ -507,6 +507,18 @@ describe("saved work", () => {
     expect([back.active, back.whole]).toEqual([1, true]);
   });
 
+  it("looks as it did before the page scaled dots to their first bands", () => {
+    const parked = { photon: { unit: "nm" as const, log: false, xlabel: "", ylabel: "", normalise: "max", normaliseChosen: false, controls: { stack: false } } };
+    const scaled = (normalise: string, more = {}) => ({ ...work, view: { ...work.view, normalise, normaliseChosen: false, ...more } });
+    const chosen = (w: StoredWork, version: string) => readWork(writeWork(w, version)).view.normaliseChosen;
+    // the page took the highest points by itself, and would take the first bands now
+    expect([chosen(scaled("max"), "0.34.0"), chosen(scaled("max"), "0.35.0")]).toEqual([true, false]);
+    // what it chose for other kinds is still what it would choose
+    expect([chosen(scaled("none"), "0.34.0"), chosen(scaled("max", { group: "nmr 1H" }), "0.34.0")]).toEqual([false, false]);
+    const back = (version: string) => readWork(writeWork(scaled("none", { group: "ns", parked }), version)).view.parked!.photon.normaliseChosen;
+    expect([back("0.34.0"), back("0.35.0")]).toEqual([true, false]);
+  });
+
   it("keeps numbers that are zero or below it", () => {
     const { x, y } = work.traces[0];
     // a strong acid of 1 M has a pH of 0, and one of 2 M less

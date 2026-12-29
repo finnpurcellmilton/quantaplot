@@ -10,6 +10,7 @@ import { partsOf, type Plate } from "./plate";
 import { radiationOf, radiationText } from "./powder";
 import { plural, preparation, type Preparable } from "./prepare";
 import { SIGNED, type Normalise } from "./process";
+import { bandsAt, type FirstBand } from "./firstband";
 import { isThermal, massOf, rateOfRamp, rateText } from "./thermal";
 import { gasName, isSorption } from "./adsorption";
 import { hertz } from "./impeded";
@@ -21,7 +22,7 @@ import type { Table } from "./tables";
 import { curveName, firstWays } from "./sweeps";
 import type { Kind, Recorded, Spectrum, XUnit } from "./types";
 import { isCurve, isFalling, isInfrared, isPhoton, isTime, X_LABEL } from "./units";
-import { figure, type Sentence, type Written } from "./working";
+import { figure, SHOULDER_PLACED, type Sentence, type Written } from "./working";
 
 /**
  * Writes the caption and methods for a figure. It says only what the files and the settings say.
@@ -39,6 +40,8 @@ export interface Shown {
   normalise: Normalise;
   /** Where traces were set to 1, in the unit of the axis. */
   at?: number;
+  /** The first band of each trace, where absorption spectra were set to 1 there. Those without one go by their highest value. */
+  bands?: (FirstBand | undefined)[];
   /** Where no light came through, such as "below 284 nm", if those readings don't set the scale. */
   dark?: string;
   /** Emission was rescaled for an energy axis. */
@@ -227,8 +230,18 @@ function wavelengthOf(traces: Trace[], gap: string, typed: Typed): string {
   return `${known.length > 3 ? `${known[0]} to ${known.at(-1)}` : list(known)} nm${rest.length ? ` (${rest.length > 3 ? `${rest.length} others` : list(rest)} at ${gap} nm)` : ""}`;
 }
 
+/** Which spectra went by their first bands, and which absorption spectra have none. Nothing where none has one, as all go by their maxima then. */
+function banded(s: Shown): { clear: FirstBand[]; without: Trace[]; others: Trace[] } | undefined {
+  const clear = s.normalise === "band" ? (s.bands ?? []).filter((b) => b !== undefined) : [];
+  const rest = s.traces.filter((_, i) => !s.bands?.[i]);
+  return clear.length ? { clear, without: rest.filter((t) => t.kind === "absorption"), others: rest.filter((t) => t.kind !== "absorption") } : undefined;
+}
+
+/** Did all traces go by their maxima, also because no absorption spectrum has a clear first band? */
+const toHighest = (s: Shown): boolean => s.normalise === "max" || (s.normalise === "band" && !banded(s));
+
 /** What didn't count when the traces were scaled. */
-const unlit = (s: Shown): string => (s.dark && (s.normalise === "max" || s.normalise === "area") ? `, not counting absorbances ${s.dark}, where almost no light was transmitted` : "");
+const unlit = (s: Shown): string => (s.dark && (toHighest(s) || s.normalise === "area" || banded(s)?.without.length) ? `, not counting absorbances ${s.dark}, where almost no light was transmitted` : "");
 
 /** What the axis on the right is for: the kinds of traces there, if the left one has others, and their names if not. */
 function onRight(s: Shown): string {
@@ -241,16 +254,36 @@ function onRight(s: Shown): string {
 /** Short names of the kinds that can be negative, where they are on one figure with others. */
 const BOTH_WAYS: Partial<Record<Kind, string>> = { cd: "CD", g: "g", dsc: "DSC", dtg: "DTG" };
 
+/** What traces were divided by, where that is the highest value of each. */
+function highest(traces: Trace[], many: boolean, nmr?: boolean): string {
+  const their = (one: string, more = `${one}s`) => (many ? `their ${more}` : `its ${one}`);
+  const signed = unique(traces.filter((t) => SIGNED.has(t.kind)).map((t) => BOTH_WAYS[t.kind] ?? KIND[t.kind]));
+  const all = traces.every((t) => SIGNED.has(t.kind));
+  const most = nmr ? their("tallest signal") : all ? their("largest absolute value") : their("maximum", "maxima");
+  return `${most} in the range shown${signed.length && !all ? ` (for ${list(signed)}, to the largest absolute value)` : ""}`;
+}
+
+/** How spectra were scaled to their first bands, and what the others went by. */
+function toBands(s: Shown, { clear, without, others }: NonNullable<ReturnType<typeof banded>>): string {
+  // the sentence before says what CD is
+  const kinds = unique(others.map((t) => (t.kind === "cd" ? "CD" : KIND[t.kind])));
+  const rest = `the ${kinds.length > 1 || !kinds[0] ? "other" : kinds[0]} ${others.length > 1 ? "spectra" : "spectrum"} to ${highest(others, others.length > 1)}`;
+  const one = without.length === 1;
+  const names = without.length > 8 ? `${without.length} other absorption spectra` : list(without.map((t) => t.name));
+  return [
+    `The absorption ${clear.length > 1 ? "spectra are normalised to their first absorption bands" : "spectrum is normalised to the first absorption band"} (${bandsAt(clear, s.unit)})${others.length ? `, and ${rest}` : ""}.`,
+    ...(without.length ? [`${names} ${one ? "has" : "have"} no clear first band, so ${one ? "it is" : "they are"} normalised to ${highest(without, !one)}${unlit(s)}.`] : []),
+  ].join(" ");
+}
+
 /** What was done to all traces for the figure, which every caption says in the same words. `noun` is what one of them is called. */
 function arranged(s: Shown, noun: string, many: boolean): string[] {
   const these = many ? `The ${plural(noun)} are` : `The ${noun} is`;
-  const their = (one: string, more = `${one}s`) => (many ? `their ${more}` : `its ${one}`);
-  const signed = unique(s.traces.filter((t) => SIGNED.has(t.kind)).map((t) => BOTH_WAYS[t.kind] ?? KIND[t.kind]));
-  const all = s.traces.every((t) => SIGNED.has(t.kind));
-  const most = s.nmr ? their("tallest signal") : all ? their("largest absolute value") : their("maximum", "maxima");
   const less = s.nmr ? ", not counting solvent, water and reference signals" : unlit(s);
+  const bands = banded(s);
   return [
-    s.normalise === "max" && `${these} normalised to ${most} in the range shown${signed.length && !all ? ` (for ${list(signed)}, to the largest absolute value)` : ""}${less}.`,
+    bands && toBands(s, bands),
+    toHighest(s) && `${these} normalised to ${highest(s.traces, many, Boolean(s.nmr))}${less}.`,
     s.normalise === "area" && `${these} normalised to unit area in the range shown${less}.`,
     s.normalise === "at" && s.at !== undefined && `${these} normalised to 1 at ${s.unit === "p/p0" ? "p/p_{0} = " : ""}${`${s.at}${s.unit === "2theta" ? "" : " "}${UNIT[s.unit] ?? ""}`.trim()}.`,
     s.dark && !unlit(s) && `Absorbances ${s.dark}, where almost no light was transmitted, are off scale.`,
@@ -857,7 +890,7 @@ export function methods(shown: Shown | Shown[], used: Trace[], measured: Written
   const shifts = [...first, ...planeTreated(used.filter((t) => t.plane || t.dosy)).filter((s) => !first.some((f) => f.text === s.text))];
   // how the shifts were set is told above, for all nuclei together
   const told = [...shifts.map((s) => s.text), ...used.flatMap((t) => (t.nmr ? [referenced(t.nmr).text] : []))];
-  const how: Sentence[] = [];
+  const how: Sentence[] = [shown].flat().some((s) => banded(s)?.clear.some((b) => b.shoulder)) ? [SHOULDER_PLACED] : [];
   for (const m of measured.flatMap((w) => w.method)) if (!told.includes(m.text) && !how.some((h) => h.text === m.text)) how.push(m);
 
   const sources: Source[] = [];

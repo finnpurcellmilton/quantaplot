@@ -172,6 +172,8 @@ function strongestAtEnd(s: Trace, which: string): string[] {
 /** Why an emission band can have a place in nm and none in eV. */
 export const NO_TOP = "After that, this band has no highest point of its own, because the readings keep rising to the end of the trace or into the band beside it.";
 
+/** How it was done, for a paper. */
+export const SHOULDER_PLACED: Sentence = { text: "Shoulders were located at the minimum of the second derivative with respect to photon energy." };
 const SHOULDER = "This is a shoulder, not a maximum. It is placed where the second derivative against energy is lowest, so it is less certain than a peak.";
 
 export function peakReport(s: Trace, f: Feature, background: boolean): Report | null {
@@ -187,7 +189,7 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
     out.cautions.push(SHOULDER, ...impossible(s), ...lastLight(s));
     out.written = {
       result: `${s.name}: ${what}shoulder at ${nm(w)} nm (${e.toFixed(3)} eV).`,
-      method: [{ text: "Shoulders were located at the minimum of the second derivative with respect to photon energy." }],
+      method: [SHOULDER_PLACED],
     };
     return out;
   }

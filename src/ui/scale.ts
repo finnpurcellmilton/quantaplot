@@ -8,6 +8,7 @@ import { insetFont } from "../core/panels";
 import { type ShowAs, treated } from "../core/infrared";
 import { radiationOf } from "../core/powder";
 import { litParts } from "../core/dark";
+import { suitsBands } from "../core/firstband";
 import { darkIn } from "../core/process";
 import { SINGLE, type XUnit } from "../core/types";
 import { canWide, convertX, COPPER, groupOf, isNmr, isPhoton, isWide } from "../core/units";
@@ -269,7 +270,7 @@ export function chooseScale(): void {
   const both = shown().some((t) => t.calculated) && shown().some((t) => !t.calculated);
   if (now.group === BARS) now.normalise = "none";
   // how tall NMR peaks are says nothing from one spectrum to the next
-  else if (!now.normaliseChosen) now.normalise = both || (isNmr(now.group) && shown().length > 1) || (now.group !== "infrared" && clash()) ? "max" : "none";
+  else if (!now.normaliseChosen) now.normalise = both || (isNmr(now.group) && shown().length > 1) || (now.group !== "infrared" && clash()) ? (now.group === "photon" && !both && suitsBands(shown()) ? "band" : "max") : "none";
 }
 
 /** Tools with a plot of their own. */

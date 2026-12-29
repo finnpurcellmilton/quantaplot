@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { bracketed, docx, onPage, plainText, runs, wordHtml, type Page } from "../src/core/docx";
 import { crc32 } from "../src/core/png";
 import type { Table } from "../src/core/tables";
+import type { FirstBand } from "../src/core/firstband";
 import type { Spectrum } from "../src/core/types";
-import { mainFeature, peakReport, peakRows, plainReport, stokesReport, toCheck, valueRows, yieldReport, type Report, type Written } from "../src/core/working";
+import { mainFeature, peakReport, peakRows, plainReport, SHOULDER_PLACED, stokesReport, toCheck, valueRows, yieldReport, type Report, type Written } from "../src/core/working";
 import { caption, captionLines, fill, methods, tells, type Shown } from "../src/core/writeup";
 import { example } from "../src/example";
 
@@ -33,6 +34,30 @@ describe("the caption", () => {
     // the caption has said it, so the methods don't
     expect(text(methods(scaled, scaled.traces, [], "1"))).not.toMatch(/normalised|divided by|transmitted/);
     expect(caption(shown([trace("decay", undefined, "ns"), trace("irf", undefined, "ns")]))).toContain("Photoluminescence decay of [sample] in [solvent], with the instrument response function (IRF).");
+  });
+
+  it("says which spectra go by their first bands, and where these are", () => {
+    const at = (nm: number, shoulder = false): FirstBand => ({ at: nm, ev: 1239.842 / nm, height: 0.2, shoulder });
+    const said = (s: Shown) => [caption(s), text(methods(s, s.traces, [], "1"))] as const;
+    const one = shown([trace("absorption"), trace("emission")], { normalise: "band", bands: [at(547.93), undefined] });
+    expect(said(one)[0]).toContain("The absorption spectrum is normalised to the first absorption band (547.9 nm), and the emission spectrum to its maximum in the range shown.");
+    expect(said(one)[1]).not.toMatch(/normalised|Shoulders/);
+    expect(said({ ...one, unit: "eV" })[0]).toContain("(2.263 eV)");
+    // readings without light are cut off then, but didn't count for anything
+    expect(said({ ...one, dark: "below 284 nm" })[0]).toContain("in the range shown. Absorbances below 284 nm, where almost no light was transmitted, are off scale.");
+    const powder = { ...trace("absorption"), name: "CdS powder" };
+    const many = shown([trace("absorption"), trace("absorption"), powder, trace("emission"), trace("emission")], { normalise: "band", bands: [at(500), at(522, true)], dark: "below 284 nm" });
+    expect(said(many)[0]).toContain("The absorption spectra are normalised to their first absorption bands (500.0 and 522.0 nm, where 522.0 nm is a shoulder), and the emission spectra to their maxima in the range shown. CdS powder has no clear first band, so it is normalised to its maximum in the range shown, not counting absorbances below 284 nm, where almost no light was transmitted.");
+    // how a shoulder was placed is said once, also where it was measured
+    const measured: Written = { result: "", method: [SHOULDER_PLACED] };
+    expect(text(methods(many, many.traces, [measured], "1")).split(SHOULDER_PLACED.text)).toHaveLength(2);
+    // without any other kind, and with several
+    expect(said(shown([trace("absorption"), powder], { normalise: "band", bands: [at(500)] }))[0]).toContain("(500.0 nm). CdS powder has no clear first band, so it is normalised to its maximum in the range shown.");
+    expect(said(shown([trace("absorption"), trace("emission"), trace("excitation")], { normalise: "band", bands: [at(500)] }))[0]).toContain("(500.0 nm), and the other spectra to their maxima in the range shown.");
+    // a CD spectrum can be deepest below zero
+    expect(said(shown([trace("absorption"), trace("cd")], { normalise: "band", bands: [at(500)] }))[0]).toContain("(500.0 nm), and the CD spectrum to its largest absolute value in the range shown.");
+    // where none has such a band, all of them go by their maxima
+    expect(said(shown([powder, trace("emission")], { normalise: "band", bands: [] }))[0]).toContain("The spectra are normalised to their maxima in the range shown.");
   });
 
   it("says that simulated data are simulated, whatever is typed as the sample", () => {

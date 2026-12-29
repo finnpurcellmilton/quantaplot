@@ -166,6 +166,8 @@ export const prepare = createPrepare($<HTMLDetailsElement>("prepare"), {
   all: () => now.traces,
   changed(which) {
     measure.moved(which);
+    // a band can come out when a baseline is subtracted, or be cut away
+    chooseScale();
     update();
   },
   add(...s) {

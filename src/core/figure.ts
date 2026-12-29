@@ -24,6 +24,8 @@ export interface Series {
   shift?: number;
   /** The parts whose heights the axis is fitted to, where readings beside them are only noise. Those run out of the frame. */
   counts?: [number, number][];
+  /** Higher readings don't make the axis longer. They run out of the frame. A logarithmic axis has space for them. */
+  upTo?: number;
   /** Lines are cut off at this height, so that a tall one doesn't run through the trace above. */
   lid?: number;
   /** Left out of the key, because a label on the curve says what it is. */
@@ -430,7 +432,7 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   const cut = o.gap && o.gap[0] > xRange[0] && o.gap[1] < xRange[1] && o.gap[0] < o.gap[1] ? o.gap : undefined;
   const gone = (x: number) => cut !== undefined && x > cut[0] && x < cut[1];
   /** What is left out of the horizontal axis doesn't count for the vertical one. */
-  const seenOf = (list: Series[]) => list.map((s) => (s.counts ? { ...s, ...blankOutside(s, s.counts) } : s)).map((s) => (cut ? { ...s, y: s.y.map((v, i) => (gone(s.x[i]) ? NaN : v)) } : s));
+  const seenOf = (list: Series[], log: boolean) => list.map((s) => (s.counts ? { ...s, ...blankOutside(s, s.counts) } : s)).map((s) => (s.upTo === undefined || log ? s : { ...s, y: s.y.map((v) => Math.min(v, s.upTo!)) })).map((s) => (cut ? { ...s, y: s.y.map((v, i) => (gone(s.x[i]) ? NaN : v)) } : s));
   const rLog = o.right?.log ?? o.yLog;
   const roomy = (r: [number, number], log: boolean): [number, number] => {
     if (low > 0) r = [r[1] - (r[1] - r[0]) / (1 - low), r[1]];
@@ -438,8 +440,8 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
     if (log && !(r[0] > 0)) r = [Math.max(r[1], 1) / 1e4, Math.max(r[1], 1)];
     return r[0] === r[1] ? [r[0] - 0.5, r[1] + 0.5] : r;
   };
-  const yRange = even?.y ?? roomy(o.yRange ?? autoY(seenOf(two ? given.filter((s) => !s.right) : given), xRange, o.yLog, o.yFit, o.yData, o.yZero), o.yLog);
-  const yRight = two ? roomy(o.right!.range ?? autoY(seenOf(given.filter((s) => s.right)), xRange, rLog, false, undefined, o.yZero), rLog) : undefined;
+  const yRange = even?.y ?? roomy(o.yRange ?? autoY(seenOf(two ? given.filter((s) => !s.right) : given, o.yLog), xRange, o.yLog, o.yFit, o.yData, o.yZero), o.yLog);
+  const yRight = two ? roomy(o.right!.range ?? autoY(seenOf(given.filter((s) => s.right), rLog), xRange, rLog, false, undefined, o.yZero), rLog) : undefined;
   /** The value on the left axis at the height of one on the right axis. From here on, everything is drawn against the left one. */
   const across = (v: number): number => {
     const [a, b] = yRight!;

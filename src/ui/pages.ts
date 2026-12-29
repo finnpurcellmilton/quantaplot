@@ -60,7 +60,8 @@ export function offer(text: string, label: string, undo: () => Promise<void>): H
   return p;
 }
 
-export function problem(text: string): HTMLElement {
+/** One that says something about the program and not about what was just pressed can be quiet: the page stays where it is. */
+export function problem(text: string, { quiet = false } = {}): HTMLElement {
   const p = document.createElement("p");
   p.className = "warn";
   const close = document.createElement("button");
@@ -72,16 +73,19 @@ export function problem(text: string): HTMLElement {
   span.textContent = text;
   p.append(span, close);
   messages().append(p);
-  first ??= p;
+  if (quiet) return p;
+  fresh.push(p);
   clearTimeout(waiting);
   waiting = window.setTimeout(() => {
-    if (!busyThere()) first!.scrollIntoView({ block: "nearest" });
-    first = undefined;
+    // some are gone again by now
+    const first = fresh.find((m) => m.isConnected);
+    fresh = [];
+    if (!busyThere()) first?.scrollIntoView({ block: "nearest" });
   }, 200);
   return p;
 }
 /** Whoever pressed something further down the page wouldn't see what is said above it. So the first of the new messages is brought into view, once all are there. */
-let first: HTMLElement | undefined;
+let fresh: HTMLElement[] = [];
 let waiting = 0;
 /** The figure and the box that someone is busy with stay where they are. */
 const busyThere = (): boolean => document.activeElement === paper || !!document.activeElement?.matches("textarea, input:not([type=checkbox], [type=radio], [type=file])");

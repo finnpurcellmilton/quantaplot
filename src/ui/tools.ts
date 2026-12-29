@@ -334,7 +334,7 @@ export const drafts = createDrafts($("drafts"), $<HTMLInputElement>("keep-draft"
   },
   busy: () => now.dragFrom !== null || now.turning !== null || now.restoring,
   empty: () => !anything() && !structures.count() && !chemistry.count(),
-  say: problem,
+  say: (text) => problem(text, { quiet: true }),
   forget() {
     const had = [LOOKS, WAYS].flatMap((k) => (localStorage.getItem(k)?.includes('"') ? [[k, localStorage.getItem(k)!]] : []));
     if (!had.length) return;

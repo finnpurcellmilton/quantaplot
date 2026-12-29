@@ -2,7 +2,7 @@ import type { GivenError } from "./bars";
 import { atEnd, chance, fitCurve, type Curve, type CurveFit, type Fitted, type Sought } from "./curve";
 import { list } from "./labels";
 import { withError } from "./lifetime";
-import { areMany, atStart, fitTyped, formulaText, ownReport, sideOf, understand, unitsFor, untyped, valuesText, type Owned, type Side, type Typed } from "./owned";
+import { areMany, atStart, fitTyped, formulaText, ownReport, sideOf, understand, unitsFor, UNNAMED, untyped, valuesText, type Owned, type Side, type Typed } from "./owned";
 import type { Points } from "./process";
 import { isMolar, SCALE, type Taken, type What } from "./series";
 import { CITE } from "./sources";
@@ -117,7 +117,7 @@ export function axisTitle(o: Pick<Asked, "what" | "unit" | "title">): string {
   if (o.what === "other") return o.title?.trim() || "What was changed";
   return `${o.title?.trim() || name}${o.unit ? ` (${o.unit})` : ""}`;
 }
-const inWords = (o: Asked) => ({ concentration: "concentration", time: "time", temperature: "temperature", ph: "pH", other: o.title?.trim() || "what was changed" })[o.what];
+const inWords = (o: Asked) => ({ concentration: "concentration", time: "time", temperature: "temperature", ph: "pH", other: o.title?.trim() || "[the quantity that was varied]" })[o.what];
 const symbolOf = (o: Asked) => ({ concentration: "c", time: "t", temperature: "T", ph: "pH", other: "x" })[o.what];
 
 /* ---------- the parts that every answer has ---------- */
@@ -158,7 +158,7 @@ export function relate(o: Asked): Answer | string {
   if (typeof answer === "string" || !answer.report) return answer;
   const first = answer.report.results.find((v) => v.value.includes("\u00b1"));
   if (first) first.note = `\u00b1 is one standard error${first.note ? `, ${first.note}` : ""}`;
-  if (o.sample) Object.assign(answer.report.written, { result: `For ${o.sample}, ${lower(answer.report.written.result)}` });
+  if (o.sample) Object.assign(answer.report.written, { result: `For ${o.sample}, ${lower(answer.report.written.result).replace(/^A (?=\S+ fit )/, "a ")}` });
   const unused = o.readings.some((q) => q.error !== undefined) ? ["The errors of the table don\u2019t go into the fit. Each point counts as it would without them."] : [];
   answer.report.steps.unshift(...(o.before ?? []), ...(o.left ? [o.left] : []), ...unused);
   if (o.left) answer.report.written.method.push({ text: o.left });
@@ -175,8 +175,8 @@ const few = (n: number, least: number): string => `This needs at least ${least} 
 
 /** Both axes in words, for a formula and the units of its values. */
 export function sidesOf(o: Asked): { x: Side; y: Side } {
-  const x = o.what === "other" ? sideOf(o.title?.trim() || "what was changed") : { words: o.what === "ph" ? "the pH" : `the ${inWords(o)}`, unit: o.unit };
-  return { x: o.what === "other" && !o.title?.trim() ? { words: "what was changed", unit: "" } : x, y: { words: o.taken.words, unit: sideOf(o.taken.label).unit } };
+  const x = o.what === "other" ? sideOf(o.title?.trim() || UNNAMED) : { words: o.what === "ph" ? "the pH" : `the ${inWords(o)}`, unit: o.unit };
+  return { x: o.what === "other" && !o.title?.trim() ? { words: UNNAMED, unit: "" } : x, y: { words: o.taken.words, unit: sideOf(o.taken.label).unit } };
 }
 
 function typed(o: Asked, base: Answer): Answer | string {
@@ -256,7 +256,9 @@ function line(o: Asked, base: Answer): Answer | string {
   const [slope, cut] = [f.scale[0], f.scale[1] as Fitted | undefined];
   const out = empty();
   const [s, w] = [symbolOf(o), o.taken.words];
-  const unit = per(o.unit);
+  // an area in mAU·s gives a slope in mAU·s per mg/L; an absorbance has no unit
+  const high = o.taken.absorbance ? "" : sideOf(o.taken.label).unit;
+  const unit = [high, per(o.unit)].filter(Boolean).join(" ");
   const u = o.unit && ` ${o.unit}`;
   const molar = isMolar(o.unit);
   const path = o.path && o.path > 0 ? o.path : 1;
@@ -267,7 +269,7 @@ function line(o: Asked, base: Answer): Answer | string {
     out.results.push({ name: "Molar absorption coefficient", value: `${pm(e.value, e.error)} M^{\u22121} cm^{\u22121}`, note: between(e.range) });
   }
   out.results.push({ name: "Slope", value: `${pm(slope.value, slope.error)}${unit && ` ${unit}`}`, note: beer ? undefined : between(slope.range) });
-  if (cut) out.results.push({ name: "Intercept", value: pm(cut.value, cut.error) });
+  if (cut) out.results.push({ name: "Intercept", value: `${pm(cut.value, cut.error)}${high && ` ${high}`}` });
   out.results.push({ name: "R^{2}", value: figure(Math.min(f.r2, f.r2 < 1 ? 0.99999 : 1), f.r2 > 0.999 ? 5 : 4) });
 
   const mean = (v: number[]) => p6(v.reduce((a, b) => a + b, 0) / n);
@@ -353,9 +355,9 @@ function line(o: Asked, base: Answer): Answer | string {
   const off = slope.value > 0 && o.what === "concentration" && offZero(f);
   if (off) out.cautions.push(`The line doesn't go through zero (95%: ${figure(off[0], 3)} to ${figure(off[1], 3)}). The blank may differ from the solvent of the standards.`);
 
-  out.written.result = `${atStart(w)} against ${inWords(o)}: slope of ${pm(slope.value, slope.error)}${unit && ` ${unit}`}${beer ? `, or a molar absorption coefficient of ${pm(slope.value / SCALE[o.unit] / path, slope.error / SCALE[o.unit] / path)} M^{\u22121} cm^{\u22121}` : ""} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).${names.length ? ` ${names.join("; ")}.` : ""}`;
-  out.written.method.unshift({ text: `${atStart(w)} ${areMany(w) ? "were" : "was"} fitted against ${inWords(o)} with a straight line${o.origin ? " through the origin" : ""} by unweighted least squares.${beer ? ` The path length was ${path} cm.` : ""} Errors are one standard error.` });
-  return { ...base, curve: drawn(f, o.origin ? [0, ...x] : x), curveName: "Straight line", fitted: f.fit, report: out, found: f.scale, caption: `${base.caption}, with a straight line fitted${o.origin ? " through the origin" : ""}.` };
+  out.written.result = `A linear fit of ${w} against ${inWords(o)} has a slope of ${pm(slope.value, slope.error)}${unit && ` ${unit}`}${beer ? `, which gives a molar absorption coefficient of ${pm(slope.value / SCALE[o.unit] / path, slope.error / SCALE[o.unit] / path)} M^{\u22121} cm^{\u22121}` : ""} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).${names.length ? ` ${names.join("; ")}.` : ""}`;
+  out.written.method.unshift({ text: `${atStart(w)} ${areMany(w) ? "were" : "was"} fitted against ${inWords(o)} with a straight line${o.origin ? " through the origin" : ""} by unweighted least squares.${beer ? ` The path length was ${path} cm.` : ""} Uncertainties (\u00b1) are standard errors.` });
+  return { ...base, curve: drawn(f, o.origin ? [0, ...x] : x), curveName: "Straight line", fitted: f.fit, report: out, found: f.scale, caption: `${base.caption}, with a linear fit${o.origin ? " through the origin" : ""}.` };
 }
 
 /** Say so where little light was left to measure. */
@@ -478,7 +480,7 @@ function quench(o: Asked, base: Answer): Answer | string {
   out.sources.push(CITE.photochemistry);
   out.written = {
     result: `Quenching of ${lower(o.taken.words.replace(/^the /, ""))}: ${form === "two" ? `constants of ${about(k.value, k.error)}${second ? ` and ${about(second.value, second.error)}` : ""}${unit}` : `K_{SV} = ${about(k.value, k.error)}${unit}`}${form === "part" ? ` for the accessible ${figure(100 * f.v[1].value, 3)}% of the emission` : ""}${kq ? `, k_{q} = ${about(kq.value, kq.error)} M^{\u22121} s^{\u22121}` : ""} (n = ${n}).`,
-    method: [{ text: `Quenching was described with ${{ one: "the Stern\u2013Volmer equation", two: "the Stern\u2013Volmer equation for combined dynamic and static quenching", part: "the Stern\u2013Volmer equation for a fraction a of accessible emitters" }[form]}, ${law}. The constants and F_{0} were fitted together by least squares to the logarithm of ${o.ratio ? "the values" : o.taken.words}, which gives every reading the same relative uncertainty.`, cites: [CITE.photochemistry] }],
+    method: [{ text: `Quenching was described with ${{ one: "the Stern\u2013Volmer equation", two: "the Stern\u2013Volmer equation for combined dynamic and static quenching", part: "the Stern\u2013Volmer equation for a fraction a of accessible emitters" }[form]}, ${law}. The constants and F_{0} were fitted simultaneously by least squares to the logarithm of ${o.ratio ? "the values" : o.taken.words}, which gives all values the same relative uncertainty.`, cites: [CITE.photochemistry] }],
   };
 
   const verdict = (key: Form) => (key === "one" ? (better ? "Too simple" : "Enough") : gain(key) < RARE ? (key === better ? "Fits best" : "Better than one constant") : gain(key) < 0.05 ? "A little better" : "No real gain");
@@ -503,7 +505,7 @@ function quench(o: Asked, base: Answer): Answer | string {
     choices,
     heads: ["Quenching", `K${unit && `,${unit}`}`, "Scatter"],
     form,
-    caption: `Stern\u2013Volmer plot of [sample] in [solvent], from ${o.taken.words}. The line is a fit ${form === "one" ? "with K_{SV} =" : form === "two" ? "with two constants," : "with an accessible fraction of the emitters and K_{SV} ="} ${form === "two" ? `${figure(k.value, 3)}${second ? ` and ${figure(second.value, 3)}` : ""}` : figure(k.value, 3)}${unit}.`,
+    caption: `Stern\u2013Volmer plot of [sample] in [solvent], from ${o.taken.words}. The line is a fit ${form === "one" ? "with K_{SV} =" : form === "two" ? "for combined dynamic and static quenching, with constants of" : "for a fraction of accessible emitters, with K_{SV} ="} ${form === "two" ? `${figure(k.value, 3)}${second ? ` and ${figure(second.value, 3)}` : ""}` : figure(k.value, 3)}${unit}.`,
   };
 }
 
@@ -596,8 +598,8 @@ function rate(o: Asked, base: Answer): Answer | string {
 
   const k = form === "0" ? { ...f.scale[0], value: Math.abs(f.scale[0].value) } : f.v[0];
   out.written = {
-    result: `${atStart(o.taken.words)} against time: ${word} order, ${form === "2" ? "k[A]_{0}" : "k"} = ${about(k.value, k.error)} ${unit}${half === undefined ? "" : `, with ${form === "2" ? "a first half-life" : "a half-life"} of ${figure(half, 3)}${u}`} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).`,
-    method: [{ text: `Rate constants were found by fitting ${o.taken.words} against time with the equation for a ${word}-order reaction by unweighted least squares${form === "0" ? "" : end === undefined ? ", with the end value fitted as well" : `, with an end value of ${figure(end)}`}. Errors are one standard error.` }],
+    result: `A ${word}-order fit of ${o.taken.words} against time gives ${form === "2" ? "k[A]_{0}" : "k"} = ${about(k.value, k.error)} ${unit}${half === undefined ? "" : ` and ${form === "2" ? "a first half-life" : "a half-life"} of ${figure(half, 3)}${u}`} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).`,
+    method: [{ text: `Rate constants were determined by fitting ${o.taken.words} against time with the equation for a ${word}-order reaction by unweighted least squares${form === "0" ? "" : end === undefined ? ", with the final value as a free parameter" : `, with a final value of ${figure(end)}`}. Uncertainties (\u00b1) are standard errors.` }],
   };
   const choices = ["0", "1", "2"].flatMap((key): Choice[] => {
     const g = fits[key];
@@ -623,7 +625,7 @@ function rate(o: Asked, base: Answer): Answer | string {
     curve: drawn(f, x, turn),
     yLabel: form === "1" ? `ln[${sub[0]}/${sub[1]}]` : `${sub[1]}/${sub[0]}`,
     high: true,
-    caption: `Plot of a ${word}-order reaction of [sample] in [solvent], from ${o.taken.words}${end === undefined ? ", with the end value from the fit" : ""}. The line is the fit.`,
+    caption: `${form === "1" ? "First" : "Second"}-order kinetic plot of [sample] in [solvent], from ${o.taken.words}${end === undefined ? ", with the final value from the fit" : ""}. The line is the fit.`,
   };
 }
 
@@ -697,9 +699,9 @@ function bind(o: Asked, base: Answer): Answer | string {
   out.sources.push(CITE.thordarson);
   out.written = {
     result: `Binding, from ${o.taken.words}: K_{d} = ${about(k.value, k.error)}${u} (n = ${n}, ${(100 * full).toFixed(0)}% bound at the highest concentration).`,
-    method: [{ text: `Dissociation constants were found by fitting ${o.taken.words} against the concentration added with the equation for one-to-one binding by unweighted least squares${h ? `, with ${figure(h)}${u} of the partner in solution and the free concentration corrected for the bound share` : ", taking the free concentration to be the one added"}. Errors are one standard error.`, cites: [CITE.thordarson] }],
+    method: [{ text: `Dissociation constants were determined by fitting ${o.taken.words} against the added concentration with the equation for 1:1 binding by unweighted least squares${h ? `, with ${figure(h)}${u} of the binding partner in solution and the free concentration corrected for the bound fraction` : ", with the free concentration taken as equal to the added one"}. Uncertainties (\u00b1) are standard errors.`, cites: [CITE.thordarson] }],
   };
-  return { ...base, curve: drawn(f, x), curveName: "Fit, 1:1 binding", fitted: f.fit, report: out, found: [k, change, start], caption: `${base.caption}. The line is a fit for one-to-one binding, with K_{d} = ${figure(k.value, 3)}${u}.` };
+  return { ...base, curve: drawn(f, x), curveName: "Fit, 1:1 binding", fitted: f.fit, report: out, found: [k, change, start], caption: `${base.caption}. The line is a fit for 1:1 binding, with K_{d} = ${figure(k.value, 3)}${u}.` };
 }
 
 /* ---------- pKa ---------- */
@@ -736,10 +738,10 @@ function pka(o: Asked, base: Answer): Answer | string {
   if (f.dof < 3) out.cautions.push(`With ${n} points, the errors are only a rough guide.`);
   strong(o, out);
   out.written = {
-    result: `pK_{a} of ${withError(k.value, k.error)}, from ${o.taken.words} at ${n} values of pH from ${figure(Math.min(...x), 3)} to ${figure(Math.max(...x), 3)}.`,
-    method: [{ text: `The pK_{a} was found by fitting ${o.taken.words} against pH with the Henderson\u2013Hasselbalch equation for one proton by unweighted least squares, with the values of the acid and base forms fitted as well. It holds for the ionic strength and temperature of these solutions.` }],
+    result: `pK_{a} = ${withError(k.value, k.error)}, from ${o.taken.words} at ${n} pH values between ${figure(Math.min(...x), 3)} and ${figure(Math.max(...x), 3)}.`,
+    method: [{ text: `The pK_{a} was determined by fitting ${o.taken.words} against pH with the Henderson\u2013Hasselbalch equation for one proton by unweighted least squares, with the values of the acid and base forms as free parameters. It is an apparent pK_{a}, valid for the ionic strength and temperature of these solutions.` }],
   };
-  return { ...base, curve: drawn(f, x), curveName: "Fit, one proton", fitted: f.fit, report: out, found: [k, acid, basic], caption: `${base.caption}. The line is a fit for one proton, with pK_{a} = ${k.value.toFixed(2)}.` };
+  return { ...base, curve: drawn(f, x), curveName: "Fit, one proton", fitted: f.fit, report: out, found: [k, acid, basic], caption: `${base.caption}. The line is a fit with the Henderson\u2013Hasselbalch equation, with pK_{a} = ${k.value.toFixed(2)}.` };
 }
 
 /* ---------- activation energy ---------- */
@@ -776,7 +778,7 @@ function arrhenius(o: Asked, base: Answer): Answer | string {
   if (bent) out.cautions.push(`The points bend away from a straight line, more than chance would explain (p = ${figure(bent.p, 2)}). The way the reaction goes may change with temperature.`);
   out.written = {
     result: `Activation energy of ${pm(energy.value, energy.error)} kJ mol^{\u22121}, from ${n} temperatures between ${figure(Math.min(...o.readings.map((r) => r.x)), 4)} and ${figure(Math.max(...o.readings.map((r) => r.x)), 4)} ${o.unit}.`,
-    method: [{ text: "Activation energies were found from a straight line fitted to ln k against 1/T by unweighted least squares (Arrhenius' equation). Errors are one standard error." }],
+    method: [{ text: "Activation energies were determined from a linear fit of ln k against 1/T by unweighted least squares (Arrhenius equation). Uncertainties (\u00b1) are standard errors." }],
   };
   return {
     ...base,
@@ -832,7 +834,7 @@ function crossing(o: Asked, base: Answer): Answer | string {
   if (iep) out.sources.push(CITE.delgado);
   out.written = {
     result: `${iep ? "Isoelectric point" : `${atStart(w)} ${cross} zero`} at ${list(found.map(said))} (n = ${o.readings.length}).`,
-    method: [{ text: `${iep ? "Isoelectric points are the pH at which the zeta potential is zero, found" : `The place where ${w} ${is} zero was found`} by linear interpolation between the neighbouring points on both sides.`, ...(iep && { cites: [CITE.delgado] }) }],
+    method: [{ text: `${iep ? "Isoelectric points are the pH at which the zeta potential is zero, found" : `The zero crossing of ${w} was found`} by linear interpolation between the neighbouring points on both sides.`, ...(iep && { cites: [CITE.delgado] }) }],
   };
   return {
     ...base,

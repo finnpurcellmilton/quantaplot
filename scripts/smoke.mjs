@@ -2989,7 +2989,7 @@ async function runs() {
   await page.locator("#writeup summary").first().click();
   await settled();
   const words = await page.locator("#writeup").innerText();
-  check("the text says how the areas were found", /recovery of (9[6-9]|10[0-4])/.test(words) && words.includes("Peaks were integrated above straight lines"), words.slice(500, 1800));
+  check("the text says how the areas were found", /recovery of (9[6-9]|10[0-4])/.test(words) && words.includes("Peaks were integrated above straight baselines"), words.slice(500, 1800));
 
   const [saved] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
   const work = readFileSync(await saved.path());
@@ -6380,7 +6380,7 @@ async function formulas() {
   check("and a unit typed", await until(async () => /Km 2\.\d+ \u00b1 0\.\d+ mmol\/L/.test(await answer())), await answer());
   await page.locator("#writeup summary").first().click();
   const text = async () => (await page.locator("#writeup").innerText()).replace(/\s+/g, " ");
-  check("the caption and the methods have the formula", await until(async () => /fitted with v = Vmax x\/\(Km \+ x\) \+ c, where Vmax = /.test(await text()) && /with v = Vmax x\/\(Km \+ x\) \+ c by unweighted least squares \(Levenberg\u2013Marquardt\), with c = 0 \u03bcM\/min held/.test(await text())), (await text()).slice(0, 600));
+  check("the caption and the methods have the formula", await until(async () => /fitted with v = Vmax x\/\(Km \+ x\) \+ c, where Vmax = /.test(await text()) && /with v = Vmax x\/\(Km \+ x\) \+ c by unweighted least squares \(Levenberg\u2013Marquardt\), with c = 0 \u03bcM\/min fixed/.test(await text())), (await text()).slice(0, 600));
   const csv = String(await download(page, "#csv")).replace("\ufeff", "").split(/\r?\n/);
   check("the curve is saved with the readings", /,Fit/.test(csv[0]) && csv.length > 400, csv.slice(0, 2).join(" / "));
   const [saved] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);

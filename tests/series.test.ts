@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { across, unitsAcross, commonTitle, conditionOf, conditionsFrom, describeTaking, doubtOf, howTaken, inOrder, leftOut, listIn, readingsOf, seriesIn, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
 import { astray, bend, lineThrough, offZero, pm, pointsOf, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
+import { untyped } from "../src/core/owned";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
 import { plainReport } from "../src/core/working";
@@ -192,19 +193,42 @@ describe("points that are kept as a trace", () => {
 
   it("say it in good English, and leave symbols as they are", () => {
     const of = (words: string) => howTaken({ words }, ["A", "B"]);
-    expect(of("the volume of all pores")).toBe("The volume of all pores was taken from A and B.");
-    expect(of("the integrated emission, above a straight line between the ends")).toMatch(/ the ends was taken /);
+    expect(of("the total pore volume")).toBe("The total pore volume was taken from A and B.");
+    expect(of("the integrated emission, above a linear baseline")).toMatch(/ linear baseline was taken /);
     expect([of("the counts"), of("the positions of the band")].every((v) => v.includes(" were taken "))).toBe(true);
     expect([of("k"), of("\u03c4")]).toEqual(["k was taken from A and B.", "\u03c4 was taken from A and B."]);
     const said = (words: string, relation: Relation, y: number[]) => {
       const r = relate(ask(relation, [1, 2, 3, 4, 5], y, "concentration", "mM", { label: "", words }));
       return typeof r === "string" ? r : `${r.report!.written.result} ${r.report!.written.method[0].text} ${r.report!.steps.join(" ")}`;
     };
-    expect(said("k", "line", [1, 2.1, 2.9, 4, 5.1])).toMatch(/^k against concentration: .* k was fitted against concentration/);
-    expect(said("the values", "line", [1, 2.1, 2.9, 4, 5.1])).toMatch(/^The values against concentration: .* The values were fitted against concentration/);
+    expect(said("k", "line", [1, 2.1, 2.9, 4, 5.1])).toMatch(/^A linear fit of k against concentration has a slope of .* k was fitted against concentration/);
+    expect(said("the values", "line", [1, 2.1, 2.9, 4, 5.1])).toMatch(/^A linear fit of the values against concentration has a slope of .* The values were fitted against concentration/);
     expect(said("the values", "zero", [1, 2, 3, 4, 5])).toMatch(/^The values don\u2019t change their sign, so there is no place where they cross zero/);
-    expect(said("the values", "zero", [-2, -1, 1, 2, 3])).toMatch(/^The values cross zero at 2.5 mM .* The place where the values are zero was found by linear interpolation between .* The values are \u22121 at c 2 mM/);
-    expect(said("the signal", "zero", [-2, -1, 1, 2, 3])).toMatch(/^The signal crosses zero at 2.5 mM .* The place where the signal is zero was found by linear interpolation between .* The signal is \u22121 at c 2 mM/);
+    expect(said("the values", "zero", [-2, -1, 1, 2, 3])).toMatch(/^The values cross zero at 2.5 mM .* The zero crossing of the values was found by linear interpolation between .* The values are \u22121 at c 2 mM/);
+    expect(said("the signal", "zero", [-2, -1, 1, 2, 3])).toMatch(/^The signal crosses zero at 2.5 mM .* The zero crossing of the signal was found by linear interpolation between .* The signal is \u22121 at c 2 mM/);
+  });
+
+  it("are named with the terms of papers in the text for Word", () => {
+    const x = [0, 1, 2, 3, 4, 6, 8];
+    const text = (o: Asked) => {
+      const r = solved(o);
+      return [r.report!.written.result, ...r.report!.written.method.map((m) => m.text), r.caption];
+    };
+    const falling = ask("rate", x, x.map((t) => 0.1 + 0.8 * Math.exp(-0.4 * t) + 1e-3 * Math.sin(9 * t)), "time", "min", ABSORBANCE, { form: "1", sample: "Dots" });
+    const [fall, how, plot] = text(falling);
+    expect(fall).toMatch(/^For Dots, a first-order fit of the absorbance at 520 nm against time gives k = \S+ \u00b1 \S+ min\^\{\u22121\} and a half-life of 1\.7\d min \(R\^\{2\} = /);
+    expect(how).toMatch(/^Rate constants were determined by fitting .* first-order reaction by unweighted least squares, with the final value as a free parameter\. Uncertainties \(\u00b1\) are standard errors\.$/);
+    expect(plot).toBe("Absorbance at 520 nm of [sample] in [solvent] against time, with a first-order fit.");
+    expect(solved({ ...falling, straight: true }).caption).toBe("First-order kinetic plot of [sample] in [solvent], from the absorbance at 520 nm, with the final value from the fit. The line is the fit.");
+    const ph = [4, 5, 6, 6.5, 7, 7.5, 8, 9];
+    const [pka, by, curve] = text(ask("pka", ph, ph.map((v) => 0.2 + 0.6 / (1 + 10 ** (7 - v)) + 1e-3 * Math.sin(9 * v)), "ph", "", ABSORBANCE));
+    expect(pka).toMatch(/^pK_\{a\} = (?:7\.0|6\.99)\d* \u00b1 \S+, from the absorbance at 520 nm at 8 pH values between 4 and 9\.$/);
+    expect(by).toContain("It is an apparent pK_{a}, valid for the ionic strength and temperature of these solutions.");
+    expect(curve).toContain("against pH. The line is a fit with the Henderson\u2013Hasselbalch equation, with pK_{a} = 7.0");
+    // what nobody has named is to be filled in, and isn't called "what was changed"
+    const other = ask("line", x, x.map((v) => 1 + v + 0.01 * Math.sin(9 * v)), "other", "", ABSORBANCE);
+    expect(text(other).join(" ").match(/against \[the quantity that was varied\]/g)).toHaveLength(3);
+    expect(text({ ...other, relation: "own", own: { ...untyped(), formula: "a*x + b" } }).join(" ").match(/against \[the quantity that was varied\]/g)).toHaveLength(2);
   });
 
   it("say so in the methods, where nothing claims that they were recorded", () => {

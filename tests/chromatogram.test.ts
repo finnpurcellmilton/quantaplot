@@ -3,7 +3,7 @@ import { quiet, runPeaks, type Integration } from "../src/core/chromatogram";
 import { renderFigure, type FigureOptions } from "../src/core/figure";
 import { forSheet } from "../src/core/labels";
 import { relate } from "../src/core/relations";
-import { across, drifting, likeliest, peakNear, peakTable, runReport, runRows, saidDown, sameIn, sharedPeaks } from "../src/core/runs";
+import { across, drifting, integrated, likeliest, peakNear, peakTable, runReport, runRows, saidDown, sameIn, sharedPeaks } from "../src/core/runs";
 import { conditionsFrom, describeTaking } from "../src/core/series";
 import type { Spectrum } from "../src/core/types";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
@@ -198,7 +198,16 @@ describe("what the table of a run says", () => {
     expect(off((1.18 * (s[0] - s[1])) / (s[2] + s[3]), s[4])).toBeLessThan(1);
     expect(r.sources).toHaveLength(2);
     expect(r.written.result).toMatch(/^Run: The peak at 3\.30 min has an area of/);
-    expect(r.written.method[0].text).toContain("integrated above straight lines");
+    expect(r.written.method.map((m) => m.text)).toEqual([
+      "Peaks were integrated above straight baselines, drawn between the points where the chromatogram becomes level. Overlapping peaks were separated by a perpendicular drop at the valley, above a common baseline. Small peaks on the tail of a peak more than ten times higher were integrated above a line of their own (tangent skim).",
+      "Plate numbers and resolution were calculated from the peak widths at half height, and symmetry factors from the widths at 5% of the peak height.",
+    ]);
+    const only = (more: object) => runReport(t, rows, { ...rows[1], ...more }, o).written.method[1].text;
+    expect(only({ plates: undefined, tailing: undefined })).toBe("Resolution was calculated from the peak widths at half height.");
+    expect(only({ resolution: undefined, tailing: undefined })).toBe("Plate numbers were calculated from the peak widths at half height.");
+    expect(only({ plates: undefined, resolution: undefined })).toBe("Symmetry factors were calculated from the widths at 5% of the peak height.");
+    expect(integrated("drop", false)).toMatch(/a perpendicular drop at the valley, above a common baseline\.$/);
+    expect(integrated("valley", true)).toMatch(/ Overlapping peaks were integrated from valley to valley, each above a baseline of its own\. Some integration limits were set by hand\.$/);
     expect(r.cautions).toEqual([]);
   });
 
@@ -333,7 +342,13 @@ describe("one peak in several runs", () => {
     expect(off(parseFloat(tea.value), 41.7)).toBeLessThan(3);
     expect(tea.note).toMatch(/^95%: [\d.]+ to [\d.]+, recovery (9[789]|10[0123])/);
     expect(r.report!.steps.some((s) => s.startsWith("Recovery of Tea: 100 \u00d7 found / added"))).toBe(true);
-    expect(r.caption).toBe("Area of caffeine against concentration, with a straight line fitted.");
+    expect(r.caption).toBe("Area of caffeine against concentration, with a linear fit.");
+    // the slope has the units of both axes, and the intercept that of the area
+    const unit = "mAU\u00b7s (mg/L)^{\u22121}";
+    expect(r.report!.results.find((q) => q.name === "Slope")!.value).toMatch(new RegExp(` ${unit.replace(/[()^{}]/g, "\\$&")}$`));
+    expect(r.report!.results.find((q) => q.name === "Intercept")!.value).toMatch(/ mAU\u00b7s$/);
+    expect(r.report!.written.result).toContain("A linear fit of the area of caffeine against concentration has a slope of ");
+    expect(r.report!.written.result).toContain(` ${unit} (R^{2} = `);
     expect(describeTaking(all, { take: "tall", at: 5.4, second: { at: 2.88, how: "over", called: "theobromine" } }).label).toBe("Height of the peak at 5.40 min / height of theobromine");
   });
 });

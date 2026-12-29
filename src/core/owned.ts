@@ -48,6 +48,8 @@ function unitless(title: string): boolean {
   return /^\d+$/.test(over) || /^d\S{1,3} d\p{L}/u.test(`${over} ${under}`) || (over !== under && letter(over) === letter(under));
 }
 
+/** How the page speaks of a horizontal axis that nobody has named. */
+export const UNNAMED = "what was changed";
 /** "Wavelength (nm)" as "the wavelength" and "nm". */
 export function sideOf(title: string): Side {
   const t = title.trim();
@@ -229,8 +231,8 @@ export function ownReport(r: Owned, o: Told): Report {
 
   const how = { even: "unweighted least squares", share: "least squares with the same relative uncertainty for all values", counts: "least squares with weights for counting statistics" }[o.weigh];
   out.written = {
-    result: `Fit with ${text}: ${list(names.map((k) => `${sym(k)} = ${valueText(r, k, o.units[k])}${k in r.held ? " (held)" : ""}`))} (R^{2} = ${figure(Math.min(fit.r2, fit.r2 < 1 ? 0.99999 : 1), 4)}, n = ${n}).`,
-    method: [{ text: `${atStart(o.y.words)} ${areMany(o.y.words) ? "were" : "was"} fitted against ${o.x.words}, ${sym(variable)}, with ${text} by ${how} (Levenberg\u2013Marquardt)${kept && `, with ${kept} held`}. Errors are one standard error.`, cites: [CITE.marquardt] }],
+    result: `Fit with ${text}: ${list(names.map((k) => `${sym(k)} = ${valueText(r, k, o.units[k])}${k in r.held ? " (fixed)" : ""}`))} (R^{2} = ${figure(Math.min(fit.r2, fit.r2 < 1 ? 0.99999 : 1), 4)}, n = ${n}).`,
+    method: [{ text: `${atStart(o.y.words)} ${areMany(o.y.words) ? "were" : "was"} fitted against ${o.x.words === UNNAMED ? "[the quantity that was varied]" : o.x.words}, ${sym(variable)}, with ${text} by ${how} (Levenberg\u2013Marquardt)${kept && `, with ${kept} fixed`}. Uncertainties (\u00b1) are standard errors.`, cites: [CITE.marquardt] }],
   };
   return out;
 }

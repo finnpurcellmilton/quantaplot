@@ -120,8 +120,8 @@ describe("what is said about a fit", () => {
     const steps_ = report.steps.join(" ");
     expect(steps_).toContain("Held, and not fitted: c = 0.2.");
     expect(steps_).toContain("The search started from a = 1, as typed, and from many values for the rest.");
-    expect(report.written.result).toContain("c = 0.2 (held)");
-    expect(report.written.method[0].text).toContain("(Levenberg\u2013Marquardt), with c = 0.2 held.");
+    expect(report.written.result).toContain("c = 0.2 (fixed)");
+    expect(report.written.method[0].text).toContain("(Levenberg\u2013Marquardt), with c = 0.2 fixed.");
   });
   it("needs something to fit", () => {
     const o = asked("a*x", { start: { a: "2" }, held: ["a"] });

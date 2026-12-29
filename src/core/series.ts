@@ -215,7 +215,7 @@ export function describeTaking(list: Trace[], o: Taking): Taken {
   if (o.take === "main") return { label: `Diameter of the main peak${isWeight(t.yUnit) ? ` by ${t.yUnit}` : ""} (nm)`, words: `the diameter of the main peak${isWeight(t.yUnit) ? ` by ${t.yUnit}` : ""}`, place: true };
   if (o.take === "zeta") return { label: "Zeta potential (mV)", words: "the zeta potential", place: true, zeta: true };
   if (o.take === "bet") return { label: "BET surface area (m^{2} g^{\u22121})", words: "the BET surface area" };
-  if (o.take === "volume") return { label: "Pore volume (cm^{3} g^{\u22121})", words: "the volume of all pores" };
+  if (o.take === "volume") return { label: "Pore volume (cm^{3} g^{\u22121})", words: "the total pore volume" };
   if (t.kind === "iso") return { label: `Uptake at ${t.xUnit === "p/p0" ? `p/p_{0} = ${o.at ?? "?"}` : `${o.at ?? "?"} kPa`} (cm^{3}(STP) g^{\u22121})`, words: `the uptake at ${t.xUnit === "p/p0" ? `p/p_{0} = ${o.at ?? "?"}` : `${o.at ?? "?"} kPa`}` };
   const u = axisName(axis(t));
   const unit = u ? ` ${u}` : "";
@@ -230,10 +230,10 @@ export function describeTaking(list: Trace[], o: Taking): Taken {
   const near = o.around ? `, as the mean of the readings within ${n(o.around)}${unit}` : "";
   const range = o.range ? ` from ${n(o.range[0])} to ${n(o.range[1])}${unit}` : "";
   if (o.take === "place") return { label: `Position of the band${u ? ` (${u})` : ""}`, words: `the position of the ${kind === "absorption" || kind === "emission" ? `${kind} ` : ""}band${range}`, place: true };
-  if (o.take === "area") return { ...flags, absorbance: false, label: `${kind === "emission" ? "Integrated emission" : `Area of the ${what}`} (a.u.)`, words: `the ${kind === "emission" ? "integrated emission" : `area of the ${what}`}${range}${o.background ? ", above a straight line between the ends" : ""}` };
-  if (o.take === "top") return { ...flags, label: `Highest ${what}${own}`, words: `the highest ${what}${range}` };
+  if (o.take === "area") return { ...flags, absorbance: false, label: `${kind === "emission" ? "Integrated emission" : `Area of the ${what}`} (a.u.)`, words: `the ${kind === "emission" ? "integrated emission" : `area of the ${what}`}${range}${o.background ? ", above a linear baseline" : ""}` };
+  if (o.take === "top") return { ...flags, label: `Maximum ${what}${own}`, words: `the maximum ${what}${range}` };
   if (!o.second) return { ...flags, label: `${capital} at ${n(o.at)}${unit}${own}`, words: `the ${what} at ${n(o.at)}${unit}${near}` };
-  if (o.second.how === "minus") return { ...flags, label: `${capital}, ${n(o.at)} \u2212 ${n(o.second.at)}${unit}${own}`, words: `the ${what} at ${n(o.at)}${unit} less that at ${n(o.second.at)}${unit}${near}` };
+  if (o.second.how === "minus") return { ...flags, label: `${capital}, ${n(o.at)} \u2212 ${n(o.second.at)}${unit}${own}`, words: `the ${what} at ${n(o.at)}${unit} minus that at ${n(o.second.at)}${unit}${near}` };
   return { label: `${capital} ratio, ${n(o.at)} / ${n(o.second.at)}${unit}`, words: `the ${what} at ${n(o.at)}${unit} divided by that at ${n(o.second.at)}${unit}${near}`, place: true };
 }
 

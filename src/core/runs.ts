@@ -149,13 +149,13 @@ const withUnit = (v: number, unit: string): string => `${figure(v)}${unit && ` $
 export const nameOf = (r: Pick<RunRow, "name" | "t">): string => r.name ?? `${r.t.toFixed(2)} min`;
 
 const PARTED: Record<Integration["parting"], string> = {
-  suit: "Peaks that run into each other share one straight line, and are parted by a vertical line at the lowest point between them. A peak on the tail of another that is more than ten times as high has a line of its own.",
-  drop: "Peaks that run into each other share one straight line, and are parted by a vertical line at the lowest point between them.",
-  valley: "Each peak has a straight line of its own, from the lowest point before it to the lowest point after it.",
+  suit: "Overlapping peaks were separated by a perpendicular drop at the valley, above a common baseline. Small peaks on the tail of a peak more than ten times higher were integrated above a line of their own (tangent skim).",
+  drop: "Overlapping peaks were separated by a perpendicular drop at the valley, above a common baseline.",
+  valley: "Overlapping peaks were integrated from valley to valley, each above a baseline of its own.",
 };
 
 /** How areas were found, for the methods section. */
-export const integrated = (parting: Integration["parting"], byHand: boolean): string => `Peaks were integrated above straight lines between the points where the chromatogram becomes level. ${PARTED[parting]}${byHand ? " Some limits were set by hand." : ""}`;
+export const integrated = (parting: Integration["parting"], byHand: boolean): string => `Peaks were integrated above straight baselines, drawn between the points where the chromatogram becomes level. ${PARTED[parting]}${byHand ? " Some integration limits were set by hand." : ""}`;
 
 /** The working for one peak of the table. */
 export function runReport(t: Trace, rows: RunRow[], row: RunRow, o: RunOptions): Report {
@@ -220,7 +220,7 @@ export function runReport(t: Trace, rows: RunRow[], row: RunRow, o: RunOptions):
   if (row.noise && row.noise.ratio < 10) cautions.push(row.noise.ratio < 3 ? "The signal is less than three times the noise, which is below the usual limit of detection." : "The signal is less than ten times the noise, which is below the usual limit for measuring an amount.");
   if (row.maker && !row.hand && Math.abs(row.maker.area / row.area - 1) > 0.1) cautions.push("The program of the instrument put the line under this peak elsewhere, and its area differs by more than 10%. Look at both ends of the line on the plot. Drag across the peak to set them yourself.");
 
-  const said = [`${row.name ? `${row.name} at ${minutes(row.t, 2)}` : `The peak at ${minutes(row.t, 2)}`} has an area of ${withUnit(row.area, unit)}${row.share !== undefined && counted.length > 1 ? ` (${row.share.toFixed(1)}% of all peaks)` : ""}`, row.plates && `${figure(row.plates, 3)} theoretical plates`, row.tailing && `a symmetry factor of ${row.tailing.toFixed(2)}`, row.resolution && `a resolution of ${row.resolution.toFixed(1)} from the peak before it`].filter(Boolean) as string[];
+  const said = [`${row.name ? `${row.name} at ${minutes(row.t, 2)}` : `The peak at ${minutes(row.t, 2)}`} has an area of ${withUnit(row.area, unit)}${row.share !== undefined && counted.length > 1 ? ` (${row.share.toFixed(1)}% of the total peak area)` : ""}`, row.plates && `${figure(row.plates, 3)} theoretical plates`, row.tailing && `a symmetry factor of ${row.tailing.toFixed(2)}`, row.resolution && `a resolution of ${row.resolution.toFixed(1)} from the preceding peak`].filter(Boolean) as string[];
   const measured = [row.plates && "plate numbers", row.resolution && "resolution"].filter(Boolean) as string[];
   return {
     results,
@@ -231,7 +231,7 @@ export function runReport(t: Trace, rows: RunRow[], row: RunRow, o: RunOptions):
       result: `${t.name}: ${list(said)}.`,
       method: [
         { text: integrated(o.parting, rows.some((r) => r.hand)) },
-        ...(measured.length || row.tailing ? [{ text: `${[measured.length && `${list(measured).replace(/^./, (c) => c.toUpperCase())} were calculated from widths at half of the height`, row.tailing && "symmetry factors at a twentieth of the height"].filter(Boolean).join(", and ").replace(/^./, (c) => c.toUpperCase())}${measured.length ? "" : " were calculated"}.`, cites: [CITE.pharmacopoeia] }] : []),
+        ...(measured.length || row.tailing ? [{ text: `${[measured.length && `${list(measured).replace(/^./, (c) => c.toUpperCase())} ${measured.length > 1 || row.plates ? "were" : "was"} calculated from the peak widths at half height`, row.tailing && `symmetry factors${measured.length ? "" : " were calculated"} from the widths at 5% of the peak height`].filter(Boolean).join(", and ").replace(/^./, (c) => c.toUpperCase())}.`, cites: [CITE.pharmacopoeia] }] : []),
       ],
     },
   };

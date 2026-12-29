@@ -362,7 +362,7 @@ function eluted(s: Shown, simulated: boolean): string[] {
   const seen = detection(s.traces);
   const out = [`${by}${many ? "s" : ""} of ${simulated ? "simulated samples" : GAPS.sample}${seen ? `, with ${seen}` : ""}.`];
   out.push(...arranged(s, "chromatogram", many));
-  if (s.labelled) out.push("Labels over the peaks give their names or retention times in minutes.");
+  if (s.labelled) out.push("Labels above the peaks give their names or retention times in minutes.");
   return out;
 }
 
@@ -576,7 +576,7 @@ function chromatography(traces: Trace[]): Sentence[] {
     const [by, name] = [mine[0].recorded?.separation, mine[0].recorded?.instrument];
     const on = name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${name.includes("[") || /chromatograph|\bgc\b/i.test(name) ? "" : " chromatograph"}` : "[instrument]";
     const how = { HPLC: "high-performance liquid chromatography (HPLC)", GC: "gas chromatography (GC)", "": "[liquid or gas chromatography]" }[by ?? ""];
-    out.push({ text: `Samples were analysed by ${how} on ${on} with a [column, with its length, width and particle size or film thickness]${by === "GC" ? ", [carrier gas] at [flow rate] and [temperature programme]" : by === "HPLC" ? ", [mobile phase] at [flow rate] and a column temperature of [temperature]" : ""}.` });
+    out.push({ text: `Samples were analysed by ${how} on ${on} with a [column, with its length, inner diameter and particle size or film thickness]${by === "GC" ? ", [carrier gas] at [flow rate] and [temperature programme]" : by === "HPLC" ? ", [mobile phase] at [flow rate] and a column temperature of [temperature]" : ""}.` });
     out.push({ text: `The injection volume was ${either(mine.map((t) => t.recorded?.injection)) || "[volume]"}${by === "GC" ? " with a split ratio of [ratio]" : ""}, with ${detection(mine) || "[detector]"}.` });
   }
   return out;

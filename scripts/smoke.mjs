@@ -1317,6 +1317,8 @@ async function equations() {
   await page.keyboard.press("Control+y");
   await on(".names input").first().fill("Phenol");
   await on(".names input").first().press("Tab");
+  // a name is heard a moment after its box is left
+  await page.waitForFunction(() => [...document.querySelectorAll("#page-chemistry .pieces .piece")].at(-1)?.getAttribute("aria-label") === "Phenol", null, { timeout: 2000 }).catch(() => {});
   check("the list shows it all", (await list()).length === 6 && (await list()).at(-1) === "Phenol", (await list()).join(" | "));
   await page.screenshot({ path: join(pictures, "structure-page.png"), fullPage: true });
   got = await copy("Copy SMILES");

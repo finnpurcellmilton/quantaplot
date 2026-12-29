@@ -213,6 +213,37 @@ describe("cross peaks", () => {
     expect(weak.filter(([i, j]) => !away.some(([a, b]) => Math.abs(a - i) < 1 && Math.abs(b - j) < 2))).toEqual([]);
   });
 
+  it("sets halves of pairs over one bond apart in an HMBC spectrum, where the HSQC spectrum has the pair", () => {
+    // at 400 MHz: a CH_{3} group with 128 Hz, an aromatic CH group with 160 Hz, and chloroform with 209 Hz
+    const halves = [[1.34, 18], [1.66, 18], [7, 127], [7.4, 127]];
+    const solvent = [[7, 77.2], [7.52, 77.2]];
+    // two at a carbon without a hydrogen, and two of which one is five times as high as the other
+    const real = [[1.5, 45], [3.7, 18], [3.54, 60], [3.86, 60], [2, 30, 1], [2.32, 30, 0.2]];
+    const traceOf = (sort: Plane["sort"], spots: number[][], solvent = "CDCl3"): PlaneTrace => {
+      const [nx, ny] = [1024, 512];
+      const z = new Float32Array(nx * ny);
+      for (const [x, y, high = 0.5] of spots) {
+        const [i0, j0] = [(x / 10) * (nx - 1), (y / 200) * (ny - 1)];
+        for (let j = Math.floor(j0) - 8; j <= j0 + 8; j++) for (let i = Math.floor(i0) - 8; i <= i0 + 8; i++) z[j * nx + i] += high * Math.exp(-0.5 * (((i - i0) / 1.5) ** 2 + ((j - j0) / 1.5) ** 2));
+      }
+      return { name: sort, plane: { sort, nuclei: ["1H", "13C"], mhz: [400, 100.6], solvent, made: { z, nx, ny, x: [0, 10], y: [0, 200] }, how: { from: "file", moved: [0, 0] } } };
+    };
+    const t = traceOf("HMBC", [...halves, ...solvent, ...real]);
+    const single = [[1.5, 18], [7.2, 127], [3.7, 45], [2.16, 30]];
+    const rows = inOrder(pairsOf(t, undefined, undefined, [t, traceOf("HSQC", single)]), false);
+    const text = (some: typeof rows) => some.map((r) => pairText(r, t.plane.nuclei)).sort().join(" ");
+    expect(text(rows.filter((r) => r.half))).toBe("1.34/18.0 1.66/18.0 7.00/127.0 7.40/127.0");
+    expect(text(rows.filter((r) => r.solvent))).toBe("7.00/77.2 7.52/77.2");
+    expect(rows.filter((r) => !setApart(r))).toHaveLength(real.length);
+    const { cautions } = pairsReport(t, rows.filter((r) => !setApart(r)), undefined, rows.filter((r) => r.half));
+    expect(cautions[0]).toMatch(/^4 peaks that can be halves of pairs over one bond aren\u2019t reported: 7\..0\/127\.0, .*The HSQC spectrum has a pair in the middle/);
+    // without that spectrum, or with that of another sample, only what is known of the solvent helps
+    const alone = pairsOf(t, undefined, undefined, [t, traceOf("HSQC", single, "DMSO-d6")]);
+    expect(alone.filter((r) => r.half)).toEqual([]);
+    expect(alone.filter(setApart)).toHaveLength(2);
+    expect(pairsReport(t, alone).cautions.at(-1)).toContain("only if the HSQC spectrum of the sample is on the same tab");
+  });
+
   it("doesn\u2019t call the foot of a strong peak a CH2 group", () => {
     // an aromatic CH, a CH3 and a CH2 group, which tell the signs apart
     const known = [{ H: 7.9, C: 125, high: 9 }, { H: 1.1, C: 18.3, high: 9 }, { H: 2.6, C: 35, high: -6 }];

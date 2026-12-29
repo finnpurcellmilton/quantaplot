@@ -53,7 +53,7 @@ COSY, TOCSY, NOESY, ROESY, HSQC, HMQC, HMBC, H2BC and HSQC-TOCSY experiments ope
 - A signal of your compound can lie where water, TMS or the solvent usually is. If a signal there is too large for those, you are told, so that you can count it.
 - The more water there is in DMSO, acetone or acetonitrile, the higher its line moves, from 3.33 ppm in dry DMSO to 3.6 ppm and more. A single line above the usual place that is far larger than your signals is taken for water, and you are told. A small one is counted, and you are asked to check it.
 - Hydrogens that aren't on a carbon can leave signals at the ends of the carbon axis of an HSQC or HMQC spectrum, with noise beside them. Peaks there that can't be told from these are marked "Noise?", have no group, and aren't reported unless you tick them. If you expect a real group within about 10 ppm of an end, look at the map, and record a wider range of shifts if you can. A peak exactly on the edge of a map isn't listed at all.
-- HMBC spectra are shown without signs. They can also hold pairs over one bond, as two peaks 120 to 170 Hz apart.
+- HMBC spectra are shown without signs. They can also hold pairs over one bond, as two peaks 120 to 170 Hz apart. If the HSQC spectrum of the sample is on the same tab, such peaks are marked "One bond?", and are reported only if you tick them.
 - A diffusion coefficient is only as good as the calibration of the gradients and the temperature. Convection in the tube makes it too high.
 - Where the signals of two molecules overlap, the coefficient lies between theirs. Use a signal that stands alone.
 - The diameter from diffusion includes ligands and the solvent that moves along, so for quantum dots it is larger than that from a micrograph.

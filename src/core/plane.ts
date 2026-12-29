@@ -748,11 +748,23 @@ function ofEdge(s: Sheet, sort: string | undefined): (t: Top) => boolean {
   };
 }
 
+type Kind = Pick<Plane, "nuclei" | "mhz"> & Partial<Pick<Plane, "sort">>;
+/** The lists that were worked out for a map, as the page asks for the same one several times. */
+const lists = new WeakMap<Sheet, Map<string, CrossPeak[]>>();
+
 /**
  * The peaks above a height, strongest first. The lines of a multiplet count as one peak, whose place is the mean of
  * them. A strong signal leaves a ridge along its whole column, so a peak has to stand out from its own column and row.
  */
-export function crossPeaks(s: Sheet, p: Pick<Plane, "nuclei" | "mhz"> & Partial<Pick<Plane, "sort">>, least: number, most = 400): CrossPeak[] {
+export function crossPeaks(s: Sheet, p: Kind, least: number, most = 400): CrossPeak[] {
+  const mine = lists.get(s) ?? new Map<string, CrossPeak[]>();
+  const key = [least, most, p.sort, p.nuclei, p.mhz].join(" ");
+  const had = mine.get(key) ?? peaksOf(s, p, least, most);
+  lists.set(s, mine.set(key, had));
+  return had;
+}
+
+function peaksOf(s: Sheet, p: Kind, least: number, most: number): CrossPeak[] {
   const [columns, rows] = [middles(s, "x"), middles(s, "y")];
   const reach = (way: 0 | 1, step: number) => Math.max(3, (WIDE[p.nuclei[way]] ?? 70) / (p.mhz[way] || 1) / step);
   const [dx, dy] = [reach(0, (s.x[1] - s.x[0]) / (s.nx - 1)), reach(1, (s.y[1] - s.y[0]) / (s.ny - 1))];

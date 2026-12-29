@@ -5,7 +5,7 @@ import type { PlaneSpot } from "../core/planedraw";
 import type { Trace } from "../core/trace";
 import { copyLine } from "./report";
 import { choice, copyable, el, pointing, rich, table } from "./dom";
-import { afterLeaving } from "./leaving";
+import { keeping } from "./leaving";
 import { taken, type Parts, type ToolPanel } from "./panel";
 
 export interface CrossTool extends ToolPanel {
@@ -23,7 +23,7 @@ interface Marked {
   /** Its name is on the figure. */
   on?: boolean;
   text?: string;
-  /** Left out of the report. Where this isn't said, only that of the solvent is, and those that can be noise or ripples. */
+  /** Left out of the report. Where this isn't said, only that of the solvent is, and those that can be noise, ripples or halves. */
   skip?: boolean;
 }
 
@@ -54,7 +54,7 @@ export function crossTool(p: Parts): CrossTool {
   const current = () => pick(set.trace, maps()) as Trace & PlaneTrace;
   /** The peaks to go through, without so many ripples that they push others out. */
   const all = (t: Trace & PlaneTrace): PairRow[] => {
-    const rows = pairsOf(t, host.least(t)).filter((r) => !set.both || r.both !== false);
+    const rows = pairsOf(t, host.least(t), undefined, maps()).filter((r) => !set.both || r.both !== false);
     const most = new Set([...rows.filter((r) => !r.ripple), ...rows.filter((r) => r.ripple)].slice(0, MOST));
     return rows.filter((r) => most.has(r));
   };
@@ -86,9 +86,8 @@ export function crossTool(p: Parts): CrossTool {
   const skipped = (r: PairRow, m?: Marked) => m?.skip ?? setApart(r);
   /** The peaks that are reported. */
   const listed = (t: Trace & PlaneTrace) => inOrder(all(t).filter((r) => !skipped(r, markOf(t, r))), sameNucleus(t.plane));
-  /** Those near the ends of the upper axis, and ripples, that aren't. */
-  const doubted = (t: Trace & PlaneTrace) => inOrder(all(t).filter((r) => (r.edge || r.ripple) && !r.solvent && skipped(r, markOf(t, r))), sameNucleus(t.plane));
-  const later = (work: () => void) => afterLeaving(answer, work);
+  /** Those near the ends of the upper axis, ripples and halves that aren't. */
+  const doubted = (t: Trace & PlaneTrace) => inOrder(all(t).filter((r) => (r.edge || r.ripple || r.half) && !r.solvent && skipped(r, markOf(t, r))), sameNucleus(t.plane));
 
   function makeForm(): void {
     if (!maps().length) return;
@@ -124,7 +123,7 @@ export function crossTool(p: Parts): CrossTool {
       b.dataset.key = key;
       b.onchange = () => {
         for (const r of which) mark(t, r, to(b.checked));
-        later(again);
+        keeping(again);
       };
       return b;
     };
@@ -135,11 +134,11 @@ export function crossTool(p: Parts): CrossTool {
       const name = el("input", { type: "text", value: m?.text ?? "", className: "short", autocomplete: "off" });
       name.setAttribute("aria-label", `Name of the peak at ${where}`);
       name.dataset.key = `name ${key}`;
-      if (setApart(r)) name.placeholder = r.solvent ? "Solvent" : r.ripple ? "Ripple?" : "Noise?";
+      if (setApart(r)) name.placeholder = r.solvent ? "Solvent" : r.ripple ? "Ripple?" : r.half ? "One bond?" : "Noise?";
       name.onchange = () => {
         // whoever types a name wants to see it on the figure
         mark(t, r, { text: name.value.trim() || undefined, ...(name.value.trim() && { on: true }) });
-        later(again);
+        keeping(again);
       };
       return pointing(el(
         "tr", { className: skipped(r, m) ? "off" : "" },
@@ -152,13 +151,15 @@ export function crossTool(p: Parts): CrossTool {
       ), "ppm", r.x, r.y);
     };
     const reported = listed(t);
-    const outside = doubted(t).filter((r) => !r.ripple);
+    const outside = doubted(t).filter((r) => r.edge && !r.ripple);
+    const halves = doubted(t).filter((r) => r.half && !r.ripple);
+    const solvents = rows.filter((r) => r.solvent && skipped(r, markOf(t, r))).length;
     // ripples have a table of their own, so that they don't hide the peaks among them
     const ripples = rows.filter((r) => r.ripple && !r.solvent && skipped(r, markOf(t, r)));
     const main = rows.filter((r) => !ripples.includes(r));
     const lone = same && set.both ? pairsOf(t, host.least(t)).filter((r) => r.both === false).length : 0;
     const everyone = el("label", { className: "check" }, box(reported, "Name every peak on the figure", "every", (q) => q?.on === true, (on) => ({ on: on || undefined })), " On the figure");
-    say(`${main.length} ${same ? (main.length === 1 ? "pair" : "pairs") : main.length === 1 ? "peak" : "peaks"} above the lowest contour${rows.length === MOST ? ", the strongest ones" : ""}.${lone ? ` ${lone} more ${lone === 1 ? "is" : "are"} on one side of the diagonal only.` : ""} ${host.tool() === "cross" ? "Click a peak on the map to name it on the figure." : ""}${rows.some((r) => r.solvent && skipped(r, markOf(t, r))) ? " That of the solvent isn\u2019t reported unless you tick it." : ""}${outside.length ? ` ${outside.length} near the ends of the vertical axis can be noise. ${outside.length > 1 ? "They aren" : "It isn"}\u2019t reported unless you tick ${outside.length > 1 ? "them" : "it"}.` : ""}`);
+    say(`${main.length} ${same ? (main.length === 1 ? "pair" : "pairs") : main.length === 1 ? "peak" : "peaks"} above the lowest contour${rows.length === MOST ? ", the strongest ones" : ""}.${lone ? ` ${lone} more ${lone === 1 ? "is" : "are"} on one side of the diagonal only.` : ""} ${host.tool() === "cross" ? "Click a peak on the map to name it on the figure." : ""}${solvents ? ` ${solvents > 1 ? "Those of the solvent aren" : "That of the solvent isn"}\u2019t reported unless you tick ${solvents > 1 ? "them" : "it"}.` : ""}${outside.length ? ` ${outside.length} near the ends of the vertical axis can be noise. ${outside.length > 1 ? "They aren" : "It isn"}\u2019t reported unless you tick ${outside.length > 1 ? "them" : "it"}.` : ""}${halves.length ? ` ${halves.length} can be ${halves.length > 1 ? "halves of pairs" : "half of a pair"} over one bond, which the ${halves[0].half} spectrum shows as one peak. ${halves.length > 1 ? "They aren" : "It isn"}\u2019t reported unless you tick ${halves.length > 1 ? "them" : "it"}.` : ""}`);
     const [a, b] = nuclei.map(nucleusText);
     const head = [`${a}, ppm`, same ? `with ${b}, ppm` : `${b}, ppm`, ...(edited ? ["Group"] : []), "Height, %", "Name"];
     answer.append(table([...head, everyone, "Report"], main.map(lineOf), "cross-peaks"));

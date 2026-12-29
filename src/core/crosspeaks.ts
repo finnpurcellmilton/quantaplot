@@ -27,10 +27,12 @@ export interface PairRow {
   edge?: boolean;
   /** It can be a ripple of a much higher peak in its column or row. Of a pair, both halves are. */
   ripple?: boolean;
+  /** In an HMBC spectrum: it can be one half of a pair over one bond, which this kind of spectrum shows as one peak. */
+  half?: string;
 }
 
 /** Peaks that are only reported if somebody asks for them. */
-export const setApart = (r: PairRow): boolean => r.solvent === true || r.edge === true || r.ripple === true;
+export const setApart = (r: PairRow): boolean => r.solvent === true || r.edge === true || r.ripple === true || r.half !== undefined;
 
 const minus = (s: string) => s.replace(/-(?=\d)/g, "\u2212");
 /** Shifts of hydrogen are given to 0.01 ppm, and those of other nuclei to 0.1 ppm. */
@@ -62,8 +64,36 @@ function lobes(peaks: CrossPeak[], s: Sheet, p: PlaneTrace["plane"]): Set<CrossP
   })));
 }
 
-/** All peaks above a height, with the two halves of a spectrum of equal nuclei put together. */
-export function pairsOf(t: PlaneTrace, least?: number, most = 400): PairRow[] {
+/** The kinds of spectra that show pairs over one bond, each as one peak. */
+const isDirect = (p: PlaneTrace["plane"]): boolean => p.sort === "HSQC" || p.sort === "HMQC";
+
+/**
+ * How far apart the two halves of a pair over one bond are in an HMBC spectrum, in Hz: from methyl groups to alkynes. And
+ * how far their middle can be from the hydrogen, and how much higher one can be, as it can lie on another peak.
+ */
+const HALVES = { least: 110, most: 260, off: 5, times: 3 };
+
+/**
+ * Peaks at the shift of a carbon that are as far on one side of its hydrogen as on the other. An HSQC spectrum is
+ * recorded without the coupling between the two, and an HMBC spectrum with it.
+ */
+function halvesAround(peaks: CrossPeak[], mhz: number, x: number, y: number, off: number, far: number): CrossPeak[] {
+  const near = peaks.filter((q) => Math.abs(q.y - y) < far);
+  return near.filter((q) => near.some((o) => {
+    const [apart, times] = [Math.abs(o.x - q.x) * mhz, Math.abs(o.height / q.height)];
+    return apart > HALVES.least && apart < HALVES.most && Math.abs((o.x + q.x) / 2 - x) < off && times < HALVES.times && times > 1 / HALVES.times;
+  }));
+}
+
+/** The halves in an HMBC spectrum, with the kind of spectrum among some others that shows their pairs. One in another solvent is of another sample. */
+function halvesOf(peaks: CrossPeak[], p: PlaneTrace["plane"], among: PlaneTrace[]): Map<CrossPeak, string> {
+  const [mhz, far] = [p.mhz[0] || 400, nearness(p.nuclei[1])];
+  const beside = p.sort === "HMBC" ? among.filter(({ plane: o }) => isDirect(o) && o.nuclei.join() === p.nuclei.join() && (!o.solvent || !p.solvent || o.solvent === p.solvent)) : [];
+  return new Map(beside.flatMap((o) => pairsOf(o).filter((d) => !d.edge && !d.ripple).flatMap((d) => halvesAround(peaks, mhz, d.x, d.y, HALVES.off / mhz, far).map((q): [CrossPeak, string] => [q, o.plane.sort]))));
+}
+
+/** All peaks above a height, with the two halves of a spectrum of equal nuclei put together. An HMBC spectrum is compared with those `among` which are HSQC spectra of the same sample. */
+export function pairsOf(t: PlaneTrace, least?: number, most = 400, among: PlaneTrace[] = []): PairRow[] {
   const p = t.plane;
   const { sheet } = developPlane(p);
   const peaks = crossPeaks(sheet, p, least ?? usualLevels(sheet).least, most);
@@ -72,11 +102,14 @@ export function pairsOf(t: PlaneTrace, least?: number, most = 400): PairRow[] {
     const sure = peaks.filter((q) => !q.edge);
     const top = Math.max(...(sure.length ? sure : peaks).map((q) => Math.abs(q.height)));
     // the lists don't say which hydrogens are on which carbon, but nothing else is likely where two of these shifts meet
-    const known = (p.sort === "HSQC" || p.sort === "HMQC") && p.nuclei[0] === "1H" && p.nuclei[1] === "13C" && p.solvent ? SOLVENT[p.solvent] : undefined;
-    const ofSolvent = (q: { x: number; y: number }) => known !== undefined && known.H.some((h) => Math.abs(q.x - h.at) < 1.5 * nearness("1H")) && known.C.some((c) => Math.abs(q.y - c.at) < 1.5 * nearness("13C"));
+    const known = (isDirect(p) || p.sort === "HMBC") && p.nuclei[0] === "1H" && p.nuclei[1] === "13C" && p.solvent ? SOLVENT[p.solvent] : undefined;
+    const [h0, c0] = [1.5 * nearness("1H"), 1.5 * nearness("13C")];
+    const split = new Set(p.sort === "HMBC" && known ? known.H.flatMap((h) => known.C.flatMap((c) => halvesAround(peaks, p.mhz[0] || 400, h.at, c.at, h0, c0))) : []);
+    const ofSolvent = (q: CrossPeak) => split.has(q) || (known !== undefined && known.H.some((h) => Math.abs(q.x - h.at) < h0) && known.C.some((c) => Math.abs(q.y - c.at) < c0));
+    const halves = halvesOf(peaks, p, among);
     const parts = edited ? lobes(peaks, sheet, p) : undefined;
     const says = (q: CrossPeak): Partial<PairRow> => (parts?.has(q) ? { unclear: true } : { group: q.height > 0 ? "CH, CH_{3}" : "CH_{2}" });
-    return peaks.map((q) => ({ x: q.x, y: q.y, share: q.height / top, ...(edited && says(q)), ...(ofSolvent(q) && { solvent: true }), ...(q.edge && { edge: true }), ...(q.ripple && { ripple: true }) }));
+    return peaks.map((q) => ({ x: q.x, y: q.y, share: q.height / top, ...(edited && says(q)), ...(ofSolvent(q) && { solvent: true }), ...(q.edge && { edge: true }), ...(q.ripple && { ripple: true }), ...(halves.has(q) && { half: halves.get(q) }) }));
   }
   // what lies on the diagonal, and the lines of a multiplet beside it, say nothing about pairs
   const wide = Math.max(0.05, 30 / (p.mhz[0] || 400));
@@ -135,7 +168,7 @@ function listOf(rows: PairRow[], nuclei: [string, string], most = 12): string {
   return all.length > most + 1 ? `${all.slice(0, most).join(", ")} and ${all.length - most} more` : all.join(", ");
 }
 
-/** The list with the way it was made. `apart` are peaks that aren't in it, as they are near the ends of the upper axis or can be ripples. */
+/** The list with the way it was made. `apart` are peaks that aren't in it, as they are near the ends of the upper axis, or can be ripples or halves. */
 export function pairsReport(t: PlaneTrace, rows: PairRow[], named: (r: PairRow) => string = () => "", apart: PairRow[] = []): Report {
   const p = t.plane;
   const same = sameNucleus(p);
@@ -144,7 +177,8 @@ export function pairsReport(t: PlaneTrace, rows: PairRow[], named: (r: PairRow) 
   const lone = rows.filter((r) => r.both === false).length;
   // somebody who names a peak knows what it is
   const unclear = rows.filter((r) => r.unclear && !named(r));
-  const [ripples, without] = [apart.filter((r) => r.ripple), apart.filter((r) => !r.ripple)];
+  const [ripples, halves, without] = [apart.filter((r) => r.ripple), apart.filter((r) => r.half && !r.ripple), apart.filter((r) => r.edge && !r.ripple)];
+  const direct = [...halves, ...rows].find((r) => r.half)?.half;
   const atEdge = without.length > 0 || rows.some((r) => r.edge);
   const element = ELEMENT[p.nuclei[1]] ?? b;
   return {
@@ -156,6 +190,7 @@ export function pairsReport(t: PlaneTrace, rows: PairRow[], named: (r: PairRow) 
       `Its shifts are the middle of the part of it that is higher than 40% of its top.`,
       ...(atEdge ? [`Hydrogens that aren\u2019t on a ${element} can leave signals at the ends of the vertical axis, with more noise beside them. A peak right at an end, or less than ${EDGE.times} times as high as the scatter beside such a signal, is only reported if somebody ticked it.`] : []),
       ...(ripples.length || rows.some((r) => r.ripple) ? [`The end of the recording leaves ripples on both sides of a high peak, in its column and row. A peak less than 1/${RIPPLES.times} as high as another one near it there, with something similar at the same distance on the other side, is only reported if somebody ticked it.${sheet.rough && signed(p) ? ` So is one in the same column that points the other way and is less than 1/${RIPPLES.rough} as high.` : ""}`] : []),
+      ...(direct ? [`An HMBC spectrum can also show a pair over one bond, as two peaks ${HALVES.least} to ${HALVES.most} Hz apart. Where the ${direct} spectrum has a pair in the middle between two peaks (within ${HALVES.off} Hz and ${nearness(p.nuclei[1])} ppm), and neither is ${HALVES.times} times as high as the other, they are only reported if somebody ticked them.`] : []),
       ...(same ? [`A peak at (${a}, ${b}) and its mirror image on the other side of the diagonal are one pair. Peaks on the diagonal are left out.`] : []),
       ...(tellsGroups(p) ? [
         "In this edited spectrum, CH and CH_{3} groups point up and CH_{2} groups point down.",
@@ -168,9 +203,10 @@ export function pairsReport(t: PlaneTrace, rows: PairRow[], named: (r: PairRow) 
       ...(unclear.length ? [`${unclear.length > 1 ? `${unclear.length} weak peaks have` : "1 weak peak has"} no group: ${unclear.map((r) => pairText(r, p.nuclei)).join(", ")}. A much stronger peak of the other sign is right beside ${unclear.length > 1 ? "each of them" : "it"}, and strong peaks often leave such a trace. Leave out what isn\u2019t real.`] : []),
       ...(without.length ? [`${without.length > 1 ? `${without.length} peaks` : "1 peak"} near the ends of the vertical axis ${without.length > 1 ? "aren\u2019t" : "isn\u2019t"} reported: ${listOf(without, p.nuclei)}. ${without.length > 1 ? "They" : "It"} can be noise, or belong to hydrogens that aren\u2019t on a ${element}. Look at ${without.length > 1 ? "them" : "it"} on the map, and tick what is real.`] : []),
       ...(ripples.length ? [`${ripples.length > 1 ? `${ripples.length} weak ${same ? "pairs" : "peaks"} that can be ripples of a much higher peak aren\u2019t` : `1 weak ${same ? "pair" : "peak"} that can be a ripple of a much higher peak isn\u2019t`} reported: ${listOf(ripples, p.nuclei)}. Tick what is real.`] : []),
+      ...(halves.length ? [`${halves.length > 1 ? `${halves.length} peaks that can be halves of pairs over one bond aren\u2019t` : "1 peak that can be half of a pair over one bond isn\u2019t"} reported: ${listOf(halves, p.nuclei)}. The ${direct} spectrum has a pair in the middle between two such peaks. Tick what is real.`] : []),
       ...(lone ? [`${lone} ${lone > 1 ? "pairs were" : "pair was"} found on one side of the diagonal only, which can be noise.`] : []),
       ...(p.how.from === "signal" && p.fid && p.fid.mode === "size" && !same ? ["The experiment was recorded without a phase along the vertical axis, so shifts there are less certain."] : []),
-      ...(p.sort === "HMBC" ? ["An HMBC spectrum can also show pairs over one bond, as two peaks about 120 to 170 Hz apart around the hydrogen shift."] : []),
+      ...(p.sort === "HMBC" ? ["An HMBC spectrum can also show pairs over one bond, as two peaks about 120 to 170 Hz apart around the hydrogen shift. The page finds them only if the HSQC spectrum of the sample is on the same tab, and no other signal lies on one of the two."] : []),
       ...(p.sort === "HSQC-TOCSY" || p.sort === "HMQC-TOCSY" ? ["Besides the hydrogens on a carbon, this spectrum shows those that are coupled to them, so a pair needn\u2019t be one CH group."] : []),
       ...(p.sort === "H2BC" ? ["An H2BC spectrum shows pairs over two bonds, and only for carbons that carry a hydrogen themselves."] : []),
       ...(p.sort === "NOESY" || p.sort === "ROESY" ? ["Pairs can also come from exchange, and in short experiments from couplings. Compare their signs with that of the diagonal."] : []),

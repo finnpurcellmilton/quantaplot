@@ -99,6 +99,8 @@ describe("what titles say", () => {
 
   test("scan rates", () => {
     expect(["100 mV/s", "0.1 V/s", "20 mV s-1", "CV_50mVs-1_02", "ferrocene 200 mV s\u207b\u00b9", "5 V", undefined].map(rateOf)).toEqual([0.1, 0.1, 0.02, 0.05, 0.2, undefined, undefined]);
+    // with a mark between the thousands, or a decimal comma
+    expect(["1,000 mV/s", "CV, 2,500 mV/s", "10'000 mV/s", "1\u202f500 mV/s", "0,1 V/s", "2,5 mV/s", "1.000,5 mV/s", "sample 3, 100 mV/s", "1,250 V/s", "10,20,50 mV/s", "0 mV/s"].map(rateOf)).toEqual([1, 2.5, 10, 1.5, 0.1, 0.0025, 1.0005, 0.1, undefined, undefined, undefined]);
     // from readings, so next to a round number
     expect([0.0997, 0.05012, 0.0167, 0.00123, 42.6].map(rateText)).toEqual(["100 mV/s", "50 mV/s", "16.7 mV/s", "1.23 mV/s", "42600 mV/s"]);
   });

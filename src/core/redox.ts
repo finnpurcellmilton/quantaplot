@@ -1,3 +1,4 @@
+import { numberFrom } from "../readers/numbers";
 import { AMPERES, ampsText, fittingUnit } from "./currents";
 import { coefficientText } from "./diffusion";
 import { lineFit } from "./fit";
@@ -219,10 +220,11 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
 
 /* ---------- several scan rates ---------- */
 
-/** "100 mV/s", "0.1 V/s" and "20 mV s-1" in V/s. */
+/** "100 mV/s", "0.1 V/s", "1,000 mV/s" and "20 mV s-1" in V/s. In "1,250 V/s" the comma can stand between thousands or before decimals, so nobody knows that one. */
 export function rateOf(text: string | undefined): number | undefined {
-  const m = /(\d+(?:[.,]\d+)?)[\s_]*(m)?V[\s_/.\u00b7]*(?:s\b|s(?=[-\u2212^\u207b{_])|sec|per s)/i.exec(text ?? "");
-  const v = m ? Number(m[1].replace(",", ".")) * (m[2] ? 1e-3 : 1) : 0;
+  const m = /(\d+(?:[.,'\u2019\u00a0\u2009\u202f]\d+)*)[\s_]*(m)?V[\s_/.\u00b7]*(?:s\b|s(?=[-\u2212^\u207b{_])|sec|per s)/i.exec(text ?? "");
+  if (!m || (!m[2] && /^[1-9]\d{0,2},\d{3}$/.test(m[1]))) return undefined;
+  const v = (numberFrom(m[1], ".") || numberFrom(m[1], ",")) * (m[2] ? 1e-3 : 1);
   return v > 0 ? v : undefined;
 }
 

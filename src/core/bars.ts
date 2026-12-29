@@ -64,6 +64,15 @@ export function errorKind(c: Cell, want: ErrorBars, is?: GivenError): GivenError
 /** The names of all of these, in the order in which they first come. */
 export const namesOf = (traces: { cells: Cell[] }[]): string[] => [...new Set(traces.flatMap((t) => t.cells.map((c) => c.name)))];
 
+/**
+ * The cells of a series with these put in, in the order of a table with these names. Names that only the other series of
+ * the table have aren't added, or this one would have empty places where it is shown alone.
+ */
+export function withCells(own: Cell[], put: Cell[], names: string[]): Cell[] {
+  const all = new Map([...own, ...put].map((c) => [c.name, c]));
+  return names.flatMap((n) => all.get(n) ?? []);
+}
+
 /** A trace needs numbers along its axis as well: the names count from 1. */
 export const pointsOf = (cells: Cell[]): { x: Float64Array; y: Float64Array } => ({ x: Float64Array.from(cells, (_, i) => i + 1), y: Float64Array.from(cells, meanOf) });
 

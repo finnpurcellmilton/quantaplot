@@ -3223,6 +3223,12 @@ async function bars() {
   await page.locator("#cells button", { hasText: "Swap" }).click();
   await settled();
   check("rows and columns change places", (await cells()) === "|Hexane|Toluene|THF / Series 1|52; 55; 49|61|33 / Second|20|30|40", await cells());
+  await settled(500);
+  await page.click("#undo");
+  await settled();
+  await page.locator("#cells button", { hasText: "Swap" }).click();
+  await settled();
+  check("and in the same way after Undo", (await cells()).startsWith("|Hexane|Toluene|THF / Series 1"), await cells());
   await page.locator("#cells button", { hasText: "Swap" }).click();
   check("and back", (await cells()).startsWith("Solvent|Series 1|Second / Hexane"), await cells());
   await page.screenshot({ path: join(pictures, "bars-typed.png"), fullPage: true });
@@ -3306,6 +3312,17 @@ async function bars() {
   await page.waitForSelector("table.cells");
   check("the table of a tool becomes a chart", (await figure()).includes("CdSe two") && (await names()).some((n) => n.includes("iameter")), `${await names()}`);
   await page.screenshot({ path: join(pictures, "bars-tool.png"), fullPage: true });
+
+  // a chart has no place for a name that only another one beside it had
+  await page.click("#clear");
+  await paste("Sample\tYield (%)\nBare\t20\nShelled\t60");
+  await paste("Sample\tYield again (%)\nBare\t25\nShelled\t65\nAged\t5");
+  for (const b of await page.locator("#list > li input[type=checkbox]").all()) await b.check();
+  await settled();
+  const both = await cells();
+  await page.locator("#list > li input[type=checkbox]").nth(1).uncheck();
+  await settled();
+  check("a chart that is alone again has no empty places", both.endsWith("/ Aged||5") && (await figure()).includes(">Shelled<") && !(await figure()).includes(">Aged<") && !(await cells()).includes("Aged"), `${both}, then ${await cells()}`);
   await page.setViewportSize({ width: 390, height: 800 });
   await settled(300);
   check("the table fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

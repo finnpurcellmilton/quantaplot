@@ -437,6 +437,7 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
     ...(text(t.yUnitSaid) in GIVEN && { yUnitSaid: text(t.yUnitSaid) }),
     xTitle: text(t.xTitle) || undefined,
     yTitle: text(t.yTitle) || undefined,
+    ...(text(t.seriesTitle) && { seriesTitle: text(t.seriesTitle) }),
     hidden: t.hidden === true || undefined,
     visible: t.visible === true,
     recorded: isObject(t.recorded) ? recordedFrom(t.recorded) : undefined,

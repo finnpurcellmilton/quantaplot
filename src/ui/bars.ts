@@ -1,4 +1,4 @@
-import { cellFrom, cellText, namesOf, pointsOf, type Cell, type GivenError } from "../core/bars";
+import { cellFrom, cellText, namesOf, pointsOf, withCells, type Cell, type GivenError } from "../core/bars";
 import type { Trace } from "../core/trace";
 import type { Spectrum } from "../core/types";
 import { gridOf, namedIn, tracesFrom } from "../readers/named";
@@ -29,12 +29,10 @@ export function createBars(root: HTMLElement, host: BarsHost) {
   root.append(body);
 
   const set = (t: Trace, cells: Cell[]) => Object.assign(t, { cells }, pointsOf(cells));
-  /** Give every series all of the names, in one order, so that the table has no holes. */
-  function level(list: Trace[]): string[] {
-    const names = namesOf(list.map((t) => ({ cells: t.cells! })));
-    for (const t of list) if (t.cells!.length !== names.length || t.cells!.some((c, i) => c.name !== names[i])) set(t, names.map((name) => t.cells!.find((c) => c.name === name) ?? { name, values: [] }));
-    return names;
-  }
+  /** The names of the rows. A series that lacks one has an empty box there, and nothing in its own cells. */
+  const namesIn = (list: Trace[]): string[] => namesOf(list.map((t) => ({ cells: t.cells! })));
+  const cellOf = (t: Trace, name: string): Cell => t.cells!.find((c) => c.name === name) ?? { name, values: [] };
+  const rename = (list: Trace[], to: Map<string, string>) => list.forEach((t) => set(t, t.cells!.map((c) => ({ ...c, name: to.get(c.name) ?? c.name }))));
   const freeName = (names: string[], stem: string, from = 1): string => {
     let k = from;
     while (names.includes(`${stem} ${k}`)) k++;
@@ -79,16 +77,14 @@ export function createBars(root: HTMLElement, host: BarsHost) {
     host.add([{ ...pointsOf([]), name: freeName(list.map((t) => t.name), "Series", list.length + 1), source: "Typed", kind: "other", xUnit: "name", yUnit: "", xTitle: list[0].xTitle, yTitle: list[0].yTitle, cells: names.map((name) => ({ name, values: [] })), warnings: [] }]);
   }
 
-  /** What the names were called before they became series, for when they are names again. */
-  let called: string | undefined;
   /** Series become names and names become series. */
   function swap(list: Trace[], names: string[]): void {
     const given = list[0].given;
-    const xTitle = called;
-    called = list.find((t) => t.xTitle)?.xTitle;
+    const xTitle = list.find((t) => t.seriesTitle)?.seriesTitle;
+    const seriesTitle = list.find((t) => t.xTitle)?.xTitle;
     const out = names.map((name): Spectrum => {
-      const cells = list.map((t): Cell => ({ ...t.cells!.find((c) => c.name === name)!, name: t.name }));
-      return { ...pointsOf(cells), name, source: list[0].source, kind: "other", xUnit: "name", yUnit: "", xTitle, yTitle: list.every((t) => t.yTitle === list[0].yTitle) ? list[0].yTitle : undefined, cells, ...(given && { given }), warnings: [] };
+      const cells = list.map((t): Cell => ({ ...cellOf(t, name), name: t.name }));
+      return { ...pointsOf(cells), name, source: list[0].source, kind: "other", xUnit: "name", yUnit: "", xTitle, seriesTitle, yTitle: list.every((t) => t.yTitle === list[0].yTitle) ? list[0].yTitle : undefined, cells, ...(given && { given }), warnings: [] };
     });
     host.remove(list);
     host.add(out);
@@ -98,7 +94,7 @@ export function createBars(root: HTMLElement, host: BarsHost) {
   /** Put a block of cells in from this place on, with more rows and series where they are needed. */
   function paste(text: string, row: number, column: number): void {
     let list = host.shown();
-    let names = level(list);
+    let names = namesIn(list);
     const blank = list.every((t) => t.cells!.every((c) => !c.values.length));
     const whole = blank && row <= 0 && column <= 0 ? namedIn(gridOf(text, "Pasted")) : null;
     if (whole) {
@@ -110,7 +106,7 @@ export function createBars(root: HTMLElement, host: BarsHost) {
     const tall = Math.max(...grid.map((c) => c.findLastIndex((v) => v !== undefined) + 1));
     while (row + tall > names.length) {
       addRow(list, names);
-      names = level(list);
+      names = namesIn(list);
     }
     while (column + grid.length > list.length) {
       const before = list.length;
@@ -127,17 +123,19 @@ export function createBars(root: HTMLElement, host: BarsHost) {
           if (row + k >= 0 && v !== undefined) next[row + k] = String(v);
         });
         const own = next.map((n, k) => (next.indexOf(n) === k ? n : freeName(next, n, 2)));
-        for (const t of list) set(t, t.cells!.map((c, k) => ({ ...c, name: own[k] })));
+        rename(list, new Map(names.map((n, k) => [n, own[k]])));
+        names = own;
         return;
       }
       const t = list[at];
       if (!t) return;
       if (row < 0 && typeof words[0] === "string") t.name = words[0];
-      set(t, t.cells!.map((c, k) => {
+      const put = names.flatMap((name, k): Cell[] => {
         const v = words[k - row];
         const got = v === undefined || k < Math.max(row, 0) ? null : cellFrom(String(v));
-        return got ? { name: c.name, ...got } : c;
-      }));
+        return got ? [{ name, ...got }] : [];
+      });
+      set(t, withCells(t.cells!, put, names));
     });
     host.update();
   }
@@ -149,7 +147,8 @@ export function createBars(root: HTMLElement, host: BarsHost) {
       drawn = [];
       return void body.replaceChildren();
     }
-    const names = level(list);
+    // the boxes stay while only their texts change, so what they do goes by the number of their row
+    const names = namesIn(list);
 
     /** Arrow keys, Enter and pasting work as they do in a spreadsheet. */
     const box = (row: number, column: number, value: string, label: string, props: Partial<HTMLInputElement> = {}) => {
@@ -160,7 +159,7 @@ export function createBars(root: HTMLElement, host: BarsHost) {
         if (e.key === "ArrowUp") focus(row - 1, column);
         else if (e.key === "ArrowDown") focus(row + 1, column);
         else if (e.key === "Enter" && row === names.length - 1 && column < 0) {
-          addRow(list, level(list));
+          addRow(list, namesIn(list));
           host.update();
           focus(row + 1, column);
         } else if (e.key === "Enter") row < names.length - 1 ? focus(row + 1, column) : focus(0, column + 1);
@@ -198,31 +197,32 @@ export function createBars(root: HTMLElement, host: BarsHost) {
     });
     const rows = names.map((name, r) => {
       const b = box(r, -1, name, `Name ${r + 1}`);
-      const rename = (to: string) => {
-        for (const t of list) set(t, t.cells!.map((c, i) => (i === r ? { ...c, name: to } : c)));
-      };
       b.oninput = () => {
+        const all = namesIn(list);
         // while two rows have the same name, the one that is typed keeps its old one
-        if (!list[0].cells!.some((c, i) => i !== r && c.name === b.value)) rename(b.value);
+        if (!all.includes(b.value)) rename(list, new Map([[all[r], b.value]]));
         host.redraw();
       };
       b.onchange = () => {
-        if (b.value !== list[0].cells![r].name) rename(freeName(list[0].cells!.map((c) => c.name), b.value, 2));
+        const all = namesIn(list);
+        if (b.value !== all[r]) rename(list, new Map([[all[r], freeName(all, b.value, 2)]]));
         host.update();
       };
       const cells = list.map((t, k) => {
-        const i = box(r, k, cellText(t.cells![r]), `${t.name}, ${name}`, { inputMode: "text" });
+        const i = box(r, k, cellText(cellOf(t, name)), `${t.name}, ${name}`, { inputMode: "text" });
         i.oninput = () => {
           const got = cellFrom(i.value);
           i.setAttribute("aria-invalid", String(!got));
           if (!got) return;
-          set(t, t.cells!.map((c, j) => (j === r ? { name: c.name, ...got } : c)));
+          const all = namesIn(list);
+          set(t, withCells(t.cells!, [{ name: all[r], ...got }], all));
           host.redraw();
         };
         return el("td", {}, i);
       });
       return el("tr", {}, el("th", { scope: "row" }, b), ...cells, el("td", { className: "end" }, ...(names.length > 1 ? [remove(`Remove ${name}`, () => {
-        for (const t of list) set(t, t.cells!.filter((_, i) => i !== r));
+        const gone = namesIn(list)[r];
+        for (const t of list) set(t, t.cells!.filter((c) => c.name !== gone));
         host.update();
       })] : [])));
     });
@@ -243,16 +243,16 @@ export function createBars(root: HTMLElement, host: BarsHost) {
       el("div", { className: "scroll" }, el("table", { className: "cells" }, el("thead", {}, el("tr", {}, el("th", {}, corner), ...head, el("th", {}))), el("tbody", {}, ...rows))),
       el("div", { className: "row" },
         quiet("+ Row", () => {
-          addRow(list, level(list));
+          addRow(list, namesIn(list));
           host.update();
           focus(names.length, -1);
         }),
         quiet("+ Series", () => {
-          addColumn(list, level(list));
+          addColumn(list, namesIn(list));
           host.update();
           focus(-1, list.length);
         }),
-        quiet("Swap rows and columns", () => swap(list, level(list))),
+        quiet("Swap rows and columns", () => swap(list, namesIn(list))),
         ...(given.length ? [el("label", { className: "inline" }, "The errors in it are ", choice(kinds, given[0].given ?? "", "What the errors in the table are", (v) => {
           for (const t of list) if (t.cells!.some((c) => c.error !== undefined)) t.given = (v || undefined) as GivenError | undefined;
           host.update();

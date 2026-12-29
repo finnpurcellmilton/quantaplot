@@ -60,6 +60,8 @@ export interface Spectrum {
   /** What the file calls the axes, for quantities that this program has no name for. */
   xTitle?: string;
   yTitle?: string;
+  /** What the names of the series in a bar chart are, for when rows and columns are swapped. */
+  seriesTitle?: string;
   /** For a bar chart: the names and what was measured for each. `x` and `y` follow from them. */
   cells?: Cell[];
   /** What the errors that were given with them are, where the table says it. */

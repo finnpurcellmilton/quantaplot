@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barCaption, barTexts, cellFrom, cellText, errorKind, errorOf, layBars, type BarOptions, type BarTrace, type Cell } from "../src/core/bars";
+import { barCaption, barTexts, cellFrom, cellText, errorKind, errorOf, layBars, namesOf, withCells, type BarOptions, type BarTrace, type Cell } from "../src/core/bars";
 import { toCsv } from "../src/core/csv";
 import { renderFigure, type FigureOptions } from "../src/core/figure";
 import { textWidth } from "../src/core/ink";
@@ -69,6 +69,18 @@ describe("typing in a cell", () => {
   });
   it("shows what was typed", () => {
     for (const text of ["52", "52 \u00b1 3", "52; 55; 49", ""]) expect(cellText({ ...cellFrom(text)! })).toBe(text);
+  });
+});
+
+describe("two series in one table", () => {
+  it("keep to their own names, also when a value is typed into one of them", () => {
+    const [one, two] = [cells({ Bare: 1, Alloy: 3 }), cells({ Bare: 5, Shelled: 6, Aged: 7 })];
+    const names = namesOf([{ cells: one }, { cells: two }]);
+    expect(names).toEqual(["Bare", "Alloy", "Shelled", "Aged"]);
+    // the first has no empty place for Aged where it is shown alone
+    expect(withCells(one, [{ name: "Shelled", values: [2] }], names)).toEqual(cells({ Bare: 1, Alloy: 3, Shelled: 2 }));
+    expect(withCells(one, [{ name: "Alloy", values: [4] }], names)).toEqual(cells({ Bare: 1, Alloy: 4 }));
+    expect(withCells(one, [], names)).toEqual(one);
   });
 });
 
@@ -275,10 +287,12 @@ describe("keeping a bar chart", () => {
     expect(back.series[1].cells.slice(0, 2)).toEqual(t.cells);
   });
   it("in saved work", () => {
-    const work: StoredWork = { pictures: [], traces: [{ ...t, nmr: undefined, plane: undefined, dosy: undefined, id: 1, visible: true, slot: 0, style: { fill: "tint" } }], controls: { "bars-as": "points" }, view: { group: "name", unit: "nm", normalise: "none", normaliseChosen: false }, structures: [], measure: {} };
+    const work: StoredWork = { pictures: [], traces: [{ ...t, seriesTitle: "Batch", nmr: undefined, plane: undefined, dosy: undefined, id: 1, visible: true, slot: 0, style: { fill: "tint" } }], controls: { "bars-as": "points" }, view: { group: "name", unit: "nm", normalise: "none", normaliseChosen: false }, structures: [], measure: {} };
     const back = readWork(writeWork(work, "0"));
     expect(back.traces[0].cells).toEqual(t.cells);
     expect(back.traces[0].given).toBe("sd");
+    // for when rows and columns are swapped
+    expect(back.traces[0].seriesTitle).toBe("Batch");
     expect(back.traces[0].style).toEqual({ fill: "tint" });
     expect(back.controls["bars-as"]).toBe("points");
     const bad = JSON.parse(writeWork(work, "0"));

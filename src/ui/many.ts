@@ -421,6 +421,8 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     return { rows, columns, far, shared: shared.map((s) => ({ ...s, ...(s.from !== undefined && { of: flat(nameOf(counting[s.from].t)) }) })), jobs };
   }
 
+  /** A doubt that holds for most of them. */
+  const ofMany = (s: { text: string; n: number; of?: string }, all: number) => `For ${s.n >= all ? "all" : `${s.n} of ${all}`}${s.of === undefined ? "" : `, here with the numbers of ${s.of}`}: ${s.text}`;
   const kindName = (k: Table) => `${KIND_NAME[k.kind]}${k.kind === "dsc" ? (k.down ? ", cooling" : ", heating") : ""}${k.channel ? `, ${k.channel}` : ""}${k.region ? `, ${k.region}` : ""}`;
 
   function section(k: Table): { parts: HTMLElement[]; jobs: Job[] } {
@@ -466,7 +468,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     if (jobs.length) status.append(el("span", { id: "many-busy" }, `Measured ${rows.length * k.steps.length - jobs.length} of ${rows.length * k.steps.length}\u2026`));
     else status.textContent = `${measured === counting.length ? (counting.length === 1 ? "The one trace was" : `All ${counting.length} were`) : `${measured} of ${counting.length} were`} measured.${failed ? ` ${failed} couldn\u2019t be.` : ""}${doubtful ? ` ${doubtful} ${doubtful > 1 ? "need" : "needs"} a look.` : failed || counting.length < 2 ? "" : " Nothing stands out."}`;
     parts.push(status);
-    if (!jobs.length) for (const s of shared) parts.push(el("p", { className: "warn" }, `For ${s.n >= measured ? "all" : `${s.n} of ${measured}`}${s.of === undefined ? "" : `, here with the numbers of ${s.of}`}: `, rich(s.text)));
+    if (!jobs.length) for (const s of shared) parts.push(el("p", { className: "warn" }, rich(ofMany(s, measured))));
 
     const flagged = rows.filter((r) => r.counts && r.remarks.length);
     const shown = problems && flagged.length && !jobs.length ? flagged : rows;
@@ -601,7 +603,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
   /** For the methods text: that all were treated alike, and how. */
   function written(): { written: Written[]; traces: Trace[] } {
     const out = tables.filter((k) => k.told).flatMap((k): { w: Written; traces: Trace[] }[] => {
-      const { rows, columns } = made(k);
+      const { rows, columns, shared } = made(k);
       const gave = (d: Repeat | undefined) => d !== undefined && d.failed === undefined;
       const counting = rows.filter((r) => r.counts && r.done.some(gave));
       if (!counting.length) return [];
@@ -612,9 +614,11 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
       }) : [];
       const n = counting.length;
       const other = [...new Set(k.own.flatMap((o) => (onlyPaired(k, o) ? [] : (counting.find((r) => r.t.id === o.id)?.t ?? []))))].map(nameOf);
+      const odd = counting.filter((r) => r.remarks.length).map((r) => nameOf(r.t));
       return [{
         w: {
           result: `The results for ${n === 1 ? "one sample" : `${n} samples`} (${words([...new Set(k.steps.map((s) => host.name(s.tool).toLowerCase()))])}) are listed in Table [number].${means.length ? ` Means and standard deviations are: ${means.join(". ")}.` : ""}`,
+          doubts: [...shared.map((s) => ofMany(s, n)), ...(odd.length ? [`${odd.length} of ${n} ${odd.length > 1 ? "need" : "needs"} a look, for the reasons in the table: ${words(odd.length > 6 ? [...odd.slice(0, 5), `${odd.length - 5} more`] : odd)}.`] : [])],
           method: [...method, ...(n > 1 ? [{ text: `All ${n} were measured in the same way${other.length ? `, but for ${words(other)}, for which the settings were adjusted` : ""}.` }] : [])],
         },
         traces: [...new Set(counting.flatMap((r) => [r.t, ...k.steps.flatMap((s) => (s.tool === "yield" && !apart(k, s, r.t) ? besideYield(asYield(stateFor(k, s, r.t))) : []))]))],

@@ -1661,15 +1661,19 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       const tool: Tool = what === "sizes" ? (st.set.of === "lines" ? "distances" : "particles") : what === "profile" ? "profile" : what === "heights" ? "area" : "lattice";
       return [{ tool, id: p.id, set: { ...st.set, rings: what === "radial" || st.set.rings } }];
     },
+    /** The answers whose plot is on the figure. */
+    answers(): Report[] {
+      return this.onFigure().flatMap((k) => compute(k)?.report ?? []);
+    },
     /** What to write about the pictures on the figure and the measurements that were made on them. */
     written(shown: Kept[], on: Picture[]): { written: Written[]; about: Sentence[] } {
       const list = [...new Map([...kept, ...shown.map((k): [string, Kept] => [keyOf(k), k])]).values()];
       const used = new Set(on.filter((p) => pictures.includes(p)));
       const written = list.flatMap((k) => {
-        const w = compute(k)?.report.written;
+        const r = compute(k)?.report;
         const p = pictures.find((q) => q.id === k.id);
-        if (w && p) for (const q of k.tool === "particles" || k.tool === "distances" ? pool(p, k.set) : [p]) used.add(q);
-        return w ?? [];
+        if (r && p) for (const q of k.tool === "particles" || k.tool === "distances" ? pool(p, k.set) : [p]) used.add(q);
+        return r ? { ...r.written, doubts: r.cautions } : [];
       });
       return { written, about: used.size ? aboutPictures([...used]) : [] };
     },

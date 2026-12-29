@@ -31,6 +31,8 @@ export interface Sentence {
 export interface Written {
   /** Belongs to one sample, so the range that was fitted goes here. */
   result: string;
+  /** What there is to doubt about the result, which goes wherever the result goes. */
+  doubts?: string[];
   /** True of every sample measured this way, so that repeats can be left out. */
   method: Sentence[];
 }
@@ -620,15 +622,18 @@ const BROUWER = { ...CITE.brouwer, text: "Equation and reference values: Brouwer
 
 /* ---------- writing a report down ---------- */
 
+/** How a doubt looks beside a number that leaves the page. In Word it is yellow as well. */
+export const toCheck = (doubt: string) => `[Check: ${doubt}]`;
+
 /** Plain text for a lab book, with superscripts as ^2 and subscripts run on. */
 export function plainReport(title: string, r: Report): string {
   const plain = (s: string) => s.replace(/_\{([^{}]*)\}/g, "$1").replace(/\^\{([^{}]*)\}/g, "^$1");
   return [
     plain(title),
     ...r.results.map((v) => plain(`${v.name}: ${v.value}${v.note ? ` (${v.note})` : ""}`)),
+    ...r.cautions.map((d) => plain(toCheck(d))),
     "",
     ...r.steps.map((s, i) => `${i + 1}. ${plain(s)}`),
-    ...(r.cautions.length ? ["", ...r.cautions.map((c) => `Check: ${plain(c)}`)] : []),
     ...(r.sources.length ? ["", ...r.sources.map((s) => `${s.text}. ${s.url}`)] : []),
   ].join("\n");
 }

@@ -197,9 +197,12 @@ function zip(files: [name: string, data: Uint8Array][]): Uint8Array<ArrayBuffer>
 
 /* ---------- the clipboard ---------- */
 
+/** The style of gaps and doubts. Word needs a word of its own for it. */
+export const YELLOW = "background:yellow;mso-highlight:yellow";
+
 const html = ({ text, script, gap }: Run) => {
-  const s = esc(text);
-  return script ? `<${script === "sub" ? "sub" : "sup"}>${s}</${script === "sub" ? "sub" : "sup"}>` : gap ? `<span style="background:yellow;mso-highlight:yellow">${s}</span>` : s;
+  const s = script ? `<${script === "sub" ? "sub" : "sup"}>${esc(text)}</${script === "sub" ? "sub" : "sup"}>` : esc(text);
+  return gap ? `<span style="${YELLOW}">${s}</span>` : s;
 };
 
 const counter = (name: string) => `<!--[if supportFields]><span style='mso-element:field-begin'></span> SEQ ${name} \\* ARABIC <span style='mso-element:field-separator'></span><![endif]-->1<!--[if supportFields]><span style='mso-element:field-end'></span><![endif]-->`;

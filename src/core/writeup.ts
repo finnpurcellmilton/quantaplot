@@ -48,6 +48,8 @@ export interface Shown {
   structures: string[];
   /** The caption of a plot that a tool draws, which takes the place of the usual one. */
   own?: string;
+  /** What there is to doubt about the numbers in it. */
+  doubts?: string[];
   /** That plot is a map or a surface of many spectra, whose caption says at which wavelengths they were excited. */
   together?: boolean;
   /** An EDX figure. */
@@ -140,11 +142,26 @@ const KIND: Record<Kind, string> = {
 };
 const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm^{\u22121}", raman: "cm^{\u22121}", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", "2theta": "\u00b0", V: "V", q: "\u00c5^{\u22121}", ppm: "ppm", C: "\u00b0C", K: "K", mins: "min", size: "nm", lag: "\u03bcs", mV: "mV", "p/p0": "", kPa: "kPa", ohm: "\u03a9", Hz: "Hz", BE: "eV" };
 
-/** The caption of a figure, or of its panels one after another. */
-export function caption(shown: Shown | Shown[]): string {
-  if (!Array.isArray(shown)) return describe(shown).join(" ");
+/** A sentence of the text, with what there is to doubt about it. */
+export interface Line extends Sentence {
+  doubts?: string[];
+}
+
+export const caption = (shown: Shown | Shown[]): string => captionLines(shown).map((l) => l.text).join(" ");
+
+/** Whether a caption tells a number of these answers, so that what is to doubt about them is so about the caption too. */
+export function tells(own: string, values: string[]): boolean {
+  const numbers = (s: string) => (s.replace(/[_^]\{[^{}]*\}/g, " ").match(/\d+(\.\d+)?/g) ?? []).map(Number);
+  const said = numbers(own);
+  return values.flatMap(numbers).some((v) => said.some((q) => Math.abs(q - v) <= 0.006 * v));
+}
+
+/** The caption of a figure, or of its panels one after another, sentence by sentence. */
+export function captionLines(shown: Shown | Shown[]): Line[] {
+  const lines = (said: string[], s: Shown, letter = "") => said.map((text, i): Line => ({ text: i ? text : letter + text, ...(!i && s.own && s.doubts?.length && { doubts: s.doubts }) }));
+  if (!Array.isArray(shown)) return lines(describe(shown), shown);
   const panels = shown.filter((s) => s.traces.length || s.own);
-  if (panels.length === 1) return caption(panels[0]);
+  if (panels.length === 1) return captionLines(panels[0]);
   let around = 0;
   const said = panels.map((s, i) => {
     if (!s.inset || !i) return describe(panels[(around = i)]);
@@ -154,7 +171,7 @@ export function caption(shown: Shown | Shown[]): string {
   for (const [part, whole] of partsOf(panels.map((s) => s.plate), hostsOf(panels.map((s) => ({ inset: s.inset ? { size: 0 } : undefined }))))) said[part].push(panels[part].inset ? "The dashed box marks this part." : `The dashed box in (${panels[whole].letter ?? whole + 1}) marks this part.`);
   // what is true of several panels is said once, at the end
   const last = unique(said.flat().filter(isExcitation));
-  return [...said.map((s, i) => `${lone || (panels[i].inset && i) ? "" : `(${panels[i].letter ?? i + 1}) `}${s.filter((q) => !isExcitation(q)).join(" ")}`), ...last].join(" ");
+  return [...said.flatMap((s, i) => lines(s.filter((q) => !isExcitation(q)), panels[i], lone || (panels[i].inset && i) ? "" : `(${panels[i].letter ?? i + 1}) `)), ...last.map((text) => ({ text }))];
 }
 
 const decimals = (v: number) => String(Number(v.toPrecision(4))).replace("-", "\u2212");
@@ -739,6 +756,8 @@ function recording(traces: Trace[]): Sentence[] {
 }
 
 export interface Methods {
+  /** The same as below in single sentences, by paragraph. */
+  lines: { results: Line[][]; methods: Line[][] };
   /** One line for each measurement that was added. */
   results: string[];
   /** Paragraphs, with the numbers of the sources as superscripts. */
@@ -802,9 +821,11 @@ export function methods(shown: Shown | Shown[], used: Trace[], measured: Written
       })
       .join(" ");
   const program: Sentence = { text: `${measured.length ? "Figures were drawn and values measured" : "Figures were drawn"} with Quantaplot ${version} (https://finnpurcellmilton.github.io/quantaplot/).` };
+  const said = [recording(used), pictures, [...preparation(used), ...shifts, ...treatment, ...how, program]].filter((p) => p.length);
   return {
+    lines: { results: measured.map((w) => [{ text: w.result, ...(w.doubts?.length && { doubts: [...new Set(w.doubts)] }) }]), methods: said },
     results: measured.map((w) => w.result),
-    methods: [recording(used), pictures, [...preparation(used), ...shifts, ...treatment, ...how, program]].filter((p) => p.length).map(write),
+    methods: said.map(write),
     sources,
   };
 }

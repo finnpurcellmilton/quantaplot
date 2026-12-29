@@ -405,8 +405,12 @@ async function kept() {
           await tool(name, true);
           if (keep) await help();
           const b = document.querySelector("#keep-measurement");
-          out.push({ tab, name, button: b?.textContent, answer: !!document.querySelector("#copy-working"), told: told("Results") });
+          const q = { tab, name, button: b?.textContent, answer: !!document.querySelector("#copy-working"), told: told("Results") };
           if (keep) b?.click();
+          // what the page doubts beside an answer has to be in the text too, but for what it says about the other samples
+          const yellow = all("#writeup mark").map((m) => m.textContent).join();
+          q.unsaid = q.answer ? all("#measure .warn:not(#others-doubts *)").filter((e) => e.checkVisibility() && !yellow.includes(e.textContent)).map((e) => e.textContent) : [];
+          out.push(q);
           await tool(name, false);
         }
       }
@@ -468,7 +472,9 @@ async function kept() {
         continue;
       }
       await start();
-      const first = (await page.evaluate(() => walk(true))).filter((q) => q.button);
+      const seen = await page.evaluate(() => walk(true));
+      for (const q of seen) off.push(...q.unsaid.map((w) => `${kind} ${q.name}: not in the text: "${w}"`));
+      const first = seen.filter((q) => q.button);
       const before = await page.evaluate(() => told("Results"));
       // the peaks of a pattern that was smoothed over many readings take half a minute to fit
       const over = kind === "xrd" ? 5 : undefined;
@@ -768,6 +774,59 @@ async function writing() {
   check("text changed by hand is kept", /As before: .*were measured in toluene/s.test((await part("Methods").innerText())), (await part("Methods").innerText()).split("\n")[0]);
   await page.click('#writeup button:text-is("Write it again"):visible');
   check("it can be written again", !(await part("Methods").innerText()).includes("As before"));
+
+  // a number that the page doubts goes nowhere without its doubt, until somebody takes that away
+  await page.click("#clear");
+  const at = Array.from({ length: 121 }, (_, i) => 480 + 2 * i);
+  await page.setInputFiles("#file", { name: "two.csv", mimeType: "text/csv", buffer: Buffer.from(`Wavelength (nm),PL of A,PL of B\n${at.map((x) => [x, 900 * Math.exp(-(((x - 600) / 25) ** 2)) + 150, 900 * Math.exp(-(((x - 640) / 25) ** 2))].join()).join("\n")}\n`) });
+  await page.waitForSelector("#list li");
+  const copy = async (button) => {
+    await page.evaluate(() => void (window.copied = {}));
+    await page.click(button);
+    await page.waitForFunction(() => window.copied["text/html"]);
+    return page.evaluate(() => window.copied);
+  };
+  await page.click('#tools button:text-is("Peaks")');
+  for (const index of [0, 1]) {
+    await page.selectOption('#measure select[aria-label="Trace to measure"]', { index });
+    await page.click("#keep-measurement");
+  }
+  await page.selectOption('#measure select[aria-label="Trace to measure"]', { index: 0 });
+  const YELLOW = '<span style="background:yellow;mso-highlight:yellow">[Check: The lower end';
+  const working = await copy("#copy-working");
+  check("the working is copied with what there is to doubt", working["text/html"].includes(YELLOW) && working["text/plain"].includes("[Check: The lower end"), working["text/plain"].split("\n").slice(0, 5).join(" / "));
+  if (!(await part("Results").isVisible())) await page.click("#to-word");
+  const all = await copy("#copy-word");
+  const status = () => page.locator("#writeup [role=status]").last().innerText();
+  check("and so is the text for Word", all["text/html"].split(YELLOW).length === 2 && (await status()).includes("1 thing to check and"), await status());
+  await part("Results").locator("mark").click();
+  await page.keyboard.press("Delete");
+  const without = await copy("#copy-word");
+  check("a click and Delete take it away", !without["text/html"].includes("[Check") && !(await status()).includes("to check") && !/ {2}/.test(without["text/plain"]), await status());
+
+  // what was changed by hand stays, and all else goes on following the data
+  await part("Results").locator("p").nth(1).click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type("Ours.");
+  await page.locator("#list .name").first().fill("PL of C");
+  await page.locator("#list .name").nth(1).fill("PL of D");
+  const results = async () => (await part("Results").innerText()).split("\n").filter((q) => q.trim());
+  await until(async () => (await results()).length === 3);
+  const now = await results();
+  check("text that was changed by hand is marked when its data change, and the rest is written again", /^PL of C: .*\[Check: The lower end/.test(now[0]) && /^PL of D: /.test(now[1]) && /PL of B\): .* Ours\. \[Check: this sentence was changed by hand/.test(now[2]), now.join(" / "));
+  const [w] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
+  const project = JSON.parse(readFileSync(await w.path(), "utf8"));
+  const opened = async (what) => {
+    await page.click("#clear");
+    await page.setInputFiles("#file", { name: "mine.quantaplot", mimeType: "", buffer: Buffer.from(JSON.stringify(what)) });
+    await page.waitForSelector("#list li");
+    return results();
+  };
+  const again = await opened(project);
+  check("it is all there when the work is opened again", again.join() === now.join(), again.join(" / "));
+  project.text.edited.results = [[{ text: "PL of A: a peak that I " }, { text: "measured", gap: "", filled: true }, { text: "." }]];
+  const old = await opened(project);
+  check("text from an older version opens as it was, with a word that it may be out of date", old[0] === "PL of A: a peak that I measured." && old.some((q) => q.startsWith("[Check: this part was changed by hand in an older version")), old.join(" / "));
   await page.setViewportSize({ width: 390, height: 844 });
   check("the write-up fits on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: join(pictures, "phone-write-up.png"), fullPage: true });

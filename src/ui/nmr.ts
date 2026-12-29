@@ -3,7 +3,7 @@ import { impurities, misplaced, type NmrPeak } from "../core/nmrpeaks";
 import { amountReport, assigned, countable, doubtsAbout, hasNmr, linesOf, offsetOf, paperText, ppm, rowsOf, signalReport, STANDARDS, suggested, symbolOf, tally, withPart, type AmountInput, type Counted, type Listed, type NmrTrace, type SignalRow } from "../core/nmrsignals";
 import type { Points } from "../core/process";
 import type { Trace } from "../core/trace";
-import { toClipboard } from "./clipboard";
+import { copyLine } from "./report";
 import { choice, copyable, el, pointing, rich, table } from "./dom";
 import { afterLeaving } from "./leaving";
 import { taken, type Parts, type ToolPanel } from "./panel";
@@ -210,7 +210,7 @@ export function nmrTools(p: Parts): NmrTools {
     const copy = el("button", { type: "button", id: "copy-nmr" }, "Copy for a paper");
     copy.onclick = async () => {
       try {
-        await toClipboard(words.outerHTML, words.textContent!);
+        await copyLine(words, doubts);
         copied.textContent = "Copied. Paste it into Word.";
       } catch (e) {
         copied.textContent = `That didn't work: ${(e as Error).message}`;

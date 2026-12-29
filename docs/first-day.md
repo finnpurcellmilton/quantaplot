@@ -63,7 +63,7 @@ Open **Save**, beside **Tools** and **Settings**.
 
 - **Save the work** gives you one file with the figure, its readings, your settings and your measurements. Open it in Quantaplot to go on. Always keep this one.
 - **PNG** is for Word and PowerPoint. **PDF** and **SVG** stay sharp at any size.
-- **Caption and methods for Word** opens a text about your figure, with the quantum yield in it. What your files don't say, such as the instrument, is left as a yellow gap. Fill in every gap. If you don't know what belongs there, ask, and don't just delete it.
+- **Caption and methods for Word** opens a text about your figure, with the quantum yield in it. What your files don't say, such as the instrument, is left as a yellow gap. Fill in every gap. If you don't know what belongs there, ask, and don't just delete it. A yellow "[Check: ...]" behind a number says what may be wrong with it. Look into it first, and then delete the note.
 
 ## 7. Compare a series
 

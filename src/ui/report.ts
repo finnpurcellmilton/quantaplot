@@ -1,4 +1,6 @@
-import { plainReport, type Report } from "../core/working";
+import { YELLOW } from "../core/docx";
+import { plainReport, toCheck, type Report } from "../core/working";
+import { toClipboard } from "./clipboard";
 import { el, rich } from "./dom";
 
 /** What an answer comes to in one sentence, for people who can't see it. */
@@ -11,7 +13,15 @@ export function spoken(answer: HTMLElement): string {
   return `${first.matches("p") ? `${first.textContent} ` : ""}${results.join(", ")}${cautions ? `, with ${cautions === 1 ? "a caution" : `${cautions} cautions`}` : ""}.`;
 }
 
-/** An answer with its working, and a button that copies both. `more` goes beside that button, and cautions that are `above` aren't said again. */
+const shown = (text: string, tag: "p" | "b" = "p") => el(tag, {}, rich(text));
+/** What there is to doubt, for the clipboard: in yellow, behind the numbers that it is about. */
+const inYellow = (doubts: string[]) => doubts.map((d) => `<p><span style="${YELLOW}">${shown(toCheck(d)).innerHTML}</span></p>`).join("");
+
+/** Copy a line for a paper, and what there is to doubt about it. */
+export const copyLine = (line: HTMLElement, doubts: string[]): Promise<void> =>
+  toClipboard(line.outerHTML + inYellow(doubts), [line, ...doubts.map((d) => shown(toCheck(d)))].map((e) => e.textContent).join("\n"));
+
+/** An answer with its working, and a button that copies both, with what there is to doubt. `more` goes beside that button, and cautions that are `above` aren't said again. */
 export function reportBlock(title: string, r: Report, more: (Node | string)[] = [], above: string[] = []): HTMLElement[] {
   const list = el("dl", { className: "results" });
   for (const v of r.results) {
@@ -26,14 +36,8 @@ export function reportBlock(title: string, r: Report, more: (Node | string)[] = 
   const copy = el("button", { type: "button", className: "quiet", id: "copy-working" }, "Copy the result and working");
   copy.onclick = async () => {
     try {
-      const html = el("div", {}, el("p", {}, el("b", {}, rich(title))), working.cloneNode(true) as HTMLElement);
-      html.firstElementChild!.after(...r.results.map((v) => el("p", {}, rich(`${v.name}: ${v.value}${v.note ? ` (${v.note})` : ""}`))));
-      await navigator.clipboard.write([
-        new ClipboardItem({
-          "text/plain": new Blob([plainReport(title, r)], { type: "text/plain" }),
-          "text/html": new Blob([html.innerHTML], { type: "text/html" }),
-        }),
-      ]);
+      const lines = [el("p", {}, shown(title, "b")), ...r.results.map((v) => shown(`${v.name}: ${v.value}${v.note ? ` (${v.note})` : ""}`))];
+      await toClipboard(lines.map((p) => p.outerHTML).join("") + inYellow(r.cautions) + working.outerHTML, plainReport(title, r));
       copied.textContent = "Copied.";
     } catch (e) {
       copied.textContent = `That didn't work: ${(e as Error).message}`;

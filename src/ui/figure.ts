@@ -23,8 +23,8 @@ import { el } from "./dom";
 import type { View } from "./panel";
 import type { Trace } from "../core/trace";
 import { isMeasured } from "../readers/named";
-import type { Shown } from "../core/writeup";
-import { $, beside, IMAGE, inGroup, input, lower, now, on, type Paper, paper, select, several, shown, TAB_CONTROLS, tidyNumber, val, VOLTS } from "./now";
+import { tells, type Shown } from "../core/writeup";
+import { $, beside, IMAGE, inGroup, input, lower, now, on, paper, select, several, shown, TAB_CONTROLS, tidyNumber, val, VOLTS, type Paper } from "./now";
 import { forFingers, pageNow } from "./pages";
 import { asNew, controlsNow, drawWhole, each, insetNow, layout, letterAt, otherPanels, setControls, wholeFigure } from "./panels";
 import { hasParts, leave } from "./pointer";
@@ -53,6 +53,8 @@ export function told(i: number): Shown {
   const list = own ? own.from : shown();
   const rights = own ? [] : shown().filter(rightOf);
   const dark = own ? [] : now.normalise === "max" || now.normalise === "area" ? shown().filter((_, k) => series[k].counts) : running(series);
+  const words = now.group === IMAGE ? micrographs.caption(plate) : own?.caption;
+  const answers = now.group === IMAGE ? micrographs.answers() : measure.onFigure().map((m) => m.report);
   return {
     letter: letterAt(i),
     inset: several() && i > 0 && now.panels[i].inset !== undefined,
@@ -74,7 +76,8 @@ export function told(i: number): Shown {
     strip: options.strip,
     labelled: !own && options.labels!.length > 0,
     structures: plate ? [] : structures.names(),
-    own: now.group === IMAGE ? micrographs.caption(plate) : own?.caption,
+    own: words,
+    doubts: words && tells(words, answers.flatMap((r) => r.results.map((v) => v.value))) ? answers.flatMap((r) => r.cautions) : undefined,
     together: own?.map !== undefined || own?.scene !== undefined,
     xrays: !own && now.group === "keV",
     powder: now.group === "xrd" ? { references: own ? [] : measure.chosen(), wavelength: waveNow() } : undefined,

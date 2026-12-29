@@ -543,9 +543,10 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     const peaks = a.taking.take === "peak" || a.taking.take === "tall";
     if (lost.length) say(a.taking.take === "area" ? `No area for ${lost.join(", ")}, which ${lost.length > 1 ? "don\u2019t" : "doesn\u2019t"} reach over the whole range. Choose a range that all of them cover.` : peaks ? `No such peak was found in ${lost.join(", ")}.` : `There is nothing to read there in ${lost.join(", ")}.`);
     const over = !peaks ? [] : a.rows.filter((r) => r.text.trim() && [a.taking, a.taking.second].some((q) => q?.at !== undefined && sameIn(rowsOf(r.trace), q.at, q.called)?.flat)).map((r) => flat(r.trace.name));
-    if (over.length) answer.append(el("p", { className: "warn" }, `The top of the peak is cut off in ${over.join(", ")}, because the detector had reached its limit. Leave ${over.length > 1 ? "them" : "it"} out, or dilute and measure again.`));
+    const doubts = over.length ? [`The top of the peak is cut off in ${over.join(", ")}, because the detector had reached its limit. Leave ${over.length > 1 ? "them" : "it"} out, or dilute and measure again.`] : [];
     const full = a.points ? [] : a.rows.filter((r) => r.text.trim() && cutIn(r.trace, a.taking)).map((r) => flat(r.trace.name));
-    if (full.length) answer.append(el("p", { className: "warn" }, `The top of ${full.join(", ")} is flat, with several readings of the same value, so the detector was probably saturated. ${a.taking.take === "place" ? "The band can be anywhere in the flat part." : `${full.length > 1 ? "Their values are" : "Its value is"} too low.`} Leave ${full.length > 1 ? "them" : "it"} out, or measure again with narrower slits.`));
+    if (full.length) doubts.push(`The top of ${full.join(", ")} is flat, with several readings of the same value, so the detector was probably saturated. ${a.taking.take === "place" ? "The band can be anywhere in the flat part." : `${full.length > 1 ? "Their values are" : "Its value is"} too low.`} Leave ${full.length > 1 ? "them" : "it"} out, or measure again with narrower slits.`);
+    answer.append(...doubts.map((d) => el("p", { className: "warn" }, d)));
     const sought = a.points || a.apart.length || a.asked.relation === "line" ? 0 : a.asked.unknown!.length;
     if (sought) say(`Amounts are only read from a straight line, so the ${sought > 1 ? "samples with a ? aren\u2019t" : "sample with a ? isn\u2019t"} used here.`);
     if (a.apart.length) say(`By their names, these are samples of ${a.apart.length} kinds: ${listed(a.apart)}. Each is drawn by itself and nothing is fitted, as a mean or a fit of different kinds means little. Choose one under \u201cWhich samples\u201d, or all as one series if they are repeats of each other.`);
@@ -566,7 +567,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
       const { written } = r.report;
       // the text on areas starts with how they were found
       const told = peaks ? { ...written, method: [{ text: runs.how(a.list) }, ...written.method] } : written;
-      show(titleOf(a), { ...r.report, written: told }, { key: `series ${a.asked.relation} ${a.list.map((t) => t.id).join(" ")}`, traces: [...a.list] });
+      show(titleOf(a), { ...r.report, cautions: [...doubts, ...r.report.cautions], written: told }, { key: `series ${a.asked.relation} ${a.list.map((t) => t.id).join(" ")}`, traces: [...a.list], above: doubts });
     }
     answer.append(...values(a, r));
   }

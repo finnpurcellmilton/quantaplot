@@ -963,7 +963,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       for (const m of shown) if (!list.has(m.key)) list.set(m.key, m);
       const tables = many?.written();
       const behind = [...list.values()].flatMap((m) => m.traces).flatMap((t) => all.find((o) => o.id === t.id) ?? []);
-      return { written: [...[...list.values()].map((m) => m.report.written), ...(tables?.written ?? [])], traces: [...behind, ...(tables?.traces ?? [])], lost };
+      return { written: [...[...list.values()].map((m) => ({ ...m.report.written, doubts: m.report.cautions })), ...(tables?.written ?? [])], traces: [...behind, ...(tables?.traces ?? [])], lost };
     },
     /** Fit a range that was dragged across the plot. */
     dragged(range: [number, number]): void {

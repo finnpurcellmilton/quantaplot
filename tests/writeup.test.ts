@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { docx, onPage, plainText, runs, wordHtml, type Page } from "../src/core/docx";
 import { crc32 } from "../src/core/png";
 import type { Spectrum } from "../src/core/types";
-import { mainFeature, peakReport, peakRows, stokesReport } from "../src/core/working";
-import { caption, fill, methods, type Shown } from "../src/core/writeup";
+import { mainFeature, peakReport, peakRows, plainReport, stokesReport, toCheck, type Report } from "../src/core/working";
+import { caption, captionLines, fill, methods, tells, type Shown } from "../src/core/writeup";
 import { example } from "../src/example";
 
 const trace = (kind: Spectrum["kind"], recorded?: Spectrum["recorded"], xUnit: Spectrum["xUnit"] = "nm") => ({ name: "s", kind, x: xUnit === "cm-1" ? Float64Array.of(400, 4000) : Float64Array.of(300, 800), xUnit, recorded });
@@ -79,6 +79,29 @@ describe("the methods text", () => {
   });
 });
 
+describe("what there is to doubt", () => {
+  const DOUBT = "The band is cut off at 610 nm.";
+  const report: Report = { results: [{ name: "Quantum yield", value: "66%" }], steps: ["\u03a6 = 0.66"], cautions: [DOUBT], sources: [], written: { result: "s: quantum yield of 66%.", method: [] } };
+
+  it("stands with its number in the text, and once for each result", () => {
+    const { lines } = methods(shown([]), [], [{ ...report.written, doubts: [DOUBT, DOUBT] }, report.written], "1");
+    expect(lines.results).toEqual([[{ text: "s: quantum yield of 66%.", doubts: [DOUBT] }], [{ text: "s: quantum yield of 66%." }]]);
+  });
+
+  it("goes with a caption that tells the number, and with no other", () => {
+    const own = "Tauc plot of s, with a band gap of 2.413 eV (E_{g}^{2}).";
+    expect(tells(own, ["2.41 \u00b1 0.01 eV"])).toBe(true);
+    expect(tells(own, ["2.52 eV", "2"])).toBe(false);
+    expect(captionLines(shown([], { own, doubts: [DOUBT] }))[0]).toEqual({ text: own, doubts: [DOUBT] });
+    const two = captionLines([shown([], { letter: "a", own, doubts: [DOUBT] }), shown([trace("absorption")], { letter: "b" })]);
+    expect(two.map((l) => [l.text.slice(0, 4), l.doubts])).toEqual([["(a) ", [DOUBT]], ["(b) ", undefined]]);
+  });
+
+  it("stands behind the result when its working is copied, and before the steps", () => {
+    expect(plainReport("s", report).split("\n")).toEqual(["s", "Quantum yield: 66%", toCheck(DOUBT), "", "1. \u03a6 = 0.66"]);
+  });
+});
+
 describe("Word", () => {
   const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
   const page: Page = {
@@ -148,6 +171,7 @@ describe("Word", () => {
     expect(html).toContain('style="width:235.28pt;height:178.58pt"');
     expect(html).toContain("SEQ Figure");
     expect(html).toContain("CuInS<sub>2</sub> &lt;dots&gt;");
+    expect(wordHtml({ ...page, caption: [{ text: "[Check: E" }, { text: "g", script: "sub", gap: true }] }, "")).toMatch(/<span style="background:yellow;mso-highlight:yellow"><sub>g<\/sub><\/span>/);
     expect(plainText(page)).toContain("Figure 1. Spectra of CuInS2 <dots> in [solvent]");
     expect(plainText(page)).toContain("757 cm^\u22121");
     const words = wordHtml({ ...page, widthCm: 0, heightCm: 0, caption: [] }, "");

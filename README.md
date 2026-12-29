@@ -34,7 +34,7 @@ There is nothing to install, and your files stay on your computer. If you have n
 - **Many files at once.** Measure one sample and [do the same with all the others](docs/many.md). One table holds the results, and marks what failed or stands out.
 - **A formula of your own.** [Type it](docs/formula.md), and it is fitted to a trace or a series, with error bars and without start values.
 - **The working is shown.** Every answer is written out line by line with your numbers, so you can check it with a calculator. What was left out, and what makes an answer doubtful, stands beside it.
-- **Text for your paper.** A numbered caption, the results, the methods and their references go to Word with one button. What the files don't say is left as a yellow gap.
+- **Text for your paper.** A numbered caption, the results, the methods and their references go to Word with one button. What the files don't say is left as a yellow gap, and what makes a number doubtful goes with it.
 - **Chemistry.** Draw structures, and write [equations and schemes](docs/equations.md) that Word can edit.
 
 ![A figure of four panels made from simulated data: spectra with a chemical structure, a fitted decay, infrared spectra and a CD spectrum fitted with four bands](docs/panels.png)

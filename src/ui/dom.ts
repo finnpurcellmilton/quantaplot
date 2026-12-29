@@ -107,6 +107,12 @@ export function rich(text: string): DocumentFragment {
   return out;
 }
 
+/** The way back from `rich`: the text of a piece of the page with its `_{}` and `^{}`. */
+export function unrich(n: Node): string {
+  const inside = n instanceof Text ? n.data : [...n.childNodes].map(unrich).join("");
+  return n instanceof HTMLElement && (n.tagName === "SUB" || n.tagName === "SUP") ? `${n.tagName === "SUB" ? "_" : "^"}{${inside}}` : inside;
+}
+
 /** A table that scrolls sideways where it doesn't fit. Text in it can have sub- and superscripts. */
 export const table = (head: (string | Node)[], body: HTMLElement[], id = ""): HTMLElement =>
   el("div", { className: "scroll" }, el("table", { id }, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", {}, typeof h === "string" ? rich(h) : h)))), el("tbody", {}, ...body)));

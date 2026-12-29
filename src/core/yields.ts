@@ -1,8 +1,9 @@
 import { valueAt } from "./process";
+import { ofSample } from "./samples";
 import type { Trace } from "./trace";
 import { convertX, isPhoton } from "./units";
-import type { YieldInput } from "./working";
-import { STANDARDS } from "./yield";
+import { figure, type Cuvette, type YieldInput } from "./working";
+import { emitted, STANDARDS } from "./yield";
 
 /* From what is chosen and typed in the panel to a relative quantum yield. The panel and the table of many samples both go this way. */
 
@@ -27,30 +28,47 @@ export interface YieldSettings {
   reference: Dilution[];
 }
 
+/** The traces that can be chosen. What a trace is can be changed after that, and transmittance is no absorbance. */
+export const emissionsIn = (traces: Trace[]): Trace[] => traces.filter((t) => isPhoton(t.xUnit) && t.kind === "emission");
+export const absorptionsIn = (traces: Trace[]): Trace[] => traces.filter((t) => isPhoton(t.xUnit) && t.kind === "absorption");
+
 const typed = (v: string) => (v.trim() === "" ? undefined : Number(v));
 
-/** What the yield is worked out from, or what is still needed for it. */
-export function yieldInput(q: YieldSettings, traces: Trace[]): YieldInput | string {
-  const byId = (id: number | undefined) => traces.find((t) => t.id === id);
+/** What the yield is worked out from, with the traces behind it, or what is still needed for it. */
+export function yieldInput(q: YieldSettings, traces: Trace[]): (YieldInput & { behind: Trace[] }) | string {
+  const [emissions, absorptions] = [emissionsIn(traces), absorptionsIn(traces)];
   const excitation = typed(q.excitation);
+  const [from, to] = [typed(q.from) ?? -Infinity, typed(q.to) ?? Infinity].sort((a, b) => a - b);
   const missing: string[] = [];
+  const behind: Trace[] = [];
+  /** Why there is no absorbance, as far as the page can tell. */
+  const none = (role: string, emission?: Trace, abs?: Trace, absorbance?: number) => {
+    const above = `an absorbance above zero for the ${role}`;
+    if (abs) return Number.isFinite(absorbance) ? `${above} (that of ${abs.name} is ${figure(absorbance!)} at ${figure(excitation!)} nm)` : `an excitation wavelength that ${abs.name} covers`;
+    const n = emission && absorptions.length ? ofSample(emission.name, absorptions).length : 1;
+    return n === 1 ? above : `the absorbance of ${emission!.name}, because ${n ? "several absorption spectra have" : "no absorption spectrum has"} the name of this sample`;
+  };
   const solve = (list: Dilution[], role: string) =>
-    list.map((d) => {
-      const emission = byId(d.emission);
-      const abs = byId(d.absorption);
-      const absorbance = abs ? (excitation === undefined ? undefined : valueAt(abs, isPhoton(abs.xUnit) ? convertX(excitation, "nm", abs.xUnit) : excitation)) : typed(d.typed);
+    list.map((d): Cuvette => {
+      const emission = emissions.find((t) => t.id === d.emission);
+      const abs = absorptions.find((t) => t.id === d.absorption);
+      const absorbance = !abs ? typed(d.typed) : excitation === undefined ? undefined : valueAt(abs, convertX(excitation, "nm", abs.xUnit));
       if (!emission) missing.push(`an emission trace for the ${role}`);
       if (abs && excitation === undefined) missing.push("the excitation wavelength");
-      else if (abs && !Number.isFinite(absorbance)) missing.push(`an excitation wavelength that ${abs.name} covers`);
-      else if (!(absorbance! > 0)) missing.push(`an absorbance above zero for the ${role}`);
+      else if (!(absorbance! > 0)) missing.push(none(role, emission, abs, absorbance));
+      behind.push(...[emission, abs].filter((t) => t !== undefined));
       return { emission: emission!, absorbance: absorbance!, from: abs };
     });
   const [sample, reference] = [solve(q.sample, "sample"), solve(q.reference, "reference")];
+  const all = [...sample, ...reference].flatMap((c) => c.emission ?? []);
+  const twice = all.find((t, i) => all.indexOf(t) < i);
+  if (twice) missing.push(`another emission trace, because ${twice.name} is chosen twice`);
   if (!(typed(q.n)! > 0)) missing.push("the sample's solvent");
   if (!(typed(q.phi)! > 0)) missing.push("the reference and its quantum yield");
   else if (!(typed(q.nRef)! > 0)) missing.push("the refractive index of the reference's solvent");
+  if (!(to > from)) missing.push("two different limits for the range");
+  else missing.push(...all.filter((t) => Number.isNaN(emitted(t, [from, to], false).area)).map((t) => `a range that ${t.name} covers`));
   if (missing.length) return `Still needed: ${[...new Set(missing)].join("; ")}.`;
-  const [from, to] = [typed(q.from) ?? -Infinity, typed(q.to) ?? Infinity];
   const standard = STANDARDS.find((s) => s.name === q.standard && s.phi === typed(q.phi));
-  return { sample, reference, excitation, range: to > from ? [from, to] : undefined, background: q.background, n: typed(q.n)!, nRef: typed(q.nRef)!, phiRef: typed(q.phi)!, standard };
+  return { sample, reference, excitation, range: [from, to], background: q.background, n: typed(q.n)!, nRef: typed(q.nRef)!, phiRef: typed(q.phi)!, standard, behind };
 }

@@ -13,9 +13,9 @@ import { isImpedance } from "../core/impedance";
 import { isSizing } from "../core/sizing";
 import { isThermal } from "../core/thermal";
 import { canFit } from "../core/ownreadings";
-import { impossible, mainFeature, measureOn, NO_TOP, peakReport, peakRows, position, type Report, type Row, stokesReport, suggestFit, TAUC_LABEL, taucReport, type Written, type YieldInput, yieldReport } from "../core/working";
+import { impossible, mainFeature, measureOn, NO_TOP, peakReport, peakRows, position, type Report, type Row, stokesReport, suggestFit, TAUC_LABEL, taucReport, type Written, yieldReport } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
-import { yieldInput, type Dilution } from "../core/yields";
+import { absorptionsIn, emissionsIn, yieldInput, type Dilution } from "../core/yields";
 import { valueAt } from "../core/process";
 import { ofSample } from "../core/samples";
 import { exampleYield } from "../example";
@@ -177,8 +177,8 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
 
   const byId = (id: number | undefined) => host.traces().find((t) => t.id === id);
   const photon = () => host.traces().filter((t) => isPhoton(t.xUnit));
-  const emissions = () => photon().filter((t) => t.kind === "emission");
-  const absorptions = () => photon().filter((t) => t.kind === "absorption");
+  const emissions = () => emissionsIn(host.traces());
+  const absorptions = () => absorptionsIn(host.traces());
   /** Keep the chosen trace while it exists; otherwise take a plotted one. */
   const pick = (id: number | undefined, from: Trace[]) => from.find((t) => t.id === id) ?? from.find((t) => t.visible) ?? from[0];
   const options = (list: Trace[]): [string, string][] => {
@@ -626,14 +626,16 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       list.map((d, i) => {
         const which = list.length > 1 ? `${role} ${i + 1}` : role;
         const value = el("span", { className: "small" });
-        const source = choice([["", "Type a value"], ...options(abs)], d.absorption === undefined ? "" : String(d.absorption), `Absorbance of ${which}`, (v) => {
+        // one that was set to something else since is no choice any more
+        const [light, dark] = [em.some((t) => t.id === d.emission), abs.some((t) => t.id === d.absorption)];
+        const source = choice([["", "Type a value"], ...options(abs)], dark ? String(d.absorption) : "", `Absorbance of ${which}`, (v) => {
           d.absorption = v ? Number(v) : undefined;
           render();
         });
         const row = el(
           "div",
           { className: "dilution" },
-          field("Emission", choice([["", "Choose\u2026"], ...options(em)], byId(d.emission) ? String(d.emission) : "", `Emission of ${which}`, (v) => {
+          field("Emission", choice([["", "Choose\u2026"], ...options(em)], light ? String(d.emission) : "", `Emission of ${which}`, (v) => {
             d.emission = v ? Number(v) : undefined;
             // with the absorbance of the sample before, the yield would be wrong and look right
             const e = byId(d.emission);
@@ -643,7 +645,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
           })),
           field("Absorbance", source),
         );
-        if (d.absorption === undefined || !byId(d.absorption)) row.append(field("Value", number(d.typed, `Absorbance value of ${which}`, (v) => (d.typed = v))));
+        if (!dark) row.append(field("Value", number(d.typed, `Absorbance value of ${which}`, (v) => (d.typed = v))));
         else row.append(value);
         if (list.length > 1) {
           const remove = el("button", { type: "button", className: "remove", onclick: () => (list.splice(i, 1), render()) }, "\u00d7");
@@ -701,8 +703,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     }
     const o = yieldInput(qy, host.traces());
     if (typeof o === "string") return say(o);
-    const behind = [...qy.sample, ...qy.reference].flatMap((d) => [byId(d.emission), byId(d.absorption)]).filter((t) => t !== undefined);
-    show(`Relative quantum yield of ${o.sample[0].emission.name}`, yieldReport(o), { key: `yield ${qy.sample[0].emission}`, traces: behind, again: () => yieldReport(o) });
+    show(`Relative quantum yield of ${o.sample[0].emission.name}`, yieldReport(o), { key: `yield ${qy.sample[0].emission}`, traces: o.behind, again: () => yieldReport(o) });
   }
 
   /** Where a peak is, in words. */

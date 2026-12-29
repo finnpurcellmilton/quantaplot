@@ -167,4 +167,35 @@ describe("from the choices in the panel to a yield", () => {
     expect(value(r)).toBe("13%");
     expect(r.cautions).toEqual(["The absorbance of S2 em was read from S1 abs. If these aren\u2019t the same sample, the yield is wrong."]);
   });
+
+  test("a trace that is set to something else afterwards gives no absorbance and no emission", () => {
+    const turned = (id: number, kind: Trace["kind"]) => get({}, traces.map((t) => (t.id === id ? { ...t, kind } : t)));
+    expect(turned(2, "transmittance")).toBe("Still needed: the absorbance of S1 em, because no absorption spectrum has the name of this sample.");
+    expect(turned(1, "excitation")).toBe("Still needed: an emission trace for the sample.");
+  });
+
+  test("limits the wrong way round are put in order, and equal ones or those beside the spectrum are asked for again", () => {
+    const right = get({ from: "560", to: "640" }) as Report;
+    expect(value(right)).not.toBe("32%");
+    expect(get({ from: "640", to: "560" })).toEqual(right);
+    expect(get({ from: "600", to: "600" })).toBe("Still needed: two different limits for the range.");
+    expect(get({ from: "860" })).toBe("Still needed: a range that S1 em covers; a range that dye em covers.");
+    // one limit is enough
+    expect(phi(get({ from: "495" }))).toBe("32%");
+  });
+
+  test("one trace can't be two solutions", () => {
+    const both = "Still needed: another emission trace, because dye em is chosen twice.";
+    expect(get({ sample: [{ emission: 5, absorption: 6, typed: "" }] })).toBe(both);
+    expect(get({ reference: [...chosen.reference, { emission: 5, absorption: 2, typed: "" }] })).toBe(both);
+  });
+
+  test("what is missing is said with the reason", () => {
+    const low = traces.map((t) => (t.id === 2 ? { ...t, y: t.y.map((v) => v - 0.1) } : t));
+    expect(get({}, low)).toBe("Still needed: an absorbance above zero for the sample (that of S1 abs is \u22120.02 at 470 nm).");
+    const again = [...traces, { ...traces[1], id: 7, name: "S1 UV-Vis" }];
+    expect(get({ sample: [{ emission: 1, typed: "" }] }, again)).toBe("Still needed: the absorbance of S1 em, because several absorption spectra have the name of this sample.");
+    expect(get({ sample: [{ emission: 1, typed: "" }] })).toBe("Still needed: an absorbance above zero for the sample.");
+    expect(phi(get({ sample: [{ emission: 1, typed: "0.08" }] }))).toBe("32%");
+  });
 });

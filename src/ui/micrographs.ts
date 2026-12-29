@@ -838,7 +838,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
         p.search = { ...p.search, dark: v === "dark" };
         refresh();
       })),
-      ...(probe ? [] : [field("Shape", choice([["", "Automatic (from the picture)"], ["round", "Round, like balls"], ["flat", "Flat, like plates or cubes"]], p.search.shape ?? "", "Shape of the particles", (v) => {
+      ...(probe ? [] : [field("Shape", choice([["", "Automatic"], ["round", "Round, like balls"], ["flat", "Flat, like plates or cubes"]], p.search.shape ?? "", "Shape of the particles", (v) => {
         p.search = { ...p.search, shape: v === "round" || v === "flat" ? v : undefined };
         refresh();
       }))]),

@@ -64,7 +64,7 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
   try {
     const o = await readAny(bytes, name, engine);
     if ("traces" in o ? !o.traces.length : "collection" in o && !o.collection.sets.some((s) => s.offers.length)) throw new ReadError(("left" in o && o.left?.[0]) || "No curve was found in this file. It may have broken off early, or hold only the settings of a measurement.");
-    return o;
+    return "left" in o && o.left ? { ...o, left: o.left.map((w) => `${name}: ${w}`) } : o;
   } catch (e) {
     throw refusal(e, name, looksLikeText(bytes) ? decode(bytes.subarray(0, 400)) : undefined);
   }

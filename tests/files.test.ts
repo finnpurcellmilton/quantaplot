@@ -84,9 +84,10 @@ describe("Origin projects", () => {
 
   it("names the columns that it can't read", async () => {
     const odd: Sheet = { book: "Odd", columns: [{ name: "A", label: "", role: "X", cells: wave }, { name: "B", label: "", role: "Y", cells: band(500), single: true, type: 0x6002 }] };
-    await expect(openFile(opj([odd]), "a.opj")).rejects.toThrow("a.opj: one column is stored in a way that isn't known here and couldn't be read (Odd B)");
+    await expect(openFile(opj([odd]), "a.opj")).rejects.toThrow(/^One column is stored in a way that isn't known here and couldn't be read \(Odd B\)/);
     const both = await openFile(opj([odd, ...SHEETS]), "a.opj");
-    expect("left" in both && both.left).toHaveLength(1);
+    // the page shows these as they are, as those of a folder begin with the place of each experiment
+    expect("left" in both && both.left).toEqual([expect.stringMatching(/^a\.opj: One column is/)]);
     expect(collection(both).sets).toHaveLength(2);
     const fine = await openFile(opj(SHEETS), "a.opj");
     expect("left" in fine).toBe(false);

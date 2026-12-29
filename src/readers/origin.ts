@@ -567,7 +567,7 @@ export function readOrigin(b: Uint8Array, source: string): Collection & { left?:
   }
   // a column that goes missing without a word could be the one that somebody is looking for
   const lost = [...columns].filter(([index]) => data[index - 1]?.rows > 2 && !cells(index)).map(([, c]) => `${c.book} ${c.short}`);
-  const left = lost.length ? [`${source}: ${lost.length === 1 ? "one column is" : `${lost.length} columns are`} stored in a way that isn't known here and couldn't be read (${lost.slice(0, 6).join(", ")}${lost.length > 6 ? " and more" : ""}). In Origin, export the worksheet as CSV and open that.`] : undefined;
+  const left = lost.length ? [`${lost.length === 1 ? "One column is" : `${lost.length} columns are`} stored in a way that isn't known here and couldn't be read (${lost.slice(0, 6).join(", ")}${lost.length > 6 ? " and more" : ""}). In Origin, export the worksheet as CSV and open that.`] : undefined;
   if (!sets.length) throw new ReadError(left?.[0] ?? "There is nothing to plot in this Origin project: no column of numbers with an X column beside it.");
   return { sets, ...(left && { left }) };
 }

@@ -234,7 +234,7 @@ export async function take(o: Opened, from: string): Promise<void> {
     return;
   }
   turn("figure");
-  for (const w of ("left" in o && o.left) || []) problem(w.startsWith(from) ? w : `${from}: ${w}`);
+  for (const w of ("left" in o && o.left) || []) problem(w);
   if ("traces" in o) add(o.traces);
   else if ("collection" in o) {
     const again = now.following?.choice && chosenAgain(o.collection, now.following.choice);

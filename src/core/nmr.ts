@@ -133,6 +133,17 @@ export function phased(s: Complex, zero: number, first: number, pivot: number): 
   });
 }
 
+/**
+ * The other half of a finished spectrum, the way up that goes with ascending shifts. Files keep spectra from high shifts to
+ * low ones, and makers differ in the sign of this half. But no signal begins before its pulse, so the phase falls from one
+ * point to the next. Where it rises, the half is upside down.
+ */
+export function otherHalf(y: Float64Array, im: Float64Array): Float64Array {
+  let turn = 0;
+  for (let k = 1; k < y.length; k++) turn += y[k - 1] * im[k] - im[k - 1] * y[k];
+  return turn > 0 ? im.map((v) => -v) : im;
+}
+
 /** The scatter of the points where there is no signal: the smallest among those of many short stretches, whose slope is taken off. */
 export function quiet(y: ArrayLike<number>): number {
   const n = y.length;

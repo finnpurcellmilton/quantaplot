@@ -311,6 +311,21 @@ describe("saved work and the text for a paper", () => {
     expect(still.x.length).toBeGreaterThan(1000);
   });
 
+  it("opens work of earlier versions as it was left, although they kept half of a finished spectrum upside down", async () => {
+    const s = spectrum(ETHYL, { noise: 0.01 });
+    const { re, im } = transformed(s.nmr.fid!, 0.3, 1);
+    const phase = { zero: -35, first: 60, pivot: 3.5 };
+    const made = { x: s.x, y: steady(re), im: steady(im) };
+    const how = { ...startWith({ nucleus: "1H", made }), phase };
+    const now = develop({ nucleus: "1H", mhz: 400, made, how }).y;
+    const before: Nmr = { nucleus: "1H", mhz: 400, made: { ...made, im: made.im.map((v) => -v) }, how: { ...how, phase: { ...phase, zero: 35, first: -60 } } };
+    const back = await unpackSpectrum(await packSpectrum(trace({ ...s, nmr: before })));
+    expect(back.nmr!.how.phase).toEqual(phase);
+    expect(Math.max(...back.y.map((v, i) => Math.abs(v - now[i])))).toBeLessThan(1e-3 * Math.max(...now));
+    // what this version saves stays as it is
+    expect((await unpackSpectrum(await packSpectrum(back))).nmr!.how.phase).toEqual(phase);
+  });
+
   it("says how a spectrum was recorded and what was done to it", () => {
     const s = { ...spectrum(ETHYL, { solvent: "CDCl3" }, { moved: -0.03, by: "residual CHCl_{3} at 7.26 ppm" }), recorded: { instrument: "Bruker [model]", scans: 16, pulses: "zg30", wait: "2 s", temperature: "298 K" } };
     const shown: Shown = { traces: [s], unit: "ppm", normalise: "none", rescaled: false, strip: false, labelled: false, structures: [], nmr: { areas: true, shifts: false } };

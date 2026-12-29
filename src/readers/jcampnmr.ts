@@ -1,4 +1,4 @@
-import { develop, startWith, steady, type Fid, type Made, type Nmr } from "../core/nmr";
+import { develop, otherHalf, startWith, steady, type Fid, type Made, type Nmr } from "../core/nmr";
 import { solventNamed } from "../core/shifts";
 import { ReadError, type Spectrum } from "../core/types";
 import { readJcampPlane } from "./jcamp2d";
@@ -158,7 +158,7 @@ export function readJcampNmr(text: string, file: string): Spectrum[] {
         }
       }
       const x = Float64Array.from({ length: n }, (_, i) => a + ((z - a) * i) / (n - 1));
-      made = { x, y: steady(turn(t.re)), ...(t.im && { im: steady(turn(t.im)) }) };
+      made = { x, y: steady(turn(t.re)), ...(t.im && { im: steady(otherHalf(turn(t.re), turn(t.im))) }) };
     }
     const guess = made && made.x[n - 1] >= 30 ? "13C" : "1H";
     const about: Omit<Nmr, "how"> = { nucleus: base.nucleus ?? guess, mhz: mhz ?? (guess === "1H" ? 400 : 100.6), ...((!base.nucleus || !mhz) && { guessed: true }), ...(solvent && { solvent }), ...(/dept|apt|jmod/i.test(pulses ?? "") && { both: true }), ...(fid && { fid }), ...(made && { made }) };

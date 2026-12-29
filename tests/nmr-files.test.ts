@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canTurn } from "../src/core/nmr";
+import { canTurn, develop, otherHalf, steady, transformed } from "../src/core/nmr";
 import { linesOf, paperText, rowsOf, suggested, type NmrTrace } from "../src/core/nmrsignals";
 import type { Spectrum } from "../src/core/types";
 import { openFile, openFolders } from "../src/readers";
@@ -62,6 +62,26 @@ describe("folders of Bruker spectrometers", () => {
     // without its other half, the phase of a finished spectrum can't be turned
     expect(canTurn(s.nmr!)).toBe(false);
     expect(s.nmr!.fid).toBeDefined();
+  });
+
+  it("takes a bend off a finished spectrum without touching its lines", async () => {
+    const n = 16384;
+    const [re, im] = Object.values(recorded(ESTER, { points: n / 2, noise: 0.004 })).map((half) => Float64Array.from(half));
+    const s = transformed({ re, im, width: 6000, centre: 5, delay: 0 }, 0.5, 1);
+    const [spectrum, other] = [s.re, s.im].map((half) => Array.from(half));
+    const { traces: [t] } = await from({ a: bruker(ESTER, { spectrum: spectrum.map((v, i) => v + 600 * Math.sin((4 * i) / n)), other }) });
+    expect(canTurn(t.nmr!)).toBe(true);
+    const flat = develop({ ...t.nmr!, how: { ...t.nmr!.how, flat: true } });
+    // the ends are bent by the filter of a real spectrometer, and aren't looked at
+    const off = Array.from(flat.y).slice(500, -500).reduce((m, v, i) => Math.max(m, Math.abs(v - spectrum[i + 500])), 0);
+    expect(off).toBeLessThan(10);
+    // a turn to and fro leaves everything in its place
+    const turned = develop({ ...t.nmr!, how: { ...t.nmr!.how, phase: { zero: 90, first: 0, pivot: 5 } } });
+    expect(Math.max(...Array.from(turned.y, (v, i) => Math.abs(v + other[i])))).toBeLessThan(0.01);
+    // files of other makers can have the other sign
+    const [y, half] = [s.re, s.im].map(steady);
+    expect(otherHalf(y, half)).toBe(half);
+    expect(otherHalf(y, half.map((v) => -v))).toEqual(half);
   });
 
   it("sorts many experiments, and tells those of the same name apart", async () => {

@@ -1,4 +1,4 @@
-import { develop, plainNmr, startWith, steady, type Fid, type Made, type Nmr } from "../core/nmr";
+import { develop, otherHalf, plainNmr, startWith, steady, type Fid, type Made, type Nmr } from "../core/nmr";
 import { solventNamed } from "../core/shifts";
 import { ReadError, type Recorded, type Spectrum } from "../core/types";
 import type { Offer, OfferSet } from "./sets";
@@ -122,7 +122,7 @@ async function bruker(path: string, read: Read, has: (name: string) => boolean, 
 
 /** A trace of what was read. Where the file has a spectrum, somebody has treated it already, so that is shown first. */
 function spectrum(n: Omit<Nmr, "how">, name: string, source: string, recorded: Recorded, warnings: string[] = []): Spectrum {
-  const nmr: Nmr = { ...n, ...(n.fid && { fid: { ...n.fid, re: steady(n.fid.re), im: steady(n.fid.im) } }), ...(n.made && { made: { x: n.made.x, y: steady(n.made.y), ...(n.made.im && { im: steady(n.made.im) }) } }), how: startWith(n) };
+  const nmr: Nmr = { ...n, ...(n.fid && { fid: { ...n.fid, re: steady(n.fid.re), im: steady(n.fid.im) } }), ...(n.made && { made: { x: n.made.x, y: steady(n.made.y), ...(n.made.im && { im: steady(otherHalf(n.made.y, n.made.im)) }) } }), how: startWith(n) };
   for (const k of ["solvent", "fid", "made", "both"] as const) if (!nmr[k]) delete nmr[k];
   const { x, y } = develop(nmr);
   return { name, source, kind: "nmr", x, y, xUnit: "ppm", yUnit: "", nmr, recorded, warnings };

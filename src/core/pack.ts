@@ -1,6 +1,6 @@
 import type { Layer, Look, Pixels, Rect, Shot } from "./micrograph";
 import { relevel, type Picture, type Stretch } from "./microscopy";
-import { asNmr, develop, startWith, type Fid, type Made, type Nmr, type NmrHow } from "./nmr";
+import { asNmr, develop, otherHalf, startWith, type Fid, type Made, type Nmr, type NmrHow } from "./nmr";
 import { between, done, isObject, num, packed, positive, squeeze, text, unpacked, unsqueeze, type Raw } from "./packing";
 import { packDosy, packPlane, unpackDosy, unpackPlane, type PackedDosy, type PackedPlane } from "./packplane";
 import { SEARCH, type Finding, type Left, type Particle } from "./particles";
@@ -135,7 +135,10 @@ export async function unpackSpectrum(t: PackedTrace): Promise<Trace> {
     }
     if (m) {
       const [y, im] = await numbers(m.zlib, m.points, m.both ? 2 : 1);
-      made = { x: Float64Array.from({ length: m.points }, (_, i) => m.first + ((m.last - m.first) * i) / (m.points - 1)), y, ...(im && { im }) };
+      made = { x: Float64Array.from({ length: m.points }, (_, i) => m.first + ((m.last - m.first) * i) / (m.points - 1)), y, ...(im && { im: otherHalf(y, im) }) };
+      // up to 0.34 that half was kept upside down, so a phase that was set with it turned the other way
+      const { phase } = about.how;
+      if (made.im !== im && phase && about.how.from === "file") about.how = { ...about.how, phase: { ...phase, zero: -phase.zero, first: -phase.first } };
     }
     if (!fid && !made) throw new Error("nothing there");
     const full: Nmr = { ...about, ...(fid && { fid }), ...(made && { made }) };

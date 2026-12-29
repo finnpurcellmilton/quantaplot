@@ -67,8 +67,11 @@ const bytes = (n: number, write: (v: DataView) => void): Uint8Array => {
 };
 const mixed = ({ re, im }: { re: number[]; im: number[] }) => re.flatMap((v, i) => [v, im[i]]);
 
-/** The files of a folder that a Bruker spectrometer writes. The values are whole numbers, scaled by a power of two. */
-export function bruker(groups: Group[], o: Recording & { nucleus?: string; solvent?: string; title?: string; little?: boolean; old?: boolean; spectrum?: number[]; pulses?: string } = {}): Record<string, Uint8Array> {
+/**
+ * The files of a folder that a Bruker spectrometer writes. The values are whole numbers, scaled by a power of two.
+ * `spectrum` is a finished one, and `other` its other half, both in ascending shifts.
+ */
+export function bruker(groups: Group[], o: Recording & { nucleus?: string; solvent?: string; title?: string; little?: boolean; old?: boolean; spectrum?: number[]; other?: number[]; pulses?: string } = {}): Record<string, Uint8Array> {
   const { mhz = 400, width = 6000, centre = 5, points = 8192, nucleus = "1H", solvent = "CDCl3", title = "", little = true, old = false, pulses = "zg30" } = o;
   const delay = old ? 71.625 : 67.984;
   const all = mixed(recorded(groups, { ...o, delay })).map((v) => Math.round(v * 1e5));
@@ -79,6 +82,8 @@ export function bruker(groups: Group[], o: Recording & { nucleus?: string; solve
     const n = o.spectrum.length;
     const down = [...o.spectrum].reverse().map((v) => Math.round(v * 1024));
     files["pdata/1/1r"] = bytes(n * 4, (v) => down.forEach((q, i) => v.setInt32(i * 4, q, little)));
+    // TopSpin keeps this half with the sign that goes with descending shifts
+    if (o.other) files["pdata/1/1i"] = bytes(n * 4, (v) => [...o.other!].reverse().forEach((q, i) => v.setInt32(i * 4, Math.round(-q * 1024), little)));
     // the first point is at the left end, and the steps are the width over the number of points
     files["pdata/1/procs"] = letters(`##TITLE= Parameter file\n##$BYTORDP= ${little ? 0 : 1}\n##$DTYPP= 0\n##$NC_proc= -10\n##$OFFSET= ${centre + width / mhz / 2}\n##$SF= ${mhz}\n##$SI= ${n}\n##$SW_p= ${width}\n##END=\n`);
   }

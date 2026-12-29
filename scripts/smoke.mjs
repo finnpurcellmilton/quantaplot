@@ -1606,6 +1606,14 @@ async function plotting() {
   const doubts = (await page.locator("#answer .warn").allInnerTexts()).join(" ");
   check("a CD trough where little light arrived is doubted", /At 226 nm the detector voltage was 7\d\d V.*this trough may not be real/.test(doubts) && doubts.includes("The bottom is flat"), doubts);
 
+  await page.click("#clear");
+  const infrared = Array.from({ length: 1401 }, (_, i) => 1800 - i).map((nm) => [nm, nm >= 1700 && nm <= 1770 ? 0.2 + 1.5 * Math.sin(nm * nm) : 0.35 * bell(nm, 954, 70) + 0.5 * bell(nm, 400, 250) + (nm < 860 ? 0.08 : 0)].join(","));
+  await page.setInputFiles("#file", { name: "sulfide.csv", mimeType: "text/csv", buffer: Buffer.from(["Wavelength (nm),Abs", ...infrared].join("\n")) });
+  await page.waitForSelector("#list li");
+  if ((await page.locator('#tools button[aria-pressed="true"]').allInnerTexts()).join() !== "Peaks") await tool("Peaks");
+  const [top, gaps] = [await answer(), (await page.locator("#answer .warn").allInnerTexts()).join(" ")];
+  check("in the near infrared only the dark patch is left out, and a jump of the detector is no peak", /95[34]\.\d nm/.test(top) && /Readings from 1\d{3} to 17\d\d nm are left out/.test(gaps) && /jumps by 0\.08 at 860 nm/.test(gaps), `${top} ${gaps}`);
+
   // a file name must never become markup
   await page.click("#clear");
   await page.setInputFiles("#file", { name: `<img src=x onerror=alert(1)>&"'.csv`, mimeType: "text/csv", buffer: Buffer.from("Wavelength (nm),Abs\n400,0.1\n410,0.2\n420,0.15\n430,0.1\n") });

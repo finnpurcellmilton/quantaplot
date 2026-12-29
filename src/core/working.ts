@@ -201,7 +201,7 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   const good = usable(s);
   const steps = stepsIn(good.trace);
   const part = withoutSteps(good.trace, f.at, steps);
-  const gap = good.holes.length ? " or the part that was left out" : "";
+  const gap = (blue: boolean) => (good.holes.some(([, b]) => !blue || b < p.x) ? " or the part that was left out" : "");
   const word = f.type === "trough" ? "Lowest" : "Highest";
   const end = f.type === "trough" ? "bottom" : "top";
 
@@ -222,11 +222,11 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   } else if (photon && high !== undefined && s.kind === "absorption") {
     const side = high - round(p.x, 1);
     const wide = e!.x - e!.low!;
-    out.steps.push(`Half of the height is ${figure(p.height)} / 2 = ${half}. Only the long-wavelength side falls that far, at ${high.toFixed(1)} nm, because the other side runs into stronger absorption${gap}.`);
+    out.steps.push(`Half of the height is ${figure(p.height)} / 2 = ${half}. Only the long-wavelength side falls that far, at ${high.toFixed(1)} nm, because the other side runs into stronger absorption${gap(true)}.`);
     out.steps.push(`So only the half width (HWHM) can be read: ${high.toFixed(1)} \u2212 ${nm(p.x)} = ${side.toFixed(1)} nm, or ${ev(e!.x)} \u2212 ${ev(e!.low!)} = ${ev(wide)} eV.`);
     out.results.push({ name: "Half width (HWHM)", value: `${side.toFixed(1)} nm`, note: `${mev(wide)} meV` });
   } else {
-    out.steps.push(`The trace doesn't fall to half of the height (${half}) on both sides before it ends or meets a taller band${gap}, so no width is given.`);
+    out.steps.push(`The trace doesn't fall to half of the height (${half}) on both sides before it ends or meets a taller band${gap(false)}, so no width is given.`);
   }
 
   if (e && rescaled) {

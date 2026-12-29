@@ -44,7 +44,10 @@ describe("a patch in the near infrared where the solvent takes all the light", (
       expect(holes[0][1]).toBeLessThan(1785);
       expect(Math.abs(main(s)!.own.x - top(sulfide, 954))).toBeLessThan(1);
       expect(places(s).filter((x) => x > 1000)).toEqual([]);
-      expect(peakReport(s, main(s)!.feature, false)!.cautions[0]).toMatch(/^Readings from 1[67]\d\d to 17\d\d nm are left out\. .* No band is listed within 30 nm of the gap/);
+      const r = peakReport(s, main(s)!.feature, false)!;
+      expect(r.cautions[0]).toMatch(/^Readings from 1[67]\d\d to 17\d\d nm are left out\. .* No band is listed within 30 nm of the gap/);
+      // the patch lies on the side that comes down
+      expect(r.steps.join()).not.toMatch(/the part that was left out/);
       expect(readable(s as never, "nm").before.join()).toMatch(/Readings from 1[67]\d\d to 17\d\d nm were left out/);
     }
   });

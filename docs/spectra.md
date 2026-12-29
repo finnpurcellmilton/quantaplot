@@ -61,7 +61,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - A smooth baseline doesn't know what is a band and what isn't. Give it the width of the widest band, and look at the curve with "Plot what was taken off". Too small a width eats into broad bands. In absorption spectra of quantum dots it would take away real absorption, so take scattered light off instead.
 - Very narrow bands, only two or three readings wide, can be taken for spikes. The page says where each spike was, so look there.
 - Scattered light is fitted at long wavelengths and is a guess at short ones. If something still absorbs in the range you give, too much is taken off. An instrument whose zero is off looks the same as particles that scatter all colours alike.
-- The correction for the inner filter effect is for a cell lit from the side, with emission seen from its middle. It holds up to an absorbance of about 1.5 for both wavelengths together, and a dilute sample is always better.
+- The correction for the inner filter effect is for a cell lit from the side, with emission seen from its middle. For a narrow cell, such as one of 10 × 4 mm, type the width that the beam goes through. It holds up to an absorbance of about 1.5 for both wavelengths together, and a dilute sample is always better.
 
 ### Infrared
 

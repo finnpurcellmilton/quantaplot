@@ -186,7 +186,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
       if (any) {
         out.push(
           box("Absorbance measured over (cm)", "Path of the light where the absorbance was measured, in cm", inner?.path, (path) => each({ path })),
-          box("Fluorescence cell (cm)", "Width of the fluorescence cell, in cm", inner?.cell, (cell) => each({ cell })),
+          box("Fluorescence cell, along the beam (cm)", "Width of the fluorescence cell along the beam, in cm", inner?.cell, (cell) => each({ cell })),
         );
       }
     }

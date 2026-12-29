@@ -3422,6 +3422,13 @@ async function correcting() {
   check("the wavelength of excitation is asked for", /doesn\u2019t say at which wavelength/.test(await notes()), await notes());
   await type(box("Excitation at, in nm"), 420);
   check("the light that was lost is told", /At most \d+% of the light was lost/.test(await notes()), await notes());
+  const loss = async () => Number(/At most (\d+)% of the light was lost/.exec(await notes())?.[1]);
+  const [across, narrow] = [box("Width of the fluorescence cell along the beam, in cm"), [await loss()]];
+  for (const cm of [0.4, 1]) {
+    await type(across, cm);
+    narrow.push(await loss());
+  }
+  check("less of it in a cell that is narrow along the beam", narrow[1] < 0.6 * narrow[0] && narrow[2] === narrow[0], narrow.join(", "));
   await page.screenshot({ path: join(pictures, "corrected.png"), fullPage: true });
   const pls = (await drawn()).find((m) => near(m, 530) > 1000);
   const worst = Math.max(...pl.filter((x) => glow(x) > 2000).map((x) => Math.abs(near(pls, x) / glow(x) - 1)));

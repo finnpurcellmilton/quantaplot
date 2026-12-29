@@ -46,6 +46,13 @@ describe("files of Bruker and Siemens diffractometers", () => {
     isPattern((await read("b.uxd", uxd(`_2THETACOUNTS\n${angles.map((x, i) => `   ${x.toFixed(4)}   ${counts[i]}`).join("\n")}\n`)))[0]);
   });
 
+  it("takes a 0 for the second line, or for its share, as K\u03b1\u2081 alone", async () => {
+    const all = `_COUNTS\n${counts.join(" ")}\n`;
+    for (const [from, to] of [["_WL2=1.544390", "_WL2=0.000000"], ["_WLRATIO=0.500000", "_WLRATIO=0.000000"]]) expect((await read("a.uxd", uxd(all).replace(from, to)))[0].radiation).toMatchObject({ tube: "Cu", second: undefined });
+    // a file that says nothing of it was made with both, as with most instruments
+    expect((await read("a.uxd", uxd(all).replace("_WL2=1.544390\n_WLRATIO=0.500000\n", "")))[0].radiation).toEqual(RADIATION.Cu);
+  });
+
   it("reads several scans, and calls a rocking curve what it is", async () => {
     const more = `_COUNTS\n${counts.join(" ")}\n; Data for range 2\n_DRIVE='THETA'\n_STEPSIZE=0.01\n_START=15\n_COUNTS\n${counts.join(" ")}\n`;
     const [a, b] = await read("a.uxd", uxd(more));
@@ -136,6 +143,7 @@ describe("files of PANalytical, Philips and Rigaku diffractometers", () => {
   it("reads .ras, .rasx and .asc", async () => {
     isPattern((await read("a.ras", ras))[0]);
     expect((await read("a.ras", ras.replace("TwoThetaTheta", "Omega")))[0]).toMatchObject({ kind: "other", xTitle: "Omega (\u00b0)" });
+    expect((await read("a.ras", ras.replace("1.544414", "0.000000")))[0].radiation).toMatchObject({ tube: "Cu", second: undefined });
     isPattern((await read("a.rasx", zipped({ "root.xml": "<x/>", "Data0/MesurementConditions0.xml": "<x><TargetName>Cu</TargetName><WavelengthKalpha1>1.540593</WavelengthKalpha1><WavelengthKalpha2>1.544414</WavelengthKalpha2></x>", "Data0/Profile0.txt": angles.map((x, i) => `${x}\t${counts[i]}\t1`).join("\n") })))[0]);
     isPattern((await read("a.asc", asc))[0]);
   });

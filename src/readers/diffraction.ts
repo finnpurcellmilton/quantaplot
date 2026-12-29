@@ -61,6 +61,8 @@ function traces(scans: Scan[], head: Head, source: string): Spectrum[] {
 
 const numbersIn = (text: string): number[] => (text.match(/[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g) ?? []).map(Number);
 const positive = (s: string | undefined): number | undefined => (Number(s) > 0 ? Number(s) : undefined);
+/** The wavelength of Kα₂, or 0 where the file says with a 0, for it or for its share, that something took this line out. */
+const secondLine = (s: string | undefined, share?: string): number | undefined => ([s, share].some((v) => v?.trim() && Number(v) === 0) ? 0 : positive(s));
 
 /* ---------- Bruker and Siemens, text ---------- */
 
@@ -110,7 +112,7 @@ export function readUxd(text: string, source: string): Spectrum[] {
   }
   close();
   const first = positive(head.get("WL1"));
-  return traces(scans, { radiation: radiationFrom(first, head.get("ANODE"), Number(head.get("WL2")) || undefined), instrument: "Bruker or Siemens [model]", sample: head.get("SAMPLE") }, source);
+  return traces(scans, { radiation: radiationFrom(first, head.get("ANODE"), secondLine(head.get("WL2"), head.get("WLRATIO"))), instrument: "Bruker or Siemens [model]", sample: head.get("SAMPLE") }, source);
 }
 
 /** Scans in which 2θ stood still. */
@@ -197,8 +199,8 @@ export async function readBrml(bytes: Uint8Array, source: string): Promise<Spect
   let radiation: Radiation | undefined;
   for (const name of names) {
     const doc = parseXml((await zip.text(name)) ?? "");
-    const valueOf = (what: string) => positive(every(doc, what)[0]?.attr.Value ?? one(doc, what));
-    radiation ??= radiationFrom(valueOf("WaveLengthAlpha1"), one(doc, "TubeMaterial"), valueOf("WaveLengthAlpha2"));
+    const valueOf = (what: string) => every(doc, what)[0]?.attr.Value ?? one(doc, what);
+    radiation ??= radiationFrom(positive(valueOf("WaveLengthAlpha1")), one(doc, "TubeMaterial"), secondLine(valueOf("WaveLengthAlpha2")));
     for (const route of every(doc, "DataRoute")) {
       const rows = every(route, "Datum").map((d) => d.text.split(",").map(Number));
       const time = positive(one(route, "TimePerStepEffective") ?? one(route, "TimePerStep"));
@@ -309,7 +311,7 @@ export function readRas(text: string, source: string): Spectrum[] {
   for (const part of text.split(/^\*RAS_HEADER_START.*$/m).slice(1)) {
     const [top, rest = ""] = part.split(/^\*RAS_INT_START.*$/m);
     head = new Map([...top.matchAll(/^\*(\S+)\s+"?(.*?)"?\s*$/gm)].map((m) => [m[1], m[2]]));
-    const second = positive(head.get("HW_XG_WAVE_LENGTH_ALPHA2"));
+    const second = secondLine(head.get("HW_XG_WAVE_LENGTH_ALPHA2"));
     radiation ??= radiationFrom(positive(head.get("HW_XG_WAVE_LENGTH_ALPHA1")), head.get("HW_XG_TARGET_NAME"), second);
     instrument ||= head.get("MEAS_COND_XG_NAME") ?? head.get("HW_GONIOMETER_NAME") ?? "";
     const [body, end] = rest.split(/^\*RAS_INT_END/m);
@@ -334,7 +336,7 @@ export async function readRasx(bytes: Uint8Array, source: string): Promise<Spect
     const beside = zip.names.find((n) => n.startsWith(name.slice(0, name.lastIndexOf("/") + 1)) && /Conditions\d*\.xml$/i.test(n));
     if (beside && !radiation) {
       const doc = parseXml((await zip.text(beside)) ?? "");
-      radiation = radiationFrom(positive(one(doc, "WavelengthKalpha1")), one(doc, "TargetName"), positive(one(doc, "WavelengthKalpha2")));
+      radiation = radiationFrom(positive(one(doc, "WavelengthKalpha1")), one(doc, "TargetName"), secondLine(one(doc, "WavelengthKalpha2")));
     }
     scans.push({ x: rows.map((r) => r[0]), y: rows.map((r) => r[1] * (r[2] ?? 1)) });
   }
@@ -363,5 +365,5 @@ export function readRigakuText(text: string, source: string): Spectrum[] {
   // what no *END follows may have lost the end of its last number
   if (y.length < Number(head.get("COUNT"))) y.pop();
   close();
-  return traces(scans, { radiation: radiationFrom(positive(head.get("WAVE_LENGTH1")), head.get("TARGET_NAME"), positive(head.get("WAVE_LENGTH2"))), instrument: "Rigaku [model]" }, source);
+  return traces(scans, { radiation: radiationFrom(positive(head.get("WAVE_LENGTH1")), head.get("TARGET_NAME"), secondLine(head.get("WAVE_LENGTH2"))), instrument: "Rigaku [model]" }, source);
 }

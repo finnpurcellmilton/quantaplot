@@ -619,14 +619,19 @@ function photonsOf(t: Trace): (Node | string)[] {
 
 /** Which X-rays a pattern was made with, where the file doesn't say. */
 function xraysOf(t: Trace): (Node | string)[] {
-  const { tube, first } = radiationOf(t);
+  const { tube, first, second } = radiationOf(t);
   const set = (r: Trace["radiation"]) => {
     t.radiation = { ...r!, guessed: false };
     now.unsaved = true;
     update();
   };
-  const c = choice([...TUBES.map((k): [string, string] => [k, `${k} K\u03b1`]), ["", "Other"]], tube ?? "", `X-rays that ${t.name} was made with`, (v) => set(v ? RADIATION[v as (typeof TUBES)[number]] : { first }));
-  c.title = "The file doesn't say which X-rays were used, so copper was assumed.";
+  // the tubes that monochromators for Kα₁ are sold for
+  const all = TUBES.flatMap((k): [string, string][] => [[k, `${k} K\u03b1`], ...(["Co", "Cu", "Mo"].includes(k) ? [[`${k} 1`, `${k} K\u03b1\u2081 only`] as [string, string]] : [])]);
+  const c = choice([...all, ["", "Other"]], tube && !second ? `${tube} 1` : (tube ?? ""), `X-rays that ${t.name} was made with`, (v) => {
+    const [name, one] = v.split(" ");
+    set(v ? { ...RADIATION[name as (typeof TUBES)[number]], ...(one && { second: undefined }) } : { first });
+  });
+  c.title = "The file doesn't say which X-rays were used, so both K\u03b1 lines of copper were assumed. Behind a monochromator for K\u03b1\u2081 there is only one.";
   if (tube) return [c];
   const wave = el("input", { type: "number", min: "0.1", max: "10", step: "any", value: String(first) });
   wave.setAttribute("aria-label", `Wavelength for ${t.name}, in \u00e5ngstr\u00f6m`);

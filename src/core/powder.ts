@@ -29,11 +29,12 @@ export function radiationFrom(wavelength?: number, anode?: string, second?: numb
   const named = (anode ?? "").trim().slice(0, 2).replace(/[^A-Za-z]/g, "");
   const metal = named && named[0].toUpperCase() + named.slice(1).toLowerCase();
   const first = wavelength && wavelength > 0.05 && wavelength < 10 ? wavelength : undefined;
+  const only = second === 0 && { second: undefined };
   // a file can hold the mean of both lines, which lies between them
   const near = TUBES.find((t) => first !== undefined && first > RADIATION[t].first * 0.9995 && first < RADIATION[t].second! * 1.0003);
-  if (near && (!isTube(metal) || metal === near)) return { ...RADIATION[near], ...(second === 0 && { second: undefined }) };
+  if (near && (!isTube(metal) || metal === near)) return { ...RADIATION[near], ...only };
   if (first !== undefined) return { first, ...(second && second > first && second < 1.02 * first && { second }) };
-  return isTube(metal) ? { ...RADIATION[metal] } : usualRadiation();
+  return isTube(metal) ? { ...RADIATION[metal], ...only } : usualRadiation();
 }
 
 /** "Cu Kα radiation (λ = 1.5406 Å)". */

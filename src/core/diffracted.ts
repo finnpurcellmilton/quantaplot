@@ -71,7 +71,7 @@ export function beneath(q: XrdPeak, all: XrdPeak[], c: Chosen, r: Radiation): Be
 /** What was taken in place of a wavelength that the file doesn't tell. */
 const guessedText = (r: Radiation): string =>
   Math.abs(r.first / RADIATION.Cu.first - 1) < 1e-3
-    ? "The file doesn\u2019t say which X-rays were used, so copper was assumed. Set them in the list of traces."
+    ? "The file doesn\u2019t say which X-rays were used, so copper was assumed, with both K\u03b1_{1} and K\u03b1_{2}. Set them in the list of traces. If a monochromator took K\u03b1_{2} out, choose \u201cCu K\u03b1\u2081 only\u201d there, or large crystals come out too large."
     : `The file doesn\u2019t say which X-rays were used. The pattern reaches further than copper can, so a wavelength of ${sig(r.first, 4)} \u00c5 was made up to turn q into angles. The distances between planes don\u2019t depend on it, but the angles do. Set the X-rays in the list of traces.`;
 
 const leansText = (leans: number): string => `Much of the width comes from the diffractometer. If the width typed for it is wrong by 10%, the size changes by about ${Math.round(10 * leans)}%.`;

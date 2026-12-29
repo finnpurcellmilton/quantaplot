@@ -28,7 +28,7 @@ import { planeInShort } from "../core/planetext";
 import { styleOf } from "./style-of";
 import { openedAlike, sameRange, type Trace } from "../core/trace";
 import { controls, tabs, toTab } from "./controls";
-import { draw, giveSlots, look, nameOfCurve, renamed, setGroup } from "./figure";
+import { draw, giveSlots, look, nameOfCurve, rampNow, renamed, setGroup } from "./figure";
 import { $, BARS, capital, groupName, IMAGE, inGroup, input, now, shown, styling, UNIT_NAME, val } from "./now";
 import { freeName } from "./opening";
 import { help, offer } from "./pages";
@@ -176,6 +176,7 @@ function regionRow(): HTMLElement[] {
 function list(): void {
   const scans = scansIn(now.traces);
   const rows = rowsNow();
+  const ramp = rampNow();
   const items = inGroup().flatMap((t) => {
       if (t.scan !== undefined) return scans.get(t.scan)![0] === t ? [scanRow(t.scan, scans.get(t.scan)!)] : [];
       // all ways of a curve that runs back have one row
@@ -198,7 +199,7 @@ function list(): void {
 
       const color = document.createElement("input");
       color.type = "color";
-      color.value = look(ways.find((o) => o.visible) ?? t).color;
+      color.value = look(ways.find((o) => o.visible) ?? t, ramp).color;
       color.setAttribute("aria-label", `Colour of ${named}`);
       color.oninput = () => {
         for (const o of ways) o.color = color.value;

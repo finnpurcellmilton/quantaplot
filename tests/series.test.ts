@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, howTaken, leftOut, listIn, readingsOf, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
+import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, howTaken, leftOut, listIn, readingsOf, seriesIn, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
 import { astray, bend, lineThrough, offZero, pm, pointsOf, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
@@ -517,6 +517,28 @@ describe("numbers from spectra", () => {
     expect(read("pH 4.5", "pH7", "ph_9.2")).toEqual(["ph", "", 4.5, 7, 9.2]);
     expect(read("20 \u00b0C", "40 \u00b0C")).toEqual(["temperature", "\u00b0C", 20, 40]);
     expect(read("red", "green")).toBeNull();
+  });
+
+  it("tells a series from separate samples", () => {
+    const what = (...names: string[]) => seriesIn([names])?.what ?? null;
+    expect(what("1 min", "2 min", "5 min", "10 min", "20 min", "40 min", "1 h", "90 min")).toBe("time");
+    expect(what("CdSe_1min", "CdSe_5min", "CdSe_10min", "CdSe_30min")).toBe("time");
+    expect(what("0 mM KI", "5 mM KI", "10 mM KI", "20 mM KI")).toBe("concentration");
+    expect(what("80 K", "120 K", "160 K", "200 K")).toBe("temperature");
+    expect(what("pH 5", "pH 7", "pH 9", "pH 10")).toBe("ph");
+    // three can be told apart by any colours
+    expect(what("1 min", "2 min", "5 min")).toBeNull();
+    expect(what("10 min", "2 min", "60 min", "5 min")).toBeNull();
+    expect(what("1 min", "2 min", "5 min", "10 min", "reference")).toBeNull();
+    for (const samples of [["Sample 1", "Sample 2", "Sample 3", "Sample 4"], ["FP-101", "FP-102", "FP-103", "FP-104"], ["CdSe", "CdSe/ZnS", "InP/ZnS", "CuInS2/ZnS"], ["Oleic acid", "Oleylamine", "MPA", "GSH", "TGA"], ["Rhodamine 6G", "Rhodamine 101", "Fluorescein", "Quinine"]]) expect(what(...samples)).toBeNull();
+    // the same runs twice are two series
+    expect(what("1 min", "2 min", "5 min", "10 min", "1 min", "2 min", "5 min", "10 min")).toBeNull();
+  });
+
+  it("puts a series in the order of its amounts, over all panels", () => {
+    expect(seriesIn([["300 K", "250 K", "120 K", "80 K"]])?.names).toEqual(["80 K", "120 K", "250 K", "300 K"]);
+    expect(seriesIn([["1 min", "5 min", "20 min"], ["20 min", "10 min", "1 min"]])?.names).toEqual(["1 min", "5 min", "10 min", "20 min"]);
+    expect(seriesIn([["1 min", "5 min", "20 min", "1 h"], ["20 min", "1 min", "10 min"]])).toBeNull();
   });
 
   it("reads what a column holds from its title", () => {

@@ -6136,6 +6136,18 @@ async function colours() {
   await page.uncheck("#old-colors");
   await settled();
   check("work from before keeps its colours until they are given up", old !== own && old === own.replace(/#\w{6}/g, (c) => eight[c] ?? c) && JSON.stringify(await list()) === own, old);
+
+  await page.click("#clear");
+  await give("absorption", "0 mM KI", "5 mM KI", "10 mM KI", "20 mM KI");
+  const series = JSON.stringify(await list());
+  const says = async () => ((await page.isVisible("#note")) ? page.innerText("#note") : "");
+  check("a series is coloured by the amounts in its names, and the page says so", (await of("0 mM KI"))[0] === "#1d4fae" && (await of("20 mM KI"))[0] === "#a8201a" && /blue to red by the concentrations/.test(await says()), `${series} ${await says()}`);
+  await rows.nth(1).locator("input[type=checkbox]").uncheck();
+  await settled();
+  check("which stays so when one of them is hidden", JSON.stringify(await list()) === series, JSON.stringify(await list()));
+  await page.selectOption("#colors", "distinct");
+  await settled();
+  check("until other colours are chosen", (await of("0 mM KI"))[0] === "#257de0" && !(await says()), `${JSON.stringify(await list())} ${await says()}`);
 }
 
 try {

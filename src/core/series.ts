@@ -480,6 +480,19 @@ export function conditionsFrom(names: string[]): Conditions | null {
   return { what, unit, values, stems: names.map((n, k) => stemOf(n, from[k])) };
 }
 
+/**
+ * The names in these lists from the lowest to the highest amount, if they are four or more of one series, such as growth
+ * times, and each list only rises or only falls. A number without a unit doesn't count: it can be that of a sample.
+ */
+export function seriesIn(lists: string[][]): { what: What; names: string[] } | null {
+  const names = [...new Set(lists.flat())];
+  const found = names.length < 4 ? null : conditionsFrom(names);
+  if (!found || found.what === "other" || found.values.includes(undefined)) return null;
+  const at = new Map(names.map((n, i) => [n, found.values[i]!]));
+  const runs = (list: string[]) => [1, -1].some((way) => list.every((n, i) => !i || way * (at.get(n)! - at.get(list[i - 1])!) > 0));
+  return lists.every(runs) ? { what: found.what, names: names.sort((a, b) => at.get(a)! - at.get(b)!) } : null;
+}
+
 /** Can one of these units be turned into the other? */
 export const alike = (a: string, b: string): boolean => a === b || [MOLAR, WEIGHED, UNITS.time, UNITS.temperature].some((f) => f.includes(a) && f.includes(b));
 

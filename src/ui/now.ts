@@ -136,7 +136,7 @@ export const SHARED_CONTROLS = ["size", "ratio", "font", "line", "dpi", "columns
 /** Those that make up the look of a figure, and not what it shows. */
 export const LOOK = [...SHARED_CONTROLS.filter((id) => id !== "by-name"), ...BAR_CONTROLS.filter((id) => id !== "bars-order"), "colors", "legend", "strip", "tint", "marks"];
 /** What controls stand at that are missing from work saved before they were there. */
-export const NEWER: Controls = { exo: "auto", amps: "auto", "plane-low": "0", "plane-down": true, "plane-diagonal": true, "plane-over": "auto", "plane-beside": "auto", ohms: "auto", equal: true, decades: false, "bars-as": "group", "bars-error": "auto", "bars-order": "given", "bars-dots": true, "bars-values": false, "bars-each": false, marks: "auto", rlabel: "", tint: true, above: "", xstep: "", ystep: "", frame: "box", grid: false, tall: "1", xlog: true, taken: "auto", "by-name": false, "old-colors": true };
+export const NEWER: Controls = { exo: "auto", amps: "auto", "plane-low": "0", "plane-down": true, "plane-diagonal": true, "plane-over": "auto", "plane-beside": "auto", ohms: "auto", equal: true, decades: false, "bars-as": "group", "bars-error": "auto", "bars-order": "given", "bars-dots": true, "bars-values": false, "bars-each": false, marks: "auto", rlabel: "", tint: true, above: "", xstep: "", ystep: "", frame: "box", grid: false, tall: "1", xlog: true, taken: "auto", "by-name": false, "old-colors": true, colors: "distinct" };
 export type Controls = Record<string, string | boolean>;
 export const several = () => now.panels.length > 1;
 /** Panels that stand beside each other, and not in one another. */

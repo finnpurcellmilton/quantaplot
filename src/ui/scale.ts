@@ -14,12 +14,13 @@ import { type Amount, AMOUNTS, inAmounts, isSorption } from "../core/adsorption"
 import { heatLabel } from "../core/thermal";
 import type { Aside } from "../core/work";
 import { AMPERES, ampsLabel, fittingUnit, isDensity, isMeasured } from "../core/currents";
+import { seriesIn } from "../core/series";
 import { xrdPeaks } from "../core/xrdpeaks";
 import { type Style, STYLES } from "./map";
 import { isPlane } from "./planes";
 import type { View } from "./panel";
 import type { Trace } from "../core/trace";
-import { byName, look, nameOfCurve, shared } from "./figure";
+import { byName, look, nameOfCurve, rampNow, shared } from "./figure";
 import { BARS, IMAGE, inGroup, input, lower, now, OHM, on, select, shown, val, VOLTS } from "./now";
 import { impedances, measure, micrographs, planes } from "./tools";
 
@@ -35,7 +36,10 @@ export const perNow = (): number => (now.group === OHM && !measure.view() ? impe
 
 /** The colours of bars that have one each. A bar has that of the sample it is named after, where the figure shows it. */
 function tintsOf(names: string[]): string[] {
-  if (val("colors") !== "distinct") return names.map((_, i) => ordered(i, names.length, rampOf(val("colors"))));
+  const colors = val("colors");
+  const found = colors === "auto" ? seriesIn([names]) : null;
+  if (found) return names.map((n) => ordered(found.names.indexOf(n), names.length, "heat"));
+  if (colors !== "distinct" && colors !== "auto") return names.map((_, i) => ordered(i, names.length, rampOf(colors)));
   const samples = byName() ? now.traces.filter((t) => !t.cells && t.slot !== undefined) : [];
   const places = placesFor(names.map((name) => ({ name, group: BARS, kind: "" })), samples.map((t) => ({ name: nameOfCurve(t), group: groupOf(t), kind: t.kind, slot: t.slot })), true);
   return names.map((name, i) => samples.find((t) => t.color && nameOfCurve(t).trim() === name.trim())?.color ?? slot(places[i]).color);
@@ -44,8 +48,9 @@ function tintsOf(names: string[]): string[] {
 /** The series of a bar chart as they are to be drawn, with the settings for all of them. */
 export function barsNow(): { traces: BarTrace[]; options: BarOptions } {
   const list = shown();
+  const ramp = rampNow();
   return {
-    traces: list.map((t) => ({ label: t.name, color: look(t).color, cells: t.cells ?? [], given: t.given, right: rightOf(t), style: t.style })),
+    traces: list.map((t) => ({ label: t.name, color: look(t, ramp).color, cells: t.cells ?? [], given: t.given, right: rightOf(t), style: t.style })),
     options: {
       as: val("bars-as") as BarStyle,
       error: val("bars-error") as ErrorBars,

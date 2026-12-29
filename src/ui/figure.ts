@@ -2,10 +2,11 @@
 
 import { autoY, renderFigure, wrap, type FigureOptions, type FrameStyle, type LegendPlace, type Series } from "../core/figure";
 import { againstPotential, headedLabel, mixed, ramanLabel, saysWhat, scaledTitle, unitsApart, yLabel } from "../core/labels";
-import { GREY, isGrey, LINES, ordered, placesFor, rampOf, slot, tidyKey } from "../core/palette";
+import { GREY, isGrey, LINES, ordered, placesFor, rampOf, slot, tidyKey, type RampName } from "../core/palette";
 import { hostsOf, insetSize, letterOn, panelSize, placeOf } from "../core/panels";
 import { type Plate, renderPlate } from "../core/plate";
 import { trusted } from "../core/infrared";
+import { seriesIn, type What } from "../core/series";
 import { nucleusText } from "../core/nmr";
 import { beyond, hasNmr, windowOf, without } from "../core/nmrsignals";
 import { blankOutside, darkBelow, divide, normaliser, stackStep, toUnit, type Normalise, type Points } from "../core/process";
@@ -24,7 +25,7 @@ import type { View } from "./panel";
 import type { Trace } from "../core/trace";
 import { isMeasured } from "../readers/named";
 import { tells, type Shown } from "../core/writeup";
-import { $, beside, IMAGE, inGroup, input, lower, now, on, paper, select, several, shown, TAB_CONTROLS, tidyNumber, val, VOLTS, type Paper } from "./now";
+import { $, BARS, beside, IMAGE, inGroup, input, lower, now, on, paper, select, several, shown, TAB_CONTROLS, tidyNumber, val, VOLTS, type Paper } from "./now";
 import { forFingers, pageNow } from "./pages";
 import { asNew, controlsNow, drawWhole, each, insetNow, layout, letterAt, otherPanels, setControls, wholeFigure } from "./panels";
 import { hasParts, leave } from "./pointer";
@@ -139,38 +140,67 @@ const MANY = 6;
 
 /** What a ramp of colours counts: each curve, or each name with its place in the palette. */
 const stepOf = (t: Trace) => (byName() ? `${t.slot} ${nameOfCurve(t).trim()}` : (t.loop ?? t));
-/** All that the ramp of this panel runs over. By name, that includes the panels in the same colours that have a name in common with it. */
-function stepsNow(): unknown[] {
-  if (!byName()) return [...new Set(shown().map(stepOf))];
-  const steps = (list: Trace[]) => new Set(list.filter((t) => t.slot !== undefined && t.scan === undefined).map(stepOf));
-  const mine = steps(shown());
-  const others = otherPanels().filter((p) => p.colors === val("colors")).map((p) => steps(now.traces.filter((t) => p.visible.has(t.id) && groupOf(t) === p.group)));
+/**
+ * The steps on this panel with their names, and those on each panel in the same colours that has one in common with it:
+ * one ramp runs over all of them. `Unticked` also counts what is ticked in no panel, in the tab that it belongs to.
+ */
+function together(unticked: boolean): Map<unknown, string>[] {
+  const others = otherPanels();
+  const ticked = new Set([...now.traces.filter((t) => t.visible).map((t) => t.id), ...others.flatMap((p) => [...p.visible])]);
+  const steps = (group: string, on: (t: Trace) => boolean) =>
+    new Map(now.traces.filter((t) => groupOf(t) === group && t.slot !== undefined && t.scan === undefined && (on(t) || (unticked && !ticked.has(t.id)))).map((t) => [stepOf(t), nameOfCurve(t)] as const));
+  const mine = [steps(now.group, (t) => t.visible)];
+  let left = byName() ? others.filter((p) => p.colors === val("colors")).map((p) => steps(p.group, (t) => p.visible.has(t.id))) : [];
   // those that a panel brings in can be what the next one has in common
-  for (let had = 0; had < mine.size; ) {
-    had = mine.size;
-    for (const o of others) if ([...o].some((s) => mine.has(s))) for (const s of o) mine.add(s);
+  for (let k = 0; k < mine.length; k++) {
+    const joins = left.filter((o) => [...o.keys()].some((s) => mine[k].has(s)));
+    mine.push(...joins);
+    left = left.filter((o) => !joins.includes(o));
   }
-  return [...new Set(now.traces.map(stepOf))].filter((s) => mine.has(s));
+  return mine;
+}
+
+interface Ramp {
+  name: RampName;
+  /** The place of each step, out of `n`. */
+  at: Map<unknown, number>;
+  n: number;
+  /** What the names say, if that is why the page took a ramp by itself. */
+  what?: What;
+}
+/** The ramp that this panel is drawn in, or null where every trace has a colour of its own. */
+export function rampNow(): Ramp | null {
+  const colors = val("colors");
+  if (colors === "distinct") return null;
+  if (colors !== "auto") {
+    const mine = byName() ? new Set(together(false).flatMap((m) => [...m.keys()])) : null;
+    const steps = mine ? [...new Set(now.traces.map(stepOf))].filter((s) => mine.has(s)) : [...new Set(shown().map(stepOf))];
+    return { name: rampOf(colors), at: new Map(steps.map((s, i) => [s, i])), n: steps.length };
+  }
+  // with those that aren't ticked, so that no colour changes when one of a series is hidden
+  for (const lists of [together(true), together(false)]) {
+    const found = seriesIn(lists.map((m) => [...m.values()]));
+    if (found) return { name: "heat", at: new Map(lists.flatMap((m) => [...m].map(([s, name]) => [s, found.names.indexOf(name)] as const))), n: found.names.length, what: found.what };
+  }
+  return null;
 }
 
 /** How a trace is drawn while the user leaves it to the page. */
-function usualLook(t: Trace): { color: string; dash: string } {
-  const distinct = val("colors") === "distinct";
-  const step = (i: number, n: number) => ({ color: ordered(i, n, rampOf(val("colors"))), dash: "" });
-  const here = shown().includes(t);
-  const cycles = here ? cyclesNow() : null;
-  if (cycles) return distinct && cycles.length <= MANY ? slot(cycles.indexOf(t.cycle!)) : step(cycles.indexOf(t.cycle!), cycles.length);
+function usualLook(t: Trace, ramp: Ramp | null): { color: string; dash: string } {
+  const step = (i: number, n: number, name = ramp?.name) => ({ color: ordered(i, n, name), dash: "" });
+  const cycles = shown().includes(t) ? cyclesNow() : null;
+  if (cycles) return !ramp && cycles.length <= MANY ? slot(cycles.indexOf(t.cycle!)) : step(cycles.indexOf(t.cycle!), cycles.length);
   if (t.scan !== undefined) {
     const mates = now.traces.filter((o) => o.scan === t.scan);
-    return step(mates.indexOf(t), mates.length);
+    return step(mates.indexOf(t), mates.length, rampOf(val("colors")));
   }
   if (t.slot === undefined) return { color: GREY, dash: "" };
-  if (distinct || !here) return slot(t.slot);
-  const steps = stepsNow();
-  return step(steps.indexOf(stepOf(t)), steps.length);
+  const place = ramp?.at.get(stepOf(t));
+  return place === undefined ? slot(t.slot) : step(place, ramp!.n);
 }
-export function look(t: Trace): { color: string; dash: string } {
-  const usual = usualLook(t);
+/** `Ramp` is worked out once where many traces are drawn. */
+export function look(t: Trace, ramp = rampNow()): { color: string; dash: string } {
+  const usual = usualLook(t, ramp);
   return { color: t.color ?? usual.color, dash: t.style?.line ? LINES[t.style.line] : usual.dash };
 }
 
@@ -217,6 +247,8 @@ const darkness = (list: Trace[]): string => [...new Set([Math.min, Math.max].map
 /** Those of them that run out of the figure, because nobody has set the axis. */
 const running = (series: Series[]): Trace[] => shown().filter((t, i) => series[i].counts && !heightOf(rightOf(t) ? "right" : "left"));
 
+const WHAT: Record<What, string> = { concentration: "concentrations", time: "times", ph: "pH values", temperature: "temperatures", other: "numbers" };
+
 /** What every trace says, if they agree. */
 export const shared = (all: (string | undefined)[]): string => (all.length && all.every((s) => s === all[0]) ? (all[0] ?? "") : "");
 
@@ -255,6 +287,7 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
   /** Both ways of an isotherm have points of one shape. */
   const solids = list.some((t) => isSorption(t.kind)) ? [...new Set(list.map((t) => t.loop ?? t.id))] : [];
   const view = now.range && now.group === "infrared" ? now.range.map((v) => convertX(v, now.unit, "cm-1")).sort((a, b) => a - b) : [];
+  const ramp = rampNow();
   const series = own?.series ?? list.map((t, i): Series => {
     const by = normaliser(clear[i] && now.normalise !== "at" ? blankOutside(seen[i], clear[i]) : seen[i], t.kind, now.normalise, now.range, at);
     if (by === null) failed.push(t.name);
@@ -276,7 +309,7 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
     const { width, shape, hollow, shade, marks } = t.style ?? {};
     const first = cycles ? list.find((o) => o.cycle === t.cycle) : ways[0];
     const middle = cycles !== null && cycles.length > MANY && t.cycle !== cycles[0] && t.cycle !== cycles[cycles.length - 1];
-    return { label: cycles ? `Cycle ${t.cycle}` : t.loop !== undefined ? curveName(ways[0].name) : t.name, ...look(shown()[i]), ...readings(divide(points[i], (by ?? 1) * up), t), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...((between || middle || t !== first) && { unnamed: true }), ...(rights[i] && { right: true }), ...(clear[i] && { counts: clear[i] }), width: width ?? (shifts ? thinLine() : undefined), shape: shape ?? (isSorption(t.kind) ? solids.indexOf(t.loop ?? t.id) : undefined), hollow: isSorption(t.kind) && t.down ? !hollow : hollow, shade, ...(t.loop !== undefined && { way: { of: t.loop, down: t.down, cycle: t.cycle } }) };
+    return { label: cycles ? `Cycle ${t.cycle}` : t.loop !== undefined ? curveName(ways[0].name) : t.name, ...look(shown()[i], ramp), ...readings(divide(points[i], (by ?? 1) * up), t), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...((between || middle || t !== first) && { unnamed: true }), ...(rights[i] && { right: true }), ...(clear[i] && { counts: clear[i] }), width: width ?? (shifts ? thinLine() : undefined), shape: shape ?? (isSorption(t.kind) ? solids.indexOf(t.loop ?? t.id) : undefined), hollow: isSorption(t.kind) && t.down ? !hollow : hollow, shade, ...(t.loop !== undefined && { way: { of: t.loop, down: t.down, cycle: t.cycle } }) };
   });
   const apart = stacked();
   if (apart) {
@@ -481,6 +514,8 @@ export function draw(): void {
   if (failed.length) messages.push(`Not normalised, because there is no positive signal to divide by there: ${failed.length > 8 ? `${failed.length} traces` : failed.join(", ")}.`);
   else if (different && now.normalise === "none") messages.push("These traces are in different units, so their heights can't be compared. Normalise them, or give them an axis each.");
   else if (different && !now.normaliseChosen) messages.push("Normalised, because these traces are in different units. You can also give them an axis each.");
+  const ramp = own && now.group !== BARS ? null : rampNow();
+  if (ramp?.what && shown().some((t) => !t.color && ramp.at.has(stepOf(t)))) messages.push(`Coloured from blue to red by the ${WHAT[ramp.what]} in the names. You can choose other colours under Settings.`);
   const dark = own ? [] : running(series);
   if (dark.length) messages.push(`Absorbances below ${darkness(dark)} jump or are impossible, usually because no light came through there. They don\u2019t set the scale, so they run out of the figure. `);
   note.textContent = messages.join(" ");

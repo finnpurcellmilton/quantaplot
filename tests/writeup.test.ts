@@ -58,7 +58,11 @@ describe("the methods text", () => {
     const written = [peakReport(abs, rows[0], false)!, peakReport(em, rows[1], false)!, stokesReport(abs, rows[0], em, rows[1])!].map((r) => r.written);
     const m = methods(shown([abs, em], { unit: "eV", rescaled: true, normalise: "max" }), [abs, em], written, "1");
     expect(m.results).toHaveLength(3);
-    expect(m.results[2]).toMatch(/^Emission \(simulated\): Stokes shift of \d+ meV \(\d+ cm\^\{\u22121\}\), from the absorption peak of Absorption \(simulated\) at 562\.7 nm to the emission peak at 587\.1 nm\.$/);
+    const stokes = /^Emission \(simulated\): Stokes shift of (\d+) meV \((\d+) cm\^\{\u22121\}\), from the absorption peak of Absorption \(simulated\) at ([\d.]+) eV \(562\.7 nm\) to the emission maximum at ([\d.]+) eV on the energy scale \(587\.1 nm on the wavelength scale\)\.$/.exec(m.results[2])!;
+    // whoever checks the sentence with a calculator finds the same shift
+    const [, shift, wave, from, to] = stokes.map(Number);
+    expect(Math.round(1000 * (from - to))).toBe(shift);
+    expect(Math.abs((from - to) * 8065.54 - wave)).toBeLessThan(1);
     expect(text(m).match(/Peak positions were taken/g)).toHaveLength(1);
     expect(m.sources).toHaveLength(1);
     expect(text(m)).toContain("on the new axis.^{1}");

@@ -4,6 +4,7 @@ import { withScans } from "../core/scan";
 import { setPrep } from "../core/prepare";
 import { firstWays } from "../core/sweeps";
 import type { Spectrum } from "../core/types";
+import { groupOf } from "../core/units";
 import { openFile, readPasted } from "../readers";
 import { type Leaf, leafOfText, leavesOf, readBy, wayFor } from "../readers/byhand";
 import { chooseTraces } from "./choose";
@@ -15,6 +16,7 @@ import { update } from "./list";
 import { inGroup, now, UNIT_NAME } from "./now";
 import { add } from "./opening";
 import { problem } from "./pages";
+import { goAlong } from "./panels";
 import { anything, chooseScale, filled, firstGroup } from "./scale";
 
 /** A file that is open, to be read again. */
@@ -111,6 +113,12 @@ function readAgain(file: number, old: Trace[], fresh: Spectrum[], said?: "now"):
   }
   now.traces.splice(first < 0 ? count : first, 0, ...mine);
   chooseScale();
+  // a panel that showed some of the old ones, none of which is left, shows what this one does
+  for (const { state } of now.panels) {
+    if (!state || !old.some((t) => state.visible.has(t.id)) || mine.some((t) => state.visible.has(t.id))) continue;
+    for (const t of mine) if (t.visible) state.visible.add(t.id);
+  }
+  for (const kind of new Set(old.map(groupOf))) goAlong(mine, kind);
 }
 
 /** Traces of a file that something was guessed about, left out of, or said about by the user. */

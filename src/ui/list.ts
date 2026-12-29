@@ -28,7 +28,7 @@ import { draw, giveSlots, look, setGroup } from "./figure";
 import { $, BARS, capital, groupName, IMAGE, inGroup, input, now, shown, styling, UNIT_NAME, val } from "./now";
 import { freeName } from "./opening";
 import { help } from "./pages";
-import { panelBar } from "./panels";
+import { goAlong, panelBar } from "./panels";
 import { readingOf } from "./reread";
 import { anything, chooseScale, filled, firstGroup, ownView, rightOf, waysOf } from "./scale";
 import { thinLine } from "./styling";
@@ -37,6 +37,7 @@ import { bars, measure, micrographs, nmrSteps, notes, planeSteps, prepare, struc
 /** NMR spectra were taken from their signals again, so their numbers are new ones. */
 export function treatedAgain(which: Trace[]): void {
   now.unsaved = true;
+  goAlong(which);
   if (which.some((t) => t.visible) && !shown().length) setGroup(groupOf(which[0]));
   update();
 }
@@ -94,6 +95,7 @@ function scanRow(name: string, mine: Trace[]): HTMLElement {
   const { kind } = mine[0];
   const what = choice(kindsFor(mine[0]), kind, `What ${name} measures`, (v) => {
     for (const t of mine) t.kind = v as Kind;
+    goAlong(mine);
     if (!inGroup().length) setGroup(groupOf(mine[0]));
     chooseScale();
     update();
@@ -235,6 +237,7 @@ function list(): void {
       more.className = "more";
       const kind = t.cells ? el("span", {}, `${t.cells.filter((c) => c.values.length).length} values`) : t.plane || t.dosy ? el("span", { className: "small" }, rich(planeInShort(t))) : t.nmr && !t.xUnitGuessed ? el("span", { className: "small" }, rich(nmrInShort(t))) : choice(kindsFor(t), t.kind, `What ${named} measures`, (v) => {
         for (const o of ways) asKind(o, v as Kind);
+        goAlong(ways);
         if (!inGroup().length) setGroup(groupOf(t));
         chooseScale();
         update();
@@ -249,6 +252,7 @@ function list(): void {
             else if ((v === "BE") !== isPhoto(o)) asKind(o, v === "BE" ? "xps" : "other");
             o.xUnit = v as XUnit;
           }
+          goAlong(ways);
           setGroup(groupOf(t));
           chooseScale();
           update();

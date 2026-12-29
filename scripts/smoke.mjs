@@ -1258,6 +1258,30 @@ async function panels() {
   await page.emulateMedia({ colorScheme: "light" });
   for (let n = 3; n; n--) await page.locator("#panel-list .remove").last().click();
   check("the last one left is an ordinary figure again", (await letters()).length === 0 && (await page.locator("#panel-list li").count()) === 0 && first.length > 0 && !/>\(a\)</.test(await picture()));
+
+  // what a trace is said to be in one panel, it is in every panel that shows it
+  await page.click("#clear");
+  const x = Array.from({ length: 60 }, (_, i) => 10 + i);
+  await page.setInputFiles("#file", { name: "odd.csv", mimeType: "", buffer: csvOf({ x, One: x.map((v) => bell(v, 30, 9)), Two: x.map((v) => bell(v, 50, 9)) }) });
+  await page.waitForFunction(() => held() === 2);
+  await page.locator("#list input[type=checkbox]").nth(1).uncheck();
+  await page.click("#add-inset");
+  await page.locator("#list input[type=checkbox]").nth(1).check();
+  const inEach = async () => (await bar(0), await settled(), (await page.locator("#panel-list .open").allInnerTexts()).join("; "));
+  await page.locator('#list select[aria-label^="Horizontal unit of"]').first().selectOption("2theta");
+  const now = await inEach();
+  const axes = (await page.locator("#figure svg text").allTextContents()).filter((t) => t.startsWith("2\u03b8"));
+  check("a panel goes along with its traces when they become another kind", now === "One; One" && axes.length === 2, `${now}, ${axes.join("; ")}`);
+  await bar(2);
+  const how = page.locator('#list button:text-is("How it was read")');
+  if (!(await how.count())) await page.locator('#list button:text-is("Look")').first().click();
+  await how.first().click();
+  await page.locator('#choose [aria-label="What column 2 holds"]').selectOption("");
+  await page.click('#choose button:text-is("Read it like this")');
+  await page.waitForFunction(() => held() === 1);
+  const left = await inEach();
+  check("and shows what is left of a file that was read another way", left === "odd; odd", left);
+  await page.close();
 }
 
 /** Micrographs: opening them, finding particles, measuring lattices, and what is saved. */

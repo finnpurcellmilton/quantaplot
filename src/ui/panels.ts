@@ -2,6 +2,7 @@
 
 import { type Figure, hostsOf, type Inset, type Layout, letterOf, type Letters, placeOf, renderPanels } from "../core/panels";
 import type { Normalise } from "../core/process";
+import type { Trace } from "../core/trace";
 import type { XUnit } from "../core/types";
 import { groupOf } from "../core/units";
 import type { Aside } from "../core/work";
@@ -49,7 +50,6 @@ export function setControls(saved: Controls): void {
   }
 }
 
-/** Take the settings of the panel at hand out of use. */
 /** Put controls back to where they stand on a new page. */
 export function asNew(ids: string[]): void {
   for (const id of ids) {
@@ -61,6 +61,7 @@ export function asNew(ids: string[]): void {
   }
 }
 
+/** Take the settings of the panel at hand out of use. */
 export function leavePanel(): PanelState {
   return {
     visible: new Set(now.traces.filter((t) => t.visible).map((t) => t.id)),
@@ -153,15 +154,38 @@ export function openAt(e: PointerEvent): void {
   if (i >= 0) openPanel(i);
 }
 
+/** Put away the panel at hand, and go on with this one. */
+function goTo(i: number): void {
+  if (i === now.active) return;
+  now.panels[now.active].state = leavePanel();
+  enterPanel(now.panels[i].state!);
+  now.halfGap = ["", ""];
+  [now.active, now.wideNow, now.panels[i].state] = [i, now.panels[i].wide, null];
+}
+
+/**
+ * Traces that were plotted with this kind have just become another kind. The panel at hand sees to itself. Another one
+ * that showed them, and has nothing left to show, goes along with them, or it would be empty in the figure.
+ */
+export function goAlong(which: Trace[], kind = now.group): void {
+  if (!several()) return;
+  const here = now.active;
+  for (const [i, { state }] of now.panels.entries()) {
+    if (i === here || state?.view.group !== kind) continue;
+    const seen = now.traces.filter((t) => state.visible.has(t.id));
+    const moved = seen.find((t) => which.includes(t));
+    if (!moved || seen.some((t) => groupOf(t) === kind)) continue;
+    goTo(i);
+    setGroup(groupOf(moved));
+    chooseScale();
+  }
+  goTo(here);
+}
+
 export function openPanel(i: number): void {
   past.showing(() => {
     now.whole = false;
-    if (i !== now.active) {
-      now.panels[now.active].state = leavePanel();
-      enterPanel(now.panels[i].state!);
-      now.halfGap = ["", ""];
-      [now.active, now.wideNow, now.panels[i].state] = [i, now.panels[i].wide, null];
-    }
+    goTo(i);
     if (!filled() && anything()) setGroup(firstGroup());
     update();
   });

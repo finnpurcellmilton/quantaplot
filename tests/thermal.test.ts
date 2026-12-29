@@ -155,6 +155,51 @@ describe("transitions of a DSC curve", () => {
     expect(crystalsOf(rows[0], false, WHOLE.PET.heat, 0.5)!.share).toBeCloseTo(2 * x.share, 6);
     expect(crystalsOf(rows[1], true, WHOLE.PET.heat, 1)!.formed).toBe(0);
   });
+  describe("a crystallinity", () => {
+    const of = (events: Parameters<typeof dscCurve>[0]["events"], whole: number, more: { to?: number; out?: number[]; from?: number } = {}) => {
+      const { out, ...run } = more;
+      const o = { ...RUN, ...run };
+      const t = asTrace({ ...dscCurve({ ...o, events }), down: o.to < o.from });
+      const rows = heatRows(t, { least: 2, out })!;
+      const x = crystalsOf(rows, o.to < o.from, whole, 1)!;
+      const report = heatReport(t, rows.find((r) => r.peak && !r.out)!, { crystals: { of: x, name: "the polymer" } });
+      return { share: x.share, cautions: report.cautions.join("\n"), steps: report.steps.join("\n") };
+    };
+    const nylon = { at: 220, heat: -60, wide: [6, 2.6] as [number, number] };
+    const water = { at: 105, heat: -45, wide: [17, 14] as [number, number] };
+
+    test("says that the water of a wet sample counts as melting, and what comes out without it", () => {
+      const [dry, wet, told] = [of([nylon], 230), of([water, nylon], 230), of([water, nylon], 230, { out: [105] })];
+      expect(dry.share).toBeCloseTo((100 * 60) / 230, 0);
+      expect(dry.cautions).not.toContain("far apart");
+      expect(wet.share).toBeGreaterThan(44);
+      expect(wet.cautions).toMatch(/^The peaks at 10\d and 220 \u00b0C count as melting here, although they lie far apart\. Water or a solvent that leaves takes up heat too, and so does another polymer\. Without the peak at 10\d \u00b0C, the crystallinity is 2[56]\.\d%\. /);
+      expect(told.share).toBeCloseTo(dry.share, 1);
+      expect(told.cautions).not.toContain("far apart");
+      // one polymer often melts in two peaks
+      expect(of([{ at: 205, heat: -15, wide: [3, 3] }, nylon], 230).cautions).not.toContain("far apart");
+    });
+    test("doesn't take off what gives off heat after the melting", () => {
+      const melts = { at: 250, heat: -45, wide: [6, 2.6] as [number, number] };
+      const burnt = of([melts, { at: 312, heat: 20, wide: [7, 9] }], 140, { to: 350 });
+      expect(burnt.share).toBeCloseTo((100 * 45) / 140, 0);
+      expect(burnt.steps).toMatch(/The exothermic peak at 31\d \u00b0C came after the melting, so it isn\u2019t crystallisation and isn\u2019t taken off\./);
+      // what crystallises between two peaks of melting is taken off, as it melts in the second
+      const twice = of([{ at: 148, heat: -20, wide: [2, 2] }, { at: 158, heat: 8, wide: [2, 2] }, { at: 170, heat: -28, wide: [3, 2] }], 93);
+      expect(Math.abs(twice.share - (100 * 40) / 93)).toBeLessThan(2);
+      expect(twice.steps).not.toContain("came after the melting");
+    });
+    test("from a small difference of two large heats says how little it is worth", () => {
+      const film = (forms: number) => of([{ at: 110, heat: forms, wide: [4, 5] }, { at: 150, heat: -27.6, wide: [5, 3] }], 93, { to: 200 });
+      expect(film(25.4).cautions).toContain("This is a small difference between two large heats. If one of them is wrong by 5%, the crystallinity is wrong by about 1.5 percentage points.");
+      expect(film(28.5).cautions).toContain("small difference");
+      expect(film(12).cautions).not.toContain("small difference");
+    });
+    test("on cooling, counts what is set free, and doubts what is set free far away", () => {
+      const cooled = of([{ at: 180, heat: 50, wide: [4, 3] }, { at: -20, heat: 30, wide: [3, 3] }], 230, { from: 260, to: -60 });
+      expect(cooled.cautions).toMatch(/^The peaks at \u22122\d and 1\d\d \u00b0C count as crystallisation here, although they lie far apart\. Water that freezes gives off heat too/);
+    });
+  });
   test("what was set by hand takes the place of what was found, and keeps its name", () => {
     const t = asTrace(exampleDsc()[0] as Partial<Spectrum>);
     const rows = heatRows(t, { least: 2, hand: [{ kind: "peak", from: 225, to: 262 }], names: [{ at: 251, name: "crystals" }], out: [131] })!;

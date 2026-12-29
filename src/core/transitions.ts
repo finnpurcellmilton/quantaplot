@@ -104,6 +104,7 @@ function tabled(c: Scan, o: HeatOptions): HeatRow[] {
 /** The unit of the heat of a peak. */
 export const heatUnit = (yUnit: string): string => (yUnit === "W/g" ? "J/g" : yUnit === "mW" ? "mJ" : yUnit === "\u03bcV" ? "\u03bcV\u00b7s" : yUnit === "\u03bcV/mg" ? "\u03bcV\u00b7s/mg" : "");
 const degrees = (v: number | undefined, d = 1): string => (v === undefined ? "\u2014" : `${v.toFixed(d).replace("-", "\u2212")} \u00b0C`);
+const peaksAt = (places: number[]): string => `peak${places.length > 1 ? "s" : ""} at ${list(places.map((v) => v.toFixed(0).replace("-", "\u2212")))} \u00b0C`;
 const signed = (v: number, digits = 4): string => figure(v, digits);
 const withUnit = (v: number, unit: string, digits = 4): string => `${signed(v, digits)}${unit && ` ${unit}`}`;
 /** Heats that are repeated on the same sample agree to about 1%, so more digits say nothing. */
@@ -138,15 +139,34 @@ export interface Crystals {
   whole: number;
   /** The share of the polymer in the sample, from 0 to 1. */
   part: number;
+  /** Where heat was set free after the melting. That isn\u2019t crystallisation, so it isn\u2019t taken off. */
+  late?: number[];
+  /** Where peaks that count lie so far apart that not all may be of this polymer: all of them, the lower ones, and the share without those. */
+  apart?: { all: number[]; low: number[]; share: number };
 }
 
-/** How much of a polymer is crystalline, from the peaks that count. */
+/** The peaks of one polymer follow each other within this many \u00b0C. */
+const APART = 30;
+/** The difference of two heats is small where it is less than this share of the melting. */
+const SMALL = 0.2;
+
+/** How much of a polymer is crystalline, from the peaks that count, which are in the order of their temperatures. */
 export function crystalsOf(rows: HeatRow[], down: boolean, whole: number, part: number): Crystals | null {
-  const sum = (exo: boolean) => rows.reduce((s, r) => s + (!r.out && r.peak?.exo === exo ? r.peak.heat : 0), 0);
+  const peaks = (exo: boolean) => rows.filter((r) => !r.out && r.peak?.exo === exo);
+  const sum = (list: HeatRow[]) => list.reduce((s, r) => s + r.peak!.heat, 0);
+  const places = (list: HeatRow[]) => list.map((r) => r.at);
   // what is set free on cooling is the crystallisation itself
-  const [melted, formed] = down ? [sum(true), 0] : [sum(false), sum(true)];
-  if (!(melted > 0) || !(whole > 0) || !(part > 0)) return null;
-  return { share: (100 * (melted - formed)) / (whole * part), melted, formed, whole, part };
+  const main = peaks(down);
+  if (!(sum(main) > 0) || !(whole > 0) || !(part > 0)) return null;
+  const freed = down ? [] : peaks(true);
+  const [formed, late] = [sum(freed.filter((r) => r.at < main.at(-1)!.at)), freed.filter((r) => r.at > main.at(-1)!.at)];
+  const share = (list: HeatRow[]) => (100 * (sum(list) - formed)) / (whole * part);
+  const gap = main.findLastIndex((r, i) => i > 0 && r.at - main[i - 1].at > APART);
+  return {
+    share: share(main), melted: sum(main), formed, whole, part,
+    ...(late.length && { late: places(late) }),
+    ...(gap > 0 && { apart: { all: places(main), low: places(main.slice(0, gap)), share: share(main.slice(gap)) } }),
+  };
 }
 
 /* ---------- the working ---------- */
@@ -171,9 +191,11 @@ export function heatReport(t: Heat, r: HeatRow, more: Extra = {}): Report {
   if (more.crystals && r.peak) {
     const { of: x, name, cite } = more.crystals;
     report.results.push({ name: "Crystallinity", value: `${x.share.toFixed(1)}%`, note: `against ${figure(x.whole)} J/g for ${name}` });
-    steps.push(`Crystallinity: X_{c} = (\u0394H${c.down ? "_{c}" : "_{m} \u2212 \u0394H_{cc}"}) / (w \u00b7 \u0394H\u00b0) = ${c.down ? heatText(x.melted) : `(${heatText(x.melted)} \u2212 ${heatText(x.formed)})`} / (${figure(x.part)} \u00d7 ${figure(x.whole)}) = ${x.share.toFixed(1)}%. ${c.down ? "It adds up the exothermic peaks that count." : "It adds up the endothermic peaks that count, and takes off what crystallised only while the sample was heated."} w is the share of the polymer in the sample, and \u0394H\u00b0 the heat of melting of a crystal without gaps.`);
+    steps.push(`Crystallinity: X_{c} = (\u0394H${c.down ? "_{c}" : "_{m} \u2212 \u0394H_{cc}"}) / (w \u00b7 \u0394H\u00b0) = ${c.down ? heatText(x.melted) : `(${heatText(x.melted)} \u2212 ${heatText(x.formed)})`} / (${figure(x.part)} \u00d7 ${figure(x.whole)}) = ${x.share.toFixed(1)}%. ${c.down ? "It adds up the exothermic peaks that count." : "It adds up the endothermic peaks that count, and takes off what crystallised only while the sample was heated."}${x.late ? ` The exothermic ${peaksAt(x.late)} came after the melting, so ${x.late.length > 1 ? "they aren" : "it isn"}\u2019t crystallisation and ${x.late.length > 1 ? "aren" : "isn"}\u2019t taken off.` : ""} w is the share of the polymer in the sample, and \u0394H\u00b0 the heat of melting of a crystal without gaps.`);
+    if (x.apart) cautions.push(`The ${peaksAt(x.apart.all)} count as ${c.down ? "crystallisation" : "melting"} here, although they lie far apart. ${c.down ? "Water that freezes gives off heat too" : "Water or a solvent that leaves takes up heat too"}, and so does another polymer. Without the ${peaksAt(x.apart.low)}, the crystallinity is ${x.apart.share.toFixed(1)}%. Take away the tick under \u201cCounts\u201d at each peak that isn\u2019t the ${c.down ? "crystallisation" : "melting"} of this polymer.`);
+    if (!c.down && Math.abs(x.melted - x.formed) < SMALL * x.melted) cautions.push(`This is a small difference between two large heats. If one of them is wrong by 5%, the crystallinity is wrong by about ${figure((5 * x.melted) / (x.whole * x.part), 2)} percentage points. To measure the difference from one line, choose \u201cMarks a peak\u201d and drag across both peaks at once.`);
     cautions.push(`The heat of melting of a perfect crystal can\u2019t be measured directly, and the literature has several values${name === WHOLE.PLA.name ? ", for PLA from 93 to 106 J/g" : ""}. Compare crystallinities only where the same value was used.`);
-    if (more.unfinished && !c.down) cautions.push(`The run ended in the middle of ${more.unfinished.exo ? "an exothermic" : "an endothermic"} peak, whose heat isn\u2019t in this. If that is part of the ${more.unfinished.exo ? "crystallisation" : "melting"}, the crystallinity is wrong.`);
+    if (more.unfinished && !c.down && !more.unfinished.exo) cautions.push("The run ended in the middle of an endothermic peak, whose heat isn\u2019t in this. If that is part of the melting, the crystallinity is wrong.");
     if (x.share < 0 || x.share > 100) cautions.push("A crystallinity has to lie between 0 and 100%. Check which peaks count, the mass of the sample and \u0394H\u00b0.");
     report.method.push({ text: `The degree of crystallinity was calculated as X_{c} = ${c.down ? "\u0394H_{c}" : "(\u0394H_{m} \u2212 \u0394H_{cc})"}/(w \u00b7 \u0394H\u00b0), where ${c.down ? "\u0394H_{c} is the enthalpy of crystallisation" : "\u0394H_{m} and \u0394H_{cc} are the enthalpies of melting and of cold crystallisation"}, w is the mass fraction of the polymer (${figure(x.part)}) and \u0394H\u00b0 = ${figure(x.whole)} J g^{\u22121} is the enthalpy of melting of fully crystalline ${name}.`, ...(cite && { cites: [cite] }) });
     report.said.push(`a crystallinity of ${x.share.toFixed(1)}%`);

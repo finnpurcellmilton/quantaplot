@@ -242,6 +242,20 @@ describe("thousands", () => {
     expect(marksIn([["1234", "1,234", "2,345"]], ";").decimal).toEqual([","]);
   });
 
+  test("whole numbers as large as the others lost the zeros at their end", async () => {
+    const many: [string[], number[]][] = [[["6", "5.613", "5.251", "4.912", "4.596"], [6, 5.613, 5.251, 4.912, 4.596]], [["100", "99.123", "98.456", "97", "96.012", "95"], [100, 99.123, 98.456, 97, 96.012, 95]]];
+    for (const [cells, numbers] of many) {
+      const table = (sep: string, mark = ".") => ["Time (h)" + sep + "Mass (%)", ...cells.map((c, i) => 6 * i + sep + c.replace(".", mark))].join("\n");
+      for (const [how, traces] of [["commas", await file(table(","), "a.csv")], ["tabs", await file(table("\t"))], ["semicolons", await file(table(";", ","), "a.csv")], ["copied", all(readPasted(table("\t")))]] as const) {
+        expect([how, ...traces.map((t) => [...t.y])]).toEqual([how, numbers]);
+        // only where commas part the cells there is no doubt
+        expect([how, /Numbers such as/.test(traces[0].warnings.join())]).toEqual([how, how !== "commas"]);
+      }
+    }
+    // counts on both sides of the first thousand
+    expect(marksIn([["230", "870", "1.520", "45.600", "250.120", "912", "88"]], ",")).toEqual({ decimal: [","] });
+  });
+
   test("what is copied from Excel is read as this computer writes it, and that is told", () => {
     const [t] = all(readPasted("Sample\tCounts\r\nBlank\t987\r\nA\t1,234\r\nB\t12,345\r\n"));
     expect(t.cells?.map((c) => c.values[0])).toEqual([987, 1234, 12345]);

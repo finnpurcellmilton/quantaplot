@@ -90,9 +90,14 @@ export interface Marks {
   unsure?: Unsure;
 }
 
-/** A whole number below this has no mark between its thousands. Beside "1,234" it shows that the mark stands there, as a column with three decimals would have "987,000". */
+/** A whole number below this has no mark between its thousands. */
 const THOUSAND = 1000;
-/** So many of them leave no doubt. */
+/**
+ * "987" beside "1,234" shows that the mark stands there, since one would be 800 times the other if it stood before decimals.
+ * "6" beside "5.613" is as large as that: many programs leave out zeros at the end. The line is drawn at the root of 1,000.
+ */
+const LARGER = 32;
+/** So many whole numbers leave no doubt. */
 const WHOLE = 3;
 
 /** The numbers of settings such as "450,0 nm" or "Slit (nm): 5.0". That of a version has no unit. */
@@ -111,7 +116,15 @@ export function markOver(lines: string[], from: number): Mark | undefined {
  */
 export function marksIn(columns: string[][], sep: string, usual?: Mark, over?: () => Mark | undefined): Marks {
   const seen = columns.map((cells) => {
-    const count = { ".": 0, ",": 0, either: 0, whole: 0, long: 0, mark: "." as Mark, example: "" };
+    const count = { ".": 0, ",": 0, either: 0, whole: 0, long: 0, mark: "." as Mark, example: "", larger: 0 };
+    // the last and the largest of the whole numbers, and of those with a mark that can be meant both ways
+    const [last, most] = [{ whole: NaN, marked: NaN }, { whole: 0, marked: 0 }];
+    const compare = (kind: "whole" | "marked", v: number) => {
+      last[kind] = v;
+      most[kind] = Math.max(most[kind], v);
+      if (last.whole / last.marked > count.larger) count.larger = last.whole / last.marked;
+      last[kind === "whole" ? "marked" : "whole"] = NaN;
+    };
     for (const s of cells) {
       if (s === "") continue;
       const said = saidBy(s);
@@ -119,11 +132,15 @@ export function marksIn(columns: string[][], sep: string, usual?: Mark, over?: (
         // a zero looks the same however the others are written
         const v = isNumeral(s) ? Math.abs(Number(numberFrom(s, "."))) : 0;
         if (v !== 0) count[v < THOUSAND ? "whole" : "long"]++;
+        if (v !== 0 && v < THOUSAND) compare("whole", v);
         continue;
       }
       count[said]++;
-      if (said === "either" && !count.example) [count.mark, count.example] = [bare(s).includes(",") ? "," : ".", s.trim()];
+      if (said !== "either") continue;
+      if (!count.example) [count.mark, count.example] = [bare(s).includes(",") ? "," : ".", s.trim()];
+      compare("marked", Math.abs(numberFrom(s, count.mark)));
     }
+    count.larger = Math.max(count.larger, most.whole / most.marked);
     return count;
   });
   const sum = (m: Mark) => seen.reduce((a, c) => a + c[m], 0);
@@ -133,18 +150,20 @@ export function marksIn(columns: string[][], sep: string, usual?: Mark, over?: (
   const open = seen.filter((c) => c.either > 0 && !c["."] && !c[","]);
   const both = new Set(open.map((c) => c.mark)).size > 1;
   const guess = (c: (typeof seen)[number], m: Mark): Mark => {
-    unsure ??= { text: c.example, as: m };
+    // a point before decimals is the rule where commas part the cells
+    if (sep !== "," || m !== "." || c.mark !== ".") unsure ??= { text: c.example, as: m };
     return m;
   };
   const decimal = seen.map((c): Mark => {
     if (c["."] || c[","]) return c[","] > c["."] ? "," : ".";
     if (!c.either) return known ?? ".";
     if (known) return known;
-    if (c.whole >= WHOLE && !c.long) return other(c.mark);
+    const between = c.whole > 0 && !c.long && c.larger > LARGER;
+    if (between && c.whole >= WHOLE) return other(c.mark);
     // the same program wrote the settings, and there the mark stands before decimals
     if (over && (shown ??= over() ?? null) === c.mark) return c.mark;
     // from here on it is a guess, and that is told
-    if (c.whole && !c.long) return guess(c, other(c.mark));
+    if (c.whole && !c.long) return guess(c, between ? other(c.mark) : c.mark);
     if (!c.long && usual) return guess(c, usual);
     // semicolons part the cells where the comma is taken
     if (both) return sep === ";" ? guess(c, ",") : guess(c, ".");

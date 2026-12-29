@@ -422,7 +422,8 @@ export function readTables(text: string, source: string): Spectrum[][] {
   if (/^TITLE\t/.test(lines[0]) && lines.some((l) => l.trim() === "XYDATA")) return [readJascoText(lines, source)];
   if (/^#FORMAT\s*:\s*EMSA/i.test(lines[0])) return [readEmsa(lines, source)];
   const cal = lines.slice(0, 80).map((l) => /time calibration\s*[:=]\s*([\d.,eE+-]+)\s*(ns|sec)\/ch/i.exec(l)).find(Boolean);
-  if (cal) return [readDecay(lines, Number(cal[1].replace(",", ".")) * (cal[2].toLowerCase() === "ns" ? 1 : 1e9), source)];
+  const decay = cal && readDecay(lines, Number(cal[1].replace(",", ".")) * (cal[2].toLowerCase() === "ns" ? 1 : 1e9), source);
+  if (decay) return [decay];
 
   const found = findBlocks(lines);
   if (!found) throw new ReadError("No columns of numbers were found in this file.");
@@ -908,16 +909,18 @@ function readJascoText(lines: string[], source: string): Spectrum[] {
 
 /**
  * A photon-counting decay from HORIBA (IBH) DataStation: a calibration line, then channel and counts.
- * A saved fit has more columns, named in the line above, and a report of the fit before them.
+ * A saved fit has more columns, named in the line above, and a report of the fit before them. Null where the first column
+ * counts no channels, as somebody has worked out the times then, and the file is read as any other.
  */
-function readDecay(lines: string[], nsPerChannel: number, source: string): Spectrum[] {
-  const top = lines.findIndex((l) => /^\s*"?chan\b/i.test(l));
+function readDecay(lines: string[], nsPerChannel: number, source: string): Spectrum[] | null {
+  const top = lines.findIndex((l) => /^\s*"?chan(\b|nels?"?\s*[\t,;])/i.test(l));
   // spaces or tabs stand between the cells, and in a CSV file commas or semicolons
-  const mark = /[\t,;]/.exec(lines[Math.max(top, 1)] ?? "")?.[0];
+  const mark = /[\t,;]/.exec(lines.slice(Math.max(top, 1)).find((l) => l.trim()) ?? "")?.[0];
   const between = mark === "," ? /\s*,\s*/ : mark === ";" ? /\s*;\s*/ : /\s+/;
   const cut = (l: string) => l.replace(/"/g, "").trim().replace(/[,;]+$/, "").split(between);
   const head = top < 0 ? [] : cut(lines[top]).map((h) => h.toLowerCase());
   const rows = lines.slice(top < 0 ? 1 : top + 1).map((l) => cut(l).map((c) => numberFrom(c, c.includes(",") ? "," : "."))).filter((r) => r.length >= 2 && r.every(Number.isFinite));
+  if (top < 0 && !rows.every((r, i) => Number.isInteger(r[1]) && (i === 0 || r[0] === rows[i - 1][0] + 1))) return null;
   if (rows.length < 2 || !(nsPerChannel > 0)) throw new ReadError("This decay file holds no data.");
   const base = baseName(source);
   const make = (c: number, name: string, kind: Kind, hidden: boolean): Spectrum => ({ ...tidy(rows.map((r) => (r[0] - 1) * nsPerChannel), rows.map((r) => r[c] ?? NaN)), name, source, kind, xUnit: "ns", yUnit: "counts", hidden, recorded: { instrument: "HORIBA [model]" }, warnings: [] });

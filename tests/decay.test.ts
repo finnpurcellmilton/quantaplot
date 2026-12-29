@@ -173,4 +173,18 @@ describe("decay files", () => {
     expect(d.x[1]).toBeCloseTo(0.05, 9);
     expect([p.kind, ...p.y]).toEqual(["irf", 2, 4, 6, 8]);
   });
+
+  it("counts channels only where the first column does", async () => {
+    const counts = (c: number) => Math.round(900 * Math.exp(-c / 15));
+    const time = (c: number) => (c * 5e-10).toExponential(4);
+    const file = (head: string, row: (c: number) => string) => read([",,,,,,,,,Time calibration: 0.5 ns/ch", head, ...Array.from({ length: 60 }, (_, i) => row(i + 1))].join("\r\n"), "run 9.csv");
+    // times in seconds, which somebody has worked out in a sheet
+    for (const [t, ...more] of [await file("Time,Prompt,,,,,,,,", (c) => `${time(c)},${counts(c)},,,,,,,,`), await file(",Time,Prompt,,,,,,,", (c) => `${c},${time(c)},${counts(c)},,,,,,,`)]) {
+      expect([t.kind, t.xUnit, t.x.length, t.y[0], more.length]).toEqual(["irf", "ns", 60, counts(1), 0]);
+      expect([t.x[0], t.x[59]].map((v) => Number(v.toFixed(6)))).toEqual([0.5, 30]);
+    }
+    for (const [t] of [await file("Channel,Prompt,Decay,,,,,,,", (c) => `${c},1,${counts(c)},,,,,,,`), await file("", (c) => `${c},${counts(c)},,,,,,,,`)]) {
+      expect([t.kind, t.xUnit, t.x.length, t.y[0], t.x[0], t.x[59]]).toEqual(["decay", "ns", 60, counts(1), 0, 29.5]);
+    }
+  });
 });

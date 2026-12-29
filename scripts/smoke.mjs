@@ -1,11 +1,13 @@
 // Drives the built page in a real browser: node scripts/smoke.mjs [folder of spectra] [folder for pictures]
 // Set LANES to run only some parts, such as LANES=panels,saving. Another PORT lets two runs go side by side.
 // Needs `npm run build` first and an installed Chrome (or set CHROME to a Chromium-based browser).
+// ENGINE=webkit, which Safari is made of, or ENGINE=firefox takes the one that `npx playwright-core install webkit firefox` brings.
+// The lane fingers needs Chrome, and Firefox can't run keys either.
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { availableParallelism, freemem, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { inflateSync } from "node:zlib";
-import { chromium } from "playwright-core";
+import { chromium, firefox, webkit } from "playwright-core";
 import { preview } from "vite";
 import { cdx, noise, opj, xlsx } from "../tests/make.ts";
 import { balls, dm, dmPicture, png, rows, serSpectra, tiff } from "../tests/make-micrographs.ts";
@@ -20,7 +22,9 @@ const [folder, pictures = "samples"] = process.argv.slice(2);
 mkdirSync(pictures, { recursive: true });
 const port = Number(process.env.PORT ?? 4179); // another one lets two parts run side by side
 const server = await preview({ preview: { port, strictPort: true }, logLevel: "error" });
-const browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : { channel: "chrome" });
+const { ENGINE, CHROME } = process.env;
+if (ENGINE && !["webkit", "firefox"].includes(ENGINE)) throw new Error("ENGINE can be webkit or firefox. Without it, Chrome is used.");
+const browser = await (ENGINE ? { webkit, firefox }[ENGINE].launch() : chromium.launch(CHROME ? { executablePath: CHROME } : { channel: "chrome" }));
 let failed = 0;
 const check = (what, ok, detail = "") => {
   if (!ok) failed++;
@@ -41,7 +45,8 @@ async function open(context, newcomer = false) {
   pages.push(page);
   // with many pages at once, one can take a while to simulate its data
   page.setDefaultTimeout(45_000);
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  // WebKit says that of the pictures that are taken here, and of nothing that the page does
+  page.on("console", (m) => m.type() === "error" && !(ENGINE === "webkit" && m.text().startsWith("Refused to apply a stylesheet")) && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
   page.on("request", (r) => /^https?:/.test(r.url()) && !r.url().startsWith(`http://localhost:${port}/`) && outside.push(r.url()));
   // how many traces there are: a line for each of this tab, and one for all of every other tab with their number
@@ -1105,12 +1110,18 @@ async function writing() {
   check("no field is shown that changes nothing", !(await page.locator("#writeup .fields").isVisible()));
   await page.screenshot({ path: join(pictures, "write-up.png"), fullPage: true });
 
-  // what goes on the clipboard, seen from the page
+  // what goes on the clipboard, seen from the page, which has two ways to put it there
   await page.evaluate(() => {
     const set = DataTransfer.prototype.setData;
     DataTransfer.prototype.setData = function (type, value) {
       (window.copied ??= {})[type] = value;
       return set.call(this, type, value);
+    };
+    const write = navigator.clipboard.write;
+    navigator.clipboard.write = async function ([item]) {
+      // Safari can refuse. The WebKit that comes for Windows takes nothing but plain text, whatever a page does
+      if (ClipboardItem.supports("text/html")) await write.call(this, [item]);
+      window.copied = Object.fromEntries(await Promise.all(item.types.map(async (type) => [type, await (await item.getType(type)).text()])));
     };
   });
   await page.click("#copy-word");
@@ -1320,7 +1331,9 @@ async function equations() {
   check("a scheme with drawn structures is balanced", (await on(".verdict").innerText()) === "Balanced" && (await on(".preview-sheet svg path").count()) > 2, await on(".verdict").innerText());
   await page.screenshot({ path: join(pictures, "scheme-page.png"), fullPage: true });
   got = await copy("Copy for Word");
-  check("a scheme is copied as lines and letters", (got["image/svg+xml"] ?? "").includes("quantaplot-") && "image/png" in got, `${Object.keys(got).join()}. ${await said()}`);
+  // WebKit takes no lines and letters, and gets a picture in their place
+  const lines = !ENGINE || (await page.evaluate(() => ClipboardItem.supports?.("image/svg+xml") === true));
+  check("a scheme is copied as lines and letters", lines ? (got["image/svg+xml"] ?? "").includes("quantaplot-") && "image/png" in got : /<img [^>]*src="data:image\/png/.test(got["text/html"]), `${Object.keys(got).join()}. ${await said()}`);
   await on('label:has-text("Number it in Word") input').check();
   got = await copy("Copy for Word");
   check("a numbered scheme has its number beside it", /src="data:image\/png;base64,iVBOR/.test(got["text/html"]) && got["text/html"].includes("SEQ Equation"));

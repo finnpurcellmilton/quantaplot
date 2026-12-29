@@ -41,6 +41,34 @@ jobs:
       - run: npm ci
       - run: npm run validate
 
+  # Part of the browser check in what Safari is made of, and in Firefox. It warns, and never keeps a version from going
+  # online, as `publish` doesn't wait for it
+  others:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit, firefox]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright-core install --with-deps ${{ matrix.engine }}
+      - run: npx vite build
+      - id: lanes
+        continue-on-error: true
+        run: npm run smoke
+        env:
+          ENGINE: ${{ matrix.engine }}
+          LANES: plotting,saving,writing,equations,drafts
+      - if: steps.lanes.outcome == 'failure'
+        run: echo "::warning title=Quantaplot in ${{ matrix.engine }}::Something that works in Chrome fails here. The lines with FAIL in the step before this one say what."
+
   publish:
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     needs: [test, validate]

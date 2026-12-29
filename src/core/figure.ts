@@ -787,7 +787,7 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   // the zero line stops where a label stands on it
   const onZero = zeroAt < 0 || names ? [] : tags.filter((t) => t.y < py(0) && t.y + t.height > py(0));
   if (onZero.length) out[zeroAt] = zeroLine(onZero.reduce<[number, number][]>((left, t) => left.flatMap(([a, b]): [number, number][] => [[a, Math.min(b, t.x - small * 0.2)], [Math.max(a, t.x + t.width + small * 0.2), b]]).filter(([a, b]) => b > a), parts));
-  if (tags.length) out.push(`<g font-size="${r2(small)}" text-anchor="middle">`, ...tags.map(leadOf), ...tags.map((t) => writeTag(t, small, tags.some((u) => u.lead && overlap(t, { x: Math.min(u.lead[0], u.lead[2]), y: Math.min(u.lead[1], u.lead[3]), width: Math.abs(u.lead[0] - u.lead[2]), height: Math.abs(u.lead[1] - u.lead[3]) })))), `</g>`);
+  if (tags.length) out.push(`<g font-size="${r2(small)}" text-anchor="middle">`, ...tags.map(leadOf), ...tags.map((t) => writeTag(t, small, t.crossed || tags.some((u) => u.lead && overlap(t, { x: Math.min(u.lead[0], u.lead[2]), y: Math.min(u.lead[1], u.lead[3]), width: Math.abs(u.lead[0] - u.lead[2]), height: Math.abs(u.lead[1] - u.lead[3]) })))), `</g>`);
 
   for (const [i, d] of (o.drawings ?? []).entries()) {
     const b = drawings[i];
@@ -1115,6 +1115,8 @@ interface Tag extends Box {
   /** A thin line from the band to a label that had to move aside. */
   lead?: [x1: number, y1: number, x2: number, y2: number];
   color?: string;
+  /** It stands on a line, which stops around the letters. */
+  crossed?: boolean;
 }
 
 /** Drawn before any of the letters, so that a line never crosses the label of another band. */
@@ -1388,31 +1390,57 @@ const lineNames = (series: Series[], size: number, left: number, right: number) 
 function namesOn(series: Series[], size: number, a: { left: number; right: number }, px: (v: number) => number, py: (v: number) => number, taken: Box[]): Tag[] {
   const labels = lineNames(series, size, a.left, a.right).rows.flat();
   const step = size / 2;
+  const runs = series.map((s) => runOf(s, a, step, px, py));
   return series.map((s, k) => {
     const [width, height] = [textWidth(labels[k]) * size, size * 1.1];
-    /** How high the line is in each piece of the axis. */
-    const high = new Float64Array(Math.ceil((a.right - a.left) / step) + 1).fill(Infinity);
-    for (let i = 0; i < s.x.length; i++) {
-      const at = Math.floor((px(s.x[i]) - a.left) / step);
-      if (at >= 0 && at < high.length && Number.isFinite(s.y[i])) high[at] = Math.min(high[at], py(s.y[i]));
-    }
+    const { high } = runs[k];
     const line = py(s.shift ?? 0);
     const above = Math.max(-Infinity, ...series.map((o) => py(o.shift ?? 0)).filter((v) => v < line - 1));
-    const place = (x: number): Box & { cost: number } => {
+    const place = (x: number): Box & { cost: number; hits: number } => {
       const from = Math.floor((x - a.left) / step);
-      const top = Math.min(line, ...high.subarray(Math.max(0, from), from + Math.ceil(width / step) + 1));
+      const to = from + Math.ceil(width / step) + 1;
+      const top = Math.min(line, ...high.subarray(Math.max(0, from), to));
       let y = top - size * 0.35 - height;
       const hit = () => taken.find((t) => t.x < x + width + size * 0.3 && t.x + t.width > x - size * 0.3 && t.y < y + height + size * 0.2 && t.y + t.height > y - size * 0.2);
       for (let t = hit(); t; t = hit()) y = t.y - size * 0.25 - height;
+      // the bands of the traces beside it can reach down or up to where the name would be
+      const hits = runs.reduce((n, r, i) => n + (i === k ? 0 : r.high.subarray(Math.max(0, from), to).filter((h, j) => h < y + height && r.low[Math.max(0, from) + j] > y).length), 0);
       // over the labels of its own peaks is better than in the trace above
-      return { x, y, width, height, cost: (line - y - height) / size + (y < above ? 8 : 0) };
+      return { x, y, width, height, hits, cost: (line - y - height) / size + (y < above ? 8 : 0) + (hits ? 10 + hits : 0) };
     };
     // on the left if there is room, or else on the right, or else wherever the line is lowest
     const [first, last] = [a.left + size * 0.3, a.right - width - size * 0.3];
     const all = [first, last, ...Array.from({ length: Math.max(0, Math.floor((last - first) / size)) }, (_, i) => first + (i + 1) * size)].map((x, i) => ({ ...place(x), i }));
     const best = all.reduce((p, q) => (q.cost < p.cost - 0.3 ? q : p));
-    return { text: labels[k], x: best.x, y: best.y, width, height, color: legible(s.color) };
+    return { text: labels[k], x: best.x, y: best.y, width, height, color: legible(s.color), crossed: best.hits > 0 };
   });
+}
+
+/** How high and how low a line runs in each piece of the axis, also where its readings lie far apart. */
+function runOf(s: Series, a: { left: number; right: number }, step: number, px: (v: number) => number, py: (v: number) => number): { high: Float64Array; low: Float64Array } {
+  const n = Math.ceil((a.right - a.left) / step) + 1;
+  const [high, low] = [new Float64Array(n).fill(Infinity), new Float64Array(n).fill(-Infinity)];
+  const mark = (x: number, y: number) => {
+    const j = Math.floor((x - a.left) / step);
+    if (j >= 0 && j < n) [high[j], low[j]] = [Math.min(high[j], y), Math.max(low[j], y)];
+  };
+  let last: [number, number] | null = null;
+  for (let i = 0; i < s.x.length; i++) {
+    const p: [number, number] = [px(s.x[i]), py(s.y[i])];
+    if (!Number.isFinite(p[1])) {
+      last = null;
+      continue;
+    }
+    const parts = last ? Math.min(n, Math.ceil(Math.abs(p[0] - last[0]) / step)) : 1;
+    for (let j = 1; j <= parts; j++) {
+      const [x, y] = last ? [last[0] + ((p[0] - last[0]) * j) / parts, last[1] + ((p[1] - last[1]) * j) / parts] : p;
+      mark(x, y);
+    }
+    // a steep line passes all heights between two readings
+    if (last) mark(p[0], last[1]);
+    last = p;
+  }
+  return { high, low };
 }
 
 /** What notes take up. An arrow is as good as a row of small boxes. */

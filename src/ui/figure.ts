@@ -1,7 +1,7 @@
 /** Draws the panel at hand. */
 
 import { autoY, renderFigure, wrap, type FigureOptions, type FrameStyle, type LegendPlace, type Series } from "../core/figure";
-import { plain } from "../core/ink";
+import { asOffset, plain } from "../core/ink";
 import { againstPotential, headedLabel, mixed, ramanLabel, saysWhat, scaledTitle, unitsApart, yLabel } from "../core/labels";
 import { dashFor, DISTINCT, GREY, isGrey, LINES, ordered, placesFor, rampOf, slot, tidyKey, type RampName } from "../core/palette";
 import { figureHeight, hostsOf, insetSize, letterOn, panelSize, placeOf } from "../core/panels";
@@ -342,22 +342,22 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
   if (!own && !(apart && !two && (legend === "along" || (legend === "auto" && shifts)))) tidyKey(series, byName());
   const yData = left(within).reduce<[number, number]>(([a, b], [lo, hi]) => [Math.min(a, lo), Math.max(b, hi)], [Infinity, -Infinity]);
   /** The title of a vertical axis that these traces share. */
-  const titleOf = (mine: Trace[]) => {
-    if (now.group === VOLTS && mine.length) return `${currentTitle(mine)}${apart ? " (offset)" : ""}`;
+  const wordsOf = (mine: Trace[]) => {
+    if (now.group === VOLTS && mine.length) return currentTitle(mine);
     const said = thermal() && thermalTitle(mine);
-    if (said) return `${said}${apart ? " (offset)" : ""}`;
+    if (said) return said;
     const kinds = mine.map((t) => t.kind);
     const to100 = mine.some((t) => (t.kind === "transmittance" || t.kind === "reflectance") && isPercent(t));
-    if (now.normalise === "none" && mine.some(scaledTitle)) return `${shared(mine.map(scaledTitle)) || "Signal (mixed units)"}${apart ? " (offset)" : ""}`;
+    if (now.normalise === "none" && mine.some(scaledTitle)) return shared(mine.map(scaledTitle)) || "Signal (mixed units)";
     const unknown = kinds.length > 0 && kinds.every((k) => k === "other");
-    if (now.group === "raman" && !mixed(kinds) && kinds.every((k) => k === "emission" || k === "other")) return `${ramanLabel(now.normalise)}${apart ? " (offset)" : ""}`;
+    if (now.group === "raman" && !mixed(kinds) && kinds.every((k) => k === "emission" || k === "other")) return ramanLabel(now.normalise);
     const headed = unknown && headedLabel(headsOf(mine), now.normalise);
     if (headed) return headed;
     if (unknown && now.normalise === "none" && !apart && mine.every((t) => againstPotential(t.xTitle))) return "Current";
     // a table can hold anything, and what is measured against a wavelength is an intensity
-    const usual = unknown && now.unit === "other" ? headedLabel(["Value"], now.normalise) : yLabel(kinds, now.normalise, to100 && !apart, mine.map((t) => t.yUnit));
-    return `${usual}${apart ? " (offset)" : ""}`;
+    return (unknown && now.unit === "other" && headedLabel(["Value"], now.normalise)) || yLabel(kinds, now.normalise, to100 && !apart, mine.map((t) => t.yUnit));
   };
+  const titleOf = (mine: Trace[]) => (apart ? asOffset(wordsOf(mine)) : wordsOf(mine));
   const light = left(kinds).length > 0 && left(kinds).every((k) => k === "transmittance" || k === "reflectance");
   const references = own ? own.references : isAngle(now.unit) ? measure.references(now.unit, wave) : undefined;
   const l = layout();

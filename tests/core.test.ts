@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderFigure, type FigureOptions, type Series } from "../src/core/figure";
-import { markup, textWidth } from "../src/core/ink";
+import { asOffset, markup, textWidth } from "../src/core/ink";
 import { headedLabel, saysWhat, unitsApart } from "../src/core/labels";
 import { fitNames } from "../src/core/names";
 import { setDpi } from "../src/core/png";
@@ -239,6 +239,11 @@ describe("the figure", () => {
     const own = ["0", "0.5\u00d710^5", "1.0\u00d710^5", "1.5\u00d710^5", "2.0\u00d710^5"];
     expect(axis([0, 210000], "Intensity (counts)", { typed: { x: false, y: true, right: false } })).toEqual({ title: "Intensity (counts)", numbers: own });
     for (const title of ["Value (mixed units)", "Yield (10^{3} s)"]) expect(axis([0, 210000], title)).toEqual({ title: read(title.replace(/\^\{3\}/, "^3")), numbers: own });
+    // the title of traces that are moved apart has one pair of brackets, with or without a power
+    expect(asOffset("Absorbance")).toBe("Absorbance (offset)");
+    expect(axis([0, 80000], asOffset("Intensity (a.u.)")).title).toBe("Intensity (a.u., offset)");
+    expect(axis([0, 210000], asOffset("Intensity (a.u.)")).title).toBe("Intensity (10^5 a.u., offset)");
+    expect(axis([0, 210000], asOffset("Value (mixed units)"))).toEqual({ title: "Value (mixed units, offset)", numbers: own });
     // ordinary numbers stay as they were
     expect(axis([0, 80000], "Counts")).toEqual({ title: "Counts", numbers: ["0", "20000", "40000", "60000", "80000"] });
     expect(axis([0, 0.0008], "Absorbance").numbers.at(-1)).toBe("0.0008");

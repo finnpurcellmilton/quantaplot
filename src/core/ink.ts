@@ -70,8 +70,11 @@ function withPower(title: string, power: number): string | null {
   do open += { ")": 1, "(": -1 }[title[--at]] ?? 0;
   while (open && at);
   const unit = title.slice(at + 1, -1);
-  return title[at - 1] === " " && !/^\d|\u00d7|^(mixed units|offset)$/.test(unit) ? `${title.slice(0, at)}(10^{${power}} ${unit})` : null;
+  return title[at - 1] === " " && !/^\d|\u00d7|^(mixed units|offset)(,|$)/.test(unit) ? `${title.slice(0, at)}(10^{${power}} ${unit})` : null;
 }
+
+/** The title of an axis whose traces are moved apart. A unit and that share their brackets. */
+export const asOffset = (title: string): string => (title.endsWith(")") ? `${title.slice(0, -1)}, offset)` : `${title} (offset)`);
 
 /**
  * The numbers of an axis, and its title. A power of ten that long or tiny ones need is the same for all of them. It stands in

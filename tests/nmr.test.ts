@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderFigure, type FigureOptions, type Series } from "../src/core/figure";
+import { textWidth } from "../src/core/ink";
 import { asNmr, baseline, clear, develop, findPhase, frequencyOf, startWith, steady, transformed, type Nmr } from "../src/core/nmr";
 import { impurities, integral, misplaced, perProton } from "../src/core/nmrpeaks";
 import { amountReport, assigned, linesOf, offsetOf, paperText, referenced, rowsOf, signalReport, suggested, windowOf, without, withPart, type NmrTrace } from "../src/core/nmrsignals";
@@ -287,6 +288,23 @@ describe("on the figure", () => {
     expect(Math.min(...ys)).toBeCloseTo(f.geometry.py(0.5 * high), 1);
     // lines on top of each other have a key instead
     expect(renderFigure([series(t), series(t, { label: "Other" })], options({ legend: "along" })).svg).toContain("Other");
+  });
+
+  it("puts a name where no band of another trace runs through it", () => {
+    // two infrared spectra moved apart: a deep band of the upper one reaches down to where the lower one has space for its name
+    const x = Float64Array.from({ length: 901 }, (_, i) => 4000 - 4 * i);
+    const dip = (at: number, deep: number, wide = 25) => (v: number) => deep * Math.exp(-(((v - at) / wide) ** 2));
+    const trace = (label: string, shift: number, dips: ((v: number) => number)[]): Series => ({ label, color: "#257de0", dash: "", x, shift, y: x.map((v) => shift + 95 - dips.reduce((n, d) => n + d(v), 0)) });
+    const drawn = (deep: number[]) => {
+      const { svg, geometry: g } = renderFigure([trace("Free ligand", 60, deep.map((at) => dip(at, 85))), trace("On the dots", 0, [dip(3400, 12, 200)])], options({ legend: "along", xLabel: "Wavenumber (cm^{-1})", xUnit: "cm-1", xReverse: true, yFit: true }));
+      const [halo, at] = [svg.includes('stroke="#ffffff" stroke-width="2.58"'), Number(/<text x="([\d.]+)" y="[\d.]+" fill="[^"]*">On the dots</.exec(svg)![1])];
+      const half = (textWidth("On the dots") * 7.36) / 2;
+      return { halo, crossed: deep.some((d) => Math.abs(g.px(d) - at) < half) };
+    };
+    expect(drawn([3400])).toEqual({ halo: false, crossed: false });
+    expect(drawn([3400, 900])).toEqual({ halo: false, crossed: false });
+    // with bands everywhere it stands on one, and the line stops around the letters
+    expect(drawn([500, 900, 1300, 1700, 2100, 2500, 2900, 3300, 3700])).toEqual({ halo: true, crossed: true });
   });
 });
 

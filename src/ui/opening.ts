@@ -24,6 +24,7 @@ import { setGroup } from "./figure";
 import { asKind, kindsFor, update } from "./list";
 import { $, IMAGE, inGroup, input, now, several, shown } from "./now";
 import { messages, offer, pageNow, problem, turn } from "./pages";
+import { roomFor } from "./panels";
 import { files, leavesFrom, PASTED, type Source, sourceOf, unread } from "./reread";
 import { restoreWork, snapshot } from "./restoring";
 import { anything, chooseScale, toSides } from "./scale";
@@ -48,10 +49,13 @@ const DRAWN = /\.(mol|sdf|mdl|smi|cdx|cdxml)$/i;
 /** Structures go on the figure, if there is one, and otherwise on the page of equations and structures. */
 const toChemistry = () => pageNow() === "chemistry" || !now.traces.length;
 export function add(found: Spectrum[]): void {
-  now.whole = false;
-  const first = !inGroup().length;
   // two curves of one name in what was opened are still two
   const spectra = found.flatMap((s, i) => sweepsApart(s).map((q) => (q.loop === undefined ? q : { ...q, loop: `${q.loop} ${now.nextId + (s.sweeps ? i : 0)}` })));
+  // what a file only holds besides, such as the open circuit before a run, isn't what it was opened for
+  const drawn = spectra.some((s) => !s.hidden) ? spectra.filter((s) => !s.hidden) : spectra;
+  if (now.whole || apart) roomFor(groupOf(drawn[0]));
+  now.whole = false;
+  const first = !inGroup().length;
   const names = new Map([...new Set(spectra.flatMap((s) => s.scan ?? []))].map((n) => [n, freeName(n)]));
   const from = now.traces.length;
   /** Kinds that have the axis on the right to themselves. What is opened now joins them. */
@@ -69,8 +73,6 @@ export function add(found: Spectrum[]): void {
   for (const s of spectra) now.traces.push({ ...s, ...(s.scan !== undefined && { scan: names.get(s.scan) }), id: now.nextId++, visible: !s.hidden && !now.following });
   // what goes into a table leaves the figure as it is
   if (now.following) return;
-  // what a file only holds besides, such as the open circuit before a run, isn't what it was opened for
-  const drawn = spectra.some((s) => !s.hidden) ? spectra.filter((s) => !s.hidden) : spectra;
   if (first || drawn.every((s) => groupOf(s) !== now.group)) setGroup(groupOf(drawn[0]));
   toSides(now.traces.slice(from));
   chooseScale();
@@ -99,6 +101,8 @@ const bareName = (file: string) => file.replace(/\.[^.]+$/, "");
 let asides: { file: string; about: About }[] = [];
 /** The first picture that came from the files being opened. Saved work says itself which ones it shows. */
 let newest: number | undefined;
+/** Were they opened from the whole figure? */
+let apart = false;
 
 /** `taken` hears of the traces of each file, before they are drawn. */
 export async function open(given: Iterable<File>, taken?: (fresh: Trace[], name: string) => void): Promise<void> {
@@ -114,9 +118,10 @@ export async function open(given: Iterable<File>, taken?: (fresh: Trace[], name:
   /** Where each chromatogram came from. */
   const runs = new Map<Trace, string | undefined>();
   const had = micrographs.count();
-  const busyPanel = several() && now.group === IMAGE && had > 0 ? micrographs.current() : undefined;
+  const busyPanel = several() && !now.whole && now.group === IMAGE && had > 0 ? micrographs.current() : undefined;
   asides = [];
   newest = undefined;
+  apart = now.whole;
   now.mapped = new Set();
   $("problems").replaceChildren();
   chemistry.problems.replaceChildren();
@@ -166,6 +171,7 @@ export async function open(given: Iterable<File>, taken?: (fresh: Trace[], name:
     drawn = performance.now();
   }
   busy.remove();
+  apart = false;
   // the first of several, unless this panel of the figure has its picture already
   if (newest !== undefined) micrographs.showing(busyPanel && micrographs.all().includes(busyPanel) ? busyPanel.id : newest);
   for (const { file, about } of asides) {
@@ -241,6 +247,8 @@ export async function take(o: Opened, from: string): Promise<void> {
     }
     if (some.length) add(withScans(some));
   } else if ("pictures" in o) {
+    // a panel shows one picture
+    if (now.whole || apart) roomFor(IMAGE, newest !== undefined);
     now.whole = false;
     const had = micrographs.count();
     micrographs.add(o.pictures);
@@ -254,7 +262,8 @@ export async function take(o: Opened, from: string): Promise<void> {
 function opened(list: Crystal[]): void {
   const names = list.map((c) => c.name.replace(/[_^]\{([^{}]*)\}/g, "$1")).join(", ");
   if (now.traces.some((t) => groupOf(t) === "xrd")) {
-    if (now.group !== "xrd") setGroup("xrd");
+    if (now.whole || apart) roomFor("xrd");
+    else if (now.group !== "xrd") setGroup("xrd");
     now.whole = false;
     measure.chooseCrystals(list.map((c) => c.name));
     now.unsaved = true;

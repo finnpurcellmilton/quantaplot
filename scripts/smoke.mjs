@@ -1322,6 +1322,24 @@ async function panels() {
   await page.locator("#panel-list input[type=checkbox]").first().uncheck();
   check("and moved back, all is as it was", (await picture()) === whole);
 
+  // files that are opened now belong to no panel in particular, so none that is finished may give way to them
+  const decay = { name: "one more.csv", mimeType: "", buffer: Buffer.from(["Time (ns),Counts", ...Array.from({ length: 40 }, (_, i) => `${i},${Math.round(5000 * Math.exp(-i / 9))}`)].join("\n")) };
+  const bars = { name: "yields.csv", mimeType: "", buffer: Buffer.from("Sample,Quantum yield (%),SD (%)\nA,40,2\nB,55,3\nC,61,2\n") };
+  const had = await page.evaluate(() => held());
+  await page.setInputFiles("#file", [decay, bars]);
+  await page.waitForFunction((n) => held() === n + 2, had);
+  await settled();
+  const opened = async () => `${await page.locator("#panels .segments button[aria-pressed=true]").innerText()}: ${await page.locator("#tabs button[aria-pressed=true]").innerText()}, ${await page.locator("#list input[type=checkbox]:checked").count()} ticked`;
+  check("from the whole figure, a file of another kind gets a panel of its own", (await opened()) === "e: Bar charts, 1 ticked", await opened());
+  await page.locator("#list .remove").first().click();
+  await bar(2);
+  check("and one of a kind that is there joins its panel", (await opened()) === "b: Decays, 2 ticked", await opened());
+  await page.locator("#list .remove").last().click();
+  await bar(0);
+  await page.locator('[aria-label="Remove panel e"]').click();
+  await settled();
+  check("the other panels stay as they were", (await picture()) === whole);
+
   await page.click("#to-word");
   await page.waitForSelector("#writeup .text p");
   const text = () => page.locator("#writeup .text").allInnerTexts();
@@ -1521,6 +1539,14 @@ async function microscopy() {
   await page.waitForSelector("#panel-list li");
   await settled();
   check("and brought back", (await figure()) === whole);
+  // a panel shows one picture, and nobody chose one of these two for the next
+  await give(["another.png", png(480, 480, [...m.data].map((v) => Math.min(255, v / 10)))]);
+  await page.waitForFunction(() => document.querySelectorAll("#pictures li").length === 3);
+  await settled();
+  const third = await page.locator("#panels .segments button[aria-pressed=true]").innerText();
+  await page.click('#panels button:text-is("Whole figure")');
+  await page.waitForFunction(() => document.querySelectorAll("#figure image").length === 2);
+  check("a picture opened from the whole figure gets a panel of its own", third === "c" && (await page.locator("#panel-list li").count()) === 3 && /n = 64/.test(await figure()), third);
   await page.close();
 
   // a picture without a scale, from a slide or a paper

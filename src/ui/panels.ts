@@ -202,16 +202,16 @@ const FRESH = () => {
 
 /**
  * A new panel starts with a kind of traces that no other panel shows, with the next micrograph, or with nothing ticked.
- * `fill` puts something about a micrograph into it instead.
+ * `fill` puts something of one kind into it instead, such as a plot about a micrograph.
  */
-export function addPanel(fill?: () => void): void {
+export function addPanel(fill?: () => void, kind = IMAGE): void {
   const ticked = new Set(each(() => now.traces.filter((t) => t.visible).map((t) => t.id)).flat());
   const used = new Set(each(() => now.group));
   const unseen = fill ? undefined : micrographs.next(new Set(each(() => (now.group === IMAGE ? micrographs.current()?.id : undefined))));
   const other = fill ? undefined : now.traces.find((t) => ticked.has(t.id) && !used.has(groupOf(t)));
   const picture = unseen && (now.group === IMAGE || !other) ? unseen : undefined;
   const fresh = picture ? undefined : other;
-  const next = fill || picture ? IMAGE : fresh ? groupOf(fresh) : now.group;
+  const next = fill ? kind : picture ? IMAGE : fresh ? groupOf(fresh) : now.group;
   if (!several()) {
     now.panels = [{ wide: false, state: null }];
     now.active = 0;
@@ -232,6 +232,17 @@ export function addPanel(fill?: () => void): void {
   fill?.();
   now.unsaved = true;
   update();
+}
+
+/**
+ * What is opened while the whole figure is on screen joins the last panel that shows its kind, or gets one of its own.
+ * Nobody chose a panel for it, so none of the finished ones gives way.
+ */
+export function roomFor(kind: string, join = true): void {
+  if (join && now.group === kind) return;
+  const at = join ? each(() => now.group).lastIndexOf(kind) : -1;
+  if (at >= 0) openPanel(at);
+  else addPanel(() => {}, kind);
 }
 
 /** Put a small copy of the plot into it, to zoom in on a part. */

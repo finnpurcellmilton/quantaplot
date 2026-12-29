@@ -194,6 +194,26 @@ describe("the figure", () => {
     expect(geometry.names).toMatchObject([{ shared: "2024-05-12_a-sample-from-the-second-batch-that-was-annealed-for-an-", cut: [] }]);
   });
 
+  it("has enough numbers on a logarithmic axis, all written in the same way", () => {
+    const axis = (y: number[], more: Partial<FigureOptions> = {}) => {
+      const { svg, geometry: g } = renderFigure([series("a", y)], { ...options, yLog: true, ...more });
+      const written = [...svg.matchAll(/text-anchor="end">(.*?)<\/text>/g)].map((m) => m[1].replace(/<tspan dy="-[^>]*>([^<]*)<\/tspan>/g, "^$1").replace(/<[^>]*>|\u200b/g, ""));
+      return { written, range: g.yRange };
+    };
+    // a dye that bleaches from 1 to 0.3: one number doesn't say what the scale is
+    const bleached = axis([1, 0.81, 0.62, 0.45, 0.3]);
+    expect(bleached.written).toEqual(["0.5", "1"]);
+    expect(bleached.range).toEqual([expect.closeTo(0.24, 9), expect.closeTo(1.2, 9)]);
+    expect(axis([2.2, 3.1, 4.4]).written).toEqual(["2", "5"]);
+    expect(axis([2.7, 3.1, 4.4]).written).toEqual(["3", "4", "5"]);
+    expect(axis([11000, 30000, 72000]).written).toEqual(["10^4", "2\u00d710^4", "5\u00d710^4"]);
+    // several powers of ten: as before, but as soon as one is written as a power all are
+    expect(axis([1, 12, 150, 1800])).toEqual({ written: ["1", "10", "100", "1000"], range: [0.8, 2700] });
+    expect(axis([1, 12, 150, 9800]).written).toEqual(["10^0", "10^1", "10^2", "10^3", "10^4"]);
+    expect(axis([0.0005, 0.03, 0.4, 0.9]).written).toEqual(["10^\u22123", "10^\u22122", "10^\u22121", "10^0"]);
+    expect(axis([0.02, 0.03, 0.4, 0.9]).written).toEqual(["0.1", "1"]);
+  });
+
   it("puts many names into columns, and counts those without a place", () => {
     const peaks = (n: number, more: Partial<FigureOptions> = {}, step = 60 / n) => {
       const { svg, geometry: g } = renderFigure(Array.from({ length: n }, (_, k) => series(`${k} min`, Array.from({ length: 200 }, (_, i) => Math.exp(-(((i - 20 - step * k) / 8) ** 2))))), { ...options, ...more });
@@ -261,7 +281,7 @@ describe("the figure", () => {
     const top = (list: Series[], more: Partial<FigureOptions> = {}) => renderFigure(list, { ...options, ...more }).geometry;
     expect(top([wall("a")]).yRange).toEqual([0, expect.closeTo(0.636, 9)]);
     expect(top([{ ...wall("a"), counts: undefined }]).yRange[1]).toBeCloseTo(10.6, 9);
-    expect(top([wall("a")], { yLog: true }).yRange).toEqual([expect.closeTo(0.08, 9), expect.closeTo(1, 9)]);
+    expect(top([wall("a")], { yLog: true }).yRange).toEqual([expect.closeTo(0.08, 9), expect.closeTo(0.72, 9)]);
     expect(top([series("b", [1, 2, 3, 2, 1]), wall("a", true)], { right: { label: "Absorbance" } }).yRight![1]).toBeLessThan(1);
     // they are drawn all the same, over the frame
     const { svg, geometry: g } = renderFigure([wall("a")], options);

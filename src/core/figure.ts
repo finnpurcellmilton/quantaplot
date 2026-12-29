@@ -273,7 +273,8 @@ function extent(series: Series[], pick: "x" | "y", within?: [number, number], po
 export function autoY(series: Series[], xRange: [number, number], log: boolean, fit = false, data?: [number, number], zero = false): [number, number] {
   const e = data && !log ? data : extent(series, "y", xRange, log);
   if (!e) return log ? [1, 10] : [0, 1];
-  if (log) return [e[0] * 0.8, Math.max(e[1] * 1.5, e[0] * 10)];
+  // less than a power of ten fills the plot as well
+  if (log) return [e[0] * 0.8, Math.max(e[1] * (e[1] < e[0] * 10 ? 1.2 : 1.5), e[0] * 2)];
   const [lo, hi] = e;
   if (lo === hi) return lo === 0 ? [0, 1] : [Math.min(0, lo * 1.1), Math.max(0, hi * 1.1)];
   if (fit) return [lo - (hi - lo) * 0.06, hi + (hi - lo) * 0.06];
@@ -346,11 +347,17 @@ export function wrap(body: string, o: Pick<FigureOptions, "widthCm" | "heightCm"
   ].join("");
 }
 
-/** The numbers of a logarithmic axis: as they are, or all as powers of ten where some of them would be long. */
-function logTexts(list: number[], [lo, hi]: [number, number], most = 2e5): string[] {
-  const long = hi >= most || lo < 5e-4 || (hi >= 1e5 && hi / lo > 1e5);
-  const power = (v: number) => Math.abs(Math.log10(v) - Math.round(Math.log10(v))) < 1e-9;
-  return list.map((v) => (long && power(v) ? `10^{${minus(Math.round(Math.log10(v)))}}` : String(Number(v.toPrecision(3)))));
+/** Whether a logarithmic axis has numbers that would be long. */
+const isLong = ([lo, hi]: [number, number], most = 2e5): boolean => hi >= most || lo < 5e-4 || (hi >= 1e5 && hi / lo > 1e5);
+
+/** The numbers of a logarithmic axis, all written in the same way: as powers of ten if they are `long`. */
+function logTexts(list: number[], long: boolean): string[] {
+  return list.map((v) => {
+    if (!long) return String(Number(v.toPrecision(3)));
+    const power = Math.floor(Math.log10(v) + 1e-9);
+    const by = Number((v / 10 ** power).toPrecision(3));
+    return `${by === 1 ? "" : `${by}\u00d7`}10^{${minus(power)}}`;
+  });
 }
 const minus = (v: number): string => String(v).replace("-", "\u2212");
 
@@ -447,14 +454,13 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
     const t = make(1 / by);
     return by === 1 ? t : { ...t, major: t.major.map((v) => v * by), minor: t.minor.map((v) => v * by) };
   };
-  const upTo = (r: [number, number], log: boolean, step?: number, by = 1) => (log ? { ...logTicks(r[0], r[1], xLog), decimals: 0, step: 1 } : divided(by, (k) => (step !== undefined && stepped(k * r[0], k * r[1], k * step)) || atLeastTwo(k * r[0], k * r[1], Math.max(2, (bottom - top) / (f * 3.2)), (t) => ((bottom - top) * t.step) / (k * (r[1] - r[0])) > small * 1.2, series.some((s) => s.columns))));
+  const upTo = (r: [number, number], log: boolean, step?: number, by = 1) => (log ? { ...logTicks(r[0], r[1], true), decimals: 0, step: 1 } : divided(by, (k) => (step !== undefined && stepped(k * r[0], k * r[1], k * step)) || atLeastTwo(k * r[0], k * r[1], Math.max(2, (bottom - top) / (f * 3.2)), (t) => ((bottom - top) * t.step) / (k * (r[1] - r[0])) > small * 1.2, series.some((s) => s.columns))));
   const yt = upTo(yRange, o.yLog, o.yStep, per);
   if (o.yStep !== undefined && ((bottom - top) * (yt.minor[1] - yt.minor[0])) / (yRange[1] - yRange[0]) < CLOSE) yt.minor = [];
-  const logText = (v: number) => (v >= 0.01 && v < 1e4 ? String(Number(v.toPrecision(3))) : `10^{${Math.round(Math.log10(v))}}`);
   if (o.yLimits) for (const k of ["major", "minor"] as const) yt[k] = yt[k].filter((v) => v >= o.yLimits![0] && v <= o.yLimits![1]);
   if (o.yBare || style === "line") yt.major = yt.minor = [];
   // where both axes are logarithmic, their numbers are written in the same way
-  const upText = (list: number[], r: [number, number]) => (xLog ? logTexts(list, r, 1.01e4) : list.map(logText));
+  const upText = (list: number[], r: [number, number]) => logTexts(list, xLog ? isLong(r, 1.01e4) : list.some((v) => v < 0.01 || v >= 1e4));
   const yText = o.yLog ? upText(yt.major, yRange) : yt.major.map((v) => tickText(v / per, yt.decimals, yt.step));
   const yWidth = Math.max(0, ...yText.map(textWidth)) * small;
   const left = Math.max(f * 0.4 + (o.yLabel ? f * 1.5 : 0) + yWidth + gap + reach, o.insetLeft ?? 0);
@@ -471,7 +477,7 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   const spans = x1 - x0 - (c1 - c0);
   const xt = names ? { major: o.names!.map((_, i) => i + 1), minor: [] as number[], decimals: 0, step: 1 } : xLog ? { ...logTicks(xRange[0], xRange[1], true), decimals: 0, step: 1 } : divided(per, (k) => (o.xStep !== undefined && stepped(k * xRange[0], k * xRange[1], k * o.xStep)) || atLeastTwo(k * xRange[0], k * xRange[1], (Math.max(2, (right - left) / (f * 4)) * (xRange[1] - xRange[0])) / spans, (t) => ((right - left) * t.step) / (k * spans) > small * (0.5 + Math.max(...t.major.map((v) => textWidth(tickText(v, t.decimals, t.step)))))));
   /** The numbers under the axis. */
-  const xNumbers = (list: number[]) => (xLog ? logTexts(list, xRange) : list.map((v) => tickText(v / per, xt.decimals, xt.step)));
+  const xNumbers = (list: number[]) => (xLog ? logTexts(list, isLong(xRange)) : list.map((v) => tickText(v / per, xt.decimals, xt.step)));
   if (!names && !xLog && o.xStep !== undefined && ((right - left) * (xt.minor[1] - xt.minor[0])) / spans < CLOSE) xt.minor = [];
   if (cut) for (const k of ["major", "minor"] as const) xt[k] = xt[k].filter((v) => !(v >= cut[0] && v <= cut[1]));
   // a long number at the end of the axis needs more room than the usual margin

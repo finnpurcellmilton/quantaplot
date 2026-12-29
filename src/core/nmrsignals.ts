@@ -1,6 +1,6 @@
 import { list } from "./labels";
 import { nucleusText, type Nmr } from "./nmr";
-import { expected, findPeaks, fits, integral, knownOf, misplaced, nameSignal, narrowest, perProton, signalsOf, solventLines, upright, type Found, type Known, type NmrPeak, type Signal } from "./nmrpeaks";
+import { DRY, expected, findPeaks, fits, integral, knownOf, misplaced, nameSignal, narrowest, paired, perProton, signalsOf, solventLines, upright, type Found, type Known, type NmrPeak, type Signal } from "./nmrpeaks";
 import type { Points } from "./process";
 import type { Multiplet } from "./multiplet";
 import { SOLVENT } from "./shifts";
@@ -65,9 +65,40 @@ export function offsetOf(t: NmrTrace): number {
   return by;
 }
 
+/** Solvents in which water moves: those that draw it, but not water itself. */
+const draws = (nucleus: string, solvent: string | undefined) => {
+  const s = solvent && !DRY.includes(solvent) ? SOLVENT[solvent] : undefined;
+  return nucleus === "1H" && s && s.water !== s.H[0].at ? s : undefined;
+};
+
+const waters = new WeakMap<Float64Array, Map<string, number | undefined>>();
+/**
+ * Where water is in a wet sample. The more of it there is in a solvent that draws it, the higher its line moves, from the
+ * usual place towards that of water itself. One line there that is far larger than the usual signal of the sample is water.
+ */
+export function wetAt(t: NmrTrace): number | undefined {
+  const { nucleus, mhz, solvent } = t.nmr;
+  const s = draws(nucleus, solvent);
+  if (!s) return undefined;
+  const off = offsetOf(t);
+  const key = [mhz, solvent, off].join(" ");
+  const had = waters.get(t.y) ?? new Map<string, number | undefined>();
+  waters.set(t.y, had);
+  if (!had.has(key)) {
+    const all = signalsOf(t, findPeaks(t, mhz, 0), nucleus, mhz, solvent, off).filter((g) => !g.known || g.known.of === "water").map((g) => ({ q: tallest(g.peaks), g, area: integral(t, g.from, g.to, mhz) }));
+    const alone = ({ q, g }: (typeof all)[number]) => q.at + off > s.water - 0.15 && q.at + off < s.water + 1.5 && q.height > 0.6 * g.peaks.reduce((sum, o) => sum + o.height, 0) && !paired(q, g.peaks, mhz, 3.5);
+    const water = all.filter(alone).sort((a, b) => b.area - a.area)[0];
+    const others = all.filter((o) => o !== water && o.area > 0).map((o) => o.area).sort((a, b) => a - b);
+    // those of impurities say nothing about what is usual
+    const own = others.filter((a) => a > 0.02 * others[others.length - 1]);
+    had.set(key, water && own.length && water.area > 12 * own[own.length >> 1] ? water.q.at + off : undefined);
+  }
+  return had.get(key);
+}
+
 /** Parts with peaks that aren't from the sample. */
 const strange = (t: NmrTrace) => {
-  const all = expected(t.nmr.nucleus, t.nmr.solvent);
+  const all = expected(t.nmr.nucleus, t.nmr.solvent, wetAt(t));
   const off = offsetOf(t);
   return (q: NmrPeak, narrow: number) => all.some((e) => Math.abs(e.at - q.at - off) < 2 * e.near && fits(e, q.width, narrow));
 };
@@ -108,10 +139,13 @@ export function linesOf(t: NmrTrace, least?: number): Found {
 
 /** Whether a line lies further from the place of the solvent, water or reference than that is ever found in a clean sample. */
 const unsure = (known: Known, at: number, t: NmrTrace): boolean => {
-  const e = placeOf(known, t);
+  const e = placeOf(known, at, t);
   return e !== undefined && Math.abs(at + offsetOf(t) - e.at) > e.sure;
 };
-const placeOf = (known: Known, t: NmrTrace) => expected(t.nmr.nucleus, t.nmr.solvent).find((e) => e.of === known.of && e.name === known.name);
+const placeOf = (known: Known, at: number, t: NmrTrace) => {
+  const away = (e: { at: number }) => Math.abs(at + offsetOf(t) - e.at);
+  return expected(t.nmr.nucleus, t.nmr.solvent, wetAt(t)).filter((e) => e.of === known.of && e.name === known.name).sort((a, b) => away(a) - away(b))[0];
+};
 const tallest = (peaks: NmrPeak[]): NmrPeak => peaks.reduce((a, b) => (b.height > a.height ? b : a));
 
 /**
@@ -132,7 +166,7 @@ function weaker(t: NmrTrace, listed: Signal[]): { signals: Signal[]; more: numbe
   const f = mhz || 1;
   const all = linesOf(t, 0.0005);
   const free = all.peaks.filter((q) => q.height > 8 * all.noise && !listed.some((s) => q.at > s.from - 6 / f && q.at < s.to + 6 / f) && !(nucleus === "1H" && satellite(q, all.peaks, f)));
-  const signals = signalsOf(pointsOf(t), { ...all, peaks: free }, nucleus, mhz, solvent, offsetOf(t))
+  const signals = signalsOf(pointsOf(t), { ...all, peaks: free }, nucleus, mhz, solvent, offsetOf(t), wetAt(t))
     .filter((s) => !s.known)
     // what is listed already keeps its place
     .map((s) => ({ ...s, from: Math.max(s.from, ...listed.map((l) => (l.to <= s.peaks[0].at ? l.to : -Infinity))), to: Math.min(s.to, ...listed.map((l) => (l.from >= s.peaks[s.peaks.length - 1].at ? l.from : Infinity))) }));
@@ -144,47 +178,82 @@ function weaker(t: NmrTrace, listed: Signal[]): { signals: Signal[]; more: numbe
  * The signals that the program finds. Those that aren't from the sample aren't counted, nor are weak ones that stand for
  * less than half a nucleus or can't be counted at all. What could be from the sample after all is said by `doubtsAbout`.
  */
-export function suggested(t: NmrTrace): Listed[] {
+export const suggested = (t: NmrTrace): Listed[] => searched(t).items;
+
+/** The same, with how many clear signals are too weak for the list. */
+function searched(t: NmrTrace): { items: Listed[]; more: number } {
   const { nucleus, mhz, solvent, how } = t.nmr;
   const [p, counts] = [pointsOf(t), countable(nucleus)];
   const sized = (s: Signal) => ({ s, area: integral(p, s.from, s.to, mhz) });
-  const main = signalsOf(p, linesOf(t), nucleus, mhz, solvent, offsetOf(t)).map(sized);
+  const main = signalsOf(p, linesOf(t), nucleus, mhz, solvent, offsetOf(t), wetAt(t)).map(sized);
   const own = main.filter(({ s }) => !s.known);
   const least = counts ? 0.003 * own.reduce((sum, a) => sum + a.area, 0) : -Infinity;
   const mine = own.filter((a) => a.area >= least).map((a) => a.area);
-  const weak = weaker(t, main.map(({ s }) => s)).signals.map(sized);
+  const { signals, more } = weaker(t, main.map(({ s }) => s));
+  const weak = signals.map(sized);
   let unit = counts && mine.length ? perProton(mine) : Infinity;
   // a weak signal can be the one proton that all the others are multiples of
   if (unit < Infinity) unit = perProton([...mine, ...weak.filter((a) => a.area >= 0.4 * unit).map((a) => a.area)]);
   const listed = (s: Signal, skip: boolean): Listed => ({ from: s.from - how.moved, to: s.to - how.moved, ...(skip && { skip }) });
-  return [
-    // as large as a signal of the sample, and not quite where water or TMS is
-    ...main.map(({ s, area }) => listed(s, s.known ? !(area >= 0.8 * unit && unsure(s.known, tallest(s.peaks).at, t)) : area < least)),
-    ...weak.flatMap(({ s, area }) => (counts && area < 0.03 * unit ? [] : [listed(s, !(area >= 0.5 * unit))])),
-  ].sort((a, b) => a.from - b.from);
+  const large = weak.filter(({ area }) => !counts || area >= 0.03 * unit);
+  return {
+    items: [
+      // as large as a signal of the sample, and not quite where water or TMS is
+      ...main.map(({ s, area }) => listed(s, s.known ? !(area >= 0.8 * unit && unsure(s.known, tallest(s.peaks).at, t)) : area < least)),
+      ...large.map(({ s, area }) => listed(s, !(area >= 0.5 * unit))),
+    ].sort((a, b) => a.from - b.from),
+    more: more + weak.length - large.length,
+  };
 }
+
+/** What can be wrong about the water in the list: a line that was taken for it, one that could be it, and one inside a signal. */
+function aboutWater(t: NmrTrace, rows: SignalRow[]): string[] {
+  const { nucleus, solvent } = t.nmr;
+  const s = nucleus === "1H" && solvent ? SOLVENT[solvent] : undefined;
+  if (!s || s.water === s.H[0].at) return [];
+  const [off, digits] = [offsetOf(t), (v: number) => v.toFixed(2)];
+  const free = (r: SignalRow) => !r.item.skip && !r.item.note;
+  const rises = `at ${digits(s.water)} ppm in dry ${s.text}, and higher the more of it there is`;
+  const wet = rows.find((r) => isWet(t, r));
+  if (wet) return wet.item.skip ? [`The line at ${ppm(wet.at, nucleus)} is taken for water and not counted, as it is far larger than the other signals. Water is ${rises}. Tick the line if it is from your sample, such as that of a polymer.`] : free(wet) ? [`The line at ${ppm(wet.at, nucleus)} is counted, but it is so large that it could be water. Untick it if it is.`] : [];
+  if (rows.some((r) => r.known?.of === "water")) return [];
+  const alone = draws(nucleus, solvent) ? rows.filter((r) => free(r) && /\bs$/.test(r.kind) && r.at + off > s.water - 0.1 && r.at + off < s.water + 0.4) : [];
+  if (alone.length) return [`${alone.length === 1 ? "The single line" : "One of the single lines"} at ${listOfPpm(alone.map((r) => r.at).sort((a, b) => b - a), nucleus)} could be water, which is ${rises}. Untick it if it is.`];
+  const { peaks } = linesOf(t);
+  const over = rows.find((r) => {
+    const [first, next] = peaks.filter((q) => q.at >= r.from && q.at <= r.to).sort((a, b) => b.height - a.height);
+    return free(r) && next && Math.abs(first.at + off - s.water) < 0.03 && first.height > 1.5 * next.height;
+  });
+  return over ? [`The tallest line of the signal from ${minus(digits(over.to))} to ${ppm(over.from, nucleus)} is where water is in ${s.text}. If it is water, this signal has fewer H than its number says.`] : [];
+}
+/** Is this the line that was taken for the water of a wet sample, away from its usual place? */
+const isWet = (t: NmrTrace, r: SignalRow): boolean => {
+  const wet = r.known?.of === "water" ? wetAt(t) : undefined;
+  return wet !== undefined && Math.abs(r.at + offsetOf(t) - wet) < 0.03 && Math.abs(wet - SOLVENT[t.nmr.solvent!].water) > 0.05;
+};
 
 /** What the list of signals can be wrong about, or doesn't show. */
 export function doubtsAbout(t: NmrTrace, rows: SignalRow[]): string[] {
-  const { nucleus, mhz } = t.nmr;
+  const { nucleus } = t.nmr;
   const [counts, symbol] = [countable(nucleus), symbolOf(nucleus)];
   const at = (list: number[]) => listOfPpm([...list].sort((a, b) => b - a), nucleus);
   const out: string[] = [];
   const several = rows.some((r) => !r.item.skip && !r.known);
-  const known = rows.filter((r) => r.known && !r.item.note).sort((a, b) => b.at - a.at);
+  const known = rows.filter((r) => r.known && !r.item.note && !isWet(t, r)).sort((a, b) => b.at - a.at);
   for (const r of known.filter((q) => !q.item.skip)) {
-    const should = placeOf(r.known!, t)!.at.toFixed(nucleus === "1H" ? 2 : 1);
+    const should = placeOf(r.known!, r.at, t)!.at.toFixed(nucleus === "1H" ? 2 : 1);
     const large = counts && several && Number.isFinite(r.n) ? `, but a little off, and as large as ${r.n.toFixed(1)} ${symbol}` : "";
     out.push(`The signal at ${ppm(r.at, nucleus)} is close to where ${r.known!.name} is (${should} ppm)${large}. It is counted. Untick it if it is ${r.known!.name}.`);
   }
   // those of a size that could be a signal of the sample, or hide one
   const large = known.filter((r) => counts && several && r.item.skip && r.n >= 0.8 && r.n < 15);
   if (large.length) out.push(`Not counted, because ${large.length === 1 ? "it lies" : "they lie"} where the solvent, water or the reference is: ${list(large.map((r) => `${minus(r.at.toFixed(nucleus === "1H" ? 2 : 1))} ppm (${r.known!.name}, as large as ${r.n.toFixed(1)} ${symbol})`))}. Tick ${large.length === 1 ? "it if it is from your sample, or if a signal of yours lies under it" : "one if it is from your sample, or if a signal of yours lies under it"}.`);
+  out.push(...aboutWater(t, rows));
   const weak = rows.filter((r) => r.weak && r.item.skip && !r.known);
   if (weak.length && !counts) out.push(`${weak.length === 1 ? "A weaker line is" : `${weak.length} weaker lines are`} in the list but not counted: ${at(weak.map((r) => r.at))}. ${nucleus === "13C" ? "Carbons without hydrogen are often this weak. " : ""}Tick ${weak.length === 1 ? "it" : "them"} if ${weak.length === 1 ? "it is" : "they are"} from your sample.`);
   else if (weak.length) out.push(`${weak.length === 1 ? "A weak signal of less than half a nucleus is" : `${weak.length} weak signals of less than half a nucleus are`} in the list but not counted: ${at(weak.map((r) => r.at))}.`);
-  const { more } = weaker(t, signalsOf(pointsOf(t), linesOf(t), nucleus, mhz, t.nmr.solvent, offsetOf(t)));
-  if (more) out.push(`${more} more signal${more === 1 ? " is" : "s are"} weaker still and not in the list. Drag across one to mark it.`);
+  const { more } = searched(t);
+  if (more) out.push(`${more} more signal${more === 1 ? " is" : "s are"} too weak for the list. Drag across one to mark it.`);
   if (!signedLines(t)) {
     const down = pointingDown(t);
     if (down.length) out.push(`${down.length === 1 ? "A line points" : `${down.length} lines point`} down, at ${at(down.slice(0, 8).map((q) => q.at))}${down.length > 8 ? " and more" : ""}, and ${down.length === 1 ? "isn\u2019t" : "aren\u2019t"} in the list. If the whole spectrum should point up, correct its phase.`);
@@ -232,7 +301,7 @@ export function rowsOf(t: NmrTrace, items: Listed[], counted?: Counted): SignalR
     let m = had.get(key);
     if (!m) had.set(key, (m = nucleus === "13C" && !item.kind ? alone(lines, from, to, mhz) : nameSignal(p, { from, to, peaks: lines }, mhz, found.noise, item.kind)));
     const s: Signal | undefined = lines.length ? { from, to, peaks: lines } : undefined;
-    return { item, from, to, m, at: m.at / (mhz || 1), kind: item.kind?.trim() || (m.name === "s" && m.width > 8 ? "br s" : m.name), area: integral(p, from, to, mhz), n: NaN, known: s && knownOf(s.peaks, nucleus, mhz, solvent, offsetOf(t), narrowest(found.peaks), carbon), ...(lines.length && tallest(lines).down && { down: true }), ...(!peaks.length && { weak: true }) };
+    return { item, from, to, m, at: m.at / (mhz || 1), kind: item.kind?.trim() || (m.name === "s" && m.width > 8 ? "br s" : m.name), area: integral(p, from, to, mhz), n: NaN, known: s && knownOf(s.peaks, nucleus, mhz, solvent, offsetOf(t), narrowest(found.peaks), carbon, wetAt(t)), ...(lines.length && tallest(lines).down && { down: true }), ...(!peaks.length && { weak: true }) };
   });
   const unit = counted ? integral(p, counted.from + how.moved, counted.to + how.moved, mhz) / counted.n : perProton(rows.filter((r) => !r.item.skip).map((r) => r.area));
   for (const r of rows) r.n = r.area / unit;
@@ -285,7 +354,7 @@ export function paperText(t: NmrTrace, rows: SignalRow[]): string {
   let each = own.map((r) => signalText(r, nucleus));
   // two carbons that would read the same get another digit
   if (nucleus === "13C") each = own.map((r, i) => (each.filter((e) => e === each[i]).length > 1 ? each[i].replace(/^[\u2212\d.]+/, minus(r.at.toFixed(2))) : each[i]));
-  return `${nucleusText(nucleus)}${nucleus === "13C" ? "{^{1}H}" : ""} NMR (${from}) \u03b4 ${each.join(", ")}.`;
+  return `${nucleusText(nucleus)}${nucleus === "13C" ? "{^{1}H}" : ""} NMR (${from})${each.length ? ` \u03b4 ${each.join(", ")}` : ": no signal is counted"}.`;
 }
 
 /** "7.26 ppm" as part of a sentence. */
@@ -362,7 +431,7 @@ export function without(t: NmrTrace): Float64Array {
   if (!own.length) return t.y;
   // water and the reference are single lines, so one with a line on each side is the middle of a signal of the sample
   const inside = (q: NmrPeak) => [-1, 1].every((way) => peaks.some((o) => (o.at - q.at) * way * (mhz || 1) > 2 && (o.at - q.at) * way * (mhz || 1) < 15 && o.height > 0.25 * q.height));
-  const parts = expected(nucleus, solvent).flatMap((e) => peaks.filter((q) => Math.abs(q.at + off - e.at) < 2 * e.near && !(e.shape === "s" && inside(q)) && fits(e, q.width, narrow) && q.height > 1.05 * Math.max(...own.map((o) => o.height))).map((q) => [q.at - Math.max(12 * q.width, 10) / (mhz || 1), q.at + Math.max(12 * q.width, 10) / (mhz || 1)]));
+  const parts = expected(nucleus, solvent, wetAt(t)).flatMap((e) => peaks.filter((q) => Math.abs(q.at + off - e.at) < 2 * e.near && !(e.shape === "s" && inside(q)) && fits(e, q.width, narrow) && q.height > 1.05 * Math.max(...own.map((o) => o.height))).map((q) => [q.at - Math.max(12 * q.width, 10) / (mhz || 1), q.at + Math.max(12 * q.width, 10) / (mhz || 1)]));
   return parts.length ? t.y.map((v, i) => (parts.some(([a, b]) => t.x[i] > a && t.x[i] < b) ? NaN : v)) : t.y;
 }
 

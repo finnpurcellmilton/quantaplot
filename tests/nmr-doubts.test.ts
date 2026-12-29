@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { develop, startWith, steady, type Nmr } from "../src/core/nmr";
 import { findPeaks, misplaced, perProton } from "../src/core/nmrpeaks";
-import { doubtsAbout, linesOf, paperText, rowsOf, signalReport, suggested, type NmrTrace } from "../src/core/nmrsignals";
+import { doubtsAbout, linesOf, paperText, rowsOf, signalReport, suggested, without, type NmrTrace } from "../src/core/nmrsignals";
 import { recorded, type Group, type Recording } from "./make-nmr";
 
 /* What the list of NMR signals leaves out, or can't know, it has to say. */
@@ -44,6 +44,38 @@ describe("signals where the solvent, water or TMS is", () => {
     const t = spectrum([chloroform, { ppm: 1.56, n: 0.2 }, { ppm: 0, n: 0.3 }, { ppm: 2.1, n: 3 }, { ppm: 3.7, n: 3 }, { ppm: 4.2, n: 2 }]);
     expect(counted(t)).toEqual(["4.20", "3.70", "2.10"]);
     expect(said(t)).toBe("");
+  });
+
+  /** An ester in DMSO with `n` protons of water at `ppm`. */
+  const inDmso = (ppm: number, n: number, more: Group[] = []) =>
+    spectrum([{ ppm: 2.5, n: 0.4, by: [[4, 1.8]] }, { ppm, n, width: 5 }, { ppm: 7.96, n: 2, by: [[1, 8.7]] }, { ppm: 7.02, n: 2, by: [[1, 8.7]] }, { ppm: 5.6, n: 1, by: [[1, 6]] }, { ppm: 3.82, n: 3 }, ...more], { solvent: "DMSO-d6", points: 8192 });
+
+  it("doesn't take the water of a wet sample for the compound, however much of it there is", () => {
+    for (const [ppm, n] of [[3.57, 40], [3.46, 60], [4.3, 300], [3.35, 300]]) {
+      const t = inDmso(ppm, n);
+      expect(counted(t)).toEqual(["7.96", "7.02", "5.60", "3.82"]);
+      expect(paperText(t, listed(t))).toMatch(/7\.96 \(d, J = 8\.7 Hz, 2H\), 7\.02 \(d, J = 8\.7 Hz, 2H\), 5\.60 \(d, J = 6\.0 Hz, 1H\), 3\.82 \(s, 3H\)\.$/);
+      if (ppm > 3.4) expect(said(t)).toContain(`The line at ${ppm.toFixed(2)} ppm is taken for water and not counted`);
+      // it doesn't decide how tall the rest is drawn either
+      expect(Math.max(...without(t).filter(Number.isFinite))).toBe(Math.max(...t.y.filter((_, i) => Math.abs(t.x[i] - 3.82) < 0.02)));
+    }
+    // the real water stays out when a polymer is taken for it
+    const peg = inDmso(3.33, 5, [{ ppm: 3.51, n: 180, width: 2 }]);
+    expect(counted(peg)).toEqual(["7.96", "7.02", "5.60", "3.82"]);
+    const ticked = suggested(peg).map((s) => (s.from < 3.51 && s.to > 3.51 ? { ...s, skip: undefined } : s));
+    expect(doubtsAbout(peg, rowsOf(peg, ticked)).join(" ")).toContain("The line at 3.51 ppm is counted, but it is so large that it could be water");
+  });
+
+  it("asks about a line that could be water, and about one inside a signal", () => {
+    const some = inDmso(3.45, 4);
+    expect(counted(some)).toContain("3.45");
+    expect(said(some)).toContain("The single line at 3.45 ppm could be water, which is at 3.33 ppm in dry DMSO-d_{6}, and higher the more of it there is. Untick it if it is.");
+    const ring: Group[] = [3.37, 3.32, 3.26].map((at) => ({ ppm: at, n: 1, by: [[1, 9], [1, 7]] }));
+    const inside = /The tallest line of the signal from 3\.4\d to 3\.2\d ppm is where water is in DMSO-d_\{6\}\. If it is water, this signal has fewer H than its number says\./;
+    expect(said(spectrum([...ring, { ppm: 3.33, n: 1.5, width: 2 }, { ppm: 5.1, n: 1 }, { ppm: 7.1, n: 3 }], { solvent: "DMSO-d6" }))).toMatch(inside);
+    expect(said(spectrum([...ring, { ppm: 5.1, n: 1 }, { ppm: 7.1, n: 3 }], { solvent: "DMSO-d6" }))).not.toMatch(inside);
+    // the methyl group of an ester isn't asked about where water is seen
+    expect(said(inDmso(3.33, 2))).not.toMatch(/could be water/);
   });
 
   it("counts a doublet in the very place of water", () => {

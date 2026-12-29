@@ -26,7 +26,7 @@ export interface Found {
 }
 
 /** Water makes a narrow line where it hardly dissolves, and can make a very wide one where it swaps its protons. */
-const DRY = ["CDCl3", "CD2Cl2", "C6D6", "toluene-d8"];
+export const DRY = ["CDCl3", "CD2Cl2", "C6D6", "toluene-d8"];
 
 /** What the solvent and the reference give in a spectrum. */
 export type Expected = Known & {
@@ -46,21 +46,22 @@ export type Expected = Known & {
 export const fits = (e: Expected, width: number, narrow = 0): boolean => width <= Math.max(e.wide, 2.5 * narrow);
 export const narrowest = (peaks: { width: number }[]): number => (peaks.length ? Math.min(...peaks.map((q) => q.width)) : 0);
 
-/** What the solvent and the reference give in the spectrum of this nucleus. */
-export function expected(nucleus: string, solvent: string | undefined): Expected[] {
+/** What the solvent and the reference give in the spectrum of this nucleus. `water` is a line that is taken for water, too. */
+export function expected(nucleus: string, solvent: string | undefined, water?: number): Expected[] {
   const s = solvent ? SOLVENT[solvent] : undefined;
   const H = nucleus === "1H";
   const out: Expected[] = [];
   if (!H && nucleus !== "13C") return out;
   for (const p of (H ? s?.H : s?.C) ?? []) out.push({ of: "solvent", name: H ? s!.residual : s!.text, at: p.at, near: H ? 0.05 : 0.8, shape: p.shape, wide: !H ? 40 : p.at === s!.water ? 40 : 20, sure: H ? 0.02 : 0.15, ...(p.J && { J: p.J }) });
-  if (H && s && s.water !== s.H[0].at) out.push({ of: "water", name: "water", at: s.water, near: 0.1, shape: "s", wide: DRY.includes(solvent!) ? 15 : 80, sure: DRY.includes(solvent!) ? 0.05 : 0.08 });
+  const dry = DRY.includes(solvent!);
+  if (H && s && s.water !== s.H[0].at) for (const at of water === undefined ? [s.water] : [water, s.water]) out.push({ of: "water", name: "water", at, near: at === water ? 0.03 : 0.1, shape: "s", wide: dry ? 15 : 80, sure: dry ? 0.05 : 0.08 });
   out.push({ of: "reference", name: "TMS", at: 0, near: H ? 0.03 : 0.3, shape: "s", wide: 10, sure: H ? 0.012 : 0.15 });
   return out;
 }
 
 /** What a peak at this shift is likely to be, if it isn't from the sample. */
-export function knownAt(at: number, nucleus: string, solvent: string | undefined, width = 0, narrow = 0): Known | undefined {
-  const near = expected(nucleus, solvent).filter((e) => Math.abs(e.at - at) <= e.near && fits(e, width, narrow)).sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at))[0];
+export function knownAt(at: number, nucleus: string, solvent: string | undefined, width = 0, narrow = 0, water?: number): Known | undefined {
+  const near = expected(nucleus, solvent, water).filter((e) => Math.abs(e.at - at) <= e.near && fits(e, width, narrow)).sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at))[0];
   return near && { of: near.of, name: near.name };
 }
 
@@ -218,9 +219,9 @@ function parted(group: NmrPeak[], mhz: number, low: (a: number, b: number) => nu
 
 /**
  * Put lines together that belong to one signal, and find where each signal ends. `off` is how far the spectrum still
- * has to move to be right.
+ * has to move to be right, and `water` a line that is taken for water then.
  */
-export function signalsOf(p: Points, found: Found, nucleus: string, mhz: number, solvent?: string, off = 0): Signal[] {
+export function signalsOf(p: Points, found: Found, nucleus: string, mhz: number, solvent?: string, off = 0, water?: number): Signal[] {
   const { peaks, noise } = found;
   const f = mhz || 1;
   const groups: NmrPeak[][] = [];
@@ -271,7 +272,7 @@ export function signalsOf(p: Points, found: Found, nucleus: string, mhz: number,
     };
     const from = walk(first, -1, before);
     const to = walk(last, 1, after);
-    const known = knownOf(g, nucleus, mhz, solvent, off, narrowest(peaks), carbon);
+    const known = knownOf(g, nucleus, mhz, solvent, off, narrowest(peaks), carbon, water);
     return { from, to, peaks: g, ...(known && { known }) };
   }).map((s, k, list) => {
     // two neighbours share the place between them
@@ -285,24 +286,24 @@ export function signalsOf(p: Points, found: Found, nucleus: string, mhz: number,
 }
 
 /** Does another line of about the same height stand so near that the two are a doublet, and neither is a single line? */
-const paired = (q: NmrPeak, peaks: NmrPeak[], mhz: number, least: number): boolean =>
+export const paired = (q: NmrPeak, peaks: NmrPeak[], mhz: number, least: number): boolean =>
   peaks.some((o) => {
     const d = Math.abs(o.at - q.at) * (mhz || 1);
     return o !== q && d < 20 && d > Math.max(least, q.width) && o.height > 0.6 * q.height && q.height > 0.6 * o.height;
   });
 
 /** The solvent, water or the reference, when that is most of a signal. `carbon` says which lines are those of the solvent. */
-export function knownOf(g: NmrPeak[], nucleus: string, mhz: number, solvent?: string, off = 0, narrow = 0, carbon?: Map<NmrPeak, Expected>): Known | undefined {
+export function knownOf(g: NmrPeak[], nucleus: string, mhz: number, solvent?: string, off = 0, narrow = 0, carbon?: Map<NmrPeak, Expected>, water?: number): Known | undefined {
   const tall = g.reduce((a, b) => (b.height > a.height ? b : a));
   const mine = carbon?.get(tall);
   if (mine) return { of: mine.of, name: mine.name };
-  const known = knownAt(tall.at + off, nucleus, solvent, tall.width, narrow);
+  const known = knownAt(tall.at + off, nucleus, solvent, tall.width, narrow, water);
   if (carbon && known?.of === "solvent") return undefined;
   if (!known) return undefined;
   if (known.of === "solvent" && nucleus !== "1H") return known;
   // two lines alike are a doublet of the sample, except for HDO, which deuterium splits a little
   const least = known.of === "water" && !DRY.includes(solvent!) ? 3.5 : 1.5;
-  const single = expected(nucleus, solvent).some((e) => e.of === known.of && e.name === known.name && e.shape === "s" && Math.abs(e.at - tall.at - off) <= e.near);
+  const single = expected(nucleus, solvent, water).some((e) => e.of === known.of && e.name === known.name && e.shape === "s" && Math.abs(e.at - tall.at - off) <= e.near);
   if (single && paired(tall, g, mhz, least)) return undefined;
   // the others are single lines, or narrow ones
   const near = g.filter((q) => Math.abs(q.at - tall.at) < 0.03).reduce((s, q) => s + q.height, 0);

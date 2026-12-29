@@ -1,4 +1,4 @@
-import { gAt, gReport, gSpectrum, gText, type GInput, type GSpectrum } from "../core/cd";
+import { gAt, gReport, gSpectrum, gText, voltageOf, type GInput, type GSpectrum } from "../core/cd";
 import { scaledTitle } from "../core/labels";
 import { toUnit } from "../core/process";
 import type { Spectrum } from "../core/types";
@@ -37,7 +37,7 @@ export function gTool(p: Parts): ToolPanel {
     return {
       cd,
       absorbance: absFor(cd),
-      ht: host.traces().find((t) => t.kind === "ht" && t.source === cd.source),
+      ht: voltageOf(cd, host.traces()) ?? host.traces().find((t) => t.kind === "ht" && t.source === cd.source),
       cdBlank: byId(set.cdBlank),
       absorbanceBlank: byId(set.absBlank),
       zeroAt: n(set.zero),

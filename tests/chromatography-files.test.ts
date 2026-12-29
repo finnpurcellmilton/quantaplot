@@ -118,6 +118,24 @@ describe("runs that were saved as text", () => {
     }
   });
 
+  test("what is missing, damaged or flat is said, and not left out", async () => {
+    const chromeleon = (lines: string[]) => ["URL\tchrom://pc/data/x", "Injection Information:", "Injection Name\tStandard", `Data Points\t${made.x.length}`, "Raw Data:", "Time (min)\tStep (s)\tValue (mAU)", ...lines].join("\r\n");
+    const lines = Array.from(made.x, (t, i) => `${t.toFixed(5)}\t0.2\t${made.y[i].toFixed(3)}`);
+    const read = async (l: string[]) => tracesOf(await openFile(bytes(chromeleon(l)), "a.txt", engine));
+    const [cut] = await read(lines.slice(0, 7));
+    expect([cut.x.length, cut.warnings]).toEqual([7, [`The file says that it has ${made.x.length} readings, and only 7 could be read. It may have been cut off.`]]);
+    // one bad line near the top doesn't end the run
+    const [bad] = await read([...lines.slice(0, 5), `${made.x[5].toFixed(5)}\t0.2\tn.a.`, ...lines.slice(6)]);
+    expect(bad.x.length).toBe(made.x.length - 1);
+    expect(bad.warnings).toEqual([expect.stringMatching(/^The file has \u201cn\.a\.\u201d and no number at /)]);
+    const [blank] = await read(lines.map((l) => l.replace(/[^\t]+$/, "0")));
+    expect([blank.x.length, blank.hidden, blank.warnings]).toEqual([made.x.length, undefined, []]);
+    // a second detector that recorded nothing is in the list, but not drawn
+    const channel = (name: string, y: ArrayLike<number>) => [`[LC Chromatogram(${name})]`, `# of Points\t${made.x.length}`, "R.Time (min)\tIntensity", ...Array.from(made.x, (t, i) => `${t.toFixed(5)}\t${y[i].toFixed(3)}`), ""];
+    const two = tracesOf(await openFile(bytes(["[Header]", "", ...channel("Detector A-Ch1", made.y), ...channel("AD1", new Float64Array(made.x.length))].join("\r\n")), "b.txt", engine));
+    expect(two.map((s) => [s.name, s.hidden, s.x.length])).toEqual([["b, A-Ch1", undefined, made.x.length], ["b, AD1", true, made.x.length]]);
+  });
+
   test("a plain table is a run by its titles", async () => {
     for (const [head, unit] of [["Time (min)\tDetector A (mAU)", "mAU"], ["Retention time (min)\tIntensity", ""], ["RT (min)\tFID (pA)", "pA"]]) {
       const [s] = tracesOf(await openFile(bytes([head, ...rows("\t")].join("\n")), "run.txt", engine));

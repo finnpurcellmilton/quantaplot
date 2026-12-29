@@ -6,6 +6,7 @@ import { hasRuns, readRuns } from "./chromatography";
 import type { Collection } from "./sets";
 import { readDts } from "./sizer";
 import { isThermalFile, readThermal } from "./thermal";
+import { missing } from "./trouble";
 
 /* The parts of OpenReadout's JSON that are used here. */
 interface Axis {
@@ -143,16 +144,18 @@ function recorded({ experiment }: Info): Recorded | undefined {
 }
 
 /** JCAMP-DX files say how many readings they have. One that was cut off has fewer. */
-function shortOf(bytes: Uint8Array, [s, ...more]: Spectrum[]): string | null {
+function shortOf(bytes: Uint8Array, [s, ...more]: Spectrum[]): string[] {
   const top = new TextDecoder("latin1").decode(bytes.subarray(0, 20_000));
-  if (more.length || !/^\s*##\s*TITLE\s*=/i.test(top)) return null;
-  const said = Number(/^##\s*NPOINTS\s*=\s*(\d+)/im.exec(top)?.[1]);
-  return said > s.x.length + 1 ? `The file says that it has ${said} readings, and only ${s.x.length} could be read. It may have been cut off.` : null;
+  if (more.length || !/^\s*##\s*TITLE\s*=/i.test(top)) return [];
+  return missing(Number(/^##\s*NPOINTS\s*=\s*(\d+)/im.exec(top)?.[1]), s.x.length);
 }
 
 /** The traces of a file, or for the runs of a chromatograph the sets to choose from. */
 export async function readWithOpenReadout(bytes: Uint8Array, source: string, get: () => Promise<Engine> = loadEngine): Promise<Spectrum[] | Collection> {
-  const file = await (await get()).open(bytes, { name: source });
+  const reader = await get().catch((e: Error) => {
+    throw Object.assign(new Error(e.message), { code: "not_loaded" });
+  });
+  const file = await reader.open(bytes, { name: source });
   try {
     const info = await file.info();
     if (hasRuns(info)) return await readRuns(file, info, source);
@@ -199,10 +202,13 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
     const good = out.filter((s) => s.x.length > 1);
     if (!good.length) throw new ReadError(`This is a ${info.format.name} file, but there is no spectrum in it to plot.`);
     if (of > MOST) good[0].warnings = [...good[0].warnings, `This file has ${of} spectra. The first ${MOST} are here.`];
-    const short = shortOf(bytes, good);
-    if (short) good[0].warnings = [...good[0].warnings, short];
+    good[0].warnings = [...good[0].warnings, ...shortOf(bytes, good)];
     return good;
   } finally {
-    file.close();
+    try {
+      file.close();
+    } catch {
+      // it can't be closed after it broke down on a damaged file, and the reason for that says more
+    }
   }
 }

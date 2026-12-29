@@ -4076,6 +4076,13 @@ async function reading() {
   await settled();
   check("and is plotted then, without the message", (await texts()).includes("Wavelength (nm)") && !(await page.locator("#problems").innerText()).includes("alone.txt"), (await texts()).join("|"));
 
+  // what a file holds and can't be read is said
+  await page.click("#clear");
+  const book = (more) => ({ book: "Book1", columns: [{ name: "A", label: "nm", role: "X", cells: x }, { name: "B", label: "", role: "Y", cells: x.map((v) => dip(v, 1500)) }, { name: "C", label: "", role: "Y", cells: x, ...more }] });
+  await page.setInputFiles("#file", { name: "growth.opj", mimeType: "", buffer: Buffer.from(opj([book({ single: true, type: 0x6002 })])) });
+  await page.waitForFunction(() => held() === 1 && !document.querySelector("#problems .small"));
+  check("a column that couldn\u2019t be read is told", /growth\.opj: one column is stored in a way that isn't known here and couldn't be read \(Book1 C\)/.test(await page.locator("#problems").innerText()), await page.locator("#problems").innerText());
+
   // a workbook with two sheets
   await page.click("#clear");
   const sheet = [["Pos", "Dots", "Lamp"], ...x.map((v) => [v, dip(v, 1500), dip(v, 1800)])];

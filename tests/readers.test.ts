@@ -91,7 +91,7 @@ describe("text files", () => {
   it("explains files it can't use", async () => {
     await expect(read("just some notes\n", "notes.txt")).rejects.toThrow("No columns of numbers");
     await expect(read("", "a.csv")).rejects.toThrow("empty");
-    await expect(read(new Uint8Array(500), "a.dsw")).rejects.toThrow("could not be read");
+    await expect(read(new Uint8Array(500), "a.dsw")).rejects.toThrow("know this kind of file");
   });
 });
 

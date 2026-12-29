@@ -1,6 +1,7 @@
 import { tidy, type Integrated, type Recorded, type Spectrum } from "../core/types";
 import { baseName } from "./columns";
-import { isNumeral, marksIn, numberFrom } from "./numbers";
+import { type Hole, holesNote, isNumeral, marksIn, numberFrom } from "./numbers";
+import { missing } from "./trouble";
 
 /* Chromatograms that LabSolutions and Chromeleon wrote as text, with the settings and the peaks around the readings. */
 
@@ -17,24 +18,35 @@ const unit = (s: string): string => s.trim().replace(/[u\u00b5](?=V)/, "\u03bc")
 
 export function readRunText(text: string, source: string): Spectrum[] {
   const lines = text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/);
-  const found = /^\s*\[Header\]/.test(text) ? shimadzu(lines, source) : chromeleon(lines, source);
-  const good = found.filter((s) => s.x.length > 9 && s.y.some((v) => v !== s.y[0]));
-  return good.map((s) => ({ ...s, name: good.length > 1 && s.channel ? `${s.name}, ${s.channel}` : s.name }));
+  const good = (/^\s*\[Header\]/.test(text) ? shimadzu(lines, source) : chromeleon(lines, source)).filter((s) => s.x.length > 1);
+  // a channel that never moved starts hidden beside others that did
+  const flat = (s: Spectrum) => s.y.every((v) => v === s.y[0]);
+  const some = !good.every(flat);
+  return good.map((s) => ({ ...s, name: good.length > 1 && s.channel ? `${s.name}, ${s.channel}` : s.name, ...(some && flat(s) && { hidden: true }) }));
 }
 
-/** Two columns of numbers from this line on, for as long as they go on. `value` is the column of the readings. */
-function columns(lines: string[], from: number, value: number, by: number): { x: Float64Array; y: Float64Array } {
+/** Two columns of numbers from this line on, for as long as they go on. `value` is the column of the readings, and `said` how many there should be. */
+function columns(lines: string[], from: number, value: number, by: number, said: number): { x: Float64Array; y: Float64Array; warnings: string[] } {
   const sep = [lines[from] ?? ""].map((l) => (l.includes("\t") ? "\t" : l.includes(";") ? ";" : ","))[0];
   const [t, v]: string[][] = [[], []];
-  for (let i = from; i < lines.length; i++) {
+  const holes: Hole[] = [];
+  let odd: Hole[] = [];
+  for (let i = from; i < lines.length && lines[i].trim() && !lines[i].startsWith("["); i++) {
     const cells = lines[i].split(sep).map((c) => c.trim());
-    if (!isNumeral(cells[0] ?? "") || !isNumeral(cells[value] ?? "")) break;
+    const bad = [cells[0], cells[value]].find((c) => !isNumeral(c ?? ""));
+    if (bad !== undefined || cells.length <= value) {
+      odd.push({ x: number(cells[0]), says: bad ?? "" });
+      continue;
+    }
+    // what stands below the last reading belongs to something else
+    holes.push(...odd);
+    odd = [];
     t.push(cells[0]);
     v.push(cells[value]);
   }
   // with marks between the thousands, as in "1,234.567", or without
   const { decimal } = marksIn([t, v], sep);
-  return tidy(t.map((s) => numberFrom(s, decimal[0])), v.map((s) => numberFrom(s, decimal[1]) * by));
+  return { ...tidy(t.map((s) => numberFrom(s, decimal[0])), v.map((s) => numberFrom(s, decimal[1]) * by)), warnings: [...holesNote(holes), ...missing(said, t.length + holes.length)] };
 }
 
 function shimadzu(lines: string[], source: string): Spectrum[] {
@@ -91,7 +103,7 @@ function shimadzu(lines: string[], source: string): Spectrum[] {
       ...(ions ? { detector: "mass spectrometer" } : /^PDA/.test(detector) ? { detector: wave > 0 ? `diode array at ${wave} nm` : "diode array" } : {}),
       ...(volume > 0 && { injection: `${volume} \u03bcL` }),
     };
-    return [{ ...columns(lines, top + 1, 1, by), name, channel, source, kind: "chrom", xUnit: "min", yUnit: ions ? "counts" : unit(set.get("Intensity Units") ?? "mV"), recorded, ...(integrated && { integrated }), warnings: [] }];
+    return [{ ...columns(lines, top + 1, 1, by, number(set.get("# of Points"))), name, channel, source, kind: "chrom", xUnit: "min", yUnit: ions ? "counts" : unit(set.get("Intensity Units") ?? "mV"), recorded, ...(integrated && { integrated }) }];
   });
 }
 
@@ -105,7 +117,7 @@ function chromeleon(lines: string[], source: string): Spectrum[] {
   const wave = number(/^\d{3}(?:\.\d+)?/.exec(said("Wavelength") || said("Signal Info"))?.[0]);
   const channel = wave > 0 ? `${wave} nm` : said("Channel").replace(/_/g, " ");
   return [{
-    ...columns(lines, top + 1, value < 0 ? head.length - 1 : value, 1),
+    ...columns(lines, top + 1, value < 0 ? head.length - 1 : value, 1, number(said("Data Points"))),
     name: said("Name") || said("Injection Name") || baseName(source),
     channel,
     source,
@@ -113,6 +125,5 @@ function chromeleon(lines: string[], source: string): Spectrum[] {
     xUnit: "min",
     yUnit: unit(said("Signal Unit") || (/\((.*)\)/.exec(head[value] ?? "")?.[1] ?? "")),
     recorded: { ...(wave > 0 && { separation: "HPLC" as const, detector: `UV at ${wave} nm` }), ...(volume > 0 && { injection: `${volume} \u03bcL` }) },
-    warnings: [],
   }];
 }

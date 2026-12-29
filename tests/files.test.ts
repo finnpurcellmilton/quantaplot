@@ -2,6 +2,7 @@ import * as OCL from "openchemlib";
 import { describe, expect, it } from "vitest";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
 import { openFile, readPasted, type Opened } from "../src/readers";
+import type { Engine } from "../src/readers/openreadout";
 import { readChemDraw } from "../src/readers/chemdraw";
 import { openCompound } from "../src/readers/compound";
 import { openZip } from "../src/readers/zip";
@@ -182,6 +183,42 @@ describe("Excel", () => {
   });
 });
 
+describe("files that can't be read", () => {
+  const why = (b: Uint8Array, name: string, get?: () => Promise<Engine>) => openFile(b, name, get).then(() => "opened", (e: Error) => `${e.name}: ${e.message}`);
+  const odd = Uint8Array.from({ length: 300 }, (_, i) => (i * 37) % 256);
+  /** An engine that gives up in one way. */
+  const failing = (message: string, code?: string) => async () => ({ open: () => Promise.reject(Object.assign(new Error(message), { code })) }) as unknown as Engine;
+
+  it("are told by their own program, and what to save there", async () => {
+    // the folder xl/ is also in a workbook of the binary kind, whatever its name
+    for (const name of ["a.xlsb", "a.xlsx"]) expect(await why(zipped({ "xl/workbook.bin": "x", "xl/worksheets/sheet1.bin": "x" }), name)).toMatch(/In Excel, save it as an Excel workbook/);
+    expect(await why(zipped({ mimetype: "application/vnd.oasis.opendocument.spreadsheet", "content.xml": "<a/>" }), "a.ods")).toMatch(/In LibreOffice, save it as an Excel workbook/);
+    expect(await why(odd, "lamp.fs", failing("unrecognized file format: lamp.fs", "unknown_format"))).toMatch(/Edinburgh Instruments.*as text or CSV/);
+    expect(await why(enc('{"doc_id":"x"}'), "a.gsheet", failing("", "unknown_format"))).toMatch(/only a link to a Google Sheet/);
+  });
+  it("can be text that Excel opens, or a page that came in the place of the file", async () => {
+    const page = "<!DOCTYPE html><html><body><p>Sign in to go on</p></body></html>";
+    const none = failing("", "unknown_format");
+    expect(await why(enc(page), "a.xls", none)).toMatch(/Open it in Excel, save it there/);
+    expect(await why(enc(page), "a.csv", none)).toMatch(/web page, and not the file itself/);
+    expect(await why(enc("Only words\n"), "a.txt", none)).toMatch(/No columns of numbers were found in this file\. Export the curve itself/);
+  });
+  it("are explained in plain words, with those of the engine behind", async () => {
+    expect(await why(odd, "a.dat", failing("unrecognized file format: a.dat", "unknown_format"))).toBe("ReadError: Quantaplot doesn\u2019t know this kind of file. If it holds a measurement, export that as text or CSV from the program that wrote it, and open that.");
+    expect(await why(odd, "a.vms", failing("hamamatsu-vms: corrupt file: no section", "corrupt_file"))).toMatch(/^ReadError: This file is damaged, or of a kind that isn\u2019t known here\. .*\(hamamatsu-vms: no section\)$/);
+    expect(await why(odd, "a.spc", failing("spc: corrupt file: header shorter than 512 bytes", "corrupt_file"))).toMatch(/^ReadError: This file ends too early.*cloud storage\. \(spc: header shorter/);
+    expect(await why(odd, "a.msw", failing("cary: unsupported feature: no spectrum stores", "unsupported_feature"))).toMatch(/written in a way that can\u2019t be read here.*\(cary: no spectrum stores\)/);
+    // the connection is to blame only if the engine never came
+    expect(await why(odd, "a.xls", failing("unreachable"))).toMatch(/This file is damaged/);
+    expect(await why(odd, "a.dsw", () => Promise.reject(new Error("offline")))).toMatch(/did not load. Check your connection/);
+    expect(await why(enc("Only words\n"), "a.txt", () => Promise.reject(new Error("offline")))).toMatch(/No columns of numbers/);
+  });
+  it("say so when there is no curve in them", async () => {
+    const head = ["URL\tchrom://pc/data/x", "Injection Information:", "Data Points\t1501", "Raw Data:", "Time (min)\tStep (s)\tValue (mAU)"];
+    expect(await why(enc(head.join("\r\n")), "standard.txt")).toMatch(/No curve was found in this file/);
+  });
+});
+
 describe("tables", () => {
   const paste = (rows: Cell[][]) => readPasted(rows.map((r) => r.map((v) => v ?? "").join("\t")).join("\r\n"));
   it("pairs columns that take turns", () => {
@@ -341,7 +378,8 @@ it("reads nothing past the end of damaged files", async () => {
     for (let k = 1; k < 30; k++) {
       const broken = join(whole.slice(0, Math.floor((whole.length * k) / 30)));
       const error = await openFile(broken, name, () => Promise.reject(new Error("no engine here"))).then(() => null, (e: Error) => e);
-      expect(error === null || error.name === "ReadError", `${name} cut at ${k}/30: ${error?.stack}`).toBe(true);
+      // an error that nobody foresaw is the cause of the one with plain words
+      expect(error === null || (error.name === "ReadError" && !error.cause), `${name} cut at ${k}/30: ${error?.stack} ${error?.cause}`).toBe(true);
     }
   }
 });

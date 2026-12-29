@@ -37,6 +37,7 @@ import { isJcampNmr, readJcampNmr } from "./jcampnmr";
 import { isJeol, isNmrPart, isTopspinText, nmrFolders, readFolders, readJeol, readTopspinText, type Loose } from "./nmr";
 import { bySize, pairsIn, plainPairs } from "./shimadzu";
 import { isTiff, readSidecar, readTiff } from "./tiff";
+import { refusal } from "./trouble";
 import { readOldWorkbook } from "./xls";
 import { readWorkbook } from "./xlsx";
 import { isZip, openZip } from "./zip";
@@ -60,6 +61,16 @@ const FEW = 8;
 export async function openFile(bytes: Uint8Array, name: string, engine?: () => Promise<Engine>): Promise<Opened> {
   if (bytes.length === 0) throw new ReadError("This file is empty.");
   if (bytes.length > 64 && bytes.every((b) => b === 0)) throw new ReadError("This file holds nothing but zeros, so its readings are gone. That happens when copying or syncing breaks off. Look for another copy, or for an older version of it in your cloud storage.");
+  try {
+    const o = await readAny(bytes, name, engine);
+    if ("traces" in o ? !o.traces.length : "collection" in o && !o.collection.sets.some((s) => s.offers.length)) throw new ReadError(("left" in o && o.left?.[0]) || "No curve was found in this file. It may have broken off early, or hold only the settings of a measurement.");
+    return o;
+  } catch (e) {
+    throw refusal(e, name, looksLikeText(bytes) ? decode(bytes.subarray(0, 400)) : undefined);
+  }
+}
+
+async function readAny(bytes: Uint8Array, name: string, engine?: () => Promise<Engine>): Promise<Opened> {
   if (isOrigin(bytes)) {
     const { left, ...found } = readOrigin(bytes, name);
     return { ...few(found), ...(left && { left }) } as Opened;
@@ -67,6 +78,7 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
   // Chromeleon and OpenLab keep their runs in archives too
   if (isZip(bytes) && !RUNS.test(name)) {
     const { names } = openZip(bytes);
+    if (names.some((n) => /^xl\/workbook\.bin$/i.test(n))) throw refusal(null, "a.xlsb");
     if (names.some((n) => /^xl\//.test(n))) return few(await readWorkbook(bytes, name));
     if (names.some((n) => /RawData\d*\.xml$/i.test(n))) return { traces: await readBrml(bytes, name) };
     if (names.some((n) => /Profile\d*\.txt$/i.test(n))) return { traces: await readRasx(bytes, name) };
@@ -75,7 +87,7 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     const inside = openZip(bytes);
     const found = nmrFolders(names.filter((n) => !n.endsWith("/")).map((path) => ({ path, read: async () => (await inside.read(path))! })));
     if (found.folders.length) return openFolders(found.folders);
-    throw new ReadError(/\.xlsb$/i.test(name) ? "Binary workbooks can't be opened. In Excel, save it as an Excel workbook (.xlsx) and open that." : "This is a zip archive or another office file, and not a workbook. Unpack it, or copy the numbers out, and open those.");
+    throw new ReadError("This is a zip archive or another office file, and not a workbook. Unpack it, or copy the numbers out, and open those.");
   }
   if (isCompound(bytes)) {
     const streams = openCompound(bytes);
@@ -101,8 +113,6 @@ export async function openFile(bytes: Uint8Array, name: string, engine?: () => P
     throw new ReadError("This .emi file holds only settings. The picture or spectrum is in the .ser file of the same name.");
   }
   if (isJeol(bytes)) return { traces: [readJeol(bytes, name)] };
-  if (/\.mnova$/i.test(name)) throw new ReadError("Documents of MestReNova can\u2019t be opened. Open the folder or file that came from the spectrometer. Or, in MestReNova, save the spectrum as JCAMP-DX (.jdx) and open that.");
-  if (/\.(esp|spectrus)$/i.test(name)) throw new ReadError("Documents of ACD/Labs can\u2019t be opened. Open the folder or file that came from the spectrometer. Or, in ACD/Labs, export the spectrum as JCAMP-DX (.jdx) and open that.");
   if (isNmrPart(name)) throw new ReadError("This is one file of the folder that an NMR spectrometer writes for each experiment. Drop the whole folder here, or press \u201cOpen a folder\u201d.");
   if (isPhi(bytes)) return fromPhoto(readPhi(bytes, name));
   const elsewhere = cannotReadPhoto(name);
@@ -252,9 +262,6 @@ async function readParts(bytes: Uint8Array, name: string, engine?: () => Promise
     if (e instanceof ReadError) throw e;
     const known = cannotRead(bytes, (e as Error).message ?? "");
     if (known) throw new ReadError(known);
-    if (textProblem) throw textProblem;
-    const code = (e as { code?: string }).code;
-    if (code) throw new ReadError(`This file could not be read (${(e as Error).message}).`);
-    throw new ReadError("The reader for this kind of file did not load. Check your connection and try again.");
+    throw textProblem instanceof ReadError ? new ReadError(`${textProblem.message} Export the curve itself, as columns of numbers.`) : refusal(textProblem ?? e, name);
   }
 }

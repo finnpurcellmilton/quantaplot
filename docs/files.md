@@ -78,7 +78,7 @@ If a table comes out wrong, you can [say how to read it](#how-a-file-was-read).
 
 "Match" means the same number of points, with every value within 1 part in 100,000 of the tallest.
 
-Edinburgh Instruments `.fs` files, Excel `.xlsb` workbooks, Velox `.emd` files and MestReNova `.mnova` documents don't open yet. Export the first as CSV or text, save the second as `.xlsx`, export the third as TIFF, and save the last as JCAMP-DX.
+Edinburgh Instruments `.fs` files, the workbooks `.xlsb`, `.ods` and `.numbers`, Velox `.emd` files and MestReNova `.mnova` documents don't open yet. Export the first as CSV or text, save the workbooks as `.xlsx`, export the pictures as TIFF, and save the last as JCAMP-DX. The page says so too when you open one.
 
 ## How a file was read
 
@@ -119,5 +119,7 @@ What you set is kept in this browser, on this computer, and nowhere else. It hol
 - Saved work holds the traces and not the files. After you open it again, "How it was read" is no longer there.
 
 ## If it doesn't open
+
+The page then says what is the matter, and what to do. What stands in brackets at the end are the words of the reader, which help to find the cause.
 
 If a file doesn't open or looks wrong, please [open an issue](https://github.com/finnpurcellmilton/quantaplot/issues). A sample file helps, as long as you are free to share it publicly.

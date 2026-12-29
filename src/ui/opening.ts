@@ -133,9 +133,7 @@ export async function open(given: Iterable<File>, taken?: (fresh: Trace[], name:
     busy.textContent = folders.length > 1 ? `Reading ${folders.length} NMR experiments\u2026` : "Reading\u2026";
     const from = folders.length > 1 ? "these folders" : folders[0].path.split("/").slice(-2).join("/") || "The NMR files";
     try {
-      const o = await openFolders(folders);
-      await take(o, from);
-      for (const w of ("left" in o && o.left) || []) problem(w);
+      await take(await openFolders(folders), from);
     } catch (e) {
       problem(`${from.charAt(0).toUpperCase()}${from.slice(1)}: ${(e as Error).message}`);
     }
@@ -236,6 +234,7 @@ export async function take(o: Opened, from: string): Promise<void> {
     return;
   }
   turn("figure");
+  for (const w of ("left" in o && o.left) || []) problem(w.startsWith(from) ? w : `${from}: ${w}`);
   if ("traces" in o) add(o.traces);
   else if ("collection" in o) {
     const again = now.following?.choice && chosenAgain(o.collection, now.following.choice);

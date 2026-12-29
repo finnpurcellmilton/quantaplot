@@ -1,4 +1,4 @@
-import { bandReport, clearestBands, findBands, leftOut, widthOf, type Band } from "../core/bands";
+import { bandReport, clearestBands, findBands, infraredText, leftOut, widthOf, type Band } from "../core/bands";
 import type { FigureLabel, Reference, Series, Span, Under } from "../core/figure";
 import type { PlaneLayer, PlaneSpot } from "../core/planedraw";
 import { countable } from "../core/nmrsignals";
@@ -19,6 +19,7 @@ import { absorptionsIn, emissionsIn, isYield, solutionOf, tidy, yieldFrom, yield
 import { valueAt } from "../core/process";
 import { exampleYield } from "../example";
 import { choice, el, field, nameTables, pointing, rich, segments, table } from "./dom";
+import { forPaper } from "./clipboard";
 import { atomsTool } from "./atoms";
 import { bandTool } from "./bandfit";
 import { diffractionTools } from "./diffraction";
@@ -399,6 +400,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     if (left) say(`${left} weaker band${left > 1 ? "s are" : " is"} not in this list.`);
     const faint = leftOut(t, least());
     if (faint) say(faint);
+    answer.append(...forPaper(el("p", { id: "infrared-text" }, rich(infraredText(listed(t)))), "copy-infrared"));
     show(t.name, bandReport(t, bands, chosen, listed(t)), { key: `bands ${t.id}`, traces: [t] });
   }
 

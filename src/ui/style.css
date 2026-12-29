@@ -466,7 +466,7 @@ td { text-align: right; border-top: 1px solid var(--edge); white-space: nowrap; 
 #nmr-signals td:nth-last-child(3) .short { width: 9.5rem; }
 #nmr-signals tr.off td { color: var(--soft); }
 #nmr-signals tr.off .short { opacity: .6; }
-:is(#nmr-text, #cross-text) { max-width: 52rem; line-height: 1.6; overflow-wrap: anywhere; }
+:is(#nmr-text, #cross-text, #infrared-text) { max-width: 52rem; line-height: 1.6; overflow-wrap: anywhere; }
 .card .inline { display: flex; align-items: center; gap: .4rem; font-size: .92rem; }
 .card .inline input { display: inline-block; width: 16rem; margin: 0; font-size: .92rem; }
 .card .inline select { width: auto; margin: 0; font-size: .92rem; }

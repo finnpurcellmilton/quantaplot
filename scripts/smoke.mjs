@@ -1284,6 +1284,10 @@ async function infrared() {
   const rows = await table();
   check("the bands of the ligand are found", ["2922", "2853", "1708", "1464", "722"].every((v) => rows.some((r) => Math.abs(Number(r[0]) - Number(v)) <= 1)), rows.map((r) => r[0]).join(", "));
   check("a band on the flank of another is named as left out", (await page.locator("#answer").innerText()).includes("One less clear band is left out: 1249 cm"));
+  const line = async () => (await page.locator("#infrared-text").innerText()).replace(/\s+/g, " ");
+  check("the bands are written as for a paper", /^IR \(\[ATR, KBr or film\]\) 3006 \(w\), 2922 \(s\), 2853 \(s\), .* cm\S*\.$/.test(await line()), await line());
+  await page.click("#copy-infrared");
+  check("the line can be copied for Word", await until(async () => (await page.locator("#answer").innerText()).includes("Copied. Paste it into Word.")));
   await page.check("[data-band=all]");
   {
     const drawn = await picture();

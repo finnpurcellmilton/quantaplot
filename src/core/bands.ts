@@ -267,6 +267,9 @@ const CM = "cm^{\u22121}";
 /** As in a paper: 2922 (s), 1708 (s), 1284 (m) cm⁻¹. */
 export const bandList = (bands: Band[]): string => `${bands.map((b) => `${b.x.toFixed(0)} (${b.strength})`).join(", ")} ${CM}`;
 
+/** The line for a paper: IR (ATR) 2922 (s), 1708 (s) cm⁻¹. No file says how the sample was held, so the user fills that in. */
+export const infraredText = (bands: Band[]): string => `IR ([ATR, KBr or film]) ${bandList(bands)}.`;
+
 /** One band with its working, and the list of `listed` bands for a report. */
 export function bandReport(s: Trace, all: Band[], band: Band, listed: Band[]): Report {
   const known = s.kind !== "other";

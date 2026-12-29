@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandList, bandReport, findBands, leftOut, widthOf, type Band } from "../src/core/bands";
+import { bandList, bandReport, findBands, infraredText, leftOut, widthOf, type Band } from "../src/core/bands";
 import { toCsv } from "../src/core/csv";
 import { renderFigure, type FigureOptions, type Series } from "../src/core/figure";
 import { absorbance, OPAQUE, opaque, rubberBand, treated, trusted } from "../src/core/infrared";
@@ -278,6 +278,7 @@ describe("infrared bands", () => {
   it("are written as in a paper", () => {
     const bands = findBands(made(BANDS));
     expect(bandList(bands.slice(1, 4))).toBe("2922 (s), 2853 (m), 1708 (s) cm^{\u22121}");
+    expect(infraredText(bands.slice(1, 4))).toBe("IR ([ATR, KBr or film]) 2922 (s), 2853 (m), 1708 (s) cm^{\u22121}.");
     expect(bandReport(made(BANDS), bands, bands[3], [bands[3]]).written.result).toBe("film: infrared band at 1708 (s) cm^{\u22121}.");
   });
 

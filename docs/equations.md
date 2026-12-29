@@ -20,7 +20,7 @@ This page works without a spectrum. Type an equation as you would in an e-mail, 
 - **Goes elsewhere too.** PNG, SVG and PDF, LaTeX (mhchem), plain text for e-mails, `.mol` files and SMILES.
 - **Can be changed later.** Open a picture, PDF or Word file that was saved here, and its equations and structures are back. This works even after Word has saved the file again.
 
-![The same scheme and four equations in Word, numbered (1) to (5)](equations-word.png)
+![The same scheme and four equations as the page copies them for Word, numbered (1) to (5)](equations-word.png)
 
 ![The drawing tools, with a bipyridine ligand and the outline of a ring about to be added](drawing.png)
 

@@ -30,7 +30,7 @@ Drop files onto the page and they are plotted. What is said here holds for all k
 - **Puts chemical structures on the figure.** Open a ChemDraw or `.mol` file, paste SMILES, draw the molecule, or start from a common dye or ligand. It goes where it covers no data, and you can drag it somewhere else. Bonds and letters keep the ACS proportions that ChemDraw uses.
 - **Writes the caption and methods for Word.** One button copies the figure, a numbered caption, your results, the methods and their references. Another saves them as a Word file. The text repeats what your files and settings say, such as the instrument and its scan speed. What they don't say, such as the solvent, is left as a yellow gap for you to fill in. What there is to check about a number stands behind it, also in yellow. If you keep two or more results, their values stand in a table as well, and so does the table of many files. Change what you like: your own sentences stay as they are, and the others go on following the data.
 
-![A page in Word with a figure that has a chemical structure on it, a numbered caption, the results, the methods and a reference](word.png)
+![What the page copies for Word: a figure with a chemical structure on it, a numbered caption, the results, the methods and a reference](word.png)
 
 ## Finishing a figure
 

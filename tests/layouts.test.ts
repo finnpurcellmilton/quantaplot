@@ -1086,11 +1086,12 @@ describe("numbers that stand for a missing reading", () => {
     expect(found.map((t) => t.warnings)).toEqual(Array(6).fill(["12 readings of \u201c-9999\u201d in these curves lie far from all others and probably stand for missing ones."]));
   });
 
-  test("nothing is said of a detector at its limit, nor of nines among numbers like them", async () => {
+  test("nothing is said of a detector at its limit, of nines among numbers like them, nor of the highest peak in a list of masses", async () => {
     const of = async (f: (i: number) => number) => (await everyWay([[W, "Counts"], ...NM.map((nm, i): Cell[] => [nm, f(i)])])).flatMap(([, found]) => found.flatMap((t) => t.warnings));
     expect(await of((i) => Math.min(9999, 400 * i))).toEqual([]);
     expect(await of((i) => 990 + (i % 10))).toEqual([]);
     expect(await of((i) => (i === 30 ? 999 : 5 * i))).toEqual([]);
     expect(await of((i) => (i % 2 ? -99 : -60 - i / 2))).toEqual([]);
+    for (const highest of [999, 9999]) expect(await of((i) => (i === 30 ? highest : 2 + (i % 7)))).toEqual([]);
   });
 });

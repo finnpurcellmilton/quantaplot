@@ -356,8 +356,9 @@ export function codesIn(y: ArrayLike<number>): Code[] {
     const others = Array.from(y).filter((v) => Number.isFinite(v) && v !== value);
     const count = Array.from(y).filter((v) => v === value).length;
     const [low, high] = endsOf(y, value);
-    // a single one can also be a spike, and has to lie further away
-    return others.length > 2 && Math.max(low - value, value - high) > (count > 1 ? 0.5 : 3) * (high - low) ? [{ value, count }] : [];
+    // a single one can also be a spike, and has to lie further away. The highest peak in a list of masses is often scaled to 999 or 9999
+    const away = count > 1 ? 0.5 : value === 999 || value === 9999 ? Infinity : 3;
+    return others.length > 2 && Math.max(low - value, value - high) > away * (high - low) ? [{ value, count }] : [];
   });
 }
 

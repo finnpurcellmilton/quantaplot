@@ -260,7 +260,10 @@ export const writeup = createWriteup($<HTMLDetailsElement>("writeup"), {
     });
     const { written, traces: used, lost } = measure.written(onFigure);
     const more = micrographs.written(plotted, pictures);
-    return { written: [...written, ...more.written], traces: [...new Set([...behind, ...used])], about: more.about, lost };
+    const traces = [...new Set([...behind, ...used])];
+    // blanks, averages and tools hold names too
+    const names = JSON.stringify([traces, micrographs.all().map((p) => p.name), measure.save(true)], (_, v: unknown) => (ArrayBuffer.isView(v) ? undefined : v));
+    return { written: [...written, ...more.written], traces, about: more.about, lost, names };
   },
   async figure() {
     const f = figureNow(Number(select("dpi").value), several());

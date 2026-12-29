@@ -1077,11 +1077,12 @@ async function writing() {
   await page.keyboard.press("Control+End");
   await page.keyboard.type("Ours.");
   await page.locator("#list .name").first().fill("PL of C");
-  await page.locator("#list .name").nth(1).fill("PL of D");
+  await page.locator("#list .name").nth(1).fill("PL of [Ru(bpy)_{3}]^{2+}");
   const results = async () => (await part("Results").innerText()).split("\n").filter((q) => q.trim());
   await until(async () => (await results()).length === 3);
   const now = await results();
-  check("text that was changed by hand is marked when its data change, and the rest is written again", /^PL of C: .*\[Check: The lower end/.test(now[0]) && /^PL of D: /.test(now[1]) && /PL of B\): .* Ours\. \[Check: this sentence was changed by hand/.test(now[2]), now.join(" / "));
+  check("text that was changed by hand is marked when its data change, and the rest is written again", /^PL of C: .*\[Check: The lower end/.test(now[0]) && /^PL of \[Ru\(bpy\)3\]2\+: /.test(now[1]) && /PL of B\): .* Ours\. \[Check: this sentence was changed by hand/.test(now[2]), now.join(" / "));
+  check("square brackets in a name are no gap to fill in", !(await part("Results").locator("mark").allInnerTexts()).some((q) => q.includes("bpy")), (await part("Results").locator("mark").allInnerTexts()).join(" "));
   const [w] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
   const project = JSON.parse(readFileSync(await w.path(), "utf8"));
   const opened = async (what) => {

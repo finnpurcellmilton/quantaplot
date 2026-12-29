@@ -1,3 +1,4 @@
+import { plain } from "./ink";
 import { crc32 } from "./png";
 import type { Source } from "./sources";
 
@@ -23,13 +24,19 @@ export interface Page {
   sources: Source[];
 }
 
-/** Split text at `_{}`, `^{}` and `[gaps]`. */
-export function runs(text: string): Run[] {
+/** What stands in square brackets in names, such as [Ru(bpy)3]Cl2 or benzo[a]pyrene. */
+export const bracketed = (names: string): Set<string> => new Set(plain(names).match(/\[[^[\]]+\]/g));
+
+/** Split text at `_{}`, `^{}` and `[gaps]`. What is known to be part of a name is no gap. */
+export function runs(text: string, named?: Set<string>): Run[] {
   const out: Run[] = [];
   let last = 0;
   for (const m of text.matchAll(/([_^])\{([^{}]*)\}|\[[^[\]]+\]|\bJ(?= = )/g)) {
     if (m.index > last) out.push({ text: text.slice(last, m.index) });
-    out.push(m[1] ? { text: m[2], script: m[1] === "_" ? "sub" : "super" } : m[0] === "J" ? { text: "J", italic: true } : { text: m[0], gap: true });
+    if (m[1]) out.push({ text: m[2], script: m[1] === "_" ? "sub" : "super" });
+    else if (m[0] === "J") out.push({ text: "J", italic: true });
+    else if (named?.has(plain(m[0]))) out.push({ text: "[" }, ...runs(m[0].slice(1, -1)), { text: "]" });
+    else out.push({ text: m[0], gap: true });
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push({ text: text.slice(last) });

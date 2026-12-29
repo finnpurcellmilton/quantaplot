@@ -1,4 +1,4 @@
-import { docx, onPage, plainText, runs, wordHtml, type Page, type Part, type Run } from "../core/docx";
+import { bracketed, docx, onPage, plainText, runs, wordHtml, type Page, type Part, type Run } from "../core/docx";
 import { rewritten, type Stretch } from "../core/rewrite";
 import type { Source } from "../core/sources";
 import { captionLines, fill, GAPS, methods, type About, type Line, type Shown } from "../core/writeup";
@@ -13,7 +13,7 @@ export interface WriteupHost {
   /** The figure, or each of its panels. */
   shown(): Shown | Shown[];
   /** The measurements to describe, and every trace behind them and the figure. */
-  measured(): { written: Written[]; traces: Trace[]; /** How the micrographs were taken. */ about: Sentence[]; lost: Lost[] };
+  measured(): { written: Written[]; traces: Trace[]; /** How the micrographs were taken. */ about: Sentence[]; lost: Lost[]; /** All names, in one text. */ names: string };
   figure(): Promise<{ png: Uint8Array; widthCm: number; heightCm: number; alt: string }>;
   save(blob: Blob, ext: string): void;
 }
@@ -34,6 +34,8 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
   const edited = new Set<Part>();
   /** The sentences and doubts that the program wrote last. One that isn't there any more was taken out by hand. */
   const known: Partial<Record<Part, Set<string>>> = {};
+  /** The square brackets in names, which are no gaps. */
+  let inNames = new Set<string>();
   /** Every source by its address, those in the text in the order of their numbers, and those whose numbers are fixed. */
   const named = new Map<string, Source>();
   let [sources, fixed]: Source[][] = [[], []];
@@ -145,7 +147,7 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
   /** A sentence on the page. It keeps what the program wrote, to know later whether somebody changed it. */
   function sentence({ text, cites = [], doubts = [] }: Line): HTMLElement {
     for (const c of cites) named.set(c.url, c);
-    const s = el("span", {}, ...runs(text).map(piece), ...(cites.length ? [numbers(cites.map((c) => c.url).join(" "))] : []), ...doubts.flatMap((d) => [" ", doubt(d)]), " ");
+    const s = el("span", {}, ...runs(text, inNames).map(piece), ...(cites.length ? [numbers(cites.map((c) => c.url).join(" "))] : []), ...doubts.flatMap((d) => [" ", doubt(d)]), " ");
     s.dataset.from = text;
     return s;
   }
@@ -206,7 +208,8 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
   function render(): void {
     if (!root.open) return;
     const shown = host.shown();
-    const { written, traces, about: pictures, lost } = host.measured();
+    const { written, traces, about: pictures, lost, names } = host.measured();
+    inNames = bracketed(names);
     gone.replaceChildren(...lost.map((q) => el("p", { className: "warn" }, el("b", {}, rich(q.what)), `: this was in the text and can\u2019t be measured any more. ${q.why} `, el("button", { type: "button", className: "undo", onclick: () => {
       q.forget();
       render();

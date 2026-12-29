@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { docx, onPage, plainText, runs, wordHtml, type Page } from "../src/core/docx";
+import { bracketed, docx, onPage, plainText, runs, wordHtml, type Page } from "../src/core/docx";
 import { crc32 } from "../src/core/png";
 import type { Spectrum } from "../src/core/types";
 import { mainFeature, peakReport, peakRows, plainReport, stokesReport, toCheck, yieldReport, type Report } from "../src/core/working";
@@ -205,6 +205,9 @@ describe("Word", () => {
     expect(runs("a_{2}b^{\u22121} [gap] c")).toEqual([{ text: "a" }, { text: "2", script: "sub" }, { text: "b" }, { text: "\u22121", script: "super" }, { text: " " }, { text: "[gap]", gap: true }, { text: " c" }]);
     // the J of a coupling constant is slanted, and no other
     expect(runs("(d, J = 8.1 Hz) J. Chem.").filter((r) => r.italic)).toEqual([{ text: "J", italic: true }]);
+    // brackets that belong to a name are no gap
+    const named = bracketed('"[Ru(bpy)_{3}]Cl_{2} em","benzo[a]pyrene"');
+    expect(runs("[Ru(bpy)_{3}]Cl_{2} and benzo[a]pyrene in [solvent]", named).filter((r) => r.gap || r.script)).toEqual([{ text: "3", script: "sub" }, { text: "2", script: "sub" }, { text: "[solvent]", gap: true }]);
   });
 
   it("writes a file with a picture, a numbered caption and marked gaps", () => {

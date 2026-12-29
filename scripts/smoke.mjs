@@ -4439,6 +4439,11 @@ async function drafts() {
   const other = await open(context);
   await other.waitForTimeout(400);
   check("work on a page that is still open isn't offered on another", !(await other.locator("#drafts").isVisible()));
+  // that one waits for it. If it still did when it closes, it would be the next to get it, and the browser can take a minute to end a page
+  const waiting = (n) => until(async () => (await page.evaluate(async () => (await navigator.locks.query()).pending.length)) === n);
+  const waited = await waiting(1);
+  await other.evaluate(() => void dispatchEvent(new PageTransitionEvent("pagehide")));
+  check("and that one doesn't wait for it any longer once it closes", waited && (await waiting(0)));
   await other.close();
   // a page that closes lets go of its draft itself, and takes it up again if one goes back to it
   const holds = (yes) => page.waitForFunction(async (yes) => (await navigator.locks.query()).held.some((l) => l.name.startsWith("quantaplot draft ")) === yes, yes, { polling: 100 }).then(() => true, () => false);

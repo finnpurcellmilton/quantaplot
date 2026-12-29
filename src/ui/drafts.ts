@@ -204,13 +204,15 @@ export function createDrafts(root: HTMLElement, box: HTMLInputElement, version: 
 
   /** Pages that were open when this one looked. */
   const others = new Set<string>();
+  /** Ends the waiting for them. */
+  let waiting = new AbortController();
   async function find(): Promise<void> {
     const held = new Set((await navigator.locks?.query())?.held?.flatMap((l) => l.name ?? []) ?? []);
     // after a reload the page from before is often still closing, so look again as soon as one of them is gone
     for (const name of held) {
       if (!name.startsWith(LOCK) || name === lockOf(id) || others.has(name)) continue;
       others.add(name);
-      void navigator.locks.request(name, () => undefined).then(() => inTurn(find)).catch(() => undefined);
+      void navigator.locks.request(name, { signal: waiting.signal }, () => undefined).then(() => inTurn(find)).catch(() => undefined);
     }
     const all = await answer((await db()).transaction(DRAFTS).objectStore(DRAFTS).getAll() as IDBRequest<Draft[]>);
     const mine = all.filter((d) => d.id !== id && !held.has(lockOf(d.id)));
@@ -293,11 +295,16 @@ export function createDrafts(root: HTMLElement, box: HTMLInputElement, version: 
     if (timer) look();
     // on a busy computer, a browser can take many seconds to do this for a page that is gone
     letGo();
+    // it would be the next to get the draft of another page, and keep it from those that are open
+    waiting.abort();
   });
   addEventListener("pageshow", (e) => {
     if (!e.persisted) return;
     // back again, and another page may have taken the draft meanwhile
     hold();
+    waiting = new AbortController();
+    others.clear();
+    void inTurn(find).catch(() => undefined);
     there = new Set();
     known = null;
     look();

@@ -11,8 +11,19 @@ export const r2 = (v: number) => String(Math.round(v * 100) / 100);
 /** Width of text in Arial, in ems. Close enough to lay out margins without a browser. */
 export function textWidth(s: string): number {
   let w = 0;
-  for (const c of plain(s)) {
-    if ("iljI|!.,:;'".includes(c)) w += 0.26;
+  let last = 0;
+  for (const m of s.matchAll(MARKUP)) {
+    w += runs(s.slice(last, m.index)) + SCRIPT * runs(m[2].replace(/-/g, "\u2212"));
+    last = m.index + m[0].length;
+  }
+  return w + runs(s.slice(last));
+}
+
+function runs(s: string): number {
+  let w = 0;
+  for (const c of s) {
+    if (c === "\u2026") w += 1;
+    else if ("iljI|!.,:;'".includes(c)) w += 0.26;
     else if (" ft()[]/\\-r".includes(c)) w += 0.32;
     else if (c >= "0" && c <= "9") w += 0.556;
     else if ("mMW@%".includes(c)) w += 0.86;
@@ -24,6 +35,9 @@ export function textWidth(s: string): number {
 
 /** `CuInS_{2}` and `cm^{-1}` as sub- and superscripts. Bare underscores stay, as file names use them. */
 const MARKUP = /([_^])\{([^{}]*)\}/g;
+
+/** Size of sub- and superscripts, as a share of the letters. */
+const SCRIPT = 0.72;
 
 export const plain = (s: string) => s.replace(MARKUP, "$2");
 
@@ -37,7 +51,7 @@ export function markup(s: string, size: number): string {
     const shift = m[1] === "_" ? 0.22 : -0.36;
     const inner = esc(m[2].replace(/-/g, "\u2212"));
     out += esc(s.slice(last, m.index));
-    out += `<tspan dy="${r2(shift * size)}" font-size="${r2(size * 0.72)}">${inner}</tspan>`;
+    out += `<tspan dy="${r2(shift * size)}" font-size="${r2(size * SCRIPT)}">${inner}</tspan>`;
     last = m.index + m[0].length;
     // move the baseline back for what follows
     if (last < s.length) out += `<tspan dy="${r2(-shift * size)}">\u200b</tspan>`;

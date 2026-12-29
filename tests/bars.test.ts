@@ -242,7 +242,7 @@ describe("drawing bars", () => {
 describe("names under an axis", () => {
   const room = { small: 7, wide: 180, left: 30, tall: 74 };
   it("stand side by side, then in lines, then slanting, then upright", () => {
-    expect(layNames(["Core", "Shell"], room)).toEqual({ rows: [["Core"], ["Shell"]], turn: 0, height: 7 });
+    expect(layNames(["Core", "Shell"], room)).toEqual({ rows: [["Core"], ["Shell"]], turn: 0, height: 7, cut: [], shared: "" });
     const lines = layNames(["Mercaptopropionic acid", "Oleic acid", "Thiol"], { ...room, wide: 195 });
     expect([lines.turn, lines.rows[0]]).toEqual([0, ["Mercaptopropionic", "acid"]]);
     const eight = ["Raney nickel", "Copper powder", "None", "Fe", "Ruthenium", "Platinum", "Cobalt", "Zinc"];
@@ -254,6 +254,10 @@ describe("names under an axis", () => {
     const r = layNames(long, room);
     expect(r.height).toBeLessThanOrEqual(room.tall + room.small);
     for (const [n] of r.rows) expect(n.endsWith("\u2026") && textWidth(n) * 7 * (r.turn === 90 ? 1 : Math.SQRT1_2) <= room.tall + 0.01).toBe(true);
+    expect([r.cut, r.shared]).toEqual([[0, 1, 2, 3, 4, 5], ""]);
+    // what all of them begin with goes before any of them is cut
+    const files = layNames(["pH3", "pH5", "pH7", "pH9"].map((p) => `AH230605_PAC_film_of_the_second_batch_in_buffer_${p}`), room);
+    expect(files).toMatchObject({ rows: [["pH3"], ["pH5"], ["pH7"], ["pH9"]], turn: 0, cut: [], shared: "AH230605_PAC_film_of_the_second_batch_in_buffer_" });
     // upright where only the slanting name would be cut
     expect(layNames(["Pd/C 5 wt% on carbon", "a b", "c", "d", "e", "f", "g", "h"], { ...room, left: 10 }).rows[0]).toEqual(["Pd/C 5 wt% on carbon"]);
   });

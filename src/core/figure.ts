@@ -3,7 +3,7 @@ import { atLeastTwo, CLOSE, logTicks, stepped, uneven } from "./ticks";
 import { blankOutside, valueAt } from "./process";
 import { convertX, isPhoton } from "./units";
 import type { BarFill, GivenError } from "./bars";
-import { layNames, type NameRow } from "./names";
+import { fitNames, layNames, type NameRow, type Shortened } from "./names";
 import { brightness, legible, wavelengthColor } from "./palette";
 import { layNotes, type FigureNote, type NotePlace } from "./notes";
 import { esc, FONT, INK, markup, number, plain, r2, textWidth, tickText } from "./ink";
@@ -227,6 +227,8 @@ export interface Geometry {
   drawings: Box[];
   /** Upright labels that there was no space for. */
   omitted: string[];
+  /** What was done to names that are too long, in the key, on the traces or along the axis. */
+  names?: Shortened[];
   /** Drawn in three dimensions, so a place on the paper isn't one on the axes. */
   solid?: boolean;
   /** What the axis on the right runs over, where there is one. */
@@ -356,7 +358,8 @@ const minus = (v: number): string => String(v).replace("-", "\u2212");
 const oneColor = (list: Series[]): string | null => (list.length && list.every((s) => s.color === list[0].color) ? list[0].color : null);
 
 /** `room` and `low` are the shares of the height kept clear above and below the data for the key and labels, and `even` has the ranges for scales that are equal. */
-function draw(given: Series[], o: FigureOptions, room: number, low = 0, even?: { x: [number, number]; y: [number, number]; round: number }): Drawn {
+/** `keyed` is the key where its place was found already. */
+function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number, low = 0, even?: { x: [number, number]; y: [number, number]; round: number }): Drawn {
   const two = o.right !== undefined && given.some((s) => s.right) && given.some((s) => !s.right);
   const tints = two && o.right!.tint ? [oneColor(given.filter((s) => !s.right)), oneColor(given.filter((s) => s.right))] : [null, null];
   const tinted = tints[0] !== null && tints[1] !== null && tints[0] !== tints[1];
@@ -421,7 +424,7 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0, even?: {
   /** Spectra that are moved apart can have their names on them, which is what is usual for NMR. */
   const onLines = (o.legend === "along" || (o.legend === "auto" && o.spans !== undefined)) && named.length > 1 && given.every((s) => s.shift !== undefined && !s.right);
   const legend = o.legend === "along" ? "auto" : o.legend;
-  const key = !onLines && (named.length > 1 || named[0]?.columns) && legend !== "none" ? measureKey(named, small, W * 0.42) : null;
+  const key = !onLines && (named.length > 1 || named[0]?.columns) && legend !== "none" ? (o.keyed ?? measureKey(named, small, W * 0.42)) : null;
   /** Names along the axis, laid out for about the width that the plot will have. */
   const names: NameRow | null = o.names?.length ? layNames(o.names, { small, tall: H * 0.42, left: Math.max(f * 3.6, o.insetLeft ?? 0), wide: W - Math.max(f * 4.4, o.insetLeft ?? 0) - Math.max(f * (two ? 4 : 1.1) + (key && legend === "out" ? key.width + f * 0.3 : 0), o.insetRight ?? 0) }) : null;
   /** Where the horizontal axis is; the same as the bottom of the plot unless residuals come between. */
@@ -551,28 +554,34 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0, even?: {
     const { kind } = o.notes![i];
     return hidden ? [] : kind === "upright" ? [{ x: ends[0][0], y: top, width: 0, height: bottom - top }] : kind === "level" ? [{ x: left, y: ends[0][1], width: right - left, height: 0 }] : [];
   });
-  if (key && legend === "auto") {
+  if (key && !o.keyed && (legend === "auto" || (legend !== "out" && !simple(key)))) {
     // A key must not hide data. Use a clear corner, or make room above, or go outside.
     const taken = [...tags, ...written, ...placed.filter((b) => b !== null)];
-    const corners = (["tr", "tl", "br", "bl"] as const).map((c) => {
-      const at = spot(c, key, { left, right, top, bottom, small });
-      return { c, hits: covered(solid, key, at, px, py, taken), crossed: covered([], key, at, px, py, crossing) };
-    });
+    /** Long names can take more of the width, or more lines, where that hides nothing. */
+    const [wide, wider] = simple(key) ? [] : [1, 2].map((lines) => measureKey(named, small, W * 0.7, lines));
+    const ways = simple(key) ? [key] : [...[wide, key, wider].filter((k) => asGiven(k) && k.width + small * 1.2 <= right - left), key];
+    const corners = ways.flatMap((k) =>
+      (legend === "auto" ? (["tr", "tl", "br", "bl"] as const) : [legend as Corner]).map((c) => {
+        const at = spot(c, k, { left, right, top, bottom, small });
+        return { c, k, hits: covered(solid, k, at, px, py, taken), crossed: covered([], k, at, px, py, crossing) };
+      }),
+    );
     // a line of the user's own can cross the key where every other corner has data in it
     const clear = corners.find((k) => !k.hits && !k.crossed) ?? corners.find((k) => !k.hits);
-    if (clear) return draw(given, { ...o, legend: clear.c }, room, low);
+    if (clear) return draw(given, { ...o, legend: clear.c, keyed: clear.k }, room, low);
+    if (legend !== "auto") return draw(given, { ...o, keyed: asGiven(key) ? key : ways[0] }, room, low);
     const share = (key.height + small * (tags.length ? 2.4 : 1.2)) / (bottom - top);
     // over bars that all reach high, the space for the key would be most of the figure
     if (!fixed && (!o.yLog || !rLog) && !piled && share <= 0.35) {
       for (const [corner, more] of [["tr", share], ["tl", share], ["tr", 1.8 * share], ["tl", 1.8 * share]] as const) {
         if (more > 0.5) break;
-        const grown = draw(given, { ...o, legend: corner }, 1 - (1 - room) * (1 - more), low);
+        const grown = draw(given, { ...o, legend: corner, keyed: key }, 1 - (1 - room) * (1 - more), low);
         // the space over the data can have a note in it
         const g = grown.geometry;
         if (!covered([], key, spot(corner, key, { ...g, small }), px, py, takenBy(o.notes ?? [], g.notes ?? []))) return grown;
       }
     }
-    return draw(given, { ...o, legend: "out" }, room, low);
+    return draw(given, { ...o, legend: "out", keyed: key }, room, low);
   }
 
   const keyAt = key && (legend === "out" ? ([right + side + f * 0.7, top] as [number, number]) : spot(legend as Corner, key, { left, right, top, bottom, small }));
@@ -836,7 +845,7 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0, even?: {
   if (key && keyAt) out.push(drawKey(named, key, ...keyAt, small, o, (s) => marked.indexOf(s)));
   if (o.map && bar) out.push(drawBar(o.map, bar, right, top, bottom, f, small));
   if (o.letter) out.push(`<text x="${r2(f * 0.4)}" y="${r2(f * 1.15)}" font-size="${r2(f * 1.15)}" font-weight="bold">${esc(o.letter)}</text>`);
-  return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, toY, drawings, omitted, notes: noted.map((n) => n.place), ...(yRight && { yRight, logs: [o.yLog, rLog] as [boolean, boolean] }), ...(cut && { gone: cut }), ...((bar || (key && legend === "out")) && { beside: true }) } };
+  return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, toY, drawings, omitted, names: [key, names, onLines && lineNames(named, small, left, right)].filter((n) => !!n), notes: noted.map((n) => n.place), ...(yRight && { yRight, logs: [o.yLog, rLog] as [boolean, boolean] }), ...(cut && { gone: cut }), ...((bar || (key && legend === "out")) && { beside: true }) } };
 }
 
 /** How far apart the points of a series are where it was drawn last, which the key has to know too. */
@@ -1249,8 +1258,11 @@ function placeAround(labels: FigureLabel[], series: Series[], size: number, a: {
 
 type Corner = "tl" | "tr" | "bl" | "br";
 
-interface Key {
-  labels: string[];
+interface Key extends Shortened {
+  /** The lines of each name. */
+  rows: string[][];
+  /** Where each name begins, from the corner of the key. */
+  at: [number, number][];
   /** Length of the line drawn beside each name. */
   dash: number;
   line: number;
@@ -1258,37 +1270,35 @@ interface Key {
   height: number;
 }
 
-/** Lay out the key, shortening names that would take more than `most` points. */
-function measureKey(series: Series[], size: number, most: number): Key {
+/** Lay out the key in at most `most` points, with up to `lines` lines for each name. */
+function measureKey(series: Series[], size: number, most: number, lines = 2): Key {
   const dash = size * 1.7;
-  const room = most - dash - size * 0.45;
-  const fits = (s: string) => textWidth(s) * size <= room;
-  /** A name that is cut before `tail`, which stands at its end. */
-  const cut = (s: string, tail: string, suffix: string): string => {
-    let own = s.slice(0, s.length - tail.length);
-    while (own.length > 1 && !fits(`${own.trimEnd()}\u2026${tail}${suffix}`)) own = own.slice(0, -1);
-    return `${own.trimEnd()}\u2026${tail}${suffix}`;
-  };
-  // what stands in brackets at the end tells curves of one file apart
-  const short = series.map(({ label, suffix = "" }) => {
-    if (fits(label + suffix)) return label + suffix;
-    const s = plain(label);
-    const tail = / \([^()]+\)$/.exec(s)?.[0] ?? "";
-    return cut(s, tail && fits(`${s.slice(0, 5)}\u2026${tail}${suffix}`) ? tail : "", suffix);
-  });
-  // names that begin alike and are cut to the same are cut in the middle
-  const labels = short.map((l, i) => {
-    const s = plain(series[i].label);
-    const same = short.some((q, k) => k !== i && q === l && plain(series[k].label) !== s);
-    return same ? cut(s, s.slice(-Math.floor(0.55 * l.length)), series[i].suffix ?? "") : l;
-  });
+  const beside = dash + size * 0.45;
   const line = size * 1.3;
-  return { labels, dash, line, width: dash + size * 0.45 + Math.max(...labels.map(textWidth)) * size, height: series.length * line };
+  const names = fitNames(series.map(nameOf), (most - beside) / size, lines);
+  const at: [number, number][] = [];
+  let height = 0;
+  for (const r of names.rows) {
+    at.push([0, height]);
+    height += line + (r.length - 1) * LEADING * size;
+  }
+  return { ...names, at, dash, line, height, width: beside + Math.max(...names.rows.flat().map(textWidth)) * size };
 }
+
+const nameOf = (s: Series) => s.label + (s.suffix ?? "");
+/** From one line of a name to the next, in letter heights. */
+const LEADING = 1.1;
+/** Whether every name is whole. */
+const asGiven = (n: Shortened) => !n.shared && !n.cut.length;
+/** Whether every name is whole and on one line. */
+const simple = (k: Key) => asGiven(k) && k.rows.every((r) => r.length === 1);
+
+/** Names that stand on the traces, each on one line. */
+const lineNames = (series: Series[], size: number, left: number, right: number) => fitNames(series.map(nameOf), ((right - left) * 0.7) / size, 1);
 
 /** The names of traces that are moved apart, each just over its line where that is flat, and in its colour. */
 function namesOn(series: Series[], size: number, a: { left: number; right: number }, px: (v: number) => number, py: (v: number) => number, taken: Box[]): Tag[] {
-  const { labels } = measureKey(series, size, (a.right - a.left) * 0.5);
+  const labels = lineNames(series, size, a.left, a.right).rows.flat();
   const step = size / 2;
   return series.map((s, k) => {
     const [width, height] = [textWidth(labels[k]) * size, size * 1.1];
@@ -1381,17 +1391,17 @@ function covered(series: Series[], key: Key, [x, y]: [number, number], px: (v: n
   return n;
 }
 
-function drawKey(series: Series[], key: Key, x: number, y: number, size: number, o: Pick<FigureOptions, "fontPt" | "linePt" | "id">, kind: (s: Series) => number): string {
+function drawKey(series: Series[], key: Key, x0: number, y: number, size: number, o: Pick<FigureOptions, "fontPt" | "linePt" | "id">, kind: (s: Series) => number): string {
   const { linePt } = o;
   const rows = series.map((s, i) => {
-    const mid = y + (i + 0.5) * key.line;
+    const [x, mid] = [x0 + key.at[i][0], y + key.at[i][1] + key.line / 2];
     const point = s.marks ? `<path d="${markPath(s.shape ?? kind(s), x + key.dash / 2, mid, markSize(s, o))}" ${s.hollow ? `fill="#ffffff" stroke="${esc(s.color)}" stroke-width="${r2(markSize(s, o) * 0.32)}"` : `fill="${esc(s.color)}"`}/>` : "";
     const thick = s.width ?? linePt;
     const tint = s.shade ? `<rect x="${r2(x)}" y="${r2(mid)}" width="${r2(key.dash)}" height="${r2(size * 0.4)}" fill="${esc(s.color)}" fill-opacity="0.18"/>` : "";
     const own = s.bars && fillOf(s.color, s.bars.fill, `${o.id ?? ""}key${i}`, { linePt, small: size });
     return (
       (own ? `${own.defs}<rect x="${r2(x + own.edge / 2)}" y="${r2(mid - size * 0.36)}" width="${r2(key.dash - own.edge)}" height="${r2(size * 0.72)}" ${own.look}/>` : s.columns || s.fill ? `<rect x="${r2(x)}" y="${r2(mid - size * 0.32)}" width="${r2(key.dash)}" height="${r2(size * 0.64)}" fill="${esc(s.color)}" fill-opacity="0.35" stroke="${esc(s.color)}" stroke-width="${r2(linePt * 0.75)}"/>` : s.marks === "points" ? point : `${tint}<path d="M${r2(x)} ${r2(mid)}h${r2(key.dash)}" stroke="${esc(s.color)}" stroke-width="${r2(Math.max(thick, 1.2))}" fill="none"${dashes(s.dash, thick)}/>${point}`) +
-      `<text x="${r2(x + key.dash + size * 0.45)}" y="${r2(mid + size * 0.35)}">${markup(key.labels[i], size)}</text>`
+      key.rows[i].map((t, k) => `<text x="${r2(x + key.dash + size * 0.45)}" y="${r2(mid + size * (0.35 + k * LEADING))}">${markup(t, size)}</text>`).join("")
     );
   });
   return `<g font-size="${r2(size)}">${rows.join("")}</g>`;

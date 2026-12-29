@@ -421,9 +421,16 @@ describe("the figure, the texts and saved work", () => {
     expect([c.kind, c.slope]).toEqual(["dtg", (slope as unknown as Spectrum).slope]);
   });
   test("names that are cut in the key keep what tells them apart", () => {
-    const series = ["TGA", "DSC"].map((k) => ({ x: Float64Array.of(0, 1), y: Float64Array.of(0, 1), color: "#000", dash: "", label: `a-very-long-name-of-a-file-from-an-instrument (${k})` }));
-    const { svg } = renderFigure(series, { widthCm: 6, heightCm: 5, fontPt: 8, linePt: 1, xLabel: "x", yLabel: "y", legend: "tr" } as unknown as FigureOptions);
-    const texts = [...svg.matchAll(/<text[^>]*>([^<]*\u2026[^<]*)/g)].map((m) => m[1]);
-    expect(texts.map((s) => s.slice(-5))).toEqual(["(TGA)", "(DSC)"]);
+    const key = (names: string[]) => {
+      const { svg, geometry } = renderFigure(names.map((label) => ({ x: Float64Array.of(0, 1), y: Float64Array.of(0, 1), color: "#000", dash: "", label })), { widthCm: 6, heightCm: 5, fontPt: 8, linePt: 1, xLabel: "x", yLabel: "y", legend: "tr" } as unknown as FigureOptions);
+      return { texts: [...svg.matchAll(/<text x="[\d.]+" y="[\d.]+">([^<]*)/g)].map((m) => m[1]).filter((t) => /[a-zTD]/.test(t)), names: geometry.names![0] };
+    };
+    const long = "a-very-long-name-of-a-file-from-an-instrument-in-another-room-of-the-same-building";
+    // one file: what both begin with is left out, and that is told
+    expect(key(["TGA", "DSC"].map((k) => `${long} (${k})`))).toMatchObject({ texts: ["TGA", "DSC"], names: { shared: `${long} `, cut: [] } });
+    // two files: cut before what stands in brackets
+    const two = key([`${long} (TGA)`, `not-${long} (DSC)`]);
+    expect(two.texts.join(" ")).toMatch(/^a-very.*\u2026 \(TGA\) not-.*\u2026 \(DSC\)$/);
+    expect(two.names).toMatchObject({ shared: "", cut: [0, 1] });
   });
 });

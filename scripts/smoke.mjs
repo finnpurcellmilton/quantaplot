@@ -1600,6 +1600,13 @@ async function axes() {
   check("columns with different units aren't called an intensity", mixed.includes("Value (mixed units)") && (await note()).includes("in different units"), `${mixed}; ${await note()}`);
   const one = await titled("one.csv", { "Wavelength (nm)": nm, "CdSe 5 min": nm.map(dots) });
   check("the name of a sample is no title of an axis", !one.includes("CdSe") && one.includes("Intensity (a.u.)"), one);
+
+  const buffer = "CdTe dots with mercaptopropionic acid";
+  const long = await titled("ph.csv", { "Wavelength (nm)": nm, [`${buffer} pH 7.4 absorbance`]: nm.map(dots), [`${buffer} pH 10.0 absorbance`]: nm.map((v) => dots(v - 12)) });
+  check("long names keep their numbers in the key", /pH 7\.4/.test(long) && /pH 10\.0/.test(long) && !long.includes("\u2026"), long);
+  await page.screenshot({ path: join(pictures, "long-names.png") });
+  const files = await titled("films.csv", { "Wavelength (nm)": nm, ...Object.fromEntries([100, 150, 200, 250, 300].map((t, i) => [`${buffer} in a film of polymer on glass that was washed twice with ethanol_annealed ${t} C`, nm.map((v) => dots(v - 12 * i))])) });
+  check("what all names begin with is left out before any is cut, and the page says so", files.includes("annealed 100 C") && !files.includes("polymer") && (await note()).includes("All names begin with"), `${files}; ${await note()}`);
 }
 
 /** A control by the name that it has itself, also where the words beside it come first in what it is called (see `field` in ui/dom.ts). */

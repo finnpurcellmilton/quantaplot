@@ -1,8 +1,81 @@
-import { plain, textWidth } from "./ink";
+import { textWidth } from "./ink";
 
-/* Names along the horizontal axis of a bar chart: side by side in one or more lines, or turned where they are too long for that. */
+/* Names in the key and along the horizontal axis of a bar chart: whole if there is any way, or else shortened so that they can still be told apart. */
 
-export interface NameRow {
+/** What was done to names that are too long. */
+export interface Shortened {
+  /** What all of them begin with, where that is left out. */
+  shared: string;
+  /** Which ones are cut, by their place in the list. */
+  cut: number[];
+}
+
+/** What stays together where a name is cut: a number, and a letter with what stands under or over it. */
+const PIECE = /(?:\d+(?:[.,]\d+)*|[_^]\{[^{}]*\}|[^])(?:[_^]\{[^{}]*\})*/gu;
+const pieces = (s: string): string[] => s.match(PIECE) ?? [];
+
+/** What all names begin with, up to the end of a word. A number keeps the word before it, as in "pH 7". */
+function sharedStart(names: string[]): string {
+  const all = names.map(pieces);
+  const first = all[0];
+  const gap = (i: number) => /^[-_\s]$/.test(first[i] ?? "");
+  let n = 0;
+  if (names.length > 1) while (all.every((p) => n < p.length - 1 && p[n] === first[n])) n++;
+  while (n && !gap(n - 1)) n--;
+  if (all.some((p) => /^\d/.test(p[n]))) {
+    while (n && gap(n - 1)) n--;
+    while (n && !gap(n - 1)) n--;
+  }
+  return first.slice(0, n).join("");
+}
+
+/** Lay out names, and where some would be cut, do it again without what all of them begin with. */
+function shorten<T extends { cut: number[] }>(names: string[], lay: (names: string[]) => T): T & Shortened {
+  const whole = lay(names);
+  const shared = whole.cut.length ? sharedStart(names) : "";
+  if (!shared) return { ...whole, shared };
+  const own = names.map((n) => n.slice(shared.length));
+  // the page itself puts "(TGA)" or "(1st heating)" behind the name of a file
+  return { ...lay(own.every((n) => /^\([^()]+\)$/.test(n)) ? own.map((n) => n.slice(1, -1)) : own), shared };
+}
+
+/** A name cut before `tail`, which stands at its end, until it `fits`. */
+function cutTo(name: string, tail: string, fits: (s: string) => boolean): string {
+  const own = pieces(name.slice(0, name.length - tail.length));
+  const text = () => `${own.join("").replace(/[-\s,;:(]+$/, "")}\u2026${tail}`;
+  while (own.length > 1 && !fits(text())) own.pop();
+  return text();
+}
+
+/** Names in at most `lines` lines that are `room` ems long. */
+export function fitNames(names: string[], room: number, lines: number): Shortened & { rows: string[][] } {
+  return shorten(names, (list) => {
+    const broken = (n: string, wide = room) => wrapped(n, wide, lines, FILE_WORD);
+    const lay = (wide: number) => list.map((n) => broken(n, wide));
+    const count = (rows: (string[] | null)[]) => rows.reduce((n, r) => n + (r?.length ?? Infinity), 0);
+    const most = lay(room);
+    if (!most.includes(null)) return { rows: ([0.4, 0.5, 0.6, 0.7, 0.8, 0.9].map((k) => lay(k * room)).find((rows) => count(rows) === count(most)) ?? most) as string[][], cut: [] };
+    const cut = (n: string, tail: string) => [tail, ""].map((t) => cutTo(n, t, (s) => broken(s) !== null)).find((s) => broken(s)) ?? cutTo(n, "", () => false);
+    // what stands in brackets at the end tells curves of one file apart
+    const short = list.map((n, i) => {
+      const tail = / \([^()]+\)$/.exec(n)?.[0] ?? "";
+      return most[i] ? n : cut(n, textWidth(tail) < 0.6 * room * lines ? tail : "");
+    });
+    // names that begin alike and are cut to the same are cut in the middle
+    const texts = short.map((s, i) => {
+      if (most[i] || !short.some((q, k) => q === s && list[k] !== list[i])) return s;
+      const own = pieces(list[i]);
+      let from = own.length - 1;
+      while (from > 1 && textWidth(own.slice(from - 1).join("")) < 0.5 * room * lines) from--;
+      return cut(list[i], own.slice(from).join(""));
+    });
+    return { rows: texts.map((s) => broken(s) ?? [s]), cut: most.flatMap((r, i) => (r ? [] : [i])) };
+  });
+}
+
+/* Names along an axis: side by side in one or more lines, or turned where they are too long for that. */
+
+export interface NameRow extends Shortened {
   /** The lines of each name. */
   rows: string[][];
   /** How far they are turned, in degrees. */
@@ -15,10 +88,15 @@ const LINE = 1.18;
 /** More lines than this are hard to read. */
 const MOST = 3;
 
-/** Break a name at spaces, and after hyphens and slashes. Null when a word is too long. */
-function wrapped(name: string, room: number): string[] | null {
-  // a word with a subscript stays whole
-  const words = name.match(/(?:[_^]\{[^{}]*\}|[^\s\-/])+[-/]*\s*|[-/]+\s*/g) ?? [name];
+/** Words, which end at spaces, hyphens and slashes. One with a subscript stays whole, and so does a number below zero. */
+const WORD = /(?:[_^]\{[^{}]*\}|(?<![^\s(=])-(?=\d)|[^\s\-/])+[-/]*\s*|[-/]+\s*/g;
+/** In the names of files, underscores stand for spaces. */
+const FILE_WORD = /(?:[_^]\{[^{}]*\}|(?<![^\s(=_])-(?=\d)|[^\s\-/_\u2026])+(?:[-/\u2026]|_(?!\{))*\s*|(?:[-/\u2026]|_(?!\{))+\s*/g;
+
+/** Break a name between words. Null when a word is too long. */
+function wrapped(name: string, room: number, most = MOST, word = WORD): string[] | null {
+  if (!name.trim()) return [""];
+  const words = name.match(word) ?? [name];
   const lines: string[] = [];
   for (const w of words) {
     const last = lines.at(-1);
@@ -26,30 +104,28 @@ function wrapped(name: string, room: number): string[] | null {
     else lines.push(w);
   }
   const out = lines.map((l) => l.trim()).filter(Boolean);
-  return out.length && out.length <= MOST && out.every((l) => textWidth(l) <= room) ? out : null;
+  return out.length && out.length <= most && out.every((l) => textWidth(l) <= room) ? out : null;
 }
 
 /** `wide` is the width of the plot, `left` the space to its left, and `tall` the most that names may take up. */
-export function layNames(names: string[], a: { small: number; wide: number; left: number; tall: number }): NameRow {
+export const layNames = (names: string[], a: { small: number; wide: number; left: number; tall: number }): NameRow => shorten(names, (list) => layRow(list, a));
+
+function layRow(names: string[], a: { small: number; wide: number; left: number; tall: number }): Omit<NameRow, "shared"> {
   const pitch = a.wide / names.length;
   const flat = names.map((n) => wrapped(n, pitch / a.small - 0.35));
-  if (flat.every((l) => l !== null) && Math.max(...flat.map((l) => l.length)) * LINE * a.small < a.tall) return { rows: flat, turn: 0, height: a.small * (1 + (Math.max(...flat.map((l) => l.length)) - 1) * LINE) };
+  if (flat.every((l) => l !== null) && Math.max(...flat.map((l) => l.length)) * LINE * a.small < a.tall) return { rows: flat, cut: [], turn: 0, height: a.small * (1 + (Math.max(...flat.map((l) => l.length)) - 1) * LINE) };
   if (pitch < a.small * 1.5) return turned(names, 90, pitch, a);
   // upright is harder to read, but better than a name that is cut off
   const [slanting, upright] = ([45, 90] as const).map((turn) => turned(names, turn, pitch, a));
-  const cut = (r: NameRow) => r.rows.filter(([n]) => n.endsWith("\u2026")).length;
-  return cut(upright) < cut(slanting) ? upright : slanting;
+  return upright.cut.length < slanting.cut.length ? upright : slanting;
 }
 
-function turned(names: string[], turn: 45 | 90, pitch: number, a: { small: number; left: number; tall: number }): NameRow {
+function turned(names: string[], turn: 45 | 90, pitch: number, a: { small: number; left: number; tall: number }): Omit<NameRow, "shared"> {
   const lean = turn === 90 ? 1 : Math.SQRT1_2;
   const rows = names.map((n, i) => {
     // it ends under its bars and starts further left and down, which has to be on the paper
     const most = Math.min((a.tall / lean) / a.small, turn === 90 ? Infinity : (a.left + (i + 0.5) * pitch) / lean / a.small);
-    if (textWidth(n) <= most) return [n];
-    let s = plain(n);
-    while (s.length > 1 && textWidth(`${s}\u2026`) > most) s = s.slice(0, -1);
-    return [`${s.trimEnd()}\u2026`];
+    return [textWidth(n) <= most ? n : cutTo(n, "", (s) => textWidth(s) <= most)];
   });
-  return { rows, turn, height: Math.max(...rows.map(([n]) => textWidth(n))) * a.small * lean + (turn === 90 ? 0 : a.small * 0.75) };
+  return { rows, cut: rows.flatMap(([s], i) => (s === names[i] ? [] : [i])), turn, height: Math.max(...rows.map(([n]) => textWidth(n))) * a.small * lean + (turn === 90 ? 0 : a.small * 0.75) };
 }

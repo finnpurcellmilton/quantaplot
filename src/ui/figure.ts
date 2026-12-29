@@ -1,6 +1,7 @@
 /** Draws the panel at hand. */
 
 import { autoY, renderFigure, wrap, type FigureOptions, type FrameStyle, type LegendPlace, type Series } from "../core/figure";
+import { plain } from "../core/ink";
 import { againstPotential, headedLabel, mixed, ramanLabel, saysWhat, scaledTitle, unitsApart, yLabel } from "../core/labels";
 import { dashFor, DISTINCT, GREY, isGrey, LINES, ordered, placesFor, rampOf, slot, tidyKey, type RampName } from "../core/palette";
 import { hostsOf, insetSize, letterOn, panelSize, placeOf } from "../core/panels";
@@ -508,6 +509,10 @@ export function draw(): void {
   const left = now.geometry?.omitted ?? [];
   const band = now.group === "keV" || now.group === "xrd" || isNmr(now.group) ? "peak" : "band";
   if (left.length) messages.push(`There was no space to name ${left.length === 1 ? (band === "peak" ? left[0] : `the band at ${left[0]}`) : `${left.length} of the weaker ${band}s`}. Make the figure wider, zoom in, or tick fewer ${now.group === "keV" ? "elements" : `${band}s`}.`);
+  for (const { shared, cut } of now.geometry?.names ?? []) {
+    if (shared) messages.push(`All names begin with \u201c${plain(shared).trim()}\u201d. The figure leaves that out, because the names are too long for it.`);
+    if (cut.length) messages.push(`${cut.length === 1 ? "One name is" : `${cut.length} names are`} too long for the figure, so ${cut.length === 1 ? "it is cut. Make the figure wider or the name" : "they are cut. Make the figure wider or the names"} shorter.`);
+  }
   if (!own && now.group === "xrd" && now.unit === "2theta") {
     const wave = waveNow();
     const moved = shown().filter((t) => Math.abs(radiationOf(t).first / wave - 1) > 1e-4);

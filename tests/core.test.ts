@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { renderFigure, type FigureOptions, type Series } from "../src/core/figure";
+import { textWidth } from "../src/core/ink";
 import { headedLabel, saysWhat, unitsApart } from "../src/core/labels";
+import { fitNames } from "../src/core/names";
 import { setDpi } from "../src/core/png";
 import { area, normaliser, toUnit, valueAt } from "../src/core/process";
 import { ticks } from "../src/core/ticks";
@@ -155,6 +157,41 @@ describe("the figure", () => {
     for (const [, y] of few.at) expect(y).toBeLessThan(few.g.py(1));
     const many = place(9); // too many for that, so outside
     for (const [x] of many.at) expect(x).toBeGreaterThan(many.g.right);
+  });
+
+  it("breaks a long name into lines, and shortens it only where that isn't enough", () => {
+    const acid = ["7.4", "10.0"].map((p) => `CdTe dots with mercaptopropionic acid, pH ${p}`);
+    expect(fitNames(acid, 15, 2)).toEqual({ rows: acid.map((n) => ["CdTe dots with", n.slice(15)]), shared: "", cut: [] });
+    // without what all begin with, but never without the word before a number
+    expect(fitNames(acid, 8, 2)).toMatchObject({ rows: [["pH 7.4"], ["pH 10.0"]], shared: "CdTe dots with mercaptopropionic acid, " });
+    expect(fitNames(["film_on_glass_A_washed", "film_on_glass_B_dried"], 4, 2)).toMatchObject({ rows: [["A_", "washed"], ["B_dried"]], shared: "film_on_glass_" });
+    // cut, but neither inside a number nor between a letter and what stands under it
+    for (let room = 3; room < 16; room += 0.25) {
+      const { rows, cut } = fitNames(["Dye 1250.75 mM", "CuInS_{2}/ZnO_{0.5}Te_{0.5}, 10^{-6} M", "\u22125.5 V"], room, 1);
+      const [a, b] = rows.map((r) => r.join(""));
+      expect(a).toMatch(/^Dye( 1250\.75( m?M?)?)?\u2026$|^Dye 1250\.75 mM$|^Dy?\u2026$/);
+      expect(b.replace(/[_^]\{[^{}]*\}/g, "")).not.toMatch(/[{}]/);
+      expect(b).not.toMatch(/[SOe]\u2026|10\u2026/);
+      for (const i of cut) expect(rows[i][0].endsWith("\u2026")).toBe(true);
+      for (const r of rows) expect(textWidth(r[0]) <= room || r[0].length < 7).toBe(true);
+    }
+    // the same file twice, no name at all, and a minus that belongs to a number
+    expect(fitNames(["", ""], 5, 2)).toEqual({ rows: [[""], [""]], shared: "", cut: [] });
+    for (let room = 5; room < 12; room += 0.25) expect(fitNames(["at a potential of -0.55 V"], room, 3).rows[0].join("|")).toContain("-0.55");
+  });
+
+  it("gives long names more of the width where that hides nothing", () => {
+    const at = (c: number, names: string[], more: Partial<FigureOptions> = {}) => renderFigure(names.map((n, k) => series(n, Array.from({ length: 200 }, (_, i) => Math.exp(-(((i - c - 9 * k) / 20) ** 2))))), { ...options, ...more });
+    const names = ["Rhodamine 6G absorption", "Rhodamine 6G emission"];
+    const words = (svg: string) => [...svg.matchAll(/<text x="[\d.]+" y="[\d.]+">([^<]+)/g)].map((m) => m[1]).filter((t) => /[a-z]{3}/.test(t));
+    expect(words(at(20, names).svg)).toEqual(names);
+    // data on both sides leave less room, and a corner that was asked for is kept
+    const key = words(at(100, names, { legend: "tr" }).svg);
+    expect(key.join(" ")).toBe(names.join(" "));
+    const files = Array.from({ length: 3 }, (_, i) => `2024-05-12_a-sample-from-the-second-batch-that-was-annealed-for-an-hour_${100 + 50 * i} C`);
+    const { svg, geometry } = at(100, files);
+    expect(words(svg)).toEqual(["hour_100 C", "hour_150 C", "hour_200 C"]);
+    expect(geometry.names).toMatchObject([{ shared: "2024-05-12_a-sample-from-the-second-batch-that-was-annealed-for-an-", cut: [] }]);
   });
 
   it("fits its axis to points that lie far from zero, but not to bars, lines or the readings of a spectrum", () => {

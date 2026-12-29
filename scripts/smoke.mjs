@@ -873,7 +873,8 @@ async function settings() {
     panels.push({ name: await page.locator('#tabs [aria-pressed="true"]').innerText(), asked, was: await standing(page, asked) });
   }
   const changed = async (i, was = panels[i].was) => unlike(was, await standing(page, panels[i].asked), panels[i].name);
-  const all = await page.locator("#settings :is(input, select)").evaluateAll((l) => l.filter((c) => !c.closest("#looks, #styling") && c.id !== "keep-draft").map((c) => c.id));
+  const all = await page.locator("#settings :is(input, select)").evaluateAll((l) => l.filter((c) => !c.closest("#looks, #styling") && !["keep-draft", "old-colors"].includes(c.id)).map((c) => c.id));
+  // the older colours are only offered with work that was saved with them
   none("every setting of a figure is switched on in one of these panels", all.filter((id) => !whole.includes(id) && !panels.some((p) => p.asked.includes(id))));
 
   const lost = [];
@@ -1853,7 +1854,7 @@ async function panels() {
   await page.locator('#list select[aria-label^="Horizontal unit of"]').first().selectOption("2theta");
   const now = await inEach();
   const axes = (await page.locator("#figure svg text").allTextContents()).filter((t) => t.startsWith("2\u03b8"));
-  check("a panel goes along with its traces when they become another kind", now === "One; One" && axes.length === 2, `${now}, ${axes.join("; ")}`);
+  check("a panel goes along with its traces when they become another kind", now === "One; One, Two" && axes.length === 2, `${now}, ${axes.join("; ")}`);
   await bar(2);
   const how = page.locator('#list button:text-is("How it was read")');
   if (!(await how.count())) await page.locator('#list button:text-is("Look")').first().click();
@@ -2294,7 +2295,7 @@ async function series() {
   if ((await page.locator('#tools button[aria-pressed="true"]').count()) === 0) await tool("Series");
   const told = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
   const which = byLabel(page, "Which kind of samples to use");
-  check("samples of different kinds aren't averaged or fitted together", (await told()).includes("samples of 2 kinds: \u201cBare\u201d and \u201cCoated\u201d") && (await points("#257de0")) === 6 && (await points("#f47230")) === 6 && !(await told()).includes("Rate constant"), await told());
+  check("samples of different kinds aren't averaged or fitted together", (await told()).includes("samples of 2 kinds: \u201cBare\u201d and \u201cCoated\u201d") && (await points("#257de0")) === 6 && (await points("#f45600")) === 6 && !(await told()).includes("Rate constant"), await told());
   await which.selectOption("Bare");
   check("one kind can be chosen, and is fitted by itself", /Rate constant k 0\.5\d* /.test(await told()) && (await boxes.count()) === 6, await told());
   check("a band that stays gets no remark", !(await told()).includes("The band moves"), await told());
@@ -2489,17 +2490,18 @@ async function runs() {
   check("the peaks of a run are listed", times.map((t) => Number(t).toFixed(1)).join() === "2.9,3.6,5.4" || times.map((t) => Number(t).toFixed(1)).join() === "1.3,2.9,3.6,5.4", times.join());
   const areas = await column("#runs", "Area(mAU");
   check("with their areas", near(areas.at(-1), 4900, 0.03) && near(areas.at(-3), 5800, 0.03), areas.join());
-  await page.fill("#x0", "1");
-  await page.press("#x0", "Tab");
+  const ends = async (id, value) => {
+    await page.fill(id, value);
+    await page.press(id, "Tab");
+    await settled();
+  };
+  await ends("#x0", "1");
   const typed = [await page.inputValue("#x0"), await page.inputValue("#x1"), (await page.getAttribute("#x1", "placeholder"))];
-  await page.fill("#x1", "6");
-  await page.press("#x1", "Tab");
+  await ends("#x1", "6");
   const both = [await page.inputValue("#x0"), await page.inputValue("#x1")];
-  await page.fill("#x0", "");
-  await page.press("#x0", "Tab");
+  await ends("#x0", "");
   const back = [await page.inputValue("#x0"), await page.getAttribute("#x0", "placeholder"), await page.inputValue("#x1")];
-  await page.fill("#x1", "");
-  await page.press("#x1", "Tab");
+  await ends("#x1", "");
   check("each end of the axis can be typed and taken back", typed.join() === "1,,7.5" && both.join() === "1,6" && back.join() === ",0,6" && (await page.inputValue("#x1")) === "", [typed, both, back].join(" | "));
   check("their plates and how far they are apart", near((await column("#runs", "N")).at(-1), 7000, 0.25) && Number((await column("#runs", "Rs")).at(-1)) > 5, `${(await column("#runs", "N")).join()} and ${(await column("#runs", "Rs")).join()}`);
   check("lines are drawn under them", (await page.locator("#figure path.unders").count()) > 0 && (await figure()) !== plain);

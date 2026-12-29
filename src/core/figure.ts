@@ -227,6 +227,8 @@ export interface Geometry {
   toY?(p: number): number;
   /** Where each drawing went. */
   drawings: Box[];
+  /** Labels on the traces. */
+  labels?: Box[];
   /** Upright labels that there was no space for. */
   omitted: string[];
   /** What was done to names that are too long, in the key, on the traces or along the axis. `missing` had no space at all. */
@@ -548,19 +550,26 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   /** Labels stay with the values worth showing, however far noise runs beyond them. */
   const seen = (y: number) => py(o.yData && !o.yLog ? Math.min(Math.max(y, o.yData[0]), o.yData[1]) : y);
   const omitted: string[] = [];
-  const tags: Tag[] = [
+  const beside: Tag[] = [
     ...textsOver(series, small, px, py, bottom),
     ...placeLabels(labels.filter((l) => !l.upright && !l.around), series, small, { left, right }, xRange, px, py),
     ...placeAround(labels.filter((l) => l.around), series, small, { left, right, top, bottom }, px, py),
-    ...placeUpright(labels.filter((l) => l.upright && !l.below), series, small, { left, right }, xRange, px, seen, omitted),
-    ...placeUpright(labels.filter((l) => l.upright && l.below), series, small, { left, right }, xRange, px, seen, omitted),
   ];
+  // upright numbers go around the names of the same signals
+  const tags = [...beside, ...[false, true].flatMap((below) => placeUpright(labels.filter((l) => l.upright && Boolean(l.below) === below), series, small, { left, right }, xRange, px, seen, omitted, beside))];
   const areas = o.spans?.length ? laySpans(o.spans.filter((s) => s.to > xRange[0] && s.from < xRange[1]), series, small, { left, right, top, bottom }, px, py) : [];
   if (onLines) tags.push(...namesOn(named, small, { left, right }, px, py, [...tags, ...areas]));
   const over = top + small * 0.3 - Math.min(Infinity, ...tags.map((t) => t.y));
   if (over > 0.01 && !fixed && room < 0.5) return draw(given, o, 1 - (1 - room) * (1 - (over * 1.05) / (bottom - top)), low);
+  // a key at the top moves up with the frame until the labels under it are clear of it
+  const [box] = keyBox();
+  const hidden = box && legend[0] === "t" ? box.y + box.height + small * 0.3 - Math.min(Infinity, ...tags.filter((t) => overlap(t, box, 3)).map((t) => t.y)) : 0;
+  if (hidden > 0.01 && !fixed && room < 0.6) return draw(given, o, 1 - (1 - room) * (1 - (hidden * 1.05) / (bottom - top)), low);
   const past = Math.max(-Infinity, ...tags.map((t) => t.y + t.height), ...areas.map((s) => s.y + s.height)) - (bottom - small * 0.3);
   if (past > 0.01 && !fixed && !o.yLog && low < 0.5) return draw(given, o, room, 1 - (1 - low) * (1 - (past * 1.05) / (bottom - top)));
+
+  // what would stand off the paper counts as left out
+  for (const t of tags.filter((q) => q.y < 0)) omitted.push(tags.splice(tags.indexOf(t), 1)[0].text);
 
   const blocks = (o.drawings ?? []).map((d) => ({ ...d, width: Math.max(d.width, d.name ? textWidth(d.name) * small : 0), height: d.height + (d.name ? small * 1.35 : 0) }));
   const inside = (v: number, lo: number, hi: number) => (hi < lo ? (lo + hi) / 2 : Math.min(Math.max(v, lo), hi));
@@ -601,7 +610,7 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
         const grown = draw(given, { ...o, legend: corner, keyed: above }, 1 - (1 - room) * (1 - more), low);
         // the space over the data can have a note in it
         const g = grown.geometry;
-        if (!covered([], above, spot(corner, above, { ...g, small }), px, py, takenBy(o.notes ?? [], g.notes ?? []))) return grown;
+        if (!covered([], above, spot(corner, above, { ...g, small }), px, py, [...takenBy(o.notes ?? [], g.notes ?? []), ...(g.labels ?? [])])) return grown;
       }
     }
     return draw(given, { ...o, legend: "out", keyed: outside(key) }, room, low);
@@ -764,7 +773,7 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   // the zero line stops where a label stands on it
   const onZero = zeroAt < 0 || names ? [] : tags.filter((t) => t.y < py(0) && t.y + t.height > py(0));
   if (onZero.length) out[zeroAt] = zeroLine(onZero.reduce<[number, number][]>((left, t) => left.flatMap(([a, b]): [number, number][] => [[a, Math.min(b, t.x - small * 0.2)], [Math.max(a, t.x + t.width + small * 0.2), b]]).filter(([a, b]) => b > a), parts));
-  if (tags.length) out.push(`<g font-size="${r2(small)}" text-anchor="middle">`, ...tags.map(leadOf), ...tags.map((t) => writeTag(t, small)), `</g>`);
+  if (tags.length) out.push(`<g font-size="${r2(small)}" text-anchor="middle">`, ...tags.map(leadOf), ...tags.map((t) => writeTag(t, small, tags.some((u) => u.lead && overlap(t, { x: Math.min(u.lead[0], u.lead[2]), y: Math.min(u.lead[1], u.lead[3]), width: Math.abs(u.lead[0] - u.lead[2]), height: Math.abs(u.lead[1] - u.lead[3]) })))), `</g>`);
 
   for (const [i, d] of (o.drawings ?? []).entries()) {
     const b = drawings[i];
@@ -868,7 +877,7 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   if (key && keyAt) out.push(drawKey(named, key, ...keyAt, small, o, (s) => marked.indexOf(s)));
   if (o.map && bar) out.push(drawBar(o.map, bar, right, top, bottom, f, small));
   if (o.letter) out.push(`<text x="${r2(f * 0.4)}" y="${r2(f * 1.15)}" font-size="${r2(f * 1.15)}" font-weight="bold">${esc(o.letter)}</text>`);
-  return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, toY, drawings, omitted, names: [key && { ...key, missing: named.length - key.rows.length }, names, onLines && lineNames(named, small, left, right)].filter((n) => !!n), notes: noted.map((n) => n.place), ...(yRight && { yRight, logs: [o.yLog, rLog] as [boolean, boolean] }), ...(cut && { gone: cut }), ...((bar || (key && legend === "out")) && { beside: true }) } };
+  return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, toY, drawings, labels: tags, omitted, names: [key && { ...key, missing: named.length - key.rows.length }, names, onLines && lineNames(named, small, left, right)].filter((n) => !!n), notes: noted.map((n) => n.place), ...(yRight && { yRight, logs: [o.yLog, rLog] as [boolean, boolean] }), ...(cut && { gone: cut }), ...((bar || (key && legend === "out")) && { beside: true }) } };
 }
 
 /** How far apart the points of a series are where it was drawn last, which the key has to know too. */
@@ -1094,11 +1103,11 @@ interface Tag extends Box {
 /** Drawn before any of the letters, so that a line never crosses the label of another band. */
 const leadOf = ({ lead: l }: Tag): string => (l ? `<path d="M${r2(l[0])} ${r2(l[1])}L${r2(l[2])} ${r2(l[3])}" stroke="#8a8a8a" stroke-width="0.4" fill="none"/>` : "");
 
-function writeTag(t: Tag, size: number): string {
-  if (!t.upright) return `<text x="${r2(t.x + t.width / 2)}" y="${r2(t.y + size * 0.82)}"${t.color ? ` fill="${t.color}"` : ""}>${markup(t.text, size)}</text>`;
-  const text = (more: string) => `<text transform="translate(${r2(t.x + t.width / 2 + size * 0.35)} ${r2(t.y + t.height / 2)}) rotate(-90)"${more}>${markup(t.text, size)}</text>`;
-  // white behind the letters, because in a crowd some have to stand on another trace
-  return `${text(` stroke="#ffffff" stroke-width="${r2(size * 0.35)}" stroke-linejoin="round"`)}${text("")}`;
+function writeTag(t: Tag, size: number, crossed: boolean): string {
+  const at = t.upright ? `transform="translate(${r2(t.x + t.width / 2 + size * 0.35)} ${r2(t.y + t.height / 2)}) rotate(-90)"` : `x="${r2(t.x + t.width / 2)}" y="${r2(t.y + size * 0.82)}"`;
+  const text = (more: string) => `<text ${at}${more}>${markup(t.text, size)}</text>`;
+  // white behind the letters, because in a crowd some have to stand on another trace or on the line of another label
+  return `${t.upright || crossed ? text(` stroke="#ffffff" stroke-width="${r2(size * 0.35)}" stroke-linejoin="round"`) : ""}${text(t.color ? ` fill="${t.color}"` : "")}`;
 }
 
 /** How far an upright label may stand from its band, in label widths. Beyond that, lines cross and can't be followed. */
@@ -1125,7 +1134,7 @@ function spread(at: number[], width: number, lo: number, hi: number): number[] {
  * labels spread out as little as they can, and a thin line leads back to the band. Where that isn't enough, the
  * labels of the weakest bands are left out.
  */
-function placeUpright(labels: FigureLabel[], series: Series[], size: number, a: { left: number; right: number }, xRange: [number, number], px: (v: number) => number, py: (v: number) => number, omitted: string[]): Tag[] {
+function placeUpright(labels: FigureLabel[], series: Series[], size: number, a: { left: number; right: number }, xRange: [number, number], px: (v: number) => number, py: (v: number) => number, omitted: string[], taken: Box[]): Tag[] {
   const out: Tag[] = [];
   const width = size * 1.12;
   const gap = size * 0.3;
@@ -1169,7 +1178,7 @@ function placeUpright(labels: FigureLabel[], series: Series[], size: number, a: 
       let moved = Math.abs(x - at) > size * 0.12 || Math.abs(edge - py(l.y)) > size;
       const reach = moved ? gap + size * 0.45 : gap;
       let y = l.below ? edge + reach : edge - reach - height;
-      const hit = () => out.slice(0, before).find((t) => t.x < x + width / 2 - 0.01 && t.x + t.width > x - width / 2 + 0.01 && t.y < y + height && t.y + t.height > y);
+      const hit = () => [...taken, ...out.slice(0, before)].find((t) => t.x < x + width / 2 - 0.01 && t.x + t.width > x - width / 2 + 0.01 && t.y < y + height && t.y + t.height > y);
       for (let t = hit(); t; t = hit(), moved = true) y = l.below ? t.y + t.height + gap : t.y - height - gap;
       const near = l.below ? y - size * 0.12 : y + height + size * 0.12;
       out.push({ text: l.text, upright: true, x: x - width / 2, y, width, height, lead: moved ? [at, py(l.y) + (l.below ? 1 : -1) * size * 0.12, x, near] : undefined });
@@ -1441,9 +1450,12 @@ function crowding(series: Series[], a: { left: number; right: number; top: numbe
   };
 }
 
+/** Whether two boxes come closer than `near`. */
+const overlap = (a: Box, b: Box, near = 0): boolean => a.x < b.x + b.width + near && a.x + a.width > b.x - near && a.y < b.y + b.height + near && a.y + a.height > b.y - near;
+
 /** How many points of the data, or labels, the key would cover. */
 function covered(series: Series[], key: Key, [x, y]: [number, number], px: (v: number) => number, py: (v: number) => number, tags: Box[]): number {
-  let n = tags.filter((t) => t.x < x + key.width + 3 && t.x + t.width > x - 3 && t.y < y + key.height + 3 && t.y + t.height > y - 3).length;
+  let n = tags.filter((t) => overlap(t, { x, y, width: key.width, height: key.height }, 3)).length;
   for (const s of series) {
     for (let i = 0; i < s.x.length; i++) {
       const [p, q] = [px(s.x[i]), py(s.y[i])];

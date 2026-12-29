@@ -239,6 +239,24 @@ describe("notes", () => {
     boxes.forEach((a, i) => boxes.slice(0, i).forEach((b) => expect(a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false)));
   });
 
+  it("keep numbers off the names of signals, and both off the key", () => {
+    const min = Float64Array.from({ length: 1201 }, (_, i) => i / 20);
+    const run = (label: string, late: number): Series => ({ ...absorbs, label, x: min, y: min.map((v) => 100 * Math.exp(-(((v - 57 - late) / 0.3) ** 2)) + 60 * Math.exp(-(((v - 12 - late) / 0.3) ** 2))) });
+    const labels = [{ x: 57, y: 100, text: "aspirin", of: 0 }, ...[[56.9, 97], [57.1, 97], [12, 60]].map(([x, y]) => ({ x, y, text: x.toFixed(2), upright: true, of: 0, weight: y }))];
+    const boxes = (svg: string) => [...svg.matchAll(/<text transform="translate\(([\d.]+) ([\d.]+)\) rotate\(-90\)">[\d.]+</g)].map((m) => [Number(m[1]), Number(m[2])]);
+    for (const legend of ["auto", "tr", "tl"] as const) {
+      const { svg, geometry: g } = renderFigure(["a", "b", "c", "d"].map((n, i) => run(`batch ${n}`, i / 10)), options({ labels, legend }));
+      const [, x, y] = /<text x="([\d.]+)" y="([\d.]+)">aspirin</.exec(svg)!.map(Number);
+      // each number is 5 letters long and stands above the name
+      const near = boxes(svg).filter(([u]) => Math.abs(u - x) < 25);
+      expect(near).toHaveLength(2);
+      for (const [, v] of near) expect(v + 9).toBeLessThan(y - 5);
+      const key = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)">batch/g)].map((m) => [Number(m[1]), Number(m[2])]);
+      expect(key).toHaveLength(4);
+      for (const [u, v] of key) for (const b of g.labels!) expect(u - 15 > b.x + b.width || u + 26 < b.x || v < b.y || v - 6 > b.y + b.height).toBe(true);
+    }
+  });
+
   it("are escaped, and have subscripts", () => {
     const { svg } = renderFigure([absorbs], options({ notes: [note("text", [{ x: 600, share: 0.5 }], { text: "<b>\u03bb_{ex}</b>", color: '"/><script>' })] }));
     expect(svg).not.toContain("<b>");

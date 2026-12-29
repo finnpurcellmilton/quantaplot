@@ -3,7 +3,7 @@ import { hasNmr, linesOf, nameAt, placeIn, placesOf, placeText, referenceName, t
 import { SOLVENT } from "../core/shifts";
 import type { Trace } from "../core/trace";
 import { choice, el, field, rich } from "./dom";
-import { afterLeaving } from "./leaving";
+import { keeping } from "./leaving";
 
 export interface NmrHost {
   /** Traces in the group on screen, hidden ones included. */
@@ -39,7 +39,7 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
   root.append(inside);
   root.ontoggle = () => render();
 
-  const changed = (list: Trace[]) => afterLeaving(inside, () => host.changed(list));
+  const changed = (list: Trace[]) => keeping(() => host.changed(list));
   const usable = () => host.traces().filter(hasNmr);
   function targets(): (Trace & NmrTrace)[] {
     const list = usable();

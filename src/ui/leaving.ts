@@ -82,9 +82,6 @@ export function keeping(work: () => void): void {
   back(at);
 }
 
-/** The tools for NMR draw a table again with this. */
-export const afterLeaving = (_table: HTMLElement, work: () => void): void => keeping(work);
-
 /** Let the box that was left last be heard now. */
 export function heard(): void {
   const box = changed;

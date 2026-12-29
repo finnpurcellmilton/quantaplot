@@ -6,7 +6,7 @@ import type { Points } from "../core/process";
 import type { Trace } from "../core/trace";
 import { forPaper } from "./report";
 import { choice, copyable, el, pointing, rich, table } from "./dom";
-import { afterLeaving } from "./leaving";
+import { keeping } from "./leaving";
 import { taken, type Parts, type ToolPanel } from "./panel";
 
 export interface NmrTools {
@@ -70,7 +70,7 @@ export function nmrTools(p: Parts): NmrTools {
     set.lists = [...set.lists.filter((l) => l.id !== t.id && there.has(l.id)), { id: t.id, items }];
   }
 
-  const later = (work: () => void) => afterLeaving(answer, work);
+  const later = keeping;
 
   const traceField = () =>
     field("Spectrum", choice(options(spectra()), String(current().id), "Spectrum", (v) => {

@@ -20,7 +20,7 @@ import { asIsotherm } from "../readers/isotherm";
 import { asParticles } from "../readers/particles";
 import { say } from "./aloud";
 import { choice, el, nameBox, rich, shownName } from "./dom";
-import { afterLeaving } from "./leaving";
+import { keeping } from "./leaving";
 import { scansIn } from "./map";
 import { sayUnit } from "./charges";
 import { attempt } from "./mistakes";
@@ -222,7 +222,7 @@ function list(): void {
         drawSoon();
       };
       name.onchange = () => {
-        if (renamed(t)) return afterLeaving($("list"), update);
+        if (renamed(t)) return keeping(update);
         measure.render();
         bars.render();
       };

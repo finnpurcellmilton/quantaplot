@@ -159,7 +159,10 @@ describe("what is said about a fit", () => {
     expect(of(Array.from({ length: 13 }, (_, i) => `a${i}*x^${i}`).join(" + "), TIME)).toEqual({ problem: "This formula has more than 12 values, which is too many to fit." });
   });
   it("splits a title into words and a unit", () => {
-    for (const [title, words, unit] of [["Wavelength (nm)", "the wavelength", "nm"], ["[S] / mM", "[S]", "mM"], ["pH", "pH", ""], ["Rate (\u03bcM/min)", "the rate", "\u03bcM/min"], ["PL intensity (a.u.)", "the PL intensity", "a.u."], ["Raman shift (cm^{-1})", "the Raman shift", "cm^{\u22121}"]]) expect(sideOf(title), title).toEqual({ words, unit });
+    for (const [title, words, unit] of [["Wavelength (nm)", "the wavelength", "nm"], ["[S] / mM", "[S]", "mM"], ["pH", "pH", ""], ["Rate (\u03bcM/min)", "the rate", "\u03bcM/min"], ["PL intensity (a.u.)", "the PL intensity", "a.u."], ["Raman shift (cm^{-1})", "the Raman shift", "cm^{\u22121}"], ["m/mg", "m", "mg"], ["V/V", "V", "V"], ["T/K", "T", "K"], ["d/dm", "d", "dm"], ["Absorbance/a.u.", "the absorbance", "a.u."], ["1/T (K^{-1})", "1/T", "K^{\u22121}"], ["C/C0 (%)", "C/C0", "%"], ["ln(k) (s^{-1})", "ln(k)", "s^{\u22121}"], ["dA/dt (min^{-1})", "dA/dt", "min^{\u22121}"]]) expect(sideOf(title), title).toEqual({ words, unit });
+  });
+  it("takes no unit from a ratio, a reciprocal, a derivative or a logarithm", () => {
+    for (const title of ["C/C0", "C / C_{0}", "C/Co", "C(t)/C(0)", "F0/F", "I_{373}/I_{384}", "\u0394R/R0", "qt/qe", "[A]_{t}/[A]_{0}", "V/V_{oc}", "A/Amax", "ln(C/C0)", "-ln(A/A0)", "log(k)", "1/T", "1000/T", "dA/dt", "d[A]/dt"]) expect(sideOf(title), title).toEqual({ words: title, unit: "" });
   });
   it("reads saved work, whatever is in it", () => {
     const o = typedFrom({ formula: "a*x", variable: "", start: { a: "1", b: 3 }, held: ["a", 7], units: { a: null }, weigh: "heavy", near: { a: 2, b: "x" } } as unknown as Typed);

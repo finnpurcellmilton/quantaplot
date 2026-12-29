@@ -47,7 +47,8 @@ function whatIs(t: Trace, x: Side, y: Side): string {
   if (t.xUnit === "raman") return "Raman spectrum of [sample]";
   if (isPhoton(t.xUnit)) return `${SPECTRA[t.kind] ?? "Measured"} spectrum of [sample] in [solvent]`;
   const name = y.words.replace(/^the /, "");
-  return `${name.charAt(0).toUpperCase()}${name.slice(1)} of [sample] against ${x.words}`;
+  // a symbol, such as k or pH, stays as it is
+  return `${/^[a-z]{2}/.test(name) ? name.charAt(0).toUpperCase() + name.slice(1) : name} of [sample] against ${x.words}`;
 }
 
 const known = new WeakMap<Float64Array, { key: string; r: Readable }>();

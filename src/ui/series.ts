@@ -2,7 +2,7 @@ import { barsShow, ERROR_NAME } from "../core/bars";
 import type { Series } from "../core/figure";
 import { list as joined } from "../core/labels";
 import { DISTINCT } from "../core/palette";
-import { formulaText, typedFrom, understand, untyped } from "../core/owned";
+import { formulaText, sideOf, typedFrom, understand, untyped } from "../core/owned";
 import { axisTitle, pointsOf, relate, repeats, sidesOf, type Answer, type Asked, type Reading, type Relation } from "../core/relations";
 import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, howTaken, inUnit, isMolar, leftOut, listIn, parse, readingsOf, sortsIn, stemOf, takeFrom, typedIn, UNITS, wanders, whereTheyDiffer, type Sort, type Take, type Taken, type Taking, type What } from "../core/series";
 import { likeliest, sameIn, sharedPeaks, type SharedPeak } from "../core/runs";
@@ -210,8 +210,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     if (t.kind === "emission") return { label: t.yTitle || "Emission (a.u.)", words: "the emission", light: true };
     const title = t.yTitle?.trim();
     if (!title) return { label: "Value", words: "the values" };
-    const bare = title.replace(/\s*[([/]\s*[^()[\]]*[)\]]?\s*$/, "") || title;
-    return { label: title, ...(/\bzeta\b|\u03b6/i.test(title) && { zeta: true, place: true }), words: flat(bare).length < 4 ? bare : `the ${/^[A-Z][a-z]/.test(bare) ? bare.charAt(0).toLowerCase() + bare.slice(1) : bare}` };
+    return { label: title, ...(/\bzeta\b|\u03b6/i.test(title) && { zeta: true, place: true }), words: sideOf(title).words };
   }
 
   /** The area or height of the peak that is followed, or NaN in a run that doesn't have it. */

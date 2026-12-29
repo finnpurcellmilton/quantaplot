@@ -37,16 +37,35 @@ export function typedFrom<T extends Typed>(o: T): T {
   return { ...o, start: only(o.start, text), units: only(o.units, text), near: only(o.near, (v): v is number => typeof v === "number"), held: o.held.filter(text), weigh: ["even", "share", "counts"].includes(o.weigh) ? o.weigh : "" };
 }
 
+/** A symbol without what tells one of its values from another: "C" for "C_{0}", "Cmax" and "\u0394C". */
+const letter = (s: string): string => s.replace(/_(?:\{[^{}]*\}|[\p{L}\d]+)|[{}()]/gu, "").replace(/(?<=[\p{L}\]])(?:\d+|\u221e|max|min|ref|tot|eq|[eiot])$/u, "").replace(/^\u0394/, "");
+
+/** Titles in which nothing is a unit: "ln(k)", "1/T", "dA/dt" and "C/C0", but not "m/mg" or "V/V". */
+function unitless(title: string): boolean {
+  if (/^\W*(?:ln|log|lg|exp)(?:_?\{?10\}?)?\s?\((?:[^()]|\([^()]*\))*\)$/i.test(title)) return true;
+  const [over, under, more] = title.split("/").map((v) => v.trim());
+  if (!over || !under || more !== undefined || /\s|\S\((?![0t]\))/.test(under)) return false;
+  return /^\d+$/.test(over) || /^d\S{1,3} d\p{L}/u.test(`${over} ${under}`) || (over !== under && letter(over) === letter(under));
+}
+
 /** "Wavelength (nm)" as "the wavelength" and "nm". */
 export function sideOf(title: string): Side {
-  const m = /^(.*?)\s*(?:\(((?:[^()]|\([^()]*\))*)\)|\/\s*([^/\s][^/]*)|\[([^\]]*)\])\s*$/.exec(title.trim());
-  const name = (m?.[1] || title).trim();
+  const t = title.trim();
+  // in "1/T (K^{-1})" the unit stands in brackets and not behind the stroke
+  const behind = /^(.*?\S)\s*\(((?:[^()]|\([^()]*\))*)\)$/.exec(t);
+  const m = unitless(t) ? null : behind && unitless(behind[1]) ? behind : /^(.*?)\s*(?:\(((?:[^()]|\([^()]*\))*)\)|\/\s*([^/\s][^/]*)|\[([^\]]*)\])$/.exec(t);
+  const name = m?.[1] || t;
   const unit = (m?.[1] ? (m[2] ?? m[3] ?? m[4] ?? "") : "").trim().replaceAll("^{-1}", "^{\u22121}");
   const bare = name.replace(/[_^]\{([^{}]*)\}/g, "$1");
   // a name in small letters, but not a symbol such as pH, T or CD
   const small = /^[A-Z][a-z]/.test(name) && !/^Z[- ]|^Raman/.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name;
-  return { words: bare.length < 4 || /^the /i.test(name) ? name : `the ${small}`, unit };
+  return { words: bare.length < 4 || unitless(name) || /^the /i.test(name) ? name : `the ${small}`, unit };
 }
+
+/** Such words at the start of a sentence. A symbol stays as it is, because K isn't k. */
+export const atStart = (words: string): string => words.replace(/^the /, "The ");
+/** Do they mean several things, as "the values" do? "The volume of all pores" is one. */
+export const areMany = (words: string): boolean => /(?<![isu]|\b(?:ab|ga|bia|len))s$/i.test(words.split(/,| (?:of|at|from|in|within|under|above|below|less|divided|per) /)[0]);
 
 /** Letters that usually stand for an axis, by its unit or by what it is. */
 const USUAL: [RegExp, string[]][] = [
@@ -211,7 +230,7 @@ export function ownReport(r: Owned, o: Told): Report {
   const how = { even: "unweighted least squares", share: "least squares with the same relative uncertainty for all values", counts: "least squares with weights for counting statistics" }[o.weigh];
   out.written = {
     result: `Fit with ${text}: ${list(names.map((k) => `${sym(k)} = ${valueText(r, k, o.units[k])}${k in r.held ? " (held)" : ""}`))} (R^{2} = ${figure(Math.min(fit.r2, fit.r2 < 1 ? 0.99999 : 1), 4)}, n = ${n}).`,
-    method: [{ text: `${capital(o.y.words)} was fitted against ${o.x.words}, ${sym(variable)}, with ${text} by ${how} (Levenberg\u2013Marquardt)${kept && `, with ${kept} held`}. Errors are one standard error.`, cites: [CITE.marquardt] }],
+    method: [{ text: `${atStart(o.y.words)} ${areMany(o.y.words) ? "were" : "was"} fitted against ${o.x.words}, ${sym(variable)}, with ${text} by ${how} (Levenberg\u2013Marquardt)${kept && `, with ${kept} held`}. Errors are one standard error.`, cites: [CITE.marquardt] }],
   };
   return out;
 }

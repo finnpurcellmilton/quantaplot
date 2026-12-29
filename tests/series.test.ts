@@ -190,6 +190,23 @@ describe("points that are kept as a trace", () => {
     expect(howTaken(LIGHT, Array.from({ length: 30 }, (_, i) => `Run ${i + 1}`))).toBe("The emission at 600 nm was taken from 30 traces, Run 1 to Run 30.");
   });
 
+  it("say it in good English, and leave symbols as they are", () => {
+    const of = (words: string) => howTaken({ words }, ["A", "B"]);
+    expect(of("the volume of all pores")).toBe("The volume of all pores was taken from A and B.");
+    expect(of("the integrated emission, above a straight line between the ends")).toMatch(/ the ends was taken /);
+    expect([of("the counts"), of("the positions of the band")].every((v) => v.includes(" were taken "))).toBe(true);
+    expect([of("k"), of("\u03c4")]).toEqual(["k was taken from A and B.", "\u03c4 was taken from A and B."]);
+    const said = (words: string, relation: Relation, y: number[]) => {
+      const r = relate(ask(relation, [1, 2, 3, 4, 5], y, "concentration", "mM", { label: "", words }));
+      return typeof r === "string" ? r : `${r.report!.written.result} ${r.report!.written.method[0].text} ${r.report!.steps.join(" ")}`;
+    };
+    expect(said("k", "line", [1, 2.1, 2.9, 4, 5.1])).toMatch(/^k against concentration: .* k was fitted against concentration/);
+    expect(said("the values", "line", [1, 2.1, 2.9, 4, 5.1])).toMatch(/^The values against concentration: .* The values were fitted against concentration/);
+    expect(said("the values", "zero", [1, 2, 3, 4, 5])).toMatch(/^The values don\u2019t change their sign, so there is no place where they cross zero/);
+    expect(said("the values", "zero", [-2, -1, 1, 2, 3])).toMatch(/^The values cross zero at 2.5 mM .* The place where the values are zero was found from .* The values are \u22121 at c 2 mM/);
+    expect(said("the signal", "zero", [-2, -1, 1, 2, 3])).toMatch(/^The signal crosses zero at 2.5 mM .* The place where the signal is zero was found from .* The signal is \u22121 at c 2 mM/);
+  });
+
   it("say so in the methods, where nothing claims that they were recorded", () => {
     const text = methods([], [kept], [], "1").methods.join(" ");
     expect(text).toContain(said);

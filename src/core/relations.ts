@@ -2,7 +2,7 @@ import type { GivenError } from "./bars";
 import { atEnd, chance, fitCurve, type Curve, type CurveFit, type Fitted, type Sought } from "./curve";
 import { list } from "./labels";
 import { withError } from "./lifetime";
-import { fitTyped, formulaText, ownReport, sideOf, understand, unitsFor, untyped, valuesText, type Owned, type Side, type Typed } from "./owned";
+import { areMany, atStart, fitTyped, formulaText, ownReport, sideOf, understand, unitsFor, untyped, valuesText, type Owned, type Side, type Typed } from "./owned";
 import type { Points } from "./process";
 import { isMolar, SCALE, type Taken, type What } from "./series";
 import { CITE } from "./sources";
@@ -353,8 +353,8 @@ function line(o: Asked, base: Answer): Answer | string {
   const off = slope.value > 0 && o.what === "concentration" && offZero(f);
   if (off) out.cautions.push(`The line doesn't go through zero (95%: ${figure(off[0], 3)} to ${figure(off[1], 3)}). The blank may differ from the solvent of the standards.`);
 
-  out.written.result = `${capital(w)} against ${inWords(o)}: slope of ${pm(slope.value, slope.error)}${unit && ` ${unit}`}${beer ? `, or a molar absorption coefficient of ${pm(slope.value / SCALE[o.unit] / path, slope.error / SCALE[o.unit] / path)} M^{\u22121} cm^{\u22121}` : ""} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).${names.length ? ` ${names.join("; ")}.` : ""}`;
-  out.written.method.unshift({ text: `${capital(w)} was fitted against ${inWords(o)} with a straight line${o.origin ? " through zero" : ""} by unweighted least squares.${beer ? ` The path length was ${path} cm.` : ""} Errors are one standard error.` });
+  out.written.result = `${atStart(w)} against ${inWords(o)}: slope of ${pm(slope.value, slope.error)}${unit && ` ${unit}`}${beer ? `, or a molar absorption coefficient of ${pm(slope.value / SCALE[o.unit] / path, slope.error / SCALE[o.unit] / path)} M^{\u22121} cm^{\u22121}` : ""} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).${names.length ? ` ${names.join("; ")}.` : ""}`;
+  out.written.method.unshift({ text: `${atStart(w)} ${areMany(w) ? "were" : "was"} fitted against ${inWords(o)} with a straight line${o.origin ? " through zero" : ""} by unweighted least squares.${beer ? ` The path length was ${path} cm.` : ""} Errors are one standard error.` });
   return { ...base, curve: drawn(f, o.origin ? [0, ...x] : x), curveName: "Straight line", fitted: f.fit, report: out, found: f.scale, caption: `${base.caption}, with a straight line fitted${o.origin ? " through zero" : ""}.` };
 }
 
@@ -378,7 +378,6 @@ function steeper(x: number[], y: number[], less: CurveFit, make: (m: number) => 
   return best && p < RARE ? { m: best.m, p } : null;
 }
 
-const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const lower = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
 /* ---------- quenching ---------- */
@@ -597,7 +596,7 @@ function rate(o: Asked, base: Answer): Answer | string {
 
   const k = form === "0" ? { ...f.scale[0], value: Math.abs(f.scale[0].value) } : f.v[0];
   out.written = {
-    result: `${capital(o.taken.words)} against time: ${word} order, ${form === "2" ? "k[A]_{0}" : "k"} = ${about(k.value, k.error)} ${unit}${half === undefined ? "" : `, with ${form === "2" ? "a first half-life" : "a half-life"} of ${figure(half, 3)}${u}`} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).`,
+    result: `${atStart(o.taken.words)} against time: ${word} order, ${form === "2" ? "k[A]_{0}" : "k"} = ${about(k.value, k.error)} ${unit}${half === undefined ? "" : `, with ${form === "2" ? "a first half-life" : "a half-life"} of ${figure(half, 3)}${u}`} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).`,
     method: [{ text: `Rate constants were found by fitting ${o.taken.words} against time with the equation for a ${word}-order reaction by unweighted least squares${form === "0" ? "" : end === undefined ? ", with the end value fitted as well" : `, with an end value of ${figure(end)}`}. Errors are one standard error.` }],
   };
   const choices = ["0", "1", "2"].flatMap((key): Choice[] => {
@@ -802,6 +801,8 @@ function crossing(o: Asked, base: Answer): Answer | string {
   const iep = o.taken.zeta === true && o.what === "ph";
   const s = symbolOf(o);
   const [unit, w] = [o.unit && ` ${o.unit}`, o.taken.words];
+  const many = areMany(w);
+  const [is, cross] = many ? ["are", "cross"] : ["is", "crosses"];
   const found: (Fitted & { from: (typeof g)[0]; to: (typeof g)[0] })[] = [];
   for (let i = 1; i < g.length; i++) {
     const [p, q] = [g[i - 1], g[i]];
@@ -813,7 +814,7 @@ function crossing(o: Asked, base: Answer): Answer | string {
     const error = ((q.x - p.x) / rise ** 2) * Math.hypot(q.y * errors[0], p.y * errors[1]);
     found.push({ value: at, error, range: [at - 2 * error, at + 2 * error], from: p, to: q });
   }
-  if (!found.length) return `${capital(w)} ${w.endsWith("s") ? "don\u2019t change their" : "doesn\u2019t change its"} sign, so there is no place where ${iep ? "it" : "they"} cross${iep ? "es" : ""} zero. Measure further ${iep && g.every((v) => v.y < 0) ? "down in pH" : iep ? "up in pH" : "out"}.`;
+  if (!found.length) return `${atStart(w)} ${many ? "don\u2019t change their" : "doesn\u2019t change its"} sign, so there is no place where ${many ? "they" : "it"} ${cross} zero. Measure further ${iep && g.every((v) => v.y < 0) ? "down in pH" : iep ? "up in pH" : "out"}.`;
   const out = empty();
   const name = iep ? "Isoelectric point" : "Crosses zero at";
   const said = (v: Fitted) => `${iep ? "pH " : ""}${v.error > 0 ? pm(v.value, v.error) : iep ? v.value.toFixed(1) : figure(v.value, 3)}${unit}`;
@@ -821,17 +822,17 @@ function crossing(o: Asked, base: Answer): Answer | string {
   out.steps.push(iep ? "At the isoelectric point the zeta potential is zero, and particles don\u2019t move in an electric field." : `This is where a straight line between two neighbouring points crosses zero, where y is ${w}.`);
   for (const v of found) {
     const [p, q] = [v.from, v.to];
-    out.steps.push(`${capital(w)} ${p.n > 1 || q.n > 1 ? "is on average" : "is"} ${figure(p.y, 3)} at ${s} ${figure(p.x)}${unit} and ${figure(q.y, 3)} at ${s} ${figure(q.x)}${unit}. A straight line between them crosses zero at ${s} = ${figure(p.x)} + ${figure(q.x - p.x)} \u00d7 ${figure(Math.abs(p.y), 3)} / (${figure(Math.abs(p.y), 3)} + ${figure(Math.abs(q.y), 3)}) = ${figure(v.value, 3)}${unit}.`);
+    out.steps.push(`${atStart(w)} ${is}${p.n > 1 || q.n > 1 ? " on average" : ""} ${figure(p.y, 3)} at ${s} ${figure(p.x)}${unit} and ${figure(q.y, 3)} at ${s} ${figure(q.x)}${unit}. A straight line between them crosses zero at ${s} = ${figure(p.x)} + ${figure(q.x - p.x)} \u00d7 ${figure(Math.abs(p.y), 3)} / (${figure(Math.abs(p.y), 3)} + ${figure(Math.abs(q.y), 3)}) = ${figure(v.value, 3)}${unit}.`);
   }
   if (found.some((v) => v.error > 0)) out.steps.push("Its standard error comes from the scatter of the repeats on both sides.");
   if (iep) out.steps.push("Ions other than H^{+} and OH^{\u2212} that stick to the surface move the isoelectric point. Only without them is it also the pH at which the surface has no charge.");
   const wide = found.filter((v) => iep && v.to.x - v.from.x > 1.5);
   if (wide.length) out.cautions.push(`The points on both sides are ${figure(wide[0].to.x - wide[0].from.x)} pH units apart, and the curve between them needn\u2019t be straight. Measure once or twice more in between.`);
-  if (found.length > 1) out.cautions.push(`${capital(w)} crosses zero ${found.length} times. ${iep ? "Particles near the isoelectric point clump, which makes values there scatter. Measure those again." : "Check the points in between."}`);
+  if (found.length > 1) out.cautions.push(`${atStart(w)} ${cross} zero ${found.length} times. ${iep ? "Particles near the isoelectric point clump, which makes values there scatter. Measure those again." : "Check the points in between."}`);
   if (iep) out.sources.push(CITE.delgado);
   out.written = {
-    result: `${iep ? "Isoelectric point" : `${capital(w)} crosses zero`} at ${list(found.map(said))} (n = ${o.readings.length}).`,
-    method: [{ text: `${iep ? "Isoelectric points are the pH at which the zeta potential is zero, from" : `The place where ${w} is zero was found from`} a straight line between the neighbouring points on both sides.`, ...(iep && { cites: [CITE.delgado] }) }],
+    result: `${iep ? "Isoelectric point" : `${atStart(w)} ${cross} zero`} at ${list(found.map(said))} (n = ${o.readings.length}).`,
+    method: [{ text: `${iep ? "Isoelectric points are the pH at which the zeta potential is zero, from" : `The place where ${w} ${is} zero was found from`} a straight line between the neighbouring points on both sides.`, ...(iep && { cites: [CITE.delgado] }) }],
   };
   return {
     ...base,

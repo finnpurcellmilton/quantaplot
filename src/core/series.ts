@@ -5,7 +5,7 @@ import { flatTop } from "./peak";
 import { toUnit, usable, valueAt, type Points } from "./process";
 import type { Spectrum, XUnit } from "./types";
 import { convertX, isInfrared, isPhoton } from "./units";
-import { sideOf } from "./owned";
+import { areMany, atStart, sideOf } from "./owned";
 import { areaOf } from "./adsorbed";
 import { isWeight, meanOf, sizePeaks } from "./sizing";
 import { figure, mainFeature, peakRows, type Row } from "./working";
@@ -257,7 +257,7 @@ export function howTaken({ words }: Pick<Taken, "words">, names: string[], left 
   const n = names.length;
   const [least, most] = [Math.min(...repeats), Math.max(...repeats)];
   const means = most > 1 ? `Points are means of ${least < most ? `${least} to ` : ""}${most} repeats, with their standard deviation. ` : "";
-  return `${words.charAt(0).toUpperCase()}${words.slice(1)} ${/[^isu]s$/.test(words) ? "were" : "was"} taken from ${n > 6 ? `${n} traces, ${names[0]} to ${names[n - 1]}` : joined(names)}. ${means}${left.replace(" of the fit", "")}`.trim();
+  return `${atStart(words)} ${areMany(words) ? "were" : "was"} taken from ${n > 6 ? `${n} traces, ${names[0]} to ${names[n - 1]}` : joined(names)}. ${means}${left.replace(" of the fit", "")}`.trim();
 }
 
 /* ---------- what was changed ---------- */

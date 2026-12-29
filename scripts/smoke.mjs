@@ -2511,6 +2511,11 @@ async function series() {
   await tool("Series");
   await law.selectOption("line");
   check("the errors that a table gives are drawn with the fit", (await barsDrawn()).join() === "4" && (await page.locator("#answer").textContent()).includes("don\u2019t go into the fit"), `${await barsDrawn()} ${await page.locator("#answer").textContent()}`);
+  await page.click("#clear");
+  await give("fading.csv", "Time (min),C/C0\n0,1.00\n10,0.78\n20,0.61\n30,0.47\n45,0.32\n60,0.22\n90,0.10");
+  await page.waitForFunction(() => held() === 1);
+  await tool("Series");
+  check("a ratio such as C/C0 keeps its name", (await page.locator("#answer").textContent()).includes("where y is C/C0."), await answer());
 
   await page.click("#clear");
   await give("one.csv", csvOf({ "Wavelength (nm)": nm, Abs: dye(3) }));

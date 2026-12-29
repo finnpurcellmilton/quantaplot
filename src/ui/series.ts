@@ -3,7 +3,7 @@ import { list as joined } from "../core/labels";
 import { DISTINCT } from "../core/palette";
 import { formulaText, typedFrom, understand, untyped } from "../core/owned";
 import { relate, repeats, sidesOf, type Answer, type Asked, type Relation } from "../core/relations";
-import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, inUnit, isMolar, leftOut, listIn, parse, readingsOf, sortsIn, stemOf, takeFrom, typedIn, UNITS, wanders, whereTheyDiffer, type Sort, type Take, type Taken, type Taking, type What } from "../core/series";
+import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, howTaken, inUnit, isMolar, leftOut, listIn, parse, readingsOf, sortsIn, stemOf, takeFrom, typedIn, UNITS, wanders, whereTheyDiffer, type Sort, type Take, type Taken, type Taking, type What } from "../core/series";
 import { likeliest, sameIn, sharedPeaks, type SharedPeak } from "../core/runs";
 import type { Kind } from "../core/types";
 import { figure } from "../core/working";
@@ -542,11 +542,8 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     const lost = a.rows.filter((r) => r.text.trim() && !Number.isFinite(r.y)).map((r) => flat(r.trace.name));
     const peaks = a.taking.take === "peak" || a.taking.take === "tall";
     if (lost.length) say(a.taking.take === "area" ? `No area for ${lost.join(", ")}, which ${lost.length > 1 ? "don\u2019t" : "doesn\u2019t"} reach over the whole range. Choose a range that all of them cover.` : peaks ? `No such peak was found in ${lost.join(", ")}.` : `There is nothing to read there in ${lost.join(", ")}.`);
-    const over = !peaks ? [] : a.rows.filter((r) => r.text.trim() && [a.taking, a.taking.second].some((q) => q?.at !== undefined && sameIn(rowsOf(r.trace), q.at, q.called)?.flat)).map((r) => flat(r.trace.name));
-    const doubts = over.length ? [`The top of the peak is cut off in ${over.join(", ")}, because the detector had reached its limit. Leave ${over.length > 1 ? "them" : "it"} out, or dilute and measure again.`] : [];
-    const full = a.points ? [] : a.rows.filter((r) => r.text.trim() && cutIn(r.trace, a.taking)).map((r) => flat(r.trace.name));
-    if (full.length) doubts.push(`The top of ${full.join(", ")} is flat, with several readings of the same value, so the detector was probably saturated. ${a.taking.take === "place" ? "The band can be anywhere in the flat part." : `${full.length > 1 ? "Their values are" : "Its value is"} too low.`} Leave ${full.length > 1 ? "them" : "it"} out, or measure again with narrower slits.`);
-    answer.append(...doubts.map((d) => el("p", { className: "warn" }, d)));
+    const doubts = cutOff(a);
+    answer.append(...doubts.map((v) => el("p", { className: "warn" }, v)));
     const sought = a.points || a.apart.length || a.asked.relation === "line" ? 0 : a.asked.unknown!.length;
     if (sought) say(`Amounts are only read from a straight line, so the ${sought > 1 ? "samples with a ? aren\u2019t" : "sample with a ? isn\u2019t"} used here.`);
     if (a.apart.length) say(`By their names, these are samples of ${a.apart.length} kinds: ${listed(a.apart)}. Each is drawn by itself and nothing is fitted, as a mean or a fit of different kinds means little. Choose one under \u201cWhich samples\u201d, or all as one series if they are repeats of each other.`);
@@ -570,6 +567,18 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
       show(titleOf(a), { ...r.report, cautions: [...doubts, ...r.report.cautions], written: told }, { key: `series ${a.asked.relation} ${a.list.map((t) => t.id).join(" ")}`, traces: [...a.list], above: doubts });
     }
     answer.append(...values(a, r));
+  }
+
+  /** What is wrong with the numbers of spectra and peaks whose tops are missing. */
+  function cutOff(a: Asking): string[] {
+    const tops = (cut: (t: Trace) => boolean) => a.rows.filter((r) => r.text.trim() && cut(r.trace)).map((r) => flat(r.trace.name));
+    const peaks = a.taking.take === "peak" || a.taking.take === "tall";
+    const over = peaks ? tops((t) => [a.taking, a.taking.second].some((q) => q?.at !== undefined && sameIn(rowsOf(t), q.at, q.called)?.flat)) : [];
+    const full = tops((t) => cutIn(t, a.taking));
+    return [
+      ...(over.length ? [`The top of the peak is cut off in ${over.join(", ")}, because the detector had reached its limit. Leave ${over.length > 1 ? "them" : "it"} out, or dilute and measure again.`] : []),
+      ...(full.length ? [`The top of ${full.join(", ")} is flat, with several readings of the same value, so the detector was probably saturated. ${a.taking.take === "place" ? "The band can be anywhere in the flat part." : `${full.length > 1 ? "Their values are" : "Its value is"} too low.`} Leave ${full.length > 1 ? "them" : "it"} out, or measure again with narrower slits.`] : []),
+    ];
   }
 
   function ownTitle(a: Asking): string {
@@ -612,7 +621,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     keep.onclick = () =>
       host.add([...new Set(sorted.map((q) => q.of))].map((of) => {
         const [mine, sort, label] = [sorted.filter((q) => q.of === of), of ?? a.sort, a.asked.taken.label.replace(/ \([^()]*\)$/, "")];
-        return { name: sort ? `${sort}, ${label.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : label, source: "Series", kind: "other", x: Float64Array.from(mine, (q) => q.x), y: Float64Array.from(mine, (q) => q.y), xUnit: "other", yUnit: "", xTitle: r?.xLabel === "ln k" ? x : axisText(a), yTitle: a.asked.taken.label, warnings: [] };
+        return { name: sort ? `${sort}, ${label.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : label, source: "Series", kind: "other", x: Float64Array.from(mine, (q) => q.x), y: Float64Array.from(mine, (q) => q.y), xUnit: "other", yUnit: "", xTitle: r?.xLabel === "ln k" ? x : axisText(a), yTitle: a.asked.taken.label, taken: howTaken(a.asked.taken, mine.map((q) => q.name), a.asked.left), ...(a.list.every((t) => t.recorded?.simulated) && { recorded: { simulated: true } }), warnings: [...cutOff(a), ...a.asked.before!, ...a.asked.doubts!] };
       }));
     return [box, keep];
   }

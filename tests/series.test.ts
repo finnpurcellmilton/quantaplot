@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, leftOut, listIn, readingsOf, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
+import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, howTaken, leftOut, listIn, readingsOf, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
 import { astray, bend, lineThrough, offZero, pm, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
 import { plainReport } from "../src/core/working";
+import { readWork, writeWork } from "../src/core/work";
+import { methods } from "../src/core/writeup";
 import { exampleInfrared } from "../src/example";
 import { gauss, noise } from "./make";
 import { wrongSums } from "./sums";
@@ -175,6 +177,29 @@ describe("what isn't in the fit", () => {
       expect([name, r.steps.filter((s) => s === left).length, r.written.method.filter((m) => m.text === left).length]).toEqual([name, 1, 1]);
       expect(JSON.stringify(solved(asked).report)).not.toContain("left out of the fit");
     }
+  });
+});
+
+describe("points that are kept as a trace", () => {
+  const names = ["S 0 h", "S 1 h", "S 2 h"];
+  const said = howTaken(ABSORBANCE, names, leftOut([{ name: "S 4 h", y: 0.2 }]));
+  const kept: Spectrum = { name: "Absorbance at 520 nm", source: "Series", kind: "other", x: Float64Array.of(0, 1, 2), y: Float64Array.of(0.5, 0.4, 0.3), xUnit: "other", yUnit: "", xTitle: "Time (h)", yTitle: ABSORBANCE.label, taken: said, warnings: ["The top of S 0 h is flat."] };
+
+  it("know from what they were taken, and what was left out", () => {
+    expect(said).toBe("The absorbance at 520 nm was taken from S 0 h, S 1 h and S 2 h. S 4 h (0.2) was left out.");
+    expect(howTaken(LIGHT, Array.from({ length: 30 }, (_, i) => `Run ${i + 1}`))).toBe("The emission at 600 nm was taken from 30 traces, Run 1 to Run 30.");
+  });
+
+  it("say so in the methods, where nothing claims that they were recorded", () => {
+    const text = methods([], [kept], [], "1").methods.join(" ");
+    expect(text).toContain(said);
+    expect(text).not.toMatch(/recorded|path length/);
+    expect(methods([], [kept, spectrum("S 0 h", "absorption", () => 1)], [], "1").methods.join(" ")).toMatch(/Absorption spectra were recorded .*The absorbance at 520 nm was taken from S 0 h/);
+    // and it is still known when a saved project is opened
+    const [back] = readWork(writeWork({ pictures: [], controls: {}, view: { group: "other", unit: "other", normalise: "none", normaliseChosen: false }, structures: [], traces: [{ ...kept, id: 1, visible: true }] }, "0")).traces;
+    expect([back.taken, back.warnings]).toEqual([said, kept.warnings]);
+    // made-up data stay made up
+    expect(methods([], [{ ...kept, recorded: { simulated: true } }], [], "1").methods.join(" ")).toMatch(/simulated examples.*was taken from S 0 h/);
   });
 });
 

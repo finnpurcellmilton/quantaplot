@@ -249,6 +249,12 @@ export function leftOut(list: { name: string; y: number }[], which?: string): st
   return which === undefined ? `${names} ${were}.` : `The ${n > 1 ? `${n} points` : "point"} ${which} ${were}${n > 6 ? "" : `: ${names}`}.`;
 }
 
+/** From which traces the points of a series were taken, and what was left out: for the methods, once the points are a trace of their own. */
+export function howTaken({ words }: Pick<Taken, "words">, names: string[], left = ""): string {
+  const n = names.length;
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)} was taken from ${n > 6 ? `${n} traces, ${names[0]} to ${names[n - 1]}` : joined(names)}. ${left.replace(" of the fit", "")}`.trim();
+}
+
 /* ---------- what was changed ---------- */
 
 export type What = "concentration" | "time" | "ph" | "temperature" | "other";

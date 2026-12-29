@@ -2320,6 +2320,11 @@ async function series() {
   await page.click("#keep-series");
   await settled();
   check("the points can be kept as a trace", (await page.locator("#tabs button").allInnerTexts()).includes("Other"));
+  await page.click('#tabs button:text-is("Other")');
+  await page.locator("#writeup summary").first().click();
+  await settled();
+  const how = await page.locator("#writeup").innerText();
+  check("whose text says from what they were taken", /The emission at \d+ nm was taken from .*Dots, 0 mM quencher/.test(how) && !how.includes("were recorded"), how);
 
   page = await open();
   tool = press(page);

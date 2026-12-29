@@ -78,6 +78,8 @@ export interface Spectrum {
   dosy?: Dosy;
   /** For a pattern that was worked out and not measured: from what, as part of a sentence. */
   calculated?: string;
+  /** For points that were taken from other traces, one from each: how, as a sentence for the methods. */
+  taken?: string;
   /** For a chromatogram: its peaks as the program of the instrument measured them. */
   integrated?: Integrated[];
   /** And what tells it from others of the same run, such as "254 nm" or "FID". */

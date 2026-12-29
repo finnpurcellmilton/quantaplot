@@ -447,6 +447,7 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
     ...(["sd", "se", "ci"].includes(text(t.given)) && { given: t.given as GivenError }),
     radiation: isObject(t.radiation) ? radiationFrom(t.radiation) : undefined,
     calculated: text(t.calculated) || undefined,
+    ...(text(t.taken) && { taken: text(t.taken) }),
     ...(Array.isArray(t.integrated) && { integrated: t.integrated.filter(isObject).flatMap(integratedFrom) }),
     ...(text(t.channel) && { channel: text(t.channel) }),
     fixed: finite(t.fixed),

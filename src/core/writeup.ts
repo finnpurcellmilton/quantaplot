@@ -26,7 +26,7 @@ import { figure, type Sentence, type Written } from "./working";
  * Anything else is left as a gap in square brackets for the author to fill in.
  */
 
-type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "sizing" | "gas" | "recorded" | "radiation" | "photo" | "calculated" | "fixed" | "nmr" | "plane" | "dosy" | "loop" | "cycle" | "down" | "clock" | "slope" | "hertz"> & Pick<Preparable, "prep" | "averaged"> & Partial<Pick<Spectrum, "yUnit" | "xTitle" | "yTitle">>;
+type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "sizing" | "gas" | "recorded" | "radiation" | "photo" | "calculated" | "taken" | "fixed" | "nmr" | "plane" | "dosy" | "loop" | "cycle" | "down" | "clock" | "slope" | "hertz"> & Pick<Preparable, "prep" | "averaged"> & Partial<Pick<Spectrum, "yUnit" | "xTitle" | "yTitle">>;
 
 /** What the figure, or one panel of it, shows and how it was treated. */
 export interface Shown {
@@ -753,7 +753,7 @@ function photoelectrons(traces: Trace[]): Sentence[] {
 function recording(traces: Trace[], typed: Typed): Sentence[] {
   const out: Sentence[] = [];
   if (traces.some((t) => t.recorded?.simulated)) out.push({ text: `${traces.every((t) => t.recorded?.simulated) ? "The data are" : "Some of the data are"} simulated examples that come with Quantaplot.` });
-  const all = traces.filter((t) => !t.recorded?.simulated);
+  const all = traces.filter((t) => !t.recorded?.simulated && !t.taken);
   const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "raman" && t.xUnit !== "name" && t.kind !== "edx" && !isPhoto(t) && t.kind !== "xrd" && t.kind !== "nmr" && t.kind !== "chrom" && t.xUnit !== "V" && !isThermal(t.kind) && !isSizing(t.kind) && !isSorption(t.kind) && !isImpedance(t.kind));
   const runs: { what: string[]; how: string; name?: string; instrument: string; rest: string }[] = [];
   for (const [g, curve] of GROUPS.flatMap((q) => [[q, false], [q, true]] as const)) {
@@ -812,7 +812,7 @@ function recording(traces: Trace[], typed: Typed): Sentence[] {
   for (const name of unique(all.filter((t) => t.xUnit === "raman").map((t) => t.recorded?.instrument))) {
     out.push({ text: `Raman spectra were recorded on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument]"} with a laser at [laser wavelength] nm and [laser power] at the sample, as the mean of [number] scans of [time] each. Samples were measured as [powders, films or solutions].` });
   }
-  return [...out, ...infrared(all.filter(isInfrared))];
+  return [...out, ...infrared(all.filter(isInfrared)), ...unique(traces.flatMap((t) => t.taken ?? [])).map((text) => ({ text }))];
 }
 
 export interface Methods {

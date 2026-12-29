@@ -350,6 +350,7 @@ export function circuitReport(t: Spectrum, f: CircuitFit, j: Judged, cell: Cell 
       { text: `Impedance spectra were fitted with the circuit ${circuitText(c)} by complex nonlinear least squares${f.weights === "size" ? ", each reading weighted by 1/|Z|" : ""}.${c.cpe && parts.includes("n1") ? " Q stands for a constant phase element, Z = 1/(Q(j\u03c9)^{n})." : ""}`, cites: [CITE.cnls] },
       ...(c.diffusion !== "none" ? [{ text: `${DIFFUSE[c.diffusion]} is the impedance of ${c.diffusion === "deep" ? "diffusion in a deep liquid (Warburg)" : c.diffusion === "open" ? "diffusion through a layer that is open at the far side" : "diffusion into a layer that is closed at the far side"}.`, cites: [CITE.jacobsen] }] : []),
       ...(c.cpe && c.layout !== "line" ? [{ text: "Capacitances were calculated from the constant phase elements by the equation of Brug.", cites: [CITE.brug] }] : []),
+      ...(said.some((q) => q.includes("\u00b1")) ? [{ text: "The uncertainties (\u00b1) are standard errors of the fit and don\u2019t cover the choice of the circuit." }] : []),
     ],
     ...(!perArea(t) && { electrode: cell.area }),
   };

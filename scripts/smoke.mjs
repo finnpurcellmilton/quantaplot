@@ -2456,7 +2456,7 @@ async function diffraction() {
   await press(page)("Fit the pattern");
   await page.waitForSelector("#answer .results");
   const low = (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
-  await page.getByLabel("The sample may lie too high or too low").check();
+  await byLabel(page, "The sample may lie too high or too low").check();
   await settled(400);
   const ticked = (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
   check("a sample that lies too low is noticed, until its height is fitted", /If the sample lies too high or too low, a is [45]\.\d+ .* and not 5\.0/.test(low) && !ticked.includes("If the sample lies"), `${low.slice(0, 700)} | ${ticked.slice(0, 300)}`);
@@ -5082,7 +5082,7 @@ async function nmr2d() {
   await press("Signals");
   await settled();
   for (const [at, name] of [["4.310", "H-5"], ["1.360", "CH3"]]) {
-    await page.getByLabel(`What the signal at ${at} ppm comes from`).fill(name);
+    await byLabel(page, `What the signal at ${at} ppm comes from`).fill(name);
     await page.keyboard.press("Tab");
     await settled();
   }
@@ -5094,7 +5094,7 @@ async function nmr2d() {
   check("and one that was typed for a pair stays", (await words()).includes("4.31/60.3 (OCH2), 1.36/14.4 (CH3)"), await words());
 
   // work of version 0.34.0 doesn't say that peaks take these names
-  await page.getByLabel("Name the peak at 1.36/14.4 on the figure").check();
+  await byLabel(page, "Name the peak at 1.36/14.4 on the figure").check();
   await settled();
   const now = await texts("#figure .spots");
   const work = (await download(page, "#work")).toString("utf8").replace(/,\s*"given": true/, "");

@@ -74,7 +74,7 @@ export function bandTool(p: Parts): ToolPanel {
       set.range = now;
       again();
     });
-    const at = el("input", { type: "text", value: set.at, placeholder: u === "eV" ? "optional, such as 2.05, 2.31" : "optional, such as 1580, 1620" });
+    const at = el("input", { type: "text", value: set.at, placeholder: u === "eV" ? "such as 2.05, 2.31" : "such as 1580, 1620" });
     at.setAttribute("aria-label", "Positions to start from");
     at.onchange = () => {
       set.at = at.value;

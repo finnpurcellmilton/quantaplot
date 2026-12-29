@@ -214,6 +214,7 @@ dialog .end { justify-content: flex-end; }
 .drawing-form .from label:first-child { flex: 1 1 14rem; }
 .drawing-form .line { min-height: 1.3rem; margin: 0; } /* so that nothing moves under the pointer when a line fills */
 .sketch { height: min(33rem, 60vh); }
+:where(#draw) .sketch { height: min(33rem, 60vh, max(20rem, 100vh - 19rem)); } /* the buttons under it stay in view on a laptop */
 .sketch > p { padding: 1rem; }
 .sketcher { display: flex; flex-direction: column; height: 100%; }
 .sketch-tools { display: flex; flex-wrap: wrap; gap: .3rem .7rem; padding: .4rem; border: 1px solid var(--edge); border-radius: 6px 6px 0 0; background: var(--bg); }

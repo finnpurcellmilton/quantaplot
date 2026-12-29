@@ -354,12 +354,18 @@ async function layout() {
 /** Every tool with every example on a laptop, and the text for Word with all that they measured: nothing may be wider than the column that it is in. */
 async function laptop() {
   const kinds = ["spectra", "decay", "infrared", "cd", "scan", "nmr", "nmr2d", "chrom", "cv", "eis", "dsc", "tga", "sizes", "gas", "xrd", "xps", "edx", "pictures", "afm"];
-  const [out, count] = [[], { n: 0, texts: 0 }];
+  const [out, cut, count] = [[], new Set(), { n: 0, texts: 0 }];
   const wide = (page) => page.evaluate(() => [...document.querySelectorAll(".desk :is(section, details, div, p, form, ul, label, button), .traces *, #sides")].filter((e) => {
     if (!e.offsetWidth || e.closest(".scroll > *, .circuit > *, .cells, .unseen")) return false;
     const [r, c] = [e.getBoundingClientRect(), e.closest(".desk, .traces, #sides").getBoundingClientRect()];
     return r.right > c.right + 1 || r.left < c.left - 1 || c.right > innerWidth + 1;
   }).map((e) => `${e.tagName}#${e.id}.${e.className}`).slice(0, 2).join(" "));
+  // the words in an empty box that say what goes in it
+  const tooLong = (all) => all.filter((e) => !e.value && e.placeholder).filter((e) => {
+    const [style, c] = [getComputedStyle(e), document.createElement("canvas").getContext("2d")];
+    c.font = style.font;
+    return c.measureText(e.placeholder).width > e.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) + 1;
+  }).map((e) => e.placeholder);
   const work = async () => {
     for (let kind = kinds.shift(); kind; kind = kinds.shift()) {
       const page = await open(await browser.newContext({ viewport: { width: kinds.length % 2 ? 1366 : 1100, height: 700 } }));
@@ -375,6 +381,7 @@ async function laptop() {
           count.n++;
           const over = await wide(page);
           if (over) out.push(`${kind} ${tab} ${name}: ${over}`);
+          for (const e of await page.locator("#measure input[placeholder]:visible").evaluateAll(tooLong)) cut.add(`${name}: ${e}`);
           if (await page.locator("#keep-measurement").isVisible()) await page.click("#keep-measurement");
         }
       }
@@ -390,6 +397,17 @@ async function laptop() {
   };
   await Promise.all([work(), work(), work()]);
   check("no tool and no text for Word is wider than its column on a laptop", !out.length && count.n > 80 && count.texts > 15, `${count.n} tools, ${count.texts} texts${out.length ? `, ${out.join(" | ")}` : ""}`);
+
+  check("and the words in their empty boxes aren\u2019t cut", !cut.size, [...cut].join(", "));
+
+  // what a browser leaves of a screen that is 768 high
+  const low = await open(await browser.newContext({ viewport: { width: 1366, height: 641 } }));
+  await showExample(low);
+  await low.click('button:text-is("Add a structure")');
+  await low.waitForSelector("#draw[open] .sketcher svg");
+  const hidden = () => low.evaluate(() => { const d = document.querySelector("#draw"); return d.scrollHeight - d.clientHeight; });
+  check("the window for a structure shows its last buttons there", await until(async () => (await hidden()) <= 0), `${await hidden()} px are hidden`);
+  await low.context().close();
 
   // the page for equations has settings too, but none that hide behind tabs
   const page = await open(await browser.newContext({ viewport: { width: 1366, height: 768 } }));
@@ -1614,6 +1632,10 @@ async function infrared() {
     check("they are named on the figure", rows.every((r) => drawn.includes(`>${r[0]}</text>`)));
   }
   await page.screenshot({ path: join(pictures, "infrared.png"), fullPage: true });
+  await page.click('#tools button:text-is("Series")');
+  const asked = () => page.locator("#measure label").allInnerTexts();
+  check("the boxes of Series write cm\u207b\u00b9 as the rest of the page does", await until(async () => (await asked()).some((t) => t.startsWith("At (cm\u207b\u00b9)"))), (await asked()).join(", "));
+  await page.click('#tools button:text-is("Peaks")');
   await page.selectOption("#as", "absorbance");
   await page.check("#flat");
   await page.check("#stack");

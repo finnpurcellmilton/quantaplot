@@ -6,7 +6,7 @@ import { without, type NmrTrace } from "../src/core/nmrsignals";
 import { packSpectrum, unpackSpectrum } from "../src/core/pack";
 import { crossPeaks, developPlane, highest, levelAt, levelsFrom, lowest, skyline, startPlane, tellsGroups, usualLevels, type Mode, type Plane, type PlaneFid, type PlaneHow, type Sheet } from "../src/core/plane";
 import type { PlaneLayer } from "../src/core/planedraw";
-import { keyNames, namesApart, planeCaption } from "../src/core/planetext";
+import { keyNames, namesApart, planeCaption, planeTreated } from "../src/core/planetext";
 import { bestPlace, ceiling, gridFrom, offsetTo, planeWindow, solventOn } from "../src/core/planeview";
 import type { Trace } from "../src/core/trace";
 import type { Kind, Spectrum } from "../src/core/types";
@@ -651,21 +651,26 @@ describe("saving and writing about maps", () => {
 
   it("writes the caption and the methods", () => {
     const gaps = { sample: "[sample]", medium: "[solvent]" };
-    expect(planeCaption([HSQC], gaps)).toBe("^{1}H,^{13}C HSQC spectrum of Ethyl 4-aminobenzoate in CDCl_{3} (400 MHz, simulated).");
+    expect(planeCaption([HSQC], gaps)).toBe("^{1}H,^{13}C HSQC spectrum of ethyl 4-aminobenzoate in CDCl_{3} (400 MHz, simulated).");
     const s: Spectrum = { ...HSQC, name: "A", plane: { ...HSQC.plane, solvent: undefined }, recorded: { instrument: "Bruker [model]", scans: 4, pulses: "hsqcedetgpsisp2.3", wait: "1.5 s", temperature: "298 K" } };
     expect(planeCaption([s], gaps)).toBe("^{1}H,^{13}C HSQC spectrum of [sample] in [solvent] (400 MHz).");
     const shown: Shown = { traces: [trace(s)], unit: "ppm", normalise: "none", rescaled: false, strip: false, labelled: false, structures: [], own: planeCaption([s], gaps) };
     const text = methods(shown, [trace(s)], [], "1").methods.join(" ");
     expect(text).toContain("^{1}H,^{13}C HSQC spectra were recorded at 400 MHz and 298 K on a Bruker [model] in");
     expect(text).toContain("with 4 scans for each of the 256 increments, the pulse program hsqcedetgpsisp2.3 and 1.5 s between scans.");
-    expect(text).toContain("The recorded signals were multiplied by a squared cosine along both axes, filled up with zeros and Fourier transformed twice, and corrected for their phases.");
+    expect(text).toContain("The data were multiplied by a squared-cosine window function in both dimensions, zero-filled, Fourier transformed and phase-corrected.");
+    // the experiments that aren't phase-sensitive in every dimension
+    const treated = (plane: Partial<Plane>) => planeTreated([{ ...s, plane: { ...s.plane!, ...plane } }])[0].text;
+    expect(treated({ sort: "HMBC" })).toBe("The data were multiplied by a squared-sine window function in the direct dimension and a squared-cosine window function in the indirect dimension, zero-filled and Fourier transformed. The spectrum was phase-corrected in the indirect dimension and is shown in magnitude mode in the direct dimension.");
+    expect(treated({ fid: { ...s.plane!.fid!, mode: "size" } })).toBe("The data were multiplied by a squared-sine window function in both dimensions, zero-filled and Fourier transformed. The spectrum is shown in magnitude mode.");
+    expect(planeTreated([{ ...s, plane: { ...s.plane!, how: { ...s.plane!.how, even: true } } }])[1].text).toBe("The spectrum was symmetrised about its diagonal by keeping the smaller of each two mirrored values.");
     expect(text).toContain("Chemical shifts are given in ppm relative to [reference].");
     // of a finished spectrum, the file says which program made it, and how much of it was recorded
     const { sheet } = developPlane(HSQC.plane);
     const done: Spectrum = { ...s, plane: { ...s.plane!, fid: undefined, made: sheet, how: { from: "file", moved: [0, 0] } }, recorded: { ...s.recorded, increments: 64, sampled: 25, software: "TopSpin 4.1.4" } };
     const more = methods(shown, [trace(done), trace({ ...HYDROGEN, recorded: undefined, nmr: { ...HYDROGEN.nmr, how: { ...HYDROGEN.nmr.how, by: undefined } } })], [], "1").methods.join(" ");
     expect(more).toContain("with 4 scans for each of the 64 increments, non-uniform sampling of 25% of all increments, the pulse program");
-    expect(more).toContain("The signals were processed with TopSpin 4.1.4.");
+    expect(more).toContain("The data were processed with TopSpin 4.1.4.");
     expect(more.match(/Chemical shifts are given/g)).toHaveLength(1);
     const unsaid = methods(shown, [trace({ ...done, plane: { ...done.plane!, fid: undefined }, recorded: { scans: 2 } })], [], "1").methods.join(" ");
     expect(unsaid).toContain("with 2 scans for each increment.");

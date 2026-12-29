@@ -3883,7 +3883,7 @@ async function nmr() {
   const ester = "7.86 (d, J = 8.7 Hz, 2H), 6.63 (d, J = 8.7 Hz, 2H), 4.31 (q, J = 7.1 Hz, 2H), 4.04 (br s, 2H), 1.36 (t, J = 7.1 Hz, 3H).";
   check("the signals are written as for a paper", (await words()).endsWith(ester), await words());
   check("their areas are under the spectrum", (await page.locator("#figure .areas text").count()) === 5);
-  check("the caption says so", (await caption()).includes("areas, in numbers of H"), await caption());
+  check("the caption says so", (await caption()).includes("Numbers under the signals are integrals (H)."), await caption());
   await page.screenshot({ path: join(pictures, "nmr.png"), fullPage: true });
   await box("Integral in H of", "1.360").fill("6");
   await page.keyboard.press("Tab");
@@ -4020,7 +4020,7 @@ async function nmr() {
   await page.click("#taller");
   await page.click("#taller");
   await settled(500);
-  check("taller peaks are cut off below the next spectrum", (await caption()).includes("tallest peaks are cut off"), await caption());
+  check("taller peaks are cut off below the next spectrum", (await caption()).includes("tallest peaks are truncated"), await caption());
   await page.click("#shorter");
   await page.click("#shorter");
   await settled(500);
@@ -4029,7 +4029,7 @@ async function nmr() {
   const csv = (await download(page, "#csv")).toString("utf8");
   check("the numbers go into a table", /ppm/.test(csv.slice(0, 200)) && csv.split("\n").length > 8000, csv.slice(0, 120));
   const methods = await page.locator("#writeup").innerText();
-  check("the methods say what was done", ["Fourier transformed", "broadens lines by 0.3 Hz", "zg30", "residual CHCl3 at 7.26 ppm"].every((w) => methods.includes(w)), methods.slice(0, 900));
+  check("the methods say what was done", ["Fourier transformed", "line broadening 0.3 Hz", "zg30", "residual CHCl3 at 7.26 ppm"].every((w) => methods.includes(w)), methods.slice(0, 900));
   await page.click("#clear");
   await page.setInputFiles("#file", { name: "work.json", mimeType: "", buffer: work });
   await page.waitForFunction(() => held() === 3);
@@ -5242,7 +5242,7 @@ async function nmr2d() {
   await page.evaluate(() => (document.querySelector("#writeup").open = true));
   await settled(200);
   const caption = await page.locator("#writeup .text").first().innerText();
-  check("the caption says what the colours and the lines beside it are", caption.includes("1H,13C HSQC and 1H,13C HMBC spectra of") && caption.includes("Peaks of CH2 groups have the other sign") && caption.includes("the 13C NMR spectrum is shown on the left"), caption);
+  check("the caption says what the colours and the lines beside it are", caption.includes("1H,13C HSQC and 1H,13C HMBC spectra of") && caption.includes("CH2 peaks have the opposite sign to CH and CH3 peaks") && caption.includes("Contour levels increase by a factor of ") && caption.includes("the 13C NMR spectrum is shown on the left"), caption);
 
   // the steps from the signals
   await row("HMBC").locator("input[type=checkbox]").first().uncheck();

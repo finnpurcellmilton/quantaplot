@@ -140,7 +140,7 @@ export function headedLabel(heads: string[], mode: Normalise): string | undefine
   return say(names.length > 2 || all.length > 40 || (names.length > 1 && /\d/.test(all)) ? "Value" : all, unit);
 }
 /** "Yield" is "yield" within a title, and "PLQY", "Pb content" and "TiO2" stay as they are. */
-const lowered = (s: string): string => (/^[A-Z][a-z]{3,}(?![\w{])/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+export const lowered = (s: string): string => (/^[A-Z][a-z]{3,}(?![\w{])/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
 /** Light that a sample scatters isn't emission, whatever its column is called. */
 export const ramanLabel = (mode: Normalise): string => (mode === "none" ? "Raman intensity (a.u.)" : "Normalised Raman intensity");

@@ -220,15 +220,15 @@ export function createPlanes(host: PlanesHost) {
   function caption(of: Trace[], sets: PlaneSet[], over: Along, beside: Along): string {
     const out = [planeCaption(of, { sample: GAPS.sample, medium: GAPS.medium })];
     const dosy = isDosy(of);
-    if (of.some((t) => t.plane && tellsGroups(t.plane)) && host.on("plane-down")) out.push("Peaks of CH_{2} groups have the other sign than those of CH and CH_{3} groups, and the other colour.");
+    if (of.some((t) => t.plane && tellsGroups(t.plane)) && host.on("plane-down")) out.push("CH_{2} peaks have the opposite sign to CH and CH_{3} peaks and are drawn in a second colour.");
     const rise = sets.map((s) => s.levels.by);
-    if (sets.length) out.push(`Each contour is ${Math.min(...rise).toFixed(1) === Math.max(...rise).toFixed(1) ? rise[0].toFixed(1) : `${Math.min(...rise).toFixed(1)} to ${Math.max(...rise).toFixed(1)}`} times as high as the one around it.`);
+    if (sets.length) out.push(`Contour levels increase by a factor of ${Math.min(...rise).toFixed(1) === Math.max(...rise).toFixed(1) ? rise[0].toFixed(1) : `${Math.min(...rise).toFixed(1)} to ${Math.max(...rise).toFixed(1)}`}.`);
     const real = [{ t: over.from, where: "along the top" }, { t: beside.from, where: "on the left" }].filter((v): v is { t: Trace; where: string } => v.t !== undefined);
-    if (dosy && over.edge) out.push("Along the top is the spectrum with the weakest gradient.");
+    if (dosy && over.edge) out.push("The trace at the top is the spectrum with the weakest gradient.");
     if (real.length) out.push(real.length === 2 && real[0].t === real[1].t ? `The ${nucleusText(real[0].t.nmr!.nucleus)} NMR spectrum is shown along both axes.` : `${real.map(({ t, where }, i) => `${i ? "the" : "The"} ${nucleusText(t.nmr!.nucleus)} NMR spectrum is shown ${where}`).join(", and ")}.`);
-    const own = [!dosy && over.edge && !over.from && "along the top", beside.edge && !beside.from && "on the left"].filter(Boolean) as string[];
-    if (own.length) out.push(`The line${own.length > 1 ? "s" : ""} ${list(own)} ${own.length > 1 ? "are" : "is"} the outline of the map, the highest value of every ${own.length > 1 ? "column and row" : own[0].includes("top") ? "column" : "row"}.`);
-    if (over.cut || beside.cut) out.push(`The tallest signals ${over.cut && beside.cut ? "along both axes" : over.cut ? "along the top" : "on the left"} are cut off.`);
+    const own = [!dosy && over.edge && !over.from && "at the top", beside.edge && !beside.from && "on the left"].filter(Boolean) as string[];
+    if (own.length) out.push(`The trace${own.length > 1 ? "s" : ""} ${list(own)} ${own.length > 1 ? "are projections" : "is a projection"} of the 2D spectrum (highest absolute value${own.length > 1 ? "s" : ""} of each ${own.length > 1 ? "column and row" : own[0].includes("top") ? "column" : "row"}).`);
+    if (over.cut || beside.cut) out.push(`The tallest signals ${over.cut && beside.cut ? "along both axes" : over.cut ? "along the top" : "on the left"} are truncated.`);
     return out.join(" ");
   }
 

@@ -78,7 +78,7 @@ describe("the equation of diffusion", () => {
     expect(said).toMatch(/^One kind of molecule doesn\u2019t fit well: the points are 1\.\d% of I_\{0\} off its curve, and 0\.\d+% off that of two kinds\. With two, D is \([67]\.\d+ \u00b1 [\d.]+\) and \((1\.0|0\.9)\d \u00b1 0\.0\d\) \u00d7 10\^\{\u221210\} m\^\{2\}\/s, and \((90|89|91)\.\d \u00b1 0\.\d\)% of the signal belongs to the slower one\. Tick \u201cTwo kinds\u201d to use them\.$/);
     const both = report(areas, 2);
     expect(both.results.at(-1)!.value).toMatch(/^(90|89|91)\.\d \u00b1 0\.\d%$/);
-    expect(both.written!.result).toMatch(/, and \((90|89|91)\.\d \u00b1 0\.\d\)% of it belongs to the slower molecules\.$/);
+    expect(both.written!.result).toMatch(/, and \((90|89|91)\.\d \u00b1 0\.\d\)% of it belongs to the species that diffuses more slowly\.$/);
     // whoever was told that there are two kinds isn\u2019t told afterwards that one may do as well
     const rough = Array.from({ length: 12 }, () => mixed(0.2, 0.012)).filter((y) => twoKinds(b, y, fitDecay(b, y)) && fitDecay(b, y, 2)!.species.some((q) => q.error > 0.25 * q.D));
     expect(rough.length).toBeGreaterThan(2);
@@ -284,8 +284,12 @@ describe("a diffusion experiment", () => {
     expect(r.results.map((v) => v.name)).toEqual(["D", "Diameter", "Molar mass"]);
     expect(r.cautions.join(" ")).toContain("Convection");
     expect(r.sources.length).toBe(3);
-    expect(planeCaption([EXAMPLE], { sample: "[sample]", medium: "[solvent]" })).toBe("^{1}H DOSY spectrum of Ethyl 4-aminobenzoate and poly(ethylene glycol) in CDCl_{3} (400 MHz, simulated).");
-    expect(planeTreated([EXAMPLE]).map((s) => s.text).join(" ")).toContain("to the 16 spectra, with gradients g from 1.0 to 45.7 G/cm (mean over the pulse), \u03b4 = 2 ms and \u0394 = 50 ms.");
+    expect(planeCaption([EXAMPLE], { sample: "[sample]", medium: "[solvent]" })).toBe("^{1}H DOSY spectrum of ethyl 4-aminobenzoate and poly(ethylene glycol) in CDCl_{3} (400 MHz, simulated).");
+    const treated = planeTreated([EXAMPLE]).map((s) => s.text).join(" ");
+    expect(treated).toContain("The FIDs were multiplied by an exponential window function (line broadening 1 Hz) and Fourier transformed. The spectra were phase-corrected with the same phase, and a polynomial baseline was subtracted from each.");
+    expect(treated).toContain("the Stejskal\u2013Tanner equation, I = I_{0} exp(\u2212D(\u03b3g\u03b4)^{2}\u0394\u2032), to the 16 spectra, with gradient strengths g from 1.0 to 45.7 G/cm (mean over the pulse), a total gradient pulse length \u03b4 of 2 ms and a diffusion time \u0394 of 50 ms. \u0394\u2032 is \u0394 corrected for the finite length of bipolar pairs of rectangular gradient pulses.");
+    const single: Spectrum = { ...EXAMPLE, dosy: { ...EXAMPLE.dosy, way: "single", shape: "sine" } };
+    expect(planeTreated([single]).map((s) => s.text).join(" ")).toContain("a gradient pulse length \u03b4 of 2 ms and a diffusion time \u0394 of 50 ms. \u0394\u2032 is \u0394 corrected for the finite length of single half-sine gradient pulses.");
   });
 
   it("is saved with its signals and settings", async () => {
@@ -332,8 +336,8 @@ describe("folders of diffusion experiments", () => {
     expect(s.dosy.gradients[15]).toBeCloseTo(0.457, 3);
     // the methods don't give them as if they had been read, until something known was measured
     const said = (d: Dosy) => planeTreated([{ ...s, dosy: d }]).map((q) => q.text).join(" ");
-    expect(said(s.dosy)).toContain("with gradients g from [weakest] to [strongest] G/cm");
-    expect(said({ ...s.dosy, how: { ...s.dosy.how, strength: 1.1, scaledBy: "HDO" } })).toContain("with gradients g from 2.6 to 50.3 G/cm");
+    expect(said(s.dosy)).toContain("with gradient strengths g from [weakest] to [strongest] G/cm");
+    expect(said({ ...s.dosy, how: { ...s.dosy.how, strength: 1.1, scaledBy: "HDO" } })).toContain("with gradient strengths g from 2.6 to 50.3 G/cm");
   });
 
   it("takes the steps of the gradients from TopSpin\u2019s ramp", async () => {
@@ -360,7 +364,7 @@ describe("folders of diffusion experiments", () => {
     const s = await open(zero(zero(brukerDosy(EXAMPLE.dosy), "P", 30), "D", 20));
     expect(s.dosy.unknown).toEqual(["pulse", "wait"]);
     expect(s.warnings.join()).toContain("how long the gradient pulses are (P30) and how long the molecules had to move (D20), so usual values were taken");
-    expect(planeTreated([s]).map((q) => q.text).join(" ")).toContain("\u03b4 = [pulse length] and \u0394 = [diffusion time]");
+    expect(planeTreated([s]).map((q) => q.text).join(" ")).toContain("gradient pulse length \u03b4 of [pulse length] and a diffusion time \u0394 of [diffusion time]");
     expect(timeOf(s.dosy)).toBeGreaterThan(0);
   });
 

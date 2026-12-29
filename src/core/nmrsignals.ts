@@ -831,7 +831,7 @@ export function amountReport(t: NmrTrace, o: AmountInput): Report {
     `The integral of the signal at ${ppm(s.row.at, nucleus)} is ${(s.row.area / r.row.area).toFixed(4)} times that of ${standard} at ${ppm(r.row.at, nucleus)}.`,
     `They stand for ${s.n} and ${r.n} ${symbol} of a molecule: ${(s.row.area / r.row.area).toFixed(4)} \u00d7 ${r.n} / ${s.n} = ${sig(ratio, 4)} molecules for each one of the standard.`,
   ];
-  let written = `From the ${nucleusText(nucleus)} NMR spectrum of ${t.name}, with ${standard} as an internal standard, `;
+  let written = `The ${nucleusText(nucleus)} NMR spectrum of ${t.name}, with ${r.name || "[standard]"} as the internal standard, gives `;
   const found: string[] = [];
   /** What an area that is so many times as large would give. */
   const given = (more: number) => `${sig(more * ratio)} molecules for each one of the standard${o.concentration ? `, ${sig(more * ratio * o.concentration)} mmol/L` : ""}${o.concentration && o.dots ? `, ${sig((1000 * more * ratio * o.concentration) / o.dots)} for each dot` : ""}`;
@@ -839,12 +839,12 @@ export function amountReport(t: NmrTrace, o: AmountInput): Report {
     const c = ratio * o.concentration;
     results.push({ name: "Concentration", value: `${sig(c)} mmol/L` });
     steps.push(`Times the ${sig(o.concentration, 4)} mmol/L of the standard, that is ${sig(c, 4)} mmol/L.`);
-    found.push(`the concentration is ${sig(c)} mmol/L`);
+    found.push(`a concentration of ${sig(c)} mmol/L`);
     if (o.dots) {
       const each = (1000 * c) / o.dots;
       results.push({ name: "Ligands for each dot", value: sig(each) });
       steps.push(`There are ${sig(o.dots, 4)} \u03bcmol/L of quantum dots, so ${sig(1000 * c, 4)} / ${sig(o.dots, 4)} = ${sig(each, 4)} for each of them.`);
-      found.push(`there are ${sig(each)} for each quantum dot`);
+      found.push(`${sig(each)} ligands per quantum dot`);
     }
   }
   if (o.weighed) {
@@ -852,9 +852,9 @@ export function amountReport(t: NmrTrace, o: AmountInput): Report {
     const purity = (ratio * w.sampleMass * w.standard * w.purity) / (w.standardMass * w.sample);
     results.push({ name: "Purity by mass", value: `${purity.toFixed(1)}%` });
     steps.push(`Purity = ${sig(ratio, 4)} \u00d7 (${w.sampleMass} / ${w.standardMass}) \u00d7 (${w.standard} mg / ${w.sample} mg) \u00d7 ${w.purity}% = ${purity.toFixed(1)}%.`);
-    found.push(`the purity is ${purity.toFixed(1)}% by mass`);
+    found.push(`a purity of ${purity.toFixed(1)}% by mass`);
   }
-  if (!found.length) found.push(`there are ${sig(ratio)} molecules for each one of the standard`);
+  if (!found.length) found.push(`a molar ratio of ${sig(ratio)} to the standard`);
   written += `${list(found)}.`;
   const wait = betweenPulses(t);
   const [mine, its] = [s, r].map(({ row }) => outside(t, row, o.rows ?? []));
@@ -872,6 +872,6 @@ export function amountReport(t: NmrTrace, o: AmountInput): Report {
       ...(o.dots ? ["Ligands bound to dots have broad signals. If those lie under others, or are too broad to see, the number comes out too small."] : []),
     ],
     sources: [CITE.bharti],
-    written: { result: written, method: [{ text: `Amounts were found from the areas of ${nucleusText(nucleus)} NMR signals, relative to an internal standard.`, cites: [CITE.bharti] }] },
+    written: { result: written, method: [{ text: `Amounts were determined by quantitative ${nucleusText(nucleus)} NMR (qNMR), from the integrals of the signals relative to those of an internal standard.`, cites: [CITE.bharti] }] },
   };
 }

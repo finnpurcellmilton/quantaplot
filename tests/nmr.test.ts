@@ -242,6 +242,9 @@ describe("amounts", () => {
     expect(Math.abs(value("Concentration") - 4)).toBeLessThan(0.2);
     expect(Math.abs(value("Ligands for each dot") - 200)).toBeLessThan(10);
     expect(r.cautions!.join(" ")).toContain("doesn\u2019t say how long");
+    expect(r.written!.result).toMatch(/^The \^\{1\}H NMR spectrum of .*, with 1,3,5-trimethoxybenzene as the internal standard, gives a concentration of [34][\d.]* mmol\/L and \d+ ligands per quantum dot\.$/);
+    const alone = amountReport(t, { sample: { row: at(5.35), n: 2 }, standard: { row: at(6.09), n: 3, name: "" } });
+    expect(alone.written!.result).toMatch(/with \[standard\] as the internal standard, gives a molar ratio of 0\.[34]\d* to the standard\.$/);
   });
 
   it("give a purity from what was weighed", () => {
@@ -347,20 +350,32 @@ describe("saved work and the text for a paper", () => {
   it("says how a spectrum was recorded and what was done to it", () => {
     const s = { ...spectrum(ETHYL, { solvent: "CDCl3" }, { moved: -0.03, by: "residual CHCl_{3} at 7.26 ppm" }), recorded: { instrument: "Bruker [model]", scans: 16, pulses: "zg30", wait: "2 s", temperature: "298 K" } };
     const shown: Shown = { traces: [s], unit: "ppm", normalise: "none", rescaled: false, strip: false, labelled: false, structures: [], nmr: { areas: true, shifts: false } };
-    expect(caption(shown)).toBe("^{1}H NMR spectrum of [sample] in CDCl_{3} (400 MHz). The numbers under the signals are their areas, in numbers of H.");
+    expect(caption(shown)).toBe("^{1}H NMR spectrum of [sample] in CDCl_{3} (400 MHz). Numbers under the signals are integrals (H).");
     const text = methods(shown, [trace(s)], [], "1").methods.join(" ");
     expect(text).toContain("^{1}H NMR spectra were recorded at 400 MHz and 298 K on a Bruker [model] in CDCl_{3}, with 16 scans, the pulse program zg30 and 2 s between scans.");
-    expect(text).toContain("The recorded signal was multiplied by an exponential that broadens lines by 0.3 Hz, Fourier transformed after zeros were added to it, corrected for its phase and freed of a smooth baseline");
+    expect(text).toContain("The FID was multiplied by an exponential window function (line broadening 0.3 Hz), zero-filled and Fourier transformed. The spectrum was phase-corrected, and a polynomial baseline was subtracted.");
     expect(text).toContain("Chemical shifts are given relative to residual CHCl_{3} at 7.26 ppm.");
     // with another spectrum that nobody has set yet, it is said which is which
     const other = { ...s, name: "Second", nmr: { ...s.nmr, how: { ...s.nmr.how, by: undefined } } };
     const two = methods({ ...shown, traces: [s, other] }, [trace(s), trace(other)], [], "1").methods.join(" ");
+    expect(two).toContain("Each FID was multiplied by an exponential window function (line broadening 0.3 Hz), zero-filled and Fourier transformed. Each spectrum was phase-corrected, and a polynomial baseline was subtracted.");
     expect(two).toContain(`relative to residual CHCl_{3} at 7.26 ppm for ${s.name} (^{1}H); relative to [reference] for Second (^{1}H).`);
     const carbon = { ...other, nmr: { ...other.nmr, nucleus: "13C" } };
     expect(methods({ ...shown, traces: [s, carbon] }, [trace(s), trace(carbon)], [], "1").methods.join(" ")).toContain("ppm for ^{1}H NMR spectra; relative to [reference] for ^{13}C NMR spectra.");
     // the signals that were added from each bring that along, which isn't told again
     const added = [s, carbon].map((t) => ({ result: "^{1}H NMR", method: [referenced(t.nmr)] }));
     expect(methods({ ...shown, traces: [s, carbon] }, [trace(s), trace(carbon)], added, "1").methods.join(" ").match(/Chemical shifts are/g)).toHaveLength(1);
+  });
+
+  it("says only the steps that were taken, and of which spectrum", () => {
+    const s = spectrum(ETHYL, { solvent: "CDCl3" });
+    const shown: Shown = { traces: [], unit: "ppm", normalise: "none", rescaled: false, strip: false, labelled: false, structures: [] };
+    const said = (...all: Partial<NmrTrace["nmr"]["how"]>[]) => methods(shown, all.map((how, i) => trace({ ...s, name: `S${i + 1}`, nmr: { ...s.nmr, how: { ...s.nmr.how, ...how } } })), [], "1").methods.join(" ");
+    expect(said({ broaden: 0, fill: 0, flat: false })).toContain(" The FID was Fourier transformed. The spectrum was phase-corrected. ");
+    expect(said({ from: "file", flat: true })).toContain(" A polynomial baseline was subtracted from the spectrum. ");
+    expect(said({ from: "file", flat: false, phase: { zero: 5, first: 0, pivot: 0 } })).toContain(" The spectrum was phase-corrected. ");
+    expect(said({ from: "file", flat: false })).not.toMatch(/FID|phase|baseline/);
+    expect(said({ from: "file", flat: true }, { from: "file", flat: true }, { broaden: 1 })).toMatch(/ For S1 \(\^\{1\}H\) and S2 \(\^\{1\}H\), a polynomial baseline was subtracted from each spectrum\. .*For S3 \(\^\{1\}H\), the FID was multiplied by .*\(line broadening 1 Hz\)/);
   });
 
   it("sets the numbers of a formula lower in what a signal is assigned to", () => {

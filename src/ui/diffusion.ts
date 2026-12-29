@@ -4,7 +4,7 @@ import type { Series } from "../core/figure";
 import { slot } from "../core/palette";
 import type { PlaneLayer } from "../core/planedraw";
 import type { Trace } from "../core/trace";
-import { list } from "../core/labels";
+import { list, lowered } from "../core/labels";
 import { GAPS } from "../core/writeup";
 import { SOLVENT } from "../core/shifts";
 import { choice, copyable, el, pointing, rich, table } from "./dom";
@@ -282,7 +282,7 @@ export function diffusionTool(p: Parts): DiffusionTool {
       ownUnit: true,
       from: [t],
       hint: "Each line is a fit. The numbers in the legend are D in 10\u207b\u00b9\u2070 m\u00b2/s. Tick the signals to show in the table below.",
-      caption: `Decay of signals in the ${t.dosy.nucleus === "1H" ? "^{1}H" : t.dosy.nucleus.replace(/^(\d+)/, "^{$1}")} NMR spectrum of ${t.recorded?.simulated ? t.name.replace(/ \(simulated\)$/, "").replace(/^.*? of /, "") : GAPS.sample} in ${t.dosy.solvent ? (SOLVENT[t.dosy.solvent]?.text ?? t.dosy.solvent) : GAPS.medium} with the strength of the field gradient g. Lines are fits of I = I_{0} exp(\u2212D(\u03b3g\u03b4)^{2}\u0394\u2032)${all.some((r) => r.part.two) ? ", or of the sum of two such decays" : ""}. The key gives D in 10^{\u221210} m^{2}/s.`,
+      caption: `Decay of the ${t.dosy.nucleus === "1H" ? "^{1}H" : t.dosy.nucleus.replace(/^(\d+)/, "^{$1}")} NMR signals of ${t.recorded?.simulated ? lowered(t.name.replace(/ \(simulated\)$/, "").replace(/^.*? of /, "")) : GAPS.sample} in ${t.dosy.solvent ? (SOLVENT[t.dosy.solvent]?.text ?? t.dosy.solvent) : GAPS.medium} with increasing gradient strength g. Lines are fits of the Stejskal\u2013Tanner equation, I = I_{0} exp(\u2212D(\u03b3g\u03b4)^{2}\u0394\u2032)${all.some((r) => r.part.two) ? ", or of the sum of two such decays" : ""}. The legend gives D in 10^{\u221210} m^{2}/s.`,
     };
   }
 

@@ -241,7 +241,7 @@ export function pairsReport(t: PlaneTrace, rows: PairRow[], named: (r: PairRow) 
     sources: [],
     written: {
       result: pairsText(t, rows, named),
-      method: [{ text: `Shifts of cross peaks are the centres of the peaks above the lowest contour.` }],
+      method: [{ text: "The chemical shifts of cross peaks were taken at the centres of the peaks above the lowest contour level." }],
     },
   };
 }

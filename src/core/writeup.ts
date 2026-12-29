@@ -1,6 +1,6 @@
 import { barsShow, type GivenError } from "./bars";
 import { coreOf, isCounted, isPhoto, isSurvey, photonName, photonOf, regionName } from "./photo";
-import { list, yLabel } from "./labels";
+import { list, lowered, yLabel } from "./labels";
 import { nucleusText } from "./nmr";
 import { referenced } from "./nmrsignals";
 import { planeRecorded, planeTreated } from "./planetext";
@@ -591,12 +591,11 @@ function shifted(s: Shown, simulated: boolean): string[] {
   const fields = unique(known.filter((n) => n.mhz > 0).map((n) => Math.round(n.mhz)));
   const out = [`${list(nuclei)} NMR spectr${many ? "a" : "um"} of ${simulated ? unique(s.traces.map((t) => t.name.replace(/ \(simulated\)$/, ""))).map(lowered).join(" and ") : GAPS.sample} in ${list(solvents)}${fields.length ? ` (${fields.join(" and ")} MHz${simulated ? ", simulated" : ""})` : ""}.`];
   out.push(...arranged(s, "spectrum", many));
-  if (s.nmr!.cut) out.push("The tallest peaks are cut off.");
-  if (s.nmr!.areas) out.push(`The numbers under the signals are their areas, in numbers of ${unique(known.map((n) => n.nucleus.replace(/^\d+/, ""))).join(" and ")}.`);
-  if (s.nmr!.shifts) out.push("The numbers over the peaks are chemical shifts in ppm.");
+  if (s.nmr!.cut) out.push("The tallest peaks are truncated.");
+  if (s.nmr!.areas) out.push(`Numbers under the signals are integrals (${unique(known.map((n) => n.nucleus.replace(/^\d+/, ""))).join(" and ")}).`);
+  if (s.nmr!.shifts) out.push("Numbers above the peaks are chemical shifts in ppm.");
   return out;
 }
-const lowered = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 const solventText = (s: string | undefined): string => (s ? (SOLVENT[s]?.text ?? s) : GAPS.medium);
 
 /** How NMR spectra were recorded: one sentence for each nucleus and instrument. */
@@ -626,18 +625,17 @@ function resolved(traces: Trace[]): Sentence[] {
   const said = mine.map(({ n }) => {
     const { how } = n;
     const own = how.from === "signal" && n.fid;
-    const steps = [
-      own && how.broaden > 0 && `multiplied by an exponential that broadens lines by ${how.broaden} Hz`,
-      own && `Fourier transformed${how.fill ? " after zeros were added to it" : ""}`,
-      (own || how.phase) && "corrected for its phase",
-      how.flat && "freed of a smooth baseline (a polynomial through the parts without signals)",
-    ].filter(Boolean) as string[];
-    return steps.length ? `The ${own ? "recorded signal" : "spectrum"} was ${list(steps)}.` : "";
+    const steps = [how.broaden > 0 && `multiplied by an exponential window function (line broadening ${how.broaden} Hz)`, how.fill && "zero-filled", "Fourier transformed"].filter(Boolean) as string[];
+    return [
+      own && `The FID was ${list(steps)}.`,
+      own || how.phase ? `The spectrum was phase-corrected${how.flat ? ", and a polynomial baseline was subtracted" : ""}.` : how.flat && "A polynomial baseline was subtracted from the spectrum.",
+    ].filter(Boolean).join(" ");
   });
   const out: Sentence[] = [];
-  for (const text of unique(said).filter(Boolean)) {
-    const of = mine.filter((_, i) => said[i] === text);
-    out.push({ text: of.length === mine.length ? (mine.length > 1 ? text.replace(/^The (recorded signal|spectrum) was/, (_, w: string) => `Each ${w} was`) : text) : `For ${list(unique(of.map((q) => `${q.name} (${nucleusText(q.n.nucleus)})`)))}, ${lowered(text)}` });
+  for (const alone of unique(said).filter(Boolean)) {
+    const of = mine.filter((_, i) => said[i] === alone);
+    const text = of.length > 1 ? alone.replace(/\b(t)he (?=FID|spectrum)/gi, (_, t: string) => (t === "T" ? "Each " : "each ")) : alone;
+    out.push({ text: of.length === mine.length ? text : `For ${list(unique(of.map((q) => `${q.name} (${nucleusText(q.n.nucleus)})`)))}, ${text.charAt(0).toLowerCase()}${text.slice(1)}` });
   }
   const refs = mine.map(({ n }) => referenced(n));
   const kinds = unique(refs.map((s) => s.text));

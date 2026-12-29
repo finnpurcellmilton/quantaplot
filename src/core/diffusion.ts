@@ -194,10 +194,10 @@ export function diffusionReport(d: Dosy, s: Pick<DosySignal, "at" | "from" | "to
     cautions,
     sources,
     written: {
-      result: two ? `The signal at ${at} decays with D = ${own[0]} and ${own[1]}, and (${shareText(slow!)})% of it belongs to the slower molecules.` : `The signal at ${at} decays with D = ${own[0]}${results[1]?.name === "Diameter" ? `, which corresponds to a hydrodynamic diameter of ${results[1].value}` : ""}.`,
+      result: two ? `The signal at ${at} decays with D = ${own[0]} and ${own[1]}, and (${shareText(slow!)})% of it belongs to the species that diffuses more slowly.` : `The signal at ${at} decays with D = ${own[0]}${results[1]?.name === "Diameter" ? `, which corresponds to a hydrodynamic diameter of ${results[1].value}` : ""}.`,
       method: [
-        { text: `Diffusion coefficients D were fitted to the areas of the signals with I = I_{0} exp(\u2212D(\u03b3g\u03b4)^{2}\u0394\u2032)${two ? ", as the sum of two such decays where two species share a signal" : ""}.`, cites: [CITE.stejskal, CITE.sinnaeve] },
-        ...(c.temperature && c.viscosity ? [{ text: `Hydrodynamic diameters follow from the Stokes\u2013Einstein equation with a viscosity of ${(1000 * c.viscosity).toPrecision(3)} mPa s at ${c.temperature.toFixed(1)} K.`, ...(c.known && { cites: ofViscosity }) }] : []),
+        { text: `Diffusion coefficients D of single signals were obtained by fitting the Stejskal\u2013Tanner equation, I = I_{0} exp(\u2212D(\u03b3g\u03b4)^{2}\u0394\u2032), to their integrals${two ? ", or the sum of two such decays where two species share a signal" : ""}.`, cites: [CITE.stejskal, CITE.sinnaeve] },
+        ...(c.temperature && c.viscosity ? [{ text: `Hydrodynamic diameters were calculated with the Stokes\u2013Einstein equation, for a viscosity of ${(1000 * c.viscosity).toPrecision(3)} mPa s at ${c.temperature.toFixed(1)} K.`, ...(c.known && { cites: ofViscosity }) }] : []),
       ],
     },
   };

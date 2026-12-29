@@ -1,5 +1,5 @@
 import type { Dosy } from "./dosy";
-import { KIND_NAME, list } from "./labels";
+import { KIND_NAME, list, lowered } from "./labels";
 import { nucleusText } from "./nmr";
 import { onlySizes, type Plane } from "./plane";
 import { SOLVENT } from "./shifts";
@@ -50,7 +50,7 @@ export function planeCaption(traces: Known[], gaps: { sample: string; medium: st
   const about = traces.map((t) => (t.plane ? { mhz: t.plane.mhz[0], solvent: t.plane.solvent } : { mhz: t.dosy!.mhz, solvent: t.dosy!.solvent }));
   const fields = unique(about.filter((a) => a.mhz > 0).map((a) => Math.round(a.mhz)));
   const simulated = traces.length > 0 && traces.every((t) => t.recorded?.simulated);
-  const of = simulated ? unique(traces.map((t) => t.name.replace(/ \(simulated\)$/, "").replace(/^.*? of /, ""))).join(" and ") : gaps.sample;
+  const of = simulated ? unique(traces.map((t) => t.name.replace(/ \(simulated\)$/, "").replace(/^.*? of /, ""))).map(lowered).join(" and ") : gaps.sample;
   return `${list(unique(traces.map(sortText)))} spectr${traces.length > 1 ? "a" : "um"} of ${of} in ${list(unique(about.map((a) => solventText(a.solvent, gaps.medium))))}${fields.length ? ` (${fields.join(" and ")} MHz${simulated ? ", simulated" : ""})` : ""}.`;
 }
 
@@ -82,10 +82,14 @@ export function planeRecorded(traces: Known[], gap: string): Sentence[] {
 function planeSteps(p: Plane, r: Recorded = {}): string[] {
   const { how, fid } = p;
   const own = how.from === "signal" && fid;
-  const sizes = own && fid.mode === "size";
+  const done = !own ? "" : fid.mode === "size"
+    ? "a squared-sine window function in both dimensions, zero-filled and Fourier transformed. The spectrum is shown in magnitude mode"
+    : onlySizes(p.sort)
+      ? "a squared-sine window function in the direct dimension and a squared-cosine window function in the indirect dimension, zero-filled and Fourier transformed. The spectrum was phase-corrected in the indirect dimension and is shown in magnitude mode in the direct dimension"
+      : "a squared-cosine window function in both dimensions, zero-filled, Fourier transformed and phase-corrected";
   return [
-    own ? `The recorded signals were multiplied by ${sizes ? "a squared sine along both axes" : onlySizes(p.sort) ? "a squared sine and, along the waits, by a squared cosine" : "a squared cosine along both axes"}, filled up with zeros and Fourier transformed twice${sizes ? ", and the size of the result is shown" : onlySizes(p.sort) ? ", corrected for the phase of the axis upwards, and the size along the other axis is shown" : ", and corrected for their phases"}.` : r.simulated ? "" : `The signals were processed with ${r.software ?? "[software]"}.`,
-    how.even ? "Only what the spectrum has on both sides of its diagonal is shown." : "",
+    own ? `The data were multiplied by ${done}.` : r.simulated ? "" : `The data were processed with ${r.software ?? "[software]"}.`,
+    how.even ? "The spectrum was symmetrised about its diagonal by keeping the smaller of each two mirrored values." : "",
   ].filter(Boolean);
 }
 
@@ -93,14 +97,14 @@ function planeSteps(p: Plane, r: Recorded = {}): string[] {
 export function dosySteps(d: Dosy): Sentence[] {
   const { how } = d;
   const ms = (s: number) => `${Number((s * 1e3).toPrecision(4))} ms`;
-  const kind = `${d.way === "single" ? "single" : "pairs of bipolar"} ${d.shape === "sine" ? "half-sine" : "rectangular"} pulses`;
+  const kind = `${d.way === "single" ? "single" : "bipolar pairs of"} ${d.shape === "sine" ? "half-sine" : "rectangular"} gradient pulses`;
   const known = (k: "pulse" | "wait", gap: string) => (d.unknown?.includes(k) ? gap : ms(d[k]));
   // a usual strength that stands in for one that the file doesn't say is no measurement
   const strong = d.guessed && how.strength === undefined;
   const g = d.gradients.map((v) => Math.abs(v) * (how.strength ?? 1) * 100).sort((a, b) => a - b);
   return [
-    { text: `The spectra were Fourier transformed${how.broaden > 0 ? ` with ${how.broaden} Hz of line broadening` : ""}, corrected for one common phase${how.flat ? " and freed of a smooth baseline" : ""}.` },
-    { text: `Diffusion coefficients D come from fits of I = I_{0} exp(\u2212D(\u03b3g\u03b4)^{2}\u0394\u2032) to the ${d.gradients.length} spectra, with gradients g from ${strong ? "[weakest]" : g[0].toFixed(1)} to ${strong ? "[strongest]" : g[g.length - 1].toFixed(1)} G/cm (mean over the pulse), \u03b4 = ${known("pulse", "[pulse length]")} and \u0394 = ${known("wait", "[diffusion time]")}. \u0394\u2032 is \u0394 with the correction for ${kind}.`, cites: [CITE.stejskal, CITE.sinnaeve] },
+    { text: `The FIDs were ${how.broaden > 0 ? `multiplied by an exponential window function (line broadening ${how.broaden} Hz) and ` : ""}Fourier transformed. The spectra were phase-corrected with the same phase${how.flat ? ", and a polynomial baseline was subtracted from each" : ""}.` },
+    { text: `Diffusion coefficients D were obtained from fits of the Stejskal\u2013Tanner equation, I = I_{0} exp(\u2212D(\u03b3g\u03b4)^{2}\u0394\u2032), to the ${d.gradients.length} spectra, with gradient strengths g from ${strong ? "[weakest]" : g[0].toFixed(1)} to ${strong ? "[strongest]" : g[g.length - 1].toFixed(1)} G/cm (mean over the pulse), a ${d.way === "bipolar" ? "total " : ""}gradient pulse length \u03b4 of ${known("pulse", "[pulse length]")} and a diffusion time \u0394 of ${known("wait", "[diffusion time]")}. \u0394\u2032 is \u0394 corrected for the finite length of ${kind}.`, cites: [CITE.stejskal, CITE.sinnaeve] },
     ...(how.scaledBy ? [{ text: `The gradients were calibrated with ${how.scaledBy}.`, ...(how.scaledBy.startsWith("HDO") && { cites: [CITE.mills] }) }] : []),
   ];
 }

@@ -11,7 +11,7 @@ import { barsIn } from "../readers/table";
 import { createLooks, type Look } from "./looks";
 import { symbols } from "./symbols";
 import type { Trace } from "../core/trace";
-import { draw, setGroup } from "./figure";
+import { draw, giveAgain, setGroup } from "./figure";
 import { update } from "./list";
 import { $, BAR_CONTROLS, BARS, input, LOOK, NEWER, now, OHM_CONTROLS, on, OWN_CONTROLS, PLANE_CONTROLS, select, shown, tidyNumber } from "./now";
 import { add, take } from "./opening";
@@ -148,6 +148,10 @@ select("marks").addEventListener("change", () => {
   } else draw();
 });
 select("colors").addEventListener("change", update);
+input("by-name").addEventListener("change", () => {
+  giveAgain();
+  update();
+});
 select("columns").addEventListener("change", () => {
   restyle();
   structures.list();

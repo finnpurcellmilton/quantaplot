@@ -86,6 +86,9 @@ function enterPanel(s: PanelState, behind = false): void {
   micrographs.swap(s.micrographs);
 }
 
+/** What the panels beside the one at hand show, and in which colours. */
+export const otherPanels = () => now.panels.flatMap(({ state: s }, i) => (s && i !== now.active ? [{ visible: s.visible, group: s.view.group, colors: s.controls.colors }] : []));
+
 /** Work something out for every panel in turn, as if it were on screen. */
 export function each<T>(work: (i: number) => T): T[] {
   if (!several()) return [work(0)];
@@ -94,12 +97,14 @@ export function each<T>(work: (i: number) => T): T[] {
     if (i === mine) return work(i);
     const here = leavePanel();
     try {
+      // for a panel that asks what the others show
+      now.panels[mine].state = here;
       enterPanel(p.state!, true);
       [now.active, now.wideNow] = [i, p.wide];
       return work(i);
     } finally {
       p.state = leavePanel();
-      now.borrowed = null;
+      now.borrowed = now.panels[mine].state = null;
       enterPanel({ ...here, controls: {} });
       [now.active, now.wideNow] = [mine, now.panels[mine].wide];
     }

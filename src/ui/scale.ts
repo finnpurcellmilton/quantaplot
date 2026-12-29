@@ -3,7 +3,7 @@
 import type { Series } from "../core/figure";
 import { barCaption, type BarOptions, type BarStyle, type BarTrace, type ErrorBars, isStack, layBars, quantityIn } from "../core/bars";
 import { list as words, mixed, unitNow, unlike, yLabel } from "../core/labels";
-import { ordered, rampOf, slot } from "../core/palette";
+import { ordered, placesFor, rampOf, slot } from "../core/palette";
 import { insetFont } from "../core/panels";
 import { type ShowAs, treated } from "../core/infrared";
 import { radiationOf } from "../core/powder";
@@ -19,7 +19,7 @@ import { type Style, STYLES } from "./map";
 import { isPlane } from "./planes";
 import type { View } from "./panel";
 import type { Trace } from "../core/trace";
-import { look, shared } from "./figure";
+import { byName, look, nameOfCurve, shared } from "./figure";
 import { BARS, IMAGE, inGroup, input, lower, now, OHM, on, select, shown, val, VOLTS } from "./now";
 import { impedances, measure, micrographs, planes } from "./tools";
 
@@ -33,10 +33,17 @@ export const ownView = (): View | null => (now.group === IMAGE ? micrographs.vie
 /** What the numbers on the axes are divided by, and so those in the boxes for their ends, as for k\u03a9. */
 export const perNow = (): number => (now.group === OHM && !measure.view() ? impedances.per() : 1);
 
+/** The colours of bars that have one each. A bar has that of the sample it is named after, where the figure shows it. */
+function tintsOf(names: string[]): string[] {
+  if (val("colors") !== "distinct") return names.map((_, i) => ordered(i, names.length, rampOf(val("colors"))));
+  const samples = byName() ? now.traces.filter((t) => !t.cells && t.slot !== undefined) : [];
+  const places = placesFor(names.map((name) => ({ name, group: BARS, kind: "" })), samples.map((t) => ({ name: nameOfCurve(t), group: groupOf(t), kind: t.kind, slot: t.slot })), true);
+  return names.map((name, i) => samples.find((t) => t.color && nameOfCurve(t).trim() === name.trim())?.color ?? slot(places[i]).color);
+}
+
 /** The series of a bar chart as they are to be drawn, with the settings for all of them. */
 export function barsNow(): { traces: BarTrace[]; options: BarOptions } {
   const list = shown();
-  const ramp = rampOf(val("colors"));
   return {
     traces: list.map((t) => ({ label: t.name, color: look(t).color, cells: t.cells ?? [], given: t.given, right: rightOf(t), style: t.style })),
     options: {
@@ -45,7 +52,7 @@ export function barsNow(): { traces: BarTrace[]; options: BarOptions } {
       order: val("bars-order") as BarOptions["order"],
       dots: on("bars-dots"),
       values: on("bars-values"),
-      ...(on("bars-each") && list.length === 1 && { colors: (i, n) => (val("colors") === "distinct" ? slot(i).color : ordered(i, n, ramp)) }),
+      ...(on("bars-each") && list.length === 1 && { colors: tintsOf }),
     },
   };
 }

@@ -6,7 +6,6 @@ import { asNmr } from "../core/nmr";
 import { inShort, rescale, setPrep } from "../core/prepare";
 import { RADIATION, radiationOf } from "../core/powder";
 import { TUBES } from "../core/scattering";
-import { curveName } from "../core/sweeps";
 import type { Kind, XUnit } from "../core/types";
 import { groupOf, isHeat, X_LABEL } from "../core/units";
 import { isCounted, isPhoto, photonName, photonOf, PHOTONS, regionName } from "../core/photo";
@@ -18,6 +17,7 @@ import { detectorUnit } from "../readers/columns";
 import { asIsotherm } from "../readers/isotherm";
 import { asParticles } from "../readers/particles";
 import { choice, el, nameBox, rich, shownName } from "./dom";
+import { afterLeaving } from "./leaving";
 import { scansIn } from "./map";
 import { sayUnit } from "./charges";
 import { nmrInShort } from "./nmrsteps";
@@ -25,7 +25,7 @@ import { planeInShort } from "../core/planetext";
 import { styleOf } from "./style-of";
 import type { Trace } from "../core/trace";
 import { controls, tabs, toTab } from "./controls";
-import { draw, giveSlots, look, setGroup } from "./figure";
+import { draw, giveSlots, look, nameOfCurve, renamed, setGroup } from "./figure";
 import { $, BARS, capital, groupName, IMAGE, inGroup, input, now, shown, styling, UNIT_NAME, val } from "./now";
 import { freeName } from "./opening";
 import { help } from "./pages";
@@ -67,8 +67,6 @@ export function update(): void {
 
 /** Traces by name, with a scan as one. */
 export const namesOf = (list: Trace[]): string => [...new Set(list.map((t) => t.scan ?? nameOfCurve(t)))].join(", ");
-/** The name of a trace, or of the curve that it is one way of. */
-const nameOfCurve = (t: Trace): string => (t.loop === undefined ? t.name : curveName(t.name));
 
 /** The spectra of a scan have one row in the list. */
 function scanRow(name: string, mine: Trace[]): HTMLElement {
@@ -209,8 +207,15 @@ function list(): void {
       color.setAttribute("aria-label", `Colour of ${named}`);
       color.oninput = () => {
         for (const o of ways) o.color = color.value;
+        also.hidden = !alike.some((o) => o.color !== color.value);
         draw();
       };
+      const alike = now.traces.filter((o) => o.scan === undefined && !ways.includes(o) && nameOfCurve(o).trim() === named.trim());
+      const also = el("button", { type: "button", className: "quiet", hidden: true, onclick: () => {
+        for (const o of alike) o.color = color.value;
+        now.unsaved = true;
+        update();
+      } }, "Also for the other traces of this name");
 
       const name = nameBox(named, `Name of the trace from ${t.source}`, t.source);
       const ends = ways.map((o) => o.name.slice(nameOfCurve(o).length));
@@ -219,6 +224,7 @@ function list(): void {
         draw();
       };
       name.onchange = () => {
+        if (renamed(t)) return afterLeaving($("list"), update);
         measure.render();
         bars.render();
       };
@@ -284,6 +290,7 @@ function list(): void {
         b.setAttribute("aria-expanded", String(open));
         more.append(b);
       }
+      more.append(also);
 
       li.append(show, color, shownName(name), remove, more);
       if (open) {
@@ -428,6 +435,8 @@ export function asKind(t: Trace, kind: Kind): void {
   else if (kind !== "chrom" && t.kind === "chrom") [t.xUnit, t.xUnitGuessed] = ["other", true];
   else if (kind !== "nmr" && t.kind === "nmr") [t.nmr, t.xUnit, t.xUnitGuessed] = [undefined, "other", true];
   else if (kind === "nmr" && !t.nmr) return;
+  // a response has no colour of its own
+  if (kind === "irf") t.slot = undefined;
   t.kind = kind;
   // a blank was measured in the same way as its trace, whatever that is called now
   const blank = t.prep?.blank;

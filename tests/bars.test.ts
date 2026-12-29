@@ -212,7 +212,7 @@ describe("drawing bars", () => {
     const striped = draw([{ ...one, style: { fill: "stripes" } }]).svg;
     const id = /<pattern id="([^"]+)"/.exec(striped)![1];
     expect(striped).toContain(`url(#${id})`);
-    const each = boxes(draw([one], { colors: (i) => ["#111111", "#222222"][i] }).svg);
+    const each = boxes(draw([one], { colors: (names) => names.map((n) => ({ x: "#111111", y: "#222222" })[n]!) }).svg);
     expect(each.map((b) => b.fill)).toEqual(["#111111", "#222222"]);
   });
   it("lists stacked bars in the order in which they stand", () => {

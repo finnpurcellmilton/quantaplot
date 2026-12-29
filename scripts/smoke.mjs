@@ -5220,8 +5220,63 @@ async function student() {
   check("and another wavelength is doubted", await until(async () => (await reply()).includes("says that it was excited at 480 nm, and not at 470 nm.")), (await reply()).slice(0, 900));
 }
 
+/** Which colours the traces have: one for each sample in the whole figure, until the user chooses others. */
+async function colours() {
+  const page = await open();
+  const settled = (ms = 150) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const nm = Array.from({ length: 151 }, (_, i) => 400 + 2 * i);
+  const ns = Array.from({ length: 200 }, (_, i) => i * 0.5);
+  /** Made-up files of one kind, with the names of samples. */
+  const made = {
+    absorption: (i) => csvOf({ "Wavelength (nm)": nm, "Absorbance": nm.map((x) => (0.6 * bell(x, 480 + 20 * i, 15)).toFixed(5)) }),
+    emission: (i) => csvOf({ "Wavelength (nm)": nm, "Intensity (counts)": nm.map((x) => (9000 * bell(x, 500 + 20 * i, 12)).toFixed(1)) }),
+    decay: (i) => csvOf({ "Time (ns)": ns, "Counts": ns.map((t) => Math.round(2 + 5000 * Math.exp(-t / (9 + i)))) }),
+  };
+  const rows = page.locator("#list > li");
+  const give = async (kind, ...names) => {
+    const had = await page.evaluate(() => window.held());
+    await page.setInputFiles("#file", names.map((name, i) => ({ name: `${name}.csv`, mimeType: "", buffer: Buffer.from(made[kind](i)) })));
+    await page.waitForFunction((n) => window.held() === n, had + names.length);
+    await settled();
+  };
+  /** The names in the list, each with its colour. */
+  const list = () => rows.evaluateAll((l) => l.map((li) => [li.querySelector(".name").value, li.querySelector("input[type=color]").value]));
+  const of = async (name) => (await list()).filter(([n]) => n === name).map(([, c]) => c);
+
+  await give("absorption", "2 h", "4 h", "8 h");
+  await give("emission", "8 h", "2 h", "4 h");
+  const first = Object.fromEntries((await list()).slice(0, 3));
+  check("the absorption and the emission of a sample have one colour", new Set(Object.values(first)).size === 3 && (await list()).every(([n, c]) => c === first[n]), JSON.stringify(await list()));
+  await page.click("#add-panel");
+  await give("decay", "lamp", "4 h", "6 h", "2 h");
+  await page.locator('#list select[aria-label="What lamp measures"]').selectOption("irf");
+  await settled();
+  const [[lamp], [new6]] = [await of("lamp"), await of("6 h")];
+  check("and so has its decay in another panel", (await of("4 h"))[0] === first["4 h"] && (await of("2 h"))[0] === first["2 h"] && !Object.values(first).includes(new6), JSON.stringify(await list()));
+  check("a response is grey", /^#(..)(..)(..)$/.exec(lamp).slice(1).map((v) => parseInt(v, 16)).every((v, _, [r]) => Math.abs(v - r) < 40) && !Object.values(first).includes(lamp), lamp);
+  await rows.nth(2).locator(".name").fill("8 h");
+  await page.keyboard.press("Tab");
+  await settled();
+  check("a new name brings the colour of the others that have it", (await of("8 h"))[0] === first["8 h"], JSON.stringify(await list()));
+  await page.locator('#list input[aria-label="Colour of 2 h"]').fill("#aa3377");
+  await page.getByText("Also for the other traces of this name").locator("visible=true").click();
+  await page.locator("#panels .segments button", { hasText: "a" }).last().click();
+  await settled();
+  check("a colour that was chosen can go to all traces of a name", (await of("2 h")).join() === "#aa3377,#aa3377" && (await of("4 h")).every((c) => c === first["4 h"]), JSON.stringify(await list()));
+  await page.setInputFiles("#file", { name: "yields.csv", mimeType: "", buffer: Buffer.from("Sample,Yield (%)\n8 h,60\n2 h,41\n9 h,20") });
+  await page.locator("#tabs button", { hasText: "Bar charts" }).click();
+  await page.check("#bars-each");
+  await settled();
+  const bars = await page.locator("#figure path[fill]").evaluateAll((l) => l.map((b) => b.getAttribute("fill")));
+  check("a bar has the colour of its sample", bars.includes(first["8 h"]) && bars.includes("#aa3377") && !bars.includes(first["4 h"]), bars.join(" "));
+  await page.locator("#tabs button").first().click();
+  await page.uncheck("#by-name");
+  await settled();
+  check("or each trace has a colour of its own", new Set((await list()).map(([, c]) => c)).size === 5, JSON.stringify(await list()));
+}
+
 try {
-  const lanes = { layout, laptop, fingers, typing, plotting, axes, writing, kept, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, student };
+  const lanes = { layout, laptop, fingers, typing, plotting, axes, writing, kept, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, student, colours };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

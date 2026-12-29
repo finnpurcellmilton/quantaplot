@@ -6,13 +6,14 @@ import { canWide, convertX, isAngle, isHeat, isNmr, isOhm, isPhoton, isTime, isW
 import { axisName } from "../core/series";
 import { isSorption } from "../core/adsorption";
 import { isMeasured } from "../core/currents";
+import { isGrey } from "../core/palette";
 import { segment, segments } from "./dom";
 import { isPlane } from "./planes";
-import { offersAbove, setGroup } from "./figure";
+import { nameOfCurve, offersAbove, setGroup } from "./figure";
 import { groupsNow, update } from "./list";
 import { $, BAR_CONTROLS, BARS, beside, groupName, IMAGE, inGroup, input, now, OHM, OHM_CONTROLS, select, several, shown, tidyNumber, UNIT_NAME, VOLTS } from "./now";
 import { spread } from "./opening";
-import { acrossLog, AXIS_OF, chooseScale, clash, heats, isStyle, makeWay, ownView, restore, split, stacked, waveNow } from "./scale";
+import { acrossLog, AXIS_OF, chooseScale, clash, heats, isStyle, makeWay, ownView, restore, split, stacked, waveNow, waysOf } from "./scale";
 import { impedances, measure, micrographs, past, planes } from "./tools";
 
 export function tabs(): void {
@@ -76,6 +77,8 @@ export function controls(): void {
     if (own?.plane) $("l-legend").hidden = !(own.plane.sets.length > 1 || own.plane.sets[0].signs);
     $("l-colors").hidden = $("l-marks").hidden = true;
   }
+  const names = now.traces.filter((t) => t.scan === undefined && !isGrey(t) && waysOf(t)[0] === t).map(nameOfCurve);
+  $("l-by-name").hidden = $("l-colors").hidden || new Set(names).size === names.length;
   $("l-stack").hidden = own !== null || shown().length < 2 || input("log").checked;
   $("l-spacing").hidden = !stacked();
   const shifts = isNmr(now.group);

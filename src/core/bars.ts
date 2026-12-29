@@ -98,8 +98,8 @@ export interface BarOptions {
   dots: boolean;
   /** Write each value over its bar. */
   values: boolean;
-  /** A colour for each bar, where there is one series. */
-  colors?: (i: number, n: number) => string;
+  /** A colour for each bar, by its name, where there is one series. */
+  colors?: (names: string[]) => string[];
   order: "given" | "high" | "low";
 }
 
@@ -141,7 +141,7 @@ export function layBars(traces: BarTrace[], o: BarOptions): { names: string[]; s
       ...common,
       y,
       bars: { width, base, fill: fill ?? "solid", stacked: isStack(o.as) },
-      ...(o.colors && m === 1 && { tints: names.map((_, i) => o.colors!(i, names.length)) }),
+      ...(o.colors && m === 1 && { tints: o.colors(names) }),
       ...(o.dots && !isStack(o.as) && { dots: dotsOf(cells, x, width) }),
       ...(o.values && { texts: barTexts(values) }),
     };

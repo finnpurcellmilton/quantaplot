@@ -47,7 +47,7 @@ $("clear").addEventListener("click", () => {
   notes.reset();
   [now.heights, now.onRight, now.gap, now.halfGap, now.parked] = [{}, new Set(), undefined, ["", ""], {}];
   // the next figure can look the same, but what was set for this one says nothing about it
-  asNew(OWN_CONTROLS.filter((id) => !LOOK.includes(id)));
+  asNew([...OWN_CONTROLS, "by-name"].filter((id) => !LOOK.includes(id)));
   now.workName = NEW_WORK;
   now.group = "photon";
   now.range = undefined;

@@ -15,6 +15,51 @@ export function slot(i: number): { color: string; dash: string } {
   return { color: DISTINCT[i % DISTINCT.length], dash: DASHES[Math.floor(i / DISTINCT.length) % DASHES.length] };
 }
 
+/** What a place in the palette is given to: a trace, or a curve with all its ways. */
+export interface Placed {
+  name: string;
+  /** The tab it is on, and what it measures. */
+  group: string;
+  kind: string;
+  slot?: number;
+}
+
+/** The response of an instrument and a baseline belong to no sample, so they are grey and take no colour away from one. */
+export const GREY = "#7a8494";
+export const isGrey = (t: { name: string; kind: string }): boolean => t.kind === "irf" || /^\s*baseline(?![\s-]*(corr|sub))|\(baseline\)\s*$/i.test(t.name);
+
+/**
+ * Places in the palette for the traces that one panel shows in one tab. Those that have one keep it. `byName`, a name has
+ * one place in the whole figure, so that a sample can be followed from panel to panel and from absorption to emission.
+ * Two traces of one name and one kind still differ, and so do all the traces of a sample that is alone on its plot:
+ * nothing else would tell them apart there.
+ */
+export function placesFor(here: readonly Placed[], elsewhere: readonly Placed[], byName: boolean): number[] {
+  const nameOf = (t: Placed) => t.name.trim();
+  const names = (list: readonly Placed[]) => new Set(list.map(nameOf)).size;
+  const mine = here.map((t) => ({ ...t }));
+  const had = mine.filter((t) => t.slot !== undefined);
+  const alone = names(mine) < 2;
+  // a sample that was alone until now has company, and its traces no longer need a colour each
+  if (byName && !alone && had.length < mine.length && names(had) === 1) for (const t of had.slice(1)) t.slot = undefined;
+  const lowest = (used: readonly Placed[]) => {
+    const taken = new Set(used.map((t) => t.slot));
+    let free = 0;
+    while (taken.has(free)) free++;
+    return free;
+  };
+  const all = [...mine, ...elsewhere];
+  for (const t of mine) {
+    if (t.slot !== undefined) continue;
+    const near = new Set(mine.filter((o) => alone || o.kind === t.kind).map((o) => o.slot));
+    const twin = byName && nameOf(t) ? all.find((o) => o.slot !== undefined && nameOf(o) === nameOf(t) && !near.has(o.slot)) : undefined;
+    // with more names than colours, those of another tab are the ones to use again
+    const free = byName ? lowest(all) : Infinity;
+    t.slot = twin?.slot ?? (free < DISTINCT.length ? free : lowest(all.filter((o) => o.group === t.group)));
+  }
+  return mine.map((t) => t.slot!);
+}
+
 /** One hue from light to dark, for a series with an order: growth time, dose, temperature. */
 const RAMP = ["#84b9f3", "#6aabf1", "#519ced", "#338ced", "#257de0", "#2370cd", "#1b64be", "#1757ac", "#0f4a96", "#0e3d7e"];
 

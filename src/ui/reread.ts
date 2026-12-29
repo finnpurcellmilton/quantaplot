@@ -105,7 +105,7 @@ function readAgain(file: number, old: Trace[], fresh: Spectrum[], said?: "now"):
     if (was) {
       const renamed = was.opened && was.name !== was.opened.name;
       now.onRight.delete(t.id);
-      Object.assign(t, { id: was.id, visible: was.visible, ...(was.slot !== undefined && { slot: was.slot }), ...(was.color && { color: was.color }), ...(was.style && { style: was.style }), ...(renamed && { name: was.name }) });
+      Object.assign(t, { id: was.id, visible: was.visible, ...(was.slot !== undefined && groupOf(was) === groupOf(t) && { slot: was.slot }), ...(was.color && { color: was.color }), ...(was.style && { style: was.style }), ...(renamed && { name: was.name }) });
       // what was done to the readings still makes sense if they are of the same kind
       if (was.prep && was.kind === t.kind && was.xUnit === t.xUnit && was.yUnit === t.yUnit) setPrep(t, was.prep);
     }

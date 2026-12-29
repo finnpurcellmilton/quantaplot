@@ -2,7 +2,7 @@
 
 import { autoY, type FigureOptions, type FrameStyle, type LegendPlace, renderFigure, type Series, wrap } from "../core/figure";
 import { againstPotential, mixed, ramanLabel, scaledTitle, yLabel } from "../core/labels";
-import { LINES, ordered, rampOf, slot } from "../core/palette";
+import { GREY, isGrey, LINES, ordered, placesFor, rampOf, slot } from "../core/palette";
 import { hostsOf, insetSize, letterOn, panelSize, placeOf } from "../core/panels";
 import { type Plate, renderPlate } from "../core/plate";
 import { trusted } from "../core/infrared";
@@ -24,7 +24,7 @@ import type { Trace } from "../core/trace";
 import type { Shown } from "../core/writeup";
 import { $, beside, IMAGE, inGroup, input, now, on, type Paper, paper, select, several, shown, tidyNumber, val, VOLTS } from "./now";
 import { forFingers, pageNow } from "./pages";
-import { drawWhole, each, insetNow, layout, letterAt, wholeFigure } from "./panels";
+import { drawWhole, each, insetNow, layout, letterAt, otherPanels, wholeFigure } from "./panels";
 import { leave } from "./pointer";
 import { acrossLog, ampsOf, anything, asideNow, clash, clearOf, currentTitle, drawnAs, exoNow, filled, gapNow, goneNow, heats, heightOf, letterPt, marksOf, ownView, putAside, rightOf, setHeight, showAs, stacked, thermal, thermalTitle, unsigned, waveNow, waysOf } from "./scale";
 import { thinLine } from "./styling";
@@ -87,20 +87,38 @@ export function told(i: number): Shown {
   };
 }
 
-/** Colours are given out per group, so spectra don't use up the ones for decays. */
+/** The name of a trace, or of the curve that it is one way of. */
+export const nameOfCurve = (t: Trace): string => (t.loop === undefined ? t.name : curveName(t.name));
+/** Does a name have one colour in the whole figure? In work from before 0.35 each trace has one of its own. */
+export const byName = (): boolean => input("by-name").checked;
+
+/** Gives a colour to each trace on this panel that has none yet. The spectra of a scan have a ramp of their own. */
 export function giveSlots(): void {
-  for (const t of now.traces) {
-    if (!t.visible || t.slot !== undefined || t.scan !== undefined) continue;
-    const mate = waysOf(t).find((o) => o.slot !== undefined);
-    if (mate) {
-      t.slot = mate.slot;
-      continue;
-    }
-    const used = new Set(now.traces.filter((o) => groupOf(o) === groupOf(t)).map((o) => o.slot));
-    let free = 0;
-    while (used.has(free)) free++;
-    t.slot = free;
+  const lacking = (t: Trace) => t.slot === undefined && t.scan === undefined && !isGrey(t);
+  const groups = new Set(now.traces.filter((t) => t.visible && lacking(t)).map(groupOf));
+  if (!groups.size) return;
+  const curves = now.traces.filter((t) => (t.slot !== undefined || lacking(t)) && waysOf(t)[0] === t);
+  for (const group of groups) {
+    const all = curves.map((t) => ({ name: nameOfCurve(t), group: groupOf(t), kind: t.kind, slot: waysOf(t).find((o) => o.slot !== undefined)?.slot, ways: waysOf(t) }));
+    const here = all.filter((q) => q.group === group && q.ways.some((o) => o.visible));
+    placesFor(here, all.filter((q) => !here.includes(q)), byName()).forEach((slot, i) => here[i].ways.forEach((o) => (o.slot = slot)));
   }
+}
+/** All colours are given out again, in every panel. */
+export function giveAgain(): void {
+  for (const t of now.traces) t.slot = undefined;
+  each(giveSlots);
+}
+/** A curve that got the name of others takes their colour, unless it has to differ from them. Says whether it did. */
+export function renamed(t: Trace): boolean {
+  const [ways, was] = [waysOf(t), t.slot];
+  const alike = now.traces.filter((o) => !ways.includes(o) && o.slot !== undefined && nameOfCurve(o).trim() === nameOfCurve(t).trim());
+  if (!byName() || was === undefined || !alike.length || alike.some((o) => o.slot === was)) return false;
+  for (const o of ways) o.slot = undefined;
+  each(giveSlots);
+  if (alike.some((o) => o.slot === t.slot)) return true;
+  for (const o of ways) o.slot = was;
+  return false;
 }
 
 /** The cycles of a voltammogram that is alone on the figure, which are told apart then. */
@@ -113,14 +131,41 @@ function cyclesNow(): number[] | null {
 /** More cycles than this go from light to dark, and only the first and the last are in the key. */
 const MANY = 6;
 
+/** What a ramp of colours counts: each curve, or each name with its place in the palette. */
+const stepOf = (t: Trace) => (byName() ? `${t.slot} ${nameOfCurve(t).trim()}` : (t.loop ?? t));
+/** All that the ramp of this panel runs over. By name, that includes the panels in the same colours that have a name in common with it. */
+function stepsNow(): unknown[] {
+  if (!byName()) return [...new Set(shown().map(stepOf))];
+  const steps = (list: Trace[]) => new Set(list.filter((t) => t.slot !== undefined && t.scan === undefined).map(stepOf));
+  const mine = steps(shown());
+  const others = otherPanels().filter((p) => p.colors === val("colors")).map((p) => steps(now.traces.filter((t) => p.visible.has(t.id) && groupOf(t) === p.group)));
+  // those that a panel brings in can be what the next one has in common
+  for (let had = 0; had < mine.size; ) {
+    had = mine.size;
+    for (const o of others) if ([...o].some((s) => mine.has(s))) for (const s of o) mine.add(s);
+  }
+  return [...new Set(now.traces.map(stepOf))].filter((s) => mine.has(s));
+}
+
+/** How a trace is drawn while the user leaves it to the page. */
+function usualLook(t: Trace): { color: string; dash: string } {
+  const distinct = val("colors") === "distinct";
+  const step = (i: number, n: number) => ({ color: ordered(i, n, rampOf(val("colors"))), dash: "" });
+  const here = shown().includes(t);
+  const cycles = here ? cyclesNow() : null;
+  if (cycles) return distinct && cycles.length <= MANY ? slot(cycles.indexOf(t.cycle!)) : step(cycles.indexOf(t.cycle!), cycles.length);
+  if (t.scan !== undefined) {
+    const mates = now.traces.filter((o) => o.scan === t.scan);
+    return step(mates.indexOf(t), mates.length);
+  }
+  if (t.slot === undefined) return { color: GREY, dash: "" };
+  if (distinct || !here) return slot(t.slot);
+  const steps = stepsNow();
+  return step(steps.indexOf(stepOf(t)), steps.length);
+}
 export function look(t: Trace): { color: string; dash: string } {
-  const mates = t.scan === undefined ? [] : now.traces.filter((o) => o.scan === t.scan);
-  const ramp = rampOf(val("colors"));
-  const curves = [...new Set(shown().map((o) => o.loop ?? o))];
-  const cycles = cyclesNow();
-  const auto = cycles && shown().includes(t) ? (val("colors") === "distinct" && cycles.length <= MANY ? slot(cycles.indexOf(t.cycle!)) : { color: ordered(cycles.indexOf(t.cycle!), cycles.length, ramp), dash: "" }) : mates.length ? { color: ordered(mates.indexOf(t), mates.length, ramp), dash: "" } :
-    val("colors") !== "distinct" && shown().includes(t) ? { color: ordered(curves.indexOf(t.loop ?? t), curves.length, ramp), dash: "" } : t.slot === undefined ? { color: "#9aa3b0", dash: "" } : slot(t.slot);
-  return { color: t.color ?? auto.color, dash: t.style?.line ? LINES[t.style.line] : auto.dash };
+  const usual = usualLook(t);
+  return { color: t.color ?? usual.color, dash: t.style?.line ? LINES[t.style.line] : usual.dash };
 }
 
 /** Turn to another kind of traces. Each has its own axes, which are as they were left when somebody comes `back`. */

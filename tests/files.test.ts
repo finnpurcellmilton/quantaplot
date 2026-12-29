@@ -571,6 +571,17 @@ describe("damaged files", () => {
     const end = [0x50, 0x4b, 5, 6, 0, 0, 0, 0, 1, 0, 1, 0, ...u16(central.length), 0, 0, ...u16(local.length), 0, 0, 0, 0];
     await expect(openZip(Uint8Array.from([...local, ...central, ...end])).read("a.txt")).rejects.toThrow("damaged");
   });
+  it("notices that something in an archive was changed", async () => {
+    const whole = zipped({ "a.txt": "first", "b.txt": "0.51 0.62" });
+    const text = (b: Uint8Array) => openZip(b).text("b.txt");
+    expect(await text(whole)).toBe("0.51 0.62");
+    const wrong = whole.slice();
+    wrong[Buffer.from(whole).indexOf("0.51") + 2] = "7".charCodeAt(0);
+    await expect(text(wrong)).rejects.toThrow("damaged");
+    // some programs write a zero in place of the checksum
+    const sum = Buffer.from(whole).lastIndexOf("b.txt") - 46 + 16;
+    expect(await text(wrong.fill(0, sum, sum + 4))).toBe("0.71 0.62");
+  });
   it("leaves a loop in the table of an old Office file", () => {
     const b = new Uint8Array(3072);
     const v = new DataView(b.buffer);

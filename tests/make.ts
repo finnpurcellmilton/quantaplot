@@ -1,4 +1,4 @@
-import { deflateRawSync } from "node:zlib";
+import { crc32, deflateRawSync } from "node:zlib";
 
 /* Small files of the kinds that office and chemistry programs write, made up here for the tests. */
 
@@ -204,7 +204,7 @@ export function zipped(files: Record<string, string>): Uint8Array {
     const raw = letters(files[name]);
     // every other file is stored as it is
     const data = i % 2 ? raw : [...deflateRawSync(Uint8Array.from(raw))];
-    const same = [...u16(20), ...u16(0), ...u16(i % 2 ? 0 : 8), ...u32(0), ...u32(0), ...u32(data.length), ...u32(raw.length), ...u16(name.length), ...u16(0)];
+    const same = [...u16(20), ...u16(0), ...u16(i % 2 ? 0 : 8), ...u32(0), ...u32(crc32(Uint8Array.from(raw))), ...u32(data.length), ...u32(raw.length), ...u16(name.length), ...u16(0)];
     directory.push(...u32(0x02014b50), ...u16(20), ...same, ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(local.length), ...letters(name));
     local.push(...u32(0x04034b50), ...same, ...letters(name), ...data);
   });

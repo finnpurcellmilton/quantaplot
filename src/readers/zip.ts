@@ -1,3 +1,4 @@
+import { crc32 } from "../core/png";
 import { ReadError } from "../core/types";
 import { decode } from "./text";
 
@@ -22,12 +23,12 @@ export function openZip(b: Uint8Array): Archive {
   let end = b.length - 22;
   while (end >= 0 && end > b.length - 22 - 65536 && v.getUint32(end, true) !== 0x06054b50) end--;
   if (end < 0 || v.getUint32(end, true) !== 0x06054b50) throw broken();
-  const files = new Map<string, { at: number; packed: number; size: number; method: number }>();
+  const files = new Map<string, { at: number; packed: number; size: number; method: number; sum: number }>();
   let p = v.getUint32(end + 16, true);
   for (let n = v.getUint16(end + 10, true); n > 0; n--) {
     if (p + 46 > b.length || v.getUint32(p, true) !== 0x02014b50) throw broken();
     const [name, extra, note] = [28, 30, 32].map((o) => v.getUint16(p + o, true));
-    files.set(decode(b.subarray(p + 46, p + 46 + name)), { at: v.getUint32(p + 42, true), packed: v.getUint32(p + 20, true), size: v.getUint32(p + 24, true), method: v.getUint16(p + 10, true) });
+    files.set(decode(b.subarray(p + 46, p + 46 + name)), { at: v.getUint32(p + 42, true), packed: v.getUint32(p + 20, true), size: v.getUint32(p + 24, true), method: v.getUint16(p + 10, true), sum: v.getUint32(p + 16, true) });
     p += 46 + name + extra + note;
   }
 
@@ -38,11 +39,13 @@ export function openZip(b: Uint8Array): Archive {
     const start = f.at + 30 + v.getUint16(f.at + 26, true) + v.getUint16(f.at + 28, true);
     const packed = b.subarray(start, start + f.packed);
     if (packed.length !== f.packed || (f.method === 0 && f.packed !== f.size)) throw broken();
-    if (f.method === 0) return packed;
-    if (f.method !== 8) throw broken();
-    return inflate(packed, f.size).catch(() => {
+    if (f.method !== 0 && f.method !== 8) throw broken();
+    const whole = f.method === 0 ? packed : await inflate(packed, f.size).catch(() => {
       throw broken();
     });
+    // one wrong bit can change many numbers. Some programs leave the checksum out, as zero
+    if (f.sum && crc32(whole) !== f.sum) throw broken();
+    return whole;
   };
   return {
     names: [...files.keys()],

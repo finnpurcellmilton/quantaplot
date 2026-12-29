@@ -1604,6 +1604,12 @@ async function plotting() {
   await until(async () => (await page.locator("#problems .small").count()) === 0 && (await page.locator("#problems p").count()) > 0);
   const told = await page.locator("#problems").innerText();
   check("files that go to several tabs are told", told.includes("2 traces are under Spectra and 1 is under Infrared."), told);
+  await page.click("#clear");
+  const three = Array.from({ length: 121 }, (_, i) => 440 + 2 * i).map((nm) => [nm, bell(nm, 570, 20), bell(nm, 500, 20), bell(nm, 530, 15)].map((v) => v.toFixed(4)).join(","));
+  await page.setInputFiles("#file", { name: "pairs.csv", mimeType: "text/csv", buffer: Buffer.from(["Wavelength (nm),Dots B abs,Dots A abs,Dots A em", ...three].join("\n")) });
+  await page.waitForSelector("#list li");
+  await tool("Stokes shift");
+  check("a Stokes shift is taken between the spectra of one sample", (await page.locator("#answer").innerText()).includes("Dots A abs and Dots A em"), (await page.locator("#answer").innerText()).split("\n")[0]);
 
   await page.click("#clear");
   const decays = Array.from({ length: 900 }, (_, i) => [i / 10, ...[8, 16].map((tau) => (i < 60 ? 3 : Math.round(9000 * Math.exp((60 - i) / 10 / tau)) + 3))].join(","));

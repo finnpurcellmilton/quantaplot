@@ -16,6 +16,7 @@ import { isThermal } from "../core/thermal";
 import { canFit } from "../core/ownreadings";
 import { impossible, lastLight, mainFeature, measureOn, NO_TOP, peakReport, peakRows, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, valueRows, type Report, type Row, type Written } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
+import { ofSample } from "../core/samples";
 import { absorptionsIn, emissionsIn, isYield, solutionOf, tidy, yieldFrom, yieldInput, type Dilution } from "../core/yields";
 import { valueAt } from "../core/process";
 import { curveName } from "../core/sweeps";
@@ -518,10 +519,18 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
 
   const bandOptions = (rows: Row[]): [string, string][] => rows.map((r) => [String(r.feature.at), `${r.own.x.toFixed(1)} nm${r.feature.type === "shoulder" ? " (shoulder)" : ""}`]);
 
+  /** The absorption and the emission that were chosen. Until then those of one sample, as far as their names tell. */
+  function stokesPair(abs: Trace[], em: Trace[]): [Trace, Trace] {
+    const mate = (t: Trace, from: Trace[]): Trace | undefined => pick(undefined, ofSample(t.name, from));
+    const [a, e] = [abs.find((t) => t.id === stokes.abs), em.find((t) => t.id === stokes.em)];
+    const first = a ?? (e ? mate(e, abs) : [...abs.filter((t) => t.visible), ...abs].find((t) => mate(t, em))) ?? pick(undefined, abs);
+    return [first, e ?? mate(first, em) ?? pick(undefined, em)];
+  }
+
   function stokesForm(): void {
     const [abs, em] = [absorptions(), emissions()];
     if (!abs.length || !em.length) return;
-    const [a, e] = [pick(stokes.abs, abs), pick(stokes.em, em)];
+    const [a, e] = stokesPair(abs, em);
     const [ra, re] = [peakRows(a, false), peakRows(e, false)];
     form.append(
       el("div", { className: "fields" }, field("Absorption", choice(options(abs), String(a.id), "Absorption trace", (v) => {
@@ -530,7 +539,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
         render();
       })),
       field("Absorption band", choice(bandOptions(ra), String((ra.find((r) => r.feature.at === stokes.absAt) ?? mainFeature(a, ra))?.feature.at), "Absorption band", (v) => {
-        stokes.absAt = Number(v);
+        Object.assign(stokes, { abs: a.id, absAt: Number(v) });
         render();
       }))),
       el("div", { className: "fields" }, field("Emission", choice(options(em), String(e.id), "Emission trace", (v) => {
@@ -539,7 +548,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
         render();
       })),
       field("Emission band", choice(bandOptions(re), String((re.find((r) => r.feature.at === stokes.emAt) ?? mainFeature(e, re))?.feature.at), "Emission band", (v) => {
-        stokes.emAt = Number(v);
+        Object.assign(stokes, { em: e.id, emAt: Number(v) });
         render();
       }))),
     );
@@ -548,7 +557,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   function stokesResult(): void {
     const [abs, em] = [absorptions(), emissions()];
     if (!abs.length || !em.length) return say("This needs one absorption and one emission trace. If you have both, check what each is set to in the list of traces.");
-    const [a, e] = [pick(stokes.abs, abs), pick(stokes.em, em)];
+    const [a, e] = stokesPair(abs, em);
     const [ra, re] = [peakRows(a, false), peakRows(e, false)];
     const fa = chosenIn(a, ra, stokes.absAt, mainFeature(a, ra))?.feature;
     const fe = chosenIn(e, re, stokes.emAt, mainFeature(e, re))?.feature;

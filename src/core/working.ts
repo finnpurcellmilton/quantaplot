@@ -459,6 +459,12 @@ export function percent(phi: number): string {
   return `${v !== 0 && Math.abs(v) < 1e-3 ? figure(v, 2) : minus(Math.abs(v) < 9.95 ? v.toPrecision(2) : v.toFixed(0))}%`;
 }
 /** Its error, in the same unit: 0.5, or 0.004 for a small one. */
+/** A yield with its error as a paper has it, such as "(29.2 ± 1.6)%". */
+const withError = (phi: number, e: number): string => {
+  const error = percentError(e);
+  const value = /^[\d.]+$/.test(error) ? (100 * phi).toFixed(error.split(".")[1]?.length ?? 0) : percent(phi).slice(0, -1);
+  return `(${value} \u00b1 ${error})%`;
+};
 const percentError = (e: number): string => (100 * e >= 0.095 ? (100 * e).toFixed(1) : 100 * e > 1e-5 ? (100 * e).toPrecision(1) : figure(100 * e, 1));
 
 /** From this share of its height on, the end of an emission spectrum is more than noise. */
@@ -504,6 +510,8 @@ export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solut
   }));
   const [[over, wide]] = cells.size === 1 ? cells : [[1, 1] as const];
   let doubted = false;
+  /** Those whose range begins where the light of the excitation can be. */
+  const near: { name: string; from: string }[] = [];
   const lost = new Map<Cuvette, Lost>();
   const solve = (list: Cuvette[], role: string): Solution[] =>
     list.map((c) => {
@@ -537,7 +545,7 @@ export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solut
       const doubt = endsDoubt(emission.name, i, role === "Sample" ? "low" : "high");
       if (doubt) out.cautions.push(doubt);
       doubted ||= !!doubt;
-      if (o.excitation !== undefined && i.range[0] < o.excitation + 5 && i.range[1] > o.excitation) out.cautions.push(`The range for ${emission.name} starts at ${i.range[0].toFixed(0)} nm, so it may count scattered light from excitation at ${figure(o.excitation)} nm. Start it further above.`);
+      if (o.excitation !== undefined && i.range[0] < o.excitation + 5 && i.range[1] > o.excitation) near.push({ name: emission.name, from: i.range[0].toFixed(0) });
       return solution;
     });
 
@@ -546,6 +554,10 @@ export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solut
   const straight = [...o.sample, ...o.reference].filter((c) => doneOf(c.emission).inner).length;
   const all = o.sample.length + o.reference.length;
   const [sample, reference] = [solve(o.sample, "Sample"), solve(o.reference, "Reference")];
+  for (const from of new Set(near.map((q) => q.from))) {
+    const names = near.filter((q) => q.from === from).map((q) => q.name);
+    out.cautions.push(`The range for ${names.length > 3 ? `${names.length} of these spectra` : list(names)} starts at ${from} nm, so it may count scattered light from excitation at ${figure(o.excitation!)} nm. Start it further above.`);
+  }
   const y = relativeYield(sample, reference, o.n, o.nRef, o.phiRef);
   /** The yield if this were different in each solution. */
   const otherwise = (name: string, note: string, change: (c: Cuvette, q: Solution) => Partial<Solution>): void => {
@@ -594,7 +606,7 @@ export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solut
   }
   const against = o.standard ? `${o.standard.name} in ${o.standard.solvent}` : "[reference dye and its solvent]";
   const [value] = out.results;
-  out.written.result = !found ? `${o.sample[0].emission.name}: no quantum yield was found, because no light was left after the background was taken off.` : `${o.sample[0].emission.name}: photoluminescence quantum yield of ${value.value}${value.note?.startsWith("\u00b1") ? ` ${value.note.split(" ")[0]}` : ""}, relative to ${against}.`;
+  out.written.result = !found ? `${o.sample[0].emission.name}: no quantum yield was found, because no light was left after the background was taken off.` : `${o.sample[0].emission.name}: photoluminescence quantum yield of ${scatter ? withError(y.phi, total) : value.value}, relative to ${against}.`;
   const covers = [...new Set([...o.sample, ...o.reference].map((c) => emitted(c.emission, o.range, o.background).range.map((v) => v.toFixed(0)).join(" to ")))];
   out.written.method.push(
     {

@@ -193,6 +193,16 @@ describe("a series of dilutions", () => {
     expect(found(three).cautions).toEqual([]);
   });
 
+  test("the text gives the yield and its error as a paper does", () => {
+    expect(found(of()).written.result).toMatch(/^Dots 1: photoluminescence quantum yield of \(3[12]\.\d \u00b1 \d\.\d\)%, relative to rhodamine 6G in /i);
+  });
+
+  test("a range that begins at the excitation is told once for all", () => {
+    const lit = (n: number) => yieldFrom({ sample: of().slice(0, n), reference: against().slice(0, 1), excitation: 488, background: false, n: 1.333, nRef: 1.3614, phiRef: 0.95 }).cautions.filter((c) => c.includes("scattered light from"));
+    expect(lit(2)).toEqual(["The range for Dots 1, Dots 2 and Dye 1 starts at 490 nm, so it may count scattered light from excitation at 488 nm. Start it further above."]);
+    expect(lit(5)).toEqual([expect.stringMatching(/^The range for 6 of these spectra starts at 490 nm/)]);
+  });
+
   test("one that was made badly is named, with the yield without it", () => {
     const r = found(of((i) => (i === 4 ? 0.8 : 1)));
     expect(value(r)).toBe("29%");

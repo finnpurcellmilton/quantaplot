@@ -425,8 +425,10 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   const onLines = (o.legend === "along" || (o.legend === "auto" && o.spans !== undefined)) && named.length > 1 && given.every((s) => s.shift !== undefined && !s.right);
   const legend = o.legend === "along" ? "auto" : o.legend;
   const key = !onLines && (named.length > 1 || named[0]?.columns) && legend !== "none" ? (o.keyed ?? measureKey(named, small, W * 0.42)) : null;
+  /** What a key beside the plot takes up. The gap before it is wider than the usual margin, so an axis on the right needs more. */
+  const besides = key && legend === "out" ? key.width + f * (two ? 1.1 : 0.3) : 0;
   /** Names along the axis, laid out for about the width that the plot will have. */
-  const names: NameRow | null = o.names?.length ? layNames(o.names, { small, tall: H * 0.42, left: Math.max(f * 3.6, o.insetLeft ?? 0), wide: W - Math.max(f * 4.4, o.insetLeft ?? 0) - Math.max(f * (two ? 4 : 1.1) + (key && legend === "out" ? key.width + f * 0.3 : 0), o.insetRight ?? 0) }) : null;
+  const names: NameRow | null = o.names?.length ? layNames(o.names, { small, tall: H * 0.42, left: Math.max(f * 3.6, o.insetLeft ?? 0), wide: W - Math.max(f * 4.4, o.insetLeft ?? 0) - Math.max(f * (two ? 4 : 1.1) + besides, o.insetRight ?? 0) }) : null;
   /** Where the horizontal axis is; the same as the bottom of the plot unless residuals come between. */
   const base = H - (reach + gap + (names?.height ?? small) + (o.xLabel ? gap * 1.2 + f * 1.15 : 0) + f * 0.3);
   const under = o.residuals ? Math.max(f * 3, (base - top) * 0.2) : 0;
@@ -458,7 +460,7 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   /** What the axis on the right takes up beside the plot. */
   const side = rt ? reach + gap + Math.max(0, ...rText.map(textWidth)) * small + (o.right!.label ? f * 1.5 : 0) + f * 0.4 : 0;
   const bar = o.map?.bar ? measureBar(o.map, bottom - top, f, small) : null;
-  let right = W - Math.max(Math.max(side, f * (bar ? 0.4 : 1.1)) + (key && legend === "out" ? key.width + f * 0.3 : 0) + (bar?.width ?? 0), o.insetRight ?? 0);
+  let right = W - Math.max(Math.max(side, f * (bar ? 0.4 : 1.1)) + besides + (bar?.width ?? 0), o.insetRight ?? 0);
 
   /** The mark where the axis is broken, and how much of the axis is left. */
   const hole = cut ? f * 0.7 : 0;

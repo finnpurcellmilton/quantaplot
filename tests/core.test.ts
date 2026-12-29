@@ -194,6 +194,17 @@ describe("the figure", () => {
     expect(geometry.names).toMatchObject([{ shared: "2024-05-12_a-sample-from-the-second-batch-that-was-annealed-for-an-", cut: [] }]);
   });
 
+  it("keeps the key on the paper, also beside an axis on the right", () => {
+    const wave = (label: string, k: number, right: boolean) => ({ ...series(label, Array.from({ length: 200 }, (_, i) => 5 * k + Math.sin(i / 5 + k))), right });
+    for (const [widthCm, more] of [[8.5, ""], [8.5, " from the second batch"], [17, " from the second batch"]] as [number, string][])
+      for (const right of [undefined, { label: "Heat flow (W/g)" }]) {
+        const { svg, geometry } = renderFigure([0, 1, 2, 3].map((k) => wave(`wood ${k}${more}`, k, k > 1)), { ...options, widthCm, legend: "out", right });
+        const words = [...svg.matchAll(/<text x="([\d.]+)" y="[\d.]+">([^<]*[a-z]{3}[^<]*)</g)].filter((m) => Number(m[1]) > geometry.right);
+        expect(words.length).toBeGreaterThanOrEqual(4);
+        for (const [, x, text] of words) expect(Number(x) + textWidth(text) * 7).toBeLessThan(geometry.width - 2.5);
+      }
+  });
+
   it("fits its axis to points that lie far from zero, but not to bars, lines or the readings of a spectrum", () => {
     const range = (y: number[], as: Partial<Series> = { marks: "points" }, more: Partial<FigureOptions> = {}) => renderFigure([{ ...series("a", y), ...as }], { ...options, ...more }).geometry.yRange;
     const near = (a: number, b: number) => [expect.closeTo(a, 9), expect.closeTo(b, 9)];

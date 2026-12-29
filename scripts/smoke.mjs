@@ -1096,6 +1096,8 @@ async function writing() {
   await d.saveAs(resolve(pictures, "figure.docx"));
   const file = readFileSync(resolve(pictures, "figure.docx")).toString("utf8");
   check("a Word file is saved, with the table that its text names", file.startsWith("PK\x03\x04") && file.split("<w:tr>").length === listed[0].length + 1 && /REF (_Ref\d+) \\h .*w:name="\1"/s.test(file), `${file.split("<w:tr>").length - 1} rows`);
+  const says = await page.locator("#writeup [role=status]", { hasText: "Saved" }).innerText();
+  check("and the page says what it is called", says.startsWith(`Saved ${d.suggestedFilename()} to your downloads.`), `${d.suggestedFilename()}: ${says}`);
   const told = async (width) => {
     await page.selectOption("#size", width);
     await page.evaluate(() => (window.copied = {}));

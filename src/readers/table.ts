@@ -4,6 +4,7 @@ import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
 import type { Spectrum } from "../core/types";
 import { electrodePairs } from "./electrode";
+import { arranged, isLetter, isUnit, titleFor, withUnit, type Row } from "./heads";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, plusMinus, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
@@ -147,7 +148,7 @@ function runsOf(grid: Grid, column: number, fewest: number, also?: Wanted): Run[
     }
     if (to - from >= fewest) {
       const values = cells.slice(from, to);
-      const title = headsOver(grid, column, from)[0]?.text ?? "";
+      const title = titleOver(grid, column, from);
       const loop = () => (also === "back" || DRIVEN.test(title)) && sweepsIn(values as number[], values as number[]) !== null;
       const rising = values.every(isNumber) && (strictlyMonotonic(values) || (fewest < FEWEST && repeated(values)) || loop());
       const given = values.filter(isNumber);
@@ -183,13 +184,19 @@ function headsOver(grid: Grid, column: number, row: number): { row: number; text
   return out;
 }
 
+/** The title of a column, with its unit where that stands in the row below. */
+function titleOver(grid: Grid, column: number, row: number): string {
+  const [low, up] = headsOver(grid, column, row);
+  return low && up && isUnit(low.text) && !isUnit(up.text) ? withUnit(up.text, low.text) : (low?.text ?? "");
+}
+
 /**
  * Find the tables in a sheet: each has a column of X, which only rises or only falls, and columns beside it. The potential
  * of a voltammogram runs back, and is known by its title. So are the amounts of two samples side by side, in any order.
  */
 function tablesIn(grid: Grid, fewest: number, also?: Wanted): Table[] {
   const runs = grid.columns.flatMap((_, c) => runsOf(grid, c, fewest, also));
-  const head = (c: number, row: number) => headsOver(grid, c, row)[0]?.text ?? "";
+  const head = (c: number, row: number) => titleOver(grid, c, row);
   const tables: Table[] = [];
   const near = (a: number, b: number) => Math.abs(a - b) <= 2;
   const pairs = new Map(runs.map((r) => [r, runs.some((q) => q.column === r.column + 1 && near(q.from, r.from)) ? [head(r.column, r.from), head(r.column + 1, r.from)] : null]));
@@ -246,16 +253,36 @@ function cornered(grid: Grid, t: Table): boolean {
   return corner === 0 && isNumber(next) && next > 100 && over.length > 2 && over.every((v) => isNumber(v) && isWavelength(v)) && strictlyMonotonic(over as number[]);
 }
 
-/** What is written over a column, and over the group of columns it belongs to, from the top down. */
-export function titlesOf(grid: Grid, t: Pick<Table, "from" | "columns">, c: number): { own: string; all: string[] } {
-  const mine = headsOver(grid, c, t.from);
-  const own = mine[0];
-  const rows = new Map(mine.map((h) => [h.row, h.text]));
+/** The rows of text over these columns, as they stand in the sheet. */
+export function rowsOver(grid: Grid, columns: number[], from: number): Row[] {
+  const all = columns.map((c) => [c, headsOver(grid, c, from)] as const);
+  const at = [...new Set(all.flatMap(([, l]) => l.map((h) => h.row)))].sort((a, b) => a - b);
+  return at.map((row) => {
+    const cells = Array.from({ length: Math.max(...columns) + 1 }, () => "");
+    for (const [c, l] of all) cells[c] = l.find((h) => h.row === row)?.text ?? "";
+    return { at: row, cells };
+  });
+}
+
+/** What is written over a column, and over the group of columns it belongs to, from the top down. `first` is the first column of the table, and `from` its first row. */
+export function titlesOf(rows: Row[], c: number, first: number, from: number): { own: string; all: string[] } {
+  const mine = rows.findLastIndex((r) => r.cells[c]);
   // a title over several columns stands in the first of them
-  for (let left = c - 1; left >= t.columns[0]; left--) {
-    for (const h of headsOver(grid, left, t.from)) if (h.row < (own?.row ?? t.from - 1) && !rows.has(h.row)) rows.set(h.row, h.text);
-  }
-  return { own: own?.text ?? "", all: [...rows].sort((a, b) => a[0] - b[0]).map(([, text]) => text) };
+  const all = rows.map(({ at, cells }, i) => cells[c] || (i < mine || (mine < 0 && at < from - 1) ? (cells.slice(first, c).findLast(Boolean) ?? "") : ""));
+  return { own: rows[mine]?.cells[c] ?? "", all: all.filter(Boolean) };
+}
+
+/**
+ * The name of a sample from what stands over its column: everything that is no quantity. A title that all the readings
+ * have tells none from the others, and neither does one that stands over several columns.
+ */
+export function nameOf({ own, all }: { own: string; all: string[] }, alike: boolean, shared: boolean): string {
+  const twice = (s: string) => s === own && all.some((q) => q !== own && (own.startsWith(q) || q.startsWith(own)));
+  const said = all.filter((s, i) => !isQuantity(s) && all.indexOf(s) === i && !twice(s));
+  const others = alike ? said.filter((s) => s !== own) : said;
+  const over = others.length || shared ? others : said;
+  // "Mean" under the name of a sample names nothing
+  return (over.length > 1 ? over.filter((s) => !/^(mean|average|avg\.?)$/i.test(s)) : over).join(", ");
 }
 
 /** Words that differ from row to row, such as the names of samples. Times and dates are none. */
@@ -344,29 +371,31 @@ function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): O
   for (const t of tablesIn(grid, fewest, also).map((t) => (cornered(grid, t) ? { ...t, from: t.from + 1 } : t))) {
     const numbers = (c: number) => Array.from(grid.columns[c].slice(t.from, t.to), (v) => (isNumber(v) ? v : NaN));
     // a potentiostat writes the time first, and that is seldom what the current is plotted against
-    const measured = electrodePairs(t.columns.map((c) => titlesOf(grid, t, c).own), t.columns.map(numbers));
+    const rows = arranged(rowsOver(grid, [...new Set([t.x, ...t.columns])], t.from), t.x);
+    const title = (c: number) => rows.findLast((r) => r.cells[c])?.cells[c] ?? "";
+    const measured = electrodePairs(t.columns.map(title), t.columns.map(numbers));
     const across = measured ? t.columns[measured[0].x] : t.x;
     const xs = numbers(across);
-    const headsAt = headsOver(grid, across, t.from);
-    const xHead = headsAt.map((h) => h.text);
-    const title = (c: number) => headsOver(grid, c, t.from)[0]?.text ?? "";
+    const xHead = rows.map((r) => r.cells[across]).filter(Boolean).reverse();
+    const titles = grid.columns.map((_, c) => (c === t.x || t.columns.includes(c) ? title(c) : ""));
+    /** What was measured in a column. */
+    const what = (c: number) => titleFor(titles, c, across, (k) => !t.columns.includes(k - 1));
     const errorsOf = measured ? new Map<number, ErrorColumn>() : errorsAmong([t.x, ...t.columns.filter((c) => c !== t.x)].map((c) => ({ at: c, title: title(c), v: numbers(c) })));
     const errors = [...errorsOf.values()].flatMap((e) => [e.at, ...e.more]);
     const names = namesBeside(grid, t, taken);
     const called = names === undefined ? undefined : xs.map((_, i) => String(grid.columns[names][t.from + i] ?? "").trim());
-    for (const c of t.columns) {
-      if (measured ? !measured.some((q) => t.columns[q.y] === c) : c === t.x || errors.includes(c)) continue;
+    const readings = t.columns.filter((c) => (measured ? measured.some((q) => t.columns[q.y] === c) : c !== t.x && !errors.includes(c)));
+    const alike = readings.length > 1 && readings.every((c) => (what(c) || titles[c]) === (what(readings[0]) || titles[readings[0]]));
+    for (const c of readings) {
       const ys = xs.map((_, i) => {
         const v = grid.columns[c][t.from + i];
         return isNumber(v) ? v : NaN;
       });
       const points = pointsIn(xs, ys);
       if (points < fewest) continue;
-      const { own, all } = titlesOf(grid, t, c);
+      const { own, all } = titlesOf(rows, c, t.columns[0], t.from);
       if (isPosition(own, ys, positionIn(xHead) || xHead[0], xs)) continue;
-      const over = all.filter((s, i) => !isQuantity(s) && all.indexOf(s) === i);
-      // "Mean" under the name of a sample names nothing
-      const name = (over.length > 1 ? over.filter((s) => !/^(mean|average|avg\.?)$/i.test(s)) : over).join(", ") || grid.title;
+      const name = nameOf({ own, all }, alike, readings.some((k) => !titles[k])) || (what(c) ? "" : own) || grid.title;
       offers.push({
         name,
         detail: grid.sep === undefined ? `${grid.title} ${letters(c)}` : `column ${c + 1}`,
@@ -381,15 +410,14 @@ function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): O
             ...(inside?.some(Number.isFinite) ? { errors: inside, given: errorIn(own)?.is } : e && { errors: numbers(e.at), given: e.given, notes: errorsNote([e.at, ...e.more].map(title)) }),
             called,
             xHead: positionIn(xHead),
-            yHead: [own, ...all].find((s) => kindOf(s) !== "other") ?? "",
+            yHead: [what(c), ...all.filter((s) => s !== own && !isLetter(s))].find((s) => kindOf(s) !== "other") ?? "",
             xTitle: xHead[0],
-            yTitle: own,
+            yTitle: what(c) || own,
             name,
             source,
             rate: measured?.[0].rate,
           });
-          const named = headsAt[0] ?? headsOver(grid, c, t.from)[0];
-          const at = { ...(grid.sep === undefined && { sheet: grid.title }), sep: grid.sep ?? "\t", from: t.from, to: t.to - 1, ...(named && { titles: named.row }), x: across, y: c, ...(e && { errors: e.at }), ...(names !== undefined && { names }) };
+          const at = { ...(grid.sep === undefined && { sheet: grid.title }), sep: grid.sep ?? "\t", from: t.from, to: t.to - 1, ...(rows.length && { titles: rows.at(-1)!.at }), x: across, y: c, ...(e && { errors: e.at }), ...(names !== undefined && { names }) };
           const notes = [...aloneNote(aloneIn(grid, t, across, c), xHead[0] ?? ""), ...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(grid.unsure ? [unsureNote(grid.unsure)] : []), ...(grid.note ? [grid.note] : []), ...(grid.blank ? [blankNote(grid.blank)] : [])];
           return { ...s, ...(grid.sep !== "" && { at }), ...(notes.length && { warnings: [...s.warnings, ...notes] }) };
         },

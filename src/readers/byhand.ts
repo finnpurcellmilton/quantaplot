@@ -8,12 +8,12 @@ import { withScans } from "../core/scan";
 import { ERROR_NAME, type GivenError } from "../core/bars";
 import { baseName, errorIn, errorsAmong, falling, kindOf, ownersOf, spectrumOf, strictlyMonotonic, unitOf, withBeside, type Beside, type Role } from "./columns";
 import { isCompound, openCompound } from "./compound";
-import { mended } from "./electrode";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isNumeral, marksIn, numberFrom, plusMinus, withoutPercent, type Mark, type Unsure } from "./numbers";
+import { arranged, isLetter, overTable, titleFor, type Row } from "./heads";
 import { isQuantity } from "./sets";
-import { letters, titlesOf, type Grid } from "./table";
+import { letters, nameOf, rowsOver, titlesOf, type Grid } from "./table";
 import { fromShimadzu } from "./shimadzu";
-import { cellSettings, cellsOf, decode, isXray, lostNote, looksLikeText, numbered, oneBelowTheOther, settingsIn, tablesParted, widest } from "./text";
+import { cellSettings, cellsOf, decode, isXray, lostNote, looksLikeText, numbered, oneBelowTheOther, settingsIn, tablesParted, whole, widest } from "./text";
 import { openOldWorkbook } from "./xls";
 import { openWorkbook } from "./xlsx";
 import { mendText } from "./trouble";
@@ -165,12 +165,21 @@ export const cellsAt = (leaf: Leaf, line: number, sep: string): (number | string
 export function titlesAt(leaf: Leaf, line: number | undefined, sep: string, width: number): string[] {
   if (line === undefined) return Array.from({ length: width }, () => "");
   const cells = cellsAt(leaf, line, sep).map(String);
-  const wide = sep === " " && cells.length !== width ? (leaf.lines[line].trim().split(/\s{2,}|\t/).length === width ? leaf.lines[line].trim().split(/\s{2,}|\t/) : mended(cells, width)) : cells;
+  const wide = sep === " " && cells.length !== width ? whole(cells, leaf.lines[line], sep, width) : cells;
   return Array.from({ length: width }, (_, c) => wide[c]?.trim() ?? "");
 }
 
 export interface Table extends Span {
   width: number;
+}
+
+const cellsOver = (grid: Grid, from: number, width: number): Row[] => rowsOver(grid, Array.from({ length: width }, (_, c) => c), from);
+
+/** The rows of titles over a table, with what its columns hold last. No line up to `stop` is one of them. */
+function rowsFor(leaf: Leaf, { from, width }: Pick<Table, "from" | "width">, sep: string, x: number, stop = -1): Row[] {
+  if (leaf.grid && sep === "\t") return arranged(cellsOver(leaf.grid, from, width), x);
+  const lines = [from - 3, from - 2, from - 1].filter((i) => i > stop && leaf.lines[i]?.trim());
+  return overTable(lines.map((at) => ({ at, cells: titlesAt(leaf, at, sep, width) })), width, sep, x);
 }
 
 const isWord = (c: number | string): boolean => typeof c === "string" && c.trim() !== "" && !isNumeral(c);
@@ -184,7 +193,7 @@ export function tablesOf(leaf: Leaf, sep: string): Table[] {
     while (i > stop && i >= t.from - 3 && (leaf.lines[i] ?? "").trim() === "") i--;
     const cells = i > stop && i >= 0 ? cellsAt(leaf, i, sep) : [];
     const named = cells.length > 1 && cells.some(isWord);
-    return { ...t, ...(named && { titles: i }) };
+    return { ...t, ...(named && { titles: rowsFor(leaf, t, sep, 0, stop).at(-1)?.at ?? i }) };
   });
 }
 
@@ -294,6 +303,16 @@ function namesFor(roles: Role[], y: number): number {
   return roles.indexOf("n") < roles.indexOf("x") ? roles.findLastIndex((r, c) => r === "n" && c < across) : roles.findIndex((r, c) => r === "n" && c > across);
 }
 
+/** The rows over a table with that of the titles last, as where it is read by itself, unless the user chose another line. */
+function headsFor(leaf: Leaf, { from, titles }: Span, { sep, roles }: Way): Row[] {
+  if (titles === undefined) return [];
+  const width = roles.length;
+  const rows = rowsFor(leaf, { from, width }, sep, Math.max(roles.indexOf("x"), 0));
+  if (rows.at(-1)?.at === titles) return rows;
+  const row = (at: number): Row => ({ at, cells: titlesAt(leaf, at, sep, width) });
+  return [...(leaf.grid && sep === "\t" ? cellsOver(leaf.grid, titles, width) : titles ? [row(titles - 1)] : []), row(titles)];
+}
+
 /* ---------- reading ---------- */
 
 function curve(x: number[], y: number[], [xHead, yHead, ySure]: [string, string, string?], [xSaid, ySaid]: [Said | undefined, Said | undefined], name: string, source: string, beside: Beside): Spectrum {
@@ -312,11 +331,11 @@ function curve(x: number[], y: number[], [xHead, yHead, ySure]: [string, string,
 }
 
 /** Tables are looked for again and again while a file is read by hand. */
-const whole = new WeakMap<Leaf, Map<string, Table[]>>();
+const foundIn = new WeakMap<Leaf, Map<string, Table[]>>();
 
 /** What to tell of the lines at both ends of a table that this span leaves out: whoever sees the trace later may not know of them. */
 function cutNotes(leaf: Leaf, sep: string, span: Span): string[] {
-  const known = whole.get(leaf) ?? whole.set(leaf, new Map()).get(leaf)!;
+  const known = foundIn.get(leaf) ?? foundIn.set(leaf, new Map()).get(leaf)!;
   const tables = known.get(sep) ?? known.set(sep, tablesOf(leaf, sep)).get(sep)!;
   const mine = tables.filter((t) => overlap(t, span) > 0);
   if (!mine.length) return [];
@@ -344,16 +363,20 @@ export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
   for (const span of way.tables) {
     const { numbers, errors, cells, times } = columnsOf(leaf, span, way.sep, width, way.decimal);
     const height = Math.max(0, span.to - span.from + 1);
-    const heads = titlesAt(leaf, span.titles, way.sep, width).map((h, c) => times[c] ?? h);
+    const rows = headsFor(leaf, span, way);
+    const heads = Array.from({ length: width }, (_, c) => times[c] ?? rows.at(-1)?.cells[c] ?? "");
     // the line above the titles can name the samples
-    const over = span.titles ? titlesAt(leaf, span.titles - 1, way.sep, width) : [];
-    const sampled = over.filter((s) => s !== "" && !isNumeral(s)).length > 0 && cellsAt(leaf, span.titles! - 1, way.sep).length > 1;
+    const over = rows.at(-2)?.cells ?? [];
+    const sampled = over.filter((s) => s !== "" && !isNumeral(s)).length > 0 && cellsAt(leaf, rows.at(-2)!.at, way.sep).length > 1;
     const counted = Array.from({ length: height }, (_, i) => (way.even?.first ?? 1) + i * (way.even?.step ?? 1));
     // lines without a position are left out, and the user is told when they hold something
     const xs = way.roles.flatMap((r, c) => (r === "x" ? [c] : []));
     const lost = Array.from({ length: height }, (_, i) => i).filter((i) => leaf.lines[span.from + i]?.trim() && ![...(xs.length ? xs : ys)].some((c) => Number.isFinite(numbers[c][i])));
-    // the same title over all of them tells none from the others
-    const alike = ys.length > 1 && ys.every((c) => heads[c] === heads[ys[0]]);
+    /** What was measured in a column. */
+    const what = (c: number) => titleFor(heads, c, Math.max(xFor(way.roles, c), 0), (k) => !numbers[k - 1].some(Number.isFinite));
+    // the same title over all of them tells none from the others, also where it stands over the first of them only
+    const alike = ys.length > 1 && ys.every((c) => (what(c) || heads[c]) === (what(ys[0]) || heads[ys[0]]));
+    const shared = ys.some((c) => !heads[c]);
     const notes = [...lostNote(leaf.lines, { rows: [span.from, span.to], lost: lost.map((i) => span.from + i) }), ...cutNotes(leaf, way.sep, span)];
     for (const c of ys) {
       const at = xFor(way.roles, c);
@@ -361,10 +384,10 @@ export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
       const group = sampled ? over.slice(0, c + 1).findLast((s, k) => s !== "" && (k === c || k >= Math.max(at, 0))) : undefined;
       const label = heads[c];
       // in a sheet a title can stand over several columns, and its kind in another line than its name
-      const all = leaf.grid && way.sep === "\t" && span.titles !== undefined ? titlesOf(leaf.grid, { from: span.titles + 1, columns: [Math.max(at, 0)] }, c).all : null;
-      const names = all?.filter((s, i) => !isQuantity(s) && all.indexOf(s) === i).join(", ");
-      const own = label !== "" && !isQuantity(label) && kindOf(label) === "other" ? label : "";
-      const name = names || ((group && !isQuantity(group) ? group : "") || (ys.length > 1 ? own || (alike && label ? base : label ? `${base} (${label})` : `${base} ${leaf.rows ? letters(c) : c + (at === 0 ? 0 : 1)}`) : own && leaf.title ? own : base));
+      const all = leaf.grid && way.sep === "\t" && span.titles !== undefined ? titlesOf(rows, c, Math.max(at, 0), span.titles + 1) : null;
+      const names = all && nameOf(all, alike, shared);
+      const mine = label !== "" && !(alike && shared) && (!what(c) || (!isQuantity(label) && kindOf(label) === "other")) ? label : "";
+      const name = names || ((group && !isQuantity(group) ? group : "") || (ys.length > 1 ? mine || (alike && what(c) ? base : label ? `${base} (${label})` : `${base} ${leaf.rows ? letters(c) : c + (at === 0 ? 0 : 1)}`) : mine && leaf.title ? mine : base));
       const [xSaid, ySaid] = [POSITIONS[way.says[at]], READINGS[way.says[c]]];
       const e = errorsFor(way.roles, heads, c);
       const n = namesFor(way.roles, c);
@@ -375,8 +398,8 @@ export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
       const place: Place = { ...(leaf.title && { sheet: leaf.title }), sep: way.sep, from: span.from, to: span.to, ...(span.titles !== undefined && { titles: span.titles }), x: at, y: c, ...(e !== undefined && { errors: e }), ...(n >= 0 && { names: n }) };
       const holes = holesNote(holesIn(x, y, (i) => String(cells[c][i] ?? ""), ys.length === 1));
       const more = { at: place, ...(recorded && { recorded }) };
-      const said: [string, string] = [at < 0 ? "" : heads[at], label];
-      const sure = [label, ...(all ?? [])].find((s) => kindOf(s) !== "other") ?? label;
+      const said: [string, string] = [at < 0 ? "" : heads[at], what(c) || label];
+      const sure = [what(c), ...(all?.all ?? []).filter((s) => s !== label && !isLetter(s))].find((s) => kindOf(s) !== "other") ?? "";
       const stack = ys.length === 1 && at >= 0 ? oneBelowTheOther(x, y) : null;
       if (stack) {
         const long = stack[0].x.length;

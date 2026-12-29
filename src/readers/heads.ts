@@ -1,0 +1,165 @@
+import { conditionOf } from "../core/series";
+import { DRIVEN, errorIn, isResult, kindOf, unitOf } from "./columns";
+import { isNumeral } from "./numbers";
+import { isQuantity } from "./sets";
+
+/*
+ * Titles that take up several rows over a table: what each column holds, its unit in the row below, and the names of the
+ * samples above that or under it. Origin writes all three, and people put them in any order.
+ */
+
+const LENGTH = "[cmnkdu\u00b5\u03bc]?m";
+const PLAIN = "[pnu\u00b5\u03bcmcdk]?(?:m|g|s|L|l|M|mol|V|A|W|J|eV|Hz|Pa|C|F|N|S|T|P|rad|cal|bar)|cd|lm|lx|dyn|[MG](?:Hz|Pa|eV|J|\u03a9)|[km]?\u03a9|[km]?[Oo]hms?|K|atm|torr|psi|h|hrs?|hours?|d|days?|min|minutes?|secs?|seconds?|\u00c5|\u212b|\u00b0\\s?[CFK]?|deg(?:rees?)?|mdeg|%|wt\\.?\\s?%|mol\\s?%|at\\.?\\s?%|vol\\.?\\s?%|ppm|ppb|rpm|eq|equiv|emu|k?Oe|a\\.?\\s?u\\.?|A\\.?U\\.?|mAU|nRIU|LU|O\\.?D\\.?|arb\\.?(?:\\s?units?)?|arbitrary units?|counts?|cts|cps|photons?|norm(?:\\.|ali[sz]ed)?";
+const ONE = `(?:${LENGTH}\\^?[23\u00b2\u00b3]|(?:${PLAIN})(?:\\s?\\^?\\{?[-\u2212\u207b]\\s?[1-4\u00b9\u00b2\u00b3]\\}?)?)`;
+const UNIT = new RegExp(`^[([]?\\s*(?:(?:1\\s?/\\s?)?\\(?${ONE}(?:\\s?[/\u00b7\u22c5* ]\\s?\\(?${ONE}\\)?)*|[-\u2013\u2014])\\s*[)\\]]?$`);
+/** "A", "C-1" and "S2" can be units, and names of samples just as well. */
+const LETTER = /^[([]?[A-Z](-?\d+)?[)\]]?$/;
+export const isLetter = (s: string): boolean => LETTER.test(s);
+const differ = (some: string[]): boolean => new Set(some.filter(isLetter)).size > 1;
+
+/** Is this a unit and nothing else, such as "nm", "(a.u.)" or "mA/cm2"? A dash says that there is none. */
+export const isUnit = (s: string): boolean => UNIT.test(s.trim());
+const endsInUnit = (s: string): boolean => {
+  const unit = /[([/]\s*([^()[\]]+?)\s*[)\]]?\s*$/.exec(s)?.[1];
+  return unit !== undefined && isUnit(unit);
+};
+/** "Wavelength" over "nm" is "Wavelength (nm)". A title that has its unit already stays as it is. */
+export const withUnit = (title: string, unit: string): string => {
+  const bare = unit.replace(/^[([]\s*|\s*[)\]]$/g, "");
+  return !bare || /^[-\u2013\u2014]$/.test(bare) || endsInUnit(title) ? title : `${title} (${bare})`;
+};
+
+/** Does this title belong to positions, or to what was changed from one reading to the next? Results can have the same units. */
+const isAcross = (s: string): boolean => {
+  const unit = unitOf(s);
+  if (unit !== null) return !["nm", "eV", "ns"].includes(unit) || !isResult(s);
+  return DRIVEN.test(s) || (conditionOf(s) !== null && !isResult(s) && kindOf(s) === "other");
+};
+/** What stands before a row of names, where the positions have none. */
+const LABEL = /^(comments?|samples?(\s*names?)?|names?|labels?|legends?|series|id)$/i;
+/** Errors and the number of runs belong to the readings beside them. */
+const isBeside = (s: string): boolean => errorIn(s) !== null || /^\(?n\)?$/i.test(s);
+const MEAN = /^(mean|average|avg\.?)$/i;
+const MEASURED = /\b(current|voltage|potential|charge|resistance|pressure|mass|weight|volume|rate|ratio|fraction|area|height|density|signal|response)\b/i;
+
+/** How much these titles say about what was measured: nothing, as names of samples do, a little, or all of it. */
+function sayWhat(titles: string[]): 0 | 1 | 2 {
+  const some = titles.filter((s) => s && !isBeside(s));
+  if (!some.length || differ(some)) return 0;
+  const pure = (s: string) => isUnit(s) || endsInUnit(s) || isResult(s) || MEASURED.test(s) || (isQuantity(s) && kindOf(s) !== "other");
+  return some.every(pure) ? 2 : some.every((s) => pure(s) || isQuantity(s) || kindOf(s) !== "other") ? 1 : 0;
+}
+
+/** Titles over several columns stand in the first of them. `whole` is one that stands over the whole table. */
+const spread = (row: string[], x: number, whole = ""): string[] => {
+  let last = whole;
+  return row.map((s, c) => (c === x ? s : (last = s || last)));
+};
+
+/** Is `low` a row of units for the titles above it? Some of them can be rare ones, which aren't known here. */
+function areUnits(low: string[], words: string[], x: number): boolean {
+  const some = low.flatMap((s, c) => (s ? [c] : []));
+  const over = spread(words, x);
+  const known = some.filter((c) => isUnit(low[c]));
+  if (!some.length || !words[x] || words.filter(Boolean).length < 2 || !some.every((c) => over[c])) return false;
+  if (known.length < some.length && !(known.includes(x) && known.length - 1 > (some.length - 1) / 2)) return false;
+  // one title has one unit, so different letters under it are the names of samples
+  if (some.some((c) => c !== x && LETTER.test(low[c]) && some.some((k) => k !== x && over[k] === over[c] && low[k] !== low[c]))) return false;
+  return some.some((c) => !LETTER.test(low[c])) || (low[x] !== "" && isAcross(withUnit(words[x], low[x])));
+}
+
+/** A row of cells over a table. */
+export interface Row {
+  /** Where it stands. */
+  at: number;
+  cells: string[];
+}
+
+const besides = (cells: string[], x: number): string[] => cells.filter((_, c) => c !== x);
+
+/** The units of a row put behind the words in the row above it. */
+function withUnits(list: Row[], x: number): Row[] {
+  const k = list.findLastIndex((r, i) => i > 0 && areUnits(r.cells, list[i - 1].cells, x));
+  if (k < 0) return list;
+  const { at, cells } = list[k - 1];
+  const [words, units] = [spread(cells, x), list[k].cells];
+  const says = sayWhat(besides(words, x));
+  // samples would all have the same unit
+  const what = says > 0 || new Set(besides(units, x).filter(Boolean)).size > 1 || (cells.length === 2 && conditionOf(withUnit(words[x], units[x])) !== null);
+  // a title doesn't go on over a column with another unit
+  const ends = (c: number) => c !== x && !cells[c] && units[cells.slice(0, c).findLastIndex((s, i) => s !== "" && i !== x)] !== units[c];
+  const own = words.map((s, c) => (ends(c) ? units[c] : c === x || what ? withUnit(s, units[c]) : units[c] || s));
+  // words such as "PL dots" can name the samples as well, unless another row does
+  const names = words.map((s, c) => (c === x || isQuantity(s) ? "" : s));
+  const others = list.some((r, i) => i !== k && i !== k - 1 && besides(r.cells, x).some(Boolean));
+  return [...list.slice(0, k - 1), ...(says === 2 || (what && others) || !names.some(Boolean) ? [] : [{ at, cells: names }]), { at, cells: own }, ...list.slice(k + 1)];
+}
+
+/** Names that stand under the titles put over them. */
+function namesFirst(list: Row[], x: number): Row[] {
+  const [up, low] = [list[list.length - 2], list[list.length - 1]];
+  if (!up || !besides(low.cells, x).some(Boolean)) return list;
+  const [over, mine] = [up.cells[x], low.cells[x]];
+  const bare = !mine || LABEL.test(mine) || isUnit(mine);
+  if (!bare && !isAcross(mine)) return list;
+  const whole = !isAcross(over) && sayWhat([over]) === 2 ? over : "";
+  const words = spread(up.cells, x, whole);
+  const [upper, lower] = [words, low.cells].map((cells) => sayWhat(besides(cells, x)));
+  const some = besides(up.cells, x).filter(Boolean);
+  // the row with the title of the positions is that of the titles, unless it is a setting such as "Slit (nm)" and its value
+  const below = isAcross(over) && bare && !some.some((s) => /^[\d.,+-]/.test(s)) && (upper > 0 || some.length > 1 || !LABEL.test(mine));
+  const across = below ? withUnit(over, isUnit(mine) ? mine : "") : mine;
+  if (upper <= lower && !(below && !lower && some.length > 1)) {
+    return below ? [...list.slice(0, -1), { at: low.at, cells: low.cells.map((s, c) => (c === x ? across : s)) }] : list;
+  }
+  const own = words.map((s, c) => (c === x ? across : isBeside(low.cells[c]) ? low.cells[c] : s));
+  // "Mean" and "Value" name no sample
+  const isName = (s: string) => s !== "" && !isBeside(s) && !MEAN.test(s) && !isQuantity(s);
+  const names = low.cells.map((s, c) => (c === x || !s || isBeside(s) ? "" : !isName(s) ? words[c] : upper ? s : [words[c], s].filter(Boolean).join(", ")));
+  const caption = over && !whole && !below ? [{ at: up.at, cells: up.cells.map((s, c) => (c === x ? s : "")) }] : [];
+  return [...list.slice(0, -2), ...caption, ...(besides(low.cells, x).some(isName) ? [{ at: low.at, cells: names }] : []), { at: below ? up.at : low.at, cells: own }];
+}
+
+/** Units that stand under the names of the samples put behind the words over those. */
+function unitsUnderNames(list: Row[], x: number): Row[] {
+  const last = list[list.length - 1];
+  const units = last ? besides(last.cells, x).filter(Boolean) : [];
+  if (!units.length || !units.every(isUnit)) return list;
+  const k = list.slice(0, -1).findLastIndex((r) => sayWhat(besides(r.cells, x)) === 2 && !besides(r.cells, x).some(isUnit));
+  if (k < 0) return list;
+  const words = spread(list[k].cells, x);
+  return [...list.slice(0, k), ...list.slice(k + 1, -1), { at: last.at, cells: last.cells.map((s, c) => (c === x ? s : withUnit(words[c], s))) }];
+}
+
+/** The rows over a table in one order: names of samples, and then what each column holds, with its unit. `x` is the column of positions. */
+export function arranged(given: Row[], x = 0): Row[] {
+  const width = given.reduce((n, r) => Math.max(n, r.cells.length), 0);
+  const list = given.map(({ at, cells }): Row => ({ at, cells: Array.from({ length: width }, (_, c) => cells[c]?.trim() ?? "") }));
+  // a line drawn under the titles is none of them
+  const isLine = ({ cells }: Row) => cells.some(Boolean) && cells.every((s) => !s || /^[-=_*~\u2500]{3,}$/.test(s));
+  return unitsUnderNames(namesFirst(withUnits(list.filter((r) => !isLine(r)), x), x), x);
+}
+
+/**
+ * The same for the lines right over a table of a text with so many columns. A setting such as "Integration time, 100, ms"
+ * names nothing, and nor does one that a blank line parts from the titles. Where blanks part the cells, each needs its column.
+ */
+export function overTable(given: Row[], many: number, sep: string, x = 0): Row[] {
+  const [up, last] = [given.at(-2), given.at(-1)];
+  const apart = up && last && last.at - up.at > 1 && up.cells.filter(Boolean).length < many;
+  const fits = (cells: string[]) => (sep === " " ? cells.length === many || cells.length === 1 : cells.findLastIndex(Boolean) < many || !cells[x] || !isNumeral(cells[x + 1]));
+  return arranged(given.slice(apart ? -1 : 0).filter((r) => r === last || fits(r.cells)), x);
+}
+
+/**
+ * The title that says what was measured in column `c`. One over several columns stands in the first of them, and samples
+ * can be called A and B, or S1 and S2, which is no absorbance and no signal. `apart` says where an empty column lies before one.
+ */
+export function titleFor(titles: string[], c: number, x = 0, apart: (c: number) => boolean = () => false): string {
+  const own = titles[c]?.trim() ?? "";
+  const both = (...two: string[]) => two.every((n) => titles.some((t) => t?.trim().toUpperCase() === n));
+  if (own) return LETTER.test(own) && (both("A", "B") || both("S1", "S2")) ? "" : own;
+  let k = c;
+  while (k - 1 > x && !titles[k] && !apart(k)) k--;
+  return k > x && titles[k] && !isAcross(titles[k]) && sayWhat([titles[k]]) ? titles[k] : "";
+}

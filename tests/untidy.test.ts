@@ -100,7 +100,7 @@ describe("readings that are missing", () => {
 
   test("a column that is only shorter than the others has nothing to tell", async () => {
     const found = await file(["Wavelength (nm),A,B", ...NM.map((nm) => `${nm},${counts(nm)},${nm < 500 ? "nan" : counts(nm) / 2}`)].join("\n"), "a.csv");
-    expect(found.map((t) => [t.name, t.x.length, t.warnings.length])).toEqual([["a (A)", 301, 0], ["B", 201, 0]]);
+    expect(found.map((t) => [t.name, t.x.length, t.warnings.length])).toEqual([["A", 301, 0], ["B", 201, 0]]);
   });
 
   test("a sheet goes on past a word", () => {

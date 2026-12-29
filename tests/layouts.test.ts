@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Spectrum } from "../src/core/types";
 import { openFile, readPasted, type Opened } from "../src/readers";
+import { leavesOf, readBy, startWith } from "../src/readers/byhand";
 import { unitOf } from "../src/readers/columns";
 import { xls, xlsx, type Cell } from "./make";
 
@@ -189,7 +190,7 @@ describe("results over a time or a dose", () => {
   test("are known from a title that stands over several samples", async () => {
     const table: Cell[][] = [["Time (min)", "Emission maximum (nm)", null], [null, "Dots A", "Dots B"], ...minutes.map((v, i): Cell[] => [v, 500 + 10 * i, 520 + 9 * i])];
     const [, found] = (await everyWay(table)).find(([how]) => how.includes("xlsx"))!;
-    expect(found.map((t) => [t.name, t.kind, t.yTitle])).toEqual([["Emission maximum (nm), Dots A", "other", "Emission maximum (nm)"], ["Emission maximum (nm), Dots B", "other", "Emission maximum (nm)"]]);
+    expect(found.map((t) => [t.name, t.kind, t.yTitle])).toEqual([["Dots A", "other", "Emission maximum (nm)"], ["Dots B", "other", "Emission maximum (nm)"]]);
   });
 });
 
@@ -356,5 +357,109 @@ describe("a table whose rows are in no order", () => {
     for (const [how, found] of await everyWay([["2theta", "Intensity"], ...list])) expect([how, ...found.map((t) => [t.xUnit, t.samples])]).toEqual([how, ["2theta", undefined]]);
     const nm = [500, 420, 610, 455, 580, 530];
     for (const [how, found] of await everyWay([[W, Q], ...nm.map((v): Cell[] => [v, bell(v, 500)])])) expect([how, ...found.map((t) => [t.xUnit, t.samples, [...t.x]])]).toEqual([how, ["nm", undefined, [...nm].sort((p, q) => p - q)]]);
+  });
+});
+
+describe("titles in several rows", () => {
+  const two = NM.map((nm): Cell[] => [nm, bell(nm, 520)]);
+  const three = NM.map((nm): Cell[] => [nm, bell(nm, 520), bell(nm, 600)]);
+  const minutes = [0, 5, 10, 20, 40, 60, 90];
+  const few = minutes.map((v, i): Cell[] => [v, 10 * i + (i % 2)]);
+  const more = minutes.map((v, i): Cell[] => [v, 10 * i + (i % 2), 8 * i + 1]);
+  const [WAVE, NAMES, HEADS]: Cell[][] = [["Wavelength", Q, Q], [null, "Dots", "Dye"], [W, Q, Q]];
+  const UNITS: Cell[] = ["nm", "a.u.", "a.u."];
+  const says = (t: Spectrum) => [t.kind, t.xUnit, !t.xUnitGuessed, t.xTitle, t.yTitle];
+
+  /** By every way, and with the window "How it was read" as it opens. */
+  async function ways(rows: Cell[][]): Promise<[string, Spectrum[]][]> {
+    const found = await everyWay(rows);
+    const again: [string, Spectrum[]][] = [];
+    for (const [name, file] of [["a.csv", new TextEncoder().encode(rows.map((r) => r.map((c) => c ?? "").join(",")).join("\n"))], ["a.xlsx", xlsx(rows)]] as [string, Uint8Array][]) {
+      const leaves = (await leavesOf(file, name))!;
+      const mine = found.find(([how]) => how === name.slice(2))![1];
+      again.push([`${name} by hand`, readBy(leaves, startWith(leaves, mine.map((t) => t.at!)), name)]);
+    }
+    return [...found, ...again];
+  }
+
+  test.each<[string, Cell[][]]>([
+    ["units under the words", [["Wavelength", Q], ["nm", "a.u."], ...two]],
+    ["units in brackets", [["Wavelength", Q], ["(nm)", "[a.u.]"], ...two]],
+    ["a line under the titles", [[W, Q], ["--------", "--------"], ...two]],
+  ])("%s", async (_, rows) => {
+    for (const [how, found] of await ways(rows)) expect([how, ...found.map(says)]).toEqual([how, ["absorption", "nm", true, undefined, undefined]]);
+  });
+
+  test.each<[string, Cell[][]]>([
+    ["over the titles", [NAMES, HEADS, ...three]],
+    ["under the titles", [HEADS, NAMES, ...three]],
+    ["over the words and their units", [NAMES, WAVE, UNITS, ...three]],
+    ["under the words and their units, as from Origin", [WAVE, UNITS, NAMES, ...three]],
+    ["between the words and the units", [[null, Q, null], [null, "Dots", "Dye"], UNITS, ...three]],
+    ["under a title that stands over both", [[W, Q, null], NAMES, ...three]],
+    ["under a title over the whole table", [["Absorbance (a.u.)"], [W, "Dots", "Dye"], ...three]],
+    ["in the row with the wavelengths, over the title", [[W, "Dots", "Dye"], [null, Q, Q], ...three]],
+  ])("names of samples stand %s", async (_, rows) => {
+    for (const [how, found] of await ways(rows)) {
+      expect([how, ...found.map((t) => [t.name, ...says(t)])]).toEqual([how, ["Dots", "absorption", "nm", true, undefined, undefined], ["Dye", "absorption", "nm", true, undefined, undefined]]);
+    }
+  });
+
+  test("a result keeps its words and its unit", async () => {
+    for (const [how, [t]] of await ways([["Time", "Yield"], ["min", "%"], ...few])) expect([how, ...says(t)]).toEqual([how, "other", "other", true, "Time (min)", "Yield (%)"]);
+    for (const [how, [t]] of await ways([["Time", "Current"], ["s", "A"], ...few])) expect([how, t.kind, t.xTitle, t.yTitle]).toEqual([how, "other", "Time (s)", "Current (A)"]);
+  });
+
+  test("samples called A and B are no absorbance", async () => {
+    for (const [how, found] of await ways([["Time", "Yield", "Yield"], ["min", "%", "%"], [null, "A", "B"], ...more])) {
+      expect([how, ...found.map((t) => [t.name, t.kind, t.xTitle, t.yTitle])]).toEqual([how, ["A", "other", "Time (min)", "Yield (%)"], ["B", "other", "Time (min)", "Yield (%)"]]);
+    }
+    for (const [how, found] of await ways([[W, "A", "B"], ...three])) expect([how, ...found.map((t) => [t.name, t.kind])]).toEqual([how, ["A", "other"], ["B", "other"]]);
+    // one of them alone is, and so it is beside a reflectance
+    for (const [how, [t]] of await ways([[W, "A", "R"], ...three])) expect([how, t.kind]).toEqual([how, "absorption"]);
+  });
+
+  test("a voltammogram is known by the word and its unit", async () => {
+    const round = Array.from({ length: 81 }, (_, i): Cell[] => [Number((i <= 40 ? i * 0.02 : 1.6 - i * 0.02).toFixed(2)), Number(Math.sin(i / 9).toFixed(4))]);
+    for (const [how, [t]] of await ways([["Potential", "Current"], ["V", "mA"], ...round])) expect([how, t.kind, t.xUnit, t.yUnit, t.sweeps?.length]).toEqual([how, "cv", "V", "A", 2]);
+  });
+
+  test("a mean and its error stand under the name of the result", async () => {
+    const both = minutes.map((v, i): Cell[] => [v, 10 * i + (i % 2), 1 + (i % 2), 100 - 9 * i, 2 + (i % 3)]);
+    for (const [how, found] of await ways([["Time (min)", "Yield (%)", null, "Conversion (%)", null], [null, "Mean", "SD", "Mean", "SD"], ...both])) {
+      expect([how, ...found.map((t) => [t.yTitle, t.xTitle, t.given, t.errors?.[1]])]).toEqual([how, ["Yield (%)", "Time (min)", "sd", 2], ["Conversion (%)", "Time (min)", "sd", 3]]);
+    }
+  });
+
+  test("one title over three repeats counts for all of them", async () => {
+    const four = NM.map((nm): Cell[] => [nm, bell(nm, 520), bell(nm, 521), bell(nm, 522)]);
+    for (const [how, found] of await ways([[W, "Transmittance (%)", null, null], ...four])) {
+      expect([how, new Set(found.map((t) => t.name)).size, ...found.map((t) => [t.kind, t.yUnit])]).toEqual([how, 3, ["transmittance", "%"], ["transmittance", "%"], ["transmittance", "%"]]);
+    }
+    // an empty column ends it, and so does a name that says nothing about the readings
+    for (const [how, found] of await ways([[W, Q, null, null, null], ...four.map((r): Cell[] => [r[0], r[1], r[2], null, r[3]])])) expect([how, ...found.map((t) => t.kind)]).toEqual([how, "absorption", "absorption", "other"]);
+  });
+
+  test("settings over a table are neither titles nor names", async () => {
+    for (const [how, found] of await everyWay([["Slit (nm)", "5.0"], ["Sample name", "Dots"], ...two])) expect([how, found.length, found[0].kind]).toEqual([how, 1, "other"]);
+    const [t] = await text([["Integration time", "100", "ms"], ["Wavelength", "Intensity"], ["nm", "counts"], ...two].map((r) => r.join(",")).join("\n"));
+    expect([t.name, t.kind, t.xUnit]).toEqual(["a", "emission", "nm"]);
+  });
+
+  test("two samples side by side keep the names over or under their titles", async () => {
+    const pairs = NM.map((nm): Cell[] => [nm, bell(nm, 520), nm + 100, bell(nm, 600)]);
+    const [names, words, units]: Cell[][] = [[null, "Dots", null, "Dye"], ["Wavelength", Q, "Wavelength", Q], ["nm", "a.u.", "nm", "a.u."]];
+    for (const rows of [[names, words, units], [words, units, names]]) {
+      for (const [how, found] of await ways([...rows, ...pairs])) expect([how, ...found.map((t) => [t.name, t.kind, t.x[0]])]).toEqual([how, ["Dots", "absorption", 400], ["Dye", "absorption", 500]]);
+    }
+    for (const [how, found] of await ways([[W, "CdSe", W, "InP"], ...pairs])) expect([how, ...found.map((t) => t.name)]).toEqual([how, "CdSe", "InP"]);
+  });
+
+  test("a few results typed in beside a spectrum are no curve of it", async () => {
+    const results: Cell[][] = [[1, 45], [2, 50], [3, 48], [4, 52]];
+    const rows: Cell[][] = [[W, Q, null, "Sample", "QY (%)"], ...two.map((r, i): Cell[] => [...r, null, ...(results[i] ?? [null, null])])];
+    for (const [how, found] of await everyWay(rows)) expect([how, ...found.map((t) => t.kind)]).toEqual([how, "absorption"]);
+    const [t] = await text(rows.map((r) => r.map((c) => c ?? "").join(",")).join("\n"));
+    expect(t.warnings).toEqual(["Another table beside the readings was not read. It has 4 rows and begins in column 4."]);
   });
 });

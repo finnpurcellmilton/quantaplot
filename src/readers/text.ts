@@ -5,6 +5,7 @@ import { ReadError, tidy, type Kind, type Place, type Recorded, type Spectrum } 
 import { conditionOf } from "../core/series";
 import { alikeInSteps, aloneNote, rateText, baseName, decayKind, DRIVEN, errorIn, errorsAmong, errorsNote, isNext, isPosition, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type Beside } from "./columns";
 import { electrodePairs, mended } from "./electrode";
+import { overTable, titleFor } from "./heads";
 import { checkG } from "./jasco";
 import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, mayHaveErrors, numberFrom, plusMinus, unsureNote, type Hole, type Mark, type Unsure } from "./numbers";
@@ -438,14 +439,20 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   // a name stands before the first reading of each sample only, and the rows under it are no table without that one
   const first = start > from ? split(lines[start - 1]) : [];
   if (first.slice(0, full[0]).some(Boolean) && first.filter((c) => numeral(c, layout.sep)).length > 1) throw new ReadError("No columns of numbers were found in this file.");
-  // the line above the numbers names the columns; the one above that can name the samples
   const tops = lines.map((_, i) => i).slice(Math.max(from, start - 3), start).filter((i) => lines[i].trim() !== "");
   const above = tops.map((i) => title(split(lines[i])));
   const before = rows.length;
   const across = numbersAcross(rows, above, marks);
   const shifted = rows.length < before;
   if (shifted) for (const r of [cells, errors]) r?.shift();
-  const titled = shifted ? start : across ? tops.findLast((_, i) => above[i].slice(1, 3).every((c) => c !== "" && isNumeral(c))) : tops.at(-1);
+  const width = widest(rows);
+  const col = Array.from({ length: width }, (_, c) => rows.map((r) => r[c] ?? NaN));
+  const small = across ? null : smallBeside(col, full);
+  const used = col.map((c, i) => c.some(Number.isFinite) && !(small && i >= small.from && i < small.to));
+  const many = used.filter(Boolean).length;
+  // what each column holds comes last, and the names of the samples before that
+  const heads = across ? [] : overTable(above.map((r, i) => ({ at: tops[i], cells: whole(r, lines[tops[i]], layout.sep, many) })), many, layout.sep);
+  const titled = shifted ? start : across ? tops.findLast((_, i) => above[i].slice(1, 3).every((c) => c !== "" && isNumeral(c))) : heads.at(-1)?.at;
   /** Where a curve stands, by the columns of the file. */
   const inFile = (c: number) => layout.kept?.[full[c]] ?? full[c];
   const placeOf = (x: number, y: number, errors?: number): Place => ({ sep: layout.sep, from: block.rows[shifted ? 1 : 0], to: block.rows[block.rows.length - 1], ...(titled !== undefined && { titles: titled }), x: inFile(x), y: inFile(y), ...(errors !== undefined && { errors: inFile(errors) }) });
@@ -455,38 +462,34 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const down = across ? downBy(above.map((l) => l[0] ?? "").findLast((s) => s !== "") ?? "") : null;
   const modes = modesIn(around);
   const told = shimadzu || recorded || down ? { ...shimadzu, ...(recorded && { recorded }), ...(down && { kind: (down === "ex" ? "excitation" : "emission") as Kind }) } : undefined;
-  const width = widest(rows);
-  const col = Array.from({ length: width }, (_, c) => rows.map((r) => r[c] ?? NaN));
-  const used = col.map((c) => c.some(Number.isFinite));
   // "300,5,0,123" under two titles is two numbers with decimal commas, and nothing says so but the titles
   const names = titled === undefined ? [] : split(lines[titled]).filter((c) => c !== "");
   const doubled = layout.sep === "," && names.length > 1 && cells[0].length === 2 * names.length && cells.slice(0, 200).every((r) => r.every((c) => /^\s*-?\d+\s*$/.test(c)));
-  const remarks = [...(doubled ? [`There are ${names.length} titles over ${2 * names.length} columns of whole numbers. If commas stand inside the numbers as well as between them, the columns are wrong. Save the file with semicolons or tabs between the columns, and open it again.`] : []), ...(unsure ? [unsureNote(unsure)] : []), ...(layout.note ? [layout.note] : []), ...lostNote(lines, block)];
+  const remarks = [...(doubled ? [`There are ${names.length} titles over ${2 * names.length} columns of whole numbers. If commas stand inside the numbers as well as between them, the columns are wrong. Save the file with semicolons or tabs between the columns, and open it again.`] : []), ...(small ? [`Another table beside the readings was not read. It has ${small.rows} rows and begins in column ${inFile(small.from) + 1}.`] : []), ...(unsure ? [unsureNote(unsure)] : []), ...(layout.note ? [layout.note] : []), ...lostNote(lines, block)];
 
   if (width === 2 && isXray(col[0], col[1])) {
     return [{ ...tidy(col[0].map((v) => v / 1000), col[1]), name: baseName(source), source, kind: "edx", xUnit: "keV", yUnit: "counts", xUnitGuessed: true, at: placeOf(0, 1), warnings: remarks }];
   }
 
+  const own = heads.at(-1)?.cells ?? [];
   if (width === 2 && !across) {
     const parts = oneBelowTheOther(col[0], col[1]);
     if (parts) {
       const base = baseName(source);
       const warnings = [`This file has ${parts.length} spectra one below the other, and doesn\u2019t say what changed from one to the next. Type that under \u201cMap and 3D\u201d.`];
-      return parts.map((p, i) => ({ ...spectrumOf({ ...p, xHead: above.at(-1)?.[0] ?? "", yHead: above.at(-1)?.[1] ?? "", name: `${base} ${i + 1}`, source }), ...told, scan: base, at: placeOf(0, 1), warnings: [...warnings, ...remarks] }));
+      return parts.map((p, i) => ({ ...spectrumOf({ ...p, xHead: own[0] ?? "", yHead: own[1] ?? "", name: `${base} ${i + 1}`, source }), ...told, scan: base, at: placeOf(0, 1), warnings: [...warnings, ...remarks] }));
     }
   }
 
   // numbers across the top name the columns, and what stands around them says what is in the first
   const x = positionIn(above.map((l) => l[0] ?? "").reverse());
-  const own = mended(above.at(-1) ?? [], used.filter(Boolean).length);
   const distinct = own.length > 3 && own.slice(1).every((s, i) => s !== "" && !own.includes(s, i + 2));
   const head = across ? [x, ...across] : own;
   // a few titles over many columns with names of their own are those of the quantities
-  // a setting that a blank line parts from the table names nothing
-  const apart = tops.length > 1 && tops.at(-1)! - tops.at(-2)! > 1 && above.at(-2)!.filter(Boolean).length < used.filter(Boolean).length;
-  const over = across || apart || (distinct && (above.at(-2) ?? []).filter(Boolean).length < own.length / 2) ? [] : (above.at(-2) ?? []);
+  const over = distinct && (heads.at(-2)?.cells ?? []).filter(Boolean).length < own.length / 2 ? [] : (heads.at(-2)?.cells ?? []);
   /** "RawData ..." over a column says what was done to the readings, and nothing about what they are. */
   const text1 = (c: number) => (c > 0 && dataSet(head[c] ?? "") ? "" : (head[c] ?? ""));
+  const says = (c: number, x: number) => (head[c] && !text1(c) ? "" : titleFor(col.map((_, k) => text1(k)), c, x, (k) => full[k] - full[k - 1] > 1));
   const lone = above.flatMap((l) => (l.filter(Boolean).length === 1 ? (dataSet(l[0]) ?? []) : []))[0];
   const bothSets = ["RawData", "CorrectionData"].every((w) => around.some((l) => l.includes(w)));
 
@@ -526,13 +529,20 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     alone.push(across ? [] : aloneNote(aloneUnder(lines, block.rows[block.rows.length - 1], layout, full[cx], full[cy], marks[cy]), text1(cx)));
     const set = dataSet(title) ?? (across ? lone : dataSet(head[cy] ?? ""));
     const name = dataSet(title) ? `${set!.name || (width > 2 ? `${baseName(source)} ${cy}` : baseName(source))}${bothSets && !set!.corrected ? " (raw)" : ""}` : title || baseName(source);
-    const s = { ...spectrumOf({ rate, x: col[cx], y: col[cy], ...beside.get(cy), xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name, source }), at: placeOf(cx, cy, beside.get(cy)?.at) };
+    const s = { ...spectrumOf({ rate, x: col[cx], y: col[cy], ...beside.get(cy), xHead: text1(cx), yHead: says(cy, cx), xTitle: text1(cx), yTitle: says(cy, cx) || text1(cy), name, source }), at: placeOf(cx, cy, beside.get(cy)?.at) };
     if (s.xUnit === "nm" && (s.kind === "emission" || s.kind === "excitation")) Object.assign(s, modes.get(name)?.shift() ?? modes.get("")?.[0]);
     if (set) stages.set(s, set.corrected);
     return s;
   };
   const stages = new Map<Spectrum, boolean>();
 
+  /** The title of a reading as a name. One headed only "Abs" says what it is, not which sample, and one over several columns tells none from the others. */
+  const nameBy = (c: number, x: number): string => {
+    const own = text1(c);
+    if (dataSet(head[c] ?? "")) return head[c];
+    if (!own || (c + 1 < width && !text1(c + 1) && says(c + 1, x) === own)) return "";
+    return kindOf(says(c, x)) === "other" ? own : `${baseName(source)} (${own})`;
+  };
   const out: Spectrum[] = [];
   const measured = across ? null : electrodePairs(col.map((_, c) => text1(c)).slice(0, used.lastIndexOf(true) + 1), col);
   if (measured) {
@@ -540,7 +550,9 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   } else if (across) {
     for (let c = 1; c < width; c++) if (used[c]) out.push(make(0, c, text1(c)));
   } else if (pairs) {
-    for (const c of even) out.push(make(c, c + 1, over[c] || over[c + 1] || ""));
+    const labels = even.map((c) => text1(c + 1));
+    const differ = labels.every((l, i) => l && labels.indexOf(l) === i);
+    for (const c of even) out.push(make(c, c + 1, over[c] || over[c + 1] || (differ ? nameBy(c + 1, c) : "")));
   } else {
     const starts = col.map((_, c) => c).filter((c) => c === 0 || begins(c));
     for (const [k, x] of starts.entries()) {
@@ -552,11 +564,11 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
       const own = all.filter((c) => !isPosition(text1(c), col[c], text1(x), col[x]));
       const ys = own.length ? own : all;
       const several = ys.length > 1 || starts.length > 1;
+      const alike = ys.length > 1 && ys.every((c) => text1(c) === text1(ys[0]));
       const sample = starts.length > 1 ? (over[x] ?? "") : "";
       for (const c of ys) {
-        // a column headed only "Abs" says what it is, not which sample
-        const label = several ? (dataSet(head[c] ?? "") ? head[c] : text1(c)) : "";
-        const said = over[c] || (sample && (ys.length > 1 && label ? `${sample} (${label})` : sample)) || (label && kindOf(label) !== "other" ? `${baseName(source)} (${label})` : label) || (ys.length === 1 ? over[0] : "");
+        const label = several ? (alike ? nameBy(c, x).replace(/ [([][^()[\]]*[)\]]\)$/, ")") : nameBy(c, x)) : "";
+        const said = over[c] || (sample && (ys.length > 1 && label ? `${sample} (${text1(c)})` : sample)) || label || (ys.length === 1 ? over[0] : "");
         out.push(make(x, c, said || (several ? `${baseName(source)} ${c}` : "")));
       }
     }
@@ -577,6 +589,19 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     const corrected = (kind === "emission" || kind === "excitation") && stages.has(s) ? { corrected: stages.get(s)! } : null;
     return { ...s, ...told, kind, ...(kind !== s.kind && kind !== "other" && { yTitle: undefined, ...((kind === "transmittance" || kind === "reflectance") && s.y.some((v) => v > 1.5) && { yUnit: "%" }) }), ...((told?.recorded || corrected) && { recorded: { ...s.recorded, ...told?.recorded, ...corrected } }) };
   }));
+}
+
+/** The titles in a line where blanks part the cells, and stand inside the titles as well. */
+export function whole(cells: string[], line: string, sep: string, many: number): string[] {
+  const wide = sep === " " && cells.length !== many ? line.trim().split(/\s{2,}|\t/) : [];
+  return wide.length === many ? wide : mended(cells, many);
+}
+
+/** Behind an empty column, a few rows of numbers beside a long table are one of their own, such as the results that were typed in there. */
+function smallBeside(col: number[][], full: number[]): { from: number; to: number; rows: number } | null {
+  const count = col.map((c) => c.findLastIndex(Number.isFinite) + 1);
+  const from = col.findIndex((_, c) => c > 1 && full[c] - full[c - 1] > 1 && count.slice(c).every((n) => n < SECOND && n < 0.1 * count[0]));
+  return from < 0 ? null : { from, to: col.length, rows: Math.max(...count.slice(from)) };
 }
 
 /** Readings in column `y` right under a table that ends in line `last`, where column `x` holds no number, with the first word in their line. */

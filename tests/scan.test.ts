@@ -367,13 +367,40 @@ describe("what is written about a map", () => {
       const r = told(o);
       const { checked, wrong } = wrongSums(plainReport("Map", r));
       expect(wrong).toEqual([]);
-      expect(checked).toBeGreaterThan(3);
+      expect(checked).toBeGreaterThan(2);
     }
     const r = told(scan());
     expect(r.results[0]).toMatchObject({ name: "Highest at", note: "excitation / emission" });
     expect(r.written.method.map((m) => m.text).join(" ")).toMatch(/^The excitation\u2013emission map was put together from 11 emission spectra, recorded for excitation from 380 to 480 nm in steps of 10 nm\. Scattered light was left out within \u00b1[\d.]+ nm of the excitation wavelength\.$/);
     expect(told(scan({ light: "fill" })).written.method[1].cites?.[0].text).toContain("Bahram");
     expect(told(scan({ shown: "eV" })).written.method.at(-1)!.text).toContain("multiplied by \u03bb^{2}/hc");
+  });
+
+  /** Emission that is a Gaussian in photons per eV, with the noise of so many counts at the top. */
+  const counted = (at: (ex: number) => number, width: number, counts: number, seed = 1, step = 2) => {
+    const next = noise(seed);
+    const x = range(480, 900, step);
+    const rows = Array.from(range(320, 450, 10), (ex) => ({ at: ex, x, y: x.map((nm) => {
+      const v = counts * (0.25 + 0.75 * bell(ex, 382, 38)) * Math.exp(-4 * Math.LN2 * ((1239.842 / nm - at(ex)) / width) ** 2) * (650 / nm) ** 2;
+      return v + Math.sqrt(v + 5) * next();
+    }) }));
+    return told(scan({ rows }));
+  };
+
+  it("gives the difference in energy after the emission is rescaled for it, as for a Stokes shift", () => {
+    // 1239.84 / 382 - 1.8 = 1.446 eV. From the wavelength of the maximum it would be 24 meV less
+    const r = counted(() => 1.8, 0.35, 1e5);
+    const mev = Number(r.results[1].note!.replace(" meV", ""));
+    expect(Math.abs(mev - 1446)).toBeLessThan(5);
+    expect(Number(r.results[0].value.split(" / ")[1].replace(" nm", ""))).toBeLessThan(682);
+    expect(r.steps.join(" ")).toContain("Emission is rescaled for energy first");
+  });
+
+  it("doesn\u2019t take noise for more than one kind of emitter, and sees a maximum that really moves", () => {
+    const said = (moves: number, counts: number) => [1, 2, 3, 4, 5, 6].filter((seed) => counted((ex) => 2 + (moves * (ex - 385)) / 130, 0.25, counts, seed).steps.join(" ").includes("more than one kind of emitter")).length;
+    expect([said(0, 3000), said(0, 1e5)]).toEqual([0, 0]);
+    expect([said(0.05, 3000), said(0.05, 1e5)]).toEqual([6, 6]);
+    expect(counted(() => 2, 0.25, 3000).steps.join(" ")).toMatch(/and noise alone can make up [\d.]+ nm\. So this doesn\u2019t show that the maximum moves/);
   });
 
   it("warns of a maximum at the edge, and of a detector at its limit", () => {

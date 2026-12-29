@@ -284,20 +284,28 @@ export interface Summit {
   edgeY: boolean;
 }
 
+/** A maximum between the readings. */
+export interface Top {
+  x: number;
+  y: number;
+  /** How far it moves, for each unit that the readings scatter by. */
+  loose: number;
+}
+
 /** The top of a parabola through three points, as far as it lies between the outer two. */
-function topOf(x: ArrayLike<number>, y: ArrayLike<number>, i: number): { x: number; y: number } {
-  if (i <= 0 || i >= x.length - 1 || ![y[i - 1], y[i], y[i + 1]].every(Number.isFinite)) return { x: x[i], y: y[i] };
+function topOf(x: ArrayLike<number>, y: ArrayLike<number>, i: number): Top {
+  if (i <= 0 || i >= x.length - 1 || ![y[i - 1], y[i], y[i + 1]].every(Number.isFinite)) return { x: x[i], y: y[i], loose: NaN };
   const [p, q] = [x[i - 1] - x[i], x[i + 1] - x[i]];
   const [a, b] = [y[i - 1] - y[i], y[i + 1] - y[i]];
   const curve = (a / p - b / q) / (p - q);
   const slope = a / p - curve * p;
-  if (!(curve < 0)) return { x: x[i], y: y[i] };
+  if (!(curve < 0)) return { x: x[i], y: y[i], loose: NaN };
   const at = Math.min(Math.max(-slope / (2 * curve), p), q);
-  return { x: x[i] + at, y: y[i] + slope * at + curve * at * at };
+  return { x: x[i] + at, y: y[i] + slope * at + curve * at * at, loose: 1 / (2 * -curve * Math.hypot(p, q)) };
 }
 
 /** Where a spectrum is highest: a parabola through the readings around the top that are above 80% of it. */
-export function peakOf(p: { x: ArrayLike<number>; y: ArrayLike<number> }, i: number): { x: number; y: number } {
+export function peakOf(p: { x: ArrayLike<number>; y: ArrayLike<number> }, i: number): Top {
   const n = p.x.length;
   let [a, b] = [i, i];
   while (a > 0 && p.y[a - 1] > 0.8 * p.y[i]) a--;
@@ -315,7 +323,7 @@ export function peakOf(p: { x: ArrayLike<number>; y: ArrayLike<number> }, i: num
   const by = (c: number) => det(m.map((v, k) => (k % 3 === c ? t[(k - c) / 3] : v))) / det(m);
   const [c0, c1, c2] = [by(0), by(1), by(2)];
   const at = -c1 / (2 * c2);
-  return c2 < 0 && Math.abs(at) <= p.x[i + reach] - p.x[i] ? { x: p.x[i] + at, y: c0 + (c1 * at) / 2 } : topOf(p.x, p.y, i);
+  return c2 < 0 && Math.abs(at) <= p.x[i + reach] - p.x[i] ? { x: p.x[i] + at, y: c0 + (c1 * at) / 2, loose: 1 / (2 * -c2 * Math.sqrt(s[2])) } : topOf(p.x, p.y, i);
 }
 
 /** Take the noise off: the mean of a reading and its neighbours along the row, a few times over. */
@@ -417,8 +425,16 @@ export function summits(g: Grid, least = 0.05): Summit[] {
     .sort((a, b) => b.height - a.height);
 }
 
+/** Where one row has its maximum, and how far noise can move that. */
+export interface Crest {
+  y: number;
+  x: number;
+  height: number;
+  error: number;
+}
+
 /** Where each row has its maximum, for the rows that are high enough to tell. */
-export function ridge(g: Grid, least = 0.1): { y: number; x: number; height: number }[] {
+export function ridge(g: Grid, least = 0.1): Crest[] {
   const nx = g.x.length;
   const step = (g.x[nx - 1] - g.x[0]) / (nx - 1);
   const calm = calmed(g, Math.min(8, Math.max(1, Math.round(4 / Math.max(step, 0.5)))));
@@ -430,6 +446,7 @@ export function ridge(g: Grid, least = 0.1): { y: number; x: number; height: num
     // a maximum at the end of a row, or beside a gap, is where the readings stop and not where they are highest
     const inner = best > 1 && best < nx - 2 && Number.isFinite(row.y[best - 2]) && Number.isFinite(row.y[best + 2]);
     if (!inner || row.y[best] < least * hi) return null;
-    return { y, ...((p) => ({ x: p.x, height: p.y }))(peakOf(row, best)) };
+    const top = peakOf(row, best);
+    return { y, x: top.x, height: top.y, error: top.loose * noiseOf(g, { i: best, j }) };
   }).filter((r) => r !== null);
 }

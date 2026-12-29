@@ -74,6 +74,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 - Some PerkinElmer fluorescence files don't say whether a scan is emission or excitation. They open as emission; change it in the list if that's wrong, because only emission is rescaled in energy.
 - A quantum yield needs both emission spectra measured with the same excitation wavelength, slits and detector settings, corrected for the detector's response, and in numbers of photons, not in units of power. Where the files hold these settings, Quantaplot compares them and tells you what was different. Text exports of Shimadzu say whether the program corrected the readings ("CorrectionData") or not ("RawData"). Most other files don't, so you have to know it. If yours weren't corrected, do it under "Prepare the data".
 - Emission in a sphere is corrected for the detector only if you or your instrument did so. The line of excitation must not be cut off at its top, and the page warns you if it is.
+- A saturated detector is found by its flat top. An instrument that corrects a spectrum while it records it bends that top, so nothing in the readings gives it away. For a bright sample, look at the signal before the correction too.
 
 ### Quantum dots, quenching and energy transfer
 

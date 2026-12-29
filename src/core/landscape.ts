@@ -1,13 +1,13 @@
-import { crop, extremes, gridOf, onAxes, rowOf, turned, type Grid } from "./grid";
+import { crop, extremes, gridOf, median, onAxes, rowOf, turned, type Grid } from "./grid";
 import { list } from "./labels";
 import type { Points } from "./process";
 import { gapsIn, unrecorded } from "./map";
-import { RAMAN, ridge, scatterAt, scatterIn, bridged, summits, without, type Scatter, type Summit } from "./scan";
+import { RAMAN, ridge, scatterAt, scatterIn, bridged, summits, without, type Crest, type Scatter, type Summit } from "./scan";
 import { CITE } from "./sources";
 import { UNITS, type What } from "./series";
 import type { Kind, XUnit } from "./types";
 import { convertX, HC_EV_NM, isPhoton, jacobian } from "./units";
-import { figure, position, type Report } from "./working";
+import { figure, minus, NO_TOP, position, type Report } from "./working";
 
 /* Many spectra together as one landscape of heights: what is done to them before they are drawn as a map or in 3D. */
 
@@ -58,14 +58,19 @@ export interface Landscape {
   /** Scattered light was found, and is drawn because that was asked for. */
   bright: boolean;
   /** In nm, or the unit of the spectra, with x along them for emission spectra. */
-  tops: Summit[];
+  tops: Peak[];
   /** Where a place in those units is on the axes. */
   place(x: number, y: number): [number, number];
   /** And back. */
   back(x: number, y: number): [number, number];
   /** Heights as recorded, in the same units. */
   recorded: Grid;
-  crest: { y: number; x: number; height: number }[];
+  crest: Crest[];
+}
+
+/** A maximum of a scan, with the energy in eV at which its emission is highest. Without one, it has no top of its own per eV. */
+export interface Peak extends Summit {
+  energy?: number;
 }
 
 /** An excitation scan has a spectrum of excitation for each wavelength of emission, and is turned so that emission goes along x. */
@@ -142,7 +147,15 @@ export function layOut(o: Asked): Landscape | string {
   // and none where nothing was recorded
   const near = (all: Float64Array, v: number) => all.reduce((best, q, i) => (Math.abs(q - v) < Math.abs(all[best] - v) ? i : best), 0);
   const read = (x: number, y: number) => Number.isFinite(whole.z[near(whole.y, y) * whole.x.length + near(whole.x, x)]);
-  const tops = summits(stokes(closed)).filter((s) => !inBand(s.x, s.y) && read(s.x, s.y));
+  const real = (all: Summit[]) => all.filter((s) => !inBand(s.x, s.y) && read(s.x, s.y));
+  const highest = real(summits(stokes(closed)));
+  // emission per eV is highest at a longer wavelength than emission per nm, by more the broader the band is
+  const id = (v: number) => v;
+  const perEnergy = !scan ? [] : o.shown === "nm" ? real(summits(stokes(onAxes(part(bridged(cut, whole)), id, id, (v) => jacobian(v, "nm", "eV"))))) : highest;
+  const tops = highest.map((s): Peak => {
+    const same = perEnergy.filter((q) => Math.abs(q.y - s.y) < 0.05 * s.y && q.x > 0.98 * s.x && q.x < 1.1 * s.x).sort((a, b) => Math.abs(a.x - s.x) - Math.abs(b.x - s.x))[0];
+    return { ...s, ...(same && { energy: convertX(same.x, "nm", "eV") }) };
+  });
 
   /* ---------- on the axes of the figure ---------- */
 
@@ -201,7 +214,21 @@ export interface Told {
 }
 
 /** The maximum of a scan to speak of: the highest one inside it, because at the edge only the flank of one may have been recorded. */
-export const mainTop = ({ tops }: Pick<Landscape, "tops">): Summit => tops.find((t) => !t.edgeX && !t.edgeY) ?? tops[0];
+export const mainTop = ({ tops }: Pick<Landscape, "tops">): Peak => tops.find((t) => !t.edgeX && !t.edgeY) ?? tops[0];
+
+/** The two spectra whose maxima differ most clearly, and how far apart noise alone can put them. If none differ clearly, those furthest apart. */
+function furthest(crest: Crest[]): { a: Crest; b: Crest; noise: number; moves: boolean } {
+  // a real move goes on from one spectrum to the next. How far each maximum lies off its neighbours shows how large the errors are
+  const off = crest.slice(1, -1).map(({ x, error }, k) => Math.abs(x - (crest[k].x + crest[k + 2].x) / 2) / Math.hypot(error, crest[k].error / 2, crest[k + 2].error / 2));
+  const least = 3 * Math.max(1, 1.4826 * median(off));
+  const most = (all: Crest[], by: (apart: number, noise: number) => number) =>
+    all.flatMap((a) => all.filter((b) => b.x >= a.x).map((b) => ({ a, b, noise: least * Math.hypot(a.error, b.error) }))).reduce((p, q) => (by(q.b.x - q.a.x, q.noise) > by(p.b.x - p.a.x, p.noise) ? q : p));
+  // a single maximum can be far off by chance, so each is taken as the middle one of three neighbours
+  const calm = crest.map((_, k) => crest.slice(Math.min(Math.max(k - 1, 0), crest.length - 3)).slice(0, 3).sort((a, b) => a.x - b.x)[1]);
+  const clear = most(calm, (apart, noise) => apart - noise);
+  const moves = clear.b.x - clear.a.x > clear.noise + 0.05;
+  return { ...(moves ? clear : most(crest, (apart) => apart)), moves };
+}
 
 /** What the landscape says, as a report. */
 export function landscapeReport(l: Landscape, o: Asked, t: Told): Report | null {
@@ -241,22 +268,24 @@ export function landscapeReport(l: Landscape, o: Asked, t: Told): Report | null 
   /* ---------- a scan of excitation and emission ---------- */
 
   const [ex, em] = [round(top.y, 1), round(top.x, 1)];
-  const [high, low] = [round(HC_EV_NM / ex, 4), round(HC_EV_NM / em, 4)];
+  const [high, low] = [round(HC_EV_NM / ex, 4), top.energy && round(top.energy, 4)];
   const beyond = l.tops[0] !== top && l.tops[0];
   out.results.push({ name: beyond ? "Highest inside the map" : "Highest at", value: `${ex.toFixed(1)} / ${em.toFixed(1)} nm`, note: "excitation / emission" });
-  out.results.push({ name: "Difference", value: `${(em - ex).toFixed(1)} nm`, note: `${Math.round(1000 * (high - low))} meV` });
+  out.results.push({ name: "Difference", value: minus(`${(em - ex).toFixed(1)} nm`), note: low ? minus(`${Math.round(1000 * (high - low))} meV`) : undefined });
   out.steps.push(
     `The highest point${beyond ? " that isn\u2019t at the edge" : ""} is at an excitation wavelength of ${ex.toFixed(1)} nm and an emission wavelength of ${em.toFixed(1)} nm. It is the top of a parabola through the readings around it.`,
-    `In wavelength: ${em.toFixed(1)} \u2212 ${ex.toFixed(1)} = ${(em - ex).toFixed(1)} nm.`,
-    `In energy, with E = hc/\u03bb: ${HC} / ${ex.toFixed(1)} = ${high.toFixed(4)} eV and ${HC} / ${em.toFixed(1)} = ${low.toFixed(4)} eV, so ${high.toFixed(4)} \u2212 ${low.toFixed(4)} = ${(high - low).toFixed(4)} eV.`,
+    minus(`In wavelength: ${em.toFixed(1)} \u2212 ${ex.toFixed(1)} = ${(em - ex).toFixed(1)} nm.`),
+    `In energy, the excitation is at hc/\u03bb = ${HC} / ${ex.toFixed(1)} = ${high.toFixed(4)} eV. Emission is rescaled for energy first (each reading \u00d7 \u03bb^{2}/hc). ${low ? minus(`It then peaks at ${low.toFixed(4)} eV, and ${high.toFixed(4)} \u2212 ${low.toFixed(4)} = ${(high - low).toFixed(4)} eV.`) : `${NO_TOP} So no difference in energy is given.`}`,
     "This is a Stokes shift only where the excitation maximum is the lowest absorption band.",
   );
-  if (l.crest.length > 3) {
-    const x = l.crest.map((c) => c.x);
-    const [lo, hi] = [round(Math.min(...x), 1), round(Math.max(...x), 1)];
-    const [a, b] = [l.crest[0].y, l.crest[l.crest.length - 1].y];
+  // a top beside a gap has no error to go by
+  const crest = l.crest.filter((c) => Number.isFinite(c.error));
+  if (crest.length > 3) {
+    const apart = furthest(crest);
+    const [lo, hi] = [round(apart.a.x, 1), round(apart.b.x, 1)];
+    const [a, b] = [crest[0].y, crest[crest.length - 1].y];
     out.results.push({ name: "Emission maximum", value: lo === hi ? `${lo.toFixed(1)} nm` : `${lo.toFixed(1)} to ${hi.toFixed(1)} nm`, note: `for excitation from ${round(a, 1)} to ${round(b, 1)} nm` });
-    out.steps.push(`Each emission spectrum that reaches a tenth of the highest point has its own maximum. The lowest and the highest differ by ${hi.toFixed(1)} \u2212 ${lo.toFixed(1)} = ${(hi - lo).toFixed(1)} nm. A maximum that moves with the excitation wavelength means that there is more than one kind of emitter, or dots of many sizes.`);
+    out.steps.push(`Each emission spectrum that reaches a tenth of the highest point has its own maximum. ${lo === hi ? `They are all at ${lo.toFixed(1)} nm.` : `They differ by ${apart.moves ? "" : "up to "}${hi.toFixed(1)} \u2212 ${lo.toFixed(1)} = ${(hi - lo).toFixed(1)} nm, and noise alone can make up ${figure(apart.noise, 2)} nm. ${apart.moves ? "A maximum that moves with the excitation wavelength means that there is more than one kind of emitter, or dots of many sizes." : "So this doesn\u2019t show that the maximum moves with the excitation wavelength."}`}`);
   }
   if (l.scatter.length) out.steps.push(`Scattered light was ${o.light === "cut" ? "left out" : "replaced by straight lines between the readings on either side"} within ${list(l.scatter.map((s) => `${round(s.half, 1)} nm of ${NAMES[s.of]}`))}.`);
   if (l.bright) out.steps.push("Scattered light is shown on the map. It isn\u2019t counted as a maximum.");
@@ -283,7 +312,7 @@ export function landscapeReport(l: Landscape, o: Asked, t: Told): Report | null 
     ],
   };
   if (l.scatter.length) out.sources.push(o.light === "cut" ? CITE.zepp : CITE.bahram);
-  if (o.shown !== "nm") out.sources.push(CITE.mooney);
+  out.sources.push(CITE.mooney);
   return out;
 }
 

@@ -48,7 +48,7 @@ type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind"> & {
 const HC = HC_EV_NM.toFixed(2);
 const CM_PER_EV = 1e7 / HC_EV_NM;
 const round = (v: number, d: number) => Number(v.toFixed(d));
-const minus = (s: string) => s.replaceAll("-", "\u2212");
+export const minus = (s: string) => s.replaceAll("-", "\u2212");
 const nm = (v: number) => v.toFixed(1);
 const ev = (v: number) => v.toFixed(4);
 const mev = (v: number) => (1000 * v).toFixed(0);

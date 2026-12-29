@@ -423,7 +423,7 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
     if (missing) say(`Left out, because their names don\u2019t give a value: ${missing} ${missing === 1 ? "spectrum" : "spectra"}.`);
     const { tops } = n.land;
     if (!tops.length) return say("No clear maximum was found.");
-    if (isScan(n) && tops.length > 1) answer.append(...copyable(["Excitation (nm)", "Emission (nm)", "Height", "Difference (eV)"], tops.slice(0, 12).map((t) => [`${t.y.toFixed(1)}${t.edgeY ? "*" : ""}`, `${t.x.toFixed(1)}${t.edgeX ? "*" : ""}`, figure(t.height, 3), (convertX(t.y, "nm", "eV") - convertX(t.x, "nm", "eV")).toFixed(3)]), "maxima"));
+    if (isScan(n) && tops.length > 1) answer.append(...copyable(["Excitation (nm)", "Emission (nm)", "Height", "Difference (eV)"], tops.slice(0, 12).map((t) => [`${t.y.toFixed(1)}${t.edgeY ? "*" : ""}`, `${t.x.toFixed(1)}${t.edgeX ? "*" : ""}`, figure(t.height, 3), t.energy ? (convertX(t.y, "nm", "eV") - t.energy).toFixed(3) : ""]), "maxima"));
     if (isScan(n) && tops.length > 1 && tops.some((t) => t.edgeX || t.edgeY)) say("* At the edge of the map, so the real maximum can lie outside it.");
     const r = report(n, set);
     if (!r) return;

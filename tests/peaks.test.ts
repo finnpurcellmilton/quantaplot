@@ -53,6 +53,34 @@ describe("broad emission", () => {
   });
 });
 
+describe("the \u00b1 of a peak", () => {
+  /** In how many of 60 spectra with this many counts at the top the true place lies within the \u00b1, and the usual \u00b1. */
+  const within = (f: (nm: number) => number, truth: number, counts: number): [number, number] => {
+    const all = seeds(60).map((seed) => {
+      const [s, n] = [recorded(f, 0, 1, [480, 950]), normal(seed)];
+      s.y = s.y.map((v) => counts * v + Math.sqrt(counts * v + 10) * n());
+      return measureOn(s, mainFeature(s, peakRows(s, false))!.feature, "nm", false)!;
+    });
+    return [all.filter((p) => Math.abs(p.x - truth) <= p.error).length / 60, all.map((p) => p.error).sort((a, b) => a - b)[30]];
+  };
+
+  it("counts in how lopsided a broad band can be", () => {
+    // from scatter alone it is 2% and 6%
+    for (const [at, width, counts] of [[2.02, 0.3, 10000], [1.75, 0.4, 1000]]) {
+      const lopsided = (nm: number) => band(nm, at, width);
+      let top = 600;
+      for (let nm = 600; nm < 720; nm += 0.01) if (lopsided(nm) > lopsided(top)) top = nm;
+      expect(within(lopsided, top, counts)[0], `${width} eV`).toBeGreaterThan(0.2);
+    }
+  });
+
+  it("stays small for a band that is the same on both sides", () => {
+    const [share, error] = within((nm) => Math.exp(-4 * Math.LN2 * ((nm - 600) / 45) ** 2), 600, 10000);
+    expect(share).toBeGreaterThan(0.68);
+    expect(error).toBeLessThan(0.25);
+  });
+});
+
 describe("a small band beside a taller one", () => {
   it("keeps its own place in eV where noise could hide the dip between them", () => {
     let listed = 0;

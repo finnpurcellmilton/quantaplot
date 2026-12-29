@@ -365,12 +365,15 @@ export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, backgroun
 /**
  * The highest point of a curve through the readings around the top. A cubic keeps a lopsided band from
  * being pulled to one side, but follows noise more, so it is used only where the readings call for it.
+ * Where they don't, the band can still be a little lopsided, so the distance between the two tops counts as error,
+ * less what noise alone makes of it.
  */
 export function summit(x: Float64Array, y: Float64Array): { x: number; y: number; error: number } | null {
   const m = x.length;
   const c = (x[0] + x[m - 1]) / 2;
   const h = (x[m - 1] - x[0]) / 2;
   const u = x.map((v) => (v - c) / h);
+  let other = { t: NaN, sure: 0 };
   for (const degree of m >= 8 ? [3, 2] : [2]) {
     const k = polyfit(u, y, degree);
     if (!k) continue;
@@ -378,13 +381,18 @@ export function summit(x: Float64Array, y: Float64Array): { x: number; y: number
     let rss = 0;
     for (let i = 0; i < m; i++) rss += (y[i] - k0 - u[i] * (k1 + u[i] * (k2 + u[i] * k3))) ** 2;
     const scatter = Math.sqrt(rss / Math.max(1, m - degree - 1));
-    // standard errors for evenly spaced readings: 175/4 for the cubic term, 75/4 or 3 for the slope
-    if (degree === 3 && Math.abs(k3) < 3 * scatter * Math.sqrt(175 / (4 * m))) continue;
     const roots = Math.abs(k3) < 1e-12 * Math.abs(k2) ? [-k1 / (2 * k2)] : [1, -1].map((q) => (-k2 + q * Math.sqrt(k2 * k2 - 3 * k1 * k3)) / (3 * k3));
     const t = roots.find((r) => Math.abs(r) <= 1 && 2 * k2 + 6 * k3 * r < 0);
     if (t === undefined) continue;
+    // standard errors for evenly spaced readings: 175/4 for the cubic term, 75/4 or 3 for the slope
+    const sure = Math.abs(k3) / (scatter * Math.sqrt(175 / (4 * m)));
+    if (degree === 3 && sure < 3) {
+      other = { t, sure };
+      continue;
+    }
+    const lopsided = other.sure > 1 ? (t - other.t) * Math.sqrt(1 - 1 / other.sure ** 2) : 0;
     const slope = scatter * Math.sqrt((degree === 3 ? 75 / 4 : 3) / m);
-    return { x: c + h * t, y: k0 + t * (k1 + t * (k2 + t * k3)), error: (h * slope) / Math.abs(2 * k2 + 6 * k3 * t) };
+    return { x: c + h * t, y: k0 + t * (k1 + t * (k2 + t * k3)), error: h * Math.hypot(slope / (2 * k2 + 6 * k3 * t), lopsided) };
   }
   return null;
 }

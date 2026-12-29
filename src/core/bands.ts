@@ -270,7 +270,7 @@ export function bandReport(s: Trace, all: Band[], band: Band, listed: Band[]): R
     }
     out.steps.push(
       `The baseline is a line stretched under the whole ${known ? "absorbance " : ""}spectrum, touching it at its lowest points. Here it is at ${figure(valueAt({ x, y: under }, band.x), 3)}, and the trace is at ${figure(valueAt({ x, y: a }, band.x), 3)}.`,
-      `Highest point: a smooth curve through the ${p.fitted} readings around the top, with the baseline taken off, puts it at ${at} ${CM}, ${figure(p.height, 3)} high. ${p.error >= 0.5 ? `Scatter makes the position uncertain by about \u00b1${figure(p.error, 1)} ${CM}.` : `Readings are ${figure(p.step, 2)} ${CM} apart.`}`,
+      `Highest point: a smooth curve through the ${p.fitted} readings around the top, with the baseline taken off, puts it at ${at} ${CM}, ${figure(p.height, 3)} high. ${p.error >= 0.5 ? `Scatter and the shape of the band make the position uncertain by about \u00b1${figure(p.error, 1)} ${CM}.` : `Readings are ${figure(p.step, 2)} ${CM} apart.`}`,
     );
     const half = figure(Number(p.height.toPrecision(3)) / 2, 4);
     const c = crossings(p);

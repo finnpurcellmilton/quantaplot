@@ -106,6 +106,31 @@ describe("the bands of a spectrum", () => {
     expect(r.cautions).toEqual([]);
   });
 
+  it("takes the baseline of emission as it was recorded, before the rescaling", () => {
+    // 70% of the light at 2.3 eV and 30% from traps at 1.8 eV, as counts per nm on a background of a few percent
+    const wave = grid(480, 880, 401);
+    const random = noise(3);
+    const area = (e: number, at: number, w: number) => gauss(e, at, w) / w;
+    const light = wave.map((v) => (0.7 * area(1239.841984 / v, 2.3, 0.12) + 0.3 * area(1239.841984 / v, 1.8, 0.4)) / (v * v));
+    const top = Math.max(...light);
+    const from = (background: (nm: number) => number) => spectrum("emission", "nm", wave, light.map((v, i) => v / top + background(wave[i]) + 0.004 * random()));
+    // a level in nm that is fitted as a level in eV, as before 0.35, gives 1.76 eV, 500 meV and 38%
+    for (const [baseline, background] of [["level", () => 0.03], ["line", (nm: number) => 0.03 + (0.03 * (nm - 480)) / 400]] as const) {
+      const o: OverlapInput = { trace: from(background), shape: "gauss", baseline, n: 2, range: [1.42, 2.55] };
+      const [traps] = solved(o).fits[1].bands;
+      expect(Math.abs(traps.x.v - 1.8)).toBeLessThan(0.004);
+      expect(Math.abs(traps.width.v - 0.4)).toBeLessThan(0.012);
+      expect(Math.abs(traps.share - 0.3)).toBeLessThan(0.012);
+      const r = overlapReport(o, { ...solved(o), chosen: 1 });
+      expect(r.steps[0]).toContain("and so is the baseline");
+      expect(r.written.method[0].text).toContain(`and a baseline that is ${baseline === "level" ? "constant" : "straight"} against wavelength, against photon energy`);
+    }
+    // recorded against energy, nothing is rescaled
+    const flat: OverlapInput = { trace: spectrum("emission", "eV", grid(1.5, 2.5, 201), grid(1.5, 2.5, 201).map((e) => 0.1 + gauss(e, 2, 0.1))), shape: "gauss", baseline: "level", n: 1 };
+    expect(new Set([...solved(flat).fits[0].under].map((v) => v.toFixed(9))).size).toBe(1);
+    expect(overlapReport(flat, solved(flat)).written.method[0].text).toContain("and a constant baseline, against");
+  });
+
   it("does the sums that it writes down", () => {
     const [abs, em] = example();
     const cd = exampleCd().find((s) => s.kind === "cd")!;

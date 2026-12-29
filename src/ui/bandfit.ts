@@ -1,7 +1,7 @@
 import type { Baseline, Shape } from "../core/bandfit";
 import type { FigureLabel, Series } from "../core/figure";
 import { yLabel } from "../core/labels";
-import { axisOf, bandsInWords, inWords, overlap, overlapReport, rSquared, toFit, unitName, usualShape, type Overlap, type OverlapInput } from "../core/overlap";
+import { axisOf, bandsInWords, baselineInWords, bent, inWords, overlap, overlapReport, rSquared, toFit, unitName, usualShape, type Overlap, type OverlapInput } from "../core/overlap";
 import { DISTINCT } from "../core/palette";
 import { valueAt } from "../core/process";
 import type { Trace } from "../core/trace";
@@ -91,7 +91,7 @@ export function bandTool(p: Parts): ToolPanel {
         set.shape = v;
         again();
       })),
-      field("Baseline", choice([["none", "None"], ["level", "Flat"], ["line", "A straight line"]], set.baseline, "Baseline", (v) => {
+      field("Baseline", choice([["none", "None"], ["level", bent(t) ? "Flat in nm" : "Flat"], ["line", bent(t) ? "A straight line in nm" : "A straight line"]], set.baseline, "Baseline", (v) => {
         set.baseline = v as Baseline;
         again();
       })),
@@ -199,7 +199,7 @@ export function bandTool(p: Parts): ToolPanel {
       residuals: { x: f.x, y: f.residuals },
       labels,
       hint,
-      caption: `${what}, fitted with ${bandsInWords(f.bands.length, f.shape)} (dashed)${{ none: "", level: " on a constant baseline", line: " on a straight baseline" }[f.baseline]}. The black line is ${f.bands.length > 1 ? "their sum, and the numbers are their positions" : "the fit, and the number is the position of the band"}${u ? ` in ${u}` : ""}. The strip below shows the residuals in standard deviations.`,
+      caption: `${what}, fitted with ${bandsInWords(f.bands.length, f.shape)} (dashed)${f.baseline === "none" ? "" : ` on ${baselineInWords(t, f.baseline)}`}. The black line is ${f.bands.length > 1 ? "their sum, and the numbers are their positions" : "the fit, and the number is the position of the band"}${u ? ` in ${u}` : ""}. The strip below shows the residuals in standard deviations.`,
       from: [t],
     };
   }

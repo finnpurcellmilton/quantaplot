@@ -7,7 +7,7 @@ import { findFeatures, flatTop, measurePeak, stretchOf } from "./peak";
 import { toUnit, usable, type Points } from "./process";
 import { CITE } from "./sources";
 import type { Spectrum, XUnit } from "./types";
-import { convertX, HC_EV_NM, isInfrared, isPhoton } from "./units";
+import { convertX, HC_EV_NM, isInfrared, isPhoton, jacobian } from "./units";
 import { figure, impossible, type Report } from "./working";
 
 /* Fitting the overlapping bands of one spectrum: what to fit, where to start, and the working. */
@@ -143,13 +143,25 @@ const within = (p: Points, [lo, hi]: [number, number]): Points => {
   return { x: p.x.subarray(a, b), y: p.y.subarray(a, b) };
 };
 
+/** Emission in counts per nm is rescaled for energy, and that bends a flat background. */
+export const bent = (t: Trace): boolean => t.kind === "emission" && t.xUnit === "nm";
+
+/** A level and a slope in the recorded readings, rescaled as those were. */
+function recorded(t: Trace, { x }: Points): Float64Array[] | undefined {
+  if (!bent(t)) return undefined;
+  const nm = x.map((v) => convertX(v, axisOf(t), "nm"));
+  const [mid, half] = [(nm[0] + nm[nm.length - 1]) / 2, (nm[0] - nm[nm.length - 1]) / 2];
+  const by = nm.map((v) => jacobian(v, "nm", axisOf(t)));
+  return [by, by.map((v, i) => (v * (nm[i] - mid)) / half)];
+}
+
 /** Fit the overlapping bands of a trace, or say why it can't be done. */
 export function overlap(o: OverlapInput): Overlap | string {
   const range = o.range ?? (o.at?.length ? around(o.trace, o.at) : suggestStretch(o.trace));
   const p = range && within(toFit(o.trace), range);
   if (!range || !p || p.x.length < 9) return "There are too few readings in this range to fit.";
   const seen = visible(o.trace).filter((b) => b.at >= range[0] && b.at <= range[1]);
-  const input = { shape: o.shape, baseline: o.baseline, signed: isSigned(o.trace), seen: seen.map((b) => b.at) };
+  const input = { shape: o.shape, baseline: o.baseline, signed: isSigned(o.trace), seen: seen.map((b) => b.at), under: recorded(o.trace, p) };
   const unit = axisOf(o.trace);
   if (o.at?.length) {
     const from = o.at.filter((v) => v > range[0] && v < range[1]);
@@ -171,6 +183,7 @@ const EQUATION: Record<Shape, string> = {
   voigt: "A pseudo-Voigt band is a mixture of a Lorentzian, h/(1 + 4(x \u2212 x_{0})^{2}/w^{2}), and a Gaussian, h exp(\u22124 ln2 (x \u2212 x_{0})^{2}/w^{2}), with the same share of each in every band",
 };
 const WORD = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight"];
+export const baselineInWords = (t: Trace, b: Baseline): string => (b === "none" ? "" : bent(t) ? `a baseline that is ${b === "level" ? "constant" : "straight"} against wavelength` : `a ${b === "level" ? "constant" : "straight"} baseline`);
 export const bandsInWords = (n: number, shape: Shape): string => `${WORD[n]} ${SHAPE_NAME[shape]} band${n === 1 ? "" : "s"}`;
 
 /** A value as it is written, with its error where there is one. */
@@ -189,7 +202,8 @@ export function overlapReport(o: OverlapInput, r: Overlap): Report {
   const u = unitName(r.unit);
   const where = (v: number) => (r.unit === "eV" ? v.toFixed(3) : v.toFixed(0));
   const out: Report = { results: [], steps: [], cautions: [], sources: [], written: { result: "", method: [] } };
-  const emission = o.trace.kind === "emission" && r.unit === "eV" && o.trace.xUnit !== "eV";
+  const emission = bent(o.trace);
+  const base = baselineInWords(o.trace, f.baseline);
   const [lo, hi] = [where(f.x[0]), where(f.x[f.x.length - 1])];
 
   const by = Number(areaFactor(f.shape, f.mix && Number(f.mix.v.toFixed(3))).toFixed(4));
@@ -206,11 +220,10 @@ export function overlapReport(o: OverlapInput, r: Overlap): Report {
   });
 
   /* working */
-  const base = { none: "", level: " and a constant", line: " and a straight line" }[f.baseline];
-  if (emission) out.steps.push("Emission is rescaled for energy first: each reading in counts per nm is multiplied by \u03bb^{2}/hc. Only then do the shapes and areas of the bands mean something on this axis.");
+  if (emission) out.steps.push(`Emission is rescaled for energy first: each reading in counts per nm is multiplied by \u03bb^{2}/hc${base ? ", and so is the baseline" : ""}. Only then do the shapes and areas of the bands mean something on this axis.`);
   if (isLight(o.trace)) out.steps.push(`The readings are converted to absorbance first, A = \u2212log_{10}${o.trace.kind === "reflectance" ? "R" : "T"}.`);
   out.steps.push(
-    `The model is the sum of ${bandsInWords(n, f.shape)}${base}. ${EQUATION[f.shape]}. Here h is the height, x_{0} the position and w the full width at half maximum.`,
+    `The model is the sum of ${bandsInWords(n, f.shape)}${base && ` and ${base}`}. ${EQUATION[f.shape]}. Here h is the height, x_{0} the position and w the full width at half maximum.`,
     `It is fitted to ${f.readings} readings from ${lo} to ${hi} ${u}`.trim() + ". Least squares finds the values that make the sum of the squared differences between readings and model as small as it can be, starting from several guesses.",
   );
   if (f.mix) out.steps.push(`The best share of Lorentzian is ${plusMinus(f.mix.v, f.mix.error, 3)}, so a band has the area (${f.mix.v.toFixed(3)} \u00d7 ${AREA.lorentz.toFixed(4)} + ${(1 - Number(f.mix.v.toFixed(3))).toFixed(3)} \u00d7 ${AREA.gauss.toFixed(4)}) = ${by.toFixed(4)} times h \u00d7 w.`);
@@ -234,7 +247,7 @@ export function overlapReport(o: OverlapInput, r: Overlap): Report {
   out.written = {
     result: `${o.trace.name}: ${bandsInWords(n, f.shape)} at ${`${list(positions)} ${u}`.trim()}, with ${n > 1 ? "full widths" : "a full width"} at half maximum of ${`${list(widths)} ${r.unit === "eV" ? "meV" : u}`.trim()}${n > 1 ? ` and ${list(shares.map((s) => `${(100 * s).toFixed(0)}%`))} of the area` : ""}${each}. The fit runs from ${`${lo} to ${hi} ${u}`.trim()}, with R^{2} = ${rSquared(f)}.`,
     method: [
-      { text: `${emission ? "After rescaling for energy, spectra" : "Spectra"} were fitted by least squares with a sum of ${SHAPE_NAME[f.shape]} bands${f.baseline === "none" ? "" : f.baseline === "level" ? " and a constant baseline" : " and a straight baseline"}${r.unit === "eV" ? ", against photon energy" : ""}.`, ...(emission && { cites: [CITE.mooney] }) },
+      { text: `${emission ? "After rescaling for energy, spectra" : "Spectra"} were fitted by least squares with a sum of ${SHAPE_NAME[f.shape]} bands${base && ` and ${base}`}${r.unit === "eV" ? ", against photon energy" : ""}.`, ...(emission && { cites: [CITE.mooney] }) },
     ],
   };
   if (emission) out.sources.push(CITE.mooney);

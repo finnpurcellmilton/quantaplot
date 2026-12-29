@@ -56,6 +56,8 @@ export interface BandFitInput {
   signed: boolean;
   /** Where bands can be seen, the clearest first. */
   seen: number[];
+  /** What a level and a slope have become where the readings were rescaled. Left out, they are 1 and x. */
+  under?: Float64Array[];
 }
 
 export const MOST = 8;
@@ -66,8 +68,9 @@ export const areaFactor = (shape: Shape, mix = 0): number => (shape === "voigt" 
 /** Data moved to run from −1 to 1 and to about 1 in height, where one set of limits suits all. */
 interface Scaled extends Points {
   shape: Shape;
-  baseline: Baseline;
   signed: boolean;
+  /** The curves that the baseline is made of. */
+  under: Float64Array[];
   /** The narrowest band worth fitting, as the logarithm of its width. */
   least: number;
 }
@@ -75,8 +78,8 @@ interface Scaled extends Points {
 /** Position, logarithm of the width, and height of each band; then the mix; then the level and slope of the baseline. */
 type Parameters = number[];
 
-const EXTRA = { none: 0, level: 1, line: 2 };
-const count = (s: Scaled, p: Parameters) => (p.length - EXTRA[s.baseline] - (s.shape === "voigt" ? 1 : 0)) / 3;
+const CURVES = { none: 0, level: 1, line: 2 };
+const count = (s: Scaled, p: Parameters) => (p.length - s.under.length - (s.shape === "voigt" ? 1 : 0)) / 3;
 const FOUR_LN2 = 4 * Math.LN2;
 /** Twice the range. Anything broader is a baseline. */
 const WIDEST = Math.log(4);
@@ -91,7 +94,7 @@ function misfit(s: Scaled, p: Parameters, a?: Float64Array, g?: Float64Array): n
   const m = p.length;
   const n = count(s, p);
   const mix = s.shape === "voigt" ? p[3 * n] : s.shape === "lorentz" ? 1 : 0;
-  const base = m - EXTRA[s.baseline];
+  const base = m - s.under.length;
   const d = new Float64Array(m);
   const widths = Array.from({ length: n }, (_, k) => Math.exp(p[3 * k + 1]));
   a?.fill(0);
@@ -117,13 +120,9 @@ function misfit(s: Scaled, p: Parameters, a?: Float64Array, g?: Float64Array): n
       byMix += h * (lorentz - gauss);
     }
     if (s.shape === "voigt") d[3 * n] = byMix;
-    if (s.baseline !== "none") {
-      f += p[base];
-      d[base] = 1;
-    }
-    if (s.baseline === "line") {
-      f += p[base + 1] * u;
-      d[base + 1] = u;
+    for (let q = base; q < m; q++) {
+      d[q] = s.under[q - base][i];
+      f += p[q] * d[q];
     }
     const r = s.y[i] - f;
     sum += r * r;
@@ -207,30 +206,32 @@ function thinned(s: Scaled, most: number): Scaled {
   if (by < 2) return s;
   const n = Math.floor(s.x.length / by);
   const mean = (v: Float64Array) => Float64Array.from({ length: n }, (_, i) => v.subarray(i * by, (i + 1) * by).reduce((a, b) => a + b, 0) / by);
-  return { ...s, x: mean(s.x), y: mean(s.y) };
+  return { ...s, x: mean(s.x), y: mean(s.y), under: s.under.map(mean) };
 }
 
 /** How far the data stay above half of their height at `at`, as a first guess at a width. */
-function guessWidth(s: Scaled, at: number, low: number): number {
-  let i = s.x.findIndex((v) => v >= at);
-  if (i < 0) i = s.x.length - 1;
-  const half = Math.abs(s.y[i] - low) / 2;
+function guessWidth({ x, y }: Points, at: number): number {
+  let i = x.findIndex((v) => v >= at);
+  if (i < 0) i = x.length - 1;
+  const half = Math.abs(y[i]) / 2;
   let [a, b] = [i, i];
-  while (a > 0 && Math.abs(s.y[a] - low) > half) a--;
-  while (b < s.x.length - 1 && Math.abs(s.y[b] - low) > half) b++;
-  return Math.min(Math.max(2 * Math.min(at - s.x[a] || Infinity, s.x[b] - at || Infinity), 0.05), 1);
+  while (a > 0 && Math.abs(y[a]) > half) a--;
+  while (b < x.length - 1 && Math.abs(y[b]) > half) b++;
+  return Math.min(Math.max(2 * Math.min(at - x[a] || Infinity, x[b] - at || Infinity), 0.05), 1);
 }
 
 const middle = (v: number[]) => [...v].sort((a, b) => a - b)[v.length >> 1];
 
 function guess(s: Scaled, at: number[], narrower: number): Parameters {
-  const low = s.baseline === "none" ? 0 : Math.min(...s.y.subarray(0, 3), ...s.y.subarray(-3));
-  const near = (u: number) => s.y[Math.max(0, s.x.findIndex((v) => v >= u))];
+  const flat = s.under[0] as Float64Array | undefined;
+  const low = flat ? Math.min(...[0, 1, 2].flatMap((i) => [i, s.y.length - 1 - i]).map((i) => s.y[i] / flat[i])) : 0;
+  const above = { x: s.x, y: flat ? s.y.map((v, i) => v - low * flat[i]) : s.y };
+  const near = (u: number) => above.y[Math.max(0, s.x.findIndex((v) => v >= u))];
   const p = at.flatMap((u) => {
     const apart = Math.min(...at.filter((v) => v !== u).map((v) => Math.abs(v - u)), 2);
-    return [u, Math.log(Math.max(Math.min(guessWidth(s, u, low), 1.2 * apart) / narrower, Math.exp(s.least))), near(u) - low];
+    return [u, Math.log(Math.max(Math.min(guessWidth(above, u), 1.2 * apart) / narrower, Math.exp(s.least))), near(u)];
   });
-  return [...p, ...(s.shape === "voigt" ? [0.3] : []), ...(s.baseline === "none" ? [] : [low]), ...(s.baseline === "line" ? [0] : [])];
+  return [...p, ...(s.shape === "voigt" ? [0.3] : []), ...s.under.map((_, q) => (q ? 0 : low))];
 }
 
 /** Put a band into a fit that has one fewer. */
@@ -269,10 +270,7 @@ function valuesOf(s: Scaled, p: Parameters, k: number): Float64Array {
   });
 }
 
-function baseOf(s: Scaled, p: Parameters): Float64Array {
-  const [level, slope] = [s.baseline === "none" ? 0 : p[p.length - EXTRA[s.baseline]], s.baseline === "line" ? p[p.length - 1] : 0];
-  return s.x.map((u) => level + slope * u);
-}
+const baseOf = (s: Scaled, p: Parameters): Float64Array => s.x.map((_, i) => s.under.reduce((sum, c, q) => sum + p[p.length - s.under.length + q] * c[i], 0));
 
 function residualsOf(s: Scaled, p: Parameters): Float64Array {
   const out = Float64Array.from(s.y);
@@ -339,7 +337,12 @@ function scaled({ x, y }: Points, o: BandFitInput): { s: Scaled; seen: number[];
   if (n < 9 || !(x[n - 1] > x[0]) || !(scale > 0) || !y.every(Number.isFinite)) return null;
   const [mid, half] = [(x[0] + x[n - 1]) / 2, (x[n - 1] - x[0]) / 2];
   // two and a half readings across half of its height is the least that can be told from a spike
-  const s: Scaled = { ...o, x: x.map((v) => (v - mid) / half), y: y.map((v) => v / scale), least: Math.log(5 / (n - 1)) };
+  const u = x.map((v) => (v - mid) / half);
+  const under = (o.under ?? [x.map(() => 1), u]).slice(0, CURVES[o.baseline]).map((c) => {
+    const top = c.reduce((a, v) => Math.max(a, Math.abs(v)), 0);
+    return c.map((v) => v / top);
+  });
+  const s: Scaled = { shape: o.shape, signed: o.signed, under, x: u, y: y.map((v) => v / scale), least: Math.log(5 / (n - 1)) };
   return { s, seen: o.seen.filter((v) => v >= x[0] && v <= x[n - 1]).map((v) => (v - mid) / half), mid, half };
 }
 

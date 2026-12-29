@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { runPeaks } from "../src/core/chromatogram";
 import { folderOf, runFiles, toldApart } from "../src/readers/chromatography";
 import { openFile, type Opened } from "../src/readers";
 import type { Engine } from "../src/readers/openreadout";
@@ -99,6 +100,36 @@ describe("files with many runs", () => {
     expect("traces" in few && few.traces.map((t) => t.name)).toEqual(["Run 0 (1)", "Run 1 (1)", "Run 0 (2)", "Run 1 (2)"]);
     const many = await openFile(cmbx, "many.cmbx", some(20));
     expect("collection" in many && many.collection.sets.map((s) => s.offers.length)).toEqual([20]);
+  });
+
+  test("a diode array whose times aren't even offers its chromatograms and spectra too, at the times of the file", async () => {
+    // twice as many readings from 1 min on, and none between the two peaks. The times are the last channel, as in files of ChemStation
+    const kept = [...made.x.keys()].filter((i) => (made.x[i] < 1 ? i % 2 === 0 : made.x[i] < 2.5 || made.x[i] > 3));
+    const waves = Array.from({ length: 31 }, (_, i) => 210 + 5 * i);
+    const share = (w: number) => Math.exp(-(((w - 260) / 25) ** 2));
+    const array = async () => ({
+      open: async () => ({
+        info: async () => ({
+          format: { id: "chemstation", name: "" },
+          traces: [{ index: 0, name: "DAD1 spectra", sample_count: kept.length, sweep_count: 1, channels: [...waves.map((w, index) => ({ index, name: `${w} nm`, unit: "mAU", extra: { wavelength_nm: w } })), { index: 31, name: "time", unit: "min" }], extra: { axis: { quantity: "retention_time", unit: "min", irregular: true, channel: 31 }, sample_name: "Tea" } }],
+        }),
+        trace: async () => ({ truncated: false, channels: [...waves.map((w, index) => ({ index, samples: kept.map((i) => share(w) * made.y[i]) })), { index: 31, samples: kept.map((i) => made.x[i]) }] }),
+        close: () => {},
+      }),
+    });
+    const o = await openFile(Uint8Array.from([3, 0x31, 0x33, 0x31, 0, 0, 0, 255]), "DAD1.UV", array as unknown as () => Promise<Engine>);
+    if (!("collection" in o)) throw new Error("no choice of chromatograms");
+    const [runs, spectra] = o.collection.sets;
+    // every 10 nm, and the nearest one to 254 nm
+    expect(runs.offers.map((q) => parseInt(q.name))).toEqual([210, 220, 230, 240, 250, 255, ...Array.from({ length: 11 }, (_, i) => 260 + 10 * i)]);
+    const t = runs.offers[6].read();
+    expect(t).toMatchObject({ name: "Tea, 260 nm", kind: "chrom", xUnit: "min", yUnit: "mAU" });
+    expect(t.x).toEqual(Float64Array.from(kept, (i) => made.x[i]));
+    expect(runPeaks(t, { parting: "suit", least: 1 }).map((p) => [p.t.toFixed(1), Math.round(p.area / 10)])).toEqual([["2.0", 30], ["3.5", 15]]);
+    expect(t.warnings.join()).toContain("no readings for 0.51 of the 5.00 min, in 1 gap ");
+    expect(spectra.offers.map((q) => q.name)).toEqual(["At 2.00 min", "At 3.50 min"]);
+    const s = spectra.offers[1].read();
+    expect([s.x[s.y.indexOf(Math.max(...s.y))], Math.max(...s.y)]).toEqual([260, expect.closeTo(Math.max(...made.y.slice(900)) / 1000, 4)]);
   });
 });
 

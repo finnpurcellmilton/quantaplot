@@ -1,5 +1,5 @@
 import { runPeaks } from "../core/chromatogram";
-import { ReadError, type Integrated, type Recorded, type Spectrum } from "../core/types";
+import { ReadError, tidy, type Integrated, type Recorded, type Spectrum } from "../core/types";
 import { pointsIn, type Collection, type Offer } from "./sets";
 import { wholeTrace, type Info, type OpenFile, type TraceInfo } from "./openreadout";
 
@@ -13,7 +13,10 @@ const FEW = 8;
 /** Wavelengths in nm at which most people look first. */
 const USUAL = [254, 280, 220, 210, 320, 360, 450];
 
-const isRun = (t: TraceInfo): boolean => t.extra?.axis?.quantity === "retention_time" && !t.extra.axis.irregular;
+const isRun = (t: TraceInfo): boolean => t.extra?.axis?.quantity === "retention_time";
+
+/** Where the times of the readings aren't even, they come in a channel of their own. This is a trace without it. */
+const readingsOf = (t: TraceInfo): TraceInfo => (t.extra?.axis?.irregular ? { ...t, channels: t.channels.filter((c) => c.index !== (t.extra!.axis!.channel ?? 0)) } : t);
 
 /** What a trace tells of the instrument and not of the sample. */
 const isStatus = (t: TraceInfo): boolean => {
@@ -134,22 +137,35 @@ async function integratedIn(file: OpenFile, info: Info): Promise<{ of(t: TraceIn
 
 /* ---------- reading ---------- */
 
-const samplesOf = (d: { channels: { index: number; samples: (number | null)[] }[] }, i: number): (number | null)[] => d.channels.find((c) => c.index === i)?.samples ?? [];
+type Samples = Awaited<ReturnType<typeof wholeTrace>>;
+const samplesOf = (d: Samples, i: number): (number | null)[] => d.channels.find((c) => c.index === i)?.samples ?? [];
 
-/** A trace on its even steps of time. Readings that are missing at the ends are left out. */
-function pointsOf(t: TraceInfo, samples: (number | null)[], by: number): { x: Float64Array; y: Float64Array } {
-  const { first, step = 1 } = t.extra!.axis!;
-  const per = /^s(ec)?/i.test(t.extra!.axis!.unit ?? "") ? 60 : 1;
-  const keep = samples.map((v, i) => (v === null || !Number.isFinite(v) ? -1 : i)).filter((i) => i >= 0);
-  return { x: Float64Array.from(keep, (i) => (first + step * i) / per), y: Float64Array.from(keep, (i) => samples[i]! * by) };
+/** When each reading was taken, in minutes: on even steps, or at the times that the file gives. */
+function timesOf(t: TraceInfo, d: Samples): number[] {
+  const { first, step = 1, irregular, channel = 0, unit = "" } = t.extra!.axis!;
+  const per = /^s(ec)?/i.test(unit) ? 60 : 1;
+  return irregular ? samplesOf(d, channel).map((v) => (v ?? NaN) / per) : Array.from({ length: t.sample_count }, (_, i) => (first + step * i) / per);
 }
+
+/** What to say of a file with gaps, as of a diode array that was set to keep its readings only where it sees a peak. */
+function gapsIn(t: TraceInfo, times: number[]): string[] {
+  if (!t.extra!.axis!.irregular) return [];
+  const steps = times.slice(1).map((v, i) => v - times[i]);
+  const usual = [...steps].sort((a, b) => a - b)[steps.length >> 1];
+  const gaps = steps.filter((s) => s > 3 * usual);
+  const [none, all] = [gaps.reduce((a, s) => a + s, 0), times[times.length - 1] - times[0]];
+  return none > 0.02 * all ? [`The detector kept no readings for ${none.toFixed(2)} of the ${all.toFixed(2)} min, in ${gaps.length} gap${gaps.length > 1 ? "s" : ""} where it saw no peak. A small one could be missing there.`] : [];
+}
+
+/** A trace against its times. Readings that are missing are left out. */
+const pointsOf = (times: number[], samples: ArrayLike<number | null>, by: number) => tidy(times, Array.from(samples, (v) => (v === null ? NaN : v * by)));
 
 const offerOf = (s: Spectrum, detail: string, first = false): Offer => ({ name: s.name, detail, points: s.x.length, read: () => s, ...(first && { first }) });
 
 /** The chromatograms of a file, in sets when there are too many of them to plot at once. `doubts` is what to say of each. */
 export async function readRuns(file: OpenFile, info: Info, source: string, doubts: string[] = []): Promise<Collection> {
   const base = source.replace(/\.[^.]+$/, "");
-  const all = (info.traces ?? []).filter((t) => isRun(t) && t.sample_count > 9);
+  const all = (info.traces ?? []).filter((t) => isRun(t) && t.sample_count > 9).map(readingsOf);
   const plain = all.filter((t) => t.channels.length <= 3 && !isStatus(t));
   const arrays = all.filter((t) => t.channels.length > 3 && t.channels.every((c) => amount(c.extra?.wavelength_nm)));
   const vendor = await integratedIn(file, info);
@@ -163,10 +179,11 @@ export async function readRuns(file: OpenFile, info: Info, source: string, doubt
     const d = await wholeTrace(file, t);
     if (d.truncated) throw new ReadError("The whole chromatogram could not be read from this file.");
     const [yUnit, by] = unitOf(t.channels[0].unit);
-    const p = pointsOf(t, samplesOf(d, t.channels[0].index), by);
+    const times = timesOf(t, d);
+    const p = pointsOf(times, samplesOf(d, t.channels[0].index), by);
     if (!pointsIn(p.x, p.y)) continue;
     const integrated = vendor.of(t, by);
-    put(channelOf(t), { ...p, name: sampleOf(t), source, kind: "chrom", xUnit: "min", yUnit, recorded: recordedOf(info, t), ...(integrated && { integrated }), warnings: [...doubts] });
+    put(channelOf(t), { ...p, name: sampleOf(t), source, kind: "chrom", xUnit: "min", yUnit, recorded: recordedOf(info, t), ...(integrated && { integrated }), warnings: [...doubts, ...gapsIn(t, times)] });
   }
   for (const [i, r] of (info.spectra ?? []).entries()) {
     if (plain.some((t) => /^TIC/i.test(t.name))) break;
@@ -222,12 +239,14 @@ async function fromArray(file: OpenFile, info: Info, t: TraceInfo, run: string, 
   const [yUnit, by] = unitOf(t.channels[0].unit);
   const d = await wholeTrace(file, t);
   if (d.truncated) throw new ReadError("The whole recording could not be read from this file.");
+  const times = timesOf(t, d);
   const columns = t.channels.map((c) => Float64Array.from(samplesOf(d, c.index), (v) => (v === null ? NaN : v * by)));
   const recorded = recordedOf(info, t);
+  const warnings = gapsIn(t, times);
   const nearest = (w: number) => waves.reduce((best, v, i) => (Math.abs(v - w) < Math.abs(waves[best] - w) ? i : best), 0);
   const at = (i: number): Spectrum => {
-    const p = pointsOf(t, Array.from(columns[i]), 1);
-    return { ...p, name: `${run}, ${Math.round(waves[i])} nm`, channel: `${Math.round(waves[i])} nm`, source, kind: "chrom", xUnit: "min", yUnit, recorded: { ...recorded, separation: "HPLC", detector: `diode array at ${Math.round(waves[i])} nm` }, warnings: [...doubts] };
+    const p = pointsOf(times, columns[i], 1);
+    return { ...p, name: `${run}, ${Math.round(waves[i])} nm`, channel: `${Math.round(waves[i])} nm`, source, kind: "chrom", xUnit: "min", yUnit, recorded: { ...recorded, separation: "HPLC", detector: `diode array at ${Math.round(waves[i])} nm` }, warnings: [...doubts, ...warnings] };
   };
   // steps of 10 nm, and the wavelengths that people ask for
   const steps = [...new Set([...USUAL, ...Array.from({ length: 80 }, (_, i) => 190 + 10 * i)].filter((w) => w >= waves[0] - 1 && w <= waves[waves.length - 1] + 1).map(nearest))].sort((a, b) => a - b);
@@ -237,10 +256,14 @@ async function fromArray(file: OpenFile, info: Info, t: TraceInfo, run: string, 
   // where any wavelength peaks: the highest reading at each moment above 210 nm, below which solvents absorb
   const above = waves.map((w, i) => (w >= 210 ? i : -1)).filter((i) => i >= 0);
   const high = Float64Array.from({ length: t.sample_count }, (_, k) => above.reduce((m, i) => Math.max(m, columns[i][k] - columns[i][0]), -Infinity));
-  const x = pointsOf(t, Array.from(high), 1).x;
-  const tops = x.length === high.length ? runPeaks({ x, y: high }, { parting: "suit", least: 2 }) : [];
+  const x = pointsOf(times, high, 1).x;
+  const tops = times.every((v, i) => v === x[i]) ? runPeaks({ x, y: high }, { parting: "suit", least: 2 }) : [];
   const tallest = [...tops].sort((a, b) => b.height - a.height).slice(0, TOPS);
-  const place = (v: number) => Math.min(high.length - 1, Math.max(0, Math.round((v - x[0]) / (x[1] - x[0]))));
+  /** The reading nearest to a time. */
+  const place = (v: number) => {
+    const next = x.findIndex((t) => t >= v);
+    return next < 0 ? x.length - 1 : next > 0 && v - x[next - 1] < x[next] - v ? next - 1 : next;
+  };
   const spectra = tops.filter((q) => tallest.includes(q)).map((q): Offer => {
     const [i, a, b] = [q.t, q.from, q.to].map(place);
     const share = (x[i] - x[a]) / (x[b] - x[a] || 1);

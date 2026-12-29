@@ -476,7 +476,8 @@ td { text-align: right; border-top: 1px solid var(--edge); white-space: nowrap; 
 .card .inline select { width: auto; margin: 0; font-size: .92rem; }
 .card { width: min(100%, 60rem); padding: .9rem 1.2rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; }
 .card summary { font-size: 1rem; font-weight: 650; }
-.card .inside { display: grid; gap: 1rem; }
+/* as wide as the card, also around a wide table, which has a scroll bar of its own */
+.card .inside { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .card .small { margin: 0; max-width: 46rem; }
 .card .inside > .warn { margin: 0; }
 #writeup .head { justify-content: space-between; }

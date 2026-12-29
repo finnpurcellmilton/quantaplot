@@ -331,10 +331,15 @@ async function layout() {
   await page.close();
 }
 
-/** Every tool with every example on a laptop: nothing may be wider than the column that it is in. */
+/** Every tool with every example on a laptop, and the text for Word with all that they measured: nothing may be wider than the column that it is in. */
 async function laptop() {
   const kinds = ["spectra", "decay", "infrared", "cd", "scan", "nmr", "nmr2d", "chrom", "cv", "eis", "dsc", "tga", "sizes", "gas", "xrd", "xps", "edx", "pictures", "afm"];
-  const [out, count] = [[], { n: 0 }];
+  const [out, count] = [[], { n: 0, texts: 0 }];
+  const wide = (page) => page.evaluate(() => [...document.querySelectorAll(".desk :is(section, details, div, p, form, ul, label, button), .traces *, #sides")].filter((e) => {
+    if (!e.offsetWidth || e.closest(".scroll > *, .circuit > *, .cells, .unseen")) return false;
+    const [r, c] = [e.getBoundingClientRect(), e.closest(".desk, .traces, #sides").getBoundingClientRect()];
+    return r.right > c.right + 1 || r.left < c.left - 1 || c.right > innerWidth + 1;
+  }).map((e) => `${e.tagName}#${e.id}.${e.className}`).slice(0, 2).join(" "));
   const work = async () => {
     for (let kind = kinds.shift(); kind; kind = kinds.shift()) {
       const page = await open(await browser.newContext({ viewport: { width: kinds.length % 2 ? 1366 : 1100, height: 700 } }));
@@ -348,19 +353,23 @@ async function laptop() {
           if (!on) await tools.nth(i).click();
           await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 60))));
           count.n++;
-          const over = await page.evaluate(() => [...document.querySelectorAll(".desk :is(section, details, div, p, form, ul, label, button), .traces *, #sides")].filter((e) => {
-            if (!e.offsetWidth || e.closest(".scroll > *, .circuit > *, .cells, .unseen")) return false;
-            const [r, c] = [e.getBoundingClientRect(), e.closest(".desk, .traces, #sides").getBoundingClientRect()];
-            return r.right > c.right + 1 || r.left < c.left - 1 || c.right > innerWidth + 1;
-          }).map((e) => `${e.tagName}#${e.id}.${e.className}`).slice(0, 2).join(" "));
+          const over = await wide(page);
           if (over) out.push(`${kind} ${tab} ${name}: ${over}`);
+          if (await page.locator("#keep-measurement").isVisible()) await page.click("#keep-measurement");
         }
       }
+      // the results come with a table, and one of two long names is wider than the column
+      await page.click('#sides button:text-is("Save")');
+      await page.click("#writeup > summary");
+      await page.waitForSelector("#writeup .text p");
+      count.texts++;
+      const over = await wide(page);
+      if (over) out.push(`${kind}, text for Word: ${over}`);
       await page.context().close();
     }
   };
   await Promise.all([work(), work(), work()]);
-  check("no tool is wider than its column on a laptop", !out.length && count.n > 80, `${count.n} tools${out.length ? `, ${out.join(" | ")}` : ""}`);
+  check("no tool and no text for Word is wider than its column on a laptop", !out.length && count.n > 80 && count.texts > 15, `${count.n} tools, ${count.texts} texts${out.length ? `, ${out.join(" | ")}` : ""}`);
 
   // the page for equations has settings too, but none that hide behind tabs
   const page = await open(await browser.newContext({ viewport: { width: 1366, height: 768 } }));

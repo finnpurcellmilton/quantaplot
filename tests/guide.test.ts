@@ -6,7 +6,7 @@ import { guideFor } from "../src/ui/guide";
 /* The guide is read on GitHub, where a link that leads nowhere shows no error. */
 
 const ROOT = join(import.meta.dirname, "..");
-const pages = ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "public/vendor/openreadout/README.md", ...["docs", "validation"].flatMap((d) => readdirSync(join(ROOT, d)).filter((f) => f.endsWith(".md")).map((f) => `${d}/${f}`))];
+const pages = ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "AGENTS.md", "SECURITY.md", "public/vendor/openreadout/README.md", ...["docs", "validation"].flatMap((d) => readdirSync(join(ROOT, d)).filter((f) => f.endsWith(".md")).map((f) => `${d}/${f}`))];
 const text = (page: string) => readFileSync(join(ROOT, page), "utf8");
 /** The names that GitHub gives to headings. */
 const anchors = (page: string) => [...text(page).matchAll(/^#+ (.+)$/gm)].map(([, h]) => h.trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").replaceAll(" ", "-"));
@@ -20,6 +20,20 @@ describe("the guide", () => {
       expect(existsSync(join(ROOT, target)), `${page}: ${to}`).toBe(true);
       if (anchor) expect(anchors(target), `${page}: ${to}`).toContain(anchor);
     }
+  });
+
+  test("AGENTS.md names only files, words and commands that are there", () => {
+    const code = readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts")).map((f) => text(`src/${f}`)).join("\n");
+    const { scripts } = JSON.parse(text("package.json"));
+    const there = (name: string) => {
+      const command = /npm (?:run )?(\S+)/.exec(name)?.[1];
+      if (command) return command in scripts;
+      if (["", "src"].some((folder) => existsSync(join(ROOT, folder, name)))) return true;
+      return !/\.(ts|mjs|md|txt)$/.test(name) && code.includes(name.replace(/\(.*/, ""));
+    };
+    const names = [...text("AGENTS.md").matchAll(/`([^`]+)`/g)].map(([, name]) => name.replace(/^npx vitest run /, "")).filter((name) => !name.startsWith("npx ") && !name.includes("*"));
+    expect(names.length).toBeGreaterThan(50);
+    expect(names.filter((name) => !there(name))).toEqual([]);
   });
 
   test("every kind of plot has a page there", () => {

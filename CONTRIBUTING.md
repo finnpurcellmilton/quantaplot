@@ -27,7 +27,7 @@ npm run build     # make the page in dist/
 npm run smoke     # drive the built page in Chrome
 ```
 
-`src/core` has the science and the drawing, with no browser code. `src/readers` turns files into spectra and pictures. `src/ui` is the page.
+It needs [Node](https://nodejs.org) 24 or later. `src/core` has the science and the drawing, with no browser code. `src/readers` turns files into spectra and pictures. `src/ui` is the page. [AGENTS.md](AGENTS.md) says more about how it is built, how to add something, and what is easy to get wrong. It is for people as much as for AI agents.
 
 For anything larger than a small fix, open an issue first, so that we can agree on it. A pull request should have:
 

@@ -846,6 +846,10 @@ describe("titles in other languages, and those that programs write", () => {
     expect(await kinds("ZnO_HT", "ZnO-HT 2", "HT 180")).toEqual(Array(3).fill("other"));
   });
 
+  test("the first line of PerkinElmer's fluorescence files says emission, with all its blanks", async () => {
+    expect((await found("Wavelength (nm)", "PE FL       SPECTRUM    ASCII       PEDS        1.60")).map((q) => q.slice(1, 3))).toEqual(Array(6).fill(["emission", "nm"]));
+  });
+
   test("their units count, and lengths and coefficients stay what they are", async () => {
     expect(await found("Wellenl\u00e4nge (\u00b5m)", "Extinktion", undefined, NM.map((nm) => nm / 1000))).toEqual(same(6, "absorption", "nm", 400, "file"));
     expect(await found("Nombre d'onde (cm-1)", "Transmission (%)", (i) => 90 - i, NM.map((nm) => 10 * nm))).toEqual(same(6, "transmittance", "cm-1", 4000, "file"));

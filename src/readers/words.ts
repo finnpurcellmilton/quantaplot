@@ -20,10 +20,9 @@ const ANY = new RegExp(WORDS.map(([words]) => words.source).join("|"), "i");
 /** Letters without their accents. That of an angstrom is part of a unit. */
 const unaccented = (s: string): string => s.normalize("NFC").replace(/[\u00c0-\u017f]/g, (c) => (/[\u00c5\u00e5]/.test(c) ? c : c.normalize("NFD")[0]));
 
-/** A title as the readers look at it: in English words, and with blanks for the underscores of a program. */
+/** A title as the readers look at it: in English words, and with one blank for the underscores of a program or for several blanks. */
 export function plainTitle(title: string): string {
-  const s = title.replace(/_/g, " ");
-  const bare = unaccented(s);
+  const bare = unaccented(title.replace(/[_\s]+/g, " "));
   if (!ANY.test(bare)) return bare;
   const all = WORDS.reduce((t, [words, english]) => t.replace(words, ` ${english} `), bare);
   // the "d'" and "de" between two of them say nothing

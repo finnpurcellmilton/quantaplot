@@ -39,7 +39,7 @@ export interface Shown {
   normalise: Normalise;
   /** Where traces were set to 1, in the unit of the axis. */
   at?: number;
-  /** Below which wavelength no light came through, where those readings don't set the scale, such as "284 nm". */
+  /** Where no light came through, such as "below 284 nm", if those readings don't set the scale. */
   dark?: string;
   /** Emission was rescaled for an energy axis. */
   rescaled: boolean;
@@ -228,7 +228,7 @@ function wavelengthOf(traces: Trace[], gap: string, typed: Typed): string {
 }
 
 /** What didn't count when the traces were scaled. */
-const unlit = (s: Shown): string => (s.dark && (s.normalise === "max" || s.normalise === "area") ? `, not counting absorbances below ${s.dark}, where almost no light was transmitted` : "");
+const unlit = (s: Shown): string => (s.dark && (s.normalise === "max" || s.normalise === "area") ? `, not counting absorbances ${s.dark}, where almost no light was transmitted` : "");
 
 /** What the axis on the right is for: the kinds of traces there, if the left one has others, and their names if not. */
 function onRight(s: Shown): string {
@@ -253,7 +253,7 @@ function arranged(s: Shown, noun: string, many: boolean): string[] {
     s.normalise === "max" && `${these} normalised to ${most} in the range shown${signed.length && !all ? ` (for ${list(signed)}, to the largest absolute value)` : ""}${less}.`,
     s.normalise === "area" && `${these} normalised to unit area in the range shown${less}.`,
     s.normalise === "at" && s.at !== undefined && `${these} normalised to 1 at ${s.unit === "p/p0" ? "p/p_{0} = " : ""}${`${s.at}${s.unit === "2theta" ? "" : " "}${UNIT[s.unit] ?? ""}`.trim()}.`,
-    s.dark && !unlit(s) && `Absorbances below ${s.dark}, where almost no light was transmitted, are off scale.`,
+    s.dark && !unlit(s) && `Absorbances ${s.dark}, where almost no light was transmitted, are off scale.`,
     s.stacked && `${these} offset for clarity.`,
     s.right?.length && `Right axis: ${onRight(s)}.`,
     s.gone && `The range ${fromTo(s.gone, s.unit)} is omitted.`,

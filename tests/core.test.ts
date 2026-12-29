@@ -326,7 +326,7 @@ describe("the figure", () => {
   });
 
   it("fits its axes to the readings that count, and lets the others run out of the frame", () => {
-    const wall = (label: string, right = false): Series => ({ ...series(label, [10, 10, 0.4, 0.6, 0.1]), counts: [2, Infinity], ...(right && { right }) });
+    const wall = (label: string, right = false): Series => ({ ...series(label, [10, 10, 0.4, 0.6, 0.1]), counts: [[2, Infinity]], ...(right && { right }) });
     const top = (list: Series[], more: Partial<FigureOptions> = {}) => renderFigure(list, { ...options, ...more }).geometry;
     expect(top([wall("a")]).yRange).toEqual([0, expect.closeTo(0.636, 9)]);
     expect(top([{ ...wall("a"), counts: undefined }]).yRange[1]).toBeCloseTo(10.6, 9);

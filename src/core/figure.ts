@@ -22,8 +22,8 @@ export interface Series {
   y: Float64Array;
   /** How far it was moved up to stand clear of the others. */
   shift?: number;
-  /** The part whose heights the axis is fitted to, where readings beyond it are only noise. Those run out of the frame. */
-  counts?: [number, number];
+  /** The parts whose heights the axis is fitted to, where readings beside them are only noise. Those run out of the frame. */
+  counts?: [number, number][];
   /** Lines are cut off at this height, so that a tall one doesn't run through the trace above. */
   lid?: number;
   /** Left out of the key, because a label on the curve says what it is. */

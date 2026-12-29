@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { darkness, lit, litParts } from "../src/core/dark";
 import { CURVES, placesIn } from "../src/core/dots";
+import { type FigureOptions, renderFigure } from "../src/core/figure";
 import { readable } from "../src/core/ownreadings";
-import { stepsIn, toUnit, usable, valueAt } from "../src/core/process";
+import { darkIn, stepsIn, toUnit, usable, valueAt } from "../src/core/process";
 import type { Kind, Spectrum } from "../src/core/types";
 import { impossible, mainFeature, peakReport, peakRows, suggestFit, taucReport } from "../src/core/working";
 
@@ -83,6 +85,36 @@ describe("a patch in the near infrared where the solvent takes all the light", (
     const r = peakReport(s, main(s)!.feature, false)!;
     expect(r.results.map((q) => q.name)).toEqual(["Peak"]);
     expect(r.steps.join()).toMatch(/or the part that was left out, so no width is given/);
+  });
+
+  it("doesn't set the scale of the figure, and is named", () => {
+    // such an instrument writes 10 where nothing arrives
+    const wall = (a: number, b: number) => recorded((nm, n) => (nm >= a && nm <= b ? 10 : dark(sulfide)(nm, n)), 5, [250, 1800]);
+    const [one, both] = [wall(1705, 1765), wall(250, 280)];
+    const options: FigureOptions = { widthCm: 8, heightCm: 6, fontPt: 8, linePt: 1, xLabel: "Wavelength (nm)", yLabel: "Absorbance", xUnit: "nm", xReverse: false, yLog: false, legend: "none", strip: false, background: true };
+    const top = (s: Spectrum) => renderFigure([{ label: "a", color: "#000", dash: "", x: s.x, y: s.y, counts: litParts(darkIn(s)) }], options).geometry.yRange[1];
+    for (const s of [one, inEnergy(one)]) {
+      const { from, holes } = darkIn(s);
+      expect(from).toBeUndefined();
+      expect(holes).toEqual(usable(s).holes);
+      expect(darkness([s])).toMatch(/^from 1(69|70)\d to 17[67]\d nm$/);
+      // a map shows a blank patch there, not a line across it
+      const rest = lit(s);
+      expect(rest.x.length).toBe(s.x.length);
+      expect(rest.y.filter(Number.isNaN).length).toBeGreaterThan(60);
+      expect(Math.max(...rest.y.filter(Number.isFinite))).toBeLessThan(6);
+      expect(lit(s).y).toBe(rest.y);
+    }
+    expect(top(one)).toBeCloseTo(1.06 * Math.max(...one.y.filter((v) => v < 9)), 1);
+    // with the end of the light in the ultraviolet as well, both are said
+    expect(darkIn(both).from).toBeGreaterThan(279);
+    expect(darkIn(both).holes).toHaveLength(1);
+    expect(darkness([both])).toMatch(/^from 1(69|70)\d to 17[67]\d nm and below 28\d nm$/);
+    expect(top(both)).toBeLessThan(6);
+    // the first and the last reading of a hole aren't lit
+    expect(litParts({ from: 300, holes: [[1700, 1770], [1400, 1450]] }).map((p) => p.map((v) => Math.round(v * 1e3) / 1e3))).toEqual([[300, 1400], [1450, 1700], [1770, Infinity]]);
+    expect(litParts({ holes: [[1700, 1770]] })[0][1]).toBeLessThan(1700);
+    expect(litParts({ holes: [] })).toEqual([[0, Infinity]]);
   });
 
   it("isn't told from the end of the light below 700 nm, or where the light doesn't come back", () => {

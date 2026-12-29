@@ -204,9 +204,15 @@ const NEAR_INFRARED = 700;
 /** Light is there again where the readings run evenly over so many nm, or over at least so many readings and 10 nm up to the end of the trace. */
 const BACK = { nm: 100, readings: 12 };
 
-/** Which readings `usable` left out: "below 290 nm". */
-export const partsOut = ({ from, holes }: { from?: number; holes: [number, number][] }): string =>
-  [...holes.map(([a, b]) => `from ${a.toFixed(0)} to ${b.toFixed(0)} nm`), ...(from === undefined ? [] : [`below ${from.toFixed(0)} nm`])].join(" and ");
+/** Where the readings of an absorption trace can't be real, in nm: below `from`, and in `holes`, from the first such reading to the last. */
+export interface Dark {
+  from?: number;
+  holes: [number, number][];
+}
+
+/** Which readings `usable` left out: "below 290 nm", or "below 284 to 290 nm" for several spectra. */
+export const partsOut = ({ from, holes }: { from?: number | number[]; holes: [number, number][] }): string =>
+  [...holes.map(([a, b]) => `from ${a.toFixed(0)} to ${b.toFixed(0)} nm`), ...(from === undefined ? [] : [`below ${[from].flat().map((v) => v.toFixed(0)).join(" to ")} nm`])].join(" and ");
 
 /**
  * The part of an absorption trace that can be real. Where the solvent or sample lets no light through,
@@ -306,36 +312,40 @@ export function usable<T extends Points & Pick<Spectrum, "xUnit" | "kind"> & { p
 
 /** Light comes through again where so many readings in a row, over 10 nm or more, are even and lower than 1. */
 const AGAIN = 12;
-const walls = new WeakMap<Float64Array, { unit: XUnit; from?: number }>();
+const walls = new WeakMap<Float64Array, { unit: XUnit; dark: Dark }>();
 
 /**
- * The wavelength in nm below which an absorption trace can't set the scale of a figure, or nothing where all of it can. This is where
- * `usable` cuts, unless light comes through again below that: then it was a strong band, or a jump between two detectors.
+ * The parts of an absorption trace that can't set the scale of a figure. They are what `usable` leaves out, unless light comes through
+ * again below its cut: then that was a strong band, or a jump between two detectors.
  */
-export function darkBelow(s: Pick<Spectrum, "x" | "y" | "xUnit" | "kind"> & { prep?: { times?: number } }): number | undefined {
-  if (s.kind !== "absorption" || usable(s).from === undefined) return undefined;
+export function darkIn(s: Pick<Spectrum, "x" | "y" | "xUnit" | "kind"> & { prep?: { times?: number } }): Dark {
+  if (s.kind !== "absorption") return { holes: [] };
   const known = walls.get(s.y);
-  if (known?.unit === s.xUnit) return known.from;
+  if (known?.unit === s.xUnit) return known.dark;
+  const { from, holes } = usable(s);
+  const dark: Dark = from === undefined ? { holes } : { holes: [] };
+  walls.set(s.y, { unit: s.xUnit, dark });
+  if (from === undefined) return dark;
   const by = Math.max(1, Math.abs(s.prep?.times ?? 1));
   const p = toUnit(s, "nm", false);
   const even = (i: number) => p.y[i] > 0 && p.y[i] < by && Math.abs(p.y[i] - p.y[i - 1]) < 0.02 * by;
-  let from: number | undefined;
   for (let end = p.x.length; ; ) {
     const part = usable({ ...s, xUnit: "nm", x: p.x.subarray(0, end), y: p.y.subarray(0, end) });
-    from = part.from;
-    if (from === undefined) break;
-    let start = end - part.trace.x.length - 1;
+    dark.holes.push(...part.holes);
+    dark.from = part.from;
+    if (part.from === undefined) break;
+    let start = end - 1;
+    while (start >= 0 && p.x[start] >= part.from) start--;
     let i = start;
     for (; i > 0 && (start - i < AGAIN || p.x[start] - p.x[i] < 10); i--) if (!even(i)) start = i - 1;
     if (i <= 0) break;
     end = start + 1;
   }
-  walls.set(s.y, { unit: s.xUnit, from });
-  return from;
+  return dark;
 }
 
-/** The same trace, blank outside of a part. */
-export const blankOutside = (p: Points, [a, b]: [number, number]): Points => ({ ...kept(p), x: p.x, y: p.y.map((v, i) => (p.x[i] >= a && p.x[i] <= b ? v : NaN)) });
+/** The same trace, blank outside of these parts. */
+export const blankOutside = (p: Points, parts: [number, number][]): Points => ({ ...kept(p), x: p.x, y: p.y.map((v, i) => (parts.some(([a, b]) => p.x[i] >= a && p.x[i] <= b) ? v : NaN)) });
 
 /**
  * How far apart to move traces so that none touches the next, with the first on top. The same step for all,

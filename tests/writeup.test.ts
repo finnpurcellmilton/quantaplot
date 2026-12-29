@@ -27,8 +27,8 @@ describe("the caption", () => {
     // a decay and its instrument response are two traces, and each has a maximum
     expect(caption(shown([trace("decay", undefined, "ns"), trace("irf", undefined, "ns")], { unit: "ns", normalise: "max" }))).toContain("The traces are normalised to their maxima in the range shown.");
     // readings where no light came through are out of the figure, and didn't count for its scale
-    expect(caption(shown([trace("absorption")], { dark: "284 nm" }))).toBe("Absorption spectrum of [sample] in [solvent]. Absorbances below 284 nm, where almost no light was transmitted, are off scale.");
-    const scaled = shown([trace("absorption"), trace("absorption")], { dark: "278 to 291 nm", normalise: "max" });
+    expect(caption(shown([trace("absorption")], { dark: "below 284 nm" }))).toBe("Absorption spectrum of [sample] in [solvent]. Absorbances below 284 nm, where almost no light was transmitted, are off scale.");
+    const scaled = shown([trace("absorption"), trace("absorption")], { dark: "below 278 to 291 nm", normalise: "max" });
     expect(caption(scaled)).toBe("Absorption spectra of [sample] in [solvent]. The spectra are normalised to their maxima in the range shown, not counting absorbances below 278 to 291 nm, where almost no light was transmitted.");
     // the caption has said it, so the methods don't
     expect(text(methods(scaled, scaled.traces, [], "1"))).not.toMatch(/normalised|divided by|transmitted/);

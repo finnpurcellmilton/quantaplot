@@ -566,7 +566,7 @@ function paint(): void {
   const lost = offLog(series, { ...options, yLog: options.yLog && now.group !== "ns" && (!own || own.names !== undefined) });
   if (lost) messages.push(`${lost === 1 ? "One reading at zero or below isn\u2019t" : `${lost} readings at zero or below aren\u2019t`} on the figure, because a logarithmic axis has no zero.`);
   const dark = own ? [] : running(series);
-  if (dark.length) messages.push(`Absorbances below ${darkness(dark)} jump or are impossible, usually because no light came through there. They don\u2019t set the scale, so they run out of the figure. `);
+  if (dark.length) messages.push(`Absorbances ${darkness(dark)} jump or are impossible, usually because no light came through there. They don\u2019t set the scale, so they run out of the figure. `);
   note.textContent = messages.join(" ");
   sayNew(note.textContent.trim(), "note");
   if (dark.length) note.append(el("button", { type: "button", className: "link", textContent: "Show all readings", onclick: () => {

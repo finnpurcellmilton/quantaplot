@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { lineFit, noise, polyfit, throughOrigin } from "../src/core/fit";
 import { findFeatures, flatBackground, flatTop, measurePeak } from "../src/core/peak";
 import { darkness, lit } from "../src/core/dark";
-import { darkBelow, toUnit, usable, valueAt } from "../src/core/process";
+import { darkIn, toUnit, usable, valueAt } from "../src/core/process";
 import { canTauc, fitEdge, suggestRange, tauc } from "../src/core/tauc";
 import type { Kind, Spectrum } from "../src/core/types";
 import { HC_EV_NM } from "../src/core/units";
@@ -181,22 +181,22 @@ describe("impossible absorbances", () => {
   });
   it("don't set the scale of the figure, but a strong band does where light comes through again below it", () => {
     const wall = trace("absorption", (nm) => (nm < 284 ? 10 : band(nm)), 200, 800);
-    expect(darkBelow(wall)).toBe(usable(wall).from);
+    expect(darkIn(wall)).toEqual({ from: usable(wall).from, holes: [] });
     const r = random(3);
-    expect(Math.abs(darkBelow(trace("absorption", (nm) => (nm < 284 ? 0.4 + 0.4 * normal(r) : band(nm)), 200, 800))! - 287)).toBeLessThan(2);
+    expect(Math.abs(darkIn(trace("absorption", (nm) => (nm < 284 ? 0.4 + 0.4 * normal(r) : band(nm)), 200, 800)).from! - 287)).toBeLessThan(2);
     // a narrow band of too strong a sample, which the tools take for a wall
     const dye = (nm: number) => 3.2 * gauss(nm, 530, 5) + 0.6 * gauss(nm, 370, 22) + 0.03;
     expect(usable(trace("absorption", dye, 250, 800)).from).toBeGreaterThan(530);
-    expect(darkBelow(trace("absorption", dye, 250, 800))).toBeUndefined();
+    expect(darkIn(trace("absorption", dye, 250, 800)).from).toBeUndefined();
     const both = trace("absorption", (nm) => (nm < 240 ? 10 : dye(nm)), 200, 800);
-    expect(darkBelow(both)).toBe(243);
-    expect(darkBelow({ ...both, ...toUnit(both, "eV"), xUnit: "eV" })).toBeCloseTo(243, 9);
-    expect(darkBelow(trace("absorption", band))).toBeUndefined();
-    expect(darkBelow({ ...wall, kind: "emission" })).toBeUndefined();
-    expect([darkness([wall, both]), darkness([wall]), darkness([trace("absorption", band)])]).toEqual(["243 to 287 nm", "287 nm", ""]);
+    expect(darkIn(both)).toEqual({ from: 243, holes: [] });
+    expect(darkIn({ ...both, ...toUnit(both, "eV"), xUnit: "eV" }).from).toBeCloseTo(243, 9);
+    expect(darkIn(trace("absorption", band))).toEqual({ holes: [] });
+    expect(darkIn({ ...wall, kind: "emission" })).toEqual({ holes: [] });
+    expect([darkness([wall, both]), darkness([wall]), darkness([trace("absorption", band)])]).toEqual(["below 243 to 287 nm", "below 287 nm", ""]);
     // a map leaves them out, in every unit, and gets the same arrays each time it asks
     const rest = lit(wall);
-    expect([rest.x[0], rest.y.length, Math.max(...rest.y) < 1]).toEqual([darkBelow(wall), wall.y.length - 87, true]);
+    expect([rest.x[0], rest.y.length, Math.max(...rest.y) < 1]).toEqual([darkIn(wall).from, wall.y.length - 87, true]);
     expect(lit(wall).y).toBe(rest.y);
     const turned = { ...both, ...toUnit(both, "eV"), xUnit: "eV" as const };
     expect(lit(turned).x.length).toBe(lit(both).x.length);

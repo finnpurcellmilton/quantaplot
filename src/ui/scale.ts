@@ -7,7 +7,8 @@ import { ordered, placesFor, rampOf, slot } from "../core/palette";
 import { insetFont } from "../core/panels";
 import { type ShowAs, treated } from "../core/infrared";
 import { radiationOf } from "../core/powder";
-import { darkBelow } from "../core/process";
+import { litParts } from "../core/dark";
+import { darkIn } from "../core/process";
 import { SINGLE, type XUnit } from "../core/types";
 import { canWide, convertX, COPPER, groupOf, isNmr, isPhoton, isWide } from "../core/units";
 import { type Amount, AMOUNTS, inAmounts, isSorption } from "../core/adsorption";
@@ -212,14 +213,13 @@ export function currentTitle(mine: Trace[]): string {
 }
 
 /**
- * The part of an absorption spectrum that sets the scale, in the unit of the figure, where readings beyond it would flatten it. There
+ * The parts of an absorption spectrum that set the scale, in the unit of the figure, where readings beside them would flatten it. There
  * no light came through. Nothing where all of it counts, as where somebody zoomed in on those readings.
  */
-export function clearOf(t: Trace): [number, number] | undefined {
-  const from = now.group === "photon" ? darkBelow(t) : undefined;
-  if (from === undefined) return undefined;
-  const end = convertX(from, "nm", now.unit);
-  const part: [number, number] = now.unit === "nm" ? [end, Infinity] : [-Infinity, end];
+export function clearOf(t: Trace): [number, number][] | undefined {
+  const dark = now.group === "photon" ? darkIn(t) : undefined;
+  if (!dark || (dark.from === undefined && !dark.holes.length)) return undefined;
+  const parts = litParts(dark).map((p) => p.map((v) => convertX(v, "nm", now.unit)).sort((a, b) => a - b) as [number, number]);
   const [a, b] = now.range ?? [-Infinity, Infinity];
   const gone = goneNow();
   /** The lowest and highest readings in view, and how many there are: those that count, and the others. */
@@ -227,10 +227,10 @@ export function clearOf(t: Trace): [number, number] | undefined {
   t.y.forEach((y, i) => {
     const x = convertX(t.x[i], t.xUnit, now.unit);
     if (x < a || x > b || (gone && x > gone[0] && x < gone[1]) || !Number.isFinite(y)) return;
-    const all = x >= part[0] && x <= part[1] ? good : bad;
+    const all = parts.some(([from, to]) => x >= from && x <= to) ? good : bad;
     [all[0], all[1], all[2]] = [Math.min(all[0], y), Math.max(all[1], y), all[2] + 1];
   });
-  return good[1] > 0 && good[2] >= bad[2] / 4 && (now.normalise === "area" || bad[0] < good[0] || bad[1] > good[1]) ? part : undefined;
+  return good[1] > 0 && good[2] >= bad[2] / 4 && (now.normalise === "area" || bad[0] < good[0] || bad[1] > good[1]) ? parts : undefined;
 }
 
 /** Says how the vertical axis is scaled now. */

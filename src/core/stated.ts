@@ -285,7 +285,7 @@ export function stateReport({ trace: t, core, range, input: o, fit: f, others }:
   if (close.length) doubt(`${name(close[0][0])} and ${name(close[0][1])} lie closer together than half of their width, so nothing in the spectrum shows that they are two.`);
   if (o.mix === null && f.ended.includes("mix")) doubt(`The best fit has ${f.mix.v < 0.5 ? "no Lorentzian at all" : "nothing but Lorentzian"}, which no spectrometer gives. The number of states or the background may be wrong. Hold the share at 30%.`);
   if (f.ended.includes("widths")) doubt("A width ended at the limit of what it may be, so the fit is off somewhere.");
-  if (f.alike > 0.6 && (f.even || f.chi > 2)) doubt("The residuals run in waves, so the model misses something: another state, a tail, or the background.");
+  if (f.alike > 0.6 && (f.even || f.chi > 2)) doubt("The residuals run in waves, so the model misses something: another state, an asymmetric line, or the background.");
   const moved = others.flatMap((q) => q.shares.map((v, i) => ({ by: Math.abs(v - f.states[i].share.v), i, v, ground: q.ground }))).sort((a, b) => b.by - a.by)[0];
   if (n > 1 && moved && moved.by > 0.05) doubt(`The share of ${name(moved.i)} hangs on the background: it is ${(100 * f.states[moved.i].share.v).toFixed(0)}% here and ${(100 * moved.v).toFixed(0)}% with a ${GROUND_NAME[moved.ground]}.`);
   if (o.pair && o.freeRatio && core && Math.abs(f.pair!.ratio.v / RATIO[core.shell[1]] - 1) > 0.12) doubt(`The areas of the two lines should be as 1 to ${single(RATIO[core.shell[1]])}, and the fit gives ${figure(f.pair!.ratio.v, 2)}. Something else lies under one of them, or the background is wrong.`);

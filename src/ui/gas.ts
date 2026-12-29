@@ -135,7 +135,7 @@ export function gasTools(p: Parts): GasTools {
         box("Fit from p/p\u2080", "The relative pressure at which the fit begins", bet.from, (v) => (bet.from = v), found ? share(found.from) : "found"),
         box("to p/p\u2080", "The relative pressure at which the fit ends", bet.to, (v) => (bet.to = v), found ? share(found.to) : "found"),
         box("Area of a molecule (nm\u00b2)", "The area that one molecule of the gas covers, in nm\u00b2", bet.molecule, (v) => (bet.molecule = v), usual === undefined ? "needed" : String(usual)),
-        field("On the figure", choice([["line", "The BET plot"], ["rise", "n(1 \u2212 p/p\u2080), to choose the range"], ["none", "The isotherms"]], bet.show, "What the figure shows", (v) => {
+        field("On the figure", choice([["line", "The BET plot"], ["rise", "The Rouquerol plot"], ["none", "The isotherms"]], bet.show, "What the figure shows", (v) => {
           bet.show = v as typeof bet.show;
           again();
         })),
@@ -248,7 +248,7 @@ export function gasTools(p: Parts): GasTools {
         if (typeof f === "string") return [s.name, dash, dash, area, dash, dash];
         return [s.name, f.micro > 2 * f.microError ? signed(f.micro, f.microError) : "none", signed(f.external, f.externalError), area, s.main.gas?.micro === undefined ? dash : full(s.main.gas.micro, 3), s.main.gas?.external === undefined ? dash : figure(s.main.gas.external)];
       });
-      answer.append(el("h3", {}, "Every isotherm on the figure"), ...copyable(["Sample", "Micropore volume (cm\u00b3/g)", "External surface area (m\u00b2/g)", "BET area (m\u00b2/g)", "Micropore volume in the file (cm\u00b3/g)", "External surface area in the file (m\u00b2/g)"], body, "micro-all"), el("p", { className: "small" }, PM));
+      answer.append(el("h3", {}, "Every isotherm on the figure"), ...copyable(["Sample", "Micropores (cm\u00b3/g)", "External area (m\u00b2/g)", "BET area (m\u00b2/g)", "Micropores in the file (cm\u00b3/g)", "External area in the file (m\u00b2/g)"], body, "micro-all"), el("p", { className: "small" }, PM));
     },
     view(): View | null {
       const all = usual();

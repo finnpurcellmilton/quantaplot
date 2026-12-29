@@ -155,7 +155,7 @@ export function statesTool(p: Parts): ToolPanel {
         again();
       })),
       field("Background", choice(GROUNDS, w.ground, "Background", (v) => change("ground", v))),
-      field("Line shape", choice([["product", "Gaussian \u00d7 Lorentzian (GL)"], ["sum", "Gaussian + Lorentzian (SGL)"]], w.shape, "Line shape", (v) => change("shape", v))),
+      field("Line shape", choice([["product", "Gauss \u00d7 Lorentz (GL)"], ["sum", "Gauss + Lorentz (SGL)"]], w.shape, "Line shape", (v) => change("shape", v))),
       field("Lorentzian share", choice([...["0", "10", "20", "30", "40", "50", "70", "90"].map((v): [string, string] => [v, v === "30" ? "30% (usual)" : `${v}%`]), ["fit", "Fitted"]], w.mix, "Lorentzian share", (v) => change("mix", v))),
       ...(pair && core
         ? [

@@ -96,7 +96,7 @@ export function nmrTools(p: Parts): NmrTools {
     form.append(
       traceField(),
       countable(t.nmr.nucleus)
-        ? field("On the figure", choice([["areas", "Integrals under the signals"], ["curves", "Integrals and integral curves"], ["none", "Nothing"]], set.on, "What to show on the figure", (v) => {
+        ? field("On the figure", choice([["areas", "Integrals"], ["curves", "Integrals and curves"], ["none", "Nothing"]], set.on, "What to show on the figure", (v) => {
             set.on = v as typeof set.on;
             host.redraw();
           }))

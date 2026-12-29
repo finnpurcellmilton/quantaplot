@@ -99,7 +99,7 @@ export function heatTool(p: Parts): HeatTool {
     if (rateOfRamp(t) === undefined) form.append(field("Heating rate (\u00b0C/min)", box("rate", "How fast the sample was heated or cooled, in \u00b0C per minute", "such as 10")));
     form.append(
       field("Smallest peak (% of the tallest)", box("least", "Smallest peak to list, in percent of the height of the tallest", "2")),
-      field("On the figure", choice([["both", "Names and temperatures"], ["heats", "Temperatures and enthalpies"], ["temps", "Temperatures"], ["none", "Nothing"]], set.write, "What is written at the peaks", (v) => {
+      field("On the figure", choice([["both", "Names and temperatures"], ["heats", "Temperatures and \u0394H"], ["temps", "Temperatures"], ["none", "Nothing"]], set.write, "What is written at the peaks", (v) => {
         set.write = v as typeof set.write;
         host.redraw();
       })),

@@ -214,7 +214,7 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
     if (fromSignal) {
       steps.append(
         field("Line broadening (Hz)", numberBox(common((t) => t.nmr.how.broaden), "Line broadening, in Hz", (v) => v >= 0 && v < 1000 && set({ broaden: v }))),
-        field("Zero filling", choice([["0", "To a power of two"], ["1", "Twice as many points"], ["2", "Four times as many points"], ["3", "Eight times as many points"], ...(common((t) => t.nmr.how.fill) === undefined ? [["", "Differs"] as [string, string]] : [])], String(common((t) => t.nmr.how.fill) ?? ""), "Zero filling", (v) => v && set({ fill: Number(v) }))),
+        field("Zero filling", choice([["0", "To a power of two"], ["1", "Twice the points"], ["2", "Four times the points"], ["3", "Eight times the points"], ...(common((t) => t.nmr.how.fill) === undefined ? [["", "Differs"] as [string, string]] : [])], String(common((t) => t.nmr.how.fill) ?? ""), "Zero filling", (v) => v && set({ fill: Number(v) }))),
       );
     }
     const flat = el("input", { type: "checkbox", checked: now.every((t) => t.nmr.how.flat) });

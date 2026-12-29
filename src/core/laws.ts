@@ -20,7 +20,7 @@ export const LAWS: [group: string, Law[]][] = [
       { name: "Straight line", formula: "y = a + b*x" },
       { name: "Parabola", formula: "y = a + b*x + c*x^2" },
       { name: "Power law", formula: "y = a*x^n" },
-      { name: "Two straight lines that meet", formula: "y = a + b*x + c*max(0, x - x0)", note: "They meet at x_{0}, such as a critical micelle concentration. The second slope is b + c." },
+      { name: "Two lines that meet", formula: "y = a + b*x + c*max(0, x - x0)", note: "They meet at x_{0}, such as a critical micelle concentration. The second slope is b + c." },
     ],
   ],
   [
@@ -38,7 +38,7 @@ export const LAWS: [group: string, Law[]][] = [
     [
       { name: "Michaelis\u2013Menten", formula: "v = Vmax*x/(Km + x)" },
       { name: "Hill", formula: "y = a*(x/K)^n/(1 + (x/K)^n)", note: "Half of a is reached at x = K." },
-      { name: "Dose\u2013response, four parameters", formula: "y = d + (a - d)/(1 + (x/c)^b)", note: "a is the value without a dose, d that at the highest, and c the dose half-way between them." },
+      { name: "Dose\u2013response (4PL)", formula: "y = d + (a - d)/(1 + (x/c)^b)", note: "a is the value without a dose, d that at the highest, and c the dose half-way between them." },
       { name: "Langmuir isotherm", formula: "q = qmax*K*x/(1 + K*x)" },
       { name: "Freundlich isotherm", formula: "q = K*x^(1/n)" },
     ],
@@ -47,7 +47,7 @@ export const LAWS: [group: string, Law[]][] = [
     "Against temperature in K",
     [
       { name: "Arrhenius", formula: "k = A*exp(-Ea/(8.314463*x))", note: "E_{a} is in J/mol.", kelvin: true, units: { Ea: "J mol-1" } },
-      { name: "Thermal quenching of emission", formula: "I = I0/(1 + A*exp(-Ea/(0.08617333*x)))", note: "E_{a} is in meV.", kelvin: true, units: { Ea: "meV" } },
+      { name: "Thermal quenching", formula: "I = I0/(1 + A*exp(-Ea/(0.08617333*x)))", note: "E_{a} is in meV.", kelvin: true, units: { Ea: "meV" } },
       { name: "Band gap (Varshni)", formula: "Eg = E0 - a*x^2/(x + b)", kelvin: true },
       { name: "Vogel\u2013Fulcher\u2013Tammann", formula: "y = y0*exp(B/(x - T0))", note: "For viscosities and relaxation times.", kelvin: true },
     ],

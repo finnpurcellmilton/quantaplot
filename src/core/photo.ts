@@ -170,8 +170,8 @@ export function topOf(p: Points, from: number, to: number): number | null {
 
 /** Lines that are set to a known energy to correct for the charge of a sample. */
 export const FIXED: { line: string; core: string; to: number; what: string }[] = [
-  { line: "C 1s", core: "C 1s", to: 284.8, what: "C 1s of carbon from the air" },
-  { line: "Au 4f_{7/2}", core: "Au 4f", to: 84, what: "Au 4f\u2087/\u2082 of gold" },
+  { line: "C 1s", core: "C 1s", to: 284.8, what: "adventitious carbon" },
+  { line: "Au 4f_{7/2}", core: "Au 4f", to: 84, what: "gold" },
 ];
 
 type Readings = Pick<Spectrum, "x" | "y" | "kind" | "photo" | "name"> & { raw?: Points };

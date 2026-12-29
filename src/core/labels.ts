@@ -19,7 +19,7 @@ export const KIND_NAME: Record<Kind, string> = {
   transmittance: "Transmittance",
   reflectance: "Reflectance",
   decay: "Decay",
-  irf: "Instrument response",
+  irf: "Instrument response (IRF)",
   edx: "X-rays (EDX)",
   xrd: "X-ray diffraction",
   nmr: "NMR",

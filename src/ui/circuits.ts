@@ -20,8 +20,8 @@ const plain = (v: number): string => (Number.isFinite(v) ? String(Number(v.toPre
 
 const NONE = "This needs an impedance spectrum with the frequency of every reading. If the columns of a file weren\u2019t recognised, name them in the file, for example \u201cFrequency (Hz)\u201d, \u201cZ\u2032 (\u03a9)\u201d and \u201c\u2212Z\u2033 (\u03a9)\u201d.";
 
-const LAYOUT_NAME: Record<Layout, string> = { line: "A resistance, then a capacitor or diffusion", one: "One arc (Randles circuit)", two: "Two arcs, in series", coat: "Two arcs, one inside the other, as for a coating" };
-const DIFFUSION_NAME: Record<Diffusion, string> = { none: "None", deep: `Semi-infinite (${DIFFUSE.deep})`, open: "Finite, transmissive (Ws, short)", closed: "Finite, reflective (Wo, open)" };
+const LAYOUT_NAME: Record<Layout, string> = { line: "No arc, only a line", one: "One arc (Randles circuit)", two: "Two arcs, in series", coat: "Nested arcs (coating)" };
+const DIFFUSION_NAME: Record<Diffusion, string> = { none: "None", deep: `Semi-infinite (${DIFFUSE.deep})`, open: "Finite, transmissive (Ws)", closed: "Finite, reflective (Wo)" };
 
 export interface ImpedanceTools {
   check: ToolPanel;
@@ -233,12 +233,12 @@ export function impedanceTools(p: Parts): ImpedanceTools {
         form.append(
           field("Circuit", choice(LAYOUTS.map((l) => [l, LAYOUT_NAME[l]]), c.layout, "How the parts of the circuit are connected", (v) => change({ layout: v as Layout }))),
           field("Diffusion", choice(DIFFUSIONS.map((d) => [d, DIFFUSION_NAME[d]]), c.diffusion, "Diffusion in the circuit", (v) => change({ diffusion: v as Diffusion }))),
-          field("Capacitors", choice([["cpe", "Constant phase elements (CPE), for uneven surfaces"], ["ideal", "Ideal capacitors"]], c.cpe ? "cpe" : "ideal", "What stands for the capacitors", (v) => change({ cpe: v === "cpe" }))),
+          field("Capacitors", choice([["cpe", "Constant phase (CPE)"], ["ideal", "Ideal capacitors"]], c.cpe ? "cpe" : "ideal", "What stands for the capacitors: a constant phase element (CPE) suits an uneven surface", (v) => change({ cpe: v === "cpe" }))),
           field("Inductance of the cables", choice([["yes", "Fitted"], ["no", "Left out"]], c.cable ? "yes" : "no", "Whether the inductance of the cables is fitted", (v) => {
             set.cable = v as "yes" | "no";
             again();
           })),
-          field("Weighting", choice([["size", "1/|Z| (modulus)"], ["same", "None, so that large impedances decide"]], set.weights, "Weighting of the readings", (v) => {
+          field("Weighting", choice([["size", "1/|Z| (modulus)"], ["same", "None (large |Z| decide)"]], set.weights, "Weighting of the readings", (v) => {
             set.weights = v as Weights;
             again();
           })),

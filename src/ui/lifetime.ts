@@ -113,7 +113,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
     const t = current();
     const r = solve(t);
     if (typeof r === "string") return say(r);
-    if (!prompts().length) say("Fitting the tail only. If you recorded the instrument response (the prompt), open that file too and set it to “Instrument response” in the list of traces.");
+    if (!prompts().length) say("Fitting the tail only. If you recorded the instrument response (the prompt), open that file too and set it to “Instrument response (IRF)” in the list of traces.");
     else if (set.prompt !== null && !promptFor(t)) say("Fitting the tail only, because no instrument response here has the same time per channel as this decay and lines up with it.");
     answer.append(models(r));
     if (!shown(r).spread) answer.append(components(r));

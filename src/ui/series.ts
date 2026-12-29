@@ -17,13 +17,13 @@ import type { RunsTool } from "./runs";
 import type { Trace } from "../core/trace";
 
 const WHAT: [What, string][] = [["concentration", "Concentration"], ["time", "Time"], ["ph", "pH"], ["temperature", "Temperature"], ["other", "Something else"]];
-const RELATIONS: Record<Relation, string> = { none: "Only the points", line: "A straight line", quench: "Quenching (Stern\u2013Volmer)", rate: "Reaction rate", bind: "Binding, one to one", pka: "pKa", arrhenius: "Activation energy (Arrhenius)", zero: "Where it crosses zero", own: "A formula of your own" };
+const RELATIONS: Record<Relation, string> = { none: "Only the points", line: "A straight line", quench: "Stern\u2013Volmer quenching", rate: "Reaction rate", bind: "Binding, one to one", pka: "pKa", arrhenius: "Activation energy (Arrhenius)", zero: "Where it crosses zero", own: "A formula of your own" };
 const FITS: Record<What, Relation[]> = { concentration: ["none", "line", "quench", "bind", "zero", "own"], time: ["none", "line", "rate", "own"], ph: ["none", "line", "pka", "zero", "own"], temperature: ["none", "line", "arrhenius", "own"], other: ["none", "line", "zero", "own"] };
 const TAKES: [Take, string][] = [["at", "The value at one place"], ["top", "The highest value"], ["area", "The area under it"], ["place", "The position of the band"]];
 /** And from chromatograms. */
 const FROM_RUNS: [Take, string][] = [["peak", "The area of a peak"], ["tall", "The height of a peak"], ["area", "The area between two times"], ["at", "The value at one time"]];
 /** And from measurements of particles, or isotherms. */
-const FROM_SIZES: Partial<Record<Kind, [Take, string][]>> = { psd: [["mean", "The Z-average"], ["pdi", "The polydispersity index"], ["main", "The size of the largest peak"]], acf: [["mean", "The Z-average"], ["pdi", "The polydispersity index"]], zeta: [["zeta", "The zeta potential"]], iso: [["bet", "The BET surface area"], ["volume", "The volume of all pores"], ["at", "The uptake at one pressure"]] };
+const FROM_SIZES: Partial<Record<Kind, [Take, string][]>> = { psd: [["mean", "The Z-average"], ["pdi", "The polydispersity index"], ["main", "The size of the largest peak"]], acf: [["mean", "The Z-average"], ["pdi", "The polydispersity index"]], zeta: [["zeta", "The zeta potential"]], iso: [["bet", "The BET surface area"], ["volume", "The total pore volume"], ["at", "The uptake at a pressure"]] };
 const KINDS: Partial<Record<Kind, string>> = { absorption: "Absorption", emission: "Emission", excitation: "Excitation", transmittance: "Transmittance", reflectance: "Reflectance", cd: "CD", g: "g-factor", chrom: "Chromatograms", psd: "Particle sizes", acf: "Correlograms", zeta: "Zeta potentials", iso: "Isotherms", other: "Other" };
 const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -590,7 +590,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     const u = understand(set.own, sidesOf(a.asked).x);
     return "problem" in u ? "" : formulaText(u);
   }
-  const titleOf = (a: Asking) => `${a.sort && `${flat(a.sort)}, `}${a.points ? (a.list.length > 1 ? `${a.list.length} tables` : flat(a.list[0].name)) : a.asked.taken.words.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase())}, ${a.asked.relation === "own" ? ownTitle(a) : RELATIONS[a.asked.relation].replace(/^./, (c) => (a.asked.relation === "pka" ? c : c.toLowerCase()))}`;
+  const titleOf = (a: Asking) => `${a.sort && `${flat(a.sort)}, `}${a.points ? (a.list.length > 1 ? `${a.list.length} tables` : flat(a.list[0].name)) : a.asked.taken.words.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase())}, ${a.asked.relation === "own" ? ownTitle(a) : RELATIONS[a.asked.relation].replace(/^./, (c) => (a.asked.relation === "quench" ? c : c.toLowerCase()))}`;
 
   /** The settings with every choice of the program written out. */
   function settled(a: Asking): Settings {

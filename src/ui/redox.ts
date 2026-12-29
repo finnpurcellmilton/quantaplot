@@ -96,7 +96,7 @@ export function redoxTools(p: Parts): RedoxTools {
         set.trace = Number(v);
         again();
       })),
-      field("Measure currents from", choice([["best", "Automatic (for each peak)"], ["line", "A straight line"]], set.under, "What peak currents are measured from", (v) => {
+      field("Measure currents from", choice([["best", "Automatic (each peak)"], ["line", "A straight line"]], set.under, "What peak currents are measured from", (v) => {
         set.under = v as typeof set.under;
         again();
       })),
@@ -104,12 +104,12 @@ export function redoxTools(p: Parts): RedoxTools {
         set.write = v as typeof set.write;
         host.redraw();
       })),
-      field("Dragging on the plot", choice([["zoom", "Zooms"], ["ox", "Sets the line for the oxidation"], ["red", "Sets the line for the reduction"]], set.drag, "What dragging does", (v) => {
+      field("Dragging on the plot", choice([["zoom", "Zooms"], ["ox", "Sets an anodic baseline"], ["red", "Sets a cathodic baseline"]], set.drag, "What dragging does", (v) => {
         set.drag = v as typeof set.drag;
         host.redraw();
       })),
     );
-    if (!/^Fc/.test(againstOf(t) ?? "")) form.append(field("E\u00bd of ferrocene (V)", number(set.ferrocene, "Half-wave potential of ferrocene on the same scale, in V, for the energies of HOMO and LUMO", (v) => (set.ferrocene = v), "for HOMO, LUMO")));
+    if (!/^Fc/.test(againstOf(t) ?? "")) form.append(field("E\u00bd of ferrocene (V)", number(set.ferrocene, "Half-wave potential of ferrocene on the same scale, in V, for the energies of HOMO and LUMO", (v) => (set.ferrocene = v), "for HOMO")));
     form.append(
       field("Ferrocene lies at", choice(LEVELS.map((v): [string, string] => [String(v), `\u2212${v} eV`]), set.below, "Energy of ferrocene against the vacuum", (v) => {
         set.below = v;

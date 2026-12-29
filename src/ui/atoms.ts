@@ -209,7 +209,7 @@ export function atomsTool(p: Parts): ToolPanel {
         host.redraw();
       })),
     );
-    const factors = el("input", { type: "text", value: set.factors, placeholder: "such as C 1s 0.296, O 1s 0.711", id: "atom-factors", autocomplete: "off", spellcheck: false });
+    const factors = el("input", { type: "text", value: set.factors, placeholder: "C 1s 0.296, O 1s 0.711", id: "atom-factors", autocomplete: "off", spellcheck: false });
     factors.onchange = () => {
       set.factors = factors.value;
       again();

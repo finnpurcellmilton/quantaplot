@@ -1,3 +1,4 @@
+import { plain } from "../core/ink";
 import { FIXED, foundAt, isPhoto, sampleOf } from "../core/photo";
 import type { Charge, Prep } from "../core/prepare";
 import type { Trace } from "../core/trace";
@@ -56,7 +57,7 @@ export function chargedForm() {
       });
     };
     const out = [
-      field("Correct the charge with", choice([["", any && line === undefined ? "Differs" : "None"], ...FIXED.map((f): [string, string] => [f.line, `${f.what}, ${f.to.toFixed(1)} eV`]), [OTHER, "Another line"]], value, "Correct the charge with", take)),
+      field("Correct the charge with", choice([["", any && line === undefined ? "Differs" : "None"], ...FIXED.map((f): [string, string] => [f.line, `${plain(f.line)}, ${f.to.toFixed(1)} eV (${f.what})`]), [OTHER, "Another line"]], value, "Correct the charge with", take)),
     ];
     if (value === "C 1s") out.push(el("p", { className: "small" }, "This is for a sample that holds little carbon of its own. It isn\u2019t for polymers and carbons, whose own line lies elsewhere."));
     if (any) {

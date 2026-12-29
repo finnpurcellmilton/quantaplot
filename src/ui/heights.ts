@@ -145,8 +145,8 @@ export function levelForm(p: Picture, f: Form): HTMLElement[] {
   const flat = how.flat ?? [];
   const others = f.pictures.filter((q) => q !== p && isHeight(q) && isHeight(p));
   return [
-    f.field("Subtract", choice([["none", "Nothing"], ["plane", "A plane (tilt)"], ["bow", "2nd order (tilt and bow)"], ["wave", "3rd order (tilt, bow, wave)"]], how.surface, "What to subtract from the whole picture", (v) => set({ surface: v as Levelling["surface"] }))),
-    f.field("Scan lines", choice([["none", "As recorded"], ["match", "Match each to the last"], ["level", "Flatten, order 0 (height)"], ["slope", "Flatten, order 1 (and slope)"], ["bow", "Flatten, order 2 (and bow)"]], how.lines, "What to do to each scan line", (v) => set({ lines: v as Levelling["lines"] }))),
+    f.field("Subtract", choice([["none", "Nothing"], ["plane", "A plane (tilt)"], ["bow", "2nd order (tilt and bow)"], ["wave", "3rd order (and a wave)"]], how.surface, "What to subtract from the whole picture", (v) => set({ surface: v as Levelling["surface"] }))),
+    f.field("Scan lines", choice([["none", "As recorded"], ["match", "Match each to the last"], ["level", "Flatten, order 0 (height)"], ["slope", "Flatten, order 1 (slope)"], ["bow", "Flatten, order 2 (bow)"]], how.lines, "What to do to each scan line", (v) => set({ lines: v as Levelling["lines"] }))),
     ...(flat.length ? [f.button("Find the background automatically", () => set({ flat: undefined }))] : []),
     ...(others.length ? [f.button(others.length === 1 ? "Do the same to the other height picture" : `Do the same to all ${others.length + 1} height pictures`, () => {
       for (const q of others) levelAs(q, { surface: how.surface, lines: how.lines });

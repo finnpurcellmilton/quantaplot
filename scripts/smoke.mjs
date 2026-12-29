@@ -752,7 +752,7 @@ async function saving() {
 }
 
 /** The settings that hold for the whole figure. Every other one belongs to the panel at hand. */
-const WHOLE = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid", "by-name"];
+const WHOLE = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid", "by-name", "old-colors"];
 /** What the next figure takes over on purpose once everything was removed: the look of the last one. */
 const LOOK = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid", "bars-as", "bars-error", "bars-dots", "bars-values", "bars-each", "colors", "legend", "strip", "tint", "marks"];
 
@@ -777,8 +777,8 @@ const switchOn = (page, { whole = false, choose = true } = {}) =>
       // from the last to the first, because one further up can take away those that come after it
       for (const c of choose ? there(true).reverse() : []) {
         const others = c.type === "checkbox" ? [!c.defaultChecked] : [...c.options].filter((o) => !o.hidden && !o.disabled && o.value !== c.value).map((o) => o.value);
-        // a map would be a plot of its own, and a position is one more setting
-        const v = { marks: "both", norm: "at" }[c.id] ?? others.at(-1);
+        // a map would be a plot of its own, a position is one more setting, and the smallest panels have no room for a fit
+        const v = { marks: "both", norm: "at", columns: "3", ratio: "1" }[c.id] ?? others.at(-1);
         if (offered(c) && v !== undefined) set(c, v);
       }
       // where nobody has set an axis, its ends stand in grey
@@ -869,6 +869,8 @@ async function settings() {
   await named(page, "#tabs", KINDS[0]);
   for (const _ of KINDS.slice(1)) await tap(page, "#add-panel");
   await to(page, 0);
+  // these are offered only for work that was saved with them
+  await page.evaluate(() => Object.assign(document.getElementById("old-colors"), { checked: true }).dispatchEvent(new Event("change", { bubbles: true })));
   const whole = await switchOn(page, { whole: true });
   const plain = await keep(page);
 
@@ -1932,10 +1934,14 @@ async function panels() {
   await page.click("#add-inset");
   await page.locator("#list input[type=checkbox]").nth(1).check();
   const inEach = async () => (await bar(0), await settled(), (await page.locator("#panel-list .open").allInnerTexts()).join("; "));
+  // (one answer goes for both columns of the file, until it is for one of them only)
+  const axes = async () => (await page.locator("#figure svg text").allTextContents()).filter((t) => t.startsWith("2\u03b8"));
   await page.locator('#list select[aria-label^="Horizontal unit of"]').first().selectOption("2theta");
-  const now = await inEach();
-  const axes = (await page.locator("#figure svg text").allTextContents()).filter((t) => t.startsWith("2\u03b8"));
-  check("a panel goes along with its traces when they become another kind", now === "One; One, Two" && axes.length === 2, `${now}, ${axes.join("; ")}`);
+  const both = `${await inEach()}, ${(await axes()).length}`;
+  check("a panel goes along with its traces when they become another kind", both === "One; One, Two, 2", both);
+  await page.click('#problems button:text-is("Only this one")');
+  const now = `${await inEach()}, ${(await axes()).length}`;
+  check("and with the one that does, when the other stays what it was", now === "One; One, 2", now);
   await bar(2);
   const how = page.locator('#list button:text-is("How it was read")');
   if (!(await how.count())) await page.locator('#list button:text-is("Look")').first().click();

@@ -1892,7 +1892,7 @@ async function axes() {
   await page.click("#two-axes");
   for (const i of [0, 1]) {
     await byLabel(page, "Trace to measure").selectOption({ index: i });
-    await page.getByLabel(/^Name (the band at )?5\d\d(\.\d)? nm on the figure$/).first().check();
+    await byLabel(page, /^Name (the band at )?5\d\d(\.\d)? nm on the figure$/).first().check();
   }
   const over = () => page.evaluate(() => [...document.querySelectorAll("#figure svg text")].filter((q) => /^5\d\d nm$/.test(q.textContent)).map((q) => Number(q.getAttribute("y"))));
   const high = await over();

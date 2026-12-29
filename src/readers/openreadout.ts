@@ -6,7 +6,7 @@ import { fromDatamax } from "./datamax";
 import { fromPerkin, fromPerkinBlocks, isLuminescence, type Block } from "./perkin";
 import { isPotentiostat, readPotentiostat } from "./potentiostat";
 import { hasRuns, readRuns } from "./chromatography";
-import type { Collection, Offer } from "./sets";
+import type { Collection, OfferSet } from "./sets";
 import { readDts } from "./sizer";
 import { isThermalFile, readThermal, vendorOf } from "./thermal";
 import { missing, shortTables } from "./trouble";
@@ -33,6 +33,8 @@ export interface Info {
   format: { id: string; name: string };
   traces?: TraceInfo[];
   tables?: { index: number; name: string; row_count: number }[];
+  /** Readings with more than one dimension. */
+  images?: { name: string }[];
   /** Runs of a mass spectrometer. */
   spectra?: { scan_count: number; instrument?: { manufacturer?: string; model?: string }; extra?: Record<string, unknown> }[];
   experiment?: {
@@ -189,14 +191,23 @@ async function settingsOf(file: OpenFile, info: Info, bytes: Uint8Array, source:
 }
 
 /** The waves of an Igor experiment are named with the folders they lie in, "root:day 1:dots", and are offered by these. */
-function byFolder(waves: Spectrum[]): Collection {
-  const folders = new Map<string, Offer[]>();
-  for (const w of waves) {
-    const at = w.name.lastIndexOf(":");
-    const [folder, name] = [w.name.slice(0, Math.max(0, at)) || "root", w.name.slice(at + 1).replace(/^'(.*)'$/, "$1")];
-    folders.set(folder, [...(folders.get(folder) ?? []), { name, detail: "", points: w.x.length, read: () => ({ ...w, name }) }]);
-  }
-  return { sets: [...folders].map(([title, offers]) => ({ kind: "part", title, about: "", offers })) };
+function byFolder(waves: Spectrum[], file: string): OfferSet[] {
+  const at = waves.map((w) => ({ w, own: w.name.replace(/^.*:/, ""), folder: w.name.replace(/:?[^:]*$/, "") || "root" }));
+  return [...new Set(at.map((a) => a.folder))].map((title) => {
+    const offers = at.filter((a) => a.folder === title).map(({ w, own }) => {
+      // the only curve of a file is best known by the name of the file, and two folders can have waves of one name
+      const name = waves.length < 2 ? file : at.filter((a) => a.own === own).length > 1 ? `${own} (${title.replace(/^root:/, "")})` : own;
+      return { name, detail: "", points: w.x.length, read: () => ({ ...w, name }) };
+    });
+    return { kind: "part", title, about: "", offers };
+  });
+}
+
+/** Maps and pictures in an Igor experiment aren't opened here, and somebody may be looking for one. */
+function mapsIn({ images = [] }: Info): string | null {
+  const names = images.map((i) => i.name.replace(/^.*:/, ""));
+  const more = names.length > 6 ? ` and ${names.length - 6} more` : "";
+  return names.length ? `Waves with more than one dimension, such as maps, aren't opened here: ${names.slice(0, 6).join(", ")}${more}. In Igor, save them as text with their x values in the first column, and open that.` : null;
 }
 
 /** The traces of a file, or the sets to choose from for the runs of a chromatograph and the waves of an experiment. */
@@ -223,7 +234,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
     const how = recorded(info);
     const said = await settingsOf(file, info, bytes, source);
     const named = new Set((info.traces ?? []).map((t) => t.name)).size > 1;
-    const igor = named && info.format.id === "igor";
+    const igor = info.format.id === "igor";
     const out: Spectrum[] = [];
     let of = 0;
     for (const t of info.traces ?? []) {
@@ -238,7 +249,8 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
           if (axis.irregular && c.index === (axis.channel ?? 0)) continue;
           const y = col(c.index);
           if (d.truncated || y.length !== x.length) throw new ReadError("The whole trace could not be read from this file.");
-          const baseline = /baseline/i.test(t.name);
+          // the one that an instrument keeps beside its spectra. In Igor, people call their waves what they like
+          const baseline = !igor && /baseline/i.test(t.name);
           const given = t.extra?.spectrum_names?.[sweep]?.trim() || t.extra?.title?.trim();
           // files with one trace are best known by their file name; the stored title is often stale
           const many = (info.traces!.length > 1 || t.sweep_count > 1) && given;
@@ -247,7 +259,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
           const points = tidy(by === 1 ? x : x.map((v) => Number((v * by).toPrecision(12))), y);
           out.push({
             ...points,
-            name: baseline ? `${base} (baseline)` : many ? given : igor ? t.name : named ? `${base} (${t.name})` : base,
+            name: baseline ? `${base} (baseline)` : many ? given : igor ? t.name.replace(/[^:]*$/, () => c.name) : named ? `${base} (${t.name})` : base,
             source,
             kind: what,
             ...along,
@@ -262,10 +274,11 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
       }
     }
     const good = out.filter((s) => s.x.length > 1);
-    if (!good.length) throw new ReadError(`No curve was found in this file (${info.format.name}). It may have broken off early, or hold only the settings of a measurement.`);
+    const maps = igor ? mapsIn(info) : null;
+    if (!good.length) throw new ReadError(maps ?? `No curve was found in this file (${info.format.name}). It may have broken off early, or hold only the settings of a measurement.`);
     if (of > MOST) good[0].warnings = [...good[0].warnings, `This file has ${of} spectra. The first ${MOST} are here.`];
     good[0].warnings = [...good[0].warnings, ...shortOf(bytes, good)];
-    return igor ? byFolder(good) : good;
+    return igor ? { sets: byFolder(good, base), ...(maps && { left: [maps] }) } : good;
   } finally {
     try {
       file.close();

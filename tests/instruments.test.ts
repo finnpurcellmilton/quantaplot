@@ -180,17 +180,36 @@ describe("Igor experiments", () => {
     const list = await open(igor([wave("dots_abs", 520), wave("dots_em", 545), { name: "W_coef", y: [1, 0.5, 520] }]), "tuesday.pxp");
     expect(list.map((t) => [t.name, t.xUnit, t.x[0], t.x.at(-1)])).toEqual([["dots_abs", "nm", 400, 700], ["dots_em", "nm", 400, 700], ["W_coef", "other", 0, 2]]);
     expect(list[0]).toMatchObject({ source: "tuesday.pxp", kind: "other" });
+    // and one that somebody took a baseline from is a curve like any other
+    expect((await open(igor([wave("dots", 520), wave("dots_baseline", 520)]), "a.pxp")).map((t) => [t.name, t.hidden])).toEqual([["dots", false], ["dots_baseline", false]]);
     // a file with one is known by its own name
     expect((await open(igor([wave("wave0", 520)]), "tuesday.pxp"))[0].name).toBe("tuesday");
   });
 
+  const sets = async (bytes: Uint8Array) => ((await openFile(bytes, "a.pxp", engine)) as { collection: Collection }).collection.sets;
   it("offer their waves by the folders they lie in, where there are many", async () => {
-    const sets = async (bytes: Uint8Array) => ((await openFile(bytes, "a.pxp", engine)) as { collection: Collection }).collection.sets;
     const [all, ...more] = await sets(igor(Array.from({ length: 12 }, (_, i) => wave(`run${i}`, 500 + 5 * i))));
     expect([more.length, all.offers.length, all.offers[11].name, all.offers[11].points]).toEqual([0, 12, "run11", 61]);
     expect(all.offers[11].read()).toMatchObject({ name: "run11", xUnit: "nm" });
     const some = await sets(igor([wave("dots", 520)], { "day 1": [wave("dots", 530), wave("dye", 600)] }));
-    expect(some.map((s) => [s.title, s.offers.map((o) => o.name)])).toEqual([["root", ["dots"]], ["root:day 1", ["dots", "dye"]]]);
+    expect(some.map((s) => [s.title, s.offers.map((o) => o.name)])).toEqual([["root", ["dots (root)"]], ["root:day 1", ["dots (day 1)", "dye"]]]);
+    // folders within two others can have the same name as well
+    const deep = await sets(igor([], { "day 1:abs": [wave("dots", 520)], "day 2:abs": [wave("dots", 530)] }));
+    expect(deep.flatMap((s) => s.offers.map((o) => o.name))).toEqual(["dots (day 1:abs)", "dots (day 2:abs)"]);
+  });
+
+  it("tell the two halves of a complex wave apart", async () => {
+    const list = await open(igor([{ name: "W_FFT", y: [1, 2, 3, 4, 5, 6, 7, 8], unit: "Hz", complex: true }, wave("dots", 520)]), "a.pxp");
+    expect(list.map((t) => [t.name, t.y[0], t.y[1]])).toEqual([["W_FFT (real)", 1, 3], ["W_FFT (imaginary)", 2, 4], ["dots", list[2].y[0], list[2].y[1]]]);
+  });
+
+  it("say which of their waves aren't opened, such as maps", async () => {
+    const map = (name: string) => ({ name, y: [...wave("", 500).y, ...wave("", 540).y], first: 400, step: 5, unit: "nm", columns: 2 });
+    const o = await openFile(igor([wave("dots", 520), map("scan_A")], { "day 1": [map("scan_B")] }), "a.pxp", engine);
+    expect(o).toMatchObject({ traces: [{ name: "a" }], left: [expect.stringMatching(/more than one dimension, such as maps, aren't opened here: scan_A, scan_B\. In Igor, save them/)] });
+    await expect(openFile(igor([map("scan_A")]), "a.pxp", engine)).rejects.toThrow(/such as maps, aren't opened here: scan_A\./);
+    expect(await openFile(igor([...Array.from({ length: 9 }, (_, i) => map(`m${i}`)), wave("dots", 520), wave("dye", 600)]), "a.pxp", engine)).toMatchObject({ left: [expect.stringContaining("m0, m1, m2, m3, m4, m5 and 3 more.")] });
+    expect(await openFile(igor([wave("dots", 520), wave("dye", 600)]), "a.pxp", engine)).not.toHaveProperty("left");
   });
 });
 

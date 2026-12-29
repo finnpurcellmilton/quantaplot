@@ -27,6 +27,8 @@ export interface OfferSet {
 
 export interface Collection {
   sets: OfferSet[];
+  /** What couldn't be read, and why. */
+  left?: string[];
 }
 
 /** How many points have both values, or 0 when Y is the same everywhere, as in the empty graphs of a template. */

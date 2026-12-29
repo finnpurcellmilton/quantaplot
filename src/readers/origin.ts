@@ -456,7 +456,7 @@ function titleOf(w: Window): string {
 /** Titles and comments are often the name of the file that was imported, or its whole path. */
 const words = (s: string) => plainText(/^[A-Z]:\\|^[^\\/]+\.(sp|spc|[db]sw|jws|jdx|dx|txt|csv|dat|asc|prn|xlsx?|fs|ds|td|cd)$/i.test(s.trim()) ? baseName(s) : s);
 
-export function readOrigin(b: Uint8Array, source: string): Collection & { left?: string[] } {
+export function readOrigin(b: Uint8Array, source: string): Collection {
   let project: Project;
   try {
     project = b[4] === 0x41 ? walkNew(b) : walkOld(b);

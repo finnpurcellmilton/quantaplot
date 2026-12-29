@@ -177,7 +177,7 @@ async function readAny(bytes: Uint8Array, name: string, engine?: () => Promise<E
 /** The regions of one sample belong together, so they are all listed, and those that aren't looked at first start hidden. */
 const fromPhoto = ({ set, left }: Found): Opened => ({ ...(set.sets.length > 1 ? { collection: set } : { traces: set.sets[0].offers.map((o) => (o.first ? o.read() : { ...o.read(), hidden: true })) }), ...(left && { left }) });
 const opened = (found: Spectrum[] | Collection): Opened => {
-  if (!Array.isArray(found)) return few(found);
+  if (!Array.isArray(found)) return { ...few(found), ...(found.left && { left: found.left }) } as Opened;
   // a battery that was measured fifty times over
   const cells = found.filter((s) => s.kind === "eis");
   return cells.length > FEW ? few(asSet(cells, "Impedance spectra")) : { traces: withScans(found) };

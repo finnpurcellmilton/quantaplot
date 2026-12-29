@@ -1,4 +1,4 @@
-import { bracketed, docx, onPage, plainText, runs, wordHtml, type Page, type Part, type Run } from "../core/docx";
+import { bracketed, docx, onPage, plainText, runs, USUAL_CM, wordHtml, type Page, type Part, type Run } from "../core/docx";
 import { rewritten, type Stretch } from "../core/rewrite";
 import type { Source } from "../core/sources";
 import { captionLines, fill, GAPS, methods, type About, type Line, type Shown } from "../core/writeup";
@@ -280,14 +280,16 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
     };
   }
 
-  function report(done: string, which: Part[], p: Page): void {
+  function report(done: string, which: Part[], p: Page, copied: boolean): void {
+    const { width, shrunk } = onPage(p);
     const yellow = which.filter((n) => !parts[n].box.hidden).flatMap((n) => [...parts[n].text.querySelectorAll("mark:not(.filled)")]);
     const checks = yellow.filter((m) => m.textContent.startsWith("[Check: ")).length;
     const still = [checks && `${checks} ${checks === 1 ? "thing" : "things"} to check`, yellow.length - checks && `${yellow.length - checks} ${yellow.length - checks === 1 ? "gap" : "gaps"} to fill in`].filter(Boolean);
     status.textContent = [
       done,
       still.length ? `Still in yellow: ${still.join(" and ")}.` : "",
-      p.widthCm && onPage(p).shrunk ? "The figure is wider than the page, so it was made smaller, and its text with it. Choose a smaller size to keep the text as set." : "",
+      p.widthCm && !copied && shrunk ? "The figure is wider than the page, so it was made smaller, and its text with it. Choose a smaller size to keep the text as set." : "",
+      p.widthCm && copied && width > USUAL_CM ? `The figure is ${Number(p.widthCm.toFixed(2))} cm wide, and a page in Word with the usual margins has room for ${USUAL_CM} cm. Choose \u201cWord page\u201d as the size under Settings if it sticks out.` : "",
     ].filter(Boolean).join(" ");
   }
 
@@ -304,7 +306,7 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
     attempt(async () => {
       const p = await page(which);
       await toClipboard(wordHtml(p, base64(p.png)), plainText(p));
-      report("Copied. Paste it into Word.", which, p);
+      report("Copied. Paste it into Word.", which, p, true);
     });
 
   const file = () =>
@@ -312,7 +314,7 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
       const all: Part[] = ["figure", "results", "methods"];
       const p = await page(all);
       host.save(new Blob([docx(p)], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), "docx");
-      report("Saved figure.docx to your downloads.", all, p);
+      report("Saved figure.docx to your downloads.", all, p, false);
     });
 
   /* ---------- saved work ---------- */

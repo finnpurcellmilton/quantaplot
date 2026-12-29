@@ -48,6 +48,8 @@ const esc = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\uf
 
 /** Text width of an A4 page with the margins used here. */
 const MOST_CM = 17.2;
+/** The same with the margins that Word begins with, where a copied figure goes. */
+export const USUAL_CM = 15.9;
 const EMU_PER_CM = 360_000;
 
 /** The size of the figure on the page: as designed, unless it is wider than the text. */

@@ -1039,6 +1039,15 @@ async function writing() {
   const [d] = await Promise.all([page.waitForEvent("download"), page.click("#docx")]);
   await d.saveAs(resolve(pictures, "figure.docx"));
   check("a Word file is saved", readFileSync(resolve(pictures, "figure.docx")).subarray(0, 4).toString("latin1") === "PK\x03\x04");
+  const told = async (width) => {
+    await page.selectOption("#size", width);
+    await page.evaluate(() => (window.copied = {}));
+    await page.click("#copy-word");
+    await page.waitForFunction(() => window.copied["text/html"]);
+    return page.locator("#writeup [role=status]", { hasText: "Copied" }).innerText();
+  };
+  const [wide, fitting] = [await told("17.1"), await told("15.9")];
+  check("a figure that is wider than a page in Word is pointed out", wide.includes("room for 15.9 cm") && !fitting.includes("cm"), `${wide} / ${fitting}`);
 
   // real data have gaps, which the fields fill, also in text that was changed by hand
   await page.click("#clear");

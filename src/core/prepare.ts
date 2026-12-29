@@ -1,3 +1,4 @@
+import { meanOf, sdOf } from "./bars";
 import { scatterAt, scatterIn, smoothBaseline, spikesIn, STEEPEST, STRUCK, sunk, tooSteep, without } from "./baseline";
 import { noise, parabola } from "./fit";
 import { FERROCENE, NERNST } from "./currents";
@@ -458,7 +459,7 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
       const lost = flattened({ x, y }, p.smooth);
       if (lost > 0.02) notes.push(`Smoothing over ${p.smooth} readings lowers the tallest band by about ${(100 * lost).toFixed(0)}% and widens it. Use fewer readings to keep its shape.`);
       y = savitzkyGolay({ x, y }, p.smooth);
-      if (errors) notes.push("The error bars from the file are those of single readings. They no longer hold after smoothing, so they aren\u2019t drawn.");
+      if (errors) notes.push("The error bars are those of the readings before smoothing. They no longer hold, so they aren\u2019t drawn.");
       errors = undefined;
     }
   }
@@ -505,14 +506,25 @@ function flattened(p: Points, n: number): number {
   return lost > (3 * noise(p.y)) / Math.sqrt(n) ? lost / (high - low || 1) : 0;
 }
 
-/** The mean of several traces, on the readings of the first and where all of them reach. */
+/**
+ * The mean of several traces, on the readings of the first and where all of them reach. With it come how far the traces
+ * lie apart, as their standard deviation, and what the readings are called where all of them call them the same.
+ */
 export function average(traces: (Points & Pick<Preparable, "kind" | "xUnit">)[]): Points | string {
   const [first, ...rest] = traces;
   if (!rest.length) return "Averaging needs two traces or more.";
   if (rest.some((t) => t.kind !== first.kind || t.xUnit !== first.xUnit)) return "Only traces of the same kind, recorded in the same unit, can be averaged.";
   const at = [...first.x.keys()].filter((i) => rest.every((t) => Number.isFinite(valueAt(t, first.x[i]))));
   if (at.length < 2) return "These traces don't cover the same range.";
-  return { x: Float64Array.from(at, (i) => first.x[i]), y: Float64Array.from(at, (i) => rest.reduce((s, t) => s + valueAt(t, first.x[i]), first.y[i]) / traces.length) };
+  const all = at.map((i) => [first.y[i], ...rest.map((t) => valueAt(t, first.x[i]))]);
+  const { called } = first;
+  const alike = called && rest.every((t) => t.called && t.x.length === first.x.length && t.x.every((v, i) => v === first.x[i] && t.called![i] === called[i]));
+  return {
+    x: Float64Array.from(at, (i) => first.x[i]),
+    y: Float64Array.from(all, (values) => meanOf({ values })),
+    errors: Float64Array.from(all, (values) => sdOf(values)!),
+    ...(alike && { called: at.map((i) => called[i]) }),
+  };
 }
 
 /** Prepare a trace, or put its readings back when nothing is left to do. Returns what the user should know. */

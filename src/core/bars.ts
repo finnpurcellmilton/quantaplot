@@ -36,6 +36,8 @@ export const meanOf = (c: Pick<Cell, "values">): number => (c.values.length ? su
 export function sdOf(values: number[]): number | undefined {
   const n = values.length;
   if (n < 2) return undefined;
+  // rounding would leave a trace of a spread where there is none
+  if (values.every((v) => v === values[0])) return 0;
   const mean = sum(values) / n;
   return Math.sqrt(sum(values.map((v) => (v - mean) ** 2)) / (n - 1));
 }

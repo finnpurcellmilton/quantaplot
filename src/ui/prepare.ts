@@ -6,7 +6,7 @@ import { namesApart } from "../core/planetext";
 import { figure } from "../core/working";
 import { isThermal, rateOfRamp, rateText } from "../core/thermal";
 import type { Trace } from "../core/trace";
-import type { Recorded, Spectrum, XUnit } from "../core/types";
+import { SINGLE, type Recorded, type Spectrum, type XUnit } from "../core/types";
 import { isPhoton } from "../core/units";
 import { isPhoto } from "../core/photo";
 import { chargedForm, lineFor, matesOf } from "./charged";
@@ -20,6 +20,8 @@ export interface PrepareHost {
   /** The numbers of some traces changed. */
   changed(which: Trace[]): void;
   add(...s: Spectrum[]): void;
+  /** Is a trace drawn as points? Only those can have error bars. */
+  dotted(t: Trace): boolean;
 }
 
 const UNIT: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9", V: "V", C: "\u00b0C", K: "K", mins: "min", BE: "eV" };
@@ -377,11 +379,14 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
   }
 
   function mix(list: Trace[]): void {
-    const p = unlike(list) ? "Only traces in the same unit can be averaged." : new Set(list.map((t) => !!t.down)).size > 1 ? "A heating run and a cooling run can\u2019t be averaged." : average(list);
-    if (typeof p === "string") {
-      notes = [p];
+    const mean = unlike(list) ? "Only traces in the same unit can be averaged." : new Set(list.map((t) => !!t.down)).size > 1 ? "A heating run and a cooling run can\u2019t be averaged." : average(list);
+    if (typeof mean === "string") {
+      notes = [mean];
       return render();
     }
+    // a spectrum has too many readings to show a bar at each
+    const { errors, ...p } = mean;
+    const barred = p.x.length <= SINGLE && list.every((t) => host.dotted(t));
     const first = list[0];
     const recorded = agreed(list.map((t) => t.recorded)) ?? {};
     // the times of the readings don\u2019t outlast this, but how fast the sample was heated has to
@@ -395,7 +400,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     const short = p.x[0] - from > 1.5 * step || to - p.x[p.x.length - 1] > 1.5 * step;
     const unit = bareUnit(first.xUnit) && ` ${bareUnit(first.xUnit)}`;
     const warnings = short ? [`This mean covers only ${figure(p.x[0])} to ${figure(p.x[p.x.length - 1])}${unit}, where all ${list.length} traces have readings. Together they go from ${figure(from)} to ${figure(to)}${unit}.`] : [];
-    host.add({ name: `Mean of ${list.length}`, source: "Average", kind: first.kind, ...p, xUnit: first.xUnit, yUnit: unitNow(first), xTitle: first.xTitle, yTitle: first.yTitle, ...(first.down !== undefined && { down: first.down }), ...(first.exo && { exo: first.exo }), ...(Object.keys(recorded).length && { recorded }), warnings, averaged: list.map(asMember) } as Spectrum);
+    host.add({ name: `Mean of ${list.length}`, source: "Average", kind: first.kind, ...p, ...(barred && { errors, given: "sd" }), xUnit: first.xUnit, yUnit: unitNow(first), xTitle: first.xTitle, yTitle: first.yTitle, ...(first.down !== undefined && { down: first.down }), ...(first.exo && { exo: first.exo }), ...(Object.keys(recorded).length && { recorded }), warnings, averaged: list.map(asMember) } as Spectrum);
   }
 
   /** A second copy, to compare a trace before and after. */

@@ -98,6 +98,20 @@ describe("preparing a trace", () => {
     expect(average([a, trace(() => 1, "emission")])).toContain("same kind");
     expect(average([a, { ...a, x: a.x.map((v) => v + 1000) }])).toContain("same range");
   });
+
+  it("gives a mean how far its repeats lie apart, and their names where all have the same", () => {
+    const run = (y: number[], called = ["A", "B", "C"]) => ({ kind: "other" as const, xUnit: "other" as const, x: Float64Array.of(1, 2, 4), y: Float64Array.from(y), called });
+    const mean = (...runs: ReturnType<typeof run>[]) => {
+      const m = average(runs);
+      if (typeof m === "string") throw new Error(m);
+      return [[...m.y], [...m.errors!], m.called];
+    };
+    // 2, 5 and 4 with n - 1 below: (1 + 0 + 1) / 2 and (4 + 0 + 4) / 2
+    expect(mean(run([1, 5, 2]), run([2, 5, 4]), run([3, 5, 6]))).toEqual([[2, 5, 4], [1, 0, 2], ["A", "B", "C"]]);
+    expect(mean(run([1, 5, 2]), run([2, 5, 4], ["A", "B", "D"]), run([3, 5, 6]))[2]).toBeUndefined();
+    // repeats that are all the same have no spread, not one of 7e-17
+    expect(mean(run([0.4, 1, 1]), run([0.4, 2, 2]), run([0.4, 3, 3]))[1]).toEqual([0, 1, 1]);
+  });
 });
 
 describe("a step that can't be taken", () => {

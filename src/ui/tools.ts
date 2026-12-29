@@ -35,7 +35,7 @@ import { leave } from "./pointer";
 import { KEY as WAYS } from "./reading";
 import { apart, figureWork, restoreFigure, snapshot } from "./restoring";
 import { download, png, saveWork } from "./saving";
-import { anything, chooseScale, heightOf, letterPt, plotNamed, restore, scaleNow, setHeight, waveNow, waysOf } from "./scale";
+import { anything, chooseScale, heightOf, letterPt, marksOf, plotNamed, restore, scaleNow, setHeight, waveNow, waysOf } from "./scale";
 
 /** Maps of shifts against shifts, or against how fast molecules move. */
 export const planes = createPlanes({
@@ -168,6 +168,7 @@ export const prepare = createPrepare($<HTMLDetailsElement>("prepare"), {
     add(s);
     update();
   },
+  dotted: (t) => marksOf(t) !== undefined,
 });
 
 export const structures = createStructures({

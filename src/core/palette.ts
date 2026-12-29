@@ -69,6 +69,19 @@ export function placesFor(here: readonly Placed[], elsewhere: readonly Placed[],
   return mine.map((t) => t.slot!);
 }
 
+/**
+ * Leaves out of the key what tells a reader nothing: a trace without a name and, `once` samples have one colour, all but
+ * the first trace of a sample.
+ */
+export function tidyKey(series: { label: string; color: string; unnamed?: boolean }[], once: boolean): void {
+  const told = new Set<string>();
+  for (const s of series) {
+    const sample = `${s.color} ${s.label.trim()}`;
+    if (!s.label.trim() || (once && told.has(sample))) s.unnamed = true;
+    if (!s.unnamed) told.add(sample);
+  }
+}
+
 /** One hue from light to dark, for a series with an order: growth time, dose, temperature. */
 const RAMP = ["#84b9f3", "#6aabf1", "#519ced", "#338ced", "#257de0", "#2370cd", "#1b64be", "#1757ac", "#0f4a96", "#0e3d7e"];
 

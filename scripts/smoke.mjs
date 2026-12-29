@@ -6079,6 +6079,14 @@ async function colours() {
   await give("emission", "8 h", "2 h", "4 h");
   const first = Object.fromEntries((await list()).slice(0, 3));
   check("the absorption and the emission of a sample have one colour", new Set(Object.values(first)).size === 3 && (await list()).every(([n, c]) => c === first[n]), JSON.stringify(await list()));
+  const inKey = () => page.locator("#figure text").evaluateAll((l) => l.map((t) => t.textContent).filter((s) => / h$/.test(s)).join());
+  check("the key names each sample once", (await inKey()) === "2 h,4 h,8 h", await inKey());
+  await page.check("#stack");
+  await page.selectOption("#legend", "along");
+  await settled();
+  check("names on the traces are on each of them", (await inKey()).split(",").length === 6, await inKey());
+  await page.uncheck("#stack");
+  await page.selectOption("#legend", "auto");
   await page.click("#add-panel");
   await give("decay", "lamp", "4 h", "6 h", "2 h");
   await page.locator('#list select[aria-label="What lamp measures"]').selectOption("irf");

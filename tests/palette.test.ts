@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DISTINCT, isGrey, oldColours, placesFor, slot, type Placed } from "../src/core/palette";
+import { DISTINCT, isGrey, oldColours, placesFor, slot, tidyKey, type Placed } from "../src/core/palette";
 
 const absorption = (...names: string[]): Placed[] => names.map((name) => ({ name, group: "photon", kind: "absorption" }));
 const emission = (...names: string[]): Placed[] => names.map((name) => ({ name, group: "photon", kind: "emission" }));
@@ -78,6 +78,36 @@ function closest(colors: readonly string[], eye: string): number {
   const seen = colors.map((c) => oklab(times(EYES[eye], linear(c))));
   return 100 * Math.min(...seen.flatMap((a, i) => seen.slice(0, i).map((b) => Math.hypot(...a.map((v, k) => v - b[k])))));
 }
+
+describe("the key", () => {
+  const drawn = () => [
+    { label: "2 min", color: "#257de0" },
+    { label: "8 min", color: "#f45600" },
+    { label: " ", color: "#006146" },
+    { label: "2 min", color: "#257de0" },
+    { label: "8 min", color: "#701a62" },
+  ];
+  const named = (list: { label: string; unnamed?: boolean }[]) => list.flatMap((s, i) => (s.unnamed ? [] : [i]));
+
+  it("names a sample once, and no trace without a name", () => {
+    const list = drawn();
+    tidyKey(list, true);
+    expect(named(list)).toEqual([0, 1, 4]); // the last one has another colour, so it needs its name
+  });
+
+  it("names each trace where samples have no colour of their own", () => {
+    const list = drawn();
+    tidyKey(list, false);
+    expect(named(list)).toEqual([0, 1, 3, 4]);
+  });
+
+  it("counts only what is in it", () => {
+    // the spectra within a scan have no name in the key, and take none from a sample
+    const list = [{ label: "2 min", color: "#257de0", unnamed: true }, ...drawn()];
+    tidyKey(list, true);
+    expect(named(list)).toEqual([1, 2, 5]);
+  });
+});
 
 describe("the eight colours", () => {
   it("are all seen as thin lines on white", () => {

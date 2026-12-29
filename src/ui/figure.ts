@@ -1,8 +1,8 @@
 /** Draws the panel at hand. */
 
-import { autoY, type FigureOptions, type FrameStyle, type LegendPlace, renderFigure, type Series, wrap } from "../core/figure";
+import { autoY, renderFigure, wrap, type FigureOptions, type FrameStyle, type LegendPlace, type Series } from "../core/figure";
 import { againstPotential, headedLabel, mixed, ramanLabel, saysWhat, scaledTitle, unitsApart, yLabel } from "../core/labels";
-import { GREY, isGrey, LINES, ordered, placesFor, rampOf, slot } from "../core/palette";
+import { GREY, isGrey, LINES, ordered, placesFor, rampOf, slot, tidyKey } from "../core/palette";
 import { hostsOf, insetSize, letterOn, panelSize, placeOf } from "../core/panels";
 import { type Plate, renderPlate } from "../core/plate";
 import { trusted } from "../core/infrared";
@@ -300,6 +300,9 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
       if (within[i]) within[i] = [within[i][0] + s.shift!, within[i][1] + s.shift!];
     });
   }
+  const legend = val("legend") as LegendPlace;
+  // names that stand on the traces are needed on each of them
+  if (!own && !(apart && !two && (legend === "along" || (legend === "auto" && shifts)))) tidyKey(series, byName());
   const yData = left(within).reduce<[number, number]>(([a, b], [lo, hi]) => [Math.min(a, lo), Math.max(b, hi)], [Infinity, -Infinity]);
   /** The title of a vertical axis that these traces share. */
   const titleOf = (mine: Trace[]) => {
@@ -358,7 +361,7 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
     yData: yData[0] < yData[1] ? yData : undefined,
     yLimits: light && now.group === "infrared" && now.normalise === "none" ? [0, yData[1] > (percent ? 115 : 1.15) ? Infinity : percent ? 100 : 1] : undefined,
     yBare: apart || shifts,
-    legend: val("legend") as LegendPlace,
+    legend,
     map: own?.map,
     scene: own?.scene,
     plane: own?.plane,

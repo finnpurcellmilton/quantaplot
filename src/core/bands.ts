@@ -2,13 +2,13 @@ import { noise, smooth } from "./fit";
 import { median } from "./grid";
 import { absorbance, OPAQUE, opaque, rubberBand } from "./infrared";
 import { list } from "./labels";
-import { flatTop, maxima, measurePeak, setting, type Peak } from "./peak";
+import { careFor, flatTop, maxima, measurePeak, setting, type Peak } from "./peak";
 import { valueAt, type Points } from "./process";
 import { isPercent } from "./tauc";
 import type { Spectrum } from "./types";
 import { figure, type Report } from "./working";
 
-type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind">;
+type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind"> & { prep?: { smooth?: number } };
 
 /** A band in an infrared spectrum, measured in absorbance above a rubber-band baseline. */
 export interface Band {
@@ -201,7 +201,7 @@ function search(s: Trace, least: number): Found {
   if (s.x.length < 7) return { list: [], more: 0, faint: { n: 0, few: [] } };
   const { x, a, flat, bad } = prepare(s);
   const p = { x, y: flat };
-  const care = { widest: WIDEST, lag: lagOf(p) };
+  const care = { ...careFor(s), widest: WIDEST, lag: lagOf(p) };
   const { half, left } = setting(p, care);
   const curve = smooth(p, half).y;
   const y = curve.map((v, i) => (bad[i] ? flat[i] : v));

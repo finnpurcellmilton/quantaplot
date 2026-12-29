@@ -1,5 +1,6 @@
 import { crop, extremes, gridOf, median, onAxes, rowOf, turned, type Grid } from "./grid";
 import { list } from "./labels";
+import { noiseBefore } from "./peak";
 import type { Points } from "./process";
 import { gapsIn, unrecorded } from "./map";
 import { RAMAN, ridge, scatterAt, scatterIn, bridged, summits, without, type Crest, type Scatter, type Summit } from "./scan";
@@ -15,8 +16,11 @@ import { figure, minus, NO_TOP, position, type Report } from "./working";
 export type Differs = "excitation" | "emission" | What;
 
 export interface Asked {
-  /** The spectra, with x ascending in the unit `own`, where each stands on the other axis, and its readings before anything was done to them. */
-  rows: (Points & { at: number; recorded?: Float64Array })[];
+  /**
+   * The spectra, with x ascending in the unit `own`, where each stands on the other axis, its readings before anything was done to
+   * them, and over how many it was smoothed.
+   */
+  rows: (Points & { at: number; recorded?: Float64Array; smooth?: number })[];
   kind: Kind;
   /** nm for light, and otherwise the unit that the spectra came in. */
   own: XUnit;
@@ -148,10 +152,12 @@ export function layOut(o: Asked): Landscape | string {
   const near = (all: Float64Array, v: number) => all.reduce((best, q, i) => (Math.abs(q - v) < Math.abs(all[best] - v) ? i : best), 0);
   const read = (x: number, y: number) => Number.isFinite(whole.z[near(whole.y, y) * whole.x.length + near(whole.x, x)]);
   const real = (all: Summit[]) => all.filter((s) => !inBand(s.x, s.y) && read(s.x, s.y));
-  const highest = real(summits(stokes(closed)));
+  // neighbours in a spectrum hardly differ after smoothing, so the noise is taken as it was before
+  const rough = o.what === "emission" ? 1 : Math.max(...o.rows.map((r) => noiseBefore(r.smooth ?? 1)));
+  const highest = real(summits(stokes(closed), undefined, rough));
   // emission per eV is highest at a longer wavelength than emission per nm, by more the broader the band is
   const id = (v: number) => v;
-  const perEnergy = !scan ? [] : o.shown === "nm" ? real(summits(stokes(onAxes(part(bridged(cut, whole)), id, id, (v) => jacobian(v, "nm", "eV"))))) : highest;
+  const perEnergy = !scan ? [] : o.shown === "nm" ? real(summits(stokes(onAxes(part(bridged(cut, whole)), id, id, (v) => jacobian(v, "nm", "eV"))), undefined, rough)) : highest;
   const tops = highest.map((s): Peak => {
     const same = perEnergy.filter((q) => Math.abs(q.y - s.y) < 0.05 * s.y && q.x > 0.98 * s.x && q.x < 1.1 * s.x).sort((a, b) => Math.abs(a.x - s.x) - Math.abs(b.x - s.x))[0];
     return { ...s, ...(same && { energy: convertX(same.x, "nm", "eV") }) };
@@ -173,7 +179,7 @@ export function layOut(o: Asked): Landscape | string {
   const inside = bands.filter((b) => b.some(([x]) => x > x0 && x < x1));
   const holes = gapsIn(part(whole));
   const blank = [...inside.map((b) => b.map(([x, y]): [number, number] => [Math.min(Math.max(x, x0), x1), y])), ...unrecorded(closed), ...(o.light === "fill" ? [] : holes)].map((b) => b.map(([x, y]) => place(x, y)));
-  return { grid: drawn(closed), open: drawn(open), blank, gaps: holes.length > 0, range: rangeOf(open, o), scatter, bright: o.light === "show" && found.length > 0, tops, place, back, recorded, crest: ridge(stokes(without(open, strays))) };
+  return { grid: drawn(closed), open: drawn(open), blank, gaps: holes.length > 0, range: rangeOf(open, o), scatter, bright: o.light === "show" && found.length > 0, tops, place, back, recorded, crest: ridge(stokes(without(open, strays)), undefined, rough) };
 }
 
 /* ---------- words ---------- */

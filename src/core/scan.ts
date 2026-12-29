@@ -370,9 +370,9 @@ function noiseOf(g: Grid, at?: { i: number; j: number }): number {
 /**
  * The highest places, highest first. A place counts when it stands above the pass to a higher one by `least` of the
  * whole height, and by more than the noise there. Going down from the top, each reading joins the hill beside it; where two
- * hills meet, the lower one ends.
+ * hills meet, the lower one ends. `rough` is how many times more noise there is than neighbours show, as in smoothed spectra.
  */
-export function summits(g: Grid, least = 0.05): Summit[] {
+export function summits(g: Grid, least = 0.05, rough = 1): Summit[] {
   const [nx, ny] = [g.x.length, g.y.length];
   if (nx < 3 || ny < 1) return [];
   // over about 4 nm, which is narrower than any band in solution
@@ -419,7 +419,7 @@ export function summits(g: Grid, least = 0.05): Summit[] {
       const [i, j] = [k % nx, Math.floor(k / nx)];
       const height = calm.z[k];
       const prominence = height - (Number.isFinite(pass[h]) ? pass[h] : base);
-      if (prominence < least * (hi - base) || prominence < 3 * noiseOf(g, { i, j })) return [];
+      if (prominence < least * (hi - base) || prominence < 3 * rough * noiseOf(g, { i, j })) return [];
       const across = peakOf(rowOf(calm, j), i);
       const up = topOf(g.y, columnOf(calm, i).y, j);
       // taking the noise off lowers a narrow band, so its height is that of the highest reading there
@@ -428,6 +428,9 @@ export function summits(g: Grid, least = 0.05): Summit[] {
     })
     .sort((a, b) => b.height - a.height);
 }
+
+/** In a row lower than this many times its noise, the highest reading can be anywhere on the band. */
+const CLEAR = 10;
 
 /** Where one row has its maximum, and how far noise can move that. */
 export interface Crest {
@@ -438,7 +441,7 @@ export interface Crest {
 }
 
 /** Where each row has its maximum, for the rows that are high enough to tell. */
-export function ridge(g: Grid, least = 0.1): Crest[] {
+export function ridge(g: Grid, least = 0.1, rough = 1): Crest[] {
   const nx = g.x.length;
   const step = (g.x[nx - 1] - g.x[0]) / (nx - 1);
   const calm = calmed(g, Math.min(8, Math.max(1, Math.round(4 / Math.max(step, 0.5)))));
@@ -450,7 +453,9 @@ export function ridge(g: Grid, least = 0.1): Crest[] {
     // a maximum at the end of a row, or beside a gap, is where the readings stop and not where they are highest
     const inner = best > 1 && best < nx - 2 && Number.isFinite(row.y[best - 2]) && Number.isFinite(row.y[best + 2]);
     if (!inner || row.y[best] < least * hi) return null;
+    const noise = rough * noiseOf(g, { i: best, j });
+    if (row.y[best] < CLEAR * noise) return null;
     const top = peakOf(row, best);
-    return { y, x: top.x, height: top.y, error: top.loose * noiseOf(g, { i: best, j }) };
+    return { y, x: top.x, height: top.y, error: top.loose * noise };
   }).filter((r) => r !== null);
 }

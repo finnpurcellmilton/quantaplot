@@ -63,19 +63,22 @@ export const BROAD: Care = { widest: Infinity, lag: 1 };
 export const careFor = (s: Asked): Care => ({ ...(SIGNED.has(s.kind) && { widest: Infinity }), lag: 1, smoothed: doneOf(s).smooth });
 
 /**
- * Once a parabola was laid through every n readings, neighbours differ by far less than the noise that is left. This is how
- * many times less, from the weights that the parabola gives to the readings.
+ * Once a parabola was laid through every n readings, those that are `lag` apart differ by far less than the noise that is left.
+ * This is how many times less, from the weights that the parabola gives to the readings.
  */
-function hiddenBy(n: number): number {
+function hiddenBy(n: number, lag: number): number {
   const half = n >> 1;
   const weight = (j: number) => (Math.abs(j) > half ? 0 : 3 * half * (half + 1) - 1 - 5 * j * j);
   let [left, seen] = [0, 0];
-  for (let j = -half - 1; j <= half + 1; j++) {
+  for (let j = -half - lag; j <= half + lag; j++) {
     left += weight(j) ** 2;
-    seen += (weight(j - 1) - 2 * weight(j) + weight(j + 1)) ** 2 / 6;
+    seen += (weight(j - lag) - 2 * weight(j) + weight(j + lag)) ** 2 / 6;
   }
   return Math.sqrt(left / seen);
 }
+
+/** How many times more noise there was before a trace was smoothed over n readings than neighbours show now. */
+export const noiseBefore = (n: number): number => hiddenBy(n, 1) * Math.sqrt(Math.max(1, n / 2.25));
 
 /** Smooth over no more than this part of the narrowest band, which leaves its height and place alone. */
 const PART = 0.6;
@@ -104,7 +107,7 @@ function narrowest(p: Points, sigma: Float64Array, span: number): number {
 export function setting(p: Points, care?: Care): Setting {
   const { widest: most = Infinity, lag, smoothed = 1 } = care ?? BROAD;
   const n = p.x.length;
-  const more = hiddenBy(smoothed);
+  const more = hiddenBy(smoothed, lag);
   const sorted = Float64Array.from(p.y).sort();
   const [lo, hi] = [sorted[Math.floor(n * 0.02)], sorted[Math.ceil(n * 0.98) - 1]];
   const sigma = localNoise(p.y, lag).map((v) => v * more);

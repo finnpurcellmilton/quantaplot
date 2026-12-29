@@ -5,6 +5,7 @@ import { renderFigure, type FigureOptions, type Series } from "../src/core/figur
 import { absorbance, OPAQUE, opaque, rubberBand, treated, trusted } from "../src/core/infrared";
 import { yLabel } from "../src/core/labels";
 import { measurePeak } from "../src/core/peak";
+import { setPrep } from "../src/core/prepare";
 import { stackStep, usable } from "../src/core/process";
 import type { Kind, Spectrum } from "../src/core/types";
 import { groupOf, isInfrared } from "../src/core/units";
@@ -107,6 +108,18 @@ describe("infrared bands", () => {
   it("are not made up from noise", () => {
     for (const noise of [0.05, 0.5, 2]) for (const step of [1, 2, 4]) expect(findBands(made([], "transmittance", noise, step))).toEqual([]);
     expect(findBands(made([[1708, 24, 0.5]], "transmittance", 0.8))).toHaveLength(1);
+  });
+
+  it("are told from what smoothing leaves of the noise", () => {
+    for (const [step, by] of [[2, 1], [1, 2]]) for (const over of [9, 25]) {
+      const clean = made(BANDS, "transmittance", 0, step);
+      const e = filled(clean.x.length, by, random(3));
+      const s = { ...clean, id: 1, visible: true, y: clean.y.map((v, i) => v + 0.8 * e[i]) };
+      setPrep(s, { smooth: over });
+      const found = findBands(s, 0.02).map((b) => b.x);
+      for (const at of [2922, 2853, 1708, 1240]) expect(found.some((x) => Math.abs(x - at) < 4), `${at}, ${step}, ${over}`).toBe(true);
+      expect(found.filter((x) => !BANDS.some(([at, wide]) => Math.abs(x - at) < Math.max(4, wide / 4))), `${step}, ${over}`).toEqual([]);
+    }
   });
 
   it("are told from noise that runs over several readings", () => {

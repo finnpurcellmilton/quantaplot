@@ -5,6 +5,7 @@ import { crop, extremes, gridOf, heightAt, onAxes, turned, type Grid } from "../
 import { axisTitle, labelOf, landscapeCaption, landscapeReport, layOut, type Asked, type Landscape } from "../src/core/landscape";
 import { gapsIn, levelsFor, shareOf } from "../src/core/map";
 import { colourAt, SCALES } from "../src/core/scales";
+import { savitzkyGolay } from "../src/core/prepare";
 import { bridged, ridge, scatterAt, scatterHalf, scatterIn, summits, wavelengthIn, withScans, without } from "../src/core/scan";
 import type { Spectrum } from "../src/core/types";
 import { plainReport } from "../src/core/working";
@@ -401,6 +402,27 @@ describe("what is written about a map", () => {
     expect([said(0, 3000), said(0, 1e5)]).toEqual([0, 0]);
     expect([said(0.05, 3000), said(0.05, 1e5)]).toEqual([6, 6]);
     expect(counted(() => 2, 0.25, 3000).steps.join(" ")).toMatch(/and noise alone can make up [\d.]+ nm\. So this doesn\u2019t show that the maximum moves/);
+  });
+
+  it("doesn\u2019t take what smoothing leaves of the noise for more maxima, or for a maximum that moves", () => {
+    const smoothed = (noisy: number, over: number, seed: number) => {
+      const next = noise(seed);
+      const x = range(450, 700, 1);
+      const rows = Array.from(range(300, 400, 5), (ex) => {
+        const y = x.map((nm) => (0.3 + 0.7 * bell(ex, 345, 25)) * bell(nm, 590, 36) + noisy * next());
+        return { at: ex, x, y: savitzkyGolay({ x, y }, over), smooth: over };
+      });
+      return scan({ rows, light: "show" });
+    };
+    const count = (over: number, seeds: number, wrong: (o: Asked) => boolean) => Array.from({ length: seeds }, (_, i) => smoothed(0.05, over, i + 1)).filter(wrong).length;
+    // it was nearly every one, and one in six
+    expect(count(5, 12, (o) => laid(o).tops.length > 1)).toBe(0);
+    expect(count(9, 40, (o) => told(o).steps.join(" ").includes("more than one kind of emitter"))).toBeLessThan(2);
+    // neighbours in an excitation scan come from different spectra, whose noise has nothing to do with each other
+    const x = range(300, 400, 1);
+    const next = noise(1);
+    const rows = Array.from(range(480, 680, 5), (em) => ({ at: em, x, smooth: 9, y: savitzkyGolay({ x, y: x.map((ex) => bell(ex, 345, 25) * (bell(em, 590, 18) + 0.15 * bell(em, 520, 12)) + 0.005 * next()) }, 9) }));
+    expect(laid(scan({ rows, what: "emission", light: "show" })).tops).toHaveLength(2);
   });
 
   it("warns of a maximum at the edge, and of a detector at its limit", () => {

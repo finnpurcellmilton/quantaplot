@@ -5,6 +5,7 @@ import { withScans } from "../core/scan";
 import { ReadError, tidy, type Spectrum } from "../core/types";
 import { isWork } from "../core/work";
 import { readProbe, readProbeTiff } from "./afm";
+import { noSpectrum } from "./cary";
 import { isCif, readCif } from "./cif";
 import { baseName } from "./columns";
 import { isCdx, isCdxml, readChemDraw, type Drawing } from "./chemdraw";
@@ -266,7 +267,7 @@ async function readParts(bytes: Uint8Array, name: string, engine?: () => Promise
     const kept = isCompound(bytes) ? pairsIn(openCompound(bytes)) : null;
     if (kept) return [fromShimadzuFile(kept, name)];
     if (e instanceof ReadError) throw e;
-    const known = cannotRead(bytes, (e as Error).message ?? "");
+    const known = cannotRead(bytes, (e as Error).message ?? "") ?? noSpectrum((e as Error).message ?? "", name);
     if (known) throw new ReadError(known);
     throw textProblem instanceof ReadError ? new ReadError(`${textProblem.message} Export the curve itself, as columns of numbers.`) : refusal(textProblem ?? e, name);
   }

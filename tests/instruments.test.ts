@@ -131,6 +131,13 @@ describe("spectra from a Cary Eclipse", () => {
   });
 });
 
+it("says what a Cary file without a spectrum is", async () => {
+  const said = (name: string) => open(cary([], "TMethodStore"), name).catch((e: Error) => e.message);
+  expect(await said("Scan.MSW")).toBe("This Cary file holds only a method or a graph, and no spectrum. Open the file of the spectrum itself. It ends in .dsw or .bsw, or in .fdsw or .fbsw from an Eclipse.");
+  expect(await said("dots.FGSW")).toBe(await said("Scan.MSW"));
+  expect(await said("run.DKN")).toBe("No spectrum was found in this Cary file. In the program of the instrument, save the data as CSV and open that.");
+});
+
 /** A `.SPC` file without units: the header, the readings, and what DataMax writes behind them. */
 function spc(first: number, last: number, y: number[], settings: string): Uint8Array {
   const b = new Uint8Array(544 + 4 * y.length);

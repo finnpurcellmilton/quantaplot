@@ -18,6 +18,13 @@ interface Stored {
 
 export const isEclipse = (model = ""): boolean => /\beclipse\b/i.test(model);
 
+/** What to say of a file of a Cary in which OpenReadout finds no spectrum, from the end of its name. */
+export function noSpectrum(problem: string, name: string): string | undefined {
+  if (!/Cary file without spectrum/i.test(problem)) return undefined;
+  if (/\.f?[mg]\w\w$/i.test(name)) return "This Cary file holds only a method or a graph, and no spectrum. Open the file of the spectrum itself. It ends in .dsw or .bsw, or in .fdsw or .fbsw from an Eclipse.";
+  return "No spectrum was found in this Cary file. In the program of the instrument, save the data as CSV and open that.";
+}
+
 /** Finds the settings of a spectrum by its name and its wavelengths. OpenReadout gives spectra over the same wavelengths together, and otherwise in the order of the file. */
 export function eclipseSettings(cary: { spectra?: Stored[] }): (name: string, x: Float64Array) => Partial<Spectrum> | null {
   const left = [...(cary.spectra ?? [])];

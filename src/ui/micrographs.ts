@@ -4,7 +4,7 @@ import { LARGEST, type Spot } from "../core/fft";
 import type { FigureLabel, FigureOptions, Series } from "../core/figure";
 import { list as listed } from "../core/labels";
 import { identify, identifyRings, planeText, ringsOf, solve, spacing, type Centring, type Crystal, type Index, type Solution } from "../core/lattice";
-import { autoLook, barLength, brightness, cropFor, develop, heightLook, isHeight, lengthText, toNm, type Look, type Micrograph, type Rect } from "../core/micrograph";
+import { autoLook, barLength, cropFor, develop, heightLook, isHeight, lengthText, shades, toNm, type Look, type Micrograph, type Rect } from "../core/micrograph";
 import { aboutPictures, asMeasured, closed, heightsIn, isDark, isProbe, latticeReport, nameRings, periodReport, pictureCaption, pictureFrom, probed, ringReport, sampleOf, SIZE_NAME, sizeReport, sizesOn, valueLabel, type Picture, type RingFound, type SizeOf, measured } from "../core/microscopy";
 import { hasOldColours, slot } from "../core/palette";
 import { valueAt } from "../core/process";
@@ -60,7 +60,7 @@ const blank = () => ({
   shows: "picture" as Shows,
   /** The part of each picture that was asked for, in its pixels, and that of its transform in 1/nm. */
   parts: {} as Record<string, Rect>,
-  bar: { on: true, length: "", at: "br" as string, text: true, color: "auto" as string },
+  bar: { on: true, length: "", at: "auto" as string, text: true, color: "auto" as string },
   outlines: true,
   lengths: true,
   /** The line of the profile on the figure. */
@@ -326,16 +326,10 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
 
   /* ---------- the figure ---------- */
 
-  function barFor({ source, look, crop, pixel }: ReturnType<typeof scene>): Bar | undefined {
-    if (!st.bar.on || !pixel) return undefined;
-    const at = st.bar.at as Corner;
-    const length = positive(st.bar.length);
-    const color = () => {
-      // black or white, whichever stands out from what lies under the bar
-      const [w, h] = [Math.min(crop.width, (length ?? barLength(crop.width * pixel)) / pixel), crop.height * 0.12];
-      return brightness(source, { x: at[1] === "r" ? crop.x + crop.width - w : crop.x, y: at[0] === "b" ? crop.y + crop.height - h : crop.y, width: w, height: h }, look) > 0.55 ? "black" : "white";
-    };
-    return { length, at, text: st.bar.text, color: st.bar.color === "auto" ? color() : (st.bar.color as Bar["color"]) };
+  function barNow(): Bar | undefined {
+    const { on, length, at, text, color } = st.bar;
+    const own = <T extends string>(v: string) => (v === "auto" ? undefined : (v as T));
+    return on ? { length: positive(length), at: own<Corner>(at), text, color: own<NonNullable<Bar["color"]>>(color) } : undefined;
   }
 
   /** Marks that belong to the figure, on the picture itself. */
@@ -394,8 +388,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
     const room = roomFor(p, o);
     const g = plateFrame(o, room);
     const aspect = (g.right - g.left) / (g.bottom - g.top);
-    const seen = scene(p, aspect);
-    const { source, look, crop, pixel, unit } = seen;
+    const { source, look, crop, pixel, unit } = scene(p, aspect);
     const inches = (g.right - g.left) / 72;
     const what = shows(p);
     const marks = what === "pattern" ? (st.named ? latticeMarks(p, fieldOf(p), crop.width) : []) : marksOn(p, crop.width);
@@ -408,7 +401,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
     }
     // places on a transform are counted from its middle, so that notes stay on their spots when the square changes
     const f = what === "pattern" ? fieldOf(p) : null;
-    return { crop, href: dpi === undefined ? undefined : image(source, crop, look, inches, dpi), pixel, unit, bar: barFor(seen), marks, inset, ...(f && { counted: { from: f.centre, step: f.pixel } }), ...(what === "picture" && { part: { of: p.id, mark: st.placed } }), ...(room && { room, key: keyOn(p) }), title: `${isProbe(p) ? cap(`${what === "pattern" ? "Fourier transform of an " : ""}${probed(p)}`) : isPattern(p) ? "Electron diffraction pattern" : what === "pattern" ? "Fourier transform of a micrograph" : "Micrograph"}: ${p.name}` };
+    return { crop, href: dpi === undefined ? undefined : image(source, crop, look, inches, dpi), pixel, unit, bar: barNow(), shades: (part) => shades(source, part, look), marks, inset, ...(f && { counted: { from: f.centre, step: f.pixel } }), ...(what === "picture" && { part: { of: p.id, mark: st.placed } }), ...(room && { room, key: keyOn(p) }), title: `${isProbe(p) ? cap(`${what === "pattern" ? "Fourier transform of an " : ""}${probed(p)}`) : isPattern(p) ? "Electron diffraction pattern" : what === "pattern" ? "Fourier transform of a micrograph" : "Micrograph"}: ${p.name}` };
   }
 
   /** Paint the pixels behind the figure, where they can follow the pointer. */
@@ -1299,7 +1292,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       ...(known && bar.on
         ? [
             field(`Length of the bar (${shows(p) === "pattern" || isPattern(p) ? "nm\u207b\u00b9" : "nm"})`, length),
-            field("Corner", choice([["br", "Bottom right"], ["bl", "Bottom left"], ["tr", "Top right"], ["tl", "Top left"]], bar.at, "Corner of the scale bar", (v) => {
+            field("Corner", choice([["auto", "The emptiest"], ["br", "Bottom right"], ["bl", "Bottom left"], ["tr", "Top right"], ["tl", "Top left"]], bar.at, "Corner of the scale bar", (v) => {
               bar.at = v;
               host.redraw();
             })),
@@ -1672,7 +1665,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       st.tool = TOOLS.find(([t]) => t === s.tool)?.[0] ?? null;
       st.shows = oneOf(st.shows, Object.keys(SHOWS) as Shows[], "picture");
       if (!/^#[\da-f]{6}$/i.test(st.tint)) st.tint = "";
-      st.bar = taken(bar, s.bar);
+      st.bar = taken({ ...bar, at: "br" }, s.bar);
       st.parts = Object.fromEntries(Object.entries(typeof s.parts === "object" && s.parts !== null ? s.parts : {}).filter((e): e is [string, Rect] => isRect(e[1])));
       st.set = settingsFrom(s.set);
       for (const k of Array.isArray(s.kept) ? s.kept : []) {

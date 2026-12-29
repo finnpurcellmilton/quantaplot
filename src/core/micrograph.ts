@@ -341,12 +341,10 @@ export function cropFor(wish: Rect, aspect: number, W: number, H: number): Rect 
   return { x: at(wish.x + wish.width / 2, w, W), y: at(wish.y + wish.height / 2, h, H), width: w, height: h };
 }
 
-/** How bright a part of a picture looks, from 0 for black to 1 for white. */
-export function brightness(m: Pick<Micrograph, "data" | "width" | "height" | "color">, rect: Rect, look: Look): number {
-  const rgba = develop(m, rect, 8, 4, look);
-  let sum = 0;
-  for (let i = 0; i < rgba.length; i += 4) sum += 0.299 * rgba[i] + 0.587 * rgba[i + 1] + 0.114 * rgba[i + 2];
-  return sum / (255 * (rgba.length / 4));
+/** How bright a part of a picture looks, in four rows of 16 places, from 0 for black to 1 for white. */
+export function shades(m: Pick<Micrograph, "data" | "width" | "height" | "color">, rect: Rect, look: Look): number[] {
+  const rgba = develop(m, rect, 16, 4, look);
+  return Array.from({ length: 64 }, (_, i) => (0.299 * rgba[4 * i] + 0.587 * rgba[4 * i + 1] + 0.114 * rgba[4 * i + 2]) / 255);
 }
 
 /** A round length for a scale bar that takes about a quarter of the frame. */

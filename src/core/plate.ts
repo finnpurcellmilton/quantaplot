@@ -11,11 +11,12 @@ export type Corner = "br" | "bl" | "tr" | "tl";
 export interface Bar {
   /** In nm or 1/nm. Left out, a round length that suits the picture is taken. */
   length?: number;
-  at: Corner;
+  /** Left out, the corner where least is in its way. */
+  at?: Corner;
   /** Write the length over it. */
   text: boolean;
-  /** White on dark parts and black on bright ones, or on a box of the other colour. */
-  color: "white" | "black" | "box";
+  /** Left out, white on dark parts and black on bright ones. A box is white, with black on it. */
+  color?: "white" | "black" | "box";
 }
 
 /** Something drawn over the picture, in pixels of the picture. */
@@ -34,6 +35,8 @@ export interface Plate {
   pixel?: number;
   unit: ScaleUnit;
   bar?: Bar;
+  /** How bright the places in a part of the picture look, from 0 for black to 1 for white. */
+  shades?: (part: Rect) => number[];
   marks: Mark[];
   /** A second picture in a corner, such as the Fourier transform. */
   inset?: { href?: string; at: Corner; size: number; marks: Mark[]; crop: Rect; pixel?: number; unit: ScaleUnit; bar: boolean };
@@ -102,7 +105,8 @@ export function plateFrame(o: Pick<FigureOptions, "widthCm" | "heightCm" | "font
 
 type PlateOptions = Pick<FigureOptions, "widthCm" | "heightCm" | "fontPt" | "linePt" | "letter" | "id" | "notes">;
 
-export function renderPlate(p: Plate, o: PlateOptions): { body: string; geometry: PlateGeometry } {
+/** Draws a picture and what is on it. `over` is where other things will cover it, such as insets. */
+export function renderPlate(p: Plate, o: PlateOptions, over: Box[] = []): { body: string; geometry: PlateGeometry } {
   const g = plateFrame(o, p.room);
   const [w, h] = [g.right - g.left, g.bottom - g.top];
   const out: string[] = [];
@@ -123,12 +127,12 @@ export function renderPlate(p: Plate, o: PlateOptions): { body: string; geometry
     out.push(`<rect x="${r2(b.x)}" y="${r2(b.y)}" width="${r2(side)}" height="${r2(side)}" fill="none" stroke="#ffffff" stroke-width="${r2(Math.max(0.5, o.fontPt / 14))}"/>`);
     if (p.inset.bar && p.inset.pixel) out.push(scaleBar({ at: "bl", text: true, color: "white" }, p.inset.crop, p.inset.pixel, p.inset.unit, { left: b.x, right: b.x + side, top: b.y, bottom: b.y + side }, o.fontPt * 0.8));
   }
-  if (p.bar && p.pixel) out.push(scaleBar(p.bar, p.crop, p.pixel, p.unit, g, o.fontPt, inset && p.inset!.at === p.bar.at ? inset : undefined));
   const { from: [x0, y0], step } = p.counted ?? { from: [0, 0], step: 1 };
   const [kx, ky] = [w / p.crop.width, h / p.crop.height];
   const px = (x: number) => g.left + (x0 + x / step - p.crop.x) * kx;
   const py = (y: number) => g.top + (y0 + y / step - p.crop.y) * ky;
   const noted = layNotes(o.notes ?? [], { ...g, px, py, picture: true }, o.linePt);
+  if (p.bar && p.pixel) out.push(scaleBar(p.bar, p.crop, p.pixel, p.unit, g, o.fontPt, { shades: p.shades, inset: inset && { ...inset, at: p.inset!.at }, over: [...over, ...noted.flatMap((n) => n.place.box ?? [])] }));
   out.push(...noted.map((n) => n.under + (n.between ?? "") + n.over));
   if (p.key) out.push(drawKey(p.key, g, p.room ?? 0, o.fontPt));
   if (o.letter) out.push(`<text x="${r2(o.fontPt * 0.4)}" y="${r2(o.fontPt * 1.15)}" font-size="${r2(o.fontPt * 1.15)}" font-weight="bold">${writing(o.letter, o.fontPt)}</text>`);
@@ -159,7 +163,25 @@ export const markOf = (crop: Rect, text: string, size: number): FigureNote => ({
 
 const image = (href: string, x: number, y: number, w: number, h: number): string => `<image x="${r2(x)}" y="${r2(y)}" width="${r2(w)}" height="${r2(h)}" preserveAspectRatio="none" href="${href}"/>`;
 
-function scaleBar(bar: Bar, crop: Rect, pixel: number, unit: ScaleUnit, g: { left: number; right: number; top: number; bottom: number }, f: number, beside?: Box): string {
+const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / (v.length || 1);
+const spread = (v: number[], middle = mean(v)) => Math.sqrt(mean(v.map((s) => (s - middle) ** 2)));
+const meet = (a: Box, b: Box) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** The corner with the least in it. The bottom right is the usual one, and only gives way where more than noise is in it. */
+function emptiest(busy: (at: Corner) => number): Corner {
+  const all = (["br", "bl", "tr", "tl"] as const).map((at) => ({ at, busy: busy(at) }));
+  const enough = Math.max(0.08, Math.min(...all.map((c) => c.busy)) + 0.02);
+  return all.find((c) => c.busy <= enough)!.at;
+}
+
+/** What is around a scale bar: the picture under it, a second picture in a corner, and what will cover the first one. */
+interface Around {
+  shades?: Plate["shades"];
+  inset?: Box & { at: Corner };
+  over?: Box[];
+}
+
+function scaleBar(bar: Bar, crop: Rect, pixel: number, unit: ScaleUnit, g: { left: number; right: number; top: number; bottom: number }, f: number, { shades = () => [], inset, over = [] }: Around = {}): string {
   const across = crop.width * pixel;
   const length = bar.length && bar.length > 0 ? bar.length : barLength(across);
   const w = ((g.right - g.left) * length) / across;
@@ -169,16 +191,31 @@ function scaleBar(bar: Bar, crop: Rect, pixel: number, unit: ScaleUnit, g: { lef
   const tw = bar.text ? textWidth(text) * f : 0;
   const block = Math.max(w, tw);
   const tall = thick + (bar.text ? f * 1.12 : 0);
-  let x = bar.at[1] === "r" ? g.right - gap - block : g.left + gap;
-  // next to a picture in the same corner, not on it
-  if (beside) x += bar.at[1] === "r" ? beside.x - g.right : beside.x + beside.width - g.left;
-  const y = bar.at[0] === "b" ? g.bottom - gap - tall : g.top + gap;
-  const ink = bar.color === "white" ? "#ffffff" : "#000000";
+  const boxIn = (at: Corner): Box => {
+    const x = at[1] === "r" ? g.right - gap - block : g.left + gap;
+    // next to a picture in the same corner, not on it
+    const aside = inset?.at !== at ? 0 : at[1] === "r" ? inset.x - g.right : inset.x + inset.width - g.left;
+    return { x: x + aside, y: at[0] === "b" ? g.bottom - gap - tall : g.top + gap, width: block, height: tall };
+  };
+  const k = crop.width / (g.right - g.left);
   const pad = f * 0.35;
+  /** What lies under a box, and close enough to touch the end of the bar. */
+  const under = (b: Box) => shades({ x: crop.x + (b.x - pad - g.left) * k, y: crop.y + (b.y - pad - g.top) * k, width: (b.width + 2 * pad) * k, height: (b.height + 2 * pad) * k });
+  const at = bar.at ?? emptiest((c) => (inset?.at === c || over.some((b) => meet(b, boxIn(c))) ? Infinity : spread(under(boxIn(c)))));
+  const { x, y } = boxIn(at);
+  const [wide, high] = [Math.min(crop.width, length / pixel), crop.height * 0.12];
+  const color = bar.color ?? (mean(shades({ x: at[1] === "r" ? crop.x + crop.width - wide : crop.x, y: at[0] === "b" ? crop.y + crop.height - high : crop.y, width: wide, height: high })) > 0.55 ? "black" : "white");
+  const [ink, other] = color === "white" ? ["#ffffff", "#000000"] : ["#000000", "#ffffff"];
+  // a thin rim, like that of notes, where something nearly as bright or as dark as the letters lies under them
+  const lost = color !== "box" && under(boxIn(at)).some((s) => Math.abs(s - (color === "white" ? 1 : 0)) < 0.3);
+  const rim = lost ? ` stroke="${other}" stroke-opacity="0.75" stroke-width="${r2(f * 0.22)}" stroke-linejoin="round"` : "";
+  const letters = (look: string) => `<text x="${r2(x + block / 2)}" y="${r2(y + f * 0.8)}" text-anchor="middle" font-size="${r2(f)}"${look}>${writing(text, f)}</text>`;
+  const strip = (look: string) => `x="${r2(x + (block - w) / 2)}" y="${r2(y + tall - thick)}" width="${r2(w)}" height="${r2(thick)}"${look}/>`;
   return [
-    bar.color === "box" ? `<rect x="${r2(x - pad)}" y="${r2(y - pad * 0.6)}" width="${r2(block + 2 * pad)}" height="${r2(tall + 1.4 * pad)}" fill="#ffffff"/>` : "",
-    bar.text ? `<text x="${r2(x + block / 2)}" y="${r2(y + f * 0.8)}" text-anchor="middle" font-size="${r2(f)}" fill="${ink}">${writing(text, f)}</text>` : "",
-    `<rect class="scale" x="${r2(x + (block - w) / 2)}" y="${r2(y + tall - thick)}" width="${r2(w)}" height="${r2(thick)}" fill="${ink}"/>`,
+    color === "box" ? `<rect x="${r2(x - pad)}" y="${r2(y - pad * 0.6)}" width="${r2(block + 2 * pad)}" height="${r2(tall + 1.4 * pad)}" fill="#ffffff"/>` : "",
+    rim && `<rect ${strip(` fill="none"${rim}`)}`,
+    bar.text ? (rim && letters(rim)) + letters(` fill="${ink}"`) : "",
+    `<rect class="scale" ${strip(` fill="${ink}"`)}`,
   ].join("");
 }
 

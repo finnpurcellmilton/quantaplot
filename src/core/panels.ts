@@ -1,5 +1,5 @@
 import { describe, renderBody, wrap, type Box, type Drawn, type FigureOptions, type Series } from "./figure";
-import { markOf, partsOf, renderPlate, type Plate } from "./plate";
+import { markOf, partsOf, plateFrame, renderPlate, type Plate } from "./plate";
 
 /* Several plots in one figure: rows of equal panels whose frames line up, with a letter on each. */
 
@@ -149,17 +149,18 @@ export function renderPanels(all: Panel[], l: Layout): Figure {
       inside.forEach((_, k) => at(k, d.geometry.drawings[(all[own[i]].options.drawings?.length ?? 0) + k]));
     } else {
       // a picture has no empty places, so an inset goes in its top right corner
-      const plate = renderPlate(panels[i].plate!, options[i]);
-      const g = plate.geometry;
-      body = plate.body;
+      const plate = panels[i].plate!;
+      const g = plateFrame(options[i], plate.room);
       area(i, g);
-      inside.forEach((n, k) => {
+      const over = inside.map((n, k) => {
         const { width, height } = small[n]!;
         const [x, y] = all[n].inset!.at ?? [1, 0];
         const b = { width, height, x: Math.min(Math.max(g.left + x * (g.right - g.left) - width / 2, g.left), g.right - width), y: Math.min(Math.max(g.top + y * (g.bottom - g.top) - height / 2, g.top), g.bottom - height) };
         at(k, b);
         more += `<g class="drawing" transform="translate(${b.x.toFixed(2)} ${b.y.toFixed(2)})">${small[n]!.svg}</g>`;
+        return b;
       });
+      body = renderPlate(plate, options[i], over).body;
     }
     return `<g transform="translate(${boxes[i].x.toFixed(2)} ${boxes[i].y.toFixed(2)})">${body}${more}</g>`;
   }).join("");

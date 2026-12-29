@@ -1934,6 +1934,12 @@ async function microscopy() {
     under.push(await page.locator("#hint").innerText());
   }
   check("a frame of another shape says what it cuts off", /cuts off 4\d% of it, at the top and bottom/.test(under[1]) && !/cuts off/.test(under[0] + under[2]), under[1]);
+  const places = [];
+  for (const corner of ["tl", "auto"]) {
+    await page.selectOption('[aria-label="Corner of the scale bar"]', corner);
+    places.push(/class="scale" x="([\d.]+)" y="([\d.]+)"/.exec(await figure()).slice(1).map(Number));
+  }
+  check("the scale bar goes to the corner that is chosen, or finds one itself", places[0].every((v) => v < 30) && places[1].every((v) => v > 100), places.join(" and "));
   await tool("Particles");
   await page.click("#find");
   await page.waitForSelector("#analyse .results");

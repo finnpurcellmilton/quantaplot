@@ -4,7 +4,7 @@
 
 ## Electron micrographs and EDX
 
-- **Puts micrographs in figures.** TEM, STEM and SEM pictures open with the scale that is in the file, and get a scale bar. For a PNG or a scan, draw along the bar that is printed on it. Change the brightness and contrast, zoom to a part, and put pictures, histograms and spectra side by side as panels.
+- **Puts micrographs in figures.** TEM, STEM and SEM pictures open with the scale that is in the file, and get a scale bar in the emptiest corner. For a PNG or a scan, draw along the bar that is printed on it. Change the brightness and contrast, zoom to a part, and put pictures, histograms and spectra side by side as panels.
 
 ![A simulated micrograph of quantum dots with an outline around each and a scale bar. Beside it are the choices for the search, and the mean and median diameter](micrographs.png)
 

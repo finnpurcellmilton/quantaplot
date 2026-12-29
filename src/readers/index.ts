@@ -62,8 +62,8 @@ const FEW = 8;
 export async function openFile(bytes: Uint8Array, name: string, engine?: () => Promise<Engine>): Promise<Opened> {
   if (bytes.length === 0) throw new ReadError("This file is empty.");
   if (bytes.length > 64 && bytes.every((b) => b === 0)) throw new ReadError("This file holds nothing but zeros, so its readings are gone. That happens when copying or syncing breaks off. Look for another copy, or for an older version of it in your cloud storage.");
-  // a database fills its pages from their ends, and an NMR experiment that was stopped ends in empty rows
-  const { bytes: whole, lost = isSqlite(bytes) || isNmrPart(name) ? undefined : emptyEnd(bytes), torn } = mendText(bytes);
+  // an NMR experiment that was stopped ends in empty rows
+  const { bytes: whole, lost = isNmrPart(name) ? undefined : emptyEnd(bytes), torn } = mendText(bytes);
   try {
     const o = await readAny(whole, name, engine);
     if ("traces" in o ? !o.traces.length : "collection" in o && !o.collection.sets.some((s) => s.offers.length)) throw new ReadError(("left" in o && o.left?.[0]) || "No curve was found in this file. It may have broken off early, or hold only the settings of a measurement.");

@@ -486,6 +486,8 @@ describe("measurement files", () => {
     expect(o.traces.map((t) => [t.name, t.kind, t.x.length])).toEqual([["Latex", "psd", 70], ["Latex", "acf", 150]]);
     expect(o.traces[0].sizing).toEqual({ mean: 98, material: "Polystyrene" });
     await expect(openFile(database((db) => db.exec("CREATE TABLE a (b)")), "x.db")).rejects.toThrow(/isn\u2019t a file of measurements/);
+    // that one ends in an empty page, and here the last page is lost
+    await expect(openFile(b.slice().fill(0, b.length - 4096), "a.zmes")).rejects.toThrow(/^The last \d+% of this file are zeros/);
   });
 });
 

@@ -1565,6 +1565,7 @@ async function plotting() {
     const [p] = await Promise.all([page.waitForEvent("download"), page.click("#png")]);
     await p.saveAs(resolve(pictures, "fit.png"));
   }
+  check("beside a fit the response is as grey as on the figure", (await page.locator("#figure svg").innerHTML()).includes('stroke="#7a8494"'));
   await page.selectOption('#measure select[aria-label="Instrument response"]', "none");
   check("the tail can be fitted alone", (await page.locator("#answer").innerText()).includes("averages come out too long"), await answer());
   await page.locator("#models input").first().check();

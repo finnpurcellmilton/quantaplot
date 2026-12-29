@@ -1,6 +1,7 @@
 import { averages, averagesOf, cleanPrompt, early, improves, type DecayFit, type Spread } from "../core/decay";
 import type { Series } from "../core/figure";
 import { lifetime, lifetimeReport, modelName, shown, timeUnit, verdict, widthText, withError, type Lifetime, type LifetimeInput } from "../core/lifetime";
+import { GREY, hasOldColours } from "../core/palette";
 import { SHAPE_NAME, SHAPES, SYMBOLS, type Shape } from "../core/spread";
 import { convertX } from "../core/units";
 import { figure } from "../core/working";
@@ -219,7 +220,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
     const what = "Photoluminescence decay of [sample] in [solvent]";
     if (typeof r === "string") return { series, yLabel: "Counts", range: null, hint, caption: `${what}.`, from: [t] };
     const prompt = promptFor(t);
-    if (prompt) series.push({ label: "Instrument response", color: "#9aa3b0", dash: "", x: x(prompt.x), y: prompt.y });
+    if (prompt) series.push({ label: "Instrument response", color: hasOldColours() ? "#9aa3b0" : GREY, dash: "", x: x(prompt.x), y: prompt.y });
     const { lo, hi } = r.window;
     const times = x(t.x.subarray(lo, hi + 1));
     const f = shown(r);

@@ -1,3 +1,4 @@
+import { italics } from "./ink";
 import { area, toUnit, valueAt, type Points } from "./process";
 import { CITE } from "./sources";
 import type { Spectrum } from "./types";
@@ -184,12 +185,12 @@ export function sphereReport(o: SphereInput, r: SphereYield, corrected = false):
     text:
       `Absolute photoluminescence quantum yields were measured in an integrating sphere [maker and diameter] with excitation at ${lit} nm. ` +
       (b
-        ? "The spectra were recorded without the sample (a), with the sample beside the beam (b) and in the beam (c), and \u03a6 = (E_{c} \u2212 (1 \u2212 A)E_{b}) / (L_{a}A) with A = 1 \u2212 L_{c}/L_{b}, where E and L are the numbers of photons in the emission band and in the excitation line. "
-        : "The spectra were recorded without (a) and with (s) the sample in the beam, and \u03a6 = (E_{s} \u2212 E_{a}) / (L_{a} \u2212 L_{s}), where E and L are the numbers of photons in the emission band and in the excitation line. ") +
+        ? `The spectra were recorded without the sample (a), with the sample beside the beam (b) and in the beam (c), and ${italics("\u03a6 = (E_{c} \u2212 (1 \u2212 A)E_{b}) / (L_{a}A)")} with ${italics("A = 1 \u2212 L_{c}/L_{b}")}, where ~{E} and ~{L} are the numbers of photons in the emission band and in the excitation line. `
+        : `The spectra were recorded without (a) and with (s) the sample in the beam, and ${italics("\u03a6 = (E_{s} \u2212 E_{a}) / (L_{a} \u2212 L_{s})")}, where ~{E} and ~{L} are the numbers of photons in the emission band and in the excitation line. `) +
       `The excitation line was integrated from ${nm(o.line)} and the emission from ${nm(o.band)}.${o.power ? " Power was converted to numbers of photons by multiplying by the wavelength." : ""}`,
     cites: [b ? CITE.deMello : CITE.wurth],
   });
-  if (r.inner !== undefined) out.written.method.push({ text: `Reabsorption was corrected for as \u03a6/(1 \u2212 a + a\u03a6), where a is the reabsorbed share of the emission, from a comparison of its band with that of a dilute sample scaled to the same height above ${figure(o.thin!.from)} nm.`, cites: [CITE.ahn] });
+  if (r.inner !== undefined) out.written.method.push({ text: `Reabsorption was corrected for as ${italics("\u03a6/(1 \u2212 a + a\u03a6)")}, where ~{a} is the reabsorbed share of the emission, from a comparison of its band with that of a dilute sample scaled to the same height above ${figure(o.thin!.from)} nm.`, cites: [CITE.ahn] });
   if (!corrected) out.written.method.push({ text: "[Say whether the spectra were corrected for the response of the sphere and the detector.]" });
   return out;
 }

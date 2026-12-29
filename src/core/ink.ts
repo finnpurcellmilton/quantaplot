@@ -43,6 +43,26 @@ const scriptSize = (size: number): number => Math.min(Math.max(size * 0.72, 6), 
 
 export const plain = (s: string) => s.replace(MARKUP, "$2");
 
+/** What stays upright in a formula: functions, the numbers e and \u03c0, and the signs for a change and for a sum. */
+const UPRIGHT = /^(?:a?(?:sin|cos|tan)h?|coth|exp|ln|log|erfc?|max|min|sign|pH|[e\u03c0\u0393\u0394\u03a3])$/;
+/** The letters of a formula, with a mark around each symbol. `r` is "^" for those that are raised. */
+const marked = (s: string, r = ""): string => s.split(/(pH|[\u0393\u0394\u03a3]|(?:(?![\u0393\u0394\u03a3])\p{L})+)/u).map((w, i) => (!w ? "" : i % 2 && !UPRIGHT.test(w) ? `${r}~{${w}}` : r ? `${r}{${w}}` : w)).join("");
+/**
+ * A formula in the text for Word, with the symbols of quantities in italics as IUPAC asks for: `E_{1/2}` becomes `~{E}_{1/2}`,
+ * and `v^{b}` becomes `~{v}^~{b}`. What stands below a letter is a label and stays upright. Only `runs` and `rich` know this mark.
+ */
+export const italics = (formula: string): string => formula.split(/(~\{[^{}]*\}|[_^]~?\{[^{}]*\})/).map((s, i) => (!(i % 2) ? marked(s) : s.startsWith("^{") ? marked(s.slice(2, -1), "^") : s)).join("");
+/** A letter that stands for a quantity wherever it is: with an index of letters, before "=", and in p/p\u2080, g\u2082, R\u00b2 and \u03c7\u00b2. */
+const SYMBOL = /(?<=(?:^|\P{L})[p\u0394]?)(?:\p{L}(?=_\{(?:[A-Za-z]+(?:\/2)?|0|1\/2)\}|(?:[_^]\{[^{}]*\})? = )|p(?=\/p_)|g(?=_\{[12]\})|[R\u03c7](?=\^\{2\}))/gu;
+/** One that ends the name of a quantity, as in "Overlap J", "Spread of ln k", "2\u03b8" and "d". A capital alone can be an element, and stays upright. */
+const ENDING = /(?<=(?:^|\P{L})[p\u0394]?)(?:[\u0393\u03b1-\u03c9\u03a6](?=(?:_\{\d\})?$)|[RQCEKTkn](?=_\{\d\}$)|k(?=\^\{0\}$|\[)|(?<=(?:[Oo]verlap|[Ii]ntegral|[Cc]onstant|[Cc]oefficient|of|ln|,) |\u221a)[A-Za-z]$|^[a-zD]$|^g(?= at )|V(?=\/A$)|(?<=V\/)A$)/gu;
+/** Words about a value for Word, with the symbols in them in italics. */
+export const italicNote = (s: string): string => s.replace(SYMBOL, "~{$&}");
+/** The same for the name of the value. */
+export const italicName = (name: string): string => italicNote(name).replace(ENDING, "~{$&}");
+/** The same without the marks for italics. */
+export const upright = (s: string): string => s.replace(/([_^])~(?=\{)|~\{([^{}]*)\}/g, "$1$2");
+
 /** Text for a drawing, with its sub- and superscripts, safe to put into a document. */
 export const writing = (s: string, size: number): string => markup(s, size);
 

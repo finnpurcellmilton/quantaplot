@@ -1,5 +1,6 @@
 import { MDEG_PER_DELTA_A } from "../readers/jasco";
 import { noise } from "./fit";
+import { italics } from "./ink";
 import { withError } from "./lifetime";
 import { toUnit, usable, valueAt, type Points } from "./process";
 import { CITE } from "./sources";
@@ -159,9 +160,9 @@ export function gReport(o: GInput, s: GSpectrum, x: number): Report | null {
     cautions: [],
     sources: [],
     written: {
-      result: `${o.cd.name}: g = ${gWithError(g, error)} at ${at}.`,
+      result: `${o.cd.name}: ~{g} = ${gWithError(g, error)} at ${at}.`,
       method: [
-        { text: `The dissymmetry factor is g = \u0394A/A, with \u0394A = \u03b8/${MDEG_PER_DELTA_A} for the CD signal \u03b8 in mdeg.`, cites: [CITE.jasco] },
+        { text: `The dissymmetry factor is ${italics("g = \u0394A/A")}, with ${italics("\u0394A = \u03b8")}/${MDEG_PER_DELTA_A} for the CD signal ~{\u03b8} in mdeg.`, cites: [CITE.jasco] },
         ...(o.cdBlank || o.absorbanceBlank ? [{ text: `A solvent blank was subtracted from the ${[o.cdBlank && "CD", o.absorbanceBlank && "absorbance"].filter(Boolean).join(" and the ")} first.` }] : []),
         ...(o.zeroAt !== undefined ? [{ text: `Both were set to zero at ${figure(o.zeroAt)} nm.` }] : []),
         ...(o.factor !== 1 ? [{ text: `Absorbance was multiplied by ${o.factor}, because [it was measured in another cell or at another dilution].` }] : []),

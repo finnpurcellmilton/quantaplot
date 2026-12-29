@@ -2,6 +2,7 @@ import { circuitDrawing } from "../core/circuitdraw";
 import type { Series } from "../core/figure";
 import { compareCircuits, DIFFUSIONS, fitCircuit, hasCable, isSound, LAYOUTS, needsCable, partsOf, sameCircuit, type Circuit, type Compared, type Diffusion, type Impedance, type Layout, type Weights } from "../core/impedance";
 import { checkReport, circuitReport, circuitText, DIFFUSE, fitTable, hertz, judge, noiseOf, ohmOf, percent, readings, verdict, type Cell, type Range } from "../core/impeded";
+import { italics } from "../core/ink";
 import { kramersKronig } from "../core/kramers";
 import type { Trace } from "../core/trace";
 import type { Report } from "../core/working";
@@ -152,7 +153,7 @@ export function impedanceTools(p: Parts): ImpedanceTools {
         from: [t],
         hint: "Differences that go in waves and leave the dashed lines come from a cell that changed, or from the instrument.",
         title: `Differences between the impedance of ${flat(t.name)} and the Kramers\u2013Kronig relations`,
-        caption: `Linear Kramers\u2013Kronig test of the impedance of [sample]: relative residuals, in % of |Z|, of a fit of RC elements in series, which obeys the Kramers\u2013Kronig relations. The dashed lines are at \u00b1${short(limit)}%.`,
+        caption: `Linear Kramers\u2013Kronig test of the impedance of [sample]: relative residuals, in % of |~{Z}|, of a fit of RC elements in series, which obeys the Kramers\u2013Kronig relations. The dashed lines are at \u00b1${short(limit)}%.`,
       };
     },
     dragFits: () => test.drag === "fit" && test.show === "off" && spectra().length > 0,
@@ -312,7 +313,7 @@ export function impedanceTools(p: Parts): ImpedanceTools {
         from: [t],
         hint: "A circuit that suits the cell leaves only noise. Waves say that something is missing.",
         title: `What a fit of ${flat(circuitText(fit.circuit))} leaves over of the impedance of ${flat(t.name)}`,
-        caption: `Relative residuals, in % of |Z|, of a fit of the impedance of [sample] with the equivalent circuit ${circuitText(fit.circuit)}.`,
+        caption: `Relative residuals, in % of |~{Z}|, of a fit of the impedance of [sample] with the equivalent circuit ${italics(circuitText(fit.circuit))}.`,
       };
     },
     fits() {

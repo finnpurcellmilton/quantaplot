@@ -209,7 +209,7 @@ export function cellReport(c: Cell, a: About, other?: Cell): Report {
   return {
     results, steps, cautions, sources: [CITE.delft, ...(c.fill > ideal ? [CITE.green, CITE.lin] : [])],
     written: {
-      result: `${a.name} has ${eta === undefined ? "" : `a power conversion efficiency of ${(100 * eta).toFixed(1)}%, `}V_{oc} = ${c.open.toFixed(2)} V, ${I}_{sc} = ${amps(c.short)} and a fill factor of ${(100 * c.fill).toFixed(0)}%${a.way ? `, scanned ${a.way}` : ""}${a.scan ? ` at ${a.scan}` : ""}.`,
+      result: `${a.name} has ${eta === undefined ? "" : `a power conversion efficiency of ${(100 * eta).toFixed(1)}%, `}~{V}_{oc} = ${c.open.toFixed(2)} V, ~{${I}}_{sc} = ${amps(c.short)} and a fill factor of ${(100 * c.fill).toFixed(0)}%${a.way ? `, scanned ${a.way}` : ""}${a.scan ? ` at ${a.scan}` : ""}.`,
       method: [{ text: `${eta === undefined ? "Fill factors" : "Power conversion efficiencies and fill factors"} were calculated from the maximum power point of the current\u2013voltage curve${eta === undefined ? "" : `, for an irradiance of ${figure(a.light)} mW cm^{\u22122}`}.` }],
     },
   };

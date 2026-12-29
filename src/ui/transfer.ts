@@ -156,7 +156,7 @@ export function transferTool(p: Parts): ToolPanel {
       yLabel: "Normalised",
       ownUnit: true,
       from: [o.donor, o.acceptor],
-      caption: `Emission of the donor and absorption of the acceptor in [solvent], each normalised to its maximum. The shaded area shows their spectral overlap${typeof full === "string" ? "." : `, for a F\u00f6rster distance of ${full.r0.toFixed(1)} nm (J = ${figure(full.j, 3)} M^{\u22121} cm^{\u22121} nm^{4}).`}`,
+      caption: `Emission of the donor and absorption of the acceptor in [solvent], each normalised to its maximum. The shaded area shows their spectral overlap${typeof full === "string" ? "." : `, for a F\u00f6rster distance of ${full.r0.toFixed(1)} nm (~{J} = ${figure(full.j, 3)} M^{\u22121} cm^{\u22121} nm^{4}).`}`,
     };
   }
 

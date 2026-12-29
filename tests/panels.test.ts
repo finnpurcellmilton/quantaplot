@@ -92,7 +92,7 @@ describe("the text for panels", () => {
     const b = shown("b", [trace("emission")], { unit: "eV", rescaled: true });
     const how = (s: Shown[]) => methods(s, [], [], "1").methods.join(" ");
     expect(how([a, b])).toContain("Wavelengths were converted to photon energies");
-    expect(how([a, b])).toContain("In (b), emission intensities were multiplied by \u03bb^{2}/hc");
+    expect(how([a, b])).toContain("In (b), emission intensities were multiplied by ~{\u03bb}^{2}/~{hc}");
     expect(how([a, b, shown("c", [trace("decay")], { unit: "ns" })])).toContain("In (a) and (b), wavelengths were converted");
     expect(how([a, shown("b", [])])).toContain("Wavelengths were converted");
   });

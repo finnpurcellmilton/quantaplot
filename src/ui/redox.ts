@@ -374,7 +374,7 @@ export function redoxTools(p: Parts): RedoxTools {
       return {
         series, xLabel: log ? "log (v / V s^{\u22121})" : "v^{1/2} (V^{1/2} s^{\u22121/2})", yLabel: log ? `log (i_{p}${unit && ` / ${unit}`})` : `Peak current${unit && ` (${unit})`}`, ownUnit: true, high: log,
         view: log ? [from - pad, to + pad] : [0, to + pad], from: measured().flatMap((q) => waysOf(q.t)),
-        caption: `${log ? "Logarithm of the" : "Randles\u2013\u0160ev\u010d\u00edk plot of the"} ${a.ox ? "anodic" : "cathodic"} peak current of [sample] in [solvent] against ${log ? "that of the scan rate" : "the square root of the scan rate"}. The dashed line is a linear fit${log ? ` with a slope of ${f.power.toFixed(2)}` : D === null ? "" : `, which gives D ${D.least ? "\u2265" : "="} ${D.value}`}.`,
+        caption: `${log ? "Logarithm of the" : "Randles\u2013\u0160ev\u010d\u00edk plot of the"} ${a.ox ? "anodic" : "cathodic"} peak current of [sample] in [solvent] against ${log ? "that of the scan rate" : "the square root of the scan rate"}. The dashed line is a linear fit${log ? ` with a slope of ${f.power.toFixed(2)}` : D === null ? "" : `, which gives ~{D} ${D.least ? "\u2265" : "="} ${D.value}`}.`,
         hint: "Point at a dot to see which voltammogram it is from.",
       };
     },

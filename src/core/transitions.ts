@@ -197,7 +197,7 @@ export function heatReport(t: Heat, r: HeatRow, more: Extra = {}): Report {
     cautions.push(`The heat of melting of a perfect crystal can\u2019t be measured directly, and the literature has several values${name === WHOLE.PLA.name ? ", for PLA from 82 to 203 J/g" : ""}. Compare crystallinities only where the same value was used.`);
     if (more.unfinished && !c.down && !more.unfinished.exo) cautions.push("The run ended in the middle of an endothermic peak, whose heat isn\u2019t in this. If that is part of the melting, the crystallinity is wrong.");
     if (x.share < 0 || x.share > 100) cautions.push("A crystallinity has to lie between 0 and 100%. Check which peaks count, the mass of the sample and \u0394H\u00b0.");
-    report.method.push({ text: `The degree of crystallinity was calculated as X_{c} = ${c.down ? "\u0394H_{c}" : "(\u0394H_{m} \u2212 \u0394H_{cc})"}/(w \u00b7 \u0394H\u00b0), where ${c.down ? "\u0394H_{c} is the enthalpy of crystallisation" : "\u0394H_{m} and \u0394H_{cc} are the enthalpies of melting and of cold crystallisation"}, w is the mass fraction of the polymer (${figure(x.part)}) and \u0394H\u00b0 = ${figure(x.whole)} J g^{\u22121} is the enthalpy of melting of fully crystalline ${name}.`, ...(cite && { cites: [cite] }) });
+    report.method.push({ text: `The degree of crystallinity was calculated as ~{X}_{c} = ${c.down ? "\u0394~{H}_{c}" : "(\u0394~{H}_{m} \u2212 \u0394~{H}_{cc})"}/(~{w} \u00b7 \u0394~{H}\u00b0), where ${c.down ? "\u0394~{H}_{c} is the enthalpy of crystallisation" : "\u0394~{H}_{m} and \u0394~{H}_{cc} are the enthalpies of melting and of cold crystallisation"}, ~{w} is the mass fraction of the polymer (${figure(x.part)}) and \u0394~{H}\u00b0 = ${figure(x.whole)} J g^{\u22121} is the enthalpy of melting of fully crystalline ${name}.`, ...(cite && { cites: [cite] }) });
     report.said.push(`a crystallinity of ${x.share.toFixed(1)}%`);
   }
   return {
@@ -270,7 +270,7 @@ export function heatReport(t: Heat, r: HeatRow, more: Extra = {}): Report {
       results,
       cautions: own,
       sources: [CITE.iso2, CITE.ictac],
-      said: [`the glass transition${r.name ? ` (${r.name})` : ""} on ${c.down ? "cooling" : "heating"} at ${pace} is at T_{g} = ${degrees(g.middle)}${c.perGram ? `, with a change in heat capacity \u0394c_{p} of ${full(cp, 2)} J g^{\u22121} K^{\u22121}` : ""}`],
+      said: [`the glass transition${r.name ? ` (${r.name})` : ""} on ${c.down ? "cooling" : "heating"} at ${pace} is at ~{T}_{g} = ${degrees(g.middle)}${c.perGram ? `, with a change in heat capacity \u0394~{c}_~{p} of ${full(cp, 2)} J g^{\u22121} K^{\u22121}` : ""}`],
       method: [{ text: `Glass transition temperatures are midpoint temperatures (half-step height), at which the DSC curve is half-way between the extrapolated baselines before and after the step.`, cites: [CITE.iso2] }],
     };
   }

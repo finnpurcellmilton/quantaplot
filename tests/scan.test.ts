@@ -374,7 +374,7 @@ describe("what is written about a map", () => {
     expect(r.results[0]).toMatchObject({ name: "Highest at", note: "excitation / emission" });
     expect(r.written.method.map((m) => m.text).join(" ")).toMatch(/^The excitation\u2013emission map was assembled from 11 emission spectra, recorded for excitation from 380 to 480 nm in steps of 10 nm\. Scattered light \(first-order Rayleigh\) was removed within \u00b1[\d.]+ nm of the excitation wavelength\.$/);
     expect(told(scan({ light: "fill" })).written.method[1].cites?.[0].text).toContain("Bahram");
-    expect(told(scan({ shown: "eV" })).written.method.at(-1)!.text).toContain("multiplied by \u03bb^{2}/hc");
+    expect(told(scan({ shown: "eV" })).written.method.at(-1)!.text).toContain("multiplied by ~{\u03bb}^{2}/~{hc}");
   });
 
   /** Emission that is a Gaussian in photons per eV, with the noise of so many counts at the top. */

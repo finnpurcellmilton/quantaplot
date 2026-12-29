@@ -271,7 +271,7 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
     steps,
     cautions,
     sources,
-    written: { result: `The ${of === "lines" ? "distances have a mean" : `${thing}s have a mean ${name}`} of ${value} nm (mean \u00b1 standard deviation, n = ${s.n}).`, method },
+    written: { result: `The ${of === "lines" ? "distances have a mean" : `${thing}s have a mean ${name}`} of ${value} nm (mean \u00b1 standard deviation, ~{n} = ${s.n}).`, method },
   };
 }
 
@@ -430,8 +430,8 @@ function aboutArea(p: Picture, h: Heights): Report {
     ],
     sources: [CITE.iso25178],
     written: {
-      result: `The root mean square roughness Sq is ${v(r.Sq)} over an area of ${size}.${b ? ` The two main levels are ${v(b.at - a.at)} apart.` : ""}`,
-      method: [{ text: `The root mean square roughness Sq was calculated from the ${height ? "heights" : "values"} of all pixels in the area${b ? `, and the distance between levels from the maxima of the ${height ? "height distribution" : "distribution of the values"}` : ""}.`, cites: [CITE.iso25178] }],
+      result: `The root mean square roughness ~{Sq} is ${v(r.Sq)} over an area of ${size}.${b ? ` The two main levels are ${v(b.at - a.at)} apart.` : ""}`,
+      method: [{ text: `The root mean square roughness ~{Sq} was calculated from the ${height ? "heights" : "values"} of all pixels in the area${b ? `, and the distance between levels from the maxima of the ${height ? "height distribution" : "distribution of the values"}` : ""}.`, cites: [CITE.iso25178] }],
     },
   };
 }

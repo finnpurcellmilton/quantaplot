@@ -1,5 +1,6 @@
 import { barsShow, type GivenError } from "./bars";
 import { coreOf, isCounted, isPhoto, isSurvey, photonName, photonOf, regionName } from "./photo";
+import { italicName, italicNote, italics } from "./ink";
 import { list, lowered, yLabel } from "./labels";
 import { nucleusText } from "./nmr";
 import { referenced } from "./nmrsignals";
@@ -321,7 +322,7 @@ function describe(s: Shown, typed: Typed, last: Lighted[] = []): string[] {
   const out: string[] = [];
   const has = (k: Kind) => s.traces.some((t) => t.kind === k);
   if (s.own && s.traces.length && s.traces.every((t) => isSizing(t.kind))) out.push(s.own.replaceAll(GAPS.medium, liquidOf(s.traces)).replaceAll(GAPS.sample, simulated ? "simulated particles" : GAPS.sample));
-  else if (s.own && s.traces.length && s.traces.every((t) => isSorption(t.kind))) out.push(s.own.replaceAll(GAPS.sample, simulated ? `${s.traces.length > 1 ? "" : "a "}simulated sample${s.traces.length > 1 ? "s" : ""}` : GAPS.sample));
+  else if (s.own && s.traces.length && s.traces.every((t) => isSorption(t.kind))) out.push(s.own.replaceAll(`${GAPS.sample} in ${GAPS.medium}`, GAPS.sample).replaceAll(GAPS.sample, simulated ? `${s.traces.length > 1 ? "" : "a "}simulated sample${s.traces.length > 1 ? "s" : ""}` : GAPS.sample));
   else if (s.own && s.traces.length && s.traces.every((t) => isImpedance(t.kind))) out.push(s.own.replaceAll(GAPS.sample, simulated ? (s.traces.length > 1 ? "simulated electrodes" : "a simulated electrode") : GAPS.sample));
   else if (s.own) out.push(s.own.replaceAll(`${GAPS.sample} in ${GAPS.medium}`, of));
   else if (s.nmr && s.traces.length) out.push(...shifted(s, simulated));
@@ -730,8 +731,8 @@ function powders(traces: Trace[]): Sentence[] {
   const said = traces.map((t) => {
     const [r, x] = [t.recorded ?? {}, radiationOf(t)];
     const name = r.instrument;
-    const by = x.guessed ? "[Cu K\u03b1] radiation" : radiationText(x);
-    const angles = t.xUnit === "2theta" ? ` from ${Number(t.x[0].toFixed(1))} to ${Number(t.x[t.x.length - 1].toFixed(1))}\u00b0 in 2\u03b8` : "";
+    const by = x.guessed ? "[Cu K\u03b1] radiation" : radiationText(x).replace("\u03bb", "~{\u03bb}");
+    const angles = t.xUnit === "2theta" ? ` from ${Number(t.x[0].toFixed(1))} to ${Number(t.x[t.x.length - 1].toFixed(1))}\u00b0 in 2~{\u03b8}` : "";
     const steps = [r.interval && `steps of ${r.interval}`, r.averaging && `${r.averaging} per step`].filter(Boolean);
     return `X-ray diffraction (XRD) patterns were recorded on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${name.includes("[") || /diffractometer/i.test(name) ? "" : " diffractometer"}` : "[instrument]"} with ${by}${angles}${steps.length ? `, in ${steps.join(" and ")}` : ""}.`;
   });
@@ -835,7 +836,7 @@ function recording(traces: Trace[], typed: Typed): Sentence[] {
   for (const name of unique(all.filter((t) => t.xUnit === "raman").map((t) => t.recorded?.instrument))) {
     out.push({ text: `Raman spectra were recorded on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument]"} with a laser at [laser wavelength] nm and [laser power] at the sample, as the mean of [number] accumulations of [time] each. Samples were measured as [powders, films or solutions].` });
   }
-  return [...out, ...infrared(all.filter(isInfrared)), ...unique(traces.flatMap((t) => t.taken ?? [])).map((text) => ({ text }))];
+  return [...out, ...infrared(all.filter(isInfrared)), ...unique(traces.flatMap((t) => t.taken ?? [])).map((text) => ({ text: italicNote(text) }))];
 }
 
 export interface Methods {
@@ -854,12 +855,12 @@ export interface Methods {
 function treated(s: Shown): Sentence[] {
   const treatment: Sentence[] = [];
   if (!s.own && s.traces.length) {
-    if (s.unit !== "nm" && isPhoton(s.unit) && s.traces.some((t) => t.xUnit === "nm")) treatment.push({ text: `Wavelengths were converted to ${s.unit === "eV" ? "photon energies with E = hc/\u03bb" : "wavenumbers"}.` });
+    if (s.unit !== "nm" && isPhoton(s.unit) && s.traces.some((t) => t.xUnit === "nm")) treatment.push({ text: `Wavelengths were converted to ${s.unit === "eV" ? `photon energies with ${italics("E = hc/\u03bb")}` : "wavenumbers"}.` });
     const others = s.powder && s.traces.filter((t) => !t.calculated && Math.abs(radiationOf(t).first / s.powder!.wavelength - 1) > 1e-4);
     if (others?.length && s.unit === "2theta") treatment.push({ text: `Angles of patterns recorded with other X-ray wavelengths were converted to those for a wavelength of ${s.powder!.wavelength.toFixed(4)} \u00c5.` });
-    if (s.unit === "q") treatment.push({ text: "Angles were converted to scattering vectors with q = 4\u03c0 sin \u03b8/\u03bb." });
-    if (s.rescaled) treatment.push({ text: `Emission intensities were multiplied by ${s.unit === "eV" ? "\u03bb^{2}/hc" : "\u03bb^{2}"}, so that the area of a band stays the same on the new axis (Jacobian conversion).`, cites: [CITE.mooney] });
-    if (s.converted) treatment.push({ text: s.converted === "absorption" ? "Transmittance was converted to absorbance, A = \u2212log_{10}T." : "Absorbance was converted to transmittance, T = 10^{\u2212A}." });
+    if (s.unit === "q") treatment.push({ text: `Angles were converted to scattering vectors with ${italics("q = 4\u03c0 sin \u03b8/\u03bb")}.` });
+    if (s.rescaled) treatment.push({ text: `Emission intensities were multiplied by ${italics(s.unit === "eV" ? "\u03bb^{2}/hc" : "\u03bb^{2}")}, so that the area of a band stays the same on the new axis (Jacobian conversion).`, cites: [CITE.mooney] });
+    if (s.converted) treatment.push({ text: s.converted === "absorption" ? `Transmittance was converted to absorbance, ${italics("A = \u2212log_{10}T")}.` : `Absorbance was converted to transmittance, ${italics("T = 10^{\u2212A}")}.` });
     if (s.flat && s.powder) treatment.push({ text: `A smooth background was subtracted from ${s.traces.length > 1 ? "each" : "the"} pattern.` });
     else if (s.flat) treatment.push({ text: `A rubber-band baseline was subtracted from ${s.traces.length > 1 ? "each" : "the"} absorbance spectrum.` });
     // how they were normalised stands in the caption
@@ -912,7 +913,7 @@ export function methods(shown: Shown | Shown[], used: Trace[], measured: Written
   const results = measured.map((w) => [doubted(w.table ? w.result.replace("[number]", String(tables.push(w.table))) : w.result, unique([...(w.doubts ?? []), ...otherwise(w, measured)]))]);
   // one of them is told by its sentence, and several are easier to find in a table
   const single = measured.flatMap((w) => (w.values?.length ? [w.values] : []));
-  if (single.length > 1) results.push([{ text: `The measured values are listed in Table ${tables.push({ title: "Measured values.", head: ["Sample", "Quantity", "Value"], rows: single.flat() })}.` }]);
+  if (single.length > 1) results.push([{ text: `The measured values are listed in Table ${tables.push({ title: "Measured values.", head: ["Sample", "Quantity", "Value"], rows: single.flat().map(([of, name, value]) => [of, italicName(name), italicNote(value)]) })}.` }]);
   return {
     lines: { results, methods: said },
     tables,

@@ -224,8 +224,8 @@ describe("peaks", () => {
     const said = xrdPeakReport("s", peaks[0], peaks, Cu, { K: 0.9, instrument: 0.1, known: true });
     expect(said.results.map((r) => r.name)).toContain("Crystallite size");
     expect(said.steps.join(" ")).toMatch(/Bragg/);
-    expect(said.written.result).toMatch(/^The XRD peak of s at 2\u03b8 = 40\.0\u00b0 \(d = 2\.25 \u00c5\) has a width \(FWHM\) of 1\.\d\d\u00b0, which gives a crystallite size of [\d.]+ nm\.$/);
-    expect(said.written.method[0].text).toBe("Crystallite sizes were estimated from the widths (FWHM) B of peaks in the XRD patterns with the Scherrer equation (K = 0.9), corrected for an instrumental broadening b of 0.1\u00b0 as \u03b2 = B \u2212 b^{2}/B.");
+    expect(said.written.result).toMatch(/^The XRD peak of s at 2~\{\u03b8\} = 40\.0\u00b0 \(~\{d\} = 2\.25 \u00c5\) has a width \(FWHM\) of 1\.\d\d\u00b0, which gives a crystallite size of [\d.]+ nm\.$/);
+    expect(said.written.method[0].text).toBe("Crystallite sizes were estimated from the widths (FWHM) ~{B} of peaks in the XRD patterns with the Scherrer equation (~{K} = 0.9), corrected for an instrumental broadening ~{b} of 0.1\u00b0 as ~{\u03b2} = ~{B} \u2212 ~{b}^{2}/~{B}.");
   });
 });
 
@@ -348,7 +348,7 @@ describe("the fit of a whole pattern", () => {
     // and the layers aren't blamed for it
     expect(low.cautions.join(" ")).not.toContain("layers in another order");
     for (const r of [right, ticked]) expect(r.cautions.join(" ")).not.toContain("If the sample lies");
-    expect(ticked.written.method.map((m) => m.text).join(" ")).toContain("The unit cell, the peak widths, the sample height displacement and one overall displacement parameter B were refined, and the atomic positions were kept fixed. Thompson\u2013Cox\u2013Hastings pseudo-Voigt functions were used for the peak shape.");
+    expect(ticked.written.method.map((m) => m.text).join(" ")).toContain("The unit cell, the peak widths, the sample height displacement and one overall displacement parameter ~{B} were refined, and the atomic positions were kept fixed. Thompson\u2013Cox\u2013Hastings pseudo-Voigt functions were used for the peak shape.");
   });
 
   it("refuses what it can't fit", () => {
@@ -469,7 +469,7 @@ describe("a figure of a pattern", () => {
     expect(caption({ ...shown([real, { ...real, name: "b" }]), labelled: true })).toMatch(/Bars below the patterns mark the reflections of .* Labels above the peaks give their positions or Miller indices\./);
     const said = methods(shown([real]), [real], [], "1").methods.join(" ");
     expect(said).toMatch(/Bruker D8/);
-    expect(said).toMatch(/Cu K\u03b1 radiation \(\u03bb = 1\.5406 \u00c5\)/);
+    expect(said).toMatch(/Cu K\u03b1 radiation \(~\{\u03bb\} = 1\.5406 \u00c5\)/);
     // copper that was only assumed stays a gap
     expect(methods(shown([real]), [{ ...real, radiation: { ...Cu, guessed: true } }], [], "1").methods.join(" ")).toContain("[Cu K\u03b1]");
     const worked: Spectrum = { ...calculated(ZB, Cu, 5), source: "" };

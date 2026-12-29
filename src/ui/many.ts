@@ -1,5 +1,6 @@
 import { isCounted, isPhoto, regionName } from "../core/photo";
 import { against, cellText, columnsOf, farOff, headOf, meanAndSpread, notOfAll, oddOnes, shareDoubts, spreadText, type Column, type Outcome, type Shared } from "../core/many";
+import { italicName } from "../core/ink";
 import { KIND_NAME, list as words } from "../core/labels";
 import { inShort } from "../core/prepare";
 import { curveName, firstWays } from "../core/sweeps";
@@ -605,7 +606,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     // two peaks have the same columns, over which the page says which is which
     const twice = (h: string) => heads.indexOf(h) !== heads.lastIndexOf(h);
     return {
-      head: ["Sample", ...heads.map((h, i) => (twice(h) ? `${called(k, k.steps[columns[i].of])}: ${h}` : h))],
+      head: ["Sample", ...columns.map((c, i) => `${twice(heads[i]) ? `${called(k, k.steps[c.of])}: ` : ""}${headOf({ ...c, name: italicName(c.name) })}`)],
       rows: counting.map((r) => [nameOf(r.t), ...columns.map((c) => cellText(c.cells[rows.indexOf(r)]) || "\u2014")]),
       doubts: shared.map((s) => ofMany(s, counting.filter((r) => !r.failed).length)),
       remarks: counting.map((r) => r.remarks.join(" ")),
@@ -623,7 +624,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
       if (!counting.length) return [];
       const method = k.steps.flatMap((_, i) => counting.map((r) => r.done[i]).find(gave)?.method ?? []);
       const means = k.mean ? k.steps.flatMap((s, i) => {
-        const each = columns.flatMap((c) => (c.of === i && isResult(k, c) && meanText(c, rows) ? [`${c.name}, ${meanText(c, rows)}${c.unit === "%" ? "%" : c.unit && ` ${c.unit}`}`] : []));
+        const each = columns.flatMap((c) => (c.of === i && isResult(k, c) && meanText(c, rows) ? [`${italicName(c.name)}, ${meanText(c, rows)}${c.unit === "%" ? "%" : c.unit && ` ${c.unit}`}`] : []));
         return each.length ? [`${k.steps.length > 1 ? `${called(k, s)}: ` : ""}${each.join("; ")}`] : [];
       }) : [];
       const n = counting.length;

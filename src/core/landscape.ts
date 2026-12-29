@@ -1,4 +1,5 @@
 import { crop, extremes, gridOf, median, onAxes, rowOf, turned, type Grid } from "./grid";
+import { italics } from "./ink";
 import { list } from "./labels";
 import { noiseBefore } from "./peak";
 import type { Points } from "./process";
@@ -316,7 +317,7 @@ export function landscapeReport(l: Landscape, o: Asked, t: Told): Report | null 
       { text: `The excitation\u2013emission map was assembled from ${spectra}.` },
       ...smoothed.map((s) => ({ ...s, text: s.text.replace("before that", "first") })),
       ...shown,
-      ...(o.shown === "nm" ? [] : [{ text: `Wavelengths were converted to ${o.shown === "eV" ? "photon energies with E = hc/\u03bb" : "wavenumbers"}, and the emission intensities multiplied by ${o.shown === "eV" ? "\u03bb^{2}/hc" : "\u03bb^{2}"} for that axis (Jacobian conversion).`, cites: [CITE.mooney] }]),
+      ...(o.shown === "nm" ? [] : [{ text: `Wavelengths were converted to ${o.shown === "eV" ? `photon energies with ${italics("E = hc/\u03bb")}` : "wavenumbers"}, and the emission intensities multiplied by ${italics(o.shown === "eV" ? "\u03bb^{2}/hc" : "\u03bb^{2}")} for that axis (Jacobian conversion).`, cites: [CITE.mooney] }]),
     ],
   };
   if (l.scatter.length) out.sources.push(o.light === "cut" ? CITE.zepp : CITE.bahram);

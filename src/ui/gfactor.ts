@@ -147,7 +147,7 @@ export function gTool(p: Parts): ToolPanel {
       const o = input();
       const s = gSpectrum(o);
       if (typeof s === "string") return null;
-      return { series: [{ label: o.cd.name, ...host.look(o.cd as Trace), ...toUnit({ x: s.x, y: s.y, xUnit: "nm", kind: "g" }, host.unit()) }], yLabel: "g-factor", caption: "Dissymmetry factor (g) of [sample] in [solvent].", from: [o.cd as Trace, o.absorbance as Trace] };
+      return { series: [{ label: o.cd.name, ...host.look(o.cd as Trace), ...toUnit({ x: s.x, y: s.y, xUnit: "nm", kind: "g" }, host.unit()) }], yLabel: "g-factor", caption: "Dissymmetry factor (~{g}) of [sample] in [solvent].", from: [o.cd as Trace, o.absorbance as Trace] };
     },
     dragFits: () => false,
     dragged() {},

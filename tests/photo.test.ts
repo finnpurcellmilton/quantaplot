@@ -366,7 +366,7 @@ describe("composition", () => {
     const r = atomsReport("Film", a, { deeper: 0.75 });
     expect(r.written.result).toMatch(/^Film: 3[12]\.\d \u00b1 0\.\d at\.% Ti, 6[12]\.\d \u00b1 0\.\d at\.% O and [56]\.\d \u00b1 0\.\d at\.% C\.$/);
     expect(r.written.method.map((m) => m.text).join(" ")).toContain("Uncertainties (\u00b1) include counting statistics only. The sensitivity factors add an estimated 10 to 20% of each value.");
-    const how = "with relative sensitivity factors from the product of photoionisation cross section, analyser transmission and electron escape depth, the latter taken as proportional to E_{k}^{0.75} (E_{k}: kinetic energy).";
+    const how = "with relative sensitivity factors from the product of photoionisation cross section, analyser transmission and electron escape depth, the latter taken as proportional to ~{E}_{k}^{0.75} (~{E}_{k}: kinetic energy).";
     expect(r.written.method[0].text).toContain(how);
     const sums = [...r.steps.join("\n").matchAll(/([\d.]+)\/([\d.]+) = ([\d.]+)\./g)];
     expect(sums).toHaveLength(3);

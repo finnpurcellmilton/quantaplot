@@ -21,6 +21,8 @@ export interface Given {
 }
 
 const ATM = 101.325;
+/** The relative pressure in the text for Word. */
+export const RELATIVE = "~{p}/~{p}_{0}";
 const share = (v: number): string => (v < 0.001 ? figure(v, 2) : full(v, v < 0.01 ? 2 : 3));
 /** A value with its error, to the digit that the error allows. */
 export const signed = (v: number, error: number): string => (Number.isFinite(error) && error > 1e-6 * Math.abs(v) ? plusMinus(v, error).replace(/^-/, "\u2212") : figure(v));
@@ -126,11 +128,11 @@ export function betReport(t: Isotherm, given: Given = {}, range?: [number, numbe
 
   out.sources.push(CITE.bet, CITE.rouquerol, CITE.thommes);
   out.written = {
-    result: `${curveName(t.name)}: ${f.c > STRONG || f.to < 0.15 ? "an apparent" : "a"} BET surface area of ${area} m^{2}/g (C = ${figure(f.c, 3)}, fitted over p/p_{0} = ${share(f.from)}\u2013${share(f.to)})${pores ? ` and a total pore volume of ${full(pores.volume, 3)} cm^{3}/g at p/p_{0} = ${share(pores.at)}` : ""}.`,
+    result: `${curveName(t.name)}: ${f.c > STRONG || f.to < 0.15 ? "an apparent" : "a"} BET surface area of ${area} m^{2}/g (~{C} = ${figure(f.c, 3)}, fitted over ${RELATIVE} = ${share(f.from)}\u2013${share(f.to)})${pores ? ` and a total pore volume of ${full(pores.volume, 3)} cm^{3}/g at ${RELATIVE} = ${share(pores.at)}` : ""}.`,
     method: [
       { text: `Specific surface areas were calculated with the Brunauer\u2013Emmett\u2013Teller (BET) equation and a molecular cross-sectional area of ${figure(molecule, 3)} nm^{2} for ${gasName(gas)}${a.chosen ? ", over pressure ranges chosen by the criteria of Rouquerol" : ""}.`, cites: [CITE.bet, CITE.rouquerol] },
       ...errors(area),
-      ...(pores ? [{ text: `Total pore volumes were calculated from the amount adsorbed near p/p_{0} = 0.99, with the density of liquid ${gasName(gas)} (Gurvich rule).` }] : []),
+      ...(pores ? [{ text: `Total pore volumes were calculated from the amount adsorbed near ${RELATIVE} = 0.99, with the density of liquid ${gasName(gas)} (Gurvich rule).` }] : []),
     ],
   };
   return out;
@@ -184,8 +186,8 @@ export function tReport(t: Isotherm, by: Curve, given: Given = {}, range?: [numb
   if (by === "harkins" && typeof total !== "string" && total.fit.c > 300) out.cautions.push("This equation is for oxides. If the sample is a carbon, the one for carbon black suits it better, and gives somewhat different results.");
   out.sources.push(CITE.lippens, ...LAYER[by], CITE.thommes);
   out.written = {
-    result: `${curveName(t.name)}: ${none ? "no micropores" : `a micropore volume of ${volume} cm^{3}/g`} and an external surface area of ${outer} m^{2}/g, from a linear fit to the t-plot over t = ${full(f.from, 2)}\u2013${full(f.to, 2)} nm.`,
-    method: [{ text: `Micropore volumes and external surface areas were obtained by the t-plot method with the thickness equation of ${THICKNESS[by].name}.`, cites: [CITE.lippens, ...LAYER[by]] }, ...errors(volume + outer)],
+    result: `${curveName(t.name)}: ${none ? "no micropores" : `a micropore volume of ${volume} cm^{3}/g`} and an external surface area of ${outer} m^{2}/g, from a linear fit to the ~{t}-plot over ~{t} = ${full(f.from, 2)}\u2013${full(f.to, 2)} nm.`,
+    method: [{ text: `Micropore volumes and external surface areas were obtained by the ~{t}-plot method with the thickness equation of ${THICKNESS[by].name}.`, cites: [CITE.lippens, ...LAYER[by]] }, ...errors(volume + outer)],
   };
   return out;
 }
@@ -201,10 +203,10 @@ export function poresOf(t: Isotherm, by: Curve, given: Given = {}): Pores | stri
 }
 
 export type Heights = "log" | "width" | "sum";
-export const HEIGHTS: Record<Heights, { label: string; words: string }> = {
-  log: { label: "dV/dlog D (cm^{3} g^{\u22121})", words: "dV/dlog D" },
-  width: { label: "dV/dD (cm^{3} g^{\u22121} nm^{\u22121})", words: "dV/dD" },
-  sum: { label: "Cumulative pore volume (cm^{3} g^{\u22121})", words: "the cumulative pore volume" },
+export const HEIGHTS: Record<Heights, { label: string; words: string; written: string }> = {
+  log: { label: "dV/dlog D (cm^{3} g^{\u22121})", words: "dV/dlog D", written: "d~{V}/dlog ~{D}" },
+  width: { label: "dV/dD (cm^{3} g^{\u22121} nm^{\u22121})", words: "dV/dD", written: "d~{V}/d~{D}" },
+  sum: { label: "Cumulative pore volume (cm^{3} g^{\u22121})", words: "the cumulative pore volume", written: "the cumulative pore volume" },
 };
 
 /** The distribution as a curve, from narrow to wide. */
@@ -248,7 +250,7 @@ export function poreReport(t: Isotherm, by: Curve, as: Heights, given: Given = {
   if (t.gas?.gas === undefined) out.cautions.push("The file doesn\u2019t say which gas it was. This is for nitrogen at 77 K.");
   out.sources.push(CITE.bjh, ...LAYER[by], CITE.groen, CITE.thommes);
   out.written = {
-    result: `${curveName(t.name)}: a modal pore diameter of ${full(mode, 3)} nm (maximum of ${HEIGHTS[as === "width" ? "width" : "log"].words}) and a volume of ${full(f.volume, 3)} cm^{3}/g for pores between ${range}, from the ${branch} branch.`,
+    result: `${curveName(t.name)}: a modal pore diameter of ${full(mode, 3)} nm (maximum of ${HEIGHTS[as === "width" ? "width" : "log"].written}) and a volume of ${full(f.volume, 3)} cm^{3}/g for pores between ${range}, from the ${branch} branch.`,
     method: [{ text: `Pore size distributions were calculated from the ${branch} branch by the method of Barrett, Joyner and Halenda (BJH), with the thickness equation of ${THICKNESS[by].name}.`, cites: [CITE.bjh, ...LAYER[by]] }],
   };
   return out;
@@ -300,7 +302,7 @@ export function uptakeReport(t: Isotherm, at?: number): Report | string {
   if (whole) out.cautions.push("The file doesn\u2019t say how much sample there was, so this is for all of it and not for each gram.");
   if (t.xUnit === "kPa" && u.at > 1000) out.cautions.push("At this pressure, gas in the pores that isn\u2019t held by the surface adds to what a sample stores. Say that this is the excess uptake.");
   out.written = {
-    result: `${curveName(t.name)}: an uptake of ${full(mmol, 3)} mmol${each} ${gas ? `of ${gasName(gas)} ` : ""}at ${where}${t.gas?.temperature ? ` and ${kelvin(t.gas.temperature)}` : ""}${t.down ? " on desorption" : ""}.`,
+    result: `${curveName(t.name)}: an uptake of ${full(mmol, 3)} mmol${each} ${gas ? `of ${gasName(gas)} ` : ""}at ${where.replace("p/p_{0}", RELATIVE)}${t.gas?.temperature ? ` and ${kelvin(t.gas.temperature)}` : ""}${t.down ? " on desorption" : ""}.`,
     method: [{ text: `Uptakes are excess amounts ${whole ? "for the whole sample" : "per gram of dry sample"}.` }, ...(read ? [] : [{ text: "Uptakes at pressures between two readings were interpolated linearly." }])],
   };
   return out;

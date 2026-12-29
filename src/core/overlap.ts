@@ -251,7 +251,7 @@ export function overlapReport(o: OverlapInput, r: Overlap): Report {
   const known = bands.some((b) => Number.isFinite(b.x.error) && b.x.error > 0);
   const each = n > 1 ? ", respectively" : "";
   out.written = {
-    result: `${o.trace.name}: ${bandsInWords(n, f.shape)} at ${`${list(positions)} ${u}`.trim()}, with ${n > 1 ? "full widths" : "a full width"} at half maximum of ${`${list(widths)} ${wide}`.trim()}${n > 1 ? ` and ${list(shares.map((s) => `${(100 * s).toFixed(0)}%`))} of the area` : ""}${each}. The fit runs from ${`${lo} to ${hi} ${u}`.trim()}, with R^{2} = ${rSquared(f)}.`,
+    result: `${o.trace.name}: ${bandsInWords(n, f.shape)} at ${`${list(positions)} ${u}`.trim()}, with ${n > 1 ? "full widths" : "a full width"} at half maximum of ${`${list(widths)} ${wide}`.trim()}${n > 1 ? ` and ${list(shares.map((s) => `${(100 * s).toFixed(0)}%`))} of the area` : ""}${each}. The fit runs from ${`${lo} to ${hi} ${u}`.trim()}, with ~{R}^{2} = ${rSquared(f)}.`,
     method: [
       { text: `${emission ? "After the Jacobian conversion to photon energy, spectra" : "Spectra"} were fitted by least squares with a sum of ${SHAPE_NAME[f.shape]} bands${base && ` and ${base}`}${r.unit === "eV" ? ", against photon energy" : ""}.`, ...(emission && { cites: [CITE.mooney] }) },
       ...(known ? [{ text: "The uncertainties (\u00b1) are standard errors of the fit and do not include the choice of the model." }] : []),

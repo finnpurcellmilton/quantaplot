@@ -1,4 +1,5 @@
 import { acrossSurface, between, compareCircuits, FLATTEST, impedanceOf, isSound, partsOf, throughLayer, timeOf, unseenSeries, type Circuit, type CircuitFit, type Compared, type Impedance, type Part, type Values } from "./impedance";
+import { italics } from "./ink";
 import { failing, kramersKronig, soundRange, type Check } from "./kramers";
 import { list } from "./labels";
 import { plusMinus } from "./sizes";
@@ -343,12 +344,12 @@ export function circuitReport(t: Spectrum, f: CircuitFit, j: Judged, cell: Cell 
   if (z.f[0] / z.f[last] < 100) out.cautions.push("The readings run over less than two powers of ten in frequency, which is little for a circuit.");
 
   out.sources.push(CITE.cnls, ...(c.cpe && c.layout !== "line" ? [CITE.brug, CITE.hirschorn] : []), ...(c.diffusion !== "none" ? [CITE.jacobsen] : []), CITE.lazanas);
-  const said = parts.filter((q) => q !== "L" && !loose.includes(q)).map((q) => `${signOf(q, c.cpe)} ${q === "R0" && unseen !== null ? `< ${quantity(unseen, Infinity, "\u03a9", 1)}${perArea(t) ? " cm^{2}" : ""}` : `= ${valueText(t, f, q)}`}`);
+  const said = parts.filter((q) => q !== "L" && !loose.includes(q)).map((q) => `${italics(signOf(q, c.cpe))} ${q === "R0" && unseen !== null ? `< ${quantity(unseen, Infinity, "\u03a9", 1)}${perArea(t) ? " cm^{2}" : ""}` : `= ${valueText(t, f, q).replace("s^{n}", "s^~{n}")}`}`);
   out.written = {
     result: `${t.name}: ${list(said)}, fitted from ${wide}.`,
     method: [
-      { text: `Impedance spectra were fitted with the equivalent circuit ${circuitText(c)} by complex nonlinear least squares${f.weights === "size" ? " with modulus weighting (residuals divided by |Z|)" : ""}.${c.cpe && parts.includes("n1") ? " Q is a constant phase element (CPE), Z = 1/(Q(j\u03c9)^{n})." : ""}`, cites: [CITE.cnls] },
-      ...(c.diffusion !== "none" ? [{ text: `${DIFFUSE[c.diffusion]} is a Warburg ${c.diffusion === "deep" ? "element (semi-infinite diffusion)" : c.diffusion === "open" ? "short element (finite-length diffusion, transmissive boundary)" : "open element (finite-length diffusion, reflective boundary)"}.`, cites: [CITE.jacobsen] }] : []),
+      { text: `Impedance spectra were fitted with the equivalent circuit ${italics(circuitText(c))} by complex nonlinear least squares${f.weights === "size" ? " with modulus weighting (residuals divided by |~{Z}|)" : ""}.${c.cpe && parts.includes("n1") ? " ~{Q} is a constant phase element (CPE), ~{Z} = 1/(~{Q}(j~{\u03c9})^~{n})." : ""}`, cites: [CITE.cnls] },
+      ...(c.diffusion !== "none" ? [{ text: `${italics(DIFFUSE[c.diffusion])} is a Warburg ${c.diffusion === "deep" ? "element (semi-infinite diffusion)" : c.diffusion === "open" ? "short element (finite-length diffusion, transmissive boundary)" : "open element (finite-length diffusion, reflective boundary)"}.`, cites: [CITE.jacobsen] }] : []),
       ...(c.cpe && c.layout !== "line" ? [{ text: "Effective capacitances were calculated from the CPE parameters with the equation of Brug.", cites: [CITE.brug] }] : []),
       ...(said.some((q) => q.includes("\u00b1")) ? [{ text: "Uncertainties (\u00b1) are standard errors of the fit and do not include the choice of the circuit." }] : []),
     ],

@@ -105,10 +105,10 @@ describe("what is said about a fit", () => {
     expect(report.results.map((r) => r.name)).toEqual(["a", "t", "c", "R^{2}"]);
     expect(report.results[1].value).toMatch(/^3\.\d+ \u00b1 0\.\d+ min$/);
     expect(report.results[1].note).toMatch(/^95%: 3\.\d+ to 3\.\d+$/);
-    expect(report.written.result).toMatch(/^Fit with y = a e\^\{\u2212x\/t\} \+ c: a = .* and c = .* \(R\^\{2\} = 0\.99\d+, n = 30\)\.$/);
-    expect(report.written.method[0].text).toMatch(/^The absorbance was fitted against the time, x, with y = a e\^\{\u2212x\/t\} \+ c by unweighted least squares/);
+    expect(report.written.result).toMatch(/^Fit with ~\{y\} = ~\{a\} e\^\{\u2212\}\^~\{x\}\^\{\/\}\^~\{t\} \+ ~\{c\}: ~\{a\} = .* and ~\{c\} = .* \(~\{R\}\^\{2\} = 0\.99\d+, ~\{n\} = 30\)\.$/);
+    expect(report.written.method[0].text).toMatch(/^The absorbance was fitted against the time, ~\{x\}, with ~\{y\} = ~\{a\} e\^\{\u2212\}\^~\{x\}\^\{\/\}\^~\{t\} \+ ~\{c\} by unweighted least squares/);
     expect(report.sources).toHaveLength(1);
-    expect(line).toMatch(/^a = .*, t = 3\.\d+ \u00b1 0\.\d+ min and c = /);
+    expect(line).toMatch(/^~\{a\} = .*, ~\{t\} = 3\.\d+ \u00b1 0\.\d+ min and ~\{c\} = /);
     expect(report.steps[0]).toBe("The formula is y = a e^{\u2212x/t} + c, where x is the time in min and y is the absorbance.");
     expect(report.steps.join(" ")).toContain("No start values were typed.");
     expect(report.cautions).toEqual([]);
@@ -120,8 +120,8 @@ describe("what is said about a fit", () => {
     const steps_ = report.steps.join(" ");
     expect(steps_).toContain("Held, and not fitted: c = 0.2.");
     expect(steps_).toContain("The search started from a = 1, as typed, and from many values for the rest.");
-    expect(report.written.result).toContain("c = 0.2 (fixed)");
-    expect(report.written.method[0].text).toContain("(Levenberg\u2013Marquardt), with c = 0.2 fixed.");
+    expect(report.written.result).toContain("~{c} = 0.2 (fixed)");
+    expect(report.written.method[0].text).toContain("(Levenberg\u2013Marquardt), with ~{c} = 0.2 fixed.");
   });
   it("needs something to fit", () => {
     const o = asked("a*x", { start: { a: "2" }, held: ["a"] });
@@ -160,7 +160,7 @@ describe("what is said about a fit", () => {
     expect(of(Array.from({ length: 13 }, (_, i) => `a${i}*x^${i}`).join(" + "), TIME)).toEqual({ problem: "This formula has more than 12 values, which is too many to fit." });
   });
   it("splits a title into words and a unit", () => {
-    for (const [title, words, unit] of [["Wavelength (nm)", "the wavelength", "nm"], ["[S] / mM", "[S]", "mM"], ["pH", "pH", ""], ["Rate (\u03bcM/min)", "the rate", "\u03bcM/min"], ["PL intensity (a.u.)", "the PL intensity", "a.u."], ["Raman shift (cm^{-1})", "the Raman shift", "cm^{\u22121}"], ["m/mg", "m", "mg"], ["V/V", "V", "V"], ["T/K", "T", "K"], ["d/dm", "d", "dm"], ["Absorbance/a.u.", "the absorbance", "a.u."], ["1/T (K^{-1})", "1/T", "K^{\u22121}"], ["C/C0 (%)", "C/C0", "%"], ["ln(k) (s^{-1})", "ln(k)", "s^{\u22121}"], ["dA/dt (min^{-1})", "dA/dt", "min^{\u22121}"]]) expect(sideOf(title), title).toEqual({ words, unit });
+    for (const [title, words, unit] of [["Wavelength (nm)", "the wavelength", "nm"], ["[S] / mM", "[S]", "mM"], ["pH", "pH", ""], ["Rate (\u03bcM/min)", "the rate", "\u03bcM/min"], ["PL intensity (a.u.)", "the PL intensity", "a.u."], ["Raman shift (cm^{-1})", "the Raman shift", "cm^{\u22121}"], ["m/mg", "m", "mg"], ["V/V", "V", "V"], ["T/K", "T", "K"], ["d/dm", "d", "dm"], ["Absorbance/a.u.", "the absorbance", "a.u."], ["1/T (K^{-1})", "1/T", "K^{\u22121}"], ["C/C0 (%)", "C/C0", "%"], ["ln(k) (s^{-1})", "ln(k)", "s^{\u22121}"], ["dA/dt (min^{-1})", "dA/dt", "min^{\u22121}"], ["Uptake at p/p_{0} = 0.95 (cm^{3}(STP) g^{\u22121})", "the uptake at p/p_{0} = 0.95", "cm^{3}(STP) g^{\u22121}"]]) expect(sideOf(title), title).toEqual({ words, unit });
   });
   it("takes no unit from a ratio, a reciprocal, a derivative or a logarithm", () => {
     for (const title of ["C/C0", "C / C_{0}", "C/Co", "C(t)/C(0)", "F0/F", "I_{373}/I_{384}", "\u0394R/R0", "qt/qe", "[A]_{t}/[A]_{0}", "V/V_{oc}", "A/Amax", "ln(C/C0)", "-ln(A/A0)", "log(k)", "1/T", "1000/T", "dA/dt", "d[A]/dt"]) expect(sideOf(title), title).toEqual({ words: title, unit: "" });
@@ -244,7 +244,7 @@ describe("a formula of one's own for a series", () => {
     expect(a.report!.results[2].value).toMatch(/ mM$/);
     expect(a.fitted).toHaveLength(9);
     expect(a.points[0].x).toBe(0);
-    expect(a.caption).toMatch(/\. The line is a fit with y = a \+ b x\/\(K \+ x\), where a = .* and K = .* mM\.$/);
+    expect(a.caption).toMatch(/\. The line is a fit with ~\{y\} = ~\{a\} \+ ~\{b\} ~\{x\}\/\(~\{K\} \+ ~\{x\}\), where ~\{a\} = .* and ~\{K\} = .* mM\.$/);
     expect(formulaText(a.own!)).toBe("y = a + b x/(K + x)");
     expect(wrongSums(plainReport("Fit", a.report!).replace(/^\d+\. To check.*$/m, "")).wrong).toEqual([]);
   });

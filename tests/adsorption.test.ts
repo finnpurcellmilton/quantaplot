@@ -100,11 +100,11 @@ describe("surface area", () => {
     expect(r.results.map((q) => q.name)).toEqual(["BET surface area", "Range of the fit", "Constant C", "Monolayer capacity", "Total pore volume", "Mean pore diameter, 4V/A"]);
     expect(r.cautions).toEqual([]);
     expect(r.steps.join(" ")).toMatch(/BET equation.*A line is fitted.*Checks of Rouquerol.*Gurvich/);
-    expect(r.written.result).toMatch(/^Silica: a BET surface area of 4\d\d.* m\^\{2\}\/g \(C = \d+, fitted over p\/p_\{0\} = 0\.0\d+\u20130\.\d+\) and a total pore volume of 1\.0\d+ cm/);
+    expect(r.written.result).toMatch(/^Silica: a BET surface area of 4\d\d.* m\^\{2\}\/g \(~\{C\} = \d+, fitted over ~\{p\}\/~\{p\}_\{0\} = 0\.0\d+\u20130\.\d+\) and a total pore volume of 1\.0\d+ cm/);
     expect(r.written.method.map((m) => m.text)).toEqual([
       "Specific surface areas were calculated with the Brunauer\u2013Emmett\u2013Teller (BET) equation and a molecular cross-sectional area of 0.162 nm^{2} for nitrogen, over pressure ranges chosen by the criteria of Rouquerol.",
       "Uncertainties (\u00b1) are standard errors of the fit and do not include the choice of its range.",
-      "Total pore volumes were calculated from the amount adsorbed near p/p_{0} = 0.99, with the density of liquid nitrogen (Gurvich rule).",
+      "Total pore volumes were calculated from the amount adsorbed near ~{p}/~{p}_{0} = 0.99, with the density of liquid nitrogen (Gurvich rule).",
     ]);
     const carbon = report(betReport(asTrace({ ...isothermOf(CARBON, { low: true, seed: 5 }).sweeps![0], name: "Carbon" })));
     expect(carbon.written.result).toMatch(/^Carbon: an apparent BET/);
@@ -209,8 +209,8 @@ describe("pores", () => {
   test("the report of a t-plot says when there are no narrow pores", () => {
     const flat = report(tReport(asTrace({ ...isothermOf(GRAINS, { seed: 8 }).sweeps![0], name: "Grains" }), "harkins"));
     expect(flat.results[0]).toMatchObject({ name: "Micropore volume", value: "none found" });
-    expect(flat.written.result).toMatch(/^Grains: no micropores and an external surface area of 4\d.* m\^\{2\}\/g, from a linear fit to the t-plot over t = 0\.\d+\u20130\.\d+ nm\.$/);
-    expect(flat.written.method[0].text).toBe("Micropore volumes and external surface areas were obtained by the t-plot method with the thickness equation of Harkins and Jura.");
+    expect(flat.written.result).toMatch(/^Grains: no micropores and an external surface area of 4\d.* m\^\{2\}\/g, from a linear fit to the ~\{t\}-plot over ~\{t\} = 0\.\d+\u20130\.\d+ nm\.$/);
+    expect(flat.written.method[0].text).toBe("Micropore volumes and external surface areas were obtained by the ~{t}-plot method with the thickness equation of Harkins and Jura.");
     const carbon = report(tReport(asTrace(isothermOf(CARBON, { low: true, seed: 8 }).sweeps![0]), "black"));
     expect(carbon.results.map((q) => q.name)).toEqual(["Micropore volume", "External surface area", "Micropore area"]);
     expect(tReport(asTrace({ ...exact(100, 80), gas: { gas: "Ar", temperature: 87.3 } }), "harkins")).toMatch(/only for nitrogen at 77 K, and this is argon at 87 K/);
@@ -241,7 +241,7 @@ describe("pores", () => {
     expect(r.results[0]).toMatchObject({ name: "Modal pore diameter" });
     expect(r.results[0].value).toMatch(/^(7\.[5-9]|8\.)\d* nm$/);
     expect(r.cautions.join(" ")).toMatch(/20 to 30% too small/);
-    expect(r.written.result).toMatch(/: a modal pore diameter of [78]\.\d* nm \(maximum of dV\/dlog D\) and a volume of [\d.]+ cm\^\{3\}\/g for pores between [\d.]+ and [\d.]+ nm, from the desorption branch\.$/);
+    expect(r.written.result).toMatch(/: a modal pore diameter of [78]\.\d* nm \(maximum of d~\{V\}\/dlog ~\{D\}\) and a volume of [\d.]+ cm\^\{3\}\/g for pores between [\d.]+ and [\d.]+ nm, from the desorption branch\.$/);
     // volume spread over all widths, and readings that end too early
     const wide = steps(0.3, 0.97, 40);
     const even = asTrace({ x: Float64Array.from(wide), y: Float64Array.from(wide, (v) => [6, 11, 20, 36].reduce((sum, width) => sum + takesUp({ outside: 10, meso: { volume: 0.1, width, spread: 0.2 } }, v, true), 0)), down: true });

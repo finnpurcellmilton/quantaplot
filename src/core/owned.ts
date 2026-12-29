@@ -1,4 +1,5 @@
 import { numbersIn, readFormula, straight, symbol, work, writeFormula, type Formula } from "./expression";
+import { italicNote, italics } from "./ink";
 import { list } from "./labels";
 import { fitOwn, type OwnFit, type Weigh } from "./ownfit";
 import { unitsIn, unitText } from "./ownsizes";
@@ -53,9 +54,9 @@ export const UNNAMED = "what was changed";
 /** "Wavelength (nm)" as "the wavelength" and "nm". */
 export function sideOf(title: string): Side {
   const t = title.trim();
-  // in "1/T (K^{-1})" the unit stands in brackets and not behind the stroke
+  // in "1/T (K^{-1})" and "Uptake at p/p_{0} = 0.95 (mmol/g)" the unit stands in brackets and not behind the stroke
   const behind = /^(.*?\S)\s*\(((?:[^()]|\([^()]*\))*)\)$/.exec(t);
-  const m = unitless(t) ? null : behind && unitless(behind[1]) ? behind : /^(.*?)\s*(?:\(((?:[^()]|\([^()]*\))*)\)|\/\s*([^/\s][^/]*)|\[([^\]]*)\])$/.exec(t);
+  const m = unitless(t) ? null : behind && (unitless(behind[1]) || behind[1].includes("p/p_{0} = ")) ? behind : /^(.*?)\s*(?:\(((?:[^()]|\([^()]*\))*)\)|\/\s*([^/\s][^/]*)|\[([^\]]*)\])$/.exec(t);
   const name = m?.[1] || t;
   const unit = (m?.[1] ? (m[2] ?? m[3] ?? m[4] ?? "") : "").trim().replaceAll("^{-1}", "^{\u22121}");
   const bare = name.replace(/[_^]\{([^{}]*)\}/g, "$1");
@@ -149,7 +150,7 @@ function valueText(r: Owned, name: string, unit: string): string {
 /** All values in one line, for a caption. */
 export function valuesText(r: Owned, units: Record<string, string>, most = 5): string {
   if (r.names.length > most) return "";
-  return list(r.names.map((n) => `${symbol(n)} = ${valueText(r, n, units[n])}`));
+  return list(r.names.map((n) => `${italics(symbol(n))} = ${valueText(r, n, units[n])}`));
 }
 
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -191,14 +192,15 @@ export function ownReport(r: Owned, o: Told): Report {
   out.steps.push(ended(`The formula is ${text}, where ${sym(variable)} is ${plain(o.x)} and ${left} is ${plain(o.y)}`));
   const share = { even: "", share: ", each divided by the value of the formula there. That gives all of them the same uncertainty in percent", counts: ", each divided by the root of the value of the formula there, because counts scatter by the root of their number" }[o.weigh];
   out.steps.push(`It is fitted to ${n} ${o.of} from ${figure(fit.x[0])} to ${figure(fit.x[n - 1])}${xu}. Least squares finds the values that make the sum of the squared differences between ${o.of} and formula as small as it can be${share}.`);
-  const kept = list(heldNames.map((k) => `${sym(k)} = ${valueText(r, k, o.units[k])}`));
+  const worth = (k: string, name = sym(k)) => `${name} = ${valueText(r, k, o.units[k])}`;
+  const kept = list(heldNames.map((k) => worth(k)));
   if (kept) out.steps.push(ended(`Held, and not fitted: ${kept}`));
   const lines = straight(formula.body, free);
   const begun = Object.entries(r.start).map(([k, v]) => `${sym(k)} = ${figure(v)}`);
   if (lines.length === free.length) out.steps.push(`The formula is a straight line in ${free.length > 1 ? "each of these values" : "this value"}, so there is only one best fit, and it doesn\u2019t depend on where the search starts.`);
   else if (begun.length) out.steps.push(`The search started from ${list(begun)}, as typed${begun.length < free.length ? ", and from many values for the rest" : ""}.`);
   else out.steps.push(`No start values were typed. ${fit.tried} sets of them were tried, the best were followed down, and ${fit.agreed === fit.followed ? `all of the last ${fit.followed}` : `${fit.agreed} of the last ${fit.followed}`} ended at the values given here.`);
-  out.steps.push(ended(`Best fit: ${list(free.map((k) => `${sym(k)} = ${valueText(r, k, o.units[k])}`))}`));
+  out.steps.push(ended(`Best fit: ${list(free.map((k) => worth(k)))}`));
   out.steps.push(checkSum(r, o));
   const m = n - fit.dof;
   if (fit.dof > 0) {
@@ -231,8 +233,8 @@ export function ownReport(r: Owned, o: Told): Report {
 
   const how = { even: "unweighted least squares", share: "least squares with the same relative uncertainty for all values", counts: "least squares with weights for counting statistics" }[o.weigh];
   out.written = {
-    result: `Fit with ${text}: ${list(names.map((k) => `${sym(k)} = ${valueText(r, k, o.units[k])}${k in r.held ? " (fixed)" : ""}`))} (R^{2} = ${figure(Math.min(fit.r2, fit.r2 < 1 ? 0.99999 : 1), 4)}, n = ${n}).`,
-    method: [{ text: `${atStart(o.y.words)} ${areMany(o.y.words) ? "were" : "was"} fitted against ${o.x.words === UNNAMED ? "[the quantity that was varied]" : o.x.words}, ${sym(variable)}, with ${text} by ${how} (Levenberg\u2013Marquardt)${kept && `, with ${kept} fixed`}. Uncertainties (\u00b1) are standard errors.`, cites: [CITE.marquardt] }],
+    result: `Fit with ${italics(text)}: ${list(names.map((k) => `${worth(k, italics(sym(k)))}${k in r.held ? " (fixed)" : ""}`))} (~{R}^{2} = ${figure(Math.min(fit.r2, fit.r2 < 1 ? 0.99999 : 1), 4)}, ~{n} = ${n}).`,
+    method: [{ text: `${atStart(italicNote(o.y.words))} ${areMany(o.y.words) ? "were" : "was"} fitted against ${o.x.words === UNNAMED ? "[the quantity that was varied]" : italicNote(o.x.words)}, ${italics(sym(variable))}, with ${italics(text)} by ${how} (Levenberg\u2013Marquardt)${kept && `, with ${list(heldNames.map((k) => worth(k, italics(sym(k)))))} fixed`}. Uncertainties (\u00b1) are standard errors.`, cites: [CITE.marquardt] }],
   };
   return out;
 }

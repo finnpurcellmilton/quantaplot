@@ -27,6 +27,15 @@ describe("a table for a spreadsheet", () => {
     expect(sheetOf({ head: ["Peaks"], rows: [["12.3 \u00b1 2.1 (98%), 45"], ["> 2.1 \u00d7 10^{5}"], ["450.0*"], ["\u2013"], ["(3.0 \u00b1 0.2)"]] }).flat()).toEqual(["Peaks", "12.3 \u00b1 2.1 (98%), 45", "> 2.1 \u00d7 10^5", "450.0*", "", "(3.0 \u00b1 0.2)"]);
   });
 
+  it("has no marks for italics, which only Word gets", () => {
+    const t: Table = { head: ["Sample", "Overlap ~{J} (M^{\u22121} cm^{\u22121} nm^{4})", "~{\u03c4}_{1} (ns)"], rows: [["A", "3.1 \u00d7 10^{15}", "12.0 \u00b1 0.1"]] };
+    expect(sheetOf(t)[0]).toEqual(["Sample", "Overlap J (M\u22121 cm\u22121 nm4)", "\u03c41 (ns)", "\u00b1 \u03c41 (ns)"]);
+    const [forWord, forExcel] = copiedTable(t).split("<![endif]--><![if !supportFields]>");
+    expect(forWord).toContain("Overlap <i>J</i> (M<sup>");
+    expect(forWord + forExcel).not.toContain("~{");
+    expect(forExcel).toContain(">Overlap J (M");
+  });
+
   it("has the numbers of many files as they stand on the page", () => {
     const outcome = (...results: [string, string][]) => ({ results: results.map(([name, value]) => ({ name, value })), doubts: [] });
     const columns = columnsOf([[outcome(["R", "52.10 \u00b1 0.05 \u03a9"], ["Q", "(6.01 \u00b1 0.06) \u00d7 10^{\u22126} S s^{n}"])], [outcome(["R", "54.00 \u03a9"])]]);

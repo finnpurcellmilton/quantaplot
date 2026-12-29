@@ -2,6 +2,7 @@ import { numberFrom } from "../readers/numbers";
 import { AMPERES, ampsText, fittingUnit } from "./currents";
 import { coefficientText } from "./diffusion";
 import { lineFit } from "./fit";
+import { italics } from "./ink";
 import { CITE } from "./sources";
 import { conventionOf, couplesOf, redoxPeaks, type Couple, type RedoxPeak, type Search, type Way } from "./voltammetry";
 import { figure, type Report } from "./working";
@@ -171,8 +172,8 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
     if (couple.apart > APART) cautions.push(`So far apart, the two peaks can also belong to two reactions: what the ${couple.first === "ox" ? "oxidation" : "reduction"} made can have turned into something else, which is ${couple.first === "ox" ? "reduced" : "oxidised"} here. Then there is no half-wave potential. Compare with a faster scan: the peaks of a slow couple move further apart, and a product that takes time to form shows less.`);
     if (best.value < lossOf(couple.apart)) cautions.push(`Less comes back than went: the ratio is ${best.value.toFixed(2)}. Some of the product reacts on before it is turned back, or leaves the electrode. A faster scan should bring the ratio closer to 1.`);
     else if (best.value > 1.2) cautions.push("The second peak is larger than the first one. Something else adds to it, or its baseline runs in the wrong place. Look at the lines under the peaks.");
-    said = couple.apart > APART ? `shows ${couple.first === "ox" ? "an oxidation" : "a reduction"} at E_{p} = ${volts(first.e, 2)} V${vs}${at} and, on the reverse scan, ${couple.first === "ox" ? "a reduction" : "an oxidation"} at ${volts(second.e, 2)} V, with a peak separation of ${mV(couple.apart)} mV` : `shows a redox couple at E_{1/2} = ${volts(couple.half, 2)} V${vs} with a peak separation of ${mV(couple.apart)} mV and ${signOf(second)}/${signOf(first)} = ${best.value.toFixed(2)}${best.nicholson ? " (from Nicholson\u2019s formula)" : ""}${at}`;
-    method.push({ text: `Half-wave potentials were calculated as the mean of the anodic and cathodic peak potentials, E_{1/2} = (E_{pa} + E_{pc})/2.`, cites: [CITE.elgrishi] });
+    said = couple.apart > APART ? `shows ${couple.first === "ox" ? "an oxidation" : "a reduction"} at ~{E}_{p} = ${volts(first.e, 2)} V${vs}${at} and, on the reverse scan, ${couple.first === "ox" ? "a reduction" : "an oxidation"} at ${volts(second.e, 2)} V, with a peak separation of ${mV(couple.apart)} mV` : `shows a redox couple at ~{E}_{1/2} = ${volts(couple.half, 2)} V${vs} with a peak separation of ${mV(couple.apart)} mV and ${italics(`${signOf(second)}/${signOf(first)}`)} = ${best.value.toFixed(2)}${best.nicholson ? " (from Nicholson\u2019s formula)" : ""}${at}`;
+    method.push({ text: `Half-wave potentials were calculated as the mean of the anodic and cathodic peak potentials, ${italics("E_{1/2} = (E_{pa} + E_{pc})/2")}.`, cites: [CITE.elgrishi] });
   } else {
     const p = (ox ?? red)!;
     const word = p.ox ? "oxidation" : "reduction";
@@ -185,7 +186,7 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
     }
     cautions.push(`No ${p.ox ? "cathodic" : "anodic"} peak belongs to this one, so it has no half-wave potential. The product reacts on, or the scan didn\u2019t come back far enough. A peak without a partner moves with the scan rate, so give the rate with its potential.`);
     sources.push(CITE.nicholson64);
-    said = `shows ${p.ox ? "an" : "a"} ${word} at E_{p} = ${volts(p.e, 2)} V${vs}${at}, without a corresponding ${p.ox ? "cathodic" : "anodic"} peak`;
+    said = `shows ${p.ox ? "an" : "a"} ${word} at ~{E}_{p} = ${volts(p.e, 2)} V${vs}${at}, without a corresponding ${p.ox ? "cathodic" : "anodic"} peak`;
   }
   const lead = leadOf(row);
   const short = flat.filter((p) => p.short);
@@ -216,7 +217,7 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
     results.push({ name, value: `${volts(level, 2)} eV`, note: `with ferrocene at \u2212${below} eV` });
     steps.push(`${name} = \u2212(E_{onset} \u2212 E_{1/2}(Fc^{+}/Fc) + ${below}) eV = \u2212(${volts(lead.onset)} \u2212 ${ferrocene < 0 ? `(${volts(ferrocene)})` : volts(ferrocene)} + ${below}) eV = ${volts(level, 2)} eV.`);
     cautions.push(`Papers put ferrocene at \u22124.8 or at \u22125.1 eV, so their energies differ by 0.3 eV. Always say which value was used${below === 4.94 ? "; \u22124.94 \u00b1 0.05 eV is a recent measurement in acetonitrile" : ""}. ${lead.ox ? "" : "The energy from a reduction is that of the added electron, and not the gap of the absorption away from the HOMO. "}`.trim());
-    method.push({ text: `The ${lead.ox ? "HOMO" : "LUMO"} energy was estimated from the onset potential of the ${lead.ox ? "oxidation" : "reduction"} as ${name} = \u2212(E_{onset} \u2212 E_{1/2}(Fc^{+}/Fc) + ${below}) eV.`, cites: [CITE.baikie] });
+    method.push({ text: `The ${lead.ox ? "HOMO" : "LUMO"} energy was estimated from the onset potential of the ${lead.ox ? "oxidation" : "reduction"} as ${italics(name)} = \u2212(~{E}_{onset} \u2212 ~{E}_{1/2}(Fc^{+}/Fc) + ${below}) eV.`, cites: [CITE.baikie] });
     sources.push(CITE.cardona, CITE.baikie);
     said += `, which gives a ${lead.ox ? "HOMO" : "LUMO"} energy of ${volts(level, 2)} eV`;
   }
@@ -386,7 +387,7 @@ export function rateReport(points: RatePoint[], a: RateAbout): Report | null {
   return {
     results, steps, cautions, sources,
     written: {
-      result: `The ${a.ox ? "anodic" : "cathodic"} peak current increases with the scan rate v as v^{b}, with b = ${power} from ${range}.${given ? ` Its slope against v^{1/2} gives a ${given.least ? `lower limit of ${given.value} for the diffusion coefficient, because ${pace!.written}` : `diffusion coefficient of ${given.value}`}.` : ""}`,
+      result: `The ${a.ox ? "anodic" : "cathodic"} peak current increases with the scan rate ~{v} as ~{v}^~{b}, with ~{b} = ${power} from ${range}.${given ? ` Its slope against ~{v}^{1/2} gives a ${given.least ? `lower limit of ${given.value} for the diffusion coefficient, because ${pace!.written}` : `diffusion coefficient of ${given.value}`}.` : ""}`,
       method: [...method, { text: "Uncertainties (\u00b1) are standard errors of the linear fits." }],
       ...(D !== null && !a.density && { electrode: a.area }),
     },

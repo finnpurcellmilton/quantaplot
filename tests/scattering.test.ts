@@ -81,7 +81,7 @@ describe("size distributions", () => {
     expect(r.results.find((q) => /3 repeats/.test(q.name))).toEqual({ name: "Z-average of 3 repeats", value: "100 \u00b1 2 nm", note: "mean and standard deviation" });
     expect(r.results.find((q) => /index of 3/.test(q.name))?.value).toBe("0.05");
     // one sentence for all runs, under the name of the sample, with the peak of all and not of the first
-    expect(r.written.result).toBe("Latex (means \u00b1 standard deviations, n = 3): a Z-average diameter of 100 \u00b1 2 nm and a polydispersity index of 0.05, with a peak by intensity at 106 \u00b1 2 nm (100%).");
+    expect(r.written.result).toBe("Latex (means \u00b1 standard deviations, ~{n} = 3): a Z-average diameter of 100 \u00b1 2 nm and a polydispersity index of 0.05, with a peak by intensity at 106 \u00b1 2 nm (100%).");
     expect(r.written.method.at(-1)!.text).toBe("Values are given as mean \u00b1 standard deviation of repeated measurements.");
     const second = (t: Trace, at: number) => ({ ...t, y: t.y.map((v, i) => v + (t.x[i] > at && t.x[i] < 1.5 * at ? 1 : 0)) });
     // a peak that only one of the runs has isn't one of the sample
@@ -149,7 +149,7 @@ describe("the fit of a correlogram", () => {
     expect(r.steps.some((s) => /^Stokes\u2013Einstein equation: d = k_\{B\}T/.test(s))).toBe(true);
     expect(r.written.result).toMatch(/: a hydrodynamic diameter \(Z-average\) of 9\d\.\d nm with a polydispersity index of 0\.\d+, from a cumulant analysis of the correlogram\.$/);
     expect(r.written.method.map((m) => m.text)).toEqual([
-      "Hydrodynamic diameters (Z-average) and polydispersity indices were obtained by the method of cumulants, from a second-order polynomial fitted to the logarithm of the field correlation function g_{1} with weights of (g_{2} \u2212 1)^{2}, truncated where g_{1} had decayed to a tenth of its initial value or earlier.",
+      "Hydrodynamic diameters (Z-average) and polydispersity indices were obtained by the method of cumulants, from a second-order polynomial fitted to the logarithm of the field correlation function ~{g}_{1} with weights of (~{g}_{2} \u2212 1)^{2}, truncated where ~{g}_{1} had decayed to a tenth of its initial value or earlier.",
       "Diffusion coefficients were converted to hydrodynamic diameters with the Stokes\u2013Einstein equation.",
     ]);
     const bare = cumulantReport({ ...t, sizing: undefined })!;
@@ -237,7 +237,7 @@ describe("zeta potentials", () => {
     const r = zetaReport(t, { model: "henry", diameter: 20, salt: 1 });
     if (typeof r === "string") throw new Error(r);
     expect(r.results[0]).toMatchObject({ name: "Zeta potential", note: "with Henry\u2019s equation" });
-    expect(r.written.method[0].text).toMatch(/^Zeta potentials were calculated from the electrophoretic mobility with Henry\u2019s equation, with f\(\u03baa\) = 1\.04 for a diameter of 20 nm and an ionic strength of 1 mM\.$/);
+    expect(r.written.method[0].text).toMatch(/^Zeta potentials were calculated from the electrophoretic mobility with Henry\u2019s equation, with ~\{f\}\(~\{\u03baa\}\) = 1\.04 for a diameter of 20 nm and an ionic strength of 1 mM\.$/);
     // the program used Smoluchowski\u2019s equation, as its value and the mobility show. 0.4 mS/cm is about 3 mM, where charges reach
     // 5.5 nm, so that \u03baa is 0.45, 4.5 and 45 and Henry\u2019s function 1.01, 1.14 and 1.43
     const file = zetaReport({ ...t, name: "Dots, run 2", sizing: { ...said, conductivity: 0.4 } }, { model: "file" });
@@ -248,7 +248,7 @@ describe("zeta potentials", () => {
     // with H\u00fcckel\u2019s factor in the file, or Henry\u2019s equation here, there is nothing of the kind to say
     for (const [sizing, asked] of [[{ ...said, zeta: -45 }, { model: "file" }], [said, { model: "henry", diameter: 20, salt: 1 }]] as const) expect((zetaReport({ ...t, sizing }, asked) as { cautions: string[] }).cautions).toEqual([]);
     const both = zetaReport({ ...t, name: "Dots, run 1" }, { model: "file" }, [t, { ...t, sizing: { ...said, zeta: -32 } }]);
-    expect(typeof both !== "string" && both.written.result).toBe("Dots: a zeta potential of \u221231.0 \u00b1 1.4 mV (n = 2).");
+    expect(typeof both !== "string" && both.written.result).toBe("Dots: a zeta potential of \u221231.0 \u00b1 1.4 mV (~{n} = 2).");
     const cut = zetaReport(asTrace({ kind: "zeta", ...charged(-148, 6, 1) }), { model: "file" });
     expect(typeof cut !== "string" && cut.cautions[0]).toMatch(/runs out of the range/);
   });

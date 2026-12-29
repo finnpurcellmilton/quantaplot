@@ -1,6 +1,7 @@
 import type { FigureLabel, Series } from "../core/figure";
 import { impedanceFor, impedanceOf, phaseOf, sizeOf, smoothly, type CircuitFit, type Impedance } from "../core/impedance";
 import { circuitText, hertz } from "../core/impeded";
+import { italics } from "../core/ink";
 import { list, unitNow } from "../core/labels";
 import { pale } from "../core/palette";
 import type { Trace } from "../core/trace";
@@ -101,7 +102,7 @@ export function createImpedances(host: ImpedancesHost) {
   }
   function saysFits(fits: FittedSpectrum[], left: boolean): string {
     if (!fits.length) return "";
-    const one = [...new Set(fits.map((q) => circuitText(q.fit.circuit)))];
+    const one = [...new Set(fits.map((q) => italics(circuitText(q.fit.circuit))))];
     return ` ${fits.length > 1 ? "The lines are fits" : "The line is a fit"} with the equivalent circuit${one.length > 1 ? "s" : ""} ${list(one)}.${left ? ` Pale points were excluded from the fit${fits.length > 1 ? "s" : ""}.` : ""}`;
   }
 
@@ -230,7 +231,7 @@ export function createImpedances(host: ImpedancesHost) {
       xLog: true,
       ...(fits.length && part && { range: part }),
       title: `Bode plot of the impedance of ${list(all.map(({ t }) => plain(t.name)))}`,
-      caption: `Bode plot${alone ? "" : "s"} of the impedance of ${GAPS.sample}: modulus |Z|${symbols[0]}${marked ? ", " : ""}left axis) and phase angle${symbols[1]}${marked ? ", " : ""}right axis) against frequency.${saysFits(fits, left)}`,
+      caption: `Bode plot${alone ? "" : "s"} of the impedance of ${GAPS.sample}: modulus |~{Z}|${symbols[0]}${marked ? ", " : ""}left axis) and phase angle${symbols[1]}${marked ? ", " : ""}right axis) against frequency.${saysFits(fits, left)}`,
       ...(host.fitting() && { hint: "Drag across the readings that the fit should use. Double-click to see everything." }),
     };
   }

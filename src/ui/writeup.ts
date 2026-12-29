@@ -1,4 +1,5 @@
 import { bracketed, docx, onPage, plainText, runs, USUAL_CM, wordHtml, type Page, type Part, type Run } from "../core/docx";
+import { upright } from "../core/ink";
 import { rewritten, type Stretch } from "../core/rewrite";
 import type { Source } from "../core/sources";
 import { checks, type Table } from "../core/tables";
@@ -129,10 +130,14 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
     }
   }
 
+  /** Text with its format, where it has one. */
+  function formed({ text, script, italic }: Pick<Run, "text" | "script" | "italic">): Node | string {
+    const inside = italic ? el("i", {}, String(text)) : String(text);
+    return script ? el(script === "sub" ? "sub" : "sup", {}, inside) : inside;
+  }
+
   function piece(r: Run): Node | string {
-    if (r.script) return el(r.script === "sub" ? "sub" : "sup", {}, r.text);
-    if (r.italic) return el("i", {}, r.text);
-    if (!r.gap) return r.text;
+    if (!r.gap) return formed(r);
     const m = el("mark", {}, r.text);
     const key = (Object.keys(GAPS) as (keyof About)[]).find((k) => GAPS[k] === r.text);
     if (key) m.dataset.gap = key;
@@ -168,7 +173,7 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
     const inside = [...n.childNodes].map(said).join("");
     return n.tagName === "SUB" ? `_{${inside}}` : n.tagName === "SUP" ? `^{${inside}}` : inside;
   }
-  const isOwn = (s: HTMLElement) => said(s).replace(/\s+/g, " ").trim() !== s.dataset.from!.replace(/\s+/g, " ").trim();
+  const isOwn = (s: HTMLElement) => said(s).replace(/\s+/g, " ").trim() !== upright(s.dataset.from!).replace(/\s+/g, " ").trim();
 
   const keysOf = (now: Line[][]) => new Set(now.flat().flatMap((l) => [l.text, ...(l.doubts ?? []).map((d) => `${l.text}\n${d}`)]));
 
@@ -363,7 +368,7 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
       const { gap = "", doubt, cites } = n.dataset;
       if (cites !== undefined) return [{ text: n.textContent, cites }];
       if (n.tagName === "MARK") return [{ text: unrich(n), gap, filled: n.className === "filled", ...(doubt !== undefined && { doubt }) }];
-      if (n.tagName === "SUB" || n.tagName === "SUP") return [{ text: n.textContent, script: n.tagName === "SUB" ? "sub" : "super" }];
+      if (n.tagName === "SUB" || n.tagName === "SUP") return [{ text: n.textContent, script: n.tagName === "SUB" ? "sub" : "super", ...(n.querySelector("i") && { italic: true }) }];
       if (n.tagName === "I") return [{ text: n.textContent, italic: true }];
       return [...n.childNodes].flatMap(own);
     };
@@ -373,10 +378,8 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
   }
 
   const written = ({ text, script, italic, gap, filled, doubt, cites }: Piece): Node | string => {
-    if (script) return el(script === "sub" ? "sub" : "sup", {}, String(text));
-    if (italic) return el("i", {}, String(text));
     if (cites !== undefined) return numbers(String(cites));
-    if (gap === undefined) return String(text);
+    if (gap === undefined) return formed({ text, script, italic });
     const m = el("mark", { className: filled ? "filled" : "" }, rich(String(text)));
     if (Object.hasOwn(GAPS, gap)) m.dataset.gap = gap;
     if (doubt !== undefined) m.dataset.doubt = String(doubt);

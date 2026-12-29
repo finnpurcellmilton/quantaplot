@@ -73,7 +73,7 @@ describe("g-factors", () => {
         const o: GInput = { cd: { ...spec("cd", () => 0), x, y: cd }, absorbance: { ...spec("absorption", () => 0), x, y: x.map((nm) => 0.5 * band(nm)) }, factor: 1, least: 0.05 };
         const s = gSpectrum(o);
         if (typeof s === "string") throw new Error(s);
-        const [v, e] = /g = \(([\d.]+) \u00b1 ([\d.]+)\) \u00d7 10\^\{\u22124\}/.exec(gReport(o, s, 550)!.written.result)!.slice(1).map(Number);
+        const [v, e] = /~\{g\} = \(([\d.]+) \u00b1 ([\d.]+)\) \u00d7 10\^\{\u22124\}/.exec(gReport(o, s, 550)!.written.result)!.slice(1).map(Number);
         off.push((v - (3 / 32980 / 0.5) * 1e4) ** 2);
         said.push(e);
       }

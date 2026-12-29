@@ -273,7 +273,7 @@ describe("what is said about a bar chart", () => {
   });
   it("leaves gaps for what the table doesn't say", () => {
     const given = trace("Dots", [{ name: "a", values: [1], error: 0.1 }]);
-    expect(barCaption([given], how(), { across: "", up: "" })).toBe("[What was measured] of [samples]. Error bars show [what the error bars are] (n = [number of measurements]).");
+    expect(barCaption([given], how(), { across: "", up: "" })).toBe("[What was measured] of [samples]. Error bars show [what the error bars are] (~{n} = [number of measurements]).");
     expect(barCaption([{ ...given, given: "se" }, three], how({ dots: false }), titles)).toContain("means of [number of] measurements, and the error bars show the standard error of the mean and the standard deviation");
     expect(barCaption([three], how({ as: "share", dots: false, error: "none" }), titles)).toContain("Shares of the quantum yield for each solvent.");
   });

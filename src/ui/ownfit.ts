@@ -1,5 +1,6 @@
 import type { Series } from "../core/figure";
 import { symbol } from "../core/expression";
+import { italics } from "../core/ink";
 import { fitTyped, formulaText, ownReport, typedFrom, understand, unitsFor, untyped, valuesText, type Owned, type Told, type Understood, type Unsure } from "../core/owned";
 import { canCount, canFit, partOf, readable, usualWeigh, type Part, type Readable } from "../core/ownreadings";
 import type { Trace } from "../core/trace";
@@ -179,7 +180,7 @@ export function formulaTool(p: Parts): ToolPanel {
       series,
       range: ranged,
       residuals: { x: back(f.x), y: f.residuals, sticks: r.apart },
-      caption: `${r.what}, fitted with ${formulaText(fit)}${values && `, where ${values}`}${values.endsWith(".") ? "" : "."} Residuals are shown below the plot, in standard deviations.`,
+      caption: `${r.what}, fitted with ${italics(formulaText(fit))}${values && `, where ${values}`}${values.endsWith(".") ? "" : "."} Residuals are shown below the plot, in standard deviations.`,
     };
   }
 

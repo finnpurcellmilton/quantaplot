@@ -1,4 +1,4 @@
-import { plain } from "./ink";
+import { plain, upright } from "./ink";
 import { crc32 } from "./png";
 import type { Source } from "./sources";
 import { checks, kept, NUMBER, sheetOf, type Table } from "./tables";
@@ -7,7 +7,7 @@ import { checks, kept, NUMBER, sheetOf, type Table } from "./tables";
 export interface Run {
   text: string;
   script?: "sub" | "super";
-  /** Journals want the J of coupling constants slanted. */
+  /** Symbols of quantities are slanted, such as the J of coupling constants. */
   italic?: boolean;
   /** A gap for the author to fill in, highlighted. */
   gap?: boolean;
@@ -33,13 +33,16 @@ export const bracketed = (names: string): Set<string> => new Set(plain(names).ma
 /** A direction in a crystal, such as [110], with bars over what is negative. */
 const DIRECTION = /^\[[\d\u0305 ]+\]$/;
 
-/** Split text at `_{}`, `^{}` and `[gaps]`. What is known to be part of a name is no gap, and neither is a direction. */
+/** The text in one mark: `_{}`, `^{}` or `~{}`, or `^~{}` for a raised symbol. */
+const styled = (mark: string, text: string): Run => ({ text, ...(mark[0] !== "~" && { script: mark[0] === "_" ? "sub" : "super" }), ...(mark.includes("~") && { italic: true }) });
+
+/** Split text at `_{}`, `^{}`, `~{}` and `[gaps]`. What is known to be part of a name is no gap, and neither is a direction. */
 export function runs(text: string, named?: Set<string>): Run[] {
   const out: Run[] = [];
   let last = 0;
-  for (const m of text.matchAll(/([_^])\{([^{}]*)\}|\[[^[\]]+\]|\bJ(?= = )/g)) {
+  for (const m of text.matchAll(/([_^~]~?)\{([^{}]*)\}|\[[^[\]]+\]|\bJ(?= = )/g)) {
     if (m.index > last) out.push({ text: text.slice(last, m.index) });
-    if (m[1]) out.push({ text: m[2], script: m[1] === "_" ? "sub" : "super" });
+    if (m[1]) out.push(styled(m[1], m[2]));
     else if (m[0] === "J") out.push({ text: "J", italic: true });
     else if (DIRECTION.test(m[0])) out.push({ text: m[0] });
     else if (named?.has(plain(m[0]))) out.push({ text: "[" }, ...runs(m[0].slice(1, -1)), { text: "]" });
@@ -50,8 +53,8 @@ export function runs(text: string, named?: Set<string>): Run[] {
   return out;
 }
 
-/** Text in which only `_{}` and `^{}` mean something. */
-const scripts = (text: string): Run[] => text.split(/([_^]\{[^{}]*\})/).filter(Boolean).map((s) => (/^[_^]\{/.test(s) ? { text: s.slice(2, -1), script: s[0] === "_" ? "sub" : "super" } : { text: s }));
+/** Text in which only `_{}`, `^{}` and `~{}` mean something. */
+const scripts = (text: string): Run[] => text.split(/([_^~]~?\{[^{}]*\})/).filter(Boolean).map((s) => (/^[_^~]~?\{/.test(s) ? styled(s.slice(0, s.indexOf("{")), s.slice(s.indexOf("{") + 1, -1)) : { text: s }));
 
 /** The name of a table inside Word. It is made of what the table holds, so that tables from two figures don't get mixed up in one document. */
 const markOf = ({ title, head, rows }: Table): string => `_Ref${crc32(new TextEncoder().encode(JSON.stringify([title, head, rows])))}`;
@@ -111,7 +114,7 @@ function inline(p: Pick<Page, "widthCm" | "heightCm" | "alt">, nth: number, name
 const ROOM = Math.floor((MOST_CM / 2.54) * 1440);
 
 /** How wide the columns have to be for their longest cells, in letters of this size. */
-const widthsAt = ({ head, rows, foot = [] }: Table, pt: number): number[] => head.map((h, i) => 260 + 11 * pt * [...rows, ...foot].reduce((most, r) => Math.max(most, plain(r[i] ?? "").length), plain(h).length));
+const widthsAt = ({ head, rows, foot = [] }: Table, pt: number): number[] => head.map((h, i) => 260 + 11 * pt * [...rows, ...foot].reduce((most, r) => Math.max(most, plain(upright(r[i] ?? "")).length), plain(upright(h)).length));
 
 /** Where they need more than there is, the widest give way first, as their text can go on in the next line. */
 function fitted(need: number[]): number[] {
@@ -277,8 +280,8 @@ const counted = (code: string, shown: string) => `<!--[if supportFields]><span s
 const counter = (name: string, n = 1) => counted(`SEQ ${name} \\* ARABIC`, String(n));
 
 const html = ({ text, script, italic, gap, to }: Run) => {
-  const tag = script ? (script === "sub" ? "sub" : "sup") : italic ? "i" : "";
-  const s = tag ? `<${tag}>${esc(text)}</${tag}>` : esc(text);
+  const t = italic ? `<i>${esc(text)}</i>` : esc(text);
+  const s = script ? (script === "sub" ? `<sub>${t}</sub>` : `<sup>${t}</sup>`) : t;
   return gap ? `<span style="${YELLOW}">${s}</span>` : to ? counted(`REF ${to} \\h`, s) : s;
 };
 
@@ -361,7 +364,7 @@ export function wordHtml(p: Page, base64: string): string {
 }
 
 export function plainText(p: Page): string {
-  const flat = (r: Run[]) => r.map((v) => (v.script === "super" ? `^${v.text}` : v.text)).join("");
+  const flat = (r: Run[]) => r.map((v, i) => (v.script === "super" && r[i - 1]?.script !== "super" ? `^${v.text}` : v.text)).join("");
   return [
     ...(p.widthCm ? [`Figure 1. ${flat(p.caption)}`] : []),
     ...p.sections.flatMap((s) => [s.heading, ...s.paragraphs.map(flat), ...(s.tables ?? []).map((t, i) => [`Table ${i + 1}. ${flat(scripts(t.title ?? ""))}`, ...[t.head, ...t.rows, ...(t.foot ?? [])].map((r) => r.map((c) => flat(scripts(c))).join("\t")), ...inYellow(t).map(flat)].join("\n"))]),

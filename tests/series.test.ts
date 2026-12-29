@@ -7,7 +7,7 @@ import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
 import { plainReport } from "../src/core/working";
 import { readWork, writeWork } from "../src/core/work";
-import { methods } from "../src/core/writeup";
+import { caption, methods } from "../src/core/writeup";
 import { exampleInfrared } from "../src/example";
 import { gauss, noise } from "./make";
 import { wrongSums } from "./sums";
@@ -217,28 +217,44 @@ describe("points that are kept as a trace", () => {
     };
     const falling = ask("rate", x, x.map((t) => 0.1 + 0.8 * Math.exp(-0.4 * t) + 1e-3 * Math.sin(9 * t)), "time", "min", ABSORBANCE, { form: "1", sample: "Dots" });
     const [fall, how, plot] = text(falling);
-    expect(fall).toMatch(/^For Dots, a first-order fit of the absorbance at 520 nm against time gives k = \S+ \u00b1 \S+ min\^\{\u22121\} and a half-life of 1\.7\d min \(R\^\{2\} = /);
+    expect(fall).toMatch(/^For Dots, a first-order fit of the absorbance at 520 nm against time gives ~\{k\} = \S+ \u00b1 \S+ min\^\{\u22121\} and a half-life of 1\.7\d min \(~\{R\}\^\{2\} = /);
     expect(how).toMatch(/^Rate constants were determined by fitting .* first-order reaction by unweighted least squares, with the final value as a free parameter\. Uncertainties \(\u00b1\) are standard errors\.$/);
     expect(plot).toBe("Absorbance at 520 nm of [sample] in [solvent] against time, with a first-order fit.");
     expect(solved({ ...falling, straight: true }).caption).toBe("First-order kinetic plot of [sample] in [solvent], from the absorbance at 520 nm, with the final value from the fit. The line is the fit.");
     const ph = [4, 5, 6, 6.5, 7, 7.5, 8, 9];
     const [pka, by, curve] = text(ask("pka", ph, ph.map((v) => 0.2 + 0.6 / (1 + 10 ** (7 - v)) + 1e-3 * Math.sin(9 * v)), "ph", "", ABSORBANCE));
-    expect(pka).toMatch(/^pK_\{a\} = (?:7\.0|6\.99)\d* \u00b1 \S+, from the absorbance at 520 nm at 8 pH values between 4 and 9\.$/);
-    expect(by).toContain("It is an apparent pK_{a}, valid for the ionic strength and temperature of these solutions.");
-    expect(curve).toContain("against pH. The line is a fit with the Henderson\u2013Hasselbalch equation, with pK_{a} = 7.0");
+    expect(pka).toMatch(/^p~\{K\}_\{a\} = (?:7\.0|6\.99)\d* \u00b1 \S+, from the absorbance at 520 nm at 8 pH values between 4 and 9\.$/);
+    expect(by).toContain("It is an apparent p~{K}_{a}, valid for the ionic strength and temperature of these solutions.");
+    expect(curve).toContain("against pH. The line is a fit with the Henderson\u2013Hasselbalch equation, with p~{K}_{a} = 7.0");
     // square brackets are gaps to fill in for Word, so no equation has them
     for (const form of ["one", "two", "part"] as const) {
       const [, law] = text(ask("quench", QUENCHED[0], QUENCHED[1], "concentration", "mM", LIGHT, { form }));
-      expect(law).toContain({ one: ", F_{0}/F = 1 + K_{SV}c_{Q}, where", two: ", F_{0}/F = (1 + K_{1}c_{Q})(1 + K_{2}c_{Q}), where", part: ", F/F_{0} = 1 \u2212 a + a/(1 + K_{SV}c_{Q}), where" }[form]);
+      expect(law).toContain({ one: ", ~{F}_{0}/~{F} = 1 + ~{K}_{SV}~{c}_{Q}, where", two: ", ~{F}_{0}/~{F} = (1 + ~{K}_{1}~{c}_{Q})(1 + ~{K}_{2}~{c}_{Q}), where", part: ", ~{F}/~{F}_{0} = 1 \u2212 ~{a} + ~{a}/(1 + ~{K}_{SV}~{c}_{Q}), where" }[form]);
       expect(runs(law).filter((q) => q.gap)).toEqual([]);
     }
     const second = ask("rate", SECOND[0], SECOND[1], "time", "min", ABSORBANCE, { form: "2" });
-    expect(text(second)[0]).toMatch(/ gives kc_\{0\} = \S+ \u00b1 \S+ min\^\{\u22121\}, the product of the rate constant and the initial concentration, and a first half-life of /);
-    expect(text({ ...second, amount: 0.002 })[0]).toMatch(/ min\^\{\u22121\}, and thus a rate constant k = \S+ \u00b1 \S+ M\^\{\u22121\} min\^\{\u22121\} for an initial concentration c_\{0\} = 0\.002 M, and a first half-life of /);
+    expect(text(second)[0]).toMatch(/ gives ~\{kc\}_\{0\} = \S+ \u00b1 \S+ min\^\{\u22121\}, the product of the rate constant and the initial concentration, and a first half-life of /);
+    expect(text({ ...second, amount: 0.002 })[0]).toMatch(/ min\^\{\u22121\}, and thus a rate constant ~\{k\} = \S+ \u00b1 \S+ M\^\{\u22121\} min\^\{\u22121\} for an initial concentration ~\{c\}_\{0\} = 0\.002 M, and a first half-life of /);
     // what nobody has named is to be filled in, and isn't called "what was changed"
     const other = ask("line", x, x.map((v) => 1 + v + 0.01 * Math.sin(9 * v)), "other", "", ABSORBANCE);
     expect(text(other).join(" ").match(/against \[the quantity that was varied\]/g)).toHaveLength(3);
     expect(text({ ...other, relation: "own", own: { ...untyped(), formula: "a*x + b" } }).join(" ").match(/against \[the quantity that was varied\]/g)).toHaveLength(2);
+  });
+
+  it("from isotherms, are of a powder in no solvent, and their pressure is no unit", () => {
+    const iso: Spectrum = { name: "MOF", source: "", kind: "iso", x: Float64Array.of(0.1, 0.9), y: Float64Array.of(1, 2), xUnit: "p/p0", yUnit: "cm3/g", warnings: [] };
+    const warm = [280, 290, 300, 310];
+    const told = (o: Parameters<typeof describeTaking>[1]) => solved(ask("line", warm, warm.map((v) => 1 + v + Math.sin(9 * v)), "temperature", "K", describeTaking([iso as never], o)));
+    const uptake = told({ take: "at", at: 0.95 });
+    expect(uptake.report!.written.result).toMatch(/^A linear fit of the uptake at ~\{p\}\/~\{p\}_\{0\} = 0\.95 against temperature has a slope of \S+ \u00b1 \S+ cm\^\{3\}\(STP\) g\^\{\u22121\} K\^\{\u22121\} \(~\{R\}/);
+    expect(uptake.report!.written.method[0].text).toMatch(/^The uptake at ~\{p\}\/~\{p\}_\{0\} = 0\.95 was fitted against temperature /);
+    // the working on the page stays as it was
+    expect(uptake.report!.steps.join(" ")).not.toContain("~{");
+    const under = (r: Answer) => caption({ traces: [iso as never], unit: "p/p0", normalise: "none", rescaled: false, strip: false, labelled: false, structures: [], own: r.caption });
+    expect(under(uptake)).toBe("Uptake at ~{p}/~{p}_{0} = 0.95 of [sample] against temperature, with a linear fit.");
+    expect(under(told({ take: "bet" }))).toBe("BET surface area of [sample] against temperature, with a linear fit.");
+    expect(under(told({ take: "volume" }))).toBe("Pore volume of [sample] against temperature, with a linear fit.");
+    expect(methods([], [{ ...kept, taken: howTaken({ words: "the uptake at p/p_{0} = 0.95" }, ["A", "B"]) }], [], "1").methods.join(" ")).toContain("The uptake at ~{p}/~{p}_{0} = 0.95 was taken from A and B.");
   });
 
   it("say so in the methods, where nothing claims that they were recorded", () => {

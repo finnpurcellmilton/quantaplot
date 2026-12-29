@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bracketed, docx, onPage, plainText, runs, wordHtml, type Page } from "../src/core/docx";
+import { italicName, italicNote, italics, upright } from "../src/core/ink";
 import { crc32 } from "../src/core/png";
 import type { Table } from "../src/core/tables";
 import type { FirstBand } from "../src/core/firstband";
@@ -268,6 +269,40 @@ describe("Word", () => {
     expect(runs("[Ru(bpy)_{3}]Cl_{2} and benzo[a]pyrene in [solvent]", named).filter((r) => r.gap || r.script)).toEqual([{ text: "3", script: "sub" }, { text: "2", script: "sub" }, { text: "[solvent]", gap: true }]);
   });
 
+  it("slants the symbols of quantities, and neither units, labels, numbers nor functions", () => {
+    const formulas: [string, string][] = [
+      ["E_{1/2} = (E_{pa} + E_{pc})/2", "~{E}_{1/2} = (~{E}_{pa} + ~{E}_{pc})/2"],
+      ["f = 1 \u2212 10^{\u2212A}", "~{f} = 1 \u2212 10^{\u2212}^~{A}"],
+      ["v^{b}", "~{v}^~{b}"],
+      ["q = 4\u03c0 sin \u03b8/\u03bb", "~{q} = 4\u03c0 sin ~{\u03b8}/~{\u03bb}"],
+      ["\u03a3B\u03c4^{2}/\u03a3B\u03c4", "\u03a3~{B\u03c4}^{2}/\u03a3~{B\u03c4}"],
+      ["\u03c4\u0393(2/\u03b2)/\u0393(1/\u03b2)", "~{\u03c4}\u0393(2/~{\u03b2})/\u0393(1/~{\u03b2})"],
+      ["\u03c4_{m}e^{3\u03c3\u00b2/2}", "~{\u03c4}_{m}e^{3}^~{\u03c3}^{\u00b2/2}"],
+      ["A = \u2212log_{10}T", "~{A} = \u2212log_{10}~{T}"],
+    ];
+    for (const [formula, marked] of formulas) {
+      expect(italics(formula)).toBe(marked);
+      // what is marked already stays as it is, and without the marks it is the same formula as before
+      expect(italics(marked)).toBe(marked);
+      expect(upright(marked).replace("^{\u2212}^{A}", "^{\u2212A}").replace("^{3}^{\u03c3}^{\u00b2/2}", "^{3\u03c3\u00b2/2}")).toBe(formula);
+    }
+    expect(runs("~{E}_{1/2} at ~{v}^~{b}")).toEqual([
+      { text: "E", italic: true }, { text: "1/2", script: "sub" }, { text: " at " }, { text: "v", italic: true }, { text: "b", script: "super", italic: true },
+    ]);
+  });
+
+  it("slants the symbol in the name of a value for a table", () => {
+    const names = ["Overlap ~{J}", "Overlap integral ~{J}", "Constant ~{C}", "Diffusion coefficient ~{D}", "Fast molecules, ~{D}", "Spread of ln ~{k}", "Slope against \u221a~{v}", "ln ~{A}", "~{g} at 450 nm", "2~{\u03b8}", "~{d}",
+      "~{\u03c4}_{1}", "Reduced ~{\u03c7}^{2}", "~{R}^{2}", "Half-wave potential ~{E}_{1/2}", "|~{E}_{p} \u2212 ~{E}_{p/2}|", "Peak separation \u0394~{E}_{p}", "p~{K}_{a}", "~{K}_{d}", "Rate constant ~{k}^{0}", "~{R}_{0}", "~{n}_{1}", "Capacitance behind ~{Q}_{2}",
+      "Uptake at ~{p}/~{p}_{0} = 0.950", "Mean pore diameter, 4~{V}/~{A}"];
+    for (const name of names) expect(italicName(upright(name))).toBe(name);
+    // chemical elements, compounds, labels and words are none
+    for (const name of ["C", "O", "K", "C 1s", "O 1s, oxide", "N_{2}", "D_{2}O", "C_{60}", "C_{3}N_{4}", "CO_{2}", "MoS_{x}", "\u03b1-Fe_{2}O_{3}", "Cu K\u03b1", "\u03c0\u2013\u03c0* satellite", "Width of a line", "Sample A", "Component 1", "As a mass"]) expect(italicName(name)).toBe(name);
+    expect(italicNote("0.91 (n_{1} = 0.93, R^{2} = 0.999)")).toBe("0.91 (~{n}_{1} = 0.93, ~{R}^{2} = 0.999)");
+    // these stand for a singlet and for square metres
+    for (const value of ["s", "12 m^{2}/g", "3 \u00d7 10^{\u22125} cm^{2}/s"]) expect(italicNote(value)).toBe(value);
+  });
+
   it("writes a file with a picture, a numbered caption and marked gaps", () => {
     const files = unzip(docx(page, new Date("2027-02-12T10:30:00.000Z")));
     expect([...files.keys()][0]).toBe("[Content_Types].xml");
@@ -285,6 +320,13 @@ describe("Word", () => {
     expect(doc).toContain('<w:vertAlign w:val="subscript"/></w:rPr><w:t xml:space="preserve">2<');
     expect(doc).toContain('<w:rPr><w:i/></w:rPr><w:t xml:space="preserve">J<');
     expect(wordHtml(page, "")).toContain("/hc, <i>J</i> = 8.1 Hz");
+    // italics and a script at once
+    const law = { ...page, caption: runs("~{i}_{pa} rises as ~{v}^~{b}, and ~{f} = 1 \u2212 10^{\u2212}^~{A}") };
+    const inFile = new TextDecoder().decode(unzip(docx(law)).get("word/document.xml"));
+    expect(inFile).toContain('<w:r><w:rPr><w:i/></w:rPr><w:t xml:space="preserve">i</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="subscript"/></w:rPr><w:t xml:space="preserve">pa<');
+    expect(inFile).toContain('<w:r><w:rPr><w:i/><w:vertAlign w:val="superscript"/></w:rPr><w:t xml:space="preserve">b<');
+    expect(wordHtml(law, "")).toContain("<i>i</i><sub>pa</sub> rises as <i>v</i><sup><i>b</i></sup>, and <i>f</i> = 1 \u2212 10<sup>\u2212</sup><sup><i>A</i></sup>");
+    expect(plainText(law)).toContain("Figure 1. ipa rises as v^b, and f = 1 \u2212 10^\u2212A");
     for (const id of doc.matchAll(/r:embed="(\w+)"/g)) expect(xml["word/_rels/document.xml.rels"]).toContain(`Id="${id[1]}"`);
     for (const style of doc.matchAll(/<w:pStyle w:val="(\w+)"/g)) expect(xml["word/styles.xml"]).toContain(`w:styleId="${style[1]}"`);
   });
@@ -303,7 +345,7 @@ describe("Word", () => {
 
   describe("a table under the results", () => {
     const table: Table = {
-      title: "Results for 2 samples (lifetime).", head: ["Sample", "\u03c4_{1} (ns)", "k_{r} (\u03bcs^{\u22121})"],
+      title: "Results for 2 samples (lifetime).", head: ["Sample", "~{\u03c4}_{1} (ns)", "~{k}_{r} (\u03bcs^{\u22121})"],
       rows: [["[Ru(bpy)_{3}]Cl_{2} & <dye>", "13.00 \u00b1 0.02", "1.679 \u00d7 10^{5}"], ["B", "\u2014"]],
       doubts: ["For all: the end was cut off."], remarks: ["", "Far from the others: \u03c4_{1}."],
     };

@@ -212,7 +212,7 @@ describe("the peaks of a voltammogram", () => {
       expect(redoxReport(ABOUT, r, r.rows[0]).cautions.join()).toContain("Ferrocene in the same cell tells which");
     }
     const wide = redoxOf(waysOf({ k: 1e-4, turns: [-0.4, 1.2, -0.4] }));
-    expect(redoxReport(ABOUT, wide, wide.rows[0]).written.result).toMatch(/ shows an oxidation at E_\{p\} = [\d.]+ V.* and, on the reverse scan, a reduction at \S+ V, with a peak separation of \d{3} mV\.$/);
+    expect(redoxReport(ABOUT, wide, wide.rows[0]).written.result).toMatch(/ shows an oxidation at ~\{E\}_\{p\} = [\d.]+ V.* and, on the reverse scan, a reduction at \S+ V, with a peak separation of \d{3} mV\.$/);
   });
 
   test("two couples stay apart, and each cycle has its own", () => {
@@ -300,7 +300,7 @@ describe("the peaks of a voltammogram", () => {
       }
       expect(redoxReport(ABOUT, r, r.rows[1]).cautions.join()).not.toContain("Less comes back");
       expect(redoxReport(ABOUT, r, r.rows[1]).written.method.map((m) => m.text)).toEqual([
-        "Half-wave potentials were calculated as the mean of the anodic and cathodic peak potentials, E_{1/2} = (E_{pa} + E_{pc})/2.",
+        "Half-wave potentials were calculated as the mean of the anodic and cathodic peak potentials, ~{E}_{1/2} = (~{E}_{pa} + ~{E}_{pc})/2.",
         "Peak currents were measured from extrapolated baselines: a straight line through the current before the peak or, where another peak came before, the diffusion-controlled decay of the current of that peak.",
       ]);
     }
@@ -331,7 +331,7 @@ describe("the peaks of a voltammogram", () => {
     expect(said.results.find((q) => q.name === "E_{HOMO}")!.value).toBe(`\u2212${(on - 0.1 + 4.8).toFixed(2)} eV`);
     expect(said.cautions.join()).toContain("Always say which value was used");
     expect(said.written.result).toContain(`, which gives a HOMO energy of \u2212${(on - 0.1 + 4.8).toFixed(2)} eV.`);
-    expect(said.written.method.at(-1)!.text).toBe("The HOMO energy was estimated from the onset potential of the oxidation as E_{HOMO} = \u2212(E_{onset} \u2212 E_{1/2}(Fc^{+}/Fc) + 4.8) eV.");
+    expect(said.written.method.at(-1)!.text).toBe("The HOMO energy was estimated from the onset potential of the oxidation as ~{E}_{HOMO} = \u2212(~{E}_{onset} \u2212 ~{E}_{1/2}(Fc^{+}/Fc) + 4.8) eV.");
   });
 });
 
@@ -352,7 +352,7 @@ describe("several scan rates", () => {
     const said = rateReport(points(), { density: false, ox: true, n: 1, amount: 1, area: 0.0707 })!;
     expect(said.results[0].name).toBe("Diffusion coefficient D");
     expect(said.written.method[0].text).toMatch(/^Diffusion coefficients were calculated with the Randles\u2013\u0160ev\u010d\u00edk equation for a reversible couple at 25 \u00b0C from the peak currents at 5 scan rates, for one electron, a concentration of 1 mmol\/L and an electrode area of 0\.0707 cm\^\{2\}\.$/);
-    expect(said.written.result).toMatch(/^The anodic peak current increases with the scan rate v as v\^\{b\}, with b = 0\.\d\d \u00b1 0\.0\d from 20 to 500 mV\/s\. Its slope against v\^\{1\/2\} gives a diffusion coefficient of .* cm\^\{2\}\/s\.$/);
+    expect(said.written.result).toMatch(/^The anodic peak current increases with the scan rate ~\{v\} as ~\{v\}\^~\{b\}, with ~\{b\} = 0\.\d\d \u00b1 0\.0\d from 20 to 500 mV\/s\. Its slope against ~\{v\}\^\{1\/2\} gives a diffusion coefficient of .* cm\^\{2\}\/s\.$/);
     expect(rateReport(points(), { density: true, ox: true, n: 2, amount: 1 })!.written.method[0].text).toContain("for 2 electrons and a concentration of 1 mmol/L.");
   });
   test("slow electrons and a solution that resists make D too small, so it is given as the least it can be", () => {
@@ -502,7 +502,7 @@ describe("a solar cell", () => {
     const said = cellReport(c, { name: "Device 1", density: false, light: 100 }, { ...c, power: 0.8 * c.power });
     expect(said.cautions.join()).toContain("needs the area of the device");
     expect(said.cautions.join()).toContain("gives 20% less power");
-    expect(cellReport(c, { name: "Device 1", density: true, light: 100 }).written.result).toMatch(/^Device 1 has a power conversion efficiency of 16\.\d%, V_\{oc\} = 1\.00 V, J_\{sc\} = 20 mA cm/);
+    expect(cellReport(c, { name: "Device 1", density: true, light: 100 }).written.result).toMatch(/^Device 1 has a power conversion efficiency of 16\.\d%, ~\{V\}_\{oc\} = 1\.00 V, ~\{J\}_\{sc\} = 20 mA cm/);
     expect(cellReport(c, { name: "Device 1", density: true, light: 100 }).written.method[0].text).toBe("Power conversion efficiencies and fill factors were calculated from the maximum power point of the current\u2013voltage curve, for an irradiance of 100 mW cm^{\u22122}.");
   });
 });
@@ -536,7 +536,7 @@ describe("preparing potentials and currents", () => {
     expect([...down.x]).toEqual([...up.x]);
     expect(down.y[100]).toBeCloseTo(-1e-5, 12);
     const s = { ...over, prep: { resistance: 1000, down: true } } as unknown as Spectrum & Preparable;
-    expect(preparation([s]).map((q) => q.text).join(" ")).toContain("and I positive for oxidation, which points down in the figure");
+    expect(preparation([s]).map((q) => q.text).join(" ")).toContain("and ~{I} positive for oxidation, which points down in the figure");
     // the peaks are read from it as well, so it is kept without a resistance
     expect([tidyPrep({ down: true }), tidyPrep({ down: undefined })]).toEqual([{ down: true }, undefined]);
   });
@@ -547,7 +547,7 @@ describe("preparing potentials and currents", () => {
     expect(prepare(dense, dense, { resistance: 70 }).x[50]).toBeCloseTo(0.4, 9);
     const t = { ...dense, prep: { resistance: 70 } } as unknown as Spectrum & Preparable;
     expect(inShort(t)).toBe("corrected for 70 \u03a9 cm^{2}");
-    expect(preparation([t]).map((s) => s.text).join(" ")).toContain("an uncompensated resistance R of 70 \u03a9 cm^{2}");
+    expect(preparation([t]).map((s) => s.text).join(" ")).toContain("an uncompensated resistance ~{R} of 70 \u03a9 cm^{2}");
   });
   test("a resistance that is too large is noticed", () => {
     const x = Float64Array.from({ length: 201 }, (_, i) => i / 200);
@@ -585,10 +585,10 @@ describe("preparing potentials and currents", () => {
     expect(inShort(t)).toBe("current inverted, corrected for 25 \u03a9, against RHE, divided by 0.0707 cm^{2}");
     const said = preparation([t]).map((s) => s.text).join("\n");
     expect(said).toContain("so that oxidation currents are positive.");
-    expect(said).toContain("corrected for the ohmic drop as E \u2212 IR, with an uncompensated resistance R of 25 \u03a9 [measured");
-    expect(said).toContain("measured vs Ag/AgCl (3 M KCl), were converted to the reversible hydrogen electrode (RHE) scale at pH 13 by adding 0.979 V, as E_{RHE} = E + 0.210 V + 0.05916 V \u00d7 pH.");
+    expect(said).toContain("corrected for the ohmic drop as ~{E} \u2212 ~{IR}, with an uncompensated resistance ~{R} of 25 \u03a9 [measured");
+    expect(said).toContain("measured vs Ag/AgCl (3 M KCl), were converted to the reversible hydrogen electrode (RHE) scale at pH 13 by adding 0.979 V, as ~{E}_{RHE} = ~{E} + 0.210 V + 0.05916 V \u00d7 pH.");
     setPrep(t, { against: { from: "Li^{+}/Li", to: "RHE", shift: -3.04 + 7 * NERNST, pH: 7, at: -3.04 } });
-    expect(preparation([t])[0].text).toContain("at pH 7 by subtracting 2.626 V, as E_{RHE} = E \u2212 3.040 V + 0.05916 V \u00d7 pH.");
+    expect(preparation([t])[0].text).toContain("at pH 7 by subtracting 2.626 V, as ~{E}_{RHE} = ~{E} \u2212 3.040 V + 0.05916 V \u00d7 pH.");
     setPrep(t, { flip: true, resistance: 25, area: 0.0707, against: { from: "Ag/AgCl (3 M KCl)", to: "RHE", shift: 0.21 + 13 * NERNST, pH: 13, at: 0.21 } });
     expect(said).toContain("divided by the area of the electrode, 0.0707 cm^{2}");
     const saved = writeWork({ pictures: [], controls: {}, view: { group: "V", unit: "V", normalise: "none", normaliseChosen: false }, structures: [], measure: {}, traces: [{ ...t, source: "", warnings: [], id: 1, visible: true, cycle: 2, down: true, recorded: { reference: "NCE", referenceAt: "0.28 V" } }] } as unknown as StoredWork, "0");

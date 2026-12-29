@@ -3,6 +3,7 @@ import { scatterAt, scatterIn, smoothBaseline, spikesIn, STEEPEST, STRUCK, sunk,
 import { noise, parabola } from "./fit";
 import { FERROCENE, NERNST } from "./currents";
 import { isImpedance } from "./impedance";
+import { italics } from "./ink";
 import { isPhoto } from "./photo";
 import { list, measures } from "./labels";
 import { inStep, pick, valueAt, valuesAt, type Points } from "./process";
@@ -650,7 +651,7 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
     if (!p?.inner || !canCorrect({ kind, xUnit })) continue;
     const i = p.inner;
     const [own, other] = kind === "emission" ? ["emission", "excitation"] : ["excitation", "emission"];
-    add(`inner ${i.name} ${i.path} ${i.cell} ${i.fixed} ${kind}`, name, (of, many) => `${of} ${many ? "were" : "was"} corrected for the inner filter effect, by multiplying by the antilogarithm of (A_{ex} + A_{em})/2, where A_{ex} and A_{em} are the absorbances (${i.name}) at the excitation and emission wavelengths, for the ${figureOf(i.cell)} cm path of the fluorescence cell${i.cell === i.path ? "" : ` and measured over ${figureOf(i.path)} cm`}. The ${other} wavelength was ${figureOf(i.fixed)} nm, and the ${own} wavelength was scanned.`, [CITE.kothawala]);
+    add(`inner ${i.name} ${i.path} ${i.cell} ${i.fixed} ${kind}`, name, (of, many) => `${of} ${many ? "were" : "was"} corrected for the inner filter effect, by multiplying by the antilogarithm of ${italics("(A_{ex} + A_{em})/2")}, where ~{A}_{ex} and ~{A}_{em} are the absorbances (${i.name}) at the excitation and emission wavelengths, for the ${figureOf(i.cell)} cm path of the fluorescence cell${i.cell === i.path ? "" : ` and measured over ${figureOf(i.path)} cm`}. The ${other} wavelength was ${figureOf(i.fixed)} nm, and the ${own} wavelength was scanned.`, [CITE.kothawala]);
   }
   for (const { name, kind, xUnit, prep: p } of all) {
     if (!p?.blank) continue;
@@ -662,14 +663,14 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
   for (const { name, kind, prep: p } of all) if (p?.flip && kind === "dsc") add("turn", name, (of) => `The sign of the heat flow was inverted in ${lower(of)}, because the file gives exothermic heat flow as negative.`);
   for (const { name, kind, prep: p } of all) if (p?.mass && kind === "dsc") add(`mass ${p.mass}`, name, (of) => `The heat flow in ${lower(of)} was divided by the mass of the sample, ${figureOf(p.mass!)} mg.`);
   for (const { name, kind, xUnit, prep: p } of all) if (p?.whole !== undefined && canWhole({ kind, xUnit })) add(`whole ${p.whole}`, name, (of) => `The mass in ${lower(of)} is given in % of that at ${figureOf(p.whole!)}${NAMED[xUnit]}.`);
-  for (const { name, kind, xUnit, yUnit, prep: p } of all) if (p?.resistance && canRefer({ kind, xUnit })) add(`resistance ${p.resistance} ${ohmsOf({ yUnit })} ${p.down}`, name, (of) => `Potentials in ${lower(of)} were corrected for the ohmic drop as E \u2212 IR, with an uncompensated resistance R of ${figureOf(p.resistance!)} ${ohmsOf({ yUnit })} [measured by impedance spectroscopy or current interruption]${p.down ? " and I positive for oxidation, which points down in the figure" : ""}.`);
+  for (const { name, kind, xUnit, yUnit, prep: p } of all) if (p?.resistance && canRefer({ kind, xUnit })) add(`resistance ${p.resistance} ${ohmsOf({ yUnit })} ${p.down}`, name, (of) => `Potentials in ${lower(of)} were corrected for the ohmic drop as ~{E} \u2212 ~{IR}, with an uncompensated resistance ~{R} of ${figureOf(p.resistance!)} ${ohmsOf({ yUnit })} [measured by impedance spectroscopy or current interruption]${p.down ? " and ~{I} positive for oxidation, which points down in the figure" : ""}.`);
   for (const { name, kind, xUnit, prep: p } of all) {
     const a = p?.against;
     if (!a || !canRefer({ kind, xUnit })) continue;
     const by = `${Math.abs(a.shift).toFixed(3)} V`;
     const from = a.from || "[reference electrode]";
     add(`against ${a.from} ${a.to} ${a.shift}`, name, (of) =>
-      a.pH !== undefined ? `Potentials in ${lower(of)}, measured vs ${from}, were converted to the reversible hydrogen electrode (RHE) scale at pH ${figureOf(a.pH)} by ${a.shift < 0 ? "subtracting" : "adding"} ${by}, as E_{RHE} = E ${a.shift < NERNST * a.pH ? "\u2212" : "+"} ${Math.abs(a.shift - NERNST * a.pH).toFixed(3)} V + ${NERNST} V \u00d7 pH.`
+      a.pH !== undefined ? `Potentials in ${lower(of)}, measured vs ${from}, were converted to the reversible hydrogen electrode (RHE) scale at pH ${figureOf(a.pH)} by ${a.shift < 0 ? "subtracting" : "adding"} ${by}, as ~{E}_{RHE} = ~{E} ${a.shift < NERNST * a.pH ? "\u2212" : "+"} ${Math.abs(a.shift - NERNST * a.pH).toFixed(3)} V + ${NERNST} V \u00d7 pH.`
       : a.to === FERROCENE ? `Potentials in ${lower(of)}, measured vs ${from}, are given vs the ferrocenium/ferrocene couple (Fc^{+}/Fc), whose half-wave potential was ${(-a.shift).toFixed(3)} V under the same conditions.`
       : a.shift === 0 ? `Potentials in ${lower(of)} are given vs ${a.to}.`
       : `Potentials in ${lower(of)} were converted from ${from} to ${a.to} by ${a.shift > 0 ? "adding" : "subtracting"} ${by}.`);
@@ -679,7 +680,7 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
     const u = p?.under;
     if (u?.way === "smooth" && canShift({ kind })) add(`smooth baseline ${u.width} ${p!.keep} ${xUnit}`, name, (of) => `A smooth baseline, stiff enough to pass under bands up to ${figureOf(u.width)}${NAMED[xUnit] ?? ""} wide, was fitted ${p!.keep ? `from ${between(p!.keep, xUnit)} ` : ""}by penalised least squares to the readings that peak clipping left unchanged, and subtracted from ${lower(of)}.`, [CITE.ryan, CITE.eilers]);
     // each spectrum has a power of its own
-    if (u?.way === "scatter" && u.power !== undefined && canScatter({ kind, xUnit })) add(`scatter ${u.range} ${xUnit} ${u.power.toFixed(1)} ${u.held}`, name, (of) => `A light-scattering background was fitted from ${between(u.range, xUnit)} as c\u03bb^{\u2212n}, with n = ${u.power!.toFixed(1)}${u.held ? ` (the power was kept between 0 and ${STEEPEST}, and low enough for the scattering to stay below the spectrum)` : ""}, and subtracted from ${lower(of)}.`, [CITE.leach]);
+    if (u?.way === "scatter" && u.power !== undefined && canScatter({ kind, xUnit })) add(`scatter ${u.range} ${xUnit} ${u.power.toFixed(1)} ${u.held}`, name, (of) => `A light-scattering background was fitted from ${between(u.range, xUnit)} as ${italics("c\u03bb^{\u2212n}")}, with ~{n} = ${u.power!.toFixed(1)}${u.held ? ` (the power was kept between 0 and ${STEEPEST}, and low enough for the scattering to stay below the spectrum)` : ""}, and subtracted from ${lower(of)}.`, [CITE.leach]);
   }
   for (const { name, kind, xUnit, prep: p } of all) if (p?.level && canShift({ kind })) add(`level ${p.level} ${xUnit}`, name, (of) => `The mean from ${between(p.level!, xUnit)} was subtracted from ${lower(of)}, to set the baseline to zero.`);
   for (const { name, kind, prep: p } of all) if (p?.times !== undefined && canShift({ kind })) add(`times ${p.times}`, name, (of, many) => `${of} ${many ? "were" : "was"} multiplied by ${p.times} [${kind === "dsc" ? "to calibrate the heat flow with a standard" : "to correct for dilution"}].`);

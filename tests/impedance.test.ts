@@ -290,14 +290,14 @@ describe("what is said about it", () => {
   test("the methods name the elements as papers do", () => {
     const said = (c: Circuit) => report(0, {}, c).written!.method.map((m) => m.text);
     expect(said(circuit("one", true, "deep"))).toEqual([
-      "Impedance spectra were fitted with the equivalent circuit R_{0}\u2013(Q_{1}\u2225(R_{1}\u2013W)) by complex nonlinear least squares with modulus weighting (residuals divided by |Z|). Q is a constant phase element (CPE), Z = 1/(Q(j\u03c9)^{n}).",
-      "W is a Warburg element (semi-infinite diffusion).",
+      "Impedance spectra were fitted with the equivalent circuit ~{R}_{0}\u2013(~{Q}_{1}\u2225(~{R}_{1}\u2013~{W})) by complex nonlinear least squares with modulus weighting (residuals divided by |~{Z}|). ~{Q} is a constant phase element (CPE), ~{Z} = 1/(~{Q}(j~{\u03c9})^~{n}).",
+      "~{W} is a Warburg element (semi-infinite diffusion).",
       "Effective capacitances were calculated from the CPE parameters with the equation of Brug.",
       "Uncertainties (\u00b1) are standard errors of the fit and do not include the choice of the circuit.",
     ]);
     // s stands for short and o for open, which is what is behind the layer and not how far one can go into it
-    expect(said(circuit("one", true, "open"))[1]).toBe("W_{s} is a Warburg short element (finite-length diffusion, transmissive boundary).");
-    expect(said(circuit("one", true, "closed"))[1]).toBe("W_{o} is a Warburg open element (finite-length diffusion, reflective boundary).");
+    expect(said(circuit("one", true, "open"))[1]).toBe("~{W}_{s} is a Warburg short element (finite-length diffusion, transmissive boundary).");
+    expect(said(circuit("one", true, "closed"))[1]).toBe("~{W}_{o} is a Warburg open element (finite-length diffusion, reflective boundary).");
     const check = checkReport(example[0], readings(example[0])!, 0.01);
     expect(typeof check === "string" ? check : check.written.method[0].text).toBe("The consistency of the impedance spectra was checked with the linear Kramers\u2013Kronig test, a fit of RC elements in series with fixed time constants.");
   });

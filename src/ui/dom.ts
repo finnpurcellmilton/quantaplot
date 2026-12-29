@@ -110,8 +110,9 @@ export function segments<T extends string>(row: HTMLElement, choices: (readonly 
 export function rich(text: string): DocumentFragment {
   const out = document.createDocumentFragment();
   let last = 0;
-  for (const m of text.matchAll(/([_^])\{([^{}]*)\}/g)) {
-    out.append(text.slice(last, m.index), el(m[1] === "_" ? "sub" : "sup", {}, m[2]));
+  for (const m of text.matchAll(/([_^~]~?)\{([^{}]*)\}/g)) {
+    const inside = m[1].includes("~") ? el("i", {}, m[2]) : m[2];
+    out.append(text.slice(last, m.index), m[1][0] === "~" ? inside : el(m[1][0] === "_" ? "sub" : "sup", {}, inside));
     last = m.index + m[0].length;
   }
   out.append(text.slice(last));

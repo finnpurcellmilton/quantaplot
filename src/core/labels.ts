@@ -1,4 +1,5 @@
 import type { Kind } from "./types";
+import { upright } from "./ink";
 import type { Normalise } from "./process";
 import { isWeight } from "./sizing";
 
@@ -165,7 +166,7 @@ export function yLabel(kinds: Kind[], mode: Normalise, percent = false, units: s
 
 /** A cell of a table as plain text for a spreadsheet. A power of ten keeps its meaning: 1.68 \u00d7 10^{5} is 1.68e5 there, and not 1.68 \u00d7 105. */
 export function forSheet(cell: string): string {
-  const flat = cell.replace(/10\^\{/g, "10^").replace(/[_^]\{([^{}]*)\}/g, "$1").replace(/(10\^[-\u2212\d]+)\}/g, "$1");
+  const flat = upright(cell).replace(/10\^\{/g, "10^").replace(/[_^]\{([^{}]*)\}/g, "$1").replace(/(10\^[-\u2212\d]+)\}/g, "$1");
   const m = /^([-\u2212]?)([\d.]+)(?: \u00d7 10\^([-\u2212]?)(\d+))?$/.exec(flat);
   return m ? `${m[1] && "-"}${m[2]}${m[4] ? `e${m[3] && "-"}${m[4]}` : ""}` : flat;
 }

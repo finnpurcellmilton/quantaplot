@@ -175,7 +175,7 @@ describe("a list of sizes", () => {
     const r = sizeReport([a, b], "size", "lognormal")!;
     expect(r.results[0].value).toMatch(/^[56]\.\d+ \u00b1 0\.\d+ nm$/);
     expect(r.steps.join(" ")).toContain("2 TEM micrographs");
-    expect(r.written.result).toMatch(/mean diameter of .* \(mean \u00b1 standard deviation, n = 32\)/);
+    expect(r.written.result).toMatch(/mean diameter of .* \(mean \u00b1 standard deviation, ~\{n\} = 32\)/);
     // without a scale there is nothing to say in nm
     expect(sizesOn([{ ...a, pixel: undefined }], "size")).toEqual([]);
   });

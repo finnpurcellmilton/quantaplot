@@ -99,7 +99,7 @@ export function sizesReport(t: Curve, mates: Curve[] = [t]): Report {
   const tops = heads.length ? `${heads.length > 1 ? "peaks" : "a peak"}${by(w)} at ${list(heads.slice(0, 3).map((q) => `${q.at} nm (${q.area.toFixed(0)}%)`))}` : "";
   const found = [mean, tops].filter(Boolean).join(", with ") || "no peaks";
   out.written = {
-    result: `${several ? `${sampleOf(t.name)} (means \u00b1 standard deviations, n = ${Math.max(means.length, mains.length)})` : t.name}: ${found}.`,
+    result: `${several ? `${sampleOf(t.name)} (means \u00b1 standard deviations, ~{n} = ${Math.max(means.length, mains.length)})` : t.name}: ${found}.`,
     method: [{ text: `Peak sizes are ${w ? `${w}-weighted ` : "weighted "}means over the size classes of each peak.`, ...(w === "intensity" && { cites: [CITE.iso22412] }) }, ...(several ? [REPEATS] : [])],
   };
   return out;
@@ -214,7 +214,7 @@ export function cumulantReport(t: Curve, typed: Typed = {}, until?: number): Rep
   out.written = {
     result: `${t.name}: ${f.diameter !== undefined ? `a hydrodynamic diameter (Z-average) of ${nm(f.diameter)} nm` : `a mean decay rate of ${figure(f.rate, 4)} s^{\u22121}`} with a polydispersity index of ${pd(f.pdi)}, from a cumulant analysis of the correlogram.`,
     method: [
-      { text: `${f.diameter !== undefined ? "Hydrodynamic diameters (Z-average)" : "Mean decay rates"} and polydispersity indices were obtained by the method of cumulants, from a second-order polynomial fitted to the logarithm of the field correlation function g_{1} with weights of (g_{2} \u2212 1)^{2}${until !== undefined ? "" : ", truncated where g_{1} had decayed to a tenth of its initial value or earlier"}.`, cites: [CITE.koppel, CITE.iso22412] },
+      { text: `${f.diameter !== undefined ? "Hydrodynamic diameters (Z-average)" : "Mean decay rates"} and polydispersity indices were obtained by the method of cumulants, from a second-order polynomial fitted to the logarithm of the field correlation function ~{g}_{1} with weights of (~{g}_{2} \u2212 1)^{2}${until !== undefined ? "" : ", truncated where ~{g}_{1} had decayed to a tenth of its initial value or earlier"}.`, cites: [CITE.koppel, CITE.iso22412] },
       ...(f.diameter !== undefined ? [{ text: "Diffusion coefficients were converted to hydrodynamic diameters with the Stokes\u2013Einstein equation." }] : []),
     ],
   };
@@ -364,9 +364,9 @@ export function zetaReport(t: Curve, o: ZetaTyped, mates: Curve[] = [t]): Report
   if (highest > 0 && Math.max(t.y[0], t.y[t.y.length - 1]) > 0.05 * highest) out.cautions.push("The distribution runs out of the range that was measured, so its mean and width are off.");
   if (all.length > 2 && statsOf(all).sd > 5) out.cautions.push(`The repeats scatter by ${mv(statsOf(all).sd)} mV. Bubbles on the electrodes, particles that settle and a pH that drifts do that.`);
   out.written = {
-    result: `${all.length > 1 ? sampleOf(t.name) : t.name}: a zeta potential of ${all.length > 1 ? `${spread(all)} mV (n = ${all.length})` : `${mv(v.zeta)} mV`}${s.mobility !== undefined && all.length < 2 ? `, from an electrophoretic mobility of ${full(s.mobility, 3)} \u00d7 10^{\u22128} m^{2} V^{\u22121} s^{\u22121}` : ""}.`,
+    result: `${all.length > 1 ? sampleOf(t.name) : t.name}: a zeta potential of ${all.length > 1 ? `${spread(all)} mV (~{n} = ${all.length})` : `${mv(v.zeta)} mV`}${s.mobility !== undefined && all.length < 2 ? `, from an electrophoretic mobility of ${full(s.mobility, 3)} \u00d7 10^{\u22128} m^{2} V^{\u22121} s^{\u22121}` : ""}.`,
     method: [
-      ...(v.from === "mobility" ? [{ text: `${ZETA}from the electrophoretic mobility with ${named}${v.ka !== undefined ? `, with f(\u03baa) = ${figure(v.factor!, 3)} for a diameter of ${figure(o.diameter!)} nm and an ionic strength of ${figure(o.salt!)} mM` : ""}.`, cites: [o.model === "henry" ? CITE.ohshima : CITE.delgado] as Source[] }] : theirs ? [theirZeta(theirs)] : []),
+      ...(v.from === "mobility" ? [{ text: `${ZETA}from the electrophoretic mobility with ${named}${v.ka !== undefined ? `, with ~{f}(~{\u03baa}) = ${figure(v.factor!, 3)} for a diameter of ${figure(o.diameter!)} nm and an ionic strength of ${figure(o.salt!)} mM` : ""}.`, cites: [o.model === "henry" ? CITE.ohshima : CITE.delgado] as Source[] }] : theirs ? [theirZeta(theirs)] : []),
       ...(all.length > 1 ? [REPEATS] : []),
     ],
   };

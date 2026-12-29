@@ -468,7 +468,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
         xLabel: `${title} (nm)`,
         yLabel: kind === "lines" ? "Number of distances" : `Number of ${holes ? "holes" : "particles"}`,
         hint: "Drag across the figure to zoom. Double-click to see everything.",
-        caption: `Histogram of the ${things}${kind === "lines" ? ` of ${sampleOf(p)}` : ` in ${where}`}. The mean and standard deviation are ${plusMinus(all.mean, all.sd)} nm (n = ${all.n}).${series.length > 1 ? ` The line is the ${s.curve === "normal" ? "normal distribution with this mean and standard deviation" : "log-normal distribution with the geometric mean and the geometric standard deviation of the data"}.` : ""}`,
+        caption: `Histogram of the ${things}${kind === "lines" ? ` of ${sampleOf(p)}` : ` in ${where}`}. The mean and standard deviation are ${plusMinus(all.mean, all.sd)} nm (~{n} = ${all.n}).${series.length > 1 ? ` The line is the ${s.curve === "normal" ? "normal distribution with this mean and standard deviation" : "log-normal distribution with the geometric mean and the geometric standard deviation of the data"}.` : ""}`,
       };
     }
     if (what === "heights") return heightsView(p);

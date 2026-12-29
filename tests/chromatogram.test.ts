@@ -381,7 +381,7 @@ describe("one peak in several runs", () => {
     expect(r.report!.results.find((q) => q.name === "Slope")!.value).toMatch(new RegExp(` ${unit.replace(/[()^{}]/g, "\\$&")}$`));
     expect(r.report!.results.find((q) => q.name === "Intercept")!.value).toMatch(/ mAU\u00b7s$/);
     expect(r.report!.written.result).toContain("A linear fit of the area of caffeine against concentration has a slope of ");
-    expect(r.report!.written.result).toContain(` ${unit} (R^{2} = `);
+    expect(r.report!.written.result).toContain(` ${unit} (~{R}^{2} = `);
     expect(describeTaking(all, { take: "tall", at: 5.4, second: { at: 2.88, how: "over", called: "theobromine" } }).label).toBe("Height of the peak at 5.40 min / height of theobromine");
   });
 });

@@ -176,7 +176,7 @@ describe("scattered light", () => {
     expect(Math.max(...t.y.map((v, i) => Math.abs(v - dots[i])))).toBeLessThan(0.02);
     expect(t.prep!.under).toEqual({ way: "scatter", range: [650, 800], power: expect.closeTo(3.4, 1) });
     expect(notes[0]).toMatch(/power 3\.4 of the wavelength.*from 650 to 800 nm/);
-    expect(preparation([t])[0]).toMatchObject({ text: "A light-scattering background was fitted from 650 to 800 nm as c\u03bb^{\u2212n}, with n = 3.4, and subtracted from the spectrum.", cites: [{ url: expect.stringContaining("ja01503a008") }] });
+    expect(preparation([t])[0]).toMatchObject({ text: "A light-scattering background was fitted from 650 to 800 nm as ~{c\u03bb}^{\u2212}^~{n}, with ~{n} = 3.4, and subtracted from the spectrum.", cites: [{ url: expect.stringContaining("ja01503a008") }] });
   });
 
   test("is found in electronvolts too", () => {
@@ -308,7 +308,7 @@ describe("the inner filter effect", () => {
     expect(Math.max(...t.y.map((v, i) => Math.abs(v - real[i])))).toBeLessThan(0.01);
     expect(notes[0]).toMatch(/^At most \d\d% of the light was lost, at an absorbance of 1\.\d\d for both/);
     const [s] = preparation([t]);
-    expect(s.text).toContain("the antilogarithm of (A_{ex} + A_{em})/2, where");
+    expect(s.text).toContain("the antilogarithm of (~{A}_{ex} + ~{A}_{em})/2, where");
     expect(s.text).toContain("The excitation wavelength was 450 nm, and the emission wavelength was scanned.");
     // what stands in square brackets is yellow in Word, as something that is still to be filled in
     expect(s.text).not.toMatch(/[[\]]/);
@@ -347,7 +347,7 @@ describe("the inner filter effect", () => {
     const r = yieldReport(o(true));
     expect(r.results[0].value).toBe("40%");
     expect(r.cautions.join()).not.toContain("inner-filter");
-    expect(r.written.method[0].text).toContain("f = 2.303A is the light absorbed");
+    expect(r.written.method[0].text).toContain("~{f} = 2.303~{A} is the light absorbed");
     expect(yieldReport(o(false)).results[0].value).not.toBe("40%");
   });
 

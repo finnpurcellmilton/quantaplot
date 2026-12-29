@@ -660,7 +660,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     }
     // without a gap the whole plot is shown, to see where the absorption begins
     const view: [number, number] | undefined = real && range ? [Math.max(p.x[0], edge.gap - 0.4), Math.min(p.x[p.x.length - 1], range[1] + Math.max(0.35, 0.5 * (range[1] - range[0])))] : undefined;
-    return { series, yLabel: TAUC_LABEL[gap.transition], range, view, ownUnit: true, from: [t], caption: `Tauc plot of [sample] in [solvent] for a ${gap.transition}, allowed transition.${real && range ? ` The dashed line is a linear fit from ${range[0].toFixed(2)} to ${range[1].toFixed(2)} eV, extrapolated to ${edge.base ? "the baseline" : "zero"} at E_{g} = ${edge.gap.toFixed(2)} eV.` : ""}`, hint: gap.drag === "fit" ? "Drag across the straight part of the edge to fit it. Double-click to see the whole plot." : undefined };
+    return { series, yLabel: TAUC_LABEL[gap.transition], range, view, ownUnit: true, from: [t], caption: `Tauc plot of [sample] in [solvent] for a ${gap.transition}, allowed transition.${real && range ? ` The dashed line is a linear fit from ${range[0].toFixed(2)} to ${range[1].toFixed(2)} eV, extrapolated to ${edge.base ? "the baseline" : "zero"} at ~{E}_{g} = ${edge.gap.toFixed(2)} eV.` : ""}`, hint: gap.drag === "fit" ? "Drag across the straight part of the edge to fit it. Double-click to see the whole plot." : undefined };
   }
 
   /* ---------- quantum yield ---------- */

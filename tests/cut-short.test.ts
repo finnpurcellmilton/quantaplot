@@ -269,7 +269,7 @@ describe("voltammograms", () => {
     const r = search(a.e, a.i.map((v, k) => v - (k > a.i.length / 2 ? 7e-6 * Math.exp(-(((a.e[k] - 0.15) / 0.05) ** 2)) : 0)));
     const said = redoxReport({ ...about, energy: undefined }, r, r.rows.find((q) => q.couple)!);
     expect(said.written.result).not.toContain("redox couple");
-    expect(said.written.result).toMatch(/shows an oxidation at E_\{p\} = 0\.59 V .* a reduction at 0\.15 V, with a peak separation of 4\d\d mV/);
+    expect(said.written.result).toMatch(/shows an oxidation at ~\{E\}_\{p\} = 0\.59 V .* a reduction at 0\.15 V, with a peak separation of 4\d\d mV/);
     expect(said.cautions.join(" ")).toContain("the two peaks can also belong to two reactions");
   });
   it("say it where the heights behind a diffusion coefficient are uncertain", () => {
@@ -299,7 +299,7 @@ describe("a resistance in series that is too small to see", () => {
       const t = { name: "Coating", kind: "eis", recorded: {}, xUnit: "ohm", yUnit: "ohm" } as unknown as Spectrum;
       const r = circuitReport(t, best, judge(z, best, 0.01));
       expect(r.results[0].value).toMatch(/^less than about /);
-      expect(r.written.result).toContain("R_{0} < ");
+      expect(r.written.result).toContain("~{R}_{0} < ");
       expect(r.cautions.join(" ")).not.toContain("don\u2019t fix");
       // one that can be seen is given as before
       const seen = impedanceFor(circuit, { R0: 50, R1: 5000, Q1: 1.2e-5, n1: 0.9 }, f);

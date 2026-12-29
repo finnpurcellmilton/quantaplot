@@ -222,7 +222,7 @@ describe("transitions of a DSC curve", () => {
     expect(melts.result).toMatch(/: the endothermic peak on heating is at 25\d\.\d \u00b0C, with an extrapolated onset at 2[345]\d\.\d \u00b0C and an enthalpy of [\d.]+ J\/g\.$/);
     expect(melts.method[0].text).toMatch(/^Peak temperatures are those at the largest distance of the DSC curve from a linear baseline .* Extrapolated onset temperatures are where the tangent .* intersects this baseline\. Enthalpies were obtained by integrating /);
     const glass = heatReport(t, rows.find((r) => r.glass)!).written;
-    expect(glass.result).toMatch(/T_\{g\} = [\d.]+ \u00b0C, with a change in heat capacity \u0394c_\{p\} of 0\.\d+ J g\^\{\u22121\} K\^\{\u22121\}\.$/);
+    expect(glass.result).toMatch(/~\{T\}_\{g\} = [\d.]+ \u00b0C, with a change in heat capacity \u0394~\{c\}_~\{p\} of 0\.\d+ J g\^\{\u22121\} K\^\{\u22121\}\.$/);
     expect(glass.method[0].text).toMatch(/^Glass transition temperatures are midpoint temperatures \(half-step height\), at which /);
     // without a mass it is the heat of the whole sample, and no enthalpy
     const whole = asTrace({ ...dscCurve({ ...RUN, events: [MELTS] }), yUnit: "mW" });

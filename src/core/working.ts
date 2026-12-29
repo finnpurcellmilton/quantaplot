@@ -1,6 +1,7 @@
 import { careFor, clearest, findFeatures, flatBackground, flatTop, measurePeak, NEXT, stretchOf, type Feature, type Peak } from "./peak";
 import { list } from "./labels";
 import { noise } from "./fit";
+import { italics } from "./ink";
 import { doneOf, type Prep } from "./prepare";
 import { partsOut, stepsIn, toUnit, usable, withoutSteps, type Points } from "./process";
 import { sampleIn } from "./samples";
@@ -252,7 +253,7 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   out.written.result = `${s.name}: ${what}${f.type === "trough" ? "minimum" : "peak"} at ${both(place)}${half1}.`;
   out.written.method.push({ text: "Peak positions were taken from a polynomial fitted to the readings around each maximum, and widths from the points where the trace crosses half of the peak height." });
   if (background) out.written.method.push({ text: "A constant background, the mean of the lower end of each trace, was subtracted before peaks were measured." });
-  if (e && rescaled) out.written.method.push({ text: "For values in eV, emission intensities were first multiplied by \u03bb^{2}/hc.", cites: [CITE.mooney] });
+  if (e && rescaled) out.written.method.push({ text: `For values in eV, emission intensities were first multiplied by ${italics("\u03bb^{2}/hc")}.`, cites: [CITE.mooney] });
 
   out.cautions.push(...impossible(s), ...lastLight(s), ...strongestAtEnd(s, "This trace"));
   if (p.flat && s.kind === "cd") out.cautions.push(`The ${end} is flat, so it went over the end of the scale that the instrument was set to. The true one is ${end === "top" ? "higher" : "deeper"}, its width is smaller, and it can be anywhere in the flat part. Record it again on a larger scale or with a weaker sample.`);
@@ -316,7 +317,7 @@ export function stokesReport(abs: Trace, fa: Feature, em: Trace, fe: Feature): R
     sources: [MOONEY],
     written: {
       result: minus(`${em.name}: Stokes shift of ${mev(shift)} meV (${(shift * CM_PER_EV).toFixed(0)} cm^{\u22121}), from the absorption ${fa.type} of ${abs.name} at ${ev(ea)} eV (${nm(a.x)} nm) to the emission maximum at ${ev(ee)} eV on the energy scale (${nm(own.x)} nm on the wavelength scale).`),
-      method: [{ text: "Stokes shifts are differences in energy between the absorption band and the emission maximum, the latter found after multiplying the emission intensities by \u03bb^{2}/hc.", cites: [CITE.mooney] }],
+      method: [{ text: `Stokes shifts are differences in energy between the absorption band and the emission maximum, the latter found after multiplying the emission intensities by ${italics("\u03bb^{2}/hc")}.`, cites: [CITE.mooney] }],
     },
   };
   if (fa.type === "shoulder") out.cautions.push(SHOULDER);
@@ -414,7 +415,7 @@ export function taucReport(s: Trace, transition: Transition, range: [number, num
       method: [
         real || !instead
           ? {
-              text: `Optical band gaps were estimated from Tauc plots of ${y} against photon energy, for ${transition}, allowed transitions, with ${s.kind === "absorption" ? "absorbance" : s.kind === "transmittance" ? "\u2212log_{10}(transmittance)" : "the Kubelka\u2013Munk function of the reflectance"} in place of \u03b1. A straight line fitted to the edge was extrapolated to ${edge?.base ? "the baseline below it" : "zero"}.`,
+              text: `Optical band gaps were estimated from Tauc plots of ${italics(y)} against photon energy, for ${transition}, allowed transitions, with ${s.kind === "absorption" ? "absorbance" : s.kind === "transmittance" ? "\u2212log_{10}(transmittance)" : "the Kubelka\u2013Munk function of the reflectance"} in place of ~{\u03b1}. A straight line fitted to the edge was extrapolated to ${edge?.base ? "the baseline below it" : "zero"}.`,
               cites: edge?.base ? [CITE.makula] : undefined,
             }
           : { text: instead.method },
@@ -637,11 +638,11 @@ export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solut
   out.written.method.push(
     {
       text:
-        `Photoluminescence quantum yields were measured relative to ${against} (\u03a6_{r} = ${o.phiRef}), with excitation at ${lit === undefined ? "[excitation wavelength]" : figure(lit)} nm, from \u03a6 = \u03a6_{r} (I/f)/(I_{r}/f_{r}) n^{2}/n_{r}^{2}. ` +
-        `I is the emission integrated from ${covers.join(" nm or ")} nm${o.background ? " above a linear baseline between the ends of the range" : ""}, ${straight === all ? "f = 2.303A is the light absorbed without an inner filter effect, for which the emission was corrected" : `f = 1 \u2212 10^{\u2212A} is the fraction of light absorbed${straight ? ", or 2.303A where the emission was corrected for the inner filter effect" : ""}`}${over === 1 ? "" : `, where A is the absorbance over the ${figure(wide)} cm of the fluorescence cell`}, and n is the refractive index of the solvent (${o.n} for the sample and ${o.nRef} for the reference).`,
+        `Photoluminescence quantum yields were measured relative to ${against} (~{\u03a6}_{r} = ${o.phiRef}), with excitation at ${lit === undefined ? "[excitation wavelength]" : figure(lit)} nm, from ${italics("\u03a6 = \u03a6_{r} (I/f)/(I_{r}/f_{r}) n^{2}/n_{r}^{2}")}. ` +
+        `~{I} is the emission integrated from ${covers.join(" nm or ")} nm${o.background ? " above a linear baseline between the ends of the range" : ""}, ${straight === all ? "~{f} = 2.303~{A} is the light absorbed without an inner filter effect, for which the emission was corrected" : `${italics("f = 1 \u2212 10^{\u2212A}")} is the fraction of light absorbed${straight ? ", or 2.303~{A} where the emission was corrected for the inner filter effect" : ""}`}${over === 1 ? "" : `, where ~{A} is the absorbance over the ${figure(wide)} cm of the fluorescence cell`}, and ~{n} is the refractive index of the solvent (${o.n} for the sample and ${o.nRef} for the reference).`,
       cites: [CITE.brouwer],
     },
-    ...(o.sample.length > 1 || o.reference.length > 1 ? [{ text: `For a series of dilutions, I/f was taken as the slope of a straight line through the origin, fitted to I against f.${scatter ? ` The error given is the standard error of the slopes${known ? `, together with that of the reference (\u00b1${o.standard!.error})` : ", without that of the reference"}.` : ""}` }] : []),
+    ...(o.sample.length > 1 || o.reference.length > 1 ? [{ text: `For a series of dilutions, ~{I}/~{f} was taken as the slope of a straight line through the origin, fitted to ~{I} against ~{f}.${scatter ? ` The error given is the standard error of the slopes${known ? `, together with that of the reference (\u00b1${o.standard!.error})` : ", without that of the reference"}.` : ""}` }] : []),
     // where they were corrected here, that is said with the other steps
     ...([...o.sample, ...o.reference].every((c) => doneOf(c.emission).response) ? [] : [{ text: [...o.sample, ...o.reference].every(byInstrument) ? "The emission spectra were corrected for the spectral response of the instrument by its software." : "[Say whether the emission spectra were corrected for the response of the detector.]" }]),
   );

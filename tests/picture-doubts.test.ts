@@ -239,7 +239,7 @@ describe("the size of crystals from narrow lines", () => {
     }
     const r = xrdPeakReport("gold", line(0.1), [], Cu, o);
     expect(r.written.result).toContain("a crystallite size of at least 84 nm");
-    expect(r.written.method[0].text).toMatch(/with the Scherrer equation \(K = 0\.9\)\. Where B is hardly larger than the instrumental broadening of 0\.1\u00b0, the size is a lower limit, calculated without a correction for it\.$/);
+    expect(r.written.method[0].text).toMatch(/with the Scherrer equation \(~\{K\} = 0\.9\)\. Where ~\{B\} is hardly larger than the instrumental broadening of 0\.1\u00b0, the size is a lower limit, calculated without a correction for it\.$/);
     expect(r.steps.join(" ")).toContain("The crystals are larger than that");
     expect(r.cautions.join(" ")).toMatch(/only a lower limit.*typical and not measured/);
   });

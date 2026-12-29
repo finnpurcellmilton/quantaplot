@@ -406,8 +406,8 @@ export function readTables(text: string, source: string): Spectrum[][] {
   const lines = withoutSigns(text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/));
   if (/^TITLE\t/.test(lines[0]) && lines.some((l) => l.trim() === "XYDATA")) return [readJascoText(lines, source)];
   if (/^#FORMAT\s*:\s*EMSA/i.test(lines[0])) return [readEmsa(lines, source)];
-  const cal = lines.slice(0, 80).map((l) => /time calibration\s*[:=]\s*([\d.eE+-]+)\s*(ns|sec)\/ch/i.exec(l)).find(Boolean);
-  if (cal) return [readDecay(lines, Number(cal[1]) * (cal[2].toLowerCase() === "ns" ? 1 : 1e9), source)];
+  const cal = lines.slice(0, 80).map((l) => /time calibration\s*[:=]\s*([\d.,eE+-]+)\s*(ns|sec)\/ch/i.exec(l)).find(Boolean);
+  if (cal) return [readDecay(lines, Number(cal[1].replace(",", ".")) * (cal[2].toLowerCase() === "ns" ? 1 : 1e9), source)];
 
   const found = findBlocks(lines);
   if (!found) throw new ReadError("No columns of numbers were found in this file.");
@@ -871,9 +871,13 @@ function readJascoText(lines: string[], source: string): Spectrum[] {
  * A saved fit has more columns, named in the line above, and a report of the fit before them.
  */
 function readDecay(lines: string[], nsPerChannel: number, source: string): Spectrum[] {
-  const top = lines.findIndex((l) => /^\s*chan\b/i.test(l));
-  const head = top < 0 ? [] : lines[top].trim().split(/\s+/).map((h) => h.toLowerCase());
-  const rows = lines.slice(top < 0 ? 1 : top + 1).map((l) => l.trim().split(/\s+/).map((c) => numberFrom(c, "."))).filter((r) => r.length >= 2 && r.every(Number.isFinite));
+  const top = lines.findIndex((l) => /^\s*"?chan\b/i.test(l));
+  // spaces or tabs stand between the cells, and in a CSV file commas or semicolons
+  const mark = /[\t,;]/.exec(lines[Math.max(top, 1)] ?? "")?.[0];
+  const between = mark === "," ? /\s*,\s*/ : mark === ";" ? /\s*;\s*/ : /\s+/;
+  const cut = (l: string) => l.replace(/"/g, "").trim().replace(/[,;]+$/, "").split(between);
+  const head = top < 0 ? [] : cut(lines[top]).map((h) => h.toLowerCase());
+  const rows = lines.slice(top < 0 ? 1 : top + 1).map((l) => cut(l).map((c) => numberFrom(c, c.includes(",") ? "," : "."))).filter((r) => r.length >= 2 && r.every(Number.isFinite));
   if (rows.length < 2 || !(nsPerChannel > 0)) throw new ReadError("This decay file holds no data.");
   const base = baseName(source);
   const make = (c: number, name: string, kind: Kind, hidden: boolean): Spectrum => ({ ...tidy(rows.map((r) => (r[0] - 1) * nsPerChannel), rows.map((r) => r[c] ?? NaN)), name, source, kind, xUnit: "ns", yUnit: "counts", hidden, recorded: { instrument: "HORIBA [model]" }, warnings: [] });

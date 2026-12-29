@@ -164,4 +164,13 @@ describe("decay files", () => {
     expect(p).toMatchObject({ kind: "irf", hidden: true });
     expect([...p.y]).toEqual([2, 4, 6, 8]);
   });
+
+  it.each([[",", "."], [";", ","], ["\t", ","]])("reads one with %j between the cells and %j before the decimals", async (sep, mark) => {
+    const line = (...cells: (string | number)[]) => cells.map((c) => (typeof c === "number" ? String(c).replace(".", mark) : c)).join(sep);
+    const text = [`Time calibration: 0${mark}05 ns/ch${sep.repeat(3)}`, line("Chan", "Prompt", "Decay", "Fit"), ...[1, 2, 3, 4].map((c) => line(c, c * 2, c * 10, c * 9.5))].join("\r\n");
+    const [d, p] = await read(text, "run 8.csv");
+    expect([d.kind, ...d.y]).toEqual(["decay", 10, 20, 30, 40]);
+    expect(d.x[1]).toBeCloseTo(0.05, 9);
+    expect([p.kind, ...p.y]).toEqual(["irf", 2, 4, 6, 8]);
+  });
 });

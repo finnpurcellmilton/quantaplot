@@ -1,5 +1,6 @@
-import { BROAD, type Feature, findFeatures, flatBackground, flatTop, measurePeak, type Peak, stretchOf } from "./peak";
+import { BROAD, findFeatures, flatBackground, flatTop, measurePeak, stretchOf, type Feature, type Peak } from "./peak";
 import { list } from "./labels";
+import { noise } from "./fit";
 import type { Prep } from "./prepare";
 import { type Points, toUnit, usable } from "./process";
 import { sampleIn } from "./samples";
@@ -124,6 +125,29 @@ export function mainFeature(s: Trace, rows: Row[]): Row | undefined {
   return rows.reduce<Row | undefined>((a, b) => (a && Math.abs(a.height ?? 0) >= Math.abs(b.height ?? 0) ? a : b), undefined);
 }
 
+/**
+ * Light can be strongest where the trace ends, as emission that goes on beyond the range, or light of the lamp beside its
+ * start. No peak can be listed there, so another one is measured, and this has to be said.
+ */
+function strongestAtEnd(s: Trace, which: string): string[] {
+  if ((s.kind !== "emission" && s.kind !== "excitation") || !isPhoton(s.xUnit)) return [];
+  const { x, y } = toUnit(s, "nm", false);
+  const n = x.length;
+  const level = (i: number) => [-2, -1, 0, 1, 2].reduce((sum, k) => sum + y[i + k], 0) / 5;
+  const peaks = findFeatures(s).map((f) => level(Math.min(n - 3, Math.max(2, x.findIndex((v) => v >= convertX(f.at, s.xUnit, "nm"))))));
+  const enough = 1.05 * Math.max(...peaks) + 2 * noise(y);
+  const few = Math.max(5, Math.round(0.05 * n));
+  const over = (from: number, to: number): string | undefined => {
+    let best = from;
+    for (let i = from; i < to; i++) if (level(i) > level(best)) best = i;
+    return level(best) > enough ? `${x[best].toFixed(0)} nm` : undefined;
+  };
+  const [start, end] = [over(2, few), over(n - few, n - 2)];
+  if (end) return [`${which} is highest where it ends, at ${end}. ${s.kind === "emission" ? "Its strongest band isn\u2019t all there, so it can\u2019t be measured. Record it to longer wavelengths." : "That is often scattered light, close to the wavelength at which the emission was recorded."}`];
+  if (start && s.kind === "emission") return [`${which} is highest where it begins, at ${start}. That is often scattered light from the excitation. If it is emission, its strongest band isn\u2019t all there.`];
+  return [];
+}
+
 /** Why an emission band can have a place in nm and none in eV. */
 export const NO_TOP = "After that, this band has no highest point of its own, because the readings keep rising to the end of the trace or into the band beside it.";
 
@@ -200,7 +224,7 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   if (background) out.written.method.push({ text: "A flat background, the mean of the lower end of each trace, was subtracted before peaks were measured." });
   if (e && rescaled) out.written.method.push({ text: "For values in eV, emission intensities were first multiplied by \u03bb^{2}/hc.", cites: [CITE.mooney] });
 
-  out.cautions.push(...impossible(s));
+  out.cautions.push(...impossible(s), ...strongestAtEnd(s, "This trace"));
   if (p.flat) out.cautions.push(`${CUT} The true peak is higher, its width is smaller, and it can be anywhere in the flat part.`);
   if (s.kind !== "cd" && s.kind !== "g" && !background && broad) {
     const left = flatBackground(s) / p.height;
@@ -250,6 +274,7 @@ export function stokesReport(abs: Trace, fa: Feature, em: Trace, fe: Feature): R
     },
   };
   if (fa.type === "shoulder") out.cautions.push(SHOULDER);
+  out.cautions.push(...strongestAtEnd(em, em.name));
   if (shift < 0) out.cautions.push("The emission is higher in energy than the absorption band. Check that the right two bands are chosen.");
   return out;
 }

@@ -139,3 +139,27 @@ describe("a top that the detector cut off", () => {
     expect(cutIn(s, { take: "top" })).toBe(false);
   });
 });
+
+describe("a trace that is highest where it ends", () => {
+  const said = (s: Spectrum) => peakReport(s, mainFeature(s, peakRows(s, false))!.feature, false)!.cautions.join(" ");
+  const small = (nm: number) => 0.1 * band(nm, 2.4, 0.12);
+
+  it("says so for emission that goes on beyond the range", () => {
+    for (const at of [1.5, 1.55, 1.62]) expect(said(recorded((nm) => band(nm, at, 0.3) + small(nm), 0.002, 3, [460, 750]))).toMatch(/This trace is highest where it ends, at 7[34]\d nm\. Its strongest band isn\u2019t all there/);
+    const s = recorded((nm) => band(nm, 1.55, 0.3) + small(nm), 0.002, 3, [460, 750]);
+    const absorption = { ...recorded((nm) => band(nm, 2.55, 0.15), 0.002, 3, [420, 700]), kind: "absorption" as Kind };
+    expect(stokesReport(absorption, findFeatures(absorption)[0], s, findFeatures(s)[0])!.cautions.join(" ")).toContain("is highest where it ends");
+  });
+
+  it("takes the start of emission and the end of excitation for scattered light first", () => {
+    const lamp = (nm: number, at: number) => 25 * Math.exp(-(((nm - at) / 9) ** 2) / 2);
+    expect(said(recorded((nm) => band(nm, 2.1, 0.15) + lamp(nm, 450), 0.002, 3, [460, 750]))).toMatch(/highest where it begins, at 46\d nm\. That is often scattered light from the excitation/);
+    expect(said({ ...recorded((nm) => band(nm, 2.6, 0.2) + lamp(nm, 610), 0.002, 3, [400, 600]), kind: "excitation" })).toMatch(/highest where it ends, at 59\d nm\. That is often scattered light, close to the wavelength/);
+  });
+
+  it("says nothing where the strongest band is there, also on a background or in much noise", () => {
+    for (const noise of [0.001, 0.02, 0.1]) expect(said(recorded((nm) => 0.05 + band(nm, 1.95, 0.25), noise, 3, [480, 850]))).not.toContain("highest where it");
+    // absorption always rises to short wavelengths
+    expect(said({ ...recorded((nm) => 3 * Math.exp(-(nm - 350) / 40) + band(nm, 2.1, 0.12), 0.002, 3, [350, 750]), kind: "absorption" })).not.toContain("highest where it");
+  });
+});

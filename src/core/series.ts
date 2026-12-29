@@ -589,11 +589,13 @@ const CALLED: Partial<Record<What, string>> = { concentration: "Concentration", 
 export function commonTitle(titles: string[]): string {
   const all = titles.map(conditionOf);
   const [one] = all;
-  if (!one || !all.every((c) => c?.what === one.what && c.unit === one.unit)) return "";
-  const bare = (word: string) => word.replace(/\d+$/, "");
-  const [first, ...others] = titles.map((t) => t.replace(/[([/][^()[\]]*[)\]]?\s*$/, "").trim().split(/\s+/));
+  if (!one || !all.every((c) => c?.what === one.what && c.unit === one.unit && c.by === one.by && c.odd === one.odd)) return "";
+  const bare = (word: string) => word.replace(/_?\{?\d+\}?$/, "");
+  const [first, ...others] = all.map((c) => c!.name.split(/\s+/));
   const kept = first.map((w) => (others.every((l) => l.includes(w)) ? w : others.every((l) => l.some((q) => bare(q).toLowerCase() === bare(w).toLowerCase())) ? bare(w) : "")).filter(Boolean);
-  return `${kept.join(" ") || CALLED[one.what]}${one.unit && ` (${one.unit})`}`;
+  // the axis has the numbers of the table, so a power of ten and a unit that isn't known here stay in its title
+  const unit = one.by === 1 ? one.unit || one.odd : `10^{\u2212${Math.round(-Math.log10(one.by))}} ${one.unit}`;
+  return `${kept.join(" ") || CALLED[one.what]}${unit ? ` (${unit})` : ""}`;
 }
 
 /** An amount in another unit. */

@@ -586,6 +586,10 @@ describe("numbers from spectra", () => {
     expect(commonTitle(["CO2 dose 1 (mM)", "CO2 dose 2 (mM)"])).toBe("CO2 dose (mM)");
     expect(commonTitle(["[KI] / mM", "[KBr] / mM"])).toBe("Concentration (mM)");
     expect(commonTitle(["Time / min", "t (min)"])).toBe("Time (min)");
+    expect([["dye mM", "dots mM"], ["c_1 (mM)", "c_{2} (mM)"], ["Conc. dye uM", "Conc. dots uM"]].map(commonTitle)).toEqual(["Concentration (mM)", "c (mM)", "Conc. (\u03bcM)"]);
+    // a power of ten and a unit that isn't known belong to the numbers on the axis
+    expect([["Conc. dye (10^-4 M)", "Conc. dots (10^-4 M)"], ["Conc. dye (mol/kg)", "Conc. dots (mol/kg)"]].map(commonTitle)).toEqual(["Conc. (10^{\u22124} M)", "Conc. (mol/kg)"]);
+    expect([["Conc. dye (10^-4 M)", "Conc. dots (10^-5 M)"], ["Conc. dye (mol/kg)", "Conc. dots (mmol/g)"]].map(commonTitle)).toEqual(["", ""]);
     expect([["c (mM)", "c (uM)"], ["c (mM)", "Time (min)"], ["c (mM)", ""], ["Voltage 1 (V)", "Voltage 2 (V)"], []].map(commonTitle)).toEqual(["", "", "", "", ""]);
   });
 });

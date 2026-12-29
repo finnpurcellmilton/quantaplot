@@ -880,8 +880,9 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
 
   /** Where a band of this trace is now that was at a place before, if it is still there. */
   function nowAt(t: Trace): (at: number) => number | undefined {
-    const now = isInfrared(t) ? bandsOf(t).map((b) => b.at) : findFeatures(t).map((f) => f.at);
-    return (at) => bandAt(now, at, (v) => v, 0.02 * (t.x[t.x.length - 1] - t.x[0]));
+    // looked for once a band was chosen, as that takes a while in a long trace
+    let now: number[] | undefined;
+    return (at) => bandAt((now ??= isInfrared(t) ? bandsOf(t).map((b) => b.at) : findFeatures(t).map((f) => f.at)), at, (v) => v, 0.02 * (t.x[t.x.length - 1] - t.x[0]));
   }
 
   /** The numbers of these traces changed, so bands that were chosen on them are now the nearest ones that are left. */

@@ -108,6 +108,34 @@ describe("a small band beside a taller one", () => {
   });
 });
 
+describe("the list of peaks", () => {
+  // a band, and a shoulder on the slope of another one. `strong` is higher than any absorbance that wasn't multiplied
+  const s = recorded((nm) => band(nm, 1.9, 0.12, 0.4) + band(nm, 2.4, 0.15, 0.25) + band(nm, 2.7, 0.5), 0.001);
+  const strong = { ...s, kind: "absorption" as Kind, y: s.y.map((v) => 8 * v) };
+
+  it("is worked out once for the same readings", () => {
+    const [list, renamed] = [findFeatures(s), { ...s, name: "another name" }];
+    expect(list).toHaveLength(1);
+    expect(findFeatures(renamed)).toBe(list);
+  });
+
+  it("is worked out again when they stand for something else", () => {
+    const others: [string, Spectrum & { prep?: Prep }, Partial<Spectrum> & { prep?: Prep }][] = [
+      ["kind", s, { kind: "absorption" }],
+      ["unit", { ...s, kind: "absorption" }, { xUnit: "raman" }],
+      ["axis", s, { x: s.x.map((v) => v + 100) }],
+      ["dilution", strong, { prep: { times: 10 } }],
+    ];
+    for (const [what, t, change] of others) {
+      const [first, then] = [findFeatures(t), findFeatures({ ...t, ...change })];
+      expect(then, what).not.toEqual(first);
+      // a copy of the readings, for which nothing can have been kept
+      expect(then, what).toEqual(findFeatures({ ...t, ...change, y: t.y.slice() }));
+      expect(findFeatures(t), what).toEqual(first);
+    }
+  });
+});
+
 describe("a top that the detector cut off", () => {
   const curve = (f: (nm: number) => number, from: number, to: number) => {
     const x = Float64Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -261,6 +289,16 @@ describe("where the light of an absorption spectrometer ends", () => {
     const rising = seen((nm) => 0.6 * Math.exp((285 - nm) / 85));
     expect(peakRows(rising, false)).toEqual([]);
     expect(lastLight(rising).join()).toMatch(/turns down at 2[89]\d nm/);
+  });
+
+  it("is left out of the usual list alone, whatever was asked for before", () => {
+    const s = seen(dots);
+    const usual = findFeatures(s);
+    const flat = { ...s, raw: { x: s.x, y: s.y.map((v) => Math.min(v, 0.5)) } };
+    for (const [what, other] of [["every top", () => findFeatures(s, true)], ["a top that was flat as recorded", () => findFeatures(flat)]] as const) {
+      expect(other().length, what).toBeGreaterThan(usual.length);
+      expect(findFeatures(s), what).toEqual(usual);
+    }
   });
 
   it("keeps the bands of a sample that lie there", () => {

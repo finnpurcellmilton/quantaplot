@@ -187,6 +187,16 @@ describe("scattered light", () => {
     expect(Math.max(...t.y.map(Math.abs))).toBeLessThan(1e-4);
   });
 
+  test("is found quickly in a long spectrum too", () => {
+    const fine = steps(300, 800, 0.005);
+    const y = fine.map((v) => 0.4 * hill(v, 520, 30) + 0.08 * (600 / v) ** 3 + 0.0002 * normal());
+    // the time of the processor, so that other work on the computer doesn't count
+    const began = process.cpuUsage().user;
+    expect((scatterIn(fine, y, [650, 800]) as Scatter).power).toBeCloseTo(3, 1);
+    // it took a quarter of a minute when it looked through all readings for each of them
+    expect((process.cpuUsage().user - began) / 1e6).toBeLessThan(4);
+  }, 60_000);
+
   test("an offset is told apart from it", () => {
     const t = trace({ x, y: dots.map((v) => v + 0.05), kind: "absorption" });
     expect(setPrep(t, { under: { way: "scatter", range: [650, 800] } })[0]).toContain("much of this is an offset");

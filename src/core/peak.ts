@@ -131,7 +131,29 @@ const MOST = 60;
 /** No peak is looked for so close, in nm, to a patch without light. */
 export const NEXT = 30;
 
-export const findFeatures = (whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, every = false): Feature[] => clearest(whole, every).list;
+type Searched = Pick<Spectrum, "x" | "y" | "xUnit" | "kind"> & { prep?: { times?: number }; raw?: Points };
+interface Found {
+  list: readonly Feature[];
+  /** How many less clear ones are left out of the list. */
+  more: number;
+  /** Where an absorption trace turns down because its light ends, which isn't listed unless `every` top is asked for. */
+  turn?: number;
+}
+
+/** The last answer for each trace, by its readings. One drawing asks for it several times, and a long trace takes seconds. */
+const answers = new WeakMap<Float64Array, { of: unknown[]; found: Found }>();
+
+export const findFeatures = (whole: Searched, every = false): readonly Feature[] => clearest(whole, every).list;
+
+/** The clearest features. */
+export function clearest(whole: Searched, every = false): Found {
+  const of = [every, whole.x, whole.xUnit, whole.kind, whole.prep?.times, whole.raw?.x, whole.raw?.y];
+  const last = answers.get(whole.y);
+  if (last && of.every((v, i) => v === last.of[i])) return last.found;
+  const found = search(whole, every);
+  answers.set(whole.y, { of, found });
+  return found;
+}
 
 /**
  * Where the solvent, the cuvette or the sample takes all the light, the absorbance that an instrument shows turns and falls, to
@@ -168,11 +190,7 @@ function lightEnds({ x, y }: Points, curve: Float64Array, f: Feature, nm: (x: nu
   return up > down * Math.min(4, Math.max(cut ? 0 : 2.5, down));
 }
 
-/**
- * The clearest features, and how many less clear ones are left out of the list. `turn` is where an absorption trace turns down because
- * its light ends, which isn't listed unless `every` top is asked for.
- */
-export function clearest(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, every = false): { list: Feature[]; more: number; turn?: number } {
+function search(whole: Searched, every: boolean): Found {
   const { trace, from, holes } = usable(whole);
   const steps = stepsIn(trace);
   const s = withoutSteps(trace, undefined, steps);

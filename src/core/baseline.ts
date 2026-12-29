@@ -281,8 +281,9 @@ export function scatterIn(nm: ArrayLike<number>, a: ArrayLike<number>, [from, to
   }
   const highest = (upTo: number) => mean.slice(0, upTo).reduce((m, v, k) => (v > mean[m] ? k : m), 0);
   const slack = () => 3 * loose + LOOSE * Math.max(flat.size, mean[highest(end)] ?? 0);
-  // where it turns down to below zero, the blank absorbed more than the sample
-  const sinks = mean.findIndex((v, k) => k < end && !lost.has(k) && v < -slack());
+  // where it turns down to below zero, the blank absorbed more than the sample. Worked out once, as it looks through all readings
+  const deep = -slack();
+  const sinks = mean.findIndex((v, k) => k < end && !lost.has(k) && v < deep);
   if (sinks >= 0) end = highest(sinks);
   const spare = slack();
   const above = (power: number): number => {

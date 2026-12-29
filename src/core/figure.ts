@@ -1585,13 +1585,30 @@ function least(most: number, enough: (share: number) => boolean): number {
 /** Whether two boxes come closer than `near`. */
 const overlap = (a: Box, b: Box, near = 0): boolean => a.x < b.x + b.width + near && a.x + a.width > b.x - near && a.y < b.y + b.height + near && a.y + a.height > b.y - near;
 
-/** How many points of the data, or labels, the key would cover. */
+/** Whether a straight line between two points goes through a box. For one point alone, they are the same. */
+function through(x0: number, y0: number, x1: number, y1: number, b: Box): boolean {
+  let [from, to] = [0, 1];
+  for (const [at, by, low, high] of [[x0, x1 - x0, b.x, b.x + b.width], [y0, y1 - y0, b.y, b.y + b.height]]) {
+    if (Math.max(at, at + by) <= low || Math.min(at, at + by) >= high) return false;
+    if (!by) continue;
+    const [a, z] = [(low - at) / by, (high - at) / by];
+    from = Math.max(from, Math.min(a, z));
+    to = Math.min(to, Math.max(a, z));
+  }
+  return from < to;
+}
+
+/** How many readings, lines between them, and labels the key would cover. */
 function covered(series: Series[], key: Key, [x, y]: [number, number], px: (v: number) => number, py: (v: number) => number, tags: Box[]): number {
-  let n = tags.filter((t) => overlap(t, { x, y, width: key.width, height: key.height }, 3)).length;
+  const box = { x: x - 3, y: y - 3, width: key.width + 6, height: key.height + 6 };
+  let n = tags.filter((t) => overlap(t, box)).length;
   for (const s of series) {
+    let [p, q] = [NaN, NaN];
     for (let i = 0; i < s.x.length; i++) {
-      const [p, q] = [px(s.x[i]), py(s.y[i])];
-      if (p > x - 3 && p < x + key.width + 3 && q > y - 3 && q < y + key.height + 3) n++;
+      const [x1, y1] = [px(s.x[i]), py(s.y[i])];
+      const joined = Number.isFinite(q) && s.marks !== "points";
+      if (Number.isFinite(y1) && through(joined ? p : x1, joined ? q : y1, x1, y1, box)) n++;
+      [p, q] = [x1, y1];
     }
   }
   return n;

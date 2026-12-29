@@ -159,6 +159,21 @@ describe("the figure", () => {
     for (const [x] of many.at) expect(x).toBeGreaterThan(many.g.right);
   });
 
+  it("nor over what lies between two readings: the inside of a column, or a steep line", () => {
+    const place = (list: Series[], xRange: [number, number]) => {
+      const { svg, geometry: g } = renderFigure(list, { ...options, xRange });
+      const [, x, foot] = /<text x="([\d.]+)" y="([\d.]+)">sizes/.exec(svg)!.map(Number);
+      return { left: x - 20, right: x + 7 * textWidth(list[0].label), foot, g };
+    };
+    // the name is too long for the space on either side of the highest column, and all of them are higher than it is at the bottom
+    const columns = { ...series("sizes of all 120 particles", [8, 9, 23, 24, 33, 17, 9, 8]), x: Float64Array.from({ length: 8 }, (_, i) => 6 + i / 2), columns: 0.5 };
+    const { left, right, foot, g } = place([columns], [6, 10]);
+    columns.y.forEach((v, i) => expect(right < g.px(columns.x[i]) || left > g.px(columns.x[i] + 0.5) || foot < g.py(v), `column ${i}`).toBe(true));
+    // a line that comes to its end in the corner on the right
+    const line = place([{ ...series("sizes", [0, 100]), x: Float64Array.of(5, 10) }, { ...series("b", [2, 2]), x: Float64Array.of(0, 10) }], [0, 10]);
+    expect(line.right).toBeLessThan(line.g.px(5));
+  });
+
   it("makes superscripts large enough for the journals", () => {
     const size = (fontPt: number, share = 1) => Number(/font-size="([\d.]+)"/.exec(markup("10^{4}", fontPt * share))![1]);
     // numbers on an axis are 0.92 of the letters: 7 pt at Nature, which allows 5, and 8 pt at Elsevier, which asks for 6

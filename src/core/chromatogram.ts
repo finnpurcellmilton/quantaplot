@@ -120,10 +120,11 @@ const ROOM = 0.4;
 /** Noise and waves go down as far as they go up, so the middle reading lies near a half. Peaks only go up, and it lies near the bottom. */
 const EVEN = 0.4;
 /**
- * Slow waves of the baseline swing so many times further than the scatter that is left. They hardly change over a quarter of a
- * stretch, noise does, and they swing by the same amount everywhere but for this factor, which a baseline that wanders doesn't.
+ * Slow waves of the baseline swing so many times further than the scatter that is left. Over a width or two they swing by less
+ * than this share of it, which noise doesn't, and they do so by the same amount everywhere but for this factor, which a
+ * baseline that wanders doesn't.
  */
-const WAVES = { scatter: 10, quarter: 1 / 3, alike: 1.6 };
+const WAVES = { scatter: 10, near: 1 / 3, alike: 1.6 };
 
 /**
  * How far the smoothed trace swings where there is no peak: in the quietest fifth of all stretches that are six peaks long.
@@ -145,21 +146,23 @@ function swingOf(p: Points, s: Float64Array, wide: number, left: number, seen: {
   const taken = new Uint8Array(n);
   for (const t of seen) taken.fill(1, at(p.x, p.x[t.i] - OVER.before * t.wide), at(p.x, p.x[t.i] + OVER.after * t.wide) + 1);
   const clear = (list: typeof all) => list.filter((q) => !taken.subarray(q.a, q.b).includes(1));
+  /** Whether there are slow waves in these stretches. */
+  const waving = (list: typeof all): boolean => {
+    const own = part(list, 0.5).swing;
+    if (own < WAVES.scatter * left || part(list, 0.8).swing > WAVES.alike * part(list, 0.2).swing) return false;
+    const inside = new Uint8Array(n);
+    for (const q of list) inside.fill(1, q.a, q.b);
+    return part(stretches(size(1.5)).filter((q) => !inside.subarray(q.a, q.b).includes(0)), 0.5)?.swing < WAVES.near * own;
+  };
   const free = clear(all);
-  if (free.length >= ROOM * all.length) {
-    const alike = free.length > 3 && usual > WAVES.scatter * left && part(free, 0.8).swing < WAVES.alike * part(free, 0.2).swing;
-    return { swing: usual, waves: alike && part(clear(stretches(size(1.5))), 0.5)?.swing < WAVES.quarter * part(free, 0.5).swing };
-  }
+  if (free.length >= ROOM * all.length) return { swing: usual, waves: free.length > 3 && waving(free) };
 
   // what looks like peaks all through can be waves of the baseline too
   const broad = part(seen.map((t) => t.wide).sort((a, b) => a - b), 0.8);
   const long = stretches(Math.max(size(6), size(6, broad)));
   const quiet = long.slice(0, Math.max(1, Math.round(long.length / 4)));
   const even = quiet.filter((q) => middleIn(p.x, s, q.a, q.b) > EVEN);
-  if (even.length && 2 * even.length >= quiet.length) {
-    const swing = Math.min(usual, part(even, 0.5).swing);
-    return { swing, waves: swing > WAVES.scatter * left };
-  }
+  if (even.length && 2 * even.length >= quiet.length) return { swing: Math.min(usual, part(even, 0.5).swing), waves: waving(even) };
   for (const peaks of [6, 3, 1.5, 0.75]) {
     const between = clear(stretches(size(peaks)));
     if (between.length > 1) return { swing: Math.min(usual, part(between, 0.5).swing), waves: false };

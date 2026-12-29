@@ -8,6 +8,7 @@ import { conditionsFrom, describeTaking } from "../src/core/series";
 import type { Spectrum } from "../src/core/types";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
 import { exampleRuns } from "../src/example";
+import { noise } from "./make";
 import { run, type Peak } from "./make-runs";
 
 const SUIT: Integration = { parting: "suit", least: 1 };
@@ -277,6 +278,19 @@ describe("what the table of a run says", () => {
       const found = runPeaks(run([...tall, ...small], { to: 20, noise: 0.05, under }), SUIT);
       for (const p of small) expect(off(found.find((q) => Math.abs(q.t - p.t) < 0.1)!.area, p.area), `${tall.length} tall, at ${p.t}`).toBeLessThan(3);
     }
+  });
+
+  test("weak peaks come out right too where the noise has a memory, as with the response time of a detector", () => {
+    // it wanders much further than single readings scatter, as waves do, but it isn't smooth
+    const at = [0.9, 1.7, 2.6, 3.4];
+    const { x, y } = run(at.map((t) => ({ t, area: 100, sigma: 0.05 })), { to: 4.2 });
+    const errors = Array.from({ length: 25 }, (_, seed) => {
+      const next = noise(seed + 1);
+      let held = 0;
+      const found = runPeaks({ x, y: y.map((v) => v + (held = 0.72 * held + 0.69 * (13.3 / 30) * next())) }, SUIT);
+      return at.map((t) => (found.find((p) => Math.abs(p.t - t) < 0.1)?.area ?? 0) / 100 - 1);
+    }).flat();
+    expect(Math.abs(errors.reduce((a, v) => a + v, 0) / errors.length)).toBeLessThan(0.01);
   });
 
   test("the table can be copied with names, times, areas and shares, as numbers", () => {

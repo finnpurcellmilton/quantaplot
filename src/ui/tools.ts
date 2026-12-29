@@ -292,7 +292,11 @@ export const jump = createJump($("jump"));
 export const sides = createSides($("sides"), $("page-figure"));
 
 export const past = createHistory({
-  take: () => apart(figureWork()),
+  take() {
+    const w = figureWork();
+    // whether the card with the text is open says nothing about the figure
+    return apart({ ...w, text: { ...(w.text as object), open: undefined } });
+  },
   async put(w) {
     now.restoring = true;
     try {

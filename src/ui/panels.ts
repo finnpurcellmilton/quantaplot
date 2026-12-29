@@ -19,7 +19,7 @@ import { leave } from "./pointer";
 import { restoreWork, snapshot } from "./restoring";
 import { anything, chooseScale, filled, firstGroup, ownView } from "./scale";
 import { restyle } from "./styling";
-import { insets, measure, micrographs, notes, structures, writeup } from "./tools";
+import { insets, measure, micrographs, notes, past, structures, writeup } from "./tools";
 
 /** The letter of a panel in the text. An inset has that of the panel around it. */
 export const letterAt = (i: number) => letterOf(placeOf(now.panels, i), layout().letters);
@@ -143,15 +143,17 @@ export function openAt(e: PointerEvent): void {
 }
 
 export function openPanel(i: number): void {
-  now.whole = false;
-  if (i !== now.active) {
-    now.panels[now.active].state = leavePanel();
-    enterPanel(now.panels[i].state!);
-    now.halfGap = ["", ""];
-    [now.active, now.wideNow, now.panels[i].state] = [i, now.panels[i].wide, null];
-  }
-  if (!filled() && anything()) setGroup(firstGroup());
-  update();
+  past.showing(() => {
+    now.whole = false;
+    if (i !== now.active) {
+      now.panels[now.active].state = leavePanel();
+      enterPanel(now.panels[i].state!);
+      now.halfGap = ["", ""];
+      [now.active, now.wideNow, now.panels[i].state] = [i, now.panels[i].wide, null];
+    }
+    if (!filled() && anything()) setGroup(firstGroup());
+    update();
+  });
 }
 
 /** The width that a figure with several panels takes, by that of one column in the same journal. */
@@ -308,10 +310,10 @@ export function panelBar(): void {
   $("panels").hidden = !anything();
   const add = el("button", { type: "button", id: "add-panel", className: "quiet", onclick: () => addPanel() }, "+ Add a panel");
   add.title = "Keep this plot and make another one beside it, for a figure with parts a, b and so on";
-  const show = () => {
+  const show = () => past.showing(() => {
     now.whole = true;
     update();
-  };
+  });
   const inside = el("button", { type: "button", id: "add-inset", className: "quiet", onclick: addInset }, "+ Add an inset");
   inside.title = "Draw a small plot inside this one, for example to zoom in on a part";
   inside.hidden = now.whole || !filled();

@@ -41,8 +41,12 @@ for (const type of ["input", "change"]) {
     if (["file", "folder", "keep-draft"].includes((e.target as HTMLElement).id)) return;
     now.unsaved = true;
     drafts.note();
+    past.note();
   });
 }
+// text is a step of its own once the keyboard leaves it, and "Write it again" throws it away
+$("writeup").addEventListener("focusout", () => past.settle());
+$("writeup").addEventListener("click", () => past.note());
 addEventListener("beforeunload", (e) => {
   if (now.unsaved && (anything() || chemistry.count())) e.preventDefault();
 });

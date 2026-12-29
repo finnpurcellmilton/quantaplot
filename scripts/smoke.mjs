@@ -1199,6 +1199,20 @@ async function panels() {
   const spot = await page.locator("#paper").boundingBox();
   await page.mouse.click(spot.x + spot.width * 0.75, spot.y + spot.height * 0.25);
   check("clicking a panel opens it", (await page.locator("#panels button[aria-pressed=true]").innerText()) === "b" && (await picture()).includes("Time (ns)"));
+  // a step is a change, and not a look at another panel
+  const step = () => page.evaluate(() => new Promise((r) => setTimeout(r, 500)));
+  const first1 = page.locator("#list .name").first();
+  const named = await first1.inputValue();
+  await first1.fill("Renamed");
+  await step();
+  for (const n of [1, 0, 3]) await bar(n);
+  await step();
+  await page.click("#undo");
+  await step();
+  check("one undo takes back the last change, in the panel where it was made", (await page.locator("#panels button[aria-pressed=true]").innerText()) === "b" && (await first1.inputValue()) === named, `${await page.locator("#panels button[aria-pressed=true]").innerText()}: ${await first1.inputValue()}`);
+  await bar(1);
+  await step();
+  check("and a look at another panel leaves what can be done again", !(await page.locator("#redo").isDisabled()));
   // a trace that other panels use goes from all of them
   await bar(1);
   await page.locator("#list .remove").first().click();
@@ -2118,6 +2132,28 @@ async function styling() {
   await page.click("#undo");
   await settled(400);
   check("so do the buttons", (await figure()) === styled && !(await page.locator("#redo").isDisabled()));
+
+  // what was typed into the text is a step of its own
+  const methods = page.locator('#writeup .text[aria-label="Methods"]');
+  const typed = async () => (await methods.innerText()).includes("The slits were 5 nm wide.") && (await page.locator("#writeup").evaluate((d) => d.open));
+  await methods.click();
+  await page.keyboard.press("Control+End");
+  await page.keyboard.type(" The slits were 5 nm wide.");
+  await page.click("#grid");
+  await step();
+  const other = await figure();
+  await page.click("#undo");
+  await settled(400);
+  check("undo leaves the text that was typed before the last change", other !== styled && (await figure()) === styled && (await typed()), (await methods.innerText()).slice(-60));
+  await page.click('#writeup button:text-is("Write it again"):visible');
+  await step();
+  const again = await typed();
+  await page.click("#undo");
+  await settled(400);
+  check("and brings it back when it was thrown away", !again && (await typed()));
+  await page.click("#undo");
+  await settled(400);
+  check("before it is taken back itself", !(await typed()) && (await figure()) === styled);
 
   // insets
   await page.click("#add-inset");

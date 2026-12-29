@@ -13,7 +13,7 @@ import { groupsNow, update } from "./list";
 import { $, BAR_CONTROLS, BARS, beside, groupName, IMAGE, inGroup, input, now, OHM, OHM_CONTROLS, select, several, shown, tidyNumber, UNIT_NAME, VOLTS } from "./now";
 import { spread } from "./opening";
 import { acrossLog, AXIS_OF, chooseScale, clash, heats, isStyle, makeWay, ownView, restore, split, stacked, waveNow } from "./scale";
-import { impedances, measure, micrographs, planes } from "./tools";
+import { impedances, measure, micrographs, past, planes } from "./tools";
 
 export function tabs(): void {
   const groups = [...groupsNow(), ...(micrographs.count() ? [IMAGE] : [])];
@@ -22,6 +22,12 @@ export function tabs(): void {
 }
 
 export function toTab(g: string): void {
+  // in a figure of several panels, the tab is what this one shows of it
+  if (several()) turnTo(g);
+  else past.showing(() => turnTo(g));
+}
+
+function turnTo(g: string): void {
   setGroup(g, true);
   // a new panel has only one kind of traces on it, and an empty plot of the others helps nobody
   const own = several() && !shown().length ? inGroup().filter((t, i) => i === 0 || !(t.hidden || t.plane || t.dosy)) : [];

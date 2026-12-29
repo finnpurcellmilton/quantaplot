@@ -253,7 +253,8 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
       }
       if (edited.has("methods")) sources = (s.sources ?? []).filter((q) => /^https:\/\//.test(q.url));
       cite();
-      root.open = s.open === true;
+      // going back a step leaves the card as it is
+      if (typeof s.open === "boolean") root.open = s.open;
     },
   };
 }

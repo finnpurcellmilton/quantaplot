@@ -69,6 +69,10 @@ export interface Aside {
 
 /** How the traces of another tab were plotted when it was left. */
 export interface Parked extends Aside {
+  /** How the traces were scaled and laid out. Work from before 0.35 doesn't say it for each tab. */
+  normalise?: string;
+  normaliseChosen?: boolean;
+  controls?: Plot["controls"];
   rlabel?: string;
   above?: string;
   gap?: Plot["view"]["gap"];
@@ -175,14 +179,16 @@ export function readWork(source: string): StoredWork {
 }
 
 const asideFrom = (a: Record<string, unknown>): Aside => ({ unit: unitFrom(a.unit), range: pairFrom(a.range), log: a.log === true, xlabel: text(a.xlabel), ylabel: text(a.ylabel), ...(text(a.marks) && { marks: text(a.marks) }), ...(text(a.xstep) && { xstep: text(a.xstep) }), ...(text(a.ystep) && { ystep: text(a.ystep) }), ...(typeof a.xlog === "boolean" && { xlog: a.xlog }) });
-const parkedFrom = (p: Record<string, unknown>): Parked => ({ ...asideFrom(p), ...(text(p.rlabel) && { rlabel: text(p.rlabel) }), ...(text(p.above) && { above: text(p.above) }), ...gapFrom(p.gap) });
+const parkedFrom = (p: Record<string, unknown>): Parked => ({ ...asideFrom(p), ...(isObject(p.controls) && { normalise: text(p.normalise, "none"), normaliseChosen: p.normaliseChosen === true, controls: controlsFrom(p.controls) }), ...(text(p.rlabel) && { rlabel: text(p.rlabel) }), ...(text(p.above) && { above: text(p.above) }), ...gapFrom(p.gap) });
 const gapFrom = (g: unknown): { gap?: Parked["gap"] } => (isObject(g) && pairFrom(g.part) ? { gap: { unit: unitFrom(g.unit), part: pairFrom(g.part)! } } : {});
+
+const controlsFrom = (v: unknown): Plot["controls"] => (isObject(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string | boolean] => typeof e[1] === "string" || typeof e[1] === "boolean")) : {});
 
 function plotFrom(raw: Record<string, unknown>): Plot {
   const view = isObject(raw.view) ? raw.view : {};
   const aside = isObject(view.aside) ? view.aside : undefined;
   return {
-    controls: isObject(raw.controls) ? Object.fromEntries(Object.entries(raw.controls).filter((e): e is [string, string | boolean] => typeof e[1] === "string" || typeof e[1] === "boolean")) : {},
+    controls: controlsFrom(raw.controls),
     view: {
       group: text(view.group, "photon"),
       unit: unitFrom(view.unit),

@@ -8,7 +8,7 @@ import { type Plate, renderPlate } from "../core/plate";
 import { trusted } from "../core/infrared";
 import { nucleusText } from "../core/nmr";
 import { hasNmr, windowOf, without } from "../core/nmrsignals";
-import { blankOutside, darkBelow, divide, normaliser, stackStep, toUnit } from "../core/process";
+import { blankOutside, darkBelow, divide, normaliser, stackStep, toUnit, type Normalise } from "../core/process";
 import { radiationOf } from "../core/powder";
 import { isPercent } from "../core/tauc";
 import { curveName } from "../core/sweeps";
@@ -22,9 +22,9 @@ import { el } from "./dom";
 import type { View } from "./panel";
 import type { Trace } from "../core/trace";
 import type { Shown } from "../core/writeup";
-import { $, beside, IMAGE, inGroup, input, now, on, type Paper, paper, select, several, shown, tidyNumber, val, VOLTS } from "./now";
+import { $, beside, IMAGE, inGroup, input, now, on, type Paper, paper, select, several, shown, TAB_CONTROLS, tidyNumber, val, VOLTS } from "./now";
 import { forFingers, pageNow } from "./pages";
-import { drawWhole, each, insetNow, layout, letterAt, otherPanels, wholeFigure } from "./panels";
+import { asNew, controlsNow, drawWhole, each, insetNow, layout, letterAt, otherPanels, setControls, wholeFigure } from "./panels";
 import { leave } from "./pointer";
 import { acrossLog, ampsOf, anything, asideNow, clash, clearOf, currentTitle, drawnAs, exoNow, filled, gapNow, goneNow, heats, heightOf, letterPt, marksOf, ownView, putAside, rightOf, setHeight, showAs, stacked, thermal, thermalTitle, unsigned, waveNow, waysOf } from "./scale";
 import { thinLine } from "./styling";
@@ -173,18 +173,27 @@ export function setGroup(g: string, back = false): void {
   measure.close();
   if (g !== now.group) {
     const { [g]: was, [now.group]: _, ...rest } = now.parked;
-    now.parked = inGroup().length ? { ...rest, [now.group]: { ...asideNow(), rlabel: input("rlabel").value, above: select("above").value, ...(now.gap && { gap: now.gap }) } } : rest;
+    now.parked = inGroup().length ? { ...rest, [now.group]: { ...asideNow(), normalise: now.normalise, normaliseChosen: now.normaliseChosen, controls: controlsNow(TAB_CONTROLS), rlabel: input("rlabel").value, above: select("above").value, ...(now.gap && { gap: now.gap }) } } : rest;
     now.group = g;
     [now.gap, now.halfGap] = [back ? was?.gap : undefined, ["", ""]];
     input("rlabel").value = was?.rlabel ?? "";
     select("above").value = was?.above ?? "";
     if (was) {
       putAside(was);
+      if (was.controls) {
+        setControls(was.controls);
+        now.normaliseChosen = was.normaliseChosen === true;
+        now.normalise = [...select("norm").options].some((o) => o.value === was.normalise) ? (was.normalise as Normalise) : "none";
+      }
       // what was opened since could lie outside of the part that was in view
       if (!back) now.range = undefined;
       return;
     }
     for (const id of ["xlabel", "ylabel", "xstep", "ystep"]) input(id).value = "";
+    asNew(TAB_CONTROLS);
+    // NMR spectra on top of one another can't be read
+    input("stack").checked = isNmr(g) && shown().length > 1;
+    [now.normalise, now.normaliseChosen] = ["none", false];
   }
   now.range = undefined;
   const first = inGroup()[0];

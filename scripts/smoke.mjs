@@ -5270,6 +5270,16 @@ async function colours() {
   const bars = await page.locator("#figure path[fill]").evaluateAll((l) => l.map((b) => b.getAttribute("fill")));
   check("a bar has the colour of its sample", bars.includes(first["8 h"]) && bars.includes("#aa3377") && !bars.includes(first["4 h"]), bars.join(" "));
   await page.locator("#tabs button").first().click();
+  check("the traces of a tab stay scaled as they were after a look at another one", (await page.inputValue("#norm")) === "max");
+  await page.selectOption("#norm", "area");
+  await page.check("#stack");
+  await page.setInputFiles("#file", [1600, 1700].map((at) => ({ name: `${at}.csv`, mimeType: "", buffer: csvOf({ "Wavenumber (cm-1)": nm.map((x) => 4 * x), "Transmittance (%)": nm.map((x) => (98 - 50 * bell(4 * x, at, 30)).toFixed(3)) }) })));
+  await page.waitForFunction(() => document.querySelector('#tabs [aria-pressed="true"]').textContent === "Infrared");
+  check("and don't pass that on to it", (await page.inputValue("#norm")) === "none" && !(await page.isChecked("#stack")));
+  await page.check("#flat");
+  await page.locator("#tabs button").first().click();
+  check("each has its own choice", (await page.inputValue("#norm")) === "area" && (await page.isChecked("#stack")) && !(await page.isChecked("#flat")));
+  await page.selectOption("#norm", "none");
   await page.uncheck("#by-name");
   await settled();
   check("or each trace has a colour of its own", new Set((await list()).map(([, c]) => c)).size === 5, JSON.stringify(await list()));

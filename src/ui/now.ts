@@ -127,6 +127,8 @@ export const BAR_CONTROLS = ["bars-as", "bars-error", "bars-order", "bars-dots",
 export const PLANE_CONTROLS = ["plane-low", "plane-down", "plane-diagonal", "plane-over", "plane-beside"];
 export const OHM_CONTROLS = ["ohms", "equal", "decades"];
 export const OWN_CONTROLS = [...BAR_CONTROLS, ...PLANE_CONTROLS, ...OHM_CONTROLS, "as", "amps", "exo", "flat", "stack", "spacing", "log", "jacobian", "marks", "colors", "legend", "strip", "xlabel", "ylabel", "at", "rlabel", "tint", "above", "xstep", "ystep", "tall", "xlog", "taken"];
+/** Of those of a panel, the ones that each of its tabs has for itself, beside its axes. */
+export const TAB_CONTROLS = ["at", "stack", "spacing", "flat", "tall"];
 export const SHARED_CONTROLS = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid", "by-name"];
 /** Those that make up the look of a figure, and not what it shows. */
 export const LOOK = [...SHARED_CONTROLS.filter((id) => id !== "by-name"), ...BAR_CONTROLS.filter((id) => id !== "bars-order"), "colors", "legend", "strip", "tint", "marks"];

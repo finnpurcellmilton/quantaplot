@@ -3701,6 +3701,9 @@ async function electrons() {
   await page.click("#prepare > summary");
   await page.locator('[aria-label="Correct the charge with"]').selectOption({ index: 1 });
   await settled();
+  check("which samples carbon from the air is no reference for is said", /polymers and carbons, whose own line lies elsewhere/.test(await page.locator("#prepare").innerText()));
+  await page.locator("#prepare").screenshot({ path: join(pictures, "charge.png") });
+  await settled();
   const remarks = async () => (await page.locator("#list .done").allInnerTexts()).join("|");
   check("the charge is found from C 1s, for every region of a sample", ((await remarks()).match(/Moved by \u22121\.6\d eV, for C 1s at 284\.8 eV/g) ?? []).length === 4 && ((await remarks()).match(/Moved by/g) ?? []).length === 8, await remarks());
   await page.click("#prepare > summary");

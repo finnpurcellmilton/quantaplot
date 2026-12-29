@@ -92,6 +92,18 @@ describe("units that a title gives", () => {
     // they can't share an axis with the others
     expect([unlike([cd, plain]), unlike([eps, abs]), unlike([plain, plain])]).toEqual([true, true, false]);
   });
+
+  test("the absorption of fluorescein or of a plate isn't an absolute emission", async () => {
+    const kinds = async (...heads: string[]) => (await Promise.all(heads.map((h) => table("Wavelength (nm)", h, 400, 1)))).map(([t]) => t.kind);
+    expect(await kinds("Abs Fluorescein 2 \u00b5M", "Abs. Fluorescein", "Abs plate 1")).toEqual(["absorption", "absorption", "absorption"]);
+    expect(await kinds("Abs. fluorescence", "Absolute PL", "Abs fluor.", "Absolute intensity")).toEqual(["emission", "emission", "emission", "emission"]);
+  });
+
+  test("how much is dissolved doesn't make an absorbance a molar one", async () => {
+    const says = async (head: string) => (await table("Wavelength (nm)", head, 400, 1)).map((t) => [t.kind, scaledTitle(t)])[0];
+    for (const head of ["Dye 10 \u00b5mol/L Abs", "Abs 0.1 mol/L", "Abs, 0.1 mol dm-3", "Abs 2 mol\u00b7L\u207b\u00b9", "Abs 10 \u00b5M - day 2"]) expect([head, ...(await says(head))]).toEqual([head, "absorption", undefined]);
+    for (const head of ["Abs (L mol-1 cm-1)", "Abs (10^3 L/mol/cm)", "Abs (10^3 mol-1 dm3 cm-1)", "Absorption coefficient (M\u207b\u00b9 cm\u207b\u00b9)", "Abs (M-1)"]) expect([head, ...(await says(head))]).toEqual([head, "absorption", head]);
+  });
 });
 
 describe("which column belongs to which", () => {

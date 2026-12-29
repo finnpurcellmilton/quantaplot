@@ -100,12 +100,14 @@ const isCurrent = (kind: Kind): boolean => kind === "cv" || kind === "iv";
 export const unitNow = (t: { yUnit: string; prep?: { area?: number; mass?: number } }): string => (t.yUnit === "A" && t.prep?.area !== undefined ? "A/cm2" : t.yUnit === "ohm" && t.prep?.area !== undefined ? "ohm cm2" : t.yUnit === "mW" && t.prep?.mass !== undefined ? "W/g" : t.yUnit);
 
 /** Titles of readings that aren't in the usual unit of their kind: an absorption coefficient, a molar CD or an ellipticity. */
-const SCALED = /\bmolar\b|\bmol\b|dmol|coefficient|absorptivity|\bM\s*\^?\{?[-\u2212\u207b]|\bcm\s*\^?\{?[-\u2212\u207b]?\s*[12\u00b9\u00b2]|\u03b5|\bepsilon\b|\bmrw\b/i;
+const SCALED = /\bmolar\b|\bmol\b|dmol|coefficient|absorptivity|\bM\s*\^?\{?[-\u2212\u207b]\s*[1\u00b9]|\bcm\s*\^?\{?[-\u2212\u207b]?\s*[12\u00b9\u00b2]|\u03b5|\bepsilon\b|\bmrw\b/i;
+/** How much is dissolved, as in "Dye 10 \u00b5mol/L Abs" or "Abs, 0.1 mol dm-3". That is about the sample and not about its readings. */
+const DISSOLVED = /\d\s*[\u00b5\u03bcmnpf]?mol(?:\s*\/\s*|[\s\u00b7.]*(?=(?:dm|L)\s*\^?\{?[-\u2212\u207b]))(?:dm|L)/gi;
 /** Titles of readings that were divided by the highest or the first of them: "Abs (norm.)", "Relative absorbance" or "Abs/Abs0". */
 const SHARE = /(?<![a-z])(norm(ali[sz]\w*|iert\w*)?|rel(ative)?(?!\s+to\s+(the\s+)?(blank|air|solvent|buffer|water|background|baseline|reference)))(?![a-z])|\/\s*(a|abs|od)\.?\s*[_{(]*\s*(0|o|max)\b/i;
 /** The title of such readings. "Absorbance" or "CD (mdeg)" would be wrong for them, and so are rules for either. */
 export const scaledTitle = ({ kind, yTitle }: { kind: Kind; yTitle?: string }): string | undefined =>
-  (kind !== "absorption" && kind !== "cd") || !yTitle ? undefined : SCALED.test(yTitle) ? yTitle : SHARE.test(yTitle) ? Y_LABEL[kind][1] : undefined;
+  (kind !== "absorption" && kind !== "cd") || !yTitle ? undefined : SCALED.test(yTitle.replace(DISSOLVED, " ")) ? yTitle : SHARE.test(yTitle) ? Y_LABEL[kind][1] : undefined;
 
 /** The same as `mixed`, for traces whose units count as well. */
 export const unlike = (list: { kind: Kind; yUnit: string; yTitle?: string; prep?: { area?: number; mass?: number } }[]): boolean => new Set(list.map((t) => scaledTitle(t) ?? measures(t.kind, unitNow(t)))).size > 1;

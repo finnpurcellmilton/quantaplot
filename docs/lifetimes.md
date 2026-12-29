@@ -24,4 +24,4 @@ Which spread is the right one is harder to say, because the three give similar c
 ## Good to know
 
 - For lifetimes, open the raw counts. Normalised decays can be fitted, but their error bars mean nothing.
-- Name the instrument response file with "IRF" or "prompt" and it is recognised. Otherwise, set its kind in the list.
+- Name the instrument response file with "IRF" or "prompt" and it is recognised. Otherwise, set it to "Instrument response (IRF)" in the list.

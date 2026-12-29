@@ -1,6 +1,6 @@
 /** Draws the panel at hand. */
 
-import { autoY, renderFigure, wrap, type FigureOptions, type FrameStyle, type LegendPlace, type Series } from "../core/figure";
+import { autoY, offLog, renderFigure, wrap, type FigureOptions, type FrameStyle, type LegendPlace, type Series } from "../core/figure";
 import { asOffset, plain } from "../core/ink";
 import { againstPotential, headedLabel, mixed, ramanLabel, saysWhat, scaledTitle, unitsApart, yLabel } from "../core/labels";
 import { dashFor, DISTINCT, GREY, isGrey, LINES, ordered, placesFor, rampOf, slot, tidyKey, type RampName } from "../core/palette";
@@ -539,7 +539,8 @@ export function draw(): void {
   else if (different && !now.normaliseChosen) messages.push("Normalised, because these traces are in different units. You can also give them an axis each.");
   const ramp = own && now.group !== BARS ? null : rampNow();
   if (ramp?.what && shown().some((t) => !t.color && ramp.at.has(stepOf(t)))) messages.push(`Coloured from blue to red by the ${WHAT[ramp.what]} in the names. You can choose other colours under Settings.`);
-  const lost = options.xLog ? series.reduce((n, s) => n + s.x.reduce((m, x, i) => m + Number(x <= 0 && Number.isFinite(s.y[i])), 0), 0) : 0;
+  // every decay has channels without counts, and the curves of a tool are no readings
+  const lost = offLog(series, { ...options, yLog: options.yLog && now.group !== "ns" && (!own || own.names !== undefined) });
   if (lost) messages.push(`${lost === 1 ? "One reading at zero or below isn\u2019t" : `${lost} readings at zero or below aren\u2019t`} on the figure, because a logarithmic axis has no zero.`);
   const dark = own ? [] : running(series);
   if (dark.length) messages.push(`Absorbances below ${darkness(dark)} jump or are impossible, usually because no light came through there. They don\u2019t set the scale, so they run out of the figure. `);

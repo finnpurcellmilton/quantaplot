@@ -1610,6 +1610,9 @@ async function axes() {
   const dose = await words();
   check("a table can have a logarithmic horizontal axis, and what isn't on it is counted", dose.startsWith("0.01|0.1|1|10|100|1000|") && (await note()).includes("One reading at zero or below"), `${dose}; ${await note()}`);
   await page.screenshot({ path: join(pictures, "doses.png") });
+  await titled("plates.csv", { "Time (h)": [0, 1, 2, 3], "Colonies": [900, 40, 3, 0] });
+  await page.locator("#log").check();
+  check("a reading of zero that a logarithmic vertical axis can't show is counted", (await note()).includes("One reading at zero or below"), await note());
   await titled("volts.csv", { "Potential (V)": [-1, 0, 1, 2], "Current (mA)": [-3, 0, 2, 9] });
   check("but not one with values below zero", !(await page.locator("#xlog").isVisible()));
   const one = await titled("one.csv", { "Wavelength (nm)": nm, "CdSe 5 min": nm.map(dots) });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { renderFigure, type FigureOptions, type Series } from "../src/core/figure";
+import { offLog, renderFigure, type FigureOptions, type Series } from "../src/core/figure";
 import { asOffset, markup, textWidth } from "../src/core/ink";
 import { headedLabel, saysWhat, unitsApart } from "../src/core/labels";
 import { fitNames } from "../src/core/names";
@@ -202,6 +202,16 @@ describe("the figure", () => {
     const { svg, geometry } = at(100, files);
     expect(words(svg)).toEqual(["hour_100 C", "hour_150 C", "hour_200 C"]);
     expect(geometry.names).toMatchObject([{ shared: "2024-05-12_a-sample-from-the-second-batch-that-was-annealed-for-an-", cut: [] }]);
+  });
+
+  it("counts the readings that a logarithmic axis can't show", () => {
+    const colonies: Series[] = [series("a", [900, 40, 0, 0]), series("b", [700, NaN, -1, 5])];
+    expect(offLog(colonies, { xLog: false, yLog: false })).toBe(0);
+    expect(offLog(colonies, { xLog: false, yLog: true })).toBe(3);
+    expect(offLog(colonies, { xLog: true, yLog: false })).toBe(2);
+    // one reading that is missing on both axes is one, and what lies outside the part in view isn't missed
+    expect(offLog([series("a", [0, 5])], { xLog: true, yLog: true })).toBe(1);
+    expect(offLog(colonies, { xLog: false, yLog: true, xRange: [0, 2.5] })).toBe(2);
   });
 
   it("has enough numbers on a logarithmic axis, all written in the same way", () => {

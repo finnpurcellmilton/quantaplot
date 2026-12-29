@@ -338,6 +338,13 @@ export interface Drawn {
   geometry: Geometry;
 }
 
+/** How many of the readings in view have no place on a logarithmic axis. A point or a bar at zero would be gone without a word. */
+export function offLog(series: readonly Series[], o: Pick<FigureOptions, "xLog" | "yLog" | "xRange">): number {
+  const [from, to] = o.xRange ?? [-Infinity, Infinity];
+  const off = (x: number, y: number) => Number.isFinite(y) && ((o.xLog && x <= 0) || (o.yLog && y <= 0 && x >= from && x <= to));
+  return series.reduce((n, s) => n + s.x.filter((x, i) => off(x, s.y[i])).length, 0);
+}
+
 export const describe = (series: Series[], o: Pick<FigureOptions, "xLabel" | "yLabel" | "title">): string => plain(o.title ?? `${o.yLabel} against ${o.xLabel}: ${series.map((s) => s.label).join(", ")}`);
 
 /** A document for drawings that measure `width` × `height` points. */

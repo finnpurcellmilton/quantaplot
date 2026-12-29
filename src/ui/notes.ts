@@ -4,6 +4,7 @@ import { brightness } from "../core/palette";
 import type { XUnit } from "../core/types";
 import { convertX, isAngle, isPhoton, isTime } from "../core/units";
 import type { StoredNote } from "../core/work";
+import { say } from "./aloud";
 import { choice, el } from "./dom";
 
 export interface NoteItem extends StoredNote {
@@ -170,6 +171,7 @@ export function createNotes(host: NotesHost) {
 
   function take(n: NoteItem): void {
     items = items.filter((o) => o !== n);
+    say(`The ${title(n)} is removed.`);
     host.changed();
   }
 

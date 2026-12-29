@@ -105,7 +105,7 @@ export function runsTool(p: Parts): RunsTool {
         set.write = v as typeof set.write;
         host.redraw();
       })),
-      field("Dragging on the plot", choice([["zoom", "Zooms"], ["one", "Sets the ends of a peak"], ["all", "Sets them in every run"]], set.drag, "What dragging does", (v) => {
+      field("Dragging on the plot", choice([["zoom", "Zooms"], ["one", "Sets the ends of a peak"], ["all", "Sets the ends in every run"]], set.drag, "What dragging does", (v) => {
         set.drag = v as typeof set.drag;
         host.redraw();
       })),

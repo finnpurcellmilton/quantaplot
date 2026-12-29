@@ -23,7 +23,7 @@ let changed: HTMLElement | undefined;
 const partOf = (e: Element) => `${e.parentElement?.closest("[id]")?.id} ${e.tagName}`;
 /** What a control is called, or else what it looks like. The rows of a list have controls that look alike. */
 const SIGNS: ((e: Element) => string)[] = [
-  (e) => `${partOf(e)} ${(e as HTMLElement).dataset.key ?? (e as HTMLElement).dataset.at ?? (e.id || e.getAttribute("aria-label") || (e.closest("label") ?? e).textContent)}`,
+  (e) => `${partOf(e)} ${(e as HTMLElement).dataset.key ?? (e as HTMLElement).dataset.at ?? ((!e.id.startsWith("named-") && e.id) || e.getAttribute("aria-label") || (e.closest("label") ?? e).textContent)}`,
   (e) => `${partOf(e)} ${e.getAttribute("type")} ${e.className} ${e.textContent}`,
 ];
 

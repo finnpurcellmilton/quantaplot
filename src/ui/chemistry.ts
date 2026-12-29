@@ -281,7 +281,7 @@ export function createChemistry(root: HTMLElement, dialog: HTMLDialogElement, ho
   const add = el("button", { type: "button", className: "primary", textContent: "New equation", onclick: () => begin() });
   const addStructure = el("button", { type: "button", textContent: "New structure", onclick: () => begin(true) });
   root.replaceChildren(
-    el("section", { className: "traces" }, el("h2", {}, "Equations and structures"), el("div", { className: "row" }, add, addStructure, el("button", { type: "button", className: "quiet", textContent: "Open files", onclick: () => host.open() })), list, problems),
+    el("section", { className: "traces" }, el("h2", {}, "Equations and structures"), el("div", { className: "row" }, add, addStructure, el("button", { type: "button", className: "quiet", textContent: "Open files", onclick: () => host.open() })), problems, list),
     stage,
     el(
       "section",

@@ -2,7 +2,7 @@
 
 import { version } from "../../package.json";
 import { guideFor } from "./guide";
-import { $, now } from "./now";
+import { $, now, paper } from "./now";
 import { anything } from "./scale";
 import { chemistry, jump } from "./tools";
 
@@ -10,7 +10,12 @@ type Page = "figure" | "chemistry";
 export const pageNow = (): Page => (location.hash === "#chemistry" ? "chemistry" : "figure");
 
 /** What to do with a mouse, said for a finger where that is all there is. */
-export const forFingers = (hint: string): string => (matchMedia("(pointer: coarse)").matches ? hint.replace(", or hold Shift to zoom to a box", "").replaceAll("Double-click", "Double-tap") : hint);
+export function forFingers(hint: string): string {
+  if (!matchMedia("(pointer: coarse)").matches) return hint;
+  // a finger has no Shift, no Ctrl and no wheel
+  const without = hint.replace(", or hold Shift to zoom to a box", "").replace(/ Shift and drag to move the picture(, Ctrl and the wheel to zoom)?\./, (_, tool) => (tool && !hint.includes("Drag to zoom.") ? " Close the tool to zoom." : ""));
+  return without.replace(/\bclick/g, "tap").replace(/\bClick/g, "Tap");
+}
 
 /** Show the page that the address names. */
 export function turned(): void {
@@ -67,5 +72,16 @@ export function problem(text: string): HTMLElement {
   span.textContent = text;
   p.append(span, close);
   messages().append(p);
+  first ??= p;
+  clearTimeout(waiting);
+  waiting = window.setTimeout(() => {
+    if (!busyThere()) first!.scrollIntoView({ block: "nearest" });
+    first = undefined;
+  }, 200);
   return p;
 }
+/** Whoever pressed something further down the page wouldn't see what is said above it. So the first of the new messages is brought into view, once all are there. */
+let first: HTMLElement | undefined;
+let waiting = 0;
+/** The figure and the box that someone is busy with stay where they are. */
+const busyThere = (): boolean => document.activeElement === paper || !!document.activeElement?.matches("textarea, input:not([type=checkbox], [type=radio], [type=file])");

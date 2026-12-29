@@ -4,6 +4,7 @@ import { measures, scaledTitle, unitNow } from "../core/labels";
 import type { Normalise } from "../core/process";
 import { groupOf } from "../core/units";
 import { readWork } from "../core/work";
+import { say } from "./aloud";
 import { openFile } from "../readers";
 import { barTables } from "./dom";
 import { emptyBars } from "./bars";
@@ -22,8 +23,13 @@ import { anything, chooseScale, isStyle, ownView, perNow, setHeight, split } fro
 import { restyle, size, style } from "./styling";
 import { chemistry, drafts, measure, past, planeSteps, sides, structures } from "./tools";
 
-$("undo").addEventListener("click", () => void past.undo());
-$("redo").addEventListener("click", () => void past.redo());
+/** Take the last step back, or make it again. */
+const step = (back: boolean) => {
+  void (back ? past.undo() : past.redo());
+  say(back ? "Undone." : "Done again.", "step");
+};
+$("undo").addEventListener("click", () => step(true));
+$("redo").addEventListener("click", () => step(false));
 addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey || pageNow() !== "figure" || document.querySelector("dialog[open]")) return;
   const key = e.key.toLowerCase();
@@ -33,7 +39,7 @@ addEventListener("keydown", (e) => {
   const at = e.target as HTMLElement;
   if (at.matches?.("textarea, [contenteditable]") || (at instanceof HTMLInputElement && ["text", "number"].includes(at.type))) return;
   e.preventDefault();
-  void (back ? past.undo() : past.redo());
+  step(back);
 });
 
 for (const type of ["input", "change"]) {

@@ -21,5 +21,6 @@
 | [Powder diffraction](diffraction.md) | Crystallite sizes, which crystal it is, fits of the whole pattern |
 | [Electron micrographs, AFM images and EDX](microscopy.md) | Particle sizes, lattice spacings, steps, roughness, elements |
 | [Equations, schemes and structures](equations.md) | Writing chemistry for papers and Word |
+| [Keys, screen readers and phones](keys.md) | Working without a mouse, what is read out, and what doesn't work yet |
 | [Files it opens](files.md) | Every format, how its reader was checked, and what to do when a table is read wrongly |
 | [How the measurements were checked](checks.md) | Tables of errors against other programs, real files and known answers |

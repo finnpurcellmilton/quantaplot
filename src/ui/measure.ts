@@ -19,7 +19,7 @@ import { absorptionsIn, emissionsIn, yieldInput, type Dilution } from "../core/y
 import { valueAt } from "../core/process";
 import { ofSample } from "../core/samples";
 import { exampleYield } from "../example";
-import { choice, el, pointing, rich, segments, table } from "./dom";
+import { choice, el, field, nameTables, pointing, rich, segments, table } from "./dom";
 import { atomsTool } from "./atoms";
 import { bandTool } from "./bandfit";
 import { diffractionTools } from "./diffraction";
@@ -34,7 +34,8 @@ import { lifetimeTool } from "./lifetime";
 import { mapTool, type Style } from "./map";
 import { nmrTools } from "./nmr";
 import { formulaTool } from "./ownfit";
-import { reportBlock } from "./report";
+import { sayNew } from "./aloud";
+import { reportBlock, spoken } from "./report";
 import { redoxTools } from "./redox";
 import { runsTool } from "./runs";
 import { gasTools } from "./gas";
@@ -192,10 +193,8 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   buttons.setAttribute("aria-label", "What to measure");
   const form = el("div", { className: "form" });
   const answer = el("div", { id: "answer" });
-  answer.setAttribute("aria-live", "polite");
   root.append(el("div", { className: "row head" }, el("h2", {}, "Measure"), buttons), form, answer);
 
-  const field = (label: string, control: HTMLElement) => el("label", {}, label, control);
   const check = (label: string, on: boolean, change: (on: boolean) => void) => {
     const box = el("input", { type: "checkbox", checked: on, onchange: () => change(box.checked) });
     return el("label", { className: "check" }, box, ` ${label}`);
@@ -216,6 +215,9 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     host.opened(tool);
     render();
     host.redraw();
+    // an answer that begins outside the window looks like none
+    const { top } = answer.getBoundingClientRect();
+    if (tool && (top > innerHeight - 40 || top < 50)) root.scrollIntoView({ block: "start" });
   }
 
   /** Build the panel again, after the traces or a choice changed. */
@@ -273,6 +275,8 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     // a table of all traces, with the working of one of them
     const [now, all] = [current as Measured | null, answer.querySelector("[id$='-all'], [id^='all-'], #sizes")];
     if (many && now && all && tool && ONE.has(tool)) answer.append(many.mates(tool, rawOf(tool), { ...stateOf(tool, now.traces) }, now.traces[0], found!.cautions));
+    if (tool) nameTables(answer, TOOLS.find(([t]) => t === tool)![1]);
+    if (more !== "strict") sayNew(tool ? spoken(answer) : "", "answer");
   }
 
   const say = (text: string) => answer.append(el("p", { className: "small" }, rich(text)));
@@ -922,6 +926,8 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     view: () => (tool === "gap" ? taucView() : (other()?.view() ?? null)),
     tool: () => tool,
     dragFits: () => (tool === "gap" ? gap.drag === "fit" : (other()?.dragFits() ?? false)),
+    /** What dragging does now, in the words of the menu in the form. */
+    dragDoes: () => form.querySelector<HTMLSelectElement>('[aria-label="What dragging does"]')?.selectedOptions[0]?.text ?? "",
     close: () => tool && open(tool),
     /** Open the map or the surface, of the scan that this trace belongs to where one is given. */
     showMap(style?: Style, of?: Trace): void {

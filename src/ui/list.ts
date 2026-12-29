@@ -16,6 +16,7 @@ import { asElectric, GIVEN, isElectric } from "../core/currents";
 import { detectorUnit } from "../readers/columns";
 import { asIsotherm } from "../readers/isotherm";
 import { asParticles } from "../readers/particles";
+import { say } from "./aloud";
 import { choice, el, nameBox, rich, shownName } from "./dom";
 import { afterLeaving } from "./leaving";
 import { scansIn } from "./map";
@@ -68,6 +69,9 @@ export function update(): void {
 /** Traces by name, with a scan as one. */
 export const namesOf = (list: Trace[]): string => [...new Set(list.map((t) => t.scan ?? nameOfCurve(t)))].join(", ");
 
+/** A trace of another kind can leave this list for that of another tab, which nobody hears otherwise. */
+const sayWhere = (name: string, t: Trace): void => say(`${name} is now under ${groupName(groupOf(t))}.`);
+
 /** The spectra of a scan have one row in the list. */
 function scanRow(name: string, mine: Trace[]): HTMLElement {
   const seen = mine.filter((t) => t.visible).length;
@@ -90,6 +94,7 @@ function scanRow(name: string, mine: Trace[]): HTMLElement {
     now.traces = now.traces.filter((o) => !mine.includes(o));
     if (!filled() && anything()) setGroup(firstGroup());
     update();
+    say(`${name} is removed.`);
   };
   const { kind } = mine[0];
   const what = choice(kindsFor(mine[0]), kind, `What ${name} measures`, (v) => {
@@ -238,6 +243,7 @@ function list(): void {
         now.traces = now.traces.filter((o) => !ways.includes(o));
         if (!filled() && anything()) setGroup(firstGroup());
         update();
+        say(`${named} is removed.`);
       };
 
       const more = document.createElement("div");
@@ -248,6 +254,7 @@ function list(): void {
         if (!inGroup().length) setGroup(groupOf(t));
         chooseScale();
         update();
+        sayWhere(named, t);
       });
       more.append(kind);
       if (ways.length > 1) more.append(partsOf(ways, named));
@@ -263,6 +270,7 @@ function list(): void {
           setGroup(groupOf(t));
           chooseScale();
           update();
+          sayWhere(named, t);
         });
         u.title = "The file doesn't say what the horizontal unit is, so this is a guess.";
         more.append("x in", u);

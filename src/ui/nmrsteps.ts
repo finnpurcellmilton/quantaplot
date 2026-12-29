@@ -3,7 +3,7 @@ import { expected, misplaced } from "../core/nmrpeaks";
 import { hasNmr, linesOf, type NmrTrace } from "../core/nmrsignals";
 import { SOLVENT } from "../core/shifts";
 import type { Trace } from "../core/trace";
-import { choice, el, rich } from "./dom";
+import { choice, el, field, rich } from "./dom";
 import { afterLeaving } from "./leaving";
 
 export interface NmrHost {
@@ -55,7 +55,6 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
     const plotted = list.filter((t) => t.visible);
     return plotted.length ? plotted : list;
   }
-  const field = (label: string, control: HTMLElement) => el("label", {}, label, control);
 
   function set(how: Partial<NmrHow> | ((t: Trace & NmrTrace) => Partial<NmrHow>), about: Partial<Nmr> = {}): void {
     const list = targets();

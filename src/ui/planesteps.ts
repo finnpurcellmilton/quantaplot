@@ -7,7 +7,7 @@ import { namesApart } from "../core/planetext";
 import { offsetTo, solventOn } from "../core/planeview";
 import { SOLVENT } from "../core/shifts";
 import type { Trace } from "../core/trace";
-import { choice, el, rich } from "./dom";
+import { choice, el, field, rich } from "./dom";
 import { afterLeaving } from "./leaving";
 import type { NmrHost } from "./nmrsteps";
 
@@ -42,7 +42,6 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
   root.ontoggle = () => render();
   const usable = () => host.traces().filter((t) => t.plane || t.dosy);
   const changed = (t: Trace) => afterLeaving(inside, () => host.changed([t]));
-  const field = (label: string, control: HTMLElement) => el("label", {}, rich(label), control);
 
   function numberBox(value: string, label: string, change?: (v: number) => void): HTMLInputElement {
     const b = el("input", { type: "number", step: "any", value });

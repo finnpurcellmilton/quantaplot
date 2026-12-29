@@ -44,7 +44,7 @@ Drop files onto the page and they are plotted. What is said here holds for all k
 - **One colour for each sample.** Traces with the same name have the same colour in every panel, whatever was measured. If you choose another colour for one of them, you can give it to the others too. "Same name, same colour" under Settings turns this off.
 - **The same look every time.** Keep the look of a figure under a name, and use it for the next one. You can also take it from a saved work file, for example from somebody else in the group.
 - **Where a close-up is from.** When one panel or inset shows a part of a micrograph that another panel shows whole, a dashed box marks the place, with the letter of the panel.
-- **Undo.** Ctrl+Z and Ctrl+Y go back and forth through the last 60 steps.
+- **Undo.** Ctrl+Z and Ctrl+Y go back and forth through the last 60 steps. [All keys](keys.md#keys).
 
 The caption for Word knows about all this. It says which axis is for what, what was left out and what the inset shows.
 

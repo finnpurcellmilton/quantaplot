@@ -30,12 +30,12 @@
           <input type="file" id="file" multiple hidden />
           <input type="file" id="folder" webkitdirectory hidden />
         </div>
+        <div id="problems" role="status" aria-live="polite"></div>
         <ul id="list" class="items"></ul>
         <ul id="others" class="items"></ul>
         <h2 id="h-pictures" hidden>Micrographs</h2>
         <ul id="pictures" class="items"></ul>
         <ul id="panel-list" class="items"></ul>
-        <div id="problems" role="status" aria-live="polite"></div>
         <div id="notes" hidden>
           <h2>Notes on the figure</h2>
           <div id="note-kinds" class="row"></div>
@@ -61,6 +61,7 @@
           <div id="empty">
             <h2>Drop your files here</h2>
             <div class="row"><button type="button" id="open2" class="primary">Open files</button><button type="button" id="folder2">Open a folder</button></div>
+            <p class="or">New to this? <a href="https://github.com/finnpurcellmilton/quantaplot/blob/main/docs/first-day.md" target="_blank" rel="noopener">Your first day</a> leads through a figure, a quantum yield and a series of samples, with practice files.</p>
             <div id="examples" role="group" aria-labelledby="h-examples">
               <p id="h-examples">Or press a button below to try it with simulated data first</p>
               <dl>
@@ -126,10 +127,9 @@
                 </div>
               </dl>
             </div>
-            <p class="or">New to this? <a href="https://github.com/finnpurcellmilton/quantaplot/blob/main/docs/first-day.md" target="_blank" rel="noopener">Your first day</a> leads through a figure, a quantum yield and a series of samples, with practice files.</p>
             <p class="or">Or, without any data, <button type="button" id="to-chemistry" class="link">write a chemical equation or draw a structure</button> for a paper, or <button type="button" id="to-bars" class="link">make a bar chart</button> from a table.</p>
           </div>
-          <div id="paper" tabindex="0" role="application" aria-label="Figure. Arrow keys move the readout." hidden>
+          <div id="paper" tabindex="0" role="application" aria-label="Figure" hidden>
             <canvas id="plate" aria-hidden="true" hidden></canvas>
             <div id="figure"></div>
             <div id="sketch" aria-hidden="true" hidden></div>
@@ -140,7 +140,7 @@
             <div id="tip" hidden></div>
           </div>
           <p id="hint" hidden>Drag across the figure to zoom. Double-click to see everything.</p>
-          <p id="note" role="status" aria-live="polite" hidden></p>
+          <p id="note" hidden></p>
           <p id="say" class="unseen" role="status" aria-live="polite"></p>
         </div>
         <nav id="sides" aria-label="Beside the figure" hidden></nav>

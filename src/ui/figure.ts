@@ -18,14 +18,15 @@ import { isSizing, partWith } from "../core/sizing";
 import { isSorption } from "../core/adsorption";
 import { AMPERES, voltsLabel } from "../core/currents";
 import { timeUnit } from "../core/lifetime";
+import { sayNew } from "./aloud";
 import { el } from "./dom";
 import type { View } from "./panel";
 import type { Trace } from "../core/trace";
 import type { Shown } from "../core/writeup";
-import { $, beside, IMAGE, inGroup, input, now, on, type Paper, paper, select, several, shown, TAB_CONTROLS, tidyNumber, val, VOLTS } from "./now";
+import { $, beside, IMAGE, inGroup, input, lower, now, on, type Paper, paper, select, several, shown, TAB_CONTROLS, tidyNumber, val, VOLTS } from "./now";
 import { forFingers, pageNow } from "./pages";
 import { asNew, controlsNow, drawWhole, each, insetNow, layout, letterAt, otherPanels, setControls, wholeFigure } from "./panels";
-import { leave } from "./pointer";
+import { hasParts, leave } from "./pointer";
 import { acrossLog, ampsOf, anything, asideNow, clash, clearOf, currentTitle, drawnAs, exoNow, filled, gapNow, goneNow, heats, heightOf, letterPt, marksOf, ownView, putAside, rightOf, setHeight, showAs, stacked, thermal, thermalTitle, unsigned, waveNow, waysOf } from "./scale";
 import { thinLine } from "./styling";
 import { drafts, insets, jump, measure, micrographs, notes, past, structures, writeup } from "./tools";
@@ -427,7 +428,8 @@ export function draw(): void {
   // there is nothing to read under the pointer in three dimensions
   if (now.geometry.solid) leave();
 
-  $("hint").textContent = forFingers(own?.hint ?? `${now.panels[now.active]?.inset && now.active ? "This is the inset. Choose what it shows, for example by dragging across a part, then press \u201cWhole figure\u201d. " : ""}Drag across the figure to zoom, or hold Shift to zoom to a box. Double-click to see everything.`);
+  const mouse = own?.hint ?? `${now.panels[now.active]?.inset && now.active ? "This is the inset. Choose what it shows, for example by dragging across a part, then press \u201cWhole figure\u201d. " : ""}${measure.dragFits() && measure.dragDoes() ? `Dragging on the figure ${lower(measure.dragDoes())}.` : "Drag across the figure to zoom, or hold Shift to zoom to a box."} Double-click to see everything.`;
+  tellHow(mouse, KEYS[r.geometry.solid ? "solid" : own?.read ? "map" : hasParts() ? "plot" : "whole"]);
   const fit = $("fit");
   fit.hidden = !own?.range;
   if (own?.range) {
@@ -458,6 +460,7 @@ export function draw(): void {
   const dark = own ? [] : running(series);
   if (dark.length) messages.push(`Absorbances below ${darkness(dark)} jump or are impossible, usually because no light came through there. They don\u2019t set the scale, so they run out of the figure. `);
   note.textContent = messages.join(" ");
+  sayNew(note.textContent.trim(), "note");
   if (dark.length) note.append(el("button", { type: "button", className: "link", textContent: "Show all readings", onclick: () => {
     for (const side of ["left", "right"] as const) {
       const mine = series.filter((s) => (s.right ? "right" : "left") === side);
@@ -502,8 +505,28 @@ function drawPlate(plate: Plate, options: FigureOptions): void {
   for (const id of ["cross", "band", "fit", "note"]) $(id).hidden = true;
   $("structures").hidden = true;
   $("hint").hidden = false;
-  $("hint").textContent = micrographs.hint();
+  tellHow(micrographs.hint(), KEYS.picture);
   writeup.render();
+}
+/** What the keys do on a figure. */
+const KEYS = {
+  plot: "The arrow keys read values, with Shift in larger steps. Enter sets one end of a part, and Enter again the other end. 0 shows everything.",
+  whole: "The arrow keys read values.",
+  map: "The arrow keys read values, with Shift in larger steps. Enter does what a click does. 0 shows everything.",
+  solid: "The arrow keys turn it, with Shift in larger steps. 0 shows it from the usual side.",
+  picture: "Plus and minus zoom, the arrow keys move the picture, and 0 shows all of it. Measuring on it needs a pointer.",
+};
+const how = { mouse: "", keys: "" };
+/** Says under the figure what can be done with it. For a screen reader it is called after what it shows, as the title inside it isn't read out. */
+export function tellHow(mouse: string, keys: string): void {
+  Object.assign(how, { mouse: forFingers(mouse), keys });
+  paper.setAttribute("aria-label", `Figure: ${$("figure").querySelector("title")?.textContent ?? ""}`);
+  paper.setAttribute("aria-description", keys);
+  showHow();
+}
+/** With the keys for whoever came to the figure with them. */
+export function showHow(): void {
+  $("hint").textContent = paper.matches(":focus-visible") ? how.keys : how.mouse;
 }
 /** An end of an axis, without digits that nobody can see on it. */
 function inShortNumber(v: number, ends: readonly number[], log: boolean): string {

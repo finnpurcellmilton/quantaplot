@@ -14,10 +14,11 @@ import { lineProfile, periodOf } from "../core/profile";
 import { bell, columnWidth, histogram, plusMinus, summary, type Bell } from "../core/sizes";
 import type { Report, Sentence, Written } from "../core/working";
 import { crystalNamed, crystals } from "./book";
-import { choice, el, nameBox, rich, segment, segments, shownName, table } from "./dom";
+import { choice, el, field, nameBox, nameTables, rich, segment, segments, shownName, table } from "./dom";
 import { adviceFor, adviceText, areaOf, channelOf, colourForm, heightsView, levelAs, levelForm, levelTold, lineAnswer, lineView, markFlat, roughnessSheet, thinkAbout, valuesSheet } from "./heights";
 import { taken, type View } from "./panel";
-import { reportBlock } from "./report";
+import { sayNew } from "./aloud";
+import { reportBlock, spoken } from "./report";
 import { createSearcher } from "./searching";
 
 type Tool = "level" | "area" | "particles" | "distances" | "profile" | "lattice" | "scale";
@@ -596,10 +597,8 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
   const switcher = el("div", { className: "row shows" });
   const form = el("div", { className: "form" });
   const answer = el("div", { className: "answer" });
-  answer.setAttribute("aria-live", "polite");
   root.append(el("div", { className: "row head" }, el("h2", {}, "Measure"), buttons), switcher, form, answer);
 
-  const field = (label: string, control: HTMLElement) => el("label", {}, label, control);
   const check = (label: string, on: boolean, change: (on: boolean) => void) => {
     const box = el("input", { type: "checkbox", checked: on, onchange: () => change(box.checked) });
     return el("label", { className: "check" }, box, ` ${label}`);
@@ -719,6 +718,8 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       else if (st.tool === "profile") profileResult(p);
       else if (st.tool === "lattice") latticeResult(p);
       else if (st.tool === "scale") scaleResult(p);
+      if (st.tool) nameTables(answer, TOOLS.find(([t]) => t === st.tool)![1]);
+      sayNew(st.tool ? spoken(answer) : "", "picture");
     }
     host.measured();
   }
@@ -1396,8 +1397,10 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
   paper.addEventListener("pointerup", () => {
     const [d, p] = [drag, current()];
     drag = null;
+    // on a plot, the readout is not this one's
+    if (!d) return;
     tell(null);
-    if (!d || !p || !geometry) return;
+    if (!p || !geometry) return;
     if (d.far) dropped(d, p);
     else if (d.mode !== "move") clicked(p, ...d.from);
   });

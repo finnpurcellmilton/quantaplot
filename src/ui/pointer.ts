@@ -5,10 +5,11 @@ import { errorOf, meanOf } from "../core/bars";
 import { valueAt } from "../core/process";
 import { canWide, convertX, isAngle, isHeat, isNmr, isPhoton, isTime } from "../core/units";
 import type { XUnit } from "../core/types";
+import { say } from "./aloud";
 import { el, rich } from "./dom";
 import { plusMinus } from "../core/sizes";
 import type { View } from "./panel";
-import { draw } from "./figure";
+import { draw, showHow } from "./figure";
 import { $, BARS, input, now, on, paper, shown, UNIT_NAME } from "./now";
 import { pageNow } from "./pages";
 import { openAt } from "./panels";
@@ -43,6 +44,8 @@ let cursorUp: number | null = null;
 let clicked: ReturnType<typeof setTimeout> | undefined;
 /** Is a box being dragged, and not a part of the horizontal axis? */
 let boxed = false;
+/** Was the first end of a part set with the Enter key? The arrows move the other one then. */
+let withKeys = false;
 
 function scale(): number {
   return paper.clientWidth / now.geometry!.width;
@@ -67,6 +70,13 @@ function valueOn(g: Geometry, side: "left" | "right", p: number): number {
   const [lo, hi] = side === "right" && g.yRight ? g.yRight : g.yRange;
   const share = (g.bottom - p) / (g.bottom - g.top);
   return log && lo > 0 ? lo * (hi / lo) ** share : lo + share * (hi - lo);
+}
+
+/** Shade the part between where it began and here, over the whole height or between two places on the paper. */
+function shade(p: number, upper = now.geometry!.top, lower = now.geometry!.bottom): void {
+  const [k, from] = [scale(), now.dragFrom!];
+  Object.assign($("band").style, { left: `${Math.min(p, from) * k}px`, width: `${Math.abs(p - from) * k}px`, top: `${upper * k}px`, height: `${(lower - upper) * k}px` });
+  $("band").hidden = Math.max(Math.abs(p - from), boxed ? lower - upper : 0) * k < 4;
 }
 
 /** A map is read across and up. */
@@ -235,15 +245,16 @@ paper.addEventListener("pointermove", (e) => {
   }
   readout(p, e.clientY);
   if (now.dragFrom === null) return;
-  const k = scale();
-  const [upper, lower] = boxed ? [dragUp, downAt(e)].sort((a, b) => a - b) : [now.geometry.top, now.geometry.bottom];
-  Object.assign($("band").style, { left: `${Math.min(p, now.dragFrom) * k}px`, width: `${Math.abs(p - now.dragFrom) * k}px`, top: `${upper * k}px`, height: `${(lower - upper) * k}px` });
-  $("band").hidden = Math.max(Math.abs(p - now.dragFrom), boxed ? lower - upper : 0) * k < 4;
+  if (boxed) shade(p, ...([dragUp, downAt(e)].sort((a, b) => a - b) as [number, number]));
+  else shade(p);
 });
+// a panel is opened by a whole click, so that a slip can be taken back before the button goes up
+paper.addEventListener("click", (e) => now.whole && openAt(e));
+/** There is nothing between two names to zoom in on. */
+export const hasParts = (): boolean => now.group !== BARS && !ownView()?.unit;
 paper.addEventListener("pointerdown", (e) => {
-  if (now.whole && e.button === 0) return void openAt(e);
-  // there is nothing between two names to zoom in on
-  if (!now.geometry || e.button !== 0 || now.group === BARS || ownView()?.unit) return;
+  withKeys = false;
+  if (!now.geometry || e.button !== 0 || !hasParts()) return;
   if (now.geometry.solid) now.turning = { x: e.clientX, y: e.clientY };
   else [now.dragFrom, dragUp, boxed] = [pointAt(e), downAt(e), e.shiftKey && !measure.dragFits()];
   paper.setPointerCapture(e.pointerId);
@@ -295,24 +306,33 @@ paper.addEventListener("pointerup", (e) => {
     if (across) now.range = [g.toX(a), g.toX(b)].sort((p, q) => p - q) as [number, number];
     return draw();
   }
-  if (Math.abs(a - b) * scale() < 6) return;
-  const dragged = [now.geometry.toX(a), now.geometry.toX(b)].sort((p, q) => p - q) as [number, number];
+  if (!choose(a, b) && e.pointerType === "touch") readout(b, e.clientY);
+});
+/** Both ends of a part are set: the open tool takes it, or the figure shows it. Returns whether they are far enough apart, which a hand on the mouse isn't when it only clicks. */
+function choose(a: number, b: number, least = 6): boolean {
+  if (Math.abs(a - b) * scale() < least) return false;
+  const part = [a, b].map(now.geometry!.toX).sort((p, q) => p - q) as [number, number];
   leave();
   if (measure.dragFits()) {
-    now.range ??= now.geometry.xRange; // keep the view still while the fit changes
-    measure.dragged(dragged);
-    return;
+    now.range ??= now.geometry!.xRange; // keep the view still while the fit changes
+    measure.dragged(part);
+    return true;
   }
-  now.range = dragged;
+  now.range = part;
   draw();
-});
+  return true;
+}
 paper.addEventListener("pointercancel", () => {
   stopTurning();
   now.dragFrom = null;
   leave();
 });
-paper.addEventListener("pointerleave", () => now.dragFrom === null && leave());
-paper.addEventListener("dblclick", () => {
+// what a tap with a finger shows stays until the next one, as the finger can't rest on the figure without hiding it
+paper.addEventListener("pointerleave", (e) => now.dragFrom === null && e.pointerType !== "touch" && leave());
+addEventListener("pointerdown", (e) => e.pointerType === "touch" && !paper.contains(e.target as Node) && leave());
+paper.addEventListener("dblclick", seeAll);
+/** Show everything again. */
+function seeAll(): void {
   clearTimeout(clicked);
   if (!now.geometry) return;
   const own = ownView();
@@ -333,18 +353,28 @@ paper.addEventListener("dblclick", () => {
   }
   now.range = own?.view && !now.range && !own.series[0].marks ? [own.series[0].x[0], own.series[0].x[own.series[0].x.length - 1]] : undefined;
   draw();
-});
-let saying = 0;
+}
 /** Tell a screen reader what stands under the readout, once the keys have come to rest. */
 function sayReadout(): void {
-  clearTimeout(saying);
-  saying = window.setTimeout(() => {
-    const lines = [...$("tip").children].map((row) => [...row.children].map((c) => c.textContent).filter(Boolean).join(" ") || row.textContent);
-    $("say").textContent = $("tip").hidden ? "" : lines.join(", ");
-  }, 350);
+  const lines = [...$("tip").children].map((row) => [...row.children].map((c) => c.textContent).filter(Boolean).join(" ") || row.textContent);
+  say($("tip").hidden ? "" : lines.join(", "), "readout");
+}
+/** Set one end of a part where the readout stands, and with the next Enter the other. */
+function setEnd(): void {
+  const p = cursor ?? (now.geometry!.left + now.geometry!.right) / 2;
+  readout(p);
+  if (now.dragFrom === null) {
+    [now.dragFrom, boxed, withKeys] = [p, false, true];
+    return say("One end is set. Move with the arrow keys and press Enter again, or Escape to leave it.", "readout");
+  }
+  const from = now.dragFrom;
+  [now.dragFrom, withKeys] = [null, false];
+  $("band").hidden = true;
+  say("", "readout");
+  if (!choose(from, p, 1)) say("The two ends are in the same place.", "readout");
 }
 paper.addEventListener("keydown", (e) => {
-  if (!now.geometry) return;
+  if (!now.geometry || e.ctrlKey || e.altKey || e.metaKey) return;
   const own = ownView();
   const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   if (own?.turned && way) {
@@ -353,7 +383,7 @@ paper.addEventListener("keydown", (e) => {
     now.unsaved = true;
     return e.preventDefault();
   }
-  const step = own?.names ? (now.geometry.right - now.geometry.left) / own.names.length : ((now.geometry.right - now.geometry.left) / 200) * (e.shiftKey ? 10 : 1);
+  const step = own?.names ? (now.geometry.right - now.geometry.left) / own.names.length : ((now.geometry.right - now.geometry.left) / 400) * (e.shiftKey ? 20 : 1);
   if (own?.read && (way || e.key === "Enter")) {
     const [p, q] = [cursor ?? (now.geometry.left + now.geometry.right) / 2, cursorUp ?? (now.geometry.top + now.geometry.bottom) / 2];
     if (way) {
@@ -364,11 +394,19 @@ paper.addEventListener("keydown", (e) => {
   }
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
     const from = cursor ?? (now.geometry.left + now.geometry.right) / 2;
-    readout(Math.min(Math.max(from + (e.key === "ArrowLeft" ? -step : step), now.geometry.left), now.geometry.right));
+    const to = Math.min(Math.max(from + (e.key === "ArrowLeft" ? -step : step), now.geometry.left), now.geometry.right);
+    readout(to);
+    if (withKeys) shade(to);
     sayReadout();
-    e.preventDefault();
-  } else if (e.key === "Escape") {
-    leave();
-  }
+  } else if (e.key === "Enter" && !now.geometry.solid && hasParts()) setEnd();
+  else if (e.key === "0") seeAll();
+  else if (e.key === "Escape") stopKeys();
+  else return;
+  e.preventDefault();
 });
-paper.addEventListener("blur", leave);
+function stopKeys(): void {
+  if (withKeys) [now.dragFrom, withKeys] = [null, false];
+  leave();
+}
+paper.addEventListener("blur", stopKeys);
+for (const type of ["focus", "blur"]) paper.addEventListener(type, showHow);

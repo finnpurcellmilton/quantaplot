@@ -1,6 +1,16 @@
 import { plainReport, type Report } from "../core/working";
 import { el, rich } from "./dom";
 
+/** What an answer comes to in one sentence, for people who can't see it. */
+export function spoken(answer: HTMLElement): string {
+  const results = [...answer.querySelectorAll(".results > div")].slice(0, 4).map((d) => `${d.querySelector("dt")!.textContent} ${d.querySelector("b")!.textContent}`);
+  const cautions = answer.querySelectorAll(".warn").length;
+  if (!results.length) return answer.querySelector(".warn, .small")?.textContent ?? "";
+  // what stands above the results can be that a part marked just now holds nothing
+  const first = answer.firstElementChild!;
+  return `${first.matches("p") ? `${first.textContent} ` : ""}${results.join(", ")}${cautions ? `, with ${cautions === 1 ? "a caution" : `${cautions} cautions`}` : ""}.`;
+}
+
 /** An answer with its working, and a button that copies both. `more` goes beside that button, and cautions that are `above` aren't said again. */
 export function reportBlock(title: string, r: Report, more: (Node | string)[] = [], above: string[] = []): HTMLElement[] {
   const list = el("dl", { className: "results" });

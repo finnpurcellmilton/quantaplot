@@ -15,6 +15,22 @@ export function choice(options: [string, string][], value: string, label: string
   return s;
 }
 
+let named = 0;
+/**
+ * A box or a menu with its label. The name that it has itself says more than the label, which has little room. So that
+ * people who say what they see are understood, it is called by the words on the screen first, and then by its own.
+ */
+export function field(label: string, control: HTMLElement): HTMLLabelElement {
+  const words = el("span", {}, rich(label));
+  const own = control.getAttribute("aria-label");
+  if (own && !own.toLowerCase().startsWith(words.textContent.toLowerCase())) {
+    // "named-" tells `leaving` that these change whenever the form is drawn
+    for (const e of [words, control]) e.id ||= `named-${++named}`;
+    control.setAttribute("aria-labelledby", `${words.id} ${control.id}`);
+  }
+  return el("label", {}, words, control);
+}
+
 /** A name that can be changed in its place. A long one takes more lines, but it can't have line breaks of its own. */
 export function nameBox(value: string, label: string, title = ""): HTMLTextAreaElement {
   const box = el("textarea", { className: "name", rows: 1, value, title, spellcheck: false });
@@ -70,7 +86,7 @@ export function segments<T extends string>(row: HTMLElement, choices: (readonly 
     const b = row.children[i] as HTMLButtonElement;
     b.onclick = () => click(v);
     if (use) {
-      b.dataset.use = use;
+      b.dataset.use = b.title = use;
       b.setAttribute("aria-label", text);
       b.setAttribute("aria-description", use);
     }
@@ -93,6 +109,14 @@ export function rich(text: string): DocumentFragment {
 /** A table that scrolls sideways where it doesn't fit. Text in it can have sub- and superscripts. */
 export const table = (head: (string | Node)[], body: HTMLElement[], id = ""): HTMLElement =>
   el("div", { className: "scroll" }, el("table", { id }, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", {}, typeof h === "string" ? rich(h) : h)))), el("tbody", {}, ...body)));
+
+/** Call each table by the heading above it, or else by this, so that a screen reader can tell them apart. */
+export function nameTables(part: HTMLElement, by: string): void {
+  for (const t of part.querySelectorAll("table:not([aria-label])")) {
+    const above = (t.closest(".scroll") ?? t).previousElementSibling;
+    t.setAttribute("aria-label", above?.matches("h3") ? above.textContent : by);
+  }
+}
 
 /** What makes a bar chart of a table, once the page is ready for that. */
 export const barTables: { make?: (grid: Grid) => void } = {};

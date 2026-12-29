@@ -10,7 +10,7 @@ import { isPhoton } from "../core/units";
 import { isPhoto } from "../core/photo";
 import { chargedForm, lineFor, matesOf } from "./charged";
 import { chargeForm, waysIn } from "./charges";
-import { choice, el } from "./dom";
+import { choice, el, field } from "./dom";
 
 export interface PrepareHost {
   /** Traces in the group on screen, hidden ones included. */
@@ -105,7 +105,6 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     return rest.every((v) => JSON.stringify(v) === JSON.stringify(first)) ? first : undefined;
   }
 
-  const field = (label: string, control: HTMLElement) => el("label", {}, label, control);
 
   const rangeIn = (t: Trace, key: "level" | "keep" | "under") => (key !== "under" ? t.prep?.[key] : t.prep?.under?.way === "scatter" ? t.prep.under.range : undefined);
 

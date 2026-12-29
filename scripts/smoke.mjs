@@ -5008,6 +5008,123 @@ async function fingers() {
   check("and two taps show everything again", await until(async () => (await ticks()) === whole), await ticks());
 }
 
+/** The figure with the keys alone, what people hear of the page who can't see it, and a tap. */
+async function keys() {
+  const laptop = () => browser.newContext({ viewport: { width: 1366, height: 768 } });
+  const [left, right] = ["Shift+ArrowLeft", "Shift+ArrowRight"];
+  const start = async (page, kind) => {
+    if (await page.locator("#clear").isVisible()) await page.click("#clear");
+    await showExample(page, `#examples [data-of="${kind}"]`);
+  };
+  const go = async (page, ...all) => {
+    for (const k of all) await page.keyboard.press(k);
+  };
+  const toFigure = async (page) => {
+    await page.locator("#skip").focus();
+    await go(page, "Enter");
+  };
+  const last = (page) => page.locator("#say").textContent();
+  const heard = (page, what) => until(async () => what.test(await last(page)));
+
+  const reading = async () => {
+    const page = await open(await laptop());
+    await start(page, "chrom");
+    const [name, does] = [await page.getAttribute("#paper", "aria-label"), await page.getAttribute("#paper", "aria-description")];
+    check("the figure is called after what it shows, and says what the keys do on it", /^Figure: .*Retention time/.test(name) && /Enter sets one end/.test(does), `${name} | ${does}`);
+    const mouse = await page.locator("#hint").innerText();
+    await toFigure(page);
+    check("whoever comes to it with the keys is told of the keys", (await page.locator("#hint").innerText()) === does && mouse.startsWith("Drag"), mouse);
+    const ticks = async () => (await page.locator("#figure svg text").allTextContents()).slice(0, 8).join(" ");
+    const whole = await ticks();
+    await go(page, "Enter");
+    const told = await heard(page, /^One end is set/);
+    await go(page, right, right, right);
+    check("Enter sets one end of a part", told && (await page.locator("#band").isVisible()), await last(page));
+    await go(page, "Enter");
+    const part = await ticks();
+    await go(page, "0");
+    check("Enter again zooms to it, and 0 shows everything", part !== whole && (await until(async () => (await ticks()) === whole)), part);
+    await go(page, "Enter", right, "Escape", right);
+    check("Escape leaves the part", !(await page.locator("#band").isVisible()) && (await ticks()) === whole);
+    await go(page, "Escape", "Enter", "Enter");
+    check("two ends in one place are none", (await heard(page, /same place/)) && (await ticks()) === whole, await last(page));
+
+    await page.locator("#list .remove").first().click();
+    check("a trace that is removed is heard of", await heard(page, / is removed\.$/), await last(page));
+    await go(page, "Control+z");
+    check("and so is a step that is taken back", (await heard(page, /^Undone\./)) && (await until(async () => (await page.locator("#list .remove").count()) === 6)), await last(page));
+
+    // a message stands where it is seen, but nothing moves under the hands. In a narrow window, the traces scroll away with the page
+    await page.setViewportSize({ width: 900, height: 560 });
+    await press(page)("Peaks and areas");
+    const bad = [{ name: "notes.xyz", mimeType: "application/octet-stream", buffer: Buffer.from([0, 1, 2, 3, 255, 254, 7, 7]) }];
+    /** Where the answer and the last message are in the window. */
+    const place = () => page.evaluate(() => ["#answer", "#problems > p:last-child"].map((s) => Math.round(document.querySelector(s)?.getBoundingClientRect().top ?? NaN)));
+    const seen = async () => (await place())[1] > 40 && (await place())[1] < 500;
+    const got = [];
+    for (const from of ["#png", "#paper"]) {
+      await page.locator(from).evaluate((e) => e.focus({ preventScroll: true }));
+      await page.locator("#answer").evaluate((e) => e.scrollIntoView({ behavior: "instant" }));
+      const [before] = await place();
+      await page.setInputFiles("#file", bad);
+      await page.waitForSelector("#problems > p");
+      if (from === "#png") await until(seen);
+      else await page.waitForTimeout(700);
+      got.push([before, ...(await place()), await seen()]);
+      await page.locator("#problems > p button").last().evaluate((b) => b.click());
+    }
+    check("a message comes into view when it is far up the page", got[0][3], got[0].join(", "));
+    check("but not while the keys are on the figure", !got[1][3] && Math.abs(got[1][1] - got[1][0]) < 3, got[1].join(", "));
+    await page.context().close();
+  };
+
+  /** The ends that a mouse sets by dragging, in every tool that takes them. */
+  const marking = async () => {
+    const page = await open(await laptop());
+    const [got, names] = [[], []];
+    for (const [kind, tool, drag, moves, row, says] of [
+      ["chrom", "Peaks and areas", "one", [left, left, left, "Enter", right, right], /by hand/, /^Retention time/],
+      ["dsc", "Transitions", "peak", [right, "Enter", right, right, right, right], /by hand|Nothing stands out/, /Peak temperature/],
+      ["tga", "Mass losses", "one", [left, left, left, left, "Enter", right, right, right], /by hand/, /^Mass lost/],
+      ["cv", "Redox peaks", "ox", [left, left, left, left, left, "Enter", right, right], null, /potential/],
+      ["nmr", "Signals", "mark", [left, left, left, left, "Enter", right, right], null, /^Chemical shift/],
+    ]) {
+      await start(page, kind);
+      await press(page)(tool);
+      await page.selectOption('[aria-label="What dragging does"]', drag);
+      names.push(await page.getByRole("combobox", { name: /^Dragging on the (plot|figure) What dragging does$/i }).count(), await page.getByRole("table", { name: tool, exact: true }).count());
+      await toFigure(page);
+      const before = await page.locator("#answer").innerText();
+      await go(page, ...moves, "Enter");
+      const [changed, spoken] = [await until(async () => (await page.locator("#answer").innerText()) !== before), await heard(page, says)];
+      const [answer, at] = [await page.locator("#answer").innerText(), await page.evaluate(() => document.activeElement.id)];
+      got.push(`${kind} ${changed && spoken && at === "paper" && (!row || row.test(answer)) ? "ok" : `${changed} ${at}: ${await last(page)}`}`);
+    }
+    check("the keys set the ends of a part in every tool, and the answer is heard", got.every((q) => q.endsWith("ok")), got.join(" | "));
+    check("a menu is called by the words on the screen, and a table by its tool", names.length === 10 && names.every((n) => n > 0), names.join());
+    await page.context().close();
+  };
+
+  const tapping = async () => {
+    const phone = await open(await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }));
+    await start(phone, "chrom");
+    await phone.locator("#paper").scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await phone.locator("#paper").boundingBox();
+    await phone.touchscreen.tap(x + width / 2, y + height / 2);
+    await phone.waitForTimeout(400);
+    const tip = phone.locator("#tip");
+    check("what a tap reads off stays on the figure", (await tip.isVisible()) && /min/.test(await tip.innerText()), await tip.innerText());
+    await phone.touchscreen.tap(8, 700);
+    check("until the next tap", await until(async () => !(await tip.isVisible())));
+    await start(phone, "pictures");
+    await phone.locator("#analyse .tools button").first().click();
+    const hint = await phone.locator("#hint").innerText();
+    check("no hint speaks of keys or clicks where there are only fingers", !/Shift|Ctrl|wheel|click/i.test(hint) && hint.length > 20, hint);
+    await phone.context().close();
+  };
+  await Promise.all([reading(), marking(), tapping()]);
+}
+
 /** A formula that is typed, fitted to a trace and to a series. */
 async function formulas() {
   let page = await open();
@@ -5314,7 +5431,7 @@ async function colours() {
 }
 
 try {
-  const lanes = { layout, laptop, fingers, typing, plotting, axes, writing, kept, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, student, colours };
+  const lanes = { layout, laptop, fingers, keys, typing, plotting, axes, writing, kept, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, student, colours };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

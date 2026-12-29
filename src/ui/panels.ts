@@ -12,7 +12,7 @@ import type { MeasureState } from "./measure";
 import type { MicrographState } from "./micrographs";
 import type { NoteItem } from "./notes";
 import type { Item } from "./structures";
-import { build, draw, setGroup } from "./figure";
+import { build, draw, setGroup, tellHow } from "./figure";
 import { namesOf, update } from "./list";
 import { $, beside, type Controls, IMAGE, input, lower, NEWER, now, OWN_CONTROLS, paper, select, several, SHARED_CONTROLS, shown } from "./now";
 import { offer } from "./pages";
@@ -146,12 +146,12 @@ export function drawWhole(): void {
   leave();
   $("fit").hidden = $("note").hidden = true;
   $("hint").hidden = false;
-  $("hint").textContent = `Click a panel to change it.${now.panels.some((p, i) => i && p.inset) ? " Drag an inset to move it, or its corner to change its size." : ""}`;
+  tellHow(`Click a panel to change it.${now.panels.some((p, i) => i && p.inset) ? " Drag an inset to move it, or its corner to change its size." : ""}`, "The buttons above it open a panel.");
   insets.overlay(f);
   writeup.render();
 }
 
-export function openAt(e: PointerEvent): void {
+export function openAt(e: MouseEvent): void {
   const r = paper.getBoundingClientRect();
   const [x, y] = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
   // an inset is drawn on top of the panel around it, and comes after it

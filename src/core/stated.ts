@@ -3,7 +3,7 @@ import { CORES, nameOf, RATIO, SPINS, type Core } from "./levels";
 import { isSurvey, mainOf, regionName, USUAL, type Photo } from "./photo";
 import { doneOf, type Prep } from "./prepare";
 import type { Points } from "./process";
-import { GROUND_NAME, type Ground } from "./shirley";
+import { GROUND_NAME, groundTerm, type Ground } from "./shirley";
 import { CITE } from "./sources";
 import { sizeOf, type StatesFit, type StatesInput } from "./states";
 import type { Spectrum } from "./types";
@@ -292,19 +292,21 @@ export function stateReport({ trace: t, core, range, input: o, fit: f, others }:
 
   /* for a paper */
   const places = f.states.map((s) => inEv(s.x.v, s.held ? undefined : s.x.error));
-  const each = n > 1 ? ", respectively" : "";
-  const what = f.states.map((s, i) => s.name || (n === 1 ? "one state" : `state ${i + 1}`));
+  const named = f.states.filter((s) => s.name).length;
+  const names = list(f.states.map((s, i) => s.name || `component ${i + 1}`));
+  const what = named === n ? `the component${n > 1 ? "s" : ""} ${names}` : named ? names : n > 1 ? `${n} components` : "one component";
   const sample = t.photo?.sample && !t.name.includes(t.photo.sample) ? ` of ${t.photo.sample}` : "";
-  out.written.result = `${t.name}${sample}: the ${region} region was fitted from ${range[0].toFixed(1)} to ${range[1].toFixed(1)} eV with ${n > 1 ? `${list(what)}, with ${main || "lines"} at ${list(places)} eV and ${list(f.states.map((s) => `${inPercent(s.share)}%`))} of the area${each}` : `${what[0]}${f.states[0].name ? "" : ","} with ${main || "the line"} at ${places[0]} eV, ${f.states[0].width.v.toFixed(2)} eV wide`}.`;
+  out.written.result = `${t.name}${sample}: the ${region} region was fitted from ${range[0].toFixed(1)} to ${range[1].toFixed(1)} eV with ${what}, with ${n > 1 ? `${main || "peaks"} at ${list(places)} eV and ${list(f.states.map((s) => `${inPercent(s.share)}%`))} of the area, respectively` : `${main || "a peak"} at ${places[0]} eV (FWHM ${f.states[0].width.v.toFixed(2)} eV)`}.`;
   out.written.method.push({
-    text: `XPS lines were fitted by least squares${ground === "none" ? "" : ` over a ${ground === "line" ? "straight background" : GROUND_NAME[ground]}`} with ${o.shape === "product" ? "products" : "sums"} of Gaussian and Lorentzian functions${o.mix === null ? "" : ` (${Math.round(100 * o.mix)}% Lorentzian)`}${o.freeWidths ? "" : n > 1 ? " of one width in each region" : ""}.`,
+    text: `XPS peaks were fitted by least squares${ground === "none" ? "" : ` above a ${groundTerm(ground)}`} with Gaussian\u2013Lorentzian ${o.shape === "product" ? "product" : "sum"} functions${o.mix === null ? "" : ` (${Math.round(100 * o.mix)}% Lorentzian)`}${o.freeWidths || n === 1 ? "" : " of the same FWHM in each region"}${o.mix === null ? ", with the Lorentzian fraction as a free parameter" : ""}.`,
     cites: [...(ground === "shirley" ? [CITE.shirley] : ground === "tougaard" ? [CITE.tougaard] : []), CITE.major],
   });
   // an energy that was held has no error
   const free = f.states.some((s) => !s.held);
-  if (free || n > 1) out.written.method.push({ text: `Uncertainties (\u00b1) are standard errors of the fit.${free ? " The energies also have that of the charge reference, [0.1 eV]." : ""}` });
-  if (tails) out.written.method.push({ text: "Lines of metals were given a tail to higher binding energies by a width that varies across the line as a sigmoid.", cites: [CITE.schmid] });
-  if (f.pair && core && !o.freeRatio) out.written.method.push({ text: `The ${core.element} ${core.shell} doublet was ${o.freeSplit ? "" : `held at a splitting of ${figure(f.pair.split.v, 3)} eV and `}${o.freeSplit ? "held at " : "at "}an area ratio of ${{ p: "2:1", d: "3:2", f: "4:3" }[core.shell[1]]}.` });
+  if (free || n > 1) out.written.method.push({ text: `Uncertainties (\u00b1) are standard errors of the fit.${free ? " Binding energies also have the uncertainty of the charge reference, [0.1 eV]." : ""}` });
+  if (tails) out.written.method.push({ text: "For metallic components, an asymmetric line shape was used, with a peak width that varies sigmoidally with energy.", cites: [CITE.schmid] });
+  const bound = [!o.freeSplit && `a spin\u2013orbit splitting of ${figure(f.pair?.split.v ?? 0, 3)} eV`, !o.freeRatio && core && `an area ratio of ${{ p: "2:1", d: "3:2", f: "4:3" }[core.shell[1]]}`].filter(Boolean) as string[];
+  if (f.pair && core && bound.length) out.written.method.push({ text: `The ${core.element} ${core.shell} doublet was constrained to ${list(bound)}.` });
   out.sources.push(...(ground === "shirley" ? [CITE.shirley, CITE.engelhard] : ground === "tougaard" ? [CITE.tougaard, CITE.engelhard] : []), CITE.major, ...(tails ? [CITE.schmid] : []), ...(isMultiplet(core) ? [CITE.biesinger] : []));
   return out;
 }

@@ -224,6 +224,8 @@ describe("peaks", () => {
     const said = xrdPeakReport("s", peaks[0], peaks, Cu, { K: 0.9, instrument: 0.1, known: true });
     expect(said.results.map((r) => r.name)).toContain("Crystallite size");
     expect(said.steps.join(" ")).toMatch(/Bragg/);
+    expect(said.written.result).toMatch(/^The XRD peak of s at 2\u03b8 = 40\.0\u00b0 \(d = 2\.25 \u00c5\) has a width \(FWHM\) of 1\.\d\d\u00b0, which gives a crystallite size of [\d.]+ nm\.$/);
+    expect(said.written.method[0].text).toBe("Crystallite sizes were estimated from the widths (FWHM) B of peaks in the XRD patterns with the Scherrer equation (K = 0.9), corrected for an instrumental broadening b of 0.1\u00b0 as \u03b2 = B \u2212 b^{2}/B.");
   });
 });
 
@@ -325,7 +327,9 @@ describe("the fit of a whole pattern", () => {
     expect(said.results.some((r) => /share by weight/.test(r.name))).toBe(true);
     expect(said.sources!.length).toBeGreaterThan(2);
     // where the atoms are from belongs into the methods, and the database only where it was used
-    expect(said.written.method[0].text).toContain(`CdSe, zinc blende: ${ZB.source}`);
+    expect(said.written.method[0].text).toBe(`XRD patterns were fitted by Rietveld refinement of crystal structures (CdSe, wurtzite: ${WZ.source}; CdSe, zinc blende: ${ZB.source}) over a polynomial background.`);
+    expect(said.written.method.at(-1)!.text).toBe("Weight fractions were calculated from the scale factors and the masses and volumes of the unit cells.");
+    expect(said.written.result).toMatch(/^A Rietveld refinement of the XRD pattern of s \(/);
     const oxide = patternReport("s", { ...a, phases: [{ ...a.phases[0], crystal: crystal("ZnO, wurtzite") }] }, input([crystal("ZnO, wurtzite")]), { K: 0.9, instrument: 0.1, known: false });
     expect(oxide.written.method[0].text).toContain("Kisi, E. H.");
     expect(oxide.sources).not.toContain(CITE.cod);
@@ -344,7 +348,7 @@ describe("the fit of a whole pattern", () => {
     // and the layers aren't blamed for it
     expect(low.cautions.join(" ")).not.toContain("layers in another order");
     for (const r of [right, ticked]) expect(r.cautions.join(" ")).not.toContain("If the sample lies");
-    expect(ticked.written.method.map((m) => m.text).join(" ")).toContain("The cell, the width of the lines, the height of the sample and one overall displacement parameter were refined");
+    expect(ticked.written.method.map((m) => m.text).join(" ")).toContain("The unit cell, the peak widths, the sample height displacement and one overall displacement parameter B were refined, and the atomic positions were kept fixed. Thompson\u2013Cox\u2013Hastings pseudo-Voigt functions were used for the peak shape.");
   });
 
   it("refuses what it can't fit", () => {
@@ -461,7 +465,8 @@ describe("a figure of a pattern", () => {
   it("is described for a paper", () => {
     const shown = (traces: Spectrum[]): Shown => ({ traces, unit: "2theta", normalise: "none", rescaled: false, strip: false, labelled: false, structures: [], powder: { references: [ZB], wavelength: Cu.first } });
     const real: Spectrum = { ...t, name: "a", recorded: { instrument: "Bruker D8", interval: "0.02\u00b0", averaging: "1 s" } };
-    expect(caption(shown([real]))).toMatch(/^X-ray diffraction pattern of \[sample\]\..*The bars below mark the lines of CdSe, zinc blende \(/);
+    expect(caption(shown([real]))).toMatch(/^X-ray diffraction pattern of \[sample\]\..*Bars below the pattern mark the reflections of CdSe, zinc blende \(/);
+    expect(caption({ ...shown([real, { ...real, name: "b" }]), labelled: true })).toMatch(/Bars below the patterns mark the reflections of .* Labels above the peaks give their positions or Miller indices\./);
     const said = methods(shown([real]), [real], [], "1").methods.join(" ");
     expect(said).toMatch(/Bruker D8/);
     expect(said).toMatch(/Cu K\u03b1 radiation \(\u03bb = 1\.5406 \u00c5\)/);

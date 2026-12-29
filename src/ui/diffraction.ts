@@ -380,7 +380,7 @@ export function diffractionTools(p: Parts): DiffractionTools {
       residuals: fit ? { x: fit.x, y: fit.residuals } : undefined,
       references: fit?.phases.map((f, k) => ({ name: f.crystal.name, color: colorOf(f.crystal), lines: f.lines.map((l) => ({ x: l.at, height: l.strength / top[k], text: l.hkl })) })),
       from: [t],
-      caption: `X-ray diffraction pattern of [sample] with a fit of the whole pattern (black) on a background (dashed).${fit ? ` The bars mark the lines of ${fit.phases.map((f) => f.crystal.name).join(" and ")}. The strip below shows the differences in units of their standard deviation.` : ""}`,
+      caption: `X-ray diffraction pattern of [sample]${fit ? ` with a ${o.loose ? "Pawley" : "Rietveld"} fit (black) and its background (dashed). Bars mark the reflections of ${list(fit.phases.map((f) => f.crystal.name))}. The difference curve below is in units of its standard deviation` : ""}.`,
       hint: set.drag === "fit" ? "Drag across the part to fit. Double-click to see the whole pattern." : undefined,
     };
   }

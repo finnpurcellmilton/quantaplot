@@ -9,6 +9,8 @@ import type { Points } from "./process";
 export type Ground = "shirley" | "tougaard" | "line" | "none";
 
 export const GROUND_NAME: Record<Ground, string> = { shirley: "Shirley background", tougaard: "Tougaard background", line: "straight line", none: "none" };
+/** The same as papers call it. */
+export const groundTerm = (g: Ground): string => (g === "line" ? "linear background" : GROUND_NAME[g]);
 
 /** So many readings at each end are averaged, so that the noise of one doesn't decide where the background goes. */
 export const endsOf = (n: number): number => Math.min(Math.max(Math.round(n / 40), 3), 9);

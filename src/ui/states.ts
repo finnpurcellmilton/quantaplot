@@ -1,11 +1,11 @@
 import { METAL } from "../core/equation";
 import type { FigureLabel, Series } from "../core/figure";
-import { yLabel } from "../core/labels";
+import { list as words, yLabel } from "../core/labels";
 import { nameOf } from "../core/levels";
 import { DISTINCT } from "../core/palette";
 import { coreOf, countIn, isCounted, isSurvey, pairOf, regionName } from "../core/photo";
 import { valueAt } from "../core/process";
-import { GROUND_NAME, type Ground } from "../core/shirley";
+import { GROUND_NAME, groundTerm, type Ground } from "../core/shirley";
 import { enough, inEv, inPercent, lineNames, ownWidths, stateReport, stretchOf, whyEnough } from "../core/stated";
 import { fitStates, MOST, overOthers, type LineShape, type StatesFit, type StatesInput, type StateStart } from "../core/states";
 import type { Trace } from "../core/trace";
@@ -309,13 +309,15 @@ export function statesTool(p: Parts): ToolPanel {
       return { x: s.x.v, y: valueAt({ x: f.x, y }, s.x.v), text: s.name || s.x.v.toFixed(1), weight: s.height.v };
     });
     series.push({ label: "Fit", color: "#191919", dash: "", x: f.x, y: f.total });
-    const with_ = f.states.length > 1 ? `${f.states.length} states${f.states.every((s) => s.name) ? `: ${f.states.map((s) => s.name).join(", ")}` : ""}` : "one state";
+    const many = f.states.length > 1;
+    const with_ = !many ? "one component" : f.states.every((s) => s.name) ? `the components ${words(f.states.map((s) => s.name))}` : `${f.states.length} components`;
+    const under = f.under.way === "none" ? "" : ` and ${f.under.way === "line" ? "a" : "the"} ${groundTerm(f.under.way)} (dashed)`;
     return {
       ...common,
       series,
       residuals: { x: f.x, y: f.residuals },
       labels,
-      caption: `${what}, fitted with ${with_}. Circles are the readings, and the black line is the sum of the coloured lines and the ${GROUND_NAME[f.under.way]} (dashed).${f.pair ? ` Each state has two lines, and its energy is that of ${main}.` : ""} ${f.even ? "The residuals are in units of the noise." : "The residuals are in units of the uncertainty that comes from the number of counts."}`,
+      caption: `${what}, fitted with ${with_}. Circles are the data, and the black line is the sum of the component${many ? "s" : ""} (coloured)${under}.${f.pair ? ` ${many ? "Each" : "The"} component is a doublet, and its energy is that of ${main}.` : ""} The residuals are in units of ${f.even ? "the noise" : "the standard deviation from counting statistics"}.`,
     };
   }
 

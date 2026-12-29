@@ -2580,7 +2580,7 @@ async function diffraction() {
   await page.click("#to-word");
   await page.waitForSelector("#writeup .text p");
   const text = (await page.locator("#writeup .text").allInnerTexts()).join("\n");
-  check("the text says what was done", /The bars below mark the lines of CdSe/.test(text) && /simulated/.test(text), /\bNaN|undefined/.test(text) ? text : "");
+  check("the text says what was done", /Bars below the patterns mark the reflections of CdSe/.test(text) && /simulated/.test(text), /\bNaN|undefined/.test(text) ? text : "");
 
   // files, and a crystal that the program doesn't know
   page = await open();
@@ -4179,8 +4179,8 @@ async function electrons() {
   await page.click("#to-word");
   await settled(400);
   const written = async () => (await page.locator("#writeup").innerText()).replace(/\s+/g, " ");
-  check("the caption says what is drawn", (await written()).includes("Ti 2p region of the X-ray photoelectron spectrum of simulated TiO2, etched, fitted with 2 states: Ti3+, Ti4+."), (await written()).slice(0, 700));
-  check("the methods say what was held", /over a Shirley background with products of Gaussian and Lorentzian functions \(30% Lorentzian\).*held at a splitting of 5\.75 eV and at an area ratio of 2:1/.test(await written()), (await written()).slice(0, 2500));
+  check("the caption says what is drawn", (await written()).includes("Ti 2p region of the X-ray photoelectron spectrum of simulated TiO2, etched, fitted with the components Ti3+ and Ti4+."), (await written()).slice(0, 700));
+  check("the methods say what was held", /above a Shirley background with Gaussian\u2013Lorentzian product functions \(30% Lorentzian\).*constrained to a spin\u2013orbit splitting of 5\.75 eV and an area ratio of 2:1/.test(await written()), (await written()).slice(0, 2500));
 
   const table = await download(page, "#csv");
   const rows = table.toString("utf8").replace(/^\ufeff/, "").split(/\r?\n/);

@@ -234,6 +234,7 @@ describe("the size of crystals from narrow lines", () => {
     }
     const r = xrdPeakReport("gold", line(0.1), [], Cu, o);
     expect(r.written.result).toContain("a crystallite size of at least 84 nm");
+    expect(r.written.method[0].text).toMatch(/with the Scherrer equation \(K = 0\.9\)\. Where B is hardly larger than the instrumental broadening of 0\.1\u00b0, the size is a lower limit, calculated without a correction for it\.$/);
     expect(r.steps.join(" ")).toContain("The crystals are larger than that");
     expect(r.cautions.join(" ")).toMatch(/only a lower limit.*typical and not measured/);
   });
@@ -267,6 +268,13 @@ describe("the size of crystals from narrow lines", () => {
     // free strengths take the place of the motion of the atoms, which is held then
     expect(text).toContain("was held at B = 0.5");
     expect(text).not.toContain("one overall displacement parameter");
+    // with intensities that are free it is no Rietveld refinement
+    expect(text).not.toContain("Rietveld");
+    expect(r.written.result).toMatch(/^A Pawley fit of the XRD pattern of gold \(/);
+    expect(r.written.method.map((m) => m.text).slice(0, 2)).toEqual([
+      expect.stringMatching(/^XRD patterns were fitted by the Pawley method, with freely refined reflection intensities and peak positions from the unit cell \(Au: .*\), over a polynomial background\.$/),
+      expect.stringMatching(/^The unit cell and the peak widths were refined\. Thompson/),
+    ]);
     // so that it stands at an edge says nothing
     const edge = (loose: boolean) => patternReport("gold", { ...fit, B: known(6, 0) }, { crystals: [crystal("Au")], range: [30, 80], terms: 4, instrument: 0.1, height: false, strain: false, loose }, o).cautions.join(" ");
     expect([true, false].map((loose) => edge(loose).includes("at the edge of what is possible"))).toEqual([false, true]);

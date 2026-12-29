@@ -112,8 +112,8 @@ export function xrdPeakReport(name: string, q: XrdPeak, all: XrdPeak[], r: Radia
     cautions,
     sources: [CITE.langford, CITE.halder],
     written: {
-      result: `The XRD peak of ${name} at 2\u03b8 = ${degrees(q.at, 1)} (d = ${sig(q.d, 3)} \u00c5) is ${degrees(q.width, 2)} wide at half height, which gives a crystallite size of ${floor ? `at least ${least(s.size)}` : sig(s.size, 2)} nm.`,
-      method: [{ text: `Crystallite sizes were estimated from the widths of peaks in the XRD patterns with Scherrer\u2019s equation (K = ${o.K}), after taking off an instrumental width of ${o.instrument}\u00b0.`, cites: [CITE.langford, CITE.halder] }],
+      result: `The XRD peak of ${name} at 2\u03b8 = ${degrees(q.at, 1)} (d = ${sig(q.d, 3)} \u00c5) has a width (FWHM) of ${degrees(q.width, 2)}, which gives a crystallite size of ${floor ? `at least ${least(s.size)}` : sig(s.size, 2)} nm.`,
+      method: [{ text: `Crystallite sizes were estimated from the widths (FWHM) B of peaks in the XRD patterns with the Scherrer equation (K = ${o.K})${s.limit ? `. Where B is hardly larger than the instrumental broadening of ${o.instrument}\u00b0, the size is a lower limit, calculated without a correction for it` : `, corrected for an instrumental broadening b of ${o.instrument}\u00b0 as \u03b2 = B \u2212 b^{2}/B`}.`, cites: [CITE.langford, CITE.halder] }],
     },
   };
 }
@@ -179,7 +179,7 @@ export function crystalReport(name: string, chosen: Chosen[], peaks: XrdPeak[], 
   if (r.guessed) cautions.push(guessedText(r));
   const named = assigned.filter((a) => a.by.length).map((a) => `${degrees(a.peak.at, 1)} ${chosen.length > 1 ? a.by.slice(0, 2).map((b) => `${b.hkl} of ${b.crystal}`).join(" or ") : a.by.map((b) => b.hkl).join(" and ")}`);
   const cod = chosen.some((c) => c.crystal.source.startsWith("Crystallography Open Database"));
-  const result = `The XRD pattern of ${name} fits ${list(chosen.map((c) => c.crystal.name))} (${list(chosen.map((c) => c.crystal.source))}).`;
+  const result = `The XRD pattern of ${name} matches the calculated pattern${chosen.length > 1 ? "s" : ""} of ${list(chosen.map((c) => c.crystal.name))} (${list(chosen.map((c) => c.crystal.source))}).`;
   const method: Sentence[] = [{ text: `XRD patterns were compared with those calculated from crystal structures${cod ? " in the Crystallography Open Database" : ""}.`, cites: cod ? [CITE.cod] : [] }];
   return {
     results: chosen.map((c) => ({ name: c.crystal.name, value: c.match ? `${(100 * c.match.alike).toFixed(0)}% alike` : "chosen", note: c.match ? cellText(c.match.scale) : undefined })),
@@ -257,10 +257,9 @@ export function patternReport(name: string, fit: PatternFit, input: PatternInput
   const cod = from.some((s) => s.includes("Crystallography Open Database"));
   const shifted = fit.shift ? ` The sample was allowed to lie too high or too low, which moves lines by an amount that goes with cos \u03b8: ${within(fit.shift.v, fit.shift.error, 2)}\u00b0 at low angles.` : "";
   const method: Sentence[] = [
-    { text: `XRD patterns were fitted as a whole with patterns calculated from crystal structures (${from.join("; ")}) on a polynomial background, after Rietveld.`, cites: [CITE.rietveld, ...(cod ? [CITE.cod] : [])] },
-    { text: `${list(["The cell", "the width of the lines", ...(input.height ? ["the height of the sample"] : []), ...(input.strain ? ["strain"] : []), ...(input.loose ? [] : ["one overall displacement parameter"])])} were refined, and the atoms were kept in place. Lines were given the pseudo-Voigt shape of Thompson, Cox and Hastings, and sizes were taken from their widths with K = ${o.K} and an instrumental width of ${o.instrument}\u00b0.`, cites: [CITE.thompson, CITE.langford] },
-    ...(many ? [{ text: "Shares by weight followed from the scale factors, the cell volumes and the masses in the cells.", cites: [CITE.hill] }] : []),
-    ...(input.loose ? [{ text: "Every line had a strength of its own." }] : []),
+    { text: `XRD patterns were fitted by ${input.loose ? "the Pawley method, with freely refined reflection intensities and peak positions from the unit cell" : "Rietveld refinement of crystal structures"} (${from.join("; ")})${input.loose ? "," : ""} over a polynomial background.`, cites: [input.loose ? CITE.pawley : CITE.rietveld, ...(cod ? [CITE.cod] : [])] },
+    { text: `${list(["The unit cell", "the peak widths", ...(input.height ? ["the sample height displacement"] : []), ...(input.strain ? ["the microstrain"] : []), ...(input.loose ? [] : ["one overall displacement parameter B"])])} were refined${input.loose ? "" : ", and the atomic positions were kept fixed"}. Thompson\u2013Cox\u2013Hastings pseudo-Voigt functions were used for the peak shape. Crystallite sizes were calculated from the size broadening with the Scherrer constant K = ${o.K} and an instrumental broadening of ${o.instrument}\u00b0.`, cites: [CITE.thompson, CITE.langford] },
+    ...(many ? [{ text: "Weight fractions were calculated from the scale factors and the masses and volumes of the unit cells.", cites: [CITE.hill] }] : []),
   ];
   return {
     results: [...results, { name: "R_{wp}", value: `${sig(100 * fit.rwp, 3)}%`, note: `${sig(100 * fit.expected, 3)}% would be left by noise alone` }],
@@ -275,9 +274,9 @@ export function patternReport(name: string, fit: PatternFit, input: PatternInput
       "The uncertainties are one standard error of this fit. They don\u2019t include what the model gets wrong, such as crystals of many sizes or shapes." + (input.height ? "" : " Nor do they know of a sample that lies too high or too low, which changes the cell."),
     ],
     cautions,
-    sources: [CITE.rietveld, CITE.thompson, CITE.langford, ...(many ? [CITE.hill] : []), ...(cod ? [CITE.cod] : [])],
+    sources: [input.loose ? CITE.pawley : CITE.rietveld, CITE.thompson, CITE.langford, ...(many ? [CITE.hill] : []), ...(cod ? [CITE.cod] : [])],
     written: {
-      result: `A fit of the whole XRD pattern of ${name} (${degrees(fit.x[0], 0)} to ${degrees(fit.x[fit.x.length - 1], 0)}, R_{wp} = ${sig(100 * fit.rwp, 3)}%) gives ${list(fit.phases.map((f) => `${many ? `${within(100 * f.share.v, 100 * f.share.error, 3)}% by weight of ` : ""}${f.crystal.name} with ${list(cellOf(f).map((c) => `${c.name} = ${c.value}`))} and a crystallite size of ${sizes(f)}`))}.`,
+      result: `A ${input.loose ? "Pawley fit" : "Rietveld refinement"} of the XRD pattern of ${name} (${degrees(fit.x[0], 0)} to ${degrees(fit.x[fit.x.length - 1], 0)}, R_{wp} = ${sig(100 * fit.rwp, 3)}%) gives ${list(fit.phases.map((f) => `${many ? `${within(100 * f.share.v, 100 * f.share.error, 3)}% by weight of ` : ""}${f.crystal.name} with ${list(cellOf(f).map((c) => `${c.name} = ${c.value}`))} and a crystallite size of ${sizes(f)}`))}.`,
       method,
     },
   };

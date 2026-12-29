@@ -639,7 +639,7 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
   for (const { name, kind, prep: p } of all) {
     const c = p?.charge;
     if (!c || c.at === c.to || !isPhoto({ kind })) continue;
-    add(`charge ${c.line} ${c.at} ${c.to}`, name, (of) => `Binding energies in ${lower(of)} were corrected for the charge of the sample by ${signed(c.to - c.at)} eV, which sets the ${c.line} line${c.line === "C 1s" ? " of adventitious carbon" : ""} to ${figureOf(c.to)} eV.`, [CITE.charging]);
+    add(`charge ${c.line} ${c.at} ${c.to}`, name, (of) => `Binding energies in ${lower(of)} were corrected for sample charging by ${signed(c.to - c.at)} eV, which sets the ${c.line} line${c.line === "C 1s" ? " of adventitious carbon" : ""} to ${figureOf(c.to)} eV.`, [CITE.charging]);
   }
   for (const { name, kind, xUnit, prep: p } of all) if (p?.spikes && canSpike({ kind, xUnit })) add(`spikes ${p.spikes}`, name, (of) => `Cosmic-ray spikes, at most ${STRUCK} readings wide and at least ${p.spikes} times as high as the noise, were replaced by linear interpolation in ${lower(of)}.`);
   for (const { name, kind, xUnit, prep: p } of all) {

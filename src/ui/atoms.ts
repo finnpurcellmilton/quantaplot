@@ -6,7 +6,7 @@ import { coreIn, CORES, nameOf, type Core } from "../core/levels";
 import { DISTINCT } from "../core/palette";
 import { coreOf, isCounted, isSurvey, sampleOf } from "../core/photo";
 import { valueAt } from "../core/process";
-import { GROUND_NAME, type Ground } from "../core/shirley";
+import { groundTerm, type Ground } from "../core/shirley";
 import { stretchOf } from "../core/stated";
 import { DEEPER, linesIn, suggestInSurvey, surveyPeaks } from "../core/surveyed";
 import type { Trace } from "../core/trace";
@@ -306,7 +306,7 @@ export function atomsTool(p: Parts): ToolPanel {
     });
     series.push({ label: trace.name, color: "#191919", dash: "", width: host.look(trace).width, x: trace.x, y: trace.y });
     const margin = 0.12 * (on.range[1] - on.range[0]);
-    const ground = words([...new Set(shown.map((a) => GROUND_NAME[a.under.way]))]);
+    const ground = words([...new Set(shown.map((a) => groundTerm(a.under.way)))]);
     const what = `X-ray photoelectron spectrum of ${t.recorded?.simulated ? "simulated " : ""}${nameOfSample(t)}`;
     return {
       yLabel: yLabel(["xps"], "none", false, [trace.yUnit]),
@@ -318,7 +318,7 @@ export function atomsTool(p: Parts): ToolPanel {
       high: !survey,
       hint: set.drag === "range" ? `Drag across ${nameOf(on.core)} to set its range. Double-click to see everything.` : undefined,
       from: [...new Set(atoms.map((a) => a.line.trace as Trace))],
-      caption: survey ? `Survey ${what}, with the areas (tinted) that atomic percentages were worked out from.` : `${nameOf(on.core)} region of the ${what}, with its area (tinted) above a ${ground || "background"} (dashed).`,
+      caption: survey ? `Survey ${what}, with the peak areas (shaded) from which atomic percentages were calculated.` : `${nameOf(on.core)} region of the ${what}, with the peak area (shaded) above a ${ground || "background"} (dashed).`,
     };
   }
 

@@ -218,9 +218,21 @@ describe("fits of states", () => {
     const r = stateReport({ trace: { ...t, recorded: undefined }, core, range, input: o, fit: f, others: overOthers(part(t, range), o, f) });
     expect(r.results.map((q) => q.name)).toEqual(["Ti^{3+}", "Ti^{4+}"]);
     expect(r.results[1].value).toMatch(/^458\.6\d \u00b1 0\.01 eV$/);
-    expect(r.written.result).toMatch(/with Ti\^\{3\+\} and Ti\^\{4\+\}, with Ti 2p_\{3\/2\} at 456\.9\d \u00b1 0\.0\d and 458\.6\d \u00b1 0\.0\d eV and 28\.\d \u00b1 0\.\d% and 71\.\d \u00b1 0\.\d% of the area, respectively/);
-    expect(r.written.method.map((m) => m.text).join(" ")).toContain("Uncertainties (\u00b1) are standard errors of the fit. The energies also have that of the charge reference, [0.1 eV].");
-    expect(r.written.method.map((m) => m.text).join(" ")).toContain("held at a splitting of 5.75 eV and at an area ratio of 2:1");
+    expect(r.written.result).toMatch(/with the components Ti\^\{3\+\} and Ti\^\{4\+\}, with Ti 2p_\{3\/2\} at 456\.9\d \u00b1 0\.0\d and 458\.6\d \u00b1 0\.0\d eV and 28\.\d \u00b1 0\.\d% and 71\.\d \u00b1 0\.\d% of the area, respectively/);
+    expect(r.written.method.map((m) => m.text).join(" ")).toContain("Uncertainties (\u00b1) are standard errors of the fit. Binding energies also have the uncertainty of the charge reference, [0.1 eV].");
+    expect(r.written.method.map((m) => m.text).join(" ")).toContain("The Ti 2p doublet was constrained to a spin\u2013orbit splitting of 5.75 eV and an area ratio of 2:1.");
+    expect(r.written.method[0].text).toBe("XPS peaks were fitted by least squares above a Shirley background with Gaussian\u2013Lorentzian product functions (30% Lorentzian) of the same FWHM in each region.");
+    // what was left free isn't said to be bound, and what was bound is said also where the other was free
+    const said = (more: Partial<StatesInput>) => {
+      const p = plainFit({ pair: pairOf(core), ...more });
+      return stateReport({ trace: t, core, range, input: p, fit: fitted(fitStates(part(t, range), p)), others: [] }).written;
+    };
+    expect(said({ freeSplit: true }).method.at(-1)!.text).toBe("The Ti 2p doublet was constrained to an area ratio of 2:1.");
+    expect(said({ freeRatio: true }).method.at(-1)!.text).toBe("The Ti 2p doublet was constrained to a spin\u2013orbit splitting of 5.75 eV.");
+    expect(said({ freeSplit: true, freeRatio: true }).method.map((m) => m.text).join(" ")).not.toContain("constrained");
+    const one = said({ ground: "line", shape: "sum", mix: null });
+    expect(one.result).toMatch(/ eV with one component, with Ti 2p_\{3\/2\} at 45\d\.\d\d \u00b1 0\.\d\d eV \(FWHM \d\.\d\d eV\)\.$/);
+    expect(one.method[0].text).toBe("XPS peaks were fitted by least squares above a linear background with Gaussian\u2013Lorentzian sum functions, with the Lorentzian fraction as a free parameter.");
     expect(r.cautions.join(" ")).toContain("If the sample held a charge");
     // and so is the width, which is less than w for a product of the two curves
     const [, ofW, wide] = [...(/half maximum is ([\d.]+) w/.exec(r.steps.join(" ")) ?? []), /^([\d.]+) eV wide/.exec(r.results[0].note ?? "")?.[1]].map(Number);
@@ -331,7 +343,7 @@ describe("composition", () => {
     const r = atomsReport("Film", a, { deeper: 0.75 });
     expect(r.cautions.join(" ")).toContain("The Shirley background under N 1s didn\u2019t settle");
     expect(r.steps.join(" ")).toMatch(/N 1s: area \S+( \u00b1 \S+)? over a straight line \(the Shirley background didn\u2019t settle\)/);
-    expect(r.written.method[0].text).toContain("over Shirley and straight backgrounds");
+    expect(r.written.method[0].text).toContain("above Shirley and linear backgrounds");
   });
   it("comes out the same from one line of a doublet as from both", () => {
     const [ti, ...rest] = linesOf(0);
@@ -345,26 +357,31 @@ describe("composition", () => {
     expect(unread).toEqual(["nonsense"]);
     const a = atomsOf(linesOf(0), { deeper: 0.75, own });
     expect(a[0].area / a[0].factor / (a[1].area / a[1].factor)).toBeCloseTo((a[0].area / 2.001) / (a[1].area / 0.711), 9);
-    expect(atomsReport("x", a, { deeper: 0.75, own }).written.method[0].text).toContain("sensitivity factors of the instrument");
+    expect(atomsReport("x", a, { deeper: 0.75, own }).written.method[0].text).toBe("Atomic percentages were calculated from the peak areas of Ti 2p, O 1s and C 1s above Shirley backgrounds, with the relative sensitivity factors of the instrument.");
+    own.delete("O 1s");
+    expect(atomsReport("x", atomsOf(linesOf(0), { deeper: 0.75, own }), { deeper: 0.75, own }).written.method[0].text).toMatch(/kinetic energy\)\. For Ti 2p and C 1s, the factors of the instrument were used\.$/);
   });
   it("is written up so that it can be worked out again", () => {
     const a = atomsOf(linesOf(1), { deeper: 0.75 });
     const r = atomsReport("Film", a, { deeper: 0.75 });
     expect(r.written.result).toMatch(/^Film: 3[12]\.\d \u00b1 0\.\d at\.% Ti, 6[12]\.\d \u00b1 0\.\d at\.% O and [56]\.\d \u00b1 0\.\d at\.% C\.$/);
-    expect(r.written.method.map((m) => m.text).join(" ")).toContain("Uncertainties (\u00b1) come from the counting of electrons alone. The factors add an estimated 10 to 20% of each value.");
+    expect(r.written.method.map((m) => m.text).join(" ")).toContain("Uncertainties (\u00b1) include counting statistics only. The sensitivity factors add an estimated 10 to 20% of each value.");
+    const how = "with relative sensitivity factors from the product of photoionisation cross section, analyser transmission and electron escape depth, the latter taken as proportional to E_{k}^{0.75} (E_{k}: kinetic energy).";
+    expect(r.written.method[0].text).toContain(how);
     const sums = [...r.steps.join("\n").matchAll(/([\d.]+)\/([\d.]+) = ([\d.]+)\./g)];
     expect(sums).toHaveLength(3);
     for (const [, area, factor, ratio] of sums) expect(Number(area) / Number(factor) / Number(ratio)).toBeCloseTo(1, 2);
     expect(r.cautions.join(" ")).not.toContain("doesn\u2019t say how many electrons");
     const without = linesOf(1).map((l) => ({ ...l, trace: { ...l.trace, photo: { ...l.trace.photo, passed: undefined } } }));
     expect(atomsReport("Film", atomsOf(without, { deeper: 0.75 }), { deeper: 0.75 }).cautions.join(" ")).toContain("doesn\u2019t say how many electrons the instrument lets through");
+    expect(atomsReport("Film", atomsOf(without, { deeper: 0.75 }), { deeper: 0.75 }).written.method[0].text).toContain(`${how.replace(", analyser transmission", "").slice(0, -1)}. The analyser transmission was taken as constant.`);
   });
   it("names the elements that only the survey shows", () => {
     const a = atomsOf(linesOf(1).slice(0, 2), { deeper: 0.75 });
     const said = (missing: string[]) => atomsReport("Film", a, { deeper: 0.75 }, missing);
     expect(said(["C"]).cautions[0]).toBe("The survey also shows C. It has no narrow region here, so it isn\u2019t counted, and the others come out too high. Take the areas from the survey to have all of them.");
     expect(said(["C", "Fe"]).cautions[0]).toMatch(/^The survey also shows C and Fe\. They have no narrow region here, so they aren\u2019t counted/);
-    expect(said(["C", "Fe"]).written.method.map((m) => m.text).join(" ")).toContain("C and Fe, which the survey also shows, were not counted.");
+    expect(said(["C", "Fe"]).written.method.map((m) => m.text).join(" ")).toContain("C and Fe, which the survey also shows, were not included.");
     expect(JSON.stringify(said([]))).not.toContain("survey also shows");
   });
   it("refuses X-rays without cross sections", () => {
@@ -395,7 +412,7 @@ describe("the charge of a sample", () => {
     expect(p.y).toEqual(t.y);
     expect(inShort({ ...t, prep: { charge } })).toBe("moved by \u22121.62 eV, for C 1s at 284.8 eV");
     const said = preparation([{ ...t, prep: { charge } }]);
-    expect(said.map((q) => q.text).join()).toContain("corrected for the charge of the sample by \u22121.62 eV, which sets the C 1s line of adventitious carbon to 284.8 eV");
+    expect(said.map((q) => q.text).join()).toContain("corrected for sample charging by \u22121.62 eV, which sets the C 1s line of adventitious carbon to 284.8 eV");
     expect(said[0].cites).toHaveLength(1);
     // a line that was chosen but not placed yet does nothing
     const none = { charge: { line: "reference", at: 0, to: 0 } };
@@ -428,7 +445,7 @@ describe("what goes into a paper and into a saved file", () => {
     const charge = { charge: { line: "C 1s", at: 286.4, to: 284.8 } };
     expect(said(a, b)).toContain("Binding energies were referenced to [C 1s at 284.8 eV].");
     expect(said(a, { ...b, prep: charge })).toContain("Binding energies of A were referenced to [C 1s at 284.8 eV].");
-    expect(said({ ...a, prep: charge }, { ...b, prep: charge })).toMatch(/corrected for the charge of the sample(?!.*referenced)/s);
+    expect(said({ ...a, prep: charge }, { ...b, prep: charge })).toMatch(/corrected for sample charging(?!.*referenced)/s);
     expect(said({ ...b, photo: { photon: 21.22 } })).toContain("Binding energies were referenced to [the Fermi edge of a metal].");
   });
   it("a saved file keeps what is known of a spectrum", () => {

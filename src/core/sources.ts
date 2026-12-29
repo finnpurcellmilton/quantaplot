@@ -29,6 +29,7 @@ export const CITE = {
   langford: { text: "J. I. Langford and A. J. C. Wilson, J. Appl. Crystallogr., 1978, 11, 102\u2013113", url: "https://doi.org/10.1107/S0021889878012844" },
   halder: { text: "N. C. Halder and C. N. J. Wagner, Acta Crystallogr., 1966, 20, 312\u2013313", url: "https://doi.org/10.1107/S0365110X66000628" },
   rietveld: { text: "H. M. Rietveld, J. Appl. Crystallogr., 1969, 2, 65\u201371", url: "https://doi.org/10.1107/S0021889869006558" },
+  pawley: { text: "G. S. Pawley, J. Appl. Crystallogr., 1981, 14, 357\u2013361", url: "https://doi.org/10.1107/S0021889881009618" },
   thompson: { text: "P. Thompson, D. E. Cox and J. B. Hastings, J. Appl. Crystallogr., 1987, 20, 79\u201383", url: "https://doi.org/10.1107/S0021889887087090" },
   hill: { text: "R. J. Hill and C. J. Howard, J. Appl. Crystallogr., 1987, 20, 467\u2013474", url: "https://doi.org/10.1107/S0021889887086199" },
   photochemistry: { text: "S. E. Braslavsky, Pure Appl. Chem., 2007, 79, 293\u2013465", url: "https://doi.org/10.1351/pac200779030293" },

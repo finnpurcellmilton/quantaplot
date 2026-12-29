@@ -315,8 +315,8 @@ function describe(s: Shown, typed: Typed, last: Lighted[] = []): string[] {
     out.push(...arranged(s, curves ? "curve" : s.powder ? "pattern" : timed ? "trace" : "spectrum", firstWays(s.traces).length > 1));
   }
   out.push(...LIT.filter((k) => !last.includes(k)).flatMap((k) => excitedAt([s], k, typed)));
-  if (s.powder?.references.length) out.push(`The bars below mark the lines of ${list(s.powder.references.map((r) => `${r.name} (${r.source})`))}.`);
-  if (s.labelled && !s.own && !s.nmr && !s.traces.every((t) => t.kind === "chrom" || t.kind === "cv" || isThermal(t.kind) || isSizing(t.kind) || isSorption(t.kind))) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : electrons ? "Labels on the peaks name the elements and their levels." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the ${s.traces.every(isCurve) ? "peaks" : "bands"}${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
+  if (s.powder?.references.length) out.push(`Bars below the pattern${s.traces.length > 1 ? "s" : ""} mark the reflections of ${list(s.powder.references.map((r) => `${r.name} (${r.source})`))}.`);
+  if (s.labelled && !s.own && !s.nmr && !s.traces.every((t) => t.kind === "chrom" || t.kind === "cv" || isThermal(t.kind) || isSizing(t.kind) || isSorption(t.kind))) out.push(s.powder ? "Labels above the peaks give their positions or Miller indices." : electrons ? "Labels on the peaks give the elements and core levels." : s.xrays ? "Labels on the peaks give the elements." : `Numbers on the curves give the positions of the ${s.traces.every(isCurve) ? "peaks" : "bands"}${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
   if (s.barred?.length) out.push(`${capital(barsShow(s.barred))}.`);
   if (s.strip) out.push(`The coloured bar shows the ${s.unit === "nm" ? "wavelengths" : "energies"} of visible light.`);
   for (const [n, what] of [[s.shaded, "shaded area"], [s.boxes, "box"], [s.circles, "circle"], [s.arrows, "arrow"]] as const) {
@@ -730,9 +730,9 @@ function photoelectrons(traces: Trace[]): Sentence[] {
   // where the page moved the energies itself, it says so with the other steps
   const asRead = counted.filter((t) => !t.prep?.charge || t.prep.charge.at === t.prep.charge.to);
   if (asRead.length) out.push({ text: `Binding energies${asRead.length < counted.length ? ` of ${list(unique(asRead.map((t) => t.name)))}` : ""} were referenced to ${asRead.every((t) => LAMPS.some(([, e]) => Math.abs(e - photonOf(t)) < 0.3)) ? "[the Fermi edge of a metal]" : "[C 1s at 284.8 eV]"}.` });
-  if (counted.some((t) => t.photo?.flood)) out.push({ text: "Slow electrons from a flood gun made up for the charge that the samples lost." });
+  if (counted.some((t) => t.photo?.flood)) out.push({ text: "A low-energy electron flood gun was used for charge neutralisation." });
   if (counted.length) out.push({ text: "Samples were mounted on [conductive tape, foil or the holder] and measured at [pressure] mbar." });
-  if (traces.some((t) => t.photo?.part)) out.push({ text: "The curves of the fit were read from the file, as [program] made them." });
+  if (traces.some((t) => t.photo?.part)) out.push({ text: "Fitted curves were taken from the file, as calculated with [program]." });
   return out;
 }
 
@@ -819,11 +819,11 @@ function treated(s: Shown): Sentence[] {
   if (!s.own && s.traces.length) {
     if (s.unit !== "nm" && isPhoton(s.unit) && s.traces.some((t) => t.xUnit === "nm")) treatment.push({ text: `Wavelengths were converted to ${s.unit === "eV" ? "photon energies with E = hc/\u03bb" : "wavenumbers"}.` });
     const others = s.powder && s.traces.filter((t) => !t.calculated && Math.abs(radiationOf(t).first / s.powder!.wavelength - 1) > 1e-4);
-    if (others?.length && s.unit === "2theta") treatment.push({ text: `Angles of patterns made with other X-rays were converted to those for a wavelength of ${s.powder!.wavelength.toFixed(4)} \u00c5.` });
+    if (others?.length && s.unit === "2theta") treatment.push({ text: `Angles of patterns recorded with other X-ray wavelengths were converted to those for a wavelength of ${s.powder!.wavelength.toFixed(4)} \u00c5.` });
     if (s.unit === "q") treatment.push({ text: "Angles were converted to scattering vectors with q = 4\u03c0 sin \u03b8/\u03bb." });
     if (s.rescaled) treatment.push({ text: `Emission intensities were multiplied by ${s.unit === "eV" ? "\u03bb^{2}/hc" : "\u03bb^{2}"}, so that the area of a band stays the same on the new axis (Jacobian conversion).`, cites: [CITE.mooney] });
     if (s.converted) treatment.push({ text: s.converted === "absorption" ? "Transmittance was converted to absorbance, A = \u2212log_{10}T." : "Absorbance was converted to transmittance, T = 10^{\u2212A}." });
-    if (s.flat && s.powder) treatment.push({ text: "The smooth background under the peaks was subtracted from each pattern." });
+    if (s.flat && s.powder) treatment.push({ text: `A smooth background was subtracted from ${s.traces.length > 1 ? "each" : "the"} pattern.` });
     else if (s.flat) treatment.push({ text: `A rubber-band baseline was subtracted from ${s.traces.length > 1 ? "each" : "the"} absorbance spectrum.` });
     // how they were normalised stands in the caption
   }

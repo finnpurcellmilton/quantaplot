@@ -206,7 +206,7 @@ describe("what is written about micrographs", () => {
     const x = Float64Array.of(0, 1, 2);
     const trace = { name: "x", kind: "edx" as const, x, y: x, xUnit: "keV" as const, recorded: { voltage: "200 kV" } };
     const shown = { letter: "b", traces: [trace], unit: "keV" as const, normalise: "none" as const, rescaled: false, strip: false, labelled: true, structures: [], xrays: true };
-    expect(caption([{ ...shown, letter: "a", traces: [], own: "TEM micrograph of [sample]." }, shown])).toBe("(a) TEM micrograph of [sample]. (b) Energy-dispersive X-ray (EDX) spectrum of [sample]. Labels on the peaks name the elements.");
+    expect(caption([{ ...shown, letter: "a", traces: [], own: "TEM micrograph of [sample]." }, shown])).toBe("(a) TEM micrograph of [sample]. (b) Energy-dispersive X-ray (EDX) spectrum of [sample]. Labels on the peaks give the elements.");
     const text = methods(shown, [trace], [], "0.8.0", aboutPictures([picture()])).methods.join("\n");
     expect(text).toContain("Energy-dispersive X-ray (EDX) spectra were recorded on [instrument and detector] at 200 kV.");
     expect(text).toContain("TEM micrographs were recorded");

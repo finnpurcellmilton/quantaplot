@@ -47,8 +47,9 @@ export function sheetOf({ head, rows, doubts = [], remarks = [] }: Table): strin
 /** A number as `sheetOf` writes it: its value without a percent sign, the places after its point, its power of ten, and the percent sign. */
 export const NUMBER = /^([-+]?(?:0|[1-9]\d*)(\.\d+)?(e[-+]?\d+)?)(%)?$/;
 
-/** What Excel makes a formula or a date of when it opens a file, and the name is lost: -OH, +Cu(II), 2-1, 10/12. A space in front stops it. */
-const TAKEN = /^(?:[=+\-@]|\d+[-/:]\d)/;
+const MONTH = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?";
+/** What Excel makes a formula or a date of when it opens a file, and the name is lost: -OH, +Cu(II), 2-1, 10/12, Dec 12. A space in front stops it. */
+const TAKEN = new RegExp(`^(?:[=+\\-@]|\\d+[-/:]\\d|(?:${MONTH})[-/ ]?\\d)`, "i");
 export const kept = (s: string): string => (TAKEN.test(s) && !NUMBER.test(s) ? ` ${s}` : s);
 
 export const csvCell = (s: string): string => (/[",\r\n]/.test(s) ? `"${kept(s).replace(/"/g, '""')}"` : kept(s));

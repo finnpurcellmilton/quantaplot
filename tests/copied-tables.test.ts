@@ -68,9 +68,9 @@ describe("a table for a spreadsheet", () => {
 });
 
 describe("names that a spreadsheet takes for something else", () => {
-  const names = ["-OH", "=1+1", "+Cu(II) blank", "@pH 7", "2-1", "10/12", "001", "Dots A", "CdSe, 5 min", '=HYPERLINK("x")'];
+  const names = ["-OH", "=1+1", "+Cu(II) blank", "@pH 7", "2-1", "10/12", "Dec 12", "Sept-2", "001", "Dots A", "CdSe, 5 min", '=HYPERLINK("x")'];
   /** What Excel 16 makes a formula, an error or a date of. All of it stays text with a space in front. */
-  const taken = (cell: string) => /^"?(?:[=+\-@]|\d+[-/:]\d)/.test(cell) && !/^-?[\d.]+(e-?\d+)?$/.test(cell);
+  const taken = (cell: string) => /^"?(?:[=+\-@]|\d+[-/:]\d|(?:Dec|Sept)[- ]\d)/.test(cell) && !/^-?[\d.]+(e-?\d+)?$/.test(cell);
   const first = (csv: string) => csv.split("\r\n").map((l) => l.split(",")[0]);
   const open = async (csv: string) => {
     const got = await openFile(new TextEncoder().encode(`\ufeff${csv}`), "figure.csv");
@@ -80,6 +80,8 @@ describe("names that a spreadsheet takes for something else", () => {
   it("have a space in front, and numbers none", () => {
     expect(csvOf([["-OH", "-0.5", "\u22120.5", "-3.20", "1.679e5", "+0.5", "45.0%", "1-butanol", "2-1", "560.0"]])).toBe(" -OH,-0.5,\u22120.5,-3.20,1.679e5,+0.5,45.0%,1-butanol, 2-1,560.0");
     expect(tabbed([["=1+1", "-0.5"]])).toBe(" =1+1\t-0.5");
+    // a month and a number are a date to Excel, and other words that begin alike aren't
+    expect(csvOf([["Dec 12", "may 5", "MARCH1", "September/2", "Decane 1", "Mark 2", "May", "Octane"]])).toBe(" Dec 12, may 5, MARCH1, September/2,Decane 1,Mark 2,May,Octane");
   });
 
   it("are marked as text in what is copied, and have a space where the browser takes the marks out", () => {

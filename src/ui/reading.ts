@@ -298,12 +298,12 @@ export async function askHow({ leaves, file, source, now, remarks, said, others,
     which,
     preview,
     even,
-    picture,
     result,
-    el("label", { className: "check" }, keep, keepText),
-    ...(others ? [el("label", { className: "check" }, also, el("span", {}, others === 1 ? "Read the other open file in this way too, if it is like this one." : `Read the ${others} other open files in this way too, as far as they are like this one.`))] : []),
+    picture,
     more,
-    el("div", { className: "row end" }, ...(said ? [el("button", { type: "submit", className: "quiet", id: "read-auto", onclick: () => (auto = true) }, "Let Quantaplot read it by itself")] : []), cancel(), take),
+    // always in sight: a window of a laptop is lower than all of this
+    el("div", { className: "row end" }, el("div", { className: "ticks" }, el("label", { className: "check" }, keep, keepText),
+      ...(others ? [el("label", { className: "check" }, also, el("span", {}, others === 1 ? "Read the other open file in this way too, if it is like this one." : `Read the ${others} other open files in this way too, as far as they are like this one.`))] : [])), ...(said ? [el("button", { type: "submit", className: "quiet", id: "read-auto", onclick: () => (auto = true) }, "Let Quantaplot read it by itself")] : []), cancel(), take),
   );
   if (!(await ask(form, controls.querySelector<HTMLElement>("select, input") ?? take))) return null;
   if (auto) return "auto";

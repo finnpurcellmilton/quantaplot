@@ -272,7 +272,8 @@ dialog .end { justify-content: flex-end; }
 .items .folded summary { cursor: pointer; color: var(--soft); font-size: .9rem; }
 
 .how { grid-template-columns: minmax(0, 1fr); }
-.how .end { position: sticky; bottom: -1.2rem; margin: 0 -.2rem -1.2rem; padding: .6rem .2rem 1.2rem; background: var(--panel); }
+.how .end { position: sticky; bottom: -1.2rem; z-index: 2; margin: 0 -.2rem -1.2rem; padding: .7rem .2rem 1.2rem; background: var(--panel); border-top: 1px solid var(--edge); }
+.how .ticks { flex: 1 1 22rem; display: grid; gap: .4rem; }
 .done .quiet { padding-inline: 0; }
 .how .reading { align-items: end; gap: .5rem .9rem; }
 .how .reading .field { flex: 0 1 11rem; }

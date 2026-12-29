@@ -3650,6 +3650,14 @@ async function reading() {
   await column(1, "is").selectOption("raman");
   await column(3, "is").selectOption("T");
   await page.screenshot({ path: join(pictures, "reading.png") });
+  // the window of a laptop is lower than all of this, and the buttons stay at its foot
+  await page.setViewportSize({ width: 1366, height: 640 });
+  const hidden = await page.evaluate(() => ["#read-keep", "#read-also"].filter((s) => {
+    const { left, top, bottom } = document.querySelector(s).getBoundingClientRect();
+    return !document.elementFromPoint(left + 4, (top + bottom) / 2)?.matches(s);
+  }));
+  check("on a laptop nothing hides the two ticks for other files", hidden.length === 0, hidden.join());
+  await page.setViewportSize(WIDE);
   await page.check("#read-keep");
   await page.check("#read-also");
   await page.click('#choose button:text-is("Read it like this")');

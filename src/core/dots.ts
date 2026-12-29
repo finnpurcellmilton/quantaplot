@@ -22,7 +22,7 @@ export interface Curve {
   name: string;
   form?: string;
   /** How the sizes behind it were found. */
-  by: "microscopy" | "X-ray scattering" | "published sizes";
+  by: "microscopy" | "microscopy and X-ray diffraction" | "X-ray scattering" | "published sizes";
   /** The sizes it was made from, in nm, and where dots of those sizes absorb. */
   sizes: [number, number];
   reach: [number, number];
@@ -38,12 +38,13 @@ export interface Curve {
     /** From a size with two decimals, so that the working comes to the same. */
     of(d: number, nm: number): number;
     sum(d: number, nm: number): string;
-    /** The band half-width, in nm, that it was measured with. */
-    width?: number;
+    /** Half of the width of the bands that it is for, on their long-wavelength side. */
+    width?: { nm: number } | { eV: number };
+    /** Dots that absorb below this, in nm, have a larger coefficient by other measurements. */
+    smallBelow?: number;
     /** Where it holds, if that is less than the curve. */
     reach?: [number, number];
     note?: string;
-    doubt?: string;
   };
 }
 
@@ -136,40 +137,45 @@ const aubert = (id: string, material: string, by: Curve["by"], sizes: Curve["siz
 
 /**
  * Every formula and number here was read in the paper itself, except those of Jasieniak, which are from works that quote
- * it. The ones a reader is most likely to want come first. Each has its own absorption coefficient or none, because sizes
+ * it. The supporting information of that paper has another formula for the coefficient, which agrees with this one to 4%.
+ * The ones a reader is most likely to want come first. Each has its own absorption coefficient or none, because sizes
  * found in different ways differ so much that one paper's coefficient is wrong with another paper's size.
+ *
+ * Yu's coefficient for small CdSe dots is less than half of Jasieniak's, and other work is on the side of the second: the
+ * number of ligands on the dots (Knauf 2016), the optical constants of the solid, and the yield of the reaction that
+ * makes them, which would be above 100% with Yu's.
  */
 export const CURVES: Curve[] = [
-  { id: "cdse-yu", material: "CdSe", name: "Yu 2003", by: "microscopy", sizes: [0.9, 8.6], reach: [325, 660], reads: "peak", what: "diameter", source: CITE.yu, ...polynomial([1.6122e-9, -2.6575e-6, 1.6242e-3, -0.4277, 41.57]), epsilon: grows("first", 5857, 2.65, { width: 14 }) },
   {
     id: "cdse-jasieniak", material: "CdSe", name: "Jasieniak 2009", by: "microscopy", sizes: [2, 8], reach: [458, 657], reads: "peak", what: "diameter", source: CITE.jasieniak,
     ...polynomial([1.62974e-9, -2.85743e-6, 1.8873e-3, -0.54736, 59.60816]),
     epsilon: {
       at: "first",
       reach: [456, 620],
+      width: { eV: 0.06 },
       of: (_, nm) => 155507 + 6.67054e13 * Math.exp(-r(energy(nm) / 0.10551, 3)),
       sum: (_, nm) => {
         const [e, k] = [energy(nm), r(energy(nm) / 0.10551, 3)];
         return `\u03b5 = 155507 + 6.67054 \u00d7 10^{13} e^{\u2212E/0.10551}, where E/0.10551 = ${e.toFixed(4)} / 0.10551 = ${k}, so \u03b5 = 155507 + 6.67054 \u00d7 10^{13} \u00d7 e^{\u2212${k}} = ${num(155507 + 6.67054e13 * Math.exp(-k))} ${M}`;
       },
-      doubt: "The numbers in this formula for \u03b5 are from a program that quotes Jasieniak 2009. Compare them with the paper before you publish a concentration.",
     },
   },
+  { id: "cdse-yu", material: "CdSe", name: "Yu 2003", by: "microscopy", sizes: [0.9, 8.6], reach: [325, 660], reads: "peak", what: "diameter", source: CITE.yu, ...polynomial([1.6122e-9, -2.6575e-6, 1.6242e-3, -0.4277, 41.57]), epsilon: grows("first", 5857, 2.65, { width: { nm: 14 }, smallBelow: 590 }) },
   aubert("cdse-aubert", "CdSe", "X-ray scattering", [2.6, 6.3], [459, 644], [1.698, 6.2, 6.8]),
   aubert("cdse-aubert-w", "CdSe", "X-ray scattering", [2.6, 6.3], [480, 648], [1.736, 6.2, 5.4], "wurtzite"),
   aubert("cdse-aubert-z", "CdSe", "X-ray scattering", [2.6, 6.3], [450, 647], [1.66, 6.2, 7.7], "zinc blende"),
-  { id: "cds-yu", material: "CdS", name: "Yu 2003", by: "microscopy", sizes: [1.3, 5.6], reach: [280, 463], reads: "peak", what: "diameter", source: CITE.yu, ...polynomial([-6.6521e-8, 1.9557e-4, -9.2352e-2, 13.29]), epsilon: grows("first", 21536, 2.3, { width: 11 }) },
+  { id: "cds-yu", material: "CdS", name: "Yu 2003", by: "microscopy", sizes: [1.3, 5.6], reach: [280, 463], reads: "peak", what: "diameter", source: CITE.yu, ...polynomial([-6.6521e-8, 1.9557e-4, -9.2352e-2, 13.29]), epsilon: grows("first", 21536, 2.3, { width: { nm: 11 } }) },
   aubert("cds-aubert", "CdS", "X-ray scattering", [2.5, 5.6], [383, 471], [2.471, 5.3, 3.5]),
-  { id: "cdte-yu", material: "CdTe", name: "Yu 2003", by: "microscopy", sizes: [3.4, 9.1], reach: [570, 748], reads: "peak", what: "diameter", source: CITE.yu, ...polynomial([9.8127e-7, -1.7147e-3, 1.0064, -194.84]), epsilon: grows("first", 10043, 2.12, { width: 18 }) },
+  { id: "cdte-yu", material: "CdTe", name: "Yu 2003", by: "microscopy", sizes: [3.4, 9.1], reach: [570, 748], reads: "peak", what: "diameter", source: CITE.yu, ...polynomial([9.8127e-7, -1.7147e-3, 1.0064, -194.84]), epsilon: grows("first", 10043, 2.12, { width: { nm: 18 } }) },
   aubert("cdte-aubert", "CdTe", "published sizes", [2.5, 11], [471, 782], [1.5, 7.1, 8.9]),
   {
-    id: "znse-toufanian", material: "ZnSe", name: "Toufanian 2021", by: "X-ray scattering", sizes: [2.07, 5.75], reach: [355, 422], reads: "peak", what: "diameter", source: CITE.toufanian,
+    id: "znse-toufanian", material: "ZnSe", name: "Toufanian 2021", by: "X-ray scattering", sizes: [2.07, 5.75], reach: [361, 422], reads: "peak", what: "diameter", source: CITE.toufanian,
     size: (nm) => 215 / (459 - nm),
     sum: (nm) => ({ steps: ["d = 215/(459 \u2212 \u03bb), with \u03bb and d in nm.", `d = 215 / (459 \u2212 ${nm.toFixed(1)}) = ${(215 / (459 - nm)).toFixed(2)} nm.`], d: r(215 / (459 - nm), 2) }),
-    epsilon: grows("first", 35100, 1.71),
+    epsilon: grows("first", 35100, 1.71, { note: "for bands as narrow as those in the paper" }),
   },
   {
-    id: "zno-meulenkamp", material: "ZnO", name: "Meulenkamp 1998", by: "microscopy", sizes: [2.5, 6.5], reach: [325, 366], reads: "half", what: "diameter", source: CITE.meulenkamp,
+    id: "zno-meulenkamp", material: "ZnO", name: "Meulenkamp 1998", by: "microscopy and X-ray diffraction", sizes: [2.5, 6.5], reach: [325, 366], reads: "half", what: "diameter", source: CITE.meulenkamp,
     size: (nm) => across(1240 / nm - 3.301) / 10,
     sum: (nm) => {
       const k = r(1240 / nm - 3.301, 4);
@@ -374,6 +380,15 @@ export interface Dots {
   without?: string;
 }
 
+/** The half-width that a coefficient is for, in nm at this wavelength, and in words. */
+function widthFor(e: NonNullable<Curve["epsilon"]>, nm: number): { nm: number; said: string } | undefined {
+  const w = e.width;
+  if (!w) return undefined;
+  if ("nm" in w) return { nm: w.nm, said: `${w.nm} nm` };
+  const wide = r(HC_EV_NM / (HC_EV_NM / nm - w.eV) - nm, 1);
+  return { nm: wide, said: `${w.eV} eV, which is ${wide.toFixed(1)} nm here` };
+}
+
 const list = (words: string[]) => (words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`);
 
 export function dots(o: DotsInput): Dots | string {
@@ -398,7 +413,7 @@ export function dots(o: DotsInput): Dots | string {
     const { p, under } = read(o.trace, !!o.background);
     a = valueAt(p, e.at) - under;
     if (!Number.isFinite(a)) return { ...out, without: `The absorption coefficient of ${curveName(k)} is for ${e.at} nm, where this spectrum has no reading that can be used.` };
-  } else if (o.widen && e.width && place.half) a *= place.half / e.width;
+  } else if (o.widen && place.half) a *= place.half / (widthFor(e, place.nm)?.nm ?? place.half);
   if (!(a > 0)) return { ...out, without: "The absorbance has to be above zero for a concentration." };
   out.epsilon = e.of(found.d, place.nm);
   out.a = a;
@@ -427,7 +442,8 @@ export function dotsReport(o: DotsInput, found: Dots): Report {
   const out: Report = { results: [], steps: [], cautions: [], sources: [k.source], written: { result: "", method: [] } };
   const say = (text: string) => out.cautions.push(text);
   const symbol = k.reads === "half" ? "\u03bb_{\u00bd}" : "\u03bb";
-  const how = k.by === "microscopy" ? "electron microscopy" : k.by;
+  const way = (c: Curve) => c.by.replace("microscopy", "electron microscopy");
+  const how = way(k);
 
   out.results.push({ name: k.what === "diameter" ? "Diameter" : "Edge length", value: `${found.d.toFixed(2)} nm`, note: `${curveName(k)}, from ${how}` });
   out.steps.push(`${READS[place.type]}: ${symbol} = ${nm.toFixed(1)} nm.`);
@@ -435,6 +451,7 @@ export function dotsReport(o: DotsInput, found: Dots): Report {
   out.steps.push(`Size of ${material} dots, from the curve of ${curveName(k)}: ${first}`, ...rest);
 
   const e = k.epsilon;
+  const wide = e && place.half !== undefined ? widthFor(e, nm) : undefined;
   if (found.c !== undefined && found.epsilon !== undefined && found.a !== undefined && e) {
     const path = o.path ?? 1;
     const times = o.diluted ?? 1;
@@ -442,10 +459,10 @@ export function dotsReport(o: DotsInput, found: Dots): Report {
     const where = e.at === "first" ? "at the first peak" : `at ${e.at} nm`;
     out.steps.push(`Absorption coefficient of one mole of dots ${where}${e.note ? `, ${e.note}` : ""}: ${e.sum(found.d, nm)}.`);
     let a = Number(found.a.toPrecision(4));
-    if (e.at === "first" && o.widen && e.width && place.half) {
-      const [seen, half] = [Number(place.a.toPrecision(4)), r(place.half, 1)];
-      a = Number(((seen * half) / e.width).toPrecision(4));
-      out.steps.push(`This band is ${half.toFixed(1)} nm wide from its top to half its height, on the long-wavelength side. Those that \u03b5 was measured with were ${e.width} nm. The absorbance they would have shown is A = ${figure(seen)} \u00d7 ${half.toFixed(1)} / ${e.width} = ${figure(a)}.`);
+    if (o.widen && wide) {
+      const [seen, half] = [Number(place.a.toPrecision(4)), r(place.half!, 1)];
+      a = Number(((seen * half) / wide.nm).toPrecision(4));
+      out.steps.push(`This band is ${half.toFixed(1)} nm wide from its top to half its height, on the long-wavelength side. \u03b5 is for bands of ${wide.said}. Such a band would have the absorbance A = ${figure(seen)} \u00d7 ${half.toFixed(1)} / ${wide.nm} = ${figure(a)}.`);
     }
     const c = a / (eps * Number(path.toPrecision(4)));
     out.steps.push(`Concentration of dots: c = A/(\u03b5l) = ${figure(a)} / (${figure(eps)} \u00d7 ${figure(path)}) = ${figure(c, 3)} M${times === 1 ? `, or ${amount(c)}` : `. Before it was diluted ${figure(times)} times: ${figure(c, 3)} \u00d7 ${figure(times)} = ${figure(Number(c.toPrecision(3)) * times, 3)} M`}.`);
@@ -453,14 +470,26 @@ export function dotsReport(o: DotsInput, found: Dots): Report {
       { name: "Concentration", value: amount(found.c), note: times === 1 ? "of dots, not of atoms" : "of dots, before dilution" },
       { name: "Absorption coefficient", value: `${figure(found.epsilon, 3)} ${M}`, note: where },
     );
-    if (e.doubt) say(e.doubt);
     if (found.a > 2 || place.a > 2) say(`The absorbance is ${figure(Math.max(found.a, place.a), 3)}. Above about 2, stray light makes most instruments read too low.`);
     else if (found.a < 0.02) say(`The absorbance is only ${figure(found.a, 2)}, so an offset of 0.002 already matters. A more concentrated sample or a longer cuvette would help.`);
-    if (e.width && place.half && !o.widen && place.half > 1.4 * e.width) say(`This band is ${place.half.toFixed(0)} nm wide from its top to half its height, and those that \u03b5 was measured with were ${e.width} nm. The concentration is then too low. Turn on the correction for the width.`);
+    const off = wide ? wide.nm / place.half! - 1 : 0;
+    if (!o.widen && (off < 1 / 1.15 - 1 || off > 0.15)) say(`This band is ${place.half!.toFixed(0)} nm wide from its top to half its height, and \u03b5 is for bands of ${wide!.said}. That makes the concentration about ${Math.abs(100 * off).toFixed(0)}% too ${off < 0 ? "low" : "high"}. Turn on the correction for the width.`);
     const { p, under } = read(o.trace, !!o.background);
     const beyond = valueAt(p, p.x[p.x.length - 1]) - under;
     if (p.x[p.x.length - 1] > nm + 60 && beyond > 0.05 * place.a) say(`At ${p.x[p.x.length - 1].toFixed(0)} nm, where these dots don\u2019t absorb, the absorbance is still ${figure(beyond, 2)}. That is scattering or a baseline offset, and it makes the concentration too high.`);
   } else if (found.without) out.steps.push(`No concentration: ${found.without}`);
+
+  // coefficients differ more than sizes do
+  const rival = e && curvesFor(k.material).find((c) => c !== k && c.epsilon && c.reads === k.reads);
+  const its = rival && dots({ ...o, curve: rival });
+  const second = rival && typeof its === "object" && its.c !== undefined ? { name: curveName(rival), d: its.d, c: amount(its.c), sum: rival.epsilon!.sum(its.d, nm) } : undefined;
+  const small = [e, rival?.epsilon].map((q) => q?.smallBelow ?? 0).find((below) => nm < below);
+  if (second) {
+    out.results.push({ name: `Concentration by ${second.name}`, value: second.c, note: "see the working" });
+    out.steps.push(`${second.name} measured \u03b5 too. With the size from its own curve, ${second.d.toFixed(2)} nm: ${second.sum}. That gives ${second.c}.${small ? ` For ${material} dots that absorb below about ${small} nm, other measurements agree better with the larger \u03b5.` : ""}`);
+  }
+  if (small && (second || found.c !== undefined)) out.sources.push(CITE.knauf);
+  if (e?.smallBelow && small && found.c !== undefined) say(`For ${material} dots that absorb below about ${small} nm, other measurements give a larger \u03b5 than ${curveName(k)}, so this concentration is probably too high.${second ? ` By ${second.name} it is ${second.c}.` : ""}`);
 
   // how much a small error in reading the band would matter
   if (sizeFrom(k, nm - 1) && sizeFrom(k, nm + 1)) {
@@ -477,7 +506,6 @@ export function dotsReport(o: DotsInput, found: Dots): Report {
     const sizes = others.map((q) => q.d);
     const [a, b] = [Math.min(...sizes).toFixed(2), Math.max(...sizes).toFixed(2)];
     out.results.push({ name: others.length > 1 ? "By other curves" : "By another curve", value: `${a === b ? a : `${a} to ${b}`} nm`, note: "see the working" });
-    const way = (c: Curve) => (c.by === "microscopy" ? "electron microscopy" : c.by);
     out.steps.push(`Other curves for ${material}: ${others.map((q) => `${curveName(q.c)} (${way(q.c)}) gives ${q.d.toFixed(2)} nm${q.inside ? "" : ", outside its sizes"}`).join("; ")}. Sizes from X-ray scattering are often larger than those from microscope images${e ? ", and \u03b5 rises steeply with size, so use the \u03b5 of one paper only with the size from the same paper" : ""}. In a paper, say which curve you used.`);
     out.sources.push(CITE.kuno);
   }
@@ -501,7 +529,7 @@ export function dotsReport(o: DotsInput, found: Dots): Report {
     result: `${o.trace.name}: ${read1}, which gives ${k.what === "diameter" ? "a diameter" : "an edge length"} of ${size}${c === undefined ? "" : ` and a concentration of ${amount(c)}`}.`,
     method: [
       { text: `The size of the ${material} dots was found from ${k.reads === "half" ? "the wavelength at which half of the absorbance of their first absorption band is left" : `the position of their first absorption band${k.reads === "bend" ? " in the second derivative of the spectrum" : ""}`}, with the sizing curve of ${k.name.replace(/ \d+$/, "")}${k.name.startsWith("Meulenkamp") ? "" : " and co-workers"}${k.form ? ` for ${k.form} dots` : ""}, which is based on ${how}.`, cites: [k.source] },
-      ...(c === undefined ? [] : [{ text: `Their concentration was found from the absorbance ${e!.at === "first" ? "of that band" : `at ${e!.at} nm`} and the size-dependent absorption coefficient of the same work${e!.at === "first" && o.widen && e!.width && place.half ? ", corrected for the width of the band" : ""}.`, cites: [k.source] }]),
+      ...(c === undefined ? [] : [{ text: `Their concentration was found from the absorbance ${e!.at === "first" ? "of that band" : `at ${e!.at} nm`} and the size-dependent absorption coefficient of the same work${o.widen && wide ? ", corrected for the width of the band" : ""}.`, cites: [k.source] }]),
     ],
   };
   return out;

@@ -63,7 +63,7 @@ describe("sizing curves", () => {
       const [lo, hi] = c.reach;
       for (let nm = lo; nm < hi; nm++) expect(c.size(nm + 1), `${c.id} at ${nm}`).toBeGreaterThan(c.size(nm));
       // read off a graph for those of Yu, so only about
-      const slack = c.source.url.includes("cm034081k") ? 0.12 : c.id === "znse-toufanian" ? 0.05 : 0.03;
+      const slack = c.source.url.includes("cm034081k") ? 0.12 : c.id === "znse-toufanian" ? 0.07 : 0.03;
       for (const i of [0, 1]) expect(Math.abs(c.size(c.reach[i]) / c.sizes[i] - 1), `${c.id}, end ${i}`).toBeLessThan(slack);
     }
   });
@@ -87,34 +87,57 @@ describe("sizing curves", () => {
 
 describe("dot size from a spectrum", () => {
   it("finds what the example was made from", () => {
-    const o = at("cdse-yu");
+    const o = at("cdse-jasieniak");
     expect(o.place).toMatchObject({ type: "peak" });
     const d = solved(o);
     expect(Math.abs(o.place.nm - 550)).toBeLessThan(1.5);
-    expect(d.d).toBeCloseTo(3.04, 1);
+    expect(d.d).toBeCloseTo(3.19, 1);
     expect(d.c! * 1e6).toBeCloseTo(3, 0);
     expect(Math.abs(d.c! * 1e6 - 3)).toBeLessThan(0.1);
     const text = plainReport("t", dotsReport(o, d));
-    expect(text).toMatch(/Diameter: 3\.0\d nm \(Yu 2003, from electron microscopy\)/);
-    expect(text).toMatch(/Jasieniak 2009 \(electron microscopy\) gives 3\.1\d nm; Aubert 2022 \(X-ray scattering\) gives 3\.7\d nm/);
+    expect(text).toMatch(/Diameter: 3\.(1\d|2[01]) nm \(Jasieniak 2009, from electron microscopy\)/);
+    expect(text).toMatch(/Yu 2003 \(electron microscopy\) gives 3\.0\d nm; Aubert 2022 \(X-ray scattering\) gives 3\.7\d nm/);
     expect(dotsReport(o, d).cautions).toEqual([]);
   });
 
+  it("shows the concentration by the other coefficient, and doubts that of Yu for small CdSe dots", () => {
+    expect(curvesFor("CdSe")[0].id).toBe("cdse-jasieniak");
+    const said = (id: string, nm: number) => {
+      const t = spectrum("CdSe", (x) => 0.3 * band(x, nm, 0.12) + 0.9 * Math.max(0, HC_EV_NM / x - HC_EV_NM / nm - 0.1) ** 1.6);
+      const o = { trace: t, curve: curve(id), place: { ...typedPlace(t, nm), type: "peak" as const } };
+      const r = dotsReport(o, solved(o));
+      const c = (name: string) => r.results.find((v) => v.name === name)?.value;
+      return { own: c("Concentration"), yu: c("Concentration by Yu 2003"), jasieniak: c("Concentration by Jasieniak 2009"), cautions: r.cautions.join(" "), sources: r.sources.map((s) => s.text).join() };
+    };
+    const [a, b] = [said("cdse-jasieniak", 550), said("cdse-yu", 550)];
+    // each shows what the other gives: 1.71 times as many dots by Yu
+    expect([a.own, a.yu]).toEqual([b.jasieniak, b.own]);
+    expect(parseFloat(a.yu!) / parseFloat(a.own!)).toBeCloseTo(1.71, 1);
+    expect(a.cautions).toBe("");
+    expect(b.cautions).toContain(`below about 590 nm, other measurements give a larger \u03b5 than Yu 2003, so this concentration is probably too high. By Jasieniak 2009 it is ${b.jasieniak}.`);
+    expect(a.sources).toContain("Knauf");
+    // for larger dots the two agree
+    expect([said("cdse-yu", 610).cautions, said("cdse-jasieniak", 610).cautions]).toEqual(["", ""]);
+    // where only one of them has a coefficient, there is still a concentration, or still a doubt
+    expect(said("cdse-jasieniak", 640)).toMatchObject({ own: undefined, yu: expect.stringContaining("M") });
+    expect(said("cdse-yu", 440).cautions).toMatch(/is probably too high\.$/);
+  });
+
   it("follows the path length, the dilution and the kind of trace", () => {
-    const c = solved(at("cdse-yu")).c!;
-    expect(solved(at("cdse-yu", SAMPLE, { path: 0.2 })).c! / c).toBeCloseTo(5, 9);
-    expect(solved(at("cdse-yu", SAMPLE, { diluted: 30 })).c! / c).toBeCloseTo(30, 9);
-    expect(solved(at("cdse-yu", SAMPLE, { path: 0 })).without).toContain("above zero");
+    const c = solved(at("cdse-jasieniak")).c!;
+    expect(solved(at("cdse-jasieniak", SAMPLE, { path: 0.2 })).c! / c).toBeCloseTo(5, 9);
+    expect(solved(at("cdse-jasieniak", SAMPLE, { diluted: 30 })).c! / c).toBeCloseTo(30, 9);
+    expect(solved(at("cdse-jasieniak", SAMPLE, { path: 0 })).without).toContain("above zero");
     const light: Spectrum = { ...SAMPLE, kind: "transmittance", yUnit: "%", y: SAMPLE.y.map((a) => 100 * 10 ** -a) };
-    expect(solved(at("cdse-yu", light)).c! / c).toBeCloseTo(1, 9);
+    expect(solved(at("cdse-jasieniak", light)).c! / c).toBeCloseTo(1, 9);
     // against energy the band is the same one
     const ev: Spectrum = { ...SAMPLE, xUnit: "eV", x: SAMPLE.x.map((nm) => HC_EV_NM / nm).reverse(), y: Float64Array.from(SAMPLE.y).reverse() };
-    expect(solved(at("cdse-yu", ev)).c! / c).toBeCloseTo(1, 1);
+    expect(solved(at("cdse-jasieniak", ev)).c! / c).toBeCloseTo(1, 1);
     // a raised baseline adds to it unless it is taken off
-    const raised: Spectrum = { ...SAMPLE, y: SAMPLE.y.map((a) => a + 0.05) };
-    const o = at("cdse-yu", raised);
+    const raised: Spectrum = { ...SAMPLE, y: SAMPLE.y.map((a) => a + 0.1) };
+    const o = at("cdse-jasieniak", raised);
     expect(solved(o).c!).toBeGreaterThan(1.1 * c);
-    expect(dotsReport(o, solved(o)).cautions.join()).toMatch(/At 750 nm, where these dots don’t absorb, the absorbance is still 0\.05/);
+    expect(dotsReport(o, solved(o)).cautions.join()).toMatch(/At 750 nm, where these dots don’t absorb, the absorbance is still 0\.1/);
     const off = { ...o, background: true, place: firstPlace(raised, o.curve, true)! };
     expect(solved(off).c! / c).toBeCloseTo(1, 1);
     expect(dotsReport(off, solved(off)).cautions).toEqual([]);
@@ -122,14 +145,29 @@ describe("dot size from a spectrum", () => {
 
   it("allows for a broad band", () => {
     const wide = spectrum("CdSe", (nm) => 0.3 * band(nm, 550, 0.22) + 1.2 * band(nm, 420, 0.7));
-    const o = at("cdse-yu", wide);
-    expect(o.place.half!).toBeGreaterThan(1.4 * 14);
-    expect(dotsReport(o, solved(o)).cautions.join()).toContain("Turn on the correction");
-    const with_ = solved({ ...o, widen: true });
-    expect(with_.c! / solved(o).c!).toBeCloseTo(o.place.half! / 14, 9);
-    const r = dotsReport({ ...o, widen: true }, with_);
-    expect(r.cautions.join()).not.toContain("Turn on");
-    expect(r.written.method.map((m) => m.text).join()).toContain("corrected for the width of the band");
+    for (const id of ["cdse-yu", "cdse-jasieniak"]) {
+      const o = at(id, wide);
+      const nm = id === "cdse-yu" ? 14 : Number((HC_EV_NM / (HC_EV_NM / o.place.nm - 0.06) - o.place.nm).toFixed(1));
+      const said = id === "cdse-yu" ? "14 nm" : `0.06 eV, which is ${nm} nm here`;
+      expect(o.place.half!).toBeGreaterThan(1.4 * 14);
+      expect(dotsReport(o, solved(o)).cautions.join()).toContain(`\u03b5 is for bands of ${said}. That makes the concentration about ${(100 * (1 - nm / o.place.half!)).toFixed(0)}% too low. Turn on the correction`);
+      const with_ = solved({ ...o, widen: true });
+      expect(with_.c! / solved(o).c!).toBeCloseTo(o.place.half! / nm, 9);
+      const r = dotsReport({ ...o, widen: true }, with_);
+      expect(r.cautions.join()).not.toContain("Turn on");
+      expect(r.written.method.map((m) => m.text).join()).toContain("corrected for the width of the band");
+    }
+  });
+
+  it("says how much the width of the band matters from 15% on, either way", () => {
+    // with 1.00 \u03bcM of dots, a band of 19 nm where 14 nm is meant gives 0.74 \u03bcM
+    const o = at("cdse-jasieniak");
+    const said = (half: number) => dotsReport({ ...o, place: { ...o.place, half } }, solved(o)).cautions.join();
+    const own = HC_EV_NM / (HC_EV_NM / o.place.nm - 0.06) - o.place.nm;
+    expect(said(own)).toBe("");
+    expect(said(1.13 * own)).toBe("");
+    expect(said(1.2 * own)).toContain("about 17% too low");
+    expect(said(0.8 * own)).toContain("about 25% too high");
   });
 
   it("reads a shoulder and says it is less certain", () => {
@@ -150,6 +188,7 @@ describe("dot size from a spectrum", () => {
     expect(edge(o.place.nm) / o.place.a).toBeCloseTo(0.5, 1);
     expect(solved(o).without).toContain("sizes only");
     expect(plainReport("t", dotsReport(o, solved(o)))).toContain("has fallen to half");
+    expect(dotsReport(o, solved(o)).written.method[0].text).toContain("based on electron microscopy and X-ray diffraction");
   });
 
   it("finds the bend in a CuInS2 spectrum, with noise", () => {

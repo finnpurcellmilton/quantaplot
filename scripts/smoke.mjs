@@ -1879,9 +1879,21 @@ async function series() {
   await page.locator("#list li select").first().selectOption("emission");
   await tool("Dot size");
   await page.click("#example-dots");
-  check("dots are measured by their first band", /^Diameter 3\.0[1-5] nm Yu 2003.* Concentration (2\.9\d*|3\.?\d*) \u03bcM/.test(await answer()) && (await page.inputValue('#measure select[aria-label="What the dots are made of"]')) === "CdSe", await answer());
+  check("dots are measured by their first band", /^Diameter 3\.(1[5-9]|2[0-3]) nm Jasieniak 2009.* Concentration (2\.9\d*|3\.?\d*) \u03bcM.* Concentration by Yu 2003 5\.\d+ \u03bcM/.test(await answer()) && (await page.inputValue('#measure select[aria-label="What the dots are made of"]')) === "CdSe", await answer());
   await page.fill('#measure input[aria-label="Diluted (times)"]', "10");
   check("and their number before dilution", /Concentration (29\.?\d*|3\d\.?\d*) \u03bcM of dots, before dilution/.test(await answer()), await answer());
+  {
+    const [saved] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
+    const work = readFileSync(await saved.path(), "utf8");
+    const here = page;
+    page = await open();
+    // as it was written up to 0.34.0, when the curve of Yu came first
+    await give("old.quantaplot", work.replace('"sizing": ""', '"curve": ""'));
+    await page.waitForSelector("#answer .results");
+    check("saved work keeps the curve that came first when it was made", work.includes('"sizing": ""') && /^Diameter 3\.0\d nm Yu 2003.* Concentration by Jasieniak 2009 30\.?\d* \u03bcM/.test(await answer()) && (await page.locator("#answer").innerText()).includes("probably too high"), await answer());
+    await page.close();
+    page = here;
+  }
   await page.selectOption('#measure select[aria-label="Sizing curve"]', "cdse-aubert");
   check("another curve gives another size", /^Diameter 3\.7\d nm Aubert 2022, from X-ray scattering/.test(await answer()) && !(await answer()).includes("Concentration"), await answer());
   await page.selectOption('#measure select[aria-label="Sizing curve"]', "cdse-yu");

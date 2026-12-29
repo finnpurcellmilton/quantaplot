@@ -175,11 +175,11 @@ export function exampleSeries(): Spectrum[] {
   });
 }
 
-/** Made-up absorption of CdSe dots with their first peak at 550 nm: 3.04 nm across and 3 \u03bcM, going by the curve of Yu and co-workers. */
+/** Made-up absorption of CdSe dots with their first peak at 550 nm: 3.19 nm across and 3 \u03bcM, going by the curve of Jasieniak and co-workers. */
 export function exampleDots(): Spectrum[] {
   const next = random(550);
   const x = Float64Array.from({ length: 401 }, (_, i) => 350 + i);
-  const [at, a] = [HC_EV_NM / 550, 0.3348];
+  const [at, a] = [HC_EV_NM / 550, 0.5718];
   const band = (e: number, more: number, fwhm: number) => Math.exp(-4 * Math.LN2 * ((e - at - more) / fwhm) ** 2);
   const shape = (e: number) => band(e, 0, 0.125) + 0.55 * band(e, 0.19, 0.19) + 0.7 * band(e, 0.46, 0.3) + (1.9 * Math.max(0, e - at - 0.12) ** 1.5) / (1 + Math.exp(-(e - at - 0.42) / 0.1));
   const y = x.map((nm) => (a * shape(HC_EV_NM / nm)) / shape(at) + 0.0006 * (next() + next() + next() - 1.5));

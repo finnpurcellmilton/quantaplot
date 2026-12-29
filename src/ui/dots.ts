@@ -17,7 +17,8 @@ export function dotsTool(p: Parts): ToolPanel {
     material: "",
     /** For a trace whose name says nothing, where the others are made of this. */
     otherwise: "",
-    curve: "",
+    /** The sizing curve; empty for the one that comes first. */
+    sizing: "",
     /** The chosen band, and the trace that it was chosen on. On others the first one is taken. */
     at: undefined as number | undefined,
     on: undefined as number | undefined,
@@ -33,7 +34,7 @@ export function dotsTool(p: Parts): ToolPanel {
   const materialOf = (t: Trace) => (set.material in MATERIALS ? set.material : materialIn(t.name) ?? (set.otherwise in MATERIALS ? set.otherwise : undefined));
   const curveOf = (t: Trace): Curve | undefined => {
     const all = curvesFor(materialOf(t) ?? "");
-    return all.find((c) => c.id === set.curve) ?? all[0];
+    return all.find((c) => c.id === set.sizing) ?? all[0];
   };
 
   function placeOf(t: Trace, c: Curve): Place | undefined {
@@ -64,7 +65,7 @@ export function dotsTool(p: Parts): ToolPanel {
         again();
       })),
       field("Made of", choice([...(material ? [] : [["", "Choose\u2026"] as [string, string]]), ...Object.entries(MATERIALS).map(([k, v]): [string, string] => [k, flat(v)])], material ?? "", "What the dots are made of", (v) => {
-        Object.assign(set, { material: v, curve: "", at: undefined, widen: false });
+        Object.assign(set, { material: v, sizing: "", at: undefined, widen: false });
         again();
       })),
     );
@@ -74,7 +75,7 @@ export function dotsTool(p: Parts): ToolPanel {
     const chosen = bandIn(t, c, places);
     first.append(
       Object.assign(field("Sizing curve", choice(curvesFor(material!).map((q) => [q.id, `${curveName(q)} (${q.by}, ${q.sizes[0]} to ${q.sizes[1]} nm)`]), c.id, "Sizing curve", (v) => {
-        Object.assign(set, { curve: v, at: undefined, widen: false });
+        Object.assign(set, { sizing: v, at: undefined, widen: false });
         again();
       })), { className: "wide" }),
       ...(places.length ? [field("First band", choice(places.map((q) => [String(q.at), `${q.nm.toFixed(1)} nm${TYPES[q.type] ?? ""}`]), String(chosen?.at), "First absorption band", (v) => {
@@ -125,7 +126,7 @@ export function dotsTool(p: Parts): ToolPanel {
     const [by, unit] = top >= 1e-3 ? [1e3, "mM"] : top >= 1e-6 ? [1e6, "\u03bcM"] : [1e9, "nM"];
     const head = ["Sample", "First band (nm)", `${c.what === "diameter" ? "Diameter" : "Edge length"} (nm)`, ...(top ? [`Concentration (${unit})`] : [])];
     const cells = rows.map(({ t, place, found }) => [t.name, place?.nm.toFixed(1) ?? "\u2013", found ? `${found.d.toFixed(2)}${found.inside ? "" : " (a guess)"}` : "\u2013", ...(top ? [found?.c === undefined ? "\u2013" : String(Number((found.c * by).toPrecision(3)))] : [])]);
-    answer.append(el("h3", {}, `All ${same.length} spectra, with this curve`), ...copyable(head, cells, "sizes"));
+    answer.append(el("h3", {}, `All ${same.length} spectra, with this curve${top ? ", path length and dilution" : ""}`), ...copyable(head, cells, "sizes"));
   }
 
   function example(): void {
@@ -147,10 +148,13 @@ export function dotsTool(p: Parts): ToolPanel {
     state(of) {
       if (!of) return { ...set };
       const c = curveOf(of[0]);
-      return { ...set, trace: of[0].id, material: c?.material ?? "", otherwise: c?.material ?? "", curve: c?.id ?? "" };
+      return { ...set, trace: of[0].id, material: c?.material ?? "", otherwise: c?.material ?? "", sizing: c?.id ?? "" };
     },
     load(saved) {
       set = taken(start(), saved);
+      // up to 0.34.0 an empty one was that of Yu for CdSe, and saved work keeps it
+      const { curve } = (saved ?? {}) as { curve?: unknown };
+      if (typeof curve === "string") set.sizing = curve || "cdse-yu";
     },
     swap(next) {
       const was = set;

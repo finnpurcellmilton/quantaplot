@@ -365,8 +365,8 @@ describe("saved work and the text for a paper", () => {
 
   it("sets the numbers of a formula lower in what a signal is assigned to", () => {
     const now = (s: string) => assigned(s).replace(/_\{(\d+)\}/g, "[$1]");
-    expect(["CH3", "OCH2CH3", "N(CH3)2", "ArNH2", "C6H5", "CF3", "SiH4"].map(now)).toEqual(["CH[3]", "OCH[2]CH[3]", "N(CH[3])[2]", "ArNH[2]", "C[6]H[5]", "CF[3]", "SiH[4]"]);
+    expect(["CH3", "OCH2CH3", "N(CH3)2", "ArNH2", "C6H5", "CF3", "SiH4", "CHCO2H", "CHMe2", "SiMe3", "ArNO2"].map(now)).toEqual(["CH[3]", "OCH[2]CH[3]", "N(CH[3])[2]", "ArNH[2]", "C[6]H[5]", "CF[3]", "SiH[4]", "CHCO[2]H", "CHMe[2]", "SiMe[3]", "ArNO[2]"]);
     // the place of an atom in a molecule, and what already has its subscripts
-    for (const same of ["H2", "C3", "H2, H6", "H-3", "H3\u2032", "NH", "aromatic", "CH_{3}"]) expect(assigned(same)).toBe(same);
+    for (const same of ["H2", "C3", "Me2", "Ph2", "H2, H6", "H-3", "H3\u2032", "NH", "aromatic", "CH_{3}"]) expect(assigned(same)).toBe(same);
   });
 });

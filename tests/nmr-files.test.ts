@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canTurn, develop, otherHalf, steady, transformed } from "../src/core/nmr";
-import { linesOf, paperText, rowsOf, suggested, type NmrTrace } from "../src/core/nmrsignals";
+import { linesOf, paperText, rowsOf, signalReport, suggested, type NmrTrace } from "../src/core/nmrsignals";
 import type { Spectrum } from "../src/core/types";
 import { openFile, openFolders } from "../src/readers";
 import { squeezed } from "../src/readers/jcampnmr";
@@ -62,6 +62,15 @@ describe("folders of Bruker spectrometers", () => {
     // without its other half, the phase of a finished spectrum can't be turned
     expect(canTurn(s.nmr!)).toBe(false);
     expect(s.nmr!.fid).toBeDefined();
+    // the settings say how long the signal was recorded, also where it isn't in the folder
+    const { fid, ...others } = bruker(ESTER, { spectrum });
+    const { traces: [alone] } = await from({ a: others });
+    expect([alone.nmr!.fid, alone.recorded!.wait, alone.recorded!.recording]).toEqual([undefined, "2 s", `${Number((s.nmr!.fid!.re.length / 6000).toPrecision(3))} s`]);
+    const passed = (q: Spectrum) => signalReport(q as NmrTrace, rowsOf(q as NmrTrace, suggested(q as NmrTrace)), rowsOf(q as NmrTrace, suggested(q as NmrTrace))[1]).cautions.find((c) => c.startsWith("Only"));
+    expect(passed(alone)).toMatch(/^Only 3\.\d s passed from one pulse to the next\./);
+    expect(passed(alone)).toBe(passed(s));
+    // nothing is said where only the pause is known, as in work saved by older versions
+    expect(passed({ ...alone, recorded: { ...alone.recorded!, recording: undefined } })).toBeUndefined();
   });
 
   it("takes a bend off a finished spectrum without touching its lines", async () => {

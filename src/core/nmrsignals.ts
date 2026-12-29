@@ -429,15 +429,20 @@ export function doubtsAbout(t: NmrTrace, rows: SignalRow[]): string[] {
 
 const listOfPpm = (v: number[], nucleus: string): string => `${list(v.map((q) => minus(q.toFixed(nucleus === "1H" ? 2 : 1))))} ppm`;
 
-/** Put a part that was dragged over in the list. Signals that it covers go, and others end where it begins. */
+/**
+ * Put a part that was dragged over in the list. Signals that it covers go, and others end where it begins. A signal that
+ * only gets other limits keeps its pattern and what it is assigned to.
+ */
 export function withPart(list: Listed[], from: number, to: number): Listed[] {
-  const out: Listed[] = [];
+  const [out, gone]: Listed[][] = [[], []];
   for (const s of list) {
     const both = Math.min(s.to, to) - Math.max(s.from, from);
     if (both <= 0) out.push(s);
     else if (both < 0.5 * (s.to - s.from)) out.push(s.from < from && s.to > to ? { ...s, to: from } : s.from < from ? { ...s, to: from } : { ...s, from: to });
+    else gone.push(s);
   }
-  return [...out, { from, to }].sort((a, b) => a.from - b.from);
+  const [kind, note] = [gone.length === 1 && gone[0].kind, gone.flatMap((g) => g.note ?? []).join(", ")];
+  return [...out, { from, to, ...(kind && { kind }), ...(note && { note }) }].sort((a, b) => a.from - b.from);
 }
 
 const named = new WeakMap<Float64Array, Map<string, Multiplet>>();
@@ -508,12 +513,12 @@ export const wholeOf = (n: number): string => (n >= 0.5 ? n.toFixed(0) : minus(M
 const jText = (J: number[]) => (J.some(Number.isFinite) ? `, J = ${J.filter(Number.isFinite).map((j) => j.toFixed(1)).join(", ")} Hz` : "");
 
 /**
- * What a signal is assigned to, as people type it, with the numbers of a formula as subscripts: CH3, N(CH3)2, C6H5.
+ * What a signal is assigned to, as people type it, with the numbers of a formula as subscripts: CH3, N(CH3)2, CO2H, CHMe2.
  * H2 or C3 alone stay as they are, because there the number is the place of an atom in the molecule.
  */
 export function assigned(note: string): string {
   if (/[_^]\{/.test(note)) return note;
-  return note.replace(/[^\s,;/=\u2013-]+/g, (word) => (/(?:[CNOSPB]|Si)H\d|\)\d|CF\d|C\d+H/.test(word) ? word.replace(/(?<=[A-Za-z)])\d+/g, "_{$&}") : word));
+  return note.replace(/[^\s,;/=\u2013-]+/g, (word) => (/(?:[CNOSPB]|Si)H\d|\)\d|CF\d|C\d+H|[CNSP]O[2-4]|(?:[A-Z]|Si)(?:Me|Et|Pr|Bu|Ph)\d/.test(word) ? word.replace(/(?<=[A-Za-z)])\d+/g, "_{$&}") : word));
 }
 
 /** One signal, "7.26 (d, J = 8.1 Hz, 2H)". */
@@ -522,7 +527,9 @@ export function signalText(r: SignalRow, nucleus: string): string {
   if (nucleus === "13C") return `${minus(r.at.toFixed(1))}${note ? ` (${note})` : r.down ? " (negative)" : ""}`;
   const digits = nucleus === "1H" ? 2 : 1;
   const many = /\bm\b/.test(r.kind);
-  const at = many ? `${minus(r.to.toFixed(digits))}\u2013${minus(r.from.toFixed(digits))}` : minus(r.at.toFixed(digits));
+  const [high, low] = [r.to, r.from].map((v) => minus(v.toFixed(digits)));
+  // a dash beside a minus sign is hard to read
+  const at = !many ? minus(r.at.toFixed(digits)) : high === low ? high : `${high}${/\u2212/.test(high + low) ? " to " : "\u2013"}${low}`;
   return `${at} (${r.kind}${many || /\bs\b/.test(r.kind) ? "" : jText(r.m.J)}${countable(nucleus) ? `, ${wholeOf(r.n)}${symbolOf(nucleus)}` : ""}${note ? `, ${note}` : ""})`;
 }
 
@@ -549,7 +556,7 @@ export function referenced(n: Nmr): Sentence {
 /** The time from one pulse to the next, in s. The signal is recorded in a part of it, in which the sample recovers as well. */
 function betweenPulses(t: NmrTrace): number {
   const { fid } = t.nmr;
-  return Number.parseFloat(t.recorded?.wait ?? "") + (fid ? fid.re.length / fid.width : 0);
+  return Number.parseFloat(t.recorded?.wait ?? "") + (fid ? fid.re.length / fid.width : Number.parseFloat(t.recorded?.recording ?? ""));
 }
 const seconds = (v: number) => `${v < 10 ? v.toFixed(1).replace(/\.0$/, "") : v.toFixed(0)} s`;
 
@@ -581,7 +588,7 @@ export function signalReport(t: NmrTrace, rows: SignalRow[], picked: SignalRow, 
       ...(m.J.length ? [`${mhz.toFixed(2)} Hz are one ppm at this frequency. The pattern \u201c${m.name}\u201d with J = ${m.J.map((j) => j.toFixed(1)).join(" and ")} Hz and lines ${m.width.toFixed(1)} Hz wide was fitted to the spectrum in this range, and explains ${(100 * (1 - m.off)).toFixed(m.off < 0.01 ? 1 : 0)}% of it.`] : []),
       ...(picked.mixed ? [`It is a broad line with narrow ones on its side. As the spectrum doesn\u2019t come down between them, they are counted together.`] : picked.broad ? [`It is so broad that no line of it stands out. Its place and its area are those of one broad line on a straight base, fitted to the spectrum in steps of 0.05 ppm.`] : []),
       ...(counts && picked.foot ? [`Under this signal lies the foot of the line at ${ppm(picked.foot.at, nucleus)}, which is far taller. From the readings at both ends of the signal, ${(100 * picked.foot.share).toFixed(0)}% of the area belongs to it and is taken off.`] : []),
-      ...(counts ? [reference ? (reference === picked ? `The area of this signal was set to ${counted!.n} ${symbol}, and the others follow from it.` : `Its area is ${(picked.area / reference.area).toFixed(3)} times that of the signal at ${ppm(reference.at, nucleus)}, which was set to ${counted!.n} ${symbol}: ${(picked.area / reference.area).toFixed(3)} \u00d7 ${counted!.n} = ${picked.n.toFixed(2)}.`) : `${compound ? `Of the scales at which most areas are near whole numbers, the program chose the one that suits the ${compound.H} H of ${indexed(compound.formula)}, the structure on the figure, best.` : "The program chose a scale at which most areas are near whole numbers."} Type the number for one signal that you are sure of, and the others follow.`] : []),
+      ...(counts ? [reference ? (reference === picked ? `The area of this signal was set to ${counted!.n} ${symbol}, and the others follow from it.` : `Its area is ${(picked.area / reference.area).toFixed(3)} times that of the signal at ${ppm(reference.at, nucleus)}, which was set to ${counted!.n} ${symbol}: ${(picked.area / reference.area).toFixed(3)} \u00d7 ${counted!.n} = ${picked.n.toFixed(2)}.`) : counted ? `The part from ${minus((counted.to + t.nmr.how.moved).toFixed(digits))} to ${minus((counted.from + t.nmr.how.moved).toFixed(digits))} ppm was set to ${counted.n} ${symbol}, and all numbers follow from it.` : `${compound ? `Of the scales at which most areas are near whole numbers, the program chose the one that suits the ${compound.H} H of ${indexed(compound.formula)}, the structure on the figure, best.` : "The program chose a scale at which most areas are near whole numbers."} Type the number for one signal that you are sure of, and the others follow.`] : []),
     ],
     cautions,
     sources: [CITE.gottlieb, CITE.fulmer],

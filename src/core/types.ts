@@ -159,6 +159,8 @@ export interface Recorded {
   pulses?: string;
   /** The time between a scan and the pulse of the next one, besides that of recording, as in "1 s". */
   wait?: string;
+  /** How long the signal was recorded after each pulse, where the signal itself isn't there to tell. */
+  recording?: string;
   temperature?: string;
   resolution?: string;
   /** For a chromatogram: whether a liquid or a gas carried the sample, what saw it come out, and how much was injected. */

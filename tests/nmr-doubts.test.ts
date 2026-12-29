@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { develop, startWith, steady, type Nmr } from "../src/core/nmr";
 import { findPeaks, misplaced, perProton } from "../src/core/nmrpeaks";
-import { amountReport, beyond, doubtsAbout, linesOf, paperText, rowsOf, signalReport, suggested, tally, windowOf, withPart, without, type NmrTrace, type SignalRow } from "../src/core/nmrsignals";
+import { amountReport, beyond, doubtsAbout, linesOf, paperText, rowsOf, signalReport, signalText, suggested, tally, windowOf, withPart, without, type NmrTrace, type SignalRow } from "../src/core/nmrsignals";
 import { recorded, type Group, type Recording } from "./make-nmr";
 
 /* What the list of NMR signals leaves out, or can't know, it has to say. */
@@ -272,6 +272,36 @@ describe("signals of less than half an H", () => {
     const typed = { from, to, n: 3 };
     const n = rowsOf(long, suggested(long, typed), typed).filter((r) => !r.item.skip).map((r) => r.n);
     [3, 180, 2].forEach((v, i) => expect(Math.abs(n[i] / v - 1)).toBeLessThan(0.05));
+  });
+});
+
+describe("the line for a paper", () => {
+  it("writes ranges of negative shifts with \u201cto\u201d, and one number where both ends are the same", () => {
+    const written = (from: number, to: number, nucleus: string) => signalText({ item: { from, to }, from, to, at: (from + to) / 2, kind: "m", n: 3, area: 3, m: { name: "m", J: [], at: 0, width: 1, off: 0 } }, nucleus);
+    expect(written(-53.4, -53.3, "19F")).toBe("\u221253.3 to \u221253.4 (m, 3F)");
+    expect(written(-56.64, -56.61, "19F")).toBe("\u221256.6 (m, 3F)");
+    expect(written(-0.03, 0.12, "1H")).toBe("0.12 to \u22120.03 (m, 3H)");
+    expect(written(7.18, 7.36, "1H")).toBe("7.36\u20137.18 (m, 3H)");
+  });
+
+
+  it("keeps what a signal is assigned to when it gets other limits", () => {
+    const list = [{ from: 1.2, to: 1.4, note: "CH3", kind: "t" }, { from: 4.2, to: 4.4, note: "OCH2" }, { from: 4.5, to: 4.6 }];
+    expect(withPart(list, 1.15, 1.45)[0]).toEqual({ from: 1.15, to: 1.45, note: "CH3", kind: "t" });
+    // two signals that become one keep the names of both
+    expect(withPart(list, 4.1, 4.7)[1]).toEqual({ from: 4.1, to: 4.7, note: "OCH2" });
+    expect(withPart(list, 1, 4.45)[0]).toEqual({ from: 1, to: 4.45, note: "CH3, OCH2" });
+    // a part of a signal is a new one
+    expect(withPart(list, 1.2, 1.25)).toEqual([{ from: 1.2, to: 1.25 }, { from: 1.25, to: 1.4, note: "CH3", kind: "t" }, list[1], list[2]]);
+  });
+
+  it("says from which part the numbers follow when the signal with the typed one got other limits", () => {
+    const t = spectrum([chloroform, { ppm: 7.9, n: 2 }, { ppm: 3.88, n: 3 }]);
+    const { from, to } = suggested(t).find((s) => s.from < 3.88 && s.to > 3.88)!;
+    const typed = { from, to, n: 6 };
+    const rows = rowsOf(t, withPart(suggested(t, typed), from - 0.02, to + 0.02), typed);
+    expect(rows.filter((r) => !r.item.skip).map((r) => r.n.toFixed(0))).toEqual(["6", "4"]);
+    expect(signalReport(t, rows, rows[1], typed).steps.join(" ")).toMatch(/The part from 3\.\d{3} to 3\.\d{3} ppm was set to 6 H, and all numbers follow from it\./);
   });
 });
 

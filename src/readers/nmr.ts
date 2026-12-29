@@ -114,6 +114,7 @@ async function bruker(path: string, read: Read, has: (name: string) => boolean, 
     ...(numberIn(a, "NS") && { scans: numberIn(a, "NS") }),
     ...(a.get("PULPROG") && { pulses: a.get("PULPROG") }),
     ...(waits > 0 && { wait: seconds(waits) }),
+    ...(!fid && width && numberIn(a, "TD") && { recording: seconds(numberIn(a, "TD")! / 2 / width) }),
     ...(temperature && temperature > 100 && { temperature: `${temperature.toFixed(0)} K` }),
   };
   const solvent = a.get("SOLVENT");
@@ -200,7 +201,8 @@ export function readJeol(b: Uint8Array, file: string): Spectrum {
     const x = Float64Array.from({ length: n }, (_, i) => a + ((z - a) * i) / Math.max(1, n - 1));
     const up = z > a;
     const turn = (q: Float64Array) => (up ? q : q.slice().reverse());
-    return spectrum({ ...about, made: { x: turn(x), y: turn(re), ...(im && { im: turn(im) }) } }, name, file, recorded);
+    const long = num("x_acq_time");
+    return spectrum({ ...about, made: { x: turn(x), y: turn(re), ...(im && { im: turn(im) }) } }, name, file, { ...recorded, ...(long && { recording: seconds(long) }) });
   }
   const width = num("x_sweep") ?? (points - 1) / Math.abs(ends[1] - ends[0]);
   if (!im || !(width > 0) || !(mhz > 0)) throw new ReadError("This JEOL file holds something else than a simple NMR signal.");

@@ -200,7 +200,7 @@ export function nmrTools(p: Parts): NmrTools {
     const could = impurities(linesOf(t).peaks, nucleus, t.nmr.solvent, offsetOf(t)).filter((i) => all.some((r) => !r.item.skip && i.at.some((q) => q >= r.from && q <= r.to)));
     if (could.length) {
       const details = el("details", {}, el("summary", {}, `Peaks that could come from ${could.length === 1 ? "a common impurity" : "common impurities"}`));
-      details.append(el("ul", {}, ...could.map((i) => el("li", {}, rich(`${i.name.charAt(0).toUpperCase()}${i.name.slice(1)}: ${i.at.map((q) => minus(q.toFixed(H ? 2 : 1))).join(", ")} ppm`)))), el("p", { className: "small" }, "All its known peaks are there, but they can also be from the sample. Untick a signal under \u201cCount\u201d to leave it out."));
+      details.append(el("ul", {}, ...could.map((i) => el("li", {}, rich(`${i.name.replace(/^((?:n|tert)-)?(\w)/, (_, by = "", first) => by + first.toUpperCase())}: ${i.at.map((q) => minus(q.toFixed(H ? 2 : 1))).join(", ")} ppm`)))), el("p", { className: "small" }, "All its known peaks are there, but they can also be from the sample. Untick a signal under \u201cCount\u201d to leave it out."));
       answer.append(details);
     }
     const text = paperText(t, all);

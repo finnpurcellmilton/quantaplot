@@ -317,7 +317,7 @@ describe("the working", () => {
     expect(said({ sample: [{ ...o.sample[0], absorbance: 0.33 }] })).toContain("below about 0.1");
     expect(said({ sample: [{ ...o.sample[0], absorbance: 0.004 }] })).toContain("by 25%");
     expect(said({ excitation: 530 })).toMatch(/scattered light.*470 to 510 nm/);
-    expect(said({ range: [495, 590] })).toContain("one end of the range");
+    expect(said({ range: [495, 590] })).toContain("where the range ends");
     expect(said({ phiRef: 3, standard: undefined })).toContain("above 100%");
     expect(yieldReport({ ...o, sample: [{ ...o.sample[0], absorbance: 0.33 }] }).steps.join(" ")).toContain("common shortcut");
   });

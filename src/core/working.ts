@@ -1,11 +1,12 @@
-import { BROAD, findFeatures, flatBackground, flatTop, measurePeak, stretchOf, type Feature, type Peak } from "./peak";
+import { BROAD, type Feature, findFeatures, flatBackground, flatTop, measurePeak, type Peak, stretchOf } from "./peak";
+import { list } from "./labels";
 import type { Prep } from "./prepare";
 import { toUnit, usable, type Points } from "./process";
 import { CITE, type Source } from "./sources";
 import { canTauc, fitEdge, isPercent, offset, suggestRange, tauc, type Transition } from "./tauc";
 import type { Recorded, Spectrum, XUnit } from "./types";
 import { convertX, HC_EV_NM, isPhoton } from "./units";
-import { emitted, lightFor, relativeYield, type Solution, type Standard } from "./yield";
+import { emitted, lightFor, relativeYield, type Emitted, type Solution, type Standard } from "./yield";
 
 /** An answer with the working behind it. Text can hold `_{}` and `^{}` for sub- and superscripts. */
 export interface Report {
@@ -354,12 +355,31 @@ export interface YieldInput {
 
 export const percent = (phi: number): string => `${100 * phi < 9.95 ? (100 * phi).toFixed(1) : (100 * phi).toFixed(0)}%`;
 
+/** From this share of its height on, the end of an emission spectrum is more than noise. */
+const STILL = 0.03;
+
+/**
+ * What the ends of the range say. Emission that goes on beyond them isn't counted, and a straight line from one to the
+ * other takes it for background. `off` is what missing light does to the yield.
+ */
+function endsDoubt(name: string, i: Emitted, off: "low" | "high"): string | undefined {
+  const [first, last] = i.ends;
+  const later = last > first;
+  const at = `${i.range[later ? 1 : 0].toFixed(0)} nm`;
+  const high = `${Math.round(100 * i.cut)}% of its height`;
+  if (i.line > 0.1 || (i.line > 0 && i.cut > STILL)) return `The straight line takes off ${i.line < 1 ? `${Math.round(100 * i.line)}%` : "all"} of the area of ${name}, which is still at ${high} at ${at}. That is right only if the solvent alone gives as much light there. If it is emission that goes on beyond the range, leave the line out.`;
+  if (!(i.cut > STILL)) return undefined;
+  if (Math.min(first, last) > STILL && Math.abs(first - last) < 0.05) return `${name} is still at ${high} at both ends of the range. If the solvent alone gives as much light, take off a scan of it under \u201cPrepare the data\u201d, or else the straight line between the ends. If it is emission, widen the range.`;
+  return `${name} is still at ${high} at ${at}, where the range ${later ? "ends" : "begins"}. Emission beyond that isn\u2019t counted, which makes the yield too ${off}. Widen the range, or record more of the spectrum if you can.`;
+}
+
 export function yieldReport(o: YieldInput): Report {
   const out: Report = { results: [], steps: [], cautions: [], sources: [BROUWER], written: { result: "", method: [] } };
   const at = o.excitation === undefined ? "" : ` at ${figure(o.excitation)} nm`;
   // two solutions can only be compared in cells of one width, so one that wasn't corrected is taken to have stood in the same cell as those that were
   const cells = new Map([...o.sample, ...o.reference].flatMap(({ emission: { prep } }) => (prep?.inner ? [[prep.inner.cell / prep.inner.path, prep.inner.cell] as const] : [])));
   const [[over, wide]] = cells.size === 1 ? cells : [[1, 1] as const];
+  let doubted = false;
   const solve = (list: Cuvette[], role: string): Solution[] =>
     list.map(({ emission, absorbance }) => {
       const i = emitted(emission, o.range, o.background);
@@ -381,7 +401,9 @@ export function yieldReport(o: YieldInput): Report {
       if (a !== absorbance && !inner) out.cautions.push(`${emission.name} wasn\u2019t corrected for the inner filter effect, as others here were. It was taken to have stood in the same cell, ${figure(wide)} cm wide. If its cell was another one, the answer is wrong.`);
       if (a > 0.1 && !inner) out.cautions.push(`${emission.name} has an absorbance of ${figure(a, 2)}${within}. IUPAC advises staying below about 0.1, to avoid inner-filter effects.`);
       else if (absorbance < 0.01) out.cautions.push(`${emission.name} has an absorbance of only ${figure(absorbance, 2)}. A baseline error of 0.001 would change the answer by ${Math.round(0.1 / absorbance)}%.`);
-      if (i.cut > 0.03) out.cautions.push(`${emission.name} is still at ${Math.round(100 * i.cut)}% of its height at one end of the range. Widen the range if emission is cut off, or take off the background.`);
+      const doubt = endsDoubt(emission.name, i, role === "Sample" ? "low" : "high");
+      if (doubt) out.cautions.push(doubt);
+      doubted ||= !!doubt;
       if (o.excitation !== undefined && i.range[0] < o.excitation + 5 && i.range[1] > o.excitation) out.cautions.push(`The range for ${emission.name} starts at ${i.range[0].toFixed(0)} nm, so it may count scattered light from excitation at ${figure(o.excitation)} nm. Start it further above.`);
       return solution;
     });
@@ -392,6 +414,11 @@ export function yieldReport(o: YieldInput): Report {
   const all = o.sample.length + o.reference.length;
   const [sample, reference] = [solve(o.sample, "Sample"), solve(o.reference, "Reference")];
   const y = relativeYield(sample, reference, o.n, o.nRef, o.phiRef);
+  /** The yield if this were different in each solution. */
+  const otherwise = (change: (c: Cuvette) => Partial<Solution>): number => {
+    const [s, r] = [[sample, o.sample] as const, [reference, o.reference] as const].map(([list, from]) => list.map((q, k) => ({ ...q, ...change(from[k]) })));
+    return relativeYield(s, r, o.n, o.nRef, o.phiRef).phi;
+  };
   const ratio = (r: string, list: Solution[], v: { slope: number; error?: number }) =>
     list.length === 1
       ? `I${r}/f${r} = ${figure(list[0].area, 5)} / ${figure(lightFor(list[0]), 5)} = ${figure(v.slope)}`
@@ -406,16 +433,20 @@ export function yieldReport(o: YieldInput): Report {
   if (known) out.steps.push(`The value for the reference is itself uncertain by \u00b1${o.standard!.error}, which is \u00b1${(100 * known).toFixed(1)}% of the answer.${scatter ? ` With the \u00b1${(100 * scatter).toFixed(1)} from the scatter between dilutions, that makes \u00b1\u221a(${(100 * scatter).toFixed(1)}^{2} + ${(100 * known * y.phi).toFixed(1)}^{2}) = \u00b1${(100 * total).toFixed(1)}.` : ""}`);
   out.steps.push("This holds if both were measured with the same excitation wavelength, slits and detector settings, and the spectra are corrected for the detector's response.");
 
+  const none = [...sample, ...reference].filter((q) => !(q.area > 0));
+  const found = !none.length && Number.isFinite(y.phi);
+  if (none.length) out.cautions.unshift(`No light is left of ${list(none.map((q) => q.name))}, so there is no yield. ${o.background ? "The straight line took off more than there was." : "More was taken off as a blank or background than there was."}`);
   out.results.push({
     name: "Quantum yield",
-    value: Number.isFinite(y.phi) ? percent(y.phi) : "\u2014",
+    value: found ? percent(y.phi) : "\u2014",
     note: scatter
       ? `\u00b1${(100 * total).toFixed(1)} from the scatter between dilutions${known ? " and the error of the reference" : ". The error of the reference is not in it"}`
       : o.standard ? `against ${o.standard.name} in ${o.standard.solvent}${known ? `, whose own error makes this at least \u00b1${(100 * total).toFixed(1)}` : ""}` : `against a reference of ${o.phiRef}`,
   });
+  if (o.background && doubted) out.results.push({ name: "Without the straight line", value: percent(otherwise((c) => ({ area: emitted(c.emission, o.range, false).area }))), note: "with all of the light in the range" });
   const against = o.standard ? `${o.standard.name} in ${o.standard.solvent}` : "[reference dye and its solvent]";
   const [value] = out.results;
-  out.written.result = `${o.sample[0].emission.name}: photoluminescence quantum yield of ${value.value}${value.note?.startsWith("\u00b1") ? ` ${value.note.split(" ")[0]}` : ""}, relative to ${against}.`;
+  out.written.result = !found ? `${o.sample[0].emission.name}: no quantum yield was found, because no light was left after the background was taken off.` : `${o.sample[0].emission.name}: photoluminescence quantum yield of ${value.value}${value.note?.startsWith("\u00b1") ? ` ${value.note.split(" ")[0]}` : ""}, relative to ${against}.`;
   const covers = [...new Set([...o.sample, ...o.reference].map((c) => emitted(c.emission, o.range, o.background).range.map((v) => v.toFixed(0)).join(" to ")))];
   out.written.method.push(
     {

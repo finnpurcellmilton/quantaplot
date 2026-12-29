@@ -48,19 +48,31 @@ export const absorbed = (a: number): number => 1 - 10 ** -a;
 /** How much light the emission of a solution stands for: what is absorbed in all of it, or what would be without an inner filter effect. */
 export const lightFor = (s: Pick<Solution, "absorbance" | "straight">): number => (s.straight ? Math.LN10 * s.absorbance : absorbed(s.absorbance));
 
+export interface Emitted {
+  area: number;
+  range: [number, number];
+  /** The height at the lower and at the upper end of the range, as a share of the highest reading. */
+  ends: [number, number];
+  /** The higher of the two. */
+  cut: number;
+  /** The share of the area that a straight line between the ends took off. */
+  line: number;
+}
+
 /** Photons emitted, in the units of the instrument, with an optional sloping background taken off. */
-export function emitted(s: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, range: [number, number] | undefined, background: boolean): { area: number; range: [number, number]; cut: number } {
+export function emitted(s: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, range: [number, number] | undefined, background: boolean): Emitted {
   const p = toUnit(s, "nm");
   const n = p.x.length;
   const lo = Math.max(p.x[0], range?.[0] ?? -Infinity);
   const hi = Math.min(p.x[n - 1], range?.[1] ?? Infinity);
-  if (!(hi > lo)) return { area: NaN, range: [lo, hi], cut: 0 };
+  if (!(hi > lo)) return { area: NaN, range: [lo, hi], ends: [0, 0], cut: 0, line: 0 };
   const [a, b] = [end(p, lo, hi, 1), end(p, lo, hi, -1)];
   const under = background ? ((a + b) / 2) * (hi - lo) : 0;
   let top = 0;
   for (let i = 0; i < n; i++) if (p.x[i] >= lo && p.x[i] <= hi) top = Math.max(top, p.y[i]);
-  // with the background off, the ends are zero by construction and say nothing about lost emission
-  return { area: area(p, [lo, hi]) - under, range: [lo, hi], cut: background ? 0 : Math.max(a, b) / top };
+  const all = area(p, [lo, hi]);
+  // the heights are those of the readings, line or not: only they can tell a background from emission that goes on
+  return { area: all - under, range: [lo, hi], ends: [a / top, b / top], cut: Math.max(a, b) / top, line: under / all };
 }
 
 /** The mean of the few points at one end of the range. */

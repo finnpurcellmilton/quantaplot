@@ -1549,9 +1549,19 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
     }
   }
 
+  /** What the frame leaves out of a picture of another shape, where nobody has chosen a part of it. */
+  function cutOff(p: Picture): string {
+    const c = geometry?.crop;
+    if (!c || shows(p) !== "picture" || st.parts[p.id]) return "";
+    const lost = Math.round(100 * (1 - (c.width * c.height) / (p.width * p.height)));
+    return lost < 2 ? "" : `The frame has another shape than this picture and cuts off ${lost}% of it, ${c.width < 0.99 * p.width ? "at the left and right" : "at the top and bottom"}. Another \u201cShape\u201d under \u201cSize and text\u201d changes that. `;
+  }
+
   function hint(): string {
     const p = current();
-    if (!p) return "";
+    return p ? `${cutOff(p)}${howTo(p)}` : "";
+  }
+  function howTo(p: Picture): string {
     const more = " Shift and drag to move the picture, Ctrl and the wheel to zoom.";
     if (shows(p) === "pattern" || (isPattern(p) && st.tool === "lattice")) return `${centring ? "Click the middle of the pattern." : st.tool === "lattice" ? `Click on ${st.set.rings ? "rings" : "spots"} to add or remove them. Drag to zoom.` : "Drag to zoom."}${more}`;
     if (st.tool === "level") return `Drag a box over a part that is flat.${more}`;

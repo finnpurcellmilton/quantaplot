@@ -1928,6 +1928,12 @@ async function microscopy() {
   await ready(1);
   check("a DigitalMicrograph file opens with its scale", /TEM.*200 kV.*0\.25 nm per pixel/s.test(await page.locator("#pictures").innerText()), (await page.locator("#pictures").innerText()).replace(/\s+/g, " "));
   check("and is drawn with a scale bar", /class="scale"/.test(await figure()) && />\d+ nm</.test(await figure()));
+  const under = [];
+  for (const shape of ["auto", "0.55", "auto"]) {
+    await page.selectOption("#ratio", shape);
+    under.push(await page.locator("#hint").innerText());
+  }
+  check("a frame of another shape says what it cuts off", /cuts off 4\d% of it, at the top and bottom/.test(under[1]) && !/cuts off/.test(under[0] + under[2]), under[1]);
   await tool("Particles");
   await page.click("#find");
   await page.waitForSelector("#analyse .results");

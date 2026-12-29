@@ -5,7 +5,7 @@ import { ReadError, tidy, type Kind, type Place, type Recorded, type Spectrum } 
 import { conditionOf } from "../core/series";
 import { alikeInSteps, aloneNote, rateText, baseName, decayKind, DRIVEN, errorIn, errorsAmong, errorsNote, isNext, isPosition, kindOf, neverBack, leftNote, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type Beside, type Left } from "./columns";
 import { electrodePairs, mended } from "./electrode";
-import { countsRows, isApart, isSetting, listed, listedOver, loneIn, overTable, titleFor } from "./heads";
+import { acrossIn, countsRows, isApart, isSetting, listed, listedOver, loneIn, overTable, titleFor } from "./heads";
 import { checkG } from "./jasco";
 import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, markOver, marksIn, mayHaveErrors, numberFrom, plusMinus, unsureNote, type Hole, type Mark, type Unsure } from "./numbers";
@@ -595,9 +595,11 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     for (const c of even) out.push(make(c, c + 1, over[c] || over[c + 1] || (differ ? nameBy(c + 1, c) : "")));
   } else {
     const starts = col.map((_, c) => c).filter((c) => c === 0 || begins(c));
-    for (const [k, x] of starts.entries()) {
+    for (const [k, first] of starts.entries()) {
+      const mineAll = col.map((_, c) => c).filter((c) => c === first || (c > first && c < (starts[k + 1] ?? width) && used[c]));
+      const x = mineAll[acrossIn(mineAll.map(text1), mineAll.map((c) => col[c]))];
       // the third column of an .xye file is the uncertainty of the second
-      const near = col.map((_, c) => c).filter((c) => c > x && c < (starts[k + 1] ?? width) && used[c] && !(c === 2 && /\.xye$/i.test(source)));
+      const near = mineAll.filter((c) => c !== x && !(c === 2 && /\.xye$/i.test(source)));
       const apart = near.find((c) => isApart([x, c - 1, c, c + 1].map(text1), col[c], col[c + 1]));
       if (apart !== undefined) left.apart = [col[apart].filter(Number.isFinite).length, inFile(apart) + 1];
       const mine = near.filter((c) => c < (apart ?? width));

@@ -50,15 +50,19 @@ const QUANTITY =
 /** "I (A)", "<I>/mA", "Ewe/V", "M (emu/g)" and "Volume (cm3/g)": a letter alone could be a sample, but not with these units. */
 const WITH_UNIT = /^\s*((<?I>?|[Jj]|[Cc]urrent density)\s*[/([]\s*[mun\u00b5\u03bcpk]?A\b|(E|Ewe|U|V|[Pp]otential)\s*[/([]\s*m?V\b|(M|[Mm]agneti[sz]ation|[Mm]oment)\s*[/([]\s*(emu|A)|([Vv]olume|[Qq]uantity)\b.*[/([]\s*(cm|mmol|mL)|H\s*[/([]\s*(k?Oe|m?T)\b)/;
 
+/** An element with its share: "Au (wt%)" is gold, and "S (at%)" sulfur. */
+const SHARE = /^\s*[A-Z][a-z]?\s*[([/,]?\s*(wt|at|mol|mass|weight|atomic)\b/;
+
 export const isQuantity = (s: string): boolean =>
   WITH_UNIT.test(s) ||
-  !/[\p{L}\p{N}]/u.test(
+  (!SHARE.test(s) && !/[\p{L}\p{N}]/u.test(
     plainTitle(s)
       .replace(/(^|\s)(\([^()]*\)|\[[^[\]]*\])/g, " ")
       .replace(/\b(CD|HT)\b/g, " ") // Cd is cadmium
+      .replace(/\bAu\b/g, "gold")
       .replace(QUANTITY, " ")
       .replace(QUANTITY, " "),
-  );
+  ));
 
 /** The first of these that names a sample. */
 export const firstName = (names: string[]): string | undefined => names.map((s) => s.trim()).find((s) => s && !isQuantity(s) && !/^[\d.,\s+-]+$/.test(s));

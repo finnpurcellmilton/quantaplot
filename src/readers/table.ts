@@ -4,7 +4,7 @@ import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
 import type { Spectrum } from "../core/types";
 import { electrodePairs } from "./electrode";
-import { arranged, countsRows, isApart, isLetter, isUnit, listedOver, loneIn, titleFor, withUnit, type Row } from "./heads";
+import { acrossIn, arranged, countsRows, isApart, isLetter, isUnit, listedOver, loneIn, titleFor, withUnit, type Row } from "./heads";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, plusMinus, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, type Offer, type OfferSet } from "./sets";
@@ -325,7 +325,7 @@ function tablesIn(grid: Grid, fewest: number, also?: Wanted): Table[] {
     const xs = (u: Table) => grid.columns[u.x].slice(u.from, u.to).filter(isNumber);
     if (own.length < 2 && own.every((r) => loneIn(r.cells)) && alikeInSteps(xs(above), xs(t))) t.under = above.under ?? above.from;
   }
-  return tables.flatMap((t) => inTurns(grid, t, head));
+  return tables.flatMap((t) => inTurns(grid, t, head)).map((t) => (t.x === t.columns[0] ? { ...t, x: t.columns[acrossIn(t.columns.map((c) => head(c, t.from)), t.columns.map((c) => Array.from(grid.columns[c].slice(t.from, t.to), (v) => (isNumber(v) ? v : NaN))))] } : t));
 }
 
 /** Without titles, X and Y can still take turns: every other column only rises or only falls, and those between don't. */

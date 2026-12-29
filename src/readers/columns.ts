@@ -102,7 +102,8 @@ export function kindOf(title: string): Kind {
   if (/%\s*t\b|\bt\s*%|transmi|^trans\.?$/.test(h)) return "transmittance";
   if (/%\s*r\b|\br\s*%|reflect|^refl?\.$/.test(h)) return "reflectance";
   if (/\babs(olute)?\.?\s+(emission|intensity|irradiance|pl|fluor)/.test(h)) return "emission";
-  if (/\babs(?!olut|orptan|ciss|en[ct])|absorb|optical density|\bo\.?d\.?(\b|_?\d{3}\b)|^a$|^au$/.test(h)) return "absorption";
+  // Au is gold
+  if (/\babs(?!olut|orptan|ciss|en[ct])|absorb|optical density|\bo\.?d\.?(\b|_?\d{3}\b)|^a$/.test(h) || /^(au|AU)$/.test(header)) return "absorption";
   if (/excitation/.test(h)) return "excitation";
   // "em 520" is where the light of an excitation spectrum was read
   if (/\bint|counts|\bcps\b|fluor|emission|lumin|\bs1c?\b|\bfl spectrum\b|(?<![a-z\d])(pl|em(?![\W_]*\d{3}))(?![a-z\d])/.test(h)) return "emission";
@@ -617,6 +618,12 @@ export function alikeInSteps(a: ArrayLike<number>, b: ArrayLike<number>): boolea
   const near = (p: number, q: number) => p / q < LIKE && q / p < LIKE;
   const [[step, size], [other, wide]] = [reach(a), reach(b)];
   return near(step, other) && near(size, wide);
+}
+
+/** The steps between these are the same, or up to `most` times as large as one another. */
+export function isEven(v: number[], most: number): boolean {
+  const steps = v.slice(1).map((q, i) => Math.abs(q - v[i]));
+  return Math.max(...steps) <= most * Math.min(...steps);
 }
 
 /** Do these go up and down from row to row, often and far? Those of a scan never do, also where it runs back or stands still. */

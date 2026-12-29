@@ -1,4 +1,4 @@
-import { COUNTER, kindOf, strictlyMonotonic } from "./columns";
+import { COUNTER, isEven, kindOf, strictlyMonotonic } from "./columns";
 import { isAcross, LABEL, loneIn } from "./heads";
 import { gridOf } from "./named";
 import { isNumeral, numberFrom } from "./numbers";
@@ -22,12 +22,6 @@ const numberIn = (v: Cell): number => (typeof v === "number" ? v : v !== undefin
 /** Titles such as "400 nm", or "X400" as R writes it. */
 const ONE = /^(?:x\s*)?(\d+(?:[.,]\d+)?)\s*(nm|ev|cm\s*\^?[-\u2212\u207b][1\u00b9])?$/i;
 const CALLED: Record<string, string> = { n: "Wavelength (nm)", e: "Energy (eV)", c: "Wavenumber (cm-1)" };
-
-/** The steps between these are the same, or up to `most` times as large as one another. */
-function isEven(v: number[], most: number): boolean {
-  const steps = v.slice(1).map((q, i) => Math.abs(q - v[i]));
-  return Math.max(...steps) <= most * Math.min(...steps);
-}
 
 /** The positions in a row, with what they are and the column that they begin in. */
 function across(row: Cell[], above: Cell[]): { title: string; start: number; v: number[] } | null {

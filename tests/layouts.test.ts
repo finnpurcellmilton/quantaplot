@@ -716,6 +716,35 @@ describe("a column with few readings", () => {
   });
 });
 
+describe("positions in another column than the first", () => {
+  const rows = (n: number, ...cols: ((i: number) => number)[]) => Array.from({ length: n }, (_, i): Cell[] => cols.map((f) => f(i)));
+  const loose = (i: number) => Math.round(40 + 9 * Math.sin(i * 2.3) + 9 * Math.cos(i * 1.1));
+  const got = async (heads: string[], body: Cell[][]) => (await everyWay([heads, ...body])).map(([, list]) => list.map((t) => [t.name.replace(/^(a|My data|Pasted|Sheet)$/, "file"), t.kind, t.x[0], t.x[t.x.length - 1]]));
+
+  test("are found where they are the only column that goes one way", async () => {
+    const scan = rows(40, loose, (i) => loose(i + 3), (i) => Number((i * 1.2e-8).toPrecision(4)));
+    expect(await got(["Iron Ka1", "Copper Ka1", "m"], scan)).toEqual(Array(6).fill([["Iron Ka1", "other", 0, 4.68e-7], ["Copper Ka1", "other", 0, 4.68e-7]]));
+    expect(await got(["Counts", "Wavelength (nm)"], rows(40, loose, (i) => 400 + 5 * i))).toEqual(Array(6).fill([["file", "emission", 400, 595]]));
+    expect(await got(["QD1", "QD2", "Wavelength (nm)"], rows(40, (i) => bell(400 + 5 * i, 480), (i) => bell(400 + 5 * i, 540), (i) => 400 + 5 * i))).toEqual(Array(6).fill([["QD1", "other", 400, 595], ["QD2", "other", 400, 595]]));
+  });
+  test("also when the readings go one way as well", async () => {
+    expect(await got(["Abs", "Concentration (mM)"], rows(5, (i) => 0.2 * i + 0.01, (i) => i))).toEqual(Array(6).fill([["file", "absorption", 0, 4]]));
+    expect((await got(["Yield (%)", "Time (min)"], rows(5, (i) => 60 - 60 / (i + 1), (i) => 5 * i))).map((l) => l.map((q) => q.slice(1)))).toEqual(Array(6).fill([["other", 0, 20]]));
+  });
+  test("a volume, a field or a size stays where it stands", async () => {
+    const up = (i: number) => (i <= 20 ? -10 + i : 30 - i);
+    for (const [heads, body, from] of [
+      [["Volume (mL)", "pH"], rows(12, (i) => i / 2, (i) => 3 + 0.4 * i), 0], [["Field", "Moment", "Time (s)"], rows(41, up, (i) => Math.tanh(up(i) / 3), (i) => 2 * i), -10],
+      [["Diameter", "Eg"], [[3.1, 2.5], [2.2, 2.4], [4.5, 2.3], [2.9, 2.2], [5.2, 2.1]], 2.2], [["Size (nm)", "Energy (eV)"], rows(5, (i) => 2 + i / 5, (i) => 3 - i / 9), 2],
+    ] as [string[], Cell[][], number][]) for (const list of await got(heads, body)) expect([heads[0], list[0][2]]).toEqual([heads[0], from]);
+  });
+  test("gold is no arbitrary unit", async () => {
+    for (const heads of [["Distance (um)", "Au (wt%)", "Cu (wt%)"], ["Distance (um)", "Au", "Cu"], ["Distance (um)", "S (at%)", "Y (at%)"]]) {
+      expect(await got(heads, rows(40, (i) => i / 20, loose, (i) => loose(i + 3)))).toEqual(Array(6).fill(heads.slice(1).map((s) => [s, "other", 0, 1.95])));
+    }
+  });
+});
+
 describe("a Q", () => {
   test("in an inverse length is a scattering vector", () => {
     for (const title of ["q (1/A)", "Q [A^-1]", "q (\u00c5\u207b\u00b9)", "q (nm-1)", "q_nm^-1", "Q, 1/nm", "q (Angstrom^{-1})", "Scattering vector"]) expect([title, unitOf(title)]).toEqual([title, "q"]);

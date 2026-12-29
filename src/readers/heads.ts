@@ -1,5 +1,5 @@
 import { conditionOf } from "../core/series";
-import { COUNTER, DRIVEN, errorIn, isResult, isNext, kindOf, neverBack, scaleOf, unitOf } from "./columns";
+import { COUNTER, DRIVEN, errorIn, inNoOrder, isEven, isNext, isResult, kindOf, neverBack, scaleOf, strictlyMonotonic, unitOf } from "./columns";
 import { isNumeral } from "./numbers";
 import { isQuantity } from "./sets";
 
@@ -48,6 +48,22 @@ export function countsRows([head, next, third]: string[], [own, along, readings]
   // "Time 0 s" and "Time 10 s" are two readings beside wavelengths that have no title
   const bare = (s: string) => s.replace(/[\d.,]+/g, "");
   return bare(next) !== bare(third) && (neverBack(along) || !/\d/.test(next));
+}
+
+/**
+ * Which column of a table holds the positions, where it isn't the first: "Counts, Wavelength (nm)" and "Iron, Copper, Distance".
+ * No other goes all the way up or down, and what stands in the first has to be readings, by its title or its numbers.
+ */
+export function acrossIn(titles: string[], columns: number[][]): number {
+  const [first] = titles;
+  if (!first || isAcross(first)) return 0;
+  const can = titles.flatMap((s, c) => (c && s && (isAcross(s) || kindOf(s) === "other") && !isResult(s) && !errorIn(s) && !COUNTER.test(s) && !NUMBERS.test(s) && strictlyMonotonic(columns[c]) && columns[c].every(Number.isFinite) ? [c] : []));
+  const named = can.find((c) => isAcross(titles[c]));
+  const loose = inNoOrder(columns[0]);
+  // the distance of a scan can have a title that says little, but its steps are even and many
+  if (named === undefined) return can.length === 1 && loose && columns[0].length >= 20 && isEven(columns[can[0]], 1.5) ? can[0] : 0;
+  const light = ![null, "ns"].includes(unitOf(titles[named]));
+  return kindOf(first) !== "other" || loose || (light ? !neverBack(columns[0]) : isResult(first)) ? named : 0;
 }
 
 /** A setting that was written down in every row, such as the wavelength of excitation or the number of runs, is no reading. */

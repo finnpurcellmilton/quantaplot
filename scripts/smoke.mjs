@@ -18,6 +18,7 @@ import { andi, run as injection } from "../tests/make-runs.ts";
 import { wrongSums } from "../tests/sums.ts";
 import { weekFiles } from "../tests/make-weeks.ts";
 import { lane, sideBySide } from "./lanes.ts";
+import { pixels } from "./shrink.ts";
 
 const [folder, pictures = "samples"] = process.argv.slice(2);
 mkdirSync(pictures, { recursive: true });
@@ -367,6 +368,23 @@ async function laptop() {
   const [stage, settings, copy] = await page.evaluate(() => [...["#page-chemistry .stage", "#page-chemistry .settings"].map((s) => document.querySelector(s).getBoundingClientRect().toJSON()), getComputedStyle(document.querySelector("#page-chemistry .settings .primary"))].map((v) => (v instanceof CSSStyleDeclaration ? [v.color, v.backgroundColor] : v)));
   check("equations have their settings beside them on a laptop", stage.width > 700 && Math.abs(settings.top - stage.top) < 2 && settings.left >= stage.right - 1 && copy[0] !== copy[1], `${Math.round(stage.width)} points wide, settings at ${Math.round(settings.left)}, ${Math.round(settings.top)}; ${copy.join(" on ")}`);
   await page.context().close();
+
+  // many laptops show everything at 125%, where an edge can lie between two dots of the screen
+  const scaled = await open(await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1.25 }));
+  await showExample(scaled);
+  await press(scaled)("Peaks");
+  const table = scaled.locator("#answer .scroll").first();
+  const shaded = async () => {
+    const [{ x, y, width }, out] = [await table.boundingBox(), []];
+    // its upper corners, down to where the letters begin
+    for (const from of [x - 2, x + width - 14]) out.push(pixels(await scaled.screenshot({ clip: { x: from, y: y - 2, width: 16, height: 6 } })).colors.some((c) => c !== 0xffffff));
+    return out.join();
+  };
+  const all = await shaded();
+  await table.evaluate((e) => (e.style.width = "200px"));
+  const part = await shaded();
+  check("a table has a shadow only where more of it is hidden", all === "false,false" && part === "false,true", `${all} and ${part}`);
+  await scaled.context().close();
 }
 
 /** Nearly every change draws a part of the page again. What is typed next has to arrive all the same, and the keyboard must not get lost. */

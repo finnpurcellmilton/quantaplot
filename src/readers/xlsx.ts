@@ -1,4 +1,4 @@
-import { ReadError } from "../core/types";
+import { ReadError, type Spectrum } from "../core/types";
 import { kindOf, positionIn, spectrumOf } from "./columns";
 import { numberFrom } from "./numbers";
 import { distinct, firstName, pointsIn, type Collection, type Offer, type OfferSet } from "./sets";
@@ -122,7 +122,8 @@ export async function readWorkbook(b: Uint8Array, source: string): Promise<Colle
   const { grids, charts } = await openWorkbook(b);
   const sets: OfferSet[] = charts.flatMap(({ sheet, xml }, i) => chartOffers(xml, grids, sheet, charts.length > 1 ? `Chart ${i + 1}` : "Chart", source));
   const charted = [...sets];
-  sets.push(...offersIn(grids, source, () => charted.flatMap((s) => s.offers.map((o) => o.read()))));
+  let drawn: Spectrum[] | undefined;
+  sets.push(...offersIn(grids, source, () => (drawn ??= charted.flatMap((s) => s.offers.map((o) => o.read())))));
   const blank = grids.reduce((n, g) => n + (g.blank ?? 0), 0);
   if (!sets.length) throw new ReadError(blank ? `No columns to plot were found in this workbook. ${blankNote(blank).replace("of this sheet ", "")}` : NO_TABLE);
   return { sets };

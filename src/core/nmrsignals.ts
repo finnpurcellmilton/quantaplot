@@ -75,7 +75,10 @@ export function offsetOf(t: NmrTrace): number {
   const had = offsets.get(t.y) ?? new Map<string, number>();
   offsets.set(t.y, had);
   let by = had.get(key);
-  if (by === undefined) had.set(key, (by = misplaced(findPeaks(t, mhz, 0.005), nucleus, mhz, solvent, waterIn(t))?.by ?? 0));
+  if (by === undefined) {
+    const m = misplaced(findPeaks(t, mhz, 0.005), nucleus, mhz, solvent, waterIn(t));
+    had.set(key, (by = m && !m.weak ? m.by : 0));
+  }
   return by;
 }
 
@@ -96,7 +99,7 @@ export function placeText(t: Pick<NmrTrace, "nmr" | "recorded">, m: Misplaced): 
   const moves = H && isWater(solvent) && m.name === SOLVENT[solvent!].residual;
   const known = waterIn(t) !== undefined;
   const should = `${m.should.toFixed(2)} ppm${moves && known ? ` at ${t.recorded!.temperature}` : ""}`;
-  const text = right ? `${m.name} is at ${should}, where it belongs.` : `${m.name} seems to be at ${minus(m.at.toFixed(H ? 3 : 2))} ppm, and belongs at ${should}.`;
+  const text = right ? `${m.name} is at ${should}, where it belongs.` : m.weak ? `The line at ${minus(m.at.toFixed(H ? 3 : 2))} ppm could be ${m.name}, which belongs at ${should}. Nothing else in the spectrum confirms it, so check first that it isn\u2019t from your sample.` : `${m.name} seems to be at ${minus(m.at.toFixed(H ? 3 : 2))} ppm, and belongs at ${should}.`;
   return { right, text: `${text}${moves && !known ? " That is for 23 \u00b0C. Water is 0.01 ppm lower for each degree above it, and the file doesn\u2019t say how warm the sample was." : ""}` };
 }
 
@@ -115,7 +118,7 @@ export function placesOf<T extends NmrTrace>(list: T[]): Places<T> {
   for (const t of list) {
     const m = t.nmr.how.by ? null : placeIn(t);
     if (t.nmr.how.by) out.placed.push(t);
-    else if (!m) out.unknown.push(t);
+    else if (!m || m.weak) out.unknown.push(t);
     else if (placeText(t, m).right) out.right.push(t);
     else out.move.push({ t, m });
   }

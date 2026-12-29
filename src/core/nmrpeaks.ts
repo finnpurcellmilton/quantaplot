@@ -383,6 +383,24 @@ export function nameSignal(p: Points, s: Pick<Signal, "from" | "to" | "peaks">, 
   return (said && multipletAs(x, y, seen, said)) ?? multiplet(x, y, seen, noise);
 }
 
+/**
+ * Does this line stand alone, and is it smaller than all other signals, or far larger? No proton of the sample gives such
+ * a line, as each counts as much as the others.
+ */
+function oddOne(peaks: NmrPeak[], q: NmrPeak, f: number): boolean {
+  const areas: number[] = [];
+  let last = -Infinity;
+  for (const o of peaks.filter((o) => o !== q).sort((a, b) => a.at - b.at)) {
+    if (Math.abs(o.at - q.at) * f < 25) return false;
+    // lines that stand together are one signal
+    if ((o.at - last) * f < 25) areas[areas.length - 1] += o.height * o.width;
+    else areas.push(o.height * o.width);
+    last = o.at;
+  }
+  const own = q.height * q.width;
+  return areas.length > 1 && (own < 0.7 * perProton(areas) || own > 3 * Math.max(...areas));
+}
+
 /** The lines to one side of the middle one, next to one, two or three deuterium nuclei, as a share of its height. */
 const SPLIT: Record<string, number[]> = { t: [1], quint: [2 / 3, 1 / 3], sept: [6 / 7, 3 / 7, 1 / 7] };
 
@@ -392,6 +410,8 @@ export interface Misplaced {
   at: number;
   should: number;
   by: number;
+  /** A line of the sample could look the same, and nothing else in the spectrum agrees. */
+  weak?: true;
 }
 
 /**
@@ -406,15 +426,19 @@ export function misplaced(found: Found, nucleus: string, mhz: number, solvent: s
   const moves = (e: (typeof all)[number]) => e.of === "water" || e.loose === true;
   const f = mhz || 1;
   const { peaks } = found;
-  // deuterium splits the line of a carbon solvent, and the middle one counts: there, both sides look the same
+  const narrow = narrowest(peaks);
+  // deuterium splits the line of a solvent, and the middle one counts: there, both sides look the same
   const middle = (e: (typeof all)[number], q: NmrPeak): number => {
     const heights = SPLIT[e.shape];
-    if (H || !heights || !e.J) return 1;
-    const beside = (k: number) => Math.max(0, ...peaks.filter((o) => Math.abs((o.at - q.at) * f - k * e.J!) < 2.5).map((o) => o.height));
-    const alike = heights.reduce((s, _, i) => s + Math.min(beside(i + 1), beside(-i - 1), q.height), 0) / q.height;
-    return 1 + Math.min(1, alike / heights.reduce((s, h) => s + h, 0));
+    // beside the H of a CD2H group, the lines are 1.6 to 2.5 Hz apart
+    const J = H ? (e.shape === "quint" ? 2 : 0) : e.J;
+    if (!heights || !J) return 1;
+    const beside = (k: number) => Math.max(0, ...peaks.filter((o) => Math.abs((o.at - q.at) * f - k * J) < (H ? 0.6 * Math.abs(k) : 2.5)).map((o) => o.height));
+    const alike = heights.reduce((s, _, i) => s + Math.min(beside(i + 1), beside(-i - 1), q.height), 0) / q.height / heights.reduce((s, h) => s + h, 0);
+    // or they run together, and are wider than one line
+    if (H && alike < 0.5) return q.width > 0.75 * Math.hypot(narrow, 4) ? 1 : 0;
+    return 1 + Math.min(1, alike);
   };
-  const narrow = narrowest(peaks);
   const tall = Math.max(...peaks.map((q) => q.height));
   // one half of a doublet isn't the single line of CHCl3, unless there is no other
   const single = (e: (typeof all)[number]) => {
@@ -422,19 +446,28 @@ export function misplaced(found: Found, nucleus: string, mhz: number, solvent: s
     const alone = H && e.shape === "s" ? inReach.filter((q) => !paired(q, peaks, f, 3.5)) : inReach;
     return alone.length || isWater(solvent) ? alone : inReach;
   };
+  // nor is the middle one of a triplet, with a line on each side that is as far away and as tall as the other
+  const amid = (q: NmrPeak) => peaks.some((a) => {
+    const d = (a.at - q.at) * f;
+    return d > Math.max(3.5, q.width) && d < 20 && a.height > 0.3 * q.height && peaks.some((b) => Math.abs((q.at - b.at) * f - d) < SAME_HZ && Math.min(a.height, b.height) > 0.75 * Math.max(a.height, b.height));
+  });
   // where water was taken out of the spectrum, a low line at its place can be from the sample
-  const near = (e: (typeof all)[number]) => single(e).map((q) => ({ e, q, by: e.at - q.at, weight: (e.of !== "solvent" ? 1 : isWater(solvent) && q.height < 0.5 * tall ? 0.5 : 2) * middle(e, q) }));
-  const options = all.flatMap(near);
+  const near = (e: (typeof all)[number]) => single(e).map((q) => ({ e, q, by: e.at - q.at, weight: (e.of !== "solvent" ? 1 : isWater(solvent) && q.height < 0.5 * tall ? 0.5 : 2) * (H && e.shape === "s" && amid(q) ? 0.5 : middle(e, q)) }));
+  const options = all.flatMap(near).filter((o) => o.weight > 0);
   // water moves with what is dissolved, so it doesn't count except in D2O, where there is nothing else
   const firm = options.filter((o) => (o.e.of === "solvent" && !o.e.loose) || (o.e.of === "reference" && o.q.height > 0.02 * tall));
   if (!firm.length) return null;
   const same = H ? 0.012 : 0.12;
-  const score = (o: (typeof firm)[number]) => [...new Set(all)].reduce((s, e) => s + Math.max(0, ...options.filter((k) => k.e === e && Math.abs(k.by - o.by) < (moves(e) ? 4 * same : same)).map((k) => (moves(k.e) ? 0.5 : k.weight))), 0) + 0.5 * Math.sqrt(o.q.height / tall) - (1.2 * Math.abs(o.by)) / reach;
+  const score = (o: (typeof firm)[number]) => [...new Set(all)].reduce((s, e) => s + Math.max(0, ...options.filter((k) => k.e === e && Math.abs(k.by - o.by) < (moves(e) ? 4 * same : same)).map((k) => (moves(k.e) ? 0.5 : k.weight))), 0) + 0.5 * Math.sqrt(o.q.height / tall) - (1.2 * Math.abs(o.by)) / reach - (H && Math.abs(o.by) > 0.02 ? 0.5 : 0);
   const best = firm.reduce((a, b) => (score(b) > score(a) ? b : a));
   // the line of water moves with the temperature, acids and salt, so one of the reference where it can be comes first
   const zero = H && isWater(solvent) ? options.filter(({ e, q, by }) => e.of === "reference" && (Math.abs(by) < e.near || (water !== undefined && best.e.of === "solvent" && Math.abs(by - best.by) < e.near)) && q.height > 0.02 * Math.max(...peaks.filter((o) => o !== best.q).map((o) => o.height))).sort((a, b) => b.q.height - a.q.height)[0] : undefined;
   const first = zero ?? (best.e.of === "solvent" ? best : (firm.filter((o) => o.e.of === "solvent" && Math.abs(o.by - best.by) < same)[0] ?? best));
-  return { name: first.e.name, at: first.q.at, should: first.e.at, by: first.by };
+  const agrees = all.some((e) => e !== first.e && options.some((k) => k.e === e && Math.abs(k.by - first.by) < (moves(e) ? 4 * same : same)));
+  // the line of water isn't from the sample either
+  const odd = oddOne(peaks, first.q, f) && !all.some((e) => e !== first.e && Math.abs(e.at - first.q.at) < 0.03);
+  const weak = H && !isWater(solvent) && Math.abs(first.by) > 0.03 && !agrees && !odd && middle(first.e, first.q) < 1.5;
+  return { name: first.e.name, at: first.q.at, should: first.e.at, by: first.by, ...(weak && { weak }) };
 }
 
 /**

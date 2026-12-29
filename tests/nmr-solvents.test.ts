@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { develop, startWith, steady, type Nmr } from "../src/core/nmr";
 import { impurities, withoutList } from "../src/core/nmrpeaks";
-import { doubtsAbout, placeIn, placesOf, referenced, rowsOf, suggested, type NmrTrace } from "../src/core/nmrsignals";
+import { doubtsAbout, offsetOf, paperText, placeIn, placesOf, placeText, referenced, rowsOf, suggested, type NmrTrace } from "../src/core/nmrsignals";
 import { IMPURITIES, LISTED, SOLVENT, solventNamed } from "../src/core/shifts";
 import { recorded, type Group } from "./make-nmr";
 
@@ -17,6 +17,8 @@ function spectrum(solvent: string, groups: Group[], nucleus = "1H"): NmrTrace {
 }
 const counted = (t: NmrTrace) => rowsOf(t, suggested(t)).filter((r) => !r.item.skip).map((r) => r.at.toFixed(1)).sort((a, b) => Number(b) - Number(a));
 const names = (solvent: string, at: number[], nucleus = "1H") => impurities(at.map((v) => ({ at: v, height: 1, width: 1 })), nucleus, solvent).map((i) => i.name);
+/** The H of a CD2H group. */
+const five = (at: number, n: number): Group[] => [1, 2, 3, 2, 1].map((high, i) => ({ ppm: at + ((i - 2) * 1.9) / 400, n: (n * high) / 9 }));
 const three = (at: number, J: number, n: number): Group[] => [-1, 0, 1].map((k) => ({ ppm: at + (k * J) / 100.6, n, width: 2 }));
 
 describe("impurities", () => {
@@ -61,9 +63,42 @@ describe("solvents", () => {
   });
 
   it("places no spectrum by an OH, which moves", () => {
-    const [methyl, oh] = [{ ppm: 2.04, n: 1 }, { ppm: 11.9, n: 3 }];
-    expect(Math.abs(placeIn(spectrum("acetic acid-d4", [...sample, methyl, oh]))!.by)).toBeLessThan(0.004);
+    expect(Math.abs(placeIn(spectrum("acetic acid-d4", [...sample, ...five(2.04, 1), { ppm: 11.9, n: 3 }]))!.by)).toBeLessThan(0.004);
     expect(placeIn(spectrum("TFA-d", [...sample, { ppm: 11.3, n: 3 }]))).toBeNull();
+  });
+
+  it("doesn't take a line of the sample for that of the solvent", () => {
+    const rest: Group[] = [{ ppm: 7.9, n: 2, by: [[1, 8.7]] }, { ppm: 6.7, n: 2, by: [[1, 8.7]] }, { ppm: 4.3, n: 2, by: [[3, 7.1]] }];
+    const text = (t: NmrTrace) => paperText(t, rowsOf(t, suggested(t)));
+    const near: [string, number, number, Group, string][] = [
+      ["DMSO-d6", 2.5, 3.42, { ppm: 2.56, n: 3 }, "2.56 (s, 3H)"],
+      ["DMSO-d6", 2.5, 3.42, { ppm: 2.65, n: 3, by: [[2, 7.5]] }, "2.65 (t, J = 7.5 Hz, 3H)"],
+      ["CD3OD", 3.31, 4.87, { ppm: 3.4, n: 3 }, "3.40 (s, 3H)"],
+      ["CD3CN", 1.94, 2.2, { ppm: 2.05, n: 3 }, "2.05 (s, 3H)"],
+      ["acetone-d6", 2.05, 2.9, { ppm: 2.3, n: 3 }, "2.30 (s, 3H)"],
+    ];
+    for (const [solvent, at, water, line, written] of near) for (const n of [0.1, 2]) {
+      const t = spectrum(solvent, [...rest, line, ...five(at, n), { ppm: water, n: 30, width: 3 }]);
+      expect(Math.abs(placeIn(t)?.by ?? 0), solvent).toBeLessThan(0.01);
+      expect(text(t)).toContain("7.90 (d, J = 8.7 Hz, 2H), 6.70 (d, J = 8.7 Hz, 2H), 4.30 (q, J = 7.1 Hz, 2H)");
+      expect(text(t)).toContain(written);
+    }
+    // where the whole spectrum is off, the five lines are still found beside a line that is in their place
+    const off = spectrum("DMSO-d6", [...rest, { ppm: 2.5, n: 3 }, ...five(2.59, 1)]);
+    expect(placeIn(off)!.by).toBeCloseTo(-0.09, 2);
+    expect(offsetOf(off)).toBeCloseTo(-0.09, 2);
+  });
+
+  it("only asks about a line that nothing else confirms", () => {
+    const ring: Group[] = [{ ppm: 7.9, n: 2, by: [[1, 8.7]] }, { ppm: 7.36, n: 1 }, { ppm: 4.3, n: 2, by: [[3, 7.1]] }, { ppm: 1.3, n: 3, by: [[2, 7.1]] }];
+    const t = spectrum("CDCl3", ring);
+    expect(placeText(t, placeIn(t)!).text).toBe("The line at 7.360 ppm could be CHCl_{3}, which belongs at 7.26 ppm. Nothing else in the spectrum confirms it, so check first that it isn\u2019t from your sample.");
+    expect([offsetOf(t), counted(t), placesOf([t]).move]).toEqual([0, ["7.9", "7.4", "4.3", "1.3"], []]);
+    // a little of the solvent in its place settles it, and so does TMS
+    expect(placeIn(spectrum("CDCl3", [...ring, { ppm: 7.26, n: 0.1 }]))!.at).toBeCloseTo(7.26, 2);
+    expect(placeIn(spectrum("CDCl3", [...ring, { ppm: 0.1, n: 0.5 }]))!.by).toBeCloseTo(-0.1, 2);
+    // so does a line that is smaller than any proton of the sample
+    expect(offsetOf(spectrum("CDCl3", [...ring.map((g) => (g.ppm === 7.36 ? { ...g, n: 0.4 } : g)), { ppm: 6.8, n: 1 }]))).toBeCloseTo(-0.1, 2);
   });
 
   it("puts each of several spectra in its own place, and leaves those that somebody placed", () => {

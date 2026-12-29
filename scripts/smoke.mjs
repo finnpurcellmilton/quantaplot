@@ -356,11 +356,13 @@ async function typing() {
 
 /**
  * What is in the text for Word is measured again from its settings and never taken from memory. So whatever was done to
- * the data since, the text, the tool and the same work opened again have to say the same. The tools are those that the
- * page shows, so one that is new is tried without a line here, as soon as an example has something for it.
+ * the data since, the text, the tool and the same work opened again have to say the same. The examples and the tools
+ * are those that the page shows, so one that is new is tried without a line here.
  */
 async function kept() {
-  const kinds = ["nmr2d", "spectra", "xps", "xrd", "eis", "gas", "scan", "cd", "sizes", "infrared", "nmr", "chrom", "cv", "dsc", "tga", "decay", "edx"];
+  const front = await open();
+  const kinds = await front.$$eval("#examples [data-of]", (all) => all.map((b) => b.dataset.of));
+  await front.close();
   const [off, count] = [[], { kept: 0, moved: 0, drawn: 0 }];
   // it goes on in the page itself, as there is a lot of it
   const install = () => {
@@ -375,6 +377,18 @@ async function kept() {
     const tabs = () => (document.querySelector("#tabs").checkVisibility() ? all("#tabs button").map((b) => b.textContent) : [""]);
     const turn = async (tab) => tab && press("#tabs button", tab);
     const tool = async (name, open) => all("#tools button[aria-pressed=true]").some((b) => b.textContent === name) !== open && press("#tools button", name);
+    /** A tool that asks for something first gets it: made-up data of its own, or the first of what it offers. */
+    const help = async () => {
+      for (let k = 0; k < 4 && !document.querySelector("#copy-working"); k++) {
+        const seen = (s) => all(`#measure ${s}`).filter((e) => e.checkVisibility());
+        const offer = seen("button").find((b) => /^(Try simulated data|Tick all)/.test(b.textContent)) ?? seen("#answer input[type=checkbox]").find((b) => !b.checked);
+        const list = seen("select").find((e) => !e.value && e.options.length > 1);
+        if (offer) offer.click();
+        else if (list) await put(list, list.options[1].value);
+        else return;
+        await rest();
+      }
+    };
     window.told = (...parts) => parts.flatMap((part) => all(`#writeup [aria-label="${part}"] > p`).map((p) => p.textContent));
     window.walk = async (keep) => {
       const out = [];
@@ -382,6 +396,7 @@ async function kept() {
         await turn(tab);
         for (const name of all("#tools button").map((b) => b.textContent)) {
           await tool(name, true);
+          if (keep) await help();
           const b = document.querySelector("#keep-measurement");
           out.push({ tab, name, button: b?.textContent, answer: !!document.querySelector("#copy-working"), told: told("Results") });
           if (keep) b?.click();
@@ -395,26 +410,30 @@ async function kept() {
       await turn(tab);
       const name = document.querySelector("#list .name");
       await put(name, `${name.value} ${k}`);
-      const [card, wide, contour] = ["#prepare", '[aria-label="Frequency of the nucleus, in MHz"]', "#plane-low"].map((s) => document.querySelector(s));
-      if (wide?.checkVisibility()) await put(wide, String(1.1 * Number(wide.value)));
-      if (contour.checkVisibility()) await put(contour, String(k));
-      if (card.hidden) return;
-      card.open = true;
+      for (const card of all("#nmr-steps, #prepare")) card.open = !card.hidden;
       await rest();
-      const inside = (label) => card.querySelector(`[aria-label^="${label}"]`);
-      if (inside("Smooth over")) await put(inside("Smooth over"), String(over));
-      if (inside("Multiply by, for")) await put(inside("Multiply by, for"), String(1 + k));
+      const box = (s) => all(s).find((e) => e.checkVisibility());
+      const type = async (s, v) => box(s) && put(box(s), String(v(Number(box(s).value))));
+      await type('[aria-label^="Frequency of the nucleus"]', (v) => 1.1 * v);
+      await type("#plane-low", () => k);
+      await type('[aria-label^="Smooth over"]', () => over);
+      // each has a factor of its own, or one spectrum over another would stay the same
+      const which = '[aria-label="Trace to prepare"]';
+      for (const [i, o] of [...(box(which)?.options ?? [])].map((o) => o.value).entries()) {
+        await put(box(which), o);
+        await type('[aria-label^="Multiply by, for"]', () => 1 + (k * i) / 4);
+      }
     };
     window.changeAll = async (k, over) => {
       for (const tab of tabs()) await change(tab, k, over);
     };
     /** Change the traces while a tool that draws a plot of its own is open in another panel, and go back to it. */
-    window.beside = async (tab, name, k) => {
+    window.beside = async (tab, name, k, over) => {
       await turn(tab);
       await tool(name, true);
       document.querySelector("#add-panel").click();
       await rest();
-      await change(tab, k);
+      await change(tab, k, over);
       const out = [told("Results", "Methods")];
       all("#panels .segments button")[1].click();
       await rest();
@@ -428,7 +447,7 @@ async function kept() {
     };
   };
   const differ = (a, b) => a.length !== b.length || a.some((line, i) => line !== b[i]);
-  const say = (a, b) => [a, b].map((list, i) => list.find((line) => !(i ? a : b).includes(line)) ?? "nothing else").map((v) => `"${v.slice(0, 160)}"`).join(" and then ");
+  const say = (a, b) => [a, b].map((list, i) => list.filter((line) => !(i ? a : b).includes(line)).map((v) => `"${v.slice(0, 160)}"`).join(", ") || "nothing else").join(" and then ");
   const work = async () => {
     for (let kind = kinds.shift(); kind; kind = kinds.shift()) {
       const page = await open();
@@ -437,11 +456,16 @@ async function kept() {
         await page.evaluate(() => (document.querySelector("#writeup").open = true));
       };
       await showExample(page, `#examples [data-of="${kind}"]`);
+      if (!(await page.isVisible("#measure"))) {
+        await page.close(); // pictures have tools of their own
+        continue;
+      }
       await start();
       const first = (await page.evaluate(() => walk(true))).filter((q) => q.button);
       const before = await page.evaluate(() => told("Results"));
       // the peaks of a pattern that was smoothed over many readings take half a minute to fit
-      await page.evaluate((over) => changeAll(1, over), kind === "xrd" ? 5 : undefined);
+      const over = kind === "xrd" ? 5 : undefined;
+      await page.evaluate((over) => changeAll(1, over), over);
       const after = await page.evaluate(() => told("Results"));
       const whole = await page.evaluate(() => told("Results", "Methods"));
       const tools = await page.evaluate(() => walk(false));
@@ -461,7 +485,7 @@ async function kept() {
       const opened = await page.evaluate(() => told("Results", "Methods"));
       if (differ(whole, opened)) off.push(`${kind}, opened again: ${say(whole, opened)}`);
       for (const [i, q] of tools.filter((o) => o.answer && !o.button).entries()) {
-        const [there, here] = await page.evaluate((o) => beside(...o), [q.tab, q.name, 1 + (i % 2)]);
+        const [there, here] = await page.evaluate((o) => beside(...o), [q.tab, q.name, 1 + (i % 2), over]);
         count.drawn++;
         if (differ(there, here)) off.push(`${kind} ${q.name}, in another panel: ${say(there, here)}`);
       }
@@ -469,7 +493,7 @@ async function kept() {
     }
   };
   await Promise.all([work(), work(), work(), work()]);
-  check("what is kept for the text is what its tool says now, and what work that is opened again says", !off.length && count.kept > 20 && count.moved > 15 && count.drawn > 10, `${Object.entries(count).map(([k, n]) => `${n} ${k}`).join(", ")}${off.length ? `. ${off.join(" | ")}` : ""}`);
+  check("what is kept for the text is what its tool says now, and what work that is opened again says", !off.length && count.kept > 25 && count.moved > 20 && count.drawn > 25, `${Object.entries(count).map(([k, n]) => `${n} ${k}`).join(", ")}${off.length ? `. ${off.join(" | ")}` : ""}`);
 }
 
 /** Projects, workbooks and ChemDraw files, and work that is saved and opened again. */

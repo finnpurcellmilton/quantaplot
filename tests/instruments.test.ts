@@ -150,6 +150,7 @@ describe("spectra from DataMax", () => {
     const [t] = await open(spc(500, 700, y, datamax(0, 500, 700, 450)), "DYE450A.SPC");
     expect(t).toMatchObject({ kind: "emission", xUnit: "nm", fixed: 450, name: "DYE450A (S/R)", yUnit: "S/R", recorded: { instrument: "HORIBA Jobin Yvon [model]", slits: "4 nm", interval: "1 nm", averaging: "0.2 s" } });
     expect([t.x[0], t.x[200], Math.max(...t.y)]).toEqual([500, 700, 1000]);
+    expect(t.xUnitGuessed).toBeUndefined();
     expect((await open(spc(500, 700, y, datamax(0, 500, 700, 450)), "DYE450B.SPC"))[0]).toMatchObject({ name: "DYE450B (S)", yUnit: "cps" });
   });
 
@@ -161,6 +162,64 @@ describe("spectra from DataMax", () => {
   it("don't take the name of a file for an instrument", async () => {
     const [t] = await open(spc(500, 700, y, ""), "x.SPC");
     expect(t.recorded?.instrument).toBeUndefined();
+  });
+});
+
+describe("the horizontal axis of other files", () => {
+  const y = Array.from({ length: 101 }, (_, i) => 100 * gauss(i, 40, 15));
+  /** GRAMS files have a number for the unit, and some have titles of their own. */
+  const grams = async (type: number, first: number, last: number, titles = "") => {
+    const b = spc(first, last, y, "");
+    b[28] = type;
+    if (titles) [b[0]] = [0x20, b.set(enc(titles), 218)];
+    return (await open(b, "a.spc"))[0];
+  };
+  const jcamp = async (units: string, first: number, type = "UV/VIS SPECTRUM") =>
+    (await open(enc(["##TITLE=made up", "##JCAMP-DX=4.24", `##DATA TYPE=${type}`, `##XUNITS=${units}`, "##YUNITS=COUNTS", `##FIRSTX=${first}`, `##LASTX=${first + 4}`, "##NPOINTS=5", "##FIRSTY=1", "##XFACTOR=1", "##YFACTOR=1", "##XYDATA=(X++(Y..Y))", `${first} 1 2 3 4 5`, "##END=", ""].join("\r\n")), "a.jdx"))[0];
+
+  const said = async (t: Promise<Spectrum>) => [(await t).xUnit, (await t).xTitle, (await t).xUnitGuessed];
+
+  it("is a guess that can be changed, where the file doesn't say what it is", async () => {
+    expect(await said(grams(0, 400, 700))).toEqual(["nm", undefined, true]);
+    expect(await said(grams(255, 0, 100))).toEqual(["other", undefined, true]);
+    expect(await said(jcamp("ARBITRARY UNITS", 10))).toEqual(["other", undefined, true]);
+    // the numbers say nothing about the kind
+    expect((await grams(0, 400, 700)).kind).toBe("other");
+  });
+
+  it("keeps the name of a quantity that isn't one of light", async () => {
+    expect(await said(grams(4, 0, 100))).toEqual(["other", "Time (s)", undefined]);
+    expect(await said(grams(21, 100, 300))).toEqual(["other", "Temperature (K)", undefined]);
+    expect(await said(grams(9, 100, 800))).toEqual(["other", "m/z", undefined]);
+    expect(await said(grams(0, -1, 1, "Potential (V)\0Current (A)\0"))).toEqual(["other", "Potential (V)", undefined]);
+    expect((await grams(0, -1, 1, "Potential (V)\0Current (A)\0")).yTitle).toBe("Current (A)");
+    expect(await said(jcamp("SECONDS", 200))).toEqual(["other", "Time (seconds)", undefined]);
+    const x = Array.from({ length: 100 }, (_, i) => i / 10);
+    const [t] = await open(cary([{ name: "run", x, y: x.map((v) => Math.exp(-v)), said: [["Instrument", "Cary 60"], ["X Mode", "Time (min)"], ["Y Mode", "Abs"]] }]), "run.DKN");
+    expect([t.kind, t.xUnit, t.xTitle, t.xUnitGuessed]).toEqual(["absorption", "other", "Time (min)", undefined]);
+  });
+
+  it("can be chosen where the page has a unit for it, but doesn't know the words of the file", async () => {
+    expect(await said(jcamp("ELECTRON VOLTS", 2))).toEqual(["other", "Electron volts", true]);
+    expect(await said(grams(10, 0, 10))).toEqual(["other", "Chemical shift (ppm)", true]);
+  });
+
+  it("has its size right in every unit", async () => {
+    const at = (t: Spectrum) => [t.xUnit, t.x[0], t.xUnitGuessed];
+    expect(at(await jcamp("KEV", 5))).toEqual(["eV", 5000, undefined]);
+    expect(at(await jcamp("MICRONS", 5))).toEqual(["nm", 5000, undefined]);
+    expect(at(await jcamp("ANGSTROMS", 5000))).toEqual(["nm", 500, undefined]);
+    expect(at(await grams(25, 1, 101))).toEqual(["ns", 1, undefined]);
+    expect(at(await grams(24, 1, 101))).toEqual(["ns", 1000, undefined]);
+    // lengths, such as the path of an interferogram, are no wavelengths
+    expect(await said(grams(27, 1, 2))).toEqual(["other", "Length (cm)", undefined]);
+  });
+
+  it("isn't a Raman shift only because the file is from a Raman spectrometer", async () => {
+    expect((await jcamp("NANOMETERS", 540, "RAMAN SPECTRUM")).xUnit).toBe("nm");
+    expect((await jcamp("1/CM", 540, "RAMAN SPECTRUM")).xUnit).toBe("raman");
+    expect(await said(jcamp("ARBITRARY UNITS", 540, "RAMAN SPECTRUM"))).toEqual(["raman", undefined, true]);
+    expect((await jcamp("KILOJOULES PER MOLE", 540, "ENERGY")).xUnit).toBe("other");
   });
 });
 

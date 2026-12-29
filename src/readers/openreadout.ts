@@ -1,6 +1,8 @@
-import { ReadError, tidy, type Kind, type Recorded, type Spectrum, type XUnit } from "../core/types";
+import { ReadError, tidy, type Kind, type Recorded, type Spectrum } from "../core/types";
 import { doubtsOfTimes } from "./chemstation";
+import { conditionOf } from "../core/series";
 import { eclipseSettings, isEclipse } from "./cary";
+import { DRIVEN, guessUnit, isElse, positionOf, timeScale } from "./columns";
 import { fromDatamax } from "./datamax";
 import { fromPerkin, fromPerkinBlocks, isLuminescence, type Block } from "./perkin";
 import { isPotentiostat, readPotentiostat } from "./potentiostat";
@@ -25,7 +27,7 @@ export interface TraceInfo {
   sample_count: number;
   sweep_count: number;
   channels: { index: number; name: string; unit?: string; extra?: { wavelength_nm?: number } }[];
-  extra?: { axis?: Axis; data_type?: string; y_quantity?: string; spectrum_names?: string[]; title?: string; [more: string]: unknown };
+  extra?: { axis?: Axis; axis_labels?: string[]; x_mode?: string; data_type?: string; y_quantity?: string; spectrum_names?: string[]; title?: string; [more: string]: unknown };
 }
 export interface Info {
   path?: string;
@@ -95,21 +97,39 @@ export function loadEngine(): Promise<Engine> {
 /** More spectra than this in one file, such as those of a map, are too many to plot. */
 const MOST = 500;
 
-/** How many nm or eV one of the unit in the file is. Older infrared spectra are recorded in \u03bcm. */
-function scaleOf(a: Axis): number {
-  const u = (a.unit ?? "").trim();
-  if (/^(micro ?met(er|re)s?|microns?|[u\u00b5\u03bc]m)$/i.test(u)) return 1000;
-  if (/^(ang(strom)?s?|\u00e5(ngstr\u00f6ms?)?|A)$/i.test(u)) return 0.1;
-  return u === "meV" ? 1e-3 : u === "keV" ? 1000 : 1;
+/** What a file says of an axis, written like the title of a column: "Time (s)". Empty where it says nothing. */
+function titleOf(a: Axis): string {
+  // JCAMP files write in capitals, and have words in the place of the unit: "MICRONS", "TEMPERATURE"
+  const u = (a.unit ?? "").trim().replace(/^arbitrary units$/i, "").replace(/[A-Z]{4,}/g, (w) => w.toLowerCase());
+  const q = (a.quantity ?? "x").replace(/_/g, " ");
+  if (q === "mass to charge") return "m/z";
+  // a path in cm, as that of an interferogram, is no wavelength
+  const long = /^[cm]?m$/.test(u) && /^(x|wavelength)$/.test(q);
+  const what = long ? "length" : q !== "x" ? q : /^(micro|ang)/.test(u) ? "wavelength" : /^(s|min|h)$/.test(u) ? "time" : u === "CM" ? "wavenumber" : "";
+  return (what && u ? `${what} (${u})` : what || u).replace(/^[a-z](?=[a-z]{3})/, (c) => c.toUpperCase());
 }
 
-function unit(a: Axis, dataType = ""): XUnit {
-  const q = `${a.quantity ?? ""} ${a.unit ?? ""} ${dataType}`.toLowerCase();
-  if (q.includes("raman")) return "raman";
-  if (/wavelength|\bnm\b|micro ?met|\bmicrons?\b|angstrom/.test(q)) return "nm";
-  if (/wavenumber|cm|1\/cm/.test(q)) return "cm-1";
-  if (/energy|\b[mk]?ev\b/.test(q)) return "eV";
-  return "other";
+type Across = Pick<Spectrum, "xUnit" | "xTitle" | "xUnitGuessed"> & { by: number };
+
+/** What a trace is drawn against, and how many of that one unit of the file is. A quantity that the page has no unit for keeps its title. */
+function across(t: TraceInfo, a: Axis, kind: Kind, x: number[]): Across {
+  const said = titleOf(a);
+  // GRAMS files can have titles of their own, and those of a Cary have one for each kind of measurement
+  const own = (t.extra?.axis_labels?.[0] ?? t.extra?.x_mode ?? "").trim();
+  const raman = /raman/i.test(t.extra?.data_type ?? "");
+  const light = [said, own].map(positionOf).find((p) => p && /^(nm|eV|cm-1|raman)$/.test(p.unit));
+  if (light) return { by: light.by, xUnit: raman && light.unit === "cm-1" ? "raman" : light.unit };
+  const xTitle = own || said;
+  if (!xTitle) {
+    const guess = raman ? "raman" : guessUnit(tidy(x, x).x);
+    return { by: 1, xUnit: guess === "ppm" ? "other" : guess, xUnitGuessed: true };
+  }
+  const ns = timeScale(xTitle);
+  // absorbance that changes within milliseconds is a reaction, and no decay
+  if (ns !== null && ns < 1e9 && kind !== "absorption") return { by: ns, xUnit: "ns" };
+  // the page has units for shifts, angles and voltages, but more goes with them than a unit, so the user chooses them
+  const known = ns !== null || (!positionOf(xTitle) && (!["x", "angle"].includes(a.quantity ?? "x") || conditionOf(xTitle) !== null || DRIVEN.test(xTitle) || isElse(xTitle)));
+  return { by: 1, xUnit: "other", xTitle, ...(!known && { xUnitGuessed: true }) };
 }
 
 function kind(t: TraceInfo, c: TraceInfo["channels"][number]): Kind {
@@ -164,7 +184,7 @@ async function settingsOf(file: OpenFile, info: Info, bytes: Uint8Array, source:
   if (/\.spc$/i.test(source)) return () => fromDatamax(bytes, source);
   if (!/\.sp$/i.test(source)) return () => null;
   const text = fromPerkin(bytes);
-  if (text || !isLuminescence(model) || !only.extra?.axis || unit(only.extra.axis) !== "nm") return () => text;
+  if (text || !isLuminescence(model) || !only.extra?.axis || positionOf(titleOf(only.extra.axis))?.unit !== "nm") return () => text;
   const { blocks } = (await vendorOf(file)) as { blocks?: Block[] };
   return (_t, _sweep, x) => fromPerkinBlocks(blocks ?? [], model!, x[0], x[x.length - 1]);
 }
@@ -197,7 +217,6 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
     for (const t of info.traces ?? []) {
       const axis = t.extra?.axis;
       if (!axis || t.sample_count < 2) continue;
-      const by = scaleOf(axis);
       of = Math.max(of, t.sweep_count);
       for (let sweep = 0; sweep < Math.min(t.sweep_count, MOST); sweep++) {
         const d = await wholeTrace(file, t, sweep);
@@ -211,15 +230,18 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
           const given = t.extra?.spectrum_names?.[sweep]?.trim() || t.extra?.title?.trim();
           // files with one trace are best known by their file name; the stored title is often stale
           const many = (info.traces!.length > 1 || t.sweep_count > 1) && given;
+          const what = kind(t, c);
+          const { by, ...along } = across(t, axis, what, x);
           const points = tidy(by === 1 ? x : x.map((v) => Number((v * by).toPrecision(12))), y);
           out.push({
             ...points,
             name: baseline ? `${base} (baseline)` : many ? given : base,
             source,
-            kind: kind(t, c),
-            xUnit: unit(axis, t.extra?.data_type),
+            kind: what,
+            ...along,
             yUnit: c.unit ?? "",
-            hidden: baseline || kind(t, c) === "ht",
+            ...(what === "other" && { yTitle: t.extra?.axis_labels?.[1]?.trim() || undefined }),
+            hidden: baseline || what === "ht",
             recorded: how,
             warnings: [],
             ...said(t, sweep, points.x),

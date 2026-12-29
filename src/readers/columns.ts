@@ -41,7 +41,7 @@ interface Position {
 }
 
 /** What a title says about positions, or null. A title such as "Energy (kJ/mol)" names a quantity that isn't one of those used here. */
-function positionOf(title: string): Position | null {
+export function positionOf(title: string): Position | null {
   const header = withoutPlaces(title);
   const h = header.toLowerCase();
   const one = (unit: XUnit, by = 1): Position => ({ unit, by });
@@ -65,7 +65,7 @@ function positionOf(title: string): Position | null {
 export const unitOf = (header: string): XUnit | null => positionOf(header)?.unit ?? null;
 
 /** Does a title name a unit that none of the positions here has, such as a size in nm or an amount in ppm? Then nothing is guessed from the numbers. */
-const isElse = (title: string): boolean => unitOf(title) === null && (/\b(ppm|ppb|nm|hz|mev)\b|(^|[^a-z])[u\u00b5\u03bc]m\b|\u00e5/i.test(withoutPlaces(title)) || (/energy/i.test(title) && JOULES.test(title.toLowerCase())));
+export const isElse = (title: string): boolean => unitOf(title) === null && (/\b(ppm|ppb|nm|hz|mev)\b|(^|[^a-z])[u\u00b5\u03bc]m\b|\u00e5/i.test(withoutPlaces(title)) || (/energy/i.test(title) && JOULES.test(title.toLowerCase())));
 
 /** Of the titles over a column of positions, the one that says most. A bare "eV" can stand under "Binding Energy". */
 export const positionIn = (heads: string[]): string => heads.find((h) => unitOf(h) === "BE") ?? heads.find((h) => h && unitOf(h) !== null) ?? "";

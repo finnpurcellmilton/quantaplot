@@ -35,6 +35,7 @@ export function fromDatamax(bytes: Uint8Array, source: string): Partial<Spectrum
   return {
     kind,
     xUnit: "nm",
+    xUnitGuessed: undefined,
     ...(signal && { yUnit: signal === "S" || signal === "R" ? (said.get(`SignalUnits${which}`)?.replace(/[()]/g, "") ?? "") : signal, name: `${base} (${signal})` }),
     ...(parked > 0 && { fixed: parked }),
     recorded: {

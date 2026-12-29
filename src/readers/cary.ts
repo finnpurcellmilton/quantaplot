@@ -40,7 +40,6 @@ function fromEclipse({ parameters, status }: Stored): Partial<Spectrum> {
   const fixed = Number(status?.[`${long} (nm)`] ?? (/^on$/i.test(said("3-d mode")) ? NaN : said(`${short}. wavelength (nm)`)));
   return {
     kind,
-    ...(/\bnm\b/.test(said("x mode")) && { xUnit: "nm" }),
     ...(kind !== "other" && fixed > 0 && { fixed }),
     ...(/^synchro/i.test(scan) && { yTitle: "Intensity (both wavelengths scanned together)" }),
     recorded: settingsIn(lines),

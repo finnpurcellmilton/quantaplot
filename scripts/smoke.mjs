@@ -4947,6 +4947,18 @@ async function nmr2d() {
   await kind("1H,13C 2D");
   await tool("Cross peaks", "#cross-text");
   check("and one that was typed for a pair stays", (await words()).includes("4.31/60.3 (OCH2), 1.36/14.4 (CH3)"), await words());
+
+  // work of version 0.34.0 doesn't say that peaks take these names
+  await page.getByLabel("Name the peak at 1.36/14.4 on the figure").check();
+  await settled();
+  const now = await texts("#figure .spots");
+  const work = (await download(page, "#work")).toString("utf8").replace(/,\s*"given": true/, "");
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "work.json", mimeType: "", buffer: Buffer.from(work) });
+  await page.waitForFunction(() => held() > 10);
+  await settled(600);
+  const then = await texts("#figure .spots");
+  check("on a figure of older work a peak keeps its shifts", now.includes("CH3") && then.includes("1.36, 14.4") && then.includes("OCH2") && !then.includes("CH3"), JSON.stringify([now, then]));
 }
 
 /** Diffusion, saved work with maps, and folders of a spectrometer. */

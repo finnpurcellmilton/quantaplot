@@ -5,7 +5,7 @@
 Two kinds of checks were made.
 
 - **Checks that you can run yourself.** `npm run validate` measures data with a known answer: certified fits of [NIST](https://www.itl.nist.gov/div898/strd/), and simulated spectra, decays, runs and pictures. They also run on GitHub before any new version is published. See the [results](../validation/RESULTS.md) and [how they work](../validation/README.md).
-- **Checks against real files and other programs,** which are listed here. The files belong to others or hold unpublished work, so they aren't in this repository. The simulated sets in these tables are larger or harder than those that you can run.
+- **Checks against real files and other programs,** which are listed here. The files belong to others or hold unpublished work, so they aren't in this repository. The simulated sets in these tables are larger or harder than those that you can run. Most were measured when a tool was written or changed, and not all of them again for the newest version. The checks that you can run yourself are made again for each version.
 
 ## Peaks, bands and series
 

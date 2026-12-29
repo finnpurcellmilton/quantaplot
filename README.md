@@ -14,7 +14,7 @@ It is free and open source, there is nothing to install, and [your files stay on
 | --- | --- | --- |
 | [Absorption, emission, CD, Raman, infrared](docs/spectra.md) | Cary, JASCO, PerkinElmer, Shimadzu, HORIBA, Bruker\*, Thermo\*, Renishaw\* and others | Peaks, overlapping bands, band gaps, quantum yields, g-factors, sizes of quantum dots, energy transfer |
 | [Series of samples](docs/spectra.md#measuring) | Any of these, or a table | Calibration lines, quenching, rates, binding, pKa, activation energies |
-| [Lifetimes](docs/lifetimes.md) | HORIBA, text | One to three lifetimes or a smooth spread, with the instrument response |
+| [Lifetimes](docs/lifetimes.md) | HORIBA, Edinburgh Instruments\*, text | One to three lifetimes or a smooth spread, with the instrument response |
 | [NMR](docs/nmr.md) | Bruker, Varian, JEOL, JCAMP-DX | Phase and baseline, shifts, couplings, integrals, COSY, HSQC, HMBC, DOSY |
 | [HPLC and GC](docs/chromatography.md) | Agilent, Shimadzu, Chromeleon, Empower, AIA | Areas, resolution, plate numbers, calibration |
 | [Voltammograms, solar cells](docs/electrochemistry.md) | BioLogic, Gamry, Autolab, text | Half-wave potentials, diffusion coefficients, HOMO and LUMO, efficiencies |
@@ -78,6 +78,6 @@ To compare the readers with exports from your own instrument, put pairs such as 
 
 ## Credits
 
-Quantaplot is made by [Finn Purcell-Milton](https://orcid.org/0000-0002-3591-9477). Most of the code was written with Claude Code, Anthropic's coding agent. Most instrument formats are read by [OpenReadout](https://github.com/openreadout/openreadout), molecules by [OpenChemLib](https://github.com/cheminfo/openchemlib-js), and Spectragryph was the inspiration. [All sources](docs/credits.md)
+Quantaplot is made by [Finn Purcell-Milton](https://orcid.org/0000-0002-3591-9477). Most of the code was written with Claude Code, Anthropic's coding agent. Files of Cary, PerkinElmer, Agilent, BioLogic, NETZSCH and some other makers are read by [OpenReadout](https://github.com/openreadout/openreadout), molecules by [OpenChemLib](https://github.com/cheminfo/openchemlib-js), and Spectragryph was the inspiration. [All sources](docs/credits.md)
 
 MIT licence. OpenReadout is included under its own [MIT licence](public/vendor/openreadout/README.md), OpenChemLib under its [BSD licence](public/vendor/openchemlib/LICENSE), and the font Liberation Sans under the [SIL Open Font License](public/vendor/liberation/LICENSE). [Notices for all that comes from others](public/vendor/NOTICES.md)

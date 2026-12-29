@@ -16,16 +16,23 @@ const JASCO = { instrument: "JASCO J-810", scan: "100 nm/min", interval: "1 nm",
 describe("the caption", () => {
   it("names what is plotted and how it was scaled", () => {
     expect(caption(shown([trace("absorption"), trace("emission")], { normalise: "max", strip: true, structures: ["rhodamine 6G"] }))).toBe(
-      "Absorption and emission spectra of [sample] in [solvent]. Each trace is scaled to its highest value in the range shown. Emission was excited at [excitation wavelength] nm. The coloured bar shows the wavelengths of visible light. The structure is rhodamine 6G.",
+      "Absorption and emission spectra of [sample] in [solvent]. The spectra are normalised to their maxima in the range shown. Emission was excited at [excitation wavelength] nm. The coloured bar shows the wavelengths of visible light. The structure is rhodamine 6G.",
     );
     expect(caption(shown([trace("absorption"), trace("other")]))).toContain("Absorption spectra of [sample]");
-    expect(caption(shown([trace("absorption")], { normalise: "at", at: 400 }))).toBe("Absorption spectrum of [sample] in [solvent]. The trace is scaled to 1 at 400 nm.");
+    expect(caption(shown([trace("absorption")], { normalise: "at", at: 400 }))).toBe("Absorption spectrum of [sample] in [solvent]. The spectrum is normalised to 1 at 400 nm.");
+    expect(caption(shown([trace("absorption"), trace("emission")], { normalise: "area" }))).toContain("The spectra are normalised to unit area in the range shown.");
+    // a CD spectrum can be deepest below zero, and what it was divided by is then no maximum
+    expect(caption(shown([trace("cd")], { normalise: "max" }))).toContain("The spectrum is normalised to its largest absolute value in the range shown.");
+    expect(caption(shown([trace("cd"), trace("absorption")], { normalise: "max" }))).toContain("The spectra are normalised to their maxima in the range shown (for CD, to the largest absolute value).");
+    // a decay and its instrument response are two traces, and each has a maximum
+    expect(caption(shown([trace("decay", undefined, "ns"), trace("irf", undefined, "ns")], { unit: "ns", normalise: "max" }))).toContain("The traces are normalised to their maxima in the range shown.");
     // readings where no light came through are out of the figure, and didn't count for its scale
-    expect(caption(shown([trace("absorption")], { dark: "284 nm" }))).toBe("Absorption spectrum of [sample] in [solvent]. Absorbances below 284 nm, where almost no light came through, are cut off.");
+    expect(caption(shown([trace("absorption")], { dark: "284 nm" }))).toBe("Absorption spectrum of [sample] in [solvent]. Absorbances below 284 nm, where almost no light was transmitted, are off scale.");
     const scaled = shown([trace("absorption"), trace("absorption")], { dark: "278 to 291 nm", normalise: "max" });
-    expect(caption(scaled)).toBe("Absorption spectra of [sample] in [solvent]. Each trace is scaled to its highest value in the range shown, not counting absorbances below 278 to 291 nm, where almost no light came through.");
-    expect(text(methods(scaled, scaled.traces, [], "1"))).toContain("divided by its highest value in the range plotted, not counting absorbances below 278 to 291 nm, where almost no light came through.");
-    expect(caption(shown([trace("decay", undefined, "ns"), trace("irf", undefined, "ns")]))).toContain("Photoluminescence decay of [sample] in [solvent], with the instrument response.");
+    expect(caption(scaled)).toBe("Absorption spectra of [sample] in [solvent]. The spectra are normalised to their maxima in the range shown, not counting absorbances below 278 to 291 nm, where almost no light was transmitted.");
+    // the caption has said it, so the methods don't
+    expect(text(methods(scaled, scaled.traces, [], "1"))).not.toMatch(/normalised|divided by|transmitted/);
+    expect(caption(shown([trace("decay", undefined, "ns"), trace("irf", undefined, "ns")]))).toContain("Photoluminescence decay of [sample] in [solvent], with the instrument response function (IRF).");
   });
 
   it("says that simulated data are simulated, whatever is typed as the sample", () => {
@@ -38,7 +45,7 @@ describe("the caption", () => {
 describe("the methods text", () => {
   it("repeats the settings that a file holds", () => {
     expect(text(methods(shown([]), [trace("absorption", CARY)], [], "1"))).toContain(
-      "Absorption spectra were recorded on an Agilent Cary 60 spectrophotometer at 300 nm/min, with a reading every 0.5 nm and 0.1 s of averaging per reading, and the instrument's baseline correction on.",
+      "Absorption spectra were recorded on an Agilent Cary 60 spectrophotometer at 300 nm/min, with a data interval of 0.5 nm, an averaging time of 0.1 s and baseline correction by the instrument.",
     );
     expect(text(methods(shown([]), [trace("absorption", CARY), trace("absorption", { ...CARY, scan: "600 nm/min" })], [], "1"))).toContain("at 300 or 600 nm/min");
   });
@@ -63,7 +70,7 @@ describe("the methods text", () => {
 
   it("describes CD and absorption from one scan in one sentence", () => {
     const t = text(methods(shown([]), [trace("cd", JASCO), trace("absorption", JASCO), trace("ht", JASCO)], [], "1"));
-    expect(t).toContain("Absorption and CD spectra were recorded on a JASCO J-810 CD spectrometer at 100 nm/min, with a bandwidth of 1 nm, a response time of 1 s and a reading every 1 nm.");
+    expect(t).toContain("Absorption and CD spectra were recorded on a JASCO J-810 CD spectrometer at 100 nm/min, with a bandwidth of 1 nm, a response time of 1 s and a data interval of 1 nm.");
     expect(t.match(/J-810/g)).toHaveLength(1);
   });
 
@@ -89,7 +96,7 @@ describe("the methods text", () => {
     expect(Math.abs((from - to) * 8065.54 - wave)).toBeLessThan(1);
     expect(text(m).match(/Peak positions were taken/g)).toHaveLength(1);
     expect(m.sources).toHaveLength(1);
-    expect(text(m)).toContain("on the new axis.^{1}");
+    expect(text(m)).toContain("on the new axis (Jacobian conversion).^{1}");
     expect(text(m)).not.toMatch(/\^\{[02-9]\}(?!\/)(?=[ .]|$)/);
   });
 

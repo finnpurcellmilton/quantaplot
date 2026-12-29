@@ -640,16 +640,16 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
     if (!c || c.at === c.to || !isPhoto({ kind })) continue;
     add(`charge ${c.line} ${c.at} ${c.to}`, name, (of) => `Binding energies in ${lower(of)} were corrected for the charge of the sample by ${signed(c.to - c.at)} eV, which sets the ${c.line} line${c.line === "C 1s" ? " of adventitious carbon" : ""} to ${figureOf(c.to)} eV.`, [CITE.charging]);
   }
-  for (const { name, kind, xUnit, prep: p } of all) if (p?.spikes && canSpike({ kind, xUnit })) add(`spikes ${p.spikes}`, name, (of) => `Spikes from cosmic rays, of at most ${STRUCK} readings and at least ${p.spikes} times as high as the noise, were replaced by straight lines in ${lower(of)}.`);
+  for (const { name, kind, xUnit, prep: p } of all) if (p?.spikes && canSpike({ kind, xUnit })) add(`spikes ${p.spikes}`, name, (of) => `Cosmic-ray spikes, at most ${STRUCK} readings wide and at least ${p.spikes} times as high as the noise, were replaced by linear interpolation in ${lower(of)}.`);
   for (const { name, kind, xUnit, prep: p } of all) {
     if (!p || !canCorrect({ kind, xUnit })) continue;
-    if (p.response) add(`response ${p.response.name} ${p.response.divide}`, name, (of, many) => `${of} ${many ? "were" : "was"} corrected for the response of the detector, by ${p.response!.divide ? "dividing by it" : "multiplying by the factors of the instrument"} (${p.response!.name}).`);
+    if (p.response) add(`response ${p.response.name} ${p.response.divide}`, name, (of, many) => `${of} ${many ? "were" : "was"} corrected for the spectral response of the detector, by ${p.response!.divide ? "dividing by it" : "multiplying by the correction factors of the instrument"} (${p.response!.name}).`);
   }
   for (const { name, kind, xUnit, prep: p } of all) {
     if (!p?.inner || !canCorrect({ kind, xUnit })) continue;
     const i = p.inner;
     const [own, other] = kind === "emission" ? ["emission", "excitation"] : ["excitation", "emission"];
-    add(`inner ${i.name} ${i.path} ${i.cell} ${i.fixed} ${kind}`, name, (of, many) => `${of} ${many ? "were" : "was"} corrected for the inner filter effect, by multiplying by antilog[(A_{ex} + A_{em})/2], where A_{ex} and A_{em} are the absorbances (${i.name}) at the wavelengths of excitation and emission, for the ${figureOf(i.cell)} cm of the fluorescence cell${i.cell === i.path ? "" : ` and measured over ${figureOf(i.path)} cm`}. The wavelength of ${other} was ${figureOf(i.fixed)} nm, and that of ${own} was scanned.`, [CITE.kothawala]);
+    add(`inner ${i.name} ${i.path} ${i.cell} ${i.fixed} ${kind}`, name, (of, many) => `${of} ${many ? "were" : "was"} corrected for the inner filter effect, by multiplying by the antilogarithm of (A_{ex} + A_{em})/2, where A_{ex} and A_{em} are the absorbances (${i.name}) at the excitation and emission wavelengths, for the ${figureOf(i.cell)} cm path of the fluorescence cell${i.cell === i.path ? "" : ` and measured over ${figureOf(i.path)} cm`}. The ${other} wavelength was ${figureOf(i.fixed)} nm, and the ${own} wavelength was scanned.`, [CITE.kothawala]);
   }
   for (const { name, kind, xUnit, prep: p } of all) {
     if (!p?.blank) continue;
@@ -676,9 +676,9 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
   for (const { name, kind, xUnit, yUnit, prep: p } of all) if (p?.area && yUnit !== "A/cm2" && canCharge({ kind, xUnit })) add(`area ${p.area}`, name, (of) => `The current in ${lower(of)} was divided by the area of the ${kind === "iv" ? "device" : "electrode"}, ${figureOf(p.area!)} cm^{2}.`);
   for (const { name, kind, xUnit, prep: p } of all) {
     const u = p?.under;
-    if (u?.way === "smooth" && canShift({ kind })) add(`smooth baseline ${u.width} ${p!.keep} ${xUnit}`, name, (of) => `A smooth baseline, stiff enough to pass under bands up to ${figureOf(u.width)}${NAMED[xUnit] ?? ""} wide, was fitted ${p!.keep ? `to the part from ${between(p!.keep, xUnit)} ` : ""}by penalised least squares through the readings that clipping of the bands left untouched, and subtracted from ${lower(of)}.`, [CITE.ryan, CITE.eilers]);
+    if (u?.way === "smooth" && canShift({ kind })) add(`smooth baseline ${u.width} ${p!.keep} ${xUnit}`, name, (of) => `A smooth baseline, stiff enough to pass under bands up to ${figureOf(u.width)}${NAMED[xUnit] ?? ""} wide, was fitted ${p!.keep ? `from ${between(p!.keep, xUnit)} ` : ""}by penalised least squares to the readings that peak clipping left unchanged, and subtracted from ${lower(of)}.`, [CITE.ryan, CITE.eilers]);
     // each spectrum has a power of its own
-    if (u?.way === "scatter" && u.power !== undefined && canScatter({ kind, xUnit })) add(`scatter ${u.range} ${xUnit} ${u.power.toFixed(1)} ${u.held}`, name, (of) => `Scattered light was fitted from ${between(u.range, xUnit)} as c\u03bb^{\u2212n}, with n = ${u.power!.toFixed(1)}${u.held ? ` (the power was kept between 0 and ${STEEPEST}, and low enough for the scattering to stay below the spectrum)` : ""}, and subtracted from ${lower(of)}.`, [CITE.leach]);
+    if (u?.way === "scatter" && u.power !== undefined && canScatter({ kind, xUnit })) add(`scatter ${u.range} ${xUnit} ${u.power.toFixed(1)} ${u.held}`, name, (of) => `A light-scattering background was fitted from ${between(u.range, xUnit)} as c\u03bb^{\u2212n}, with n = ${u.power!.toFixed(1)}${u.held ? ` (the power was kept between 0 and ${STEEPEST}, and low enough for the scattering to stay below the spectrum)` : ""}, and subtracted from ${lower(of)}.`, [CITE.leach]);
   }
   for (const { name, kind, xUnit, prep: p } of all) if (p?.level && canShift({ kind })) add(`level ${p.level} ${xUnit}`, name, (of) => `The mean from ${between(p.level!, xUnit)} was subtracted from ${lower(of)}, to set the baseline to zero.`);
   for (const { name, kind, prep: p } of all) if (p?.times !== undefined && canShift({ kind })) add(`times ${p.times}`, name, (of, many) => `${of} ${many ? "were" : "was"} multiplied by ${p.times} [${kind === "dsc" ? "to calibrate the heat flow with a standard" : "to correct for dilution"}].`);
@@ -695,5 +695,5 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
 
 const NOUN: Partial<Record<Spectrum["kind"], string>> = { cv: "voltammogram", iv: "current\u2013voltage curve", dsc: "DSC curve", tga: "TGA curve", dtg: "DTG curve", eis: "impedance spectrum", chrom: "chromatogram", xrd: "diffraction pattern" };
 const noun = (t: Pick<Spectrum, "kind" | "xUnit">): string => NOUN[t.kind] ?? (isCurve(t) ? "curve" : "spectrum");
-const plural = (s: string): string => (s.endsWith("spectrum") ? s.replace(/um$/, "a") : `${s}s`);
+export const plural = (s: string): string => (s.endsWith("spectrum") ? s.replace(/um$/, "a") : `${s}s`);
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);

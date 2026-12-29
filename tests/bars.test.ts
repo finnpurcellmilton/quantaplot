@@ -267,7 +267,7 @@ describe("what is said about a bar chart", () => {
   const three = trace("Dots", cells({ a: [1, 2, 3], b: [4, 5, 6] }));
   const titles = { across: "Solvent", up: "Quantum yield (%)" };
   it("names the means and the error bars", () => {
-    expect(barCaption([three], how(), titles)).toBe("Quantum yield for each solvent. The bars are means of three measurements, and the error bars show the standard deviation. The small circles are the single measurements.");
+    expect(barCaption([three], how(), titles)).toBe("Quantum yield for each solvent. The bars are means of three measurements, and the error bars show the standard deviation. Small circles show the individual measurements.");
     expect(barCaption([three], how({ as: "points", error: "ci", dots: false }), titles)).toBe("Quantum yield for each solvent. The points are means of three measurements, and the error bars show the 95% confidence interval of the mean.");
     expect(barCaption([three], how({ error: "none", dots: false }), titles)).toBe("Quantum yield for each solvent. The bars are means of three measurements.");
   });

@@ -162,10 +162,10 @@ export function gReport(o: GInput, s: GSpectrum, x: number): Report | null {
       result: `${o.cd.name}: g = ${gWithError(g, error)} at ${at}.`,
       method: [
         { text: `The dissymmetry factor is g = \u0394A/A, with \u0394A = \u03b8/${MDEG_PER_DELTA_A} for the CD signal \u03b8 in mdeg.`, cites: [CITE.jasco] },
-        ...(o.cdBlank || o.absorbanceBlank ? [{ text: `A scan of the solvent was subtracted from the ${[o.cdBlank && "CD", o.absorbanceBlank && "absorbance"].filter(Boolean).join(" and the ")} first.` }] : []),
+        ...(o.cdBlank || o.absorbanceBlank ? [{ text: `A solvent blank was subtracted from the ${[o.cdBlank && "CD", o.absorbanceBlank && "absorbance"].filter(Boolean).join(" and the ")} first.` }] : []),
         ...(o.zeroAt !== undefined ? [{ text: `Both were set to zero at ${figure(o.zeroAt)} nm.` }] : []),
         ...(o.factor !== 1 ? [{ text: `Absorbance was multiplied by ${o.factor}, because [it was measured in another cell or at another dilution].` }] : []),
-        { text: `Values are means over the readings within 2 nm${error > 0 ? ", and their uncertainties (\u00b1) are standard errors from the noise in the CD" : ""}. Readings with an absorbance below ${o.least}${o.ht ? ` or a detector voltage of ${HT_LIMIT} V or more` : ""} were left out.`, cites: o.ht ? [CITE.jascoTips] : undefined },
+        { text: `Values are means over the readings within 2 nm${error > 0 ? ", and their uncertainties (\u00b1) are standard errors from the noise in the CD" : ""}. Readings with an absorbance below ${o.least}${o.ht ? ` or a detector voltage of ${HT_LIMIT} V or more` : ""} were excluded.`, cites: o.ht ? [CITE.jascoTips] : undefined },
       ],
     },
   };

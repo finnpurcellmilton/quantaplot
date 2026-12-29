@@ -225,7 +225,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
     const times = x(t.x.subarray(lo, hi + 1));
     const f = shown(r);
     series.push({ label: `Fit, ${f.spread ? SHAPE_NAME[f.spread.shape].replace("exponential", "exp.") : `${NUMBER[r.n - 1]} lifetime${r.n > 1 ? "s" : ""}`}`, color: "#191919", dash: "", x: times, y: f.fit });
-    return { series, yLabel: "Counts", range: [to(r.range[0]), to(r.range[1])], residuals: { x: times, y: f.residuals }, hint, caption: `${what}, with ${prompt ? "the instrument response and " : ""}a fit ${f.spread ? "with" : "of"} ${modelName(f)}. The strip below shows the residuals in standard deviations.`, from: prompt ? [t, prompt] : [t] };
+    return { series, yLabel: "Counts", range: [to(r.range[0]), to(r.range[1])], residuals: { x: times, y: f.residuals }, hint, caption: `${what}, with ${prompt ? "the instrument response function (IRF) and " : ""}a fit ${f.spread ? "with" : "of"} ${modelName(f)}. Residuals are shown below the plot, in standard deviations.`, from: prompt ? [t, prompt] : [t] };
   }
 
   return {

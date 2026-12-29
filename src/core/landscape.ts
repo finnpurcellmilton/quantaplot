@@ -204,6 +204,8 @@ function stepOf(y: ArrayLike<number>): string {
 }
 
 const NAMES: Record<Scatter["of"], string> = { first: "the excitation wavelength", second: "twice the excitation wavelength", third: "three times the excitation wavelength", half: "half the excitation wavelength", raman: "the Raman line of the solvent" };
+/** What kind of scattered light that is. */
+const RAYS: Record<Scatter["of"], string> = { first: "first-order Rayleigh", second: "second-order Rayleigh", third: "third-order Rayleigh", half: "excitation light of half the wavelength", raman: "solvent Raman" };
 
 const light = (k: Kind) => k === "emission" || k === "excitation" || k === "other";
 
@@ -301,14 +303,14 @@ export function landscapeReport(l: Landscape, o: Asked, t: Told): Report | null 
   if (same >= 5 && limit > 0) out.cautions.push(`${same} readings have the same highest value, ${figure(limit, 5)}, so the detector was at its limit there. ${o.light === "show" ? "Heights around them mean nothing." : "If they are in a band and not in scattered light, its height and its maximum are wrong."}`);
 
   const spectra = o.what === "excitation" ? `${o.rows.length} emission spectra, recorded for excitation from ${span(ys, 1)} nm${stepOf(ys)}` : `${o.rows.length} excitation spectra, recorded for emission from ${span(ys, 1)} nm${stepOf(ys)}`;
-  const shown = l.scatter.length ? [{ text: `Scattered light was ${o.light === "cut" ? "left out" : "replaced by straight lines"} within ${list(l.scatter.map((s) => `\u00b1${round(s.half, 1)} nm of ${NAMES[s.of]}`))}.`, cites: [o.light === "cut" ? CITE.zepp : CITE.bahram] }] : [];
+  const shown = l.scatter.length ? [{ text: `Scattered light (${list(l.scatter.map((s) => RAYS[s.of]))}) was ${o.light === "cut" ? "removed" : "replaced by linear interpolation"} within ${list(l.scatter.map((s) => `\u00b1${round(s.half, 1)} nm of ${NAMES[s.of]}`))}.`, cites: [o.light === "cut" ? CITE.zepp : CITE.bahram] }] : [];
   out.written = {
     result: `${t.name}: highest emission at an excitation wavelength of ${ex.toFixed(1)} nm and an emission wavelength of ${em.toFixed(1)} nm.`,
     method: [
-      { text: `The excitation\u2013emission map was put together from ${spectra}.` },
+      { text: `The excitation\u2013emission map was assembled from ${spectra}.` },
       ...smoothed.map((s) => ({ ...s, text: s.text.replace("before that", "first") })),
       ...shown,
-      ...(o.shown === "nm" ? [] : [{ text: `Wavelengths were converted to ${o.shown === "eV" ? "photon energies with E = hc/\u03bb" : "wavenumbers"}, and the emission intensities multiplied by ${o.shown === "eV" ? "\u03bb^{2}/hc" : "\u03bb^{2}"} for that axis.`, cites: [CITE.mooney] }]),
+      ...(o.shown === "nm" ? [] : [{ text: `Wavelengths were converted to ${o.shown === "eV" ? "photon energies with E = hc/\u03bb" : "wavenumbers"}, and the emission intensities multiplied by ${o.shown === "eV" ? "\u03bb^{2}/hc" : "\u03bb^{2}"} for that axis (Jacobian conversion).`, cites: [CITE.mooney] }]),
     ],
   };
   if (l.scatter.length) out.sources.push(o.light === "cut" ? CITE.zepp : CITE.bahram);
@@ -337,11 +339,11 @@ export function landscapeCaption(l: Landscape, o: Asked, style: "map" | "surface
   const kind = SPECTRA[o.kind];
   const what = style === "lines" ? (kind ? `${kind} spectra` : "Spectra") : `${scan ? "Excitation\u2013emission" : (kind ?? "Spectral")} ${style}`;
   const out = [`${what} of [sample] in [solvent]${scan && style !== "lines" ? "" : `, for ${over}`}.`];
-  if (o.heights === "max") out.push("Heights are relative to the highest one.");
-  if (o.heights === "each") out.push("Each spectrum is scaled to its own highest value.");
+  if (o.heights === "max") out.push("Heights are normalised to the maximum.");
+  if (o.heights === "each") out.push("Each spectrum is normalised to its maximum.");
   if (o.log) out.push("The scale of heights is logarithmic.");
-  if (l.scatter.length) out.push(o.light === "cut" ? `${style === "map" ? "White bands are" : "Gaps are"} where scattered light was left out.` : "Scattered light was replaced by straight lines.");
-  else if (l.gaps) out.push(o.light === "fill" ? "Gaps in the readings were bridged by straight lines." : "Nothing was recorded in the white areas.");
+  if (l.scatter.length) out.push(o.light === "cut" ? `${style === "map" ? "White bands" : "Gaps"}: scattered light removed.` : "Scattered light was replaced by linear interpolation.");
+  else if (l.gaps) out.push(o.light === "fill" ? "Gaps in the readings were filled by linear interpolation." : "Nothing was recorded in the white areas.");
   const [light, unit] = o.shown === "nm" ? ["wavelengths", "nm"] : o.shown === "eV" ? ["energies", "eV"] : ["wavenumbers", "cm^{\u22121}"];
   if (marked && l.tops.length) out.push(l.tops.length > 1 ? `Labels give the ${scan ? `excitation and emission ${light} of the maxima, in ${unit}` : "positions of the maxima"}.` : `The label gives the ${scan ? `excitation and emission ${light.slice(0, -1).replace(/ie$/, "y")} of the maximum, in ${unit}` : "position of the maximum"}.`);
   return out.join(" ");

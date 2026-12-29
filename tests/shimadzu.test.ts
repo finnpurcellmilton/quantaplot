@@ -229,7 +229,7 @@ describe("a quantum yield from two of these files", () => {
   test("nothing is said when both were recorded in the same way", () => {
     const r = report(make("QD"));
     expect(r.cautions).toEqual([]);
-    expect(r.written.method.map((s) => s.text).join(" ")).toContain("corrected for the response of the instrument by its own program");
+    expect(r.written.method.map((s) => s.text).join(" ")).toContain("corrected for the spectral response of the instrument by its software");
   });
 
   test("and what differs is named", () => {

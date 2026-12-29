@@ -264,19 +264,19 @@ export function lifetimeReport(o: LifetimeInput, r: Lifetime): Report {
   /* for a paper */
   const found = told ? told.written : c.map((v, i) => (n === 1 ? `${withError(t(v.tau), t(v.tauError))} ${u}` : `\u03c4${SUB[i]} = ${withError(t(v.tau), t(v.tauError))} ${u} (${(100 * shares.amplitude[i]).toFixed(0)}% of the amplitude)`));
   const rates = out.results.filter((v) => v.name.endsWith("rate") && v.name.startsWith("Rad") || v.name.startsWith("Non-rad")).map((v) => `${v.name.toLowerCase()} constant ${v.value}`);
-  const both = [mean.byAmplitude, mean.byLight].map((v, i) => (Number.isFinite(v) ? `${figure(t(v))} ${u} weighted by ${["amplitude", "intensity"][i]}` : "")).filter(Boolean);
+  const both = [mean.byAmplitude, mean.byLight].map((v, i) => (Number.isFinite(v) ? `${figure(t(v))} ${u} (${["amplitude", "intensity"][i]}-weighted)` : "")).filter(Boolean);
   out.written = {
     result: `${o.decay.name}: ${mixed ? `${found.slice(0, -1).join(", ")} and ${found.at(-1)}${both.length ? `, giving ${both.length > 1 ? "average lifetimes" : "an average lifetime"} of ${both.join(" and ")}` : ""}` : `lifetime of ${found[0]}`}. The fit runs from ${figure(t(r.range[0]))} to ${figure(t(r.range[1]))} ${u}${r.whole ? `, with reduced \u03c7^{2} = ${chi}` : ""}.${rates.length ? ` With \u03a6 = ${o.phi}: ${rates.join(" and ")}.` : ""}`,
     method: [
       {
-        text: `Decays were fitted with ${told ? told.method : n === 1 ? "one exponential" : `the sum of ${["two", "three"][n - 2]} exponentials`}${o.background === "zero" ? "" : " and a constant background"}${r.prompt ? ", convolved with the instrument response," : ", starting after the excitation pulse,"} by maximum likelihood for Poisson-distributed counts.`,
+        text: `Decays were fitted with ${told ? told.method : n === 1 ? "a single exponential" : `the sum of ${["two", "three"][n - 2]} exponentials`}${o.background === "zero" ? "" : " and a constant background"}${r.prompt ? ", convolved with the instrument response function (IRF)," : ", starting after the excitation pulse (tail fit),"} by maximum likelihood for Poisson-distributed counts.`,
         cites: told ? [told.cite, CITE.laurence] : [CITE.laurence],
       },
       ...(!spread && r.n === r.enough && r.whole ? [{ text: "The number of exponentials is the smallest that the Bayesian information criterion supports." }] : []),
       ...(told ? [{ text: told.averages, cites: [CITE.li] }] : []),
-      ...(n > 1 ? [{ text: "With amplitudes B, the average lifetimes are \u03a3B\u03c4/\u03a3B (weighted by amplitude) and \u03a3B\u03c4^{2}/\u03a3B\u03c4 (weighted by intensity).", cites: [CITE.li] }] : []),
-      ...(r.whole ? [{ text: "The uncertainties (\u00b1) are standard errors of the fit and don't cover the choice of the model." }] : []),
-      ...(rates.length ? [{ text: `Rate constants are k_{r} = \u03a6/\u03c4 and k_{nr} = (1 \u2212 \u03a6)/\u03c4${mixed ? ", where \u03c4 is the average weighted by amplitude" : ""}.` }] : []),
+      ...(n > 1 ? [{ text: "With amplitudes B, the average lifetimes are \u03a3B\u03c4/\u03a3B (amplitude-weighted) and \u03a3B\u03c4^{2}/\u03a3B\u03c4 (intensity-weighted).", cites: [CITE.li] }] : []),
+      ...(r.whole ? [{ text: "The uncertainties (\u00b1) are standard errors of the fit and do not include the choice of the model." }] : []),
+      ...(rates.length ? [{ text: `Rate constants are k_{r} = \u03a6/\u03c4 and k_{nr} = (1 \u2212 \u03a6)/\u03c4${mixed ? ", where \u03c4 is the amplitude-weighted average" : ""}.` }] : []),
     ],
   };
 
@@ -387,9 +387,9 @@ function describe(s: Spread, t: (ns: number) => number, u: string) {
         `Amplitude average = \u03c4_{m} e^{(\u03c3\u00b2/2)}, with \u03c3^{2}/2 = ${W}^{2} / 2 = ${five(half)}, so ${T} \u00d7 e^{${five(half)}} = ${a}.`,
         `Intensity average = \u03c4_{m} e^{(3\u03c3\u00b2/2)}, with 3\u03c3^{2}/2 = 3 \u00d7 ${W}^{2} / 2 = ${five(more)}, so ${T} \u00d7 e^{${five(more)}} = ${l}.`,
       ],
-      written: [`log-normal spread of decay rates with a middle lifetime of ${tau}`, `a standard deviation of ln k of ${width}`],
+      written: [`log-normal distribution of decay rates with a median lifetime of ${tau}`, `a standard deviation of ln k of ${width}`],
       method: "a log-normal distribution of decay rates",
-      averages: "With a middle lifetime \u03c4_{m} and a standard deviation \u03c3 of ln k, the average lifetimes are \u03c4_{m}e^{\u03c3\u00b2/2} (weighted by amplitude) and \u03c4_{m}e^{3\u03c3\u00b2/2} (weighted by intensity).",
+      averages: "With the median lifetime \u03c4_{m} and the standard deviation \u03c3 of ln k, the average lifetimes are \u03c4_{m}e^{\u03c3\u00b2/2} (amplitude-weighted) and \u03c4_{m}e^{3\u03c3\u00b2/2} (intensity-weighted).",
       cite: CITE.vanDriel,
       source: { ...CITE.vanDriel, text: "Log-normal spread of rates: van Driel and others, Phys. Rev. B 2007, 75, 035329. Their \u03b3 is \u221a2 times this \u03c3" },
     };
@@ -408,7 +408,7 @@ function describe(s: Spread, t: (ns: number) => number, u: string) {
       ],
       written: [`gamma distribution of decay rates with a mean rate of 1/(${tau})`, `a relative standard deviation of ${width}`],
       method: "a gamma distribution of decay rates",
-      averages: "With a mean rate 1/\u03c4 and a relative standard deviation r, the average lifetimes are \u03c4/(1 \u2212 r^{2}) (weighted by amplitude) and \u03c4/(1 \u2212 2r^{2}) (weighted by intensity).",
+      averages: "With a mean rate 1/\u03c4 and a relative standard deviation r, the average lifetimes are \u03c4/(1 \u2212 r^{2}) (amplitude-weighted) and \u03c4/(1 \u2212 2r^{2}) (intensity-weighted).",
       cite: CITE.becquerel,
       source: { ...CITE.becquerel, text: "Gamma spread of rates: Berberan-Santos, Bodunov and Valeur, Chem. Phys. 2005, 317, 57" },
     };
@@ -429,7 +429,7 @@ function describe(s: Spread, t: (ns: number) => number, u: string) {
     ],
     written: [`stretched exponential with \u03c4 = ${tau}`, `\u03b2 = ${b}`],
     method: "a stretched exponential",
-    averages: "With \u03c4 and the exponent \u03b2, the average lifetimes are (\u03c4/\u03b2)\u0393(1/\u03b2) (weighted by amplitude) and \u03c4\u0393(2/\u03b2)/\u0393(1/\u03b2) (weighted by intensity).",
+    averages: "With \u03c4 and the exponent \u03b2, the average lifetimes are (\u03c4/\u03b2)\u0393(1/\u03b2) (amplitude-weighted) and \u03c4\u0393(2/\u03b2)/\u0393(1/\u03b2) (intensity-weighted).",
     cite: CITE.kohlrausch,
     source: { ...CITE.kohlrausch, text: "Stretched exponential: Berberan-Santos, Bodunov and Valeur, Chem. Phys. 2005, 315, 171" },
   };

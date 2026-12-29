@@ -72,7 +72,7 @@ describe("the text for panels", () => {
 
   it("has one caption, which says once what holds for several panels", () => {
     const said = caption([shown("a", [trace("absorption")]), shown("b", [trace("emission")], { normalise: "max" }), shown("c", []), shown("d", [trace("emission"), trace("emission")])]);
-    expect(said).toBe("(a) Absorption spectrum of [sample] in [solvent]. (b) Emission spectrum of [sample] in [solvent]. The trace is scaled to its highest value in the range shown. (d) Emission spectra of [sample] in [solvent]. Emission was excited at [excitation wavelength] nm.");
+    expect(said).toBe("(a) Absorption spectrum of [sample] in [solvent]. (b) Emission spectrum of [sample] in [solvent]. The spectrum is normalised to its maximum in the range shown. (d) Emission spectra of [sample] in [solvent]. Emission was excited at [excitation wavelength] nm.");
     expect(caption([shown("a", [trace("absorption")]), shown("b", [])])).toBe("Absorption spectrum of [sample] in [solvent].");
   });
 

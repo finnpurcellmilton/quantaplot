@@ -1860,7 +1860,7 @@ async function axes() {
   await page.getByRole("button", { name: "Map and 3D" }).click();
   await page.locator("#answer", { hasText: "Highest point" }).waitFor();
   const colours = (await page.locator("#figure svg text").allTextContents()).join("|");
-  check("a map leaves readings without light out and says so", colours.includes("|0.6|") && !colours.includes("|10|") && (await page.locator("#answer").innerText()).includes("Absorbances below 287 nm, where almost no light came through, are left out."), `${colours}; ${await page.locator("#answer").innerText()}`);
+  check("a map leaves readings without light out and says so", colours.includes("|0.6|") && !colours.includes("|10|") && (await page.locator("#answer").innerText()).includes("Absorbances below 287 nm, where almost no light was transmitted, are excluded."), `${colours}; ${await page.locator("#answer").innerText()}`);
   await page.screenshot({ path: join(pictures, "no-light-map.png") });
 
   page = await open();
@@ -2678,11 +2678,11 @@ async function series() {
   await boxes.nth(4).fill("");
   await page.locator("#writeup summary").first().click();
   await settled();
-  const leaves = "Dye 12 uM (0.603) was left out of the fit.";
+  const leaves = "Dye 12 uM (0.603) was excluded from the fit.";
   check("a standard without an amount is named in the working and in the text", (await page.locator("#answer").textContent()).includes(leaves) && (await page.locator("#writeup").innerText()).includes(leaves), await page.locator("#writeup").innerText());
   await page.locator("#writeup summary").first().click();
   await boxes.nth(4).fill("12");
-  check("and no longer once it has one", !(await page.locator("#answer").textContent()).includes("left out of the fit"));
+  check("and no longer once it has one", !(await page.locator("#answer").textContent()).includes("excluded from the fit"));
   await boxes.nth(5).fill("?");
   await boxes.first().evaluate((b) => {
     const data = new DataTransfer();
@@ -2770,7 +2770,7 @@ async function series() {
   await byLabel(page, "Draw it as a straight line").check();
   check("and drawn as a straight line", (await figure()).includes("ln[(y"));
   await byLabel(page, "Use the points up to").fill("20");
-  check("points that are cut off are named", (await page.locator("#answer").textContent()).includes("The 2 points above 20 min were left out of the fit: 30 min (0.1"), await page.locator("#answer").textContent());
+  check("points that are cut off are named", (await page.locator("#answer").textContent()).includes("The 2 points above 20 min were excluded from the fit: 30 min (0.1"), await page.locator("#answer").textContent());
   await byLabel(page, "Use the points up to").fill("");
   await page.screenshot({ path: join(pictures, "rate.png"), fullPage: true });
   await page.selectOption('#measure select[aria-label="What was changed"]', "concentration");
@@ -3131,7 +3131,7 @@ async function maps() {
   await page.locator("#writeup summary").first().click();
   await settled();
   const text = await page.locator("#writeup").innerText();
-  check("the text says how the map was made", text.includes("put together from 11 emission spectra, recorded for excitation from 380 to 480 nm in steps of 10 nm") && text.includes("Zepp") && text.includes("The scale of heights is logarithmic."));
+  check("the text says how the map was made", text.includes("assembled from 11 emission spectra, recorded for excitation from 380 to 480 nm in steps of 10 nm") && text.includes("Zepp") && text.includes("The scale of heights is logarithmic."));
 
   const [saved] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
   const work = readFileSync(await saved.path());
@@ -3235,7 +3235,7 @@ async function styling() {
   check("each axis has its title and its own numbers", (await words()).includes(">Absorbance<") && (await words()).includes(">PL intensity (a.u.)<") && (await page.inputValue("#norm")) === "none");
   await page.click("#writeup > summary");
   await settled();
-  check("the caption says which axis is for what", (await caption()).includes("The axis on the right is for the emission."), await caption());
+  check("the caption says which axis is for what", (await caption()).includes("Right axis: emission."), await caption());
   await top();
   await step();
 
@@ -3268,11 +3268,11 @@ async function styling() {
   await page.fill("#xstep", "");
   await page.fill("#g0", "680");
   await page.press("#g0", "Tab");
-  check("half of a gap waits for the other half", (await page.inputValue("#g0")) === "680" && !(await caption()).includes("left out"));
+  check("half of a gap waits for the other half", (await page.inputValue("#g0")) === "680" && !(await caption()).includes("omitted"));
   await page.fill("#g1", "760");
   await page.press("#g1", "Tab");
   await settled();
-  check("a part of the axis can be left out", !/>7[05]0</.test(await words()) && (await caption()).includes("The part from 680 to 760 nm is left out."), await caption());
+  check("a part of the axis can be left out", !/>7[05]0</.test(await words()) && (await caption()).includes("The range from 680 to 760 nm is omitted."), await caption());
   await page.fill("#g0", "");
   await page.fill("#g1", "");
   await page.press("#g1", "Tab");
@@ -3309,7 +3309,7 @@ async function styling() {
   await kind("Arrow");
   await page.keyboard.type("PL at 590 nm");
   await kind("Shaded part");
-  check("a shaded part without a name is explained in the caption", (await caption()).includes("The shaded part marks [what it marks]."));
+  check("a shaded part without a name is explained in the caption", (await caption()).includes("The shaded area marks [what it marks]."));
   await kind("Upright line");
   await page.keyboard.type("laser");
   await page.locator("#note-list li").last().locator("input[type=number]").fill("480");
@@ -3385,7 +3385,7 @@ async function styling() {
   await page.fill("#g1", "480");
   await page.press("#g1", "Tab");
   await settled();
-  check("an inset has an axis of its own", (await page.inputValue("#g0")) === "440" && (await page.inputValue("#g1")) === "480" && (await caption()).includes("440 to 480 nm is left out"));
+  check("an inset has an axis of its own", (await page.inputValue("#g0")) === "440" && (await page.inputValue("#g1")) === "480" && (await caption()).includes("440 to 480 nm is omitted"));
   await page.fill("#g0", "");
   await page.fill("#g1", "");
   await page.press("#g1", "Tab");
@@ -3394,7 +3394,7 @@ async function styling() {
   await page.locator("#panels .segments button", { hasText: "Whole figure" }).click();
   await settled();
   const part = await caption();
-  check("the caption says what it shows", /The inset shows the part from \d+(\.\d+)? to \d+(\.\d+)? nm\./.test(part), part);
+  check("the caption says what it shows", /The inset shows the range from \d+(\.\d+)? to \d+(\.\d+)? nm\./.test(part), part);
   await page.mouse.move(5, 5);
   const inset = page.locator(".grip.inset");
   const was = await inset.boundingBox();
@@ -3685,7 +3685,7 @@ async function bars() {
   check("stacked bars reach the sum", (await height()) > 91, String(await height()));
   await page.selectOption("#bars-as", "share");
   await settled();
-  check("or all 100%", (await figure()).includes(">Share (%)<") && (await caption()).includes("Each bar is scaled to 100%."), await caption());
+  check("or all 100%", (await figure()).includes(">Share (%)<") && (await caption()).includes("Each bar is normalised to 100%."), await caption());
   await page.selectOption("#bars-as", "line");
   await settled();
   check("points take the place of bars", (await count()) === 0 && (await caption()).includes("The points are means"));
@@ -3737,7 +3737,7 @@ async function bars() {
   check("on one axis again, the page says that a yield and a lifetime can't be compared", (await figure()).includes(">Value<") && /different units/.test(await said()), await said());
   await page.click("#two-axes");
   await settled();
-  check("a yield and a lifetime get an axis each by themselves", (await figure()) === apart && !/different units/.test(await said()) && (await figure()).includes(">Lifetime (ns)<") && (await caption()).includes("Quantum yield and lifetime for each sample.") && (await caption()).includes("The axis on the right is for the lifetime."), await caption());
+  check("a yield and a lifetime get an axis each by themselves", (await figure()) === apart && !/different units/.test(await said()) && (await figure()).includes(">Lifetime (ns)<") && (await caption()).includes("Quantum yield and lifetime for each sample.") && (await caption()).includes("Right axis: lifetime."), await caption());
   await page.screenshot({ path: join(pictures, "bars-axes.png"), fullPage: true });
 
   // beside a spectrum, and from the table of a tool
@@ -4286,7 +4286,7 @@ async function correcting() {
   await page.click("#to-word");
   await page.waitForSelector("#writeup .text p");
   const methods = () => page.locator('#writeup [aria-label="Methods"]').innerText();
-  check("the methods tell of both", (await methods()).includes("Spikes from cosmic rays") && (await methods()).includes("penalised least squares"), (await methods()).slice(0, 500));
+  check("the methods tell of both", (await methods()).includes("Cosmic-ray spikes") && (await methods()).includes("penalised least squares"), (await methods()).slice(0, 500));
   await box("Trace to prepare").selectOption({ index: 1 });
   await page.click("#put-back");
   await settled();
@@ -4351,7 +4351,7 @@ async function correcting() {
   check("emission comes back as it was sent out", worst < 0.005, `${(100 * worst).toFixed(2)}% off at most`);
   await page.click("#to-word");
   await page.waitForSelector("#writeup .text p");
-  check("the methods tell of the detector and the inner filter effect", /corrected for the response of the detector[^]*inner filter effect[^]*420 nm/.test(await methods()), (await methods()).slice(0, 700));
+  check("the methods tell of the detector and the inner filter effect", /corrected for the spectral response of the detector[^]*inner filter effect[^]*420 nm/.test(await methods()), (await methods()).slice(0, 700));
 
   // an integrating sphere
   page = await open();

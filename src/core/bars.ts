@@ -200,8 +200,8 @@ export function barCaption(traces: BarTrace[], o: Pick<BarOptions, "as" | "error
   // a mean says of how many, and a number that was given with an error is a mean of an unknown number
   if (most > 1) out.push(`The ${thing}s are means of ${unknown ? "[number of] measurements" : ns.length === 1 ? `${inWords(most)} measurements` : `${inWords(ns[0])} to ${inWords(most)} measurements`}${error ? `, and the ${error}` : ""}.`);
   else if (error) out.push(`${big(error)} (n = [number of measurements]).`);
-  if (o.dots && cells.some((c) => c.values.length > 1) && !isStack(o.as)) out.push("The small circles are the single measurements.");
-  if (o.as === "share") out.push("Each bar is scaled to 100%.");
+  if (o.dots && cells.some((c) => c.values.length > 1) && !isStack(o.as)) out.push("Small circles show the individual measurements.");
+  if (o.as === "share") out.push("Each bar is normalised to 100%.");
   return out.join(" ");
 }
 

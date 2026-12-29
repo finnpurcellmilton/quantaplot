@@ -259,7 +259,7 @@ export function against(names: string[], c: Column, noted: string[] = []): { by:
   const all = names.map((name, i) => ({ name, x: values[i], y: c.cells[i]?.n ?? NaN, error: c.cells[i]?.err, of: sorts.length ? (sorts.find((q) => q.of.includes(i))?.name ?? name) : undefined }));
   const able = all.filter((q): q is typeof q & Reading => q.x !== undefined && Number.isFinite(q.y));
   const out = all.filter((q) => !able.includes(q as Reading & typeof q));
-  const left = out.length ? leftOut(out).replace(" of the fit", "") : "";
+  const left = out.length ? leftOut(out).replace(" from the fit", "") : "";
   const label = c.name.replace(/^[A-Z](?=[a-z])/, (q) => q.toLowerCase());
   // the error of one value says how well it was measured, and not how much samples differ
   const mean = repeats(able).some((g) => g.n > 1);

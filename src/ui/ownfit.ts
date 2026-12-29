@@ -179,7 +179,7 @@ export function formulaTool(p: Parts): ToolPanel {
       series,
       range: ranged,
       residuals: { x: back(f.x), y: f.residuals, sticks: r.apart },
-      caption: `${r.what}, fitted with ${formulaText(fit)}${values && `, where ${values}`}${values.endsWith(".") ? "" : "."} The strip below shows the residuals in standard deviations.`,
+      caption: `${r.what}, fitted with ${formulaText(fit)}${values && `, where ${values}`}${values.endsWith(".") ? "" : "."} Residuals are shown below the plot, in standard deviations.`,
     };
   }
 

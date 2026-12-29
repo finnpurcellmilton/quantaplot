@@ -253,8 +253,8 @@ export function overlapReport(o: OverlapInput, r: Overlap): Report {
   out.written = {
     result: `${o.trace.name}: ${bandsInWords(n, f.shape)} at ${`${list(positions)} ${u}`.trim()}, with ${n > 1 ? "full widths" : "a full width"} at half maximum of ${`${list(widths)} ${wide}`.trim()}${n > 1 ? ` and ${list(shares.map((s) => `${(100 * s).toFixed(0)}%`))} of the area` : ""}${each}. The fit runs from ${`${lo} to ${hi} ${u}`.trim()}, with R^{2} = ${rSquared(f)}.`,
     method: [
-      { text: `${emission ? "After rescaling for energy, spectra" : "Spectra"} were fitted by least squares with a sum of ${SHAPE_NAME[f.shape]} bands${base && ` and ${base}`}${r.unit === "eV" ? ", against photon energy" : ""}.`, ...(emission && { cites: [CITE.mooney] }) },
-      ...(known ? [{ text: "The uncertainties (\u00b1) are standard errors of the fit and don't cover the choice of the model." }] : []),
+      { text: `${emission ? "After the Jacobian conversion to photon energy, spectra" : "Spectra"} were fitted by least squares with a sum of ${SHAPE_NAME[f.shape]} bands${base && ` and ${base}`}${r.unit === "eV" ? ", against photon energy" : ""}.`, ...(emission && { cites: [CITE.mooney] }) },
+      ...(known ? [{ text: "The uncertainties (\u00b1) are standard errors of the fit and do not include the choice of the model." }] : []),
     ],
   };
   if (emission) out.sources.push(CITE.mooney);

@@ -187,7 +187,7 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
     out.cautions.push(SHOULDER, ...impossible(s), ...lastLight(s));
     out.written = {
       result: `${s.name}: ${what}shoulder at ${nm(w)} nm (${e.toFixed(3)} eV).`,
-      method: [{ text: "Shoulders were placed where the second derivative with respect to energy is lowest." }],
+      method: [{ text: "Shoulders were located at the minimum of the second derivative with respect to photon energy." }],
     };
     return out;
   }
@@ -249,7 +249,7 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   const half1 = broad?.name === "FWHM" ? `, with a full width at half maximum of ${both(broad)}` : broad ? `, with a half width at half maximum of ${both(broad)} on the long-wavelength side` : "";
   out.written.result = `${s.name}: ${what}${f.type === "trough" ? "minimum" : "peak"} at ${both(place)}${half1}.`;
   out.written.method.push({ text: "Peak positions were taken from a polynomial fitted to the readings around each maximum, and widths from the points where the trace crosses half of the peak height." });
-  if (background) out.written.method.push({ text: "A flat background, the mean of the lower end of each trace, was subtracted before peaks were measured." });
+  if (background) out.written.method.push({ text: "A constant background, the mean of the lower end of each trace, was subtracted before peaks were measured." });
   if (e && rescaled) out.written.method.push({ text: "For values in eV, emission intensities were first multiplied by \u03bb^{2}/hc.", cites: [CITE.mooney] });
 
   out.cautions.push(...impossible(s), ...lastLight(s), ...strongestAtEnd(s, "This trace"));
@@ -412,7 +412,7 @@ export function taucReport(s: Trace, transition: Transition, range: [number, num
       method: [
         real || !instead
           ? {
-              text: `Optical band gaps were estimated from Tauc plots of ${y} against photon energy, for ${transition}, allowed transitions, with ${s.kind === "absorption" ? "absorbance" : s.kind === "transmittance" ? "\u2212log_{10}(transmittance)" : "the Kubelka\u2013Munk function of the reflectance"} in place of \u03b1. A straight line fitted to the edge was extended to ${edge?.base ? "the baseline below it" : "zero"}.`,
+              text: `Optical band gaps were estimated from Tauc plots of ${y} against photon energy, for ${transition}, allowed transitions, with ${s.kind === "absorption" ? "absorbance" : s.kind === "transmittance" ? "\u2212log_{10}(transmittance)" : "the Kubelka\u2013Munk function of the reflectance"} in place of \u03b1. A straight line fitted to the edge was extrapolated to ${edge?.base ? "the baseline below it" : "zero"}.`,
               cites: edge?.base ? [CITE.makula] : undefined,
             }
           : { text: instead.method },
@@ -630,18 +630,18 @@ export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solut
   }
   const against = o.standard ? `${o.standard.name} in ${o.standard.solvent}` : "[reference dye and its solvent]";
   const [value] = out.results;
-  out.written.result = !found ? `${o.sample[0].emission.name}: no quantum yield was found, because no light was left after the background was taken off.` : `${o.sample[0].emission.name}: photoluminescence quantum yield of ${scatter ? withError(y.phi, total) : value.value}, relative to ${against}.`;
+  out.written.result = !found ? `${o.sample[0].emission.name}: no quantum yield was found, because no emission was left after the background was subtracted.` : `${o.sample[0].emission.name}: photoluminescence quantum yield of ${scatter ? withError(y.phi, total) : value.value}, relative to ${against}.`;
   const covers = [...new Set([...o.sample, ...o.reference].map((c) => emitted(c.emission, o.range, o.background).range.map((v) => v.toFixed(0)).join(" to ")))];
   out.written.method.push(
     {
       text:
         `Photoluminescence quantum yields were measured relative to ${against} (\u03a6_{r} = ${o.phiRef}), with excitation at ${lit === undefined ? "[excitation wavelength]" : figure(lit)} nm, from \u03a6 = \u03a6_{r} (I/f)/(I_{r}/f_{r}) n^{2}/n_{r}^{2}. ` +
-        `I is the emission integrated from ${covers.join(" nm or ")} nm${o.background ? " above a straight line between the ends" : ""}, ${straight === all ? "f = 2.303A is the light absorbed without an inner filter effect, for which the emission was corrected" : `f = 1 \u2212 10^{\u2212A} is the fraction of light absorbed${straight ? ", or 2.303A where the emission was corrected for the inner filter effect" : ""}`}${over === 1 ? "" : `, where A is the absorbance over the ${figure(wide)} cm of the fluorescence cell`}, and n is the refractive index of the solvent (${o.n} for the sample and ${o.nRef} for the reference).`,
+        `I is the emission integrated from ${covers.join(" nm or ")} nm${o.background ? " above a linear baseline between the ends of the range" : ""}, ${straight === all ? "f = 2.303A is the light absorbed without an inner filter effect, for which the emission was corrected" : `f = 1 \u2212 10^{\u2212A} is the fraction of light absorbed${straight ? ", or 2.303A where the emission was corrected for the inner filter effect" : ""}`}${over === 1 ? "" : `, where A is the absorbance over the ${figure(wide)} cm of the fluorescence cell`}, and n is the refractive index of the solvent (${o.n} for the sample and ${o.nRef} for the reference).`,
       cites: [CITE.brouwer],
     },
-    ...(o.sample.length > 1 || o.reference.length > 1 ? [{ text: `For a series of dilutions, I/f was taken as the slope of I against f through zero.${scatter ? ` The error given is the standard error of the slopes${known ? `, together with that of the reference (\u00b1${o.standard!.error})` : ", without that of the reference"}.` : ""}` }] : []),
+    ...(o.sample.length > 1 || o.reference.length > 1 ? [{ text: `For a series of dilutions, I/f was taken as the slope of a straight line through the origin, fitted to I against f.${scatter ? ` The error given is the standard error of the slopes${known ? `, together with that of the reference (\u00b1${o.standard!.error})` : ", without that of the reference"}.` : ""}` }] : []),
     // where they were corrected here, that is said with the other steps
-    ...([...o.sample, ...o.reference].every((c) => doneOf(c.emission).response) ? [] : [{ text: [...o.sample, ...o.reference].every(byInstrument) ? "The emission spectra were corrected for the response of the instrument by its own program." : "[Say whether the emission spectra were corrected for the response of the detector.]" }]),
+    ...([...o.sample, ...o.reference].every((c) => doneOf(c.emission).response) ? [] : [{ text: [...o.sample, ...o.reference].every(byInstrument) ? "The emission spectra were corrected for the spectral response of the instrument by its software." : "[Say whether the emission spectra were corrected for the response of the detector.]" }]),
   );
   const seen = [...o.sample, ...o.reference].filter((c) => doneOf(c.emission).response);
   out.cautions.push(...unlike([...o.sample, ...o.reference], o.excitation));

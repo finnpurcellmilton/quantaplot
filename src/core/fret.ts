@@ -178,7 +178,7 @@ export function transferReport(o: TransferInput, t: Transfer, solvent = ""): Rep
   const names = `${o.donor.name} to ${o.acceptor.name}`;
   out.written = {
     result: `Energy transfer from ${names}: J = ${figure(t.j, 3)} M^{\u22121} cm^{\u22121} nm^{4} and R_{0} = ${r0.toFixed(1)} nm.${found}`,
-    method: [{ text: `F\u00f6rster distances were calculated from the overlap of the donor's emission with the absorption coefficient of the acceptor, with \u03ba^{2} = ${third ? "2/3" : figure(o.kappa)}, a refractive index of ${figure(o.n, 5)}${solvent ? ` (${solvent})` : ""} and a donor quantum yield of ${figure(100 * o.phi, 3)}%.`, cites: [CITE.photochemistry] }],
+    method: [{ text: `F\u00f6rster distances were calculated from the spectral overlap of the donor emission with the molar absorption coefficient of the acceptor, with \u03ba^{2} = ${third ? "2/3" : figure(o.kappa)}, a refractive index of ${figure(o.n, 5)}${solvent ? ` (${solvent})` : ""} and a donor quantum yield of ${figure(100 * o.phi, 3)}%.`, cites: [CITE.photochemistry] }],
   };
   return out;
 }

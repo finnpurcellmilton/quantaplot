@@ -8,8 +8,8 @@ import { SOLVENT } from "./shifts";
 import { hostsOf } from "./panels";
 import { partsOf, type Plate } from "./plate";
 import { radiationOf, radiationText } from "./powder";
-import { preparation, type Preparable } from "./prepare";
-import type { Normalise } from "./process";
+import { plural, preparation, type Preparable } from "./prepare";
+import { SIGNED, type Normalise } from "./process";
 import { isThermal, massOf, rateOfRamp, rateText } from "./thermal";
 import { gasName, isSorption } from "./adsorption";
 import { hertz } from "./impeded";
@@ -17,7 +17,7 @@ import { isImpedance } from "./impedance";
 import { isSizing, isWeight } from "./sizing";
 import { CITE, type Source } from "./sources";
 import type { Table } from "./tables";
-import { curveName } from "./sweeps";
+import { curveName, firstWays } from "./sweeps";
 import type { Kind, Recorded, Spectrum, XUnit } from "./types";
 import { isCurve, isFalling, isInfrared, isPhoton, isTime, X_LABEL } from "./units";
 import { figure, type Sentence, type Written } from "./working";
@@ -124,7 +124,7 @@ const KIND: Record<Kind, string> = {
   transmittance: "transmittance",
   reflectance: "reflectance",
   decay: "photoluminescence decay",
-  irf: "instrument response",
+  irf: "instrument response function (IRF)",
   edx: "energy-dispersive X-ray (EDX)",
   xrd: "X-ray diffraction",
   nmr: "NMR",
@@ -192,7 +192,7 @@ function insetIn(around: Shown, s: Shown, typed: Typed, last: Lighted[]): string
   if (!same) return [`Inset: ${/^[A-Z][a-z]/.test(own[0] ?? "") ? own[0].charAt(0).toLowerCase() + own[0].slice(1) : (own[0] ?? "")}`, ...own.slice(1)];
   const some = s.traces.length < around.traces.length;
   const before = describe(around, typed, last);
-  return [`The inset shows ${some ? list(s.traces.map((t) => t.name)) : "the part"} ${fromTo(s.part!, s.unit)}.`, ...own.slice(1).filter((q) => !before.includes(q))];
+  return [`The inset shows ${some ? list(s.traces.map((t) => t.name)) : "the range"} ${fromTo(s.part!, s.unit)}.`, ...own.slice(1).filter((q) => !before.includes(q))];
 }
 
 /** The kinds whose excitation has to be said. */
@@ -227,7 +227,37 @@ function wavelengthOf(traces: Trace[], gap: string, typed: Typed): string {
 }
 
 /** What didn't count when the traces were scaled. */
-const unlit = (s: Shown): string => (s.dark && (s.normalise === "max" || s.normalise === "area") ? `, not counting absorbances below ${s.dark}, where almost no light came through` : "");
+const unlit = (s: Shown): string => (s.dark && (s.normalise === "max" || s.normalise === "area") ? `, not counting absorbances below ${s.dark}, where almost no light was transmitted` : "");
+
+/** What the axis on the right is for: the kinds of traces there, if the left one has others, and their names if not. */
+function onRight(s: Shown): string {
+  const there = s.right ?? [];
+  const kinds = (of: Trace[]) => unique(of.map((t) => KIND[t.kind]));
+  const here = kinds(s.traces.filter((t) => !there.includes(t)));
+  return list(kinds(there).every((k) => k && !here.includes(k)) ? kinds(there) : unique(there.map((t) => (t.loop === undefined ? t.name : curveName(t.name)))));
+}
+
+/** Short names of the kinds that can be negative, where they are on one figure with others. */
+const BOTH_WAYS: Partial<Record<Kind, string>> = { cd: "CD", g: "g", dsc: "DSC", dtg: "DTG" };
+
+/** What was done to all traces for the figure, which every caption says in the same words. `noun` is what one of them is called. */
+function arranged(s: Shown, noun: string, many: boolean): string[] {
+  const these = many ? `The ${plural(noun)} are` : `The ${noun} is`;
+  const their = (one: string, more = `${one}s`) => (many ? `their ${more}` : `its ${one}`);
+  const signed = unique(s.traces.filter((t) => SIGNED.has(t.kind)).map((t) => BOTH_WAYS[t.kind] ?? KIND[t.kind]));
+  const all = s.traces.every((t) => SIGNED.has(t.kind));
+  const most = s.nmr ? their("tallest signal") : all ? their("largest absolute value") : their("maximum", "maxima");
+  const less = s.nmr ? ", not counting solvent, water and reference signals" : unlit(s);
+  return [
+    s.normalise === "max" && `${these} normalised to ${most} in the range shown${signed.length && !all ? ` (for ${list(signed)}, to the largest absolute value)` : ""}${less}.`,
+    s.normalise === "area" && `${these} normalised to unit area in the range shown${less}.`,
+    s.normalise === "at" && s.at !== undefined && `${these} normalised to 1 at ${s.unit === "p/p0" ? "p/p_{0} = " : ""}${`${s.at}${s.unit === "2theta" ? "" : " "}${UNIT[s.unit] ?? ""}`.trim()}.`,
+    s.dark && !unlit(s) && `Absorbances below ${s.dark}, where almost no light was transmitted, are off scale.`,
+    s.stacked && `${these} offset for clarity.`,
+    s.right?.length && `Right axis: ${onRight(s)}.`,
+    s.gone && `The range ${fromTo(s.gone, s.unit)} is omitted.`,
+  ].filter((q): q is string => Boolean(q));
+}
 
 /** A spectrum has one wavelength of excitation, so where two were typed for it, one of them is wrong. What its file says is compared by the measurement itself. */
 function otherwise({ excited }: Written, measured: Written[]): string[] {
@@ -269,36 +299,27 @@ function describe(s: Shown, typed: Typed, last: Lighted[] = []): string[] {
   else {
     const kinds = s.infrared ? ["infrared"] : unique(s.traces.filter((t) => t.kind !== "irf").map((t) => (t.xUnit === "raman" ? "Raman" : KIND[t.kind])));
     // the ways of a curve that runs back are one curve
-    const many = s.traces.filter((t, i) => t.kind !== "irf" && (t.loop === undefined || s.traces.findIndex((o) => o.loop === t.loop) === i)).length > 1;
+    const many = firstWays(s.traces.filter((t) => t.kind !== "irf")).length > 1;
     const worked = s.traces.filter((t) => t.calculated);
     const curves = s.traces.every(isCurve);
     // what isn't light has no solvent that anybody could know of
     const bare = curves && s.traces.every((t) => t.kind === "other");
-    const what = curves ? capital(followed(s.traces).text) : electrons ? electronsIn(s.traces) : s.powder ? `X-ray diffraction pattern${many ? "s" : ""}` : s.traces.some((t) => isTime(t.xUnit)) ? `${has("decay") ? "Photoluminescence decay" : "Instrument response"}${many ? "s" : ""}` : capital(`${list(kinds.filter(Boolean))} spectr${many ? "a" : "um"}`.trim());
+    const timed = !curves && s.traces.some((t) => isTime(t.xUnit));
+    const what = curves ? capital(followed(s.traces).text) : electrons ? electronsIn(s.traces) : s.powder ? `X-ray diffraction pattern${many ? "s" : ""}` : timed ? `${has("decay") ? "Photoluminescence decay" : "Instrument response function"}${many ? "s" : ""}` : capital(`${list(kinds.filter(Boolean))} spectr${many ? "a" : "um"}`.trim());
     if (s.powder && worked.length === s.traces.length) out.push(`X-ray diffraction pattern${many ? "s" : ""} calculated from ${list(worked.map((t) => t.calculated!))}.`);
     else {
-      out.push(`${what} ${curves ? "for" : "of"} ${bare ? (simulated ? "simulated samples" : GAPS.sample) : of}${has("irf") && kinds.length ? ", with the instrument response" : ""}.`);
+      out.push(`${what} ${curves ? "for" : "of"} ${bare ? (simulated ? "simulated samples" : GAPS.sample) : of}${has("irf") && kinds.length ? `, with the ${KIND.irf}` : ""}.`);
       if (worked.length) out.push(`${list(worked.map((t) => t.name))} ${worked.length > 1 ? "are" : "is"} calculated from ${list(worked.map((t) => t.calculated!))}.`);
     }
-    const each = many ? "Each trace is" : "The trace is";
-    if (s.normalise === "max") out.push(`${each} scaled to its highest value in the range shown${unlit(s)}.`);
-    else if (s.normalise === "area") out.push(`${each} divided by its area in the range shown${unlit(s)}.`);
-    else if (s.normalise === "at" && s.at !== undefined) out.push(`${each} scaled to 1 at ${s.at} ${UNIT[s.unit] ?? ""}`.trim() + ".");
-    if (s.dark && !unlit(s)) out.push(`Absorbances below ${s.dark}, where almost no light came through, are cut off.`);
-    if (s.stacked) out.push("The traces are moved apart for clarity.");
-    if (s.right?.length) {
-      const [there, here] = [s.right, s.traces.filter((t) => !s.right!.includes(t))].map((l) => unique(l.map((t) => KIND[t.kind])));
-      const apart = there.every((k) => k && !here.includes(k));
-      out.push(`The axis on the right is for ${apart ? `the ${list(there)}` : list(s.right.map((t) => t.name))}.`);
-    }
-    if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
+    // an instrument response beside a decay is a trace as well
+    out.push(...arranged(s, curves ? "curve" : s.powder ? "pattern" : timed ? "trace" : "spectrum", firstWays(s.traces).length > 1));
   }
   out.push(...LIT.filter((k) => !last.includes(k)).flatMap((k) => excitedAt([s], k, typed)));
   if (s.powder?.references.length) out.push(`The bars below mark the lines of ${list(s.powder.references.map((r) => `${r.name} (${r.source})`))}.`);
   if (s.labelled && !s.own && !s.nmr && !s.traces.every((t) => t.kind === "chrom" || t.kind === "cv" || isThermal(t.kind) || isSizing(t.kind) || isSorption(t.kind))) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : electrons ? "Labels on the peaks name the elements and their levels." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the ${s.traces.every(isCurve) ? "peaks" : "bands"}${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
   if (s.barred?.length) out.push(`${capital(barsShow(s.barred))}.`);
   if (s.strip) out.push(`The coloured bar shows the ${s.unit === "nm" ? "wavelengths" : "energies"} of visible light.`);
-  for (const [n, what] of [[s.shaded, "shaded part"], [s.boxes, "box"], [s.circles, "circle"], [s.arrows, "arrow"]] as const) {
+  for (const [n, what] of [[s.shaded, "shaded area"], [s.boxes, "box"], [s.circles, "circle"], [s.arrows, "arrow"]] as const) {
     if (n) out.push(n > 1 ? `The ${what}${what === "box" ? "es" : "s"} mark [what they mark].` : `The ${what} marks [what it marks].`);
   }
   if (s.structures.length) {
@@ -340,12 +361,7 @@ function eluted(s: Shown, simulated: boolean): string[] {
   const by = { HPLC: "HPLC chromatogram", GC: "Gas chromatogram", "": "Chromatogram" }[carriedBy(s.traces)]!;
   const seen = detection(s.traces);
   const out = [`${by}${many ? "s" : ""} of ${simulated ? "simulated samples" : GAPS.sample}${seen ? `, with ${seen}` : ""}.`];
-  const each = many ? "Each chromatogram is" : "The chromatogram is";
-  if (s.normalise === "max") out.push(`${each} scaled to its highest value in the range shown.`);
-  else if (s.normalise === "area") out.push(`${each} divided by its area in the range shown.`);
-  else if (s.normalise === "at" && s.at !== undefined) out.push(`${each} scaled to 1 at ${s.at} min.`);
-  if (s.stacked) out.push("The chromatograms are moved apart for clarity.");
-  if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
+  out.push(...arranged(s, "chromatogram", many));
   if (s.labelled) out.push("Labels over the peaks give their names or retention times in minutes.");
   return out;
 }
@@ -374,13 +390,7 @@ function swept(s: Shown, simulated: boolean): string[] {
   const cycles = unique(s.traces.flatMap((t) => t.cycle ?? []));
   if (!many && cycles.length === 1 && cycles[0] > 1) out.push(`Cycle ${cycles[0]} is shown.`);
   else if (!many && cycles.length > 1) out.push(`Cycles ${numbers(cycles)} are shown.`);
-  const each = many ? "Each curve is" : "The curve is";
-  if (s.normalise === "max") out.push(`${each} scaled to its highest current in the range shown.`);
-  else if (s.normalise === "area") out.push(`${each} divided by its area in the range shown.`);
-  else if (s.normalise === "at" && s.at !== undefined) out.push(`${each} scaled to 1 at ${s.at} V.`);
-  if (s.stacked) out.push("The curves are moved apart for clarity.");
-  if (s.right?.length) out.push(`The axis on the right is for ${list(unique(s.right.map((t) => curveName(t.name))))}.`);
-  if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
+  out.push(...arranged(s, devices ? "curve" : "voltammogram", many));
   if (s.labelled) out.push("Numbers at the peaks give potentials in V.");
   return out;
 }
@@ -395,17 +405,7 @@ function heated(s: Shown, simulated: boolean): string[] {
   const rate = paces(real);
   const out = [`${capital(list(what))} of ${simulated ? "simulated samples" : GAPS.sample}${rate ? `, recorded at ${rate}` : ""}${gas.length === 1 && gas[0] ? ` under ${gas[0]}` : ""}.`];
   if (s.thermal?.exo) out.push(`Heat that is set free points ${s.thermal.exo}.`);
-  const each = s.traces.length > 1 ? "Each curve is" : "The curve is";
-  if (s.normalise === "max") out.push(`${each} scaled to its highest value in the range shown.`);
-  else if (s.normalise === "area") out.push(`${each} divided by its area in the range shown.`);
-  else if (s.normalise === "at" && s.at !== undefined) out.push(`${each} scaled to 1 at ${s.at} ${UNIT[s.unit]}.`);
-  if (s.stacked) out.push("The curves are moved apart for clarity.");
-  if (s.right?.length) {
-    const there = unique(s.right.map((t) => t.kind));
-    const apart = there.every((k) => s.traces.every((t) => t.kind !== k || s.right!.includes(t)));
-    out.push(`The axis on the right is for ${apart ? `the ${list(there.map((k) => KIND[k]))}` : list(s.right.map((t) => t.name))}.`);
-  }
-  if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
+  out.push(...arranged(s, "curve", s.traces.length > 1));
   if (s.thermal?.labels) out.push(`Labels give ${s.thermal.labels}.`);
   return out;
 }
@@ -466,13 +466,7 @@ function dispersed(s: Shown, simulated: boolean): string[] {
   const out = [
     kind === "psd" ? `Size distribution${many ? "s" : ""}${weights.length ? ` by ${list(weights)}` : ""} of ${of}, from dynamic light scattering.` : kind === "acf" ? `Correlogram${many ? "s" : ""} of ${of}, from dynamic light scattering.` : `Distribution${many ? "s" : ""} of the zeta potential of ${of}.`,
   ];
-  const each = many ? "Each curve is" : "The curve is";
-  if (s.normalise === "max") out.push(`${each} scaled to its highest value in the range shown.`);
-  else if (s.normalise === "area") out.push(`${each} divided by its area in the range shown.`);
-  else if (s.normalise === "at" && s.at !== undefined) out.push(`${each} scaled to 1 at ${s.at} ${UNIT[s.unit]}.`);
-  if (s.stacked) out.push("The curves are moved apart for clarity.");
-  if (s.right?.length) out.push(`The axis on the right is for ${list(s.right.map((t) => t.name))}.`);
-  if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
+  out.push(...arranged(s, kind === "acf" ? "correlogram" : "distribution", many));
   if (s.particles?.labels) out.push(`Labels give ${s.particles.labels}.`);
   return out;
 }
@@ -518,14 +512,7 @@ function adsorbed(s: Shown, simulated: boolean): string[] {
   const what = `${list(ways)} isotherm${several ? "s" : ""}`;
   const out = [`${what.charAt(0).toUpperCase()}${what.slice(1)} of ${gasesOf(s.traces)} on ${simulated ? "simulated samples" : GAPS.sample}.`];
   if (s.gas?.hollow && ways.length > 1) out.push("Filled symbols show adsorption and hollow ones desorption.");
-  const each = s.traces.length > 1 ? "Each curve is" : "The curve is";
-  if (s.normalise === "max") out.push(`${each} scaled to its highest value in the range shown.`);
-  else if (s.normalise === "area") out.push(`${each} divided by its area in the range shown.`);
-  else if (s.normalise === "at" && s.at !== undefined) out.push(`${each} scaled to 1 at ${s.unit === "p/p0" ? `p/p_{0} = ${s.at}` : `${s.at} ${UNIT[s.unit]}`}.`);
-  if (s.stacked) out.push("The curves are moved apart for clarity.");
-  if (s.right?.length) out.push(`The axis on the right is for ${list(unique(s.right.map((t) => curveName(t.name))))}.`);
-  if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
-  return out;
+  return [...out, ...arranged(s, "isotherm", s.traces.length > 1)];
 }
 
 /** How isotherms were measured, one passage for each instrument. */
@@ -603,10 +590,7 @@ function shifted(s: Shown, simulated: boolean): string[] {
   const solvents = unique(known.map((n) => solventText(n.solvent)));
   const fields = unique(known.filter((n) => n.mhz > 0).map((n) => Math.round(n.mhz)));
   const out = [`${list(nuclei)} NMR spectr${many ? "a" : "um"} of ${simulated ? unique(s.traces.map((t) => t.name.replace(/ \(simulated\)$/, ""))).map(lowered).join(" and ") : GAPS.sample} in ${list(solvents)}${fields.length ? ` (${fields.join(" and ")} MHz${simulated ? ", simulated" : ""})` : ""}.`];
-  if (s.normalise === "max") out.push(`${many ? "Each spectrum is" : "The spectrum is"} scaled to its tallest peak in the range shown, not counting that of the solvent.`);
-  else if (s.normalise === "area") out.push(`${many ? "Each spectrum is" : "The spectrum is"} divided by its area in the range shown.`);
-  if (s.stacked) out.push("The spectra are moved apart for clarity.");
-  if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
+  out.push(...arranged(s, "spectrum", many));
   if (s.nmr!.cut) out.push("The tallest peaks are cut off.");
   if (s.nmr!.areas) out.push(`The numbers under the signals are their areas, in numbers of ${unique(known.map((n) => n.nucleus.replace(/^\d+/, ""))).join(" and ")}.`);
   if (s.nmr!.shifts) out.push("The numbers over the peaks are chemical shifts in ppm.");
@@ -769,12 +753,12 @@ function recording(traces: Trace[], typed: Typed): Sentence[] {
       const settings = [
         of("bandwidth") && `a bandwidth of ${of("bandwidth")}`,
         of("response") && `a response time of ${of("response")}`,
-        of("interval") && `a reading every ${of("interval")}`,
-        of("averaging") && `${of("averaging")} of averaging per reading`,
+        of("interval") && `a data interval of ${of("interval")}`,
+        of("averaging") && `an averaging time of ${of("averaging")}`,
+        r.every((q) => q.baseline) && "baseline correction by the instrument",
       ].filter(Boolean) as string[];
       let rest = of("scan") && ` at ${of("scan")}`;
       if (settings.length) rest += `, with ${list(settings)}`;
-      if (r.every((q) => q.baseline)) rest += `${settings.length ? "," : ""} and the instrument's baseline correction on`;
       const slits = `slits of ${either(r.map((q) => q.slits)) || "[slit widths]"}`;
       if (g.kinds[0] === "emission") rest += `, with excitation at ${wavelengthOf(these, GAPS.excitation, typed)} and ${slits}`;
       if (g.kinds[0] === "excitation") rest += `, with detection at ${wavelengthOf(these, GAPS.detection, typed)} and ${slits}`;
@@ -796,7 +780,7 @@ function recording(traces: Trace[], typed: Typed): Sentence[] {
     const on = name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${name.includes("[") ? "" : ` ${instrument}`}`.trim() : "[instrument]";
     out.push({ text: `${capital(`${list(what)} ${how}`.trim())} on ${on}${rest}.` });
   }
-  if (real.some((t) => t.kind === "irf")) out.push({ text: "The instrument response was recorded with [a scattering sample]." });
+  if (real.some((t) => t.kind === "irf")) out.push({ text: `The ${KIND.irf} was recorded with [a scattering sample].` });
   for (const name of unique(all.filter((t) => t.kind === "edx").map((t) => t.recorded?.instrument))) {
     const volts = unique(all.filter((t) => t.kind === "edx" && t.recorded?.instrument === name).map((t) => t.recorded?.voltage ?? "[voltage] kV"));
     out.push({ text: `Energy-dispersive X-ray (EDX) spectra were recorded on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument and detector]"} at ${volts.join(" or ")}.` });
@@ -814,7 +798,7 @@ function recording(traces: Trace[], typed: Typed): Sentence[] {
   if (real.length > bare) out.push({ text: `Samples were measured in ${GAPS.medium} at [temperature], in cells with a path length of [path length].` });
   if (bare) out.push({ text: "[Say how the samples were held, and at which temperature.]" });
   for (const name of unique(all.filter((t) => t.xUnit === "raman").map((t) => t.recorded?.instrument))) {
-    out.push({ text: `Raman spectra were recorded on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument]"} with a laser at [laser wavelength] nm and [laser power] at the sample, as the mean of [number] scans of [time] each. Samples were measured as [powders, films or solutions].` });
+    out.push({ text: `Raman spectra were recorded on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument]"} with a laser at [laser wavelength] nm and [laser power] at the sample, as the mean of [number] accumulations of [time] each. Samples were measured as [powders, films or solutions].` });
   }
   return [...out, ...infrared(all.filter(isInfrared)), ...unique(traces.flatMap((t) => t.taken ?? [])).map((text) => ({ text }))];
 }
@@ -839,14 +823,11 @@ function treated(s: Shown): Sentence[] {
     const others = s.powder && s.traces.filter((t) => !t.calculated && Math.abs(radiationOf(t).first / s.powder!.wavelength - 1) > 1e-4);
     if (others?.length && s.unit === "2theta") treatment.push({ text: `Angles of patterns made with other X-rays were converted to those for a wavelength of ${s.powder!.wavelength.toFixed(4)} \u00c5.` });
     if (s.unit === "q") treatment.push({ text: "Angles were converted to scattering vectors with q = 4\u03c0 sin \u03b8/\u03bb." });
-    if (s.rescaled) treatment.push({ text: `Emission intensities were multiplied by ${s.unit === "eV" ? "\u03bb^{2}/hc" : "\u03bb^{2}"}, so that the area of a band stays the same on the new axis.`, cites: [CITE.mooney] });
+    if (s.rescaled) treatment.push({ text: `Emission intensities were multiplied by ${s.unit === "eV" ? "\u03bb^{2}/hc" : "\u03bb^{2}"}, so that the area of a band stays the same on the new axis (Jacobian conversion).`, cites: [CITE.mooney] });
     if (s.converted) treatment.push({ text: s.converted === "absorption" ? "Transmittance was converted to absorbance, A = \u2212log_{10}T." : "Absorbance was converted to transmittance, T = 10^{\u2212A}." });
     if (s.flat && s.powder) treatment.push({ text: "The smooth background under the peaks was subtracted from each pattern." });
-    else if (s.flat) treatment.push({ text: `A baseline was subtracted from the absorbance of each spectrum: straight lines between its lowest points, as a rubber band stretched under it would lie.` });
-    const each = s.traces.length > 1 ? "Each trace was" : "The trace was";
-    if (s.normalise === "max") treatment.push({ text: `${each} divided by its highest value in the range plotted${s.nmr ? ", not counting the peak of the solvent" : unlit(s)}.` });
-    else if (s.normalise === "area") treatment.push({ text: `${each} divided by its area in the range plotted${unlit(s)}.` });
-    else if (s.normalise === "at" && s.at !== undefined) treatment.push({ text: `${each} divided by its value at ${s.at} ${UNIT[s.unit] ?? ""}`.trim() + "." });
+    else if (s.flat) treatment.push({ text: `A rubber-band baseline was subtracted from ${s.traces.length > 1 ? "each" : "the"} absorbance spectrum.` });
+    // how they were normalised stands in the caption
   }
   return treatment;
 }

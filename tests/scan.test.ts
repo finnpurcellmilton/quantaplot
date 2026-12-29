@@ -313,7 +313,7 @@ describe("the map of a scan", () => {
     expect(other.tops[0].x).toBeCloseTo(560, 0);
     expect(other.tops[0].y).toBeCloseTo(423, 0);
     expect([other.grid.x[0], other.grid.y[0]]).toEqual([500, 380]);
-    expect(told({ ...scan(), rows: Array.from(em, (m) => ({ at: m, x: ex, y: ex.map((v) => light(m, v)) })), kind: "excitation", what: "emission" }).written.method[0].text).toBe("The excitation\u2013emission map was put together from 29 excitation spectra, recorded for emission from 500 to 640 nm in steps of 5 nm.");
+    expect(told({ ...scan(), rows: Array.from(em, (m) => ({ at: m, x: ex, y: ex.map((v) => light(m, v)) })), kind: "excitation", what: "emission" }).written.method[0].text).toBe("The excitation\u2013emission map was assembled from 29 excitation spectra, recorded for emission from 500 to 640 nm in steps of 5 nm.");
   });
 
   it("converts both axes and the heights, and finds the way back", () => {
@@ -357,7 +357,7 @@ describe("the map of a scan", () => {
     expect(cut.blank.length).toBeGreaterThan(fill.blank.length);
     expect(heightAt(fill.grid, 440, 440)).toBeCloseTo(0, 1);
     expect(landscapeCaption(cut, scan({ rows }), "map", false)).toContain("Nothing was recorded in the white areas.");
-    expect(landscapeCaption(fill, scan({ rows, light: "fill" }), "surface", false)).toContain("bridged by straight lines");
+    expect(landscapeCaption(fill, scan({ rows, light: "fill" }), "surface", false)).toContain("filled by linear interpolation");
   });
 });
 
@@ -371,7 +371,7 @@ describe("what is written about a map", () => {
     }
     const r = told(scan());
     expect(r.results[0]).toMatchObject({ name: "Highest at", note: "excitation / emission" });
-    expect(r.written.method.map((m) => m.text).join(" ")).toMatch(/^The excitation\u2013emission map was put together from 11 emission spectra, recorded for excitation from 380 to 480 nm in steps of 10 nm\. Scattered light was left out within \u00b1[\d.]+ nm of the excitation wavelength\.$/);
+    expect(r.written.method.map((m) => m.text).join(" ")).toMatch(/^The excitation\u2013emission map was assembled from 11 emission spectra, recorded for excitation from 380 to 480 nm in steps of 10 nm\. Scattered light \(first-order Rayleigh\) was removed within \u00b1[\d.]+ nm of the excitation wavelength\.$/);
     expect(told(scan({ light: "fill" })).written.method[1].cites?.[0].text).toContain("Bahram");
     expect(told(scan({ shown: "eV" })).written.method.at(-1)!.text).toContain("multiplied by \u03bb^{2}/hc");
   });
@@ -411,7 +411,7 @@ describe("what is written about a map", () => {
 
   it("writes captions and labels in the units of the figure", () => {
     const at = (o: Asked, style: "map" | "surface" | "lines" = "map") => landscapeCaption(laid(o), o, style, true);
-    expect(at(scan())).toBe("Excitation\u2013emission map of [sample] in [solvent]. Heights are relative to the highest one. White bands are where scattered light was left out. The label gives the excitation and emission wavelength of the maximum, in nm.");
+    expect(at(scan())).toBe("Excitation\u2013emission map of [sample] in [solvent]. Heights are normalised to the maximum. White bands: scattered light removed. The label gives the excitation and emission wavelength of the maximum, in nm.");
     expect(at(scan({ shown: "eV", heights: "recorded" }), "surface")).toContain("The label gives the excitation and emission energy of the maximum, in eV.");
     expect(at(scan({ heights: "each" }), "lines")).toContain("Emission spectra of [sample] in [solvent], for excitation from 380 to 480 nm.");
     const top = laid(scan()).tops[0];

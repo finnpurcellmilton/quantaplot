@@ -422,20 +422,24 @@ describe("the text", () => {
 
   it("says what the axes, gaps and shaded parts are", () => {
     const said = caption([shown([abs, em], { right: [em], gone: [560, 600], shaded: 1 })]);
-    expect(said).toContain("The axis on the right is for the emission.");
-    expect(said).toContain("The part from 560 to 600 nm is left out.");
-    expect(said).toContain("The shaded part marks [what it marks].");
+    expect(said).toContain("Right axis: emission.");
+    expect(said).toContain("The range from 560 to 600 nm is omitted.");
+    expect(said).toContain("The shaded area marks [what it marks].");
+    // two of one kind on both axes are told apart by their names
+    expect(caption([shown([{ ...abs, name: "Dots" }, { ...abs, name: "Dye" }], { right: [] })])).not.toContain("Right axis");
+    const [dots, dye] = ["Dots", "Dye"].map((name) => ({ ...abs, name }));
+    expect(caption([shown([dots, dye], { right: [dye] })])).toContain("Right axis: Dye.");
   });
 
   it("says what an inset shows", () => {
-    expect(caption([shown([abs, em]), shown([abs, em], { inset: true, part: [550, 600] })])).toMatch(/The inset shows the part from 550 to 600 nm\./);
+    expect(caption([shown([abs, em]), shown([abs, em], { inset: true, part: [550, 600] })])).toMatch(/The inset shows the range from 550 to 600 nm\./);
     const other = caption([shown([abs], { letter: "a" }), shown([em], { letter: "a", inset: true }), shown([abs], { letter: "b" })]);
     expect(other).toMatch(/^\(a\) Absorption.* Inset: Emission.* \(b\) Absorption/i);
   });
 
   it("names the inset in the methods", () => {
-    const how = methods([shown([abs]), shown([em], { inset: true, normalise: "max" })], [], [], "1").methods.join(" ");
-    expect(how).toMatch(/in the inset/i);
+    const how = methods([shown([abs]), shown([em], { inset: true, unit: "eV", rescaled: true })], [], [], "1").methods.join(" ");
+    expect(how).toContain("In the inset, emission intensities were multiplied by");
   });
 });
 

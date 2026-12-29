@@ -176,7 +176,7 @@ export function sphereTool(p: Parts, way: () => HTMLElement): ToolPanel {
       ownUnit: true,
       from: o.traces,
       view: [o.line[0] - 5, o.band[1]],
-      caption: `Excitation and emission of [sample] in [solvent] in an integrating sphere, without the sample${o.beside ? ", with it beside the beam" : ""} and with it in the beam, scaled to the highest value of the excitation.${times > 1 ? ` The emission is shown ${times} times as high.` : ""}`,
+      caption: `Excitation and emission of [sample] in [solvent] in an integrating sphere, without the sample${o.beside ? ", with it beside the beam" : ""} and with it in the beam, normalised to the maximum of the excitation line.${times > 1 ? ` The emission is magnified ${times} times.` : ""}`,
     };
   }
 

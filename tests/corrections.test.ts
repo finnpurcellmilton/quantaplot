@@ -102,7 +102,7 @@ describe("a Raman spectrum recorded across the edge of the laser filter", () => 
     expect(p.x[0]).toBeGreaterThanOrEqual(112);
     expect(p.under!.x).toHaveLength(p.x.length);
     const [text] = preparation([{ name: "Glass", kind: "other", xUnit: "raman", prep: { under: { way: "smooth", width: 50 }, keep: [112, 1001] } }]);
-    expect(text.text).toContain("was fitted to the part from 112 to 1001 cm");
+    expect(text.text).toContain("was fitted from 112 to 1001 cm");
   });
 
   test("a baseline that cuts through the spectrum is pointed out", () => {
@@ -176,7 +176,7 @@ describe("scattered light", () => {
     expect(Math.max(...t.y.map((v, i) => Math.abs(v - dots[i])))).toBeLessThan(0.02);
     expect(t.prep!.under).toEqual({ way: "scatter", range: [650, 800], power: expect.closeTo(3.4, 1) });
     expect(notes[0]).toMatch(/power 3\.4 of the wavelength.*from 650 to 800 nm/);
-    expect(preparation([t])[0]).toMatchObject({ text: "Scattered light was fitted from 650 to 800 nm as c\u03bb^{\u2212n}, with n = 3.4, and subtracted from the spectrum.", cites: [{ url: expect.stringContaining("ja01503a008") }] });
+    expect(preparation([t])[0]).toMatchObject({ text: "A light-scattering background was fitted from 650 to 800 nm as c\u03bb^{\u2212n}, with n = 3.4, and subtracted from the spectrum.", cites: [{ url: expect.stringContaining("ja01503a008") }] });
   });
 
   test("is found in electronvolts too", () => {
@@ -271,7 +271,7 @@ describe("the detector", () => {
     const u = trace({ x, y: real.map((v, i) => v * response(x[i])) });
     setPrep(u, { response: { ...seen, y: curve.map((v) => 1 / response(v)), divide: false } });
     expect(Math.max(...u.y.map((v, i) => Math.abs(v - real[i]) / 1000))).toBeLessThan(0.001);
-    expect(preparation([t]).map((s) => s.text)).toEqual(["The spectrum was corrected for the response of the detector, by dividing by it (Response of the PMT)."]);
+    expect(preparation([t]).map((s) => s.text)).toEqual(["The spectrum was corrected for the spectral response of the detector, by dividing by it (Response of the PMT)."]);
   });
 
   test("a blank gets the same correction, once", () => {
@@ -308,8 +308,10 @@ describe("the inner filter effect", () => {
     expect(Math.max(...t.y.map((v, i) => Math.abs(v - real[i])))).toBeLessThan(0.01);
     expect(notes[0]).toMatch(/^At most \d\d% of the light was lost, at an absorbance of 1\.\d\d for both/);
     const [s] = preparation([t]);
-    expect(s.text).toContain("antilog[(A_{ex} + A_{em})/2]");
-    expect(s.text).toContain("The wavelength of excitation was 450 nm");
+    expect(s.text).toContain("the antilogarithm of (A_{ex} + A_{em})/2, where");
+    expect(s.text).toContain("The excitation wavelength was 450 nm, and the emission wavelength was scanned.");
+    // what stands in square brackets is yellow in Word, as something that is still to be filled in
+    expect(s.text).not.toMatch(/[[\]]/);
   });
 
   test("the paths of both cells count, and too much absorbance is told", () => {
@@ -384,7 +386,7 @@ describe("the order of the steps", () => {
     expect(Object.keys((readWork(JSON.stringify(bad)).traces[0] as Preparable).prep!)).toEqual(["level", "times", "smooth", "keep"]);
     expect(inShort(t)).toBe("spikes removed, corrected for the detector, corrected for the inner filter effect, smooth baseline subtracted, set to zero from 690 to 700 nm, \u00d7 3, smoothed over 7, cut to 520 to 690 nm");
     const texts = preparation([t]).map((s) => s.text.slice(0, 26));
-    expect(texts).toEqual(["Spikes from cosmic rays, o", "The spectrum was corrected", "The spectrum was corrected", "A smooth baseline, stiff e", "The mean from 690 to 700 n", "The spectrum was multiplie", "The spectrum was smoothed "]);
+    expect(texts).toEqual(["Cosmic-ray spikes, at most", "The spectrum was corrected", "The spectrum was corrected", "A smooth baseline, stiff e", "The mean from 690 to 700 n", "The spectrum was multiplie", "The spectrum was smoothed "]);
     // a mean knows how its parts were prepared, without their numbers
     const mean = trace({ ...(average([t, t]) as Points) }, { id: 7, name: "Mean", averaged: [{ name: "Dots", prep: { response: { name: "Lamp", divide: true }, inner: { name: "A", path: 1, cell: 1, fixed: 400 } } }] });
     const again = readWork(writeWork({ ...work, traces: [mean] } as unknown as StoredWork, "0")).traces[0] as Preparable;

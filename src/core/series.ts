@@ -245,7 +245,7 @@ export function leftOut(list: { name: string; y: number }[], which?: string): st
   const n = list.length;
   const some = list.slice(0, n > 6 ? 5 : 6).map((q) => `${q.name} (${Number.isFinite(q.y) ? figure(q.y) : "nothing to read there"})`);
   const names = joined(n > 6 ? [...some, `${n - 5} more`] : some);
-  const were = `${n > 1 ? "were" : "was"} left out of the fit`;
+  const were = `${n > 1 ? "were" : "was"} excluded from the fit`;
   return which === undefined ? `${names} ${were}.` : `The ${n > 1 ? `${n} points` : "point"} ${which} ${were}${n > 6 ? "" : `: ${names}`}.`;
 }
 
@@ -257,7 +257,7 @@ export function howTaken({ words }: Pick<Taken, "words">, names: string[], left 
   const n = names.length;
   const [least, most] = [Math.min(...repeats), Math.max(...repeats)];
   const means = most > 1 ? `Points are means of ${least < most ? `${least} to ` : ""}${most} repeats, with their standard deviation. ` : "";
-  return `${atStart(words)} ${areMany(words) ? "were" : "was"} taken from ${n > 6 ? `${n} traces, ${names[0]} to ${names[n - 1]}` : joined(names)}. ${means}${left.replace(" of the fit", "")}`.trim();
+  return `${atStart(words)} ${areMany(words) ? "were" : "was"} taken from ${n > 6 ? `${n} traces, ${names[0]} to ${names[n - 1]}` : joined(names)}. ${means}${left.replace(" from the fit", "")}`.trim();
 }
 
 /* ---------- what was changed ---------- */

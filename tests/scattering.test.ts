@@ -558,7 +558,7 @@ describe("on the page", () => {
   test("captions", () => {
     expect(caption(shown(sizes, { particles: { labels: "the mean diameters of the peaks" } }))).toBe("Size distributions by intensity of simulated particles in water at 25 \u00b0C, from dynamic light scattering. Labels give the mean diameters of the peaks.");
     expect(caption(shown(real(curves.slice(0, 1)), { unit: "lag" }))).toBe("Correlogram of [sample] in water at 25 \u00b0C, from dynamic light scattering.");
-    expect(caption(shown(real(zetas), { unit: "mV", normalise: "max" }))).toBe("Distributions of the zeta potential of [sample] in water at 25 \u00b0C. Each curve is scaled to its highest value in the range shown.");
+    expect(caption(shown(real(zetas), { unit: "mV", normalise: "max" }))).toBe("Distributions of the zeta potential of [sample] in water at 25 \u00b0C. The distributions are normalised to their maxima in the range shown.");
   });
   test("the caption of a fit keeps the liquid", () => {
     const own = "Correlogram of [sample] in [solvent] from dynamic light scattering.";

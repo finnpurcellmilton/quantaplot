@@ -561,11 +561,11 @@ describe("infrared figures", () => {
   it("have a caption and methods of their own", () => {
     const s = { ...made(BANDS), recorded: { instrument: "Bruker ALPHA II", scans: 24, resolution: "4 cm⁻¹" } };
     const shown: Shown = { traces: [s, s], unit: "cm-1", normalise: "none", rescaled: false, strip: false, labelled: true, structures: [], infrared: true, converted: "absorption", flat: true, stacked: true };
-    expect(caption(shown)).toBe("Infrared spectra of [sample]. The traces are moved apart for clarity. Numbers on the curves give the positions of the bands in cm^{\u22121}.");
+    expect(caption(shown)).toBe("Infrared spectra of [sample]. The spectra are offset for clarity. Numbers on the curves give the positions of the bands in cm^{\u22121}.");
     const all = methods(shown, [s, s], [], "0").methods.join(" ");
     expect(all).toContain("Infrared spectra were recorded on a Bruker ALPHA II FTIR spectrometer, as the average of 24 scans at a resolution of 4 cm^{\u22121}. Samples were measured [as solids by ATR, in KBr discs or in solution].");
     expect(all).toContain("Transmittance was converted to absorbance, A = \u2212log_{10}T.");
-    expect(all).toContain("A baseline was subtracted");
+    expect(all).toContain("A rubber-band baseline was subtracted from each absorbance spectrum.");
     expect(all).not.toMatch(/path length|solvent/);
   });
 });

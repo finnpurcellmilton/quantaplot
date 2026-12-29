@@ -161,13 +161,13 @@ describe("unknown samples", () => {
 
 describe("what isn't in the fit", () => {
   it("is named with its value", () => {
-    expect(leftOut([{ name: "KMnO4 200 uM", y: 0.4741 }])).toBe("KMnO4 200 uM (0.4741) was left out of the fit.");
-    expect(leftOut([{ name: "A", y: 0.1 }, { name: "B", y: NaN }, { name: "C", y: 12 }])).toBe("A (0.1), B (nothing to read there) and C (12) were left out of the fit.");
-    expect(leftOut(Array.from({ length: 30 }, (_, i) => ({ name: `S${i + 1}`, y: i })))).toBe("S1 (0), S2 (1), S3 (2), S4 (3), S5 (4) and 25 more were left out of the fit.");
+    expect(leftOut([{ name: "KMnO4 200 uM", y: 0.4741 }])).toBe("KMnO4 200 uM (0.4741) was excluded from the fit.");
+    expect(leftOut([{ name: "A", y: 0.1 }, { name: "B", y: NaN }, { name: "C", y: 12 }])).toBe("A (0.1), B (nothing to read there) and C (12) were excluded from the fit.");
+    expect(leftOut(Array.from({ length: 30 }, (_, i) => ({ name: `S${i + 1}`, y: i })))).toBe("S1 (0), S2 (1), S3 (2), S4 (3), S5 (4) and 25 more were excluded from the fit.");
     // points of a table, by where they lie
-    expect(leftOut([{ name: "200 mM", y: 0.474 }], "above 150 mM")).toBe("The point above 150 mM was left out of the fit: 200 mM (0.474).");
-    expect(leftOut([{ name: "pH 2", y: 1 }, { name: "pH 12", y: 3 }], "outside pH 3 to pH 11")).toBe("The 2 points outside pH 3 to pH 11 were left out of the fit: pH 2 (1) and pH 12 (3).");
-    expect(leftOut(Array.from({ length: 400 }, (_, i) => ({ name: `${i} s`, y: i })), "above 60 s")).toBe("The 400 points above 60 s were left out of the fit.");
+    expect(leftOut([{ name: "200 mM", y: 0.474 }], "above 150 mM")).toBe("The point above 150 mM was excluded from the fit: 200 mM (0.474).");
+    expect(leftOut([{ name: "pH 2", y: 1 }, { name: "pH 12", y: 3 }], "outside pH 3 to pH 11")).toBe("The 2 points outside pH 3 to pH 11 were excluded from the fit: pH 2 (1) and pH 12 (3).");
+    expect(leftOut(Array.from({ length: 400 }, (_, i) => ({ name: `${i} s`, y: i })), "above 60 s")).toBe("The 400 points above 60 s were excluded from the fit.");
   });
 
   it("stands in the working and in the text of every fit", () => {
@@ -175,7 +175,7 @@ describe("what isn't in the fit", () => {
     for (const [name, asked] of ALL) {
       const r = solved({ ...asked, left }).report!;
       expect([name, r.steps.filter((s) => s === left).length, r.written.method.filter((m) => m.text === left).length]).toEqual([name, 1, 1]);
-      expect(JSON.stringify(solved(asked).report)).not.toContain("left out of the fit");
+      expect(JSON.stringify(solved(asked).report)).not.toContain("excluded from the fit");
     }
   });
 });
@@ -186,7 +186,7 @@ describe("points that are kept as a trace", () => {
   const kept: Spectrum = { name: "Absorbance at 520 nm", source: "Series", kind: "other", x: Float64Array.of(0, 1, 2), y: Float64Array.of(0.5, 0.4, 0.3), xUnit: "other", yUnit: "", xTitle: "Time (h)", yTitle: ABSORBANCE.label, taken: said, warnings: ["The top of S 0 h is flat."] };
 
   it("know from what they were taken, and what was left out", () => {
-    expect(said).toBe("The absorbance at 520 nm was taken from S 0 h, S 1 h and S 2 h. S 4 h (0.2) was left out.");
+    expect(said).toBe("The absorbance at 520 nm was taken from S 0 h, S 1 h and S 2 h. S 4 h (0.2) was excluded.");
     expect(howTaken(LIGHT, Array.from({ length: 30 }, (_, i) => `Run ${i + 1}`))).toBe("The emission at 600 nm was taken from 30 traces, Run 1 to Run 30.");
   });
 
@@ -203,8 +203,8 @@ describe("points that are kept as a trace", () => {
     expect(said("k", "line", [1, 2.1, 2.9, 4, 5.1])).toMatch(/^k against concentration: .* k was fitted against concentration/);
     expect(said("the values", "line", [1, 2.1, 2.9, 4, 5.1])).toMatch(/^The values against concentration: .* The values were fitted against concentration/);
     expect(said("the values", "zero", [1, 2, 3, 4, 5])).toMatch(/^The values don\u2019t change their sign, so there is no place where they cross zero/);
-    expect(said("the values", "zero", [-2, -1, 1, 2, 3])).toMatch(/^The values cross zero at 2.5 mM .* The place where the values are zero was found from .* The values are \u22121 at c 2 mM/);
-    expect(said("the signal", "zero", [-2, -1, 1, 2, 3])).toMatch(/^The signal crosses zero at 2.5 mM .* The place where the signal is zero was found from .* The signal is \u22121 at c 2 mM/);
+    expect(said("the values", "zero", [-2, -1, 1, 2, 3])).toMatch(/^The values cross zero at 2.5 mM .* The place where the values are zero was found by linear interpolation between .* The values are \u22121 at c 2 mM/);
+    expect(said("the signal", "zero", [-2, -1, 1, 2, 3])).toMatch(/^The signal crosses zero at 2.5 mM .* The place where the signal is zero was found by linear interpolation between .* The signal is \u22121 at c 2 mM/);
   });
 
   it("say so in the methods, where nothing claims that they were recorded", () => {

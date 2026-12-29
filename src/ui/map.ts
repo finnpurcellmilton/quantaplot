@@ -446,7 +446,7 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
   /** Says which readings aren't on the map, because no light came through there. */
   function unlit(n: Now): string {
     const dark = darkness(n.list);
-    return dark && `Absorbances below ${dark}, where almost no light came through, are left out.`;
+    return dark && `Absorbances below ${dark}, where almost no light was transmitted, are excluded.`;
   }
 
   /** The settings with the choice of spectra written out. */

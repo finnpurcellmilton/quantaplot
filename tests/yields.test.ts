@@ -7,9 +7,9 @@ import type { Trace } from "../src/core/trace";
 import type { Spectrum } from "../src/core/types";
 import { HC_EV_NM } from "../src/core/units";
 import { readWork, writeWork } from "../src/core/work";
-import { percent, plainReport, yieldReport, type Report, type YieldInput } from "../src/core/working";
+import { percent, plainReport, yieldReport, type Cuvette, type Report, type YieldInput } from "../src/core/working";
 import { lostIn, STANDARDS } from "../src/core/yield";
-import { isYield, notSamples, tidy, yieldInput, yieldOf, type YieldSettings } from "../src/core/yields";
+import { isYield, notSamples, tidy, yieldFrom, yieldInput, yieldOf, type YieldSettings } from "../src/core/yields";
 import { normal } from "../src/example";
 import { wrongSums } from "./sums";
 
@@ -173,6 +173,59 @@ describe("how the spectra were recorded", () => {
   });
 });
 
+describe("a series of dilutions", () => {
+  const WEAK = [0.02, 0.04, 0.06, 0.08, 0.1];
+  /** Good ones scatter by half a percent. */
+  const SCATTER = [1.004, 0.995, 1.003, 0.998, 1.001];
+  const dilute = (name: string, shape: (nm: number) => number, phi: number, n: number, change: (i: number) => number = () => 1, strong = WEAK): Cuvette[] =>
+    strong.map((absorbance, i) => {
+      const e = light(`${name} ${i + 1}`, shape, phi, absorbance, n, range(490, 850));
+      return { absorbance, emission: { ...e, y: e.y.map((v) => v * SCATTER[i] * change(i)) } };
+    });
+  const taken = (a: number) => 1 - 10 ** -a;
+  const of = (change?: (i: number) => number, strong?: number[]) => dilute("Dots", band(2.0, 0.3), PHI, 1.333, change, strong);
+  const against = (change?: (i: number) => number) => dilute("Dye", dye, 0.95, 1.3614, change);
+  const found = (sample: Cuvette[], reference = against()) => yieldFrom({ sample, reference, excitation: 470, background: false, n: 1.333, nRef: 1.3614, phiRef: 0.95, standard: STANDARDS[0] });
+
+  test("nothing is said of good ones, or of too few to tell", () => {
+    expect(found(of())).toMatchObject({ cautions: [], results: [{ value: "32%" }] });
+    const three = of((i) => (i === 2 ? 0.8 : 1)).slice(0, 3);
+    expect(found(three).cautions).toEqual([]);
+  });
+
+  test("one that was made badly is named, with the yield without it", () => {
+    const r = found(of((i) => (i === 4 ? 0.8 : 1)));
+    expect(value(r)).toBe("29%");
+    expect(r.cautions).toEqual(["Dots 5 (A = 0.1) gives 20% less light than the line through the other dilutions says, which is far more than they scatter. Check its absorbance and how it was made. Without it, the yield is 32%. Leave it out only if you find a reason, and say so."]);
+    expect(found(of((i) => (i === 1 ? 1.2 : 1))).cautions).toEqual([expect.stringMatching(/^Dots 2 \(A = 0\.04\) gives 19% more light than .* Without it, the yield is 32%\./)]);
+  });
+
+  test("one of the reference is told in the same words for each sample of a table", () => {
+    const bad = against((i) => (i === 4 ? 0.8 : 1));
+    const [a, b] = [found(of(), bad), found(of(() => 0.5), bad)];
+    expect([a, b].map((r) => value(r))).toEqual(["35%", "18%"]);
+    expect(a.cautions).toEqual([expect.stringContaining("Dye 5 (A = 0.1) gives 20% less light than")]);
+    expect(a.cautions[0]).toContain("Without it, the yield is 0.91 times as high.");
+    expect(b.cautions).toEqual(a.cautions);
+  });
+
+  test("a line that misses zero is told, with the yield of one that may", () => {
+    const strongest = taken(0.1);
+    // as much light in each as a tenth of that of the strongest
+    const r = found(of((i) => 1 + (0.1 * strongest) / taken(WEAK[i])));
+    expect(value(r)).toBe("36%");
+    expect(r.cautions).toEqual([expect.stringMatching(/^The line through the dilutions of the sample misses zero: where nothing is absorbed, there would still be 9\.1% of the light of the strongest\. The solvent may give light too, or the absorbances may be too low\. .* With a line that may miss zero, the yield is 32%\.$/)]);
+    const high = of().map((c) => ({ ...c, absorbance: c.absorbance + 0.01 }));
+    expect(found(high).cautions[0]).toMatch(/^The line through the dilutions of the sample misses zero: no light would come until the absorbance is above 0\.0099\. The absorbances may be too high, from scattered light or an offset\. /);
+  });
+
+  test("a line that bends is told, with the yield without the strongest", () => {
+    const strong = WEAK.map((a) => 4 * a);
+    const r = found(of((i) => (Math.LN10 * strong[i] * 10 ** (-strong[i])) / taken(strong[i]), strong));
+    expect(r.cautions.filter((c) => c.includes("bend"))).toEqual([expect.stringMatching(/^The dilutions of the sample bend away from a straight line, more than chance would explain \(p = [\d.]+\)\. The stronger ones give too little light for what they absorb, as they do when they take some of it back\. That makes the yield too low\. Without the strongest, it is 2\d%\. Measure weaker ones\.$/)]);
+  });
+});
+
 describe("small yields", () => {
   const dim = (by: number) => {
     const s = dots(2.0, 0.3, 490, 850);
@@ -204,7 +257,7 @@ const traces = [shine("S1 em", 0.32, 0.08), dark("S1 abs", 0.08), shine("S2 em",
 const chosen: YieldSettings = { excitation: "470", from: "", to: "", background: false, solvent: "Water", n: "1.333", standard: "Rhodamine 6G", phi: "0.95", nRef: "1.3614", sample: [{ emission: 1, absorption: 2, typed: "" }], reference: [{ emission: 5, absorption: 6, typed: "" }] };
 const get = (more: Partial<YieldSettings> = {}, all = traces): Report | string => {
   const o = yieldInput({ ...chosen, ...more }, all);
-  return typeof o === "string" ? o : yieldReport(o);
+  return typeof o === "string" ? o : yieldFrom(o);
 };
 const phi = (r: Report | string) => (typeof r === "string" ? r : value(r));
 

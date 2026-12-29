@@ -468,7 +468,8 @@ function lostDoubt(name: string, l: Lost, absorbance: number, excitation: number
   return `The absorbance of ${name} is still ${end}. If nothing is absorbed there, that is scattered light or an offset of the baseline. About ${figure(l.here, 2)} of the ${figure(absorbance, 3)} ${at} is then no absorbed light, which makes the yield too ${off}. Take it off under \u201cPrepare the data\u201d, with \u201cTake off a baseline\u201d.`;
 }
 
-export function yieldReport(o: YieldInput): Report {
+/** The working of a quantum yield. `solutions` are those of the sample and of the reference, as they were counted. What a series of them says of itself is added in `yieldFrom`. */
+export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solution[], reference: Solution[]] } {
   const out: Report = { results: [], steps: [], cautions: [], sources: [BROUWER], written: { result: "", method: [] } };
   const at = o.excitation === undefined ? "" : ` at ${figure(o.excitation)} nm`;
   // two solutions can only be compared in cells of one width, so one that wasn't corrected is taken to have stood in the same cell as those that were
@@ -584,7 +585,7 @@ export function yieldReport(o: YieldInput): Report {
   if (y.phi > 1) out.cautions.unshift("The answer is above 100%, so one of the inputs must be wrong.");
   const s = o.standard;
   if (s && o.excitation !== undefined && (o.excitation < s.excitation[0] || o.excitation > s.excitation[1])) out.cautions.push(`${s.name} is recommended for excitation from ${s.excitation[0]} to ${s.excitation[1]} nm.`);
-  return out;
+  return { ...out, solutions: [sample, reference] };
 }
 
 /** The file says that the program of the instrument has corrected this emission. */

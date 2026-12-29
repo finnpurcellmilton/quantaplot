@@ -13,9 +13,9 @@ import { isImpedance } from "../core/impedance";
 import { isSizing } from "../core/sizing";
 import { isThermal } from "../core/thermal";
 import { canFit } from "../core/ownreadings";
-import { impossible, mainFeature, measureOn, NO_TOP, peakReport, peakRows, position, type Report, type Row, stokesReport, suggestFit, TAUC_LABEL, taucReport, type Written, yieldReport } from "../core/working";
+import { impossible, mainFeature, measureOn, NO_TOP, peakReport, peakRows, position, type Report, type Row, stokesReport, suggestFit, TAUC_LABEL, taucReport, type Written } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
-import { absorptionsIn, emissionsIn, isYield, solutionOf, tidy, yieldInput, type Dilution } from "../core/yields";
+import { absorptionsIn, emissionsIn, isYield, solutionOf, tidy, yieldFrom, yieldInput, type Dilution } from "../core/yields";
 import { valueAt } from "../core/process";
 import { exampleYield } from "../example";
 import { choice, el, field, nameTables, pointing, rich, segments, table } from "./dom";
@@ -705,7 +705,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     }
     const o = yieldInput(qy, host.traces());
     if (typeof o === "string") return say(o);
-    show(`Relative quantum yield of ${o.sample[0].emission.name}`, yieldReport(o), { key: `yield ${qy.sample[0].emission}`, traces: o.behind });
+    show(`Relative quantum yield of ${o.sample[0].emission.name}`, yieldFrom(o), { key: `yield ${qy.sample[0].emission}`, traces: o.behind });
   }
 
   /** Where a peak is, in words. */

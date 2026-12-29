@@ -5,7 +5,7 @@ import { countable } from "../core/nmrsignals";
 import { clearest, findFeatures } from "../core/peak";
 import { isCounted, isSurvey } from "../core/photo";
 import type { Points } from "../core/process";
-import { canTauc, fitEdge, tauc, type Transition } from "../core/tauc";
+import { canTauc, fitEdge, isGap, tauc, type Transition } from "../core/tauc";
 import type { Kind, XUnit } from "../core/types";
 import { convertX, COPPER, family, isAngle, isHeat, isInfrared, isPhoton } from "../core/units";
 import { condenses, isSorption, isUsual } from "../core/adsorption";
@@ -579,9 +579,9 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     const t = pick(gap.trace, list);
     const range = gapRange(t);
     const { transition, base } = gap;
-    const r = range && taucReport(t, transition, range, base);
-    if (!r) return say("No straight, rising stretch was found. Drag across the plot, or type a range.");
-    if (!gap.range) say("The range was suggested by the program. Look at the plot, then drag across the part you judge to be straight.");
+    const r = taucReport(t, transition, range, base);
+    if (!r) return say("The plot doesn\u2019t rise in this range. Drag across a straight, rising part, or type another range.");
+    if (range && !gap.range) say("The range was suggested by the program. Look at the plot, then drag across the part you judge to be straight.");
     show(`${t.name}, Tauc plot (${transition}, allowed)`, r, { key: `gap ${t.id}`, traces: [t] });
   }
 
@@ -593,14 +593,16 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     const range = gapRange(t);
     const series: Series[] = [{ label: t.name, ...host.look(t), ...p }];
     const edge = range && fitEdge(p, range, gap.base);
+    const real = edge !== null && isGap(edge, gap.transition);
     if (edge) {
       const line = (from: number, to: number, m: number, c: number) => ({ x: Float64Array.of(from, to), y: Float64Array.of(m * from + c, m * to + c) });
       const over = range[1] + 0.25 * (range[1] - range[0]);
-      series.push({ label: edge.gap > 0 ? `Fit, E_{g} = ${edge.gap.toFixed(2)} eV` : "Fit", color: "#191919", dash: "3 2", ...line(edge.gap, over, edge.line.slope, edge.line.intercept) });
+      series.push({ label: real ? `Fit, E_{g} = ${edge.gap.toFixed(2)} eV` : "Fit", color: "#191919", dash: "3 2", ...line(edge.gap, over, edge.line.slope, edge.line.intercept) });
       if (edge.base) series.push({ label: "Baseline", color: "#6b7280", dash: "1 2", ...line(edge.base.range[0], edge.gap, edge.base.line.slope, edge.base.line.intercept) });
     }
-    const view: [number, number] | undefined = edge && range ? [Math.max(p.x[0], edge.gap - 0.4), Math.min(p.x[p.x.length - 1], range[1] + Math.max(0.35, 0.5 * (range[1] - range[0])))] : undefined;
-    return { series, yLabel: TAUC_LABEL[gap.transition], range, view, ownUnit: true, from: [t], caption: `Tauc plot of [sample] in [solvent] for a ${gap.transition}, allowed transition.${edge && edge.gap > 0 ? ` The dashed line is fitted from ${range[0].toFixed(2)} to ${range[1].toFixed(2)} eV and meets ${edge.base ? "the baseline" : "zero"} at E_{g} = ${edge.gap.toFixed(2)} eV.` : ""}`, hint: gap.drag === "fit" ? "Drag across the straight part of the edge to fit it. Double-click to see the whole plot." : undefined };
+    // without a gap the whole plot is shown, to see where the absorption begins
+    const view: [number, number] | undefined = real && range ? [Math.max(p.x[0], edge.gap - 0.4), Math.min(p.x[p.x.length - 1], range[1] + Math.max(0.35, 0.5 * (range[1] - range[0])))] : undefined;
+    return { series, yLabel: TAUC_LABEL[gap.transition], range, view, ownUnit: true, from: [t], caption: `Tauc plot of [sample] in [solvent] for a ${gap.transition}, allowed transition.${real && range ? ` The dashed line is fitted from ${range[0].toFixed(2)} to ${range[1].toFixed(2)} eV and meets ${edge.base ? "the baseline" : "zero"} at E_{g} = ${edge.gap.toFixed(2)} eV.` : ""}`, hint: gap.drag === "fit" ? "Drag across the straight part of the edge to fit it. Double-click to see the whole plot." : undefined };
   }
 
   /* ---------- quantum yield ---------- */

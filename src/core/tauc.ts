@@ -1,7 +1,7 @@
 import { lineFit, smooth, type Line } from "./fit";
 import { toUnit, usable, type Points } from "./process";
 import type { Kind, Spectrum } from "./types";
-import { isPhoton } from "./units";
+import { HC_EV_NM, isPhoton } from "./units";
 
 export type Transition = "direct" | "indirect";
 
@@ -22,51 +22,60 @@ export function isPercent(s: Pick<Spectrum, "y" | "yUnit">): boolean {
 }
 
 /**
- * (αhν)² or (αhν)^½ against photon energy. Only the shape matters for the band gap, so absorbance
- * stands in for α. Reflectance goes through Kubelka–Munk, (1 − R)² / 2R.
+ * What stands in for α, against photon energy. Only the shape matters for the band gap, so absorbance does.
+ * Reflectance goes through Kubelka–Munk, (1 − R)² / 2R.
  */
-export function tauc(s: Pick<Spectrum, "x" | "y" | "xUnit" | "yUnit" | "kind">, transition: Transition): Points {
+function alpha(s: Pick<Spectrum, "x" | "y" | "xUnit" | "yUnit" | "kind">): Points {
   const p = toUnit(usable(s).trace, "eV");
   const scale = s.kind !== "absorption" && isPercent(s) ? 100 : 1;
   const x: number[] = [];
   const y: number[] = [];
   for (let i = 0; i < p.x.length; i++) {
     const v = p.y[i] / scale;
-    const alpha = s.kind === "absorption" ? v : v <= 0 ? NaN : s.kind === "transmittance" ? -Math.log10(v) : (1 - v) ** 2 / (2 * v);
-    if (!Number.isFinite(alpha)) continue;
-    const ahv = alpha * p.x[i];
+    const a = s.kind === "absorption" ? v : v <= 0 ? NaN : s.kind === "transmittance" ? -Math.log10(v) : (1 - v) ** 2 / (2 * v);
+    if (!Number.isFinite(a)) continue;
     x.push(p.x[i]);
-    // absorbance just below zero is noise; squaring must not turn it into signal
-    y.push(transition === "direct" ? Math.sign(ahv) * ahv * ahv : Math.sqrt(Math.max(0, ahv)));
+    y.push(a);
   }
   return { x: Float64Array.from(x), y: Float64Array.from(y) };
+}
+
+/** absorbance just below zero is noise; squaring must not turn it into signal */
+const shaped = (ahv: number, transition: Transition): number => (transition === "direct" ? Math.sign(ahv) * ahv * ahv : Math.sqrt(Math.max(0, ahv)));
+
+/** (αhν)² or (αhν)^½ against photon energy, if need be with a `level` taken off α first. */
+export function tauc(s: Pick<Spectrum, "x" | "y" | "xUnit" | "yUnit" | "kind">, transition: Transition, level = 0): Points {
+  const { x, y } = alpha(s);
+  return { x, y: y.map((v, i) => shaped((v - level) * x[i], transition)) };
 }
 
 const BEND = 0.04;
 
 /**
  * A straight, rising stretch to start from, for the user to judge. With a band at `band` eV it is the
- * steepest part just below it; otherwise the first real edge going up in energy.
+ * steepest part just below it; otherwise the first real edge going up in energy. A plot that only gets steeper
+ * has no edge. Its steepest place is wherever the scan ends, so none is suggested.
  */
 export function suggestRange(p: Points, band?: number): [number, number] | null {
   const n = p.x.length;
   if (n < 9) return null;
   const { slope } = smooth(p, BEND);
   /** The stretch around a point where the slope stays about the same. */
-  const around = (i: number): { range: [number, number]; line: Line } | null => {
+  const around = (i: number): { range: [number, number]; line: Line; cut: boolean } | null => {
     const same = (v: number) => v >= 0.85 * slope[i] && v <= 1.02 * slope[i];
     let [a, b] = [i, i];
     while (a > 0 && same(slope[a - 1])) a--;
     while (b < n - 1 && same(slope[b + 1])) b++;
     const line = b - a >= 3 ? lineFit(p, p.x[a], p.x[b]) : null;
-    return line && line.slope > 0 ? { range: trim(p.x[a], p.x[b]), line } : null;
+    const range = trim(p.x[a], p.x[b]);
+    return line && line.slope > 0 && lineFit(p, ...range) ? { range, line, cut: p.x[b] > p.x[n - 1] - BEND } : null;
   };
   const high = Float64Array.from(p.y).sort()[Math.floor(n * 0.98)];
-  /** An edge climbs well clear of its own scatter and of whatever lies beneath it. */
-  const clear = ({ range, line }: { range: [number, number]; line: Line }): boolean => {
+  /** An edge climbs well clear of its own scatter and of whatever lies beneath it. One that the end of the scan cuts off has to show more of itself. */
+  const clear = ({ range, line, cut }: { range: [number, number]; line: Line; cut: boolean }): boolean => {
     const rise = line.slope * (range[1] - range[0]);
     const end = line.intercept + line.slope * range[1];
-    return rise > 8 * line.scatter && rise > 0.2 * end && end > 0.02 * high;
+    return rise > 8 * line.scatter && rise > (cut ? 0.5 : 0.2) * end && end > 0.02 * high;
   };
   if (band !== undefined) {
     let best = -1;
@@ -79,10 +88,7 @@ export function suggestRange(p: Points, band?: number): [number, number] | null 
     const found = around(i);
     if (found && clear(found)) return found.range;
   }
-  // no clear edge: the steepest place there is
-  let best = 0;
-  for (let i = 1; i < n; i++) if (slope[i] > (slope[best] || 0)) best = i;
-  return around(best)?.range ?? null;
+  return null;
 }
 
 /** Leave the very ends out, where the curve starts to bend. */
@@ -98,7 +104,20 @@ export interface Edge {
   steep?: true;
   /** The smallest and largest gap when either end of the range moves by 10% of its width. */
   spread: [number, number];
+  /** The gap from the next stretch up, of the same width, where the plot climbs on at least as fast. */
+  next?: { gap: number; range: [number, number] };
+  /** How fast the plot still climbs from 0.3 to 0.05 eV below the gap, as a share of the line. An edge has ended there. */
+  foot?: number;
 }
+
+/**
+ * When the direct plot still climbs at the foot by more than this, there is no edge at the gap. Simulated edges with
+ * tails, scattered light and noise stay below the first number, and traces without an edge lie above the second.
+ */
+const FOOT = { doubt: 0.06, none: 0.12 };
+/** Does this line give a band gap? The plot for indirect gaps can't tell: its root lifts tails and noise. */
+export const isGap = (edge: Edge, transition: Transition): boolean => edge.gap > 0 && !(transition === "direct" && edge.foot !== undefined && edge.foot > FOOT.none);
+export const inDoubt = (edge: Edge, transition: Transition): boolean => transition === "direct" && edge.foot !== undefined && edge.foot > FOOT.doubt;
 
 /** The flat part below the edge: everything at least 0.15 eV under where the line meets zero. */
 function below(p: Points, root: number): { line: Line; range: [number, number] } | null {
@@ -122,15 +141,67 @@ export function fitEdge(p: Points, range: [number, number], useBase: boolean): E
   };
   const main = solve(...range);
   if (!main) return null;
-  const d = 0.1 * (range[1] - range[0]);
+  const width = range[1] - range[0];
+  const d = 0.1 * width;
   const all = [-d, 0, d].flatMap((a) => [-d, 0, d].map((b) => solve(range[0] + a, range[1] + b)?.gap ?? main.gap));
-  return { ...main, spread: [Math.min(...all), Math.max(...all)] };
+  const up: [number, number] = [range[1], range[1] + width];
+  const next = up[1] <= p.x[p.x.length - 1] ? solve(...up) : null;
+  const foot = lineFit(p, main.gap - 0.3, main.gap - 0.05);
+  const flat = main.base?.line.slope ?? 0;
+  return {
+    ...main,
+    spread: [Math.min(...all), Math.max(...all)],
+    ...(next && next.line.slope >= 0.85 * main.line.slope && { next: { gap: next.gap, range: up } }),
+    ...(foot && { foot: (foot.slope - flat) / (main.line.slope - flat) }),
+  };
 }
 
-/** How far the plot stands above zero below the edge, as a share of its height in the middle of the fit. */
-export function offset(p: Points, edge: Edge, range: [number, number]): number {
-  const base = below(p, edge.line.root);
-  if (!base) return 0;
-  const middle = edge.line.intercept + (edge.line.slope * (range[0] + range[1])) / 2;
-  return (base.line.intercept + (base.line.slope * (base.range[0] + base.range[1])) / 2) / middle;
+/** What lies below the edge matters from this share of the height in the middle of the fit on. */
+const LIFTS: Record<Transition, number> = { direct: 0.05, indirect: 0.15 };
+
+/**
+ * Signal below the edge bends the plot, so it has to come off α before the plot is made. This is the gap after its mean
+ * was taken off, if there is enough of it to matter, and whether it grows with the energy, as scattered light does.
+ * It is worked out from α itself, because the root in the plot for indirect gaps turns noise into signal.
+ */
+export function lifted(s: Parameters<typeof alpha>[0], transition: Transition, edge: Edge, range: [number, number]): { gap: number; grows: boolean } | null {
+  const a = alpha(s);
+  // a line that is pulled down far enough leaves nothing below it but the start of the trace
+  const to = Math.max(edge.line.root - 0.15, a.x[0] + 0.1);
+  const line = lineFit(a, a.x[0], to);
+  if (!line || line.points < 5) return null;
+  const at = (e: number) => line.intercept + line.slope * e;
+  const middle = (a.x[0] + to) / 2;
+  const height = edge.line.intercept + (edge.line.slope * (range[0] + range[1])) / 2;
+  if (!(shaped(at(middle) * middle, transition) > LIFTS[transition] * height)) return null;
+  const again = fitEdge(tauc(s, transition, at(middle)), range, false);
+  return again && { gap: again.gap, grows: at(to) > 1.3 * at(a.x[0]) };
+}
+
+/** Where an onset is read: at this share of the absorbance at one wavelength, with the mean over a range as zero. In nm. */
+export const ONSET = { share: 0.05, of: 350, zero: [750, 800] as [number, number] };
+
+/**
+ * Where the absorbance reaches a twentieth of what it is at 350 nm. For traces without an edge: it compares samples
+ * that were measured in the same way, and is no band gap.
+ */
+export function onset(s: Parameters<typeof alpha>[0]): { energy: number; level: number; high: number } | null {
+  if (s.kind !== "absorption") return null;
+  const a = alpha(s);
+  const eV = (nm: number) => HC_EV_NM / nm;
+  const last = a.x.length - 1;
+  const [red, blue] = [eV(ONSET.zero[1]), eV(ONSET.zero[0])];
+  const zero = lineFit(a, red, blue);
+  if (!zero || zero.points < 5 || a.x[last] < eV(ONSET.of) - 1e-6) return null;
+  const level = zero.intercept + (zero.slope * (red + blue)) / 2;
+  const { y } = smooth(a, BEND);
+  let i = last;
+  while (i > 0 && a.x[i - 1] >= eV(ONSET.of) - 1e-6) i--;
+  const high = y[i];
+  const goal = level + ONSET.share * (high - level);
+  // more than the readings scatter about the zero, or it is read from noise
+  if (!(goal - level > 3 * zero.scatter)) return null;
+  while (i > 0 && y[i] > goal) i--;
+  if (a.x[i] <= blue) return null;
+  return { energy: a.x[i] + ((goal - y[i]) * (a.x[i + 1] - a.x[i])) / (y[i + 1] - y[i]), level, high };
 }

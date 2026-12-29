@@ -4,7 +4,7 @@ import type { Prep } from "./prepare";
 import { type Points, toUnit, usable } from "./process";
 import { sampleIn } from "./samples";
 import { CITE, type Source } from "./sources";
-import { canTauc, fitEdge, isPercent, offset, suggestRange, tauc, type Transition } from "./tauc";
+import { canTauc, fitEdge, inDoubt, isGap, isPercent, lifted, ONSET, onset, suggestRange, tauc, type Edge, type Transition } from "./tauc";
 import type { Recorded, Spectrum, XUnit } from "./types";
 import { convertX, HC_EV_NM, isPhoton } from "./units";
 import { emitted, lightFor, lostIn, relativeYield, type Emitted, type Lost, type Solution, type Standard } from "./yield";
@@ -263,13 +263,60 @@ const firstBand = (s: Trace): Row | undefined => (s.kind === "absorption" ? main
 
 export const suggestFit = (s: Trace, transition: Transition): [number, number] | null => suggestRange(tauc(s, transition), firstBand(s)?.energy?.x);
 
-export function taucReport(s: Trace, transition: Transition, range: [number, number], useBase: boolean): Report | null {
+/** What to say of a trace that gives no band gap: where its absorption begins, if that can be read. */
+function onsetPart(s: Trace): Pick<Report, "results" | "steps"> & { result: string; method: string } | null {
+  const o = onset(s);
+  if (!o) return null;
+  const [share, zero] = [`${100 * ONSET.share}%`, `${ONSET.zero.join(" to ")} nm`];
+  const at = nm(HC_EV_NM / o.energy);
+  return {
+    results: [{ name: "Absorption onset", value: `${o.energy.toFixed(2)} eV`, note: `${at} nm` }],
+    steps: [
+      `The absorption onset is where the absorbance reaches ${share} of what it is at ${ONSET.of} nm. With the mean from ${zero} (${figure(o.level, 3)}) taken as zero, the absorbance at ${ONSET.of} nm is ${figure(o.high - o.level, 3)}, and ${share} of that is reached at ${at} nm, or ${o.energy.toFixed(3)} eV. This is no band gap. It compares samples that were measured in the same way.`,
+    ],
+    result: `absorption onset at ${o.energy.toFixed(2)} eV (${at} nm)`,
+    method: `The absorption onset was read where the absorbance reaches ${share} of its value at ${ONSET.of} nm, with the mean from ${zero} set to zero.`,
+  };
+}
+
+/** Does the plot for direct gaps show an edge? */
+function hasEdge(s: Trace): boolean {
+  const range = suggestFit(s, "direct");
+  const edge = range && fitEdge(tauc(s, "direct"), range, false);
+  return !!edge && isGap(edge, "direct");
+}
+
+/** What absorbs or scatters below the edge spoils the gap: how, and what to do about it. */
+function underEdge(s: Trace, transition: Transition, edge: Edge, range: [number, number]): string[] {
+  const own = s.kind === "absorption";
+  const wash = "take that off first (Prepare the data, Take off a baseline)";
+  if (inDoubt(edge, transition)) {
+    const climbs = `Just below ${edge.gap.toFixed(2)} eV, where this line ends, the plot still climbs at ${(100 * edge.foot!).toFixed(0)}% of its slope`;
+    const scatter = own ? ` If the sample scatters light, ${wash}.` : "";
+    if (isGap(edge, transition)) return [`${climbs}, so something else absorbs or scatters there and this answer is in doubt.${scatter}`];
+    return [`${climbs}. An edge would have ended there, so the line gives no band gap.${scatter}${own ? " If the plot climbs all the same, the trace" : " The trace"} has no straight edge, as that of many quantum dots.`];
+  }
+  const lift = lifted(s, transition, edge, range);
+  if (!lift) return [];
+  const less = `With its mean taken off \u03b1 before the plot is made, the line meets zero at ${lift.gap.toFixed(2)} eV.`;
+  if (edge.base) return transition === "direct" || lift.grows ? [] : [`There is signal below the edge. If it goes on under the edge, this answer is too high, because the root in this plot bends it. ${less}`];
+  const low = "There is signal below the edge, which makes this answer too low.";
+  if (!lift.grows) return [`${low} ${less}${own ? " Set the trace to zero there first (Prepare the data, Set to zero)." : ""}`];
+  return [`${low} ${own ? `It grows with the energy, as scattered light does, so ${wash}, and read the gap again.` : "Take the line to the baseline below the edge instead."}`];
+}
+
+/** `range` is null where no edge was found to fit. Then the report says so, and what can be read instead. */
+export function taucReport(s: Trace, transition: Transition, range: [number, number] | null, useBase: boolean): Report | null {
   if (!canTauc(s)) return null;
   const p = tauc(s, transition);
-  const edge = fitEdge(p, range, useBase);
-  if (!edge) return null;
+  const edge = range && fitEdge(p, range, useBase);
+  if (range && !edge) return null;
   const y = TAUC_LABEL[transition].replace(" (a.u.)", "");
-  const real = edge.gap > 0;
+  const real = edge !== null && isGap(edge, transition);
+  const instead = real ? null : onsetPart(s);
+  const first = firstBand(s);
+  /** The line lies above a band, which is then what the plot climbs on below it. */
+  const over = !!first?.energy && !!edge && edge.gap > first.energy.x;
   const signed = (v: number) => (v < 0 ? `\u2212 ${figure(-v, 5)}` : `+ ${figure(v, 5)}`);
   const percent = s.kind === "absorption" ? "" : `${isPercent(s) ? ", after dividing the percentages by 100" : ""}${s.yUnit ? "" : `. The file doesn\u2019t say if its readings are percentages. They were taken for ${isPercent(s) ? "percentages, because many are over 2" : "shares from 0 to 1, because hardly any is over 2"}`}`;
   const start =
@@ -281,54 +328,56 @@ export function taucReport(s: Trace, transition: Transition, range: [number, num
   const out: Report = {
     results: [
       { name: "Band gap", value: real ? `${edge.gap.toFixed(2)} eV` : "\u2014", note: `${transition}, allowed` },
-      ...(real ? [{ name: "If the range moves by 10%", value: `${edge.spread[0].toFixed(3)} to ${edge.spread[1].toFixed(3)} eV` }] : []),
+      ...(real && edge.next ? [{ name: "The next stretch up gives", value: `${edge.next.gap.toFixed(2)} eV (from ${edge.next.range[0].toFixed(2)} to ${edge.next.range[1].toFixed(2)} eV)` }] : []),
+      ...(real && !edge.next ? [{ name: "If the range moves by 10%", value: `${edge.spread[0].toFixed(3)} to ${edge.spread[1].toFixed(3)} eV` }] : []),
+      ...(instead?.results ?? []),
     ],
-    steps: [
-      `${y} is plotted against photon energy h\u03bd. ${start}`,
-      `A straight line through the ${edge.line.points} readings from ${range[0].toFixed(3)} to ${range[1].toFixed(3)} eV gives ${y} = ${figure(edge.line.slope, 5)} \u00d7 h\u03bd ${signed(edge.line.intercept)}.`,
-    ],
+    steps: [`${y} is plotted against photon energy h\u03bd. ${start}`],
     cautions: [],
     sources: [],
     written: {
-      result: !real ? `${s.name}: no band gap was found.` : `${s.name}: optical band gap of ${edge.gap.toFixed(2)} eV (${transition}, allowed), from a line fitted between ${range[0].toFixed(2)} and ${range[1].toFixed(2)} eV.`,
+      result: real ? `${s.name}: optical band gap of ${edge.gap.toFixed(2)} eV (${transition}, allowed), from a line fitted between ${range![0].toFixed(2)} and ${range![1].toFixed(2)} eV.` : `${s.name}: no band gap was found${instead ? `. The ${instead.result}` : ""}.`,
       method: [
-        {
-          text: `Optical band gaps were estimated from Tauc plots of ${y} against photon energy, for ${transition}, allowed transitions, with ${s.kind === "absorption" ? "absorbance" : s.kind === "transmittance" ? "\u2212log_{10}(transmittance)" : "the Kubelka\u2013Munk function of the reflectance"} in place of \u03b1. A straight line fitted to the edge was extended to ${edge.base ? "the baseline below it" : "zero"}.`,
-          cites: edge.base ? [CITE.makula] : undefined,
-        },
+        real || !instead
+          ? {
+              text: `Optical band gaps were estimated from Tauc plots of ${y} against photon energy, for ${transition}, allowed transitions, with ${s.kind === "absorption" ? "absorbance" : s.kind === "transmittance" ? "\u2212log_{10}(transmittance)" : "the Kubelka\u2013Munk function of the reflectance"} in place of \u03b1. A straight line fitted to the edge was extended to ${edge?.base ? "the baseline below it" : "zero"}.`,
+              cites: edge?.base ? [CITE.makula] : undefined,
+            }
+          : { text: instead.method },
       ],
     },
   };
-  if (edge.base) {
-    const b = edge.base;
-    out.steps.push(
-      `A second line through the flat part below the edge, ${b.range[0].toFixed(2)} to ${b.range[1].toFixed(2)} eV, gives ${y} = ${figure(b.line.slope, 5)} \u00d7 h\u03bd ${signed(b.line.intercept)}.`,
-      `The two lines cross at E_{g} = ${edge.gap.toFixed(3)} eV.`,
-    );
-    out.sources.push(MAKULA);
+  if (!edge) {
+    out.cautions.push(...impossible(s), "No straight edge was found in this trace, so there is no band gap to read from it. If you see one in the plot, drag across it.");
   } else {
-    out.steps.push(`The line meets zero at E_{g} = ${figure(-edge.line.intercept, 5)} / ${figure(edge.line.slope, 5)} = ${edge.gap.toFixed(3)} eV.`);
-    if (useBase) out.cautions.push(edge.steep ? "What lies below the edge climbs almost as fast as the edge itself, so it is no baseline, and the line is taken to zero. There may be another band below it." : "There isn't enough flat trace below the edge to use as a baseline, so the line is taken to zero.");
-  }
-  out.cautions.push(...impossible(s));
-  if (!real) out.cautions.push("The line meets zero below 0 eV, which no band gap can be. This range doesn\u2019t lie on an edge. Choose the steepest straight rise.");
-  else if (edge.gap < p.x[0]) out.cautions.push(`The line meets zero at ${edge.gap.toFixed(2)} eV, but the trace only begins at ${p.x[0].toFixed(2)} eV, so nothing shows that the edge starts there. Choose a steeper stretch, or measure to longer wavelengths.`);
-  if (edge.line.points < 8) out.cautions.push(`Only ${edge.line.points} readings are in the range. Fit a longer stretch, or measure with a smaller step.`);
-  if (edge.spread[1] - edge.spread[0] > 0.05) out.cautions.push("The answer depends strongly on which part is fitted. Look for a longer straight stretch, and quote the range you used.");
-  if (!useBase && offset(p, edge, range) > 0.05) {
-    const other = fitEdge(p, range, true);
-    if (other?.base) {
-      out.cautions.push(`There is signal below the edge, often from scattering, which pulls the answer down. Meeting the baseline instead of zero gives ${other.gap.toFixed(2)} eV.`);
+    out.steps.push(`A straight line through the ${edge.line.points} readings from ${range![0].toFixed(3)} to ${range![1].toFixed(3)} eV gives ${y} = ${figure(edge.line.slope, 5)} \u00d7 h\u03bd ${signed(edge.line.intercept)}.`);
+    if (edge.base) {
+      const b = edge.base;
+      out.steps.push(
+        `A second line through the flat part below the edge, ${b.range[0].toFixed(2)} to ${b.range[1].toFixed(2)} eV, gives ${y} = ${figure(b.line.slope, 5)} \u00d7 h\u03bd ${signed(b.line.intercept)}.`,
+        `The two lines cross at ${real ? "E_{g} = " : ""}${edge.gap.toFixed(3)} eV.`,
+      );
       out.sources.push(MAKULA);
+    } else {
+      out.steps.push(`The line meets zero at ${real ? "E_{g} = " : ""}${figure(-edge.line.intercept, 5)} / ${figure(edge.line.slope, 5)} = ${edge.gap.toFixed(3)} eV.`);
+      if (useBase) out.cautions.push(edge.steep ? "What lies below the edge climbs almost as fast as the edge itself, so it is no baseline, and the line is taken to zero. There may be another band below it." : "There isn't enough flat trace below the edge to use as a baseline, so the line is taken to zero.");
     }
+    out.cautions.push(...impossible(s));
+    if (edge.gap <= 0) out.cautions.push("The line meets zero below 0 eV, which no band gap can be. This range doesn\u2019t lie on an edge. Choose the steepest straight rise.");
+    else if (edge.gap < p.x[0]) out.cautions.push(`The line meets zero at ${edge.gap.toFixed(2)} eV, but the trace only begins at ${p.x[0].toFixed(2)} eV, so nothing shows that the edge starts there. Choose a steeper stretch, or measure to longer wavelengths.`);
+    if (!over) out.cautions.push(...underEdge(s, transition, edge, range!));
+    if (edge.line.points < 8) out.cautions.push(`Only ${edge.line.points} readings are in the range. Fit a longer stretch, or measure with a smaller step.`);
+    if (real && edge.next && Math.abs(edge.next.gap - edge.gap) > 0.1) out.cautions.push(`The next stretch up gives ${edge.next.gap.toFixed(2)} eV. Along a straight edge the answer would stay the same, so this one depends on where the range was put. Look for a longer straight stretch, and quote the range you used.`);
+    else if (real && edge.spread[1] - edge.spread[0] > 0.05) out.cautions.push("The answer depends strongly on which part is fitted. Look for a longer straight stretch, and quote the range you used.");
   }
-  const first = firstBand(s);
-  if (first?.energy && edge.gap > first.energy.x) {
+  if (real && transition === "indirect" && !hasEdge(s)) out.cautions.push("The plot for direct gaps has no straight edge here. The root in this one makes most smooth curves look straight, so take this answer only for a material that is known to have an indirect gap.");
+  if (first?.energy && over) {
     out.cautions.push(`The line meets zero above the first band of this trace, at ${nm(first.own.x)} nm (${first.energy.x.toFixed(2)} eV). Unless that band is an impurity or a fault in the scan, fit the rise just below it instead.`);
   }
-  if (first?.energy && Math.abs(first.energy.x - edge.gap) < 0.5) {
+  if (first?.energy && (!real || Math.abs(first.energy.x - edge.gap) < 0.5)) {
     out.cautions.push(`This trace has a band at ${nm(first.own.x)} nm (${first.energy.x.toFixed(2)} eV). A Tauc plot assumes the smooth edge of a bulk semiconductor, so for quantum dots the position of the first band is usually the better number to quote.`);
   }
+  out.steps.push(...(instead?.steps ?? []));
   return out;
 }
 

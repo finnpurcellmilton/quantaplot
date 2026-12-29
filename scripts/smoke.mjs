@@ -1029,6 +1029,12 @@ async function plotting() {
   await page.mouse.up();
   await page.screenshot({ path: join(pictures, "tauc-dragged.png") });
   check("dragging sets the range to fit", (await answer()) !== before, await answer());
+  // a line above the first band gives no gap, neither beside the plot nor in it
+  for (const [end, v] of [["to", "2.41"], ["from", "2.36"]]) {
+    await page.fill(`#measure input[aria-label="Fit ${end}, in eV"]`, v);
+    await page.keyboard.press("Tab");
+  }
+  check("no gap is named where there is none", /Band gap \u2014/.test(await answer()) && !(await page.locator("#figure svg").innerHTML()).includes("E<tspan"), await answer());
   await tool("Quantum yield");
   check("the ordinary figure comes back", (await page.locator("#figure svg").innerHTML()).includes("Wavelength (nm)"));
   if (await page.locator("#example-yield").count()) await page.click("#example-yield");

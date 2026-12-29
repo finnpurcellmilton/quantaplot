@@ -44,10 +44,10 @@ function lone(w: Way): 1 | -1 {
 /** Where a row stands: its half-wave potential, or that of its only peak. */
 export const potentialOf = (r: RedoxRow): number => r.couple?.half ?? (r.ox ?? r.red)!.e;
 
-/** How much comes back, and whether that is from Nicholson's formula: it is better where the second peak has no level current before it. */
+/** How much comes back, and whether that is from Nicholson's formula, which stands in where the second peak has no level current before it. */
 export function backOf({ ox, red, first, ratio }: Couple): { value: number; nicholson: boolean } {
   const [one, two] = first === "ox" ? [ox, red] : [red, ox];
-  return two.short && ratio ? { value: ratio.value, nicholson: true } : { value: two.height / one.height, nicholson: false };
+  return ratio ? { value: ratio.value, nicholson: true } : { value: two.height / one.height, nicholson: false };
 }
 
 /** How the energies of the frontier orbitals are found from a voltammogram. */
@@ -93,13 +93,16 @@ const kindOf = (p: RedoxPeak) => (p.ox ? "anodic" : "cathodic");
 const signOf = (p: RedoxPeak) => (p.ox ? "i_{pa}" : "i_{pc}");
 
 /** How a peak was measured from the current before it. */
-function heightStep(p: RedoxPeak, partner: RedoxPeak | undefined, say: (v: number) => string): string {
+function heightStep(p: RedoxPeak, say: (v: number) => string): string {
   const [name, base] = [signOf(p), p.base[p.base.length - 1][1]];
-  const [a, b] = p.range;
-  const from = p.typed ? `The straight line that you put through the current from ${volts(a)} to ${volts(b)} V` :
-    p.under === "decay" ? `After the turn, the current of the ${partner ? kindOf(partner) : "first"} peak goes on falling as one over the square root of the time. That curve, put through the current from ${volts(a)} to ${volts(b)} V,` :
-    p.short ? `The tangent to the curve near ${volts((a + b) / 2)} V, where the current changes least,` : `The straight line through the current from ${volts(a)} to ${volts(b)} V`;
-  return `${from} gives ${say(base)} at ${volts(p.e)} V, where the curve is at ${say(p.top)}. So ${name} = |${say(p.top).replace(/ .*$/, "")} \u2212 ${base < 0 ? `(${say(base).replace(/ .*$/, "")})` : say(base).replace(/ .*$/, "")}| = ${say(p.height)}.`;
+  const part = `from ${volts(p.range[0])} to ${volts(p.range[1])} V`;
+  const near = `near ${volts((p.range[0] + p.range[1]) / 2)} V`;
+  const less = "less what of that already belongs to this peak";
+  const from = p.typed ? `The straight line that you put through the current ${part} gives` :
+    p.under === "decay" ? `The current of the peak before it goes on falling under this one, as diffusion makes it. ${p.stands === "before" ? "That, on the same level as the peak before it because none is seen between the two, gives" : `That and what else flows ${p.stands === "first" ? `${near}, ${less},` : part} make`}` :
+    p.stands === "lowest" ? `No level current is seen before this peak. The lowest current on the way to it, ${near}, gives` :
+    p.stands === "first" ? `No level current is seen before this peak. What flows ${near}, ${less}, gives` : `The straight line through the current ${part} gives`;
+  return `${from} ${say(base)} at ${volts(p.e)} V, where the curve is at ${say(p.top)}. So ${name} = |${say(p.top).replace(/ .*$/, "")} \u2212 ${base < 0 ? `(${say(base).replace(/ .*$/, "")})` : say(base).replace(/ .*$/, "")}| = ${say(p.height)}.`;
 }
 
 /** The peak that came first in a row. */
@@ -112,6 +115,8 @@ function beforeIt(r: Redox, p: RedoxPeak): RedoxPeak | undefined {
 
 /** Peaks further apart than this, in V, can be two reactions rather than one that goes both ways. */
 const APART = 0.2;
+/** Less than this comes back only where some is lost. Slow electrons alone, which move the peaks apart, can make the second one a quarter lower. */
+const lossOf = (apart: number): number => (apart > APART ? 0.7 : 0.85);
 
 export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
   const { ox, red, couple } = row;
@@ -140,14 +145,14 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
       `Peak separation: \u0394E_{p} = E_{pa} \u2212 E_{pc} = ${mV(couple.apart)} mV. Electrons that are exchanged fast give 2.303RT/nF = ${FAST}/n mV at 25 \u00b0C.`,
     );
     const [first, second] = couple.first === "ox" ? [ox, red] : [red, ox];
-    steps.push(heightStep(first, undefined, c.text), heightStep(second, first, c.text));
+    steps.push(heightStep(first, c.text), heightStep(second, c.text));
     const back = second.height / first.height;
     const best = backOf(couple);
     results.push({
       name: `${signOf(second)}/${signOf(first)}`, value: best.value.toFixed(2),
-      note: best.nicholson ? "by Nicholson\u2019s formula, as the baseline of the second peak is uncertain" : couple.ratio ? `${couple.ratio.value.toFixed(2)} by Nicholson\u2019s formula` : "1 when nothing is lost",
+      note: best.nicholson ? "by Nicholson\u2019s formula, as the baseline of the second peak is uncertain" : "1 when nothing is lost",
     });
-    steps.push(`Ratio of the peak currents: ${signOf(second)}/${signOf(first)} = ${c.number(second.height)}/${c.number(first.height)} = ${back.toFixed(2)}. It is 1 when all that was ${couple.first === "ox" ? "oxidised is reduced" : "reduced is oxidised"} again.`);
+    steps.push(`Ratio of the peak currents: ${signOf(second)}/${signOf(first)} = ${c.number(second.height)}/${c.number(first.height)} = ${back.toFixed(2)}. It is 1 when all that was ${couple.first === "ox" ? "oxidised is reduced" : "reduced is oxidised"} again.${couple.apart > APART ? " Slow electrons alone, which move the peaks this far apart, can make it a quarter lower." : ""}`);
     if (couple.ratio) {
       const { there, back: b0, turn, value } = couple.ratio;
       steps.push(`Nicholson\u2019s formula needs no baseline on the way back. With all currents measured from that of the first peak, (${signOf(second)})_{0} = ${c.text(b0)} and the current at the turn is (i_{sp})_{0} = ${c.text(turn)}: ratio = (${signOf(second)})_{0}/${signOf(first)} + 0.485(i_{sp})_{0}/${signOf(first)} + 0.086 = ${(b0 / there).toFixed(3)} + ${((0.485 * turn) / there).toFixed(3)} + 0.086 = ${value.toFixed(2)}.`);
@@ -157,8 +162,7 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
     if (apart > 70) cautions.push(`The peaks are ${mV(couple.apart)} mV apart, more than the ${FAST} mV of one electron that is exchanged fast. Either the exchange is slow, or the solution has a resistance${a.corrected ? " that wasn\u2019t taken out fully" : ""}. Ferrocene in the same cell tells which: it is fast, so what it has above ${FAST} mV comes from the resistance.`);
     else if (apart < 50) cautions.push(`The peaks are only ${mV(couple.apart)} mV apart. That is what ${apart > 24 ? "two electrons at once give" : "a substance that sticks to the electrode gives"}${apart > 24 ? ", or a substance that sticks to the electrode" : ""}.`);
     if (couple.apart > APART) cautions.push(`So far apart, the two peaks can also belong to two reactions: what the ${couple.first === "ox" ? "oxidation" : "reduction"} made can have turned into something else, which is ${couple.first === "ox" ? "reduced" : "oxidised"} here. Then there is no half-wave potential. Compare with a faster scan: the peaks of a slow couple move further apart, and a product that takes time to form shows less.`);
-    const loss = couple.ratio?.value ?? best.value;
-    if (loss < 0.85) cautions.push(`Less comes back than went: the ratio is ${loss.toFixed(2)}. Some of the product reacts on before it is turned back, or leaves the electrode. A faster scan should bring the ratio closer to 1.`);
+    if (best.value < lossOf(couple.apart)) cautions.push(`Less comes back than went: the ratio is ${best.value.toFixed(2)}. Some of the product reacts on before it is turned back, or leaves the electrode. A faster scan should bring the ratio closer to 1.`);
     else if (best.value > 1.2) cautions.push("The second peak is larger than the first one. Something else adds to it, or its baseline runs in the wrong place. Look at the lines under the peaks.");
     said = couple.apart > APART ? `shows ${couple.first === "ox" ? "an oxidation" : "a reduction"} at E_{p} = ${volts(first.e, 2)} V${vs}${at} and, on the way back, ${couple.first === "ox" ? "a reduction" : "an oxidation"} at ${volts(second.e, 2)} V, ${mV(couple.apart)} mV away` : `shows a redox couple at E_{1/2} = ${volts(couple.half, 2)} V${vs} with a peak separation of ${mV(couple.apart)} mV and ${signOf(second)}/${signOf(first)} = ${best.value.toFixed(2)}${best.nicholson ? " (from Nicholson\u2019s formula)" : ""}${at}`;
     method.push({ text: `Half-wave potentials are the means of the anodic and the cathodic peak potential.`, cites: [CITE.elgrishi] });
@@ -166,7 +170,7 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
     const p = (ox ?? red)!;
     const word = p.ox ? "oxidation" : "reduction";
     results.push({ name: `Peak potential ${p.ox ? "E_{pa}" : "E_{pc}"}`, value: `${volts(p.e)} V${vs}` }, { name: `Peak current ${signOf(p)}`, value: c.text(p.height) });
-    steps.push(`The ${kindOf(p)} peak is at ${volts(p.e)} V, at the top of a parabola through the readings around it.`, heightStep(p, undefined, c.text));
+    steps.push(`The ${kindOf(p)} peak is at ${volts(p.e)} V, at the top of a parabola through the readings around it.`, heightStep(p, c.text));
     if (p.half !== undefined) {
       const wide = Math.abs(p.e - p.half);
       results.push({ name: "|E_{p} \u2212 E_{p/2}|", value: `${mV(wide)} mV`, note: `${HALF} mV for one fast electron at 25 \u00b0C` });
@@ -176,15 +180,18 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
     sources.push(CITE.nicholson64);
     said = `shows ${p.ox ? "an" : "a"} ${word} at E_{p} = ${volts(p.e, 2)} V${vs}${at}, without a peak on the way back`;
   }
-  const both = flat.length > 1 && flat.every((p) => p.short);
-  if (flat.some((p) => p.short)) cautions.push(`There is little or no level current before ${both ? "these peaks, so their heights are" : `the ${kindOf(flat.find((p) => p.short)!)} peak, so its height is`} uncertain. Start the scan at least 0.2 V before the peak, or drag across the part where you judge the current to be level.`);
+  const lead = leadOf(row);
+  const short = flat.filter((p) => p.short);
+  if (short.length) {
+    const start = !short.includes(lead) ? "Let the scan go on for at least 0.2 V after the first peak before it turns, or drag" : lead.under === "line" ? "Start the scan at least 0.2 V before the peak, or drag" : "Drag";
+    cautions.push(`There is little or no level current before ${short.length > 1 ? "these peaks, so their heights are" : `the ${kindOf(short[0])} peak, so its height is`} uncertain. ${start} across the part where you judge the current to be level.`);
+  }
   method.push({
-    text: `Peak currents were measured from the current before the peak, carried on as a straight line${flat.some((p) => p.under === "decay") ? " or, after the turn, as the current of the first peak that falls with one over the square root of the time" : ""}.`,
+    text: `Peak currents were measured from the current before the peak, carried on as a straight line${flat.some((p) => p.under === "decay") ? " or, where another peak came before, as the current of that peak, which goes on falling as diffusion makes it" : ""}.`,
     cites: [CITE.kissinger],
   });
 
   // the first one to happen says how easily an electron is taken or given
-  const lead = leadOf(row);
   if (lead.onset !== undefined) {
     results.push({ name: `Onset of the ${lead.ox ? "oxidation" : "reduction"}`, value: `${volts(lead.onset)} V${vs}` });
     steps.push(`Onset: the tangent at the steepest rise of the ${kindOf(lead)} peak meets its baseline at ${volts(lead.onset)} V.`);

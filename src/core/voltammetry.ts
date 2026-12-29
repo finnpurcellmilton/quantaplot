@@ -29,8 +29,11 @@ interface Run {
 export type Under =
   /** The straight line through the current from `from` to `to`, in V, carried on under the peak. */
   | "line"
-  /** The current of the sweep before, which dies away as one over the square root of time, carried on after the turn. */
+  /** The current of the peaks before it, which goes on falling under it as diffusion makes it. */
   | "decay";
+
+/** What stands for the level where none is seen before a peak: what flows first in its sweep, less what of that is already the peak's, the level under the peak before it, or the lowest current on the way to it. */
+export type Stands = "first" | "before" | "lowest";
 
 export interface RedoxPeak {
   ox: boolean;
@@ -54,6 +57,7 @@ export interface RedoxPeak {
   tangent?: [number, number][];
   /** There is little or no level current before it, so its height is uncertain. */
   short?: true;
+  stands?: Stands;
   /** The user chose where the baseline is taken. */
   typed?: true;
 }
@@ -65,7 +69,7 @@ export interface Couple {
   first: "ox" | "red";
   half: number;
   apart: number;
-  /** The peak current on the way back over that on the way there, after Nicholson, and the numbers behind it. */
+  /** The peak current on the way back over that on the way there, after Nicholson, and the numbers behind it. Only where the second peak has no level current before it, and the formula holds. */
   ratio?: { value: number; there: number; back: number; turn: number };
 }
 
@@ -74,6 +78,10 @@ const EACH = 0.01;
 const LEAST = 0.015;
 const NOISES = 8;
 const MOST = 8;
+/** A current of this share of a peak is little beside it. */
+const LITTLE = 0.03;
+/** Less room than this before a peak, in V, shows no level current. */
+const LEVEL = 0.02;
 /** At the beginning of a sweep the electrode is charged, which takes a few hundredths of a second. */
 const CHARGING = 0.015;
 
@@ -157,37 +165,75 @@ function eased({ u, z }: Pick<Run, "u" | "z">, reach: number): { z: Float64Array
 }
 
 export interface Search {
-  under?: Under | "best";
+  /** "line" takes no account of the peaks before a peak. */
+  under?: "best" | "line";
   /** Baselines that the user chose, by the potential of the peak, whether it is an oxidation, and where from and to. */
   typed?: { e: number; ox: boolean; range: [number, number] }[];
 }
+
+/** A peak whose current still flows: when its top was, how wide it is and how high, positive for an oxidation. Time counts as V that the potential has gone. */
+interface Fading {
+  at: number;
+  w: number;
+  h: number;
+  /** The place of its sweep. */
+  sweep: number;
+  /** What flowed at its top besides the peaks. */
+  rest: number;
+}
+
+/**
+ * The shape of a peak: its current as a share of its height, for how many of its widths the potential is behind its top.
+ * The width is from half of the height to the top. Worked out from Fick's law: electrons that are exchanged fast and
+ * those that are exchanged slowly give the same within 2% behind the top.
+ */
+const SHAPE = [[-3.5, 0.004], [-3, 0.013], [-2.6, 0.028], [-2.2, 0.061], [-1.8, 0.131], [-1.4, 0.269], [-1, 0.5], [-0.5, 0.847], [0, 1], [0.25, 0.97], [0.5, 0.903], [0.75, 0.824], [1, 0.752], [1.5, 0.637], [2, 0.558], [3, 0.46], [4, 0.402], [6, 0.332], [8, 0.29]];
+export function shapeAt(x: number): number {
+  const [far, last] = SHAPE[SHAPE.length - 1];
+  if (x <= SHAPE[0][0]) return 0;
+  if (x >= far) return last * Math.sqrt((far + 0.5) / (x + 0.5));
+  const k = SHAPE.findIndex(([v]) => v > x);
+  const [[a, p], [b, q]] = [SHAPE[k - 1], SHAPE[k]];
+  return p + ((q - p) * (x - a)) / (b - a);
+}
+const flowing = (list: Fading[], t: number): number => list.reduce((s, p) => s + p.h * shapeAt((t - p.at) / p.w), 0);
 
 /** All peaks of a curve, in the order in which they were recorded. */
 export function redoxPeaks(ways: Way[], sign: 1 | -1, o: Search = {}): RedoxPeak[] {
   const runs = runsOf(ways, sign);
   const span = runs.reduce((m, { run }) => Math.max(m, highest(run.z) - lowest(run.z)), 0);
   const out: RedoxPeak[] = [];
-  const found = runs.map(({ run, of }) => ({ run, of, reach: reachIn(run), soft: eased(run, reachIn(run)), at: [] as { i: number; u: number; w: number; left: number; peak: RedoxPeak }[] }));
-  found.forEach((f, k) => {
-    const { run, of, soft, reach } = f;
+  let fading: Fading[] = [];
+  /** The sweep of the first peak. */
+  let started = 0;
+  runs.forEach(({ run, of }, sweep) => {
+    const reach = reachIn(run);
+    const soft = eased(run, reach);
     const least = Math.max(LEAST * span, NOISES * noise(run.z) * 0.4);
     // more peaks than this are spikes, and only the highest of them count
     let tops = summits(soft.z, least);
     for (let more = least; tops.length > MOST; ) tops = summits(soft.z, (more *= 1.5));
+    // an oxidation and its reduction cancel after a while, so older ones are left out in pairs
+    const oldest = fading.length ? started + 2 * ((sweep - started) >> 1) - 2 : 0;
+    fading = fading.filter((p) => p.sweep >= oldest);
+    let prev: Before | undefined;
     for (const { i, left } of tops) {
       const length = run.u[run.u.length - 1];
       if (run.u[i] < CHARGING * length || run.u[i] > length - 0.004) continue;
       const [u, top] = summit(run, i, reach);
-      const prev = f.at.at(-1);
-      // how wide it is, from where it is half as high as it stands over what lies before it. Current that still flows the
-      // other way after a turn isn't part of that
-      let h = i;
-      const foot = top > 0 ? Math.max(0, soft.z[left]) : soft.z[left];
-      while (h > left && soft.z[h] > (top + foot) / 2) h--;
-      const w = Math.max(u - run.u[h], 0.02);
       const e = run.start + run.way * u;
       const typed = o.typed?.find((t) => t.ox === run.way > 0 && Math.abs(t.e - e) < 0.03);
-      const base = baseline(run, soft, i, u, w, prev, k > 0 ? found[k - 1] : undefined, typed ? "line" : (o.under ?? "best"), typed?.range);
+      /** How wide it is, from where it is half as high as it stands over this. */
+      const width = (over: (k: number) => number, to = 0) => {
+        let h = i;
+        while (h > to && soft.z[h] - over(h) > (top - over(i)) / 2) h--;
+        return Math.max(u - run.u[h], 0.02);
+      };
+      // at first over what lies before it. Current that still flows the other way after a turn isn't part of that
+      const foot = top > 0 ? Math.max(0, soft.z[left]) : soft.z[left];
+      const under = (w: number) => (typed ? drawn(run, u, typed.range) : baseline(run, soft.z, u, top, w, fading, prev));
+      let base = under(width(() => foot, left));
+      if (base && !typed && (base.short || base.way === "decay")) base = under(width((k) => base!.at(run.u[k])));
       if (!base) continue;
       const height = top - base.at(u);
       if (!(height > 0.5 * least)) continue;
@@ -204,12 +250,16 @@ export function redoxPeaks(ways: Way[], sign: 1 | -1, o: Search = {}): RedoxPeak
         range: base.range.map((v) => run.start + run.way * v) as [number, number],
         base: base.path.map((v) => [run.start + run.way * v, real(base.at(v))]),
         ...(base.short && { short: true }),
+        ...(base.stands && { stands: base.stands }),
         ...(typed && { typed: true }),
         ...edge(run, soft, base.at, base.range[1], i, u, top, real),
       };
-      f.at.push({ i, u, w, left, peak });
+      prev = { u, w: width((k) => base.at(run.u[k])), rest: base.rest };
+      if (!out.length) started = sweep;
+      if (o.under !== "line") fading = [...(base.fading ?? fading), { at: run.before + u, w: prev.w, h: run.way * height, sweep, rest: base.rest(u) }];
       out.push(peak);
     }
+    if (prev && fading.length) fading = settled(run, soft.z, prev, fading, run.u[run.u.length - 1] - 0.004);
   });
   return out;
 }
@@ -254,79 +304,108 @@ interface Base {
   path: number[];
   way: Under;
   short?: boolean;
+  stands?: Stands;
+  /** What of it isn't from the peaks before it, and these with what they turned out to give. */
+  rest(u: number): number;
+  fading?: Fading[];
 }
-type Found = { run: Run; soft: { z: Float64Array; slope: Float64Array }; at: { i: number; u: number; w: number; peak: RedoxPeak }[] };
+/** The peak before in the same sweep, and what flows there besides the peaks. */
+interface Before {
+  u: number;
+  w: number;
+  rest(u: number): number;
+}
 
-/** What the current would be there without the peak. */
-function baseline(run: Run, soft: Found["soft"], i: number, u: number, w: number, prev: { u: number; w: number } | undefined, last: Found | undefined, wanted: Under | "best", typed?: [number, number]): Base | null {
-  const length = run.u[run.u.length - 1];
-  if (typed) {
-    const [a, b] = typed.map((e) => run.way * (e - run.start)).sort((p, q) => p - q);
-    const l = lineFit({ x: run.u, y: run.z }, a, b);
-    return l && { at: (v) => l.intercept + l.slope * v, range: [a, b], path: [a, u], way: "line" };
-  }
-  const from = prev ? prev.u + 2 * prev.w : Math.min(Math.max(CHARGING * length, 0.012), 0.5 * u);
-  const to = u - 3.6 * w;
-  if (wanted !== "line" && last && !prev) {
-    const d = decay(run, last, from, u - 2.6 * w);
-    if (d) return { ...d, path: Array.from({ length: 25 }, (_, k) => d.range[0] + ((u - d.range[0]) * k) / 24) };
-  }
-  const start = Math.max(from, to - 4 * w);
-  if (to - start >= 0.8 * w) {
-    const l = lineFit({ x: run.u, y: run.z }, start, to);
-    if (l) return { at: (v) => l.intercept + l.slope * v, range: [start, to], path: [start, u], way: "line" };
-  }
-  // little room before it: the tangent where the current changes least
-  let best = -1;
-  for (let k = 0; k <= i; k++) if (run.u[k] >= Math.min(from, u - 1.8 * w) && run.u[k] <= u - 1.2 * w && (best < 0 || soft.slope[k] < soft.slope[best])) best = k;
-  if (best < 0) return null;
-  const [m, c] = [Math.max(0, soft.slope[best]), run.u[best]];
-  return { at: (v) => soft.z[best] + m * (v - c), range: [Math.max(0, c - EACH), c + EACH], path: [c, u], way: "line", short: true };
+/** The straight line that the user put through the current. */
+function drawn(run: Run, u: number, typed: [number, number]): Base | null {
+  const [a, b] = typed.map((e) => run.way * (e - run.start)).sort((p, q) => p - q);
+  const l = lineFit({ x: run.u, y: run.z }, a, b);
+  const at = (v: number) => l!.intercept + l!.slope * v;
+  return l && { at, rest: at, range: [a, b], path: [a, u], way: "line" };
 }
 
 /**
- * After a peak the current falls as one over the square root of the time since the potential passed the couple, and goes
- * on falling so after the turn. That is what the current on the way back is measured from.
+ * What the current would be there without the peak. The peaks before it go on falling, also after a turn, and with them
+ * goes the level that the current is seen to have before the peak. Where nothing came before, that is a straight line.
  */
-function decay(run: Run, last: Found, from: number, to: number): Omit<Base, "path"> | null {
-  const p = last.at.at(-1);
-  if (!p || p.peak.under !== "line" || last.run.way === run.way) return null;
-  const l = last.run;
-  const end = l.u[l.u.length - 1];
-  const line = p.peak.base;
-  // the baseline of the sweep before, in its own direction
-  const under = (u: number) => at0(line, l.start + l.way * u) * l.flip;
-  const zero = p.u - 0.5 * p.w;
-  let [xx, xy, n] = [0, 0, 0];
-  for (let k = 0; k < l.u.length; k++) {
-    if (l.u[k] < Math.max(p.u + 1.6 * p.w, end - 0.4) || l.u[k] > end - 0.004) continue;
-    const s = 1 / Math.sqrt(l.u[k] - zero);
-    xx += s * s;
-    xy += s * (l.z[k] - under(l.u[k]));
+function baseline(run: Run, z: Float64Array, u: number, top: number, w: number, fading: Fading[], prev: Before | undefined): Base | null {
+  const first = prev ? prev.u + prev.w : Math.min(Math.max(CHARGING * run.u[run.u.length - 1], 0.012), 0.5 * u);
+  if (!fading.length) {
+    const to = u - 3.6 * w;
+    const start = Math.max(prev ? first + prev.w : first, to - 4 * w);
+    const l = to - start >= 0.8 * w ? lineFit({ x: run.u, y: run.z }, start, to) : null;
+    const at = (v: number) => l!.intercept + l!.slope * v;
+    if (l) return above(run, z, u, top, first, { at, rest: at, range: [start, to], path: [start, u], way: "line" });
+  }
+  const to = u - 2.6 * w;
+  const short = to - first < LEVEL;
+  const now = prev && fading.length ? settled(run, z, prev, fading, to, u) : fading;
+  const under = (v: number) => prev?.rest(v) ?? 0;
+  const falls = (v: number) => under(v) + run.way * flowing(now, run.before + v);
+  const on = (level: number, range: [number, number], more: Pick<Base, "short" | "stands">): Base => {
+    const from = prev?.u ?? range[0];
+    const path = fading.length ? Array.from({ length: 25 }, (_, k) => from + ((u - from) * k) / 24) : [from, u];
+    return { at: (v) => level + falls(v), rest: (v) => level + under(v), fading: now, range, path, way: fading.length ? "decay" : "line", ...more };
+  };
+  if (prev && short) return above(run, z, u, top, prev.u, on(0, [prev.u, u], { short, stands: "before" }));
+
+  const [from, end] = short ? [first, Math.min(first + Math.max(LEVEL, 0.4 * w), u - w)] : [Math.max(first, to - 4 * w), to];
+  const at = within(run.u, from, end);
+  if (!at.length) return null;
+  const range: [number, number] = [run.u[at[0]], run.u[at[at.length - 1]]];
+  const seen = mean(at, (k) => run.z[k] - falls(run.u[k]));
+  // where there is little room, some of the current there is already that of this peak, which begins at nothing with the sweep
+  const own = mean(at, (k) => shapeAt((run.u[k] - u) / w) - (prev ? 0 : shapeAt((-run.u[k] - u) / w)));
+  const level = (seen - own * (top - falls(u))) / (1 - own);
+  // one that rises or falls by a tenth of the peak is none, as with slow electrons, which stop to flow the one way long before they flow the other
+  const steady = Math.abs(mean(at.slice(at.length >> 1), (k) => run.z[k] - falls(run.u[k])) - seen) < 0.05 * (top - level - falls(u));
+  if (prev) return above(run, z, u, top, prev.u, on(level, range, steady ? {} : { short: true }));
+  if (!short && steady) return on(level, range, {});
+  // besides the peaks no more flows than before the turn. It turns with the scan as far as it charges the electrode, and stays as it is where it is an offset
+  const most = fading.length ? Math.abs(fading[fading.length - 1].rest) : Infinity;
+  if (Math.abs(level) > most) return on(level > 0 ? most : -most, range, { short: true, stands: "before" });
+  return on(level, range, { short: true, ...(short && { stands: "first" as const }) });
+}
+const mean = (of: number[], v: (k: number) => number): number => of.reduce((s, k) => s + v(k), 0) / of.length;
+/** The places of the readings from `a` to `b`. */
+function within(u: Float64Array, a: number, b: number): number[] {
+  const out: number[] = [];
+  for (let k = 0; k < u.length && u[k] <= b; k++) if (u[k] >= a) out.push(k);
+  return out;
+}
+
+/** The curve can't run below what flows without the peak. Where it does, the lowest current since `from` is all that is known. */
+function above(run: Run, z: Float64Array, u: number, top: number, from: number, b: Base): Base | null {
+  const height = top - b.at(u);
+  if (height > 0 && within(run.u, b.range[1], u).every((k) => z[k] - b.at(run.u[k]) > -0.03 * height)) return b;
+  const low = within(run.u, from, u).reduce((m, k) => (m < 0 || z[k] < z[m] ? k : m), -1);
+  const at = () => z[low];
+  return low < 0 ? null : { at, rest: at, range: [Math.max(0, run.u[low] - EACH), run.u[low] + EACH], path: [run.u[low], u], way: "line", short: true, stands: "lowest" };
+}
+
+/**
+ * The last of these peaks gives as much current as the readings behind it say, from one width behind its top up to `to`.
+ * It can't give more than the curve has anywhere before `end`: what sticks to the electrode leaves nothing behind its peak.
+ */
+function settled(run: Run, z: Float64Array, prev: Before, fading: Fading[], to: number, end = to): Fading[] {
+  const [before, last] = [fading.slice(0, -1), fading[fading.length - 1]];
+  let [ss, sy, n, most] = [0, 0, 0, 1.05];
+  for (let k = 0; k < run.u.length && run.u[k] <= end; k++) {
+    if (run.u[k] < prev.u + 0.5 * prev.w) continue;
+    const t = run.before + run.u[k];
+    const s = run.way * last.h * shapeAt((t - last.at) / last.w);
+    const other = prev.rest(run.u[k]) + run.way * flowing(before, t);
+    most = Math.min(most, (z[k] - other) / s + 0.02);
+    if (run.u[k] < prev.u + prev.w || run.u[k] > to) continue;
+    ss += s * s;
+    sy += s * (run.z[k] - other);
     n++;
   }
-  if (n < 5) return null;
-  const a = xy / xx;
-  // on the way back what is oxidised still is, and now counts as negative
-  const falls = (u: number) => -a / Math.sqrt(end + u - zero);
-  let [sum, m, first, final] = [0, 0, NaN, NaN];
-  for (let k = 0; k < run.u.length; k++) {
-    if (run.u[k] < from || run.u[k] > to) continue;
-    sum += run.z[k] - falls(run.u[k]);
-    m++;
-    if (Number.isNaN(first)) first = run.u[k];
-    final = run.u[k];
-  }
-  if (m < 3 || final - first < 0.02) return null;
-  return { at: (u) => sum / m + falls(u), range: [first, final], way: "decay" };
+  return [...before, { ...last, h: Math.max(0, Math.min(n < 5 ? 1 : sy / ss, most)) * last.h }];
 }
-const at0 = (line: [number, number][], e: number): number => {
-  const [[a, b], [c, d]] = [line[0], line[line.length - 1]];
-  return b + ((d - b) * (e - a)) / (c - a);
-};
 
 /** Where the peak is half as high, and where its steepest rise would begin. */
-function edge(run: Run, soft: Found["soft"], base: (u: number) => number, from: number, i: number, u: number, top: number, real: (v: number) => number): Pick<RedoxPeak, "half" | "onset" | "tangent"> {
+function edge(run: Run, soft: { z: Float64Array; slope: Float64Array }, base: (u: number) => number, from: number, i: number, u: number, top: number, real: (v: number) => number): Pick<RedoxPeak, "half" | "onset" | "tangent"> {
   const over = (k: number) => soft.z[k] - base(run.u[k]);
   const height = top - base(u);
   let k = i;
@@ -367,21 +446,24 @@ export function couplesOf(peaks: RedoxPeak[], ways: Way[], sign: 1 | -1): Couple
   return out.sort((p, q) => p.ox.cycle - q.ox.cycle || p.half - q.half);
 }
 
-/** Nicholson's ratio, from currents that are measured from zero, or rather from the baseline of the first peak. */
+/**
+ * Nicholson's ratio, from currents that are measured from the baseline of the first peak. It is for where nothing level
+ * is seen before the second peak. All the current at the turn has to be that of this couple, so no other peak may have
+ * come before. And what flows under the first peak is taken to turn round with the scan, as the current does that
+ * charges the electrode. An offset doesn't, so there may be only little of it.
+ */
 function ratio(there: RedoxPeak, back: RedoxPeak, ways: Way[], sign: 1 | -1, peaks: RedoxPeak[]): Pick<Couple, "ratio"> {
-  const between = ways.slice(there.way, back.way + 1).findIndex((w) => w.down !== ways[there.way].down) + there.way;
-  if (between <= there.way || there.under !== "line") return {};
-  // another peak between them, and the current at the turn isn't that of this couple
-  if (peaks.some((p) => p !== there && p !== back && ((p.way >= there.way && p.way < between && (p.ox ? p.e > there.e : p.e < there.e)) || (p.way >= between && p.way <= back.way && (p.ox ? p.e < back.e : p.e > back.e))))) return {};
-  const w = ways[between];
-  const e = w.down ? w.x[w.x.length - 1] : w.x[0];
-  const y = w.down ? w.y[w.y.length - 1] : w.y[0];
-  const zero = (v: number) => at0(there.base, v);
+  if (!back.short || there.under !== "line" || peaks[0] !== there || peaks[1] !== back) return {};
+  const turnsAt = ways.findIndex((w, k) => k > there.way && w.down !== ways[there.way].down);
+  if (turnsAt < 0) return {};
+  const w = ways[turnsAt];
+  const [e, y] = w.down ? [w.x[w.x.length - 1], w.y[w.y.length - 1]] : [w.x[0], w.y[0]];
+  const [[a, p], [b, q]] = [there.base[0], there.base[there.base.length - 1]];
+  const zero = (v: number) => p + ((q - p) * (v - a)) / (b - a);
+  if (Math.abs(zero(back.e)) > LITTLE * there.height) return {};
   const up = there.ox ? sign : -sign;
   const turn = up * (y - zero(e));
-  // the electrode is charged the other way on the way back, so its current lies on the other side of zero there
   const down = -up * (back.top + zero(back.e));
-  if (!(turn > 0) || !(there.height > 0)) return {};
-  const value = down / there.height + (0.485 * turn) / there.height + 0.086;
-  return value > 0 && value < 3 ? { ratio: { value, there: there.height, back: down, turn } } : {};
+  const value = (down + 0.485 * turn) / there.height + 0.086;
+  return turn > 0 && value > 0 && value < 3 ? { ratio: { value, there: there.height, back: down, turn } } : {};
 }

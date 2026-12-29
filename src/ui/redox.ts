@@ -3,7 +3,7 @@ import type { FigureLabel, Series, Under } from "../core/figure";
 import { backOf, currentsLike, diffusionOf, LEVELS, potentialOf, rateFit, rateOf, rateReport, redoxOf, redoxReport, type About, type RatePoint, type Redox, type RedoxRow } from "../core/redox";
 import { curveName, firstWays } from "../core/sweeps";
 import type { Trace } from "../core/trace";
-import type { RedoxPeak, Under as Way } from "../core/voltammetry";
+import type { RedoxPeak } from "../core/voltammetry";
 import { figure } from "../core/working";
 import { waysIn } from "./charges";
 import { choice, copyable, el, pointing, rich, table } from "./dom";
@@ -25,7 +25,7 @@ export function redoxTools(p: Parts): RedoxTools {
   const { host, form, answer, field, check, number, say, show, again } = p;
   const start = () => ({
     trace: undefined as number | undefined,
-    under: "best" as Way | "best",
+    under: "best" as "best" | "line",
     /** Lines that were put under peaks by hand. They hold for every curve that has a peak there. */
     typed: [] as { e: number; ox: boolean; range: [number, number] }[],
     /** The potential of the row that the working is for, and its cycle. */
@@ -94,7 +94,7 @@ export function redoxTools(p: Parts): RedoxTools {
         set.trace = Number(v);
         again();
       })),
-      field("Measure currents from", choice([["best", "What suits each peak"], ["line", "A straight line"], ["decay", "The first peak dying away"]], set.under, "What peak currents are measured from", (v) => {
+      field("Measure currents from", choice([["best", "What suits each peak"], ["line", "A straight line"]], set.under, "What peak currents are measured from", (v) => {
         set.under = v as typeof set.under;
         again();
       })),
@@ -222,7 +222,8 @@ export function redoxTools(p: Parts): RedoxTools {
         const v = q as { e?: unknown; ox?: unknown; range?: unknown } | null;
         return v !== null && typeof v === "object" && Number.isFinite(v.e) && typeof v.ox === "boolean" && Array.isArray(v.range) && v.range.length === 2 && v.range.every(Number.isFinite);
       });
-      if (!["best", "line", "decay"].includes(set.under)) set.under = "best";
+      // until 0.34 the first peak dying away was a choice of its own, which what suits each peak does now
+      if (set.under !== "line") set.under = "best";
       if (!LEVELS.map(String).includes(set.below)) set.below = "4.8";
     },
     swap(next) {

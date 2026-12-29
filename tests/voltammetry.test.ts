@@ -97,7 +97,7 @@ describe("the peaks of a voltammogram", () => {
     expect(couple!.apart).toBeLessThan(0.062);
     expect(ox!.height / should()).toBeCloseTo(1, 1.7);
     expect(red!.height / ox!.height).toBeCloseTo(1, 1.5);
-    expect(couple!.ratio!.value).toBeCloseTo(1, 1);
+    expect(backOf(couple!)).toEqual({ value: red!.height / ox!.height, nicholson: false });
     expect([couple!.first, red!.under, Math.abs(ox!.e - ox!.half!) > 0.052, Math.abs(ox!.e - ox!.half!) < 0.062]).toEqual(["ox", "decay", true, true]);
   });
 
@@ -133,7 +133,7 @@ describe("the peaks of a voltammogram", () => {
 
   test("what reacts on doesn't come back", () => {
     const some = redoxOf(waysOf({ decay: 0.1 })).rows[0];
-    expect(some.couple!.ratio!.value).toBeLessThan(0.9);
+    expect(backOf(some.couple!).value).toBeCloseTo(0.7, 1);
     expect(redoxReport(ABOUT, redoxOf(waysOf({ decay: 0.1 })), some).cautions.join()).toContain("Less comes back than went");
     const none = redoxOf(waysOf({ decay: 100 }));
     expect([none.rows.length, none.rows[0].red, none.rows[0].couple]).toEqual([1, undefined, undefined]);
@@ -184,6 +184,73 @@ describe("the peaks of a voltammogram", () => {
     expect(back.value).toBeGreaterThan(0.85);
     expect(back.value).toBeLessThan(1.15);
     expect(backOf(redoxOf(waysOf()).rows[0].couple!).nicholson).toBe(false);
+  });
+
+  /**
+   * How high each peak is found, as a share of what it truly is: the current there, less what would flow if the
+   * potential had gone on instead of turning before that peak, both without the current that charges the electrode.
+   */
+  const found = (o: Partial<Cell>, add?: (i: number, e: number) => number) => {
+    const cell = { step: 0.004, ...o };
+    const { turns } = { ...CELL, ...cell };
+    const pure = { ...CELL, ...cell, capacitance: 0 };
+    const all = voltammogram(pure);
+    const ends = turns.map((_, t) => Math.round(turns.slice(1, t + 1).reduce((s, v, q) => s + Math.abs(v - turns[q]), 0) / cell.step));
+    const true_ = turns.slice(1).map((to, t) => {
+      const way = Math.sign(to - turns[t]);
+      const leg = Array.from({ length: ends[t + 1] - ends[t] }, (_, q) => ends[t] + q);
+      const top = leg.reduce((m, q) => (way * all.i[q] > way * all.i[m] ? q : m));
+      const on = t ? voltammogram({ ...pure, turns: [...turns.slice(0, t), turns[t] - way * Math.abs(to - turns[t])] }).i[top] : 0;
+      return way * (all.i[top] - on);
+    });
+    const { rows } = redoxOf(waysOf(cell, add));
+    return rows.flatMap((r) => [r.ox, r.red]).map((p, k) => (p ? p.height / true_[k] : 0));
+  };
+
+  test("the way back is measured right however soon the scan turns, and with slow electrons", () => {
+    for (const o of [{ turns: [0, 0.5, 0] }, { k: 0.005, turns: [0, 0.54, 0] }, { k: 0.002, turns: [0, 0.6, 0] }]) {
+      for (const share of found(o)) expect(Math.abs(share - 1)).toBeLessThan(0.03);
+    }
+    // slow electrons stop to flow the one way long before they flow the other, which isn't a level
+    for (const share of found({ k: 5e-4, turns: [0, 0.64, -0.2], capacitance: 1e-5 })) expect(Math.abs(share - 1)).toBeLessThan(0.04);
+    // the current that charges the electrode turns with the scan, and an offset doesn't
+    for (const share of found({ turns: [0, 0.53, 0], capacitance: 5e-6 }, () => 0.1 * should())) expect(Math.abs(share - 1)).toBeLessThan(0.05);
+  });
+
+  test("later cycles stand on the falling current of those before", () => {
+    const shares = found({ k: 0.005, turns: [0.05, 0.6, 0.05, 0.6, 0.05] });
+    expect(shares).toHaveLength(4);
+    for (const share of shares) expect(share).toBeCloseTo(1, 1.5);
+  });
+
+  test("a second couple stands on the falling current of the first, and no formula that knows only one is used", () => {
+    for (const apart of [0.25, 0.4, 0.55]) {
+      const [a, b] = [0.2, 0.2 + apart].map((half) => voltammogram({ ...CELL, half, turns: [-0.1, 1, -0.1], step: 0.004 }));
+      const r = redoxOf(cyclesIn(a.e, a.i.map((v, k) => v + b.i[k]))!.sweeps);
+      expect(r.rows).toHaveLength(2);
+      for (const { ox, red, couple } of r.rows) {
+        expect(ox!.height / should()).toBeCloseTo(1, 1.5);
+        expect(red!.height / should()).toBeCloseTo(1, 1.5);
+        expect(couple!.ratio).toBeUndefined();
+      }
+      expect(redoxReport(ABOUT, r, r.rows[1]).cautions.join()).not.toContain("Less comes back");
+    }
+  });
+
+  test("a scan that starts near its peak shows no level current, and nearly the right height", () => {
+    const { ox } = redoxOf(waysOf({ turns: [0.28, 0.8, 0] })).rows[0];
+    expect([ox!.short, ox!.stands]).toEqual([true, "first"]);
+    expect(Math.abs(ox!.height / should() - 1)).toBeLessThan(0.05);
+  });
+
+  test("less comes back only where some is lost: neither slow electrons nor an offset of the current are called that", () => {
+    const slow = redoxOf(waysOf({ k: 2e-4, turns: [-0.1, 1, -0.4], step: 0.004 }));
+    expect(slow.rows[0].couple!.apart).toBeGreaterThan(0.35);
+    const off = redoxOf(waysOf({ turns: [0, 0.5, 0] }, () => 0.1 * should()));
+    // an offset would make Nicholson's value 0.8
+    expect(off.rows[0].couple!.ratio).toBeUndefined();
+    for (const r of [slow, off]) expect(redoxReport(ABOUT, r, r.rows[0]).cautions.join()).not.toContain("Less comes back");
+    expect(backOf(off.rows[0].couple!).value).toBeCloseTo(1, 1.3);
   });
 
   test("energies from the onset, with ferrocene as the scale", () => {

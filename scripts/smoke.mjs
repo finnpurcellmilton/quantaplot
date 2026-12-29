@@ -509,6 +509,51 @@ async function kept() {
   check("what is kept for the text is what its tool says now, and what work that is opened again says", !off.length && count.kept > 25 && count.moved > 20 && count.drawn > 25, `${Object.entries(count).map(([k, n]) => `${n} ${k}`).join(", ")}${off.length ? `. ${off.join(" | ")}` : ""}`);
 }
 
+/** A mistake in the program is told, and the rest of the page goes on. */
+async function mistakes() {
+  const page = await open();
+  await showExample(page);
+  const axis = () => page.locator("#figure svg").innerHTML();
+  /** The mistakes that this makes are found by the check for errors, like any other. */
+  const expected = async (what, work) => {
+    const had = errors.length;
+    await work();
+    await until(() => errors.length > had);
+    const made = errors.splice(had);
+    check(`${what}, and stays an error for this check`, made.length > 0 && made.every((e) => e.includes("made up")), made.join(" | "));
+  };
+  await expected("a measurement that goes wrong says so in place of its answer", async () => {
+    // only the answer of a tool has a list of this kind
+    await page.evaluate(() => (document.createElement = function (tag, ...more) {
+      if (tag === "dl") throw new TypeError("made up");
+      return Document.prototype.createElement.call(this, tag, ...more);
+    }));
+    await page.click('#tools button:text-is("Peaks")');
+  });
+  const said = () => page.locator("#answer").innerText();
+  check("it names the mistake, and where to report it", (await said()).startsWith("This measurement stopped because of a mistake in the program. Your data are unchanged.") && (await said()).includes("\u201cTypeError: made up\u201d") && (await page.locator("#answer a").getAttribute("href")).endsWith("/issues"), await said());
+  await expected("the next choice", () => page.click('#unit button:text-is("eV")'));
+  check("changes the figure all the same", (await axis()).includes("(eV)"));
+  await page.evaluate(() => void delete document.createElement);
+  await page.click('#unit button:text-is("nm")');
+  check("the tool works again without the mistake", (await page.locator("#copy-working").count()) === 1 && (await axis()).includes("(nm)"));
+
+  const line = page.locator("#mistake");
+  await page.evaluate(() => {
+    dispatchEvent(new ErrorEvent("error", { message: "ResizeObserver loop completed with undelivered notifications." }));
+    dispatchEvent(new ErrorEvent("error", { error: new Error("not ours"), filename: "chrome-extension://abc/page.js" }));
+  });
+  check("what the browser or an extension says isn't one", (await line.count()) === 0);
+  for (const [where, make] of [["anywhere else", () => void setTimeout(() => { throw new Error("made up"); })], ["in something that takes a while", () => void Promise.reject(new Error("made up, too"))]]) await expected(`a mistake ${where} is told`, () => page.evaluate(make));
+  check("at the top of the page, once", (await line.count()) === 1 && (await line.innerText()).includes("\u201cError: made up, too\u201d") && (await line.boundingBox()).y < 100, await line.innerText());
+  await page.screenshot({ path: join(pictures, "mistake.png") });
+  const [work] = await Promise.all([page.waitForEvent("download"), line.locator('button:text-is("Save your work")').click()]);
+  check("with a button that saves the work", work.suggestedFilename() === "work.quantaplot", work.suggestedFilename());
+  await line.locator('button:text-is("Close this")').click();
+  check("and one that closes it", (await line.count()) === 0);
+  await page.close();
+}
+
 /** Projects, workbooks and ChemDraw files, and work that is saved and opened again. */
 async function saving() {
   let page = await open();
@@ -5674,7 +5719,7 @@ async function colours() {
 }
 
 try {
-  const lanes = { layout, laptop, fingers, keys, typing, plotting, axes, writing, kept, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, yields, student, colours };
+  const lanes = { layout, laptop, fingers, keys, typing, plotting, axes, writing, kept, equations, infrared, saving, mistakes, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, yields, student, colours };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

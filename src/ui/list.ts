@@ -21,6 +21,7 @@ import { choice, el, nameBox, rich, shownName } from "./dom";
 import { afterLeaving } from "./leaving";
 import { scansIn } from "./map";
 import { sayUnit } from "./charges";
+import { attempt } from "./mistakes";
 import { nmrInShort } from "./nmrsteps";
 import { planeInShort } from "../core/planetext";
 import { styleOf } from "./style-of";
@@ -49,21 +50,8 @@ export function update(): void {
     now.regret.remove();
     now.regret = undefined;
   }
-  giveSlots();
-  list();
-  structures.list();
-  tabs();
-  panelBar();
-  controls();
-  notes.list();
-  prepare.render();
-  nmrSteps.render();
-  planeSteps.render();
-  measure.render();
-  bars.render();
-  micrographs.render(now.group === IMAGE);
-  help();
-  draw();
+  // what the lists, tools and settings say belongs to the figure, so a mistake in one of them mustn't leave the others behind
+  for (const part of [giveSlots, list, structures.list, tabs, panelBar, controls, notes.list, prepare.render, nmrSteps.render, planeSteps.render, measure.render, bars.render, () => micrographs.render(now.group === IMAGE), help, draw]) attempt(part);
 }
 
 /** Traces by name, with a scan as one. */

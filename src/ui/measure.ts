@@ -50,6 +50,7 @@ import { bandAt, lineOf, taken, type Host, type Kept, type Lost, type Made, type
 import type { Trace } from "../core/trace";
 import { namesApart } from "../core/planetext";
 import { createMany, type ManyPage } from "./many";
+import { instead } from "./mistakes";
 
 export type Tool = "peaks" | "states" | "atoms" | "runs" | "redox" | "rates" | "device" | "heat" | "weight" | "sizes" | "cumulants" | "zeta" | "bet" | "micro" | "pores" | "uptake" | "check" | "circuit" | "bands" | "formula" | "stokes" | "gap" | "dots" | "yield" | "sphere" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
 
@@ -243,12 +244,13 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     const usable = TOOLS.filter(([t]) => t !== "sphere" && (t === "formula" ? list.some(canFit) : ELECTRONS.has(t) || list.some((q) => q.xUnit === "BE") ? (t === "elements" ? electrons.some(isSurvey) : ELECTRONS.has(t) ? electrons.length > 0 && list[0].xUnit === "BE" : t === "series" || t === "map") : IMPEDED.has(t) || impeded ? impeded && IMPEDED.has(t) : SORPTION.has(t) || gases.length ? gases.length > 0 && (t === "uptake" || t === "series" || (t === "bet" && wet.length > 0) || ((t === "micro" || t === "pores") && wet.some((q) => q.gas?.gas === undefined || isUsual(q.gas)))) : PARTICLES[t] || particles ? particles && (t === "series" || list.some((q) => q.kind === PARTICLES[t])) : maps || MAPS.has(t) ? t === maps : SHIFTS.has(t) || shifts ? SHIFTS.has(t) && shifts && (t !== "amount" || list.some((q) => q.nmr && countable(q.nmr.nucleus))) : CHARGES.has(t) || charged ? (t === "device" ? list.some((q) => q.kind === "iv") : CHARGES.has(t) && list.some((q) => q.kind === "cv")) : THERMAL.has(t) || heated ? list.some((q) => isHeat(q.xUnit) && ((t === "heat" && q.kind === "dsc") || (t === "weight" && q.kind === "tga"))) : POWDER.has(t) || powder ? POWDER.has(t) && powder : t === "runs" || eluted ? eluted && (t === "runs" || t === "series") : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" || t === "series" || t === "map" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
     segments(buttons, usable, tool === "sphere" ? "yield" : tool, (t) => open(t === "yield" ? (tool === "sphere" ? tool : yields) : t));
     form.replaceChildren();
-    if (tool === "peaks") peaksForm();
-    else if (tool === "stokes") stokesForm();
-    else if (tool === "gap") gapForm();
-    else if (tool === "yield") yieldForm();
-    else if (tool) own[tool].form();
-    result();
+    result(() => {
+      if (tool === "peaks") peaksForm();
+      else if (tool === "stokes") stokesForm();
+      else if (tool === "gap") gapForm();
+      else if (tool === "yield") yieldForm();
+      else if (tool) own[tool].form();
+    });
   }
 
   const again = () => {
@@ -257,23 +259,30 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   };
 
   /** Fill in the answer below the form. */
-  function result(): void {
-    work();
+  function result(form?: () => void): void {
+    work(form);
     host.measured();
   }
 
-  function work(): void {
+  /** Work the answer out, after its form was built if that is needed. A mistake in either stands in place of the answer, and the figure is drawn all the same. */
+  function work(form?: () => void): void {
     answer.replaceChildren();
     current = null;
-    if (tool === "peaks") peaksResult();
-    else if (tool === "stokes") stokesResult();
-    else if (tool === "gap") gapResult();
-    else if (tool === "yield") yieldResult();
-    else if (tool) own[tool].result();
-    // a table of all traces, with the working of one of them
-    const [now, all] = [current as Measured | null, answer.querySelector("[id$='-all'], [id^='all-'], #sizes")];
-    if (many && now && all && tool && ONE.has(tool)) answer.append(many.mates(tool, rawOf(tool), { ...stateOf(tool, now.traces) }, now.traces[0], found!.cautions));
-    if (tool) nameTables(answer, TOOLS.find(([t]) => t === tool)![1]);
+    try {
+      form?.();
+      if (tool === "peaks") peaksResult();
+      else if (tool === "stokes") stokesResult();
+      else if (tool === "gap") gapResult();
+      else if (tool === "yield") yieldResult();
+      else if (tool) own[tool].result();
+      // a table of all traces, with the working of one of them
+      const [now, all] = [current as Measured | null, answer.querySelector("[id$='-all'], [id^='all-'], #sizes")];
+      if (many && now && all && tool && ONE.has(tool)) answer.append(many.mates(tool, rawOf(tool), { ...stateOf(tool, now.traces) }, now.traces[0], found!.cautions));
+      if (tool) nameTables(answer, TOOLS.find(([t]) => t === tool)![1]);
+    } catch (e) {
+      [current, found] = [null, null];
+      answer.replaceChildren(instead(e));
+    }
     if (more !== "strict") sayNew(tool ? spoken(answer) : "", "answer");
   }
 

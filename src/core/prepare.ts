@@ -479,7 +479,8 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
 type Outcome = Pick<Prepared, "done" | "left">;
 /** What came of the steps that a trace was given, so that it isn't worked out again for every line that is written about it. */
 const outcomes = new WeakMap<Prep, Outcome>();
-type Asked = Pick<Preparable, "kind" | "xUnit"> & Partial<Pick<Preparable, "yUnit" | "recorded" | "prep" | "raw">>;
+/** A trace, as far as it has to be known to say what was done to it. */
+export type Asked = Pick<Preparable, "kind" | "xUnit"> & Partial<Pick<Preparable, "yUnit" | "recorded" | "prep" | "raw">>;
 function outcome(t: Asked): Outcome {
   const { prep, raw } = t;
   // what a mean was made from has no readings any more, and only says what was done

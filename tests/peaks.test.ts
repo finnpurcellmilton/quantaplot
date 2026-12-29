@@ -196,6 +196,47 @@ describe("a top that the detector cut off", () => {
   });
 });
 
+describe("a spectrum that was smoothed on the page", () => {
+  const smoothed = (s: Spectrum, over: number) => {
+    const t = { ...s, id: 1, visible: true };
+    setPrep(t, { smooth: over });
+    return t;
+  };
+  const dots = (nm: number) => band(nm, 2.07, 0.2);
+
+  it("has a list without bumps of noise", () => {
+    const edge = (nm: number) => 0.7 * Math.exp(-(((nm - 579) / 21) ** 2)) + 1 / (1 + Math.exp((nm - 535) / 14));
+    for (const over of [5, 9, 15, 25]) for (const seed of seeds(6)) {
+      expect(peakRows(smoothed(recorded(dots, 0.02, seed), over), false), `over ${over}, seed ${seed}`).toHaveLength(1);
+      const rows = peakRows(smoothed(recorded(edge, 0.015, seed, [400, 800], "absorption"), over), false).filter((r) => r.feature.type === "peak");
+      expect(rows.map((r) => Math.round(r.own.x / 20)), `absorption over ${over}, seed ${seed}`).toEqual([29]);
+    }
+  });
+
+  it("keeps its narrow bands", () => {
+    const lines = [[540, 6, 0.3], [590, 8, 0.2], [614, 7, 1], [652, 9, 0.12], [700, 12, 0.5]];
+    const all = (nm: number) => lines.reduce((sum, [at, wide, high]) => sum + high * Math.exp(-4 * Math.LN2 * ((nm - at) / wide) ** 2), 0.01);
+    for (const over of [5, 9]) for (const seed of seeds(6)) {
+      const rows = peakRows(smoothed(recorded(all, 0.005, seed, [500, 750]), over), false);
+      expect(rows, `over ${over}, seed ${seed}`).toHaveLength(lines.length);
+      rows.forEach((r, i) => expect(Math.abs(r.own.x - lines[i][0])).toBeLessThan(0.6));
+    }
+  });
+
+  it("has a \u00b1 that covers what smoothing leaves of the noise", () => {
+    const even = (nm: number) => Math.exp(-4 * Math.LN2 * ((nm - 600) / 45) ** 2);
+    for (const over of [5, 21]) {
+      const within = seeds(60).filter((seed) => {
+        const s = smoothed(recorded(even, 0.01, seed), over);
+        const p = measureOn(s, mainFeature(s, peakRows(s, false))!.feature, "nm", false)!;
+        return Math.abs(p.x - 600) <= p.error;
+      });
+      expect(within.length / 60, `over ${over}`).toBeGreaterThan(0.6);
+      expect(within.length / 60, `over ${over}`).toBeLessThan(0.95);
+    }
+  });
+});
+
 describe("a trace that is highest where it ends", () => {
   const said = (s: Spectrum) => peakReport(s, mainFeature(s, peakRows(s, false))!.feature, false)!.cautions.join(" ");
   const small = (nm: number) => 0.1 * band(nm, 2.4, 0.12);

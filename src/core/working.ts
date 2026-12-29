@@ -1,4 +1,4 @@
-import { BROAD, clearest, findFeatures, flatBackground, flatTop, measurePeak, NEXT, stretchOf, type Feature, type Peak } from "./peak";
+import { careFor, clearest, findFeatures, flatBackground, flatTop, measurePeak, NEXT, stretchOf, type Feature, type Peak } from "./peak";
 import { list } from "./labels";
 import { noise } from "./fit";
 import { doneOf, type Prep } from "./prepare";
@@ -88,7 +88,7 @@ export function measureOn(whole: Trace, f: Feature, unit: XUnit, background: boo
   const y = under ? s.y.map((v) => v - under) : s.y;
   const sign = f.type === "trough" ? -1 : 1;
   const as = (x: number) => (isPhoton(s.xUnit) && isPhoton(unit) ? convertX(x, s.xUnit, unit) : x);
-  const peak = measurePeak(toUnit({ ...s, y }, unit, scaleEmission), as(f.at), sign, 0, s.kind === "cd" || s.kind === "g" ? BROAD : undefined, stretchOf(f, as));
+  const peak = measurePeak(toUnit({ ...s, y }, unit, scaleEmission), as(f.at), sign, 0, careFor(s), stretchOf(f, as));
   if (!peak) return null;
   // a line across readings that were left out would be a guess
   const gone = (x?: number) => x !== undefined && holes.some(([a, b]) => convertX(x, unit, "nm") >= a && convertX(x, unit, "nm") <= b);

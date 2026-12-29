@@ -1,4 +1,5 @@
 import { noise, polyfit, smooth } from "./fit";
+import { doneOf, type Asked } from "./prepare";
 import { BESIDE, stepsIn, toUnit, usable, valueAt, withoutSteps, type Points } from "./process";
 import type { Kind, Spectrum } from "./types";
 import { convertX, isPhoton } from "./units";
@@ -45,16 +46,36 @@ function localNoise(y: Float64Array, lag: number): Float64Array {
 
 /** How to treat a trace whose readings aren't independent, or whose bands have a known least width. */
 export interface Care {
-  /** Smooth over no more than this to either side. */
-  widest: number;
+  /** Smooth over no more than this to either side. Without it, the narrowest band that is clear sets the limit. */
+  widest?: number;
   /** Noise rises and falls over this many readings, because the instrument filled in between those it measured. */
   lag: number;
+  /** Over so many readings the trace was smoothed. */
+  smoothed?: number;
   /** The smoothed trace and the noise left in it, if they are there already. */
   ready?: { curve: Float64Array; left: Float64Array };
 }
 
 /** For CD, whose bands are broad and whose noise comes in waves that could pass for narrow ones. */
 export const BROAD: Care = { widest: Infinity, lag: 1 };
+
+/** How to treat a trace of this kind, which may have been smoothed on the page. */
+export const careFor = (s: Asked): Care => ({ ...(SIGNED.has(s.kind) && { widest: Infinity }), lag: 1, smoothed: doneOf(s).smooth });
+
+/**
+ * Once a parabola was laid through every n readings, neighbours differ by far less than the noise that is left. This is how
+ * many times less, from the weights that the parabola gives to the readings.
+ */
+function hiddenBy(n: number): number {
+  const half = n >> 1;
+  const weight = (j: number) => (Math.abs(j) > half ? 0 : 3 * half * (half + 1) - 1 - 5 * j * j);
+  let [left, seen] = [0, 0];
+  for (let j = -half - 1; j <= half + 1; j++) {
+    left += weight(j) ** 2;
+    seen += (weight(j - 1) - 2 * weight(j) + weight(j + 1)) ** 2 / 6;
+  }
+  return Math.sqrt(left / seen);
+}
 
 /** Smooth over no more than this part of the narrowest band, which leaves its height and place alone. */
 const PART = 0.6;
@@ -81,19 +102,21 @@ function narrowest(p: Points, sigma: Float64Array, span: number): number {
 
 /** Choose a window just wide enough to bring the noise near the top under 0.3% of the full height, but not to flatten a band. */
 export function setting(p: Points, care?: Care): Setting {
-  const { widest: most, lag } = care ?? BROAD;
+  const { widest: most = Infinity, lag, smoothed = 1 } = care ?? BROAD;
   const n = p.x.length;
+  const more = hiddenBy(smoothed);
   const sorted = Float64Array.from(p.y).sort();
   const [lo, hi] = [sorted[Math.floor(n * 0.02)], sorted[Math.ceil(n * 0.98) - 1]];
-  const sigma = localNoise(p.y, lag);
+  const sigma = localNoise(p.y, lag).map((v) => v * more);
   let top = 0;
   for (let i = 0; i < n; i++) if (Math.abs(p.y[i] - lo) > 0.5 * (hi - lo) && Math.abs(p.y[i] - lo) < 1.5 * (hi - lo)) top = Math.max(top, sigma[i]);
-  // a parabola through m points keeps about sqrt(2.25 / m) of the noise
-  const wanted = 2.25 * lag * (Math.max(top, noise(p.y, lag)) / (0.003 * (hi - lo))) ** 2;
+  // a parabola through m points keeps about sqrt(2.25 / m) of the noise, and takes nothing more away where more were smoothed before
+  const few = Math.max(2.25 * lag, smoothed);
+  const wanted = few * (Math.max(top, more * noise(p.y, lag)) / (0.003 * (hi - lo))) ** 2;
   const step = (p.x[n - 1] - p.x[0]) / (n - 1);
-  const bands = care || wanted <= 5 ? Infinity : PART * narrowest(p, sigma, hi - lo);
+  const bands = care?.widest !== undefined || wanted <= 5 ? Infinity : PART * narrowest(p, sigma, hi - lo);
   const m = Math.min(Math.max(5, wanted), Math.max(5, Math.min(61, n / 12, (2 * most) / step, bands)));
-  return { half: step * (m / 2), left: sigma.map((v) => v * Math.min(1, Math.sqrt((2.25 * lag) / m))), lo, hi };
+  return { half: step * (m / 2), left: sigma.map((v) => v * Math.min(1, Math.sqrt(few / m))), lo, hi };
 }
 
 /** Half the width, in eV, over which the bend of an absorption edge is judged; exciton bands are about 0.1 to 0.3 eV wide. */
@@ -131,7 +154,7 @@ const MOST = 60;
 /** No peak is looked for so close, in nm, to a patch without light. */
 export const NEXT = 30;
 
-type Searched = Pick<Spectrum, "x" | "y" | "xUnit" | "kind"> & { prep?: { times?: number }; raw?: Points };
+type Searched = Points & Asked;
 interface Found {
   list: readonly Feature[];
   /** How many less clear ones are left out of the list. */
@@ -147,7 +170,7 @@ export const findFeatures = (whole: Searched, every = false): readonly Feature[]
 
 /** The clearest features. */
 export function clearest(whole: Searched, every = false): Found {
-  const of = [every, whole.x, whole.xUnit, whole.kind, whole.prep?.times, whole.raw?.x, whole.raw?.y];
+  const of = [every, whole.x, whole.xUnit, whole.kind, whole.prep?.times, doneOf(whole).smooth, whole.raw?.x, whole.raw?.y];
   const last = answers.get(whole.y);
   if (last && of.every((v, i) => v === last.of[i])) return last.found;
   const found = search(whole, every);
@@ -197,7 +220,7 @@ function search(whole: Searched, every: boolean): Found {
   if (s.x.length < 7) return { list: [], more: 0 };
   const p = { x: s.x, y: s.y };
   const signed = SIGNED.has(s.kind);
-  const { half, left: noiseAt, lo, hi } = setting(p, signed ? BROAD : undefined);
+  const { half, left: noiseAt, lo, hi } = setting(p, careFor(whole));
   const y = smooth(p, half).y;
   const edge = s.kind === "absorption" && isPhoton(s.xUnit);
   const wide = edge ? toUnit(s, "eV") : null;
@@ -416,7 +439,7 @@ export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, backgroun
     while (a > 0 && s[a - 1] >= level && s[a - 1] <= s[i]) a--;
     while (b < n - 1 && s[b + 1] >= level && s[b + 1] <= s[i]) b++;
     if (b - a < 2) [a, b] = [i - 1, i + 1];
-    top = summit(p.x.subarray(a, b + 1), y.subarray(a, b + 1)) ?? reading;
+    top = summit(p.x.subarray(a, b + 1), y.subarray(a, b + 1), Math.max(1, (care?.smoothed ?? 1) / 2.25)) ?? reading;
     // the top can't be where the trace is clearly lower: the readings also cover a neighbour, so look closer. Noise makes less than 8
     if (b - a < 5 || s[i] - valueAt({ x: p.x, y: s }, top.x) < 8 * shake) break;
     level = (level + s[i]) / 2;
@@ -464,9 +487,9 @@ export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, backgroun
  * The highest point of a curve through the readings around the top. A cubic keeps a lopsided band from
  * being pulled to one side, but follows noise more, so it is used only where the readings call for it.
  * Where they don't, the band can still be a little lopsided, so the distance between the two tops counts as error,
- * less what noise alone makes of it.
+ * less what noise alone makes of it. `share` is how many readings there are for each that is independent.
  */
-export function summit(x: Float64Array, y: Float64Array): { x: number; y: number; error: number } | null {
+export function summit(x: Float64Array, y: Float64Array, share = 1): { x: number; y: number; error: number } | null {
   const m = x.length;
   const c = (x[0] + x[m - 1]) / 2;
   const h = (x[m - 1] - x[0]) / 2;
@@ -478,7 +501,7 @@ export function summit(x: Float64Array, y: Float64Array): { x: number; y: number
     const [k0, k1, k2, k3 = 0] = k;
     let rss = 0;
     for (let i = 0; i < m; i++) rss += (y[i] - k0 - u[i] * (k1 + u[i] * (k2 + u[i] * k3))) ** 2;
-    const scatter = Math.sqrt(rss / Math.max(1, m - degree - 1));
+    const scatter = Math.sqrt((share * rss) / Math.max(1, m - degree - 1));
     const roots = Math.abs(k3) < 1e-12 * Math.abs(k2) ? [-k1 / (2 * k2)] : [1, -1].map((q) => (-k2 + q * Math.sqrt(k2 * k2 - 3 * k1 * k3)) / (3 * k3));
     const t = roots.find((r) => Math.abs(r) <= 1 && 2 * k2 + 6 * k3 * r < 0);
     if (t === undefined) continue;

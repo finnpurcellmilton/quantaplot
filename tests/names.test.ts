@@ -118,6 +118,9 @@ describe("the names in the guide", () => {
 });
 
 describe("the words of the page", () => {
+  test("don\u2019t say that a table is below, since on most screens it stands beside the figure", () => {
+    expect(lines.flatMap(({ where, said }) => (/\btable (?:below|above)\b/i.test(said) ? [`${where} ${said}`] : []))).toEqual([]);
+  });
   test("are the terms of chemists, and not those that they took the place of", () => {
     const back = lines.flatMap(({ where, said }) => OLD.flatMap(([old, now]) => [...said.matchAll(new RegExp(old, "gi"))].map(([m]) => `${where} ${m}. Say: ${now}`)));
     expect(back).toEqual([]);

@@ -128,6 +128,17 @@ async function copiedBy(page, button) {
 /** The tables under the results in the text for a paper, with each row as one text. */
 const listedIn = (page) => page.locator("#tables table").evaluateAll((all) => all.map((t) => [...t.rows].map((r) => [...r.cells].map((c) => c.textContent).join("|"))));
 
+/** Words in the headings of those tables that are broken over two lines. */
+const torn = (page) => page.locator("#tables th").evaluateAll((all) => all.flatMap((h) => {
+  const [walk, range, found] = [document.createTreeWalker(h, NodeFilter.SHOW_TEXT), document.createRange(), []];
+  for (let t = walk.nextNode(); t; t = walk.nextNode()) for (const m of t.data.matchAll(/[A-Za-z]{2,}/g)) {
+    range.setStart(t, m.index);
+    range.setEnd(t, m.index + m[0].length);
+    if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) found.push(m[0]);
+  }
+  return found;
+}));
+
 /** Remove the traces and pictures of every tab but these. */
 async function only(page, ...tabs) {
   for (const name of await page.locator("#tabs button").allInnerTexts()) {
@@ -6279,8 +6290,14 @@ async function many() {
   await add([["two.opj", project(2)], ["three.opj", project(3)]], /All 3 were measured/);
   check("what was chosen from the first file is taken from the others", (await cells()).slice(1).map((r) => `${r[1]} ${r[2]}`).join() === "run 1 dot 520 521.0,run 2 dot 520 522.0,run 3 dot 520 523.0" && (await page.locator("#many .warn").innerText()) === "Of files with a choice of traces, the same ones were taken as from one.opj.", `${JSON.stringify(await cells())} ${await page.locator("#many .warn").allInnerTexts()}`);
 
-  // every kind of measurement, with the simulated data
-  page = await open();
+  // every kind of measurement, with the simulated data, on a laptop
+  page = await open(await browser.newContext({ viewport: { width: 1366, height: 768 } }));
+  const forWord = async () => {
+    await page.click("#many-tell");
+    await page.click('#sides button:text-is("Save")');
+    await page.locator("#writeup").evaluate((d) => (d.open = true));
+    await page.waitForSelector("#tables table");
+  };
   for (const [kind, tool, first, column] of [
     ["chrom", "Peaks and areas", "All 6", "Area (mAU\u00b7s)"], ["cv", "Redox peaks", "All 4", "ipc/ipa"], ["eis", "Fit a circuit", "All 3", "R1 (\u03a9)"], ["dsc", "Transitions", "All 2", "Onset (\u00b0C)"],
     ["sizes", "Particle sizes", "All 6", "D50 (nm)"], ["gas", "Surface area (BET)", "All 3", "BET surface area (m2/g)"], ["xrd", "Peaks and sizes", "All 2", "Crystallite size (nm)"], ["decay", "Lifetime", "The one trace", "Amplitude average (ns)"],
@@ -6292,11 +6309,31 @@ async function many() {
     await ready();
     const [head, ...rows] = await cells();
     check(`${tool} can be made on many`, (await status()).startsWith(first) && head.includes(column) && rows.every((r) => r[head.indexOf(column)] !== "\u2014"), `${await status()} ${head.slice(2).filter(Boolean).join(", ")}`);
+    await forWord();
+    check("its table for Word keeps the words of its headings whole", (await torn(page)).length === 0, (await torn(page)).join(", "));
+    const title = await page.locator("#tables p").first().innerText();
+    if (kind === "gas") check("and its title keeps the letters of BET", title === "Table 1. Results for 3 samples (surface area (BET)).", title);
+    if (kind === "eis") check("and its title says what was done", title === "Table 1. Results for 3 samples (fitted circuit).", title);
+    await page.click('#sides button:text-is("Tools")');
     if (kind === "sizes") {
       await press(page)("Series");
       check("sizes at some pH don\u2019t get a pK\u2090 by themselves", await until(async () => (await page.locator("#answer").innerText()).length > 20) && !/pKa/.test(await page.locator("#answer").innerText()), (await page.locator("#answer").innerText()).slice(0, 200));
     }
   }
+
+  // a long name, and high counts
+  page = await open(await browser.newContext({ viewport: { width: 1366, height: 768 } }));
+  const counts = (at) => csvOf({ "Wavelength (nm)": nm, "Intensity (counts)": nm.map((v) => Math.round(4e5 * bell(v, at, 40))) });
+  await give(page, [["PL AgInS2 dots after ligand exchange with 3-mercaptopropionic acid (pH 9.5).csv", counts(560)], ["PL Carbon dots from citric acid and ethylenediamine, dialysed for 48 hours.csv", counts(480)]]);
+  await page.waitForFunction(() => held() === 2);
+  await press(page)("Peaks");
+  const high = () => page.locator("#answer table tbody tr").first().innerText();
+  check("a height is written as in its working", await until(async () => (await high()).includes("4 \u00d7 105")), await high());
+  await page.click("#to-many");
+  await ready();
+  await forWord();
+  const room = await page.evaluate(() => document.querySelector("#tables").getBoundingClientRect().right - document.querySelector("#tables tbody tr").cells[2].getBoundingClientRect().right);
+  check("a long name leaves room for the numbers in the table for Word", room >= 0, `${room} px`);
 
   // 200 files
   page = await open();

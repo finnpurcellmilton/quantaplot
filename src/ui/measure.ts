@@ -14,7 +14,7 @@ import { isImpedance } from "../core/impedance";
 import { isSizing } from "../core/sizing";
 import { isThermal } from "../core/thermal";
 import { canFit } from "../core/ownreadings";
-import { impossible, lastLight, mainFeature, measureOn, NO_TOP, peakReport, peakRows, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, valueRows, type Report, type Row, type Written } from "../core/working";
+import { figure, impossible, lastLight, mainFeature, measureOn, minus, NO_TOP, peakReport, peakRows, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, valueRows, type Report, type Row, type Written } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
 import { ofSample } from "../core/samples";
 import { absorptionsIn, emissionsIn, isYield, solutionOf, tidy, yieldFrom, yieldInput, type Dilution } from "../core/yields";
@@ -486,9 +486,9 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       const cells = [
         `${position(r.own.x, ph ? "nm" : t.xUnit)}${r.feature.type === "peak" ? "" : ` (${r.feature.type})`}`,
         ...(ph ? [r.energy ? r.energy.x.toFixed(3) : "\u2014", r.own.fwhm?.toFixed(1) ?? "\u2014", r.energy?.fwhm === undefined ? "\u2014" : (1000 * r.energy.fwhm).toFixed(0)] : [r.own.fwhm?.toFixed(1) ?? "\u2014"]),
-        r.height === undefined ? "\u2014" : Math.abs(r.height) >= 1e5 ? r.height.toExponential(2) : String(Number(r.height.toPrecision(4))),
+        r.height === undefined ? "\u2014" : figure(r.height),
       ];
-      return pointing(el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box)), ph ? "nm" : t.xUnit, r.own.x);
+      return pointing(el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, rich(minus(c)))), el("td", {}, box)), ph ? "nm" : t.xUnit, r.own.x);
     });
     return table(head, body, "peak-rows");
   }

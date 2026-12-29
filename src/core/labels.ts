@@ -148,6 +148,10 @@ export function headedLabel(heads: string[], mode: Normalise): string | undefine
 /** "Yield" is "yield" within a title, and "PLQY", "Pb content" and "TiO2" stay as they are. */
 export const lowered = (s: string): string => (/^[A-Z][a-z]{3,}(?![\w{])/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
+/** What was measured, within a sentence: the name on its button, without the order that a button gives. */
+export const toolInText = (name: string): string =>
+  name === "Check the data" ? "Kramers\u2013Kronig check" : /^(?:Stokes|NMR|Z-)/.test(name) ? name : name.replace(/^Fit (?:an? |the )?/, "fitted ").replace(/^[A-Z]/, (c) => c.toLowerCase());
+
 /** Light that a sample scatters isn't emission, whatever its column is called. */
 export const ramanLabel = (mode: Normalise): string => (mode === "none" ? "Raman intensity (a.u.)" : "Normalised Raman intensity");
 

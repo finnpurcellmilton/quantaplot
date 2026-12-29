@@ -489,9 +489,10 @@ td { text-align: right; border-top: 1px solid var(--edge); white-space: nowrap; 
 #writeup .text p + p { margin-top: .6rem; }
 #writeup ol { padding-left: 1.4rem; margin-top: .6rem; display: grid; gap: .2rem; overflow-wrap: anywhere; }
 #writeup ol:empty { display: none; }
-#tables { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
-#tables p { margin: .6rem 0 .2rem; }
+#tables { flex: 1 1 100%; min-width: 0; }
+#tables p { margin: .6rem 0 .2rem; overflow-wrap: anywhere; }
 #tables :is(th, td) { text-align: left; }
+#tables td:first-child { min-width: 7rem; max-width: 14rem; white-space: normal; overflow-wrap: anywhere; }
 mark { background: light-dark(#ffe98a, #6b5613); color: inherit; border-radius: 3px; padding: 0 .1em; }
 mark.filled { background: none; padding: 0; }
 #fit { position: absolute; background: rgb(37 125 224 / .1); border-inline: 1px dashed #257de0; pointer-events: none; }

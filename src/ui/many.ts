@@ -1,7 +1,7 @@
 import { isCounted, isPhoto, regionName } from "../core/photo";
 import { against, cellText, columnsOf, farOff, headOf, meanAndSpread, notOfAll, oddOnes, shareDoubts, spreadText, type Column, type Outcome, type Shared } from "../core/many";
 import { italicName } from "../core/ink";
-import { KIND_NAME, list as words } from "../core/labels";
+import { KIND_NAME, list as words, toolInText } from "../core/labels";
 import { askedInShort, inShort } from "../core/prepare";
 import { curveName, firstWays } from "../core/sweeps";
 import { csvOf, sheetOf, type Table as Listed } from "../core/tables";
@@ -629,7 +629,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
       }) : [];
       const n = counting.length;
       const other = [...new Set(k.own.flatMap((o) => (onlyPaired(k, o) ? [] : (counting.find((r) => r.t.id === o.id)?.t ?? []))))].map(nameOf);
-      const what = `esults for ${n === 1 ? "one sample" : `${n} samples`} (${words([...new Set(k.steps.map((s) => host.name(s.tool).toLowerCase()))])})`;
+      const what = `esults for ${n === 1 ? "one sample" : `${n} samples`} (${words([...new Set(k.steps.map((s) => toolInText(host.name(s.tool))))])})`;
       return [{
         w: {
           result: `The r${what} are listed in Table [number].${means.length ? ` Means and standard deviations are: ${means.join(". ")}.` : ""}`,

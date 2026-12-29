@@ -84,7 +84,7 @@ export function transferTool(p: Parts): ToolPanel {
           Object.assign(set, pair, { donor: Number(v), phi: "", from: "", to: "" });
           again();
         })),
-        box("Quantum yield (%)", "phi", "without acceptor"),
+        box("Quantum yield (%)", "phi", "donor alone"),
         box("From (nm)", "from", "start"),
         box("to (nm)", "to", "end"),
       )),

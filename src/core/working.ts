@@ -211,7 +211,7 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   out.results.push({ name: f.type === "trough" ? "Trough" : "Peak", value: `${position(p.x, unit)} ${u}`.trim(), note: e ? `${e.x.toFixed(3)} eV` : undefined });
   if (background) out.steps.push(`A flat background of ${figure(flatBackground(part))}, the mean of the lower end of the trace, is subtracted first.`);
   if (p.flat) out.steps.push(`${s.raw ? "As recorded, the" : "The"} ${end} is flat from ${position(p.flat[0], unit)} to ${position(p.flat[1], unit)} ${u}, where the readings stop at one value, so it is missing. The position is the middle of that, ${position(p.x, unit)} ${u}.`);
-  else out.steps.push(`${word} point: a smooth curve through the ${p.fitted} readings around the top puts it at ${position(p.x, unit)} ${u}. ${p.error >= (photon ? 0.05 : 0.5) ? `Their scatter and the shape of the band make that uncertain by about \u00b1${figure(p.error, 1)} ${u}.` : `Readings are ${figure(p.step, 2)} ${u} apart.`}`);
+  else out.steps.push(`${word} point: a smooth curve through the ${p.fitted} readings around the ${end} puts it at ${position(p.x, unit)} ${u}. ${p.error >= (photon ? 0.05 : 0.5) ? `Their scatter and the shape of the band make that uncertain by about \u00b1${figure(p.error, 1)} ${u}.` : `Readings are ${figure(p.step, 2)} ${u} apart.`}`);
 
   if (steps.some(({ at }) => at > (p.low ?? p.x) && at < (p.high ?? p.x))) out.steps.push("The trace jumps within this band. To read its place and width, the far side of the jump was moved to meet the near one.");
 

@@ -368,7 +368,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     const a = now();
     if (!a) return;
     const u = axisName(axis(a.list[0]));
-    const unit = u ? ` (${flat(u)})` : "";
+    const unit = u ? ` (${flat(u.replace("^{\u22121}", "\u207b\u00b9"))})` : "";
     const which = el("div", { className: "fields", hidden: true });
     if (host.group() === "other" && tables().length) {
       form.append(field("Take the numbers from", choice([["points", "A table: each point is a sample"], ["each", "Each plotted trace is a sample"]], a.points ? "points" : "each", "Where the numbers come from", (v) => {

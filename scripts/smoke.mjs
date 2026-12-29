@@ -1283,6 +1283,7 @@ async function infrared() {
   const table = async () => (await page.locator("#answer tbody tr").allInnerTexts()).map((t) => t.trim().split(/\s+/));
   const rows = await table();
   check("the bands of the ligand are found", ["2922", "2853", "1708", "1464", "722"].every((v) => rows.some((r) => Math.abs(Number(r[0]) - Number(v)) <= 1)), rows.map((r) => r[0]).join(", "));
+  check("a band on the flank of another is named as left out", (await page.locator("#answer").innerText()).includes("One less clear band is left out: 1249 cm"));
   await page.check("[data-band=all]");
   {
     const drawn = await picture();

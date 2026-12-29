@@ -67,6 +67,7 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 ### Infrared
 
 - Infrared text files often have no titles. The range and the values then decide whether they are in absorbance or % transmittance; correct it in the list if that's wrong.
+- An infrared band is listed if its top stands out from the dips beside it by 2% of the strongest band. On the flank of a stronger band even a clear one can stand out by less. The page says which are left out, and you can set the limit lower. A shoulder without a dip of its own isn't found.
 - Infrared strengths compare each band with the strongest one in the same spectrum, above two thirds (s) and below one third (w). Papers differ on where these limits are.
 - ATR makes bands at low wavenumber stronger than they are in transmission. Quantaplot doesn't correct for this.
 

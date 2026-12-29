@@ -1,4 +1,4 @@
-import { bandReport, clearestBands, findBands, widthOf, type Band } from "../core/bands";
+import { bandReport, clearestBands, findBands, leftOut, widthOf, type Band } from "../core/bands";
 import type { FigureLabel, Reference, Series, Span, Under } from "../core/figure";
 import type { PlaneLayer, PlaneSpot } from "../core/planedraw";
 import { countable } from "../core/nmrsignals";
@@ -149,7 +149,7 @@ const blank = () => ({
   current: null as Measured | null,
   /** Bands named on the figure: trace id and position in the trace's own unit. */
   named: [] as { id: number; at: number }[],
-  peaks: { trace: undefined as number | undefined, background: false, at: undefined as number | undefined, least: "3" },
+  peaks: { trace: undefined as number | undefined, background: false, at: undefined as number | undefined, least: "2" },
   stokes: { abs: undefined as number | undefined, absAt: undefined as number | undefined, em: undefined as number | undefined, emAt: undefined as number | undefined },
   gap: { trace: undefined as number | undefined, transition: "direct" as Transition, base: false, range: undefined as [number, number] | undefined, drag: "fit" as "fit" | "zoom" },
   qy: {
@@ -335,7 +335,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       })),
     );
     if (isInfrared(t)) {
-      form.append(field("Smallest band (% of the strongest)", number(peaks.least, "Smallest band to list, in percent of the strongest", (v) => {
+      form.append(field("How far a band must stand out (% of the strongest)", number(peaks.least, "How far a band must stand out from the dips beside it, in percent of the strongest band", (v) => {
         peaks.least = v;
         host.redraw();
       })));
@@ -397,6 +397,8 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     answer.append(bandTable(t, bands, chosen), el("p", { className: "small" }, `Tick the bands to name on the figure and to list in a report. With none ticked, the list has them all${bands.some((b) => b.stray) && bands.some((b) => !b.stray) ? " but those of the air or the diamond" : ""}.`));
     const { more: left } = clearestBands(t, least());
     if (left) say(`${left} weaker band${left > 1 ? "s are" : " is"} not in this list.`);
+    const faint = leftOut(t, least());
+    if (faint) say(faint);
     show(t.name, bandReport(t, bands, chosen, listed(t)), { key: `bands ${t.id}`, traces: [t] });
   }
 

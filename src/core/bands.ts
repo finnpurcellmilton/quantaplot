@@ -38,6 +38,8 @@ export interface Band {
 const WIDEST = 4;
 /** More than anyone would want to read. */
 const MOST = 100;
+/** Up to so many bands that aren't listed are named. */
+const NAMED = 5;
 /** Above this absorbance (3% of the light), small dents in a band are more likely noise than two bands. */
 const DIM = 1.5;
 
@@ -161,11 +163,22 @@ function isGap(x: number, height: number, lines: Line[]): boolean {
 const movedBy = (x: number, width: number, share: number): number =>
   Math.min(width / 2, (share * width ** 2 * Math.max(0, ...LOW.map(([at, size]) => (Math.abs(at - x) < width / 3 ? size : 0)))) / 35);
 
-/** Bands from high to low wavenumber. Those that stand out by less than `least` of the strongest are left out. */
+/** What a search finds: the clearest bands, how many clear ones the list has no space for, and those that stand out too little. */
+interface Found {
+  list: Band[];
+  more: number;
+  /** How many there are, and which, if they are few. */
+  faint: { n: number; few: Band[] };
+}
+
+/**
+ * Bands from high to low wavenumber. Those that stand out by less than `least` of the strongest are left out. The
+ * list on the page starts at 2%. Fits and series start from 3%, as they always did, so that saved ones stay the same.
+ */
 export const findBands = (s: Trace, least = 0.03): Band[] => clearestBands(s, least).list;
 
 /** The clearest bands, and how many less clear ones are left out of the list. */
-export function clearestBands(s: Trace, least = 0.03): { list: Band[]; more: number } {
+export function clearestBands(s: Trace, least = 0.03): Found {
   const last = found.get(s.y);
   if (last?.kind === s.kind && last.least === least) return last;
   const made = { kind: s.kind, least, ...search(s, least) };
@@ -174,10 +187,18 @@ export function clearestBands(s: Trace, least = 0.03): { list: Band[]; more: num
 }
 
 /** The last answer for each trace, because the figure asks again each time it is drawn. */
-const found = new WeakMap<Float64Array, { kind: Spectrum["kind"]; least: number; list: Band[]; more: number }>();
+const found = new WeakMap<Float64Array, Found & { kind: Spectrum["kind"]; least: number }>();
 
-function search(s: Trace, least: number): { list: Band[]; more: number } {
-  if (s.x.length < 7) return { list: [], more: 0 };
+/** Which bands stand out by less than `least`, in words. On the flank of a stronger band that happens to strong ones too. */
+export function leftOut(s: Trace, least: number): string | null {
+  const { n, few } = clearestBands(s, least).faint;
+  if (!n) return null;
+  const which = few.length ? `: ${few.map((b) => `${b.x.toFixed(0)}${b.stray ? ` (${b.stray}?)` : ""}`).join(", ")} ${CM}` : "";
+  return `${n === 1 ? "One less clear band is" : `${n} less clear bands are`} left out${which}. ${n === 1 ? "It stands" : "They stand"} out by less than ${figure(100 * least)}% of the strongest${few.length ? "" : ", and some may be noise"}.`;
+}
+
+function search(s: Trace, least: number): Found {
+  if (s.x.length < 7) return { list: [], more: 0, faint: { n: 0, few: [] } };
   const { x, a, flat, bad } = prepare(s);
   const p = { x, y: flat };
   const care = { widest: WIDEST, lag: lagOf(p) };
@@ -194,25 +215,25 @@ function search(s: Trace, least: number): { list: Band[]; more: number } {
   const up = vapourLines({ x, y }, left);
   const down = vapourLines({ x, y: y.map((v) => -v) }, left);
   const kept = all.filter(({ i, prominence }) => prominence >= least * top && y[i] >= least * top).sort((a, b) => b.prominence - a.prominence);
-  const bands = kept
-    .slice(0, MOST)
-    .flatMap(({ i, prominence }): Band[] => {
-      if (bad[i]) {
-        let [a, b] = [i, i];
-        while (a > 0 && bad[a - 1]) a--;
-        while (b < x.length - 1 && bad[b + 1]) b++;
-        return [{ at: x[i], x: (x[a] + x[b]) / 2, height: y[i], prominence, strength: "s", cut: true }];
-      }
-      const peak = measurePeak(p, x[i], 1, 0, { ...care, ready: { curve, left } });
-      if (!peak || !(peak.height > 0)) return [];
-      const wide = widthAt({ x, y }, i, prominence);
-      let stray = STRAY.find((q) => peak.x > q.from && peak.x < q.to && wide < q.width && peak.height < q.height)?.name;
-      const line = wide < STRAY[0].width && up.lines.some((q) => q.x === x[i] && prominence < 2 * up.amount * q.usual + 10 * left[i]);
-      if (line || isGap(x[i], prominence, down.lines)) stray = "water vapour";
-      const moved = stray ? 0 : movedBy(peak.x, wide, Math.max(up.amount, down.amount) / peak.height);
-      return [{ at: x[i], x: peak.x, height: peak.height, prominence, fwhm: crossings(peak)?.width, strength: strength(peak.height / top), cut: false, stray, moved, peak }];
-    })
-    .sort((a, b) => b.x - a.x);
+  const measured = ({ i, prominence }: (typeof all)[0]): Band[] => {
+    if (bad[i]) {
+      let [a, b] = [i, i];
+      while (a > 0 && bad[a - 1]) a--;
+      while (b < x.length - 1 && bad[b + 1]) b++;
+      return [{ at: x[i], x: (x[a] + x[b]) / 2, height: y[i], prominence, strength: "s", cut: true }];
+    }
+    const peak = measurePeak(p, x[i], 1, 0, { ...care, ready: { curve, left } });
+    if (!peak || !(peak.height > 0)) return [];
+    const wide = widthAt({ x, y }, i, prominence);
+    let stray = STRAY.find((q) => peak.x > q.from && peak.x < q.to && wide < q.width && peak.height < q.height)?.name;
+    const line = wide < STRAY[0].width && up.lines.some((q) => q.x === x[i] && prominence < 2 * up.amount * q.usual + 10 * left[i]);
+    if (line || isGap(x[i], prominence, down.lines)) stray = "water vapour";
+    const moved = stray ? 0 : movedBy(peak.x, wide, Math.max(up.amount, down.amount) / peak.height);
+    return [{ at: x[i], x: peak.x, height: peak.height, prominence, fwhm: crossings(peak)?.width, strength: strength(peak.height / top), cut: false, stray, moved, peak }];
+  };
+  const bands = kept.slice(0, MOST).flatMap(measured).sort((a, b) => b.x - a.x);
+  const rest = all.filter((m) => !kept.includes(m));
+  const few = rest.length > NAMED ? null : rest.flatMap(measured).sort((a, b) => b.x - a.x);
   // lines of water vapour come together, and those that run into each other look like one broader band
   const [vapour] = STRAY;
   const tallest = Math.max(up.amount, down.amount, ...bands.map((b) => (b.stray === vapour.name && b.x > vapour.from ? b.prominence : 0)));
@@ -227,7 +248,7 @@ function search(s: Trace, least: number): { list: Band[]; more: number } {
     b.peak = { ...b.peak!, low: undefined, high: undefined, fwhm: undefined };
     b.fwhm = undefined;
   }
-  return { list: bands, more: Math.max(0, kept.length - MOST) };
+  return { list: bands, more: Math.max(0, kept.length - MOST), faint: { n: few?.length ?? rest.length, few: few ?? [] } };
 }
 
 /** Where a band crosses half its height, rounded so that subtracting them gives the width that is shown. Narrow bands get one decimal. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandList, bandReport, findBands, widthOf, type Band } from "../src/core/bands";
+import { bandList, bandReport, findBands, leftOut, widthOf, type Band } from "../src/core/bands";
 import { toCsv } from "../src/core/csv";
 import { renderFigure, type FigureOptions, type Series } from "../src/core/figure";
 import { absorbance, OPAQUE, opaque, rubberBand, treated, trusted } from "../src/core/infrared";
@@ -119,6 +119,23 @@ describe("infrared bands", () => {
       for (const at of [2922, 2853, 1708, 1240]) expect(found.some((x) => Math.abs(x - at) < 2)).toBe(true);
       for (const x of found) expect(BANDS.some(([at]) => Math.abs(x - at) < 30)).toBe(true);
     }
+  });
+
+  it("on the flank of a stronger one are listed, or named as left out", () => {
+    // CH2 beside CH3: 40% as high as the strongest band, but the dip between the two is shallow
+    const s = made([[2954, 28, 0.3], [2925, 22, 0.18], [2868, 20, 0.15], [1708, 24, 0.5]], "transmittance", 0.05, 1);
+    const listed = (least: number) => findBands(s, least).map((b) => b.x.toFixed(0));
+    expect(listed(0.02)).toEqual(["2954", "2927", "2868", "1708"]);
+    expect(leftOut(s, 0.02)).toBeNull();
+    expect(listed(0.03)).toEqual(["2954", "2868", "1708"]);
+    expect(leftOut(s, 0.03)).toBe("One less clear band is left out: 2927 cm^{\u22121}. It stands out by less than 3% of the strongest.");
+    expect(leftOut(s, 0.35)).toBe("2 less clear bands are left out: 2927, 2868 cm^{\u22121}. They stand out by less than 35% of the strongest.");
+    const air = made([[2349, 45, 0.006], [1708, 24, 0.5]], "transmittance", 0.02, 1);
+    expect(leftOut(air, 0.02)).toBe("One less clear band is left out: 2349 (carbon dioxide?) cm^{\u22121}. It stands out by less than 2% of the strongest.");
+    // a long list of weak ones would hide the few that matter
+    const weak = made([[1708, 24, 0.5], ...[800, 950, 1100, 1250, 2500, 2700].map((at): Made => [at, 24, 0.007])], "transmittance", 0.01, 1);
+    expect(findBands(weak, 0.02)).toHaveLength(1);
+    expect(leftOut(weak, 0.02)).toBe("6 less clear bands are left out. They stand out by less than 2% of the strongest, and some may be noise.");
   });
 
   it("are placed at their own top when they crowd", () => {

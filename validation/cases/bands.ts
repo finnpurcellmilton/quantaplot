@@ -129,7 +129,7 @@ export function run(): Row[] {
     const x = steps(600, 4000, 1701);
     const truth = apart(10, 700, 3800, 110, pick).map((v) => ({ at: v, width: pick(10, 30), high: pick(0.05, 0.5) }));
     const y = x.map((v) => 100 * 10 ** -(0.02 + truth.reduce((s, b) => s + b.high * lorentz(v, b.at, b.width), 0)) + 0.05 * noise());
-    const got = findBands(spectrum("transmittance", "cm-1", x, y, "%"));
+    const got = findBands(spectrum("transmittance", "cm-1", x, y, "%"), 0.02); // where the list on the page starts
     lines.n += truth.length;
     for (const b of truth) {
       const q = got.find((v) => Math.abs(v.x - b.at) < 5);

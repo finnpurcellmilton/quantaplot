@@ -9,6 +9,7 @@ import type { Spectrum } from "../src/core/types";
 import { between, pm } from "../src/core/valued";
 import { plainReport, type Report } from "../src/core/working";
 import { work } from "../src/core/expression";
+import { textWidth } from "../src/core/ink";
 import { renderFigure, type FigureOptions } from "../src/core/figure";
 import { noise } from "./make";
 import { wrongSums } from "./sums";
@@ -270,5 +271,34 @@ describe("the strip of residuals", () => {
     // one more for each point that has a number
     expect(circles(drawn(true)) - circles(drawn(false))).toBe(2);
     expect(drawn(true)).not.toMatch(/NaN|undefined/);
+  });
+
+  it("leaves the larger part of the height to the plot, also in a low panel", () => {
+    const x = Float64Array.from({ length: 200 }, (_, i) => i / 2);
+    const decay = { label: "Decay", color: "#257de0", dash: "", x, y: x.map((t) => 9000 * Math.exp(-t / 18) + 20) };
+    const rows = ["CdSe", "ZnS", "ZnO", "Quartz"].map((name, i) => ({ name, color: "#8e44ad", lines: [{ x: 20 + 10 * i, height: 1, text: "111" }] }));
+    const o: FigureOptions = { widthCm: 4.5, heightCm: 2.475, fontPt: 8.5, linePt: 1, xLabel: "Time (ns)", yLabel: "Counts", xUnit: "ns", xReverse: false, yLog: true, legend: "auto", strip: false, background: true, letter: "a" };
+    const draw = (more: Partial<FigureOptions>) => renderFigure([decay, { ...decay, label: "Fit", color: "#191919" }], { ...o, ...more });
+    const residuals = { x, y: x.map((_, i) => 3 * Math.sin(7 * i)) };
+    // four panels in a row, 18 cm wide together, and other heights, with and without the lines of crystals
+    for (const heightCm of [1.9, 2.475, 3.3, 5, 8]) for (const n of [0, 1, 4]) for (const yLabel of heightCm < 2 ? ["Counts"] : ["Counts", "Intensity (a.u.)"]) {
+      const bare = draw({ heightCm, yLabel }).geometry;
+      const { svg, geometry: g } = draw({ heightCm, yLabel, residuals, references: rows.slice(0, n) });
+      const what = `${heightCm} cm high, ${n} rows, ${yLabel}`;
+      expect((g.bottom - g.top) / (bare.bottom - bare.top), what).toBeGreaterThan(0.5);
+      expect(svg, what).not.toMatch(/(width|height)="-/);
+      // no number stands on another, and neither do the two titles at the side
+      const numbers = [...svg.matchAll(/y="([\d.]+)" text-anchor="end"/g)].map((m) => Number(m[1])).sort((a, b) => a - b);
+      expect(Math.min(...numbers.slice(1).map((y, i) => y - numbers[i])), what).toBeGreaterThan(0.7 * 0.92 * 8.5);
+      const [counts, res] = [yLabel, svg.includes(">Res. (\u03c3)<") ? "Res. (\u03c3)" : "Res."].map((title) => {
+        const [, y, size] = svg.match(new RegExp(`translate\\([\\d.]+ ([\\d.]+)\\) rotate\\(-90\\)" text-anchor="middle" font-size="([\\d.]+)">${title.replace(/[.()]/g, "\\$&")}<`))!;
+        return { y: Number(y), half: (textWidth(title) * Number(size)) / 2 };
+      });
+      expect(res.y - res.half - counts.y - counts.half, what).toBeGreaterThan(0);
+    }
+    // a figure of the usual size is as before: the strip has three letters, or a fifth of the height
+    const usual = { widthCm: 8.3, heightCm: 6.3, fontPt: 8, letter: undefined };
+    const [bare, with_] = [draw(usual).geometry, draw({ ...usual, residuals }).geometry];
+    expect(bare.bottom - with_.bottom).toBeCloseTo(0.2 * (bare.bottom - bare.top) + 0.6 * 8, 6);
   });
 });

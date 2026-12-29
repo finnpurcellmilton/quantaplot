@@ -452,11 +452,15 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   const names: NameRow | null = o.names?.length ? layNames(o.names, { small, tall: H * 0.42, left: Math.max(f * 3.6, o.insetLeft ?? 0), wide: W - Math.max(f * 4.4, o.insetLeft ?? 0) - Math.max(f * (two ? 4 : 1.1) + besides, o.insetRight ?? 0) }) : null;
   /** Where the horizontal axis is; the same as the bottom of the plot unless residuals come between. */
   const base = H - (reach + gap + (names?.height ?? small) + (o.xLabel ? gap * 1.2 + f * 1.15 : 0) + f * 0.3);
-  const under = o.residuals ? Math.max(f * 3, (base - top) * 0.2) : 0;
   const rows = o.references ?? [];
-  const row = rows.length ? Math.min(f * 2, ((base - top) * 0.42) / rows.length) : 0;
+  const height = Math.max(0, base - top);
+  const wanted = { row: rows.length ? Math.min(f * 2, (height * 0.42) / rows.length) : 0, strip: 0, gap: 0 };
+  if (o.residuals) Object.assign(wanted, { strip: Math.max(f * 3, (height - wanted.row * rows.length) * 0.2), gap: f * 0.6 });
+  const between = wanted.row * rows.length + wanted.strip + wanted.gap;
+  /** The rows of reference lines, and the strip of residuals with a gap above it. In a low panel they are lower, so that the plot keeps the larger part of the height. */
+  const [row, under, gapOver] = [wanted.row, wanted.strip, wanted.gap].map((v) => (between > height * 0.48 ? (v * height * 0.48) / between : v));
   /** The rows of reference lines hang directly from the plot. */
-  const shelf = base - under - (under ? f * 0.6 : 0);
+  const shelf = base - under - gapOver;
   const bottom = shelf - row * rows.length;
 
   const per = o.per ?? 1;
@@ -862,7 +866,7 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   };
   const xText = names ? [] : xNumbers(xt.major);
   const xShown = !names && (o.xStep !== undefined || cut || xLog) ? new Set(apart(xt.major.map(px), xText.map((t) => (textWidth(t) * small) / 2 + small * 0.12))) : null;
-  const yShown = o.yStep !== undefined ? new Set(apart(yt.major.map(py), yText.map(() => small * 0.5))) : null;
+  const yShown = o.yStep !== undefined || o.yLog ? new Set(apart(yt.major.map(py), yText.map(() => small * 0.5))) : null;
   const ink = (color: string) => (color === INK ? "" : ` fill="${color}"`);
   out.push(
     `<g font-size="${r2(small)}">`,
@@ -881,9 +885,20 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   };
   /** The title under the plot. In a small inset it reaches below those at the sides, which then end above it. */
   const foot = fitted(onX.title, (left + right) / 2, 0, W);
+  /** From where to where a title at the side can go. The letter of a panel stands over the one on the left. */
+  const reachOf = (x: number): [number, number] => [o.letter && x < W / 2 ? f * 1.4 : 0, o.xLabel && Math.abs(x - foot.at) < foot.half + f * 0.5 ? H - f * 1.3 : H];
+  /** The title of the strip of residuals. Where the one of the plot would run into it, it goes down as far as it has to and can, and without space for both it is short. */
+  const lower = ((middle: number) => {
+    const [from, to] = reachOf(f * 1.25);
+    const room = to - from - (o.yLabel ? textWidth(onY.title) * f * 0.65 + f * 0.8 : f * 0.4);
+    const text = textWidth("Res. (\u03c3)") * small < room ? "Res. (\u03c3)" : "Res.";
+    const half = (textWidth(text) * small) / 2 + f * 0.2;
+    const over = o.yLabel ? ((t) => t.at + t.half - middle + half)(fitted(onY.title, (top + bottom) / 2, from, to)) : 0;
+    return { text, half, at: Math.max(middle, Math.min(middle + over, to - half)) };
+  })(base - under / 2);
   const upwards = (label: string, x: number, color: string) => {
-    // the letter of a panel stands over the title on the left
-    const { size, at } = fitted(label, (top + bottom) / 2, o.letter && x < W / 2 ? f * 1.4 : 0, o.xLabel && Math.abs(x - foot.at) < foot.half + f * 0.5 ? H - f * 1.3 : H);
+    const [from, to] = reachOf(x);
+    const { size, at } = fitted(label, (top + bottom) / 2, from, o.residuals && x < left ? Math.min(to, lower.at - lower.half) : to);
     return `<text transform="translate(${r2(x)} ${r2(at)}) rotate(-90)" text-anchor="middle" font-size="${r2(size)}"${ink(color)}>${markup(label, size)}</text>`;
   };
   const along = (label: string, y: number) => {
@@ -895,8 +910,8 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   if (o.yLabel) out.push(upwards(onY.title, f * 1.25, inkL));
   if (rt && o.right!.label) out.push(upwards(atRight!.title, right + side - f * 0.55, inkR));
 
-  rows.forEach((r, i) => out.push(referenceRow(cut ? { ...r, lines: r.lines.filter((l) => !gone(l.x)) } : r, { left, right, top: bottom + i * row, bottom: bottom + (i + 1) * row, small: Math.min(small, row * 0.62), lw, linePt: o.linePt }, xRange, px)));
-  if (o.residuals) out.push(residualStrip(o.residuals, series[0]?.color ?? INK, { left, right, top: base - under, bottom: base, f, small, tick: reach, gap, lw, linePt: o.linePt, id }, xRange, px));
+  rows.forEach((r, i) => out.push(referenceRow(cut ? { ...r, lines: r.lines.filter((l) => !gone(l.x)) } : r, { left, right, top: bottom + i * row, bottom: bottom + (i + 1) * row, small: Math.min(small, Math.max(row * 0.62, Math.min(5, row * 0.9))), lw, linePt: o.linePt }, xRange, px)));
+  if (o.residuals) out.push(residualStrip(o.residuals, series[0]?.color ?? INK, { left, right, top: base - under, bottom: base, f, small, tick: reach, gap, lw, linePt: o.linePt, id, title: lower, numbersTo: Math.max(...yt.major.filter((_, i) => !yShown || yShown.has(i)).map(py)) }, xRange, px));
 
   if (key && keyAt) out.push(drawKey(named, key, ...keyAt, small, o, (s) => marked.indexOf(s)));
   if (o.map && bar) out.push(drawBar(o.map, bar, right, top, bottom, f, small));
@@ -1064,6 +1079,10 @@ interface Strip {
   lw: number;
   linePt: number;
   id: string;
+  /** Its title, and where the middle of that is. */
+  title: { text: string; at: number };
+  /** Where the lowest number of the axis above it is. */
+  numbersTo: number;
 }
 
 function residualStrip(r: NonNullable<FigureOptions["residuals"]>, color: string, a: Strip, xRange: [number, number], px: (v: number) => number): string {
@@ -1085,13 +1104,16 @@ function residualStrip(r: NonNullable<FigureOptions["residuals"]>, color: string
     } else d += `${d ? "L" : "M"}${r2(px(r.x[i]))} ${r2(py(r.y[i]))}`;
   }
   const values = [mark, 0, -mark];
+  // in a low strip three numbers would stand on each other, and one says enough beside the line in the middle
+  const kept: number[] = [];
+  for (const v of [-mark, mark, 0]) if (py(v) - a.numbersTo > a.small * 0.72 && kept.every((k) => Math.abs(py(k) - py(v)) > a.small * 0.85)) kept.push(v);
   return [
     `<path d="M${r2(a.left)} ${r2(mid)}H${r2(a.right)}" stroke="#b5b5b5" stroke-width="0.5" fill="none"/>`,
     `<path d="${d}" stroke="${esc(color)}" stroke-width="${r2(a.linePt * 0.6)}" stroke-linejoin="round" fill="none" clip-path="url(#${a.id}under)"/>`,
     dots && `<g fill="${esc(color)}">${dots}</g>`,
     `<path d="M${r2(a.left)} ${r2(a.top)}H${r2(a.right)}V${r2(a.bottom)}H${r2(a.left)}Z${values.map((v) => `M${r2(a.left)} ${r2(py(v))}h${r2(-a.tick)}`).join("")}" fill="none" stroke="${INK}" stroke-width="${r2(a.lw)}"/>`,
-    `<g font-size="${r2(a.small)}">${values.map((v) => `<text x="${r2(a.left - a.tick - a.gap)}" y="${r2(py(v) + a.small * 0.35)}" text-anchor="end">${number(v, 0)}</text>`).join("")}</g>`,
-    `<text transform="translate(${r2(a.f * 1.25)} ${r2(mid)}) rotate(-90)" text-anchor="middle" font-size="${r2(a.small)}">Res. (\u03c3)</text>`,
+    `<g font-size="${r2(a.small)}">${values.filter((v) => kept.includes(v)).map((v) => `<text x="${r2(a.left - a.tick - a.gap)}" y="${r2(py(v) + a.small * 0.35)}" text-anchor="end">${number(v, 0)}</text>`).join("")}</g>`,
+    `<text transform="translate(${r2(a.f * 1.25)} ${r2(a.title.at)}) rotate(-90)" text-anchor="middle" font-size="${r2(a.small)}">${a.title.text}</text>`,
   ].join("");
 }
 

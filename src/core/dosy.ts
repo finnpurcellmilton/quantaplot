@@ -493,6 +493,13 @@ export function ofWater(temperature: number): number {
  */
 const heavier = (temperature: number): number => 1.106 + 6.16 / (temperature - 247.15);
 
+/**
+ * D of HDO in pure D2O, in m\u00b2/s, from 4 to 60 \u00b0C. L. G. Longsworth found 1.034, 1.902 and 3.027 \u00d7 10^{-9} at 5, 25 and
+ * 45 \u00b0C (table I of R. Mills, J. Phys. Chem. 1973, 77, 685). This is a curve through them of the kind that is used for
+ * H2O. There, one through the same three temperatures is within 0.7% of all that was measured up to 80 \u00b0C.
+ */
+export const ofHDO = (temperature: number): number | undefined => (temperature > 277 && temperature < 334 ? 1.6232e-8 * (temperature / 223.1 - 1) ** 1.968 : undefined);
+
 /** In kg/m/s, which is Pa s. */
 export function viscosityOf(solvent: string | undefined, temperature: number): number | undefined {
   const light = lightOf(solvent);

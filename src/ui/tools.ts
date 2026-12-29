@@ -95,6 +95,7 @@ export const measure = createMeasure($("measure"), {
     place(t, by, name, should);
     treatedAgain([t]);
   },
+  changed: (t) => treatedAgain([t]),
   opened: restore,
   unit: () => now.unit,
   group: () => now.group,

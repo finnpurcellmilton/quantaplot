@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { coefficientText, conditionsOf, decayOf, diffusionReport, inTens, shareText, sizeOf, withError } from "../src/core/diffusion";
-import { areasOf, developDosy, dosyMap, dosySignals, expectedD, factorsOf, fitDecay, gammaOf, kindsOf, massFor, ofWater, radiusOf, timeOf, twoKinds, viscosityOf, type Dosy } from "../src/core/dosy";
+import { byHDO, checkedBy, coefficientText, conditionsOf, decayOf, diffusionReport, doubtOf, inTens, shareText, sizeOf, withError } from "../src/core/diffusion";
+import { areasOf, developDosy, dosyMap, dosySignals, expectedD, factorsOf, fitDecay, gammaOf, kindsOf, massFor, ofHDO, ofWater, radiusOf, timeOf, twoKinds, viscosityOf, type Dosy } from "../src/core/dosy";
 import { packSpectrum, unpackSpectrum } from "../src/core/pack";
 import { planeCaption, planeTreated } from "../src/core/planetext";
 import { dosyWindow } from "../src/core/planeview";
@@ -149,6 +149,44 @@ describe("solvents", () => {
     expect(cited("D2O")).toEqual({ all: ["M. J. Assael", "R. Evans"], written: ["M. J. Assael"], mass: true });
     expect(cited("H2O/D2O")).toEqual({ all: ["J. Kestin", "M. J. Assael", "R. Evans"], written: ["J. Kestin", "M. J. Assael"], mass: true });
     expect(cited("CDCl3", "0.8")).toEqual({ all: [], written: undefined, mass: false });
+  });
+
+  it("compares HDO with what it is in pure heavy water", () => {
+    // Longsworth, in table I of Mills (1973)
+    for (const [t, D] of [[5, 1.034e-9], [25, 1.902e-9], [45, 3.027e-9]]) expect(Math.abs(ofHDO(t + 273.15)! / D - 1), `${t} \u00b0C`).toBeLessThan(0.001);
+    expect([270, 350].map(ofHDO)).toEqual([undefined, undefined]);
+    const signal = (at: number, D: number, area = 1) => ({ at, from: at - 0.05, to: at + 0.05, areas: [area, area / 2], decay: { species: [{ D: D * 1e-10, error: 1e-12, height: area }], fitted: [], scatter: 0.001 } });
+    const d: Dosy = { ...EXAMPLE.dosy, solvent: "D2O" };
+    const at = (temperature: string, viscosity = "") => conditionsOf(d, { temperature, viscosity });
+    const ethanol = [signal(1.07, 8.2, 3), signal(3.5, 7.1)];
+    const slow = checkedBy(d, [...ethanol, signal(4.7, 15.2, 2)], at("298.15"))!;
+    expect(doubtOf(d, slow)).toBe("HDO, at 4.70 ppm, has D = 15.2 here, and 19.0 \u00d7 10^{\u221210} m^{2}/s in pure D_{2}O at 25 \u00b0C. Either the gradients are 11% weaker than the file says, or the sample is more viscous than D_{2}O. Both make diameters 25% too large, and molar masses too high. Calibrating with HDO corrects them.");
+    expect(doubtOf({ ...d, guessed: "strength" }, slow)).toContain("weaker than the usual ones that were taken, or");
+    expect(doubtOf(d, { ...slow, D: 22e-10 })).toContain("Either the gradients are 8% stronger than the file says, which calibrating with HDO corrects, or the liquid moved in the tube (convection), which it doesn\u2019t. Both make diameters 14% too small.");
+    // it is faster in a warmer tube, and its signal is elsewhere
+    const warm = checkedBy(d, [...ethanol, signal(4.64, 25.2, 2)], at("310.15"))!;
+    expect([warm.at, doubtOf(d, warm)]).toEqual([4.64, undefined]);
+    // not without a temperature, in another solvent, once it was calibrated, or with the viscosity of the sample itself
+    const hdo = [...ethanol, signal(4.7, 15.2, 2)];
+    expect(checkedBy({ ...d, temperature: undefined }, hdo, conditionsOf({ ...d, temperature: undefined }, { temperature: "", viscosity: "" }))).toBeUndefined();
+    expect(checkedBy({ ...d, solvent: "CDCl3" }, hdo, at("298.15"))).toBeUndefined();
+    expect(checkedBy({ ...d, how: { ...d.how, strength: 0.9 } }, hdo, at("298.15"))).toBeUndefined();
+    expect(checkedBy(d, hdo, at("298.15", "1.3"))).toBeUndefined();
+    // the water was suppressed, and a proton of the sugar stands at its place
+    expect(checkedBy(d, [signal(3.5, 5.6, 5), signal(3.8, 5.7, 5), signal(4.65, 5.8)], at("298.15"))).toBeUndefined();
+
+    const report = (checked: typeof slow) => diffusionReport(d, ethanol[0], { areas: ethanol[0].areas, decay: ethanol[0].decay }, at("298.15"), checked);
+    expect(report(slow).cautions).toContain(doubtOf(d, slow));
+    const right = report({ ...slow, D: 18.6e-10 });
+    expect(right.steps).toContain("HDO, at 4.70 ppm, has D = 18.6 \u00d7 10^{\u221210} m^{2}/s in this spectrum. In pure D_{2}O at 25 \u00b0C it is 19.0.");
+    expect(right.cautions.join(" ")).not.toMatch(/HDO|as good as the calibration/);
+    expect(right.sources.map((s) => s.text)).toContain("R. Mills, J. Phys. Chem., 1973, 77, 685\u2013688");
+    // and what it says once HDO has set the gradients
+    const set: Dosy = { ...d, how: { ...d.how, strength: 0.895, scaledBy: byHDO(slow) } };
+    expect(set.how.scaledBy).toBe("HDO at 4.70 ppm, taken as D = 1.90 \u00d7 10^{\u22129} m^{2}/s at 25 \u00b0C");
+    expect(diffusionReport(set, ethanol[0], { areas: ethanol[0].areas, decay: ethanol[0].decay }, at("298.15")).steps).toContain(`The gradients are taken as 89.5% of what the file says, from ${set.how.scaledBy}.`);
+    const treated = planeTreated([{ ...EXAMPLE, dosy: set }]).find((s) => s.text.includes("calibrated"))!;
+    expect([treated.text, treated.cites?.length]).toEqual([`The gradients were calibrated with ${set.how.scaledBy}.`, 1]);
   });
 
   it("knows water with a tenth of heavy water from heavy water", () => {

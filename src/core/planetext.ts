@@ -97,7 +97,7 @@ export function dosySteps(d: Dosy): Sentence[] {
   return [
     { text: `The spectra were Fourier transformed${how.broaden > 0 ? ` with ${how.broaden} Hz of line broadening` : ""}, corrected for one common phase${how.flat ? " and freed of a smooth baseline" : ""}.` },
     { text: `Diffusion coefficients D come from fits of I = I_{0} exp(\u2212D(\u03b3g\u03b4)^{2}\u0394\u2032) to the ${d.gradients.length} spectra, with gradients g from ${strong ? "[weakest]" : g[0].toFixed(1)} to ${strong ? "[strongest]" : g[g.length - 1].toFixed(1)} G/cm (mean over the pulse), \u03b4 = ${known("pulse", "[pulse length]")} and \u0394 = ${known("wait", "[diffusion time]")}. \u0394\u2032 is \u0394 with the correction for ${kind}.`, cites: [CITE.stejskal, CITE.sinnaeve] },
-    ...(how.scaledBy ? [{ text: `The gradients were calibrated with ${how.scaledBy}.` }] : []),
+    ...(how.scaledBy ? [{ text: `The gradients were calibrated with ${how.scaledBy}.`, ...(how.scaledBy.startsWith("HDO") && { cites: [CITE.mills] }) }] : []),
   ];
 }
 

@@ -1,5 +1,5 @@
-import { coefficientText } from "../core/diffusion";
-import { areasOf, developDosy, factorsOf, firstRow, fitDecay, type Dosy, type DosyHow, type Rows } from "../core/dosy";
+import { byHDO, coefficientText, waterIn } from "../core/diffusion";
+import { areasOf, developDosy, dosySignals, factorsOf, firstRow, fitDecay, ofHDO, type Dosy, type DosyHow, type Rows } from "../core/dosy";
 import { nucleusText } from "../core/nmr";
 import { crossPeaks, developPlane, onlySizes, sameNucleus, signed, skyline, startPlane, usualLevels, type Plane, type PlaneHow, type Sort, type Turn } from "../core/plane";
 import { hasNmr } from "../core/nmrsignals";
@@ -8,14 +8,12 @@ import { offsetTo, solventOn } from "../core/planeview";
 import { SOLVENT } from "../core/shifts";
 import type { Trace } from "../core/trace";
 import { choice, el, field, rich } from "./dom";
-import { afterLeaving } from "./leaving";
+import { keeping } from "./leaving";
 import type { NmrHost } from "./nmrsteps";
 
 const bare = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 const minus = (s: string) => s.replace(/-(?=\d)/g, "\u2212");
 const SORTS: [Sort, string][] = [["COSY", "COSY"], ["TOCSY", "TOCSY"], ["NOESY", "NOESY"], ["ROESY", "ROESY"], ["HSQC", "HSQC"], ["HMQC", "HMQC"], ["HMBC", "HMBC"], ["H2BC", "H2BC"], ["HSQC-TOCSY", "HSQC-TOCSY"], ["HMQC-TOCSY", "HMQC-TOCSY"], ["2D", "Another"]];
-/** D of HDO in D2O at 25 \u00b0C in 10^{-10} m\u00b2/s, which many use to calibrate gradients. */
-const HDO = 19.02;
 
 type PlaneTrace = Trace & { plane: Plane };
 type DosyTrace = Trace & { dosy: Dosy };
@@ -41,7 +39,7 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
   root.append(inside);
   root.ontoggle = () => render();
   const usable = () => host.traces().filter((t) => t.plane || t.dosy);
-  const changed = (t: Trace) => afterLeaving(inside, () => host.changed([t]));
+  const changed = (t: Trace) => keeping(() => host.changed([t]));
 
   function numberBox(value: string, label: string, change?: (v: number) => void): HTMLInputElement {
     const b = el("input", { type: "number", step: "any", value });
@@ -237,15 +235,15 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
 
     /* calibration */
     const measure = el("fieldset", {}, el("legend", {}, "Calibration"));
-    const water = d.solvent === "D2O";
-    const at = numberBox("", "Shift of the signal whose D is known, in ppm");
-    const D = numberBox(water ? String(HDO) : "", "Its known D, in 10\u207b\u00b9\u2070 m\u00b2/s");
+    // many use HDO for this, if the sample was measured in D2O
+    const water = d.solvent === "D2O" && H;
+    const hdo = water ? waterIn(d, dosySignals(d, rows)) : undefined;
+    const known = water && d.temperature ? ofHDO(d.temperature) : undefined;
+    const usual = known ? (known * 1e10).toFixed(2) : "";
+    const at = numberBox(hdo?.at.toFixed(2) ?? "", "Shift of the signal whose D is known, in ppm");
+    const D = numberBox(usual, "Its known D, in 10\u207b\u00b9\u2070 m\u00b2/s");
     const out = el("p", { className: "small" });
     out.setAttribute("role", "status");
-    if (water && H) {
-      const s = signalAt(d, rows, SOLVENT.D2O.H[0].at) ?? signalAt(d, rows, 4.7);
-      if (s) at.value = s.at.toFixed(2);
-    }
     measure.append(el("div", { className: "row place" }, "The signal at ", at, " ppm has D = ", D, el("span", {}, rich("\u00d7 10^{\u221210} m^{2}/s")), el("button", { type: "button", id: "calibrate", onclick: () => {
       const [x, should] = [read(at), read(D) * 1e-10];
       if (!Number.isFinite(x) || !(should > 0)) return;
@@ -253,9 +251,10 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
       const areas = s && areasOf(rows, s.from, s.to);
       const fit = areas && fitDecay(factorsOf({ ...d, how: { ...how, strength: undefined } }).slice(0, areas.length), areas);
       if (!s || !fit) return void (out.textContent = "There is no signal with a decay at that shift.");
-      set({ strength: Math.sqrt(fit.species[0].D / should), scaledBy: `the signal at ${minus(s.at.toFixed(H ? 2 : 1))} ppm, taken as D = ${coefficientText(should)} m^{2}/s` });
+      const own = known && D.value === usual && hdo && Math.abs(s.at - hdo.at) < 0.01;
+      set({ strength: Math.sqrt(fit.species[0].D / should), scaledBy: own ? byHDO({ at: s.at, should: known, temperature: d.temperature! }) : `the signal at ${minus(s.at.toFixed(H ? 2 : 1))} ppm, taken as D = ${coefficientText(should)} m^{2}/s` });
     } }, "Calibrate")), out);
-    if (water) measure.append(el("p", { className: "small" }, rich(`${HDO} is the usual value for HDO in D_{2}O at 25 \u00b0C. It is only right for a tube at that temperature that holds little else.`)));
+    if (water) measure.append(el("p", { className: "small" }, rich(`${known ? `HDO in pure D_{2}O has D = ${usual} at ${(d.temperature! - 273.15).toFixed(0)} \u00b0C, the temperature in the file.` : d.temperature ? "What HDO has in pure D_{2}O is only known here from 4 to 60 \u00b0C." : "The file doesn\u2019t say the temperature. HDO in pure D_{2}O has D = 19.0 at 25 \u00b0C, and about 2.7% more or less for each degree from there."} It is only right for a tube that holds little else.`)));
     if (how.strength) measure.append(el("p", { className: "small" }, rich(`The gradients are taken as ${(100 * how.strength).toFixed(1)}% of what the file says${how.scaledBy ? `, from ${how.scaledBy}` : ""}. `), el("button", { type: "button", className: "undo", id: "calibrate-back", onclick: () => set({ strength: undefined, scaledBy: undefined }) }, "Take the values of the file")));
     body.push(measure);
 

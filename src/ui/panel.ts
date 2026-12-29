@@ -20,6 +20,8 @@ export interface Host {
   redraw(): void;
   /** Move an NMR spectrum by so many ppm, so that this peak is where it should be. */
   placed(t: Trace, by: number, name: string, should: number): void;
+  /** A trace was treated in another way, so everything that is made from it changes. */
+  changed(t: Trace): void;
   /** A tool was opened or closed. */
   opened(tool: string | null): void;
   /** An answer changed without the figure changing. */

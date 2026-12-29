@@ -51,6 +51,7 @@ export const CITE = {
   stejskal: { text: "E. O. Stejskal and J. E. Tanner, J. Chem. Phys., 1965, 42, 288\u2013292", url: "https://doi.org/10.1063/1.1695690" },
   sinnaeve: { text: "D. Sinnaeve, Concepts Magn. Reson., Part A, 2012, 40A, 39\u201365", url: "https://doi.org/10.1002/cmr.a.21223" },
   kestin: { text: "J. Kestin, M. Sokolov and W. A. Wakeham, J. Phys. Chem. Ref. Data, 1978, 7, 941\u2013948", url: "https://doi.org/10.1063/1.555581" },
+  mills: { text: "R. Mills, J. Phys. Chem., 1973, 77, 685\u2013688", url: "https://doi.org/10.1021/j100624a025" },
   assael: { text: "M. J. Assael, S. A. Monogenidou, M. L. Huber, R. A. Perkins and J. V. Sengers, J. Phys. Chem. Ref. Data, 2021, 50, 033102", url: "https://doi.org/10.1063/5.0048711" },
   evans: { text: "R. Evans, G. Dal Poggetto, M. Nilsson and G. A. Morris, Anal. Chem., 2018, 90, 3987\u20133994", url: "https://doi.org/10.1021/acs.analchem.7b05032" },
   pharmacopoeia: { text: "Japanese Pharmacopoeia, 2.00 Chromatography, harmonised with European Pharmacopoeia 2.2.46 and USP \u27e8621\u27e9", url: "https://www.pmda.go.jp/files/000242735.pdf" },

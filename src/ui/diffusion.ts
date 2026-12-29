@@ -1,4 +1,4 @@
-import { conditionsOf, decayOf, diffusionReport, inTens, shareText, sizeOf, withError } from "../core/diffusion";
+import { byHDO, checkedBy, conditionsOf, decayOf, diffusionReport, doubtOf, inTens, shareText, sizeOf, withError } from "../core/diffusion";
 import { dosySignals, factorsOf, kindsOf, twoKinds, type Decay, type Dosy } from "../core/dosy";
 import type { Series } from "../core/figure";
 import { slot } from "../core/palette";
@@ -7,10 +7,11 @@ import type { Trace } from "../core/trace";
 import { list } from "../core/labels";
 import { GAPS } from "../core/writeup";
 import { SOLVENT } from "../core/shifts";
-import { choice, copyable, el, pointing, table } from "./dom";
+import { choice, copyable, el, pointing, rich, table } from "./dom";
 import { keeping } from "./leaving";
 import { bandAt, taken, type Parts, type ToolPanel, type View } from "./panel";
 import { dosyOf } from "./planes";
+import { treatDosy } from "./planesteps";
 
 export interface DiffusionTool extends ToolPanel {
   /** Lines on the map at the coefficients of the molecules that are ticked. */
@@ -161,6 +162,13 @@ export function diffusionTool(p: Parts): DiffusionTool {
       return e;
     };
 
+    const checked = checkedBy(d, all, c);
+    const doubt = checked && doubtOf(d, checked);
+    if (doubt) answer.append(el("p", { className: "warn", id: "hdo" }, rich(`${doubt} `), el("button", { type: "button", className: "undo", id: "calibrate-hdo", onclick: () => {
+      treatDosy(t, { strength: Math.sqrt(checked.D / checked.should), scaledBy: byHDO(checked) });
+      host.changed(t);
+    } }, "Calibrate with HDO")));
+
     /* ---------- the signals ---------- */
 
     const body = [...all].sort((a, b) => b.at - a.at).map((r) => {
@@ -240,7 +248,7 @@ export function diffusionTool(p: Parts): DiffusionTool {
     /* ---------- the working ---------- */
 
     if (!now?.decay) return say("No decay could be fitted. Choose another part of the spectrum.");
-    show(`${t.name}, signal at ${minus(now.at.toFixed(dp))} ppm`, diffusionReport(t.dosy, now, { areas: now.areas, decay: now.decay }, conditionsOf(t.dosy, set)), { key: `diffusion ${t.id} ${now.part.from.toFixed(3)}`, traces: [t] });
+    show(`${t.name}, signal at ${minus(now.at.toFixed(dp))} ppm`, diffusionReport(t.dosy, now, { areas: now.areas, decay: now.decay }, c, checked), { key: `diffusion ${t.id} ${now.part.from.toFixed(3)}`, traces: [t], ...(doubt && { above: [doubt] }) });
   }
 
   /** Areas against the strength of the gradients, on a logarithmic axis on which one kind of molecule gives a straight line. */

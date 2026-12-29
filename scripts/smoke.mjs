@@ -4306,6 +4306,25 @@ async function dosy() {
   await settled();
   check("and one with a diffusion experiment", right(await found(), 15, 3), (await found()).join());
 
+  // a sample in D2O whose HDO is slower than it should be
+  await page.click("#clear");
+  const heavy = mkdtempSync(join(tmpdir(), "dosy-"));
+  for (const [file, bytes] of Object.entries(brukerDiffusion([{ ppm: 4.7, n: 4, D: 1.52e-9 }, { ppm: 1.1, n: 3, D: 8e-10 }], { title: "Alcohol", phase: 25 }))) {
+    mkdirSync(dirname(join(heavy, "6", file)), { recursive: true });
+    writeFileSync(join(heavy, "6", file), file === "acqus" ? Buffer.from(Buffer.from(bytes).toString("latin1").replace("<CDCl3>", "<D2O>").replace("TE= 298.0", "TE= 298.15"), "latin1") : bytes);
+  }
+  await page.setInputFiles("#folder", heavy);
+  await page.waitForFunction(() => held() === 1);
+  await page.evaluate(() => (document.querySelector("#plane-steps").open = true));
+  await tool("Diffusion", "#molecules-found");
+  await settled();
+  const doubted = await page.locator("#hdo").innerText().catch(() => "");
+  const offered = [await page.getByLabel("Shift of the signal whose D is known, in ppm").inputValue(), await page.getByLabel("Its known D, in 10").inputValue()];
+  check("HDO that is too slow is told, with what to do", /^HDO, at 4\.70 ppm, has D = 15\.2 here, and 19\.0 .* in pure D2O at 25 \u00b0C\. .*Calibrate with HDO$/.test(doubted) && offered.join() === "4.70,19.02", `${doubted} | ${offered.join()}`);
+  await page.click("#calibrate-hdo");
+  await settled();
+  check("and one click corrects all by it", right(await found(), 19.02, 10.01) && !(await page.locator("#hdo").count()) && /89\.\d% of what the file says, from HDO at 4\.70 ppm/.test(await page.locator("#plane-steps").innerText()), `${(await found()).join()} | ${await page.locator("#plane-steps .small").allInnerTexts()}`);
+
   // free and bound ligand in one signal
   await page.click("#clear");
   const dots = mkdtempSync(join(tmpdir(), "dosy-"));

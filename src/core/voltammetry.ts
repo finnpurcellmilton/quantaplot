@@ -81,7 +81,7 @@ const LEAST = 0.015;
 const NOISES = 8;
 /** So many peaks in one sweep that all stand out much less than the next one are noise. */
 const NOISY = 8;
-/** More than this in one sweep can't all be real, so only those that stand out most are measured. */
+/** More than this in one sweep can't all be real, and then no more than the eight that stand out most are measured. */
 const MOST = 12;
 /** A current of this share of a peak is little beside it. */
 const LITTLE = 0.03;
@@ -331,7 +331,7 @@ function foremost(z: Float64Array, tops: Summit[]): Summit[] {
     const out = on.map((i, k) => z[i] - Math.max(z[lows[k]], z[lows[k + 1]]));
     const least = Math.min(...out);
     const now = on.map((i, k) => ({ i, left: lows[k] }));
-    if (on.length === MOST) most = now;
+    if (tops.length > MOST && on.length === NOISY) most = now;
     if (on.length <= MOST && tops.length - on.length >= NOISY && least > 1.5 * last) return now;
     const k = out.indexOf(least);
     on.splice(k, 1);

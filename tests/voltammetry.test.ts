@@ -128,7 +128,7 @@ describe("the peaks of a voltammogram", () => {
     };
     const [ten, more] = [of(10), of(14)];
     expect([ten.rows.length, ten.rows.every((r) => r.couple && Math.abs(r.ox!.height / should() - 1) < 0.06), ten.others]).toEqual([10, true, 0]);
-    expect([more.peaks.length, more.others]).toEqual([24, 4]);
+    expect([more.peaks.length, more.others]).toEqual([16, 12]);
     // a hum of 3% of the peak on the current of a single couple
     const hum = redoxOf(waysOf({}, (_, e) => 0.03 * should() * Math.sin((2 * Math.PI * e) / 0.03)));
     expect([hum.rows.length, hum.rows[0].couple !== undefined, hum.others > 16]).toEqual([1, true, true]);

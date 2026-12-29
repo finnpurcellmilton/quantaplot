@@ -2,6 +2,7 @@ import { filterEdge, quietPart } from "../core/baseline";
 import { firstWays, curveName, sameWay } from "../core/sweeps";
 import { asMember, average, bareUnit, blankScale, canBlank, canCharge, canCorrect, canCut, canPrepare, canScatter, canShift, canSmooth, canSpike, canSpread, canTurn, canWeigh, canWhole, doneOf, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
 import { list as listed, scaledTitle, unitNow, unlike } from "../core/labels";
+import { inStep } from "../core/process";
 import { namesApart } from "../core/planetext";
 import { figure } from "../core/working";
 import { isThermal, rateOfRamp, rateText } from "../core/thermal";
@@ -400,6 +401,8 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     const short = p.x[0] - from > 1.5 * step || to - p.x[p.x.length - 1] > 1.5 * step;
     const unit = bareUnit(first.xUnit) && ` ${bareUnit(first.xUnit)}`;
     const warnings = short ? [`This mean covers only ${figure(p.x[0])} to ${figure(p.x[p.x.length - 1])}${unit}, where all ${list.length} traces have readings. Together they go from ${figure(from)} to ${figure(to)}${unit}.`] : [];
+    // between the readings of a spectrum little can happen, but points are measurements of their own
+    if (barred && list.some((t) => !inStep(t, first))) warnings.push(`These traces don\u2019t all have readings at the same places. The mean stands at those of ${first.name}. Where another trace has none, its value was read off the straight line between the two beside it.`);
     host.add({ name: `Mean of ${list.length}`, source: "Average", kind: first.kind, ...p, ...(barred && { errors, given: "sd" }), xUnit: first.xUnit, yUnit: unitNow(first), xTitle: first.xTitle, yTitle: first.yTitle, ...(first.down !== undefined && { down: first.down }), ...(first.exo && { exo: first.exo }), ...(Object.keys(recorded).length && { recorded }), warnings, averaged: list.map(asMember) } as Spectrum);
   }
 

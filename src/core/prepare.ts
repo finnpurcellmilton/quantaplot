@@ -5,7 +5,7 @@ import { FERROCENE, NERNST } from "./currents";
 import { isImpedance } from "./impedance";
 import { isPhoto } from "./photo";
 import { list, measures } from "./labels";
-import { pick, valueAt, type Points } from "./process";
+import { inStep, pick, valueAt, valuesAt, type Points } from "./process";
 import { CITE } from "./sources";
 import { isSizing } from "./sizing";
 import { curveName } from "./sweeps";
@@ -339,7 +339,8 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
     const b = p.blank;
     const scale = blankScale(t, b);
     // a blank that was measured on the same instrument needs the same correction
-    const under = x.map((v) => (scale ?? NaN) * valueAt(b, v) * (done.response && !b.corrected ? byDetector(v) : 1));
+    const read = valuesAt(b, { x, y });
+    const under = x.map((v, i) => (scale ?? NaN) * read[i] * (done.response && !b.corrected ? byDetector(v) : 1));
     const full = isPercent(b) ? 100 : 1;
     if (scale === undefined) leave(`${b.name} gives ${reads(b)} and this trace ${reads(t)}, so it wasn't used as a blank.`);
     else if (!reach(under.map((v) => (isLight(t) && v <= 0 ? NaN : v)))) leave(`${b.name} ${isLight(t) ? "lets no light through here or " : ""}doesn't cover the range of this trace, so it wasn't used as a blank.`);
@@ -506,6 +507,7 @@ function flattened(p: Points, n: number): number {
   return lost > (3 * noise(p.y)) / Math.sqrt(n) ? lost / (high - low || 1) : 0;
 }
 
+
 /**
  * The mean of several traces, on the readings of the first and where all of them reach. With it come how far the traces
  * lie apart, as their standard deviation, and what the readings are called where all of them call them the same.
@@ -514,11 +516,12 @@ export function average(traces: (Points & Pick<Preparable, "kind" | "xUnit">)[])
   const [first, ...rest] = traces;
   if (!rest.length) return "Averaging needs two traces or more.";
   if (rest.some((t) => t.kind !== first.kind || t.xUnit !== first.xUnit)) return "Only traces of the same kind, recorded in the same unit, can be averaged.";
-  const at = [...first.x.keys()].filter((i) => rest.every((t) => Number.isFinite(valueAt(t, first.x[i]))));
+  const read = traces.map((t) => valuesAt(t, first));
+  const at = [...first.x.keys()].filter((i) => read.every((y) => Number.isFinite(y[i])));
   if (at.length < 2) return "These traces don't cover the same range.";
-  const all = at.map((i) => [first.y[i], ...rest.map((t) => valueAt(t, first.x[i]))]);
+  const all = at.map((i) => read.map((y) => y[i]));
   const { called } = first;
-  const alike = called && rest.every((t) => t.called && t.x.length === first.x.length && t.x.every((v, i) => v === first.x[i] && t.called![i] === called[i]));
+  const alike = called && rest.every((t) => inStep(t, first) && t.called?.every((s, i) => s === called[i]));
   return {
     x: Float64Array.from(at, (i) => first.x[i]),
     y: Float64Array.from(all, (values) => meanOf({ values })),

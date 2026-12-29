@@ -69,6 +69,12 @@ export function valueAt(p: Points, x: number): number {
   return p.y[lo] + ((p.y[hi] - p.y[lo]) * (x - p.x[lo])) / (p.x[hi] - p.x[lo]);
 }
 
+/** Do two curves have all their readings at the same places, as the columns of a table do? */
+export const inStep = (a: Points, b: Points): boolean => a.x.length === b.x.length && a.x.every((v, i) => v === b.x[i]);
+
+/** The readings of a curve at those of another. Where a table has two rows at one place, each reading goes with its own row. */
+export const valuesAt = (p: Points, at: Points): Float64Array => (inStep(p, at) ? p.y : at.x.map((v) => valueAt(p, v)));
+
 /** Trapezium-rule area between two x values. */
 export function area(p: Points, range?: [number, number]): number {
   const [lo, hi] = range ?? [-Infinity, Infinity];

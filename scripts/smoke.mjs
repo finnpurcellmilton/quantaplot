@@ -1790,6 +1790,15 @@ async function preparing() {
   const kept = (await download(page, "#csv")).toString().trim().split("\r\n").map((l) => l.replace(/^.*?,/, "")).join("; ");
   const bars = await page.locator('#writeup [aria-label="Caption"]').innerText();
   check("the mean of points keeps how far the repeats lie apart, and their names", /^,,; Absorbance,Standard deviation,Name; 0\.2,0\.1,A; 0\.4,0,B; 0\.7,0\.2,C$/.test(kept) && bars.includes("Error bars show the standard deviation."), `${kept}; ${bars}`);
+
+  // a repeat without a reading at one of the places
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "gap.csv", mimeType: "", buffer: csvOf({ "Conc. (uM)": [1, 2, 4, 8], "Abs run 1": [0.1, 0.4, 0.5, 1], "Abs run 2": [0.2, "", 0.7, 1.1], "Abs run 3": [0.3, 0.4, 0.9, 1.2] }) });
+  await page.waitForFunction(() => held() === 3);
+  if (!(await page.locator("#average").isVisible())) await page.click("#prepare summary");
+  await page.click("#average");
+  const said = (await page.locator("#list .warn").allInnerTexts()).join(" ");
+  check("and says when one of them has no reading at one of the places", said.includes("don\u2019t all have readings at the same places. The mean stands at those of gap (Abs run 1)."), said);
 }
 
 /** Figures with several panels. */

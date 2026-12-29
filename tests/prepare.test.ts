@@ -66,6 +66,12 @@ describe("preparing a trace", () => {
     near(prepare(share, share, { blank: blank(() => 0.8, { kind: "transmittance" }), level: [400, 500], times: 5 }).y, () => 0.5, wave);
   });
 
+  it("takes from each row of a table its own blank, also where two rows stand at one place", () => {
+    const x = Float64Array.of(1, 1, 2, 2);
+    const t = { kind: "absorption" as const, xUnit: "other" as const, yUnit: "", x, y: Float64Array.of(1.1, 1.2, 2.3, 2.4) };
+    near(prepare(t, t, { blank: blank(() => 0, { x, y: Float64Array.of(0.1, 0.2, 0.3, 0.4) }) }).y, (v) => v, x);
+  });
+
   it("leaves out what the blank doesn't reach, and steps that can't be taken", () => {
     const t = trace(() => 1);
     const short = blank(() => 0.25, { x: Float64Array.from([500, 600.5]), y: Float64Array.of(0.25, 0.25), times: 2 });
@@ -109,6 +115,9 @@ describe("preparing a trace", () => {
     // 2, 5 and 4 with n - 1 below: (1 + 0 + 1) / 2 and (4 + 0 + 4) / 2
     expect(mean(run([1, 5, 2]), run([2, 5, 4]), run([3, 5, 6]))).toEqual([[2, 5, 4], [1, 0, 2], ["A", "B", "C"]]);
     expect(mean(run([1, 5, 2]), run([2, 5, 4], ["A", "B", "D"]), run([3, 5, 6]))[2]).toBeUndefined();
+    // two rows at one place: each reading goes with those of its own row
+    const twice = (y: number[]) => ({ ...run(y), x: Float64Array.of(1, 1, 2) });
+    expect(mean(twice([1, 5, 2]), twice([2, 5, 4]), twice([3, 5, 6]))).toEqual([[2, 5, 4], [1, 0, 2], ["A", "B", "C"]]);
     // repeats that are all the same have no spread, not one of 7e-17
     expect(mean(run([0.4, 1, 1]), run([0.4, 2, 2]), run([0.4, 3, 3]))[1]).toEqual([0, 1, 1]);
   });

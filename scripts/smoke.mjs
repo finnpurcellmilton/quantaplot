@@ -623,7 +623,7 @@ async function saving() {
   await page.click("#settings summary");
   await page.fill("#ylabel", "Signal^{2}");
   await page.click('#tools button:text-is("Quantum yield")');
-  await page.getByLabel("Excitation wavelength in nm").fill("470");
+  await byLabel(page, "Excitation wavelength in nm").fill("470");
   await page.click('#tools button:text-is("Peaks")');
   await page.locator("#measure table input[type=checkbox]").first().check();
   await page.click("#keep-measurement");
@@ -1575,6 +1575,8 @@ async function axes() {
   check("the name of a sample is no title of an axis", !one.includes("CdSe") && one.includes("Intensity (a.u.)"), one);
 }
 
+/** A control by the name that it has itself, also where the words beside it come first in what it is called (see `field` in ui/dom.ts). */
+const byLabel = (where, name, { exact = false } = {}) => (name instanceof RegExp ? where.getByLabel(name) : where.getByLabel(name, { exact }).or(where.locator(`[aria-label${exact ? "" : "*"}=${JSON.stringify(name)}${exact ? "" : " i"}]`)));
 const press = (page) => (name) => page.click(`#tools button:text-is("${name}")`);
 const csvOf = (columns) => Buffer.from([Object.keys(columns).join(","), ...Object.values(columns)[0].map((_, i) => Object.values(columns).map((c) => c[i]).join(","))].join("\n"));
 const bell = (x, at, width) => Math.exp(-4 * Math.LN2 * ((x - at) / width) ** 2);
@@ -2279,7 +2281,7 @@ async function series() {
   for (const kind of await page.locator("#list li select").all()) await kind.selectOption("emission");
   if ((await page.locator('#tools button[aria-pressed="true"]').count()) === 0) await tool("Series");
   const told = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
-  const which = page.getByLabel("Which kind of samples to use");
+  const which = byLabel(page, "Which kind of samples to use");
   check("samples of different kinds aren't averaged or fitted together", (await told()).includes("samples of 2 kinds: \u201cBare\u201d and \u201cCoated\u201d") && (await points("#257de0")) === 6 && (await points("#f47230")) === 6 && !(await told()).includes("Rate constant"), await told());
   await which.selectOption("Bare");
   check("one kind can be chosen, and is fitted by itself", /Rate constant k 0\.5\d* /.test(await told()) && (await boxes.count()) === 6, await told());
@@ -2344,24 +2346,24 @@ async function series() {
   check("or as both", (await points("#257de0")) === 11 && (await page.locator('#figure path[stroke="#257de0"]').count()) > 0);
   await tool("Series");
   check("its rate is found", /Rate constant k 0\.1[12]\d* \u00b1 0\.00\d+ min\u22121/.test(await answer()) && (await page.locator("#forms tr:has(input:checked)").innerText()).includes("First order"), await answer());
-  await page.getByLabel("Draw it as a straight line").check();
+  await byLabel(page, "Draw it as a straight line").check();
   check("and drawn as a straight line", (await figure()).includes("ln[(y"));
-  await page.getByLabel("Use the points up to").fill("20");
+  await byLabel(page, "Use the points up to").fill("20");
   check("points that are cut off are named", (await page.locator("#answer").textContent()).includes("The 2 points above 20 min were left out of the fit: 30 min (0.1"), await page.locator("#answer").textContent());
-  await page.getByLabel("Use the points up to").fill("");
+  await byLabel(page, "Use the points up to").fill("");
   await page.screenshot({ path: join(pictures, "rate.png"), fullPage: true });
   await page.selectOption('#measure select[aria-label="What was changed"]', "concentration");
   await page.selectOption('#measure select[aria-label="Unit"]', "mM");
   await page.locator('#measure input[aria-label^="Values of unknown samples"]').fill("0.38, 0.65, River: 0.7");
   check("unknown samples can be typed with commas, and with names", /Unknown 1 .* Unknown 2 .* River /.test(await answer()), await answer());
-  await page.getByLabel("Take repeats of an unknown sample together").check();
+  await byLabel(page, "Take repeats of an unknown sample together").check();
   check("and repeats of one are taken together", (await page.locator("#answer").innerText()).includes("Unknown was read 2 times") && !(await answer()).includes("Unknown 2 "), await answer());
 
-  const law = page.getByLabel("What the points follow");
+  const law = byLabel(page, "What the points follow");
   await law.selectOption("zero");
   await give("next.csv", "Concentration (mM),Absorbance\n0,0.9\n1,0.5\n2,0.1\n3,-0.3");
   await page.waitForFunction(() => held() === 2);
-  await page.getByLabel("Trace whose points to use").selectOption({ label: "next" });
+  await byLabel(page, "Trace whose points to use").selectOption({ label: "next" });
   check("another table keeps the law that was chosen", (await law.inputValue()) === "zero" && /Crosses zero at 2\.25 mM/.test(await answer()), `${await law.inputValue()} ${await answer()}`);
 
   // a table with repeats, and one with a column of errors
@@ -3417,7 +3419,7 @@ async function nmr() {
   const kind = (name) => page.click(`#tabs button:has-text("${name}")`);
   const words = () => page.locator("#nmr-text").innerText();
   const texts = () => page.evaluate(() => [...document.querySelectorAll("#figure svg text")].map((t) => t.textContent));
-  const box = (what, at) => page.getByLabel(`${what} the signal at ${at} ppm`);
+  const box = (what, at) => byLabel(page, `${what} the signal at ${at} ppm`);
   const caption = async () => {
     await page.evaluate(() => (document.querySelector("#writeup").open = true));
     await settled(100);
@@ -3483,17 +3485,17 @@ async function nmr() {
   await settled();
 
   await press("NMR peaks");
-  await page.getByLabel("Name every peak on the figure").check();
+  await byLabel(page, "Name every peak on the figure").check();
   await settled();
   check("peaks have their shifts on the figure", (await texts()).filter((t) => /^\d\.\d\d$/.test(t)).length > 8 && (await caption()).includes("chemical shifts in ppm"));
   await page.screenshot({ path: join(pictures, "nmr-peaks.png"), fullPage: true });
   await press("Amounts");
   await page.selectOption("select[aria-label='Internal standard']", "Maleic acid");
-  check("a standard brings its numbers along", (await page.getByLabel("Number of H in a molecule of the standard").inputValue()) === "2");
-  await page.getByLabel("Signal of the sample").selectOption({ label: await page.getByLabel("Signal of the sample").locator("option", { hasText: "1.36" }).innerText() });
-  await page.getByLabel("Number of H in a molecule of the sample").fill("3");
-  await page.getByLabel("Signal of the standard").selectOption({ label: await page.getByLabel("Signal of the standard").locator("option", { hasText: "6.63" }).innerText() });
-  await page.getByLabel("Concentration of the standard, in mmol/L").fill("5");
+  check("a standard brings its numbers along", (await byLabel(page, "Number of H in a molecule of the standard").inputValue()) === "2");
+  await byLabel(page, "Signal of the sample").selectOption({ label: await byLabel(page, "Signal of the sample").locator("option", { hasText: "1.36" }).innerText() });
+  await byLabel(page, "Number of H in a molecule of the sample").fill("3");
+  await byLabel(page, "Signal of the standard").selectOption({ label: await byLabel(page, "Signal of the standard").locator("option", { hasText: "6.63" }).innerText() });
+  await byLabel(page, "Concentration of the standard, in mmol/L").fill("5");
   await page.keyboard.press("Tab");
   await settled();
   const amounts = await page.locator("#answer").innerText();
@@ -3541,25 +3543,25 @@ async function nmr() {
   check("the steps say how far it was moved", (await steps()).includes("Moved by \u22120.0400 ppm, with residual CHCl3 at 7.26 ppm"), (await steps()).slice(0, 400));
   const lowest = () => page.evaluate(() => Number([...document.querySelectorAll("#figure svg path")].flatMap((p) => (p.getAttribute("d").length > 2000 ? [p.getBBox()] : []))[0]?.height));
   const upright = await lowest();
-  const slider = page.getByLabel("Turn all peaks (\u00b0), slider").or(page.getByLabel("Turn all peaks, slider"));
+  const slider = byLabel(page, "Turn all peaks (\u00b0), slider").or(byLabel(page, "Turn all peaks, slider"));
   await slider.focus();
   const before = Number(await slider.inputValue());
   for (let i = 0; i < 6; i++) await page.keyboard.press("ArrowRight");
   await settled(500);
-  check("the phase turns with a slider", Math.abs(Number(await page.getByLabel("Turn all peaks, in degrees").inputValue()) - before - 3) < 0.6);
+  check("the phase turns with a slider", Math.abs(Number(await byLabel(page, "Turn all peaks, in degrees").inputValue()) - before - 3) < 0.6);
   await page.click("#upside-down");
   await settled(500);
   await page.screenshot({ path: join(pictures, "nmr-steps.png"), fullPage: true });
   await page.click("#phase-again");
   await settled(500);
   check("and the program can find it again", Math.abs(Number(await slider.inputValue()) - before) < 0.6 && Math.abs((await lowest()) - upright) < 1);
-  await page.getByLabel("How much wider to make the lines, in Hz").fill("3");
+  await byLabel(page, "How much wider to make the lines, in Hz").fill("3");
   await page.keyboard.press("Tab");
   await settled(600);
   check("lines can be made wider", (await page.locator("#answer").innerText()).match(/Width of a line\s+(3\.\d|4\.\d) Hz/) !== null, (await page.locator("#answer").innerText()).slice(-900, -600));
   await page.click("#undo");
   await settled(500);
-  check("undo takes a step back", (await page.getByLabel("How much wider to make the lines, in Hz").inputValue()) === "0.3");
+  check("undo takes a step back", (await byLabel(page, "How much wider to make the lines, in Hz").inputValue()) === "0.3");
   const tall = () => page.evaluate(() => Math.max(...[...document.querySelectorAll("#figure svg path")].filter((p) => p.getAttribute("d").length > 2000).map((p) => p.getBBox().height)));
   await page.click("#taller");
   await page.click("#taller");
@@ -4592,7 +4594,7 @@ async function reading() {
   const book = (more) => ({ book: "Book1", columns: [{ name: "A", label: "nm", role: "X", cells: x }, { name: "B", label: "", role: "Y", cells: x.map((v) => dip(v, 1500)) }, { name: "C", label: "", role: "Y", cells: x, ...more }] });
   await page.setInputFiles("#file", { name: "growth.opj", mimeType: "", buffer: Buffer.from(opj([book({ single: true, type: 0x6002 })])) });
   await page.waitForFunction(() => held() === 1 && !document.querySelector("#problems .small"));
-  check("a column that couldn\u2019t be read is told", /growth\.opj: one column is stored in a way that isn't known here and couldn't be read \(Book1 C\)/.test(await page.locator("#problems").innerText()), await page.locator("#problems").innerText());
+  check("a column that couldn\u2019t be read is told", /growth\.opj: One column is stored in a way that isn't known here and couldn't be read \(Book1 C\)/.test(await page.locator("#problems").innerText()), await page.locator("#problems").innerText());
 
   // a workbook with two sheets
   await page.click("#clear");
@@ -4663,13 +4665,13 @@ async function nmr2d() {
   await press("Cross peaks");
   await settled(100);
   check("its peaks are listed as for a paper", (await words()).endsWith("7.86/131.6 (CH or CH3), 6.63/113.8 (CH or CH3), 4.31/60.3 (CH2), 1.36/14.4 (CH or CH3)."), await words());
-  await page.getByLabel("Report the peak at 7.26/77.2").check();
+  await byLabel(page, "Report the peak at 7.26/77.2").check();
   await settled();
   check("that of the solvent only if one asks for it", (await words()).includes("6.63/113.8 (CH or CH3), 7.26/77.2 (CH or CH3), 4.31"), await words());
-  await page.getByLabel("Report the peak at 7.26/77.2").uncheck();
+  await byLabel(page, "Report the peak at 7.26/77.2").uncheck();
   await settled();
   check("the tabs stay in their column", await page.evaluate(() => { const [a, b] = ["#tabs", ".stage"].map((q) => document.querySelector(q).getBoundingClientRect()); return a.left >= b.left && a.right <= b.right; }));
-  await page.getByLabel("Name of the peak at 4.31/60.3").fill("OCH2");
+  await byLabel(page, "Name of the peak at 4.31/60.3").fill("OCH2");
   await page.keyboard.press("Tab");
   await settled();
   check("a name goes on the figure and into the text", (await texts("#figure .spots")).includes("OCH2") && (await words()).includes("4.31/60.3 (OCH2)"), await words());
@@ -4715,7 +4717,7 @@ async function nmr2d() {
   await page.locator("#plane-steps summary").click();
   await settled();
   const upright = JSON.stringify(await lines());
-  await page.getByLabel("turn all, in degrees").first().fill("60");
+  await byLabel(page, "turn all, in degrees").first().fill("60");
   await page.keyboard.press("Tab");
   await settled();
   check("the phase can be turned by hand", JSON.stringify(await lines()) !== upright);
@@ -4759,8 +4761,8 @@ async function dosy() {
   await settled();
   check("which can have names on the map", (await texts()).some((t) => t.includes("Ester")), (await texts()).join("|"));
   await page.locator("#plane-steps summary").click();
-  await page.getByLabel("Shift of the signal whose D is known, in ppm").fill("7.26");
-  await page.getByLabel("Its known D, in 10").fill("30");
+  await byLabel(page, "Shift of the signal whose D is known, in ppm").fill("7.26");
+  await byLabel(page, "Its known D, in 10").fill("30");
   await page.click("#calibrate");
   await settled();
   check("which stay when the gradients are calibrated", right(await found(), 30, 20.9, 2.87) && (await page.locator("#molecules-found tbody tr").nth(1).locator("input[type=text]").inputValue()) === "Ester" && (await texts()).some((t) => t.includes("Ester")), (await found()).join());
@@ -4776,7 +4778,7 @@ async function dosy() {
   // saved work
   await kind("1H,13C 2D");
   await tool("Cross peaks", "#cross-text");
-  await page.getByLabel("Name of the peak at 4.31/60.3").fill("OCH2");
+  await byLabel(page, "Name of the peak at 4.31/60.3").fill("OCH2");
   await page.keyboard.press("Tab");
   await settled();
   const kept = [JSON.stringify(await lines()), await words()];
@@ -4813,7 +4815,7 @@ async function dosy() {
   const saysSo = async () => /1 near the ends of the vertical axis can be noise\. It isn.t reported unless you tick it\./.test(await page.locator("body").innerText());
   const before = [await outer.count(), await outer.first().textContent().catch(() => ""), await inWords(), await saysSo()];
   check("a peak at the end of the carbon axis is listed as unclear, and isn\u2019t reported unasked", before[0] === 1 && /^4\.80.*unclear/.test(before[1]) && !before[2] && before[3], `${before.join(" | ")} | ${await words()}`);
-  await page.getByLabel(/^Report the peak at 4\.80/).check();
+  await byLabel(page, /^Report the peak at 4\.80/).check();
   await settled();
   check("one tick reports it", (await outer.count()) === 0 && (await inWords()) && !(await saysSo()), await words());
   await kind("DOSY");
@@ -4834,7 +4836,7 @@ async function dosy() {
   await tool("Diffusion", "#molecules-found");
   await settled();
   const doubted = await page.locator("#hdo").innerText().catch(() => "");
-  const offered = [await page.getByLabel("Shift of the signal whose D is known, in ppm").inputValue(), await page.getByLabel("Its known D, in 10").inputValue()];
+  const offered = [await byLabel(page, "Shift of the signal whose D is known, in ppm").inputValue(), await byLabel(page, "Its known D, in 10").inputValue()];
   check("HDO that is too slow is told, with what to do", /^HDO, at 4\.70 ppm, has D = 15\.2 here, and 19\.0 .* in pure D2O at 25 \u00b0C\. .*Calibrate with HDO$/.test(doubted) && offered.join() === "4.70,19.02", `${doubted} | ${offered.join()}`);
   await page.click("#calibrate-hdo");
   await settled();
@@ -4853,7 +4855,7 @@ async function dosy() {
   await tool("Diffusion", "#molecules-found");
   await settled();
   const told = async () => /One D doesn.t fit well at 5\.30 ppm, as if two kinds of molecules had a signal there\./.test(await page.locator("body").innerText());
-  const [before2, two] = [await told(), page.getByLabel("Two kinds of molecules at 5.30 ppm")];
+  const [before2, two] = [await told(), byLabel(page, "Two kinds of molecules at 5.30 ppm")];
   await two.check();
   await settled();
   const slow = await page.locator("#diffusion tbody tr", { hasText: "5.30" }).evaluate((r) => r.cells[3].textContent);
@@ -4872,7 +4874,7 @@ async function dosy() {
   await settled();
   const warned = () => page.locator("#plane-steps .warn").allInnerTexts();
   check("a time that the file doesn't give is asked for", (await warned()).some((t) => t.includes("how long the gradient pulses")), (await warned()).join("|"));
-  await page.locator("#plane-steps").getByLabel("Length of the gradient pulse, in ms").fill("3");
+  await byLabel(page.locator("#plane-steps"), "Length of the gradient pulse, in ms").fill("3");
   await page.keyboard.press("Tab");
   await settled();
   check("and once it is typed in, that is enough", !(await warned()).some((t) => t.includes("how long the gradient pulses")), (await warned()).join("|"));
@@ -4880,7 +4882,7 @@ async function dosy() {
   await settled();
   await page.click('#plane-steps .warn button:text-is("2 ms is right")');
   await settled();
-  check("or the usual one is right", !(await warned()).some((t) => t.includes("how long the gradient pulses")) && (await page.locator("#plane-steps").getByLabel("Length of the gradient pulse, in ms").inputValue()) === "2", (await warned()).join("|"));
+  check("or the usual one is right", !(await warned()).some((t) => t.includes("how long the gradient pulses")) && (await byLabel(page.locator("#plane-steps"), "Length of the gradient pulse, in ms").inputValue()) === "2", (await warned()).join("|"));
   await page.setViewportSize({ width: 390, height: 844 });
   check("maps fit on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: join(pictures, "phone-dosy.png"), fullPage: true });
@@ -5076,15 +5078,15 @@ async function scatter() {
   check("the decay gives the size that the program gives", fits.length === 6 && fits.every((r) => Math.abs(Number(r[1]) / Number(r[3]) - 1) < 0.03), JSON.stringify(fits));
   const size = async () => Number(/Hydrodynamic diameter ([\d.]+) nm/.exec(await answer())?.[1]);
   const was = await size();
-  await page.getByLabel("Viscosity of the liquid in mPa").fill("1.78");
-  await page.getByLabel("Viscosity of the liquid in mPa").press("Tab");
+  await byLabel(page, "Viscosity of the liquid in mPa").fill("1.78");
+  await byLabel(page, "Viscosity of the liquid in mPa").press("Tab");
   await settled();
   check("a liquid twice as thick means half the size", Math.abs(was / (await size()) - 2) < 0.02, `${was} ${await size()}`);
-  await page.getByLabel("Viscosity of the liquid in mPa").fill("");
-  await page.getByLabel("Viscosity of the liquid in mPa").press("Tab");
+  await byLabel(page, "Viscosity of the liquid in mPa").fill("");
+  await byLabel(page, "Viscosity of the liquid in mPa").press("Tab");
   await page.selectOption('[aria-label="What dragging does"]', "end");
   await drag(20, 100);
-  const end = Number(await page.getByLabel("The last delay that is fitted").inputValue());
+  const end = Number(await byLabel(page, "The last delay that is fitted").inputValue());
   check("dragging says where the fit ends", Math.abs(end / 100 - 1) < 0.06, String(end));
 
   await tab("Zeta potential");
@@ -5094,10 +5096,10 @@ async function scatter() {
   await page.selectOption('[aria-label="Equation that turns the mobility into a zeta potential"]', "henry");
   await settled();
   check("Henry\u2019s equation asks for what it needs", (await answer()).includes("needs the diameter"), (await answer()).slice(0, 300));
-  await page.getByLabel("Diameter of the particles in nm").fill("20");
-  await page.getByLabel("Diameter of the particles in nm").press("Tab");
-  await page.getByLabel("Concentration of a salt").fill("1");
-  await page.getByLabel("Concentration of a salt").press("Tab");
+  await byLabel(page, "Diameter of the particles in nm").fill("20");
+  await byLabel(page, "Diameter of the particles in nm").press("Tab");
+  await byLabel(page, "Concentration of a salt").fill("1");
+  await byLabel(page, "Concentration of a salt").press("Tab");
   await settled();
   check("and then gives a value", (await answer()).includes("with Henry\u2019s equation") && (await answer()).includes("\u03baa"), (await answer()).slice(0, 900));
   await tool("Series");
@@ -5162,8 +5164,8 @@ async function gas() {
     await settled(500);
   };
   const fill = async (label, v) => {
-    await page.getByLabel(label).fill(v);
-    await page.getByLabel(label).press("Tab");
+    await byLabel(page, label).fill(v);
+    await byLabel(page, label).press("Tab");
     await settled();
   };
   const text = (name, rows) => ({ name, mimeType: "", buffer: Buffer.from(rows.map((r) => (Array.isArray(r) ? r.join("\t") : r)).join("\n")) });
@@ -5202,7 +5204,7 @@ async function gas() {
   check("the figure is a BET plot", (await texts()).some((t) => t.startsWith("(p/p0)/[n(1")), (await texts()).join("|"));
   await page.screenshot({ path: join(pictures, "bet.png"), fullPage: true });
   await drag(0.1, 0.2);
-  const [from, to] = await Promise.all(["The relative pressure at which the fit begins", "The relative pressure at which the fit ends"].map((l) => page.getByLabel(l).inputValue()));
+  const [from, to] = await Promise.all(["The relative pressure at which the fit begins", "The relative pressure at which the fit ends"].map((l) => byLabel(page, l).inputValue()));
   check("dragging sets the range of the fit", Math.abs(Number(from) - 0.1) < 0.012 && Math.abs(Number(to) - 0.2) < 0.012 && (await answer()).includes("chosen by you"), `${from} ${to}`);
   await page.click('button:text-is("Find the range")');
   await settled();
@@ -5334,7 +5336,7 @@ async function heights() {
   page = await open();
   await showExample(page, '#examples [data-of="afm"]');
   await tool("Level");
-  await page.getByLabel("What to do to each scan line").selectOption("level");
+  await byLabel(page, "What to do to each scan line").selectOption("level");
   await until(async () => !/jump/.test(await list()));
   check("Level says what was done", /A tilt of 0\.2\d*\u00b0 was taken off\. The ground, which is \d+% of the picture/.test(await answer()), (await answer()).slice(0, 500));
   await drag([0.02, 0.02], [0.12, 0.1]);
@@ -5869,14 +5871,14 @@ async function yields() {
   const files = [...pair("Dye", 0.95, 0.05, 590, 1.3614), ...pair("Dots 1", 0.3, 0.06, 610), ...pair("Dots 2", 0.336, 0.08, 612), ...pair("Dots 3", 0.312, 0.05, 611), ...pair("Dots 4", 0.42, 0.07, 612, 1.333, "Batch four")];
   await page.setInputFiles("#file", files.map(([name, text]) => ({ name, mimeType: "", buffer: Buffer.from(text) })));
   await page.waitForFunction(() => held() === 10);
-  const pick = (label, option) => page.getByLabel(label, { exact: true }).selectOption({ label: option });
+  const pick = (label, option) => byLabel(page, label, { exact: true }).selectOption({ label: option });
   await press(page)("Quantum yield");
-  await page.getByLabel("Excitation wavelength in nm").fill("480");
+  await byLabel(page, "Excitation wavelength in nm").fill("480");
   await pick("Solvent of the sample", "Water");
   await pick("Emission of sample", "Dots 1 em");
   await pick("Reference", "Rhodamine 6G in ethanol");
   await pick("Emission of reference", "Dye em");
-  const chosen = (of) => page.getByLabel(`Absorbance of ${of}`, { exact: true }).evaluate((s) => s.selectedOptions[0].text);
+  const chosen = (of) => byLabel(page, `Absorbance of ${of}`, { exact: true }).evaluate((s) => s.selectedOptions[0].text);
   check("with an emission comes the absorption of the same name", (await chosen("sample")) === "Dots 1 abs" && (await chosen("reference")) === "Dye abs", `${await chosen("sample")}, ${await chosen("reference")}`);
   const answer = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
   const alone = async () => /Quantum yield (\S+%)/.exec(await answer())?.[1];
@@ -5914,7 +5916,7 @@ async function yields() {
     check(`${what}, each yield is the one in the table`, table.join() === "30%,34%,31%,42%" && each.join() === table.join() && (await answer()).includes("It is in the table of many files."), `${table} and ${each}`);
   };
   await same("one by one");
-  await page.getByLabel("Count Dots 4 em").uncheck();
+  await byLabel(page, "Count Dots 4 em").uncheck();
   await page.locator("#many-mean").check();
   await ready();
   const mean = (await cells()).at(-1);
@@ -5958,7 +5960,7 @@ async function student() {
     await look();
   };
   const pick = async (label, option) => {
-    await page.getByLabel(label, { exact: true }).selectOption({ label: option });
+    await byLabel(page, label, { exact: true }).selectOption({ label: option });
     await look();
   };
   const answer = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
@@ -5984,7 +5986,7 @@ async function student() {
 
   await tool("Quantum yield");
   const light = async (nm) => {
-    await page.getByLabel("Excitation wavelength in nm").fill(nm);
+    await byLabel(page, "Excitation wavelength in nm").fill(nm);
     await look();
   };
   await light("480");
@@ -6037,7 +6039,7 @@ async function student() {
   const boxes = () => page.locator("#samples input").evaluateAll((l) => l.map((b) => b.value).join());
   check("first day: the times come from the names, but for the sample that doesn\u2019t count", (await boxes()) === "10,20,30,,50,60", await boxes());
   check("first day: so nothing in the answer is flat", !(await answer()).includes("flat"), await answer());
-  await page.getByLabel("Value for Dots 40 min").fill("40");
+  await byLabel(page, "Value for Dots 40 min").fill("40");
   await look();
   check("first day: the flat one is named if it is taken, for what is wrong with its place", (await answer()).includes("The top of Dots 40 min is flat") && (await answer()).includes("The band can be anywhere in the flat part."), await answer());
   await page.click("#many-series");
@@ -6061,11 +6063,11 @@ async function student() {
   await other.setInputFiles("#file", files.filter((f) => !f.folder).map((f) => ({ name: f.name, mimeType: "", buffer: Buffer.concat([Buffer.from(f.name.includes("emission") ? `${settings}\r\n` : ""), f.buffer]) })));
   await other.waitForFunction(() => held() === 4);
   await press(other)("Quantum yield");
-  const filled = other.getByLabel("Excitation wavelength in nm");
+  const filled = byLabel(other, "Excitation wavelength in nm");
   check("the light is taken from files that say it", await until(async () => (await filled.inputValue()) === "480"), await filled.inputValue());
-  await other.getByLabel("Solvent of the sample").selectOption("Water");
-  for (const [role, name] of [["sample", "Dots"], ["reference", "Rhodamine 6G"]]) for (const of of ["Emission", "Absorbance"]) await other.getByLabel(`${of} of ${role}`, { exact: true }).selectOption({ label: `${name} ${of === "Emission" ? "emission" : "absorption"}` });
-  await other.getByLabel("Reference", { exact: true }).selectOption({ label: "Rhodamine 6G in ethanol" });
+  await byLabel(other, "Solvent of the sample").selectOption("Water");
+  for (const [role, name] of [["sample", "Dots"], ["reference", "Rhodamine 6G"]]) for (const of of ["Emission", "Absorbance"]) await byLabel(other, `${of} of ${role}`, { exact: true }).selectOption({ label: `${name} ${of === "Emission" ? "emission" : "absorption"}` });
+  await byLabel(other, "Reference", { exact: true }).selectOption({ label: "Rhodamine 6G in ethanol" });
   const reply = async () => (await other.locator("#answer").innerText()).replace(/\s+/g, " ");
   check("which gives the same yield", await until(async () => (await reply()).includes(`Quantum yield ${right}%`)) && !(await reply()).includes("The file of"), (await reply()).slice(0, 300));
   await filled.fill("470");

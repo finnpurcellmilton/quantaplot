@@ -1,5 +1,5 @@
 import { unitNow } from "./labels";
-import type { Prep } from "./prepare";
+import type { Against, Prep } from "./prepare";
 import { rescaled, type Points } from "./process";
 import type { Kind, Recorded, Spectrum } from "./types";
 import { loopOf } from "./voltammetry";
@@ -85,7 +85,7 @@ export function asElectric(s: Spectrum): Spectrum {
     yUnit: y.scale === undefined ? "" : y.per ? "A/cm2" : "A",
     ...own(s),
     ...(s.sweeps && { sweeps: s.sweeps.map((w) => ({ ...w, ...own(w) })) }),
-    ...(x.against && { recorded: { ...s.recorded, reference: s.recorded?.reference ?? x.against } }),
+    ...(x.against && !s.recorded?.reference && { recorded: { ...s.recorded, ...referenceFrom(x.against) } }),
     ...(y.odd && { warnings: [...s.warnings, `The power of ten in \u201c${title}\u201d can be read in two ways. Choose the unit of the current in the list, and check how large it is.`] }),
   };
 }
@@ -143,13 +143,15 @@ export interface Electrode {
 
 /**
  * Potentials in water at 25 \u00b0C, as Metrohm gives them (application note AN-EC-002). That for 3 M KCl follows from the
- * same standard potential of 0.222 V and the activity of chloride in it. Those of Hg/HgO are from Kawashima et al.
+ * same standard potential of 0.222 V and the activity of chloride in it, and so does that for 1 M, which deBethune et al.
+ * measured as well (doi 10.1149/1.2427448). Those of Hg/HgO are from Kawashima et al.
  * (doi 10.1021/acscatal.2c05655), who calculated them and measured the same within 3 mV. The 0.140 V that Metrohm gives
  * for 1 M NaOH belongs to about 0.25 M.
  */
 export const ELECTRODES: Electrode[] = [
   { id: "agcl", name: "Ag/AgCl (sat. KCl)", volts: 0.197 },
   { id: "agcl3", name: "Ag/AgCl (3 M KCl)", volts: 0.21 },
+  { id: "agcl1", name: "Ag/AgCl (1 M KCl)", volts: 0.235 },
   { id: "sce", name: "SCE", volts: 0.241 },
   { id: "hg2so4", name: "Hg/Hg_{2}SO_{4} (0.5 M H_{2}SO_{4})", volts: 0.68 },
   { id: "hgo", name: "Hg/HgO (1 M NaOH)", volts: 0.108 },
@@ -161,8 +163,66 @@ export const NERNST = 0.05916;
 /** What potentials are given against in solvents other than water. */
 export const FERROCENE = "Fc^{+}/Fc";
 
+export const RHE = "RHE";
+/** An electrode that isn't in the list, which the text leaves open to be filled in. */
+export const ANOTHER = "[reference electrode]";
+export const voltsOf = (name: string): number | undefined => ELECTRODES.find((e) => e.name === name)?.volts;
+
+/** The ways to write one half of the name. A normal calomel electrode, and one with sodium chloride, lie elsewhere. */
+const HALVES: [RegExp, string][] = [
+  [/^(?!.*\b(?:sodium|normal|SSCE|NCE)\b).*(?:\bSCE\b|calomel).*/i, "SCE"],
+  [/^Ag\s*\/\s*AgCl/i, "Ag/AgCl"], [/^Hg\s*\/\s*Hg2SO4/i, "Hg/Hg_{2}SO_{4}"], [/^Hg\s*\/\s*HgO(?![a-z])/i, "Hg/HgO"],
+];
+const SATURATED = /\bsat(?:urated|\.|'?d)?(?![a-z])/i;
+const MOLAR = /(\d+(?:[.,]\d+)?)\s*(?:M\b|mol\s*(?:\/\s*|dm-?|L-?)\w*)/;
+const SALT = /\b(KCl|NaCl|LiCl|K2SO4|H2SO4|NaOH|KOH)\b/;
+
+/**
+ * An electrode as a file or a title names it, such as "Ag/AgCl / KCl (sat'd) (0.197 V)", by its name in the list, so that it
+ * can be converted. A name with more in it than that stays as it is, and so does the potential beside one that isn't listed.
+ */
+export function electrodeOf(said: string): { name: string; volts?: number } | undefined {
+  const [part, number] = /\(\s*([-+]?\d*[.,]?\d+)\s*V\b[^()]*\)/i.exec(said) ?? ["", ""];
+  const volts = number ? Number(number.replace(",", ".")) : undefined;
+  const own = said.replace(part, "").trim();
+  if (!own || /unspecified|none|\?/i.test(own)) return undefined;
+  const t = typedOut(own).replace(/[\^_]/g, "");
+  const [form, half] = HALVES.find(([q]) => q.test(t)) ?? [];
+  let name = ["Ag/Ag^{+}", "Li/Li^{+}"].find((n) => n.replace(/[\^{}]/g, "") === t) ?? /^(NCE|SSCE|NHE|SHE|RHE)\b/.exec(own)?.[1] ?? own;
+  if (half === "SCE") name = half;
+  else if (form && half) {
+    const [salt, molar] = [SALT.exec(t)?.[1], MOLAR.exec(t)?.[1]];
+    const strength = SATURATED.test(t) ? "sat." : molar && `${Number(molar.replace(",", "."))} M`;
+    const more = [form, SATURATED, MOLAR, SALT, /\b(?:reference|electrode|in|aq)\b/gi].reduce<string>((r, q) => r.replace(q, " "), t);
+    if (!/[a-z\d]/i.test(more)) name = salt && strength ? `${half} (${strength} ${salt.replace(/\d/g, "_{$&}")})` : strength || salt ? own : half;
+    // without its filling, the potential tells which one it is
+    if (name === half && volts !== undefined) name = ELECTRODES.find((e) => e.name.startsWith(half) && Math.abs(e.volts - volts) < 0.0025)?.name ?? half;
+  }
+  return { name, ...(volts !== undefined && voltsOf(name) === undefined && { volts }) };
+}
+/** The same for what a trace keeps about its recording. */
+export function referenceFrom(said: string): Pick<Recorded, "reference" | "referenceAt"> {
+  const e = electrodeOf(said);
+  return e ? { reference: e.name, ...(e.volts !== undefined && { referenceAt: `${e.volts} V` }) } : {};
+}
+
+/** What potentials were measured against, and the conversion for it, or undefined where a number for it is missing. Of the potentials of that electrode, the typed one (`at`) counts first, then that of the file, then that of the list. */
+export function converted(from: string, to: string, more: { pH?: number; fc?: number; at?: number; file?: number } = {}): Against | undefined {
+  const own = more.at === undefined ? {} : { at: more.at };
+  if (to === "") return from ? { from, to: from, shift: 0, ...own } : undefined;
+  if (to === FERROCENE) return more.fc === undefined ? undefined : { from, to, shift: -more.fc, ...own };
+  const volts = more.at ?? more.file ?? voltsOf(from);
+  if (volts === undefined) return undefined;
+  if (to === RHE) return more.pH === undefined ? undefined : { from, to, shift: volts + NERNST * more.pH, pH: more.pH, ...own };
+  const other = voltsOf(to);
+  return other === undefined ? undefined : { from, to, shift: Number((volts - other).toFixed(4)), ...own };
+}
+
 /** What the potentials of a trace are against, as far as anybody said. */
-export const againstOf = (t: Electric & { prep?: Pick<Prep, "area" | "against"> }): string | undefined => t.prep?.against?.to ?? t.recorded?.reference;
+export function againstOf(t: Electric & { prep?: Pick<Prep, "area" | "against"> }): string | undefined {
+  const name = t.prep?.against?.to ?? t.recorded?.reference;
+  return name === ANOTHER ? undefined : name;
+}
 
 /** The title of the axis for these traces: "Potential (V vs Ag/AgCl)", or "Voltage (V)" for devices. */
 export function voltsLabel(all: Parameters<typeof againstOf>[0][]): string {

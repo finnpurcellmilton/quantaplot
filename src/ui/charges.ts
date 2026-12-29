@@ -1,5 +1,5 @@
 import { conventionOf } from "../core/voltammetry";
-import { ELECTRODES, FERROCENE, GIVEN, givesOf, isElectric, NERNST, turnedSo } from "../core/currents";
+import { ANOTHER, converted, ELECTRODES, FERROCENE, GIVEN, givesOf, isElectric, RHE, turnedSo, voltsOf } from "../core/currents";
 import { isImpedance } from "../core/impedance";
 import { canRefer, canResist, canSpread, ohmsOf, setPrep, type Against, type Prep } from "../core/prepare";
 import type { Points } from "../core/process";
@@ -17,11 +17,9 @@ interface Tools {
   all(): Trace[];
 }
 
-/** Electrodes whose potential depends on what is around them, so nothing can be worked out from it. */
-const OTHERS = ["Ag/Ag^{+}", "Ag wire", "Pt wire", "Li/Li^{+}"];
-const RHE = "RHE";
-const plain = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
-const voltsOf = (name: string): number | undefined => ELECTRODES.find((e) => e.name === name)?.volts;
+/** Electrodes whose potential depends on what is around them, or on whom one asks, so it has to be typed. */
+const OTHERS = ["Hg/Hg_{2}SO_{4} (sat. K_{2}SO_{4})", "Ag/Ag^{+}", "Ag wire", "Pt wire", "Li/Li^{+}", ANOTHER];
+const plain = (s: string) => (s === ANOTHER ? "Another electrode" : s.replace(/[_^]\{([^{}]*)\}/g, "$1"));
 
 /** The ways of a curve that a trace belongs to. */
 export const waysIn = (all: Trace[], t: Trace): Trace[] => (t.loop === undefined ? [t] : all.filter((o) => o.loop === t.loop));
@@ -40,17 +38,6 @@ export function sayUnit(t: Trace, unit: string): void {
     const blank = t.prep?.blank;
     setPrep(t, { ...t.prep, ...(blank && { blank: { ...blank, yUnit: t.yUnit, y: times(blank.y) } }) });
   } else Object.assign(t, own(t));
-}
-
-/** What potentials were measured against, and the conversion for it, or undefined where nothing changes. */
-function converted(from: string, to: string, more: { pH?: number; fc?: number } = {}): Against | undefined {
-  if (to === "") return from ? { from, to: from, shift: 0 } : undefined;
-  if (to === FERROCENE) return more.fc === undefined ? undefined : { from, to, shift: -more.fc };
-  const volts = voltsOf(from);
-  if (volts === undefined) return undefined;
-  if (to === RHE) return more.pH === undefined ? undefined : { from, to, shift: volts + NERNST * more.pH, pH: more.pH };
-  const other = voltsOf(to);
-  return other === undefined ? undefined : { from, to, shift: Number((volts - other).toFixed(4)) };
 }
 
 export function chargeForm() {
@@ -108,21 +95,30 @@ export function chargeForm() {
       const to = asked ?? (now1 && now1.to !== now1.from ? now1.to : "");
       const known = [...ELECTRODES.map((e) => e.name), ...OTHERS];
       const names = [...(from && !known.includes(from) ? [from] : []), ...known];
-      const change = (f: string, t: string, more: { pH?: number; fc?: number } = {}) => {
-        const next = t ? converted(f, t, { pH: now1?.pH, ...(now1?.to === FERROCENE && { fc: -now1.shift }), ...more }) : undefined;
-        asked = t && !next && (t === FERROCENE || voltsOf(f) !== undefined) ? t : undefined;
-        set((q) => (canRefer(q) ? { against: next ?? said(q, f) } : {}));
+      /** What the file says of the electrode that it names. */
+      const inFile = (f: string | undefined): number | undefined => {
+        const v = f && f === common((t) => t.recorded?.reference) ? parseFloat(common((t) => t.recorded?.referenceAt) ?? "") : NaN;
+        return Number.isFinite(v) ? v : undefined;
+      };
+      const change = (f: string, t: string, more: { pH?: number; fc?: number; at?: number } = {}) => {
+        const how = { pH: now1?.pH, ...(now1?.to === FERROCENE && { fc: -now1.shift }), ...(f === from && { at: now1?.at }), file: inFile(f), ...more };
+        const next = t ? converted(f, t, how) : undefined;
+        asked = t && !next && (t === FERROCENE || (how.at ?? how.file ?? voltsOf(f)) !== undefined) ? t : undefined;
+        set((q) => (canRefer(q) ? { against: next ?? said(q, f, how.at) } : {}));
       };
       /** Naming the electrode that the file names already is no step. */
-      const said = (q: Trace, f: string): Against | undefined => (f === (q.recorded?.reference ?? "") ? undefined : converted(f, ""));
+      const said = (q: Trace, f: string, at?: number): Against | undefined => (f === (q.recorded?.reference ?? "") && at === undefined ? undefined : converted(f, "", { at }));
       const list = (names: string[]): [string, string][] => names.map((n) => [n, plain(n)]);
       out.push(field("Measured against", choice([["", from === undefined ? "Differs" : "Not said"], ...list(names)], from ?? "", "Electrode that the potentials were measured against", (v) => change(v, to))));
-      const volts = voltsOf(from ?? "") !== undefined;
+      const file = inFile(from);
+      if (from) out.push(box("Its potential against SHE (V)", "Potential of that electrode against the standard hydrogen electrode, in V", now1?.at, (at) => change(from, to, { at }), file === undefined ? (voltsOf(from)?.toFixed(3) ?? "if you know it") : `file: ${file}`, "electrode-volts"));
+      const volts = (now1?.at ?? file ?? voltsOf(from ?? "")) !== undefined;
       const targets = [...(volts ? [...ELECTRODES.map((e) => e.name).filter((n) => n !== from), RHE] : []), FERROCENE];
       out.push(field("Give them against", choice([["", "The same"], ...list(targets)], targets.includes(to) ? to : "", "Electrode to give the potentials against", (v) => change(from ?? "", v))));
+      if (from !== undefined && !volts) out.push(el("p", { className: "small", id: "which-electrode" }, `${from === "" ? "Choose what they were measured against" : `${from === "Ag/AgCl" ? "Which Ag/AgCl electrode was it? Its potential depends on the filling. " : ""}Choose the electrode in the list or type its potential`}, and you can give them against RHE, SHE and others.`));
       if (to === RHE) out.push(box("pH of the solution", "pH of the solution", now1?.pH, (pH) => pH !== undefined && change(from ?? "", RHE, { pH }), "0 to 14", "ph"));
       if (to === FERROCENE) out.push(box("E\u00bd of ferrocene (V)", "Half-wave potential of ferrocene as measured, in V", now1?.to === FERROCENE ? -now1.shift : undefined, (fc) => fc !== undefined && change(from ?? "", FERROCENE, { fc }), "as measured", "ferrocene"));
-      if (to && to !== FERROCENE && [from, to].some((e) => e?.startsWith("Hg/HgO"))) out.push(el("p", { className: "small" }, "Hg/HgO is taken to lie at 0.108 V against SHE in 1 M NaOH and 0.105 V in 1 M KOH, as calculated and measured (doi 10.1021/acscatal.2c05655). Many papers use 0.098 or 0.14 V, so their overpotentials can differ by up to 32 mV."));
+      if (to && to !== FERROCENE && [now1?.at === undefined ? from : "", to].some((e) => e?.startsWith("Hg/HgO"))) out.push(el("p", { className: "small" }, "Hg/HgO is taken to lie at 0.108 V against SHE in 1 M NaOH and 0.105 V in 1 M KOH, as calculated and measured (doi 10.1021/acscatal.2c05655). Many papers use 0.098 or 0.14 V, so their overpotentials can differ by up to 32 mV."));
       if (asked) out.push(el("p", { className: "warn" }, asked === RHE ? "Type the pH, and the potentials are converted." : "Type the half-wave potential that ferrocene has in the same solution, and the potentials are converted. \u201cRedox peaks\u201d under Measure gives it to you."));
     }
 

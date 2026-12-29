@@ -170,6 +170,8 @@ export interface Recorded {
   /** For a voltammogram: the area of the electrode, as in "0.07 cm\u00b2", and what the potentials are against. */
   area?: string;
   reference?: string;
+  /** The potential of that electrode against SHE as the file gives it, as in "0.205 V", where the program has none for it. */
+  referenceAt?: string;
   /** For thermal analysis: the mass of the sample, as in "9.96 mg", the gas over it, and what it lay in. */
   mass?: string;
   gas?: string;

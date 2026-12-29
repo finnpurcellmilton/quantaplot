@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ampsIn, asElectric, ELECTRODES, fittingUnit, givesOf, NERNST, turnedSo, voltsIn, voltsLabel } from "../src/core/currents";
+import { ampsIn, ANOTHER, asElectric, converted, electrodeOf, ELECTRODES, fittingUnit, givesOf, NERNST, turnedSo, voltsIn, voltsLabel, voltsOf } from "../src/core/currents";
 import { toCsv } from "../src/core/csv";
 import { cellIn, cellOf, cellReport, efficiency, idealFill } from "../src/core/device";
 import { unlike, yLabel } from "../src/core/labels";
@@ -539,16 +539,16 @@ describe("preparing potentials and currents", () => {
   });
   test("each step is in the note on the list and in the methods text", () => {
     const t = { ...cv(), prep: undefined, readings: undefined } as unknown as Spectrum & Preparable;
-    setPrep(t, { flip: true, resistance: 25, area: 0.0707, against: { from: "Ag/AgCl (3 M KCl)", to: "RHE", shift: 0.21 + 13 * NERNST, pH: 13 } });
+    setPrep(t, { flip: true, resistance: 25, area: 0.0707, against: { from: "Ag/AgCl (3 M KCl)", to: "RHE", shift: 0.21 + 13 * NERNST, pH: 13, at: 0.21 } });
     expect(inShort(t)).toBe("current turned over, corrected for 25 \u03a9, against RHE, divided by 0.0707 cm^{2}");
     const said = preparation([t]).map((s) => s.text).join("\n");
     expect(said).toContain("so that oxidation gives a positive one");
     expect(said).toContain("E \u2212 IR for a resistance R of 25 \u03a9");
     expect(said).toContain("at pH 13 by adding 0.979 V, which is 0.210 V for the electrode and 0.05916 V for each unit of pH");
     expect(said).toContain("divided by the area of the electrode, 0.0707 cm^{2}");
-    const saved = writeWork({ pictures: [], controls: {}, view: { group: "V", unit: "V", normalise: "none", normaliseChosen: false }, structures: [], measure: {}, traces: [{ ...t, source: "", warnings: [], id: 1, visible: true, cycle: 2, down: true }] } as unknown as StoredWork, "0");
+    const saved = writeWork({ pictures: [], controls: {}, view: { group: "V", unit: "V", normalise: "none", normaliseChosen: false }, structures: [], measure: {}, traces: [{ ...t, source: "", warnings: [], id: 1, visible: true, cycle: 2, down: true, recorded: { reference: "NCE", referenceAt: "0.28 V" } }] } as unknown as StoredWork, "0");
     const [back] = readWork(saved).traces;
-    expect([back.prep, back.cycle, back.down, back.xUnit]).toEqual([t.prep, 2, true, "V"]);
+    expect([back.prep, back.cycle, back.down, back.xUnit, back.recorded]).toEqual([t.prep, 2, true, "V", { reference: "NCE", referenceAt: "0.28 V" }]);
   });
   test("the electrodes are in the order that everybody knows", () => {
     const at = Object.fromEntries(ELECTRODES.map((e) => [e.id, e.volts]));
@@ -556,6 +556,39 @@ describe("preparing potentials and currents", () => {
     expect(at.agcl).toBeLessThan(at.agcl3);
     expect(at.agcl3).toBeLessThan(at.sce);
     expect(at.sce).toBeLessThan(at.hg2so4);
+  });
+  test("Ag/AgCl follows from the chloride in it", () => {
+    // 0.2225 V, less 59 mV for each factor of ten in the activity of chloride, which is 0.604 of 1 mol/kg KCl
+    expect(voltsOf("Ag/AgCl (1 M KCl)")).toBeCloseTo(0.2225 - NERNST * Math.log10(0.604), 3);
+  });
+  test("an electrode is known by its parts, however a file writes it", () => {
+    const say = (t: string) => {
+      const e = electrodeOf(t);
+      return e && [e.name, e.volts];
+    };
+    const sat = ["Ag/AgCl / KCl (sat'd) (0.197 V)", "Ag/AgCl / KCl (sat'd)", "Ag/AgCl (sat. KCl)", "Ag/AgCl, saturated KCl", "Ag/AgCl/KCl(sat) reference electrode", "Ag/AgCl (0.197 V)"];
+    expect(sat.map(say)).toEqual(sat.map(() => ["Ag/AgCl (sat. KCl)", undefined]));
+    expect(["Ag/AgCl (3M KCl)", "Ag/AgCl / KCl (3.0 M)", "Ag/AgCl, 3 mol/L KCl", "Ag/AgCl 1 M KCl", "Hg/HgO (1M NaOH)", "Hg/Hg2SO4 / H\u2082SO\u2084 (0.5M)"].map((t) => say(t)![0])).toEqual(["Ag/AgCl (3 M KCl)", "Ag/AgCl (3 M KCl)", "Ag/AgCl (3 M KCl)", "Ag/AgCl (1 M KCl)", "Hg/HgO (1 M NaOH)", "Hg/Hg_{2}SO_{4} (0.5 M H_{2}SO_{4})"]);
+    expect(ELECTRODES.map((e) => say(e.name))).toEqual(ELECTRODES.map((e) => [e.name, undefined]));
+    // these aren't in the list, so what the file says of them is kept
+    expect(["Ag/AgCl / KCl (3.5M) (0.205 V)", "Hg/Hg2SO4 / K2SO4 (sat'd) (0.64 V)", "NCE Normal Calomel Electrode (0.280 V)", "SSCE Sodium Saturated Calomel Electrode (0.236 V)", "Ag/AgCl", "Ag/AgCl (0.25 V)"].map(say)).toEqual([
+      ["Ag/AgCl (3.5 M KCl)", 0.205], ["Hg/Hg_{2}SO_{4} (sat. K_{2}SO_{4})", 0.64], ["NCE", 0.28], ["SSCE", 0.236], ["Ag/AgCl", undefined], ["Ag/AgCl", 0.25],
+    ]);
+    expect(["Ag/Ag+", "Ag/Ag+ (0.01 M AgNO3 in MeCN)", "Ag/AgCl (3 M KCl, double junction)", "Ag/AgCl (3 M)", "Pt wire"].map((t) => say(t)![0])).toEqual(["Ag/Ag^{+}", "Ag/Ag+ (0.01 M AgNO3 in MeCN)", "Ag/AgCl (3 M KCl, double junction)", "Ag/AgCl (3 M)", "Pt wire"]);
+    expect(["(unspecified)", "", "none"].map(say)).toEqual([undefined, undefined, undefined]);
+    const s: Spectrum = { name: "a", source: "a.txt", kind: "other", x: Float64Array.of(0, 1), y: Float64Array.of(2, 3), xUnit: "other", yUnit: "", xTitle: "E (V vs Ag/AgCl (3M KCl))", yTitle: "I (mA)", warnings: [] };
+    expect(asElectric(s).recorded).toEqual({ reference: "Ag/AgCl (3 M KCl)" });
+  });
+  test("a potential that was typed counts before that of the file, and that before the list", () => {
+    expect(converted("Ag/AgCl (3 M KCl)", "SHE")).toEqual({ from: "Ag/AgCl (3 M KCl)", to: "SHE", shift: 0.21 });
+    expect(converted("Ag/AgCl (3 M KCl)", "SHE", { at: 0.207 })).toEqual({ from: "Ag/AgCl (3 M KCl)", to: "SHE", shift: 0.207, at: 0.207 });
+    expect(converted("NCE", "SCE", { file: 0.28 })).toEqual({ from: "NCE", to: "SCE", shift: 0.039 });
+    expect(converted("NCE", "SHE", { file: 0.28, at: 0.281 })!.shift).toBe(0.281);
+    expect(converted(ANOTHER, "RHE", { at: 0.64, pH: 1 })).toEqual({ from: ANOTHER, to: "RHE", shift: 0.64 + NERNST, pH: 1, at: 0.64 });
+    expect([converted("Ag/AgCl", "SHE"), converted("Ag/AgCl", "RHE", { at: 0.2 }), converted("", "")]).toEqual([undefined, undefined, undefined]);
+    // one that has no name leaves the axis without it, and a gap in the text
+    const t = { kind: "cv" as const, xUnit: "V" as const, yUnit: "A", prep: { against: converted(ANOTHER, "", { at: 0.64 }) } };
+    expect(voltsLabel([t])).toBe("Potential (V)");
   });
   test("Hg/HgO follows from the hydroxide in it", () => {
     const at = Object.fromEntries(ELECTRODES.map((e) => [e.id, e.volts]));
@@ -631,6 +664,9 @@ describe("files of potentiostats", () => {
   test("an area and an electrode that nobody typed aren't repeated", async () => {
     const [s] = await read("Cyclic Voltammetry", { time: ["s", time], ewe: ["V", e], current: ["mA", i] }, { parameters: { electrode_area: { value: 0.001 }, reference_electrode: { value: "(unspecified)" } } });
     expect(s.recorded).toEqual({ scan: "100 mV/s" });
+    const said = async (value: string) => (await read("Cyclic Voltammetry", { time: ["s", time], ewe: ["V", e], current: ["mA", i] }, { parameters: { reference_electrode: { value } } }))[0].recorded;
+    expect(await said("Ag/AgCl / KCl (sat'd) (0.197 V)")).toEqual({ scan: "100 mV/s", reference: "Ag/AgCl (sat. KCl)" });
+    expect(await said("Ag/AgCl / KCl (3.5M) (0.205 V)")).toEqual({ scan: "100 mV/s", reference: "Ag/AgCl (3.5 M KCl)", referenceAt: "0.205 V" });
   });
 
   test("one sweep, a held potential, a held current and an open circuit", async () => {

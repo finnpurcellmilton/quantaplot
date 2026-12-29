@@ -1,4 +1,4 @@
-import { asElectric } from "../core/currents";
+import { asElectric, referenceFrom } from "../core/currents";
 import { cyclesIn, rateIn } from "../core/sweeps";
 import { ReadError, tidy, type Recorded, type Spectrum } from "../core/types";
 import { baseName, falling, left, rateText, strictlyMonotonic } from "./columns";
@@ -19,23 +19,16 @@ const CURRENT = ["current_mean", "current", "i"];
 /** Areas that the programs fill in when nobody types one. */
 const DEFAULT_AREA = new Set([0, 0.001, 1]);
 
-/** "SCE Saturated Calomel Electrode (0.241 V)" */
-function electrode(said: string): string | undefined {
-  const s = said.replace(/\s*\([\d.\s-]+V\)/i, "").trim();
-  if (!s || /unspecified|none|\?/i.test(s)) return undefined;
-  return /\bSCE\b|calomel/i.test(s) ? "SCE" : (/^(\S*Ag\/Ag\S*|Hg\/\S+|N?HE|SHE|RHE)\b/.exec(s)?.[1] ?? s);
-}
-
 export async function readPotentiostat(file: OpenFile, info: Info, source: string, how: Recorded | undefined): Promise<Spectrum[]> {
   const base = baseName(source);
   const said = info.experiment?.method?.parameters ?? {};
   const area = said.electrode_area?.value;
-  const reference = typeof said.reference_electrode?.value === "string" ? electrode(said.reference_electrode.value) : undefined;
+  const reference = said.reference_electrode?.value;
   const { scan: set, ...rest } = how ?? {};
   const recorded: Recorded = {
     ...rest,
     ...(typeof area === "number" && !DEFAULT_AREA.has(area) && { area: `${area} cm\u00b2` }),
-    ...(reference && { reference }),
+    ...(typeof reference === "string" && referenceFrom(reference)),
   };
   const out: Spectrum[] = [];
   for (const t of info.traces ?? []) {

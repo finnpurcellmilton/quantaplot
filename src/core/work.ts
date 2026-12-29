@@ -354,7 +354,7 @@ function prepFrom(p: Record<string, unknown>): Prep | undefined {
     blank: b && points ? { id: finite(b.id), name: text(b.name), kind: kindFrom(b.kind), yUnit: text(b.yUnit), times: finite(b.times) ?? 1, ...(b.corrected === true && { corrected: true }), ...points } : undefined,
     resistance: above(p.resistance),
     down: typeof p.down === "boolean" ? p.down : undefined,
-    against: isObject(p.against) && text(p.against.to) && finite(p.against.shift) !== undefined ? { from: text(p.against.from), to: text(p.against.to), shift: finite(p.against.shift)!, ...(finite(p.against.pH) !== undefined && { pH: finite(p.against.pH) }) } : undefined,
+    against: isObject(p.against) && text(p.against.to) && finite(p.against.shift) !== undefined ? { from: text(p.against.from), to: text(p.against.to), shift: finite(p.against.shift)!, ...(finite(p.against.pH) !== undefined && { pH: finite(p.against.pH) }), ...(finite(p.against.at) !== undefined && { at: finite(p.against.at) }) } : undefined,
     flip: p.flip === true || undefined,
     area: above(p.area),
     mass: above(p.mass),

@@ -68,6 +68,8 @@ export interface Against {
   shift: number;
   /** For the reversible hydrogen electrode. */
   pH?: number;
+  /** The potential of the first electrode against SHE, where it was typed. */
+  at?: number;
 }
 
 /** The charge that a sample held while its electrons were counted moves all of its lines alike. */

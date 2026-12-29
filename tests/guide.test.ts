@@ -6,7 +6,7 @@ import { guideFor } from "../src/ui/guide";
 /* The guide is read on GitHub, where a link that leads nowhere shows no error. */
 
 const ROOT = join(import.meta.dirname, "..");
-const pages = ["README.md", "CHANGELOG.md", ...["docs", "validation"].flatMap((d) => readdirSync(join(ROOT, d)).filter((f) => f.endsWith(".md")).map((f) => `${d}/${f}`))];
+const pages = ["README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "public/vendor/openreadout/README.md", ...["docs", "validation"].flatMap((d) => readdirSync(join(ROOT, d)).filter((f) => f.endsWith(".md")).map((f) => `${d}/${f}`))];
 const text = (page: string) => readFileSync(join(ROOT, page), "utf8");
 /** The names that GitHub gives to headings. */
 const anchors = (page: string) => [...text(page).matchAll(/^#+ (.+)$/gm)].map(([, h]) => h.trim().toLowerCase().replace(/[^\p{L}\p{N} _-]/gu, "").replaceAll(" ", "-"));

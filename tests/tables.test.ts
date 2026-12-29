@@ -268,6 +268,20 @@ describe("what the titles don\u2019t settle", () => {
     const [u] = await file(`Wavelength (nm),Absorbance\n${rows(50, (i) => `${300 + i},${100 + i}`).join("\n")}`);
     expect(u.warnings.join()).not.toContain("titles over");
   });
+  test.each([
+    ["decimal commas in the readings alone", "Wavelength (nm),Absorbance", (i: number) => `${300 + i},0,${String(500 + i).padStart(4, "0")}`, "There are 2 titles over 3 columns of whole numbers."],
+    ["thousands", "Wavelength (nm),Intensity", (i: number) => `${300 + i},${i < 20 ? 900 + i : `1,0${30 + i}`}`, "There are 2 titles over 3 columns of whole numbers."],
+    ["thousands with decimals", "Wavelength (nm),Intensity", (i: number) => `${300 + i},1,0${30 + i}.5`, "\u201c030.5\u201d looks like the end of a number."],
+    ["no titles", "", (i: number) => `${300 + i},0,0,${String(500 + i).padStart(4, "0")}`, "\u201c0500\u201d looks like the end of a number."],
+  ])("also with %s", async (_, titles, row, sign) => {
+    const [t] = await file(`${titles && `${titles}\n`}${rows(50, row).join("\n")}`);
+    expect(t.warnings.join()).toContain(`${sign} If commas stand inside the numbers as well as between them, the columns are wrong.`);
+  });
+  test("three samples, and dates in columns, raise no doubt", async () => {
+    for (const text of [`Wavelength (nm),A,B\n${rows(50, (i) => `${300 + i},5,0${100 + i}`).join("\n")}`, rows(50, (i) => `${i},03,05,${100 + i}`).join("\n")]) {
+      expect((await file(text)).flatMap((t) => t.warnings).join()).not.toContain("commas stand inside");
+    }
+  });
 
   test("a temperature without a unit that begins at 298 may be in kelvin", async () => {
     const run = (title: string, from: number) => file(`${title},Weight (%)\n${rows(200, (i) => `${from + 4 * i},${(100 - 40 / (1 + Math.exp((100 - i) / 5))).toFixed(2)}`).join("\n")}`);

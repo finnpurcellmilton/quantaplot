@@ -449,6 +449,19 @@ export function lostNote(lines: string[], { rows, lost }: Block): string[] {
   return [real.length > 1 ? `${real.length} lines between the readings were left out, such as ${one}.` : `A line between the readings was left out: ${one}.`];
 }
 
+/** "300,5,0,123" can be two numbers with decimal commas. Nothing says so but the titles, or a zero that no number begins with. */
+function commasNote(titles: string[], cells: string[][], width: number): string[] {
+  if (titles.length >= width) return [];
+  const some = cells.slice(0, 200);
+  const names = titles.filter((c) => c !== "").length;
+  const whole = names > 1 && some.every((r) => r.every((c) => /^\s*(-?\d+)?\s*$/.test(c)));
+  // two digits can be a month or a minute
+  const end = some.flatMap((r) => r.slice(1)).find((c) => /^\s*0\d\d/.test(c));
+  if (!whole && !end) return [];
+  const sign = whole ? `There are ${names} titles over ${width} columns of whole numbers.` : `\u201c${end!.trim()}\u201d looks like the end of a number.`;
+  return [`${sign} If commas stand inside the numbers as well as between them, the columns are wrong. Save the file with semicolons or tabs between the columns, and open it again.`];
+}
+
 /**
  * The spectra in one table of a text. What stands over it is no further up than line `from`, but for `titles` that it
  * shares with the table above. `counts` are columns that only count the rows.
@@ -486,10 +499,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const down = across ? downBy(above.map((l) => l[0] ?? "").findLast((s) => s !== "") ?? "") : null;
   const modes = modesIn(around);
   const told = shimadzu || recorded || down ? { ...shimadzu, ...(recorded && { recorded }), ...(down && { kind: (down === "ex" ? "excitation" : "emission") as Kind }) } : undefined;
-  // "300,5,0,123" under two titles is two numbers with decimal commas, and nothing says so but the titles
-  const names = titled === undefined ? [] : split(lines[titled]).filter((c) => c !== "");
-  const doubled = layout.sep === "," && names.length > 1 && cells[0].length === 2 * names.length && cells.slice(0, 200).every((r) => r.every((c) => /^\s*-?\d+\s*$/.test(c)));
-  const remarks = [...(doubled ? [`There are ${names.length} titles over ${2 * names.length} columns of whole numbers. If commas stand inside the numbers as well as between them, the columns are wrong. Save the file with semicolons or tabs between the columns, and open it again.`] : []), ...(unsure ? [unsureNote(unsure)] : []), ...(layout.note ? [layout.note] : []), ...lostNote(lines, block)];
+  const remarks = [...(layout.sep === "," ? commasNote(titled === undefined ? [] : split(lines[titled]), cells, width) : []), ...(unsure ? [unsureNote(unsure)] : []), ...(layout.note ? [layout.note] : []), ...lostNote(lines, block)];
 
   if (width === 2 && isXray(col[0], col[1])) {
     return [{ ...tidy(col[0].map((v) => v / 1000), col[1]), name: baseName(source), source, kind: "edx", xUnit: "keV", yUnit: "counts", xUnitGuessed: true, at: placeOf(0, 1), warnings: remarks }];

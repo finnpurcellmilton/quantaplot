@@ -269,7 +269,7 @@ describe("voltammograms", () => {
     const r = search(a.e, a.i.map((v, k) => v - (k > a.i.length / 2 ? 7e-6 * Math.exp(-(((a.e[k] - 0.15) / 0.05) ** 2)) : 0)));
     const said = redoxReport({ ...about, energy: undefined }, r, r.rows.find((q) => q.couple)!);
     expect(said.written.result).not.toContain("redox couple");
-    expect(said.written.result).toMatch(/shows an oxidation at E_\{p\} = 0\.59 V .* a reduction at 0\.15 V, 4\d\d mV away/);
+    expect(said.written.result).toMatch(/shows an oxidation at E_\{p\} = 0\.59 V .* a reduction at 0\.15 V, with a peak separation of 4\d\d mV/);
     expect(said.cautions.join(" ")).toContain("the two peaks can also belong to two reactions");
   });
   it("say it where the heights behind a diffusion coefficient are uncertain", () => {

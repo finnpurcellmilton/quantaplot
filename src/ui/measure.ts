@@ -973,7 +973,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       const tables = many?.written();
       // an answer from before an undo knows the traces as they were then
       const now = (traces: Trace[]) => traces.flatMap((t) => all.find((o) => o.id === t.id) ?? []);
-      const told = ({ report: { written: w, cautions }, traces }: Made): Written => ({ ...w, doubts: cautions, ...(w.excited && { excited: { ...w.excited, of: now(traces.filter((t) => w.excited!.of.includes(t))) } }) });
+      const told = ({ report: { written: w, cautions }, traces }: Made): Written => ({ ...w, doubts: cautions, from: now(traces), ...(w.excited && { excited: { ...w.excited, of: now(traces.filter((t) => w.excited!.of.includes(t))) } }) });
       return { written: [...[...list.values()].map(told), ...(tables?.written ?? [])], traces: [...[...list.values()].flatMap((m) => now(m.traces)), ...(tables?.traces ?? [])], lost };
     },
     /** Fit a range that was dragged across the plot. */

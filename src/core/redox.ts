@@ -379,6 +379,7 @@ export function rateReport(points: RatePoint[], a: RateAbout): Report | null {
     written: {
       result: `The ${a.ox ? "anodic" : "cathodic"} peak current grows with the scan rate to the power of ${power} from ${range}${given ? `, and a diffusion coefficient of ${given.least ? "at least " : ""}${given.value} follows from its slope against the square root of the rate${given.least ? `, as ${pace!.said}` : ""}` : ""}.`,
       method: [...method, { text: "Errors are one standard error of the linear fits." }],
+      ...(D !== null && !a.density && { electrode: a.area }),
     },
   };
 }

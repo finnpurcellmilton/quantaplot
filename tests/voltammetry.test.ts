@@ -585,6 +585,19 @@ describe("the texts for Word", () => {
     expect(said).not.toContain("cells");
     expect(text([one({ kind: "iv", recorded: undefined })])).toContain("Current\u2013voltage curves were recorded on [source meter] at [scan rate], under [light");
   });
+
+  test("the electrode has one area, the one that was typed for a measurement", () => {
+    const file = one({ recorded: { scan: "100 mV/s", area: "0.071 cm\u00b2" } });
+    const points = [0.02, 0.05, 0.1, 0.2, 0.5].map((rate): RatePoint => ({ name: `${rate}`, rate, i: 6e-5 * Math.sqrt(rate), e: 0.4 }));
+    const measured = { ...rateReport(points, { density: false, ox: true, n: 1, amount: 1, area: 0.0707 })!.written, from: [file] };
+    const areas = (traces: Spectrum[], written = [measured]) => methods(shown([]), traces, written, "1").methods.join("\n").match(/([\d.]+( or [\d.]+)?) cm\^\{2\}|\[area\]/g);
+    expect(measured.electrode).toBe(0.0707);
+    expect(areas([file])).toEqual(["0.0707 cm^{2}", "0.0707 cm^{2}"]);
+    // one that wasn't measured has only what its file says, if it says anything
+    expect(areas([file, one({ recorded: { area: "0.071 cm\u00b2" } })])![0]).toBe("0.0707 or 0.071 cm^{2}");
+    expect(areas([file, one({ recorded: undefined })])![0]).toBe("[area]");
+    expect(areas([file], [])).toEqual(["0.071 cm^{2}"]);
+  });
 });
 
 describe("files of potentiostats", () => {

@@ -37,6 +37,10 @@ export interface Written {
   method: Sentence[];
   /** The wavelength in nm that this was told for the light of these spectra, which is true of them in all of the text. */
   excited?: { at: number; of: Pick<Cuvette["emission"], "name" | "fixed" | "prep">[] };
+  /** The area in cm\u00b2 that this took for the electrode of its traces. */
+  electrode?: number;
+  /** The traces that were measured, filled in where the text is put together. */
+  from?: object[];
 }
 
 type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind"> & { raw?: Points };

@@ -19,7 +19,7 @@ import { CITE, type Source } from "./sources";
 import { curveName } from "./sweeps";
 import type { Kind, Recorded, Spectrum, XUnit } from "./types";
 import { isCurve, isFalling, isInfrared, isPhoton, isTime, X_LABEL } from "./units";
-import type { Sentence, Written } from "./working";
+import { figure, type Sentence, type Written } from "./working";
 
 /**
  * Writes the caption and methods for a figure. It says only what the files and the settings say.
@@ -163,20 +163,20 @@ export function tells(own: string, values: string[]): boolean {
 /** The caption of a figure, or of its panels one after another, sentence by sentence. */
 export function captionLines(shown: Shown | Shown[], measured: Written[] = []): Line[] {
   const lines = (said: string[], s: Shown, letter = "") => said.map((text, i) => (i ? { text } : doubted(letter + text, s.own ? s.doubts : [])));
-  const lit = litBy(measured);
-  if (!Array.isArray(shown)) return lines(describe(shown, lit), shown);
+  const typed = typedFor(measured);
+  if (!Array.isArray(shown)) return lines(describe(shown, typed), shown);
   const panels = shown.filter((s) => s.traces.length || s.own);
   if (panels.length === 1) return captionLines(panels[0], measured);
   let around = 0;
   // what is true of several panels is said once, at the end
-  const last = LIT.filter((k) => unique(panels.map((s) => lightIn([s], k)).filter((l) => l.length).map((l) => wavelengthOf(l, "", lit))).length === 1);
+  const last = LIT.filter((k) => unique(panels.map((s) => lightIn([s], k)).filter((l) => l.length).map((l) => wavelengthOf(l, "", typed))).length === 1);
   const said = panels.map((s, i) => {
-    if (!s.inset || !i) return describe(panels[(around = i)], lit, last);
-    return insetIn(panels[around], s, lit, last);
+    if (!s.inset || !i) return describe(panels[(around = i)], typed, last);
+    return insetIn(panels[around], s, typed, last);
   });
   const lone = panels.filter((s, i) => !s.inset || !i).length === 1;
   for (const [part, whole] of partsOf(panels.map((s) => s.plate), hostsOf(panels.map((s) => ({ inset: s.inset ? { size: 0 } : undefined }))))) said[part].push(panels[part].inset ? "The dashed box marks this part." : `The dashed box in (${panels[whole].letter ?? whole + 1}) marks this part.`);
-  return [...said.flatMap((s, i) => lines(s, panels[i], lone || (panels[i].inset && i) ? "" : `(${panels[i].letter ?? i + 1}) `)), ...last.flatMap((k) => excitedAt(panels, k, lit)).map((text) => ({ text }))];
+  return [...said.flatMap((s, i) => lines(s, panels[i], lone || (panels[i].inset && i) ? "" : `(${panels[i].letter ?? i + 1}) `)), ...last.flatMap((k) => excitedAt(panels, k, typed)).map((text) => ({ text }))];
 }
 
 const decimals = (v: number) => String(Number(v.toPrecision(4))).replace("-", "\u2212");
@@ -185,12 +185,12 @@ const decimals = (v: number) => String(Number(v.toPrecision(4))).replace("-", "\
 const fromTo = ([a, b]: [number, number], unit: XUnit) => `from ${decimals(isFalling(unit) ? b : a)} to ${decimals(isFalling(unit) ? a : b)}${UNIT[unit] ? `${unit === "2theta" ? "" : " "}${UNIT[unit]}` : ""}`;
 
 /** An inset often shows a part of the plot around it, and then only the part has to be said. */
-function insetIn(around: Shown, s: Shown, lit: Lit, last: Lighted[]): string[] {
-  const own = describe(s, lit, last);
+function insetIn(around: Shown, s: Shown, typed: Typed, last: Lighted[]): string[] {
+  const own = describe(s, typed, last);
   const same = !s.own && !around.own && s.part && s.traces.every((t) => around.traces.includes(t));
   if (!same) return [`Inset: ${/^[A-Z][a-z]/.test(own[0] ?? "") ? own[0].charAt(0).toLowerCase() + own[0].slice(1) : (own[0] ?? "")}`, ...own.slice(1)];
   const some = s.traces.length < around.traces.length;
-  const before = describe(around, lit, last);
+  const before = describe(around, typed, last);
   return [`The inset shows ${some ? list(s.traces.map((t) => t.name)) : "the part"} ${fromTo(s.part!, s.unit)}.`, ...own.slice(1).filter((q) => !before.includes(q))];
 }
 
@@ -200,22 +200,28 @@ type Lighted = (typeof LIT)[number];
 const lightIn = (panels: Shown[], kind: Lighted) => unique(panels.filter((s) => !s.together).flatMap((s) => s.traces)).filter((t) => t.kind === kind && !t.recorded?.simulated);
 
 /** "Emission was excited at 480 nm.", if these panels show any. */
-function excitedAt(panels: Shown[], kind: Lighted, lit: Lit): string[] {
+function excitedAt(panels: Shown[], kind: Lighted, typed: Typed): string[] {
   const mine = lightIn(panels, kind);
   const what = kind === "emission" ? "Emission was" : mine.length > 1 ? "The decays were" : "The decay was";
-  return mine.length ? [`${what} excited at ${wavelengthOf(mine, GAPS[kind === "emission" ? "excitation" : "pulse"], lit)}.`] : [];
+  return mine.length ? [`${what} excited at ${wavelengthOf(mine, GAPS[kind === "emission" ? "excitation" : "pulse"], typed)}.`] : [];
 }
 
-/** The wavelengths of excitation that were typed for a measurement, for spectra whose files don't say them. */
-type Lit = Map<object, number>;
-const litBy = (measured: Written[]): Lit => new Map(measured.flatMap(({ excited }) => (excited ? excited.of.map((t) => [t, excited.at] as const) : [])));
-const waveOf = (t: Trace, lit: Lit) => t.fixed ?? t.prep?.inner?.fixed ?? lit.get(t);
+/** What was typed for a measurement and is true of its traces in all of the text: the wavelength of excitation, and the area of the electrode. */
+interface Typed {
+  lit: Map<object, number>;
+  areas: Map<object, number>;
+}
+const typedFor = (measured: Written[]): Typed => ({
+  lit: new Map(measured.flatMap(({ excited }) => (excited ? excited.of.map((t) => [t, excited.at] as const) : []))),
+  areas: new Map(measured.flatMap(({ electrode, from = [] }) => (electrode ? from.map((t) => [t, electrode] as const) : []))),
+});
+const waveOf = (t: Trace, typed: Typed) => t.fixed ?? t.prep?.inner?.fixed ?? typed.lit.get(t);
 
 /** The wavelength at which these were excited, or detected in the case of excitation spectra, "405 and 480 nm". There is a gap for those of which nobody has said it. */
-function wavelengthOf(traces: Trace[], gap: string, lit: Lit): string {
-  const known = unique(traces.map((t) => waveOf(t, lit))).filter((v) => v !== undefined).sort((a, b) => a - b).map((v) => String(Number(v.toFixed(1))));
+function wavelengthOf(traces: Trace[], gap: string, typed: Typed): string {
+  const known = unique(traces.map((t) => waveOf(t, typed))).filter((v) => v !== undefined).sort((a, b) => a - b).map((v) => String(Number(v.toFixed(1))));
   if (!known.length) return `${gap} nm`;
-  const rest = traces.filter((t) => waveOf(t, lit) === undefined).map((t) => t.name);
+  const rest = traces.filter((t) => waveOf(t, typed) === undefined).map((t) => t.name);
   return `${known.length > 3 ? `${known[0]} to ${known.at(-1)}` : list(known)} nm${rest.length ? ` (${rest.length > 3 ? `${rest.length} others` : list(rest)} at ${gap} nm)` : ""}`;
 }
 
@@ -242,7 +248,7 @@ function followed(traces: Trace[]): { text: string; many: boolean } {
 }
 
 /** `last` are the kinds of spectra whose excitation is said elsewhere. */
-function describe(s: Shown, lit: Lit, last: Lighted[] = []): string[] {
+function describe(s: Shown, typed: Typed, last: Lighted[] = []): string[] {
   const simulated = s.traces.length > 0 && s.traces.every((t) => t.recorded?.simulated);
   const electrons = s.traces.length > 0 && s.traces.every(isPhoto);
   const samples = electrons ? unique(s.traces.map((t) => t.photo?.sample)) : [];
@@ -286,7 +292,7 @@ function describe(s: Shown, lit: Lit, last: Lighted[] = []): string[] {
     }
     if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
   }
-  out.push(...LIT.filter((k) => !last.includes(k)).flatMap((k) => excitedAt([s], k, lit)));
+  out.push(...LIT.filter((k) => !last.includes(k)).flatMap((k) => excitedAt([s], k, typed)));
   if (s.powder?.references.length) out.push(`The bars below mark the lines of ${list(s.powder.references.map((r) => `${r.name} (${r.source})`))}.`);
   if (s.labelled && !s.own && !s.nmr && !s.traces.every((t) => t.kind === "chrom" || t.kind === "cv" || isThermal(t.kind) || isSizing(t.kind) || isSorption(t.kind))) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : electrons ? "Labels on the peaks name the elements and their levels." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the ${s.traces.every(isCurve) ? "peaks" : "bands"}${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
   if (s.barred?.length) out.push(`${capital(barsShow(s.barred))}.`);
@@ -534,8 +540,14 @@ function takenUp(traces: Trace[]): Sentence[] {
   return out;
 }
 
+/** The area of the electrode of these. One that was typed counts more than the one in the file, which is often rounded. */
+function areaOf(traces: Trace[], typed: Typed): string {
+  const areas = traces.map((t) => t.prep?.area ?? typed.areas.get(t) ?? t.recorded?.area).map((a) => (typeof a === "number" ? `${figure(a)} cm\u00b2` : a));
+  return areas.includes(undefined) ? "[area]" : either(areas).replace("\u00b2", "^{2}");
+}
+
 /** How voltammograms and the curves of devices were recorded, one passage for each instrument. */
-function electric(traces: Trace[]): Sentence[] {
+function electric(traces: Trace[], typed: Typed): Sentence[] {
   const out: Sentence[] = [];
   const key = (t: Trace) => `${t.kind} ${t.recorded?.instrument}`;
   for (const k of unique(traces.map(key))) {
@@ -544,8 +556,7 @@ function electric(traces: Trace[]): Sentence[] {
     const name = mine[0].recorded?.instrument;
     const on = name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${name.includes("[") || /potentiostat/i.test(name) ? "" : cell ? " potentiostat" : ""}` : cell ? "[potentiostat]" : "[source meter]";
     const rate = rates(mine) || "[scan rate]";
-    const areas = unique(mine.map((t) => (t.prep?.area ? `${t.prep.area} cm\u00b2` : t.recorded?.area)));
-    const area = areas.length === 1 && areas[0] ? areas[0].replace("\u00b2", "^{2}") : "[area]";
+    const area = areaOf(mine, typed);
     const reference = unique(mine.map((t) => t.prep?.against?.from ?? t.recorded?.reference));
     if (cell) {
       out.push({ text: `Voltammograms were recorded on ${on} at ${rate} and [temperature], with a [material] working electrode (${area}), a [material] counter electrode and ${reference.length === 1 && reference[0] ? `${/^[AEHRS]/.test(reference[0]) ? "an" : "a"} ${reference[0]}` : "a [reference electrode]"} reference electrode.` });
@@ -556,15 +567,14 @@ function electric(traces: Trace[]): Sentence[] {
 }
 
 /** How impedance spectra were recorded, one passage for each instrument. */
-function alternating(traces: Trace[]): Sentence[] {
+function alternating(traces: Trace[], typed: Typed): Sentence[] {
   const out: Sentence[] = [];
   for (const name of unique(traces.map((t) => t.recorded?.instrument))) {
     const mine = traces.filter((t) => t.recorded?.instrument === name);
     const f = mine.flatMap((t) => (t.hertz ? Array.from(t.hertz) : []));
-    const areas = unique(mine.map((t) => (t.prep?.area ? `${t.prep.area} cm\u00b2` : t.recorded?.area)));
     const on = name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${name.includes("[") || /potentiostat/i.test(name) ? "" : " potentiostat"}` : "[potentiostat]";
     out.push({ text: `Impedance spectra were recorded on ${on}${f.length ? ` from ${hertz(f.reduce((a, b) => Math.max(a, b)))} to ${hertz(f.reduce((a, b) => Math.min(a, b)))}` : ""}, with an amplitude of [amplitude] around [potential, such as that of the open circuit], at [temperature].` });
-    out.push({ text: `The cell had a [material] working electrode (${areas.length === 1 && areas[0] ? areas[0].replace("\u00b2", "^{2}") : "[area]"}), a [material] counter electrode and a [reference electrode] in [electrolyte].` });
+    out.push({ text: `The cell had a [material] working electrode (${areaOf(mine, typed)}), a [material] counter electrode and a [reference electrode] in [electrolyte].` });
   }
   return out;
 }
@@ -740,7 +750,7 @@ function photoelectrons(traces: Trace[]): Sentence[] {
   return out;
 }
 
-function recording(traces: Trace[], lit: Lit): Sentence[] {
+function recording(traces: Trace[], typed: Typed): Sentence[] {
   const out: Sentence[] = [];
   if (traces.some((t) => t.recorded?.simulated)) out.push({ text: `${traces.every((t) => t.recorded?.simulated) ? "The data are" : "Some of the data are"} simulated examples that come with Quantaplot.` });
   const all = traces.filter((t) => !t.recorded?.simulated);
@@ -762,9 +772,9 @@ function recording(traces: Trace[], lit: Lit): Sentence[] {
       if (settings.length) rest += `, with ${list(settings)}`;
       if (r.every((q) => q.baseline)) rest += `${settings.length ? "," : ""} and the instrument's baseline correction on`;
       const slits = `slits of ${either(r.map((q) => q.slits)) || "[slit widths]"}`;
-      if (g.kinds[0] === "emission") rest += `, with excitation at ${wavelengthOf(these, GAPS.excitation, lit)} and ${slits}`;
-      if (g.kinds[0] === "excitation" && these.some((t) => waveOf(t, lit) !== undefined)) rest += `, with detection at ${wavelengthOf(these, GAPS.detection, lit)} and ${slits}`;
-      if (g.kinds[0] === "decay") rest += `, with excitation at ${wavelengthOf(these, GAPS.pulse, lit)} and detection at ${GAPS.detection} nm`;
+      if (g.kinds[0] === "emission") rest += `, with excitation at ${wavelengthOf(these, GAPS.excitation, typed)} and ${slits}`;
+      if (g.kinds[0] === "excitation" && these.some((t) => waveOf(t, typed) !== undefined)) rest += `, with detection at ${wavelengthOf(these, GAPS.detection, typed)} and ${slits}`;
+      if (g.kinds[0] === "decay") rest += `, with excitation at ${wavelengthOf(these, GAPS.pulse, typed)} and detection at ${GAPS.detection} nm`;
       if (curve) {
         // light that is followed over time is that of one wavelength
         const { text, many } = followed(these);
@@ -790,8 +800,8 @@ function recording(traces: Trace[], lit: Lit): Sentence[] {
   out.push(...photoelectrons(all.filter((t) => isPhoto(t) && !t.calculated)));
   out.push(...powders(all.filter((t) => t.kind === "xrd" && !t.calculated)));
   out.push(...chromatography(all.filter((t) => t.kind === "chrom")));
-  out.push(...electric(all.filter((t) => t.kind === "cv" || t.kind === "iv")));
-  out.push(...alternating(all.filter((t) => isImpedance(t.kind))));
+  out.push(...electric(all.filter((t) => t.kind === "cv" || t.kind === "iv"), typed));
+  out.push(...alternating(all.filter((t) => isImpedance(t.kind)), typed));
   out.push(...thermally(all.filter((t) => isThermal(t.kind))));
   out.push(...scattered(all.filter((t) => isSizing(t.kind))));
   out.push(...takenUp(all.filter((t) => isSorption(t.kind))));
@@ -873,7 +883,7 @@ export function methods(shown: Shown | Shown[], used: Trace[], measured: Written
       })
       .join(" ");
   const program: Sentence = { text: `${measured.length ? "Figures were drawn and values measured" : "Figures were drawn"} with Quantaplot ${version} (https://finnpurcellmilton.github.io/quantaplot/).` };
-  const said = [recording(used, litBy(measured)), pictures, [...preparation(used), ...shifts, ...treatment, ...how, program]].filter((p) => p.length);
+  const said = [recording(used, typedFor(measured)), pictures, [...preparation(used), ...shifts, ...treatment, ...how, program]].filter((p) => p.length);
   return {
     lines: { results: measured.map((w) => [doubted(w.result, unique([...(w.doubts ?? []), ...otherwise(w, measured)]))]), methods: said },
     results: measured.map((w) => w.result),

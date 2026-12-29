@@ -351,6 +351,7 @@ export function circuitReport(t: Spectrum, f: CircuitFit, j: Judged, cell: Cell 
       ...(c.diffusion !== "none" ? [{ text: `${DIFFUSE[c.diffusion]} is the impedance of ${c.diffusion === "deep" ? "diffusion in a deep liquid (Warburg)" : c.diffusion === "open" ? "diffusion through a layer that is open at the far side" : "diffusion into a layer that is closed at the far side"}.`, cites: [CITE.jacobsen] }] : []),
       ...(c.cpe && c.layout !== "line" ? [{ text: "Capacitances were calculated from the constant phase elements by the equation of Brug.", cites: [CITE.brug] }] : []),
     ],
+    ...(!perArea(t) && { electrode: cell.area }),
   };
   return out;
 }

@@ -262,7 +262,7 @@ function tellVersion(source: string): void {
   if (!by || by.version === version) return;
   const on = by.at ? ` and saved on ${by.at.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : "";
   const older = isBefore(by.version, version.split(".").map(Number) as [number, number, number]);
-  const p = problem(`This work was made with version ${by.version} of Quantaplot${on}. This is version ${version}, ${older ? "so some numbers may be different now." : "which is older. Load the page again to get the newest one."}`);
+  const p = problem(`This work was made with version ${by.version} of Quantaplot${on}. This is version ${version}, ${older ? "so some numbers may be different now. A file that was read wrongly then has to be opened again." : "which is older. Load the page again to get the newest one."}`);
   if (older) p.querySelector("span")!.append(" ", el("a", { href: $<HTMLAnchorElement>("version").href, target: "_blank", rel: "noopener" }, "What was corrected"));
 }
 

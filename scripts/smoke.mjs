@@ -954,7 +954,7 @@ async function saving(errors) {
     return (await page.locator("#problems").innerText()).replace(/\s+/g, " ");
   };
   const [older, newer, same] = [await told("a.quantaplot", by("0.20.0")), await told("b.quantaplot", by("99.0.0")), await told("c.quantaplot", saved.bytes)];
-  check("work of an older version says so, with its day", /This work was made with version 0\.20\.0 of Quantaplot and saved on 12 February 2026\. This is version [\d.]+, so some numbers may be different now\. What was corrected/.test(older), older);
+  check("work of an older version says so, with its day", /This work was made with version 0\.20\.0 of Quantaplot and saved on 12 February 2026\. This is version [\d.]+, so some numbers may be different now\. A file that was read wrongly then has to be opened again\. What was corrected/.test(older), older);
   check("and work of a newer one", /with version 99\.0\.0 of Quantaplot and saved on 12 February 2026\. This is version [\d.]+, which is older\. Load the page again/.test(newer) && !newer.includes("corrected"), newer);
   check("and that of this version doesn't", !same.includes("version"), same);
   check("saved work has its day in it", Math.abs(Date.now() - new Date(JSON.parse(saved.bytes.toString("utf8")).saved)) < 600_000);

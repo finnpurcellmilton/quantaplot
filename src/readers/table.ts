@@ -52,6 +52,8 @@ const isNumber = (v: unknown): v is number => typeof v === "number" && Number.is
 /** Fewer points than this make no trace, unless a file has nothing longer. Then it may be a calibration. */
 const FEWEST = 8;
 const FEWEST_OF_ALL = 3;
+/** Shorter tables beside a curve aren't told of. They are nearly always results, such as those of three samples. */
+const FEWEST_TOLD = 4;
 const HEADINGS = 4;
 /** The columns of one sample are no more than this where two of them stand side by side. */
 const BESIDE = 12;
@@ -549,7 +551,7 @@ function shortOnes(grid: Grid, long: Table[], drawn: () => Spectrum[]): Short[] 
     for (const c of mine) columns[c].fill(undefined, t.from, t.to);
   }
   const isLeft = (t: Table) => {
-    const curves = t.columns.map((c) => numbers(t, c)).filter((y, k) => t.columns[k] !== t.x && pointsIn(numbers(t, t.x), y) >= FEWEST_OF_ALL);
+    const curves = t.columns.map((c) => numbers(t, c)).filter((y, k) => t.columns[k] !== t.x && pointsIn(numbers(t, t.x), y) >= FEWEST_TOLD);
     return curves.length > 0 && !drawn().some((d) => curves.some((y) => y.every((v) => Number.isNaN(v) || d.y.includes(v))));
   };
   const placeOf = (t: Table) => (!long.length ? "other sheet" : long.some((l) => l.from < t.to && l.to > t.from) ? "beside" : "same sheet");

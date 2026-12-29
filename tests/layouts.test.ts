@@ -1044,10 +1044,11 @@ describe("a table that is too short to be read beside a longer one is told of", 
     expect((await sheets([["Potential (V)", "Current (mA)"], ...loop], { Fits: short })).map(([, ...notes]) => notes)).toEqual([[one]]);
   });
 
-  test("but not where it is read, where a chart shows it, or where the numbers below are a mean and the like", async () => {
+  test("but not where it is read, where a chart shows it, where it holds the results of three samples, or where the numbers below are a mean and the like", async () => {
     const chart = `<c:chartSpace xmlns:c="c"><c:chart><c:plotArea><c:scatterChart><c:ser><c:xVal><c:numRef><c:f>Fits!$A$2:$A$6</c:f></c:numRef></c:xVal><c:yVal><c:numRef><c:f>Fits!$B$2:$B$6</c:f></c:numRef></c:yVal></c:ser></c:scatterChart></c:plotArea></c:chart></c:chartSpace>`;
     expect(await sheets(short, {})).toEqual([[5]]);
     expect(await sheets(long, { Again: long })).toEqual([[61], [61]]);
+    expect(await sheets(long, { Results: short.slice(0, 4) })).toEqual([[61]]);
     expect(await sheets(long, { Fits: short }, chart)).toEqual([[5], [61]]);
     expect(await sheets([...long, ["Mean", 0.3], ["SD", 0.1], ["Max", 1.02], ["Min", 0.02]], {})).toEqual([[61]]);
   });

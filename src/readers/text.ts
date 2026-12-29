@@ -5,7 +5,7 @@ import { ReadError, tidy, type Kind, type Place, type Recorded, type Spectrum } 
 import { conditionOf } from "../core/series";
 import { alikeInSteps, aloneNote, rateText, baseName, decayKind, DRIVEN, errorIn, errorsAmong, errorsNote, isNext, isPosition, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type Beside } from "./columns";
 import { electrodePairs, mended } from "./electrode";
-import { listed, listedOver, overTable, titleFor } from "./heads";
+import { listed, listedOver, loneIn, overTable, titleFor } from "./heads";
 import { checkG } from "./jasco";
 import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, mayHaveErrors, numberFrom, plusMinus, unsureNote, type Hole, type Mark, type Unsure } from "./numbers";
@@ -91,7 +91,12 @@ interface Block {
   /** The lines that hold a row, and those that were left out between them. */
   rows: number[];
   lost: number[];
+  /** The table above, whose titles count for this one as well. */
+  under?: Block;
 }
+
+/** Excel writes the marks between the cells in an empty row too. */
+const isBlank = (line: string): boolean => /^[\s,;]*$/.test(line);
 
 /** So many lines of something else can stand between the rows of one table, such as a remark or its titles again on a new page. */
 const BETWEEN = 5;
@@ -100,7 +105,7 @@ const BETWEEN = 5;
 function blocksIn(lines: string[], { sep, split }: Layout): Block[] {
   const cells = lines.map((l) => (/\d/.test(l) ? split(l) : null));
   const kind = cells.map((c): Row => (c ? rowOf(c, sep) : null));
-  const blank = (i: number) => lines[i].trim() === "";
+  const blank = (i: number) => isBlank(lines[i]);
   const runs: Block[] = [];
   for (let i = 0; i < kind.length; i++) {
     if (kind[i] !== "row") continue;
@@ -272,11 +277,24 @@ function findBlocks(lines: string[]): Found | null {
   const width = (b: Block) => layout.split(lines[b.rows[b.rows.length >> 1]]).length;
   const titles = (b: Block) => {
     let i = b.rows[0] - 1;
-    while (i >= 0 && lines[i].trim() === "") i--;
+    while (i >= 0 && isBlank(lines[i])) i--;
     return i >= 0 && !blocks.some((q) => q.rows[q.rows.length - 1] === i) ? lines[i].trim() : "";
   };
   const many = blocks.filter((b) => b !== main && b.rows.length >= SECOND);
-  const alike = many.filter((b) => width(b) === width(main) && titles(b) === titles(main));
+  // a spectrum can stand under another one without titles of its own, with nothing between them or with its name
+  const positions = (b: Block) => {
+    const first = b.rows.map((i) => layout.split(lines[i]).find((c) => c !== "") ?? "");
+    const [mark] = marksIn([first], layout.sep).decimal;
+    return first.map((c) => numberFrom(c, mark));
+  };
+  for (const [k, b] of blocks.entries()) {
+    const a = blocks[k - 1];
+    if (!a || a.rows.length < SECOND || b.rows.length < SECOND || width(a) !== width(b)) continue;
+    const between = lines.slice(a.rows[a.rows.length - 1] + 1, b.rows[0]).map(layout.split).filter((c) => c.some(Boolean));
+    if (between.length < 2 && between.every((c) => loneIn(c)) && alikeInSteps(positions(a), positions(b))) b.under = a.under ?? a;
+  }
+  const root = (b: Block) => b.under ?? b;
+  const alike = many.filter((b) => root(b) === root(main) || (width(b) === width(main) && titles(b) === titles(main)));
   // over a table there can be numbers among the settings, but what stands under it was measured or worked out
   const below = blocks.filter((b) => b.rows.length < SECOND && b.rows[0] > main.rows[0] && (b.rows.length >= FEWEST || width(b) === width(main)));
   return { layout, blocks: [main, ...alike].sort((a, b) => a.rows[0] - b.rows[0]), others: [...many.filter((b) => !alike.includes(b)), ...below].sort((a, b) => a.rows[0] - b.rows[0]) };
@@ -397,10 +415,12 @@ export function readTables(text: string, source: string): Spectrum[][] {
   const inside = new Set(blocks.flatMap((b) => b.rows));
   const around = lines.filter((_, i) => !inside.has(i));
   const tables: Spectrum[][] = [];
+  const titles = new Map<Block, number | undefined>();
   let problem: unknown;
   for (const [k, b] of blocks.entries()) {
     try {
-      tables.push(readBlock(lines, b, k ? blocks[k - 1].rows[blocks[k - 1].rows.length - 1] + 1 : 0, found.layout, around, source));
+      tables.push(readBlock(lines, b, k ? blocks[k - 1].rows[blocks[k - 1].rows.length - 1] + 1 : 0, found.layout, around, source, b.under && titles.get(b.under)));
+      titles.set(b, tables[tables.length - 1][0].at?.titles);
     } catch (e) {
       problem = e;
     }
@@ -429,8 +449,8 @@ export function lostNote(lines: string[], { rows, lost }: Block): string[] {
   return [real.length > 1 ? `${real.length} lines between the readings were left out, such as ${one}.` : `A line between the readings was left out: ${one}.`];
 }
 
-/** The spectra in one table of a text. What stands over it is no further up than line `from`. */
-function readBlock(lines: string[], block: Block, from: number, layout: Layout, around: string[], source: string): Spectrum[] {
+/** The spectra in one table of a text. What stands over it is no further up than line `from`, but for `titles` that it shares with the table above. */
+function readBlock(lines: string[], block: Block, from: number, layout: Layout, around: string[], source: string, titles?: number): Spectrum[] {
   const { split } = layout;
   const start = block.rows[0];
   const found = numbersOf(lines, block, layout);
@@ -439,7 +459,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   // a name stands before the first reading of each sample only, and the rows under it are no table without that one
   const first = start > from ? split(lines[start - 1]) : [];
   if (first.slice(0, full[0]).some(Boolean) && first.filter((c) => numeral(c, layout.sep)).length > 1) throw new ReadError("No columns of numbers were found in this file.");
-  const tops = lines.map((_, i) => i).slice(Math.max(from, start - 3), start).filter((i) => lines[i].trim() !== "");
+  const tops = [...(titles === undefined ? [] : [titles]), ...lines.map((_, i) => i).slice(Math.max(from, start - 3), start).filter((i) => !isBlank(lines[i]))];
   const above = tops.map((i) => title(split(lines[i])));
   const before = rows.length;
   const across = numbersAcross(rows, above, marks);
@@ -565,7 +585,8 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
       const ys = own.length ? own : all;
       const several = ys.length > 1 || starts.length > 1;
       const alike = ys.length > 1 && ys.every((c) => text1(c) === text1(ys[0]));
-      const sample = starts.length > 1 ? (over[x] ?? "") : "";
+      // a name under the titles is that of this part of the table
+      const sample = starts.length > 1 || (heads.at(-2)?.at ?? 0) > (titled ?? 0) ? (over[x] ?? "") : "";
       for (const c of ys) {
         const label = several ? (alike ? nameBy(c, x).replace(/ [([][^()[\]]*[)\]]\)$/, ")") : nameBy(c, x)) : "";
         const said = over[c] || (sample && (ys.length > 1 && label ? `${sample} (${text1(c)})` : sample)) || label || (ys.length === 1 ? over[0] : "");
@@ -616,7 +637,8 @@ function aloneUnder(lines: string[], last: number, { sep, split }: Layout, x: nu
   if (sep === " ") return out;
   for (let [i, gap] = [last + 1, 0]; i < lines.length && gap < 3; i++) {
     const cells = split(lines[i]);
-    if (cells.every((c) => c === "")) gap++;
+    // a line such as "Unknowns" can stand over them
+    if (cells.every((c) => c === "") || (!out.length && loneIn(cells))) gap++;
     else {
       const v = numberFrom(cells[y] ?? "", mark);
       if (!Number.isFinite(v) || numeral(cells[x] ?? "", sep)) break;

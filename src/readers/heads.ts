@@ -131,13 +131,27 @@ function unitsUnderNames(list: Row[], x: number): Row[] {
   return [...list.slice(0, k), ...list.slice(k + 1, -1), { at: last.at, cells: last.cells.map((s, c) => (c === x ? s : withUnit(words[c], s))) }];
 }
 
+/** The word in a row that holds nothing else. */
+export function loneIn(cells: string[]): string {
+  const some = cells.filter((s) => s !== "");
+  return some.length === 1 && /\p{L}/u.test(some[0]) && !isNumeral(some[0]) ? some[0] : "";
+}
+
+/** The name of what follows can stand alone under the titles of the whole table. It goes over them. */
+function nameOverTitles(list: Row[], x: number): Row[] {
+  const [up, low] = [list[list.length - 2], list[list.length - 1]];
+  const word = up ? loneIn(low.cells) : "";
+  if (!word || low.cells[x] !== word || isAcross(word) || isUnit(word) || !isAcross(up.cells[x]) || !besides(up.cells, x).some(Boolean)) return list;
+  return [...list.slice(0, -2), ...(LABEL.test(word) ? [] : [low]), up];
+}
+
 /** The rows over a table in one order: names of samples, and then what each column holds, with its unit. `x` is the column of positions. */
 export function arranged(given: Row[], x = 0): Row[] {
   const width = given.reduce((n, r) => Math.max(n, r.cells.length), 0);
   const list = given.map(({ at, cells }): Row => ({ at, cells: Array.from({ length: width }, (_, c) => cells[c]?.trim() ?? "") }));
   // a line drawn under the titles is none of them
   const isLine = ({ cells }: Row) => cells.some(Boolean) && cells.every((s) => !s || /^[-=_*~\u2500]{3,}$/.test(s));
-  return unitsUnderNames(namesFirst(withUnits(list.filter((r) => !isLine(r)), x), x), x);
+  return unitsUnderNames(namesFirst(nameOverTitles(withUnits(list.filter((r) => !isLine(r)), x), x), x), x);
 }
 
 /**

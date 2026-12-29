@@ -1,14 +1,14 @@
-import { aloneNote, baseName, DRIVEN, errorIn, errorsAmong, errorsNote, isCompared, isNext, isPosition, isResult, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type ErrorColumn } from "./columns";
+import { alikeInSteps, aloneNote, baseName, DRIVEN, errorIn, errorsAmong, errorsNote, isCompared, isNext, isPosition, isResult, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type ErrorColumn } from "./columns";
 import { isWavelength } from "../core/scan";
 import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
 import type { Spectrum } from "../core/types";
 import { electrodePairs } from "./electrode";
-import { arranged, isLetter, isUnit, listedOver, titleFor, withUnit, type Row } from "./heads";
+import { arranged, isLetter, isUnit, listedOver, loneIn, titleFor, withUnit, type Row } from "./heads";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, plusMinus, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
-import { readText } from "./text";
+import { lostNote, readText } from "./text";
 import { impedanceSets } from "./impedance";
 import { isothermSets } from "./isotherm";
 import { sizerSets } from "./sizer";
@@ -64,6 +64,8 @@ interface Table {
   columns: number[];
   /** The X column. It can lie to the left of the table, when several share it. */
   x: number;
+  /** The first row of the table above, whose titles count for this one as well. */
+  under?: number;
 }
 
 /** Where numbers are stored as text, such as "1,234", they are read as the column shows that they are meant. */
@@ -134,20 +136,45 @@ function isGap(grid: Grid, column: number, row: number): boolean {
 /** Columns that can hold the positions, besides those that only rise or only fall: any that run back, or any with a title. */
 type Wanted = "back" | "titled";
 
-/** Every stretch of numbers in a column. Up to two empty cells don't end it, and neither do words for missing readings. */
-function runsOf(grid: Grid, column: number, fewest: number, also?: Wanted): Run[] {
+/** Do the positions go on behind a remark in row `r` as they went up to row `to`? */
+function goesOn(cells: Grid["columns"][number], to: number, r: number): boolean {
+  const next = isNumber(cells[r + 1]) ? r + 1 : r + 2;
+  const [a, b, c] = [cells[to - 2], cells[to - 1], cells[next]];
+  const steps = isNumber(a) && isNumber(b) && isNumber(c) ? (c - b) / (b - a) : 0;
+  return steps > 0 && steps <= 1.6 * (next - to + 1);
+}
+
+/** The rows with one word and nothing else, such as the name of the next spectrum over its readings. */
+function rowsNamed({ columns }: Grid): Set<number> {
+  const all = Array.from({ length: Math.max(0, ...columns.map((c) => c.length)) }, () => 0);
+  for (const c of columns) c.forEach((v, r) => (all[r] += v === "" || v === undefined ? 0 : typeof v === "string" ? 1 : 2));
+  return new Set(all.flatMap((n, r) => (n === 1 ? [r] : [])));
+}
+
+/** Every stretch of numbers in a column. Up to two empty cells don't end it, and neither do words for missing readings, or a remark between two of them. */
+function runsOf(grid: Grid, column: number, fewest: number, named: Set<number>, also?: Wanted): Run[] {
   const cells = grid.columns[column];
   const out: Run[] = [];
   for (let from = 0; from < cells.length; from++) {
     if (!isNumber(cells[from])) continue;
     let to = from + 1;
+    const remarks = new Set<number>();
+    let climbing = true;
     for (let gap = 0, r = to; r < cells.length && gap < 3; r++) {
       if (isNumber(cells[r])) [to, gap] = [r + 1, 0];
-      else if (cells[r] === undefined || cells[r] === "") gap++;
-      else if (!isGap(grid, column, r)) break;
+      else if (cells[r] === undefined || cells[r] === "") {
+        if (climbing && named.has(r) && isNumber(cells[r + 1]) && !goesOn(cells, to, r)) {
+          climbing = strictlyMonotonic(cells.slice(from, to).filter(isNumber));
+          if (climbing) break;
+        }
+        gap++;
+      } else if (!isGap(grid, column, r)) {
+        if (!goesOn(cells, to, r)) break;
+        remarks.add(r);
+      }
     }
     if (to - from >= fewest) {
-      const values = cells.slice(from, to);
+      const values = remarks.size ? cells.slice(from, to).filter((_, i) => !remarks.has(from + i)) : cells.slice(from, to);
       const title = titleOver(grid, column, from);
       const loop = () => (also === "back" || DRIVEN.test(title)) && sweepsIn(values as number[], values as number[]) !== null;
       const rising = values.every(isNumber) && (strictlyMonotonic(values) || (fewest < FEWEST && repeated(values)) || loop());
@@ -195,7 +222,8 @@ function titleOver(grid: Grid, column: number, row: number): string {
  * of a voltammogram runs back, and is known by its title. So are the amounts of two samples side by side, in any order.
  */
 function tablesIn(grid: Grid, fewest: number, also?: Wanted): Table[] {
-  const runs = grid.columns.flatMap((_, c) => runsOf(grid, c, fewest, also));
+  const named = rowsNamed(grid);
+  const runs = grid.columns.flatMap((_, c) => runsOf(grid, c, fewest, named, also));
   const head = (c: number, row: number) => titleOver(grid, c, row);
   const tables: Table[] = [];
   const near = (a: number, b: number) => Math.abs(a - b) <= 2;
@@ -234,6 +262,15 @@ function tablesIn(grid: Grid, fewest: number, also?: Wanted): Table[] {
     }
     if (run.climbs || next || runs.some((r) => follows(run, r))) tables.push({ from: run.from, to: run.to, columns: [c], x: c });
     else lost = c;
+  }
+  for (const t of tables) {
+    const above = tables.findLast((u) => u.x === t.x && u.to <= t.from && u.columns.length > 1);
+    if (!above || t.x !== t.columns[0]) continue;
+    // a row with a name ends the positions above it, but not the readings beside them, which have an empty cell there
+    if (t.columns.length === 1) t.columns.push(...above.columns.filter((c) => c !== t.x && grid.columns[c].slice(t.from, t.to).some(isNumber)));
+    const own = rowsOver(grid, t.columns, t.from);
+    const xs = (u: Table) => grid.columns[u.x].slice(u.from, u.to).filter(isNumber);
+    if (own.length < 2 && own.every((r) => loneIn(r.cells)) && alikeInSteps(xs(above), xs(t))) t.under = above.under ?? above.from;
   }
   return tables.flatMap((t) => inTurns(grid, t, head));
 }
@@ -375,7 +412,8 @@ function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): O
   for (const t of tablesIn(grid, fewest, also).map((t) => (cornered(grid, t) ? { ...t, from: t.from + 1 } : t))) {
     const numbers = (c: number) => Array.from(grid.columns[c].slice(t.from, t.to), (v) => (isNumber(v) ? v : NaN));
     // a potentiostat writes the time first, and that is seldom what the current is plotted against
-    const rows = headsIn(grid, [...new Set([t.x, ...t.columns])], t.from, t.x);
+    const used = [...new Set([t.x, ...t.columns])];
+    const rows = t.under === undefined ? headsIn(grid, used, t.from, t.x) : arranged([...headsIn(grid, used, t.under, t.x).slice(-1), ...rowsOver(grid, used, t.from)], t.x);
     const title = (c: number) => rows.findLast((r) => r.cells[c])?.cells[c] ?? "";
     const measured = electrodePairs(t.columns.map(title), t.columns.map(numbers));
     const across = measured ? t.columns[measured[0].x] : t.x;
@@ -422,7 +460,8 @@ function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): O
             rate: measured?.[0].rate,
           });
           const at = { ...(grid.sep === undefined && { sheet: grid.title }), sep: grid.sep ?? "\t", from: t.from, to: t.to - 1, ...(rows.length && { titles: rows.at(-1)!.at }), x: across, y: c, ...(e && { errors: e.at }), ...(names !== undefined && { names }) };
-          const notes = [...aloneNote(aloneIn(grid, t, across, c), xHead[0] ?? ""), ...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(grid.unsure ? [unsureNote(grid.unsure)] : []), ...(grid.note ? [grid.note] : []), ...(grid.blank ? [blankNote(grid.blank)] : [])];
+          const remarks = grid.columns[across].slice(t.from, t.to).filter((v): v is string => typeof v === "string" && !isMissing(v) && !xHead.includes(v.trim()));
+          const notes = [...lostNote(remarks, { rows: [0], lost: remarks.map((_, i) => i) }), ...aloneNote(aloneIn(grid, t, across, c), xHead[0] ?? ""), ...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(grid.unsure ? [unsureNote(grid.unsure)] : []), ...(grid.note ? [grid.note] : []), ...(grid.blank ? [blankNote(grid.blank)] : [])];
           return { ...s, ...(grid.sep !== "" && { at }), ...(notes.length && { warnings: [...s.warnings, ...notes] }) };
         },
       });

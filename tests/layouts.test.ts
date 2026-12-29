@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { sweepsApart } from "../src/core/sweeps";
 import type { Spectrum } from "../src/core/types";
 import { openFile, readPasted, type Opened } from "../src/readers";
 import { leavesOf, readBy, startWith } from "../src/readers/byhand";
@@ -512,4 +513,60 @@ test("the baselines that a Cary spectrometer saves beside the samples stay in th
   // one that is all there is can be looked at, and so can what somebody calls so in a table of their own
   expect(await shown(["Baseline 100%T"])).toEqual([["Baseline 100%T", "transmittance", false]]);
   expect(await shown(["Baseline", "Dots 1"])).toEqual([["Baseline", "absorption", false], ["Dots 1", "absorption", false]]);
+});
+
+describe("spectra one below the other, under titles that stand there once", () => {
+  const scan = (at: number, from = 0, to = 61): Cell[][] => NM.slice(from, to).map((nm): Cell[] => [nm, bell(nm, at)]);
+  const TITLES: Cell[] = [W, Q];
+  /** What the page lists: each trace with its name, kind, number of readings and top. */
+  const listed = (found: Spectrum[]) => found.flatMap(sweepsApart).map((t) => [t.name.replace(/^(a|My data|Pasted|Sheet)\b/, "file"), t.kind, t.xUnit, t.x.length, seen(t)[5]]);
+  const each = async (rows: Cell[][], ...expected: unknown[]) => {
+    for (const [how, found] of await ways(rows)) expect([how, ...listed(found)]).toEqual([how, ...expected]);
+  };
+  const [A, B] = [["Dots A", "absorption", "nm", 61, 480], ["Dots B", "absorption", "nm", 61, 560]];
+
+  test("are told apart by the names over them, in either column", async () => {
+    await each([TITLES, ["Dots A", null], ...scan(480), ["Dots B", null], ...scan(560)], A, B);
+    await each([TITLES, [null, "Dots A"], ...scan(480), [null, "Dots B"], ...scan(560)], A, B);
+    await each([TITLES, ["Dots A", null], ...scan(480), [null, null], ["Dots B", null], ...scan(560)], A, B);
+    const short = [0, 1, 2, 5, 10, 20, 50, 100].map((c): Cell[] => [c, 0.01 * c]);
+    await each([["Concentration (uM)", Q], ["dye 1", null], ...short, ["dye 2", null], ...short], ["dye 1", "absorption", "other", 8, 100], ["dye 2", "absorption", "other", 8, 100]);
+  });
+
+  test("keep both of their readings", async () => {
+    const both = (at: number) => NM.map((nm): Cell[] => [nm, bell(nm, at), bell(nm, at + 40)]);
+    for (const [how, found] of await ways([[W, Q, "Emission"], ["Dots A", null, null], ...both(480), ["Dots B", null, null], ...both(560)])) {
+      expect([how, ...found.map((t) => [t.name.slice(0, 6), t.kind, seen(t)[5]])]).toEqual([how, ["Dots A", "absorption", 480], ["Dots A", "emission", 520], ["Dots B", "absorption", 560], ["Dots B", "emission", 600]]);
+      expect(new Set(found.map((t) => t.name)).size).toBe(4);
+    }
+  });
+
+  test("are two without names as well, whatever number of empty rows stands between them", async () => {
+    const two = [["file (scan 1)", "absorption", "nm", 61, 480], ["file (scan 2)", "absorption", "nm", 61, 560]];
+    await each([TITLES, ...scan(480), ...scan(560)], ...two);
+    await each([TITLES, ...scan(480), [null, null], ...scan(560)], ...two);
+    await each([TITLES, ...scan(480), [null, null], [null, null], [null, null], ...scan(560)], ["file 1", ...two[0].slice(1)], ["file 2", ...two[1].slice(1)]);
+  });
+
+  test("chromatograms too, which were drawn as one curve that jumps between them", async () => {
+    const run = (at: number) => Array.from({ length: 101 }, (_, i): Cell[] => [i / 10, Math.round(1000 * Math.exp(-(((i / 10 - at) / 0.3) ** 2)))]);
+    await each([["Time (min)", "Signal (mAU)"], ...run(3), ...run(5)], ["file (scan 1)", "chrom", "min", 101, 3], ["file (scan 2)", "chrom", "min", 101, 5]);
+  });
+
+  test("a remark in the first column ends no spectrum that goes on behind it", async () => {
+    for (const [how, [t, ...more]] of await everyWay([TITLES, ...scan(480, 0, 30), ["lamp changed", null], ...scan(480, 30)])) {
+      expect([how, more.length, t.x.length, t.warnings.length]).toEqual([how, 0, 61, 1]);
+      expect(t.warnings[0]).toMatch(/^A line between the readings was left out: .lamp changed/);
+    }
+  });
+
+  test("another table under a spectrum is none of them", async () => {
+    const [t, ...more] = await text([TITLES, ...scan(480), ["Peaks", null], ...[3, 9, 1, 7, 2, 8, 4, 6, 5].map((v, i): Cell[] => [i + 1, v])].map((r) => r.join(",")).join("\n"));
+    expect([more.length, t.x.length, t.warnings]).toEqual([0, 61, ["Another table in this file was not read. It has 9 rows and begins in line 64."]]);
+  });
+
+  test("readings of unknown samples are told of, also with a line of their own over them", async () => {
+    const amounts = [0, 1, 2, 5, 10, 20, 50, 100];
+    for (const [how, [t]] of await everyWay([["Concentration (uM)", Q], ...amounts.map((c): Cell[] => [c, 0.01 * c]), ["Unknowns", null], [null, 0.33], [null, 0.44]])) expect([how, t.x.length, t.warnings[0]?.split(". ")[0]]).toEqual([how, 8, "2 readings have no concentration beside them and were left out: 0.33 and 0.44"]);
+  });
 });

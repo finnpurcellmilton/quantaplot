@@ -273,7 +273,7 @@ export function spectrumOf(given: Pair): Spectrum {
     return asElectric({ ...s, ...(!cycles && { down: falling(p.x) }), ...(p.rate && { recorded: { scan: rateText(p.rate) } }), ...(cycles && { sweeps: waysWith(cycles.sweeps, p), warnings: [...s.warnings, ...left(cycles.of)] }) });
   }
   // shifts only ever go one way
-  if (!["other", "nm", "eV", "cm-1", "raman", "2theta", "ns"].includes(s.xUnit) || s.x.length < 2) return s;
+  if (!["other", "nm", "eV", "cm-1", "raman", "2theta", "q", "ns", "min"].includes(s.xUnit) || s.x.length < 2) return s;
   const [lo, hi] = [s.x[0], s.x[s.x.length - 1]];
   if (s.samples) return s;
   const real = tidy(p.x, p.y).x;

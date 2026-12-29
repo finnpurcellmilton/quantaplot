@@ -261,6 +261,8 @@ export function holesIn(x: ArrayLike<number>, y: ArrayLike<number>, cell: (i: nu
   for (let i = 0; i < y.length; i++) {
     if (Number.isFinite(y[i])) continue;
     const says = cell(i).trim();
+    // an empty row has neither a position nor a reading
+    if (says === "" && !Number.isFinite(x[i])) continue;
     const outside = i < first || i > last;
     if (outside && FILLED.test(says)) continue;
     if (says === "") empty++;

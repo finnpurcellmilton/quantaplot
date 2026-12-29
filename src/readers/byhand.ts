@@ -9,7 +9,7 @@ import { ERROR_NAME, type GivenError } from "../core/bars";
 import { baseName, errorIn, errorsAmong, falling, kindOf, ownersOf, spectrumOf, strictlyMonotonic, unitOf, withBeside, type Beside, type Role } from "./columns";
 import { isCompound, openCompound } from "./compound";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isNumeral, marksIn, numberFrom, plusMinus, withoutPercent, type Mark, type Unsure } from "./numbers";
-import { isLetter, listed, listedOver, overTable, titleFor, type Row } from "./heads";
+import { arranged, isLetter, listed, listedOver, loneIn, overTable, titleFor, type Row } from "./heads";
 import { isQuantity } from "./sets";
 import { headsIn, letters, nameOf, rowsOver, titlesOf, type Grid } from "./table";
 import { fromShimadzu } from "./shimadzu";
@@ -314,9 +314,13 @@ function namesFor(roles: Role[], y: number): number {
 function headsFor(leaf: Leaf, { from, titles }: Span, { sep, roles }: Way): Row[] {
   if (titles === undefined) return [];
   const width = roles.length;
-  const rows = rowsFor(leaf, { from, width }, sep, Math.max(roles.indexOf("x"), 0));
+  const x = Math.max(roles.indexOf("x"), 0);
+  const rows = rowsFor(leaf, { from, width }, sep, x);
   if (rows.at(-1)?.at === titles) return rows;
   const row = (at: number): Row => ({ at, cells: titlesAt(leaf, at, sep, width) });
+  // the second spectrum under the same titles has only its name over it
+  const near = leaf.lines.slice(0, from).findLastIndex((l) => /[^\s,;]/.test(l));
+  if (near > titles && loneIn(row(near).cells)) return arranged([row(titles), row(near)], x);
   return [...(leaf.grid && sep === "\t" ? rowsOver(leaf.grid, upTo(width), titles) : titles ? [row(titles - 1)] : []), row(titles)];
 }
 
@@ -374,7 +378,8 @@ export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
     const heads = Array.from({ length: width }, (_, c) => times[c] ?? rows.at(-1)?.cells[c] ?? "");
     // the line above the titles can name the samples
     const over = rows.at(-2)?.cells ?? [];
-    const sampled = over.filter((s) => s !== "" && !isNumeral(s)).length > 0 && cellsAt(leaf, rows.at(-2)!.at, way.sep).length > 1;
+    const part = loneIn(over) !== "" && rows.at(-2)!.at > rows.at(-1)!.at;
+    const sampled = over.filter((s) => s !== "" && !isNumeral(s)).length > 0 && (part || cellsAt(leaf, rows.at(-2)!.at, way.sep).length > 1);
     const counted = Array.from({ length: height }, (_, i) => (way.even?.first ?? 1) + i * (way.even?.step ?? 1));
     // lines without a position are left out, and the user is told when they hold something
     const xs = way.roles.flatMap((r, c) => (r === "x" ? [c] : []));
@@ -394,7 +399,7 @@ export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
       const all = leaf.grid && way.sep === "\t" && span.titles !== undefined ? titlesOf(rows, c, Math.max(at, 0), span.titles + 1) : null;
       const names = all && nameOf(all, alike, shared);
       const mine = label !== "" && !(alike && shared) && (!what(c) || (!isQuantity(label) && kindOf(label) === "other")) ? label : "";
-      const name = names || ((group && !isQuantity(group) ? group : "") || (ys.length > 1 ? mine || (alike && what(c) ? base : label ? `${base} (${label})` : `${base} ${leaf.rows ? letters(c) : c + (at === 0 ? 0 : 1)}`) : mine && leaf.title ? mine : base));
+      const name = names || ((group && !isQuantity(group) ? (part && ys.length > 1 && label ? `${group} (${label})` : group) : "") || (ys.length > 1 ? mine || (alike && what(c) ? base : label ? `${base} (${label})` : `${base} ${leaf.rows ? letters(c) : c + (at === 0 ? 0 : 1)}`) : mine && leaf.title ? mine : base));
       const [xSaid, ySaid] = [POSITIONS[way.says[at]], READINGS[way.says[c]]];
       const e = errorsFor(way.roles, heads, c);
       const n = namesFor(way.roles, c);
@@ -424,8 +429,9 @@ export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
   }
   // in a sheet, columns are told apart by their letters
   if (leaf.rows && way.sep === "\t") {
-    const twice = out.filter((s) => out.some((o) => o !== s && o.name === s.name));
-    for (const s of twice) s.name = `${s.name} (${letters(s.at!.y)})`;
+    const mates = (s: Spectrum) => out.filter((o) => o.name === s.name);
+    const told = out.filter((s) => mates(s).length > 1 && new Set(mates(s).map((o) => o.at!.y)).size === mates(s).length);
+    for (const s of told) s.name = `${s.name} (${letters(s.at!.y)})`;
   }
   numbered(out);
   return withScans(out.filter((s) => s.x.length > 1));

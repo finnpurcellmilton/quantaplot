@@ -100,13 +100,15 @@ export function chosenAgain({ sets }: Collection, c: Choice): Offer[] | null {
   return out.length ? [...new Set(out)] : null;
 }
 
-/** Give traces that share a name something to tell them apart by: the letter of their column, or a number where columns have none. */
+/** Give traces that share a name something to tell them apart by: the letter of their column, or a number where columns have none or hold several. */
 export function distinct(offers: Offer[], lettered = true): Offer[] {
-  const seen = new Map<string, number>();
-  for (const o of offers) seen.set(o.name, (seen.get(o.name) ?? 0) + 1);
+  const same = new Map<string, Offer[]>();
+  for (const o of offers) same.set(o.name, [...(same.get(o.name) ?? []), o]);
+  const letter = (o: Offer) => o.detail.split(" ").at(-1);
   return offers.map((o) => {
-    if (seen.get(o.name) === 1) return o;
-    const name = lettered ? `${o.name} (${o.detail.split(" ").at(-1)})` : `${o.name} ${offers.filter((q) => q.name === o.name).indexOf(o) + 1}`;
+    const mates = same.get(o.name)!;
+    if (mates.length === 1) return o;
+    const name = lettered && new Set(mates.map(letter)).size === mates.length ? `${o.name} (${letter(o)})` : `${o.name} ${mates.indexOf(o) + 1}`;
     return { ...o, name, read: () => ({ ...o.read(), name }) };
   });
 }

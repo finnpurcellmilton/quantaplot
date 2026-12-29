@@ -279,9 +279,12 @@ const html = ({ text, script, italic, gap, to }: Run) => {
   return gap ? `<span style="${YELLOW}">${s}</span>` : to ? counted(`REF ${to} \\h`, s) : s;
 };
 
+/** What tells Excel that a cell holds text, or it makes formulas and dates of names such as =1+1 and 2-1. Word doesn't mind it. */
+const AS_TEXT = "mso-number-format:'\\@';";
+
 /** The same table for pasting into Word. */
 function tableHtml(t: Table, i?: number): string {
-  const row = (cells: string[], line = "", at = "top") => `<tr style="page-break-inside:avoid">${t.head.map((_, c) => `<td valign="${at}" style="${line}padding:0cm 5.4pt 0cm 5.4pt"><p class="MsoNormal" style="margin:1.0pt 0cm 1.0pt 0cm;line-height:normal;font-size:10.0pt">${scripts(cells[c] ?? "").map(html).join("")}</p></td>`).join("")}</tr>`;
+  const row = (cells: string[], line = "", at = "top") => `<tr style="page-break-inside:avoid">${t.head.map((_, c) => `<td valign="${at}" style="${line}${NUMBER.test(cells[c] ?? "") ? "" : AS_TEXT}padding:0cm 5.4pt 0cm 5.4pt"><p class="MsoNormal" style="margin:1.0pt 0cm 1.0pt 0cm;line-height:normal;font-size:10.0pt">${scripts(cells[c] ?? "").map(html).join("")}</p></td>`).join("")}</tr>`;
   return [
     ...(i === undefined ? [] : [`<p class="MsoCaption" style="page-break-after:avoid"><a name="${markOf(t)}">Table ${counter("Table", i + 1)}</a>. ${scripts(t.title ?? "").map(html).join("")}</p>`]),
     `<table class="MsoNormalTable" border="0" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border-top:solid windowtext 1.0pt;border-bottom:solid windowtext 1.0pt"><thead>${row(t.head, "border-top:solid windowtext 1.0pt;border-bottom:solid windowtext .5pt;", "bottom")}</thead><tbody>${t.rows.map((r) => row(r)).join("")}${(t.foot ?? []).map((r, k) => row(r, k ? "" : "border-top:solid windowtext .5pt;")).join("")}</tbody></table>`,
@@ -296,7 +299,7 @@ function tableHtml(t: Table, i?: number): string {
 function sheetHtml(t: Table, cleaned: boolean): string {
   const cell = (s: string) => {
     const [, v, places, power, percent] = NUMBER.exec(s) ?? [];
-    if (v === undefined) return s ? `<td style="mso-number-format:'\\@';white-space:nowrap">${cleaned ? esc(kept(s)).replace(/^ /, "&nbsp;") : esc(s)}</td>` : "<td></td>";
+    if (v === undefined) return s ? `<td style="${AS_TEXT}white-space:nowrap">${cleaned ? esc(kept(s)).replace(/^ /, "&nbsp;") : esc(s)}</td>` : "<td></td>";
     const format = `0${places ? `.${"0".repeat(places.length - 1)}` : ""}${power ? "E+00" : ""}${percent ?? ""}`;
     return `<td x:num="${String(Number(v) / (percent ? 100 : 1)).toUpperCase()}" style="${format === "0" ? "" : `mso-number-format:'${format}';`}white-space:nowrap">${s}</td>`;
   };

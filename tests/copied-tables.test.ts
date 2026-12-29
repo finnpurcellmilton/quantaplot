@@ -87,6 +87,9 @@ describe("names that a spreadsheet takes for something else", () => {
     const text = (c: string) => c.replace(/^<td[^>]*>/, "").replaceAll("&quot;", '"');
     expect(cells(false).filter((_, i) => i % 2 === 0).map(text)).toEqual(names);
     for (const c of cells(false).filter((_, i) => i % 2 === 0)) expect(c).toContain("mso-number-format:'\\@'");
+    // the table for Word too, or they are lost when somebody pastes the text for a paper into Excel
+    const word = copiedTable({ head: ["Sample", "Potential (V)"], rows: names.map((n) => [n, "0.50"]) }).split("<![if !supportFields]>")[0].match(/<td[^>]*>/g)!.slice(2);
+    expect(word.map((c) => c.includes("mso-number-format:'\\@'"))).toEqual(names.flatMap(() => [true, false]));
     const cleaned = cells(true).map(text);
     expect(cleaned.filter(taken)).toEqual([]);
     expect(cleaned.filter((_, i) => i % 2 === 0).map((c) => c.replace("&nbsp;", ""))).toEqual(names);

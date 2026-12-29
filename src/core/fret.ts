@@ -1,4 +1,5 @@
 import { absorbance } from "./infrared";
+import { scaledTitle } from "./labels";
 import { toUnit, valueAt, type Points } from "./process";
 import { CITE } from "./sources";
 import type { Spectrum } from "./types";
@@ -7,7 +8,7 @@ import { emitted } from "./yield";
 
 /* Förster's energy transfer, from the emission of the donor and the absorption of the acceptor. */
 
-type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind">;
+type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "yTitle" | "kind">;
 
 /**
  * R₀ in nm for J in M⁻¹ cm⁻¹ nm⁴. It is [9 ln 10 / (128 π⁵ N_A)]^(1/6) with the units turned into nm, and the
@@ -82,6 +83,9 @@ export function transfer(o: TransferInput): Transfer | string {
   const hi = Math.min(f.x[f.x.length - 1], o.range?.[1] ?? Infinity);
   if (!(hi > lo)) return "The donor has no emission in this range.";
   let scale: number;
+  // the shape of such a spectrum is right, but its height isn't that of a solution
+  const scaled = o.epsilon ? undefined : scaledTitle(o.acceptor);
+  if (scaled) return `Still needed: the absorption coefficient of the acceptor. Its concentration can\u2019t give it, because ${o.acceptor.name} gives \u201c${scaled}\u201d and not an absorbance.`;
   if (o.epsilon) {
     const at = valueAt(a, o.epsilon.at);
     if (!(o.epsilon.value > 0)) return "Still needed: the absorption coefficient of the acceptor, or its concentration.";

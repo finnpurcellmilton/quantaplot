@@ -163,7 +163,8 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
       out.push(field("This curve is", choice([["times", "Correction factors, to multiply by"], ["divide", "The detector\u2019s response, to divide by"]], response ? "divide" : "times", "What the curve for the detector is", (v) => set((t) => (t.prep?.response ? { response: { ...t.prep.response, divide: v === "divide" } } : {})))));
     }
 
-    const absorptions = others.filter((t) => t.kind === "absorption");
+    // a normalised spectrum says nothing of how much light the solution takes away
+    const absorptions = others.filter((t) => t.kind === "absorption" && !scaledTitle(t));
     const inner = common((t) => t.prep?.inner && { path: t.prep.inner.path, cell: t.prep.inner.cell, fixed: t.prep.inner.fixed });
     const any = now.some((t) => t.prep?.inner);
     if (absorptions.length || any) {

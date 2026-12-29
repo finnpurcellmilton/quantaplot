@@ -102,7 +102,7 @@ export const unitNow = (t: { yUnit: string; prep?: { area?: number; mass?: numbe
 /** Titles of readings that aren't in the usual unit of their kind: an absorption coefficient, a molar CD or an ellipticity. */
 const SCALED = /\bmolar\b|\bmol\b|dmol|coefficient|absorptivity|\bM\s*\^?\{?[-\u2212\u207b]|\bcm\s*\^?\{?[-\u2212\u207b]?\s*[12\u00b9\u00b2]|\u03b5|\bepsilon\b|\bmrw\b/i;
 /** Titles of readings that were divided by the highest or the first of them: "Abs (norm.)", "Relative absorbance" or "Abs/Abs0". */
-const SHARE = /(?<![a-z])(norm(ali[sz]\w*|iert\w*)?|rel(ative)?)(?![a-z])|\/\s*(a|abs|od)\.?\s*[_{(]*\s*(0|o|max)\b/i;
+const SHARE = /(?<![a-z])(norm(ali[sz]\w*|iert\w*)?|rel(ative)?(?!\s+to\s+(the\s+)?(blank|air|solvent|buffer|water|background|baseline|reference)))(?![a-z])|\/\s*(a|abs|od)\.?\s*[_{(]*\s*(0|o|max)\b/i;
 /** The title of such readings. "Absorbance" or "CD (mdeg)" would be wrong for them, and so are rules for either. */
 export const scaledTitle = ({ kind, yTitle }: { kind: Kind; yTitle?: string }): string | undefined =>
   (kind !== "absorption" && kind !== "cd") || !yTitle ? undefined : SCALED.test(yTitle) ? yTitle : SHARE.test(yTitle) ? Y_LABEL[kind][1] : undefined;

@@ -9,7 +9,7 @@ import { HC_EV_NM } from "../src/core/units";
 import { readWork, writeWork } from "../src/core/work";
 import { percent, plainReport, valueRows, yieldReport, type Cuvette, type Report, type YieldInput } from "../src/core/working";
 import { lostIn, STANDARDS } from "../src/core/yield";
-import { isYield, notSamples, tidy, yieldFrom, yieldInput, yieldOf, type YieldSettings } from "../src/core/yields";
+import { isYield, notSamples, solutionOf, tidy, yieldFrom, yieldInput, yieldOf, type YieldSettings } from "../src/core/yields";
 import { normal } from "../src/example";
 import { wrongSums } from "./sums";
 
@@ -313,6 +313,19 @@ describe("from the choices in the panel to a yield", () => {
     expect(get({ sample: [{ emission: 1, typed: "" }] })).toBe("Still needed: an absorbance above zero for the sample.");
     expect(phi(get({ sample: [{ emission: 1, typed: "0.08" }] }))).toBe("32%");
   });
+});
+
+test("a normalised or molar absorption spectrum gives no absorbance", () => {
+  for (const [yTitle, says] of [["Abs (norm.)", "Normalised absorbance"], ["Molar absorption coefficient (M-1 cm-1)", "Molar absorption coefficient (M-1 cm-1)"]]) {
+    const scaled = traces.map((t) => (t.id === 2 ? { ...t, yTitle } : t));
+    const why = `Still needed: a typed absorbance for the sample, because S1 abs gives \u201c${says}\u201d and not an absorbance.`;
+    expect([get({}, scaled), get({ sample: [solutionOf(scaled[0], scaled)] }, scaled), get({ excitation: "" }, scaled)]).toEqual([why, why, why.replace(/\.$/, "; the excitation wavelength.")]);
+    expect(phi(get({ sample: [{ emission: 1, typed: "0.08" }] }, scaled))).toBe("32%");
+    // the spectrum as it was recorded is taken where a file holds both
+    const both = [...scaled, { ...traces[1], id: 7, name: "S1 abs" }];
+    expect(solutionOf(both[0], both).absorption).toBe(7);
+  }
+  expect(phi(get({}, traces.map((t) => (t.id === 2 ? { ...t, yTitle: "Absorbance relative to blank" } : t))))).toBe("32%");
 });
 
 describe("many samples against one reference", () => {

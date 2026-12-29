@@ -41,6 +41,12 @@ describe("energy transfer", () => {
     expect(solved(base).r0).toBeCloseTo(FORSTER * (((2 / 3) * 0.5 * j) / 1.4 ** 4) ** (1 / 6), 12);
   });
 
+  it("takes the shape of a normalised absorption spectrum, but no concentration for it", () => {
+    const acceptor = { ...ACCEPTOR, y: ACCEPTOR.y.map((v) => v / 0.4), yTitle: "Normalised absorbance" };
+    expect(solved({ ...base, acceptor }).j / solved(base).j).toBeCloseTo(1, 9);
+    expect(transfer({ ...base, acceptor, epsilon: undefined, solution: { concentration: 5e-6, path: 1 } })).toBe("Still needed: the absorption coefficient of the acceptor. Its concentration can\u2019t give it, because Acceptor gives \u201cNormalised absorbance\u201d and not an absorbance.");
+  });
+
   it("turns distance into efficiency and back", () => {
     expect(efficiencyAt(5, 5)).toBe(0.5);
     expect(efficiencyAt(10, 5)).toBeCloseTo(1 / 65, 12);

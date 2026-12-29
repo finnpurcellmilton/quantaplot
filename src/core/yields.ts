@@ -1,4 +1,5 @@
 import { throughOrigin } from "./fit";
+import { scaledTitle } from "./labels";
 import { valueAt } from "./process";
 import { astray, bend, lineThrough, offZero } from "./relations";
 import { ofSample } from "./samples";
@@ -56,7 +57,10 @@ export function yieldInput(q: YieldSettings, traces: Trace[]): (YieldInput & { b
       const abs = absorptions.find((t) => t.id === d.absorption);
       const absorbance = !abs ? typed(d.typed) : excitation === undefined ? undefined : valueAt(abs, convertX(excitation, "nm", abs.xUnit));
       if (!emission) missing.push(`an emission trace for the ${role}`);
-      if (abs && excitation === undefined) missing.push("the excitation wavelength");
+      // the page would read a number from a normalised spectrum just as well
+      const scaled = abs && scaledTitle(abs);
+      if (scaled) missing.push(`a typed absorbance for the ${role}, because ${abs.name} gives \u201c${scaled}\u201d and not an absorbance`);
+      else if (abs && excitation === undefined) missing.push("the excitation wavelength");
       else if (!(absorbance! > 0)) missing.push(none(role, emission, abs, absorbance));
       behind.push(...[emission, abs].filter((t) => t !== undefined));
       return { emission: emission!, absorbance: absorbance!, from: abs };
@@ -128,9 +132,11 @@ export function yieldFrom(o: YieldInput): Report {
   return out;
 }
 
-/** A solution with this emission. Its absorbance is that of the spectrum with the same name, if there is just one. */
+/** A solution with this emission. Its absorbance is that of the spectrum with the same name, if there is just one, not counting normalised ones beside it. */
 export function solutionOf(emission: Trace, traces: Trace[]): Dilution {
-  const mine = ofSample(emission.name, absorptionsIn(traces));
+  const all = ofSample(emission.name, absorptionsIn(traces));
+  const plain = all.filter((t) => !scaledTitle(t));
+  const mine = plain.length ? plain : all;
   return { emission: emission.id, absorption: mine.length === 1 ? mine[0].id : undefined, typed: "" };
 }
 

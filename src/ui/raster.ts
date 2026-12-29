@@ -1,6 +1,6 @@
 import { greyOf, type Micrograph } from "../core/micrograph";
 import { ReadError } from "../core/types";
-import { el } from "./dom";
+import { sheet } from "./dom";
 
 /** Pictures that the browser itself can open. They say nothing about their scale. */
 export const isRaster = (f: File): boolean => /\.(png|jpe?g|bmp|gif|webp)$/i.test(f.name) || /^image\/(png|jpeg|bmp|gif|webp)$/.test(f.type);
@@ -14,7 +14,8 @@ export async function readRaster(f: File): Promise<Micrograph> {
     throw new ReadError("This picture is damaged, or it is of a kind that the browser can't open. Save it as TIFF or PNG and try that.");
   }
   const { width, height } = bitmap;
-  const context = el("canvas", { width, height }).getContext("2d", { willReadFrequently: true })!;
+  const context = sheet(width, height);
+  if (!context) throw new ReadError(`This picture has ${width} \u00d7 ${height} points, which is more than this browser can open. Save it as TIFF and open that.`);
   context.drawImage(bitmap, 0, 0);
   bitmap.close();
   const rgba = context.getImageData(0, 0, width, height).data;

@@ -6,6 +6,7 @@ import { setDpi } from "../core/png";
 import { writeTiff } from "../core/tiffout";
 import { writeWork } from "../core/work";
 import { version } from "../../package.json";
+import { sheet } from "./dom";
 import { pdf } from "./pdf";
 import { build, figureNow } from "./figure";
 import { $, beside, IMAGE, now, type Paper, select } from "./now";
@@ -14,28 +15,33 @@ import { snapshot } from "./restoring";
 import { barsNow } from "./scale";
 import { drafts, micrographs, sides } from "./tools";
 
+const tooLarge = () => new Error("the figure has more dots than this browser can draw. Choose a lower resolution, or save it as PDF or SVG");
+
 /** The figure in dots, on white. */
-async function dots(dpi: number, { svg, widthCm, heightCm }: Paper = figureNow(dpi)): Promise<HTMLCanvasElement> {
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round((widthCm / 2.54) * dpi);
-  canvas.height = Math.round((heightCm / 2.54) * dpi);
-  const sized = svg.replace(/width="[\d.]+cm" height="[\d.]+cm"/, `width="${canvas.width}" height="${canvas.height}"`);
+async function dots(dpi: number, { svg, widthCm, heightCm }: Paper = figureNow(dpi)): Promise<CanvasRenderingContext2D> {
+  const [width, height] = [widthCm, heightCm].map((cm) => Math.round((cm / 2.54) * dpi));
+  const paper = sheet(width, height);
+  if (!paper) throw tooLarge();
+  // the last row or column of dots is seldom full, and one that is partly see-through is a grey line on a dark slide
+  paper.fillStyle = "#fff";
+  paper.fillRect(0, 0, width, height);
+  const sized = svg.replace(/width="[\d.]+cm" height="[\d.]+cm"/, `width="${width}" height="${height}"`);
   const url = URL.createObjectURL(new Blob([sized], { type: "image/svg+xml" }));
   try {
     const img = new Image();
     img.src = url;
     await img.decode();
-    canvas.getContext("2d", { willReadFrequently: true })!.drawImage(img, 0, 0);
+    paper.drawImage(img, 0, 0);
   } finally {
     URL.revokeObjectURL(url);
   }
-  return canvas;
+  return paper;
 }
 
 export async function png(dpi: number, paper?: Paper): Promise<Blob> {
-  const canvas = await dots(dpi, paper);
+  const { canvas } = await dots(dpi, paper);
   const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, "image/png"));
-  if (!blob) throw new Error("the figure is too large at this resolution");
+  if (!blob) throw tooLarge();
   return new Blob([setDpi(new Uint8Array(await blob.arrayBuffer()), dpi)], { type: "image/png" });
 }
 
@@ -64,9 +70,9 @@ function saving(id: string, work: () => Promise<void> | void): void {
 saving("png", async () => download(await png(Number(select("dpi").value)), "figure.png"));
 saving("tiff", async () => {
   const dpi = Number(select("dpi").value);
-  const canvas = await dots(dpi);
-  const from = canvas.getContext("2d", { willReadFrequently: true })!;
-  download(writeTiff(canvas.width, canvas.height, dpi, (row, count) => from.getImageData(0, row, canvas.width, count).data), "figure.tif");
+  const from = await dots(dpi);
+  const { width, height } = from.canvas;
+  download(writeTiff(width, height, dpi, (row, count) => from.getImageData(0, row, width, count).data), "figure.tif");
 });
 saving("svg", () => download(new Blob([figureNow(600).svg], { type: "image/svg+xml" }), "figure.svg"));
 saving("pdf", async () => download(await pdf(figureNow(600).svg), "figure.pdf"));

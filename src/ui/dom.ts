@@ -10,6 +10,15 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial
   return e;
 }
 
+/** A canvas to draw on, or null if it is larger than this browser can take: then it draws nothing, and doesn't say so by itself. */
+export function sheet(width: number, height: number): CanvasRenderingContext2D | null {
+  const context = el("canvas", { width, height }).getContext("2d", { willReadFrequently: true });
+  context?.fillRect(0, 0, 1, 1);
+  if (!context?.getImageData(0, 0, 1, 1).data[3]) return null;
+  context.clearRect(0, 0, 1, 1);
+  return context;
+}
+
 export function choice(options: [string, string][], value: string, label: string, change: (v: string) => void): HTMLSelectElement {
   const s = el("select", { onchange: () => change(s.value) }, ...options.map(([v, text]) => new Option(text, v, false, v === value)));
   s.setAttribute("aria-label", label);

@@ -2512,10 +2512,13 @@ async function styling() {
   await step();
 
   // parts of the axes
+  // what is typed is heard a moment after the box is left
   await page.fill("#y1", "2");
   await page.press("#y1", "Tab");
+  await settled();
   await page.fill("#r1", "100000");
   await page.press("#r1", "Tab");
+  await settled();
   check("a vertical axis runs as far as was typed", (await words()).includes(">2.0<") && (await page.inputValue("#y0")) === "0" && (await page.getAttribute("#y1", "placeholder")) === "2");
   await drag("#paper", [0.4, 0.3], [0.7, 0.7], true);
   const box = await page.evaluate(() => ["x0", "x1", "y0", "y1", "r0", "r1"].map((id) => Number(document.getElementById(id).value)));
@@ -2539,6 +2542,7 @@ async function styling() {
   check("half of a gap waits for the other half", (await page.inputValue("#g0")) === "680" && !(await caption()).includes("left out"));
   await page.fill("#g1", "760");
   await page.press("#g1", "Tab");
+  await settled();
   check("a part of the axis can be left out", !/>7[05]0</.test(await words()) && (await caption()).includes("The part from 680 to 760 nm is left out."), await caption());
   await page.fill("#g0", "");
   await page.fill("#g1", "");
@@ -2687,6 +2691,14 @@ async function styling() {
     for (let i = 0; i < tiffFile.readUInt16LE(8); i++) if (tiffFile.readUInt16LE(10 + 12 * i) === n) return tiffFile.readUInt32LE(18 + 12 * i);
   };
   check("a TIFF has the size of the figure at 600 dpi", tiffFile.toString("latin1", 0, 2) === "II" && tag(256) === Math.round((8.3 / 2.54) * 600) && tiffFile.length > 20000, `${tag(256)} x ${tag(257)}, ${tiffFile.length} bytes`);
+  const least = await page.evaluate(async (data) => {
+    const picture = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))]));
+    const g = Object.assign(document.createElement("canvas"), { width: picture.width, height: picture.height }).getContext("2d");
+    g.drawImage(picture, 0, 0);
+    const { data: all } = g.getImageData(0, 0, picture.width, picture.height);
+    return all.reduce((low, v, i) => (i % 4 === 3 && v < low ? v : low), 255);
+  }, (await save("#png")).toString("base64"));
+  check("no dot of a PNG is see-through, not even at its edge", least === 255, String(least));
   const csv = (await save("#csv")).toString("utf8");
   check("the table names the inset and both axes", csv.includes("inset: made up (Absorbance)") && csv.split("\r\n")[1].includes("PL intensity (a.u.)") && csv.split("\r\n")[1].includes("Absorbance"), csv.split("\r\n").slice(0, 2).join(" / "));
   const work = await save("#work");
@@ -2714,6 +2726,17 @@ async function styling() {
   check("and is removed", (await page.locator("#looks li").count()) === 0);
   await page.selectOption("#size", "8.9");
   check("letters fit what a journal asks for", (await page.inputValue("#font")) === "7");
+  // on an iPad, a canvas with more points than this stays empty
+  await page.evaluate(() => {
+    const { prototype: p } = CanvasRenderingContext2D;
+    const read = p.getImageData;
+    p.getImageData = function (x, y, w, h) {
+      return this.canvas.width * this.canvas.height > 1e6 ? new ImageData(w, h) : read.call(this, x, y, w, h);
+    };
+  });
+  await page.click("#tiff");
+  await page.waitForFunction(() => document.querySelector("#saved").textContent);
+  check("a figure that the browser can't draw isn't saved as a white one", (await page.locator("#saved").innerText()).startsWith("That didn't work: the figure has more dots"), await page.locator("#saved").innerText());
 
   // a micrograph inside a plot, and a plot of a tool with the spectrum inside it
   page = await open();

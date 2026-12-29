@@ -1,5 +1,5 @@
 import { ReadError } from "../core/types";
-import { baseName, spectrumOf, unitOf, kindOf } from "./columns";
+import { baseName, isQuantity, spectrumOf, unitOf, kindOf } from "./columns";
 import { impedanceSets } from "./impedance";
 import { unpackFpc, unpackLz4, unpackRuns, varint } from "./packing";
 import { distinct, firstName, pointsIn, type Collection, type Offer } from "./sets";
@@ -416,6 +416,24 @@ function legend(text: string, insert: (what: string) => string): Map<number, str
   return out;
 }
 
+/** Words in the name of a curve that say what was measured, and a title for each that `kindOf` knows. A wavelength in the name is more often that of the light on the sample. */
+const MEASURED: [RegExp, string][] = [
+  [/\babs(orption|orbance)?\b/i, "Absorbance"],
+  [/\btransmittance\b/i, "Transmittance"],
+  [/\breflectance\b/i, "Reflectance"],
+  [/\b(PL|emission|fluorescence|(photo)?luminescence)\b(?!\s+excitation)/i, "Emission"],
+  [/\bPLE\b|^(?!.*\d{3})(.*[,;:(/\u2013-]\s*|.*\b(PL|fluorescence|(photo)?luminescence)\s+)?excitation\b/i, "Excitation"],
+];
+/** With one of these beside it, such a word says how good a sample is or what it is called: "PL QY 85%", "Abs 0.05" and "PL 540 nm". */
+const ASIDE = /\b(abs(orption|orbance)?|PLE?|emission|fluorescence|(photo)?luminescence)\b\.?\s*([:=@(~]?\s*(at\s*)?\d|QY|quantum|yield|lifetime|peak|max|edge|wavelength)/gi;
+
+/** What the name of a curve says was measured. Empty where it says nothing, or two things. */
+function measuredIn(name: string): string {
+  const rest = name.replace(ASIDE, " ");
+  const said = MEASURED.filter(([word]) => word.test(rest));
+  return said.length === 1 ? said[0][1] : "";
+}
+
 interface Column {
   /** Long name, units and comments. */
   long: string;
@@ -496,7 +514,12 @@ export function readOrigin(b: Uint8Array, source: string): Collection & { left?:
     return even ? { numbers: Float64Array.from({ length: rows! }, (_, i) => even[0] + i * even[1]), text: new Map() } : null;
   };
 
-  const offer = (index: number, x: number, given: string, axes: { x: string; y: string }, among: string): Offer | null => {
+  const unitIn = (list: string[]): string => list.find((s) => unitOf(s) !== null) ?? "";
+  /** What stands over a column of positions, first with its unit: "Wavelength" alone would be in nm. */
+  const along = (x: number): string[] => [full(columns.get(x)), ...heads(x)].filter(Boolean);
+
+  /** `shared` is what the columns of other curves on the same axis say of it. */
+  const offer = (index: number, x: number, given: string, axes: { x: string; y: string; shared: string }, among: string): Offer | null => {
     const [ys, xs] = [cells(index), x ? cells(x) : evenly(index)];
     if (!ys || !xs) return null;
     const points = pointsIn(xs.numbers, ys.numbers);
@@ -504,6 +527,7 @@ export function readOrigin(b: Uint8Array, source: string): Collection & { left?:
     const c = columns.get(index);
     const own = given || nameOf(index, x);
     const title = (list: string[], says: (s: string) => boolean) => list.find(says) ?? "";
+    const xTitles = [...along(x), axes.x];
     const about = c ? [c.about] : [];
     return {
       name: own || among,
@@ -513,8 +537,8 @@ export function readOrigin(b: Uint8Array, source: string): Collection & { left?:
         spectrumOf({
           x: xs.numbers,
           y: ys.numbers,
-          xHead: title([...heads(x), axes.x], (s) => unitOf(s) !== null),
-          yHead: title([...heads(index), axes.y, ...about], (s) => kindOf(s) !== "other"),
+          xHead: unitIn(xTitles) || (xTitles.some(isQuantity) ? "" : axes.shared),
+          yHead: measuredIn(given) || title([...heads(index), axes.y, ...about], (s) => kindOf(s) !== "other"),
           xTitle: axes.x || full(columns.get(x)) || heads(x)[0],
           yTitle: axes.y || full(c) || heads(index)[0],
           name: own || among,
@@ -535,12 +559,14 @@ export function readOrigin(b: Uint8Array, source: string): Collection & { left?:
         return c ? nameOf(c.y, c.x) || (columns.get(c.y)?.book ?? "") : "";
       };
       const title = (name: string) => plainText(layer.objects.find((o) => o.name === name)?.text ?? "");
-      const axes = { x: title("XB") || title("XT"), y: title("YL") || title("YR") };
+      const xOf = (c: { x: number; y: number }) => c.x || (columns.get(c.y)?.x ?? 0);
+      const said = curves.map((c) => unitIn(along(xOf(c)))).filter(Boolean);
+      const axes = { x: title("XB") || title("XT"), y: title("YL") || title("YR"), shared: new Set(said.map(unitOf)).size === 1 ? said[0] : "" };
       titles.push(axes.y);
       const names = legend(layer.objects.find((o) => /^legend/i.test(o.name))?.text ?? "", insert);
       curves.forEach((c, i) => {
         const role = columns.get(c.y)?.role ?? Y;
-        const o = role === Y || role === X ? offer(c.y, c.x || (columns.get(c.y)?.x ?? 0), names.get(i + 1) ?? "", axes, columns.get(c.y)?.book ?? w.name) : null;
+        const o = role === Y || role === X ? offer(c.y, xOf(c), names.get(i + 1) ?? "", axes, columns.get(c.y)?.book ?? w.name) : null;
         if (o) offers.push(o);
       });
     }
@@ -560,7 +586,7 @@ export function readOrigin(b: Uint8Array, source: string): Collection & { left?:
     const first = s.entries.find((i) => columns.get(i)!.role === X) ?? 0;
     const offers = s.entries.flatMap((i) => {
       const c = columns.get(i)!;
-      const o = c.role === Y ? offer(i, besides(i, c.x, first), "", { x: "", y: "" }, s.title) : null;
+      const o = c.role === Y ? offer(i, besides(i, c.x, first), "", { x: "", y: "", shared: "" }, s.title) : null;
       return o ? [o] : [];
     });
     if (offers.length) sets.push({ kind: "sheet", title: s.title, about: "", offers: distinct(offers) });

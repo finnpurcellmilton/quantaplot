@@ -86,6 +86,42 @@ describe("Origin projects", () => {
     same(sets[0].offers[0].read().x, [...first.x]);
   });
 
+  it("asks the legend of a graph what each curve is, and then the axis", () => {
+    const names = ["Absorption", "PL, normalised", "CdSe (PLE)", "Fluorescence, 400 nm excitation", "PL excitation", "A", "Au", "trans", "Excitation 350 nm", "UV excitation", "PL 540 nm", "PL QY 85%", "Abs 0.05", "Abs and PL"];
+    const sheet: Sheet = { book: "Book1", columns: [{ name: "A", label: "", role: "X", cells: wave }, ...names.map((_, i) => ({ name: String.fromCharCode(66 + i), label: "", role: "Y" as const, cells: band(480 + 5 * i) }))] };
+    const under = (yTitle: string) => {
+      const graph: Graph = { name: "Graph1", yTitle, legend: names.map((n, i) => `\\l(${i + 1}) ${n}`).join("\r\n"), curves: names.map((_, i) => ({ y: i + 2, x: 1 })) };
+      return readOrigin(opj([sheet], [graph]), "a.opj").sets[0].offers.map((o) => o.read().kind);
+    };
+    const said = ["absorption", "emission", "excitation", "emission", "excitation"];
+    // names of samples, of the light on them and of what they are good for don't say what was measured
+    expect(under("Normalised")).toEqual([...said, ...names.slice(5).map(() => "other")]);
+    expect(under("Absorbance")).toEqual([...said, ...names.slice(5).map(() => "absorption")]);
+  });
+
+  it("gives all curves on one axis the unit that the title of one of them says", () => {
+    const energies = Array.from({ length: 60 }, (_, i) => 280 + 0.3 * i);
+    const counts = energies.map((e) => 900 + 4000 * Math.exp(-((e - 285) ** 2)));
+    const book = (name: string, label: string): Sheet => ({ book: name, columns: [{ name: "A", label, role: "X", cells: energies }, { name: "B", label: "", role: "Y", cells: counts }] });
+    const graph: Graph = { name: "Graph1", yTitle: "Counts", curves: [{ y: 2, x: 1 }, { y: 4, x: 3 }] };
+    const units = (...labels: [string, string]) => readOrigin(opj([book("Before", labels[0]), book("After", labels[1])], [graph]), "a.opj").sets[0].offers.map((o) => o.read()).map((t) => [t.kind, t.xUnit, t.xUnitGuessed ?? false]);
+    expect(units("Binding energy\r\neV", "")).toEqual([["xps", "BE", false], ["xps", "BE", false]]);
+    expect(units("", "Binding energy\r\neV")).toEqual([["xps", "BE", false], ["xps", "BE", false]]);
+    // where no title says it, it stays a guess
+    expect(units("", "").map((u) => u[2])).toEqual([true, true]);
+    expect(units("Wavelength\r\nnm", "\r\n\r\nsecond run").map((u) => u[1])).toEqual(["nm", "nm"]);
+    // and a column that names something else isn't given the unit of its neighbour
+    expect(units("Wavelength\r\nnm", "Temperature\r\nK").map((u) => u[1])).toEqual(["nm", "other"]);
+  });
+
+  it("takes the unit of a column by its size", () => {
+    const first = (label: string, cells: number[], y = "Absorbance") => readOrigin(opj([{ book: "Book1", columns: [{ name: "A", label, role: "X", cells }, { name: "B", label: y, role: "Y", cells: band(480) }] }]), "a.opj").sets[0].offers[0].read();
+    const [um, kev] = [wave.map((_, i) => 2.5 + 0.1 * i), wave.map((_, i) => 0.5 + 0.2 * i)];
+    const infrared = first("Wavelength\r\n\\g(m)m", um);
+    expect([infrared.xUnit, infrared.x[0], infrared.x[40]]).toEqual(["nm", 2500, 6500]);
+    expect(first("Energy\r\nkeV", kev, "Counts")).toMatchObject({ kind: "edx", xUnit: "keV" });
+  });
+
   it("names the columns that it can't read", async () => {
     const odd: Sheet = { book: "Odd", columns: [{ name: "A", label: "", role: "X", cells: wave }, { name: "B", label: "", role: "Y", cells: band(500), single: true, type: 0x6002 }] };
     await expect(openFile(opj([odd]), "a.opj")).rejects.toThrow(/^One column is stored in a way that isn't known here and couldn't be read \(Odd B\)/);

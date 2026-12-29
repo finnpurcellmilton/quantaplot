@@ -65,7 +65,7 @@ export function positionOf(title: string): Position | null {
 export const unitOf = (header: string): XUnit | null => positionOf(header)?.unit ?? null;
 
 /** Does a title name a unit that none of the positions here has, such as a size in nm or an amount in ppm? Then nothing is guessed from the numbers. */
-export const isElse = (title: string): boolean => unitOf(title) === null && (/\b(ppm|ppb|nm|hz|mev)\b|(^|[^a-z])[u\u00b5\u03bc]m\b|\u00e5/i.test(withoutPlaces(title)) || (/energy/i.test(title) && JOULES.test(title.toLowerCase())));
+const isElse = (title: string): boolean => unitOf(title) === null && (/\b(ppm|ppb|nm|hz|mev)\b|(^|[^a-z])[u\u00b5\u03bc]m\b|\u00e5/i.test(withoutPlaces(title)) || (/energy/i.test(title) && JOULES.test(title.toLowerCase())));
 
 /** Of the titles over a column of positions, the one that says most. A bare "eV" can stand under "Binding Energy". */
 export const positionIn = (heads: string[]): string => heads.find((h) => unitOf(h) === "BE") ?? heads.find((h) => h && unitOf(h) !== null) ?? "";
@@ -179,6 +179,8 @@ function guessInfrared(y: Float64Array): Kind {
 const ELECTRIC = /\b(current|potential|voltage)\b/i;
 /** "Potential (V)", "Ewe/V", "E vs. Ag/AgCl (V)", "Bias [mV]" and "H (Oe)": what a curve that runs back is recorded against. */
 export const DRIVEN = /\b(potential|voltage|bias)\b|^\s*(e|ewe|u|v)\s*[/([]\s*m?v\b|\bvs\.?\s*(ag|sce|fc|nhe|rhe|she|li)|\b(oe|tesla|ka\/m)\b|p\/p_?0/i;
+/** Does a title name a quantity that isn't one of the positions here, such as a temperature, a voltage or a size? */
+export const isQuantity = (title: string): boolean => conditionOf(title) !== null || DRIVEN.test(title) || isElse(title);
 
 export interface Pair {
   x: ArrayLike<number>;

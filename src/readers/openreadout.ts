@@ -2,7 +2,7 @@ import { ReadError, tidy, type Kind, type Recorded, type Spectrum } from "../cor
 import { doubtsOfTimes } from "./chemstation";
 import { conditionOf } from "../core/series";
 import { eclipseSettings, isEclipse } from "./cary";
-import { DRIVEN, guessUnit, isElse, positionOf, timeScale } from "./columns";
+import { guessUnit, isQuantity, positionOf, timeScale } from "./columns";
 import { fromDatamax } from "./datamax";
 import { fromPerkin, fromPerkinBlocks, isLuminescence, type Block } from "./perkin";
 import { isPotentiostat, readPotentiostat } from "./potentiostat";
@@ -128,7 +128,7 @@ function across(t: TraceInfo, a: Axis, kind: Kind, x: number[]): Across {
   // absorbance that changes within milliseconds is a reaction, and no decay
   if (ns !== null && ns < 1e9 && kind !== "absorption") return { by: ns, xUnit: "ns" };
   // the page has units for shifts, angles and voltages, but more goes with them than a unit, so the user chooses them
-  const known = ns !== null || (!positionOf(xTitle) && (!["x", "angle"].includes(a.quantity ?? "x") || conditionOf(xTitle) !== null || DRIVEN.test(xTitle) || isElse(xTitle)));
+  const known = ns !== null || (!positionOf(xTitle) && (!["x", "angle"].includes(a.quantity ?? "x") || isQuantity(xTitle)));
   return { by: 1, xUnit: "other", xTitle, ...(!known && { xUnitGuessed: true }) };
 }
 

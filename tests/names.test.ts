@@ -21,7 +21,7 @@ function isLabel(name: string, there: string[] = [...files.keys()]): boolean {
   // the first word can be put in, as in `${metal} K\u03b1\u2081 only`
   const rest = name.includes(" ") ? `|\`\\$\\{[^}]*\\} ${plain(name.slice(name.indexOf(" ") + 1))}` : "";
   const [text, html] = [new RegExp(`(?:["'\`] ?${plain(name)}${rest})(?:["'\`,:]| \\()`), new RegExp(`>\\s*${plain(name)}\\s*[<,:(]`)];
-  return there.some((f) => (f === "index.html" ? html : text).test(files.get(f)!));
+  return there.some((f) => (f.endsWith(".ts") ? text : html).test(files.get(f)!));
 }
 
 /** Words in quotation marks that aren't names on this page: names in other programs and in files, or just words. */
@@ -61,5 +61,26 @@ describe("the names in messages", () => {
     ];
     expect(pairs.length).toBeGreaterThan(9);
     expect(pairs.filter(({ name, place }) => !PLACES[place] || !isLabel(name, PLACES[place])).map(({ where, name, place }) => `${where} ${name}, under ${place}`)).toEqual([]);
+  });
+});
+
+describe("the names in the guide", () => {
+  test("lead from a question to a place on the page", () => {
+    // the three tabs beside the figure stand in one file, one below the other
+    const [, ...tabs] = /<div class="desk">(.*)<section class="settings"(.*)<div id="save">(.*)/s.exec(files.get("index.html")!)!;
+    ["Tools", "Settings", "Save"].forEach((name, i) => files.set(name, tabs[i]));
+    /** What comes behind these names in an answer is there. */
+    const inside: Record<string, string[]> = { ...PLACES, Tools: ["Tools", "src/ui/measure.ts", "src/ui/micrographs.ts"], Settings: ["Settings"], Save: ["Save"] };
+    const rows = [...readFileSync(join(ROOT, "docs/how-do-i.md"), "utf8").matchAll(/^\| (.+?) \| (.+) \|$/gm)].filter(([, q]) => !/^(How do I|---)/.test(q));
+    expect(rows.length).toBeGreaterThan(70);
+    const lost = rows.flatMap(([, question, answer]) => answer.split(". ").flatMap((sentence) => {
+      let there: string[] | undefined;
+      return [...sentence.matchAll(/\*\*(.+?)\*\*/g)].flatMap(([, name]) => {
+        const found = isLabel(name, there);
+        there = inside[name] ?? there;
+        return found ? [] : [`${question}: ${name}`];
+      });
+    }));
+    expect(lost).toEqual([]);
   });
 });

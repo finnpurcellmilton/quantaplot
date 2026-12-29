@@ -1,6 +1,6 @@
 # HPLC and GC
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 ![A figure of two panels from simulated data: HPLC runs of five standards and a tea with the names over their peaks, and the calibration line for caffeine with the tea on it](chromatograms.png)
 

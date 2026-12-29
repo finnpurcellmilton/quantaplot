@@ -4,6 +4,7 @@
 
 | Page | What it covers |
 | --- | --- |
+| [How do I …?](how-do-i.md) | One line for each question, with the place on the page: two axes, a legend, a calibration line, 600 dpi and some 80 others |
 | [Your first day](first-day.md) | For anyone who begins to record spectra: a figure, a quantum yield and a series with practice files, and what to check before you hand in a number |
 | [Five weeks with quantum dots](five-weeks.md) | For a longer project, with practice files: many quantum yields, fading, quenching, a calibration line and infrared |
 | [Making a figure](figures.md) | Opening files, panels, axes, notes, insets, bar charts, maps and 3D, saving, Word |

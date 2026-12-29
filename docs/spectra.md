@@ -1,6 +1,6 @@
 # Absorption, emission, CD, Raman and infrared
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 Is this your first time? [Your first day](first-day.md) goes through a figure and a quantum yield step by step, with practice files.
 

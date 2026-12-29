@@ -1,6 +1,6 @@
 # Many files at once
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 Measure one sample as usual. Then let Quantaplot do the same with all the others, and look only at the ones that stand out.
 

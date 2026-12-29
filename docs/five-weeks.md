@@ -1,6 +1,6 @@
 # Five weeks with quantum dots
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 For a project in which you make quantum dots and find out how brightly they shine, how long they last and what is bound to them. There is one part for each measurement, and you can take them in any order. Do [your first day](first-day.md) before them. It shows how to open files, measure a quantum yield and save your work.
 

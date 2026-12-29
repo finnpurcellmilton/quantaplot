@@ -1,0 +1,121 @@
+# How do I …?
+
+[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+
+Look for a word of your question on this page with Ctrl+F (⌘F on a Mac). Names in **bold** are what you read in Quantaplot. **Tools**, **Settings** and **Save** are above the column beside the figure. On a wide screen there is room for all three, so you see what is in them at once.
+
+[Change the figure](#change-the-figure) · [Prepare the data](#prepare-the-data) · [Measure](#measure) · [Save and write](#save-and-write) · [Open files](#open-files)
+
+## Change the figure
+
+| How do I … | Where it is |
+| --- | --- |
+| bring spectra to the same height (normalise, normalize) | **Settings**, **Normalise** |
+| use two y axes | **Settings**, **Use two vertical axes** |
+| put spectra above each other (stack them with an offset) | **Settings**, **Stack the traces**, then **Offset (%)** |
+| move or hide the legend (the key) | **Settings**, **Legend** |
+| change a name in the legend | Click the name in the list on the left, and type |
+| change the order of the traces | **Look**, under the name in the list, and then the arrows ↑ ↓ |
+| change the colours | **Settings**, **Colours**. For one trace, click the coloured square before its name |
+| draw dashed lines, thicker lines or points | **Look**, under the name in the list |
+| zoom in, or set the range of an axis | Drag across the figure, or type it under **Settings**, **From** and **To** |
+| change from nm to eV or cm⁻¹ | **Settings**, **Horizontal axis** |
+| show infrared in absorbance or in transmittance | **Settings**, **Show infrared as** |
+| use a log scale | **Settings**, **Logarithmic vertical axis** |
+| add a scale in eV along the top | **Settings**, **Titles and details of the axes**, **Second scale on top** |
+| change the title of an axis | **Settings**, **Titles and details of the axes** |
+| leave out a part of the axis (axis break) | **Settings**, **Titles and details of the axes**, **Axis break, from** |
+| write a subscript or a superscript | Type `CuInS_{2}` or `cm^{-1}` in any name or title |
+| write a Greek letter | **Settings**, **Titles and details of the axes**. The letters there go to where you typed last |
+| add an arrow, a text, a line or a shaded part | **Notes on the figure**, below the list on the left |
+| put a small plot inside a large one (inset) | **+ Add an inset**, above the figure |
+| put several plots into one figure (a, b, c) | **+ Add a panel**, above the figure |
+| put a chemical structure on the figure | **Add a structure**, below the list on the left |
+| fit the column of a journal | **Settings**, **Size** |
+| make the letters larger | **Settings**, **Text (pt)** |
+| give all my figures the same style | **Settings**, **Save this style for other figures** |
+| take a step back | **Undo**, above the figure |
+
+[More about figures](figures.md)
+
+## Prepare the data
+
+| How do I … | Where it is |
+| --- | --- |
+| subtract a blank (the solvent, a background) | **Tools**, **Prepare the data**, **Subtract a blank** |
+| subtract a baseline | **Tools**, **Prepare the data**, **Subtract a baseline**. For infrared, **Settings**, **Subtract the baseline** |
+| remove scattered light from an absorption spectrum | **Tools**, **Prepare the data**, **Subtract a baseline**, **Scattered light, a power of the wavelength** |
+| smooth a noisy spectrum | **Tools**, **Prepare the data**, **Smoothing (Savitzky–Golay)** |
+| cut the ends off a spectrum | **Tools**, **Prepare the data**, **Keep only** |
+| correct for a dilution | **Tools**, **Prepare the data**, **Multiply by** |
+| average repeats of a spectrum | Plot only these, then **Tools**, **Prepare the data**, and press "Average the … plotted traces" |
+| correct emission for the detector | **Tools**, **Prepare the data**, **Correct for the detector with** |
+| correct for the inner filter effect | **Tools**, **Prepare the data**, **Correct the inner filter effect with** |
+
+[What each step does](spectra.md)
+
+## Measure
+
+| How do I … | Where it is |
+| --- | --- |
+| get the position, height and width (FWHM) of a peak | **Tools**, **Peaks** |
+| separate bands that overlap (peak fitting, deconvolution) | **Tools**, **Fit bands**. For XPS, **Fit peaks** |
+| make a Tauc plot, get a band gap | **Tools**, **Band gap** |
+| get the size of quantum dots from a spectrum | **Tools**, **Dot size** |
+| measure a quantum yield | **Tools**, **Quantum yield**. [Step by step](first-day.md#5-measure-a-quantum-yield) |
+| get a Stokes shift | **Tools**, **Stokes shift** |
+| make a calibration line (calibration curve, standard curve, Beer–Lambert) | **Tools**, **Series**, **A straight line**. [Step by step](five-weeks.md#7-read-an-amount-from-a-calibration-line) |
+| get a molar absorption coefficient (molar absorptivity, extinction coefficient) | The same, with the **Path length (cm)** |
+| find the concentration of an unknown sample | The same. Type `?` as the value of that sample. For a table, use **Values of unknown samples** |
+| get the detection limit (LOD) and the quantification limit (LOQ) | The same. Both are in the answer, as **Detection limit** |
+| get a rate constant or a half-life | **Tools**, **Series**, **Reaction rate**. [Step by step](five-weeks.md#5-find-out-how-fast-they-fade) |
+| make a Stern–Volmer plot, get a quenching constant | **Tools**, **Series**, **Quenching (Stern–Volmer)**. [Step by step](five-weeks.md#6-quench-them) |
+| get a binding constant or a dissociation constant (K<sub>d</sub>) | **Tools**, **Series**, **Binding, one to one** |
+| get a pK<sub>a</sub> | **Tools**, **Series**, **pKa** |
+| get an activation energy | **Tools**, **Series**, **Activation energy (Arrhenius)** |
+| fit an equation of my own | **Tools**, **Fit a formula** |
+| get a fluorescence lifetime | **Tools**, **Lifetime** |
+| get a Förster distance (FRET) | **Tools**, **Energy transfer** |
+| make a contour map of excitation and emission (EEM) | **Tools**, **Map and 3D** |
+| get a g-factor from CD | **Tools**, **g-factor** |
+| list NMR signals with multiplicity, coupling constants (*J*) and integrals | **Tools**, **Signals** |
+| get peak areas from HPLC or GC | **Tools**, **Peaks and areas** |
+| see if a redox couple is reversible | **Tools**, **Redox peaks**, which gives the distance between the two peaks |
+| get a diffusion coefficient | **Tools**, **Scan rates** for voltammograms, **Diffusion** for NMR |
+| get a glass transition or a melting point (DSC) | **Tools**, **Transitions** |
+| get a mass loss or a residue (TGA) | **Tools**, **Mass losses** |
+| get a particle size from light scattering (DLS) | **Tools**, **Particle sizes** or **Z-average and PdI** |
+| get a surface area from gas adsorption | **Tools**, **Surface area (BET)** |
+| see which elements are there (EDX, XPS) | **Tools**, **Elements**. For atomic percentages, **Composition** |
+| get a crystallite size from XRD (Scherrer) | **Tools**, **Peaks and sizes** |
+| find out which crystal it is | **Tools**, **Identify phases** |
+| measure particles in a micrograph (TEM, SEM, AFM) | **Tools**, **Particles**, or **Distances** by hand |
+| measure many files at once | Measure one of them, and press **Do the same for many files** below the answer. [How that works](many.md) |
+| get the mean and standard deviation of repeats | **They are repeats, so add the mean and standard deviation**, below that table |
+| make a bar chart with error bars | **+ Bar chart**, above the list on the left. Then **Settings**, **Error bars** |
+
+## Save and write
+
+| How do I … | Where it is |
+| --- | --- |
+| save a picture with 300, 600 or 1200 dpi | **Save**, **PNG** or **TIFF**. They have 600 dpi. To change that, open **Resolution and unsaved work** |
+| save a picture that stays sharp at any size | **Save**, **PDF** or **SVG** |
+| put the figure into Word or PowerPoint | **Save**, **Copy the figure**, and paste it there |
+| write the caption and the methods part | **Save**, **Caption and methods for Word** |
+| take the numbers to Excel or Origin | **Save**, **CSV**. For a table of many samples, **Copy the table** below it |
+| go on tomorrow, or give my work to somebody else | **Save**, **Save the work**. Next time, open that file |
+| cite Quantaplot | [Citing it](../README.md#citing-it). The methods text names it too |
+
+## Open files
+
+| How do I … | Where it is |
+| --- | --- |
+| open the files of my instrument | **Open files**. [Which ones it opens](files.md), and what to export if yours isn't there |
+| open NMR data | **Open a folder**, because each experiment is a folder |
+| plot numbers from Excel | Copy the cells, and press Ctrl+V on the page |
+| change what was measured, such as absorption to emission | The menu under the name in the list |
+| correct a table that was read wrongly | **Look**, under the name in the list, then **How it was read** |
+| hide a trace for a while | Take away the tick before its name |
+| try the page without files | The buttons on the start page open simulated data |
+
+Is your question missing? [Tell me](https://github.com/finnpurcellmilton/quantaplot/issues/new/choose), and it may be here next time.

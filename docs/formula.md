@@ -1,6 +1,6 @@
 # A formula of your own
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 Type a formula, such as `y = a*exp(-x/t) + c`, and it is fitted to a trace or to a series of samples. The names in it become the values to find.
 

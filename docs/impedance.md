@@ -1,6 +1,6 @@
 # Impedance
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 ![A figure of two panels from simulated data: Nyquist plots of a bare electrode and of one with a film, with fits and with the frequency beside some of the points, and Bode plots of the same two](impedance.png)
 

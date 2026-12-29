@@ -1,6 +1,6 @@
 # XPS
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 ![A figure of two panels from simulated data: the survey of titanium dioxide with its lines named, and the Ti 2p region of an etched sample, fitted with two states of titanium over a Shirley background, with the residuals below](xps.png)
 

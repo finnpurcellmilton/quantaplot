@@ -1,6 +1,6 @@
 # Keys, screen readers and phones
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 You can make a figure and measure on it without a mouse. This page says how, and what doesn't work yet.
 

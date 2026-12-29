@@ -1,6 +1,6 @@
 # Electron micrographs, AFM images and EDX
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 ## Electron micrographs and EDX
 

@@ -1,6 +1,6 @@
 # Your first day
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 For anyone who begins to record spectra in a lab. You make a figure, measure a peak and a quantum yield, save it all, and compare a series of samples. The practice files are simulated, so the right answers are known and you can see whether you got them. After that come [your own files](#your-own-files), and [what to check before you hand in a number](#before-you-hand-in-a-number).
 

@@ -1,6 +1,6 @@
 # Gas adsorption
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 ![A figure of two panels from simulated data: isotherms of nitrogen on three solids, with filled symbols for adsorption and hollow ones for desorption, and the pore sizes of two of them, with a peak at 8 nm for the silica with pores](adsorption.png)
 

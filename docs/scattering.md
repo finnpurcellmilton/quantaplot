@@ -1,6 +1,6 @@
 # Particle sizes and zeta potentials from light scattering
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 ![A figure of two panels from simulated data: size distributions of titanium dioxide particles in water at two pH values, three runs of each, with the mean sizes written at the peaks, and the zeta potential against pH, which crosses zero at pH 6.1](scattering.png)
 

@@ -1,6 +1,6 @@
 # DSC and TGA
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 ![A figure of two panels from simulated data: DSC curves of PET, heated, cooled and heated again, with the glass transitions and the temperatures of the peaks written on them, and the TGA curve of calcium oxalate monohydrate with the three steps in which it loses mass](thermal.png)
 

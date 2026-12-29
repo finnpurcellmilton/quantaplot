@@ -1,6 +1,6 @@
 # Making a figure
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 Drop files onto the page and they are plotted. What is said here holds for all kinds of data. The other pages of the guide are about one kind each.
 

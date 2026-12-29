@@ -1,6 +1,6 @@
 # Equations, schemes and structures
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 This page works without a spectrum. Type an equation as you would in an e-mail, and it is set as in a journal while you type.
 

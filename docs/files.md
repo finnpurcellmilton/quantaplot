@@ -1,6 +1,6 @@
 # Files it opens
 
-[Guide](README.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
+[Guide](README.md) · [How do I …?](how-do-i.md) · [Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)
 
 If a table comes out wrong, you can [say how to read it](#how-a-file-was-read).
 

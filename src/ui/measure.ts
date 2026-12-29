@@ -1,4 +1,5 @@
 import { bandReport, clearestBands, findBands, infraredText, leftOut, widthOf, type Band } from "../core/bands";
+import { tooDark, voltageOf } from "../core/cd";
 import type { FigureLabel, Reference, Series, Span, Under } from "../core/figure";
 import type { PlaneLayer, PlaneSpot } from "../core/planedraw";
 import { countable } from "../core/nmrsignals";
@@ -365,6 +366,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     const { more: left } = clearest(t);
     if (left) say(`${left} less clear peak${left > 1 ? "s are" : " is"} not in this list. Cut the trace to the part you need under \u201cPrepare the data\u201d to see ${left > 1 ? "them" : "it"}.`);
     const r = peakReport(t, chosen.feature, background);
+    if (t.kind === "cd") r?.cautions.unshift(...tooDark(voltageOf(t, host.traces()), chosen.own.x, chosen.feature.type));
     if (r) show(`${t.name}`, r, { key: `peaks ${t.id} ${chosen.feature.at}`, traces: [t] });
   }
 

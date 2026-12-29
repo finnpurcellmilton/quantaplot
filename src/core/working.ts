@@ -188,10 +188,11 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   const e = inEnergy(s, f, p, background);
   const rescaled = s.kind === "emission";
   const word = f.type === "trough" ? "Lowest" : "Highest";
+  const end = f.type === "trough" ? "bottom" : "top";
 
   out.results.push({ name: f.type === "trough" ? "Trough" : "Peak", value: `${position(p.x, unit)} ${u}`.trim(), note: e ? `${e.x.toFixed(3)} eV` : undefined });
   if (background) out.steps.push(`A flat background of ${figure(flatBackground(s))}, the mean of the lower end of the trace, is taken off first.`);
-  if (p.flat) out.steps.push(`${s.raw ? "As recorded, the" : "The"} top is flat from ${position(p.flat[0], unit)} to ${position(p.flat[1], unit)} ${u}, where the readings stop at one value, so it is missing. The position is the middle of that, ${position(p.x, unit)} ${u}.`);
+  if (p.flat) out.steps.push(`${s.raw ? "As recorded, the" : "The"} ${end} is flat from ${position(p.flat[0], unit)} to ${position(p.flat[1], unit)} ${u}, where the readings stop at one value, so it is missing. The position is the middle of that, ${position(p.x, unit)} ${u}.`);
   else out.steps.push(`${word} point: a smooth curve through the ${p.fitted} readings around the top puts it at ${position(p.x, unit)} ${u}. ${p.error >= (photon ? 0.05 : 0.5) ? `Their scatter and the shape of the band make that uncertain by about \u00b1${figure(p.error, 1)} ${u}.` : `Readings are ${figure(p.step, 2)} ${u} apart.`}`);
 
   const half = figure(Number(p.height.toPrecision(4)) / 2, 5);
@@ -235,7 +236,8 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   if (e && rescaled) out.written.method.push({ text: "For values in eV, emission intensities were first multiplied by \u03bb^{2}/hc.", cites: [CITE.mooney] });
 
   out.cautions.push(...impossible(s), ...lastLight(s), ...strongestAtEnd(s, "This trace"));
-  if (p.flat) out.cautions.push(`${CUT} The true peak is higher, its width is smaller, and it can be anywhere in the flat part.`);
+  if (p.flat && s.kind === "cd") out.cautions.push(`The ${end} is flat, so it went over the end of the scale that the instrument was set to. The true one is ${end === "top" ? "higher" : "deeper"}, its width is smaller, and it can be anywhere in the flat part. Record it again on a larger scale or with a weaker sample.`);
+  else if (p.flat) out.cautions.push(`${CUT} The true peak is higher, its width is smaller, and it can be anywhere in the flat part.`);
   if (s.kind !== "cd" && s.kind !== "g" && !background && broad) {
     const left = flatBackground(s) / p.height;
     if (left > 0.03) out.cautions.push(`The lower end of this trace is at ${Math.round(100 * left)}% of the peak. If that is background${s.kind === "emission" ? " and not emission" : s.kind === "absorption" ? " or scattering" : ""}, take it off, or the width comes out too large.`);

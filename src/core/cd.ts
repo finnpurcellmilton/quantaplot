@@ -28,6 +28,18 @@ export interface GInput {
 /** Above this the detector gets too little light, by JASCO's own advice for its J-1000 series. */
 export const HT_LIMIT = 700;
 
+/** The detector voltage recorded with a CD trace. If a file holds several, they stand in the same order. */
+export function voltageOf<T extends Pick<Spectrum, "kind" | "source">>(cd: T, all: T[]): T | undefined {
+  const [cds, voltages] = ["cd", "ht"].map((kind) => all.filter((t) => t.kind === kind && t.source === cd.source));
+  return cds.length === voltages.length ? voltages[cds.indexOf(cd)] : undefined;
+}
+
+/** Say so where too little light reached the detector for a band of a CD trace. `at` is in nm. */
+export function tooDark(ht: Trace | undefined, at: number, what: string): string[] {
+  const volts = ht ? valueAt(toUnit(ht, "nm"), at) : NaN;
+  return volts >= HT_LIMIT ? [`At ${at.toFixed(0)} nm the detector voltage was ${volts.toFixed(0)} V. Above ${HT_LIMIT} V too little light arrives, so this ${what} may not be real.`] : [];
+}
+
 export interface GSpectrum extends Points {
   /** CD and absorbance as used, on the same wavelengths. */
   cd: Float64Array;

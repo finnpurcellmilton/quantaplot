@@ -226,6 +226,13 @@ export function clearest(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, ev
 /** This many of the readings in a flat top have the highest value. The others lie below it only because of noise. */
 const FLAT = 0.6;
 
+/**
+ * The scale of a CD instrument ends at a value that still scatters: at least so many readings are so close to the highest,
+ * and right beside them the trace is so much lower, as shares of its height. In 249 real CD curves the trace fell by 38%
+ * or more beside the 15 that were cut off, and by 1% at most beside the others.
+ */
+const SCALE = { readings: 5, close: 0.005, lower: 0.1 };
+
 /** The readings as recorded, as far as a trace that was prepared still reaches. */
 export function asRecorded(t: Points & { raw?: Points }): Points {
   const { raw } = t;
@@ -239,12 +246,24 @@ export function asRecorded(t: Points & { raw?: Points }): Points {
  * higher: from the first to the last reading with the highest value. Looked for in the readings as recorded too, because
  * those of a flat top are no longer alike once a blank was taken off, the detector was corrected for, or they were smoothed.
  */
-export function flatTop(t: Points & { raw?: Points }, at?: number, sign: 1 | -1 = 1): [number, number] | undefined {
-  return flatIn(asRecorded(t), at, sign) ?? (t.raw && flatIn(t, at, sign));
+export function flatTop(t: Points & { raw?: Points; kind?: Kind }, at?: number, sign: 1 | -1 = 1): [number, number] | undefined {
+  const scatters = t.kind === "cd";
+  return flatIn(asRecorded(t), at, sign, scatters) ?? (t.raw && flatIn(t, at, sign, scatters));
+}
+
+/** The end of the scale, if the readings from `from` to `to` reach it and `top` is the highest. */
+function endOfScale(y: ArrayLike<number>, sign: 1 | -1, top: number, from: number, to: number): [number, number] | undefined {
+  const high = sign * y[top];
+  let [a, b] = [top, top];
+  while (a > from && sign * y[a - 1] >= (1 - SCALE.close) * high) a--;
+  while (b < to && sign * y[b + 1] >= (1 - SCALE.close) * high) b++;
+  const long = b - a + 1;
+  const beside = [a - Math.ceil(long / 2), b + Math.ceil(long / 2)].filter((k) => k >= 0 && k < y.length);
+  return long >= SCALE.readings && beside.length && beside.every((k) => sign * y[k] < (1 - SCALE.lower) * high) ? [a, b] : undefined;
 }
 
 /** Readings with few decimals also repeat at the top of a broad band, but there the trace falls slowly beside them. */
-function flatIn({ x, y }: Points, at: number | undefined, sign: 1 | -1): [number, number] | undefined {
+function flatIn({ x, y }: Points, at: number | undefined, sign: 1 | -1, scatters = false): [number, number] | undefined {
   const n = x.length;
   let [from, to] = [0, n - 1];
   if (at !== undefined) {
@@ -256,9 +275,12 @@ function flatIn({ x, y }: Points, at: number | undefined, sign: 1 | -1): [number
     while (from > 0 && sign * y[from - 1] > half) from--;
     while (to < n - 1 && sign * y[to + 1] > half) to++;
   }
-  let most = -Infinity;
-  for (let k = from; k <= to; k++) most = Math.max(most, sign * y[k]);
+  let [top, most] = [from, -Infinity];
+  for (let k = from; k <= to; k++) if (sign * y[k] > most) [top, most] = [k, sign * y[k]];
   if (!(most > 0)) return undefined;
+  const near = ([a, b]: [number, number]): [number, number] | undefined => (at !== undefined && (at < x[a] - (x[b] - x[a]) || at > x[b] + (x[b] - x[a])) ? undefined : [x[a], x[b]]);
+  const end = scatters ? endOfScale(y, sign, top, from, to) : undefined;
+  if (end) return near(end);
   let best: [number, number, number] = [0, 0, 0];
   for (let k = from, a = -1, count = 0, last = -9; k <= to; k++) {
     if (sign * y[k] !== most) continue;
@@ -275,8 +297,7 @@ function flatIn({ x, y }: Points, at: number | undefined, sign: 1 | -1): [number
   for (let k = Math.max(1, a - 2 * long); k < Math.min(n, b + 2 * long); k++) if (y[k] !== y[k - 1]) least = Math.min(least, Math.abs(y[k] - y[k - 1]));
   for (const k of [a - beside, b + beside]) if (k >= 0 && k < n) fall = Math.max(fall, most - sign * y[k]);
   if (!(fall > 2 * ((2 * long) / (long - 1)) ** 2 * least)) return undefined;
-  if (at !== undefined && (at < x[a] - (x[b] - x[a]) || at > x[b] + (x[b] - x[a]))) return undefined;
-  return [x[a], x[b]];
+  return near([a, b]);
 }
 
 /** Bands that don't rise to a maximum show as a minimum in the second derivative against energy. There is none beside the places that are `taken`, in eV. */

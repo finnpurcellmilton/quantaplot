@@ -1462,6 +1462,15 @@ async function plotting() {
   check("g can be kept as a trace", (await page.locator("#list .name").evaluateAll((l) => l.map((i) => i.value))).some((v) => v.endsWith("(g)")));
   await tool("g-factor");
 
+  await page.click("#clear");
+  const bell = (nm, at, wide) => Math.exp(-(((nm - at) / wide) ** 2));
+  const scan = Array.from({ length: 201 }, (_, i) => 400 - i).map((nm) => [nm, Math.max(-200, -320 * bell(nm, 226, 9)) + 0.1 * Math.sin(2 * nm), 310 + 675 * bell(nm, 200, 40), 0.1].join("\t"));
+  await page.setInputFiles("#file", { name: "peptide.txt", mimeType: "text/plain", buffer: Buffer.from(["TITLE\tpeptide", "ORIGIN\tJASCO", "XUNITS\tNANOMETERS", "YUNITS\tCD[mdeg]", "Y2UNITS\tHT[V]", "Y3UNITS\tABSORBANCE", "NPOINTS\t201", "XYDATA", ...scan].join("\n")) });
+  await page.waitForSelector("#list li");
+  await tool("Peaks");
+  const doubts = (await page.locator("#answer .warn").allInnerTexts()).join(" ");
+  check("a CD trough where little light arrived is doubted", /At 226 nm the detector voltage was 7\d\d V.*this trough may not be real/.test(doubts) && doubts.includes("The bottom is flat"), doubts);
+
   // a file name must never become markup
   await page.click("#clear");
   await page.setInputFiles("#file", { name: `<img src=x onerror=alert(1)>&"'.csv`, mimeType: "text/csv", buffer: Buffer.from("Wavelength (nm),Abs\n400,0.1\n410,0.2\n420,0.15\n430,0.1\n") });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { gAt, gReport, gSpectrum, HT_LIMIT, type GInput } from "../src/core/cd";
+import { gAt, gReport, gSpectrum, HT_LIMIT, tooDark, voltageOf, type GInput } from "../src/core/cd";
 import { renderFigure, type FigureOptions } from "../src/core/figure";
 import type { Kind, Spectrum } from "../src/core/types";
-import { plainReport } from "../src/core/working";
+import { mainFeature, measureOn, peakReport, peakRows, plainReport } from "../src/core/working";
 import { exampleCd } from "../src/example";
 import { times } from "./photons";
 import { wrongSums } from "./sums";
@@ -110,4 +110,42 @@ it("draws residuals under the plot, on the same axis", () => {
   expect(with_.geometry.px(25)).toBeCloseTo(plain.geometry.px(25), 0);
   expect(renderFigure([line], { ...o, residuals: { x: new Float64Array(0), y: new Float64Array(0) } }).svg).not.toMatch(/NaN|Infinity|undefined/);
   expect(renderFigure([line], { ...o, residuals: { x: line.x, y: line.x.map(() => NaN) } }).svg).not.toMatch(/NaN|Infinity|undefined/);
+});
+
+describe("a CD band", () => {
+  const x = Float64Array.from({ length: 201 }, (_, i) => 200 + i);
+  const cd = (y: (nm: number, i: number) => number, source = "file"): Spectrum => ({ name: "CD", source, kind: "cd", x, y: x.map(y), xUnit: "nm", yUnit: "mdeg", warnings: [] });
+  const ht = (source = "file", most = 985): Spectrum => ({ name: "HT", source, kind: "ht", x, y: x.map((nm) => Math.min(most, 310 + 675 * Math.exp(-(((nm - 200) / 28) ** 2)))), xUnit: "nm", yUnit: "V", warnings: [] });
+  const wave = (i: number) => 0.12 * Math.sin(2.1 * i) + 0.08 * Math.cos(5.3 * i);
+  const deep = (nm: number) => -320 * Math.exp(-(((nm - 226) / 9) ** 2));
+  const main = (s: Spectrum) => mainFeature(s, peakRows(s, false))!.feature;
+
+  it("is doubted where the detector got too little light", () => {
+    expect(tooDark(ht(), 215, "trough")).toEqual(["At 215 nm the detector voltage was 817 V. Above 700 V too little light arrives, so this trough may not be real."]);
+    expect(tooDark(ht(), 300, "peak")).toEqual([]);
+    expect(tooDark(undefined, 215, "trough")).toEqual([]);
+  });
+
+  it("is judged by the voltage that was recorded with it", () => {
+    const [a, b, va, vb, other] = [cd(deep), cd(deep), ht(), ht("file", 400), ht("another file")];
+    expect(voltageOf(a, [other, a, va])).toBe(va);
+    expect([a, b].map((s) => voltageOf(s, [a, va, b, vb, other]))).toEqual([va, vb]);
+    // one voltage for two traces could belong to either
+    expect(voltageOf(b, [a, va, b])).toBeUndefined();
+  });
+
+  it("that goes over the end of the scale is said to be cut off, although its readings scatter", () => {
+    const s = cd((nm, i) => Math.max(deep(nm), -200.3) + wave(i));
+    const { flat, x: at } = measureOn(s, main(s), "nm", false)!;
+    expect(flat!.map(Math.round)).toEqual([220, 232]);
+    expect(at).toBeCloseTo(226, 0);
+    const r = peakReport(s, main(s), false)!;
+    expect(r.steps[0]).toContain("The bottom is flat from 220.0 to 232.0 nm");
+    expect(r.cautions.join(" ")).toContain("The bottom is flat, so it went over the end of the scale that the instrument was set to. The true one is deeper");
+    // the same scatter on a band that is all there, however broad
+    for (const wide of [9, 20, 45]) {
+      const whole = cd((nm, i) => 200 * Math.exp(-(((nm - 290) / wide) ** 2)) + wave(i));
+      expect(measureOn(whole, main(whole), "nm", false)!.flat, `${wide} nm`).toBeUndefined();
+    }
+  });
 });

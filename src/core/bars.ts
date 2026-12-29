@@ -174,6 +174,14 @@ const bare = (title: string) => title.replace(/\s*[([][^()[\]]*[)\]]\s*$/, "").t
 const small = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 /** "Lifetime (ns)" as it is written within a sentence. */
 export const quantityIn = (title: string): string => small(bare(title));
+
+const UNIT = /^(?:[munpfkMGcd\u00b5\u03bc]?(?:m|g|[lL]|s|mol|M|V|A|W|J|K|Hz|Pa|F|C|S|T|N|eV|Da|cal|AU|\u03a9|ohm|bar)|(?:wt|at|mol|vol)?\.?%|\u00b0[CF]?|\u00c5|min|h|d|days?|pp[mb]|a\.?u\.?|counts?|cps)(?:\^?\{?[-\u2212]?\d\}?|[\u207b\u00b9\u00b2\u00b3]+)?$/;
+/** The unit at the end of a title, or "" for an index or a ratio, which have none. In "After (day 2)" and "Yield" nothing says what the unit is. */
+export function unitIn(title = ""): string | undefined {
+  const said = /[([]([^()[\]]+)[)\]]\s*$/.exec(title)?.[1].trim();
+  if (said === undefined) return /\b(PdI|index|ratio|factor)\b/i.test(title) ? "" : undefined;
+  return said.replace(/\s+%/, "%").split(/[\s/\u00b7]+/).every((u) => UNIT.test(u)) ? said.replace(/\u00b5/g, "\u03bc") : undefined;
+}
 const big = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The caption of a chart, with gaps for what the table doesn't say. */

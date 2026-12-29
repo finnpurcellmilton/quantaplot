@@ -61,7 +61,7 @@ The caption for Word knows about all this. It says which axis is for what, what 
 - **Error bars you choose.** Standard deviation, standard error or 95% confidence interval. The caption says which, and of how many measurements.
 - **Each measurement can be shown** as a small circle on its bar, which journals ask for more and more.
 - **Five ways to draw them.** Side by side, stacked, stacked to 100%, as points, or as points and lines. Bars can be filled, tinted, outlined or striped, in the order of the table or of their height, with the values written on them.
-- **Two axes** when the table holds two different things, such as a quantum yield and a lifetime.
+- **Two axes** when the table holds things in two units, such as a quantum yield in % and a lifetime in ns. "One vertical axis again" undoes that. With three units or more, use a panel for some of them.
 - **From the tools here.** The tables of dot sizes, lifetimes and fitted bands have a button "Make a bar chart".
 
 ## Maps and 3D plots

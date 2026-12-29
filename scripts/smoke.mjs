@@ -3472,9 +3472,15 @@ async function bars() {
   check("a table of different things is asked about, with bars to look at", (await page.locator("#choose .preview rect").count()) === 6 && (await page.locator("#choose button[type=submit]").innerText()) === "Plot 2 series");
   await page.click("#choose button[type=submit]");
   await page.waitForSelector("table.cells");
+  await settled();
+  const said = () => page.locator("#note").innerText();
+  const apart = await figure();
   await page.click("#two-axes");
   await settled();
-  check("a yield and a lifetime get an axis each", (await figure()).includes(">Lifetime (ns)<") && (await caption()).includes("Quantum yield and lifetime for each sample.") && (await caption()).includes("The axis on the right is for the lifetime."), await caption());
+  check("on one axis again, the page says that a yield and a lifetime can't be compared", (await figure()).includes(">Value<") && /different units/.test(await said()), await said());
+  await page.click("#two-axes");
+  await settled();
+  check("a yield and a lifetime get an axis each by themselves", (await figure()) === apart && !/different units/.test(await said()) && (await figure()).includes(">Lifetime (ns)<") && (await caption()).includes("Quantum yield and lifetime for each sample.") && (await caption()).includes("The axis on the right is for the lifetime."), await caption());
   await page.screenshot({ path: join(pictures, "bars-axes.png"), fullPage: true });
 
   // beside a spectrum, and from the table of a tool

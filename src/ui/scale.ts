@@ -1,7 +1,7 @@
 /** The axes and scales of the panel at hand, and what each trace is drawn as. */
 
 import type { Series } from "../core/figure";
-import { barCaption, type BarOptions, type BarStyle, type BarTrace, type ErrorBars, isStack, layBars, quantityIn } from "../core/bars";
+import { barCaption, type BarOptions, type BarStyle, type BarTrace, type ErrorBars, isStack, layBars, quantityIn, unitIn } from "../core/bars";
 import { list as words, mixed, unitNow, unlike, yLabel } from "../core/labels";
 import { ordered, placesFor, rampOf, slot } from "../core/palette";
 import { insetFont } from "../core/panels";
@@ -75,6 +75,8 @@ function barsView(): View | null {
   const two = list.some(rightOf) && !isStack(o.as);
   const across = shared(list.map((t) => t.xTitle));
   const [yLabel, right] = [titleOf(false), two ? titleOf(true) : undefined];
+  const sides = two ? [false, true].map((side) => list.filter((t) => rightOf(t) === side)) : [list];
+  const mixed = sides.some((mine) => new Set(mine.flatMap((t) => unitIn(t.yTitle) ?? [])).size > 1);
   const cut = (heightOf("left")?.[0] ?? 0) > 0 || (two && (heightOf("right")?.[0] ?? 0) > 0);
   const bars = o.as !== "points" && o.as !== "line";
   return {
@@ -89,7 +91,7 @@ function barsView(): View | null {
     from: list,
     title: `${val("ylabel") || yLabel || "Values"} of ${names.slice(0, 12).join(", ")}${names.length > 12 ? " and others" : ""}${series.length > 1 ? `, for ${series.map((s) => s.label).join(", ")}` : ""}`,
     hint: "The numbers are in the table below, where you can change them.",
-    warning: !bars ? undefined : on("log") ? "Bars on a logarithmic axis have no natural beginning, so only their ends can be compared. Points show the same without that." : cut ? "The axis doesn\u2019t start at zero, so the lengths of the bars can\u2019t be compared. Points show the same without that." : undefined,
+    warning: mixed ? (isStack(o.as) ? "These series are in different units, so they can\u2019t be stacked. Draw them side by side." : `The values on one axis are in different units, so their heights can\u2019t be compared. ${two ? "Draw" : "Give them an axis each, or draw"} some of them in another panel.`) : !bars ? undefined : on("log") ? "Bars on a logarithmic axis have no natural beginning, so only their ends can be compared. Points show the same without that." : cut ? "The axis doesn\u2019t start at zero, so the lengths of the bars can\u2019t be compared. Points show the same without that." : undefined,
     caption: barCaption(of, o, { across: val("xlabel") || across, up: val("ylabel") || yLabel, right: right && (val("rlabel") || right) }) + (two ? ` The axis on the right is for ${words(list.filter(rightOf).map((t) => (t.name === t.yTitle ? `the ${quantityIn(t.name)}` : t.name)))}.` : ""),
   };
 }
@@ -147,8 +149,26 @@ export function thermalTitle(mine: Trace[]): string | undefined {
   if (kind === "dsc") return now.normalise === "none" && !unlike(mine) ? heatLabel(unitNow(mine[0]), exoNow()) : `${yLabel(["dsc"], now.normalise)}, exo ${exoNow()}`;
   return kind === "dtg" && now.unit === "K" ? yLabel(["dtg"], now.normalise).replace("\u00b0C", "K") : undefined;
 }
+/**
+ * Sizes in nm and zeta potentials in mV can't be compared, so bars in a second unit get the axis on the right, until the
+ * user chooses. What is opened later goes to the others of its unit.
+ */
+function unitsToSides(fresh: Trace[]): void {
+  const all = shown();
+  const unitOf = (t: Trace) => unitIn(t.yTitle);
+  const units = new Set(all.map(unitOf));
+  // "Catalyst (A)" and "Catalyst (C)" are no amperes and coulombs
+  if (units.size !== 2 || units.has(undefined) || new Set(all.map((t) => quantityIn(t.yTitle!))).size < 2) return;
+  for (const t of all) {
+    if (!fresh.includes(t)) continue;
+    const mate = all.find((o) => !fresh.includes(o) && unitOf(o) === unitOf(t));
+    if (mate ? now.onRight.has(mate.id) : unitOf(t) !== unitOf(all[0]) && !now.onRight.has(all[0].id)) now.onRight.add(t.id);
+  }
+}
+
 /** Mass is on the left and what else a thermobalance gives on the right, until the user chooses. */
 export function toSides(fresh: Trace[]): void {
+  if (now.group === BARS) return unitsToSides(fresh);
   if (!thermal()) return;
   const slopes = fresh.filter((t) => t.kind === "dtg" && shown().includes(t));
   if (slopes.length && shown().some((t) => t.kind === "tga")) {

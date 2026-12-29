@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { barCaption, barTexts, cellFrom, cellText, errorKind, errorOf, layBars, namesOf, withCells, type BarOptions, type BarTrace, type Cell } from "../src/core/bars";
+import { barCaption, barTexts, cellFrom, cellText, errorKind, errorOf, layBars, namesOf, unitIn, withCells, type BarOptions, type BarTrace, type Cell } from "../src/core/bars";
 import { toCsv } from "../src/core/csv";
 import { renderFigure, type FigureOptions } from "../src/core/figure";
 import { textWidth } from "../src/core/ink";
@@ -355,5 +355,15 @@ describe("a part of a picture in another panel", () => {
     expect(body).toContain("stroke-dasharray");
     const near = renderPlate({ ...plate, crop: crop(20, 30, 40, 30) }, { ...o, notes: [{ kind: "text", text: "here", at: [{ x: 40, y: 45 }], size: 8 }] }).geometry;
     expect(near.notes[0].ends[0][0]).toBeCloseTo((near.left + near.right) / 2, 0);
+  });
+});
+
+describe("the unit in a title", () => {
+  it("is read from the brackets at its end", () => {
+    const units = ["Z-average diameter (nm)", "Zeta potential (mV)", "Quantum yield (%)", "Loading [wt %]", "Rate (\u00b5mol g^{\u22121} h^{\u22121})", "Dose (mg/mL)", "Area (mAU\u00b7s)", "Onset (\u00b0C)", "TOF (h\u207b\u00b9)"].map(unitIn);
+    expect(units).toEqual(["nm", "mV", "%", "wt %", "\u03bcmol g^{\u22121} h^{\u22121}", "mg/mL", "mAU\u00b7s", "\u00b0C", "h\u207b\u00b9"]);
+  });
+  it("is none for an index, and not known where the brackets hold something else", () => {
+    expect([unitIn("Polydispersity index"), unitIn("After (day 2)"), unitIn("Toluene (dry)"), unitIn("Yield"), unitIn(undefined)]).toEqual(["", undefined, undefined, undefined, undefined]);
   });
 });

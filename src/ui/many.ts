@@ -76,8 +76,8 @@ export interface ManyPage {
   save(name: string, text: string): void;
   /** There is something new to save. */
   changed(): void;
-  /** Put this trace on the figure. */
-  reveal(t: Trace): void;
+  /** Put these traces on the figure. */
+  reveal(which: Trace[]): void;
 }
 
 export interface ManyHost {
@@ -88,6 +88,9 @@ export interface ManyHost {
   attempt(tool: string, state: object, of: Trace[]): Repeat;
   /** Open a tool with these settings on a trace. */
   show(tool: string, state: object): void;
+  /** Whether Series can take these, and open it with them, leaving out the others. */
+  compares(t: Trace): boolean;
+  compare(counting: Trace[], others: Trace[]): void;
   name(tool: string): string;
   /** The place of a peak in words, or nothing for a tool that has none. */
   where(tool: string, at: number, t: Trace): string;
@@ -492,7 +495,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
       counts.setAttribute("aria-label", `Count ${name}`);
       const look = el("button", { type: "button", className: "link", title: "Show it, with its working", onclick: () => {
         const s = k.steps[Math.max(0, r.done.findIndex((d) => d?.failed !== undefined))];
-        host.page.reveal(r.t);
+        host.page.reveal([r.t]);
         host.show(s.tool, stateFor(k, s, r.t));
       } }, rich(nameOf(r.t)));
       const own = k.own.filter((o) => o.id === r.t.id);
@@ -535,7 +538,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     if (!jobs.length && measured) {
       parts.push(
         el("label", { className: "check" }, mean, " They are repeats, so add the mean and standard deviation"),
-        el("div", { className: "row" }, copy, save, ...charts(columns, rows), el("button", { type: "button", className: "quiet", id: "many-tell", onclick: () => {
+        el("div", { className: "row" }, copy, save, ...charts(columns, rows), ...compared(k, rows), el("button", { type: "button", className: "quiet", id: "many-tell", onclick: () => {
           k.told = !k.told;
           changed();
         } }, k.told ? "Take it out of the methods text" : "Add it to the methods text"), copied),
@@ -550,6 +553,17 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
   function meanText(c: Column, rows: Row[]): string {
     const m = meanAndSpread(c.cells.filter((_, i) => rows[i].counts));
     return m ? spreadText(m) : "";
+  }
+
+  /** On to Series without choosing the samples there again, where it would take others than those that count. */
+  function compared(k: Table, rows: Row[]): HTMLElement[] {
+    const [counting, others] = [true, false].map((q) => rows.filter((r) => r.counts === q).map((r) => r.t));
+    // it can read a band again, but not a quantum yield
+    if (counting.length < 2 || !host.compares(counting[0]) || k.steps.every((s) => s.tool === "yield") || (!others.length && counting.every((t) => t.visible))) return [];
+    return [el("button", { type: "button", className: "quiet", id: "many-series", onclick: () => {
+      host.page.reveal(counting);
+      host.compare(counting, others);
+    } }, `Use the ${counting.length} counted samples in Series`)];
   }
 
   /** One column as bars. */

@@ -36,7 +36,7 @@ You can add more measurements to the same table, such as a peak and then a band 
 | Powder diffraction | Peaks and sizes, Fit the pattern |
 | Most of these, and tables of numbers | [Fit a formula](formula.md) |
 
-NMR spectra, micrographs, EDX spectra and quantum yields in a sphere are still measured one by one. For how a value changes from sample to sample, use "Series".
+NMR spectra, micrographs, EDX spectra and quantum yields in a sphere are still measured one by one. For how a value changes from sample to sample, use "Series". If some samples don't count, press "Use the … counted samples in Series" under the table, and it leaves out the same ones.
 
 ### Quantum yields of many samples
 

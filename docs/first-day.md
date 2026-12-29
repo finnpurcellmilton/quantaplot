@@ -75,8 +75,7 @@ The files in "Heating" are samples that were heated for 10 to 60 minutes.
 
    ![The six emission spectra of the folder "Heating", one of them with a flat top, and the table beside them, which says why that one can't be used](first-day-series.png)
 
-4. Press **Series**. Under **Take from each** choose **The position of the band**, and under **The points follow** choose **Only the points**. The times were read from the names of the files.
-5. Empty the box beside "Dots 40 min" to leave it out.
+4. Under the table, press **Use the 5 counted samples in Series**. Under **Take from each** choose **The position of the band**, and under **The points follow** choose **Only the points**. The times were read from the names of the files. The box beside "Dots 40 min" is empty, so it is left out.
 
 The band moves from 588 to 628 nm, and more slowly the longer the samples were heated.
 

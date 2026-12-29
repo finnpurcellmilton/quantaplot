@@ -777,6 +777,13 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       else again();
       root.scrollIntoView({ block: "start" });
     },
+    compares: (t) => isPhoton(t.xUnit) || t.xUnit === "raman" || t.kind === "chrom" || isSorption(t.kind) || isSizing(t.kind) || isCounted(t),
+    compare(counting, others) {
+      const set = own.series.state() as { values: Record<number, string> };
+      // an empty box leaves a sample out, and can be filled in again
+      const values = Object.entries(set.values).filter(([id, v]) => v !== "" || !counting.some((t) => t.id === Number(id)));
+      this.show("series", { ...set, kind: counting[0].kind, values: Object.fromEntries([...values, ...others.map((t) => [t.id, ""])]) });
+    },
     name: (t) => TOOLS.find(([k]) => k === t)?.[1] ?? t,
     where: (t, at, of) => placeOf(t as Tool, at, of),
     unitName: (u) => UNITS[u] ?? "",

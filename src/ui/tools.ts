@@ -142,10 +142,10 @@ export const measure = createMeasure($("measure"), {
     },
     changed: () => (now.unsaved = true),
     save: (name, text) => download(new Blob(["\ufeff", text], { type: "text/csv" }), name),
-    reveal(t) {
-      const ways = waysOf(t);
-      if (ways.some((o) => o.visible)) return;
-      for (const o of ways) o.visible = true;
+    reveal(which) {
+      const hidden = which.map(waysOf).filter((ways) => !ways.some((o) => o.visible));
+      if (!hidden.length) return;
+      for (const o of hidden.flat()) o.visible = true;
       chooseScale();
       update();
     },

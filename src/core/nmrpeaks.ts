@@ -148,6 +148,8 @@ export function findPeaks(p: Points, mhz: number, least = 0.01, apart: (q: NmrPe
     return y.subarray(Math.max(0, i - near), Math.max(0, i + near + 1)).some((v) => v > 0.5 * q.height);
   };
   const own = (q: (typeof all)[number], t: (typeof all)[number]): boolean => {
+    // nothing that belongs to a wide line is much narrower than it
+    if (t.width > 5 && q.width < 0.4 * t.width) return true;
     const far = (o: { at: number }) => Math.abs(q.at - o.at) * (mhz || 1);
     const [a, b] = [Math.min(q.i, t.i), Math.max(q.i, t.i)];
     return widths(q, t) >= 10 && far(t) >= 40 && !twin(q, t) && y.subarray(a, b).some((v) => v < 0.5 * q.height)

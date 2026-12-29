@@ -194,6 +194,27 @@ describe("signals where the solvent, water or TMS is", () => {
     expect(beside(20, 15, 3.53, { n: 1, by: [[1, 7.8]] })).toMatch(/3\.53 \(d, J = 7\.8 Hz, 1H\), 1\.30 \(t, J = 7\.1 Hz, 3H\)\.$/);
   });
 
+  it("finds and measures signals on the side of a wide line of water", () => {
+    const rest: Group[] = [{ ppm: 7.9, n: 2, by: [[1, 8.5]] }, { ppm: 6.7, n: 2, by: [[1, 8.5]] }, { ppm: 4.35, n: 2, by: [[3, 7.1]] }, { ppm: 1.3, n: 3, by: [[2, 7.1]] }];
+    const sizes = (n: number, width: number, ...more: Group[]) => {
+      const t = spectrum([...rest, { ppm: 3.4, n, width }, ...more], { solvent: "DMSO-d6", noise: 0.004 });
+      const rows = listed(t);
+      return { said: doubtsAbout(t, rows).join(" "), n: more.map(({ ppm }) => rows.find((r) => !r.item.skip && Math.abs(r.at - ppm) < 0.015)?.n ?? 0) };
+    };
+    // a doublet that was missing without a word: nothing that belongs to a wide line is as narrow as this
+    const hidden = sizes(100, 8, { ppm: 3.48, n: 1, by: [[1, 7.8]] });
+    expect(Math.abs(hidden.n[0] - 1)).toBeLessThan(0.2);
+    expect(hidden.said).toContain("Most of what is at 3.4");
+    // here the numbers were 16, 11 and 5, and 2.9
+    expect(Math.abs(sizes(100, 25, { ppm: 3.48, n: 3 }).n[0] - 3)).toBeLessThan(0.3);
+    const two = sizes(100, 25, { ppm: 3.48, n: 2, by: [[2, 6.2]] }, { ppm: 3.57, n: 2, by: [[2, 5]] });
+    for (const n of two.n) expect(Math.abs(n - 2)).toBeLessThan(0.4);
+    expect(Math.abs(sizes(5, 25, { ppm: 3.48, n: 2, by: [[2, 6.2]] }).n[0] - 2)).toBeLessThan(0.2);
+    // under so much water nothing can be seen
+    expect(sizes(400, 25).said).toContain("There is so much of it that a signal less than 0.15 ppm away can be hidden.");
+    expect(hidden.said).not.toContain("can be hidden");
+  });
+
   it("asks about a line that could be water, and about one inside a signal", () => {
     const some = inDmso(3.45, 4);
     expect(counted(some)).toContain("3.45");

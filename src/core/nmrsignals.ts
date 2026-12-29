@@ -295,8 +295,14 @@ function sizeOf(t: NmrTrace, p: Points, from: number, to: number): Pick<SignalRo
   const top = Math.max(0, ...mine.map((q) => q.height));
   const lines = linesOf(t).peaks;
   const away = (q: NmrPeak, x: number) => ((x - q.at) * f) / (q.width / 2);
-  // the wider a line, the higher its foot, so one can be large without being tall. Lines that run together have the width of them all.
-  const wide = (q: NmrPeak) => areaOf(q) > 4 * area && (areaOf(q) / Math.PI) * (Math.atan(away(q, to)) - Math.atan(away(q, from))) > 0.05 * area && !lines.some((o) => o !== q && Math.abs(away(q, o.at)) < 3 && o.height > 0.2 * q.height);
+  const [thin, narrow, apart] = [Math.min(...mine.map((q) => q.width)), narrowest(lines), strange(t)];
+  // The wider a line, the higher its foot, so one can be large without being tall. Two signals of the sample both leave a
+  // foot under the other, so there one has to be far larger. Lines that run together have the width of them all.
+  const wide = (q: NmrPeak) => {
+    const [large, alike] = thin < 0.4 * q.width && apart(q, narrow) ? [0.5, 0.75] : [4, 0];
+    return areaOf(q) > large * area && (areaOf(q) / Math.PI) * (Math.atan(away(q, to)) - Math.atan(away(q, from))) > 0.05 * area
+      && !lines.some((o) => o !== q && Math.abs(away(q, o.at)) < 3 && o.height > 0.2 * q.height && o.width > alike * q.width);
+  };
   const tall = top && area > 0 ? lines.filter((q) => (q.at < from || q.at > to) && (q.height > 20 * top || wide(q))) : [];
   if (!tall.length) return { area };
   const under = (q: NmrPeak, x: number, half = q.width / 2) => q.height / (1 + (((x - q.at) * f) / half) ** 2);
@@ -448,7 +454,7 @@ function aboutWater(t: NmrTrace, rows: SignalRow[]): string[] {
   const usual = waterIn(t) ?? s.water;
   const rises = itself ? `at ${digits(usual)} ppm at ${waterIn(t) ? t.recorded!.temperature : "23 \u00b0C"}, and lower the warmer it is` : s.water > 4.5 ? `at about ${digits(s.water)} ppm in ${s.text}` : `at ${digits(s.water)} ppm in dry ${s.text}, and higher the more of it there is`;
   const wet = rows.find((r) => isWet(t, r));
-  if (wet) return wet.item.skip ? [`The line at ${ppm(wet.at, nucleus)} is taken for water and not counted, as it is far larger than the other signals. Water is ${rises}. Tick the line if it is from your sample, such as that of a polymer.`] : free(wet) ? [`The line at ${ppm(wet.at, nucleus)} is counted, but it is so large that it could be water. Untick it if it is.`] : [];
+  if (wet) return wet.item.skip ? [`The line at ${ppm(wet.at, nucleus)} is taken for water and not counted, as it is far larger than the other signals. Water is ${rises}. Tick the line if it is from your sample, such as that of a polymer.${wet.n > 150 ? " There is so much of it that a signal less than 0.15 ppm away can be hidden." : ""}`] : free(wet) ? [`The line at ${ppm(wet.at, nucleus)} is counted, but it is so large that it could be water. Untick it if it is.`] : [];
   if (rows.some((r) => r.known?.of === (itself ? "solvent" : "water"))) return [];
   const alone = itself || draws(nucleus, solvent) ? rows.filter((r) => free(r) && /\bs$/.test(r.kind) && r.at + off > usual - (itself ? 0.4 : 0.1) && r.at + off < usual + (itself ? 0.3 : 0.4)) : [];
   if (alone.length) return [`${alone.length === 1 ? "The single line" : "One of the single lines"} at ${listOfPpm(alone.map((r) => r.at).sort((a, b) => b - a), nucleus)} could be water, which is ${rises}. Untick it if it is.`];

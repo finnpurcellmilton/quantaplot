@@ -69,7 +69,7 @@ The term of the textbook and of the instrument's software comes first, and plain
 1. A new file in `readers` with two functions: one that knows the format by its first lines, and says yes to nothing else, and one that reads it. `readers/lvm.ts` is a good model.
 2. One line in `readAny` (`readers/index.ts`), before `readParts`, which takes any table of numbers.
 3. A test with a file that the test makes, also one that is cut off or has a gap.
-4. A row in `docs/files.md`, which says how many real files were tried.
+4. A row in `docs/files.md`, and one in `docs/formats.md`, which says how many real files were tried and what they were compared with.
 
 **A measuring tool.** `core/device.ts` and `ui/device.ts`, for solar cells, are a small and complete example.
 1. In `core`, a function that gives a `Report`. New sources go into `core/sources.ts`.

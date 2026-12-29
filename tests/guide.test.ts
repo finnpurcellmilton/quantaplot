@@ -36,6 +36,19 @@ describe("the guide", () => {
     expect(names.filter((name) => !there(name))).toEqual([]);
   });
 
+  test("formats that were never tried with a real file are marked on the start page and in the README", () => {
+    const rows = [...text("docs/files.md").matchAll(/^\| ([^*|][^|]*) \| ([^|]+) \| ([^|]*) ?\|/gm)].map(([, who, files, tried]) => ({ who: `${who} ${files}`, none: tried.trim() === "none yet" }));
+    const untried = rows.filter((r) => r.none).map((r) => r.who).join("; ");
+    const list = text("index.html").match(/<dl>.*<\/dl>/s)![0];
+    const marked = [...list.matchAll(/([.\w]+)\)?\*/g), ...text("README.md").matchAll(/(\w+)\\\*/g)].map((m) => m[1]);
+    expect(marked.length).toBeGreaterThan(12);
+    expect(marked.filter((name) => !untried.includes(name))).toEqual([]);
+    // and no ending in the list lacks the mark, unless the table has it in another row too
+    const others = rows.filter((r) => !r.none).map((r) => r.who).join("; ");
+    const endings = [...untried.matchAll(/`(\.[\w-]+)`/g)].map((m) => m[1]).filter((e) => !others.includes(`\`${e}\``));
+    expect(endings.filter((e) => new RegExp(`\\${e}\\b(?!\\)?\\*)`).test(list))).toEqual([]);
+  });
+
   test("every kind of plot has a page there", () => {
     const groups = [...text("src/ui/now.ts").match(/const GROUP_NAME[^{]*\{(.*?)\};/)![1].matchAll(/(?:"([^"]+)"|(\w+)): "/g)].map(([, a, b]) => a ?? b);
     expect(groups).toContain("photon");

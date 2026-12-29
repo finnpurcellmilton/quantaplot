@@ -24,7 +24,8 @@
 | [Electron micrographs, AFM images and EDX](microscopy.md) | Particle sizes, lattice spacings, steps, roughness, elements |
 | [Equations, schemes and structures](equations.md) | Writing chemistry for papers and Word |
 | [Keys, screen readers and phones](keys.md) | Working without a mouse, what is read out, and what doesn't work yet |
-| [Files it opens](files.md) | Every format, how its reader was checked, and what to do when a table is read wrongly |
+| [Files it opens](files.md) | Every format by instrument, what to export if a file doesn't open, and what to do when a table is read wrongly |
+| [How each format was tried](formats.md) | How many real files, and what they were compared with |
 | [How the measurements were checked](checks.md) | Tables of errors against other programs, real files and known answers |
 
 ## Browsers

@@ -7,7 +7,7 @@ import type { Trace } from "../core/trace";
 import type { XUnit } from "../core/types";
 import { convertX, family, isWide } from "../core/units";
 import { pm } from "../core/valued";
-import { figure } from "../core/working";
+import { squareOf } from "../core/working";
 import { choice, copyable, el } from "./dom";
 import { ends } from "./ends";
 import { formulaBox } from "./ownbox";
@@ -148,7 +148,7 @@ export function formulaTool(p: Parts): ToolPanel {
     const rows = others.map((t) => {
       const r = t === q.t ? now : solve(t, { ...set, near: now.fit.values }).fit;
       if (!r || typeof r === "string") return [t.name, ...head.slice(1).map(() => "\u2014")];
-      return [t.name, ...r.fit.names.map((n) => pm(r.fit.found[n].value, r.fit.found[n].error)), figure(r.fit.r2 < 1 ? Math.min(r.fit.r2, 0.99999) : 1, 4)];
+      return [t.name, ...r.fit.names.map((n) => pm(r.fit.found[n].value, r.fit.found[n].error)), squareOf(r.fit.r2)];
     });
     answer.append(el("h3", {}, "All plotted traces"), ...copyable(head, rows, "all-formula"));
     say(`Each was fitted with the same formula, ${set.range ? "over the same range" : q.t.kind === "decay" ? "over the range suggested for it" : "over all of its readings"}.`);

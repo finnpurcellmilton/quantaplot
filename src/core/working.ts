@@ -74,6 +74,9 @@ export function figure(v: number, digits = 4): string {
 /** The same with all of its figures, so 31.0 stays 31.0 and says how well it is known. */
 export const full = (v: number, digits = 3): string => (v === 0 || !Number.isFinite(v) || Math.abs(v) >= 1e5 || Math.abs(v) < 1e-3 ? figure(v, digits) : minus(Math.abs(v) >= 10 ** digits ? v.toFixed(0) : v.toPrecision(digits)));
 
+/** The square of R, which isn't 1 as long as anything is left over. The text has to say the same as the results on the page. */
+export const squareOf = (r2: number): string => figure(Math.min(r2, r2 < 1 ? 0.99999 : 1), r2 > 0.999 ? 5 : 4);
+
 /** A number of decimals that suits an axis. */
 export const position = (v: number, unit: XUnit): string => (unit === "eV" ? v.toFixed(3) : unit === "cm-1" || unit === "raman" ? v.toFixed(0) : v.toFixed(1));
 

@@ -10,7 +10,7 @@ import { CITE } from "./sources";
 import { t95, tChance } from "./stats";
 import type { Spectrum } from "./types";
 import { about, between, pm, RANGE } from "./valued";
-import { figure, type Report } from "./working";
+import { figure, squareOf, type Report } from "./working";
 
 /* What a series of numbers follows: a straight line, quenching, a rate, binding, a pKa, an activation energy or a formula that the user typed. */
 
@@ -285,7 +285,7 @@ function line(o: Asked, base: Answer): Answer | string {
   }
   out.results.push({ name: "Slope", value: `${pm(slope.value, slope.error)}${unit && ` ${unit}`}`, note: beer ? undefined : between(slope.range) });
   if (cut) out.results.push({ name: "Intercept", value: `${pm(cut.value, cut.error)}${high && ` ${high}`}` });
-  out.results.push({ name: "R^{2}", value: figure(Math.min(f.r2, f.r2 < 1 ? 0.99999 : 1), f.r2 > 0.999 ? 5 : 4) });
+  out.results.push({ name: "R^{2}", value: squareOf(f.r2) });
 
   const mean = (v: number[]) => p6(v.reduce((a, b) => a + b, 0) / n);
   const [mx, my] = [mean(x), mean(y)];
@@ -370,7 +370,7 @@ function line(o: Asked, base: Answer): Answer | string {
   const off = slope.value > 0 && o.what === "concentration" && offZero(f);
   if (off) out.cautions.push(`The line doesn't go through zero (95%: ${figure(off[0], 3)} to ${figure(off[1], 3)}). The blank may differ from the solvent of the standards.`);
 
-  out.written.result = `A linear fit of ${w} against ${inWords(o)} has a slope of ${pm(slope.value, slope.error)}${unit && ` ${unit}`}${beer ? `, which gives a molar absorption coefficient of ${pm(slope.value / SCALE[o.unit] / path, slope.error / SCALE[o.unit] / path)} M^{\u22121} cm^{\u22121}` : ""} (~{R}^{2} = ${figure(f.r2, 4)}, ~{n} = ${n}).${names.length ? ` ${names.join("; ")}.` : ""}`;
+  out.written.result = `A linear fit of ${w} against ${inWords(o)} has a slope of ${pm(slope.value, slope.error)}${unit && ` ${unit}`}${beer ? `, which gives a molar absorption coefficient of ${pm(slope.value / SCALE[o.unit] / path, slope.error / SCALE[o.unit] / path)} M^{\u22121} cm^{\u22121}` : ""} (~{R}^{2} = ${squareOf(f.r2)}, ~{n} = ${n}).${names.length ? ` ${names.join("; ")}.` : ""}`;
   out.written.method.unshift({ text: `${atStart(w)} ${areMany(w) ? "were" : "was"} fitted against ${inWords(o)} with a straight line${o.origin ? " through the origin" : ""} by unweighted least squares.${beer ? ` The path length was ${path} cm.` : ""} Uncertainties (\u00b1) are standard errors.` });
   return { ...base, curve: drawn(f, o.origin ? [0, ...x] : x), curveName: "Straight line", fitted: f.fit, report: out, found: f.scale, caption: `${base.caption}, with a linear fit${o.origin ? " through the origin" : ""}.` };
 }
@@ -605,7 +605,7 @@ function rate(o: Asked, base: Answer): Answer | string {
     if (!Number.isFinite(k.range[1]) || k.range[0] <= 0) out.cautions.push("The points don't fix this rate. Its value here is only the best guess.");
     if (lives > 60) out.cautions.push("The reaction was over before the second reading. Measure more often at the start.");
   }
-  out.results.push({ name: "R^{2}", value: figure(Math.min(f.r2, f.r2 < 1 ? 0.99999 : 1), f.r2 > 0.999 ? 5 : 4) });
+  out.results.push({ name: "R^{2}", value: squareOf(f.r2) });
   const off = score(f) - score(best[1]);
   if (off > 2) out.cautions.push(`${NAMES[best[0]]} fits these points ${off > clear ? "clearly better." : "a little better, but not clearly. Follow the reaction for longer to tell them apart."}`);
   if (f.dof < 3) out.cautions.push(`With ${n} points, the errors are only a rough guide, and the order can't be judged.`);
@@ -616,7 +616,7 @@ function rate(o: Asked, base: Answer): Answer | string {
   const own = form === "2" && o.amount && o.amount > 0 ? times(k, 1 / o.amount) : null;
   const product = `~{kc}_{0} = ${about(k.value, k.error)} ${unit}, ${own ? `and thus a rate constant ~{k} = ${about(own.value, own.error)} M^{\u22121} ${unit} for an initial concentration ~{c}_{0} = ${figure(o.amount!)} M,` : "the product of the rate constant and the initial concentration,"}`;
   out.written = {
-    result: `A ${word}-order fit of ${o.taken.words} against time gives ${form === "2" ? product : `~{k} = ${about(k.value, k.error)} ${unit}`}${half === undefined ? "" : ` and ${form === "2" ? "a first half-life" : "a half-life"} of ${figure(half, 3)}${u}`} (~{R}^{2} = ${figure(f.r2, 4)}, ~{n} = ${n}).`,
+    result: `A ${word}-order fit of ${o.taken.words} against time gives ${form === "2" ? product : `~{k} = ${about(k.value, k.error)} ${unit}`}${half === undefined ? "" : ` and ${form === "2" ? "a first half-life" : "a half-life"} of ${figure(half, 3)}${u}`} (~{R}^{2} = ${squareOf(f.r2)}, ~{n} = ${n}).`,
     method: [{ text: `Rate constants were determined by fitting ${o.taken.words} against time with the equation for a ${word}-order reaction by unweighted least squares${form === "0" ? "" : end === undefined ? ", with the final value as a free parameter" : `, with a final value of ${figure(end)}`}. Uncertainties (\u00b1) are standard errors.` }],
   };
   const choices = ["0", "1", "2"].flatMap((key): Choice[] => {
@@ -624,7 +624,7 @@ function rate(o: Asked, base: Answer): Answer | string {
     if (!g) return [];
     const [kv, h] = key === "0" ? [Math.abs(g.scale[0].value), halfway(g.scale[1].value, g.scale[0].value)] : [g.v[0].value, (key === "1" ? Math.LN2 : 1) / g.v[0].value];
     const gap = score(g) - score(best[1]);
-    return [{ form: key, name: NAMES[key], cells: [figure(kv, 3), h === undefined ? "\u2014" : figure(h, 3), figure(g.r2, 5)], verdict: key === best[0] ? "Fits best" : gap < 2 ? "Can't be told apart" : gap < clear ? "Fits a little less well" : "Clearly worse" }];
+    return [{ form: key, name: NAMES[key], cells: [figure(kv, 3), h === undefined ? "\u2014" : figure(h, 3), squareOf(g.r2)], verdict: key === best[0] ? "Fits best" : gap < 2 ? "Can't be told apart" : gap < clear ? "Fits a little less well" : "Clearly worse" }];
   });
 
   const answer: Answer = { ...base, curve: drawn(f, x), curveName: `${NAMES[form]} fit`, fitted: f.fit, report: out, found: [form === "0" ? f.scale[0] : f.v[0]], choices, heads: ["Order", `k, ${unit}`, `Half-life${o.unit && `,${u}`}`, "R^{2}"], form, caption: `${base.caption}, with a ${word}-order fit.` };
@@ -780,7 +780,7 @@ function arrhenius(o: Asked, base: Answer): Answer | string {
   energy.error = Math.abs(energy.error);
   const out = empty();
   const cut = f.scale[1];
-  out.results.push({ name: "Activation energy", value: `${pm(energy.value, energy.error)} kJ mol^{\u22121}`, note: `95%: ${figure(energy.range[0], 3)} to ${figure(energy.range[1], 3)}` }, { name: "ln A", value: withError(cut.value, cut.error), note: `A = ${figure(Math.exp(cut.value), 2)}, in the unit of k` }, { name: "R^{2}", value: figure(Math.min(f.r2, f.r2 < 1 ? 0.99999 : 1), f.r2 > 0.999 ? 5 : 4) });
+  out.results.push({ name: "Activation energy", value: `${pm(energy.value, energy.error)} kJ mol^{\u22121}`, note: `95%: ${figure(energy.range[0], 3)} to ${figure(energy.range[1], 3)}` }, { name: "ln A", value: withError(cut.value, cut.error), note: `A = ${figure(Math.exp(cut.value), 2)}, in the unit of k` }, { name: "R^{2}", value: squareOf(f.r2) });
   const slope = Number(f.scale[0].value.toPrecision(5));
   out.steps.push(
     `Arrhenius' equation is k = A e^{\u2212Ea/RT}, so ln k = ln A \u2212 E_{a}/RT is a straight line against 1/T.${o.taken.words === "k" ? "" : ` Here k is ${o.taken.words}.`}`,

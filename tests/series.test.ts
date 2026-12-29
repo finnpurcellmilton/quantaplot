@@ -256,6 +256,13 @@ describe("points that are kept as a trace", () => {
     const falling = ask("rate", x, x.map((t) => 0.1 + 0.8 * Math.exp(-0.4 * t) + 1e-3 * Math.sin(9 * t)), "time", "min", ABSORBANCE, { form: "1", sample: "Dots" });
     const [fall, how, plot] = text(falling);
     expect(fall).toMatch(/^For Dots, a first-order fit of the absorbance at 520 nm against time gives ~\{k\} = \S+ \u00b1 \S+ min\^\{\u22121\} and a half-life of 1\.7\d min \(~\{R\}\^\{2\} = /);
+    // the page and the text give the same square of R, and a fit that leaves something over isn't perfect
+    for (const o of [falling, ask("line", x, x.map((t) => 0.1 + 0.2 * t + 1e-3 * Math.sin(9 * t)), "concentration", "mM", ABSORBANCE)]) {
+      const { report } = solved(o);
+      const r2 = report!.results.find((r) => r.name === "R^{2}")!.value;
+      expect(r2).toMatch(/^0\.9999\d$/);
+      expect(report!.written.result).toContain(`~{R}^{2} = ${r2}, `);
+    }
     expect(how).toMatch(/^Rate constants were determined by fitting .* first-order reaction by unweighted least squares, with the final value as a free parameter\. Uncertainties \(\u00b1\) are standard errors\.$/);
     expect(plot).toBe("Absorbance at 520 nm of [sample] in [solvent] against time, with a first-order fit.");
     expect(solved({ ...falling, straight: true }).caption).toBe("First-order kinetic plot of [sample] in [solvent], from the absorbance at 520 nm, with the final value from the fit. The line is the fit.");

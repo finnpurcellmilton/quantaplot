@@ -5,7 +5,7 @@ import { fitOwn, type OwnFit, type Weigh } from "./ownfit";
 import { unitsIn, unitText } from "./ownsizes";
 import { CITE } from "./sources";
 import { between, pm, RANGE } from "./valued";
-import { figure, type Report } from "./working";
+import { figure, squareOf, type Report } from "./working";
 
 /* The fit of a typed formula in words: what was understood, what came out and how. */
 
@@ -184,7 +184,7 @@ export function ownReport(r: Owned, o: Told): Report {
     const f = fit.found[k];
     out.results.push({ name: sym(k), value: valueText(r, k, o.units[k]), note: f ? between(f.range) : "held" });
   }
-  out.results.push({ name: "R^{2}", value: figure(Math.min(fit.r2, fit.r2 < 1 ? 0.99999 : 1), fit.r2 > 0.999 ? 5 : 4) });
+  out.results.push({ name: "R^{2}", value: squareOf(fit.r2) });
 
   /* working */
   out.steps.push(...(o.before ?? []));
@@ -233,7 +233,7 @@ export function ownReport(r: Owned, o: Told): Report {
 
   const how = { even: "unweighted least squares", share: "least squares with the same relative uncertainty for all values", counts: "least squares with weights for counting statistics" }[o.weigh];
   out.written = {
-    result: `Fit with ${italics(text)}: ${list(names.map((k) => `${worth(k, italics(sym(k)))}${k in r.held ? " (fixed)" : ""}`))} (~{R}^{2} = ${figure(Math.min(fit.r2, fit.r2 < 1 ? 0.99999 : 1), 4)}, ~{n} = ${n}).`,
+    result: `Fit with ${italics(text)}: ${list(names.map((k) => `${worth(k, italics(sym(k)))}${k in r.held ? " (fixed)" : ""}`))} (~{R}^{2} = ${squareOf(fit.r2)}, ~{n} = ${n}).`,
     method: [{ text: `${atStart(italicNote(o.y.words))} ${areMany(o.y.words) ? "were" : "was"} fitted against ${o.x.words === UNNAMED ? "[the quantity that was varied]" : italicNote(o.x.words)}, ${italics(sym(variable))}, with ${italics(text)} by ${how} (Levenberg\u2013Marquardt)${kept && `, with ${list(heldNames.map((k) => worth(k, italics(sym(k)))))} fixed`}. Uncertainties (\u00b1) are standard errors.`, cites: [CITE.marquardt] }],
   };
   return out;

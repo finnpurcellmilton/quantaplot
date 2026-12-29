@@ -31,6 +31,8 @@ function ended(b: Uint8Array, version: string): boolean | undefined {
 
 /** What to say of the times in such a file, whose `n` readings would lie `step` ms apart. One that surely broke off is refused. */
 export function doubtsOfTimes(b: Uint8Array, n: number, step: number): string[] {
+  // what is asked for stands in the first 512 bytes, which every such file has
+  if (b.length < 512) return [];
   const version = new TextDecoder().decode(b.subarray(1, 1 + b[0]));
   if (/^(2|31|131)$/.test(version)) return missing(new DataView(b.buffer, b.byteOffset, b.byteLength).getInt32(0x116), n, "scans");
   if (!/^(30|130|81|181|179)$/.test(version)) return [];

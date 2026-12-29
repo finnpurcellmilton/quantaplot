@@ -7,10 +7,10 @@
 Open sample files of Micromeritics (`.smp`) and Quantachrome (`.qps`) as they are, the reports and tables of these and other makers, or the open formats AIF and JSON.
 
 - **Surface area (BET).** Quantaplot chooses the range of the fit by the rules of Rouquerol, and shows for each rule whether it holds. Drag across the plot to choose your own range. It warns you when the BET equation doesn't suit the sample, such as a zeolite, or when there was too little sample in the tube.
-- **Micropores (t-plot).** The volume of pores narrower than 2 nm, and the area outside of them, with one of four equations for the thickness of the layer. Each is fitted at the relative pressures that suit it, and you can drag across the plot to choose your own range.
-- **Pore sizes (BJH).** From the adsorption or the desorption branch, as dV/dlog D, dV/dD or the sum. The peak near 3.8 nm that isn't from pores gets a warning.
-- **Uptake.** How much is taken up at a pressure, in mmol/g, cm³/g and mg/g, for carbon dioxide, hydrogen and other gases.
-- **Both ways of an isotherm** are one curve, with filled symbols for adsorption and hollow ones for desorption. Amounts can be in cm³(STP)/g, mmol/g or mg/g.
+- **Micropores (t-plot).** The micropore volume (pores narrower than 2 nm) and the external surface area, with one of four thickness curves. The fit takes the relative pressures that suit the curve, and you can drag across the plot to choose your own range.
+- **Pore sizes (BJH).** From the adsorption or the desorption branch, as dV/dlog D, dV/dD or the cumulative volume. The peak near 3.8 nm that isn't from pores gets a warning.
+- **Uptake.** How much gas is adsorbed at a pressure, in mmol/g, cm³/g and mg/g, for carbon dioxide, hydrogen and other gases.
+- **Both branches of an isotherm** are one curve, with filled symbols for adsorption and hollow ones for desorption. Amounts can be in cm³(STP)/g, mmol/g or mg/g.
 
 ## Good to know
 

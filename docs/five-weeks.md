@@ -40,7 +40,7 @@ Open all twenty files of the folder "Zinc". They are three kinds of dots, made w
 3. What you get instead is the **Absorption onset**, 2.31 eV. It is where the absorbance reaches 5% of its value at 350 nm.
 4. Press **Do the same for many files**. The onset is at 2.31 eV without zinc, 2.41 eV with 20% and 2.51 eV with 40%. More zinc moves it to the blue.
 
-One batch doesn't fit: "Dots Zn 20% b" gives 2.30 eV. This solution is cloudy, and the next part puts that right. The dye is in the table too. Take away its tick under **Counts**.
+One batch doesn't fit: "Dots Zn 20% b" gives 2.30 eV. This solution is cloudy, and the next part puts that right. The dye is in the table too. Untick it under **Counts**.
 
 An onset compares samples that were measured in the same way. It isn't a band gap, so don't call it one in your report. Your own scan has to go from 800 nm down to 350 nm, in a solvent that absorbs nothing there.
 
@@ -57,7 +57,7 @@ Use the same files.
 "Dots Zn 20% b" still seems to absorb at 800 nm, where these dots absorb nothing. That is light which the particles scatter out of the beam. It makes the absorbance too high and the yield too low: 20%, when the other two batches have 32 and 36%. The last column of the table says what the yield would be without this light, 35%. On a small screen, scroll the table to the right to see it. Subtracting a blank doesn't help, because it is the dots themselves that scatter. Subtract the light itself instead:
 
 1. Open **Prepare the data**, and choose **Every plotted trace (20)** next to **Trace**.
-2. Next to **Subtract a baseline**, choose **Scattered light, a power of the wavelength**. Both tables are worked out again, and this batch now has 35%.
+2. Next to **Subtract a baseline**, choose **Scattered light, a power of the wavelength**. Both tables are calculated again, and this batch now has 35%.
 3. The yellow notes say how much was subtracted: 33% of the absorbance of the cloudy batch, and at most 2% of the others.
 
 ### The green dots

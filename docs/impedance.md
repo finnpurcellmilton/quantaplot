@@ -12,19 +12,19 @@ Open files of BioLogic, Gamry, ZPlot, CH Instruments and VersaStudio, text expor
 - **Leave readings out.** Click a point, type the frequencies, or drag across a Bode plot. What is left out turns pale.
 - **What follows from the fit.** The capacitance behind a constant phase element, by the equations of [Brug](https://doi.org/10.1016/S0022-0728(84)80324-1) and of Hsu and Mansfeld. The diffusion coefficient and the rate constant k⁰ too, once you type the concentration and the area of the electrode.
 - **Many spectra** are fitted with the same circuit, in one table that you can copy or turn into a bar chart.
-- **Ω cm².** Type the area of the electrode under "Prepare".
+- **Ω cm².** Type the area of the electrode under "Prepare the data".
 
 ## The circuits
 
 | Written as | What it stands for |
 | --- | --- |
-| R₀–(Q₁∥R₁) | The solution (R₀), then one step such as the transfer of electrons (R₁), beside the capacitance of the surface (Q₁) |
-| R₀–(Q₁∥(R₁–W)) | The same with diffusion in a deep liquid, known as Randles' circuit |
-| Wₛ and Wₒ in the place of W | Diffusion through a layer that lets it out at the far side, or that doesn't |
-| R₀–(Q₁∥R₁)–(Q₂∥R₂) | Two steps, one after the other |
+| R₀–(Q₁∥R₁) | The solution (R₀), then one step such as the transfer of electrons (R₁), beside the capacitance of the surface (Q₁). This is one arc, the simple form of Randles' circuit |
+| R₀–(Q₁∥(R₁–W)) | The same with diffusion into a deep liquid (semi-infinite), which is Randles' circuit in full |
+| Wₛ and Wₒ in the place of W | Diffusion in a layer (finite), which lets it out at the far side (transmissive, Wₛ) or doesn't (reflective, Wₒ) |
+| R₀–(Q₁∥R₁)–(Q₂∥R₂) | Two arcs in series: two steps, one after the other |
 | R₀–(Q₁∥(R₁–(Q₂∥R₂))) | A second step inside the first, as at the bottom of the pores in a coating |
 
-A dash means "one after the other", and ∥ means "beside each other". Q is a constant phase element, which takes the place of a capacitor because real surfaces are uneven. Its n is 1 for a true capacitor.
+A dash means "one after the other", and ∥ means "beside each other". Q is a constant phase element (CPE), which takes the place of a capacitor because real surfaces are uneven. Its n is 1 for a true capacitor.
 
 ## Good to know
 

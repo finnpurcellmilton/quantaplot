@@ -71,7 +71,7 @@ The files in "Heating" are samples that were heated for 10 to 60 minutes.
 
 1. Press **Remove all**, then **Open files**, and choose the six files.
 2. Press **Peaks**, and under the answer **Do the same for many files**. A table opens with one line for each sample.
-3. The table says **1 needs a look.** It is "Dots 40 min". Its top is flat, because more light fell on the detector than it can measure. The peak could be anywhere in the flat part, so its number is no use. With a real sample you would measure again with narrower slits. Here, take away its tick under **Counts**.
+3. The table says **1 needs a look.** It is "Dots 40 min". Its top is flat, because more light fell on the detector than it can measure. The peak could be anywhere in the flat part, so its number is no use. With a real sample you would measure again with narrower slits. Here, untick it under **Counts**.
 
    ![The six emission spectra of the folder "Heating", one of them with a flat top, and the table beside them, which says why that one can't be used](first-day-series.png)
 
@@ -107,7 +107,7 @@ No program can repair these afterwards.
 1. Look at the spectrum, not only at the table. Is the band really there? Is it whole?
 2. Read what stands under the answer. Doubts are written there in words.
 3. Follow the working, and check one line with a calculator.
-4. Repeat it. Make and measure at least three samples, and give the mean and the standard deviation. The table for many files works them out when you tick **They are repeats, so add the mean and standard deviation**. Do that only if every line that counts there is a repeat of the same sample. If there are several kinds, [plot the number against what you changed](five-weeks.md#4-plot-a-number-against-what-you-changed), which takes the mean of each.
+4. Repeat it. Make and measure at least three samples, and give the mean and the standard deviation. The table for many files calculates them when you tick **They are repeats, so add the mean and standard deviation**. Do that only if every line that counts there is a repeat of the same sample. If there are several kinds, [plot the number against what you changed](five-weeks.md#4-plot-a-number-against-what-you-changed), which takes the mean of each.
 5. Give only the digits you can trust. If three samples gave 30, 32 and 35%, the answer is 32 ± 3%, however many digits the page shows.
 6. Say how you got it. The methods text names the dye, its quantum yield, the equation and the version of the program.
 7. Keep three things together: the files of the instrument, the saved work, and the page of your lab book.

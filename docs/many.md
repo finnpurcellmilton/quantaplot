@@ -32,9 +32,9 @@ You can add more measurements to the same table, such as a peak and then a band 
 | HPLC and GC | Peaks and areas |
 | Voltammograms, solar cells, impedance | Redox peaks, Solar cell, Fit a circuit, Check the data |
 | DSC and TGA | Transitions, Mass losses |
-| Light scattering | Particle sizes, Size from the decay, Zeta potential |
+| Light scattering | Particle sizes, Z-average and PdI, Zeta potential |
 | Gas adsorption | Surface area (BET), Micropores (t-plot), Pore sizes (BJH), Uptake |
-| XPS | Fit states |
+| XPS | Fit peaks |
 | Powder diffraction | Peaks and sizes, Fit the pattern |
 | Most of these, and tables of numbers | [Fit a formula](formula.md) |
 

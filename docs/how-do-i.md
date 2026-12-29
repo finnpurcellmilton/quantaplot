@@ -80,7 +80,7 @@ Look for a word of your question on this page with Ctrl+F (⌘F on a Mac). Names
 | get a g-factor from CD | **Tools**, **g-factor** |
 | list NMR signals with multiplicity, coupling constants (*J*) and integrals | **Tools**, **Signals** |
 | get peak areas from HPLC or GC | **Tools**, **Peaks and areas** |
-| see if a redox couple is reversible | **Tools**, **Redox peaks**, which gives the distance between the two peaks |
+| see if a redox couple is reversible | **Tools**, **Redox peaks**, which gives the peak separation and the ratio of the two currents |
 | get a diffusion coefficient | **Tools**, **Scan rates** for voltammograms, **Diffusion** for NMR |
 | get a glass transition or a melting point (DSC) | **Tools**, **Transitions** |
 | get a mass loss or a residue (TGA) | **Tools**, **Mass losses** |
@@ -88,7 +88,7 @@ Look for a word of your question on this page with Ctrl+F (⌘F on a Mac). Names
 | get a surface area from gas adsorption | **Tools**, **Surface area (BET)** |
 | see which elements are there (EDX, XPS) | **Tools**, **Elements**. For atomic percentages, **Composition** |
 | get a crystallite size from XRD (Scherrer) | **Tools**, **Peaks and sizes** |
-| find out which crystal it is | **Tools**, **Identify phases** |
+| find out which crystal it is (phases in XRD) | **Tools**, **Identify phases** |
 | measure particles in a micrograph (TEM, SEM, AFM) | **Tools**, **Particles**, or **Distances** by hand |
 | measure many files at once | Measure one of them, and press **Do the same for many files** below the answer. [How that works](many.md) |
 | get the mean and standard deviation of repeats | **They are repeats, so add the mean and standard deviation**, below that table |
@@ -115,7 +115,7 @@ Look for a word of your question on this page with Ctrl+F (⌘F on a Mac). Names
 | plot numbers from Excel | Copy the cells, and press Ctrl+V on the page |
 | change what was measured, such as absorption to emission | The menu under the name in the list |
 | correct a table that was read wrongly | **Look**, under the name in the list, then **How it was read** |
-| hide a trace for a while | Take away the tick before its name |
+| hide a trace for a while | Untick it in the list |
 | try the page without files | The buttons on the start page open simulated data |
 
 Is your question missing? [Tell me](https://github.com/finnpurcellmilton/quantaplot/issues/new/choose), and it may be here next time.

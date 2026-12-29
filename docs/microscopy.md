@@ -10,7 +10,7 @@
 
 - **Particle sizes.** It finds the particles, cuts touching ones apart, and outlines each. In crowded or grainy pictures, such as those of quantum dots at high magnification, it looks for roundish particles one by one. Click to remove a wrong one or add one that was missed. What was seen and not counted has a dashed circle, with the reason. You get the mean and standard deviation, the median, and a histogram with a normal or log-normal curve, from one picture or several together. Choose the colour of its columns, for example the one that the sample has in the other panels. Length and width are there for rods.
 - **Distances and line profiles.** Draw a line to measure along it, or to plot the brightness. If there are fringes, you get their spacing.
-- **Lattice spacings.** From the Fourier transform of a high-resolution picture or from a diffraction pattern, as spots or as rings, with the angles between spots. They are compared with 65 crystals from the [Crystallography Open Database](https://www.crystallography.net) and the literature, or with a cell that you type in, and the planes are named on the figure.
+- **Lattice spacings.** From the Fourier transform of a high-resolution picture or from a diffraction pattern, as spots with the angles between them, or as rings, whose radial average can be plotted. They are compared with 65 crystals from the [Crystallography Open Database](https://www.crystallography.net) and the literature, or with a cell that you type in, and the planes are named on the figure.
 - **Elements.** Peaks in an EDX spectrum are compared with the [X-ray lines of the elements (Elam, Ravel and Sieber, 2002)](https://doi.org/10.1016/S0969-806X(01)00227-4). Tick the elements that you expect, and their lines are named on the figure.
 
 ![A simulated dot at high resolution: the spots of its Fourier transform with their spacings, and the crystals that fit them](lattice.png)
@@ -21,9 +21,9 @@
 
 Open the files of Bruker, Asylum Research, JPK, Nanosurf, NT-MDT, Nanonis, WSxM and Gwyddion as they are. You see the heights first, and can open the other channels, such as phase, beside them.
 
-- **Levelling.** The tilt is taken off when a file opens. Flakes and particles don't pull on it, because Quantaplot looks for the ground between them. If the ground is bent or the scan lines jump, it tells you, and one click puts that right. You can also mark the parts that are flat yourself, and go back to the values as they were recorded.
+- **Level.** The tilt (a plane) is subtracted when a file opens. Flakes and particles don't pull on it, because Quantaplot looks for the background between them. If the background is still bent or the scan lines jump, it tells you, and one click corrects that. You can also choose a 2nd or 3rd order and flatten the lines yourself, mark the parts that are flat, and go back to the values as they were recorded.
 - **Step heights.** Draw a line over an edge to get the thickness of a flake or the depth of a groove, with an error.
-- **Particle heights.** The tip makes particles look wider than they are, but not higher. So Quantaplot gives the height of each one above the ground around it, with a histogram.
+- **Particle heights.** The tip makes particles look wider than they are, but not higher. So Quantaplot gives the height of each one above the substrate around it, with a histogram.
 - **Roughness.** Sq (also called RMS), Sa and more, for the whole image or for a box that you draw. The levels of a layered sample are shown as peaks in the distribution of heights.
 - **Colours.** A bar beside the image says which colour stands for which height. Type in the lowest and highest value, or give several images the same colours so that they can be compared.
 - **Images from a scanning tunnelling microscope** (Nanonis) open too.
@@ -49,5 +49,5 @@ Open the files of Bruker, Asylum Research, JPK, Nanosurf, NT-MDT, Nanonis, WSxM 
 - Take the size of round particles from their height in an AFM image, never from their width. The tip adds 5 to 20 nm to the width.
 - The first layer of a flake often measures 0.3 to 1 nm more than its thickness, because water lies under it. Steps from one layer to the next don't have this error.
 - Compare the roughness of two AFM images only if they are of the same size and have the same number of points.
-- Levelling line by line can put a line at the wrong height if a flake covers nearly all of it. Look for streaks beside wide things.
+- Flattening line by line can put a line at the wrong height if a flake covers nearly all of it. Look for streaks beside wide things.
 - Force curves can't be opened yet, and neither can AFM files in HDF5 (`.nhf`, `.h5-jpk`, `.ardf`). Save those images as `.gwy` with [Gwyddion](https://gwyddion.net), which is free.

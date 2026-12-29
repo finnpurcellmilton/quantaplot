@@ -8,8 +8,8 @@ Every answer comes with its working, written out line by line with your numbers,
 
 ## Preparing spectra
 
-- **Plots infrared the usual way.** Wavenumbers run from high to low, in absorbance or in % transmittance, whichever way each file was saved. It can take off the baseline, and move traces apart so that a series of samples can be compared.
-- **Takes off a curved baseline.** For fluorescence under a Raman spectrum, a smooth curve that passes under the bands. Bands are told from the background by clipping ([Ryan and others, 1988](https://doi.org/10.1016/0168-583X(88)90063-8); [Morháč and others, 1997](https://doi.org/10.1016/S0168-9002(97)01023-1)), and the curve is drawn through the rest ([Eilers, 2003](https://doi.org/10.1021/ac034173t)). The edge of the filter against the laser line is left out. For particles that scatter light, a power of the wavelength fitted where nothing is absorbed, and never more than the spectrum holds. You can plot the curve over the readings to see whether it runs where it should. Spikes from cosmic rays can be taken away too.
+- **Plots infrared the usual way.** Wavenumbers run from high to low, in absorbance or in % transmittance, whichever way each file was saved. The baseline can be subtracted, and the traces stacked, so that a series of samples can be compared.
+- **Subtracts a curved baseline.** For fluorescence under a Raman spectrum, a smooth curve that passes under the bands. Bands are told from the background by clipping ([Ryan and others, 1988](https://doi.org/10.1016/0168-583X(88)90063-8); [Morháč and others, 1997](https://doi.org/10.1016/S0168-9002(97)01023-1)), and the curve is drawn through the rest ([Eilers, 2003](https://doi.org/10.1021/ac034173t)). The edge of the filter against the laser line is left out. For particles that scatter light, a power of the wavelength fitted where nothing is absorbed, and never more than the spectrum holds. You can plot the curve over the readings to see whether it runs where it should. Spikes from cosmic rays can be removed too.
 - **Corrects emission.** For the detector, with the correction factors or the response curve of your instrument. For light that the sample absorbs itself (the inner filter effect), with its absorption spectrum and the paths of both cells ([Kothawala and others, 2013](https://doi.org/10.4319/lom.2013.11.616)).
 
 ![Two plots from made-up data: a Raman spectrum on a curved background with the fitted baseline under its bands, and three scans in an integrating sphere, where the line of excitation gets lower and emission appears](corrections.png)
@@ -19,7 +19,7 @@ Every answer comes with its working, written out line by line with your numbers,
 - **Peaks.** Position, height and full width at half maximum, in nm and in eV. Shoulders are found too, and marked as less certain. Tick a band to write its position on the figure.
 - **Overlapping bands.** Gaussian, Lorentzian or pseudo-Voigt bands, up to eight, fitted to absorption, emission, CD (with bands of either sign), Raman or infrared spectra. Emission is rescaled for energy first, and a flat baseline is meant as recorded, against wavelength. Fits with fewer and more bands are shown side by side, each with its R² and a word on whether its residuals look like noise. You get positions, widths and areas with error bars, and the bands, their sum and the residuals go on the figure. Several samples can be fitted the same way at once.
 - **Infrared bands.** Position, width, height and strength (s, m or w), measured in absorbance even when the plot shows transmittance. You get the list as papers print it, such as 2922 (s), 1708 (s), 1464 (w) cm⁻¹, with a button that copies it for Word, and the positions are written on the figure without overlapping. Bands that are cut off because the sample was too thick are marked, and so are those that may come from water vapour or CO₂ in the air, or from the diamond of an ATR accessory. Water vapour also has narrow lines from 1300 to 2000 cm⁻¹, among the bands of C=O and COO⁻. They are told by their places and sizes, once lines above 3770 cm⁻¹ show that there is vapour. Where such lines lie on bands of your sample, the page says how far they may have moved them.
-- **Stokes shift.** The gap between an absorption band and an emission band, worked out in energy.
+- **Stokes shift.** The gap between an absorption band and an emission band, calculated in energy.
 
 ![A simulated CD spectrum fitted with four overlapping bands, with the residuals underneath and the fits with one to five bands listed beside it](bands.png)
 
@@ -36,14 +36,14 @@ Every answer comes with its working, written out line by line with your numbers,
 ![A figure of four panels from simulated data: the overlap of a donor and an acceptor, a calibration line, a Stern–Volmer plot, and a reaction that follows first order](series.png)
 
 - **Relative quantum yield.** From one solution or a series of dilutions, against one of five reference dyes or your own, and for [many samples at once](many.md#quantum-yields-of-many-samples). "Open files of a reference" reads the spectra of the dye for this measurement and leaves them off the figure. In a series, the page points out a cuvette that doesn't fit the others, a bend, and a line that misses zero. The equation and the reference values are from the [IUPAC technical report by Brouwer (2011)](https://doi.org/10.1351/PAC-REP-10-09-31).
-- **Absolute quantum yield.** From an integrating sphere, with two scans, or three as [de Mello and others (1997)](https://doi.org/10.1002/adma.19970090308) do it. The excitation can be in scans of its own, recorded with a filter. Emission that the sample absorbs again can be corrected for ([Ahn and others, 2007](https://doi.org/10.1063/1.2768926)).
-- **g-factors.** From a CD trace in mdeg and an absorbance trace, at every wavelength. Solvent scans and a baseline offset can be taken off first. Readings where the absorbance is too low, or the detector voltage is 700 V or more, are left out ([JASCO's advice](https://jascoinc.com/learning-center/best-practices/circular-dichroism-tips-tricks/)).
+- **Absolute quantum yield.** From an integrating sphere, with two scans, or three as [de Mello and others (1997)](https://doi.org/10.1002/adma.19970090308) do it. The excitation can be in scans of its own, recorded with a filter. Self-absorption, where the sample absorbs its own emission again, can be corrected for ([Ahn and others, 2007](https://doi.org/10.1063/1.2768926)).
+- **g-factors.** From a CD trace in mdeg and an absorbance trace, at every wavelength. Solvent scans and a baseline offset can be subtracted first. Readings where the absorbance is too low, or the detector voltage is 700 V or more, are left out ([JASCO's advice](https://jascoinc.com/learning-center/best-practices/circular-dichroism-tips-tricks/)).
 
 It also points out common problems: absorbance above 0.1 for a quantum yield or above 2 in a series, scattered light or an offset of the baseline counted as absorbance, emission cut off at the end of the scan, scattered excitation light, a top that is flat because the detector was saturated, a CD band where the detector got too little light (700 V or more) or that went over the end of the scale, too few readings across a band, a Tauc plot without a straight edge, with light scattered below the edge or used on quantum dots with a band, more lifetimes than the data support, lifetimes that change with the range you fit, an instrument response from another measurement, a dot too large or too small for its sizing curve, or a calibration used beyond its last point.
 
-## A warning about JASCO g-values
+## A warning about g-factors in JASCO files
 
-In some JASCO files where the software worked out the g-value, it divided CD by the detector (HT) voltage instead of by absorbance. The result is hundreds of times too small. Quantaplot checks for this and tells you. The g-factor tool works it out again from the absorbance.
+In some JASCO files where the software calculated the g-factor (g-value), it divided CD by the detector voltage (HT) instead of by absorbance. The result is hundreds of times too small. Quantaplot checks for this and tells you. The tool "g-factor" calculates it again from the absorbance.
 
 ## Good to know
 
@@ -60,9 +60,9 @@ In some JASCO files where the software worked out the g-value, it divided CD by 
 ### Preparing
 
 - Smoothing makes narrow bands lower and wider. Fit and measure the readings as recorded where you can, and smooth only for the eye.
-- A smooth baseline doesn't know what is a band and what isn't. Give it the width of the widest band, and look at the curve with "Plot what was taken off". Too small a width eats into broad bands. In absorption spectra of quantum dots it would take away real absorption, so take scattered light off instead.
+- A smooth baseline doesn't know what is a band and what isn't. Give it the width of the widest band, and look at the curve with "Plot what was subtracted". Too small a width eats into broad bands. In absorption spectra of quantum dots it would remove real absorption, so subtract scattered light instead.
 - Very narrow bands, only two or three readings wide, can be taken for spikes. The page says where each spike was, so look there.
-- Scattered light is fitted at long wavelengths and is a guess at short ones. If something still absorbs in the range you give, too much is taken off. An instrument whose zero is off looks the same as particles that scatter all colours alike.
+- Scattered light is fitted at long wavelengths and is a guess at short ones. If something still absorbs in the range you give, too much is subtracted. An instrument whose zero is off looks the same as particles that scatter all colours alike.
 - The correction for the inner filter effect is for a cell lit from the side, with emission seen from its middle. For a narrow cell, such as one of 10 × 4 mm, type the width that the beam goes through. It holds up to an absorbance of about 1.5 for both wavelengths together, and a dilute sample is always better.
 
 ### Infrared

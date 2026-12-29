@@ -19,8 +19,8 @@
 | [DSC and TGA](thermal.md) | Transitions, crystallinity, mass losses |
 | [Light scattering](scattering.md) | Particle sizes, zeta potentials |
 | [Gas adsorption](adsorption.md) | Surface areas (BET), pores |
-| [XPS](xps.md) | Elements in a survey, charge correction, fits of states, atomic percentages |
-| [Powder diffraction](diffraction.md) | Crystallite sizes, which crystal it is, fits of the whole pattern |
+| [XPS](xps.md) | Elements in a survey, charge correction, fits of peaks, atomic percentages |
+| [Powder diffraction](diffraction.md) | Crystallite sizes, phases, fits of the whole pattern |
 | [Electron micrographs, AFM images and EDX](microscopy.md) | Particle sizes, lattice spacings, steps, roughness, elements |
 | [Equations, schemes and structures](equations.md) | Writing chemistry for papers and Word |
 | [Keys, screen readers and phones](keys.md) | Working without a mouse, what is read out, and what doesn't work yet |

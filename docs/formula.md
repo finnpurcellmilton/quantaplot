@@ -8,11 +8,11 @@ Type a formula, such as `y = a*exp(-x/t) + c`, and it is fitted to a trace or to
 
 - **One trace.** Press "Fit a formula" under "Measure". It works for spectra, decays, infrared, Raman, voltammograms, current–voltage curves, DSC and TGA, correlograms, gas adsorption, and any table of numbers. Drag across the plot to fit only a part.
 - **A series.** Under "Series", choose "A formula of your own" as what the points follow. The points can be a value read from each spectrum, or typed.
-- **Known formulas to start from.** There are 21 in a menu: decays, growth, Michaelis–Menten, Hill, dose and response, Langmuir, Freundlich, Arrhenius, Varshni, Gaussian and Lorentzian bands, steps and others. Change them as you like.
+- **Known formulas to start from.** There are 21 in a menu: decays, growth, Michaelis–Menten, Hill, dose–response, Langmuir, Freundlich, Arrhenius, Varshni, Gaussian and Lorentzian bands, steps and others. Change them as you like.
 - **No start values are needed.** Quantaplot tries hundreds of sets, follows the best ones, and says how many of these end at the same values. If you do type a start value, the search begins there. You are told if another place gives a better fit.
 - **Hold a value** that you know, and the others are fitted around it.
-- **Units** follow from the formula and the axes: in `a*exp(-x/t)`, t has the unit of x. Where they can't be worked out, type them.
-- **The answer** has a standard error and a 95% range for each value, the residuals, and the working, with one point worked out in numbers so that you can check it with a calculator. The formula goes into the caption, the results and the methods text.
+- **Units** follow from the formula and the axes: in `a*exp(-x/t)`, t has the unit of x. Where they can't be found that way, type them.
+- **The answer** has a standard error and a 95% range for each value, the residuals, and the working, with one point calculated in numbers so that you can check it with a calculator. The formula goes into the caption, the results and the methods text.
 - **Many samples.** "Fit all plotted traces this way" puts them into one table, and the same fit can be [repeated on many files](many.md).
 
 ## How to write it

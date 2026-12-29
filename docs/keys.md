@@ -9,7 +9,7 @@ You can make a figure and measure on it without a mouse. This page says how, and
 | Where | Keys | What they do |
 | --- | --- | --- |
 | Everywhere | Tab, Shift+Tab | Go to the next control, or back. The first one is "Skip to the figure" |
-| | Ctrl+Z, Ctrl+Y | Undo, and do it again |
+| | Ctrl+Z, Ctrl+Y | Undo, redo |
 | | Ctrl+S | Save your work in a file |
 | | Ctrl+V | Plot cells that you copied in a spreadsheet. Without a keyboard, press "paste here" on the start page |
 | On a figure | ← → | Read the values there. With Shift, the steps are 20 times as large |

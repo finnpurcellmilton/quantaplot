@@ -66,7 +66,7 @@ The caption for Word knows about all this. It says which axis is for what, what 
 
 ## Maps and 3D plots
 
-![A figure of four panels from simulated data: a contour map of excitation and emission, the same as a surface in 3D, three spectra taken out of it, and emission spectra from 80 to 300 K as lines in 3D](maps.png)
+![A figure of four panels from simulated data: a contour map of excitation and emission, the same as a surface in 3D, three spectra extracted from it, and emission spectra from 80 to 300 K as lines in 3D](maps.png)
 
 Open the file of a 3D scan and the map is there. Or plot at least three spectra and press "Map and 3D".
 

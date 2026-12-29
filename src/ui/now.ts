@@ -132,11 +132,11 @@ export const OHM_CONTROLS = ["ohms", "equal", "decades"];
 export const OWN_CONTROLS = [...BAR_CONTROLS, ...PLANE_CONTROLS, ...OHM_CONTROLS, "as", "amps", "exo", "flat", "stack", "spacing", "log", "jacobian", "marks", "colors", "legend", "strip", "xlabel", "ylabel", "at", "rlabel", "tint", "above", "xstep", "ystep", "tall", "xlog", "taken"];
 /** Of those of a panel, the ones that each of its tabs has for itself, beside its axes. */
 export const TAB_CONTROLS = ["at", "stack", "spacing", "flat", "tall"];
-export const SHARED_CONTROLS = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid", "by-name"];
+export const SHARED_CONTROLS = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid", "by-name", "old-colors"];
 /** Those that make up the look of a figure, and not what it shows. */
 export const LOOK = [...SHARED_CONTROLS.filter((id) => id !== "by-name"), ...BAR_CONTROLS.filter((id) => id !== "bars-order"), "colors", "legend", "strip", "tint", "marks"];
 /** What controls stand at that are missing from work saved before they were there. */
-export const NEWER: Controls = { exo: "auto", amps: "auto", "plane-low": "0", "plane-down": true, "plane-diagonal": true, "plane-over": "auto", "plane-beside": "auto", ohms: "auto", equal: true, decades: false, "bars-as": "group", "bars-error": "auto", "bars-order": "given", "bars-dots": true, "bars-values": false, "bars-each": false, marks: "auto", rlabel: "", tint: true, above: "", xstep: "", ystep: "", frame: "box", grid: false, tall: "1", xlog: true, taken: "auto", "by-name": false };
+export const NEWER: Controls = { exo: "auto", amps: "auto", "plane-low": "0", "plane-down": true, "plane-diagonal": true, "plane-over": "auto", "plane-beside": "auto", ohms: "auto", equal: true, decades: false, "bars-as": "group", "bars-error": "auto", "bars-order": "given", "bars-dots": true, "bars-values": false, "bars-each": false, marks: "auto", rlabel: "", tint: true, above: "", xstep: "", ystep: "", frame: "box", grid: false, tall: "1", xlog: true, taken: "auto", "by-name": false, "old-colors": true };
 export type Controls = Record<string, string | boolean>;
 export const several = () => now.panels.length > 1;
 /** Panels that stand beside each other, and not in one another. */

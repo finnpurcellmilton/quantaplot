@@ -2,6 +2,7 @@ import { againstOf, ampsText, AMPERES, fittingUnit, isDensity, isMeasured } from
 import type { FigureLabel, Series, Under } from "../core/figure";
 import { canSpread } from "../core/prepare";
 import { backOf, coefficientOf, currentsLike, LEVELS, potentialOf, rateFit, rateOf, ratePoint, rateReport, redoxOf, redoxReport, type About, type RatePoint, type Redox, type RedoxRow } from "../core/redox";
+import { DISTINCT } from "../core/palette";
 import { curveName, firstWays } from "../core/sweeps";
 import type { Trace } from "../core/trace";
 import type { Couple, RedoxPeak } from "../core/voltammetry";
@@ -366,7 +367,7 @@ export function redoxTools(p: Parts): RedoxTools {
       const what = a.ox ? "Anodic" : "Cathodic";
       const D = coefficientOf(f, a, points);
       const series: Series[] = [
-        { label: `${what} peak`, color: a.ox ? "#257de0" : "#f47230", dash: "", x, y, marks: "points", names: sorted.map((q) => q.name) },
+        { label: `${what} peak`, color: DISTINCT[a.ox ? 0 : 1], dash: "", x, y, marks: "points", names: sorted.map((q) => q.name) },
         { label: log ? `Slope ${f.power.toFixed(2)}` : `Fit, R^{2} = ${f.r2.toFixed(4)}`, color: "#191919", dash: "3 2", x: line, y: line.map((v) => m * v + b) },
       ];
       return {

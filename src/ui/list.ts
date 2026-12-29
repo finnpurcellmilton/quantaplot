@@ -4,6 +4,7 @@ import { type BarStyle, isStack } from "../core/bars";
 import { KIND_NAME, yLabel } from "../core/labels";
 import { asNmr } from "../core/nmr";
 import { inShort, leftOf, rescale, setPrep } from "../core/prepare";
+import { oldColours } from "../core/palette";
 import { RADIATION, radiationOf } from "../core/powder";
 import { TUBES } from "../core/scattering";
 import type { Kind, XUnit } from "../core/types";
@@ -50,6 +51,7 @@ export function update(): void {
     now.regret.remove();
     now.regret = undefined;
   }
+  oldColours(input("old-colors").checked);
   // what the lists, tools and settings say belongs to the figure, so a mistake in one of them mustn't leave the others behind
   for (const part of [giveSlots, list, structures.list, tabs, panelBar, controls, notes.list, prepare.render, nmrSteps.render, planeSteps.render, measure.render, bars.render, () => micrographs.render(now.group === IMAGE), help, draw]) attempt(part);
 }

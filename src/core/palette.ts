@@ -1,9 +1,18 @@
 /**
- * Eight hues in a fixed order that stays distinguishable with the common forms of colour
- * blindness on white. After eight traces the hues repeat with a dashed line, so a trace is
- * never told apart by a colour that is only slightly different.
+ * Eight colours in a fixed order, some dark and some light, as that is a difference which colour-blind people see too.
+ * Each has a contrast to white of 3 or more, so that thin lines are seen in print, and the first four differ the most.
+ * tests/palette.test.ts works both out. After eight traces the colours come again with a dashed line.
  */
-export const DISTINCT = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
+const EIGHT = ["#257de0", "#f45600", "#006146", "#701a62", "#b75685", "#8c0f0a", "#2aa468", "#1b3fc0"];
+
+/** The eight until version 0.34. Work that was saved with them keeps them. */
+const UNTIL_034 = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
+
+/** The eight that are in use now. */
+export let DISTINCT: readonly string[] = EIGHT;
+export function oldColours(use: boolean): void {
+  DISTINCT = use ? UNTIL_034 : EIGHT;
+}
 
 export const DASHES = ["", "4 2", "1.2 1.6"];
 

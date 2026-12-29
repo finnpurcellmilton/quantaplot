@@ -79,6 +79,8 @@ export function controls(): void {
   }
   const names = now.traces.filter((t) => t.scan === undefined && !isGrey(t) && waysOf(t)[0] === t).map(nameOfCurve);
   $("l-by-name").hidden = $("l-colors").hidden || new Set(names).size === names.length;
+  // only for work that came with them, and as long as it is being ticked or unticked
+  $("l-old-colors").hidden = !input("old-colors").checked && document.activeElement !== input("old-colors");
   $("l-stack").hidden = own !== null || shown().length < 2 || input("log").checked;
   $("l-spacing").hidden = !stacked();
   const shifts = isNmr(now.group);

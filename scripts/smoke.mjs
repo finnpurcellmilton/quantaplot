@@ -6114,7 +6114,20 @@ async function colours() {
   await page.selectOption("#norm", "none");
   await page.uncheck("#by-name");
   await settled();
-  check("or each trace has a colour of its own", new Set((await list()).map(([, c]) => c)).size === 5, JSON.stringify(await list()));
+  const own = JSON.stringify(await list());
+  check("or each trace has a colour of its own", new Set((await list()).map(([, c]) => c)).size === 5, own);
+  // work from version 0.34 doesn't say which eight colours it was made with
+  const eight = { "#f45600": "#f47230", "#006146": "#00b894", "#701a62": "#f2a600", "#b75685": "#ee7fac", "#8c0f0a": "#008a17", "#2aa468": "#6a4ce2", "#1b3fc0": "#ec4647" };
+  const [d] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
+  const before = JSON.parse(readFileSync(await d.path(), "utf8"));
+  delete before.controls["old-colors"];
+  await page.setInputFiles("#file", { name: "before.quantaplot", mimeType: "", buffer: Buffer.from(JSON.stringify(before)) });
+  await page.waitForSelector("#l-old-colors", { state: "visible" });
+  await settled();
+  const old = JSON.stringify(await list());
+  await page.uncheck("#old-colors");
+  await settled();
+  check("work from before keeps its colours until they are given up", old !== own && old === own.replace(/#\w{6}/g, (c) => eight[c] ?? c) && JSON.stringify(await list()) === own, old);
 }
 
 try {

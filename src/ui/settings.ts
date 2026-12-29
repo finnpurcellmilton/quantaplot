@@ -126,7 +126,9 @@ symbols($("symbols"), $("page-figure"), input("xlabel"));
 createLooks($("looks"), {
   now: (): Look => ({ controls: controlsNow(LOOK), traces: shown().filter((t) => t.scan === undefined).map(({ color, style }) => ({ color, style })) }),
   use(l) {
-    const mine = Object.fromEntries(LOOK.flatMap((id) => (l.controls[id] === undefined || (id === "marks" && isStyle(String(l.controls[id]))) ? [] : [[id, l.controls[id]]])));
+    // looks that were kept until version 0.34 don't say that they had its colours
+    const had: Look["controls"] = { "old-colors": true, ...l.controls };
+    const mine = Object.fromEntries(LOOK.flatMap((id) => (had[id] === undefined || (id === "marks" && isStyle(String(had[id]))) ? [] : [[id, had[id]]])));
     setControls(mine);
     each(() => {
       if (now.borrowed) now.borrowed = { ...now.borrowed, ...Object.fromEntries(Object.entries(mine).filter(([id]) => OWN_CONTROLS.includes(id))) };
@@ -154,6 +156,7 @@ select("marks").addEventListener("change", () => {
   } else draw();
 });
 select("colors").addEventListener("change", update);
+input("old-colors").addEventListener("change", update);
 input("by-name").addEventListener("change", () => {
   giveAgain();
   update();

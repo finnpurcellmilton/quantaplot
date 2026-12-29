@@ -2092,8 +2092,25 @@ async function runs() {
   await page.waitForSelector("#samples");
   check("a new panel knows the names of the peaks", (await page.locator('[aria-label="Which peak to follow"]').innerText()).includes("Caffeine"));
 
-  // a file with the areas of the instrument
+  // what a file calls "Time (s)" becomes minutes once, however often it is said what it measures
   await page.click("#clear");
+  const odd = async (name, x, title, ...kinds) => {
+    await page.setInputFiles("#file", { name: `${name}.csv`, mimeType: "", buffer: csvOf({ [title]: x, Signal: x.map((v) => bell(v, 120, 20)) }) });
+    await page.waitForFunction(() => held() === 1);
+    const ends = [];
+    for (const label of kinds) {
+      await page.selectOption(`[aria-label="What ${name} measures"]`, { label });
+      const lines = (await download(page, "#csv")).toString("utf8").trim().split("\n");
+      ends.push(Number(lines.at(-1).split(",")[0]));
+    }
+    await page.click("#clear");
+    return ends.join();
+  };
+  const seconds = Array.from({ length: 301 }, (_, i) => i);
+  const [run, oven, radius] = [await odd("run", seconds, "Time (s)", "Chromatogram", "Other", "Chromatogram"), await odd("oven", seconds, "Time (s)", "Temperature", "Other", "Chromatogram", "Temperature"), await odd("radius", seconds, "Radius (nm)", "Particle sizes (DLS)", "Other", "Particle sizes (DLS)")];
+  check("seconds become minutes once, and a radius a diameter", run === "5,5,5" && oven === "5,5,5,5" && radius === "600,600,600", `${run}; ${oven}; ${radius}`);
+
+  // a file with the areas of the instrument
   const made = injection([{ t: 2, area: 300, sigma: 0.04 }, { t: 3.5, area: 150, sigma: 0.05 }], { to: 5 });
   const peaks = [{ t: 2, from: 1.8, to: 2.25, area: 301, height: 50 }, { t: 3.5, from: 3.3, to: 3.8, area: 149, height: 20 }];
   const buffer = Buffer.from(andi({ sample: "Blend", detector: "DAD1 A, Sig=254,4 Ref=360,100", unit: "mAU", separation: "liquid chromatography", step: 0.2, y: Array.from(made.y), peaks }));

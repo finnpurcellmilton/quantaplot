@@ -3,7 +3,7 @@
 import { type BarStyle, isStack } from "../core/bars";
 import { KIND_NAME, yLabel } from "../core/labels";
 import { asNmr } from "../core/nmr";
-import { inShort, setPrep } from "../core/prepare";
+import { inShort, rescale, setPrep } from "../core/prepare";
 import { RADIATION, radiationOf } from "../core/powder";
 import { TUBES } from "../core/scattering";
 import { curveName } from "../core/sweeps";
@@ -14,6 +14,7 @@ import { isSizing } from "../core/sizing";
 import { isSorption } from "../core/adsorption";
 import { isThermal } from "../core/thermal";
 import { asElectric, GIVEN, isElectric } from "../core/currents";
+import { detectorUnit } from "../readers/columns";
 import { asIsotherm } from "../readers/isotherm";
 import { asParticles } from "../readers/particles";
 import { choice, el, nameBox, rich, shownName } from "./dom";
@@ -94,7 +95,7 @@ function scanRow(name: string, mine: Trace[]): HTMLElement {
   };
   const { kind } = mine[0];
   const what = choice(kindsFor(mine[0]), kind, `What ${name} measures`, (v) => {
-    for (const t of mine) t.kind = v as Kind;
+    for (const t of mine) asKind(t, v as Kind);
     goAlong(mine);
     if (!inGroup().length) setGroup(groupOf(mine[0]));
     chooseScale();
@@ -349,6 +350,19 @@ function partsOf(ways: Trace[], named: string): HTMLElement {
 /** What a trace can be said to measure. An impedance is of no use without its frequencies. */
 export const kindsFor = (t: Trace): [string, string][] => Object.entries(KIND_NAME).filter(([k]) => k !== "eis" || t.hertz !== undefined);
 
+/** The unit of a time in the title of an axis: "Time (s)", "t / h" or "Minutes". */
+const TIME = /(^|[([/,_\s])(?:(s|secs?|seconds?)|(h|hrs?|hours?)|mins?|minutes?)(\.?\s*[)\]]?\s*)$/i;
+
+/** Times of a run or of an oven are in minutes. The title changes along with the numbers, or they would be converted again the next time. */
+function inMinutes(t: Trace, unit: "min" | "mins"): void {
+  const said = TIME.exec(t.xTitle ?? "");
+  if (said?.[2] || said?.[3]) {
+    rescale(t, said[2] ? 1 / 60 : 60);
+    t.xTitle = t.xTitle!.replace(TIME, "$1min$4");
+  }
+  [t.xUnit, t.xUnitGuessed] = [unit, said ? undefined : true];
+}
+
 /** Say what a trace measures. A list of shifts and heights becomes an NMR spectrum, or stops being one. */
 export function asKind(t: Trace, kind: Kind): void {
   if (kind === "eis" && t.kind === "eis") return;
@@ -371,11 +385,8 @@ export function asKind(t: Trace, kind: Kind): void {
     t.nmr = asNmr(t.x, t.y);
     [t.x, t.xUnit, t.xUnitGuessed] = [t.nmr.made!.x, "ppm", true];
   } else if (kind === "chrom" && t.xUnit !== "min") {
-    if (/[([]\s*s(ec|econds)?\s*[)\]]/i.test(t.xTitle ?? "")) {
-      t.x = t.x.map((v) => v / 60);
-      if (t.raw) t.raw = { ...t.raw, x: t.raw.x.map((v) => v / 60) };
-    }
-    [t.nmr, t.xUnit, t.xUnitGuessed] = [undefined, "min", true];
+    inMinutes(t, "min");
+    [t.nmr, t.yUnit] = [undefined, t.yUnit || detectorUnit(t.yTitle ?? "")];
   } else if (kind === "xps" && t.kind !== "xps") {
     [t.nmr, t.xUnit, t.xUnitGuessed, t.photo] = [undefined, "BE", true, t.photo ?? { guessed: true }];
   } else if (t.kind === "xps" && kind !== "xps") {
@@ -387,9 +398,8 @@ export function asKind(t: Trace, kind: Kind): void {
     if (isElectric(said.kind)) {
       const by = (a: Float64Array, b: Float64Array) => a.findIndex((v, i) => v !== 0 && Number.isFinite(b[i]));
       const [i, j] = [by(t.x, said.x), by(t.y, said.y)];
-      const [p, q] = [i < 0 ? 1 : said.x[i] / t.x[i], j < 0 ? 1 : said.y[j] / t.y[j]];
-      if (t.raw) t.raw = { x: t.raw.x.map((v) => v * p), y: t.raw.y.map((v) => v * q) };
-      [t.x, t.y, t.yUnit, t.recorded] = [said.x, said.y, said.yUnit, said.recorded];
+      rescale(t, i < 0 ? 1 : said.x[i] / t.x[i], j < 0 ? 1 : said.y[j] / t.y[j]);
+      [t.yUnit, t.recorded] = [said.yUnit, said.recorded];
     } else t.yUnit = "";
     [t.nmr, t.xUnit, t.xUnitGuessed, t.xTitle, t.yTitle] = [undefined, "V", !isElectric(said.kind) || undefined, undefined, undefined];
   } else if (!isElectric(kind) && isElectric(t.kind)) {
@@ -397,12 +407,14 @@ export function asKind(t: Trace, kind: Kind): void {
     [t.xTitle, t.yTitle] = ["Potential (V)", t.yUnit ? `Current (${t.yUnit === "A" ? "A" : "A cm^{\u22122}"})` : "Current"];
     [t.xUnit, t.xUnitGuessed, t.yUnit] = ["other", true, ""];
   } else if (isThermal(kind) && !isThermal(t.kind)) {
-    if (kind === "temp") [t.xUnit, t.xUnitGuessed] = ["mins", true];
-    else if (!isHeat(t.xUnit) && t.xUnit !== "mins") [t.xUnit, t.xUnitGuessed] = [t.x[0] > 250 ? "K" : "C", true];
+    const known = isHeat(t.xUnit) || t.xUnit === "mins";
+    if (kind === "temp" || (!known && TIME.test(t.xTitle ?? ""))) inMinutes(t, "mins");
+    else if (!known) [t.xUnit, t.xUnitGuessed] = [t.x[0] > 250 ? "K" : "C", true];
     if (kind === "dsc") t.yUnit = /W\s*\/\s*g|W.?g\^?\{?[-\u2212\u207b]/.test(t.yTitle ?? "") ? "W/g" : /mW/.test(t.yTitle ?? "") ? "mW" : t.yUnit;
     t.nmr = undefined;
   } else if (isSizing(kind) && t.kind !== kind) {
     Object.assign(t, asParticles(t, kind));
+    t.xTitle = X_LABEL[t.xUnit];
     if (t.raw) [t.raw, t.prep] = [undefined, undefined];
     t.nmr = undefined;
   } else if (isSorption(kind) && !isSorption(t.kind)) {
@@ -417,6 +429,9 @@ export function asKind(t: Trace, kind: Kind): void {
   else if (kind !== "nmr" && t.kind === "nmr") [t.nmr, t.xUnit, t.xUnitGuessed] = [undefined, "other", true];
   else if (kind === "nmr" && !t.nmr) return;
   t.kind = kind;
+  // a blank was measured in the same way as its trace, whatever that is called now
+  const blank = t.prep?.blank;
+  if (blank) setPrep(t, { ...t.prep, blank: { ...blank, kind, yUnit: t.yUnit } });
 }
 
 /** The rows of the kind at hand in the list. A scan is one. */

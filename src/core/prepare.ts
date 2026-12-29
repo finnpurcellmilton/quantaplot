@@ -453,6 +453,28 @@ export function setPrep(t: Preparable, prep: Prep): string[] {
   return notes;
 }
 
+/**
+ * Turn a trace to other units by multiplying its positions, and its readings, and with them the numbers of the steps that
+ * were taken. What was found in readings is remembered by their array, so they come in a new one.
+ */
+export function rescale(t: Preparable, across: number, up = 1): void {
+  const times = (v: Float64Array, by: number) => v.map((q) => (by === 1 ? q : Number((q * by).toPrecision(12))));
+  const both = (p: Points): Points => ({ x: times(p.x, across), y: times(p.y, up) });
+  Object.assign(t, both(t));
+  if (t.raw) t.raw = both(t.raw);
+  const { level, keep, under, blank } = t.prep ?? {};
+  const range = ([a, b]: [number, number]): [number, number] => [a * across, b * across];
+  if (t.prep) {
+    t.prep = {
+      ...t.prep,
+      ...(level && { level: range(level) }),
+      ...(keep && { keep: range(keep) }),
+      ...(under?.way === "smooth" && { under: { ...under, width: under.width * across } }),
+      ...(blank && { blank: { ...blank, ...both(blank) } }),
+    };
+  }
+}
+
 /** The mass at a temperature, in % of that at the beginning: the mean over 2 degrees. */
 export function wholeAt(p: Points, at: number): number {
   const near = p.y.filter((_, i) => Math.abs(p.x[i] - at) <= 1);

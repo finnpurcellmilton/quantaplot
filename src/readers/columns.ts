@@ -115,7 +115,7 @@ function isRun(xHead: string, yHead: string, x: Float64Array): boolean {
   if (!steps || /\b(PL|fluorescence|emission|luminescence)\b/i.test(yHead)) return false;
   return RETENTION.test(xHead) || (MINUTES.test(xHead) && (DETECTOR.test(yHead) || PLAIN.test(yHead)));
 }
-const detectorUnit = (yHead: string): string => (/\b(mAU|AU|nRIU|pA|nA|LU|nC|mV)\b/.exec(yHead)?.[1] ?? (/[u\u00b5\u03bc]V\b/.test(yHead) ? "\u03bcV" : /counts?|abundance/i.test(yHead) ? "counts" : ""));
+export const detectorUnit = (yHead: string): string => (/\b(mAU|AU|nRIU|pA|nA|LU|nC|mV)\b/.exec(yHead)?.[1] ?? (/[u\u00b5\u03bc]V\b/.test(yHead) ? "\u03bcV" : /counts?|abundance/i.test(yHead) ? "counts" : ""));
 
 /** The laser that times FTIR readings, in cm⁻¹. Steps are this divided by a power of two, such as 0.9642 or 1.9285. */
 const LASER = 15798;

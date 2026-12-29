@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asMember, average, canPrepare, inShort, prepare, preparation, savitzkyGolay, setPrep, tidyPrep, type Blank, type Preparable } from "../src/core/prepare";
+import { asMember, average, canPrepare, inShort, prepare, preparation, rescale, savitzkyGolay, setPrep, tidyPrep, type Blank, type Preparable } from "../src/core/prepare";
 import { usable } from "../src/core/process";
 import type { Kind } from "../src/core/types";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
@@ -173,5 +173,31 @@ describe("a blank in another unit", () => {
     expect(refused.warnings[0]).toContain("It isn't subtracted any more");
     expect(saved(run(600, "mAU"), "0.34.0").warnings).toEqual([]);
     expect(saved(run(0.6, "AU"), "0.35.0").warnings).toEqual([]);
+  });
+});
+
+describe("a trace in other units", () => {
+  it("keeps what was done to it", () => {
+    const seconds = Float64Array.from({ length: 301 }, (_, i) => i);
+    const run = () => ({ ...trace((v) => 2 * gauss(v, 120, 30) + 0.5), xUnit: "other" as const, kind: "other" as const, x: seconds, y: seconds.map((v) => 2 * gauss(v, 120, 30) + 0.5) });
+    const off = { name: "Blank", kind: "other" as const, yUnit: "", times: 1, x: seconds, y: seconds.map((v) => 0.1 + v / 1000) };
+    const t: Preparable = run();
+    setPrep(t, { blank: off, level: [240, 300], keep: [60, 240], smooth: 5 });
+    const was = { x: t.x, y: t.y };
+    rescale(t, 1 / 60, 1000);
+    expect([t.x[0], t.x.at(-1), t.raw!.x.at(-1)]).toEqual([1, 4, 5]);
+    expect(t.prep).toMatchObject({ level: [4, 5], keep: [1, 4] });
+    // the steps can be taken again, with the same result
+    setPrep(t, t.prep!);
+    expect(t.x).toHaveLength(was.x.length);
+    t.y.forEach((v, i) => expect(v).toBeCloseTo(1000 * was.y[i], 6));
+  });
+
+  it("comes in new arrays, since what is known about readings hangs on theirs", () => {
+    const t = trace((v) => v) as Preparable;
+    const y = t.y;
+    rescale(t, 2);
+    expect(t.y).toEqual(y);
+    expect(t.y).not.toBe(y);
   });
 });

@@ -5045,6 +5045,8 @@ async function reading() {
   await column(1, "is").selectOption("raman");
   await column(3, "is").selectOption("T");
   await page.screenshot({ path: join(pictures, "reading.png") });
+  const parted = await page.locator("#choose .warn + .warn").evaluateAll((l) => l.map((p) => Math.round(p.getBoundingClientRect().top - p.previousElementSibling.getBoundingClientRect().bottom)));
+  check("warnings that follow each other make one box", parted.length > 0 && parted.every((v) => v === 0), parted.join());
   // the window of a laptop is lower than all of this, and the buttons stay at its foot
   await page.setViewportSize({ width: 1366, height: 640 });
   const hidden = await page.evaluate(() => ["#read-keep", "#read-also"].filter((s) => {

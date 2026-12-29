@@ -409,8 +409,11 @@ tr[data-x]:hover > * { background: color-mix(in srgb, var(--accent) 9%, transpar
 #answer > *, .answer > * { margin: 0; }
 #answer:empty, .answer:empty { display: none; }
 .answer > button { justify-self: start; }
-/* warnings one after the other share a frame */
+/* warnings one after the other share a frame, so they take back the gap of the grid that they are in */
 :is(#answer, .answer) > .warn + .warn { margin-top: -.8rem; }
+:is(dialog form, .form) > .warn + .warn { margin-top: -.7rem; }
+.card .inside > .warn + .warn { margin-top: -1rem; }
+.items li > .warn + .warn { margin-top: -.15rem; }
 #others-doubts > * { margin: 0; }
 #others-doubts:empty { display: none; }
 th .check { color: inherit; font-size: inherit; justify-content: flex-end; }

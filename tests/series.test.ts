@@ -215,6 +215,11 @@ describe("points that are kept as a trace", () => {
     // and it is still known when a saved project is opened
     const [back] = readWork(writeWork({ pictures: [], controls: {}, view: { group: "other", unit: "other", normalise: "none", normaliseChosen: false }, structures: [], traces: [{ ...kept, id: 1, visible: true }] }, "0")).traces;
     expect([back.taken, back.warnings]).toEqual([said, kept.warnings]);
+    // version 0.34 kept points without a word about where they were from, and then said that they had been recorded
+    const [older] = readWork(writeWork({ pictures: [], controls: {}, view: { group: "other", unit: "other", normalise: "none", normaliseChosen: false }, structures: [], traces: [{ ...kept, taken: undefined, id: 1, visible: true }] }, "0")).traces;
+    const old = methods([], [{ ...kept, taken: older.taken }], [], "1").methods.join(" ");
+    expect(old).toContain("The points of \u201cAbsorbance at 520 nm\u201d were taken from [which samples].");
+    expect(old).not.toMatch(/recorded|path length/);
     // made-up data stay made up
     expect(methods([], [{ ...kept, recorded: { simulated: true } }], [], "1").methods.join(" ")).toMatch(/simulated examples.*was taken from S 0 h/);
   });

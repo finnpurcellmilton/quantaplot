@@ -309,6 +309,10 @@ function pointsFrom(v: Record<string, unknown>): Points | null {
 const finite = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 const hex = (v: unknown): string | undefined => (/^#[\da-f]{6}$/i.test(text(v)) ? text(v) : undefined);
 
+/** How points were taken from other traces. Version 0.34 and before kept them from the tool Series without a word about it. */
+const takenFrom = (t: Record<string, unknown>): string =>
+  text(t.taken) || (t.source === "Series" && t.xUnit === "other" ? `The points of \u201c${text(t.name)}\u201d were taken from [which samples].` : "");
+
 /** How the user wanted a trace drawn, as far as that can be read. */
 function styleFrom(s: Record<string, unknown>): TraceStyle | undefined {
   const width = finite(s.width);
@@ -450,7 +454,7 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
     ...(["sd", "se", "ci"].includes(text(t.given)) && { given: t.given as GivenError }),
     radiation: isObject(t.radiation) ? radiationFrom(t.radiation) : undefined,
     calculated: text(t.calculated) || undefined,
-    ...(text(t.taken) && { taken: text(t.taken) }),
+    ...(takenFrom(t) && { taken: takenFrom(t) }),
     ...(Array.isArray(t.integrated) && { integrated: t.integrated.filter(isObject).flatMap(integratedFrom) }),
     ...(text(t.channel) && { channel: text(t.channel) }),
     fixed: finite(t.fixed),

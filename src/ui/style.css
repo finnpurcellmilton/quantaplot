@@ -6,12 +6,15 @@
   --soft: light-dark(#566175, #a0abbd);
   --edge: light-dark(#d3d9e2, #303847);
   --field: light-dark(#ffffff, #12161d);
+  /* a box that can be typed in or opened has to be seen when it is empty: at least 3 to 1 on everything it stands on */
+  --box: light-dark(#7f8898, #666c77);
   --accent: light-dark(#1b64be, #6aabf1);
   --on-accent: light-dark(#ffffff, #0d1726);
   --warn-bg: light-dark(#fff4d9, #33290f);
   --warn-edge: light-dark(#dfa21a, #a87a14);
   --top: 3.1rem;
-  font: 15px/1.45 "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
+  /* 15 points, or more where somebody has set larger letters in the browser */
+  font: 93.75%/1.45 "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -71,7 +74,8 @@ button:disabled { opacity: .45; cursor: default; }
 
 label { display: block; color: var(--soft); font-size: .87rem; }
 label input:not([type="checkbox"]), label select, label textarea { display: block; width: 100%; margin-top: .2rem; color: var(--ink); font-size: .95rem; }
-input:not([type="checkbox"], [type="color"], [type="file"], [type="range"]), select, textarea { padding: .35rem .5rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--field); min-width: 0; }
+input:not([type="checkbox"], [type="color"], [type="file"], [type="range"]), select, textarea { padding: .35rem .5rem; border: 1px solid var(--box); border-radius: 6px; background: var(--field); min-width: 0; }
+::placeholder { color: var(--soft); opacity: 1; }
 :is(input, textarea)[aria-invalid="true"] { border-color: var(--warn-edge); }
 textarea { resize: vertical; }
 .check { display: flex; gap: .5rem; align-items: baseline; color: var(--ink); font-size: .92rem; }
@@ -302,9 +306,9 @@ dialog .end { justify-content: flex-end; }
 /* several in a row make one box */
 .warn:has(+ .warn) { padding-bottom: .2rem; border-bottom: 0; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 .warn + .warn { margin-top: 0; padding-top: .2rem; border-top: 0; border-top-left-radius: 0; border-top-right-radius: 0; }
-#problems > p { display: flex; gap: .5rem; align-items: start; justify-content: space-between; overflow-wrap: anywhere; }
-#problems button { padding: 0 .3rem; border: 0; background: none; }
-#problems .undo { padding: 0; color: var(--accent); text-decoration: underline; }
+:is(#problems, #chem-problems) > p { display: flex; gap: .5rem; align-items: start; justify-content: space-between; overflow-wrap: anywhere; scroll-margin-top: calc(var(--top) + 2.4rem); }
+:is(#problems, #chem-problems) button { padding: 0 .3rem; border: 0; background: none; }
+:is(#problems, #chem-problems) .undo { padding: 0; color: var(--accent); text-decoration: underline; }
 
 .stage, .view, .desk { display: flex; flex-direction: column; align-items: center; gap: .8rem; }
 .stage { padding: 1.5rem; }
@@ -313,6 +317,8 @@ dialog .end { justify-content: flex-end; }
 .desk:not(:has(> :not([hidden]))) { display: none; }
 /* what is led to stops below the header */
 .desk > * { scroll-margin-top: calc(var(--top) + .8rem); }
+/* a tool that opens above what is in view pushes it down, and the browser would follow it */
+.desk { overflow-anchor: none; }
 .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .6rem 1.4rem; }
 .bar:not(:has(> :not([hidden]))) { display: none; }
 #tabs { flex-wrap: wrap; justify-content: center; gap: .3rem; min-width: 0; max-width: 100%; }
@@ -333,7 +339,7 @@ dialog .end { justify-content: flex-end; }
 .whole :is(#list, #others, #pictures, #h-pictures, #structures, #notes, #tabs, #prepare, .measure, .one), .plate .one:not(#styling), main:not(.whole) #panel-list { display: none !important; }
 .whole #paper { width: min(100%, 60rem); cursor: pointer; }
 /* the whole figure is in view at once, unless that made it too small to read */
-#paper { position: relative; width: min(100%, 75rem, max(27rem, (100vh - var(--top) - var(--bar, 2.4rem) - 5.2rem) * var(--wide, 99))); background: #fff; border-radius: 4px; box-shadow: 0 1px 3px rgb(20 33 58 / .18), 0 8px 28px rgb(20 33 58 / .1); touch-action: pan-y; cursor: crosshair; user-select: none; }
+#paper { position: relative; width: min(100%, 75rem, max(27rem, (100vh - var(--top) - var(--bar, 2.4rem) - 5.2rem) * var(--wide, 99))); background: #fff; border-radius: 4px; box-shadow: 0 1px 3px rgb(20 33 58 / .18), 0 8px 28px rgb(20 33 58 / .1); touch-action: pan-y pinch-zoom; cursor: crosshair; user-select: none; }
 #figure, #sketch svg { position: relative; }
 #figure svg, #sketch svg { display: block; width: 100%; height: auto; }
 #plate, #sketch { position: absolute; }
@@ -507,7 +513,7 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
 .editor .card { width: 100%; }
 .preview-sheet { display: grid; align-items: center; justify-items: center; min-height: 8rem; padding: 1.4rem; overflow: auto; background: #fff; border-radius: 4px; box-shadow: 0 1px 3px rgb(20 33 58 / .18), 0 8px 28px rgb(20 33 58 / .1); }
 .preview-sheet svg { display: block; height: auto; }
-.preview-sheet.empty { color: #7a8494; }
+.preview-sheet.empty { color: #566175; }
 .write { display: grid; gap: .7rem; }
 .write > label { font-weight: 650; font-size: .95rem; color: var(--ink); margin-bottom: -.4rem; }
 .write textarea { width: 100%; font: 1.02rem/1.5 Consolas, "Cascadia Mono", Menlo, monospace; }
@@ -537,15 +543,16 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
 @container desk (max-width: 36rem) {
   th { white-space: normal; vertical-align: bottom; }
   table { font-size: .88rem; }
-  :is(th, td) { padding-right: .45rem; }
+  table:has(th:nth-child(9)) { font-size: .82rem; }
+  :is(th, td) { padding-right: .35rem; }
   /* words can take two lines, so that no number is pushed out of sight */
-  :is(#circuits, #models, #band-models, #state-models, #forms) td:nth-child(n + 2), #molecules-found td:nth-child(5), :is(#heat, #heat-all) td:nth-child(-n + 4) { white-space: normal; }
+  [id$="-all"] td:first-child, #weight-all td:nth-child(5), :is(#circuits, #models, #band-models, #state-models, #forms) td:nth-child(n + 2), #molecules-found td:nth-child(5), :is(#heat, #heat-all) td:nth-child(-n + 4) { white-space: normal; }
   #nmr-signals :is(th, td), #cross-peaks :is(th, td) { padding-right: .45rem; }
   #nmr-signals .short { width: 4rem; padding-inline: .35rem; }
   #nmr-signals td:nth-last-child(3) .short { width: 6.6rem; }
   :is(#cross-peaks, #ripple-peaks) .short { width: 7rem; }
   #elements td:nth-child(n + 2) { white-space: normal; }
-  :is(#heat, #weight, #runs, #molecules-found) input[type="text"] { width: 4.6rem; padding-inline: .35rem; }
+  :is(#heat, #weight, #runs, #molecules-found) input[type="text"] { width: 4.2rem; padding-inline: .3rem; }
 }
 
 /* with room for it, what is measured stands beside the figure instead of below it */
@@ -585,15 +592,19 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
 }
 /* fingers need more room than the point of a mouse */
 @media (pointer: coarse) {
+  main input[type="checkbox"] { flex: none; width: 1.3rem; height: 1.3rem; }
   main :is(button, select, input[type="number"], input[type="text"], input:not([type])), .top nav:last-child a { min-height: 2.6rem; }
   .top nav:last-child a { display: inline-flex; align-items: center; }
 }
 /* leads to the parts of the page where they come one after the other */
 #jump { display: none; }
 @media (max-width: 68rem) {
+  /* what the keyboard goes to mustn't lie behind the row at the bottom */
+  html { scroll-padding-bottom: 4rem; }
   main, main:has(> .settings[hidden]) { grid-template-columns: 17rem minmax(0, 1fr); }
   .traces, .settings { position: static; height: auto; overflow: visible; }
-  .traces { align-self: stretch; }
+  /* a message above the traces moves them down, and what is read beside them has to stay where it is */
+  .traces { align-self: stretch; overflow-anchor: none; }
   .settings { grid-column: 1 / -1; border-left: 0; border-top: 1px solid var(--edge); display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); align-items: start; gap: 1.2rem 1.6rem; }
   .settings h2:not(:first-child), .set, .settings > #styling { margin: 0; padding: 0; border: 0; }
   /* right after the figure and its tools, and not behind all of the settings */
@@ -621,4 +632,10 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
   .choice { grid-template-columns: minmax(0, 1fr); height: auto; }
   .places select { flex: none; height: 9rem; }
   .offers ul { max-height: 14rem; }
+}
+/* where Windows chooses the colours, for people who need strong ones */
+@media (forced-colors: active) {
+  /* the name as it looks on the figure lies over the box with the name as it is typed, which can't be made clear here */
+  .nice { display: none; }
+  :is(.segments, .sketch-tools) button[aria-pressed="true"], button.primary, #pages a[aria-current], :is(#sides, #jump) button[aria-current] { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText; }
 }

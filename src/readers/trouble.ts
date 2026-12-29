@@ -124,15 +124,18 @@ function tornLine(b: Uint8Array): number {
   if (!last || !NUMBERS.test(last) || before.length < 6) return -1;
   // commas come last, as they can also be the decimal ones of columns that blanks part
   const sep = [/\t/, /;/, /\s+/, /,/].find((s) => before.every((l) => s.test(l.trim()))) ?? /,/;
-  const cells = (l: string) => l.split(sep).map((c) => c.trim()).filter(Boolean);
+  const blanks = sep.source === "\\s+";
+  const all = (l: string) => (blanks ? l.trim() : l).split(sep).map((c) => c.trim());
+  /** Up to the last one with something in it. Some of them can be empty, as those of a sample with fewer readings are. */
+  const cells = (l: string) => all(l).slice(0, all(l).findLastIndex(Boolean) + 1);
   // counts that are written in lines of ten have no column that runs on, and a last line that is shorter
-  const first = before.slice(-10).map((l) => Number(cells(l)[0]?.replace(",", ".")));
+  const first = before.slice(-10).map((l) => Number(cells(l).find(Boolean)?.replace(",", ".")));
   if (![1, -1].some((way) => first.every((v, i) => !i || way * (v - first[i - 1]) > 0))) return -1;
-  const [n, own] = [before.slice(-4).map((l) => cells(l).length), cells(last)];
+  const n = before.slice(-4).map((l) => cells(l).length);
   const shape = (l: string) => /[.,]\d+(e[+-]?\d+)?"?$/i.exec(cells(l).at(-1) ?? "")?.[0].replace(/\d/g, "0").replace(/[+-]/, "-") ?? "";
   const one = shape(before[0]);
   const shorter = before.length === 40 && one !== "" && before.every((l) => shape(l) === one) && shape(last).length < one.length;
-  return n.every((q) => q === n[0]) && (own.length < n[0] || (own.length === n[0] && shorter)) ? b.length - last.length : -1;
+  return n.every((q) => q === n[0]) && (all(last).length < n[0] || (cells(last).length === n[0] && shorter)) ? b.length - last.length : -1;
 }
 
 /**

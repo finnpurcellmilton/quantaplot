@@ -298,6 +298,11 @@ describe("text of which a copy broke off", () => {
     // a whole one has lines that end like the others, or no column that runs on
     expect((await read(rows.map((r, i) => (i ? r : `${r},9`)).join("\n"))).left).toEqual([]);
     expect((await read(rows.map((r, i) => `${r.split(",")[0]}  ${(i % 5 ? 7.5 : 7).toString().replace(".", ",")}`).join("\n"))).left).toEqual([]);
+    // or a sample that ends one reading before the others
+    const uneven = await read(["Wavelength (nm),one,Wavelength (nm),two", ...rows.map((r, i) => `${r.slice(0, 12)},${i < n - 1 ? r.slice(0, 12) : ","}`)].join("\n"));
+    expect([uneven.left, uneven.curves.map((t) => t.x.length)]).toEqual([[], [n, n - 1]]);
+    // but a table that has a comma at the end of each line can be torn like any other
+    expect((await read(["Wavelength (nm),one,", ...rows.map((r) => `${r.slice(0, 12)},`)].join("\n").slice(0, -4))).left).toHaveLength(1);
     const counts = `_FILEVERSION=2\n_DRIVE='COUPLED'\n_STEPSIZE=0.5\n_START=20\n_COUNTS\n${Array.from({ length: 8 }, (_, i) => Array.from({ length: i < 7 ? 8 : 5 }, (_, k) => 50 + ((i * 7 + k) % 9)).join(" ")).join("\n")}`;
     const pattern = await read(counts, "a.uxd");
     expect([pattern.left, pattern.curves[0].x.length]).toEqual([[], 61]);

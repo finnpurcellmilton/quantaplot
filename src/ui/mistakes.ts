@@ -3,7 +3,7 @@
 import { el } from "./dom";
 
 /** Where to report it, and the words that say what it was, such as "TypeError: x is undefined". */
-const report = (e: unknown): (Node | string)[] => ["Please ", el("a", { href: "https://github.com/finnpurcellmilton/quantaplot/issues", target: "_blank", rel: "noopener" }, "report it"), ` with these words: \u201c${String(e).slice(0, 300)}\u201d.`];
+const report = (e: unknown): (Node | string)[] => ["Please ", el("a", { href: "https://github.com/finnpurcellmilton/quantaplot/issues/new/choose", target: "_blank", rel: "noopener" }, "report it"), ` with these words: \u201c${String(e).slice(0, 300)}\u201d.`];
 
 /** What stands in place of an answer. The error stays in the console, where the browser check looks for it. */
 export function instead(e: unknown): HTMLElement {

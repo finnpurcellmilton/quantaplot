@@ -2,9 +2,9 @@
 
 **Plot and measure the data of a chemistry lab in your browser.** Drop in files as the instruments saved them, measure with the working shown, and take the figure, its caption and the methods text to Word.
 
-**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)** · [Your first day](docs/first-day.md) · [Guide](docs/README.md) · [Changes](CHANGELOG.md) · [Report a problem](https://github.com/finnpurcellmilton/quantaplot/issues)
+**[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)** · [Your first day](docs/first-day.md) · [How do I …?](docs/how-do-i.md) · [Guide](docs/README.md) · [Changes](CHANGELOG.md) · [Report a problem](https://github.com/finnpurcellmilton/quantaplot/issues/new/choose)
 
-There is nothing to install, and your files stay on your computer. It needs Chrome 111, Edge 111, Firefox 127, Safari 18.4 or a newer version. If you have no file at hand, the start page has simulated ones of nineteen kinds to try.
+It is free and open source, there is nothing to install, and your files stay on your computer. It needs Chrome 111, Edge 111, Firefox 127, Safari 18.4 or a newer version. If you have no file at hand, the start page has simulated ones of nineteen kinds to try.
 
 ![Quantaplot showing the absorption and emission of a simulated quantum dot, with the peaks in a table beside the figure and the working under it](docs/screenshot.png)
 
@@ -12,23 +12,25 @@ There is nothing to install, and your files stay on your computer. It needs Chro
 
 | Data | Opens | Measures |
 | --- | --- | --- |
-| [Absorption, emission, CD, Raman, infrared](docs/spectra.md) | Cary, JASCO, PerkinElmer, Shimadzu, Bruker, Thermo, HORIBA, Renishaw and others | Peaks, overlapping bands, band gaps, quantum yields, g-factors, sizes of quantum dots, energy transfer |
+| [Absorption, emission, CD, Raman, infrared](docs/spectra.md) | Cary, JASCO, PerkinElmer, Shimadzu, HORIBA, Bruker\*, Thermo\*, Renishaw\* and others | Peaks, overlapping bands, band gaps, quantum yields, g-factors, sizes of quantum dots, energy transfer |
 | [Series of samples](docs/spectra.md#measuring) | Any of these, or a table | Calibration lines, quenching, rates, binding, pKa, activation energies |
 | [Lifetimes](docs/lifetimes.md) | HORIBA, text | One to three lifetimes or a smooth spread, with the instrument response |
-| [NMR](docs/nmr.md) | Bruker, Varian, JEOL, JCAMP-DX | Phase and baseline, shifts, couplings, areas, COSY, HSQC, HMBC, DOSY |
+| [NMR](docs/nmr.md) | Bruker, Varian, JEOL, JCAMP-DX | Phase and baseline, shifts, couplings, integrals, COSY, HSQC, HMBC, DOSY |
 | [HPLC and GC](docs/chromatography.md) | Agilent, Shimadzu, Chromeleon, Empower, AIA | Areas, resolution, plate numbers, calibration |
 | [Voltammograms, solar cells](docs/electrochemistry.md) | BioLogic, Gamry, Autolab, text | Half-wave potentials, diffusion coefficients, HOMO and LUMO, efficiencies |
 | [Impedance](docs/impedance.md) | BioLogic, Gamry, ZPlot, CH Instruments, text | Nyquist and Bode plots, the Kramers–Kronig check, fits with circuits |
 | [DSC and TGA](docs/thermal.md) | NETZSCH, TA Instruments, text exports of others | Glass transitions, melting, crystallinity, mass losses |
 | [Light scattering](docs/scattering.md) | Zetasizer, Litesizer | Sizes, zeta potentials, isoelectric points |
 | [Gas adsorption](docs/adsorption.md) | Micromeritics, Quantachrome, AIF, reports of others | Surface areas (BET), t-plots, pore sizes (BJH) |
-| [XPS](docs/xps.md) | VAMAS, PHI, Thermo, and text of SPECS, Scienta and CasaXPS | Elements, charge correction, fits of states, atomic percentages |
-| [Powder diffraction](docs/diffraction.md) | Bruker, PANalytical, Rigaku and others, CIF | Crystallite sizes, which crystal it is, fits of the whole pattern |
-| [Electron micrographs, EDX](docs/microscopy.md) | Gatan, FEI, TIFF, MRC | Particle sizes, lattice spacings, elements |
+| [XPS](docs/xps.md) | VAMAS, PHI, Thermo\*, and text of SPECS, Scienta and CasaXPS | Elements, charge correction, fitted peaks, atomic percentages |
+| [Powder diffraction](docs/diffraction.md) | Bruker, PANalytical\*, Rigaku\* and others, CIF | Crystallite sizes, phases, fits of the whole pattern |
+| [Electron micrographs, EDX](docs/microscopy.md) | Gatan, FEI, TIFF, MRC\* | Particle sizes, lattice spacings, elements |
 | [AFM images](docs/microscopy.md#afm-images) | Bruker, Asylum, JPK, Nanosurf, Nanonis, Gwyddion and others | Steps, roughness, heights of particles |
 | [Tables](docs/figures.md#bar-charts) | Excel, CSV, Origin projects, cells you paste | Bar charts with error bars |
 
-[Every format, and how its reader was checked](docs/files.md). When a table doesn't say what its columns hold, you see what was guessed, and [can correct it](docs/files.md#how-a-file-was-read) for all files of that kind.
+\* Not tried with a real file yet. [Every format, and how well it was tried](docs/files.md).
+
+When a table doesn't say what its columns hold, you see what was guessed, and [can correct it](docs/files.md#how-a-file-was-read) for all files of that kind.
 
 - **Figures at the size of the journal.** [Several panels](docs/figures.md), two axes, insets, notes, breaks, contour maps and 3D plots, saved as PNG, TIFF, SVG or PDF.
 - **Many files at once.** Measure one sample and [do the same with all the others](docs/many.md). One table holds the results, and marks what failed or stands out.

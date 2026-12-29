@@ -126,4 +126,4 @@ What you set is kept in this browser, on this computer, and nowhere else. It hol
 
 The page then says what is the matter, and what to do. What stands in brackets at the end are the words of the reader, which help to find the cause.
 
-If a file doesn't open or looks wrong, please [open an issue](https://github.com/finnpurcellmilton/quantaplot/issues). A sample file helps, as long as you are free to share it publicly.
+If a file doesn't open or looks wrong, please [open an issue](https://github.com/finnpurcellmilton/quantaplot/issues/new/choose). A sample file helps, as long as you are free to share it publicly.

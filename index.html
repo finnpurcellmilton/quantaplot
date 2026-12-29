@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Quantaplot: spectra, micrographs and chemical equations for papers</title>
-    <meta name="description" content="Drop in absorption, emission, infrared, CD, NMR (also 2D and DOSY), HPLC, GC, cyclic voltammetry, impedance, DSC, TGA, particle sizes, zeta potentials, gas adsorption, XPS, X-ray diffraction or decay files, electron micrographs or AFM images. Measure peaks, band gaps, quantum yields, crystallite and particle sizes, surface areas and lattice spacings, and take the figure, caption and methods text to Word. Write chemical equations and draw reaction schemes. Runs in your browser; your files stay on your computer." />
+    <title>Quantaplot: plot and measure the data of a chemistry lab in your browser</title>
+    <meta name="description" content="Plot and measure the data of a chemistry lab in your browser. Free and open source, nothing to install, and your files stay on your computer. Opens the files of instruments: spectra, NMR, HPLC and GC, voltammograms, impedance, DSC and TGA, light scattering, gas adsorption, XPS, X-ray diffraction, electron micrographs and AFM images." />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/src/ui/style.css" />
   </head>
@@ -14,7 +14,7 @@
       <h1><img src="./icon.svg" alt="" width="26" height="26" />Quantaplot</h1>
       <nav id="pages" aria-label="Pages"><a href="#spectra">Figure</a><a href="#chemistry">Equations and structures</a></nav>
       <p>Your files stay on this computer.</p>
-      <nav aria-label="Help"><a id="version" href="https://github.com/finnpurcellmilton/quantaplot/blob/main/CHANGELOG.md" target="_blank" rel="noopener" title="What is new"></a><a id="help" href="https://github.com/finnpurcellmilton/quantaplot/blob/main/docs/README.md" target="_blank" rel="noopener">Help</a><a href="https://github.com/finnpurcellmilton/quantaplot/issues" target="_blank" rel="noopener">Report a problem</a></nav>
+      <nav aria-label="Help"><a id="version" href="https://github.com/finnpurcellmilton/quantaplot/blob/main/CHANGELOG.md" target="_blank" rel="noopener" title="What is new"></a><a id="help" href="https://github.com/finnpurcellmilton/quantaplot/blob/main/docs/README.md" target="_blank" rel="noopener">Help</a><a href="https://github.com/finnpurcellmilton/quantaplot/issues/new/choose" target="_blank" rel="noopener">Report a problem</a></nav>
     </header>
 
     <p id="not-started" class="warn" role="alert" hidden>Quantaplot can’t run in this browser, most likely because it is too old. Use Safari 18.4, Firefox 127, Chrome 111, Edge 111 or a newer version. If yours is new enough, load the page again.</p>
@@ -63,6 +63,7 @@
             </div>
           </div>
           <div id="empty">
+            <p class="what"><strong>Plot and measure the data of a chemistry lab in your browser.</strong> You get a figure, numbers with their working, and a caption and methods text for Word. It is free and open source, and there is nothing to install.</p>
             <h2>Drop your files here</h2>
             <div class="row"><button type="button" id="open2" class="primary">Open files</button><button type="button" id="folder2">Open a folder</button></div>
             <p class="or">New to this? <a href="https://github.com/finnpurcellmilton/quantaplot/blob/main/docs/first-day.md" target="_blank" rel="noopener">Your first day</a> leads through a figure, a quantum yield and a series of samples, with practice files.</p>
@@ -72,7 +73,7 @@
                 <div>
                   <dt>Spectra</dt>
                   <dd class="try"><button type="button" data-of="spectra">Absorption and emission</button><button type="button" data-of="decay">Lifetime</button><button type="button" data-of="infrared">Infrared</button><button type="button" data-of="cd">CD</button><button type="button" data-of="scan">Excitation–emission map</button></dd>
-                  <dd>Cary, JASCO, PerkinElmer, Shimadzu, HORIBA, Bruker, Thermo and Renishaw. Raman too</dd>
+                  <dd>Cary, JASCO, PerkinElmer, Shimadzu, HORIBA, Bruker*, Thermo* and Renishaw*. Raman too</dd>
                 </div>
                 <div>
                   <dt>NMR</dt>
@@ -107,22 +108,22 @@
                 <div>
                   <dt>Surface and elements</dt>
                   <dd class="try"><button type="button" data-of="xps">XPS</button><button type="button" data-of="edx">EDX</button></dd>
-                  <dd>VAMAS (.vms), PHI (.spe, .pro), Thermo (.vgd), and text of SPECS, Scienta and CasaXPS</dd>
+                  <dd>VAMAS (.vms), PHI (.spe, .pro), Thermo (.vgd)*, and text of SPECS, Scienta and CasaXPS</dd>
                 </div>
                 <div>
                   <dt>X-ray diffraction</dt>
                   <dd class="try"><button type="button" data-of="xrd" aria-label="Try it: X-ray diffraction">Try it</button></dd>
-                  <dd>Bruker (.raw, .uxd, .brml), PANalytical (.xrdml), Rigaku (.ras), and crystal structures (.cif)</dd>
+                  <dd>Bruker (.raw, .uxd, .brml*), PANalytical (.xrdml)*, Rigaku (.ras)*, and crystal structures (.cif)</dd>
                 </div>
                 <div>
                   <dt>Micrographs</dt>
                   <dd class="try"><button type="button" data-of="pictures">TEM</button></dd>
-                  <dd>TEM and SEM from Gatan (.dm3, .dm4), TIA (.ser), MRC and TIFF, with their scale</dd>
+                  <dd>TEM and SEM from Gatan (.dm3, .dm4), TIA (.ser), MRC* and TIFF, with their scale</dd>
                 </div>
                 <div>
                   <dt>AFM</dt>
                   <dd class="try"><button type="button" data-of="afm" aria-label="Try it: AFM">Try it</button></dd>
-                  <dd>Bruker NanoScope (.spm, .000), Asylum (.ibw), JPK, Park, Nanosurf (.nid), NT-MDT (.mdt), Nanonis (.sxm), WSxM and Gwyddion</dd>
+                  <dd>Bruker NanoScope (.spm, .000), Asylum (.ibw), JPK, Park*, Nanosurf (.nid), NT-MDT (.mdt), Nanonis (.sxm), WSxM and Gwyddion</dd>
                 </div>
                 <div>
                   <dt>Anything else</dt>
@@ -130,6 +131,7 @@
                   <dd>Work that you saved here (.quantaplot), Origin projects, Excel workbooks, JCAMP-DX, text with columns of numbers, or cells that you copy in a spreadsheet and <button type="button" id="paste-here" class="link">paste here</button></dd>
                 </div>
               </dl>
+              <p>* Not tried with a real file yet. If you open one, compare it once with the program of your instrument.</p>
             </div>
             <p class="or">Or, without any data, <button type="button" id="to-chemistry" class="link">write a chemical equation or draw a structure</button> for a paper, or <button type="button" id="to-bars" class="link">make a bar chart</button> from a table.</p>
           </div>

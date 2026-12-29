@@ -494,6 +494,7 @@ mark.filled { background: none; padding: 0; }
 #empty { width: min(100%, 78rem); padding: 1.4rem 1.6rem 1.2rem; text-align: center; border: 2px dashed var(--edge); border-radius: 12px; }
 #empty h2 { font-size: 1.5rem; letter-spacing: -.01em; }
 #empty .row { justify-content: center; }
+#empty .what { max-width: 48rem; margin: 0 auto 1rem; }
 #examples p { margin: .9rem 0 .8rem; color: var(--soft); }
 #examples dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: .7rem; margin: 0; text-align: left; }
 #examples dl > div { padding: .6rem .8rem .7rem; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px; }

@@ -28,7 +28,7 @@ On a Mac, press ⌘ in place of Ctrl, and ⇧⌘Z in place of Ctrl+Y.
 
 The figure is called after what it shows, with its axes and the names of its traces. The arrow keys read the values out. Results are in tables beside the figure. When you open, move or remove a trace, choose a tool, or undo a step, one sentence says what came of it.
 
-This was checked with what the browser tells a screen reader, not yet by somebody who uses one every day. If you do, please [say what gets in your way](https://github.com/finnpurcellmilton/quantaplot/issues).
+This was checked with what the browser tells a screen reader, not yet by somebody who uses one every day. If you do, please [say what gets in your way](https://github.com/finnpurcellmilton/quantaplot/issues/new/choose).
 
 ## Phones and tablets
 

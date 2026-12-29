@@ -635,7 +635,7 @@ async function mistakes(errors) {
     await page.click('#tools button:text-is("Peaks")');
   });
   const said = () => page.locator("#answer").innerText();
-  check("it names the mistake, and where to report it", (await said()).startsWith("This measurement stopped because of a mistake in the program. Your data are unchanged.") && (await said()).includes("\u201cTypeError: made up\u201d") && (await page.locator("#answer a").getAttribute("href")).endsWith("/issues"), await said());
+  check("it names the mistake, and where to report it", (await said()).startsWith("This measurement stopped because of a mistake in the program. Your data are unchanged.") && (await said()).includes("\u201cTypeError: made up\u201d") && (await page.locator("#answer a").getAttribute("href")).endsWith("/issues/new/choose"), await said());
   await expected("the next choice", () => page.click('#unit button:text-is("eV")'));
   check("changes the figure all the same", (await axis()).includes("(eV)"));
   await page.evaluate(() => void delete document.createElement);

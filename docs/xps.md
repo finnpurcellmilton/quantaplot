@@ -24,4 +24,4 @@ Open VAMAS files (`.vms`), which every instrument can write, the files of PHI an
 - **Escape depths** are taken to grow with the kinetic energy to the power of 0.75. The formula of [Tanuma, Powell and Penn](https://doi.org/10.1002/sia.1526) gives 0.68 to 0.77 for 13 common solids. You can change it under "Factors".
 - **CasaXPS** writes its calibration into a VAMAS file as a remark, and leaves the readings as they were. Quantaplot tells you by how much CasaXPS moves the spectrum, and doesn't move it by itself. Its fits can't be read from a VAMAS file. Export them as text to plot them here.
 - **Data without a file of its own.** If a table has kinetic energies, they are turned into binding energies for Al Kα. A menu in the list changes the X-rays, for all such files at once the first time.
-- **Thermo files** (`.vgd`) were only tried with made-up ones. If you have a real one, please [tell me how it went](https://github.com/finnpurcellmilton/quantaplot/issues).
+- **Thermo files** (`.vgd`) were only tried with made-up ones. If you have a real one, please [tell me how it went](https://github.com/finnpurcellmilton/quantaplot/issues/new/choose).

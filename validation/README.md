@@ -21,4 +21,4 @@ npm run validate -- nist nmr   # only these
 
 Simulated data are kinder than real ones. The noise is random, the bands have the shapes that are fitted, and nothing drifts that wasn't meant to. How Quantaplot does on real files, against instrument software and other programs, is in [these tables](../docs/checks.md).
 
-If you have data with a certified or a trusted answer that you may share, please [open an issue](https://github.com/finnpurcellmilton/quantaplot/issues).
+If you have data with a certified or a trusted answer that you may share, please [open an issue](https://github.com/finnpurcellmilton/quantaplot/issues/new/choose).

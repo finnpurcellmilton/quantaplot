@@ -419,7 +419,7 @@ type Written = { text: string; rank: 0 | 1 | 2 | 3; /** A minus stands in front 
 
 /** A formula as it is written in a paper, with `_{}` and `^{}`. */
 export function writeFormula(n: Node, o: Writing = { name: symbol }): string {
-  return write(n, o).text;
+  return write(n, { ...o, done: new Map() }).text;
 }
 
 const MINUS = "\u2212";
@@ -430,7 +430,18 @@ const number = (n: { v: number; text: string }): string => {
   return `${m} \u00d7 10^{${String(Number(p)).replace("-", MINUS)}}`;
 };
 
-function write(n: Node, o: Writing): Written {
+/** What is written already is kept. A part is looked at more than once, and without this every bracket would double the work. */
+type Under = Writing & { done: Map<Node, Written> };
+
+function write(n: Node, o: Under): Written {
+  const had = o.done.get(n);
+  if (had) return had;
+  const w = written(n, o);
+  o.done.set(n, w);
+  return w;
+}
+
+function written(n: Node, o: Under): Written {
   const inside = (q: Node, least: number): string => {
     const w = write(q, o);
     return w.rank < least ? `(${w.text})` : w.text;
@@ -472,7 +483,7 @@ function write(n: Node, o: Writing): Written {
 }
 
 /** What stands up. Small letters can't have smaller ones of their own, so then it stays on the line after a ^. */
-function raised(n: Node, o: Writing, bare: boolean): string {
+function raised(n: Node, o: Under, bare: boolean): string {
   const w = write(n, o);
   const simple = bare || w.rank === 3 || (n.op === "neg" && write(n.a, o).rank === 3);
   return marked(w.text) ? `^(${w.text})` : `^{${simple ? w.text : `(${w.text})`}}`;

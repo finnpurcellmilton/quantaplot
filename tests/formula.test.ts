@@ -12,6 +12,14 @@ const worth = (typed: string, values: Record<string, number> = {}): number => wo
 const plainText = (s: string): string => s.replace(/_\{([^{}]*)\}/g, "$1").replace(/\^\{([^{}]*)\}/g, (_, t: string) => (/^[\p{L}\d.]+$|^\([^()]*\)$/u.test(t) ? `^${t}` : `^(${t})`));
 const written = (typed: string): string => plainText(writeFormula(read(typed).body));
 
+it("writes a formula with many brackets in no time", () => {
+  // each bracket used to double the work, so that forty of them never came to an end
+  for (const [open, close] of [["x+(", ")"], ["x+(-(", "))"], ["(-(", ")/x)"], ["2^(x+", ")"], ["-(x+", ")*x"]]) {
+    const typed = `${open.repeat(40)}x${close.repeat(40)}`;
+    expect(writeFormula(read(typed).body).length).toBeGreaterThan(80);
+  }
+});
+
 describe("reading a typed formula", () => {
   it("follows the rules of arithmetic", () => {
     for (const [typed, value] of [

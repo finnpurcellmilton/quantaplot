@@ -91,7 +91,7 @@ export function xrdPeakReport(name: string, q: XrdPeak, all: XrdPeak[], r: Radia
   else if (!s.limit && s.leans > 1) cautions.push(leansText(s.leans));
   if (!Number.isFinite(q.widthError)) cautions.push("The width of this peak ended at the edge of what the fit allows, so it has no error, and the size is only a rough guess. Record it for longer, so that it has more counts.");
   const beside = all.filter((p) => p !== q && Math.abs(p.at - q.at) < 0.8 * (p.width + q.width));
-  if (under?.hump) cautions.push(`This peak can be the lines ${list(under.planes)} of ${under.crystal} together. Much of its width is then the distance between them, and the crystals are larger than Scherrer\u2019s equation says, up to three times for small ones. Tick the crystal under \u201cWhich crystal\u201d and use \u201cFit the pattern\u201d, which knows where its lines are, or take a peak that is one line.`);
+  if (under?.hump) cautions.push(`This peak can be the lines ${list(under.planes)} of ${under.crystal} together. Much of its width is then the distance between them, and the crystals are larger than Scherrer\u2019s equation says, up to three times for small ones. Tick the crystal under \u201cIdentify phases\u201d and use \u201cFit the pattern\u201d, which knows where its lines are, or take a peak that is one line.`);
   else if (beside.length) cautions.push(`This peak runs into ${beside.length === 1 ? `the one at ${degrees(beside[0].at, 1)}` : `those at ${list(beside.map((p) => degrees(p.at, 1)))}`}, which makes its width and size less certain. If the crystal has two lines here that weren\u2019t told apart, the size comes out too small.`);
   if (r.guessed) cautions.push(guessedText(r));
   return {

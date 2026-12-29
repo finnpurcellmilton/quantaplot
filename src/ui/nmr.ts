@@ -332,7 +332,7 @@ export function nmrTools(p: Parts): NmrTools {
     };
     const r = report();
     if (Array.isArray(r)) return say(`Add a weighed amount of a substance with a simple spectrum to the tube, and compare its signal with that of your sample. Still needed: ${r.join("; ")}.`);
-    show(`${t.name}, amounts`, r, { key: `amount ${t.id}`, traces: [t] });
+    show(`${t.name}, quantitative NMR`, r, { key: `amount ${t.id}`, traces: [t] });
   }
 
   /* ---------- on the figure ---------- */

@@ -2425,7 +2425,7 @@ async function diffraction() {
   check("peaks are named by their angle", (await written()).includes("25.3\u00b0"));
   await page.locator('#answer [data-peak="all"]').uncheck();
 
-  await press(page)("Which crystal");
+  await press(page)("Identify phases");
   await page.waitForSelector("#answer .fits");
   const first = page.locator("#answer .fits input[type=checkbox]").first();
   check("the right crystal comes first", (await first.getAttribute("data-crystal")) === "CdSe, zinc blende");
@@ -2472,7 +2472,7 @@ async function diffraction() {
   await give("made.cif", cif(5));
   await page.waitForFunction(() => /madeupite/.test(document.querySelector("#figure").textContent));
   check("a CIF opened beside a pattern shows its lines", (await written()).some((t) => /MgO, madeupite/.test(t)));
-  await press(page)("Which crystal");
+  await press(page)("Identify phases");
   await page.waitForSelector("#answer .fits");
   check("and is compared like the others", /MgO, madeupite/.test(await page.locator("#answer .fits li").first().innerText()), (await page.locator("#answer .fits li").first().innerText()).trim());
   await page.fill('#answer input[aria-label="Size of the crystals in nm"]', "8");
@@ -3817,7 +3817,7 @@ async function nmr() {
   await settled();
   check("peaks have their shifts on the figure", (await texts()).filter((t) => /^\d\.\d\d$/.test(t)).length > 8 && (await caption()).includes("chemical shifts in ppm"));
   await page.screenshot({ path: join(pictures, "nmr-peaks.png"), fullPage: true });
-  await press("Amounts");
+  await press("Quantitative NMR");
   await page.selectOption("select[aria-label='Internal standard']", "Maleic acid");
   check("a standard brings its numbers along", (await byLabel(page, "Number of H in a molecule of the standard").inputValue()) === "2");
   await byLabel(page, "Signal of the sample").selectOption({ label: await byLabel(page, "Signal of the sample").locator("option", { hasText: "1.36" }).innerText() });
@@ -4010,7 +4010,7 @@ async function electrons() {
   check("the charge is found from C 1s, for every region of a sample", ((await remarks()).match(/Moved by \u22121\.6\d eV, for C 1s at 284\.8 eV/g) ?? []).length === 4 && ((await remarks()).match(/Moved by/g) ?? []).length === 8, await remarks());
   await page.click("#prepare > summary");
 
-  await tool("Fit states");
+  await tool("Fit peaks");
   await settled(700);
   await page.locator("#measure select").first().selectOption({ label: "TiO2, etched, Ti 2p" });
   await settled(700);
@@ -5524,7 +5524,7 @@ async function scatter() {
   await settled();
 
   await tab("Correlograms");
-  await tool("Size from the decay");
+  await tool("Z-average and PdI");
   await settled();
   const fits = await cells("#cumulants-all");
   check("the decay gives the size that the program gives", fits.length === 6 && fits.every((r) => Math.abs(Number(r[1]) / Number(r[3]) - 1) < 0.03), JSON.stringify(fits));

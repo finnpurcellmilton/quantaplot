@@ -350,7 +350,7 @@ export function diffractionTools(p: Parts): DiffractionTools {
 
   function patternResult(): void {
     if (!patterns().length) return say("This needs a diffraction pattern.");
-    if (!chosen(current()).length) return say("First choose what the sample is made of, under \u201cWhich crystal\u201d. The fit then finds the cell, the size of the crystals and how much there is of each.");
+    if (!chosen(current()).length) return say("First choose what the sample is made of, under \u201cIdentify phases\u201d. The fit then finds the cell, the size of the crystals and how much there is of each.");
     const t = current();
     const o = input(t, chosen(t));
     const fit = fitOf(t, o);

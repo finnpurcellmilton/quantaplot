@@ -42,7 +42,7 @@ COSY, TOCSY, NOESY, ROESY, HSQC, HMQC, HMBC, H2BC and HSQC-TOCSY experiments ope
 - Where narrow lines of free ligands stand on the side of the broad signal of bound ones, both are counted together as one signal, "br". Elsewhere, numbers of H next to a wide signal depend on where you say that it ends. Mark it again by dragging if you don't agree. "Amounts" tells you when a part of the signal that you chose lies outside its ends.
 - The hydrogen of an acid, an OH or an NH can be 100 to 1000 Hz wide. It then has an area but hardly any height, and you may not see it. Quantaplot looks for such signals by their area and tells you where one is and how many H it stands for. Tick it to count it.
 - A spectrum opens with the part of the axis that has signals in it. The line under the figure says how much more was recorded, and a double-click shows it.
-- The foot of a very tall line, such as that of water, can lie under the signals beside it. It is taken off them, and the working of each signal says how much that was.
+- The foot of a very tall or wide line, such as that of water, can lie under the signals beside it. It is taken off them, and the working of each signal says how much that was.
 - A septet can look like a sextet, because its outer lines are 20 times lower than the middle one. Type the pattern that you know it is.
 - Signals that couple strongly, such as those of many aromatic rings, lean and have extra lines. No simple pattern fits these, and they are listed as m.
 - Carbon spectra are listed without areas, because those don't tell how many carbons there are.

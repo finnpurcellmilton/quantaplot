@@ -58,8 +58,8 @@ export interface SignalRow {
   down?: true;
   /** Its lines are all less tall than `usualShare` of the tallest one. */
   weak?: true;
-  /** The foot of the much taller line at this place lies under the signal. This share of all that is there was taken off. */
-  foot?: { at: number; share: number };
+  /** The foot of the far larger line at this place lies under the signal. This share of all that is there was taken off, and `rest` is what stays. */
+  foot?: { at: number; share: number; rest: Points };
   /** Its broad line, where that doesn't stand out and was found by its area. */
   broad?: Broad;
   /** A broad line with narrow ones on its side, which are counted together. */
@@ -280,16 +280,21 @@ export function suggested(t: NmrTrace, counted?: Counted, compound?: Compound): 
 }
 
 /**
- * The area of a signal, without the foot of a line that is at least 20 times as tall, such as that of water. A foot falls
- * with the square of the distance, and the readings at both ends of the signal say how high it is. If they don't agree
- * with the height and the width of the tall line, something else lies there, and nothing is taken off.
+ * The area of a signal, without the foot of a far larger line, such as that of water. A foot falls with the square of the
+ * distance, and the readings at both ends of the signal say how high it is. If one is far higher than the height and the
+ * width of the large line give, something else lies there too, and these are used. If one is far lower, nothing is taken off.
  */
 function sizeOf(t: NmrTrace, p: Points, from: number, to: number): Pick<SignalRow, "area" | "foot"> {
   const f = t.nmr.mhz || 1;
   const area = integral(p, from, to, f);
+  if (!countable(t.nmr.nucleus)) return { area };
   const mine = linesOf(t, 0.0005).peaks.filter((q) => q.at >= from && q.at <= to);
   const top = Math.max(0, ...mine.map((q) => q.height));
-  const tall = top ? linesOf(t).peaks.filter((q) => (q.at < from || q.at > to) && q.height > 20 * top) : [];
+  const lines = linesOf(t).peaks;
+  const away = (q: NmrPeak, x: number) => ((x - q.at) * f) / (q.width / 2);
+  // the wider a line, the higher its foot, so one can be large without being tall. Lines that run together have the width of them all.
+  const wide = (q: NmrPeak) => areaOf(q) > 4 * area && (areaOf(q) / Math.PI) * (Math.atan(away(q, to)) - Math.atan(away(q, from))) > 0.05 * area && !lines.some((o) => o !== q && Math.abs(away(q, o.at)) < 3 && o.height > 0.2 * q.height);
+  const tall = top && area > 0 ? lines.filter((q) => (q.at < from || q.at > to) && (q.height > 20 * top || wide(q))) : [];
   if (!tall.length) return { area };
   const under = (q: NmrPeak, x: number, half = q.width / 2) => q.height / (1 + (((x - q.at) * f) / half) ** 2);
   const { x, y } = sliceOf(p, from, to, f);
@@ -300,11 +305,13 @@ function sizeOf(t: NmrTrace, p: Points, from: number, to: number): Pick<SignalRo
   const rest = Math.max(0, area - mean(foot) * (to - from) * f) / (Math.PI * half * mine.reduce((sum, q) => sum + q.height, 0));
   const own = x.map((v) => rest * mine.reduce((sum, q) => sum + under(q, v / f, half), 0));
   const some = Math.max(3, Math.round(0.08 * x.length));
-  const [first, last] = [[0, some], [-some, undefined]].map(([a, b]) => (mean(y.slice(a, b)) - mean(own.slice(a, b))) / mean(foot.slice(a, b)));
-  if (!(Math.min(first, last) > 0.2 && Math.max(first, last) < 2)) return { area };
-  const off = foot.reduce((sum, v, i) => sum + v * (first + ((last - first) * i) / (x.length - 1)), 0) * (x[1] - x[0]);
+  const read = [[0, some], [-some, undefined]].map(([a, b]) => (mean(y.slice(a, b)) - mean(own.slice(a, b))) / mean(foot.slice(a, b)));
+  if (!(Math.min(...read) > 0.2)) return { area };
+  const [first, last] = read.map((v) => (v < 2 ? v : 1));
+  const less = foot.map((v, i) => v * (first + ((last - first) * i) / (x.length - 1)));
+  const off = less.reduce((a, b) => a + b, 0) * (x[1] - x[0]);
   const middle = (from + to) / 2;
-  return off > 0.03 * area ? { area: area - off, foot: { at: tall.reduce((a, b) => (under(b, middle) > under(a, middle) ? b : a)).at, share: off / area } } : { area };
+  return off > 0.03 * area ? { area: area - off, foot: { at: tall.reduce((a, b) => (under(b, middle) > under(a, middle) ? b : a)).at, share: off / area, rest: { x: x.map((v) => v / f), y: y.map((v, i) => v - less[i]) } } } : { area };
 }
 
 type Sized = { s: Signal } & Pick<SignalRow, "area" | "foot">;
@@ -477,7 +484,7 @@ export function doubtsAbout(t: NmrTrace, rows: SignalRow[]): string[] {
   const fluorine = nucleus === "13C" ? (SOLVENT[t.nmr.solvent ?? ""]?.C.filter(byFluorine) ?? []) : [];
   if (fluorine.length) out.push(`Fluorine splits the carbon${fluorine.length === 1 ? "" : "s"} of ${SOLVENT[t.nmr.solvent!].text} at ${at(fluorine.map((c) => c.at))} into many lines, which the program doesn\u2019t tell from those of your sample. Untick them.`);
   const under = rows.filter((r) => counts && !r.item.skip && rough(r));
-  if (under.length) out.push(`Most of what is at ${at(under.map((r) => r.at))} is the foot of the line at ${ppm(under[0].foot!.at, nucleus)}, which is far taller. It is subtracted, so ${under.length === 1 ? "the number of this signal is" : "the numbers of these signals are"} rough.`);
+  if (under.length) out.push(`Most of what is at ${at(under.map((r) => r.at))} is the foot of the line at ${ppm(under[0].foot!.at, nucleus)}, which is far larger. It is subtracted, so ${under.length === 1 ? "the number of this signal is" : "the numbers of these signals are"} rough.`);
   for (const r of rows) if (r.broad && r.item.skip) out.push(`There is a broad signal at ${ppm(r.at, nucleus)}, about ${r.n.toFixed(1)} ${symbol} and ${Number(r.m.width.toPrecision(2))} Hz wide. It isn\u2019t counted. An acid, an OH or an NH can look like this. Tick it if it is from your sample.`);
   const mixed = rows.filter((r) => r.mixed && !r.item.skip);
   if (mixed.length) out.push(`${mixed.length === 1 ? `The signal at ${at(mixed.map((r) => r.at))} is a broad line` : `The signals at ${at(mixed.map((r) => r.at))} are broad lines`} with narrow ones on the side, as of a ligand that is partly bound and partly free. The spectrum doesn\u2019t come down between them, so they are counted together.`);
@@ -562,7 +569,7 @@ export function rowsOf(t: NmrTrace, items: Listed[], counted?: Counted, compound
     const main = inside.length && !size.broad ? inside.reduce((a, b) => (areaOf(b) > areaOf(a) ? b : a)) : undefined;
     const wide = size.broad ? size.broad.wide * (mhz || 1) : (main?.width ?? 0);
     let m = size.broad ? { name: "s", J: [], at: size.broad.at * (mhz || 1), width: size.broad.wide * (mhz || 1), off: 0 } : main ? { name: "br", J: [], at: main.at * (mhz || 1), width: main.width, off: 0 } : had.get(key);
-    if (!m) had.set(key, (m = nucleus === "13C" && !item.kind ? alone(lines, from, to, mhz) : nameSignal(p, { from, to, peaks: lines }, mhz, found.noise, item.kind)));
+    if (!m) had.set(key, (m = nucleus === "13C" && !item.kind ? alone(lines, from, to, mhz) : nameSignal(size.foot?.rest ?? p, { from, to, peaks: lines }, mhz, found.noise, item.kind)));
     // this isn't a coupling, but what somebody typed stays
     if (split && !item.kind) m = lines.length === 2 ? { ...m, name: "s", J: [], at: ((lines[0].at + lines[1].at) / 2) * (mhz || 1) } : unsplit(m, split);
     const s: Signal | undefined = lines.length ? { from, to, peaks: lines } : undefined;
@@ -699,7 +706,7 @@ export function signalReport(t: NmrTrace, rows: SignalRow[], picked: SignalRow, 
       `The signal runs from ${minus(picked.to.toFixed(digits))} to ${minus(picked.from.toFixed(digits))} ppm. In it ${inside.length === 1 ? "is one line" : `are ${inside.length || "no clear"} lines`}${inside.length ? `, at ${list([...inside].reverse().slice(0, 12).map((q) => minus(q.at.toFixed(digits + 1))))}${inside.length > 12 ? " and more" : ""} ppm` : ""}.`,
       ...(m.J.length ? [`${mhz.toFixed(2)} Hz are one ppm at this frequency. The pattern \u201c${m.name}\u201d with J = ${m.J.map((j) => j.toFixed(1)).join(" and ")} Hz and lines ${m.width.toFixed(1)} Hz wide${split && !picked.item.kind ? `, each split by another ${split.by.toFixed(1)} Hz,` : ""} was fitted to the spectrum in this range, and explains ${(100 * (1 - m.off)).toFixed(m.off < 0.01 ? 1 : 0)}% of it.`] : []),
       ...(picked.mixed ? [`It is a broad line with narrow ones on its side. As the spectrum doesn\u2019t come down between them, they are counted together.`] : picked.broad ? [`It is so broad that no line of it stands out. Its place and its area are those of one broad line on a straight base, fitted to the spectrum in steps of 0.05 ppm.`] : []),
-      ...(counts && picked.foot ? [`Under this signal lies the foot of the line at ${ppm(picked.foot.at, nucleus)}, which is far taller. From the readings at both ends of the signal, ${(100 * picked.foot.share).toFixed(0)}% of the area belongs to it and is subtracted.`] : []),
+      ...(counts && picked.foot ? [`Under this signal lies the foot of the line at ${ppm(picked.foot.at, nucleus)}, which is far larger. From the readings at both ends of the signal, ${(100 * picked.foot.share).toFixed(0)}% of the area belongs to it and is subtracted.`] : []),
       ...(counts ? [reference ? (reference === picked ? `The area of this signal was set to ${counted!.n} ${symbol}, and the others follow from it.` : `Its area is ${(picked.area / reference.area).toFixed(3)} times that of the signal at ${ppm(reference.at, nucleus)}, which was set to ${counted!.n} ${symbol}: ${(picked.area / reference.area).toFixed(3)} \u00d7 ${counted!.n} = ${picked.n.toFixed(2)}.`) : counted ? `The part from ${minus((counted.to + t.nmr.how.moved).toFixed(digits))} to ${minus((counted.from + t.nmr.how.moved).toFixed(digits))} ppm was set to ${counted.n} ${symbol}, and all numbers follow from it.` : `${compound ? `Of the scales at which most areas are near whole numbers, the program chose the one that suits the ${compound.H} H of ${indexed(compound.formula)}, the structure on the figure, best.` : "The program chose a scale at which most areas are near whole numbers."} Type the number for one signal that you are sure of, and the others follow.`] : []),
     ],
     cautions,

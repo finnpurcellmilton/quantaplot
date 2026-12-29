@@ -19,6 +19,7 @@ const listed = (t: NmrTrace) => rowsOf(t, suggested(t));
 const counted = (t: NmrTrace) => listed(t).filter((r) => !r.item.skip).map((r) => r.at.toFixed(t.nmr.nucleus === "1H" ? 2 : 1)).sort((a, b) => Number(b) - Number(a));
 const asides = (t: NmrTrace) => listed(t).filter((r) => r.item.skip).map((r) => r.at.toFixed(t.nmr.nucleus === "1H" ? 2 : 1)).sort((a, b) => Number(b) - Number(a));
 const said = (t: NmrTrace) => doubtsAbout(t, listed(t)).join(" ");
+const withRows = (t: NmrTrace): [NmrTrace, SignalRow[]] => [t, listed(t)];
 const chloroform: Group = { ppm: 7.26, n: 0.3 };
 const three = (at: number, J: number, n: number): Group[] => [-1, 0, 1].map((k) => ({ ppm: at + (k * J) / 100.6, n, width: 2 }));
 
@@ -177,10 +178,20 @@ describe("signals where the solvent, water or TMS is", () => {
     const rows = listed(sugar), of = (at: number) => rows.find((r) => Math.abs(r.at - at) < 0.02)!;
     expect((3 * of(5.2).area) / of(1.2).area).toBeCloseTo(1, 1);
     expect((3 * of(3.6).area) / of(1.2).area).toBeCloseTo(2, 1);
-    expect(signalReport(sugar, rows, of(5.2)).steps.join(" ")).toMatch(/lies the foot of the line at 4\.79 ppm, which is far taller\. From the readings at both ends of the signal, [56]\d% of the area belongs to it and is subtracted\./);
-    expect(said(sugar)).toContain("Most of what is at 5.20 ppm is the foot of the line at 4.79 ppm, which is far taller. It is subtracted, so the number of this signal is rough.");
+    expect(signalReport(sugar, rows, of(5.2)).steps.join(" ")).toMatch(/lies the foot of the line at 4\.79 ppm, which is far larger\. From the readings at both ends of the signal, [56]\d% of the area belongs to it and is subtracted\./);
+    expect(said(sugar)).toContain("Most of what is at 5.20 ppm is the foot of the line at 4.79 ppm, which is far larger. It is subtracted, so the number of this signal is rough.");
     // nothing is taken off where there is no such line
     expect(listed(inDmso(3.33, 2)).some((r) => r.foot)).toBe(false);
+  });
+
+  it("takes off the foot of a line that is wide rather than tall", () => {
+    const rest: Group[] = [{ ppm: 7.9, n: 2, by: [[1, 8.5]] }, { ppm: 6.7, n: 2, by: [[1, 8.5]] }, { ppm: 4.35, n: 2, by: [[3, 7.1]] }, { ppm: 1.3, n: 3, by: [[2, 7.1]] }];
+    const beside = (n: number, width: number, at: number, o: Partial<Group>) => paperText(...withRows(spectrum([...rest, { ppm: 3.4, n, width }, { ppm: at, n: 3, ...o }], { solvent: "DMSO-d6", noise: 0.004 })));
+    // without this, 4 to 5 H for the methyl group, 2 H for the CH, or twice the number for every signal
+    for (const [n, width, at] of [[20, 15, 3.48], [100, 8, 3.53], [100, 25, 3.7]]) {
+      expect(beside(n, width, at, {})).toMatch(/2H\), 6\.70 \(d, J = 8\.5 Hz, 2H\), 4\.35 \(q, J = 7\.1 Hz, 2H\), 3\.\d\d \(s, 3H\), 1\.30 \(t, J = 7\.1 Hz, 3H\)\.$/);
+    }
+    expect(beside(20, 15, 3.53, { n: 1, by: [[1, 7.8]] })).toMatch(/3\.53 \(d, J = 7\.8 Hz, 1H\), 1\.30 \(t, J = 7\.1 Hz, 3H\)\.$/);
   });
 
   it("asks about a line that could be water, and about one inside a signal", () => {

@@ -1,5 +1,5 @@
 import type { Molecule } from "openchemlib";
-import { compose, hill, massOfCounts, type Counts } from "../core/formula";
+import { compose, hill, massOfCounts, numberOf, type Counts } from "../core/formula";
 import { writeMolfile } from "../core/molfile";
 import { straighten, type Sketch } from "../core/sketch";
 import type { Atom, Bond, Structure } from "../core/structure";
@@ -30,6 +30,13 @@ export function readStructure(ocl: Chemistry, text: string): Structure {
   }
   return toStructure(ocl, m);
 }
+
+/**
+ * SMILES in which an atom is left with a bond too few, as when a phone makes the first letter of c1ccccc1 a capital. An
+ * odd number of electrons gives it away. In square brackets a radical can be meant.
+ */
+export const lacksBond = (text: string, { counts, charge }: Structure): boolean =>
+  !looksLikeMolfile(text) && !text.includes("[") && !!counts && ([...counts].reduce((sum, [k, n]) => sum + numberOf(k) * n, 0) - charge) % 2 !== 0;
 
 /** The same as a molecule of the library, with numbers on the atoms of wavy bonds. */
 export function parseMolecule({ Molecule }: Chemistry, text: string): Molecule {
@@ -190,7 +197,7 @@ export function complete(ocl: Chemistry, drawn: Atom[], bonds: Bond[]): Structur
       charge += sign === "+" ? 1 : sign ? -1 : 0;
     } else if (a.symbol === "R") known = false;
     else {
-      add(a.symbol === "D" ? "H" : a.symbol, 1);
+      add(a.symbol === "H" && a.mass === 2 ? "D" : a.symbol === "H" && a.mass === 3 ? "T" : a.symbol, 1);
       add("H", a.h);
     }
   }

@@ -1,4 +1,4 @@
-import { compose, isGroup, isSymbol, massOfCounts, type Composition, type Counts } from "./formula";
+import { compose, isGroup, isSymbol, massOfCounts, numberOf, type Composition, type Counts } from "./formula";
 
 /*
  * Chemical equations as people type them, such as "2 H2 + O2 -> 2 H2O". Numbers after letters become subscripts,
@@ -200,7 +200,7 @@ function readWord(typed: string): Read {
     const plus = particle[2].includes("+");
     return { word: { pre, bits: [{ text: particle[1] }, { text: plus ? "+" : "\u2212", script: "super" }, ...end] }, formula: { counts: new Map(), unknown: new Set() }, charge: plus ? 1 : -1, nuclear };
   }
-  const chemical = /^[[({]*(?:[A-Z]|\\?[\u03b1-\u03c9]|\u2022)/.test(s) || isGroup(s.replace(/[\d^_{}+-]+$/, "")) || (/^[a-z]?(?:-|(?=[A-Z]))/.test(s) && isGroup(/^[a-z]-?[A-Z][a-z]+/.exec(s)?.[0] ?? ""));
+  const chemical = /^[[({]*(?:\^(?:\{\d+\}|\d+)(?=[A-Z]))?(?:[A-Z]|\\?[\u03b1-\u03c9]|\u2022)/.test(s) || isGroup(s.replace(/[\d^_{}+-]+$/, "")) || (/^[a-z]?(?:-|(?=[A-Z]))/.test(s) && isGroup(/^[a-z]-?[A-Z][a-z]+/.exec(s)?.[0] ?? ""));
   if (!chemical) {
     const bits = marked(s.replace(/^-(?=\d)/, "\u2212"));
     return { word: { pre, bits: [...bits, ...end] }, formula: null, energy: /^(heat|light|energy|\\Delta|\u0394|\\gamma|\u03b3)$/.test(s), nuclear };
@@ -252,6 +252,12 @@ function readWord(typed: string): Read {
     s = s.slice(0, s.length - 1 - n.length);
   }
 
+  const spelt = shares(s);
+  if (spelt) {
+    note = [note, `${s} was read as ${spelt}.`].filter(Boolean).join(" ");
+    s = spelt;
+  }
+
   // the rest from left to right
   const bits: Bit[] = form ? [{ text: greek(form).replace(".", "\u2022") }] : [];
   const say = (text: string) => {
@@ -259,12 +265,21 @@ function readWord(typed: string): Read {
     if (before && !before.script && !before.italic) before.text += text;
     else bits.push({ text });
   };
-  /** The same without markup, for counting atoms, in parts that were joined by a dot. */
+  /** The same without markup, for counting atoms, in parts that were joined by a dot. An atom with a mass number is <13C>. */
   const parts = [""];
   let countable = true;
   let open: string | undefined;
   let [depth, inner] = [0, 0];
-  for (let i = 0; i < s.length; ) {
+  /** The element that a number in front of it is the mass number of. In ¹O₂ the number is too small for that. */
+  const labelled = (mass: string, from: number): string => {
+    const two = /^[A-Z][a-z]?/.exec(s.slice(from))?.[0] ?? "";
+    const element = isSymbol(two) ? two : two.slice(0, 1);
+    if (!/^\d+m?$/.test(mass) || !isSymbol(element) || parseInt(mass) < numberOf(element)) return "";
+    say(element);
+    parts[parts.length - 1] += `<${mass}${element}>`;
+    return element;
+  };
+  for (let i = pre ? labelled(pre.sup, 0).length : 0; i < s.length; ) {
     const c = s[i];
     depth += /[([]/.test(c) ? 1 : /[)\]]/.test(c) ? -1 : 0;
     if (c === "_" || c === "^") {
@@ -274,7 +289,7 @@ function readWord(typed: string): Read {
         if (/^\d+(\.\d+)?$/.test(text)) parts[parts.length - 1] += text;
         else {
           countable = false;
-          open ??= /[nmxyz]/.exec(text)?.[0];
+          open ??= /[nmxyz\u03b4]/.exec(text)?.[0];
         }
       } else if (chargeOf(text) !== undefined) {
         // one ion of a salt, unless it is in brackets, where it can count several times
@@ -282,6 +297,7 @@ function readWord(typed: string): Read {
         else inner += chargeOf(text)!;
       }
       i = Math.max(end, i + 1);
+      if (c === "^") i += labelled(text, i).length;
       continue;
     }
     const held = HELD.exec(s.slice(i));
@@ -330,6 +346,7 @@ function readWord(typed: string): Read {
   }
 
   const counts: Counts = new Map();
+  const labels: Counts = new Map();
   const unknown = new Set<string>();
   let fine = countable && parts.some(Boolean);
   for (const p of fine ? parts : []) {
@@ -339,10 +356,34 @@ function readWord(typed: string): Read {
       fine = false;
       break;
     }
-    for (const [k, n] of c.counts) counts.set(k, (counts.get(k) ?? 0) + n * Number(times ?? 1));
+    for (const [from, to] of [[c.counts, counts], [c.labels ?? [], labels]] as const) for (const [k, n] of from) to.set(k, (to.get(k) ?? 0) + n * Number(times ?? 1));
     for (const u of c.unknown) unknown.add(u);
   }
-  return { word: { pre, bits: [...bits, ...last, ...end] }, formula: fine ? { counts, unknown } : null, charge: fine ? (charge ?? 0) + inner : charge, open, nuclear, note };
+  return { word: { pre, bits: [...bits, ...last, ...end] }, formula: fine ? { counts, unknown, ...(labels.size && { labels }) } : null, charge: fine ? (charge ?? 0) + inner : charge, open, nuclear, note };
+}
+
+/** A share in an alloy, such as x or 1-x. */
+const SHARE = /^(?:\d*[xyz]|\d+(?:\.\d+)?(?=[+\u2212\u2013-]\d*[xyz\u03b4]))(?:[+\u2212\u2013-]\d*[xyz\u03b4])*(?![a-z])/;
+
+/** ZnxCd1-xS as Zn_xCd_{1-x}S, or nothing where the word isn't an alloy. One element with an x can be a word, such as Ox. */
+function shares(s: string): string | undefined {
+  let [out, elements, x] = ["", 0, false];
+  for (let i = 0; i < s.length; ) {
+    const two = /^[A-Z][a-z]?/.exec(s.slice(i))?.[0] ?? "";
+    const piece = isSymbol(two) ? two : isSymbol(two.slice(0, 1)) ? two[0] : /^[()[\]/@:\u00b7]/.exec(s.slice(i))?.[0];
+    if (!piece) return undefined;
+    i += piece.length;
+    out += piece;
+    if (/^[A-Z]/.test(piece)) elements++;
+    else if (!/[)\]]/.test(piece)) continue;
+    const share = SHARE.exec(s.slice(i))?.[0];
+    if (share) out += share.length === 1 ? `_${share}` : `_{${share}}`;
+    x ||= /x|\d[+\u2212\u2013-]/.test(share ?? "");
+    const number = share ? "" : (/^\d+(?:\.\d+)?/.exec(s.slice(i))?.[0] ?? "");
+    out += number;
+    i += (share ?? number).length;
+  }
+  return x && elements > 1 ? out : undefined;
 }
 
 /** Plain text, in which only ^ and _ and Greek letters mean something. */

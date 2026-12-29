@@ -13,6 +13,8 @@ const ELEMENTS =
 export const SYMBOLS: string[] = ELEMENTS.map(([s]) => s);
 const WEIGHT = new Map([...ELEMENTS, ["D", 2.014], ["T", 3.016]] as [string, number][]);
 export const isSymbol = (s: string): boolean => WEIGHT.has(s);
+/** Isotopes that atoms are labelled with, by the tables of NIST. */
+const ISOTOPES: Record<string, number> = { "1H": 1.0078, "2H": 2.0141, "3H": 3.016, "13C": 13.0034, "14C": 14.0032, "15N": 15.0001, "17O": 16.9991, "18O": 17.9992 };
 export const numberOf = (s: string): number => (s === "D" || s === "T" ? 1 : SYMBOLS.indexOf(s) + 1);
 
 export type Counts = Map<string, number>;
@@ -38,12 +40,16 @@ export interface Composition {
   counts: Counts;
   /** Parts that stand for atoms that nobody can count, such as R. They are counted as units of their own. */
   unknown: Set<string>;
+  /** How many atoms have a mass number, by names such as 13C. They are in `counts` too, as a balance is about elements. */
+  labels?: Counts;
+  /** The mass in g/mol, where the drawing of a molecule gave it. */
+  mass?: number;
 }
 
 const escaped = (s: string) => s.replace(/[*+.]/g, "\\$&");
 const NAMES = Object.keys(GROUPS).sort((a, b) => b.length - a.length).map(escaped).join("|");
-/** A shorthand group, an element, any other capital, a bracket, a number, or a bond. */
-const PIECE = new RegExp(`(${NAMES}|(?<=^|[([])(?:${Object.keys(COMPOUNDS).sort((a, b) => b.length - a.length).join("|")})(?=$|[)\\]]|[-=]?(?:S|Se|Te)$))|([A-Z][a-z]?'*)|([([{])|([)\\]}])|(\\d+(?:\\.\\d+)?)|([-=#\\u2013\\u2261]+)`, "y");
+/** A shorthand group, an element, any other capital, a bracket, a number, a bond, or an atom with its mass number, as <13C>. */
+const PIECE = new RegExp(`(${NAMES}|(?<=^|[([])(?:${Object.keys(COMPOUNDS).sort((a, b) => b.length - a.length).join("|")})(?=$|[)\\]]|[-=]?(?:S|Se|Te)$))|([A-Z][a-z]?'*)|([([{])|([)\\]}])|(\\d+(?:\\.\\d+)?)|([-=#\\u2013\\u2261]+)|<(\\d+m?[A-Z][a-z]?)>`, "y");
 
 /**
  * Count the atoms of a formula without its charge, such as Cu(NO3)2 or Pd(OAc)2. Returns null for anything else,
@@ -59,12 +65,14 @@ export function compose(formula: string, organic = false): Composition | null {
     PIECE.lastIndex = at;
     const m = PIECE.exec(formula);
     if (!m) return null;
-    let [piece, group, element, open, close, number] = m;
+    let [piece, group, element, open, close, number, , label] = m;
     // a group whose name is also an element: Pr is praseodymium unless it hangs on something organic, and Ac alone is actinium
     if (element === "Pr" && (organic || /[OSNCP]$/.test(formula.slice(0, at)) || /^(?:OH|SH|NH2|Mg|Li|I$|Br$|Cl$)/.test(formula.slice(at + 2)))) [group, element] = ["nPr", ""];
     if (group === "Ac" && formula === "Ac") [group, element] = ["", "Ac"];
+    if (formula === "TMS") return { counts: new Map([["C", 4], ["H", 12], ["Si", 1]]), unknown }; // alone it is the standard, tetramethylsilane
     if (formula === "OA") return null; // oleate in Cd(OA)2, but alone it can be the acid as well
-    if (group) last = compose(GROUPS[group] ?? COMPOUNDS[group])!.counts;
+    if (label) last = new Map([[label, 1]]);
+    else if (group) last = compose(GROUPS[group] ?? COMPOUNDS[group])!.counts;
     else if (element) {
       // argon forms no compounds, so there Ar is an aryl group. R' is another group than R.
       const bare = element.replace(/'+$/, "");
@@ -96,20 +104,32 @@ export function compose(formula: string, organic = false): Composition | null {
     add(top(), last, times ? Number(times) : 1);
     at += times.length;
   }
-  return stack.length === 1 && top().size ? { counts: top(), unknown } : null;
+  if (stack.length !== 1 || !top().size) return null;
+  const [counts, labels]: [Counts, Counts] = [new Map(), new Map()];
+  for (const [k, n] of top()) {
+    const bare = k.replace(/^\d+m?/, "");
+    add(counts, new Map([[bare, n]]), 1);
+    if (bare !== k) labels.set(k, n);
+  }
+  return { counts, unknown, ...(labels.size && { labels }) };
 }
 
 /** The mass of one mole in grams, or undefined when it holds something unknown. */
-export function massOfCounts({ counts, unknown }: Composition): number | undefined {
+export function massOfCounts({ counts, unknown, labels, mass }: Composition): number | undefined {
+  if (mass !== undefined) return mass;
   if (unknown.size) return undefined;
   let sum = 0;
   for (const [k, n] of counts) sum += WEIGHT.get(k)! * n;
+  for (const [k, n] of labels ?? []) {
+    if (!(k in ISOTOPES)) return undefined;
+    sum += (ISOTOPES[k] - WEIGHT.get(k.replace(/^\d+/, ""))!) * n;
+  }
   return sum;
 }
 
-/** Carbon and hydrogen first, then the others by letter, as journals and suppliers write it. */
+/** Carbon and hydrogen first, with deuterium after it, then the others by letter, as journals and suppliers write it. */
 export function hill(counts: Counts): string {
-  const rank = (e: string) => (counts.has("C") ? { C: "0", H: "1" }[e] : undefined) ?? `2${e}`;
+  const rank = (e: string) => (counts.has("C") ? { C: "0", H: "1", D: "11", T: "12" }[e] : undefined) ?? `2${e}`;
   return [...counts].filter(([, n]) => n).sort(([a], [b]) => (rank(a) < rank(b) ? -1 : 1)).map(([e, n]) => (n === 1 ? e : `${e}${Number(n.toFixed(3))}`)).join("");
 }
 

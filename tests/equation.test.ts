@@ -45,6 +45,37 @@ describe("formulas", () => {
     expect(Math.abs(molarMass(s)! - mass)).toBeLessThan(0.05);
   });
 
+  it.each([
+    // masses of the isotopes from the tables of NIST
+    ["^{13}CO2", "CO2", 45.001], ["^{2}H2O", "H2O", 20.027], ["H2^{18}O", "H2O", 20.015], ["^{15}NH4Cl", "ClH4N", 54.48], ["^{13}C6H12O6", "C6H12O6", 186.11], ["(^{13}CH3)2CO", "C3H6O", 60.065], ["CaSO4\u00b72H2^{18}O", "CaH4O6S", 176.17], ["^{13}C^{18}O2", "CO2", 49.002],
+    // the number of singlet and triplet states isn't a mass number
+    ["^1O2", "O2", 31.998], ["^3O2", "O2", 31.998], ["^{3}[Ru(bpy)3]^{2+}*", "C30H24N6Ru", 569.6],
+    ["TMS", "C4H12Si", 88.225], ["TMSCl", "C3H9ClSi", 108.64], ["D2O", "D2O", 20.027],
+  ])("weighs the isotopes of %s", (typed, sum, mass) => {
+    const [s] = speciesOf(readEquation(typed));
+    expect(hill(s.formula!.counts)).toBe(sum);
+    expect(Math.abs(molarMass(s)! - mass)).toBeLessThan(0.01 + mass * 5e-5);
+  });
+  it("gives no mass for an isotope that it doesn't know", () => {
+    for (const t of ["^{238}_{92}UF6", "^{99m}TcO4^-", "^{57}Fe2O3"]) expect([t, molarMass(speciesOf(readEquation(t))[0])]).toEqual([t, undefined]);
+    // a balance is about elements all the same
+    expect(checkBalance(readEquation("^{13}C + O2 -> ^{13}CO2")).state).toBe("balanced");
+  });
+
+  it.each([
+    ["ZnxCd1-xS", "Zn_xCd_{1-x}S"], ["CdSe1-xSx", "CdSe_{1-x}S_x"], ["AgxIn1-xS2", "Ag_xIn_{1-x}S2"], ["Cu2-xS", "Cu_{2-x}S"], ["CsPbBr3-xIx", "CsPbBr_{3-x}I_x"], ["YBa2Cu3O7-x", "YBa2Cu3O_{7-x}"], ["YBa2Cu3O7-\u03b4", "YBa2Cu3O_{7-\u03b4}"],
+    ["Cu(In1-xGax)Se2", "Cu(In_{1-x}Ga_x)Se2"], ["ZnxCd1-xS/ZnS", "Zn_xCd_{1-x}S/ZnS"], ["Cs2AgInxBi1-xCl6", "Cs2AgIn_xBi_{1-x}Cl6"], ["InxGayAl1-x-yN", "In_xGa_yAl_{1-x-y}N"], ["Mn:ZnxCd1-xS", "Mn:Zn_xCd_{1-x}S"], ["NOx", "NO_x"],
+  ])("lowers the shares of the alloy %s", (typed, spelt) => {
+    const [mine, plain] = [readEquation(typed), readEquation(spelt)];
+    expect(html(typed)).toBe(html(spelt));
+    expect(mine.notes).toEqual([`${typed} was read as ${spelt}.`]);
+    expect(plain.notes).toEqual([]);
+    expect(checkBalance(readEquation(`${typed} -> ${typed}`)).state).toBe(checkBalance(readEquation(`${spelt} -> ${spelt}`)).state);
+  });
+  it("leaves words and symbols alone that only look like alloys", () => {
+    for (const t of ["Ox", "Rx", "Dy2O3", "HPy", "Cy", "Bz", "Cox", "CdSe-x", "Xe", "Mo3-", "Ox + n e^- -> Red", "Fmoc-Phe", "Na2S.9H2O"]) expect([t, readEquation(t).notes.filter((n) => /was read as .*_/.test(n))]).toEqual([t, []]);
+  });
+
   it("claims nothing about text that isn't a formula", () => {
     for (const t of ["heat", "quantum dots", "Hello", "CdSe/ZnS", "4-nitrophenol", "Cd_{x}Zn_{1-x}Se"]) expect([t, speciesOf(readEquation(t))[0].formula]).toEqual([t, null]);
     expect(compose("Xy2")).toBeNull();

@@ -1,8 +1,9 @@
 import * as OCL from "openchemlib";
 import { describe, expect, it } from "vitest";
 import { renderFigure, type FigureDrawing, type FigureOptions, type Series } from "../src/core/figure";
+import { massOfCounts } from "../src/core/formula";
 import { drawStructure } from "../src/core/structure";
-import { parseMolecule, readStructure } from "../src/readers/molecule";
+import { lacksBond, parseMolecule, readStructure } from "../src/readers/molecule";
 import { KNOWN } from "../src/ui/known";
 
 const structure = (text: string) => readStructure(OCL, text);
@@ -35,6 +36,26 @@ describe("reading molecules", () => {
       expect([name, s.formula]).toEqual([name, formulas[name][0]]);
       expect(Math.abs(s.mass! - formulas[name][1])).toBeLessThan(0.1);
     }
+  });
+
+  it("tells deuterium from hydrogen, and weighs labelled atoms", () => {
+    // masses of the isotopes from the tables of NIST
+    for (const [smiles, formula, mass] of [["[2H]C(Cl)(Cl)Cl", "CDCl3", 120.38], ["[2H]C([2H])([2H])S(=O)C([2H])([2H])[2H]", "C2D6OS", 84.17], ["[13CH3]O", "CH4O", 33.034], ["[2H]O[2H]", "D2O", 20.028]] as const) {
+      const s = structure(smiles);
+      expect([smiles, s.formula]).toEqual([smiles, formula]);
+      expect(Math.abs(s.mass! - mass), smiles).toBeLessThan(0.01);
+      // the list under an equation gives the same mass as the drawing
+      expect(massOfCounts({ counts: s.counts!, unknown: new Set(), mass: s.mass })).toBe(s.mass);
+    }
+  });
+
+  it("notices SMILES that leave an atom with a bond too few", () => {
+    const lacks = (text: string) => lacksBond(text, structure(text));
+    // the first letter as a phone writes it: benzene, phenol, pyridine, benzoic acid
+    for (const t of ["C1ccccc1", "C1ccc(O)cc1", "C1ccncc1", "C1ccccc1C(=O)O"]) expect([t, lacks(t)]).toEqual([t, true]);
+    for (const [, list] of KNOWN) for (const [name, smiles] of list) expect([name, lacks(smiles)]).toEqual([name, false]);
+    // a radical that is meant
+    expect(lacks("CC1(C)CCCC(C)(C)N1[O]")).toBe(false);
   });
 
   it("draws mirror images as mirror images", () => {

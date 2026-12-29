@@ -101,7 +101,7 @@ export function createChemistry(root: HTMLElement, dialog: HTMLDialogElement, ho
   const drawn = (name: string): StructurePiece | undefined => items.find((p): p is StructurePiece => p.kind === "structure" && key(p.name) === key(name));
   const known: Known = (name) => {
     const s = drawn(name)?.structure;
-    return s && { formula: s.counts ? { counts: s.counts, unknown: new Set() } : null, charge: s.charge };
+    return s && { formula: s.counts ? { counts: s.counts, unknown: new Set(), mass: s.mass } : null, charge: s.charge };
   };
   const find = (name: string): Named | undefined => drawn(name);
   const read = (p: EquationPiece) => readEquation(p.text, known);

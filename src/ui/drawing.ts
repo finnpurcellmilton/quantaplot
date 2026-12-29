@@ -1,6 +1,6 @@
 import type { Structure } from "../core/structure";
 import { readChemDraw } from "../readers/chemdraw";
-import { loadChemistry, readStructure, type Chemistry } from "../readers/molecule";
+import { lacksBond, loadChemistry, readStructure, type Chemistry } from "../readers/molecule";
 import { chooseMolecules } from "./choose";
 import { choice, el, rich } from "./dom";
 import { KNOWN } from "./known";
@@ -20,6 +20,7 @@ export interface DrawingForm {
 /** Everything to make a structure with: paste it, start from a known one, open a file, and draw. */
 export function createDrawing(host: { changed(s: Structure): void; /** It came with a name. */ named(name: string, always: boolean): void }): DrawingForm {
   const text = el("textarea", { rows: 1, placeholder: "SMILES, or a molfile", spellcheck: false });
+  text.autocapitalize = "off"; // c1ccccc1 is benzene, and C1ccccc1 is nothing
   const say = el("p", { className: "small line" });
   say.setAttribute("role", "status");
   const space = el("div", { className: "sketch" }, el("p", { className: "small" }, "Loading the drawing tools\u2026"));
@@ -66,8 +67,9 @@ export function createDrawing(host: { changed(s: Structure): void; /** It came w
   function sketch(source: string): void {
     soon(() => {
       try {
-        sketcher!.replace(readStructure(ocl!, source));
-        say.textContent = "";
+        const s = readStructure(ocl!, source);
+        sketcher!.replace(s);
+        say.textContent = lacksBond(source, s) ? "One atom is left with a bond too few, so the formula is wrong. In SMILES all letters of an aromatic ring are small, as in c1ccccc1." : "";
       } catch (e) {
         say.textContent = (e as Error).message;
       }

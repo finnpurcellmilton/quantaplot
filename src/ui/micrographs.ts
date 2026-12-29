@@ -12,7 +12,7 @@ import { holds, measure, particleAt, type Left, type Particle } from "../core/pa
 import { KEY_PAD, keyRoom, plateFrame, renderPlate, type Bar, type Corner, type Key, type Mark, type Plate, type PlateGeometry } from "../core/plate";
 import { lineProfile, periodOf } from "../core/profile";
 import { bell, columnWidth, histogram, plusMinus, summary, type Bell } from "../core/sizes";
-import type { Report, Sentence, Written } from "../core/working";
+import { valueRows, type Report, type Sentence, type Written } from "../core/working";
 import { crystalNamed, crystals } from "./book";
 import { choice, el, field, nameBox, nameTables, rich, segment, segments, shownName, table } from "./dom";
 import { adviceFor, adviceText, areaOf, channelOf, colourForm, heightsView, levelAs, levelForm, levelTold, lineAnswer, lineView, markFlat, roughnessSheet, thinkAbout, valuesSheet } from "./heights";
@@ -1692,10 +1692,10 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       const list = [...new Map([...kept, ...shown.map((k): [string, Kept] => [keyOf(k), k])]).values()];
       const used = new Set(on.filter((p) => pictures.includes(p)));
       const written = list.flatMap((k) => {
-        const r = compute(k)?.report;
+        const { title = "", report: r } = compute(k) ?? {};
         const p = pictures.find((q) => q.id === k.id);
         if (r && p) for (const q of k.tool === "particles" || k.tool === "distances" ? pool(p, k.set) : [p]) used.add(q);
-        return r ? { ...r.written, doubts: r.cautions } : [];
+        return r ? { ...r.written, doubts: r.cautions, values: valueRows(title, r) } : [];
       });
       return { written, about: used.size ? aboutPictures([...used]) : [] };
     },

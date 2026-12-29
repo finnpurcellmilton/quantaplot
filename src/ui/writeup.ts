@@ -1,11 +1,12 @@
-import { bracketed, docx, onPage, plainText, runs, USUAL_CM, wordHtml, type Page, type Part, type Run } from "../core/docx";
+import { bracketed, checks, docx, onPage, plainText, runs, USUAL_CM, wordHtml, type Page, type Part, type Run } from "../core/docx";
 import { rewritten, type Stretch } from "../core/rewrite";
 import type { Source } from "../core/sources";
+import type { Table } from "../core/tables";
 import { captionLines, fill, GAPS, methods, type About, type Line, type Shown } from "../core/writeup";
 import { toCheck, type Sentence, type Written } from "../core/working";
 import { version } from "../../package.json";
 import { base64, SAFARI, toClipboard } from "./clipboard";
-import { el, rich, unrich } from "./dom";
+import { el, rich, table, unrich } from "./dom";
 import type { Lost } from "./panel";
 import type { Trace } from "../core/trace";
 
@@ -92,6 +93,10 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
   const parts: Record<Part, ReturnType<typeof part>> = { figure: part("figure"), results: part("results"), methods: part("methods") };
   const references = el("ol", { className: "small" });
   parts.methods.box.append(references);
+  /** The tables under the results. They follow the data, whatever was changed in the text. */
+  let tables: Table[] = [];
+  const listed = el("div", { id: "tables" });
+  parts.results.box.append(listed);
 
   /** What was in the text and can't be measured any more, which nobody would miss otherwise. */
   const gone = el("div", { id: "not-in-text" });
@@ -214,7 +219,14 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
       q.forget();
       render();
     } }, "Leave it out"))));
-    const { lines } = methods(shown, traces, written, version, pictures);
+    const { lines, tables: now } = methods(shown, traces, written, version, pictures);
+    tables = now;
+    listed.replaceChildren(...tables.flatMap((t, i) => [
+      el("p", {}, el("b", {}, `Table ${i + 1}. `), rich(t.title ?? "")),
+      table(t.head, t.rows.map((r) => el("tr", {}, ...r.map((c) => el("td", {}, rich(c)))))),
+      ...checks(t).map((d) => el("p", {}, el("mark", {}, rich(d)))),
+    ]));
+    listed.querySelectorAll("table").forEach((t, i) => t.setAttribute("aria-label", `Table ${i + 1}`));
     write("figure", [captionLines(shown, written)]);
     write("results", lines.results);
     write("methods", lines.methods);
@@ -275,14 +287,14 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
       ...figure,
       alt: fill(figure.alt, about),
       caption: which.includes("figure") ? read("figure").flatMap((p, i) => (i ? [{ text: " " }, ...p] : p)) : [],
-      sections: (["results", "methods"] as const).filter((n) => which.includes(n) && !parts[n].box.hidden).map((n) => ({ heading: HEADING[n], paragraphs: read(n) })),
+      sections: (["results", "methods"] as const).filter((n) => which.includes(n) && !parts[n].box.hidden).map((n) => ({ heading: HEADING[n], paragraphs: read(n), ...(n === "results" && { tables }) })),
       sources: which.includes("methods") ? sources : [],
     };
   }
 
   function report(done: string, which: Part[], p: Page, copied: boolean): void {
     const { width, shrunk } = onPage(p);
-    const yellow = which.filter((n) => !parts[n].box.hidden).flatMap((n) => [...parts[n].text.querySelectorAll("mark:not(.filled)")]);
+    const yellow = which.filter((n) => !parts[n].box.hidden).flatMap((n) => [...parts[n].box.querySelectorAll("mark:not(.filled)")]);
     const checks = yellow.filter((m) => m.textContent.startsWith("[Check: ")).length;
     const still = [checks && `${checks} ${checks === 1 ? "thing" : "things"} to check`, yellow.length - checks && `${yellow.length - checks} ${yellow.length - checks === 1 ? "gap" : "gaps"} to fill in`].filter(Boolean);
     status.textContent = [

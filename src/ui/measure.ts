@@ -14,10 +14,11 @@ import { isImpedance } from "../core/impedance";
 import { isSizing } from "../core/sizing";
 import { isThermal } from "../core/thermal";
 import { canFit } from "../core/ownreadings";
-import { impossible, lastLight, mainFeature, measureOn, NO_TOP, peakReport, peakRows, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, type Report, type Row, type Written } from "../core/working";
+import { impossible, lastLight, mainFeature, measureOn, NO_TOP, peakReport, peakRows, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, valueRows, type Report, type Row, type Written } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
 import { absorptionsIn, emissionsIn, isYield, solutionOf, tidy, yieldFrom, yieldInput, type Dilution } from "../core/yields";
 import { valueAt } from "../core/process";
+import { curveName } from "../core/sweeps";
 import { exampleYield } from "../example";
 import { choice, el, field, nameTables, pointing, rich, segments, table } from "./dom";
 import { forPaper } from "./clipboard";
@@ -309,11 +310,11 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   let found: Report | null = null;
 
   function show(title: string, r: Report, m: Measured): void {
-    [current, found] = [m, r];
+    [current, found] = [{ ...m, title }, r];
     const t = tool;
     if (more === "strict" || !t) return;
     const now: Kept = { tool: t, group: host.group(), state: structuredClone(stateOf(t, m.traces)), of: m.traces.map((q) => q.id), key: m.key };
-    known.set(signOf(now), { ...m, report: r });
+    known.set(signOf(now), { ...m, title, report: r });
     // what is in the text already goes on with the settings as they are now
     const at = whereKept(now);
     if (at >= 0) kept[at] = now;
@@ -797,6 +798,11 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     const now = remade(k);
     return (typeof now === "string" ? k.key : now.key) === m.key;
   });
+  /** Whose numbers these are: those of the sample that the title names, or else what it says was compared. */
+  const whose = ({ title = "", traces }: Made): string => {
+    const names = [...new Set(traces.map((t) => (t.loop === undefined ? t.name : curveName(t.name))))].filter((n) => title.includes(n));
+    return names.length === 1 ? names[0] : title;
+  };
   /** Results go with their trace. */
   const stillThere = (k: Kept) => !k.of || host.all().some((t) => t.id === k.of![0]);
 
@@ -1007,7 +1013,12 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       const tables = many?.written();
       // an answer from before an undo knows the traces as they were then
       const now = (traces: Trace[]) => traces.flatMap((t) => all.find((o) => o.id === t.id) ?? []);
-      const told = ({ report: { written: w, cautions }, traces }: Made): Written => ({ ...w, doubts: cautions, from: now(traces), ...(w.excited && { excited: { ...w.excited, of: now(traces.filter((t) => w.excited!.of.includes(t))) } }) });
+      const told = (m: Made): Written => {
+        const { report: { written: w, cautions }, traces } = m;
+        // the text lists all infrared bands and NMR signals, and the numbers on the page are those of the one that was looked at last
+        const values = /^(bands|nmr) /.test(m.key) ? [] : valueRows(whose(m), m.report);
+        return { ...w, doubts: cautions, values, from: now(traces), ...(w.excited && { excited: { ...w.excited, of: now(traces.filter((t) => w.excited!.of.includes(t))) } }) };
+      };
       return { written: [...[...list.values()].map(told), ...(tables?.written ?? [])], traces: [...[...list.values()].flatMap((m) => now(m.traces)), ...(tables?.traces ?? [])], lost };
     },
     /** Fit a range that was dragged across the plot. */

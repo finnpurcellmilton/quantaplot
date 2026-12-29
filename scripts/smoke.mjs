@@ -92,6 +92,9 @@ function differences(a, b, at = "") {
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => differences(a[k], b[k], at ? `${at}.${k}` : k));
 }
 
+/** The tables under the results in the text for a paper, with each row as one text. */
+const listedIn = (page) => page.locator("#tables table").evaluateAll((all) => all.map((t) => [...t.rows].map((r) => [...r.cells].map((c) => c.textContent).join("|"))));
+
 /** Remove the traces and pictures of every tab but these. */
 async function only(page, ...tabs) {
   for (const name of await page.locator("#tabs button").allInnerTexts()) {
@@ -1067,7 +1070,9 @@ async function writing() {
   await page.waitForSelector("#writeup .text p");
   const part = (name) => page.locator(`#writeup [aria-label="${name}"]`);
   check("the caption is written", (await part("Caption").innerText()).includes("Absorption and emission spectra of simulated quantum dots.") && (await part("Caption").innerText()).includes("The structure is rhodamine 6G."), await part("Caption").innerText());
-  check("measurements are in the results", (await part("Results").locator("p").count()) === 3, (await part("Results").innerText()).split("\n")[0]);
+  check("measurements are in the results", (await part("Results").locator("p").count()) === 4, (await part("Results").innerText()).split("\n")[0]);
+  const listed = await listedIn(page);
+  check("and in a table under them, one value in each line", (await part("Results").locator("p").last().innerText()).trim() === "The measured values are listed in Table 1." && listed.length === 1 && listed[0][0] === "Sample|Quantity|Value" && new Set(listed[0].slice(1).map((r) => r.split("|")[0])).size === 3 && listed[0].some((r) => r.includes("|Peak|")), listed.map((t) => t.join(" / ")).join(" // "));
   check("no field is shown that changes nothing", !(await page.locator("#writeup .fields").isVisible()));
   await page.screenshot({ path: join(pictures, "write-up.png"), fullPage: true });
 
@@ -1084,9 +1089,11 @@ async function writing() {
   const html = await page.evaluate(() => window.copied["text/html"]);
   writeFileSync(join(pictures, "copied.html"), html);
   check("figure, caption and text are copied for Word", /src="data:image\/png;base64,iVBOR/.test(html) && html.includes("SEQ Figure") && html.includes("<h2>Methods</h2>"), `${html.length} characters`);
+  check("with the table", html.split("<table").length === 2 && html.split("<tr").length === listed[0].length + 1, `${html.split("<tr").length - 1} rows`);
   const [d] = await Promise.all([page.waitForEvent("download"), page.click("#docx")]);
   await d.saveAs(resolve(pictures, "figure.docx"));
-  check("a Word file is saved", readFileSync(resolve(pictures, "figure.docx")).subarray(0, 4).toString("latin1") === "PK\x03\x04");
+  const file = readFileSync(resolve(pictures, "figure.docx")).toString("utf8");
+  check("a Word file is saved, with the table that its text names", file.startsWith("PK\x03\x04") && file.split("<w:tr>").length === listed[0].length + 1 && /REF (_Ref\d+) \\h .*w:name="\1"/s.test(file), `${file.split("<w:tr>").length - 1} rows`);
   const told = async (width) => {
     await page.selectOption("#size", width);
     await page.evaluate(() => (window.copied = {}));
@@ -1145,14 +1152,15 @@ async function writing() {
 
   // what was changed by hand stays, and all else goes on following the data
   await part("Results").locator("p").nth(1).click();
-  await page.keyboard.press("Control+End");
+  await part("Results").locator("p").nth(1).evaluate((p) => getSelection().setPosition(p, p.childNodes.length));
   await page.keyboard.type("Ours.");
   await page.locator("#list .name").first().fill("PL of C");
   await page.locator("#list .name").nth(1).fill("PL of [Ru(bpy)_{3}]^{2+}");
   const results = async () => (await part("Results").innerText()).split("\n").filter((q) => q.trim());
-  await until(async () => (await results()).length === 3);
+  await until(async () => (await results()).length === 4);
   const now = await results();
-  check("text that was changed by hand is marked when its data change, and the rest is written again", /^PL of C: .*\[Check: The lower end/.test(now[0]) && /^PL of \[Ru\(bpy\)3\]2\+: /.test(now[1]) && /PL of B\): .* Ours\. \[Check: this sentence was changed by hand/.test(now[2]), now.join(" / "));
+  check("text that was changed by hand is marked when its data change, and the rest is written again", /^PL of C: .*\[Check: The lower end/.test(now[0]) && /^PL of \[Ru\(bpy\)3\]2\+: /.test(now[1]) && now.some((q) => /PL of B\): .* Ours\. \[Check: this sentence was changed by hand/.test(q)), now.join(" / "));
+  check("and so is the table", (await listedIn(page))[0].some((r) => r.startsWith("PL of [Ru(bpy)3]2+|Peak|")), (await listedIn(page))[0].join(" / "));
   check("square brackets in a name are no gap to fill in", !(await part("Results").locator("mark").allInnerTexts()).some((q) => q.includes("bpy")), (await part("Results").locator("mark").allInnerTexts()).join(" "));
   const [w] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
   const project = JSON.parse(readFileSync(await w.path(), "utf8"));
@@ -5844,7 +5852,14 @@ async function many() {
   const told = async () => (await page.locator("#writeup").evaluate((d) => ((d.open = true), d.innerText))).replace(/\s+/g, " ");
   await told();
   await settled();
-  check("the methods text tells about it", (await told()).includes("The results for 12 samples (peaks) are listed in Table [number]. Means and standard deviations are: Peak, 560.") && (await told()).includes("All 12 were measured in the same way."), (await told()).slice(420, 660));
+  check("the methods text tells about it", (await told()).includes("The results for 12 samples (peaks) are listed in Table 1. Means and standard deviations are: Peak, 560.") && (await told()).includes("All 12 were measured in the same way."), (await told()).slice(420, 660));
+  {
+    const [t] = await listedIn(page);
+    const there = (await cells()).filter((r) => r[1] && !/^(odd|broken\.csv|Mean .*)$/.test(r[1]));
+    check("with the table under it, as it stands above, without the one that doesn\u2019t count", t.join() === there.map((r) => r.slice(1, 6).join("|")).join() && t.length === 13, `${t.length - 1} samples: ${t.slice(0, 3).join(" / ")}`);
+    const notes = await page.locator("#tables mark").allInnerTexts();
+    check("and what there is to check about its samples", notes.length === 2 && notes.some((q) => q.startsWith("[Check: short: Covers only 500 to 640 nm")) && notes.includes("[Check: same: Holds the same readings as run 4.]"), notes.join(" / "));
+  }
 
   await page.locator('.many-table button:text-is("run 5")').click();
   await settled();
@@ -6312,7 +6327,7 @@ async function yields() {
   await page.screenshot({ path: join(pictures, "yields.png"), fullPage: true });
   const told = async () => (await page.locator("#writeup").evaluate((d) => ((d.open = true), d.innerText))).replace(/\s+/g, " ");
   await told();
-  check("the methods text tells how all were measured", await until(async () => (await told()).includes("The results for 3 samples (quantum yield) are listed in Table [number]. Means and standard deviations are: Quantum yield, 31.6 \u00b1 1.8%.") && (await told()).includes("measured relative to Rhodamine 6G in ethanol") && (await told()).includes("All 3 were measured in the same way.")), (await told()).slice(400, 1400));
+  check("the methods text tells how all were measured", await until(async () => (await told()).includes("The results for 3 samples (quantum yield) are listed in Table 1. Means and standard deviations are: Quantum yield, 31.6 \u00b1 1.8%.") && (await told()).includes("measured relative to Rhodamine 6G in ethanol") && (await told()).includes("All 3 were measured in the same way.")), (await told()).slice(400, 1400));
   const before = JSON.stringify(await cells());
   const kept = await download(page, "#work");
   page = await open();

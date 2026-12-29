@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { bracketed, docx, onPage, plainText, runs, wordHtml, type Page } from "../src/core/docx";
 import { crc32 } from "../src/core/png";
+import type { Table } from "../src/core/tables";
 import type { Spectrum } from "../src/core/types";
-import { mainFeature, peakReport, peakRows, plainReport, stokesReport, toCheck, yieldReport, type Report } from "../src/core/working";
+import { mainFeature, peakReport, peakRows, plainReport, stokesReport, toCheck, valueRows, yieldReport, type Report, type Written } from "../src/core/working";
 import { caption, captionLines, fill, methods, tells, type Shown } from "../src/core/writeup";
 import { example } from "../src/example";
 
@@ -150,6 +151,22 @@ describe("what there is to doubt", () => {
     expect(lines.results).toEqual([[{ text: "s: quantum yield of 66%.", doubts: [DOUBT] }], [{ text: "s: quantum yield of 66%." }]]);
   });
 
+  it("is numbered with the table that a sentence speaks of, and those that were measured one by one share a table", () => {
+    const table = { title: "Results for 2 samples (peaks).", head: ["Sample", "Peak (nm)"], rows: [["A", "560.0"], ["B", "\u2014"]] };
+    const many: Written = { result: "The results for 2 samples (peaks) are listed in Table [number].", table, method: [] };
+    const single = (name: string): Written => ({ ...report.written, result: `${name}: quantum yield of 66%.`, values: valueRows(name, report) });
+    const told = (measured: Written[]) => methods(shown([]), [], measured, "1");
+    // one result has its sentence, and needs no table
+    expect(told([single("A")])).toMatchObject({ tables: [], results: ["A: quantum yield of 66%."] });
+    expect(told([many])).toMatchObject({ tables: [table], results: ["The results for 2 samples (peaks) are listed in Table 1."] });
+    const all = told([single("A"), single("B"), many, { ...many, table: { ...table, title: "Another." } }]);
+    expect(all.tables.map((t) => t.title)).toEqual(["Results for 2 samples (peaks).", "Another.", "Measured values."]);
+    expect(all.tables[2]).toMatchObject({ head: ["Sample", "Quantity", "Value"], rows: [["A", "Quantum yield", "66%"], ["B", "Quantum yield", "66%"]] });
+    expect(all.results.slice(2)).toEqual(["The results for 2 samples (peaks) are listed in Table 1.", "The results for 2 samples (peaks) are listed in Table 2.", "The measured values are listed in Table 3."]);
+    // a value keeps its remark
+    expect(valueRows("A", { ...report, results: [{ name: "Peak", value: "562.7 nm", note: "2.203 eV" }] })).toEqual([["A", "Peak", "562.7 nm (2.203 eV)"]]);
+  });
+
   it("goes with a caption that tells the number, and with no other", () => {
     const own = "Tauc plot of s, with a band gap of 2.413 eV (E_{g}^{2}).";
     expect(tells(own, ["2.41 \u00b1 0.01 eV"])).toBe(true);
@@ -246,6 +263,73 @@ describe("Word", () => {
     expect(plainText(page)).toContain("757 cm^\u22121");
     const words = wordHtml({ ...page, widthCm: 0, heightCm: 0, caption: [] }, "");
     expect(words).not.toMatch(/<img|Figure/);
+  });
+
+  describe("a table under the results", () => {
+    const table: Table = {
+      title: "Results for 2 samples (lifetime).", head: ["Sample", "\u03c4_{1} (ns)", "k_{r} (\u03bcs^{\u22121})"],
+      rows: [["[Ru(bpy)_{3}]Cl_{2} & <dye>", "13.00 \u00b1 0.02", "1.679 \u00d7 10^{5}"], ["B", "\u2014"]],
+      doubts: ["For all: the end was cut off."], remarks: ["", "Far from the others: \u03c4_{1}."],
+    };
+    const text = runs("The results are listed in Table 1, not in Table 2.");
+    const listed = (more: Partial<Table> = {}): Page => ({ ...page, sections: [{ heading: "Results", paragraphs: [text], tables: [{ ...table, ...more }] }], sources: [] });
+    const inside = (p: Page) => new TextDecoder().decode(unzip(docx(p)).get("word/document.xml"));
+    const words = (x: string) => x.replace(/<[^>]*>/g, "");
+
+    it("is a real one in the file, with its parts in the order that Word asks for", () => {
+      const doc = inside(listed());
+      expect(unbalanced(doc)).toEqual([]);
+      const [tbl] = /<w:tbl>.*<\/w:tbl>/s.exec(doc)!;
+      expect(tbl).toMatch(/^<w:tbl><w:tblPr><w:tblW [^>]*\/><w:tblBorders><w:top [^>]*\/><w:bottom [^>]*\/><\/w:tblBorders><\/w:tblPr><w:tblGrid>(<w:gridCol [^>]*\/>){3}<\/w:tblGrid><w:tr>/);
+      const rows = [...tbl.matchAll(/<w:tr>.*?<\/w:tr>/gs)].map(([r]) => [...r.matchAll(/<w:tc>.*?<\/w:tc>/gs)].map(([c]) => c));
+      expect(rows.map((r) => r.length)).toEqual([3, 3, 3]);
+      // a cell has its width first, then its lines and how it stands, and ends with a paragraph
+      for (const c of rows.flat()) expect(c).toMatch(/^<w:tc><w:tcPr><w:tcW [^>]*\/>(<w:tcBorders>.*<\/w:tcBorders><w:vAlign [^>]*\/>)?<\/w:tcPr><w:p>.*<\/w:p><\/w:tc>$/s);
+      expect(rows.map((r) => r.map(words))).toEqual([["Sample", "\u03c41 (ns)", "kr (\u03bcs\u22121)"], ["[Ru(bpy)3]Cl2 &amp; &lt;dye&gt;", "13.00 \u00b1 0.02", "1.679 \u00d7 105"], ["B", "\u2014", ""]]);
+      expect(rows[1][2]).toContain('<w:vertAlign w:val="superscript"/></w:rPr><w:t xml:space="preserve">5<');
+      // the brackets of a name are no gap, and what there is to check is yellow
+      expect(tbl).not.toContain("w:highlight");
+      const notes = doc.slice(doc.indexOf("</w:tbl>"));
+      expect(words(notes)).toBe("[Check: For all: the end was cut off.][Check: B: Far from the others: \u03c41.]");
+      expect(notes.match(/<w:r><w:rPr><w:highlight w:val="yellow"\/>/g)).toHaveLength(notes.match(/<w:r>/g)!.length);
+      // nothing follows a table that ends the file but a paragraph, which Word can't do without
+      expect(inside(listed({ doubts: [], remarks: [] }))).toMatch(/<\/w:tbl><w:p\/><w:sectPr>/);
+    });
+
+    it("is the one that the text names, whatever number Word gives it", () => {
+      const doc = inside(listed());
+      const [, mark] = /<w:bookmarkStart w:id="1" w:name="(_Ref\d+)"\/>/.exec(doc)!;
+      expect(doc).toContain(`<w:fldSimple w:instr=" REF ${mark} \\h "><w:r><w:t xml:space="preserve">Table 1<`);
+      expect(doc).toContain('w:instr=" SEQ Table \\* ARABIC "');
+      expect(doc.match(/ REF /g)).toHaveLength(1);
+      expect(words(doc)).toContain("listed in Table 1, not in Table 2.");
+      const html = wordHtml(listed(), "");
+      expect(html).toContain(`<a name="${mark}">Table `);
+      expect(html).toContain(` REF ${mark} \\h `);
+      // tables from two figures don't get mixed up when both are pasted into one document
+      expect(inside(listed({ rows: [["C", "1.0", "2"], ["B"]] }))).not.toContain(mark);
+    });
+
+    it("fits on the page, and the widest column gives way first", () => {
+      const widths = (t: Partial<Table>) => [...inside(listed({ ...t, remarks: [] })).matchAll(/<w:gridCol w:w="(\d+)"/g)].map((m) => Number(m[1]));
+      const sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
+      expect(sum(widths({}))).toBeLessThan(9751);
+      const [name, long] = widths({ head: ["Sample", "Value"], rows: [["Dots 2 h", "word ".repeat(80)]] });
+      expect(name).toBe(260 + 88 * 8);
+      expect(sum([name, long])).toBeLessThanOrEqual(9751);
+      const wide = { head: Array.from({ length: 14 }, (_, i) => `Column ${i}`), rows: [Array.from({ length: 14 }, () => "13.00 \u00b1 0.02")] };
+      expect(sum(widths(wide))).toBeLessThanOrEqual(9751);
+      expect(inside(listed({ ...wide, remarks: [] }))).toContain('w:pStyle w:val="TableTextSmall"');
+    });
+
+    it("goes along when the results are copied, for Word and as plain text", () => {
+      const html = wordHtml(listed(), "");
+      expect(html.match(/<table/g)).toHaveLength(1);
+      expect(html).toContain("1.679 \u00d7 10<sup>5</sup>");
+      expect(html).toContain("[Ru(bpy)<sub>3</sub>]Cl<sub>2</sub> &amp; &lt;dye&gt;</p>");
+      expect(html).toContain('<span style="background:yellow;mso-highlight:yellow">[Check: For all: the end was cut off.]</span>');
+      expect(plainText(listed())).toContain("Table 1. Results for 2 samples (lifetime).\nSample\t\u03c41 (ns)\tkr (\u03bcs^\u22121)\n[Ru(bpy)3]Cl2 & <dye>\t13.00 \u00b1 0.02\t1.679 \u00d7 10^5\nB\t\u2014\n[Check: For all");
+    });
   });
 
   it("makes a figure that is wider than the page fit, and says so", () => {

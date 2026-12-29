@@ -128,6 +128,8 @@ export interface View {
 export interface Measured {
   /** The same measurement of the same traces has the same key. */
   key: string;
+  /** What stands above its working. */
+  title?: string;
   traces: Trace[];
   /** Cautions that the tool shows itself, where they are of more use. */
   above?: string[];

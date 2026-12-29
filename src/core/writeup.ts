@@ -16,6 +16,7 @@ import { hertz } from "./impeded";
 import { isImpedance } from "./impedance";
 import { isSizing, isWeight } from "./sizing";
 import { CITE, type Source } from "./sources";
+import type { Table } from "./tables";
 import { curveName } from "./sweeps";
 import type { Kind, Recorded, Spectrum, XUnit } from "./types";
 import { isCurve, isFalling, isInfrared, isPhoton, isTime, X_LABEL } from "./units";
@@ -821,6 +822,8 @@ function recording(traces: Trace[], typed: Typed): Sentence[] {
 export interface Methods {
   /** The same as below in single sentences, by paragraph. */
   lines: { results: Line[][]; methods: Line[][] };
+  /** The tables that stand under the results, in the order of their numbers. */
+  tables: Table[];
   /** One line for each measurement that was added. */
   results: string[];
   /** Paragraphs, with the numbers of the sources as superscripts. */
@@ -887,9 +890,15 @@ export function methods(shown: Shown | Shown[], used: Trace[], measured: Written
       .join(" ");
   const program: Sentence = { text: `${measured.length ? "Figures were drawn and values measured" : "Figures were drawn"} with Quantaplot ${version} (https://finnpurcellmilton.github.io/quantaplot/).` };
   const said = [recording(used, typedFor(measured)), pictures, [...preparation(used), ...shifts, ...treatment, ...how, program]].filter((p) => p.length);
+  const tables: Table[] = [];
+  const results = measured.map((w) => [doubted(w.table ? w.result.replace("[number]", String(tables.push(w.table))) : w.result, unique([...(w.doubts ?? []), ...otherwise(w, measured)]))]);
+  // one of them is told by its sentence, and several are easier to find in a table
+  const single = measured.flatMap((w) => (w.values?.length ? [w.values] : []));
+  if (single.length > 1) results.push([{ text: `The measured values are listed in Table ${tables.push({ title: "Measured values.", head: ["Sample", "Quantity", "Value"], rows: single.flat() })}.` }]);
   return {
-    lines: { results: measured.map((w) => [doubted(w.result, unique([...(w.doubts ?? []), ...otherwise(w, measured)]))]), methods: said },
-    results: measured.map((w) => w.result),
+    lines: { results, methods: said },
+    tables,
+    results: results.map((p) => p.map((l) => l.text).join(" ")),
     methods: said.map(write),
     sources,
   };

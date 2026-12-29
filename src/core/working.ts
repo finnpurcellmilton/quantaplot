@@ -5,6 +5,7 @@ import { doneOf, type Prep } from "./prepare";
 import { toUnit, usable, type Points } from "./process";
 import { sampleIn } from "./samples";
 import { CITE, type Source } from "./sources";
+import type { Table } from "./tables";
 import { canTauc, fitEdge, inDoubt, isGap, isPercent, lifted, ONSET, onset, suggestRange, tauc, type Edge, type Transition } from "./tauc";
 import type { Recorded, Spectrum, XUnit } from "./types";
 import { convertX, HC_EV_NM, isPhoton } from "./units";
@@ -41,6 +42,10 @@ export interface Written {
   electrode?: number;
   /** The traces that were measured, filled in where the text is put together. */
   from?: object[];
+  /** The table that the result speaks of, as "Table [number]". */
+  table?: Table;
+  /** What came out, as sample, quantity and value, for a table of all such results. */
+  values?: string[][];
 }
 
 type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind"> & { raw?: Points };
@@ -645,6 +650,9 @@ const BROUWER = { ...CITE.brouwer, text: "Equation and reference values: Brouwer
 
 /** How a doubt looks beside a number that leaves the page. In Word it is yellow as well. */
 export const toCheck = (doubt: string) => `[Check: ${doubt}]`;
+
+/** What came out for a sample, as rows of a table: sample, quantity and value. */
+export const valueRows = (sample: string, { results }: Report): string[][] => results.map((v) => [sample, v.name, `${v.value}${v.note ? ` (${v.note})` : ""}`]);
 
 /** Plain text for a lab book, with superscripts as ^2 and subscripts run on. */
 export function plainReport(title: string, r: Report): string {

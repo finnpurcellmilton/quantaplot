@@ -3,6 +3,7 @@ import { against, cellText, columnsOf, csvOf, farOff, headOf, meanAndSpread, not
 import { KIND_NAME, list as words } from "../core/labels";
 import { inShort } from "../core/prepare";
 import { curveName, firstWays } from "../core/sweeps";
+import type { Table as Listed } from "../core/tables";
 import type { Trace } from "../core/trace";
 import type { Kind, Spectrum, XUnit } from "../core/types";
 import { family } from "../core/units";
@@ -607,10 +608,22 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     work(jobs, jobs.length);
   }
 
+  /** The table to take away, as it stands on the page: the samples that count, and what there is to check about them. */
+  function listed({ rows, columns, shared }: ReturnType<typeof made>): Listed {
+    const counting = rows.filter((r) => r.counts);
+    return {
+      head: ["Sample", ...columns.map(headOf)],
+      rows: counting.map((r) => [nameOf(r.t), ...columns.map((c) => cellText(c.cells[rows.indexOf(r)]) || "\u2014")]),
+      doubts: shared.map((s) => ofMany(s, counting.filter((r) => !r.failed).length)),
+      remarks: counting.map((r) => r.remarks.join(" ")),
+    };
+  }
+
   /** For the methods text: that all were treated alike, and how. */
   function written(): { written: Written[]; traces: Trace[] } {
     const out = tables.filter((k) => k.told).flatMap((k): { w: Written; traces: Trace[] }[] => {
-      const { rows, columns, shared } = made(k);
+      const all = made(k);
+      const { rows, columns } = all;
       const gave = (d: Repeat | undefined) => d !== undefined && d.failed === undefined;
       const counting = rows.filter((r) => r.counts && r.done.some(gave));
       if (!counting.length) return [];
@@ -621,11 +634,11 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
       }) : [];
       const n = counting.length;
       const other = [...new Set(k.own.flatMap((o) => (onlyPaired(k, o) ? [] : (counting.find((r) => r.t.id === o.id)?.t ?? []))))].map(nameOf);
-      const odd = counting.filter((r) => r.remarks.length).map((r) => nameOf(r.t));
+      const what = `esults for ${n === 1 ? "one sample" : `${n} samples`} (${words([...new Set(k.steps.map((s) => host.name(s.tool).toLowerCase()))])})`;
       return [{
         w: {
-          result: `The results for ${n === 1 ? "one sample" : `${n} samples`} (${words([...new Set(k.steps.map((s) => host.name(s.tool).toLowerCase()))])}) are listed in Table [number].${means.length ? ` Means and standard deviations are: ${means.join(". ")}.` : ""}`,
-          doubts: [...shared.map((s) => ofMany(s, n)), ...(odd.length ? [`${odd.length} of ${n} ${odd.length > 1 ? "need" : "needs"} a look, for the reasons in the table: ${words(odd.length > 6 ? [...odd.slice(0, 5), `${odd.length - 5} more`] : odd)}.`] : [])],
+          result: `The r${what} are listed in Table [number].${means.length ? ` Means and standard deviations are: ${means.join(". ")}.` : ""}`,
+          table: { ...listed(all), title: `R${what}.` },
           method: [...method, ...(n > 1 ? [{ text: `All ${n} were measured in the same way${other.length ? `, but for ${words(other)}, for which the settings were adjusted` : ""}.` }] : [])],
         },
         traces: [...new Set(counting.flatMap((r) => [r.t, ...k.steps.flatMap((s) => (s.tool === "yield" && !apart(k, s, r.t) ? besideYield(asYield(stateFor(k, s, r.t))) : []))]))],

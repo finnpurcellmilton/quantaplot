@@ -1,6 +1,8 @@
 import { plain } from "./ink";
 import { crc32 } from "./png";
 import type { Source } from "./sources";
+import type { Table } from "./tables";
+import { toCheck } from "./working";
 
 /** A stretch of text with one format. */
 export interface Run {
@@ -10,6 +12,8 @@ export interface Run {
   italic?: boolean;
   /** A gap for the author to fill in, highlighted. */
   gap?: boolean;
+  /** The bookmark of the table that this names, by which Word keeps its number right. */
+  to?: string;
 }
 
 /** A figure with its text, ready for a word processor. */
@@ -20,7 +24,8 @@ export interface Page {
   /** What the figure shows, for people who can't see it. */
   alt: string;
   caption: Run[];
-  sections: { heading: string; paragraphs: Run[][] }[];
+  /** The tables stand under the text that speaks of them, as Table 1, Table 2 and so on. */
+  sections: { heading: string; paragraphs: Run[][]; tables?: Table[] }[];
   sources: Source[];
 }
 
@@ -42,6 +47,23 @@ export function runs(text: string, named?: Set<string>): Run[] {
   if (last < text.length) out.push({ text: text.slice(last) });
   return out;
 }
+
+/** Text in which only `_{}` and `^{}` mean something. */
+const scripts = (text: string): Run[] => text.split(/([_^]\{[^{}]*\})/).filter(Boolean).map((s) => (/^[_^]\{/.test(s) ? { text: s.slice(2, -1), script: s[0] === "_" ? "sub" : "super" } : { text: s }));
+
+/** The name of a table inside Word. It is made of what the table holds, so that tables from two figures don't get mixed up in one document. */
+const markOf = ({ title, head, rows }: Table): string => `_Ref${crc32(new TextEncoder().encode(JSON.stringify([title, head, rows])))}`;
+
+/** Where the text names a table that stands under it, Word is told which one, and gives it another number when other tables come before it. */
+const referring = (text: Run[], tables: Table[] = []): Run[] =>
+  text.flatMap((r) => r.text.split(/\b(Table \d+)\b/).filter(Boolean).map((part) => {
+    const t = tables[Number(/^Table (\d+)$/.exec(part)?.[1]) - 1];
+    return { ...r, text: part, ...(t && { to: markOf(t) }) };
+  }));
+
+/** What there is to check about a table, to stand under it in yellow. */
+export const checks = (t: Table): string[] => [...(t.doubts ?? []), ...(t.remarks ?? []).flatMap((r, i) => (r ? [`${t.rows[i][0]}: ${r}`] : []))].map(toCheck);
+const inYellow = (t: Table): Run[][] => checks(t).map((d) => scripts(d).map((r) => ({ ...r, gap: true })));
 
 // XML forbids most control characters even when escaped
 const esc = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
@@ -65,8 +87,10 @@ const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const PACKAGE = "http://schemas.openxmlformats.org/package/2006";
 
-const word = ({ text, script, italic, gap }: Run) =>
-  `<w:r>${script || italic || gap ? `<w:rPr>${italic ? "<w:i/>" : ""}${gap ? '<w:highlight w:val="yellow"/>' : ""}${script ? `<w:vertAlign w:val="${script}script"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
+const word = ({ text, script, italic, gap, to }: Run): string => {
+  const r = `<w:r>${script || italic || gap ? `<w:rPr>${italic ? "<w:i/>" : ""}${gap ? '<w:highlight w:val="yellow"/>' : ""}${script ? `<w:vertAlign w:val="${script}script"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
+  return to ? `<w:fldSimple w:instr=" REF ${to} \\h ">${r}</w:fldSimple>` : r;
+};
 const para = (inside: string, style?: string, more = "") => `<w:p>${style || more ? `<w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}${more}</w:pPr>` : ""}${inside}</w:p>`;
 
 /** A picture in the text. The first one is called rId2, after the styles, and its drawing sId2. */
@@ -83,6 +107,38 @@ function inline(p: Pick<Page, "widthCm" | "heightCm" | "alt">, nth: number, name
   );
 }
 
+/** What the text on a page has room for, in twentieths of a point. */
+const ROOM = Math.floor((MOST_CM / 2.54) * 1440);
+
+/** How wide the columns have to be for their longest cells, in letters of this size. */
+const widthsAt = ({ head, rows }: Table, pt: number): number[] => head.map((h, i) => 260 + 11 * pt * rows.reduce((most, r) => Math.max(most, plain(r[i] ?? "").length), plain(h).length));
+
+/** Where they need more than there is, the widest give way first, as their text can go on in the next line. */
+function fitted(need: number[]): number[] {
+  let [left, many] = [ROOM, need.length];
+  for (const w of [...need].sort((a, b) => a - b)) {
+    if (w * many > left) return need.map((v) => Math.min(v, Math.floor(left / many)));
+    left -= w;
+    many--;
+  }
+  return need;
+}
+
+/** A table as journals set it, with lines above, below and under its head, which stands on each page again. The order of the parts is the one that Word asks for. */
+function tableOf(t: Table, i: number): string {
+  const small = widthsAt(t, 10).reduce((a, b) => a + b, 0) > ROOM;
+  const widths = fitted(widthsAt(t, small ? 8 : 10));
+  const line = (side: "top" | "bottom", size: number) => `<w:${side} w:val="single" w:sz="${size}" w:space="0" w:color="auto"/>`;
+  const row = (cells: string[], top = false) =>
+    `<w:tr><w:trPr><w:cantSplit/>${top ? "<w:tblHeader/>" : ""}</w:trPr>${widths.map((w, c) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${top ? `<w:tcBorders>${line("bottom", 4)}</w:tcBorders><w:vAlign w:val="bottom"/>` : ""}</w:tcPr>${para(scripts(cells[c] ?? "").map(word).join(""), small ? "TableTextSmall" : "TableText", top ? "<w:keepNext/>" : "")}</w:tc>`).join("")}</w:tr>`;
+  const number = `<w:bookmarkStart w:id="${i + 1}" w:name="${markOf(t)}"/>${word({ text: "Table " })}${field("SEQ Table \\* ARABIC", String(i + 1))}<w:bookmarkEnd w:id="${i + 1}"/>`;
+  return (
+    para(number + [{ text: ". " }, ...scripts(t.title ?? "")].map(word).join(""), "Caption", '<w:keepNext/><w:spacing w:before="240" w:after="80"/>') +
+    `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${line("top", 8)}${line("bottom", 8)}</w:tblBorders></w:tblPr><w:tblGrid>${widths.map((w) => `<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>${row(t.head, true)}${t.rows.map((r) => row(r)).join("")}</w:tbl>` +
+    inYellow(t).map((d) => para(d.map(word).join(""), "Caption")).join("")
+  );
+}
+
 function body(p: Page): string {
   const picture = inline(p, 0, "Figure");
   // a real caption field, so that Word numbers it and can list it in a table of figures
@@ -90,15 +146,17 @@ function body(p: Page): string {
   return [
     para(picture, undefined, '<w:keepNext/><w:jc w:val="center"/>'),
     para(number + p.caption.map(word).join(""), "Caption"),
-    ...p.sections.flatMap((s) => [para(word({ text: s.heading }), "Heading2"), ...s.paragraphs.map((r) => para(r.map(word).join("")))]),
+    ...p.sections.flatMap((s) => [para(word({ text: s.heading }), "Heading2"), ...s.paragraphs.map((r) => para(referring(r, s.tables).map(word).join(""))), ...(s.tables ?? []).map(tableOf)]),
     ...(p.sources.length ? [para(word({ text: "References" }), "Heading2"), ...p.sources.map((s, i) => para(word({ text: `${i + 1}. ${s.text}. ${s.url}` }), "Reference"))] : []),
-  ].join("");
+  ].join("").replace(/<\/w:tbl>$/, "</w:tbl><w:p/>"); // a table can't be the last thing in a file
 }
 
 const STYLES = `<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="en-GB"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="264" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
 <w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>
 <w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="26"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepLines/><w:spacing w:before="80" w:after="240" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="20"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:customStyle="1" w:styleId="TableText"><w:name w:val="Table Text"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="20" w:after="20" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="20"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:customStyle="1" w:styleId="TableTextSmall"><w:name w:val="Table Text Small"/><w:basedOn w:val="TableText"/><w:rPr><w:sz w:val="16"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:customStyle="1" w:styleId="Reference"><w:name w:val="Reference"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="60"/><w:ind w:left="357" w:hanging="357"/></w:pPr><w:rPr><w:sz w:val="20"/></w:rPr></w:style></w:styles>`;
 
 export const docx = (p: Page, made = new Date()): Uint8Array<ArrayBuffer> => pack(body(p), [{ png: p.png }], made);
@@ -215,13 +273,24 @@ function zip(files: [name: string, data: Uint8Array][]): Uint8Array<ArrayBuffer>
 /** The style of gaps and doubts. Word needs a word of its own for it. */
 export const YELLOW = "background:yellow;mso-highlight:yellow";
 
-const html = ({ text, script, italic, gap }: Run) => {
+const counted = (code: string, shown: string) => `<!--[if supportFields]><span style='mso-element:field-begin'></span> ${code} <span style='mso-element:field-separator'></span><![endif]-->${shown}<!--[if supportFields]><span style='mso-element:field-end'></span><![endif]-->`;
+const counter = (name: string, n = 1) => counted(`SEQ ${name} \\* ARABIC`, String(n));
+
+const html = ({ text, script, italic, gap, to }: Run) => {
   const tag = script ? (script === "sub" ? "sub" : "sup") : italic ? "i" : "";
   const s = tag ? `<${tag}>${esc(text)}</${tag}>` : esc(text);
-  return gap ? `<span style="${YELLOW}">${s}</span>` : s;
+  return gap ? `<span style="${YELLOW}">${s}</span>` : to ? counted(`REF ${to} \\h`, s) : s;
 };
 
-const counter = (name: string) => `<!--[if supportFields]><span style='mso-element:field-begin'></span> SEQ ${name} \\* ARABIC <span style='mso-element:field-separator'></span><![endif]-->1<!--[if supportFields]><span style='mso-element:field-end'></span><![endif]-->`;
+/** The same table for pasting into Word. */
+function tableHtml(t: Table, i?: number): string {
+  const row = (cells: string[], line: string) => `<tr style="page-break-inside:avoid">${t.head.map((_, c) => `<td valign="${line ? "bottom" : "top"}" style="${line}padding:0cm 5.4pt 0cm 5.4pt"><p class="MsoNormal" style="margin:1.0pt 0cm 1.0pt 0cm;line-height:normal;font-size:10.0pt">${scripts(cells[c] ?? "").map(html).join("")}</p></td>`).join("")}</tr>`;
+  return [
+    ...(i === undefined ? [] : [`<p class="MsoCaption" style="page-break-after:avoid"><a name="${markOf(t)}">Table ${counter("Table", i + 1)}</a>. ${scripts(t.title ?? "").map(html).join("")}</p>`]),
+    `<table class="MsoNormalTable" border="0" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border-top:solid windowtext 1.0pt;border-bottom:solid windowtext 1.0pt"><thead>${row(t.head, "border-top:solid windowtext 1.0pt;border-bottom:solid windowtext .5pt;")}</thead><tbody>${t.rows.map((r) => row(r, "")).join("")}</tbody></table>`,
+    ...inYellow(t).map((d) => `<p class="MsoNormal">${d.map(html).join("")}</p>`),
+  ].join("\n");
+}
 const page = (style: string, content: string) => `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns:m="http://schemas.microsoft.com/office/2004/12/omml"><head><meta charset="utf-8">${style}</head><body>${content}</body></html>`;
 const pt = (cm: number) => Math.round(((cm * 72) / 2.54) * 100) / 100;
 /** Word reads the size in points from the style, and other programs the size in pixels. */
@@ -262,7 +331,7 @@ export function wordHtml(p: Page, base64: string): string {
       `<p class="MsoCaption">Figure ${counter("Figure")}. ${p.caption.map(html).join("")}</p>`,
     );
   }
-  for (const s of p.sections) out.push(`<h2>${esc(s.heading)}</h2>`, ...s.paragraphs.map((r) => `<p class="MsoNormal">${r.map(html).join("")}</p>`));
+  for (const s of p.sections) out.push(`<h2>${esc(s.heading)}</h2>`, ...s.paragraphs.map((r) => `<p class="MsoNormal">${referring(r, s.tables).map(html).join("")}</p>`), ...(s.tables ?? []).map(tableHtml));
   if (p.sources.length) out.push("<h2>References</h2>", ...p.sources.map((s, i) => `<p class="MsoNormal">${i + 1}. ${esc(s.text)}. <a href="${esc(s.url)}">${esc(s.url)}</a></p>`));
   // without this, Word sets a caption in Times. A caption style that the document has already comes first.
   const theme = ["ascii", "hansi", "fareast"].map((k) => `mso-${k}-theme-font:minor-latin;`).join("");
@@ -274,7 +343,7 @@ export function plainText(p: Page): string {
   const flat = (r: Run[]) => r.map((v) => (v.script === "super" ? `^${v.text}` : v.text)).join("");
   return [
     ...(p.widthCm ? [`Figure 1. ${flat(p.caption)}`] : []),
-    ...p.sections.flatMap((s) => [s.heading, ...s.paragraphs.map(flat)]),
+    ...p.sections.flatMap((s) => [s.heading, ...s.paragraphs.map(flat), ...(s.tables ?? []).map((t, i) => [`Table ${i + 1}. ${flat(scripts(t.title ?? ""))}`, ...[t.head, ...t.rows].map((r) => r.map((c) => flat(scripts(c))).join("\t")), ...inYellow(t).map(flat)].join("\n"))]),
     ...(p.sources.length ? ["References", ...p.sources.map((s, i) => `${i + 1}. ${s.text}. ${s.url}`)] : []),
   ].join("\n\n");
 }

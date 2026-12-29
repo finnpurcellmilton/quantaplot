@@ -100,7 +100,8 @@ describe("the names in the guide", () => {
     ["Tools", "Settings", "Save"].forEach((name, i) => files.set(name, tabs[i]));
     /** What comes behind these names in an answer is there. */
     const inside: Record<string, string[]> = { ...PLACES, Tools: ["Tools", "src/ui/measure.ts", "src/ui/micrographs.ts"], Settings: ["Settings"], Save: ["Save"] };
-    const rows = [...readFileSync(join(ROOT, "docs/how-do-i.md"), "utf8").matchAll(/^\| (.+?) \| (.+) \|$/gm)].filter(([, q]) => !/^(How do I|---)/.test(q));
+    const guide = readFileSync(join(ROOT, "docs/how-do-i.md"), "utf8");
+    const rows = [...guide.matchAll(/^\| (.+?) \| (.+) \|$/gm)].filter(([, q]) => !/^(How do I|---)/.test(q));
     expect(rows.length).toBeGreaterThan(70);
     const lost = rows.flatMap(([, question, answer]) => answer.split(". ").flatMap((sentence) => {
       let there: string[] | undefined;
@@ -110,7 +111,9 @@ describe("the names in the guide", () => {
         return found ? [] : [`${question}: ${name}`];
       });
     }));
-    expect(lost).toEqual([]);
+    // and those around the tables, but for the one that shows what bold means
+    const around = guide.split("\n").filter((line) => !line.startsWith("|")).flatMap((line) => [...line.matchAll(/\*\*(.+?)\*\*/g)].map(([, name]) => name)).filter((name) => name !== "bold" && !inside[name] && !isLabel(name));
+    expect([...lost, ...around]).toEqual([]);
   });
 });
 

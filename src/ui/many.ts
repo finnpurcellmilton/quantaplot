@@ -259,6 +259,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
       root.open = true;
       changed();
       root.scrollIntoView({ block: "nearest" });
+      root.querySelector("summary")?.focus({ preventScroll: true });
     } }, text);
     const fresh = () => stepFrom(tool, raw, full() as Record<string, unknown>, t);
     if (!k) return [button("to-many", "Do the same for many files", () => addStep(tool, raw, full() as Record<string, unknown>, t))];

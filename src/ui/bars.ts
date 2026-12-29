@@ -3,6 +3,7 @@ import type { Trace } from "../core/trace";
 import type { Spectrum } from "../core/types";
 import { gridOf, namedIn, tracesFrom } from "../readers/named";
 import { choice, el } from "./dom";
+import { heard } from "./leaving";
 
 /* The table behind a bar chart, where its numbers are typed. */
 
@@ -44,6 +45,7 @@ export function createBars(root: HTMLElement, host: BarsHost) {
   function focus(row: number, column: number): void {
     // leaving a box can draw the table again, so it is left before the next one is looked for
     if (body.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+    heard();
     const b = boxAt(`${row} ${column}`);
     b?.focus();
     b?.select();

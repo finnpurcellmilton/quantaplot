@@ -346,12 +346,8 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
     const wave = chosen === "excitation" || chosen === "emission" ? " (nm)" : "";
     const later = (label: string, key: "first" | "step", hint: string) => {
       const b = typed(set[key], label, (v) => (set[key] = v), hint);
-      // the rest of the form depends on whether both are there. It is built again once the next box has been reached
-      b.onchange = () => setTimeout(() => {
-        const label = document.activeElement?.getAttribute("aria-label");
-        again();
-        if (label) form.querySelector<HTMLElement>(`[aria-label="${CSS.escape(label)}"]`)?.focus();
-      });
+      // the rest of the form depends on whether both are there
+      b.onchange = again;
       return field(label, b);
     };
     out.push(later(`First spectrum at${wave}`, "first", n.known ? "from the names" : "such as 220"), later(`Step to the next${wave}`, "step", n.known ? "from the names" : "such as 5"));

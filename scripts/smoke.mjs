@@ -301,6 +301,53 @@ async function laptop() {
   check("no tool is wider than its column on a laptop", !out.length && count.n > 80, `${count.n} tools${out.length ? `, ${out.join(" | ")}` : ""}`);
 }
 
+/** Nearly every change draws a part of the page again. What is typed next has to arrive all the same, and the keyboard must not get lost. */
+async function typing() {
+  const page = await open();
+  await showExample(page);
+  const settled = (ms = 120) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const box = (label) => page.locator(`#measure input[aria-label="${label}"]`);
+  await press(page)("Band gap");
+  const range = async () => [Number(await box("Fit from, in eV").inputValue()), Number(await box("Fit to, in eV").inputValue())];
+  const waits = page.locator("#measure .form .warn");
+  // both ways the new start lies above the old end, or it would not matter which is typed first
+  for (const [way, from, to] of [["the mouse", 2.32, 2.42], ["Tab", 2.45, 2.52]]) {
+    const old = await range();
+    await box("Fit from, in eV").click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type(String(from));
+    if (way === "Tab") await page.keyboard.press("Tab");
+    else await box("Fit to, in eV").click();
+    await settled();
+    check(`a start above the old end stays in its box, reached with ${way}`, from > old[1] && (await range())[0] === from && /isn\u2019t used yet/.test(await waits.innerText()), `${old.join(" to ")}, then ${(await range()).join(" to ")}`);
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type(String(to));
+    await page.keyboard.press("Enter");
+    await settled();
+    check(`and the range is taken with its end, reached with ${way}`, (await range()).join() === [from, to].join() && !(await waits.count()), (await range()).join(" to "));
+  }
+  const lost = [];
+  let tried = 0;
+  const nowhere = () => page.evaluate(() => document.activeElement === document.body);
+  for (const tool of ["Peaks", "Band gap", "Fit bands", "Quantum yield"]) {
+    if ((await page.locator(`#tools button:text-is("${tool}")`).getAttribute("aria-pressed")) !== "true") await press(page)(tool);
+    const controls = page.locator("#measure :is(select, input[type=checkbox], input[type=radio]):visible:enabled");
+    for (let i = 0; i < Math.min(12, await controls.count()); i++) {
+      const [name, kind] = await controls.nth(i).evaluate((e) => (e.focus(), [e.getAttribute("aria-label") ?? (e.closest("label") ?? e).innerText, e.type]));
+      await page.keyboard.press(kind === "checkbox" ? "Space" : "ArrowDown");
+      await settled();
+      tried++;
+      if (await nowhere()) lost.push(`${tool}: ${name}`);
+    }
+  }
+  check("no choice in a tool loses the keyboard", !lost.length && tried > 15, `${tried} tried${lost.length ? `, lost after ${lost.join(", ")}` : ""}`);
+  await page.locator("#list .remove").first().focus();
+  await page.keyboard.press("Enter");
+  await settled();
+  const next = await page.evaluate(() => document.activeElement.getAttribute("aria-label"));
+  check("after a trace is removed, the keyboard is on the next one", /^Remove /.test(next ?? ""), String(next));
+}
+
 /** Projects, workbooks and ChemDraw files, and work that is saved and opened again. */
 async function saving() {
   let page = await open();
@@ -2343,6 +2390,7 @@ async function bars() {
   await page.selectOption("#bars-as", "group");
   await page.fill("#y0", "10");
   await page.keyboard.press("Tab");
+  await settled();
   check("bars that don't start at zero come with a warning", (await page.locator("#note").innerText()).includes("start at zero"), await page.locator("#note").innerText());
   await page.fill("#y0", "");
   await page.keyboard.press("Tab");
@@ -4794,7 +4842,7 @@ async function student() {
 }
 
 try {
-  const lanes = { layout, laptop, fingers, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, student };
+  const lanes = { layout, laptop, fingers, typing, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, student };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

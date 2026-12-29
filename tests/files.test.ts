@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
 import { openFile, readPasted, type Opened } from "../src/readers";
 import type { Engine } from "../src/readers/openreadout";
+import { leavesOf } from "../src/readers/byhand";
 import { readChemDraw } from "../src/readers/chemdraw";
 import { openCompound } from "../src/readers/compound";
 import { openZip } from "../src/readers/zip";
@@ -217,6 +218,53 @@ describe("files that can't be read", () => {
   it("say so when there is no curve in them", async () => {
     const head = ["URL\tchrom://pc/data/x", "Injection Information:", "Data Points\t1501", "Raw Data:", "Time (min)\tStep (s)\tValue (mAU)"];
     expect(await why(enc(head.join("\r\n")), "standard.txt")).toMatch(/No curve was found in this file/);
+  });
+});
+
+describe("text of which a copy broke off", () => {
+  const rows = wave.map((x, i) => `${x.toFixed(1)},${(1 + i / 100).toFixed(4)},${(0.5 + i / 50).toExponential(4)}`);
+  const text = `Wavelength (nm),one,two\r\n${rows.join("\r\n")}`;
+  const read = async (b: Uint8Array | string, name = "a.csv") => {
+    const o = await openFile(typeof b === "string" ? enc(b) : b, name);
+    return { left: ("left" in o && o.left) || [], curves: traces(o) };
+  };
+  const n = wave.length;
+
+  it("is read without its last line, whose last number may have lost its end", async () => {
+    expect((await read(text)).left).toEqual([]);
+    // the end of the last line, of its last number but one, and of its power of ten
+    for (const lost of [12, 14, 3]) {
+      const { left, curves } = await read(text.slice(0, -lost));
+      expect(curves.map((t) => [t.x.length, t.y[n - 2]])).toEqual([[n - 1, 1.39], [n - 1, 1.28]]);
+      expect(left).toEqual(["a.csv: This file ends in the middle of a line, so it may have been cut off. That line was left out, and more may be missing."]);
+    }
+    // a whole one has lines that end like the others, or no column that runs on
+    expect((await read(rows.map((r, i) => (i ? r : `${r},9`)).join("\n"))).left).toEqual([]);
+    expect((await read(rows.map((r, i) => `${r.split(",")[0]}  ${(i % 5 ? 7.5 : 7).toString().replace(".", ",")}`).join("\n"))).left).toEqual([]);
+    const counts = `_FILEVERSION=2\n_DRIVE='COUPLED'\n_STEPSIZE=0.5\n_START=20\n_COUNTS\n${Array.from({ length: 8 }, (_, i) => Array.from({ length: i < 7 ? 8 : 5 }, (_, k) => 50 + ((i * 7 + k) % 9)).join(" ")).join("\n")}`;
+    const pattern = await read(counts, "a.uxd");
+    expect([pattern.left, pattern.curves[0].x.length]).toEqual([[], 61]);
+  });
+  it("is read up to the zeros that stand in place of its end", async () => {
+    const b = enc(text);
+    b.fill(0, Math.round(b.length / 2));
+    const { left, curves } = await read(b);
+    expect(curves[0].x.length).toBeGreaterThan(n / 2 - 5);
+    expect(curves[1].y.at(-1)).toBeCloseTo(0.5 + (curves[1].x.length - 1) / 50, 9);
+    expect(left).toEqual([expect.stringMatching(/^a\.csv: 50 % of this file are zeros in place of text, so readings are missing at its end\./)]);
+    // by hand, the same lines are there
+    expect((await leavesOf(b, "a.csv"))![0].lines.filter((l) => /\d/.test(l))).toHaveLength(curves[0].x.length);
+  });
+  it("is refused where zeros stand among its numbers", async () => {
+    const [gap, digit, words] = [enc(text), enc(text), enc(text)];
+    gap.fill(0, 300, 400);
+    digit[300 + text.slice(300).search(/\d\d\d\d/)] = 0;
+    words[10] = 0;
+    await expect(read(gap)).rejects.toThrow(/% of this file are zeros in place of text, so readings are missing\. That happens when copying or syncing breaks off\. Look for another copy/);
+    await expect(read(digit)).rejects.toThrow("Some numbers in this file hold zeros in place of digits, so it is damaged. Look for another copy");
+    expect(await leavesOf(gap, "a.csv")).toBeNull();
+    const { left, curves } = await read(words);
+    expect([left, curves[0].x.length, curves[0].xUnit]).toEqual([[], n, "nm"]);
   });
 });
 

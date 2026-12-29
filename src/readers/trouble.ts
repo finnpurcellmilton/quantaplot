@@ -25,11 +25,14 @@ function noTable(name: string, top: string): string | undefined {
   return /^\s*<(!doctype html|html|head)\b/i.test(top) ? "This is a web page, and not the file itself. That happens when a site asks to sign in first. Sign in there, and download the file again." : undefined;
 }
 
-/** What went wrong with a file, in plain words. Those of the program that couldn't read it follow in brackets. `text` is how the file begins, if it is text. */
-export function refusal(e: unknown, name: string, text?: string): ReadError {
+/**
+ * What went wrong with a file, in plain words. Those of the program that couldn't read it follow in brackets. `text` is
+ * how the file begins, if it is text, and `lost` says what is missing from it.
+ */
+export function refusal(e: unknown, name: string, text?: string, lost?: string): ReadError {
   const said = e instanceof ReadError ? e.message : undefined;
   const known = ELSEWHERE.find(([re]) => re.test(name))?.[1] ?? (text === undefined || (said && !said.startsWith("No columns of numbers")) ? undefined : noTable(name, text));
-  if (known) return new ReadError(known);
+  if (known ?? lost) return new ReadError((known ?? lost)!, { cause: e });
   if (e instanceof ReadError) return /(damaged|cut short|too early)[^.]*\.$/.test(e.message) ? new ReadError(`${e.message} ${COPY}`) : e;
   const { code, message = "" } = e as { code?: string; message?: string };
   const say = (what: string, words = ` (${message.replace(/(corrupt file|unsupported feature): /g, "").slice(0, 200)})`) => new ReadError(what + words, { cause: e });
@@ -42,3 +45,72 @@ export function refusal(e: unknown, name: string, text?: string): ReadError {
 
 /** What to say where a file knows how many readings it has, and fewer are there. */
 export const missing = (said: number | undefined, got: number, what = "readings"): string[] => (said && said > got + 1 ? [`The file says that it has ${said} ${what}, and only ${got} could be read. It may have been cut off.`] : []);
+
+/** Is this text throughout? The zeros that a broken copy leaves in it don't count. */
+function isPlain(b: Uint8Array): boolean {
+  let foreign = 0;
+  for (const c of b) {
+    if (c < 32 && c !== 0 && c !== 9 && c !== 10 && c !== 12 && c !== 13 && c !== 26) return false;
+    if (c > 127) foreign++;
+  }
+  return foreign < 0.05 * b.length;
+}
+
+/** Text with two bytes for each letter, of which one is zero in most. */
+function isWide(b: Uint8Array): boolean {
+  const zeros = [0, 0];
+  for (let i = 0; i < b.length; i++) if (b[i] === 0) zeros[i % 2]++;
+  return Math.min(...zeros) < 0.05 * b.length && Math.max(...zeros) > 0.3 * b.length;
+}
+
+const NUMBERS = /^[\s\d.,;:+\-eE"]+$/;
+const letters = (b: Uint8Array) => new TextDecoder("windows-1252").decode(b);
+
+/** Text without zeros. At the end they stand for readings that are missing, and between words they mean nothing. Anywhere else the file can't be read. */
+function withoutZeros(b: Uint8Array): { bytes: Uint8Array; lost?: string } {
+  const share = (n: number, where: string) => `${Math.max(1, Math.round((100 * n) / b.length))} % of this file are zeros in place of text, so readings are missing${where}. That happens when copying or syncing breaks off. ${COPY}`;
+  let end = b.length;
+  while (end && b[end - 1] === 0) end--;
+  const zeros = b.length - end;
+  // the line before them has lost its end
+  if (zeros > 7) while (end && b[end - 1] !== 10 && b[end - 1] !== 13) end--;
+  const text = letters(b.subarray(0, end));
+  const gaps = [...text.matchAll(/\0{8,}/g)];
+  if (gaps.length) throw new ReadError(share(zeros + gaps.reduce((n, m) => n + m[0].length, 0), ""));
+  if (text.split(/[\r\n]+/).some((l) => l.includes("\0") && NUMBERS.test(l.replace(/\0/g, "")))) throw new ReadError(`Some numbers in this file hold zeros in place of digits, so it is damaged. ${COPY}`);
+  return { bytes: b.subarray(0, end).filter((c) => c !== 0), ...(zeros > 7 && { lost: share(zeros, " at its end") }) };
+}
+
+/** Where the last line begins if it isn't whole: with fewer cells than those before it, or a shorter number in a column where all are of one length. */
+function tornLine(b: Uint8Array): number {
+  const tail = letters(b.subarray(Math.max(0, b.length - 20_000)));
+  if (/[\r\n\f\x1a]\s*$/.test(tail) || /^\s*##/.test(letters(b.subarray(0, 100)))) return -1;
+  const lines = tail.split(/\r\n|\n|\r/).slice(1);
+  const last = lines.pop();
+  const before = lines.slice(-40);
+  if (!last || before.length < 4 || ![...before.slice(-4), last].every((l) => NUMBERS.test(l))) return -1;
+  // commas come last, as they can also be the decimal ones of columns that blanks part
+  const sep = [/\t/, /;/, /\s+/, /,/].find((s) => before.every((l) => s.test(l.trim()))) ?? /,/;
+  const cells = (l: string) => l.split(sep).map((c) => c.trim()).filter(Boolean);
+  // counts that are written in lines of ten have no column that runs on, and a last line that is shorter
+  const first = before.slice(-10).map((l) => Number(cells(l)[0]?.replace(",", ".")));
+  if (![1, -1].some((way) => first.every((v, i) => !i || way * (v - first[i - 1]) > 0))) return -1;
+  const [n, own] = [before.slice(-4).map((l) => cells(l).length), cells(last)];
+  const shape = (l: string) => /[.,]\d+(e[+-]?\d+)?"?$/i.exec(cells(l).at(-1) ?? "")?.[0].replace(/\d/g, "0").replace(/[+-]/, "-") ?? "";
+  const one = shape(before[0]);
+  const shorter = before.length === 40 && one !== "" && before.every((l) => shape(l) === one) && shape(last).length < one.length;
+  return n.every((q) => q === n[0]) && (own.length < n[0] || (own.length === n[0] && shorter)) ? b.length - last.length : -1;
+}
+
+/**
+ * A text without what a copy that broke off leaves in it: zeros, and a last line whose last number may have lost its end.
+ * `lost` and `torn` say so. Refuses text in which zeros stand elsewhere.
+ */
+export function mendText(b: Uint8Array): { bytes: Uint8Array; lost?: string; torn?: string } {
+  const holed = b.includes(0);
+  if (!isPlain(b) || (holed && isWide(b))) return { bytes: b };
+  const { bytes, lost } = holed ? withoutZeros(b) : { bytes: b };
+  const at = tornLine(bytes);
+  if (at < 0) return { bytes, lost };
+  return { bytes: bytes.subarray(0, at), lost, torn: "This file ends in the middle of a line, so it may have been cut off. That line was left out, and more may be missing." };
+}

@@ -14,6 +14,7 @@ import { fromShimadzu } from "./shimadzu";
 import { cellSettings, cellsOf, decode, isXray, lostNote, looksLikeText, numbered, oneBelowTheOther, settingsIn, tablesParted, widest } from "./text";
 import { openOldWorkbook } from "./xls";
 import { openWorkbook } from "./xlsx";
+import { mendText } from "./trouble";
 import { isZip, openZip } from "./zip";
 
 /*
@@ -142,8 +143,14 @@ export async function leavesOf(bytes: Uint8Array, name: string): Promise<Leaf[] 
     if (!streams.has("Workbook") && !streams.has("Book")) return null;
     leaves = openOldWorkbook(bytes).map(leafOf);
   } else {
-    if (!looksLikeText(bytes) || /\.(svg|cdxml|cif|mol|sdf)$/i.test(name)) return null;
-    const text = decode(bytes);
+    let whole = bytes;
+    try {
+      whole = mendText(bytes).bytes;
+    } catch {
+      return null;
+    }
+    if (!looksLikeText(whole) || /\.(svg|cdxml|cif|mol|sdf)$/i.test(name)) return null;
+    const text = decode(whole);
     if (isWork(text.slice(0, 4000)) || /^\ufeff?\s*<\??\w/.test(text)) return null;
     leaves = [leafOfText(text)];
   }

@@ -139,7 +139,7 @@ describe("plain tables", () => {
   test("German titles, decimal commas and columns that spaces part", async () => {
     const [a] = await open(["Temperatur;Masse", "\u00b0C;%", ...rows((r) => [r.T, r.left], ";").map((l) => l.replace(/\./g, ","))].join("\n"), "salz.csv");
     expect(brief(a)).toEqual(["salz", "tga", "C", "%", false]);
-    const [b] = await open(["Temperature (\u00b0C) Heat Flow Endo Up (mW)", ...rows((r) => [r.T, 5], "  ")].join("\n").replace(/5\.0000$/, "5.1"), "b.txt");
+    const [b] = await open(["Temperature (\u00b0C) Heat Flow Endo Up (mW)", ...rows((r) => [r.T, 5], "  ")].join("\n").replace(/5\.0000$/, "5.1\n"), "b.txt");
     expect(b.y[0]).toBe(-5);
   });
   test("a title says which way heat that is set free points", async () => {

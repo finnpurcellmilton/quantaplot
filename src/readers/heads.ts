@@ -59,14 +59,15 @@ export function countsRows([head, next, third]: string[], [own, along, readings]
 /**
  * R writes the names of the rows before a table, which are 1, 2, 3 where there are no others, and gives them no title. So the
  * first line has one cell less than the rest, and every title stands one column too early. Where of all numbers only those
- * names are in quotes, that is certain. Otherwise they could be times of 1, 2, 3 s, with a column at the end that nobody gave
- * a title. In a sheet that is usual, and in a text the line is then as long as the others.
+ * names are in quotes, that is certain, and so it is where R or Python printed the table with each title above its column.
+ * Otherwise they could be times of 1, 2, 3 s, with a column at the end that nobody gave a title. In a sheet that is usual,
+ * and in a text the line is then as long as the others.
  */
-export function lacksFirst(titles: string[], rows: string[][], from: "quotes" | "text" | "sheet"): boolean {
+export function lacksFirst(titles: string[], rows: string[][], from: "quotes" | "print" | "text" | "sheet"): boolean {
   const [first, last] = [titles[0], titles.length];
   if (rows.length < 3 || !titles.every(Boolean) || isNumeral(first) || !rows.every((r) => r.length === last + 1 && r[0]) || rows.every((r) => !r[last])) return false;
   const own = rows.map((r) => Number(r[0]));
-  if (from === "quotes" && own.every(Number.isFinite)) return true;
+  if ((from === "quotes" || from === "print") && own.every(Number.isFinite)) return true;
   // names never stand under the title of a quantity
   const named = (r: string[]) => /^[^\d.,+-]/.test(r[0]) && !isMissing(r[0]) && r.slice(1).every((s) => !s || isNumeral(s) || isMissing(s));
   if (rows.every(named)) return isAcross(first) || sayWhat([first]) > 0;

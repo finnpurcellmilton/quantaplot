@@ -105,11 +105,19 @@ export const TAIL = 100;
 /** So many rows show how a table is written. */
 export const ENOUGH = 200;
 
+/** The titles of a table that R or Python printed: the first one ends above the second column, and there is nothing above the first. */
+function printed(line: string, rows: string[]): string[] {
+  const end = /^ +\S.*?(?= {2}|$)/.exec(line)?.[0].length;
+  return end && rows.every((l) => /^\d+ +\S+/.exec(l)?.[0].length === end) ? line.trim().split(/ {2,}/) : [];
+}
+
 /** The lines of a text, with an empty title over the names of the rows if R wrote it. */
 function withFirst(lines: string[]): string[] {
   const top = lines.findIndex((l) => !isBlank(l));
   const rows = lines.slice(top + 1, top + 1 + ENOUGH).filter((l) => !isBlank(l));
   if (rows.length < FEWEST) return lines;
+  const above = printed(lines[top], rows);
+  if (above.length && lacksFirst(above, rows.map((l) => cellsOf(l, " ")), "print")) return lines.map((l, i) => (i === top ? ["", ...above].map((s) => `"${s}"`).join(" ") : l));
   const layout = LAYOUTS.find(({ split }) => split(rows[0]).length > 1 && split(rows[0]).length === split(lines[top]).length + 1);
   const quoted = rows.every((l) => /^"[^"]*"[\t ,;]/.test(l) && /\d/.test(l.replace(/"[^"]*"/g, "")));
   if (!layout || !lacksFirst(layout.split(lines[top]), rows.map(layout.split), quoted ? "quotes" : "text")) return lines;

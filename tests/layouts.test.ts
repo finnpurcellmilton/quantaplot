@@ -428,6 +428,20 @@ describe("a table of R, which has no title over the names of its rows", () => {
     }
   });
 
+  test.each([["R", 1, 1], ["Python", 0, 2]])("can be printed by %s, and copied from there", async (_, first, gap) => {
+    const print = (heads: string[], rows: number[][]) => {
+      const cells = [["", ...heads], ...rows.map((r, i) => [String(i + first), ...r.map(String)])];
+      const wide = cells[0].map((__, c) => Math.max(...cells.map((r) => r[c].length)));
+      return cells.map((r) => r.map((s, c) => (c ? s.padStart(wide[c] + gap) : s.padEnd(wide[c]))).join("")).join("\n");
+    };
+    const rows = NM.map((nm) => [nm, bell(nm, 480), bell(nm, 520)]);
+    isRight(all(readPasted(print(["wavelength", "A", "B"], rows))));
+    const found = all(readPasted(print(["Wavelength (nm)", "Abs"], rows.map((r) => r.slice(0, 2)))));
+    if (gap > 1) expect(found.map(seen)).toEqual([["absorption", "nm", 61, 400, 700, 480]]);
+    const [times, ...none] = all(readPasted(print(["time", "abs"], [0, 1, 2, 5, 10, 20].map((v) => [v, 1 - v / 40]))));
+    expect([times.xTitle, [...times.x], none]).toEqual(["time", [0, 1, 2, 5, 10, 20], []]);
+  });
+
   const falling = NM.map((_, i) => Math.round(2000 * Math.exp(-i / 15)));
   test.each<[string, string, (i: number) => (number | string)[], number, number]>([
     ["marks at the ends of the rows", "Wavelength (nm),Abs", (i) => [NM[i], bell(NM[i], 480), ""], 1, 400],

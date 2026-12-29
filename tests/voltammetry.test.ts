@@ -402,6 +402,14 @@ describe("a solar cell", () => {
     return { x, y: x.map(of) };
   };
   const about = { name: "Cell", density: true, light: 100 };
+  test("under a title such as V (V), hysteresis makes no voltammogram of a cell", () => {
+    const kind = (ways: Way[]) => asElectric({ name: "a", source: "a.txt", kind: "other", x: Float64Array.from(ways[0].x), y: Float64Array.from(ways[0].y), xUnit: "other", yUnit: "", xTitle: "V (V)", yTitle: "J (mA/cm2)", warnings: [], sweeps: ways as Spectrum["sweeps"] }).kind;
+    const y = Float64Array.of(20, 19.99, 19.9, 19.5, 19, 18, 16, 12, 8, 4, 0, -10, -20, -40);
+    const way = (open: number, ohms: number) => ({ y, x: y.map((q, i) => (i ? ideal * Math.log1p((1 - q / 20) * Math.expm1(open / ideal)) - 1e-3 * ohms * q : -0.2)) });
+    const cell = (open: number, ohms: number): Way[] => [{ ...way(1, 2), down: true }, { ...way(open, ohms), down: false }];
+    expect([cell(0.995, 2), cell(0.97, 4), cell(0.92, 15)].map((w) => [loopOf(w), kind(w)])).toEqual([[-1, "iv"], [-1, "iv"], [-1, "iv"]]);
+    expect([waysOf(), waysOf({ k: 1e-5 }), waysOf({ capacitance: 1e-4 })].map(kind)).toEqual(["cv", "cv", "cv"]);
+  });
   test("readings that are far apart give the same power as many", () => {
     // silicon, 36 mA/cm\u00b2 and 0.62 V
     const silicon = (x: number) => 0.036 * (1 - Math.expm1(x / 0.0257) / Math.expm1(0.62 / 0.0257));

@@ -100,7 +100,7 @@ function facing(ways: Way[], see: (x: number, up: number, down: number) => void)
   }
 }
 
-/** +1 where the current is higher while the potential rises, and -1 where it is lower. It is 0 where it is nearly the same both ways, as that of a solar cell. */
+/** +1 where the current is higher while the potential rises, and -1 where it is lower. It is 0 where now one is higher and now the other, as in noise. */
 export function loopOf(ways: Way[]): 1 | -1 | 0 {
   let [sum, all] = [0, 0];
   facing(ways, (_, up, down) => {
@@ -108,6 +108,16 @@ export function loopOf(ways: Way[]): 1 | -1 | 0 {
     all += Math.abs(up - down);
   });
   return Math.abs(sum) <= 0.3 * all ? 0 : sum > 0 ? 1 : -1;
+}
+
+/** Do the two ways lie far apart beside the current itself? In simulated voltammograms of a couple the gap was at least 0.8 of it, and in solar cells with a lot of hysteresis 0.3 to 0.7. */
+export function farApart(ways: Way[]): boolean {
+  let [apart, high] = [0, 0];
+  facing(ways, (_, up, down) => {
+    apart += Math.abs(up - down);
+    high += Math.abs(up + down) / 2;
+  });
+  return loopOf(ways) !== 0 && apart > 0.7 * high;
 }
 
 /**

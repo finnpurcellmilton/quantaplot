@@ -2,7 +2,7 @@ import { unitNow } from "./labels";
 import type { Against, Prep } from "./prepare";
 import { rescaled, type Points } from "./process";
 import type { Kind, Recorded, Spectrum } from "./types";
-import { loopOf } from "./voltammetry";
+import { farApart } from "./voltammetry";
 
 /*
  * Potentials and currents: what the titles of their columns say, the units they are drawn in, and the electrodes that
@@ -80,7 +80,7 @@ export function asElectric(s: Spectrum): Spectrum {
   return {
     ...rest,
     // the current of a device is nearly the same there and back, and that of a voltammogram isn't
-    kind: x.vague && s.sweeps && loopOf(s.sweeps) ? "cv" : x.kind,
+    kind: x.vague && s.sweeps && farApart(s.sweeps) ? "cv" : x.kind,
     xUnit: "V",
     yUnit: y.scale === undefined ? "" : y.per ? "A/cm2" : "A",
     ...own(s),

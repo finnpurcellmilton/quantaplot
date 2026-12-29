@@ -405,7 +405,13 @@ export interface YieldInput {
   standard?: Standard;
 }
 
-export const percent = (phi: number): string => `${100 * phi < 9.95 ? (100 * phi).toFixed(1) : (100 * phi).toFixed(0)}%`;
+/** A share in percent, to two figures below 10%, so that a weak emitter keeps its yield. */
+export function percent(phi: number): string {
+  const v = 100 * phi;
+  return `${v !== 0 && Math.abs(v) < 1e-3 ? figure(v, 2) : minus(Math.abs(v) < 9.95 ? v.toPrecision(2) : v.toFixed(0))}%`;
+}
+/** Its error, in the same unit: 0.5, or 0.004 for a small one. */
+const percentError = (e: number): string => (100 * e >= 0.095 ? (100 * e).toFixed(1) : 100 * e > 1e-5 ? (100 * e).toPrecision(1) : figure(100 * e, 1));
 
 /** From this share of its height on, the end of an emission spectrum is more than noise. */
 const STILL = 0.03;
@@ -502,7 +508,7 @@ export function yieldReport(o: YieldInput): Report {
   const known = o.standard?.error ? o.standard.error / o.standard.phi : 0;
   const scatter = y.error !== undefined && y.error > 0 ? y.error : 0;
   const total = Math.hypot(scatter, known * y.phi);
-  if (known) out.steps.push(`The value for the reference is itself uncertain by \u00b1${o.standard!.error}, which is \u00b1${(100 * known).toFixed(1)}% of the answer.${scatter ? ` With the \u00b1${(100 * scatter).toFixed(1)} from the scatter between dilutions, that makes \u00b1\u221a(${(100 * scatter).toFixed(1)}^{2} + ${(100 * known * y.phi).toFixed(1)}^{2}) = \u00b1${(100 * total).toFixed(1)}.` : ""}`);
+  if (known) out.steps.push(`The value for the reference is itself uncertain by \u00b1${o.standard!.error}, which is \u00b1${(100 * known).toFixed(1)}% of the answer.${scatter ? ` With the \u00b1${percentError(scatter)} from the scatter between dilutions, that makes \u00b1\u221a(${percentError(scatter)}^{2} + ${percentError(known * y.phi)}^{2}) = \u00b1${percentError(total)}.` : ""}`);
   out.steps.push("This holds if both were measured with the same excitation wavelength, slits and detector settings, and the spectra are corrected for the detector's response.");
 
   const none = [...sample, ...reference].filter((q) => !(q.area > 0));
@@ -512,8 +518,8 @@ export function yieldReport(o: YieldInput): Report {
     name: "Quantum yield",
     value: found ? percent(y.phi) : "\u2014",
     note: scatter
-      ? `\u00b1${(100 * total).toFixed(1)} from the scatter between dilutions${known ? " and the error of the reference" : ". The error of the reference is not in it"}`
-      : o.standard ? `against ${o.standard.name} in ${o.standard.solvent}${known ? `, whose own error makes this at least \u00b1${(100 * total).toFixed(1)}` : ""}` : `against a reference of ${o.phiRef}`,
+      ? `\u00b1${percentError(total)} from the scatter between dilutions${known ? " and the error of the reference" : ". The error of the reference is not in it"}`
+      : o.standard ? `against ${o.standard.name} in ${o.standard.solvent}${known ? `, whose own error makes this at least \u00b1${percentError(total)}` : ""}` : `against a reference of ${o.phiRef}`,
   });
   if (o.background && doubted) out.results.push({ name: "Without the straight line", value: otherwise((c) => ({ area: emitted(c.emission, o.range, false).area })), note: "with all of the light in the range" });
   if (lost.size) {

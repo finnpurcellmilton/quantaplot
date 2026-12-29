@@ -5,7 +5,7 @@ import { valueAt } from "../src/core/process";
 import type { Trace } from "../src/core/trace";
 import type { Spectrum } from "../src/core/types";
 import { HC_EV_NM } from "../src/core/units";
-import { plainReport, yieldReport, type Report, type YieldInput } from "../src/core/working";
+import { percent, plainReport, yieldReport, type Report, type YieldInput } from "../src/core/working";
 import { lostIn, STANDARDS } from "../src/core/yield";
 import { yieldInput, type YieldSettings } from "../src/core/yields";
 import { normal } from "../src/example";
@@ -138,6 +138,26 @@ describe("absorbance that isn't absorbed light", () => {
     // noise alone is no offset either: 200 spectra
     const found = Array.from({ length: 200 }, (_, k) => lostIn(absorb(() => 0, 0.05, 300, 800, k + 1), 470)).filter((l) => l && Math.abs(l.least) > 0.05 * 0.05);
     expect(found).toHaveLength(0);
+  });
+});
+
+describe("small yields", () => {
+  const dim = (by: number) => {
+    const s = dots(2.0, 0.3, 490, 850);
+    return { ...s, y: s.y.map((v) => v / by) };
+  };
+
+  test("keep two figures, and so do their errors", () => {
+    const said = (by: number) => {
+      const [r] = ask(dim(by)).results;
+      return [r.value, r.note!.replace(/^.* at least /, "")];
+    };
+    expect(said(1)).toEqual(["32%", "\u00b10.5"]);
+    expect(said(10)).toEqual(["3.2%", "\u00b10.05"]);
+    expect(said(100)).toEqual(["0.32%", "\u00b10.005"]);
+    expect(said(1000)).toEqual(["0.032%", "\u00b10.0005"]);
+    expect(ask(dim(1000)).written.result).toContain("quantum yield of 0.032%, relative to");
+    expect([0.0996, 0.0994, 0.02, 0, 2.4e-6, -0.004].map(percent)).toEqual(["10%", "9.9%", "2.0%", "0.0%", "2.4 \u00d7 10^{\u22124}%", "\u22120.40%"]);
   });
 });
 

@@ -1,5 +1,6 @@
 import { namedIn } from "../readers/named";
 import { cellOf, type Grid } from "../readers/table";
+import { forSheet } from "../core/labels";
 import type { XUnit } from "../core/types";
 
 /** Make an element: `el("p", { className: "small" }, "text", child)`. */
@@ -125,11 +126,10 @@ export const barTables: { make?: (grid: Grid) => void } = {};
 export function copyable(head: string[], rows: string[][], id: string): HTMLElement[] {
   const copied = el("span", { className: "small" });
   copied.setAttribute("role", "status");
-  const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
   const copy = el("button", { type: "button", className: "quiet" }, "Copy the table");
   copy.onclick = async () => {
     try {
-      await navigator.clipboard.writeText([head, ...rows].map((r) => r.map(flat).join("\t")).join("\n"));
+      await navigator.clipboard.writeText([head, ...rows].map((r) => r.map(forSheet).join("\t")).join("\n"));
       copied.textContent = "Copied. Paste it into Excel or Word.";
     } catch (e) {
       copied.textContent = `That didn't work: ${(e as Error).message}`;

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { quiet, runPeaks, type Integration } from "../src/core/chromatogram";
 import { renderFigure, type FigureOptions } from "../src/core/figure";
+import { forSheet } from "../src/core/labels";
 import { relate } from "../src/core/relations";
 import { across, drifting, likeliest, peakNear, runReport, runRows, saidDown, sameIn, sharedPeaks } from "../src/core/runs";
 import { conditionsFrom, describeTaking } from "../src/core/series";
@@ -257,6 +258,10 @@ describe("what the table of a run says", () => {
       const share = Array.from({ length: 25 }, (_, seed) => runPeaks(run([{ t: 3, area: 100, sigma: 0.05, tail }], { to: 6, noise: Math.max(...clean.y) / times, seed: seed + 1 }), SUIT).find((p) => Math.abs(p.t - 3) < 0.1)!.area / 100);
       expect(Math.abs(share.reduce((a, v) => a + v, 0) / share.length - 1)).toBeLessThan(most);
     }
+  });
+
+  test("cells keep their powers of ten and their signs in a spreadsheet", () => {
+    expect(["1.679 \u00d7 10^{5}", "\u22122.5 \u00d7 10^{\u22126}", "\u22123.20", "0.440", "(1.2 \u00b1 0.3) \u00d7 10^{\u22125}", "> 2.1 \u00d7 10^{5}", "D, 10^{\u221210} m^{2}/s", "Q_{1}, CO_{2}", ""].map(forSheet)).toEqual(["1.679e5", "-2.5e-6", "-3.20", "0.440", "(1.2 \u00b1 0.3) \u00d7 10^\u22125", "> 2.1 \u00d7 10^5", "D, 10^\u221210 m2/s", "Q1, CO2", ""]);
   });
 
   test("a height that was cut off has no plates, symmetry or resolution", () => {

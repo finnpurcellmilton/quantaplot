@@ -2,8 +2,8 @@ import type { Series } from "../core/figure";
 import { DISTINCT } from "../core/palette";
 import { formulaText, typedFrom, understand, untyped } from "../core/owned";
 import { relate, repeats, sidesOf, type Answer, type Asked, type Relation } from "../core/relations";
-import { alike, areaRange, axis, axisName, conditionOf, conditionsFrom, cutIn, describeTaking, FROM_PARTICLES, inUnit, isMolar, takeFrom, UNITS, whereTheyDiffer, type Take, type Taken, type Taking, type What } from "../core/series";
-import { likeliest, sameIn, sharedPeaks, type SharedPeak } from "../core/runs";
+import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, inUnit, isMolar, type Take, takeFrom, type Taken, type Taking, UNITS, type What, whereTheyDiffer } from "../core/series";
+import { likeliest, sameIn, type SharedPeak, sharedPeaks } from "../core/runs";
 import type { Kind } from "../core/types";
 import { figure } from "../core/working";
 import { exampleSeries } from "../example";
@@ -63,6 +63,8 @@ const start = () => ({
   straight: false,
   /** Draw repeats of the same condition as their mean. */
   merge: true,
+  /** Saved by version 0.34 or before, which had mM, s or °C over the boxes where nothing gave a unit, and took a range as the table has it. */
+  old: false,
   /** A formula of the user's own, and its values. */
   own: untyped(),
 });
@@ -180,8 +182,6 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     return o.second ? get(o.at, o.called) / get(o.second.at, o.second.called) : get(o.at, o.called);
   }
 
-  const unitFor = (what: What, chosen: string, named: string | undefined) => (UNITS[what].includes(chosen) ? chosen : named !== undefined && UNITS[what].includes(named) ? named : what === "concentration" ? "mM" : UNITS[what][0]);
-
   function work(list: Trace[], s: Settings, points: boolean): Asking {
     const taking = takingOf(list, s);
     const common = { origin: s.origin, form: s.form || undefined, path: parse(s.path), ratio: s.ratio && points, tau: parse(s.tau), end: parse(s.end), straight: s.straight };
@@ -192,20 +192,22 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     const rows: Asking["rows"] = [];
     const readings: Asked["readings"] = [];
     const unknown: NonNullable<Asked["unknown"]> = [];
+    let before: string[] = [];
+    const doubts: string[] = [];
     if (points) {
-      const t = list[0];
-      const said = conditionOf(t.xTitle ?? "");
-      what = s.what || said?.what || "other";
-      unit = unitFor(what, s.unit, said?.what === what ? said.unit : undefined);
-      // "[KI] / mM" is a better name than "Concentration"
-      const bare = (t.xTitle ?? "").replace(/\s*(\/\s*[^/()[\]]+|\([^()]*\))\s*$/, "").trim();
-      title = s.title || (what === "other" ? t.xTitle : bare);
-      given = takenPoints(t);
+      const over = across(list, s);
+      ({ what, unit, title, steps: before } = over);
+      doubts.push(...over.doubts);
+      given = takenPoints(list[0]);
       const [lo, hi] = [parse(s.from) ?? -Infinity, parse(s.to) ?? Infinity];
-      for (const { name, x, y } of list) {
+      list.forEach(({ name, x: as, y }, k) => {
+        const x = over.x[k];
         const own = list.length > 1 ? `${name}, ` : "";
-        for (let i = 0; i < x.length; i++) if (x[i] >= lo && x[i] <= hi) readings.push({ name: `${own}${what === "ph" ? "pH " : ""}${figure(x[i])}${unit && ` ${unit}`}`, x: x[i], y: y[i] });
-      }
+        for (let i = 0; i < x.length; i++) {
+          const v = s.old ? as[i] : x[i];
+          if (v >= lo && v <= hi) readings.push({ name: `${own}${what === "ph" ? "pH " : ""}${figure(x[i])}${unit && ` ${unit}`}`, x: x[i], y: y[i] });
+        }
+      });
       s.unknown.split(/[\s;]+/).filter(Boolean).forEach((v, i, all) => {
         const y = parse(v);
         if (y === undefined) wrong.push(v);
@@ -214,7 +216,10 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     } else {
       const said = conditionsFrom(list.map((t) => t.name));
       what = s.what || said?.what || "concentration";
-      unit = unitFor(what, s.unit, said?.what === what ? said.unit : undefined);
+      const named = said?.what === what ? said.unit : "";
+      unit = UNITS[what].includes(s.unit) ? s.unit : named || (s.old ? (what === "concentration" ? "mM" : UNITS[what][0]) : "");
+      const doubt = doubtOf(what, unit, "the names", named);
+      if (doubt) doubts.push(doubt);
       given = describeTaking(list, taking);
       const key = JSON.stringify(taking);
       list.forEach((t, i) => {
@@ -229,7 +234,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
         else if (text.trim()) wrong.push(text.trim());
       });
     }
-    const asked: Asked = { readings, unknown, what, unit, title, taken: given, relation: "none", ...common, amount: undefined };
+    const asked: Asked = { readings, unknown, what, unit, title, taken: given, relation: "none", ...common, amount: undefined, before, doubts };
     asked.relation = FITS[what].includes(s.relation as Relation) ? (s.relation as Relation) : usual(asked, points);
     asked.amount = parse(asked.relation === "bind" ? s.partner : s.first);
     if (asked.relation === "own") asked.own = s.own;
@@ -297,7 +302,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
       const several = plotted(set).filter((t) => t.xUnit === "other").length;
       const every: [string, string][] = several > 1 ? [["all", `All ${several} that are plotted, as repeats`]] : [];
       form.append(field("Trace", choice([...options(tables()), ...every], a.list.length > 1 ? "all" : String(a.list[0].id), "Trace whose points to use", (v) => {
-        Object.assign(set, { all: v === "all", trace: v === "all" ? set.trace : Number(v), from: "", to: "", what: "", unit: "", title: "", relation: "", form: "" });
+        Object.assign(set, { all: v === "all", trace: v === "all" ? set.trace : Number(v), from: "", to: "", old: false, what: "", unit: "", title: "", relation: "", form: "" });
         again();
       })));
     } else {
@@ -348,11 +353,11 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
       }
     }
     form.append(field(a.points ? "The horizontal axis is" : "What was changed", choice(WHAT, a.what, "What was changed", (v) => {
-      Object.assign(set, { what: v, unit: "", relation: "", form: "" });
+      Object.assign(set, { what: v, unit: "", old: false, relation: "", form: "" });
       again();
     })));
     if (UNITS[a.what].length > 1) {
-      form.append(field("Unit", choice(UNITS[a.what].map((v) => [v, v]), a.unit, "Unit", (v) => {
+      form.append(field("Unit", choice([...(a.unit ? [] : [""]), ...UNITS[a.what]].map((v) => [v, v || "Choose\u2026"]), a.unit, "Unit", (v) => {
         set.unit = v;
         again();
       })));
@@ -438,7 +443,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
       return;
     }
     if (follow) {
-      follow.amount.replaceChildren(rich(a.what === "other" ? a.asked.title || "Value" : a.what === "ph" ? "pH" : `${WHAT.find(([w]) => w === a.what)![1]}, ${a.unit}`));
+      follow.amount.replaceChildren(rich(a.what === "other" ? a.asked.title || "Value" : a.what === "ph" ? "pH" : `${WHAT.find(([w]) => w === a.what)![1]}${a.unit && `, ${a.unit}`}`));
       follow.head.replaceChildren(rich(a.asked.taken.label));
       for (const r of a.rows) follow.cells.get(r.trace.id)?.replaceChildren(Number.isFinite(r.y) ? rich(figure(r.y)) : "\u2014");
       extras(a);
@@ -462,6 +467,8 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     if (typeof r === "string") return say(r);
     if (r.choices.length > 1) answer.append(forms(r));
     if (r.left.length) say(`Not on this plot, because the logarithm or the reciprocal of what is left there isn\u2019t a usable number: ${r.left.map(flat).join(", ")}.`);
+    // with nothing fitted there are no remarks to put these among
+    if (!r.report) answer.append(...a.asked.doubts!.map((v) => el("p", { className: "warn" }, v)));
     if (r.report) {
       const { written } = r.report;
       // the text on areas starts with how they were found
@@ -570,6 +577,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
       set.only = set.only.filter((v) => typeof v === "number");
       set.own = typedFrom(taken(untyped(), set.own));
       set.values = Object.fromEntries(Object.entries(set.values).filter(([, v]) => typeof v === "string"));
+      set.old ||= typeof saved === "object" && saved !== null && !("old" in saved) && [...Object.values(set.values), set.from, set.to].some((v) => v.trim());
     },
     swap(next) {
       const was = set;

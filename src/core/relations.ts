@@ -47,6 +47,10 @@ export interface Asked {
   straight?: boolean;
   /** A formula of the user's own, with what was said about its values. */
   own?: Typed;
+  /** How the readings were made, for the start of the working. */
+  before?: string[];
+  /** What isn't certain about them, whatever is fitted. */
+  doubts?: string[];
 }
 
 export interface Choice {
@@ -139,15 +143,11 @@ export function relate(o: Asked): Answer | string {
   if (new Set(readings.map((r) => r.x)).size < 2) return "All the numbers in the table are the same, so there is nothing to follow.";
   const tall = Math.max(...readings.map((r) => Math.abs(r.y)));
   if (o.relation !== "line" && readings.every((r) => Math.abs(r.y - readings[0].y) <= 1e-9 * tall)) return "The values are all the same, so there is nothing to fit.";
-  const asked = { ...o, readings };
-  if (o.relation === "line") return line(asked, base);
-  if (o.relation === "quench") return quench(asked, base);
-  if (o.relation === "rate") return rate(asked, base);
-  if (o.relation === "bind") return bind(asked, base);
-  if (o.relation === "pka") return pka(asked, base);
-  if (o.relation === "zero") return crossing(asked, base);
-  if (o.relation === "own") return typed(asked, base);
-  return arrhenius(asked, base);
+  const answer = { line, quench, rate, bind, pka, zero: crossing, own: typed, arrhenius }[o.relation]({ ...o, readings }, base);
+  if (typeof answer === "string" || !answer.report) return answer;
+  answer.report.steps.unshift(...(o.before ?? []));
+  answer.report.cautions.unshift(...(o.doubts ?? []));
+  return answer;
 }
 
 const few = (n: number, least: number): string => `This needs at least ${least} samples, and there ${n === 1 ? "is" : "are"} ${n}. With fewer, the curve goes through every point whatever they are, and there is nothing to judge it by.`;
@@ -195,6 +195,7 @@ function line(o: Asked, base: Answer): Answer | string {
   const out = empty();
   const [s, w] = [symbolOf(o), o.taken.words];
   const unit = per(o.unit);
+  const u = o.unit && ` ${o.unit}`;
   const molar = isMolar(o.unit);
   const path = o.path && o.path > 0 ? o.path : 1;
   const beer = o.taken.absorbance && o.what === "concentration" && molar;
@@ -219,7 +220,7 @@ function line(o: Asked, base: Answer): Answer | string {
     const sxy = p6(x.reduce((t, v, i) => t + (v - mx) * (y[i] - my), 0));
     const b = Number((sxy / sxx).toPrecision(5));
     out.steps.push(
-      `The line y = a + b${s} is fitted to ${n} points by least squares, where y is ${w}. The means are ${f6(mx)}${o.unit && ` ${o.unit}`} and ${f6(my)}.`,
+      `The line y = a + b${s} is fitted to ${n} points by least squares, where y is ${w}. The means are ${f6(mx)}${u} and ${f6(my)}.`,
       `Slope: b = \u03a3(${s} \u2212 mean)(y \u2212 mean) / \u03a3(${s} \u2212 mean)^{2} = ${f6(sxy)} / ${f6(sxx)} = ${figure(b, 5)}${unit && ` ${unit}`}.`,
       `Intercept: a = ${f6(my)} \u2212 ${signed(b, 5)} \u00d7 ${f6(mx)} = ${from(my - b * mx, my, b * mx)}.`,
     );
@@ -232,7 +233,7 @@ function line(o: Asked, base: Answer): Answer | string {
   );
   if (beer) {
     const b = Number(slope.value.toPrecision(5));
-    out.steps.push(`Beer and Lambert's law is A = \u03b5cl, so \u03b5 is the slope over the path length: ${figure(b, 5)} ${unit} / ${path} cm = ${figure(b / path)} ${unit} cm^{\u22121}${o.unit === "M" ? "" : `, and with 1 ${o.unit} = 10^{\u2212${-Math.log10(SCALE[o.unit])}} M that is ${figure(b / path / SCALE[o.unit])} M^{\u22121} cm^{\u22121}`}.`);
+    out.steps.push(`Beer and Lambert's law is A = \u03b5cl, so \u03b5 is the slope over the path length: ${figure(b, 5)} ${unit} / ${path} cm = ${figure(b / path)} ${unit} cm^{\u22121}${o.unit === "M" ? "" : `, and with 1${u} = 10^{\u2212${-Math.log10(SCALE[o.unit])}} M that is ${figure(b / path / SCALE[o.unit])} M^{\u22121} cm^{\u22121}`}.`);
   }
 
   // amounts can only be read from a line that is known to rise or fall
@@ -241,8 +242,8 @@ function line(o: Asked, base: Answer): Answer | string {
   if (o.what === "concentration" && sloping && f.sd > 1e-6 * Math.max(...y.map(Math.abs))) {
     const size = Math.abs(slope.value);
     const [detect, quantify] = [(3.3 * f.sd) / size, (10 * f.sd) / size];
-    out.results.push({ name: "Detection limit", value: `${figure(detect, 2)} ${o.unit}`, note: `quantification limit ${figure(quantify, 2)} ${o.unit}` });
-    out.steps.push(`Detection limit: 3.3 s/b = 3.3 \u00d7 ${figure(sd)} / ${figure(size)} = ${figure((3.3 * sd) / Number(size.toPrecision(4)), 3)} ${o.unit}. For amounts it is 10 s/b = 10 \u00d7 ${figure(sd)} / ${figure(size)} = ${figure((10 * sd) / Number(size.toPrecision(4)), 3)} ${o.unit}. Both assume that weak samples scatter as these do.`);
+    out.results.push({ name: "Detection limit", value: `${figure(detect, 2)}${u}`, note: `quantification limit ${figure(quantify, 2)}${u}` });
+    out.steps.push(`Detection limit: 3.3 s/b = 3.3 \u00d7 ${figure(sd)} / ${figure(size)} = ${figure((3.3 * sd) / Number(size.toPrecision(4)), 3)}${u}. For amounts it is 10 s/b = 10 \u00d7 ${figure(sd)} / ${figure(size)} = ${figure((10 * sd) / Number(size.toPrecision(4)), 3)}${u}. Both assume that weak samples scatter as these do.`);
     out.sources.push(CITE.ich);
     out.written.method.push({ text: "Detection and quantification limits are 3.3 and 10 times the residual standard deviation of the calibration line, divided by its slope.", cites: [CITE.ich] });
   }
@@ -254,11 +255,11 @@ function line(o: Asked, base: Answer): Answer | string {
     const lever = o.origin ? at ** 2 / sxx : 1 / n + (at - mx) ** 2 / sxx;
     const error = (f.sd / Math.abs(slope.value)) * Math.sqrt(1 + lever);
     const back = q.expected ? `${figure((100 * at) / q.expected, 4)}%` : "";
-    out.results.push({ name: q.name, value: `${pm(at, error)} ${o.unit}`.trim(), ...(back && { note: `recovery ${back}` }) });
+    out.results.push({ name: q.name, value: `${pm(at, error)}${u}`, ...(back && { note: `recovery ${back}` }) });
     const top = Number(q.y.toPrecision(5)) - a;
-    out.steps.push(`${q.name}: ${cut ? "(y \u2212 a)/b = (" : "y/b = "}${figure(q.y, 5)}${cut ? ` ${a < 0 ? "+" : "\u2212"} ${figure(Math.abs(a), 5)})` : ""} / ${signed(b, 5)} = ${from(top / b, q.y / b, a / b)}${o.unit && ` ${o.unit}`}. Its standard error counts the scatter of one reading and that of the line.`);
+    out.steps.push(`${q.name}: ${cut ? "(y \u2212 a)/b = (" : "y/b = "}${figure(q.y, 5)}${cut ? ` ${a < 0 ? "+" : "\u2212"} ${figure(Math.abs(a), 5)})` : ""} / ${signed(b, 5)} = ${from(top / b, q.y / b, a / b)}${u}. Its standard error counts the scatter of one reading and that of the line.`);
     if (back) out.steps.push(`Recovery of ${q.name}: 100 \u00d7 found / added = 100 \u00d7 ${figure(at, 5)} / ${figure(q.expected!, 5)} = ${back}.`);
-    names.push(`${q.name}: ${`${pm(at, error)} ${o.unit}`.trim()}${back && `, a recovery of ${back}`}`);
+    names.push(`${q.name}: ${pm(at, error)}${u}${back && `, a recovery of ${back}`}`);
     if (at < Math.min(...x) || at > Math.max(...x)) out.cautions.push(`${q.name} lies outside the range of the standards, where the line may no longer hold. ${at > Math.max(...x) ? "Dilute it" : "Add weaker standards"} and measure again.`);
   }
 
@@ -330,9 +331,10 @@ function quench(o: Asked, base: Answer): Answer | string {
   const better = (["two", "part"] as const).filter((k) => gain(k) < 0.05).sort((a, b) => fits[a]!.sum - fits[b]!.sum)[0];
   const form = (o.form && fits[o.form as Form] ? o.form : (better ?? "one")) as Form;
   const f = fits[form]!;
+  const u = o.unit && ` ${o.unit}`;
   const molar = isMolar(o.unit);
   const scale = molar ? SCALE[o.unit] : 1;
-  const unit = molar ? "M^{\u22121}" : per(o.unit);
+  const unit = molar ? " M^{\u22121}" : per(o.unit) && ` ${per(o.unit)}`;
   const k = times(f.v[0], 1 / scale);
   const none = Math.exp(f.scale[0].value);
   const most = Math.max(...x);
@@ -340,20 +342,20 @@ function quench(o: Asked, base: Answer): Answer | string {
   const spare = f.scale[0].error * 100;
 
   const name = { one: "K_{SV}", two: "Larger constant", part: "K_{SV}, for the part that is reached" }[form];
-  out.results.push({ name, value: `${about(k.value, k.error)} ${unit}`.trim(), note: between(k.range, "") });
+  out.results.push({ name, value: `${about(k.value, k.error)}${unit}`, note: between(k.range, "") });
   let second: Fitted | undefined;
   if (form === "two") {
     const found = fitCurve(x, y, smaller(x))?.v[0];
     if (found) {
       second = times(found, 1 / scale);
-      out.results.push({ name: "Smaller constant", value: `${about(second.value, second.error)} ${unit}`.trim(), note: between(second.range, "") });
+      out.results.push({ name: "Smaller constant", value: `${about(second.value, second.error)}${unit}`, note: between(second.range, "") });
     }
   }
   if (form === "part") {
     const a = f.v[1];
     out.results.push({ name: "Part that is reached", value: `${withError(100 * a.value, 100 * a.error)}%`, note: `95%: ${figure(100 * Math.max(a.range[0], 0), 3)} to ${figure(100 * Math.min(a.range[1], 1), 3)}%` });
   }
-  if (form === "one" && k.range[0] > 0) out.results.push({ name: "Half is quenched at", value: `${figure(1 / f.v[0].value, 3)} ${o.unit}`.trim() });
+  if (form === "one" && k.range[0] > 0) out.results.push({ name: "Half is quenched at", value: `${figure(1 / f.v[0].value, 3)}${u}` });
   const kq = o.tau && o.tau > 0 && molar && form !== "two" ? times(k, 1 / (o.tau * 1e-9)) : undefined;
   if (kq) out.results.push({ name: "k_{q}", value: `${about(kq.value, kq.error)} M^{\u22121} s^{\u22121}` });
 
@@ -366,19 +368,19 @@ function quench(o: Asked, base: Answer): Answer | string {
   out.steps.push(
     `${law}, where F is ${o.ratio ? "the value without quencher divided by the ratio in the table" : o.taken.words} and [Q] the ${inWords(o)} of the quencher. ${why}`,
     `The constants and F_{0} are fitted together to all ${n} values by least squares, with every value uncertain by the same percentage. Dividing by one reading of F_{0} instead would pass its error on to every point.`,
-    `Best fit: ${form === "two" ? `K_{1} = ${about(k.value, k.error)} ${unit}${second ? ` and K_{2} = ${about(second.value, second.error)} ${unit}` : ""}` : form === "part" ? `K = ${about(k.value, k.error)} ${unit} and a = ${withError(f.v[1].value, f.v[1].error)}` : `K = ${about(k.value, k.error)} ${unit}`}, with F_{0} = ${figure(none)}${Number.isFinite(spare) && spare > 0 ? `, known to ${figure(spare, 2)}%` : ""}. Points typically lie ${figure(100 * f.sd, 2)}% from the curve.`,
+    `Best fit: ${form === "two" ? `K_{1} = ${about(k.value, k.error)}${unit}${second ? ` and K_{2} = ${about(second.value, second.error)}${unit}` : ""}` : form === "part" ? `K = ${about(k.value, k.error)}${unit} and a = ${withError(f.v[1].value, f.v[1].error)}` : `K = ${about(k.value, k.error)}${unit}`}, with F_{0} = ${figure(none)}${Number.isFinite(spare) && spare > 0 ? `, known to ${figure(spare, 2)}%` : ""}. Points typically lie ${figure(100 * f.sd, 2)}% from the curve.`,
   );
   const [cq, kk] = [p6(most * scale), Number(k.value.toPrecision(5))];
   const last = o.readings.at(-1)!;
   const measured = none / (o.ratio ? 1 / last.y : last.y);
-  if (form === "one") out.steps.push(`To check, at ${figure(most)} ${o.unit}: 1 + ${figure(kk, 5)} \u00d7 ${f6(cq)} = ${figure(1 + kk * cq, 4)}. Measured: ${figure(measured, 4)}.`);
+  if (form === "one") out.steps.push(`To check, at ${figure(most)}${u}: 1 + ${figure(kk, 5)} \u00d7 ${f6(cq)} = ${figure(1 + kk * cq, 4)}. Measured: ${figure(measured, 4)}.`);
   if (form === "two") {
     const k2 = Number((f.v[0].value * f.v[1].value / scale).toPrecision(5));
-    out.steps.push(`To check, at ${figure(most)} ${o.unit}: (1 + ${figure(kk, 5)} \u00d7 ${f6(cq)}) \u00d7 (1 + ${figure(k2, 5)} \u00d7 ${f6(cq)}) = ${figure((1 + kk * cq) * (1 + k2 * cq), 4)}. Measured: ${figure(measured, 4)}.`);
+    out.steps.push(`To check, at ${figure(most)}${u}: (1 + ${figure(kk, 5)} \u00d7 ${f6(cq)}) \u00d7 (1 + ${figure(k2, 5)} \u00d7 ${f6(cq)}) = ${figure((1 + kk * cq) * (1 + k2 * cq), 4)}. Measured: ${figure(measured, 4)}.`);
   }
   if (form === "part") {
     const a = Number(f.v[1].value.toPrecision(5));
-    out.steps.push(`To check, at ${figure(most)} ${o.unit}: F/F_{0} = 1 \u2212 ${figure(a, 5)} + ${figure(a, 5)} / (1 + ${figure(kk, 5)} \u00d7 ${f6(cq)}) = ${figure(1 - a + a / (1 + kk * cq), 4)}. Measured: ${figure(1 / measured, 4)}.`);
+    out.steps.push(`To check, at ${figure(most)}${u}: F/F_{0} = 1 \u2212 ${figure(a, 5)} + ${figure(a, 5)} / (1 + ${figure(kk, 5)} \u00d7 ${f6(cq)}) = ${figure(1 - a + a / (1 + kk * cq), 4)}. Measured: ${figure(1 / measured, 4)}.`);
   }
   if (kq) out.steps.push(`k_{q} = K_{SV}/\u03c4_{0} = ${figure(kk, 5)} / ${figure(o.tau! * 1e-9)} = ${figure(kk / Number((o.tau! * 1e-9).toPrecision(4)))} M^{\u22121} s^{\u22121}, if all of the quenching is by collision.`);
   out.steps.push(RANGE, "This holds if the quencher neither absorbs at the wavelengths of excitation and emission nor dilutes the sample. Correct the values for both first.");
@@ -396,7 +398,7 @@ function quench(o: Asked, base: Answer): Answer | string {
   out.steps.push("Intensities alone can't tell quenching by collision from binding. Lifetimes can: they fall with F in the first, and stay the same in the second.");
   out.sources.push(CITE.photochemistry);
   out.written = {
-    result: `Quenching of ${lower(o.taken.words.replace(/^the /, ""))}: ${form === "two" ? `constants of ${about(k.value, k.error)}${second ? ` and ${about(second.value, second.error)}` : ""} ${unit}` : `K_{SV} = ${about(k.value, k.error)} ${unit}`}${form === "part" ? ` for the ${figure(100 * f.v[1].value, 3)}% of the emission that is quenched` : ""}${kq ? `, k_{q} = ${about(kq.value, kq.error)} M^{\u22121} s^{\u22121}` : ""} (n = ${n}).`,
+    result: `Quenching of ${lower(o.taken.words.replace(/^the /, ""))}: ${form === "two" ? `constants of ${about(k.value, k.error)}${second ? ` and ${about(second.value, second.error)}` : ""}${unit}` : `K_{SV} = ${about(k.value, k.error)}${unit}`}${form === "part" ? ` for the ${figure(100 * f.v[1].value, 3)}% of the emission that is quenched` : ""}${kq ? `, k_{q} = ${about(kq.value, kq.error)} M^{\u22121} s^{\u22121}` : ""} (n = ${n}).`,
     method: [{ text: `Quenching was described with ${law}. The constants and F_{0} were fitted together by least squares to the logarithm of ${o.ratio ? "the values" : o.taken.words}, which gives every reading the same relative uncertainty.`, cites: [CITE.photochemistry] }],
   };
 
@@ -420,9 +422,9 @@ function quench(o: Asked, base: Answer): Answer | string {
     report: out,
     found: [k, ...(form === "two" ? (second ? [second] : []) : form === "part" ? [f.v[1]] : [])],
     choices,
-    heads: ["Quenching", `K${unit && `, ${unit}`}`, "Scatter"],
+    heads: ["Quenching", `K${unit && `,${unit}`}`, "Scatter"],
     form,
-    caption: `Stern\u2013Volmer plot of [sample] in [solvent], from ${o.taken.words}. The line is a fit ${form === "one" ? "with K_{SV} =" : form === "two" ? "with two constants," : "in which a part can't be quenched, with K_{SV} ="} ${form === "two" ? `${figure(k.value, 3)}${second ? ` and ${figure(second.value, 3)}` : ""}` : figure(k.value, 3)} ${unit}.`,
+    caption: `Stern\u2013Volmer plot of [sample] in [solvent], from ${o.taken.words}. The line is a fit ${form === "one" ? "with K_{SV} =" : form === "two" ? "with two constants," : "in which a part can't be quenched, with K_{SV} ="} ${form === "two" ? `${figure(k.value, 3)}${second ? ` and ${figure(second.value, 3)}` : ""}` : figure(k.value, 3)}${unit}.`,
   };
 }
 
@@ -448,6 +450,7 @@ function rate(o: Asked, base: Answer): Answer | string {
   const form = o.form && fits[o.form] ? o.form : usual;
   const f = fits[form]!;
   const unit = per(o.unit) || "per unit of time";
+  const u = o.unit && ` ${o.unit}`;
   const out = empty();
   const seconds = SCALE[o.unit] ?? NaN;
   const [t0, t1] = [Math.min(...x), Math.max(...x)];
@@ -468,13 +471,13 @@ function rate(o: Asked, base: Answer): Answer | string {
     out.results.push({ name: "Rate", value: `${pm(Math.abs(k.value), k.error)} ${unit}`, note: `${k.value < 0 ? "falling" : "rising"}; ${between(k.value < 0 ? [-k.range[1], -k.range[0]] : k.range)}` });
     out.steps.push(`Zero order: the value changes by the same amount in every ${o.unit || "unit of time"}, y = y_{0} ${k.value < 0 ? "\u2212" : "+"} kt, where y is ${o.taken.words}.`, `Best fit: k = ${pm(Math.abs(k.value), k.error)} ${unit}, from y_{0} = ${pm(start, f.scale[1].error)}.`);
     const [last, y5, k5] = [o.readings.at(-1)!, Number(start.toPrecision(5)), Number(Math.abs(k.value).toPrecision(5))];
-    out.steps.push(`To check, at ${figure(last.x)} ${o.unit}: ${figure(y5, 5)} ${k.value < 0 ? "\u2212" : "+"} ${figure(k5, 5)} \u00d7 ${f6(p6(last.x))} = ${from(y5 + Math.sign(k.value) * k5 * p6(last.x), y5)}. Measured: ${figure(last.y)}.`, usualDistance(f));
-    if (half !== undefined) out.steps.push(`Half-life = (y_{0} \u2212 y_{\u221e})/2k${end === undefined ? ", if the value goes on falling to zero," : ` with y_{\u221e} = ${figure(end)}`} = ${figure(half, 3)} ${o.unit}. At this order it depends on how much there was at the start.`);
+    out.steps.push(`To check, at ${figure(last.x)}${u}: ${figure(y5, 5)} ${k.value < 0 ? "\u2212" : "+"} ${figure(k5, 5)} \u00d7 ${f6(p6(last.x))} = ${from(y5 + Math.sign(k.value) * k5 * p6(last.x), y5)}. Measured: ${figure(last.y)}.`, usualDistance(f));
+    if (half !== undefined) out.steps.push(`Half-life = (y_{0} \u2212 y_{\u221e})/2k${end === undefined ? ", if the value goes on falling to zero," : ` with y_{\u221e} = ${figure(end)}`} = ${figure(half, 3)}${u}. At this order it depends on how much there was at the start.`);
   } else {
     const k = f.v[0];
     half = form === "1" ? Math.LN2 / k.value : 1 / k.value;
     const edges: [number, number] = [k.range[1], k.range[0]].map((v) => (v > 0 ? (form === "1" ? Math.LN2 : 1) / v : Infinity)) as [number, number];
-    out.results.push({ name: form === "1" ? "Rate constant k" : "Rate constant, k[A]_{0}", value: `${about(k.value, k.error)} ${unit}`, note: between(k.range) }, { name: form === "1" ? "Half-life" : "First half-life", value: `${figure(half, 3)} ${o.unit}`.trim(), note: between(edges) });
+    out.results.push({ name: form === "1" ? "Rate constant k" : "Rate constant, k[A]_{0}", value: `${about(k.value, k.error)} ${unit}`, note: between(k.range) }, { name: form === "1" ? "Half-life" : "First half-life", value: `${figure(half, 3)}${u}`, note: between(edges) });
     const [b, five] = [f.scale[0], Number(k.value.toPrecision(5))];
     const stop = end === undefined ? "y_{\u221e}" : end === 0 ? "" : figure(end);
     const sign = stop ? `${stop} + ` : "";
@@ -482,9 +485,9 @@ function rate(o: Asked, base: Answer): Answer | string {
     out.steps.push(
       form === "1" ? `First order: y = ${sign}${inner} e^{\u2212kt}, where y is ${o.taken.words}. In every half-life, half of what is left reacts.` : `Second order: y = ${sign}${inner} / (1 + k[A]_{0}t), where y is ${o.taken.words}, for A + A or for two partners that start at the same concentration.`,
       `Best fit: ${form === "1" ? "k" : "k[A]_{0}"} = ${about(k.value, k.error)} ${unit}. The value goes from y_{0} = ${figure(tEnd + b.value)} to ${end === undefined ? `y_{\u221e} = ${pm(f.scale[1].value, f.scale[1].error)}, which is fitted too` : `${figure(end)}, which was given`}.`,
-      form === "1" ? `Half-life = ln 2 / k = ${Math.LN2.toFixed(5)} / ${figure(five, 5)} = ${figure(Math.LN2 / five)} ${o.unit}.` : `First half-life = 1 / (k[A]_{0}) = 1 / ${figure(five, 5)} = ${figure(1 / five)} ${o.unit}. Each one after that is twice as long.`,
+      form === "1" ? `Half-life = ln 2 / k = ${Math.LN2.toFixed(5)} / ${figure(five, 5)} = ${figure(Math.LN2 / five)}${u}.` : `First half-life = 1 / (k[A]_{0}) = 1 / ${figure(five, 5)} = ${figure(1 / five)}${u}. Each one after that is twice as long.`,
     );
-    if (Number.isFinite(seconds) && o.unit !== "s") out.steps.push(`With ${seconds} s in one ${o.unit === "days" ? "day" : o.unit}, that is ${figure(five, 5)} / ${seconds} = ${figure(five / seconds)} s^{\u22121}.`);
+    if (Number.isFinite(seconds) && o.unit !== "s") out.steps.push(`With ${seconds} s in one ${o.unit.replace(/(day|week)s/, "$1")}, that is ${figure(five, 5)} / ${seconds} = ${figure(five / seconds)} s^{\u22121}.`);
     if (form === "2" && o.amount && o.amount > 0) {
       const second = times(k, 1 / o.amount);
       out.results.push({ name: "k", value: `${about(second.value, second.error)} M^{\u22121} ${unit}` });
@@ -493,7 +496,7 @@ function rate(o: Asked, base: Answer): Answer | string {
     const last = o.readings.at(-1)!;
     const [rest, size] = [Number(tEnd.toPrecision(5)), Number(b.value.toPrecision(5))];
     const model = form === "1" ? rest + size * Math.exp(-Number((five * last.x).toPrecision(5))) : rest + size / (1 + five * p6(last.x));
-    out.steps.push(form === "1" ? `To check, at ${figure(last.x)} ${o.unit}: ${figure(rest, 5)} + ${signed(size, 5)} \u00d7 e^{\u2212${figure(Number((five * last.x).toPrecision(5)), 5)}} = ${from(model, rest, size)}. Measured: ${figure(last.y)}.` : `To check, at ${figure(last.x)} ${o.unit}: ${figure(rest, 5)} + ${signed(size, 5)} / (1 + ${figure(five, 5)} \u00d7 ${f6(last.x)}) = ${from(model, rest, size)}. Measured: ${figure(last.y)}.`);
+    out.steps.push(form === "1" ? `To check, at ${figure(last.x)}${u}: ${figure(rest, 5)} + ${signed(size, 5)} \u00d7 e^{\u2212${figure(Number((five * last.x).toPrecision(5)), 5)}} = ${from(model, rest, size)}. Measured: ${figure(last.y)}.` : `To check, at ${figure(last.x)}${u}: ${figure(rest, 5)} + ${signed(size, 5)} / (1 + ${figure(five, 5)} \u00d7 ${f6(last.x)}) = ${from(model, rest, size)}. Measured: ${figure(last.y)}.`);
     out.steps.push(usualDistance(f), RANGE);
     const lives = (t1 - t0) / half!;
     if (end === undefined && lives < (form === "1" ? 2 : 3)) out.cautions.push(`The reaction was followed for only ${figure(lives, 2)} half-li${lives < 1.05 && lives > 0.95 ? "fe" : "ves"}, so where it ends is a guess that the rate depends on. Follow it for longer, or type the end value if you know it.`);
@@ -509,7 +512,7 @@ function rate(o: Asked, base: Answer): Answer | string {
 
   const k = form === "0" ? { ...f.scale[0], value: Math.abs(f.scale[0].value) } : f.v[0];
   out.written = {
-    result: `${capital(o.taken.words)} against time: ${word} order, ${form === "2" ? "k[A]_{0}" : "k"} = ${about(k.value, k.error)} ${unit}${half === undefined ? "" : `, with ${form === "2" ? "a first half-life" : "a half-life"} of ${figure(half, 3)} ${o.unit}`} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).`,
+    result: `${capital(o.taken.words)} against time: ${word} order, ${form === "2" ? "k[A]_{0}" : "k"} = ${about(k.value, k.error)} ${unit}${half === undefined ? "" : `, with ${form === "2" ? "a first half-life" : "a half-life"} of ${figure(half, 3)}${u}`} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).`,
     method: [{ text: `Rate constants were found by fitting ${o.taken.words} against time with the equation for a ${word}-order reaction by unweighted least squares${form === "0" ? "" : end === undefined ? ", with the end value fitted as well" : `, with an end value of ${figure(end)}`}. Errors are one standard error.` }],
   };
   const NAMES: Record<string, string> = { "0": "Zero order", "1": "First order", "2": "Second order" };
@@ -521,7 +524,7 @@ function rate(o: Asked, base: Answer): Answer | string {
     return [{ form: key, name: NAMES[key], cells: [figure(kv, 3), h === undefined ? "\u2014" : figure(h, 3), figure(g.r2, 5)], verdict: key === best[0] ? "Fits best" : gap < 2 ? "Can't be told apart" : gap < 6 ? "Fits less well" : "Clearly worse" }];
   });
 
-  const answer: Answer = { ...base, curve: drawn(f, x), curveName: `${NAMES[form]} fit`, fitted: f.fit, report: out, found: [form === "0" ? f.scale[0] : f.v[0]], choices, heads: ["Order", `k, ${unit}`, `Half-life${o.unit && `, ${o.unit}`}`, "R^{2}"], form, caption: `${base.caption}, with a fit of ${word} order.` };
+  const answer: Answer = { ...base, curve: drawn(f, x), curveName: `${NAMES[form]} fit`, fitted: f.fit, report: out, found: [form === "0" ? f.scale[0] : f.v[0]], choices, heads: ["Order", `k, ${unit}`, `Half-life${o.unit && `,${u}`}`, "R^{2}"], form, caption: `${base.caption}, with a fit of ${word} order.` };
   if (!o.straight || form === "0") return answer;
   const size = f.scale[0].value;
   const turn = (t: number, v: number): [number, number] => {
@@ -576,28 +579,28 @@ function bind(o: Asked, base: Answer): Answer | string {
   const most = Math.max(...x);
   const full = bound(most, k.value, h);
   const out = empty();
-  const u = o.unit;
-  const molar = isMolar(u);
-  out.results.push({ name: "K_{d}", value: `${about(k.value, k.error)} ${u}`.trim(), note: between(k.range) });
-  if (molar) out.results.push({ name: "K_{a}", value: `${figure(1 / (k.value * SCALE[u]), 3)} M^{\u22121}`, note: `log K_{a} = ${(-Math.log10(k.value * SCALE[u])).toFixed(2)}` });
+  const u = o.unit && ` ${o.unit}`;
+  const molar = isMolar(o.unit);
+  out.results.push({ name: "K_{d}", value: `${about(k.value, k.error)}${u}`, note: between(k.range) });
+  if (molar) out.results.push({ name: "K_{a}", value: `${figure(1 / (k.value * SCALE[o.unit]), 3)} M^{\u22121}`, note: `log K_{a} = ${(-Math.log10(k.value * SCALE[o.unit])).toFixed(2)}` });
   out.results.push({ name: "Bound at the last point", value: `${(100 * full).toFixed(0)}%` });
   out.steps.push(
     h
-      ? `One to one binding: y = y_{0} + \u0394\u03b8, where y is ${o.taken.words}, x the ${inWords(o)} that was added and h = ${figure(h)} ${u} that of the partner. The share that is bound is \u03b8 = [s \u2212 (s^{2} \u2212 4hx)^{(1/2)}]/2h, with s = h + x + K_{d}. This counts what binding takes out of the solution.`
+      ? `One to one binding: y = y_{0} + \u0394\u03b8, where y is ${o.taken.words}, x the ${inWords(o)} that was added and h = ${figure(h)}${u} that of the partner. The share that is bound is \u03b8 = [s \u2212 (s^{2} \u2212 4hx)^{(1/2)}]/2h, with s = h + x + K_{d}. This counts what binding takes out of the solution.`
       : `One to one binding: y = y_{0} + \u0394\u03b8 with \u03b8 = x/(K_{d} + x), where y is ${o.taken.words} and x the ${inWords(o)} that was added. This takes the free concentration to be the one added, which holds if the partner is far more dilute than K_{d}.`,
-    `Best fit: K_{d} = ${about(k.value, k.error)} ${u}, from y_{0} = ${pm(start.value, start.error)} with a change of \u0394 = ${pm(change.value, change.error)} when all of it is bound.`,
+    `Best fit: K_{d} = ${about(k.value, k.error)}${u}, from y_{0} = ${pm(start.value, start.error)} with a change of \u0394 = ${pm(change.value, change.error)} when all of it is bound.`,
   );
   const [k5, x6, y5, d5] = [Number(k.value.toPrecision(5)), p6(most), Number(start.value.toPrecision(5)), Number(change.value.toPrecision(5))];
   const last = o.readings.at(-1)!;
   if (!h) {
     const t5 = Number((x6 / (k5 + x6)).toPrecision(5));
-    out.steps.push(`To check, at ${figure(most)} ${u}: \u03b8 = ${f6(x6)} / (${figure(k5, 5)} + ${f6(x6)}) = ${figure(t5, 5)}, so y = ${figure(y5, 5)} ${d5 < 0 ? "\u2212" : "+"} ${figure(Math.abs(d5), 5)} \u00d7 ${figure(t5, 5)} = ${from(y5 + d5 * t5, y5, d5)}. Measured: ${figure(last.y)}.`);
+    out.steps.push(`To check, at ${figure(most)}${u}: \u03b8 = ${f6(x6)} / (${figure(k5, 5)} + ${f6(x6)}) = ${figure(t5, 5)}, so y = ${figure(y5, 5)} ${d5 < 0 ? "\u2212" : "+"} ${figure(Math.abs(d5), 5)} \u00d7 ${figure(t5, 5)} = ${from(y5 + d5 * t5, y5, d5)}. Measured: ${figure(last.y)}.`);
   } else {
     const s = p6(h + most + k5);
     const t5 = Number(bound(most, s - h - most, h).toPrecision(5));
-    out.steps.push(`To check, at ${figure(most)} ${u}: s = ${f6(s)} ${u} and \u03b8 = ${figure(t5, 5)}, so y = ${figure(y5, 5)} ${d5 < 0 ? "\u2212" : "+"} ${figure(Math.abs(d5), 5)} \u00d7 ${figure(t5, 5)} = ${from(y5 + d5 * t5, y5, d5)}. Measured: ${figure(last.y)}.`);
+    out.steps.push(`To check, at ${figure(most)}${u}: s = ${f6(s)}${u} and \u03b8 = ${figure(t5, 5)}, so y = ${figure(y5, 5)} ${d5 < 0 ? "\u2212" : "+"} ${figure(Math.abs(d5), 5)} \u00d7 ${figure(t5, 5)} = ${from(y5 + d5 * t5, y5, d5)}. Measured: ${figure(last.y)}.`);
   }
-  if (molar) out.steps.push(`K_{a} = 1/K_{d} = 1 / ${figure(Number((k.value * SCALE[u]).toPrecision(5)), 5)} = ${figure(1 / Number((k.value * SCALE[u]).toPrecision(5)))} M^{\u22121}.`);
+  if (molar) out.steps.push(`K_{a} = 1/K_{d} = 1 / ${figure(Number((k.value * SCALE[o.unit]).toPrecision(5)), 5)} = ${figure(1 / Number((k.value * SCALE[o.unit]).toPrecision(5)))} M^{\u22121}.`);
   out.steps.push(usualDistance(f), RANGE, "This holds if nothing else binds and adding the partner doesn't dilute the sample. Correct for dilution first.");
   if (!h) out.cautions.push("Type the concentration of the partner that stays the same, if you know it. Without it, K_{d} comes out too large when that isn't far below K_{d}.");
   if (atEnd(sought, k.value) || !Number.isFinite(k.range[1]) || k.range[0] <= 0) out.cautions.push(k.range[0] <= 0 && Number.isFinite(k.range[1]) ? "Binding is too strong for these concentrations: only an upper limit for K_{d} can be given. Use a more dilute sample." : "The points don't fix K_{d}, because they are nearly on a straight line. Go to higher concentrations.");
@@ -610,10 +613,10 @@ function bind(o: Asked, base: Answer): Answer | string {
   strong(o, out);
   out.sources.push(CITE.thordarson);
   out.written = {
-    result: `Binding, from ${o.taken.words}: K_{d} = ${about(k.value, k.error)} ${u} (n = ${n}, ${(100 * full).toFixed(0)}% bound at the highest concentration).`,
-    method: [{ text: `Dissociation constants were found by fitting ${o.taken.words} against the concentration added with the equation for one-to-one binding by unweighted least squares${h ? `, with ${figure(h)} ${u} of the partner in solution and the bound share taken off the free concentration` : ", taking the free concentration to be the one added"}. Errors are one standard error.`, cites: [CITE.thordarson] }],
+    result: `Binding, from ${o.taken.words}: K_{d} = ${about(k.value, k.error)}${u} (n = ${n}, ${(100 * full).toFixed(0)}% bound at the highest concentration).`,
+    method: [{ text: `Dissociation constants were found by fitting ${o.taken.words} against the concentration added with the equation for one-to-one binding by unweighted least squares${h ? `, with ${figure(h)}${u} of the partner in solution and the bound share taken off the free concentration` : ", taking the free concentration to be the one added"}. Errors are one standard error.`, cites: [CITE.thordarson] }],
   };
-  return { ...base, curve: drawn(f, x), curveName: "Fit, 1:1 binding", fitted: f.fit, report: out, found: [k, change, start], caption: `${base.caption}. The line is a fit for one-to-one binding, with K_{d} = ${figure(k.value, 3)} ${u}.` };
+  return { ...base, curve: drawn(f, x), curveName: "Fit, 1:1 binding", fitted: f.fit, report: out, found: [k, change, start], caption: `${base.caption}. The line is a fit for one-to-one binding, with K_{d} = ${figure(k.value, 3)}${u}.` };
 }
 
 /* ---------- pKa ---------- */
@@ -658,6 +661,7 @@ function pka(o: Asked, base: Answer): Answer | string {
 const GAS = 8.314463; // J/(mol K), CODATA 2018
 
 function arrhenius(o: Asked, base: Answer): Answer | string {
+  if (o.unit !== "K" && o.unit !== "\u00b0C") return "An activation energy needs the temperatures in \u00b0C or in K. Choose their unit.";
   const kelvin = o.readings.map((r) => (o.unit === "K" ? r.x : r.x + 273.15));
   if (kelvin.some((v) => v <= 0)) return "These temperatures are below absolute zero. Check their unit.";
   if (o.readings.some((r) => !(r.y > 0))) return "An activation energy needs rate constants above zero at each temperature.";

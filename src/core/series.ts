@@ -7,7 +7,7 @@ import type { Spectrum, XUnit } from "./types";
 import { convertX, isInfrared, isPhoton } from "./units";
 import { areaOf } from "./adsorbed";
 import { isWeight, meanOf, sizePeaks } from "./sizing";
-import { mainFeature, peakRows } from "./working";
+import { figure, mainFeature, peakRows } from "./working";
 import { emitted } from "./yield";
 
 /* A series of spectra: one number from each, and what was changed from one to the next. */
@@ -203,58 +203,121 @@ export function describeTaking(list: Trace[], o: Taking): Taken {
 
 export type What = "concentration" | "time" | "ph" | "temperature" | "other";
 
+const MOLAR = ["M", "mM", "\u03bcM", "nM", "pM"];
+/** By weight. In water, 1 ppm is 1 mg/L. */
+const WEIGHED = ["g/L", "mg/mL", "\u03bcg/mL", "mg/L", "\u03bcg/L", "ppm", "ppb"];
+
 export const UNITS: Record<What, string[]> = {
-  concentration: ["M", "mM", "\u03bcM", "nM", "g/L", "mg/mL", "\u03bcg/mL", "mg/L", "%", "equivalents"],
-  time: ["s", "min", "h", "days"],
+  concentration: [...MOLAR, ...WEIGHED, "%", "equivalents"],
+  time: ["s", "min", "h", "days", "weeks", "ms", "\u03bcs", "ns", "ps"],
   ph: [""],
   temperature: ["\u00b0C", "K"],
   other: [""],
 };
 
-/** How many M, or seconds, one of these is. Units that don't convert are left out. */
-export const SCALE: Record<string, number> = { M: 1, mM: 1e-3, "\u03bcM": 1e-6, nM: 1e-9, s: 1, min: 60, h: 3600, days: 86400, "g/L": 1, "mg/mL": 1, "\u03bcg/mL": 1e-3, "mg/L": 1e-3 };
-export const isMolar = (unit: string): boolean => ["M", "mM", "\u03bcM", "nM"].includes(unit);
+/** How many M, g/L or seconds one of these is. Units that don't convert are left out. */
+export const SCALE: Record<string, number> = { M: 1, mM: 1e-3, "\u03bcM": 1e-6, nM: 1e-9, pM: 1e-12, s: 1, min: 60, h: 3600, days: 86400, weeks: 604800, ms: 1e-3, "\u03bcs": 1e-6, ns: 1e-9, ps: 1e-12, "g/L": 1, "mg/mL": 1, "\u03bcg/mL": 1e-3, "mg/L": 1e-3, "\u03bcg/L": 1e-6, ppm: 1e-3, ppb: 1e-6 };
+export const isMolar = (unit: string): boolean => MOLAR.includes(unit);
 
-/** How people write units in the names of files. */
+/* ---------- units as people write them ---------- */
+
+/** Raised numbers as "^-3", one kind of dash and one kind of micro. */
+const simple = (s: string): string => s.replace(/[\u207a\u207b\u2070\u00b9\u00b2\u00b3\u2074-\u2079]+/g, "^$&").normalize("NFKC").replace(/[\u2010-\u2015\u2212]/g, "-").replace(/\u03bc/g, "u").replace(/[{}]/g, "");
+
+/** Powers of ten of the letters before a unit. */
+const PREFIX: Record<string, number> = { "": 0, d: -1, c: -2, m: -3, u: -6, n: -9, p: -12 };
+/** An amount in a volume: "mol dm-3", "mmol/L", "mg mL-1", "moles per litre". */
+const PER_VOLUME = /^([munp]?)(mol(?:es?|s)?|g(?:rams?)?)(?: ?per |[ /-])?(?:([mucd]?)(?:l|lit(?:re|er)s?)(?:-?1)?|([mcd]?)m-?3)$/i;
+
 const WRITTEN: [RegExp, What, string][] = [
-  [/^m(mol(\/l|\s?l-1|\sdm-3)?|M)$/, "concentration", "mM"],
-  [/^([u\u00b5\u03bc]|micro)(mol(\/l)?|M|molar)$/, "concentration", "\u03bcM"],
-  [/^n(mol\/l|M)$/, "concentration", "nM"],
-  [/^(M|mol\/l|mol\/L)$/, "concentration", "M"],
-  [/^mg\/?m[lL]$/, "concentration", "mg/mL"],
-  [/^[u\u00b5\u03bc]g\/?m[lL]$/, "concentration", "\u03bcg/mL"],
-  [/^(mg\/?[lL]|ppm)$/, "concentration", "mg/L"],
-  [/^g\/?[lL]$/, "concentration", "g/L"],
-  [/^(%|wt%|percent)$/, "concentration", "%"],
-  [/^(eq|equiv|equivalents?)$/, "concentration", "equivalents"],
+  [/^((wt|w|vol|v|mol)(\/(wt|w|vol|v))? ?)?%( ?\(?(wt|w|vol|v)(\/(wt|w|vol|v))?\)?)?$|^percent$/i, "concentration", "%"],
+  [/^ppm$/i, "concentration", "ppm"],
+  [/^ppb$/i, "concentration", "ppb"],
+  [/^(eq|equiv|equivalents?)$/i, "concentration", "equivalents"],
   [/^(s|secs?|seconds?)$/i, "time", "s"],
-  [/^(m|mins?|minutes?)$/, "time", "min"],
+  [/^m$|^(mins?|minutes?|MINS?|MINUTES?|Mins?|Minutes?)$/, "time", "min"],
   [/^(h|hrs?|hours?)$/i, "time", "h"],
   [/^(d|days?)$/i, "time", "days"],
-  [/^(\u00b0\s?C|C|deg\s?C|degC|\u00baC)$/, "temperature", "\u00b0C"],
-  [/^K$/, "temperature", "K"],
+  [/^(wks?|weeks?)$/i, "time", "weeks"],
+  [/^m(s|secs?|seconds?)$/, "time", "ms"],
+  [/^u(s|secs?|seconds?)$/, "time", "\u03bcs"],
+  [/^n(s|secs?|seconds?)$/, "time", "ns"],
+  [/^p(s|secs?|seconds?)$/, "time", "ps"],
+  [/^((\u00b0|o|deg(rees?)?)? ?C|((\u00b0|deg(rees?)?) ?)?[Cc]elsius)$/, "temperature", "\u00b0C"],
+  [/^(K|[Kk]elvins?)$/, "temperature", "K"],
 ];
 
-interface Token {
-  value: number;
-  what?: What;
-  unit?: string;
+interface Unit {
+  what: What;
+  unit: string;
 }
+
+/** The unit that this text is. Nothing else may stand in it, so "?mol/L" is none. */
+function unitIn(text: string): Unit | undefined {
+  const t = simple(text)
+    .replace(/(micro|milli|nano|pico)[ -]?(?=mol|g|l|s)/gi, (p) => (/^micro/i.test(p) ? "u" : p[0].toLowerCase()))
+    .replace(/\^|\((?=-?\d\))|(?<=\d)\)/g, "")
+    .replace(/[\s_.*\u00b7\u22c5\u2219\u2022]+/g, " ")
+    .replace(/ ?([/-]) ?/g, "$1")
+    .trim();
+  const molar = /^([munp]?)(?:M|molar|Molar|MOLAR)$/.exec(t);
+  if (molar) return { what: "concentration", unit: MOLAR[PREFIX[molar[1]] / -3] };
+  const v = PER_VOLUME.exec(t);
+  if (!v) return WRITTEN.flatMap(([q, what, unit]) => (q.test(t) ? [{ what, unit }] : []))[0];
+  // a cubic metre is a thousand litres
+  const volume = v[4] === undefined ? PREFIX[v[3].toLowerCase()] : 3 + 3 * PREFIX[v[4].toLowerCase()];
+  const power = PREFIX[v[1].toLowerCase()] - volume;
+  const small = volume === -3;
+  const unit = /^mol/i.test(v[2]) ? MOLAR[power / -3] : power === 0 ? (small ? "mg/mL" : "g/L") : power === -3 ? (small ? "\u03bcg/mL" : "mg/L") : power === -6 ? "\u03bcg/L" : undefined;
+  return unit ? { what: "concentration", unit } : undefined;
+}
+
+/** The same with a power of ten before it, as in "10^-4 M", where each number counts that many. */
+function amountIn(text: string): (Unit & { by: number }) | undefined {
+  const t = simple(text);
+  const power = /^\s*(?:[x*\u00d7\u00b7]\s*)?(?:10\s*\^?|1e)\s*-\s*(\d{1,2})\s*[x*\u00d7\u00b7]?\s*(?=[^\d\s])/i.exec(t);
+  const unit = unitIn(power ? t.slice(power[0].length) : t);
+  return unit && { ...unit, by: power ? Number(`1e-${power[1]}`) : 1 };
+}
+
+interface Token extends Partial<Unit> {
+  value: number;
+  /** Where the number and its unit stand in the name. */
+  from: number;
+  to: number;
+}
+
+/** The unit behind a number in a name. Files can't be called "mg/L", so "mg-L" and "mgL" are the same. */
+const BEHIND = /^[\s_]*((?:wt|vol)?\.?\s?%|(?:(?:micro|milli|nano|pico|[munp])?(?:mol(?:es?)?|g)(?:(?:\/|[\s_]?per[\s_])[mucd]?(?:l|lit(?:re|er)|m\^?-?3)(?:\^?-1)?|-[mucd]?l(?!-?[a-z\d])|[\s_.\u00b7\u22c5]*[mucd]?[lm]\^?-[13])|(?:\u00b0|deg\.?|o)?\s?C|[a-z]+)(?![a-z\d]))/i;
+/**
+ * Numbers with a power of ten: "1x10-4", "1e-4 M" and "10-4 M". The last two only count before M, as "2e-5 mM" can be
+ * 5 mM of a compound called 2e.
+ */
+const POWERS = [
+  /^(\d+(?:[.,]\d+)?|\.\d+)\s?[x*\u00d7\u00b7]\s?10(?:\^|(?=[-+]))([-+]?\d{1,2})(?!\d)/i,
+  /^(\d+(?:[.,]\d+)?|\.\d+)[eE](-\d{1,2})(?=[\s_]*(?:M(?![a-zA-Z\d])|mol[\s_.]?[/Lld]))/,
+  /^()10(?:\^|(?=-\d{1,2}[\s_]*(?:M(?![a-zA-Z\d])|mol[\s_.]?[/Lld])))(-?\d{1,2})(?!\d)/,
+];
 
 /** The numbers in a name, with the units behind them. */
 function tokens(name: string): Token[] {
   const out: Token[] = [];
   // a dash before a number is a minus only where nothing stands before it; in "dots-5" it isn't
-  const each = /(?<![\d.])((?:^|[\s=(_])[-\u2212])?(\d+(?:[.,]\d+)?|\.\d+)(?:[\s_]*(\u00b0\s?C|deg\s?C|[a-zA-Z\u00b5\u03bc%][a-zA-Z\d%]*(?:\/[a-zA-Z]+)?))?/gu;
-  for (const m of name.matchAll(each)) {
-    const value = Number(m[2].replace(",", ".")) * (m[1] ? -1 : 1);
-    const before = name.slice(0, m.index + (m[1]?.length ?? 0));
-    if (/ph[\s_=]*$/i.test(before) && value >= 0 && value <= 14) {
-      out.push({ value, what: "ph", unit: "" });
-      continue;
+  const each = /(?<![\d.])((?:^|[\s=(_])-)?(\d+(?:[.,]\d+)?|\.\d+)/g;
+  for (let m = each.exec(name); m; m = each.exec(name)) {
+    const from = m.index + (m[1]?.length ?? 0);
+    const before = name.slice(0, from);
+    const power = POWERS.slice(0, /[a-zA-Z\d.-]$/.test(before) && !m[1] ? 2 : 3).map((q) => q.exec(name.slice(from))).find(Boolean);
+    const value = Number(`${((power ? power[1] || "1" : m[2])).replace(",", ".")}e${power?.[2] ?? 0}`) * (m[1] ? -1 : 1);
+    let to = power ? from + power[0].length : each.lastIndex;
+    if (/ph[\s_=]*$/i.test(before) && value >= 0 && value <= 14) out.push({ value, what: "ph", unit: "", from, to });
+    else {
+      const behind = BEHIND.exec(name.slice(to));
+      const known = behind && unitIn(behind[1]);
+      if (known) to += behind[0].length;
+      out.push({ value, ...known, from, to });
     }
-    const known = m[3] ? WRITTEN.find(([q]) => q.test(m[3])) : undefined;
-    out.push(known ? { value, what: known[1], unit: known[2] } : { value });
+    each.lastIndex = to;
   }
   return out;
 }
@@ -270,7 +333,7 @@ export interface Conditions {
 /** What the names of these traces say was changed from one to the next, such as "5 mM", or null when they don't. */
 export function conditionsFrom(names: string[]): Conditions | null {
   if (names.length < 2) return null;
-  const all = names.map(tokens);
+  const all = names.map((n) => tokens(simple(n)));
   let best: (Conditions & { score: number }) | null = null;
   const offer = (what: What, unit: string, values: (number | undefined)[], known: boolean) => {
     const given = values.filter((v) => v !== undefined);
@@ -293,7 +356,7 @@ export function conditionsFrom(names: string[]): Conditions | null {
       const values = picked.map((t) => {
         if (!t) return undefined;
         if (t.value === 0 || !t.unit || t.unit === unit) return t.value;
-        return alike(t.unit, unit) ? Number(((t.value * SCALE[t.unit]) / SCALE[unit]).toPrecision(12)) : undefined;
+        return alike(t.unit, unit) ? inUnit(t.value, t.unit, unit) : undefined;
       });
       offer(what, unit, values, true);
     }
@@ -307,22 +370,133 @@ export function conditionsFrom(names: string[]): Conditions | null {
 }
 
 /** Can one of these units be turned into the other? */
-export const alike = (a: string, b: string): boolean => a === b || (isMolar(a) && isMolar(b)) || (UNITS.time.includes(a) && UNITS.time.includes(b)) || (UNITS.concentration.slice(4, 8).includes(a) && UNITS.concentration.slice(4, 8).includes(b));
+export const alike = (a: string, b: string): boolean => a === b || [MOLAR, WEIGHED, UNITS.time, UNITS.temperature].some((f) => f.includes(a) && f.includes(b));
 
-/** What the title of a column says it holds: "[KI] / mM", "Time (min)" or "pH". */
-export function conditionOf(title: string): { what: What; unit: string } | null {
-  if (/^\s*ph\b/i.test(title)) return { what: "ph", unit: "" };
-  const unit = /[([/]\s*([^()[\]/]+(?:\/[a-zA-Z]+)?)\s*[)\]]?\s*$/.exec(title)?.[1]?.trim() ?? "";
-  const known = WRITTEN.find(([q]) => q.test(unit));
-  if (known) return { what: known[1], unit: known[2] };
-  if (/\b(conc|concentration)\b|^\s*\[.+\]/i.test(title)) return { what: "concentration", unit: "" };
-  if (/\btime\b/i.test(title)) return { what: "time", unit: "" };
-  if (/\btemp(erature)?\b/i.test(title)) return { what: "temperature", unit: "" };
-  return null;
+/** What the title of a column says it holds. */
+export interface Condition extends Unit {
+  /** How many of its unit each number counts: 1e-4 for "10^-4 M". */
+  by: number;
+  /** What stands where the unit should, and isn't one that is known here. */
+  odd?: string;
+  /** The title without its unit. */
+  name: string;
+}
+
+/** A title without what stands between brackets or behind a stroke at its end. */
+const bare = (t: string): string => t.replace(/\s*(\/\s*[^/()[\]]+|\([^()]*\))\s*$/, "").trim();
+
+const SAID: [RegExp, What][] = [[/\bconc(entrations?)?\b|^\[(?!.*\]\s*\/\s*\[).+\]/i, "concentration"], [/\btimes?\b/i, "time"], [/\btemp(erature)?s?\b/i, "temperature"]];
+
+/** Where a unit can stand in a title, and what is left of the title without it. Between brackets or behind a stroke there is nothing else. */
+function placesIn(t: string): { sure: { text: string; name: string }[]; loose: { text: string; name: string }[] } {
+  const end = /^(.*?)\s*(?:\(((?:[^()]|\([^()]*\))*)\)|\[([^[\]]*)\])$/.exec(t);
+  // "[L]/[M]" is a ratio, and "[M]" the concentration of a metal
+  const ratio = end?.[3] !== undefined && (end[1].endsWith("/") || t === "[M]");
+  const stroke = /^((?:[^/()[\]]|\([^()]*\)|\[[^[\]]*\])+)\/\s*(.+)$/.exec(t);
+  const words = t.split(/\s+|_(?!\{)/).filter(Boolean);
+  const inside = [...t.matchAll(/(?<=\S\s*)\(([^()]+)\)|(?<=[^/\s]\s*)\[([^[\]]+)\]/g)].map((m) => ({ text: m[1] ?? m[2], name: `${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}` }));
+  return {
+    sure: [
+      ...(end && !ratio ? [{ text: end[2] ?? end[3], name: end[1] }] : []),
+      // in "Concentration mol/L" the stroke belongs to the unit
+      ...(stroke && /\s$|^\S+$/.test(stroke[1]) ? [{ text: stroke[2].replace(/^\((.*)\)$/, "$1"), name: stroke[1] }] : []),
+      ...inside,
+    ],
+    loose: [4, 3, 2, 1].filter((k) => k < words.length).flatMap((k) => [
+      { text: words.slice(-k).join(" "), name: words.slice(0, -k).join(" ") },
+      { text: words.slice(0, k).join(" "), name: words.slice(k).join(" ") },
+    ]),
+  };
+}
+
+/** What the title of a column says it holds: "[KI] / mM", "Time (min)" or "pH". Null where it is nothing of this kind. */
+export function conditionOf(title: string): Condition | null {
+  const t = title.trim();
+  if (/^ph\b/i.test(t)) return { what: "ph", unit: "", by: 1, name: bare(t) };
+  // a logarithm or a reciprocal is none of these, whatever unit stands behind it
+  if (/^\W*(log|Log|LOG|ln|lg)(10)?\b|^1\s?\//.test(simple(t))) return null;
+  const said = SAID.find(([q]) => q.test(t.replace(/_(?!\{)/g, " ")))?.[1];
+  const tidy = (name: string) => name.replace(/\s+/g, " ").replace(/^\s*(?:of|in)\s|(?:[\s,;:_/]+(?:in)?)$/gi, "").trim();
+  const { sure, loose } = placesIn(t);
+  const whole = t.length > 1 && amountIn(t);
+  if (whole) return { ...whole, name: "" };
+  // with a power of ten before it, the numbers aren't in this unit
+  const turned = (name: string) => /^10{2,}\b|(^|[^a-z\d.])10\s?(\^\s?[-+]?\s?\d|[-+]\s?\d)|[x*\u00d7]\s?\d/.test(simple(name));
+  for (const { text, name } of sure) {
+    const unit = amountIn(text);
+    // letters that are units of other things too: metres, siemens, henries, debyes and coulombs
+    const clear = unit && (unit.what === said || !/^[mSHDC]$/.test(text.trim()) || (text.trim() === "C" ? !/charge|^\W*Q\b/i.test(name) : /^\W*t\W*$/.test(name)));
+    if (clear && !turned(name)) return { ...unit, name: tidy(name) };
+    if (clear) return said || unit.what === "concentration" ? { what: said ?? unit.what, unit: "", by: 1, odd: t, name: tidy(name) } : null;
+  }
+  if (!sure.some((p) => p.text.trim())) for (const { text, name } of loose) {
+    const unit = amountIn(text);
+    // "KI mM" is clear without the word, and "Sample M" or "5 mM" isn't a title of a concentration
+    if (unit && !turned(name) && !/(^|\s)[\d.,]+$/.test(name) && (unit.what === said || (alike(unit.unit, "M") && text.length > 1) || (/\//.test(unit.unit) && text.length > 1))) return { ...unit, name: tidy(name) };
+  }
+  if (!said) return null;
+  const odd = sure.find((p) => p.text.trim() && p.name.trim());
+  return { what: said, unit: "", by: 1, name: tidy(odd?.name ?? t), ...(odd && { odd: odd.text.trim() }) };
 }
 
 /** An amount in another unit. */
-export const inUnit = (v: number, from: string, to: string): number => (from === to || !alike(from, to) ? v : Number(((v * SCALE[from]) / SCALE[to]).toPrecision(12)));
+export function inUnit(v: number, from: string, to: string): number {
+  if (from === to || !alike(from, to)) return v;
+  return Number((from === "\u00b0C" ? v + 273.15 : from === "K" ? v - 273.15 : (v * SCALE[from]) / SCALE[to]).toPrecision(12));
+}
+
+/** The horizontal axis of a table, or of several that are taken together. */
+export interface Across {
+  what: What;
+  /** Empty where nothing gives it. */
+  unit: string;
+  title: string;
+  /** The numbers of each table, in this unit. */
+  x: number[][];
+  /** For the working: how the numbers got into this unit. */
+  steps: string[];
+  doubts: string[];
+}
+
+/** What a table has along its horizontal axis, by its title, and its numbers in the unit that was chosen. */
+export function across(tables: Pick<Spectrum, "name" | "x" | "xTitle">[], chosen: { what: What | ""; unit: string; title: string }): Across {
+  const said = tables.map((t) => conditionOf(t.xTitle ?? ""));
+  const what = chosen.what || said[0]?.what || "other";
+  const own = said.map((c) => (c?.what === what ? c : undefined));
+  const unit = UNITS[what].includes(chosen.unit) ? chosen.unit : (own.find((c) => c?.unit)?.unit ?? "");
+  const first = tables[0].xTitle?.trim() ?? "";
+  const [steps, doubts]: [string[], string[]] = [[], []];
+  const x = tables.map((t, i) => {
+    const c = own[i];
+    const of = tables.length > 1 ? `\u201c${t.name}\u201d` : "the table";
+    const doubt = doubtOf(what, unit, `the title of ${of}`, c?.unit, c?.odd);
+    // brackets can hold a remark as well as a unit, and that needn't worry anybody once a unit was chosen
+    if (doubt) (!unit || c?.unit || /\b10|[/?%\ufffd]/.test(c?.odd ?? "") ? doubts : steps).push(doubt);
+    if (!c?.unit) return [...t.x];
+    const turned = [...t.x].map((v) => inUnit(Number((v * c.by).toPrecision(12)), c.unit, unit));
+    const at = t.x.findIndex((v) => v !== 0 && Number.isFinite(v));
+    if (at >= 0 && turned[at] !== t.x[at]) steps.push(turning(of, c, unit, t.x[at], turned[at]));
+    return turned;
+  });
+  return { what, unit, title: chosen.title || (what === "other" || !unit ? first : (own[0]?.name ?? bare(first))), x, steps: [...new Set(steps)], doubts: [...new Set(doubts)] };
+}
+
+/** How a number of a table got into the unit of the axis, for the working. */
+function turning(of: string, c: Condition, unit: string, v: number, to: number): string {
+  const by = to / v;
+  const f = (n: number) => figure(n, c.what === "temperature" ? 6 : 4);
+  const sum = c.what === "temperature" ? `${f(v)} ${to > v ? "+" : "\u2212"} 273.15` : by >= 1 ? `${f(v)} \u00d7 ${f(by)}` : `${f(v)} / ${f(1 / by)}`;
+  return `${c.by === 1 ? `The numbers of ${of} are in ${c.unit}` : `Each number of ${of} stands for 10^{\u2212${Math.round(-Math.log10(c.by))}} ${c.unit}`}${c.unit === unit ? "" : `, and the axis is in ${unit}`}: ${sum} = ${f(to)} ${unit} for the first above zero.`;
+}
+
+/** What has to be said about a unit: that none is known, or that the one that was chosen isn't the one that is given. */
+export function doubtOf(what: What, unit: string, from: string, own = "", odd = ""): string | undefined {
+  if (UNITS[what].length < 2) return undefined;
+  const all = { concentration: "concentrations", time: "times", temperature: "temperatures" }[what as "time"];
+  if (!unit) return odd ? `\u201c${odd}\u201d in ${from} isn\u2019t a unit that is known here, so the numbers below have none. If it means one of those under \u201cUnit\u201d, choose that one.` : `Nothing says in which unit these ${all} are, so the numbers below have none. Choose it under \u201cUnit\u201d.`;
+  if (own) return alike(own, unit) ? undefined : `${from.charAt(0).toUpperCase()}${from.slice(1)} ${from.endsWith("s") ? "give" : "gives"} ${own}, which can\u2019t be turned into ${unit} here. The ${all} are taken as if they were in ${unit} already.`;
+  return odd ? `\u201c${odd}\u201d in ${from} isn\u2019t a unit that is known here. The ${all} are taken to be in ${unit}, as chosen.` : undefined;
+}
 
 /** For a place typed in nm, where it is on the axis of the figure. */
 export const onAxis = (v: number, t: Trace, unit: XUnit): number => convertX(v, axis(t), unit);

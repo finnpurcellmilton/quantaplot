@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { conditionOf, conditionsFrom, describeTaking, takeFrom, whereTheyDiffer, type Taken, type What } from "../src/core/series";
+import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, takeFrom, whereTheyDiffer, type Taken, type What } from "../src/core/series";
 import { pm, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
@@ -217,8 +217,122 @@ describe("numbers from spectra", () => {
   });
 
   it("reads what a column holds from its title", () => {
-    expect(["[KI] / mM", "Time (min)", "pH", "Temperature (\u00b0C)", "c (uM)", "Conc", "T (K)", "Voltage (V)"].map((t) => conditionOf(t))).toEqual([
-      { what: "concentration", unit: "mM" }, { what: "time", unit: "min" }, { what: "ph", unit: "" }, { what: "temperature", unit: "\u00b0C" }, { what: "concentration", unit: "\u03bcM" }, { what: "concentration", unit: "" }, { what: "temperature", unit: "K" }, null,
+    expect(["[KI] / mM", "Time (min)", "pH", "Temperature (\u00b0C)", "c (uM)", "Conc", "T (K)", "Voltage (V)"].map((t) => conditionOf(t)).map((c) => c && [c.what, c.unit, c.name])).toEqual([
+      ["concentration", "mM", "[KI]"], ["time", "min", "Time"], ["ph", "", "pH"], ["temperature", "\u00b0C", "Temperature"], ["concentration", "\u03bcM", "c"], ["concentration", "", "Conc"], ["temperature", "K", "T"], null,
     ]);
+  });
+});
+
+/** Titles of columns, and the unit that stands in each. Undefined where the title names a unit that isn't known, or none, which the page has to ask for. */
+const TITLES: [title: string, unit: string | undefined, by?: number][] = [
+  // mol per litre, as in textbooks, journals and lab sheets
+  ["Concentration / mol dm-3", "M"], ["Concentration (mol dm\u207b\u00b3)", "M"], ["Concentration (mol dm^-3)", "M"], ["Concentration (mol dm^{-3})", "M"], ["Concentration (mol dm\u22123)", "M"], ["Concentration (mol/dm3)", "M"], ["Concentration (mol/dm\u00b3)", "M"], ["c / (mol dm-3)", "M"],
+  ["Concentration (mol L-1)", "M"], ["Concentration (mol\u00b7L\u207b\u00b9)", "M"], ["Conc. [mol.L-1]", "M"], ["Concentration (molL-1)", "M"], ["Concentration (mol L^(-1))", "M"], ["Concentration / mol/L", "M"], ["CONC (MOL/L)", "M"], ["Concentration (moles per litre)", "M"], ["Concentration (mol/dm-3)", "M"], ["Concentration (Molar)", "M"], ["KMnO4 (M)", "M"], ["c/M", "M"],
+  ["Concentration (mmol/L)", "mM"], ["Concentration (mmol dm-3)", "mM"], ["Concentration (mol m-3)", "mM"], ["Concentration (mol/m\u00b3)", "mM"], ["Concentration (\u00b5mol/mL)", "mM"], ["Concentration (millimolar)", "mM"], ["CONC (MMOL/L)", "mM"], ["Concentration in mM", "mM"], ["[KI], mM", "mM"], ["KI mM", "mM"], ["c_mM", "mM"], ["mM KI", "mM"], ["Concentration (mM) of KI", "mM"], ["Concentration (mM) (corrected)", "mM"],
+  ["Concentration (\u00b5mol/L)", "\u03bcM"], ["Concentration (\u03bcmol/L)", "\u03bcM"], ["Concentration (\u00b5M)", "\u03bcM"], ["[Q] (\u03bcM)", "\u03bcM"], ["Concentration (umol/l)", "\u03bcM"], ["Concentration / umol dm-3", "\u03bcM"], ["Concentration (nmol/mL)", "\u03bcM"], ["Concentration (micromolar)", "\u03bcM"], ["Concentration (micromol L-1)", "\u03bcM"],
+  ["Concentration (nmol/L)", "nM"], ["Concentration / nmol dm-3", "nM"], ["Concentration (nM)", "nM"], ["Concentration (pM)", "pM"], ["Concentration (pmol/L)", "pM"],
+  // each number counts a power of ten
+  ["Concentration (10^-4 M)", "M", 1e-4], ["Concentration / 10-5 mol dm-3", "M", 1e-5], ["c / 10\u207b\u00b3 mol dm\u207b\u00b3", "M", 1e-3], ["[KI] (x10^-6 M)", "M", 1e-6], ["Concentration (1e-4 mol/L)", "M", 1e-4],
+  // by weight
+  ["Concentration (g/L)", "g/L"], ["Concentration (g dm-3)", "g/L"], ["Conc. (mg L-1)", "mg/L"], ["Conc. (mg/dm3)", "mg/L"], ["Conc. (mg/mL)", "mg/mL"], ["Conc. (mg cm-3)", "mg/mL"], ["Conc. (\u00b5g/mL)", "\u03bcg/mL"], ["Conc. (\u00b5g/L)", "\u03bcg/L"], ["Conc. (ng/mL)", "\u03bcg/L"], ["Cu (ppm)", "ppm"], ["Pb (ppb)", "ppb"], ["PVP (wt%)", "%"], ["Conc. (% w/v)", "%"], ["Ligand (equiv.)", "equivalents"],
+  // times and temperatures
+  ["Time / s", "s"], ["Time (seconds)", "s"], ["TIME (MIN)", "min"], ["Time in h", "h"], ["Time (hrs)", "h"], ["Time (ms)", "ms"], ["Delay time (\u00b5s)", "\u03bcs"], ["Time (weeks)", "weeks"], ["T / K", "K"], ["Temp. / \u2103", "\u00b0C"], ["Temperature (oC)", "\u00b0C"], ["T (C)", "\u00b0C"],
+  // no unit, or one that can't be turned into another by its name alone: these are asked for
+  ["Concentration", undefined], ["Conc.", undefined], ["[KI]", undefined], ["[M]", undefined], ["Concentration (nominal)", undefined], ["Concentration (mol/kg)", undefined], ["Concentration / mol kg-1", undefined], ["Concentration (mmol)", undefined], ["Concentration (mol/mL)", undefined], ["Concentration (ng/L)", undefined], ["Concentration (g/100 mL)", undefined], ["Concentration (mg/dL)", undefined], ["Concentration (N)", undefined], ["Concentration (MM)", undefined],
+  // letters that a file lost
+  ["Concentration (?mol/L)", undefined], ["Concentration (?M)", undefined], ["Concentration (\ufffdM)", undefined], ["Concentration (\u00c2\u00b5M)", undefined],
+  // powers of ten that can be read both ways, and logarithms
+  ["Concentration x 10^4 (M)", undefined], ["10^3 c / M", undefined], ["Concentration (10^4 M)", undefined], ["Concentration (M x 10^-4)", undefined], ["Concentration \u00d7 1000 (M)", undefined],
+  ["Time", undefined], ["Time (a.u.)", undefined], ["Time (months)", undefined], ["Temperature", undefined], ["Temperature (\u00b0F)", undefined],
+];
+/** Titles that say nothing about an amount, a time or a temperature. */
+const OTHERS = ["Position (m)", "Length / m", "Conductance (S)", "Charge (C)", "Q (C)", "Dipole moment (D)", "Mass (g)", "Volume (mL)", "Volume of 0.1 M NaOH (mL)", "KI added / mL of 5 mM", "Energy (kJ/mol)", "Uptake (mmol/g)", "Density (g/cm3)", "Molar mass (g/mol)", "Voltage (mV)", "Wavelength (nm)", "Size (um)", "Sample M", "Compound C", "Scan rate / mV s-1", "[L]/[M]", "log c (M)", "ln t (s)", "1/c (M-1)", "Rate (\u03bcM/min)", "Gel %", "C", "M", ""];
+
+describe("units as people write them", () => {
+  it.each(TITLES)("%s", (title, unit, by = 1) => {
+    const c = conditionOf(title)!;
+    expect([title, c.unit, c.by]).toEqual([title, unit ?? "", by]);
+    // whatever stood there is kept, so that the page can name it
+    if (unit === undefined && /[(/]/.test(title)) expect(c.odd).toBeTruthy();
+    if (unit !== undefined) expect(c.name).not.toMatch(/[(/,]\s*$|\bin$/);
+  });
+
+  it("aren't found where there are none", () => {
+    expect(OTHERS.filter((t) => conditionOf(t) !== null)).toEqual([]);
+  });
+
+  it("are read from the names of samples and files", () => {
+    const read = (...names: string[]) => {
+      const c = conditionsFrom(names);
+      return c && [c.what, c.unit, ...c.values];
+    };
+    for (const [unit, values, ...names] of [
+      ["M", [0.1, 0.2], "KMnO4 0.1 mol dm-3", "KMnO4 0.2 mol dm\u207b\u00b3"],
+      ["M", [0.1, 0.2], "0,1 M", "0,2 mol/L"],
+      ["M", [1e-4, 5e-5], "dye 1x10-4 M", "dye 5 \u00d7 10\u207b\u2075 mol dm\u207b\u00b3"],
+      ["M", [1e-4, 1e-5, 1e-6], "dye 10-4 M", "dye_10-5M", "dye 10^-6 M"],
+      ["M", [1e-4, 2.5e-4], "dye 1e-4 M", "dye 2.5e-4M"],
+      ["mM", [5, 10], "5mM-KI", "10mM-KI"],
+      ["mM", [4, 8], "QD10-4mM", "QD10-8mM"],
+      ["mM", [5, 10], "compound 2e-5 mM", "compound 2e-10 mM"],
+      ["\u03bcM", [5, 10, 20], "dye 5 \u00b5mol/L", "dye 10 umol L-1", "dye_20_umol_L-1"],
+      ["\u03bcM", [5, 10], "dye 5 \u03bcmol dm\u22123", "dye 10 micromolar"],
+      ["nM", [5, 10], "dye 5 nmol/L", "dye 10 nM"],
+      ["mg/L", [5, 10, 20], "Cu 5 mg-L", "Cu 10 mgL-1", "Cu 20 mg per L"],
+      ["\u03bcg/mL", [5, 10], "BSA 5 ug mL-1", "BSA 10 \u00b5g/mL"],
+      ["%", [5, 10], "5%PVP", "10 wt% PVP"],
+    ] as [string, number[], ...string[]][]) expect([names, read(...names)]).toEqual([names, ["concentration", unit, ...values]]);
+    expect(read("AIS 24H", "AIS 2 days", "AIS 48 h")).toEqual(["time", "h", 24, 48, 48]);
+    // an amount and not a concentration, a unit that isn't known, and an amino acid
+    for (const names of [["Zn 5 mmol", "Zn 10 mmol"], ["KI 5 mol kg-1", "KI 10 mol kg-1"], ["5 mg L-cysteine", "10 mg L-cysteine"], ["dye 5 ?M", "dye 10 ?M"]]) expect([names, read(...names)]).toEqual([names, ["other", "", 5, 10]]);
+  });
+});
+
+describe("the unit of a table", () => {
+  /** A calibration of permanganate, with 2450 M^-1 cm^-1 when the numbers are in M. */
+  const AMOUNTS = [0, 1e-4, 2e-4, 3e-4, 4e-4, 5e-4];
+  const READ = [0.001, 0.246, 0.489, 0.736, 0.981, 1.224];
+  const table = (xTitle: string, x = AMOUNTS) => ({ name: "KMnO4", x: Float64Array.from(x), xTitle });
+  function calibrated(xTitle: string, chosen: { what?: What; unit?: string } = {}, x = AMOUNTS) {
+    const a = across([table(xTitle, x)], { what: "", unit: "", title: "", ...chosen });
+    const r = solved({ readings: readings(a.x[0], READ), what: a.what, unit: a.unit, title: a.title, taken: ABSORBANCE, relation: "line", before: a.steps, doubts: a.doubts });
+    return { ...a, r, report: r.report!, coefficient: r.report!.results.find((q) => q.name === "Molar absorption coefficient")?.value };
+  }
+
+  it("gives the same absorption coefficient however it is written", () => {
+    const M = "2448 \u00b1 3 M^{\u22121} cm^{\u22121}";
+    for (const [title, x] of [["Concentration (M)", AMOUNTS], ["Concentration (mol dm-3)", AMOUNTS], ["c / mol L\u207b\u00b9", AMOUNTS], ["[KMnO4] (mol/dm\u00b3)", AMOUNTS], ["Concentration (mmol dm^-3)", AMOUNTS.map((v) => v * 1e3)], ["Concentration (\u00b5mol/L)", AMOUNTS.map((v) => v * 1e6)], ["Concentration (10^-4 M)", AMOUNTS.map((v) => v * 1e4)]] as [string, number[]][]) {
+      const c = calibrated(title, {}, x);
+      expect([title, c.coefficient, c.doubts]).toEqual([title, M, []]);
+    }
+    // and in another unit the numbers are turned into it, and not only called by it
+    const c = calibrated("Concentration (mol dm-3)", { unit: "mM" });
+    expect([c.coefficient, c.x[0][2], c.r.xLabel]).toEqual([M, 0.2, "Concentration (mM)"]);
+    expect(c.report.steps[0]).toBe("The numbers of the table are in M, and the axis is in mM: 1.000 \u00d7 10^{\u22124} \u00d7 1000 = 0.1 mM for the first above zero.");
+    expect(calibrated("Concentration (10^-4 M)", { unit: "mM" }, AMOUNTS.map((v) => v * 1e4)).report.steps[0]).toBe("Each number of the table stands for 10^{\u22124} M, and the axis is in mM: 1 / 10 = 0.1 mM for the first above zero.");
+    expect(across([table("T (\u00b0C)", [20, 30])], { what: "", unit: "K", title: "" })).toMatchObject({ x: [[293.15, 303.15]], steps: ["The numbers of the table are in \u00b0C, and the axis is in K: 20 + 273.15 = 293.15 K for the first above zero."] });
+  });
+
+  it("is asked for where the title has none that is known", () => {
+    for (const [title, said] of [["Concentration", "Nothing says in which unit these concentrations are"], ["Concentration (mol/kg)", "\u201cmol/kg\u201d in the title of the table isn\u2019t a unit that is known here"], ["Concentration (?mol/L)", "\u201c?mol/L\u201d in the title"], ["Concentration \u00d7 10^4 (M)", "\u201cConcentration \u00d7 10^4 (M)\u201d in the title"]]) {
+      const c = calibrated(title);
+      expect([title, c.unit, c.coefficient, c.r.xLabel]).toEqual([title, "", undefined, title]);
+      expect(c.report.cautions[0]).toContain(said);
+      expect(JSON.stringify([c.report.results, c.report.steps, c.report.written])).not.toMatch(/ {2}| [,.;:)]|undefined|\bm?M\b/);
+    }
+    // once it is chosen, the coefficient is there, and what couldn't be read is still said
+    expect([calibrated("Concentration", { unit: "M" }).coefficient, calibrated("Concentration", { unit: "M" }).doubts]).toEqual(["2448 \u00b1 3 M^{\u22121} cm^{\u22121}", []]);
+    expect(calibrated("Concentration (mol/kg)", { unit: "M" }).doubts).toEqual(["\u201cmol/kg\u201d in the title of the table isn\u2019t a unit that is known here. The concentrations are taken to be in M, as chosen."]);
+    expect(calibrated("Concentration (nominal)", { unit: "M" })).toMatchObject({ doubts: [], steps: [expect.stringContaining("nominal")] });
+    expect(calibrated("Concentration (mg/L)", { unit: "mM" })).toMatchObject({ x: [AMOUNTS], doubts: ["The title of the table gives mg/L, which can\u2019t be turned into mM here. The concentrations are taken as if they were in mM already."] });
+    expect(doubtOf("concentration", "mM", "the names", "mg/L")).toContain("The names give mg/L");
+    expect(relate(ask("arrhenius", WARM[0], WARM[1], "temperature", "", RATE))).toBe("An activation energy needs the temperatures in \u00b0C or in K. Choose their unit.");
+  });
+
+  it("leaves no gap in the text where there is none", () => {
+    for (const [name, o] of ALL.filter(([, q]) => q.relation !== "arrhenius")) {
+      const r = solved({ ...o, unit: "" });
+      expect([name, / {2}| [,.;:)](?!\d)|undefined|NaN/.exec(plainReport("t", r.report!) + r.caption + r.heads.join())?.[0]]).toEqual([name, undefined]);
+    }
   });
 });

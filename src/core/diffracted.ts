@@ -41,10 +41,32 @@ const least = (v: number): string => {
   return sig(Math.floor(v / place + 1e-9) * place, 2);
 };
 
-export const sizeText = (q: XrdPeak, r: Radiation, o: SizeInput): string => {
+/** The strong lines of one crystal that lie under a peak. */
+export interface Beneath {
+  crystal: string;
+  planes: string[];
+  /** The distances between them take up so much of the width that a size from it is a tenth too small or worse. */
+  hump: boolean;
+}
+
+export const sizeText = (q: XrdPeak, r: Radiation, o: SizeInput, hump = false): string => {
   const s = scherrer(q, r.first, o.instrument, o.K);
-  return s.limit ? `over ${least(s.size)}` : sig(s.size, 2);
+  return s.limit || hump ? `over ${least(s.size)}` : sig(s.size, 2);
 };
+
+/** Which lines of a crystal make up a peak. In small wurtzite dots, (100), (002) and (101) run together into one. */
+export function beneath(q: XrdPeak, all: XrdPeak[], c: Chosen, r: Radiation): Beneath {
+  const near = linesOf(c.crystal, r, Math.min(175, q.at + q.width), cellNear(c))
+    .map((l) => ({ hkl: planeText(l.hkl), at: toTwoTheta(l.q, r.first), height: l.height }))
+    // a line belongs to the peak that lies nearest
+    .filter((l) => Math.abs(l.at - q.at) < 0.7 * q.width && !all.some((p) => Math.abs(l.at - p.at) < Math.abs(l.at - q.at)));
+  const strong = near.filter((l) => l.height > 0.15 * Math.max(...near.map((k) => k.height)));
+  const mean = (f: (l: (typeof near)[number]) => number) => strong.reduce((s, l) => s + l.height * f(l), 0) / strong.reduce((s, l) => s + l.height, 0);
+  const middle = mean((l) => l.at);
+  // widths add up as squares, and 2.355 standard deviations are one width
+  const apart = 2.355 * Math.sqrt(mean((l) => (l.at - middle) ** 2));
+  return { crystal: c.crystal.name, planes: strong.map((l) => l.hkl), hump: apart > q.width * Math.sqrt(1 - 0.9 ** 2) };
+}
 
 /** What was taken in place of a wavelength that the file doesn't tell. */
 const guessedText = (r: Radiation): string =>
@@ -55,8 +77,9 @@ const guessedText = (r: Radiation): string =>
 const leansText = (leans: number): string => `Much of the width comes from the diffractometer. If the width typed for it is wrong by 10%, the size changes by about ${Math.round(10 * leans)}%.`;
 const instrumentCaution = "The width that the diffractometer gives by itself was left at 0.1\u00b0, which is typical and not measured. For crystals this large it matters. Measure a standard with large crystals, such as LaB_{6}, and type the width of its lines.";
 
-export function xrdPeakReport(name: string, q: XrdPeak, all: XrdPeak[], r: Radiation, o: SizeInput): Report {
+export function xrdPeakReport(name: string, q: XrdPeak, all: XrdPeak[], r: Radiation, o: SizeInput, under?: Beneath): Report {
   const s = scherrer(q, r.first, o.instrument, o.K);
+  const floor = s.limit || !!under?.hump;
   const theta = q.at / 2;
   const cautions: string[] = [];
   if (s.limit) cautions.push(`This peak is hardly wider than the diffractometer makes it, so the size is only a lower limit.`);
@@ -64,14 +87,15 @@ export function xrdPeakReport(name: string, q: XrdPeak, all: XrdPeak[], r: Radia
   else if (!s.limit && s.leans > 1) cautions.push(leansText(s.leans));
   if (!Number.isFinite(q.widthError)) cautions.push("The width of this peak ended at the edge of what the fit allows, so it has no error, and the size is only a rough guess. Record it for longer, so that it has more counts.");
   const beside = all.filter((p) => p !== q && Math.abs(p.at - q.at) < 0.8 * (p.width + q.width));
-  if (beside.length) cautions.push(`This peak runs into ${beside.length === 1 ? `the one at ${degrees(beside[0].at, 1)}` : `those at ${list(beside.map((p) => degrees(p.at, 1)))}`}, which makes its width and size less certain. If the crystal has two lines here that weren\u2019t told apart, the size comes out too small.`);
+  if (under?.hump) cautions.push(`This peak can be the lines ${list(under.planes)} of ${under.crystal} together. Much of its width is then the distance between them, and the crystals are larger than Scherrer\u2019s equation says, up to three times for small ones. Tick the crystal under \u201cWhich crystal\u201d and use \u201cFit the pattern\u201d, which knows where its lines are, or take a peak that is one line.`);
+  else if (beside.length) cautions.push(`This peak runs into ${beside.length === 1 ? `the one at ${degrees(beside[0].at, 1)}` : `those at ${list(beside.map((p) => degrees(p.at, 1)))}`}, which makes its width and size less certain. If the crystal has two lines here that weren\u2019t told apart, the size comes out too small.`);
   if (r.guessed) cautions.push(guessedText(r));
   return {
     results: [
       { name: "2\u03b8", value: `${within(q.at, q.error, 4)}\u00b0` },
       { name: "d", value: `${sig(q.d, 4)} \u00c5` },
       { name: "Width (FWHM)", value: `${within(q.width, q.widthError, 3)}\u00b0` },
-      { name: "Size of the crystals", value: s.limit ? `over ${least(s.size)} nm` : `${within(s.size, s.error, 3)} nm`, note: `K = ${o.K}` },
+      { name: "Size of the crystals", value: floor ? `over ${least(s.size)} nm` : `${within(s.size, s.error, 3)} nm`, note: `K = ${o.K}` },
     ],
     steps: [
       `The peak was fitted with a shape between a Gaussian and a Lorentzian (${percent(q.mix)} Lorentzian) on a smooth background${r.second ? ", together with the smaller copy of it that K\u03b1_{2} makes. The numbers are those of K\u03b1_{1}" : ""}. It is at 2\u03b8 = ${within(q.at, q.error, 5)}\u00b0 and ${within(q.width, q.widthError, 3)}\u00b0 wide at half height.`,
@@ -84,7 +108,7 @@ export function xrdPeakReport(name: string, q: XrdPeak, all: XrdPeak[], r: Radia
     cautions,
     sources: [CITE.langford, CITE.halder],
     written: {
-      result: `The XRD peak of ${name} at 2\u03b8 = ${degrees(q.at, 1)} (d = ${sig(q.d, 3)} \u00c5) is ${degrees(q.width, 2)} wide at half height, which gives a crystallite size of ${s.limit ? `at least ${least(s.size)}` : sig(s.size, 2)} nm.`,
+      result: `The XRD peak of ${name} at 2\u03b8 = ${degrees(q.at, 1)} (d = ${sig(q.d, 3)} \u00c5) is ${degrees(q.width, 2)} wide at half height, which gives a crystallite size of ${floor ? `at least ${least(s.size)}` : sig(s.size, 2)} nm.`,
       method: [{ text: `Crystallite sizes were estimated from the widths of peaks in the XRD patterns with Scherrer\u2019s equation (K = ${o.K}), after taking off an instrumental width of ${o.instrument}\u00b0.`, cites: [CITE.langford, CITE.halder] }],
     },
   };

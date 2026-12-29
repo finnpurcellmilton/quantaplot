@@ -30,6 +30,8 @@ export interface MatchInput {
   range?: [number, number];
   /** These were found already, and the others have to explain what they leave. */
   known?: Crystal[];
+  /** A twentieth of the work, for wide lines: which crystal comes nearest, and its cell to about 1%. */
+  rough?: boolean;
 }
 
 type Row = Float64Array<ArrayBuffer>;
@@ -68,7 +70,7 @@ export function matches(all: Points, r: Radiation, crystals: Crystal[], { peaks,
   const p = { x: all.x.subarray(first, end), y: all.y.subarray(first, end) };
   const sigma = uncertainty(all).subarray(first, end);
   const span = p.x[p.x.length - 1] - p.x[0];
-  const n = Math.min(p.x.length, Math.max(300, Math.round(span / 0.1)));
+  const n = Math.min(p.x.length, Math.max(300, Math.round(span / (o.rough ? 0.2 : 0.1))));
   const by = p.x.length / n;
   const [x, y, w]: Row[] = [new Float64Array(n), new Float64Array(n), new Float64Array(n)];
   for (let i = 0; i < n; i++) {
@@ -90,7 +92,7 @@ export function matches(all: Points, r: Radiation, crystals: Crystal[], { peaks,
   // widths of the strongest peaks in 1/Å, and one to either side
   const strong = [...peaks].sort((a, b) => b.area - a.area).slice(0, 5).map((q) => (((Math.max(q.width, LEAST) * Math.PI) / 180) * Math.cos((q.at * Math.PI) / 360)) / r.first);
   const usual = strong.sort((a, b) => a - b)[strong.length >> 1] ?? 0.01;
-  const widths = [0.65, 1, 1.5].map((f) => Math.max(f * usual, 0.0025));
+  const widths = (o.rough ? [1] : [0.65, 1, 1.5]).map((f) => Math.max(f * usual, 0.0025));
 
   const blurred = level(y, x, LEAST);
   const soft = blurred.map((v, i) => v * w[i]);
@@ -118,11 +120,11 @@ export function matches(all: Points, r: Radiation, crystals: Crystal[], { peaks,
     if (lines.length) {
       for (const width of widths) {
         // a line at 1/d of 0.4 moves by a third of its width from one step to the next
-        const steps = Math.ceil((REACH * 0.4) / (0.33 * Math.max(width, 0.003)));
+        const steps = Math.max(o.rough ? 2 : 1, Math.ceil((REACH * 0.4) / (0.33 * Math.max(width, 0.003))));
         const seen = Array.from({ length: 2 * steps + 1 }, (_, i) => ({ scale: 1 + (REACH * (i - steps)) / steps, score: 0 }));
         for (const q of seen) q.score = test(q.scale, width);
         let near = seen.reduce((m, q) => (q.score > m.score ? q : m));
-        for (let by = REACH / steps / 2; by > 0.0003; by /= 2) for (const turn of [-1, 1]) {
+        for (let by = REACH / steps / 2; by > (o.rough ? 0.005 : 0.0003); by /= 2) for (const turn of [-1, 1]) {
           const scale = near.scale + turn * by;
           const score = Math.abs(scale - 1) <= REACH ? test(scale, width) : 0;
           if (score > near.score) near = { scale, score };

@@ -1,5 +1,5 @@
 import type { FigureLabel, Reference, Series } from "../core/figure";
-import { crystalReport, patternReport, sizeText, xrdPeakReport, assign, type Chosen, type SizeInput } from "../core/diffracted";
+import { crystalReport, patternReport, sizeText, xrdPeakReport, assign, beneath, type Beneath, type Chosen, type SizeInput } from "../core/diffracted";
 import { planeText, type Crystal } from "../core/lattice";
 import { list } from "../core/labels";
 import { slot } from "../core/palette";
@@ -101,13 +101,38 @@ export function diffractionTools(p: Parts): DiffractionTools {
     );
   }
 
+  const looked = new WeakMap<Float64Array, { key: string; near: Match[] }>();
+  /** Which lines lie under a peak of this pattern, for the crystals that were ticked or else for the one that comes nearest. */
+  function underneath(t: Trace): (q: XrdPeak) => Beneath | undefined {
+    const [pattern, fit, ticked] = [asAngles(t), xrdPeaks(t), chosen(t)];
+    // lines run together where they are wide
+    if (!ticked.length && !fit.peaks.some((q) => q.width > 1.5)) return () => undefined;
+    const some = ticked.length ? ticked : crystals().filter((c) => madeOf(c, elementsIn(set.elements)));
+    const key = [pattern.radiation.first, ...some.map((c) => c.name)].join("|");
+    let had = looked.get(t.y);
+    if (had?.key !== key) {
+      const near = matches(pattern, pattern.radiation, some, fit, { rough: true });
+      looked.set(t.y, (had = { key, near: ticked.length ? near : near.slice(0, 1).filter((m) => m.alike > 0.7) }));
+    }
+    const { near } = had;
+    return (q) => {
+      const each = near.map((match) => beneath(q, fit.peaks, { crystal: match.crystal, match }, pattern.radiation));
+      return each.find((b) => b.hump) ?? each.find((b) => b.planes.length) ?? each[0];
+    };
+  }
+
   function peaksResult(): void {
     if (!patterns().length) return say("This needs a diffraction pattern.");
     const t = current();
     const peaks = listed(t);
     if (!peaks.length) return say("No peak stands out clearly from the background of this pattern.");
     const { radiation } = asAngles(t);
-    const main = peaks.reduce((a, b) => (b.area > a.area ? b : a));
+    const under = underneath(t);
+    const largest = (some: XrdPeak[]) => some.reduce((a, b) => (b.area > a.area ? b : a));
+    // the largest, unless several lines run together there or it isn't one of the crystal
+    const single = peaks.filter((q) => under(q)?.planes.length === 1);
+    const top = largest(peaks), lines = under(top);
+    const main = lines && (lines.hump || !lines.planes.length) && single.length ? largest(single) : top;
     // from sample to sample a line moves by more than it does in one pattern
     const reach = p.strict ? 0.5 : 0.1;
     const near = peaks.filter((q) => set.at !== undefined && Math.abs(q.at - set.at) < reach).sort((a, b) => Math.abs(a.at - set.at!) - Math.abs(b.at - set.at!))[0];
@@ -136,11 +161,11 @@ export function diffractionTools(p: Parts): DiffractionTools {
         p.refresh();
         answer.querySelector<HTMLInputElement>("input[type=radio]:checked")?.focus();
       };
-      const cells = [q.at.toFixed(2), sig(q.d, 4), q.width.toFixed(q.width < 1 ? 3 : 2), sig(100 * q.share, 2), sizeText(q, radiation, o)];
+      const cells = [q.at.toFixed(2), sig(q.d, 4), q.width.toFixed(q.width < 1 ? 3 : 2), sig(100 * q.share, 2), sizeText(q, radiation, o, under(q)?.hump)];
       return pointing(el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box([q], `Name ${where} on the figure`, q.at.toFixed(2)))), "2theta", q.at);
     });
     answer.append(table(["", "2\u03b8, \u00b0", "d, \u00c5", "FWHM, \u00b0", "Area, %", "Size, nm", el("label", { className: "check" }, box(peaks, "Name every peak on the figure", "all"), " On the figure")], rows, "xrd-peaks"));
-    show(`${t.name}, peak at ${mine.at.toFixed(1)}\u00b0`, xrdPeakReport(t.name, mine, xrdPeaks(t).peaks, radiation, o), { key: `xrd ${t.id} ${mine.at.toFixed(1)}`, traces: [t] });
+    show(`${t.name}, peak at ${mine.at.toFixed(1)}\u00b0`, xrdPeakReport(t.name, mine, xrdPeaks(t).peaks, radiation, o, underneath(t)(mine)), { key: `xrd ${t.id} ${mine.at.toFixed(1)}`, traces: [t] });
   }
 
   /* ---------- which crystal ---------- */

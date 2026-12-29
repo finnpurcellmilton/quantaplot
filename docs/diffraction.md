@@ -15,6 +15,7 @@
 
 - Many crystals have nearly the same diffraction pattern, above all when they are small. Zinc blende CdSe, InAs and ZnTe can't be told apart by it. What went into the sample has to decide.
 - A crystallite size from diffraction isn't a particle size. A particle can hold several crystals, large ones count for more, and strain and faults widen peaks as well. K = 0.9 is the usual choice in Scherrer's equation; for the diameter of spheres it is 1.07, which makes the size 19% larger. Say in your paper which one you used.
+- In small wurtzite dots, such as CdSe, CdS, ZnS and ZnO, the lines (100), (002) and (101) run together into one hump. Scherrer's equation takes it for one line and makes the crystals up to three times too small. Quantaplot looks for such lines, gives the size as "over", names them, and starts with a peak that is one line if there is one. The fit of the whole pattern knows where all lines lie and gives the right size.
 - A size is given as "at least" when the peak is hardly wider than what the diffractometer does by itself.
 - Diffractometers widen peaks themselves, by about 0.1°. For crystals over 15 nm this matters, so measure a standard such as LaB₆ or silicon and type in its width.
 - Dots under about 5 nm have few planes, and their cells come out about 0.1% wrong whatever the error bar says. Dots that mix zinc blende and wurtzite layers fit neither crystal well, and Quantaplot doesn't model such faults.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crystalReport, patternReport, sizeOf, xrdPeakReport } from "../src/core/diffracted";
+import { beneath, crystalReport, patternReport, sizeOf, sizeText, xrdPeakReport } from "../src/core/diffracted";
 import { renderFigure, type FigureOptions } from "../src/core/figure";
 import { toCsv } from "../src/core/csv";
 import { KNOWN, planeText, type Crystal } from "../src/core/lattice";
@@ -14,6 +14,7 @@ import { caption, methods, type Shown } from "../src/core/writeup";
 import { asAngles, scherrer, xrdPeaks } from "../src/core/xrdpeaks";
 import { exampleXrd } from "../src/example-xrd";
 import { noise } from "./make";
+import { counts } from "./photons";
 
 const crystal = (name: string): Crystal => KNOWN.find((c) => c.name === name)!;
 const Cu = RADIATION.Cu;
@@ -194,6 +195,43 @@ function ball(c: Crystal, nm: number): Spectrum {
   return { name: "ball", source: "", kind: "xrd", x, y, xUnit: "2theta", yUnit: "", radiation: { tube: "Cu", first: Cu.first }, warnings: [] };
 }
 
+describe("lines that run together", () => {
+  const measured = (c: Crystal, size: number) => {
+    const { x, y } = calculated(c, Cu, size, [15, 75]);
+    const fit = xrdPeaks({ x, y: counts(y.map((v) => 300 + 20 * v), 3), xUnit: "2theta", radiation: Cu } as never);
+    return { fit, top: fit.peaks.reduce((a, b) => (b.area > a.area ? b : a)) };
+  };
+  const o = { K: 0.9, instrument: 0.1, known: false };
+  // what K = 0.9 gives for a sphere
+  const right = (size: number) => (0.9 / 1.068) * size;
+
+  it("are named for small wurtzite dots, whose size is then only a lower limit", () => {
+    const c = crystal("CdS, wurtzite");
+    const { fit, top } = measured(c, 3);
+    const under = beneath(top, fit.peaks, { crystal: c }, Cu);
+    expect(under).toEqual({ crystal: "CdS, wurtzite", planes: ["(100)", "(002)", "(101)"], hump: true });
+    const { size } = scherrer(top, Cu.first, 0.1, 0.9);
+    expect(size).toBeLessThan(0.75 * right(3));
+    expect(sizeText(top, Cu, o, under.hump)).toMatch(/^over 1\.\d$/);
+    const r = xrdPeakReport("dots", top, fit.peaks, Cu, o, under);
+    expect(r.results.at(-1)!.value).toMatch(/^over 1\.\d nm$/);
+    expect(r.cautions.join(" ")).toContain("can be the lines (100), (002) and (101) of CdS, wurtzite together");
+    expect(r.written.result).toMatch(/a crystallite size of at least 1\.\d nm\.$/);
+    // a line that stands alone gives the size
+    const alone = fit.peaks.filter((q) => beneath(q, fit.peaks, { crystal: c }, Cu).planes.length === 1).map((q) => scherrer(q, Cu.first, 0.1, 0.9).size / right(3));
+    expect(alone.length).toBeGreaterThan(0);
+    for (const v of alone) expect(Math.abs(v - 1)).toBeLessThan(0.2);
+  });
+  it("aren't seen where a peak is one line, or lines close together", () => {
+    for (const [name, size] of [["CdSe, zinc blende", 3], ["PbS, rock salt", 3], ["CdSe, wurtzite", 15], ["CuInS_{2}, chalcopyrite", 8]] as const) {
+      const { fit, top } = measured(crystal(name), size);
+      const under = beneath(top, fit.peaks, { crystal: crystal(name) }, Cu);
+      expect([name, under.planes.length > 0, under.hump]).toEqual([name, true, false]);
+      expect(xrdPeakReport("dots", top, fit.peaks, Cu, o, under)).toEqual(xrdPeakReport("dots", top, fit.peaks, Cu, o));
+    }
+  });
+});
+
 describe("the fit of a whole pattern", () => {
   for (const [name, c, nm] of [["zinc blende", ZB, 3.5], ["wurtzite", WZ, 4]] as const) {
     it(`gives the size of a ball of ${name} atoms`, () => {
@@ -246,6 +284,18 @@ describe("finding the crystal", () => {
     const fit = xrdPeaks(hot);
     expect(matches(p, p.radiation, KNOWN, fit)[0].crystal).toBe(WZ);
     expect(matches(p, p.radiation, KNOWN, fit, { known: [WZ] }).slice(0, 4).map((m) => m.crystal)).toContain(ZB);
+  });
+
+  it("comes to the same crystal with a rough look at wide lines", () => {
+    for (const name of ["CdS, wurtzite", "ZnS, wurtzite", "ZnO, wurtzite", "PbS, rock salt"]) {
+      const { x, y } = calculated(crystal(name), Cu, 3, [15, 75]);
+      const p = { x, y: counts(y.map((v) => 300 + 20 * v), 5) };
+      const fit = xrdPeaks({ ...p, xUnit: "2theta", radiation: Cu } as never);
+      const [near] = matches(p, Cu, KNOWN, fit, { rough: true });
+      expect(near.crystal.name).toBe(name);
+      expect(Math.abs(near.scale - 1)).toBeLessThan(0.015);
+      expect(near.alike).toBeGreaterThan(0.7);
+    }
   });
 
   it("can keep to some elements", () => {

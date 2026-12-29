@@ -700,6 +700,20 @@ async function saving() {
   await give("broken.quantaplot", saved.bytes.subarray(0, 5000));
   await page.waitForSelector("#problems .warn");
   check("damaged work changes nothing", (await page.locator("#problems").innerText()).includes("damaged") && alike(back, await state()).length === 0, alike(back, await state()).join());
+  // the same work, as other versions would have written it
+  const by = (version, day = "2026-02-12") => Buffer.from(saved.bytes.toString("utf8").replace(/"version": "[^"]*"/, `"version": "${version}"`).replace(/"saved": "[^"]*"/, `"saved": "${day}T10:00:00.000Z"`));
+  const told = async (name, bytes) => {
+    await page.evaluate(() => document.querySelector("#problems").replaceChildren());
+    await give(name, bytes);
+    await page.waitForFunction((n) => document.querySelector("#problems").innerText.includes(`${n} took the place`), name);
+    return (await page.locator("#problems").innerText()).replace(/\s+/g, " ");
+  };
+  const [older, newer, same] = [await told("a.quantaplot", by("0.20.0")), await told("b.quantaplot", by("99.0.0")), await told("c.quantaplot", saved.bytes)];
+  check("work of an older version says so, with its day", /This work was made with version 0\.20\.0 of Quantaplot and saved on 12 February 2026\. This is version [\d.]+, so some numbers may be different now\. What was corrected/.test(older), older);
+  check("and work of a newer one", /with version 99\.0\.0 of Quantaplot and saved on 12 February 2026\. This is version [\d.]+, which is older\. Load the page again/.test(newer) && !newer.includes("corrected"), newer);
+  check("and that of this version doesn't", !same.includes("version"), same);
+  check("saved work has its day in it", Math.abs(Date.now() - new Date(JSON.parse(saved.bytes.toString("utf8")).saved)) < 600_000);
+
   // a file that broke off in the middle of its last trace
   const lines = saved.bytes.toString().split("\n");
   const end = lines.indexOf(' "traces": [') + 1 + before.list.length;
@@ -718,7 +732,7 @@ async function saving() {
     await page.waitForFunction(() => held() === 1);
     await settled();
     const { name, bytes } = await keep(() => page.click("#work"));
-    const { version, traces, controls, ...rest } = JSON.parse(bytes);
+    const { version, saved: day, traces, controls, ...rest } = JSON.parse(bytes);
     for (const id of ["legend", "size", "font", "line", "ratio", "marks", "colors"]) delete controls[id];
     delete rest.text.open;
     return { name, controls, ...rest };

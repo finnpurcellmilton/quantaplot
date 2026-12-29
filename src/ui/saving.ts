@@ -91,7 +91,7 @@ export async function saveWork(): Promise<void> {
   const work = snapshot();
   const pictures = await Promise.all(work.pictures.map(packPicture));
   const packed = await Promise.all(work.traces.map(packSpectrum));
-  download(new Blob([writeWork({ ...work, traces: packed, pictures }, version)], { type: "application/json" }), now.workName);
+  download(new Blob([writeWork({ saved: new Date().toISOString(), ...work, traces: packed, pictures }, version)], { type: "application/json" }), now.workName);
   drafts.saved(work);
 }
 saving("work", saveWork);

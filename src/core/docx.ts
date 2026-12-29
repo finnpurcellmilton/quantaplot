@@ -92,7 +92,7 @@ const STYLES = `<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:a
 <w:style w:type="paragraph" w:styleId="Caption"><w:name w:val="caption"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepLines/><w:spacing w:before="80" w:after="240" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="20"/></w:rPr></w:style>
 <w:style w:type="paragraph" w:customStyle="1" w:styleId="Reference"><w:name w:val="Reference"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="60"/><w:ind w:left="357" w:hanging="357"/></w:pPr><w:rPr><w:sz w:val="20"/></w:rPr></w:style></w:styles>`;
 
-export const docx = (p: Page): Uint8Array<ArrayBuffer> => pack(body(p), [{ png: p.png }]);
+export const docx = (p: Page, made = new Date()): Uint8Array<ArrayBuffer> => pack(body(p), [{ png: p.png }], made);
 
 /** Something on a page of equations and structures. */
 export type Block =
@@ -104,7 +104,7 @@ const M = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 const field = (instruction: string, shown: string) => `<w:fldSimple w:instr=" ${instruction} "><w:r><w:t>${shown}</w:t></w:r></w:fldSimple>`;
 
 /** A Word file with equations and structures, one under the other. `source` goes with it, to open it again here. */
-export function docxOf(blocks: Block[], source: string): Uint8Array<ArrayBuffer> {
+export function docxOf(blocks: Block[], source: string, made = new Date()): Uint8Array<ArrayBuffer> {
   const pictures: { png: Uint8Array; svg?: string }[] = [];
   let number = 0;
   // the equation in the middle and its number at the right edge, as journals set it
@@ -118,13 +118,16 @@ export function docxOf(blocks: Block[], source: string): Uint8Array<ArrayBuffer>
       return picture ? para(inside, undefined, '<w:jc w:val="center"/>') : para(`<m:oMathPara><m:oMathParaPr><m:jc m:val="center"/></m:oMathParaPr>${inside}</m:oMathPara>`);
     })
     .join("");
-  return pack(content, pictures, source);
+  return pack(content, pictures, made, source);
 }
 
 /** Without a mode, Word opens the file as one from 2007. Its pictures stay as sharp as they are. */
 const SETTINGS = `<w:settings ${W}><w:doNotAutoCompressPictures/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`;
 
-function pack(content: string, pictures: { png: Uint8Array; svg?: string }[], source?: string): Uint8Array<ArrayBuffer> {
+/** The day stands in Word under File, Info. In the text it would be another one each time that the text is written. */
+const properties = (made: Date) => `<cp:coreProperties xmlns:cp="${PACKAGE}/metadata/core-properties" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dcterms:created xsi:type="dcterms:W3CDTF">${made.toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`;
+
+function pack(content: string, pictures: { png: Uint8Array; svg?: string }[], made: Date, source?: string): Uint8Array<ArrayBuffer> {
   const document =
     `<w:document ${W} xmlns:m="${M}" xmlns:r="${OFFICE}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"><w:body>${content}` +
     `<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1077" w:right="1077" w:bottom="1077" w:left="1077" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`;
@@ -134,8 +137,9 @@ function pack(content: string, pictures: { png: Uint8Array; svg?: string }[], so
   const type = "application/vnd.openxmlformats-officedocument.wordprocessingml";
   const text = (s: string) => new TextEncoder().encode(HEAD + s);
   return zip([
-    ["[Content_Types].xml", text(`<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="svg" ContentType="image/svg+xml"/><Override PartName="/word/document.xml" ContentType="${type}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${type}.styles+xml"/><Override PartName="/word/settings.xml" ContentType="${type}.settings+xml"/></Types>`)],
-    ["_rels/.rels", text(relations(relation(1, "officeDocument", "word/document.xml")))],
+    ["[Content_Types].xml", text(`<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="svg" ContentType="image/svg+xml"/><Override PartName="/word/document.xml" ContentType="${type}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${type}.styles+xml"/><Override PartName="/word/settings.xml" ContentType="${type}.settings+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`)],
+    ["_rels/.rels", text(relations(`${relation(1, "officeDocument", "word/document.xml")}<Relationship Id="rId2" Type="${PACKAGE}/relationships/metadata/core-properties" Target="docProps/core.xml"/>`))],
+    ["docProps/core.xml", text(properties(made))],
     ["word/document.xml", text(document)],
     ["word/_rels/document.xml.rels", text(relations(relation(1, "styles", "styles.xml") + relation(1, "settings", "settings.xml", "s") + pictures.map(({ svg }, i) => relation(i + 2, "image", name(i)) + (svg ? relation(i + 2, "image", name(i, "svg"), "s") : "")).join("") + (source ? relation(pictures.length + 2, "customXml", "../customXml/item1.xml") : "")))],
     ["word/styles.xml", text(STYLES)],

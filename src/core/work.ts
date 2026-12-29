@@ -106,6 +106,8 @@ export interface Plot {
 }
 
 export interface Work extends Plot {
+  /** When it was written into a file. */
+  saved?: string;
   traces: Trace[];
   pictures: Picture[];
   /** The panels of the figure, if it has several. The settings above are then those of the one that was on screen. */
@@ -124,6 +126,13 @@ export interface Work extends Plot {
 }
 
 export const isWork = (top: string): boolean => /^\ufeff?\s*\{\s*"app"\s*:\s*"quantaplot"/.test(top);
+
+/** Which version of the program wrote this file, and when. Before 0.35, the day wasn't written. */
+export function writtenBy(source: string): { version: string; at?: Date } | null {
+  const said = (key: string) => new RegExp(`"${key}"\\s*:\\s*"([^"]*)"`).exec(source.slice(0, 1000))?.[1];
+  const [version, at] = [said("version"), new Date(said("saved") ?? "")];
+  return version ? { version, ...(Number.isFinite(at.getTime()) && { at }) } : null;
+}
 
 /** Work as it comes out of a file, with its pictures and NMR signals still packed. */
 export type StoredWork = Omit<Work, "pictures" | "traces"> & { pictures: PackedPicture[]; traces: PackedTrace[] };
@@ -386,7 +395,7 @@ function cellsFrom(v: unknown): Cell[] {
 }
 
 /** Was this version of the program out before that one? */
-function isBefore(version: string, that: [number, number, number]): boolean {
+export function isBefore(version: string, that: [number, number, number]): boolean {
   const own = /^(\d+)\.(\d+)\.(\d+)/.exec(version)?.slice(1).map(Number);
   if (!own) return false;
   const k = own.findIndex((v, i) => v !== that[i]);

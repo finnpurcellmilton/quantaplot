@@ -208,7 +208,7 @@ describe("Word", () => {
   });
 
   it("writes a file with a picture, a numbered caption and marked gaps", () => {
-    const files = unzip(docx(page));
+    const files = unzip(docx(page, new Date("2027-02-12T10:30:00.000Z")));
     expect([...files.keys()][0]).toBe("[Content_Types].xml");
     expect(files.get("word/media/figure.png")).toEqual(PNG);
     const xml = Object.fromEntries([...files].filter(([n]) => /xml|rels/.test(n)).map(([n, d]) => [n, new TextDecoder().decode(d)]));
@@ -216,6 +216,7 @@ describe("Word", () => {
       expect(unbalanced(x)).toEqual([]);
       expect(x.replace(/<[^<>]*>/g, "")).not.toMatch(/[<>\u0000]|&(?!amp;|lt;|gt;|quot;)/);
     }
+    expect(xml["docProps/core.xml"]).toContain(">2027-02-12T10:30:00Z</dcterms:created>");
     const doc = xml["word/document.xml"];
     expect(doc).toContain('w:instr=" SEQ Figure \\* ARABIC "');
     expect(doc).toContain('cx="2988000" cy="2268000"'); // 8.3 by 6.3 cm, at 360,000 to the cm

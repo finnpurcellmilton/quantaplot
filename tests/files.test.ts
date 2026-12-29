@@ -1,6 +1,6 @@
 import * as OCL from "openchemlib";
 import { describe, expect, it } from "vitest";
-import { openWork, readWork, writeWork, type StoredWork } from "../src/core/work";
+import { openWork, readWork, writeWork, writtenBy, type StoredWork } from "../src/core/work";
 import { openFile, readPasted, type Opened } from "../src/readers";
 import type { Engine } from "../src/readers/openreadout";
 import { leavesOf } from "../src/readers/byhand";
@@ -453,6 +453,13 @@ describe("saved work", () => {
     expect(back.structures).toEqual(work.structures);
     expect(back.measure).toEqual(work.measure);
     expect(text.split("\n").filter((l) => l.startsWith('{"id"')).length).toBe(1);
+  });
+  it("says which version wrote it, and when", () => {
+    expect(writtenBy(writeWork({ saved: "2027-02-12T10:30:00.000Z", ...work }, "0.35.0"))).toEqual({ version: "0.35.0", at: new Date("2027-02-12T10:30:00.000Z") });
+    // before 0.35, and in a file that somebody has edited
+    expect(writtenBy(writeWork(work, "0.6.0"))).toEqual({ version: "0.6.0" });
+    expect(writtenBy('{"app":"quantaplot","version":"0.35.0","saved":"soon"}')).toEqual({ version: "0.35.0" });
+    expect(writtenBy('{"app":"quantaplot"}')).toBeNull();
   });
   it("keeps panels, prepared readings and averages", () => {
     const { x } = work.traces[0];

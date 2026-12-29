@@ -7,15 +7,17 @@ import type { Crystal } from "../core/lattice";
 import { sweepsApart } from "../core/sweeps";
 import type { Spectrum } from "../core/types";
 import { family, groupOf, isNmr } from "../core/units";
-import { openWork } from "../core/work";
+import { isBefore, openWork, writtenBy } from "../core/work";
 import { type About, type Opened, openFile, openFolders, readPasted } from "../readers";
 import { readBy, wayFor } from "../readers/byhand";
 import { folderOf, runFiles, toldApart } from "../readers/chromatography";
 import { nmrFolders } from "../readers/nmr";
 import { type Choice, chosenAgain } from "../readers/sets";
 import { piecesInPng } from "../core/pieces";
+import { version } from "../../package.json";
 import { addCrystals } from "./book";
 import { chooseTraces } from "./choose";
+import { el } from "./dom";
 import { keptWays } from "./reading";
 import { isRaster, readRaster } from "./raster";
 import { sameRange, type Trace } from "../core/trace";
@@ -208,6 +210,16 @@ export async function takeFile(f: Source, batch = now.nextFile): Promise<void> {
   now.nextFile++;
 }
 
+/** Work is measured again when it is opened, so whoever compares its numbers has to know that another version made it. */
+function tellVersion(source: string): void {
+  const by = writtenBy(source);
+  if (!by || by.version === version) return;
+  const on = by.at ? ` and saved on ${by.at.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}` : "";
+  const older = isBefore(by.version, version.split(".").map(Number) as [number, number, number]);
+  const p = problem(`This work was made with version ${by.version} of Quantaplot${on}. This is version ${version}, ${older ? "so some numbers may be different now." : "which is older. Load the page again to get the newest one."}`);
+  if (older) p.querySelector("span")!.append(" ", el("a", { href: $<HTMLAnchorElement>("version").href, target: "_blank", rel: "noopener" }, "What was corrected"));
+}
+
 /** Put on the page what a file turned out to hold, after asking which parts if there are many. */
 export async function take(o: Opened, from: string): Promise<void> {
   if ("pieces" in o) {
@@ -228,6 +240,7 @@ export async function take(o: Opened, from: string): Promise<void> {
     await restoreWork({ ...work, name: from });
     for (const w of lost) problem(`${from}: ${w}`);
     if (before) offer(`${from} took the place of what was on the page.`, "Go back", () => restoreWork(before));
+    tellVersion(o.work);
     return;
   }
   turn("figure");

@@ -63,6 +63,9 @@ export function emptyEnd(b: Uint8Array): string | undefined {
   let n = 0;
   while (n < b.length && b[b.length - 1 - n] === 0) n++;
   if (n < 2048 || n < 0.05 * b.length) return undefined;
+  // the last page of a database can be new, and then it is empty but for its first bytes. A page of 65536 is written as 1
+  const page = letters(b.subarray(0, 13)) === "SQLite format" ? new DataView(b.buffer, b.byteOffset).getUint16(16) : 0;
+  if (n < (page === 1 ? 65536 : page)) return undefined;
   return `The last ${Math.round((100 * n) / b.length)} % of this file are zeros. That happens when copying or syncing breaks off, and then the readings at its end are lost, or stand here as zeros. ${COPY}`;
 }
 

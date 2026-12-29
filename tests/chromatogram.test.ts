@@ -321,7 +321,7 @@ describe("one peak in several runs", () => {
     if (typeof r === "string") throw new Error(r);
     const tea = r.report!.results.find((q) => q.name === "Tea")!;
     expect(off(parseFloat(tea.value), 41.7)).toBeLessThan(3);
-    expect(tea.note).toMatch(/^recovery (9[789]|10[0123])/);
+    expect(tea.note).toMatch(/^95%: [\d.]+ to [\d.]+, recovery (9[789]|10[0123])/);
     expect(r.report!.steps.some((s) => s.startsWith("Recovery of Tea: 100 \u00d7 found / added"))).toBe(true);
     expect(r.caption).toBe("Area of caffeine against concentration, with a straight line fitted.");
     expect(describeTaking(all, { take: "tall", at: 5.4, second: { at: 2.88, how: "over", called: "theobromine" } }).label).toBe("Height of the peak at 5.40 min / height of theobromine");

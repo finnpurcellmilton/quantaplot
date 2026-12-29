@@ -94,9 +94,10 @@ describe("Origin projects", () => {
       return readOrigin(opj([sheet], [graph]), "a.opj").sets[0].offers.map((o) => o.read().kind);
     };
     const said = ["absorption", "emission", "excitation", "emission", "excitation"];
-    // names of samples, of the light on them and of what they are good for don't say what was measured
-    expect(under("Normalised")).toEqual([...said, ...names.slice(5).map(() => "other")]);
-    expect(under("Absorbance")).toEqual([...said, ...names.slice(5).map(() => "absorption")]);
+    // names of samples and of what they are good for don't say what was measured, but light at 350 nm gives emission from 400 nm on
+    const rest = (kind: string) => names.slice(5).map((n) => (n === "Excitation 350 nm" && kind === "other" ? "emission" : kind));
+    expect(under("Normalised")).toEqual([...said, ...rest("other")]);
+    expect(under("Absorbance")).toEqual([...said, ...rest("absorption")]);
   });
 
   it("gives all curves on one axis the unit that the title of one of them says", () => {
@@ -460,7 +461,7 @@ describe("saved work", () => {
     const more: StoredWork = {
       ...work,
       traces: [
-        { ...work.traces[0], y: Float64Array.of(0, 1, 2), raw: { x, y: Float64Array.of(1, 2, 3) }, prep: { blank, level: [400, 450], times: 2, smooth: 5, keep: [400, 600] } },
+        { ...work.traces[0], y: Float64Array.of(0, 2, 4), raw: { x, y: Float64Array.of(1, 2, 3) }, prep: { blank, level: [400, 450], times: 2, smooth: 5, keep: [400, 600] } },
         { ...work.traces[0], id: 5, averaged: [{ name: "one", prep: { blank: { name: "water", times: 1 }, times: 2 } }, { name: "two" }] },
       ],
       panels: [panel("photon", [4], false), panel("time", [], true)],

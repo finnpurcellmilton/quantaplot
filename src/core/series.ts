@@ -328,27 +328,77 @@ export interface Conditions {
   what: What;
   unit: string;
   values: (number | undefined)[];
+  /** What each name says without its amount: see `stemOf`. */
+  stems: string[];
+}
+
+/** The place in a name that is this far along its simple form. */
+function placeIn(name: string, along: number): number {
+  let i = 0;
+  while (i < name.length && simple(name.slice(0, i)).length < along) i++;
+  return i;
+}
+
+/** Words that count repeats, with their number or letter: "run 2", "rep_b", "#3" and "Copy (2)". */
+const COUNTED = /(?<![a-z\d])(?:(?:rep(?:eat|licate)?|run|scan|no\.?|nr\.?)[\s._-]*\(?(?:\d{1,3}|[a-h])\)?|#\s?\d{1,3}|copy(?:\s*\(\d+\))?)(?![a-z\d])/gi;
+
+/**
+ * A name without its amount and without what counts repeats, so that it is the same for all samples of one kind: "Dots" for "Dots 5 mM b".
+ * A letter or a number counts repeats where it stands right behind the amount. Further from it, it can be a part of the name.
+ */
+export function stemOf(name: string, amount?: Partial<Token>): string {
+  const [from, to] = [amount?.from, amount?.to].map((v) => (v === undefined ? undefined : placeIn(name, v)));
+  const before = from === undefined ? name.replace(/(?:[\s_-]*\(?\d{1,3}\)?|[\s_-]+[a-h])$/i, "") : name.slice(0, from).replace(/(?<![a-z\d])(?:ph[\s_=]*|[ct]\s?=\s?)$/i, "");
+  const behind = to === undefined ? "" : name.slice(to).replace(/^[\s_-]*\(?(?:\d{1,2}|[a-h])\)?\s*$/i, "");
+  return `${before} ${behind}`.replace(COUNTED, " ").replace(/\(\s*\)|\[\s*\]|\s+|_+(?!\{)/g, " ").replace(/ {2,}/g, " ").replace(/^[\s,;:=.-]+|[\s,;:=.(-]+$/g, "");
+}
+
+/** Samples of one kind, by their names. */
+export interface Sort {
+  name: string;
+  /** Their places in the list. */
+  of: number[];
+}
+
+/**
+ * The kinds of samples in a list, where a mean or a fit would mix them: several that each have different amounts, or one whose amounts
+ * others have too. Empty where all can be one series. A blank belongs to every kind, and so stands in none.
+ */
+export function sortsIn(names: string[], stems: string[], x: (number | undefined)[]): Sort[] {
+  const all = new Map<string, Sort>();
+  stems.forEach((s, i) => {
+    if (x[i] === undefined) return;
+    const had = all.get(s.toLowerCase());
+    if (had) had.of.push(i);
+    else all.set(s.toLowerCase(), { name: s || names[i], of: [i] });
+  });
+  const amounts = (s: Sort) => new Set(s.of.map((i) => x[i]));
+  const sorts = [...all.values()].filter((s) => !s.of.every((i) => x[i] === 0 && EMPTY.test(names[i])));
+  const lines = sorts.filter((s) => amounts(s).size > 1).length;
+  const given = sorts.flatMap((s) => [...amounts(s)]);
+  return lines > 1 || (lines && new Set(given).size < given.length) ? sorts : [];
 }
 
 /** What the names of these traces say was changed from one to the next, such as "5 mM", or null when they don't. */
 export function conditionsFrom(names: string[]): Conditions | null {
   if (names.length < 2) return null;
   const all = names.map((n) => tokens(simple(n)));
-  let best: (Conditions & { score: number }) | null = null;
-  const offer = (what: What, unit: string, values: (number | undefined)[], known: boolean) => {
+  type Found = Omit<Conditions, "stems"> & { score: number; from: (Partial<Token> | undefined)[] };
+  let best: Found | null = null;
+  const offer = (what: What, unit: string, values: (number | undefined)[], known: boolean, from: Found["from"]) => {
     const given = values.filter((v) => v !== undefined);
     const different = new Set(given).size;
     if (different < 2 || given.length < 0.6 * names.length) return;
     // a count of the files goes up in ones; a series of amounts seldom does from the first to the last
     const counted = !known && given.every((v, i) => i === 0 || v === given[i - 1] + 1);
     const score = given.length + different + (known ? names.length : 0) - (counted ? 1 : 0);
-    if (!best || score > best.score) best = { what, unit, values, score };
+    if (!best || score > best.score) best = { what, unit, values, score, from };
   };
   for (const what of ["concentration", "time", "ph", "temperature"] as const) {
     const mine = all.map((t) => t.filter((q) => q.what === what));
     const most = Math.max(...mine.map((t) => t.length));
     for (let i = 0; i < most; i++) {
-      const picked = mine.map((t, k) => (t.length === most ? t[i] : t.length === 1 && most > 1 ? undefined : !t.length && what === "concentration" && EMPTY.test(names[k]) ? { value: 0, unit: "" } : undefined));
+      const picked = mine.map((t, k): Pick<Token, "value" | "unit"> | undefined => (t.length === most ? t[i] : t.length === 1 && most > 1 ? undefined : !t.length && what === "concentration" && EMPTY.test(names[k]) ? { value: 0, unit: "" } : undefined));
       const units = picked.flatMap((t) => (t?.unit ? [t.unit] : []));
       if (!units.length && what !== "ph") continue;
       // the unit that most of them have; the others are converted where they can be
@@ -358,15 +408,15 @@ export function conditionsFrom(names: string[]): Conditions | null {
         if (t.value === 0 || !t.unit || t.unit === unit) return t.value;
         return alike(t.unit, unit) ? inUnit(t.value, t.unit, unit) : undefined;
       });
-      offer(what, unit, values, true);
+      offer(what, unit, values, true, picked);
     }
   }
   const plain = all.map((t) => t.filter((q) => !q.what));
   const most = Math.max(...plain.map((t) => t.length));
-  if (plain.every((t) => t.length === most)) for (let i = 0; i < most; i++) offer("other", "", plain.map((t) => t[i].value), false);
+  if (plain.every((t) => t.length === most)) for (let i = 0; i < most; i++) offer("other", "", plain.map((t) => t[i].value), false, plain.map((t) => t[i]));
   if (!best) return null;
-  const { what, unit, values } = best as Conditions;
-  return { what, unit, values };
+  const { what, unit, values, from } = best as Found;
+  return { what, unit, values, stems: names.map((n, k) => stemOf(n, from[k])) };
 }
 
 /** Can one of these units be turned into the other? */

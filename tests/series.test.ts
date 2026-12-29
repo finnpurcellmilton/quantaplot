@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, takeFrom, whereTheyDiffer, type Taken, type What } from "../src/core/series";
+import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, sortsIn, stemOf, takeFrom, whereTheyDiffer, type Taken, type What } from "../src/core/series";
 import { pm, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
@@ -285,6 +285,51 @@ describe("units as people write them", () => {
     expect(read("AIS 24H", "AIS 2 days", "AIS 48 h")).toEqual(["time", "h", 24, 48, 48]);
     // an amount and not a concentration, a unit that isn't known, and an amino acid
     for (const names of [["Zn 5 mmol", "Zn 10 mmol"], ["KI 5 mol kg-1", "KI 10 mol kg-1"], ["5 mg L-cysteine", "10 mg L-cysteine"], ["dye 5 ?M", "dye 10 ?M"]]) expect([names, read(...names)]).toEqual([names, ["other", "", 5, 10]]);
+  });
+});
+
+describe("samples of different kinds", () => {
+  /** The kinds in a list of names, with how many samples each has. The amounts are read from the names, or given. */
+  function sorts(names: string[], x?: (number | undefined)[]): string[] {
+    const said = conditionsFrom(names);
+    return sortsIn(names, x || !said ? names.map((n) => stemOf(n)) : said.stems, x ?? said!.values).map((s) => `${s.name} ${s.of.length}`);
+  }
+  const each = (kinds: string[], amounts: string[]) => kinds.flatMap((k) => amounts.map((a) => k.replace("*", a)));
+  const HOURS = ["0 h", "1 h", "24 h", "72 h"];
+  const AMOUNTS = ["0 mM", "0.5 mM", "1 mM", "5 mM"];
+
+  it("are told by their names", () => {
+    expect(sorts(each(["AIS bare *", "AIS-ZnS *"], HOURS))).toEqual(["AIS bare 4", "AIS-ZnS 4"]);
+    expect(sorts(each(["D-dots D-Trp *", "D-dots L-Trp *", "L-dots D-Trp *", "L-dots L-Trp *"], AMOUNTS))).toEqual(["D-dots D-Trp 4", "D-dots L-Trp 4", "L-dots D-Trp 4", "L-dots L-Trp 4"]);
+    expect(sorts(each(["*_bare_dots", "*_coated_dots"], ["0h", "24h", "48h"]))).toEqual(["bare dots 3", "coated dots 3"]);
+    expect(sorts(each(["Dots (*) 25 \u00b0C", "Dots (*) 40 \u00b0C"], AMOUNTS))).toEqual(["Dots 25 \u00b0C 4", "Dots 40 \u00b0C 4"]);
+    // two things were changed, and neither may be averaged away
+    expect(sorts(each(["Dots * day 1", "Dots * day 2"], AMOUNTS))).toEqual(["Dots day 1 4", "Dots day 2 4"]);
+    expect(sorts(each(["AIS * pH 7", "AIS * pH 8", "AIS * pH 9"], AMOUNTS))).toEqual(["AIS pH 7 4", "AIS pH 8 4", "AIS pH 9 4"]);
+    // names with markup stay as they are
+    expect(sorts(each(["H_{2}O_{2} *", "KMnO_{4} *"], AMOUNTS))).toEqual(["H_{2}O_{2} 4", "KMnO_{4} 4"]);
+    // a sample of another kind at an amount that the series has too
+    expect(sorts(["RhB 0 min", "RhB 60 min", "RhB 120 min", "AIS bare 2 h", "AIS-ZnS 2 h"])).toEqual(["RhB 3", "AIS bare 1", "AIS-ZnS 1"]);
+    // amounts that were typed
+    expect(sorts(["bare 1", "bare 2", "bare 3", "coated 1", "coated 2", "coated 3"], [0, 5, 10, 0, 5, 10])).toEqual(["bare 3", "coated 3"]);
+  });
+
+  it("aren't seen in repeats, blanks and single samples", () => {
+    for (const names of [
+      each(["Dots * a", "Dots * b", "Dots *c"], HOURS), each(["Dots * 1", "Dots * 2", "Dots * (3)", "Dots *"], HOURS), each(["Dots * run 2", "Dots run 3 *", "Dots rep_b *", "Dots * replicate 1", "dots *"], HOURS),
+      each(["Dots_*_01", "Dots_*_02"], ["0h", "24h"]), each(["Dots *", "Dots * - Copy", "Dots * - Copy (2)"], HOURS), each(["* AIS", "* AIS #2"], AMOUNTS), each(["pH * dye", "ph_* dye rep 2"], ["4.5", "7", "9.2"]),
+      ["blank", "no KI", "KI 0 mM", "KI 5 mM", "KI 10 mM", "KI 5 mM b"], ["0 mM", "5 mM", "10 mM"], ["Std 1 uM", "Std 2 uM", "Std 4 uM", "Stock 8 uM"],
+      // every sample with a mark of its own: the marks say nothing about kinds
+      ["S1 5 mM", "S2 5 mM", "S3 10 mM", "S4 10 mM"], ["dye 5 mM 10-31-22", "dye 5 mM 10-35-10", "dye 10 mM 10-41-07"],
+    ]) expect([names, sorts(names)]).toEqual([names, []]);
+    expect(sorts(["Dots, 0 mM quencher (simulated)", "Dots, 0.5 mM quencher (simulated)", "Dots, 5 mM quencher (simulated)"])).toEqual([]);
+    expect(sorts(["Blank", "A1", "A2", "A3"], [0, 1, 1, 2])).toEqual([]);
+    expect(sorts(["red", "green", "blue", "River"], [1, 2, 1, undefined])).toEqual([]);
+  });
+
+  it("aren't averaged as repeats", () => {
+    const list = [["bare", 0, 5], ["bare", 1, 3], ["coated", 0, 9], ["coated", 1, 8], ["bare", 1, 5]].map(([of, x, y]) => ({ name: "", of: of as string, x: x as number, y: y as number }));
+    expect(repeats(list).map((r) => [r.of, r.x, r.y, r.n])).toEqual([["bare", 0, 5, 1], ["bare", 1, 4, 2], ["coated", 0, 9, 1], ["coated", 1, 8, 1]]);
   });
 });
 

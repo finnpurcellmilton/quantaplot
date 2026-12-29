@@ -17,6 +17,8 @@ export interface Reading {
   name: string;
   x: number;
   y: number;
+  /** Which kind of sample it is, where there are several. Only readings of one kind are repeats of each other. */
+  of?: string;
 }
 
 export interface Asked {
@@ -28,6 +30,8 @@ export interface Asked {
   /** What the horizontal axis says, for something that has no name of its own. */
   title?: string;
   taken: Taken;
+  /** Which kind of samples these are, where there were several to choose from. */
+  sample?: string;
   relation: Relation;
   /** Which form of it, where there are several: "one", "two" or "part" for quenching, "0", "1" or "2" for a rate. */
   form?: string;
@@ -145,6 +149,7 @@ export function relate(o: Asked): Answer | string {
   if (o.relation !== "line" && readings.every((r) => Math.abs(r.y - readings[0].y) <= 1e-9 * tall)) return "The values are all the same, so there is nothing to fit.";
   const answer = { line, quench, rate, bind, pka, zero: crossing, own: typed, arrhenius }[o.relation]({ ...o, readings }, base);
   if (typeof answer === "string" || !answer.report) return answer;
+  if (o.sample) Object.assign(answer.report.written, { result: `For ${o.sample}, ${lower(answer.report.written.result)}` });
   answer.report.steps.unshift(...(o.before ?? []));
   answer.report.cautions.unshift(...(o.doubts ?? []));
   return answer;
@@ -759,11 +764,11 @@ function crossing(o: Asked, base: Answer): Answer | string {
 
 /** Repeats of the same condition as their mean, with the standard deviation where there are several. */
 export function repeats(points: Reading[]): (Reading & { sd: number; n: number })[] {
-  const groups = new Map<number, Reading[]>();
-  for (const p of points) groups.set(p.x, [...(groups.get(p.x) ?? []), p]);
-  return [...groups].map(([x, list]) => {
+  const groups = new Map<string, Reading[]>();
+  for (const p of points) groups.set(`${p.x} ${p.of ?? ""}`, [...(groups.get(`${p.x} ${p.of ?? ""}`) ?? []), p]);
+  return [...groups.values()].map((list) => {
     const mean = list.reduce((s, p) => s + p.y, 0) / list.length;
     const sd = list.length > 1 ? Math.sqrt(list.reduce((s, p) => s + (p.y - mean) ** 2, 0) / (list.length - 1)) : 0;
-    return { x, y: mean, sd, n: list.length, name: list.map((p) => p.name).join(", ") };
+    return { ...list[0], y: mean, sd, n: list.length, name: list.map((p) => p.name).join(", ") };
   });
 }

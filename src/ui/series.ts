@@ -1,9 +1,10 @@
 import type { Series } from "../core/figure";
+import { list as joined } from "../core/labels";
 import { DISTINCT } from "../core/palette";
 import { formulaText, typedFrom, understand, untyped } from "../core/owned";
 import { relate, repeats, sidesOf, type Answer, type Asked, type Relation } from "../core/relations";
-import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, inUnit, isMolar, type Take, takeFrom, type Taken, type Taking, UNITS, type What, whereTheyDiffer } from "../core/series";
-import { likeliest, sameIn, type SharedPeak, sharedPeaks } from "../core/runs";
+import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, inUnit, isMolar, type Sort, sortsIn, stemOf, type Take, takeFrom, type Taken, type Taking, UNITS, type What, whereTheyDiffer } from "../core/series";
+import { likeliest, type RunRow, sameIn, type SharedPeak, sharedPeaks } from "../core/runs";
 import type { Kind } from "../core/types";
 import { figure } from "../core/working";
 import { exampleSeries } from "../example";
@@ -23,6 +24,8 @@ const FROM_RUNS: [Take, string][] = [["peak", "The area of a peak"], ["tall", "T
 const FROM_SIZES: Partial<Record<Kind, [Take, string][]>> = { psd: [["mean", "The Z-average"], ["pdi", "The polydispersity index"], ["main", "The size of the largest peak"]], acf: [["mean", "The Z-average"], ["pdi", "The polydispersity index"]], zeta: [["zeta", "The zeta potential"]], iso: [["bet", "The BET surface area"], ["volume", "The volume of all pores"], ["at", "The uptake at one pressure"]] };
 const KINDS: Partial<Record<Kind, string>> = { absorption: "Absorption", emission: "Emission", excitation: "Excitation", transmittance: "Transmittance", reflectance: "Reflectance", cd: "CD", g: "g-factor", chrom: "Chromatograms", psd: "Particle sizes", acf: "Correlograms", zeta: "Zeta potentials", iso: "Isotherms", other: "Other" };
 const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
+/** Kinds of samples in a sentence. */
+const listed = (sorts: string[]): string => joined([...sorts.slice(0, sorts.length > 6 ? 5 : 6).map((q) => `\u201c${flat(q)}\u201d`), ...(sorts.length > 6 ? [`${sorts.length - 5} more`] : [])]);
 
 const start = () => ({
   /** One number from each trace, or the readings of a single one, which is a table of numbers already. */
@@ -33,6 +36,8 @@ const start = () => ({
   /** Traces of a measurement that was kept, whichever are plotted now. */
   only: [] as number[],
   kind: "",
+  /** Where the names tell of several kinds of samples: the one to use, "all" for one series of them all, or empty for each by itself. */
+  sort: "",
   /** Empty for what suits the traces. */
   take: "" as Take | "",
   at: "",
@@ -79,6 +84,10 @@ interface Asking {
   unit: string;
   /** What the box of each trace holds, and the number taken from it. */
   rows: { trace: Trace; text: string; y: number }[];
+  /** Names of the kinds of samples, where there are several that aren't taken as one series. */
+  apart: string[];
+  /** The kind that was chosen among several. */
+  sort: string;
   /** Text that should have been a number. */
   wrong: string[];
   asked: Asked;
@@ -116,7 +125,33 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     for (const t of plotted(s)) count.set(t.kind, (count.get(t.kind) ?? 0) + 1);
     return [...count].sort((a, b) => b[1] - a[1]);
   }
-  function members(s: Settings): Trace[] {
+  /** What was changed between these traces, what stands in the box of each, and the kinds of samples that their names tell of. */
+  function amounts(list: Trace[], s: Settings): { what: What; unit: string; named: string; texts: string[]; kinds: string[]; sorts: Sort[] } {
+    const names = list.map((t) => t.name);
+    const said = conditionsFrom(names);
+    const what = s.what || said?.what || "concentration";
+    const named = said?.what === what ? said.unit : "";
+    const unit = UNITS[what].includes(s.unit) ? s.unit : named || (s.old ? (what === "concentration" ? "mM" : UNITS[what][0]) : "");
+    const fits = said && (said.what === what || said.what === "other") ? said : null;
+    const texts = list.map((t, i) => {
+      const suggested = fits?.values[i];
+      return s.values[t.id] ?? (suggested === undefined ? "" : String(fits!.unit && alike(fits!.unit, unit) ? inUnit(suggested, fits!.unit, unit) : suggested));
+    });
+    const kinds = (fits?.stems ?? names.map((n) => stemOf(n))).map((v, i) => v || names[i]);
+    return { what, unit, named, texts, kinds, sorts: sortsIn(names, kinds, texts.map(parse)) };
+  }
+
+  /** The kind of samples that was chosen, with blanks and those that have no amount yet, which belong to every kind. */
+  function chosen(list: Trace[], s: Settings): Trace[] {
+    const { sorts } = amounts(list, s);
+    const others = new Set(sorts.some((q) => q.name === s.sort) ? sorts.filter((q) => q.name !== s.sort).flatMap((q) => q.of) : []);
+    return list.filter((_, i) => !others.has(i));
+  }
+
+  const members = (s: Settings): Trace[] => (inPoints(s) ? family(s) : chosen(family(s), s));
+
+  /** All traces that can be in the series, whichever kind of samples is chosen. */
+  function family(s: Settings): Trace[] {
     if (inPoints(s)) {
       const every = plotted(s).filter((t) => t.xUnit === "other");
       return s.all && every.length > 1 ? every : [pick(s.trace, tables())];
@@ -192,7 +227,8 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     const rows: Asking["rows"] = [];
     const readings: Asked["readings"] = [];
     const unknown: NonNullable<Asked["unknown"]> = [];
-    let before: string[] = [];
+    let [before, apart]: string[][] = [[], []];
+    let sort = "";
     const doubts: string[] = [];
     if (points) {
       const over = across(list, s);
@@ -214,31 +250,34 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
         else unknown.push({ name: all.length > 1 ? `Unknown ${i + 1}` : "Unknown", y });
       });
     } else {
-      const said = conditionsFrom(list.map((t) => t.name));
-      what = s.what || said?.what || "concentration";
-      const named = said?.what === what ? said.unit : "";
-      unit = UNITS[what].includes(s.unit) ? s.unit : named || (s.old ? (what === "concentration" ? "mM" : UNITS[what][0]) : "");
-      const doubt = doubtOf(what, unit, "the names", named);
+      const got = amounts(list, s);
+      ({ what, unit } = got);
+      const doubt = doubtOf(what, unit, "the names", got.named);
       if (doubt) doubts.push(doubt);
+      if (got.sorts.length > 1) {
+        const all = got.sorts.map((q) => q.name);
+        if (s.sort === "all") before.push(`By their names, samples of ${all.length} kinds are taken as one series: ${listed(all)}.`);
+        else apart = all;
+      } else if (got.kinds.includes(s.sort)) sort = s.sort;
       given = describeTaking(list, taking);
       const key = JSON.stringify(taking);
       list.forEach((t, i) => {
-        const suggested = said && (said.what === what || said.what === "other") ? said.values[i] : undefined;
-        const text = s.values[t.id] ?? (suggested === undefined ? "" : String(said!.unit && alike(said!.unit, unit) ? inUnit(suggested, said!.unit, unit) : suggested));
+        const text = got.texts[i];
         const y = taking.take === "peak" || taking.take === "tall" ? ofPeak(t, taking) : once(`take ${t.id} ${key}`, [t.y], () => takeFrom(t, taking));
         rows.push({ trace: t, text, y });
         const x = parse(text);
         const sought = /^\s*\?\s*(.*)$/.exec(text);
         if (sought && (!sought[1] || parse(sought[1]) !== undefined)) unknown.push({ name: t.name, y, expected: parse(sought[1]) });
-        else if (x !== undefined) readings.push({ name: t.name, x, y });
+        else if (x !== undefined) readings.push({ name: t.name, x, y, ...(apart.length && { of: got.sorts.find((q) => q.of.includes(i))?.name ?? t.name }) });
         else if (text.trim()) wrong.push(text.trim());
       });
     }
     const asked: Asked = { readings, unknown, what, unit, title, taken: given, relation: "none", ...common, amount: undefined, before, doubts };
-    asked.relation = FITS[what].includes(s.relation as Relation) ? (s.relation as Relation) : usual(asked, points);
+    asked.relation = apart.length ? "none" : FITS[what].includes(s.relation as Relation) ? (s.relation as Relation) : usual(asked, points);
     asked.amount = parse(asked.relation === "bind" ? s.partner : s.first);
     if (asked.relation === "own") asked.own = s.own;
-    return { list, points, taking, what, unit, rows, wrong, asked };
+    if (sort) asked.sample = sort;
+    return { list, points, taking, what, unit, rows, apart, sort, wrong, asked };
   }
 
   /** What these numbers most often follow. */
@@ -271,7 +310,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
   });
 
   /** Parts of the form that follow what is typed, so that the boxes themselves can stay. */
-  let follow: { extras: HTMLElement; head: HTMLElement; amount: HTMLElement; cells: Map<number, HTMLElement>; made: string } | null = null;
+  let follow: { which: HTMLElement; extras: HTMLElement; head: HTMLElement; amount: HTMLElement; cells: Map<number, HTMLElement>; made: string } | null = null;
 
   /** A box whose value changes the answer and the plot, and that keeps its focus. */
   function typed(value: string, label: string, change: (v: string) => void, placeholder = "", type = "number"): HTMLInputElement {
@@ -292,6 +331,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     if (!a) return;
     const u = axisName(axis(a.list[0]));
     const unit = u ? ` (${flat(u)})` : "";
+    const which = el("div", { className: "fields", hidden: true });
     if (host.group() === "other" && tables().length) {
       form.append(field("Take the numbers from", choice([["points", "A table: each point is a sample"], ["each", "Each plotted trace is a sample"]], a.points ? "points" : "each", "Where the numbers come from", (v) => {
         set.source = v as "points" | "each";
@@ -314,6 +354,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
           again();
         })));
       }
+      form.append(which);
       const { take } = a.taking;
       form.append(field("Take from each", choice(sized(a.list) ?? (eluted(a.list) ? FROM_RUNS : TAKES), take, "What to take from each spectrum", (v) => {
         set.take = v as Take;
@@ -381,7 +422,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
       );
     }
     form.append(el("fieldset", {}, el("legend", {}, "Fit"), extras));
-    follow = { extras, head, amount, cells, made: "" };
+    follow = { which, extras, head, amount, cells, made: "" };
   }
 
   /** Paste a column of values: one for each sample from this one down. */
@@ -403,15 +444,22 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     const molar = isMolar(a.unit);
     const beer = a.asked.taken.absorbance && a.what === "concentration" && molar;
     const twice = repeats(a.asked.readings).some((g) => g.n > 1);
-    const made = JSON.stringify([relation, a.what, a.unit, beer, twice]);
+    const sorts = a.points ? [] : amounts(family(set), set).sorts;
+    const made = JSON.stringify([relation, a.what, a.unit, beer, twice, a.sort, a.apart, sorts]);
     if (made === follow.made) return;
     follow.made = made;
+    follow.which.hidden = !sorts.length;
+    const kinds = sorts.map((q): [string, string] => [q.name, `${flat(q.name)} (${q.of.length})`]);
+    follow.which.replaceChildren(field("Which samples", choice([["", `All ${sorts.length} kinds, each by itself`], ...kinds, ["all", "All, as one series"]], a.sort || (a.apart.length ? "" : "all"), "Which kind of samples to use", (v) => {
+      set.sort = v;
+      again();
+    })));
     const tick = (label: string, key: "origin" | "ratio" | "straight" | "merge") => check(label, set[key], (on) => {
       set[key] = on;
       again();
     });
     const number = (label: string, key: "path" | "tau" | "end" | "first" | "partner", hint: string) => field(label, typed(set[key], label, (v) => (set[key] = v), hint));
-    const parts: HTMLElement[] = [field("The points follow", choice(FITS[a.what].map((r) => [r, RELATIONS[r]]), relation, "What the points follow", (v) => {
+    const parts: HTMLElement[] = a.apart.length ? [] : [field("The points follow", choice(FITS[a.what].map((r) => [r, RELATIONS[r]]), relation, "What the points follow", (v) => {
       set.relation = v as Relation;
       set.form = "";
       again();
@@ -430,6 +478,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     if (relation === "own") parts.push(...box.build());
     if (twice) parts.push(tick("Draw repeats as their mean", "merge"));
     follow.extras.replaceChildren(...parts);
+    follow.extras.parentElement!.hidden = !parts.length;
   }
 
   /* ---------- the answer ---------- */
@@ -456,6 +505,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     if (over.length) answer.append(el("p", { className: "warn" }, `The top of the peak is cut off in ${over.join(", ")}, because the detector had reached its limit. Leave ${over.length > 1 ? "them" : "it"} out, or dilute and measure again.`));
     const full = a.points ? [] : a.rows.filter((r) => r.text.trim() && cutIn(r.trace, a.taking)).map((r) => flat(r.trace.name));
     if (full.length) answer.append(el("p", { className: "warn" }, `The top of ${full.join(", ")} is flat, with several readings of the same value, so the detector was probably saturated. ${a.taking.take === "place" ? "The band can be anywhere in the flat part." : `${full.length > 1 ? "Their values are" : "Its value is"} too low.`} Leave ${full.length > 1 ? "them" : "it"} out, or measure again with narrower slits.`));
+    if (a.apart.length) say(`By their names, these are samples of ${a.apart.length} kinds: ${listed(a.apart)}. Each is drawn by itself and nothing is fitted, as a mean or a fit of different kinds means little. Choose one under \u201cWhich samples\u201d, or all as one series if they are repeats of each other.`);
     const r = solve(a);
     if (a.asked.relation === "own") {
       const { x, y } = sidesOf(a.asked);
@@ -482,7 +532,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     const u = understand(set.own, sidesOf(a.asked).x);
     return "problem" in u ? "" : formulaText(u);
   }
-  const titleOf = (a: Asking) => `${a.points ? (a.list.length > 1 ? `${a.list.length} tables` : flat(a.list[0].name)) : a.asked.taken.words.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase())}, ${a.asked.relation === "own" ? ownTitle(a) : RELATIONS[a.asked.relation].replace(/^./, (c) => (a.asked.relation === "pka" ? c : c.toLowerCase()))}`;
+  const titleOf = (a: Asking) => `${a.sort && `${flat(a.sort)}, `}${a.points ? (a.list.length > 1 ? `${a.list.length} tables` : flat(a.list[0].name)) : a.asked.taken.words.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase())}, ${a.asked.relation === "own" ? ownTitle(a) : RELATIONS[a.asked.relation].replace(/^./, (c) => (a.asked.relation === "pka" ? c : c.toLowerCase()))}`;
 
   /** The settings with every choice of the program written out. */
   function settled(a: Asking): Settings {
@@ -505,7 +555,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
 
   /** The numbers behind the plot, to copy, and a way to keep them. */
   function values(a: Asking, r: Answer | null): HTMLElement[] {
-    const sorted = [...a.asked.readings].filter((q) => Number.isFinite(q.x) && Number.isFinite(q.y)).sort((p, q) => p.x - q.x);
+    const sorted = [...a.asked.readings].filter((q) => Number.isFinite(q.x) && Number.isFinite(q.y)).sort((p, q) => a.apart.indexOf(p.of ?? "") - a.apart.indexOf(q.of ?? "") || p.x - q.x);
     if (sorted.length < 2 || sorted.length > 400) return [];
     const x = a.what === "ph" ? "pH" : a.what === "other" ? a.asked.title || "x" : `${WHAT.find(([w]) => w === a.what)![1]}${a.unit && `, ${a.unit}`}`;
     const fitted = r?.fitted.length === sorted.length;
@@ -516,7 +566,10 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     if (a.points) return [box];
     const keep = el("button", { type: "button", id: "keep-series" }, "Keep the points as a trace");
     keep.onclick = () =>
-      host.add([{ name: a.asked.taken.label.replace(/ \([^()]*\)$/, ""), source: "Series", kind: "other", x: Float64Array.from(sorted, (q) => q.x), y: Float64Array.from(sorted, (q) => q.y), xUnit: "other", yUnit: "", xTitle: r?.xLabel === "ln k" ? x : axisText(a), yTitle: a.asked.taken.label, warnings: [] }]);
+      host.add([...new Set(sorted.map((q) => q.of))].map((of) => {
+        const [mine, sort, label] = [sorted.filter((q) => q.of === of), of ?? a.sort, a.asked.taken.label.replace(/ \([^()]*\)$/, "")];
+        return { name: sort ? `${sort}, ${label.replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())}` : label, source: "Series", kind: "other", x: Float64Array.from(mine, (q) => q.x), y: Float64Array.from(mine, (q) => q.y), xUnit: "other", yUnit: "", xTitle: r?.xLabel === "ln k" ? x : axisText(a), yTitle: a.asked.taken.label, warnings: [] };
+      }));
     return [box, keep];
   }
   const axisText = (a: Asking) => (a.what === "ph" ? "pH" : a.what === "other" ? a.asked.title || "" : `${WHAT.find(([w]) => w === a.what)![1]}${a.unit && ` (${a.unit})`}`);
@@ -535,8 +588,8 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     const merge = set.merge && grouped.some((g) => g.n > 1);
     const shown = merge ? grouped : r.points.map((q) => ({ ...q, sd: 0 }));
     const of = (list: { x: number; y: number }[]) => ({ x: Float64Array.from(list, (q) => q.x), y: Float64Array.from(list, (q) => q.y) });
-    const main: Series = { label: merge ? "Mean \u00b1 SD" : "Measured", color, dash: "", ...of(shown), names: shown.map((q) => flat(q.name)), ...(merge && { spread: Float64Array.from(shown, (q) => q.sd) }), marks: shown.length > 400 ? undefined : "points" };
-    const series = [main];
+    const drawn = (mine: typeof shown, label: string, color: string): Series => ({ label, color, dash: "", ...of(mine), names: mine.map((q) => flat(q.name)), ...(merge && { spread: Float64Array.from(mine, (q) => q.sd) }), marks: mine.length > 400 ? undefined : "points" });
+    const series = a.apart.length ? [...new Set(shown.map((q) => q.of!))].map((v, i) => drawn(shown.filter((q) => q.of === v), v, DISTINCT[i % DISTINCT.length])) : [drawn(shown, merge ? "Mean \u00b1 SD" : "Measured", color)];
     if (r.curve) series.push({ label: r.curveName, color: "#191919", dash: "", ...r.curve });
     const wanted = (a.asked.unknown ?? []).filter((q) => Number.isFinite(q.y));
     if (a.asked.relation === "line" && r.found.length && wanted.length) {

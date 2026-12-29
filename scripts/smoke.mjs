@@ -1785,6 +1785,26 @@ async function series() {
   await page.selectOption('#measure select[aria-label="What was changed"]', "time");
   check("another question gets another fit", (await page.inputValue('#measure select[aria-label="What the points follow"]')) === "rate");
 
+  // two kinds of samples at the same times, of which one fades ten times faster
+  await page.click("#clear");
+  const fading = (name, k) => Object.fromEntries([0, 1, 2, 4, 8, 16].map((h) => [`${name} ${h} h`, nm.map((x) => (900 * Math.exp(-k * h) * bell(x, 520, 40) + 3).toFixed(3))]));
+  await give("fading.csv", csvOf({ "Wavelength (nm)": nm, ...fading("Bare", 0.5), ...fading("Coated", 0.05) }));
+  await page.waitForFunction(() => held() === 12);
+  for (const kind of await page.locator("#list li select").all()) await kind.selectOption("emission");
+  if ((await page.locator('#tools button[aria-pressed="true"]').count()) === 0) await tool("Series");
+  const told = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+  const which = page.getByLabel("Which kind of samples to use");
+  check("samples of different kinds aren't averaged or fitted together", (await told()).includes("samples of 2 kinds: \u201cBare\u201d and \u201cCoated\u201d") && (await points("#257de0")) === 6 && (await points("#f47230")) === 6 && !(await told()).includes("Rate constant"), await told());
+  await which.selectOption("Bare");
+  check("one kind can be chosen, and is fitted by itself", /Rate constant k 0\.5\d* /.test(await told()) && (await boxes.count()) === 6, await told());
+  await which.selectOption("all");
+  check("or all of them, which the working says", (await told()).includes("samples of 2 kinds are taken as one series"), await told());
+  await which.selectOption("");
+  await page.click("#keep-series");
+  await page.click('#tabs button:text-is("Other")');
+  const kept = await page.locator("#list .name").evaluateAll((l) => l.map((b) => b.value));
+  check("each kind is kept as a trace of its own", kept.length === 2 && kept.every((t, i) => t.startsWith(["Bare, emission at 5", "Coated, emission at 5"][i])), kept.join(" | "));
+
   await page.click("#clear");
   await give("one.csv", csvOf({ "Wavelength (nm)": nm, Abs: dye(3) }));
   await page.waitForFunction(() => held() === 1);

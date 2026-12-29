@@ -180,8 +180,8 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
     ...(singly ? [`${mixed ? "On the others the" : "The"} particles are crowded or the picture is grainy, so they were looked for one by one: around every spot, the closed line was taken along which the picture changes most from inside to outside. Where two of these overlapped, the clearer one was kept, and what is no clearer than the grain was left out.`] : []),
   ];
   const methods = [
-    ...(!singly || mixed ? [`the outlines of ${thing}s on the ${probe ? "images" : "micrographs"} were found from their ${holes ? "depth below" : probe ? "height above" : "contrast with"} the ${probe ? "ground" : "background"}`, ...(divided ? [`touching ${thing}s were divided at their waists`] : []), ...(mended ? [`where this failed (${mended} of them), the closed line around the particle along which the ${probe ? "height" : "brightness"} changes most was taken`] : [])] : []),
-    ...(singly ? [`${mixed ? "in crowded or grainy pictures each particle" : `each ${thing} on the ${probe ? "images" : "micrographs"}`} was outlined by the closed line around it along which the ${probe ? "height" : "brightness"} changes most`] : []),
+    ...(!singly || mixed ? [`${thing}s on the ${probe ? "images" : "micrographs"} were outlined by their ${holes ? "depth below" : probe ? "height above" : "contrast with"} the ${holes ? "surface" : probe ? "substrate" : "background"}`, ...(divided ? [`touching ${thing}s were separated at the necks between them`] : []), ...(mended ? [`where this failed (${mended} ${thing}${mended === 1 ? "" : "s"}), the closed contour of the steepest ${probe ? "height" : "brightness"} gradient was taken as the outline`] : [])] : []),
+    ...(singly ? [`each ${thing} on ${mixed ? "crowded or noisy" : "the"} ${probe ? "images" : "micrographs"} was outlined by the closed contour of the steepest ${probe ? "height" : "brightness"} gradient around it`] : []),
   ].join(", ");
   // what doesn't rise above the noise by as much as the search asks for, as a share of the usual height
   const lost = Math.min(1, Math.max(0, ...searched.map((p) => 1.4 * (3 - p.search.eager) * p.found!.grain)));
@@ -246,8 +246,8 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
     {
       text:
         of === "lines"
-          ? `Distances on the ${probe ? "images" : "micrographs"} were measured along lines drawn by hand.`
-          : `${methods[0].toUpperCase()}${methods.slice(1)}, and ${up ? `the ${name} of each was taken as the distance of its ${holes ? "deepest" : "highest"} point from the ground around it` : `${what} was taken as ${{ size: "the diameter", long: "the length", short: "the width", lines: "", height: "" }[of]} of each`}. ${holes ? "Those" : "Particles"} cut off at the edge${searched.length && !parted ? "" : " and clumps"} were left out${limits ? `, and so were those ${limits}` : ""}${byHand ? `, and ${byHand} of ${s.n} outlines were added by hand` : ""}.${hand ? ` Compared with lines drawn by hand across ${hand.n} of the particles, the outlines were on average ${percent(hand.larger)} ${hand.larger < 0 ? "smaller" : "larger"}, and single ones scattered by ${percent(hand.scatter)}, which is part of the standard deviation of the sizes.` : loose ? " The standard deviation of the sizes includes the errors of single outlines, which are typically 10 to 15% in such pictures." : ""}`,
+          ? `Distances on the ${probe ? "images" : "micrographs"} were measured manually, along lines drawn across them.`
+          : `${methods[0].toUpperCase()}${methods.slice(1)}, and ${{ size: "the area-equivalent circular diameter was taken as the diameter of each", long: "the maximum Feret diameter was taken as the length of each", short: "the minimum Feret diameter was taken as the width of each", lines: "", height: `the ${name} of each was measured from the ${holes ? "surface" : "substrate"} around it to its ${holes ? "deepest" : "highest"} point` }[of]}. ${holes ? "Holes" : "Particles"} cut off by the edge of the image${searched.length && !parted ? "" : " and aggregates"} were excluded${limits ? `, as were ${thing}s ${limits}` : ""}${byHand ? `, and ${byHand} of ${s.n} outlines were added manually` : ""}.${hand ? ` Compared with lines drawn manually across ${hand.n} of the particles, the outlines were ${percent(hand.larger)} ${hand.larger < 0 ? "smaller" : "larger"} on average, with a standard deviation of ${percent(hand.scatter)} between single particles, which contributes to the standard deviation of the sizes.` : loose ? ` The standard deviation of the sizes includes the errors of single outlines, which are typically 10 to 15% on crowded or noisy ${probe ? "images" : "micrographs"}.` : ""}`,
       ...(probe && !holes && of !== "lines" && { cites: [CITE.pcc6] }),
     },
   ];
@@ -297,8 +297,8 @@ export function periodReport(p: Picture, r: Period): Report {
     ],
     sources: [],
     written: probe
-      ? { result: `The pattern repeats every ${value}.`, method: [{ text: `Periods were taken from the ${valueName(p)} along a line across the pattern.` }] }
-      : { result: `The lattice fringes are ${value} apart.`, method: [{ text: "Fringe spacings were taken from the period of the brightness along a line across the fringes." }] },
+      ? { result: `The pattern has a period of ${value}.`, method: [{ text: `Periods were determined from ${valueName(p)} profiles across the pattern, by Fourier transform and least-squares refinement.` }] }
+      : { result: `The lattice fringe spacing is ${value}.`, method: [{ text: "Lattice fringe spacings were determined from the period of brightness profiles across the fringes, by Fourier transform and least-squares refinement." }] },
   };
 }
 
@@ -314,11 +314,11 @@ export const valueLabel = (p: Pick<Picture, "recorded" | "zUnit" | "channel">): 
 
 /** What was done to level a picture, for the methods text. Empty when nothing was. */
 export function levellingText(how: Levelling): string {
-  const flat = how.flat?.length ? "the parts that were marked as flat" : "the ground";
-  const first = { none: "", plane: `a tilted plane fitted to ${flat} was subtracted`, bow: `a surface of the second degree fitted to ${flat} was subtracted`, wave: `a surface of the third degree fitted to ${flat} was subtracted` }[how.surface];
-  const second = { none: "", match: "every scan line was shifted by the median of its differences from the line before", level: `${flat} in every scan line was brought to the same height`, slope: `a straight line fitted to ${flat} was subtracted from every scan line`, bow: `a parabola fitted to ${flat} was subtracted from every scan line` }[how.lines];
+  const flat = how.flat?.length ? "the regions marked as flat" : "the background";
+  const first = { none: "", plane: `a plane fitted to ${flat} was subtracted`, bow: `a second-order polynomial surface fitted to ${flat} was subtracted`, wave: `a third-order polynomial surface fitted to ${flat} was subtracted` }[how.surface];
+  const second = { none: "", match: "the scan lines were aligned by the median of the differences between neighbouring lines", level: `the scan lines were aligned to the same height of ${flat}`, slope: `a straight line fitted to ${flat} was subtracted from every scan line`, bow: `a second-order polynomial fitted to ${flat} was subtracted from every scan line` }[how.lines];
   // the same words needn't come twice
-  return [first, first && how.lines !== "none" ? second.replace(flat, how.flat?.length ? "these parts" : "the ground") : second].filter(Boolean).join(", and ");
+  return [first, first && how.lines !== "none" && how.flat?.length ? second.replace(flat, "these regions") : second].filter(Boolean).join(", and ");
 }
 
 /** What was taken off, for the page: the tilt in degrees, and how even the ground is now. */
@@ -372,8 +372,8 @@ function aboutStep(p: Picture, s: Step, c: Curve): Report {
     ],
     sources: [CITE.iso5436],
     written: {
-      result: `The ${two && s.height > 0 ? "height" : two ? "depth" : "height of the step"} is ${value}.`,
-      method: [{ text: "Step heights were taken from profiles across the edges, as the distance between two parallel lines fitted to the levels on either side, without the readings close to the edge.", cites: [CITE.iso5436] }],
+      result: `The ${two && s.height > 0 ? "height of the raised part" : two ? "depth of the groove" : "step height"} is ${value}.`,
+      method: [{ text: `Step heights were determined from ${valueName(p)} profiles across the edges, as the distance between two parallel lines fitted to the levels on either side, with the region next to the edge excluded.`, cites: [CITE.iso5436] }],
     },
   };
 }
@@ -390,7 +390,7 @@ function aboutLine(p: Picture, c: Curve): Report {
     steps: [`The ${valueName(p)} was read along the line as the mean over a strip ${p.profile!.wide} pixel${p.profile!.wide === 1 ? "" : "s"} wide. There is no single clear step along it and nothing that repeats regularly.`],
     cautions: ["The longer the line, the more this grows. Roughness, over an area, says more about a surface.", ...(isHeight(p) ? [probeScale(p)] : [])],
     sources: [],
-    written: { result: `Along the line, the ${valueName(p)} varies by ${r.value}.`, method: [{ text: `Profiles of the ${valueName(p)} were read along lines on the images.` }] },
+    written: { result: `The ${valueName(p)} varies by ${r.value} along the line (maximum minus minimum).`, method: [{ text: `Profiles of the ${valueName(p)} were extracted along lines on the images${p.profile!.wide > 1 ? `, averaged over a width of ${p.profile!.wide} pixels` : ""}.` }] },
   };
 }
 
@@ -430,8 +430,8 @@ function aboutArea(p: Picture, h: Heights): Report {
     ],
     sources: [CITE.iso25178],
     written: {
-      result: `The root mean square roughness Sq is ${v(r.Sq)} over ${size}.${b ? ` The two main levels are ${v(b.at - a.at)} apart.` : ""}`,
-      method: [{ text: `The roughness was worked out from the ${height ? "heights" : "values"} of all pixels in the area${b ? ", and the distance between levels from the peaks in the distribution of the heights" : ""}.`, cites: [CITE.iso25178] }],
+      result: `The root mean square roughness Sq is ${v(r.Sq)} over an area of ${size}.${b ? ` The two main levels are ${v(b.at - a.at)} apart.` : ""}`,
+      method: [{ text: `The root mean square roughness Sq was calculated from the ${height ? "heights" : "values"} of all pixels in the area${b ? `, and the distance between levels from the maxima of the ${height ? "height distribution" : "distribution of the values"}` : ""}.`, cites: [CITE.iso25178] }],
     },
   };
 }
@@ -483,10 +483,10 @@ export function latticeReport(p: Picture, r: Reading): Report | null {
     ],
     sources: s?.crystal.source.includes("Open Database") ? [CITE.cod] : [],
     written: {
-      result: `${transform ? "The Fourier transform of the lattice image" : "The electron diffraction pattern"} shows spacings of ${list(said)}${!s ? "" : s.hits === s.planes.length ? `, as expected for ${s.crystal.name} seen along ${planeText(s.zone, "[]")}` : `. ${s.hits} of the ${s.planes.length} spots fit ${s.crystal.name} seen along ${planeText(s.zone, "[]")}`}.`,
+      result: `${transform ? "The Fourier transform of the lattice image" : "The electron diffraction pattern"} shows ${said.length > 1 ? "lattice spacings" : "a lattice spacing"} of ${list(said)}${!s ? "" : s.hits === s.planes.length ? `, as expected for ${s.crystal.name} along the ${planeText(s.zone, "[]")} zone axis` : `. ${s.hits} of the ${s.planes.length} spots match ${s.crystal.name} along the ${planeText(s.zone, "[]")} zone axis`}.`,
       method: [
-        { text: transform ? "Lattice spacings were taken from the positions of the spots in Fourier transforms of the micrographs." : "Lattice spacings were taken from the distances of the spots from the middle of the diffraction pattern." },
-        ...(s ? [{ text: `They were compared with the structure of ${s.crystal.name} (${s.crystal.source}).`, cites: s.crystal.source.includes("Open Database") ? [CITE.cod] : [] }] : []),
+        { text: transform ? "Lattice spacings were determined from the positions of the spots in Fourier transforms of the micrographs." : "Lattice spacings were determined from the distances of the spots from the centre of the diffraction pattern." },
+        ...(s ? [{ text: `Spots were indexed with the crystal structure of ${s.crystal.name} (${s.crystal.source}).`, cites: s.crystal.source.includes("Open Database") ? [CITE.cod] : [] }] : []),
       ],
     },
   };
@@ -528,8 +528,8 @@ export function ringReport(p: Picture, rings: RingFound[], crystal: Crystal | nu
     ],
     sources: crystal?.source.includes("Open Database") ? [CITE.cod] : [],
     written: {
-      result: `The ${transform ? "Fourier transform" : "electron diffraction pattern"} shows rings at ${list(rings.slice(0, 6).map((r) => `${measured(r.d, 3)} nm${r.plane ? ` ${planeText(r.plane)}` : ""}`))}${!crystal || !fit.length || rings.length === 1 ? "" : fit.length === rings.length ? `, as expected for ${crystal.name}` : `. ${fit.length} of the ${rings.length} fit ${crystal.name}`}.`,
-      method: [{ text: `Lattice spacings were taken from the rings in the mean of the ${transform ? "Fourier transform" : "diffraction pattern"} around its middle.` }, ...(crystal ? [{ text: `They were compared with the structure of ${crystal.name} (${crystal.source}).`, cites: crystal.source.includes("Open Database") ? [CITE.cod] : [] }] : [])],
+      result: `The ${transform ? "Fourier transform" : "electron diffraction pattern"} shows ${rings.length > 1 ? "rings for lattice spacings" : "a ring for a lattice spacing"} of ${list(rings.slice(0, 6).map((r) => `${measured(r.d, 3)} nm${r.plane ? ` ${planeText(r.plane)}` : ""}`))}${!crystal || !fit.length || rings.length === 1 ? "" : fit.length === rings.length ? `, as expected for ${crystal.name}` : `. ${fit.length} of the ${rings.length} rings match ${crystal.name}`}.`,
+      method: [{ text: `Lattice spacings were determined from the maxima in the rotational average of the ${transform ? "Fourier transform" : "diffraction pattern"}.` }, ...(crystal ? [{ text: `Rings were indexed with the crystal structure of ${crystal.name} (${crystal.source}).`, cites: crystal.source.includes("Open Database") ? [CITE.cod] : [] }] : [])],
     },
   };
 }
@@ -559,7 +559,7 @@ function aboutProbes(pictures: Picture[]): Sentence[] {
   for (const p of real) {
     const { method, instrument, mode, rate } = p.recorded;
     const on = instrument ? `${/^[aeiou]|^NT/i.test(instrument) ? "an" : "a"} ${instrument}${/microscope/i.test(instrument) ? "" : " microscope"}` : "[microscope]";
-    seen.add(`${method ?? "AFM"} images were recorded on ${on}${method === "STM" ? " at [bias] V and [current] nA" : ` in ${mode ?? "[tapping mode]"} with [type of probe]`}, with ${p.width} points a line${rate ? ` at ${sig(rate, 2)} line${sig(rate, 2) === "1" ? "" : "s"} per second` : ""}.`);
+    seen.add(`${method ?? "AFM"} images were recorded on ${on}${method === "STM" ? " at [bias] V and [current] nA" : ` in ${mode ?? "[tapping mode]"} with [type of probe]`}, with ${p.width} points per line${rate ? ` at a scan rate of ${sig(rate, 2)} Hz` : ""}.`);
   }
   out.push(...[...seen].map((text) => ({ text })));
   if (real.length) out.push({ text: "Samples were prepared by [drop-casting a dilute dispersion onto freshly cleaved mica]." });
@@ -568,7 +568,7 @@ function aboutProbes(pictures: Picture[]): Sentence[] {
   if (ways.length === 1) out.push({ text: `To level the images, ${plain}.` });
   else if (ways.length) out.push({ text: `The images were levelled in ${["two", "three", "four"][ways.length - 2] ?? ways.length} ways: ${ways.join("; or ")}.` });
   const curved = pictures.filter((p) => p.look.gamma !== 1);
-  if (curved.length) out.push({ text: `The colours follow the values with a gamma of ${list([...new Set(curved.map((p) => sig(p.look.gamma, 2)))])}.` });
+  if (curved.length) out.push({ text: `The colour scale is nonlinear, with a gamma of ${list([...new Set(curved.map((p) => sig(p.look.gamma, 2)))])}.` });
   return out;
 }
 
@@ -587,7 +587,7 @@ function aboutMicrographs(pictures: Picture[]): Sentence[] {
   }
   if (real.length) out.push({ text: "Samples were prepared by [drop-casting a dilute dispersion onto a carbon-coated copper grid]." });
   const curved = pictures.filter((p) => p.look.gamma !== 1);
-  out.push({ text: `Brightness and contrast were adjusted over the whole of each picture${curved.length ? `, ${curved.length === pictures.length ? "" : "in some of them "}with a gamma of ${list([...new Set(curved.map((p) => sig(p.look.gamma, 2)))])}` : ""}.` });
+  out.push({ text: `Brightness and contrast were adjusted uniformly over the whole of each micrograph${curved.length ? `, ${curved.length === pictures.length ? "" : "in some of them "}with a gamma of ${list([...new Set(curved.map((p) => sig(p.look.gamma, 2)))])}` : ""}.` });
   return out;
 }
 
@@ -601,10 +601,10 @@ export function pictureCaption(p: Picture, o: { shows: "picture" | "pattern"; ba
   const kind = probe ? (o.shows === "pattern" ? `Fourier transform of an ${probed(p)}` : `${probed(p)}`) : p.unit === "1/nm" ? "Electron diffraction pattern" : o.shows === "pattern" ? `Fourier transform of a ${p.recorded.method ?? "electron"} micrograph` : `${p.recorded.method ?? "Electron"} micrograph`;
   return [
     `${kind} of ${of}.`,
-    o.outlined ? `The ${o.outlined === "some" ? "" : `${o.outlined} `}particles that were measured are outlined.` : "",
-    o.inset ? "The inset is the Fourier transform of the picture." : "",
-    o.named ? `Spots and rings are named after planes of ${o.named}.` : "",
-    probe && !o.key && o.shows === "picture" ? `${closed(`The colours span ${sig(p.look.white - p.look.black, 3)} ${p.zUnit}`).trim()}.` : "",
+    o.outlined === 1 ? "The measured particle is outlined." : o.outlined ? `The ${o.outlined === "some" ? "" : `${o.outlined} `}measured particles are outlined.` : "",
+    o.inset ? `The inset is the Fourier transform of the ${probe ? "image" : "micrograph"}.` : "",
+    o.named ? `Spots and rings are labelled with the Miller indices of ${o.named}.` : "",
+    probe && !o.key && o.shows === "picture" ? `${closed(`The colour scale spans ${sig(p.look.white - p.look.black, 3)} ${p.zUnit}`).trim()}.` : "",
     o.bar ? `Scale bar, ${lengthText(o.bar, o.shows === "pattern" ? "1/nm" : p.unit)}.` : "",
   ].filter(Boolean).join(" ");
 }

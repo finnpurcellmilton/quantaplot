@@ -195,7 +195,7 @@ describe("saved work with pictures", () => {
 describe("what is written about micrographs", () => {
   it("says what the figure shows and how the pictures were taken", () => {
     const p = picture();
-    expect(pictureCaption(p, { shows: "picture", bar: 5, inset: true, outlined: 12 })).toBe("TEM micrograph of [sample]. The 12 particles that were measured are outlined. The inset is the Fourier transform of the picture. Scale bar, 5 nm.");
+    expect(pictureCaption(p, { shows: "picture", bar: 5, inset: true, outlined: 12 })).toBe("TEM micrograph of [sample]. The 12 measured particles are outlined. The inset is the Fourier transform of the micrograph. Scale bar, 5 nm.");
     const about = aboutPictures([p, p]).map((s) => s.text).join(" ");
     expect(about).toContain("TEM micrographs were recorded on a Made-up 200 microscope at 200 kV.");
     expect(about.match(/were recorded/g)!.length).toBe(1);

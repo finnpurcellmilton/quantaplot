@@ -77,7 +77,7 @@ describe("outlines and lines by hand", () => {
     expect(t.all).toMatch(/The outlines are \d+% larger than the lines drawn by hand across the same particles, which is more than chance explains/);
     expect(t.all).toMatch(/Single outlines are 1\d% off from the lines drawn by hand, and this makes the spread of \d+% wider than it is/);
     expect(t.all).not.toContain("10 to 15%");
-    expect(t.method).toMatch(/Compared with lines drawn by hand across 30 of the particles, the outlines were on average \d+% larger, and single ones scattered by 1\d%, which is part of the standard deviation/);
+    expect(t.method).toMatch(/Compared with lines drawn manually across 30 of the particles, the outlines were \d+% larger on average, with a standard deviation of 1\d% between single particles, which contributes to the standard deviation of the sizes\./);
     expect(t.spread!.note).toContain("with the errors of the outlines");
   });
 

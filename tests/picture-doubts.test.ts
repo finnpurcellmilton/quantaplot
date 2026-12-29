@@ -67,7 +67,7 @@ describe("particles that aren't counted", () => {
     expect(leftFor(p.found, "small") + leftFor(p.found, "large") + p.particles.length).toBeGreaterThanOrEqual(81);
     expect(p.particles.every((q) => q.size >= 28 && q.size <= 31)).toBe(true);
     expect(steps([p])).toMatch(/Left out: \d+ smaller than 5\.6 nm and \d+ larger than 6\.2 nm\./);
-    expect(method([p])).toContain("and so were those smaller than 5.6 nm or larger than 6.2 nm");
+    expect(method([p])).toContain("were excluded, as were particles smaller than 5.6 nm or larger than 6.2 nm.");
     // that was the wish of whoever typed it
     expect(cautions([p])).not.toContain("weren\u2019t counted");
   });
@@ -106,8 +106,8 @@ describe("the text about sizes", () => {
     const plain = searched(m, { split: false, noClumps: false });
     expect(steps([plain])).toContain("Those that touch weren\u2019t cut apart.");
     expect(steps([plain])).toContain("What looks like several particles in one was measured as one.");
-    expect(method([plain])).not.toMatch(/divided at their waists|clumps/);
-    expect(method([searched(m)])).toMatch(/divided at their waists.*and clumps were left out/);
+    expect(method([plain])).toBe("Particles on the micrographs were outlined by their contrast with the background, and the area-equivalent circular diameter was taken as the diameter of each. Particles cut off by the edge of the image were excluded.");
+    expect(method([searched(m)])).toMatch(/touching particles were separated at the necks between them.* and aggregates were excluded\.$/);
   });
 
   it("counts only pictures that have a scale", () => {
@@ -154,11 +154,12 @@ describe("a crystal that explains only some of what is there", () => {
   it("isn't said to be as expected for rings", () => {
     const ds = ringsOf(crystal("Au")).slice(0, 5).map((r) => r.d);
     const wrong = ringReport(p, nameRings(ds, ringsOf(crystal("CdSe, zinc blende"))), crystal("CdSe, zinc blende"), false)!;
-    expect(wrong.written.result).toContain("2 of the 5 fit CdSe, zinc blende.");
+    expect(wrong.written.result).toContain("2 of the 5 rings match CdSe, zinc blende.");
     expect(wrong.written.result).not.toContain("as expected");
     expect(wrong.cautions[0]).toContain("3 of the 5 rings don\u2019t fit CdSe, zinc blende.");
     const right = ringReport(p, nameRings(ds, ringsOf(crystal("Au"))), crystal("Au"), false)!;
-    expect(right.written.result).toMatch(/, as expected for Au\.$/);
+    expect(right.written.result).toMatch(/^The electron diffraction pattern shows rings for lattice spacings of 0\.235 nm \(111\), .*, as expected for Au\.$/);
+    expect(right.written.method.map((q) => q.text)).toEqual(["Lattice spacings were determined from the maxima in the rotational average of the diffraction pattern.", expect.stringMatching(/^Rings were indexed with the crystal structure of Au \(/)]);
     expect(right.cautions.join(" ")).not.toContain("don\u2019t fit");
   });
 
@@ -168,7 +169,7 @@ describe("a crystal that explains only some of what is there", () => {
     const solution = { crystal: crystal("Au"), zone: [1, -1, 0] as [number, number, number], planes: [[1, 1, 1], [1, 1, -1], null] as ([number, number, number] | null)[], hits: 2, offD: 0.2, offAngle: 0.1, scale: 1, worth: 3 };
     const read = { spots: spots.map((s, i) => ({ ...s, plane: solution.planes[i] })), solution, step: 0.02 };
     const r = latticeReport(p, read as unknown as Parameters<typeof latticeReport>[1])!;
-    expect(r.written.result).toMatch(/2 of the 3 spots fit Au seen along/);
+    expect(r.written.result).toMatch(/2 of the 3 spots match Au along the \[1.*\] zone axis\.$/);
     expect(r.cautions[0]).toContain("1 of the 3 spots doesn\u2019t fit Au.");
   });
 });

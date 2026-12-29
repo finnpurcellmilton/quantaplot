@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { exampleAfm } from "../src/example-afm";
 import { random } from "../src/example";
 import { blur, heightLook, type Micrograph } from "../src/core/micrograph";
-import { aboutPictures, areaReport, asMeasured, heightsIn, levelNotes, pictureCaption, pictureFrom, relevel, sizeReport, stepReport, type Picture } from "../src/core/microscopy";
+import { aboutPictures, areaReport, asMeasured, heightsIn, levellingText, levelNotes, pictureCaption, pictureFrom, relevel, sizeReport, stepReport, type Picture } from "../src/core/microscopy";
 import { packPicture, unpackPicture } from "../src/core/pack";
 import { findParticles } from "../src/core/particles";
 import { lineProfile } from "../src/core/profile";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
-import { advised, heightsOf, levelled, mainLevel, particleHeights, roughness, stepOf } from "../src/core/surface";
+import { advised, heightsOf, levelled, mainLevel, particleHeights, roughness, stepOf, type Levelling } from "../src/core/surface";
 
 const bell = (seed: number) => {
   const next = random(seed);
@@ -176,7 +176,8 @@ describe("pictures of heights", () => {
     expect(Math.abs(Math.abs(step.height) - 0.9)).toBeLessThan(0.06);
     const told = stepReport(p, step, curve);
     expect(told.results[0].value).toMatch(/^0\.\d+ (\u00b1 0\.\d+ )?nm/);
-    expect(told.written.method).toBeTruthy();
+    expect(told.written.result).toMatch(/^The step height is 0\.\d+ nm\.$/);
+    expect(told.written.method[0].text).toBe("Step heights were determined from height profiles across the edges, as the distance between two parallel lines fitted to the levels on either side, with the region next to the edge excluded.");
     expect(levelNotes(p).join(" ")).toMatch(/A tilt of 0\.2\d\u00b0 was subtracted\. The background, which is \d+% of the picture, lies at zero/);
     relevel(p, { surface: "plane", lines: "none", flat: [{ x: 5, y: 5, width: 60, height: 60 }] });
     expect(levelNotes(p).join(" ")).toMatch(/The background in the boxes lies at zero/);
@@ -196,6 +197,7 @@ describe("pictures of heights", () => {
     const told = sizeReport([p], "height", "none")!;
     expect(told.results[0].value).toMatch(/^(7\.9|8\.0)\d? \u00b1 0\.\d+ nm/);
     expect(told.cautions.join(" ")).toMatch(/The height scale of an AFM is as good as its last calibration/);
+    expect(told.written.method[0].text).toMatch(/^Particles on the images were outlined by their height above the substrate, .*and the height of each was measured from the substrate around it to its highest point\. Particles cut off/);
   });
 
   it("measure the ground under a height", () => {
@@ -222,10 +224,16 @@ describe("pictures of heights", () => {
   it("are written about as what they are", () => {
     const real = opened({ ...flakes, recorded: { method: "AFM", instrument: "Asylum Research Made-up", mode: "tapping mode", rate: 1 } });
     expect(pictureCaption(real, { shows: "picture", bar: 500, inset: false, key: true, outlined: 0 })).toBe("AFM height image of [sample]. Scale bar, 500 nm.");
-    expect(pictureCaption({ ...real, look: { ...real.look, black: -1, white: 3 } }, { shows: "picture", inset: false, outlined: 0 })).toBe("AFM height image of [sample]. The colours span 4 nm.");
+    expect(pictureCaption({ ...real, look: { ...real.look, black: -1, white: 3 } }, { shows: "picture", inset: false, outlined: 0 })).toBe("AFM height image of [sample]. The colour scale spans 4 nm.");
     const about = aboutPictures([real]).map((s) => s.text).join(" ");
-    expect(about).toMatch(/AFM images were recorded on an Asylum Research Made-up microscope in tapping mode with \[type of probe\], with 512 points a line at 1 line per second\./);
+    expect(about).toMatch(/AFM images were recorded on an Asylum Research Made-up microscope in tapping mode with \[type of probe\], with 512 points per line at a scan rate of 1 Hz\./);
     expect(about).toMatch(/To level the images, /);
+    // how pictures were levelled, in the words of AFM
+    const way = (how: Partial<Levelling>) => levellingText({ surface: "none", lines: "none", ...how } as Levelling);
+    expect(way({ surface: "plane", lines: "level" })).toBe("a plane fitted to the background was subtracted, and the scan lines were aligned to the same height of the background");
+    expect(way({ surface: "bow", lines: "slope", flat: [{ x: 0, y: 0, width: 9, height: 9 }] })).toBe("a second-order polynomial surface fitted to the regions marked as flat was subtracted, and a straight line fitted to these regions was subtracted from every scan line");
+    expect(way({ lines: "match" })).toBe("the scan lines were aligned by the median of the differences between neighbouring lines");
+    expect(way({})).toBe("");
     expect(aboutPictures([opened(flakes)])[0].text).toBe("The AFM image is simulated, an example that comes with Quantaplot.");
   });
 

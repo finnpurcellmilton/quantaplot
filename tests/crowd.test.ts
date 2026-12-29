@@ -30,8 +30,9 @@ describe("particles in a crowd", () => {
     expect(told.steps.join(" ")).toMatch(/looked for one by one: around every spot/);
     expect(told.steps.join(" ")).not.toContain("waist");
     expect(told.cautions.join(" ")).toMatch(/10 to 15% too large or too small.*the spread comes out wider than it is/);
-    expect(told.written.method.map((q) => q.text).join(" ")).toMatch(/^Each particle on the micrographs was outlined by the closed line around it/);
+    expect(told.written.method.map((q) => q.text).join(" ")).toMatch(/^Each particle on the micrographs was outlined by the closed contour of the steepest brightness gradient around it, and the area-equivalent circular diameter was taken as the diameter of each\. Particles cut off by the edge of the image and aggregates were excluded\. The standard deviation of the sizes includes the errors of single outlines, which are typically 10 to 15% on crowded or noisy micrographs\.$/);
     const loose = { ...p, id: 2, found: { ...f, singly: undefined } };
+    expect(sizeReport([p, loose], "long", "none")!.written.method[0].text).toMatch(/^Particles on the micrographs were outlined by their contrast with the background, touching particles were separated at the necks between them, each particle on crowded or noisy micrographs was outlined by .*, and the maximum Feret diameter was taken as the length of each\./);
     expect(sizeReport([p, loose], "size", "none")!.steps.join(" ")).toMatch(/To find them on 1 of the pictures, the background .* On the others the particles are crowded/);
   });
 
@@ -48,7 +49,7 @@ describe("particles in a crowd", () => {
     const p = { ...pictureFrom({ ...dense, name: "w", source: "w", pixel: 0.05, unit: "nm", recorded: { method: "TEM" }, warnings: [] }, 1, autoLook(dense)), particles: f.particles, found: f };
     const told = sizeReport([p], "size", "none")!;
     expect(told.steps.join(" ")).toContain(`That went wrong for ${f.mended}, as it can where particles touch. They were outlined by the closed line`);
-    expect(told.written.method.map((q) => q.text).join(" ")).toContain(`where this failed (${f.mended} of them), the closed line around the particle`);
+    expect(told.written.method.map((q) => q.text).join(" ")).toContain(`where this failed (${f.mended} particles), the closed contour of the steepest brightness gradient was taken as the outline`);
   });
 
   it("are found where thousands of small ones fill a large picture", () => {

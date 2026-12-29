@@ -468,7 +468,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
         xLabel: `${title} (nm)`,
         yLabel: kind === "lines" ? "Number of distances" : `Number of ${holes ? "holes" : "particles"}`,
         hint: "Drag across the figure to zoom. Double-click to see everything.",
-        caption: `Histogram of the ${things}${kind === "lines" ? ` of ${sampleOf(p)}` : ` in ${where}`}. The mean and standard deviation are ${plusMinus(all.mean, all.sd)} nm (n = ${all.n}).${series.length > 1 ? ` The line is a ${s.curve === "normal" ? "normal" : "log-normal"} distribution with the same mean and spread.` : ""}`,
+        caption: `Histogram of the ${things}${kind === "lines" ? ` of ${sampleOf(p)}` : ` in ${where}`}. The mean and standard deviation are ${plusMinus(all.mean, all.sd)} nm (n = ${all.n}).${series.length > 1 ? ` The line is the ${s.curve === "normal" ? "normal distribution with this mean and standard deviation" : "log-normal distribution with the geometric mean and the geometric standard deviation of the data"}.` : ""}`,
       };
     }
     if (what === "heights") return heightsView(p);
@@ -476,7 +476,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
     if (what === "profile") {
       const c = lineProfile(p, p.profile!.a, p.profile!.b, p.profile!.wide);
       const k = p.pixel ?? 1;
-      return { ...base, series: [{ label: "Profile", ...ink, x: Float64Array.from(c.at, (v) => v * k), y: Float64Array.from(c.value) }], xLabel: p.pixel ? (isPattern(p) ? "Distance (nm^{-1})" : "Distance (nm)") : "Distance (pixels)", yLabel: "Brightness", caption: `Brightness along a line across ${isPattern(p) ? "an electron diffraction pattern" : "a micrograph"} of ${p.recorded.simulated ? "simulated quantum dots" : "[sample]"}.` };
+      return { ...base, series: [{ label: "Profile", ...ink, x: Float64Array.from(c.at, (v) => v * k), y: Float64Array.from(c.value) }], xLabel: p.pixel ? (isPattern(p) ? "Distance (nm^{-1})" : "Distance (nm)") : "Distance (pixels)", yLabel: "Brightness", caption: `Brightness profile along a line across ${isPattern(p) ? "an electron diffraction pattern" : "a micrograph"} of ${p.recorded.simulated ? "simulated quantum dots" : "[sample]"}.` };
     }
     if (what === "radial") {
       const f = fieldOf(p);
@@ -485,7 +485,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       const ks = found.map((r) => 1 / r.d);
       const [x, y] = [Float64Array.from(c.at), Float64Array.from(c.value)];
       const labels = !st.named ? [] : found.map((r): FigureLabel => ({ x: 1 / r.d, y: valueAt({ x, y }, 1 / r.d), text: r.plane ? planeText(r.plane) : `${measured(r.d)} nm`, upright: true, weight: 1 }));
-      const named = st.named && crystalOf(st.set) && found.some((r) => r.plane) ? ` Peaks are named after planes of ${crystalOf(st.set)!.name}.` : "";
+      const named = st.named && crystalOf(st.set) && found.some((r) => r.plane) ? ` Peaks are labelled with the Miller indices of ${crystalOf(st.set)!.name}.` : "";
       return {
         ...base,
         series: [{ label: "Mean", ...ink, x, y }],
@@ -493,7 +493,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
         view: ks.length ? [0.55 * ks[0], Math.min(1.2 * ks[ks.length - 1], c.at[c.at.length - 1])] : [0.15 * reachOf(f), reachOf(f)],
         xLabel: "1/d (nm^{-1})",
         yLabel: f.step ? "Strength of the transform" : "Brightness",
-        caption: `Mean of the ${f.step ? "Fourier transform of a micrograph" : "electron diffraction pattern"} of ${p.recorded.simulated ? "simulated quantum dots" : "[sample]"} at each distance from its middle.${named}`,
+        caption: `Rotational average of the ${f.step ? "Fourier transform of a micrograph" : "electron diffraction pattern"} of ${p.recorded.simulated ? "simulated quantum dots" : "[sample]"}.${named}`,
       };
     }
     return null;

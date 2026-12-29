@@ -67,7 +67,7 @@ export function lineView(p: Picture): View {
     series.push({ label: step.edges.length === 2 ? "Level on both sides" : "Level before the edge", color: slot(1).color, dash: "4 3", x: Float64Array.from(ground, (v) => v * k), y: line(ground, 0) }, { label: `${gap} ${step.height > 0 ? "higher" : "lower"}`, color: slot(2).color, dash: "4 3", x: Float64Array.from(top, (v) => v * k), y: line(top, step.height) });
   }
   const value = step ? ` The dashed lines are the levels on either side of the edge${step.edges.length > 1 ? "s" : ""}, ${measured(Math.abs(step.height))} ${p.zUnit} apart.` : "";
-  return { ...base, series, high: true, xLabel: p.pixel ? "Distance (nm)" : "Distance (pixels)", yLabel: valueLabel(p), caption: `${cap(valueName(p))} along a line across an ${probed(p)} of ${sampleOf(p)}.${value}` };
+  return { ...base, series, high: true, xLabel: p.pixel ? "Distance (nm)" : "Distance (pixels)", yLabel: valueLabel(p), caption: `${cap(valueName(p))} profile along a line across an ${probed(p)} of ${sampleOf(p)}.${value}` };
 }
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
@@ -77,7 +77,7 @@ export function heightsView(p: Picture): View | null {
   if (!h.at.length) return null;
   const same = alike(h.levels.map((l) => l.at));
   const labels = h.levels.length > 1 ? h.levels.map((l): FigureLabel => ({ x: l.at, y: valueAt({ x: h.at, y: h.share }, l.at), text: closed(`${same(l.at)} ${p.zUnit}`), weight: l.area })) : [];
-  return { ...base, series: [{ label: cap(valueName(p)), ...slot(0), x: h.at, y: h.share }], labels, xLabel: valueLabel(p), yLabel: `Share of the area (% per ${p.zUnit || "unit"})`, hint: "Drag across the figure to zoom. Double-click to see everything.", caption: `Distribution of the ${isHeight(p) ? "heights" : `values of the ${valueName(p)}`} in ${p.area ? "a part of " : ""}an ${probed(p)} of ${sampleOf(p)}.${labels.length ? " The numbers are the levels that stand out." : ""}` };
+  return { ...base, series: [{ label: cap(valueName(p)), ...slot(0), x: h.at, y: h.share }], labels, xLabel: valueLabel(p), yLabel: `Share of the area (% per ${p.zUnit || "unit"})`, hint: "Drag across the figure to zoom. Double-click to see everything.", caption: `${isHeight(p) ? "Height distribution" : `Distribution of the ${valueName(p)} values`} in ${p.area ? "a part of " : ""}an ${probed(p)} of ${sampleOf(p)}.${labels.length ? " The labels give the main levels." : ""}` };
 }
 
 /* ---------- numbers for a spreadsheet ---------- */

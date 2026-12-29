@@ -173,7 +173,7 @@ export function bandTool(p: Parts): ToolPanel {
     const kind = t.kind === "transmittance" || t.kind === "reflectance" ? "absorption" : t.kind;
     const label = kind === "other" && t.yTitle ? t.yTitle : yLabel([kind], "none");
     const hint = set.drag === "fit" ? "Drag across the bands to fit. Double-click to see everything." : undefined;
-    const what = `${isInfrared(t) ? "Infrared" : { absorption: "Absorption", emission: "Emission", excitation: "Excitation", cd: "CD" }[kind as string] ?? "Measured"} spectrum of [sample] in [solvent]`;
+    const what = `${isInfrared(t) ? "Infrared" : t.xUnit === "raman" ? "Raman" : { absorption: "Absorption", emission: "Emission", excitation: "Excitation", cd: "CD" }[kind as string] ?? "Measured"} spectrum of [sample] in [solvent]`;
     const series: Series[] = [{ label: t.name, ...host.look(t), ...data }];
     if (typeof r === "string") return { series, yLabel: label, range: null, ownUnit: true, hint, caption: `${what}.`, from: [t] };
     const f = r.fits[r.chosen];

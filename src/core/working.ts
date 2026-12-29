@@ -353,7 +353,7 @@ function onsetPart(s: Trace): Pick<Report, "results" | "steps"> & { result: stri
     steps: [
       `The absorption onset is where the absorbance reaches ${share} of what it is at ${ONSET.of} nm. With the mean from ${zero} (${figure(o.level, 3)}) taken as zero, the absorbance at ${ONSET.of} nm is ${figure(o.high - o.level, 3)}, and ${share} of that is reached at ${at} nm, or ${o.energy.toFixed(3)} eV. This is no band gap. It compares samples that were measured in the same way.`,
     ],
-    result: `absorption onset at ${o.energy.toFixed(2)} eV (${at} nm)`,
+    result: `absorption onset is at ${o.energy.toFixed(2)} eV (${at} nm)`,
     method: `The absorption onset was read where the absorbance reaches ${share} of its value at ${ONSET.of} nm, with the mean from ${zero} set to zero.`,
   };
 }

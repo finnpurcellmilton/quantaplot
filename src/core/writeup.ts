@@ -318,7 +318,9 @@ function describe(s: Shown, typed: Typed, last: Lighted[] = []): string[] {
   const simulated = s.traces.length > 0 && s.traces.every((t) => t.recorded?.simulated);
   const electrons = s.traces.length > 0 && s.traces.every(isPhoto);
   const samples = electrons ? unique(s.traces.map((t) => t.photo?.sample)) : [];
-  const of = electrons && samples.length && samples.every((q) => q !== undefined) ? `${simulated ? "simulated " : ""}${list(samples)}` : electrons ? GAPS.sample : simulated ? (s.infrared || s.powder ? "simulated samples" : "simulated quantum dots") : s.infrared || s.xrays || s.powder ? GAPS.sample : `${GAPS.sample} in ${GAPS.medium}`;
+  // the plot of a tool has no infrared looks, but its samples were measured as they are all the same
+  const solid = s.infrared || (!!s.own && s.traces.length > 0 && s.traces.every(isInfrared));
+  const of = electrons && samples.length && samples.every((q) => q !== undefined) ? `${simulated ? "simulated " : ""}${list(samples)}` : electrons ? GAPS.sample : simulated ? (solid || s.powder ? "simulated samples" : s.traces.every((t) => t.kind === "cv") ? "a simulated substance" : "simulated quantum dots") : solid || s.xrays || s.powder ? GAPS.sample : `${GAPS.sample} in ${GAPS.medium}`;
   const out: string[] = [];
   const has = (k: Kind) => s.traces.some((t) => t.kind === k);
   if (s.own && s.traces.length && s.traces.every((t) => isSizing(t.kind))) out.push(s.own.replaceAll(GAPS.medium, liquidOf(s.traces)).replaceAll(GAPS.sample, simulated ? "simulated particles" : GAPS.sample));

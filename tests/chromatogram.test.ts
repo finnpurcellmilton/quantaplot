@@ -254,7 +254,7 @@ describe("what the table of a run says", () => {
     const s = /1\.18 \u00d7 \(([\d.]+) \u2212 ([\d.]+)\) \/ \(([\d.]+) \+ ([\d.]+)\) = ([\d.]+)\./.exec(text)!.slice(1).map(Number);
     expect(off((1.18 * (s[0] - s[1])) / (s[2] + s[3]), s[4])).toBeLessThan(1);
     expect(r.sources).toHaveLength(2);
-    expect(r.written.result).toMatch(/^Run: The peak at 3\.30 min has an area of/);
+    expect(r.written.result).toMatch(/^Run: the peak at 3\.30 min has an area of/);
     expect(r.written.method.map((m) => m.text)).toEqual([
       "Peaks were integrated above straight baselines, drawn between the points where the chromatogram becomes level. Overlapping peaks were separated by a perpendicular drop at the valley, above a common baseline. Small peaks on the tail of a peak more than ten times higher were integrated above a line of their own (tangent skim).",
       "Plate numbers and resolution were calculated from the peak widths at half height, and symmetry factors from the widths at 5% of the peak height.",

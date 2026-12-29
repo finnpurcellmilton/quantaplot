@@ -581,4 +581,14 @@ describe("infrared figures", () => {
     expect(all).toContain("A rubber-band baseline was subtracted from each absorbance spectrum.");
     expect(all).not.toMatch(/path length|solvent/);
   });
+
+  it("have no solvent in the caption of a tool either", () => {
+    const s = made(BANDS);
+    const own = "spectrum of [sample] in [solvent], fitted with two Gaussian bands.";
+    const shown: Shown = { traces: [s], unit: "cm-1", normalise: "none", rescaled: false, strip: false, labelled: false, structures: [], own: `Infrared ${own}` };
+    expect(caption(shown)).toBe("Infrared spectrum of [sample], fitted with two Gaussian bands.");
+    // light that went through a solution keeps it, and the example isn't of quantum dots
+    expect(caption({ ...shown, traces: [{ ...s, kind: "absorption", x: Float64Array.of(300, 800), xUnit: "nm" }], own: `Absorption ${own}` })).toBe(`Absorption ${own}`);
+    expect(caption({ ...shown, traces: [{ ...s, recorded: { simulated: true } }] })).toBe("Infrared spectrum of simulated samples, fitted with two Gaussian bands.");
+  });
 });

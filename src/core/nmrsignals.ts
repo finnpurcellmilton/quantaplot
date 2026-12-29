@@ -4,7 +4,7 @@ import { DRY, expected, findPeaks, fits, integral, knownOf, misplaced, nameSigna
 import { SHARP, broadIn, broadSignals, isBroad, partOf, steps, type Broad, type Steps } from "./nmrbroad";
 import type { Points } from "./process";
 import type { Multiplet } from "./multiplet";
-import { isWater, SOLVENT, waterAt } from "./shifts";
+import { byFluorine, isWater, LISTED, SOLVENT, waterAt } from "./shifts";
 import { CITE } from "./sources";
 import type { Spectrum } from "./types";
 import type { Report, Sentence } from "./working";
@@ -114,10 +114,10 @@ export function referenceName(t: Pick<NmrTrace, "nmr" | "recorded">, name: strin
   return `${of === "solvent" && nucleus === "1H" && solvent !== "H2O/D2O" ? "residual " : ""}${name} at ${minus(should.toFixed(2))} ppm${warm}`;
 }
 
-/** Solvents in which water moves: those that draw it, but not water itself. */
+/** Solvents in which water moves up: those that draw it, but not water itself, nor acids. */
 const draws = (nucleus: string, solvent: string | undefined) => {
   const s = solvent && !DRY.includes(solvent) ? SOLVENT[solvent] : undefined;
-  return nucleus === "1H" && s && s.water !== s.H[0].at ? s : undefined;
+  return nucleus === "1H" && s && s.water < 6 && s.water !== s.H[0].at ? s : undefined;
 };
 
 const waters = new WeakMap<Float64Array, Map<string, number | undefined>>();
@@ -394,11 +394,12 @@ function aboutWater(t: NmrTrace, rows: SignalRow[]): string[] {
   const { nucleus, solvent } = t.nmr;
   const s = nucleus === "1H" && solvent ? SOLVENT[solvent] : undefined;
   if (!s) return [];
+  if (Number.isNaN(s.water)) return [`The program doesn\u2019t know where water is in ${s.text}. If its line is counted, untick it.`];
   const [off, digits] = [offsetOf(t), (v: number) => v.toFixed(2)];
   const free = (r: SignalRow) => !r.item.skip && !r.item.note;
   const itself = isWater(solvent);
   const usual = waterIn(t) ?? s.water;
-  const rises = itself ? `at ${digits(usual)} ppm at ${waterIn(t) ? t.recorded!.temperature : "23 \u00b0C"}, and lower the warmer it is` : `at ${digits(s.water)} ppm in dry ${s.text}, and higher the more of it there is`;
+  const rises = itself ? `at ${digits(usual)} ppm at ${waterIn(t) ? t.recorded!.temperature : "23 \u00b0C"}, and lower the warmer it is` : s.water > 4.5 ? `at about ${digits(s.water)} ppm in ${s.text}` : `at ${digits(s.water)} ppm in dry ${s.text}, and higher the more of it there is`;
   const wet = rows.find((r) => isWet(t, r));
   if (wet) return wet.item.skip ? [`The line at ${ppm(wet.at, nucleus)} is taken for water and not counted, as it is far larger than the other signals. Water is ${rises}. Tick the line if it is from your sample, such as that of a polymer.`] : free(wet) ? [`The line at ${ppm(wet.at, nucleus)} is counted, but it is so large that it could be water. Untick it if it is.`] : [];
   if (rows.some((r) => r.known?.of === (itself ? "solvent" : "water"))) return [];
@@ -434,6 +435,8 @@ export function doubtsAbout(t: NmrTrace, rows: SignalRow[]): string[] {
   const large = known.filter((r) => counts && several && r.item.skip && r.n >= 0.8 && r.n < 15);
   if (large.length) out.push(`Not counted, because ${large.length === 1 ? "it lies" : "they lie"} where the solvent, water or the reference is: ${list(large.map((r) => `${minus(r.at.toFixed(nucleus === "1H" ? 2 : 1))} ppm (${r.known!.name}, as large as ${r.n.toFixed(1)} ${symbol})`))}. Tick ${large.length === 1 ? "it if it is from your sample, or if a signal of yours lies under it" : "one if it is from your sample, or if a signal of yours lies under it"}.`);
   out.push(...aboutWater(t, rows));
+  const split = nucleus === "13C" ? (SOLVENT[t.nmr.solvent ?? ""]?.C.filter(byFluorine) ?? []) : [];
+  if (split.length) out.push(`Fluorine splits the carbon${split.length === 1 ? "" : "s"} of ${SOLVENT[t.nmr.solvent!].text} at ${at(split.map((c) => c.at))} into many lines, which the program doesn\u2019t tell from those of your sample. Untick them.`);
   const under = rows.filter((r) => counts && !r.item.skip && rough(r));
   if (under.length) out.push(`Most of what is at ${at(under.map((r) => r.at))} is the foot of the line at ${ppm(under[0].foot!.at, nucleus)}, which is far taller. It is taken off, so ${under.length === 1 ? "the number of this signal is" : "the numbers of these signals are"} rough.`);
   for (const r of rows) if (r.broad && r.item.skip) out.push(`There is a broad signal at ${ppm(r.at, nucleus)}, about ${r.n.toFixed(1)} ${symbol} and ${Number(r.m.width.toPrecision(2))} Hz wide. It isn\u2019t counted. An acid, an OH or an NH can look like this. Tick it if it is from your sample.`);
@@ -591,12 +594,15 @@ export function paperText(t: NmrTrace, rows: SignalRow[]): string {
 /** "7.26 ppm" as part of a sentence. */
 export const ppm = (v: number, nucleus: string): string => `${minus(v.toFixed(nucleus === "1H" ? 2 : 1))} ppm`;
 
+/** Which table the shifts of a solvent are from. */
+const tableOf = (solvent = "") => (isWater(solvent) ? CITE.gottlieb : SOLVENT[solvent] && !LISTED.includes(solvent) ? CITE.cil : CITE.fulmer);
+
 /** How shifts were set, for the methods. */
 export function referenced({ how: { by }, solvent }: Nmr): Sentence {
   if (!by) return { text: "Chemical shifts are given in ppm relative to [reference]." };
   const s = solvent ? SOLVENT[solvent] : undefined;
   const solventSaid = s && [s.residual, s.text, "HDO"].some((name) => by.includes(name));
-  return { text: `Chemical shifts are given relative to ${by}.`, ...(solventSaid && { cites: [isWater(solvent) ? CITE.gottlieb : solvent === "DMF-d7" ? CITE.cil : CITE.fulmer] }) };
+  return { text: `Chemical shifts are given relative to ${by}.`, ...(solventSaid && { cites: [tableOf(solvent)] }) };
 }
 
 /** The time from one pulse to the next, in s. The signal is recorded in a part of it, in which the sample recovers as well. */
@@ -637,7 +643,7 @@ export function signalReport(t: NmrTrace, rows: SignalRow[], picked: SignalRow, 
       ...(counts ? [reference ? (reference === picked ? `The area of this signal was set to ${counted!.n} ${symbol}, and the others follow from it.` : `Its area is ${(picked.area / reference.area).toFixed(3)} times that of the signal at ${ppm(reference.at, nucleus)}, which was set to ${counted!.n} ${symbol}: ${(picked.area / reference.area).toFixed(3)} \u00d7 ${counted!.n} = ${picked.n.toFixed(2)}.`) : counted ? `The part from ${minus((counted.to + t.nmr.how.moved).toFixed(digits))} to ${minus((counted.from + t.nmr.how.moved).toFixed(digits))} ppm was set to ${counted.n} ${symbol}, and all numbers follow from it.` : `${compound ? `Of the scales at which most areas are near whole numbers, the program chose the one that suits the ${compound.H} H of ${indexed(compound.formula)}, the structure on the figure, best.` : "The program chose a scale at which most areas are near whole numbers."} Type the number for one signal that you are sure of, and the others follow.`] : []),
     ],
     cautions,
-    sources: [CITE.gottlieb, CITE.fulmer],
+    sources: [...new Set([CITE.gottlieb, CITE.fulmer, tableOf(t.nmr.solvent)])],
     written: { result: text, method: [referenced(t.nmr)] },
   };
 }

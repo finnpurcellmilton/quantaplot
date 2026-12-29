@@ -1,7 +1,7 @@
 import { multiplet, multipletAs, neighbours, type Multiplet } from "./multiplet";
 import { quiet } from "./nmr";
 import type { Points } from "./process";
-import { IMPURITIES, isWater, SEVEN, SOLVENT } from "./shifts";
+import { byFluorine, IMPURITIES, isWater, LISTED, SOLVENT } from "./shifts";
 
 /* Finding the lines of an NMR spectrum, putting them together to signals, and measuring those. */
 
@@ -26,7 +26,7 @@ export interface Found {
 }
 
 /** Water makes a narrow line where it hardly dissolves, and can make a very wide one where it swaps its protons. */
-export const DRY = ["CDCl3", "CD2Cl2", "C6D6", "toluene-d8"];
+export const DRY = ["CDCl3", "CD2Cl2", "C6D6", "toluene-d8", "C6D5Cl", "cyclohexane-d12"];
 
 /** What the solvent and the reference give in a spectrum. */
 export type Expected = Known & {
@@ -40,6 +40,8 @@ export type Expected = Known & {
   J?: number;
   /** Where it really is most of the time, in ppm around `at`. Further out it is only a guess. */
   sure: number;
+  /** It moves, as OH does, so it says nothing about where 0 ppm is. */
+  loose?: true;
 };
 
 /** Is this peak at most as wide as the solvent's could be? If all lines of a spectrum are wide, so are those of the solvent. */
@@ -55,7 +57,7 @@ export function expected(nucleus: string, solvent: string | undefined, water?: n
   const H = nucleus === "1H";
   const out: Expected[] = [];
   if (!H && nucleus !== "13C") return out;
-  for (const p of (H ? s?.H : s?.C) ?? []) out.push({ of: "solvent", name: H ? s!.residual : s!.text, at: H && isWater(solvent) ? (water ?? p.at) : p.at, near: H ? 0.05 : 0.8, shape: p.shape, wide: !H ? 40 : p.at === s!.water ? 40 : 20, sure: H ? 0.02 : 0.15, ...(p.J && { J: p.J }) });
+  for (const p of (H ? s?.H : s?.C.filter((c) => !byFluorine(c))) ?? []) out.push({ of: "solvent", name: H ? s!.residual : s!.text, at: H && isWater(solvent) ? (water ?? p.at) : p.at, near: !H ? 0.8 : p.loose ? 0.1 : 0.05, shape: p.shape, wide: p.loose ? 80 : !H ? 40 : p.at === s!.water ? 40 : 20, sure: !H ? 0.15 : p.loose ? 0.08 : 0.02, ...(p.J && { J: p.J }), ...(p.loose && { loose: p.loose }) });
   const dry = DRY.includes(solvent!);
   if (H && s && s.water !== s.H[0].at) for (const at of water === undefined ? [s.water] : [water, s.water]) out.push({ of: "water", name: "water", at, near: at === water ? 0.03 : 0.1, shape: "s", wide: dry ? 15 : 80, sure: dry ? 0.05 : 0.08 });
   out.push({ of: "reference", name: isWater(solvent) ? "DSS or TSP" : "TMS", at: 0, near: H ? 0.03 : 0.3, shape: "s", wide: 10, sure: H ? 0.012 : 0.15 });
@@ -371,6 +373,7 @@ export function misplaced(found: Found, nucleus: string, mhz: number, solvent: s
   const H = nucleus === "1H";
   const reach = H ? 0.35 : 3;
   const all = expected(nucleus, solvent, isWater(solvent) ? water : undefined);
+  const moves = (e: (typeof all)[number]) => e.of === "water" || e.loose === true;
   const f = mhz || 1;
   const { peaks } = found;
   // deuterium splits the line of a carbon solvent, and the middle one counts: there, both sides look the same
@@ -393,10 +396,10 @@ export function misplaced(found: Found, nucleus: string, mhz: number, solvent: s
   const near = (e: (typeof all)[number]) => single(e).map((q) => ({ e, q, by: e.at - q.at, weight: (e.of !== "solvent" ? 1 : isWater(solvent) && q.height < 0.5 * tall ? 0.5 : 2) * middle(e, q) }));
   const options = all.flatMap(near);
   // water moves with what is dissolved, so it doesn't count except in D2O, where there is nothing else
-  const firm = options.filter((o) => o.e.of === "solvent" || (o.e.of === "reference" && o.q.height > 0.02 * tall));
+  const firm = options.filter((o) => (o.e.of === "solvent" && !o.e.loose) || (o.e.of === "reference" && o.q.height > 0.02 * tall));
   if (!firm.length) return null;
   const same = H ? 0.012 : 0.12;
-  const score = (o: (typeof firm)[number]) => [...new Set(all)].reduce((s, e) => s + Math.max(0, ...options.filter((k) => k.e === e && Math.abs(k.by - o.by) < (e.of === "water" ? 4 * same : same)).map((k) => (k.e.of === "water" ? 0.5 : k.weight))), 0) + 0.5 * Math.sqrt(o.q.height / tall) - (1.2 * Math.abs(o.by)) / reach;
+  const score = (o: (typeof firm)[number]) => [...new Set(all)].reduce((s, e) => s + Math.max(0, ...options.filter((k) => k.e === e && Math.abs(k.by - o.by) < (moves(e) ? 4 * same : same)).map((k) => (moves(k.e) ? 0.5 : k.weight))), 0) + 0.5 * Math.sqrt(o.q.height / tall) - (1.2 * Math.abs(o.by)) / reach;
   const best = firm.reduce((a, b) => (score(b) > score(a) ? b : a));
   // the line of water moves with the temperature, acids and salt, so one of the reference where it can be comes first
   const zero = H && isWater(solvent) ? options.filter(({ e, q, by }) => e.of === "reference" && (Math.abs(by) < e.near || (water !== undefined && best.e.of === "solvent" && Math.abs(by - best.by) < e.near)) && q.height > 0.02 * Math.max(...peaks.filter((o) => o !== best.q).map((o) => o.height))).sort((a, b) => b.q.height - a.q.height)[0] : undefined;
@@ -439,9 +442,18 @@ export function perProton(areas: number[], whole?: { least: number; most: number
   return best.unit;
 }
 
+/** Which of the shifts of an impurity are for this solvent. */
+const columnOf = (solvent: string | undefined): number => LISTED.indexOf(isWater(solvent) ? "D2O" : (solvent ?? ""));
+
+/** Why nothing can be said about impurities in this spectrum. Undefined if something can, or if nobody expects it. */
+export function withoutList(nucleus: string, solvent: string | undefined): string | undefined {
+  if ((nucleus !== "1H" && nucleus !== "13C") || columnOf(solvent) >= 0) return undefined;
+  return solvent ? `There is no list of common impurities for ${SOLVENT[solvent]?.text ?? solvent}, so the program can\u2019t say whether there are any.` : "Choose the solvent under \u201cFrom signal to spectrum\u201d, and the program looks for common impurities.";
+}
+
 /** Impurities that would explain some of these peaks. Each of their fixed peaks has to be there. */
 export function impurities(peaks: NmrPeak[], nucleus: string, solvent: string | undefined, off = 0): { name: string; at: number[] }[] {
-  const column = SEVEN.indexOf(solvent as (typeof SEVEN)[number]);
+  const column = columnOf(solvent);
   if (column < 0 || (nucleus !== "1H" && nucleus !== "13C")) return [];
   const near = nucleus === "1H" ? 0.02 : 0.15;
   const own = solvent ? SOLVENT[solvent] : undefined;

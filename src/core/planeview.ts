@@ -46,7 +46,7 @@ export function solventOn(s: Sheet, p: Plane): { name: string; at: [number, numb
   const known = p.solvent === undefined ? undefined : SOLVENT[p.solvent];
   const same = sameNucleus(p) && p.nuclei[0] === "1H";
   const direct = (p.sort === "HSQC" || p.sort === "HMQC") && p.nuclei[0] === "1H" && p.nuclei[1] === "13C";
-  if (!known || !(same || (direct && known.C.length))) return null;
+  if (!known || known.H[0].loose || !(same || (direct && known.C.length))) return null;
   // the first peaks in the lists of both nuclei belong to one group in all of them
   const should: [number, number] = [known.H[0].at, same ? known.H[0].at : known.C[0].at];
   const near = crossPeaks(s, p, usualLevels(s).least / 3, 400).filter((q) => Math.abs(q.x - should[0]) < 0.15 && Math.abs(q.y - should[1]) < (same ? 0.15 : 2.5) && (!same || Math.abs(q.x - q.y) < 0.05));

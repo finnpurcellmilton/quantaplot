@@ -1,5 +1,5 @@
 import type { FigureLabel, Span } from "../core/figure";
-import { impurities, type NmrPeak } from "../core/nmrpeaks";
+import { impurities, withoutList, type NmrPeak } from "../core/nmrpeaks";
 import { amountReport, assigned, countable, doubtsAbout, hasNmr, linesOf, offsetOf, paperText, placeIn, placeText, ppm, rowsOf, signalReport, STANDARDS, suggested, symbolOf, tally, withPart, type AmountInput, type Counted, type Listed, type NmrTrace, type SignalRow } from "../core/nmrsignals";
 import type { Points } from "../core/process";
 import type { Trace } from "../core/trace";
@@ -196,7 +196,11 @@ export function nmrTools(p: Parts): NmrTools {
       fold.ontoggle = () => void (weakOpen = fold.open);
       answer.append(fold);
     }
-    const could = impurities(linesOf(t).peaks, nucleus, t.nmr.solvent, offsetOf(t)).filter((i) => all.some((r) => !r.item.skip && i.at.some((q) => q >= r.from && q <= r.to)));
+    // those that aren't counted because they are so small are often the very ones
+    const own = all.filter((r) => !r.known && !idle.includes(r));
+    const could = impurities(linesOf(t).peaks, nucleus, t.nmr.solvent, offsetOf(t)).filter((i) => own.some((r) => i.at.some((q) => q >= r.from && q <= r.to)));
+    const none = withoutList(nucleus, t.nmr.solvent);
+    if (none) say(none);
     if (could.length) {
       const details = el("details", {}, el("summary", {}, `Peaks that could come from ${could.length === 1 ? "a common impurity" : "common impurities"}`));
       details.append(el("ul", {}, ...could.map((i) => el("li", {}, rich(`${i.name.replace(/^((?:n|tert)-)?(\w)/, (_, by = "", first) => by + first.toUpperCase())}: ${i.at.map((q) => minus(q.toFixed(H ? 2 : 1))).join(", ")} ppm`)))), el("p", { className: "small" }, "All its known peaks are there, but they can also be from the sample. Untick a signal under \u201cCount\u201d to leave it out."));

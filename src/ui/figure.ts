@@ -2,7 +2,7 @@
 
 import { autoY, renderFigure, wrap, type FigureOptions, type FrameStyle, type LegendPlace, type Series } from "../core/figure";
 import { againstPotential, headedLabel, mixed, ramanLabel, saysWhat, scaledTitle, unitsApart, yLabel } from "../core/labels";
-import { GREY, isGrey, LINES, ordered, placesFor, rampOf, slot, tidyKey, type RampName } from "../core/palette";
+import { dashFor, DISTINCT, GREY, isGrey, LINES, ordered, placesFor, rampOf, slot, tidyKey, type RampName } from "../core/palette";
 import { hostsOf, insetSize, letterOn, panelSize, placeOf } from "../core/panels";
 import { type Plate, renderPlate } from "../core/plate";
 import { trusted } from "../core/infrared";
@@ -196,12 +196,15 @@ function usualLook(t: Trace, ramp: Ramp | null): { color: string; dash: string }
   }
   if (t.slot === undefined) return { color: GREY, dash: "" };
   const place = ramp?.at.get(stepOf(t));
-  return place === undefined ? slot(t.slot) : step(place, ramp!.n);
+  if (place !== undefined) return step(place, ramp!.n);
+  return { ...slot(t.slot), dash: dashFor(t.slot, t.slot < DISTINCT.length ? [] : shown().map((o) => (o.color ? undefined : o.slot))) };
 }
 /** `Ramp` is worked out once where many traces are drawn. */
 export function look(t: Trace, ramp = rampNow()): { color: string; dash: string } {
   const usual = usualLook(t, ramp);
-  return { color: t.color ?? usual.color, dash: t.style?.line ? LINES[t.style.line] : usual.dash };
+  // a colour that was chosen by hand needs no dashes to be another one
+  const dash = t.color && !input("old-colors").checked ? "" : usual.dash;
+  return { color: t.color ?? usual.color, dash: t.style?.line ? LINES[t.style.line] : dash };
 }
 
 /** Turn to another kind of traces. Each has its own axes, which are as they were left when somebody comes `back`. */

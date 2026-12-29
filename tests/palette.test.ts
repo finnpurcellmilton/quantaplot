@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DISTINCT, isGrey, oldColours, ordered, placesFor, remembered, slot, tidyKey, type Placed } from "../src/core/palette";
+import { dashFor, DISTINCT, isGrey, oldColours, ordered, placesFor, remembered, slot, tidyKey, type Placed } from "../src/core/palette";
 
 const absorption = (...names: string[]): Placed[] => names.map((name) => ({ name, group: "photon", kind: "absorption" }));
 const emission = (...names: string[]): Placed[] => names.map((name) => ({ name, group: "photon", kind: "emission" }));
@@ -78,6 +78,25 @@ function closest(colors: readonly string[], eye: string): number {
   const seen = colors.map((c) => oklab(times(EYES[eye], linear(c))));
   return 100 * Math.min(...seen.flatMap((a, i) => seen.slice(0, i).map((b) => Math.hypot(...a.map((v, k) => v - b[k])))));
 }
+
+describe("dashes", () => {
+  it("are for a colour that is on the plot already", () => {
+    const nine = Array.from({ length: 9 }, (_, i) => i);
+    expect(nine.map((i) => dashFor(i, nine))).toEqual(["", "", "", "", "", "", "", "", "4 2"]);
+    // the first eight are in another panel, or have colours that were chosen by hand
+    expect(dashFor(8, [undefined, 3, 8])).toBe("");
+    expect([0, 8, 16].map((i) => dashFor(i, [0, 8, 16]))).toEqual(["", "4 2", "1.2 1.6"]);
+    expect([8, 16].map((i) => dashFor(i, [8, 16]))).toEqual(["", "4 2"]);
+    // the absorption and the emission of a sample have one place
+    expect(dashFor(8, [8, 8])).toBe("");
+  });
+
+  it("stay where they were in work from before", () => {
+    oldColours(true);
+    expect([7, 8, 16].map((i) => dashFor(i, [i]))).toEqual(["", "4 2", "1.2 1.6"]);
+    oldColours(false);
+  });
+});
 
 describe("a look that is used again", () => {
   const look = [

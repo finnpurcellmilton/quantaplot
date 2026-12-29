@@ -3,11 +3,11 @@ import type { TraceStyle } from "./trace";
 /**
  * Eight colours in a fixed order, some dark and some light, as that is a difference which colour-blind people see too.
  * Each has a contrast to white of 3 or more, so that thin lines are seen in print, and the first four differ the most.
- * tests/palette.test.ts works both out. After eight traces the colours come again with a dashed line.
+ * tests/palette.test.ts works both out. After eight traces the colours come again, see `dashFor`.
  */
 const EIGHT = ["#257de0", "#f45600", "#006146", "#701a62", "#b75685", "#8c0f0a", "#2aa468", "#1b3fc0"];
 
-/** The eight until version 0.34. Work that was saved with them keeps them, and the ramps of that time. */
+/** The eight until version 0.34. Work that was saved with them keeps them, and the ramps and dashes of that time. */
 const UNTIL_034 = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
 
 /** The eight that are in use now. */
@@ -24,6 +24,16 @@ export type LineName = keyof typeof LINES;
 
 export function slot(i: number): { color: string; dash: string } {
   return { color: DISTINCT[i % DISTINCT.length], dash: DASHES[Math.floor(i / DISTINCT.length) % DASHES.length] };
+}
+
+/**
+ * The line of the trace at place `i` of the palette: dashed only where its colour is on the same plot already. `drawn` has
+ * the places of all that is drawn there. In a key a dashed line means something, so a colour alone is better if it will do.
+ */
+export function dashFor(i: number, drawn: readonly (number | undefined)[]): string {
+  if (DISTINCT === UNTIL_034) return slot(i).dash;
+  const before = new Set(drawn.filter((o) => o !== undefined && o < i && (i - o) % DISTINCT.length === 0));
+  return DASHES[before.size % DASHES.length];
 }
 
 /** What a place in the palette is given to: a trace, or a curve with all its ways. */

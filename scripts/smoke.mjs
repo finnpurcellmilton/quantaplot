@@ -6137,6 +6137,20 @@ async function colours() {
   await settled();
   check("work from before keeps its colours until they are given up", old !== own && old === own.replace(/#\w{6}/g, (c) => eight[c] ?? c) && JSON.stringify(await list()) === own, old);
 
+  // more samples than colours: a dashed line tells those of one colour apart, where both are drawn
+  await page.click("#clear");
+  const nine = ["Ag", "Au", "Cu", "Pd", "Pt", "Rh", "Ru", "Ir", "Os"];
+  await give("absorption", ...nine);
+  const dashed = () => page.locator("#figure path[stroke-dasharray], #figure line[stroke-dasharray]").count();
+  const all = await dashed();
+  await rows.nth(0).locator("input[type=checkbox]").uncheck();
+  await settled();
+  check("a line is dashed where its colour is there twice, and not otherwise", all > 0 && (await dashed()) === 0, `${all}, then ${await dashed()}`);
+  await rows.nth(0).locator("input[type=checkbox]").check();
+  await page.locator('#list input[aria-label="Colour of Os"]').fill("#117733");
+  await settled();
+  check("a colour that was chosen by hand needs no dashes", (await dashed()) === 0, String(await dashed()));
+
   // a look goes to the same samples of another figure, in whatever order they are opened there
   await page.click("#clear");
   await give("absorption", "dots", "tea");

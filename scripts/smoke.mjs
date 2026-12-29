@@ -731,6 +731,205 @@ async function saving() {
   await page.close();
 }
 
+/** The settings that hold for the whole figure. Every other one belongs to the panel at hand. */
+const WHOLE = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid", "by-name"];
+/** What the next figure takes over on purpose once everything was removed: the look of the last one. */
+const LOOK = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid", "bars-as", "bars-error", "bars-dots", "bars-values", "bars-each", "colors", "legend", "strip", "tint", "marks"];
+
+/** Give every setting that is offered another value than on a new page, those of the panel at hand or those of the whole figure, and say which ones there were. */
+const switchOn = (page, { whole = false, choose = true } = {}) =>
+  page.evaluate(
+    ([WHOLE, whole, choose]) => {
+      const box = (id) => document.getElementById(id);
+      const offered = (c) => !c.closest("[hidden]");
+      const there = (kind) => [...document.querySelectorAll("#settings :is(input, select)")].filter((c) => c.matches("select, [type=checkbox]") === kind && offered(c) && !c.closest("#looks, #styling") && c.id !== "keep-draft" && WHOLE.includes(c.id) === whole);
+      const done = [];
+      const set = (c, v) => {
+        if (c.type === "checkbox") c.checked = v;
+        else c.value = v;
+        for (const type of ["input", "change"]) c.dispatchEvent(new Event(type, { bubbles: true }));
+        done.push(c.id);
+      };
+      if (choose && !whole) {
+        if (offered(box("two-axes")) && box("two-axes").textContent.startsWith("Give")) box("two-axes").click();
+        if (offered(box("unit")) && document.querySelector("#f-unit legend").textContent === "Horizontal axis") document.querySelector('#unit [aria-pressed="true"] + button')?.click();
+      }
+      // from the last to the first, because one further up can take away those that come after it
+      for (const c of choose ? there(true).reverse() : []) {
+        const others = c.type === "checkbox" ? [!c.defaultChecked] : [...c.options].filter((o) => !o.hidden && !o.disabled && o.value !== c.value).map((o) => o.value);
+        // a map would be a plot of its own, and a position is one more setting
+        const v = { marks: "both", norm: "at" }[c.id] ?? others.at(-1);
+        if (offered(c) && v !== undefined) set(c, v);
+      }
+      // where nobody has set an axis, its ends stand in grey
+      const ends = ["x0", "x1", "y0", "y1", "r0", "r1"].map((id) => Number(box(id).value || box(id).placeholder));
+      const between = (n, share) => String(Number((ends[n] + share * (ends[n + 1] - ends[n])).toPrecision(4)));
+      const step = (n) => String(Number(Math.abs((ends[n + 1] - ends[n]) / 4).toPrecision(2)));
+      const numbers = { x0: between(0, 0.1), x1: between(0, 0.9), y0: between(2, 0.1), y1: between(2, 0.9), r0: between(4, 0.1), r1: between(4, 0.9), g0: between(0, 0.4), g1: between(0, 0.5), at: between(0, 0.6), xstep: step(0), ystep: step(2) };
+      for (const c of there(false)) {
+        if (c.type !== "hidden") set(c, c.type === "text" ? `my ${c.id}` : (numbers[c.id] ?? String(Number(c.value) + 3 * (Number(c.step) || 1))));
+        else {
+          c.parentElement.querySelector("button").click();
+          done.push(c.id);
+        }
+      }
+      return done;
+    },
+    [WHOLE, whole, choose],
+  );
+
+/** What the settings on the page stand at, those that are offered and those that were `asked` for, and the drawing piece by piece. */
+const standing = (page, asked = []) =>
+  page.evaluate((asked) => {
+    const all = [...document.querySelectorAll('#settings :is(input, select, [aria-pressed="true"], #two-axes)')].filter((c) => !c.closest("#looks, #styling") && (!c.closest("[hidden]") || asked.includes(c.id)));
+    return { ...Object.fromEntries(all.map((c) => [c.id || c.parentElement.id, c.matches("button") ? c.textContent : c.type === "checkbox" ? c.checked : c.value])), drawing: document.querySelector("#figure").innerHTML.split(/(?=<)/) };
+  }, asked);
+
+/**
+ * Every setting of a figure, switched on and then compared after all that could lose it. A setting stands in several
+ * places of the program, and nothing else tells when one of them was forgotten. A new one is found here by itself, by its
+ * id in the settings of the page. If it is named by one of the checks below, look where the others are:
+ * - OWN_CONTROLS or SHARED_CONTROLS, and NEWER, in `ui/now.ts`, and for the whole figure WHOLE above,
+ * - for one that isn't kept in its control, such as the ends of an axis: `ui/panels.ts` (leaving, entering and adding a
+ *   panel), `ui/restoring.ts` (saving and opening), `core/work.ts` (`plotFrom`), and "clear" in `ui/main.ts`.
+ */
+async function settings() {
+  /** Those of the simulated data that bring settings of their own, and a bar chart. */
+  const KINDS = ["Spectra", "Decays", "Infrared", "1H NMR", "1H,1H 2D", "1H,13C 2D", "Voltammetry", "Impedance", "Thermal analysis", "Particle sizes", "Gas adsorption", "Bar charts"];
+  // the page draws at once, so there is nothing to wait for between one press and the next
+  const tap = (page, what, n = 0) => page.evaluate(([what, n]) => [...document.querySelectorAll(what)][n].click(), [what, n]);
+  const to = (page, i) => tap(page, "#panels .segments button", i + 1);
+  const named = (page, part, name) => page.evaluate(([part, name]) => [...document.querySelectorAll(`${part} button`)].find((b) => b.textContent === name).click(), [part, name]);
+  const keep = async (page) => {
+    const [d] = await Promise.all([page.waitForEvent("download"), tap(page, "#work")]);
+    return readFileSync(await d.path());
+  };
+  const again = async (page, buffer) => {
+    await page.setInputFiles("#file", { name: "all.quantaplot", mimeType: "", buffer });
+    await page.waitForFunction((n) => document.querySelectorAll("#panels .segments button").length === n + 1, KINDS.length);
+  };
+  const none = (what, list) => check(what, list.length === 0, `${list.slice(0, 8).join("; ")}${list.length > 8 ? ` and ${list.length - 8} more` : ""}`);
+  /** What isn't as it was. The drawing comes last, and one piece of it says enough. */
+  const unlike = (was, is, name) => {
+    const all = differences(was, is, name);
+    const drawn = all.findIndex((d) => /^([^:]*\.)?drawing\./.test(d));
+    return drawn < 0 ? all : all.slice(0, drawn + 1);
+  };
+  /** One more panel with the traces of the first one, for which nobody has set anything. */
+  const another = async (page) => {
+    await to(page, 0);
+    await tap(page, "#add-panel");
+    await page.evaluate(() => {
+      for (let c; (c = document.querySelector("#list input[type=checkbox]:not(:checked)")); ) c.click();
+    });
+    return standing(page);
+  };
+
+  /** Copies of so much unsaved work would keep the browser busy for a minute after its pages are closed. */
+  const start = async () => {
+    const page = await open();
+    await tap(page, "#keep-draft");
+    return page;
+  };
+
+  // a panel for each kind of traces that has settings of its own, and two traces of one name
+  let page = await start();
+  await showExample(page);
+  const same = await page.locator("#list .name").first().inputValue();
+  const cells = `Sample${`,${same}`.repeat(3)}\nA,40,42,47\nB,55,51,58\nC,61,66,60\n`;
+  await page.setInputFiles("#file", { name: "yields.csv", mimeType: "", buffer: Buffer.from(cells) });
+  await page.waitForFunction(() => document.querySelector("#tabs").textContent.includes("Bar charts"));
+  await page.evaluate((kinds) => {
+    const left = () => [...document.querySelectorAll("#tabs button")].find((b) => !kinds.includes(b.textContent));
+    for (let b; (b = left()); ) {
+      b.click();
+      document.querySelector(b.textContent === "Micrographs" ? "#pictures .remove" : "#list .remove").click();
+    }
+  }, KINDS);
+  await named(page, "#tabs", KINDS[0]);
+  for (const _ of KINDS.slice(1)) await tap(page, "#add-panel");
+  await to(page, 0);
+  const whole = await switchOn(page, { whole: true });
+  const plain = await keep(page);
+
+  const panels = [];
+  for (const i of KINDS.keys()) {
+    await to(page, i);
+    const asked = await switchOn(page);
+    panels.push({ name: await page.locator('#tabs [aria-pressed="true"]').innerText(), asked, was: await standing(page, asked) });
+  }
+  const changed = async (i, was = panels[i].was) => unlike(was, await standing(page, panels[i].asked), panels[i].name);
+  const all = await page.locator("#settings :is(input, select)").evaluateAll((l) => l.filter((c) => !c.closest("#looks, #styling") && c.id !== "keep-draft").map((c) => c.id));
+  none("every setting of a figure is switched on in one of these panels", all.filter((id) => !whole.includes(id) && !panels.some((p) => p.asked.includes(id))));
+
+  const lost = [];
+  for (const i of KINDS.keys()) {
+    await to(page, i);
+    lost.push(...(await changed(i)));
+  }
+  none("each panel has them all after a look at the others", lost);
+  await to(page, 0);
+  await named(page, "#tabs", "Infrared");
+  await switchOn(page, { choose: false });
+  const second = await standing(page);
+  await named(page, "#tabs", KINDS[0]);
+  none("and after a look at another tab", await changed(0));
+  /** The first panel with both of its tabs. */
+  const first = async () => {
+    await to(page, 0);
+    const list = await changed(0);
+    await named(page, "#tabs", "Infrared");
+    list.push(...unlike(second, await standing(page), `${KINDS[0]}, tab Infrared`));
+    await named(page, "#tabs", KINDS[0]);
+    return list;
+  };
+  const decays = panels.findIndex((p) => p.name === "Decays");
+  await to(page, decays);
+  await named(page, "#tools", "Lifetime");
+  const fit = await standing(page, panels[decays].asked);
+  await named(page, "#tools", "Lifetime");
+  none("and after a tool had the figure", await changed(decays));
+  await named(page, "#tools", "Lifetime");
+  const saved = await keep(page);
+  const added = await another(page);
+  const own = await first();
+  await to(page, KINDS.length);
+  none("a new panel with the same traces has its own", [...own, ...unlike(added, await standing(page), "The new panel")]);
+
+  /** What the next figure starts with, on the page and as it is saved. */
+  const next = async (page) => {
+    await showExample(page, '#examples [data-of="spectra"]');
+    const { drawing, ...stands } = await standing(page);
+    const { view, controls } = JSON.parse(await keep(page));
+    for (const id of LOOK) delete stands[id], delete controls[id];
+    return { ...stands, view, controls };
+  };
+  // with a panel at hand in which everything is set
+  await to(page, 0);
+  await tap(page, "#clear");
+  const after = await next(page);
+  await page.close();
+  page = await start();
+  none("none of them stays for the next figure, but for its look", unlike(await next(page), after));
+  await page.close();
+
+  page = await start();
+  await again(page, plain);
+  none("nor for a new panel", unlike(await another(page), added));
+  await again(page, saved);
+  const missing = await first();
+  for (const i of KINDS.keys()) {
+    await to(page, i);
+    if (i === decays) {
+      missing.push(...(await changed(i, fit)));
+      await named(page, "#tools", "Lifetime");
+    }
+    if (i) missing.push(...(await changed(i)));
+  }
+  none("saved work has them all when it is opened again", missing);
+  await page.close();
+}
+
 /** Structures, the caption and methods, and Word. */
 async function writing() {
   const page = await open();
@@ -5810,7 +6009,7 @@ async function colours() {
 }
 
 try {
-  const lanes = { layout, laptop, fingers, keys, typing, plotting, axes, writing, kept, equations, infrared, saving, mistakes, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, yields, student, colours };
+  const lanes = { layout, laptop, fingers, keys, typing, plotting, axes, writing, kept, equations, infrared, saving, settings, mistakes, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, yields, student, colours };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

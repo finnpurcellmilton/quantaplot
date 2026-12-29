@@ -122,7 +122,10 @@ export const styling = new Set<number>();
 /** A figure at its printed size. */
 export type Paper = Pick<Figure, "svg" | "widthCm" | "heightCm">;
 
-/** Controls that each panel of a figure has for itself. The others hold for the whole figure. */
+/**
+ * Controls that each panel of a figure has for itself. The others hold for the whole figure. A new one belongs to one of
+ * the two lists, or saved work and the other panels lose it. The lane `settings` of `scripts/smoke.mjs` finds one that doesn't.
+ */
 export const BAR_CONTROLS = ["bars-as", "bars-error", "bars-order", "bars-dots", "bars-values", "bars-each"];
 export const PLANE_CONTROLS = ["plane-low", "plane-down", "plane-diagonal", "plane-over", "plane-beside"];
 export const OHM_CONTROLS = ["ohms", "equal", "decades"];

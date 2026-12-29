@@ -7,7 +7,7 @@ import { valueAt } from "../core/process";
 import type { Trace } from "../core/trace";
 import type { Spectrum } from "../core/types";
 import { isHeat, KELVIN } from "../core/units";
-import { full } from "../core/working";
+import { figure, full } from "../core/working";
 import { choice, copyable, el, pointing, rich, table } from "./dom";
 import { drawnAt, nothingNear, taken, type Drawn, type Parts, type ToolPanel } from "./panel";
 
@@ -263,8 +263,9 @@ export function weightTool(p: Parts): WeightTool {
     },
     says(all) {
       if (!set.on || set.write === "none" || !all.some((t) => t.kind === "tga" && isHeat(t.xUnit) && rowsOf(t).some((r) => !r.out))) return "";
-      const degree = `temperatures of the fastest change in ${host.unit() === "K" ? "K" : "\u00b0C"}`;
-      return set.write === "temps" ? degree : `changes in mass in % of ${all.some((t) => doneOf(t).whole !== undefined) ? "the mass that was taken as 100%" : "the mass at the beginning"}${set.write === "both" ? `, with ${degree}` : ""}`;
+      const degree = `DTG peak temperatures in ${host.unit() === "K" ? "K" : "\u00b0C"}`;
+      const wholes = [...new Set(all.filter((t) => t.kind === "tga" && isHeat(t.xUnit)).map((t) => (doneOf(t).whole === undefined ? "initial mass" : `mass at ${figure(doneOf(t).whole!)} ${t.xUnit === "K" ? "K" : "\u00b0C"}`)))];
+      return set.write === "temps" ? degree : `mass changes in % of the ${wholes.length === 1 ? wholes[0] : "mass taken as 100%"}${set.write === "both" ? `, with ${degree}` : ""}`;
     },
     labels(plotted) {
       if (!set.on || set.write === "none") return [];

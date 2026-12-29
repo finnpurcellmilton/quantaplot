@@ -290,10 +290,11 @@ export function heatTool(p: Parts): HeatTool {
       return was;
     },
     says(all) {
-      const rows = set.on && set.write !== "none" ? all.filter((t) => t.kind === "dsc" && isHeat(t.xUnit)).flatMap((t) => (rowsOf(t) ?? []).filter((r) => !r.out)) : [];
+      const rows = set.on && set.write !== "none" ? all.filter((t) => t.kind === "dsc" && isHeat(t.xUnit)).flatMap((t) => (rowsOf(t) ?? []).filter((r) => !r.out).map((r) => ({ r, unit: heatUnit(unitNow(t)) }))) : [];
+      const [peaks, glass] = [rows.filter((q) => q.r.peak), rows.some((q) => q.r.glass)];
       if (!rows.length) return "";
-      const degree = `temperatures in ${host.unit() === "K" ? "K" : "\u00b0C"}`;
-      return `${set.write === "heats" && rows.some((r) => r.peak) ? `${degree} and heats` : degree} of the ${[rows.some((r) => r.peak) && "peaks", rows.some((r) => r.glass) && "glass transitions"].filter(Boolean).join(" and ")}`;
+      const heats = set.write !== "heats" || !peaks.length ? "" : peaks.every((q) => q.unit === "J/g") ? "enthalpies" : "heats";
+      return `${[peaks.length && "peak", glass && "glass transition"].filter(Boolean).join(" and ")} temperatures in ${host.unit() === "K" ? "K" : "\u00b0C"}${!heats ? "" : glass ? `, and the ${heats} of the peaks` : ` and ${heats}`}`;
     },
     labels(plotted) {
       if (!set.on || set.write === "none") return [];

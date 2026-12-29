@@ -215,6 +215,21 @@ describe("transitions of a DSC curve", () => {
     expect(said.steps.join("\n")).toContain("You set where it begins and ends.");
     expect(said.results[0]).toMatchObject({ name: "Peak temperature" });
   });
+  test("are described with the terms of ISO 11357 in the text for Word", () => {
+    const t = asTrace(exampleDsc()[0] as Partial<Spectrum>);
+    const rows = heatRows(t, { least: 2 })!;
+    const melts = heatReport(t, rows.find((r) => r.peak && !r.peak.exo)!).written;
+    expect(melts.result).toMatch(/: the endothermic peak on heating is at 25\d\.\d \u00b0C, with an extrapolated onset at 2[345]\d\.\d \u00b0C and an enthalpy of [\d.]+ J\/g\.$/);
+    expect(melts.method[0].text).toMatch(/^Peak temperatures are those at the largest distance of the DSC curve from a linear baseline .* Extrapolated onset temperatures are where the tangent .* intersects this baseline\. Enthalpies were obtained by integrating /);
+    const glass = heatReport(t, rows.find((r) => r.glass)!).written;
+    expect(glass.result).toMatch(/T_\{g\} = [\d.]+ \u00b0C, with a change in heat capacity \u0394c_\{p\} of 0\.\d+ J g\^\{\u22121\} K\^\{\u22121\}\.$/);
+    expect(glass.method[0].text).toMatch(/^Glass transition temperatures are midpoint temperatures \(half-step height\), at which /);
+    // without a mass it is the heat of the whole sample, and no enthalpy
+    const whole = asTrace({ ...dscCurve({ ...RUN, events: [MELTS] }), yUnit: "mW" });
+    const said = heatReport(whole, heatRows(whole, { least: 2 })![0]).written;
+    expect(said.result).toMatch(/ and a heat of [\d.]+ mJ\.$/);
+    expect(said.method[0].text).toContain(" Heats were obtained by integrating ");
+  });
   test("a heat flow without a mass gives mJ and says so", () => {
     const t = asTrace({ ...dscCurve({ ...RUN, events: [MELTS] }), yUnit: "mW" });
     const [r] = heatRows(t, { least: 2 })!;
@@ -331,7 +346,12 @@ describe("losses of a TGA curve", () => {
     const said = rows.map((r) => lossReport(s, rows, r, { molar: molarMassOf("CaC2O4.H2O") }));
     expect(said.map((r) => r.results[1].note)).toEqual([expect.stringContaining("H_{2}O"), expect.stringContaining("CO"), expect.stringContaining("CO_{2}")]);
     expect(said[0].results[0].note).toMatch(/^1\.\d\d mg$/);
-    expect(said[0].written.result).toContain("mass losses of 12.");
+    expect(said[0].written.result).toMatch(/: mass losses of 12\.\d+% from \d+ to \d+ \u00b0C \(DTG peak at \d+ \u00b0C\), .*, with a residual mass of 3\d\.\d+% at \d+ \u00b0C\.$/);
+    const how = said[0].written.method.map((m) => m.text);
+    expect(how[0]).toBe("Mass losses are the differences between the masses before and after each step of the TGA curve, in % of the initial mass. Overlapping steps were separated at the minimum of the rate of mass change (DTG) between them.");
+    const dry = asTrace({ ...exampleTga()[0], prep: { whole: 200 } } as Partial<Spectrum>);
+    const [first, ...rest] = lossRows(dry, { least: 1 });
+    expect(lossReport(dry, [first, ...rest], first).written.method[0].text).toContain("in % of the mass at 200 \u00b0C.");
   });
 });
 
@@ -352,6 +372,7 @@ describe("preparing curves of thermal analysis", () => {
     expect(t.y[500]).toBeCloseTo(-was / 4, 10);
     expect(inShort(t)).toMatch(/inverted.*4 mg/);
     const said = preparation([t]).map((s) => s.text).join("\n");
+    expect(said).toContain("The sign of the heat flow was inverted in the DSC curve, because the file gives exothermic heat flow as negative.");
     expect(said).toContain("divided by the mass of the sample, 4 mg");
   });
   test("a mass that was typed wrong is put right in W/g", () => {
@@ -395,7 +416,7 @@ describe("the figure, the texts and saved work", () => {
     expect(said).toContain("DSC curves");
     expect(said).toContain("10 \u00b0C/min");
     expect(said).toContain("nitrogen");
-    expect(said).toContain("Heat that is set free points up.");
+    expect(said).toContain("Exothermic heat flow points up.");
   });
   test("the methods have the instrument, the pan and the rates, and gaps for the rest", () => {
     const real = heats().map((t) => ({ ...t, recorded: { scan: "10 \u00b0C/min", mass: "6.4 mg", instrument: "NETZSCH DSC 204 F1", crucible: "Concavus Al" } }) as unknown as Trace);
@@ -409,7 +430,7 @@ describe("the figure, the texts and saved work", () => {
   });
   test("DTG curves say over what their slope was taken", () => {
     const both = exampleTga().map((s, id) => asTrace({ ...s, id, recorded: { scan: "10 \u00b0C/min", mass: "9.8 mg" } } as Partial<Spectrum>));
-    expect(text(both)).toMatch(/slope of parabolas fitted to [\d.]+ \u00b0C of the TGA curve/);
+    expect(text(both)).toMatch(/DTG curves \(rate of mass loss\) are negative first derivatives of the TGA curves, from second-order polynomials fitted over [\d.]+ \u00b0C around each point\./);
   });
   test("saved work keeps the direction, the times and the steps", () => {
     const [heat] = heats();

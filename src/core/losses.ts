@@ -211,7 +211,7 @@ export function lossReport(t: Mass, rows: LossRow[], r: LossRow, more: LossExtra
   const counted = rows.filter((q) => !q.out);
   const left = leftAt(t, more.end);
   if (left && left.mass < -0.3) cautions.push(`The mass goes below zero, to ${share(left.mass)}. The zero of the balance has moved, or a run with an empty pan wasn\u2019t subtracted, so the losses can be off by as much.`);
-  const said = counted.map((q) => `${q.of.running !== undefined || q.of.begun !== undefined ? "at least " : ""}${share(Math.abs(q.of.loss))}${q.name ? ` (${q.name})` : ""} ${q.of.loss < 0 ? "gained " : ""}from ${figure(q.stage.from, 3)} to ${figure(q.stage.to, 3)} \u00b0C (fastest at ${figure(q.at, 3)} \u00b0C)`);
+  const said = counted.map((q) => `${q.of.running !== undefined || q.of.begun !== undefined ? "at least " : ""}${share(Math.abs(q.of.loss))}${q.name ? ` (${q.name})` : ""} ${q.of.loss < 0 ? "gained " : ""}from ${figure(q.stage.from, 3)} to ${figure(q.stage.to, 3)} \u00b0C (DTG peak at ${figure(q.at, 3)} \u00b0C)`);
   const losses = counted.length > 0 && counted.every((q) => q.of.loss > 0);
   return {
     results,
@@ -219,10 +219,10 @@ export function lossReport(t: Mass, rows: LossRow[], r: LossRow, more: LossExtra
     cautions,
     sources: [CITE.iso4, CITE.ictac],
     written: {
-      result: `${t.name}: ${said.length ? `${losses ? (said.length > 1 ? "mass losses of " : "a mass loss of ") : "changes in mass of "}${list(said)}` : "no change in mass"}${left ? `, with ${share(left.mass)} left at ${left.at.toFixed(0)} \u00b0C` : ""}.`,
+      result: `${t.name}: ${said.length ? `${losses ? (said.length > 1 ? "mass losses of " : "a mass loss of ") : "changes in mass of "}${list(said)}` : "no change in mass"}${left ? `, with a residual mass of ${share(left.mass)} at ${left.at.toFixed(0)} \u00b0C` : ""}.`,
       method: [
-        { text: `Mass losses are the difference between the masses before and after each step of the TGA curve, in % of ${hundred !== undefined ? "the mass that was taken as 100%" : "the mass at the beginning"}. Steps that run into each other were parted where the mass changed most slowly.`, cites: [CITE.iso4] },
-        { text: "Temperatures of steps are those of the peaks of the first derivative (DTG)." },
+        { text: `Mass losses are the differences between the masses before and after each step of the TGA curve, in % of the ${hundred !== undefined ? `mass at ${figure(hundred)} ${t.xUnit === "K" ? "K" : "\u00b0C"}` : "initial mass"}. Overlapping steps were separated at the minimum of the rate of mass change (DTG) between them.`, cites: [CITE.iso4] },
+        { text: "Step temperatures are the peak temperatures of the first derivative of the mass (DTG)." },
       ],
     },
   };

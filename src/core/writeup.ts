@@ -404,7 +404,7 @@ function heated(s: Shown, simulated: boolean): string[] {
   const gas = unique(real.map((t) => t.recorded?.gas));
   const rate = paces(real);
   const out = [`${capital(list(what))} of ${simulated ? "simulated samples" : GAPS.sample}${rate ? `, recorded at ${rate}` : ""}${gas.length === 1 && gas[0] ? ` under ${gas[0]}` : ""}.`];
-  if (s.thermal?.exo) out.push(`Heat that is set free points ${s.thermal.exo}.`);
+  if (s.thermal?.exo) out.push(`Exothermic heat flow points ${s.thermal.exo}.`);
   out.push(...arranged(s, "curve", s.traces.length > 1));
   if (s.thermal?.labels) out.push(`Labels give ${s.thermal.labels}.`);
   return out;
@@ -442,7 +442,7 @@ function thermally(traces: Trace[]): Sentence[] {
     if (heat) out.push({ text: "Temperature and heat flow were calibrated with [indium or other standards]." });
   }
   const slopes = unique(traces.flatMap((t) => t.slope ?? [])).sort((a, b) => a - b);
-  if (slopes.length) out.push({ text: `DTG curves are the rate at which the mass falls, from the slope of parabolas fitted to ${slopes.length > 1 ? `${slopes[0]} to ${slopes[slopes.length - 1]}` : slopes[0]} \u00b0C of the TGA curve at a time.` });
+  if (slopes.length) out.push({ text: `DTG curves (rate of mass loss) are negative first derivatives of the TGA curves, from second-order polynomials fitted over ${slopes.length > 1 ? `${slopes[0]} to ${slopes[slopes.length - 1]}` : slopes[0]} \u00b0C around each point.` });
   return out;
 }
 

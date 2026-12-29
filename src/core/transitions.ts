@@ -241,8 +241,8 @@ export function heatReport(t: Heat, r: HeatRow, more: Extra = {}): Report {
       results,
       cautions: own,
       sources: [CITE.iso3, CITE.ictac],
-      said: [`${r.name ? `${named} at ${degrees(p.top)} ${at}` : `the ${p.exo ? "exothermic" : "endothermic"} peak ${at} is at ${degrees(p.top)}`}${p.onset !== undefined ? `, with an onset at ${degrees(p.onset)}` : ""} and ${unit === "W/g" ? "an enthalpy" : "a heat"} of ${heat}`],
-      method: [{ text: `Peak temperatures are where the DSC curve was furthest from a straight line between the points where the peak begins and ends, and onset temperatures where the tangent at the steepest point of its leading side meets this line. Enthalpies were obtained by integrating the heat flow above or below the line over time.`, cites: [CITE.iso3] }],
+      said: [`${r.name ? `${named} at ${degrees(p.top)} ${at}` : `the ${p.exo ? "exothermic" : "endothermic"} peak ${at} is at ${degrees(p.top)}`}${p.onset !== undefined ? `, with an extrapolated onset at ${degrees(p.onset)} and` : ", with"} ${unit === "W/g" ? "an enthalpy" : "a heat"} of ${heat}`],
+      method: [{ text: `Peak temperatures are those at the largest distance of the DSC curve from a linear baseline between the limits of the peak. Extrapolated onset temperatures are where the tangent at the steepest point of the leading edge of the peak intersects this baseline. ${unit === "W/g" ? "Enthalpies" : "Heats"} were obtained by integrating the heat flow above or below the baseline over time.`, cites: [CITE.iso3] }],
     };
   }
 
@@ -270,8 +270,8 @@ export function heatReport(t: Heat, r: HeatRow, more: Extra = {}): Report {
       results,
       cautions: own,
       sources: [CITE.iso2, CITE.ictac],
-      said: [`the glass transition${r.name ? ` (${r.name})` : ""} on ${c.down ? "cooling" : "heating"} at ${pace} is at T_{g} = ${degrees(g.middle)}${c.perGram ? `, with a step of ${full(cp, 2)} J g^{\u22121} K^{\u22121} in the heat capacity` : ""}`],
-      method: [{ text: `Glass transition temperatures are midpoints, where the DSC curve is half-way between straight lines fitted before and after the step.`, cites: [CITE.iso2] }],
+      said: [`the glass transition${r.name ? ` (${r.name})` : ""} on ${c.down ? "cooling" : "heating"} at ${pace} is at T_{g} = ${degrees(g.middle)}${c.perGram ? `, with a change in heat capacity \u0394c_{p} of ${full(cp, 2)} J g^{\u22121} K^{\u22121}` : ""}`],
+      method: [{ text: `Glass transition temperatures are midpoint temperatures (half-step height), at which the DSC curve is half-way between the extrapolated baselines before and after the step.`, cites: [CITE.iso2] }],
     };
   }
 }

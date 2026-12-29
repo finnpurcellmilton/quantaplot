@@ -867,7 +867,8 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   };
   const xText = names ? [] : xNumbers(xt.major);
   const xShown = !names && (o.xStep !== undefined || cut || xLog) ? new Set(apart(xt.major.map(px), xText.map((t) => (textWidth(t) * small) / 2 + small * 0.12))) : null;
-  const yShown = o.yStep !== undefined || o.yLog ? new Set(apart(yt.major.map(py), yText.map(() => small * 0.5))) : null;
+  // powers of ten may stand closer, up to where they would touch, because one number alone is no scale
+  const yShown = o.yStep !== undefined || o.yLog ? new Set(apart(yt.major.map(py), yText.map(() => small * (o.yLog ? 0.45 : 0.5)))) : null;
   const ink = (color: string) => (color === INK ? "" : ` fill="${color}"`);
   out.push(
     `<g font-size="${r2(small)}">`,

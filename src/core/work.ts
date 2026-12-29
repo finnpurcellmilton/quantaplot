@@ -240,7 +240,10 @@ function noteFrom(n: Record<string, unknown>): StoredNote[] {
 function pointsFrom(v: Record<string, unknown>): Points | null {
   const numbers = (a: unknown) => (Array.isArray(a) ? Float64Array.from(a, (n) => (typeof n === "number" ? n : NaN)) : new Float64Array());
   const [x, y] = [numbers(v.x), numbers(v.y)];
-  return !x.length || x.length !== y.length || x.some((q, k) => !Number.isFinite(q) || (k > 0 && q < x[k - 1])) ? null : { x, y };
+  if (!x.length || x.length !== y.length || x.some((q, k) => !Number.isFinite(q) || (k > 0 && q < x[k - 1]))) return null;
+  const errors = numbers(v.errors);
+  const called = Array.isArray(v.called) && v.called.length === x.length ? v.called.map((s) => text(s)) : null;
+  return { x, y, ...(errors.length === x.length && { errors }), ...(called && { called }) };
 }
 
 const finite = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);

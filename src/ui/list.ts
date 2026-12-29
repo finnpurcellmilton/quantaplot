@@ -396,7 +396,7 @@ export function asKind(t: Trace, kind: Kind): void {
   }
   if (kind === "nmr" && !t.nmr && t.x.length > 15) {
     // whatever was done to it before is part of it now
-    [t.raw, t.prep] = [undefined, undefined];
+    [t.raw, t.prep, t.errors, t.called] = [undefined, undefined, undefined, undefined];
     t.nmr = asNmr(t.x, t.y);
     [t.x, t.xUnit, t.xUnitGuessed] = [t.nmr.made!.x, "ppm", true];
   } else if (kind === "chrom" && t.xUnit !== "min") {

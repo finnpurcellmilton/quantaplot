@@ -4,13 +4,13 @@ import { FERROCENE, NERNST } from "./currents";
 import { isImpedance } from "./impedance";
 import { isPhoto } from "./photo";
 import { list, measures } from "./labels";
-import { valueAt, type Points } from "./process";
+import { pick, valueAt, type Points } from "./process";
 import { CITE } from "./sources";
 import { isSizing } from "./sizing";
 import { curveName } from "./sweeps";
 import { isPercent } from "./tauc";
 import { massOf } from "./thermal";
-import { tidy, type Kind, type Recorded, type Spectrum, type XUnit } from "./types";
+import { inOrder, type Kind, type Recorded, type Spectrum, type XUnit } from "./types";
 import { convertX, isHeat, isInfrared, isPhoton, isTime } from "./units";
 import type { Sentence } from "./working";
 
@@ -248,13 +248,15 @@ const FOLDED = 0.05;
 
 /** Take the steps, always in this order: charge of the sample, spikes, detector, inner filter, blank, sign, resistance, electrode, area or mass, baseline, zero, factor, smoothing, range. */
 export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { xUnit?: XUnit }, raw: Points, p: Prep): Prepared {
-  let { x, y } = raw;
+  let { x, y, errors, called } = raw;
   const unit = t.xUnit ?? "other";
   const notes: string[] = [];
   const more: Partial<Prepared> = {};
-  const only = (keep: (i: number) => boolean) => {
-    const at = [...x.keys()].filter(keep);
-    [x, y] = [Float64Array.from(at, (i) => x[i]), Float64Array.from(at, (i) => y[i])];
+  const only = (keep: (i: number) => boolean) => ({ x, y, errors, called } = pick({ x, y, errors, called }, [...x.keys()].filter(keep)));
+  /** Multiply the readings, and the errors of a table with them. */
+  const multiply = (by: (i: number) => number) => {
+    y = y.map((v, i) => v * by(i));
+    errors = errors?.map((v, i) => v * Math.abs(by(i)));
   };
   /** The readings that a step could be worked out for. */
   const known = (step: string, had = x.length) => {
@@ -276,7 +278,7 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
   };
   if (r && canCorrect(of)) {
     if (x.filter((v) => Number.isFinite(byDetector(v))).length < 2) return { ...raw, notes: [...notes, `${r.name} doesn't cover the range of this trace, so nothing was changed.`] };
-    y = y.map((v, i) => v * byDetector(x[i]));
+    multiply((i) => byDetector(x[i]));
     if (t.recorded?.corrected) notes.push("The file says that the program of the instrument has corrected this spectrum already. Now it is corrected twice.");
     known(`${r.name} doesn't reach them`);
   }
@@ -301,7 +303,7 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
     if (!Number.isFinite(there)) return { ...raw, notes: [...notes, `${inner.name} doesn't reach ${figureOf(inner.fixed)} nm, so nothing was changed.`] };
     const here = x.map(absorbance);
     const total = Math.max(...here.filter(Number.isFinite)) + there;
-    y = y.map((v, i) => v * 10 ** ((there + here[i]) / 2));
+    multiply((i) => 10 ** ((there + here[i]) / 2));
     known(`${inner.name} doesn't reach them`);
     if (x.length < 2) return { ...raw, notes: [...notes, `${inner.name} doesn't cover the range of this trace, so nothing was changed.`] };
     if (below < -DARK) notes.push(`${inner.name} goes down to ${below.toFixed(2)} there. No sample has an absorbance below zero, so it was taken as zero. Check its blank and baseline.`);
@@ -315,7 +317,8 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
     // a blank that was measured on the same instrument needs the same correction
     const under = x.map((v) => scale * valueAt(b, v) * (r && canCorrect(of) && !b.corrected ? byDetector(v) : 1));
     const full = isPercent(b) ? 100 : 1;
-    y = y.map((v, i) => (isLight(t) ? (under[i] > 0 ? (v / under[i]) * full : NaN) : v - b.times * under[i]));
+    if (isLight(t)) multiply((i) => (under[i] > 0 ? full / under[i] : NaN));
+    else y = y.map((v, i) => v - b.times * under[i]);
     const had = x.length;
     only((i) => Number.isFinite(y[i]));
     if (x.length < 2) return { ...raw, notes: [`${b.name} doesn't cover the range of this trace, so nothing was changed.`] };
@@ -325,11 +328,11 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
   if (p.mass && t.kind === "dsc" && canWeigh({ ...of, yUnit: t.yUnit, recorded: t.recorded })) {
     // 1 mW for each mg is 1 W for each g, and what the instrument divided already gets the new mass
     const by = (t.yUnit === "mW" ? 1 : massOf({ recorded: t.recorded })!) / p.mass;
-    y = y.map((v) => v * by);
+    multiply(() => by);
   }
   if (p.whole !== undefined && canWhole(of)) {
     const at = wholeAt({ x, y }, p.whole);
-    if (at > 0) y = y.map((v) => (100 * v) / at);
+    if (at > 0) multiply(() => 100 / at);
     else notes.push(`${figureOf(p.whole)}${NAMED[unit] ?? ""} lies outside this curve, so the mass there couldn't be taken as 100%.`);
   }
   if (canCharge(of)) {
@@ -339,12 +342,15 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
       const [first, last] = [Math.min(...ends(moved)), Math.max(...ends(moved))];
       const back = moved.reduce((n, v, i) => n + (i > 0 && v < moved[i - 1] - 0.002 * (last - first) ? 1 : 0), 0);
       if (back > FOLDED * x.length) notes.push(`With ${figureOf(p.resistance)} ${ohmsOf(t)} the potential runs back on itself in places, so this is more than the resistance can be.`);
-      ({ x, y } = tidy(moved, y));
+      ({ x, y, errors, called } = pick({ x: moved, y, errors, called }, inOrder(moved, y)));
     }
     if (p.against?.shift && canRefer(of)) x = x.map((v) => v + p.against!.shift);
-    if (p.area && t.yUnit === "A") y = y.map((v) => v / p.area!);
+    if (p.area && t.yUnit === "A") multiply(() => 1 / p.area!);
   }
-  if (p.area && isImpedance(t.kind) && t.yUnit === "ohm") [x, y] = [x.map((v) => v * p.area!), y.map((v) => v * p.area!)];
+  if (p.area && isImpedance(t.kind) && t.yUnit === "ohm") {
+    x = x.map((v) => v * p.area!);
+    multiply(() => p.area!);
+  }
   const { under } = p;
   if (under?.way === "smooth" && canSmooth({ ...of, x })) {
     // what is cut off in the end mustn't bend the curve, such as the edge of the filter beside a laser line
@@ -395,13 +401,15 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
       y = y.map((v) => v - mean);
     }
   }
-  if (p.times !== undefined && canShift(t)) y = y.map((v) => v * p.times!);
+  if (p.times !== undefined && canShift(t)) multiply(() => p.times!);
   if (p.smooth && canCut(t)) {
     if (x.length < p.smooth) notes.push(`There are only ${x.length} readings, too few to smooth over ${p.smooth}.`);
     else {
       const lost = flattened({ x, y }, p.smooth);
       if (lost > 0.02) notes.push(`Smoothing over ${p.smooth} readings lowers the tallest band by about ${(100 * lost).toFixed(0)}% and widens it. Use fewer readings to keep its shape.`);
       y = savitzkyGolay({ x, y }, p.smooth);
+      if (errors) notes.push("The error bars from the file are those of single readings. They no longer hold after smoothing, so they aren\u2019t drawn.");
+      errors = undefined;
     }
   }
   if (p.keep && canCut(t)) {
@@ -410,7 +418,7 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
     if (inside < 2) notes.push("No readings lie in the range to keep, so that step was left out.");
     else only((i) => x[i] >= a && x[i] <= b);
   }
-  return { x, y, notes, ...more };
+  return { x, y, ...(errors && { errors }), ...(called && { called }), notes, ...more };
 }
 
 /**
@@ -440,16 +448,18 @@ export function average(traces: (Points & Pick<Preparable, "kind" | "xUnit">)[])
 /** Prepare a trace, or put its readings back when nothing is left to do. Returns what the user should know. */
 export function setPrep(t: Preparable, prep: Prep): string[] {
   const p = tidyPrep(prep);
-  const raw = t.raw ?? { x: t.x, y: t.y };
+  const raw = t.raw ?? { x: t.x, y: t.y, ...(t.errors && { errors: t.errors }), ...(t.called && { called: t.called }) };
+  delete t.errors;
+  delete t.called;
   if (!p) {
-    [t.x, t.y] = [raw.x, raw.y];
+    Object.assign(t, raw);
     delete t.raw;
     delete t.prep;
     return [];
   }
-  const { x, y, notes, power, held } = prepare(t, raw, p);
+  const { notes, power, held, under: _, ...now } = prepare(t, raw, p);
   if (p.under?.way === "scatter") p.under = { way: "scatter", range: p.under.range, ...(power !== undefined && { power }), ...(held && { held }) };
-  Object.assign(t, { raw, prep: p, x, y });
+  Object.assign(t, { raw, prep: p, ...now });
   return notes;
 }
 
@@ -459,9 +469,9 @@ export function setPrep(t: Preparable, prep: Prep): string[] {
  */
 export function rescale(t: Preparable, across: number, up = 1): void {
   const times = (v: Float64Array, by: number) => v.map((q) => (by === 1 ? q : Number((q * by).toPrecision(12))));
-  const both = (p: Points): Points => ({ x: times(p.x, across), y: times(p.y, up) });
+  const both = (p: Points): Points => ({ x: times(p.x, across), y: times(p.y, up), ...(p.errors && { errors: times(p.errors, Math.abs(up)) }) });
   Object.assign(t, both(t));
-  if (t.raw) t.raw = both(t.raw);
+  if (t.raw) t.raw = { ...t.raw, ...both(t.raw) };
   const { level, keep, under, blank } = t.prep ?? {};
   const range = ([a, b]: [number, number]): [number, number] => [a * across, b * across];
   if (t.prep) {

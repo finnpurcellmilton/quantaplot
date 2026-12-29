@@ -4,7 +4,20 @@ import { convertX, COPPER, isAngle, isHeat, isInfrared, isPhoton, isTime, jacobi
 export interface Points {
   x: Float64Array;
   y: Float64Array;
+  /** What a table has beside each reading: its error and its name. They stay in step with `x` and `y`. */
+  errors?: Float64Array;
+  called?: string[];
 }
+
+/** The errors and the names of readings that are all still there. */
+const kept = ({ errors, called }: Pick<Points, "errors" | "called">): Pick<Points, "errors" | "called"> => ({ ...(errors && { errors }), ...(called && { called }) });
+
+/** Some of these readings in this order, with what stands beside them. */
+export const pick = ({ x, y, errors, called }: Points, at: number[]): Points => ({ x: Float64Array.from(at, (i) => x[i]), y: Float64Array.from(at, (i) => y[i]), ...(errors && { errors: Float64Array.from(at, (i) => errors[i]) }), ...(called && { called: at.map((i) => called[i]) }) });
+const times = (v: Float64Array, by: number) => (by === 1 ? v : v.map((q) => q * by));
+/** The same readings in other units: positions times one number, and heights with their errors times another. */
+export const rescaled = (p: Points, across: number, up: number): Points => ({ ...kept(p), x: times(p.x, across), y: times(p.y, up), ...(p.errors && { errors: times(p.errors, Math.abs(up)) }) });
+const between = (p: Points, a: number, b: number): Points => ({ x: p.x.subarray(a, b), y: p.y.subarray(a, b), ...kept({ errors: p.errors?.subarray(a, b), called: p.called?.slice(a, b) }) });
 
 /** The wavelength behind the angles of a pattern, in Å. */
 const waveOf = (s: Pick<Spectrum, "radiation">): number => s.radiation?.first ?? COPPER;
@@ -13,12 +26,13 @@ const waveOf = (s: Pick<Spectrum, "radiation">): number => s.radiation?.first ??
  * A diffraction pattern on another axis. Angles depend on the X-rays, so one made with other X-rays than the rest of the
  * figure is moved to where the same planes would show with these. What they couldn't reach is left out.
  */
-function angles(s: Pick<Spectrum, "x" | "y" | "xUnit" | "radiation">, unit: XUnit, wavelength: number): Points {
+function angles(s: Points & Pick<Spectrum, "xUnit" | "radiation">, unit: XUnit, wavelength: number): Points {
   const own = waveOf(s);
-  if (s.xUnit === unit && (unit === "q" || own === wavelength)) return { x: s.x, y: s.y };
+  if (s.xUnit === unit && (unit === "q" || own === wavelength)) return { x: s.x, y: s.y, ...kept(s) };
   const x = s.x.map((v) => convertX(convertX(v, s.xUnit, "q", own), "q", unit, wavelength));
   const end = x.findIndex((v) => !Number.isFinite(v));
-  return end < 0 ? { x, y: s.y } : { x: x.subarray(0, end), y: s.y.subarray(0, end) };
+  const all = { x, y: s.y, ...kept(s) };
+  return end < 0 ? all : between(all, 0, end);
 }
 
 /**
@@ -26,21 +40,18 @@ function angles(s: Pick<Spectrum, "x" | "y" | "xUnit" | "radiation">, unit: XUni
  * changes with the unit; absorbance at a wavelength is the same number whatever the axis.
  * `wavelength` is that of the X-rays that angles are given for.
  */
-export function toUnit(s: Pick<Spectrum, "x" | "y" | "xUnit" | "kind" | "radiation">, unit: XUnit, scaleEmission = true, wavelength = waveOf(s)): Points {
+export function toUnit(s: Points & Pick<Spectrum, "xUnit" | "kind" | "radiation">, unit: XUnit, scaleEmission = true, wavelength = waveOf(s)): Points {
   if (isAngle(s.xUnit) && isAngle(unit)) return angles(s, unit, wavelength);
-  if (s.xUnit !== unit && ((isTime(s.xUnit) && isTime(unit)) || (isHeat(s.xUnit) && isHeat(unit)))) return { x: s.x.map((v) => convertX(v, s.xUnit, unit)), y: s.y };
-  if (s.xUnit === unit || !isPhoton(s.xUnit) || !isPhoton(unit)) return { x: s.x, y: s.y };
-  const flip = (s.xUnit === "nm") !== (unit === "nm");
-  const xs: number[] = [];
-  const ys: number[] = [];
-  const density = scaleEmission && s.kind === "emission";
-  for (let k = 0; k < s.x.length; k++) {
-    const i = flip ? s.x.length - 1 - k : k;
-    if (s.x[i] <= 0) continue;
-    xs.push(convertX(s.x[i], s.xUnit, unit));
-    ys.push(density ? s.y[i] * jacobian(s.x[i], s.xUnit, unit) : s.y[i]);
-  }
-  return { x: Float64Array.from(xs), y: Float64Array.from(ys) };
+  if (s.xUnit !== unit && ((isTime(s.xUnit) && isTime(unit)) || (isHeat(s.xUnit) && isHeat(unit)))) return { x: s.x.map((v) => convertX(v, s.xUnit, unit)), y: s.y, ...kept(s) };
+  if (s.xUnit === unit || !isPhoton(s.xUnit) || !isPhoton(unit)) return { x: s.x, y: s.y, ...kept(s) };
+  const at: number[] = [];
+  for (let i = 0; i < s.x.length; i++) if (s.x[i] > 0) at.push(i);
+  if ((s.xUnit === "nm") !== (unit === "nm")) at.reverse();
+  const own = pick(s, at);
+  const x = own.x.map((v) => convertX(v, s.xUnit, unit));
+  if (!scaleEmission || s.kind !== "emission") return { ...own, x };
+  const by = own.x.map((v) => jacobian(v, s.xUnit, unit));
+  return { ...own, x, y: own.y.map((v, i) => v * by[i]), ...(own.errors && { errors: own.errors.map((v, i) => v * by[i]) }) };
 }
 
 /** Linear interpolation; NaN outside the data. */
@@ -100,7 +111,7 @@ export function normaliser(p: Points, kind: Kind, mode: Normalise, range?: [numb
 }
 
 export function divide(p: Points, by: number): Points {
-  return by === 1 ? p : { x: p.x, y: p.y.map((v) => v / by) };
+  return by === 1 ? p : { ...p, y: p.y.map((v) => v / by), ...(p.errors && { errors: p.errors.map((v) => v / Math.abs(by)) }) };
 }
 
 /** The top of a band up to this absorbance can be believed, if the band comes down on its other side. */
@@ -116,7 +127,7 @@ const EVEN = 4;
  * instruments write values such as 10 or -5, or jump. Going from long wavelength to short, everything
  * from the first such reading on is left out. `from` is the wavelength it was cut at.
  */
-export function usable<T extends Pick<Spectrum, "x" | "y" | "xUnit" | "kind"> & { prep?: { times?: number } }>(s: T): { trace: T; from?: number } {
+export function usable<T extends Points & Pick<Spectrum, "xUnit" | "kind"> & { prep?: { times?: number } }>(s: T): { trace: T; from?: number } {
   if (s.kind !== "absorption" || !isPhoton(s.xUnit) || isInfrared(s)) return { trace: s };
   // a reading of 0.8 that was multiplied by 10 for a dilution is still a good one
   const by = Math.max(1, Math.abs(s.prep?.times ?? 1));
@@ -159,7 +170,7 @@ export function usable<T extends Pick<Spectrum, "x" | "y" | "xUnit" | "kind"> & 
       // the few readings beside a jump are usually already wrong
       const [a, b] = red ? [i + 4, n] : [0, i - 3];
       if (b - a < 7) return { trace: s };
-      return { trace: { ...s, x: s.x.subarray(a, b), y: s.y.subarray(a, b) }, from: convertX(s.x[red ? a : b - 1], s.xUnit, "nm") };
+      return { trace: { ...s, ...between(s, a, b) }, from: convertX(s.x[red ? a : b - 1], s.xUnit, "nm") };
     }
     lo = Math.min(lo, v);
     hi = Math.max(hi, v);
@@ -198,7 +209,7 @@ export function darkBelow(s: Pick<Spectrum, "x" | "y" | "xUnit" | "kind"> & { pr
 }
 
 /** The same trace, blank outside of a part. */
-export const blankOutside = (p: Points, [a, b]: [number, number]): Points => ({ x: p.x, y: p.y.map((v, i) => (p.x[i] >= a && p.x[i] <= b ? v : NaN)) });
+export const blankOutside = (p: Points, [a, b]: [number, number]): Points => ({ ...kept(p), x: p.x, y: p.y.map((v, i) => (p.x[i] >= a && p.x[i] <= b ? v : NaN)) });
 
 /**
  * How far apart to move traces so that none touches the next, with the first on top. The same step for all,

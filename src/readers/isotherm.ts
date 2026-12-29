@@ -1,4 +1,5 @@
 import { condenses, GASES, gasFrom, MMOL, type Sorption } from "../core/adsorption";
+import { rescaled } from "../core/process";
 import { sweepsIn, type Sweep } from "../core/sweeps";
 import { ReadError, tidy, type Recorded, type Spectrum } from "../core/types";
 import { baseName } from "./columns";
@@ -367,12 +368,12 @@ function ofPygaps(said: (key: string) => string, rows: Value[][], source: string
 }
 
 /** Numbers that the user says are an isotherm, with what their titles say about the units. */
-export function asIsotherm(t: Pick<Spectrum, "x" | "y" | "xTitle" | "yTitle" | "gas">): Pick<Spectrum, "x" | "y" | "xUnit" | "yUnit"> & { xUnitGuessed: true | undefined } {
+export function asIsotherm(t: Pick<Spectrum, "x" | "y" | "xTitle" | "yTitle" | "gas" | "errors">): Pick<Spectrum, "x" | "y" | "xUnit" | "yUnit" | "errors"> & { xUnitGuessed: true | undefined } {
   const kpa = pressureIn(t.xTitle ?? "");
   const said = RELATIVE.test(t.xTitle ?? "");
   const relative = said || (!kpa && highest([...t.x]) <= 1.1);
   const by = amountIn(t.yTitle ?? "", t.gas?.gas) ?? 1;
-  return { x: relative || !kpa || kpa === 1 ? t.x : t.x.map((v) => v * kpa), y: by === 1 ? t.y : t.y.map((v) => v * by), xUnit: relative ? "p/p0" : "kPa", yUnit: "cm3/g", xUnitGuessed: said || kpa ? undefined : true };
+  return { ...rescaled(t, relative || !kpa ? 1 : kpa, by), xUnit: relative ? "p/p0" : "kPa", yUnit: "cm3/g", xUnitGuessed: said || kpa ? undefined : true };
 }
 
 /* ---------- text ---------- */

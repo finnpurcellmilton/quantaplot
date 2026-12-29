@@ -8,7 +8,7 @@ import { type Plate, renderPlate } from "../core/plate";
 import { trusted } from "../core/infrared";
 import { nucleusText } from "../core/nmr";
 import { hasNmr, windowOf, without } from "../core/nmrsignals";
-import { blankOutside, darkBelow, divide, normaliser, stackStep, toUnit, type Normalise } from "../core/process";
+import { blankOutside, darkBelow, divide, normaliser, stackStep, toUnit, type Normalise, type Points } from "../core/process";
 import { radiationOf } from "../core/powder";
 import { isPercent } from "../core/tauc";
 import { curveName } from "../core/sweeps";
@@ -86,6 +86,7 @@ export function told(i: number): Shown {
     flat: !own && (now.group === "infrared" || now.group === "xrd") && on("flat"),
     nmr: !own && isNmr(now.group) ? { ...measure.nmrMarked(), ...(Number(val("tall")) > 1 && { cut: true }) } : undefined,
     stacked: stacked(),
+    barred: own ? [] : [...new Set(series.flatMap((s) => (s.marks && s.spread?.some((e) => e > 0) && s.shows) || []))],
   };
 }
 
@@ -216,6 +217,11 @@ const running = (series: Series[]): Trace[] => shown().filter((t, i) => series[i
 /** What every trace says, if they agree. */
 export const shared = (all: (string | undefined)[]): string => (all.length && all.every((s) => s === all[0]) ? (all[0] ?? "") : "");
 
+/** What is drawn of some readings: their errors as bars, and their names for reading them off. */
+const readings = ({ x, y, errors, called }: Points, { given }: Pick<Trace, "given">): Pick<Series, "x" | "y" | "spread" | "shows" | "names"> => ({
+  x, y, ...(errors && { spread: errors, shows: given ?? "given" }), ...(called && { names: called }),
+});
+
 /** The plot of the panel at hand. A micrograph needs `dpi` when its pixels have to be in the drawing. */
 export function build(dpi?: number): { series: Series[]; options: FigureOptions; failed: string[]; own: View | null; plate: Plate | null } {
   const own = ownView();
@@ -251,7 +257,7 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
     if (by === null) failed.push(t.name);
     // a file that runs to 1 beside one that runs to 100
     const up = percent && now.normalise === "none" && (t.kind === "transmittance" || t.kind === "reflectance") && !isPercent(t) ? 0.01 : (AMPERES[amps[rights[i] ? 1 : 0] ?? ""] ?? 1);
-    if (unsigned()) points[i] = { x: points[i].x, y: points[i].y.map(Math.abs) };
+    if (unsigned()) points[i] = { ...points[i], y: points[i].y.map(Math.abs) };
     if (shifts) {
       const [a, b] = now.range ?? window ?? [-Infinity, Infinity];
       let [lo, hi] = [0, 0];
@@ -267,7 +273,7 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
     const { width, shape, hollow, shade, marks } = t.style ?? {};
     const first = cycles ? list.find((o) => o.cycle === t.cycle) : ways[0];
     const middle = cycles !== null && cycles.length > MANY && t.cycle !== cycles[0] && t.cycle !== cycles[cycles.length - 1];
-    return { label: cycles ? `Cycle ${t.cycle}` : t.loop !== undefined ? curveName(ways[0].name) : t.name, ...look(shown()[i]), ...divide(points[i], (by ?? 1) * up), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...((between || middle || t !== first) && { unnamed: true }), ...(rights[i] && { right: true }), ...(clear[i] && { counts: clear[i] }), width: width ?? (shifts ? thinLine() : undefined), shape: shape ?? (isSorption(t.kind) ? solids.indexOf(t.loop ?? t.id) : undefined), hollow: isSorption(t.kind) && t.down ? !hollow : hollow, shade, ...(t.loop !== undefined && { way: { of: t.loop, down: t.down, cycle: t.cycle } }) };
+    return { label: cycles ? `Cycle ${t.cycle}` : t.loop !== undefined ? curveName(ways[0].name) : t.name, ...look(shown()[i]), ...readings(divide(points[i], (by ?? 1) * up), t), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...((between || middle || t !== first) && { unnamed: true }), ...(rights[i] && { right: true }), ...(clear[i] && { counts: clear[i] }), width: width ?? (shifts ? thinLine() : undefined), shape: shape ?? (isSorption(t.kind) ? solids.indexOf(t.loop ?? t.id) : undefined), hollow: isSorption(t.kind) && t.down ? !hollow : hollow, shade, ...(t.loop !== undefined && { way: { of: t.loop, down: t.down, cycle: t.cycle } }) };
   });
   const apart = stacked();
   if (apart) {

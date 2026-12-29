@@ -61,6 +61,10 @@ export interface Spectrum {
   cells?: Cell[];
   /** What the errors that were given with them are, where the table says it. */
   given?: GivenError;
+  /** The error that a table gives for each reading, in the order of `x`. NaN where it has none. `given` says what kind they are. */
+  errors?: Float64Array;
+  /** What the table calls each reading, in the order of `x`, such as the name of a standard. */
+  called?: string[];
   /** For a diffraction pattern. */
   radiation?: Radiation;
   /** For an NMR spectrum: the signal behind it, and how that was treated. */
@@ -173,12 +177,17 @@ export class ReadError extends Error {
 
 /** Drop non-finite points and put x in ascending order. */
 export function tidy(x: ArrayLike<number>, y: ArrayLike<number>): { x: Float64Array; y: Float64Array } {
+  const keep = inOrder(x, y);
+  return { x: Float64Array.from(keep, (i) => x[i]), y: Float64Array.from(keep, (i) => y[i]) };
+}
+
+/** Which of these readings have both numbers, from the lowest `x` to the highest. */
+export function inOrder(x: ArrayLike<number>, y: ArrayLike<number>): number[] {
   const keep: number[] = [];
   for (let i = 0; i < Math.min(x.length, y.length); i++) {
     if (Number.isFinite(x[i]) && Number.isFinite(y[i])) keep.push(i);
   }
   let sorted = true;
   for (let k = 1; k < keep.length && sorted; k++) sorted = x[keep[k]] >= x[keep[k - 1]];
-  if (!sorted) keep.sort((a, b) => x[a] - x[b]);
-  return { x: Float64Array.from(keep, (i) => x[i]), y: Float64Array.from(keep, (i) => y[i]) };
+  return sorted ? keep : keep.sort((a, b) => x[a] - x[b]);
 }

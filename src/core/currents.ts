@@ -1,5 +1,6 @@
 import { unitNow } from "./labels";
 import type { Prep } from "./prepare";
+import { rescaled, type Points } from "./process";
 import type { Kind, Recorded, Spectrum } from "./types";
 import { conventionOf } from "./voltammetry";
 
@@ -58,9 +59,7 @@ export function asElectric(s: Spectrum): Spectrum {
   // against a potential it is nearly always a current, unless its title says something else or gives another unit
   const y = ampsIn(title) ?? (OTHER.test(title) || /[([/]\s*[^\s)\]]+\s*[)\]]?\s*$/.test(title) ? null : { per: false });
   if (!y) return s;
-  const by = y.scale ?? 1;
-  const xs = (v: Float64Array) => (x.scale === 1 ? v : v.map((q) => q * x.scale));
-  const ys = (v: Float64Array) => (by === 1 ? v : v.map((q) => q * by));
+  const own = (p: Points) => rescaled(p, x.scale, y.scale ?? 1);
   const { xTitle: _, yTitle: __, xUnitGuessed: ___, ...rest } = s;
   return {
     ...rest,
@@ -68,9 +67,8 @@ export function asElectric(s: Spectrum): Spectrum {
     kind: x.vague && s.sweeps && conventionOf(s.sweeps) ? "cv" : x.kind,
     xUnit: "V",
     yUnit: y.scale === undefined ? "" : y.per ? "A/cm2" : "A",
-    x: xs(s.x),
-    y: ys(s.y),
-    ...(s.sweeps && { sweeps: s.sweeps.map((w) => ({ ...w, x: xs(w.x), y: ys(w.y) })) }),
+    ...own(s),
+    ...(s.sweeps && { sweeps: s.sweeps.map((w) => ({ ...w, ...own(w) })) }),
     ...(x.against && { recorded: { ...s.recorded, reference: s.recorded?.reference ?? x.against } }),
   };
 }

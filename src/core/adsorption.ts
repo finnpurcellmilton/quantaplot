@@ -113,9 +113,9 @@ export type Amount = (typeof AMOUNTS)[number];
 export const amountOf = (as: Amount, gas: string | undefined): number | undefined => (as === "cm3/g" ? 1 : as === "mmol/g" ? 1 / MMOL : gas && Object.hasOwn(GASES, gas) ? GASES[gas].mass / MMOL : undefined);
 
 /** An isotherm in another unit. It stays as it is where the file had no mass of the sample, or the mass of the gas isn\u2019t known. */
-export function inAmounts(t: Pick<Spectrum, "y" | "yUnit" | "gas">, as: Amount): Pick<Spectrum, "y" | "yUnit"> {
+export function inAmounts(t: Pick<Spectrum, "y" | "yUnit" | "gas" | "errors">, as: Amount): Pick<Spectrum, "y" | "yUnit" | "errors"> {
   const by = t.yUnit === "cm3/g" ? amountOf(as, t.gas?.gas) : undefined;
-  return by === undefined || by === 1 ? { y: t.y, yUnit: t.yUnit } : { y: t.y.map((v) => v * by), yUnit: as };
+  return by === undefined || by === 1 ? { y: t.y, yUnit: t.yUnit } : { y: t.y.map((v) => v * by), yUnit: as, ...(t.errors && { errors: t.errors.map((v) => v * by) }) };
 }
 
 /* ---------- least squares ---------- */

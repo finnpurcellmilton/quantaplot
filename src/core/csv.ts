@@ -55,14 +55,26 @@ function whole(series: Series[]): Series[] {
   const several = new Set(series.filter((s) => s.way && series.some((o) => o.way?.of === s.way!.of && o.way!.cycle !== s.way!.cycle)).map((s) => s.way!.of));
   for (const s of series) {
     const last = out[out.length - 1];
-    const way = s.way?.down ? { ...s, x: s.x.slice().reverse(), y: s.y.slice().reverse() } : s;
+    const way = s.way?.down ? { ...s, x: s.x.slice().reverse(), y: s.y.slice().reverse(), ...(s.spread && { spread: s.spread.slice().reverse() }), ...(s.names && { names: s.names.slice().reverse() }) } : s;
     if (last && key(s) !== undefined && key(last) === key(s)) {
       // the reading at a turn belongs to both ways
       const from = way.x[0] === last.x[last.x.length - 1] && way.y[0] === last.y[last.y.length - 1] ? 1 : 0;
-      out[out.length - 1] = { ...last, x: Float64Array.from([...last.x, ...way.x.subarray(from)]), y: Float64Array.from([...last.y, ...way.y.subarray(from)]) };
+      out[out.length - 1] = {
+        ...last, x: Float64Array.from([...last.x, ...way.x.subarray(from)]), y: Float64Array.from([...last.y, ...way.y.subarray(from)]),
+        ...(last.spread && way.spread && { spread: Float64Array.from([...last.spread, ...way.spread.subarray(from)]) }), ...(last.names && way.names && { names: [...last.names, ...way.names.slice(from)] }),
+      };
     } else out.push(s.way && several.has(s.way.of) && !/^Cycle \d+$/.test(s.label) ? { ...way, label: `${s.label}, cycle ${s.way.cycle}` } : way);
   }
   return out;
+}
+
+/** A series as it is written. To the right of its readings stand how far their error bars reach, and what they are called. */
+interface Written extends Points {
+  shift: number;
+  label: string;
+  across: string;
+  title: string;
+  more?: { title: string; cell(i: number): string }[];
 }
 
 /**
@@ -72,16 +84,19 @@ function whole(series: Series[]): Series[] {
  */
 export function toCsv(...sheets: Sheet[]): string {
   const strip = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
-  const all = sheets.flatMap(({ series: given, xLabel, yLabel, per = 1, right, residuals, references = [], letter }) => {
-    const series = per === 1 ? given : given.map((s) => ({ ...s, x: s.x.map((v) => v / per), y: s.y.map((v) => v / per) }));
+  const all = sheets.flatMap(({ series: given, xLabel, yLabel, per = 1, right, residuals, references = [], letter }): Written[] => {
+    const series = per === 1 ? given : given.map((s) => ({ ...s, x: s.x.map((v) => v / per), y: s.y.map((v) => v / per), ...(s.spread && { spread: s.spread.map((v) => v / per) }) }));
     const before = letter ? `${letter}: ` : "";
     return [
       ...whole(series).flatMap((s) => {
         const title = s.right && right ? right.label : yLabel;
+        const more = [
+          ...(s.spread ? [{ title: capital(s.shows === "given" ? "error" : ERROR_NAME[s.shows ?? "sd"]), cell: (i: number) => num(s.spread![i]) }] : []),
+          ...(s.names ? [{ title: "Name", cell: (i: number) => cell(strip(s.names![i] ?? "")) }] : []),
+        ];
         return [
-          { x: s.x, y: s.y, shift: s.shift ?? 0, label: before + s.label, across: xLabel, title },
+          { x: s.x, y: s.y, shift: s.shift ?? 0, label: before + s.label, across: xLabel, title, more },
           ...(s.beside ? [{ x: s.x, y: s.beside.values, shift: 0, label: `${before}${s.label}, ${s.beside.name}`, across: xLabel, title: s.beside.title }] : []),
-          ...(s.spread ? [{ x: s.x, y: s.spread, shift: 0, label: `${before}${s.label}, standard deviation`, across: xLabel, title }] : []),
         ];
       }),
       ...(residuals ? [{ ...residuals, shift: 0, label: `${before}Residuals`, across: xLabel, title: "Residual (\u03c3)" }] : []),
@@ -92,13 +107,13 @@ export function toCsv(...sheets: Sheet[]): string {
   const named = sheets.flatMap(namedColumns).map((c) => c.map(strip).map(cell));
   const wide = (g: Grid, first: string, rest: (j: number) => string) => [first, ...Array.from(g.y, (_, j) => rest(j))].join(",");
   const rows = [
-    [...all.map((s) => `${cell(strip(s.label))},`), ...named.map((c) => c[0]), ...maps.map((m) => wide(m.grid, cell(m.before + strip(m.label)), (j) => (j ? "" : cell(strip(m.yLabel)))))].join(","),
-    [...all.map((s) => `${cell(strip(s.across))},${cell(strip(s.title))}`), ...named.map((c) => c[1]), ...maps.map((m) => wide(m.grid, cell(strip(m.xLabel)), (j) => num(m.grid.y[j])))].join(","),
+    [...all.map((s) => [cell(strip(s.label)), "", ...(s.more ?? []).map(() => "")].join(",")), ...named.map((c) => c[0]), ...maps.map((m) => wide(m.grid, cell(m.before + strip(m.label)), (j) => (j ? "" : cell(strip(m.yLabel)))))].join(","),
+    [...all.map((s) => [s.across, s.title, ...(s.more ?? []).map((m) => m.title)].map((t) => cell(strip(t))).join(",")), ...named.map((c) => c[1]), ...maps.map((m) => wide(m.grid, cell(strip(m.xLabel)), (j) => num(m.grid.y[j])))].join(","),
   ];
   const n = Math.max(0, ...all.map((s) => s.x.length), ...named.map((c) => c.length - 2), ...maps.map((m) => m.grid.x.length));
   for (let i = 0; i < n; i++) {
     rows.push([
-      ...all.map((s) => (i < s.x.length ? `${num(s.x[i])},${num(s.y[i] - s.shift)}` : ",")),
+      ...all.map((s) => [...(i < s.x.length ? [num(s.x[i]), num(s.y[i] - s.shift)] : ["", ""]), ...(s.more ?? []).map((m) => (i < s.x.length ? m.cell(i) : ""))].join(",")),
       ...named.map((c) => c[i + 2] ?? ""),
       ...maps.map(({ grid: g }) => wide(g, i < g.x.length ? num(g.x[i]) : "", (j) => (i < g.x.length ? num(g.z[j * g.x.length + i]) : ""))),
     ].join(","));

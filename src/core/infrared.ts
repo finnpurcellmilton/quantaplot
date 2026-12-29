@@ -4,7 +4,7 @@ import { isPercent } from "./tauc";
 import type { Kind, Spectrum } from "./types";
 import { isInfrared } from "./units";
 
-type Trace = Pick<Spectrum, "x" | "y" | "xUnit" | "yUnit" | "kind">;
+type Trace = Pick<Spectrum, "x" | "y" | "xUnit" | "yUnit" | "kind" | "errors">;
 
 /** The smallest share of the light worth taking the logarithm of. */
 const LEAST = 1e-4;
@@ -123,7 +123,9 @@ export function treated<T extends Trace>(s: T, as: ShowAs, flat: boolean): T {
   const last = done.get(s.y);
   if (last?.from !== s.kind || last.wanted !== wanted || last.flat !== flat) done.set(s.y, { from: s.kind, wanted, flat, ...convert(s, wanted, flat) });
   const { y, yUnit } = done.get(s.y)!;
-  return { ...s, kind: wanted, y, yUnit };
+  // an error of T is one of dT/(T ln 10) in the absorbance, and the other way round
+  const errors = s.errors?.map((e, i) => (e * (isLight(s) ? 1 / (Math.abs(s.y[i]) * Math.LN10) : 1)) * (wanted === "transmittance" ? y[i] * Math.LN10 : 1));
+  return { ...s, kind: wanted, y, yUnit, ...(errors && { errors }) };
 }
 
 /** The last answer for each trace, because the figure asks again each time it is drawn. */

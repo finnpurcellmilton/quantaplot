@@ -2,7 +2,7 @@ import type { XUnit } from "./types";
 import { atLeastTwo, CLOSE, logTicks, stepped, uneven } from "./ticks";
 import { blankOutside, valueAt } from "./process";
 import { convertX, isPhoton } from "./units";
-import type { BarFill } from "./bars";
+import type { BarFill, GivenError } from "./bars";
 import { layNames, type NameRow } from "./names";
 import { brightness, legible, wavelengthColor } from "./palette";
 import { layNotes, type FigureNote, type NotePlace } from "./notes";
@@ -34,8 +34,9 @@ export interface Series {
   fill?: boolean;
   /** Drawn as points, with or without the line through them. */
   marks?: "points" | "both";
-  /** How far error bars reach to either side of each point. */
+  /** How far error bars reach to either side of each point, and what that is, where it isn't the standard deviation. */
   spread?: Float64Array;
+  shows?: GivenError | "given";
   /** What each point is, for reading it off. */
   names?: string[];
   /** Measured on the vertical axis on the right. */
@@ -254,7 +255,7 @@ function extent(series: Series[], pick: "x" | "y", within?: [number, number], po
       if (within && (s.x[i] + (s.columns ?? 0) < within[0] || s.x[i] > within[1])) continue;
       const v = s[pick][i];
       if (positive && !(v > 0)) continue;
-      const bar = pick === "y" && !positive ? s.spread?.[i] || 0 : 0;
+      const bar = pick === "y" && !positive && (s.marks || s.bars) ? s.spread?.[i] || 0 : 0;
       if (v - bar < lo) lo = v - bar;
       if (v + bar > hi) hi = v + bar;
       if (pick === "x" && s.columns) hi = Math.max(hi, v + s.columns);

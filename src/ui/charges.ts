@@ -2,6 +2,7 @@ import { conventionOf } from "../core/voltammetry";
 import { ELECTRODES, FERROCENE, GIVEN, isElectric, NERNST } from "../core/currents";
 import { isImpedance } from "../core/impedance";
 import { canRefer, canResist, canSpread, ohmsOf, setPrep, type Against, type Prep } from "../core/prepare";
+import type { Points } from "../core/process";
 import type { Trace } from "../core/trace";
 import { choice, el } from "./dom";
 
@@ -29,15 +30,16 @@ export const waysIn = (all: Trace[], t: Trace): Trace[] => (t.loop === undefined
 export function sayUnit(t: Trace, unit: string): void {
   const by = (GIVEN[unit]?.by ?? 1) / (GIVEN[t.yUnitSaid ?? ""]?.by ?? 1);
   const times = (v: Float64Array) => (by === 1 ? v : v.map((q) => Number((q * by).toPrecision(12))));
+  const own = ({ y, errors }: Points) => ({ y: times(y), ...(errors && { errors: times(errors) }) });
   t.yUnit = GIVEN[unit]?.unit ?? "";
   if (unit in GIVEN) t.yUnitSaid = unit;
   else delete t.yUnitSaid;
   if (t.raw) {
-    t.raw = { x: t.raw.x, y: times(t.raw.y) };
+    t.raw = { ...t.raw, ...own(t.raw) };
     // a blank was taken off in the same unit, whichever that is
     const blank = t.prep?.blank;
     setPrep(t, { ...t.prep, ...(blank && { blank: { ...blank, yUnit: t.yUnit, y: times(blank.y) } }) });
-  } else t.y = times(t.y);
+  } else Object.assign(t, own(t));
 }
 
 /** What potentials were measured against, and the conversion for it, or undefined where nothing changes. */

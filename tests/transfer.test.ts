@@ -123,8 +123,9 @@ describe("points in figures", () => {
 
   it("saves error bars beside the values", () => {
     const rows = toCsv({ series: [points({ spread: Float64Array.of(0.01, 0.02, 0.03, 0.04) })], xLabel: "c", yLabel: "A" }).split("\r\n");
-    expect(rows[0]).toBe('Measured,,"Measured, standard deviation",');
-    expect(rows[5]).toBe("5,0.5,5,0.04");
+    expect(rows[0]).toBe("Measured,,");
+    expect(rows[1]).toBe("c,A,Standard deviation");
+    expect(rows[5]).toBe("5,0.5,0.04");
   });
 });
 

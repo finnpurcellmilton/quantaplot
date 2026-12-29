@@ -1,3 +1,4 @@
+import { barsShow, type GivenError } from "./bars";
 import { coreOf, isCounted, isPhoto, isSurvey, photonName, photonOf, regionName } from "./photo";
 import { list } from "./labels";
 import { nucleusText } from "./nmr";
@@ -69,6 +70,8 @@ export interface Shown {
   flat?: boolean;
   /** Traces were moved apart. */
   stacked?: boolean;
+  /** What the error bars on its points show. */
+  barred?: (GivenError | "given")[];
   /** The traces that are measured on the axis on the right. */
   right?: Trace[];
   /** The part of the horizontal axis that is left out. */
@@ -226,6 +229,7 @@ function describe(s: Shown): string[] {
   if (!simulated && !s.together && (has("emission") || has("decay"))) out.push(`${has("emission") ? "Emission was excited" : "Excitation was"} at ${wavelengthOf(s.traces.filter((t) => t.kind === (has("emission") ? "emission" : "decay")), GAPS.excitation)} nm.`);
   if (s.powder?.references.length) out.push(`The bars below mark the lines of ${list(s.powder.references.map((r) => `${r.name} (${r.source})`))}.`);
   if (s.labelled && !s.own && !s.nmr && !s.traces.every((t) => t.kind === "chrom" || t.kind === "cv" || isThermal(t.kind) || isSizing(t.kind) || isSorption(t.kind))) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : electrons ? "Labels on the peaks name the elements and their levels." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
+  if (s.barred?.length) out.push(`${capital(barsShow(s.barred))}.`);
   if (s.strip) out.push(`The coloured bar shows the ${s.unit === "nm" ? "wavelengths" : "energies"} of visible light.`);
   for (const [n, what] of [[s.shaded, "shaded part"], [s.boxes, "box"], [s.circles, "circle"], [s.arrows, "arrow"]] as const) {
     if (n) out.push(n > 1 ? `The ${what}${what === "box" ? "es" : "s"} mark [what they mark].` : `The ${what} marks [what it marks].`);

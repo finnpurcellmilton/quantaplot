@@ -111,13 +111,13 @@ const takenNow = (): Amount => {
   const chosen = val("taken");
   return AMOUNTS.includes(chosen as Amount) ? (chosen as Amount) : now.group === "kPa" ? "mmol/g" : "cm3/g";
 };
-/** Points for a small table, whose readings are measurements of their own, and lines for scans. */
+/** Points for a small table, whose readings are measurements of their own, as are those with an error or a name, and lines for scans. */
 export function marksOf(t: Trace): Series["marks"] {
   const chosen = val("marks");
   if (chosen === "points" || chosen === "both") return chosen;
   // each reading of an isotherm took some minutes to settle
   if (chosen !== "line" && isSorption(t.kind) && t.x.length <= 150) return "both";
-  return chosen !== "line" && t.xUnit === "other" && t.x.length <= 40 ? "points" : undefined;
+  return chosen !== "line" && ((t.xUnit === "other" && t.x.length <= 40) || ((t.errors || t.called) && t.x.length <= 150)) ? "points" : undefined;
 }
 export const stacked = () => on("stack") && !on("log") && !ownView() && shown().length > 1 && !split();
 

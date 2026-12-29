@@ -20,6 +20,8 @@ export interface Cell {
 export type GivenError = "sd" | "se" | "ci";
 export type ErrorBars = "auto" | "given" | GivenError | "none";
 export const ERROR_NAME: Record<GivenError, string> = { sd: "standard deviation", se: "standard error of the mean", ci: "95% confidence interval of the mean" };
+/** What the error bars of a figure show, for its caption. "given" where a table doesn't say what its errors are. */
+export const barsShow = (kinds: (GivenError | "given")[]): string => (kinds.length ? `error bars show ${list(kinds.map((k) => (k === "given" ? "[what the error bars are]" : `the ${ERROR_NAME[k]}`)))}` : "");
 
 export type BarStyle = "group" | "stack" | "share" | "points" | "line";
 
@@ -175,7 +177,7 @@ export function barCaption(traces: BarTrace[], o: Pick<BarOptions, "as" | "error
   const most = ns[ns.length - 1] ?? 1;
   const unknown = cells.some((c) => c.error !== undefined && c.values.length < 2 && c.n === undefined);
   const kinds = [...new Set(traces.flatMap((t) => t.cells.filter((c) => c.values.length).map((c) => errorKind(c, o.error, t.given))))].filter((k) => k !== undefined);
-  const error = kinds.length ? `error bars show ${list(kinds.map((k) => (k === "given" ? "[what the error bars are]" : `the ${ERROR_NAME[k]}`)))}` : "";
+  const error = barsShow(kinds);
   // a mean says of how many, and a number that was given with an error is a mean of an unknown number
   if (most > 1) out.push(`The ${thing}s are means of ${unknown ? "[number of] measurements" : ns.length === 1 ? `${inWords(most)} measurements` : `${inWords(ns[0])} to ${inWords(most)} measurements`}${error ? `, and the ${error}` : ""}.`);
   else if (error) out.push(`${big(error)} (n = [number of measurements]).`);

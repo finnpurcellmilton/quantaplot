@@ -14,6 +14,10 @@ export interface Sweep {
   down: boolean;
   /** Which time round it belongs to, for a voltammogram. */
   cycle?: number;
+  /** Which of the readings these are, as they were recorded, and what a table has beside them. */
+  rows?: number[];
+  errors?: Float64Array;
+  called?: string[];
 }
 
 /** One way as places in the list of readings that count, from the first to the last. */
@@ -70,7 +74,7 @@ function wayOf(xs: ArrayLike<number>, ys: ArrayLike<number>, at: number[], { fro
   const own = at.slice(from, to + 1);
   // readings scatter a little, also in where they were taken
   own.sort((p, q) => xs[p] - xs[q] || (down ? q - p : p - q));
-  return { x: Float64Array.from(own, (i) => xs[i]), y: Float64Array.from(own, (i) => ys[i]), down };
+  return { x: Float64Array.from(own, (i) => xs[i]), y: Float64Array.from(own, (i) => ys[i]), down, rows: own };
 }
 
 /** The ways that a curve goes, one after the other, or null for one that only goes one way. */
@@ -126,11 +130,12 @@ export function rateIn(times: ArrayLike<number>, xs: ArrayLike<number>): number 
 
 /** A curve that runs back as traces for each of its ways, repeated scans as traces of their own, and any other as it is. */
 export function sweepsApart(s: Spectrum): Spectrum[] {
-  const { sweeps, ...rest } = s;
+  const { sweeps, errors: _, called: __, ...rest } = s;
   if (!sweeps) return [s];
+  const own = ({ x, y, errors, called }: Sweep) => ({ x, y, ...(errors && { errors }), ...(called && { called }) });
   // scans that all run the same way are no loop. Each can be measured and coloured by itself.
   const scans = s.kind !== "cv" && s.kind !== "iv" && s.kind !== "iso" && sweeps.length > 1 && sweeps.every((w) => w.down === sweeps[0].down && w.cycle === undefined);
-  if (scans) return sweeps.map(({ x, y }, i) => ({ ...rest, x, y, name: `${s.name} (scan ${i + 1})`, warnings: i ? [] : s.warnings }));
+  if (scans) return sweeps.map((w, i) => ({ ...rest, ...own(w), name: `${s.name} (scan ${i + 1})`, warnings: i ? [] : s.warnings }));
   const there = sweeps.length === 2 && sweeps[0].down !== sweeps[1].down;
   const several = new Set(sweeps.map((w) => w.cycle)).size > 1;
   const word = (i: number): string => {
@@ -140,7 +145,7 @@ export function sweepsApart(s: Spectrum): Spectrum[] {
     const { cycle } = sweeps[i];
     return `cycle ${cycle}, sweep ${i - sweeps.findIndex((w) => w.cycle === cycle) + 1}`;
   };
-  return sweeps.map(({ x, y, down, cycle }, i) => ({ ...rest, x, y, name: `${s.name} (${word(i)})`, loop: s.name, down, ...(cycle !== undefined && { cycle }) }));
+  return sweeps.map((w, i) => ({ ...rest, ...own(w), name: `${s.name} (${word(i)})`, loop: s.name, down: w.down, ...(w.cycle !== undefined && { cycle: w.cycle }) }));
 }
 
 /** One of these for each curve: a trace that stands alone, or the first way of one that runs back. */

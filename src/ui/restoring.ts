@@ -1,6 +1,7 @@
 /** The whole of the figure as one object, for saved work, undo and drafts, and putting it back. */
 
 import type { Normalise } from "../core/process";
+import { couldWide } from "../core/units";
 import type { Plot, Work } from "../core/work";
 import { ownCrystals, setCrystals } from "./book";
 import { forgetAlso, update } from "./list";
@@ -40,7 +41,7 @@ const plotNow = (first: boolean): Plot => ({
 
 /** Put saved settings on the page. Afterwards they are those of the panel on screen. */
 async function restorePlot(p: Plot): Promise<void> {
-  setControls({ ...NEWER, ...p.controls });
+  setControls({ ...NEWER, xlog: couldWide(p.view.unit), ...p.controls });
   ({ group: now.group, unit: now.unit, range: now.range, normaliseChosen: now.normaliseChosen, gap: now.gap } = p.view);
   [now.heights, now.onRight, now.halfGap, now.parked] = [p.view.heights ?? {}, new Set(p.view.right), ["", ""], p.view.parked ?? {}];
   notes.load(p.notes);

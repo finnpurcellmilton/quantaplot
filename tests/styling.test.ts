@@ -412,3 +412,16 @@ describe("TIFF", () => {
     expect(offsets[2] + sizes[2]).toBe(v.byteLength);
   });
 });
+
+describe("a logarithmic horizontal axis", () => {
+  const aside = { unit: "other", range: undefined, log: false, xlabel: "", ylabel: "", xlog: true };
+  const saved = (unit: string, version: string) => readWork(writeWork({ pictures: [], controls: { xlog: true }, view: { group: unit, unit, normalise: "none", normaliseChosen: false, aside, parked: { other: aside } }, structures: [], measure: {}, traces: [] } as unknown as Parameters<typeof writeWork>[0], version));
+  it("isn't switched on by a tick from a version where it meant nothing for a table", () => {
+    for (const unit of ["other", "ns"]) {
+      expect(saved(unit, "0.34.0").controls.xlog).toBe(false);
+      expect(saved(unit, "0.35.0").controls.xlog).toBe(true);
+    }
+    for (const unit of ["size", "lag", "Hz", "p/p0", "kPa"]) expect(saved(unit, "0.34.0").controls.xlog).toBe(true);
+    expect([saved("size", "0.34.0").view.aside!.xlog, saved("size", "0.34.0").view.parked!.other.xlog, saved("size", "0.35.0").view.aside!.xlog]).toEqual([false, false, true]);
+  });
+});

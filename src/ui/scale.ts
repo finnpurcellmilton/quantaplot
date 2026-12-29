@@ -127,7 +127,9 @@ export function marksOf(t: Trace): Series["marks"] {
 export const stacked = () => on("stack") && !on("log") && !ownView() && shown().length > 1 && !split();
 
 /** Sizes and delays run over many powers of ten, so their axis is logarithmic unless the user wants it otherwise. That of an isotherm can be. */
-export const acrossLog = () => canWide(now.unit) && on("xlog");
+export const acrossLog = () => canAcross() && on("xlog");
+/** A table with values below zero would lose them. A decay has some from before the pulse, which nobody misses. */
+export const canAcross = () => canWide(now.unit) && (now.unit !== "other" || shown().every((t) => !t.x.some((v) => v < 0))) && (isWide(now.unit) || shown().some((t) => t.x.some((v) => v > 0)));
 
 /** Curves of thermal analysis, against temperature or against time. */
 export const thermal = () => now.group === "heat" || now.group === "mins";

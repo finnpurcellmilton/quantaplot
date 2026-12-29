@@ -2,7 +2,7 @@
 
 import { type BarStyle, isStack } from "../core/bars";
 import type { XUnit } from "../core/types";
-import { canWide, convertX, isAngle, isHeat, isNmr, isOhm, isPhoton, isTime, isWide } from "../core/units";
+import { convertX, isAngle, isHeat, isNmr, isOhm, isPhoton, isTime, isWide } from "../core/units";
 import { axisName } from "../core/series";
 import { isSorption } from "../core/adsorption";
 import { isMeasured } from "../core/currents";
@@ -13,7 +13,7 @@ import { nameOfCurve, offersAbove, setGroup } from "./figure";
 import { groupsNow, update } from "./list";
 import { $, BAR_CONTROLS, BARS, beside, groupName, IMAGE, inGroup, input, now, OHM, OHM_CONTROLS, select, several, shown, tidyNumber, UNIT_NAME, VOLTS } from "./now";
 import { spread } from "./opening";
-import { acrossLog, AXIS_OF, chooseScale, clash, heats, isStyle, makeWay, ownView, restore, split, stacked, waveNow, waysOf } from "./scale";
+import { acrossLog, AXIS_OF, canAcross, chooseScale, clash, heats, isStyle, makeWay, ownView, restore, split, stacked, waveNow, waysOf } from "./scale";
 import { impedances, measure, micrographs, past, planes } from "./tools";
 import { sayThin } from "./styling";
 
@@ -87,7 +87,7 @@ export function controls(): void {
   $("l-spacing").hidden = !stacked();
   const shifts = isNmr(now.group);
   $("l-log").hidden = now.group === "infrared" || flat || shifts || maps || now.group === OHM;
-  $("l-xlog").hidden = !canWide(now.unit) || (own !== null && (!own.xLog || own.unit !== undefined));
+  $("l-xlog").hidden = !canAcross() || (own !== null && (!own.xLog || own.unit !== undefined));
   $("l-taken").hidden = own !== null || now.normalise !== "none" || !shown().some((t) => isSorption(t.kind));
   $("l-tall").hidden = !shifts || own !== null;
   if (shifts) input("log").checked = false;

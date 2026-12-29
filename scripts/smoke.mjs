@@ -1604,6 +1604,14 @@ async function axes() {
   await page.fill("#ylabel", "Counts");
   await page.locator("#ylabel").blur();
   check("a title that was typed stays as it is", (await words()).endsWith("Counts") && /0\.5\u00d710\S*6/.test(await words()), await words());
+  const doses = [0, 0.01, 0.1, 1, 10, 100, 1000];
+  await titled("dose.csv", { "Dose (mg)": doses, "Alive (%)": doses.map((d) => 100 / (1 + d / 3)) });
+  await page.locator("#xlog").check();
+  const dose = await words();
+  check("a table can have a logarithmic horizontal axis, and what isn't on it is counted", dose.startsWith("0.01|0.1|1|10|100|1000|") && (await note()).includes("One reading at zero or below"), `${dose}; ${await note()}`);
+  await page.screenshot({ path: join(pictures, "doses.png") });
+  await titled("volts.csv", { "Potential (V)": [-1, 0, 1, 2], "Current (mA)": [-3, 0, 2, 9] });
+  check("but not one with values below zero", !(await page.locator("#xlog").isVisible()));
   const one = await titled("one.csv", { "Wavelength (nm)": nm, "CdSe 5 min": nm.map(dots) });
   check("the name of a sample is no title of an axis", !one.includes("CdSe") && one.includes("Intensity (a.u.)"), one);
 

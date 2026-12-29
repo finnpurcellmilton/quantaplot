@@ -17,6 +17,7 @@ import type { Picture } from "./microscopy";
 import { nmrOf, pictureOf, unpackPicture, unpackSpectrum, type PackedPicture, type PackedTrace } from "./pack";
 import { dosyFrom, planeFrom } from "./packplane";
 import { piecesFrom, type Pieces } from "./pieces";
+import { couldWide } from "./units";
 
 /*
  * Saved work: a text file in JSON that holds the traces themselves and everything set on the page. The numbers are
@@ -215,18 +216,18 @@ export function readWork(source: string): StoredWork & { lost: string[] } {
   if (Number(raw.format) > FORMAT) throw new ReadError("This was saved by a newer version of Quantaplot. Reload the page to get it, then try again.");
   const panels = Array.isArray(raw.panels) ? raw.panels.filter(isObject) : [];
   const chemistry = piecesFrom(raw.chemistry);
-  const older = isBefore(text(raw.version), [0, 17, 1]);
-  const traces = each(raw.traces, (t, i) => traceFrom(t, i, older), lost);
-  if (isBefore(text(raw.version), [0, 35, 0])) traces.forEach(blankAgain);
+  const [oldest, older] = [isBefore(text(raw.version), [0, 17, 1]), isBefore(text(raw.version), [0, 35, 0])];
+  const traces = each(raw.traces, (t, i) => traceFrom(t, i, oldest), lost);
+  if (older) traces.forEach(blankAgain);
   const pictures = each(raw.pictures, pictureOf, lost);
   if (!/\}\s*$/.test(source)) lost.push("The end of this file is missing, so there may have been more in it. Look for another copy of it.");
   return {
     traces,
     pictures,
     lost,
-    ...plotFrom(raw),
+    ...plotFrom(raw, older),
     ...(panels.length > 1 && {
-      panels: panels.map((p) => ({ ...plotFrom(p), wide: p.wide === true, ...(isObject(p.inset) && { inset: insetFrom(p.inset) }), visible: (Array.isArray(p.visible) ? p.visible : []).filter((v) => Number.isInteger(v)) })),
+      panels: panels.map((p) => ({ ...plotFrom(p, older), wide: p.wide === true, ...(isObject(p.inset) && { inset: insetFrom(p.inset) }), visible: (Array.isArray(p.visible) ? p.visible : []).filter((v) => Number.isInteger(v)) })),
       active: Number.isInteger(raw.active) ? (raw.active as number) : 0,
       whole: raw.whole === true,
     }),
@@ -236,25 +237,26 @@ export function readWork(source: string): StoredWork & { lost: string[] } {
   };
 }
 
-const asideFrom = (a: Record<string, unknown>): Aside => ({ unit: unitFrom(a.unit), range: pairFrom(a.range), log: a.log === true, xlabel: text(a.xlabel), ylabel: text(a.ylabel), ...(text(a.marks) && { marks: text(a.marks) }), ...(text(a.xstep) && { xstep: text(a.xstep) }), ...(text(a.ystep) && { ystep: text(a.ystep) }), ...(typeof a.xlog === "boolean" && { xlog: a.xlog }) });
-const parkedFrom = (p: Record<string, unknown>): Parked => ({ ...asideFrom(p), ...(isObject(p.controls) && { normalise: text(p.normalise, "none"), normaliseChosen: p.normaliseChosen === true, controls: controlsFrom(p.controls) }), ...(text(p.rlabel) && { rlabel: text(p.rlabel) }), ...(text(p.above) && { above: text(p.above) }), ...gapFrom(p.gap) });
+const asideFrom = (a: Record<string, unknown>, older: boolean): Aside => ({ unit: unitFrom(a.unit), range: pairFrom(a.range), log: a.log === true, xlabel: text(a.xlabel), ylabel: text(a.ylabel), ...(text(a.marks) && { marks: text(a.marks) }), ...(text(a.xstep) && { xstep: text(a.xstep) }), ...(text(a.ystep) && { ystep: text(a.ystep) }), ...(typeof a.xlog === "boolean" && { xlog: a.xlog && (!older || couldWide(unitFrom(a.unit))) }) });
+const parkedFrom = (p: Record<string, unknown>, older: boolean): Parked => ({ ...asideFrom(p, older), ...(isObject(p.controls) && { normalise: text(p.normalise, "none"), normaliseChosen: p.normaliseChosen === true, controls: controlsFrom(p.controls) }), ...(text(p.rlabel) && { rlabel: text(p.rlabel) }), ...(text(p.above) && { above: text(p.above) }), ...gapFrom(p.gap) });
 const gapFrom = (g: unknown): { gap?: Parked["gap"] } => (isObject(g) && pairFrom(g.part) ? { gap: { unit: unitFrom(g.unit), part: pairFrom(g.part)! } } : {});
 
 const controlsFrom = (v: unknown): Plot["controls"] => (isObject(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string | boolean] => typeof e[1] === "string" || typeof e[1] === "boolean")) : {});
 
-function plotFrom(raw: Record<string, unknown>): Plot {
+function plotFrom(raw: Record<string, unknown>, older: boolean): Plot {
   const view = isObject(raw.view) ? raw.view : {};
   const aside = isObject(view.aside) ? view.aside : undefined;
+  const controls = controlsFrom(raw.controls);
   return {
-    controls: controlsFrom(raw.controls),
+    controls: older && !couldWide(unitFrom(view.unit)) ? { ...controls, ...(controls.xlog && { xlog: false }) } : controls,
     view: {
       group: text(view.group, "photon"),
       unit: unitFrom(view.unit),
       range: pairFrom(view.range),
       normalise: text(view.normalise, "none"),
       normaliseChosen: view.normaliseChosen === true,
-      aside: aside && asideFrom(aside),
-      ...(isObject(view.parked) && { parked: Object.fromEntries(Object.entries(view.parked).flatMap(([g, p]) => (isObject(p) ? [[g, parkedFrom(p)]] : []))) }),
+      aside: aside && asideFrom(aside, older),
+      ...(isObject(view.parked) && { parked: Object.fromEntries(Object.entries(view.parked).flatMap(([g, p]) => (isObject(p) ? [[g, parkedFrom(p, older)]] : []))) }),
       ...(isObject(view.heights) && { heights: Object.fromEntries(Object.entries(view.heights).flatMap(([k, v]) => { const p = pairFrom(v); return p ? [[k, p]] : []; })) }),
       ...(Array.isArray(view.right) && { right: view.right.filter((v): v is number => Number.isInteger(v)) }),
       ...gapFrom(view.gap),

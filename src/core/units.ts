@@ -34,8 +34,10 @@ export function family(u: XUnit): string {
 
 /** Sizes, delays and frequencies run over many powers of ten, so their axis is logarithmic until the user says otherwise. */
 export const isWide = (u: XUnit): boolean => u === "size" || u === "lag" || u === "Hz";
-/** Pressures of an isotherm can have one too, which shows how narrow pores fill. */
-export const canWide = (u: XUnit): boolean => isWide(u) || u === "p/p0" || u === "kPa";
+/** Pressures of an isotherm can have one too, which shows how narrow pores fill, and so can times and what stands in a table, such as doses. */
+export const canWide = (u: XUnit): boolean => couldWide(u) || u === "other" || isTime(u);
+/** The same up to version 0.34.0, whose saved work can hold a tick for other axes that meant nothing there. */
+export const couldWide = (u: XUnit): boolean => isWide(u) || u === "p/p0" || u === "kPa";
 
 /** Kα₁ of copper in ångström, which most laboratories use. */
 export const COPPER = 1.540593;

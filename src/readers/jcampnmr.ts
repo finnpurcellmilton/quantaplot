@@ -3,6 +3,7 @@ import { solventNamed } from "../core/shifts";
 import { ReadError, type Spectrum } from "../core/types";
 import { readJcampPlane } from "./jcamp2d";
 import { delayOf, settingsOf } from "./nmrparts";
+import { missing } from "./trouble";
 
 /*
  * NMR spectra in JCAMP-DX files (Davies and Lampen, Appl. Spectrosc. 47, 1093 (1993)). Most programs for NMR can write
@@ -68,9 +69,14 @@ export function squeezed(text: string): number[] {
   return out;
 }
 
+/** Does a file end inside its table? In a whole one another label follows, such as ##END=. */
+export const brokenOff = (block: string): boolean => /^##\s*(XY\s*DATA|DATA\s*TABLE)\s*=[^#]*(?![^])/im.test(block);
+
 interface Table {
   first: number;
   last: number;
+  /** How many readings the file says it has. */
+  said?: number;
   unit: string;
   re: Float64Array;
   im?: Float64Array;
@@ -79,28 +85,34 @@ interface Table {
 const list = (s: string | undefined) => (s ?? "").split(",").map((q) => q.trim());
 
 /** The numbers of one block, whichever of the two ways it has of holding them. */
-function tableOf(block: string, s: Map<string, string>): Table | null {
+function tableOf(block: string, s: Map<string, string>, cut: boolean): Table | null {
   const num = (key: string) => (s.has(key) && Number.isFinite(Number(s.get(key))) ? Number(s.get(key)) : undefined);
+  /** Where the file ends inside a table, the last number may have lost its end. */
+  const values = (body: string, last: boolean, said = 0) => {
+    const v = squeezed(body);
+    return cut && last && v.length < said ? v.slice(0, -1) : v;
+  };
   if (s.has("XYDATA")) {
-    const y = squeezed(s.get("XYDATA")!.replace(/^[^\n]*\n?/, ""));
+    const y = values(s.get("XYDATA")!.replace(/^[^\n]*\n?/, ""), true, num("NPOINTS"));
     const by = num("YFACTOR") ?? 1;
     const [first, last] = [num("FIRSTX"), num("LASTX")];
     if (first === undefined || last === undefined || y.length < 16) return null;
-    return { first, last, unit: (s.get("XUNITS") ?? "").toUpperCase(), re: Float64Array.from(y, (v) => v * by) };
+    return { first, last, said: num("NPOINTS"), unit: (s.get("XUNITS") ?? "").toUpperCase(), re: Float64Array.from(y, (v) => v * by) };
   }
   if (!s.has("NTUPLES")) return null;
   const symbols = list(s.get("SYMBOL")).map((q) => q.toUpperCase());
   const of = (key: string, symbol: string) => list(s.get(key))[symbols.indexOf(symbol)];
   const [first, last] = [Number(of("FIRST", "X")), Number(of("LAST", "X"))];
+  const said = Number(of("VARDIM", "X")) || undefined;
   const page = (symbol: string): Float64Array | undefined => {
     const m = new RegExp(`^##\\s*DATA\\s*TABLE\\s*=\\s*\\(X\\+\\+\\(${symbol}\\.\\.${symbol}\\)\\)[^\\n]*\\n([^#]*)`, "im").exec(block);
     const by = Number(of("FACTOR", symbol)) || 1;
-    return m ? Float64Array.from(squeezed(m[1]), (v) => v * by) : undefined;
+    return m ? Float64Array.from(values(m[1], m.index + m[0].length === block.length, said), (v) => v * by) : undefined;
   };
   const re = page("R") ?? page("Y");
   if (!re || re.length < 16 || !Number.isFinite(first) || !Number.isFinite(last)) return null;
   const im = page("I");
-  return { first, last, unit: (of("UNITS", "X") ?? "").toUpperCase(), re, ...(im && im.length === re.length && { im }) };
+  return { first, last, said, unit: (of("UNITS", "X") ?? "").toUpperCase(), re, ...(im && { im }) };
 }
 
 export function readJcampNmr(text: string, file: string): Spectrum[] {
@@ -118,14 +130,19 @@ export function readJcampNmr(text: string, file: string): Spectrum[] {
     const type = (s.get("DATATYPE") ?? s.get("NTUPLES") ?? "").toUpperCase();
     if (/^ND|2D/.test(type)) flat = true;
     if (!/NMR/.test(type) || /^ND|2D|PEAK|ASSIGN/.test(type)) continue;
-    const t = tableOf(block, s);
+    const cut = brokenOff(block);
+    const t = tableOf(block, s, cut);
     const num = (key: string) => (s.has(key) && Number.isFinite(Number(s.get(key))) ? Number(s.get(key)) : undefined);
     const mhz = num("SF") ?? num(".OBSERVEFREQUENCY") ?? num("BF1");
     const nucleus = (s.get(".OBSERVENUCLEUS") ?? s.get("NUC1") ?? "").replace(/[\^<>\s]/g, "") || undefined;
     if (!t) continue;
     if (!mhz && !/PPM/.test(t.unit)) throw new ReadError("This JCAMP-DX file doesn\u2019t say at which frequency the spectrum was recorded.");
     const solvent = solventNamed((s.get(".SOLVENTNAME") ?? s.get("SOLVENT") ?? "").replace(/[<>]/g, "").trim());
-    const n = t.re.length;
+    const signal = /SECOND/.test(t.unit) || /FID/.test(type);
+    const n = signal && t.im ? Math.min(t.re.length, t.im.length) : t.re.length;
+    // the readings of a copy that broke off mustn't be stretched over the whole axis
+    const of = cut ? Math.max(t.re.length, t.said ?? 0) : n;
+    if (cut && !signal && !t.im && !t.said) throw new ReadError("This JCAMP-DX file ends too early, and doesn\u2019t say how many readings it had, so their places aren\u2019t known.");
     const title = s.get("TITLE")?.split("\n")[0].trim();
     const [scans, pulses] = [num(".AVERAGES") ?? num("NS"), (s.get(".PULSESEQUENCE") ?? s.get("PULPROG"))?.replace(/[<>]/g, "").trim()];
     const origin = `${s.get("SPECTROMETERDATASYSTEM") ?? ""} ${s.get("ORIGIN") ?? ""}`;
@@ -135,12 +152,14 @@ export function readJcampNmr(text: string, file: string): Spectrum[] {
 
     let fid: Fid | undefined;
     let made: Made | undefined;
-    if (/SECOND/.test(t.unit) || /FID/.test(type)) {
+    if (signal) {
+      if (cut && !(t.im && n > 15)) throw new ReadError("This JCAMP-DX file ends too early, and one channel of its signal is missing.");
       if (!t.im || !mhz) throw new ReadError("The signal in this JCAMP-DX file has only one of its two channels. Save the spectrum instead of the FID.");
-      const width = (n - 1) / Math.abs(t.last - t.first);
+      const width = (of - 1) / Math.abs(t.last - t.first);
       const middle = num("SFO1") && num("SF") ? ((num("SFO1")! - num("SF")!) * 1e6) / num("SF")! : num("O1") !== undefined && mhz ? num("O1")! / mhz : 0;
       const back = /^yes$/i.test(s.get("REVERSE") ?? s.get("$REVERSE") ?? "");
-      fid = { re: steady(t.re), im: steady(back ? t.im.map((v) => -v) : t.im), width, centre: middle, delay: delayOf(new Map([...given].map(([k, v]) => [k.replace(/^\$/, ""), v]))) };
+      const im = t.im.subarray(0, n);
+      fid = { re: steady(t.re.subarray(0, n)), im: steady(back ? im.map((v) => -v) : im), width, centre: middle, delay: delayOf(new Map([...given].map(([k, v]) => [k.replace(/^\$/, ""), v]))) };
     } else {
       // values run from high shifts to low ones, or the other way round
       const [first, last] = t.first < t.last ? [t.first, t.last] : [t.last, t.first];
@@ -152,19 +171,20 @@ export function readJcampNmr(text: string, file: string): Spectrum[] {
         const high = num("OFFSET");
         const [point, shift] = list(s.get(".SHIFTREFERENCE")).slice(2).map((q) => Number(q.replace(/[()]/g, "")));
         if (high !== undefined && num("SWP")) [a, z] = [high - (z - a), high];
-        else if (Number.isFinite(point) && Number.isFinite(shift) && point >= 1 && point <= n) {
-          const there = t.first + ((t.last - t.first) * (point - 1)) / (n - 1);
+        else if (Number.isFinite(point) && Number.isFinite(shift) && point >= 1 && point <= of) {
+          const there = t.first + ((t.last - t.first) * (point - 1)) / (of - 1);
           [a, z] = [a, z].map((v) => v - there / mhz! + shift);
         }
       }
-      const x = Float64Array.from({ length: n }, (_, i) => a + ((z - a) * i) / (n - 1));
-      made = { x, y: steady(turn(t.re)), ...(t.im && { im: steady(otherHalf(turn(t.re), turn(t.im))) }) };
+      const before = t.first < t.last ? 0 : of - n;
+      const x = Float64Array.from({ length: n }, (_, i) => a + ((z - a) * (before + i)) / (of - 1));
+      made = { x, y: steady(turn(t.re)), ...(t.im?.length === n && { im: steady(otherHalf(turn(t.re), turn(t.im))) }) };
     }
     const guess = made && made.x[n - 1] >= 30 ? "13C" : "1H";
     const about: Omit<Nmr, "how"> = { nucleus: base.nucleus ?? guess, mhz: mhz ?? (guess === "1H" ? 400 : 100.6), ...((!base.nucleus || !mhz) && { guessed: true }), ...(solvent && { solvent }), ...(/dept|apt|jmod/i.test(pulses ?? "") && { both: true }), ...(fid && { fid }), ...(made && { made }) };
     const nmr: Nmr = { ...about, how: startWith(about) };
     const { x, y } = develop(nmr);
-    out.push({ name: title || file.replace(/\.[^.]+$/, ""), source: file, kind: "nmr", x, y, xUnit: "ppm", yUnit: "", nmr, recorded, warnings: [] });
+    out.push({ name: title || file.replace(/\.[^.]+$/, ""), source: file, kind: "nmr", x, y, xUnit: "ppm", yUnit: "", nmr, recorded, warnings: [...missing(t.said ?? of, n), ...(cut && !signal && t.im ? ["This file ends too early. The second channel of its spectrum isn\u2019t whole, so its phase can\u2019t be turned."] : [])] });
   }
   if (!out.length) throw new ReadError(flat ? "This JCAMP-DX file has a two-dimensional spectrum in a layout that this program doesn\u2019t know." : "There is no NMR spectrum in this JCAMP-DX file that this program can read.");
   // a file can have the signal and the spectrum that was made from it, which are one thing here

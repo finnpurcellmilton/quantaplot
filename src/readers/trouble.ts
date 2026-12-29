@@ -41,4 +41,4 @@ export function refusal(e: unknown, name: string, text?: string): ReadError {
 }
 
 /** What to say where a file knows how many readings it has, and fewer are there. */
-export const missing = (said: number | undefined, got: number): string[] => (said && said > got + 1 ? [`The file says that it has ${said} readings, and only ${got} could be read. It may have been cut off.`] : []);
+export const missing = (said: number | undefined, got: number, what = "readings"): string[] => (said && said > got + 1 ? [`The file says that it has ${said} ${what}, and only ${got} could be read. It may have been cut off.`] : []);

@@ -2,9 +2,10 @@ import { frequencyOf } from "../core/nmr";
 import type { Mode, PlaneFid, Sheet } from "../core/plane";
 import { solventNamed } from "../core/shifts";
 import { ReadError, type Recorded, type Spectrum } from "../core/types";
-import { squeezed } from "./jcampnmr";
+import { brokenOff, squeezed } from "./jcampnmr";
 import { editedBy, FILLED, MODES, notPlane, planeOf, reduced, sortOf, strange } from "./nmr2d";
 import { delayOf } from "./nmrparts";
+import { missing } from "./trouble";
 
 /*
  * NMR spectra with two dimensions in JCAMP-DX files. Each row is a "page" of its own, with the wait or the shift that it
@@ -71,8 +72,15 @@ export function readJcampPlane(block: string, file: string): Spectrum {
     const m = table.exec(page);
     return m ? [{ at: Number(/([-+.\deE]+)\s*$/.exec(page.slice(0, page.indexOf("\n")))?.[1]), symbol: m[1].toUpperCase(), body: m[2] }] : [];
   });
+  // the last row of a copy that broke off isn't whole
+  const cut = brokenOff(block);
+  if (cut && rows.length && squeezed(rows[rows.length - 1].body).length < nx) rows.pop();
   const [first, second] = (signals ? ["R", "I"] : [rows[0]?.symbol ?? "Y"]).map((k) => rows.filter((r) => r.symbol === k));
+  if (cut && signals && first.length > second.length) first.pop();
   const ny = first.length;
+  /** How many rows there were. Those that are left keep their places. */
+  const all = cut ? Math.max(ny, Math.round(num("VARDIM", 1)) || 0) : ny;
+  const short = missing(all, ny, "rows");
   if (!(nx > 15) || ny < 8 || nx * ny > MOST || (signals && second.length !== ny)) throw new ReadError("This JCAMP-DX file is damaged, or it holds something else than a two-dimensional NMR spectrum.");
   const filled = (from: typeof rows): Float32Array => {
     const by = factor(from[0].symbol);
@@ -109,7 +117,7 @@ export function readJcampPlane(block: string, file: string): Spectrum {
     const different = new Set(waits).size;
     const paged = different > 1 ? Math.abs(waits[waits.length - 1] - waits[0]) / (different - 1) : 0;
     // two rows of a pair belong to one wait, but some programs count on from row to row, as if each had a wait of its own
-    const wait = paged > 0 ? (paged > 0.1 ? paged / 1e6 : paged) * (pairs && different > 0.75 * ny ? 2 : 1) : step(1, pairs ? ny / 2 : ny);
+    const wait = paged > 0 ? (paged > 0.1 ? paged / 1e6 : paged) * (pairs && different > 0.75 * ny ? 2 : 1) : step(1, pairs ? all / 2 : all);
     const width = own("SWH", 0) ?? 1 / step(0, nx);
     const [wide, sent] = [own("SW", 1), own("SFO1", 1)];
     // rows that follow at half the usual wait say twice the width
@@ -125,7 +133,7 @@ export function readJcampPlane(block: string, file: string): Spectrum {
     // a recording that began a few points late, of which this counts both channels, lacks those at its start
     const late = Math.min(16, Math.max(0, -(own("TDOFF", 0) ?? 0) / 2));
     const fid: PlaneFid = { re, im, points: nx, mode, width: [width, width2], centre: [centre(0, mhz), centre(1, mhz2)], delay: delayOf(filter) - late };
-    return planeOf({ ...about, fid }, name, file, { ...recorded, increments: ny }, strange(pulses, mode, about.nuclei));
+    return planeOf({ ...about, fid }, name, file, { ...recorded, increments: ny }, [...strange(pulses, mode, about.nuclei), ...short]);
   }
 
   /** The shifts of the first and the last value along an axis. */
@@ -141,11 +149,12 @@ export function readJcampPlane(block: string, file: string): Spectrum {
     return a > z ? [high, high - wide] : [high - wide, high];
   };
   const [x, y] = [ends(0, mhz), ends(1, mhz2)];
+  if (all > ny) y[1] = y[0] + ((y[1] - y[0]) * (ny - 1)) / (all - 1);
   if (![...x, ...y].every(Number.isFinite) || x[0] === x[1] || y[0] === y[1]) throw new ReadError("This JCAMP-DX file doesn\u2019t say which shifts its values belong to.");
   const given = filled(first);
   const z = new Float32Array(nx * ny);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z[(y[0] > y[1] ? ny - 1 - j : j) * nx + (x[0] > x[1] ? nx - 1 - i : i)] = given[j * nx + i];
   const up = ([a, b]: [number, number]): [number, number] => [Math.min(a, b), Math.max(a, b)];
   const made: Sheet = reduced({ z, nx, ny, x: up(x), y: up(y), grain: FILLED });
-  return planeOf({ ...about, made }, name, file, recorded);
+  return planeOf({ ...about, made }, name, file, recorded, short);
 }

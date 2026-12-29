@@ -73,6 +73,29 @@ describe("files of two-dimensional spectra", () => {
     expect(Math.abs(highest(got.traces[0].plane!.made!.z) - highest(sheet.z))).toBeLessThan(0.1);
   });
 
+  it("leaves the rows of a copy that broke off in their places", async () => {
+    const opened = async (text: string) => {
+      const got = await openFile(letters(text), "ester.dx");
+      if (!("traces" in got)) throw new Error("no traces");
+      return got.traces[0];
+    };
+    const { sheet } = developPlane(planeFrom(hsqc({ points: 256, rows: 64 })));
+    const text = jcampPlane(sheet);
+    const [whole, part] = [await opened(text), await opened(text.slice(0, 0.7 * text.length))];
+    const [a, b] = [whole.plane!.made!, part.plane!.made!];
+    expect(b.ny).toBeLessThan(a.ny);
+    // the highest shifts come first in the file
+    expect(b.y[1]).toBeCloseTo(a.y[1], 9);
+    expect((b.y[1] - b.y[0]) / (b.ny - 1)).toBeCloseTo((a.y[1] - a.y[0]) / (a.ny - 1), 9);
+    expect(b.z).toEqual(a.z.slice((a.ny - b.ny) * a.nx));
+    expect(whole.warnings).toEqual([]);
+    expect(part.warnings).toEqual([`The file says that it has ${a.ny} rows, and only ${b.ny} could be read. It may have been cut off.`]);
+    const signals = jcampSignals(hsqc({ mode: "states", points: 256, rows: 128 }), { scheme: "States", each: false, back: false }).replace(/PAGE= T1= \S+/g, "PAGE= T1=");
+    const cut = await opened(signals.slice(0, 0.7 * signals.length));
+    expect(cut.plane!.fid!.width[1] / (await opened(signals)).plane!.fid!.width[1]).toBeCloseTo(1, 9);
+    expect(cut.warnings.join()).toContain("The file says that it has 128 rows");
+  });
+
   it("leaves out rows that were never recorded, and says so", async () => {
     const [s] = await from({ a: stopped(brukerPlane(hsqc({ mode: "states" })), 80, 128) });
     expect(s.plane!.fid!.re.length / s.plane!.fid!.points).toBe(80);

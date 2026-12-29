@@ -169,9 +169,47 @@ describe("NMR spectra in text files", () => {
   it("opens the signal in a JCAMP-DX file", async () => {
     const { re, im } = recorded(ESTER, { points: 8192, centre: 5, noise: 0.004 });
     const whole = (v: number[]) => squeeze(v.map((q) => Math.round(q * 1e4)));
-    const s = await one("fid.jdx", `${head("NMR FID")}##$SFO1= ${mhz + (5 * mhz) / 1e6}\r\n##$SF= ${mhz}\r\n##NTUPLES= NMR FID\r\n##VAR_NAME= TIME, FID/REAL, FID/IMAG, PAGE NUMBER\r\n##SYMBOL= X, R, I, N\r\n##UNITS= SECONDS, ARBITRARY UNITS, ARBITRARY UNITS,\r\n##FACTOR= 1, 0.0001, 0.0001, 1\r\n##FIRST= 0, 0, 0, 1\r\n##LAST= ${8191 / 6000}, 0, 0, 2\r\n##PAGE= N=1\r\n##DATA TABLE= (X++(R..R)), XYDATA\r\n${whole(re)}\r\n##PAGE= N=2\r\n##DATA TABLE= (X++(I..I)), XYDATA\r\n${whole(im)}\r\n##END NTUPLES= NMR FID\r\n##END=\r\n`);
+    const file = `${head("NMR FID")}##$SFO1= ${mhz + (5 * mhz) / 1e6}\r\n##$SF= ${mhz}\r\n##NTUPLES= NMR FID\r\n##VAR_NAME= TIME, FID/REAL, FID/IMAG, PAGE NUMBER\r\n##SYMBOL= X, R, I, N\r\n##UNITS= SECONDS, ARBITRARY UNITS, ARBITRARY UNITS,\r\n##FACTOR= 1, 0.0001, 0.0001, 1\r\n##FIRST= 0, 0, 0, 1\r\n##LAST= ${8191 / 6000}, 0, 0, 2\r\n##PAGE= N=1\r\n##DATA TABLE= (X++(R..R)), XYDATA\r\n${whole(re)}\r\n##PAGE= N=2\r\n##DATA TABLE= (X++(I..I)), XYDATA\r\n${whole(im)}\r\n##END NTUPLES= NMR FID\r\n##END=\r\n`;
+    const s = await one("fid.jdx", file);
     isEster(s);
     expect(s.nmr!.fid!.width).toBeCloseTo(6000, 6);
+    // of a copy that broke off, what both channels have is as good as before
+    const cut = await one("fid.jdx", file.slice(0, -6000));
+    expect(cut.nmr!.fid!.re.length).toBeLessThan(8192);
+    expect(cut.nmr!.fid!.width).toBeCloseTo(6000, 6);
+    expect(cut.warnings[0]).toContain("The file says that it has 8192 readings");
+    const made = await one("ester.jdx", file.replace("NMR FID", "NMR SPECTRUM").replace("SECONDS", "PPM").slice(0, -6000));
+    expect(made.x).toHaveLength(8192);
+    expect(made.warnings).toEqual([expect.stringContaining("its phase can\u2019t be turned")]);
+    await expect(one("fid.jdx", file.slice(0, file.indexOf("(I..I)")))).rejects.toThrow("ends too early, and one channel of its signal is missing. Look for another copy");
+  });
+
+  it("leaves the readings of a copy that broke off in their places", async () => {
+    const table = (v: number[]) => `##YFACTOR= 0.001\r\n##NPOINTS= ${n}\r\n##XYDATA= (X++(Y..Y))\r\n${squeeze(v)}\r\n`;
+    const axes: [string, number[]][] = [
+      [`##XUNITS= PPM\r\n##FIRSTX= ${first}\r\n##LASTX= ${last}\r\n`, heights],
+      [`##XUNITS= HZ\r\n##FIRSTX= ${last * mhz}\r\n##LASTX= ${first * mhz}\r\n`, heights.slice().reverse()],
+      [`##.SHIFT REFERENCE= INTERNAL, CDCL3, ${n}, ${last}\r\n##XUNITS= HZ\r\n##FIRSTX= ${(first - last) * mhz}\r\n##LASTX= 0\r\n`, heights],
+      [`##$OFFSET= ${first}\r\n##$SWP= ${(first - last) * mhz}\r\n##XUNITS= HZ\r\n##FIRSTX= 0\r\n##LASTX= ${(first - last) * mhz}\r\n`, heights.slice().reverse()],
+    ];
+    for (const [axis, v] of axes) {
+      const file = `${head("NMR SPECTRUM")}${axis}${table(v)}`;
+      const whole = await one("ester.jdx", `${file}##END=\r\n`);
+      isEster(whole);
+      expect(whole.warnings).toEqual([]);
+      const part = await one("ester.jdx", file.slice(0, 0.7 * file.length));
+      const m = part.x.length;
+      expect(m).toBeGreaterThan(n / 4);
+      expect(m).toBeLessThan(n);
+      const from = v === heights ? n - m : 0;
+      for (const i of [0, 1, m >> 1, m - 1]) {
+        expect(part.x[i]).toBeCloseTo(whole.x[from + i], 9);
+        expect(part.y[i]).toBe(whole.y[from + i]);
+      }
+      expect(part.warnings).toEqual([`The file says that it has ${n} readings, and only ${m} could be read. It may have been cut off.`]);
+      // where nothing says how many there were, their places aren't known
+      await expect(one("ester.jdx", file.slice(0, 0.7 * file.length).replace(/##NPOINTS[^\n]*\n/, ""))).rejects.toThrow("doesn\u2019t say how many readings it had, so their places aren\u2019t known. Look for another copy");
+    }
   });
 
   it("opens what TopSpin writes as text, and guesses the nucleus", async () => {

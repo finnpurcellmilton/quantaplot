@@ -82,6 +82,17 @@ describe("names that a spreadsheet takes for something else", () => {
     expect(tabbed([["=1+1", "-0.5"]])).toBe(" =1+1\t-0.5");
   });
 
+  it("are marked as text in what is copied, and have a space where the browser takes the marks out", () => {
+    const cells = (cleaned: boolean) => (copiedTable({ head: ["Sample", "Potential (V)"], rows: names.map((n) => [n, "\u22120.50"]) }, cleaned).split("<![if !supportFields]>")[1].match(/<td[^>]*>[^<]*(?=<\/td>)/g) ?? []).slice(2);
+    const text = (c: string) => c.replace(/^<td[^>]*>/, "").replaceAll("&quot;", '"');
+    expect(cells(false).filter((_, i) => i % 2 === 0).map(text)).toEqual(names);
+    for (const c of cells(false).filter((_, i) => i % 2 === 0)) expect(c).toContain("mso-number-format:'\\@'");
+    const cleaned = cells(true).map(text);
+    expect(cleaned.filter(taken)).toEqual([]);
+    expect(cleaned.filter((_, i) => i % 2 === 0).map((c) => c.replace("&nbsp;", ""))).toEqual(names);
+    expect(cleaned.filter((_, i) => i % 2)).toEqual(names.map(() => "-0.50"));
+  });
+
   it("come back from a table with names down the side", async () => {
     const t: Table = { head: ["Sample", "Yield (%)", "Share"], rows: names.map((n, i) => [n, `${10 + ((7 * i) % 10)}.0`, `0.${i}0`]), doubts: ["For all: the end was cut off."] };
     const csv = csvOf(sheetOf(t));

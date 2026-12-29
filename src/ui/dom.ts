@@ -3,7 +3,7 @@ import { cellOf, type Grid } from "../readers/table";
 import { copiedTable } from "../core/docx";
 import { sheetOf, tabbed, type Table } from "../core/tables";
 import type { XUnit } from "../core/types";
-import { toClipboard } from "./clipboard";
+import { SAFARI, toClipboard } from "./clipboard";
 
 /** Make an element: `el("p", { className: "small" }, "text", child)`. */
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -159,7 +159,7 @@ export function copier(label: string, copy: () => Promise<void>, done: string, p
 export const copying = (of: () => Table, id = ""): [copy: HTMLElement, said: HTMLElement] =>
   copier("Copy the table", () => {
     const t = of();
-    return toClipboard(copiedTable(t), tabbed(sheetOf(t)));
+    return toClipboard(copiedTable(t, SAFARI), tabbed(sheetOf(t)));
   }, "Copied. Paste it into Excel or Word.", { className: "quiet", ...(id && { id }) });
 
 /** What there is to doubt in the answer that this is a part of, as it stands there. What is about one sample says which. */

@@ -1,7 +1,7 @@
 import { plain } from "./ink";
 import { crc32 } from "./png";
 import type { Source } from "./sources";
-import { checks, NUMBER, sheetOf, type Table } from "./tables";
+import { checks, kept, NUMBER, sheetOf, type Table } from "./tables";
 
 /** A stretch of text with one format. */
 export interface Run {
@@ -289,19 +289,22 @@ function tableHtml(t: Table, i?: number): string {
   ].join("\n");
 }
 
-/** The same for a spreadsheet. Excel shows each number with the figures that it is given here, and takes no name for a formula or a date. */
-function sheetHtml(t: Table): string {
+/**
+ * The same for a spreadsheet. Excel shows each number with the figures that it is given here, and takes no name for a formula or a date.
+ * Where the browser takes these formats out, such names have a space in front, as they do in a file.
+ */
+function sheetHtml(t: Table, cleaned: boolean): string {
   const cell = (s: string) => {
     const [, v, places, power, percent] = NUMBER.exec(s) ?? [];
-    if (v === undefined) return s ? `<td style="mso-number-format:'\\@';white-space:nowrap">${esc(s)}</td>` : "<td></td>";
+    if (v === undefined) return s ? `<td style="mso-number-format:'\\@';white-space:nowrap">${cleaned ? esc(kept(s)).replace(/^ /, "&nbsp;") : esc(s)}</td>` : "<td></td>";
     const format = `0${places ? `.${"0".repeat(places.length - 1)}` : ""}${power ? "E+00" : ""}${percent ?? ""}`;
     return `<td x:num="${String(Number(v) / (percent ? 100 : 1)).toUpperCase()}" style="${format === "0" ? "" : `mso-number-format:'${format}';`}white-space:nowrap">${s}</td>`;
   };
   return `<table>${sheetOf(t).map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</table>`;
 }
 
-/** A table for the clipboard. Word takes the one that looks like it does on paper, and Excel and all other programs the one to count with. */
-export const copiedTable = (t: Table): string => page("", `<!--[if supportFields]>${tableHtml(t)}<![endif]--><![if !supportFields]>${sheetHtml(t)}<![endif]>`);
+/** A table for the clipboard. Word takes the one that looks like it does on paper, and Excel and all other programs the one to count with. `cleaned` is for Safari, from which all get the second one. */
+export const copiedTable = (t: Table, cleaned = false): string => page("", `<!--[if supportFields]>${tableHtml(t)}<![endif]--><![if !supportFields]>${sheetHtml(t, cleaned)}<![endif]>`);
 
 const page = (style: string, content: string) => `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns:m="http://schemas.microsoft.com/office/2004/12/omml"><head><meta charset="utf-8">${style}</head><body>${content}</body></html>`;
 const pt = (cm: number) => Math.round(((cm * 72) / 2.54) * 100) / 100;

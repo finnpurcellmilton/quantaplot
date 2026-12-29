@@ -15,6 +15,7 @@ import { openFile } from "../src/readers";
 import { rateText } from "../src/readers/columns";
 import type { Info, OpenFile } from "../src/readers/openreadout";
 import { isPotentiostat, readPotentiostat } from "../src/readers/potentiostat";
+import { engine } from "./engine";
 
 const CELL: Cell = { half: 0.4, D: 1e-5, c: 1e-6, area: 0.0707, rate: 0.1, turns: [0, 0.8, 0] };
 const waysOf = (o: Partial<Cell> = {}, add: (i: number, e: number) => number = () => 0): Way[] => {
@@ -667,6 +668,20 @@ describe("files of potentiostats", () => {
     const said = async (value: string) => (await read("Cyclic Voltammetry", { time: ["s", time], ewe: ["V", e], current: ["mA", i] }, { parameters: { reference_electrode: { value } } }))[0].recorded;
     expect(await said("Ag/AgCl / KCl (sat'd) (0.197 V)")).toEqual({ scan: "100 mV/s", reference: "Ag/AgCl (sat. KCl)" });
     expect(await said("Ag/AgCl / KCl (3.5M) (0.205 V)")).toEqual({ scan: "100 mV/s", reference: "Ag/AgCl (3.5 M KCl)", referenceAt: "0.205 V" });
+  });
+
+  test("the scan rate at the top of a text file of EC-Lab counts before the one of the readings", async () => {
+    const opened = async (...top: string[]) => {
+      const rows = e.map((v, k) => [2, 1, 0, (0.024 * k).toExponential(6), v.toExponential(6), (1000 * i[k]).toExponential(6)].join("\t"));
+      const text = ["EC-Lab ASCII FILE", `Nb header lines : ${top.length + 6}`, "", "Cyclic Voltammetry", ...top, "", "mode\tox/red\terror\ttime/s\tEwe/V\t<I>/mA", ...rows, ""].join("\r\n");
+      const { traces } = (await openFile(new TextEncoder().encode(text), "run.mpt", engine)) as { traces: Spectrum[] };
+      return traces.map((s) => [s.kind, s.recorded?.scan]);
+    };
+    // the clock of these readings runs a fifth slow
+    expect(await opened()).toEqual([["cv", "83.3 mV/s"]]);
+    expect(await opened("dE/dt               100.000             ", "dE/dt unit          mV/s                ")).toEqual([["cv", "100 mV/s"]]);
+    expect(await opened("dE/dt               0,100               0,100               ", "dE/dt unit          V/s                 V/s                 ")).toEqual([["cv", "100 mV/s"]]);
+    expect(await opened("dE/dt               100.000             20.000              ", "dE/dt unit          mV/s                mV/s                ")).toEqual([["cv", "83.3 mV/s"]]);
   });
 
   test("one sweep, a held potential, a held current and an open circuit", async () => {

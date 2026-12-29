@@ -63,6 +63,14 @@ export async function readPotentiostat(file: OpenFile, info: Info, source: strin
   return out;
 }
 
+/** The scan rate that was set, which EC-Lab writes at the top of its text files. Where the steps of a method have different ones, the readings have to tell. */
+export function rateAtTop(bytes: Uint8Array): Pick<Recorded, "scan"> {
+  const top = new TextDecoder("latin1").decode(bytes.subarray(0, 20_000));
+  const said = (what: string) => [...new Set([...top.matchAll(new RegExp(`^${what} {2,}(\\S.*)$`, "gm"))].flatMap((m) => m[1].trim().split(/\s+/)))];
+  const [rates, units] = [said("dE/dt"), said("dE/dt unit")];
+  return top.startsWith("EC-Lab ASCII FILE") && rates.length === 1 && units.length === 1 ? { scan: `${Number(rates[0].replace(",", "."))} ${units[0]}` } : {};
+}
+
 /** "0.1 V/s" as a number */
 function volts(set: string | undefined): number | undefined {
   const m = /^([\d.eE+-]+) (m?)V\/s$/.exec(set ?? "");

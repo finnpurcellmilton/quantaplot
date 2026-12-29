@@ -4,7 +4,7 @@ import { eclipseSettings, isEclipse } from "./cary";
 import { guessUnit, isOtherQuantity, positionOf, timeScale } from "./columns";
 import { fromDatamax } from "./datamax";
 import { fromPerkin, fromPerkinBlocks, isLuminescence, type Block } from "./perkin";
-import { isPotentiostat, readPotentiostat } from "./potentiostat";
+import { isPotentiostat, rateAtTop, readPotentiostat } from "./potentiostat";
 import { hasRuns, readRuns } from "./chromatography";
 import type { Collection, OfferSet } from "./sets";
 import { readDts } from "./sizer";
@@ -235,7 +235,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
       return await readRuns(file, info, source, info.format.id === "chemstation" ? doubtsOfTimes(bytes, n, step * (/^s/i.test(per) ? 1e3 : 6e4)) : []);
     }
     if (isPotentiostat(info)) {
-      const all = await readPotentiostat(file, info, source, recorded(info));
+      const all = await readPotentiostat(file, info, source, { ...recorded(info), ...rateAtTop(bytes) });
       return all.map((s, i) => (i === all.length - 1 ? { ...s, warnings: [...s.warnings, ...shortTables(bytes)] } : s));
     }
     if (info.format.id === "malvern-zetasizer-dts") return await readDts(bytes, file, info, source);

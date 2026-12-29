@@ -115,4 +115,12 @@ describe("the words of the page", () => {
     const back = lines.flatMap(({ where, said }) => OLD.flatMap(([old, now]) => [...said.matchAll(new RegExp(old, "gi"))].map(([m]) => `${where} ${m}. Say: ${now}`)));
     expect(back).toEqual([]);
   });
+  test("are those of the guide too", () => {
+    // people look for the key, a signal is recorded before it is an FID, and Safari takes out what is meant for Word
+    const meant = new Set(["docs/how-do-i.md the key", "docs/nmr.md recorded signal", "docs/many.md takes out"]);
+    // not the page of checks, which is rewritten when they are repeated
+    const pages = ["README.md", ...readdirSync(join(ROOT, "docs")).filter((f) => f.endsWith(".md") && f !== "checks.md").map((f) => `docs/${f}`)];
+    const back = pages.flatMap((f) => readFileSync(join(ROOT, f), "utf8").split("\n").flatMap((said, i) => OLD.flatMap(([old, now]) => [...said.matchAll(new RegExp(old, "gi"))].filter(([m]) => !meant.has(`${f} ${m}`)).map(([m]) => `${f}:${i + 1} ${m}. Say: ${now}`))));
+    expect(back).toEqual([]);
+  });
 });

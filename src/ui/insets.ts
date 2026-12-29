@@ -67,6 +67,11 @@ export function createInsets(paper: HTMLElement, host: InsetsHost) {
       // the corner that wasn't dragged stays where it is
       host.set(i, f.sizing ? { size: Number(sizeFor(f.box.width).toFixed(3)), at: middle(i, f.box) } : { at: middle(i, f.box) });
     };
+    // the click that ends a drag would open the panel below. One without a pointer comes from a screen reader
+    h.onclick = (e) => {
+      e.stopPropagation();
+      if (!e.detail) host.open(i);
+    };
     h.onpointercancel = () => {
       from = null;
       if (figure) place(h, figure.boxes[i]);

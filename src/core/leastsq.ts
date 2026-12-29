@@ -55,25 +55,34 @@ function solve(l: number[][], b: number[]): number[] {
   return x;
 }
 
-function products(curves: ArrayLike<number>[], w2: Float64Array): number[][] {
-  return curves.map((a, i) =>
-    curves.slice(0, i + 1).map((b) => {
-      let sum = 0;
-      for (let k = 0; k < w2.length; k++) sum += a[k] * b[k] * w2[k];
-      return sum;
-    }),
-  );
+/** The product of every curve with those up to itself, and with the readings. */
+interface Products {
+  curves: ArrayLike<number>[];
+  all: number[][];
+  right: number[];
+}
+
+/** Most of the time only one curve has changed since `had`, and the products of the others are taken from there. */
+function products(curves: ArrayLike<number>[], w2: Float64Array, y: Float64Array, had?: Products): Products {
+  const same = curves.map((c, i) => c === had?.curves[i]);
+  const product = (a: ArrayLike<number>, b: ArrayLike<number>) => {
+    let sum = 0;
+    for (let k = 0; k < w2.length; k++) sum += a[k] * b[k] * w2[k];
+    return sum;
+  };
+  return {
+    curves,
+    all: curves.map((a, i) => curves.slice(0, i + 1).map((b, j) => (same[i] && same[j] ? had!.all[i][j] : product(a, b)))),
+    right: curves.map((c, i) => (same[i] ? had!.right[i] : product(c, y))),
+  };
 }
 
 /** The best heights for given curves. A curve that would have to point down is left out. */
 export function heights(curves: Float64Array[], y: Float64Array, weight: Float64Array, positive: number): number[] {
-  const w2 = weight.map((v) => v * v);
-  const all = products(curves, w2);
-  const right = curves.map((c) => {
-    let sum = 0;
-    for (let k = 0; k < y.length; k++) sum += c[k] * y[k] * w2[k];
-    return sum;
-  });
+  return heightsFrom(products(curves, weight.map((v) => v * v), y), positive);
+}
+
+function heightsFrom({ curves, all, right }: Products, positive: number): number[] {
   let use = curves.map((_, i) => i).filter((i) => all[i][i] > 0);
   for (;;) {
     const a = use.map((i, r) => use.slice(0, r + 1).map((j) => all[Math.max(i, j)][Math.min(i, j)]));
@@ -90,9 +99,10 @@ export function heights(curves: Float64Array[], y: Float64Array, weight: Float64
   }
 }
 
-function at(q: Problem, p: number[]): Solution & { off: Float64Array } {
+function at(q: Problem, p: number[], w2: Float64Array, had?: Products): Solution & { off: Float64Array; made: Products } {
   const curves = q.curves(p);
-  const scale = heights(curves, q.y, q.weight, q.positive);
+  const made = products(curves, w2, q.y, had);
+  const scale = heightsFrom(made, q.positive);
   const off = Float64Array.from(q.y);
   curves.forEach((c, i) => {
     if (scale[i]) for (let k = 0; k < off.length; k++) off[k] -= scale[i] * c[k];
@@ -102,13 +112,14 @@ function at(q: Problem, p: number[]): Solution & { off: Float64Array } {
     off[k] *= q.weight[k];
     sum += off[k] * off[k];
   }
-  return { p, scale, sum, curves, off };
+  return { p, scale, sum, curves, off, made };
 }
 
 /** Levenberg and Marquardt's search inside limits, until a round takes off less than `least` of the sum. */
 export function minimise(q: Problem, rounds = 40, least = 1e-7): Solution {
   const clamp = (p: number[]) => p.map((v, i) => Math.min(Math.max(v, q.limits[i][0]), q.limits[i][1]));
-  let now = at(q, clamp(q.start));
+  const w2 = q.weight.map((v) => v * v);
+  let now = at(q, clamp(q.start), w2);
   let damping = 1e-2;
   const ones = new Float64Array(q.y.length).fill(1);
   for (let round = 0; round < rounds; round++) {
@@ -116,10 +127,10 @@ export function minimise(q: Problem, rounds = 40, least = 1e-7): Solution {
       const by = v + q.step[i] <= q.limits[i][1] ? q.step[i] : -q.step[i];
       const moved = [...now.p];
       moved[i] += by;
-      const there = at(q, moved).off;
+      const there = at(q, moved, w2, now.made).off;
       return there.map((o, k) => (now.off[k] - o) / by);
     });
-    const a = products(slopes, ones);
+    const a = products(slopes, ones, now.off).all;
     const g = slopes.map((s) => s.reduce((sum, v, k) => sum + v * now.off[k], 0));
     // a value at its limit that would go further stays where it is
     const free = now.p.flatMap((v, i) => (a[i][i] > 0 && !(v <= q.limits[i][0] && g[i] < 0) && !(v >= q.limits[i][1] && g[i] > 0) ? [i] : []));
@@ -132,7 +143,7 @@ export function minimise(q: Problem, rounds = 40, least = 1e-7): Solution {
       const by = solve(l, free.map((i) => g[i]));
       const next = [...now.p];
       free.forEach((i, k) => (next[i] += by[k]));
-      const tried = at(q, clamp(next));
+      const tried = at(q, clamp(next), w2, now.made);
       if (!(tried.sum < now.sum)) continue;
       gained = (now.sum - tried.sum) / now.sum;
       now = tried;
@@ -166,7 +177,7 @@ export function errors(q: Problem, s: Solution): { p: number[]; scale: number[];
   });
   const all: Float64Array[] = [...slopes, ...s.curves];
   const fixed = (i: number) => (i < s.p.length ? s.p[i] <= q.limits[i][0] || s.p[i] >= q.limits[i][1] : i - s.p.length < q.positive && s.scale[i - s.p.length] === 0);
-  const a = products(all, q.weight.map((v) => v * v));
+  const a = products(all, q.weight.map((v) => v * v), q.y).all;
   const use = all.map((_, i) => i).filter((i) => !fixed(i) && a[i][i] > 0);
   const l = factor(use.map((i, r) => use.slice(0, r + 1).map((j) => a[i][j])));
   const turned = l && use.map((_, r) => solve(l, use.map((_, k) => Number(k === r))));

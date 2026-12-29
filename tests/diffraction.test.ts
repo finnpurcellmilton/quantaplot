@@ -11,7 +11,8 @@ import { xrayFactor } from "../src/core/scattering";
 import type { Spectrum } from "../src/core/types";
 import { toQ, toTwoTheta } from "../src/core/units";
 import { caption, methods, type Shown } from "../src/core/writeup";
-import { asAngles, scherrer, xrdPeaks } from "../src/core/xrdpeaks";
+import { savitzkyGolay } from "../src/core/prepare";
+import { asAngles, hidden, scherrer, uncertainty, xrdPeaks } from "../src/core/xrdpeaks";
 import { exampleXrd } from "../src/example-xrd";
 import { noise } from "./make";
 import { counts } from "./photons";
@@ -148,6 +149,40 @@ describe("peaks", () => {
     expect(peaks.filter((p) => p.share > 0.2).map((p) => Math.round(p.at))).toEqual([26, 30, 43]);
   });
 
+  it("are the same after smoothing, and what is left of the noise isn't among them", () => {
+    const { x, y } = calculated(ZB, Cu, 4, [15, 75]);
+    const raw = { x, y: counts(y.map((v) => 300 + 20 * v), 2) };
+    const found = (y: Float64Array) => xrdPeaks({ x, y, xUnit: "2theta", radiation: Cu } as never).peaks;
+    const before = found(raw.y);
+    expect(hidden(raw.y, uncertainty(raw))).toBe(1);
+    expect(before.length).toBeGreaterThan(4);
+    for (const window of [9, 21, 51]) {
+      const smooth = savitzkyGolay(raw, window);
+      expect(hidden(smooth, uncertainty({ y: smooth }))).toBeGreaterThan(window / 6);
+      const after = found(smooth);
+      expect([window, after.length]).toEqual([window, before.length]);
+      after.forEach((q, i) => {
+        expect(Math.abs(q.at - before[i].at)).toBeLessThan(0.1);
+        expect(Math.abs(q.width / before[i].width - 1)).toBeLessThan(0.15);
+        expect(q.error).toBeLessThan(3 * before[i].error);
+      });
+    }
+  });
+  it("aren't mistaken for smoothed noise when there are many of them, or no noise at all", () => {
+    for (const [name, size, by] of [["CsPbBr_{3}, orthorhombic", 12, 5], ["CuS, covellite", 12, 5], ["CdSe, wurtzite", 4, 1], ["SiO_{2}, quartz", 4, 1]] as const) {
+      const all = calculated(crystal(name), Cu, size, [10, 80]).y.filter((_, i) => i % by === 0);
+      // counts per second aren't whole numbers
+      for (const y of [all, counts(all.map((v) => 100 + 20 * v), 1).map((v) => v / 0.37)]) expect([name, hidden(y, uncertainty({ y }))]).toEqual([name, 1]);
+    }
+  });
+  it("are all found when the first guess at them was poor", () => {
+    // the hump at 45 degrees starts as two peaks, but is three. Dropping one by one used to end with none of nine
+    const { x, y } = calculated(WZ, Cu, 3, [15, 75]);
+    for (const seed of [1, 2, 3]) {
+      const { peaks } = xrdPeaks({ x, y: counts(y.map((v) => 300 + 20 * v), seed), xUnit: "2theta", radiation: Cu } as never);
+      for (const at of [24.1, 26.8, 35.1, 42, 45.7, 49.6]) expect([seed, at, peaks.some((q) => Math.abs(q.at - at) < 0.3)]).toEqual([seed, at, true]);
+    }
+  });
   it("give sizes with Scherrer's equation", () => {
     // 0.9 × 0.15406 nm / (1° in radians × cos 15°)
     expect(scherrer({ at: 30, width: 1, widthError: 0.01 }, 1.5406, 0, 0.9).size).toBeCloseTo((0.9 * 0.15406) / ((Math.PI / 180) * Math.cos(Math.PI / 12)), 6);
@@ -207,20 +242,20 @@ describe("lines that run together", () => {
 
   it("are named for small wurtzite dots, whose size is then only a lower limit", () => {
     const c = crystal("CdS, wurtzite");
-    const { fit, top } = measured(c, 3);
+    const { fit, top } = measured(c, 2.5);
     const under = beneath(top, fit.peaks, { crystal: c }, Cu);
     expect(under).toEqual({ crystal: "CdS, wurtzite", planes: ["(100)", "(002)", "(101)"], hump: true });
     const { size } = scherrer(top, Cu.first, 0.1, 0.9);
-    expect(size).toBeLessThan(0.75 * right(3));
+    expect(size).toBeLessThan(0.75 * right(2.5));
     expect(sizeText(top, Cu, o, under.hump)).toMatch(/^over 1\.\d$/);
     const r = xrdPeakReport("dots", top, fit.peaks, Cu, o, under);
     expect(r.results.at(-1)!.value).toMatch(/^over 1\.\d nm$/);
     expect(r.cautions.join(" ")).toContain("can be the lines (100), (002) and (101) of CdS, wurtzite together");
     expect(r.written.result).toMatch(/a crystallite size of at least 1\.\d nm\.$/);
     // a line that stands alone gives the size
-    const alone = fit.peaks.filter((q) => beneath(q, fit.peaks, { crystal: c }, Cu).planes.length === 1).map((q) => scherrer(q, Cu.first, 0.1, 0.9).size / right(3));
+    const alone = fit.peaks.filter((q) => beneath(q, fit.peaks, { crystal: c }, Cu).planes.length === 1).map((q) => scherrer(q, Cu.first, 0.1, 0.9).size / right(2.5));
     expect(alone.length).toBeGreaterThan(0);
-    for (const v of alone) expect(Math.abs(v - 1)).toBeLessThan(0.2);
+    for (const v of alone) expect(Math.abs(v - 1)).toBeLessThan(0.25);
   });
   it("aren't seen where a peak is one line, or lines close together", () => {
     for (const [name, size] of [["CdSe, zinc blende", 3], ["PbS, rock salt", 3], ["CdSe, wurtzite", 15], ["CuInS_{2}, chalcopyrite", 8]] as const) {

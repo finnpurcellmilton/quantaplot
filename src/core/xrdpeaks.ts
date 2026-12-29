@@ -63,6 +63,46 @@ export function uncertainty({ y }: Pick<Points, "y">): Float64Array {
   return soft.map((v) => Math.sqrt(floor + (whole ? Math.max(v, 0) : (0.01 * v) ** 2)));
 }
 
+const LAGS = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32];
+
+/**
+ * How many times greater the noise of a smoothed pattern is than its scatter says, and 1 for a pattern as recorded.
+ * Smoothing makes neighbours alike. They tell the same thing several times, and what is left of the noise looks like peaks.
+ */
+export function hidden(y: Float64Array, sigma: Float64Array): number {
+  const far = LAGS[LAGS.length - 1];
+  const count = y.length - 3 * far;
+  // whole numbers are counts as recorded
+  if (count < 200 || y.every((v) => v === Math.round(v))) return 1;
+  // differences of the third order hold the noise, and next to nothing of the shape of peaks
+  const unlike = LAGS.map((lag) => Float64Array.from({ length: count }, (_, k) => {
+    const i = k + ((3 * (far - lag)) >> 1);
+    return Math.abs(y[i] - 3 * y[i + lag] + 3 * y[i + 2 * lag] - y[i + 3 * lag]) / sigma[i + ((3 * lag) >> 1)];
+  }).sort());
+  const most = Math.floor(0.8 * count);
+  const typical = unlike.map((v) => v.subarray(0, most).reduce((a, b) => a + b, 0) ** 2);
+  // many sharp lines also make neighbours alike, but some of these differ far more than others
+  if (!(typical[2] > 2 * typical[0]) || !(unlike[2][most] < 2.75 * unlike[2][most >> 1])) return 1;
+  // what peaks add grows with the sixth power of the distance, and at the largest one it may be all
+  const bare = typical.slice(0, -1).map((v, i) => v - typical[typical.length - 1] * (LAGS[i] / far) ** 6);
+  // from some distance on, readings aren't alike any more, and it levels off before peaks take over
+  const level = bare.findIndex((v, i) => bare.slice(i + 1, i + 3).every((w) => w < 1.4 * v));
+  const all = Math.max(...bare.slice(level, level + 3));
+  // smoothing doesn't go that far, but a calculated pattern has no noise at all
+  if (!(all < 300 * typical[0])) return 1;
+  // readings nearer to each other than this count as one
+  const k = bare.findIndex((v) => v >= all / 2);
+  const near = k ? LAGS[k - 1] + ((LAGS[k] - LAGS[k - 1]) * (all / 2 - bare[k - 1])) / (bare[k] - bare[k - 1]) : 1;
+  // lines that are a few readings wide look like that, too, but then it reaches as far as the strongest one
+  const top = y.reduce((a, v, i) => (v > y[a] ? i : a), 0);
+  const half = (y[top] + middle(Array.from(y))) / 2;
+  let [first, last] = [top, top];
+  while (y[first - 1] > half) first--;
+  while (y[last + 1] > half) last++;
+  if (last - first + 1 < 1.5 * near) return 1;
+  return Math.sqrt(Math.max(1, all / typical[2]) * near);
+}
+
 interface Seen {
   /** Place in the readings, and width in places. */
   at: number;
@@ -204,24 +244,26 @@ function work(p: Points, r: Radiation): PeakFit {
   const none: PeakFit = { peaks: [], total: p.y, under: p.y };
   if (n < 30) return none;
   const step = (p.x[n - 1] - p.x[0]) / (n - 1);
-  const sigma = uncertainty(p);
+  const seenNoise = uncertainty(p);
+  const more = hidden(p.y, seenNoise);
+  const sigma = seenNoise.map((v) => v * more);
   const widest = Math.min(n / 3, 7 / step);
   let seen = thin(bulges(p.y, sigma, widest), r, p.x, step);
-  let best = fitAll(p, sigma, seen, r, step);
+  let best = fitAll(p, sigma, seen, r, step, more);
   // what the first round left standing shows the peaks that hid beside others
   for (let round = 0; round < 2; round++) {
     const rest = p.y.map((v, i) => v - best.total[i]);
     const wide = best.peaks.map((q) => q.width / step);
-    const more = bulges(rest, sigma.map((v, i) => Math.hypot(v, 0.03 * Math.max(0, best.total[i] - best.under[i]))), Math.min(widest, 2 * Math.max(6, ...wide)), 6).filter((q) => best.peaks.every((k) => Math.abs(k.at - p.x[q.at]) > 0.45 * Math.max(k.width, q.width * step)));
-    if (!more.length) break;
-    seen = [...best.peaks.map((q) => ({ at: nearest(p.x, q.at), width: q.width / step, sure: q.sure })), ...more.slice(0, 12)];
-    const next = fitAll(p, sigma, seen, r, step);
+    const others = bulges(rest, sigma.map((v, i) => Math.hypot(v, 0.03 * Math.max(0, best.total[i] - best.under[i]))), Math.min(widest, 2 * Math.max(6, ...wide)), 6).filter((q) => best.peaks.every((k) => Math.abs(k.at - p.x[q.at]) > 0.45 * Math.max(k.width, q.width * step)));
+    if (!others.length) break;
+    seen = [...best.peaks.map((q) => ({ at: nearest(p.x, q.at), width: q.width / step, sure: q.sure })), ...others.slice(0, 12)];
+    const next = fitAll(p, sigma, seen, r, step, more);
     if (next.sum > 0.97 * best.sum) break;
     best = next;
   }
   // the widths so far come from a rough search, and they set the limits and the steps of the fit, so once more with the fitted ones
   if (best.peaks.length) {
-    const next = fitAll(p, sigma, best.peaks.map((q) => ({ at: nearest(p.x, q.at), width: q.width / step, sure: q.sure })), r, step);
+    const next = fitAll(p, sigma, best.peaks.map((q) => ({ at: nearest(p.x, q.at), width: q.width / step, sure: q.sure })), r, step, more);
     if (next.peaks.length >= best.peaks.length) best = next;
   }
   const top = Math.max(0, ...best.peaks.map((q) => q.area));
@@ -268,7 +310,7 @@ interface Part extends PeakFit {
 }
 
 /** Fit peaks that reach into each other together, and the others one by one, each group on its own background. */
-function fitAll(p: Points, sigma: Float64Array, seen: Seen[], r: Radiation, step: number): Part {
+function fitAll(p: Points, sigma: Float64Array, seen: Seen[], r: Radiation, step: number, more: number): Part {
   const n = p.x.length;
   const sorted = [...seen].sort((a, b) => a.at - b.at);
   const groups: { from: number; to: number; of: Seen[] }[] = [];
@@ -288,7 +330,7 @@ function fitAll(p: Points, sigma: Float64Array, seen: Seen[], r: Radiation, step
   const peaks: XrdPeak[] = [];
   let sum = 0;
   for (const g of groups) {
-    const done = fitGroup(p, sigma, g, r, step, floor);
+    const done = fitGroup(p, sigma, g, r, step, floor, more);
     if (!done) continue;
     peaks.push(...done.peaks);
     total.set(done.total, g.from);
@@ -312,7 +354,7 @@ function hills(x: Float64Array, first: number, span: number, order: number): Flo
   });
 }
 
-function fitGroup(p: Points, sigma: Float64Array, g: { from: number; to: number; of: Seen[] }, r: Radiation, step: number, floor: number): (PeakFit & { sum: number }) | null {
+function fitGroup(p: Points, sigma: Float64Array, g: { from: number; to: number; of: Seen[] }, r: Radiation, step: number, floor: number, more: number): (PeakFit & { sum: number }) | null {
   // twenty readings across the narrowest peak are enough
   const by = Math.max(1, Math.floor(Math.min(...g.of.map((q) => q.width)) / 20));
   const count = Math.floor((g.to - g.from + 1) / by);
@@ -345,7 +387,8 @@ function fitGroup(p: Points, sigma: Float64Array, g: { from: number; to: number;
     kept.set(key, curve);
     return curve;
   };
-  for (let round = 0; round < 4 && of.length; round++) {
+  // a round without weak peaks is the last
+  while (of.length) {
     const problem: Problem = {
       y,
       weight: w,
@@ -360,8 +403,8 @@ function fitGroup(p: Points, sigma: Float64Array, g: { from: number; to: number;
     const free = Math.max(1, count - s.p.length - s.scale.length);
     const off = y.map((v, i) => (v - s.curves.reduce((a, c, k) => a + s.scale[k] * c[i], 0)) * w[i]);
     const alike = likeness(off);
-    // neighbours that are off alike tell the same thing twice
-    const worse = Math.max(1, Math.sqrt(s.sum / free)) * Math.sqrt((1 + alike) / (1 - alike));
+    // neighbours that are off alike tell the same thing twice, which takes the place of what smoothing hid
+    const worse = (Math.max(1, more * Math.sqrt(s.sum / free)) / more) * Math.sqrt((1 + alike) / (1 - alike));
     const sure = of.map((_, k) => s.scale[k] / (e.scale[k] * Math.max(1, Math.sqrt(s.sum / free))));
     const [first, last] = [x[0], x[count - 1]];
     // one that has grown as wide as it may can't be told from the background

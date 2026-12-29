@@ -13,7 +13,7 @@ import { isImpedance } from "../core/impedance";
 import { isSizing } from "../core/sizing";
 import { isThermal } from "../core/thermal";
 import { canFit } from "../core/ownreadings";
-import { impossible, mainFeature, measureOn, peakReport, peakRows, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, yieldReport, type Report, type Row, type Written, type YieldInput } from "../core/working";
+import { impossible, mainFeature, measureOn, NO_TOP, peakReport, peakRows, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, yieldReport, type Report, type Row, type Written, type YieldInput } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
 import { valueAt } from "../core/process";
 import { exampleYield } from "../example";
@@ -350,6 +350,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     const chosen = rows.find((r) => r.feature.at === peaks.at) ?? nearest(t, rows) ?? mainFeature(t, rows)!;
     if (more === "strict" && peaks.at !== undefined && !nearest(t, rows)) return say(`No peak was found near ${placeOf("peaks", peaks.at, t)}.`);
     if (rows.length > 1 || chosen.feature.type !== "shoulder") answer.append(peakTable(t, rows, chosen));
+    if (rows.some((r) => r !== chosen && r.feature.type !== "shoulder" && (r.own.fwhm === undefined || (r.energy && r.energy.fwhm === undefined)))) say("A peak without a width doesn't fall to half of its height on both sides before the trace ends or meets a taller band.");
     const { more: left } = clearest(t);
     if (left) say(`${left} less clear peak${left > 1 ? "s are" : " is"} not in this list. Cut the trace to the part you need under \u201cPrepare the data\u201d to see ${left > 1 ? "them" : "it"}.`);
     const r = peakReport(t, chosen.feature, background);
@@ -452,7 +453,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       };
       const cells = [
         `${position(r.own.x, ph ? "nm" : t.xUnit)}${r.feature.type === "peak" ? "" : ` (${r.feature.type})`}`,
-        ...(ph ? [r.energy ? r.energy.x.toFixed(3) : "", r.own.fwhm?.toFixed(1) ?? "\u2014", r.energy?.fwhm === undefined ? "\u2014" : (1000 * r.energy.fwhm).toFixed(0)] : [r.own.fwhm?.toFixed(1) ?? "\u2014"]),
+        ...(ph ? [r.energy ? r.energy.x.toFixed(3) : "\u2014", r.own.fwhm?.toFixed(1) ?? "\u2014", r.energy?.fwhm === undefined ? "\u2014" : (1000 * r.energy.fwhm).toFixed(0)] : [r.own.fwhm?.toFixed(1) ?? "\u2014"]),
         r.height === undefined ? "\u2014" : Math.abs(r.height) >= 1e5 ? r.height.toExponential(2) : String(Number(r.height.toPrecision(4))),
       ];
       return pointing(el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box)), ph ? "nm" : t.xUnit, r.own.x);
@@ -530,7 +531,8 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     const fe = (re.find((r) => r.feature.at === stokes.emAt) ?? mainFeature(e, re))?.feature;
     if (!fa || !fe) return say(`No clear band was found in ${(fa ? e : a).name}.`);
     const r = stokesReport(a, fa, e, fe);
-    if (r) show(`${a.name} and ${e.name}`, r, { key: `stokes ${a.id} ${e.id}`, traces: [a, e], again: () => stokesReport(a, fa, e, fe) });
+    if (!r) return say(`The emission is rescaled for energy first (each reading \u00d7 \u03bb^{2}/hc). ${NO_TOP} So no Stokes shift is given.`);
+    show(`${a.name} and ${e.name}`, r, { key: `stokes ${a.id} ${e.id}`, traces: [a, e], again: () => stokesReport(a, fa, e, fe) });
   }
 
   /* ---------- band gap ---------- */

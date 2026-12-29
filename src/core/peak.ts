@@ -12,7 +12,12 @@ export interface Feature {
   prominence: number;
   /** Height above the lowest part of the trace, or from zero for CD. */
   height: number;
+  /** The lowest places between it and the peaks beside it, or else the ends of the trace. Missing for a shoulder. */
+  between?: [number, number];
 }
+
+/** The same stretch on another axis. */
+export const stretchOf = (f: Feature, as: (x: number) => number): [number, number] | undefined => f.between && (f.between.map(as).sort((a, b) => a - b) as [number, number]);
 
 const SIGNED: ReadonlySet<Kind> = new Set(["cd", "g"]);
 
@@ -141,13 +146,22 @@ export function clearest(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">): {
   const span = hi - lo;
   const found: Feature[] = [];
   for (const sign of signed ? [1, -1] : [1]) {
-    for (const { i, prominence } of maxima(sign > 0 ? y : y.map((v) => -v))) {
-      const v = sign * y[i];
+    const up = sign > 0 ? y : y.map((v) => -v);
+    let last: { i: number; f: Feature } | undefined;
+    for (const { i, prominence } of maxima(up)) {
+      const v = up[i];
       if (signed && v <= 0) continue;
       const height = signed ? v : v - lo;
       // smoothed noise alone swings by up to about 7 of its standard deviations
       if (prominence < Math.max(8 * noiseAt[i], 6 * wave, 0.003 * span, 0.02 * height) || height < 0.02 * span) continue;
-      found.push({ at: s.x[i], type: sign > 0 ? "peak" : "trough", prominence, height });
+      const f: Feature = { at: s.x[i], type: sign > 0 ? "peak" : "trough", prominence, height, between: [s.x[0], s.x[s.x.length - 1]] };
+      if (last) {
+        let low = i;
+        for (let k = last.i; k < i; k++) if (up[k] < up[low]) low = k;
+        last.f.between![1] = f.between![0] = s.x[low];
+      }
+      last = { i, f };
+      found.push(f);
     }
   }
   found.sort((a, b) => b.prominence - a.prominence);
@@ -255,8 +269,8 @@ export function flatBackground(p: Points): number {
   return Math.min(mean(0), mean(n - k));
 }
 
-/** Measure the band nearest to `seed`, in whatever unit the points are in. */
-export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, background = 0, care?: Care): Peak | null {
+/** Measure the band nearest to `seed`, in whatever unit the points are in. Its top lies `between` two places, if they are given. */
+export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, background = 0, care?: Care, between: [number, number] = [-Infinity, Infinity]): Peak | null {
   const n = p.x.length;
   if (n < 5) return null;
   const y = p.y.map((v) => sign * (v - background));
@@ -264,9 +278,13 @@ export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, backgroun
   const s = care?.ready?.curve ?? smooth({ x: p.x, y }, around).y;
   let i = 0;
   for (let k = 1; k < n; k++) if (Math.abs(p.x[k] - seed) < Math.abs(p.x[i] - seed)) i = k;
-  while (i > 0 && s[i - 1] > s[i]) i--;
-  while (i < n - 1 && s[i + 1] > s[i]) i++;
-  if (!(s[i] > 0) || i === 0 || i === n - 1) return null;
+  // Rescaled for another axis, the top isn't at the seed. The way to it leads over dips that noise can make, but not into the next band
+  const inside = (k: number) => k >= 0 && k < n && p.x[k] >= between[0] && p.x[k] <= between[1];
+  for (let from = -1; from !== i; ) {
+    from = i;
+    for (const step of [-1, 1]) for (let k = i; inside(k) && s[k] > s[i] - 8 * Math.min(left[i], left[k]); k += step) if (s[k] > s[i]) i = k;
+  }
+  if (!(s[i] > 0) || !inside(i - 1) || !inside(i + 1)) return null;
 
   // the top: down to 80% of the height, or halfway into the nearer valley if that comes first
   const valley = (step: number) => {
@@ -297,7 +315,7 @@ export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, backgroun
   const cross = (step: 1 | -1): number | undefined => {
     let k = i;
     while (k >= 0 && k < n && s[k] > half) {
-      if (s[k] > top.y * 1.02 + 1e-12) return undefined; // runs into a taller band first
+      if (s[k] > Math.max(s[i], top.y * 1.02) + 1e-12) return undefined; // runs into a taller band first
       k += step;
     }
     if (k < 0 || k >= n || k === i) return undefined; // ends first, or a spike far above the smooth curve

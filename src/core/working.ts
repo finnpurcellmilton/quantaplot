@@ -1,4 +1,4 @@
-import { BROAD, findFeatures, flatBackground, flatTop, measurePeak, type Feature, type Peak } from "./peak";
+import { BROAD, findFeatures, flatBackground, flatTop, measurePeak, stretchOf, type Feature, type Peak } from "./peak";
 import type { Prep } from "./prepare";
 import { toUnit, usable } from "./process";
 import { CITE, type Source } from "./sources";
@@ -68,7 +68,7 @@ export function measureOn(whole: Trace, f: Feature, unit: XUnit, background: boo
   const y = under ? s.y.map((v) => v - under) : s.y;
   const sign = f.type === "trough" ? -1 : 1;
   const as = (x: number) => (isPhoton(s.xUnit) && isPhoton(unit) ? convertX(x, s.xUnit, unit) : x);
-  const peak = measurePeak(toUnit({ ...s, y }, unit, scaleEmission), as(f.at), sign, 0, s.kind === "cd" || s.kind === "g" ? BROAD : undefined);
+  const peak = measurePeak(toUnit({ ...s, y }, unit, scaleEmission), as(f.at), sign, 0, s.kind === "cd" || s.kind === "g" ? BROAD : undefined, stretchOf(f, as));
   // looked for in the readings as they are, because rescaling makes equal ones differ
   const flat = peak && flatTop(s, f.at, sign);
   if (!flat) return peak;
@@ -122,6 +122,9 @@ export function mainFeature(s: Trace, rows: Row[]): Row | undefined {
   return rows.reduce<Row | undefined>((a, b) => (a && Math.abs(a.height ?? 0) >= Math.abs(b.height ?? 0) ? a : b), undefined);
 }
 
+/** Why an emission band can have a place in nm and none in eV. */
+export const NO_TOP = "After that, this band has no highest point of its own, because the readings keep rising to the end of the trace or into the band beside it.";
+
 const SHOULDER = "This is a shoulder, not a maximum. It is placed where the second derivative against energy is lowest, so it is less certain than a peak.";
 
 export function peakReport(s: Trace, f: Feature, background: boolean): Report | null {
@@ -174,12 +177,14 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
 
   if (e && rescaled) {
     const wide = width(e, 4);
-    const across = wide === undefined ? "" : ` At half height the width is FWHM = ${ev(e.high!)} \u2212 ${ev(e.low!)} = ${ev(wide)} eV.`;
+    const across = wide !== undefined ? ` At half height the width is FWHM = ${ev(e.high!)} \u2212 ${ev(e.low!)} = ${ev(wide)} eV.` : low !== undefined && high !== undefined ? " It doesn't fall to half of its height on both sides before it ends or meets a taller band, so no width in eV is given." : "";
     out.steps.push(
       `For energy, each reading is multiplied by \u03bb^{2}/hc, because one nm covers more energy in the blue than in the red. The rescaled band peaks at ${ev(e.x)} eV.${across}`,
       `Converting the nm peak directly would give hc/\u03bb = ${HC} / ${nm(p.x)} = ${ev(HC_EV_NM / round(p.x, 1))} eV, which is ${mev(Math.abs(HC_EV_NM / round(p.x, 1) - e.x))} meV away.`,
     );
     out.sources.push(MOONEY);
+  } else if (photon && rescaled) {
+    out.steps.push(`For energy, each reading is multiplied by \u03bb^{2}/hc, because one nm covers more energy in the blue than in the red. ${NO_TOP} So no energy is given.`);
   } else if (e) {
     out.steps.push(`Photon energy: E = hc/\u03bb = ${HC} / ${nm(p.x)} = ${ev(e.x)} eV.`);
     if (width(e, 4) !== undefined) out.steps.push(`Width in energy: the two crossings are at ${ev(e.high!)} and ${ev(e.low!)} eV, so FWHM = ${ev(width(e, 4)!)} eV.`);

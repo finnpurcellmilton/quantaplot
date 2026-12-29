@@ -3,7 +3,7 @@ import { findBands } from "./bands";
 import { absorbance, opaque, treated } from "./infrared";
 import { list, scaledTitle } from "./labels";
 import { withError } from "./lifetime";
-import { findFeatures, flatTop, measurePeak } from "./peak";
+import { findFeatures, flatTop, measurePeak, stretchOf } from "./peak";
 import { toUnit, usable, type Points } from "./process";
 import { CITE } from "./sources";
 import type { Spectrum, XUnit } from "./types";
@@ -95,8 +95,9 @@ function visible(t: Trace): { at: number; width: number; weight: number }[] {
   const source = isLight(t) ? { ...t, ...p, xUnit: unit, kind: "absorption" as const } : t;
   return findFeatures(source)
     .map((f) => {
-      const at = isPhoton(source.xUnit) ? convertX(f.at, source.xUnit, unit) : f.at;
-      const m = f.type === "shoulder" ? null : measurePeak(p, at, f.type === "trough" ? -1 : 1);
+      const as = (x: number) => (isPhoton(source.xUnit) ? convertX(x, source.xUnit, unit) : x);
+      const at = as(f.at);
+      const m = f.type === "shoulder" ? null : measurePeak(p, at, f.type === "trough" ? -1 : 1, 0, undefined, stretchOf(f, as));
       const width = m?.low !== undefined && m.high !== undefined ? m.high - m.low : unit === "eV" ? USUAL.eV : (p.x[p.x.length - 1] - p.x[0]) / 30;
       return { at: m?.x ?? at, width, weight: f.type === "shoulder" ? 0 : f.prominence };
     })

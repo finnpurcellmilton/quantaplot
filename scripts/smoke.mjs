@@ -4703,6 +4703,25 @@ async function reading() {
   check("and in the working of a fit", (await page.locator("#answer").textContent()).includes(cut), await page.locator("#answer").textContent());
   await press(page)("Series");
 
+  // somebody leaves out the last readings of their own file, and the next one opens a file of the same kind
+  await page.click("#clear");
+  await give("group 1.csv", file(1), 3);
+  await how.first().click();
+  await settled();
+  await page.fill('[aria-label="The last line with readings"]', "80");
+  await page.press('[aria-label="The last line with readings"]', "Tab");
+  await settled();
+  check("the window says that this is for one file only", (await shown()).includes("(77 points") && (await window_.innerText()).includes("Their last lines are read, though they are left out here."), await shown());
+  await page.check("#read-keep");
+  await page.click('#choose button:text-is("Read it like this")');
+  await settled();
+  await give("group 2.csv", file(2), 6);
+  await how.last().click();
+  await settled();
+  check("the next file like it keeps its last lines", (await shown()).startsWith("This gives 3 traces: First 2 (81 points"), await shown());
+  await page.click("#read-auto");
+  await settled();
+
   // a file that Quantaplot can't read
   await page.click("#clear");
   await give("alone.txt", ["Intensity", ...x.map((v) => dip(v, 1500).toFixed(2))].join("\n"));

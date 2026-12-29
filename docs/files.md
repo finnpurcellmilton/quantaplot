@@ -98,7 +98,7 @@ The window shows the lines of the file, and what Quantaplot took them for. You c
 
 If no column holds the positions, type the first one and the step. The small plot shows what comes out, before you decide.
 
-- **The next file like it.** Tick "Read files like this one the same way from now on". Such files are known by the titles of their columns, and numbers in the titles may differ. Without titles they are known by their ending, how many columns they have, and the range of the positions. The list then says "Read the way you set for files like this".
+- **The next file like it.** Tick "Read files like this one the same way from now on". Such files are known by the titles of their columns, and numbers in the titles may differ. Without titles they are known by their ending, how many columns they have, and the range of the positions. The list then says "Read the way you set for files like this". Lines that you left out at the beginning of a table are left out again, and a caution says so. Lines at the end are read, because they were left out for one file only.
 - **Files that are open already** can be read in the same way at once. Those that aren't like this one are left as they were, and you are told which.
 - **Nothing of yours is lost.** Names, colours and lines that you chose stay. So does what you did under "Prepare the data", unless the numbers now mean something else. Undo works too.
 - **To go back,** press "Let Quantaplot read it by itself". This also forgets what was kept for such files.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Spectrum } from "../src/core/types";
 import { openFile } from "../src/readers";
-import { cellsAt, freshWay, isCut, keptFrom, leafOfText, leavesOf, readBy, sepOf, startWith, tablesOf, titlesAt, wayFor, type Way } from "../src/readers/byhand";
+import { cellsAt, forLater, freshWay, isCut, keptFrom, leafOfText, leavesOf, readBy, sepOf, startWith, tablesOf, titlesAt, wayFor, type Way } from "../src/readers/byhand";
 import { xlsx, type Cell } from "./make";
 
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -206,7 +206,7 @@ describe("what the user says", () => {
     const kept = keptFrom(l, { ...whole, tables: [{ from: 1, to: 4, titles: 0 }] }, "a.csv")!;
     const next = [leafOfText(text([...standards, [400, 0.95]]))];
     const [way] = wayFor(next, "b.csv", [kept])!;
-    expect(readBy(next, way, "b.csv")[0].warnings).toEqual(["The last 2 lines of the table were left out: \u201c300,0.712\u201d and \u201c400,0.95\u201d."]);
+    expect(readBy(next, way, "b.csv")[0].warnings).toEqual(["The last 2 lines of the table were left out, as in a.csv: \u201c300,0.712\u201d and \u201c400,0.95\u201d."]);
   });
 
   test("titles with blanks in them, where blanks part the cells", () => {
@@ -255,11 +255,20 @@ describe("the next file like it", () => {
     expect(wayFor(bare(400), "b.txt", [k])).toBeNull();
   });
 
-  test("lines that were left out at both ends are left out again", () => {
+  test("lines that were left out are left out again, and that is said", () => {
     const [t] = said.tables;
-    const k = keptFrom(first, { ...said, tables: [{ ...t, from: t.from + 2, to: t.to - 3 }] }, "a.csv")!;
-    const [way] = wayFor([leafOfText(file(["C", "D"], 400, 3))], "b.csv", [k])!;
-    expect(way.tables).toEqual([{ from: 6, to: 41, titles: 3 }]);
+    const next = [leafOfText(file(["C", "D"], 400, 3))];
+    const like = (from: number, to: number, later = false) => {
+      const k = keptFrom(first, { ...said, tables: [{ ...t, from: t.from + from, to: t.to - to }] }, "a.csv")!;
+      const [way] = wayFor(next, "b.csv", [later ? forLater(k) : k])!;
+      // which lines they are is tested above
+      return [way.tables, readBy(next, way, "b.csv")[1].warnings.map((w) => w.replace(/:.*/, ""))];
+    };
+    expect(like(2, 3)).toEqual([[{ from: 6, to: 41, titles: 3 }], ["The first 2 lines of the table were left out, as in a.csv", "The last 3 lines of the table were left out, as in a.csv"]]);
+    expect(like(0, 1)).toEqual([[{ from: 4, to: 43, titles: 3 }], ["The last line of the table was left out, as in a.csv"]]);
+    expect(like(0, 0)).toEqual([[{ from: 4, to: 44, titles: 3 }], []]);
+    // those at the end belong to the readings of one file, and the next one has others there
+    expect(like(2, 3, true)).toEqual([[{ from: 6, to: 44, titles: 3 }], ["The first 2 lines of the table were left out, as in a.csv"]]);
   });
 
   test("the newest counts, and one that was kept as text can be used", () => {

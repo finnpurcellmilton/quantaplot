@@ -1,7 +1,7 @@
 import { ERROR_NAME } from "../core/bars";
 import { KIND_NAME, list as words } from "../core/labels";
 import type { Place, Spectrum, XUnit } from "../core/types";
-import { cellsAt, columnsOf, freshWay, keptFrom, POSITIONS, readBy, READINGS, saidOf, startWith, tablesOf, wayFor, type Kept, type Leaf, type Table, type Way } from "../readers/byhand";
+import { cellsAt, columnsOf, forLater, freshWay, keptFrom, POSITIONS, readBy, READINGS, saidOf, startWith, tablesOf, wayFor, type Kept, type Leaf, type Table, type Way } from "../readers/byhand";
 import type { Role } from "../readers/columns";
 import type { Mark } from "../readers/numbers";
 import { letters } from "../readers/table";
@@ -26,7 +26,7 @@ export const keptWays = {
   all(): Kept[] {
     try {
       const all: unknown = JSON.parse(localStorage.getItem(KEY) ?? "[]");
-      return Array.isArray(all) ? all.filter(isKept) : [];
+      return Array.isArray(all) ? all.filter(isKept).map(forLater) : [];
     } catch {
       return []; // nothing is kept, or this browser doesn't allow it
     }
@@ -265,7 +265,7 @@ export async function askHow({ leaves, file, source, now, remarks, said, others,
     picture.innerHTML = traces.length ? sketch(traces.slice(0, 12).map((s) => ({ s }))) : ""; // numbers only
     const kept = traces.length ? keptFrom(leaves, way, file) : null;
     keep.disabled = !kept;
-    keepText.textContent = !traces.length || kept ? `Read files like this one the same way from now on. They are known by ${kept?.titles ? "the titles of their columns" : "their ending, their columns and the range of the positions"}.` : "Files like this one can\u2019t be told from others, so this can\u2019t be kept.";
+    keepText.textContent = !traces.length || kept ? `Read files like this one the same way from now on. They are known by ${kept?.titles ? "the titles of their columns" : "their ending, their columns and the range of the positions"}.${kept?.skip[1] ? " Their last lines are read, though they are left out here." : ""}` : "Files like this one can\u2019t be told from others, so this can\u2019t be kept.";
   }
 
   function show(focus?: string): void {

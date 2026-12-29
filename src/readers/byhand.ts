@@ -32,6 +32,8 @@ export interface Leaf {
   /** The cells of a sheet, with real numbers in them, and the sheet itself. */
   rows?: (number | string | undefined)[][];
   grid?: Grid;
+  /** What to say of a text whose end is missing. */
+  lost?: string;
 }
 
 /** One table, from its first line with readings to the last. */
@@ -53,6 +55,8 @@ export interface Way {
   says: Record<number, string>;
   /** Where no column holds the positions: the first of them, and the step from one to the next. */
   even?: { first: number; step: number };
+  /** The file that this was said about, if the way was taken over from there. */
+  as?: string;
 }
 
 /* ---------- what a column can be said to hold ---------- */
@@ -142,16 +146,17 @@ export async function leavesOf(bytes: Uint8Array, name: string): Promise<Leaf[] 
     if (!streams.has("Workbook") && !streams.has("Book")) return null;
     leaves = openOldWorkbook(bytes).map(leafOf);
   } else {
-    let whole = bytes;
+    let mended: ReturnType<typeof mendText>;
     try {
-      whole = mendText(bytes).bytes;
+      mended = mendText(bytes);
     } catch {
       return null;
     }
+    const { bytes: whole, torn, lost = torn } = mended;
     if (!looksLikeText(whole) || /\.(svg|cdxml|cif|mol|sdf)$/i.test(name)) return null;
     const text = decode(whole);
     if (isWork(text.slice(0, 4000)) || /^\ufeff?\s*<\??\w/.test(text)) return null;
-    leaves = [leafOfText(text)];
+    leaves = [{ ...leafOfText(text), ...(lost && { lost }) }];
   }
   const some = leaves.filter((l) => l.lines.reduce((n, s) => n + (/\d/.test(s) ? 1 : 0), 0) > 2);
   return some.length ? some : null;
@@ -336,7 +341,7 @@ function curve(x: number[], y: number[], [xHead, yHead, ySure]: [string, string,
 const foundIn = new WeakMap<Leaf, Map<string, Table[]>>();
 
 /** What to tell of the lines at both ends of a table that this span leaves out: whoever sees the trace later may not know of them. */
-function cutNotes(leaf: Leaf, sep: string, span: Span): string[] {
+function cutNotes(leaf: Leaf, sep: string, span: Span, as?: string): string[] {
   const known = foundIn.get(leaf) ?? foundIn.set(leaf, new Map()).get(leaf)!;
   const tables = known.get(sep) ?? known.set(sep, tablesOf(leaf, sep)).get(sep)!;
   const mine = tables.filter((t) => overlap(t, span) > 0);
@@ -347,7 +352,7 @@ function cutNotes(leaf: Leaf, sep: string, span: Span): string[] {
     const said = cut.map((l) => l.trim().replace(/\s+/g, " ")).map((l) => `\u201c${l.length > 50 ? `${l.slice(0, 48)}\u2026` : l}\u201d`);
     const n = said.length;
     if (!n) return [];
-    return [`The ${which} ${n > 1 ? `${n} lines` : "line"} of the table ${n > 1 ? "were" : "was"} left out${n > 4 ? `, from ${said[0]} to ${said[n - 1]}` : `: ${joined(said)}`}.`];
+    return [`The ${which} ${n > 1 ? `${n} lines` : "line"} of the table ${n > 1 ? "were" : "was"} left out${as ? `, as in ${as}` : ""}${n > 4 ? `, from ${said[0]} to ${said[n - 1]}` : `: ${joined(said)}`}.`];
   });
 }
 /** Whether a remark on a trace is one of these. */
@@ -379,7 +384,7 @@ export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
     // the same title over all of them tells none from the others, also where it stands over the first of them only
     const alike = ys.length > 1 && ys.every((c) => (what(c) || heads[c]) === (what(ys[0]) || heads[ys[0]]));
     const shared = ys.some((c) => !heads[c]);
-    const notes = [...lostNote(leaf.lines, { rows: [span.from, span.to], lost: lost.map((i) => span.from + i) }), ...cutNotes(leaf, way.sep, span)];
+    const notes = [...(leaf.lost ? [leaf.lost] : []), ...lostNote(leaf.lines, { rows: [span.from, span.to], lost: lost.map((i) => span.from + i) }), ...cutNotes(leaf, way.sep, span, way.as)];
     for (const c of ys) {
       const at = xFor(way.roles, c);
       const [x, y] = [at < 0 ? counted : numbers[at], numbers[c]];
@@ -443,7 +448,7 @@ export interface Kept {
   up?: number;
   /** Without titles: from where to where the positions went. */
   range?: [number, number];
-  /** Lines at both ends of a table that were left out. */
+  /** Lines at both ends of a table that were left out. The last ones aren't for files that are opened later (`forLater`). */
   skip: [number, number];
   /** Which of the tables with so many columns, and all of them if this is left out. */
   which?: number[];
@@ -490,6 +495,9 @@ export function keptFrom(leaves: Leaf[], way: Way, name: string): Kept | null {
   };
 }
 
+/** Without the lines that were left out at the end. That was said about the readings of one file, and not about its kind. */
+export const forLater = (k: Kept): Kept => ({ ...k, skip: [k.skip[0], 0] });
+
 /** Is this table like the one that it was said about? Columns that were taken as they are may have other names. */
 function isLike(leaf: Leaf, t: Table, k: Kept, ext: string): Span | null {
   const from = t.from + k.skip[0];
@@ -523,7 +531,7 @@ export function wayFor(leaves: Leaf[], name: string, kept: Kept[]): Way[] | null
     for (const [i, list] of tables(k.sep, k.roles.length).entries()) {
       const same = list.filter((t) => t.width === k.roles.length);
       const spans = same.flatMap((t, n) => (k.which && !k.which.includes(n) ? [] : (isLike(leaves[i], t, k, ext) ?? [])));
-      if (spans.length) ways.push({ leaf: i, sep: k.sep, ...(k.decimal && { decimal: k.decimal }), tables: spans, roles: [...k.roles], says: { ...k.says }, ...(k.even && { even: k.even }) });
+      if (spans.length) ways.push({ leaf: i, sep: k.sep, ...(k.decimal && { decimal: k.decimal }), tables: spans, roles: [...k.roles], says: { ...k.says }, ...(k.even && { even: k.even }), ...(k.name !== name && { as: k.name }) });
       else if (list.some((t) => t.to - t.from > 6)) strange = true;
     }
     if (ways.length && !(leaves.length > 1 && strange)) return ways;

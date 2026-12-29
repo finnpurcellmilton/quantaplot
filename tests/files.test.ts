@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { openWork, readWork, writeWork, writtenBy, type StoredWork } from "../src/core/work";
 import { openFile, readPasted, type Opened } from "../src/readers";
 import type { Engine } from "../src/readers/openreadout";
-import { leavesOf } from "../src/readers/byhand";
+import { leavesOf, readBy, startWith } from "../src/readers/byhand";
 import { readChemDraw } from "../src/readers/chemdraw";
 import { openCompound } from "../src/readers/compound";
 import { openZip } from "../src/readers/zip";
@@ -294,8 +294,10 @@ describe("text of which a copy broke off", () => {
     expect(curves[0].x.length).toBeGreaterThan(n / 2 - 5);
     expect(curves[1].y.at(-1)).toBeCloseTo(0.5 + (curves[1].x.length - 1) / 50, 9);
     expect(left).toEqual([expect.stringMatching(/^a\.csv: 50 % of this file are zeros in place of text, so readings are missing at its end\./)]);
-    // by hand, the same lines are there
-    expect((await leavesOf(b, "a.csv"))![0].lines.filter((l) => /\d/.test(l))).toHaveLength(curves[0].x.length);
+    // by hand, the same lines are there, and the same remark
+    const leaves = (await leavesOf(b, "a.csv"))!;
+    expect(leaves[0].lines.filter((l) => /\d/.test(l))).toHaveLength(curves[0].x.length);
+    expect(readBy(leaves, startWith(leaves), "a.csv")[0].warnings).toEqual([expect.stringMatching(/^50 % of this file are zeros/)]);
   });
   it("is refused where zeros stand among its numbers", async () => {
     const [gap, digit, words] = [enc(text), enc(text), enc(text)];

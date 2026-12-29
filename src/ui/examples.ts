@@ -16,7 +16,7 @@ import { exampleNmr } from "../example-nmr";
 import { exampleNmr2d } from "../example-nmr2d";
 import { setGroup } from "./figure";
 import { update } from "./list";
-import { $, IMAGE, input, now, paper } from "./now";
+import { $, IMAGE, now, paper } from "./now";
 import { add } from "./opening";
 import { micrographs } from "./tools";
 
@@ -65,7 +65,6 @@ function putExample(spectra: Spectrum[], pictures?: () => Micrograph[]): void {
   if (spectra.length) add(spectra);
   if (pictures) micrographs.add(pictures());
   if (!spectra.length) setGroup(IMAGE);
-  input("strip").checked = spectra.some((t) => t.kind === "emission" && t.scan === undefined);
   update();
 }
 for (const b of $("examples").querySelectorAll<HTMLElement>("[data-of]")) b.addEventListener("click", () => void showExample(b, EXAMPLES[b.dataset.of!] ?? (() => []), { pictures: exampleMicrographs, afm: exampleAfm }[b.dataset.of!]));

@@ -273,6 +273,7 @@ async function layout() {
   await page.click("#clear");
   await showExample(page, '#examples [data-of="spectra"]');
   await settled(100);
+  check("an example that people copy has no rainbow along its axis", (await page.locator("#figure svg linearGradient").count()) === 0);
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
   const heard = () => page.locator("#say").textContent();
   check("what the arrow keys read is told to a screen reader", await until(async () => /nm.*Absorption \(simulated\) [\d.]+/.test(await heard())), await heard());

@@ -319,7 +319,8 @@ export function stokesReport(abs: Trace, fa: Feature, em: Trace, fe: Feature): R
     cautions: [],
     sources: [MOONEY],
     written: {
-      result: minus(`${em.name}: Stokes shift of ${mev(shift)} meV (${(shift * CM_PER_EV).toFixed(0)} cm^{\u22121}), from the absorption ${fa.type} of ${abs.name} at ${ev(ea)} eV (${nm(a.x)} nm) to the emission maximum at ${ev(ee)} eV on the energy scale (${nm(own.x)} nm on the wavelength scale).`),
+      // only the numbers: "CdSe-540" is a name
+      result: `${em.name}: Stokes shift of ${minus(`${mev(shift)} meV (${(shift * CM_PER_EV).toFixed(0)} cm^{\u22121})`)}, from the absorption ${fa.type} of ${abs.name} at ${ev(ea)} eV (${nm(a.x)} nm) to the emission maximum at ${ev(ee)} eV on the energy scale (${nm(own.x)} nm on the wavelength scale).`,
       method: [{ text: `Stokes shifts are differences in energy between the absorption band and the emission maximum, the latter found after multiplying the emission intensities by ${italics("\u03bb^{2}/hc")}.`, cites: [CITE.mooney] }],
     },
   };

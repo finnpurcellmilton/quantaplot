@@ -109,6 +109,16 @@ describe("the methods text", () => {
     }
   });
 
+  it("leaves the hyphens in the names of samples alone", () => {
+    const [abs, em] = example().map((s, i) => ({ ...s, name: `CdSe-540${i ? " em" : ""}` }));
+    const rows = [abs, em].map((s) => mainFeature(s, peakRows(s, false))!.feature);
+    const written = [peakReport(abs, rows[0], false)!, peakReport(em, rows[1], false)!, stokesReport(abs, rows[0], em, rows[1])!].map((r) => r.written);
+    const { results } = methods(shown([abs, em]), [abs, em], written, "1");
+    expect(results).toHaveLength(3);
+    for (const r of results) expect(r).toMatch(/^CdSe-540/);
+    expect(results.join(" ")).not.toContain("CdSe\u2212540");
+  });
+
   it("says each method once, and numbers its sources in order", () => {
     const [abs, em] = example();
     const rows = [abs, em].map((s) => mainFeature(s, peakRows(s, false))!.feature);

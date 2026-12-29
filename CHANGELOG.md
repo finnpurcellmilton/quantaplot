@@ -2,7 +2,7 @@
 
 ## 0.35.0 (29 December 2026)
 
-The whole program was reviewed with Claude, the AI that most of it was written with: its numbers against simulated data and published values, its readers against damaged and unusual files, and the page as students and researchers would use it. **Some results from earlier versions need another look.** They are listed under "Corrected". Saved work is measured anew when you open it, so a number in it can differ from the one that you have written down. The page says which version the work comes from.
+The whole program was reviewed with Claude, the AI that most of it was written with: its numbers against simulated data and published values, its readers against damaged and unusual files, and the page as students and researchers would use it. **Some results from earlier versions need another look.** They are listed under "Corrected". Saved work is measured anew when you open it, so a number in it can differ from the one that you have written down. But it holds the readings, and not the files: **what was read wrongly from a file is still wrong in saved work, so open the file itself again.** The page says which version the work comes from.
 
 **Tools and settings go by the names that chemists look for,** and each has one name everywhere. So some buttons are called something else than before: "Fit peaks" for XPS, "Identify phases" for diffraction, "Quantitative NMR", "Z-average and PdI", "Legend", "Stack the traces", "Subtract the baseline". Captions and methods for Word are written in the terms of papers, for every kind of measurement, with the symbols of quantities in italics.
 
@@ -35,7 +35,7 @@ The whole program was reviewed with Claude, the AI that most of it was written w
 
 What the page doubts now goes to Word with the number, in yellow, as "[Check: ...]". Results that share a table come with the table. Curves over time or potential are no longer called spectra, and names such as [Ru(bpy)3]Cl2 no longer look like gaps to fill in.
 
-**Corrected: tables and files.** Look again at what you made from
+**Corrected: tables and files.** Saved work keeps the readings as they were, so open these files again. Look again at what you made from
 
 - **numbers typed with a decimal comma.** In a browser set to English, 1,5 became 15 without a word. A pasted "−5.2" lost its minus, and "2.3 × 10⁵" became 2.310.
 - **CSV and text files with an empty column between two samples,** and any table with two samples side by side, each with concentrations of its own. The second sample could be drawn against the wavelengths or concentrations of the first.
@@ -60,6 +60,7 @@ What the page doubts now goes to Word with the number, in yellow, as "[Check: ..
 
 - **concentrations in mol dm⁻³, µmol/L, nmol/L, pM or 10⁻⁴ M.** These units weren't known, and the numbers were taken for mM. So an absorption coefficient was 1000 times too large with mol dm⁻³, 1000 times too small with µmol/L, and a million times with nmol/L.
 - **several kinds of samples plotted together,** which were averaged as repeats, several tables in different units, and amounts whose unit was changed after they had been typed.
+- **calibration lines whose standards were read two or three times.** A third to a half of the straight ones were said to bend, with the advice to leave out the strongest samples.
 - **normalised absorbances over a concentration.** They gave an absorption coefficient, which means nothing.
 - **quenching and rates where the page chose the form.** With few points it took one that was too complicated in up to 14% of plain series.
 
@@ -70,7 +71,7 @@ What the page doubts now goes to Word with the number, in yellow, as "[Check: ..
 - **finished spectra whose baseline was subtracted.** They kept their bend or got a worse one, and a signal that isn't there could be listed. Spectra made from the FID were right.
 - **spectra in D₂O that were moved to 4.79 ppm** at another temperature than 23 °C (0.15 ppm off at 37 °C).
 - **ligands on particles where free and bound ones overlap.** Their number could be half of what it should be.
-- **DOSY in D₂O** (diameters 2% too small at 25 °C, 32% too large at 90 °C), or calibrated with HDO at another temperature than 25 °C (34% too large at 37 °C), coefficients of signals with free and bound ligand together, and HMBC lists, which could hold pairs over one bond.
+- **DOSY in D₂O** (diameters 2% too small at 25 °C, 32% too large at 90 °C), or calibrated with HDO at another temperature than 25 °C (34% too large at 37 °C, so calibrate these again), coefficients of signals with free and bound ligand together, and HMBC lists, which could hold pairs over one bond.
 
 Protons that are too broad to stand out are now found, and a badly shimmed magnet is recognised. Signals of less than half an H, which can be impurities, stay out of the line for a paper until you tick them. You will see this in saved work too.
 
@@ -84,11 +85,11 @@ Dust in light scattering is noticed, with what it does to the size. Zeta potenti
 
 **Corrected: electrochemistry and solar cells.** Look again at
 
-- **peak currents of voltammograms whose scan began or turned close to a peak.** The first peak came out too small if the scan began less than 0.2 V before it, by about a third at 0.13 V. The peak on the way back came out too small if the scan turned less than 0.13 V after the first, by a third at 0.1 V and by more than half at 0.08 V.
+- **peak currents of voltammograms whose scan began or turned close to a peak.** The first peak came out too small if the scan began less than 0.2 V before it, by about a third at 0.13 V. The peak on the way back came out too small if the scan turned less than 0.13 V after the first, by a third at 0.1 V and by more than half at 0.08 V. In a couple whose peaks lie far apart, it could be many times too small.
 - **voltammograms with two couples.** The second peak, and the one on the way back of the first couple, were up to 40% too high. Where the couples lie less than 0.4 V apart, they could also be 20 to 65% too low.
 - **potentials against a normal calomel electrode (NCE).** It was taken for a saturated one, which is 39 mV off. Open these files again.
 - **normalised voltammograms.** Each sweep was divided by its own largest value, so the curve was torn where it turns.
-- **curves of catalysts, corrected for the resistance.** They could be taken for upside down, which adds the correction in place of subtracting it.
+- **curves of catalysts, corrected for the resistance.** They could be taken for upside down, which adds the correction in place of subtracting it. Saved work stays as it was, with a warning.
 - **solar cells recorded in large steps** (20.9% in place of 18.1% with steps of 50 mV), and diffusion coefficients from peaks more than 70 mV apart, which are now given as "at least".
 - **errors of fitted circuits** where the low frequencies scatter more, and good impedance readings that the Kramers–Kronig check called wrong.
 
@@ -109,7 +110,7 @@ Dust in light scattering is noticed, with what it does to the size. Zeta potenti
 - **Naming a band on a figure with two vertical axes** no longer stops the page for a minute.
 - **Each tab keeps its own scaling.** A baseline that was subtracted from infrared spectra was also subtracted from diffraction patterns.
 - **A saved style** goes by the names of the samples. It could give them each other's colours.
-- **A blank in another unit** is converted. One in AU was subtracted from a run in mAU as it stood. Repeats in tables with two rows at the same time are averaged with their own rows.
+- **A blank in another unit** is converted. One in AU was subtracted from a run in mAU as it stood. A trace that you set to "Transmittance" after its blank is now divided by the blank, which was subtracted before. Repeats in tables with two rows at the same time are averaged with their own rows.
 - **Undo takes back the last thing you did,** and typing is a step of its own. A trace that becomes another kind stays in every panel.
 - **Damaged work still opens,** as far as it is whole.
 - **A mistake in the program no longer goes unnoticed.** The page says so, goes on, and offers to save your work.

@@ -944,7 +944,15 @@ dialog .end { justify-content: flex-end; }
   .what .claim { font-size: 2.29rem; }
   .target > button { flex: 1 1 auto; justify-content: center; }
 }
-@media (min-width: 44.01rem) and (max-width: 56rem) { .hero { gap: 1.8rem; } .what .claim { font-size: 2.29rem; } }
+/* no room beside the figure: its words below it, and its numbers left to the figure of the reader */
+@media (min-width: 44.01rem) and (max-width: 76rem) {
+  .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 25rem); gap: 2rem; }
+  .specimen { grid-template-columns: minmax(0, 1fr); gap: .5rem; padding: .9rem; }
+  .specimen img { width: 100%; }
+  .specimen .results { display: none; }
+  .specimen p { margin: 0; }
+}
+@media (min-width: 44.01rem) and (max-width: 56rem) { .hero { grid-template-columns: minmax(0, 1fr) minmax(0, 21rem); gap: 1.8rem; } .what .claim { font-size: 2.29rem; } }
 
 /* fingers need more room than the point of a mouse */
 @media (pointer: coarse) {

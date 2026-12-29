@@ -14,6 +14,7 @@ import { isThermal, massOf, rateOfRamp, rateText } from "./thermal";
 import { gasName, isSorption } from "./adsorption";
 import { hertz } from "./impeded";
 import { isImpedance } from "./impedance";
+import { equationIn, theirZeta, ZETA } from "./scattered";
 import { isSizing, isWeight } from "./sizing";
 import { CITE, type Source } from "./sources";
 import type { Table } from "./tables";
@@ -464,7 +465,7 @@ function dispersed(s: Shown, simulated: boolean): string[] {
   const of = `${simulated ? "simulated particles" : GAPS.sample} in ${liquidOf(s.traces)}${temperaturesOf(s.traces) && ` at ${temperaturesOf(s.traces)}`}`;
   const weights = unique(s.traces.map((t) => t.yUnit ?? "")).filter(isWeight);
   const out = [
-    kind === "psd" ? `Size distribution${many ? "s" : ""}${weights.length ? ` by ${list(weights)}` : ""} of ${of}, from dynamic light scattering.` : kind === "acf" ? `Correlogram${many ? "s" : ""} of ${of}, from dynamic light scattering.` : `Distribution${many ? "s" : ""} of the zeta potential of ${of}.`,
+    kind === "psd" ? `Size distribution${many ? "s" : ""}${weights.length ? ` by ${list(weights)}` : ""} of ${of}, from dynamic light scattering.` : kind === "acf" ? `Correlogram${many ? "s" : ""} of ${of}, from dynamic light scattering.` : `Zeta potential distribution${many ? "s" : ""} of ${of}.`,
   ];
   out.push(...arranged(s, kind === "acf" ? "correlogram" : "distribution", many));
   if (s.particles?.labels) out.push(`Labels give ${s.particles.labels}.`);
@@ -486,14 +487,15 @@ function scattered(traces: Trace[]): Sentence[] {
       const [laser, angle] = [same(light, "wavelength"), same(light, "angle")];
       out.push({ text: `Dynamic light scattering (DLS) was measured on ${on} at ${temperaturesOf(light) || "[temperature]"}, with a laser at ${laser ?? "[laser wavelength]"} nm and a scattering angle of ${angle ?? "[angle]"}\u00b0.`, cites: [CITE.iso22412] });
       const [eta, n] = [same(light, "viscosity"), same(light, "index")];
-      out.push({ text: `Samples were dispersed in ${liquidOf(light)} at [concentration]${eta || n ? `, for which the program used ${[eta && `a viscosity of ${eta} mPa s`, n && `a refractive index of ${n}`].filter(Boolean).join(" and ")}` : ""}, and [filtered through a membrane of pore size].` });
+      out.push({ text: `Samples were dispersed in ${liquidOf(light)}${eta || n ? ` (${[eta && `viscosity ${eta} mPa s`, n && `refractive index ${n}`].filter(Boolean).join(", ")})` : ""} at [concentration] and [filtered through a membrane of pore size].` });
       const weights = unique(light.filter((t) => t.kind === "psd").map((t) => t.yUnit)).filter((w): w is "volume" | "number" => w === "volume" || w === "number");
       const material = unique(light.map((t) => t.sizing?.material));
-      if (weights.length) out.push({ text: `Distributions by ${list(weights)} were calculated by the program of the instrument from those by intensity with Mie theory, with a refractive index of [index] and an absorption of [absorption] for ${material.length === 1 && material[0] ? material[0].toLowerCase() : "the particles"}.` });
+      if (weights.length) out.push({ text: `Distributions by ${list(weights)} were calculated by the instrument software from those by intensity with Mie theory, with a refractive index of [index] and an absorption index of [absorption] for ${material.length === 1 && material[0] ? material[0].toLowerCase() : "the particles"}.` });
     }
     if (field.length) {
-      const [models, eta] = [unique(field.map((t) => t.sizing?.model)), same(field, "viscosity")];
-      out.push({ text: `Zeta potentials were measured by electrophoretic light scattering on ${on} at ${temperaturesOf(field) || "[temperature]"} in [type of cell]. Samples were dispersed in ${liquidOf(field)}${eta ? ` (viscosity ${eta} mPa s)` : ""} with [concentration of salt] at pH [pH]. The program of the instrument calculated them from the electrophoretic mobility with ${models.length === 1 && models[0] ? models[0] : "[Smoluchowski]"}\u2019s equation.`, cites: [CITE.delgado] });
+      const [models, eta] = [unique(field.map(equationIn)), same(field, "viscosity")];
+      out.push({ text: `Zeta potentials were measured by electrophoretic light scattering on ${on} at ${temperaturesOf(field) || "[temperature]"} in [type of cell]. Samples were dispersed in ${liquidOf(field)}${eta ? ` (viscosity ${eta} mPa s)` : ""} with [concentration of salt] at pH [pH].` });
+      out.push(theirZeta(models.length === 1 && models[0] ? models[0] : "[Smoluchowski]"));
     }
   }
   return out;
@@ -505,13 +507,15 @@ function gasesOf(traces: Trace[]): string {
   return list(unique(traces.map((t) => gasName(t.gas?.gas))).map((name) => `${name} at ${list(unique(traces.filter((t) => gasName(t.gas?.gas) === name).map(at)))}`));
 }
 
+const waysOf = (traces: Trace[]): string[] => unique(traces.map((t) => (t.down ? "desorption" : "adsorption"))).sort();
+
 /** The caption of isotherms. */
 function adsorbed(s: Shown, simulated: boolean): string[] {
-  const ways = unique(s.traces.map((t) => (t.down ? "desorption" : "adsorption"))).sort();
+  const ways = waysOf(s.traces);
   const several = ways.length > 1 || unique(s.traces.map((t) => t.loop ?? t.name)).length > 1;
   const what = `${list(ways)} isotherm${several ? "s" : ""}`;
   const out = [`${what.charAt(0).toUpperCase()}${what.slice(1)} of ${gasesOf(s.traces)} on ${simulated ? "simulated samples" : GAPS.sample}.`];
-  if (s.gas?.hollow && ways.length > 1) out.push("Filled symbols show adsorption and hollow ones desorption.");
+  if (s.gas?.hollow && ways.length > 1) out.push("Filled symbols show adsorption and open symbols desorption.");
   return [...out, ...arranged(s, "isotherm", s.traces.length > 1)];
 }
 
@@ -520,10 +524,10 @@ function takenUp(traces: Trace[]): Sentence[] {
   const out: Sentence[] = [];
   for (const name of unique(traces.map((t) => t.recorded?.instrument))) {
     const mine = traces.filter((t) => t.recorded?.instrument === name);
-    out.push({ text: `Adsorption isotherms of ${gasesOf(mine)} were measured on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument]"}.`, cites: [CITE.thommes] });
+    out.push({ text: `${capital(list(waysOf(mine)))} isotherms of ${gasesOf(mine)} were measured on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument]"}.`, cites: [CITE.thommes] });
     const dried = unique(mine.map((t) => t.gas?.degas));
     const [one] = dried;
-    out.push({ text: `Samples were degassed ${dried.length === 1 && one ? `at ${one.replace(", ", " for ")}` : "at [temperature] for [time]"} under [vacuum or flowing gas] before.` });
+    out.push({ text: `Before the measurement, samples were degassed ${dried.length === 1 && one ? `at ${one.replace(", ", " for ")}` : "at [temperature] for [time]"} under [vacuum or flowing gas].` });
   }
   return out;
 }
@@ -868,7 +872,9 @@ export function methods(shown: Shown | Shown[], used: Trace[], measured: Written
       })
       .join(" ");
   const program: Sentence = { text: `${measured.length ? "Figures were drawn and values measured" : "Figures were drawn"} with Quantaplot ${version} (https://finnpurcellmilton.github.io/quantaplot/).` };
-  const said = [recording(used, typedFor(measured)), pictures, [...preparation(used), ...shifts, ...treatment, ...how, program]].filter((p) => p.length);
+  // the equation that was chosen here takes the place of the one of the instrument
+  const recorded = recording(used, typedFor(measured)).filter((s) => !s.text.startsWith(ZETA) || !how.some((h) => h.text.startsWith(ZETA)));
+  const said = [recorded, pictures, [...preparation(used), ...shifts, ...treatment, ...how, program]].filter((p) => p.length);
   const tables: Table[] = [];
   const results = measured.map((w) => [doubted(w.table ? w.result.replace("[number]", String(tables.push(w.table))) : w.result, unique([...(w.doubts ?? []), ...otherwise(w, measured)]))]);
   // one of them is told by its sentence, and several are easier to find in a table

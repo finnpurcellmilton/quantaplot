@@ -8,6 +8,7 @@ import { KIND_NAME, unlike, yLabel } from "../src/core/labels";
 import { canPrepare, type Preparable } from "../src/core/prepare";
 import { relate, type Asked } from "../src/core/relations";
 import { cumulantReport, opticsOf, sizeFrom, sizesReport, sizeUnder, zetaOf, zetaReport } from "../src/core/scattered";
+import type { Report } from "../src/core/working";
 import { describeTaking, takeFrom } from "../src/core/series";
 import { bySample, cumulants, debyeLength, diameterOf, henry, meanOf, partWith, sampleOf, scattering, sizeBelow, sizePeaks, stepOf, waterPermittivity, waterViscosity, zetaFrom, type Sizing } from "../src/core/sizing";
 import { logTicks } from "../src/core/ticks";
@@ -67,6 +68,8 @@ describe("size distributions", () => {
     expect(r.results.map((q) => q.name)).toEqual(["Z-average", "Polydispersity index", "Peak by intensity", "D10, D50 and D90"]);
     expect(r.cautions).toEqual([]);
     expect(r.written.result).toMatch(/^Latex: a Z-average diameter of \d\d\.\d nm and a polydispersity index of 0\.\d{3}, with a peak by intensity at 10\d\.\d nm \(100%\)\.$/);
+    expect(r.written.method[0].text).toBe("Peak sizes are intensity-weighted means over the size classes of each peak.");
+    expect(sizesReport(asTrace({ ...sizes, sizing, yUnit: "" })).written.method[0].text).toBe("Peak sizes are weighted means over the size classes of each peak.");
     expect(sizesReport(asTrace({ ...sizes, sizing, yUnit: "number" })).cautions[0]).toMatch(/^The distribution by number isn\u2019t measured\..*\(Titanium dioxide\)/);
     expect(sizesReport(asTrace({ ...sizes, sizing: { mean: 900, pdi: 0.8 } })).cautions[0]).toMatch(/too broad for light scattering/);
     const dust = { x: sizes.x, y: sizes.y.map((v, i) => v + (sizes.x[i] > 4000 && sizes.x[i] < 7000 ? 2 : 0)) };
@@ -79,6 +82,7 @@ describe("size distributions", () => {
     expect(r.results.find((q) => /index of 3/.test(q.name))?.value).toBe("0.05");
     // one sentence for all runs, under the name of the sample, with the peak of all and not of the first
     expect(r.written.result).toBe("Latex (means \u00b1 standard deviations, n = 3): a Z-average diameter of 100 \u00b1 2 nm and a polydispersity index of 0.05, with a peak by intensity at 106 \u00b1 2 nm (100%).");
+    expect(r.written.method.at(-1)!.text).toBe("Values are given as mean \u00b1 standard deviation of repeated measurements.");
     const second = (t: Trace, at: number) => ({ ...t, y: t.y.map((v, i) => v + (t.x[i] > at && t.x[i] < 1.5 * at ? 1 : 0)) });
     // a peak that only one of the runs has isn't one of the sample
     expect(sizesReport(runs[0], [second(runs[0], 3000), runs[1], runs[2]]).written.result).toContain("with a peak by intensity at");
@@ -143,7 +147,15 @@ describe("the fit of a correlogram", () => {
     const r = cumulantReport(t)!;
     expect(r.results[0]).toMatchObject({ name: "Hydrodynamic diameter", note: expect.stringMatching(/^the program gives 9\d\.\d nm$/) });
     expect(r.steps.some((s) => /^Stokes\u2013Einstein equation: d = k_\{B\}T/.test(s))).toBe(true);
+    expect(r.written.result).toMatch(/: a hydrodynamic diameter \(Z-average\) of 9\d\.\d nm with a polydispersity index of 0\.\d+, from a cumulant analysis of the correlogram\.$/);
+    expect(r.written.method.map((m) => m.text)).toEqual([
+      "Hydrodynamic diameters (Z-average) and polydispersity indices were obtained by the method of cumulants, from a second-order polynomial fitted to the logarithm of the field correlation function g_{1} with weights of (g_{2} \u2212 1)^{2}, truncated where g_{1} had decayed to a tenth of its initial value or earlier.",
+      "Diffusion coefficients were converted to hydrodynamic diameters with the Stokes\u2013Einstein equation.",
+    ]);
     const bare = cumulantReport({ ...t, sizing: undefined })!;
+    // without a temperature there is no diameter, and nothing is said of one
+    expect(JSON.stringify(bare.written)).toMatch(/a mean decay rate of.*"Mean decay rates and polydispersity indices were obtained/);
+    expect(JSON.stringify(bare.written)).not.toMatch(/diameter|Einstein/);
     expect(bare.cautions[0]).toBe("The file doesn\u2019t say the temperature, the viscosity of the liquid, the scattering angle and the wavelength of the laser, so there is no size yet. Type them above.");
     // water at another temperature has another viscosity
     const typed = { temperature: 25, angle: 173, wavelength: 633 };
@@ -225,14 +237,14 @@ describe("zeta potentials", () => {
     const r = zetaReport(t, { model: "henry", diameter: 20, salt: 1 });
     if (typeof r === "string") throw new Error(r);
     expect(r.results[0]).toMatchObject({ name: "Zeta potential", note: "with Henry\u2019s equation" });
-    expect(r.written.method[0].text).toMatch(/f\(\u03baa\) = 1\.04 for a diameter of 20 nm and 1 mM of salt/);
+    expect(r.written.method[0].text).toMatch(/^Zeta potentials were calculated from the electrophoretic mobility with Henry\u2019s equation, with f\(\u03baa\) = 1\.04 for a diameter of 20 nm and an ionic strength of 1 mM\.$/);
     // the program used Smoluchowski\u2019s equation, as its value and the mobility show. 0.4 mS/cm is about 3 mM, where charges reach
     // 5.5 nm, so that \u03baa is 0.45, 4.5 and 45 and Henry\u2019s function 1.01, 1.14 and 1.43
     const file = zetaReport({ ...t, name: "Dots, run 2", sizing: { ...said, conductivity: 0.4 } }, { model: "file" });
     if (typeof file === "string") throw new Error(file);
     expect(file.cautions).toEqual(["Smoluchowski\u2019s equation is for particles much larger than the reach of the charges around them, which is about 6 nm here, going by the conductivity. For diameters of 5, 50 and 500 nm, the true value is about 1.5, 1.3 and 1.1 times this one. Henry\u2019s equation calculates it from the diameter and the salt."]);
     expect(file.steps.join()).toContain("turned that into \u03b6 with Smoluchowski\u2019s equation");
-    expect(file.written.method[0].text).toBe("The program of the instrument calculated zeta potentials from the electrophoretic mobility with Smoluchowski\u2019s equation.");
+    expect(file.written.method[0].text).toBe("Zeta potentials were calculated by the instrument software from the electrophoretic mobility with the Smoluchowski equation.");
     // with H\u00fcckel\u2019s factor in the file, or Henry\u2019s equation here, there is nothing of the kind to say
     for (const [sizing, asked] of [[{ ...said, zeta: -45 }, { model: "file" }], [said, { model: "henry", diameter: 20, salt: 1 }]] as const) expect((zetaReport({ ...t, sizing }, asked) as { cautions: string[] }).cautions).toEqual([]);
     const both = zetaReport({ ...t, name: "Dots, run 1" }, { model: "file" }, [t, { ...t, sizing: { ...said, zeta: -32 } }]);
@@ -558,7 +570,7 @@ describe("on the page", () => {
   test("captions", () => {
     expect(caption(shown(sizes, { particles: { labels: "the mean diameters of the peaks" } }))).toBe("Size distributions by intensity of simulated particles in water at 25 \u00b0C, from dynamic light scattering. Labels give the mean diameters of the peaks.");
     expect(caption(shown(real(curves.slice(0, 1)), { unit: "lag" }))).toBe("Correlogram of [sample] in water at 25 \u00b0C, from dynamic light scattering.");
-    expect(caption(shown(real(zetas), { unit: "mV", normalise: "max" }))).toBe("Distributions of the zeta potential of [sample] in water at 25 \u00b0C. The distributions are normalised to their maxima in the range shown.");
+    expect(caption(shown(real(zetas), { unit: "mV", normalise: "max" }))).toBe("Zeta potential distributions of [sample] in water at 25 \u00b0C. The distributions are normalised to their maxima in the range shown.");
   });
   test("the caption of a fit keeps the liquid", () => {
     const own = "Correlogram of [sample] in [solvent] from dynamic light scattering.";
@@ -570,8 +582,13 @@ describe("on the page", () => {
     expect(text(sizes)).toMatch(/Dynamic light scattering \(DLS\) was measured on a Malvern Zetasizer Nano at 25 \u00b0C, with a laser at 633 nm and a scattering angle of 173\u00b0/);
     expect(text(sizes)).not.toContain("Mie theory");
     expect(text(sizes)).not.toContain("path length");
-    expect(text([{ ...sizes[0], yUnit: "volume" }])).toMatch(/Distributions by volume were calculated by the program of the instrument from those by intensity with Mie theory, .* for titanium dioxide\./);
-    expect(text(zetas)).toMatch(/Zeta potentials were measured by electrophoretic light scattering on a Malvern Zetasizer Nano at 25 \u00b0C in \[type of cell\].* at pH \[pH\]\..*Smoluchowski\u2019s equation/);
+    expect(text(sizes)).toMatch(/Samples were dispersed in water \(viscosity [\d.]+ mPa s, refractive index 1\.33\) at \[concentration\] and \[filtered through a membrane of pore size\]\./);
+    expect(text([{ ...sizes[0], yUnit: "volume" }])).toMatch(/Distributions by volume were calculated by the instrument software from those by intensity with Mie theory, .* for titanium dioxide\./);
+    expect(text(zetas)).toMatch(/Zeta potentials were measured by electrophoretic light scattering on a Malvern Zetasizer Nano at 25 \u00b0C in \[type of cell\].* at pH \[pH\]\. Zeta potentials were calculated by the instrument software from the electrophoretic mobility with the Smoluchowski equation\./);
+    // the equation is told once, and it is the one behind the values
+    const told = (o: Parameters<typeof zetaReport>[1]) => methods(shown([]), real(zetas), [(zetaReport(zetas[0], o) as Report).written], "1").methods.join("\n").match(/Zeta potentials were calculated [^.]*/g);
+    expect(told({ model: "file" })).toEqual(["Zeta potentials were calculated by the instrument software from the electrophoretic mobility with the Smoluchowski equation"]);
+    expect(told({ model: "huckel" })).toEqual(["Zeta potentials were calculated from the electrophoretic mobility with H\u00fcckel\u2019s equation"]);
   });
   test("saved work keeps what the instrument said", () => {
     const saved = writeWork({ pictures: [], controls: {}, view: { group: "size", unit: "size", normalise: "none", normaliseChosen: false }, structures: [], measure: {}, traces: [sizes[0], zetas[0]] } as unknown as StoredWork, "0");

@@ -175,7 +175,7 @@ export function gasTools(p: Parts): GasTools {
       const top = Math.min(0.6, Math.max(1.5 * f.to, 0.02));
       if (bet.show === "rise") {
         const rise = Float64Array.from(x, (v, i) => (v <= 0.6 ? y[i] * (1 - v) : NaN));
-        return { series: fitted(t, x, rise, (i) => inside(x[i], f.from, f.to)), yLabel: "n(1 \u2212 p/p_{0}) (cm^{3}(STP) g^{\u22121})", range: from, view: [0, top], ownUnit: true, xLog: true, from: [t], hint: "The fit has to end where this stops rising, or before.", caption: `The amount n that [sample] takes up${gasOf(t, " of ")}, times 1 \u2212 p/p_{0}, against the relative pressure. The BET equation was fitted at ${near} (filled symbols).` };
+        return { series: fitted(t, x, rise, (i) => inside(x[i], f.from, f.to)), yLabel: "n(1 \u2212 p/p_{0}) (cm^{3}(STP) g^{\u22121})", range: from, view: [0, top], ownUnit: true, xLog: true, from: [t], hint: "The fit has to end where this stops rising, or before.", caption: `Rouquerol plot of [sample]${gasOf(t, " for ")}: n(1 \u2212 p/p_{0}) against the relative pressure, where n is the amount adsorbed. The BET equation was fitted over ${near} (filled symbols).` };
       }
       const line = Float64Array.from(x, (v, i) => (v > 0 && v <= 0.6 && y[i] > 0 ? v / (y[i] * (1 - v)) : NaN));
       const end = Math.min(top, 1.25 * f.to);
@@ -187,7 +187,7 @@ export function gasTools(p: Parts): GasTools {
         ownUnit: true,
         from: [t],
         hint: "Filled symbols are the readings of the fit.",
-        caption: `BET plot of [sample]${gasOf(t, " for ")}. The dashed line is a fit at ${near} (filled symbols), which gives a surface area of ${figure(f.area)} m^{2}/g and C = ${figure(f.c, 3)}.`,
+        caption: `BET plot of [sample]${gasOf(t, " for ")}. The dashed line is a linear fit over ${near} (filled symbols), which gives a BET surface area of ${figure(f.area)} m^{2}/g and C = ${figure(f.c, 3)}.`,
       };
     },
     dragFits: () => bet.drag === "fit" && bet.show !== "none" && wet().length > 0,
@@ -267,7 +267,7 @@ export function gasTools(p: Parts): GasTools {
         ownUnit: true,
         from: [t],
         hint: "Filled symbols are the readings of the fit. It belongs where the points lie on a line.",
-        caption: `t-plot of [sample]${gasOf(t, " for ")} with the thickness equation of ${THICKNESS[micro.by].name}. The dashed line is a fit at t = ${full(f.from, 2)}\u2013${full(f.to, 2)} nm (filled symbols)${f.micro > 2 * f.microError ? `, which gives a micropore volume of ${full(f.micro, 3)} cm^{3}/g and an external surface area of ${figure(f.external)} m^{2}/g` : `, which gives an external surface area of ${figure(f.external)} m^{2}/g and no micropores`}.`,
+        caption: `t-plot of [sample]${gasOf(t, " for ")} with the thickness equation of ${THICKNESS[micro.by].name}. The dashed line is a linear fit over t = ${full(f.from, 2)}\u2013${full(f.to, 2)} nm (filled symbols)${f.micro > 2 * f.microError ? `, which gives a micropore volume of ${full(f.micro, 3)} cm^{3}/g and an external surface area of ${figure(f.external)} m^{2}/g` : `, which gives an external surface area of ${figure(f.external)} m^{2}/g and no micropore volume`}.`,
       };
     },
     dragFits: () => micro.drag === "fit" && usual().length > 0,
@@ -350,7 +350,7 @@ export function gasTools(p: Parts): GasTools {
         scale: as,
         view: [Math.min(...mine.map(({ f }) => f.pores[f.pores.length - 1].from)), Math.min(200, Math.max(...mine.map(({ f }) => f.pores[0].to)))],
         from: mine.map(({ t }) => t),
-        caption: `Pore size distribution${mine.length > 1 ? "s" : ""} of [sample] from the ${words([...branches])} branch${gasOf(mine[0].t, " of isotherms of ")} by the method of Barrett, Joyner and Halenda (BJH), as ${HEIGHTS[as].words} against the pore diameter. The thickness equation is that of ${THICKNESS[by].name}.`,
+        caption: `Pore size distribution${mine.length > 1 ? "s" : ""} of [sample] from the ${words([...branches])} branch${branches.size > 1 ? "es" : ""}${gasOf(mine[0].t, " of isotherms of ")} by the method of Barrett, Joyner and Halenda (BJH), as ${HEIGHTS[as].words} against the pore diameter. The thickness equation is that of ${THICKNESS[by].name}.`,
       };
     },
     dragFits: () => false,

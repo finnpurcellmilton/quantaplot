@@ -100,7 +100,12 @@ describe("surface area", () => {
     expect(r.results.map((q) => q.name)).toEqual(["BET surface area", "Range of the fit", "Constant C", "Monolayer capacity", "Total pore volume", "Mean pore diameter, 4V/A"]);
     expect(r.cautions).toEqual([]);
     expect(r.steps.join(" ")).toMatch(/BET equation.*A line is fitted.*Checks of Rouquerol.*Gurvich/);
-    expect(r.written.result).toMatch(/^Silica: a BET surface area of 4\d\d.* m\^\{2\}\/g \(C = \d+, fitted at p\/p_\{0\} = 0\.0\d+\u20130\.\d+\) and a pore volume of 1\.0\d+ cm/);
+    expect(r.written.result).toMatch(/^Silica: a BET surface area of 4\d\d.* m\^\{2\}\/g \(C = \d+, fitted over p\/p_\{0\} = 0\.0\d+\u20130\.\d+\) and a total pore volume of 1\.0\d+ cm/);
+    expect(r.written.method.map((m) => m.text)).toEqual([
+      "Specific surface areas were calculated with the Brunauer\u2013Emmett\u2013Teller (BET) equation and a molecular cross-sectional area of 0.162 nm^{2} for nitrogen, over pressure ranges chosen by the criteria of Rouquerol.",
+      "Uncertainties (\u00b1) are standard errors of the fit and do not include the choice of its range.",
+      "Total pore volumes were calculated from the amount adsorbed near p/p_{0} = 0.99, with the density of liquid nitrogen (Gurvich rule).",
+    ]);
     const carbon = report(betReport(asTrace({ ...isothermOf(CARBON, { low: true, seed: 5 }).sweeps![0], name: "Carbon" })));
     expect(carbon.written.result).toMatch(/^Carbon: an apparent BET/);
     expect(carbon.cautions.join(" ")).toMatch(/narrower than 2 nm/);
@@ -121,7 +126,7 @@ describe("surface area", () => {
     const wet = asTrace({ ...isothermOf(SILICA, { seed: 4 }).sweeps![0] });
     for (const r of [report(betReport(wet)), report(tReport(wet, "harkins"))]) {
       expect(r.written.result).toContain("\u00b1");
-      expect(r.written.method.map((m) => m.text)).toContain("The uncertainties (\u00b1) are standard errors of the fit and don\u2019t cover the choice of its range.");
+      expect(r.written.method.map((m) => m.text)).toContain("Uncertainties (\u00b1) are standard errors of the fit and do not include the choice of its range.");
     }
     const sure = report(betReport(asTrace(exact(100, 80))));
     expect(JSON.stringify(sure.written)).not.toContain("\u00b1");
@@ -204,7 +209,8 @@ describe("pores", () => {
   test("the report of a t-plot says when there are no narrow pores", () => {
     const flat = report(tReport(asTrace({ ...isothermOf(GRAINS, { seed: 8 }).sweeps![0], name: "Grains" }), "harkins"));
     expect(flat.results[0]).toMatchObject({ name: "Micropore volume", value: "none found" });
-    expect(flat.written.result).toMatch(/^Grains: no micropores and an external surface area of 4\d/);
+    expect(flat.written.result).toMatch(/^Grains: no micropores and an external surface area of 4\d.* m\^\{2\}\/g, from a linear fit to the t-plot over t = 0\.\d+\u20130\.\d+ nm\.$/);
+    expect(flat.written.method[0].text).toBe("Micropore volumes and external surface areas were obtained by the t-plot method with the thickness equation of Harkins and Jura.");
     const carbon = report(tReport(asTrace(isothermOf(CARBON, { low: true, seed: 8 }).sweeps![0]), "black"));
     expect(carbon.results.map((q) => q.name)).toEqual(["Micropore volume", "External surface area", "Micropore area"]);
     expect(tReport(asTrace({ ...exact(100, 80), gas: { gas: "Ar", temperature: 87.3 } }), "harkins")).toMatch(/only for nitrogen at 77 K, and this is argon at 87 K/);
@@ -235,7 +241,7 @@ describe("pores", () => {
     expect(r.results[0]).toMatchObject({ name: "Pore diameter at the maximum" });
     expect(r.results[0].value).toMatch(/^(7\.[5-9]|8\.)\d* nm$/);
     expect(r.cautions.join(" ")).toMatch(/20 to 30% too small/);
-    expect(r.written.result).toMatch(/from the desorption branch\.$/);
+    expect(r.written.result).toMatch(/: a modal pore diameter of [78]\.\d* nm \(maximum of dV\/dlog D\) and a volume of [\d.]+ cm\^\{3\}\/g for pores between [\d.]+ and [\d.]+ nm, from the desorption branch\.$/);
     // volume spread over all widths, and readings that end too early
     const wide = steps(0.3, 0.97, 40);
     const even = asTrace({ x: Float64Array.from(wide), y: Float64Array.from(wide, (v) => [6, 11, 20, 36].reduce((sum, width) => sum + takesUp({ outside: 10, meso: { volume: 0.1, width, spread: 0.2 } }, v, true), 0)), down: true });
@@ -257,6 +263,9 @@ describe("uptake", () => {
     const r = report(uptakeReport(t, 30));
     expect(r.results.map((q) => q.value)).toEqual(["2.00 mmol/g", "44.83 cm^{3}(STP)/g", "88.0 mg/g"]);
     expect(r.written.result).toBe("MOF: an uptake of 2.00 mmol/g of carbon dioxide at 30 kPa and 298 K.");
+    expect(r.written.method.map((m) => m.text)).toEqual(["Uptakes are excess amounts per gram of dry sample.", "Uptakes at pressures between two readings were interpolated linearly."]);
+    expect(report(uptakeReport(t, 50)).written.method).toHaveLength(1);
+    expect(report(uptakeReport(asTrace({ ...t, yUnit: "cm3" }), 50)).written.method[0].text).toBe("Uptakes are excess amounts for the whole sample.");
     expect(uptakeReport(t, 120)).toMatch(/lies outside/);
   });
   test("without a mass it is that of the whole sample", () => {
@@ -547,9 +556,10 @@ describe("isotherms among the other spectra", () => {
   test("the caption and the methods text", () => {
     const traces = exampleGas().slice(0, 1).flatMap((t) => sweepsApart(t)).map((t, i) => asTrace({ ...t, recorded: { instrument: "Maker Model 1" }, gas: { ...t.gas, degas: "120 \u00b0C, 12 h" } }, i + 1));
     const shown: Shown = { traces, unit: "p/p0", normalise: "none", rescaled: false, strip: false, labelled: false, structures: [], gas: { hollow: true } };
-    expect(caption(shown)).toMatch(/nitrogen at 77 K on \[sample\]\..*Filled symbols show adsorption and hollow ones desorption\./);
+    expect(caption(shown)).toMatch(/nitrogen at 77 K on \[sample\]\..*Filled symbols show adsorption and open symbols desorption\./);
     const text = methods(shown, traces, [], "1").methods.join("\n");
-    expect(text).toMatch(/Adsorption isotherms of nitrogen at 77 K were measured on a Maker Model 1/);
-    expect(text).toMatch(/degassed at 120 \u00b0C for 12 h/);
+    expect(text).toContain("Adsorption and desorption isotherms of nitrogen at 77 K were measured on a Maker Model 1.");
+    expect(methods(shown, traces.slice(0, 1), [], "1").methods.join("\n")).toContain("Adsorption isotherms of nitrogen at 77 K were measured");
+    expect(text).toContain("Before the measurement, samples were degassed at 120 \u00b0C for 12 h under [vacuum or flowing gas].");
   });
 });

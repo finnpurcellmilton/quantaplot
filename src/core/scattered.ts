@@ -97,13 +97,16 @@ export function sizesReport(t: Curve, mates: Curve[] = [t]): Report {
   const mean = !several ? one : means.length > 1 ? `a Z-average diameter of ${spread(means)} nm${pdis.length > 1 ? ` and a polydispersity index of ${spread(pdis)}` : ""}` : "";
   const heads = several ? samePeaks(repeats.map((q) => sizePeaks(q))).map((g) => ({ at: spread(g.map((q) => q.mean)), area: statsOf(g.map((q) => q.area)).mean })) : peaks.map((q) => ({ at: nm(q.mean), area: q.area }));
   const tops = heads.length ? `${heads.length > 1 ? "peaks" : "a peak"}${by(w)} at ${list(heads.slice(0, 3).map((q) => `${q.at} nm (${q.area.toFixed(0)}%)`))}` : "";
-  const found = [mean, tops].filter(Boolean).join(", with ") || "no particles";
+  const found = [mean, tops].filter(Boolean).join(", with ") || "no peaks";
   out.written = {
     result: `${several ? `${sampleOf(t.name)} (means \u00b1 standard deviations, n = ${Math.max(means.length, mains.length)})` : t.name}: ${found}.`,
-    method: [{ text: `Sizes of peaks are the means of the classes of size in them, each weighted by its share of the ${w || "distribution"}.`, ...(w === "intensity" && { cites: [CITE.iso22412] }) }, ...(means.length > 1 ? [{ text: "Values are means and standard deviations of repeated measurements." }] : [])],
+    method: [{ text: `Peak sizes are ${w ? `${w}-weighted ` : "weighted "}means over the size classes of each peak.`, ...(w === "intensity" && { cites: [CITE.iso22412] }) }, ...(several ? [REPEATS] : [])],
   };
   return out;
 }
+
+/** What the \u00b1 of repeats is, for the methods. */
+const REPEATS = { text: "Values are given as mean \u00b1 standard deviation of repeated measurements." };
 
 function peakSteps(t: Curve, p: SizePeak, name: string): string[] {
   let [sum, first] = [0, 0];
@@ -209,8 +212,11 @@ export function cumulantReport(t: Curve, typed: Typed = {}, until?: number): Rep
   if (f.intercept < 0.2) out.cautions.push(`The intercept is only ${figure(f.intercept, 2)}. Too little light from the particles, light that is scattered more than once, or fluorescence lowers it. Try another concentration.`);
   if (f.intercept > 1.05) out.cautions.push(`The intercept is ${figure(f.intercept, 3)}, and it can\u2019t be above 1. This can be g_{2} and not g_{2} \u2212 1, or there was dust in the light.`);
   out.written = {
-    result: `${t.name}: ${f.diameter !== undefined ? `a hydrodynamic diameter (Z-average) of ${nm(f.diameter)} nm` : `a mean decay rate of ${figure(f.rate, 4)} s^{\u22121}`} with a polydispersity index of ${pd(f.pdi)}, from cumulants.`,
-    method: [{ text: `Hydrodynamic diameters and polydispersity indices were obtained with the method of cumulants, from a parabola fitted to the logarithm of the field correlation function ${until !== undefined ? "" : "until it had fallen to at most a tenth of its start "}with weights of (g_{2} \u2212 1)^{2}, and the Stokes\u2013Einstein equation.`.replace(/ {2,}/g, " "), cites: [CITE.koppel, CITE.iso22412] }],
+    result: `${t.name}: ${f.diameter !== undefined ? `a hydrodynamic diameter (Z-average) of ${nm(f.diameter)} nm` : `a mean decay rate of ${figure(f.rate, 4)} s^{\u22121}`} with a polydispersity index of ${pd(f.pdi)}, from a cumulant analysis of the correlogram.`,
+    method: [
+      { text: `${f.diameter !== undefined ? "Hydrodynamic diameters (Z-average)" : "Mean decay rates"} and polydispersity indices were obtained by the method of cumulants, from a second-order polynomial fitted to the logarithm of the field correlation function g_{1} with weights of (g_{2} \u2212 1)^{2}${until !== undefined ? "" : ", truncated where g_{1} had decayed to a tenth of its initial value or earlier"}.`, cites: [CITE.koppel, CITE.iso22412] },
+      ...(f.diameter !== undefined ? [{ text: "Diffusion coefficients were converted to hydrodynamic diameters with the Stokes\u2013Einstein equation." }] : []),
+    ],
   };
   return out;
 }
@@ -291,9 +297,13 @@ export function zetaOf(t: Curve, o: ZetaTyped): ZetaValue | string {
 
 const MODEL_NAME: Record<Exclude<Model, "file">, string> = { smoluchowski: "Smoluchowski\u2019s equation", huckel: "H\u00fcckel\u2019s equation", henry: "Henry\u2019s equation" };
 
+/** How the sentence begins that says with which equation zeta potentials were calculated. */
+export const ZETA = "Zeta potentials were calculated ";
+export const theirZeta = (equation: string) => ({ text: `${ZETA}by the instrument software from the electrophoretic mobility with the ${equation} equation.`, cites: [CITE.delgado] as Source[] });
+
 /** The equation behind the value in a file: as it says, or as that value and the mobility show. */
-function equationIn(t: Curve): string | undefined {
-  const [s, v] = [t.sizing, zetaOf(t, { model: "smoluchowski" })];
+export function equationIn({ sizing: s }: Pick<Curve, "sizing">): string | undefined {
+  const v = zetaOf({ x: new Float64Array(), y: new Float64Array(), sizing: s } as Curve, { model: "smoluchowski" });
   if (s?.model || typeof v === "string" || !s?.zeta) return s?.model;
   const factor = (1.5 * v.zeta) / s.zeta;
   return Math.abs(factor - 1.5) < 0.05 ? "Smoluchowski" : Math.abs(factor - 1) < 0.03 ? "H\u00fcckel" : undefined;
@@ -354,10 +364,10 @@ export function zetaReport(t: Curve, o: ZetaTyped, mates: Curve[] = [t]): Report
   if (highest > 0 && Math.max(t.y[0], t.y[t.y.length - 1]) > 0.05 * highest) out.cautions.push("The distribution runs out of the range that was measured, so its mean and width are off.");
   if (all.length > 2 && statsOf(all).sd > 5) out.cautions.push(`The repeats scatter by ${mv(statsOf(all).sd)} mV. Bubbles on the electrodes, particles that settle and a pH that drifts do that.`);
   out.written = {
-    result: `${all.length > 1 ? sampleOf(t.name) : t.name}: a zeta potential of ${all.length > 1 ? `${spread(all)} mV (n = ${all.length})` : `${mv(v.zeta)} mV`}${s.mobility !== undefined && all.length < 2 ? `, from a mobility of ${full(s.mobility, 3)} \u00d7 10^{\u22128} m^{2} V^{\u22121} s^{\u22121}` : ""}.`,
+    result: `${all.length > 1 ? sampleOf(t.name) : t.name}: a zeta potential of ${all.length > 1 ? `${spread(all)} mV (n = ${all.length})` : `${mv(v.zeta)} mV`}${s.mobility !== undefined && all.length < 2 ? `, from an electrophoretic mobility of ${full(s.mobility, 3)} \u00d7 10^{\u22128} m^{2} V^{\u22121} s^{\u22121}` : ""}.`,
     method: [
-      ...(v.from === "mobility" ? [{ text: `Zeta potentials were calculated from the electrophoretic mobility with ${named}${v.ka !== undefined ? `, with f(\u03baa) = ${figure(v.factor!, 3)} for a diameter of ${figure(o.diameter!)} nm and ${figure(o.salt!)} mM of salt` : ""}.`, cites: [o.model === "henry" ? CITE.ohshima : CITE.delgado] as Source[] }] : theirs ? [{ text: `The program of the instrument calculated zeta potentials from the electrophoretic mobility with ${theirs}\u2019s equation.`, cites: [CITE.delgado] as Source[] }] : []),
-      ...(all.length > 1 ? [{ text: "Values are means and standard deviations of repeated measurements." }] : []),
+      ...(v.from === "mobility" ? [{ text: `${ZETA}from the electrophoretic mobility with ${named}${v.ka !== undefined ? `, with f(\u03baa) = ${figure(v.factor!, 3)} for a diameter of ${figure(o.diameter!)} nm and an ionic strength of ${figure(o.salt!)} mM` : ""}.`, cites: [o.model === "henry" ? CITE.ohshima : CITE.delgado] as Source[] }] : theirs ? [theirZeta(theirs)] : []),
+      ...(all.length > 1 ? [REPEATS] : []),
     ],
   };
   return out;

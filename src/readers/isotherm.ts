@@ -332,8 +332,10 @@ function measuredIn(grids: Grid[], source: string): { list: Measured[]; from: Se
 /** Sheets with isotherms and what they offer. The others are left to the usual reader, unless they belong to the report of an instrument. */
 export function isothermSets(grids: Grid[], source: string): { sets: OfferSet[]; taken: Set<Grid> } {
   const { list, from, report } = measuredIn(grids, source);
-  const listed = grids[0]?.columns.length < 12 ? readListed(Array.from({ length: Math.min(5000, grids[0].columns[0].length) }, (_, r) => grids[0].columns.map((c) => c[r])), source) : null;
-  const curves = listed ? listed.map((t) => ({ t, detail: grids[0].title })) : list.flatMap((m, i) => (isotherm(m, source) ? [{ t: isotherm(m, source)!, detail: `${m.detail} ${i + 1}` }] : []));
+  // an empty sheet, or one with only a chart, can stand before the data
+  const first = grids.find((g) => g.columns.length);
+  const listed = first && first.columns.length < 12 ? readListed(Array.from({ length: Math.min(5000, first.columns[0].length) }, (_, r) => first.columns.map((c) => c[r])), source) : null;
+  const curves = listed ? listed.map((t) => ({ t, detail: first!.title })) : list.flatMap((m, i) => (isotherm(m, source) ? [{ t: isotherm(m, source)!, detail: `${m.detail} ${i + 1}` }] : []));
   if (!curves.length) return { sets: [], taken: new Set() };
   return { sets: [{ kind: "part", title: "Isotherms", about: "", offers: distinct(curves.map(({ t, detail }) => ({ name: t.name, detail, points: t.x.length, read: () => t }))) }], taken: report || listed ? new Set(grids) : from };
 }

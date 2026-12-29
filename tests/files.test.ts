@@ -148,6 +148,14 @@ describe("Excel", () => {
     same(a.x, wave);
     same(b.y, band(530));
   });
+  it("reads the second sheet where the first is empty or holds only a chart", async () => {
+    const got = traces(await openFile(xlsx([], undefined, { UV: ROWS }, "Sheet1"), "a.xlsx"));
+    expect(got.map((s) => [s.name, s.kind])).toEqual([["Dot A", "absorption"], ["Dot B & C", "absorption"]]);
+    same(got[0].y, band(470));
+    const { sets } = collection(await openFile(xlsx([], chart("UV!$B$3:$B$43").replaceAll("'My data'", "UV"), { UV: ROWS }, "Figure"), "a.xlsx"));
+    expect(sets.map((s) => [s.kind, s.title])).toEqual([["graph", "Two dots"], ["sheet", "UV"]]);
+    for (const nothing of [xlsx([]), xls([])]) await expect(openFile(nothing, "a.xls")).rejects.toThrow("No columns to plot were found in this workbook");
+  });
   it("offers a chart before the sheet it was drawn from", async () => {
     const { sets } = collection(await openFile(xlsx(ROWS, chart("'My data'!$B$3:$B$43")), "a.xlsx"));
     expect(sets.map((s) => [s.kind, s.title, s.about])).toEqual([["graph", "Two dots", "PL & more"], ["sheet", "My data", ""]]);

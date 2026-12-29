@@ -583,6 +583,8 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const cell = good.some((s) => isElectric(s.kind)) ? cellSettings(lines.slice(0, start)) : {};
   const sized = isWavelengthTitle(text1(0)) && !across && !told?.kind && good.every((s) => s.kind === "other") ? bySize(good) : null;
   if (sized?.note) good[0].warnings = [...good[0].warnings, sized.note];
+  const lamp = (s: Spectrum) => BASELINE.test(s.name) || (/^cary\b/i.test(recorded?.instrument ?? "") && /^baseline\b/i.test(s.name));
+  if (!good.every(lamp)) for (const s of good) if (lamp(s)) s.hidden = true;
   return checkG(good.map((s) => {
     if (isElectric(s.kind)) return { ...s, recorded: { ...cell, ...s.recorded } };
     const kind = told?.kind ?? sized?.kind ?? s.kind;
@@ -590,6 +592,9 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     return { ...s, ...told, kind, ...(kind !== s.kind && kind !== "other" && { yTitle: undefined, ...((kind === "transmittance" || kind === "reflectance") && s.y.some((v) => v > 1.5) && { yUnit: "%" }) }), ...((told?.recorded || corrected) && { recorded: { ...s.recorded, ...told?.recorded, ...corrected } }) };
   }));
 }
+
+/** Cary spectrometers save the baselines that they measured beside the samples. Those stay in the list, but aren't plotted, as in files of their own. */
+const BASELINE = /^baseline\b.*\d\s*%\s*T\b|^\d+\s*%\s*T\s+baseline\b/i;
 
 /** The titles in a line where blanks part the cells, and stand inside the titles as well. */
 export function whole(cells: string[], line: string, sep: string, many: number): string[] {

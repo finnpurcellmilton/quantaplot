@@ -502,3 +502,14 @@ describe("the properties that programs of Edinburgh Instruments write over the r
     for (const [how, found] of await ways(rows)) expect([how, ...found.map((t) => [t.name, t.kind, t.xUnit])]).toEqual([how, ["QD1", "decay", "ns"]]);
   });
 });
+
+test("the baselines that a Cary spectrometer saves beside the samples stay in the list, but aren't plotted", async () => {
+  const pairs = (names: string[]) => [names.flatMap((n) => [n, ""]).join(","), names.map((n) => `${W},${/%T/.test(n) ? "%T" : "Abs"}`).join(","), ...NM.map((nm) => names.map((n, i) => `${nm},${/%T/.test(n) ? 100 + nm / 1e4 : bell(nm, 450 + 20 * i)}`).join(","))];
+  const cary = ["", "Dots 1", "Collection Time: 05/01/2026 10:00:00", "Instrument                   Cary 60", "Scan Software Version: 5.0.0.999"];
+  const shown = async (names: string[], more: string[] = []) => (await text([...pairs(names), ...more].join("\r\n"))).map((t) => [t.name, t.kind, t.hidden ?? false]);
+  expect(await shown(["Baseline 100%T", "Dots 1", "Dots 2"])).toEqual([["Baseline 100%T", "transmittance", true], ["Dots 1", "absorption", false], ["Dots 2", "absorption", false]]);
+  expect(await shown(["Baseline", "Dots 1"], cary)).toEqual([["Baseline", "absorption", true], ["Dots 1", "absorption", false]]);
+  // one that is all there is can be looked at, and so can what somebody calls so in a table of their own
+  expect(await shown(["Baseline 100%T"])).toEqual([["Baseline 100%T", "transmittance", false]]);
+  expect(await shown(["Baseline", "Dots 1"])).toEqual([["Baseline", "absorption", false], ["Dots 1", "absorption", false]]);
+});

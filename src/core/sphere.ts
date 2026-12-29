@@ -149,7 +149,7 @@ export function sphereReport(o: SphereInput, r: SphereYield, corrected = false):
   say(`With the sample in the beam (${b ? "c" : "s"})`, c);
   if (b) {
     out.steps.push(`The beam lost A = 1 \u2212 L_{c}/L_{b} = 1 \u2212 ${figure(c.line, 5)}/${figure(b.line, 5)} = ${figure(r.absorbed)} of its photons in the sample.`);
-    out.steps.push(`\u03a6 = (E_{c} \u2212 (1 \u2212 A)E_{b}) / (L_{a}A) = ${figure(r.phi, 3)}, with the light without a sample taken off each E. The part with E_{b} is what the sample sends out when only scattered light reaches it.`);
+    out.steps.push(`\u03a6 = (E_{c} \u2212 (1 \u2212 A)E_{b}) / (L_{a}A) = ${figure(r.phi, 3)}, with the light without a sample subtracted from each E. The part with E_{b} is what the sample sends out when only scattered light reaches it.`);
   } else {
     out.steps.push(`The sample absorbed L_{a} \u2212 L_{s} = ${figure(a.line - c.line, 5)} photons, which is ${percent(r.absorbed)} of them, and sent out E_{s} \u2212 E_{a} = ${figure(c.band - a.band, 5)}.`);
     out.steps.push(`\u03a6 = (E_{s} \u2212 E_{a}) / (L_{a} \u2212 L_{s}) = ${figure(r.phi, 3)}.`);

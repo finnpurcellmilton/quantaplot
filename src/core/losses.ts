@@ -210,7 +210,7 @@ export function lossReport(t: Mass, rows: LossRow[], r: LossRow, more: LossExtra
   if (l.to - l.from > 5 && Math.abs(l.before) > 110) cautions.push("The mass is above 100% here. Check the mass that was typed in at the instrument.");
   const counted = rows.filter((q) => !q.out);
   const left = leftAt(t, more.end);
-  if (left && left.mass < -0.3) cautions.push(`The mass goes below zero, to ${share(left.mass)}. The zero of the balance has moved, or a run with an empty pan wasn\u2019t taken off, so the losses can be off by as much.`);
+  if (left && left.mass < -0.3) cautions.push(`The mass goes below zero, to ${share(left.mass)}. The zero of the balance has moved, or a run with an empty pan wasn\u2019t subtracted, so the losses can be off by as much.`);
   const said = counted.map((q) => `${q.of.running !== undefined || q.of.begun !== undefined ? "at least " : ""}${share(Math.abs(q.of.loss))}${q.name ? ` (${q.name})` : ""} ${q.of.loss < 0 ? "gained " : ""}from ${figure(q.stage.from, 3)} to ${figure(q.stage.to, 3)} \u00b0C (fastest at ${figure(q.at, 3)} \u00b0C)`);
   const losses = counted.length > 0 && counted.every((q) => q.of.loss > 0);
   return {

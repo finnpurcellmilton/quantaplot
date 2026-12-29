@@ -92,7 +92,7 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
     if (p.fid && p.made) steps.append(field("Begin with", choice([["file", "The spectrum in the file"], ["signal", "The recorded signals"]], how.from, "What to begin with", (v) => set({ ...startPlane(p), from: v as PlaneHow["from"], phase: undefined, flip: undefined, moved: how.moved, by: how.by }))));
     const own = how.from === "signal" && p.fid !== undefined;
     if (sameNucleus(p)) steps.append(check("Keep only what is on both sides of the diagonal", how.even === true, "plane-even", (on) => set({ even: on || undefined })));
-    if (signed(p) && !onlySizes(p.sort)) steps.append(check("Turn the signs of all peaks round", how.flip === true, "plane-flip", (on) => set({ flip: on || undefined })));
+    if (signed(p) && !onlySizes(p.sort)) steps.append(check("Invert the signs of all peaks", how.flip === true, "plane-flip", (on) => set({ flip: on || undefined })));
     if (steps.childElementCount) body.push(steps);
 
     if (own && p.fid!.mode !== "size") {
@@ -190,7 +190,7 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
     const body: HTMLElement[] = [];
     body.push(el("div", { className: "fields" },
       field("Broaden the lines by (Hz)", numberBox(String(how.broaden), "How much wider to make the lines, in Hz", (v) => v >= 0 && v < 1000 && set({ broaden: v }))),
-      check("Take off the baseline", how.flat, "dosy-flat", (on) => set({ flat: on })),
+      check("Subtract the baseline", how.flat, "dosy-flat", (on) => set({ flat: on })),
     ));
 
     const phase = el("fieldset", {}, el("legend", {}, "Phase of all spectra"));

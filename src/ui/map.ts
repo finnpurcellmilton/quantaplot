@@ -261,13 +261,13 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
     const differs = whatDiffers(n);
     if (!n.known) form.append(...differs);
     if (isScan(n)) {
-      form.append(field("Scattered light", choice([["cut", "Leave it out"], ["fill", "Replace it with straight lines"], ["show", "Show it"]], n.asked.light, "What to do with scattered light", (v) => {
+      form.append(field("Scattered light", choice([["cut", "Remove it"], ["fill", "Remove it and interpolate"], ["show", "Show it"]], n.asked.light, "What to do with scattered light", (v) => {
         set.light = v as Asked["light"];
         again();
       })));
       if (n.asked.light !== "show") {
         const measured = typeof n.land === "string" ? undefined : n.land.scatter.find((q) => q.of !== "raman")?.half;
-        form.append(field("Within \u00b1 (nm)", typed(set.half, "Half the width of what is left out, in nm", (v) => (set.half = v), set.half ? "" : measured === undefined ? "none found" : String(Number(measured.toFixed(1))))));
+        form.append(field("Within \u00b1 (nm)", typed(set.half, "Half the width of what is removed, in nm", (v) => (set.half = v), set.half ? "" : measured === undefined ? "none found" : String(Number(measured.toFixed(1))))));
       }
     }
     if (set.style !== "map") {
@@ -314,7 +314,7 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
       again();
     })));
     if (isScan(n) && n.asked.light !== "show") {
-      more.push(field("Raman line of the solvent", choice([["", "Leave it"], ["water", "Take out that of water"], ["organic", "Take out that of an organic solvent"]], set.raman, "Raman line of the solvent", (v) => {
+      more.push(field("Raman line of the solvent", choice([["", "Leave it"], ["water", "Remove that of water"], ["organic", "Remove that of an organic solvent"]], set.raman, "Raman line of the solvent", (v) => {
         set.raman = v;
         again();
       })));
@@ -373,10 +373,10 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
     };
     const take = (id: string, text: string, along: boolean) => el("button", { type: "button", id, onclick: () => slice(along) }, text);
     return el(
-      "fieldset", {}, el("legend", {}, "Take a spectrum out"),
+      "fieldset", {}, el("legend", {}, "Extract a spectrum"),
       el("div", { className: "fields" },
-        field("Excitation at (nm)", box("Excitation wavelength of the emission spectrum to take out", ex, (v) => (set.ex = v))), take("slice-emission", "Emission spectrum", true),
-        field("Emission at (nm)", box("Emission wavelength of the excitation spectrum to take out", em, (v) => (set.em = v))), take("slice-excitation", "Excitation spectrum", false)),
+        field("Excitation at (nm)", box("Excitation wavelength of the emission spectrum to extract", ex, (v) => (set.ex = v))), take("slice-emission", "Emission spectrum", true),
+        field("Emission at (nm)", box("Emission wavelength of the excitation spectrum to extract", em, (v) => (set.em = v))), take("slice-excitation", "Excitation spectrum", false)),
       el("p", { className: "small" }, set.style === "map" ? "A click on the map fills in both wavelengths. The spectrum is added to the traces." : "The spectrum is added to the traces."),
     );
   }
@@ -504,7 +504,7 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
       view: ends(land.grid.x),
       yRange: ends(land.grid.y),
       shape: 0.8,
-      hint: `Move over the map to read it, and drag across a part to zoom. Double-click to see everything.${isScan(n) ? " A click picks the wavelengths of a spectrum to take out." : ""}`,
+      hint: `Move over the map to read it, and drag across a part to zoom. Double-click to see everything.${isScan(n) ? " A click picks the wavelengths of a spectrum to extract." : ""}`,
       read: (x, y) => reading(n, land, x, y),
       zoomed(part) {
         [set.low, set.high] = part ? part.map((v) => String(Number(v.toPrecision(5)))) : ["", ""];

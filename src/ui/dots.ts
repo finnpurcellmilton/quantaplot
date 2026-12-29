@@ -85,7 +85,7 @@ export function dotsTool(p: Parts): ToolPanel {
       box(places.length ? "or at (nm)" : "First band at (nm)", "typed", places.length ? "optional" : ""),
     );
     if (c.epsilon) first.append(box("Path length (cm)", "path"), box("Diluted (times)", "diluted"));
-    form.append(check("Take off a flat background", set.background, (on) => {
+    form.append(check("Subtract a flat background", set.background, (on) => {
       set.background = on;
       again();
     }));

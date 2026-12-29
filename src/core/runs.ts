@@ -199,7 +199,7 @@ export function runReport(t: Trace, rows: RunRow[], row: RunRow, o: RunOptions):
   }
   if (row.noise) {
     results.push({ name: "Signal to noise", value: figure(row.noise.ratio, 3) });
-    steps.push(`Signal to noise: S/N = 2H/h = 2 \u00d7 ${figure(row.height)} / ${figure(row.noise.h, 3)} = ${figure(row.noise.ratio, 3)}. The noise h is the distance from the lowest to the highest reading between ${row.noise.from.toFixed(2)} and ${minutes(row.noise.to, 2)}, once a straight drift is taken off.`);
+    steps.push(`Signal to noise: S/N = 2H/h = 2 \u00d7 ${figure(row.height)} / ${figure(row.noise.h, 3)} = ${figure(row.noise.ratio, 3)}. The noise h is the distance from the lowest to the highest reading between ${row.noise.from.toFixed(2)} and ${minutes(row.noise.to, 2)}, once a straight drift is subtracted.`);
   }
   if (row.maker) steps.push(`The program of the instrument gave this peak an area of ${withUnit(row.maker.area, unit)}${row.maker.from !== undefined ? `, from ${minutes(row.maker.from)} to ${minutes(row.maker.to!)}` : ""}. That is ${figure((100 * row.maker.area) / row.area, 3)}% of the area above.`);
 

@@ -196,8 +196,8 @@ export function statesTool(p: Parts): ToolPanel {
         c.onchange = () => edit(i, { [key]: c.checked });
         return c;
       };
-      const off = el("button", { type: "button", className: "quiet", title: "Take this state out" }, "\u00d7");
-      off.setAttribute("aria-label", `Take out state ${i + 1}`);
+      const off = el("button", { type: "button", className: "quiet", title: "Remove this state" }, "\u00d7");
+      off.setAttribute("aria-label", `Remove state ${i + 1}`);
       off.onclick = () => {
         own(t).rows.splice(i, 1);
         again();

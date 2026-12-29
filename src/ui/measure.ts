@@ -337,7 +337,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   /** Adds a measurement to the methods text, or takes it out. */
   function keep(m: Kept): HTMLElement {
     const b = el("button", { type: "button", className: "quiet", id: "keep-measurement" });
-    const tell = () => (b.textContent = whereKept(m) >= 0 ? "Take it out of the methods text" : plotted() ? "Keep it in the methods text" : "Add it to the methods text");
+    const tell = () => (b.textContent = whereKept(m) >= 0 ? "Remove it from the methods text" : plotted() ? "Keep it in the methods text" : "Add it to the methods text");
     tell();
     b.onclick = () => {
       const at = whereKept(m);
@@ -367,7 +367,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
         host.redraw();
       })));
     } else if (t.kind !== "cd" && t.kind !== "g") {
-      form.append(check("Take off a flat background", peaks.background, (on) => {
+      form.append(check("Subtract a flat background", peaks.background, (on) => {
         peaks.background = on;
         render();
       }));
@@ -736,7 +736,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
         field("Excitation (nm)", number(qy.excitation, "Excitation wavelength in nm", (v) => (qy.excitation = v))),
         field("Integrate from (nm)", number(qy.from, "Integrate from, in nm", (v) => (qy.from = v), "start")),
         field("to (nm)", number(qy.to, "Integrate to, in nm", (v) => (qy.to = v), "end")),
-        check("Take off a straight line between the ends of the range", qy.background, (on) => {
+        check("Subtract a straight line between the ends of the range", qy.background, (on) => {
           qy.background = on;
           result();
         }),

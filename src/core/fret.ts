@@ -101,7 +101,7 @@ export function transfer(o: TransferInput): Transfer | string {
   });
   const product = x.map((v, i) => emission[i] * epsilon[i] * v ** 4);
   const [light, overlap] = [area(x, emission), area(x, product)];
-  if (!(light > 0)) return "The emission of the donor adds up to nothing. Take off its background.";
+  if (!(light > 0)) return "The emission of the donor adds up to nothing. Subtract its background.";
   if (!(overlap > 0)) return "The two spectra don't overlap, so no energy can go over this way.";
   const j = overlap / light;
   const r0 = FORSTER * ((o.kappa * o.phi * j) / o.n ** 4) ** (1 / 6);

@@ -206,7 +206,7 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   const end = f.type === "trough" ? "bottom" : "top";
 
   out.results.push({ name: f.type === "trough" ? "Trough" : "Peak", value: `${position(p.x, unit)} ${u}`.trim(), note: e ? `${e.x.toFixed(3)} eV` : undefined });
-  if (background) out.steps.push(`A flat background of ${figure(flatBackground(part))}, the mean of the lower end of the trace, is taken off first.`);
+  if (background) out.steps.push(`A flat background of ${figure(flatBackground(part))}, the mean of the lower end of the trace, is subtracted first.`);
   if (p.flat) out.steps.push(`${s.raw ? "As recorded, the" : "The"} ${end} is flat from ${position(p.flat[0], unit)} to ${position(p.flat[1], unit)} ${u}, where the readings stop at one value, so it is missing. The position is the middle of that, ${position(p.x, unit)} ${u}.`);
   else out.steps.push(`${word} point: a smooth curve through the ${p.fitted} readings around the top puts it at ${position(p.x, unit)} ${u}. ${p.error >= (photon ? 0.05 : 0.5) ? `Their scatter and the shape of the band make that uncertain by about \u00b1${figure(p.error, 1)} ${u}.` : `Readings are ${figure(p.step, 2)} ${u} apart.`}`);
 
@@ -257,7 +257,7 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   else if (p.flat) out.cautions.push(`${CUT} The true peak is higher, its width is smaller, and it can be anywhere in the flat part.`);
   if (s.kind !== "cd" && s.kind !== "g" && !background && broad) {
     const left = flatBackground(part) / p.height;
-    if (left > 0.03) out.cautions.push(`The lower end of this trace is at ${Math.round(100 * left)}% of the peak. If that is background${s.kind === "emission" ? " and not emission" : s.kind === "absorption" ? " or scattering" : ""}, take it off, or the width comes out too large.`);
+    if (left > 0.03) out.cautions.push(`The lower end of this trace is at ${Math.round(100 * left)}% of the peak. If that is background${s.kind === "emission" ? " and not emission" : s.kind === "absorption" ? " or scattering" : ""}, subtract it, or the width comes out too large.`);
   }
   return out;
 }
@@ -358,7 +358,7 @@ function hasEdge(s: Trace): boolean {
 /** What absorbs or scatters below the edge spoils the gap: how, and what to do about it. */
 function underEdge(s: Trace, transition: Transition, edge: Edge, range: [number, number]): string[] {
   const own = s.kind === "absorption";
-  const wash = "take that off first (Prepare the data, Take off a baseline)";
+  const wash = "subtract that first, with \u201cSubtract a baseline\u201d under \u201cPrepare the data\u201d";
   if (inDoubt(edge, transition)) {
     const climbs = `Just below ${edge.gap.toFixed(2)} eV, where this line ends, the plot still climbs at ${(100 * edge.foot!).toFixed(0)}% of its slope`;
     const scatter = own ? ` If the sample scatters light, ${wash}.` : "";
@@ -367,10 +367,10 @@ function underEdge(s: Trace, transition: Transition, edge: Edge, range: [number,
   }
   const lift = lifted(s, transition, edge, range);
   if (!lift) return [];
-  const less = `With its mean taken off \u03b1 before the plot is made, the line meets zero at ${lift.gap.toFixed(2)} eV.`;
+  const less = `With its mean subtracted from \u03b1 before the plot is made, the line meets zero at ${lift.gap.toFixed(2)} eV.`;
   if (edge.base) return transition === "direct" || lift.grows ? [] : [`There is signal below the edge. If it goes on under the edge, this answer is too high, because the root in this plot bends it. ${less}`];
   const low = "There is signal below the edge, which makes this answer too low.";
-  if (!lift.grows) return [`${low} ${less}${own ? " Set the trace to zero there first (Prepare the data, Set to zero)." : ""}`];
+  if (!lift.grows) return [`${low} ${less}${own ? " Set the trace to zero there first, with \u201cSet to zero\u201d under \u201cPrepare the data\u201d." : ""}`];
   return [`${low} ${own ? `It grows with the energy, as scattered light does, so ${wash}, and read the gap again.` : "Take the line to the baseline below the edge instead."}`];
 }
 
@@ -503,9 +503,9 @@ function endsDoubt(name: string, i: Emitted, off: "low" | "high"): string | unde
   const later = last > first;
   const at = `${i.range[later ? 1 : 0].toFixed(0)} nm`;
   const high = `${Math.round(100 * i.cut)}% of its height`;
-  if (i.line > 0.1 || (i.line > 0 && i.cut > STILL)) return `The straight line takes off ${i.line < 1 ? `${Math.round(100 * i.line)}%` : "all"} of the area of ${name}, which is still at ${high} at ${at}. That is right only if the solvent alone gives as much light there. If it is emission that goes on beyond the range, leave the line out.`;
+  if (i.line > 0.1 || (i.line > 0 && i.cut > STILL)) return `The straight line subtracts ${i.line < 1 ? `${Math.round(100 * i.line)}%` : "all"} of the area of ${name}, which is still at ${high} at ${at}. That is right only if the solvent alone gives as much light there. If it is emission that goes on beyond the range, leave the line out.`;
   if (!(i.cut > STILL)) return undefined;
-  if (Math.min(first, last) > STILL && Math.abs(first - last) < 0.05) return `${name} is still at ${high} at both ends of the range. If the solvent alone gives as much light, take off a scan of it under \u201cPrepare the data\u201d, or else the straight line between the ends. If it is emission, widen the range.`;
+  if (Math.min(first, last) > STILL && Math.abs(first - last) < 0.05) return `${name} is still at ${high} at both ends of the range. If the solvent alone gives as much light, subtract a scan of it under \u201cPrepare the data\u201d, or else the straight line between the ends. If it is emission, widen the range.`;
   return `${name} is still at ${high} at ${at}, where the range ${later ? "ends" : "begins"}. Emission beyond that isn\u2019t counted, which makes the yield too ${off}. Widen the range, or record more of the spectrum if you can.`;
 }
 
@@ -516,7 +516,7 @@ const LOST = 0.05;
 function lostDoubt(name: string, l: Lost, absorbance: number, excitation: number, off: "low" | "high"): string {
   const [end, at] = [`${figure(l.left, 2)} at ${l.range[1].toFixed(0)} nm`, `at ${figure(excitation)} nm`];
   if (l.here < 0) return `The absorbance of ${name} goes down to ${end}. No sample has one below zero, so its baseline is too low, and the absorbance ${at} was read too low with it. That makes the yield too ${off === "low" ? "high" : "low"}. Set it to zero where nothing is absorbed, under \u201cPrepare the data\u201d.`;
-  return `The absorbance of ${name} is still ${end}. If nothing is absorbed there, that is scattered light or an offset of the baseline. About ${figure(l.here, 2)} of the ${figure(absorbance, 3)} ${at} is then no absorbed light, which makes the yield too ${off}. Take it off under \u201cPrepare the data\u201d, with \u201cTake off a baseline\u201d.`;
+  return `The absorbance of ${name} is still ${end}. If nothing is absorbed there, that is scattered light or an offset of the baseline. About ${figure(l.here, 2)} of the ${figure(absorbance, 3)} ${at} is then no absorbed light, which makes the yield too ${off}. Subtract it under \u201cPrepare the data\u201d, with \u201cSubtract a baseline\u201d.`;
 }
 
 /** The working of a quantum yield. `solutions` are those of the sample and of the reference, as they were counted. What a series of them says of itself is added in `yieldFrom`. */
@@ -607,7 +607,7 @@ export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solut
 
   const none = [...sample, ...reference].filter((q) => !(q.area > 0));
   const found = !none.length && Number.isFinite(y.phi);
-  if (none.length) out.cautions.unshift(`No light is left of ${list(none.map((q) => q.name))}, so there is no yield. ${o.background ? "The straight line took off more than there was." : "More was taken off as a blank or background than there was."}`);
+  if (none.length) out.cautions.unshift(`No light is left of ${list(none.map((q) => q.name))}, so there is no yield. ${o.background ? "The straight line subtracted more than there was." : "More was subtracted as a blank or background than there was."}`);
   out.results.push({
     name: "Quantum yield",
     value: found ? percent(y.phi) : "\u2014",

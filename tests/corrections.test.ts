@@ -153,10 +153,10 @@ describe("spikes", () => {
     const y = noisy.slice();
     y[300] += 4000;
     const t = trace({ x, y, kind: "other", xUnit: "raman" });
-    expect(setPrep(t, { spikes: 15 })).toEqual(["One spike was taken away, at 750 cm\u207b\u00b9. Check that none of them was a band."]);
+    expect(setPrep(t, { spikes: 15 })).toEqual(["One spike was removed, at 750 cm\u207b\u00b9. Check that none of them was a band."]);
     expect(t.raw!.y[300]).toBe(y[300]);
     expect(Math.abs(t.y[300] - clean[300])).toBeLessThan(200);
-    expect(inShort(t)).toBe("spikes taken away");
+    expect(inShort(t)).toBe("spikes removed");
     const said = methods({ traces: [t], unit: "raman", normalise: "none", rescaled: false, strip: false, labelled: false, structures: [] }, [t], [], "0").methods.join(" ");
     expect(said).toContain("Raman spectra were recorded on [instrument] with a laser at");
     expect(said).not.toMatch(/slits|path length/);
@@ -372,7 +372,7 @@ describe("the order of the steps", () => {
     const bad = JSON.parse(writeWork(work, "0"));
     Object.assign(bad.traces[0].prep, { spikes: "many", under: { way: "smooth", width: -3 }, response: { name: "x", x: [2, 1], y: [1, 1] }, inner: { ...bad.traces[0].prep.inner, fixed: null } });
     expect(Object.keys((readWork(JSON.stringify(bad)).traces[0] as Preparable).prep!)).toEqual(["level", "times", "smooth", "keep"]);
-    expect(inShort(t)).toBe("spikes taken away, corrected for the detector, corrected for the inner filter effect, smooth baseline subtracted, set to zero from 690 to 700 nm, \u00d7 3, smoothed over 7, cut to 520 to 690 nm");
+    expect(inShort(t)).toBe("spikes removed, corrected for the detector, corrected for the inner filter effect, smooth baseline subtracted, set to zero from 690 to 700 nm, \u00d7 3, smoothed over 7, cut to 520 to 690 nm");
     const texts = preparation([t]).map((s) => s.text.slice(0, 26));
     expect(texts).toEqual(["Spikes from cosmic rays, o", "The spectrum was corrected", "The spectrum was corrected", "A smooth baseline, stiff e", "The mean from 690 to 700 n", "The spectrum was multiplie", "The spectrum was smoothed "]);
     // a mean knows how its parts were prepared, without their numbers

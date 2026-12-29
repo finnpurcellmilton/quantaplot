@@ -410,7 +410,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
         form.append(
           field(`At${unit}`, typed(set.at || String(a.taking.at ?? ""), `Read each spectrum at${unit}`, (v) => (set.at = v))),
           field(`Mean over \u00b1${unit}`, typed(set.around, `Take the mean of the readings this far to either side${unit}`, (v) => (set.around = v), "one reading")),
-          field("With a second place", choice([["", "No"], ["minus", "Take its value off"], ["over", "Divide by its value"]], set.second, "What to do with a second place", (v) => {
+          field("With a second place", choice([["", "No"], ["minus", "Subtract its value"], ["over", "Divide by its value"]], set.second, "What to do with a second place", (v) => {
             set.second = v as Settings["second"];
             again();
           })),
@@ -419,7 +419,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
       } else if (!FROM_PARTICLES.has(take)) {
         form.append(field(`From${unit}`, typed(set.from, `From${unit}`, (v) => (set.from = v), "start")), field(`to${unit}`, typed(set.to, `To${unit}`, (v) => (set.to = v), "end")));
         if (take === "area") {
-          form.append(check("Take off a straight line between the ends", set.background, (on) => {
+          form.append(check("Subtract a straight line between the ends", set.background, (on) => {
             set.background = on;
             again();
           }));

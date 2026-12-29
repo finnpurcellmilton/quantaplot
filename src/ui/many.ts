@@ -536,7 +536,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
         el("div", { className: "row" }, copy, save, ...charts(columns, rows), ...compared(k, rows), el("button", { type: "button", className: "quiet", id: "many-tell", onclick: () => {
           k.told = !k.told;
           changed();
-        } }, k.told ? "Take it out of the methods text" : "Add it to the methods text"), copied),
+        } }, k.told ? "Remove it from the methods text" : "Add it to the methods text"), copied),
       );
     }
     return { parts, jobs };

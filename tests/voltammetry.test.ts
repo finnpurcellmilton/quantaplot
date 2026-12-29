@@ -562,7 +562,7 @@ describe("preparing potentials and currents", () => {
   test("each step is in the note on the list and in the methods text", () => {
     const t = { ...cv(), prep: undefined, readings: undefined } as unknown as Spectrum & Preparable;
     setPrep(t, { flip: true, resistance: 25, area: 0.0707, against: { from: "Ag/AgCl (3 M KCl)", to: "RHE", shift: 0.21 + 13 * NERNST, pH: 13, at: 0.21 } });
-    expect(inShort(t)).toBe("current turned over, corrected for 25 \u03a9, against RHE, divided by 0.0707 cm^{2}");
+    expect(inShort(t)).toBe("current inverted, corrected for 25 \u03a9, against RHE, divided by 0.0707 cm^{2}");
     const said = preparation([t]).map((s) => s.text).join("\n");
     expect(said).toContain("so that oxidation gives a positive one");
     expect(said).toContain("E \u2212 IR for a resistance R of 25 \u03a9");

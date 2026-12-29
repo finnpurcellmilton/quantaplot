@@ -187,7 +187,7 @@ export function atomsReport(sample: string, atoms: Atom[], ways: Ways, missing: 
     const beside = leftBeside(a.line.trace, core, range, `is counted for ${nameOf(core)}`);
     if (beside) doubt(beside);
     const others = strangers(a.line, lines);
-    if (others.length) doubt(`${list(others)} ${others.length === 1 ? "lies" : "lie"} in the range of ${nameOf(core)} and adds to its area. Use another line, or take off what the other element should give.`);
+    if (others.length) doubt(`${list(others)} ${others.length === 1 ? "lies" : "lie"} in the range of ${nameOf(core)} and adds to its area. Use another line, or subtract what the other element should give.`);
   }
   const carbon = atoms.find((a) => a.line.core.element === "C");
   if (carbon && carbon.share.v > 0.05 && atoms.length > 2) step("Carbon from the air lies on top of nearly every sample. It weakens the lines of everything below it, those of slow electrons the most. The ratios of the other elements say more than their shares.");

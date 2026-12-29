@@ -297,7 +297,7 @@ export function landscapeReport(l: Landscape, o: Asked, t: Told): Report | null 
   if (top.edgeY) out.cautions.push(`The highest point is at the edge of the map, where the excitation is ${ex.toFixed(1)} nm. The real maximum can lie outside it.`);
   if (top.edgeX) out.cautions.push(`The highest point is at the edge of the map, where the emission is ${em.toFixed(1)} nm. The real maximum can lie outside it.`);
   const near = l.scatter.find((s) => Math.abs(top.x - scatterAt(s, top.y)) < s.half + 20);
-  if (near) out.cautions.push(`Scattered light at ${NAMES[near.of]} was taken out right beside the highest point, which can move it by some nm.`);
+  if (near) out.cautions.push(`Scattered light at ${NAMES[near.of]} was removed right beside the highest point, which can move it by some nm.`);
   if (same >= 5 && limit > 0) out.cautions.push(`${same} readings have the same highest value, ${figure(limit, 5)}, so the detector was at its limit there. ${o.light === "show" ? "Heights around them mean nothing." : "If they are in a band and not in scattered light, its height and its maximum are wrong."}`);
 
   const spectra = o.what === "excitation" ? `${o.rows.length} emission spectra, recorded for excitation from ${span(ys, 1)} nm${stepOf(ys)}` : `${o.rows.length} excitation spectra, recorded for emission from ${span(ys, 1)} nm${stepOf(ys)}`;

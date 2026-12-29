@@ -286,7 +286,7 @@ export function periodReport(p: Picture, r: Period): Report {
     results: [{ name: probe ? "Period" : "Distance from fringe to fringe", value, note: `${Math.floor(r.fringes)} ${probe ? "of them on the line" : "fringes"}${r.clear < 0.35 ? ", hard to see" : ""}` }],
     steps: [
       `The ${valueName(p)} was read along the line, ${sig(length, 3)} nm long, as the mean over a strip ${p.profile!.wide} pixels wide.`,
-      "Slow changes were taken off with a parabola. The strongest period in what is left was found with a Fourier transform, and then moved until its wave leaves the least behind.",
+      "Slow changes were subtracted as a parabola. The strongest period in what is left was found with a Fourier transform, and then moved until its wave leaves the least behind.",
       `Period = ${sig(r.d, 4)} pixels \u00d7 ${sig(p.pixel!, 4)} nm = ${measured(d, 4)} nm. The noise allows \u00b1${sig(se, 1)} nm.`,
     ],
     cautions: [
@@ -327,7 +327,7 @@ export function levelNotes(p: Picture): string[] {
   if (!g || !p.level || (p.level.surface === "none" && p.level.lines === "none")) return [];
   const slope = p.pixel && isHeight(p) ? (180 / Math.PI) * Math.atan(Math.hypot(...g.tilt) / p.pixel) : 0;
   return [
-    ...(slope > 0.0005 ? [`A tilt of ${sig(slope, 2)}\u00b0 was taken off.`] : []),
+    ...(slope > 0.0005 ? [`A tilt of ${sig(slope, 2)}\u00b0 was subtracted.`] : []),
     `${p.level.flat?.length ? "The ground in the boxes" : `The ground, which is ${Math.round(100 * g.ground)}% of the picture,`} lies at zero and varies by \u00b1${sig(g.spread, 2)} ${p.zUnit} (standard deviation).`,
   ];
 }

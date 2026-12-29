@@ -289,7 +289,7 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
       done.spikes = p.spikes;
     }
     const at = found.slice(0, 8).map((s) => Number(((x[s.from] + x[s.to]) / 2).toPrecision(5)));
-    notes.push(found.length ? `${found.length === 1 ? "One spike was" : `${found.length} spikes were`} taken away, at ${list(at.map(String))}${found.length > 8 ? " and further on" : ""}${NAMED[unit] ? ` ${bareUnit(unit)}` : ""}. Check that none of them was a band.` : "No spikes were found.");
+    notes.push(found.length ? `${found.length === 1 ? "One spike was" : `${found.length} spikes were`} removed, at ${list(at.map(String))}${found.length > 8 ? " and further on" : ""}${NAMED[unit] ? ` ${bareUnit(unit)}` : ""}. Check that none of them was a band.` : "No spikes were found.");
   }
   const { response: r, inner } = p;
   const byDetector = (v: number) => {
@@ -407,9 +407,9 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
     const z = smoothBaseline({ x, y }, under.width);
     if (!z) leave("There are too few readings for a smooth baseline, so that step was left out.");
     else {
-      if (t.kind === "absorption") notes.push("A smooth baseline also takes away absorption that rises steadily towards short wavelengths, as that of quantum dots does. For scattered light, choose that instead.");
+      if (t.kind === "absorption") notes.push("A smooth baseline also removes absorption that rises steadily towards short wavelengths, as that of quantum dots does. For scattered light, choose that instead.");
       const deepest = y.reduce((m, v, i) => (v - z[i] < y[m] - z[m] ? i : m), 0);
-      if (sunk(y, z) > CUTS) notes.push(`The baseline cuts through the spectrum in places, most of all near ${figureOf(Number(x[deepest].toPrecision(3)))}${NAMED[unit] ? ` ${bareUnit(unit)}` : ""}. A smaller width follows it more closely. \u201cPlot what was taken off\u201d shows where it runs.`);
+      if (sunk(y, z) > CUTS) notes.push(`The baseline cuts through the spectrum in places, most of all near ${figureOf(Number(x[deepest].toPrecision(3)))}${NAMED[unit] ? ` ${bareUnit(unit)}` : ""}. A smaller width follows it more closely. \u201cPlot what was subtracted\u201d shows where it runs.`);
       more.under = { x, y: z };
       y = y.map((v, i) => v - z[i]);
       done.under = under;
@@ -434,9 +434,9 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
       else if (s.over !== undefined) notes.push(`The absorbance ${range} falls with the power ${s.best.toFixed(1)} of the wavelength. Scattering like that would be more than the whole absorbance near ${Math.round(s.over)} nm, so the highest power that stays below the spectrum was used, ${power}. This is the most that can be scattering, and the real amount may be less.`);
       else if (s.power < 1) notes.push(`The absorbance ${range} hardly changes: it ${s.best < 0 ? "rises towards longer wavelengths" : `falls with the power ${power} of the wavelength`}. Scattering by particles gives 1 to 4, so much of this is an offset, or the baseline of the instrument.`);
       else notes.push(`The scattering falls with the power ${power} of the wavelength. It was fitted ${range}, and what it is elsewhere is a guess that gets worse further away.`);
-      if (s.past !== undefined) notes.push(`From about ${Math.round(s.past)} nm down, the readings are too noisy or too strong to be trusted, and more than all of their absorbance was taken off in places. Leave that part out with \u201cKeep only\u201d.`);
+      if (s.past !== undefined) notes.push(`From about ${Math.round(s.past)} nm down, the readings are too noisy or too strong to be trusted, and more than all of their absorbance was subtracted in places. Leave that part out with \u201cKeep only\u201d.`);
       const share = 100 * s.share;
-      notes.push(`${share < 1 ? "Less than 1%" : `${share.toFixed(0)}%`} of the absorbance at shorter wavelengths was taken off.${scatterAt(s, b) < FAINT ? ` At ${figureOf(b)} nm the absorbance is so small (${Number(scatterAt(s, b).toPrecision(1))}) that it may be the baseline of the instrument instead.` : ""}`);
+      notes.push(`${share < 1 ? "Less than 1%" : `${share.toFixed(0)}%`} of the absorbance at shorter wavelengths was subtracted.${scatterAt(s, b) < FAINT ? ` At ${figureOf(b)} nm the absorbance is so small (${Number(scatterAt(s, b).toPrecision(1))}) that it may be the baseline of the instrument instead.` : ""}`);
     }
   }
   if (p.level && canShift(t)) {
@@ -590,11 +590,11 @@ export function inShort(t: Asked & Pick<Preparable, "averaged">): string {
   return [
     t.averaged && `mean of ${t.averaged.length}`,
     p.charge && p.charge.to !== p.charge.at && isPhoto(t) && `moved by ${signed(p.charge.to - p.charge.at)} eV, for ${p.charge.line} at ${figureOf(p.charge.to)} eV`,
-    p.spikes && canSpike(t) && "spikes taken away",
+    p.spikes && canSpike(t) && "spikes removed",
     p.response && canCorrect(t) && "corrected for the detector",
     p.inner && canCorrect(t) && "corrected for the inner filter effect",
     p.blank && `blank ${p.blank.name} ${isLight(t) ? "divided out" : "subtracted"}`,
-    p.flip && canTurn(t) && `${t.kind === "dsc" ? "heat flow" : "current"} turned over`,
+    p.flip && canTurn(t) && `${t.kind === "dsc" ? "heat flow" : "current"} inverted`,
     p.resistance && canRefer(t) && `corrected for ${figureOf(p.resistance)} ${ohmsOf(t)}`,
     p.down !== undefined && !p.flip && !p.resistance && canRefer(t) && `oxidation gives a ${p.down ? "negative" : "positive"} current`,
     p.against && canRefer(t) && `against ${p.against.to}`,

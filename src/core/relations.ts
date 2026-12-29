@@ -398,7 +398,7 @@ function quench(o: Asked, base: Answer): Answer | string {
   const x = o.readings.map((r) => r.x);
   if (x.some((v) => v < 0)) return "An amount of quencher can't be below zero. Check the numbers in the table.";
   const given = o.readings.map((r) => (o.ratio ? 1 / r.y : r.y));
-  if (given.some((v) => !(v > 0) || !Number.isFinite(v))) return "Quenching needs values above zero. Take off less background, or leave out the samples without light.";
+  if (given.some((v) => !(v > 0) || !Number.isFinite(v))) return "Quenching needs values above zero. Subtract less background, or leave out the samples without light.";
   const n = x.length;
   const y = given.map(ln);
   const fits = { one: fitCurve(x, y, QUENCH.one(x)), two: fitCurve(x, y, QUENCH.two(x)), part: fitCurve(x, y, QUENCH.part(x)) };

@@ -107,7 +107,7 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
     const buttons = el("div", { className: "row" }, el("button", { type: "button", className: "quiet", id: "upside-down", onclick: () => {
       treat(t, { phase: { ...now, zero: now.zero > 0 ? now.zero - 180 : now.zero + 180 } });
       changed([t]);
-    } }, "Turn it upside down"));
+    } }, "Invert the spectrum"));
     if (own) buttons.append(el("button", { type: "button", className: "quiet", id: "phase-again", onclick: () => {
       treat(t, { phase: undefined });
       changed([t]);
@@ -218,7 +218,7 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
     const flat = el("input", { type: "checkbox", checked: now.every((t) => t.nmr.how.flat) });
     flat.id = "nmr-flat";
     flat.onchange = () => set({ flat: flat.checked });
-    steps.append(el("label", { className: "check" }, flat, " Take off the baseline"));
+    steps.append(el("label", { className: "check" }, flat, " Subtract the baseline"));
     body.push(steps);
 
     if (one && canTurn(one.nmr)) body.push(phase(one));

@@ -183,7 +183,7 @@ describe("transitions of a DSC curve", () => {
       const melts = { at: 250, heat: -45, wide: [6, 2.6] as [number, number] };
       const burnt = of([melts, { at: 312, heat: 20, wide: [7, 9] }], 140, { to: 350 });
       expect(burnt.share).toBeCloseTo((100 * 45) / 140, 0);
-      expect(burnt.steps).toMatch(/The exothermic peak at 31\d \u00b0C came after the melting, so it isn\u2019t crystallisation and isn\u2019t taken off\./);
+      expect(burnt.steps).toMatch(/The exothermic peak at 31\d \u00b0C came after the melting, so it isn\u2019t crystallisation and isn\u2019t subtracted\./);
       // what crystallises between two peaks of melting is taken off, as it melts in the second
       const twice = of([{ at: 148, heat: -20, wide: [2, 2] }, { at: 158, heat: 8, wide: [2, 2] }, { at: 170, heat: -28, wide: [3, 2] }], 93);
       expect(Math.abs(twice.share - (100 * 40) / 93)).toBeLessThan(2);
@@ -350,7 +350,7 @@ describe("preparing curves of thermal analysis", () => {
     const was = t.y[500];
     setPrep(t, { flip: true, mass: 4 });
     expect(t.y[500]).toBeCloseTo(-was / 4, 10);
-    expect(inShort(t)).toMatch(/turned over.*4 mg/);
+    expect(inShort(t)).toMatch(/inverted.*4 mg/);
     const said = preparation([t]).map((s) => s.text).join("\n");
     expect(said).toContain("divided by the mass of the sample, 4 mg");
   });

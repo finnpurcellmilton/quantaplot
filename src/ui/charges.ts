@@ -67,7 +67,7 @@ export function chargeForm() {
     const gives = (t: Trace) => givesOf(t.prep, looks.get(t)!);
     const given = common((t) => (t.kind === "cv" ? gives(t) : 0));
     const turn = el("input", { type: "checkbox", id: "turn-current", checked: flipped === now.length, indeterminate: flipped > 0 && flipped < now.length, onchange: () => set((t) => (t.kind === "cv" ? turnedSo(gives(t), looks.get(t)!, turn.checked, t.prep?.resistance) : { flip: turn.checked || undefined })) });
-    out.push(el("label", { className: "check" }, turn, given ? `Turn the current over, so that oxidation points ${given > 0 ? "down" : "up"}` : "Turn the current over"));
+    out.push(el("label", { className: "check" }, turn, given ? `Invert the current, so that oxidation points ${given > 0 ? "down" : "up"}` : "Invert the current"));
     if (now.some((t) => t.kind === "cv")) out.push(field("Oxidation gives", choice([...(given ? [] : [["", "Differs"] as [string, string]]), ["1", "A positive current"], ["-1", "A negative current"]], given ? String(given) : "", "Which current oxidation gives in the file", (v) => {
       const way = v === "-1" ? -1 : 1;
       // what was turned over for the wrong reason is turned back
@@ -78,14 +78,14 @@ export function chargeForm() {
       const differs = common((t) => t.prep?.resistance) === undefined && now.some((t) => t.prep?.resistance);
       const units = [...new Set(now.filter(canResist).map(ohmsOf))];
       const perArea = units.some((u) => u.includes("cm"));
-      out.push(box(`Resistance to take out (${units.join(" or ").replace("^{2}", "\u00b2")})`, `Resistance between the working and the reference electrode, in ohms${perArea ? units.length > 1 ? ", or in ohms times square centimetres for a current density" : " times square centimetres" : ""}`, common((t) => t.prep?.resistance), (v) => {
+      out.push(box(`Solution resistance, for iR correction (${units.join(" or ").replace("^{2}", "\u00b2")})`, `Resistance between the working and the reference electrode, in ohms${perArea ? units.length > 1 ? ", or in ohms times square centimetres for a current density" : " times square centimetres" : ""}`, common((t) => t.prep?.resistance), (v) => {
         // E \u2212 IR needs a current that is positive for oxidation, so it is turned over, unless it was turned back by hand
         set((t) => (canResist(t) ? turnedSo(gives(t), looks.get(t)!, Boolean(t.prep?.flip || ((v ?? 0) > 0 && gives(t) < 0 && !t.prep?.down)), v) : {}));
       }, differs ? "differs" : "0", "resistance"));
       const resisted = now.filter((t) => canResist(t) && t.prep?.resistance);
-      if (resisted.some((t) => !looks.get(t))) out.push(el("p", { className: "small" }, "These curves don\u2019t show which way oxidation points. If it isn\u2019t what \u201cOxidation gives\u201d says, choose the other there. Otherwise the resistance is taken out the wrong way."));
+      if (resisted.some((t) => !looks.get(t))) out.push(el("p", { className: "small" }, "These curves don\u2019t show which way oxidation points. If it isn\u2019t what \u201cOxidation gives\u201d says, choose the other there. Otherwise the iR correction goes the wrong way."));
       // work that was saved before 0.35 can have the resistance the wrong way round
-      else if (resisted.some((t) => looks.get(t) !== gives(t))) out.push(el("p", { className: "warn", id: "looks-turned" }, "The curve looks as if oxidation pointed the other way. If that is so, the resistance was taken out the wrong way. Choose what \u201cOxidation gives\u201d in the file."));
+      else if (resisted.some((t) => looks.get(t) !== gives(t))) out.push(el("p", { className: "warn", id: "looks-turned" }, "The curve looks as if oxidation pointed the other way. If that is so, the iR correction went the wrong way. Choose what \u201cOxidation gives\u201d in the file."));
       if (perArea) out.push(el("p", { className: "small" }, "For a current density, type the resistance in \u03a9 times the area of the electrode in cm\u00b2: 20 \u03a9 at an electrode of 0.07 cm\u00b2 is 1.4 \u03a9 cm\u00b2."));
     }
 

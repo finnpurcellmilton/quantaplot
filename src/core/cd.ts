@@ -169,7 +169,7 @@ export function gReport(o: GInput, s: GSpectrum, x: number): Report | null {
       ],
     },
   };
-  const first = [o.cdBlank && `the solvent scan ${o.cdBlank.name} is taken off the CD`, o.absorbanceBlank && `the solvent scan ${o.absorbanceBlank.name} is taken off the absorbance`, o.zeroAt !== undefined && `both are set to zero at ${figure(o.zeroAt)} nm`].filter(Boolean);
+  const first = [o.cdBlank && `the solvent scan ${o.cdBlank.name} is subtracted from the CD`, o.absorbanceBlank && `the solvent scan ${o.absorbanceBlank.name} is subtracted from the absorbance`, o.zeroAt !== undefined && `both are set to zero at ${figure(o.zeroAt)} nm`].filter(Boolean);
   if (first.length) out.steps.push(`First, ${first.join(", and ")}.`);
   out.steps.push(
     `CD at ${at} is \u03b8 = ${figure(theta)} mdeg, the mean of the ${count} readings within 2 nm.`,

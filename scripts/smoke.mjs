@@ -470,7 +470,7 @@ async function kept() {
       const type = async (s, v) => box(s) && put(box(s), String(v(Number(box(s).value))));
       await type('[aria-label^="Frequency of the nucleus"]', (v) => 1.1 * v);
       await type("#plane-low", () => k);
-      await type('[aria-label^="Smooth over"]', () => over);
+      await type('[aria-label^="Smoothing"]', () => over);
       // each has a factor of its own, or one spectrum over another would stay the same
       const which = '[aria-label="Trace to prepare"]';
       for (const [i, o] of [...(box(which)?.options ?? [])].map((o) => o.value).entries()) {
@@ -1864,7 +1864,7 @@ async function preparing() {
   check("a dilution is allowed for", Math.abs((await at(520))[0] - 10 * dye(520)) < 0.05, String((await at(520))[0]));
   await type("Set to zero, from", 750);
   await type("Set to zero, to", 800);
-  await box("Smooth over").selectOption("9");
+  await box("Smoothing (Savitzky\u2013Golay)").selectOption("9");
   await type("Keep only, to", 700);
   check("each trace says what was done to it", /^Blank runs .*zero.*10.*smoothed.*700/s.test(await page.locator("#list .done").first().innerText()), await page.locator("#list .done").first().innerText());
   await page.screenshot({ path: join(pictures, "prepare.png"), fullPage: true });
@@ -4150,8 +4150,8 @@ async function correcting() {
   await give("raman.csv", { "Raman shift (cm-1)": shift, "Counts": shift.map((x) => (raman(x) + 12000 * Math.exp(-(((x - 1300) / 1100) ** 2)) + 400 + 30 * random() + (strays[x] ?? 0)).toFixed(1)) }, 1);
   await page.click("#prepare summary");
   await page.check("#spikes");
-  check("cosmic rays are taken away, and the page says where", (await notes()).startsWith("2 spikes were taken away, at 700 and 1810 cm\u207b\u00b9"), await notes());
-  await box("Take off a baseline").selectOption("smooth");
+  check("cosmic rays are taken away, and the page says where", (await notes()).startsWith("2 spikes were removed, at 700 and 1810 cm\u207b\u00b9"), await notes());
+  await box("Subtract a baseline").selectOption("smooth");
   await type(box("Width of the widest band"), 40);
   let [spectrum] = await drawn();
   const off = [1001, 1602, 500, 1300, 2200, 700].map((x) => near(spectrum, x) - raman(x));
@@ -4178,14 +4178,14 @@ async function correcting() {
   const peaks = (x) => 4000 * bell(x, 396, 24) + 3000 * bell(x, 639, 30);
   await give("glass.csv", { "Raman shift (cm-1)": low, "Counts": low.map((x) => ((glass(x) + peaks(x)) * (x < 116 ? 1 - 0.4 * ((116 - x) / 15) ** 1.5 : 1) + 20 * random()).toFixed(1)) }, 1);
   await page.click("#prepare summary");
-  await box("Take off a baseline").selectOption("smooth");
+  await box("Subtract a baseline").selectOption("smooth");
   [spectrum] = await drawn();
   const cut = Number(await box("Keep only, from").inputValue());
   check("the filter's edge is left out, and the page says so", cut > 105 && cut < 120 && Math.min(...spectrum.keys()) >= cut && (await notes()).includes("filter that keeps out the light of the laser"), `${cut} ${await notes()}`);
   const apart = [200, 396, 639, 800, 950].map((x) => near(spectrum, x) - peaks(x));
   check("a baseline follows the bends of glass", (await box("Width of the widest band").inputValue()) === "50" && apart.every((v) => Math.abs(v) < 350), apart.map((v) => v.toFixed(0)).join(" "));
   await page.screenshot({ path: join(pictures, "glass.png"), fullPage: true });
-  await box("Take off a baseline").selectOption("");
+  await box("Subtract a baseline").selectOption("");
   await settled();
   check("without the baseline all of it is back", (await box("Keep only, from").inputValue()) === "" && Math.min(...(await drawn())[0].keys()) === 101);
 
@@ -4195,7 +4195,7 @@ async function correcting() {
   const absorbed = (x) => 0.5 * bell(x, 450, 60) + 0.35 * bell(x, 380, 50);
   await give("abs.csv", { "Wavelength (nm)": nm, "Absorbance": nm.map((x) => (absorbed(x) + 0.05 * (600 / x) ** 3.5).toFixed(6)) }, 1);
   await page.click("#prepare summary");
-  await box("Take off a baseline").selectOption("scatter");
+  await box("Subtract a baseline").selectOption("scatter");
   check("a range without absorption is suggested", (await box("Where nothing is absorbed, from").inputValue()) === "700" && (await box("Where nothing is absorbed, to").inputValue()) === "800");
   await type(box("Where nothing is absorbed, from"), 620);
   [spectrum] = await drawn();
@@ -4213,7 +4213,7 @@ async function correcting() {
   await box("Trace to prepare").selectOption(await named("glow"));
   const pick = async (menu, text) => box(menu).selectOption(await box(menu).locator("option").evaluateAll((l, t) => l.find((o) => o.textContent.includes(t))?.value, text));
   await pick("Correct for the detector with", "factors");
-  await pick("Correct for absorbed light with", "abs");
+  await pick("Correct the inner filter effect with", "abs");
   check("the wavelength of excitation is asked for", /doesn\u2019t say at which wavelength/.test(await notes()), await notes());
   await type(box("Excitation at, in nm"), 420);
   check("the light that was lost is told", /At most \d+% of the light was lost/.test(await notes()), await notes());
@@ -5790,7 +5790,7 @@ async function heights() {
   await tool("Level");
   await byLabel(page, "What to do to each scan line").selectOption("level");
   await until(async () => !/jump/.test(await list()));
-  check("Level says what was done", /A tilt of 0\.2\d*\u00b0 was taken off\. The ground, which is \d+% of the picture/.test(await answer()), (await answer()).slice(0, 500));
+  check("Level says what was done", /A tilt of 0\.2\d*\u00b0 was subtracted\. The ground, which is \d+% of the picture/.test(await answer()), (await answer()).slice(0, 500));
   await drag([0.02, 0.02], [0.12, 0.1]);
   check("parts can be marked as flat", await until(async () => (await answer()).includes("The ground in the boxes")), (await answer()).slice(0, 500));
   await page.click('button:text-is("Find the ground by itself again")');

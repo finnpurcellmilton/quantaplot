@@ -738,7 +738,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       host.measured();
     }, "quiet");
     b.id = "keep-reading";
-    const tell = () => (b.textContent = kept.has(key) ? "Take it out of the methods text" : "Add it to the methods text");
+    const tell = () => (b.textContent = kept.has(key) ? "Remove it from the methods text" : "Add it to the methods text");
     tell();
     answer.append(...reportBlock(r.title, r.report, view() ? [] : [b]).flat());
   }

@@ -134,7 +134,7 @@ export function curvesOf(run: Run): Spectrum[] {
     const way = run.exo ?? (sure ? seen.way : (run.usual?.way ?? run.likely ?? seen?.way)) ?? "up";
     const warnings: string[] = [];
     if (!run.exo) {
-      const turn = "If that is wrong, turn the heat flow over under \u201cPrepare\u201d.";
+      const turn = "If that is wrong, invert the heat flow under \u201cPrepare the data\u201d.";
       if (run.usual && sure && seen.way !== run.usual.way) warnings.push(`The file doesn\u2019t say which way exothermic peaks point. In the programs of ${run.usual.maker} they usually point ${run.usual.way}, but here the heat that warms the sample shows that they point ${way}. ${turn}`);
       else if (!run.usual && !sure) warnings.push(`The file doesn\u2019t say which way exothermic peaks point, so this is a guess. ${turn}`);
     }

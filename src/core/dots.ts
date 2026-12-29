@@ -93,7 +93,7 @@ function inverse(e0: number, a: number, b: number, c = 0): Pick<Curve, "size" | 
       const rest = c ? `(${k} \u2212 ${c})` : String(k);
       const steps = [
         `E = ${e0} + 1/(${a} d^{2} + ${b} d${c ? ` + ${c}` : ""}), with E in eV and d in nm. ${volts(nm)}`,
-        `Turned round: 1/(E \u2212 ${e0}) = 1 / (${energy(nm).toFixed(4)} \u2212 ${e0}) = ${k}, and d = (\u2212${b} + (${b}^{2} + 4 \u00d7 ${a} \u00d7 ${rest})^{(1/2)}) / (2 \u00d7 ${a}) = ${solve(k).toFixed(2)} nm.`,
+        `Solved for d: 1/(E \u2212 ${e0}) = 1 / (${energy(nm).toFixed(4)} \u2212 ${e0}) = ${k}, and d = (\u2212${b} + (${b}^{2} + 4 \u00d7 ${a} \u00d7 ${rest})^{(1/2)}) / (2 \u00d7 ${a}) = ${solve(k).toFixed(2)} nm.`,
       ];
       return { steps, d: r(solve(k), 2) };
     },

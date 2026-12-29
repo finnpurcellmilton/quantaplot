@@ -208,7 +208,7 @@ const NOISIER = 6;
 /** Readings that are averaged before the scattering is held against them, on either side, and that tell how much noise there is. */
 const BESIDE = 7;
 
-const NOTHING = "The absorbance in the range for scattered light isn\u2019t above zero, so there is nothing to take off and that step was left out.";
+const NOTHING = "The absorbance in the range for scattered light isn\u2019t above zero, so there is nothing to subtract and that step was left out.";
 
 /**
  * Light scattered by particles, as a power of the wavelength, fitted where nothing is absorbed. No particles scatter with

@@ -104,7 +104,7 @@ describe("band gaps where there is no edge", () => {
     const cloudy = sample(banded, { scatter: 4 });
     const r = report(cloudy);
     expect(r.results[0].value).toBe("\u2014");
-    expect(said(r)).toContain("take that off first (Prepare the data, Take off a baseline)");
+    expect(said(r)).toContain("subtract that first, with \u201cSubtract a baseline\u201d under \u201cPrepare the data\u201d");
     expect(said(r)).toContain("This trace has a band at");
     const { x, y } = prepare(cloudy as never, cloudy, { under: { way: "scatter", range: [700, 800] } });
     expect(Math.abs(gapOf(report({ ...cloudy, x, y })) - clean)).toBeLessThan(0.03);
@@ -120,7 +120,7 @@ describe("signal below an indirect edge", () => {
       expect(gapOf(zero)).toBeLessThan(2.33);
       expect(gapOf(base)).toBeGreaterThan(2.43);
       for (const r of [zero, base]) {
-        const better = /With its mean taken off \u03b1 before the plot is made, the line meets zero at ([\d.]+) eV/.exec(said(r));
+        const better = /With its mean subtracted from \u03b1 before the plot is made, the line meets zero at ([\d.]+) eV/.exec(said(r));
         expect(Math.abs(Number(better![1]) - 2.4), `${flat}: ${said(r)}`).toBeLessThan(0.05);
         expect(said(r)).not.toContain("Meeting the baseline instead of zero");
       }

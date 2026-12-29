@@ -48,11 +48,11 @@ describe("emission at the ends of the range", () => {
       expect(off.cautions[0]).toContain(`of its height at ${at}. Emission beyond that isn\u2019t counted, which makes the yield too low.`);
       // the line would only make it worse
       expect(off.cautions[0]).not.toContain("line");
-      expect(on.cautions.join(" ")).toMatch(/The straight line takes off (\d+%|all) of the area of dots, which is still at \d+% of its height at \d+ nm\. That is right only if the solvent alone gives as much light there\./);
+      expect(on.cautions.join(" ")).toMatch(/The straight line subtracts (\d+%|all) of the area of dots, which is still at \d+% of its height at \d+ nm\. That is right only if the solvent alone gives as much light there\./);
       expect(value(on, "Without the straight line")).toBe(plain);
     }
     // by hand: 0.45 / 2 x 260 nm of the height, out of 0.875 x 1.064 x 131 nm
-    expect(ask(dots(1.82, 0.35, 490, 750), { background: true }).cautions.join(" ")).toContain("takes off 49% of the area of dots, which is still at 45% of its height at 750 nm");
+    expect(ask(dots(1.82, 0.35, 490, 750), { background: true }).cautions.join(" ")).toContain("subtracts 49% of the area of dots, which is still at 45% of its height at 750 nm");
     // light that is missing from the dye makes the yield too high
     const short = { reference: [{ emission: light("dye", dye, 0.95, 0.05, 1.3614, range(490, 580)), absorbance: 0.05 }] };
     expect(ask(dots(2.0, 0.3, 490, 850), short).cautions.join(" ")).toMatch(/^dye is still at \d+% .*too high/);
@@ -62,19 +62,19 @@ describe("emission at the ends of the range", () => {
     const s = dots(2.0, 0.3, 490, 850, 0.08);
     const [off, on] = [ask(s), ask(s, { background: true })];
     expect(Number.parseFloat(value(off)!)).toBeGreaterThan(38);
-    expect(off.cautions.join(" ")).toMatch(/^dots is still at \d% of its height at both ends of the range\. If the solvent alone gives as much light, take off a scan of it under \u201cPrepare the data\u201d, or else the straight line between the ends\. If it is emission, widen the range\.$/);
+    expect(off.cautions.join(" ")).toMatch(/^dots is still at \d% of its height at both ends of the range\. If the solvent alone gives as much light, subtract a scan of it under \u201cPrepare the data\u201d, or else the straight line between the ends\. If it is emission, widen the range\.$/);
     expect(value(on)).toBe("32%");
     // by hand: 0.08 x 360 nm, out of that and 1.064 x 93 nm. It is said although it is right, as only a scan of the solvent can tell
-    expect(on.cautions.join(" ")).toContain("The straight line takes off 23% of the area of dots");
+    expect(on.cautions.join(" ")).toContain("The straight line subtracts 23% of the area of dots");
   });
 
   test("no yield is given where no light is left", () => {
     const r = ask(dots(1.82, 0.35, 490, 700), { background: true });
     expect(value(r)).toBe("\u2014");
-    expect(r.cautions[0]).toBe("No light is left of dots, so there is no yield. The straight line took off more than there was.");
+    expect(r.cautions[0]).toBe("No light is left of dots, so there is no yield. The straight line subtracted more than there was.");
     expect(r.written.result).toBe("dots: no quantum yield was found, because no light was left after the background was taken off.");
     const s = dots(2.0, 0.3, 490, 850);
-    expect(ask({ ...s, y: s.y.map((v) => v - 1e6) }).cautions[0]).toContain("More was taken off as a blank or background than there was.");
+    expect(ask({ ...s, y: s.y.map((v) => v - 1e6) }).cautions[0]).toContain("More was subtracted as a blank or background than there was.");
   });
 });
 
@@ -105,7 +105,7 @@ describe("absorbance that isn't absorbed light", () => {
       const r = both(absorb(() => lift));
       expect(Math.abs(Number.parseFloat(value(r)!) - plain), `lifted by ${lift}`).toBeLessThanOrEqual(1);
       expect(Math.abs(without(r) - 32), `lifted by ${lift}`).toBeLessThanOrEqual(1);
-      expect(r.cautions.join(" ")).toMatch(/^The absorbance of dots, absorption is still 0\.0\d+ at 800 nm\. If nothing is absorbed there, that is scattered light or an offset .* makes the yield too low\. Take it off under \u201cPrepare the data\u201d/);
+      expect(r.cautions.join(" ")).toMatch(/^The absorbance of dots, absorption is still 0\.0\d+ at 800 nm\. If nothing is absorbed there, that is scattered light or an offset .* makes the yield too low\. Subtract it under \u201cPrepare the data\u201d/);
     }
     const low = both(absorb(() => -0.008));
     expect(value(low)).toBe("38%");

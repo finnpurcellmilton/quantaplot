@@ -114,7 +114,7 @@ export function sphereTool(p: Parts, way: () => HTMLElement): ToolPanel {
         box("to (nm)", "Excitation to, in nm", "lineTo", auto ? String(auto.line[1]) : ""),
         box("Emission from (nm)", "Emission from, in nm", "from", auto ? String(auto.band[0]) : ""),
         box("to (nm)", "Emission to, in nm", "to", auto ? String(auto.band[1]) : ""),
-        check("Take off a straight line under the excitation", set.background, change("background")),
+        check("Subtract a straight line under the excitation", set.background, change("background")),
         check("The values are power, not numbers of photons", set.power, change("power")),
       )),
       el("fieldset", {}, el("legend", {}, "Emission that is absorbed again"), el("div", { className: "fields" },

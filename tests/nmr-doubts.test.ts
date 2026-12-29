@@ -177,8 +177,8 @@ describe("signals where the solvent, water or TMS is", () => {
     const rows = listed(sugar), of = (at: number) => rows.find((r) => Math.abs(r.at - at) < 0.02)!;
     expect((3 * of(5.2).area) / of(1.2).area).toBeCloseTo(1, 1);
     expect((3 * of(3.6).area) / of(1.2).area).toBeCloseTo(2, 1);
-    expect(signalReport(sugar, rows, of(5.2)).steps.join(" ")).toMatch(/lies the foot of the line at 4\.79 ppm, which is far taller\. From the readings at both ends of the signal, [56]\d% of the area belongs to it and is taken off\./);
-    expect(said(sugar)).toContain("Most of what is at 5.20 ppm is the foot of the line at 4.79 ppm, which is far taller. It is taken off, so the number of this signal is rough.");
+    expect(signalReport(sugar, rows, of(5.2)).steps.join(" ")).toMatch(/lies the foot of the line at 4\.79 ppm, which is far taller\. From the readings at both ends of the signal, [56]\d% of the area belongs to it and is subtracted\./);
+    expect(said(sugar)).toContain("Most of what is at 5.20 ppm is the foot of the line at 4.79 ppm, which is far taller. It is subtracted, so the number of this signal is rough.");
     // nothing is taken off where there is no such line
     expect(listed(inDmso(3.33, 2)).some((r) => r.foot)).toBe(false);
   });

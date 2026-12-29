@@ -132,8 +132,8 @@ export function redoxTools(p: Parts): RedoxTools {
     const r = redox(t);
     if (missed) answer.append(el("p", { className: "warn" }, missed));
     missed = "";
-    if (!r.rows.length) return say("No peak stands out in this voltammogram. A blank taken off under \u201cPrepare the data\u201d can bring a small one out.");
-    if (r.over) answer.append(el("p", { className: "small" }, "Here oxidation gives a negative current, and the peaks were read accordingly. Under \u201cPrepare the data\u201d you can turn the current over, or say that oxidation gives a positive one."));
+    if (!r.rows.length) return say("No peak stands out in this voltammogram. A blank subtracted under \u201cPrepare the data\u201d can bring a small one out.");
+    if (r.over) answer.append(el("p", { className: "small" }, "Here oxidation gives a negative current, and the peaks were read accordingly. Under \u201cPrepare the data\u201d you can invert the current, or say that oxidation gives a positive one."));
     if (p.strict && set.at !== undefined && !nearIn(r.rows).length) return say(`No peak was found near ${volts(set.at, 2)} V.`);
     const a = about(t);
     const chosen = chosenIn(r.rows, a.energy !== undefined);

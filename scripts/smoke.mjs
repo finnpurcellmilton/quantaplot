@@ -1598,6 +1598,12 @@ async function axes() {
   check("columns with one unit share a title", (await titled("run.csv", { "Time (h)": hours, "Conversion (%)": [0, 21, 38, 60, 82], "Selectivity (%)": [99, 98, 97, 95, 92] })).includes("Conversion, selectivity (%)"), await words());
   const mixed = await titled("more.csv", { "Time (h)": hours, "Band edge (eV)": [2.7, 2.5, 2.4, 2.3, 2.2], "Conversion (%)": [0, 21, 38, 60, 82] });
   check("columns with different units aren't called an intensity", mixed.includes("Value (mixed units)") && (await note()).includes("in different units"), `${mixed}; ${await note()}`);
+  const hot = await titled("hot.csv", { "Wavelength (nm)": nm, "PL intensity": nm.map((v) => 2e6 * bell(v, 520, 40)) });
+  check("long numbers share one power of ten in the title", hot.includes("|0.5|") && /PL intensity \(10\S*6\S* a\.u\.\)/.test(hot), hot);
+  await page.evaluate(() => document.querySelectorAll("#settings details").forEach((d) => (d.open = true)));
+  await page.fill("#ylabel", "Counts");
+  await page.locator("#ylabel").blur();
+  check("a title that was typed stays as it is", (await words()).endsWith("Counts") && /0\.5\u00d710\S*6/.test(await words()), await words());
   const one = await titled("one.csv", { "Wavelength (nm)": nm, "CdSe 5 min": nm.map(dots) });
   check("the name of a sample is no title of an axis", !one.includes("CdSe") && one.includes("Intensity (a.u.)"), one);
 

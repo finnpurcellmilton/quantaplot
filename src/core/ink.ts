@@ -61,6 +61,30 @@ export function markup(s: string, size: number): string {
 
 export const number = (v: number, decimals: number) => v.toFixed(decimals).replace("-", "\u2212");
 
+/** A title with a power of ten before its unit, "Current (10^{-6} A)". Null where what stands in brackets isn't a unit, or has a factor already. */
+function withPower(title: string, power: number): string | null {
+  if (!title.endsWith(")")) return title && `${title} (10^{${power}})`;
+  let [at, open] = [title.length, 0];
+  do open += { ")": 1, "(": -1 }[title[--at]] ?? 0;
+  while (open && at);
+  const unit = title.slice(at + 1, -1);
+  return title[at - 1] === " " && !/^\d|\u00d7|^(mixed units|offset)$/.test(unit) ? `${title.slice(0, at)}(10^{${power}} ${unit})` : null;
+}
+
+/**
+ * The numbers of an axis, and its title. A power of ten that long or tiny ones need is the same for all of them. It stands in
+ * the title, or, where somebody `typed` that, in each number.
+ */
+export function axisText(values: readonly number[], t: { decimals: number; step: number }, title: string, typed = false): { text: string[]; title: string } {
+  const most = Math.max(0, ...values.map(Math.abs));
+  if (most < 1e5 && (t.step >= 1e-4 || most >= 0.1 || !most)) return { text: values.map((v) => number(v, v === 0 ? 0 : t.decimals)), title };
+  const power = Math.floor(Math.log10(most) + 1e-9);
+  const named = typed ? null : withPower(title, power);
+  let places = 0;
+  for (let s = t.step / 10 ** power; places < 9 && Math.abs(s - Math.round(s)) > 1e-6 * s; s *= 10) places++;
+  return { text: values.map((v) => (v === 0 ? "0" : `${number(v / 10 ** power, places)}${named ? "" : `\u00d710^{${power}}`}`)), title: named || title };
+}
+
 export function tickText(v: number, decimals: number, step: number): string {
   if (v !== 0 && (Math.abs(v) >= 1e5 || step < 1e-4)) {
     const e = Math.floor(Math.log10(Math.abs(v)) + 1e-9);

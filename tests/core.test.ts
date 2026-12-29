@@ -214,6 +214,30 @@ describe("the figure", () => {
     expect(axis([0.02, 0.03, 0.4, 0.9]).written).toEqual(["0.1", "1"]);
   });
 
+  it("writes one power of ten for a whole axis, into its title unless somebody typed that", () => {
+    const read = (s: string) => s.replace(/<tspan dy="-[^>]*>([^<]*)<\/tspan>/g, "^$1").replace(/<[^>]*>|\u200b/g, "");
+    const axis = (y: number[], yLabel: string, more: Partial<FigureOptions> = {}) => {
+      const { svg } = renderFigure([series("a", y)], { ...options, yLabel, ...more });
+      return { title: read(/rotate\(-90\)"[^>]*>(.*?)<\/text>/.exec(svg)![1]), numbers: [...svg.matchAll(/text-anchor="end">(.*?)<\/text>/g)].map((m) => read(m[1])) };
+    };
+    expect(axis([0, 90000, 210000], "Intensity (counts)")).toEqual({ title: "Intensity (10^5 counts)", numbers: ["0", "0.5", "1.0", "1.5", "2.0"] });
+    expect(axis([0, 8e-7, 2.1e-6], "Current (A)")).toEqual({ title: "Current (10^\u22126 A)", numbers: ["0", "0.5", "1.0", "1.5", "2.0"] });
+    expect(axis([-3e-7, 2e-7], "Current (A)").numbers).toEqual(["\u22123", "\u22122", "\u22121", "0", "1", "2"]);
+    expect(axis([0, 250000], "Counts").title).toBe("Counts (10^5)");
+    expect(axis([0, 250000], "Quantity (cm^{3}(STP) g^{-1})").title).toBe("Quantity (10^5 cm^3(STP) g^\u22121)");
+    // a title that somebody typed, or without a place for it, stays, and then every number has the power
+    const own = ["0", "0.5\u00d710^5", "1.0\u00d710^5", "1.5\u00d710^5", "2.0\u00d710^5"];
+    expect(axis([0, 210000], "Intensity (counts)", { typed: { x: false, y: true, right: false } })).toEqual({ title: "Intensity (counts)", numbers: own });
+    for (const title of ["Value (mixed units)", "Yield (10^{3} s)"]) expect(axis([0, 210000], title)).toEqual({ title: read(title.replace(/\^\{3\}/, "^3")), numbers: own });
+    // ordinary numbers stay as they were
+    expect(axis([0, 80000], "Counts")).toEqual({ title: "Counts", numbers: ["0", "20000", "40000", "60000", "80000"] });
+    expect(axis([0, 0.0008], "Absorbance").numbers.at(-1)).toBe("0.0008");
+    // so close together that each number needs five decimals
+    expect(axis([1, 1.00004], "Mass (g)", { yRange: [1, 1.00004] }).numbers.slice(0, 2)).toEqual(["1.00000", "1.00001"]);
+    const long = renderFigure([{ ...series("a", [1, 2, 3]), x: Float64Array.of(0, 2e6, 4e6), marks: "points" }], { ...options, xLabel: "Time (s)" }).svg;
+    expect(read(long)).toContain("Time (10^6 s)");
+  });
+
   it("puts many names into columns, and counts those without a place", () => {
     const peaks = (n: number, more: Partial<FigureOptions> = {}, step = 60 / n) => {
       const { svg, geometry: g } = renderFigure(Array.from({ length: n }, (_, k) => series(`${k} min`, Array.from({ length: 200 }, (_, i) => Math.exp(-(((i - 20 - step * k) / 8) ** 2))))), { ...options, ...more });

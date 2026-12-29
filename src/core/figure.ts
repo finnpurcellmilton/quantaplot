@@ -6,7 +6,7 @@ import type { BarFill, GivenError } from "./bars";
 import { fitNames, layNames, type NameRow, type Shortened } from "./names";
 import { brightness, legible, wavelengthColor } from "./palette";
 import { layNotes, type FigureNote, type NotePlace } from "./notes";
-import { esc, FONT, INK, markup, number, plain, r2, textWidth, tickText } from "./ink";
+import { axisText, esc, FONT, INK, markup, number, plain, r2, textWidth } from "./ink";
 import { drawBar, drawMap, drawSpots, measureBar, type MapLayer } from "./map";
 import { drawPlane, type PlaneLayer } from "./planedraw";
 import { drawScene, type Scene } from "./scene";
@@ -124,6 +124,8 @@ export interface FigureOptions {
   largePoints?: boolean;
   xLabel: string;
   yLabel: string;
+  /** Titles that somebody typed, which stay as they are. The others get the power of ten that the numbers need. */
+  typed?: { x: boolean; y: boolean; right: boolean };
   xUnit: XUnit;
   /** Leave out to fit the data. */
   xRange?: [number, number];
@@ -461,11 +463,13 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   if (o.yBare || style === "line") yt.major = yt.minor = [];
   // where both axes are logarithmic, their numbers are written in the same way
   const upText = (list: number[], r: [number, number]) => logTexts(list, xLog ? isLong(r, 1.01e4) : list.some((v) => v < 0.01 || v >= 1e4));
-  const yText = o.yLog ? upText(yt.major, yRange) : yt.major.map((v) => tickText(v / per, yt.decimals, yt.step));
+  const onY = axisText(o.yLog ? [] : yt.major.map((v) => v / per), yt, o.yLabel, o.typed?.y);
+  const yText = o.yLog ? upText(yt.major, yRange) : onY.text;
   const yWidth = Math.max(0, ...yText.map(textWidth)) * small;
   const left = Math.max(f * 0.4 + (o.yLabel ? f * 1.5 : 0) + yWidth + gap + reach, o.insetLeft ?? 0);
   const rt = yRight ? upTo(yRight, rLog) : null;
-  const rText = rt ? (rLog ? upText(rt.major, yRight!) : rt.major.map((v) => tickText(v, rt.decimals, rt.step))) : [];
+  const atRight = rt && axisText(rLog ? [] : rt.major, rt, o.right!.label, o.typed?.right);
+  const rText = rt ? (rLog ? upText(rt.major, yRight!) : atRight!.text) : [];
   /** What the axis on the right takes up beside the plot. */
   const side = rt ? reach + gap + Math.max(0, ...rText.map(textWidth)) * small + (o.right!.label ? f * 1.5 : 0) + f * 0.4 : 0;
   const bar = o.map?.bar ? measureBar(o.map, bottom - top, f, small) : null;
@@ -475,9 +479,11 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   const hole = cut ? f * 0.7 : 0;
   const [c0, c1] = cut ? cut.map(lx) : [0, 0];
   const spans = x1 - x0 - (c1 - c0);
-  const xt = names ? { major: o.names!.map((_, i) => i + 1), minor: [] as number[], decimals: 0, step: 1 } : xLog ? { ...logTicks(xRange[0], xRange[1], true), decimals: 0, step: 1 } : divided(per, (k) => (o.xStep !== undefined && stepped(k * xRange[0], k * xRange[1], k * o.xStep)) || atLeastTwo(k * xRange[0], k * xRange[1], (Math.max(2, (right - left) / (f * 4)) * (xRange[1] - xRange[0])) / spans, (t) => ((right - left) * t.step) / (k * spans) > small * (0.5 + Math.max(...t.major.map((v) => textWidth(tickText(v, t.decimals, t.step)))))));
+  const xt = names ? { major: o.names!.map((_, i) => i + 1), minor: [] as number[], decimals: 0, step: 1 } : xLog ? { ...logTicks(xRange[0], xRange[1], true), decimals: 0, step: 1 } : divided(per, (k) => (o.xStep !== undefined && stepped(k * xRange[0], k * xRange[1], k * o.xStep)) || atLeastTwo(k * xRange[0], k * xRange[1], (Math.max(2, (right - left) / (f * 4)) * (xRange[1] - xRange[0])) / spans, (t) => ((right - left) * t.step) / (k * spans) > small * (0.5 + Math.max(...axisText(t.major, t, o.xLabel, o.typed?.x).text.map(textWidth)))));
   /** The numbers under the axis. */
-  const xNumbers = (list: number[]) => (xLog ? logTexts(list, isLong(xRange)) : list.map((v) => tickText(v / per, xt.decimals, xt.step)));
+  const onX = axisText(xLog || names ? [] : xt.major.map((v) => v / per), xt, o.xLabel, o.typed?.x);
+  const xWords = new Map((xLog ? logTexts(xt.major, isLong(xRange)) : onX.text).map((t, i) => [xt.major[i], t]));
+  const xNumbers = (list: number[]) => list.map((v) => xWords.get(v)!);
   if (!names && !xLog && o.xStep !== undefined && ((right - left) * (xt.minor[1] - xt.minor[0])) / spans < CLOSE) xt.minor = [];
   if (cut) for (const k of ["major", "minor"] as const) xt[k] = xt[k].filter((v) => !(v >= cut[0] && v <= cut[1]));
   // a long number at the end of the axis needs more room than the usual margin
@@ -851,10 +857,10 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
     const { size, at } = fitted(label, (left + right) / 2, W);
     return `<text x="${r2(at)}" y="${r2(y)}" text-anchor="middle" font-size="${r2(size)}">${markup(label, size)}</text>`;
   };
-  if (o.xLabel) out.push(along(o.xLabel, H - f * 0.55));
+  if (o.xLabel) out.push(along(onX.title, H - f * 0.55));
   if (o.above?.label) out.push(along(o.above.label, top - reach - gap - small - f * 0.35));
-  if (o.yLabel) out.push(upwards(o.yLabel, f * 1.25, inkL));
-  if (rt && o.right!.label) out.push(upwards(o.right!.label, right + side - f * 0.55, inkR));
+  if (o.yLabel) out.push(upwards(onY.title, f * 1.25, inkL));
+  if (rt && o.right!.label) out.push(upwards(atRight!.title, right + side - f * 0.55, inkR));
 
   rows.forEach((r, i) => out.push(referenceRow(cut ? { ...r, lines: r.lines.filter((l) => !gone(l.x)) } : r, { left, right, top: bottom + i * row, bottom: bottom + (i + 1) * row, small: Math.min(small, row * 0.62), lw, linePt: o.linePt }, xRange, px)));
   if (o.residuals) out.push(residualStrip(o.residuals, series[0]?.color ?? INK, { left, right, top: base - under, bottom: base, f, small, tick: reach, gap, lw, linePt: o.linePt, id }, xRange, px));

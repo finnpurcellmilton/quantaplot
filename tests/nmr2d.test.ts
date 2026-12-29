@@ -8,7 +8,7 @@ import type { PlaneLayer } from "../src/core/planedraw";
 import { keyNames, namesApart, planeCaption } from "../src/core/planetext";
 import { bestPlace, ceiling, gridFrom, offsetTo, planeWindow, solventOn } from "../src/core/planeview";
 import type { Trace } from "../src/core/trace";
-import type { Spectrum } from "../src/core/types";
+import type { Kind, Spectrum } from "../src/core/types";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
 import { methods, type Shown } from "../src/core/writeup";
 import { exampleNmr } from "../src/example-nmr";
@@ -573,6 +573,10 @@ describe("saving and writing about maps", () => {
 
   it("tells spectra of one name apart", () => {
     expect(namesApart([HSQC, HMBC, { ...HSQC, name: "Other" }])).toEqual([`${HSQC.name}, HSQC`, `${HSQC.name}, HMBC`, "Other"]);
+    // and what was measured, where that differs
+    const dots = (kind: Kind, name = "2 min") => ({ name, kind });
+    expect(namesApart([dots("absorption"), dots("emission"), dots("absorption", "8 min"), dots("cd")])).toEqual(["2 min, absorption", "2 min, emission", "8 min", "2 min, CD"]);
+    expect(namesApart([dots("absorption"), dots("absorption")])).toEqual(["2 min", "2 min"]);
     expect(keyNames([HSQC, HMBC])).toEqual(["HSQC", "HMBC"]);
     expect(keyNames([HSQC])).toEqual([HSQC.name]);
   });

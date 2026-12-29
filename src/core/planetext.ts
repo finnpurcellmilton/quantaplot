@@ -1,5 +1,5 @@
 import type { Dosy } from "./dosy";
-import { list } from "./labels";
+import { KIND_NAME, list } from "./labels";
 import { nucleusText } from "./nmr";
 import { onlySizes, type Plane } from "./plane";
 import { SOLVENT } from "./shifts";
@@ -9,7 +9,7 @@ import type { Sentence } from "./working";
 
 /* What captions, methods and the list say about two-dimensional NMR spectra and about diffusion. */
 
-type Known = Pick<Spectrum, "name" | "recorded" | "plane" | "dosy">;
+type Known = Pick<Spectrum, "name" | "kind" | "recorded" | "plane" | "dosy">;
 
 const unique = <T>(a: T[]): T[] => [...new Set(a)];
 const solventText = (s: string | undefined, gap: string): string => (s ? (SOLVENT[s]?.text ?? s) : gap);
@@ -29,9 +29,13 @@ export function planeInShort(t: Pick<Known, "plane" | "dosy">): string {
   return [sort, mhz > 0 && `${Math.round(mhz)} MHz`, solvent && solventText(solvent, "")].filter(Boolean).join(", ");
 }
 
-/** The names of spectra, with the experiment behind those that are called the same, as all of one sample often are. */
+/** The names of traces, with the experiment or what was measured behind those that are called the same, as all of one sample often are. */
 export function namesApart(traces: Known[]): string[] {
-  return traces.map((t) => (traces.some((o) => o !== t && o.name === t.name) ? `${t.name}, ${t.dosy ? "DOSY" : t.plane?.sort ?? ""}`.replace(/, $/, "") : t.name));
+  return traces.map((t) => {
+    const twins = traces.filter((o) => o !== t && o.name === t.name);
+    const what = t.dosy ? "DOSY" : t.plane ? t.plane.sort : twins.some((o) => o.kind !== t.kind) ? KIND_NAME[t.kind].replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase()) : "";
+    return twins.length && what ? `${t.name}, ${what}` : t.name;
+  });
 }
 
 /** The same for the key of a figure, where a name that all of them have says nothing. */

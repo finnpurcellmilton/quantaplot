@@ -6075,12 +6075,12 @@ async function colours() {
   const list = () => rows.evaluateAll((l) => l.map((li) => [li.querySelector(".name").value, li.querySelector("input[type=color]").value]));
   const of = async (name) => (await list()).filter(([n]) => n === name).map(([, c]) => c);
 
-  await give("absorption", "2 h", "4 h", "8 h");
-  await give("emission", "8 h", "2 h", "4 h");
+  await give("absorption", "dots", "rods", "plates");
+  await give("emission", "plates", "dots", "rods");
   const first = Object.fromEntries((await list()).slice(0, 3));
   check("the absorption and the emission of a sample have one colour", new Set(Object.values(first)).size === 3 && (await list()).every(([n, c]) => c === first[n]), JSON.stringify(await list()));
-  const inKey = () => page.locator("#figure text").evaluateAll((l) => l.map((t) => t.textContent).filter((s) => / h$/.test(s)).join());
-  check("the key names each sample once", (await inKey()) === "2 h,4 h,8 h", await inKey());
+  const inKey = () => page.locator("#figure text").evaluateAll((l) => l.map((t) => t.textContent).filter((s) => /^(dots|rods|plates)$/.test(s)).join());
+  check("the key names each sample once", (await inKey()) === "dots,rods,plates", await inKey());
   await page.check("#stack");
   await page.selectOption("#legend", "along");
   await settled();
@@ -6088,27 +6088,27 @@ async function colours() {
   await page.uncheck("#stack");
   await page.selectOption("#legend", "auto");
   await page.click("#add-panel");
-  await give("decay", "lamp", "4 h", "6 h", "2 h");
+  await give("decay", "lamp", "rods", "wires", "dots");
   await page.locator('#list select[aria-label="What lamp measures"]').selectOption("irf");
   await settled();
-  const [[lamp], [new6]] = [await of("lamp"), await of("6 h")];
-  check("and so has its decay in another panel", (await of("4 h"))[0] === first["4 h"] && (await of("2 h"))[0] === first["2 h"] && !Object.values(first).includes(new6), JSON.stringify(await list()));
+  const [[lamp], [wires]] = [await of("lamp"), await of("wires")];
+  check("and so has its decay in another panel", (await of("rods"))[0] === first["rods"] && (await of("dots"))[0] === first["dots"] && !Object.values(first).includes(wires), JSON.stringify(await list()));
   check("a response is grey", /^#(..)(..)(..)$/.exec(lamp).slice(1).map((v) => parseInt(v, 16)).every((v, _, [r]) => Math.abs(v - r) < 40) && !Object.values(first).includes(lamp), lamp);
-  await rows.nth(2).locator(".name").fill("8 h");
+  await rows.nth(2).locator(".name").fill("plates");
   await page.keyboard.press("Tab");
   await settled();
-  check("a new name brings the colour of the others that have it", (await of("8 h"))[0] === first["8 h"], JSON.stringify(await list()));
-  await page.locator('#list input[aria-label="Colour of 2 h"]').fill("#aa3377");
+  check("a new name brings the colour of the others that have it", (await of("plates"))[0] === first["plates"], JSON.stringify(await list()));
+  await page.locator('#list input[aria-label="Colour of dots"]').fill("#aa3377");
   await page.getByText("Also for the other traces of this name").locator("visible=true").click();
   await page.locator("#panels .segments button", { hasText: "a" }).last().click();
   await settled();
-  check("a colour that was chosen can go to all traces of a name", (await of("2 h")).join() === "#aa3377,#aa3377" && (await of("4 h")).every((c) => c === first["4 h"]), JSON.stringify(await list()));
-  await page.setInputFiles("#file", { name: "yields.csv", mimeType: "", buffer: Buffer.from("Sample,Yield (%)\n8 h,60\n2 h,41\n9 h,20") });
+  check("a colour that was chosen can go to all traces of a name", (await of("dots")).join() === "#aa3377,#aa3377" && (await of("rods")).every((c) => c === first["rods"]), JSON.stringify(await list()));
+  await page.setInputFiles("#file", { name: "yields.csv", mimeType: "", buffer: Buffer.from("Sample,Yield (%)\nplates,60\ndots,41\ncubes,20") });
   await page.locator("#tabs button", { hasText: "Bar charts" }).click();
   await page.check("#bars-each");
   await settled();
   const bars = await page.locator("#figure path[fill]").evaluateAll((l) => l.map((b) => b.getAttribute("fill")));
-  check("a bar has the colour of its sample", bars.includes(first["8 h"]) && bars.includes("#aa3377") && !bars.includes(first["4 h"]), bars.join(" "));
+  check("a bar has the colour of its sample", bars.includes(first["plates"]) && bars.includes("#aa3377") && !bars.includes(first["rods"]), bars.join(" "));
   await page.locator("#tabs button").first().click();
   check("the traces of a tab stay scaled as they were after a look at another one", (await page.inputValue("#norm")) === "max");
   await page.selectOption("#norm", "area");
@@ -6184,6 +6184,29 @@ async function colours() {
   await page.selectOption("#colors", "distinct");
   await settled();
   check("until other colours are chosen", (await of("0 mM KI"))[0] === "#257de0" && !(await says()), `${JSON.stringify(await list())} ${await says()}`);
+
+  // Windows hands files over by the letters of their names
+  await page.click("#clear");
+  await give("absorption", "10 min", "1 h", "2 h", "30 min");
+  const names = async () => (await list()).map(([n]) => n).join();
+  check("files of a series that are opened together come in its order", (await names()) === "10 min,30 min,1 h,2 h" && !(await page.isVisible("#sort")), await names());
+  await give("absorption", "20 min");
+  const late = await names();
+  await page.click("#sort");
+  await settled();
+  check("one that comes later is put in its place with one press", late.endsWith("20 min") && (await names()) === "10 min,20 min,30 min,1 h,2 h" && !(await page.isVisible("#sort")), `${late}, then ${await names()}`);
+  const ticks = () => page.locator("#list input[type=checkbox]:checked").count();
+  await page.click("#untick");
+  await settled();
+  const off = `${await ticks()} ${await page.innerText("#untick")}`;
+  await page.click("#untick");
+  await settled();
+  check("all traces are unticked and ticked with one press", off === "0 Tick all" && (await ticks()) === 5 && (await page.innerText("#untick")) === "Untick all", `${off}, then ${await ticks()}`);
+  await give("emission", "1 h");
+  await page.locator("#prepare > summary").click();
+  await settled();
+  const menu = await page.locator("#prepare select").first().locator("option").allInnerTexts();
+  check("a menu tells the absorption of a sample from its emission", menu.includes("1 h, absorption") && menu.includes("1 h, emission") && menu.includes("2 h"), menu.join("|"));
 }
 
 try {

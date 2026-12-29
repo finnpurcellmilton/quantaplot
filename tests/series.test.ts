@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, howTaken, leftOut, listIn, readingsOf, seriesIn, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
+import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, howTaken, inOrder, leftOut, listIn, readingsOf, seriesIn, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
 import { astray, bend, lineThrough, offZero, pm, pointsOf, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
@@ -539,6 +539,22 @@ describe("numbers from spectra", () => {
     expect(seriesIn([["300 K", "250 K", "120 K", "80 K"]])?.names).toEqual(["80 K", "120 K", "250 K", "300 K"]);
     expect(seriesIn([["1 min", "5 min", "20 min"], ["20 min", "10 min", "1 min"]])?.names).toEqual(["1 min", "5 min", "10 min", "20 min"]);
     expect(seriesIn([["1 min", "5 min", "20 min", "1 h"], ["20 min", "1 min", "10 min"]])).toBeNull();
+  });
+
+  it("puts names in order", () => {
+    const put = (...names: string[]) => inOrder(names).map((i) => names[i]);
+    // the order in which Windows hands them over
+    expect(put("1h", "2h", "4h", "8h", "10min", "30min")).toEqual(["10min", "30min", "1h", "2h", "4h", "8h"]);
+    expect(put("CdTe, 1 h", "blank", "CdTe/MPA 30 min")).toEqual(["CdTe/MPA 30 min", "CdTe, 1 h", "blank"]);
+    expect(put("5 mM KI", "20 mM KI", "blank", "500 \u00b5M KI")).toEqual(["blank", "500 \u00b5M KI", "5 mM KI", "20 mM KI"]);
+    expect(put("Sample 10", "Sample 2", "CdSe", "sample 1")).toEqual(["CdSe", "sample 1", "Sample 2", "Sample 10"]);
+    // two temperatures with three times each stay together
+    expect(put("280C 5min", "250C 10min", "280C 10min", "250C 5min")).toEqual(["250C 5min", "250C 10min", "280C 5min", "280C 10min"]);
+  });
+
+  it("does so unasked only for a series", () => {
+    expect(inOrder(["1h", "2h", "10min"], true)).toEqual([2, 0, 1]);
+    for (const names of [["Sample 2", "Sample 1"], ["1h", "10min", "blank"], ["1h", "1h", "10min"], ["1h"]]) expect(inOrder(names, true)).toBeNull();
   });
 
   it("reads what a column holds from its title", () => {

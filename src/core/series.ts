@@ -493,6 +493,26 @@ export function seriesIn(lists: string[][]): { what: What; names: string[] } | n
   return lists.every(runs) ? { what: found.what, names: names.sort((a, b) => at.get(a)! - at.get(b)!) } : null;
 }
 
+const byName = new Intl.Collator("en", { numeric: true });
+
+/**
+ * The places of these names once they are in order: by the amounts in them, so that 30 min comes before 1 h, or else by
+ * the names, with 2 before 10. Names without an amount go to the end. `Sure` is for a page that does it unasked: null
+ * unless every name has an amount of its own.
+ */
+export function inOrder(names: string[]): number[];
+export function inOrder(names: string[], sure: boolean): number[] | null;
+export function inOrder(names: string[], sure = false): number[] | null {
+  const found = conditionsFrom(names);
+  const at = found && found.what !== "other" ? found.values : [];
+  const given = at.filter((v) => v !== undefined);
+  // two samples at each of three times are better kept together
+  const good = given.length > 0 && new Set(given).size === given.length;
+  if (sure && !(good && given.length === names.length)) return null;
+  const place = (i: number) => (good ? (at[i] ?? Number.MAX_VALUE) : 0);
+  return names.map((_, i) => i).sort((a, b) => place(a) - place(b) || byName.compare(names[a], names[b]) || a - b);
+}
+
 /** Can one of these units be turned into the other? */
 export const alike = (a: string, b: string): boolean => a === b || [MOLAR, WEIGHED, UNITS.time, UNITS.temperature].some((f) => f.includes(a) && f.includes(b));
 

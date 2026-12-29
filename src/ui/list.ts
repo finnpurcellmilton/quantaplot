@@ -7,6 +7,7 @@ import { inShort, leftOf, rescale, setPrep } from "../core/prepare";
 import { oldColours } from "../core/palette";
 import { RADIATION, radiationOf } from "../core/powder";
 import { TUBES } from "../core/scattering";
+import { inOrder } from "../core/series";
 import type { Kind, XUnit } from "../core/types";
 import { groupOf, isHeat, X_LABEL } from "../core/units";
 import { isCounted, isPhoto, photonName, photonOf, PHOTONS, regionName } from "../core/photo";
@@ -36,6 +37,7 @@ import { goAlong, panelBar } from "./panels";
 import { readingOf } from "./reread";
 import { anything, chooseScale, filled, firstGroup, ownView, rightOf, waysOf } from "./scale";
 import { thinLine } from "./styling";
+import { isPlane } from "./planes";
 import { bars, measure, micrographs, nmrSteps, notes, planeSteps, prepare, structures } from "./tools";
 
 /** NMR spectra were taken from their signals again, so their numbers are new ones. */
@@ -320,6 +322,7 @@ function list(): void {
       return [li];
   });
   $("list").replaceChildren(...regionRow(), ...folded(items));
+  forAll();
   others();
 }
 
@@ -491,15 +494,67 @@ export function asKind(t: Trace, kind: Kind): void {
 }
 
 /** The rows of the kind at hand in the list. A scan is one. */
-function rowsNow(): Trace[][] {
+const rowsNow = () => rowsOf(inGroup());
+function rowsOf(list: Trace[]): Trace[][] {
   const rows: Trace[][] = [];
-  for (const t of inGroup()) {
+  for (const t of list) {
     const mates = t.scan === undefined && t.loop === undefined ? undefined : rows.find((r) => r[0].scan === t.scan && r[0].loop === t.loop);
     if (mates) mates.push(t);
     else rows.push([t]);
   }
   return rows;
 }
+
+/**
+ * These rows in order, or null if they are. Those of one kind change places among themselves, so that emission stays
+ * behind absorption. `Sure` leaves rows alone that are no series.
+ */
+function ordered(rows: Trace[][], sure = false): Trace[][] | null {
+  const next = [...rows];
+  for (const kind of new Set(rows.map((r) => r[0].kind))) {
+    const at = rows.flatMap((r, i) => (r[0].kind === kind ? [i] : []));
+    inOrder(at.map((i) => rows[i][0].scan ?? nameOfCurve(rows[i][0])), sure)?.forEach((from, k) => (next[at[k]] = rows[at[from]]));
+  }
+  return next.some((r, i) => r !== rows[i]) ? next : null;
+}
+/** Traces get this order in the list. All others keep their places. */
+function place(rows: Trace[][]): void {
+  const next = rows.flat();
+  const mine = new Set(next);
+  now.traces = now.traces.map((o) => (mine.has(o) ? next.shift()! : o));
+}
+
+/** Files that are opened together come in the order of Windows, with 10 min after 1 h. A series among them is put in order. */
+export function placeSeries(fresh: Trace[]): void {
+  for (const g of new Set(fresh.map(groupOf))) {
+    const next = ordered(rowsOf(fresh.filter((t) => groupOf(t) === g)), true);
+    if (!next) continue;
+    place(next);
+    // nobody has seen their colours yet
+    for (const t of next.flat()) t.slot = undefined;
+  }
+}
+
+/** What can be done to all traces of the tab at once, where there are a few of them. */
+function forAll(): void {
+  const rows = isPlane(now.group) ? [] : rowsNow();
+  $("untick").hidden = rows.length < 3;
+  $("untick").textContent = shown().length ? "Untick all" : "Tick all";
+  $("sort").hidden = rows.length < 3 || !ordered(rows);
+}
+$("untick").onclick = () => {
+  const on = !shown().length;
+  for (const t of inGroup()) t.visible = on;
+  chooseScale();
+  now.unsaved = true;
+  update();
+};
+$("sort").onclick = () => {
+  place(ordered(rowsNow()) ?? []);
+  now.unsaved = true;
+  update();
+  $("list").querySelector("input")?.focus(); // the button is gone now
+};
 
 const lookHost = (rows: Trace[][], ways: Trace[]) => ({
   width: () => String((now.group.startsWith("nmr") && thinLine()) || input("line").value),
@@ -527,9 +582,7 @@ const lookHost = (rows: Trace[][], ways: Trace[]) => ({
   can: (t: Trace, by: -1 | 1) => rows[rows.findIndex((r) => r[0] === t) + by] !== undefined,
   move(t: Trace, by: -1 | 1) {
     const i = rows.findIndex((r) => r[0] === t);
-    const next = rows.map((r, k) => (k === i ? rows[i + by] : k === i + by ? rows[i] : r)).flat();
-    // traces of other kinds keep their places in the list
-    now.traces = now.traces.map((o) => (groupOf(o) === now.group ? next.shift()! : o));
+    place(rows.map((r, k) => (k === i ? rows[i + by] : k === i + by ? rows[i] : r)));
     now.unsaved = true;
     update();
     $("list").querySelector<HTMLElement>(`[data-step="${t.id} ${by}"]:enabled, [data-step="${t.id} ${-by}"]`)?.focus();

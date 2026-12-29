@@ -2,6 +2,7 @@ import { filterEdge, quietPart } from "../core/baseline";
 import { firstWays, curveName, sameWay } from "../core/sweeps";
 import { asMember, average, bareUnit, blankScale, canBlank, canCharge, canCorrect, canCut, canPrepare, canScatter, canShift, canSmooth, canSpike, canSpread, canTurn, canWeigh, canWhole, doneOf, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
 import { list as listed, scaledTitle, unitNow, unlike } from "../core/labels";
+import { namesApart } from "../core/planetext";
 import { figure } from "../core/working";
 import { isThermal, rateOfRamp, rateText } from "../core/thermal";
 import type { Trace } from "../core/trace";
@@ -50,6 +51,8 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
   const charged = chargedForm();
   /** The name of a trace, or of the curve that it is a way of. */
   const nameOf = (t: Trace) => bare(t.loop === undefined ? t.name : curveName(t.name));
+  /** Traces to choose from. */
+  const menuOf = (all: Trace[]): [string, string][] => namesApart(all.map((t) => ({ ...t, name: nameOf(t) }))).map((name, i) => [String(all[i].id), name]);
   const inside = el("div", { className: "inside" });
   root.append(inside);
   root.ontoggle = () => render();
@@ -144,7 +147,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
       const chosen = common((t) => t.prep?.[key]?.id ?? (t.prep?.[key] ? -1 : undefined));
       const gone = now.map((t) => t.prep?.[key]).find((c) => c && !from.some((t) => t.id === c.id));
       const value = key === "inner" && waiting !== undefined ? String(waiting) : chosen === undefined ? "" : gone ? "kept" : String(chosen);
-      const menu = [["", chosen === undefined && now.some((t) => t.prep?.[key]) ? "Differs" : "Don\u2019t"], ...(gone ? [["kept", bare(gone.name)]] : []), ...from.map((t) => [String(t.id), bare(t.name)])] as [string, string][];
+      const menu = [["", chosen === undefined && now.some((t) => t.prep?.[key]) ? "Differs" : "Don\u2019t"], ...(gone ? [["kept", bare(gone.name)]] : []), ...menuOf(from)] as [string, string][];
       return choice(menu, value, label, (v) => v !== "kept" && change(from.find((t) => String(t.id) === v)));
     };
     const out: HTMLElement[] = [];
@@ -294,7 +297,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     if (target === EVERY && !plotted.length) target = String(list[0].id);
     const now = targets();
     const many = firstWays(plotted).length;
-    const which = choice([...(plotted.length ? [[EVERY, many > 1 ? `Every plotted trace (${now.length === plotted.length || target !== EVERY ? many : now.length})` : "The plotted trace"] as [string, string]] : []), ...firstWays(list).map((t): [string, string] => [String(t.id), nameOf(t)])], target, "Trace to prepare", (v) => {
+    const which = choice([...(plotted.length ? [[EVERY, many > 1 ? `Every plotted trace (${now.length === plotted.length || target !== EVERY ? many : now.length})` : "The plotted trace"] as [string, string]] : []), ...menuOf(firstWays(list))], target, "Trace to prepare", (v) => {
       target = v;
       notes = [];
       waiting = undefined;
@@ -314,7 +317,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     const gone = now.map((t) => t.prep?.blank).find((b) => b && !blanks.some((t) => t.id === b.id));
     const differs = chosen === undefined && now.some((t) => t.prep?.blank);
     const blank = choice(
-      [["", differs ? "Differs" : "None"], ...(gone ? [["kept", bare(gone.name)] as [string, string]] : []), ...blanks.map((t): [string, string] => [String(t.id), `${nameOf(t)}${blankScale(lead, t) === 1 ? "" : ` (converted from ${t.yUnit} to ${lead.yUnit})`}`])],
+      [["", differs ? "Differs" : "None"], ...(gone ? [["kept", bare(gone.name)] as [string, string]] : []), ...menuOf(blanks).map(([id, name], i): [string, string] => [id, `${name}${blankScale(lead, blanks[i]) === 1 ? "" : ` (converted from ${blanks[i].yUnit} to ${lead.yUnit})`}`])],
       chosen === undefined ? "" : gone ? "kept" : String(chosen),
       divided ? "Divide by a blank" : "Subtract a blank",
       (v) => {

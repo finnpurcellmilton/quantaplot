@@ -22,7 +22,7 @@ import { keptWays } from "./reading";
 import { isRaster, readRaster } from "./raster";
 import { sameRange, type Trace } from "../core/trace";
 import { setGroup } from "./figure";
-import { asKind, kindsFor, update } from "./list";
+import { asKind, kindsFor, placeSeries, update } from "./list";
 import { $, IMAGE, inGroup, input, now, several, shown } from "./now";
 import { messages, offer, pageNow, problem, turn } from "./pages";
 import { roomFor } from "./panels";
@@ -140,6 +140,7 @@ export async function open(given: Iterable<File>, taken?: (fresh: Trace[], name:
   for (const name of empty) problem(`${name}: there is no chromatogram in this folder that can be read here (.ch, .uv, .ms or .cdf). Export it from the program of the instrument as AIA (.cdf) or as text.`);
   let drawn = performance.now();
   const batch = now.nextFile;
+  const before = new Set(now.traces);
   for (const [i, { file: f, path }] of list.entries()) {
     const was = new Set(now.traces);
     busy.textContent = list.length > 1 ? `Reading ${i + 1} of ${list.length}\u2026` : "Reading\u2026";
@@ -162,6 +163,7 @@ export async function open(given: Iterable<File>, taken?: (fresh: Trace[], name:
     for (const t of now.traces) if (t.kind === "chrom" && !was.has(t)) runs.set(t, folderOf(path));
     // the list can't have two of one name, and there is no use in drawing it before all are there
     if (i === list.length - 1) for (const [t, name] of toldApart([...runs].map(([t, folder]) => ({ t, folder })))) t.name = name;
+    if (i === list.length - 1 && i > 0) placeSeries(now.traces.filter((t) => !before.has(t)));
     // with many files, most of the time would go into drawing those that came before
     if (i < list.length - 1 && performance.now() - drawn < 500) continue;
     update();

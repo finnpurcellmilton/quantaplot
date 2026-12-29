@@ -511,7 +511,7 @@ const columnOf = (solvent: string | undefined): number => LISTED.indexOf(isWater
 /** Why nothing can be said about impurities in this spectrum. Undefined if something can, or if nobody expects it. */
 export function withoutList(nucleus: string, solvent: string | undefined): string | undefined {
   if ((nucleus !== "1H" && nucleus !== "13C") || columnOf(solvent) >= 0) return undefined;
-  return solvent ? `There is no list of common impurities for ${SOLVENT[solvent]?.text ?? solvent}, so the program can\u2019t say whether there are any.` : "Choose the solvent under \u201cFrom signal to spectrum\u201d, and the program looks for common impurities.";
+  return solvent ? `There is no list of common impurities for ${SOLVENT[solvent]?.text ?? solvent}, so the program can\u2019t say whether there are any.` : "Choose the solvent under \u201cProcess the spectrum\u201d, and the program looks for common impurities.";
 }
 
 /** Impurities that would explain some of these peaks. Each of their fixed peaks has to be there. */

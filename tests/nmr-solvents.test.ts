@@ -42,7 +42,7 @@ describe("impurities", () => {
   it("are named only where there is a list, and it says so where there is none", () => {
     expect(names("DMF-d7", [2.1])).toEqual([]);
     expect(withoutList("1H", "DMF-d7")).toBe("There is no list of common impurities for DMF-d_{7}, so the program can\u2019t say whether there are any.");
-    expect(withoutList("13C", undefined)).toBe("Choose the solvent under \u201cFrom signal to spectrum\u201d, and the program looks for common impurities.");
+    expect(withoutList("13C", undefined)).toBe("Choose the solvent under \u201cProcess the spectrum\u201d, and the program looks for common impurities.");
     for (const [nucleus, solvent] of [["1H", "THF-d8"], ["13C", "CDCl3"], ["1H", "H2O/D2O"], ["19F", "DMF-d7"], ["31P", undefined]] as const) expect(withoutList(nucleus, solvent)).toBeUndefined();
   });
 });

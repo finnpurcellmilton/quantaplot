@@ -34,7 +34,8 @@ const ELSEWHERE = new Set([
 /** What stands in a card or in a tool, by the files that make it. */
 const PLACES: Record<string, string[]> = {
   "Prepare the data": ["src/ui/prepare.ts", "src/ui/charges.ts", "src/ui/charged.ts"],
-  "Process the spectrum": ["src/ui/nmrsteps.ts", "src/ui/planesteps.ts"],
+  "Process the spectrum": ["src/ui/nmrsteps.ts"],
+  "Process the 2D spectrum": ["src/ui/planesteps.ts"],
   "Identify phases": ["src/ui/diffraction.ts"],
   Series: ["src/ui/series.ts"],
   Measure: ["src/ui/measure.ts"],

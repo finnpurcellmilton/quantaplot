@@ -156,12 +156,12 @@ export async function brukerPlane(path: string, read: Read, has: (name: string) 
       if (steps.length >= count) {
         guessed = "strength";
         gradients = steps.map((v) => v * full);
-        warnings.push("The folder says in which steps the gradients rose, but not how strong the probe makes them, so a usual strength was taken. Calibrate it under \u201cFrom signals to the map\u201d, or the diffusion coefficients will be wrong.");
+        warnings.push("The folder says in which steps the gradients rose, but not how strong the probe makes them, so a usual strength was taken. Calibrate it under \u201cProcess the 2D spectrum\u201d, or the diffusion coefficients will be wrong.");
       } else {
         // without any list, the gradients are taken to rise evenly over the usual range of a usual probe
         guessed = "steps";
         gradients = Array.from({ length: total }, (_, i) => full * (0.05 + (0.9 * i) / Math.max(1, total - 1)));
-        warnings.push("The folder has no list of gradients (difflist), so usual ones were taken. Type in the right ones under \u201cFrom signals to the map\u201d, or the diffusion coefficients will be wrong.");
+        warnings.push("The folder has no list of gradients (difflist), so usual ones were taken. Type in the right ones under \u201cProcess the 2D spectrum\u201d, or the diffusion coefficients will be wrong.");
       }
     }
     const long = Math.min(count, gradients.length);
@@ -174,7 +174,7 @@ export async function brukerPlane(path: string, read: Read, has: (name: string) 
     // the length of the pulses and the time between them are left at 0 where a program of one's own has others for them
     const [pulse, wait] = [(P[30] * (bipolar ? 2 : 1)) / 1e6, D[20]];
     const unknown = [!(pulse > 0) && "pulse", !(wait > 0) && "wait"].filter(Boolean) as ("pulse" | "wait")[];
-    if (unknown.length) warnings.push(`The folder doesn\u2019t say ${unknown.map((k) => (k === "pulse" ? "how long the gradient pulses are (P30)" : "how long the molecules had to move (D20)")).join(" and ")}, so ${unknown.length > 1 ? "usual values were" : "a usual value was"} taken. Type in what is right under \u201cFrom signals to the map\u201d.`);
+    if (unknown.length) warnings.push(`The folder doesn\u2019t say ${unknown.map((k) => (k === "pulse" ? "how long the gradient pulses are (P30)" : "how long the molecules had to move (D20)")).join(" and ")}, so ${unknown.length > 1 ? "usual values were" : "a usual value was"} taken. Type in what is right under \u201cProcess the 2D spectrum\u201d.`);
     if (/^d|dste|cc/i.test(pulses) && /dste|dled|3s$/i.test(pulses)) warnings.push("This experiment moves the molecules twice to make up for currents in the tube. The small correction for the length of its pulses is that of the simple experiment.");
     return dosyOf({ nucleus: nucleus!, mhz: zero, solvent, temperature: temperature && temperature > 100 ? temperature : undefined, fid: { re: re.slice(0, long * points), im: im.slice(0, long * points), points, width: width!, centre, delay: delayOf(a) }, gradients: gradients.slice(0, long), guessed, pulse: pulse > 0 ? pulse : 2e-3, wait: wait > 0 ? wait : 0.1, ...(unknown.length && { unknown }), gap: bipolar ? (D[16] || 0) + (2 * (P[1] || 0)) / 1e6 : 0, way: bipolar ? "bipolar" : "single", shape: sine ? "sine" : "rectangle", ...(lean > 0 && lean < 1 && { lean }) }, name, path, recorded, warnings);
   }
@@ -200,7 +200,7 @@ export async function brukerPlane(path: string, read: Read, has: (name: string) 
   const sheet = real ? submatrices(real, p, p2, zero, zero2) : undefined;
   // what was recorded, against what it was filled up to
   const made = sheet && reduced({ ...sheet, grain: [sheet.nx / (long[0] >> 1), sheet.ny / long[1]].map((v, k) => (v > 0 && Number.isFinite(v) ? Math.max(1, v) : FILLED[k])) as [number, number] });
-  if (!fid && !made) throw new ReadError(sparse ? "This spectrum was recorded with only a part of the waits (non-uniform sampling), and the folder has no finished spectrum (2rr). Process it in TopSpin first." : rows && rows.count < 8 ? "This experiment was stopped before there was enough for a map." : "This folder has neither the signals (ser) nor the spectrum (2rr) of a two-dimensional experiment.");
+  if (!fid && !made) throw new ReadError(sparse ? "This spectrum was recorded with non-uniform sampling (NUS), and the folder has no finished spectrum (2rr). Process it in TopSpin first." : rows && rows.count < 8 ? "This experiment was stopped before there was enough for a map." : "This folder has neither the signals (ser) nor the spectrum (2rr) of a two-dimensional experiment.");
   if (rows && !sparse && rows.count < planned) {
     warnings.push(`The experiment was stopped after ${rows.count} of ${planned} increments.`);
     recorded.increments = rows.count;
@@ -263,7 +263,7 @@ export async function varianPlane(path: string, read: Read): Promise<Spectrum> {
   };
   const text = (key: string) => s.get(key)?.[0]?.trim() ?? "";
   if ((num("ni2") ?? 0) > 1) throw new ReadError("This spectrum has more than two dimensions, which can't be opened.");
-  if (/sparse|nus/i.test(text("sampling")) || /^y/i.test(text("CSpattern"))) throw new ReadError("This spectrum was recorded with only a part of the waits (sparse sampling), which can't be opened.");
+  if (/sparse|nus/i.test(text("sampling")) || /^y/i.test(text("CSpattern"))) throw new ReadError("This spectrum was recorded with non-uniform sampling (NUS), which can't be opened.");
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const [blocks, traces, np, , , blockBytes] = [0, 4, 8, 12, 16, 20].map((o) => v.getInt32(o));
   const status = v.getInt16(26);
@@ -322,7 +322,7 @@ export async function varianPlane(path: string, read: Read): Promise<Spectrum> {
   const fid: PlaneFid = { re, im, points, mode: pair ? "states" : "size", width: [width, width1], centre, delay: 0 };
   const nuclei: [string, string] = [nucleus, second];
   const label = text("samplename") || text("comment");
-  return planeOf({ sort: sortOf(pulses), nuclei, mhz: [mhz, mhz1], solvent: solventNamed(text("solvent")), edited: editedBy(pulses, nuclei) && num("mult") !== 0, fid }, label || placeName(path), path, recorded, [...(known ? [] : ["The folder doesn\u2019t say where 0 ppm is. Put a known peak in its place under \u201cFrom signals to the map\u201d."]), ...strange(pulses, fid.mode, nuclei)]);
+  return planeOf({ sort: sortOf(pulses), nuclei, mhz: [mhz, mhz1], solvent: solventNamed(text("solvent")), edited: editedBy(pulses, nuclei) && num("mult") !== 0, fid }, label || placeName(path), path, recorded, [...(known ? [] : ["The folder doesn\u2019t say where 0 ppm is. Put a known peak in its place under \u201cProcess the 2D spectrum\u201d."]), ...strange(pulses, fid.mode, nuclei)]);
 }
 
 /* ---------- JEOL ---------- */

@@ -104,10 +104,10 @@ describe("free ligands beside bound ones", () => {
 
   it("says what both give where a neighbour cuts off a part, or where a broad signal lies under a narrow one", () => {
     const apart = amounts(spectrum(vinyl(0.1, 25)));
-    const both = apart.cautions.join(" ").match(/doesn\u2019t come down between this signal and the one at 5\.3\d ppm, so a part of its area is counted there\. Together they give [\d.]+ molecules for each one of the standard, [\d.]+ mmol\/L, ([\d.]+) for each dot\./);
+    const both = apart.cautions.join(" ").match(/doesn\u2019t come down between this signal and the one at 5\.3\d ppm, so a part of its integral is counted there\. Together they give [\d.]+ molecules for each one of the standard, [\d.]+ mmol\/L, ([\d.]+) for each dot\./);
     expect(Math.abs(Number(both![1]) - 100)).toBeLessThan(6);
     const under = amounts(spectrum([...others, { ppm: 5.45, n: 0.7, width: 50 }, { ppm: 5.44, n: 1.3, by: [[4, 5]], width: 1.5 }]));
-    expect(under.cautions.join(" ")).toMatch(/The spectrum hasn\u2019t come down at the end of this signal, at 5\.\d\d and 5\.\d\d ppm, as if a broad one lay under it, such as that of bound ligands\. About 1\d% more than its area is outside\./);
+    expect(under.cautions.join(" ")).toMatch(/The spectrum hasn\u2019t come down at the end of this signal, at 5\.\d\d and 5\.\d\d ppm, as if a broad one lay under it, such as that of bound ligands\. About 1\d% more than its integral is outside\./);
     const clear = amounts(spectrum([...others, { ppm: 5.35, n: 2, by: [[4, 5]], width: 1.5 }]));
     expect(clear.cautions.join(" ")).not.toMatch(/come down|broad line/);
   });
@@ -178,8 +178,8 @@ describe("signals where the solvent, water or TMS is", () => {
     const rows = listed(sugar), of = (at: number) => rows.find((r) => Math.abs(r.at - at) < 0.02)!;
     expect((3 * of(5.2).area) / of(1.2).area).toBeCloseTo(1, 1);
     expect((3 * of(3.6).area) / of(1.2).area).toBeCloseTo(2, 1);
-    expect(signalReport(sugar, rows, of(5.2)).steps.join(" ")).toMatch(/lies the foot of the line at 4\.79 ppm, which is far larger\. From the readings at both ends of the signal, [56]\d% of the area belongs to it and is subtracted\./);
-    expect(said(sugar)).toContain("Most of what is at 5.20 ppm is the foot of the line at 4.79 ppm, which is far larger. It is subtracted, so the number of this signal is rough.");
+    expect(signalReport(sugar, rows, of(5.2)).steps.join(" ")).toMatch(/lies the foot of the line at 4\.79 ppm, which is far larger\. From the readings at both ends of the signal, [56]\d% of the integral belongs to it and is subtracted\./);
+    expect(said(sugar)).toContain("Most of what is at 5.20 ppm is the foot of the line at 4.79 ppm, which is far larger. It is subtracted, so the integral of this signal is rough.");
     // nothing is taken off where there is no such line
     expect(listed(inDmso(3.33, 2)).some((r) => r.foot)).toBe(false);
   });
@@ -384,7 +384,7 @@ describe("the line for a paper", () => {
     const typed = { from, to, n: 6 };
     const rows = rowsOf(t, withPart(suggested(t, typed), from - 0.02, to + 0.02), typed);
     expect(rows.filter((r) => !r.item.skip).map((r) => r.n.toFixed(0))).toEqual(["6", "4"]);
-    expect(signalReport(t, rows, rows[1], typed).steps.join(" ")).toMatch(/The part from 3\.\d{3} to 3\.\d{3} ppm was set to 6 H, and all numbers follow from it\./);
+    expect(signalReport(t, rows, rows[1], typed).steps.join(" ")).toMatch(/The part from 3\.\d{3} to 3\.\d{3} ppm was set to 6 H, and all integrals follow from it\./);
   });
 });
 
@@ -426,7 +426,7 @@ describe("the scale of a list that somebody changes", () => {
     // a structure of something else changes nothing
     const plain = spectrum(anisaldehyde);
     expect(numbers(rowsOf(plain, suggested(plain), undefined, { formula: "C54H86O3", H: 86, loose: 1 }))).toEqual(usual);
-    expect(signalReport(t, rows, rows[0], undefined, own).steps.join(" ")).toContain("Of the scales at which most areas are near whole numbers, the program chose the one that suits the 8 H of C_{8}H_{8}O_{2}, the structure on the figure, best.");
+    expect(signalReport(t, rows, rows[0], undefined, own).steps.join(" ")).toContain("Of the scales at which most integrals are near whole numbers, the program chose the one that suits the 8 H of C_{8}H_{8}O_{2}, the structure on the figure, best.");
   });
 });
 

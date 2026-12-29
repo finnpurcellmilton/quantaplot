@@ -487,14 +487,14 @@ export function doubtsAbout(t: NmrTrace, rows: SignalRow[]): string[] {
   const fluorine = nucleus === "13C" ? (SOLVENT[t.nmr.solvent ?? ""]?.C.filter(byFluorine) ?? []) : [];
   if (fluorine.length) out.push(`Fluorine splits the carbon${fluorine.length === 1 ? "" : "s"} of ${SOLVENT[t.nmr.solvent!].text} at ${at(fluorine.map((c) => c.at))} into many lines, which the program doesn\u2019t tell from those of your sample. Untick them.`);
   const under = rows.filter((r) => counts && !r.item.skip && rough(r));
-  if (under.length) out.push(`Most of what is at ${at(under.map((r) => r.at))} is the foot of the line at ${ppm(under[0].foot!.at, nucleus)}, which is far larger. It is subtracted, so ${under.length === 1 ? "the number of this signal is" : "the numbers of these signals are"} rough.`);
+  if (under.length) out.push(`Most of what is at ${at(under.map((r) => r.at))} is the foot of the line at ${ppm(under[0].foot!.at, nucleus)}, which is far larger. It is subtracted, so ${under.length === 1 ? "the integral of this signal is" : "the integrals of these signals are"} rough.`);
   for (const r of rows) if (r.broad && r.item.skip) out.push(`There is a broad signal at ${ppm(r.at, nucleus)}, about ${r.n.toFixed(1)} ${symbol} and ${Number(r.m.width.toPrecision(2))} Hz wide. It isn\u2019t counted. An acid, an OH or an NH can look like this. Tick it if it is from your sample.`);
   const mixed = rows.filter((r) => r.mixed && !r.item.skip);
   if (mixed.length) out.push(`${mixed.length === 1 ? `The signal at ${at(mixed.map((r) => r.at))} is a broad line` : `The signals at ${at(mixed.map((r) => r.at))} are broad lines`} with narrow ones on the side, as of a ligand that is partly bound and partly free. The spectrum doesn\u2019t come down between them, so they are counted together.`);
   for (const b of searched(t).broad) {
     const r = rows.find((q) => !q.broad && b.at > q.from && b.at < q.to);
     const unit = r && r.area / r.n;
-    if (unit) out.push(`Under the signal at ${ppm(r.at, nucleus)} lies a broad one of about ${(b.area / unit).toFixed(1)} ${symbol}, as of an OH, an NH or a bound ligand. A part of it is in the number of that signal.`);
+    if (unit) out.push(`Under the signal at ${ppm(r.at, nucleus)} lies a broad one of about ${(b.area / unit).toFixed(1)} ${symbol}, as of an OH, an NH or a bound ligand. A part of it is in the integral of that signal.`);
   }
   const weak = rows.filter((r) => r.item.skip && !r.known && !r.broad && (r.weak || (counts && r.n < 0.5)));
   if (weak.length && !counts) out.push(`${weak.length === 1 ? "A weaker line is" : `${weak.length} weaker lines are`} in the list but not counted: ${at(weak.map((r) => r.at))}. ${nucleus === "13C" ? "Carbons without hydrogen are often this weak. " : ""}Tick ${weak.length === 1 ? "it" : "them"} if ${weak.length === 1 ? "it is" : "they are"} from your sample.`);
@@ -693,24 +693,24 @@ export function signalReport(t: NmrTrace, rows: SignalRow[], picked: SignalRow, 
   const cautions = doubtsAbout(t, rows);
   const split = splitOf(t);
   const wait = betweenPulses(t);
-  if (t.nmr.guessed) cautions.push("The file doesn\u2019t say at how many MHz this was recorded, so the coupling constants in Hz rest on a guess. Set it under \u201cFrom signal to spectrum\u201d.");
+  if (t.nmr.guessed) cautions.push("The file doesn\u2019t say at how many MHz this was recorded, so the coupling constants in Hz rest on a guess. Set it under \u201cProcess the spectrum\u201d.");
   if (counts && wait > 0 && wait < 5) cautions.push(`Only ${seconds(wait)} passed from one pulse to the next. Signals that relax slowly, often aromatic ones and those of solvents, then come out too small.`);
-  if (m.name === "m" && !picked.item.kind) cautions.push("No simple pattern fits these lines. They can belong to several signals, or to protons that couple strongly.");
-  else if (m.off > 0.03 && m.off < 1) cautions.push(`The pattern leaves ${(100 * m.off).toFixed(0)}% of the signal unexplained. Look at whether it is the right one.`);
+  if (m.name === "m" && !picked.item.kind) cautions.push("No simple splitting pattern fits these lines. They can belong to several signals, or to protons that couple strongly.");
+  else if (m.off > 0.03 && m.off < 1) cautions.push(`This multiplicity leaves ${(100 * m.off).toFixed(0)}% of the signal unexplained. Look at whether it is the right one.`);
   const text = paperText(t, rows);
   return {
     results: [
       { name: "Chemical shift", value: `${minus(picked.at.toFixed(digits))} ppm`, note: `${minus((picked.at * mhz).toFixed(1))} Hz` },
-      ...(nucleus === "13C" ? [] : [{ name: "Pattern", value: picked.kind, ...(m.J.length && { note: `J = ${m.J.map((j) => j.toFixed(1)).join(", ")} Hz` }) }]),
-      ...(m.width > 0 ? [{ name: "Width of a line", value: `${m.width.toFixed(1)} Hz` }] : []),
-      ...(counts ? [{ name: "Area", value: `${picked.n.toFixed(2)} ${symbol}` }] : []),
+      ...(nucleus === "13C" ? [] : [{ name: "Multiplicity", value: picked.kind, ...(m.J.length && { note: `J = ${m.J.map((j) => j.toFixed(1)).join(", ")} Hz` }) }]),
+      ...(m.width > 0 ? [{ name: "Line width", value: `${m.width.toFixed(1)} Hz` }] : []),
+      ...(counts ? [{ name: "Integral", value: `${picked.n.toFixed(2)} ${symbol}` }] : []),
     ],
     steps: [
       `The signal runs from ${minus(picked.to.toFixed(digits))} to ${minus(picked.from.toFixed(digits))} ppm. In it ${inside.length === 1 ? "is one line" : `are ${inside.length || "no clear"} lines`}${inside.length ? `, at ${list([...inside].reverse().slice(0, 12).map((q) => minus(q.at.toFixed(digits + 1))))}${inside.length > 12 ? " and more" : ""} ppm` : ""}.`,
-      ...(m.J.length ? [`${mhz.toFixed(2)} Hz are one ppm at this frequency. The pattern \u201c${m.name}\u201d with J = ${m.J.map((j) => j.toFixed(1)).join(" and ")} Hz and lines ${m.width.toFixed(1)} Hz wide${split && !picked.item.kind ? `, each split by another ${split.by.toFixed(1)} Hz,` : ""} was fitted to the spectrum in this range, and explains ${(100 * (1 - m.off)).toFixed(m.off < 0.01 ? 1 : 0)}% of it.`] : []),
-      ...(picked.mixed ? [`It is a broad line with narrow ones on its side. As the spectrum doesn\u2019t come down between them, they are counted together.`] : picked.broad ? [`It is so broad that no line of it stands out. Its place and its area are those of one broad line on a straight base, fitted to the spectrum in steps of 0.05 ppm.`] : []),
-      ...(counts && picked.foot ? [`Under this signal lies the foot of the line at ${ppm(picked.foot.at, nucleus)}, which is far larger. From the readings at both ends of the signal, ${(100 * picked.foot.share).toFixed(0)}% of the area belongs to it and is subtracted.`] : []),
-      ...(counts ? [reference ? (reference === picked ? `The area of this signal was set to ${counted!.n} ${symbol}, and the others follow from it.` : `Its area is ${(picked.area / reference.area).toFixed(3)} times that of the signal at ${ppm(reference.at, nucleus)}, which was set to ${counted!.n} ${symbol}: ${(picked.area / reference.area).toFixed(3)} \u00d7 ${counted!.n} = ${picked.n.toFixed(2)}.`) : counted ? `The part from ${minus((counted.to + t.nmr.how.moved).toFixed(digits))} to ${minus((counted.from + t.nmr.how.moved).toFixed(digits))} ppm was set to ${counted.n} ${symbol}, and all numbers follow from it.` : `${compound ? `Of the scales at which most areas are near whole numbers, the program chose the one that suits the ${compound.H} H of ${indexed(compound.formula)}, the structure on the figure, best.` : "The program chose a scale at which most areas are near whole numbers."} Type the number for one signal that you are sure of, and the others follow.`] : []),
+      ...(m.J.length ? [`${mhz.toFixed(2)} Hz are one ppm at this frequency. The multiplet \u201c${m.name}\u201d with J = ${m.J.map((j) => j.toFixed(1)).join(" and ")} Hz and lines ${m.width.toFixed(1)} Hz wide${split && !picked.item.kind ? `, each split by another ${split.by.toFixed(1)} Hz,` : ""} was fitted to the spectrum in this range, and explains ${(100 * (1 - m.off)).toFixed(m.off < 0.01 ? 1 : 0)}% of it.`] : []),
+      ...(picked.mixed ? [`It is a broad line with narrow ones on its side. As the spectrum doesn\u2019t come down between them, they are counted together.`] : picked.broad ? [`It is so broad that no line of it stands out. Its shift and its integral are those of one broad line on a straight baseline, fitted to the spectrum in steps of 0.05 ppm.`] : []),
+      ...(counts && picked.foot ? [`Under this signal lies the foot of the line at ${ppm(picked.foot.at, nucleus)}, which is far larger. From the readings at both ends of the signal, ${(100 * picked.foot.share).toFixed(0)}% of the integral belongs to it and is subtracted.`] : []),
+      ...(counts ? [reference ? (reference === picked ? `The integral of this signal was set to ${counted!.n} ${symbol}, and the others follow from it.` : `Its integral is ${(picked.area / reference.area).toFixed(3)} times that of the signal at ${ppm(reference.at, nucleus)}, which was set to ${counted!.n} ${symbol}: ${(picked.area / reference.area).toFixed(3)} \u00d7 ${counted!.n} = ${picked.n.toFixed(2)}.`) : counted ? `The part from ${minus((counted.to + t.nmr.how.moved).toFixed(digits))} to ${minus((counted.from + t.nmr.how.moved).toFixed(digits))} ppm was set to ${counted.n} ${symbol}, and all integrals follow from it.` : `${compound ? `Of the scales at which most integrals are near whole numbers, the program chose the one that suits the ${compound.H} H of ${indexed(compound.formula)}, the structure on the figure, best.` : "The program chose a scale at which most integrals are near whole numbers."} Type the integral of one signal that you are sure of, and the others follow.`] : []),
     ],
     cautions,
     sources: [...new Set([CITE.gottlieb, CITE.fulmer, tableOf(t.nmr.solvent)])],
@@ -817,7 +817,7 @@ export function amountReport(t: NmrTrace, o: AmountInput): Report {
   const results: Report["results"] = [{ name: "Molecules for each one of the standard", value: sig(ratio) }];
   const standard = r.name || "the standard";
   const steps = [
-    `The area of the signal at ${ppm(s.row.at, nucleus)} is ${(s.row.area / r.row.area).toFixed(4)} times that of ${standard} at ${ppm(r.row.at, nucleus)}.`,
+    `The integral of the signal at ${ppm(s.row.at, nucleus)} is ${(s.row.area / r.row.area).toFixed(4)} times that of ${standard} at ${ppm(r.row.at, nucleus)}.`,
     `They stand for ${s.n} and ${r.n} ${symbol} of a molecule: ${(s.row.area / r.row.area).toFixed(4)} \u00d7 ${r.n} / ${s.n} = ${sig(ratio, 4)} molecules for each one of the standard.`,
   ];
   let written = `From the ${nucleusText(nucleus)} NMR spectrum of ${t.name}, with ${standard} as an internal standard, `;
@@ -853,11 +853,11 @@ export function amountReport(t: NmrTrace, o: AmountInput): Report {
     results,
     steps,
     cautions: [
-      ...(wait > 0 && wait < 30 ? [`The file says that ${seconds(wait)} passed from one pulse to the next. For amounts it should be at least five times the longest T_{1}, often 30 to 60 s, or slow signals count for too little.`] : wait > 0 ? [] : ["Areas only give amounts when the time from one pulse to the next was at least five times the longest T_{1}, often 30 to 60 s. The file doesn\u2019t say how long it was."]),
+      ...(wait > 0 && wait < 30 ? [`The file says that ${seconds(wait)} passed from one pulse to the next. For amounts it should be at least five times the longest T_{1}, often 30 to 60 s, or slow signals count for too little.`] : wait > 0 ? [] : ["Integrals only give amounts when the time from one pulse to the next was at least five times the longest T_{1}, often 30 to 60 s. The file doesn\u2019t say how long it was."]),
       ...(s.row.mixed ? ["The signal is a broad line with narrow ones on its side, as of bound and free ligands. The number is that of both together."] : []),
-      ...(beside.length ? [`The spectrum doesn\u2019t come down between this signal and ${beside.length === 1 ? "the one" : "those"} at ${listOfPpm(beside.map((q) => q.at), nucleus)}, so a part of its area is counted there. Together they give ${given((s.row.area + beside.reduce((sum, q) => sum + q.area, 0)) / s.row.area)}. ${drag} all of them with \u201cMarks a signal\u201d to use them as one.`] : []),
-      ...(mine.ends.length ? [`The spectrum hasn\u2019t come down at the end of this signal, at ${listOfPpm(mine.ends, nucleus)}, as if a broad one lay under it, such as that of bound ligands. About ${(100 * mine.lost).toFixed(0)}% more than its area is outside. ${drag} all of it with \u201cMarks a signal\u201d.`] : []),
-      ...(its.by.length || its.ends.length ? ["The signal of the standard isn\u2019t clear of what is beside it, so its area isn\u2019t sure, and all amounts are off by as much. Take another signal of it, if there is one."] : []),
+      ...(beside.length ? [`The spectrum doesn\u2019t come down between this signal and ${beside.length === 1 ? "the one" : "those"} at ${listOfPpm(beside.map((q) => q.at), nucleus)}, so a part of its integral is counted there. Together they give ${given((s.row.area + beside.reduce((sum, q) => sum + q.area, 0)) / s.row.area)}. ${drag} all of them with \u201cMarks a signal\u201d to use them as one.`] : []),
+      ...(mine.ends.length ? [`The spectrum hasn\u2019t come down at the end of this signal, at ${listOfPpm(mine.ends, nucleus)}, as if a broad one lay under it, such as that of bound ligands. About ${(100 * mine.lost).toFixed(0)}% more than its integral is outside. ${drag} all of it with \u201cMarks a signal\u201d.`] : []),
+      ...(its.by.length || its.ends.length ? ["The signal of the standard isn\u2019t clear of what is beside it, so its integral isn\u2019t sure, and all amounts are off by as much. Take another signal of it, if there is one."] : []),
       ...(o.dots ? ["Ligands bound to dots have broad signals. If those lie under others, or are too broad to see, the number comes out too small."] : []),
     ],
     sources: [CITE.bharti],

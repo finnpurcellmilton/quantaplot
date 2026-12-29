@@ -96,7 +96,7 @@ export function nmrTools(p: Parts): NmrTools {
     form.append(
       traceField(),
       countable(t.nmr.nucleus)
-        ? field("On the figure", choice([["areas", "Areas under the signals"], ["curves", "Areas, and lines that rise with them"], ["none", "Nothing"]], set.on, "What to show on the figure", (v) => {
+        ? field("On the figure", choice([["areas", "Integrals under the signals"], ["curves", "Integrals and integral curves"], ["none", "Nothing"]], set.on, "What to show on the figure", (v) => {
             set.on = v as typeof set.on;
             host.redraw();
           }))
@@ -149,12 +149,12 @@ export function nmrTools(p: Parts): NmrTools {
         set.at = r.item.from;
         later(p.refresh);
       };
-      const kind = box<"input">(el("input", { type: "text", value: r.kind, className: "short", spellcheck: false, autocomplete: "off" }), "kind", `Pattern of the signal at ${where} ppm`);
+      const kind = box<"input">(el("input", { type: "text", value: r.kind, className: "short", spellcheck: false, autocomplete: "off" }), "kind", `Multiplicity of the signal at ${where} ppm`);
       kind.onchange = () => {
         change(t, r, { kind: kind.value.trim() || undefined });
         later(again);
       };
-      const n = box<"input">(el("input", { type: "number", min: "0", step: "any", value: r.n.toFixed(2), className: "short" }), "n", `Number of ${symbolOf(nucleus)} of the signal at ${where} ppm`);
+      const n = box<"input">(el("input", { type: "number", min: "0", step: "any", value: r.n.toFixed(2), className: "short" }), "n", `Integral in ${symbolOf(nucleus)} of the signal at ${where} ppm`);
       n.onchange = () => {
         const v = Number(n.value);
         if (v > 0 && r.area > 0) set.counted = [...set.counted.filter((c) => c.id !== t.id), { id: t.id, from: r.item.from, to: r.item.to, n: v }];
@@ -181,11 +181,11 @@ export function nmrTools(p: Parts): NmrTools {
       row.append(el("td", {}, note), el("td", {}, use), el("td", {}, remove));
       return row;
     };
-    const head = ["", "ppm", ...(couples ? ["Pattern", "J, Hz"] : []), ...(counts ? [`Number of ${symbolOf(nucleus)}`] : []), "Assigned to", "Count", ""];
+    const head = ["", "ppm", ...(couples ? ["Multiplicity", "J, Hz"] : []), ...(counts ? [`Integral, ${symbolOf(nucleus)}`] : []), "Assigned to", "Count", ""];
     const inTable = (which: SignalRow[], id: string) => table(head, [...which].sort((a, b) => b.at - a.at).map(line), id);
     answer.append(inTable(all.filter((r) => !idle.includes(r)), "nmr-signals"));
     const compound = compoundOf(t);
-    if (counts) say(countedOf(t) ? `Areas follow from the signal whose number you typed.` : `The numbers of ${symbolOf(nucleus)} are ${compound ? "the ones that fit the structure on the figure best" : "a guess"}. Type the right one for a signal that you are sure of, and the others follow.`);
+    if (counts) say(countedOf(t) ? "The integrals follow from the one that you typed." : `The integrals, in ${symbolOf(nucleus)}, are ${compound ? "the ones that fit the structure on the figure best" : "a guess"}. Type the right one for a signal that you are sure of, and the others follow.`);
     if (compound) say(tally(all, compound));
     const doubts = doubtsAbout(t, all);
     answer.append(...doubts.map((d) => el("p", { className: "warn" }, rich(d))));

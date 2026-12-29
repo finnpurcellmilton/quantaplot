@@ -149,14 +149,14 @@ export function diffusionReport(d: Dosy, s: Pick<DosySignal, "at" | "from" | "to
     if (size.diameter !== undefined) results.push({ name: names[i] ? `${names[i]}, diameter` : "Diameter", value: `${size.diameter.toPrecision(3)} nm`, note: "of a ball that moves as fast" });
     if (size.mass !== undefined && !two) results.push({ name: "Molar mass", value: `about ${Number(size.mass.toPrecision(2))} g/mol`, note: "an estimate for small molecules" });
   });
-  if (slow) results.push({ name: "Share of the slow ones", value: `${shareText(slow)}%`, note: "of the area at " + at });
+  if (slow) results.push({ name: "Share of the slow ones", value: `${shareText(slow)}%`, note: "of the integral at " + at });
 
   steps.push(
     `The signal at ${at} was integrated from ${minus(s.to.toFixed(H ? 2 : 1))} to ${minus(s.from.toFixed(H ? 2 : 1))} ppm in each of the ${areas.length} spectra.`,
     `\u0394\u2032 = ${timeText(d)} = ${(time * 1e3).toFixed(2)} ms, with \u0394 = ${ms(d.wait)}, \u03b4 = ${ms(d.pulse)}${d.way === "bipolar" ? ` (both pulses of a pair) and \u03c4 = ${ms(d.gap)} between them` : ""}${d.lean ? `, and \u03b1 = ${d.lean}: the pulses of a pair have gradients of (1 + \u03b1)g and (1 \u2212 \u03b1)g` : ""}.`,
     ...(d.how.strength === undefined ? [] : [`The gradients are taken as ${(100 * d.how.strength).toFixed(1)}% of what the file says${d.how.scaledBy ? `, from ${d.how.scaledBy}` : ""}.`]),
     `B = (\u03b3g\u03b4)^{2}\u0394\u2032, with \u03b3 = ${(gammaOf(d.nucleus) / 1e8).toFixed(4)} \u00d7 10^{8} rad s^{\u22121} T^{\u22121} for ${nucleusText(d.nucleus)} and g from ${(100 * Math.min(...g)).toFixed(1)} to ${(100 * Math.max(...g)).toFixed(1)} G/cm, goes from ${(weak / 1e9).toPrecision(3)} to ${(strong / 1e9).toPrecision(3)} \u00d7 10^{9} s/m^{2}.`,
-    two ? `I = I_{1} exp(\u2212D_{1}B) + I_{2} exp(\u2212D_{2}B) was fitted to the areas by least squares.` : `I = I_{0} exp(\u2212DB) was fitted to the areas by least squares. They scatter by ${(100 * decay.scatter).toPrecision(2)}% of I_{0} around the curve.`,
+    two ? `I = I_{1} exp(\u2212D_{1}B) + I_{2} exp(\u2212D_{2}B) was fitted to the integrals by least squares.` : `I = I_{0} exp(\u2212DB) was fitted to the integrals by least squares. They scatter by ${(100 * decay.scatter).toPrecision(2)}% of I_{0} around the curve.`,
   );
   if (checked) steps.push(`HDO, at ${checked.at.toFixed(2)} ppm, has D = ${inTens(checked.D)} \u00d7 10^{\u221210} m^{2}/s in this spectrum. In pure D_{2}O at ${degrees(checked.temperature)} it is ${inTens(checked.should)}.`);
   if (c.temperature && c.viscosity) {

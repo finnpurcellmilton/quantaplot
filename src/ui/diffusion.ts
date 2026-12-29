@@ -238,7 +238,7 @@ export function diffusionTool(p: Parts): DiffusionTool {
         }), "molecules-found"),
         copyable(["Name", "D, 10^{\u221210} m^{2}/s", "Diameter, nm", "Molar mass, g/mol", "Signals, ppm"], cells, "molecules-copy")[1],
       );
-      if (!c.viscosity) say(c.temperature ? "For diameters, type the viscosity of the solvent, or choose the solvent under \u201cFrom signals to the map\u201d." : "For diameters, type the temperature of the sample.");
+      if (!c.viscosity) say(c.temperature ? "For diameters, type the viscosity of the solvent, or choose the solvent under \u201cProcess the 2D spectrum\u201d." : "For diameters, type the temperature of the sample.");
       else say(`Diameters are those of balls that move as fast, with ligands and solvent that move along. Molar masses are estimates for small molecules without heavy atoms. Where signals of two molecules overlap, their peaks have a D between those of the two, and can look like a third molecule.`);
     }
 

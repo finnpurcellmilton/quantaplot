@@ -53,10 +53,11 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
   };
   const read = (b: HTMLInputElement) => (b.value.trim() === "" ? NaN : Number(b.value));
 
-  /** Two sliders for one axis. `to` puts the new phase in use. */
-  function sliders(name: string, now: Turn, to: (t: Turn) => void, done: () => void): HTMLElement[] {
+  /** Two sliders for one axis, or for all spectra of a diffusion experiment, which have only one. `to` puts the new phase in use. */
+  function sliders(axis: string, now: Turn, to: (t: Turn) => void, done: () => void): HTMLElement[] {
     const own = { ...now };
-    return ([["zero", `${name}: turn all`, 180], ["first", `${name}: turn more along it`, 400]] as const).map(([key, label, most]) => {
+    return ([["zero", "Zero-order phase", 180], ["first", "First-order phase", 400]] as const).map(([key, name, most]) => {
+      const label = axis ? `${axis}: ${name.toLowerCase()}` : name;
       const slider = el("input", { type: "range", min: String(-most), max: String(most), step: "1", value: String(own[key]) });
       const box = el("input", { type: "number", step: "1", value: own[key].toFixed(0) });
       slider.setAttribute("aria-label", `${label}, slider`);
@@ -89,9 +90,9 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
     };
     const body: HTMLElement[] = [];
     const steps = el("div", { className: "fields" });
-    if (p.fid && p.made) steps.append(field("Begin with", choice([["file", "The spectrum in the file"], ["signal", "The recorded signals"]], how.from, "What to begin with", (v) => set({ ...startPlane(p), from: v as PlaneHow["from"], phase: undefined, flip: undefined, moved: how.moved, by: how.by }))));
+    if (p.fid && p.made) steps.append(field("Begin with", choice([["file", "The spectrum in the file"], ["signal", "The FIDs"]], how.from, "What to begin with", (v) => set({ ...startPlane(p), from: v as PlaneHow["from"], phase: undefined, flip: undefined, moved: how.moved, by: how.by }))));
     const own = how.from === "signal" && p.fid !== undefined;
-    if (sameNucleus(p)) steps.append(check("Keep only what is on both sides of the diagonal", how.even === true, "plane-even", (on) => set({ even: on || undefined })));
+    if (sameNucleus(p)) steps.append(check("Symmetrise: keep only what is on both sides of the diagonal", how.even === true, "plane-even", (on) => set({ even: on || undefined })));
     if (signed(p) && !onlySizes(p.sort)) steps.append(check("Invert the signs of all peaks", how.flip === true, "plane-flip", (on) => set({ flip: on || undefined })));
     if (steps.childElementCount) body.push(steps);
 
@@ -106,11 +107,11 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
       };
       const [a, b] = p.nuclei.map((n) => bare(nucleusText(n)));
       block.append(el("div", { className: "fields" }, ...(onlySizes(p.sort) ? [] : sliders(sameNucleus(p) ? "Across" : `Across (${a})`, across, put("across"), () => changed(t))), ...sliders(sameNucleus(p) ? "Upwards" : `Upwards (${b})`, up, put("up"), () => changed(t))));
-      if (how.phase) block.append(el("div", { className: "row" }, el("button", { type: "button", className: "quiet", id: "plane-phase-again", onclick: () => set({ phase: undefined }) }, "Let the program find it")));
+      if (how.phase) block.append(el("div", { className: "row" }, el("button", { type: "button", className: "quiet", id: "plane-phase-again", onclick: () => set({ phase: undefined }) }, "Automatic phase correction")));
       body.push(block);
     }
 
-    const place = el("fieldset", {}, el("legend", {}, "Where 0 ppm is"));
+    const place = el("fieldset", {}, el("legend", {}, "Referencing (0 ppm)"));
     const { sheet } = developPlane(p);
     const digits = p.nuclei.map((n) => (n === "1H" ? 2 : 1));
     const known = solventOn(sheet, p);
@@ -153,7 +154,7 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
     about.append(el("div", { className: "fields" },
       field("Experiment", choice(SORTS, p.sort, "Experiment", (v) => set({}, { sort: v as Sort }))),
       field("Solvent", choice([["", "Not known"], ...Object.entries(SOLVENT).map(([k, s]): [string, string] => [k, bare(s.text)])], p.solvent ?? "", "Solvent", (v) => set({}, { solvent: v || undefined }))),
-      ...(p.sort === "HSQC" || p.sort === "HMQC" ? [check("CH\u2082 groups have the other sign", p.edited === true, "plane-edited", (on) => set({}, { edited: on || undefined }))] : []),
+      ...(p.sort === "HSQC" || p.sort === "HMQC" ? [check("CH\u2082 peaks have the opposite sign (multiplicity-edited)", p.edited === true, "plane-edited", (on) => set({}, { edited: on || undefined }))] : []),
       ...(own ? [check("The horizontal axis runs the wrong way", mirror[0], "plane-mirror-x", (on) => set({ mirror: on || mirror[1] ? [on, mirror[1]] : undefined })), check("The vertical axis runs the wrong way", mirror[1], "plane-mirror-y", (on) => set({ mirror: on || mirror[0] ? [mirror[0], on] : undefined }))] : []),
     ));
     body.push(about);
@@ -189,13 +190,13 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
     const H = d.nucleus === "1H";
     const body: HTMLElement[] = [];
     body.push(el("div", { className: "fields" },
-      field("Broaden the lines by (Hz)", numberBox(String(how.broaden), "How much wider to make the lines, in Hz", (v) => v >= 0 && v < 1000 && set({ broaden: v }))),
+      field("Line broadening (Hz)", numberBox(String(how.broaden), "Line broadening, in Hz", (v) => v >= 0 && v < 1000 && set({ broaden: v }))),
       check("Subtract the baseline", how.flat, "dosy-flat", (on) => set({ flat: on })),
     ));
 
     const phase = el("fieldset", {}, el("legend", {}, "Phase of all spectra"));
-    phase.append(el("div", { className: "fields" }, ...sliders("All peaks", { zero: rows.phase.zero, first: rows.phase.first }, (v) => treatDosy(t, { phase: v }), () => changed(t))));
-    if (how.phase) phase.append(el("div", { className: "row" }, el("button", { type: "button", className: "quiet", id: "dosy-phase-again", onclick: () => set({ phase: undefined }) }, "Let the program find it")));
+    phase.append(el("div", { className: "fields" }, ...sliders("", { zero: rows.phase.zero, first: rows.phase.first }, (v) => treatDosy(t, { phase: v }), () => changed(t))));
+    if (how.phase) phase.append(el("div", { className: "row" }, el("button", { type: "button", className: "quiet", id: "dosy-phase-again", onclick: () => set({ phase: undefined }) }, "Automatic phase correction")));
     body.push(phase);
 
     /* the experiment */

@@ -167,7 +167,7 @@ export async function varian(path: string, read: Read): Promise<Spectrum> {
   const recorded: Recorded = { instrument: "Varian [model]", ...(scans && { scans }), ...(s.get("seqfil")?.[0] && { pulses: s.get("seqfil")![0] }), ...(num("d1") && { wait: seconds(num("d1")!) }), ...(temperature !== undefined && temperature > -150 && temperature < 200 && { temperature: `${(temperature + 273.15).toFixed(0)} K` }) };
   const several = blocks * traces > 1 && blockBytes > 0;
   return spectrum({ nucleus, mhz, solvent: solventNamed(s.get("solvent")?.[0]), fid, both: BOTH.test(s.get("seqfil")?.[0] ?? "") }, name || placeName(path), path, recorded, [
-    ...(known ? [] : ["The folder doesn\u2019t say where 0 ppm is. Put a known peak in its place under \u201cFrom signal to spectrum\u201d."]),
+    ...(known ? [] : ["The folder doesn\u2019t say where 0 ppm is. Put a known peak in its place under \u201cProcess the spectrum\u201d."]),
     ...(several ? [`This folder has ${blocks * traces} signals. The first one is shown.`] : []),
   ]);
 }

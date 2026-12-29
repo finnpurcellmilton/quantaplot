@@ -32,7 +32,7 @@ describe("a magnet whose shims are off", () => {
     expect(rows(t).filter((r) => r.item.skip).map((r) => r.known!.name)).toEqual(["TMS", "CHCl_{3}"]);
     expect(doubtsAbout(t, rows(t))[0]).toBe("Every line is split by the same 2.5 Hz, that of CHCl_{3} too. This comes from the magnet (the shims are off) and not from your sample, so the list leaves this splitting out. Shim again and record the spectrum once more if you can.");
     const report = signalReport(t, rows(t), rows(t).find((r) => r.kind === "q")!);
-    expect(report.steps.join(" ")).toMatch(/pattern \u201cq\u201d with J = 7\.1 Hz and lines \d\.\d Hz wide, each split by another 2\.5 Hz, was fitted/);
+    expect(report.steps.join(" ")).toMatch(/multiplet \u201cq\u201d with J = 7\.1 Hz and lines \d\.\d Hz wide, each split by another 2\.5 Hz, was fitted/);
     // a pattern that somebody typed stays
     const typed = rowsOf(t, suggested(t).map((s) => (s.from < 4.31 && s.to > 4.31 ? { ...s, kind: "qd" } : s)));
     expect(paperText(t, typed)).toContain("4.31 (qd, J = 7.1, 2.5 Hz, 2H)");

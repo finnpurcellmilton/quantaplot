@@ -95,8 +95,8 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
       };
       return el("label", { className: "wide" }, `${label} (\u00b0)`, el("span", { className: "slide" }, slider, box));
     };
-    row.append(turn("zero", "Turn all peaks", 180), turn("first", "Turn more along the axis", 360));
-    row.append(field("Around (ppm)", numberBox(Number((now.pivot + t.nmr.how.moved).toFixed(3)), "The shift at which the slope changes nothing, in ppm", (v) => {
+    row.append(turn("zero", "Zero-order phase", 180), turn("first", "First-order phase", 360));
+    row.append(field("Pivot (ppm)", numberBox(Number((now.pivot + t.nmr.how.moved).toFixed(3)), "Pivot: the shift at which the first-order phase changes nothing, in ppm", (v) => {
       const pivot = v - t.nmr.how.moved;
       // the spectrum stays as it is, and only the point that it turns around moves
       const share = (pivot - now.pivot) / (t.x[t.x.length - 1] - t.x[0]);
@@ -111,7 +111,7 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
     if (own) buttons.append(el("button", { type: "button", className: "quiet", id: "phase-again", onclick: () => {
       treat(t, { phase: undefined });
       changed([t]);
-    } }, auto ? "Let the program find it" : "As in the file"));
+    } }, auto ? "Automatic phase correction" : "As in the file"));
     block.append(buttons);
     return block;
   }
@@ -126,7 +126,7 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
     const { nucleus, how } = t.nmr;
     const H = nucleus === "1H";
     const digits = H ? 3 : 2;
-    const block = el("fieldset", {}, el("legend", {}, "Where 0 ppm is"));
+    const block = el("fieldset", {}, el("legend", {}, "Referencing (0 ppm)"));
     const m = placeIn(t);
     if (m) {
       const { right, text } = placeText(t, m);
@@ -161,7 +161,7 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
 
   /** The same for several spectra. Each goes by its own peak, and those that somebody placed stay. */
   function references(list: (Trace & NmrTrace)[]): HTMLElement {
-    const block = el("fieldset", {}, el("legend", {}, "Where 0 ppm is"));
+    const block = el("fieldset", {}, el("legend", {}, "Referencing (0 ppm)"));
     const digits = list.every((t) => t.nmr.nucleus === "1H") ? 3 : 2;
     const { move, right, unknown, placed } = placesOf(list);
     const of = (n: number) => (n < list.length ? `${n} of the ${list.length} spectra` : n === 2 ? "both spectra" : `all ${n} spectra`);
@@ -201,7 +201,7 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
     const both = now.every((t) => t.nmr.fid && t.nmr.made);
     const steps = el("div", { className: "fields" });
     if (both) {
-      steps.append(field("Begin with", choice([["file", "The spectrum in the file"], ["signal", "The recorded signal"], ...(common((t) => t.nmr.how.from) ? [] : [["", "Differs"] as [string, string]])], common((t) => t.nmr.how.from) ?? "", "What to begin with", (v) => v && set((t) => {
+      steps.append(field("Begin with", choice([["file", "The spectrum in the file"], ["signal", "The FID"], ...(common((t) => t.nmr.how.from) ? [] : [["", "Differs"] as [string, string]])], common((t) => t.nmr.how.from) ?? "", "What to begin with", (v) => v && set((t) => {
         // each of the two has steps that suit it, but the shifts stay where they were put
         const { moved, by, mirror } = t.nmr.how;
         const usual = startWith(v === "signal" ? { nucleus: t.nmr.nucleus, fid: t.nmr.fid } : t.nmr);
@@ -211,8 +211,8 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
     const fromSignal = now.every((t) => t.nmr.fid && t.nmr.how.from === "signal");
     if (fromSignal) {
       steps.append(
-        field("Broaden the lines by (Hz)", numberBox(common((t) => t.nmr.how.broaden), "How much wider to make the lines, in Hz", (v) => v >= 0 && v < 1000 && set({ broaden: v }))),
-        field("Points", choice([["0", "As recorded"], ["1", "Twice as many"], ["2", "Four times as many"], ["3", "Eight times as many"], ...(common((t) => t.nmr.how.fill) === undefined ? [["", "Differs"] as [string, string]] : [])], String(common((t) => t.nmr.how.fill) ?? ""), "How many points the spectrum has", (v) => v && set({ fill: Number(v) }))),
+        field("Line broadening (Hz)", numberBox(common((t) => t.nmr.how.broaden), "Line broadening, in Hz", (v) => v >= 0 && v < 1000 && set({ broaden: v }))),
+        field("Zero filling", choice([["0", "To a power of two"], ["1", "Twice as many points"], ["2", "Four times as many points"], ["3", "Eight times as many points"], ...(common((t) => t.nmr.how.fill) === undefined ? [["", "Differs"] as [string, string]] : [])], String(common((t) => t.nmr.how.fill) ?? ""), "Zero filling", (v) => v && set({ fill: Number(v) }))),
       );
     }
     const flat = el("input", { type: "checkbox", checked: now.every((t) => t.nmr.how.flat) });

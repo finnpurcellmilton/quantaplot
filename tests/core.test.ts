@@ -194,6 +194,44 @@ describe("the figure", () => {
     expect(geometry.names).toMatchObject([{ shared: "2024-05-12_a-sample-from-the-second-batch-that-was-annealed-for-an-", cut: [] }]);
   });
 
+  it("puts many names into columns, and counts those without a place", () => {
+    const peaks = (n: number, more: Partial<FigureOptions> = {}, step = 60 / n) => {
+      const { svg, geometry: g } = renderFigure(Array.from({ length: n }, (_, k) => series(`${k} min`, Array.from({ length: 200 }, (_, i) => Math.exp(-(((i - 20 - step * k) / 8) ** 2))))), { ...options, ...more });
+      const at = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)">\d+ min/g)].map((m) => [Number(m[1]), Number(m[2])]);
+      return { at, g, columns: new Set(at.map(([x]) => x)).size, missing: g.names![0].missing };
+    };
+    // as before, where one column fits
+    expect(peaks(12)).toMatchObject({ columns: 1, missing: 0 });
+    // taller than the plot: two columns, not a key that runs through the frame
+    for (const legend of ["auto", "tr"] as const) {
+      const { at, g, columns, missing } = peaks(15, { legend });
+      expect([at.length, columns, missing]).toEqual([15, 2, 0]);
+      for (const [x, y] of at) expect(x > g.left && x < g.right && y - 5 > g.top && y < g.bottom).toBe(true);
+    }
+    // more than the paper holds
+    for (const legend of ["auto", "tr", "out"] as const) {
+      const { at, g, missing } = peaks(90, { legend });
+      expect(at.length + missing!).toBe(90);
+      expect(missing).toBeGreaterThan(20);
+      expect(at.length).toBeGreaterThan(30);
+      for (const [x, y] of at) expect(x < g.width - 25 && y < g.height && y - 5 > g.top).toBe(true);
+    }
+  });
+
+  it("doesn't let the axis run far beyond the data to make room for the key", () => {
+    const wave = (n: number, label = (k: number) => `sample ${k}`) => renderFigure(Array.from({ length: n }, (_, k) => series(label(k), Array.from({ length: 200 }, (_, i) => Math.abs(Math.sin(i / 5 + k))))), options);
+    // two names in one column, as always, and four of them two by two
+    for (const n of [2, 3, 4]) {
+      const { svg, geometry: g } = wave(n);
+      const at = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)">sample/g)].map((m) => [Number(m[1]), Number(m[2])]);
+      expect(new Set(at.map(([x]) => x)).size).toBe(n > 2 ? 2 : 1);
+      for (const [, y] of at) expect(y).toBeLessThan(g.py(1));
+      expect(g.yRange[1]).toBeLessThan(1.36);
+    }
+    // names too long to stand side by side
+    expect(wave(3, (k) => `sample ${k} of the second batch, washed`).geometry.yRange[1]).toBeGreaterThan(1.36);
+  });
+
   it("keeps the key on the paper, also beside an axis on the right", () => {
     const wave = (label: string, k: number, right: boolean) => ({ ...series(label, Array.from({ length: 200 }, (_, i) => 5 * k + Math.sin(i / 5 + k))), right });
     for (const [widthCm, more] of [[8.5, ""], [8.5, " from the second batch"], [17, " from the second batch"]] as [number, string][])

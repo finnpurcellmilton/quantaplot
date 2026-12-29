@@ -227,8 +227,8 @@ export interface Geometry {
   drawings: Box[];
   /** Upright labels that there was no space for. */
   omitted: string[];
-  /** What was done to names that are too long, in the key, on the traces or along the axis. */
-  names?: Shortened[];
+  /** What was done to names that are too long, in the key, on the traces or along the axis. `missing` had no space at all. */
+  names?: (Shortened & { missing?: number })[];
   /** Drawn in three dimensions, so a place on the paper isn't one on the axes. */
   solid?: boolean;
   /** What the axis on the right runs over, where there is one. */
@@ -424,7 +424,10 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   /** Spectra that are moved apart can have their names on them, which is what is usual for NMR. */
   const onLines = (o.legend === "along" || (o.legend === "auto" && o.spans !== undefined)) && named.length > 1 && given.every((s) => s.shift !== undefined && !s.right);
   const legend = o.legend === "along" ? "auto" : o.legend;
-  const key = !onLines && (named.length > 1 || named[0]?.columns) && legend !== "none" ? (o.keyed ?? measureKey(named, small, W * 0.42)) : null;
+  /** The key where it stands beside the plot, as far down as the paper goes. */
+  const outside = (k: Key) => squeezed(k, H - top - small * 0.3, W * 0.42, small);
+  const lay = (): Key => (legend === "out" ? outside : (k: Key) => k)(measureKey(named, small, W * 0.42));
+  const key = !onLines && (named.length > 1 || named[0]?.columns) && legend !== "none" ? (o.keyed ?? lay()) : null;
   /** What a key beside the plot takes up. The gap before it is wider than the usual margin, so an axis on the right needs more. */
   const besides = key && legend === "out" ? key.width + f * (two ? 1.1 : 0.3) : 0;
   /** Names along the axis, laid out for about the width that the plot will have. */
@@ -556,12 +559,14 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
     const { kind } = o.notes![i];
     return hidden ? [] : kind === "upright" ? [{ x: ends[0][0], y: top, width: 0, height: bottom - top }] : kind === "level" ? [{ x: left, y: ends[0][1], width: right - left, height: 0 }] : [];
   });
-  if (key && !o.keyed && (legend === "auto" || (legend !== "out" && !simple(key)))) {
+  /** The most that a key inside the plot can be high and wide. */
+  const [tall, broad] = [bottom - top - small * 0.9, right - left - small * 1.2];
+  if (key && !o.keyed && legend !== "out" && (legend === "auto" || !simple(key) || key.height > tall)) {
     // A key must not hide data. Use a clear corner, or make room above, or go outside.
     const taken = [...tags, ...written, ...placed.filter((b) => b !== null)];
     /** Long names can take more of the width, or more lines, where that hides nothing. */
     const [wide, wider] = simple(key) ? [] : [1, 2].map((lines) => measureKey(named, small, W * 0.7, lines));
-    const ways = simple(key) ? [key] : [...[wide, key, wider].filter((k) => asGiven(k) && k.width + small * 1.2 <= right - left), key];
+    const ways = (simple(key) ? [key] : [...[wide, key, wider].filter(asGiven), key]).map((k) => columned(k, tall, W * 0.7, small)).filter((k) => k.height <= tall && k.width <= broad);
     const corners = ways.flatMap((k) =>
       (legend === "auto" ? (["tr", "tl", "br", "bl"] as const) : [legend as Corner]).map((c) => {
         const at = spot(c, k, { left, right, top, bottom, small });
@@ -571,19 +576,23 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
     // a line of the user's own can cross the key where every other corner has data in it
     const clear = corners.find((k) => !k.hits && !k.crossed) ?? corners.find((k) => !k.hits);
     if (clear) return draw(given, { ...o, legend: clear.c, keyed: clear.k }, room, low);
-    if (legend !== "auto") return draw(given, { ...o, keyed: asGiven(key) ? key : ways[0] }, room, low);
-    const share = (key.height + small * (tags.length ? 2.4 : 1.2)) / (bottom - top);
+    if (legend !== "auto") return draw(given, { ...o, keyed: ways.includes(key) ? key : (ways[0] ?? squeezed(key, tall, broad, small)) }, room, low);
+    const flat = simple(key) || !asGiven(wide) ? key : wide;
+    const beyond = small * (tags.length ? 2.4 : 1.2);
     // over bars that all reach high, the space for the key would be most of the figure
-    if (!fixed && (!o.yLog || !rLog) && !piled && share <= 0.35) {
+    if (!fixed && (!o.yLog || !rLog) && !piled && flat.width <= broad && (flat.height + beyond) / (bottom - top) <= 0.35) {
+      // side by side, names keep the axis from running on far beyond the data
+      const above = columned(flat, 0.2 * (bottom - top) - beyond, broad, small);
+      const share = (above.height + beyond) / (bottom - top);
       for (const [corner, more] of [["tr", share], ["tl", share], ["tr", 1.8 * share], ["tl", 1.8 * share]] as const) {
         if (more > 0.5) break;
-        const grown = draw(given, { ...o, legend: corner, keyed: key }, 1 - (1 - room) * (1 - more), low);
+        const grown = draw(given, { ...o, legend: corner, keyed: above }, 1 - (1 - room) * (1 - more), low);
         // the space over the data can have a note in it
         const g = grown.geometry;
-        if (!covered([], key, spot(corner, key, { ...g, small }), px, py, takenBy(o.notes ?? [], g.notes ?? []))) return grown;
+        if (!covered([], above, spot(corner, above, { ...g, small }), px, py, takenBy(o.notes ?? [], g.notes ?? []))) return grown;
       }
     }
-    return draw(given, { ...o, legend: "out", keyed: key }, room, low);
+    return draw(given, { ...o, legend: "out", keyed: outside(key) }, room, low);
   }
 
   const keyAt = key && (legend === "out" ? ([right + side + f * 0.7, top] as [number, number]) : spot(legend as Corner, key, { left, right, top, bottom, small }));
@@ -847,7 +856,7 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   if (key && keyAt) out.push(drawKey(named, key, ...keyAt, small, o, (s) => marked.indexOf(s)));
   if (o.map && bar) out.push(drawBar(o.map, bar, right, top, bottom, f, small));
   if (o.letter) out.push(`<text x="${r2(f * 0.4)}" y="${r2(f * 1.15)}" font-size="${r2(f * 1.15)}" font-weight="bold">${esc(o.letter)}</text>`);
-  return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, toY, drawings, omitted, names: [key, names, onLines && lineNames(named, small, left, right)].filter((n) => !!n), notes: noted.map((n) => n.place), ...(yRight && { yRight, logs: [o.yLog, rLog] as [boolean, boolean] }), ...(cut && { gone: cut }), ...((bar || (key && legend === "out")) && { beside: true }) } };
+  return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, toY, drawings, omitted, names: [key && { ...key, missing: named.length - key.rows.length }, names, onLines && lineNames(named, small, left, right)].filter((n) => !!n), notes: noted.map((n) => n.place), ...(yRight && { yRight, logs: [o.yLog, rLog] as [boolean, boolean] }), ...(cut && { gone: cut }), ...((bar || (key && legend === "out")) && { beside: true }) } };
 }
 
 /** How far apart the points of a series are where it was drawn last, which the key has to know too. */
@@ -1265,6 +1274,8 @@ interface Key extends Shortened {
   rows: string[][];
   /** Where each name begins, from the corner of the key. */
   at: [number, number][];
+  /** How wide each name is, with its line. */
+  wide: number[];
   /** Length of the line drawn beside each name. */
   dash: number;
   line: number;
@@ -1284,7 +1295,44 @@ function measureKey(series: Series[], size: number, most: number, lines = 2): Ke
     at.push([0, height]);
     height += line + (r.length - 1) * LEADING * size;
   }
-  return { ...names, at, dash, line, height, width: beside + Math.max(...names.rows.flat().map(textWidth)) * size };
+  const wide = names.rows.map((r) => beside + Math.max(...r.map(textWidth)) * size);
+  return { ...names, at, wide, dash, line, height, width: Math.max(...wide) };
+}
+
+/** The same key in `n` columns, one after the other from the top down. */
+function inColumns(key: Key, n: number, size: number): Key {
+  const each = Math.ceil(key.rows.length / n);
+  const at: [number, number][] = [];
+  let [x, width, height] = [0, 0, 0];
+  key.rows.forEach((_, i) => {
+    const first = i - (i % each);
+    if (i && i === first) x = width + size * 1.2;
+    at.push([x, key.at[i][1] - key.at[first][1]]);
+    width = Math.max(width, x + key.wide[i]);
+    height = Math.max(height, (key.at[i + 1]?.[1] ?? key.height) - key.at[first][1]);
+  });
+  return { ...key, at, width, height };
+}
+
+/** The key in as few columns as make it no taller than `tall`, as long as they fit into `wide`. */
+function columned(key: Key, tall: number, wide: number, size: number): Key {
+  let best = key;
+  for (let n = 2; n <= key.rows.length && best.height > tall; n++) {
+    const k = inColumns(key, n, size);
+    if (k.width > wide) break;
+    best = k;
+  }
+  return best;
+}
+
+/** The same, but without the last names if there is no space for them, which the page says. */
+function squeezed(key: Key, tall: number, wide: number, size: number): Key {
+  const all = columned(key, tall, wide, size);
+  if (all.height <= tall) return all;
+  const columns = new Set(all.at.map(([x]) => x)).size;
+  const each = key.at.filter((_, i) => (key.at[i + 1]?.[1] ?? key.height) <= tall).length;
+  const n = Math.max(1, each) * columns;
+  return inColumns({ ...key, rows: key.rows.slice(0, n), at: key.at.slice(0, n), height: key.at[n]?.[1] ?? key.height }, columns, size);
 }
 
 const nameOf = (s: Series) => s.label + (s.suffix ?? "");
@@ -1395,7 +1443,7 @@ function covered(series: Series[], key: Key, [x, y]: [number, number], px: (v: n
 
 function drawKey(series: Series[], key: Key, x0: number, y: number, size: number, o: Pick<FigureOptions, "fontPt" | "linePt" | "id">, kind: (s: Series) => number): string {
   const { linePt } = o;
-  const rows = series.map((s, i) => {
+  const rows = series.slice(0, key.rows.length).map((s, i) => {
     const [x, mid] = [x0 + key.at[i][0], y + key.at[i][1] + key.line / 2];
     const point = s.marks ? `<path d="${markPath(s.shape ?? kind(s), x + key.dash / 2, mid, markSize(s, o))}" ${s.hollow ? `fill="#ffffff" stroke="${esc(s.color)}" stroke-width="${r2(markSize(s, o) * 0.32)}"` : `fill="${esc(s.color)}"`}/>` : "";
     const thick = s.width ?? linePt;

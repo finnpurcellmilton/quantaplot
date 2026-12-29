@@ -1607,6 +1607,8 @@ async function axes() {
   await page.screenshot({ path: join(pictures, "long-names.png") });
   const files = await titled("films.csv", { "Wavelength (nm)": nm, ...Object.fromEntries([100, 150, 200, 250, 300].map((t, i) => [`${buffer} in a film of polymer on glass that was washed twice with ethanol_annealed ${t} C`, nm.map((v) => dots(v - 12 * i))])) });
   check("what all names begin with is left out before any is cut, and the page says so", files.includes("annealed 100 C") && !files.includes("polymer") && (await note()).includes("All names begin with"), `${files}; ${await note()}`);
+  const forty = await titled("forty.csv", { "Wavelength (nm)": nm, ...Object.fromEntries(nm.slice(0, 40).map((_, i) => [`${i + 1} min`, nm.map((v) => bell(v, 400 + 8 * i, 30))])) });
+  check("names without a place in the key are counted", /There was no space for \d+ of the 40 names/.test(await note()) && forty.includes("30 min"), await note());
 }
 
 /** A control by the name that it has itself, also where the words beside it come first in what it is called (see `field` in ui/dom.ts). */

@@ -107,6 +107,37 @@ export function mixed(kinds: Kind[]): boolean {
   return new Set(kinds.map((k) => Y_LABEL[k][0])).size > 1;
 }
 
+/** What a title says, and its unit in brackets, such as "Conversion (%)". What stands behind that counts the runs. */
+const splitTitle = (head: string): [name: string, unit: string] => {
+  const m = !/\b(ln|log|exp)\w*\s*[([]/.test(head) && /^(.*?\S)\s*[([]([^()[\]]*[^()[\]\d\s][^()[\]]*)[)\]]/.exec(head);
+  return m ? [m[1], m[2].trim()] : [head, ""];
+};
+/** Columns that are called so, or after a time or a temperature, are named after a sample. */
+const SAMPLE = /\b(dots?|qds?|samples?|blank|control|batch|films?|solutions?|powders?)\b|\d\s*(s|min|h|hours?|days?|\u00b0C|K)\b/i;
+/** Does the heading of a column say what was measured, and not on what? Over a spectrum nearly every heading without a unit is a sample. */
+export const saysWhat = (head: string, spectrum: boolean, known: (s: string) => boolean): boolean => head !== "" && (known(head) || splitTitle(head)[1] !== "" || (!spectrum && !SAMPLE.test(head)));
+
+/** Do these headings give different units, so that their columns can't share an axis? */
+export const unitsApart = (heads: string[]): boolean => new Set(heads.map((h) => splitTitle(h)[1]).filter(Boolean)).size > 1;
+
+/** The title of an axis for readings of no known kind, from the headings of their columns, or nothing where those don't say enough. */
+export function headedLabel(heads: string[], mode: Normalise): string | undefined {
+  const own = [...new Set(heads)];
+  if (!own.length || !own.every(Boolean)) return undefined;
+  const say = (name: string, unit = "") => (mode === "none" ? `${name}${unit && ` (${unit})`}` : `Normalised ${lowered(name)}`);
+  const [name, unit] = splitTitle(own[0]);
+  if (own.length === 1) return mode === "none" ? own[0] : say(name);
+  if (unitsApart(own)) return say("Value", "mixed units");
+  if (!own.every((h) => splitTitle(h)[1] === unit)) return say("Value");
+  if (!unit) return undefined;
+  // runs of one measurement have one name
+  const names = [...new Set(own.map((h) => splitTitle(h)[0]))];
+  const all = [names[0], ...names.slice(1).map(lowered)].join(", ");
+  return say(names.length > 2 || all.length > 40 || (names.length > 1 && /\d/.test(all)) ? "Value" : all, unit);
+}
+/** "Yield" is "yield" within a title, and "PLQY", "Pb content" and "TiO2" stay as they are. */
+const lowered = (s: string): string => (/^[A-Z][a-z]{3,}(?![\w{])/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+
 /** Light that a sample scatters isn't emission, whatever its column is called. */
 export const ramanLabel = (mode: Normalise): string => (mode === "none" ? "Raman intensity (a.u.)" : "Normalised Raman intensity");
 

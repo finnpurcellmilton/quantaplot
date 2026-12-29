@@ -29,7 +29,7 @@ const REPEAT = /^(run|rep(eat|licate|\.)?|trial|meas(urement|\.)?|exp(eriment|\.
 const RESULT = /\b(pl)?qy\b|yield|life\s?time|\btau\b|τ|efficien|peak|\bmax(imum)?\b|λ_?\{?max|\bfwhm\b|width|shift|\bsize|diameter|\bgap\b|brightness|conversion|selectivity|activity|stability|retained|remaining|\bg[-_ ]?factor|loss/i;
 export const isResult = (title: string): boolean => RESULT.test(title);
 // S, Y and Cd over a column are elements
-const isMeasured = (title: string): boolean => isResult(title) || (isQuantity(title) && !/^[A-Z][a-z]?$/.test(title));
+export const isMeasured = (title: string): boolean => isResult(title) || (isQuantity(title) && !/^[A-Z][a-z]?$/.test(title));
 /** The unit in brackets at the end of a title. */
 const UNIT = /\s*(\([^()]*[^\d()][^()]*\)|\[[^[\]]*\])\s*$/;
 

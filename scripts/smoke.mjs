@@ -1231,6 +1231,20 @@ async function axes() {
   await page.waitForFunction(() => held() === 1);
   check("points far from zero get an axis that fits them", (await low()) > 1.9 && (await low()) < 2.04, String(await low()));
   await page.screenshot({ path: join(pictures, "far-from-zero.png") });
+
+  const words = async () => (await page.locator("#figure svg text").allTextContents()).join("|");
+  const titled = async (name, columns) => {
+    page = await open();
+    await give(name, columns);
+    await page.waitForFunction(() => held() > 0);
+    return words();
+  };
+  const hours = [0, 1, 2, 4, 8];
+  check("columns with one unit share a title", (await titled("run.csv", { "Time (h)": hours, "Conversion (%)": [0, 21, 38, 60, 82], "Selectivity (%)": [99, 98, 97, 95, 92] })).includes("Conversion, selectivity (%)"), await words());
+  const mixed = await titled("more.csv", { "Time (h)": hours, "Band edge (eV)": [2.7, 2.5, 2.4, 2.3, 2.2], "Conversion (%)": [0, 21, 38, 60, 82] });
+  check("columns with different units aren't called an intensity", mixed.includes("Value (mixed units)") && (await note()).includes("in different units"), `${mixed}; ${await note()}`);
+  const one = await titled("one.csv", { "Wavelength (nm)": nm, "CdSe 5 min": nm.map(dots) });
+  check("the name of a sample is no title of an axis", !one.includes("CdSe") && one.includes("Intensity (a.u.)"), one);
 }
 
 const press = (page) => (name) => page.click(`#tools button:text-is("${name}")`);

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { renderFigure, type FigureOptions, type Series } from "../src/core/figure";
+import { headedLabel, saysWhat, unitsApart } from "../src/core/labels";
 import { setDpi } from "../src/core/png";
 import { area, normaliser, toUnit, valueAt } from "../src/core/process";
 import { ticks } from "../src/core/ticks";
 import type { Spectrum } from "../src/core/types";
 import { convertX } from "../src/core/units";
 import { example } from "../src/example";
+import { isMeasured } from "../src/readers/named";
 
 const spectrum = (kind: Spectrum["kind"], f: (nm: number) => number): Spectrum => {
   const x = Float64Array.from({ length: 2001 }, (_, i) => 400 + i * 0.2);
@@ -55,6 +57,26 @@ describe("normalising", () => {
     expect(normaliser(low, "absorption", "max")).toBeNull();
     expect(normaliser(low, "absorption", "at", undefined, 2)).toBeNull();
   });
+});
+
+it("titles an axis with the headings of its columns only where they say what was measured", () => {
+  const over = (...heads: string[]) => headedLabel(heads, "none");
+  expect(over("Band edge [eV]")).toBe("Band edge [eV]");
+  expect(over("Conversion (%)", "Selectivity (%)")).toBe("Conversion, selectivity (%)");
+  expect(over("PL QY (%)", "Absorptance (%)", "Yield (%)")).toBe("Value (%)");
+  expect(over("Yield (%) run 1", "Yield (%) run 2", "Yield (%) run 3")).toBe("Yield (%)");
+  expect(over("CuInS2 in H2O (uM)", "TiO2 in H2O without CO2 (uM)")).toBe("Value (uM)");
+  expect(over("Emission maximum (nm)", "PLQY (%)")).toBe("Value (mixed units)");
+  expect(over("Conversion (%)", "Activity")).toBe("Value");
+  for (const heads of [["Core", "Core/shell"], ["Yield (%)", ""], []]) expect(over(...heads)).toBeUndefined();
+  expect(headedLabel(["Zeta potential (mV)"], "max")).toBe("Normalised zeta potential");
+  expect(headedLabel(["Conversion (%)", "Selectivity (%)"], "max")).toBe("Normalised conversion, selectivity");
+  expect(unitsApart(["Emission maximum (nm)", "PLQY (%)", ""])).toBe(true);
+  expect(unitsApart(["Conversion (%)", "Selectivity (%)", "Activity"])).toBe(false);
+  const says = (head: string, spectrum = false) => saysWhat(head, spectrum, isMeasured);
+  for (const head of ["CdSe 5 min", "Dots", "Sample 3", ""]) expect([head, says(head), says(head, true)]).toEqual([head, false, false]);
+  for (const head of ["pH", "A/A0", "ln(C/C0)", "Abs 412 nm", "Temperature"]) expect([head, says(head), says(head, true)]).toEqual([head, true, false]);
+  for (const head of ["Conversion", "Intensity", "Rate (1/s)", "Yield 24 h"]) expect([head, says(head), says(head, true)]).toEqual([head, true, true]);
 });
 
 it("chooses round ticks", () => {

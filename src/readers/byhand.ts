@@ -14,7 +14,7 @@ import { isQuantity } from "./sets";
 import { lyingIn, lyingInText } from "./lying";
 import { headsIn, inNumbers, letters, nameOf, rowsOver, sheetOf, titlesOf, type Grid } from "./table";
 import { fromShimadzu } from "./shimadzu";
-import { cellSettings, cellsOf, decode, isXray, lostNote, looksLikeText, numbered, oneBelowTheOther, settingsIn, tablesParted, whole, widest } from "./text";
+import { cellSettings, cellsOf, decode, isXray, linesOf, lostNote, looksLikeText, numbered, oneBelowTheOther, settingsIn, tablesParted, whole, widest } from "./text";
 import { openOldWorkbook } from "./xls";
 import { openWorkbook } from "./xlsx";
 import { mendText } from "./trouble";
@@ -137,7 +137,7 @@ function leafOf(grid: Grid): Leaf {
 /** Tables that lay on their side, to be read in the window as they are read by themselves. */
 const turned = (lying: Grid[]): Leaf[] => lying.map((g) => leafOf(inNumbers(g)));
 
-export const leafOfText = (text: string): Leaf => ({ title: "", lines: text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/) });
+export const leafOfText = (text: string): Leaf => ({ title: "", lines: linesOf(text) });
 
 const withTurned = (grid: Grid): Leaf[] => [leafOf(grid), ...turned(lyingIn(grid))];
 

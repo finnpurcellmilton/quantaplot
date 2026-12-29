@@ -5,6 +5,7 @@ import type { Spectrum } from "../src/core/types";
 import { openFile, readPasted, type Opened } from "../src/readers";
 import { leavesOf, readBy, startWith } from "../src/readers/byhand";
 import { unitOf } from "../src/readers/columns";
+import { linesOf } from "../src/readers/text";
 import { xls, xlsx, type Cell } from "./make";
 
 /* The same table laid out in the ways that people lay it out, as CSV, as text, as a workbook and from the clipboard. */
@@ -313,6 +314,28 @@ describe("readings without an amount beside them", () => {
 
   test("are not the settings or the mean under a spectrum", async () => {
     for (const [how, found] of await everyWay([[W, Q], ...NM.map((nm): Cell[] => [nm, bell(nm, 500)]), ["Scan rate (nm/min)", 600], ["Mean", 0.31]])) expect([how, found.map((t) => [t.x.length, t.warnings])]).toEqual([how, [[61, []]]]);
+  });
+});
+
+describe("a formula that was dragged on below the readings", () => {
+  const rows = (n: number, zero = 0): Cell[][] => [["Channel", "Time (s)", "Counts"], ...NM.map((_, i): Cell[] => [i + 1, Number(((i + 1) * 5e-10).toExponential(3)), Math.round(900 * Math.exp(-i / 15))]), ...Array.from({ length: n }, (): Cell[] => [null, zero, null])];
+
+  // a hundred rows and more are cut off before anything looks at them, as a sheet can have a million
+  test.each([1, 20, 300])("gives %d rows of zeros, of which nothing is told", async (n) => {
+    for (const [, [t, ...more]] of await everyWay(rows(n))) expect([t.kind, t.xUnit, t.x.length, more.length, t.warnings]).toEqual(["decay", "ns", 61, 0, []]);
+    for (const [, [a, b]] of await everyWay([["Wavelength (nm)", "Abs A", "Abs B"], ...NM.map((nm): Cell[] => [nm, bell(nm, 480), bell(nm, 520)]), ...Array.from({ length: n }, (): Cell[] => [null, null, 0])])) {
+      expect([a, b].map((t) => [t.kind, t.x.length, t.warnings])).toEqual(Array(2).fill(["absorption", 61, []]));
+    }
+  });
+  test("tells of other readings there, as those can be meant", async () => {
+    for (const [, [, b]] of await everyWay([["Wavelength (nm)", "Abs A", "Abs B"], ...NM.map((nm): Cell[] => [nm, bell(nm, 480), bell(nm, 520)]), ...Array.from({ length: 300 }, (): Cell[] => [null, null, 5])])) {
+      expect(b.warnings).toEqual(["300 readings have no X value beside them and were left out: 5, 5, 5 and 297 more."]);
+    }
+  });
+  test("leaves only the first of them to look through", () => {
+    const csv = ["Channel,Time (s),Counts,,,", ...NM.map((_, i) => `${i + 1},${(i + 1) / 2},${1000 - i},,,`)].join("\n");
+    expect(linesOf(`${csv}\n${",0,,,,\n".repeat(200000)}`)).toHaveLength(NM.length + 2);
+    for (const row of [",5,,,,\n", "0,0,,,,\n"]) expect(linesOf(`${csv}\n${row.repeat(200)}`)).toHaveLength(NM.length + 202);
   });
 });
 

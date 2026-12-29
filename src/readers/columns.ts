@@ -478,7 +478,8 @@ export const errorsNote = ([drawn, ...more]: string[]): string[] => (more.length
 export function aloneNote(all: [reading: number, called: string][], across: string): string[] {
   const what = conditionOf(across)?.what ?? "other";
   const alone = what === "other" ? all.filter(([, called]) => !called) : all;
-  if (!alone.length) return [];
+  // a formula that was dragged on below the table gives a 0 in each row
+  if (alone.every(([v, called]) => v === 0 && !called)) return [];
   const said = alone.map(([v, called]) => `${Number(v.toPrecision(6))}${called && ` (${called})`}`);
   return [
     `${alone.length > 1 ? `${alone.length} readings have` : "One reading has"} no ${what === "other" ? "X value" : what === "ph" ? "pH" : what} beside ${alone.length > 1 ? "them and were" : "it and was"} left out: ` +

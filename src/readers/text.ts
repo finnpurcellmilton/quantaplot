@@ -99,6 +99,19 @@ interface Block {
   under?: Block;
 }
 
+/** So many rows of nothing but zeros at the end of a table are no readings any more, but a formula that was dragged down to the last row of its sheet. There can be a million of them. */
+export const TAIL = 100;
+
+/** The lines of a text, with only the first of such rows. */
+export function linesOf(text: string): string[] {
+  const lines = text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/);
+  let to = lines.length;
+  while (to > 0 && lines[to - 1].trim() === "") to--;
+  let from = to;
+  while (from > 0 && lines[from - 1] === lines[to - 1]) from--;
+  return to - from > TAIL && /^ *[\t,;][\s,;".0eE+-]*$/.test(lines[from]) ? lines.slice(0, from + 1) : lines;
+}
+
 /** Excel writes the marks between the cells in an empty row too. */
 const isBlank = (line: string): boolean => /^[\s,;]*$/.test(line);
 
@@ -280,7 +293,8 @@ function findBlocks(lines: string[]): Found | null {
   // once a table has nearly every line with a digit in it, no other way to part the cells can do better
   const most = lines.reduce((n, l) => n + (/\d/.test(l) ? 1 : 0), 0);
   const done = (): boolean => best !== null && best.main.rows.length > ALL * most;
-  const layouts = LAYOUTS.map((l) => withNames(lines, l));
+  // a mark that is nowhere parts nothing, and a file can have a million lines to look through
+  const layouts = LAYOUTS.filter((l) => l.sep === " " || lines.some((s) => s.includes(l.sep))).map((l) => withNames(lines, l));
   for (const layout of layouts) if (!done()) attempt(layout);
   for (const layout of layouts) {
     const fewer = done() ? null : withoutWords(lines, layout);
@@ -366,7 +380,7 @@ export interface PlainTable {
 
 /** The plain tables of a text that are like its longest, the lines around them, and what to tell of what was left out or could be wrong. */
 export function plainTables(text: string): { tables: PlainTable[]; around: string[]; notes: string[] } | null {
-  const lines = withoutSigns(text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/));
+  const lines = withoutSigns(linesOf(text));
   const found = findBlocks(lines);
   if (!found) return null;
   const { split, note } = found.layout;
@@ -418,7 +432,7 @@ export const readText = (text: string, source: string): Spectrum[] => readTables
 
 /** The spectra in a text, a list for each table in it. */
 export function readTables(text: string, source: string): Spectrum[][] {
-  const lines = withoutSigns(text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/));
+  const lines = withoutSigns(linesOf(text));
   if (/^TITLE\t/.test(lines[0]) && lines.some((l) => l.trim() === "XYDATA")) return [readJascoText(lines, source)];
   if (/^#FORMAT\s*:\s*EMSA/i.test(lines[0])) return [readEmsa(lines, source)];
   const cal = lines.slice(0, 80).map((l) => /time calibration\s*[:=]\s*([\d.,eE+-]+)\s*(ns|sec)\/ch/i.exec(l)).find(Boolean);

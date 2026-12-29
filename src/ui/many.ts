@@ -7,6 +7,7 @@ import type { Trace } from "../core/trace";
 import type { Kind, XUnit } from "../core/types";
 import { family } from "../core/units";
 import { type Sentence, type Written } from "../core/working";
+import { absorptionsIn, isYield, notSamples, yieldOf, type YieldSettings } from "../core/yields";
 import { namedIn } from "../readers/named";
 import { cellOf } from "../readers/table";
 import { waysIn } from "./charges";
@@ -29,6 +30,13 @@ interface Step {
   where?: string;
 }
 
+/** Settings for one trace alone. */
+interface Own {
+  id: number;
+  step: number;
+  state: Record<string, unknown>;
+}
+
 interface Table {
   /** Which traces belong in it. */
   kind: Kind;
@@ -43,8 +51,7 @@ interface Table {
   steps: Step[];
   /** Ids of traces that don't count. */
   out: number[];
-  /** Settings for one trace alone. */
-  own: { id: number; step: number; state: Record<string, unknown> }[];
+  own: Own[];
   mean: boolean;
   /** Describe it in the methods text. */
   told: boolean;
@@ -62,10 +69,10 @@ export interface Repeat extends Outcome {
 
 /** What the page does for this card. */
 export interface ManyPage {
-  /** Open files as traces like this one, prepared like it and off the figure. */
-  open(files: File[], like: Trace): Promise<{ lost: Lost[]; from: { name: string; traces: Trace[] }[]; /** The file whose traces were chosen, where the same were taken from the next ones. */ after?: string }>;
-  /** Prepare these traces like the first one. */
-  prepare(like: Trace, which: Trace[]): void;
+  /** Open files as traces like these, prepared like them and off the figure. There is one for each kind. */
+  open(files: File[], like: Trace[]): Promise<{ lost: Lost[]; from: { name: string; traces: Trace[] }[]; /** The file whose traces were chosen, where the same were taken from the next ones. */ after?: string }>;
+  /** Prepare these traces like the first one of their kind. */
+  prepare(like: Trace[], which: Trace[]): void;
   save(name: string, text: string): void;
   /** There is something new to save. */
   changed(): void;
@@ -102,6 +109,9 @@ const TURN = 30;
 
 const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 const nameOf = (t: Trace) => (t.loop === undefined ? t.name : curveName(t.name));
+const asYield = (state: object) => state as YieldSettings;
+/** What there is to say of a trace that isn't measured by itself. */
+const NOTHING: Repeat = { results: [], doubts: [] };
 const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 const plural = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 
@@ -121,7 +131,9 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
   /* ---------- which traces, and with which settings ---------- */
 
   const belongs = (t: Trace, k: Table) => t.kind === k.kind && family(t.xUnit) === k.axis && !t.calculated && (t.scan !== undefined) === k.scanned && (k.kind !== "dsc" || !!t.down === k.down) && (k.kind !== "xps" || (isCounted(t) && regionName(t) === k.region)) && (k.kind !== "chrom" || (t.channel === k.channel && t.yUnit === k.yUnit));
-  const rowsOf = (k: Table): Trace[] => firstWays(host.traces().filter((t) => belongs(t, k)));
+  /** The reference of a quantum yield is no sample, and neither is a solvent that was taken off the others. */
+  const apart = (k: Table, s: Step, t: Trace): boolean => s.tool === "yield" && ([s, ...k.own.filter((o) => o.step === s.id)].some((o) => notSamples(asYield(o.state)).includes(t.id)) || host.traces().some((o) => o.prep?.blank?.id === t.id));
+  const rowsOf = (k: Table): Trace[] => firstWays(host.traces().filter((t) => belongs(t, k) && !(k.steps.length && k.steps.every((s) => apart(k, s, t)))));
   const tableFor = (t: Trace): Table | undefined => tables.find((k) => belongs(t, k));
   const ownOf = (k: Table, t: Trace, s: Step) => k.own.find((o) => o.id === t.id && o.step === s.id);
 
@@ -130,6 +142,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     const own = ownOf(k, t, s);
     if (own) return { ...own.state, trace: t.id };
     const state: Record<string, unknown> = { ...s.state, trace: t.id };
+    if (s.tool === "yield") return { ...yieldOf(asYield(state), t, host.traces()) };
     for (const key of ["hand", "chosen"]) {
       const list = state[key];
       if (!Array.isArray(list) || list.some((h) => h?.id === t.id)) continue;
@@ -138,21 +151,34 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     return state;
   }
 
+  /** The absorption that goes with the emission in this row, for a quantum yield. */
+  function darkOf(k: Table, t: Trace): Trace | undefined {
+    const s = k.steps.find((q) => q.tool === "yield" && !apart(k, q, t));
+    const id = s && asYield(stateFor(k, s, t)).sample[0]?.absorption;
+    return id === undefined ? undefined : host.traces().find((o) => o.id === id);
+  }
+
   /* ---------- working it out ---------- */
 
   const numbers = new WeakMap<object, number>();
   let counted = 0;
   const idOf = (v: object) => numbers.get(v) ?? numbers.set(v, ++counted).get(v)!;
   /** Everything that an answer depends on. Long lists are known by which ones they are, as they are never changed in place. */
-  const key = (tool: string, state: object, of: Trace[]) => JSON.stringify([tool, state, of.map(({ color: _, slot: __, style: ___, name: ____, visible: _____, ...t }) => t)], (_, v) => (ArrayBuffer.isView(v) ? idOf(v) : v));
+  const key = (tool: string, state: object, of: Trace[]) => JSON.stringify([tool, state, tool === "yield" && of.map((t) => t.name), of.map(({ color: _, slot: __, style: ___, name: ____, visible: _____, ...t }) => t)], (_, v) => (ArrayBuffer.isView(v) ? idOf(v) : v));
   const known = new Map<string, Repeat>();
   let waiting: number | undefined;
 
-  const groupOf = (t: Trace): Trace[] => {
+  const groupOf = (t: Trace, tool: string, state: object): Trace[] => {
     const ways = waysIn(host.traces(), t);
     // what is on the figure doesn't matter, but which cycles of a curve were chosen does
     const mine = ways.some((w) => w.visible) ? ways : ways.map((w) => ({ ...w, visible: true }));
-    return [...mine, ...host.beside().filter((o) => !ways.includes(o))];
+    return [...mine, ...(tool === "yield" ? besideYield(asYield(state)) : host.beside()).filter((o) => !ways.includes(o))];
+  };
+  /** The spectra that a yield is made from. Where the absorbance is missing, all that there are, to say why none was taken. */
+  const besideYield = ({ sample, reference }: YieldSettings): Trace[] => {
+    const ids = [...sample, ...reference].flatMap((d) => [d.emission, d.absorption]);
+    const any = sample.some((d) => d.absorption === undefined);
+    return host.traces().filter((o) => ids.includes(o.id) || (any && absorptionsIn([o]).length));
   };
 
   interface Job {
@@ -160,7 +186,8 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     run(): Repeat;
   }
   const jobFor = (k: Table, s: Step, t: Trace): Job => {
-    const [state, of] = [stateFor(k, s, t), groupOf(t)];
+    const state = stateFor(k, s, t);
+    const of = groupOf(t, s.tool, state);
     return { key: key(s.tool, state, of), run: () => host.attempt(s.tool, state, of) };
   };
 
@@ -250,6 +277,18 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     return offers.at;
   }
 
+  /** The spectrum that a sample's absorbance was chosen from by hand is no setting for all, and stays when these change. */
+  function paired(s: Step, o: Own): Own[] {
+    const [t, { sample }] = [host.traces().find((q) => q.id === o.id), asYield(o.state)];
+    const byName = t && t.id !== s.from && yieldOf(asYield(s.state), t, host.traces()).sample;
+    return byName && JSON.stringify(sample) !== JSON.stringify(byName) ? [{ ...o, state: { ...s.state, sample } }] : [];
+  }
+  const onlyPaired = (k: Table, o: Own): boolean => {
+    const s = k.steps.find((q) => q.id === o.step)!;
+    const rest = (state: object) => JSON.stringify({ ...settingsOf(s.tool, state), sample: 0 });
+    return s.tool === "yield" && rest(o.state) === rest(s.state);
+  };
+
   /** Put it into the table, or change what is there. */
   function choices(tool: string, raw: object, full: () => object, t: Trace): HTMLElement[] {
     const k = tableFor(t);
@@ -273,8 +312,9 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     const s = [...same].sort((a, b) => off(a) - off(b))[0];
     return [
       button("many-all", "Use these settings for the whole table", () => {
+        const before = [{ id: s.from, step: s.id, state: s.state }, ...k.own.filter((o) => o.step === s.id)];
         Object.assign(s, { at: undefined, where: undefined }, fresh());
-        k.own = k.own.filter((o) => o.step !== s.id);
+        k.own = [...k.own.filter((o) => o.step !== s.id), ...(s.tool === "yield" ? before.flatMap((o) => paired(s, o)) : [])];
       }),
       button("many-one", `Use them only for ${flat(nameOf(t))}`, () => {
         k.own = [...k.own.filter((o) => o.id !== t.id || o.step !== s.id), { id: t.id, step: s.id, state: { ...structuredClone(raw) } }];
@@ -295,10 +335,18 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
       ...(s.tool === "gap" ? [String(s.state.transition), span ? `${span} eV` : "range suggested for each"] : []),
       ...(MODELS[s.tool] && n > 0 ? [s.state.shape && s.tool === "life" ? "a smooth spread" : plural(n, ...MODELS[s.tool])] : []),
       ...(s.tool === "formula" ? [String(s.state.formula)] : []),
+      ...(s.tool === "yield" ? againstWhat(asYield(s.state)) : []),
       ...(s.tool !== "gap" && span ? [span] : []),
     ];
     return parts.length ? `, ${parts.join(", ")}` : "";
   }
+
+  /** What a quantum yield is measured against, and at which wavelength. */
+  const againstWhat = (q: YieldSettings): string[] => [
+    `against ${words(q.reference.flatMap((d) => host.traces().find((t) => t.id === d.emission) ?? []).map((t) => flat(t.name)))}`,
+    ...(q.excitation ? [`at ${q.excitation} nm`] : []),
+    ...(q.from || q.to ? [`from ${q.from || "the start"} to ${q.to || "the end"}`] : []),
+  ];
 
   /** Its name, with the peak where there is more than one of the same tool. */
   const called = (k: Table, s: Step): string => {
@@ -336,11 +384,15 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     failed: boolean;
   }
 
+  /** The absorbance and the area behind a quantum yield differ from sample to sample, and their mean says nothing. */
+  const isResult = (k: Table, c: Column): boolean => k.steps[c.of].tool !== "yield" || c.unit === "%";
+
   /** The rows with their remarks, the columns, and what holds for all. */
   function made(k: Table): { rows: Row[]; columns: Column[]; far: Set<number>[]; shared: (Shared & { of?: string })[]; jobs: Job[] } {
     const jobs: Job[] = [];
     const rows = rowsOf(k).map((t): Row => {
       const done = k.steps.map((s) => {
+        if (apart(k, s, t)) return NOTHING;
         const j = jobFor(k, s, t);
         const had = known.get(j.key);
         if (!had) jobs.push(j);
@@ -351,7 +403,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     const counting = rows.filter((r) => r.counts);
     const columns = columnsOf(rows.map((r) => r.done));
     const { shared, own } = shareDoubts(counting.map((r) => [...new Set(r.done.flatMap((d) => d?.doubts ?? []))]));
-    const far = columns.map((c) => farOff(c.cells.map((q, i) => (rows[i].counts ? q : undefined))));
+    const far = columns.map((c) => (isResult(k, c) ? farOff(c.cells.map((q, i) => (rows[i].counts ? q : undefined))) : new Set<number>()));
     const odd = oddOnes(counting.map(({ t }) => ({ name: flat(nameOf(t)), x: t.x, y: t.y, ...(t.hertz && { ends: [t.hertz[0], t.hertz[t.hertz.length - 1]] as [number, number] }) })), counting[0] ? host.unitName(counting[0].t.hertz ? "Hz" : counting[0].t.xUnit) : "");
     counting.forEach((r, i) => {
       const at = rows.indexOf(r);
@@ -375,17 +427,21 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     const doubtful = counting.filter((r) => !r.failed && r.remarks.length).length;
     const measured = counting.length - failed;
     const lead = rows.find((r) => r.t.id === k.steps[0].from)?.t ?? rows[0]?.t;
+    const yields = k.steps.some((s) => s.tool === "yield");
+    const leads = lead ? [lead, darkOf(k, lead)].filter((t) => t !== undefined) : [];
     const parts: HTMLElement[] = [];
     if (tables.length > 1) parts.push(el("h3", {}, kindName(k)));
     parts.push(el("ol", { className: "steps" }, ...k.steps.map((s) => stepRow(k, s))));
+    if (yields) parts.push(el("p", { className: "small" }, "The absorbance of each sample is read from the absorption spectrum with its name, such as \u201cDots 2 h absorption\u201d for \u201cDots 2 h emission\u201d. Where none fits, click the name of the sample, choose the spectrum, and use it only for that one."));
 
     if (lead) {
       const picker = el("input", { type: "file", multiple: true, hidden: true, className: "many-files", onchange: async () => {
         const files = [...picker.files!];
         picker.value = "";
-        const got = await host.page.open(files, lead);
+        const got = await host.page.open(files, leads);
         lost = got.lost;
-        const others = got.from.filter((f) => !f.traces.some((t) => belongs(t, k))).map((f) => f.name);
+        const wanted = (t: Trace) => belongs(t, k) || (yields && absorptionsIn([t]).length > 0);
+        const others = got.from.filter((f) => !f.traces.some(wanted)).map((f) => f.name);
         const n = others.length;
         notes = [
           ...(got.after === undefined ? [] : [`Of files with a choice of traces, the same ones were taken as from ${got.after}.`]),
@@ -393,11 +449,13 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
         ];
         render();
       } });
-      const how = inShort(lead);
-      const like = `like ${flat(nameOf(lead))}`;
-      parts.push(el("div", { className: "row" }, el("button", { type: "button", id: "many-add", onclick: () => picker.click() }, "Add files\u2026"), picker, el("span", { className: "small" }, `They are prepared ${like}${how ? ` (${flat(how)})` : ", as recorded"}, and stay off the figure until you tick them in the list.`)));
-      const other = rows.filter((r) => inShort(r.t) !== how);
-      if (other.length) parts.push(el("div", { className: "row" }, el("span", { className: "small" }, `${other.length} of ${rows.length} ${other.length > 1 ? "are" : "is"} prepared in another way than ${flat(nameOf(lead))}.`), el("button", { type: "button", className: "quiet", id: "many-prepare", onclick: () => host.page.prepare(lead, other.map((r) => r.t)) }, `Prepare all ${like}`)));
+      const how = leads.map(inShort);
+      const like = `like ${words([...new Set(leads.map((t) => flat(nameOf(t))))])}`;
+      const done = how.map((h) => flat(h) || "as recorded");
+      const made = `${like}${new Set(how).size > 1 ? ` (emission: ${done[0]}; absorption: ${done[1]})` : how[0] ? ` (${done[0]})` : ", as recorded"}`;
+      parts.push(el("div", { className: "row" }, el("button", { type: "button", id: "many-add", onclick: () => picker.click() }, "Add files\u2026"), picker, el("span", { className: "small" }, `They are prepared ${made}, and stay off the figure until you tick them in the list.`)));
+      const other = rows.map((r) => [r.t, ...(leads.length > 1 ? [darkOf(k, r.t)] : [])].flatMap((t, i) => (t && inShort(t) !== how[i] ? [t] : []))).filter((o) => o.length);
+      if (other.length) parts.push(el("div", { className: "row" }, el("span", { className: "small" }, `${other.length} of ${rows.length} ${other.length > 1 ? "are" : "is"} prepared in another way than ${like.slice(5)}.`), el("button", { type: "button", className: "quiet", id: "many-prepare", onclick: () => host.page.prepare(leads, other.flat()) }, `Prepare all ${like}`)));
     }
 
     const status = el("p", { id: "many-status" });
@@ -438,18 +496,19 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
         host.show(s.tool, stateFor(k, s, r.t));
       } }, rich(nameOf(r.t)));
       const own = k.own.filter((o) => o.id === r.t.id);
-      const back = own.length ? [el("span", {}, "Has settings of its own. "), el("button", { type: "button", className: "link", onclick: () => {
+      const dark = yields ? darkOf(k, r.t) : undefined;
+      const back = own.length ? [el("span", {}, own.every((o) => onlyPaired(k, o)) ? "Its absorbance was chosen by hand. " : "Has settings of its own. "), el("button", { type: "button", className: "link", onclick: () => {
         k.own = k.own.filter((o) => o.id !== r.t.id);
         changed();
       } }, "Undo")] : [];
       const state = r.counts ? (r.failed ? "failed" : "") : "out";
       return [el("tr", { className: state },
-        el("td", {}, counts), el("th", { scope: "row" }, look),
+        el("td", {}, counts), el("th", { scope: "row" }, look, ...(dark && dark.name !== r.t.name ? [el("div", { className: "small" }, "with ", rich(dark.name))] : [])),
         ...columns.map((c, n) => el("td", { className: far[n].has(i) ? "far" : "" }, ...(c.cells[i] ? [rich(cellText(c.cells[i]))] : [r.done[c.of] ? "\u2014" : "\u2026"])))),
       ...(r.remarks.length || back.length ? [note(state, wide, ...r.remarks.flatMap((q) => [rich(q), " "]), ...back)] : [])];
     });
     const gone = lost.flatMap((l) => [el("tr", { className: "failed" }, el("td", {}), el("th", { scope: "row" }, l.name), ...columns.map(() => el("td", {}, "\u2014"))), note("failed", wide, `Not opened. ${sentence(l.why)}`)]);
-    const foot = k.mean && !jobs.length ? [el("tfoot", {}, el("tr", {}, el("td", {}), el("th", { scope: "row" }, `Mean \u00b1 standard deviation of ${counting.length}`), ...columns.map((c) => el("td", {}, rich(meanText(c, rows))))))] : [];
+    const foot = k.mean && !jobs.length ? [el("tfoot", {}, el("tr", {}, el("td", {}), el("th", { scope: "row" }, `Mean \u00b1 standard deviation of ${counting.length}`), ...columns.map((c) => el("td", {}, rich(isResult(k, c) ? meanText(c, rows) : "")))))] : [];
     const head = el("thead", {},
       ...(several ? [el("tr", {}, el("th", { colSpan: 2 }), ...k.steps.flatMap((s, i) => (spans[i] ? [el("th", { colSpan: spans[i], className: "over" }, called(k, s))] : [])))] : []),
       el("tr", {}, el("th", {}, "Counts"), el("th", {}, "Sample"), ...columns.map((c) => el("th", {}, rich(headOf(c))))));
@@ -534,16 +593,17 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
       if (!counting.length) return [];
       const method = k.steps.flatMap((_, i) => counting.map((r) => r.done[i]).find(gave)?.method ?? []);
       const means = k.mean ? k.steps.flatMap((s, i) => {
-        const each = columns.flatMap((c) => (c.of === i && meanText(c, rows) ? [`${c.name}, ${meanText(c, rows)}${c.unit && ` ${c.unit}`}`] : []));
+        const each = columns.flatMap((c) => (c.of === i && isResult(k, c) && meanText(c, rows) ? [`${c.name}, ${meanText(c, rows)}${c.unit === "%" ? "%" : c.unit && ` ${c.unit}`}`] : []));
         return each.length ? [`${k.steps.length > 1 ? `${called(k, s)}: ` : ""}${each.join("; ")}`] : [];
       }) : [];
       const n = counting.length;
+      const other = [...new Set(k.own.flatMap((o) => (onlyPaired(k, o) ? [] : (counting.find((r) => r.t.id === o.id)?.t ?? []))))].map(nameOf);
       return [{
         w: {
           result: `The results for ${n === 1 ? "one sample" : `${n} samples`} (${words([...new Set(k.steps.map((s) => host.name(s.tool).toLowerCase()))])}) are listed in Table [number].${means.length ? ` Means and standard deviations are: ${means.join(". ")}.` : ""}`,
-          method: [...method, ...(n > 1 ? [{ text: `All ${n} were measured in the same way${k.own.length ? `, but for ${words(k.own.flatMap((o) => rows.find((r) => r.t.id === o.id && r.counts)?.t ?? []).map(nameOf))}, for which the settings were adjusted` : ""}.` }] : [])],
+          method: [...method, ...(n > 1 ? [{ text: `All ${n} were measured in the same way${other.length ? `, but for ${words(other)}, for which the settings were adjusted` : ""}.` }] : [])],
         },
-        traces: counting.map((r) => r.t),
+        traces: [...new Set(counting.flatMap((r) => [r.t, ...k.steps.flatMap((s) => (s.tool === "yield" && !apart(k, s, r.t) ? besideYield(asYield(stateFor(k, s, r.t))) : []))]))],
       }];
     });
     return { written: out.map((o) => o.w), traces: out.flatMap((o) => o.traces) };
@@ -561,12 +621,12 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     /** Saved tables, without what doesn't look like one. `can` says which tools there are. */
     load(saved: unknown, can: (tool: string) => boolean): void {
       tables = objects(saved).flatMap((k): Table[] => {
-        const steps = objects(k.steps).flatMap((s): Step[] => (typeof s.tool === "string" && can(s.tool) && isObject(s.state) && typeof s.id === "number" ? [{ id: s.id, tool: s.tool, state: s.state, said: String(s.said ?? ""), from: Number(s.from), ...(typeof s.where === "string" && { at: s.at, where: s.where }) }] : []));
+        const steps = objects(k.steps).flatMap((s): Step[] => (typeof s.tool === "string" && can(s.tool) && isObject(s.state) && (s.tool !== "yield" || isYield(s.state)) && typeof s.id === "number" ? [{ id: s.id, tool: s.tool, state: s.state, said: String(s.said ?? ""), from: Number(s.from), ...(typeof s.where === "string" && { at: s.at, where: s.where }) }] : []));
         if (!steps.length || typeof k.kind !== "string" || !(k.kind in KIND_NAME)) return [];
         return [{
           kind: k.kind as Kind, axis: String(k.axis), down: k.down === true, ...(typeof k.channel === "string" && { channel: k.channel }), ...(typeof k.region === "string" && { region: k.region }), ...(typeof k.yUnit === "string" && { yUnit: k.yUnit }), scanned: k.scanned === true, steps,
           out: Array.isArray(k.out) ? k.out.filter((v): v is number => typeof v === "number") : [],
-          own: objects(k.own).flatMap((o) => (typeof o.id === "number" && typeof o.step === "number" && isObject(o.state) ? [{ id: o.id, step: o.step, state: o.state }] : [])),
+          own: objects(k.own).flatMap((o) => (typeof o.id === "number" && typeof o.step === "number" && isObject(o.state) && !(steps.some((s) => s.id === o.step && s.tool === "yield") && !isYield(o.state)) ? [{ id: o.id, step: o.step, state: o.state }] : [])),
           mean: k.mean === true, told: k.told === true,
         }];
       });

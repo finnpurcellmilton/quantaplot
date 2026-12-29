@@ -25,6 +25,7 @@ You can add more measurements to the same table, such as a peak and then a band 
 | Data | Measurements |
 | --- | --- |
 | Absorption, emission, CD, Raman, infrared | Peaks, Fit bands, Band gap, Dot size |
+| Emission with absorption | [Quantum yield](#quantum-yields-of-many-samples) against a reference dye |
 | Decays | Lifetime |
 | HPLC and GC | Peaks and areas |
 | Voltammograms, solar cells, impedance | Redox peaks, Solar cell, Fit a circuit, Check the data |
@@ -35,7 +36,18 @@ You can add more measurements to the same table, such as a peak and then a band 
 | Powder diffraction | Peaks and sizes, Fit the pattern |
 | Most of these, and tables of numbers | [Fit a formula](formula.md) |
 
-Measurements that need two traces, such as a quantum yield, are still made one by one. So are NMR spectra, micrographs and EDX spectra. For how a value changes from sample to sample, use "Series".
+NMR spectra, micrographs, EDX spectra and quantum yields in a sphere are still measured one by one. For how a value changes from sample to sample, use "Series".
+
+### Quantum yields of many samples
+
+1. Open the emission and the absorption spectra of all samples and of the dye.
+2. Measure the quantum yield of one sample, and press "Do the same for many files".
+
+Each emission spectrum is a row, with its absorbance, its area and its yield, all against the same dye. The dye isn't in the table, and neither is a solvent that you subtracted as a blank.
+
+The absorbance is read from the absorption spectrum of the same sample, which is found by its name. "Dots 2 h emission" and "Dots 2 h absorption" belong together, and so do "S3 PL" and "S3 UV-Vis", or two spectra that are both called "S3". If no spectrum fits, or more than one, the table says so and gives no yield. Click the name of the sample, choose the spectrum, and press "Use them only for" that sample.
+
+If you prepare both spectra of the first sample, such as with a blank, "Prepare all like" does the same with the others.
 
 ## What it points out
 

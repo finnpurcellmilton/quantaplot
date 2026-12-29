@@ -13,6 +13,8 @@ import { emitted, lightFor, lostIn, relativeYield, type Emitted, type Lost, type
 /** An answer with the working behind it. Text can hold `_{}` and `^{}` for sub- and superscripts. */
 export interface Report {
   results: { name: string; value: string; note?: string }[];
+  /** What a table of many samples lists in place of the results: more of the numbers, with a digit more to go on counting with. */
+  table?: { name: string; value: string }[];
   steps: string[];
   /** Reasons to doubt the answer. */
   cautions: string[];
@@ -517,10 +519,12 @@ export function yieldReport(o: YieldInput): Report {
   const [sample, reference] = [solve(o.sample, "Sample"), solve(o.reference, "Reference")];
   const y = relativeYield(sample, reference, o.n, o.nRef, o.phiRef);
   /** The yield if this were different in each solution. */
-  const otherwise = (change: (c: Cuvette, q: Solution) => Partial<Solution>): string => {
+  const otherwise = (name: string, note: string, change: (c: Cuvette, q: Solution) => Partial<Solution>): void => {
     const [s, r] = [[sample, o.sample] as const, [reference, o.reference] as const].map(([list, from]) => list.map((q, k) => ({ ...q, ...change(from[k], q) })));
     const { phi } = relativeYield(s, r, o.n, o.nRef, o.phiRef);
-    return Number.isFinite(phi) && phi >= 0 ? percent(phi) : "\u2014";
+    const known = Number.isFinite(phi) && phi >= 0;
+    out.results.push({ name, value: known ? percent(phi) : "\u2014", note });
+    out.table!.push({ name, value: known ? `${full(100 * phi)}%` : "\u2014" });
   };
   const ratio = (r: string, list: Solution[], v: { slope: number; error?: number }) =>
     list.length === 1
@@ -546,15 +550,18 @@ export function yieldReport(o: YieldInput): Report {
       ? `\u00b1${percentError(total)} from the scatter between dilutions${known ? " and the error of the reference" : ". The error of the reference is not in it"}`
       : o.standard ? `against ${o.standard.name} in ${o.standard.solvent}${known ? `, whose own error makes this at least \u00b1${percentError(total)}` : ""}` : `against a reference of ${o.phiRef}`,
   });
-  if (o.background && doubted) out.results.push({ name: "Without the straight line", value: otherwise((c) => ({ area: emitted(c.emission, o.range, false).area })), note: "with all of the light in the range" });
+  out.table = [
+    ...(sample.length === 1 ? [{ name: `Absorbance${at}`, value: full(o.sample[0].absorbance) }, { name: "Area", value: full(sample[0].area, 4) }] : []),
+    { name: "Quantum yield", value: found ? `${full(100 * y.phi)}${scatter ? ` \u00b1 ${percentError(total)}` : ""}%` : "\u2014" },
+  ];
+  if (o.background && doubted) otherwise("Without the straight line", "with all of the light in the range", (c) => ({ area: emitted(c.emission, o.range, false).area }));
   if (lost.size) {
     for (const [c, l] of lost) {
       const [a, less] = [c.absorbance, l.here].map((v) => Number(v.toPrecision(4)));
       const part = `from ${l.range[0].toFixed(0)} to ${l.range[1].toFixed(0)} nm`;
       out.steps.push(`Without scattered light or an offset in ${c.from!.name}: ${l.here < 0 ? `${part} its absorbance is ${figure(less)}, and it is taken to be as much too low everywhere` : `${part} its absorbance ${l.power < 0.05 ? "stays the same" : `falls with the power ${l.power.toFixed(1)} of the wavelength`}, which comes to ${figure(less)}${at}`}. That leaves A = ${figure(a)} ${less < 0 ? "+" : "\u2212"} ${figure(Math.abs(less))} = ${figure(a - less)}.`);
     }
-    const value = otherwise((c, q) => (lost.has(c) ? { absorbance: q.absorbance * (1 - lost.get(c)!.here / c.absorbance) } : {}));
-    out.results.push({ name: "Without scattered light or offset", value, note: "if nothing is absorbed at the long-wavelength end" });
+    otherwise("Without scattered light or offset", "if nothing is absorbed at the long-wavelength end", (c, q) => (lost.has(c) ? { absorbance: q.absorbance * (1 - lost.get(c)!.here / c.absorbance) } : {}));
   }
   const against = o.standard ? `${o.standard.name} in ${o.standard.solvent}` : "[reference dye and its solvent]";
   const [value] = out.results;

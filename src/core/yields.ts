@@ -72,3 +72,27 @@ export function yieldInput(q: YieldSettings, traces: Trace[]): (YieldInput & { b
   const standard = STANDARDS.find((s) => s.name === q.standard && s.phi === typed(q.phi));
   return { sample, reference, excitation, range: [from, to], background: q.background, n: typed(q.n)!, nRef: typed(q.nRef)!, phiRef: typed(q.phi)!, standard, behind };
 }
+
+/** A solution with this emission. Its absorbance is that of the spectrum with the same name, if there is just one. */
+export function solutionOf(emission: Trace, traces: Trace[]): Dilution {
+  const mine = ofSample(emission.name, absorptionsIn(traces));
+  return { emission: emission.id, absorption: mine.length === 1 ? mine[0].id : undefined, typed: "" };
+}
+
+/** The settings for another sample. What was chosen by hand for this one stays. */
+export const yieldOf = (q: YieldSettings, emission: Trace, traces: Trace[]): YieldSettings => (q.sample[0]?.emission === emission.id ? q : { ...q, sample: [solutionOf(emission, traces)] });
+
+/** The settings without a typed value that a chosen spectrum took the place of, so that two that are alike can be known by it. */
+export function tidy(q: YieldSettings): YieldSettings {
+  const plain = ({ emission, absorption, typed }: Dilution): Dilution => ({ emission, absorption, typed: absorption === undefined ? typed : "" });
+  return { ...q, sample: q.sample.map(plain), reference: q.reference.map(plain) };
+}
+
+/** Ids of the emission spectra that are no samples of their own: those of the reference, and further dilutions of a sample. */
+export const notSamples = (q: YieldSettings): number[] => [...q.reference, ...q.sample.slice(1)].flatMap((d) => d.emission ?? []);
+
+/** Saved settings may have been edited by hand. */
+export const isYield = (v: object): boolean => ["sample", "reference"].every((k) => {
+  const list = (v as Record<string, unknown>)[k];
+  return Array.isArray(list) && list.length > 0 && list.every((d) => typeof d === "object" && d !== null && typeof d.typed === "string");
+});

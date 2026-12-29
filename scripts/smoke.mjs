@@ -5328,6 +5328,84 @@ async function formulas() {
   await page.screenshot({ path: join(pictures, "formula-series.png"), fullPage: true });
 }
 
+/** Quantum yields of many samples against one dye, which need two spectra each. */
+async function yields() {
+  let page = await open();
+  const nm = Array.from({ length: 401 }, (_, i) => 400 + i);
+  const share = (a) => 1 - 10 ** -a;
+  const pair = (name, phi, a, at, n = 1.333, absorbs = name) => [
+    [`${name} em.csv`, csvOf({ "Wavelength (nm)": nm, "Intensity (counts)": nm.map((v) => ((4e5 * phi * share(a)) / n ** 2) * bell(v, at, 60)) })],
+    [`${absorbs} abs.csv`, csvOf({ "Wavelength (nm)": nm, Absorbance: nm.map((v) => (a * Math.max(0, 600 - v) ** 2) / 120 ** 2) })],
+  ];
+  const files = [...pair("Dye", 0.95, 0.05, 590, 1.3614), ...pair("Dots 1", 0.3, 0.06, 610), ...pair("Dots 2", 0.336, 0.08, 612), ...pair("Dots 3", 0.312, 0.05, 611), ...pair("Dots 4", 0.42, 0.07, 612, 1.333, "Batch four")];
+  await page.setInputFiles("#file", files.map(([name, text]) => ({ name, mimeType: "", buffer: Buffer.from(text) })));
+  await page.waitForFunction(() => held() === 10);
+  const pick = (label, option) => page.getByLabel(label, { exact: true }).selectOption({ label: option });
+  await press(page)("Quantum yield");
+  await page.getByLabel("Excitation wavelength in nm").fill("480");
+  await pick("Solvent of the sample", "Water");
+  await pick("Emission of sample", "Dots 1 em");
+  await pick("Reference", "Rhodamine 6G in ethanol");
+  await pick("Emission of reference", "Dye em");
+  const chosen = (of) => page.getByLabel(`Absorbance of ${of}`, { exact: true }).evaluate((s) => s.selectedOptions[0].text);
+  check("with an emission comes the absorption of the same name", (await chosen("sample")) === "Dots 1 abs" && (await chosen("reference")) === "Dye abs", `${await chosen("sample")}, ${await chosen("reference")}`);
+  const answer = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+  const alone = async () => /Quantum yield (\S+%)/.exec(await answer())?.[1];
+  check("one yield", (await alone()) === "30%", await answer());
+  await pick("Absorbance of sample", "Dots 2 abs");
+  check("the absorbance of another sample is told", (await answer()).includes("The absorbance of Dots 1 em was read from Dots 2 abs. If these aren\u2019t the same sample, the yield is wrong."), await answer());
+  await pick("Absorbance of sample", "Dots 1 abs");
+
+  await page.click("#to-many");
+  const ready = async () => {
+    await page.waitForTimeout(300);
+    await until(async () => /measured\./.test(await page.locator("#many-status").innerText()));
+  };
+  await ready();
+  const cells = () => page.locator(".many-table tr").evaluateAll((l) => l.map((r) => [...r.children].map((c) => c.innerText.replace(/\s+/g, " ").trim()).slice(1)));
+  const rows = async () => (await cells()).filter((r) => r[0].startsWith("Dots") && r.length > 1);
+  const status = () => page.locator("#many-status").innerText();
+  check("all samples stand in one table, and the dye isn\u2019t one", (await rows()).map((r) => r.join("|")).join() === "Dots 1 em with Dots 1 abs|0.0600|" + (await rows())[0][2] + "|30.0,Dots 2 em with Dots 2 abs|0.0800|" + (await rows())[1][2] + "|33.6,Dots 3 em with Dots 3 abs|0.0500|" + (await rows())[2][2] + "|31.2,Dots 4 em|\u2014|\u2014|\u2014", JSON.stringify(await cells()));
+  check("one without a spectrum of its name says so", (await status()).startsWith("3 of 4 were measured. 1 couldn\u2019t be.") && (await cells()).some((r) => r[0].includes("Still needed: the absorbance of Dots 4 em, because no absorption spectrum has the name of this sample.")), JSON.stringify(await cells()));
+  await page.click('.many-table button:text-is("Dots 4 em")');
+  await pick("Absorbance of sample", "Batch four abs");
+  await page.click("#many-one");
+  await ready();
+  check("its spectrum can be chosen by hand", (await rows())[3].join("|").startsWith("Dots 4 em with Batch four abs|0.0700|") && (await rows())[3][3] === "42.0" && (await cells()).some((r) => r[0].includes("Its absorbance was chosen by hand.")), JSON.stringify((await rows())[3]));
+
+  // one by one, in the table, and after saving and opening
+  const same = async (what) => {
+    const table = (await rows()).map((r) => `${Number(r[3]).toFixed(0)}%`);
+    const each = [];
+    for (const i of [1, 2, 3, 4]) {
+      await page.click(`.many-table button:text-is("Dots ${i} em")`);
+      await page.waitForTimeout(150);
+      each.push(await alone());
+    }
+    check(`${what}, each yield is the one in the table`, table.join() === "30%,34%,31%,42%" && each.join() === table.join() && (await answer()).includes("It is in the table of many files."), `${table} and ${each}`);
+  };
+  await same("one by one");
+  await page.getByLabel("Count Dots 4 em").uncheck();
+  await page.locator("#many-mean").check();
+  await ready();
+  const mean = (await cells()).at(-1);
+  check("repeats have a mean and a spread, but not their absorbances", mean.join("|") === "Mean \u00b1 standard deviation of 3|||31.6 \u00b1 1.8", mean.join(" | "));
+  await page.click("#many-tell");
+  await page.screenshot({ path: join(pictures, "yields.png"), fullPage: true });
+  const told = async () => (await page.locator("#writeup").evaluate((d) => ((d.open = true), d.innerText))).replace(/\s+/g, " ");
+  await told();
+  check("the methods text tells how all were measured", await until(async () => (await told()).includes("The results for 3 samples (quantum yield) are listed in Table [number]. Means and standard deviations are: Quantum yield, 31.6 \u00b1 1.8%.") && (await told()).includes("measured relative to Rhodamine 6G in ethanol") && (await told()).includes("All 3 were measured in the same way.")), (await told()).slice(400, 1400));
+  const before = JSON.stringify(await cells());
+  const kept = await download(page, "#work");
+  page = await open();
+  await page.setInputFiles("#file", { name: "work.svg", mimeType: "", buffer: kept });
+  await page.waitForFunction(() => held() === 10);
+  await page.locator("#many").evaluate((d) => (d.open = true));
+  await ready();
+  check("saved work keeps the yields", JSON.stringify(await cells()) === before, JSON.stringify(await cells()));
+  await same("after saving and opening");
+}
+
 /** The steps of docs/first-day.md, on a laptop. The names and the numbers that the guide prints must be the ones on the page. */
 async function student() {
   const guide = readFileSync("docs/first-day.md", "utf8");
@@ -5521,7 +5599,7 @@ async function colours() {
 }
 
 try {
-  const lanes = { layout, laptop, fingers, keys, typing, plotting, axes, writing, kept, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, student, colours };
+  const lanes = { layout, laptop, fingers, keys, typing, plotting, axes, writing, kept, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, yields, student, colours };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

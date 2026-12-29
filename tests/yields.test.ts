@@ -1,13 +1,15 @@
 import { describe, expect, test } from "vitest";
 import { quietPart } from "../src/core/baseline";
+import { cellText, columnsOf, headOf } from "../src/core/many";
 import { prepare } from "../src/core/prepare";
 import { valueAt } from "../src/core/process";
 import type { Trace } from "../src/core/trace";
 import type { Spectrum } from "../src/core/types";
 import { HC_EV_NM } from "../src/core/units";
+import { readWork, writeWork } from "../src/core/work";
 import { percent, plainReport, yieldReport, type Report, type YieldInput } from "../src/core/working";
 import { lostIn, STANDARDS } from "../src/core/yield";
-import { yieldInput, type YieldSettings } from "../src/core/yields";
+import { isYield, notSamples, tidy, yieldInput, yieldOf, type YieldSettings } from "../src/core/yields";
 import { normal } from "../src/example";
 import { wrongSums } from "./sums";
 
@@ -191,22 +193,22 @@ describe("small yields", () => {
   });
 });
 
-describe("from the choices in the panel to a yield", () => {
-  /** The absorption of a solution with so much absorbance at 470 nm, and none from 700 nm on. */
-  const dark = (name: string, a: number): Spectrum => {
-    const x = range(350, 800);
-    const y = x.map((nm) => (a * Math.max(0, 700 - nm) ** 2) / 230 ** 2);
-    return { name, source: name, kind: "absorption", xUnit: "nm", yUnit: "", x, y, warnings: [] };
-  };
-  const shine = (name: string, phi: number, a: number) => light(name, band(2.0, 0.3), phi, a, 1.333, range(490, 850));
-  const traces = [shine("S1 em", 0.32, 0.08), dark("S1 abs", 0.08), shine("S2 em", 0.2, 0.05), dark("S2 abs", 0.05), light("dye em", dye, 0.95, 0.05, 1.3614, range(490, 800)), dark("dye abs", 0.05)].map((t, i): Trace => ({ ...t, id: i + 1, visible: true }));
-  const chosen: YieldSettings = { excitation: "470", from: "", to: "", background: false, solvent: "Water", n: "1.333", standard: "Rhodamine 6G", phi: "0.95", nRef: "1.3614", sample: [{ emission: 1, absorption: 2, typed: "" }], reference: [{ emission: 5, absorption: 6, typed: "" }] };
-  const get = (more: Partial<YieldSettings> = {}, all = traces): Report | string => {
-    const o = yieldInput({ ...chosen, ...more }, all);
-    return typeof o === "string" ? o : yieldReport(o);
-  };
-  const phi = (r: Report | string) => (typeof r === "string" ? r : value(r));
+/** The absorption of a solution with so much absorbance at 470 nm, and none from 700 nm on. */
+const dark = (name: string, a: number): Spectrum => {
+  const x = range(350, 800);
+  const y = x.map((nm) => (a * Math.max(0, 700 - nm) ** 2) / 230 ** 2);
+  return { name, source: name, kind: "absorption", xUnit: "nm", yUnit: "", x, y, warnings: [] };
+};
+const shine = (name: string, phi: number, a: number) => light(name, band(2.0, 0.3), phi, a, 1.333, range(490, 850));
+const traces = [shine("S1 em", 0.32, 0.08), dark("S1 abs", 0.08), shine("S2 em", 0.2, 0.05), dark("S2 abs", 0.05), light("dye em", dye, 0.95, 0.05, 1.3614, range(490, 800)), dark("dye abs", 0.05)].map((t, i): Trace => ({ ...t, id: i + 1, visible: true }));
+const chosen: YieldSettings = { excitation: "470", from: "", to: "", background: false, solvent: "Water", n: "1.333", standard: "Rhodamine 6G", phi: "0.95", nRef: "1.3614", sample: [{ emission: 1, absorption: 2, typed: "" }], reference: [{ emission: 5, absorption: 6, typed: "" }] };
+const get = (more: Partial<YieldSettings> = {}, all = traces): Report | string => {
+  const o = yieldInput({ ...chosen, ...more }, all);
+  return typeof o === "string" ? o : yieldReport(o);
+};
+const phi = (r: Report | string) => (typeof r === "string" ? r : value(r));
 
+describe("from the choices in the panel to a yield", () => {
   test("each sample with its own absorbance", () => {
     expect([phi(get()), phi(get({ sample: [{ emission: 3, absorption: 4, typed: "" }] }))]).toEqual(["32%", "20%"]);
     expect((get() as Report).cautions).toEqual([]);
@@ -247,5 +249,56 @@ describe("from the choices in the panel to a yield", () => {
     expect(get({ sample: [{ emission: 1, typed: "" }] }, again)).toBe("Still needed: the absorbance of S1 em, because several absorption spectra have the name of this sample.");
     expect(get({ sample: [{ emission: 1, typed: "" }] })).toBe("Still needed: an absorbance above zero for the sample.");
     expect(phi(get({ sample: [{ emission: 1, typed: "0.08" }] }))).toBe("32%");
+  });
+});
+
+describe("many samples against one reference", () => {
+  const row = (id: number, q = chosen, all = traces) => yieldOf(q, all.find((t) => t.id === id)!, all);
+  const table = (reports: Report[]) => columnsOf(reports.map((r) => [{ results: r.table!, doubts: r.cautions }])).map((c) => [headOf(c), ...c.cells.map(cellText)]);
+
+  test("one by one, in the table, and after saving and opening: the same numbers", () => {
+    const alone = [get(), get({ sample: [{ emission: 3, absorption: 4, typed: "" }] })] as Report[];
+    const inTable = [1, 3].map((id) => get(row(id)) as Report);
+    expect(inTable).toEqual(alone);
+    expect(table(inTable)).toEqual([["Absorbance at 470 nm", "0.0800", "0.0500"], ["Area", "9.089 \u00d7 10^{6}", "3.672 \u00d7 10^{6}"], ["Quantum yield (%)", "32.0", "20.0"]]);
+    expect(alone.map(phi)).toEqual(["32%", "20%"]);
+
+    const saved = readWork(writeWork({ traces, pictures: [], controls: {}, view: { group: "nm", unit: "nm", normalise: "none", normaliseChosen: false }, structures: [], measure: { state: { yield: chosen } } }, "0.0.0"));
+    const [again, open] = [(saved.measure as { state: { yield: YieldSettings } }).state.yield, saved.traces as Trace[]];
+    expect([1, 3].map((id) => get(row(id, again, open), open))).toEqual(alone);
+  });
+
+  test("a digit more than in the answer, so that repeats have a spread", () => {
+    const [a, b] = [0.316, 0.322].map((q) => get({}, traces.map((t) => (t.id === 1 ? { ...t, y: shine("S1 em", q, 0.08).y } : t))) as Report);
+    expect([a, b].map(phi)).toEqual(["32%", "32%"]);
+    expect(table([a, b]).at(-1)).toEqual(["Quantum yield (%)", "31.6", "32.2"]);
+  });
+
+  test("numbers without something doubtful have columns of their own", () => {
+    const cloudy = traces.map((t) => (t.id === 2 ? { ...t, y: t.y.map((v) => v + 0.02) } : t));
+    const columns = table([1, 3].map((id) => get(row(id), cloudy) as Report));
+    expect(columns.map(([head]) => head)).toEqual(["Absorbance at 470 nm", "Area", "Quantum yield (%)", "Without scattered light or offset (%)"]);
+    // an offset of 0.02 under 0.08: 32% x (1 - 10^-0.08) / (1 - 10^-0.1)
+    expect(columns.slice(2).map((c) => c.slice(1))).toEqual([["26.2", "20.0"], ["32.0", ""]]);
+  });
+
+  test("a series of dilutions has no single absorbance, and its yield an error", () => {
+    const list = [{ emission: 1, absorption: 2, typed: "" }, { emission: 3, absorption: 4, typed: "" }];
+    expect(table([get({ sample: list }) as Report])).toEqual([["Quantum yield (%)", expect.stringMatching(/^2\d\.\d \u00b1 \d+\.\d$/)]]);
+    expect(notSamples({ ...chosen, sample: list })).toEqual([5, 3]);
+  });
+
+  test("a pair that was chosen by hand stays, and a name that fits none is asked for", () => {
+    const byHand = { ...chosen, sample: [{ emission: 3, absorption: 2, typed: "" }] };
+    expect(row(3, byHand)).toBe(byHand);
+    expect(row(1, byHand).sample).toEqual([{ emission: 1, absorption: 2, typed: "" }]);
+    const lost = traces.map((t) => (t.id === 4 ? { ...t, name: "S9 abs" } : t));
+    expect(get(row(3, chosen, lost), lost)).toBe("Still needed: the absorbance of S2 em, because no absorption spectrum has the name of this sample.");
+  });
+
+  test("settings are known again whatever was typed before, and broken ones are not taken", () => {
+    const typed = { ...chosen, sample: [{ typed: "0.3", emission: 1, absorption: 2 }] };
+    expect(JSON.stringify(tidy(typed))).toBe(JSON.stringify(tidy(row(1))));
+    expect([chosen, { ...chosen, sample: [] }, { ...chosen, reference: [null] }, {}].map(isYield)).toEqual([true, false, false, false]);
   });
 });

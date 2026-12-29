@@ -35,7 +35,7 @@ Every answer comes with its working, written out line by line with your numbers,
 
 ![A figure of four panels from simulated data: the overlap of a donor and an acceptor, a calibration line, a Stern–Volmer plot, and a reaction that follows first order](series.png)
 
-- **Relative quantum yield.** From one solution or a series of dilutions, against one of five reference dyes or your own. The equation and the reference values are from the [IUPAC technical report by Brouwer (2011)](https://doi.org/10.1351/PAC-REP-10-09-31).
+- **Relative quantum yield.** From one solution or a series of dilutions, against one of five reference dyes or your own, and for [many samples at once](many.md#quantum-yields-of-many-samples). The equation and the reference values are from the [IUPAC technical report by Brouwer (2011)](https://doi.org/10.1351/PAC-REP-10-09-31).
 - **Absolute quantum yield.** From an integrating sphere, with two scans, or three as [de Mello and others (1997)](https://doi.org/10.1002/adma.19970090308) do it. The excitation can be in scans of its own, recorded with a filter. Emission that the sample absorbs again can be corrected for ([Ahn and others, 2007](https://doi.org/10.1063/1.2768926)).
 - **g-factors.** From a CD trace in mdeg and an absorbance trace, at every wavelength. Solvent scans and a baseline offset can be taken off first. Readings where the absorbance is too low, or the detector voltage is 700 V or more, are left out ([JASCO's advice](https://jascoinc.com/learning-center/best-practices/circular-dichroism-tips-tricks/)).
 

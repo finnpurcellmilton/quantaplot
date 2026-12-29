@@ -100,6 +100,7 @@ No program can repair these afterwards.
 - Begin the emission scan at least 10 nm above the excitation, and go on until no more light comes. The practice files were lit at 480 nm and recorded from 490 to 850 nm.
 - Stay well below the limit of the detector. A flat top can't be used.
 - Record the solvent alone, once for absorbance and once for emission, and take it off under **Prepare the data**.
+- Give both spectra of a sample the same name, such as "Dots 2 h emission" and "Dots 2 h absorption". Then you can measure one yield, press **Do the same for many files**, and get [a table of all samples](many.md#quantum-yields-of-many-samples).
 
 ## Before you hand in a number
 

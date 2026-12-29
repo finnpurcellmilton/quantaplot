@@ -15,9 +15,8 @@ import { isThermal } from "../core/thermal";
 import { canFit } from "../core/ownreadings";
 import { impossible, mainFeature, measureOn, NO_TOP, peakReport, peakRows, position, type Report, type Row, stokesReport, suggestFit, TAUC_LABEL, taucReport, type Written, yieldReport } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
-import { absorptionsIn, emissionsIn, yieldInput, type Dilution } from "../core/yields";
+import { absorptionsIn, emissionsIn, isYield, solutionOf, tidy, yieldInput, type Dilution } from "../core/yields";
 import { valueAt } from "../core/process";
-import { ofSample } from "../core/samples";
 import { exampleYield } from "../example";
 import { choice, el, field, nameTables, pointing, rich, segments, table } from "./dom";
 import { atomsTool } from "./atoms";
@@ -130,8 +129,8 @@ const TOLD: ReadonlySet<Tool> = new Set([...SORPTION, ...IMPEDED]);
 /** Tools that only write on the figure. Their text goes into the methods when it is asked for. */
 const ASIDE: ReadonlySet<Tool> = new Set([...POWDER, ...SHIFTS, ...MAPS, ...THERMAL, "sizes", "zeta", "uptake", "dots", "runs", "redox", "device", "elements"].filter((t) => t !== "pattern") as Tool[]);
 
-/** Tools that measure one trace, so that they can do the same with many. */
-const ONE: ReadonlySet<Tool> = new Set(["peaks", "runs", "redox", "device", "heat", "weight", "sizes", "cumulants", "zeta", "bet", "micro", "pores", "uptake", "check", "circuit", "bands", "formula", "gap", "dots", "life", "xpeaks", "pattern", "states"]);
+/** Tools that measure one trace, or one sample, so that they can do the same with many. */
+const ONE: ReadonlySet<Tool> = new Set(["peaks", "runs", "redox", "device", "heat", "weight", "sizes", "cumulants", "zeta", "bet", "micro", "pores", "uptake", "check", "circuit", "bands", "formula", "gap", "dots", "life", "xpeaks", "pattern", "states", "yield"]);
 /** The unit of the positions of peaks, where a tool finds them. */
 const PLACES: Partial<Record<Tool, (at: number) => string>> = { runs: (at) => `${at.toFixed(2)} min`, heat: (at) => `${at.toFixed(0)} \u00b0C`, weight: (at) => `${at.toFixed(0)} \u00b0C`, redox: (at) => `${at.toFixed(2).replace("-", "\u2212")} V`, xpeaks: (at) => `${at.toFixed(1)}\u00b0` };
 const UNITS: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", keV: "keV", "2theta": "\u00b0", V: "V", C: "\u00b0C", K: "K", mins: "min", size: "nm", lag: "\u03bcs", mV: "mV", kPa: "kPa", Hz: "Hz", BE: "eV" };
@@ -177,7 +176,6 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   /** Measurements to describe in the methods text. */
   let kept: Kept[] = [];
 
-  const byId = (id: number | undefined) => host.traces().find((t) => t.id === id);
   const photon = () => host.traces().filter((t) => isPhoton(t.xUnit));
   const emissions = () => emissionsIn(host.traces());
   const absorptions = () => absorptionsIn(host.traces());
@@ -641,11 +639,10 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
           "div",
           { className: "dilution" },
           field("Emission", choice([["", "Choose\u2026"], ...options(em)], light ? String(d.emission) : "", `Emission of ${which}`, (v) => {
-            d.emission = v ? Number(v) : undefined;
+            const e = em.find((t) => String(t.id) === v);
             // with the absorbance of the sample before, the yield would be wrong and look right
-            const e = byId(d.emission);
-            const mine = e ? ofSample(e.name, abs) : [];
-            d.absorption = mine.length === 1 ? mine[0].id : undefined;
+            const next = e && solutionOf(e, abs);
+            list[i] = { emission: e?.id, absorption: next?.absorption ?? (d.emission === undefined ? d.absorption : undefined), typed: d.typed };
             render();
           })),
           field("Absorbance", source),
@@ -772,10 +769,10 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     beside: () => host.traces().filter((t) => t.kind === "irf"),
     attempt(t, state, of) {
       const m = measured(t as Tool, state, of);
-      return typeof m === "string" ? { results: [], doubts: [], failed: m } : { results: m.report.results, doubts: m.report.cautions, method: m.report.written.method };
+      return typeof m === "string" ? { results: [], doubts: [], failed: m } : { results: m.report.table ?? m.report.results, doubts: m.report.cautions, method: m.report.written.method };
     },
     show(t, state) {
-      setState(t as Tool, state);
+      setState(t as Tool, structuredClone(state));
       if (tool !== t) open(t as Tool);
       else again();
       root.scrollIntoView({ block: "start" });
@@ -835,7 +832,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     if (t === "peaks") return { ...peaks, ...(of && { trace: of[0].id, at: peaks.at ?? mainBand(of[0]), named: named.filter((q) => q.id === of[0].id).map((q) => q.at) }) };
     if (t === "stokes") return { ...stokes, ...(of && { abs: of[0].id, em: of[1].id }) };
     if (t === "gap") return { ...gap, ...(of && { trace: of[0].id }) };
-    return t === "yield" ? qy : own[t].state(of);
+    return t === "yield" ? tidy(qy) : own[t].state(of);
   }
 
   const mainBand = (t: Trace): number | undefined => (isInfrared(t) ? strongest(bandsOf(t)).at : mainFeature(t, peakRows(t, peaks.background))?.feature.at);
@@ -845,7 +842,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     if (t === "peaks") Object.assign(peaks, { trace: undefined, at: undefined });
     if (t === "stokes") Object.assign(stokes, { abs: undefined, absAt: undefined, em: undefined, emAt: undefined });
     if (t === "gap") Object.assign(gap, { trace: undefined, range: undefined });
-    taken({ peaks, stokes, gap, yield: qy }[t], saved);
+    taken({ peaks, stokes, gap, yield: qy }[t], t === "yield" && !isYield(saved ?? {}) ? undefined : saved);
     // the bands that are ticked belong to the figure, except for a measurement on its own
     const ticked = (saved as { named?: unknown } | undefined)?.named;
     if (t === "peaks" && more === "strict") named = host.traces().filter((q) => q.id === peaks.trace && Array.isArray(ticked)).flatMap((q) => (ticked as number[]).flatMap((v) => nowAt(q)(v) ?? []).map((at) => ({ id: q.id, at })));

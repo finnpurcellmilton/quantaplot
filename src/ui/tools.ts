@@ -124,17 +124,18 @@ export const measure = createMeasure($("measure"), {
   page: {
     async open(files, like) {
       const from: { name: string; traces: Trace[] }[] = [];
-      const same: typeof now.following = { choice: choices.get(like.source) };
+      const same: typeof now.following = { choice: choices.get(like[0].source) };
       now.following = same;
       await open(files, (fresh, name) => {
-        prepare.like(like, fresh.filter((t) => sameKind(t, like)));
+        // what a trace without headings is can only be guessed where there is one kind
+        for (const l of like) prepare.like(l, fresh.filter((t) => (like.length === 1 || t.kind === l.kind) && sameKind(t, l)));
         if (fresh.length) from.push({ name, traces: fresh });
         else if (!now.lost.some((l) => l.name === name)) now.lost.push({ name, why: "No trace was taken from it" });
       }).finally(() => (now.following = undefined));
       return { lost: now.lost, from, after: same.used };
     },
     prepare(like, which) {
-      prepare.like(like, which.flatMap(waysOf));
+      for (const l of like) prepare.like(l, which.filter((t) => t.kind === l.kind).flatMap(waysOf));
       measure.moved(which);
       now.unsaved = true;
       update();

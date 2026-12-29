@@ -2,6 +2,7 @@
  * How a workbook shows a number, where that changes what it means: a cell that shows 85 % holds 0.85, and one that shows
  * 0:10:00 holds a part of a day. People go by what they see, and so does the title over the column.
  */
+import { isBeyond } from "./numbers";
 
 export type Shown = "percent" | "clock" | "date" | "both" | undefined;
 
@@ -34,6 +35,8 @@ const LONG = 1000;
 
 /** The value of a cell as it is shown. Times and dates become the words that a text file would have. */
 export function asShown(v: number, how: Shown): number | string {
+  // as text it is no reading, as in a text file
+  if (Math.abs(v) > 9e37 && isBeyond(String(v))) return String(v).toUpperCase();
   if (how === undefined || !Number.isFinite(v)) return v;
   if (how === "percent") return Number((v * 100).toPrecision(12));
   if (v < 0) return v;

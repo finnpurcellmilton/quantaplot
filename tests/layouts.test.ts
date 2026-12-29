@@ -1052,3 +1052,45 @@ describe("a table that is too short to be read beside a longer one is told of", 
     expect(await sheets([...long, ["Mean", 0.3], ["SD", 0.1], ["Max", 1.02], ["Min", 0.02]], {})).toEqual([[61]]);
   });
 });
+
+describe("numbers that stand for a missing reading", () => {
+  /** An absorption spectrum with another number at these places. */
+  const withIn = (code: Cell, ...at: number[]): Cell[][] => [[W, Q], ...NM.map((nm, i): Cell[] => [nm, at.includes(i) ? code : bell(nm, 480)])];
+  const said = (found: Spectrum[]) => found.map((t) => [t.x.length, Math.max(...t.y.map(Math.abs)), ...t.warnings]);
+
+  test.each([[9.91e37, "9.91E+37"], [9.9e37, "9.9E+37"], [-9.9e37, "-9.9E+37"]])("%s is no reading, as instruments with the SCPI standard send it", async (code, name) => {
+    const known = `\u201c${name}\u201d is what many instruments send for a reading that is missing or beyond their range.`;
+    for (const [how, found] of await ways(withIn(code, 30, 31, 40))) {
+      const as = (s: string) => s.replace("+", "\\+");
+      expect([how, ...said(found)]).toEqual([how, [58, 1.02, expect.stringMatching(new RegExp(`^The file has no number in 3 places of this curve, such as \u201c${as(name)}\u201d at 550\\. .* ${as(known)}$`, "i"))]]);
+    }
+  });
+
+  test("so it is with zeros behind it, with a decimal comma, for a single one, and in a chart", async () => {
+    const lines = (code: string, sep: string, mark: string) => withIn(code, 30).map((r) => r.map((c) => (typeof c === "number" ? String(c).replace(".", mark) : c)).join(sep)).join("\n");
+    for (const found of [await text(lines("+9.910000E+37", ",", ".")), await text(lines("9,9E+37", ";", ","))]) {
+      expect(said(found)).toEqual([[60, 1.02, expect.stringMatching(/^The file has \u201c[^\u201d]+\u201d at 550\. The curve runs straight across .* is what many instruments send /)]]);
+    }
+    const chart = `<c:chartSpace xmlns:c="c"><c:chart><c:plotArea><c:scatterChart><c:ser><c:xVal><c:numRef><c:f>Fits!$A$2:$A$62</c:f></c:numRef></c:xVal><c:yVal><c:numRef><c:f>Fits!$B$2:$B$62</c:f></c:numRef></c:yVal></c:ser></c:scatterChart></c:plotArea></c:chart></c:chartSpace>`;
+    const [drawn] = all(await openFile(xlsx([], chart, { Fits: withIn(9.91e37, 30) }), "a.xlsx", engine));
+    expect([drawn.x.length, Math.max(...drawn.y)]).toEqual([60, 1.02]);
+  });
+
+  test.each([[-9999, "-9999"], [-999.99, "-999.99"], [99999, "99999"]])("%s far from all others stays, with a remark", async (code, name) => {
+    for (const [how, found] of await ways(withIn(code, 30, 31, 40))) expect([how, ...said(found)]).toEqual([how, [61, Math.abs(code), `3 readings of \u201c${name}\u201d lie far from all others and probably stand for missing ones.`]]);
+    for (const [how, found] of await ways(withIn(code, 30))) expect([how, ...said(found)]).toEqual([how, [61, Math.abs(code), `One reading of \u201c${name}\u201d lies far from all others and probably stands for a missing one.`]]);
+  });
+
+  test("one remark is enough for many curves of a text", async () => {
+    const found = await text([[W, ..."ABCDEF"].join(), ...NM.map((nm, i) => [nm, ...Array.from("ABCDEF", (_, k) => (i === 30 || i === 40 ? -9999 : bell(nm, 450 + 10 * k)))].join())].join("\n"));
+    expect(found.map((t) => t.warnings)).toEqual(Array(6).fill(["12 readings of \u201c-9999\u201d in these curves lie far from all others and probably stand for missing ones."]));
+  });
+
+  test("nothing is said of a detector at its limit, nor of nines among numbers like them", async () => {
+    const of = async (f: (i: number) => number) => (await everyWay([[W, "Counts"], ...NM.map((nm, i): Cell[] => [nm, f(i)])])).flatMap(([, found]) => found.flatMap((t) => t.warnings));
+    expect(await of((i) => Math.min(9999, 400 * i))).toEqual([]);
+    expect(await of((i) => 990 + (i % 10))).toEqual([]);
+    expect(await of((i) => (i === 30 ? 999 : 5 * i))).toEqual([]);
+    expect(await of((i) => (i % 2 ? -99 : -60 - i / 2))).toEqual([]);
+  });
+});

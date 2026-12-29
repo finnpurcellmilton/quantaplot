@@ -21,9 +21,14 @@ const bare = (s: string): string => {
 };
 const other = (m: Mark): Mark => (m === "," ? "." : ",");
 
+/** What the SCPI standard has bench instruments send where there is no reading: 9.9E+37 beyond their range, and 9.91E+37 for "not a number". */
+const BEYOND = /^[+-]?9[.,]91?0*e\+?37$/i;
+export const isBeyond = (s: string): boolean => s.endsWith("37") && BEYOND.test(s);
+const valueOf = (s: string): number => (isBeyond(s) ? NaN : Number(s.replace(/[dD]/, "e")));
+
 /** The number that is written here when `decimal` stands before the decimals, or NaN. */
 export function numberFrom(s: string, decimal: Mark): number {
-  if (decimal === "." && PLAIN.test(s)) return Number(s.replace(/[dD]/, "e"));
+  if (decimal === "." && PLAIN.test(s)) return valueOf(s);
   let t = bare(s);
   const between = other(decimal);
   if (t.includes(between)) {
@@ -31,14 +36,14 @@ export function numberFrom(s: string, decimal: Mark): number {
     t = t.replaceAll(between, "");
   }
   if (decimal === ",") t = t.replace(",", ".");
-  return PLAIN.test(t) ? Number(t.replace(/[dD]/, "e")) : NaN;
+  return PLAIN.test(t) ? valueOf(t) : NaN;
 }
 
 /** Digits and marks, and no more than an exponent beside them. Most other texts end here, which keeps long files quick. */
 const DIGITS = new RegExp(`^\\s*[+${MINUS}]?[\\d.,'\u2019\u00a0\u2009\u202f ]*\\d[\\d.,]*([eEdD][+-]?\\d+)?\\s*$`);
 
 /** Can this be a number, whichever mark is which? */
-export const isNumeral = (s: string): boolean => PLAIN.test(s) || (DIGITS.test(s) && (Number.isFinite(numberFrom(s, ".")) || Number.isFinite(numberFrom(s, ","))));
+export const isNumeral = (s: string): boolean => (PLAIN.test(s) && !isBeyond(s)) || (DIGITS.test(s) && (Number.isFinite(numberFrom(s, ".")) || Number.isFinite(numberFrom(s, ","))));
 
 const PLUS_MINUS = `(?:\u00b1|\\+\\s*/?\\s*[${MINUS}])`;
 const SIGN = new RegExp(PLUS_MINUS);
@@ -53,7 +58,7 @@ export function plusMinus(cell: string): [reading: string, error: string] | null
 
 /** What instruments, spreadsheets and programs write where a reading is missing or beyond their range. */
 export const isMissing = (s: string): boolean =>
-  /^([+-]?(nan|inf(inity)?)|[+-]?1\.#\w+|#(n\/?a|num!?|value!?|div\/0!?|ref!?|wert!?|zahl!?|nv)|n\/?a|n\.\s?[ad]\.?|nd|null|none|nil|missing|over(flow|load|range)?|ovr?(ld|fl\w*)?|under(flow|range)?|sat(\.|urated)?|error|err\.?|out of range|off ?scale|bdl|[<>]\s*[\d.,]+|[-\u2013\u2014_*?.]+)$/i.test(s.trim());
+  isBeyond(s.trim()) || /^([+-]?(nan|inf(inity)?)|[+-]?1\.#\w+|#(n\/?a|num!?|value!?|div\/0!?|ref!?|wert!?|zahl!?|nv)|n\/?a|n\.\s?[ad]\.?|nd|null|none|nil|missing|over(flow|load|range)?|ovr?(ld|fl\w*)?|under(flow|range)?|sat(\.|urated)?|error|err\.?|out of range|off ?scale|bdl|[<>]\s*[\d.,]+|[-\u2013\u2014_*?.]+)$/i.test(s.trim());
 
 /** What one cell says for certain about which mark stands before the decimals. */
 function saidBy(s: string): Mark | "either" | null {
@@ -319,7 +324,47 @@ export function holesNote(holes: Hole[], many = false): string[] {
   if (!holes.length) return [];
   const one = holes.find((h) => h.says !== "" && Number.isFinite(h.x)) ?? holes.find((h) => Number.isFinite(h.x)) ?? holes[0];
   const at = Number.isFinite(one.x) ? ` at ${Number(one.x.toPrecision(7))}` : "";
-  const says = one.says ? `${quoted(one.says)} and no number` : "no number";
-  if (holes.length === 1 && !one.outside) return [`The file has ${says}${at || " in one place"}. The curve runs straight across from the reading before to the one after.`];
-  return [`The file has no number in ${holes.length} ${holes.length > 1 ? "places" : "place"} of ${many ? "these curves" : "this curve"}${at || one.says ? `, such as ${one.says ? quoted(one.says) : "an empty cell"}${at}` : ""}. There are no points there${holes.every((h) => h.outside) ? "" : `, and ${many ? "the curves run" : "the curve runs"} straight across the gaps`}.`];
+  const says = one.says ? `${quoted(one.says)}${isBeyond(one.says) ? "" : " and no number"}` : "no number";
+  const code = holes.find((h) => isBeyond(h.says));
+  const known = code ? ` ${quoted(code.says)} is what many instruments send for a reading that is missing or beyond their range.` : "";
+  if (holes.length === 1 && !one.outside) return [`The file has ${says}${at || " in one place"}. The curve runs straight across from the reading before to the one after.${known}`];
+  return [`The file has no number in ${holes.length} ${holes.length > 1 ? "places" : "place"} of ${many ? "these curves" : "this curve"}${at || one.says ? `, such as ${one.says ? quoted(one.says) : "an empty cell"}${at}` : ""}. There are no points there${holes.every((h) => h.outside) ? "" : `, and ${many ? "the curves run" : "the curve runs"} straight across the gaps`}.${known}`];
+}
+
+/** A value that probably stands for missing readings, and how many of a curve have it. */
+export interface Code {
+  value: number;
+  count: number;
+}
+
+/** Nines as programs write them for no reading, such as -9999, -999.99 and 99999. */
+const NINES = /^(-99+|999+)(\.9+)?$/;
+
+/** The lowest and the highest of these numbers, without `but`. */
+function endsOf(y: ArrayLike<number>, but?: number): [low: number, high: number] {
+  let [low, high] = [Infinity, -Infinity];
+  for (let i = 0; i < y.length; i++) {
+    if (y[i] < low && y[i] !== but) low = y[i];
+    if (y[i] > high && y[i] !== but) high = y[i];
+  }
+  return [low, high];
+}
+
+/** Such values far from all other readings of a curve. They stay in it, as only the user can know what they are. */
+export function codesIn(y: ArrayLike<number>): Code[] {
+  return endsOf(y).filter((v, i, both) => NINES.test(String(v)) && both.indexOf(v) === i).flatMap((value) => {
+    const others = Array.from(y).filter((v) => Number.isFinite(v) && v !== value);
+    const count = Array.from(y).filter((v) => v === value).length;
+    const [low, high] = endsOf(y, value);
+    // a single one can also be a spike, and has to lie further away
+    return others.length > 2 && Math.max(low - value, value - high) > (count > 1 ? 0.5 : 3) * (high - low) ? [{ value, count }] : [];
+  });
+}
+
+/** What to tell of them in one curve, or in `many`. */
+export function codesNote(codes: Code[], many = false): string[] {
+  return [...new Set(codes.map((c) => c.value))].map((value) => {
+    const n = codes.filter((c) => c.value === value).reduce((sum, c) => sum + c.count, 0);
+    return `${n > 1 ? `${n} readings` : "One reading"} of \u201c${value}\u201d${many ? " in these curves" : ""} ${n > 1 ? "lie" : "lies"} far from all others and probably ${n > 1 ? "stand for missing ones" : "stands for a missing one"}.`;
+  });
 }

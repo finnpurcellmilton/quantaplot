@@ -10,7 +10,7 @@ import { acrossIn, areHeaded, areNames, countsRows, isApart, isHeaded, isSetting
 import { checkG } from "./jasco";
 import { pointsIn } from "./sets";
 import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
-import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, markOver, marksIn, mayHaveErrors, numberFrom, plusMinus, unsureNote, type Hole, type Mark, type Unsure } from "./numbers";
+import { codesIn, codesNote, elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, markOver, marksIn, mayHaveErrors, numberFrom, plusMinus, unsureNote, type Code, type Hole, type Mark, type Unsure } from "./numbers";
 import { missing } from "./trouble";
 
 /** UTF-16 without a mark at its beginning: every second byte of plain letters and digits is zero. */
@@ -623,11 +623,12 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     const mine = called.filter((_, i) => Number.isFinite(col[cx][i]) && Number.isFinite(col[cy][i]));
     return (layout.names?.includes(names) ? mine.some(Boolean) : areNames(mine)) ? { names, called } : {};
   };
-  const holes: Hole[][] = [];
+  const [holes, codes]: [Hole[][], Code[][]] = [[], []];
   const alone: string[][] = [];
   const left: Left = { single: [], same: [], ...(small && { apart: [small.rows, inFile(small.from) + 1] }) };
   const make = (cx: number, cy: number, title: string, rate?: number): Spectrum => {
     holes.push(holesIn(col[cx], col[cy], (i) => cells[i][cy] ?? "", width === 2));
+    codes.push(codesIn(col[cy]));
     // readings without a position can stand between the others too
     const inside = col[cy].flatMap((v, i): [number, string][] => (Number.isFinite(v) && !Number.isFinite(col[cx][i]) ? [[v, wordIn(split(lines[block.rows[i]]), layout.sep)]] : []));
     alone.push(across ? [] : aloneNote([...inside, ...aloneUnder(lines, block.rows[block.rows.length - 1], layout, full[cx], full[cy], marks[cy])], text1(cx)));
@@ -690,9 +691,10 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   }
   // repeats often stand in columns with the same title
   numbered(out);
-  // one remark for each curve, or one for all of them where there are many
-  const notes = holes.filter((h) => h.length).length > APART ? out.map(() => holesNote(holes.flat(), true)) : holes.map((h) => holesNote(h));
-  out.forEach((s, i) => (s.warnings = [...s.warnings, ...alone[i], ...notes[i], ...remarks]));
+  /** One remark for each curve, or one for all of them where there are many. */
+  const notesOf = <T,>(found: T[][], note: (found: T[], many?: boolean) => string[]) => (found.filter((f) => f.length).length > APART ? out.map(() => note(found.flat(), true)) : found.map((f) => note(f)));
+  const [gaps, nines] = [notesOf(holes, holesNote), notesOf(codes, codesNote)];
+  out.forEach((s, i) => (s.warnings = [...s.warnings, ...alone[i], ...gaps[i], ...nines[i], ...remarks]));
   const good = out.filter((s) => s.x.length > 1);
   if (!good.length) throw new ReadError("No columns of numbers were found in this file.");
   good[0].warnings = [...good[0].warnings, ...leftNote(left)];

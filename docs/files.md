@@ -119,6 +119,7 @@ You are also told, under the trace in the list, when
 
 - a file holds other tables that were not read, or more than 500 spectra,
 - cells hold no number, or have a formula without its result, as in workbooks that a program wrote and Excel never saved,
+- a number such as -9999 lies far from all others and probably stands for a missing reading,
 - a number such as 1.234 or a time such as 10:30 can be read in two ways, and which one was taken,
 - commas seem to stand both inside the numbers and between them,
 - a temperature has no unit and could be in kelvin.

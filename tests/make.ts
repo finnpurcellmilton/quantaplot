@@ -325,7 +325,7 @@ export function xls(rows: Cell[][]): Uint8Array {
       if (v === null) return [];
       if (typeof v === "object") return [rec(0x203, at, f64(v.v))];
       if (typeof v === "string") return [rec(0xfd, at, u32(s++))];
-      if (Number.isInteger(v)) return [rec(0x27e, at, u32((v << 2) | 2))];
+      if (Number.isInteger(v) && Math.abs(v) < 2 ** 29) return [rec(0x27e, at, u32((v << 2) | 2))];
       return [r % 2 ? rec(0x203, at, f64(v)) : rec(0x06, at, f64(v), new Uint8Array(8))]; // half of them are results of formulas
     }),
   );

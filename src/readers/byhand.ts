@@ -8,7 +8,7 @@ import { withScans } from "../core/scan";
 import { ERROR_NAME, type GivenError } from "../core/bars";
 import { baseName, COUNTER, errorIn, errorsAmong, falling, kindOf, ownersOf, spectrumOf, strictlyMonotonic, unitOf, withBeside, type Beside, type Role } from "./columns";
 import { isCompound, openCompound } from "./compound";
-import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isNumeral, markOver, marksIn, numberFrom, plusMinus, withoutPercent, type Mark, type Unsure } from "./numbers";
+import { codesIn, codesNote, elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isNumeral, markOver, marksIn, numberFrom, plusMinus, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { arranged, countsRows, isLetter, listed, listedOver, loneIn, overTable, titleFor, type Row } from "./heads";
 import { isQuantity } from "./sets";
 import { lyingIn, lyingInText } from "./lying";
@@ -429,7 +429,7 @@ export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
         ...(n >= 0 && { called: cells[n].map((v) => String(v).trim()) }),
       };
       const place: Place = { ...(leaf.title && { sheet: leaf.title }), sep: way.sep, from: span.from, to: span.to, ...(span.titles !== undefined && { titles: span.titles }), x: at, y: c, ...(e !== undefined && { errors: e }), ...(n >= 0 && { names: n }) };
-      const holes = holesNote(holesIn(x, y, (i) => String(cells[c][i] ?? ""), ys.length === 1));
+      const holes = [...holesNote(holesIn(x, y, (i) => String(cells[c][i] ?? ""), ys.length === 1)), ...codesNote(codesIn(y))];
       const more = { at: place, ...(recorded && { recorded }) };
       const said: [string, string] = [at < 0 ? "" : heads[at], what(c) || label];
       const sure = [what(c), ...(all?.all ?? []).filter((s) => s !== label && !isLetter(s))].find((s) => kindOf(s) !== "other") ?? "";

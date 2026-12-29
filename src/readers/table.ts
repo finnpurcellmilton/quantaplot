@@ -5,7 +5,7 @@ import { sweepsIn } from "../core/sweeps";
 import type { Spectrum } from "../core/types";
 import { electrodePairs } from "./electrode";
 import { acrossIn, areNames, arranged, countsRows, isApart, isHeaded, isLetter, isNames, isSection, isUnit, lacksFirst, listedOver, loneIn, titleFor, withUnit, type Row } from "./heads";
-import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, plusMinus, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
+import { codesIn, codesNote, elapsedIn, elapsedTitle, holesIn, holesNote, isBeyond, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, plusMinus, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
 import { ENOUGH, lostNote, readText, TAIL } from "./text";
@@ -43,7 +43,7 @@ export const sheetAsIs = (sheet = ""): string => sheet.replace(/, turned round( 
 
 const NUMBER = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i;
 /** Numbers are sometimes stored as text. */
-export const cellOf = (s: string): number | string => (NUMBER.test(s) ? Number(s) : s);
+export const cellOf = (s: string): number | string => (NUMBER.test(s) && !isBeyond(s.trim()) ? Number(s) : s);
 
 /** `0` is A, `26` is AA. */
 export const letters = (c: number): string => (c >= 26 ? letters(Math.floor(c / 26) - 1) : "") + String.fromCharCode(65 + (c % 26));
@@ -644,7 +644,7 @@ function offersOf(given: Grid, source: string, fewest: number, also?: Wanted, dr
           });
           const at = { ...(grid.sep === undefined && { sheet: sheetOf(grid) }), sep: grid.sep ?? "\t", from: t.from, to: t.to - 1, ...(rows.length && { titles: rows.at(-1)!.at }), x: across, y: c, ...(e && { errors: e.at }), ...(names !== undefined && { names }) };
           const remarks = grid.columns[across].slice(t.from, t.to).filter((v): v is string => typeof v === "string" && !isMissing(v) && !xHead.includes(v.trim()));
-          const notes = [...lostNote(remarks, { rows: [0], lost: remarks.map((_, i) => i) }), ...aloneNote(aloneIn(grid, t, across, c), xHead[0] ?? ""), ...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(c === first ? leftNote(left) : []), ...(opening ? others() : []), ...(grid.unsure ? [unsureNote(grid.unsure)] : []), ...(grid.note ? [grid.note] : []), ...(grid.blank ? [blankNote(grid.blank)] : [])];
+          const notes = [...lostNote(remarks, { rows: [0], lost: remarks.map((_, i) => i) }), ...aloneNote(aloneIn(grid, t, across, c), xHead[0] ?? ""), ...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...codesNote(codesIn(ys)), ...(c === first ? leftNote(left) : []), ...(opening ? others() : []), ...(grid.unsure ? [unsureNote(grid.unsure)] : []), ...(grid.note ? [grid.note] : []), ...(grid.blank ? [blankNote(grid.blank)] : [])];
           return { ...s, ...(grid.sep !== "" && { at }), ...(notes.length && { warnings: [...s.warnings, ...notes] }) };
         },
       });

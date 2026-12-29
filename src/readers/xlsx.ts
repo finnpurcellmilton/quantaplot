@@ -1,5 +1,6 @@
 import { ReadError } from "../core/types";
 import { kindOf, positionIn, spectrumOf } from "./columns";
+import { numberFrom } from "./numbers";
 import { distinct, firstName, pointsIn, type Collection, type Offer, type OfferSet } from "./sets";
 import { asShown, shownBy, type Shown } from "./shown";
 import { blankNote, cellOf, letters, NO_TABLE, offersIn, type Grid } from "./table";
@@ -140,13 +141,13 @@ function valuesOf(e: Element | undefined, grids: Grid[]): Values | null {
   const ref = down(e, "numRef") ?? down(e, "strRef");
   const kept = down(ref, "numCache") ?? down(ref, "strCache") ?? down(e, "numLit");
   const numbers: number[] = [];
-  for (const p of kept?.kids ?? []) if (p.tag === "pt") numbers[Number(p.attr.idx)] = Number(down(p, "v")?.text || NaN);
+  for (const p of kept?.kids ?? []) if (p.tag === "pt") numbers[Number(p.attr.idx)] = numberFrom(down(p, "v")?.text ?? "", ".");
   for (let i = 0; i < numbers.length; i++) numbers[i] ??= NaN;
   const m = /^(?:'((?:[^']|'')+)'|([^'!()[\],]+))!\$?([A-Z]+)\$?(\d+):\$?([A-Z]+)\$?(\d+)$/.exec(down(ref, "f")?.text.trim() ?? "");
   const grid = m && grids.find((g) => g.title === (m[1]?.replace(/''/g, "'") ?? m[2]));
   if (!m || !grid || m[3] !== m[5]) return numbers.length ? { numbers } : null;
   const [column, row, end] = [columnOf(m[3]), Number(m[4]) - 1, Number(m[6])];
-  if (!numbers.length) for (let r = row; r < Math.min(end, grid.columns[column]?.length ?? 0); r++) numbers.push(Number(grid.columns[column][r] ?? NaN));
+  if (!numbers.length) for (let r = row; r < Math.min(end, grid.columns[column]?.length ?? 0); r++) numbers.push(numberFrom(String(grid.columns[column][r] ?? ""), "."));
   return numbers.length ? { numbers, place: { grid, column, row } } : null;
 }
 

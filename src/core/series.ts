@@ -9,7 +9,7 @@ import { convertX, isInfrared, isPhoton } from "./units";
 import { areMany, atStart, sideOf } from "./owned";
 import { areaOf } from "./adsorbed";
 import { isWeight, meanOf, sizePeaks } from "./sizing";
-import { figure, mainFeature, peakRows, type Row } from "./working";
+import { figure, mainFeature, peakRows, strongestAtEnd, type Row } from "./working";
 import { emitted } from "./yield";
 
 /* A series of spectra: one number from each, and what was changed from one to the next. */
@@ -65,6 +65,14 @@ function bandsOf(t: Trace, [lo, hi]: [number, number] = [-Infinity, Infinity]): 
   }
   const rows = topsIn(t).filter((r) => inside(r.own.x));
   return { all: rows.map((r) => r.own.x), main: mainFeature(absorbed(t), rows)?.own.x };
+}
+
+/** What to say where the strongest band of some spectra isn't all in them, so that the place of another band stands for it. */
+export function notAllThere(list: Trace[], { take, range }: Taking): string | undefined {
+  if (take !== "place" || range) return undefined;
+  const cut = list.flatMap((t) => strongestAtEnd(t, t.name));
+  if (cut.length <= 2) return cut.join(" ") || undefined;
+  return `${cut.length} of these spectra are highest where they begin or end. That is scattered light, or a strongest band that isn\u2019t all there, and the place of another band was taken for them. Measure over a wider range, or type a range around the band you want.`;
 }
 
 function meanNear(p: Points, at: number, around: number): number {

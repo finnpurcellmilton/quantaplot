@@ -1,9 +1,9 @@
-import { careFor, clearest, findFeatures, flatBackground, flatTop, measurePeak, NEXT, stretchOf, type Feature, type Peak } from "./peak";
-import { list } from "./labels";
+import { asRecorded, careFor, clearest, findFeatures, flatBackground, flatTop, measurePeak, NEXT, stretchOf, type Feature, type Peak } from "./peak";
+import { list, scaledTitle } from "./labels";
 import { noise } from "./fit";
 import { italics } from "./ink";
 import { doneOf, type Prep } from "./prepare";
-import { partsOut, stepsIn, toUnit, usable, withoutSteps, type Points } from "./process";
+import { partsOut, stepsIn, toUnit, usable, valueAt, withoutSteps, type Points } from "./process";
 import { sampleIn } from "./samples";
 import { CITE, type Source } from "./sources";
 import type { Table } from "./tables";
@@ -49,7 +49,7 @@ export interface Written {
   values?: string[][];
 }
 
-type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind"> & { raw?: Points };
+type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind" | "yTitle"> & { raw?: Points };
 
 const HC = HC_EV_NM.toFixed(2);
 const CM_PER_EV = 1e7 / HC_EV_NM;
@@ -151,7 +151,7 @@ export function mainFeature(s: Trace, rows: Row[]): Row | undefined {
  * Light can be strongest where the trace ends, as emission that goes on beyond the range, or light of the lamp beside its
  * start. No peak can be listed there, so another one is measured, and this has to be said.
  */
-function strongestAtEnd(s: Trace, which: string): string[] {
+export function strongestAtEnd(s: Trace, which: string): string[] {
   if ((s.kind !== "emission" && s.kind !== "excitation") || !isPhoton(s.xUnit)) return [];
   const { x, y } = toUnit(s, "nm", false);
   const n = x.length;
@@ -258,6 +258,9 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   out.cautions.push(...impossible(s), ...lastLight(s), ...strongestAtEnd(s, "This trace"));
   if (p.flat && s.kind === "cd") out.cautions.push(`The ${end} is flat, so it went over the end of the scale that the instrument was set to. The true one is ${end === "top" ? "higher" : "deeper"}, its width is smaller, and it can be anywhere in the flat part. Record it again on a larger scale or with a weaker sample.`);
   else if (p.flat) out.cautions.push(`${CUT} The true peak is higher, its width is smaller, and it can be anywhere in the flat part.`);
+  // what the instrument read there, whatever was done with the numbers later. None reads 10
+  const read = s.kind === "absorption" && photon && f.type === "peak" && !p.flat && !scaledTitle(s) ? valueAt(toUnit({ ...s, ...asRecorded(s) }, "nm"), convertX(f.at, s.xUnit, "nm")) : 0;
+  if (read > 2 && read < 10) out.cautions.push(`The absorbance at this peak is ${figure(read, 3)}. Above about 2, stray light makes most instruments read too low, which flattens a band and can move its top. Dilute the sample and measure it again.`);
   if (s.kind !== "cd" && s.kind !== "g" && !background && broad) {
     const left = flatBackground(part) / p.height;
     if (left > 0.03) out.cautions.push(`The lower end of this trace is at ${Math.round(100 * left)}% of the peak. If that is background${s.kind === "emission" ? " and not emission" : s.kind === "absorption" ? " or scattering" : ""}, subtract it, or the width comes out too large.`);

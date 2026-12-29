@@ -4,7 +4,7 @@ import { list as joined } from "../core/labels";
 import { DISTINCT } from "../core/palette";
 import { formulaText, sideOf, typedFrom, understand, untyped } from "../core/owned";
 import { axisTitle, pointsOf, relate, repeats, sidesOf, type Answer, type Asked, type Reading, type Relation } from "../core/relations";
-import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, howTaken, inUnit, isMolar, leftOut, listIn, parse, readingsOf, sortsIn, stemOf, takeFrom, typedIn, UNITS, wanders, whereTheyDiffer, type Sort, type Take, type Taken, type Taking, type What } from "../core/series";
+import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, howTaken, inUnit, isMolar, leftOut, listIn, notAllThere, parse, readingsOf, sortsIn, stemOf, takeFrom, typedIn, UNITS, wanders, whereTheyDiffer, type Sort, type Take, type Taken, type Taking, type What } from "../core/series";
 import { likeliest, sameIn, sharedPeaks, type SharedPeak } from "../core/runs";
 import type { Kind } from "../core/types";
 import { figure } from "../core/working";
@@ -291,6 +291,8 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
         else out.push({ name: t.name, y });
         if (x === undefined && text.trim()) wrong.push(text.trim());
       });
+      const missing = once(`whole ${list.map((t) => t.id)} ${key}`, list.map((t) => t.y), () => notAllThere(list, taking));
+      if (missing) doubts.push(missing);
     }
     const asked: Asked = { readings, unknown: s.pool ? pooled(unknown) : unknown, what, unit, title, taken: given, relation: "none", ...common, amount: undefined, before, left: [...cut, ...(out.length ? [leftOut(out, which)] : [])].join(" ") || undefined, doubts };
     asked.relation = apart.length ? "none" : FITS[what].includes(s.relation as Relation) ? (s.relation as Relation) : usual(asked, points);

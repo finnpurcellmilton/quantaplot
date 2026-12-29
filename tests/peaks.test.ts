@@ -288,6 +288,30 @@ describe("CD, for which the instrument averages while it scans", () => {
   });
 });
 
+describe("an absorption band that is too strong for the instrument", () => {
+  /** How the band reads whose true absorbance is this, where 0.1% of the light goes past the sample. */
+  const seen = (high: number): Spectrum => {
+    const s = recorded((nm) => nm, 0, 1, [400, 700], "absorption");
+    const n = normal(3);
+    return { ...s, y: s.x.map((nm) => 0.0005 * n() - Math.log10((10 ** (-high * Math.exp(-4 * Math.LN2 * ((nm - 520) / 40) ** 2)) + 0.001) / 1.001)) };
+  };
+  const said = (s: Spectrum) => peakReport(s, mainFeature(s, peakRows(s, false))!.feature, false)!.cautions.join(" ");
+
+  it("is doubted above an absorbance of 2", () => {
+    expect(said(seen(2.6))).toMatch(/^The absorbance at this peak is 2\.4\d\. Above about 2, stray light makes most instruments read too low/);
+    expect(said(seen(1.6))).not.toContain("stray light");
+  });
+
+  it("is judged by what was recorded, and not by numbers that were multiplied or are no absorbances", () => {
+    const weak = seen(0.4);
+    const times = (by: number) => ({ ...weak, y: weak.y.map((v) => by * v), raw: { x: weak.x, y: weak.y } });
+    expect(said(times(8))).not.toContain("stray light");
+    expect(said({ ...times(1e5), yTitle: "Molar absorption coefficient (M^{\u22121} cm^{\u22121})", raw: undefined } as never)).not.toContain("stray light");
+    const strong = seen(2.6);
+    expect(said({ ...strong, y: strong.y.map((v) => v / 10), raw: { x: strong.x, y: strong.y } } as never)).toContain("The absorbance at this peak is 2.4");
+  });
+});
+
 describe("a trace that is highest where it ends", () => {
   const said = (s: Spectrum) => peakReport(s, mainFeature(s, peakRows(s, false))!.feature, false)!.cautions.join(" ");
   const small = (nm: number) => 0.1 * band(nm, 2.4, 0.12);

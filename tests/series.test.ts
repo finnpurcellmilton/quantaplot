@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { across, unitsAcross, commonTitle, conditionOf, conditionsFrom, describeTaking, doubtOf, howTaken, inOrder, leftOut, listIn, readingsOf, seriesIn, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
+import { across, unitsAcross, commonTitle, conditionOf, conditionsFrom, describeTaking, doubtOf, howTaken, inOrder, leftOut, listIn, notAllThere, readingsOf, seriesIn, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
 import { astray, bend, lineThrough, offZero, pm, pointsOf, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { runs } from "../src/core/docx";
 import { untyped } from "../src/core/owned";
@@ -550,6 +550,17 @@ describe("numbers from spectra", () => {
     expect(takeFrom(s, { take: "at", at: 900 })).toBeNaN();
     // light that came through is turned into absorbance
     expect(takeFrom(spectrum("T", "transmittance", () => 10), { take: "at", at: 500 })).toBeCloseTo(1, 12);
+  });
+
+  it("says so where the strongest band isn\u2019t all there and the place of another one is taken", () => {
+    const glow = (name: string, at: number) => spectrum(name, "emission", (nm) => gauss(nm, at, 60) + 0.1 * gauss(nm, 500, 30));
+    const [whole, ...cut] = [glow("A", 600), glow("B", 730), glow("C", 725), glow("D", 735)];
+    expect(notAllThere([whole], { take: "place" })).toBeUndefined();
+    expect(notAllThere([whole, cut[0]], { take: "place" })).toMatch(/^B is highest where it ends, at \d+ nm\. Its strongest band isn\u2019t all there/);
+    expect(notAllThere([whole, ...cut], { take: "place" })).toMatch(/^3 of these spectra are highest where they begin or end\./);
+    // somebody who typed a range knows which band is meant, and a height is read where it stands
+    expect(notAllThere(cut, { take: "place", range: [450, 550] })).toBeUndefined();
+    expect(notAllThere(cut, { take: "at", at: 500 })).toBeUndefined();
   });
 
   it("notices a band that moves away from the place where it is read", () => {

@@ -177,8 +177,10 @@ export function withError(v: number, error: number): string {
 
 export function lifetimeReport(o: LifetimeInput, r: Lifetime): Report {
   const f = shown(r);
-  const spread = f.spread;
-  const c = spread ? [spread] : f.components;
+  /** Values that aren't counts have no scatter that is known, so there are no errors to give. */
+  const sure = <T extends { tauError: number }>(v: T): T => (r.whole ? v : { ...v, tauError: NaN, widthError: NaN });
+  const spread = f.spread && sure(f.spread);
+  const c = spread ? [spread] : f.components.map(sure);
   const n = c.length;
   /** Whether emitters differ, so that there are averages. */
   const mixed = n > 1 || spread !== undefined;
@@ -219,7 +221,7 @@ export function lifetimeReport(o: LifetimeInput, r: Lifetime): Report {
   const instead = o.background === "before" && r.window.before === undefined;
   const loose = o.background === "free" || instead;
   if (instead) out.steps.push("Before the pulse, nothing was counted or hardly anything was recorded, so there is no level to take the background from. It was fitted with the decay.");
-  out.steps.push(`Best fit: ${list.join("; ")}. ${loose ? "The fitted background is" : "The background is held at"} A = ${f.backgroundError === undefined ? figure(f.background, 4) : withError(f.background, f.backgroundError)} counts.`);
+  out.steps.push(`Best fit: ${list.join("; ")}. ${loose ? "The fitted background is" : "The background is held at"} A = ${f.backgroundError === undefined || !r.whole ? figure(f.background, 4) : withError(f.background, f.backgroundError)} counts.${r.whole ? " Each \u00b1 is one standard error: how well these counts fix the number. It doesn't cover the choice of the model, the range or the background." : ""}`);
   if (told) out.steps.push(...told.steps);
   else if (n > 1) {
     const taus = c.map((v) => five(t(v.tau)));
@@ -273,6 +275,7 @@ export function lifetimeReport(o: LifetimeInput, r: Lifetime): Report {
       ...(!spread && r.n === r.enough && r.whole ? [{ text: "The number of exponentials is the smallest that the Bayesian information criterion supports." }] : []),
       ...(told ? [{ text: told.averages, cites: [CITE.li] }] : []),
       ...(n > 1 ? [{ text: "With amplitudes B, the average lifetimes are \u03a3B\u03c4/\u03a3B (weighted by amplitude) and \u03a3B\u03c4^{2}/\u03a3B\u03c4 (weighted by intensity).", cites: [CITE.li] }] : []),
+      ...(r.whole ? [{ text: "The uncertainties (\u00b1) are standard errors of the fit and don't cover the choice of the model." }] : []),
       ...(rates.length ? [{ text: `Rate constants are k_{r} = \u03a6/\u03c4 and k_{nr} = (1 \u2212 \u03a6)/\u03c4${mixed ? ", where \u03c4 is the average weighted by amplitude" : ""}.` }] : []),
     ],
   };
@@ -288,10 +291,11 @@ export function lifetimeReport(o: LifetimeInput, r: Lifetime): Report {
   const short = c[0].tau < Math.max(r.step, 0.1 * pulse, gap);
   /** Another model is clearly better, which is reason enough not to use a smooth spread. */
   let beaten = false;
-  if (!r.whole) say("These values are not whole counts, so they were changed after they were recorded, for example normalised. The error bars and \u03c7^{2} then mean nothing. Fit the raw counts if you have them.");
+  const held = o.background === "before" && !instead ? " First set the background to Fitted: light from the pulse before may still be there when the next one comes." : o.background === "zero" ? " First set the background to Fitted." : "";
+  if (!r.whole) say("These values are not whole counts, so they were changed after they were recorded, for example normalised. There are no error bars then, and \u03c7^{2} means nothing. Fit the raw counts if you have them.");
   else {
     if (mixed && top < 5000) say(`The peak has only ${figure(top)} counts. ${told ? "Telling a spread of rates from a few lifetimes" : `Separating ${WORD[n - 1]}`} usually takes 10,000 or more.`);
-    if (f.chi > 1.25) say(`Reduced \u03c7^{2} is ${chi}, so the curve misses the data by more than counting scatter.${stuck ? "" : told ? " Compare the other models, or start a little later." : n < 3 ? " Try another lifetime, or start a little later." : ` Start a little later${r.prompt ? ", or check the instrument response" : ""}.`}`);
+    if (f.chi > 1.25) say(`Reduced \u03c7^{2} is ${chi}, so the curve misses the data by more than counting scatter.${held}${stuck ? "" : told ? " Compare the other models, or start a little later." : n < 3 ? " Try another lifetime, or start a little later." : ` Start a little later${r.prompt ? ", or check the instrument response" : ""}.`}`);
     if (f.chi < 0.8) say(`Reduced \u03c7^{2} is ${chi}. Photon counts can't scatter that little, so these were probably smoothed, averaged or scaled after they were recorded.`);
     if (told) {
       const others = [r.fits[r.enough - 1], smoothest(r)].filter((v): v is DecayFit => !!v && v !== f);

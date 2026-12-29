@@ -1472,7 +1472,7 @@ async function plotting() {
   await tool("Lifetime");
   await page.click("#fit-all");
   const table = (await page.locator("#all-decays tbody").innerText()).replace(/\s+/g, " ");
-  check("a series of decays is fitted together", /first (8|8\.0\d*|7\.99\d*) .*second (16|16\.0\d*|15\.9\d*) /.test(table), table);
+  check("a series of decays is fitted together, with errors", /first (8\.0\d*|7\.99\d*) \u00b1 0\.0\d+ .*second (16\.0\d*|15\.9\d*) \u00b1 0\.0\d+ /.test(table), table);
   await page.screenshot({ path: join(pictures, "series.png"), fullPage: true });
   {
     // a yield belongs to the decay it was typed for
@@ -1489,7 +1489,7 @@ async function plotting() {
   }
   await page.locator('#models input[aria-label="Use a stretched exponential"]').check();
   const smooth = (await page.locator("#all-decays").innerText()).replace(/\s+/g, " ");
-  check("or all with a smooth spread", /\u03b2 .*first (8|8\.0\d*|7\.9\d*) (1|0\.9\d+) .*second (16|16\.0\d*|15\.9\d*) (1|0\.9\d+) /.test(smooth), smooth);
+  check("or all with a smooth spread, and the rates of the one with a yield", /\u03b2 .*first (8\.0\d*|7\.9\d*) \u00b1 0\.0\d+ (1|1\.0\d*|0\.9\d+) .* 40 (50\.\d|49\.\d) (75\.\d|74\.\d) second (16\.0\d*|15\.9\d*) .*\u2014 \u2014 \u2014/.test(smooth), smooth);
   await page.setViewportSize({ width: 390, height: 844 });
   check("the tables fit on a phone", await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.screenshot({ path: join(pictures, "phone-lifetime.png"), fullPage: true });

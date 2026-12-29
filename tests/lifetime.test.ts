@@ -3,7 +3,7 @@ import { lifetime, lifetimeReport, timeUnit, withError, type LifetimeInput } fro
 import { toUnit } from "../src/core/process";
 import { convertX } from "../src/core/units";
 import { plainReport } from "../src/core/working";
-import { counts, PULSE, trace, input, solved, DECAY, PROMPT } from "./photons";
+import { counts, PULSE, times, trace, input, solved, DECAY, PROMPT } from "./photons";
 import { wrongSums } from "./sums";
 
 describe("the working for lifetimes", () => {
@@ -28,6 +28,31 @@ describe("the working for lifetimes", () => {
     expect(said(input({ ...DECAY, y: DECAY.y.map((v) => v / 15000) }, { prompt: PROMPT }))).toContain("not whole counts");
     expect(said({ ...good, range: [17.5, 50] })).toContain("Record for longer");
     expect(said(input(trace("weak", counts(DECAY.y.map((v) => v / 10), 5), 0.11), { prompt: PROMPT, exponentials: 2 }))).toContain("usually takes 10,000");
+  });
+
+  it("says what its errors are, and gives none for values that aren't counts", () => {
+    const good = input(DECAY, { prompt: PROMPT });
+    const said = lifetimeReport(good, solved(good));
+    expect(said.steps.join(" ")).toContain("Each \u00b1 is one standard error");
+    expect(said.written.method.map((m) => m.text).join(" ")).toContain("The uncertainties (\u00b1) are standard errors of the fit");
+    const shares = { ...good, decay: { ...DECAY, y: DECAY.y.map((v) => v / 15000) } };
+    for (const o of [shares, { ...shares, shape: "stretched" as const }]) {
+      const r = lifetimeReport(o, solved(o));
+      expect([r.written.result, ...r.results.map((v) => v.value), ...r.steps].join(" ")).not.toContain("\u00b1");
+      expect(r.cautions[0]).toContain("There are no error bars then");
+    }
+  });
+
+  it("points to a held background first where the curve misses the counts", () => {
+    // 60 and 250 ns with a pulse every 1000 ns, so that light from the pulse before is still there
+    const y = (dark: number) => times(1000, 1).map((t) => [60, 250].reduce((s, tau) => s + (5000 * Math.exp(-((t + 900) % 1000) / tau)) / (1 - Math.exp(-1000 / tau)), dark));
+    const said = (background: LifetimeInput["background"], dark = 5) => {
+      const o = input(trace("long", counts(y(dark), 9), 1), { background, exponentials: 2 });
+      return lifetimeReport(o, solved(o)).cautions.join(" ");
+    };
+    expect(said("before")).toContain("counting scatter. First set the background to Fitted: light from the pulse before may still be there");
+    expect(said("zero", 200)).toContain("counting scatter. First set the background to Fitted.");
+    expect(said("free")).not.toMatch(/counting scatter|First set/);
   });
 
   it("explains what it can't fit", () => {

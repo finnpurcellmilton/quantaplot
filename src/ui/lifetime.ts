@@ -1,4 +1,4 @@
-import { averages, averagesOf, cleanPrompt, early, improves, type DecayFit } from "../core/decay";
+import { averages, averagesOf, cleanPrompt, early, improves, type DecayFit, type Spread } from "../core/decay";
 import type { Series } from "../core/figure";
 import { lifetime, lifetimeReport, modelName, shown, timeUnit, verdict, widthText, withError, type Lifetime, type LifetimeInput } from "../core/lifetime";
 import { SHAPE_NAME, SHAPES, SYMBOLS, type Shape } from "../core/spread";
@@ -11,6 +11,8 @@ import type { Trace } from "../core/trace";
 
 const NUMBER = ["one", "two", "three"];
 const VERDICT = { none: () => "No spread seen", better: (n: string) => `Better than ${n}`, same: (n: string) => `As good as ${n}`, worse: (n: string) => `Worse than ${n}` };
+/** With this many digits that count, zeros at the end too, so that the numbers in a column look alike. */
+const fixed = (v: number, digits: number) => (Number.isFinite(v) ? v.toFixed(v ? Math.min(12, Math.max(0, digits - 1 - Math.floor(Math.log10(Math.abs(v))))) : 0) : "none");
 const percent = (v: number, decimals: number) => `${(100 * v).toFixed(decimals)}%`.replace("-", "\u2212");
 
 export function lifetimeTool(p: Parts): ToolPanel {
@@ -154,7 +156,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
     const a = averages(f.components);
     const { unit: u, name } = unitOf(f);
     const body = f.components.map((c, i) =>
-      el("tr", {}, ...[String(i + 1), withError(convertX(c.tau, "ns", u), convertX(c.tauError, "ns", u)), figure(c.amplitude), `${percent(a.amplitude[i], 1)}`, `${percent(a.light[i], 1)}`].map((v) => el("td", {}, rich(v)))),
+      el("tr", {}, ...[String(i + 1), withError(convertX(c.tau, "ns", u), r.whole ? convertX(c.tauError, "ns", u) : NaN), figure(c.amplitude), `${percent(a.amplitude[i], 1)}`, `${percent(a.light[i], 1)}`].map((v) => el("td", {}, rich(v)))),
     );
     return table(["", `\u03c4, ${name}`, "Height B", "Share of the amplitude", "Share of the light"], body, "components");
   }
@@ -171,21 +173,36 @@ export function lifetimeTool(p: Parts): ToolPanel {
     const now = solve(current());
     if (typeof now === "string") return;
     const { unit: u, name } = unitOf(shown(now));
-    const t = (ns: number) => (Number.isFinite(ns) ? figure(convertX(ns, "ns", u)) : "none");
+    const t = (ns: number) => convertX(ns, "ns", u);
     const symbols = now.shape && SYMBOLS[now.shape];
-    const what = symbols ? [`${symbols.tau}, ${name}`, symbols.width] : Array.from({ length: now.n }, (_, i) => `\u03c4_{${i + 1}}, ${name} (share of the light)`);
-    const head = ["Sample", ...what, `Amplitude average, ${name}`, `Intensity average, ${name}`, "\u03c7^{2}"];
+    const mixed = symbols || now.n > 1;
+    const each = (i: number) => (now.n > 1 ? [`\u03c4_{${i + 1}}, ${name}`, "Share of the amplitude", "Share of the light"] : [`\u03c4, ${name}`]);
+    const what = symbols ? [`${symbols.tau}, ${name}`, symbols.width] : Array.from({ length: now.n }, (_, i) => each(i)).flat();
+    // a radiative rate needs a yield, and those belong to one decay each
+    const rates = list.some((d) => phiOf(d) !== undefined);
+    const head = ["Sample", ...what, ...(mixed ? [`Amplitude average, ${name}`, `Intensity average, ${name}`] : []), "\u03c7^{2}", ...(rates ? ["Quantum yield, %", "k_{r}, \u03bcs^{\u22121}", "k_{nr}, \u03bcs^{\u22121}"] : [])];
     const rows = list.map((d) => {
       const r = d.id === current().id ? now : fitted(d, { ...input(d, false), exponentials: now.n, shape: now.shape, only: true });
       const f = typeof r === "string" ? null : now.shape ? r.spreads[now.shape] : r.fits[now.n - 1];
-      if (!f) return [d.name, ...head.slice(1).map(() => "\u2014")];
+      if (typeof r === "string" || !f) return [d.name, ...head.slice(1).map(() => "\u2014")];
       const mean = averagesOf(f);
-      const share = averages(f.components).light;
-      const own = f.spread && symbols ? [t(f.spread.tau), figure(symbols.value(f.spread.width), 3)] : f.components.map((c, i) => `${t(c.tau)} (${percent(share[i], 1)})`);
-      return [d.name, ...own, t(mean.byAmplitude), t(mean.byLight), f.chi.toFixed(3)];
+      const share = averages(f.components);
+      const error = (v: number) => (r.whole ? v : NaN);
+      const width = (s: Spread) => {
+        const v = SYMBOLS[s.shape].value(s.width);
+        return withError(v, error(s.shape === "stretched" ? v * v * s.widthError : s.widthError));
+      };
+      const own =
+        f.spread
+          ? [withError(t(f.spread.tau), error(t(f.spread.tauError))), width(f.spread)]
+          : f.components.flatMap((c, i) => [withError(t(c.tau), error(t(c.tauError))), ...(now.n > 1 ? [percent(share.amplitude[i], 1), percent(share.light[i], 1)] : [])]);
+      const phi = phiOf(d);
+      const rate = (part: number) => fixed((1000 * part) / mean.byAmplitude, 3);
+      const last = phi === undefined ? ["\u2014", "\u2014", "\u2014"] : [figure(100 * phi), rate(phi), rate(1 - phi)];
+      return [d.name, ...own, ...(mixed ? [fixed(t(mean.byAmplitude), 4), fixed(t(mean.byLight), 4)] : []), f.chi.toFixed(3), ...(rates ? last : [])];
     });
     answer.append(el("h3", {}, "All plotted decays"), ...copyable(head, rows, "all-decays"));
-    say(`Each was fitted with ${modelName(shown(now))}, over the range suggested for it.`);
+    say(`Each was fitted with ${modelName(shown(now))}, over the range suggested for it. The \u00b1 is one standard error of the fit.${rates ? " The rates are \u03a6/\u03c4 and (1 \u2212 \u03a6)/\u03c4, with the quantum yield that you typed for that decay." : ""}`);
   }
 
   function view(): View | null {

@@ -328,6 +328,7 @@ export const drafts = createDrafts($("drafts"), $<HTMLInputElement>("keep-draft"
   },
   busy: () => now.dragFrom !== null || now.turning !== null || now.restoring,
   empty: () => !anything() && !structures.count() && !chemistry.count(),
+  say: problem,
   // the same way as a file, so that nothing is taken on trust, and what older versions wrote is understood
   async open(work, by) {
     const [packed, pictures] = await Promise.all([Promise.all(work.traces.map(packSpectrum)), Promise.all(work.pictures.map(packPicture))]);

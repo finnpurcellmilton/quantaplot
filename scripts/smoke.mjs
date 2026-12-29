@@ -3731,8 +3731,24 @@ async function drafts() {
   await paste(page, cells);
   await page.waitForFunction(() => held() === 2);
   await kept(page);
-  await page.close();
-  page = await open(context);
+  // as on a disk that is full
+  const fill = () => page.evaluate(() => (IDBObjectStore.prototype.put = () => { throw new DOMException("no room", "QuotaExceededError"); }) && null);
+  const later = async () => {
+    await kept(page);
+    const said = await page.locator("#problems").innerText();
+    await page.close();
+    page = await open(context);
+    await page.waitForSelector("#drafts:not([hidden])", { timeout: 4000 }).catch(() => undefined);
+    return `${said.includes("no room for a copy")}: ${(await offered(page)).join("|")}`;
+  };
+  await fill();
+  await paste(page, cells.replaceAll("CdSe", "CdTe"));
+  await page.waitForFunction(() => held() === 4);
+  const there = [await later()];
+  await fill();
+  await page.click('#drafts button:text-is("Open it again")').catch(() => undefined);
+  there.push(await later());
+  check("when there is no room for a newer copy, the page says so and the last one stays", there.every((s) => s.startsWith("true: CdSe abs, CdSe em today")), there.join("; "));
   check("somebody else can have all of it thrown away", await until(() => page.locator("#drafts button.link").isVisible()));
   await page.click('#drafts button:text-is("Throw it away")');
   await page.waitForTimeout(300);

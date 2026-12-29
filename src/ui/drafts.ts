@@ -74,6 +74,8 @@ export interface DraftsHost {
   busy(): boolean;
   /** Is there room to offer work from before? */
   empty(): boolean;
+  /** Put a message where it is seen. */
+  say(text: string): HTMLElement;
   open(work: Work, version: string): Promise<void>;
 }
 
@@ -127,13 +129,19 @@ export function createDrafts(root: HTMLElement, box: HTMLInputElement, version: 
     const { text, lists } = takeApart(now.work, numberOf);
     if (text === known) return;
     const t = (await db()).transaction([DRAFTS, NUMBERS], "readwrite");
-    const all = t.objectStore(NUMBERS);
-    // a list that is a part of a longer one would take all of that with it
-    for (const [n, v] of lists) if (!there.has(n)) all.put(v.byteLength < v.buffer.byteLength ? (v as Float64Array).slice() : v, [id, n]);
-    for (const n of there) if (!lists.has(n)) all.delete([id, n]);
-    t.objectStore(DRAFTS).put({ id, at: Date.now(), version, names: now.names, text, parts: [...lists.keys()] } satisfies Draft);
-    // said at once, so that it holds even when the page is closing
-    t.commit?.();
+    try {
+      const all = t.objectStore(NUMBERS);
+      // a list that is a part of a longer one would take all of that with it
+      for (const [n, v] of lists) if (!there.has(n)) all.put(v.byteLength < v.buffer.byteLength ? (v as Float64Array).slice() : v, [id, n]);
+      for (const n of there) if (!lists.has(n)) all.delete([id, n]);
+      t.objectStore(DRAFTS).put({ id, at: Date.now(), version, names: now.names, text, parts: [...lists.keys()] } satisfies Draft);
+      // said at once, so that it holds even when the page is closing
+      t.commit?.();
+    } catch (e) {
+      // or else the half of it would take the place of the last copy
+      t.abort();
+      throw e;
+    }
     await finished(t);
     there = new Set(lists.keys());
     known = text;
@@ -145,17 +153,18 @@ export function createDrafts(root: HTMLElement, box: HTMLInputElement, version: 
     if (off) return;
     if (host.busy()) return void (timer = window.setTimeout(look, 500));
     since = 0;
-    inTurn(write).then(() => tell(""), async () => {
-      // most often there is no room for it. A part of it would be of no use.
-      await inTurn(() => remove([id])).catch(() => undefined);
-      known = null;
-      tell("This browser has no room to keep a copy of this work, or doesn\u2019t allow it. Save it yourself now and then.");
-    });
+    // most often there is no room for it. The last copy that there was room for stays, as nothing of this one was written
+    inTurn(write).then(() => tell(""), () => tell("This browser has no room for a copy of your unsaved work, or doesn\u2019t allow one. Press \u201cSave the work\u201d now and then, or what you do from here on is lost if the page closes."));
   }
   const said = el("span", { className: "small", role: "status" });
   box.closest("label")!.after(said);
+  let above: HTMLElement | undefined;
+  /** Beside the setting, and once above the figure. */
   const tell = (text: string) => {
-    if (said.textContent !== text) said.textContent = text;
+    if (said.textContent === text) return;
+    said.textContent = text;
+    above?.remove();
+    above = text ? host.say(text) : undefined;
   };
 
   /* what was left by pages that are gone */
@@ -211,8 +220,7 @@ export function createDrafts(root: HTMLElement, box: HTMLInputElement, version: 
           // it is on this page now, and gets a draft of its own before the old one goes
           left = left.filter((q) => q !== d);
           render();
-          await inTurn(write).catch(() => undefined);
-          await inTurn(() => remove([d.id])).catch(() => undefined);
+          await inTurn(write).then(() => inTurn(() => remove([d.id]))).catch(() => undefined);
           look();
         } }, "Open it again");
         const row = el("li", {}, el("span", {}, el("strong", {}, what), ` ${when(d.at)}`), open, el("button", { type: "button", className: "quiet", onclick: () => void drop() }, "Throw it away"));

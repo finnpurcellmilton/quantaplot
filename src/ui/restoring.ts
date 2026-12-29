@@ -3,7 +3,7 @@
 import type { Normalise } from "../core/process";
 import type { Plot, Work } from "../core/work";
 import { ownCrystals, setCrystals } from "./book";
-import { update } from "./list";
+import { forgetAlso, update } from "./list";
 import { inGroup, NEW_WORK, NEWER, now, OWN_CONTROLS, select, several, SHARED_CONTROLS } from "./now";
 import { pageNow, problem, turn } from "./pages";
 import { controlsNow, each, leavePanel, type PanelState, setControls } from "./panels";
@@ -74,6 +74,7 @@ export async function restoreWork(w: Work): Promise<void> {
 export const bringBack = (before: Work): Promise<void> => restoreWork({ ...before, chemistry: snapshot().chemistry });
 
 export async function restoreFigure(w: Work): Promise<void> {
+  forgetAlso();
   measure.reset();
   micrographs.reset();
   micrographs.give(w.pictures);

@@ -18,7 +18,7 @@ import { addCrystals } from "./book";
 import { chooseTraces } from "./choose";
 import { keptWays } from "./reading";
 import { isRaster, readRaster } from "./raster";
-import type { Trace } from "../core/trace";
+import { sameRange, type Trace } from "../core/trace";
 import { setGroup } from "./figure";
 import { asKind, kindsFor, update } from "./list";
 import { $, IMAGE, inGroup, input, now, several, shown } from "./now";
@@ -34,10 +34,7 @@ export const choices = new Map<string, Choice>();
 
 /** Is this trace like another one, or can it be, where the file only made the program guess? */
 export function sameKind(t: Trace, like: Trace): boolean {
-  // a table without headings can only be the same thing if it covers about the same range
-  const [a, b] = [t, like].map(({ x }) => [Math.min(x[0], x[x.length - 1]), Math.max(x[0], x[x.length - 1])]);
-  const both = Math.min(a[1], b[1]) - Math.max(a[0], b[0]);
-  if (t.kind !== like.kind && t.kind === "other" && both > 0.5 * Math.max(a[1] - a[0], b[1] - b[0]) && kindsFor(t).some(([k]) => k === like.kind)) asKind(t, like.kind);
+  if (t.kind !== like.kind && t.kind === "other" && sameRange(t, like) && kindsFor(t).some(([k]) => k === like.kind)) asKind(t, like.kind);
   if (t.kind === like.kind && t.xUnitGuessed && t.xUnit !== like.xUnit && family(t.xUnit) === family(like.xUnit)) t.xUnit = like.xUnit;
   return t.kind === like.kind && family(t.xUnit) === family(like.xUnit);
 }
@@ -140,6 +137,7 @@ export async function open(given: Iterable<File>, taken?: (fresh: Trace[], name:
   }
   for (const name of empty) problem(`${name}: there is no chromatogram in this folder that can be read here (.ch, .uv, .ms or .cdf). Export it from the program of the instrument as AIA (.cdf) or as text.`);
   let drawn = performance.now();
+  const batch = now.nextFile;
   for (const [i, { file: f, path }] of list.entries()) {
     const was = new Set(now.traces);
     busy.textContent = list.length > 1 ? `Reading ${i + 1} of ${list.length}\u2026` : "Reading\u2026";
@@ -153,7 +151,7 @@ export async function open(given: Iterable<File>, taken?: (fresh: Trace[], name:
           turn("chemistry");
         }
       } else if (isRaster(f)) await take({ pictures: [await readRaster(f)] }, f.name);
-      else await takeFile({ name: f.name, bytes: async () => new Uint8Array(await f.arrayBuffer()) });
+      else await takeFile({ name: f.name, bytes: async () => new Uint8Array(await f.arrayBuffer()) }, batch);
     } catch (e) {
       problem(`${f.name}: ${(e as Error).message}`);
       now.lost.push({ name: f.name, why: (e as Error).message });
@@ -181,8 +179,8 @@ export async function open(given: Iterable<File>, taken?: (fresh: Trace[], name:
   if (asides.length || newest !== undefined) update();
 }
 
-/** Read a file, the way that the user said for an earlier one like it if there is one, and remember where the traces came from. */
-export async function takeFile(f: Source): Promise<void> {
+/** Read a file, the way that the user said for an earlier one like it if there is one, and remember where the traces came from. `batch` is the number of the first of several that are opened together. */
+export async function takeFile(f: Source, batch = now.nextFile): Promise<void> {
   const bytes = await f.bytes();
   const was = new Set(now.traces);
   const kept = keptWays.all();
@@ -206,7 +204,7 @@ export async function takeFile(f: Source): Promise<void> {
   if (!fresh.length) return;
   f.table = fresh.some((t) => t.at) || (await leavesFrom(f, bytes)) !== null;
   files.set(now.nextFile, f);
-  for (const t of fresh) t.opened = { file: now.nextFile, name: t.name, ...(known.length && { said: "before" as const }) };
+  for (const t of fresh) t.opened = { file: now.nextFile, batch, name: t.name, ...(known.length && { said: "before" as const }) };
   now.nextFile++;
 }
 

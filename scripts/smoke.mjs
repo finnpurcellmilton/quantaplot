@@ -4528,6 +4528,30 @@ async function reading() {
   await settled();
   check("so are cells that were pasted", (await window_.innerText()).includes("How what you pasted is read") && (await shown()).startsWith("This gives 2 traces: Pasted 1 (81 points"), await shown());
   await page.click('#choose button:text-is("Cancel")');
+
+  // a series of files, none of which says what it holds
+  await page.click("#clear");
+  const runs = [1, 2, 3, 4, 5, 6];
+  await give(runs.map((k) => `run${k}.txt`), runs.map((k) => x.map((v) => `${v / 2}\t${dip(v, 1400 + 50 * k)}`).join("\n")), 6);
+  const say = (name, kind) => page.selectOption(`#list select[aria-label="What ${name} measures"]`, kind);
+  const kinds = async () => (await page.locator('#list select[aria-label^="What "]').evaluateAll((l) => l.map((s) => s.value))).join();
+  const told = async () => (await page.locator("#problems").innerText()).replace(/\s+/g, " ");
+  const state = async () => `${await kinds()}; ${await page.inputValue("#norm")}; ${await told()}`;
+  // what follows within a moment would be one step with the opening
+  await settled(600);
+  await say("run1", "excitation");
+  check("what is said of one goes for all that were opened with it, and the page says so", (await kinds()) === Array(6).fill("excitation").join() && (await page.inputValue("#norm")) === "none" && (await told()).includes("Also set for the 5 others that were opened with it. Only this one"), await state());
+  await page.click("#undo");
+  await page.waitForFunction(() => document.querySelector('#list select[aria-label="What run1 measures"]').value === "other");
+  check("which is one step to take back", (await kinds()) === Array(6).fill("other").join() && !(await told()).includes("Also set"), await state());
+  await say("run1", "decay");
+  await say("run1", "excitation");
+  check("another answer goes for all of them again", (await kinds()) === Array(6).fill("excitation").join(), await state());
+  await page.click('#problems button:text-is("Only this one")');
+  check("or it was meant for one alone", (await kinds()) === ["excitation", ...Array(5).fill("other")].join() && !(await told()).includes("Also set"), await state());
+  await say("run2", "emission");
+  await say("run6", "excitation");
+  check("one that was set already keeps what it is, and so do the others when one of them is set later", (await kinds()) === "excitation,emission,emission,emission,emission,excitation", await state());
 }
 
 /** Two-dimensional NMR spectra. */

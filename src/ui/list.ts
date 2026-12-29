@@ -25,12 +25,12 @@ import { attempt } from "./mistakes";
 import { nmrInShort } from "./nmrsteps";
 import { planeInShort } from "../core/planetext";
 import { styleOf } from "./style-of";
-import type { Trace } from "../core/trace";
+import { openedAlike, sameRange, type Trace } from "../core/trace";
 import { controls, tabs, toTab } from "./controls";
 import { draw, giveSlots, look, nameOfCurve, renamed, setGroup } from "./figure";
 import { $, BARS, capital, groupName, IMAGE, inGroup, input, now, shown, styling, UNIT_NAME, val } from "./now";
 import { freeName } from "./opening";
-import { help } from "./pages";
+import { help, offer } from "./pages";
 import { goAlong, panelBar } from "./panels";
 import { readingOf } from "./reread";
 import { anything, chooseScale, filled, firstGroup, ownView, rightOf, waysOf } from "./scale";
@@ -237,8 +237,10 @@ function list(): void {
       const more = document.createElement("div");
       more.className = "more";
       const kind = t.cells ? el("span", {}, `${t.cells.filter((c) => c.values.length).length} values`) : t.plane || t.dosy ? el("span", { className: "small" }, rich(planeInShort(t))) : t.nmr && !t.xUnitGuessed ? el("span", { className: "small" }, rich(nmrInShort(t))) : choice(kindsFor(t), t.kind, `What ${named} measures`, (v) => {
-        for (const o of ways) asKind(o, v as Kind);
-        goAlong(ways);
+        // these stand beside curves of another kind, so nothing follows from them for the others
+        const beside = v === "irf" || v === "ht" || v === "temp";
+        const all = answer("kind", ways, (o) => o.kind === "other" && sameRange(o, t), (o) => asKind(o, v as Kind), (o) => !beside && kindsFor(o).some(([k]) => k === v));
+        goAlong(all);
         if (!inGroup().length) setGroup(groupOf(t));
         chooseScale();
         update();
@@ -248,13 +250,15 @@ function list(): void {
       if (ways.length > 1) more.append(partsOf(ways, named));
       if (t.xUnitGuessed) {
         const u = choice(Object.entries(UNIT_NAME), t.xUnit, `Horizontal unit of ${named}`, (v) => {
-          for (const o of ways) {
+          const all = answer("unit", ways, (o) => o.xUnitGuessed === true && !o.opened?.unit, (o) => {
             if ((v === "ppm") !== (o.kind === "nmr")) asKind(o, v === "ppm" ? "nmr" : "other");
             else if ((v === "V") !== isElectric(o.kind)) asKind(o, v === "V" ? "cv" : "other");
             else if ((v === "BE") !== isPhoto(o)) asKind(o, v === "BE" ? "xps" : "other");
             o.xUnit = v as XUnit;
-          }
-          goAlong(ways);
+            // the menu stays, but it was answered
+            if (o.opened) o.opened = { ...o.opened, unit: true };
+          });
+          goAlong(all);
           setGroup(groupOf(t));
           chooseScale();
           update();
@@ -265,7 +269,7 @@ function list(): void {
       }
       if (isElectric(t.kind) && (t.yUnit === "" || t.yUnitSaid)) {
         const u = choice([["", "unknown"], ...Object.keys(GIVEN).map((g): [string, string] => [g, g])], t.yUnitSaid ?? "", `Unit of the current of ${named}`, (v) => {
-          for (const o of ways) sayUnit(o, v);
+          answer("current", ways, (o) => isElectric(o.kind) && o.yUnit === "", (o) => sayUnit(o, v));
           update();
         });
         u.title = "The file doesn't say what the current is in.";
@@ -314,6 +318,50 @@ function list(): void {
   });
   $("list").replaceChildren(...regionRow(), ...folded(items));
   others();
+}
+
+/** What was last said of a trace and went for others too, with the parts of those that it changed as they were before, and the line on the page that says so. */
+let also: { question: string; of: Trace; others: Map<Trace, Partial<Trace>>; line: HTMLElement } | undefined;
+/** The line is out of date. */
+export function forgetAlso(): void {
+  also?.line.remove();
+  also = undefined;
+}
+
+/**
+ * Say something of a curve that its file leaves `open`. Others that were opened with it and are as unclear get the same
+ * answer if it `fits`, or a series would have to be set one by one, and be scaled as if it were different things until all
+ * are. As long as the page says so, another answer goes for them as well. Hands back all that were changed.
+ */
+function answer(question: string, ways: Trace[], open: (t: Trace) => boolean, change: (t: Trace) => void, fits: (t: Trace) => boolean = () => true): Trace[] {
+  const [t] = ways;
+  const before = also?.line.isConnected && also.question === question && also.of === t ? also.others : null;
+  const found = now.traces.filter((o) => !ways.includes(o) && o.scan === undefined && !o.cells && openedAlike(o, t) && fits(o) && (before ? before.has(o) : open(t) && open(o)));
+  const count = new Set(found.map((o) => waysOf(o)[0])).size;
+  forgetAlso();
+  for (const o of ways) change(o);
+  if (!count) return ways;
+  const others = new Map(found.map((o) => [o, { ...altered(o, change), ...before?.get(o) }]));
+  const made = new Map(found.map((o) => [o, { ...o }]));
+  const line = offer(`Also set for the ${count > 1 ? `${count} others that were` : "other one that was"} opened with it.`, "Only this one", async () => {
+    also = undefined;
+    // one that something else was done to since stays as it is
+    const back = found.filter((o) => now.traces.includes(o) && (Object.keys(others.get(o)!) as (keyof Trace)[]).every((k) => o[k] === made.get(o)![k]));
+    for (const o of back) Object.assign(o, others.get(o));
+    goAlong(back);
+    chooseScale();
+    update();
+  });
+  also = { question, of: t, others, line };
+  return [...ways, ...found];
+}
+
+/** Change a trace, and hand back the parts of it that are others now, as they were. */
+function altered(t: Trace, change: (t: Trace) => void): Partial<Trace> {
+  const was = { ...t };
+  change(t);
+  const all = new Set([...Object.keys(was), ...Object.keys(t)]) as Set<keyof Trace>;
+  return Object.fromEntries([...all].filter((k) => was[k] !== t[k]).map((k) => [k, was[k]]));
 }
 
 /** So many traces that aren't plotted are folded away in a list that is longer than this. */

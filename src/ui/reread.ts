@@ -109,7 +109,7 @@ function readAgain(file: number, old: Trace[], fresh: Spectrum[], said?: "now"):
       // what was done to the readings still makes sense if they are of the same kind
       if (was.prep && was.kind === t.kind && was.xUnit === t.xUnit && was.yUnit === t.yUnit) setPrep(t, was.prep);
     }
-    t.opened = { file, name, ...(said && { said }) };
+    t.opened = { file, batch: old[0]?.opened?.batch ?? file, name, ...(said && { said }) };
   }
   now.traces.splice(first < 0 ? count : first, 0, ...mine);
   chooseScale();

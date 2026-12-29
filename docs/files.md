@@ -102,6 +102,7 @@ If no column holds the positions, type the first one and the step. The small plo
 - **Nothing of yours is lost.** Names, colours and lines that you chose stay. So does what you did under "Prepare the data", unless the numbers now mean something else. Undo works too.
 - **To go back,** press "Let Quantaplot read it by itself". This also forgets what was kept for such files.
 - **A file that couldn't be read** as a table leads to the same window, by "Say how to read it".
+- **Several files that don't say what they measure.** Choose it in the list for one. Those of the same kind that you opened with it are set too, and the page says so. "Only this one" takes that back for the others.
 
 You are also told, under the trace in the list, when
 

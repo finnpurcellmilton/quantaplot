@@ -69,5 +69,6 @@ The way of a measurement: a file, `openFile` (`readers/index.ts`), a `Trace` (`c
 | `npm run smoke` | all of them | a few minutes |
 
 - **Every fix has a test that fails without it.** See it fail once.
+- **The sums in the working have to add up**, as a reader with a calculator would do them. `wrongSums` (`tests/sums.ts`) does all those in a text again, and the lane `kept` does so for every tool.
 - A lane gets the list of its errors as its parameter, for one that makes an error on purpose. One that stops is counted as failed, and the others go on.
 - If a number on the page changes, `CHANGELOG.md` says so under **Corrected**, with what the reader has to look at again.

@@ -13,6 +13,7 @@ import { bruker, brukerDiffusion, brukerHsqc } from "../tests/make-nmr.ts";
 import { practiceFiles } from "../tests/make-practice.ts";
 import { gwy, jpk, nid } from "../tests/make-probes.ts";
 import { andi, run as injection } from "../tests/make-runs.ts";
+import { wrongSums } from "../tests/sums.ts";
 import { lane, sideBySide } from "./lanes.ts";
 
 const [folder, pictures = "samples"] = process.argv.slice(2);
@@ -414,6 +415,7 @@ async function kept() {
   const kinds = await front.$$eval("#examples [data-of]", (all) => all.map((b) => b.dataset.of));
   await front.close();
   const [off, count] = [[], { kept: 0, moved: 0, drawn: 0 }];
+  const sums = { checked: 0, wrong: [] };
   // it goes on in the page itself, as there is a lot of it
   const install = () => {
     const all = (s) => [...document.querySelectorAll(s)];
@@ -440,6 +442,12 @@ async function kept() {
       }
     };
     window.told = (...parts) => parts.flatMap((part) => all(`#writeup [aria-label="${part}"] > p`).map((p) => p.textContent));
+    /** The working beside an answer, with ^ before what is raised, as it is copied. */
+    const working = () => all("#measure .working li").map((li) => {
+      const line = li.cloneNode(true);
+      for (const s of line.querySelectorAll("sup")) s.prepend("^");
+      return line.textContent;
+    }).join("\n");
     window.walk = async (keep) => {
       const out = [];
       for (const tab of tabs()) {
@@ -453,6 +461,7 @@ async function kept() {
           // what the page doubts beside an answer has to be in the text too, but for what it says about the other samples
           const yellow = all("#writeup mark").map((m) => m.textContent).join();
           q.unsaid = q.answer ? all("#measure .warn:not(#others-doubts *)").filter((e) => e.checkVisibility() && !yellow.includes(e.textContent)).map((e) => e.textContent) : [];
+          q.working = working();
           out.push(q);
           await tool(name, false);
         }
@@ -517,6 +526,11 @@ async function kept() {
       await start();
       const seen = await page.evaluate(() => walk(true));
       for (const q of seen) off.push(...q.unsaid.map((w) => `${kind} ${q.name}: not in the text: "${w}"`));
+      for (const q of seen) {
+        const { checked, wrong } = wrongSums(q.working, true);
+        sums.checked += checked;
+        sums.wrong.push(...wrong.map((w) => `${kind} ${q.name}: ${w}`));
+      }
       const first = seen.filter((q) => q.button);
       const before = await page.evaluate(() => told("Results"));
       // the peaks of a pattern that was smoothed over many readings take half a minute to fit
@@ -549,6 +563,7 @@ async function kept() {
     }
   };
   await Promise.all([work(), work(), work(), work()]);
+  check("every sum in the working of every tool comes to what it says", !sums.wrong.length && sums.checked > 60, `${sums.checked} sums${sums.wrong.length ? `, but ${sums.wrong.join(" | ")}` : ""}`);
   check("what is kept for the text is what its tool says now, and what work that is opened again says", !off.length && count.kept > 25 && count.moved > 20 && count.drawn > 25, `${Object.entries(count).map(([k, n]) => `${n} ${k}`).join(", ")}${off.length ? `. ${off.join(" | ")}` : ""}`);
 }
 

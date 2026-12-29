@@ -23,7 +23,7 @@ describe("the guide", () => {
   });
 
   test("AGENTS.md names only files, words and commands that are there", () => {
-    const code = readdirSync(join(ROOT, "src"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".ts")).map((f) => text(`src/${f}`)).join("\n");
+    const code = ["src", "tests", "scripts"].flatMap((d) => readdirSync(join(ROOT, d), { recursive: true, encoding: "utf8" }).filter((f) => /\.(ts|mjs)$/.test(f)).map((f) => text(`${d}/${f}`))).join("\n");
     const { scripts } = JSON.parse(text("package.json"));
     const there = (name: string) => {
       const command = /npm (?:run )?(\S+)/.exec(name)?.[1];

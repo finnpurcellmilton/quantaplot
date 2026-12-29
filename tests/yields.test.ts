@@ -1,8 +1,13 @@
 import { describe, expect, test } from "vitest";
+import { quietPart } from "../src/core/baseline";
+import { prepare } from "../src/core/prepare";
+import { valueAt } from "../src/core/process";
 import type { Spectrum } from "../src/core/types";
 import { HC_EV_NM } from "../src/core/units";
-import { yieldReport, type Report, type YieldInput } from "../src/core/working";
-import { STANDARDS } from "../src/core/yield";
+import { plainReport, yieldReport, type Report, type YieldInput } from "../src/core/working";
+import { lostIn, STANDARDS } from "../src/core/yield";
+import { normal } from "../src/example";
+import { wrongSums } from "./sums";
 
 /* Relative quantum yields of made-up solutions with a known one, 32%, where something is wrong with the spectra. */
 
@@ -66,5 +71,70 @@ describe("emission at the ends of the range", () => {
     expect(r.written.result).toBe("dots: no quantum yield was found, because no light was left after the background was taken off.");
     const s = dots(2.0, 0.3, 490, 850);
     expect(ask({ ...s, y: s.y.map((v) => v - 1e6) }).cautions[0]).toContain("More was taken off as a blank or background than there was.");
+  });
+});
+
+describe("absorbance that isn't absorbed light", () => {
+  /** Dots absorb more and more towards the blue, without a band. `under` lies below them. */
+  const absorb = (under: (nm: number) => number = () => 0, a = 0.05, from = 300, to = 800, seed = 5): Spectrum => {
+    const [x, n] = [range(from, to), normal(seed)];
+    const shape = (nm: number) => Math.exp(-(nm - 470) / 60) / (1 + Math.exp((nm - 580) / 14));
+    return { name: "dots, absorption", source: "", kind: "absorption", xUnit: "nm", yUnit: "", x, y: x.map((v) => (a * shape(v)) / shape(470) + under(v) + 0.0002 * n()), warnings: [] };
+  };
+  const dyeAbsorbs = (under = 0, to = 700): Spectrum => ({ ...absorb(), name: "dye, absorption", x: range(350, to), y: range(350, to).map((v) => (0.05 * band(2.34, 0.13)(v)) / band(2.34, 0.13)(470) + under) });
+  const cuvette = (emission: Spectrum, from: Spectrum) => ({ emission, absorbance: valueAt(from, 470), from });
+  const both = (sample: Spectrum, reference = dyeAbsorbs()) =>
+    ask(dots(2, 0.3, 490, 850), { sample: [cuvette(light("dots", band(2, 0.3), PHI, 0.05, 1.333, range(490, 850)), sample)], reference: [cuvette(light("dye", dye, 0.95, 0.05, 1.3614, range(490, 800)), reference)] });
+  const without = (r: Report) => Number.parseFloat(value(r, "Without scattered light or offset") ?? "NaN");
+
+  test("nothing is said of a spectrum that comes down to zero, and the working names it", () => {
+    const r = both(absorb());
+    expect([value(r), r.cautions, r.results.length]).toEqual(["32%", [], 1]);
+    expect(r.steps[1]).toMatch(/A = 0\.0\d+ at 470 nm, read from dots, absorption, so f/);
+    expect(r.steps[2]).toContain("read from dye, absorption");
+    // for a number that was typed, there is no spectrum to name or to look at
+    expect(ask(dots(2, 0.3, 490, 850)).steps[1]).toContain("A = 0.08 at 470 nm, so f");
+  });
+
+  test("an offset is told, with the yield without it beside the other", () => {
+    for (const [lift, plain] of [[0.005, 29], [0.01, 27], [0.02, 23]]) {
+      const r = both(absorb(() => lift));
+      expect(Math.abs(Number.parseFloat(value(r)!) - plain), `lifted by ${lift}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(without(r) - 32), `lifted by ${lift}`).toBeLessThanOrEqual(1);
+      expect(r.cautions.join(" ")).toMatch(/^The absorbance of dots, absorption is still 0\.0\d+ at 800 nm\. If nothing is absorbed there, that is scattered light or an offset .* makes the yield too low\. Take it off under \u201cPrepare the data\u201d/);
+    }
+    const low = both(absorb(() => -0.008));
+    expect(value(low)).toBe("38%");
+    expect(without(low)).toBe(32);
+    expect(low.cautions.join(" ")).toMatch(/goes down to \u22120\.008\d* at 800 nm\. No sample has one below zero, so .* That makes the yield too high\./);
+    expect(wrongSums(plainReport("t", low)).wrong).toEqual([]);
+    // the same in the reference does the opposite
+    const r = both(absorb(), dyeAbsorbs(0.01));
+    expect([value(r), without(r)]).toEqual(["38%", 32]);
+    expect(r.cautions.join(" ")).toMatch(/^The absorbance of dye, absorption is still 0\.01 at 700 nm\..* makes the yield too high/);
+  });
+
+  test("scattered light is carried on to the excitation as \u201cPrepare the data\u201d does it", () => {
+    const cloudy = absorb((nm) => 0.04 * (470 / nm) ** 3);
+    const r = both(cloudy);
+    // by hand: 32 x (1 - 10^-0.05) / (1 - 10^-0.09)
+    expect(value(r)).toBe("19%");
+    expect(Math.abs(without(r) - 32)).toBeLessThanOrEqual(1);
+    expect(r.steps.join(" ")).toMatch(/from 700 to 800 nm its absorbance falls with the power (2\.9|3\.0|3\.1) of the wavelength, which comes to 0\.0[34]\d* at 470 nm\. That leaves A = /);
+    expect(wrongSums(plainReport("t", r)).wrong).toEqual([]);
+    const done = { ...cloudy, ...prepare(cloudy, cloudy, { under: { way: "scatter", range: quietPart(300, 800) } }) };
+    expect(value(both(done))).toBe(value(r, "Without scattered light or offset"));
+    expect(both(done).cautions).toEqual([]);
+  });
+
+  test("a sample that still absorbs at the end of its spectrum isn't blamed", () => {
+    // dots with a long tail, a dye whose scan stops within its band, and one that goes on too little beyond the light
+    const tail = { ...absorb(), y: range(300, 800).map((v) => 0.05 * Math.exp(-(v - 470) / 110)) };
+    expect(lostIn(tail, 470)).toBeNull();
+    expect(lostIn(dyeAbsorbs(0, 600), 470)).toBeNull();
+    expect(lostIn(absorb(() => 0.01, 0.05, 300, 560), 470)).toBeNull();
+    // noise alone is no offset either: 200 spectra
+    const found = Array.from({ length: 200 }, (_, k) => lostIn(absorb(() => 0, 0.05, 300, 800, k + 1), 470)).filter((l) => l && Math.abs(l.least) > 0.05 * 0.05);
+    expect(found).toHaveLength(0);
   });
 });

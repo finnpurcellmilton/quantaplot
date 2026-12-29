@@ -1,4 +1,5 @@
-import { throughOrigin } from "./fit";
+import { quietPart, scatterAt, scatterIn, TOO_STEEP } from "./baseline";
+import { noise, throughOrigin } from "./fit";
 import { area, toUnit, valueAt, type Points } from "./process";
 import type { Spectrum } from "./types";
 
@@ -82,6 +83,48 @@ function end(p: Points, lo: number, hi: number, side: 1 | -1): number {
   if (!inside.length) return valueAt(p, side > 0 ? lo : hi);
   const k = Math.max(1, Math.min(5, Math.floor(inside.length * 0.03)));
   return (side > 0 ? inside.slice(0, k) : inside.slice(-k)).reduce((s, v) => s + v, 0) / k;
+}
+
+/** Light that a solution didn't let through and didn't absorb either. */
+export interface Lost {
+  /** Where the spectrum was looked at, in nm, at its long-wavelength end. */
+  range: [number, number];
+  /** The absorbance that is left at the end, and what it comes to at the wavelength of excitation. Below zero for a baseline that is too low. */
+  left: number;
+  here: number;
+  /** The power of the wavelength that it falls with: 0 for an offset, up to 4 for scattering. */
+  power: number;
+  /** The least that it can be at the wavelength of excitation, as far as noise lets one say. */
+  least: number;
+}
+
+/** So far beyond the excitation, in nm, an absorption spectrum has to go on to say anything about its baseline. */
+const BEYOND = 60;
+/** Further out, bands of the solvent and the change of the detector leave marks that say nothing about shorter wavelengths. */
+const REDDEST = 900;
+
+/**
+ * Scattered light, or an offset of the baseline, under an absorption spectrum: what is left at its long-wavelength end,
+ * carried on to the wavelength of excitation as "Prepare the data" does it. Null where there is none, and where the
+ * spectrum falls so fast that something must still absorb.
+ */
+export function lostIn(t: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, nm: number): Lost | null {
+  const p = toUnit(t, "nm");
+  const range = quietPart(p.x[0], Math.min(p.x[p.x.length - 1], REDDEST));
+  if (!(range[0] > nm + BEYOND)) return null;
+  const y = p.y.filter((_, i) => p.x[i] >= range[0] && p.x[i] <= range[1]);
+  if (y.length < 5) return null;
+  const [level, loose] = [y.reduce((s, v) => s + v, 0) / y.length, noise(y) / Math.sqrt(y.length)];
+  if (level < -3 * loose) return { range, left: level, here: level, power: 0, least: level + 2 * loose };
+  const s = scatterIn(p.x, p.y, range);
+  if (typeof s === "string") return null;
+  // the error of the power, for readings spread evenly over the range
+  const mid = (range[0] + range[1]) / 2;
+  const unsure = (loose / level) * ((Math.sqrt(12) * mid) / (range[1] - range[0]));
+  if (s.best - 2 * unsure > TOO_STEEP) return null;
+  const here = scatterAt(s, nm);
+  // at the least it is an offset, the same everywhere
+  return { range, left: scatterAt(s, range[1]), here, power: s.power, least: Math.max(level - 2 * loose, here * (1 - 2 * Math.log(mid / nm) * unsure)) };
 }
 
 /** One cuvette: its absorbance at the excitation wavelength and its integrated emission. */

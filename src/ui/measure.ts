@@ -712,7 +712,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
         if (abs && excitation === undefined) missing.push("the excitation wavelength");
         else if (abs && !Number.isFinite(absorbance)) missing.push(`an excitation wavelength that ${abs.name} covers`);
         else if (!(absorbance! > 0)) missing.push(`an absorbance above zero for the ${role}`);
-        return { emission: emission!, absorbance: absorbance! };
+        return { emission: emission!, absorbance: absorbance!, from: abs };
       });
     const [sample, reference] = [solve(qy.sample, "sample"), solve(qy.reference, "reference")];
     if (!(n(qy.n)! > 0)) missing.push("the sample's solvent");

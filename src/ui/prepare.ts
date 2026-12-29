@@ -1,4 +1,4 @@
-import { filterEdge } from "../core/baseline";
+import { filterEdge, quietPart } from "../core/baseline";
 import { firstWays, curveName, sameWay } from "../core/sweeps";
 import { asMember, average, bareUnit, canBlank, canCharge, canCorrect, canCut, canPrepare, canSpread, canScatter, canShift, canSmooth, canSpike, canTurn, canWeigh, canWhole, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
 import { unitNow, unlike } from "../core/labels";
@@ -242,7 +242,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     /** The fifth of the spectrum with the longest wavelengths, where the least is absorbed. */
     const quiet = (t: Trace): [number, number] => {
       const [a, b] = span(t);
-      return t.xUnit === "nm" ? [short(b - (b - a) / 5, 4), short(b, 4)] : [short(a, 4), short(a + (b - a) / 5, 4)];
+      return t.xUnit === "nm" ? quietPart(a, b) : [short(a, 4), short(a + (b - a) / 5, 4)];
     };
     const out: HTMLElement[] = [
       field("Take off a baseline", choice([["", way === undefined && now.some((t) => t.prep?.under) ? "Differs" : "Don\u2019t"], ...(scatter ? [["scatter", "Scattered light, a power of the wavelength"] as [string, string]] : []), ...(smooth ? [["smooth", "A smooth curve under the bands"] as [string, string]] : [])], way ?? "", "Take off a baseline", (v) => {

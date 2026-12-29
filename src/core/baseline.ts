@@ -193,6 +193,10 @@ export interface Scatter {
 
 /** Small particles scatter with the fourth power of the wavelength (Rayleigh), larger ones with a lower one. */
 export const STEEPEST = 4;
+/** Noise and the last of an absorption can make scattering seem a little steeper than that. */
+export const TOO_STEEP = STEEPEST + 0.3;
+/** Where a spectrum is taken to absorb nothing, until the user says otherwise: the fifth of it at the longest wavelengths. */
+export const quietPart = (from: number, to: number): [number, number] => [Number((to - (to - from) / 5).toPrecision(4)), Number(to.toPrecision(4))];
 /** This share of the highest absorbance the scattering may be above the spectrum, for a baseline that isn't quite right. */
 const LOOSE = 0.01;
 /** Where a spectrum has this much noise, in absorbance, and `NOISIER` times that of the rest, too little light came through. */

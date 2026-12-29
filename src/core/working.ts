@@ -6,7 +6,7 @@ import { CITE, type Source } from "./sources";
 import { canTauc, fitEdge, isPercent, offset, suggestRange, tauc, type Transition } from "./tauc";
 import type { Recorded, Spectrum, XUnit } from "./types";
 import { convertX, HC_EV_NM, isPhoton } from "./units";
-import { emitted, lightFor, relativeYield, type Emitted, type Solution, type Standard } from "./yield";
+import { emitted, lightFor, lostIn, relativeYield, type Emitted, type Lost, type Solution, type Standard } from "./yield";
 
 /** An answer with the working behind it. Text can hold `_{}` and `^{}` for sub- and superscripts. */
 export interface Report {
@@ -338,6 +338,8 @@ const MAKULA = { ...CITE.makula, text: "Using the baseline: Maku\u0142a, Pacia a
 export interface Cuvette {
   emission: Trace & { prep?: Prep; /** The wavelength of excitation, in nm, where the file says it. */ fixed?: number; recorded?: Recorded };
   absorbance: number;
+  /** The spectrum that the absorbance was read from, where it wasn't typed. */
+  from?: Trace;
 }
 
 export interface YieldInput {
@@ -373,6 +375,16 @@ function endsDoubt(name: string, i: Emitted, off: "low" | "high"): string | unde
   return `${name} is still at ${high} at ${at}, where the range ${later ? "ends" : "begins"}. Emission beyond that isn\u2019t counted, which makes the yield too ${off}. Widen the range, or record more of the spectrum if you can.`;
 }
 
+/** From this share of the absorbance on, what isn't absorbed light is worth a word. */
+const LOST = 0.05;
+
+/** Why some of the absorbance isn't light that was absorbed. `off` is what that does to the yield. */
+function lostDoubt(name: string, l: Lost, absorbance: number, excitation: number, off: "low" | "high"): string {
+  const [end, at] = [`${figure(l.left, 2)} at ${l.range[1].toFixed(0)} nm`, `at ${figure(excitation)} nm`];
+  if (l.here < 0) return `The absorbance of ${name} goes down to ${end}. No sample has one below zero, so its baseline is too low, and the absorbance ${at} was read too low with it. That makes the yield too ${off === "low" ? "high" : "low"}. Set it to zero where nothing is absorbed, under \u201cPrepare the data\u201d.`;
+  return `The absorbance of ${name} is still ${end}. If nothing is absorbed there, that is scattered light or an offset of the baseline. About ${figure(l.here, 2)} of the ${figure(absorbance, 3)} ${at} is then no absorbed light, which makes the yield too ${off}. Take it off under \u201cPrepare the data\u201d, with \u201cTake off a baseline\u201d.`;
+}
+
 export function yieldReport(o: YieldInput): Report {
   const out: Report = { results: [], steps: [], cautions: [], sources: [BROUWER], written: { result: "", method: [] } };
   const at = o.excitation === undefined ? "" : ` at ${figure(o.excitation)} nm`;
@@ -380,8 +392,10 @@ export function yieldReport(o: YieldInput): Report {
   const cells = new Map([...o.sample, ...o.reference].flatMap(({ emission: { prep } }) => (prep?.inner ? [[prep.inner.cell / prep.inner.path, prep.inner.cell] as const] : [])));
   const [[over, wide]] = cells.size === 1 ? cells : [[1, 1] as const];
   let doubted = false;
+  const lost = new Map<Cuvette, Lost>();
   const solve = (list: Cuvette[], role: string): Solution[] =>
-    list.map(({ emission, absorbance }) => {
+    list.map((c) => {
+      const { emission, absorbance, from } = c;
       const i = emitted(emission, o.range, o.background);
       const flat = flatTop(emission);
       if (flat) {
@@ -394,10 +408,16 @@ export function yieldReport(o: YieldInput): Report {
       const within = a === absorbance ? "" : ` for the ${figure(inner ? inner.cell : wide)} cm of the fluorescence cell`;
       const solution: Solution = { name: emission.name, absorbance: a, area: i.area, ...(inner && { straight: true }) };
       const f = lightFor(solution);
+      const read = from ? `, read from ${from.name}` : "";
       out.steps.push(
         `${role}, ${emission.name}: I = ${figure(i.area, 5)}, the area from ${i.range[0].toFixed(0)} to ${i.range[1].toFixed(0)} nm${o.background ? " above a straight line between its ends" : ""}. ` +
-          (inner ? `A = ${figure(a)}${at}${within}. The emission was corrected for the inner filter effect, so it rises with A itself: f = 2.303 A = ${figure(f, 5)}.` : `A = ${figure(a)}${at}${within}, so f = 1 \u2212 10^{\u2212${figure(a)}} = ${figure(f, 5)}.`),
+          (inner ? `A = ${figure(a)}${at}${within}${read}. The emission was corrected for the inner filter effect, so it rises with A itself: f = 2.303 A = ${figure(f)}.` : `A = ${figure(a)}${at}${within}${read}, so f = 1 \u2212 10^{\u2212${figure(a)}} = ${figure(f)}.`),
       );
+      const below = from && o.excitation !== undefined ? lostIn(from, o.excitation) : null;
+      if (below && Math.abs(below.least) > LOST * absorbance) {
+        lost.set(c, below);
+        out.cautions.push(lostDoubt(from!.name, below, absorbance, o.excitation!, role === "Sample" ? "low" : "high"));
+      }
       if (a !== absorbance && !inner) out.cautions.push(`${emission.name} wasn\u2019t corrected for the inner filter effect, as others here were. It was taken to have stood in the same cell, ${figure(wide)} cm wide. If its cell was another one, the answer is wrong.`);
       if (a > 0.1 && !inner) out.cautions.push(`${emission.name} has an absorbance of ${figure(a, 2)}${within}. IUPAC advises staying below about 0.1, to avoid inner-filter effects.`);
       else if (absorbance < 0.01) out.cautions.push(`${emission.name} has an absorbance of only ${figure(absorbance, 2)}. A baseline error of 0.001 would change the answer by ${Math.round(0.1 / absorbance)}%.`);
@@ -415,13 +435,14 @@ export function yieldReport(o: YieldInput): Report {
   const [sample, reference] = [solve(o.sample, "Sample"), solve(o.reference, "Reference")];
   const y = relativeYield(sample, reference, o.n, o.nRef, o.phiRef);
   /** The yield if this were different in each solution. */
-  const otherwise = (change: (c: Cuvette) => Partial<Solution>): number => {
-    const [s, r] = [[sample, o.sample] as const, [reference, o.reference] as const].map(([list, from]) => list.map((q, k) => ({ ...q, ...change(from[k]) })));
-    return relativeYield(s, r, o.n, o.nRef, o.phiRef).phi;
+  const otherwise = (change: (c: Cuvette, q: Solution) => Partial<Solution>): string => {
+    const [s, r] = [[sample, o.sample] as const, [reference, o.reference] as const].map(([list, from]) => list.map((q, k) => ({ ...q, ...change(from[k], q) })));
+    const { phi } = relativeYield(s, r, o.n, o.nRef, o.phiRef);
+    return Number.isFinite(phi) && phi >= 0 ? percent(phi) : "\u2014";
   };
   const ratio = (r: string, list: Solution[], v: { slope: number; error?: number }) =>
     list.length === 1
-      ? `I${r}/f${r} = ${figure(list[0].area, 5)} / ${figure(lightFor(list[0]), 5)} = ${figure(v.slope)}`
+      ? `I${r}/f${r} = ${figure(list[0].area, 5)} / ${figure(lightFor(list[0]))} = ${figure(v.slope)}`
       : `I${r}/f${r} is the slope of I against f through zero for ${list.length} solutions: ${figure(v.slope)} \u00b1 ${figure(v.error ?? 0, 2)}`;
   out.steps.push(`${ratio("", sample, y.sample)}. ${ratio("_{r}", reference, y.reference)}.`);
   out.steps.push(`\u03a6 = ${o.phiRef} \u00d7 (${figure(y.sample.slope)} / ${figure(y.reference.slope)}) \u00d7 (${o.n}^{2} / ${o.nRef}^{2}) = ${figure(y.phi, 3)}.`);
@@ -443,7 +464,16 @@ export function yieldReport(o: YieldInput): Report {
       ? `\u00b1${(100 * total).toFixed(1)} from the scatter between dilutions${known ? " and the error of the reference" : ". The error of the reference is not in it"}`
       : o.standard ? `against ${o.standard.name} in ${o.standard.solvent}${known ? `, whose own error makes this at least \u00b1${(100 * total).toFixed(1)}` : ""}` : `against a reference of ${o.phiRef}`,
   });
-  if (o.background && doubted) out.results.push({ name: "Without the straight line", value: percent(otherwise((c) => ({ area: emitted(c.emission, o.range, false).area }))), note: "with all of the light in the range" });
+  if (o.background && doubted) out.results.push({ name: "Without the straight line", value: otherwise((c) => ({ area: emitted(c.emission, o.range, false).area })), note: "with all of the light in the range" });
+  if (lost.size) {
+    for (const [c, l] of lost) {
+      const [a, less] = [c.absorbance, l.here].map((v) => Number(v.toPrecision(4)));
+      const part = `from ${l.range[0].toFixed(0)} to ${l.range[1].toFixed(0)} nm`;
+      out.steps.push(`Without scattered light or an offset in ${c.from!.name}: ${l.here < 0 ? `${part} its absorbance is ${figure(less)}, and it is taken to be as much too low everywhere` : `${part} its absorbance ${l.power < 0.05 ? "stays the same" : `falls with the power ${l.power.toFixed(1)} of the wavelength`}, which comes to ${figure(less)}${at}`}. That leaves A = ${figure(a)} ${less < 0 ? "+" : "\u2212"} ${figure(Math.abs(less))} = ${figure(a - less)}.`);
+    }
+    const value = otherwise((c, q) => (lost.has(c) ? { absorbance: q.absorbance * (1 - lost.get(c)!.here / c.absorbance) } : {}));
+    out.results.push({ name: "Without scattered light or offset", value, note: "if nothing is absorbed at the long-wavelength end" });
+  }
   const against = o.standard ? `${o.standard.name} in ${o.standard.solvent}` : "[reference dye and its solvent]";
   const [value] = out.results;
   out.written.result = !found ? `${o.sample[0].emission.name}: no quantum yield was found, because no light was left after the background was taken off.` : `${o.sample[0].emission.name}: photoluminescence quantum yield of ${value.value}${value.note?.startsWith("\u00b1") ? ` ${value.note.split(" ")[0]}` : ""}, relative to ${against}.`;

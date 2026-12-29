@@ -138,10 +138,11 @@ export function writeWork(w: Omit<StoredWork, "traces"> & { traces: (Trace | Pac
   return `${JSON.stringify({ ...head, ...rest }, null, 1).replace(/\n\}$/, "")},\n "traces": [\n${lines.join(",\n")}\n ]${more}\n}\n`;
 }
 
-const UNITS: XUnit[] = ["nm", "eV", "cm-1", "raman", "ns", "us", "ms", "min", "keV", "2theta", "q", "ppm", "V", "C", "K", "mins", "size", "lag", "mV", "p/p0", "kPa", "ohm", "Hz", "BE", "name", "other"];
+/** Every unit by its name, so that the type check asks for a new one here too. One that is missing would come back as "other". */
+const UNITS = { nm: 1, eV: 1, "cm-1": 1, raman: 1, ns: 1, us: 1, ms: 1, min: 1, keV: 1, "2theta": 1, q: 1, ppm: 1, V: 1, C: 1, K: 1, mins: 1, size: 1, lag: 1, mV: 1, "p/p0": 1, kPa: 1, ohm: 1, Hz: 1, BE: 1, name: 1, other: 1 } satisfies Record<XUnit, 1>;
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const text = (v: unknown, other = ""): string => (typeof v === "string" ? v : other);
-const unitFrom = (v: unknown): XUnit => (UNITS.includes(v as XUnit) ? (v as XUnit) : "other");
+const unitFrom = (v: unknown): XUnit => (Object.hasOwn(UNITS, text(v)) ? (v as XUnit) : "other");
 const pairFrom = (v: unknown): [number, number] | undefined => (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) && v[0] < v[1] ? [v[0], v[1]] : undefined);
 
 /** Read saved work back. Somebody may have edited the file, so nothing in it is taken on trust. */
@@ -284,7 +285,7 @@ function prepFrom(p: Record<string, unknown>): Prep | undefined {
     blank: b && points ? { id: finite(b.id), name: text(b.name), kind: kindFrom(b.kind), yUnit: text(b.yUnit), times: finite(b.times) ?? 1, ...(b.corrected === true && { corrected: true }), ...points } : undefined,
     resistance: above(p.resistance),
     down: p.down === true || undefined,
-    against: isObject(p.against) && text(p.against.to) && finite(p.against.shift) !== undefined ? { from: text(p.against.from), to: text(p.against.to), shift: finite(p.against.shift)!, ...(above(p.against.pH) && { pH: above(p.against.pH) }) } : undefined,
+    against: isObject(p.against) && text(p.against.to) && finite(p.against.shift) !== undefined ? { from: text(p.against.from), to: text(p.against.to), shift: finite(p.against.shift)!, ...(finite(p.against.pH) !== undefined && { pH: finite(p.against.pH) }) } : undefined,
     flip: p.flip === true || undefined,
     area: above(p.area),
     mass: above(p.mass),

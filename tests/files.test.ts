@@ -294,6 +294,15 @@ describe("saved work", () => {
     expect([back.active, back.whole]).toEqual([1, true]);
   });
 
+  it("keeps numbers that are zero or below it", () => {
+    const { x, y } = work.traces[0];
+    // a strong acid of 1 M has a pH of 0, and one of 2 M less
+    for (const pH of [0, -0.3, 7]) {
+      const prep = { against: { from: "SCE", to: "RHE", shift: 0.241, pH }, whole: 0, level: [-2, 0] as [number, number], times: -1, keep: [-1, 0] as [number, number] };
+      expect(readWork(writeWork({ ...work, traces: [{ ...work.traces[0], raw: { x, y }, prep }] }, "0.35.0")).traces[0].prep).toEqual(prep);
+    }
+  });
+
   it("falls back to the recorded readings, and to one panel, when the rest is damaged", () => {
     const prepared: StoredWork = { ...work, traces: [{ ...work.traces[0], y: Float64Array.of(2, 4, 6), raw: { x: work.traces[0].x, y: Float64Array.of(1, 2, 3) }, prep: { times: 2 } }], panels: [{ ...work, wide: false, visible: [4] }, { ...work, wide: true, visible: [4] }], active: 1 };
     const change = (f: (w: ReturnType<typeof JSON.parse>) => void) => {

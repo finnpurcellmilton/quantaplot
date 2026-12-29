@@ -363,7 +363,7 @@ describe("the order of the steps", () => {
     const x = steps(500, 700, 1);
     const flat = { id: 4, name: "Lamp", xUnit: "nm" as const, x, y: x.map(() => 2) };
     const prep: Prep = { spikes: 15, response: { ...flat, divide: true }, inner: { ...flat, y: x.map(() => 0.1), path: 1, cell: 0.4, fixed: 510 }, under: { way: "smooth", width: 30 }, level: [690, 700], times: 3, smooth: 7, keep: [520, 690] };
-    const t = trace({ x, y: x.map((v) => 100 * hill(v, 600, 20) + 5) });
+    const t = trace({ x, y: x.map((v) => 100 * hill(v, 600, 20) + (v === 640 ? 300 : 5)) });
     setPrep(t, prep);
     const work = { pictures: [], controls: {}, view: { group: "photon", unit: "nm", normalise: "none", normaliseChosen: false }, structures: [], measure: {}, traces: [t] } as unknown as StoredWork;
     const back = readWork(writeWork(work, "0")).traces[0] as Preparable;

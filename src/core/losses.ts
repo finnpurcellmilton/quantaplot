@@ -1,7 +1,7 @@
 import { compose, massOfCounts } from "./formula";
 import { lossOf, lostAt, stagesIn, weighingOf, widthFor, type Loss, type Stage } from "./gravimetry";
 import { list } from "./labels";
-import { wholeAt } from "./prepare";
+import { doneOf, wholeAt } from "./prepare";
 import { valueAt } from "./process";
 import { CITE } from "./sources";
 import { massOf } from "./thermal";
@@ -74,7 +74,7 @@ export const share = (v: number): string => `${v.toFixed(Math.abs(v) < 10 ? 2 : 
 /** The mass in mg that 100% stands for. */
 export function wholeMass(t: Mass): number | undefined {
   const m = massOf(t);
-  const at = t.prep?.whole;
+  const at = doneOf(t).whole;
   if (m === undefined || at === undefined) return m;
   const part = wholeAt(t.raw ?? t, at);
   return part > 0 ? (m * part) / 100 : m;
@@ -94,7 +94,8 @@ export const GONE = [5, 10, 50];
 /** Where these shares are gone, in \u00b0C. */
 export function goneAt(t: Mass): (number | null)[] {
   const w = weighingOf(t);
-  const start = t.prep?.whole === undefined ? undefined : t.xUnit === "K" ? t.prep.whole - KELVIN : t.prep.whole;
+  const { whole } = doneOf(t);
+  const start = whole === undefined || t.xUnit !== "K" ? whole : whole - KELVIN;
   return GONE.map((part) => lostAt(w, part, start));
 }
 
@@ -148,6 +149,7 @@ export function lossReport(t: Mass, rows: LossRow[], r: LossRow, more: LossExtra
   const { of: l } = r;
   const gain = l.loss < 0;
   const mg = wholeMass(t);
+  const hundred = doneOf(t).whole;
   const lost = Math.abs(l.loss);
   const what = gain ? "gain" : "loss";
   const wide = widthFor(weighingOf(t));
@@ -164,11 +166,11 @@ export function lossReport(t: Mass, rows: LossRow[], r: LossRow, more: LossExtra
   const steps = [
     `${r.hand ? "You set where it begins and ends. " : ""}The mass is ${share(l.before)} at ${degrees(l.from)} and ${share(l.after)} at ${degrees(l.to)}, each the mean of the readings close by.`,
     gain ? `Gain: ${share(l.after)} \u2212 ${share(l.before)} = ${share(lost)} of the mass at the beginning.` : `Loss: ${share(l.before)} \u2212 ${share(l.after)} = ${share(lost)} of the mass at the beginning.`,
-    ...(mg ? [`In mg: ${figure(lost)}% \u00d7 ${figure(mg)} mg = ${full((lost * mg) / 100)} mg.${t.prep?.whole !== undefined ? ` 100% is the mass at ${figure(t.prep.whole)} ${t.xUnit === "K" ? "K" : "\u00b0C"}, ${figure(mg)} mg, of the ${figure(massOf(t)!)} mg that were weighed in.` : ""}`] : []),
+    ...(mg ? [`In mg: ${figure(lost)}% \u00d7 ${figure(mg)} mg = ${full((lost * mg) / 100)} mg.${hundred !== undefined ? ` 100% is the mass at ${figure(hundred)} ${t.xUnit === "K" ? "K" : "\u00b0C"}, ${figure(mg)} mg, of the ${figure(massOf(t)!)} mg that were weighed in.` : ""}`] : []),
     `The mass changes fastest at ${degrees(l.fastest)}, by ${figure(Math.abs(l.rate), 3)}% for each \u00b0C. This slope is that of parabolas fitted to ${figure(wide)} \u00b0C of the curve at a time.`,
     ...(l.onset !== undefined || l.end !== undefined ? [`The tangent there meets the mass ${[l.onset !== undefined && `before the step at ${degrees(l.onset)}, the extrapolated onset`, l.end !== undefined && `after ${l.onset === undefined ? "the step" : "it"} at ${degrees(l.end)}`].filter(Boolean).join(", and the mass ")}.`] : []),
   ];
-  if (molar) steps.push(`One mole of ${t.prep?.whole === undefined ? "the compound" : `what was there at ${figure(t.prep.whole)} ${t.xUnit === "K" ? "K" : "\u00b0C"}`} weighs ${figure(more.molar!, 5)} g, and ${figure(lost)}% of that is ${molar.toFixed(1)} g.${fits.length ? ` ${fits.map((f) => `${f.text} ${/^\d/.test(f.text) ? "weigh" : "weighs"} ${f.mass.toFixed(1)} g`).join(", ")}.` : gain || !whole ? "" : " No small number of water, CO_{2}, CO or other common small molecules has this mass."}`);
+  if (molar) steps.push(`One mole of ${hundred === undefined ? "the compound" : `what was there at ${figure(hundred)} ${t.xUnit === "K" ? "K" : "\u00b0C"}`} weighs ${figure(more.molar!, 5)} g, and ${figure(lost)}% of that is ${molar.toFixed(1)} g.${fits.length ? ` ${fits.map((f) => `${f.text} ${/^\d/.test(f.text) ? "weigh" : "weighs"} ${f.mass.toFixed(1)} g`).join(", ")}.` : gain || !whole ? "" : " No small number of water, CO_{2}, CO or other common small molecules has this mass."}`);
   const cautions: string[] = [];
   for (const q of rows.filter((v) => v === r || !v.out)) {
     const which = q === r ? "this step" : `the step at ${degrees(q.at, 0)}`;
@@ -193,7 +195,7 @@ export function lossReport(t: Mass, rows: LossRow[], r: LossRow, more: LossExtra
     written: {
       result: `${t.name}: ${said.length ? `${losses ? (said.length > 1 ? "mass losses of " : "a mass loss of ") : "changes in mass of "}${list(said)}` : "no change in mass"}${left ? `, with ${share(left.mass)} left at ${left.at.toFixed(0)} \u00b0C` : ""}.`,
       method: [
-        { text: `Mass losses are the difference between the masses before and after each step of the TGA curve, in % of ${t.prep?.whole !== undefined ? "the mass that was taken as 100%" : "the mass at the beginning"}. Steps that run into each other were parted where the mass changed most slowly.`, cites: [CITE.iso4] },
+        { text: `Mass losses are the difference between the masses before and after each step of the TGA curve, in % of ${hundred !== undefined ? "the mass that was taken as 100%" : "the mass at the beginning"}. Steps that run into each other were parted where the mass changed most slowly.`, cites: [CITE.iso4] },
         { text: "Temperatures of steps are those of the peaks of the first derivative (DTG)." },
       ],
     },

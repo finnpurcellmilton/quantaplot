@@ -3,7 +3,7 @@
 import { type BarStyle, isStack } from "../core/bars";
 import { KIND_NAME, yLabel } from "../core/labels";
 import { asNmr } from "../core/nmr";
-import { inShort, rescale, setPrep } from "../core/prepare";
+import { inShort, leftOf, rescale, setPrep } from "../core/prepare";
 import { RADIATION, radiationOf } from "../core/powder";
 import { TUBES } from "../core/scattering";
 import type { Kind, XUnit } from "../core/types";
@@ -133,7 +133,7 @@ function scanRow(name: string, mine: Trace[]): HTMLElement {
     el("div", { className: "more" }, what, el("span", {}, about)),
     el("div", { className: "more" }, map, apart),
     ...done.map((d) => el("p", { className: "small done" }, rich(capital(d)))),
-    ...[...new Set(mine.flatMap((t) => t.warnings))].map((w) => el("p", { className: "warn" }, w)),
+    ...[...new Set(mine.flatMap((t) => [...t.warnings, ...leftOf(t)]))].map((w) => el("p", { className: "warn" }, rich(w))),
     ...(readingOf(mine[0]) ? [readingOf(mine[0])!] : []),
   );
 }
@@ -314,10 +314,10 @@ function list(): void {
         p.append(rich(capital(done)));
         li.append(p);
       }
-      for (const w of new Set(ways.flatMap((o) => o.warnings))) {
+      for (const w of new Set(ways.flatMap((o) => [...o.warnings, ...leftOf(o)]))) {
         const p = document.createElement("p");
         p.className = "warn";
-        p.textContent = w;
+        p.append(rich(w));
         li.append(p);
       }
       const how = readingOf(t);

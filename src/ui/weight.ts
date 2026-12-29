@@ -1,6 +1,7 @@
 import type { FigureLabel, Under } from "../core/figure";
 import { rateCurve, weighingOf, widthFor } from "../core/gravimetry";
 import { GONE, goneAt, leaving, leftAt, lossNear, lossReport, lossRows, molarMassOf, share, wholeMass, type LossOptions, type LossRow } from "../core/losses";
+import { doneOf } from "../core/prepare";
 import { valueAt } from "../core/process";
 import type { Trace } from "../core/trace";
 import type { Spectrum } from "../core/types";
@@ -79,7 +80,7 @@ export function weightTool(p: Parts): WeightTool {
         host.redraw();
       }, "1")),
       field("What is left at (\u00b0C)", number(set.end, "Temperature at which the rest is read, in \u00b0C", (v) => (set.end = v), weighingOf(t).x.at(-1)!.toFixed(0))),
-      field(t.prep?.whole === undefined ? "Molar mass or formula" : "Molar mass or formula of what is 100% now", molar),
+      field(doneOf(t).whole === undefined ? "Molar mass or formula" : "Molar mass or formula of what is 100% now", molar),
       field("On the figure", choice([["loss", "Losses"], ["both", "Losses and temperatures"], ["temps", "Temperatures"], ["none", "Nothing"]], set.write, "What is written at the steps", (v) => {
         set.write = v as typeof set.write;
         host.redraw();
@@ -248,7 +249,7 @@ export function weightTool(p: Parts): WeightTool {
     says(all) {
       if (!set.on || set.write === "none" || !all.some((t) => t.kind === "tga" && isHeat(t.xUnit) && rowsOf(t).some((r) => !r.out))) return "";
       const degree = `temperatures of the fastest change in ${host.unit() === "K" ? "K" : "\u00b0C"}`;
-      return set.write === "temps" ? degree : `changes in mass in % of ${all.some((t) => t.prep?.whole !== undefined) ? "the mass that was taken as 100%" : "the mass at the beginning"}${set.write === "both" ? `, with ${degree}` : ""}`;
+      return set.write === "temps" ? degree : `changes in mass in % of ${all.some((t) => doneOf(t).whole !== undefined) ? "the mass that was taken as 100%" : "the mass at the beginning"}${set.write === "both" ? `, with ${degree}` : ""}`;
     },
     labels(plotted) {
       if (!set.on || set.write === "none") return [];

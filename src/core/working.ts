@@ -1,8 +1,8 @@
 import { BROAD, findFeatures, flatBackground, flatTop, measurePeak, stretchOf, type Feature, type Peak } from "./peak";
 import { list } from "./labels";
 import { noise } from "./fit";
-import type { Prep } from "./prepare";
-import { type Points, toUnit, usable } from "./process";
+import { doneOf, type Prep } from "./prepare";
+import { toUnit, usable, type Points } from "./process";
 import { sampleIn } from "./samples";
 import { CITE, type Source } from "./sources";
 import { canTauc, fitEdge, inDoubt, isGap, isPercent, lifted, ONSET, onset, suggestRange, tauc, type Edge, type Transition } from "./tauc";
@@ -475,7 +475,10 @@ export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solut
   const out: Report = { results: [], steps: [], cautions: [], sources: [BROUWER], written: { result: "", method: [] } };
   const at = o.excitation === undefined ? "" : ` at ${figure(o.excitation)} nm`;
   // two solutions can only be compared in cells of one width, so one that wasn't corrected is taken to have stood in the same cell as those that were
-  const cells = new Map([...o.sample, ...o.reference].flatMap(({ emission: { prep } }) => (prep?.inner ? [[prep.inner.cell / prep.inner.path, prep.inner.cell] as const] : [])));
+  const cells = new Map([...o.sample, ...o.reference].flatMap(({ emission }) => {
+    const { inner } = doneOf(emission);
+    return inner ? [[inner.cell / inner.path, inner.cell] as const] : [];
+  }));
   const [[over, wide]] = cells.size === 1 ? cells : [[1, 1] as const];
   let doubted = false;
   const lost = new Map<Cuvette, Lost>();
@@ -489,7 +492,7 @@ export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solut
         const [a, b] = flat.map((v) => convertX(v, emission.xUnit, "nm")).sort((p, q) => p - q);
         out.cautions.push(`The top of ${emission.name} is flat from ${a.toFixed(0)} to ${b.toFixed(0)} nm, with several readings of the same value, so the detector was probably saturated. Its area is too small, which makes the yield too ${role === "Sample" ? "low" : "high"}. Measure it again with narrower slits, and the ${role === "Sample" ? "reference" : "sample"} with the same ones.`);
       }
-      const { inner } = emission.prep ?? {};
+      const { inner } = doneOf(emission);
       // the light of a corrected spectrum rises with the absorbance over the path in the fluorescence cell
       const a = absorbance * (inner ? inner.cell / inner.path : over);
       const within = a === absorbance ? "" : ` for the ${figure(inner ? inner.cell : wide)} cm of the fluorescence cell`;
@@ -517,7 +520,7 @@ export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solut
 
   out.steps.push("\u03a6 = \u03a6_{r} \u00d7 (I/f) / (I_{r}/f_{r}) \u00d7 n^{2}/n_{r}^{2}. I is the integrated emission, f = 1 \u2212 10^{\u2212A} is the fraction of light absorbed, n is the refractive index of the solvent, and r marks the reference.");
   if (cells.size > 1) out.cautions.push("The solutions stood in cells of different widths. Their emission can only be compared if the instrument collects light from the whole width of each. Measure them in the same cell.");
-  const straight = [...o.sample, ...o.reference].filter((c) => c.emission.prep?.inner).length;
+  const straight = [...o.sample, ...o.reference].filter((c) => doneOf(c.emission).inner).length;
   const all = o.sample.length + o.reference.length;
   const [sample, reference] = [solve(o.sample, "Sample"), solve(o.reference, "Reference")];
   const y = relativeYield(sample, reference, o.n, o.nRef, o.phiRef);
@@ -579,11 +582,11 @@ export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solut
     },
     ...(o.sample.length > 1 || o.reference.length > 1 ? [{ text: `For a series of dilutions, I/f was taken as the slope of I against f through zero.${scatter ? ` The error given is the standard error of the slopes${known ? `, together with that of the reference (\u00b1${o.standard!.error})` : ", without that of the reference"}.` : ""}` }] : []),
     // where they were corrected here, that is said with the other steps
-    ...([...o.sample, ...o.reference].every((c) => c.emission.prep?.response) ? [] : [{ text: [...o.sample, ...o.reference].every(byInstrument) ? "The emission spectra were corrected for the response of the instrument by its own program." : "[Say whether the emission spectra were corrected for the response of the detector.]" }]),
+    ...([...o.sample, ...o.reference].every((c) => doneOf(c.emission).response) ? [] : [{ text: [...o.sample, ...o.reference].every(byInstrument) ? "The emission spectra were corrected for the response of the instrument by its own program." : "[Say whether the emission spectra were corrected for the response of the detector.]" }]),
   );
-  const seen = [...o.sample, ...o.reference].filter((c) => c.emission.prep?.response);
+  const seen = [...o.sample, ...o.reference].filter((c) => doneOf(c.emission).response);
   out.cautions.push(...unlike([...o.sample, ...o.reference], o.excitation));
-  if (seen.length && (seen.length < all || new Set(seen.map((c) => c.emission.prep!.response!.name)).size > 1)) out.cautions.push("Not all of these spectra were corrected for the detector in the same way, so they can\u2019t be compared. Do the same to each under \u201cPrepare the data\u201d.");
+  if (seen.length && (seen.length < all || new Set(seen.map((c) => doneOf(c.emission).response!.name)).size > 1)) out.cautions.push("Not all of these spectra were corrected for the detector in the same way, so they can\u2019t be compared. Do the same to each under \u201cPrepare the data\u201d.");
   if (y.phi > 1) out.cautions.unshift("The answer is above 100%, so one of the inputs must be wrong.");
   const s = o.standard;
   if (s && o.excitation !== undefined && (o.excitation < s.excitation[0] || o.excitation > s.excitation[1])) out.cautions.push(`${s.name} is recommended for excitation from ${s.excitation[0]} to ${s.excitation[1]} nm.`);
@@ -591,7 +594,7 @@ export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solut
 }
 
 /** The file says that the program of the instrument has corrected this emission. */
-const byInstrument = ({ emission }: Cuvette): boolean => emission.recorded?.corrected === true && !emission.prep?.response;
+const byInstrument = ({ emission }: Cuvette): boolean => emission.recorded?.corrected === true && !doneOf(emission).response;
 
 /** What the files say was different between the spectra of a relative quantum yield, which have to be recorded in the same way. */
 function unlike(all: Cuvette[], excitation?: number): string[] {
@@ -613,7 +616,7 @@ function unlike(all: Cuvette[], excitation?: number): string[] {
   const strength = differ((c) => c.emission.recorded?.sensitivity);
   if (strength) out.push(`The files say that these spectra were recorded with different sensitivities of the detector: ${strength}. Measure both with the same one.`);
   else if (spectra.some((c) => /^auto/i.test(c.emission.recorded?.sensitivity ?? ""))) out.push("The files give the sensitivity of the detector as \u201cAuto\u201d, so they don\u2019t tell which one was used. Measure sample and reference both with High, or both with Low, and it is sure to be the same.");
-  const raw = spectra.filter((c) => c.emission.recorded?.corrected === false && !c.emission.prep?.response);
+  const raw = spectra.filter((c) => c.emission.recorded?.corrected === false && !doneOf(c.emission).response);
   if (raw.length) out.push(raw.length < spectra.length && spectra.some(byInstrument) ? `The program of the instrument corrected some of these spectra for the lamp and the detector, but not ${raw.map((c) => c.emission.name).join(", ")}. Export all of them corrected.` : `The file${raw.length > 1 ? "s" : ""} of ${raw.map((c) => c.emission.name).join(", ")} hold${raw.length > 1 ? "" : "s"} raw readings. If sample and reference shine in different colours, export the corrected ones from the program of the instrument, or correct them under \u201cPrepare the data\u201d.`);
   return out;
 }

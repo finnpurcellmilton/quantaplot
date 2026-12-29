@@ -1,15 +1,19 @@
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { asMember, average, canPrepare, inShort, prepare, preparation, rescale, savitzkyGolay, setPrep, tidyPrep, type Blank, type Preparable } from "../src/core/prepare";
+import { asMember, average, canPrepare, inShort, leftOf, preparation, prepare, rescale, savitzkyGolay, setPrep, tidyPrep, type Blank, type Prep, type Preparable } from "../src/core/prepare";
 import { usable } from "../src/core/process";
 import type { Kind } from "../src/core/types";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
 import type { Trace } from "../src/core/trace";
 import { sayUnit } from "../src/ui/charges";
+import { yieldReport } from "../src/core/working";
 import { gauss, noise } from "./make";
 
 const wave = Array.from({ length: 401 }, (_, i) => 400 + i);
 const trace = (y: (x: number) => number, kind: Kind = "absorption", name = "Dots"): Preparable & { name: string } => ({ name, kind, xUnit: "nm", yUnit: "", x: Float64Array.from(wave), y: Float64Array.from(wave, y) });
 const blank = (y: (x: number) => number, more: Partial<Blank> = {}): Blank => ({ name: "Toluene", kind: "absorption", yUnit: "", times: 1, x: Float64Array.from(wave), y: Float64Array.from(wave, y), ...more });
+/** Readings where no trace here has any. */
+const FAR = { x: Float64Array.of(1, 2), y: Float64Array.of(1, 1) };
 const near = (got: ArrayLike<number>, want: (x: number) => number, x: ArrayLike<number>) => Array.from(got).forEach((v, i) => expect(v).toBeCloseTo(want(x[i]), 9));
 
 describe("smoothing", () => {
@@ -68,7 +72,7 @@ describe("preparing a trace", () => {
     const p = prepare(t, t, { blank: short });
     expect([p.x[0], p.x[p.x.length - 1], p.y[0]]).toEqual([500, 600, 0.5]);
     expect(p.notes[0]).toContain("300 of 401 readings were left out");
-    expect(prepare(t, t, { blank: blank(() => 0, { x: Float64Array.of(1, 2), y: Float64Array.of(0, 0) }) }).notes[0]).toContain("nothing was changed");
+    expect(prepare(t, t, { blank: blank(() => 0, FAR) }).notes[0]).toContain("so it wasn't used as a blank");
     const none = prepare(t, t, { level: [900, 950], keep: [900, 950] });
     expect(none.y).toEqual(t.y);
     expect(none.notes).toHaveLength(2);
@@ -93,6 +97,70 @@ describe("preparing a trace", () => {
     expect(average([a])).toContain("two traces or more");
     expect(average([a, trace(() => 1, "emission")])).toContain("same kind");
     expect(average([a, { ...a, x: a.x.map((v) => v + 1000) }])).toContain("same range");
+  });
+});
+
+describe("a step that can't be taken", () => {
+  const lamp = { name: "Lamp", xUnit: "nm" as const };
+  const inner = (x: number[]) => ({ inner: { ...lamp, x: Float64Array.from(x), y: Float64Array.from(x, () => 0.1), path: 1, cell: 1, fixed: 450 } });
+  const CANT: [what: string, kind: Kind, step: Prep, why: string][] = [
+    ["a detector", "emission", { response: { ...lamp, ...FAR, divide: true } }, "Lamp doesn't cover the range of this trace"],
+    ["an absorption that stops before the excitation", "emission", inner([500, 800]), "Lamp doesn't reach 450 nm"],
+    ["an absorption that stops before the emission", "emission", inner([449.5, 450.5]), "Lamp doesn't cover the range of this trace"],
+    ["a blank", "absorption", { blank: blank(() => 0, FAR) }, "Toluene doesn't cover the range of this trace"],
+    ["scattered light", "absorption", { under: { way: "scatter", range: [700, 800] } }, "isn\u2019t above zero"],
+    ["a baseline at zero", "absorption", { level: [900, 950] }, "No readings lie in the range to set to zero"],
+    ["a part to keep", "absorption", { keep: [900, 950] }, "No readings lie in the range to keep"],
+    ["smoothing", "absorption", { smooth: 501 }, "There are only 401 readings"],
+  ];
+  const make = (kind: Kind) => trace((v) => (v < 690 ? gauss(v, 550, 30) : -0.01), kind);
+
+  it.each(CANT)("is left out, said, and never written about: %s", (_, kind, step, why) => {
+    const [t, alone] = [make(kind), make(kind)];
+    setPrep(alone, { times: 10 });
+    const notes = setPrep(t, { ...step, times: 10 });
+    expect(notes.join()).toContain(why);
+    expect(leftOf(t)).toEqual([expect.stringContaining(why)]);
+    // the others are taken all the same
+    expect([t.y, inShort(t), preparation([t])]).toEqual([alone.y, inShort(alone), preparation([alone])]);
+    expect([t.averaged, asMember(t)]).toEqual([undefined, asMember(alone)]);
+    // it can be put right later
+    expect(Object.keys(t.prep!)).toEqual(expect.arrayContaining(Object.keys(step)));
+  });
+
+  it("that finds nothing to do isn't written about either", () => {
+    const t = make("absorption");
+    expect(setPrep(t, { spikes: 15 })).toEqual(["No spikes were found."]);
+    expect([leftOf(t), inShort(t), preparation([t])]).toEqual([[], "", []]);
+    const w: Preparable & { name: string } = { ...make("tga"), xUnit: "C", yUnit: "%" };
+    expect(setPrep(w, { whole: 900 })[0]).toContain("lies outside this curve");
+    expect([inShort(w), preparation([w])]).toEqual(["", []]);
+  });
+
+  it("leaves a quantum yield with emission that wasn't corrected", () => {
+    const emission = make("emission");
+    const said = () => yieldReport({ sample: [{ emission, absorbance: 0.05 }], reference: [{ emission, absorbance: 0.05 }], excitation: 420, background: false, n: 1.33, nRef: 1.33, phiRef: 0.5 }).written.method.map((m) => m.text).join();
+    setPrep(emission, { response: { ...lamp, ...FAR, divide: true } });
+    expect(said()).toContain("[Say whether the emission spectra were corrected");
+    setPrep(emission, { response: { ...lamp, x: Float64Array.from(wave), y: Float64Array.from(wave, () => 2), divide: true } });
+    expect(said()).not.toContain("[Say whether");
+  });
+
+  it("kept the others from being taken before 0.35, which is put right on opening", () => {
+    const t = { ...make("absorption"), id: 1, prep: { blank: blank(() => 0, FAR), times: 10 } };
+    const work = { pictures: [], controls: {}, view: { group: "photon", unit: "nm", normalise: "none", normaliseChosen: false }, structures: [], measure: {}, traces: [{ ...t, raw: { x: t.x, y: t.y } }] };
+    const back = readWork(writeWork(work as never, "0.34.0")).traces[0];
+    expect([...back.y]).toEqual([...t.y].map((v) => 10 * v));
+  });
+
+  // `prep` is what was asked for, so whatever is said or worked out from it could be wrong
+  it("is asked for with doneOf by all but the form", () => {
+    const FORM = ["core/prepare.ts", "core/work.ts", "ui/prepare.ts", "ui/charged.ts", "ui/charges.ts"];
+    const files = readdirSync("src", { recursive: true }).map((f) => String(f).replaceAll("\\", "/")).filter((f) => f.endsWith(".ts") && !FORM.includes(f));
+    expect(files.length).toBeGreaterThan(100);
+    // where the excitation stood was typed for a correction, and is right whatever became of that
+    const wrong = files.filter((f) => /\bprep\??!?\.(response|inner(?!\?\.fixed)|under|whole|level|smooth|keep)\b/.test(readFileSync(`src/${f}`, "utf8")));
+    expect(wrong).toEqual([]);
   });
 });
 
@@ -141,7 +209,7 @@ describe("a blank in another unit", () => {
   it("isn't subtracted where it can't be, and the page says so", () => {
     const [t, current] = [run(1200, "mAU"), run(2e-6, "A", "cv")];
     for (const unit of ["pA", "counts", ""]) expect(less(t, run(600, unit)).y).toEqual(t.y);
-    expect(less(t, run(600, "pA")).notes).toEqual(["Blank gives signal (pA) and this trace absorbance (mAU), so nothing was changed."]);
+    expect(less(t, run(600, "pA")).notes).toEqual(["Blank gives signal (pA) and this trace absorbance (mAU), so it wasn't used as a blank."]);
     for (const unit of ["A/cm2", ""]) expect(less(current, run(1e-6, unit, "cv")).y).toEqual(current.y);
     expect(top(less(current, run(1e-6, "A", "cv")).y)).toBeCloseTo(1e-6, 12);
   });

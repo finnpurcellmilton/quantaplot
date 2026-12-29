@@ -1,6 +1,7 @@
 import type { FigureLabel, Series } from "../core/figure";
 import { DISTINCT } from "../core/palette";
 import { photons, sphereRanges, sphereReport, sphereYield, type Filled, type SphereInput } from "../core/sphere";
+import { doneOf } from "../core/prepare";
 import type { Trace } from "../core/trace";
 import { exampleSphere } from "../example";
 import { choice, el } from "./dom";
@@ -123,7 +124,7 @@ export function sphereTool(p: Parts, way: () => HTMLElement): ToolPanel {
     );
   }
 
-  const corrected = (o: { traces: Trace[] }) => o.traces.every((t) => t.prep?.response !== undefined);
+  const corrected = (o: { traces: Trace[] }) => o.traces.every((t) => doneOf(t).response !== undefined);
 
   function result(): void {
     if (scans().length < 2) {

@@ -131,9 +131,10 @@ export interface Preparable extends Points {
   averaged?: Member[];
 }
 
-export function asMember({ name, prep }: { name: string; prep?: Prep }): Member {
-  if (!prep) return { name };
-  const { blank: b, response: r, inner: i, ...rest } = prep;
+export function asMember(t: { name: string } & Asked): Member {
+  const { name } = t;
+  const { blank: b, response: r, inner: i, ...rest } = doneOf(t);
+  if (!t.prep) return { name };
   return { name, prep: { ...rest, ...(b && { blank: { name: b.name, times: b.times } }), ...(r && { response: { name: r.name, divide: r.divide } }), ...(i && { inner: { name: i.name, path: i.path, cell: i.cell, fixed: i.fixed } }) } };
 }
 
@@ -225,12 +226,12 @@ export function savitzkyGolay({ x, y }: Points, n: number): Float64Array {
 export interface Prepared extends Points {
   /** What the user should know about the result. */
   notes: string[];
+  /** The steps that were taken. Not all that is asked for can be done: a blank may not reach the trace. */
+  done: Prep;
+  /** Why the others were left out. */
+  left: string[];
   /** The curve that was taken off under the bands. */
   under?: Points;
-  /** The power of the wavelength that scattered light was found to fall with. */
-  power?: number;
-  /** That power isn't the one that fits best, since that one can't be scattering. */
-  held?: boolean;
 }
 
 /** The value of a curve at a position in the unit of another trace. */
@@ -252,7 +253,16 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
   let { x, y, errors, called } = raw;
   const unit = t.xUnit ?? "other";
   const notes: string[] = [];
+  const done: Prep = {};
+  const left: string[] = [];
   const more: Partial<Prepared> = {};
+  /** One step that can't be taken doesn't keep the others from being taken. */
+  const leave = (why: string) => {
+    notes.push(why);
+    left.push(why);
+  };
+  /** Whether there are two readings or more for which a step can be worked out with these. */
+  const reach = (with_: ArrayLike<number>) => x.filter((_, i) => Number.isFinite(y[i] + with_[i])).length > 1;
   const only = (keep: (i: number) => boolean) => ({ x, y, errors, called } = pick({ x, y, errors, called }, [...x.keys()].filter(keep)));
   /** Multiply the readings, and the errors of a table with them. */
   const multiply = (by: (i: number) => number) => {
@@ -265,10 +275,16 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
     if (x.length < had) notes.push(`${had - x.length} of ${had} readings were left out, because ${step}.`);
   };
   const of: Of = { kind: t.kind, xUnit: unit };
-  if (p.charge && isPhoto(t)) x = x.map((v) => v + p.charge!.to - p.charge!.at);
+  if (p.charge && isPhoto(t)) {
+    x = x.map((v) => v + p.charge!.to - p.charge!.at);
+    done.charge = p.charge;
+  }
   if (p.spikes && canSpike(of)) {
     const found = spikesIn({ x, y }, p.spikes);
-    if (found.length) y = without({ x, y }, found);
+    if (found.length) {
+      y = without({ x, y }, found);
+      done.spikes = p.spikes;
+    }
     const at = found.slice(0, 8).map((s) => Number(((x[s.from] + x[s.to]) / 2).toPrecision(5)));
     notes.push(found.length ? `${found.length === 1 ? "One spike was" : `${found.length} spikes were`} taken away, at ${list(at.map(String))}${found.length > 8 ? " and further on" : ""}${NAMED[unit] ? ` ${bareUnit(unit)}` : ""}. Check that none of them was a band.` : "No spikes were found.");
   }
@@ -277,11 +293,12 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
     const c = r ? curveAt(r, v, unit) : 1;
     return c > 0 ? (r?.divide ? 1 / c : c) : NaN;
   };
-  if (r && canCorrect(of)) {
-    if (x.filter((v) => Number.isFinite(byDetector(v))).length < 2) return { ...raw, notes: [...notes, `${r.name} doesn't cover the range of this trace, so nothing was changed.`] };
+  if (r && canCorrect(of) && !reach(x.map(byDetector))) leave(`${r.name} doesn't cover the range of this trace, so it wasn't corrected for the detector.`);
+  else if (r && canCorrect(of)) {
     multiply((i) => byDetector(x[i]));
     if (t.recorded?.corrected) notes.push("The file says that the program of the instrument has corrected this spectrum already. Now it is corrected twice.");
     known(`${r.name} doesn't reach them`);
+    done.response = r;
   }
   if (inner && canCorrect(of)) {
     const scale = inner.cell / inner.path;
@@ -301,42 +318,58 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
       return a < 0 ? 0 : a;
     };
     const there = absorbance(convertX(inner.fixed, "nm", unit));
-    if (!Number.isFinite(there)) return { ...raw, notes: [...notes, `${inner.name} doesn't reach ${figureOf(inner.fixed)} nm, so nothing was changed.`] };
     const here = x.map(absorbance);
-    const total = Math.max(...here.filter(Number.isFinite)) + there;
-    multiply((i) => 10 ** ((there + here[i]) / 2));
-    known(`${inner.name} doesn't reach them`);
-    if (x.length < 2) return { ...raw, notes: [...notes, `${inner.name} doesn't cover the range of this trace, so nothing was changed.`] };
-    if (below < -DARK) notes.push(`${inner.name} goes down to ${below.toFixed(2)} there. No sample has an absorbance below zero, so it was taken as zero. Check its blank and baseline.`);
-    if (total > DEEPEST) notes.push(`The absorbance at both wavelengths adds up to ${total.toFixed(1)}. This correction holds up to about ${DEEPEST}, so dilute the sample and measure it again.`);
-    else notes.push(`At most ${Math.round(100 * (1 - 10 ** (-total / 2)))}% of the light was lost, at an absorbance of ${total.toFixed(2)} for both wavelengths together.`);
+    const without = "so this trace wasn't corrected for the inner filter effect";
+    if (!Number.isFinite(there)) leave(`${inner.name} doesn't reach ${figureOf(inner.fixed)} nm, ${without}.`);
+    else if (!reach(here)) leave(`${inner.name} doesn't cover the range of this trace, ${without}.`);
+    else {
+      const total = Math.max(...here.filter(Number.isFinite)) + there;
+      multiply((i) => 10 ** ((there + here[i]) / 2));
+      known(`${inner.name} doesn't reach them`);
+      if (below < -DARK) notes.push(`${inner.name} goes down to ${below.toFixed(2)} there. No sample has an absorbance below zero, so it was taken as zero. Check its blank and baseline.`);
+      if (total > DEEPEST) notes.push(`The absorbance at both wavelengths adds up to ${total.toFixed(1)}. This correction holds up to about ${DEEPEST}, so dilute the sample and measure it again.`);
+      else notes.push(`At most ${Math.round(100 * (1 - 10 ** (-total / 2)))}% of the light was lost, at an absorbance of ${total.toFixed(2)} for both wavelengths together.`);
+      done.inner = inner;
+    }
   }
   if (p.blank && canBlank(t)) {
     const b = p.blank;
     const scale = blankScale(t, b);
-    if (scale === undefined) return { ...raw, notes: [`${b.name} gives ${reads(b)} and this trace ${reads(t)}, so nothing was changed.`] };
     // a blank that was measured on the same instrument needs the same correction
-    const under = x.map((v) => scale * valueAt(b, v) * (r && canCorrect(of) && !b.corrected ? byDetector(v) : 1));
+    const under = x.map((v) => (scale ?? NaN) * valueAt(b, v) * (done.response && !b.corrected ? byDetector(v) : 1));
     const full = isPercent(b) ? 100 : 1;
-    if (isLight(t)) multiply((i) => (under[i] > 0 ? full / under[i] : NaN));
-    else y = y.map((v, i) => v - b.times * under[i]);
-    const had = x.length;
-    only((i) => Number.isFinite(y[i]));
-    if (x.length < 2) return { ...raw, notes: [`${b.name} doesn't cover the range of this trace, so nothing was changed.`] };
-    if (x.length < had) notes.push(`${had - x.length} of ${had} readings were left out, because the blank ${isLight(t) ? "lets no light through there or " : ""}doesn't reach them.`);
+    if (scale === undefined) leave(`${b.name} gives ${reads(b)} and this trace ${reads(t)}, so it wasn't used as a blank.`);
+    else if (!reach(under.map((v) => (isLight(t) && v <= 0 ? NaN : v)))) leave(`${b.name} ${isLight(t) ? "lets no light through here or " : ""}doesn't cover the range of this trace, so it wasn't used as a blank.`);
+    else {
+      if (isLight(t)) multiply((i) => (under[i] > 0 ? full / under[i] : NaN));
+      else y = y.map((v, i) => v - b.times * under[i]);
+      const had = x.length;
+      only((i) => Number.isFinite(y[i]));
+      if (x.length < had) notes.push(`${had - x.length} of ${had} readings were left out, because the blank ${isLight(t) ? "lets no light through there or " : ""}doesn't reach them.`);
+      done.blank = b;
+    }
   }
-  if (p.flip && canTurn(of)) y = y.map((v) => -v);
-  if (p.mass && t.kind === "dsc" && canWeigh({ ...of, yUnit: t.yUnit, recorded: t.recorded })) {
+  if (p.flip && canTurn(of)) {
+    y = y.map((v) => -v);
+    done.flip = true;
+  }
+  // the mass on a thermobalance changes nothing here, but the tools count with it
+  if (p.mass && canWeigh({ ...of, yUnit: t.yUnit, recorded: t.recorded })) done.mass = p.mass;
+  if (done.mass && t.kind === "dsc") {
     // 1 mW for each mg is 1 W for each g, and what the instrument divided already gets the new mass
-    const by = (t.yUnit === "mW" ? 1 : massOf({ recorded: t.recorded })!) / p.mass;
+    const by = (t.yUnit === "mW" ? 1 : massOf({ recorded: t.recorded })!) / done.mass;
     multiply(() => by);
   }
   if (p.whole !== undefined && canWhole(of)) {
     const at = wholeAt({ x, y }, p.whole);
-    if (at > 0) multiply(() => 100 / at);
-    else notes.push(`${figureOf(p.whole)}${NAMED[unit] ?? ""} lies outside this curve, so the mass there couldn't be taken as 100%.`);
+    if (at > 0) {
+      multiply(() => 100 / at);
+      done.whole = p.whole;
+    } else leave(`${figureOf(p.whole)}${NAMED[unit] ?? ""} lies outside this curve, so the mass there couldn't be taken as 100%.`);
   }
   if (canCharge(of)) {
+    // it changes no reading by itself, but the sign of the next step and the tools go by it
+    if (p.down !== undefined) done.down = p.down;
     if (p.resistance && canResist({ ...of, yUnit: t.yUnit })) {
       const ohms = p.down ? -p.resistance : p.resistance;
       const moved = x.map((v, i) => v - y[i] * ohms);
@@ -344,13 +377,21 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
       const back = moved.reduce((n, v, i) => n + (i > 0 && v < moved[i - 1] - 0.002 * (last - first) ? 1 : 0), 0);
       if (back > FOLDED * x.length) notes.push(`With ${figureOf(p.resistance)} ${ohmsOf(t)} the potential runs back on itself in places, so this is more than the resistance can be.`);
       ({ x, y, errors, called } = pick({ x: moved, y, errors, called }, inOrder(moved, y)));
+      done.resistance = p.resistance;
     }
-    if (p.against?.shift && canRefer(of)) x = x.map((v) => v + p.against!.shift);
-    if (p.area && t.yUnit === "A") multiply(() => 1 / p.area!);
+    if (p.against && canRefer(of)) {
+      x = x.map((v) => v + p.against!.shift);
+      done.against = p.against;
+    }
+    if (p.area && t.yUnit === "A") {
+      multiply(() => 1 / p.area!);
+      done.area = p.area;
+    }
   }
   if (p.area && isImpedance(t.kind) && t.yUnit === "ohm") {
     x = x.map((v) => v * p.area!);
     multiply(() => p.area!);
+    done.area = p.area;
   }
   const { under } = p;
   if (under?.way === "smooth" && canSmooth({ ...of, x })) {
@@ -360,13 +401,14 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
       if (x.filter((v) => v >= a && v <= b).length > 1) only((i) => x[i] >= a && x[i] <= b);
     }
     const z = smoothBaseline({ x, y }, under.width);
-    if (!z) notes.push("There are too few readings for a smooth baseline, so that step was left out.");
+    if (!z) leave("There are too few readings for a smooth baseline, so that step was left out.");
     else {
       if (t.kind === "absorption") notes.push("A smooth baseline also takes away absorption that rises steadily towards short wavelengths, as that of quantum dots does. For scattered light, choose that instead.");
       const deepest = y.reduce((m, v, i) => (v - z[i] < y[m] - z[m] ? i : m), 0);
       if (sunk(y, z) > CUTS) notes.push(`The baseline cuts through the spectrum in places, most of all near ${figureOf(Number(x[deepest].toPrecision(3)))}${NAMED[unit] ? ` ${bareUnit(unit)}` : ""}. A smaller width follows it more closely. \u201cPlot what was taken off\u201d shows where it runs.`);
       more.under = { x, y: z };
       y = y.map((v, i) => v - z[i]);
+      done.under = under;
     }
   }
   if (under?.way === "scatter" && canScatter(of)) {
@@ -375,12 +417,12 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
     // what is cut off in the end mustn't hold it down, such as readings with too little light
     const kept = p.keep ? Math.min(...p.keep.map((v) => convertX(v, unit, "nm"))) : 0;
     const s = scatterIn(nm, y, [a, b], kept);
-    if (typeof s === "string") notes.push(s);
+    if (typeof s === "string") leave(s);
     else {
       const z = nm.map((v) => scatterAt(s, v));
       more.under = { x, y: z };
-      more.power = s.power;
-      more.held = s.over !== undefined || s.best > STEEPEST || s.best < 0;
+      const held = s.over !== undefined || s.best > STEEPEST || s.best < 0;
+      done.under = { way: "scatter", range: under.range, power: s.power, ...(held && { held }) };
       y = y.map((v, i) => v - z[i]);
       const power = s.power.toFixed(1);
       const range = `from ${figureOf(a)} to ${figureOf(b)} nm`;
@@ -396,16 +438,21 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
   if (p.level && canShift(t)) {
     const [a, b] = p.level;
     const inside = y.filter((_, i) => x[i] >= a && x[i] <= b);
-    if (!inside.length) notes.push("No readings lie in the range to set to zero, so that step was left out.");
+    if (!inside.length) leave("No readings lie in the range to set to zero, so that step was left out.");
     else {
       const mean = inside.reduce((s, v) => s + v, 0) / inside.length;
       y = y.map((v) => v - mean);
+      done.level = p.level;
     }
   }
-  if (p.times !== undefined && canShift(t)) multiply(() => p.times!);
+  if (p.times !== undefined && canShift(t)) {
+    multiply(() => p.times!);
+    done.times = p.times;
+  }
   if (p.smooth && canCut(t)) {
-    if (x.length < p.smooth) notes.push(`There are only ${x.length} readings, too few to smooth over ${p.smooth}.`);
+    if (x.length < p.smooth) leave(`There are only ${x.length} readings, too few to smooth over ${p.smooth}.`);
     else {
+      done.smooth = p.smooth;
       const lost = flattened({ x, y }, p.smooth);
       if (lost > 0.02) notes.push(`Smoothing over ${p.smooth} readings lowers the tallest band by about ${(100 * lost).toFixed(0)}% and widens it. Use fewer readings to keep its shape.`);
       y = savitzkyGolay({ x, y }, p.smooth);
@@ -416,11 +463,31 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
   if (p.keep && canCut(t)) {
     const [a, b] = p.keep;
     const inside = x.filter((v) => v >= a && v <= b).length;
-    if (inside < 2) notes.push("No readings lie in the range to keep, so that step was left out.");
-    else only((i) => x[i] >= a && x[i] <= b);
+    if (inside < 2) leave("No readings lie in the range to keep, so that step was left out.");
+    else {
+      only((i) => x[i] >= a && x[i] <= b);
+      done.keep = p.keep;
+    }
   }
-  return { x, y, ...(errors && { errors }), ...(called && { called }), notes, ...more };
+  return { x, y, ...(errors && { errors }), ...(called && { called }), notes, done, left, ...more };
 }
+
+type Outcome = Pick<Prepared, "done" | "left">;
+/** What came of the steps that a trace was given, so that it isn't worked out again for every line that is written about it. */
+const outcomes = new WeakMap<Prep, Outcome>();
+type Asked = Pick<Preparable, "kind" | "xUnit"> & Partial<Pick<Preparable, "yUnit" | "recorded" | "prep" | "raw">>;
+function outcome(t: Asked): Outcome {
+  const { prep, raw } = t;
+  // what a mean was made from has no readings any more, and only says what was done
+  if (!prep || !raw) return { done: prep ?? {}, left: [] };
+  const { done, left } = outcomes.get(prep) ?? prepare({ ...t, yUnit: t.yUnit ?? "" }, raw, prep);
+  outcomes.set(prep, { done, left });
+  return { done, left };
+}
+/** The steps that a trace went through. `prep` is what was asked for, which is for the form alone. */
+export const doneOf = (t: Asked): Prep => outcome(t).done;
+/** Why some of what was asked for couldn't be done. */
+export const leftOf = (t: Asked): string[] => outcome(t).left;
 
 /**
  * How much of the tallest band the filter takes away. Smoothing a second time lowers it by about as much again,
@@ -458,8 +525,9 @@ export function setPrep(t: Preparable, prep: Prep): string[] {
     delete t.prep;
     return [];
   }
-  const { notes, power, held, under: _, ...now } = prepare(t, raw, p);
-  if (p.under?.way === "scatter") p.under = { way: "scatter", range: p.under.range, ...(power !== undefined && { power }), ...(held && { held }) };
+  const { notes, done, left, under: _, ...now } = prepare(t, raw, p);
+  if (done.under) p.under = done.under;
+  outcomes.set(p, { done, left });
   Object.assign(t, { raw, prep: p, ...now });
   return notes;
 }
@@ -500,8 +568,8 @@ const figureOf = (v: number) => String(Number(v.toPrecision(4)));
 const between = ([a, b]: [number, number], u: XUnit) => `${Number(a.toPrecision(5))} to ${Number(b.toPrecision(5))}${NAMED[u] ?? ""}`;
 
 /** The steps in a few words each, for the list of traces. */
-export function inShort(t: Pick<Preparable, "kind" | "xUnit" | "prep" | "averaged"> & { yUnit?: string }): string {
-  const p = t.prep ?? {};
+export function inShort(t: Asked & Pick<Preparable, "averaged">): string {
+  const p = doneOf(t);
   return [
     t.averaged && `mean of ${t.averaged.length}`,
     p.charge && p.charge.to !== p.charge.at && isPhoto(t) && `moved by ${signed(p.charge.to - p.charge.at)} eV, for ${p.charge.line} at ${figureOf(p.charge.to)} eV`,
@@ -526,8 +594,8 @@ export function inShort(t: Pick<Preparable, "kind" | "xUnit" | "prep" | "average
 }
 
 /** Sentences for the methods text. Steps that were taken for only some of the traces say which. */
-export function preparation(traces: (Pick<Spectrum, "name" | "kind" | "xUnit" | "loop"> & { yUnit?: string } & Pick<Preparable, "prep" | "averaged">)[]): Sentence[] {
-  const able = traces.filter(canPrepare);
+export function preparation(traces: (Pick<Spectrum, "name" | "loop"> & Asked & Pick<Preparable, "averaged">)[]): Sentence[] {
+  const able = traces.filter(canPrepare).map((t) => ({ ...t, raw: undefined, prep: t.prep && doneOf(t) }));
   // the ways of a voltammogram were all treated alike, and are one curve to a reader
   const curves = new Map(able.filter(canCharge).map((t) => [t.loop ?? t.name, { ...t, name: t.loop === undefined ? t.name : curveName(t.name) }]));
   const all = able.filter((t) => !canCharge(t));

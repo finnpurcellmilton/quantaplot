@@ -7,7 +7,7 @@ import { SORPTION_NUMBERS, SORPTION_TEXTS, type Sorption } from "./adsorption";
 import { ReadError, type Integrated, type Kind, type Radiation, type Recorded, type XUnit } from "./types";
 import { KIND_NAME } from "./labels";
 import type { Photo } from "./photo";
-import { asMember, blankScale, setPrep, tidyPrep, type Curve, type Member, type Prep, type Under } from "./prepare";
+import { blankScale, leftOf, setPrep, tidyPrep, type Curve, type Member, type Prep, type Under } from "./prepare";
 import type { Points } from "./process";
 import type { NoteKind, Spot } from "./notes";
 import type { Inset } from "./panels";
@@ -315,7 +315,7 @@ function memberFrom(m: Record<string, unknown>): Member {
     name: text(m.name),
     ...(p && {
       prep: {
-        ...asMember({ name: "", prep: prepFrom({ ...p, blank: undefined, response: undefined, inner: undefined }) }).prep,
+        ...prepFrom({ ...p, blank: undefined, response: undefined, inner: undefined }),
         ...(b && { blank: { name: text(b.name), times: finite(b.times) ?? 1 } }),
         ...(r && { response: { name: text(r.name), divide: r.divide === true } }),
         ...(i && above(i.fixed) && { inner: { name: text(i.name), path: above(i.path) ?? 1, cell: above(i.cell) ?? 1, fixed: above(i.fixed)! } }),
@@ -364,7 +364,7 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
   const dosy = shifts && !plane ? dosyFrom(t.dosy) : undefined;
   const nmr = shifts && !plane && !dosy ? nmrOf(t.nmr) : undefined;
   const lost = shifts && !plane && !dosy && (isObject(t.plane) || isObject(t.dosy));
-  return {
+  const trace: PackedTrace = {
     id: Number.isInteger(t.id) ? (t.id as number) : i + 1,
     name: text(t.name),
     source: text(t.source),
@@ -408,6 +408,9 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
     color: hex(t.color),
     ...(isObject(t.style) && styleFrom(t.style) && { style: styleFrom(t.style) }),
   };
+  // before 0.35, a blank that couldn't be used kept all other steps from being taken as well, though they were said to be
+  if (trace.prep && leftOf(trace).length) setPrep(trace, trace.prep);
+  return trace;
 }
 
 /** What an instrument said about particles or about an isotherm, as far as it makes sense. */

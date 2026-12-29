@@ -1,6 +1,6 @@
 import { filterEdge, quietPart } from "../core/baseline";
 import { firstWays, curveName, sameWay } from "../core/sweeps";
-import { asMember, average, bareUnit, blankScale, canBlank, canCharge, canCorrect, canCut, canPrepare, canSpread, canScatter, canShift, canSmooth, canSpike, canTurn, canWeigh, canWhole, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
+import { asMember, average, bareUnit, blankScale, canBlank, canCharge, canCorrect, canCut, canPrepare, canScatter, canShift, canSmooth, canSpike, canSpread, canTurn, canWeigh, canWhole, doneOf, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
 import { list as listed, scaledTitle, unitNow, unlike } from "../core/labels";
 import { figure } from "../core/working";
 import { isThermal, rateOfRamp, rateText } from "../core/thermal";
@@ -78,7 +78,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     host.changed([...list, ...mates, ...refresh(list)]);
   }
 
-  const blankOf = (b: Trace, times: number): Blank => ({ id: b.id, name: b.name, kind: b.kind, yUnit: b.yUnit, times, x: b.x, y: b.y, ...(b.prep?.response && { corrected: true }) });
+  const blankOf = (b: Trace, times: number): Blank => ({ id: b.id, name: b.name, kind: b.kind, yUnit: b.yUnit, times, x: b.x, y: b.y, ...(doneOf(b).response && { corrected: true }) });
   /** A voltammogram is taken off way by way, as it was recorded, since the potentials of both are put right afterwards. */
   const blankFor = (t: Trace, b: Trace, times: number): Blank | undefined => {
     if (!canCharge(b)) return blankOf(b, times);

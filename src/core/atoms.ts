@@ -1,6 +1,7 @@
 import { list } from "./labels";
 import { CORES, nameOf, type Core } from "./levels";
 import { countIn, isSurvey, photonName, photonOf, tubeOf } from "./photo";
+import { doneOf } from "./prepare";
 import type { Points } from "./process";
 import { endsOf, GROUND_NAME, groundOf, type Ground, type Under } from "./shirley";
 import { CITE } from "./sources";
@@ -171,7 +172,7 @@ export function atomsReport(sample: string, atoms: Atom[], ways: Ways): Report {
   }
   const units = [...new Set(lines.map((l) => l.trace.yUnit ?? ""))];
   if (units.length > 1 || (units[0] === "counts" && !survey)) doubt("The readings are counts and not counts per second. That is all right only if every region was measured for the same time per reading.");
-  const changed = lines.filter((l) => l.trace.prep?.under || l.trace.prep?.level || l.trace.prep?.times);
+  const changed = lines.filter(({ trace }) => doneOf(trace).under || doneOf(trace).level || doneOf(trace).times);
   if (changed.length) doubt(`${list(changed.map((l) => nameOf(l.core)))} ${changed.length === 1 ? "was" : "were"} changed in height under \u201cPrepare\u201d, which changes the areas.`);
   for (const a of atoms) {
     if (a.area <= 0) doubt(`${name(a)} has no area above its background. Move the ends of its range beside the line, or leave it out.`);

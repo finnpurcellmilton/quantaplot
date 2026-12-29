@@ -21,3 +21,4 @@
 - Dots under about 5 nm have few planes, and their cells come out about 0.1% wrong whatever the error bar says. Dots that mix zinc blende and wurtzite layers fit neither crystal well, and Quantaplot doesn't model such faults.
 - Copper with both Kα lines is assumed where a file doesn't name its X-rays. A menu in the list lets you correct that, also to Kα₁ alone for an instrument with a monochromator that takes Kα₂ out.
 - Patterns that reach further than copper can, to q above 8.2 Å⁻¹, are compared with the crystals and fitted up to there.
+- Open patterns as recorded where you can. Smoothing with a running mean or after Savitzky and Golay is noticed and allowed for, whether it was done here or in another program. Smoothing with a Gaussian or a Fourier filter isn't, and then ripples of the noise can come out as peaks.

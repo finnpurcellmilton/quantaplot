@@ -7,7 +7,7 @@ import { hostsOf, insetSize, letterOn, panelSize, placeOf } from "../core/panels
 import { type Plate, renderPlate } from "../core/plate";
 import { trusted } from "../core/infrared";
 import { nucleusText } from "../core/nmr";
-import { hasNmr, windowOf, without } from "../core/nmrsignals";
+import { beyond, hasNmr, windowOf, without } from "../core/nmrsignals";
 import { blankOutside, darkBelow, divide, normaliser, stackStep, toUnit, type Normalise, type Points } from "../core/process";
 import { radiationOf } from "../core/powder";
 import { isPercent } from "../core/tauc";
@@ -444,7 +444,8 @@ export function draw(): void {
   // there is nothing to read under the pointer in three dimensions
   if (now.geometry.solid) leave();
 
-  const mouse = own?.hint ?? `${now.panels[now.active]?.inset && now.active ? "This is the inset. Choose what it shows, for example by dragging across a part, then press \u201cWhole figure\u201d. " : ""}${measure.dragFits() && measure.dragDoes() ? `Dragging on the figure ${lower(measure.dragDoes())}.` : "Drag across the figure to zoom, or hold Shift to zoom to a box."} Double-click to see everything.`;
+  const beside = !now.range && !own && isNmr(now.group) && options.xRange ? beyond(shown().filter(hasNmr), options.xRange) : "";
+  const mouse = own?.hint ?? `${now.panels[now.active]?.inset && now.active ? "This is the inset. Choose what it shows, for example by dragging across a part, then press \u201cWhole figure\u201d. " : ""}${beside}${measure.dragFits() && measure.dragDoes() ? `Dragging on the figure ${lower(measure.dragDoes())}.` : "Drag across the figure to zoom, or hold Shift to zoom to a box."} Double-click to see everything.`;
   tellHow(mouse, KEYS[r.geometry.solid ? "solid" : own?.read ? "map" : hasParts() ? "plot" : "whole"]);
   const fit = $("fit");
   fit.hidden = !own?.range;

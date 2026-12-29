@@ -1,6 +1,7 @@
 import { list } from "./labels";
 import { nucleusText, type Nmr } from "./nmr";
 import { DRY, expected, findPeaks, fits, integral, knownOf, misplaced, nameSignal, narrowest, paired, perProton, signalsOf, sliceOf, solventLines, upright, type Found, type Known, type NmrPeak, type Signal } from "./nmrpeaks";
+import { SHARP, broadIn, broadSignals, steps, type Broad, type Steps } from "./nmrbroad";
 import type { Points } from "./process";
 import type { Multiplet } from "./multiplet";
 import { SOLVENT } from "./shifts";
@@ -52,6 +53,8 @@ export interface SignalRow {
   weak?: true;
   /** The foot of the much taller line at this place lies under the signal. This share of all that is there was taken off. */
   foot?: { at: number; share: number };
+  /** It is so broad that no line of it stands out, and it was measured by its area. */
+  broad?: Broad;
 }
 
 const offsets = new WeakMap<Float64Array, Map<string, number>>();
@@ -213,8 +216,25 @@ function sizeOf(t: NmrTrace, p: Points, from: number, to: number): Pick<SignalRo
 /** Most of what is there is the foot of another line. Such a signal says nothing about the scale. */
 const rough = (r: Pick<SignalRow, "foot">): boolean => (r.foot?.share ?? 0) > 0.5;
 
-/** The same, with how many clear signals are too weak for the list. */
-function searched(t: NmrTrace): { items: Listed[]; more: number } {
+interface Search {
+  items: Listed[];
+  /** How many clear signals are too weak for the list. */
+  more: number;
+  /** The broad signals, and what is needed to measure one that somebody marks. */
+  broad: Broad[];
+  steps?: Steps;
+}
+const searches = new WeakMap<Float64Array, Map<string, Search>>();
+function searched(t: NmrTrace): Search {
+  const key = [t.nmr.nucleus, t.nmr.mhz, t.nmr.solvent, t.nmr.how.moved, t.nmr.how.by, t.nmr.both].join(" ");
+  const had = searches.get(t.y) ?? new Map<string, Search>();
+  searches.set(t.y, had);
+  let found = had.get(key);
+  if (!found) had.set(key, (found = search(t)));
+  return found;
+}
+
+function search(t: NmrTrace): Search {
   const { nucleus, mhz, solvent, how } = t.nmr;
   const [p, counts] = [pointsOf(t), countable(nucleus)];
   const sized = (s: Signal) => ({ s, ...sizeOf(t, p, s.from, s.to) });
@@ -229,14 +249,41 @@ function searched(t: NmrTrace): { items: Listed[]; more: number } {
   if (unit < Infinity) unit = perProton([...mine, ...weak.filter((a) => a.area >= 0.4 * unit && !rough(a)).map((a) => a.area)]);
   const listed = (s: Signal, skip: boolean): Listed => ({ from: s.from - how.moved, to: s.to - how.moved, ...(skip && { skip }) });
   const large = weak.filter(({ area }) => !counts || area >= 0.03 * unit);
+  const f = mhz || 1;
+  const sharp = linesOf(t, 0.0005).peaks.filter((q) => q.width < SHARP);
+  const clear = (s: { from: number; to: number }) => sharp.some((q) => q.at >= s.from && q.at <= s.to);
+  const busy = [...main, ...weak.filter(({ s }) => clear(s))].map(({ s }): [number, number] => [s.from, s.to]);
+  const seen = nucleus === "1H" && unit < Infinity ? steps(p, f, sharp, [...busy, ...sharp.map((q): [number, number] => [q.at - Math.max(6 * q.width, 10) / f, q.at + Math.max(6 * q.width, 10) / f])], unit) : undefined;
+  const broad = seen ? broadSignals(seen, f, 0.4 * unit) : [];
+  const wide = broad.map((b) => {
+    // tops that noise makes on it aren't signals of their own
+    const parts = large.filter(({ s }) => !clear(s) && Math.abs(tallest(s.peaks).at - b.at) < 1.1 * b.wide);
+    const ends = [...main, ...large.filter((q) => !parts.includes(q))].flatMap(({ s }) => [s.from, s.to]);
+    // two broad ones share the place between them
+    ends.push(...broad.filter((o) => o !== b).map((o) => (b.at * o.wide + o.at * b.wide) / (b.wide + o.wide)));
+    const [from, to] = [Math.max(b.at - 1.1 * b.wide, ...ends.filter((v) => v < b.at)), Math.min(b.at + 1.1 * b.wide, ...ends.filter((v) => v > b.at))];
+    return { parts, item: { from: from - how.moved, to: to - how.moved, ...(!parts.some(({ area }) => area >= 0.5 * unit) && { skip: true }) } };
+  });
   return {
     items: [
       // as large as a signal of the sample, and not quite where water or TMS is
       ...main.map(({ s, area }) => listed(s, s.known ? !(area >= 0.8 * unit && unsure(s.known, tallest(s.peaks).at, t)) : area < least)),
-      ...large.map(({ s, area }) => listed(s, !(area >= 0.5 * unit))),
+      ...large.filter((q) => !wide.some((b) => b.parts.includes(q))).map(({ s, area }) => listed(s, !(area >= 0.5 * unit))),
+      ...wide.map((b) => b.item),
     ].sort((a, b) => a.from - b.from),
     more: more + weak.length - large.length,
+    broad,
+    steps: seen,
   };
+}
+
+/** The area of a part of the spectrum. Where no line stands out, there can be a broad signal. */
+function measured(t: NmrTrace, p: Points, from: number, to: number): Pick<SignalRow, "area" | "foot" | "broad"> {
+  const within = (q: { at: number }) => q.at >= from && q.at <= to;
+  const { broad: all, steps: seen } = searched(t);
+  const found = linesOf(t).peaks.some(within) ? [] : all.filter(within);
+  const broad = found.length ? found : seen && !linesOf(t).peaks.some(within) ? [broadIn(seen, t.nmr.mhz, from, to)] : [];
+  return broad.length === 1 && broad[0] ? { area: broad[0].area, broad: broad[0] } : sizeOf(t, p, from, to);
 }
 
 /** What can be wrong about the water in the list: a line that was taken for it, one that could be it, and one inside a signal. */
@@ -284,6 +331,7 @@ export function doubtsAbout(t: NmrTrace, rows: SignalRow[]): string[] {
   out.push(...aboutWater(t, rows));
   const under = rows.filter((r) => counts && !r.item.skip && rough(r));
   if (under.length) out.push(`Most of what is at ${at(under.map((r) => r.at))} is the foot of the line at ${ppm(under[0].foot!.at, nucleus)}, which is far taller. It is taken off, so ${under.length === 1 ? "the number of this signal is" : "the numbers of these signals are"} rough.`);
+  for (const r of rows) if (r.broad && r.item.skip) out.push(`There is a broad signal at ${ppm(r.at, nucleus)}, about ${r.n.toFixed(1)} ${symbol} and ${Number(r.m.width.toPrecision(2))} Hz wide. It isn\u2019t counted. An acid, an OH or an NH can look like this. Tick it if it is from your sample.`);
   const weak = rows.filter((r) => r.weak && r.item.skip && !r.known);
   if (weak.length && !counts) out.push(`${weak.length === 1 ? "A weaker line is" : `${weak.length} weaker lines are`} in the list but not counted: ${at(weak.map((r) => r.at))}. ${nucleus === "13C" ? "Carbons without hydrogen are often this weak. " : ""}Tick ${weak.length === 1 ? "it" : "them"} if ${weak.length === 1 ? "it is" : "they are"} from your sample.`);
   else if (weak.length) out.push(`${weak.length === 1 ? "A weak signal of less than half a nucleus is" : `${weak.length} weak signals of less than half a nucleus are`} in the list but not counted: ${at(weak.map((r) => r.at))}.`);
@@ -332,13 +380,14 @@ export function rowsOf(t: NmrTrace, items: Listed[], counted?: Counted): SignalR
     // a carbon of the sample can lie among the lines of the solvent, and has its own row
     const ofSolvent = carbon ? all.filter((q) => carbon.has(q)) : [];
     const lines = ofSolvent.length > 1 ? ofSolvent : all;
+    const size = measured(t, p, from, to);
     const key = [from, to, mhz, item.kind].join(" ");
-    let m = had.get(key);
+    let m = size.broad ? { name: "s", J: [], at: size.broad.at * (mhz || 1), width: size.broad.wide * (mhz || 1), off: 0 } : had.get(key);
     if (!m) had.set(key, (m = nucleus === "13C" && !item.kind ? alone(lines, from, to, mhz) : nameSignal(p, { from, to, peaks: lines }, mhz, found.noise, item.kind)));
     const s: Signal | undefined = lines.length ? { from, to, peaks: lines } : undefined;
-    return { item, from, to, m, at: m.at / (mhz || 1), kind: item.kind?.trim() || (m.name === "s" && m.width > 8 ? "br s" : m.name), ...sizeOf(t, p, from, to), n: NaN, known: s && knownOf(s.peaks, nucleus, mhz, solvent, offsetOf(t), narrowest(found.peaks), carbon, wetAt(t)), ...(lines.length && tallest(lines).down && { down: true }), ...(!peaks.length && { weak: true }) };
+    return { item, from, to, m, at: m.at / (mhz || 1), kind: item.kind?.trim() || (m.name === "s" && m.width > 8 ? "br s" : m.name), ...size, n: NaN, known: s && knownOf(s.peaks, nucleus, mhz, solvent, offsetOf(t), narrowest(found.peaks), carbon, wetAt(t)), ...(lines.length && tallest(lines).down && { down: true }), ...(!peaks.length && !size.broad && { weak: true }) };
   });
-  const unit = counted ? sizeOf(t, p, counted.from + how.moved, counted.to + how.moved).area / counted.n : perProton(((own) => (own.some((r) => !rough(r)) ? own.filter((r) => !rough(r)) : own))(rows.filter((r) => !r.item.skip)).map((r) => r.area));
+  const unit = counted ? measured(t, p, counted.from + how.moved, counted.to + how.moved).area / counted.n : perProton(((own) => (own.some((r) => !rough(r)) ? own.filter((r) => !rough(r)) : own))(rows.filter((r) => !r.item.skip)).map((r) => r.area));
   for (const r of rows) r.n = r.area / unit;
   return rows;
 }
@@ -434,6 +483,7 @@ export function signalReport(t: NmrTrace, rows: SignalRow[], picked: SignalRow, 
     steps: [
       `The signal runs from ${minus(picked.to.toFixed(digits))} to ${minus(picked.from.toFixed(digits))} ppm. In it ${inside.length === 1 ? "is one line" : `are ${inside.length || "no clear"} lines`}${inside.length ? `, at ${list([...inside].reverse().slice(0, 12).map((q) => minus(q.at.toFixed(digits + 1))))}${inside.length > 12 ? " and more" : ""} ppm` : ""}.`,
       ...(m.J.length ? [`${mhz.toFixed(2)} Hz are one ppm at this frequency. The pattern \u201c${m.name}\u201d with J = ${m.J.map((j) => j.toFixed(1)).join(" and ")} Hz and lines ${m.width.toFixed(1)} Hz wide was fitted to the spectrum in this range, and explains ${(100 * (1 - m.off)).toFixed(m.off < 0.01 ? 1 : 0)}% of it.`] : []),
+      ...(picked.broad ? [`It is so broad that no line of it stands out. Its place and its area are those of one broad line on a straight base, fitted to the spectrum in steps of 0.05 ppm.`] : []),
       ...(counts && picked.foot ? [`Under this signal lies the foot of the line at ${ppm(picked.foot.at, nucleus)}, which is far taller. From the readings at both ends of the signal, ${(100 * picked.foot.share).toFixed(0)}% of the area belongs to it and is taken off.`] : []),
       ...(counts ? [reference ? (reference === picked ? `The area of this signal was set to ${counted!.n} ${symbol}, and the others follow from it.` : `Its area is ${(picked.area / reference.area).toFixed(3)} times that of the signal at ${ppm(reference.at, nucleus)}, which was set to ${counted!.n} ${symbol}: ${(picked.area / reference.area).toFixed(3)} \u00d7 ${counted!.n} = ${picked.n.toFixed(2)}.`) : `The program chose a scale at which most areas are near whole numbers. Type the number for one signal that you are sure of, and the others follow.`] : []),
     ],
@@ -449,10 +499,19 @@ export function windowOf(t: NmrTrace): [number, number] {
   const [a, b] = [t.x[0], t.x[t.x.length - 1]];
   if (!peaks.length) return [a, b];
   const H = t.nmr.nucleus === "1H";
-  const own = peaks.map((q) => q.at);
+  // what is counted belongs on the figure, however low it is
+  const low = searched(t).items.map((s) => ({ from: s.from + t.nmr.how.moved, to: s.to + t.nmr.how.moved, skip: s.skip })).filter((s) => !s.skip && !peaks.some((q) => q.at >= s.from && q.at <= s.to));
+  const own = [...peaks.map((q) => q.at), ...low.map((s) => (s.from + s.to) / 2)].sort((u, v) => u - v);
   const room = H ? 0.5 : 0.05 * Math.max(20, own[own.length - 1] - own[0]);
   const [lo, hi] = [Math.min(own[0], H ? 1 : 10) - room, Math.max(own[own.length - 1], H ? 7.5 : 80) + room];
   return H || t.nmr.nucleus === "13C" ? [Math.max(a, H ? Math.floor(2 * lo) / 2 : Math.floor(lo / 5) * 5), Math.min(b, H ? Math.ceil(2 * hi) / 2 : Math.ceil(hi / 5) * 5)] : [Math.max(a, own[0] - Math.max(room, 0.15 * (b - a))), Math.min(b, own[own.length - 1] + Math.max(room, 0.15 * (b - a)))];
+}
+
+/** What was recorded, where the figure shows only the part of the axis with signals in it. */
+export function beyond(list: NmrTrace[], [a, b]: [number, number]): string {
+  const [lo, hi] = [Math.min(...list.map((t) => t.x[0])), Math.max(...list.map((t) => t.x[t.x.length - 1]))];
+  const say = (v: number) => minus(String(Number(v.toFixed(1))));
+  return a - lo > 0.5 || hi - b > 0.5 ? `Recorded from ${say(lo)} to ${say(hi)} ppm, shown from ${say(a)} to ${say(b)}. ` : "";
 }
 
 /** Which points belong to the solvent, water or the reference, so that they don't decide how tall the rest is. */

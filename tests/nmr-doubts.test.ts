@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { develop, startWith, steady, type Nmr } from "../src/core/nmr";
 import { findPeaks, misplaced, perProton } from "../src/core/nmrpeaks";
-import { doubtsAbout, linesOf, paperText, rowsOf, signalReport, suggested, without, type NmrTrace } from "../src/core/nmrsignals";
+import { beyond, doubtsAbout, linesOf, paperText, rowsOf, signalReport, suggested, windowOf, without, type NmrTrace } from "../src/core/nmrsignals";
 import { recorded, type Group, type Recording } from "./make-nmr";
 
 /* What the list of NMR signals leaves out, or can't know, it has to say. */
 
-function spectrum(groups: Group[], o: Recording & { nucleus?: string; solvent?: string; both?: true; late?: number } = {}): NmrTrace {
+function spectrum(groups: Group[], o: Recording & { nucleus?: string; solvent?: string; both?: true; late?: number } = {}): NmrTrace & { phase?: { zero: number; first: number; pivot: number } } {
   const { mhz = 400, width = 6000, centre = 5, nucleus = "1H", solvent = "CDCl3", late = 0 } = o;
   const { re, im } = recorded(groups, { points: 16384, noise: 0.01, phase: 30, ...o, mhz, width, centre });
   const fid = { re: steady(Float64Array.from(re.slice(late))), im: steady(Float64Array.from(im.slice(late))), width, centre, delay: 0 };
@@ -20,6 +20,54 @@ const asides = (t: NmrTrace) => listed(t).filter((r) => r.item.skip).map((r) => 
 const said = (t: NmrTrace) => doubtsAbout(t, listed(t)).join(" ");
 const chloroform: Group = { ppm: 7.26, n: 0.3 };
 const three = (at: number, J: number, n: number): Group[] => [-1, 0, 1].map((k) => ({ ppm: at + (k * J) / 100.6, n, width: 2 }));
+
+describe("broad signals of acids, OH and NH", () => {
+  const ester: Group[] = [chloroform, { ppm: 7.9, n: 2, by: [[1, 8.7]] }, { ppm: 6.9, n: 2, by: [[1, 8.7]] }, { ppm: 4.3, n: 2, by: [[3, 7.1]] }, { ppm: 1.37, n: 3, by: [[2, 7.1]] }];
+  const wide = { centre: 7, width: 10000 };
+  const rolling = (t: NmrTrace, high: number): NmrTrace => ({ ...t, y: t.y.map((v, i) => v + high * Math.sin((2 * Math.PI * t.x[i]) / 4)) });
+
+  it("finds a proton that is too broad to stand out, measures it, and says so", () => {
+    for (const hz of [150, 300, 600]) {
+      const t = spectrum([...ester, { ppm: 11.5, n: 1, width: hz }], wide);
+      expect(counted(t)).toEqual(["7.90", "6.90", "4.30", "1.37"]);
+      const row = listed(t).find((r) => r.broad)!;
+      expect(row.item.skip).toBe(true);
+      expect(row.at).toBeCloseTo(11.5, 0);
+      expect(Math.abs(row.n - 1)).toBeLessThan(0.15);
+      expect(Math.abs(row.m.width / hz - 1)).toBeLessThan(0.15);
+      expect(said(t)).toMatch(/There is a broad signal at 11\.[45]\d ppm, about (0\.9|1\.0|1\.1) H and \d+ Hz wide\. It isn\u2019t counted\. An acid, an OH or an NH can look like this\. Tick it if it is from your sample\./);
+      // ticked, and marked by hand with other ends
+      const ticked = rowsOf(t, suggested(t).map((s) => ({ ...s, skip: s.from < 7.27 && s.to > 7.25 ? true : undefined })));
+      expect(paperText(t, ticked)).toMatch(/ 11\.[45]\d \(br s, 1H\), 7\.90 \(d, J = 8\.7 Hz, 2H\)/);
+      const [byHand] = rowsOf(t, [{ from: 11.5 - (0.8 * hz) / 400, to: 11.5 + hz / 400 }]);
+      expect(Math.abs(byHand.area / row.area - 1)).toBeLessThan(0.1);
+      expect(signalReport(t, ticked, ticked.find((r) => r.broad)!).steps.join(" ")).toContain("It is so broad that no line of it stands out.");
+    }
+  });
+
+  it("doesn\u2019t take noise, a rolling baseline or the tail of a tall line for one", () => {
+    const broad = (t: NmrTrace) => listed(t).filter((r) => r.broad).map((r) => r.at);
+    const t = spectrum(ester, wide);
+    expect(broad(t)).toEqual([]);
+    const high = 0.3 * Math.max(...spectrum([{ ppm: 11.5, n: 1, width: 300 }], { ...wide, noise: 0 }).y);
+    expect(broad(rolling(t, high))).toEqual([]);
+    const tall = spectrum([...ester, { ppm: 10, n: 30 }], wide);
+    for (const by of [-3, 3]) {
+      const nmr = { ...tall.nmr, how: { ...tall.nmr.how, phase: { zero: tall.phase!.zero + by, first: tall.phase!.first, pivot: tall.phase!.pivot } } };
+      expect(broad({ ...tall, ...develop(nmr), nmr })).toEqual([]);
+    }
+  });
+
+  it("shows what is counted, and says how much more was recorded", () => {
+    const t = spectrum([...ester, { ppm: 11.5, n: 1, width: 30 }], wide);
+    expect(counted(t)).toContain("11.50");
+    expect(windowOf(t)[1]).toBeGreaterThan(11.7);
+    const less = spectrum(ester, wide);
+    expect(windowOf(less)).toEqual([0.5, 8.5]);
+    expect(beyond([less], windowOf(less))).toBe("Recorded from \u22125.5 to 19.5 ppm, shown from 0.5 to 8.5. ");
+    expect(beyond([less], [-5.5, 19.5])).toBe("");
+  });
+});
 
 describe("signals where the solvent, water or TMS is", () => {
   it("counts a tert-butyl group close to water, and says so", () => {

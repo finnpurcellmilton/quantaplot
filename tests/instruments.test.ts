@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Spectrum } from "../src/core/types";
 import { openFile } from "../src/readers";
+import type { Collection } from "../src/readers/sets";
 import { engine } from "./engine";
 import { gauss } from "./make";
-import { cary, eclipse, pepe, type CarySpectrum, type Lamp } from "./make-spectra";
+import { cary, eclipse, igor, pepe, type CarySpectrum, type Lamp } from "./make-spectra";
 
 /* Files with made-up readings, laid out as older PerkinElmer, SPEX and Cary instruments write them. */
 
@@ -162,6 +163,27 @@ describe("spectra from DataMax", () => {
   it("don't take the name of a file for an instrument", async () => {
     const [t] = await open(spc(500, 700, y, ""), "x.SPC");
     expect(t.recorded?.instrument).toBeUndefined();
+  });
+});
+
+describe("Igor experiments", () => {
+  const wave = (name: string, at: number) => ({ name, y: Array.from({ length: 61 }, (_, i) => gauss(400 + 5 * i, at, 40)), first: 400, step: 5, unit: "nm" });
+
+  it("keep the names of their waves", async () => {
+    const list = await open(igor([wave("dots_abs", 520), wave("dots_em", 545), { name: "W_coef", y: [1, 0.5, 520] }]), "tuesday.pxp");
+    expect(list.map((t) => [t.name, t.xUnit, t.x[0], t.x.at(-1)])).toEqual([["dots_abs", "nm", 400, 700], ["dots_em", "nm", 400, 700], ["W_coef", "other", 0, 2]]);
+    expect(list[0]).toMatchObject({ source: "tuesday.pxp", kind: "other" });
+    // a file with one is known by its own name
+    expect((await open(igor([wave("wave0", 520)]), "tuesday.pxp"))[0].name).toBe("tuesday");
+  });
+
+  it("offer their waves by the folders they lie in, where there are many", async () => {
+    const sets = async (bytes: Uint8Array) => ((await openFile(bytes, "a.pxp", engine)) as { collection: Collection }).collection.sets;
+    const [all, ...more] = await sets(igor(Array.from({ length: 12 }, (_, i) => wave(`run${i}`, 500 + 5 * i))));
+    expect([more.length, all.offers.length, all.offers[11].name, all.offers[11].points]).toEqual([0, 12, "run11", 61]);
+    expect(all.offers[11].read()).toMatchObject({ name: "run11", xUnit: "nm" });
+    const some = await sets(igor([wave("dots", 520)], { "day 1": [wave("dots", 530), wave("dye", 600)] }));
+    expect(some.map((s) => [s.title, s.offers.map((o) => o.name)])).toEqual([["root", ["dots"]], ["root:day 1", ["dots", "dye"]]]);
   });
 });
 

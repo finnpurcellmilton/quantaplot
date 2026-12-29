@@ -93,3 +93,30 @@ export const eclipse = (scan: string, from: number, to: number, light: [string, 
   ["PMT voltage (V)", "Medium"],
   ["Corrected spectra", "OFF"],
 ];
+
+/* ---------- Igor ---------- */
+
+export interface Wave {
+  name: string;
+  y: number[];
+  /** Where X starts, its step and its unit. */
+  first?: number;
+  step?: number;
+  unit?: string;
+}
+
+/** `.pxp`: an experiment with waves of version 5, first those that lie in no folder of their own. */
+export function igor(waves: Wave[], folders: Record<string, Wave[]> = {}): Uint8Array {
+  const text = (s: string, size: number) => letters(s.padEnd(size, "\0"));
+  const record = (kind: number, body: number[]) => [...i16(kind), ...i16(0), ...i32(body.length), ...body];
+  const wave = ({ name, y, first = 0, step = 1, unit = "" }: Wave) => {
+    const top = [i32(0), i32(0), i32(0), i32(y.length), i16(2), i16(0), text("", 6), i16(1), text(name, 32), i32(0), i32(0), [y.length, 0, 0, 0].flatMap(i32), [step, 1, 1, 1, first, 0, 0, 0].flatMap(f64), text("", 4), text(unit, 16), i32(0), f64(0), f64(0)].flat();
+    const body = [...top, ...new Array<number>(320 - top.length).fill(0)];
+    const head = (sum: number) => [...i16(5), ...i16(sum), ...i32(320 + 4 * y.length), ...new Array<number>(56).fill(0)];
+    const bytesOf = Uint8Array.from([...head(0), ...body]);
+    const all = new Int16Array(bytesOf.buffer).reduce((a, b) => a + b, 0);
+    return record(3, [...head(-all), ...body, ...y.flatMap(f32)]);
+  };
+  const inside = Object.entries(folders).flatMap(([name, some]) => [...record(9, text(name, 32)), ...some.flatMap(wave), ...record(10, [])]);
+  return Uint8Array.from([...record(2, letters("Silent 101\r")), ...waves.flatMap(wave), ...inside]);
+}

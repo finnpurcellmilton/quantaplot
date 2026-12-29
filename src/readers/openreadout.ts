@@ -7,7 +7,7 @@ import { fromDatamax } from "./datamax";
 import { fromPerkin, fromPerkinBlocks, isLuminescence, type Block } from "./perkin";
 import { isPotentiostat, readPotentiostat } from "./potentiostat";
 import { hasRuns, readRuns } from "./chromatography";
-import type { Collection } from "./sets";
+import type { Collection, Offer } from "./sets";
 import { readDts } from "./sizer";
 import { isThermalFile, readThermal, vendorOf } from "./thermal";
 import { missing, shortTables } from "./trouble";
@@ -189,7 +189,18 @@ async function settingsOf(file: OpenFile, info: Info, bytes: Uint8Array, source:
   return (_t, _sweep, x) => fromPerkinBlocks(blocks ?? [], model!, x[0], x[x.length - 1]);
 }
 
-/** The traces of a file, or for the runs of a chromatograph the sets to choose from. */
+/** The waves of an Igor experiment are named with the folders they lie in, "root:day 1:dots", and are offered by these. */
+function byFolder(waves: Spectrum[]): Collection {
+  const folders = new Map<string, Offer[]>();
+  for (const w of waves) {
+    const at = w.name.lastIndexOf(":");
+    const [folder, name] = [w.name.slice(0, Math.max(0, at)) || "root", w.name.slice(at + 1).replace(/^'(.*)'$/, "$1")];
+    folders.set(folder, [...(folders.get(folder) ?? []), { name, detail: "", points: w.x.length, read: () => ({ ...w, name }) }]);
+  }
+  return { sets: [...folders].map(([title, offers]) => ({ kind: "part", title, about: "", offers })) };
+}
+
+/** The traces of a file, or the sets to choose from for the runs of a chromatograph and the waves of an experiment. */
 export async function readWithOpenReadout(bytes: Uint8Array, source: string, get: () => Promise<Engine> = loadEngine): Promise<Spectrum[] | Collection> {
   const reader = await get().catch((e: Error) => {
     throw Object.assign(new Error(e.message), { code: "not_loaded" });
@@ -212,6 +223,8 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
     const base = source.replace(/\.[^.]+$/, "");
     const how = recorded(info);
     const said = await settingsOf(file, info, bytes, source);
+    const named = new Set((info.traces ?? []).map((t) => t.name)).size > 1;
+    const igor = named && info.format.id === "igor";
     const out: Spectrum[] = [];
     let of = 0;
     for (const t of info.traces ?? []) {
@@ -235,7 +248,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
           const points = tidy(by === 1 ? x : x.map((v) => Number((v * by).toPrecision(12))), y);
           out.push({
             ...points,
-            name: baseline ? `${base} (baseline)` : many ? given : base,
+            name: baseline ? `${base} (baseline)` : many ? given : igor ? t.name : named ? `${base} (${t.name})` : base,
             source,
             kind: what,
             ...along,
@@ -253,7 +266,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
     if (!good.length) throw new ReadError(`No curve was found in this file (${info.format.name}). It may have broken off early, or hold only the settings of a measurement.`);
     if (of > MOST) good[0].warnings = [...good[0].warnings, `This file has ${of} spectra. The first ${MOST} are here.`];
     good[0].warnings = [...good[0].warnings, ...shortOf(bytes, good)];
-    return good;
+    return igor ? byFolder(good) : good;
   } finally {
     try {
       file.close();

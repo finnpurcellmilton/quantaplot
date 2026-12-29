@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { coefficientText, conditionsOf, decayOf, diffusionReport, inTens, sizeOf, slowShare, withError } from "../src/core/diffusion";
-import { areasOf, developDosy, dosyMap, dosySignals, expectedD, factorsOf, fitDecay, gammaOf, kindsOf, massFor, radiusOf, timeOf, viscosityOf, type Dosy } from "../src/core/dosy";
+import { areasOf, developDosy, dosyMap, dosySignals, expectedD, factorsOf, fitDecay, gammaOf, kindsOf, massFor, ofWater, radiusOf, timeOf, viscosityOf, type Dosy } from "../src/core/dosy";
 import { packSpectrum, unpackSpectrum } from "../src/core/pack";
 import { planeCaption, planeTreated } from "../src/core/planetext";
 import { dosyWindow } from "../src/core/planeview";
@@ -96,9 +96,34 @@ describe("the equation of diffusion", () => {
 });
 
 describe("solvents", () => {
+  it("knows how viscous heavy water and hot water are", () => {
+    const off = (s: string, celsius: number, right: number) => Math.abs((1000 * viscosityOf(s, celsius + 273.15)!) / right - 1);
+    // D2O at 0.1 MPa, worked out with the equation of IAPWS R17-20
+    for (const [t, eta] of [[5, 1.9807], [10, 1.6691], [25, 1.0928], [40, 0.7836], [60, 0.5498], [80, 0.4132], [100, 0.3262]]) expect(off("D2O", t, eta), `D2O at ${t} \u00b0C`).toBeLessThan(0.002);
+    // H2O, from table 7 of Kestin and others (1978)
+    const ofLight = (t: number) => 1000 * ofWater(t + 273.15);
+    for (const [t, eta] of [[-8, 2.421], [5, 1.5193], [20, 1.002], [40, 0.6527], [60, 0.467], [75, 0.3785], [90, 0.315], [100, 0.2821], [105, 0.2678]]) expect(Math.abs(ofLight(t) / eta - 1), `H2O at ${t} \u00b0C`).toBeLessThan(0.0005);
+    // heavy water that is ice or steam has no viscosity here
+    expect([250, 450].map((t) => viscosityOf("D2O", t))).toEqual([undefined, undefined]);
+  });
+
+  it("cites the viscosity that it took", () => {
+    const decay = { species: [{ D: 1e-9, error: 1e-12, height: 1 }], fitted: [], scatter: 0.001 };
+    const cited = (solvent: string, viscosity = "") => {
+      const d = { ...EXAMPLE.dosy, solvent };
+      const r = diffusionReport(d, { at: 3.64, from: 3.6, to: 3.68 }, { areas: [1, 0.5, 0.2], decay }, conditionsOf(d, { temperature: "", viscosity }));
+      return { all: r.sources.map((s) => s.text.split(",")[0]).slice(2), written: r.written!.method[1].cites?.map((s) => s.text.split(",")[0]), mass: r.results.some((q) => q.name === "Molar mass") };
+    };
+    // the estimate of the molar mass has a source of its own
+    expect(cited("CDCl3")).toEqual({ all: ["R. Evans"], written: ["R. Evans"], mass: true });
+    expect(cited("D2O")).toEqual({ all: ["M. J. Assael", "R. Evans"], written: ["M. J. Assael"], mass: true });
+    expect(cited("H2O/D2O")).toEqual({ all: ["J. Kestin", "M. J. Assael", "R. Evans"], written: ["J. Kestin", "M. J. Assael"], mass: true });
+    expect(cited("CDCl3", "0.8")).toEqual({ all: [], written: undefined, mass: false });
+  });
+
   it("knows water with a tenth of heavy water from heavy water", () => {
     const at = (s: string, t: number) => 1000 * viscosityOf(s, t)!;
-    expect(at("D2O", 298.15)).toBeCloseTo(1.118, 2);
+    expect(at("D2O", 298.15)).toBeCloseTo(1.093, 2);
     // 0.890 mPa s for H2O at 25 \u00b0C, and 0.653 at 40 \u00b0C
     expect((at("H2O/D2O", 298.15) - 0.1 * at("D2O", 298.15)) / 0.9).toBeCloseTo(0.89, 3);
     expect((at("H2O/D2O", 313.15) - 0.1 * at("D2O", 313.15)) / 0.9).toBeCloseTo(0.653, 3);

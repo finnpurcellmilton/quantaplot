@@ -420,39 +420,57 @@ const AVOGADRO = 6.02214076e23;
 /**
  * Viscosities of solvents as a exp(b / T), in kg/m/s and K, with their molar masses in g/mol. From the supporting
  * information of R. Evans, G. Dal Poggetto, M. Nilsson, G. A. Morris, Anal. Chem. 2018, 90, 3987 (sections SI.4.1.1 to
- * SI.4.1.9; for CDCl3 table SI.5, where it is an estimate).
+ * SI.4.1.9; for CDCl3 table SI.5, where it is an estimate). That of D2O doesn't follow such a curve.
  */
-export const VISCOSITY: Record<string, { a: number; b: number; mass: number }> = {
+const VISCOSITY: Record<string, { a: number; b: number; mass: number }> = {
   CDCl3: { a: 2.86e-5, b: 878, mass: 120.38 },
   "acetone-d6": { a: 1.782e-5, b: 866.334, mass: 64.12 },
   "DMSO-d6": { a: 6.324e-6, b: 1741.84, mass: 84.17 },
   C6D6: { a: 9.456e-6, b: 1256.41, mass: 84.15 },
   CD3CN: { a: 1.78e-5, b: 894.699, mass: 44.07 },
   CD3OD: { a: 8.623e-6, b: 1267.68, mass: 36.07 },
-  D2O: { a: 4.521e-7, b: 2329.54, mass: 20.03 },
   "toluene-d8": { a: 1.504e-5, b: 1099.36, mass: 100.19 },
   "THF-d8": { a: 2.208e-5, b: 930.4, mass: 80.16 },
 };
 
 /** The usual solvent for proteins and particles in water: this much of its volume is H2O, and the rest D2O for the lock. */
 export const LIGHT = 0.9;
+/** How much of a solvent is H2O, for those that are water. */
+const WATERS: Record<string, number> = { D2O: 0, "H2O/D2O": LIGHT };
+const lightOf = (solvent: string | undefined): number | undefined => (solvent === undefined ? undefined : WATERS[solvent]);
 
-/** The viscosity of H2O in Pa s, between \u22128 and 150 \u00b0C (J. Kestin, M. Sokolov, W. A. Wakeham, J. Phys. Chem. Ref. Data 1978, 7, 941). The temperature is in K. */
+/**
+ * The viscosity of H2O in Pa s, between \u22128 and 150 \u00b0C (J. Kestin, M. Sokolov, W. A. Wakeham, J. Phys. Chem. Ref.
+ * Data 1978, 7, 941). Their equation 15 is the better one from 0 to 40 \u00b0C, and equation 16 holds beyond. The
+ * temperature is in K.
+ */
 export function ofWater(temperature: number): number {
   const [t, d] = [temperature - 273.15, 293.15 - temperature];
-  return 1.002e-3 * 10 ** ((d / (t + 96)) * (1.2364 - 1.37e-3 * d + 5.7e-6 * d * d));
+  const by = t >= 0 && t <= 40 ? 1.2364 - 1.37e-3 * d + 5.7e-6 * d * d : 1.2378 - 1.303e-3 * d + 3.06e-6 * d * d + 2.55e-8 * d ** 3;
+  return 1.002e-3 * 10 ** ((d / (t + 96)) * by);
 }
+
+/**
+ * How many times more viscous D2O is than H2O. Fitted to what IAPWS R17-20 gives at normal pressure (M. J. Assael and
+ * others, J. Phys. Chem. Ref. Data 2021, 50, 033102), and within 0.2% of it from 5 to 100 \u00b0C.
+ */
+const heavier = (temperature: number): number => 1.106 + 6.16 / (temperature - 247.15);
 
 /** In kg/m/s, which is Pa s. */
 export function viscosityOf(solvent: string | undefined, temperature: number): number | undefined {
+  const light = lightOf(solvent);
   // the two mix almost evenly
-  if (solvent === "H2O/D2O") return temperature > 265 && temperature < 420 ? LIGHT * ofWater(temperature) + (1 - LIGHT) * viscosityOf("D2O", temperature)! : undefined;
+  if (light !== undefined) return temperature > 265 && temperature < 420 ? ofWater(temperature) * (light + (1 - light) * heavier(temperature)) : undefined;
   const v = solvent === undefined ? undefined : VISCOSITY[solvent];
   return v && v.a * Math.exp(v.b / temperature);
 }
 
 /** The molar mass of a solvent whose viscosity is known, in g/mol. */
-export const massOf = (solvent: string | undefined): number | undefined => (solvent === "H2O/D2O" ? LIGHT * 18.02 + (1 - LIGHT) * 20.03 : solvent === undefined ? undefined : VISCOSITY[solvent]?.mass);
+export function massOf(solvent: string | undefined): number | undefined {
+  const light = lightOf(solvent);
+  if (light !== undefined) return light * 18.02 + (1 - light) * 20.03;
+  return solvent === undefined ? undefined : VISCOSITY[solvent]?.mass;
+}
 
 /** The radius of a ball that moves as fast (Stokes and Einstein), in m. */
 export const radiusOf = (D: number, temperature: number, viscosity: number): number => (BOLTZMANN * temperature) / (6 * Math.PI * viscosity * D);

@@ -118,8 +118,9 @@ export function diffusionReport(d: Dosy, s: Pick<DosySignal, "at" | "from" | "to
   }
   const slowest = decay.species[decay.species.length - 1].D;
   const left = Math.exp(-slowest * (strong - weak));
-  const ofViscosity = c.known ? (d.solvent === "H2O/D2O" ? [CITE.kestin, CITE.evans] : [CITE.evans]) : [];
-  const sources: Source[] = [CITE.stejskal, CITE.sinnaeve, ...ofViscosity];
+  const ofViscosity = !c.known ? [] : d.solvent === "D2O" ? [CITE.assael] : d.solvent === "H2O/D2O" ? [CITE.kestin, CITE.assael] : [CITE.evans];
+  const weighed = results.some((q) => q.name === "Molar mass");
+  const sources: Source[] = [...new Set([CITE.stejskal, CITE.sinnaeve, ...ofViscosity, ...(weighed ? [CITE.evans] : [])])];
   const calibrated = d.how.strength !== undefined;
   const cautions = [
     ...(left > 0.7 ? [`Even with the strongest gradient, ${(100 * left).toFixed(0)}% of the ${two ? "slow part" : "signal"} is left, so D is less certain than the fit says. Use stronger or longer gradients, or a longer \u0394.`] : []),

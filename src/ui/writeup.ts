@@ -210,7 +210,7 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
       render();
     } }, "Leave it out"))));
     const { lines } = methods(shown, traces, written, version, pictures);
-    write("figure", [captionLines(shown)]);
+    write("figure", [captionLines(shown, written)]);
     write("results", lines.results);
     write("methods", lines.methods);
     cite();

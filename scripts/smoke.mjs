@@ -5595,6 +5595,7 @@ async function student() {
   await look();
   const text = await page.locator("#writeup").innerText();
   check("first day: the text for Word has the quantum yield in it, and gaps", text.includes(`quantum yield of ${right}%`) && text.includes("[instrument]"), text.slice(0, 900));
+  check("first day: the light that was typed for the yield isn't asked for again", /Emission was excited at 480 nm\./.test(text) && /with excitation at 480 nm and slits/.test(text) && !text.includes("[excitation wavelength]"), text.slice(0, 1500));
 
   await page.click("#clear");
   await give(true);

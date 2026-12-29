@@ -178,9 +178,11 @@ export function sphereReport(o: SphereInput, r: SphereYield, corrected = false):
   if (!corrected) out.steps.push("The excitation and the emission are far apart, so this holds only if the scans are corrected for the response of the sphere and the detector.");
 
   out.written.result = `${name}: absolute photoluminescence quantum yield of ${percent(value)}${r.inner === undefined ? "" : ` (${percent(r.phi)} before the correction for emission that was absorbed again)`}, with ${percent(r.absorbed)} of the excitation absorbed.`;
+  const lit = figure((o.line[0] + o.line[1]) / 2, 3);
+  out.written.excited = { at: Number(lit), of: [o.blank, o.sample, ...(o.beside ? [o.beside] : [])].flatMap((f) => [f.band, f.line]) };
   out.written.method.push({
     text:
-      `Absolute photoluminescence quantum yields were measured in an integrating sphere [maker and diameter] with excitation at ${figure((o.line[0] + o.line[1]) / 2, 3)} nm. ` +
+      `Absolute photoluminescence quantum yields were measured in an integrating sphere [maker and diameter] with excitation at ${lit} nm. ` +
       (b
         ? "The spectra were recorded without the sample (a), with the sample beside the beam (b) and in the beam (c), and \u03a6 = (E_{c} \u2212 (1 \u2212 A)E_{b}) / (L_{a}A) with A = 1 \u2212 L_{c}/L_{b}, where E and L are the photons in the emission and in the line of excitation. "
         : "The spectra were recorded without (a) and with (s) the sample in the beam, and \u03a6 = (E_{s} \u2212 E_{a}) / (L_{a} \u2212 L_{s}), where E and L are the photons in the emission and in the line of excitation. ") +

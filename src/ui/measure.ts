@@ -971,8 +971,10 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       }
       for (const m of shown) if (!list.has(m.key)) list.set(m.key, m);
       const tables = many?.written();
-      const behind = [...list.values()].flatMap((m) => m.traces).flatMap((t) => all.find((o) => o.id === t.id) ?? []);
-      return { written: [...[...list.values()].map((m) => ({ ...m.report.written, doubts: m.report.cautions })), ...(tables?.written ?? [])], traces: [...behind, ...(tables?.traces ?? [])], lost };
+      // an answer from before an undo knows the traces as they were then
+      const now = (traces: Trace[]) => traces.flatMap((t) => all.find((o) => o.id === t.id) ?? []);
+      const told = ({ report: { written: w, cautions }, traces }: Made): Written => ({ ...w, doubts: cautions, ...(w.excited && { excited: { ...w.excited, of: now(traces.filter((t) => w.excited!.of.includes(t))) } }) });
+      return { written: [...[...list.values()].map(told), ...(tables?.written ?? [])], traces: [...[...list.values()].flatMap((m) => now(m.traces)), ...(tables?.traces ?? [])], lost };
     },
     /** Fit a range that was dragged across the plot. */
     dragged(range: [number, number]): void {

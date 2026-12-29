@@ -35,6 +35,8 @@ export interface Written {
   doubts?: string[];
   /** True of every sample measured this way, so that repeats can be left out. */
   method: Sentence[];
+  /** The wavelength in nm that this was told for the light of these spectra, which is true of them in all of the text. */
+  excited?: { at: number; of: Pick<Cuvette["emission"], "name" | "fixed" | "prep">[] };
 }
 
 type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind"> & { raw?: Points };
@@ -473,6 +475,10 @@ function lostDoubt(name: string, l: Lost, absorbance: number, excitation: number
 /** The working of a quantum yield. `solutions` are those of the sample and of the reference, as they were counted. What a series of them says of itself is added in `yieldFrom`. */
 export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solution[], reference: Solution[]] } {
   const out: Report = { results: [], steps: [], cautions: [], sources: [BROUWER], written: { result: "", method: [] } };
+  const spectra = [...o.sample, ...o.reference].map((c) => c.emission);
+  // with typed absorbances nobody has to type it, and then the files may say it
+  const lit = o.excitation ?? (spectra.every((e) => e.fixed === spectra[0].fixed) ? spectra[0].fixed : undefined);
+  if (lit !== undefined) out.written.excited = { at: lit, of: spectra };
   const at = o.excitation === undefined ? "" : ` at ${figure(o.excitation)} nm`;
   // two solutions can only be compared in cells of one width, so one that wasn't corrected is taken to have stood in the same cell as those that were
   const cells = new Map([...o.sample, ...o.reference].flatMap(({ emission }) => {
@@ -576,7 +582,7 @@ export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solut
   out.written.method.push(
     {
       text:
-        `Photoluminescence quantum yields were measured relative to ${against} (\u03a6_{r} = ${o.phiRef}), with excitation at ${o.excitation === undefined ? "[excitation wavelength]" : figure(o.excitation)} nm, from \u03a6 = \u03a6_{r} (I/f)/(I_{r}/f_{r}) n^{2}/n_{r}^{2}. ` +
+        `Photoluminescence quantum yields were measured relative to ${against} (\u03a6_{r} = ${o.phiRef}), with excitation at ${lit === undefined ? "[excitation wavelength]" : figure(lit)} nm, from \u03a6 = \u03a6_{r} (I/f)/(I_{r}/f_{r}) n^{2}/n_{r}^{2}. ` +
         `I is the emission integrated from ${covers.join(" nm or ")} nm${o.background ? " above a straight line between the ends" : ""}, ${straight === all ? "f = 2.303A is the light absorbed without an inner filter effect, for which the emission was corrected" : `f = 1 \u2212 10^{\u2212A} is the fraction of light absorbed${straight ? ", or 2.303A where the emission was corrected for the inner filter effect" : ""}`}${over === 1 ? "" : `, where A is the absorbance over the ${figure(wide)} cm of the fluorescence cell`}, and n is the refractive index of the solvent (${o.n} for the sample and ${o.nRef} for the reference).`,
       cites: [CITE.brouwer],
     },

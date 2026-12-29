@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { docx, onPage, plainText, runs, wordHtml, type Page } from "../src/core/docx";
 import { crc32 } from "../src/core/png";
 import type { Spectrum } from "../src/core/types";
-import { mainFeature, peakReport, peakRows, plainReport, stokesReport, toCheck, type Report } from "../src/core/working";
+import { mainFeature, peakReport, peakRows, plainReport, stokesReport, toCheck, yieldReport, type Report } from "../src/core/working";
 import { caption, captionLines, fill, methods, tells, type Shown } from "../src/core/writeup";
 import { example } from "../src/example";
 
@@ -76,6 +76,45 @@ describe("the methods text", () => {
 
   it("puts what was typed into the gaps, and leaves the others", () => {
     expect(fill("[sample] in [solvent] at [temperature]", { sample: "CdSe", medium: "  " })).toBe("CdSe in [solvent] at [temperature]");
+  });
+});
+
+describe("the wavelength of excitation", () => {
+  const light = (name: string, more: Partial<Spectrum> = {}): Spectrum => ({ name, source: "", warnings: [], kind: "emission", x: Float64Array.from({ length: 201 }, (_, i) => 500 + i), y: Float64Array.from({ length: 201 }, (_, i) => Math.exp(-(((i - 100) / 25) ** 2))), xUnit: "nm", yUnit: "cps", ...more });
+  const yieldOf = (sample: Spectrum, reference: Spectrum, excitation?: number) =>
+    yieldReport({ sample: [{ emission: sample, absorbance: 0.05 }], reference: [{ emission: reference, absorbance: 0.05 }], excitation, background: false, n: 1.33, nRef: 1.33, phiRef: 0.5 }).written;
+  const [a, b, dye] = [light("A"), light("B"), light("Dye")];
+  const all = (list: Spectrum[], measured: ReturnType<typeof yieldOf>[]) => `${captionLines(shown(list), measured).map((l) => l.text).join(" ")}\n${text(methods(shown(list), list, measured, "1"))}`;
+
+  it("isn't asked for again once it was typed for a quantum yield", () => {
+    expect(all([a, dye], [])).toContain("Emission was excited at [excitation wavelength] nm.");
+    const said = all([a, dye], [yieldOf(a, dye, 480)]);
+    expect(said).toContain("Emission was excited at 480 nm.");
+    expect(said).toContain("with excitation at 480 nm and slits of");
+    expect(said).not.toContain("[excitation wavelength]");
+  });
+
+  it("is asked for only of the spectra that nobody has said it of", () => {
+    const said = all([a, b, dye], [yieldOf(a, dye, 480)]);
+    expect(said).toContain("Emission was excited at 480 nm (B at [excitation wavelength] nm).");
+    expect(said).toContain("with excitation at 480 nm (B at [excitation wavelength] nm) and slits of");
+  });
+
+  it("is the one in the files where they say it, for the yield too", () => {
+    const [x, y] = [light("A", { fixed: 470 }), light("Dye", { fixed: 470 })];
+    expect(all([x, y], [yieldOf(x, y)]).match(/excit\w+ at 470 nm/g)).toHaveLength(3);
+    expect(all([x, y], [yieldOf(x, y, 480)])).toContain("Emission was excited at 470 nm.");
+    expect(yieldOf(x, light("Dye", { fixed: 480 })).method[0].text).toContain("[excitation wavelength]");
+  });
+
+  it("is doubted where two were typed for one spectrum", () => {
+    const doubts = (measured: ReturnType<typeof yieldOf>[]) => methods(shown([]), [], measured, "1").lines.results.map((p) => p[0].doubts);
+    expect(doubts([yieldOf(a, dye, 480), yieldOf(b, dye, 480)])).toEqual([undefined, undefined]);
+    const [first, second] = doubts([yieldOf(a, dye, 480), yieldOf(b, dye, 500)]);
+    expect(first).toEqual(["This takes 480 nm as the excitation of Dye, and another answer in this text takes 500 nm. One of them is wrong."]);
+    expect(second![0]).toContain("500 nm as the excitation of Dye, and another answer in this text takes 480 nm");
+    const inner = light("A", { prep: { inner: { name: "Dots", path: 1, cell: 1, fixed: 470 } } } as Partial<Spectrum>);
+    expect(doubts([yieldOf(inner, dye, 480)])[0]![0]).toContain("its correction for the inner filter effect takes 470 nm");
   });
 });
 

@@ -291,15 +291,18 @@ export function stateReport({ trace: t, core, range, input: o, fit: f, others }:
   if (o.pair && o.freeRatio && core && Math.abs(f.pair!.ratio.v / RATIO[core.shell[1]] - 1) > 0.12) doubt(`The areas of the two lines should be as 1 to ${single(RATIO[core.shell[1]])}, and the fit gives ${figure(f.pair!.ratio.v, 2)}. Something else lies under one of them, or the background is wrong.`);
 
   /* for a paper */
-  const places = f.states.map((s) => s.x.v.toFixed(1));
+  const places = f.states.map((s) => inEv(s.x.v, s.held ? undefined : s.x.error));
   const each = n > 1 ? ", respectively" : "";
   const what = f.states.map((s, i) => s.name || (n === 1 ? "one state" : `state ${i + 1}`));
   const sample = t.photo?.sample && !t.name.includes(t.photo.sample) ? ` of ${t.photo.sample}` : "";
-  out.written.result = `${t.name}${sample}: the ${region} region was fitted from ${range[0].toFixed(1)} to ${range[1].toFixed(1)} eV with ${n > 1 ? `${list(what)}, with ${main || "lines"} at ${list(places)} eV and ${list(f.states.map((s) => `${(100 * s.share.v).toFixed(0)}%`))} of the area${each}` : `${what[0]}${f.states[0].name ? "" : ","} with ${main || "the line"} at ${places[0]} eV, ${f.states[0].width.v.toFixed(2)} eV wide`}.`;
+  out.written.result = `${t.name}${sample}: the ${region} region was fitted from ${range[0].toFixed(1)} to ${range[1].toFixed(1)} eV with ${n > 1 ? `${list(what)}, with ${main || "lines"} at ${list(places)} eV and ${list(f.states.map((s) => `${inPercent(s.share)}%`))} of the area${each}` : `${what[0]}${f.states[0].name ? "" : ","} with ${main || "the line"} at ${places[0]} eV, ${f.states[0].width.v.toFixed(2)} eV wide`}.`;
   out.written.method.push({
     text: `XPS lines were fitted by least squares${ground === "none" ? "" : ` over a ${ground === "line" ? "straight background" : GROUND_NAME[ground]}`} with ${o.shape === "product" ? "products" : "sums"} of Gaussian and Lorentzian functions${o.mix === null ? "" : ` (${Math.round(100 * o.mix)}% Lorentzian)`}${o.freeWidths ? "" : n > 1 ? " of one width in each region" : ""}.`,
     cites: [...(ground === "shirley" ? [CITE.shirley] : ground === "tougaard" ? [CITE.tougaard] : []), CITE.major],
   });
+  // an energy that was held has no error
+  const free = f.states.some((s) => !s.held);
+  if (free || n > 1) out.written.method.push({ text: `Uncertainties (\u00b1) are standard errors of the fit.${free ? " The energies also have that of the charge reference, [0.1 eV]." : ""}` });
   if (tails) out.written.method.push({ text: "Lines of metals were given a tail to higher binding energies by a width that varies across the line as a sigmoid.", cites: [CITE.schmid] });
   if (f.pair && core && !o.freeRatio) out.written.method.push({ text: `The ${core.element} ${core.shell} doublet was ${o.freeSplit ? "" : `held at a splitting of ${figure(f.pair.split.v, 3)} eV and `}${o.freeSplit ? "held at " : "at "}an area ratio of ${{ p: "2:1", d: "3:2", f: "4:3" }[core.shell[1]]}.` });
   out.sources.push(...(ground === "shirley" ? [CITE.shirley, CITE.engelhard] : ground === "tougaard" ? [CITE.tougaard, CITE.engelhard] : []), CITE.major, ...(tails ? [CITE.schmid] : []), ...(isMultiplet(core) ? [CITE.biesinger] : []));

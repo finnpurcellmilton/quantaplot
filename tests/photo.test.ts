@@ -218,7 +218,8 @@ describe("fits of states", () => {
     const r = stateReport({ trace: { ...t, recorded: undefined }, core, range, input: o, fit: f, others: overOthers(part(t, range), o, f) });
     expect(r.results.map((q) => q.name)).toEqual(["Ti^{3+}", "Ti^{4+}"]);
     expect(r.results[1].value).toMatch(/^458\.6\d \u00b1 0\.01 eV$/);
-    expect(r.written.result).toContain("with Ti^{3+} and Ti^{4+}, with Ti 2p_{3/2} at 456.9 and 458.6 eV and 28% and 72% of the area, respectively");
+    expect(r.written.result).toMatch(/with Ti\^\{3\+\} and Ti\^\{4\+\}, with Ti 2p_\{3\/2\} at 456\.9\d \u00b1 0\.0\d and 458\.6\d \u00b1 0\.0\d eV and 28\.\d \u00b1 0\.\d% and 71\.\d \u00b1 0\.\d% of the area, respectively/);
+    expect(r.written.method.map((m) => m.text).join(" ")).toContain("Uncertainties (\u00b1) are standard errors of the fit. The energies also have that of the charge reference, [0.1 eV].");
     expect(r.written.method.map((m) => m.text).join(" ")).toContain("held at a splitting of 5.75 eV and at an area ratio of 2:1");
     expect(r.cautions.join(" ")).toContain("If the sample held a charge");
     // and so is the width, which is less than w for a product of the two curves
@@ -323,7 +324,8 @@ describe("composition", () => {
   it("is written up so that it can be worked out again", () => {
     const a = atomsOf(linesOf(1), { deeper: 0.75 });
     const r = atomsReport("Film", a, { deeper: 0.75 });
-    expect(r.written.result).toMatch(/^Film: 3[12]\.\d at\.% Ti, 6[12]\.\d at\.% O and [56]\.\d at\.% C\.$/);
+    expect(r.written.result).toMatch(/^Film: 3[12]\.\d \u00b1 0\.\d at\.% Ti, 6[12]\.\d \u00b1 0\.\d at\.% O and [56]\.\d \u00b1 0\.\d at\.% C\.$/);
+    expect(r.written.method.map((m) => m.text).join(" ")).toContain("Uncertainties (\u00b1) come from the counting of electrons alone. The factors add an estimated 10 to 20% of each value.");
     const sums = [...r.steps.join("\n").matchAll(/([\d.]+)\/([\d.]+) = ([\d.]+)\./g)];
     expect(sums).toHaveLength(3);
     for (const [, area, factor, ratio] of sums) expect(Number(area) / Number(factor) / Number(ratio)).toBeCloseTo(1, 2);

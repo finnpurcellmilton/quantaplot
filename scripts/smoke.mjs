@@ -5050,6 +5050,14 @@ async function heat() {
   await settled();
   const wet = await cells("#weight-all");
   check("a wet sample is counted from where it is dry, too", wet.length === 2 && Number(wet[0][1]) < 120 && near(wet[1][1], 337, 2) && wet[1][0].includes("with 100% at") && (await page.locator("#weight-wet").count()) === 1, JSON.stringify(wet));
+  // one that loses its mass elsewhere
+  const other = (T) => 100 - 60 / (1 + Math.exp(-(T - 480) / 8));
+  await page.setInputFiles("#file", { name: "other.csv", mimeType: "", buffer: Buffer.from(["Temperature (\u00b0C),Time (min),Mass (%)", ...Array.from({ length: 1101 }, (_, i) => 40 + i / 2).map((T) => `${T},${((T - 40) / 10).toFixed(4)},${other(T).toFixed(4)}`)].join("\n")) });
+  await page.waitForFunction(() => held() === 2);
+  await page.locator('#weight input[type="radio"]').last().click();
+  const elsewhere = page.locator("#others-doubts", { hasText: "It has no step near" });
+  await elsewhere.waitFor();
+  check("a sample without this step says where it has some", /It has no step near 360 \u00b0C, only at 480 \u00b0C\./.test(await elsewhere.innerText()), await elsewhere.innerText());
 
   // mass and heat flow of one run
   await page.click("#clear");

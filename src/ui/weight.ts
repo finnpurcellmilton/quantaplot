@@ -128,7 +128,7 @@ export function weightTool(p: Parts): WeightTool {
       say(`The mass changes by less than ${settings(t).least}% in any step. Lower the smallest step, or choose \u201cSets the ends of a step\u201d and drag across it.`);
       return void answer.append(...ends(t));
     }
-    if (p.strict && set.at !== undefined && !lossNear(rows, set.at)) return say(`No step was found near ${degrees(set.at, 0)} \u00b0C.`);
+    if (p.strict && set.at !== undefined && !lossNear(rows, set.at)) return say(`It has no step near ${degrees(set.at, 0)} \u00b0C, only at ${list(rows.map((r) => degrees(r.at, 0)))} \u00b0C.`);
     const chosen = chosenIn(rows);
     const body = rows.map((r, i) => {
       const { of } = r;

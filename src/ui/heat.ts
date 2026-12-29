@@ -1,6 +1,6 @@
 import { capacity, type Span as Part } from "../core/calorimetry";
 import type { FigureLabel, Under } from "../core/figure";
-import { unitNow } from "../core/labels";
+import { list, unitNow } from "../core/labels";
 import { valueAt } from "../core/process";
 import { rateOfRamp } from "../core/thermal";
 import type { Trace } from "../core/trace";
@@ -152,7 +152,7 @@ export function heatTool(p: Parts): HeatTool {
     const more = p.strict ? [] : besides(t);
     if (!rows.length) answer.append(...more);
     if (!rows.length) return say(more.some((q) => q.className !== "small") ? "There is nothing else that can be measured here." : "No peak or glass transition stands out here. Lower the smallest peak, or choose what to mark under \u201cDragging on the plot\u201d and drag across it.");
-    if (p.strict && set.at !== undefined && !rowNear(rows, set.at)) return say(`No peak or step was found near ${degrees(set.at)} \u00b0C.`);
+    if (p.strict && set.at !== undefined && !rowNear(rows, set.at)) return say(`It has no peak or step near ${degrees(set.at)} \u00b0C, only at ${list(rows.map((r) => degrees(r.at)))} \u00b0C.`);
     const chosen = chosenIn(rows);
     const down = !!t.down;
     const mark = (r: HeatRow) => ({ at: r.at, down });

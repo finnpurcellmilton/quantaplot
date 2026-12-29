@@ -1,6 +1,7 @@
 /*
  * How much each element scatters X-rays and electrons, from hydrogen to uranium. The numbers were taken from the
- * tables of GEMMI (https://gemmi.readthedocs.io), which has them from the sources named with each table.
+ * tables of GEMMI (https://gemmi.readthedocs.io), which has them from the sources named with each table. They stay under
+ * its licence, see public/vendor/NOTICES.md.
  */
 
 /** X-rays: a₁ to a₄, b₁ to b₄ and c in ∑a·exp(−b s²) + c (International Tables for Crystallography C, table 6.1.1.4). */

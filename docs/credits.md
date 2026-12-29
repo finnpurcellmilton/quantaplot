@@ -6,4 +6,6 @@ Quantaplot is made by [Finn Purcell-Milton](https://orcid.org/0000-0002-3591-947
 
 PDF files carry the letters of [Liberation Sans](https://github.com/liberationfonts/liberation-fonts) (Red Hat and Google), under the [SIL Open Font License](../public/vendor/liberation/LICENSE).
 
-The scales of colour are those of [Matplotlib](https://matplotlib.org/) and [ColorBrewer](https://colorbrewer2.org/).
+The scales of colour are those of [Matplotlib](https://matplotlib.org/) and [ColorBrewer](https://colorbrewer2.org/). This product includes color specifications and designs developed by Cynthia Brewer.
+
+[Which licence holds for what comes from others](../public/vendor/NOTICES.md). The [MIT licence](../LICENSE) of Quantaplot doesn't cover it.

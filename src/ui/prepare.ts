@@ -354,6 +354,9 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
       form.append(el("label", { className: "check" }, spikes, "Remove spikes from cosmic rays"));
     }
     if (now.some(canCorrect)) form.append(...corrections(now));
+    // what corrects a trace is one of the others, and there is none while all of them are chosen
+    const correct = now.filter(canCorrect);
+    if (correct.length && correct.length < now.length) form.append(el("p", { className: "small" }, "To correct emission for the inner filter effect or the detector, choose it next to \u201cTrace\u201d first. Then the others are offered here."));
     const blanked = now.some(canBlank);
     if (blanked) form.append(field(divided ? "Divide by a blank" : lead.kind === "dsc" ? "Subtract an empty pan" : "Subtract a blank", blank));
     const other = alike.filter((t) => !blanks.includes(t)).map(nameOf);

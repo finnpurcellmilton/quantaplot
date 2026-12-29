@@ -400,7 +400,7 @@ export function misplaced(found: Found, nucleus: string, mhz: number, solvent: s
 /**
  * How many units of area make one proton, so that as many integrals as possible are near whole numbers, and those as
  * small as they can be. Tiny integrals are left out, as they come from impurities. Where the formula is known, `whole`
- * says how many protons there are in all.
+ * says how many protons there are in all: more than that is hardly possible, but a few can be hidden under water.
  */
 export function perProton(areas: number[], whole?: { least: number; most: number }): number {
   const good = areas.filter((a) => a > 0);
@@ -412,7 +412,8 @@ export function perProton(areas: number[], whole?: { least: number; most: number
   // a few signals say little about what is usual
   const share = 0.06 * Math.min(1, sample.length / 7);
   const total = good.reduce((sum, a) => sum + a, 0);
-  const off = (u: number) => (whole ? Math.min(1, (Math.max(0, Math.log((whole.least * u) / total), Math.log(total / u / whole.most)) / 0.2) ** 2) : 0);
+  // never so much that a structure of something else spoils numbers that fit without it
+  const off = (u: number) => (whole ? 0.4 * Math.min(1, (Math.max(0, Math.log(total / u / whole.most)) / 0.2) ** 2) + Math.min(0.3, 0.5 * Math.max(0, Math.log((whole.least * u) / total))) : 0);
   let best = { cost: Infinity, unit: least };
   // each of them could be the one that is right, and some are off because they are broad or lie on a neighbour
   for (const a of sample) {

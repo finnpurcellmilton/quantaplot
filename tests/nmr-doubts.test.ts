@@ -313,11 +313,24 @@ describe("the scale of a list that somebody changes", () => {
     // a structure of something else changes nothing
     const plain = spectrum(anisaldehyde);
     expect(numbers(rowsOf(plain, suggested(plain), undefined, { formula: "C54H86O3", H: 86, loose: 1 }))).toEqual(usual);
-    expect(signalReport(t, rows, rows[0], undefined, own).steps.join(" ")).toContain("and add up to the 8 H of C_{8}H_{8}O_{2}, the structure on the figure, or a little less");
+    expect(signalReport(t, rows, rows[0], undefined, own).steps.join(" ")).toContain("Of the scales at which most areas are near whole numbers, the program chose the one that suits the 8 H of C_{8}H_{8}O_{2}, the structure on the figure, best.");
   });
 });
 
 describe("how much is one proton", () => {
+  it("follows the formula, also where a signal is hidden or an impurity is counted", () => {
+    const molecules = [[2, 1, 2, 2, 3], [1, 2, 2, 3], [2, 2, 2, 3, 3], [2, 2, 1, 2, 1, 3, 6], [2, 2, 3, 12], [1, 1, 1, 1, 3, 3], [2, 2, 9, 6]];
+    for (const all of molecules) {
+      const H = all.reduce((sum, n) => sum + n, 0);
+      const one = (areas: number[]) => perProton(areas, { least: H, most: H });
+      expect(Math.abs(one([...all, 0.4]) - 1)).toBeLessThan(0.1);
+      // one of up to 3 H lies under water
+      all.forEach((n, i) => n <= 3 && expect(Math.abs(one(all.filter((_, k) => k !== i)) - 1)).toBeLessThan(0.1));
+      // the structure of something much larger
+      expect(perProton(all, { least: 6 * H, most: 6 * H })).toBe(perProton(all));
+    }
+  });
+
   it("is what makes most sense, also where there are few signals", () => {
     const of = (areas: number[]) => areas.map((a) => (a / perProton(areas)).toFixed(1));
     for (const areas of [[9, 2], [9, 1], [6, 6, 1], [12, 1], [9, 2, 2], [3, 9, 1]]) expect(of(areas.map((a) => 37 * a))).toEqual(areas.map((a) => a.toFixed(1)));

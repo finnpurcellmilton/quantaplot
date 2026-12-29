@@ -41,6 +41,10 @@ export interface RunPeak {
   /** Another peak begins where this one is cut off. */
   joined: [boolean, boolean];
   hand?: boolean;
+  /** When peaks come out that point down and touch this one. */
+  beside?: number[];
+  /** One end lies in a dip of the trace, so that the area depends on what one takes that for. */
+  tip?: boolean;
   /** Several equal readings at the top: the detector had reached its limit. */
   flat: boolean;
 }
@@ -453,6 +457,56 @@ export function measureRun({ p, s, cuts }: Ready, l: Limits, hand = false): RunP
   return { t, from, to, base, height: cut ? high : height, area: 60 * area, half: middle && middle[1] - middle[0], low: cut ? undefined : pair(0.05), joined: l.joined, flat: Boolean(cut), ...(hand && { hand }) };
 }
 
+/** So many times the swing of the baseline, and the scatter that is left in it, a peak that points down has to be deep, and so many times deeper to be clear by itself. */
+const DEEP = { swing: 4, scatter: 40, clear: 2.5 };
+const lows = new WeakMap<Float64Array, { found: RunPeak[]; least: number }>();
+
+/** The peaks that point down. Those that point up are first cut off at the level that they stand on, or the valleys between them would look the same. */
+export function peaksDown(p: Points, clear = true): RunPeak[] {
+  const r = ready(p);
+  if (!r) return [];
+  let low = lows.get(p.y);
+  if (!low) {
+    const y = p.y.map((v) => -v);
+    for (const { a, b, base } of limits(r, "suit")) for (let i = a; i <= b; i++) y[i] = Math.max(y[i], -Math.max(...base));
+    const under = prepare({ x: p.x, y });
+    const least = Math.max(DEEP.swing * r.swing, DEEP.scatter * r.left);
+    low = { found: (under ? limits(under, "suit") : []).flatMap((l) => measureRun(under!, l) ?? []).filter((q) => q.height > least), least };
+    lows.set(p.y, low);
+  }
+  const { found, least } = low;
+  return clear ? found.filter((q) => q.height > DEEP.clear * least) : found;
+}
+
+/**
+ * A peak that runs into one that points down would end at the tip of that one, and count what lies above it. It ends where it
+ * comes down to the level that the trace goes back to behind the other. Where that can't be told, only the doubt is noted.
+ */
+function besideOne(r: Ready, q: RunPeak, downs: RunPeak[]): RunPeak {
+  const { s, p } = r;
+  const wide = q.half ?? (q.to - q.from) / 3;
+  const deep = downs.filter((d) => d.height > 0.02 * q.height);
+  const tip = (end: number, joined: boolean) => (joined ? undefined : deep.find((d) => Math.abs(d.t - end) < 0.7 * wide));
+  const [before, after] = [tip(q.from, q.joined[0]), tip(q.to, q.joined[1])];
+  const tips = [before, after].flatMap((d) => d ?? []);
+  // two dips at its sides look like one that holds the peak
+  const within = deep.some((d) => d.from < q.from && q.from - d.from < 2 * wide && d.to > q.to && d.to - q.to < 2 * wide);
+  if (!tips.length && !within) return q;
+  const unsure = { ...q, tip: true };
+  // a hump and a broad dip are the baseline, and a spike says nothing of it
+  if (!tips.length || wide > 3 * r.wide || tips.some((d) => d.half === undefined || d.half > 1.2 * wide || d.half < 0.3 * wide)) return unsure;
+  const [from, to] = [at(p.x, before?.from ?? q.from), at(p.x, after?.to ?? q.to)];
+  const line = (i: number) => s[from] + ((s[to] - s[from]) * (p.x[i] - p.x[from])) / (p.x[to] - p.x[from] || 1);
+  const top = at(p.x, q.t);
+  let [a, b] = [top, top];
+  while (a > from && s[a] > line(a)) a--;
+  while (b < to && s[b] > line(b)) b++;
+  const own = measureRun(r, { a, b, base: [line(a), line(b)], joined: q.joined });
+  if (!own || Math.abs(own.t - q.t) > 0.1 * wide || own.area > q.area || own.area < 0.4 * q.area) return unsure;
+  const touching = tips.filter((d) => (d === before ? own.from - d.to : d.from - own.to) < 0.1 * wide);
+  return { ...own, ...(touching.length && { beside: touching.map((d) => d.t) }) };
+}
+
 /** The peaks of a chromatogram in the order in which they came out. */
 export function runPeaks(p: Points, o: Integration): RunPeak[] {
   const r = ready(p);
@@ -463,26 +517,13 @@ export function runPeaks(p: Points, o: Integration): RunPeak[] {
     const q = b - a < 3 ? null : measureRun(r, { a, b, base: [r.s[a], r.s[b]], joined: [false, false] }, true);
     return q ? [q] : [];
   });
-  const found = limits(r, o.parting).flatMap((l) => measureRun(r, l) ?? []);
+  const downs = peaksDown(p, false);
+  const found = limits(r, o.parting).flatMap((l) => measureRun(r, l) ?? []).map((q) => besideOne(r, q, downs));
   const all = found.filter((q) => q.t >= lo && q.t <= hi);
   // a solvent peak that was cut off says nothing of how large the others ought to be
   const whole = all.filter((q) => !q.flat);
   const top = Math.max(0, ...(whole.length ? whole : all).map((q) => q.height));
   return [...all.filter((q) => q.height >= (o.least / 100) * top && !byHand.some((h) => q.t > h.from && q.t < h.to)), ...byHand].sort((x, y) => x.t - y.t);
-}
-
-/** So many times the swing of the baseline, and the scatter that is left in it, a peak has to be deep to be sure that it is one. */
-const DEEP = { swing: 10, scatter: 100 };
-
-/** Clear peaks that point down. Those that point up are first cut off at the lines under them, or the valleys between them would look the same. */
-export function peaksDown(p: Points): RunPeak[] {
-  const r = ready(p);
-  if (!r) return [];
-  const y = p.y.map((v) => -v);
-  for (const { a, b, base } of limits(r, "suit")) {
-    for (let i = a; i <= b; i++) y[i] = Math.max(y[i], -base[0] - ((base[1] - base[0]) * (p.x[i] - p.x[a])) / (p.x[b] - p.x[a] || 1));
-  }
-  return runPeaks({ x: p.x, y }, { parting: "suit", least: 0 }).filter((q) => q.height > Math.max(DEEP.swing * r.swing, DEEP.scatter * r.left));
 }
 
 /**

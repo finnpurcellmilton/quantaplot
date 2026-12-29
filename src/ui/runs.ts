@@ -193,7 +193,7 @@ export function runsTool(p: Parts): RunsTool {
     const small = leftOut(t, settings(t));
     const rest = small.many ? el("p", { className: "small", id: "runs-rest" }, `${small.many === 1 ? "1 smaller peak isn\u2019t" : `${small.many} smaller peaks aren\u2019t`} in the table${small.share >= 0.005 ? `, with ${small.share < 0.1 ? small.share.toFixed(2) : small.share.toFixed(1)}% of all areas together` : ""}. Set the smallest peak to 0 to list ${small.many === 1 ? "it" : "them"}.`) : null;
     const loose = rows.filter((r) => !r.out && drifting(r)).length;
-    const drift = loose ? el("p", { className: "small", id: "runs-drift" }, `~ The baseline drifts under ${loose === 1 ? "one peak" : `${loose} peaks`}, so ${loose === 1 ? "its area depends" : "their areas depend"} on where the line ends. Select a peak to read more.`) : null;
+    const drift = loose ? el("p", { className: "small", id: "runs-drift" }, `~ The baseline isn\u2019t clear under ${loose === 1 ? "one peak" : `${loose} peaks`}, so ${loose === 1 ? "its area depends" : "their areas depend"} on where the line ends. Select a peak to read more.`) : null;
     /** The working and the other runs, which depend on the names. */
     function below(): void {
       while (top.nextSibling) top.nextSibling.remove();

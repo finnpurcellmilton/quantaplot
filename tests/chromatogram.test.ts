@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { quiet, runPeaks, type Integration } from "../src/core/chromatogram";
 import { renderFigure, type FigureOptions } from "../src/core/figure";
 import { relate } from "../src/core/relations";
-import { across, likeliest, peakNear, runReport, runRows, saidDown, sameIn, sharedPeaks } from "../src/core/runs";
+import { across, drifting, likeliest, peakNear, runReport, runRows, saidDown, sameIn, sharedPeaks } from "../src/core/runs";
 import { conditionsFrom, describeTaking } from "../src/core/series";
 import type { Spectrum } from "../src/core/types";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
@@ -228,6 +228,26 @@ describe("what the table of a run says", () => {
     expect(say(up, { under: (t) => 30 * Math.cos(t / 2) })).toBe("");
     expect(say(up, { under: (t) => Math.sin(6 * t) })).toBe("");
     expect(say([])).toBe("");
+  });
+
+  test("a peak beside one that points down has its own area, not what lies above the tip of the other", () => {
+    const first = (o: Parameters<typeof run>[1], ...dips: Peak[]) => {
+      const t = trace(run([{ t: 3, area: 600, sigma: 0.05 }, { t: 9, area: 300, sigma: 0.05 }, ...dips], { noise: 0.05, to: 12, ...o }));
+      const rows = runRows(t, SUIT);
+      const row = rows.find((r) => Math.abs(r.t - 3) < 0.05)!;
+      return { row, off: Math.abs(row.area / 600 - 1), cautions: runReport(t, rows, row, SUIT).cautions.join(" ") };
+    };
+    for (const share of [0.05, 0.1, 0.3]) for (const at of [2.65, 3.35]) expect(first({}, { t: at, area: -600 * share, sigma: 0.05 }).off).toBeLessThan(0.015);
+    // so near that they take something off each other
+    const near = first({}, { t: 3.25, area: -60, sigma: 0.05 });
+    expect(near.off).toBeLessThan(0.05);
+    expect(near.cautions).toContain("This peak runs into one that points down, at 3.25 min.");
+    // where it can't be told, it says so
+    const both = first({}, { t: 2.7, area: -60, sigma: 0.05 }, { t: 3.3, area: -60, sigma: 0.05 });
+    expect(drifting(both.row)).toBe(true);
+    expect(both.cautions).toContain("The trace dips at an end of this peak");
+    // nothing changes without a dip, on a slope or before a step
+    for (const o of [{}, { under: (t: number) => 5 * t }, { under: (t: number) => 5 / (1 + Math.exp(-(t - 4) / 0.05)) }]) expect(first(o).cautions).not.toMatch(/dips|points down/);
   });
 
   test("a height that was cut off has no plates, symmetry or resolution", () => {

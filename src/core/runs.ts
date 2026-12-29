@@ -114,12 +114,9 @@ export function leftOut(t: Trace, o: RunOptions): { many: number; share: number 
   return { many: small.length, share: area > 0 ? (100 * area) / (counted + area) : 0 };
 }
 
-const down = new WeakMap<Float64Array, RunPeak[]>();
-
 /** What points down and isn't in the table: as high as the smallest peak that is, and no more than three times as wide as the widest. */
 export function pointingDown(t: Trace, o: RunOptions): RunPeak[] {
-  const all = down.get(t.y) ?? peaksDown(t);
-  down.set(t.y, all);
+  const all = peaksDown(t);
   const rows = runRows(t, o);
   const [lo, hi] = o.range ?? [-Infinity, Infinity];
   const most = rows.length ? 3 * Math.max(...rows.map((r) => r.half ?? (r.to - r.from) / 3)) : (t.x[t.x.length - 1] - t.x[0]) / 10;
@@ -141,7 +138,7 @@ const APART = 8;
 const STEEP = 0.1;
 
 /** Does the area depend much on where the line under the peak ends, because the baseline drifts there? Limits set by hand are the user's own. */
-export const drifting = (r: Pick<RunRow, "from" | "to" | "half" | "base" | "height" | "hand">): boolean => !r.hand && ((r.half !== undefined && r.to - r.from > APART * r.half) || Math.abs(r.base[1] - r.base[0]) > STEEP * r.height);
+export const drifting = (r: Pick<RunRow, "from" | "to" | "half" | "base" | "height" | "hand" | "tip">): boolean => !r.hand && (r.tip || (r.half !== undefined && r.to - r.from > APART * r.half) || Math.abs(r.base[1] - r.base[0]) > STEEP * r.height);
 
 /** "4.21 min", with as many digits as the sharpness of the peak deserves. */
 export const minutes = (t: number, digits = 3): string => `${t.toFixed(digits)} min`;
@@ -211,11 +208,12 @@ export function runReport(t: Trace, rows: RunRow[], row: RunRow, o: RunOptions):
   const mixed = (q: RunRow | undefined) => (q === undefined ? "" : q.resolution === undefined ? "overlap so much that no resolution can be given" : q.resolution < 1.5 ? "are not fully separated (R_{s} is below 1.5)" : "");
   const [first, next] = [row.joined[0] ? mixed(row) : "", row.joined[1] ? mixed(rows[i + 1]) : ""];
   for (const [who, how] of first === next ? [["both of its neighbours", first]] : [["the one before it", first], ["the one after it", next]]) if (how) cautions.push(`This peak and ${who} ${how}, so where one area ends and the other begins is a choice.`);
+  if (row.beside) cautions.push(`This peak runs into ${row.beside.length > 1 ? "peaks that point" : "one that points"} down, at ${list(row.beside.map((q) => q.toFixed(2)))} min. Where they overlap, they take something off each other, so its area may be a little too small.`);
   if (row.joined.some(Boolean) && !row.half) cautions.push("A neighbour is in the way of this peak at half of its height, so it has no width, plates or resolution.");
   else if (row.tailing && (row.tailing > 1.3 || row.tailing < 0.77)) cautions.push(`This peak isn\u2019t symmetrical (A_{s} = ${row.tailing.toFixed(2)}). The column can do that, or a second substance hidden at its foot, which its area then includes.`);
   const small = leftOut(t, o);
   if (row.share !== undefined && small.share >= 0.1) cautions.push(`${small.many === 1 ? "A smaller peak is" : `${small.many} smaller peaks are`} not in the table, as ${small.many === 1 ? "it is" : "they are"} less than ${figure(o.least)}% as high as the tallest. With ${small.many === 1 ? "it" : "them"}, this peak has ${(row.share * (1 - small.share / 100)).toFixed(2)}% of all areas. Set the smallest peak to 0 to list ${small.many === 1 ? "it" : "them"}.`);
-  if (drifting(row)) cautions.push("The baseline drifts under this peak, so its area depends on where the line under it ends. Look at both ends on the plot. Drag across the peak to set them yourself, or first subtract a run without a sample, under \u201cPrepare the data\u201d.");
+  if (drifting(row)) cautions.push(`${row.tip ? "The trace dips at an end of this peak" : "The baseline drifts under this peak"}, so its area depends on where the line under it ends. Look at both ends on the plot. Drag across the peak to set them yourself, or first subtract a run without a sample, under \u201cPrepare the data\u201d.`);
   const across = t.x.filter((x) => x >= row.from && x <= row.to).length;
   if (across < 15) cautions.push(`Only ${across} readings lie across this peak. About 20 are needed for a reliable area, so record more of them each second.`);
   if (row.noise && row.noise.ratio < 10) cautions.push(row.noise.ratio < 3 ? "The signal is less than three times the noise, which is below the usual limit of detection." : "The signal is less than ten times the noise, which is below the usual limit for measuring an amount.");

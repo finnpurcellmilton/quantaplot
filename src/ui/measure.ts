@@ -13,7 +13,7 @@ import { isImpedance } from "../core/impedance";
 import { isSizing } from "../core/sizing";
 import { isThermal } from "../core/thermal";
 import { canFit } from "../core/ownreadings";
-import { impossible, mainFeature, measureOn, NO_TOP, peakReport, peakRows, position, type Report, type Row, stokesReport, suggestFit, TAUC_LABEL, taucReport, type Written } from "../core/working";
+import { impossible, lastLight, mainFeature, measureOn, NO_TOP, peakReport, peakRows, position, stokesReport, suggestFit, TAUC_LABEL, taucReport, type Report, type Row, type Written } from "../core/working";
 import { SOLVENTS, STANDARDS } from "../core/yield";
 import { absorptionsIn, emissionsIn, isYield, solutionOf, tidy, yieldFrom, yieldInput, type Dilution } from "../core/yields";
 import { valueAt } from "../core/process";
@@ -354,7 +354,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     const rows = peakRows(t, background);
     if (!rows.length) {
       say("No clear peak was found in this trace.");
-      for (const c of impossible(t)) answer.append(el("p", { className: "warn" }, c));
+      for (const c of [...impossible(t), ...lastLight(t)]) answer.append(el("p", { className: "warn" }, c));
       return;
     }
     const chosen = chosenIn(t, rows, peaks.at, mainFeature(t, rows));

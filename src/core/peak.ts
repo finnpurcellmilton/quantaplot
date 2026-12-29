@@ -129,11 +129,49 @@ export function maxima(y: Float64Array): { i: number; prominence: number }[] {
 /** More than anyone would want to read. */
 const MOST = 60;
 
-export const findFeatures = (whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">): Feature[] => clearest(whole).list;
+export const findFeatures = (whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, every = false): Feature[] => clearest(whole, every).list;
 
-/** The clearest features, and how many less clear ones are left out of the list. */
-export function clearest(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">): { list: Feature[]; more: number } {
-  const s = usable(whole).trace;
+/**
+ * Where the solvent, the cuvette or the sample takes all the light, the absorbance that an instrument shows turns and falls, to
+ * where the readings jump or the trace ends. Is this top such a turn? A band falls about as slowly as it rose, and its readings
+ * scatter alike on both sides. `short` is the direction of short wavelengths, `cut` says that readings beyond were left out.
+ */
+function lightEnds({ x, y }: Points, curve: Float64Array, f: Feature, nm: (x: number) => number, short: 1 | -1, cut: boolean): boolean {
+  const i = x.indexOf(f.at);
+  const inside = (k: number) => k >= 0 && k < x.length;
+  let [low, climb, valley] = [i, 0, i];
+  for (let k = i; inside(k); k += short) {
+    if (curve[k] < curve[low]) [low, climb] = [k, 0];
+    climb = Math.max(climb, curve[k] - curve[low]);
+  }
+  const fall = curve[i] - curve[low];
+  const far = Math.min(15, Math.max(6, Math.abs(i - low)));
+  const scatter = (step: number) => noise(step > 0 ? y.subarray(i, i + far + 1) : y.subarray(Math.max(0, i - far), i + 1));
+  const [dark, lit] = [scatter(short), scatter(-short)];
+  // beyond a band the absorbance climbs again
+  if (climb > Math.max(fall / 4, 5 * dark)) return false;
+  /** How many nm away the curve comes down by this much. */
+  const way = (step: number, by: number): number => {
+    let k = i;
+    while (inside(k + step) && curve[k + step] > curve[i] - by) k += step;
+    const part = inside(k + step) ? (curve[k] - curve[i] + by) / (curve[k] - curve[k + step]) : 0;
+    return Math.abs(nm(x[k]) - nm(x[i])) + (part && part * Math.abs(nm(x[k + step]) - nm(x[k])));
+  };
+  if (way(short, fall / 2) > 40) return false;
+  if (dark > Math.max(5 * lit, 0.005 * Math.abs(curve[i]))) return true;
+  for (let k = i; inside(k) && x[k] >= f.between![0] && x[k] <= f.between![1]; k -= short) if (curve[k] < curve[valley]) valley = k;
+  // both flanks over the same heights. Over a few nm the smoothing makes them more alike
+  const by = Math.min(fall / 2, curve[i] - curve[valley]);
+  const [down, up] = [short, -short].map((step) => way(step, by) - way(step, by / 5));
+  return up > down * Math.min(4, Math.max(cut ? 0 : 2.5, down));
+}
+
+/**
+ * The clearest features, and how many less clear ones are left out of the list. `turn` is where an absorption trace turns down because
+ * its light ends, which isn't listed unless `every` top is asked for.
+ */
+export function clearest(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">, every = false): { list: Feature[]; more: number; turn?: number } {
+  const { trace: s, from } = usable(whole);
   if (s.x.length < 7) return { list: [], more: 0 };
   const p = { x: s.x, y: s.y };
   const signed = SIGNED.has(s.kind);
@@ -164,11 +202,25 @@ export function clearest(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">): {
       found.push(f);
     }
   }
+  const nm = (x: number) => convertX(x, s.xUnit, "nm");
+  const turned: Feature[] = [];
+  while (edge && !every && found.length) {
+    const last = found.reduce((a, b) => (nm(b.at) < nm(a.at) ? b : a));
+    // where the detector could go no higher, the top is somewhere in the flat part
+    if (!lightEnds(p, y, last, nm, s.xUnit === "nm" ? -1 : 1, from !== undefined) || flatTop(whole, last.at)) break;
+    turned.push(...found.splice(found.indexOf(last), 1));
+  }
+  const turn = turned.length ? turned[turned.length - 1].at : undefined;
   found.sort((a, b) => b.prominence - a.prominence);
   const more = Math.max(0, found.length - MOST);
   found.length -= more;
-  if (wide && curve) found.push(...shoulders(s, wide, curve, wave, lo, span, found));
-  return { list: found.sort((a, b) => a.at - b.at), more };
+  if (wide && curve) {
+    // the corner of a top that was cut off flat bends as a shoulder does
+    const corners = found.flatMap((f) => flatTop(whole, f.at) ?? []);
+    const taken = [...found, ...turned].map((f) => f.at).concat(corners).map((x) => convertX(x, s.xUnit, "eV"));
+    found.push(...shoulders(s, wide, curve, wave, lo, span, taken).filter((f) => turn === undefined || nm(f.at) > nm(turn)));
+  }
+  return { list: found.sort((a, b) => a.at - b.at), more, turn };
 }
 
 /** This many of the readings in a flat top have the highest value. The others lie below it only because of noise. */
@@ -227,10 +279,9 @@ function flatIn({ x, y }: Points, at: number | undefined, sign: 1 | -1): [number
   return [x[a], x[b]];
 }
 
-/** Bands that don't rise to a maximum show as a minimum in the second derivative against energy. */
-function shoulders(s: Pick<Spectrum, "xUnit">, p: Points, { y, bend }: { y: Float64Array; bend: Float64Array }, wave: number, lo: number, span: number, peaks: Feature[]): Feature[] {
+/** Bands that don't rise to a maximum show as a minimum in the second derivative against energy. There is none beside the places that are `taken`, in eV. */
+function shoulders(s: Pick<Spectrum, "xUnit">, p: Points, { y, bend }: { y: Float64Array; bend: Float64Array }, wave: number, lo: number, span: number, taken: number[]): Feature[] {
   const n = p.x.length;
-  const taken = peaks.map((f) => convertX(f.at, s.xUnit, "eV"));
   const found: { e: number; bulge: number; height: number }[] = [];
   for (let i = 1; i < n - 1; i++) {
     const e = p.x[i];

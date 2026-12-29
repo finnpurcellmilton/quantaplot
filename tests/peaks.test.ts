@@ -6,7 +6,7 @@ import { savitzkyGolay, setPrep, type Prep } from "../src/core/prepare";
 import { cutIn } from "../src/core/series";
 import type { Kind, Spectrum } from "../src/core/types";
 import { HC_EV_NM } from "../src/core/units";
-import { mainFeature, measureOn, peakReport, peakRows, stokesReport, yieldReport } from "../src/core/working";
+import { lastLight, mainFeature, measureOn, peakReport, peakRows, stokesReport, yieldReport } from "../src/core/working";
 
 /* Where a peak is and how wide it is, in nm and in eV, also with noise, beside another band, and at the end of a trace. */
 
@@ -189,5 +189,120 @@ describe("a trace that is highest where it ends", () => {
     for (const noise of [0.001, 0.02, 0.1]) expect(said(recorded((nm) => 0.05 + band(nm, 1.95, 0.25), noise, 3, [480, 850]))).not.toContain("highest where it");
     // absorption always rises to short wavelengths
     expect(said({ ...recorded((nm) => 3 * Math.exp(-(nm - 350) / 40) + band(nm, 2.1, 0.12), 0.002, 3, [350, 750]), kind: "absorption" })).not.toContain("highest where it");
+  });
+});
+
+describe("where the light of an absorption spectrometer ends", () => {
+  const bell = (nm: number, at: number, w: number) => Math.exp(-(((nm - at) / w) ** 2));
+  const dots = (nm: number) => 0.004 + 0.09 * bell(nm, 580, 13) + 0.04 * bell(nm, 545, 20) + (0.62 * Math.exp((285 - nm) / 85)) / (1 + Math.exp((nm - 590) / 6));
+  interface Setup {
+    /** The solvent has an absorbance of 1 here, and ten times as much this many nm further down. */
+    at?: number;
+    ten?: number;
+    stray?: number;
+    dark?: number;
+    from?: number;
+    to?: number;
+    step?: number;
+    seed?: number;
+  }
+  /** What a spectrometer shows of a sample, whose solvent takes the light of both beams. */
+  const seen = (sample: (nm: number) => number, { at = 286, ten = 11, stray = 3e-3, dark = 7e-4, from = 200, to = 800, step = 0.5, seed = 7 }: Setup = {}): Spectrum => {
+    const n = normal(seed);
+    const x = Float64Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step);
+    const y = x.map((nm) => {
+      const solvent = Math.min(50, 10 ** ((at - nm) / ten));
+      const [a, b] = [sample(nm), 0].map((more) => Math.max(1e-6, 10 ** -(solvent + more) + stray + dark * n()));
+      return -Math.log10(a / b) + 3e-4 * n();
+    });
+    return { name: "s", source: "s", kind: "absorption", x, y, xUnit: "nm", yUnit: "", warnings: [] };
+  };
+  const peaks = (s: Spectrum) => findFeatures(s).filter((f) => f.type === "peak").map((f) => f.at);
+  const listed = (s: Spectrum, at: number, within: number) => peaks(s).some((v) => Math.abs(v - at) <= within);
+  const cautions = (s: Spectrum) => peakReport(s, mainFeature(s, peakRows(s, false))!.feature, false)!.cautions.join(" ");
+
+  it("lists no peak where the curve turns down, and says why", () => {
+    const setups: [string, Setup][] = [
+      ["toluene, cut off by its noise", {}],
+      ["toluene, with much stray light, so that nothing jumps", { stray: 6e-3, dark: 2e-5 }],
+      ["chloroform", { at: 246, ten: 8 }],
+      ["a cuvette of glass", { at: 335, ten: 40, dark: 2e-4 }],
+      ["readings 2 nm apart", { step: 2 }],
+      ["a scan that ends in the fall", { stray: 6e-3, dark: 2e-5, from: 278 }],
+    ];
+    for (const [name, setup] of setups) {
+      for (const seed of [7, 8, 9]) {
+        const s = seen(dots, { ...setup, seed });
+        expect(peaks(s).filter((v) => v < 500), `${name}, seed ${seed}`).toEqual([]);
+        expect(listed(s, 579, 3), name).toBe(true);
+        const [, turn] = /The curve turns down at (\d+) nm, where the light seems to end\./.exec(cautions(s)) ?? [];
+        // with few readings the noise can begin before the curve is seen to turn
+        if (!turn && setup.step === 2) continue;
+        const clean = seen(dots, { ...setup, dark: 0 });
+        const top = clean.x.reduce((best, x, i) => (x < 500 && clean.y[i] > clean.y[best] ? i : best), 0);
+        expect(Math.abs(Number(turn) - clean.x[top]), name).toBeLessThan(12);
+      }
+    }
+  });
+
+  it("knows the end also by its noise, where the absorbance rises to it as fast as it falls", () => {
+    for (const seed of [7, 8, 9, 10]) {
+      const s = seen((nm) => dots(nm) + 1.5 * Math.exp((286 - nm) / 12), { ten: 25, stray: 1e-3, dark: 1e-4, step: 1, seed });
+      expect(peaks(s).filter((v) => v < 500), `seed ${seed}`).toEqual([]);
+      expect(cautions(s), `seed ${seed}`).toContain("where the light seems to end");
+    }
+  });
+
+  it("does the same in eV, and gives no answer where there is no other peak", () => {
+    const s = seen(dots, { seed: 8 });
+    const e = { ...s, xUnit: "eV" as const, x: s.x.map((v) => HC_EV_NM / v).reverse(), y: s.y.slice().reverse() };
+    expect(peaks(e).map((v) => Math.round(HC_EV_NM / v)).filter((v) => v < 500)).toEqual([]);
+    expect(cautions(e)).toContain("where the light seems to end");
+    const rising = seen((nm) => 0.6 * Math.exp((285 - nm) / 85));
+    expect(peakRows(rising, false)).toEqual([]);
+    expect(lastLight(rising).join()).toMatch(/turns down at 2[89]\d nm/);
+  });
+
+  it("keeps the bands of a sample that lie there", () => {
+    const kept: [string, number, Spectrum][] = [
+      ["a band on the flank of the solvent", 303, seen((nm) => 0.7 * bell(nm, 303, 11) + 0.4 * bell(nm, 230, 20), { at: 276 })],
+      ["a band with a valley before the next one, in which the light ends", 303, seen((nm) => 0.5 * bell(nm, 303, 8) + 1.2 * bell(nm, 262, 14), { at: 268, ten: 7 })],
+      ["a lopsided band beside a rise that goes on to the start of the scan", 303, seen((nm) => 0.5 * bell(nm, 303, nm < 303 ? 6 : 80) + 1.5 * Math.exp((230 - nm) / 10), { at: 100, from: 220 })],
+      ["a dye without bands down to the solvent", 530, seen((nm) => 0.8 * bell(nm, 530, 22) + 0.3 * bell(nm, 495, 25))],
+      ["a scan that begins on the flank of a band", 510, seen((nm) => 0.8 * bell(nm, 510, 20), { at: 100, from: 495, to: 700 })],
+      ["a small lopsided band of a film whose edge is far away", 540, seen((nm) => (0.95 + (nm - 540) / 1e4 + 0.05 * bell(nm, 540, nm < 540 ? 6 : 70)) / (1 + Math.exp((250 - nm) / 3)), { at: 100, dark: 5e-5 })],
+    ];
+    for (const [name, at, s] of kept) {
+      expect(listed(s, at, 5), name).toBe(true);
+    }
+    // like benzene: sharp bands, from the first reading on
+    const sharp = [239, 243, 249, 255, 261, 268];
+    const s = seen((nm) => sharp.reduce((sum, at, i) => sum + [0.3, 0.5, 0.8, 1, 0.7, 0.4][i] * bell(nm, at, 1.3), 0.05), { at: 100, from: 236, to: 300, step: 0.2 });
+    for (const at of sharp) expect(listed(s, at, 0.5), `${at}`).toBe(true);
+    const ended = seen((nm) => sharp.reduce((sum, at, i) => sum + [0.3, 0.5, 0.8, 1, 0.7, 0.4][i] * bell(nm, at, 1.3), 0.05), { at: 236, ten: 5, from: 225, to: 300, step: 0.2, dark: 1e-4 });
+    for (const at of sharp.slice(2)) expect(listed(ended, at, 0.5), `${at}, beside the end of the light`).toBe(true);
+  });
+
+  it("keeps the caution for a sample that is too strong", () => {
+    const s = seen((nm) => 6 * bell(nm, 580, 30), { at: 100, from: 450, stray: 1e-4, dark: 0 });
+    s.y = s.y.map((v) => Math.min(3, v));
+    expect(mainFeature(s, peakRows(s, false))!.own.x).toBeCloseTo(580, 0);
+    expect(cautions(s)).toContain("The top is flat");
+    expect(cautions(s)).not.toContain("the light seems to end");
+    // also where the solvent ends the light beside it
+    const both = seen((nm) => 6 * Math.exp((285 - nm) / 60), { at: 270, stray: 1e-4, dark: 0 });
+    both.y = both.y.map((v) => Math.min(2.8, v));
+    expect(cautions(both)).toContain("The top is flat");
+  });
+
+  it("leaves the bands to fit as they were", () => {
+    // the curve has to be followed also where it turns, or the band beside that is pulled away from 330 nm
+    const s = seen((nm) => 0.5 * bell(nm, 330, 14) + 0.7 * Math.exp((290 - nm) / 25));
+    const asked = { trace: s, shape: "gauss" as const, baseline: "none" as const };
+    const fit = overlap(asked);
+    if (typeof fit === "string") throw new Error(fit);
+    const { results } = overlapReport(asked, fit);
+    expect(results.length).toBeGreaterThan(1);
+    expect(Math.abs(Number(results[0].value.split(" ")[0]) - HC_EV_NM / 330)).toBeLessThan(0.015);
   });
 });

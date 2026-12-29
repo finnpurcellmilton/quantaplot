@@ -1,4 +1,4 @@
-import { BROAD, findFeatures, flatBackground, flatTop, measurePeak, stretchOf, type Feature, type Peak } from "./peak";
+import { BROAD, clearest, findFeatures, flatBackground, flatTop, measurePeak, stretchOf, type Feature, type Peak } from "./peak";
 import { list } from "./labels";
 import { noise } from "./fit";
 import { doneOf, type Prep } from "./prepare";
@@ -173,7 +173,7 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
       "The trace has no maximum here, so its curvature is used. A parabola is fitted to the readings within 0.06 eV of each point, which gives the second derivative.",
       `The second derivative is lowest at ${ev(e)} eV, or hc/E = ${HC} / ${ev(e)} = ${nm(w)} nm.`,
     );
-    out.cautions.push(SHOULDER, ...impossible(s));
+    out.cautions.push(SHOULDER, ...impossible(s), ...lastLight(s));
     out.written = {
       result: `${s.name}: ${what}shoulder at ${nm(w)} nm (${e.toFixed(3)} eV).`,
       method: [{ text: "Shoulders were placed where the second derivative with respect to energy is lowest." }],
@@ -234,7 +234,7 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   if (background) out.written.method.push({ text: "A flat background, the mean of the lower end of each trace, was subtracted before peaks were measured." });
   if (e && rescaled) out.written.method.push({ text: "For values in eV, emission intensities were first multiplied by \u03bb^{2}/hc.", cites: [CITE.mooney] });
 
-  out.cautions.push(...impossible(s), ...strongestAtEnd(s, "This trace"));
+  out.cautions.push(...impossible(s), ...lastLight(s), ...strongestAtEnd(s, "This trace"));
   if (p.flat) out.cautions.push(`${CUT} The true peak is higher, its width is smaller, and it can be anywhere in the flat part.`);
   if (s.kind !== "cd" && s.kind !== "g" && !background && broad) {
     const left = flatBackground(s) / p.height;
@@ -252,6 +252,12 @@ const MOONEY = { ...CITE.mooney, text: "Rescaling emission for energy: Mooney an
 export function impossible(s: Trace): string[] {
   const { from } = usable(s);
   return from === undefined ? [] : [`Readings below ${from.toFixed(0)} nm are left out. They jump or are impossible as absorbances, usually because the solvent or sample lets no light through there.`];
+}
+
+/** Say where an absorption trace turns down because its light ends, and why no peak is listed there. */
+export function lastLight(s: Trace): string[] {
+  const { turn } = clearest(s);
+  return turn === undefined ? [] : [`The curve turns down at ${convertX(turn, s.xUnit, "nm").toFixed(0)} nm, where the light seems to end. The solvent, the cuvette or a sample that is too strong takes it, so no peak is listed there.`];
 }
 
 /* ---------- Stokes shift ---------- */

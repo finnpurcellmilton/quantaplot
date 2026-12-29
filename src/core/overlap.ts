@@ -93,7 +93,8 @@ function visible(t: Trace): { at: number; width: number; weight: number }[] {
   if (isInfrared(t)) return findBands(t).map((b) => ({ at: b.x, width: b.fwhm ?? USUAL.other, weight: b.prominence })).sort((a, b) => b.weight - a.weight);
   const p = toFit(t);
   const source = isLight(t) ? { ...t, ...p, xUnit: unit, kind: "absorption" as const } : t;
-  return findFeatures(source)
+  // the fit has to follow the readings also where the light ends
+  return findFeatures(source, true)
     .map((f) => {
       const as = (x: number) => (isPhoton(source.xUnit) ? convertX(x, source.xUnit, unit) : x);
       const at = as(f.at);

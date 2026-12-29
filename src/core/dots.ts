@@ -313,7 +313,8 @@ function search(t: Trace, reads: Reads, background: boolean): Omit<Survey, "key"
   const height = (nm: number) => valueAt(p, nm) - under;
   if (reads === "bend") return { s, places: bends(s).map((nm) => ({ at: nm, type: "bend", nm: r(nm, 1), a: height(nm) })), rows: new Map() };
   const rows = new Map<Place, Row>();
-  for (const row of peakRows(s, background)) {
+  // from the whole trace, because a band is told from the end of the light by where the readings stop
+  for (const row of peakRows(absorbing(t), background)) {
     const at = convertX(row.feature.at, s.xUnit, "nm");
     const shoulder = row.feature.type === "shoulder";
     if (reads === "half") {

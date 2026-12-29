@@ -22,7 +22,8 @@ export interface Given {
 
 const ATM = 101.325;
 const share = (v: number): string => (v < 0.001 ? figure(v, 2) : full(v, v < 0.01 ? 2 : 3));
-const signed = (v: number, error: number): string => (Number.isFinite(error) && error > 1e-6 * Math.abs(v) ? plusMinus(v, error).replace(/^-/, "\u2212") : figure(v));
+/** A value with its error, to the digit that the error allows. */
+export const signed = (v: number, error: number): string => (Number.isFinite(error) && error > 1e-6 * Math.abs(v) ? plusMinus(v, error).replace(/^-/, "\u2212") : figure(v));
 /** What the \u00b1 in a sentence is, for the methods. */
 const errors = (sentence: string) => (sentence.includes("\u00b1") ? [{ text: "The uncertainties (\u00b1) are standard errors of the fit and don\u2019t cover the choice of its range." }] : []);
 const empty = (): Report => ({ results: [], steps: [], cautions: [], sources: [], written: { result: "", method: [] } });

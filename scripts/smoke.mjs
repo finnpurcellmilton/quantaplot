@@ -5253,7 +5253,7 @@ async function gas() {
   await tool("Surface area (BET)");
   await settled();
   const areas = await cells("#bet-all");
-  check("surface areas are those the example was made with", areas.length === 3 && Math.abs(Number(areas[0][1]) / 499 - 1) < 0.01 && Math.abs(Number(areas[1][1]) / 1155 - 1) < 0.01 && Math.abs(Number(areas[2][1]) / 49 - 1) < 0.01, JSON.stringify(areas));
+  check("surface areas are those the example was made with, and have their errors", areas.length === 3 && areas.every((r) => /^[\d.]+ \u00b1 [\d.]+$/.test(r[1])) && Math.abs(parseFloat(areas[0][1]) / 499 - 1) < 0.01 && Math.abs(parseFloat(areas[1][1]) / 1155 - 1) < 0.01 && Math.abs(parseFloat(areas[2][1]) / 49 - 1) < 0.01, JSON.stringify(areas));
   check("the figure is a BET plot", (await texts()).some((t) => t.startsWith("(p/p0)/[n(1")), (await texts()).join("|"));
   await page.screenshot({ path: join(pictures, "bet.png"), fullPage: true });
   await drag(0.1, 0.2);
@@ -5266,7 +5266,7 @@ async function gas() {
   await tool("Micropores (t-plot)");
   await settled();
   const micro = await cells("#micro-all");
-  check("only the carbon has micropores to speak of", Number(micro[0][1]) < 0.02 && Math.abs(Number(micro[1][1]) / 0.4 - 1) < 0.05 && micro[2][1] === "none", JSON.stringify(micro));
+  check("only the carbon has micropores to speak of", parseFloat(micro[0][1]) < 0.02 && Math.abs(parseFloat(micro[1][1]) / 0.4 - 1) < 0.05 && micro[1].slice(1, 4).every((v) => v.includes(" \u00b1 ")) && micro[2][1] === "none", JSON.stringify(micro));
   await tool("Pore sizes (BJH)");
   await settled();
   await page.selectOption('[aria-label="Branch of the isotherm"]', "down");

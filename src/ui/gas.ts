@@ -1,4 +1,4 @@
-import { areaOf, betReport, HEIGHTS, layersOf, modeOf, moleculeOf, poreCurve, poreReport, poresOf, pressureText, tReport, uptakeAt, uptakeReport, type Given, type Heights } from "../core/adsorbed";
+import { areaOf, betReport, HEIGHTS, layersOf, modeOf, moleculeOf, poreCurve, poreReport, poresOf, pressureText, signed, tReport, uptakeAt, uptakeReport, type Given, type Heights } from "../core/adsorbed";
 import { amountOf, condenses, gasName, isUsual, THICKNESS, USUAL, type Curve } from "../core/adsorption";
 import type { Series } from "../core/figure";
 import { list as words } from "../core/labels";
@@ -11,6 +11,7 @@ import { taken, type Parts, type ToolPanel, type View } from "./panel";
 /* The tools for gas adsorption: the surface area, the micropores, the sizes of wider pores, and how much is taken up at a pressure. */
 
 const dash = "\u2014";
+const PM = "\u00b1 is the error of the fit alone.";
 const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 // saved work may hold anything
 const parse = (v: string): number | undefined => (typeof v !== "string" || v.trim() === "" || !Number.isFinite(Number(v)) ? undefined : Number(v));
@@ -157,10 +158,10 @@ export function gasTools(p: Parts): GasTools {
         const a = areaOf(s.main, givenFor(bet, s.main, bet.molecule), range);
         if (typeof a === "string") return [s.name, dash, dash, dash, dash, dash, dash];
         const { fit: f, pores: v } = a;
-        return [s.name, figure(f.area), figure(f.c, 3), `${share(f.from)}\u2013${share(f.to)}`, v ? full(v.volume, 3) : dash, v ? full((4000 * v.volume) / f.area, 3) : dash, s.main.gas?.bet === undefined ? dash : figure(s.main.gas.bet)];
+        return [s.name, signed(f.area, f.error), figure(f.c, 3), `${share(f.from)}\u2013${share(f.to)}`, v ? full(v.volume, 3) : dash, v ? full((4000 * v.volume) / f.area, 3) : dash, s.main.gas?.bet === undefined ? dash : figure(s.main.gas.bet)];
       });
       answer.append(el("h3", {}, "Every isotherm on the figure"), ...copyable(["Sample", "BET area (m\u00b2/g)", "C", "Range (p/p\u2080)", "Pore volume (cm\u00b3/g)", "4V/A (nm)", "Area in the file (m\u00b2/g)"], body, "bet-all"));
-      answer.append(el("p", { className: "small" }, range ? "All of them are fitted over the range that you set." : "Each is fitted over the range that suits it by the rules of Rouquerol."));
+      answer.append(el("p", { className: "small" }, `${range ? "All of them are fitted over the range that you set." : "Each is fitted over the range that suits it by the rules of Rouquerol."} ${PM}`));
     },
     view(): View | null {
       const all = wet();
@@ -243,11 +244,11 @@ export function gasTools(p: Parts): GasTools {
       const body = mine.map((s) => {
         const use = givenFor(micro, s.main);
         const [f, a] = [layersOf(s.main, by, use, range), areaOf(s.main, use)];
-        const area = typeof a === "string" ? undefined : a.fit.area;
-        if (typeof f === "string") return [s.name, dash, dash, area ? figure(area) : dash, dash, dash];
-        return [s.name, f.micro > 2 * f.microError ? full(f.micro, 3) : "none", figure(f.external), area ? figure(area) : dash, s.main.gas?.micro === undefined ? dash : full(s.main.gas.micro, 3), s.main.gas?.external === undefined ? dash : figure(s.main.gas.external)];
+        const area = typeof a === "string" ? dash : signed(a.fit.area, a.fit.error);
+        if (typeof f === "string") return [s.name, dash, dash, area, dash, dash];
+        return [s.name, f.micro > 2 * f.microError ? signed(f.micro, f.microError) : "none", signed(f.external, f.externalError), area, s.main.gas?.micro === undefined ? dash : full(s.main.gas.micro, 3), s.main.gas?.external === undefined ? dash : figure(s.main.gas.external)];
       });
-      answer.append(el("h3", {}, "Every isotherm on the figure"), ...copyable(["Sample", "Micropores (cm\u00b3/g)", "External area (m\u00b2/g)", "BET area (m\u00b2/g)", "Micropores in the file (cm\u00b3/g)", "External area in the file (m\u00b2/g)"], body, "micro-all"));
+      answer.append(el("h3", {}, "Every isotherm on the figure"), ...copyable(["Sample", "Micropores (cm\u00b3/g)", "External area (m\u00b2/g)", "BET area (m\u00b2/g)", "Micropores in the file (cm\u00b3/g)", "External area in the file (m\u00b2/g)"], body, "micro-all"), el("p", { className: "small" }, PM));
     },
     view(): View | null {
       const all = usual();

@@ -26,6 +26,29 @@ The way of a measurement: a file, `openFile` (`readers/index.ts`), a `Trace` (`c
 5. **No real files, and no names of people or of their samples.** Tests make their own data.
 6. **Nothing is loaded from another site.** The browser check fails if something is.
 
+## The words of the page
+
+The term of the textbook and of the instrument's software comes first, and plain words after it where they help, as in "Preferred orientation (every line with an intensity of its own)". The same term stands on the button, in the answer, in the text for Word and in the guide.
+
+| Say | For | Not |
+| --- | --- | --- |
+| automatic, with the reason in brackets | what the program chooses | to suit, what is usual |
+| subtract | a baseline, a background, a blank, a solvent | take off |
+| remove | spikes, scattered light | take out |
+| invert | a change of sign | turn over |
+| calculate | a number that the program makes | work out |
+| separate | peaks or steps that overlap | part |
+| reading | a measured value | data point |
+| style | how a figure looks, chosen or saved | look |
+| legend, stacked | parts of a figure | key, moved apart |
+| detector voltage, g-factor | circular dichroism | HT voltage, g-value |
+| FID, integral, multiplicity, non-uniform sampling | NMR | recorded signal, area, pattern, sparse sampling |
+| exothermic, endothermic, enthalpy | thermal analysis | heat that is set free or taken up |
+| crystallite size, microstrain | diffraction | size of the crystals, strain |
+| background, substrate | pictures from an AFM | ground |
+
+`tests/names.test.ts` fails when one of the old words comes back, and when a message sends the user to a name that isn't on the page.
+
 ## What is easy to get wrong
 
 - **Never change the numbers of a trace in place.** Make new arrays. Undo, the drafts and many stores of results know data by their arrays.

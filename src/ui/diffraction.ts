@@ -3,7 +3,7 @@ import { crystalReport, patternReport, sizeText, xrdPeakReport, assign, beneath,
 import { planeText, type Crystal } from "../core/lattice";
 import { list } from "../core/labels";
 import { slot } from "../core/palette";
-import { calculated, linesOf, radiationOf } from "../core/powder";
+import { calculated, farthest, linesOf, radiationOf } from "../core/powder";
 import { fitPattern, type PatternFit, type PatternInput } from "../core/powderfit";
 import { elementsIn, madeOf, matches, type Match } from "../core/powdermatch";
 import { valueAt, type Points } from "../core/process";
@@ -281,15 +281,16 @@ export function diffractionTools(p: Parts): DiffractionTools {
 
   /* ---------- the whole pattern ---------- */
 
-  /** From a little before the first line of the chosen crystals, as the rise towards the beam is hard to fit. */
+  /** From a little before the first line of the chosen crystals, as the rise towards the beam is hard to fit, to where lines lie too close together. */
   function rangeOf(t: Trace, which: Crystal[]): [number, number] {
     const [a, b] = endOf(t);
     if (set.range && set.range[1] > a && set.range[0] < b) return [Math.max(a, set.range[0]), Math.min(b, set.range[1])];
     const { radiation } = asAngles(t);
-    const first = Math.min(...which.flatMap((c) => linesOf(c, radiation, b).filter((l) => l.height > 0.03).slice(0, 1).map((l) => toTwoTheta(l.q, radiation.first))));
+    const to = Math.min(b, farthest(radiation));
+    const first = Math.min(...which.flatMap((c) => linesOf(c, radiation, to).filter((l) => l.height > 0.03).slice(0, 1).map((l) => toTwoTheta(l.q, radiation.first))));
     const strong = xrdPeaks(t).peaks.filter((q) => q.share > 0.2).map((q) => q.width).sort((x, y) => x - y);
     const from = Math.max(a, first - 3 - 1.5 * (strong[strong.length >> 1] ?? 0));
-    return [from < b - 5 ? from : a, b];
+    return [from < to - 5 ? from : a, to];
   }
 
   const input = (t: Trace, which: Crystal[]): PatternInput => ({ crystals: which, range: rangeOf(t, which), terms: Math.min(12, Math.max(0, Math.round(Number(set.terms)) || 0)), instrument: sizes().instrument, height: set.height, strain: set.strain, loose: set.loose && which.length === 1 });

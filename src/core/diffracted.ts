@@ -1,6 +1,6 @@
 import { list } from "./labels";
 import { planeText, type Crystal } from "./lattice";
-import { linesOf, RADIATION, radiationText, SPHERE, systemOf } from "./powder";
+import { FAR, farthest, linesOf, RADIATION, radiationText, SPHERE, systemOf } from "./powder";
 import type { PatternFit, PatternInput, PhaseFit } from "./powderfit";
 import type { Match } from "./powdermatch";
 import { CITE } from "./sources";
@@ -170,6 +170,7 @@ export function crystalReport(name: string, chosen: Chosen[], peaks: XrdPeak[], 
   if (missing.length) cautions.push(`No peak was found where strong lines should be: ${list(missing.slice(0, 5))}. Crystals that all lie in the same direction can hide lines.`);
   const widths = peaks.filter((p) => p.share > 0.2).map((p) => p.width).sort((a, b) => a - b);
   if (widths[widths.length >> 1] > 0.8 && chosen.some((c) => /zinc blende|wurtzite/.test(c.crystal.name))) cautions.push("Zinc blende and wurtzite are the same layers in another order. Small crystals often mix the two, and their patterns are then somewhere in between.");
+  if (range[1] > farthest(r)) cautions.push(`Only the part below 2\u03b8 = ${degrees(farthest(r), 1)} was compared, which is q = ${FAR} \u00c5^{\u22121} and as far as copper X-rays reach. Beyond it, the lines of most crystals lie too close together to tell them apart.`);
   if (r.guessed) cautions.push(guessedText(r));
   const named = assigned.filter((a) => a.by.length).map((a) => `${degrees(a.peak.at, 1)} ${chosen.length > 1 ? a.by.slice(0, 2).map((b) => `${b.hkl} of ${b.crystal}`).join(" or ") : a.by.map((b) => b.hkl).join(" and ")}`);
   const cod = chosen.some((c) => c.crystal.source.startsWith("Crystallography Open Database"));

@@ -1,6 +1,6 @@
 import type { Crystal } from "./lattice";
 import { heights } from "./leastsq";
-import { gridOf, pattern, powderLines, tubeOf, type PowderLine } from "./powder";
+import { farthest, gridOf, pattern, powderLines, tubeOf, type PowderLine } from "./powder";
 import { backgrounds } from "./powderfit";
 import type { Points } from "./process";
 import type { Radiation } from "./types";
@@ -63,7 +63,8 @@ function joined(basis: Row[], v: Row): Row[] {
 }
 
 export function matches(all: Points, r: Radiation, crystals: Crystal[], { peaks, under }: PeakFit, o: MatchInput = {}): Match[] {
-  const [from, to] = o.range ?? [-Infinity, Infinity];
+  const [from, wanted] = o.range ?? [-Infinity, Infinity];
+  const to = Math.min(wanted, farthest(r));
   const use = [...all.x.keys()].filter((i) => all.x[i] >= Math.max(from, 3) && all.x[i] <= to);
   if (use.length < 60) return [];
   const [first, end] = [use[0], use[use.length - 1] + 1];

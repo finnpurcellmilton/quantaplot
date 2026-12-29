@@ -3,7 +3,7 @@ import { beneath, crystalReport, patternReport, sizeOf, sizeText, xrdPeakReport 
 import { renderFigure, type FigureOptions } from "../src/core/figure";
 import { toCsv } from "../src/core/csv";
 import { KNOWN, planeText, type Crystal } from "../src/core/lattice";
-import { calculated, freeIn, linesOf, polarised, RADIATION, radiationFrom, withFree } from "../src/core/powder";
+import { calculated, farthest, freeIn, linesOf, polarised, powderLines, RADIATION, radiationFrom, withFree } from "../src/core/powder";
 import { fitPattern, type PatternInput } from "../src/core/powderfit";
 import { elementsIn, madeOf, matches } from "../src/core/powdermatch";
 import { toUnit } from "../src/core/process";
@@ -348,6 +348,27 @@ describe("finding the crystal", () => {
       expect(Math.abs(near.scale - 1)).toBeLessThan(0.015);
       expect(near.alike).toBeGreaterThan(0.7);
     }
+  });
+
+  it("doesn't look at what lies beyond the reach of copper X-rays, and says so", () => {
+    // against q out to 25, as for a pair distribution function. What lies beyond 8.2 is from nothing here
+    const x = Float64Array.from({ length: 2400 }, (_, i) => 1 + 0.01 * i);
+    const lines = linesOf(ZB, Cu, 170);
+    const made = (end: number) => {
+      const y = x.map((q) => 50 + (q < 8.2 ? lines.reduce((a, l) => a + 900 * l.height * Math.exp(-2.77 * ((q - l.q) / 0.12) ** 2), 0) : 400 * Math.exp(-2.77 * ((q - 15) / 0.12) ** 2)));
+      const p = asAngles({ x: x.filter((q) => q < end), y: y.filter((_, i) => x[i] < end), xUnit: "q", radiation: { first: 0.35 } });
+      return matches(p, p.radiation, [ZB, WZ, crystal("Si")], { peaks: [], under: p.y.map(() => 50) } as never);
+    };
+    const [all, near] = [made(30), made(8.2)];
+    expect(all[0].crystal).toBe(ZB);
+    // the noise is judged from all of the pattern, so they aren't the same to the last figure
+    all.forEach((m, i) => expect(Math.abs(m.alike - near[i].alike)).toBeLessThan(0.05));
+    const said = (to: number) => crystalReport("s", [{ crystal: ZB, match: all[0] }], [], [], { first: 0.35 }, [5, to]).cautions.join(" ");
+    expect(said(80)).toContain("Only the part below 2\u03b8 = 26.4\u00b0 was compared, which is q = 8.2 \u00c5^{\u22121}");
+    expect(said(26)).not.toContain("Only the part below");
+    // copper itself is never cut, and nobody waits for a million planes
+    expect(farthest(Cu)).toBe(180);
+    expect(powderLines(crystal("Si"), 100).at(-1)!.s).toBeLessThan(3.2);
   });
 
   it("can keep to some elements", () => {

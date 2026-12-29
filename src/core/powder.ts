@@ -103,11 +103,19 @@ export interface PowderLine {
   power: number;
 }
 
+/** The largest q that copper X-rays reach, in 1/Å. Further out, the lines of most crystals lie too close together to tell them apart. */
+export const FAR = 8.2;
+/** Where that is for these X-rays, in degrees of 2θ. */
+export const farthest = (r: Radiation): number => (360 / Math.PI) * Math.asin(Math.min(1, (FAR * r.first) / (4 * Math.PI)));
+/** The largest 1/d that planes are counted to, which is a q of 20. Their number grows with its third power. */
+const MOST = 3.2;
+
 const lead = ([h, k, l]: Index): number => 1e4 * ((h >= 0 ? 1 : 0) + (k >= 0 ? 1 : 0) + (l >= 0 ? 1 : 0)) + 100 * h + 10 * k + l;
 const cache = new WeakMap<Crystal, Map<string, { to: number; lines: PowderLine[] }>>();
 
-/** The lines of a powder of this crystal out to `to`, which is 1/d in 1/Å, with those of the widest planes first. */
-export function powderLines(c: Crystal, to: number, tube?: Tube): PowderLine[] {
+/** The lines of a powder of this crystal out to `end`, which is 1/d in 1/Å, with those of the widest planes first. */
+export function powderLines(c: Crystal, end: number, tube?: Tube): PowderLine[] {
+  const to = Math.min(end, MOST);
   const kept = cache.get(c) ?? new Map<string, { to: number; lines: PowderLine[] }>();
   cache.set(c, kept);
   const had = kept.get(tube ?? "");

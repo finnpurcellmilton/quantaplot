@@ -10,6 +10,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "constants": "node tests/constants.ts",
     "smoke": "node scripts/smoke.mjs",
     "validate": "node validation/run.mjs"
   },

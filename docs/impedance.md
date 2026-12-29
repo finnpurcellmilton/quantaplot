@@ -19,7 +19,7 @@ Open files of BioLogic, Gamry, ZPlot, CH Instruments and VersaStudio, text expor
 | Written as | What it stands for |
 | --- | --- |
 | R₀–(Q₁∥R₁) | The solution (R₀), then one step such as the transfer of electrons (R₁), beside the capacitance of the surface (Q₁). This is one arc, the simple form of Randles' circuit |
-| R₀–(Q₁∥(R₁–W)) | The same with diffusion into a deep liquid (semi-infinite), which is Randles' circuit in full |
+| R₀–(Q₁∥(R₁–W)) | The same with diffusion into a deep liquid (semi-infinite, a Warburg element), which is Randles' circuit in full |
 | Wₛ and Wₒ in the place of W | Diffusion in a layer (finite), which lets it out at the far side (transmissive, Wₛ) or doesn't (reflective, Wₒ) |
 | R₀–(Q₁∥R₁)–(Q₂∥R₂) | Two arcs in series: two steps, one after the other |
 | R₀–(Q₁∥(R₁–(Q₂∥R₂))) | A second step inside the first, as at the bottom of the pores in a coating |

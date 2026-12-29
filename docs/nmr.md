@@ -29,7 +29,7 @@ COSY, TOCSY, NOESY, ROESY, HSQC, HMQC, HMBC, H2BC and HSQC-TOCSY experiments ope
 
 ## Diffusion (DOSY)
 
-- **A coefficient for each signal,** with its error. The kind of pulses, their lengths and the gradients are read from the file, and you can correct them.
+- **A coefficient for each signal,** with its error, from the Stejskal–Tanner equation. The kind of pulses, their lengths and the gradients are read from the file, and you can correct them.
 - **Which signals belong to one molecule.** Signals with the same coefficient are put together. Give each molecule a name, and it goes on the map.
 - **How large it is.** You get the diameter of a ball that moves as fast (Stokes and Einstein). For small molecules in one of nine solvents there is also an estimate of the molar mass, after [Evans and others (2018)](https://doi.org/10.1021/acs.analchem.7b05032).
 - **Free and bound ligand.** Where a signal comes from both, tick "Two kinds", and you get both coefficients and the share of the slow one, with its error. The page tells you where one coefficient isn't enough.

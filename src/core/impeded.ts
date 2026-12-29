@@ -199,6 +199,36 @@ export function valueText(t: Spectrum, f: CircuitFit, k: Part): string {
 const LOOSE = 0.5;
 export const isLoose = (f: CircuitFit, k: Part): boolean => k[0] !== "n" && k !== "L" && !(f.errors[k]! <= LOOSE * f.values[k]!);
 
+/** One unit for a column of a table, from the value in the middle of it. */
+function unitFor(values: number[], unit: string): { by: number; unit: string } {
+  const sorted = values.filter((v) => v > 0).sort((a, b) => a - b);
+  const [by, letter] = sorted.length ? prefixFor(sorted[sorted.length >> 1]) : [1, ""];
+  // nobody says kiloseconds
+  return unit === "s" && by > 1 ? { by: 1, unit } : { by, unit: `${letter}${unit}` };
+}
+
+/** The values of one circuit for several spectra with their errors, each column in one unit that suits its values. */
+export function fitTable(all: { t: Spectrum; fit: CircuitFit | null }[], c: Circuit): { head: string[]; body: string[][]; mixed: boolean } {
+  const parts = partsOf({ ...c, cable: all.some(({ fit }) => fit?.circuit.cable) });
+  const dense = all.every(({ t }) => perArea(t));
+  const [per, by] = dense ? [" cm^{\u22122}", " cm^{2}"] : ["", ""];
+  const dash = "\u2014";
+  const unitOf = (k: Part): [string, string] => (k[0] === "Q" ? (c.cpe ? ["S", ` s^{n}${per}`] : ["F", per]) : k === "s" ? ["\u03a9", `${by} s^{\u2212\u00bd}`] : k === "tw" ? ["s", ""] : k === "L" ? ["H", by] : ["\u03a9", by]);
+  const written = (v: number, error: number, size: number): string => (Number.isFinite(error) && error > 1e-6 * Math.abs(v) ? plusMinus(v / size, error / size) : figure(v / size));
+  const hidden = (f: CircuitFit, k: Part): number | null => (k === "R0" ? unseenSeries(f) : null);
+  const column = (name: string, [unit, rest]: [string, string], of: (f: CircuitFit) => { value: number; error: number } | string): { head: string; cells: string[] } => {
+    const found = all.map(({ fit }) => (fit ? of(fit) : dash));
+    const u = unitFor(found.flatMap((q) => (typeof q === "string" ? [] : [q.value])), unit);
+    return { head: `${name} (${u.unit}${rest})`, cells: found.map((q) => (typeof q !== "string" ? written(q.value, q.error, u.by) : q[0] === "<" ? `< ${figure(Number(q.slice(1)) / u.by, 1)}` : q)) };
+  };
+  const columns = [
+    ...parts.map((k) => (k[0] === "n" ? { head: signOf(k), cells: all.map(({ fit }) => (fit ? written(fit.values[k]!, fit.errors[k]!, 1) : dash)) } : column(signOf(k, c.cpe), unitOf(k), (f) => (f.values[k] === undefined ? dash : hidden(f, k) !== null ? `<${hidden(f, k)}` : isLoose(f, k) ? "not fixed" : { value: f.values[k]!, error: f.errors[k]! })))),
+    ...((c.cpe && c.layout !== "line" ? (c.layout === "one" ? [1] : [1, 2]) : []) as (1 | 2)[]).map((i) => column(`Capacitance ${i}`, ["F", per], (f) => (isLoose(f, `R${i}`) || !(f.values.R0! > 0) ? dash : capacitance(f, i)))),
+    { head: "Misfit (%)", cells: all.map(({ fit }) => (fit ? figure(100 * fit.miss, 3) : dash)) },
+  ];
+  return { head: ["Spectrum", ...columns.map((q) => q.head)], body: all.map(({ t }, i) => [t.name, ...columns.map((q) => q.cells[i])]), mixed: !dense && all.some(({ t }) => perArea(t)) };
+}
+
 /** The capacitance behind a constant phase element at an electrode, by the equation of Brug, with the resistances before the arc in series. */
 export function capacitance(f: CircuitFit, k: 1 | 2): { value: number; error: number } {
   const c = f.circuit;

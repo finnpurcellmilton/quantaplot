@@ -397,6 +397,21 @@ export function hasCable(z: Impedance): boolean {
   return n >= 2 && by > 0.02;
 }
 
+/** Neighbouring differences that are alike by more than this go in waves. */
+const WAVES = 0.5;
+
+/**
+ * Is the inductance of the cables needed? They can show in the fit where no reading runs ahead: a circuit misses in waves
+ * without it, by more than `noise`, and by less than half as much with it.
+ */
+export function needsCable(z: Impedance, circuit: Circuit, noise: number, weights: Weights = "size"): boolean {
+  if (hasCable(z)) return true;
+  const bare = fitCircuit(z, { ...circuit, cable: false }, weights);
+  if (!bare || bare.waves < WAVES || bare.miss < ALIKE * Math.max(noise, EXACT)) return false;
+  const more = fitCircuit(z, { ...circuit, cable: true }, weights);
+  return more !== null && more.miss < 0.5 * bare.miss && more.errors.L! < 0.5 * more.values.L!;
+}
+
 /* ---------- which circuits fit ---------- */
 
 /** The circuits that are tried, from the simplest on. */
@@ -410,9 +425,13 @@ const EXACT = 0.002;
 
 export interface Compared {
   fits: CircuitFit[];
-  /** How far the readings scatter, whatever the circuit: the least that any of these fits, or the check of Kramers and Kronig, leaves. */
+  /** The least that any of these fits, or the check of Kramers and Kronig, leaves. */
   floor: number;
-  /** Those that come down to it, the simplest first. */
+  /** Does a circuit come down to what the check leaves, which is how far the readings scatter? */
+  reached: boolean;
+  /** Fits that miss by no more than this are equally good. */
+  alike: number;
+  /** Those that come down to the least, the simplest first. */
   good: CircuitFit[];
   /** The simplest of the good ones, or else the nearest. */
   best: CircuitFit;
@@ -431,9 +450,10 @@ export function compareCircuits(z: Impedance, noise: number, weights: Weights = 
   if (fits.length) {
     const least = Math.min(...fits.map((f) => f.miss));
     const floor = Math.max(least, EXACT, Math.min(noise, 0.05));
-    const good = fits.filter((f) => f.miss <= ALIKE * floor && isSound(f)).sort((a, b) => partsOf(a.circuit).length - partsOf(b.circuit).length || a.miss - b.miss);
+    const alike = ALIKE * floor;
+    const good = fits.filter((f) => f.miss <= alike && isSound(f)).sort((a, b) => partsOf(a.circuit).length - partsOf(b.circuit).length || a.miss - b.miss);
     const nearest = fits.reduce((a, b) => (b.miss < a.miss && (isSound(b) || !isSound(a)) ? b : a));
-    out = { fits, floor, good, best: good[0] ?? nearest };
+    out = { fits, floor, reached: floor <= ALIKE * Math.max(EXACT, noise), alike, good, best: good[0] ?? nearest };
   }
   known.set(key, out);
   return out;

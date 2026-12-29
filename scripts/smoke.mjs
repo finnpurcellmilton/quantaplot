@@ -3826,7 +3826,7 @@ async function impedance() {
     await settled();
   };
   const row = (id, n) => page.locator(`#${id} tbody tr`).nth(n).locator("td").allInnerTexts();
-  const near = (s, truth, share) => Math.abs(Number(s) / truth - 1) < share;
+  const near = (s, truth, share) => Math.abs(parseFloat(s) / truth - 1) < share;
 
   await showExample(page, '#examples [data-of="eis"]');
   await settled();
@@ -3967,7 +3967,7 @@ async function impedance() {
   check("the table of numbers opens again as the same spectra", again.join() === names.join() && (await texts()).includes("Z\u2032 (\u03a9)"), again.join());
   await tool("Fit a circuit");
   await settled();
-  check("with a fit that gives the same", near((await row("circuit-all", 1))[2], Number(film[2]), 0.002), (await row("circuit-all", 1)).join(" "));
+  check("with a fit that gives the same", near((await row("circuit-all", 1))[2], parseFloat(film[2]), 0.002), (await row("circuit-all", 1)).join(" "));
 
   // a file of a potentiostat, with the phase in place of the parts
   await page.click("#clear");

@@ -1,7 +1,7 @@
 import { circuitDrawing } from "../core/circuitdraw";
 import type { Series } from "../core/figure";
-import { compareCircuits, DIFFUSIONS, fitCircuit, hasCable, isSound, LAYOUTS, partsOf, sameCircuit, unseenSeries, type Circuit, type CircuitFit, type Compared, type Diffusion, type Impedance, type Layout, type Part, type Weights } from "../core/impedance";
-import { capacitance, checkReport, circuitReport, circuitText, DIFFUSE, hertz, isLoose, judge, noiseOf, ohmOf, percent, readings, signOf, verdict, type Cell, type Range } from "../core/impeded";
+import { compareCircuits, DIFFUSIONS, fitCircuit, hasCable, isSound, LAYOUTS, needsCable, partsOf, sameCircuit, type Circuit, type Compared, type Diffusion, type Impedance, type Layout, type Weights } from "../core/impedance";
+import { checkReport, circuitReport, circuitText, DIFFUSE, fitTable, hertz, judge, noiseOf, ohmOf, percent, readings, verdict, type Cell, type Range } from "../core/impeded";
 import { kramersKronig } from "../core/kramers";
 import type { Trace } from "../core/trace";
 import type { Report } from "../core/working";
@@ -196,12 +196,16 @@ export function impedanceTools(p: Parts): ImpedanceTools {
   let set = circuitStart();
 
   const usedOf = (t: Trace): Impedance | null => readings(t, { ...rangeOf(set), ...(set.skip[t.id]?.length && { skip: set.skip[t.id] }) });
-  const cableFor = (z: Impedance): boolean => (set.cable ? set.cable === "yes" : hasCable(z));
-  const compared = (z: Impedance): Compared | null => compareCircuits(z, noiseOf(z), set.weights, cableFor(z));
+  const cableFor = (z: Impedance, c: Circuit): boolean => (set.cable ? set.cable === "yes" : needsCable(z, c, noiseOf(z), set.weights));
+  function compared(z: Impedance): Compared | null {
+    const without = set.cable !== "yes" && (set.cable === "no" || !hasCable(z)) ? compareCircuits(z, noiseOf(z), set.weights, false) : null;
+    return without && !cableFor(z, without.best.circuit) ? without : compareCircuits(z, noiseOf(z), set.weights, true);
+  }
   /** The circuit for all spectra: the one that the user chose, or that suits the spectrum at hand. */
   function circuitNow(z: Impedance): Circuit | null {
-    if (set.layout) return { layout: set.layout, cpe: set.cpe, diffusion: set.diffusion, cable: cableFor(z) };
-    return compared(z)?.best.circuit ?? null;
+    if (!set.layout) return compared(z)?.best.circuit ?? null;
+    const c = { layout: set.layout, cpe: set.cpe, diffusion: set.diffusion, cable: false };
+    return { ...c, cable: cableFor(z, c) };
   }
   function use(c: Circuit): void {
     [set.layout, set.cpe, set.diffusion] = [c.layout, c.cpe, c.diffusion];
@@ -280,7 +284,8 @@ export function impedanceTools(p: Parts): ImpedanceTools {
       if (!z || !c || !fit) return say("There are too few readings in this range for a circuit. Take more of them, or a simpler circuit.");
       const tried = compared(z);
       const bent = verdict(z, limitNow())?.kind === "bent";
-      if (!set.layout) say(bent ? "These readings don\u2019t pass the Kramers\u2013Kronig check, so no circuit can suit all of them. This one comes as near as the check does." : tried?.good.length ? "This is the simplest circuit that comes down to the noise. Whether it suits the cell is for you to judge." : "None of the circuits comes down to the noise. This one comes nearest.");
+      const [scatter, least] = [percent(noiseOf(z)), percent(tried?.floor ?? 0)];
+      if (!set.layout) say(bent ? "These readings don\u2019t pass the Kramers\u2013Kronig check, so no circuit can suit all of them. This one comes as near as the check does." : !tried?.good.length ? "None of the circuits comes down to the noise. This one comes nearest." : tried.reached ? "This is the simplest circuit that comes down to the noise. Whether it suits the cell is for you to judge." : `None of the circuits comes down to the scatter of the readings (${scatter}). This is the simplest of those that come nearest (${least}).`);
       const left = set.skip[t.id] ?? [];
       if (left.length) say(`Left out: ${left.slice().sort((a, b) => b - a).map(hertz).join(", ")}.`);
       const drawing = el("div", { className: "circuit", id: "circuit-drawing" });
@@ -288,7 +293,7 @@ export function impedanceTools(p: Parts): ImpedanceTools {
       answer.append(drawing);
       const [cell, limit] = [cellFor(t), limitNow()];
       told(t, `circuit ${t.id}`, circuitReport(t, fit, judge(z, fit, limit, compared(z)), cell));
-      if (tried) answer.append(el("h3", {}, "Other circuits"), others(tried, c), el("p", { className: "small" }, bent ? `The Kramers\u2013Kronig check, which suits any cell that doesn\u2019t change, leaves about ${percent(tried.floor)} as well.` : `The readings scatter by about ${percent(tried.floor)}, so circuits that come down to that fit equally well.`));
+      if (tried) answer.append(el("h3", {}, "Other circuits"), others(tried, c), el("p", { className: "small" }, bent ? `The Kramers\u2013Kronig check, which suits any cell that doesn\u2019t change, leaves about ${least} as well.` : `The readings scatter by about ${scatter}${tried.reached ? "" : `, and each of these circuits misses by ${least} or more, so all of them lack something`}. Circuits that miss by no more than ${percent(tried.alike)} count as equally good here.`));
       const mine = plotted(t);
       if (mine.length > 1) every(mine, c);
     },
@@ -316,7 +321,7 @@ export function impedanceTools(p: Parts): ImpedanceTools {
       if (!c) return [];
       return spectra().filter((t) => t.visible).flatMap((t) => {
         const used = usedOf(t);
-        const fit = used && fitCircuit(used, { ...c, cable: cableFor(used) }, set.weights);
+        const fit = used && fitCircuit(used, { ...c, cable: cableFor(used, c) }, set.weights);
         return fit ? [{ t, fit, used }] : [];
       });
     },
@@ -374,22 +379,14 @@ export function impedanceTools(p: Parts): ImpedanceTools {
     }), "circuits");
   }
 
-  /** The values for every spectrum in one table, in units that a spreadsheet can count with. */
+  /** The values for every spectrum in one table. */
   function every(mine: Trace[], c: Circuit): void {
-    const all = mine.map((t) => {
+    const { head, body, mixed } = fitTable(mine.map((t) => {
       const used = usedOf(t);
-      return { t, fit: used && fitCircuit(used, { ...c, cable: cableFor(used) }, set.weights) };
-    });
-    const parts = partsOf({ ...c, cable: all.some(({ fit }) => fit?.circuit.cable) });
-    const dense = all.every(({ t }) => ohmOf(t).includes("cm"));
-    const mixed = !dense && all.some(({ t }) => ohmOf(t).includes("cm"));
-    const [per, by] = dense ? [" cm^{\u22122}", " cm^{2}"] : ["", ""];
-    const unit = (k: Part): string => (k[0] === "n" ? "" : k[0] === "Q" ? (c.cpe ? ` (\u03bcS s^{n}${per})` : ` (\u03bcF${per})`) : k === "s" ? ` (\u03a9${by} s^{\u2212\u00bd})` : k === "tw" ? " (s)" : k === "L" ? ` (\u03bcH${by})` : ` (\u03a9${by})`);
-    const times = (k: Part): number => (k[0] === "Q" || k === "L" ? 1e6 : 1);
-    const behind = (c.cpe && c.layout !== "line" ? (c.layout === "one" ? [1] : [1, 2]) : []) as (1 | 2)[];
-    const value = (f: CircuitFit, k: Part) => (f.values[k] === undefined ? dash : k === "R0" && unseenSeries(f) !== null ? `< ${plain(Number(unseenSeries(f)!.toPrecision(1)))}` : isLoose(f, k) ? "not fixed" : plain(f.values[k]! * times(k)));
-    everyone("circuit-all", ["Spectrum", ...parts.map((k) => `${signOf(k, c.cpe)}${unit(k)}`), ...behind.map((i) => `Capacitance ${i} (\u03bcF${per})`), "Misfit (%)"], all.map(({ t, fit }) =>
-      fit ? [t.name, ...parts.map((k) => value(fit, k)), ...behind.map((i) => (isLoose(fit, `R${i}`) || !(fit.values.R0! > 0) ? dash : plain(1e6 * capacitance(fit, i).value))), plain(100 * fit.miss)] : [t.name, ...parts.map(() => dash), ...behind.map(() => dash), dash]));
+      return { t, fit: used && fitCircuit(used, { ...c, cable: cableFor(used, c) }, set.weights) };
+    }), c);
+    everyone("circuit-all", head, body);
+    answer.append(el("p", { className: "small" }, "\u00b1 is one standard error."));
     if (mixed) say("Some of these spectra are for each cm\u00b2 of the electrode and others aren\u2019t, so their values can\u2019t be compared.");
   }
 

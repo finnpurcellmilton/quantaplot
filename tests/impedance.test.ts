@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { circuitDrawing } from "../src/core/circuitdraw";
-import { acrossSurface, between, compareCircuits, DIFFUSIONS, fitCircuit, hasCable, impedanceAt, impedanceFor, impedanceOf, isSound, LAYOUTS, partsOf, phaseOf, sizeOf, smoothly, throughLayer, timeOf, type Circuit, type Impedance, type Part, type Values } from "../src/core/impedance";
-import { capacitance, checkReport, circuitReport, circuitText, hertz, isLoose, judge, noiseOf, quantity, readings, verdict } from "../src/core/impeded";
+import { acrossSurface, between, compareCircuits, DIFFUSIONS, fitCircuit, hasCable, impedanceAt, impedanceFor, impedanceOf, isSound, LAYOUTS, needsCable, partsOf, phaseOf, sizeOf, smoothly, throughLayer, timeOf, type Circuit, type Impedance, type Part, type Values } from "../src/core/impedance";
+import { capacitance, checkReport, circuitReport, circuitText, fitTable, hertz, isLoose, judge, noiseOf, quantity, readings, verdict } from "../src/core/impeded";
 import { failing, kramersKronig, passes, soundRange } from "../src/core/kramers";
 import { exampleImpedance } from "../src/example-eis";
 
@@ -299,6 +299,47 @@ describe("what is said about it", () => {
     expect(r.results.find((q) => q.name === "Typical misfit")!.note).toMatch(/Kramers\u2013Kronig check misses by/);
     const check = checkReport(example[2], readings(example[2])!, 0.01);
     expect(typeof check === "string" ? check : check.results[0].value).toBe("not passed");
+  });
+
+  test("the table of several spectra has the errors, and units that suit the values", () => {
+    const c = circuit("one", true);
+    const cell = (name: string, v: Values) => {
+      const z = noisy(impedanceFor(c, v, WIDE), 0.003);
+      return { t: { ...example[0], name }, fit: fitCircuit(z, c) };
+    };
+    const small = [cell("A", { R0: 50, R1: 1000, Q1: 2e-5, n1: 0.9 }), cell("B", { R0: 52, R1: 2500, Q1: 3e-5, n1: 0.85 })];
+    const { head, body, mixed } = fitTable([...small, { t: { ...example[0], name: "C" }, fit: null }], c);
+    expect(head).toEqual(["Spectrum", "R_{0} (\u03a9)", "R_{1} (k\u03a9)", "Q_{1} (\u03bcS s^{n})", "n_{1}", "Capacitance 1 (\u03bcF)", "Misfit (%)"]);
+    expect(body[0]).toEqual(["A", expect.stringMatching(/^(49\.9|50\.0|50\.1)\d* \u00b1 0\.0\d+$/), expect.stringMatching(/^(0\.99|1\.00)\d* \u00b1 0\.00\d+$/), expect.stringMatching(/^(19\.9|20\.[01])\d* \u00b1 0\.\d+$/), expect.stringMatching(/^0\.(899|900|901)\d* \u00b1 0\.000\d+$/), expect.stringMatching(/^\d\.\d+ \u00b1 0\.\d+$/), expect.stringMatching(/^0\.(2|3)\d*$/)]);
+    expect(body[2].slice(1).every((q) => q === "\u2014")).toBe(true);
+    expect(mixed).toBe(false);
+    // a large cell isn\u2019t given in millions of microsiemens
+    const large = fitTable([cell("Large", { R0: 0.002, R1: 0.01, Q1: 509.1, n1: 0.9 })], c);
+    expect(large.head.slice(1, 4)).toEqual(["R_{0} (m\u03a9)", "R_{1} (m\u03a9)", "Q_{1} (S s^{n})"]);
+    expect(large.body[0][3]).toMatch(/^5\d\d(\.\d)? \u00b1 \d+/);
+  });
+
+  test("the cables are found where no reading runs ahead, by what the fit lacks without them", () => {
+    const with_ = { ...circuit("one", true), cable: true };
+    const z = noisy(impedanceFor(with_, { L: 5e-6, R0: 50, R1: 500, Q1: 1e-6, n1: 0.9 }, WIDE), 0.001);
+    expect(hasCable(z)).toBe(false);
+    expect(needsCable(z, circuit("one", true), noiseOf(z))).toBe(true);
+    expect(fitCircuit(z, with_)!.values.L! / 5e-6).toBeCloseTo(1, 1);
+    // but not in a cell without any, nor for a circuit that lacks something else
+    const bare = noisy(impedanceFor(circuit("one", true), { R0: 50, R1: 500, Q1: 1e-6, n1: 0.9 }, WIDE), 0.001);
+    expect(needsCable(bare, circuit("one", true), noiseOf(bare))).toBe(false);
+    const deep = impedanceOf(example[0])!;
+    expect(needsCable(deep, circuit("one", true), noiseOf(deep))).toBe(false);
+  });
+
+  test("it knows when none of the circuits comes down to the scatter of the readings", () => {
+    const two = impedanceFor(circuit("two", true), { R0: 20, R1: 100, Q1: 1e-6, n1: 0.95, R2: 300, Q2: 2e-4, n2: 0.9 }, WIDE);
+    const third = impedanceFor(circuit("one", true), { R0: 1, R1: 500, Q1: 6e-3, n1: 0.95 }, WIDE);
+    const z = noisy({ f: two.f, re: two.re.map((v, i) => v + third.re[i]), im: two.im.map((v, i) => v + third.im[i]) }, 0.001);
+    const all = compareCircuits(z, noiseOf(z))!;
+    expect(noiseOf(z)).toBeLessThan(0.002);
+    expect(all.reached).toBe(false);
+    expect(compareCircuits(noisy(two, 0.003), 0.003)!.reached).toBe(true);
   });
 
   test("only circuits without more values are rivals", () => {

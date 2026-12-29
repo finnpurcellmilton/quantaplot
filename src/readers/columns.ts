@@ -27,6 +27,13 @@ const LENGTH = /\b(size|diameter|radius|thickness|height|depth|distance|displace
 /** Energies that are given in another unit than eV: "Energy (kJ/mol)". */
 const JOULES = /\b(k?j|k?cal|hartree|ha|rydberg|ry|kwh|wh)\b/;
 
+/**
+ * A unit right behind a number belongs to that number: "Abs 412 nm", "PL (\u03bbex = 365 nm)" and "A at 1650 cm-1" name one
+ * place in a spectrum, and no column of them.
+ */
+const ONE_PLACE = /((wave\s?length|lambda|\u03bb)[\s_{]*[a-z]{0,3}[\s}.]*[=:~\u2248]?\s*)?(?<![a-z\d^{\u2212-])\d[\d.,]*\s*(nm|\u00e5|\u212b|[u\u00b5\u03bc]m|[km]?ev|cm\s*\^?\{?[-\u2212\u207b]\s*[1\u00b9]\}?)(?![a-z\d])/gi;
+const withoutPlaces = (title: string): string => title.replace(ONE_PLACE, " ");
+
 interface Position {
   unit: XUnit;
   /** How many of it one unit of the title is. */
@@ -34,7 +41,8 @@ interface Position {
 }
 
 /** What a title says about positions, or null. A title such as "Energy (kJ/mol)" names a quantity that isn't one of those used here. */
-function positionOf(header: string): Position | null {
+function positionOf(title: string): Position | null {
+  const header = withoutPlaces(title);
   const h = header.toLowerCase();
   const one = (unit: XUnit, by = 1): Position => ({ unit, by });
   if (isBound(header) || isKinetic(header)) return one("BE");
@@ -57,7 +65,7 @@ function positionOf(header: string): Position | null {
 export const unitOf = (header: string): XUnit | null => positionOf(header)?.unit ?? null;
 
 /** Does a title name a unit that none of the positions here has, such as a size in nm or an amount in ppm? Then nothing is guessed from the numbers. */
-const isElse = (title: string): boolean => unitOf(title) === null && (/\b(ppm|ppb|nm|hz|mev)\b|(^|[^a-z])[u\u00b5\u03bc]m\b|\u00e5/i.test(title) || (/energy/i.test(title) && JOULES.test(title.toLowerCase())));
+const isElse = (title: string): boolean => unitOf(title) === null && (/\b(ppm|ppb|nm|hz|mev)\b|(^|[^a-z])[u\u00b5\u03bc]m\b|\u00e5/i.test(withoutPlaces(title)) || (/energy/i.test(title) && JOULES.test(title.toLowerCase())));
 
 /** Of the titles over a column of positions, the one that says most. A bare "eV" can stand under "Binding Energy". */
 export const positionIn = (heads: string[]): string => heads.find((h) => unitOf(h) === "BE") ?? heads.find((h) => h && unitOf(h) !== null) ?? "";

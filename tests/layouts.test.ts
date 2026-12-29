@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Spectrum } from "../src/core/types";
 import { openFile, readPasted, type Opened } from "../src/readers";
+import { unitOf } from "../src/readers/columns";
 import { xls, xlsx, type Cell } from "./make";
 
 /* The same table laid out in the ways that people lay it out, as CSV, as text, as a workbook and from the clipboard. */
@@ -60,6 +61,20 @@ describe("an empty column", () => {
   test("and the names over them stay", async () => {
     for (const [how, found] of await everyWay([["QD 1", null, null, "QD 2", null], [W, Q, null, W, Q], ...NM.map((nm, i): Cell[] => [nm, bell(nm, 450), null, own[i], bell(own[i], 600)])])) {
       expect([how, ...found.map((t) => [t.name, t.x[0]])]).toEqual([how, ["QD 1", 400], ["QD 2", 500]]);
+    }
+  });
+});
+
+describe("a wavelength in a title", () => {
+  test("behind its number names one place in the spectrum, and no column of wavelengths", () => {
+    expect(["Abs 412 nm", "Absorbance at 400 nm", "A(412 nm)", "PL (\u03bbex = 365 nm)", "\u03bb = 412 nm", "Emission at excitation wavelength 365 nm", "Band at 1650 cm-1", "PL at 2.1 eV"].map(unitOf)).toEqual(Array(8).fill(null));
+    expect(["Wavelength (nm)", "Wavelength (1 nm steps)", "Wavelength 2 (nm)", "\u03bb2 (nm)", "Wavelength/nm (Ex 350 nm)", "Raman shift (532 nm laser)", "10^3 cm-1", "Time (ns) at 620 nm"].map(unitOf)).toEqual(["nm", "nm", "nm", "nm", "nm", "raman", "cm-1", "ns"]);
+  });
+
+  test("leaves the readings beside times of a clock what they are", async () => {
+    const clock = (i: number) => `11:${String(45 + (i >> 1)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`;
+    for (const [how, found] of await everyWay([["Time", "Absorbance at 400 nm"], ...Array.from({ length: 12 }, (_, i): Cell[] => [clock(i), Number((1 - Math.exp(-(i + 1) / 4)).toFixed(4))])])) {
+      expect([how, ...found.map(seen)]).toEqual([how, ["absorption", "other", 12, 0, 330, 330]]);
     }
   });
 });

@@ -1,7 +1,7 @@
 import { multiplet, multipletAs, neighbours, type Multiplet } from "./multiplet";
 import { quiet } from "./nmr";
 import type { Points } from "./process";
-import { IMPURITIES, SEVEN, SOLVENT } from "./shifts";
+import { IMPURITIES, isWater, SEVEN, SOLVENT } from "./shifts";
 
 /* Finding the lines of an NMR spectrum, putting them together to signals, and measuring those. */
 
@@ -46,16 +46,19 @@ export type Expected = Known & {
 export const fits = (e: Expected, width: number, narrow = 0): boolean => width <= Math.max(e.wide, 2.5 * narrow);
 export const narrowest = (peaks: { width: number }[]): number => (peaks.length ? Math.min(...peaks.map((q) => q.width)) : 0);
 
-/** What the solvent and the reference give in the spectrum of this nucleus. `water` is a line that is taken for water, too. */
+/**
+ * What the solvent and the reference give in the spectrum of this nucleus. `water` is a line that is taken for water, too,
+ * or where water is when it is the solvent itself. TMS doesn't dissolve in that.
+ */
 export function expected(nucleus: string, solvent: string | undefined, water?: number): Expected[] {
   const s = solvent ? SOLVENT[solvent] : undefined;
   const H = nucleus === "1H";
   const out: Expected[] = [];
   if (!H && nucleus !== "13C") return out;
-  for (const p of (H ? s?.H : s?.C) ?? []) out.push({ of: "solvent", name: H ? s!.residual : s!.text, at: p.at, near: H ? 0.05 : 0.8, shape: p.shape, wide: !H ? 40 : p.at === s!.water ? 40 : 20, sure: H ? 0.02 : 0.15, ...(p.J && { J: p.J }) });
+  for (const p of (H ? s?.H : s?.C) ?? []) out.push({ of: "solvent", name: H ? s!.residual : s!.text, at: H && isWater(solvent) ? (water ?? p.at) : p.at, near: H ? 0.05 : 0.8, shape: p.shape, wide: !H ? 40 : p.at === s!.water ? 40 : 20, sure: H ? 0.02 : 0.15, ...(p.J && { J: p.J }) });
   const dry = DRY.includes(solvent!);
   if (H && s && s.water !== s.H[0].at) for (const at of water === undefined ? [s.water] : [water, s.water]) out.push({ of: "water", name: "water", at, near: at === water ? 0.03 : 0.1, shape: "s", wide: dry ? 15 : 80, sure: dry ? 0.05 : 0.08 });
-  out.push({ of: "reference", name: "TMS", at: 0, near: H ? 0.03 : 0.3, shape: "s", wide: 10, sure: H ? 0.012 : 0.15 });
+  out.push({ of: "reference", name: isWater(solvent) ? "DSS or TSP" : "TMS", at: 0, near: H ? 0.03 : 0.3, shape: "s", wide: 10, sure: H ? 0.012 : 0.15 });
   return out;
 }
 
@@ -361,12 +364,13 @@ export interface Misplaced {
 
 /**
  * Where the peak of the solvent, of water in it, or of TMS is. The spectrum can be a little off as a whole, so of
- * several possible peaks those count that agree with one another.
+ * several possible peaks those count that agree with one another. `water` is where water is in D2O at the temperature of
+ * the sample, if that is known.
  */
-export function misplaced(found: Found, nucleus: string, mhz: number, solvent: string | undefined): Misplaced | null {
+export function misplaced(found: Found, nucleus: string, mhz: number, solvent: string | undefined, water?: number): Misplaced | null {
   const H = nucleus === "1H";
   const reach = H ? 0.35 : 3;
-  const all = expected(nucleus, solvent);
+  const all = expected(nucleus, solvent, isWater(solvent) ? water : undefined);
   const f = mhz || 1;
   const { peaks } = found;
   // deuterium splits the line of a carbon solvent, and the middle one counts: there, both sides look the same
@@ -378,22 +382,25 @@ export function misplaced(found: Found, nucleus: string, mhz: number, solvent: s
     return 1 + Math.min(1, alike / heights.reduce((s, h) => s + h, 0));
   };
   const narrow = narrowest(peaks);
+  const tall = Math.max(...peaks.map((q) => q.height));
   // one half of a doublet isn't the single line of CHCl3, unless there is no other
   const single = (e: (typeof all)[number]) => {
     const inReach = peaks.filter((q) => Math.abs(q.at - e.at) < reach && fits(e, q.width, narrow));
     const alone = H && e.shape === "s" ? inReach.filter((q) => !paired(q, peaks, f, 3.5)) : inReach;
-    return alone.length ? alone : inReach;
+    return alone.length || isWater(solvent) ? alone : inReach;
   };
-  const near = (e: (typeof all)[number]) => single(e).map((q) => ({ e, q, by: e.at - q.at, weight: (e.of === "solvent" ? 2 : 1) * middle(e, q) }));
+  // where water was taken out of the spectrum, a low line at its place can be from the sample
+  const near = (e: (typeof all)[number]) => single(e).map((q) => ({ e, q, by: e.at - q.at, weight: (e.of !== "solvent" ? 1 : isWater(solvent) && q.height < 0.5 * tall ? 0.5 : 2) * middle(e, q) }));
   const options = all.flatMap(near);
   // water moves with what is dissolved, so it doesn't count except in D2O, where there is nothing else
-  const firm = options.filter((o) => o.e.of === "solvent" || (o.e.of === "reference" && o.q.height > 0.02 * Math.max(...peaks.map((q) => q.height))));
+  const firm = options.filter((o) => o.e.of === "solvent" || (o.e.of === "reference" && o.q.height > 0.02 * tall));
   if (!firm.length) return null;
   const same = H ? 0.012 : 0.12;
-  const tall = Math.max(...peaks.map((q) => q.height));
   const score = (o: (typeof firm)[number]) => [...new Set(all)].reduce((s, e) => s + Math.max(0, ...options.filter((k) => k.e === e && Math.abs(k.by - o.by) < (e.of === "water" ? 4 * same : same)).map((k) => (k.e.of === "water" ? 0.5 : k.weight))), 0) + 0.5 * Math.sqrt(o.q.height / tall) - (1.2 * Math.abs(o.by)) / reach;
   const best = firm.reduce((a, b) => (score(b) > score(a) ? b : a));
-  const first = best.e.of === "solvent" ? best : (firm.filter((o) => o.e.of === "solvent" && Math.abs(o.by - best.by) < same)[0] ?? best);
+  // the line of water moves with the temperature, acids and salt, so one of the reference where it can be comes first
+  const zero = H && isWater(solvent) ? options.filter(({ e, q, by }) => e.of === "reference" && (Math.abs(by) < e.near || (water !== undefined && best.e.of === "solvent" && Math.abs(by - best.by) < e.near)) && q.height > 0.02 * Math.max(...peaks.filter((o) => o !== best.q).map((o) => o.height))).sort((a, b) => b.q.height - a.q.height)[0] : undefined;
+  const first = zero ?? (best.e.of === "solvent" ? best : (firm.filter((o) => o.e.of === "solvent" && Math.abs(o.by - best.by) < same)[0] ?? best));
   return { name: first.e.name, at: first.q.at, should: first.e.at, by: first.by };
 }
 

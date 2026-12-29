@@ -47,6 +47,7 @@ export const CITE = {
   bahram: { text: "M. Bahram, R. Bro, C. Stedmon and A. Afkhami, J. Chemom., 2006, 20, 99\u2013105", url: "https://doi.org/10.1002/cem.978" },
   gottlieb: { text: "H. E. Gottlieb, V. Kotlyar and A. Nudelman, J. Org. Chem., 1997, 62, 7512\u20137515", url: "https://doi.org/10.1021/jo971176v" },
   fulmer: { text: "G. R. Fulmer, A. J. M. Miller, N. H. Sherden, H. E. Gottlieb, A. Nudelman, B. M. Stoltz, J. E. Bercaw and K. I. Goldberg, Organometallics, 2010, 29, 2176\u20132179", url: "https://doi.org/10.1021/om100106e" },
+  cil: { text: "Cambridge Isotope Laboratories, NMR Solvent Data Chart", url: "https://nmr.chem.ucsb.edu/docs/nmrchart.pdf" },
   bharti: { text: "S. K. Bharti and R. Roy, TrAC, Trends Anal. Chem., 2012, 35, 5\u201326", url: "https://doi.org/10.1016/j.trac.2012.02.007" },
   stejskal: { text: "E. O. Stejskal and J. E. Tanner, J. Chem. Phys., 1965, 42, 288\u2013292", url: "https://doi.org/10.1063/1.1695690" },
   sinnaeve: { text: "D. Sinnaeve, Concepts Magn. Reson., Part A, 2012, 40A, 39\u201365", url: "https://doi.org/10.1002/cmr.a.21223" },

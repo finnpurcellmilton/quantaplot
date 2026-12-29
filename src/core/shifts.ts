@@ -45,6 +45,15 @@ export const SOLVENT: Record<string, Solvent> = {
   "DMF-d7": { text: "DMF-d_{7}", residual: "DMF-d_{6}", H: [{ at: 2.75, shape: "quint" }, { at: 2.92, shape: "quint" }, { at: 8.03, shape: "s" }], C: [{ at: 29.76, shape: "sept", J: 21 }, { at: 34.89, shape: "sept", J: 21 }, { at: 163.15, shape: "t", J: 29.5 }], water: 3.5, names: ["dmf", "dmf-d7"] },
 };
 
+/** Water isn't dissolved in it, but is the solvent. */
+export const isWater = (solvent: string | undefined): boolean => solvent === "D2O" || solvent === "H2O/D2O";
+
+/**
+ * Where water is in D2O, in ppm from DSS, at a temperature in \u00b0C: equation 1 of Gottlieb and others, who measured it from
+ * 2 to 97 \u00b0C. The 4.79 ppm of the tables hold for 23 \u00b0C.
+ */
+export const waterAt = (celsius: number): number => 5.06 - 0.0122 * celsius + 2.11e-5 * celsius ** 2;
+
 /** The solvent that a file or a person means by this name, or undefined. */
 export function solventNamed(name: string | undefined): string | undefined {
   const said = (name ?? "").toLowerCase().replace(/[{}]/g, "").replace(/₂/g, "2").replace(/₃/g, "3").replace(/₆/g, "6");

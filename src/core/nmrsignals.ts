@@ -1,10 +1,10 @@
 import { list } from "./labels";
 import { nucleusText, type Nmr } from "./nmr";
-import { DRY, expected, findPeaks, fits, integral, knownOf, misplaced, nameSignal, narrowest, paired, perProton, signalsOf, sliceOf, solventLines, upright, type Found, type Known, type NmrPeak, type Signal } from "./nmrpeaks";
+import { DRY, expected, findPeaks, fits, integral, knownOf, misplaced, nameSignal, narrowest, paired, perProton, signalsOf, sliceOf, solventLines, upright, type Found, type Known, type Misplaced, type NmrPeak, type Signal } from "./nmrpeaks";
 import { SHARP, broadIn, broadSignals, isBroad, partOf, steps, type Broad, type Steps } from "./nmrbroad";
 import type { Points } from "./process";
 import type { Multiplet } from "./multiplet";
-import { SOLVENT } from "./shifts";
+import { isWater, SOLVENT, waterAt } from "./shifts";
 import { CITE } from "./sources";
 import type { Spectrum } from "./types";
 import type { Report, Sentence } from "./working";
@@ -75,8 +75,43 @@ export function offsetOf(t: NmrTrace): number {
   const had = offsets.get(t.y) ?? new Map<string, number>();
   offsets.set(t.y, had);
   let by = had.get(key);
-  if (by === undefined) had.set(key, (by = misplaced(findPeaks(t, mhz, 0.005), nucleus, mhz, solvent)?.by ?? 0));
+  if (by === undefined) had.set(key, (by = misplaced(findPeaks(t, mhz, 0.005), nucleus, mhz, solvent, waterIn(t))?.by ?? 0));
   return by;
+}
+
+/** Where water is when it is the solvent and the file says how warm it was. */
+function waterIn(t: Pick<NmrTrace, "nmr" | "recorded">): number | undefined {
+  const celsius = Number.parseFloat(t.recorded?.temperature ?? "") - 273.15;
+  return isWater(t.nmr.solvent) && celsius > -5 && celsius < 105 ? waterAt(celsius) : undefined;
+}
+
+/** The peak that says where 0 ppm is, if there is one. */
+export const placeIn = (t: NmrTrace): Misplaced | null => misplaced(linesOf(t), t.nmr.nucleus, t.nmr.mhz, t.nmr.solvent, waterIn(t));
+
+/** Whether that peak stands where it belongs, and what to say about it. */
+export function placeText(t: Pick<NmrTrace, "nmr" | "recorded">, m: Misplaced): { right: boolean; text: string } {
+  const { nucleus, solvent } = t.nmr;
+  const H = nucleus === "1H";
+  const right = Math.abs(m.by) < (H ? 0.004 : 0.04);
+  const moves = H && isWater(solvent) && m.name === SOLVENT[solvent!].residual;
+  const known = waterIn(t) !== undefined;
+  const should = `${m.should.toFixed(2)} ppm${moves && known ? ` at ${t.recorded!.temperature}` : ""}`;
+  const text = right ? `${m.name} is at ${should}, where it belongs.` : `${m.name} seems to be at ${minus(m.at.toFixed(H ? 3 : 2))} ppm, and belongs at ${should}.`;
+  return { right, text: `${text}${moves && !known ? " That is for 23 \u00b0C. Water is 0.01 ppm lower for each degree above it, and the file doesn\u2019t say how warm the sample was." : ""}` };
+}
+
+/** What is known to be at this place, for a peak that somebody puts there. */
+export const nameAt = (t: Pick<NmrTrace, "nmr" | "recorded">, at: number): string | undefined =>
+  expected(t.nmr.nucleus, t.nmr.solvent, waterIn(t)).find((e) => Math.abs(e.at - at) < (isWater(t.nmr.solvent) ? 0.006 : 0.001))?.name;
+
+/** What a reference is called in the methods: "residual CHCl3 at 7.26 ppm". */
+export function referenceName(t: Pick<NmrTrace, "nmr" | "recorded">, name: string, should: number): string {
+  const { nucleus, solvent } = t.nmr;
+  const of = expected(nucleus, solvent).find((e) => e.name === name)?.of;
+  // which of the two was in the tube, only people know
+  if (of === "reference" && isWater(solvent)) return `[${name}] at ${minus(should.toFixed(2))} ppm`;
+  const warm = of === "solvent" && Math.abs(should - (waterIn(t) ?? NaN)) < 0.006 ? ` (${t.recorded!.temperature})` : "";
+  return `${of === "solvent" && nucleus === "1H" && solvent !== "H2O/D2O" ? "residual " : ""}${name} at ${minus(should.toFixed(2))} ppm${warm}`;
 }
 
 /** Solvents in which water moves: those that draw it, but not water itself. */
@@ -89,23 +124,29 @@ const waters = new WeakMap<Float64Array, Map<string, number | undefined>>();
 /**
  * Where water is in a wet sample. The more of it there is in a solvent that draws it, the higher its line moves, from the
  * usual place towards that of water itself. One line there that is far larger than the usual signal of the sample is water.
+ * Where water is the solvent, its place follows from the temperature, unless the largest line around there says otherwise.
  */
 export function wetAt(t: NmrTrace): number | undefined {
   const { nucleus, mhz, solvent } = t.nmr;
-  const s = draws(nucleus, solvent);
+  const itself = nucleus === "1H" && isWater(solvent);
+  const s = itself ? SOLVENT[solvent!] : draws(nucleus, solvent);
   if (!s) return undefined;
   const off = offsetOf(t);
+  const usual = (itself && waterIn(t)) || s.water;
+  // from 5.06 ppm at 0 \u00b0C down to 4.05 at 100 \u00b0C
+  const [below, above] = itself ? [usual - 4, 5.1 - usual] : [0.15, 1.5];
   const key = [mhz, solvent, off].join(" ");
   const had = waters.get(t.y) ?? new Map<string, number | undefined>();
   waters.set(t.y, had);
   if (!had.has(key)) {
-    const all = signalsOf(t, findPeaks(t, mhz, 0), nucleus, mhz, solvent, off).filter((g) => !g.known || g.known.of === "water").map((g) => ({ q: tallest(g.peaks), g, area: integral(t, g.from, g.to, mhz) }));
-    const alone = ({ q, g }: (typeof all)[number]) => q.at + off > s.water - 0.15 && q.at + off < s.water + 1.5 && q.height > 0.6 * g.peaks.reduce((sum, o) => sum + o.height, 0) && !paired(q, g.peaks, mhz, 3.5);
+    const all = signalsOf(t, findPeaks(t, mhz, 0), nucleus, mhz, solvent, off, itself ? usual : undefined).filter((g) => !g.known || g.known.of === (itself ? "solvent" : "water")).map((g) => ({ q: tallest(g.peaks), g, area: integral(t, g.from, g.to, mhz) }));
+    const alone = ({ q, g }: (typeof all)[number]) => q.at + off > usual - below && q.at + off < usual + above && q.height > 0.6 * g.peaks.reduce((sum, o) => sum + o.height, 0) && !paired(q, g.peaks, mhz, 3.5);
     const water = all.filter(alone).sort((a, b) => b.area - a.area)[0];
+    const times = itself && water && Math.abs(water.q.at + off - usual) < 0.25 ? 3 : 12;
     const others = all.filter((o) => o !== water && o.area > 0).map((o) => o.area).sort((a, b) => a - b);
     // those of impurities say nothing about what is usual
     const own = others.filter((a) => a > 0.02 * others[others.length - 1]);
-    had.set(key, water && own.length && water.area > 12 * own[own.length >> 1] ? water.q.at + off : undefined);
+    had.set(key, water && own.length && water.area > times * own[own.length >> 1] ? water.q.at + off : itself ? usual : undefined);
   }
   return had.get(key);
 }
@@ -352,19 +393,21 @@ function measured(t: NmrTrace, p: Points, from: number, to: number, kind?: strin
 function aboutWater(t: NmrTrace, rows: SignalRow[]): string[] {
   const { nucleus, solvent } = t.nmr;
   const s = nucleus === "1H" && solvent ? SOLVENT[solvent] : undefined;
-  if (!s || s.water === s.H[0].at) return [];
+  if (!s) return [];
   const [off, digits] = [offsetOf(t), (v: number) => v.toFixed(2)];
   const free = (r: SignalRow) => !r.item.skip && !r.item.note;
-  const rises = `at ${digits(s.water)} ppm in dry ${s.text}, and higher the more of it there is`;
+  const itself = isWater(solvent);
+  const usual = waterIn(t) ?? s.water;
+  const rises = itself ? `at ${digits(usual)} ppm at ${waterIn(t) ? t.recorded!.temperature : "23 \u00b0C"}, and lower the warmer it is` : `at ${digits(s.water)} ppm in dry ${s.text}, and higher the more of it there is`;
   const wet = rows.find((r) => isWet(t, r));
   if (wet) return wet.item.skip ? [`The line at ${ppm(wet.at, nucleus)} is taken for water and not counted, as it is far larger than the other signals. Water is ${rises}. Tick the line if it is from your sample, such as that of a polymer.`] : free(wet) ? [`The line at ${ppm(wet.at, nucleus)} is counted, but it is so large that it could be water. Untick it if it is.`] : [];
-  if (rows.some((r) => r.known?.of === "water")) return [];
-  const alone = draws(nucleus, solvent) ? rows.filter((r) => free(r) && /\bs$/.test(r.kind) && r.at + off > s.water - 0.1 && r.at + off < s.water + 0.4) : [];
+  if (rows.some((r) => r.known?.of === (itself ? "solvent" : "water"))) return [];
+  const alone = itself || draws(nucleus, solvent) ? rows.filter((r) => free(r) && /\bs$/.test(r.kind) && r.at + off > usual - (itself ? 0.4 : 0.1) && r.at + off < usual + (itself ? 0.3 : 0.4)) : [];
   if (alone.length) return [`${alone.length === 1 ? "The single line" : "One of the single lines"} at ${listOfPpm(alone.map((r) => r.at).sort((a, b) => b - a), nucleus)} could be water, which is ${rises}. Untick it if it is.`];
   const { peaks } = linesOf(t);
   const over = rows.find((r) => {
     const [first, next] = peaks.filter((q) => q.at >= r.from && q.at <= r.to).sort((a, b) => b.height - a.height);
-    return free(r) && next && Math.abs(first.at + off - s.water) < 0.03 && first.height > 1.5 * next.height;
+    return free(r) && next && Math.abs(first.at + off - usual) < 0.03 && first.height > 1.5 * next.height;
   });
   return over ? [`The tallest line of the signal from ${minus(digits(over.to))} to ${ppm(over.from, nucleus)} is where water is in ${s.text}. If it is water, this signal has fewer H than its number says.`] : [];
 }
@@ -501,7 +544,8 @@ function alone(peaks: Signal["peaks"], from: number, to: number, mhz: number): M
   return { name: "s", J: [], at: middle.at * (mhz || 1), width: tall.width, off: 0 };
 }
 
-const minus = (s: string) => s.replace(/-(?=\d)/g, "\u2212");
+/** With the sign that belongs in print, and none for zero. */
+const minus = (s: string) => s.replace(/-(?=0(?:\.0+)?(?![.\d]))/g, "").replace(/-(?=\d)/g, "\u2212");
 /** The name of the program for a nucleus whose areas are counted: "H" for hydrogen. */
 export const symbolOf = (nucleus: string): string => nucleus.replace(/^\d+/, "");
 /** Are areas proportional to the number of nuclei in the usual experiment? Those of carbon aren't. */
@@ -548,9 +592,11 @@ export function paperText(t: NmrTrace, rows: SignalRow[]): string {
 export const ppm = (v: number, nucleus: string): string => `${minus(v.toFixed(nucleus === "1H" ? 2 : 1))} ppm`;
 
 /** How shifts were set, for the methods. */
-export function referenced(n: Nmr): Sentence {
-  if (n.how.by) return { text: `Chemical shifts are given relative to ${n.how.by}.`, cites: n.solvent && /CD|OD|DMSO|acetone|C_\{6\}/i.test(n.how.by) || /CHCl|HDO/.test(n.how.by) ? [CITE.fulmer] : undefined };
-  return { text: "Chemical shifts are given in ppm relative to [reference]." };
+export function referenced({ how: { by }, solvent }: Nmr): Sentence {
+  if (!by) return { text: "Chemical shifts are given in ppm relative to [reference]." };
+  const s = solvent ? SOLVENT[solvent] : undefined;
+  const solventSaid = s && [s.residual, s.text, "HDO"].some((name) => by.includes(name));
+  return { text: `Chemical shifts are given relative to ${by}.`, ...(solventSaid && { cites: [isWater(solvent) ? CITE.gottlieb : solvent === "DMF-d7" ? CITE.cil : CITE.fulmer] }) };
 }
 
 /** The time from one pulse to the next, in s. The signal is recorded in a part of it, in which the sample recovers as well. */

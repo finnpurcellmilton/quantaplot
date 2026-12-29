@@ -1,6 +1,6 @@
 import type { FigureLabel, Span } from "../core/figure";
-import { impurities, misplaced, type NmrPeak } from "../core/nmrpeaks";
-import { amountReport, assigned, countable, doubtsAbout, hasNmr, linesOf, offsetOf, paperText, ppm, rowsOf, signalReport, STANDARDS, suggested, symbolOf, tally, withPart, type AmountInput, type Counted, type Listed, type NmrTrace, type SignalRow } from "../core/nmrsignals";
+import { impurities, type NmrPeak } from "../core/nmrpeaks";
+import { amountReport, assigned, countable, doubtsAbout, hasNmr, linesOf, offsetOf, paperText, placeIn, placeText, ppm, rowsOf, signalReport, STANDARDS, suggested, symbolOf, tally, withPart, type AmountInput, type Counted, type Listed, type NmrTrace, type SignalRow } from "../core/nmrsignals";
 import type { Points } from "../core/process";
 import type { Trace } from "../core/trace";
 import { copyLine } from "./report";
@@ -77,13 +77,12 @@ export function nmrTools(p: Parts): NmrTools {
 
   /** Says that a known peak isn't where it belongs, with a button that puts it there. */
   function placeHint(t: Trace & NmrTrace): void {
-    const { nucleus, mhz, solvent, how } = t.nmr;
-    if (how.by) return;
-    const m = misplaced(linesOf(t), nucleus, mhz, solvent);
-    const digits = nucleus === "1H" ? 3 : 2;
-    if (!m || Math.abs(m.by) < (nucleus === "1H" ? 0.004 : 0.04)) return;
-    const b = el("button", { type: "button", id: "set-reference", onclick: () => host.placed(t, m.by, m.name, m.should) }, `Move it to ${m.should.toFixed(nucleus === "1H" ? 2 : 1)}`);
-    answer.append(el("p", { className: "hint-row" }, el("span", {}, rich(`${m.name} seems to be at ${minus(m.at.toFixed(digits))} ppm in this spectrum, and belongs at ${m.should.toFixed(nucleus === "1H" ? 2 : 1)} ppm.`)), " ", b));
+    if (t.nmr.how.by) return;
+    const m = placeIn(t);
+    const said = m && placeText(t, m);
+    if (!m || !said || said.right) return;
+    const b = el("button", { type: "button", id: "set-reference", onclick: () => host.placed(t, m.by, m.name, m.should) }, `Move it to ${m.should.toFixed(2)}`);
+    answer.append(el("p", { className: "hint-row" }, el("span", {}, rich(said.text)), " ", b));
   }
 
   /* ---------- signals ---------- */

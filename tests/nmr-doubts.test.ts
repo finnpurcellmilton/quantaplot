@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { develop, startWith, steady, type Nmr } from "../src/core/nmr";
 import { findPeaks, misplaced, perProton } from "../src/core/nmrpeaks";
-import { amountReport, beyond, doubtsAbout, linesOf, paperText, rowsOf, signalReport, signalText, suggested, tally, windowOf, withPart, without, type NmrTrace, type SignalRow } from "../src/core/nmrsignals";
+import { amountReport, beyond, doubtsAbout, linesOf, paperText, placeIn, placeText, referenced, referenceName, rowsOf, signalReport, signalText, suggested, tally, windowOf, withPart, without, type NmrTrace, type SignalRow } from "../src/core/nmrsignals";
+import { waterAt } from "../src/core/shifts";
 import { recorded, type Group, type Recording } from "./make-nmr";
 
 /* What the list of NMR signals leaves out, or can't know, it has to say. */
@@ -205,6 +206,77 @@ describe("signals where the solvent, water or TMS is", () => {
     const t = spectrum([{ ppm: 7.285, n: 0.3 }, { ppm: 7.244, n: 2, by: [[1, 8]] }, { ppm: 7.1, n: 2, by: [[1, 8]] }, { ppm: 1.52, n: 3, by: [[1, 7.2]] }, { ppm: 3.72, n: 1, by: [[3, 7.2]] }]);
     expect(counted(t)).toEqual(["7.24", "7.10", "3.72", "1.52"]);
     expect(misplaced(linesOf(t), "1H", 400, "CDCl3")!.at).toBeCloseTo(7.285, 2);
+  });
+});
+
+describe("spectra in water", () => {
+  const acetate: Group[] = [{ ppm: 1.9, n: 3 }, { ppm: 3.6, n: 2, by: [[2, 6]] }, { ppm: 1.2, n: 3, by: [[2, 7]] }, { ppm: 5.4, n: 1, by: [[1, 3.8]] }];
+  const inWater = (celsius: number | undefined, more: Group[], off = 0, solvent = "D2O"): NmrTrace => ({
+    ...spectrum([...acetate, ...more].map((g) => ({ ...g, ppm: g.ppm + off })), { solvent, points: 8192 }),
+    recorded: celsius === undefined ? {} : { temperature: `${(celsius + 273.15).toFixed(0)} K` },
+  });
+  const place = (t: NmrTrace) => ({ by: placeIn(t)!.by, ...placeText(t, placeIn(t)!) });
+
+  it("has the place of water at each temperature from the paper", () => {
+    expect([23, 37, 50].map((c) => waterAt(c).toFixed(2))).toEqual(["4.79", "4.64", "4.50"]);
+    // the straight line in the same paper is right to 0.01 ppm between 0 and 50 \u00b0C
+    for (const c of [0, 12, 25, 37, 50]) expect(Math.abs(waterAt(c) - (5.051 - 0.0111 * c))).toBeLessThan(0.0095);
+  });
+
+  it("puts water where it is at the temperature in the file", () => {
+    for (const c of [5.85, 24.85, 36.85, 59.85]) {
+      const kelvin = `${(c + 273.15).toFixed(0)} K`;
+      const right = place(inWater(c, [{ ppm: waterAt(c), n: 20, width: 3 }]));
+      expect(Math.abs(right.by)).toBeLessThan(0.004);
+      expect(right.text).toBe(`HOD is at ${waterAt(c).toFixed(2)} ppm at ${kelvin}, where it belongs.`);
+      const moved = inWater(c, [{ ppm: waterAt(c), n: 20, width: 3 }], 0.1);
+      expect(place(moved).by).toBeCloseTo(-0.1, 2);
+      expect(place(moved).text).toMatch(new RegExp(`^HOD seems to be at [45]\\.\\d{3} ppm, and belongs at ${waterAt(c).toFixed(2)} ppm at ${kelvin}\\.$`));
+      expect(counted(moved)).toEqual(["5.50", "3.70", "2.00", "1.30"]);
+    }
+    // the place holds for one temperature, and that is said where the file has none
+    expect(place(inWater(undefined, [{ ppm: 4.77, n: 20, width: 3 }])).text).toBe("HOD seems to be at 4.770 ppm, and belongs at 4.79 ppm. That is for 23 \u00b0C. Water is 0.01 ppm lower for each degree above it, and the file doesn\u2019t say how warm the sample was.");
+  });
+
+  it("goes by DSS or TSP where one of them is there", () => {
+    const dss = { ppm: 0, n: 1.5 };
+    // acids and salt move water a little, and nobody may have written down how warm it was
+    for (const [c, at] of [[25, 4.74], [undefined, 4.64], [undefined, 4.4]] as const) {
+      const t = inWater(c, [dss, { ppm: at, n: 60, width: 3 }]);
+      expect(place(t)).toMatchObject({ right: true, text: "DSS or TSP is at 0.00 ppm, where it belongs." });
+      expect(counted(t)).toEqual(["5.40", "3.60", "1.90", "1.20"]);
+    }
+    expect(place(inWater(37, [dss, { ppm: 4.65, n: 20, width: 3 }], 0.08))).toMatchObject({ right: false, text: "DSS or TSP seems to be at 0.080 ppm, and belongs at 0.00 ppm." });
+    // with water taken out, a doublet of a sugar isn't water
+    expect(place(inWater(25, [dss, { ppm: 4.62, n: 1, by: [[1, 7.9]] }], 0.12)).text).toContain("DSS or TSP seems to be at 0.120 ppm");
+    // the methyl group of a protein isn't DSS
+    expect(place(inWater(25, [{ ppm: 0.12, n: 3, width: 3 }, { ppm: waterAt(25), n: 40, width: 3 }])).text).toContain("HOD is at 4.77 ppm at 298 K");
+  });
+
+  it("asks about a single line that can be water", () => {
+    const t = inWater(undefined, [{ ppm: 0, n: 1.5 }, { ppm: 4.62, n: 2, width: 3 }]);
+    expect(counted(t)).toContain("4.62");
+    expect(said(t)).toContain("The single line at 4.62 ppm could be water, which is at 4.79 ppm at 23 \u00b0C, and lower the warmer it is. Untick it if it is.");
+  });
+
+  it("names the reference in the methods, with the source of its place", () => {
+    const method = (t: NmrTrace, name: string, should: number) => {
+      const by = referenceName(t, name, should);
+      const { text, cites } = referenced({ ...t.nmr, how: { ...t.nmr.how, by } });
+      return [text.replace(/^Chemical shifts are given relative to /, ""), ...(cites ?? []).map((c) => c.text.slice(0, 12))];
+    };
+    const of = (nucleus: string, solvent: string, temperature?: string): NmrTrace => ({ name: "", x: new Float64Array(2), y: new Float64Array(2), nmr: { nucleus, mhz: 400, solvent, how: { from: "file", moved: 0 } } as unknown as Nmr, recorded: { temperature } });
+    expect(method(of("1H", "D2O", "310 K"), "HOD", waterAt(36.85))).toEqual(["residual HOD at 4.64 ppm (310 K).", "H. E. Gottli"]);
+    expect(method(of("1H", "D2O"), "HOD", 4.79)).toEqual(["residual HOD at 4.79 ppm.", "H. E. Gottli"]);
+    // in water with a tenth of D2O, the solvent isn't a residue
+    expect(method(of("1H", "H2O/D2O", "298 K"), "H_{2}O", waterAt(24.85))).toEqual(["H_{2}O at 4.77 ppm (298 K).", "H. E. Gottli"]);
+    expect(method(of("1H", "D2O", "298 K"), "DSS or TSP", 0)).toEqual(["[DSS or TSP] at 0.00 ppm."]);
+    expect(method(of("1H", "CDCl3"), "TMS", 0)).toEqual(["TMS at 0.00 ppm."]);
+    // two places are in use for CDCl3, 77.16 and 77.23, so two decimals are needed
+    expect(method(of("13C", "CDCl3"), "CDCl_{3}", 77.16)).toEqual(["CDCl_{3} at 77.16 ppm.", "G. R. Fulmer"]);
+    expect(method(of("1H", "toluene-d8"), "toluene-d_{7}", 2.08)).toEqual(["residual toluene-d_{7} at 2.08 ppm.", "G. R. Fulmer"]);
+    expect(method(of("1H", "DMF-d7"), "DMF-d_{6}", 2.92)).toEqual(["residual DMF-d_{6} at 2.92 ppm.", "Cambridge Is"]);
+    expect(method(of("1H", "CDCl3"), "a known peak", 1.265)).toEqual(["a known peak at 1.26 ppm."]);
   });
 });
 

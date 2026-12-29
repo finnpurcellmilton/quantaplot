@@ -1,6 +1,5 @@
 import { canTurn, develop, NUCLEI, nucleusText, startWith, type Nmr, type NmrHow } from "../core/nmr";
-import { expected, misplaced } from "../core/nmrpeaks";
-import { hasNmr, linesOf, type NmrTrace } from "../core/nmrsignals";
+import { hasNmr, linesOf, nameAt, placeIn, placeText, referenceName, type NmrTrace } from "../core/nmrsignals";
 import { SOLVENT } from "../core/shifts";
 import type { Trace } from "../core/trace";
 import { choice, el, field, rich } from "./dom";
@@ -27,16 +26,10 @@ export function treat(t: Trace, how: Partial<NmrHow>, about: Partial<Nmr> = {}):
   [t.x, t.y] = [x, y];
 }
 
-/** What a reference is called in the methods: "residual CHCl3 at 7.26 ppm". */
-export function referenceName(n: Nmr, name: string, should: number): string {
-  const H = n.nucleus === "1H";
-  const e = expected(n.nucleus, n.solvent).find((q) => q.name === name);
-  return `${e?.of === "solvent" && H ? "residual " : ""}${name} at ${minus(should.toFixed(H ? 2 : 1))} ppm`;
-}
 
 /** Move a spectrum so that a peak lies where it belongs. */
 export function place(t: Trace, by: number, name: string, should: number): void {
-  treat(t, { moved: t.nmr!.how.moved + by, by: referenceName(t.nmr!, name, should) });
+  treat(t, { moved: t.nmr!.how.moved + by, by: referenceName(t as Trace & NmrTrace, name, should) });
 }
 
 /** From the recorded signal to a spectrum: the phase, the baseline and where 0 ppm is. */
@@ -130,15 +123,15 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
   };
 
   function reference(t: Trace & NmrTrace): HTMLElement {
-    const { nucleus, mhz, solvent, how } = t.nmr;
+    const { nucleus, how } = t.nmr;
     const H = nucleus === "1H";
     const digits = H ? 3 : 2;
     const block = el("fieldset", {}, el("legend", {}, "Where 0 ppm is"));
-    const m = misplaced(linesOf(t), nucleus, mhz, solvent);
+    const m = placeIn(t);
     if (m) {
-      const should = m.should.toFixed(H ? 2 : 1);
-      if (Math.abs(m.by) < (H ? 0.004 : 0.04)) block.append(el("p", { className: "small" }, rich(`${m.name} is at ${should} ppm, where it belongs.`)));
-      else block.append(el("p", { className: "small" }, rich(`${m.name} seems to be at ${minus(m.at.toFixed(digits))} ppm, and belongs at ${should} ppm.`)), el("button", { type: "button", id: "place-known", onclick: () => {
+      const { right, text } = placeText(t, m);
+      block.append(el("p", { className: "small" }, rich(text)));
+      if (!right) block.append(el("button", { type: "button", id: "place-known", onclick: () => {
         place(t, m.by, m.name, m.should);
         changed([t]);
       } }, `Move the spectrum by ${minus(m.by.toFixed(digits))} ppm`));
@@ -153,8 +146,7 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
       if (!Number.isFinite(a) || !Number.isFinite(b)) return;
       // the nearest peak is meant, as nobody reads a shift to the last digit
       const near = linesOf(t, 0.0005).peaks.filter((q) => Math.abs(q.at - a) < (H ? 0.02 : 0.2)).sort((p, q) => Math.abs(p.at - a) - Math.abs(q.at - a))[0]?.at ?? a;
-      const known = expected(nucleus, solvent).find((e) => Math.abs(e.at - b) < 0.001);
-      place(t, b - near, known?.name ?? "a known peak", b);
+      place(t, b - near, nameAt(t, b) ?? "a known peak", b);
       changed([t]);
     } }, "Move");
     block.append(el("div", { className: "row place" }, "The peak at ", from, " belongs at ", to, " ppm ", go));

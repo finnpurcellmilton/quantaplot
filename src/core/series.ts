@@ -495,11 +495,26 @@ export function inUnit(v: number, from: string, to: string): number {
   return Number((from === "\u00b0C" ? v + 273.15 : from === "K" ? v - 273.15 : (v * SCALE[from]) / SCALE[to]).toPrecision(12));
 }
 
+/** A number as it was typed, also with a decimal comma. Undefined where it is none. */
+export function parse(v: string): number | undefined {
+  const n = v.trim().replace(",", ".").replace("\u2212", "-");
+  return n === "" || !Number.isFinite(Number(n)) ? undefined : Number(n);
+}
+
+/** An amount that was typed, in another unit: "? 2.5" in \u03bcM is "? 0.0025" in mM. */
+export function typedIn(text: string, from: string, to: string): string {
+  const [, before, amount] = /^(\s*\??\s*)(.*)$/.exec(text)!;
+  const v = parse(amount);
+  return v === undefined || from === to || !alike(from, to) ? text : `${before}${inUnit(v, from, to)}`;
+}
+
 /** The horizontal axis of a table, or of several that are taken together. */
 export interface Across {
   what: What;
   /** Empty where nothing gives it. */
   unit: string;
+  /** The one that the title of the table gives, whichever was chosen. */
+  given: string;
   title: string;
   /** The numbers of each table, in this unit. */
   x: number[][];
@@ -513,7 +528,8 @@ export function across(tables: Pick<Spectrum, "name" | "x" | "xTitle">[], chosen
   const said = tables.map((t) => conditionOf(t.xTitle ?? ""));
   const what = chosen.what || said[0]?.what || "other";
   const own = said.map((c) => (c?.what === what ? c : undefined));
-  const unit = UNITS[what].includes(chosen.unit) ? chosen.unit : (own.find((c) => c?.unit)?.unit ?? "");
+  const given = own.find((c) => c?.unit)?.unit ?? "";
+  const unit = UNITS[what].includes(chosen.unit) ? chosen.unit : given;
   const first = tables[0].xTitle?.trim() ?? "";
   const [steps, doubts]: [string[], string[]] = [[], []];
   const x = tables.map((t, i) => {
@@ -528,7 +544,7 @@ export function across(tables: Pick<Spectrum, "name" | "x" | "xTitle">[], chosen
     if (at >= 0 && turned[at] !== t.x[at]) steps.push(turning(of, c, unit, t.x[at], turned[at]));
     return turned;
   });
-  return { what, unit, title: chosen.title || (what === "other" || !unit ? first : (own[0]?.name ?? bare(first))), x, steps: [...new Set(steps)], doubts: [...new Set(doubts)] };
+  return { what, unit, given, title: chosen.title || (what === "other" || !unit ? first : (own[0]?.name ?? bare(first))), x, steps: [...new Set(steps)], doubts: [...new Set(doubts)] };
 }
 
 /** How a number of a table got into the unit of the axis, for the working. */

@@ -1776,6 +1776,12 @@ async function series() {
   check("typing keeps its place in the table", await boxes.nth(5).evaluate((b) => b === document.activeElement));
   check("the points take the figure's place", (await points("#257de0")) === 5 && (await figure()).includes("Concentration ("), `${await points("#257de0")} points`);
   await page.screenshot({ path: join(pictures, "calibration.png"), fullPage: true });
+  await boxes.nth(5).fill("? 5");
+  await boxes.nth(4).fill("12.0");
+  await page.selectOption('#measure select[aria-label="Unit"]', "mM");
+  check("what was typed goes along with a new unit", (await boxes.evaluateAll((l) => l.map((b) => b.value))).join() === "0,0.002,0.004,0.008,0.012,? 0.005" && /coefficient 50000 M.*River 0\.005(00\d*)?( \u00b1 \S+)? mM recovery 100%/.test(await answer()), `${await boxes.evaluateAll((l) => l.map((b) => b.value))} ${await answer()}`);
+  await page.selectOption('#measure select[aria-label="Unit"]', "\u03bcM");
+  await boxes.nth(5).fill("?");
   await boxes.first().evaluate((b) => {
     const data = new DataTransfer();
     data.setData("text/plain", "0\r\n4\r\n8\r\n16\r\n24\r\n");

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, sortsIn, stemOf, takeFrom, whereTheyDiffer, type Taken, type What } from "../src/core/series";
+import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, sortsIn, stemOf, takeFrom, typedIn, whereTheyDiffer, type Taken, type What } from "../src/core/series";
 import { pm, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
@@ -330,6 +330,16 @@ describe("samples of different kinds", () => {
   it("aren't averaged as repeats", () => {
     const list = [["bare", 0, 5], ["bare", 1, 3], ["coated", 0, 9], ["coated", 1, 8], ["bare", 1, 5]].map(([of, x, y]) => ({ name: "", of: of as string, x: x as number, y: y as number }));
     expect(repeats(list).map((r) => [r.of, r.x, r.y, r.n])).toEqual([["bare", 0, 5, 1], ["bare", 1, 4, 2], ["coated", 0, 9, 1], ["coated", 1, 8, 1]]);
+  });
+});
+
+describe("amounts that were typed", () => {
+  it("go along with a new unit", () => {
+    expect([["2.5", "\u03bcM", "mM"], ["? 2.5", "\u03bcM", "mM"], ["?2,5", "\u03bcM", "nM"], ["0", "mM", "M"], ["25", "\u00b0C", "K"], ["90", "min", "h"], ["\u22125", "\u00b0C", "K"]].map(([v, from, to]) => typedIn(v, from, to))).toEqual(["0.0025", "? 0.0025", "?2500", "0", "298.15", "1.5", "268.15"]);
+    // there and back again
+    expect(typedIn(typedIn("? 0.3", "mM", "\u03bcM"), "\u03bcM", "mM")).toBe("? 0.3");
+    // nothing to turn, or no way to
+    expect([["", "mM", "M"], ["?", "mM", "M"], ["about 5", "mM", "M"], ["5", "mM", "mg/L"], ["5", "", "mM"]].map(([v, from, to]) => typedIn(v, from, to))).toEqual(["", "?", "about 5", "5", "5"]);
   });
 });
 

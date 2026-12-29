@@ -3,7 +3,7 @@ import { list as joined } from "../core/labels";
 import { DISTINCT } from "../core/palette";
 import { formulaText, typedFrom, understand, untyped } from "../core/owned";
 import { relate, repeats, sidesOf, type Answer, type Asked, type Relation } from "../core/relations";
-import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, inUnit, isMolar, type Sort, sortsIn, stemOf, type Take, takeFrom, type Taken, type Taking, UNITS, type What, whereTheyDiffer } from "../core/series";
+import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, inUnit, isMolar, parse, type Sort, sortsIn, stemOf, type Take, takeFrom, type Taken, type Taking, typedIn, UNITS, type What, whereTheyDiffer } from "../core/series";
 import { likeliest, type RunRow, sameIn, type SharedPeak, sharedPeaks } from "../core/runs";
 import type { Kind } from "../core/types";
 import { figure } from "../core/working";
@@ -82,6 +82,8 @@ interface Asking {
   taking: Taking;
   what: What;
   unit: string;
+  /** The unit that the names or the title of the table give. */
+  given: string;
   /** What the box of each trace holds, and the number taken from it. */
   rows: { trace: Trace; text: string; y: number }[];
   /** Names of the kinds of samples, where there are several that aren't taken as one series. */
@@ -92,8 +94,6 @@ interface Asking {
   wrong: string[];
   asked: Asked;
 }
-
-const parse = (v: string): number | undefined => (v.trim() === "" || !Number.isFinite(Number(v.trim().replace(",", ".").replace("\u2212", "-"))) ? undefined : Number(v.trim().replace(",", ".").replace("\u2212", "-")));
 
 /** `runs` gives the peaks of a chromatogram as the tool for them finds them, and says how that was done. */
 export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "state" | "load">): ToolPanel {
@@ -228,20 +228,20 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     const readings: Asked["readings"] = [];
     const unknown: NonNullable<Asked["unknown"]> = [];
     let [before, apart]: string[][] = [[], []];
-    let sort = "";
+    let [sort, own] = ["", ""];
     const doubts: string[] = [];
     if (points) {
       const over = across(list, s);
-      ({ what, unit, title, steps: before } = over);
+      ({ what, unit, given: own, title, steps: before } = over);
       doubts.push(...over.doubts);
       given = takenPoints(list[0]);
       const [lo, hi] = [parse(s.from) ?? -Infinity, parse(s.to) ?? Infinity];
       list.forEach(({ name, x: as, y }, k) => {
         const x = over.x[k];
-        const own = list.length > 1 ? `${name}, ` : "";
+        const which = list.length > 1 ? `${name}, ` : "";
         for (let i = 0; i < x.length; i++) {
           const v = s.old ? as[i] : x[i];
-          if (v >= lo && v <= hi) readings.push({ name: `${own}${what === "ph" ? "pH " : ""}${figure(x[i])}${unit && ` ${unit}`}`, x: x[i], y: y[i] });
+          if (v >= lo && v <= hi) readings.push({ name: `${which}${what === "ph" ? "pH " : ""}${figure(x[i])}${unit && ` ${unit}`}`, x: x[i], y: y[i] });
         }
       });
       s.unknown.split(/[\s;]+/).filter(Boolean).forEach((v, i, all) => {
@@ -251,8 +251,8 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
       });
     } else {
       const got = amounts(list, s);
-      ({ what, unit } = got);
-      const doubt = doubtOf(what, unit, "the names", got.named);
+      ({ what, unit, named: own } = got);
+      const doubt = doubtOf(what, unit, "the names", own);
       if (doubt) doubts.push(doubt);
       if (got.sorts.length > 1) {
         const all = got.sorts.map((q) => q.name);
@@ -277,7 +277,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     asked.amount = parse(asked.relation === "bind" ? s.partner : s.first);
     if (asked.relation === "own") asked.own = s.own;
     if (sort) asked.sample = sort;
-    return { list, points, taking, what, unit, rows, apart, sort, wrong, asked };
+    return { list, points, taking, what, unit, given: own, rows, apart, sort, wrong, asked };
   }
 
   /** What these numbers most often follow. */
@@ -399,6 +399,12 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     })));
     if (UNITS[a.what].length > 1) {
       form.append(field("Unit", choice([...(a.unit ? [] : [""]), ...UNITS[a.what]].map((v) => [v, v || "Choose\u2026"]), a.unit, "Unit", (v) => {
+        // where the names or the table give a unit, what was typed is in it too; where nothing does, the new unit only corrects the old one
+        if (a.given) {
+          const turn = (text: string, from = a.unit) => typedIn(text, from, v);
+          const had = set.old ? a.given : a.unit;
+          Object.assign(set, { partner: turn(set.partner) }, a.points ? { from: turn(set.from, had), to: turn(set.to, had), old: false } : { values: Object.fromEntries(Object.entries(set.values).map(([id, text]) => [id, turn(text)])) });
+        }
         set.unit = v;
         again();
       })));

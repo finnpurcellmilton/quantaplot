@@ -66,6 +66,22 @@ describe("signals where the solvent, water or TMS is", () => {
     expect(doubtsAbout(peg, rowsOf(peg, ticked)).join(" ")).toContain("The line at 3.51 ppm is counted, but it is so large that it could be water");
   });
 
+  it("finds the signals beside a great deal of water, and takes its foot off them", () => {
+    for (const ppm of [3.57, 3.35]) {
+      // side bands of water aren't signals
+      const t = inDmso(ppm, 1500, [-1, 1].map((k) => ({ ppm: ppm + (k * 62) / 400, n: 9, width: 5 })));
+      expect(paperText(t, listed(t))).toMatch(/7\.96 \(d, J = 8\.7 Hz, 2H\), 7\.02 \(d, J = 8\.7 Hz, 2H\), 5\.60 \(d, J = 6\.0 Hz, 1H\), 3\.82 \(s, 3H\)\.$/);
+    }
+    const sugar = spectrum([{ ppm: 4.79, n: 1500, width: 4 }, { ppm: 7.5, n: 1, by: [[1, 8]] }, { ppm: 5.2, n: 1, by: [[1, 3.8]] }, { ppm: 3.6, n: 2, by: [[2, 6]] }, { ppm: 1.2, n: 3, by: [[2, 7]] }], { solvent: "D2O" });
+    const rows = listed(sugar), of = (at: number) => rows.find((r) => Math.abs(r.at - at) < 0.02)!;
+    expect((3 * of(5.2).area) / of(1.2).area).toBeCloseTo(1, 1);
+    expect((3 * of(3.6).area) / of(1.2).area).toBeCloseTo(2, 1);
+    expect(signalReport(sugar, rows, of(5.2)).steps.join(" ")).toMatch(/lies the foot of the line at 4\.79 ppm, which is far taller\. From the readings at both ends of the signal, [56]\d% of the area belongs to it and is taken off\./);
+    expect(said(sugar)).toContain("Most of what is at 5.20 ppm is the foot of the line at 4.79 ppm, which is far taller. It is taken off, so the number of this signal is rough.");
+    // nothing is taken off where there is no such line
+    expect(listed(inDmso(3.33, 2)).some((r) => r.foot)).toBe(false);
+  });
+
   it("asks about a line that could be water, and about one inside a signal", () => {
     const some = inDmso(3.45, 4);
     expect(counted(some)).toContain("3.45");

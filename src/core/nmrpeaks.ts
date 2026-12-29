@@ -135,11 +135,20 @@ export function findPeaks(p: Points, mhz: number, least = 0.01, apart: (q: NmrPe
   const narrow = narrowest(all.filter(inside));
   const top = Math.max(0, ...all.filter((q) => inside(q) && !apart(q, narrow)).map((q) => q.height));
   const tall = all.filter(inside).sort((a, b) => b.height - a.height).slice(0, 12);
-  const kept = all.filter((q) => q.height >= least * (top || 1) && !tall.some((t) => {
-    if (t === q || q.height > 0.05 * t.height) return false;
-    const d = (Math.abs(t.at - q.at) * (mhz || 1)) / Math.max(t.width, 2 * hz);
-    return q.height < (0.25 * t.height) / (1 + d) && d < 20;
-  }));
+  const widths = (q: { at: number }, t: (typeof all)[number]) => (Math.abs(t.at - q.at) * (mhz || 1)) / Math.max(t.width, 2 * hz);
+  const foot = (q: (typeof all)[number], t: (typeof all)[number]) => t !== q && q.height <= 0.05 * t.height && q.height < (0.25 * t.height) / (1 + widths(q, t)) && widths(q, t) < 20;
+  // its foot never comes down, ripples grow towards it, and side bands stand on both sides. Any other line is of the sample.
+  const twin = (q: (typeof all)[number], t: (typeof all)[number]) => {
+    const [i, near] = [2 * t.i - q.i, Math.ceil(3 / hz)];
+    return y.subarray(Math.max(0, i - near), Math.max(0, i + near + 1)).some((v) => v > 0.5 * q.height);
+  };
+  const own = (q: (typeof all)[number], t: (typeof all)[number]): boolean => {
+    const far = (o: { at: number }) => Math.abs(q.at - o.at) * (mhz || 1);
+    const [a, b] = [Math.min(q.i, t.i), Math.max(q.i, t.i)];
+    return widths(q, t) >= 10 && far(t) >= 40 && !twin(q, t) && y.subarray(a, b).some((v) => v < 0.5 * q.height)
+      && !all.some((o) => o.i > a && o.i < b && o.height > 0.5 * q.height && far(o) > 20 && !twin(o, t));
+  };
+  const kept = all.filter((q) => q.height >= least * (top || 1) && !tall.some((t) => foot(q, t) && !own(q, t)));
   const plain = ({ i, at, height, width }: (typeof all)[number]): NmrPeak => ({ at, height, width, ...(p.y[i] < 0 && { down: true }) });
   return { peaks: kept.filter(inside).map(plain), noise, ends: kept.filter((q) => !inside(q) && q.height > Math.max(0.05 * top, 20 * noise)).map(plain) };
 }

@@ -1,6 +1,6 @@
 import { list } from "./labels";
 import { nucleusText, type Nmr } from "./nmr";
-import { DRY, expected, findPeaks, fits, integral, knownOf, misplaced, nameSignal, narrowest, paired, perProton, signalsOf, solventLines, upright, type Found, type Known, type NmrPeak, type Signal } from "./nmrpeaks";
+import { DRY, expected, findPeaks, fits, integral, knownOf, misplaced, nameSignal, narrowest, paired, perProton, signalsOf, sliceOf, solventLines, upright, type Found, type Known, type NmrPeak, type Signal } from "./nmrpeaks";
 import type { Points } from "./process";
 import type { Multiplet } from "./multiplet";
 import { SOLVENT } from "./shifts";
@@ -50,6 +50,8 @@ export interface SignalRow {
   down?: true;
   /** Its lines are all less tall than `usualShare` of the tallest one. */
   weak?: true;
+  /** The foot of the much taller line at this place lies under the signal. This share of all that is there was taken off. */
+  foot?: { at: number; share: number };
 }
 
 const offsets = new WeakMap<Float64Array, Map<string, number>>();
@@ -180,20 +182,51 @@ function weaker(t: NmrTrace, listed: Signal[]): { signals: Signal[]; more: numbe
  */
 export const suggested = (t: NmrTrace): Listed[] => searched(t).items;
 
+/**
+ * The area of a signal, without the foot of a line that is at least 20 times as tall, such as that of water. A foot falls
+ * with the square of the distance, and the readings at both ends of the signal say how high it is. If they don't agree
+ * with the height and the width of the tall line, something else lies there, and nothing is taken off.
+ */
+function sizeOf(t: NmrTrace, p: Points, from: number, to: number): Pick<SignalRow, "area" | "foot"> {
+  const f = t.nmr.mhz || 1;
+  const area = integral(p, from, to, f);
+  const mine = linesOf(t, 0.0005).peaks.filter((q) => q.at >= from && q.at <= to);
+  const top = Math.max(0, ...mine.map((q) => q.height));
+  const tall = top ? linesOf(t).peaks.filter((q) => (q.at < from || q.at > to) && q.height > 20 * top) : [];
+  if (!tall.length) return { area };
+  const under = (q: NmrPeak, x: number, half = q.width / 2) => q.height / (1 + (((x - q.at) * f) / half) ** 2);
+  const { x, y } = sliceOf(p, from, to, f);
+  const foot = x.map((v) => tall.reduce((sum, q) => sum + under(q, v / f), 0));
+  const mean = (v: Float64Array) => v.reduce((a, b) => a + b, 0) / v.length;
+  // the signal has a small foot of its own, which stays
+  const half = Math.min(...mine.map((q) => q.width)) / 2;
+  const rest = Math.max(0, area - mean(foot) * (to - from) * f) / (Math.PI * half * mine.reduce((sum, q) => sum + q.height, 0));
+  const own = x.map((v) => rest * mine.reduce((sum, q) => sum + under(q, v / f, half), 0));
+  const some = Math.max(3, Math.round(0.08 * x.length));
+  const [first, last] = [[0, some], [-some, undefined]].map(([a, b]) => (mean(y.slice(a, b)) - mean(own.slice(a, b))) / mean(foot.slice(a, b)));
+  if (!(Math.min(first, last) > 0.2 && Math.max(first, last) < 2)) return { area };
+  const off = foot.reduce((sum, v, i) => sum + v * (first + ((last - first) * i) / (x.length - 1)), 0) * (x[1] - x[0]);
+  const middle = (from + to) / 2;
+  return off > 0.03 * area ? { area: area - off, foot: { at: tall.reduce((a, b) => (under(b, middle) > under(a, middle) ? b : a)).at, share: off / area } } : { area };
+}
+
+/** Most of what is there is the foot of another line. Such a signal says nothing about the scale. */
+const rough = (r: Pick<SignalRow, "foot">): boolean => (r.foot?.share ?? 0) > 0.5;
+
 /** The same, with how many clear signals are too weak for the list. */
 function searched(t: NmrTrace): { items: Listed[]; more: number } {
   const { nucleus, mhz, solvent, how } = t.nmr;
   const [p, counts] = [pointsOf(t), countable(nucleus)];
-  const sized = (s: Signal) => ({ s, area: integral(p, s.from, s.to, mhz) });
+  const sized = (s: Signal) => ({ s, ...sizeOf(t, p, s.from, s.to) });
   const main = signalsOf(p, linesOf(t), nucleus, mhz, solvent, offsetOf(t), wetAt(t)).map(sized);
   const own = main.filter(({ s }) => !s.known);
   const least = counts ? 0.003 * own.reduce((sum, a) => sum + a.area, 0) : -Infinity;
-  const mine = own.filter((a) => a.area >= least).map((a) => a.area);
+  const mine = own.filter((a) => a.area >= least && !rough(a)).map((a) => a.area);
   const { signals, more } = weaker(t, main.map(({ s }) => s));
   const weak = signals.map(sized);
   let unit = counts && mine.length ? perProton(mine) : Infinity;
   // a weak signal can be the one proton that all the others are multiples of
-  if (unit < Infinity) unit = perProton([...mine, ...weak.filter((a) => a.area >= 0.4 * unit).map((a) => a.area)]);
+  if (unit < Infinity) unit = perProton([...mine, ...weak.filter((a) => a.area >= 0.4 * unit && !rough(a)).map((a) => a.area)]);
   const listed = (s: Signal, skip: boolean): Listed => ({ from: s.from - how.moved, to: s.to - how.moved, ...(skip && { skip }) });
   const large = weak.filter(({ area }) => !counts || area >= 0.03 * unit);
   return {
@@ -249,6 +282,8 @@ export function doubtsAbout(t: NmrTrace, rows: SignalRow[]): string[] {
   const large = known.filter((r) => counts && several && r.item.skip && r.n >= 0.8 && r.n < 15);
   if (large.length) out.push(`Not counted, because ${large.length === 1 ? "it lies" : "they lie"} where the solvent, water or the reference is: ${list(large.map((r) => `${minus(r.at.toFixed(nucleus === "1H" ? 2 : 1))} ppm (${r.known!.name}, as large as ${r.n.toFixed(1)} ${symbol})`))}. Tick ${large.length === 1 ? "it if it is from your sample, or if a signal of yours lies under it" : "one if it is from your sample, or if a signal of yours lies under it"}.`);
   out.push(...aboutWater(t, rows));
+  const under = rows.filter((r) => counts && !r.item.skip && rough(r));
+  if (under.length) out.push(`Most of what is at ${at(under.map((r) => r.at))} is the foot of the line at ${ppm(under[0].foot!.at, nucleus)}, which is far taller. It is taken off, so ${under.length === 1 ? "the number of this signal is" : "the numbers of these signals are"} rough.`);
   const weak = rows.filter((r) => r.weak && r.item.skip && !r.known);
   if (weak.length && !counts) out.push(`${weak.length === 1 ? "A weaker line is" : `${weak.length} weaker lines are`} in the list but not counted: ${at(weak.map((r) => r.at))}. ${nucleus === "13C" ? "Carbons without hydrogen are often this weak. " : ""}Tick ${weak.length === 1 ? "it" : "them"} if ${weak.length === 1 ? "it is" : "they are"} from your sample.`);
   else if (weak.length) out.push(`${weak.length === 1 ? "A weak signal of less than half a nucleus is" : `${weak.length} weak signals of less than half a nucleus are`} in the list but not counted: ${at(weak.map((r) => r.at))}.`);
@@ -301,9 +336,9 @@ export function rowsOf(t: NmrTrace, items: Listed[], counted?: Counted): SignalR
     let m = had.get(key);
     if (!m) had.set(key, (m = nucleus === "13C" && !item.kind ? alone(lines, from, to, mhz) : nameSignal(p, { from, to, peaks: lines }, mhz, found.noise, item.kind)));
     const s: Signal | undefined = lines.length ? { from, to, peaks: lines } : undefined;
-    return { item, from, to, m, at: m.at / (mhz || 1), kind: item.kind?.trim() || (m.name === "s" && m.width > 8 ? "br s" : m.name), area: integral(p, from, to, mhz), n: NaN, known: s && knownOf(s.peaks, nucleus, mhz, solvent, offsetOf(t), narrowest(found.peaks), carbon, wetAt(t)), ...(lines.length && tallest(lines).down && { down: true }), ...(!peaks.length && { weak: true }) };
+    return { item, from, to, m, at: m.at / (mhz || 1), kind: item.kind?.trim() || (m.name === "s" && m.width > 8 ? "br s" : m.name), ...sizeOf(t, p, from, to), n: NaN, known: s && knownOf(s.peaks, nucleus, mhz, solvent, offsetOf(t), narrowest(found.peaks), carbon, wetAt(t)), ...(lines.length && tallest(lines).down && { down: true }), ...(!peaks.length && { weak: true }) };
   });
-  const unit = counted ? integral(p, counted.from + how.moved, counted.to + how.moved, mhz) / counted.n : perProton(rows.filter((r) => !r.item.skip).map((r) => r.area));
+  const unit = counted ? sizeOf(t, p, counted.from + how.moved, counted.to + how.moved).area / counted.n : perProton(((own) => (own.some((r) => !rough(r)) ? own.filter((r) => !rough(r)) : own))(rows.filter((r) => !r.item.skip)).map((r) => r.area));
   for (const r of rows) r.n = r.area / unit;
   return rows;
 }
@@ -399,6 +434,7 @@ export function signalReport(t: NmrTrace, rows: SignalRow[], picked: SignalRow, 
     steps: [
       `The signal runs from ${minus(picked.to.toFixed(digits))} to ${minus(picked.from.toFixed(digits))} ppm. In it ${inside.length === 1 ? "is one line" : `are ${inside.length || "no clear"} lines`}${inside.length ? `, at ${list([...inside].reverse().slice(0, 12).map((q) => minus(q.at.toFixed(digits + 1))))}${inside.length > 12 ? " and more" : ""} ppm` : ""}.`,
       ...(m.J.length ? [`${mhz.toFixed(2)} Hz are one ppm at this frequency. The pattern \u201c${m.name}\u201d with J = ${m.J.map((j) => j.toFixed(1)).join(" and ")} Hz and lines ${m.width.toFixed(1)} Hz wide was fitted to the spectrum in this range, and explains ${(100 * (1 - m.off)).toFixed(m.off < 0.01 ? 1 : 0)}% of it.`] : []),
+      ...(counts && picked.foot ? [`Under this signal lies the foot of the line at ${ppm(picked.foot.at, nucleus)}, which is far taller. From the readings at both ends of the signal, ${(100 * picked.foot.share).toFixed(0)}% of the area belongs to it and is taken off.`] : []),
       ...(counts ? [reference ? (reference === picked ? `The area of this signal was set to ${counted!.n} ${symbol}, and the others follow from it.` : `Its area is ${(picked.area / reference.area).toFixed(3)} times that of the signal at ${ppm(reference.at, nucleus)}, which was set to ${counted!.n} ${symbol}: ${(picked.area / reference.area).toFixed(3)} \u00d7 ${counted!.n} = ${picked.n.toFixed(2)}.`) : `The program chose a scale at which most areas are near whole numbers. Type the number for one signal that you are sure of, and the others follow.`] : []),
     ],
     cautions,

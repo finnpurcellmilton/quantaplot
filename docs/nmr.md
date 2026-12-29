@@ -40,6 +40,7 @@ COSY, TOCSY, NOESY, ROESY, HSQC, HMQC, HMBC, H2BC and HSQC-TOCSY experiments ope
 
 - An NMR area is right only if the sample had time to recover between two pulses, at least five times its longest T1. Quantaplot reads the time from the file and tells you when it was short. For amounts, set it to 30 to 60 s before you measure.
 - Numbers of H next to a wide signal, such as a ligand on a quantum dot, depend on where you say that it ends. Mark it again by dragging if you don't agree.
+- The foot of a very tall line, such as that of water, can lie under the signals beside it. It is taken off them, and the working of each signal says how much that was.
 - A septet can look like a sextet, because its outer lines are 20 times lower than the middle one. Type the pattern that you know it is.
 - Signals that couple strongly, such as those of many aromatic rings, lean and have extra lines. No simple pattern fits these, and they are listed as m.
 - Carbon spectra are listed without areas, because those don't tell how many carbons there are.

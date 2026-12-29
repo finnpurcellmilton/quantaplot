@@ -1,7 +1,7 @@
 import type { Baseline, Shape } from "../core/bandfit";
 import type { FigureLabel, Series } from "../core/figure";
 import { yLabel } from "../core/labels";
-import { axisOf, bandsInWords, baselineInWords, bent, inWords, overlap, overlapReport, rSquared, toFit, unitName, usualShape, type Overlap, type OverlapInput } from "../core/overlap";
+import { axisOf, bandsInWords, baselineInWords, bent, inWords, isNoise, overlap, overlapReport, rSquared, toFit, unitName, usualShape, type Overlap, type OverlapInput } from "../core/overlap";
 import { DISTINCT } from "../core/palette";
 import { valueAt } from "../core/process";
 import type { Trace } from "../core/trace";
@@ -151,15 +151,17 @@ export function bandTool(p: Parts): ToolPanel {
     const wide = now.unit === "eV" ? "meV" : u;
     const of = (i: number) => (n > 1 ? `Band ${i + 1}` : "Band");
     const head = ["Sample", ...Array.from({ length: n }, (_, i) => [`${of(i)}${u ? `, ${u}` : ""}`, `FWHM${wide ? `, ${wide}` : ""}`, n > 1 ? "Area (share)" : "Area"]).flat(), "R^{2}"];
+    let doubts = false;
     const rows = others.map((t) => {
       const r = t === o.trace ? now : solve({ ...o, trace: t, n });
       const f = typeof r === "string" ? null : (r.fits[r.chosen] ?? null);
       if (typeof r === "string" || f?.bands.length !== n) return [t.name, ...head.slice(1).map(() => "\u2014")];
       const plain = (s: string) => s.replace(` ${u}`, "").replace(" meV", "");
-      return [t.name, ...f.bands.flatMap((b) => [plain(inWords(b, r.unit).at), plain(inWords(b, r.unit).width), `${figure(b.area, 3)}${n > 1 ? ` (${(100 * b.share).toFixed(0)}%)` : ""}`]), rSquared(f)];
+      doubts ||= f.bands.some(isNoise);
+      return [t.name, ...f.bands.flatMap((b) => [`${plain(inWords(b, r.unit).at)}${isNoise(b) ? " (noise?)" : ""}`, plain(inWords(b, r.unit).width), `${figure(b.area, 3)}${n > 1 ? ` (${(100 * b.share).toFixed(0)}%)` : ""}`]), rSquared(f)];
     });
     answer.append(el("h3", {}, "All plotted traces"), ...copyable(head, rows, "all-bands"));
-    say(`Each was fitted with the same shape, baseline and number of bands, ${set.range ? "over the same range" : "over the range suggested for it"}.`);
+    say(`Each was fitted with the same shape, baseline and number of bands, ${set.range ? "over the same range" : "over the range suggested for it"}.${doubts ? " Bands marked (noise?) hold less than 1% of the area and are hardly higher than the noise, so that sample doesn't need them." : ""}`);
   }
 
   function view(): View | null {

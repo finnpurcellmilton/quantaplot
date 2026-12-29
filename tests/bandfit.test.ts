@@ -102,7 +102,9 @@ describe("the bands of a spectrum", () => {
     const r = overlapReport(o, solved(o));
     expect(r.steps[0]).toContain("rescaled for energy");
     expect(r.written.method[0].cites).toHaveLength(1);
-    expect(r.written.result).toContain("one Gaussian band at 2.050 eV, with a full width at half maximum of 120 meV");
+    // with the errors that the page shows, and what they are
+    expect(r.written.result).toContain("one Gaussian band at 2.05000 \u00b1 0.00005 eV, with a full width at half maximum of 120.0 \u00b1 0.5 meV.");
+    expect(r.written.method.at(-1)!.text).toContain("(\u00b1) are standard errors of the fit");
     expect(r.cautions).toEqual([]);
   });
 
@@ -168,6 +170,29 @@ describe("the bands of a spectrum", () => {
     expect(r.range).toEqual([1686, 1734]);
     expect(r.fits).toHaveLength(1);
     expect(r.fits[0].bands[0].x.v).toBeCloseTo(1708, 0);
+  });
+
+  it("tells a second band of noise from a weak one that is there", () => {
+    const say = (weak: number, seed: number) => {
+      const random = noise(seed);
+      const cm = grid(1500, 1900, 201);
+      const o: OverlapInput = { trace: spectrum("absorption", "cm-1", cm, cm.map((v) => 0.5 * gauss(v, 1700, 40) + weak * gauss(v, 1603, 9) + 0.0004 * random())), shape: "gauss", baseline: "level", n: 2, range: [1500, 1900] };
+      const r = solved(o);
+      expect(Math.min(...r.fits[1].bands.map((b) => b.share))).toBeLessThan(0.01);
+      return overlapReport(o, r).cautions.join(" ");
+    };
+    for (const seed of [1, 2, 3]) {
+      expect(say(0, seed)).toContain("holds less than 1% of the area and is hardly higher than the noise");
+      expect(say(0.008, seed)).toBe("");
+    }
+  });
+
+  it("doesn't speak of other bands where there is only one", () => {
+    const random = noise(4);
+    const o: OverlapInput = { trace: spectrum("absorption", "eV", x, x.map(() => 0.3 + 0.01 * random())), shape: "gauss", baseline: "level", n: 1 };
+    const said = overlapReport(o, solved(o)).cautions.join(" ");
+    expect(said).toContain("there may be no band here");
+    expect(said).not.toMatch(/others|fewer/);
   });
 
   it("warns when the answer means little", () => {

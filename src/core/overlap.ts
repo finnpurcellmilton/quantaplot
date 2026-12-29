@@ -195,6 +195,9 @@ export function inWords(b: FittedBand, unit: XUnit): { at: string; width: string
   return { at: `${plusMinus(b.x.v, b.x.error, 4)} eV`, width: `${plusMinus(1000 * b.width.v, 1000 * b.width.error, 0)} meV`, nm: `${(HC_EV_NM / Number(b.x.v.toFixed(4))).toFixed(1)} nm` };
 }
 
+/** Noise alone can give a second band up to ten times as high as its own error, but never one with much of the area. */
+export const isNoise = (b: FittedBand): boolean => b.share < 0.01 && !(Math.abs(b.height.v) > 10 * b.height.error);
+
 export function overlapReport(o: OverlapInput, r: Overlap): Report {
   const f = r.fits[r.chosen];
   const { bands } = f;
@@ -241,13 +244,16 @@ export function overlapReport(o: OverlapInput, r: Overlap): Report {
   );
 
   /* for a paper */
-  const positions = bands.map((b) => b.x.v.toFixed(r.unit === "eV" ? 3 : 1).replace("-", "\u2212"));
-  const widths = bands.map((b) => (r.unit === "eV" ? (1000 * b.width.v).toFixed(0) : b.width.v.toFixed(1)));
+  const wide = r.unit === "eV" ? "meV" : u;
+  const positions = words.map((w) => w.at.replace(` ${u}`, ""));
+  const widths = words.map((w) => w.width.replace(` ${wide}`, ""));
+  const known = bands.some((b) => Number.isFinite(b.x.error) && b.x.error > 0);
   const each = n > 1 ? ", respectively" : "";
   out.written = {
-    result: `${o.trace.name}: ${bandsInWords(n, f.shape)} at ${`${list(positions)} ${u}`.trim()}, with ${n > 1 ? "full widths" : "a full width"} at half maximum of ${`${list(widths)} ${r.unit === "eV" ? "meV" : u}`.trim()}${n > 1 ? ` and ${list(shares.map((s) => `${(100 * s).toFixed(0)}%`))} of the area` : ""}${each}. The fit runs from ${`${lo} to ${hi} ${u}`.trim()}, with R^{2} = ${rSquared(f)}.`,
+    result: `${o.trace.name}: ${bandsInWords(n, f.shape)} at ${`${list(positions)} ${u}`.trim()}, with ${n > 1 ? "full widths" : "a full width"} at half maximum of ${`${list(widths)} ${wide}`.trim()}${n > 1 ? ` and ${list(shares.map((s) => `${(100 * s).toFixed(0)}%`))} of the area` : ""}${each}. The fit runs from ${`${lo} to ${hi} ${u}`.trim()}, with R^{2} = ${rSquared(f)}.`,
     method: [
       { text: `${emission ? "After rescaling for energy, spectra" : "Spectra"} were fitted by least squares with a sum of ${SHAPE_NAME[f.shape]} bands${base && ` and ${base}`}${r.unit === "eV" ? ", against photon energy" : ""}.`, ...(emission && { cites: [CITE.mooney] }) },
+      ...(known ? [{ text: "The uncertainties (\u00b1) are standard errors of the fit and don't cover the choice of the model." }] : []),
     ],
   };
   if (emission) out.sources.push(CITE.mooney);
@@ -265,11 +271,12 @@ export function overlapReport(o: OverlapInput, r: Overlap): Report {
     say(`Almost no light came through from ${list(dark.map(([a, z]) => `${a.toFixed(0)} to ${z.toFixed(0)}`))} ${u}, so the readings there are left out.${cut.length ? ` The top of ${n === 1 ? "the band" : `band${cut.length > 1 ? "s" : ""} ${list(cut.map(String))}`} is missing. Its height and area are worked out from the sides alone and depend on the shape that was chosen. Measure a thinner or more dilute sample.` : ""}`);
   }
   bands.forEach((b, i) => {
-    if (Math.abs(b.height.v) < 0.003 * top) say(`${name(i)} came out with almost no height. The data don't need it, so use fewer bands.`);
+    if (isNoise(b)) say(`${name(i)} holds less than 1% of the area and is hardly higher than the noise. The data don't need it, so use fewer bands.`);
     else if (Math.abs(b.height.v) > 3 * tallest && !lost(b)) say(`${name(i)} is ${(Math.abs(b.height.v) / tallest).toFixed(0)} times taller than the data, ${n > 1 ? "and only fits because another band cancels it. Use fewer bands." : "so most of it lies outside the readings or is cancelled by the baseline."}`);
     else if (b.width.v > 1.2 * span) say(`${name(i)} is broader than the range, so it acts as a baseline and not as a band.`);
     else if (b.x.v - f.x[0] < 0.02 * span || f.x[f.x.length - 1] - b.x.v < 0.02 * span) say(`${name(i)} sits at the end of the range, so half of it is a guess. Widen the range if you can.`);
-    else if (!(b.x.error < 0.25 * b.width.v && b.height.error < 0.5 * Math.abs(b.height.v))) say(`${name(i)} is poorly fixed by the data: it overlaps so much with the others that they can trade places. Use fewer bands, or a narrower choice of shape.`);
+    // a fit to noise alone finds one band up to four times as high as its error
+    else if (!(b.x.error < 0.25 * b.width.v && b.height.error < (n > 1 ? 0.5 : 0.2) * Math.abs(b.height.v))) say(`${name(i)} is poorly fixed by the data${n > 1 ? ": it overlaps so much with the others that they can trade places. Use fewer bands, or a narrower choice of shape." : ", so there may be no band here, or not all of it. Try another range or baseline."}`);
   });
   if (f.alike > 0.8 && f.scatter > 0.004 * top) say(`The residuals run in waves, so the model misses something: another band, a different shape, or the baseline.`);
   out.cautions.push(...impossible(o.trace));

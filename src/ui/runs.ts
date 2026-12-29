@@ -92,7 +92,7 @@ export function runsTool(p: Parts): RunsTool {
         set.trace = Number(v);
         again();
       })),
-      field("Peaks that run together", choice([["suit", "Drop a line, small ones on a tail apart"], ["drop", "Drop a line between them"], ["valley", "From valley to valley"]], set.parting, "How peaks that run together are parted", (v) => {
+      field("Overlapping peaks", choice([["suit", "Perpendicular drop, tangent skim on a tail"], ["drop", "Perpendicular drop"], ["valley", "Valley to valley"]], set.parting, "How overlapping peaks are separated", (v) => {
         set.parting = v as Parting;
         again();
       })),

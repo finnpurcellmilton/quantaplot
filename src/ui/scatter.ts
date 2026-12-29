@@ -87,7 +87,7 @@ export function scatterTools(p: Parts): ScatterTools {
         const [mean, pdi, , , half] = row(o);
         return [names[i], o.yUnit || dash, size(mean), pdi === undefined ? dash : pd(pdi), sizePeaks(o).slice(0, 3).map((q) => `${nm(q.mean)}${q.sd > 0 ? ` \u00b1 ${nm(q.sd)}` : ""} (${q.area.toFixed(0)}%)`).join(", ") || dash, size(half)];
       });
-      answer.append(el("h3", {}, "Every curve on the figure"), ...copyable(["Curve", "Counted by", "Z-average (nm)", "PdI", "Peaks (nm)", "D50 (nm)"], body, "sizes-all"));
+      answer.append(el("h3", {}, "Every curve on the figure"), ...copyable(["Curve", "Weighted by", "Z-average (nm)", "PdI", "Peaks (nm)", "D50 (nm)"], body, "sizes-all"));
       answer.append(...repeated(all.filter((o) => o.yUnit === t.yUnit), ["Z-average (nm)", "PdI", "Main peak (nm)"], row, "sizes-repeats"));
       const steps = new Set(all.map((o) => stepOf(o.x).toFixed(2)));
       if (steps.size > 1) answer.append(el("p", { className: "warn" }, "These distributions have classes of different widths, so the heights of their curves can\u2019t be compared. Their sizes can. Scale the curves to their highest value to show them together."));
@@ -217,7 +217,7 @@ export function scatterTools(p: Parts): ScatterTools {
       const moves = list.some((o) => o.sizing?.mobility !== undefined);
       if (!moves) zeta.model = "file";
       else {
-        form.append(field("Worked out with", choice(MODELS, zeta.model, "Equation that turns the mobility into a zeta potential", (v) => {
+        form.append(field("Calculated with", choice(MODELS, zeta.model, "Equation that turns the mobility into a zeta potential", (v) => {
           zeta.model = v as Model;
           again();
         })));

@@ -219,7 +219,7 @@ describe("transitions of a DSC curve", () => {
     const t = asTrace({ ...dscCurve({ ...RUN, events: [MELTS] }), yUnit: "mW" });
     const [r] = heatRows(t, { least: 2 })!;
     const said = heatReport(t, r);
-    expect(said.results.find((q) => q.name === "Heat taken up")!.value).toMatch(/ mJ$/);
+    expect(said.results.find((q) => q.name === "Enthalpy (endothermic)")!.value).toMatch(/ mJ$/);
     expect(said.cautions.join()).toContain("Type the mass");
   });
 });

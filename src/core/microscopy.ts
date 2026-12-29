@@ -192,13 +192,13 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
   const hand = up || of === "lines" ? null : heldAgainst(used);
   const percent = (share: number) => `${sig(100 * Math.abs(share), Math.abs(share) < 0.1 ? 1 : 2)}%`;
   const less = Math.sqrt(Math.max(0, cv ** 2 - (100 * OUTLINE_ERROR) ** 2));
-  const what = { size: "the diameter of a circle with the same area as its outline", long: "the longest distance across its outline", short: "the shortest distance across its outline", lines: "the length of a line drawn across it", height: holes ? "how far its deepest point lies below the ground around it" : "how far its highest point stands above the ground around it" }[of];
+  const what = { size: "the diameter of a circle with the same area as its outline", long: "the longest distance across its outline", short: "the shortest distance across its outline", lines: "the length of a line drawn across it", height: holes ? "how far its deepest point lies below the background around it" : "how far its highest point stands above the background around it" }[of];
   const steps = [
     of === "lines"
       ? `${s.n} line${s.n === 1 ? " was" : "s were"} drawn by hand on ${micrographs(used)}.`
       : `${s.n} ${thing}${s.n === 1 ? " was" : "s were"} outlined on ${micrographs(used)}${byHand ? `, ${byHand === s.n ? "all" : byHand} of them pointed out by hand` : ""}. The ${up ? name : "size"} of each is ${what}.`,
     ...(of !== "lines" && byHand < s.n ? [`${ways.join(" ")}${up ? "" : probe && shapes.every((q) => q === "flat") ? " The outlines lie at about half of the height." : ` The edge was then put where the mean profile of all edges has it, which takes the blur of the picture into account${shapes.length === 1 && shapes[0] ? (shapes[0] === "round" ? " and that round particles get thinner towards their rims" : " and that the particles are flat") : ", and the thinning of a ball towards its rim if there is any"}.`}`] : []),
-    ...(up ? [`The ground is the middle of all heights in a ring around the ${thing}, where no other one lies. The ${holes ? "deepest" : "highest"} point is read off a curved surface through the 25 pixels around it, so that noise counts less. In ${thing}s less than 12 pixels wide it is a single pixel.`] : []),
+    ...(up ? [`The background is the median of all heights in a ring around the ${thing}, where no other one lies. The ${holes ? "deepest" : "highest"} point is read off a curved surface through the 25 pixels around it, so that noise counts less. In ${thing}s less than 12 pixels wide it is a single pixel.`] : []),
     ...(of !== "lines" && left("cut", "clump", "small", "large", "faint")
       ? [`Left out: ${list([
           left("cut") && `${left("cut")} cut off at the edge`,
@@ -227,7 +227,7 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
     ...(many(left("clump"), 0.1) ? [`${left("clump")} that look like several ${thing}s in one were left out. If large ones touch each other more often than small ones, the mean is too small.`] : []),
     ...(of !== "lines" && s.n < 100 ? [`${s.n} ${thing}${s.n === 1 ? " is" : "s are"} few for a size distribution. A few hundred, from several places on the ${probe ? "sample" : "grid"}, are usual.`] : []),
     ...(up && across < 8 ? [`The ${thing}s are only about ${Math.round(across)} pixels across, so their ${holes ? "deepest" : "highest"} points may lie between pixels. A scan of a smaller area would tell more.`] : []),
-    ...(up ? [holes ? "The tip may be too wide to reach the bottom of narrow holes. Then they are deeper than this." : "Where particles lie close together, the tip doesn\u2019t reach the ground between them, and they seem too low. Soft ones are pressed flat by the tip."] : []),
+    ...(up ? [holes ? "The tip may be too wide to reach the bottom of narrow holes. Then they are deeper than this." : "Where particles lie close together, the tip doesn\u2019t reach the substrate between them, and they seem too low. Soft ones are pressed flat by the tip."] : []),
     ...(probe && !up && of !== "lines" ? ["The tip is felt along with the particles and makes them look wider than they are, often by 5 to 20 nm. It doesn\u2019t change how high they are, so for round particles take the height as the diameter."] : []),
     ...(!up && of !== "lines" && across < 16 ? [`The particles are only about ${Math.round(across)} pixels across, so each edge is uncertain by a good part of the size, which also makes the spread look wider. Pictures at a higher magnification would tell more.`] : []),
     ...(!probe && of !== "lines" && searched.some((p) => runTogether(p.found!.edge)) ? ["The particles lie so close together that hardly any background shows between them, and their edges can\u2019t be placed exactly. Sizes can come out up to 10% too small."] : []),
@@ -256,7 +256,7 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
     const one = `${measured(s.mean, 3)} nm`;
     return {
       results: [{ name: title, value: one, note: of === "lines" ? "" : `one ${thing}` }],
-      steps: [steps[0], ...steps.filter((q) => /^(Pixels|The ground) /.test(q))],
+      steps: [steps[0], ...steps.filter((q) => /^(Pixels|The background) /.test(q))],
       cautions: cautions.slice(of === "lines" ? 0 : 1),
       sources,
       written: { result: `The ${of === "lines" ? "distance" : `${name} of the ${thing}`} is ${one}.`, method },
@@ -328,7 +328,7 @@ export function levelNotes(p: Picture): string[] {
   const slope = p.pixel && isHeight(p) ? (180 / Math.PI) * Math.atan(Math.hypot(...g.tilt) / p.pixel) : 0;
   return [
     ...(slope > 0.0005 ? [`A tilt of ${sig(slope, 2)}\u00b0 was subtracted.`] : []),
-    `${p.level.flat?.length ? "The ground in the boxes" : `The ground, which is ${Math.round(100 * g.ground)}% of the picture,`} lies at zero and varies by \u00b1${sig(g.spread, 2)} ${p.zUnit} (standard deviation).`,
+    `${p.level.flat?.length ? "The background in the boxes" : `The background, which is ${Math.round(100 * g.ground)}% of the picture,`} lies at zero and varies by \u00b1${sig(g.spread, 2)} ${p.zUnit} (standard deviation).`,
   ];
 }
 
@@ -360,14 +360,14 @@ function aboutStep(p: Picture, s: Step, c: Curve): Report {
     steps: [
       `The ${valueName(p)} was read along the line, ${sig(length, 3)} ${unit} long, as the mean over a strip ${p.profile!.wide} pixel${p.profile!.wide === 1 ? "" : "s"} wide.`,
       `The ${two ? "edges are" : "edge is"} where ${two ? "two levels" : "a level on either side"} with a common slope leave the least behind: at ${list(at)} ${unit}.`,
-      `Two parallel lines were fitted to the readings on ${two ? "the ground on both sides and on the part between the edges" : "either side"}. Readings near ${two ? "the edges" : "the edge"} were left out, as the tip rounds ${two ? "them" : "it"} off. ${s.ground.length} readings are on ${two ? "the ground" : "one level"} and ${s.top.length} on the other${two ? " level" : ""}.`,
+      `Two parallel lines were fitted to the readings on ${two ? "the background on both sides and on the part between the edges" : "either side"}. Readings near ${two ? "the edges" : "the edge"} were left out, as the tip rounds ${two ? "them" : "it"} off. ${s.ground.length} readings are on ${two ? "the background" : "one level"} and ${s.top.length} on the other${two ? " level" : ""}.`,
       `The distance between the lines is ${measured(Math.abs(s.height), 4)} \u00b1 ${sig(s.se, 1)} ${p.zUnit}. ${s.slope ? `The slope that they share is ${sig(s.slope / (p.pixel ?? 1), 2).replace("-", "\u2212")} ${p.zUnit} per ${p.pixel ? "nm" : "pixel"}.` : "There is no clear slope along the line, so both were taken as level."}`,
     ],
     cautions: [
       "This is one line across one edge. Repeat it at a few places and give the mean and the spread. The levels under Roughness use all pixels in a box at once.",
       ...(two && (s.edges[1] - s.edges[0]) * (p.pixel ?? 1) < 60 && s.height < 0 ? ["A tip may be too wide to reach the bottom of a narrow groove. Then it is deeper than this."] : []),
       ...(scale && Math.abs(s.height) < 2 ? ["The first layer on another material often measures 0.3 to 1 nm more than its thickness, because water lies under it and the tip is drawn to the two materials differently. Steps from layer to layer don\u2019t have this error."] : []),
-      ...(p.level && p.level.lines !== "none" && p.level.lines !== "match" ? ["The scan lines were levelled one by one. Lines with hardly any ground may have been moved, so look at the picture along the line."] : []),
+      ...(p.level && p.level.lines !== "none" && p.level.lines !== "match" ? ["The scan lines were levelled one by one. Lines with hardly any background may have been moved, so look at the picture along the line."] : []),
       ...(scale ? [probeScale(p)] : []),
     ],
     sources: [CITE.iso5436],

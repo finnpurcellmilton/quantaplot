@@ -178,7 +178,7 @@ export function runReport(t: Trace, rows: RunRow[], row: RunRow, o: RunOptions):
     `The area between the readings and that line, by trapezia, with times in seconds: A = ${withUnit(row.area, unit)}.`,
   ];
   if (row.share !== undefined && counted.length > 1) steps.push(`Share of all areas: 100 \u00d7 ${figure(row.area)} / ${figure(counted.reduce((s, r) => s + r.area, 0))} = ${row.share.toFixed(2)}%.`);
-  if (row.half) steps.push(`Width at half of the height: W_{\u00bd} = ${w} min.`);
+  if (row.half) steps.push(`Width at half height: W_{\u00bd} = ${w} min.`);
   if (row.plates) {
     results.push({ name: "Plates", value: figure(row.plates), ...(o.column && { note: `a plate height of ${figure((1000 * o.column) / row.plates, 3)} \u03bcm` }) });
     steps.push(`Plate number: N = 5.54 (t_{R}/W_{\u00bd})^{2} = 5.54 \u00d7 (${at} / ${w})^{2} = ${figure(row.plates)}. It describes the column only where the mobile phase and the temperature stayed the same.`);

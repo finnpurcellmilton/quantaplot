@@ -3309,7 +3309,7 @@ async function styling() {
   await page.keyboard.type("PL at 590 nm");
   await kind("Shaded part");
   check("a shaded part without a name is explained in the caption", (await caption()).includes("The shaded area marks [what it marks]."));
-  await kind("Upright line");
+  await kind("Vertical line");
   await page.keyboard.type("laser");
   await page.locator("#note-list li").last().locator("input[type=number]").fill("480");
   await page.keyboard.press("Tab");
@@ -3601,7 +3601,7 @@ async function marking() {
   const text = [`Wavelength (nm),${[2, 5, 10, 20].map((c) => `${c} uM`).join()}`, ...wave.map((x) => [x, ...[2, 5, 10, 20].map((c) => dye(x, c).toFixed(5))].join())].join("\n");
   await page.setInputFiles("#file", { name: "standards.csv", mimeType: "text/csv", buffer: Buffer.from(text) });
   await page.waitForSelector("#figure svg");
-  await kind("Upright line");
+  await kind("Vertical line");
   const listed = () => page.locator("#note-list li").count();
   const ends = () => page.locator("#x0, #x1").evaluateAll((l) => l.map((i) => Number(i.placeholder)));
   const at = [await listed(), ...(await ends())];
@@ -5095,7 +5095,7 @@ async function reading() {
   await give("book.xlsx", [xlsx(sheet)], 2);
   await how.first().click();
   await settled();
-  check("columns of a sheet go by their letters", (await page.locator(".fromfile thead span").allInnerTexts()).join() === "A,B,C" && !(await window_.innerText()).includes("The cells are parted by"));
+  check("columns of a sheet go by their letters", (await page.locator(".fromfile thead span").allInnerTexts()).join() === "A,B,C" && !(await window_.innerText()).includes("Columns are separated by"));
   await column(3).selectOption("");
   await page.click('#choose button:text-is("Read it like this")');
   await page.waitForFunction(() => held() === 1);
@@ -5480,7 +5480,7 @@ async function heat() {
   check("a glass transition, a crystallisation and a melting peak are found", first.length === 3 && near(first[0][4], 76, 1.5) && near(first[1][4], 131, 2) && near(first[2][4], 251, 2), JSON.stringify(first));
   check("with their heats", near(first[1][7], 31, 0.7) && near(first[2][7], 43, 1), JSON.stringify(first));
   check("those of all runs are in a table", (await page.locator("#heat-all tbody tr").count()) >= 3, String(await page.locator("#heat-all tbody tr").count()));
-  await page.selectOption('[aria-label="Polymer whose crystallinity is worked out"]', "PET");
+  await page.selectOption('[aria-label="Polymer whose crystallinity is calculated"]', "PET");
   await settled();
   check("a polymer gives a crystallinity", /Crystallinity [789]\.\d%/.test(await answer()), (await answer()).slice(0, 900));
   await page.screenshot({ path: join(pictures, "dsc.png"), fullPage: true });
@@ -5515,10 +5515,10 @@ async function heat() {
   await page.locator("#prepare summary").first().click();
   await type("#mass", "5");
   check("the mass gives the heat in J/g", /(49|50|51)\.\d J\/g/.test(await answer()) && (await texts()).some((t) => /W g/.test(t)), (await answer()).slice(0, 600));
-  const way = /Heat set free/.test(await answer());
+  const way = /Enthalpy \(exothermic\)/.test(await answer());
   await page.click("#turn-heat");
   await settled();
-  check("the heat flow can be turned over", /Heat set free/.test(await answer()) !== way, (await answer()).slice(0, 600));
+  check("the heat flow can be turned over", /Enthalpy \(exothermic\)/.test(await answer()) !== way, (await answer()).slice(0, 600));
 
   // a salt on a thermobalance
   await page.click("#clear");
@@ -5910,11 +5910,11 @@ async function heights() {
   await tool("Level");
   await byLabel(page, "What to do to each scan line").selectOption("level");
   await until(async () => !/jump/.test(await list()));
-  check("Level says what was done", /A tilt of 0\.2\d*\u00b0 was subtracted\. The ground, which is \d+% of the picture/.test(await answer()), (await answer()).slice(0, 500));
+  check("Level says what was done", /A tilt of 0\.2\d*\u00b0 was subtracted\. The background, which is \d+% of the picture/.test(await answer()), (await answer()).slice(0, 500));
   await drag([0.02, 0.02], [0.12, 0.1]);
-  check("parts can be marked as flat", await until(async () => (await answer()).includes("The ground in the boxes")), (await answer()).slice(0, 500));
-  await page.click('button:text-is("Find the ground by itself again")');
-  await until(async () => !(await answer()).includes("The ground in the boxes"));
+  check("parts can be marked as flat", await until(async () => (await answer()).includes("The background in the boxes")), (await answer()).slice(0, 500));
+  await page.click('button:text-is("Find the background automatically")');
+  await until(async () => !(await answer()).includes("The background in the boxes"));
   await tool("Roughness");
   const all = Number(/Sq ([\d.]+) nm/.exec(await answer())?.[1]);
   await drag([0.66, 0.6], [0.7, 0.7]);

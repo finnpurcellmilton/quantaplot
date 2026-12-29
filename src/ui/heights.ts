@@ -64,7 +64,7 @@ export function lineView(p: Picture): View {
     const ground = step.edges.length === 2 ? ends : [ends[0], first];
     const top = [first, second];
     const gap = closed(`${measured(Math.abs(step.height))} ${p.zUnit}`);
-    series.push({ label: step.edges.length === 2 ? "Ground" : "Level before the edge", color: slot(1).color, dash: "4 3", x: Float64Array.from(ground, (v) => v * k), y: line(ground, 0) }, { label: `${gap} ${step.height > 0 ? "higher" : "lower"}`, color: slot(2).color, dash: "4 3", x: Float64Array.from(top, (v) => v * k), y: line(top, step.height) });
+    series.push({ label: step.edges.length === 2 ? "Level on both sides" : "Level before the edge", color: slot(1).color, dash: "4 3", x: Float64Array.from(ground, (v) => v * k), y: line(ground, 0) }, { label: `${gap} ${step.height > 0 ? "higher" : "lower"}`, color: slot(2).color, dash: "4 3", x: Float64Array.from(top, (v) => v * k), y: line(top, step.height) });
   }
   const value = step ? ` The dashed lines are the levels on either side of the edge${step.edges.length > 1 ? "s" : ""}, ${measured(Math.abs(step.height))} ${p.zUnit} apart.` : "";
   return { ...base, series, high: true, xLabel: p.pixel ? "Distance (nm)" : "Distance (pixels)", yLabel: valueLabel(p), caption: `${cap(valueName(p))} along a line across an ${probed(p)} of ${sampleOf(p)}.${value}` };
@@ -119,7 +119,7 @@ export function adviceFor(p: Picture): Levelling | null | undefined {
 export function thinkAbout(p: Picture): void {
   if (p.raw && !advice.has(p.raw)) advice.set(p.raw, advised(p.raw, p.width, p.height));
 }
-export const adviceText = (how: Levelling): [string, string] => (how.lines === "none" ? ["The ground is still bent.", "Take off the bow too"] : how.surface === "bow" ? ["The ground is still bent, and the scan lines jump.", "Take off both"] : ["The scan lines jump against each other.", "Level the lines too"]);
+export const adviceText = (how: Levelling): [string, string] => (how.lines === "none" ? ["The background is still bent.", "Subtract the bow too"] : how.surface === "bow" ? ["The background is still bent, and the scan lines jump.", "Correct both"] : ["The scan lines jump against each other.", "Level the lines too"]);
 
 /** Level a picture in another way. The colours start at the new ground, and stay the same ones. */
 export function levelAs(p: Picture, how: Levelling): void {
@@ -145,9 +145,9 @@ export function levelForm(p: Picture, f: Form): HTMLElement[] {
   const flat = how.flat ?? [];
   const others = f.pictures.filter((q) => q !== p && isHeight(q) && isHeight(p));
   return [
-    f.field("Take off", choice([["none", "Nothing"], ["plane", "The tilt"], ["bow", "Tilt and bow"], ["wave", "Tilt, bow and wave"]], how.surface, "What to take off the whole picture", (v) => set({ surface: v as Levelling["surface"] }))),
-    f.field("Scan lines", choice([["none", "As recorded"], ["match", "Match each to the last"], ["level", "Bring to one height"], ["slope", "Height and slope"], ["bow", "Height, slope, bow"]], how.lines, "What to do to each scan line", (v) => set({ lines: v as Levelling["lines"] }))),
-    ...(flat.length ? [f.button("Find the ground by itself again", () => set({ flat: undefined }))] : []),
+    f.field("Subtract", choice([["none", "Nothing"], ["plane", "A plane (tilt)"], ["bow", "2nd order (tilt and bow)"], ["wave", "3rd order (tilt, bow, wave)"]], how.surface, "What to subtract from the whole picture", (v) => set({ surface: v as Levelling["surface"] }))),
+    f.field("Scan lines", choice([["none", "As recorded"], ["match", "Match each to the last"], ["level", "Flatten, order 0 (height)"], ["slope", "Flatten, order 1 (and slope)"], ["bow", "Flatten, order 2 (and bow)"]], how.lines, "What to do to each scan line", (v) => set({ lines: v as Levelling["lines"] }))),
+    ...(flat.length ? [f.button("Find the background automatically", () => set({ flat: undefined }))] : []),
     ...(others.length ? [f.button(others.length === 1 ? "Do the same to the other height picture" : `Do the same to all ${others.length + 1} height pictures`, () => {
       for (const q of others) levelAs(q, { surface: how.surface, lines: how.lines });
       f.done();
@@ -158,7 +158,7 @@ export function levelForm(p: Picture, f: Form): HTMLElement[] {
 export function levelTold(p: Picture): string[] {
   const how = p.level;
   if (!how || (how.surface === "none" && how.lines === "none")) return ["These are the values as they were recorded."];
-  return [...levelNotes(p), how.flat?.length ? "The ground was fitted to the parts in the blue boxes. Click on one to remove it, or drag to add another." : "The most common height counts as the ground, so particles and flakes don\u2019t pull on it. If it is wrong, drag boxes over parts that you know to be flat.", ...(how.lines !== "none" && !how.flat?.length ? ["Look for streaks beside tall or wide things. Where a line has hardly any ground, it may be put at the wrong height."] : [])];
+  return [...levelNotes(p), how.flat?.length ? "The background was fitted to the parts in the blue boxes. Click on one to remove it, or drag to add another." : "The most common height counts as the background, so particles and flakes don\u2019t pull on it. If it is wrong, drag boxes over parts that you know to be flat.", ...(how.lines !== "none" && !how.flat?.length ? ["Look for streaks beside tall or wide things. Where a line has hardly any ground, it may be put at the wrong height."] : [])];
 }
 
 /** Add a flat part, or take off the one at this place. */

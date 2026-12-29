@@ -237,7 +237,7 @@ export function stateReport({ trace: t, core, range, input: o, fit: f, others }:
   /* working */
   const step = (s: string) => out.steps.push(s);
   const span = `${inEv(range[0])} to ${inEv(range[1])} eV`;
-  if (ground === "shirley") step(`The background is that of Shirley: at each energy it has gone up by a share of the area of the lines at lower binding energies, since electrons that lost energy are counted higher up. It touches the spectrum at ${span}${f.under.rounds ? `, and was worked out ${f.under.rounds} times until it no longer changed` : ""}.`);
+  if (ground === "shirley") step(`The background is that of Shirley: at each energy it has gone up by a share of the area of the lines at lower binding energies, since electrons that lost energy are counted higher up. It touches the spectrum at ${span}${f.under.rounds ? `, and was calculated ${f.under.rounds} times until it no longer changed` : ""}.`);
   if (ground === "tougaard") step(`The background is that of Tougaard: every electron can lose the energy T on its way out with a chance that goes as T/(1643 + T^{2})^{2}, T in eV. The sum over all losses is scaled so that it meets the spectrum at ${span}.`);
   if (ground === "line") step(`The background is a straight line between ${span.replace(" to ", " and ")}.`);
   // in a product, each of the two curves makes the other one narrower

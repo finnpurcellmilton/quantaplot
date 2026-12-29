@@ -173,10 +173,10 @@ export function gReport(o: GInput, s: GSpectrum, x: number): Report | null {
   if (first.length) out.steps.push(`First, ${first.join(", and ")}.`);
   out.steps.push(
     `CD at ${at} is \u03b8 = ${figure(theta)} mdeg, the mean of the ${count} readings within 2 nm.`,
-    `The spectrometer measures \u0394A = A_{L} \u2212 A_{R}, the difference in absorbance between left- and right-handed light, and shows it as an angle: \u03b8 (mdeg) = ${MDEG_PER_DELTA_A} \u00d7 \u0394A. So \u0394A = ${figure(theta)} / ${MDEG_PER_DELTA_A} = ${figure(delta)}.`,
+    `The spectrometer measures \u0394A = A_{L} \u2212 A_{R}, the difference in absorbance between left- and right-circularly polarised light, and shows it as an angle: \u03b8 (mdeg) = ${MDEG_PER_DELTA_A} \u00d7 \u0394A. So \u0394A = ${figure(theta)} / ${MDEG_PER_DELTA_A} = ${figure(delta)}.`,
     o.factor === 1 ? `Absorbance at ${at} is A = ${figure(a)}.` : `Absorbance at ${at}, multiplied by ${o.factor} for the different cell or dilution, is A = ${figure(a)}.`,
     `g = \u0394A/A = ${figure(Number(delta.toPrecision(5)), 5)} / ${figure(a)} = ${gText(g, 4)}.`,
-    `g is ${g < 0 ? "negative, so right" : "positive, so left"}-handed light is absorbed more strongly here. Because g is a ratio, it doesn't depend on concentration or path length, as long as both were the same for the two measurements.`,
+    `g is ${g < 0 ? "negative, so right" : "positive, so left"}-circularly polarised light is absorbed more strongly here. Because g is a ratio, it doesn't depend on concentration or path length, as long as both were the same for the two measurements.`,
     `The \u00b1 is one standard error and covers only the noise in the CD. Instruments average while they scan, which makes neighbouring readings alike, so the noise is taken from readings ${APART} nm apart. A baseline that drifts between scans is often the larger error, so repeat the measurement if the size of g matters.`,
   );
   out.sources.push(JASCO_THEORY);

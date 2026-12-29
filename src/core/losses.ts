@@ -185,7 +185,7 @@ export function lossReport(t: Mass, rows: LossRow[], r: LossRow, more: LossExtra
   const results: Report["results"] = [
     { name: gain ? "Mass gained" : "Mass lost", value: `${whole ? "" : "at least "}${share(lost)}`, ...(mg && { note: `${full((lost * mg) / 100)} mg` }) },
     ...(molar ? [{ name: gain ? "Gained by one mole" : "Lost by one mole", value: `${whole ? "" : "at least "}${molar.toFixed(1)} g/mol`, ...(fits.length && { note: `as much as ${list(fits.map((f) => f.text)).replace(/ and ([^ ]*(?: [^ ]*)?)$/, " or $1")}` }) }] : []),
-    { name: "Fastest at", value: degrees(l.fastest), note: `the peak of the DTG curve, ${figure(Math.abs(l.rate), 3)}% for each \u00b0C` },
+    { name: "DTG peak", value: degrees(l.fastest), note: `where the mass changes fastest, by ${figure(Math.abs(l.rate), 3)}% for each \u00b0C` },
     ...(l.onset === undefined ? [] : [{ name: "Onset", value: degrees(l.onset), note: "extrapolated" }]),
     { name: `Half of the ${what} by`, value: degrees(l.middle) },
   ];
@@ -205,7 +205,7 @@ export function lossReport(t: Mass, rows: LossRow[], r: LossRow, more: LossExtra
   }
   if (fits.length) cautions.push("A balance says how much left, and not what. Other molecules can weigh the same, such as N_{2}, C_{2}H_{4} and CO, so check it with infrared or mass spectra of the gas, or with what is left.");
   const next = rows.filter((q) => q !== r).find((q) => Math.abs(q.stage.from - r.stage.to) < 0.5 || Math.abs(q.stage.to - r.stage.from) < 0.5);
-  if (next) cautions.push(`This step runs into the ${next.at > r.at ? "next" : "last"} one. They are parted where the mass changes most slowly between them, so a part of each belongs to the other. A slower heating rate parts them better.`);
+  if (next) cautions.push(`This step runs into the ${next.at > r.at ? "next" : "last"} one. They are separated where the mass changes most slowly between them, so a part of each belongs to the other. A slower heating rate separates them better.`);
   if (gain) cautions.push("A gain can be a reaction with the gas, such as oxidation. A small one also comes from the lift of the gas around the pan, which becomes less as it gets warmer. Subtract a run with an empty pan on the instrument.");
   if (l.to - l.from > 5 && Math.abs(l.before) > 110) cautions.push("The mass is above 100% here. Check the mass that was typed in at the instrument.");
   const counted = rows.filter((q) => !q.out);

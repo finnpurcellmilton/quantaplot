@@ -841,7 +841,7 @@ function readJascoText(lines: string[], source: string): Spectrum[] {
     const kind = kindOf(label);
     out.push({
       ...tidy(x, y),
-      name: c === 1 ? baseName(source) : `${baseName(source)} (${{ ht: "HT voltage", cd: "CD" }[kind as string] ?? label.toLowerCase()})`,
+      name: c === 1 ? baseName(source) : `${baseName(source)} (${{ ht: "detector voltage", cd: "CD" }[kind as string] ?? label.toLowerCase()})`,
       source,
       kind,
       xUnit: unit ?? "nm",

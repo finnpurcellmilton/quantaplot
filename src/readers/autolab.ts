@@ -26,7 +26,7 @@ export function readNox(b: Uint8Array, source: string): Spectrum[] {
     throw new ReadError(`This Autolab file breaks off or is of a version that isn\u2019t known here. ${EXPORT}`);
   }
   const tables = streams.flatMap(tablesIn);
-  if (!tables.length) throw new ReadError(`This Autolab file has no readings, or only raw ones that NOVA has to work out first. ${EXPORT}`);
+  if (!tables.length) throw new ReadError(`This Autolab file has no readings, or only raw ones that NOVA has to process first. ${EXPORT}`);
   const recorded = streams.map(instrumentIn).find(Boolean);
   const base = baseName(source);
   const all = joined(tables.flatMap(plotted));

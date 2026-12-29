@@ -212,8 +212,8 @@ export function gasTools(p: Parts): GasTools {
   const microStart = () => ({ trace: undefined as number | undefined, by: "harkins" as Curve, from: "", to: "", drag: "fit" as "fit" | "zoom", ...nothing() });
   let micro = microStart();
   const usual = () => wet().filter((s) => s.main.gas?.gas === undefined || isUsual(s.main.gas));
-  const ONLY = "This needs an isotherm of nitrogen at 77 K. The thickness of the layer and the sizes of pores are only worked out for that here.";
-  const curveField = (now: Curve, change: (v: Curve) => void) => field("Thickness of the layer", choice(CURVES, now, "Equation for the thickness of the layer on the walls", (v) => {
+  const ONLY = "This needs an isotherm of nitrogen at 77 K. The thickness of the layer and the sizes of pores are only calculated for that here.";
+  const curveField = (now: Curve, change: (v: Curve) => void) => field("Thickness curve (t)", choice(CURVES, now, "Thickness curve: the equation for the layer on the walls", (v) => {
     change(v as Curve);
     again();
   }));
@@ -248,7 +248,7 @@ export function gasTools(p: Parts): GasTools {
         if (typeof f === "string") return [s.name, dash, dash, area, dash, dash];
         return [s.name, f.micro > 2 * f.microError ? signed(f.micro, f.microError) : "none", signed(f.external, f.externalError), area, s.main.gas?.micro === undefined ? dash : full(s.main.gas.micro, 3), s.main.gas?.external === undefined ? dash : figure(s.main.gas.external)];
       });
-      answer.append(el("h3", {}, "Every isotherm on the figure"), ...copyable(["Sample", "Micropores (cm\u00b3/g)", "External area (m\u00b2/g)", "BET area (m\u00b2/g)", "Micropores in the file (cm\u00b3/g)", "External area in the file (m\u00b2/g)"], body, "micro-all"), el("p", { className: "small" }, PM));
+      answer.append(el("h3", {}, "Every isotherm on the figure"), ...copyable(["Sample", "Micropore volume (cm\u00b3/g)", "External surface area (m\u00b2/g)", "BET area (m\u00b2/g)", "Micropore volume in the file (cm\u00b3/g)", "External surface area in the file (m\u00b2/g)"], body, "micro-all"), el("p", { className: "small" }, PM));
     },
     view(): View | null {
       const all = usual();
@@ -332,7 +332,7 @@ export function gasTools(p: Parts): GasTools {
       const mine = curves(all, one);
       if (mine.length < 2) return;
       const body = mine.map(({ s, t: o, f }) => [s.name, o.down ? "desorption" : "adsorption", full(modeOf(f, as), 3), full(f.volume, 3), figure(f.area), full((4000 * f.volume) / f.area, 3)]);
-      answer.append(el("h3", {}, "Every isotherm on the figure"), ...copyable(["Sample", "Branch", "Most common diameter (nm)", "Volume (cm\u00b3/g)", "Area (m\u00b2/g)", "4V/A (nm)"], body, "pores-all"));
+      answer.append(el("h3", {}, "Every isotherm on the figure"), ...copyable(["Sample", "Branch", "Pore diameter at the maximum (nm)", "Pore volume (cm\u00b3/g)", "Pore surface area (m\u00b2/g)", "4V/A (nm)"], body, "pores-all"));
     },
     view(): View | null {
       const all = usual();

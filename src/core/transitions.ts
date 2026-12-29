@@ -182,7 +182,7 @@ export function heatReport(t: Heat, r: HeatRow, more: Extra = {}): Report {
   const unit = unitNow(t);
   const way = c.down ? "cooled" : "heated";
   const pace = rateText(c.rate);
-  const steps: string[] = [`The sample was ${way} at ${pace}${t.clock ? ", from the times of the readings" : more.rate && !t.recorded?.scan ? ", which you typed" : ", from what the file says"}. That is ${figure(c.rate / 60, 3)} \u00b0C each second. In the calculation, heat that is set free counts as positive, whichever way the plot is drawn.`];
+  const steps: string[] = [`The sample was ${way} at ${pace}${t.clock ? ", from the times of the readings" : more.rate && !t.recorded?.scan ? ", which you typed" : ", from what the file says"}. That is ${figure(c.rate / 60, 3)} \u00b0C each second. In the calculation, exothermic heat flow counts as positive, whichever way the plot is drawn.`];
   const cautions: string[] = [];
   const by = r.hand ? "You set where it begins and ends. " : "";
   const report = r.peak ? peakSteps(r.peak) : glassSteps(r.glass!);
@@ -218,12 +218,12 @@ export function heatReport(t: Heat, r: HeatRow, more: Extra = {}): Report {
     const results: Report["results"] = [
       { name: several ? "Peak temperatures" : "Peak temperature", value: several ? list(p.tops.map((v) => degrees(v))) : degrees(p.top) },
       ...(p.onset !== undefined ? [{ name: "Onset", value: degrees(p.onset), note: c.down ? "on the warmer side, where it began" : "extrapolated" }] : []),
-      { name: p.exo ? "Heat set free" : "Heat taken up", value: heat, ...(unit === "mW" && { note: "of the whole sample" }) },
-      ...(p.half ? [{ name: "Width at half of the height", value: `${p.half.toFixed(1)} \u00b0C` }] : []),
+      { name: `${/J/.test(area) ? "Enthalpy" : "Peak area"} (${p.exo ? "exothermic" : "endothermic"})`, value: heat, ...(unit === "mW" && { note: "of the whole sample" }) },
+      ...(p.half ? [{ name: "Width at half height", value: `${p.half.toFixed(1)} \u00b0C` }] : []),
     ];
     steps.push(
       `${by}A straight line under the peak runs from ${withUnit(p.base[0], unit)} at ${degrees(p.from)} to ${withUnit(p.base[1], unit)} at ${degrees(p.to)}.`,
-      `The curve is furthest from this line at ${degrees(p.top)}, by ${withUnit(p.height, unit, 3)}. The heat flow is ${p.exo ? "above" : "below"} the line, so heat is ${p.exo ? "set free (exothermic)" : "taken up (endothermic)"}.`,
+      `The curve is furthest from this line at ${degrees(p.top)}, by ${withUnit(p.height, unit, 3)}. The heat flow is ${p.exo ? "above" : "below"} the line, so the peak is ${p.exo ? "exothermic" : "endothermic"}.`,
       `The area between the curve and the line, by trapezia with times in seconds: \u0394H = \u222b(\u03a6 \u2212 \u03a6_{line}) dt = ${heat}.${unit === "W/g" ? ` 1 W s is 1 J.${mass ? ` The heat flow was divided by the mass of the sample, ${figure(mass)} mg.` : ""}` : ""}`,
     );
     if (p.onset !== undefined) steps.push(`The tangent at the steepest point of the side that came first meets the line at ${degrees(p.onset)}, the extrapolated onset.${p.end !== undefined ? ` On the other side it is ${degrees(p.end)}.` : ""}`);
@@ -249,9 +249,9 @@ export function heatReport(t: Heat, r: HeatRow, more: Extra = {}): Report {
   function glassSteps(g: Glass): Part {
     const cp = capacity(g.step, c.rate);
     const results: Report["results"] = [
-      { name: "Glass transition T_{g}", value: degrees(g.middle), note: "half-way up the step" },
+      { name: "Glass transition T_{g}", value: degrees(g.middle), note: "the midpoint, half-way up the step" },
       { name: "Onset and end", value: `${degrees(g.onset)} and ${degrees(g.end)}`, ...(c.down && { note: "it was cooled, so it began on the warmer side" }) },
-      { name: "Steepest point", value: degrees(g.steepest) },
+      { name: "Inflection point", value: degrees(g.steepest) },
       ...(c.perGram ? [{ name: "Step in the heat capacity \u0394c_{p}", value: `${full(cp, 2)} J/(g \u00b7 K)` }] : [{ name: "Step in the heat flow", value: withUnit(g.step, unit, 3) }]),
     ];
     steps.push(

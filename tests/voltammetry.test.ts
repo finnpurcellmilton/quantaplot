@@ -360,7 +360,7 @@ describe("several scan rates", () => {
     // without a partner the way each one rises tells it
     const alone = of({ k: 5e-4, decay: 200, turns: [0, 1.2, 0] });
     expect([alone.D < 0.65, alone.value.startsWith("at least 6"), /^The peaks rise from half their height to the top within (9\d to )?9\d mV/.test(alone.said)]).toEqual([true, true, true]);
-    expect(of({ decay: 200 }).said).toContain("no partner on the way back");
+    expect(of({ decay: 200 }).said).toContain("no partner on the reverse scan");
     // and with the wrong number of electrons nothing fits
     expect(of({ n: 2 }).said).toContain("Check n, as D goes with its third power");
     expect(of({}, 0, 2).said).toContain("Fewer electrons at once than 2");
@@ -372,13 +372,13 @@ describe("several scan rates", () => {
     expect(coefficientOf(rateFit(all)!, about, all)!.value).toBe("(1.41 \u00b1 0.04) \u00d7 10^{\u22125} cm^{2}/s");
     const r = rateReport(all, about)!;
     expect(r.results[1].value).toBe("0.51 \u00b1 0.01");
-    expect(r.results.slice(0, 2).map((q) => q.note)).toEqual(["for n = 1, \u00b1 is one standard error", "\u00b1 is one standard error. 0.5 for diffusion, 1 for what sticks to the electrode"]);
+    expect(r.results.slice(0, 2).map((q) => q.note)).toEqual(["for n = 1, \u00b1 is one standard error", "\u00b1 is one standard error. 0.5 for diffusion, 1 for an adsorbed species"]);
     expect(r.written.method.at(-1)!.text).toBe("Errors are one standard error of the linear fits.");
   });
   test("what sticks to the electrode grows with the rate itself, and that is said", () => {
     const all = [0.02, 0.05, 0.1, 0.2].map((rate) => ({ name: "", rate, i: 1e-5 * rate, e: 0.4 }));
     expect(rateFit(all)!.power).toBeCloseTo(1, 6);
-    expect(rateReport(all, { density: false, ox: true, n: 1 })!.cautions.join()).toContain("sticks to the electrode");
+    expect(rateReport(all, { density: false, ox: true, n: 1 })!.cautions.join()).toContain("is adsorbed on the electrode");
     expect(rateFit(all.slice(0, 2))).toBeNull();
     expect(rateFit([all[0], all[0], all[1]])).toBeNull();
   });

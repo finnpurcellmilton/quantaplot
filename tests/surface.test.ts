@@ -177,9 +177,9 @@ describe("pictures of heights", () => {
     const told = stepReport(p, step, curve);
     expect(told.results[0].value).toMatch(/^0\.\d+ (\u00b1 0\.\d+ )?nm/);
     expect(told.written.method).toBeTruthy();
-    expect(levelNotes(p).join(" ")).toMatch(/A tilt of 0\.2\d\u00b0 was subtracted\. The ground, which is \d+% of the picture, lies at zero/);
+    expect(levelNotes(p).join(" ")).toMatch(/A tilt of 0\.2\d\u00b0 was subtracted\. The background, which is \d+% of the picture, lies at zero/);
     relevel(p, { surface: "plane", lines: "none", flat: [{ x: 5, y: 5, width: 60, height: 60 }] });
-    expect(levelNotes(p).join(" ")).toMatch(/The ground in the boxes lies at zero/);
+    expect(levelNotes(p).join(" ")).toMatch(/The background in the boxes lies at zero/);
   });
 
   it("give the height of particles, whatever the tip does to their width", () => {

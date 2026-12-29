@@ -157,7 +157,7 @@ export function exampleCd(): Spectrum[] {
   const common = { x, xUnit: "nm" as const, source: "CD example", recorded: { simulated: true }, warnings: [] };
   return [
     { ...common, name: "CD (simulated)", kind: "cd", y: cd, yUnit: "mdeg" },
-    { ...common, name: "HT voltage (simulated)", kind: "ht", y: x.map((nm, i) => 290 + 95 * absorbance[i] + 0.0012 * (nm - 480) ** 2), yUnit: "V", hidden: true },
+    { ...common, name: "Detector voltage (simulated)", kind: "ht", y: x.map((nm, i) => 290 + 95 * absorbance[i] + 0.0012 * (nm - 480) ** 2), yUnit: "V", hidden: true },
     { ...common, name: "Absorbance of the CD sample (simulated)", kind: "absorption", y: absorbance, yUnit: "", hidden: true },
   ];
 }

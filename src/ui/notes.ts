@@ -37,7 +37,7 @@ export interface NotesHost {
   summit(): [number, number] | null;
 }
 
-const NAMES: Record<NoteKind, string> = { text: "Text", arrow: "Arrow", box: "Box", ring: "Circle", part: "Shaded part", upright: "Upright line", level: "Level line" };
+const NAMES: Record<NoteKind, string> = { text: "Text", arrow: "Arrow", box: "Box", ring: "Circle", part: "Shaded part", upright: "Vertical line", level: "Horizontal line" };
 /** Those that say something about a value on an axis, which a picture doesn't have. */
 const ON_AXES: ReadonlySet<NoteKind> = new Set(["part", "upright", "level"]);
 /** Those with two corners. */

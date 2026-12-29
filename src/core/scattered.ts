@@ -73,7 +73,7 @@ export function sizesReport(t: Curve, mates: Curve[] = [t]): Report {
   if (pdis.length > 1) out.results.push({ name: `Polydispersity index of ${pdis.length} repeats`, value: spread(pdis) });
   if (mains.length > 1 && means.length < 2) out.results.push({ name: `Largest peak of ${mains.length} repeats`, value: `${spread(mains)} nm`, note: "mean and standard deviation" });
 
-  out.steps.push(`The distribution gives a share I to each of ${t.x.length} classes of size, counted by ${COUNTED[w]}. A peak ends where the shares reach zero or in the valley beside it.`);
+  out.steps.push(`The distribution gives a share I to each of ${t.x.length} classes of size, weighted by ${COUNTED[w]}. A peak ends where the shares reach zero or in the valley beside it.`);
   const p = peaks[0];
   if (p) out.steps.push(...peakSteps(t, p, peaks.length > 1 ? "The largest peak" : "The peak"));
   if (Number.isFinite(d50)) out.steps.push(`D50 is the diameter below which half of the distribution lies. Adding up the shares from the smallest size reaches 50% at ${nm(d50)} nm, 10% at ${nm(d10)} nm and 90% at ${nm(d90)} nm. Within a class, the share is taken to be even over the logarithm of the size. ${countsWhole(t) ? "The size that the file gives for a class is its upper end, as in the program of the Litesizer." : "The size that the file gives for a class is its middle, as in the program of the Zetasizer."}`);
@@ -195,13 +195,13 @@ export function cumulantReport(t: Curve, typed: Typed = {}, until?: number): Rep
     out.steps.push(
       `Scattering vector: q = (4\u03c0n/\u03bb) sin(\u03b8/2) = (4\u03c0 \u00d7 ${figure(index)} / ${figure(wavelength)} nm) \u00d7 sin(${figure(angle / 2)}\u00b0) = ${figure(q, 5)} m^{\u22121}.`,
       `D = \u0393/q^{2} = ${figure(rate, 5)} / (${figure(q, 5)})^{2} = ${figure(f.diffusion, 5)} m^{2}/s.`,
-      `Stokes and Einstein: d = k_{B}T/(3\u03c0\u03b7D) = 1.38065 \u00d7 10^{\u221223} J/K \u00d7 ${(temperature + 273.15).toFixed(2)} K / (3\u03c0 \u00d7 ${figure(viscosity)} mPa\u00b7s \u00d7 ${figure(f.diffusion, 5)} m^{2}/s) = ${nm(f.diameter)} nm.${o.water ? ` The viscosity is that of water at ${figure(temperature, 3)} \u00b0C.` : ""} It is the size of a ball that diffuses as fast.`,
+      `Stokes\u2013Einstein equation: d = k_{B}T/(3\u03c0\u03b7D) = 1.38065 \u00d7 10^{\u221223} J/K \u00d7 ${(temperature + 273.15).toFixed(2)} K / (3\u03c0 \u00d7 ${figure(viscosity)} mPa\u00b7s \u00d7 ${figure(f.diffusion, 5)} m^{2}/s) = ${nm(f.diameter)} nm.${o.water ? ` The viscosity is that of water at ${figure(temperature, 3)} \u00b0C.` : ""} It is the size of a ball that diffuses as fast.`,
     );
     if (o.water) out.sources.push(CITE.kestin);
   } else out.cautions.push(`The file doesn\u2019t say ${list(missing)}, so there is no size yet. Type ${missing.length > 1 ? "them" : "it"} above.`);
 
   if (f.pdi > BROAD) out.cautions.push(`With a polydispersity index of ${pd(f.pdi)}, one parabola describes the curve poorly, and the size depends on where the fit ends. Take it as a rough guide.`);
-  if (s.mean !== undefined && f.diameter !== undefined && Math.abs(f.diameter / s.mean - 1) > 0.05) out.cautions.push(`This is ${Math.abs(100 * (f.diameter / s.mean - 1)).toFixed(0)}% ${f.diameter > s.mean ? "more" : "less"} than the program of the instrument gives. ${Object.values(typed).some((v) => v !== undefined) ? "You changed what the size is worked out with. " : ""}For broad samples the two differ because they fit another part of the curve. Give the one from the program, unless you know why it is wrong.`);
+  if (s.mean !== undefined && f.diameter !== undefined && Math.abs(f.diameter / s.mean - 1) > 0.05) out.cautions.push(`This is ${Math.abs(100 * (f.diameter / s.mean - 1)).toFixed(0)}% ${f.diameter > s.mean ? "more" : "less"} than the program of the instrument gives. ${Object.values(typed).some((v) => v !== undefined) ? "You changed what the size is calculated with. " : ""}For broad samples the two differ because they fit another part of the curve. Give the one from the program, unless you know why it is wrong.`);
   const [slow, end] = [slowShare(t, f), tail(t)];
   const high = end > 0.04 * f.intercept && f.intercept > 0.05 ? `The curve ends at ${figure(end, 2)} and not at zero. ` : "";
   if (slow) out.cautions.push(`${high}About ${(100 * slow).toFixed(0)}% of the light comes from something that moves much more slowly than the rest, such as dust, clumps or a few large particles. Without it, the size would come out ${slow < 0.35 ? "smaller by about as much" : "much smaller"}. Filter the sample or let it stand, and measure again.`);

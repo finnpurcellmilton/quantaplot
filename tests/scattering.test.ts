@@ -142,7 +142,7 @@ describe("the fit of a correlogram", () => {
     const t = asTrace({ kind: "acf", xUnit: "lag", yUnit: "", ...correlogram, sizing });
     const r = cumulantReport(t)!;
     expect(r.results[0]).toMatchObject({ name: "Hydrodynamic diameter", note: expect.stringMatching(/^the program gives 9\d\.\d nm$/) });
-    expect(r.steps.some((s) => /^Stokes and Einstein: d = k_\{B\}T/.test(s))).toBe(true);
+    expect(r.steps.some((s) => /^Stokes\u2013Einstein equation: d = k_\{B\}T/.test(s))).toBe(true);
     const bare = cumulantReport({ ...t, sizing: undefined })!;
     expect(bare.cautions[0]).toBe("The file doesn\u2019t say the temperature, the viscosity of the liquid, the scattering angle and the wavelength of the laser, so there is no size yet. Type them above.");
     // water at another temperature has another viscosity

@@ -228,14 +228,14 @@ export function lifetimeReport(o: LifetimeInput, r: Lifetime): Report {
     const sum = (v: string[]) => v.join(" + ");
     const products = c.map((_, i) => `${heights[i]} \u00d7 ${taus[i]}`);
     out.steps.push(
-      `Share of the amplitude, B/\u03a3B: ${c.map((_, i) => `${heights[i]} / (${sum(heights)}) = ${shares.amplitude[i].toFixed(3)}`).join("; ")}.`,
-      `Share of the light, B\u03c4/\u03a3B\u03c4: ${c.map((_, i) => `${products[i]} / (${sum(products)}) = ${shares.light[i].toFixed(3)}`).join("; ")}.`,
+      `Amplitude fraction, B/\u03a3B: ${c.map((_, i) => `${heights[i]} / (${sum(heights)}) = ${shares.amplitude[i].toFixed(3)}`).join("; ")}.`,
+      `Intensity fraction, B\u03c4/\u03a3B\u03c4: ${c.map((_, i) => `${products[i]} / (${sum(products)}) = ${shares.light[i].toFixed(3)}`).join("; ")}.`,
       `Amplitude average = \u03a3B\u03c4/\u03a3B = (${sum(products)}) / (${sum(heights)}) = ${figure(t(mean.byAmplitude))} ${u}.`,
       `Intensity average = \u03a3B\u03c4^{2}/\u03a3B\u03c4 = (${sum(c.map((_, i) => `${heights[i]} \u00d7 ${taus[i]}^{2}`))}) / (${sum(products)}) = ${figure(t(mean.byLight))} ${u}.`,
     );
   }
   if (mixed) {
-    out.steps.push(`The two answer different questions, so say which one you quote. The amplitude average is the area under the decay divided by its height, so it is the one that goes with a quantum yield.${n > 1 ? " Some instrument software prints the share of the light as \u201crelative amplitude\u201d; averaging with that gives the intensity average." : ""}`);
+    out.steps.push(`The two answer different questions, so say which one you quote. The amplitude average is the area under the decay divided by its height, so it is the one that goes with a quantum yield.${n > 1 ? " Some instrument software prints the intensity fraction as \u201crelative amplitude\u201d; averaging with that gives the intensity average." : ""}`);
     if (told) out.sources.push(told.source);
     out.sources.push(LI);
   }

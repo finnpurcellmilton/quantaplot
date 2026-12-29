@@ -46,7 +46,7 @@ export const forgetFor = (leaves: Leaf[], name: string): void => void keptWays.p
 
 /* ---------- the window ---------- */
 
-const SEPARATORS: [string, string][] = [["\t", "Tabs"], [";", "Semicolons"], [",", "Commas"], [" ", "Blanks"]];
+const SEPARATORS: [string, string][] = [["\t", "Tabs"], [";", "Semicolons"], [",", "Commas"], [" ", "Spaces"]];
 const ROLES: [Role, string][] = [["x", "Positions (x)"], ["y", "Readings (y)"], ["e", "Their errors (\u00b1)"], ["n", "Their names"], ["", "Not used"]];
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** Roles of columns with numbers. */
@@ -154,7 +154,7 @@ export async function askHow({ leaves, file, source, now, remarks, said, others,
     const line = (v: number | undefined, other: number) => Math.min(leaf.lines.length - 1, Math.max(0, Math.round((v ?? other + 1) - 1)));
     controls.replaceChildren(
       ...(leaves.length > 1 ? [pick("Sheet", leaves.map((l, i) => [String(i), l.title || "As it stands"]), String(way.leaf), (v) => (way = startWith(leaves, places.filter((p) => p.sheet === leaves[Number(v)].title), Number(v))))] : []),
-      ...(leaf.rows && way.sep === "\t" ? [] : [pick("The cells are parted by", SEPARATORS, way.sep, (v) => (way = { ...freshWay(leaves, way.leaf, v), ...(way.decimal && { decimal: way.decimal }) }))]),
+      ...(leaf.rows && way.sep === "\t" ? [] : [pick("Columns are separated by", SEPARATORS, way.sep, (v) => (way = { ...freshWay(leaves, way.leaf, v), ...(way.decimal && { decimal: way.decimal }) }))]),
       pick("Decimals are written", [["", `Automatic${looks() ? ` (1${looks()}5)` : ""}`], [".", "With a point, 1.5"], [",", "With a comma, 1,5"]], way.decimal ?? "", (v) => {
         const { decimal: _, ...rest } = way;
         way = v ? { ...rest, decimal: v as Mark } : rest;
@@ -203,7 +203,7 @@ export async function askHow({ leaves, file, source, now, remarks, said, others,
     const [t] = way.tables;
     const width = way.roles.length;
     const shown = Math.min(width, SHOWN);
-    if (!t || !width) return void preview.replaceChildren(el("p", { className: "small" }, "No table was found with cells that are parted like this. Choose another way to part them."));
+    if (!t || !width) return void preview.replaceChildren(el("p", { className: "small" }, "No table was found with columns that are separated like this. Choose another separator."));
     const says = (c: number, role: Counted) => {
       const s = choice([["", asIs(c, role)], ...SAYS[role]], way.says[c] ?? "", `What the numbers in column ${c + 1} are`, (v) => {
         if (v) way.says[c] = v;

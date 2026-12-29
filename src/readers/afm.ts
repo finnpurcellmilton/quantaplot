@@ -214,7 +214,7 @@ export function readNanoscope(b: Uint8Array, source: string): Micrograph {
     const label = /"([^"]*)"/.exec(get("@2:image data") ?? "")?.[1] ?? get("image data") ?? "";
     const scale = /^V\s*(?:\[([^\]]*)\])?\s*(?:\(.*\/LSB\))?\s*([-\d.e+]+)?\s*(.*)$/i.exec(get("@2:z scale") ?? "");
     if (offset === undefined || !length || !width || !height) return [];
-    if (!scale) throw new ReadError("This file is from an old version of NanoScope whose heights can\u2019t be worked out here. Open it in Gwyddion (free) and save it as .gwy.");
+    if (!scale) throw new ReadError("This file is from an old version of NanoScope whose heights can\u2019t be calculated here. Open it in Gwyddion (free) and save it as .gwy.");
     // since version 9.2 every value takes four bytes, also those of 16 bits
     const said = number(get("bytes/pixel")) ?? 2;
     const bytes = version >= 0x09200000 || length >= 4 * width * height ? 4 : said;

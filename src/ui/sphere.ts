@@ -117,8 +117,8 @@ export function sphereTool(p: Parts, way: () => HTMLElement): ToolPanel {
         check("Subtract a straight line under the excitation", set.background, change("background")),
         check("The values are power, not numbers of photons", set.power, change("power")),
       )),
-      el("fieldset", {}, el("legend", {}, "Emission that is absorbed again"), el("div", { className: "fields" },
-        scan("Emission of a dilute sample", "Emission of a dilute sample", "thin", "Don\u2019t correct for it"),
+      el("fieldset", {}, el("legend", {}, "Self-absorption (reabsorption)"), el("div", { className: "fields" },
+        scan("Emission of a dilute sample", "Emission of a dilute sample", "thin", "None (no correction)"),
         ...(byId(set.thin) ? [box("Both agree from (nm)", "Wavelength from which on nothing is absorbed again, in nm", "red")] : []),
       )),
     );

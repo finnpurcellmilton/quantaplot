@@ -140,14 +140,14 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
     const apart = Number(mV(couple.apart));
     results.push(
       { name: "Half-wave potential E_{1/2}", value: `${volts(couple.half)} V${vs}` },
-      { name: "Peak separation \u0394E_{p}", value: `${mV(couple.apart)} mV`, note: `${FAST} mV for one fast electron at 25 \u00b0C` },
+      { name: "Peak separation \u0394E_{p}", value: `${mV(couple.apart)} mV`, note: `${FAST}/n mV for a reversible couple at 25 \u00b0C` },
       { name: "Anodic peak", value: `${volts(ox.e)} V, ${c.text(ox.height)}` },
       { name: "Cathodic peak", value: `${volts(red.e)} V, ${c.text(red.height)}` },
     );
     steps.push(
       `The anodic peak is at E_{pa} = ${volts(ox.e)} V and the cathodic one at E_{pc} = ${volts(red.e)} V, at the tops of parabolas through the readings around them.`,
       `Half-wave potential: E_{1/2} = (E_{pa} + E_{pc})/2 = (${volts(ox.e)} + ${red.e < 0 ? `(${volts(red.e)})` : volts(red.e)})/2 = ${volts(couple.half)} V${vs}. It is close to the formal potential when both forms diffuse equally fast.`,
-      `Peak separation: \u0394E_{p} = E_{pa} \u2212 E_{pc} = ${mV(couple.apart)} mV. Electrons that are exchanged fast give 2.303RT/nF = ${FAST}/n mV at 25 \u00b0C.`,
+      `Peak separation: \u0394E_{p} = E_{pa} \u2212 E_{pc} = ${mV(couple.apart)} mV. A reversible couple, whose electrons are exchanged fast, gives 2.303RT/nF = ${FAST}/n mV at 25 \u00b0C.`,
     );
     const [first, second] = couple.first === "ox" ? [ox, red] : [red, ox];
     steps.push(heightStep(first, c.text), heightStep(second, c.text));
@@ -160,12 +160,12 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
     steps.push(`Ratio of the peak currents: ${signOf(second)}/${signOf(first)} = ${c.number(second.height)}/${c.number(first.height)} = ${back.toFixed(2)}. It is 1 when all that was ${couple.first === "ox" ? "oxidised is reduced" : "reduced is oxidised"} again.${couple.apart > APART ? " Slow electrons alone, which move the peaks this far apart, can make it a quarter lower." : ""}`);
     if (couple.ratio) {
       const { there, back: b0, turn, value } = couple.ratio;
-      steps.push(`Nicholson\u2019s formula needs no baseline on the way back. With all currents measured from that of the first peak, (${signOf(second)})_{0} = ${c.text(b0)} and the current at the turn is (i_{sp})_{0} = ${c.text(turn)}: ratio = (${signOf(second)})_{0}/${signOf(first)} + 0.485(i_{sp})_{0}/${signOf(first)} + 0.086 = ${(b0 / there).toFixed(3)} + ${((0.485 * turn) / there).toFixed(3)} + 0.086 = ${value.toFixed(2)}.`);
+      steps.push(`Nicholson\u2019s formula needs no baseline on the reverse scan. With all currents measured from that of the first peak, (${signOf(second)})_{0} = ${c.text(b0)} and the current at the turn is (i_{sp})_{0} = ${c.text(turn)}: ratio = (${signOf(second)})_{0}/${signOf(first)} + 0.485(i_{sp})_{0}/${signOf(first)} + 0.086 = ${(b0 / there).toFixed(3)} + ${((0.485 * turn) / there).toFixed(3)} + 0.086 = ${value.toFixed(2)}.`);
       sources.push(CITE.nicholson66);
     }
     sources.push(CITE.nicholson64, CITE.kissinger);
-    if (apart > 70) cautions.push(`The peaks are ${mV(couple.apart)} mV apart, more than the ${FAST} mV of one electron that is exchanged fast. Either the exchange is slow, or the solution has a resistance${a.corrected ? " that wasn\u2019t corrected for fully" : ""}. Ferrocene in the same cell tells which: it is fast, so what it has above ${FAST} mV comes from the resistance.`);
-    else if (apart < 50) cautions.push(`The peaks are only ${mV(couple.apart)} mV apart. That is what ${apart > 24 ? "two electrons at once give" : "a substance that sticks to the electrode gives"}${apart > 24 ? ", or a substance that sticks to the electrode" : ""}.`);
+    if (apart > 70) cautions.push(`The peaks are ${mV(couple.apart)} mV apart, more than the ${FAST} mV of a reversible one-electron couple. Either the electron transfer is slow (quasi-reversible), or the solution has a resistance${a.corrected ? " that wasn\u2019t corrected for fully" : ""}. Ferrocene in the same cell tells which: it is fast, so what it has above ${FAST} mV comes from the resistance.`);
+    else if (apart < 50) cautions.push(`The peaks are only ${mV(couple.apart)} mV apart. That is what ${apart > 24 ? "two electrons at once give" : "an adsorbed species gives"}${apart > 24 ? ", or an adsorbed species" : ""}.`);
     if (couple.apart > APART) cautions.push(`So far apart, the two peaks can also belong to two reactions: what the ${couple.first === "ox" ? "oxidation" : "reduction"} made can have turned into something else, which is ${couple.first === "ox" ? "reduced" : "oxidised"} here. Then there is no half-wave potential. Compare with a faster scan: the peaks of a slow couple move further apart, and a product that takes time to form shows less.`);
     if (best.value < lossOf(couple.apart)) cautions.push(`Less comes back than went: the ratio is ${best.value.toFixed(2)}. Some of the product reacts on before it is turned back, or leaves the electrode. A faster scan should bring the ratio closer to 1.`);
     else if (best.value > 1.2) cautions.push("The second peak is larger than the first one. Something else adds to it, or its baseline runs in the wrong place. Look at the lines under the peaks.");
@@ -178,8 +178,8 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
     steps.push(`The ${kindOf(p)} peak is at ${volts(p.e)} V, at the top of a parabola through the readings around it.`, heightStep(p, c.text));
     if (p.half !== undefined) {
       const wide = Math.abs(p.e - p.half);
-      results.push({ name: "|E_{p} \u2212 E_{p/2}|", value: `${mV(wide)} mV`, note: `${HALF} mV for one fast electron at 25 \u00b0C` });
-      steps.push(`The current is half as high at E_{p/2} = ${volts(p.half)} V, so |E_{p} \u2212 E_{p/2}| = ${mV(wide)} mV. Electrons that are exchanged fast give 2.20RT/nF = ${HALF}/n mV at 25 \u00b0C.`);
+      results.push({ name: "|E_{p} \u2212 E_{p/2}|", value: `${mV(wide)} mV`, note: `${HALF}/n mV for a reversible couple at 25 \u00b0C` });
+      steps.push(`The current is half as high at E_{p/2} = ${volts(p.half)} V, so |E_{p} \u2212 E_{p/2}| = ${mV(wide)} mV. A reversible couple gives 2.20RT/nF = ${HALF}/n mV at 25 \u00b0C.`);
     }
     cautions.push(`No ${p.ox ? "cathodic" : "anodic"} peak belongs to this one, so it has no half-wave potential. The product reacts on, or the scan didn\u2019t come back far enough. A peak without a partner moves with the scan rate, so give the rate with its potential.`);
     sources.push(CITE.nicholson64);
@@ -346,7 +346,7 @@ export function rateReport(points: RatePoint[], a: RateAbout): Report | null {
   const given = coefficientOf(f, a, points);
   const pace = paceOf(points, a.n);
   const results: Report["results"] = [
-    { name: "Power of the scan rate", value: power, note: "\u00b1 is one standard error. 0.5 for diffusion, 1 for what sticks to the electrode" },
+    { name: "Power of the scan rate", value: power, note: "\u00b1 is one standard error. 0.5 for diffusion, 1 for an adsorbed species" },
     { name: "Slope against \u221av", value: `${by(f.slope)} ${unit} (V/s)^{\u22121/2}`, note: `R^{2} = ${f.r2.toFixed(4)}` },
   ];
   const steps = [
@@ -357,8 +357,8 @@ export function rateReport(points: RatePoint[], a: RateAbout): Report | null {
   const short = points.filter((p) => p.short).length;
   if (short) cautions.push(`There is little or no level current before ${short === points.length ? "these peaks" : `${short} of these ${points.length} peaks`}, so their heights are uncertain and most likely too small. ${D === null ? "The slope is then too small as well" : "The diffusion coefficient goes with the square of them, so it can be too small by a factor of two or more"}. Start the scans at least 0.2 V before the peak.`);
   const zero = Math.abs(f.intercept) / Math.max(...points.map((p) => p.i));
-  if (zero > 0.08) cautions.push(`The line doesn\u2019t pass through zero: it is off by ${(100 * zero).toFixed(0)}% of the highest current. That points to a baseline that runs in the wrong place, or to something that sticks to the electrode.`);
-  if (f.power > 0.65) cautions.push("The current grows faster than with the square root of the scan rate. Some or all of the substance sticks to the electrode, and then the diffusion coefficient below means nothing.");
+  if (zero > 0.08) cautions.push(`The line doesn\u2019t pass through zero: it is off by ${(100 * zero).toFixed(0)}% of the highest current. That points to a baseline that runs in the wrong place, or to an adsorbed species.`);
+  if (f.power > 0.65) cautions.push("The current grows faster than with the square root of the scan rate. Some or all of the substance is adsorbed on the electrode, and then the diffusion coefficient below means nothing.");
   else if (f.power < 0.4) cautions.push("The current grows more slowly than with the square root of the scan rate. That happens with a small electrode or a stirred solution, or when the resistance of the solution holds the current back at high rates.");
   const sources = [CITE.nicholson64, CITE.elgrishi];
   const method: Report["written"]["method"] = [];
@@ -366,15 +366,15 @@ export function rateReport(points: RatePoint[], a: RateAbout): Report | null {
     results.unshift({ name: "Diffusion coefficient D", value: `${given.least ? "at least " : ""}${given.value}`, note: `for n = ${a.n}${given.least ? "" : ", \u00b1 is one standard error"}` });
     const area = a.density ? "" : ` \u00d7 ${figure(a.area!)}`;
     steps.push(
-      `After Randles and \u0160ev\u010d\u00edk, for electrons that are exchanged fast at 25 \u00b0C: ${name}${a.density ? "/A" : ""} = 2.69 \u00d7 10^{5} n^{3/2} ${a.density ? "" : "A "}D^{1/2} C v^{1/2}, with ${a.density ? "" : "A in cm^{2}, "}D in cm^{2}/s and C in mol/cm^{3}.`,
+      `Randles\u2013\u0160ev\u010d\u00edk equation, for a reversible couple at 25 \u00b0C: ${name}${a.density ? "/A" : ""} = 2.69 \u00d7 10^{5} n^{3/2} ${a.density ? "" : "A "}D^{1/2} C v^{1/2}, with ${a.density ? "" : "A in cm^{2}, "}D in cm^{2}/s and C in mol/cm^{3}.`,
       `D = [slope/(2.69 \u00d7 10^{5} n^{3/2} ${a.density ? "" : "A "}C)]^{2} = [${figure(f.slope)}/(2.69 \u00d7 10^{5} \u00d7 ${figure(a.n ** 1.5, 3)}${area} \u00d7 ${figure(a.amount! * 1e-6)})]^{2} = ${figure(D, 3)} cm^{2}/s.`,
     );
     if (!given.least) steps.push("The standard error of D is twice that of the slope, in per cent. It says how far the points scatter around the line. The errors of the area and the concentration come on top.");
     if (!pace) cautions.push("Nothing here shows whether the electrons are exchanged fast. If they are slow, D is too small by up to about 40%.");
     else if (pace.is === "slow") cautions.push(`${capital(pace.said)}. So they are slow here, or the solution resists. Either makes the currents too small, and D with them by up to about ${pace.lost}%${pace.lost < 40 ? "" : ", or by more where the solution resists much"}. Slower scans and more salt help.${a.n > 1 ? ` Fewer electrons at once than ${figure(a.n)} would explain it as well, so check n.` : ""}`);
-    else if (pace.is === "close") cautions.push(`${capital(pace.said)}. More of them at once give less, and so does a substance that sticks to the electrode. Check n, as D goes with its third power.`);
+    else if (pace.is === "close") cautions.push(`${capital(pace.said)}. More of them at once give less, and so does an adsorbed species. Check n, as D goes with its third power.`);
     else if (pace.paired) steps.push(`${capital(pace.said)}. So they are fast enough for this equation.`);
-    else cautions.push("These peaks have no partner on the way back. If the product reacts on at once, they are up to 11% higher than this equation says, and D is up to 23% too large.");
+    else cautions.push("These peaks have no partner on the reverse scan. If the product reacts on at once, they are up to 11% higher than this equation says, and D is up to 23% too large.");
     cautions.push("This holds for a flat electrode in a still solution.");
     method.push({ text: `Diffusion coefficients were calculated with the Randles\u2013\u0160ev\u010d\u00edk equation from peak currents at ${points.length} scan rates, for ${a.n === 1 ? "one electron" : `${a.n} electrons`}, ${figure(a.amount!)} mmol/L${a.density ? "" : ` and an electrode of ${figure(a.area!)} cm^{2}`}.`, cites: [CITE.nicholson64] });
     if (D > 1e-4 || D < 1e-8) cautions.push(`Small molecules in water or acetonitrile have about 0.5 to 3 \u00d7 10^{\u22125} cm^{2}/s, far from this. Check the area, the concentration and the number of electrons.`);

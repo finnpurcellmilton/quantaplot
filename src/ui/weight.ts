@@ -80,7 +80,7 @@ export function weightTool(p: Parts): WeightTool {
         set.least = v;
         host.redraw();
       }, "1")),
-      field("What is left at (\u00b0C)", number(set.end, "Temperature at which the rest is read, in \u00b0C", (v) => (set.end = v), weighingOf(t).x.at(-1)!.toFixed(0))),
+      field("Residue at (\u00b0C)", number(set.end, "Temperature at which the residue is read, in \u00b0C", (v) => (set.end = v), weighingOf(t).x.at(-1)!.toFixed(0))),
       field(doneOf(t).whole === undefined ? "Molar mass or formula" : "Molar mass or formula of what is 100% now", molar),
       field("On the figure", choice([["loss", "Losses"], ["both", "Losses and temperatures"], ["temps", "Temperatures"], ["none", "Nothing"]], set.write, "What is written at the steps", (v) => {
         set.write = v as typeof set.write;
@@ -174,7 +174,7 @@ export function weightTool(p: Parts): WeightTool {
       ];
       return pointing(el("tr", {}, el("td", {}, radio), el("td", {}, counts), el("td", {}, name), ...cells.map((c) => el("td", {}, rich(c)))), "C", of.fastest);
     });
-    const top = table(["", "Counts", "Name", "Step (\u00b0C)", "Loss", ...(mg ? ["Loss (mg)"] : []), ...(molar ? ["Loss (g/mol)"] : []), "Onset (\u00b0C)", "Fastest (\u00b0C)", "End (\u00b0C)"], body, "weight");
+    const top = table(["", "Counts", "Name", "Step (\u00b0C)", "Loss", ...(mg ? ["Loss (mg)"] : []), ...(molar ? ["Loss (g/mol)"] : []), "Onset (\u00b0C)", "DTG peak (\u00b0C)", "End (\u00b0C)"], body, "weight");
     answer.append(top);
     function below(): void {
       cut(top);
@@ -215,7 +215,7 @@ export function weightTool(p: Parts): WeightTool {
       ...(wet ? [["weight-wet", `Something leaves below ${WET} \u00b0C here. If that is water or a solvent, use the row with 100% after it. To draw the curve like that too, ${how}`]] : []),
       ...(others.length ? [["weight-start", `What is lost is counted from the start of the curve, where the mass is ${list(others)}. To count from another place, ${how}`]] : []),
     ].map(([id, text]) => el("p", { className: "warn", id }, rich(text)));
-    return [el("h3", {}, mates.length > 1 ? "Every curve on the figure" : "The whole curve"), ...copyable(["Curve", ...GONE.map((v) => `${v}% lost by (\u00b0C)`), "Steps", "Left", ...(mates.some(wholeMass) ? ["Left (mg)"] : [])], body, "weight-all"), ...notes];
+    return [el("h3", {}, mates.length > 1 ? "Every curve on the figure" : "The whole curve"), ...copyable(["Curve", ...GONE.map((v) => `${v}% lost by (\u00b0C)`), "Steps", "Residue", ...(mates.some(wholeMass) ? ["Residue (mg)"] : [])], body, "weight-all"), ...notes];
   }
 
   const onAxis = (v: number) => (host.unit() === "K" ? v + KELVIN : v);

@@ -269,7 +269,7 @@ export function overlapReport(o: OverlapInput, r: Overlap): Report {
   const lost = (b: FittedBand) => dark.some(([a, z]) => b.x.v > a - b.width.v / 4 && b.x.v < z + b.width.v / 4);
   if (dark.length) {
     const cut = bands.flatMap((b, i) => (lost(b) ? [i + 1] : []));
-    say(`Almost no light came through from ${list(dark.map(([a, z]) => `${a.toFixed(0)} to ${z.toFixed(0)}`))} ${u}, so the readings there are left out.${cut.length ? ` The top of ${n === 1 ? "the band" : `band${cut.length > 1 ? "s" : ""} ${list(cut.map(String))}`} is missing. Its height and area are worked out from the sides alone and depend on the shape that was chosen. Measure a thinner or more dilute sample.` : ""}`);
+    say(`Almost no light came through from ${list(dark.map(([a, z]) => `${a.toFixed(0)} to ${z.toFixed(0)}`))} ${u}, so the readings there are left out.${cut.length ? ` The top of ${n === 1 ? "the band" : `band${cut.length > 1 ? "s" : ""} ${list(cut.map(String))}`} is missing. Its height and area are calculated from the sides alone and depend on the shape that was chosen. Measure a thinner or more dilute sample.` : ""}`);
   }
   bands.forEach((b, i) => {
     if (isNoise(b)) say(`${name(i)} holds less than 1% of the area and is hardly higher than the noise. The data don't need it, so use fewer bands.`);

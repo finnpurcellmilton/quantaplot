@@ -101,12 +101,12 @@ export function createSketcher(ocl: Chemistry, changed: (s: Structure) => void):
     return b;
   };
   const bond = (order: Kind["order"], stereo?: Kind["stereo"]): Tool => ({ does: "bond", kind: { order, stereo } });
-  const undo = button(keysHere("Go back a step (Ctrl+Z)"), "undo", () => step(past, future));
-  const redo = button(keysHere("Do it again (Ctrl+Y)"), "redo", () => step(future, past));
+  const undo = button(keysHere("Undo (Ctrl+Z)"), "undo", () => step(past, future));
+  const redo = button(keysHere("Redo (Ctrl+Y)"), "redo", () => step(future, past));
   group(
     "Edit",
     pick("Select and move", "select", { does: "select" }, "Drag to move an atom or bond, or around several to select them. Double-click selects the whole molecule."),
-    pick("Rub out", "erase", { does: "erase" }, "Click or drag over what should go."),
+    pick("Erase", "erase", { does: "erase" }, "Click or drag over what should go."),
     undo,
     redo,
   );
@@ -115,8 +115,8 @@ export function createSketcher(ocl: Chemistry, changed: (s: Structure) => void):
     pick("Single bond", "single", bond(1), DRAW),
     pick("Double bond", "double", bond(2), `${DRAW} On a double bond, it leaves open whether it is E or Z.`),
     pick("Triple bond", "triple", bond(3), DRAW),
-    pick("Bond towards you", "wedge", bond(1, "up"), "Click or drag from the stereocentre. Click a wedge to turn it round."),
-    pick("Bond away from you", "hash", bond(1, "down"), "Click or drag from the stereocentre. Click a wedge to turn it round."),
+    pick("Wedged bond, towards you", "wedge", bond(1, "up"), "Click or drag from the stereocentre. Click a wedge to turn it round."),
+    pick("Hashed bond, away from you", "hash", bond(1, "down"), "Click or drag from the stereocentre. Click a wedge to turn it round."),
     pick("Wavy bond, either way", "wavy", bond(1, "wavy"), "For a stereocentre that is mixed or not known. Click or drag from it."),
     pick("Chain", "chain", { does: "chain" }, "Drag to draw a chain. The number of carbons shows at its end."),
   );
@@ -137,9 +137,9 @@ export function createSketcher(ocl: Chemistry, changed: (s: Structure) => void):
       commit(tidied(ocl, now));
       fit();
     }),
-    button("Turn it by 30\u00b0", "turn", () => commit(rotate(now, some(), Math.PI / 6))),
-    button("Turn it over, left to right", "across", () => commit(flip(now, some(), true))),
-    button("Turn it over, top to bottom", "down", () => commit(flip(now, some(), false))),
+    button("Rotate by 30\u00b0", "turn", () => commit(rotate(now, some(), Math.PI / 6))),
+    button("Flip left to right", "across", () => commit(flip(now, some(), true))),
+    button("Flip top to bottom", "down", () => commit(flip(now, some(), false))),
     button("Fit it to the page", "fit", () => fit()),
     button("Clear", "clear", () => commit(EMPTY)),
   );

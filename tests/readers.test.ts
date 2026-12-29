@@ -88,6 +88,13 @@ describe("text files", () => {
     expect([...s.y]).toEqual([0.1, 0.2, 0.3]);
   });
 
+  it("reads back a detector voltage, also by the name that it had on the page before", async () => {
+    for (const yLabel of ["Detector voltage (V)", "HT voltage (V)"]) {
+      const [t] = await read(toCsv({ series: [{ label: "a", color: "", dash: "", x: Float64Array.of(300, 299, 298), y: Float64Array.of(410, 420, 432) }], xLabel: "Wavelength (nm)", yLabel }));
+      expect([t.kind, t.xUnit, [...t.y].sort()]).toEqual(["ht", "nm", [410, 420, 432]]);
+    }
+  });
+
   it("explains files it can't use", async () => {
     await expect(read("just some notes\n", "notes.txt")).rejects.toThrow("No columns of numbers");
     await expect(read("", "a.csv")).rejects.toThrow("empty");
@@ -100,7 +107,7 @@ describe("JASCO CD files", () => {
     const s = await read(jws([0x1001, 0x2001, 0x03], [[1, -2, 3], [300, 310, 320], [0.5, 0.25, 0.125]]), "chiral.jws");
     expect(s.map((t) => [t.name, t.kind, !!t.hidden])).toEqual([
       ["chiral", "cd", false],
-      ["chiral (HT voltage)", "ht", true],
+      ["chiral (detector voltage)", "ht", true],
       ["chiral (absorbance)", "absorption", true],
     ]);
     expect([...s[0].x]).toEqual([298, 299, 300]);
@@ -114,7 +121,7 @@ describe("JASCO CD files", () => {
     const volts = [300, 310, 320];
     const s = await read(jws([0x1d, 0x1001, 0x03], [g(volts), cd, volts]), "g.jws");
     expect(s[0].warnings).toEqual([HT_AS_ABSORBANCE]);
-    expect(s[2]).toMatchObject({ kind: "ht", name: "g (HT voltage)" });
+    expect(s[2]).toMatchObject({ kind: "ht", name: "g (detector voltage)" });
   });
 
   it("does not warn when g was divided by absorbance", async () => {

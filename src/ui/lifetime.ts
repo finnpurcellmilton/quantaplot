@@ -88,7 +88,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
         set.shape = "";
         again();
       })),
-      field("Instrument response", choice([["none", "None: fit the tail"], ...options(prompts())], String(promptFor(t)?.id ?? "none"), "Instrument response", (v) => {
+      field("Instrument response (IRF)", choice([["none", "None: fit the tail"], ...options(prompts())], String(promptFor(t)?.id ?? "none"), "Instrument response", (v) => {
         set.prompt = v === "none" ? null : Number(v);
         set.range = undefined;
         again();
@@ -149,7 +149,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
       return [row(f, `${SHAPE_NAME[s][0].toUpperCase()}${SHAPE_NAME[s].slice(1)}`, text, r.fits[r.enough - 1] ? VERDICT[verdict(r, f)](NUMBER[r.enough - 1]) : "", () => (set.shape = s))];
     });
     // the verdict stands where a narrow window shows it
-    return table(["", "Model", r.whole ? "Verdict" : "", `Lifetimes, ${name} (share of the light)`, "\u03c7^{2}", "Durbin\u2013Watson"], [...few, ...smooth], "models");
+    return table(["", "Model", r.whole ? "Verdict" : "", `Lifetimes, ${name} (intensity fraction)`, "\u03c7^{2}", "Durbin\u2013Watson"], [...few, ...smooth], "models");
   }
 
   function components(r: Lifetime): HTMLElement {
@@ -159,7 +159,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
     const body = f.components.map((c, i) =>
       el("tr", {}, ...[String(i + 1), withError(convertX(c.tau, "ns", u), r.whole ? convertX(c.tauError, "ns", u) : NaN), figure(c.amplitude), `${percent(a.amplitude[i], 1)}`, `${percent(a.light[i], 1)}`].map((v) => el("td", {}, rich(v)))),
     );
-    return table(["", `\u03c4, ${name}`, "Height B", "Share of the amplitude", "Share of the light"], body, "components");
+    return table(["", `\u03c4, ${name}`, "Amplitude B", "Amplitude fraction", "Intensity fraction"], body, "components");
   }
 
   /** Every plotted decay fitted the same way, for comparing samples. */
@@ -177,7 +177,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
     const t = (ns: number) => convertX(ns, "ns", u);
     const symbols = now.shape && SYMBOLS[now.shape];
     const mixed = symbols || now.n > 1;
-    const each = (i: number) => (now.n > 1 ? [`\u03c4_{${i + 1}}, ${name}`, "Share of the amplitude", "Share of the light"] : [`\u03c4, ${name}`]);
+    const each = (i: number) => (now.n > 1 ? [`\u03c4_{${i + 1}}, ${name}`, "Amplitude fraction", "Intensity fraction"] : [`\u03c4, ${name}`]);
     const what = symbols ? [`${symbols.tau}, ${name}`, symbols.width] : Array.from({ length: now.n }, (_, i) => each(i)).flat();
     // a radiative rate needs a yield, and those belong to one decay each
     const yieldOf = (d: Trace) => {

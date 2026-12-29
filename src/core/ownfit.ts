@@ -463,7 +463,7 @@ export function fitOwn(o: OwnInput): OwnFit | string {
       [x, y] = [Float64Array.from(keep, (i) => x[i]), Float64Array.from(keep, (i) => y[i])];
       first = start(x, y);
     }
-    if (!first.all.length) return Object.keys(typed).length ? "The formula has no value with these start values. Change them, or clear the boxes." : "No values were found for which this formula can be worked out at all of these readings. Type start values, or fit only a part.";
+    if (!first.all.length) return Object.keys(typed).length ? "The formula has no value with these start values. Change them, or clear the boxes." : "No values were found for which this formula can be calculated at all of these readings. Type start values, or fit only a part.";
   }
 
   const n = x.length;

@@ -23,7 +23,7 @@ import { createSearcher } from "./searching";
 
 type Tool = "level" | "area" | "particles" | "distances" | "profile" | "lattice" | "scale";
 const TOOLS: [Tool, string, string][] = [
-  ["level", "Level", "Takes off a tilted or bent ground"],
+  ["level", "Level", "Subtracts a tilted or bent background"],
   ["area", "Roughness", "Of all of it, or of a part (Sa, Sq)"],
   ["particles", "Particles", "Sizes, their mean and a histogram"],
   ["distances", "Distances", "By hand, from point to point"],
@@ -33,7 +33,7 @@ const TOOLS: [Tool, string, string][] = [
 ];
 /** What the figure shows: the picture, its Fourier transform, or a plot of what was measured. */
 type Shows = "picture" | "pattern" | "sizes" | "profile" | "radial" | "heights";
-const SHOWS: Record<Shows, string> = { picture: "Picture", pattern: "Fourier transform", sizes: "Histogram", profile: "Profile", radial: "Mean around the middle", heights: "Distribution" };
+const SHOWS: Record<Shows, string> = { picture: "Picture", pattern: "Fourier transform", sizes: "Histogram", profile: "Profile", radial: "Radial average", heights: "Distribution" };
 
 const inText = (s: string) => (s.startsWith("Fourier") ? s : s.toLowerCase());
 
@@ -753,7 +753,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
   }
 
   function areaResult(p: Picture): void {
-    say(p.area ? "The part in the blue box is measured. Drag to choose another." : "The whole picture is measured. Drag a box to measure a part of it, such as one flake or the ground beside it.");
+    say(p.area ? "The part in the blue box is measured. Drag to choose another." : "The whole picture is measured. Drag a box to measure a part of it, such as one flake or the substrate beside it.");
     report(p);
   }
 

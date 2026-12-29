@@ -144,7 +144,7 @@ export function redoxTools(p: Parts): RedoxTools {
       q.couple ? backOf(q.couple).value.toFixed(2) : dash,
     ];
     const unit = c.unit && ` (${c.unit})`;
-    const heads = ["E_{pa} (V)", "E_{pc} (V)", "E_{1/2} (V)", "\u0394E_{p} (mV)", `i_{pa}${unit}`, `i_{pc}${unit}`, "Back/there"];
+    const heads = ["E_{pa} (V)", "E_{pc} (V)", "E_{1/2} (V)", "\u0394E_{p} (mV)", `i_{pa}${unit}`, `i_{pc}${unit}`, "i_{p}, reverse/forward"];
     const body = r.rows.map((q) => {
       const where = `${volts(potentialOf(q))} V${cycles ? `, cycle ${q.cycle}` : ""}`;
       const radio = el("input", { type: "radio", name: "band", checked: q === chosen });

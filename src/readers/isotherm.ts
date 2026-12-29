@@ -591,7 +591,7 @@ export function readSmp(b: Uint8Array, source: string): Spectrum[] {
     if (!(warm > 0.1 && warm < cold && cold < 1000 && differs > 1e-7 && differs < 0.01 && warmThen > 0.1 && warmThen <= coldThen && coldThen < 1000)) continue;
     space = coldThen > warmThen ? { cold: coldThen, warm: warmThen, differs, typed: false } : { cold, warm, differs, typed: true };
   }
-  if (!space) throw new ReadError("This sample file (.smp) doesn\u2019t say how much gas the empty tube holds, and without that the amounts can\u2019t be worked out. Export the report as a workbook (.xls) or text and open that.");
+  if (!space) throw new ReadError("This sample file (.smp) doesn\u2019t say how much gas the empty tube holds, and without that the amounts can\u2019t be calculated. Export the report as a workbook (.xls) or text and open that.");
   const { cold, warm, differs, typed } = space;
   /** The part of it that is in the bath. The program takes 298 K for the room. */
   const inBath = (cold - warm) / (1 - (temperature > 0 && temperature < 290 ? temperature : 77.35) / 298);

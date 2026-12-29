@@ -87,7 +87,7 @@ function crystalFrom(b: Block, source: string): Crystal | null {
   const loop = b.loops.find((l) => how.some((k) => l.keys.includes(k)));
   const texts = loop ? loop.rows.map((r) => r[column(loop, ...how)]) : how.flatMap((k) => b.single.get(k) ?? []);
   const group = (b.single.get("_space_group_name_h-m_alt") ?? b.single.get("_symmetry_space_group_name_h-m") ?? "").replace(/\s/g, "");
-  if (!texts.length && !/^P1$/i.test(group)) throw new ReadError(`This .cif file doesn\u2019t list its symmetry operations${group ? ` (its space group is ${group})` : ""}, so the atoms can\u2019t be worked out. Open it in a program such as VESTA or Mercury, save it as .cif again, and open that.`);
+  if (!texts.length && !/^P1$/i.test(group)) throw new ReadError(`This .cif file doesn\u2019t list its symmetry operations${group ? ` (its space group is ${group})` : ""}, so the places of the atoms can\u2019t be calculated. Open it in a program such as VESTA or Mercury, save it as .cif again, and open that.`);
   const operations = (texts.length ? texts : ["x,y,z"]).map(operation);
   if (operations.includes(null)) throw new ReadError("A symmetry operation in this .cif file couldn\u2019t be understood.");
 

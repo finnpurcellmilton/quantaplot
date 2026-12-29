@@ -99,7 +99,7 @@ export function heatTool(p: Parts): HeatTool {
     if (rateOfRamp(t) === undefined) form.append(field("Heating rate (\u00b0C/min)", box("rate", "How fast the sample was heated or cooled, in \u00b0C per minute", "such as 10")));
     form.append(
       field("Smallest peak (% of the tallest)", box("least", "Smallest peak to list, in percent of the height of the tallest", "2")),
-      field("On the figure", choice([["both", "Names and temperatures"], ["heats", "Temperatures and heats"], ["temps", "Temperatures"], ["none", "Nothing"]], set.write, "What is written at the peaks", (v) => {
+      field("On the figure", choice([["both", "Names and temperatures"], ["heats", "Temperatures and enthalpies"], ["temps", "Temperatures"], ["none", "Nothing"]], set.write, "What is written at the peaks", (v) => {
         set.write = v as typeof set.write;
         host.redraw();
       })),
@@ -109,7 +109,7 @@ export function heatTool(p: Parts): HeatTool {
       })),
     );
     if (curves().some((c) => unitNow(c) === "W/g")) {
-      form.append(field("Crystallinity of", choice([["", "Not needed"], ...Object.entries(WHOLE).map(([k, w]): [string, string] => [k, `${w.name}, ${w.heat} J/g`]), ["own", "Another polymer"]], set.polymer, "Polymer whose crystallinity is worked out", (v) => {
+      form.append(field("Crystallinity of", choice([["", "Not needed"], ...Object.entries(WHOLE).map(([k, w]): [string, string] => [k, `${w.name}, ${w.heat} J/g`]), ["own", "Another polymer"]], set.polymer, "Polymer whose crystallinity is calculated", (v) => {
         set.polymer = v;
         again();
       })));
@@ -207,7 +207,7 @@ export function heatTool(p: Parts): HeatTool {
   function besides(t: Trace): HTMLElement[] {
     const { unfinished: u, early, settled } = notListed(t, settings(t));
     const out: HTMLElement[] = [];
-    if (u) out.push(el("p", { className: "warn", id: "heat-unfinished" }, `The run ended in the middle of a peak${u.left < 0.98 ? ` near ${degrees(u.top)} \u00b0C` : ""}: the curve leaves its level at about ${degrees(u.from)} \u00b0C and isn\u2019t back when the run ends. ${u.exo ? "Heat is set free" : "Heat is taken up"} there, and how much can\u2019t be measured. Let the next run go on until the curve is level again, about ${t.down ? "20 \u00b0C lower" : "20 \u00b0C higher"} than the peak.`));
+    if (u) out.push(el("p", { className: "warn", id: "heat-unfinished" }, `The run ended in the middle of a peak${u.left < 0.98 ? ` near ${degrees(u.top)} \u00b0C` : ""}: the curve leaves its level at about ${degrees(u.from)} \u00b0C and isn\u2019t back when the run ends. The peak is ${u.exo ? "exothermic" : "endothermic"}, and its enthalpy can\u2019t be measured. Let the next run go on until the curve is level again, about ${t.down ? "20 \u00b0C lower" : "20 \u00b0C higher"} than the peak.`));
     for (const e of early) {
       out.push(el("p", { className: "warn heat-early" }, `There is also a step at ${degrees(e.at)} \u00b0C, ${Math.round(e.after)} s after the start, where a calorimeter is often still settling, so it isn\u2019t in the table. If it can be a glass transition, begin the next run about 50 \u00b0C ${t.down ? "above" : "below"} it. `, el("button", { type: "button", className: "quiet", onclick: () => {
         set.hand = [...set.hand, { id: t.id, kind: "glass", from: e.span.from, to: e.span.to }];

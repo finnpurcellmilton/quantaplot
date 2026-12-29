@@ -164,7 +164,7 @@ export function readDm(b: Uint8Array, source: string): Micrograph {
   const [width, height = 1, depth = 1] = dims;
   const kind = numberAt(main, "ImageData/DataType") ?? 0;
   const name = source.replace(/\.[^.]+$/, "");
-  if ([3, 5, 13, 27, 28].includes(kind)) throw new ReadError("This file holds a Fourier transform that DigitalMicrograph worked out, not a picture. Open the picture it was made from, and use the Lattice tool here.");
+  if ([3, 5, 13, 27, 28].includes(kind)) throw new ReadError("This file holds a Fourier transform that DigitalMicrograph calculated, not a picture. Open the picture it was made from, and use the Lattice tool here.");
   if (dims.length < 2 || height < 2) throw new ReadError("This file holds a spectrum or a profile, not a picture. In DigitalMicrograph, export it as text and open that.");
   const block = find(main, "ImageData/Data") as Block;
   const warnings: string[] = [];

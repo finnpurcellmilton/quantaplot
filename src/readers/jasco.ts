@@ -23,9 +23,9 @@ const NM = 0x10000103;
 
 const CHANNEL: Record<number, { name: string; kind: Kind; unit: string }> = {
   0x03: { name: "absorbance", kind: "absorption", unit: "" },
-  0x1d: { name: "g-value", kind: "g", unit: "" },
+  0x1d: { name: "g-factor", kind: "g", unit: "" },
   0x1001: { name: "CD", kind: "cd", unit: "mdeg" },
-  0x2001: { name: "HT voltage", kind: "ht", unit: "V" },
+  0x2001: { name: "detector voltage", kind: "ht", unit: "V" },
 };
 
 /** g = ΔA / A, with ΔA = CD(mdeg) / 32980. */
@@ -47,7 +47,7 @@ export function canReadJascoFlat(b: Uint8Array): boolean {
 }
 
 export const HT_AS_ABSORBANCE =
-  "The g-values stored in this file were divided by the detector (HT) voltage, not by absorbance, so they are far too small. Work g out again from the CD file and its absorbance, with the g-factor tool under Measure.";
+  "The g-factors (g-values) stored in this file were divided by the detector (HT) voltage, not by absorbance, so they are far too small. Calculate g again from the CD file and its absorbance, with the g-factor tool under Measure.";
 
 export function readJascoFlat(b: Uint8Array, source: string): Spectrum[] {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
@@ -106,7 +106,7 @@ export function checkG(channels: Spectrum[]): Spectrum[] {
   if (!(median(abs.y) > 10) || !follows(g.y, cd.y, abs.y)) return channels;
   abs.kind = "ht";
   abs.yUnit = "V";
-  abs.name = abs.name.replace(/\([^()]*\)$/, "(HT voltage)");
+  abs.name = abs.name.replace(/\([^()]*\)$/, "(detector voltage)");
   g.warnings.push(HT_AS_ABSORBANCE);
   return channels;
 }

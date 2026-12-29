@@ -30,7 +30,7 @@ export const LAWS: [group: string, Law[]][] = [
       { name: "Two exponential decays", formula: "y = a1*exp(-x/t1) + a2*exp(-x/t2) + c" },
       { name: "Stretched exponential", formula: "y = a*exp(-(x/t)^b) + c" },
       { name: "Growth to a limit", formula: "y = a*(1 - exp(-k*x)) + c" },
-      { name: "Oscillation that dies away", formula: "y = a*exp(-x/t)*cos(2*pi*x/p + f) + c", note: "p is the time of one oscillation, and f is where it starts, in radians." },
+      { name: "Damped oscillation", formula: "y = a*exp(-x/t)*cos(2*pi*x/p + f) + c", note: "p is the time of one oscillation, and f is where it starts, in radians." },
     ],
   ],
   [
@@ -38,7 +38,7 @@ export const LAWS: [group: string, Law[]][] = [
     [
       { name: "Michaelis\u2013Menten", formula: "v = Vmax*x/(Km + x)" },
       { name: "Hill", formula: "y = a*(x/K)^n/(1 + (x/K)^n)", note: "Half of a is reached at x = K." },
-      { name: "Dose and response, four values", formula: "y = d + (a - d)/(1 + (x/c)^b)", note: "a is the value without a dose, d that at the highest, and c the dose half-way between them." },
+      { name: "Dose\u2013response, four parameters", formula: "y = d + (a - d)/(1 + (x/c)^b)", note: "a is the value without a dose, d that at the highest, and c the dose half-way between them." },
       { name: "Langmuir isotherm", formula: "q = qmax*K*x/(1 + K*x)" },
       { name: "Freundlich isotherm", formula: "q = K*x^(1/n)" },
     ],
@@ -47,7 +47,7 @@ export const LAWS: [group: string, Law[]][] = [
     "Against temperature in K",
     [
       { name: "Arrhenius", formula: "k = A*exp(-Ea/(8.314463*x))", note: "E_{a} is in J/mol.", kelvin: true, units: { Ea: "J mol-1" } },
-      { name: "Emission that fades with heat", formula: "I = I0/(1 + A*exp(-Ea/(0.08617333*x)))", note: "E_{a} is in meV.", kelvin: true, units: { Ea: "meV" } },
+      { name: "Thermal quenching of emission", formula: "I = I0/(1 + A*exp(-Ea/(0.08617333*x)))", note: "E_{a} is in meV.", kelvin: true, units: { Ea: "meV" } },
       { name: "Band gap (Varshni)", formula: "Eg = E0 - a*x^2/(x + b)", kelvin: true },
       { name: "Vogel\u2013Fulcher\u2013Tammann", formula: "y = y0*exp(B/(x - T0))", note: "For viscosities and relaxation times.", kelvin: true },
     ],
@@ -55,8 +55,8 @@ export const LAWS: [group: string, Law[]][] = [
   [
     "Bands and steps",
     [
-      { name: "Gaussian band", formula: "y = h*exp(-4*ln(2)*((x - x0)/w)^2) + c", note: "h is its height, x_{0} its place and w its full width at half of the height." },
-      { name: "Lorentzian band", formula: "y = h/(1 + 4*((x - x0)/w)^2) + c", note: "h is its height, x_{0} its place and w its full width at half of the height." },
+      { name: "Gaussian band", formula: "y = h*exp(-4*ln(2)*((x - x0)/w)^2) + c", note: "h is its height, x_{0} its place and w its full width at half maximum (FWHM)." },
+      { name: "Lorentzian band", formula: "y = h/(1 + 4*((x - x0)/w)^2) + c", note: "h is its height, x_{0} its place and w its full width at half maximum (FWHM)." },
       { name: "Step (sigmoid)", formula: "y = a + (b - a)/(1 + exp((x0 - x)/w))", note: "It goes from a to b, and is half-way at x_{0}." },
     ],
   ],

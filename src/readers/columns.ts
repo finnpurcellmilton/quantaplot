@@ -93,7 +93,7 @@ export function kindOf(header: string): Kind {
   if (/^g[\s_-]*(value|factor)?$/.test(h)) return "g";
   // Cd is cadmium, and cd/m2 the unit of brightness
   if (/mdeg|circular/.test(h) || /\bCD\b/.test(header) || /^\s*cd\s*$/.test(header)) return "cd";
-  if (/\bht\b/.test(h)) return "ht";
+  if (/\bht\b|detector voltage/.test(h)) return "ht";
   if (/%\s*t\b|\bt\s*%|transmi|^trans\.?$/.test(h)) return "transmittance";
   if (/%\s*r\b|\br\s*%|reflect|^refl?\.$/.test(h)) return "reflectance";
   if (/\babs(olute)?\.?\s+(emission|intensity|irradiance|pl|fluor)/.test(h)) return "emission";
@@ -233,7 +233,7 @@ function electrons(p: Pair, x: Float64Array, y: Float64Array, guessed: boolean):
   const kinetic = isKinetic(p.xHead) && !isBound(p.xHead);
   const [tube, photon] = PHOTONS.find(([, e]) => e > x[x.length - 1]) ?? PHOTONS[0];
   if (kinetic) {
-    warnings.push(`The file gives kinetic energies and doesn\u2019t say which X-rays were used. Binding energies were worked out for ${tube} (${photon} eV). If that is wrong, choose the X-rays beside this trace.`);
+    warnings.push(`The file gives kinetic energies and doesn\u2019t say which X-rays were used. Binding energies were calculated for ${tube} (${photon} eV). If that is wrong, choose the X-rays beside this trace.`);
     [x, y] = [x.map((v) => Number((photon - v).toFixed(5))).reverse(), Float64Array.from(y).reverse()];
   }
   const file = baseName(source);

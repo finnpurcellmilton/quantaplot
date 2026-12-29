@@ -97,7 +97,7 @@ describe("surface area", () => {
   test("a report shows its working and what to watch for", () => {
     const silica = asTrace({ ...isothermOf(SILICA, { seed: 4 }).sweeps![0], gas: { gas: "N2", temperature: 77.3, mass: 0.1 } });
     const r = report(betReport(silica));
-    expect(r.results.map((q) => q.name)).toEqual(["BET surface area", "Range of the fit", "Constant C", "One full layer", "Volume of all pores", "Mean pore diameter, 4V/A"]);
+    expect(r.results.map((q) => q.name)).toEqual(["BET surface area", "Range of the fit", "Constant C", "Monolayer capacity", "Total pore volume", "Mean pore diameter, 4V/A"]);
     expect(r.cautions).toEqual([]);
     expect(r.steps.join(" ")).toMatch(/BET equation.*A line is fitted.*Checks of Rouquerol.*Gurvich/);
     expect(r.written.result).toMatch(/^Silica: a BET surface area of 4\d\d.* m\^\{2\}\/g \(C = \d+, fitted at p\/p_\{0\} = 0\.0\d+\u20130\.\d+\) and a pore volume of 1\.0\d+ cm/);
@@ -203,10 +203,10 @@ describe("pores", () => {
   });
   test("the report of a t-plot says when there are no narrow pores", () => {
     const flat = report(tReport(asTrace({ ...isothermOf(GRAINS, { seed: 8 }).sweeps![0], name: "Grains" }), "harkins"));
-    expect(flat.results[0]).toMatchObject({ name: "Volume of micropores", value: "none found" });
+    expect(flat.results[0]).toMatchObject({ name: "Micropore volume", value: "none found" });
     expect(flat.written.result).toMatch(/^Grains: no micropores and an external surface area of 4\d/);
     const carbon = report(tReport(asTrace(isothermOf(CARBON, { low: true, seed: 8 }).sweeps![0]), "black"));
-    expect(carbon.results.map((q) => q.name)).toEqual(["Volume of micropores", "Area outside of them", "Area in micropores"]);
+    expect(carbon.results.map((q) => q.name)).toEqual(["Micropore volume", "External surface area", "Micropore area"]);
     expect(tReport(asTrace({ ...exact(100, 80), gas: { gas: "Ar", temperature: 87.3 } }), "harkins")).toMatch(/only for nitrogen at 77 K, and this is argon at 87 K/);
   });
   test("pores that were made 8 nm wide come out so on the way down", () => {
@@ -232,7 +232,7 @@ describe("pores", () => {
   test("the report of pore sizes warns of its artefacts", () => {
     const { sweeps } = isothermOf(SILICA, { seed: 10 });
     const r = report(poreReport(asTrace({ ...sweeps![1], down: true }), "harkins", "log"));
-    expect(r.results[0]).toMatchObject({ name: "Most common diameter" });
+    expect(r.results[0]).toMatchObject({ name: "Pore diameter at the maximum" });
     expect(r.results[0].value).toMatch(/^(7\.[5-9]|8\.)\d* nm$/);
     expect(r.cautions.join(" ")).toMatch(/20 to 30% too small/);
     expect(r.written.result).toMatch(/from the desorption branch\.$/);

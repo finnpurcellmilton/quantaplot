@@ -184,7 +184,7 @@ export function crystalReport(name: string, chosen: Chosen[], peaks: XrdPeak[], 
   return {
     results: chosen.map((c) => ({ name: c.crystal.name, value: c.match ? `${(100 * c.match.alike).toFixed(0)}% alike` : "chosen", note: c.match ? cellText(c.match.scale) : undefined })),
     steps: [
-      `The pattern of every crystal was worked out for ${radiationText(r)} from where its atoms are, with lines as wide as those found here, and compared with the whole measured pattern once the background is off. The cell could be up to 2.5% larger or smaller. 100% would be the same pattern.`,
+      `The pattern of every crystal was calculated for ${radiationText(r)} from where its atoms are, with lines as wide as those found here, and compared with the whole measured pattern once the background is off. The cell could be up to 2.5% larger or smaller. 100% would be the same pattern.`,
       ...(named.length ? [`Peaks and the planes behind them: ${named.join(", ")}.`] : []),
       ...chosen.map((c) => `${c.crystal.name}: ${c.crystal.source}.`),
       "This finds which crystals can be there. It can\u2019t show that nothing else is: a few percent of another crystal hide easily, and anything without order makes no peaks at all.",
@@ -265,7 +265,7 @@ export function patternReport(name: string, fit: PatternFit, input: PatternInput
   return {
     results: [...results, { name: "R_{wp}", value: `${sig(100 * fit.rwp, 3)}%`, note: `${sig(100 * fit.expected, 3)}% would be left by noise alone` }],
     steps: [
-      `The pattern of ${list(fit.phases.map((f) => f.crystal.name))} was worked out for ${radiationText(fit.radiation)} from where the atoms are, and fitted to ${fit.x.length} readings from ${degrees(fit.x[0], 1)} to ${degrees(fit.x[fit.x.length - 1], 1)} on a background with ${input.terms} terms. Each reading counts by its uncertainty, which comes from the scatter of the readings themselves.`,
+      `The pattern of ${list(fit.phases.map((f) => f.crystal.name))} was calculated for ${radiationText(fit.radiation)} from where the atoms are, and fitted to ${fit.x.length} readings from ${degrees(fit.x[0], 1)} to ${degrees(fit.x[fit.x.length - 1], 1)} on a background with ${input.terms} terms. Each reading counts by its uncertainty, which comes from the scatter of the readings themselves.`,
       `${input.loose ? "The cell and the width of the lines" : "The cell, the width of the lines and how much the atoms move"} were changed until the differences were smallest. The atoms stay at their listed places in the cell.${shifted}${input.loose ? " Every line had a strength of its own, for crystals that lie in the same direction." : ""}`,
       first.limit
         ? `The lines of ${first.crystal.name} are hardly wider than the ${o.instrument}\u00b0 that the diffractometer gives. Even if small crystals made all of their width, ${sig(first.limit, 3)} \u00c5^{\u22121} in 1/d, the size would be K over this width = ${o.K}/${sig(first.limit, 3)} \u00c5 = ${sig(sizeOf(first, o.K).v, 3)} nm, so it is larger.`

@@ -3384,6 +3384,7 @@ async function styling() {
   await page.press("#g0", "Tab");
   await page.fill("#g1", "480");
   await page.press("#g1", "Tab");
+  await settled();
   check("an inset has an axis of its own", (await page.inputValue("#g0")) === "440" && (await page.inputValue("#g1")) === "480" && (await caption()).includes("440 to 480 nm is left out"));
   await page.fill("#g0", "");
   await page.fill("#g1", "");

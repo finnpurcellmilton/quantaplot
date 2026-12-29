@@ -12,6 +12,9 @@ import { isPlane, planeGroupName } from "./planes";
 import type { Trace } from "../core/trace";
 import type { PanelState } from "./panels";
 
+/** What work is called until it is opened from a file. */
+export const NEW_WORK = "work.quantaplot";
+
 /** The state of the page. */
 export const now: {
   traces: Trace[];
@@ -106,7 +109,7 @@ export const now: {
   suited: 0.76,
   dragFrom: null,
   turning: null,
-  workName: "work.quantaplot",
+  workName: NEW_WORK,
   restoring: false,
   styled: "",
 };
@@ -125,6 +128,8 @@ export const PLANE_CONTROLS = ["plane-low", "plane-down", "plane-diagonal", "pla
 export const OHM_CONTROLS = ["ohms", "equal", "decades"];
 export const OWN_CONTROLS = [...BAR_CONTROLS, ...PLANE_CONTROLS, ...OHM_CONTROLS, "as", "amps", "exo", "flat", "stack", "spacing", "log", "jacobian", "marks", "colors", "legend", "strip", "xlabel", "ylabel", "at", "rlabel", "tint", "above", "xstep", "ystep", "tall", "xlog", "taken"];
 export const SHARED_CONTROLS = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid"];
+/** Those that make up the look of a figure, and not what it shows. */
+export const LOOK = [...SHARED_CONTROLS, ...BAR_CONTROLS.filter((id) => id !== "bars-order"), "colors", "legend", "strip", "tint", "marks"];
 /** What controls stand at that are missing from work saved before they were there. */
 export const NEWER: Controls = { exo: "auto", amps: "auto", "plane-low": "0", "plane-down": true, "plane-diagonal": true, "plane-over": "auto", "plane-beside": "auto", ohms: "auto", equal: true, decades: false, "bars-as": "group", "bars-error": "auto", "bars-order": "given", "bars-dots": true, "bars-values": false, "bars-each": false, marks: "auto", rlabel: "", tint: true, above: "", xstep: "", ystep: "", frame: "box", grid: false, tall: "1", xlog: true, taken: "auto" };
 export type Controls = Record<string, string | boolean>;

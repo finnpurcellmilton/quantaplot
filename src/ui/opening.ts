@@ -221,10 +221,9 @@ export async function take(o: Opened, from: string): Promise<void> {
   }
   if ("work" in o) {
     const stored = readWork(o.work);
-    const work: Work = { ...stored, traces: await Promise.all(stored.traces.map(unpackSpectrum)), pictures: await Promise.all(stored.pictures.map(unpackPicture)) };
+    const work: Work = { ...stored, traces: await Promise.all(stored.traces.map(unpackSpectrum)), pictures: await Promise.all(stored.pictures.map(unpackPicture)), name: from };
     const before = anything() || structures.count() || chemistry.count() ? snapshot() : null;
     await restoreWork(work);
-    now.workName = from;
     if (before) offer(`${from} took the place of what was on the page.`, "Go back", () => restoreWork(before));
     return;
   }

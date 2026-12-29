@@ -115,6 +115,8 @@ export interface Work extends Plot {
   text?: unknown;
   /** The equations and structures of the other page, and whether that page was on screen. */
   chemistry?: Pieces & { shown?: boolean };
+  /** The file that it came from, under whose name it is saved again. It isn't written into the file. */
+  name?: string;
 }
 
 export const isWork = (top: string): boolean => /^\ufeff?\s*\{\s*"app"\s*:\s*"quantaplot"/.test(top);
@@ -123,7 +125,7 @@ export const isWork = (top: string): boolean => /^\ufeff?\s*\{\s*"app"\s*:\s*"qu
 export type StoredWork = Omit<Work, "pictures" | "traces"> & { pictures: PackedPicture[]; traces: PackedTrace[] };
 
 export function writeWork(w: Omit<StoredWork, "traces"> & { traces: (Trace | PackedTrace)[] }, version: string): string {
-  const { traces, pictures, ...rest } = w;
+  const { traces, pictures, name: _, ...rest } = w;
   const head = { app: APP, format: FORMAT, version, about: "Work saved from Quantaplot, https://finnpurcellmilton.github.io/quantaplot/. Open it there to go on with it. The traces are listed under \"traces\", with their numbers under \"x\" and \"y\"." };
   // one trace to a line, which keeps the rest easy to read
   const lines = traces.map((t) => {

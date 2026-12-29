@@ -13,10 +13,10 @@ import type { NoteItem } from "./notes";
 import type { Item } from "./structures";
 import { build, draw, setGroup } from "./figure";
 import { namesOf, update } from "./list";
-import { $, beside, type Controls, IMAGE, input, lower, now, OWN_CONTROLS, paper, select, several, SHARED_CONTROLS, shown } from "./now";
+import { $, beside, type Controls, IMAGE, input, lower, NEWER, now, OWN_CONTROLS, paper, select, several, SHARED_CONTROLS, shown } from "./now";
 import { offer } from "./pages";
 import { leave } from "./pointer";
-import { restoreWork, snapshot } from "./restoring";
+import { bringBack, snapshot } from "./restoring";
 import { anything, chooseScale, filled, firstGroup, ownView } from "./scale";
 import { restyle } from "./styling";
 import { insets, measure, micrographs, notes, past, structures, writeup } from "./tools";
@@ -50,6 +50,17 @@ export function setControls(saved: Controls): void {
 }
 
 /** Take the settings of the panel at hand out of use. */
+/** Put controls back to where they stand on a new page. */
+export function asNew(ids: string[]): void {
+  for (const id of ids) {
+    const c = $<HTMLInputElement | HTMLSelectElement>(id);
+    if (c instanceof HTMLSelectElement) c.selectedIndex = 0;
+    else if (c.type === "checkbox") c.checked = c.defaultChecked;
+    // browsers keep no default for a hidden one
+    else c.value = c.type === "hidden" ? String(NEWER[id]) : c.defaultValue;
+  }
+}
+
 export function leavePanel(): PanelState {
   return {
     visible: new Set(now.traces.filter((t) => t.visible).map((t) => t.id)),
@@ -187,12 +198,7 @@ export function addPanel(fill?: () => void): void {
   [now.active, now.wideNow, now.whole, now.kept] = [now.panels.length - 1, false, false, null];
   [now.heights, now.onRight, now.gap, now.halfGap] = [{}, new Set(), undefined, ["", ""]];
   restyle();
-  for (const id of OWN_CONTROLS) {
-    const c = $<HTMLInputElement | HTMLSelectElement>(id);
-    if (c instanceof HTMLSelectElement) c.selectedIndex = 0;
-    else if (c.type === "checkbox") c.checked = c.defaultChecked;
-    else c.value = c.defaultValue;
-  }
+  asNew(OWN_CONTROLS);
   for (const t of now.traces) t.visible = fresh !== undefined && ticked.has(t.id) && groupOf(t) === next;
   [now.normalise, now.normaliseChosen] = ["none", false];
   setGroup(next);
@@ -254,7 +260,7 @@ function removePanel(i: number): void {
   restyle();
   now.unsaved = true;
   update();
-  offer(`${what} was removed. Its traces are still in the list.`, "Bring it back", () => restoreWork(before));
+  offer(`${what} was removed. Its traces are still in the list.`, "Bring it back", () => bringBack(before));
 }
 
 /** Panels with what is drawn inside them, as places in the list. */

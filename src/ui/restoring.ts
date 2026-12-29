@@ -4,7 +4,7 @@ import type { Normalise } from "../core/process";
 import type { Plot, Work } from "../core/work";
 import { ownCrystals, setCrystals } from "./book";
 import { update } from "./list";
-import { NEWER, now, OWN_CONTROLS, select, several, SHARED_CONTROLS } from "./now";
+import { NEW_WORK, NEWER, now, OWN_CONTROLS, select, several, SHARED_CONTROLS } from "./now";
 import { pageNow, problem, turn } from "./pages";
 import { controlsNow, each, leavePanel, type PanelState, setControls } from "./panels";
 import { anything, filled, firstGroup } from "./scale";
@@ -23,6 +23,7 @@ export function figureWork(): Work {
     ...plotNow(true),
     ...(ownCrystals().length && { crystals: ownCrystals() }),
     text: structuredClone(writeup.save()),
+    name: now.workName,
     ...(several() && { panels: each((i) => ({ ...plotNow(false), wide: now.panels[i].wide, ...(i && now.panels[i].inset && { inset: now.panels[i].inset }), visible: now.traces.filter((t) => t.visible).map((t) => t.id) })), active: now.active, whole: now.whole }),
   };
 }
@@ -69,6 +70,9 @@ export async function restoreWork(w: Work): Promise<void> {
   now.unsaved = false;
 }
 
+/** Put a figure back that was removed. The equations on the other page stay as they are, since they may have changed by now. */
+export const bringBack = (before: Work): Promise<void> => restoreWork({ ...before, chemistry: snapshot().chemistry });
+
 export async function restoreFigure(w: Work): Promise<void> {
   measure.reset();
   micrographs.reset();
@@ -77,6 +81,7 @@ export async function restoreFigure(w: Work): Promise<void> {
   [now.panels, now.active, now.whole, now.kept] = [[], 0, false, null];
   now.traces = w.traces;
   now.nextId = Math.max(now.nextId, ...now.traces.map((t) => t.id + 1));
+  now.workName = w.name ?? NEW_WORK;
   try {
     // the other panels first, so that the one that was on screen ends up there
     const states: PanelState[] = [];

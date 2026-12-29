@@ -13,7 +13,7 @@ import { symbols } from "./symbols";
 import type { Trace } from "../core/trace";
 import { draw, setGroup } from "./figure";
 import { update } from "./list";
-import { $, BAR_CONTROLS, BARS, input, NEWER, now, OHM_CONTROLS, on, OWN_CONTROLS, PLANE_CONTROLS, select, SHARED_CONTROLS, shown, tidyNumber } from "./now";
+import { $, BAR_CONTROLS, BARS, input, LOOK, NEWER, now, OHM_CONTROLS, on, OWN_CONTROLS, PLANE_CONTROLS, select, shown, tidyNumber } from "./now";
 import { add, take } from "./opening";
 import { pageNow, turn } from "./pages";
 import { controlsNow, each, setControls } from "./panels";
@@ -116,9 +116,6 @@ $("two-axes").addEventListener("click", () => {
   update();
 });
 symbols($("symbols"), $("page-figure"), input("xlabel"));
-
-/** Settings that make up the look of a figure, and not what it shows. */
-const LOOK = [...SHARED_CONTROLS, ...BAR_CONTROLS.filter((id) => id !== "bars-order"), "colors", "legend", "strip", "tint", "marks"];
 
 createLooks($("looks"), {
   now: (): Look => ({ controls: controlsNow(LOOK), traces: shown().filter((t) => t.scan === undefined).map(({ color, style }) => ({ color, style })) }),

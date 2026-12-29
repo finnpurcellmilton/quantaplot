@@ -26,7 +26,7 @@ import { createWriteup } from "./writeup";
 import { controls } from "./controls";
 import { build, draw, figureNow, look, quick, setGroup, told } from "./figure";
 import { treatedAgain, update } from "./list";
-import { $, BARS, IMAGE, inGroup, input, now, on, paper, select, several, shown, val } from "./now";
+import { $, BARS, IMAGE, inGroup, input, NEW_WORK, now, on, paper, select, several, shown, val } from "./now";
 import { add, choices, open, sameKind, take } from "./opening";
 import { offer, problem, turn } from "./pages";
 import { addPanel, each, openPanel, setInset } from "./panels";
@@ -328,7 +328,7 @@ export const drafts = createDrafts($("drafts"), $<HTMLInputElement>("keep-draft"
   // the same way as a file, so that nothing is taken on trust, and what older versions wrote is understood
   async open(work, by) {
     const [packed, pictures] = await Promise.all([Promise.all(work.traces.map(packSpectrum)), Promise.all(work.pictures.map(packPicture))]);
-    await take({ work: writeWork({ ...work, traces: packed, pictures }, by) }, "work.quantaplot");
+    await take({ work: writeWork({ ...work, traces: packed, pictures }, by) }, work.name ?? NEW_WORK);
     now.unsaved = true;
     drafts.note();
   },

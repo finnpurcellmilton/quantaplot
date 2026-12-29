@@ -59,6 +59,12 @@ async function until(holds) {
   return false;
 }
 
+/** Where two things that came out of JSON differ, such as "view.unit: "nm" and "eV"". */
+function differences(a, b, at = "") {
+  if ([a, b].some((v) => typeof v !== "object" || v === null)) return a === b ? [] : [`${at}: ${[a, b].map((v) => String(JSON.stringify(v)).slice(0, 60)).join(" and ")}`];
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => differences(a[k], b[k], at ? `${at}.${k}` : k));
+}
+
 /** Remove the traces and pictures of every tab but these. */
 async function only(page, ...tabs) {
   for (const name of await page.locator("#tabs button").allInnerTexts()) {
@@ -415,6 +421,8 @@ async function saving() {
   await page.selectOption("#legend", "tl");
   await page.click("#settings summary");
   await page.fill("#ylabel", "Signal^{2}");
+  await page.click('#tools button:text-is("Quantum yield")');
+  await page.getByLabel("Excitation wavelength in nm").fill("470");
   await page.click('#tools button:text-is("Peaks")');
   await page.locator("#measure table input[type=checkbox]").first().check();
   await page.click("#keep-measurement");
@@ -491,6 +499,25 @@ async function saving() {
   await give("broken.quantaplot", saved.bytes.subarray(0, 5000));
   await page.waitForSelector("#problems .warn");
   check("damaged work changes nothing", (await page.locator("#problems").innerText()).includes("damaged") && alike(back, await state()).length === 0, alike(back, await state()).join());
+
+  // the next work is like the first one on a new page, but for the look of the figure
+  await page.click("#stack");
+  await page.click("#clear");
+  const next = async () => {
+    await give("next.csv", Buffer.from(`nm,next\n${wave.map((x, i) => `${x},${band(500)[i]}`).join("\n")}`));
+    await page.waitForFunction(() => held() === 1);
+    await settled();
+    const { name, bytes } = await keep(() => page.click("#work"));
+    const { version, traces, controls, ...rest } = JSON.parse(bytes);
+    for (const id of ["legend", "size", "font", "line", "ratio", "marks", "colors"]) delete controls[id];
+    delete rest.text.open;
+    return { name, controls, ...rest };
+  };
+  const used = await next();
+  await page.close();
+  page = await open();
+  const kept = differences(used, await next());
+  check("nothing that was typed or set stays for the next work", kept.length === 0, kept.join("; "));
   await page.close();
 }
 

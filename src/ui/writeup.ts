@@ -231,6 +231,10 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
   const reset = () => {
     edited.clear();
     for (const p of Object.values(parts)) p.again.hidden = true;
+    for (const [key] of FIELDS) {
+      labels[key].querySelector("input")!.value = "";
+      delete about[key];
+    }
   };
 
   return {

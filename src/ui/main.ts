@@ -6,11 +6,12 @@ import { looksLikeMolfile } from "../readers/molecule";
 import { setCrystals } from "./book";
 import { filesIn } from "./folders";
 import { update } from "./list";
-import { $, input, now } from "./now";
+import { $, input, LOOK, NEW_WORK, now, OWN_CONTROLS } from "./now";
 import { open, takeFile } from "./opening";
 import { offer, pageNow, problem, turn, turned } from "./pages";
 import { PASTED } from "./reread";
-import { restoreWork, snapshot } from "./restoring";
+import { asNew } from "./panels";
+import { bringBack, snapshot } from "./restoring";
 import { size } from "./styling";
 import { chemistry, measure, micrographs, notes, past, prepare, structures, writeup } from "./tools";
 // these only listen to the page, and need the tools to be there
@@ -45,16 +46,17 @@ $("clear").addEventListener("click", () => {
   now.traces = [];
   notes.reset();
   [now.heights, now.onRight, now.gap, now.halfGap, now.parked] = [{}, new Set(), undefined, ["", ""], {}];
-  for (const id of ["xlabel", "ylabel", "rlabel", "above", "xstep", "ystep"]) input(id).value = "";
+  // the next figure can look the same, but what was set for this one says nothing about it
+  asNew(OWN_CONTROLS.filter((id) => !LOOK.includes(id)));
+  now.workName = NEW_WORK;
   now.group = "photon";
   now.range = undefined;
   now.normalise = "none";
   now.normaliseChosen = false;
   $("problems").replaceChildren();
   update();
-  // the other page stays as it is, and may have changed by then
   $("saved").textContent = "";
-  now.regret = offer("Everything was removed.", "Bring it back", () => restoreWork({ ...before, chemistry: snapshot().chemistry }));
+  now.regret = offer("Everything was removed.", "Bring it back", () => bringBack(before));
   now.unsaved = false;
 });
 

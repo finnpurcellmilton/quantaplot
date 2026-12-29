@@ -925,12 +925,10 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     reset(): void {
       for (const t of Object.values(own)) t.reset();
       many?.reset();
-      named = [];
       kept.clear();
-      gap.range = undefined;
-      qy.sample = [{ typed: "" }];
-      qy.reference = [{ typed: "" }];
       if (tool) open(tool);
+      // the light and the solvent of these samples say nothing about the next ones
+      ({ named, peaks, stokes, gap, qy } = blank());
     },
   };
 }

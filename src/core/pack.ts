@@ -52,33 +52,27 @@ export async function unpackPicture({ pixels, colors, others, ...about }: Packed
   let lost = 0;
   for (const { zlib, ...l } of others ?? []) {
     try {
-      const bytes = await unsqueeze(zlib);
-      if (bytes.length !== l.width * l.height * 4) throw new Error("too short");
-      layers.push({ ...l, data: new Float32Array(bytes.buffer) });
+      layers.push({ ...l, data: new Float32Array((await unsqueeze(zlib, l.width * l.height * 4)).buffer) });
     } catch {
       lost++;
     }
   }
   const rest = { ...about, ...(layers.length && { others: layers }), ...(lost && { warnings: [...about.warnings, "Another channel of this picture is damaged in the saved work, and was left out."] }) };
-  const unpack = async (s: string) => {
+  const unpack = async (s: string, bytes: number) => {
     try {
-      return await unsqueeze(s);
+      return (await unsqueeze(s, n * bytes)).buffer;
     } catch {
       throw damaged(rest.name);
     }
   };
-  const bytes = await unpack(pixels.zlib);
   const Type = TYPES[pixels.type];
-  if (bytes.length !== n * Type.BYTES_PER_ELEMENT) throw damaged(rest.name);
-  const data: Pixels = new Type(bytes.buffer);
+  const data: Pixels = new Type(await unpack(pixels.zlib, Type.BYTES_PER_ELEMENT));
   if (!colors) {
     const p: Picture = { ...rest, data };
     if (p.level) relevel(p, p.level);
     return p;
   }
-  const c = await unpack(colors);
-  if (c.length !== 4 * n) throw damaged(rest.name);
-  return { ...rest, data, color: new Uint8ClampedArray(c.buffer) };
+  return { ...rest, data, color: new Uint8ClampedArray(await unpack(colors, 4)) };
 }
 
 /* ---------- NMR ---------- */

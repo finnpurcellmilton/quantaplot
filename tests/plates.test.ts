@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderFigure, type FigureOptions } from "../src/core/figure";
 import { autoLook, barLength, brightness, compact, cropFor, develop, greyOf, lengthText, toNm, type Micrograph, type Pixels } from "../src/core/micrograph";
 import { aboutPictures, pictureCaption, pictureFrom, type Picture } from "../src/core/microscopy";
 import { packPicture, unpackPicture } from "../src/core/pack";
+import { squeeze } from "../src/core/packing";
 import { renderPlate, type Plate } from "../src/core/plate";
 import { openWork, readWork, writeWork, type StoredWork } from "../src/core/work";
 import { caption, methods } from "../src/core/writeup";
@@ -130,6 +131,22 @@ describe("saved work with pictures", () => {
     expect((await opened(two.slice(0, two.lastIndexOf('"zlib"') + 30))).slice(0, 2)).toEqual(["dots", damaged("rods")]);
     const odd = readWork(change((p) => Object.assign(p, { particles: [{ x: "a" }, 5], spots: 3, pixel: -1, look: null }))).pictures[0];
     expect([odd.particles, odd.spots, odd.pixel, Number.isFinite(odd.look.white)]).toEqual([[], [], undefined, true]);
+  });
+
+  afterEach(() => vi.unstubAllGlobals());
+  it("stops unpacking as soon as there is more than the file says", async () => {
+    const packed = await packPicture(picture());
+    // 22 kB of text that stand for 16 MB
+    const zlib = await squeeze(new Uint8Array(2 ** 24));
+    const Real = DecompressionStream;
+    let seen = 0;
+    vi.stubGlobal("DecompressionStream", function (how: CompressionFormat) {
+      const { readable, writable } = new Real(how);
+      return { writable, readable: readable.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({ transform: (c, to) => ((seen += c.length), to.enqueue(c)) })) };
+    });
+    await expect(unpackPicture({ ...packed, pixels: { type: "u8", zlib } })).rejects.toThrow("The picture dots is damaged");
+    await expect(unpackPicture({ ...packed, colors: zlib })).rejects.toThrow("The picture dots is damaged");
+    expect(seen).toBeLessThan(2 ** 20);
   });
 
   it("opens work from before there were pictures", () => {

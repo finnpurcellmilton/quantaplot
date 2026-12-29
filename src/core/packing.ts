@@ -1,3 +1,5 @@
+import { inflate } from "../readers/zip";
+
 /* Numbers in saved work. They are packed (deflate) and written in base64, as JSON holds only text. */
 
 export async function through(bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream): Promise<Uint8Array<ArrayBuffer>> {
@@ -19,7 +21,8 @@ function fromBase64(s: string): Uint8Array<ArrayBuffer> {
 }
 
 export const squeeze = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> => toBase64(await through(bytes, new CompressionStream("deflate")));
-export const unsqueeze = (s: string): Promise<Uint8Array<ArrayBuffer>> => through(fromBase64(s), new DecompressionStream("deflate"));
+/** Exactly so many bytes. A text of a few letters can stand for a gigabyte, so it stops as soon as there are more. */
+export const unsqueeze = async (s: string, size: number): Promise<Uint8Array<ArrayBuffer>> => inflate(fromBase64(s), size, "deflate");
 
 /** The numbers of a file never change, so they are packed only the first time that the work is saved. */
 export const done = new WeakMap<object, string>();
@@ -37,9 +40,7 @@ export async function packed(...lists: (Float64Array | Float32Array)[]): Promise
 }
 
 export async function unpacked(zlib: string, points: number, times: number): Promise<Float32Array[]> {
-  const bytes = await unsqueeze(zlib);
-  if (bytes.length !== 4 * points * times) throw new Error("too short");
-  const all = new Float32Array(bytes.buffer);
+  const all = new Float32Array((await unsqueeze(zlib, 4 * points * times)).buffer);
   return Array.from({ length: times }, (_, k) => all.slice(k * points, (k + 1) * points));
 }
 

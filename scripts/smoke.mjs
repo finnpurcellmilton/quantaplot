@@ -6892,6 +6892,11 @@ async function colours() {
   await give("absorption", "dots", "rods", "plates");
   await give("emission", "plates", "dots", "rods");
   const first = Object.fromEntries((await list()).slice(0, 3));
+  // the list is narrow in the window of a laptop
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const [measures, looks] = await Promise.all(["select", "[data-look]"].map((part) => rows.first().locator(`.more ${part}`).boundingBox()));
+  check("the button for the look of a trace is beside its menu", looks.x > measures.x + measures.width && looks.y < measures.y + measures.height, JSON.stringify([measures, looks]));
+  await page.setViewportSize(WIDE);
   check("the absorption and the emission of a sample have one colour", new Set(Object.values(first)).size === 3 && (await list()).every(([n, c]) => c === first[n]), JSON.stringify(await list()));
   const inKey = () => page.locator("#figure text").evaluateAll((l) => l.map((t) => t.textContent).filter((s) => /^(dots|rods|plates)$/.test(s)).join());
   check("the key names each sample once", (await inKey()) === "dots,rods,plates", await inKey());

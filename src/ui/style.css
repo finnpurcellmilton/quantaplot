@@ -132,7 +132,7 @@ textarea.name { display: block; max-height: 12em; resize: none; field-sizing: co
 .items .remove { padding: .1rem .5rem; border-color: transparent; background: none; color: var(--soft); font-size: 1.1rem; line-height: 1.2; }
 .items .remove:hover { color: var(--ink); }
 .items .more { grid-column: 3 / -1; display: flex; gap: .4rem; align-items: center; color: var(--soft); font-size: .85rem; }
-.items .more:has(> :nth-child(3)) { flex-wrap: wrap; }
+.items .more:has(> :nth-child(3 of :not([hidden]))) { flex-wrap: wrap; }
 .items .more select { padding: .1rem .25rem; font-size: .85rem; }
 .items .warn { grid-column: 1 / -1; }
 .items .ramp { width: 1.4rem; height: 1.4rem; border: 1px solid var(--edge); border-radius: 4px; background: linear-gradient(to top, #440154, #3b528b, #21918c, #5ec962, #fde725); }

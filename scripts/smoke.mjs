@@ -579,7 +579,7 @@ async function mistakes(errors) {
   check("at the top of the page, once", (await line.count()) === 1 && (await line.innerText()).includes("\u201cError: made up, too\u201d") && (await line.boundingBox()).y < 100, await line.innerText());
   await page.screenshot({ path: join(pictures, "mistake.png") });
   const [work] = await Promise.all([page.waitForEvent("download"), line.locator('button:text-is("Save your work")').click()]);
-  check("with a button that saves the work", work.suggestedFilename() === "work.quantaplot", work.suggestedFilename());
+  check("with a button that saves the work", /^Work \S.*\.quantaplot$/.test(work.suggestedFilename()), work.suggestedFilename());
   await line.locator('button:text-is("Close this")').click();
   check("and one that closes it", (await line.count()) === 0);
   check("a page that works doesn't call the browser old", (await page.locator("#not-started").count()) === 0);
@@ -809,16 +809,18 @@ async function saving(errors) {
 
 /** The settings that hold for the whole figure. Every other one belongs to the panel at hand. */
 const WHOLE = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid", "by-name", "old-colors"];
+/** Those that aren't a setting of the figure: whether copies are kept, and the width that a figure goes back to when its second panel goes. */
+const UNSEEN = ["keep-draft", "one-column"];
 /** What the next figure takes over on purpose once everything was removed: the look of the last one. */
 const LOOK = ["size", "ratio", "font", "line", "dpi", "columns", "letters", "frame", "grid", "bars-as", "bars-error", "bars-dots", "bars-values", "bars-each", "colors", "legend", "strip", "tint", "marks"];
 
 /** Give every setting that is offered another value than on a new page, those of the panel at hand or those of the whole figure, and say which ones there were. */
 const switchOn = (page, { whole = false, choose = true } = {}) =>
   page.evaluate(
-    ([WHOLE, whole, choose]) => {
+    ([WHOLE, UNSEEN, whole, choose]) => {
       const box = (id) => document.getElementById(id);
       const offered = (c) => !c.closest("[hidden]");
-      const there = (kind) => [...document.querySelectorAll("#settings :is(input, select)")].filter((c) => c.matches("select, [type=checkbox]") === kind && offered(c) && !c.closest("#looks, #styling") && c.id !== "keep-draft" && WHOLE.includes(c.id) === whole);
+      const there = (kind) => [...document.querySelectorAll("#settings :is(input, select)")].filter((c) => c.matches("select, [type=checkbox]") === kind && offered(c) && !c.closest("#looks, #styling") && !UNSEEN.includes(c.id) && WHOLE.includes(c.id) === whole);
       const done = [];
       const set = (c, v) => {
         if (c.type === "checkbox") c.checked = v;
@@ -851,7 +853,7 @@ const switchOn = (page, { whole = false, choose = true } = {}) =>
       }
       return done;
     },
-    [WHOLE, whole, choose],
+    [WHOLE, UNSEEN, whole, choose],
   );
 
 /** What the settings on the page stand at, those that are offered and those that were `asked` for, and the drawing piece by piece. */
@@ -937,7 +939,7 @@ async function settings() {
     panels.push({ name: await page.locator('#tabs [aria-pressed="true"]').innerText(), asked, was: await standing(page, asked) });
   }
   const changed = async (i, was = panels[i].was) => unlike(was, await standing(page, panels[i].asked), panels[i].name);
-  const all = await page.locator("#settings :is(input, select)").evaluateAll((l) => l.filter((c) => !c.closest("#looks, #styling") && !["keep-draft", "old-colors"].includes(c.id)).map((c) => c.id));
+  const all = await page.locator("#settings :is(input, select)").evaluateAll((l, UNSEEN) => l.filter((c) => !c.closest("#looks, #styling") && ![...UNSEEN, "old-colors"].includes(c.id)).map((c) => c.id), UNSEEN);
   // the older colours are only offered with work that was saved with them
   none("every setting of a figure is switched on in one of these panels", all.filter((id) => !whole.includes(id) && !panels.some((p) => p.asked.includes(id))));
 

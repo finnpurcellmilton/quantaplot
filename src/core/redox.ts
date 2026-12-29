@@ -1,4 +1,5 @@
 import { AMPERES, ampsText, fittingUnit } from "./currents";
+import { coefficientText } from "./diffusion";
 import { lineFit } from "./fit";
 import { CITE } from "./sources";
 import { conventionOf, couplesOf, redoxPeaks, type Couple, type RedoxPeak, type Search, type Way } from "./voltammetry";
@@ -234,6 +235,19 @@ export interface RatePoint {
   e: number;
   /** There was too little level current before the peak for a sure height. */
   short?: boolean;
+  /** How far it is from its partner on the way back, and from where it has half its height, both in V and as recorded. */
+  apart?: number;
+  wide?: number;
+}
+
+/** A peak among those at other scan rates. A resistance in \u03a9 that was taken out has moved the peaks together, but the currents are still as small as it made them, so it counts here. */
+export function ratePoint(name: string, rate: number, p: RedoxPeak, couple?: Couple, ohms = 0): RatePoint {
+  return {
+    name, rate, i: p.height, e: p.e,
+    ...(p.short && { short: true }),
+    ...(couple && { apart: couple.apart + ohms * (Math.abs(couple.ox.top) + Math.abs(couple.red.top)) }),
+    ...(p.half !== undefined && { wide: Math.abs(p.e - p.half) + (ohms * p.height) / 2 }),
+  };
 }
 
 export interface RateFit {
@@ -282,6 +296,37 @@ export function diffusionOf(f: RateFit, a: RateAbout): number | null {
   return (f.slope / (RANDLES * a.n ** 1.5 * area * (a.amount * 1e-6))) ** 2;
 }
 
+/**
+ * What the distances of the peaks say about the electrons, or how steeply the peaks rise where one has no partner. The
+ * limits, in mV for one electron, and how much of D is lost in per cent, are from simulated curves of slow electrons and of
+ * solutions that resist: at the limit it is 8 to 15%.
+ */
+function paceOf(points: RatePoint[], n: number): { is: "slow" | "fast" | "close"; paired: boolean; said: string; lost: number } | null {
+  const paired = points.every((p) => p.apart !== undefined);
+  const all = points.map((p) => 1000 * ((paired ? p.apart : p.wide) ?? NaN));
+  const [low, high] = [Math.min(...all), Math.max(...all)];
+  if (!(high > 0)) return null;
+  const [close, slow] = paired ? [50, 70] : [40, 64];
+  const range = `${low.toFixed(0)}${low.toFixed(0) === high.toFixed(0) ? "" : ` to ${high.toFixed(0)}`} mV`;
+  return {
+    is: high > slow / n ? "slow" : high < close / n ? "close" : "fast", paired,
+    said: `${paired ? `the peaks were recorded ${range} apart` : `the peaks rise from half their height to the top within ${range}`}, where electrons that are exchanged fast give ${((paired ? FAST : HALF) / n).toFixed(0)} mV`,
+    lost: !paired || high > 120 / n ? 40 : high > 90 / n ? 30 : 20,
+  };
+}
+
+/** D as it is given: with one standard error from the line or, where the currents are too small, as the least that it can be. */
+export function coefficientOf(f: RateFit, a: RateAbout, points: RatePoint[]): { least: boolean; value: string } | null {
+  const D = diffusionOf(f, a);
+  if (D === null) return null;
+  const least = paceOf(points, a.n)?.is === "slow";
+  // 2.69 itself is known to three digits, so no error is smaller than half a per cent
+  const error = D * Math.max(0.005, (2 * (f.slopeSE ?? 0)) / Math.abs(f.slope));
+  return { least, value: `${least ? figure(D, 2) : coefficientText(D, error)} cm^{2}/s` };
+}
+
+const capital = (s: string): string => s[0].toUpperCase() + s.slice(1);
+
 export function rateReport(points: RatePoint[], a: RateAbout): Report | null {
   const f = rateFit(points);
   if (!f) return null;
@@ -291,10 +336,12 @@ export function rateReport(points: RatePoint[], a: RateAbout): Report | null {
   const name = a.ox ? "i_{pa}" : "i_{pc}";
   const rates = points.map((p) => p.rate).sort((p, q) => p - q);
   const range = `${figure(1000 * rates[0], 3)} to ${figure(1000 * rates[rates.length - 1], 3)} mV/s`;
-  const power = `${f.power.toFixed(2)}${f.powerSE ? ` \u00b1 ${f.powerSE.toFixed(2)}` : ""}`;
+  const power = `${f.power.toFixed(2)}${f.powerSE ? ` \u00b1 ${Math.max(f.powerSE, 0.01).toFixed(2)}` : ""}`;
   const D = diffusionOf(f, a);
+  const given = coefficientOf(f, a, points);
+  const pace = paceOf(points, a.n);
   const results: Report["results"] = [
-    { name: "Power of the scan rate", value: power, note: "0.5 for diffusion, 1 for what sticks to the electrode" },
+    { name: "Power of the scan rate", value: power, note: "\u00b1 is one standard error. 0.5 for diffusion, 1 for what sticks to the electrode" },
     { name: "Slope against \u221av", value: `${by(f.slope)} ${unit} (V/s)^{\u22121/2}`, note: `R^{2} = ${f.r2.toFixed(4)}` },
   ];
   const steps = [
@@ -309,21 +356,29 @@ export function rateReport(points: RatePoint[], a: RateAbout): Report | null {
   if (f.power > 0.65) cautions.push("The current grows faster than with the square root of the scan rate. Some or all of the substance sticks to the electrode, and then the diffusion coefficient below means nothing.");
   else if (f.power < 0.4) cautions.push("The current grows more slowly than with the square root of the scan rate. That happens with a small electrode or a stirred solution, or when the resistance of the solution holds the current back at high rates.");
   const sources = [CITE.nicholson64, CITE.elgrishi];
-  if (D !== null) {
-    results.unshift({ name: "Diffusion coefficient D", value: `${figure(D, 3)} cm^{2}/s`, note: `for n = ${a.n}` });
+  const method: Report["written"]["method"] = [];
+  if (D !== null && given) {
+    results.unshift({ name: "Diffusion coefficient D", value: `${given.least ? "at least " : ""}${given.value}`, note: `for n = ${a.n}${given.least ? "" : ", \u00b1 is one standard error"}` });
     const area = a.density ? "" : ` \u00d7 ${figure(a.area!)}`;
     steps.push(
       `After Randles and \u0160ev\u010d\u00edk, for electrons that are exchanged fast at 25 \u00b0C: ${name}${a.density ? "/A" : ""} = 2.69 \u00d7 10^{5} n^{3/2} ${a.density ? "" : "A "}D^{1/2} C v^{1/2}, with ${a.density ? "" : "A in cm^{2}, "}D in cm^{2}/s and C in mol/cm^{3}.`,
       `D = [slope/(2.69 \u00d7 10^{5} n^{3/2} ${a.density ? "" : "A "}C)]^{2} = [${figure(f.slope)}/(2.69 \u00d7 10^{5} \u00d7 ${figure(a.n ** 1.5, 3)}${area} \u00d7 ${figure(a.amount! * 1e-6)})]^{2} = ${figure(D, 3)} cm^{2}/s.`,
     );
-    cautions.push("This holds for a flat electrode in a still solution and electrons that are exchanged fast. The peak separation should be near 59/n mV and stay the same at all scan rates.");
+    if (!given.least) steps.push("The standard error of D is twice that of the slope, in per cent. It says how far the points scatter around the line. The errors of the area and the concentration come on top.");
+    if (!pace) cautions.push("Nothing here shows whether the electrons are exchanged fast. If they are slow, D is too small by up to about 40%.");
+    else if (pace.is === "slow") cautions.push(`${capital(pace.said)}. So they are slow here, or the solution resists. Either makes the currents too small, and D with them by up to about ${pace.lost}%${pace.lost < 40 ? "" : ", or by more where the solution resists much"}. Slower scans and more salt help.${a.n > 1 ? ` Fewer electrons at once than ${figure(a.n)} would explain it as well, so check n.` : ""}`);
+    else if (pace.is === "close") cautions.push(`${capital(pace.said)}. More of them at once give less, and so does a substance that sticks to the electrode. Check n, as D goes with its third power.`);
+    else if (pace.paired) steps.push(`${capital(pace.said)}. So they are fast enough for this equation.`);
+    else cautions.push("These peaks have no partner on the way back. If the product reacts on at once, they are up to 11% higher than this equation says, and D is up to 23% too large.");
+    cautions.push("This holds for a flat electrode in a still solution.");
+    method.push({ text: `Diffusion coefficients were calculated with the Randles\u2013\u0160ev\u010d\u00edk equation from peak currents at ${points.length} scan rates, for ${a.n === 1 ? "one electron" : `${a.n} electrons`}, ${figure(a.amount!)} mmol/L${a.density ? "" : ` and an electrode of ${figure(a.area!)} cm^{2}`}.`, cites: [CITE.nicholson64] });
     if (D > 1e-4 || D < 1e-8) cautions.push(`Small molecules in water or acetonitrile have about 0.5 to 3 \u00d7 10^{\u22125} cm^{2}/s, far from this. Check the area, the concentration and the number of electrons.`);
   }
   return {
     results, steps, cautions, sources,
     written: {
-      result: `The ${a.ox ? "anodic" : "cathodic"} peak current grows with the scan rate to the power of ${power} from ${range}${D === null ? "" : `, and a diffusion coefficient of ${figure(D, 2)} cm^{2}/s follows from its slope against the square root of the rate`}.`,
-      method: D === null ? [] : [{ text: `Diffusion coefficients were calculated with the Randles\u2013\u0160ev\u010d\u00edk equation from peak currents at ${points.length} scan rates, for ${a.n === 1 ? "one electron" : `${a.n} electrons`}, ${figure(a.amount!)} mmol/L${a.density ? "" : ` and an electrode of ${figure(a.area!)} cm^{2}`}.`, cites: [CITE.nicholson64] }],
+      result: `The ${a.ox ? "anodic" : "cathodic"} peak current grows with the scan rate to the power of ${power} from ${range}${given ? `, and a diffusion coefficient of ${given.least ? "at least " : ""}${given.value} follows from its slope against the square root of the rate${given.least ? `, as ${pace!.said}` : ""}` : ""}.`,
+      method: [...method, { text: "Errors are one standard error of the linear fits." }],
     },
   };
 }

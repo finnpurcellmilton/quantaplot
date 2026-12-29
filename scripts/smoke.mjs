@@ -3711,7 +3711,7 @@ async function volts() {
   await settled();
   await type('[aria-label^="Concentration of the substance"]', "1");
   const rates = await answer();
-  check("four scan rates give the diffusion coefficient", /Diffusion coefficient D 2\.[34]\d? \u00d7 10\u22125 cm2\/s/.test(rates), rates.slice(0, 400));
+  check("four scan rates give the diffusion coefficient", /Diffusion coefficient D \(2\.[34]\d* \u00b1 0\.\d+\) \u00d7 10\u22125 cm2\/s/.test(rates), rates.slice(0, 400));
   check("and say that it diffuses", /Power of the scan rate 0\.(49|5[01])/.test(rates), rates.slice(0, 400));
   await page.screenshot({ path: join(pictures, "scan-rates.png"), fullPage: true });
   await page.locator("#writeup summary").first().click();

@@ -1,10 +1,10 @@
 import { againstOf, ampsText, AMPERES, fittingUnit, isDensity, isMeasured } from "../core/currents";
 import type { FigureLabel, Series, Under } from "../core/figure";
-import { backOf, currentsLike, diffusionOf, LEVELS, potentialOf, rateFit, rateOf, rateReport, redoxOf, redoxReport, type About, type RatePoint, type Redox, type RedoxRow } from "../core/redox";
+import { canSpread } from "../core/prepare";
+import { backOf, coefficientOf, currentsLike, LEVELS, potentialOf, rateFit, rateOf, ratePoint, rateReport, redoxOf, redoxReport, type About, type RatePoint, type Redox, type RedoxRow } from "../core/redox";
 import { curveName, firstWays } from "../core/sweeps";
 import type { Trace } from "../core/trace";
-import type { RedoxPeak } from "../core/voltammetry";
-import { figure } from "../core/working";
+import type { Couple, RedoxPeak } from "../core/voltammetry";
 import { waysIn } from "./charges";
 import { choice, copyable, el, pointing, rich, table } from "./dom";
 import { drawnAt, taken, type Drawn, type Parts, type ToolPanel, type View } from "./panel";
@@ -281,7 +281,7 @@ export function redoxTools(p: Parts): RedoxTools {
     return typed !== undefined ? typed / 1000 : (rateOf(nameOf(t)) ?? rateOf(t.recorded?.scan));
   };
   /** The curves on the figure that go together, with the peak of each. */
-  function measured(): { t: Trace; rate?: number; q?: RedoxPeak }[] {
+  function measured(): { t: Trace; rate?: number; q?: RedoxPeak; couple?: Couple }[] {
     const list = curves().filter(seen);
     if (!list.length) return [];
     const t = list.find((o) => o === current()) ?? list[0];
@@ -290,10 +290,12 @@ export function redoxTools(p: Parts): RedoxTools {
     const chosen = chosenIn(rows);
     return list.filter((o) => o.yUnit === t.yUnit && isDensity(o) === isDensity(t)).map((o) => {
       const row = o === t ? chosen : alike(redox(o).rows, chosen);
-      return { t: o, rate: rateNow(o), q: how.peak === "ox" ? row?.ox : row?.red };
+      return { t: o, rate: rateNow(o), q: how.peak === "ox" ? row?.ox : row?.red, couple: row?.couple };
     });
   }
-  const pointsNow = (): RatePoint[] => measured().flatMap(({ t, rate, q }) => (rate !== undefined && q ? [{ name: nameOf(t), rate, i: q.height, e: q.e, ...(q.short && { short: true }) }] : []));
+  /** The resistance that was taken out of a curve, for its currents as they are now. */
+  const ohmsIn = (t: Trace) => (t.prep?.resistance ?? 0) * (t.prep?.area && canSpread(t) ? t.prep.area : 1);
+  const pointsNow = (): RatePoint[] => measured().flatMap(({ t, rate, q, couple }) => (rate !== undefined && q ? [ratePoint(nameOf(t), rate, q, couple, ohmsIn(t))] : []));
   const areaOf = (t: Trace): number | undefined => plus(how.area) ?? plus((t.recorded?.area ?? "").replace(/ cm\u00b2$/, ""));
   function setup() {
     const t = curves().find(seen);
@@ -362,7 +364,7 @@ export function redoxTools(p: Parts): RedoxTools {
       const [m, b] = log ? [f.power, mean(y) - f.power * mean(x)] : [f.slope / by, f.intercept / by];
       const line = Float64Array.of(from, to + pad);
       const what = a.ox ? "Anodic" : "Cathodic";
-      const D = diffusionOf(f, a);
+      const D = coefficientOf(f, a, points);
       const series: Series[] = [
         { label: `${what} peak`, color: a.ox ? "#257de0" : "#f47230", dash: "", x, y, marks: "points", names: sorted.map((q) => q.name) },
         { label: log ? `Slope ${f.power.toFixed(2)}` : `Fit, R^{2} = ${f.r2.toFixed(4)}`, color: "#191919", dash: "3 2", x: line, y: line.map((v) => m * v + b) },
@@ -370,7 +372,7 @@ export function redoxTools(p: Parts): RedoxTools {
       return {
         series, xLabel: log ? "log (v / V s^{\u22121})" : "v^{1/2} (V^{1/2} s^{\u22121/2})", yLabel: log ? `log (i_{p}${unit && ` / ${unit}`})` : `Peak current${unit && ` (${unit})`}`, ownUnit: true, high: log,
         view: log ? [from - pad, to + pad] : [0, to + pad], from: measured().flatMap((q) => waysOf(q.t)),
-        caption: `${log ? "Logarithm of the" : "The"} ${a.ox ? "anodic" : "cathodic"} peak current of [sample] in [solvent] against ${log ? "that of the scan rate" : "the square root of the scan rate"}. The dashed line is a linear fit${log ? ` with a slope of ${f.power.toFixed(2)}` : D === null ? "" : `, from which D = ${figure(D, 2)} cm^{2}/s`}.`,
+        caption: `${log ? "Logarithm of the" : "The"} ${a.ox ? "anodic" : "cathodic"} peak current of [sample] in [solvent] against ${log ? "that of the scan rate" : "the square root of the scan rate"}. The dashed line is a linear fit${log ? ` with a slope of ${f.power.toFixed(2)}` : D === null ? "" : `, from which D ${D.least ? "is at least" : "="} ${D.value}`}.`,
         hint: "Point at a dot to see which voltammogram it is from.",
       };
     },

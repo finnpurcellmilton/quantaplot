@@ -4,7 +4,7 @@ import { toCsv } from "../src/core/csv";
 import { cellIn, cellOf, cellReport, efficiency, idealFill } from "../src/core/device";
 import { unlike, yLabel } from "../src/core/labels";
 import { inShort, preparation, prepare, setPrep, tidyPrep, type Prep, type Preparable } from "../src/core/prepare";
-import { backOf, diffusionOf, rateFit, rateOf, rateReport, redoxOf, redoxReport, type RatePoint } from "../src/core/redox";
+import { backOf, coefficientOf, diffusionOf, rateFit, rateOf, ratePoint, rateReport, redoxOf, redoxReport, type RatePoint } from "../src/core/redox";
 import { cyclesIn, sweepsApart } from "../src/core/sweeps";
 import type { Spectrum } from "../src/core/types";
 import { conventionOf, loopOf, redoxPeaks, type Way } from "../src/core/voltammetry";
@@ -287,9 +287,11 @@ describe("the peaks of a voltammogram", () => {
 });
 
 describe("several scan rates", () => {
-  const points = (o: Partial<Cell> = {}): RatePoint[] => [0.02, 0.05, 0.1, 0.2, 0.5].map((rate) => {
-    const { ox } = redoxOf(waysOf({ ...o, rate })).rows[0];
-    return { name: `${rate}`, rate, i: ox!.height, e: ox!.e };
+  /** With a resistance in ohms that is taken out of the potentials afterwards. */
+  const points = (o: Partial<Cell> = {}, ohms = 0): RatePoint[] => [0.02, 0.05, 0.1, 0.2, 0.5].map((rate) => {
+    const { e, i } = voltammogram({ ...CELL, ...o, rate });
+    const { ox, couple } = redoxOf(cyclesIn(e.map((v, k) => v - ohms * i[k]), i)!.sweeps).rows[0];
+    return ratePoint(`${rate}`, rate, ox!, couple, ohms);
   });
   test("the diffusion coefficient comes back", () => {
     const f = rateFit(points())!;
@@ -301,6 +303,44 @@ describe("several scan rates", () => {
     const said = rateReport(points(), { density: false, ox: true, n: 1, amount: 1, area: 0.0707 })!;
     expect(said.results[0].name).toBe("Diffusion coefficient D");
     expect(said.written.method[0].text).toContain("one electron, 1 mmol/L and an electrode of 0.0707 cm^{2}");
+  });
+  test("slow electrons and a solution that resists make D too small, so it is given as the least it can be", () => {
+    const about = { density: false, ox: true, n: 1, amount: 1, area: 0.0707 };
+    const of = (o: Partial<Cell>, ohms?: number, n = 1) => {
+      const all = points({ step: 0.004, ...o }, ohms);
+      const r = rateReport(all, { ...about, n })!;
+      return { D: diffusionOf(rateFit(all)!, about)! / 1e-5, value: r.results[0].value, said: r.cautions[0], steps: r.steps.join(" "), written: r.written };
+    };
+    const fast = of({});
+    expect(fast.value).toMatch(/^\(9\.9\d \u00b1 0\.05\) \u00d7 10\^\{\u22126\} cm\^\{2\}\/s$/);
+    expect(fast.said).toBe("This holds for a flat electrode in a still solution.");
+    expect(fast.steps).toMatch(/The peaks were recorded 5[89] mV apart, where electrons that are exchanged fast give 59 mV\. So they are fast enough/);
+    const slow = of({ k: 0.01 });
+    expect(slow.D).toBeCloseTo(0.75, 1.7);
+    expect(slow.value).toBe("at least 7.5 \u00d7 10^{\u22126} cm^{2}/s");
+    expect(slow.said).toMatch(/^The peaks were recorded 7[12] to 11[3-6] mV apart, .* D with them by up to about 30%/);
+    expect(slow.written.result).toContain("a diffusion coefficient of at least 7.5 \u00d7 10^{\u22126} cm^{2}/s follows");
+    // a resistance that is taken out moves the peaks together again, but the currents stay as small as it made them
+    const [resists, after] = [of({ resistance: 1000, turns: [-0.1, 0.9, -0.1] }), of({ resistance: 1000, turns: [-0.1, 0.9, -0.1] }, 1000)];
+    expect([resists.D, after.D].map((v) => Math.abs(v - 0.8) < 0.02)).toEqual([true, true]);
+    expect([resists.value, after.value].map((v) => v.startsWith("at least"))).toEqual([true, true]);
+    // without a partner the way each one rises tells it
+    const alone = of({ k: 5e-4, decay: 200, turns: [0, 1.2, 0] });
+    expect([alone.D < 0.65, alone.value.startsWith("at least 6"), /^The peaks rise from half their height to the top within (9\d to )?9\d mV/.test(alone.said)]).toEqual([true, true, true]);
+    expect(of({ decay: 200 }).said).toContain("no partner on the way back");
+    // and with the wrong number of electrons nothing fits
+    expect(of({ n: 2 }).said).toContain("Check n, as D goes with its third power");
+    expect(of({}, 0, 2).said).toContain("Fewer electrons at once than 2");
+  });
+  test("the errors are one standard error of the line", () => {
+    // worked out apart from the program: the slope is 101.0 with an error of 1.54, and the power 0.507 with 0.007
+    const all = [[0.01, 9.8], [0.04, 20.4], [0.09, 29.7], [0.16, 40.8], [0.25, 50.1]].map(([rate, i]) => ({ name: "", rate, i: i * 1e-6, e: 0.4, apart: 0.06 }));
+    const about = { density: false, ox: true, n: 1, amount: 1, area: 0.1 };
+    expect(coefficientOf(rateFit(all)!, about, all)!.value).toBe("(1.41 \u00b1 0.04) \u00d7 10^{\u22125} cm^{2}/s");
+    const r = rateReport(all, about)!;
+    expect(r.results[1].value).toBe("0.51 \u00b1 0.01");
+    expect(r.results.slice(0, 2).map((q) => q.note)).toEqual(["for n = 1, \u00b1 is one standard error", "\u00b1 is one standard error. 0.5 for diffusion, 1 for what sticks to the electrode"]);
+    expect(r.written.method.at(-1)!.text).toBe("Errors are one standard error of the linear fits.");
   });
   test("what sticks to the electrode grows with the rate itself, and that is said", () => {
     const all = [0.02, 0.05, 0.1, 0.2].map((rate) => ({ name: "", rate, i: 1e-5 * rate, e: 0.4 }));

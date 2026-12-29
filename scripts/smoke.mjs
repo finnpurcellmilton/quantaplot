@@ -703,6 +703,19 @@ async function mistakes(errors) {
   await mac.click("#ylabel");
   await mac.click('#symbols button[aria-label="alpha"]');
   check("and the buttons for symbols work", (await mac.inputValue("#ylabel")) === "\u03b1", await mac.inputValue("#ylabel"));
+
+  // a long text is told of, because the page stands still while it is read. The size of this one is made up
+  const long = await mac.evaluate(async () => {
+    const f = new File([window.cells], "long.csv");
+    Object.defineProperty(f, "size", { value: 101e6 });
+    const words = [];
+    const place = document.querySelector("#problems");
+    new MutationObserver(() => words.push(place.innerText)).observe(place, { childList: true, subtree: true });
+    document.body.dispatchEvent(Object.assign(new Event("drop", { bubbles: true, cancelable: true }), { dataTransfer: { files: [f], items: [] } }));
+    for (let k = 0; k < 100 && held() < 2; k++) await new Promise((r) => setTimeout(r, 50));
+    return words.join(" / ");
+  });
+  check("a large text file is told of before it is read", long.includes("Reading\u2026 long.csv has 101 MB, so this can take a minute or more"), long);
   await safari.close();
   const off = await browser.newPage({ ...WINDOW, javaScriptEnabled: false });
   await off.goto(`http://localhost:${port}/`);

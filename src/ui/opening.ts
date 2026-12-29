@@ -177,6 +177,8 @@ async function openAll(given: Iterable<File>, taken?: (fresh: Trace[], name: str
     busy.textContent = list.length > 1 ? `Reading ${i + 1} of ${list.length}\u2026` : "Reading\u2026";
     doing = busy;
     try {
+      // a long text is read in one go, in which the page stands still
+      if (f.size > 20e6 && /\.(csv|tsv|txt|asc|dat|prn|xy|dpt|jdx|dx)$/i.test(f.name)) busy.append(` ${f.name} has ${Math.round(f.size / 1e6)} MB, so this can take a minute or more, and meanwhile the page doesn\u2019t answer.`);
       const kept = /\.png$/i.test(f.name) ? piecesInPng(new Uint8Array(await f.arrayBuffer())) : null;
       if (kept) await take({ pieces: kept }, f.name);
       else if (MOLECULE.test(f.name)) {

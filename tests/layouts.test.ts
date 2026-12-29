@@ -716,3 +716,32 @@ describe("a column with few readings", () => {
     expect(t.warnings).toEqual(["\u201cFlow 1 (sccm)\u201d (0), \u201cFlow 2 (sccm)\u201d (0), \u201cFlow 3 (sccm)\u201d (0) and 9 more are the same in every row and were left out. You can change that under \u201cHow it was read\u201d."]);
   });
 });
+
+describe("titles in other languages, and those that programs write", () => {
+  /** The maker of old workbooks knows no letters beyond those of Western Europe. */
+  const found = async (x: string, y: string, f = (i: number) => bell(NM[i], 520), xs = NM) =>
+    (await everyWay([[x, y], ...xs.map((v, i): Cell[] => [v, f(i)])])).filter(([how]) => how !== "xls" || /^[ -\u00ff]*$/.test(x + y)).map(([how, [t, ...more]]) => [how, t.kind, t.xUnit, t.x[0], t.name.replace(/^(a|My data|Pasted|Sheet)$/, "file"), more.length]);
+  const same = (n: number, ...want: unknown[]) => ["csv", "semicolons", "tabs", "pasted", "xlsx", "xls"].slice(0, n).map((how) => [how, ...want, 0]);
+
+  test.each([
+    ["Wellenl\u00e4nge (nm)", "Extinktion"], ["Wellenl\u00e4nge", "Optische Dichte"], ["Longueur d'onde (nm)", "Densit\u00e9 optique"], ["Longitud de onda (nm)", "Densidad \u00f3ptica"],
+    ["Lunghezza d\u2019onda (nm)", "Assorbanza"], ["Golflengte (nm)", "Extinctie"], ["D\u0142ugo\u015b\u0107 fali (nm)", "Extinktion"], ["\u6ce2\u957f(nm)", "\u5438\u5149\u5ea6"], ["\u6ce2\u9577", "\u5438\u5149\u5ea6"],
+    ["\u0414\u043b\u0438\u043d\u0430 \u0432\u043e\u043b\u043d\u044b (\u043d\u043c)", "\u041e\u043f\u0442\u0438\u0447\u0435\u0441\u043a\u0430\u044f \u043f\u043b\u043e\u0442\u043d\u043e\u0441\u0442\u044c"], ["wl_nm", "norm_abs"],
+    ["Comprimento de onda (nm)", "Absorv\u00e2ncia"], ["D\u0142ugo\u015b\u0107 fali (nm)", "G\u0119sto\u015b\u0107 optyczna"],
+  ])("%s with %s is an absorption spectrum", async (x, y) => {
+    expect(await found(x, y)).toEqual(same(/^[ -\u00ff]*$/.test(x + y) ? 6 : 5, "absorption", "nm", 400, "file"));
+  });
+
+  test.each([["Longueur d'onde (nm)", "Intensit\u00e9 d'\u00e9mission (u.a.)"], ["Longitud de onda (nm)", "Emisi\u00f3n (u.a.)"], ["\u6ce2\u957f(nm)", "\u8367\u5149\u5f3a\u5ea6(a.u.)"], ["wavelength_nm", "pl_int"]])("%s with %s is an emission spectrum", async (x, y) => {
+    expect(await found(x, y)).toEqual(same(/^[ -\u00ff]*$/.test(x + y) ? 6 : 5, "emission", "nm", 400, "file"));
+  });
+
+  test("their units count, and lengths and coefficients stay what they are", async () => {
+    expect(await found("Wellenl\u00e4nge (\u00b5m)", "Extinktion", undefined, NM.map((nm) => nm / 1000))).toEqual(same(6, "absorption", "nm", 400, "file"));
+    expect(await found("Nombre d'onde (cm-1)", "Transmission (%)", (i) => 90 - i, NM.map((nm) => 10 * nm))).toEqual(same(6, "transmittance", "cm-1", 4000, "file"));
+    expect((await found("Wellenl\u00e4nge (nm)", "Extinktionskoeffizient (M-1 cm-1)")).map((q) => q[1])).toEqual(Array(6).fill("other"));
+    expect((await found("Gr\u00f6\u00dfe d (nm)", "Anzahl", undefined, NM.map((nm) => nm / 100))).map((q) => q.slice(1, 4))).toEqual(Array(6).fill(["other", "other", 4]));
+    expect((await found("size_nm", "gap_eV", (i) => 3 - i / 100, NM.map((nm) => nm / 100))).map((q) => q.slice(1, 4))).toEqual(Array(6).fill(["other", "other", 4]));
+    expect((await found("time_ns", "counts", (i) => Math.round(1000 * Math.exp(-i / 9)))).map((q) => q.slice(1, 4))).toEqual(Array(6).fill(["decay", "ns", 400]));
+  });
+});

@@ -11,6 +11,7 @@ import { cyclesIn, sweepsIn, type Sweep } from "../core/sweeps";
 import type { GivenError } from "../core/bars";
 import { inOrder, SINGLE, tidy, type Kind, type Spectrum, type XUnit } from "../core/types";
 import { convertX } from "../core/units";
+import { plainTitle } from "./words";
 
 /* What column titles say about the numbers under them. Text files, spreadsheets and Origin projects all use this. */
 
@@ -25,8 +26,8 @@ const ANGLE = /(2|two)\s*[-_*]?\s*(theta|θ|ϑ|th\b)/;
 
 /** Shifts are given in ppm, and so are concentrations of metals and gases: "Cu (ppm)". Only what is known to be a shift is one. */
 const SHIFT = /chemical shift|^\W*(ppm|(\u03b4|delta|shifts?|[fx]\s?[12]?|((1\s?)?h|(13\s?)?c|(19\s?)?f|(31\s?)?p|\d{1,3}\s?[a-z]{1,2}|proton|carbon|fluorine|phosphorus)(\s*(nmr|shifts?))?)\s*[([/,_]*\s*(in\s*)?ppm)\W*$/;
-/** Lengths that aren't those of waves. */
-const LENGTH = /\b(size|diameter|radius|thickness|height|depth|distance|displacement|length|width|fwhm|spacing|separation|roughness|pore|[xyzdr])\b/;
+/** Lengths that aren't those of waves. A letter before an apostrophe is a word of its language, as in "longueur d'onde". */
+const LENGTH = /\b(size|diameter|radius|thickness|height|depth|distance|displacement|length|width|fwhm|spacing|separation|roughness|pore|[xyzdr](?!['\u2019]))\b/;
 /** Energies that are given in another unit than eV: "Energy (kJ/mol)". */
 const JOULES = /\b(k?j|k?cal|hartree|ha|rydberg|ry|kwh|wh)\b/;
 
@@ -45,7 +46,7 @@ interface Position {
 
 /** What a title says about positions, or null. A title such as "Energy (kJ/mol)" names a quantity that isn't one of those used here. */
 export function positionOf(title: string): Position | null {
-  const header = withoutPlaces(title);
+  const header = withoutPlaces(plainTitle(title));
   const h = header.toLowerCase();
   const one = (unit: XUnit, by = 1): Position => ({ unit, by });
   if (isBound(header) || isKinetic(header)) return one("BE");
@@ -68,14 +69,14 @@ export function positionOf(title: string): Position | null {
 export const unitOf = (header: string): XUnit | null => positionOf(header)?.unit ?? null;
 
 /** Does a title name a unit that none of the positions here has, such as a size in nm or an amount in ppm? Then nothing is guessed from the numbers. */
-const isElse = (title: string): boolean => unitOf(title) === null && (/\b(ppm|ppb|nm|hz|mev)\b|(^|[^a-z])[u\u00b5\u03bc]m\b|\u00e5/i.test(withoutPlaces(title)) || (/energy/i.test(title) && JOULES.test(title.toLowerCase())));
+const isElse = (title: string): boolean => unitOf(title) === null && (/\b(ppm|ppb|nm|hz|mev)\b|(^|[^a-z])[u\u00b5\u03bc]m\b|\u00e5/i.test(withoutPlaces(plainTitle(title))) || (/energy/i.test(title) && JOULES.test(title.toLowerCase())));
 
 /** Of the titles over a column of positions, the one that says most. A bare "eV" can stand under "Binding Energy". */
 export const positionIn = (heads: string[]): string => heads.find((h) => unitOf(h) === "BE") ?? heads.find((h) => h && unitOf(h) !== null) ?? "";
 
 /** How many ns one unit of a time column is, or null when the header doesn't name a time unit. */
 export function timeScale(header: string): number | null {
-  const h = header.toLowerCase();
+  const h = plainTitle(header).toLowerCase();
   if (/\bns\b|nanosec/.test(h)) return 1;
   if (/\bps\b|picosec/.test(h)) return 1e-3;
   if (/(^|[^a-z])[u\u00b5\u03bc]s\b|microsec/.test(h)) return 1e3;
@@ -88,7 +89,8 @@ export function timeScale(header: string): number | null {
 const PROMPT = /\b(irf|prompt|instrument(al)? response|lamp|scatter(er)?|ludox)\b/i;
 export const decayKind = (name: string): Kind => (PROMPT.test(name.replace(/_/g, " ")) ? "irf" : "decay");
 
-export function kindOf(header: string): Kind {
+export function kindOf(title: string): Kind {
+  const header = plainTitle(title);
   const h = header.toLowerCase();
   if (/^g[\s_-]*(value|factor)?$/.test(h)) return "g";
   // Cd is cadmium, and cd/m2 the unit of brightness
@@ -106,7 +108,7 @@ export function kindOf(header: string): Kind {
 
 /** Words for what is measured on a sample, as opposed to what is set or added before. */
 const RESULT = /\b(pl)?qy\b|yield|life\s?time|\btau\b|τ|(?<!co)efficien|peak|\bmax(imum)?\b|λ_?\{?max|\bfwhm\b|width|shift|\bsize|diameter|\bgap\b|brightness|conversion|selectivity|activity|stability|retained|remaining|\bg[-_ ]?factor|loss/i;
-export const isResult = (title: string): boolean => RESULT.test(title);
+export const isResult = (title: string): boolean => RESULT.test(plainTitle(title));
 /** Light is given in counts and arbitrary units, and never in these. "Counts/s" and "W/m2/nm" are other units. */
 const NO_LIGHT = /[([]\s*(nm|m?eV|[npu\u00b5\u03bcm]?s|min|h)\s*[)\]]\s*$|^[^/()[\]]*(\/|\s)\s*(nm|m?eV|[npu\u00b5\u03bcm]s)\s*$/;
 const SIGNAL = /\bint(ens\w*)?\b|\babs\b|absorbance|counts|\bcps\b|signal|\bo\.?d\b|optical density/i;
@@ -340,7 +342,7 @@ function asOne(p: Pair): Spectrum {
   // absorbance against time is a reaction, and light that is followed for seconds is no photon-counting decay
   const slow = said === "ns" && (result(false) !== undefined || kindOf(p.yHead) === "absorption" || (timeScale(p.xHead) === 1e9 && x[x.length - 1] >= 5));
   // each row can be a sample of its own, and then a size or a peak in nm is no wavelength of a scan
-  const samples = isCompared(title, p.yTitle?.trim() || p.yHead) || (inNoOrder(p.x) && [null, "nm", "eV", "ns"].includes(said) && !/wave|lambda|\u03bb/i.test(title) && (result(false) !== undefined || kindOf(p.yHead) === "other"));
+  const samples = isCompared(title, p.yTitle?.trim() || p.yHead) || (inNoOrder(p.x) && [null, "nm", "eV", "ns"].includes(said) && !/wave|lambda|\u03bb/i.test(plainTitle(title)) && (result(false) !== undefined || kindOf(p.yHead) === "other"));
   // a column of concentrations or temperatures isn't one of wavelengths
   if (slow || samples || (said === null && ((conditionOf(title) !== null && !(x[x.length - 1] < 1e-3)) || DRIVEN.test(title) || isElse(title)))) said = "other";
   const common = { name: p.name, source: p.source, yUnit: "", warnings: [], ...(samples && { samples }) };

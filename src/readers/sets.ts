@@ -1,4 +1,5 @@
 import type { Spectrum } from "../core/types";
+import { plainTitle } from "./words";
 
 /* Projects and workbooks hold many traces, of which people want a few. Readers offer them in sets to choose from. */
 
@@ -52,7 +53,7 @@ const WITH_UNIT = /^\s*((<?I>?|[Jj]|[Cc]urrent density)\s*[/([]\s*[mun\u00b5\u03
 export const isQuantity = (s: string): boolean =>
   WITH_UNIT.test(s) ||
   !/[\p{L}\p{N}]/u.test(
-    s
+    plainTitle(s)
       .replace(/(^|\s)(\([^()]*\)|\[[^[\]]*\])/g, " ")
       .replace(/\b(CD|HT)\b/g, " ") // Cd is cadmium
       .replace(QUANTITY, " ")

@@ -50,7 +50,8 @@ $("clear").addEventListener("click", () => {
   [now.heights, now.onRight, now.gap, now.halfGap, now.parked] = [{}, new Set(), undefined, ["", ""], {}];
   // the next figure can look the same, but what was set for this one says nothing about it
   asNew([...OWN_CONTROLS.filter((id) => !LOOK.includes(id)), "by-name", "old-colors"]);
-  now.workName = NEW_WORK;
+  // what comes next is other work, unless this file holds something on the other page
+  if (!chemistry.count()) now.workName = NEW_WORK;
   now.group = "photon";
   now.range = undefined;
   now.normalise = "none";

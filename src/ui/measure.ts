@@ -714,13 +714,20 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
         }),
       ),
       el("fieldset", {}, el("legend", {}, "Sample"), el("div", { className: "fields" }, field("Solvent", solvent), field("Refractive index", nSample)), ...rows(qy.sample, "sample"), more(qy.sample)),
-      el("fieldset", {}, el("legend", {}, "Reference"), el("div", { className: "fields" }, field("Reference", standard), field("Its quantum yield", phi), field("Refractive index", nRef)), ...rows(qy.reference, "reference"), more(qy.reference)),
+      el("fieldset", {}, el("legend", {}, "Reference"), el("div", { className: "fields" }, field("Reference", standard), field("Its quantum yield", phi), field("Refractive index", nRef)), ...rows(qy.reference, "reference"), more(qy.reference), openReference()),
     );
+  }
+
+  /** The files of a reference dye are needed for the number, and have no place on the figure. */
+  function openReference(): HTMLElement {
+    const picker = el("input", { type: "file", multiple: true, hidden: true, id: "reference-files", onchange: () => void host.openAside([...picker.files!]) });
+    return el("div", { className: "row" }, el("button", { type: "button", className: "quiet", id: "open-reference", onclick: () => picker.click() }, "Open files of a reference"), picker, el("span", { className: "small" }, "They stay off the figure, as traces do that you untick in the list."));
   }
 
   function yieldResult(): void {
     if (emissions().length < 2) {
       say("This needs an emission trace of your sample and one of a reference dye, with the absorbance of both at the excitation wavelength.");
+      if (emissions().length) answer.append(openReference());
       const b = el("button", { type: "button", id: "example-yield" }, "Try simulated data");
       b.onclick = () => {
         const first = Math.max(0, ...host.traces().map((t) => t.id));

@@ -27,6 +27,8 @@ export interface Host {
   /** An answer changed without the figure changing. */
   measured(): void;
   add(spectra: Spectrum[]): void;
+  /** Open files that only a measurement needs. Their traces are in the list, and not on the figure. */
+  openAside(files: File[]): Promise<void>;
   /** The horizontal unit of the figure. */
   unit(): XUnit;
   /** Which kind of traces is on screen: spectra, decays and so on. */

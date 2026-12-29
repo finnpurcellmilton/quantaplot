@@ -662,7 +662,7 @@ async function saving(errors) {
   check("leaving with unsaved work gets a warning", await asks());
   const before = await state();
   const saved = await keep(() => page.click("#work"));
-  check("the work is saved", saved.name === "work.quantaplot" && saved.bytes.length > 10_000, `${saved.name}, ${saved.bytes.length} bytes`);
+  check("the work is saved", /^Work \S.*\.quantaplot$/.test(saved.name) && saved.bytes.length > 10_000, `${saved.name}, ${saved.bytes.length} bytes`);
   check("and then leaving gets none", !(await asks()));
 
   await page.click("#clear");
@@ -3556,8 +3556,8 @@ async function printing(errors) {
   await showExample(page);
   await page.waitForSelector("#figure svg");
   const plot = await made("#pdf", "plot.pdf");
-  check("a figure is downloaded as one page of its own size, with its font", plot.file === "figure.pdf" && plot.sizes.length === 1 && near(plot.sizes[0][0], 8.3) && plot.fonts > 0 && plot.images === 0 && plot.kB < 100, short(plot));
-  check("and nothing is printed", !(await page.evaluate(() => window.printed)) && (await page.locator("#saved").innerText()) === "Saved figure.pdf to your downloads.", await page.locator("#saved").innerText());
+  check("a figure is downloaded as one page of its own size, with its font", /^Spectra \S.*\.pdf$/.test(plot.file) && plot.sizes.length === 1 && near(plot.sizes[0][0], 8.3) && plot.fonts > 0 && plot.images === 0 && plot.kB < 100, short(plot));
+  check("and nothing is printed", !(await page.evaluate(() => window.printed)) && (await page.locator("#saved").innerText()) === `Saved ${plot.file} to your downloads.`, await page.locator("#saved").innerText());
   check("its text stays text", plot.texts >= (await page.locator("#figure svg text").count()) && [..."Wavelength (nm)"].every((c) => plot.letters.includes(c)), `${plot.texts} pieces, ${plot.letters}`);
   // every kind of figure there is
   const kinds = await page.locator("#tabs button").allInnerTexts();
@@ -3600,7 +3600,7 @@ async function printing(errors) {
   errors.splice(before, errors.length, ...errors.slice(before).filter((e) => !/ERR_FAILED/.test(e)));
   await other.unroute("**/vendor/liberation/*");
   const [d] = await Promise.all([other.waitForEvent("download"), other.click("#pdf")]);
-  check("and it works once the connection is back", d.suggestedFilename() === "figure.pdf");
+  check("and it works once the connection is back", /^Infrared \S.*\.pdf$/.test(d.suggestedFilename()), d.suggestedFilename());
 }
 
 /** NMR spectra: folders of a spectrometer, the steps from the signal, signals, areas and amounts. */
@@ -6558,6 +6558,25 @@ async function colours() {
   await page.click('#panel-list [aria-label="Remove panel B"]');
   await settled();
   check("a figure gets its old width back when its second panel goes", wider === "17.1" && (await page.inputValue("#size")) === "8.3", `${wider}, then ${await page.inputValue("#size")}`);
+
+  // files that can be told apart, and a reference dye that stays off the figure
+  await page.click("#clear");
+  await give("absorption", "dots");
+  await give("emission", "dots");
+  await page.locator("#list .name").first().fill("CdSe/ZnS 1");
+  await page.keyboard.press("Tab");
+  await settled();
+  const called = async (button) => (await Promise.all([page.waitForEvent("download"), page.click(button)]))[0].suggestedFilename();
+  const files = [await called("#svg"), await called("#work")];
+  check("files are called after what is in them", files.join("|") === "Spectra CdSe-ZnS 1.svg|Work CdSe-ZnS 1.quantaplot", files.join("|"));
+  await page.click('#tools button:has-text("Quantum yield")');
+  await settled();
+  const plain = await page.locator("#figure").innerHTML();
+  await page.setInputFiles("#reference-files", ["absorption", "emission"].map((kind) => ({ name: `dye ${kind}.csv`, mimeType: "", buffer: Buffer.from(made[kind](1)) })));
+  await page.waitForFunction(() => window.held() === 4);
+  await settled();
+  const dyes = await page.locator('[aria-label="Emission of reference"] option').allInnerTexts();
+  check("the files of a reference dye can be chosen and stay off the figure", dyes.includes("dye emission") && (await page.locator("#figure").innerHTML()) === plain && (await page.locator("#list input[type=checkbox]:checked").count()) === 2, dyes.join("|"));
 }
 
 try {

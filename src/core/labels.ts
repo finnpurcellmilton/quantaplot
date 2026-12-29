@@ -5,6 +5,10 @@ import { isWeight } from "./sizing";
 /** "a, b and c". */
 export const list = (words: string[]): string => (words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);
 
+/** What a file can be called on every computer: "Ti^{3+}, 10 mg/L" becomes "Ti3+, 10 mg-L". */
+export const fileName = (said: string): string =>
+  said.replace(/[_^]\{([^{}]*)\}/g, "$1").replace(/[\\/:|]+/g, "-").replace(/[*?"<>]|\p{Cc}/gu, "").replace(/\s+/g, " ").trim().slice(0, 60).replace(/[. ]+$/, "");
+
 export const KIND_NAME: Record<Kind, string> = {
   absorption: "Absorption",
   emission: "Emission",

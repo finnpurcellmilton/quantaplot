@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { packPicture, pictureOf, unpackPicture } from "../src/core/pack";
-import { scaledTitle, unlike } from "../src/core/labels";
+import { fileName, scaledTitle, unlike } from "../src/core/labels";
 import type { Picture } from "../src/core/microscopy";
 import { sweepsApart } from "../src/core/sweeps";
 import type { Spectrum } from "../src/core/types";
@@ -328,4 +328,11 @@ test("saved work keeps the other channels of a scan", async () => {
   packed.others[0].zlib = packed.others[0].zlib.slice(0, 12);
   const hurt = await unpackPicture(pictureOf(packed, 0));
   expect([hurt.others, hurt.warnings]).toEqual([undefined, ["Another channel of this picture is damaged in the saved work, and was left out."]]);
+});
+
+describe("the name of a file", () => {
+  test("keeps what a name says, without what a computer refuses", () => {
+    expect(["Spectra CdSe/ZnS, 10 mg/L", "XPS Ti^{3+} in TiO_{2}", "Decays QD_1.5h*?", "Infrared a:\\b\u0001.", "\u0394E 5\u00b0C"].map(fileName)).toEqual(["Spectra CdSe-ZnS, 10 mg-L", "XPS Ti3+ in TiO2", "Decays QD_1.5h", "Infrared a-b", "\u0394E 5\u00b0C"]);
+    expect(fileName(`Spectra ${"long ".repeat(40)}`).length).toBeLessThanOrEqual(60);
+  });
 });

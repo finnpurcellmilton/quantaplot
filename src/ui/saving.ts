@@ -1,6 +1,7 @@
 /** Saving the figure, its numbers and the work. */
 
 import { type Sheet, toCsv } from "../core/csv";
+import { fileName } from "../core/labels";
 import { packPicture, packSpectrum } from "../core/pack";
 import { setDpi } from "../core/png";
 import { writeTiff } from "../core/tiffout";
@@ -9,7 +10,7 @@ import { version } from "../../package.json";
 import { sheet } from "./dom";
 import { pdf } from "./pdf";
 import { build, figureNow } from "./figure";
-import { $, beside, IMAGE, now, type Paper, select } from "./now";
+import { $, beside, groupName, IMAGE, NEW_WORK, now, type Paper, select, shown } from "./now";
 import { each, letterAt } from "./panels";
 import { snapshot } from "./restoring";
 import { barsNow } from "./scale";
@@ -54,6 +55,15 @@ export function download(blob: Blob, name: string): void {
   $("saved").textContent = `Saved ${name} to your downloads.`;
 }
 
+/** What files of the figure are called, so that several can be told apart: like the work that was opened, or after the first sample on the figure. */
+export function called(): string {
+  const work = now.workName.replace(/\.[^.]+$/, "");
+  if (!/^work\b/i.test(work)) return work;
+  const nameOf = () => (now.group === IMAGE ? micrographs.current()?.name : shown()[0]?.name);
+  const first = now.whole ? each(nameOf).find(Boolean) : nameOf();
+  return first ? fileName(`${now.whole ? "Figure" : groupName(now.group)} ${first}`) : "figure";
+}
+
 function saving(id: string, work: () => Promise<void> | void): void {
   $(id).addEventListener("click", async () => {
     $("saved").textContent = "";
@@ -67,15 +77,15 @@ function saving(id: string, work: () => Promise<void> | void): void {
   });
 }
 
-saving("png", async () => download(await png(Number(select("dpi").value)), "figure.png"));
+saving("png", async () => download(await png(Number(select("dpi").value)), `${called()}.png`));
 saving("tiff", async () => {
   const dpi = Number(select("dpi").value);
   const from = await dots(dpi);
   const { width, height } = from.canvas;
-  download(writeTiff(width, height, dpi, (row, count) => from.getImageData(0, row, width, count).data), "figure.tif");
+  download(writeTiff(width, height, dpi, (row, count) => from.getImageData(0, row, width, count).data), `${called()}.tif`);
 });
-saving("svg", () => download(new Blob([figureNow(600).svg], { type: "image/svg+xml" }), "figure.svg"));
-saving("pdf", async () => download(await pdf(figureNow(600).svg), "figure.pdf"));
+saving("svg", () => download(new Blob([figureNow(600).svg], { type: "image/svg+xml" }), `${called()}.svg`));
+saving("pdf", async () => download(await pdf(figureNow(600).svg), `${called()}.pdf`));
 saving("csv", () => {
   const sheet = (letter?: string): Sheet[] => {
     const { series, options, own } = build();
@@ -85,16 +95,20 @@ saving("csv", () => {
   const sheets = now.whole ? each((i) => sheet([beside() > 1 ? letterAt(i) : "", i && now.panels[i].inset ? "inset" : ""].filter(Boolean).join(" "))).flat() : sheet();
   if (!sheets.length) throw new Error(now.group === IMAGE ? "there are no numbers to save yet, so measure something on the picture first" : "there is no curve on the figure, so tick one in the list first");
   // the byte-order mark makes Excel read accents and superscripts correctly
-  download(new Blob(["\ufeff", toCsv(...sheets)], { type: "text/csv" }), "figure.csv");
+  download(new Blob(["\ufeff", toCsv(...sheets)], { type: "text/csv" }), `${called()}.csv`);
 });
-export async function saveWork(): Promise<void> {
+/** Saves the work and says what the file is called. */
+export async function saveWork(): Promise<string> {
   const work = snapshot();
+  const first = work.traces[0]?.name ?? work.pictures[0]?.name;
+  const name = now.workName === NEW_WORK && first ? `${fileName(`Work ${first}`)}.quantaplot` : now.workName;
   const pictures = await Promise.all(work.pictures.map(packPicture));
   const packed = await Promise.all(work.traces.map(packSpectrum));
-  download(new Blob([writeWork({ saved: new Date().toISOString(), ...work, traces: packed, pictures }, version)], { type: "application/json" }), now.workName);
+  download(new Blob([writeWork({ saved: new Date().toISOString(), ...work, traces: packed, pictures }, version)], { type: "application/json" }), name);
   drafts.saved(work);
+  return name;
 }
-saving("work", saveWork);
+saving("work", async () => void (await saveWork()));
 saving("copy", async () => {
   await navigator.clipboard.write([new ClipboardItem({ "image/png": png(Number(select("dpi").value)) })]);
   $("saved").textContent = "Copied. Paste it into Word or PowerPoint, then set the width to match the size above.";

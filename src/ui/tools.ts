@@ -34,7 +34,7 @@ import { addPanel, each, openPanel, setInset } from "./panels";
 import { leave } from "./pointer";
 import { KEY as WAYS } from "./reading";
 import { apart, figureWork, restoreFigure, snapshot } from "./restoring";
-import { download, png, saveWork } from "./saving";
+import { called, download, png, saveWork } from "./saving";
 import { anything, chooseScale, heightOf, letterPt, marksOf, plotNamed, restore, scaleNow, setHeight, waveNow, waysOf } from "./scale";
 
 /** Maps of shifts against shifts, or against how fast molecules move. */
@@ -109,6 +109,10 @@ export const measure = createMeasure($("measure"), {
     } finally {
       now.group = before;
     }
+  },
+  async openAside(files) {
+    now.following = {};
+    await open(files).finally(() => (now.following = undefined));
   },
   add: (spectra) => {
     add(spectra);
@@ -274,7 +278,7 @@ export const writeup = createWriteup($<HTMLDetailsElement>("writeup"), {
     return { png: new Uint8Array(await (await png(Number(select("dpi").value), f)).arrayBuffer()), widthCm: f.widthCm, heightCm: f.heightCm, alt };
   },
   save(blob, ext) {
-    download(blob, `figure.${ext}`);
+    download(blob, `${called()}.${ext}`);
     now.unsaved = false;
   },
 });
@@ -293,9 +297,9 @@ export const chemistry = createChemistry($("page-chemistry"), $<HTMLDialogElemen
   figure: () => now.traces.length > 0,
   offer: (text, label, undo) => offer(text, label, async () => undo()),
   save: async () => {
-    await saveWork();
+    const name = await saveWork();
     now.unsaved = false;
-    return now.workName;
+    return name;
   },
   open: () => input("file").click(),
 });

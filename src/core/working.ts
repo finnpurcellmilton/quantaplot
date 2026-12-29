@@ -690,7 +690,9 @@ export const toCheck = (doubt: string) => `[Check: ${doubt}]`;
 /** What came out for a sample, as rows of a table: sample, quantity and value, the same as the table of many samples lists. */
 export function valueRows(sample: string, { results, table }: Report): string[][] {
   const all: Report["results"] = table ?? results;
-  return all.map((v) => [sample, v.name, `${v.value}${v.note ? ` (${v.note})` : ""}`]);
+  // on the page "In wavelength" stands beside the main result and has the working under it, and here each row stands by itself
+  const name = (s: string) => (/^(In|By|Without) /.test(s) ? `${results[0].name}, ${s[0].toLowerCase()}${s.slice(1)}` : s);
+  return all.map((v) => [sample, name(v.name), `${v.value}${v.note && v.note !== "see the working" ? ` (${v.note})` : ""}`]);
 }
 
 /** Plain text for a lab book, with superscripts as ^2 and subscripts run on. */

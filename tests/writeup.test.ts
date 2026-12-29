@@ -165,6 +165,10 @@ describe("what there is to doubt", () => {
     expect(all.results.slice(2)).toEqual(["The results for 2 samples (peaks) are listed in Table 1.", "The results for 2 samples (peaks) are listed in Table 2.", "The measured values are listed in Table 3."]);
     // a value keeps its remark
     expect(valueRows("A", { ...report, results: [{ name: "Peak", value: "562.7 nm", note: "2.203 eV" }] })).toEqual([["A", "Peak", "562.7 nm (2.203 eV)"]]);
+    // and says of what it is, where the page has that beside it
+    const rows = (...results: Report["results"]) => valueRows("A", { ...report, results }).map((r) => r.slice(1).join(": "));
+    expect(rows({ name: "Stokes shift", value: "93 meV" }, { name: "In wavelength", value: "24.4 nm" }, { name: "Intercept", value: "2" })).toEqual(["Stokes shift: 93 meV", "Stokes shift, in wavelength: 24.4 nm", "Intercept: 2"]);
+    expect(rows({ name: "Diameter", value: "4.12 nm" }, { name: "By another curve", value: "4.3 nm", note: "see the working" })).toEqual(["Diameter: 4.12 nm", "Diameter, by another curve: 4.3 nm"]);
   });
 
   it("goes with a caption that tells the number, and with no other", () => {

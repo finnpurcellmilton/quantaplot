@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { across, commonTitle, conditionOf, conditionsFrom, describeTaking, doubtOf, howTaken, inOrder, leftOut, listIn, readingsOf, seriesIn, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
+import { across, unitsAcross, commonTitle, conditionOf, conditionsFrom, describeTaking, doubtOf, howTaken, inOrder, leftOut, listIn, readingsOf, seriesIn, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
 import { astray, bend, lineThrough, offZero, pm, pointsOf, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
@@ -594,8 +594,10 @@ describe("numbers from spectra", () => {
     expect([["dye mM", "dots mM"], ["c_1 (mM)", "c_{2} (mM)"], ["Conc. dye uM", "Conc. dots uM"]].map(commonTitle)).toEqual(["Concentration (mM)", "c (mM)", "Conc. (\u03bcM)"]);
     // a power of ten and a unit that isn't known belong to the numbers on the axis
     expect([["Conc. dye (10^-4 M)", "Conc. dots (10^-4 M)"], ["Conc. dye (mol/kg)", "Conc. dots (mol/kg)"]].map(commonTitle)).toEqual(["Conc. (10^{\u22124} M)", "Conc. (mol/kg)"]);
-    expect([["Conc. dye (10^-4 M)", "Conc. dots (10^-5 M)"], ["Conc. dye (mol/kg)", "Conc. dots (mmol/g)"]].map(commonTitle)).toEqual(["", ""]);
-    expect([["c (mM)", "c (uM)"], ["c (mM)", "Time (min)"], ["c (mM)", ""], ["Voltage 1 (V)", "Voltage 2 (V)"], []].map(commonTitle)).toEqual(["", "", "", "", ""]);
+    expect([["c (mM)", "Time (min)"], ["c (mM)", ""], ["c (mM)", "Concentration"], ["Voltage 1 (V)", "Voltage 2 (V)"], []].map(commonTitle)).toEqual(["", "", "", "", ""]);
+    // numbers in two units have no axis in common, and its title says so
+    expect([["c (mM)", "c (uM)"], ["Conc. dye (10^-4 M)", "Conc. dots (10^-5 M)"], ["Conc. dye (mol/kg)", "Conc. dots (mmol/g)"], ["[KI] / mM", "Conc. of KBr (uM)"], ["Time / min", "t (s)"]].map(commonTitle)).toEqual(["c (mixed units)", "Conc. (mixed units)", "Conc. (mixed units)", "Concentration (mixed units)", "Time (mixed units)"]);
+    expect([["c (mM)", "c (uM)", "c (mM)"], ["pH", "pH"], ["c (mM)", "Time (min)"]].map(unitsAcross)).toEqual([["mM", "\u03bcM"], [""], []]);
   });
 });
 

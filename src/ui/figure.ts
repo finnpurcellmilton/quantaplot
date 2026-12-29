@@ -13,7 +13,7 @@ import { beyond, hasNmr, windowOf, without } from "../core/nmrsignals";
 import { blankOutside, divide, normaliser, stackStep, toUnit, type Normalise, type Points } from "../core/process";
 import { darkness } from "../core/dark";
 import { radiationOf } from "../core/powder";
-import { commonTitle } from "../core/series";
+import { commonTitle, unitsAcross } from "../core/series";
 import { isPercent } from "../core/tauc";
 import { curveName } from "../core/sweeps";
 import { convertX, groupOf, isAngle, isFalling, isHeat, isNmr, isPhoton, isWide, X_LABEL } from "../core/units";
@@ -558,6 +558,8 @@ function paint(): void {
   if (failed.length) messages.push(`Not normalised, because there is no positive signal to divide by there: ${failed.length > 8 ? `${failed.length} traces` : failed.join(", ")}.`);
   else if (different && now.normalise === "none") messages.push("These traces are in different units, so their heights can't be compared. Normalise them, or use two vertical axes.");
   else if (different && !now.normaliseChosen) messages.push("Normalised, because these traces are in different units. You can also use two vertical axes.");
+  const across = own || now.unit !== "other" ? [] : unitsAcross(shown().map((t) => t.xTitle ?? "")).filter(Boolean);
+  if (across.length > 1) messages.push(`Along the horizontal axis, these traces are in different units (${across.map(plain).join(", ")}), so they can\u2019t be compared. Use a panel for each unit, or change the unit in one of the tables.`);
   const ramp = own && now.group !== BARS ? null : rampNow();
   if (ramp?.what && shown().some((t) => !t.color && ramp.at.has(stepOf(t)))) messages.push(`Coloured from blue to red by the ${WHAT[ramp.what]} in the names. You can choose other colours under Settings.`);
   // every decay has channels without counts, and the curves of a tool are no readings

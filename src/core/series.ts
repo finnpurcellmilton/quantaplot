@@ -585,17 +585,25 @@ export function conditionOf(title: string): Condition | null {
 
 const CALLED: Partial<Record<What, string>> = { concentration: "Concentration", time: "Time", ph: "pH", temperature: "Temperature" };
 
+/** The units along an axis, where all of these titles are of one quantity. If there are two, such as mM and uM, the numbers of the tables have no axis in common. */
+export function unitsAcross(titles: string[]): string[] {
+  const all = titles.map(conditionOf);
+  // the axis has the numbers of the table, so a power of ten and a unit that isn't known here stay in its title
+  const unitOf = ({ unit, by, odd }: Condition) => (by === 1 ? unit || odd || "" : `10^{\u2212${Math.round(-Math.log10(by))}} ${unit}`);
+  return all.every((c) => c && c.what === all[0]?.what) ? [...new Set(all.map((c) => unitOf(c!)))] : [];
+}
+
 /** One title for the amounts of several samples, which each table gives a name of its own: "Conc. dye (uM)" and "Conc. dots (uM)" are "Conc. (\u03bcM)". */
 export function commonTitle(titles: string[]): string {
-  const all = titles.map(conditionOf);
-  const [one] = all;
-  if (!one || !all.every((c) => c?.what === one.what && c.unit === one.unit && c.by === one.by && c.odd === one.odd)) return "";
+  const units = unitsAcross(titles);
+  // where one title has no unit, nobody knows whether it is the same
+  if (!units.length || (units.length > 1 && units.includes(""))) return "";
   const bare = (word: string) => word.replace(/_?\{?\d+\}?$/, "");
-  const [first, ...others] = all.map((c) => c!.name.split(/\s+/));
+  const [one, ...rest] = titles.map((t) => conditionOf(t)!);
+  const [first, ...others] = [one, ...rest].map((c) => c.name.split(/\s+/));
   const kept = first.map((w) => (others.every((l) => l.includes(w)) ? w : others.every((l) => l.some((q) => bare(q).toLowerCase() === bare(w).toLowerCase())) ? bare(w) : "")).filter(Boolean);
-  // the axis has the numbers of the table, so a power of ten and a unit that isn't known here stay in its title
-  const unit = one.by === 1 ? one.unit || one.odd : `10^{\u2212${Math.round(-Math.log10(one.by))}} ${one.unit}`;
-  return `${kept.join(" ") || CALLED[one.what]}${unit ? ` (${unit})` : ""}`;
+  const unit = units.length > 1 ? "mixed units" : units[0];
+  return `${kept.join(" ") || CALLED[one.what]}${unit && ` (${unit})`}`;
 }
 
 /** An amount in another unit. */

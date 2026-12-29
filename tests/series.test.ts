@@ -347,6 +347,20 @@ describe("which form is taken by itself", () => {
     // where a part is really out of reach, it is still found
     expect(solved(ask("quench", PARTLY[0], PARTLY[1], "concentration", "mM", LIGHT)).form).toBe("part");
   });
+
+  it("stays with first order unless second order is clearly better", () => {
+    // first order with 0.12 per minute and 1% of noise that by chance looks more like second order
+    const [x, y] = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 10], [1.004, 0.883, 0.797, 0.723, 0.649, 0.593, 0.539, 0.502, 0.446, 0.363]];
+    const r = solved(ask("rate", x, y, "time", "min", ABSORBANCE));
+    expect([r.form, forms(r)]).toEqual(["1", { 0: "Clearly worse", 1: "Fits a little less well", 2: "Fits best" }]);
+    expect(r.found[0].range[0] < 0.12 && r.found[0].range[1] > 0.12).toBe(true);
+    expect(r.report!.cautions.join(" ")).toContain("Second order fits these points a little better, but not clearly. Follow the reaction for longer to tell them apart.");
+    expect(solved(ask("rate", x, y, "time", "min", ABSORBANCE, { form: "2" })).report!.cautions.join(" ")).not.toContain("order fits these points");
+    // a reaction that is of second order is still found, and so is one that goes evenly
+    expect(solved(ask("rate", SECOND[0], SECOND[1], "time", "h", ABSORBANCE)).form).toBe("2");
+    const even = Array.from({ length: 10 }, (_, i) => 1 - 0.05 * i + (i % 2 ? 0.004 : -0.004));
+    expect(solved(ask("rate", even.map((_, i) => i), even, "time", "s", ABSORBANCE)).form).toBe("0");
+  });
 });
 
 describe("numbers from spectra", () => {

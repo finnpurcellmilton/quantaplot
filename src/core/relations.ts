@@ -501,6 +501,8 @@ function quench(o: Asked, base: Answer): Answer | string {
 
 /* ---------- rates ---------- */
 
+const NAMES: Record<string, string> = { "0": "Zero order", "1": "First order", "2": "Second order" };
+
 function rate(o: Asked, base: Answer): Answer | string {
   const [x, y] = [o.readings.map((r) => r.x), o.readings.map((r) => r.y)];
   const n = x.length;
@@ -517,7 +519,10 @@ function rate(o: Asked, base: Answer): Answer | string {
   const score = (f: CurveFit) => n * ln(Math.max(f.sum, 1e-20 * all) / n) + (n - f.dof) * ln(n);
   const given = Object.entries(fits).filter((e): e is [string, CurveFit] => e[1] !== null);
   const best = given.reduce((a, b) => (score(b[1]) < score(a[1]) ? b : a));
-  const usual = score(fits["1"]) - score(best[1]) < 2 ? "1" : best[0];
+  /** From how much on another order is clearly better. With few points, chance makes larger differences. */
+  const clear = (6 * n) / fits["1"].dof;
+  // second order has as many values to fit as first, and is far rarer; a straight line has one less
+  const usual = score(fits["1"]) - score(best[1]) < (best[0] === "2" ? clear : 2) ? "1" : best[0];
   const form = o.form && fits[o.form] ? o.form : usual;
   const f = fits[form]!;
   const unit = per(o.unit) || "per unit of time";
@@ -576,7 +581,7 @@ function rate(o: Asked, base: Answer): Answer | string {
   }
   out.results.push({ name: "R^{2}", value: figure(Math.min(f.r2, f.r2 < 1 ? 0.99999 : 1), f.r2 > 0.999 ? 5 : 4) });
   const off = score(f) - score(best[1]);
-  if (off > 6) out.cautions.push(`${capital({ "0": "zero", "1": "first", "2": "second" }[best[0]]!)} order fits these points clearly better.`);
+  if (off > 2) out.cautions.push(`${NAMES[best[0]]} fits these points ${off > clear ? "clearly better." : "a little better, but not clearly. Follow the reaction for longer to tell them apart."}`);
   if (f.dof < 3) out.cautions.push(`With ${n} points, the errors are only a rough guide, and the order can't be judged.`);
   strong(o, out);
   if (form === "1" && !out.cautions.length) out.steps.push("If other reactants are in large excess, this is a pseudo-first-order constant, which holds for their concentration only.");
@@ -586,13 +591,12 @@ function rate(o: Asked, base: Answer): Answer | string {
     result: `${capital(o.taken.words)} against time: ${word} order, ${form === "2" ? "k[A]_{0}" : "k"} = ${about(k.value, k.error)} ${unit}${half === undefined ? "" : `, with ${form === "2" ? "a first half-life" : "a half-life"} of ${figure(half, 3)}${u}`} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).`,
     method: [{ text: `Rate constants were found by fitting ${o.taken.words} against time with the equation for a ${word}-order reaction by unweighted least squares${form === "0" ? "" : end === undefined ? ", with the end value fitted as well" : `, with an end value of ${figure(end)}`}. Errors are one standard error.` }],
   };
-  const NAMES: Record<string, string> = { "0": "Zero order", "1": "First order", "2": "Second order" };
   const choices = ["0", "1", "2"].flatMap((key): Choice[] => {
     const g = fits[key];
     if (!g) return [];
     const [kv, h] = key === "0" ? [Math.abs(g.scale[0].value), halfway(g.scale[1].value, g.scale[0].value)] : [g.v[0].value, (key === "1" ? Math.LN2 : 1) / g.v[0].value];
     const gap = score(g) - score(best[1]);
-    return [{ form: key, name: NAMES[key], cells: [figure(kv, 3), h === undefined ? "\u2014" : figure(h, 3), figure(g.r2, 5)], verdict: key === best[0] ? "Fits best" : gap < 2 ? "Can't be told apart" : gap < 6 ? "Fits less well" : "Clearly worse" }];
+    return [{ form: key, name: NAMES[key], cells: [figure(kv, 3), h === undefined ? "\u2014" : figure(h, 3), figure(g.r2, 5)], verdict: key === best[0] ? "Fits best" : gap < 2 ? "Can't be told apart" : gap < clear ? "Fits a little less well" : "Clearly worse" }];
   });
 
   const answer: Answer = { ...base, curve: drawn(f, x), curveName: `${NAMES[form]} fit`, fitted: f.fit, report: out, found: [form === "0" ? f.scale[0] : f.v[0]], choices, heads: ["Order", `k, ${unit}`, `Half-life${o.unit && `,${u}`}`, "R^{2}"], form, caption: `${base.caption}, with a fit of ${word} order.` };

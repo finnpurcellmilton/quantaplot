@@ -116,7 +116,7 @@ You are also told, under the trace in the list, when
 
 The same scan recorded again and again, one below the other, becomes a trace for each scan.
 
-What you set is kept in this browser, on this computer, and nowhere else. It holds the titles of the columns, or the range of the positions, and the name of one file of each kind, but no readings. The list at the end of the window lets you remove each kind.
+What you set is kept in this browser, on this computer, and nowhere else. It holds the titles of the columns, or the range of the positions, and the name of one file of each kind, but no readings. The list at the end of the window lets you remove each kind. Safari forgets all of it after a week without a visit.
 
 - Only tables in text files, workbooks and pasted cells can be read by hand. Files that instruments save in their own formats, and Origin projects, say what they hold.
 - A column of a sheet that has the same number in every row is left out. The window lets you add it.

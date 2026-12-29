@@ -93,7 +93,7 @@ Open the file of a 3D scan and the map is there. Or plot at least three spectra 
 - With two vertical axes, only the heights on the same axis can be compared. Where two curves cross then depends on the scales and means nothing.
 - The column widths in the "Size" menu are those that the publishers asked for in December 2026, as far as I could find them. Journals differ, so check the guide of yours.
 - A note keeps its height on the paper when you scale the traces in another way. Check the arrows after normalising.
-- Looks are kept in your browser on this computer. Clearing the browser's data removes them.
+- Looks are kept in your browser on this computer. Clearing the browser's data removes them, and Safari removes them by itself after a week without a visit. A file with your work keeps its look too, and you can take it from there.
 - The letters of a PDF are Liberation Sans, a free font as wide as Arial that looks almost the same. If your journal insists on Arial itself, send a TIFF, which takes the Arial of your computer.
 - Letters that this font lacks, such as Chinese or Arabic ones, go into a PDF as very fine dots (about 2000 to the inch at 9 pt). You can still search for them, but not for words that run from the right.
 

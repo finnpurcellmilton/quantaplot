@@ -4,7 +4,7 @@ import type { Normalise } from "../core/process";
 import type { Plot, Work } from "../core/work";
 import { ownCrystals, setCrystals } from "./book";
 import { update } from "./list";
-import { NEW_WORK, NEWER, now, OWN_CONTROLS, select, several, SHARED_CONTROLS } from "./now";
+import { inGroup, NEW_WORK, NEWER, now, OWN_CONTROLS, select, several, SHARED_CONTROLS } from "./now";
 import { pageNow, problem, turn } from "./pages";
 import { controlsNow, each, leavePanel, type PanelState, setControls } from "./panels";
 import { anything, filled, firstGroup } from "./scale";
@@ -47,7 +47,7 @@ async function restorePlot(p: Plot): Promise<void> {
   now.normalise = [...select("norm").options].some((o) => o.value === p.view.normalise) ? (p.view.normalise as Normalise) : "none";
   if (anything() && !filled()) {
     now.group = firstGroup();
-    now.unit = now.traces[0]?.xUnit ?? "other";
+    now.unit = inGroup()[0]?.xUnit ?? "other";
     now.range = undefined;
   }
   await structures.load(p.structures);

@@ -69,7 +69,9 @@ export function add(found: Spectrum[]): void {
   for (const s of spectra) now.traces.push({ ...s, ...(s.scan !== undefined && { scan: names.get(s.scan) }), id: now.nextId++, visible: !s.hidden && !now.following });
   // what goes into a table leaves the figure as it is
   if (now.following) return;
-  if (first || spectra.every((s) => groupOf(s) !== now.group)) setGroup(groupOf(spectra[0]));
+  // what a file only holds besides, such as the open circuit before a run, isn't what it was opened for
+  const drawn = spectra.some((s) => !s.hidden) ? spectra.filter((s) => !s.hidden) : spectra;
+  if (first || drawn.every((s) => groupOf(s) !== now.group)) setGroup(groupOf(drawn[0]));
   toSides(now.traces.slice(from));
   chooseScale();
   spread(now.traces.slice(from));

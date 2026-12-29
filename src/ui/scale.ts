@@ -25,7 +25,8 @@ import { impedances, measure, micrographs, planes } from "./tools";
 export const anything = () => now.traces.length > 0 || micrographs.count() > 0;
 /** Is there anything of the kind that the panel at hand shows? */
 export const filled = () => (now.group === IMAGE ? micrographs.count() > 0 : inGroup().length > 0);
-export const firstGroup = () => (now.traces.length ? groupOf(now.traces[0]) : IMAGE);
+/** The kind to turn to where nothing of the last one is left: that of the first trace that is drawn. */
+export const firstGroup = () => (now.traces.length ? groupOf(now.traces.find((t) => t.visible) ?? now.traces[0]) : IMAGE);
 /** The plot of a tool that takes the place of the figure. */
 export const ownView = (): View | null => (now.group === IMAGE ? micrographs.view() : now.group === BARS ? barsView() : (measure.view() ?? (isPlane(now.group) ? planes.view() : now.group === OHM ? impedances.view() : null)));
 /** What the numbers on the axes are divided by, and so those in the boxes for their ends, as for k\u03a9. */

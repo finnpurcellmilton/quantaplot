@@ -3397,6 +3397,20 @@ async function volts() {
   await settled(400);
   check("saved work opens with all of it", (await page.locator("#figure svg").first().innerHTML()) === was[0] && (await answer()) === was[1], (await answer()).slice(0, 300));
 
+  // Gamry records the open circuit before a run, which starts hidden and is of another kind
+  await page.click("#clear");
+  const curve = (name, unit, of) => [`${name}\tTABLE\t120`, `\tPt\tT\tVf\t${unit === "A" ? "Im" : "Vm"}`, `\t#\ts\tV vs. Ref.\t${unit}`, ...Array.from({ length: 120 }, (_, i) => `\t${[i, 0.1 * i, ...of(i)].join("\t")}`)];
+  const gamry = Buffer.from(["EXPLAIN", "TAG\tCV", ...curve("OCVCURVE", "V", () => [0.16, 0.16]), ...curve("CURVE1", "A", (i) => [0.01 * Math.min(i, 120 - i), 1e-6 * i])].join("\r\n"));
+  const tab = async () => page.locator("#tabs button[aria-pressed=true]").innerText();
+  await page.setInputFiles("#file", [{ name: "other.csv", mimeType: "", buffer: Buffer.from(`nm,Absorbance\n${Array.from({ length: 50 }, (_, i) => `${400 + i},${i / 50}`).join("\n")}`) }, { name: "run.DTA", mimeType: "", buffer: gamry }]);
+  await page.waitForFunction(() => held() === 3);
+  await settled();
+  check("a file whose first curve starts hidden opens to the one that is drawn", (await tab()) === "Voltammetry" && (await strokes()).length > 0, `${await tab()} ${(await strokes()).length}`);
+  await only(page, "Spectra", "Voltammetry", "Other");
+  await page.locator("#list .remove").first().click();
+  await settled();
+  check("and so does the page when the last curve of another kind is removed", (await tab()) === "Voltammetry" && (await strokes()).length > 0, `${await tab()} ${(await strokes()).length}`);
+
   // a solar cell
   await page.click("#clear");
   const j = (v, at) => 20 * (1 - (Math.exp(v / 0.05) - 1) / (Math.exp(at / 0.05) - 1));

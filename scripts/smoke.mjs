@@ -4306,6 +4306,25 @@ async function dosy() {
   await settled();
   check("and one with a diffusion experiment", right(await found(), 15, 3), (await found()).join());
 
+  // free and bound ligand in one signal
+  await page.click("#clear");
+  const dots = mkdtempSync(join(tmpdir(), "dosy-"));
+  mkdirSync(join(dots, "5"));
+  for (const [file, bytes] of Object.entries(brukerDiffusion([{ ppm: 7.3, n: 2, D: 1.5e-9 }, { ppm: 5.3, n: 1, D: 1.5e-9 }, { ppm: 5.3, n: 4, D: 2e-10 }], { title: "Dots", phase: 25 }))) {
+    mkdirSync(dirname(join(dots, "5", file)), { recursive: true });
+    writeFileSync(join(dots, "5", file), bytes);
+  }
+  await page.setInputFiles("#folder", dots);
+  await page.waitForFunction(() => held() === 1);
+  await tool("Diffusion", "#molecules-found");
+  await settled();
+  const told = async () => /One D doesn.t fit well at 5\.30 ppm, as if two kinds of molecules had a signal there\./.test(await page.locator("body").innerText());
+  const [before2, two] = [await told(), page.getByLabel("Two kinds of molecules at 5.30 ppm")];
+  await two.check();
+  await settled();
+  const slow = await page.locator("#diffusion tbody tr", { hasText: "5.30" }).evaluate((r) => r.cells[3].textContent);
+  check("a signal of free and bound ligand is told, and split with one tick", before2 && !(await told()) && /^(79|80|81)\.\d \u00b1 \d\.\d$/.test(slow), `${before2} | ${await told()} | ${slow}`);
+
   // a file that doesn't say how long the pulses were
   await page.click("#clear");
   const bare = mkdtempSync(join(tmpdir(), "dosy-"));

@@ -1,4 +1,4 @@
-import { areasOf, factorsOf, fitDecay, gammaOf, LIGHT, massFor, massOf, radiusOf, timeOf, viscosityOf, type Decay, type Dosy, type DosySignal, type Rows, type Species } from "./dosy";
+import { areasOf, factorsOf, fitDecay, gammaOf, LIGHT, massFor, massOf, radiusOf, timeOf, twoKinds, viscosityOf, type Decay, type Dosy, type DosySignal, type Rows } from "./dosy";
 import { nucleusText } from "./nmr";
 import { SOLVENT } from "./shifts";
 import { CITE, type Source } from "./sources";
@@ -69,8 +69,11 @@ export function decayOf(d: Dosy, r: Rows, from: number, to: number, count: 1 | 2
   return { areas, decay: fitDecay(factorsOf(d).slice(0, areas.length), areas, count) };
 }
 
-/** How much of a signal moves slowly, such as ligands that are bound to a particle, with its uncertainty from the scatter. */
-export const slowShare = (s: Species[]): number | undefined => (s.length === 2 ? s[1].height / (s[0].height + s[1].height) : undefined);
+/** How much of a signal moves slowly, such as ligands that are bound to a particle, in per cent: "90.1 \u00b1 0.4". */
+export function shareText({ share, error }: NonNullable<Decay["slow"]>): string {
+  const digits = error >= 0.0095 ? 0 : 1;
+  return `${(100 * share).toFixed(digits)} \u00b1 ${Math.max(100 * error, 0.1).toFixed(digits)}`;
+}
 
 const ms = (s: number) => `${Number((s * 1e3).toPrecision(4))} ms`;
 
@@ -90,7 +93,9 @@ export function diffusionReport(d: Dosy, s: Pick<DosySignal, "at" | "from" | "to
   const b = factorsOf(d);
   const [weak, strong] = [Math.min(...b), Math.max(...b)];
   const two = decay.species.length === 2;
-  const share = slowShare(decay.species);
+  const { slow } = decay;
+  const fitted = b.slice(0, areas.length);
+  const better = twoKinds(fitted, areas, two ? fitDecay(fitted, areas) : decay);
   const results: Report["results"] = [];
   const steps: string[] = [];
   const names = two ? ["Fast molecules", "Slow molecules"] : [""];
@@ -101,7 +106,7 @@ export function diffusionReport(d: Dosy, s: Pick<DosySignal, "at" | "from" | "to
     if (size.diameter !== undefined) results.push({ name: names[i] ? `${names[i]}, diameter` : "Diameter", value: `${size.diameter.toPrecision(3)} nm`, note: "of a ball that moves as fast" });
     if (size.mass !== undefined && !two) results.push({ name: "Molar mass", value: `about ${Number(size.mass.toPrecision(2))} g/mol`, note: "an estimate for small molecules" });
   });
-  if (share !== undefined) results.push({ name: "Share of the slow ones", value: `${(100 * share).toFixed(0)}%`, note: "of the area at " + at });
+  if (slow) results.push({ name: "Share of the slow ones", value: `${shareText(slow)}%`, note: "of the area at " + at });
 
   steps.push(
     `The signal at ${at} was integrated from ${minus(s.to.toFixed(H ? 2 : 1))} to ${minus(s.from.toFixed(H ? 2 : 1))} ppm in each of the ${areas.length} spectra.`,
@@ -122,10 +127,13 @@ export function diffusionReport(d: Dosy, s: Pick<DosySignal, "at" | "from" | "to
   const weighed = results.some((q) => q.name === "Molar mass");
   const sources: Source[] = [...new Set([CITE.stejskal, CITE.sinnaeve, ...ofViscosity, ...(weighed ? [CITE.evans] : [])])];
   const calibrated = d.how.strength !== undefined;
+  const off = (f: Decay) => (f.scatter < 1e-4 ? "less than 0.01%" : `${(100 * f.scatter).toPrecision(2)}%`);
+  const known = better?.species.every((q) => q.error < 0.5 * q.D);
   const cautions = [
+    ...(!two && better ? [`One kind of molecule doesn\u2019t fit well: the points are ${off(decay)} of I_{0} off its curve, and ${off(better)} off that of two kinds. ${known ? `With two, D is ${better.species.map((q) => `(${withError(q.D, q.error)})`).join(" and ")} \u00d7 10^{\u221210} m^{2}/s, and (${shareText(better.slow!)})% of the signal belongs to the slower one. Tick \u201cTwo kinds\u201d to use them.` : "These data can\u2019t say how fast each of the two is, so D is less certain than the fit says."}`] : []),
     ...(left > 0.7 ? [`Even with the strongest gradient, ${(100 * left).toFixed(0)}% of the ${two ? "slow part" : "signal"} is left, so D is less certain than the fit says. Use stronger or longer gradients, or a longer \u0394.`] : []),
-    ...(!two && decay.scatter > 0.02 ? ["The points scatter widely around the curve. The signal can be weak, or two kinds of molecules can have a signal at this shift."] : []),
-    ...(two && decay.species.some((q) => q.error > 0.25 * q.D) ? ["The two kinds of molecules can hardly be told apart in these data. One kind may do as well."] : []),
+    ...(!two && !better && decay.scatter > 0.02 ? ["The points scatter widely around the curve. The signal can be weak, or two kinds of molecules can have a signal at this shift."] : []),
+    ...(two && !better && decay.species.some((q) => q.error > 0.25 * q.D) ? ["The two kinds of molecules can hardly be told apart in these data. One kind may do as well."] : []),
     ...(two ? ["The shares hold if both kinds relax equally fast. Bound molecules often relax faster, and then their share is too low."] : []),
     ...(d.unknown?.length ? [`The file doesn\u2019t say ${d.unknown.map((k) => (k === "pulse" ? "\u03b4" : "\u0394")).join(" or ")}, so ${d.unknown.length > 1 ? "usual values were" : "a usual value was"} taken. D is wrong until you type in the right one${d.unknown.length > 1 ? "s" : ""}.`] : []),
     ...(d.guessed === "steps" && calibrated ? ["The file doesn\u2019t say in which steps the gradients rose. Even steps were taken, so D can still be wrong for molecules that are much faster or slower than the one used for the calibration."] : []),
@@ -139,7 +147,7 @@ export function diffusionReport(d: Dosy, s: Pick<DosySignal, "at" | "from" | "to
     cautions,
     sources,
     written: {
-      result: two ? `The signal at ${at} decays with D = ${own[0]} and ${own[1]}, and ${(100 * share!).toFixed(0)}% of it belongs to the slower molecules.` : `The signal at ${at} decays with D = ${own[0]}${results[1]?.name === "Diameter" ? `, which corresponds to a hydrodynamic diameter of ${results[1].value}` : ""}.`,
+      result: two ? `The signal at ${at} decays with D = ${own[0]} and ${own[1]}, and (${shareText(slow!)})% of it belongs to the slower molecules.` : `The signal at ${at} decays with D = ${own[0]}${results[1]?.name === "Diameter" ? `, which corresponds to a hydrodynamic diameter of ${results[1].value}` : ""}.`,
       method: [
         { text: `Diffusion coefficients D were fitted to the areas of the signals with I = I_{0} exp(\u2212D(\u03b3g\u03b4)^{2}\u0394\u2032)${two ? ", as the sum of two such decays where two species share a signal" : ""}.`, cites: [CITE.stejskal, CITE.sinnaeve] },
         ...(c.temperature && c.viscosity ? [{ text: `Hydrodynamic diameters follow from the Stokes\u2013Einstein equation with a viscosity of ${(1000 * c.viscosity).toPrecision(3)} mPa s at ${c.temperature.toFixed(1)} K.`, ...(c.known && { cites: ofViscosity }) }] : []),

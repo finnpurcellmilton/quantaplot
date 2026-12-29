@@ -1,5 +1,5 @@
-import { conditionsOf, decayOf, diffusionReport, inTens, sizeOf, slowShare, withError } from "../core/diffusion";
-import { dosySignals, factorsOf, kindsOf, type Decay, type Dosy } from "../core/dosy";
+import { conditionsOf, decayOf, diffusionReport, inTens, shareText, sizeOf, withError } from "../core/diffusion";
+import { dosySignals, factorsOf, kindsOf, twoKinds, type Decay, type Dosy } from "../core/dosy";
 import type { Series } from "../core/figure";
 import { slot } from "../core/palette";
 import type { PlaneLayer } from "../core/planedraw";
@@ -8,7 +8,7 @@ import { list } from "../core/labels";
 import { GAPS } from "../core/writeup";
 import { SOLVENT } from "../core/shifts";
 import { choice, copyable, el, pointing, table } from "./dom";
-import { afterLeaving } from "./leaving";
+import { keeping } from "./leaving";
 import { bandAt, taken, type Parts, type ToolPanel, type View } from "./panel";
 import { dosyOf } from "./planes";
 
@@ -103,7 +103,7 @@ export function diffusionTool(p: Parts): DiffusionTool {
     set.lists = [...set.lists.filter((l) => l.id !== t.id && there.has(l.id)), { id: t.id, items: items.sort((a, b) => a.from - b.from) }];
   }
   const change = (t: DosyTrace, row: Row, to: Partial<Part>) => keep(t, partsOf(t).map((q) => (q.from === row.part.from && q.to === row.part.to ? { ...q, ...to } : q)));
-  const later = (work: () => void) => afterLeaving(answer, work);
+  const later = keeping;
   /** The signal that was chosen, which can begin a little elsewhere once the spectrum was treated in another way. */
   const asked = (all: Row[]) => bandAt(all, set.at, (r) => r.part.from, digits(current()) === 2 ? 0.05 : 0.5);
   const picked = (all: Row[]) => asked(all) ?? all.filter((r) => r.decay && r.part.on).sort((a, b) => Math.max(...b.areas) - Math.max(...a.areas))[0] ?? all.find((r) => r.decay);
@@ -187,11 +187,12 @@ export function diffusionTool(p: Parts): DiffusionTool {
         again();
       } }, "\u00d7");
       remove.setAttribute("aria-label", `Remove the signal at ${where}`);
-      const species = r.decay?.species ?? [];
-      const share = slowShare(species);
-      return pointing(el("tr", {}, el("td", {}, radio), el("td", {}, minus(r.at.toFixed(dp))), el("td", {}, species.map((s) => withError(s.D, s.error)).join("; ") || "\u2014"), el("td", {}, share === undefined ? "\u2014" : `${(100 * share).toFixed(0)}`), el("td", {}, two), el("td", {}, on), el("td", {}, remove)), "ppm", r.at);
+      const { species = [], slow } = r.decay ?? {};
+      return pointing(el("tr", {}, el("td", {}, radio), el("td", {}, minus(r.at.toFixed(dp))), el("td", {}, species.map((s) => withError(s.D, s.error)).join("; ") || "\u2014"), el("td", {}, slow ? shareText(slow) : "\u2014"), el("td", {}, two), el("td", {}, on), el("td", {}, remove)), "ppm", r.at);
     });
     answer.append(table(["", "ppm", "D, 10^{\u221210} m^{2}/s", "Slow, %", "Two kinds", "On the plot", ""], body, "diffusion"));
+    const shared = all.filter((r) => !r.part.two && twoKinds(factorsOf(d).slice(0, r.areas.length), r.areas, r.decay)).map((r) => minus(r.at.toFixed(dp))).reverse();
+    if (shared.length) answer.append(el("p", { className: "small" }, `One D doesn\u2019t fit well at ${list(shared)} ppm, as if two kinds of molecules had a signal there. Its value then lies between theirs. Tick \u201cTwo kinds\u201d to get both, such as free and bound ligand.`));
     const [from, to] = ["Begin of the signal, in ppm", "End of the signal, in ppm"].map((label) => input(el("input", { type: "number", step: "any" }), label, label));
     const add = el("button", { type: "button", id: "add-diffusing", onclick: () => {
       const [a, b] = [from, to].map((q) => (q.value.trim() === "" ? NaN : Number(q.value))).sort((q, r) => q - r);

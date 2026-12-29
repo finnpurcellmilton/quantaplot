@@ -136,6 +136,8 @@ export interface Species {
 
 export interface Decay {
   species: Species[];
+  /** With two kinds: how much of the height without a gradient is that of the slow one, with one standard deviation. */
+  slow?: { share: number; error: number };
   /** The fitted height for each row. */
   fitted: number[];
   /** The scatter around the curve as a share of the height without a gradient. */
@@ -161,14 +163,19 @@ function inverse(a: number[][]): number[][] | null {
   return m.map((row) => row.slice(n));
 }
 
+function dot(u: number[], v: number[]): number {
+  let sum = 0;
+  for (let i = 0; i < u.length; i++) sum += u[i] * v[i];
+  return sum;
+}
+
 /** The best heights for given coefficients, and what is left of the measured ones. */
 function heightsFor(b: number[], y: number[], D: number[]): { heights: number[]; cost: number } {
   const p = D.map((d) => b.map((v) => Math.exp(-d * v)));
-  const a = p.map((u) => p.map((v) => u.reduce((s, q, i) => s + q * v[i], 0)));
-  const back = inverse(a);
+  const back = inverse(p.map((u) => p.map((v) => dot(u, v))));
   if (!back) return { heights: D.map(() => 0), cost: Infinity };
-  const right = p.map((u) => u.reduce((s, q, i) => s + q * y[i], 0));
-  const heights = back.map((row) => row.reduce((s, q, i) => s + q * right[i], 0));
+  const right = p.map((u) => dot(u, y));
+  const heights = back.map((row) => dot(row, right));
   return { heights, cost: y.reduce((s, v, i) => s + (v - heights.reduce((t, h, k) => t + h * p[k][i], 0)) ** 2, 0) };
 }
 
@@ -179,25 +186,35 @@ export function fitDecay(b: number[], y: number[], count: 1 | 2 = 1): Decay | nu
   const longest = Math.max(...b);
   // coefficients from those that hardly change anything to those that are gone after the first step
   const grid = Array.from({ length: 49 }, (_, i) => (0.003 / longest) * 10 ** (i / 9.5));
-  let best = { cost: Infinity, D: [] as number[] };
-  const tried = count === 1 ? grid.map((d) => [d]) : grid.flatMap((d, i) => grid.slice(i + 3).map((e) => [d, e]));
-  for (const D of tried) {
-    const { cost, heights } = heightsFor(b, y, D);
-    if (cost < best.cost && heights.every((h) => h > 0)) best = { cost, D };
+  const p = grid.map((d) => b.map((v) => Math.exp(-d * v)));
+  const own = p.map((u) => dot(u, u));
+  const seen = p.map((u) => dot(u, y));
+  // the best ones explain most of the squares of the heights
+  let [most, D] = [0, [] as number[]];
+  for (let i = 0; i < grid.length; i++) {
+    if (count === 1) {
+      const gain = seen[i] ** 2 / own[i];
+      if (seen[i] > 0 && gain > most) [most, D] = [gain, [grid[i]]];
+    } else for (let j = i + 3; j < grid.length; j++) {
+      const both = dot(p[i], p[j]);
+      const det = own[i] * own[j] - both * both;
+      const [h, k] = [(seen[i] * own[j] - seen[j] * both) / det, (seen[j] * own[i] - seen[i] * both) / det];
+      const gain = h * seen[i] + k * seen[j];
+      if (h > 0 && k > 0 && gain > most) [most, D] = [gain, [grid[i], grid[j]]];
+    }
   }
-  if (!best.D.length) return null;
+  if (!D.length) return null;
   // Gauss and Newton take it from here, on the logarithms so that coefficients stay above zero
-  let D = best.D;
   let state = heightsFor(b, y, D);
   let cover: number[][] | null = null;
   for (let round = 0; round < 40; round++) {
     const h = state.heights;
     const slopes = [...D.map((d, k) => b.map((v) => -h[k] * v * d * Math.exp(-d * v))), ...D.map((d) => b.map((v) => Math.exp(-d * v)))];
     const off = y.map((v, i) => v - D.reduce((s, d, k) => s + h[k] * Math.exp(-d * b[i]), 0));
-    cover = inverse(slopes.map((u) => slopes.map((v) => u.reduce((s, q, i) => s + q * v[i], 0))));
+    cover = inverse(slopes.map((u) => slopes.map((v) => dot(u, v))));
     if (!cover) return null;
-    const right = slopes.map((u) => u.reduce((s, q, i) => s + q * off[i], 0));
-    const by = cover.slice(0, count).map((row) => row.reduce((s, q, i) => s + q * right[i], 0));
+    const right = slopes.map((u) => dot(u, off));
+    const by = cover.slice(0, count).map((row) => dot(row, right));
     let share = 1;
     let next = state;
     let to = D;
@@ -214,8 +231,28 @@ export function fitDecay(b: number[], y: number[], count: 1 | 2 = 1): Decay | nu
   if (!cover || !D.every((d) => Number.isFinite(d) && d > 0) || !state.heights.every((h) => h > 0)) return null;
   const spread = state.cost / Math.max(1, n - 2 * count);
   const species = D.map((d, k) => ({ D: d, error: d * Math.sqrt(Math.max(0, cover![k][k] * spread)), height: state.heights[k] })).sort((p, q) => q.D - p.D);
-  const fitted = b.map((v) => species.reduce((s, p) => s + p.height * Math.exp(-p.D * v), 0));
-  return { species, fitted, scatter: Math.sqrt(spread) / species.reduce((s, p) => s + p.height, 0) };
+  const fitted = b.map((v) => species.reduce((s, q) => s + q.height * Math.exp(-q.D * v), 0));
+  const whole = species.reduce((s, q) => s + q.height, 0);
+  const fit: Decay = { species, fitted, scatter: Math.sqrt(spread) / whole };
+  if (count === 1) return fit;
+  // the two heights are uncertain together: what one of them gains, the other one loses
+  const [h, k] = state.heights;
+  const both = k * k * cover[2][2] + h * h * cover[3][3] - 2 * h * k * cover[2][3];
+  return { ...fit, slow: { share: species[1].height / whole, error: Math.sqrt(Math.max(0, both * spread)) / whole ** 2 } };
+}
+
+/**
+ * What two kinds of molecules in a signal give, if they fit clearly better than the one that was fitted: by more than
+ * noise explains (an F test at 1%, which noise passes in one of 200 signals), and where the points are more than 0.3% of
+ * the height off the curve. Every decay is bent a little, because no gradient is quite the same all along the tube. HDO
+ * alone was 0.13% off its curve in a real measurement, and two kinds would have fitted that five times better.
+ */
+export function twoKinds(b: number[], y: number[], one: Decay | null): Decay | undefined {
+  const two = one && one.scatter > 0.003 ? fitDecay(b, y, 2) : null;
+  if (!one || !two) return undefined;
+  const free = y.length - 4;
+  const left = (f: Decay, n: number) => (f.scatter * f.species.reduce((s, q) => s + q.height, 0)) ** 2 * n;
+  return (left(two, free) / left(one, free + 2)) ** (free / 2) < 0.01 ? two : undefined;
 }
 
 /* ---------- signals ---------- */

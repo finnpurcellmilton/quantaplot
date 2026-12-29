@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { coefficientText, conditionsOf, decayOf, diffusionReport, inTens, sizeOf, slowShare, withError } from "../src/core/diffusion";
-import { areasOf, developDosy, dosyMap, dosySignals, expectedD, factorsOf, fitDecay, gammaOf, kindsOf, massFor, ofWater, radiusOf, timeOf, viscosityOf, type Dosy } from "../src/core/dosy";
+import { coefficientText, conditionsOf, decayOf, diffusionReport, inTens, shareText, sizeOf, withError } from "../src/core/diffusion";
+import { areasOf, developDosy, dosyMap, dosySignals, expectedD, factorsOf, fitDecay, gammaOf, kindsOf, massFor, ofWater, radiusOf, timeOf, twoKinds, viscosityOf, type Dosy } from "../src/core/dosy";
 import { packSpectrum, unpackSpectrum } from "../src/core/pack";
 import { planeCaption, planeTreated } from "../src/core/planetext";
 import { dosyWindow } from "../src/core/planeview";
@@ -56,7 +56,7 @@ describe("the equation of diffusion", () => {
     expect(one.species[0].height).toBeCloseTo(5, 6);
     const two = fitDecay(b, b.map((v) => 3 * Math.exp(-1.2e-9 * v) + Math.exp(-1e-10 * v)), 2)!;
     expect(two.species.map((s) => s.D * 1e10)).toEqual([expect.closeTo(12, 3), expect.closeTo(1, 3)]);
-    expect(slowShare(two.species)).toBeCloseTo(0.25, 5);
+    expect(two.slow!.share).toBeCloseTo(0.25, 5);
     // with noise, about two thirds of all fits lie within one standard deviation
     const next = noise(77);
     const within = Array.from({ length: 200 }, () => fitDecay(b, b.map((v) => Math.exp(-8e-10 * v) + 0.01 * next()))!.species[0]).filter((s) => Math.abs(s.D - 8e-10) < s.error).length / 200;
@@ -64,6 +64,36 @@ describe("the equation of diffusion", () => {
     expect(within).toBeLessThan(0.8);
     expect(fitDecay([1, 2], [1, 1])).toBeNull();
     expect(fitDecay(b, b.map(() => 0))).toBeNull();
+  });
+
+  it("says where two kinds of molecules share a signal, and how much of it is slow", () => {
+    const d: Dosy = { ...EXAMPLE.dosy, gradients: Array.from({ length: 16 }, (_, i) => 0.017 + 0.0204 * i), pulse: 4e-3, wait: 0.1 };
+    const b = factorsOf(d);
+    const next = noise(3);
+    const mixed = (free: number, scatter: number) => b.map((v) => free * Math.exp(-7e-10 * v) + (1 - free) * Math.exp(-1e-10 * v) + scatter * next());
+    const report = (areas: number[], count: 1 | 2) => diffusionReport(d, { at: 5.35, from: 5.1, to: 5.6 }, { areas, decay: fitDecay(b, areas, count)! }, {});
+    // dots with a tenth of free ligand, which one kind makes a D of 1.13 \u00b1 0.02
+    const areas = mixed(0.1, 0.002);
+    const said = report(areas, 1).cautions[0];
+    expect(said).toMatch(/^One kind of molecule doesn\u2019t fit well: the points are 1\.\d% of I_\{0\} off its curve, and 0\.\d+% off that of two kinds\. With two, D is \([67]\.\d+ \u00b1 [\d.]+\) and \((1\.0|0\.9)\d \u00b1 0\.0\d\) \u00d7 10\^\{\u221210\} m\^\{2\}\/s, and \((90|89|91)\.\d \u00b1 0\.\d\)% of the signal belongs to the slower one\. Tick \u201cTwo kinds\u201d to use them\.$/);
+    const both = report(areas, 2);
+    expect(both.results.at(-1)!.value).toMatch(/^(90|89|91)\.\d \u00b1 0\.\d%$/);
+    expect(both.written!.result).toMatch(/, and \((90|89|91)\.\d \u00b1 0\.\d\)% of it belongs to the slower molecules\.$/);
+    // whoever was told that there are two kinds isn\u2019t told afterwards that one may do as well
+    const rough = Array.from({ length: 12 }, () => mixed(0.2, 0.012)).filter((y) => twoKinds(b, y, fitDecay(b, y)) && fitDecay(b, y, 2)!.species.some((q) => q.error > 0.25 * q.D));
+    expect(rough.length).toBeGreaterThan(2);
+    for (const y of rough) expect(report(y, 2).cautions.join(" ")).not.toContain("One kind may do as well");
+    // one kind alone, and one kind in a gradient that is weaker at both ends of the tube
+    expect(Array.from({ length: 60 }, () => mixed(0, 0.01)).filter((y) => twoKinds(b, y, fitDecay(b, y)))).toHaveLength(0);
+    const along = Array.from({ length: 21 }, (_, i) => 1 - 0.2 * ((i - 10) / 10) ** 2);
+    const uneven = b.map((v) => along.reduce((s, g) => s + Math.exp(-2e-10 * v * g * g), 0) + 0.004 * next());
+    expect(twoKinds(b, uneven, fitDecay(b, uneven))).toBeUndefined();
+    // the share holds the truth within its error in about two of three, also where the two are nearly as fast
+    const close = () => b.map((v) => 0.3 * Math.exp(-5e-10 * v) + 0.7 * Math.exp(-2e-10 * v) + 0.002 * next());
+    const within = Array.from({ length: 100 }, () => fitDecay(b, close(), 2)!.slow!).filter((q) => Math.abs(q.share - 0.7) < q.error).length / 100;
+    expect(within).toBeGreaterThan(0.58);
+    expect(within).toBeLessThan(0.8);
+    expect([shareText({ share: 0.9012, error: 0.0071 }), shareText({ share: 0.9012, error: 0.031 }), shareText({ share: 0.5, error: 1e-9 })]).toEqual(["90.1 \u00b1 0.7", "90 \u00b1 3", "50.0 \u00b1 0.1"]);
   });
 
   it("goes from a coefficient to a size and a molar mass", () => {

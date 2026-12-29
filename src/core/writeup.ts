@@ -96,12 +96,14 @@ export interface About {
   sample?: string;
   medium?: string;
   excitation?: string;
+  /** Decays need a lamp or laser that flashes, which is seldom the light that the spectra were recorded with. */
+  pulse?: string;
   detection?: string;
   /** How infrared samples were held. */
   held?: string;
 }
 
-export const GAPS: Record<keyof About, string> = { sample: "[sample]", medium: "[solvent]", excitation: "[excitation wavelength]", detection: "[detection wavelength]", held: "[as solids by ATR, in KBr discs or in solution]" };
+export const GAPS: Record<keyof About, string> = { sample: "[sample]", medium: "[solvent]", excitation: "[excitation wavelength]", pulse: "[excitation wavelength of the decays]", detection: "[detection wavelength]", held: "[as solids by ATR, in KBr discs or in solution]" };
 
 /** Put what the user typed into the gaps. */
 export function fill(text: string, about: About): string {
@@ -166,15 +168,15 @@ export function captionLines(shown: Shown | Shown[], measured: Written[] = []): 
   const panels = shown.filter((s) => s.traces.length || s.own);
   if (panels.length === 1) return captionLines(panels[0], measured);
   let around = 0;
+  // what is true of several panels is said once, at the end
+  const last = LIT.filter((k) => unique(panels.map((s) => lightIn([s], k)).filter((l) => l.length).map((l) => wavelengthOf(l, "", lit))).length === 1);
   const said = panels.map((s, i) => {
-    if (!s.inset || !i) return describe(panels[(around = i)], lit);
-    return insetIn(panels[around], s, lit);
+    if (!s.inset || !i) return describe(panels[(around = i)], lit, last);
+    return insetIn(panels[around], s, lit, last);
   });
   const lone = panels.filter((s, i) => !s.inset || !i).length === 1;
   for (const [part, whole] of partsOf(panels.map((s) => s.plate), hostsOf(panels.map((s) => ({ inset: s.inset ? { size: 0 } : undefined }))))) said[part].push(panels[part].inset ? "The dashed box marks this part." : `The dashed box in (${panels[whole].letter ?? whole + 1}) marks this part.`);
-  // what is true of several panels is said once, at the end
-  const last = unique(said.flat().filter(isExcitation));
-  return [...said.flatMap((s, i) => lines(s.filter((q) => !isExcitation(q)), panels[i], lone || (panels[i].inset && i) ? "" : `(${panels[i].letter ?? i + 1}) `)), ...last.map((text) => ({ text }))];
+  return [...said.flatMap((s, i) => lines(s, panels[i], lone || (panels[i].inset && i) ? "" : `(${panels[i].letter ?? i + 1}) `)), ...last.flatMap((k) => excitedAt(panels, k, lit)).map((text) => ({ text }))];
 }
 
 const decimals = (v: number) => String(Number(v.toPrecision(4))).replace("-", "\u2212");
@@ -183,16 +185,26 @@ const decimals = (v: number) => String(Number(v.toPrecision(4))).replace("-", "\
 const fromTo = ([a, b]: [number, number], unit: XUnit) => `from ${decimals(isFalling(unit) ? b : a)} to ${decimals(isFalling(unit) ? a : b)}${UNIT[unit] ? `${unit === "2theta" ? "" : " "}${UNIT[unit]}` : ""}`;
 
 /** An inset often shows a part of the plot around it, and then only the part has to be said. */
-function insetIn(around: Shown, s: Shown, lit: Lit): string[] {
-  const own = describe(s, lit);
+function insetIn(around: Shown, s: Shown, lit: Lit, last: Lighted[]): string[] {
+  const own = describe(s, lit, last);
   const same = !s.own && !around.own && s.part && s.traces.every((t) => around.traces.includes(t));
   if (!same) return [`Inset: ${/^[A-Z][a-z]/.test(own[0] ?? "") ? own[0].charAt(0).toLowerCase() + own[0].slice(1) : (own[0] ?? "")}`, ...own.slice(1)];
   const some = s.traces.length < around.traces.length;
-  const before = describe(around, lit);
+  const before = describe(around, lit, last);
   return [`The inset shows ${some ? list(s.traces.map((t) => t.name)) : "the part"} ${fromTo(s.part!, s.unit)}.`, ...own.slice(1).filter((q) => !before.includes(q))];
 }
 
-const isExcitation = (sentence: string) => /^(Emission was excited|Excitation was) at [^,]* nm\.$/.test(sentence);
+/** The kinds whose excitation has to be said. */
+const LIT = ["emission", "decay"] as const;
+type Lighted = (typeof LIT)[number];
+const lightIn = (panels: Shown[], kind: Lighted) => unique(panels.filter((s) => !s.together).flatMap((s) => s.traces)).filter((t) => t.kind === kind && !t.recorded?.simulated);
+
+/** "Emission was excited at 480 nm.", if these panels show any. */
+function excitedAt(panels: Shown[], kind: Lighted, lit: Lit): string[] {
+  const mine = lightIn(panels, kind);
+  const what = kind === "emission" ? "Emission was" : mine.length > 1 ? "The decays were" : "The decay was";
+  return mine.length ? [`${what} excited at ${wavelengthOf(mine, GAPS[kind === "emission" ? "excitation" : "pulse"], lit)}.`] : [];
+}
 
 /** The wavelengths of excitation that were typed for a measurement, for spectra whose files don't say them. */
 type Lit = Map<object, number>;
@@ -220,7 +232,8 @@ function otherwise({ excited }: Written, measured: Written[]): string[] {
   });
 }
 
-function describe(s: Shown, lit: Lit): string[] {
+/** `last` are the kinds of spectra whose excitation is said elsewhere. */
+function describe(s: Shown, lit: Lit, last: Lighted[] = []): string[] {
   const simulated = s.traces.length > 0 && s.traces.every((t) => t.recorded?.simulated);
   const electrons = s.traces.length > 0 && s.traces.every(isPhoto);
   const samples = electrons ? unique(s.traces.map((t) => t.photo?.sample)) : [];
@@ -261,7 +274,7 @@ function describe(s: Shown, lit: Lit): string[] {
     }
     if (s.gone) out.push(`The part ${fromTo(s.gone, s.unit)} is left out.`);
   }
-  if (!simulated && !s.together && (has("emission") || has("decay"))) out.push(`${has("emission") ? "Emission was excited" : "Excitation was"} at ${wavelengthOf(s.traces.filter((t) => t.kind === (has("emission") ? "emission" : "decay")), GAPS.excitation, lit)}.`);
+  out.push(...LIT.filter((k) => !last.includes(k)).flatMap((k) => excitedAt([s], k, lit)));
   if (s.powder?.references.length) out.push(`The bars below mark the lines of ${list(s.powder.references.map((r) => `${r.name} (${r.source})`))}.`);
   if (s.labelled && !s.own && !s.nmr && !s.traces.every((t) => t.kind === "chrom" || t.kind === "cv" || isThermal(t.kind) || isSizing(t.kind) || isSorption(t.kind))) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : electrons ? "Labels on the peaks name the elements and their levels." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
   if (s.barred?.length) out.push(`${capital(barsShow(s.barred))}.`);
@@ -739,7 +752,7 @@ function recording(traces: Trace[], lit: Lit): Sentence[] {
       const slits = `slits of ${either(r.map((q) => q.slits)) || "[slit widths]"}`;
       if (g.kinds[0] === "emission") rest += `, with excitation at ${wavelengthOf(these, GAPS.excitation, lit)} and ${slits}`;
       if (g.kinds[0] === "excitation" && these.some((t) => waveOf(t, lit) !== undefined)) rest += `, with detection at ${wavelengthOf(these, GAPS.detection, lit)} and ${slits}`;
-      if (g.kinds[0] === "decay") rest += `, with excitation at ${GAPS.excitation} nm and detection at ${GAPS.detection} nm`;
+      if (g.kinds[0] === "decay") rest += `, with excitation at ${wavelengthOf(these, GAPS.pulse, lit)} and detection at ${GAPS.detection} nm`;
       const what = g.kinds[0] === "decay" ? "photoluminescence decays" : g.what;
       // a CD spectrometer records absorption in the same scan, which is one sentence and not two
       const same = name && g.what && runs.find((q) => q.name === name && q.rest === rest);

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { toCsv } from "../src/core/csv";
 import type { FigureOptions, Series } from "../src/core/figure";
 import { letterOf, letterOn, panelSize, renderPanels, type Layout, type Panel } from "../src/core/panels";
-import { caption, methods, type Shown } from "../src/core/writeup";
+import { caption, fill, methods, type Shown } from "../src/core/writeup";
 
 const x = Float64Array.from({ length: 101 }, (_, i) => 400 + 4 * i);
 const line = (label: string, high: number): Series => ({ label, color: "#257de0", dash: "", x, y: x.map((v) => high * Math.exp(-(((v - 600) / 50) ** 2))) });
@@ -74,6 +74,17 @@ describe("the text for panels", () => {
     const said = caption([shown("a", [trace("absorption")]), shown("b", [trace("emission")], { normalise: "max" }), shown("c", []), shown("d", [trace("emission"), trace("emission")])]);
     expect(said).toBe("(a) Absorption spectrum of [sample] in [solvent]. (b) Emission spectrum of [sample] in [solvent]. The trace is scaled to its highest value in the range shown. (d) Emission spectra of [sample] in [solvent]. Emission was excited at [excitation wavelength] nm.");
     expect(caption([shown("a", [trace("absorption")]), shown("b", [])])).toBe("Absorption spectrum of [sample] in [solvent].");
+  });
+
+  it("tells the excitation of the decays from that of the spectra, and leaves it in its panel where they differ", () => {
+    const at = (kind: "emission" | "decay", fixed?: number) => ({ ...trace(kind), fixed });
+    const both = [shown("a", [at("emission")]), shown("b", [at("decay")], { unit: "ns" })];
+    expect(caption(both)).toMatch(/\. Emission was excited at \[excitation wavelength\] nm\. The decay was excited at \[excitation wavelength of the decays\] nm\.$/);
+    expect(fill(caption(both), { excitation: "480" })).toContain("The decay was excited at [excitation wavelength of the decays] nm.");
+    expect(methods(both, both.flatMap((s) => s.traces), [], "1").methods.join(" ")).toContain("with excitation at [excitation wavelength of the decays] nm and detection at");
+    expect(caption([shown("a", [at("decay")]), shown("b", [at("decay"), at("decay")])])).toMatch(/in \[solvent\]\. The decays were excited at \[[^\]]*\] nm\.$/);
+    expect(caption([shown("a", [at("emission", 400)]), shown("b", [at("emission", 480)])])).toBe("(a) Emission spectrum of [sample] in [solvent]. Emission was excited at 400 nm. (b) Emission spectrum of [sample] in [solvent]. Emission was excited at 480 nm.");
+    expect(caption([shown("a", [at("emission", 400)]), shown("b", [at("emission", 400)])])).toBe("(a) Emission spectrum of [sample] in [solvent]. (b) Emission spectrum of [sample] in [solvent]. Emission was excited at 400 nm.");
   });
 
   it("says which panels something was done in, unless it was all of them", () => {

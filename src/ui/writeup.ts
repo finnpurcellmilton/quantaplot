@@ -22,6 +22,7 @@ const FIELDS: [key: keyof About, label: string, hint: string][] = [
   ["sample", "Sample", "CdSe quantum dots"],
   ["medium", "Solvent or matrix", "toluene"],
   ["excitation", "Excitation (nm)", "400"],
+  ["pulse", "Excitation of the decays (nm)", "405"],
   ["detection", "Detection (nm)", "590"],
   ["held", "How infrared samples were measured", "in KBr discs"],
 ];
@@ -379,14 +380,15 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
   return {
     render,
     reset,
-    save: () => ({ open: root.open, about, edited: Object.fromEntries([...edited].map((name) => [name, pieces(name)])), sources: edited.has("methods") ? sources : undefined }),
+    save: () => ({ open: root.open, about: { pulse: "", ...about }, edited: Object.fromEntries([...edited].map((name) => [name, pieces(name)])), sources: edited.has("methods") ? sources : undefined }),
     load(saved: unknown): void {
       reset();
       const s = (saved ?? {}) as { open?: unknown; about?: Record<string, unknown>; edited?: Record<string, Piece[][] | SavedPart>; sources?: Source[] };
       const list = (s.sources ?? []).filter((q) => /^https:\/\//.test(q.url));
       for (const q of list) named.set(q.url, q);
       for (const [key] of FIELDS) {
-        const v = s.about?.[key];
+        // versions before 0.35 had one field for the excitation of spectra and decays
+        const v = s.about?.[key] ?? (key === "pulse" ? s.about?.excitation : undefined);
         labels[key].querySelector("input")!.value = about[key] = typeof v === "string" ? v : "";
       }
       for (const name of Object.keys(parts) as Part[]) {

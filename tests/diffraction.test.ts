@@ -8,6 +8,7 @@ import { fitPattern, type PatternInput } from "../src/core/powderfit";
 import { elementsIn, madeOf, matches } from "../src/core/powdermatch";
 import { toUnit } from "../src/core/process";
 import { xrayFactor } from "../src/core/scattering";
+import { CITE } from "../src/core/sources";
 import type { Spectrum } from "../src/core/types";
 import { toQ, toTwoTheta } from "../src/core/units";
 import { caption, methods, type Shown } from "../src/core/writeup";
@@ -35,20 +36,34 @@ describe("the lines of a powder", () => {
   });
 
   it("come from atoms in their right places: each in the middle of four others in wurtzite", () => {
-    const some = KNOWN.filter((c) => c.name.endsWith(", wurtzite"));
-    expect(some.length).toBeGreaterThan(4);
-    for (const { name, cell: [a, , c], atoms } of some) {
+    // from one atom to all of the other element, in nm
+    const bonds = ({ cell: [a, , c], atoms }: Crystal) => {
       const [metal, other] = [atoms![0].element, atoms!.at(-1)!.element].map((e) => atoms!.filter((q) => q.element === e));
       const at = other[0].at;
-      const bonds = metal.flatMap((m) => [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => [-1, 0, 1].map((k) => {
+      return metal.flatMap((m) => [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => [-1, 0, 1].map((k) => {
         const [u, v, w] = [m.at[0] - at[0] + i, m.at[1] - at[1] + j, m.at[2] - at[2] + k];
         return Math.hypot(a * Math.sqrt(u * u + v * v - u * v), c * w);
       })))).sort((p, q) => p - q);
-      expect([name, bonds[3] / bonds[0] < 1.02, bonds[4] / bonds[0] > 1.5]).toEqual([name, true, true]);
+    };
+    const some = KNOWN.filter((c) => c.name.endsWith(", wurtzite"));
+    expect(some.length).toBeGreaterThan(4);
+    for (const c of some) {
+      const d = bonds(c);
+      expect([c.name, d[3] / d[0] < 1.02, d[4] / d[0] > 1.5]).toEqual([c.name, true, true]);
     }
+    // molybdenum and tungsten are as large as each other, so their bonds are as long
+    for (const other of ["S", "Se"]) expect(Math.abs(bonds(crystal(`Mo${other}_{2}, 2H`))[0] - bonds(crystal(`W${other}_{2}, 2H`))[0])).toBeLessThan(0.001);
     // (002) over (100) of zinc oxide powder, for which NBS Circular 539 (1953, vol. II, p. 26) has 56 and 71
     const [first, second] = linesOf(crystal("ZnO, wurtzite"), Cu, 40);
     expect(Math.abs(second.height / first.height - 56 / 71)).toBeLessThan(0.06);
+  });
+
+  it("lie where the National Bureau of Standards measured them, for the cells that are from there", () => {
+    // d in \u00e5ngstr\u00f6m, from Monograph 25, section 3, pages 58 and 16, and Circular 539, volume V, page 7 (its axes stand in another order)
+    for (const [name, plane, d] of [["ZnTe, zinc blende", "(220)", 2.159], ["Bi_{2}Te_{3}", "(110)", 2.192], ["Sb_{2}S_{3}, stibnite", "(112)", 3.053]] as const) {
+      const l = linesOf(crystal(name), Cu, 60).find((q) => planeText(q.hkl) === plane)!;
+      expect([name, Math.abs((2 * Math.PI) / l.q - d) < 0.002]).toEqual([name, true]);
+    }
   });
 
   it("follow from the planes, whatever the X-rays", () => {
@@ -309,6 +324,11 @@ describe("the fit of a whole pattern", () => {
     const said = patternReport("s", b, input([WZ, ZB]), { K: 0.9, instrument: 0.1, known: false });
     expect(said.results.some((r) => /share by weight/.test(r.name))).toBe(true);
     expect(said.sources!.length).toBeGreaterThan(2);
+    // where the atoms are from belongs into the methods, and the database only where it was used
+    expect(said.written.method[0].text).toContain(`CdSe, zinc blende: ${ZB.source}`);
+    const oxide = patternReport("s", { ...a, phases: [{ ...a.phases[0], crystal: crystal("ZnO, wurtzite") }] }, input([crystal("ZnO, wurtzite")]), { K: 0.9, instrument: 0.1, known: false });
+    expect(oxide.written.method[0].text).toContain("Kisi, E. H.");
+    expect(oxide.sources).not.toContain(CITE.cod);
   });
 
   it("refuses what it can't fit", () => {

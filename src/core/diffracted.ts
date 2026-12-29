@@ -240,9 +240,11 @@ export function patternReport(name: string, fit: PatternFit, input: PatternInput
     ...(f.strain ? [{ name: of(f, "strain, \u0394d/d"), value: `${within(100 * f.strain.v, 100 * f.strain.error, 2)}%` }] : []),
   ]);
   const first = fit.phases[0];
+  const from = fit.phases.map((f) => `${f.crystal.name}: ${f.crystal.source}`);
+  const cod = from.some((s) => s.includes("Crystallography Open Database"));
   const shifted = fit.shift ? ` The sample was allowed to lie too high or too low, which moves lines by an amount that goes with cos \u03b8: ${within(fit.shift.v, fit.shift.error, 2)}\u00b0 at low angles.` : "";
   const method: Sentence[] = [
-    { text: `XRD patterns were fitted as a whole with patterns calculated from crystal structures on a polynomial background, after Rietveld.`, cites: [CITE.rietveld, ...(fit.phases.some((f) => f.crystal.source.startsWith("Crystallography Open Database")) ? [CITE.cod] : [])] },
+    { text: `XRD patterns were fitted as a whole with patterns calculated from crystal structures (${from.join("; ")}) on a polynomial background, after Rietveld.`, cites: [CITE.rietveld, ...(cod ? [CITE.cod] : [])] },
     { text: `${input.loose ? "The cell and the width of the lines were refined" : "The cell, the width of the lines and one overall displacement parameter were refined"}, and the atoms were kept in place. Lines were given the pseudo-Voigt shape of Thompson, Cox and Hastings, and sizes were taken from their widths with K = ${o.K} and an instrumental width of ${o.instrument}\u00b0.`, cites: [CITE.thompson, CITE.langford] },
     ...(many ? [{ text: "Shares by weight followed from the scale factors, the cell volumes and the masses in the cells.", cites: [CITE.hill] }] : []),
     ...(input.loose ? [{ text: "Every line had a strength of its own." }] : []),
@@ -260,7 +262,7 @@ export function patternReport(name: string, fit: PatternFit, input: PatternInput
       "The uncertainties are one standard error of this fit. They don\u2019t include what the model gets wrong, such as crystals of many sizes or shapes.",
     ],
     cautions,
-    sources: [CITE.rietveld, CITE.thompson, CITE.langford, ...(many ? [CITE.hill] : []), CITE.cod],
+    sources: [CITE.rietveld, CITE.thompson, CITE.langford, ...(many ? [CITE.hill] : []), ...(cod ? [CITE.cod] : [])],
     written: {
       result: `A fit of the whole XRD pattern of ${name} (${degrees(fit.x[0], 0)} to ${degrees(fit.x[fit.x.length - 1], 0)}, R_{wp} = ${sig(100 * fit.rwp, 3)}%) gives ${list(fit.phases.map((f) => `${many ? `${within(100 * f.share.v, 100 * f.share.error, 3)}% by weight of ` : ""}${f.crystal.name} with ${list(cellOf(f).map((c) => `${c.name} = ${c.value}`))} and a crystallite size of ${sizes(f)}`))}.`,
       method,

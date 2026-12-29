@@ -165,6 +165,21 @@ describe("pores", () => {
     expect(flat.micro).toBeCloseTo(0, 9);
     expect(tPlot(isothermOf(GRAINS, { seed: 7 }).sweeps![0], "harkins", [0.9, 0.901])).toBeNull();
   });
+  test("a t-plot is fitted where narrow pores are full, whichever equation the thickness is from", () => {
+    const wet = isothermOf(CARBON, { low: true, seed: 7, noise: 0 }).sweeps![0];
+    for (const by of ["harkins", "halsey", "black", "kruk"] as const) {
+      // a carbon on whose outside the layer grows as this equation says
+      const more = (x: number) => (CARBON.outside * (THICKNESS[by].at(x) - THICKNESS.harkins.at(x))) / 1000 / asLiquid(GASES.N2)!;
+      const f = tPlot({ x: wet.x, y: wet.y.map((v, i) => v + more(wet.x[i])) }, by)!;
+      expect(off(f.micro, 0.42), by).toBeLessThan(0.08);
+      expect(f.external, by).toBeLessThan(2 * CARBON.outside);
+    }
+    const told = (by: "black" | "kruk" | "harkins", range?: [number, number]) => report(tReport(asTrace(wet), by, {}, range)).cautions.join(" ");
+    expect(told("black")).not.toContain("carbon black was made for");
+    expect(told("black", [0.35, 0.5])).toContain("The equation for carbon black was made for p/p\u2080 from 0.2 to 0.5, which is t = 0.43 to 0.64 nm.");
+    expect(told("kruk", [0.35, 0.5])).toMatch(/The fit begins at p\/p\u2080 0\.00\d+, where pores narrower than 2 nm can still be filling\..*t = 0\.48 nm/);
+    for (const by of ["kruk", "harkins"] as const) expect(told(by)).not.toContain("still be filling");
+  });
   test("the report of a t-plot says when there are no narrow pores", () => {
     const flat = report(tReport(asTrace({ ...isothermOf(GRAINS, { seed: 8 }).sweeps![0], name: "Grains" }), "harkins"));
     expect(flat.results[0]).toMatchObject({ name: "Volume of micropores", value: "none found" });

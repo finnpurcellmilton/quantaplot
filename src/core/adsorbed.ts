@@ -143,7 +143,7 @@ export function layersOf(t: Isotherm, by: Curve, given: Given = {}, range?: [num
   if (no) return no;
   const points = relativeOf(t, given);
   if (typeof points === "string") return points;
-  return tPlot(points, by, range ?? USUAL) ?? "There are fewer than two readings in this range of thickness.";
+  return tPlot(points, by, range) ?? "There are fewer than two readings in this range of thickness.";
 }
 
 export function tReport(t: Isotherm, by: Curve, given: Given = {}, range?: [number, number]): Report | string {
@@ -163,7 +163,7 @@ export function tReport(t: Isotherm, by: Curve, given: Given = {}, range?: [numb
   out.steps.push(
     "On a flat surface, the layer of nitrogen gets thicker with the pressure in a way that is known. In a t-plot, the amount taken up is drawn against that thickness t. Once the micropores are full, only the surface outside of them takes up more, and the points lie on a line.",
     `Thickness after ${THICKNESS[by].name}, in nm: ${THICKNESS[by].equation}.`,
-    `A line is fitted to the ${count} readings from t = ${full(f.from, 3)} to ${full(f.to, 3)} nm: slope ${figure(slope, 5)} cm^{3}/(g nm), intercept ${figure(intercept)} cm^{3}/g, R^{2} = ${r2.toFixed(5)}.`,
+    `A line is fitted to the ${count} readings from t = ${full(f.from, 3)} to ${full(f.to, 3)} nm, which is p/p_{0} from ${share(f.at[0])} to ${share(f.at[1])}: slope ${figure(slope, 5)} cm^{3}/(g nm), intercept ${figure(intercept)} cm^{3}/g, R^{2} = ${r2.toFixed(5)}.`,
     `1 cm^{3} of gas is ${figure(asLiquid(GASES.N2)!, 4)} cm^{3} of liquid. The intercept is the gas in the full micropores: V = ${figure(intercept)} \u00d7 ${figure(asLiquid(GASES.N2)!, 4)} = ${figure(f.micro)} cm^{3}/g.`,
     `The slope is the area outside of them: ${figure(slope, 5)} cm^{3}/(g nm) \u00d7 ${figure(asLiquid(GASES.N2)!, 4)} \u00d7 1000 = ${figure(f.external)} m^{2}/g. The 1000 turns cm^{3}/nm into m^{2}.`,
   );
@@ -173,7 +173,9 @@ export function tReport(t: Isotherm, by: Curve, given: Given = {}, range?: [numb
   const part = intercept / (slope * f.from + intercept);
   if (!none && part < 0.1) out.cautions.push(`The micropores hold only ${(100 * part).toFixed(0)}% of what is taken up at the start of the fit. Walls that are curved, or an equation that doesn\u2019t suit the sample, can give as much, so don\u2019t rely on this volume.`);
   else if (!none) out.cautions.push("Micropores near 2 nm fill at the pressures of this range, and mesopores soon after. The volume can then come out too small.");
-  if (by === "harkins" && typeof total !== "string" && total.fit.c > 300) out.cautions.push("This equation is for oxides. If the sample is a carbon, the one for carbon black suits it better, and its results differ by some percent.");
+  if (by === "black" && (f.from < USUAL.black[0] || f.to > USUAL.black[1])) out.cautions.push("The equation for carbon black was made for p/p\u2080 from 0.2 to 0.5, which is t = 0.43 to 0.64 nm. This fit goes beyond that.");
+  else if (f.at[0] < 0.05) out.cautions.push(`The fit begins at p/p\u2080 ${share(f.at[0])}, where pores narrower than 2 nm can still be filling. Their volume then comes out too small. With this equation, t = ${USUAL[by][0]} nm is a usual place to begin.`);
+  if (by === "harkins" && typeof total !== "string" && total.fit.c > 300) out.cautions.push("This equation is for oxides. If the sample is a carbon, the one for carbon black suits it better, and gives somewhat different results.");
   out.sources.push(CITE.lippens, ...LAYER[by], CITE.thommes);
   out.written = {
     result: `${curveName(t.name)}: ${none ? "no micropores" : `a micropore volume of ${volume} cm^{3}/g`} and an external surface area of ${outer} m^{2}/g, from the t-plot at t = ${full(f.from, 2)}\u2013${full(f.to, 2)} nm.`,
@@ -226,7 +228,7 @@ export function poreReport(t: Isotherm, by: Curve, as: Heights, given: Given = {
   const best = f.pores.reduce((m, q) => ((as === "width" ? q.byWidth > m.byWidth : q.byLog > m.byLog) ? q : m));
   out.steps.push(
     `Barrett, Joyner and Halenda follow the pressure down. In each step, the widest pores that are still full empty, and the layer on the walls of those that are empty gets thinner. What is lost beyond that is the liquid in the pores that empty.${t.down ? "" : " On the adsorption branch the same is done backwards, from the highest pressure down."}`,
-    `Kelvin\u2019s equation gives the radius of the liquid in a pore that empties at p/p_{0}: r = ${KELVIN}/ln(p_{0}/p) nm for nitrogen at 77 K. The layer that stays on the wall is ${THICKNESS[by].equation} nm thick (${THICKNESS[by].name}). The diameter of the pore is 2(r + t).`,
+    `Kelvin\u2019s equation gives the radius of the liquid in a pore that empties at p/p_{0}: r = ${KELVIN}/ln(p_{0}/p) nm for nitrogen at 77 K. The layer that stays on the wall is ${THICKNESS[by].equation} nm thick (${THICKNESS[by].name}). The diameter of the pore is 2(r + t).${by === "black" ? " The equation was made for p/p_{0} from 0.2 to 0.5. Pores wider than 4 nm empty above that, and come out up to 4% narrower than with the one of Harkins and Jura." : ""}`,
     `The step where the curve is highest holds pores from ${full(best.from, 3)} to ${full(best.to, 3)} nm with ${figure(best.volume, 3)} cm^{3}/g in them. dV/dlog D = ${figure(best.volume, 3)}/log(${full(best.to, 3)}/${full(best.from, 3)}) = ${figure(best.byLog, 3)} cm^{3}/g, and dV/dD = ${figure(best.byWidth, 3)} cm^{3}/(g nm).`,
     `Adding up all ${f.pores.length} steps gives ${figure(f.volume)} cm^{3}/g and, with 4V/D for the wall of a cylinder, ${figure(f.area)} m^{2}/g. Pores narrower than about 2 nm are left out, because what is in them isn\u2019t a liquid.`,
   );

@@ -279,9 +279,10 @@ export const THICKNESS: Record<Curve, Thickness> = {
 export interface TPlot {
   x: Float64Array;
   y: Float64Array;
-  /** The first and last thickness of the fit, in nm. */
+  /** The first and last thickness of the fit, in nm, and the relative pressures there. */
   from: number;
   to: number;
+  at: [number, number];
   line: Line;
   /** Outside of the micropores, in m\u00b2/g, and the volume of the micropores in cm\u00b3/g. */
   external: number;
@@ -290,23 +291,23 @@ export interface TPlot {
   microError: number;
 }
 
-/** The thicknesses over which most t-plots are fitted, in nm. */
-export const USUAL: [number, number] = [0.35, 0.5];
+/**
+ * The thicknesses over which a t-plot is fitted, in nm. Micropores are full there, and wider pores still empty. Most take
+ * 0.35 to 0.50 nm with the equation of Harkins and Jura, which is p/p\u2080 from 0.08 to 0.30. Those of Halsey and of Kruk give
+ * thicker layers at the same pressures. The one for carbon black was made for p/p\u2080 from 0.2 to 0.5.
+ */
+export const USUAL: Record<Curve, [number, number]> = { harkins: [0.35, 0.5], halsey: [0.44, 0.57], black: [0.43, 0.645], kruk: [0.48, 0.64] };
 
-/** The amount against the thickness that the layer would have on a flat surface. */
-export function tCurve(p: Points, by: Curve): { x: Float64Array; y: Float64Array } {
+/** The amount against the thickness that the layer would have on a flat surface, with a line through what is between two of them. */
+export function tPlot(p: Points, by: Curve, [from, to]: [number, number] = USUAL[by]): TPlot | null {
   const all = readings(p).filter((q) => q.x < 0.98);
-  return { x: Float64Array.from(all, (q) => THICKNESS[by].at(q.x)), y: Float64Array.from(all, (q) => q.y) };
-}
-
-export function tPlot(p: Points, by: Curve, [from, to]: [number, number] = USUAL): TPlot | null {
-  const { x, y } = tCurve(p, by);
+  const [x, y] = [Float64Array.from(all, (q) => THICKNESS[by].at(q.x)), Float64Array.from(all, (q) => q.y)];
   const at = Array.from(x.keys()).filter((i) => x[i] >= from * 0.99999 && x[i] <= to * 1.00001);
   const line = at.length > 1 ? lineThrough(at.map((i) => x[i]), at.map((i) => y[i])) : null;
   if (!line) return null;
   const liquid = asLiquid(GASES.N2)!;
   // 1 cm\u00b3 in a layer of 1 nm covers 1000 m\u00b2
-  return { x, y, line, from: x[at[0]], to: x[at[at.length - 1]], external: 1000 * liquid * line.slope, externalError: 1000 * liquid * line.slopeError, micro: liquid * line.intercept, microError: liquid * line.interceptError };
+  return { x, y, line, from: x[at[0]], to: x[at[at.length - 1]], at: [all[at[0]].x, all[at[at.length - 1]].x], external: 1000 * liquid * line.slope, externalError: 1000 * liquid * line.slopeError, micro: liquid * line.intercept, microError: liquid * line.interceptError };
 }
 
 /* ---------- pore sizes after Barrett, Joyner and Halenda ---------- */

@@ -226,8 +226,8 @@ export function gasTools(p: Parts): GasTools {
       lacking(micro, one.main);
       form.append(
         curveField(micro.by, (v) => (micro.by = v)),
-        box("Fit from (nm)", "The thickness at which the fit begins, in nm", micro.from, (v) => (micro.from = v), String(USUAL[0])),
-        box("to (nm)", "The thickness at which the fit ends, in nm", micro.to, (v) => (micro.to = v), String(USUAL[1])),
+        box("Fit from (nm)", "The thickness at which the fit begins, in nm", micro.from, (v) => (micro.from = v), String(USUAL[micro.by][0])),
+        box("to (nm)", "The thickness at which the fit ends, in nm", micro.to, (v) => (micro.to = v), String(USUAL[micro.by][1])),
         dragging(micro.drag, (v) => (micro.drag = v)),
       );
     },
@@ -287,7 +287,7 @@ export function gasTools(p: Parts): GasTools {
     },
   };
   function microRange(): [number, number] {
-    const [a, b] = [parse(micro.from) ?? USUAL[0], parse(micro.to) ?? USUAL[1]];
+    const [a, b] = [parse(micro.from) ?? USUAL[micro.by][0], parse(micro.to) ?? USUAL[micro.by][1]];
     return [Math.min(a, b), Math.max(a, b)];
   }
 

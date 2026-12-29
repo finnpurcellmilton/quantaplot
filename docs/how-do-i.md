@@ -71,7 +71,7 @@ The page shows only the tools and settings that fit the traces on the figure. If
 | find the concentration of an unknown sample | The same. Type `?` as the value of that sample. For a table, use **Values of unknown samples** |
 | get the detection limit (LOD) and the quantification limit (LOQ) | The same. Both are in the answer, as **Detection limit** |
 | get a rate constant or a half-life | **Tools**, **Series**, **Reaction rate**, if you changed the time. [Step by step](five-weeks.md#5-find-out-how-fast-they-fade) |
-| make a Stern–Volmer plot, get a quenching constant | **Tools**, **Series**, **Quenching (Stern–Volmer)**, if you changed a concentration. [Step by step](five-weeks.md#6-quench-them) |
+| make a Stern–Volmer plot, get a quenching constant | **Tools**, **Series**, **Stern–Volmer quenching**, if you changed a concentration. [Step by step](five-weeks.md#6-quench-them) |
 | get a binding constant or a dissociation constant (K<sub>d</sub>) | **Tools**, **Series**, **Binding, one to one**, if you changed a concentration |
 | get a pK<sub>a</sub> | **Tools**, **Series**, **pKa**, if you changed the pH |
 | get an activation energy | **Tools**, **Series**, **Activation energy (Arrhenius)**, if you changed the temperature |

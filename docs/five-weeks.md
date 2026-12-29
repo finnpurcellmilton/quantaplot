@@ -103,7 +103,7 @@ Real dots often fade fast at first and slowly later. If your points don't lie on
 Open the six files of the folder "Quenching". They hold the emission of dots with 0 to 8 mM of a quencher.
 
 1. Press **Series**, and choose **The area under it** next to **Take from each**.
-2. The page fits **Quenching (Stern–Volmer)** by itself, because the light falls as something is added. The constant K<sub>SV</sub> is 150 M⁻¹, and half of the light is gone at 6.7 mM.
+2. The page fits **Stern–Volmer quenching** by itself, because the light falls as something is added. The constant K<sub>SV</sub> is 150 M⁻¹, and half of the light is gone at 6.7 mM.
 
 The amounts in your names have to be those in the cell, after mixing. When you add a solution to the cell, you also dilute the dots. Correct each spectrum for that with **Multiply by**, under **Prepare the data**.
 

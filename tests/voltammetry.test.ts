@@ -60,6 +60,23 @@ describe("what titles say", () => {
     expect(["Absorbance", "Charge (mA h)", "Power (mW)", "Capacitance (F)", "Time (s)"].map(say)).toEqual([null, null, null, null, null]);
   });
 
+  test("powers of ten beside the unit", () => {
+    const micro = ["Current (10^-6 A)", "Current (1e-6 A)", "Current/1e-6A", "Current (x10^-6 A)", "I (\u00d710\u207b\u2076 A)", "Current (10-6 A)", "Current / 10^{\u22126} A", "Current (10**-6 A)", "Current (10^-3 mA)", "WE(1).Current [1E-6 \u00b7 A]", "Current (1 x 10^-6 A)"];
+    expect(micro.map((t) => Number(ampsIn(t)?.scale?.toPrecision(6)))).toEqual(micro.map(() => 1e-6));
+    expect([ampsIn("Current/1e-5A"), ampsIn("j / 10\u207b\u00b3 A cm\u207b\u00b2"), ampsIn("J (10^-3 A m^-2)")].map((v) => [v!.per, Number(v!.scale!.toPrecision(6))])).toEqual([[false, 1e-5], [true, 1e-3], [true, 1e-7]]);
+    expect([voltsIn("Potential (10^-3 V)"), voltsIn("E / 1e-3 V vs. Ag/Ag\u207a")].map((v) => [v!.scale, v!.against])).toEqual([[1e-3, undefined], [1e-3, "Ag/Ag\u207a"]]);
+    // these can be read in two ways, so nobody knows the unit
+    const odd = ["Current x 10^6 (A)", "Current (A x 10^-6)", "Current (A) x10^-6", "Current (10E-6 A)", "Current \u00d7 1000 (mA)", "1e6*Current (A)", "Current (10^3 A)"];
+    expect(odd.map((t) => ampsIn(t))).toEqual(odd.map(() => ({ per: false, odd: true })));
+    expect([voltsIn("Potential x 1000 (V)"), ampsIn("10^6 I / A")]).toEqual([null, null]);
+    // and these have nothing to do with the unit
+    expect(["Current (mA), 10^-3 M Fe", "10 mV/s, current (mA)", "Current (mA) 1e-3 mol/L"].map((t) => ampsIn(t)?.scale)).toEqual([1e-3, 1e-3, 1e-3]);
+    const s: Spectrum = { name: "a", source: "a.txt", kind: "other", x: Float64Array.of(0, 1), y: Float64Array.of(2, 3), xUnit: "other", yUnit: "", xTitle: "Potential (V)", yTitle: "Current (10^-6 A)", warnings: [] };
+    expect([asElectric(s).yUnit, Number(asElectric(s).y[0].toPrecision(6)), asElectric(s).warnings]).toEqual(["A", 2e-6, []]);
+    const two = asElectric({ ...s, yTitle: "Current x 10^6 (A)" });
+    expect([two.kind, two.yUnit, two.y[0], two.warnings.join()]).toEqual(["cv", "", 2, "The power of ten in \u201cCurrent x 10^6 (A)\u201d can be read in two ways. Choose the unit of the current in the list, and check how large it is."]);
+  });
+
   test("a table whose titles say something else is left alone", () => {
     const s = (xTitle: string, yTitle: string): Spectrum => ({ name: "a", source: "a.txt", kind: "other", x: Float64Array.of(0, 1), y: Float64Array.of(2, 3), xUnit: "other", yUnit: "", xTitle, yTitle, warnings: [] });
     expect(asElectric(s("Voltage (V)", "Luminance (cd/m2)")).kind).toBe("other");

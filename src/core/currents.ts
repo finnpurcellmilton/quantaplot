@@ -13,6 +13,20 @@ export const isElectric = (kind: Kind): boolean => kind === "cv" || kind === "iv
 
 /* ---------- what titles say ---------- */
 
+/** Superscripts and dashes as they are typed on a keyboard: "10\u207b\u2076 A cm\u207b\u00b2" becomes "10^-6 A cm^-2". */
+const typedOut = (s: string): string => s.replace(/[\u207a\u207b\u2070\u00b9\u00b2\u00b3\u2074-\u2079]+/g, "^$&").normalize("NFKC").replace(/[\u2010-\u2015\u2212]/g, "-").replace(/\*\*/g, "^").replace(/[{}]/g, "");
+/** A negative power of ten right before the unit says what each number counts: "(10^-6 A)", "/1e-5A", "(x10-3 mA/cm2)". */
+const TENS = /(^|[([/,\s])(?:[xX*\u00d7\u00b7]\s*)?(?:10\s*\^?|1[eE])\s*-\s*(\d{1,2})\s*[xX*\u00d7\u00b7]?\s*(?=[munpfk\u03bc]?(?:A(?:mp)?|V(?:olt)?)(?![a-z])|[munpfk\u03bc]?(?:Amp|Volt))/;
+/** Anywhere else it can be read in two ways: "I x 10^6 (A)" can be read as millionths of an ampere, or as millions. That of a concentration is no such power. */
+const FACTOR = /(?:[xX*\u00d7\u00b7]\s*10+(?!\d)|(?<![\d.])10\s*\^|(?<![\d.])10?[eE](?=\s*[-+]?\d))(?!\s*\^?\s*[-+]?\s*\d+\s*[munp\u03bc]?(?:M\b|mol))/;
+/** A title without its power of ten, and how much each number counts, which is left out where it can be read in two ways. */
+function counted(title: string): { t: string; by?: number } {
+  const t = typedOut(title).trim();
+  const m = TENS.exec(t);
+  if (m) return { t: t.replace(m[0], m[1]), by: Number(`1e-${m[2]}`) };
+  return FACTOR.test(t) ? { t } : { t, by: 1 };
+}
+
 const NOT_VOLTS = /\benergy\b|\bev\b|\btime\b/i;
 /** A unit of potential behind a name, as in "(V)", "/mV", "[V vs. SCE]" and "/ V". */
 const VOLTS = /(?:[([/,]|\bin)\s*(m|\u00b5|\u03bc|u)?V(?:olts?)?(?![a-z])/i;
@@ -21,15 +35,16 @@ const REFERENCE = /\bvs\.?\s*\(?\s*([A-Z][A-Za-z0-9()/+\u207a\u2080-\u2089 .,_{}
 /** Is this the title of a potential or a voltage? `scale` turns its numbers into volts. A lone letter V is `vague` about which. */
 export function voltsIn(title: string): { scale: number; kind: "cv" | "iv"; vague?: true; against?: string } | null {
   const t = title.trim();
-  if (NOT_VOLTS.test(t)) return null;
-  const unit = VOLTS.exec(t);
+  const { t: bare, by } = counted(t);
+  if (NOT_VOLTS.test(t) || by === undefined) return null;
+  const unit = VOLTS.exec(bare);
   const named = /\bpotential(?![a-z])/i.test(t) ? "cv" : /\b(voltage|bias|volts?)(?![a-z])/i.test(t) ? "iv" : null;
   const letter = /^(?:<?E(?:we|cell)?>?|Vf)\b/.test(t) ? "cv" : /^[UV](?:_?\{?[a-z]*\}?)?\s*[([/]|^V$/.test(t) ? "iv" : null;
   const against = REFERENCE.exec(t)?.[1].replace(/\s*(?:[/,]\s*m?V|[([]\s*m?V\s*[)\]])$/i, "").trim().replace(/[\s.,)\]]+$/, (end) => (end.includes(")") ? ")" : ""));
   const kind = named ?? letter ?? (against ? "cv" : null);
   if (!kind || (!unit && !named && !against)) return null;
   const closed = against && (against.split("(").length > against.split(")").length ? `${against})` : against.split("(").length < against.split(")").length ? against.replace(/\)$/, "") : against);
-  return { scale: unit?.[1] ? (/m/.test(unit[1]) ? 1e-3 : 1e-6) : 1, kind: against ? "cv" : kind, ...(!named && !against && kind === "iv" && { vague: true as const }), ...(closed && !/^ref/i.test(closed) && { against: closed }) };
+  return { scale: by * (unit?.[1] ? (/m/.test(unit[1]) ? 1e-3 : 1e-6) : 1), kind: against ? "cv" : kind, ...(!named && !against && kind === "iv" && { vague: true as const }), ...(closed && !/^ref/i.test(closed) && { against: closed }) };
 }
 
 const SMALLER: Record<string, number> = { m: 1e-3, u: 1e-6, "\u00b5": 1e-6, "\u03bc": 1e-6, n: 1e-9, p: 1e-12, f: 1e-15, k: 1e3 };
@@ -37,9 +52,9 @@ const SMALLER: Record<string, number> = { m: 1e-3, u: 1e-6, "\u00b5": 1e-6, "\u0
 const AMPS = /(?:^|[([/,\s])([munpfk\u00b5\u03bc])?A(?:mp(?:ere)?s?)?(?![a-z])\s*(?:[\u00b7.*]?\s*(\/|per)?\s*(c)?m\s*\^?\s*\{?\s*([-\u2212\u207b])?\s*(?:2|\u00b2)\}?)?/;
 const OTHER = /\b(charge|capacit\w*|power|luminance|efficien\w*|eqe|pce|resist\w*|impedance|temperature|time|absorb\w*|abs|energy|frequency|phase|mass|cycle|capacity|conductance|noise|error)\b/i;
 
-/** Is this the title of a current? `scale` turns its numbers into A, or into A/cm\u00b2 where they are `per` area. Without a unit it is left out. */
-export function ampsIn(title: string): { scale?: number; per: boolean } | null {
-  const t = title.trim();
+/** Is this the title of a current? `scale` turns its numbers into A, or into A/cm\u00b2 where they are `per` area. Without a unit it is left out, and where a power of ten leaves two ways to read it, which is `odd`. */
+export function ampsIn(title: string): { scale?: number; per: boolean; odd?: true } | null {
+  const { t, by } = counted(title);
   if (OTHER.test(t)) return null;
   const m = AMPS.exec(t);
   const density = m !== null && m[4] !== undefined ? true : m !== null && m[2] !== undefined;
@@ -47,7 +62,8 @@ export function ampsIn(title: string): { scale?: number; per: boolean } | null {
   const letter = /^<?(?:\|?[IiJj]\|?)(?:_?\{?[a-z0-9]*\}?)?>?\s*(?:[([/,]|$)/.test(t);
   if (!named && !(m && (letter || /^\s*[([]?\s*[munp\u00b5\u03bc]?A\b/.test(t)))) return letter && t.length < 3 ? { per: /j/i.test(t) } : null;
   if (!m) return { per: /density/i.test(t) };
-  return { scale: (m[1] ? SMALLER[m[1]] : 1) * (density && !m[3] ? 1e-4 : 1), per: density };
+  if (by === undefined) return { per: density, odd: true };
+  return { scale: by * (m[1] ? SMALLER[m[1]] : 1) * (density && !m[3] ? 1e-4 : 1), per: density };
 }
 
 /** Said to be a potential and a current by its titles, a trace becomes a voltammogram, or the curve of a device. */
@@ -70,6 +86,7 @@ export function asElectric(s: Spectrum): Spectrum {
     ...own(s),
     ...(s.sweeps && { sweeps: s.sweeps.map((w) => ({ ...w, ...own(w) })) }),
     ...(x.against && { recorded: { ...s.recorded, reference: s.recorded?.reference ?? x.against } }),
+    ...(y.odd && { warnings: [...s.warnings, `The power of ten in \u201c${title}\u201d can be read in two ways. Choose the unit of the current in the list, and check how large it is.`] }),
   };
 }
 

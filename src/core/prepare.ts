@@ -612,6 +612,9 @@ export function inShort(t: Asked & Pick<Preparable, "averaged">): string {
   ].filter(Boolean).join(", ");
 }
 
+/** The same for all that was asked for, also where a step found nothing to do, such as light that no sample scatters. */
+export const askedInShort = (t: Asked & Pick<Preparable, "averaged">): string => inShort({ ...t, raw: undefined });
+
 /** Sentences for the methods text. Steps that were taken for only some of the traces say which. */
 export function preparation(traces: (Pick<Spectrum, "name" | "loop"> & Asked & Pick<Preparable, "averaged">)[]): Sentence[] {
   const able = traces.filter(canPrepare).map((t) => ({ ...t, raw: undefined, prep: t.prep && doneOf(t) }));

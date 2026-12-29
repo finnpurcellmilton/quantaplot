@@ -2,7 +2,7 @@ import { isCounted, isPhoto, regionName } from "../core/photo";
 import { against, cellText, columnsOf, farOff, headOf, meanAndSpread, notOfAll, oddOnes, shareDoubts, spreadText, type Column, type Outcome, type Shared } from "../core/many";
 import { italicName } from "../core/ink";
 import { KIND_NAME, list as words } from "../core/labels";
-import { inShort } from "../core/prepare";
+import { askedInShort, inShort } from "../core/prepare";
 import { curveName, firstWays } from "../core/sweeps";
 import { csvOf, sheetOf, type Table as Listed } from "../core/tables";
 import type { Trace } from "../core/trace";
@@ -462,7 +462,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
       const done = how.map((h) => flat(h) || "as recorded");
       const made = `${like}${new Set(how).size > 1 ? ` (emission: ${done[0]}; absorption: ${done[1]})` : how[0] ? ` (${done[0]})` : ", as recorded"}`;
       parts.push(el("div", { className: "row" }, el("button", { type: "button", id: "many-add", onclick: () => picker.click() }, "Add files\u2026"), picker, el("span", { className: "small" }, `They are prepared ${made}, and stay off the figure until you tick them in the list.`)));
-      const other = rows.map((r) => [r.t, ...(leads.length > 1 ? [darkOf(k, r.t)] : [])].flatMap((t, i) => (t && inShort(t) !== how[i] ? [t] : []))).filter((o) => o.length);
+      const other = rows.map((r) => [r.t, ...(leads.length > 1 ? [darkOf(k, r.t)] : [])].flatMap((t, i) => (t && inShort(t) !== how[i] && askedInShort(t) !== askedInShort(leads[i]) ? [t] : []))).filter((o) => o.length);
       if (other.length) parts.push(el("div", { className: "row" }, el("span", { className: "small" }, `${other.length} of ${rows.length} ${other.length > 1 ? "are" : "is"} prepared in another way than ${like.slice(5)}.`), el("button", { type: "button", className: "quiet", id: "many-prepare", onclick: () => host.page.prepare(leads, other.flat()) }, `Prepare all ${like}`)));
     }
 

@@ -106,8 +106,8 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
   }
 
   /** What all targets have in common, or undefined. */
-  function common<T>(of: (t: Trace) => T): T | undefined {
-    const [first, ...rest] = targets().map(of);
+  function common<T>(of: (t: Trace) => T, among = targets()): T | undefined {
+    const [first, ...rest] = among.map(of);
     return rest.every((v) => JSON.stringify(v) === JSON.stringify(first)) ? first : undefined;
   }
 
@@ -115,7 +115,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
   const rangeIn = (t: Trace, key: "level" | "keep" | "under") => (key !== "under" ? t.prep?.[key] : t.prep?.under?.way === "scatter" ? t.prep.under.range : undefined);
 
   function pair(label: string, key: "level" | "keep" | "under", hint: [string, string]): HTMLElement {
-    const now = common((t) => rangeIn(t, key));
+    const now = common((t) => rangeIn(t, key), key === "under" ? targets().filter(canScatter) : undefined);
     const mixed = !now && targets().some((t) => rangeIn(t, key));
     const boxes = [0, 1].map((i) => {
       const b = el("input", { type: "number", step: "any", value: now ? String(now[i]) : "", placeholder: mixed ? "differs" : hint[i] });
@@ -238,7 +238,9 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
   function baselines(now: Trace[]): HTMLElement[] {
     const [smooth, scatter] = [now.some((t) => canSmooth(t)), now.some(canScatter)];
     if (!smooth && !scatter) return [];
-    const way = common((t) => t.prep?.under?.way);
+    // emission can't have its scattered light subtracted. It doesn't differ from absorption where every spectrum that can has it
+    const ways = [...new Set(now.flatMap((t) => t.prep?.under?.way ?? []))];
+    const way = ways.length === 1 ? common((t) => t.prep?.under?.way, ways[0] === "scatter" ? now.filter(canScatter) : now) : undefined;
     const units = UNIT[now[0].xUnit];
     const span = (t: Trace): [number, number] => {
       const { x } = t.raw ?? t;

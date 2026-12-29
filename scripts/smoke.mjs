@@ -6866,6 +6866,8 @@ async function weeks() {
   await pick("Trace to prepare", "Every plotted trace (20)");
   await pick("Subtract a baseline", "Scattered light, a power of the wavelength");
   await ready();
+  check("five weeks: the menu shows the baseline that was chosen, though emission can\u2019t have it", (await page.locator('[aria-label="Subtract a baseline"]').evaluate((s) => s.selectedOptions[0].textContent)) === "Scattered light, a power of the wavelength" && /Where nothing is absorbed/.test(await page.locator("#prepare").innerText()));
+  check("five weeks: a dye without scattered light isn\u2019t called prepared in another way", !/prepared in another way/.test(await page.locator("#many").innerText()), await page.locator("#many").innerText());
   const [cloudy] = said(/this batch now has (\d+)%/);
   check("five weeks: without its scattered light the cloudy batch is like the others", Math.round(Number((await row("Dots Zn 20% b")).trim().split(/\s+/).at(-1))) === cloudy, `${cloudy}: ${await row("Dots Zn 20% b")}`);
   const [most, few] = said(/how much was subtracted: (\d+)% of the absorbance of the cloudy batch, and at most (\d+)% of the others/);

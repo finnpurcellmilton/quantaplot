@@ -113,7 +113,7 @@ Open "Calibration.csv". It holds the absorbance of a dye at 0 to 10 μM, in a ce
 
 1. Press **Series**. A straight line goes through the points.
 2. Type `River: 0.418 0.421` into **Values of unknown samples**, and tick **Take repeats of an unknown sample together**. The river has 5.08 ± 0.04 μM.
-3. Type `1` into **Path length (cm)**. The slope then gives the absorption coefficient, 82000 ± 400 M⁻¹ cm⁻¹.
+3. **Path length (cm)** is 1, which is right for this cell. So the slope gives the absorption coefficient, 82000 ± 400 M⁻¹ cm⁻¹. For another cell, change the 1 first.
 
 A line holds only between its first and its last point. If a sample lies above it, dilute it and measure it again.
 

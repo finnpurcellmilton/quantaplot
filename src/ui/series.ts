@@ -3,8 +3,8 @@ import type { Series } from "../core/figure";
 import { list as joined } from "../core/labels";
 import { DISTINCT } from "../core/palette";
 import { formulaText, sideOf, typedFrom, understand, untyped } from "../core/owned";
-import { axisTitle, pointsOf, relate, repeats, sidesOf, type Answer, type Asked, type Reading, type Relation } from "../core/relations";
-import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, howTaken, inUnit, isMolar, leftOut, listIn, notAllThere, parse, readingsOf, sortsIn, stemOf, takeFrom, typedIn, UNITS, wanders, whereTheyDiffer, type Sort, type Take, type Taken, type Taking, type What } from "../core/series";
+import { axisTitle, leftBy, pointsOf, relate, repeats, sidesOf, type Answer, type Asked, type Reading, type Relation } from "../core/relations";
+import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, hereTwice, howTaken, inUnit, isMolar, leftOut, listIn, notAllThere, parse, readingsOf, sortsIn, stemOf, takeFrom, typedIn, UNITS, wanders, whereTheyDiffer, type Sort, type Take, type Taken, type Taking, type What } from "../core/series";
 import { likeliest, sameIn, sharedPeaks, type SharedPeak } from "../core/runs";
 import type { Kind } from "../core/types";
 import { figure } from "../core/working";
@@ -293,6 +293,8 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
       });
       const missing = once(`whole ${list.map((t) => t.id)} ${key}`, list.map((t) => t.y), () => notAllThere(list, taking));
       if (missing) doubts.push(missing);
+      const copied = once(`twice ${list.map((t) => t.id)}`, list.map((t) => t.y), () => hereTwice(list.filter((_, i) => Number.isFinite(parse(rows[i].text) ?? NaN))));
+      if (copied) doubts.push(copied);
     }
     const asked: Asked = { readings, unknown: s.pool ? pooled(unknown) : unknown, what, unit, title, taken: given, relation: "none", ...common, amount: undefined, before, left: [...cut, ...(out.length ? [leftOut(out, which)] : [])].join(" ") || undefined, doubts };
     asked.relation = apart.length ? "none" : FITS[what].includes(s.relation as Relation) ? (s.relation as Relation) : usual(asked, points);
@@ -512,7 +514,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
       again();
     }))];
     if (relation === "line") {
-      if (beer) parts.push(number("Path length (cm)", "path", ""));
+      if (beer) parts.push(number("Path length (cm)", "path", "1"));
       if (a.points && a.what === "concentration") parts.push(field("Values of unknown samples", typed(set.unknown, "Values of unknown samples, with commas or spaces between them. A name can stand before them, as in River: 0.42", (v) => (set.unknown = v), "0.42, or River: 0.42", "text")));
       parts.push(tick("Through zero", "origin"), (follow.pool = tick("Take repeats of an unknown sample together", "pool")));
     }
@@ -622,7 +624,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     const named = !a.points || a.list.some((t) => t.called);
     const { errors, given } = pointsOf(sorted, false);
     const head = [...(named ? ["Sample"] : []), x, a.asked.taken.label, ...(errors ? [given ? capital(ERROR_NAME[given]) : "Error"] : []), ...(fitted ? ["Fit", "Difference"] : [])];
-    const rows = sorted.map((q, i) => [...(named ? [q.name] : []), figure(q.x, 6), figure(q.y, 5), ...(errors ? [q.error === undefined ? "" : figure(q.error, 3)] : []), ...(fitted ? [figure(r!.fitted[i], 5), figure(q.y - r!.fitted[i], 2)] : [])]);
+    const rows = sorted.map((q, i) => [...(named ? [q.name] : []), figure(q.x, 6), figure(q.y, 5), ...(errors ? [q.error === undefined ? "" : figure(q.error, 3)] : []), ...(fitted ? [figure(r!.fitted[i], 5), figure(leftBy(q.y, r!.fitted[i]), 2)] : [])]);
     const box = el("details", { open: listOpen }, el("summary", {}, "The numbers"), ...copyable(head, rows, "numbers"));
     box.ontoggle = () => (listOpen = box.open);
     const merge = merges(sorted);

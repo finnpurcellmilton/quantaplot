@@ -142,6 +142,11 @@ describe("the practice files for five weeks", () => {
     expect(report.cautions).toEqual([]);
   });
 
+  test("the path length stands on the page already, so that nobody types a second 1 behind it", () => {
+    expect(guide).toContain("**Path length (cm)** is 1");
+    expect(guide).not.toMatch(/Type `1` into \*\*Path length/);
+  });
+
   test("the bands of the ligand are where the guide says", async () => {
     const [bound, free] = await from("Infrared/").then((l) => l.sort((a, b) => a.name.localeCompare(b.name)).map((t) => clearestBands(t).list.map((b) => Number(b.x.toFixed(0)))));
     const rows = [...guide.matchAll(/\| (none|[\d a-z]+ cm\u207b\u00b9) \| (none|[\d a-z]+ cm\u207b\u00b9) \|/g)].map((m) => m.slice(1).map((c) => (c.match(/\d+/g) ?? []).map(Number)));

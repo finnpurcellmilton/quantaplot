@@ -67,6 +67,17 @@ function bandsOf(t: Trace, [lo, hi]: [number, number] = [-Infinity, Infinity]): 
   return { all: rows.map((r) => r.own.x), main: mainFeature(absorbed(t), rows)?.own.x };
 }
 
+/** What to say of spectra that are there more than once, as when a file was opened again. A copy is no repeat, but it counts as one. */
+export function hereTwice(list: Pick<Trace, "name" | "x" | "y">[]): string | undefined {
+  const same = (a: ArrayLike<number>, b: ArrayLike<number>) => a.length === b.length && Array.prototype.every.call(a, (v: number, i: number) => v === b[i]);
+  const copies = list.flatMap((t, i) => {
+    const first = list.slice(0, i).find((o) => same(o.y, t.y) && same(o.x, t.x));
+    return first ? [first.name === t.name ? `${t.name} is there twice, with the same readings` : `${t.name} holds the same readings as ${first.name}`] : [];
+  });
+  if (!copies.length) return undefined;
+  return `${joined(copies.length > 3 ? [...copies.slice(0, 2), `${copies.length - 2} more are copies too`] : copies)}. A copy counts as a repeat here, though nobody measured again. Untick or remove it, unless you want that.`;
+}
+
 /** What to say where the strongest band of some spectra isn't all in them, so that the place of another band stands for it. */
 export function notAllThere(list: Trace[], { take, range }: Taking): string | undefined {
   if (take !== "place" || range) return undefined;

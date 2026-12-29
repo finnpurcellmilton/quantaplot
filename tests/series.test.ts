@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { across, unitsAcross, commonTitle, conditionOf, conditionsFrom, describeTaking, doubtOf, howTaken, inOrder, leftOut, listIn, notAllThere, readingsOf, seriesIn, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
-import { astray, bend, lineThrough, offZero, pm, pointsOf, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
+import { across, unitsAcross, commonTitle, conditionOf, conditionsFrom, describeTaking, doubtOf, hereTwice, howTaken, inOrder, leftOut, listIn, notAllThere, readingsOf, seriesIn, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
+import { astray, bend, leftBy, lineThrough, offZero, pm, pointsOf, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { runs } from "../src/core/docx";
 import { untyped } from "../src/core/owned";
 import { fChance, t95, tChance } from "../src/core/stats";
@@ -49,6 +49,31 @@ const ALL: [string, Asked][] = [
   ["pKa", ask("pka", ACID[0], ACID[1], "ph", "", ABSORBANCE)],
   ["activation", ask("arrhenius", WARM[0], WARM[1], "temperature", "\u00b0C", RATE)],
 ];
+
+describe("a file that was opened again", () => {
+  const spectrum = (name: string, high: number) => ({ name, x: Float64Array.of(500, 510, 520), y: Float64Array.of(0.1, high, 0.2) });
+  const all = [spectrum("Dye 2 uM", 0.3), spectrum("Dye 4 uM", 0.6)];
+
+  it("is pointed out, because its copy would count as a repeat", () => {
+    expect(hereTwice(all)).toBeUndefined();
+    expect(hereTwice([...all, spectrum("Dye 4 uM", 0.6)])).toMatch(/^Dye 4 uM is there twice, with the same readings\. A copy counts as a repeat here/);
+    expect(hereTwice([...all, spectrum("Dye 8 uM", 0.6)])).toMatch(/^Dye 8 uM holds the same readings as Dye 4 uM\./);
+  });
+
+  it("is no copy if a single reading differs", () => {
+    expect(hereTwice([...all, spectrum("Dye 4 uM", 0.6000001)])).toBeUndefined();
+  });
+});
+
+describe("what is left between a reading and its fit", () => {
+  it("is zero where only the rounding of the computer is left", () => {
+    expect(0.3 - (0.1 + 0.2)).not.toBe(0);
+    expect(leftBy(0.3, 0.1 + 0.2)).toBe(0);
+    expect(leftBy(0.172, 0.167)).toBeCloseTo(0.005, 12);
+    expect(leftBy(1.3e-4, -3.7e-5)).toBeCloseTo(1.67e-4, 12);
+    expect(leftBy(0, 0)).toBe(0);
+  });
+});
 
 describe("chance with few points", () => {
   it("agrees with SciPy", () => {

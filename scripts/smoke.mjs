@@ -6911,8 +6911,9 @@ async function weeks() {
   await page.locator('[aria-label^="Values of unknown samples"]').fill(`River: ${said(/River: ([\d.]+) ([\d.]+)/).join(" ")}`);
   await look();
   await page.getByText("Take repeats of an unknown sample together").click();
-  await byLabel(page, "Path length (cm)").fill("1");
-  await look();
+  check("five weeks: the path length is 1 cm, as the guide says", (await byLabel(page, "Path length (cm)").inputValue()) === "1");
+  const points = await page.locator("#measure table").evaluateAll((all) => all.flatMap((t) => [...t.rows].map((r) => [...r.cells].map((c) => c.textContent).join("|"))));
+  check("five weeks: a point on the line differs by 0 from it", points.includes("6|0.495|0.495|0"), points.join("  "));
   const line = said(/The river has ([\d.]+) \u00b1 ([\d.]+) \u03bcM.*the absorption coefficient, (\d+) \u00b1 (\d+) M/);
   check("five weeks: the river and the absorption coefficient are the ones in the guide", line.length === 4 && (await answer()).includes(`River ${line[0]} \u00b1 ${line[1]} \u03bcM`) && (await answer()).includes(`Molar absorption coefficient ${line[2]} \u00b1 ${line[3]} M`), `${line}: ${(await answer()).slice(0, 700)}`);
 

@@ -857,6 +857,9 @@ function crossing(o: Asked, base: Answer): Answer | string {
   };
 }
 
+/** How far a reading lies from its fit. Two numbers that agree to 12 figures don't differ: what is left is how a computer rounds. */
+export const leftBy = (y: number, fit: number): number => (Math.abs(y - fit) < 1e-12 * Math.max(Math.abs(y), Math.abs(fit)) ? 0 : y - fit);
+
 /** Repeats of the same condition as their mean, with the standard deviation where there are several. */
 export function repeats(points: Reading[]): (Reading & { sd: number; n: number })[] {
   const groups = new Map<string, Reading[]>();

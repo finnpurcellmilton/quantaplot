@@ -92,7 +92,7 @@ The window shows the lines of the file, and what Quantaplot took them for. You c
 - how the cells are parted, and whether decimals have a point or a comma,
 - the line with the titles, and the first and last line with readings,
 - which tables to read, if there are several, or which sheet of a workbook,
-- what each column holds: positions, readings, or nothing that you need,
+- what each column holds: positions, readings, their errors, or nothing that you need,
 - what the numbers are, such as a Raman shift in cm⁻¹ or a transmittance in %.
 
 If no column holds the positions, type the first one and the step. The small plot shows what comes out, before you decide.

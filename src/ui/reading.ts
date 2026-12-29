@@ -1,6 +1,8 @@
+import { ERROR_NAME } from "../core/bars";
 import { KIND_NAME, list as words } from "../core/labels";
 import type { Place, Spectrum, XUnit } from "../core/types";
-import { cellsAt, columnsOf, freshWay, keptFrom, POSITIONS, readBy, READINGS, saidOf, startWith, tablesOf, wayFor, type Kept, type Leaf, type Role, type Table, type Way } from "../readers/byhand";
+import { cellsAt, columnsOf, freshWay, keptFrom, POSITIONS, readBy, READINGS, saidOf, startWith, tablesOf, wayFor, type Kept, type Leaf, type Table, type Way } from "../readers/byhand";
+import type { Role } from "../readers/columns";
 import type { Mark } from "../readers/numbers";
 import { letters } from "../readers/table";
 import { ask, cancel } from "./choose";
@@ -45,7 +47,14 @@ export const forgetFor = (leaves: Leaf[], name: string): void => void keptWays.p
 /* ---------- the window ---------- */
 
 const SEPARATORS: [string, string][] = [["\t", "Tabs"], [";", "Semicolons"], [",", "Commas"], [" ", "Blanks"]];
-const ROLES: [Role, string][] = [["x", "Positions (x)"], ["y", "Readings (y)"], ["", "Not used"]];
+const ROLES: [Role, string][] = [["x", "Positions (x)"], ["y", "Readings (y)"], ["e", "Their errors (\u00b1)"], ["", "Not used"]];
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** What the numbers in a column can be said to be, by its role. */
+const SAYS: Record<Exclude<Role, "">, [string, string][]> = {
+  x: Object.entries(POSITIONS).map(([k, v]) => [k, v.text]),
+  y: Object.entries(READINGS).map(([k, v]) => [k, v.text]),
+  e: Object.entries(ERROR_NAME).map(([k, v]) => [k, capital(v)]),
+};
 /** More columns than this are only counted. */
 const SHOWN = 24;
 /** Lines that are shown above the readings, at their beginning and at their end. */
@@ -179,7 +188,8 @@ export async function askHow({ leaves, file, source, now, remarks, said, others,
   /** What a column is without being told, as far as the traces show it. */
   function asIs(c: number, role: Role): string {
     if (c in way.says) return "What its title says";
-    const t = traces.find((s) => (role === "x" ? s.at?.x : s.at?.y) === c);
+    const t = traces.find((s) => (role === "x" ? s.at?.x : role === "y" ? s.at?.y : s.at?.errors) === c);
+    if (role === "e") return t?.given ? capital(ERROR_NAME[t.given]) : "Not known";
     if (!t) return role === "x" ? "What its title says" : "Readings";
     if (role === "x") return t.xUnit === "other" ? "Not known" : `${unitName(t.xUnit)}${t.xUnitGuessed ? ", a guess" : ""}`;
     return t.kind === "other" ? "Not known" : KIND_NAME[t.kind];
@@ -191,8 +201,8 @@ export async function askHow({ leaves, file, source, now, remarks, said, others,
     const width = way.roles.length;
     const shown = Math.min(width, SHOWN);
     if (!t || !width) return void preview.replaceChildren(el("p", { className: "small" }, "No table was found with cells that are parted like this. Choose another way to part them."));
-    const says = (c: number, role: Role) => {
-      const s = choice([["", asIs(c, role)], ...Object.entries(role === "x" ? POSITIONS : READINGS).map(([k, v]): [string, string] => [k, v.text])], way.says[c] ?? "", `What the numbers in column ${c + 1} are`, (v) => {
+    const says = (c: number, role: Exclude<Role, "">) => {
+      const s = choice([["", asIs(c, role)], ...SAYS[role]], way.says[c] ?? "", `What the numbers in column ${c + 1} are`, (v) => {
         if (v) way.says[c] = v;
         else delete way.says[c];
         show(`says ${c}`);
@@ -242,7 +252,7 @@ export async function askHow({ leaves, file, source, now, remarks, said, others,
     take.disabled = !traces.length;
     const of = (s: Spectrum) => {
       const v = (q: number) => String(Number(q.toPrecision(5))).replace("-", "\u2212");
-      return `${s.name} (${s.x.length} points, ${v(s.x[0])} to ${v(s.x[s.x.length - 1])}${s.xUnit === "other" ? "" : ` ${unitName(s.xUnit === "raman" ? "cm-1" : s.xUnit)}`})`;
+      return `${s.name} (${s.x.length} points${s.errors ? " with errors" : ""}, ${v(s.x[0])} to ${v(s.x[s.x.length - 1])}${s.xUnit === "other" ? "" : ` ${unitName(s.xUnit === "raman" ? "cm-1" : s.xUnit)}`})`;
     };
     result.className = traces.length ? "small" : "small bad";
     result.textContent = traces.length

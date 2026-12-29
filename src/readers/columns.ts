@@ -2,12 +2,13 @@ import { usualRadiation } from "../core/powder";
 import { conditionOf } from "../core/series";
 import { plainNmr } from "../core/nmr";
 import { asElectric } from "../core/currents";
-import { scaledTitle } from "../core/labels";
+import { list, scaledTitle } from "../core/labels";
 import { coreIn } from "../core/levels";
 import { parted, PHOTONS, type Photo } from "../core/photo";
 import { particleCurve } from "./particles";
-import { cyclesIn, sweepsIn } from "../core/sweeps";
-import { tidy, type Kind, type Spectrum, type XUnit } from "../core/types";
+import { cyclesIn, sweepsIn, type Sweep } from "../core/sweeps";
+import type { GivenError } from "../core/bars";
+import { inOrder, SINGLE, tidy, type Kind, type Spectrum, type XUnit } from "../core/types";
 
 /* What column titles say about the numbers under them. Text files, spreadsheets and Origin projects all use this. */
 
@@ -182,7 +183,14 @@ export const DRIVEN = /\b(potential|voltage|bias)\b|^\s*(e|ewe|u|v)\s*[/([]\s*m?
 /** Does a title name a quantity that isn't one of the positions here, such as a temperature, a voltage or a size? */
 export const isQuantity = (title: string): boolean => conditionOf(title) !== null || DRIVEN.test(title) || isElse(title);
 
-export interface Pair {
+/** What stands beside the readings of a table: an error for each, with its kind and what to tell of them. */
+export interface Beside {
+  errors?: ArrayLike<number>;
+  given?: GivenError;
+  notes?: string[];
+}
+
+export interface Pair extends Beside {
   x: ArrayLike<number>;
   y: ArrayLike<number>;
   /** The titles over each column, as far as there are any. */
@@ -228,16 +236,28 @@ function electrons(p: Pair, x: Float64Array, y: Float64Array, guessed: boolean):
   return { name, source, x, y, kind: "xps", xUnit: "BE", ...(guessed && { xUnitGuessed: true }), yUnit: unit, photo, ...(part && { hidden: true }), warnings };
 }
 
+/** A trace with the errors of its readings beside them, in the same order. */
+export function withErrors(s: Spectrum, { x, y, errors, given, notes = [] }: Pick<Pair, "x" | "y" | keyof Beside>): Spectrum {
+  const at = errors ? inOrder(x, y) : [];
+  if (!errors || s.kind === "nmr" || at.length !== s.x.length) return s;
+  // binding energies go the other way than those that were measured
+  if (s.photo?.kinetic) at.reverse();
+  const unseen = at.length > SINGLE ? ["Each reading has an error. To see them as error bars, choose \u201cPoints\u201d under \u201cDraw as\u201d."] : [];
+  return { ...s, errors: errorsAt(errors, at), ...(given && { given }), warnings: [...s.warnings, ...notes, ...unseen] };
+}
+const errorsAt = (errors: ArrayLike<number>, at: number[]): Float64Array => Float64Array.from(at, (i) => Math.abs(errors[i]));
+const waysWith = (ways: Sweep[], { errors }: Pair): Sweep[] => (errors ? ways.map((w) => ({ ...w, errors: errorsAt(errors, w.rows ?? []) })) : ways);
+
 /** A column of positions and a column of values, with what their titles say about them. */
 export function spectrumOf(given: Pair): Spectrum {
   const by = positionOf(given.xHead)?.by ?? 1;
   // "Wavelength (\u03bcm)" and "Energy (keV)" are turned into the units used here
   const p = by === 1 ? given : { ...given, x: Array.from(given.x, (v) => Number((v * by).toPrecision(12))) };
-  const s = /\bkeV\b/i.test(given.xHead) ? (xraysOf(given) ?? asOne(p)) : asOne(p);
+  const s = withErrors(/\bkeV\b/i.test(given.xHead) ? (xraysOf(given) ?? asOne(p)) : asOne(p), p);
   const volts = asElectric(s);
   if (volts !== s) {
     const cycles = cyclesIn(p.x, p.y);
-    return asElectric({ ...s, ...(!cycles && { down: falling(p.x) }), ...(p.rate && { recorded: { scan: rateText(p.rate) } }), ...(cycles && { sweeps: cycles.sweeps, warnings: left(cycles.of) }) });
+    return asElectric({ ...s, ...(!cycles && { down: falling(p.x) }), ...(p.rate && { recorded: { scan: rateText(p.rate) } }), ...(cycles && { sweeps: waysWith(cycles.sweeps, p), warnings: [...s.warnings, ...left(cycles.of)] }) });
   }
   // shifts only ever go one way
   if (!["other", "nm", "eV", "cm-1", "raman", "2theta", "ns"].includes(s.xUnit) || s.x.length < 2) return s;
@@ -245,7 +265,7 @@ export function spectrumOf(given: Pair): Spectrum {
   const real = tidy(p.x, p.y).x;
   const scale = hi === lo ? 1 : (hi - lo) / (real[real.length - 1] - real[0]);
   const sweeps = sweepsIn(scale === 1 ? p.x : Array.from(p.x, (v) => v * scale), p.y);
-  return sweeps ? { ...s, sweeps } : s;
+  return sweeps ? { ...s, sweeps: waysWith(sweeps, p) } : s;
 }
 
 /** A spectrum of X-rays that were counted, unless its readings are something else, such as how much of a beam in keV is absorbed. */
@@ -312,6 +332,133 @@ function asOne(p: Pair): Spectrum {
   return { ...common, ...(xUnit === "other" && { xTitle: titles.xTitle ?? (p.xHead.trim() || undefined) }), ...((kind === "other" || scaledTitle({ kind, yTitle: titles.yTitle })) && { yTitle: titles.yTitle }), x, y, kind: kind === "other" && xUnit === "cm-1" ? guessInfrared(y) : kind, xUnit, xUnitGuessed: said === null };
 }
 
+/* ---------- errors beside the readings ---------- */
+
+/** Words for a column with errors, and what kind of error they say it is. */
+const ERRORS: [RegExp, GivenError | undefined][] = [
+  [/\b(std|st\.?|standard)\s*\.?\s*err(or)?\b\.?|\bs\.?e\.?m\b\.?|\bstandardfehler\b/i, "se"],
+  [/\bSE\b|\bS\.E\./, "se"],
+  [/\bst(andar)?d\.?\s*dev(iation)?s?\b\.?|\bs\.?t\.?\s*dev\b\.?|\bstdev[ps]?\b\.?|\bstd\b\.?|\bsd\b|\bs\.d\.|\b1\s*(\u03c3|sigma\b)|\bstandardabweichung\b|\bstabw\b\.?|\b[e\u00e9]cart[\s-]?type\b/i, "sd"],
+  [/\b95\s*%\s*(ci\b|c\.i\.|conf\w*(\s*interval)?)|\bCI\b|\bconfidence(\s*interval)?\b/, "ci"],
+  [/\b[xy]?\s?(errors?|err|uncertainty|uncert)\b\.?|\b[xy]er(?=\s*\u00b1)|\b[23]\s*(\u03c3|sigma\b)|\bfehler\b|\bunsicherheit\b|\berreur\b|\bincertitude\b|\u00b1|\+\s*\/?\s*[-\u2212]/i, undefined],
+];
+/** One end of an interval, an error for each 100 of the readings, and how well a curve was fitted are other numbers. */
+const NO_ERRORS = /\b(lower|upper|low|high|min(imum)?|max(imum)?|limits?|bounds?|rel(ative)?|rms|mean squared?|code|fit(ting)?|residual)\b|\brsd\b/i;
+/** "Std" is a standard as often as a deviation, "SEM" can be a microscope, and "SE" and "CI" are short enough for names. */
+const VAGUE = /^(std|sem|se|ci)$/i;
+const MEAN = /\b(mean|average|avg|av|mittelwert)\b/i;
+/** Twice a standard deviation is none. */
+const TWICE = /(^|[\u00b1(])\s*[23]\s*[x\u00d7*]?\s*(sd|s\.d|st)/i;
+
+/** What a title says about errors: their kind, and the words for what they are the errors of, if there are any. */
+export function errorIn(title: string): { is?: GivenError; of: string[]; vague: boolean } | null {
+  const t = title.replace(/_/g, " ").replace(/\bof\s+(the\s+)?mean\b|\b1\s*(?=sd\b)/gi, " ");
+  const known = NO_ERRORS.test(t) ? undefined : ERRORS.find(([r]) => r.test(t));
+  if (!known) return null;
+  const of = ERRORS.reduce((rest, [r]) => rest.replace(r, (m) => (/^x/i.test(m) ? " x " : " ")), t);
+  return { is: TWICE.test(t) ? undefined : known[1], of: wordsIn(of).filter((w) => !/^(y|in|of|the|for|on|bars?|95)$/.test(w)), vague: VAGUE.test(known[0].exec(t)![0]) };
+}
+
+/** The words of a title, without its unit. */
+const wordsIn = (title: string): string[] => title.replace(/_/g, " ").replace(/[([][^()[\]]*[)\]]/g, " ").toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+/** The unit at the end of a title, as in "Yield (%)" and "SD (a. u.)". */
+const unitAtEnd = (title: string): string => {
+  const unit = /[([]([^()[\]=]+)[)\]]\s*$/.exec(title)?.[1].toLowerCase().replace(/[\s.\u00b0]+/g, "").replace(/[\u00b5\u03bc]/g, "u") ?? "";
+  return /[a-z%\u03a9\u00c5]/.test(unit) ? unit.replace(/^arb(itrary)?(units?)?$/, "au") : "";
+};
+const middle = (v: number[]): number => [...v].sort((a, b) => a - b)[v.length >> 1];
+const isSmaller = (errors: ArrayLike<number>, readings: ArrayLike<number>): boolean => {
+  const both = Array.from(errors, (e, i) => [e, Math.abs(readings[i])]).filter((q) => q.every(Number.isFinite));
+  return both.length > 0 && middle(both.map(([e]) => e)) < 0.5 * middle(both.map(([, v]) => v));
+};
+
+/** A column of a table: its number there, the title over it, and what it holds. */
+export interface Column {
+  at: number;
+  title: string;
+  v: ArrayLike<number>;
+}
+
+/** A column with the errors of another, and more that say something about the same readings, such as "SE" and "n" beside "SD". */
+export interface ErrorColumn {
+  at: number;
+  given?: GivenError;
+  more: number[];
+}
+
+/** What a column holds: positions, readings, their errors, or something that isn't wanted. */
+export type Role = "x" | "y" | "e" | "";
+
+/** How many measurements each mean is of. */
+const isCount = ({ title, v }: Column): boolean => /^\(?n\)?$/i.test(title.trim()) && Array.from(v).every((n) => !Number.isFinite(n) || (n > 0 && Number.isInteger(n)));
+
+/**
+ * Which columns hold the errors of which readings. A column of errors says so in its title, stands to the right of its
+ * readings and never goes below zero. The first of these columns holds the positions.
+ */
+export function errorsAmong(columns: Column[]): Map<number, ErrorColumn> {
+  const out = new Map<number, ErrorColumn>();
+  const titles = columns.map((c) => c.title);
+  const said = columns.map(({ title, v }, c) => {
+    const e = c ? errorIn(title) : null;
+    return e && Array.from(v).some((q) => q > 0) && !Array.from(v).some((q) => q < 0) ? e : null;
+  });
+  // samples can be called SA, SB, SC and SD
+  if (!said.some(Boolean) || titles.some((t, c) => c && !said[c] && /^\W*S[A-Z]\W*$/.test(t))) return out;
+  const roles = columns.map((q, c): Role => (!c ? "x" : said[c] ? "e" : isCount(q) ? "" : "y"));
+  const spectra = !([null, "ns"] as (XUnit | null)[]).includes(unitOf(titles[0]));
+  for (const [c, y] of ownersOf(titles, roles).entries()) {
+    if (y === undefined) continue;
+    const [errors, readings, { is, vague }] = [columns[c], columns[y], said[c]!];
+    const [mine, theirs] = [unitAtEnd(errors.title), unitAtEnd(readings.title)];
+    if (mine && theirs && mine !== theirs) continue;
+    if (vague && ((spectra && !MEAN.test(readings.title)) || !isSmaller(errors.v, readings.v))) continue;
+    const had = out.get(readings.at);
+    if (had) had.more.push(errors.at);
+    else out.set(readings.at, { at: errors.at, ...(is && { given: is }), more: [] });
+  }
+  for (const [c, role] of roles.entries()) if (!role) out.get(columns[roles.lastIndexOf("y", c)]?.at)?.more.push(columns[c].at);
+  return out;
+}
+
+/** What to tell of other columns that belong to the same readings. The first of these titles is that of the errors that are drawn. */
+export const errorsNote = ([drawn, ...more]: string[]): string[] => (more.length ? [`The error bars show \u201c${drawn}\u201d, and ${list(more.map((s) => `\u201c${s}\u201d`))} ${more.length > 1 ? "were" : "was"} left out. You can change that under \u201cHow it was read\u201d.`] : []);
+
+/** The place of the readings that each column of errors belongs to. The first title is that of the positions. */
+export function ownersOf(titles: string[], roles: Role[]): (number | undefined)[] {
+  /** The words of each title that says whose errors these are. */
+  const of = titles.map((t, c) => (roles[c] === "e" ? (errorIn(t)?.of ?? []) : undefined));
+  return of.map((words, c) => {
+    if (!words) return undefined;
+    const before = roles.flatMap((r, k) => (r === "y" && k < c ? [k] : []));
+    return words.length ? readingOf(words, before, titles) : readingBefore(c, of, before, titles);
+  });
+}
+
+/** "Error in slope" belongs to "Slope", and "c error" to the positions, which are drawn without errors. */
+function readingOf(words: string[], before: number[], titles: string[]): number | undefined {
+  const whole = (title: string) => words.every((w) => wordsIn(title).includes(w));
+  const short = (title: string) => words.every((w) => wordsIn(title).some((q) => q === w || (w.length > 2 && q.startsWith(w))));
+  const same = [whole, short].map((is) => before.filter((r) => is(titles[r]))).find((l) => l.length);
+  if (same || words[0] === "x" || short(titles[0])) return same?.at(-1);
+  // "M. Std. Err." stands beside a moment
+  return before.length === 1 ? before[0] : before.filter((r) => words.length === 1 && words[0].length === 1 && wordsIn(titles[r])[0]?.startsWith(words[0])).at(-1);
+}
+
+/** Errors without a name belong to the readings on their left, or, where several stand side by side, to as many readings before them in the same order. */
+function readingBefore(c: number, of: (string[] | undefined)[], before: number[], titles: string[]): number | undefined {
+  const plain = (k: number) => of[k]?.length === 0;
+  let [from, to] = [c, c + 1];
+  while (plain(from - 1)) from--;
+  while (plain(to)) to++;
+  // those since the errors before
+  const row = before.filter((r) => r < from && r > of.findLastIndex((w, k) => w && k < from));
+  const [last, other] = [row.at(-1), row.at(-2)];
+  if (row.length > 1 && to - from > 1) return row.length === to - from ? row[c - from] : undefined;
+  // the error of several repeats is that of their mean, and not of the last one
+  return last !== undefined && (other === undefined || MEAN.test(titles[last]) || unitAtEnd(titles[last]) !== unitAtEnd(titles[other])) ? last : undefined;
+}
+
 /** Titles of columns that only number the rows. */
 const COUNTER = /^(index|no\.?|nr\.?|#|chan(nel)?|points?|row)$/i;
 
@@ -329,7 +476,7 @@ export function isPosition(head: string, values: ArrayLike<number>, xHead = "", 
   if (!mine || kindOf(head) !== "other" || !strictlyMonotonic(values)) return false;
   if (!xs || !main) return main !== null || !xHead.trim();
   if (LIGHT.has(mine.unit) && LIGHT.has(main.unit)) return Array.from(values).every((v, i) => !Number.isFinite(v) || !Number.isFinite(xs[i]) || Math.abs(inWaves(v, mine) / inWaves(xs[i], main) - 1) < 0.01);
-  if (mine.unit === "ns" || main.unit === "ns") return mine.unit === main.unit;
+  if (mine.unit === "ns" || main.unit === "ns") return mine.unit === main.unit && !isResult(head);
   // the spacing or the length of a vector beside an angle, or a column that is there twice
   return mine.unit !== main.unit || Array.from(values).every((v, i) => !Number.isFinite(v) || v === xs[i]);
 }

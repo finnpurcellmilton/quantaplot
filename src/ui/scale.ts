@@ -8,7 +8,7 @@ import { insetFont } from "../core/panels";
 import { type ShowAs, treated } from "../core/infrared";
 import { radiationOf } from "../core/powder";
 import { darkBelow } from "../core/process";
-import type { XUnit } from "../core/types";
+import { SINGLE, type XUnit } from "../core/types";
 import { canWide, convertX, COPPER, groupOf, isNmr, isPhoton, isWide } from "../core/units";
 import { type Amount, AMOUNTS, inAmounts, isSorption } from "../core/adsorption";
 import { heatLabel } from "../core/thermal";
@@ -116,8 +116,8 @@ export function marksOf(t: Trace): Series["marks"] {
   const chosen = val("marks");
   if (chosen === "points" || chosen === "both") return chosen;
   // each reading of an isotherm took some minutes to settle
-  if (chosen !== "line" && isSorption(t.kind) && t.x.length <= 150) return "both";
-  return chosen !== "line" && ((t.xUnit === "other" && t.x.length <= 40) || ((t.errors || t.called) && t.x.length <= 150)) ? "points" : undefined;
+  if (chosen !== "line" && isSorption(t.kind) && t.x.length <= SINGLE) return "both";
+  return chosen !== "line" && ((t.xUnit === "other" && t.x.length <= 40) || ((t.errors || t.called) && t.x.length <= SINGLE)) ? "points" : undefined;
 }
 export const stacked = () => on("stack") && !on("log") && !ownView() && shown().length > 1 && !split();
 

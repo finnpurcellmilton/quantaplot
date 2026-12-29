@@ -7,6 +7,7 @@ import { setPrep } from "../src/core/prepare";
 import { divide, toUnit, usable } from "../src/core/process";
 import { sweepsApart, sweepsIn } from "../src/core/sweeps";
 import type { Trace } from "../src/core/trace";
+import { openFile } from "../src/readers";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
 import { caption } from "../src/core/writeup";
 
@@ -128,6 +129,15 @@ describe("errors and names on the figure", () => {
       "Quenching,,,,Other,", "c (mM),Yield (%),Standard error of the mean,Name,c (mM),Yield (%)", "0,80,4,Blank,0,80", "1,60,3,S1,1,60", "2,50,,S2,2,50",
     ]);
     expect(toCsv({ series: [points({ shows: "given" })], xLabel: "c", yLabel: "y" }).split("\r\n")[1]).toBe("c,y,Error,Name");
+  });
+
+  it("come back from the saved CSV, with what they are", async () => {
+    for (const shows of ["sd", "se", "ci", "given"] as const) {
+      const both = toCsv({ series: [points({ shows, names: undefined }), points({ label: "Other", shows, names: undefined })], xLabel: "c (mM)", yLabel: "Yield (%)" });
+      const o = await openFile(new TextEncoder().encode(both), "a.csv");
+      const kind = shows === "given" ? undefined : shows;
+      expect("traces" in o && o.traces.map((t) => [t.name, t.given, [...t.y], [...t.errors!]])).toEqual(["Quenching", "Other"].map((name) => [name, kind, [...y], [...errors!]]));
+    }
   });
 
   it("says in the caption what the bars show, or leaves a gap for it", () => {

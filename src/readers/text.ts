@@ -3,11 +3,11 @@ import { isWavelength } from "../core/scan";
 import { sweepsIn } from "../core/sweeps";
 import { ReadError, tidy, type Kind, type Place, type Recorded, type Spectrum } from "../core/types";
 import { conditionOf } from "../core/series";
-import { alikeInSteps, rateText, baseName, decayKind, DRIVEN, isPosition, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf } from "./columns";
+import { alikeInSteps, rateText, baseName, decayKind, DRIVEN, errorIn, errorsAmong, errorsNote, isPosition, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type Beside } from "./columns";
 import { electrodePairs, mended } from "./electrode";
 import { checkG } from "./jasco";
 import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
-import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, unsureNote, type Hole, type Mark, type Unsure } from "./numbers";
+import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, mayHaveErrors, numberFrom, plusMinus, unsureNote, type Hole, type Mark, type Unsure } from "./numbers";
 import { missing } from "./trouble";
 
 /** UTF-16 without a mark at its beginning: every second byte of plain letters and digits is zero. */
@@ -58,12 +58,12 @@ const LAYOUTS: Layout[] = [
   { sep: "\t", split: bySep("\t") },
   { sep: ";", split: bySep(";") },
   { sep: ",", split: byComma },
-  // a title in quotes can have spaces inside it: "Wavelength nm." "Abs."
-  { sep: " ", split: (l) => (l.includes('"') ? [...l.trim().replace(/^#\s*(?=")/, "").matchAll(/"([^"]*)"(?=\s|$)|\S+/g)].map((m) => (m[1] ?? m[0]).trim()) : l.trim().split(/\s+/)) },
+  // a title in quotes can have spaces inside it: "Wavelength nm." "Abs.", and so can a reading with its error: 120 ± 14
+  { sep: " ", split: (l) => (l.includes('"') ? [...l.trim().replace(/^#\s*(?=")/, "").matchAll(/"([^"]*)"(?=\s|$)|\S+/g)].map((m) => (m[1] ?? m[0]).trim()) : l.trim().replace(/(\d)\s*(\u00b1|\+\/-)\s*(?=[\d.])/g, "$1$2").split(/\s+/)) },
 ];
 
 /** Where commas part the cells, a space inside one doesn't stand between thousands: "1,5 123,4" is two numbers. */
-const numeral = (cell: string, sep: string): boolean => isNumeral(cell) && !(sep === "," && cell.includes(" "));
+const numeral = (cell: string, sep: string): boolean => (isNumeral(cell) && !(sep === "," && cell.includes(" "))) || plusMinus(cell) !== null;
 
 /** The longest of these, without handing them all over at once, which fails for very many. */
 export const widest = (rows: ArrayLike<unknown>[]): number => rows.reduce((most, r) => Math.max(most, r.length), 0);
@@ -281,24 +281,38 @@ function findBlocks(lines: string[]): Found | null {
   return { layout, blocks: [main, ...alike].sort((a, b) => a.rows[0] - b.rows[0]), others: [...many.filter((b) => !alike.includes(b)), ...below].sort((a, b) => a.rows[0] - b.rows[0]) };
 }
 
+interface Numbers {
+  cells: string[][];
+  rows: number[][];
+  /** The errors in cells such as "120 ± 14", if there are any. */
+  errors?: number[][];
+  marks: Mark[];
+  unsure?: Unsure;
+}
+
 /** The cells of a table and the numbers in them, by row, with the mark that stands before their decimals. */
-function numbersOf(lines: string[], { rows: at }: Block, { sep, split }: Pick<Layout, "sep" | "split">): { cells: string[][]; rows: number[][]; marks: Mark[]; unsure?: Unsure } {
-  const cells = at.map((i) => split(lines[i]));
+function numbersOf(lines: string[], { rows: at }: Block, { sep, split }: Pick<Layout, "sep" | "split">): Numbers {
+  const all = at.map((i) => split(lines[i]));
+  const apart = at.some((i) => mayHaveErrors(lines[i])) ? all.map((r) => r.map(plusMinus)) : null;
+  const cells = apart ? all.map((r, i) => r.map((s, c) => apart[i][c]?.[0] ?? s)) : all;
   const { decimal, unsure } = marksIn(Array.from({ length: widest(cells) }, (_, c) => cells.map((r) => r[c] ?? "")), sep);
-  return { cells, rows: cells.map((r) => r.map((s, c) => numberFrom(s, decimal[c]))), marks: decimal, ...(unsure && { unsure }) };
+  return {
+    cells, rows: cells.map((r) => r.map((s, c) => numberFrom(s, decimal[c]))), marks: decimal, ...(unsure && { unsure }),
+    ...(apart?.some((r) => r.some(Boolean)) && { errors: apart.map((r) => r.map((e, c) => (e ? numberFrom(e[1], decimal[c]) : NaN))) }),
+  };
 }
 
 /**
  * A table without the columns that hold no number, such as an empty one that keeps two samples apart. `full` says which
  * columns are left, and `title` does the same to a line over them. A title over an empty column belongs to the next one, if that has none.
  */
-function withoutEmpty<T extends { cells: string[][]; rows: number[][]; marks: Mark[] }>({ cells, rows, marks }: T, sep: string): { full: number[]; cells: string[][]; rows: number[][]; marks: Mark[]; title(line: string[]): string[] } {
+function withoutEmpty({ cells, rows, errors, marks }: Numbers, sep: string): Omit<Numbers, "unsure"> & { full: number[]; title(line: string[]): string[] } {
   const all = Array.from({ length: widest(rows) }, (_, c) => c);
   const full = all.filter((c) => rows.some((r) => Number.isFinite(r[c])));
-  if (full.length === all.length || !full.length) return { full: all, cells, rows, marks, title: (line) => line };
+  if (full.length === all.length || !full.length) return { full: all, cells, rows, errors, marks, title: (line) => line };
   const only = <V>(r: V[]): V[] => full.filter((c) => c < r.length).map((c) => r[c]);
   return {
-    full, cells: cells.map(only), rows: rows.map(only), marks: only(marks),
+    full, cells: cells.map(only), rows: rows.map(only), errors: errors?.map(only), marks: only(marks),
     title: (line) => {
       // titles with blanks inside, that were cut there, don't stand over their columns
       if ((sep === " " && line.length !== all.length) || mended(line, full.length) !== line) return line;
@@ -419,7 +433,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const { split } = layout;
   const start = block.rows[0];
   const found = numbersOf(lines, block, layout);
-  const { full, cells, rows, marks, title } = withoutEmpty(found, layout.sep);
+  const { full, cells, rows, errors, marks, title } = withoutEmpty(found, layout.sep);
   const { unsure } = found;
   // a name stands before the first reading of each sample only, and the rows under it are no table without that one
   const first = start > from ? split(lines[start - 1]) : [];
@@ -430,11 +444,11 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const before = rows.length;
   const across = numbersAcross(rows, above, marks);
   const shifted = rows.length < before;
-  if (shifted) cells.shift();
+  if (shifted) for (const r of [cells, errors]) r?.shift();
   const titled = shifted ? start : across ? tops.findLast((_, i) => above[i].slice(1, 3).every((c) => c !== "" && isNumeral(c))) : tops.at(-1);
   /** Where a curve stands, by the columns of the file. */
   const inFile = (c: number) => layout.kept?.[full[c]] ?? full[c];
-  const placeOf = (x: number, y: number): Place => ({ sep: layout.sep, from: block.rows[shifted ? 1 : 0], to: block.rows[block.rows.length - 1], ...(titled !== undefined && { titles: titled }), x: inFile(x), y: inFile(y) });
+  const placeOf = (x: number, y: number, errors?: number): Place => ({ sep: layout.sep, from: block.rows[shifted ? 1 : 0], to: block.rows[block.rows.length - 1], ...(titled !== undefined && { titles: titled }), x: inFile(x), y: inFile(y), ...(errors !== undefined && { errors: inFile(errors) }) });
   const shimadzu = fromShimadzu(around);
   const recorded = settingsIn(around) ?? shimadzu?.recorded;
   // the wavelengths of excitation can go down a 3D scan, and those of emission across
@@ -489,18 +503,25 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
    * empty column the same unit is enough, or steps like those of the first where neither has a title.
    */
   const begins = (c: number): boolean => {
-    if (c < 2 || c === width - 1 || !used[c]) return false;
+    if (c < 2 || c === width - 1 || !used[c] || errorIn(text1(c))) return false;
     const [mine, main] = [text1(c).trim().toLowerCase(), text1(0).trim().toLowerCase()];
     if (mine && mine === main) return neverBack(col[c]) || DRIVEN.test(mine) || (text1(c + 1) === text1(1) && text1(1).trim().toLowerCase() !== main);
     return full[c] - full[c - 1] > 1 && strictlyMonotonic(col[c]) && (mine ? unitOf(mine) !== null && unitOf(mine) === unitOf(main) : !main && alikeInSteps(col[0], col[c]));
   };
+
+  /** The errors of the readings in each column, from their own cells or from a column of errors. */
+  const beside = new Map<number, Beside & { at?: number }>();
+  col.forEach((_, c) => {
+    const own = errors?.map((r) => r[c] ?? NaN);
+    if (own?.some(Number.isFinite)) beside.set(c, { errors: own, given: errorIn(text1(c))?.is });
+  });
 
   const holes: Hole[][] = [];
   const make = (cx: number, cy: number, title: string, rate?: number): Spectrum => {
     holes.push(holesIn(col[cx], col[cy], (i) => cells[i][cy] ?? "", width === 2));
     const set = dataSet(title) ?? (across ? lone : dataSet(head[cy] ?? ""));
     const name = dataSet(title) ? `${set!.name || (width > 2 ? `${baseName(source)} ${cy}` : baseName(source))}${bothSets && !set!.corrected ? " (raw)" : ""}` : title || baseName(source);
-    const s = { ...spectrumOf({ rate, x: col[cx], y: col[cy], xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name, source }), at: placeOf(cx, cy) };
+    const s = { ...spectrumOf({ rate, x: col[cx], y: col[cy], ...beside.get(cy), xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name, source }), at: placeOf(cx, cy, beside.get(cy)?.at) };
     if (set) stages.set(s, set.corrected);
     return s;
   };
@@ -518,7 +539,10 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     const starts = col.map((_, c) => c).filter((c) => c === 0 || begins(c));
     for (const [k, x] of starts.entries()) {
       // the third column of an .xye file is the uncertainty of the second
-      const all = col.map((_, c) => c).filter((c) => c > x && c < (starts[k + 1] ?? width) && used[c] && !(c === 2 && /\.xye$/i.test(source)));
+      const mine = col.map((_, c) => c).filter((c) => c > x && c < (starts[k + 1] ?? width) && used[c] && !(c === 2 && /\.xye$/i.test(source)));
+      const errorsOf = errorsAmong([x, ...mine].map((c) => ({ at: c, title: text1(c), v: col[c] })));
+      for (const [c, e] of errorsOf) beside.set(c, { at: e.at, errors: col[e.at], given: e.given, notes: errorsNote([e.at, ...e.more].map(text1)) });
+      const all = mine.filter((c) => ![...errorsOf.values()].some((e) => e.at === c || e.more.includes(c)));
       const own = all.filter((c) => !isPosition(text1(c), col[c], text1(x), col[x]));
       const ys = own.length ? own : all;
       const several = ys.length > 1 || starts.length > 1;

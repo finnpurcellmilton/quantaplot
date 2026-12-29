@@ -40,6 +40,17 @@ const DIGITS = new RegExp(`^\\s*[+${MINUS}]?[\\d.,'\u2019\u00a0\u2009\u202f ]*\\
 /** Can this be a number, whichever mark is which? */
 export const isNumeral = (s: string): boolean => PLAIN.test(s) || (DIGITS.test(s) && (Number.isFinite(numberFrom(s, ".")) || Number.isFinite(numberFrom(s, ","))));
 
+const PLUS_MINUS = `(?:\u00b1|\\+\\s*/?\\s*[${MINUS}])`;
+const SIGN = new RegExp(PLUS_MINUS);
+const WITH_ERROR = new RegExp(`^\\s*(.*\\d[.,]?)\\s*${PLUS_MINUS}\\s*([.,]?\\d.*?)\\s*%?\\s*$`);
+/** Can there be a reading with its error in this line? */
+export const mayHaveErrors = (line: string): boolean => SIGN.test(line);
+/** "120 ± 14" as the reading and its error, each as it is written, or null for a cell that holds no error. */
+export function plusMinus(cell: string): [reading: string, error: string] | null {
+  const m = cell.length < 60 && SIGN.test(cell) ? WITH_ERROR.exec(cell) : null;
+  return m && isNumeral(m[1]) && isNumeral(m[2]) ? [m[1], m[2]] : null;
+}
+
 /** What instruments, spreadsheets and programs write where a reading is missing or beyond their range. */
 export const isMissing = (s: string): boolean =>
   /^([+-]?(nan|inf(inity)?)|[+-]?1\.#\w+|#(n\/?a|num!?|value!?|div\/0!?|ref!?|wert!?|zahl!?|nv)|n\/?a|n\.\s?[ad]\.?|nd|null|none|nil|missing|over(flow|load|range)?|ovr?(ld|fl\w*)?|under(flow|range)?|sat(\.|urated)?|error|err\.?|out of range|off ?scale|bdl|[<>]\s*[\d.,]+|[-\u2013\u2014_*?.]+)$/i.test(s.trim());

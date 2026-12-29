@@ -79,6 +79,84 @@ describe("a wavelength in a title", () => {
   });
 });
 
+describe("a column of errors", () => {
+  const dose = [1, 2, 5, 10, 20, 50];
+  const [yields, spread] = [[92, 81, 60, 41, 22, 9], [3, 4, 2.5, 2, 1.5, 0.5]];
+  const C = "Concentration (uM)";
+  /** What each reading is called, with its errors and their kind. Alike by every way that a table can come in, apart from the name of one that stands alone. */
+  const read = async (heads: string[], row: (i: number) => Cell[], over = C, xs = dose) => {
+    const ways = await everyWay([[over, ...heads], ...xs.map((v, i): Cell[] => [v, ...row(i)])]);
+    const [first, ...rest] = ways.map(([, found]) => found.map((t) => [found.length > 1 ? t.name : "", t.errors && [...t.errors], t.given]));
+    for (const r of rest) expect(r).toEqual(first);
+    return first;
+  };
+  const alone = (given?: string, errors: number[] | undefined = spread) => [["", errors, given]];
+
+  test("becomes the errors of the readings on its left", async () => {
+    for (const [title, kind] of [["SD", "sd"], ["STDEV", "sd"], ["Standard deviation (%)", "sd"], ["\u00b1 SEM", "se"], ["Std. Error", "se"], ["95% CI", "ci"], ["yerr", undefined], ["Error (%)", undefined], ["\u00b1", undefined], ["Yield error", undefined], ["2 SD", undefined], ["Fehler", undefined]] as const) {
+      expect([title, ...(await read(["Yield (%)", title], (i) => [yields[i], spread[i]]))]).toEqual([title, ...alone(kind)]);
+    }
+  });
+
+  test("finds its readings among several, by its place or by its name", async () => {
+    const other = (i: number) => 100 - yields[i];
+    const both = [["Conversion (%)", spread, "sd"], ["Selectivity (%)", spread.map((v) => v / 2), "sd"]];
+    expect(await read(["Conversion (%)", "SD", "Selectivity (%)", "SD"], (i) => [yields[i], spread[i], other(i), spread[i] / 2])).toEqual(both);
+    expect(await read(["Conversion (%)", "Selectivity (%)", "SD", "SD"], (i) => [yields[i], other(i), spread[i], spread[i] / 2])).toEqual(both);
+    expect(await read(["Conversion (%)", "Selectivity (%)", "Selectivity SD", "Conversion SD"], (i) => [yields[i], other(i), spread[i] / 2, spread[i]])).toEqual(both);
+    expect(await read(["Run 1", "Run 2", "Average", "SD"], (i) => [yields[i] - 1, yields[i] + 1, yields[i], spread[i]])).toEqual([["Run 1", undefined, undefined], ["Run 2", undefined, undefined], ["Average", spread, "sd"]]);
+  });
+
+  test("stays a reading where it can belong to several, or isn\u2019t one of errors", async () => {
+    const plain = async (heads: string[], row: (i: number) => Cell[], over = C, xs = dose) => expect((await read(heads, row, over, xs)).map((t) => [t[0], t[1]])).toEqual(heads.map((h) => [h, undefined]));
+    await plain(["Run 1", "Run 2", "Run 3", "SD"], (i) => [yields[i], yields[i] + 1, yields[i] + 2, spread[i]]);
+    await plain(["SA", "SB", "SE", "SD"], (i) => [yields[i], 2 * yields[i], 3 * yields[i], 4 * yields[i]]);
+    await plain(["Sample", "Std"], (i) => [yields[i], yields[i] + 7]);
+    await plain(["Yield (%)", "Lower 95% CI", "Upper 95% CI"], (i) => [yields[i], yields[i] - 2, yields[i] + 2]);
+    await plain(["Yield (%)", "Concentration error (uM)"], (i) => [yields[i], spread[i]]);
+    await plain(["Yield (%)", "Error (mg)"], (i) => [yields[i], spread[i]]);
+    await plain(["Yield (%)", "Error (%)"], (i) => [yields[i], i - 3]);
+  });
+
+  test("says what else was left out beside it", async () => {
+    for (const [how, found] of await everyWay([[C, "Mean", "SD", "SEM", "n"], ...dose.map((v, i): Cell[] => [v, yields[i], spread[i], spread[i] / 2, 4])])) {
+      expect([how, found.length, found[0].errors![0], found[0].warnings]).toEqual([how, 1, 3, ["The error bars show \u201cSD\u201d, and \u201cSEM\u201d and \u201cn\u201d were left out. You can change that under \u201cHow it was read\u201d."]]);
+    }
+  });
+
+  test("can stand in the cells of its readings", async () => {
+    const cell = (i: number) => `${yields[i]} \u00b1 ${spread[i]}`;
+    expect(await read(["Yield (%)"], (i) => [cell(i)])).toEqual(alone());
+    expect(await read(["Yield \u00b1 SD (%)"], (i) => [cell(i).replace("\u00b1", "+/-")])).toEqual(alone("sd"));
+    expect(await read(["Yield (%)"], (i) => [i === 1 ? yields[i] : cell(i)])).toEqual(alone(undefined, spread.map((v, i) => (i === 1 ? NaN : v))));
+    // with decimal commas, and with blanks between the cells
+    const [comma] = await text(["Dosis;Ausbeute (%)", ...dose.map((v, i) => `${v};${yields[i]},5 \u00b1 0,${125 + i}`)].join("\n"));
+    expect([comma.y[0], comma.errors![0]]).toEqual([92.5, 0.125]);
+    const [blanks] = await text(dose.map((v, i) => `${v}  ${cell(i)}`).join("\n"), "a.txt");
+    expect([[...blanks.y], [...blanks.errors!]]).toEqual([yields, spread]);
+  });
+
+  test("keeps in step with readings that are sorted, and that miss one", async () => {
+    const down = [...dose].reverse();
+    expect(await read(["Yield (%)", "SD"], (i) => [i === 2 ? null : yields[i], i === 4 ? null : spread[i]], C, down)).toEqual(alone("sd", [0.5, NaN, 2, 4, 3]));
+  });
+
+  test("goes with each way of a loop, and with a unit that is turned", async () => {
+    const field = [...Array.from({ length: 21 }, (_, i) => 1000 - 100 * i), ...Array.from({ length: 20 }, (_, i) => -900 + 100 * i)];
+    const loop = ["Magnetic Field (Oe),Moment (emu),M. Std. Err. (emu)", ...field.map((h, i) => `${h},${Math.tanh((h + (i > 20 ? -200 : 200)) / 300)},${(i + 1) / 1000}`)].join("\n");
+    const [m] = await text(loop);
+    expect(m.sweeps!.map((w) => [w.x[0], w.errors![0], w.errors!.at(-1)])).toEqual([[-1000, 0.021, 0.001], [-1000, 0.021, 0.041]]);
+    const [i] = await text(["Potential (V),Current (mA),SD (mA)", ...Array.from({ length: 30 }, (_, k) => `${k / 10},${k},${k / 100 + 0.01}`)].join("\n"));
+    expect([i.yUnit, i.y[29], i.errors![29]]).toEqual(["A", 0.029, 0.0003]);
+  });
+
+  test("of a spectrum is told of, as its bars don\u2019t show on a line", async () => {
+    const nm = Array.from({ length: 200 }, (_, i) => 400 + i);
+    const [s] = await text(["Wavelength (nm),Absorbance,SD", ...nm.map((v) => `${v},${bell(v, 500)},0.01`)].join("\n"));
+    expect([s.kind, s.errors!.length, s.warnings]).toEqual(["absorption", 200, ["Each reading has an error. To see them as error bars, choose \u201cPoints\u201d under \u201cDraw as\u201d."]]);
+  });
+});
+
 describe("results over a time or a dose", () => {
   const minutes = [0, 5, 10, 20, 30, 60];
   /** The title of each result, or the kind of a reading that has none of its own. Alike by every way that a table can come in. */

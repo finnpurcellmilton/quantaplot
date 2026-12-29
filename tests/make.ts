@@ -303,7 +303,9 @@ export function xls(rows: Cell[][]): Uint8Array {
     return join(u16(id), u16(body.length), body);
   };
   const strings = rows.flat().filter((v): v is string => typeof v === "string");
-  const table = strings.map((s, i) => [...u16(s.length), i % 2, ...(i % 2 ? [...s].flatMap((c) => u16(c.charCodeAt(0))) : letters(s))]);
+  // in half of them, and wherever one byte isn't enough, a letter takes two
+  const wide = (s: string, i: number) => (i % 2 || /[^\x00-\xff]/.test(s) ? 1 : 0);
+  const table = strings.map((s, i) => [...u16(s.length), wide(s, i), ...[...s].flatMap((c) => (wide(s, i) ? u16(c.charCodeAt(0)) : [c.charCodeAt(0)]))]);
   const cut = 5; // inside the first string, which goes on with a new mark for the size of its letters
   const flat = table.flat();
   const globals = (place: number) => [

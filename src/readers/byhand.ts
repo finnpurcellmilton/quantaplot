@@ -4,10 +4,11 @@ import { tidy, type Kind, type Place, type Spectrum, type XUnit } from "../core/
 import { isWork } from "../core/work";
 import { usualRadiation } from "../core/powder";
 import { withScans } from "../core/scan";
-import { baseName, falling, kindOf, spectrumOf, strictlyMonotonic, unitOf } from "./columns";
+import { ERROR_NAME, type GivenError } from "../core/bars";
+import { baseName, errorIn, errorsAmong, falling, kindOf, ownersOf, spectrumOf, strictlyMonotonic, unitOf, withErrors, type Beside, type Role } from "./columns";
 import { isCompound, openCompound } from "./compound";
 import { mended } from "./electrode";
-import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isNumeral, marksIn, numberFrom, withoutPercent, type Mark, type Unsure } from "./numbers";
+import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isNumeral, marksIn, numberFrom, plusMinus, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { isQuantity } from "./sets";
 import { letters, titlesOf, type Grid } from "./table";
 import { fromShimadzu } from "./shimadzu";
@@ -32,9 +33,6 @@ export interface Leaf {
   grid?: Grid;
 }
 
-/** What a column holds: positions, readings, or something that isn't wanted. */
-export type Role = "x" | "y" | "";
-
 /** One table, from its first line with readings to the last. */
 export interface Span {
   from: number;
@@ -50,7 +48,7 @@ export interface Way {
   decimal?: Mark;
   tables: Span[];
   roles: Role[];
-  /** What the numbers in a column are, by a key of POSITIONS or READINGS. Without an entry the title says it. */
+  /** What the numbers in a column are, by a key of POSITIONS, READINGS or ERROR_NAME. Without an entry the title says it. */
   says: Record<number, string>;
   /** Where no column holds the positions: the first of them, and the step from one to the next. */
   even?: { first: number; step: number };
@@ -214,7 +212,10 @@ function rolesFor(leaf: Leaf, sep: string, t: Table | undefined): Role[] {
   // positions with a title come before the times of a clock beside them
   const best = steady.findIndex((s, c) => s && !(times[c] && steady.some((q, k) => q && k !== c && unitOf(titles[k]) !== null)));
   const x = best < 0 ? steady.indexOf(true) : best;
-  return full.map((f, c) => (c === (x < 0 ? first : x) && full.filter(Boolean).length > 1 ? "x" : f ? "y" : ""));
+  const across = x < 0 ? first : x;
+  const errors = errorsAmong([across, ...full.keys()].filter((c, i) => c >= 0 && (!i || (c > across && full[c]))).map((c) => ({ at: c, title: titles[c], v: some[c] })));
+  const besides = [...errors.values()];
+  return full.map((f, c) => (c === across && full.filter(Boolean).length > 1 ? "x" : besides.some((e) => e.at === c) ? "e" : f && !besides.some((e) => e.more.includes(c)) ? "y" : ""));
 }
 
 /** How to begin: as the traces were read, or as the longest table suggests. */
@@ -225,7 +226,7 @@ export function startWith(leaves: Leaf[], places: Place[] = [], leaf = 0): Way {
     const mine = places.filter((q) => q.sheet === p.sheet && q.sep === p.sep);
     const width = Math.max(...mine.flatMap((q) => [q.x, q.y]).map((c) => c + 1), ...tablesOf(leaves[k], p.sep).filter((t) => mine.some((q) => q.from <= t.to && q.to >= t.from)).map((t) => t.width));
     const tables = mine.filter((q, i) => mine.findIndex((o) => o.from === q.from && o.to === q.to) === i).map(({ from, to, titles }): Span => ({ from, to, ...(titles !== undefined && { titles }) }));
-    const roles = Array.from({ length: width }, (_, c): Role => (mine.some((q) => q.x === c) ? "x" : mine.some((q) => q.y === c) ? "y" : ""));
+    const roles = Array.from({ length: width }, (_, c): Role => (mine.some((q) => q.x === c) ? "x" : mine.some((q) => q.y === c) ? "y" : mine.some((q) => q.errors === c) ? "e" : ""));
     return { leaf: k, sep: p.sep, tables: tables.sort((a, b) => a.from - b.from), roles, says: {} };
   }
   return freshWay(leaves, leaf, sepOf(leaves[leaf]));
@@ -256,16 +257,18 @@ function loneColumn(leaf: Leaf, sep: string): Table | undefined {
   return best;
 }
 
-/** The columns of a table as numbers and as they are written, with the mark before their decimals. */
-export function columnsOf(leaf: Leaf, { from, to }: Span, sep: string, width: number, decimal?: Mark): { numbers: number[][]; cells: (number | string)[][]; marks: Mark[]; unsure?: Unsure; times: (string | undefined)[] } {
+/** The columns of a table as numbers and as they are written, with the mark before their decimals, and the errors of cells such as "120 ± 14". */
+export function columnsOf(leaf: Leaf, { from, to }: Span, sep: string, width: number, decimal?: Mark): { numbers: number[][]; errors: number[][]; cells: (number | string)[][]; marks: Mark[]; unsure?: Unsure; times: (string | undefined)[] } {
   const rows = Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => cellsAt(leaf, from + i, sep));
-  const cells = Array.from({ length: width }, (_, c) => rows.map((r) => r[c] ?? ""));
+  const apart = Array.from({ length: width }, (_, c) => rows.map((r) => (typeof r[c] === "string" ? plusMinus(r[c]) : null)));
+  const cells = apart.map((both, c) => rows.map((r, i) => both[i]?.[0] ?? r[c] ?? ""));
   const found = marksIn(cells.map((c) => c.map((v) => (typeof v === "string" ? v : ""))), sep);
   const marks = decimal ? cells.map(() => decimal) : found.decimal;
   // times of a clock are read as the time that has gone by
   const passed = cells.map((c) => (c.some((v) => typeof v === "string" && isClock(v)) ? elapsedIn(c.map(String)) : null));
   const numbers = cells.map((c, k) => passed[k]?.since ?? (c.some((v) => typeof v === "string" && v.includes("%")) ? withoutPercent(c.map(String)) : c).map((v) => (typeof v === "number" ? v : v === "" ? NaN : numberFrom(v, marks[k]))));
-  return { cells, marks, numbers, times: passed.map((p) => p ? elapsedTitle(p.unit) : undefined), ...(!decimal && found.unsure && { unsure: found.unsure }) };
+  const errors = apart.map((both, k) => both.map((e) => (e ? numberFrom(e[1], marks[k]) : NaN)));
+  return { cells, marks, numbers, errors, times: passed.map((p) => p ? elapsedTitle(p.unit) : undefined), ...(!decimal && found.unsure && { unsure: found.unsure }) };
 }
 
 /** The column with the positions for a reading: the nearest one on its left, or else the first. */
@@ -274,17 +277,27 @@ export const xFor = (roles: Role[], y: number): number => {
   return left >= 0 ? left : roles.indexOf("x");
 };
 
+/** The column with the errors of these readings, from those that the user said hold errors. */
+function errorsFor(roles: Role[], heads: string[], y: number): number | undefined {
+  const across = xFor(roles, y);
+  const mine = [across, ...roles.keys()].filter((c, i) => !i || (roles[c] !== "x" && xFor(roles, c) === across));
+  const as = mine.map((c, i): Role => (i ? roles[c] : "x"));
+  const owners = ownersOf(mine.map((c) => heads[c] ?? ""), as);
+  // where the titles leave it open, errors belong to the readings on their left
+  return mine[as.findIndex((r, i) => r === "e" && mine[owners[i] ?? as.lastIndexOf("y", i)] === y)];
+}
+
 /* ---------- reading ---------- */
 
-function curve(x: number[], y: number[], [xHead, yHead, ySure]: [string, string, string?], [xSaid, ySaid]: [Said | undefined, Said | undefined], name: string, source: string): Spectrum {
+function curve(x: number[], y: number[], [xHead, yHead, ySure]: [string, string, string?], [xSaid, ySaid]: [Said | undefined, Said | undefined], name: string, source: string, beside: Beside): Spectrum {
   const [xTitle, yTitle] = [xSaid?.head || xHead, ySaid?.head || yHead];
-  const plain = (kind: Kind, xUnit: XUnit): Spectrum => ({ ...tidy(x, y), name, source, kind, xUnit, yUnit: ySaid?.yUnit ?? "", warnings: [], ...(xUnit === "other" && { xTitle: xHead || undefined }), ...(kind === "other" && { yTitle: yHead || undefined }) });
+  const plain = (kind: Kind, xUnit: XUnit): Spectrum => withErrors({ ...tidy(x, y), name, source, kind, xUnit, yUnit: ySaid?.yUnit ?? "", warnings: [], ...(xUnit === "other" && { xTitle: xHead || undefined }), ...(kind === "other" && { yTitle: yHead || undefined }) }, { x, y, ...beside });
   if (xSaid === POSITIONS.other) {
     const sweeps = sweepsIn(x, y);
     return { ...plain(ySaid?.kind ?? kindOf(yTitle), "other"), ...(sweeps && { sweeps }) };
   }
   if (xSaid?.kind) return { ...plain(xSaid.kind, xSaid.xUnit!), yUnit: xSaid.kind === "edx" ? "counts" : (/\b(mAU|AU|nRIU|pA|nA|LU|nC|mV)\b/.exec(yTitle)?.[1] ?? "") };
-  const s = spectrumOf({ x, y, xHead: xTitle, yHead: ySaid ? ySaid.head : (ySure ?? yHead), xTitle, yTitle, name, source });
+  const s = spectrumOf({ x, y, ...beside, xHead: xTitle, yHead: ySaid ? ySaid.head : (ySure ?? yHead), xTitle, yTitle, name, source });
   if (xSaid) delete s.xUnitGuessed;
   // the title that says it may not be enough, as for light that is scattered or for infrared spectra
   if (ySaid?.kind && s.kind !== ySaid.kind && !["decay", "irf", "xrd", "nmr"].includes(s.kind)) return { ...s, kind: ySaid.kind, yUnit: ySaid.yUnit ?? "", ...(ySaid.kind === "other" && { yTitle: yHead || undefined }) };
@@ -301,7 +314,7 @@ export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
   const around = leaf.lines.filter((_, i) => !way.tables.some((t) => i >= t.from && i <= t.to));
   const recorded = settingsIn(around) ?? fromShimadzu(around)?.recorded;
   for (const span of way.tables) {
-    const { numbers, cells, times } = columnsOf(leaf, span, way.sep, width, way.decimal);
+    const { numbers, errors, cells, times } = columnsOf(leaf, span, way.sep, width, way.decimal);
     const height = Math.max(0, span.to - span.from + 1);
     const heads = titlesAt(leaf, span.titles, way.sep, width).map((h, c) => times[c] ?? h);
     // the line above the titles can name the samples
@@ -325,21 +338,24 @@ export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
       const own = label !== "" && !isQuantity(label) && kindOf(label) === "other" ? label : "";
       const name = names || ((group && !isQuantity(group) ? group : "") || (ys.length > 1 ? own || (alike && label ? base : label ? `${base} (${label})` : `${base} ${leaf.rows ? letters(c) : c + (at === 0 ? 0 : 1)}`) : own && leaf.title ? own : base));
       const [xSaid, ySaid] = [POSITIONS[way.says[at]], READINGS[way.says[c]]];
-      const place: Place = { ...(leaf.title && { sheet: leaf.title }), sep: way.sep, from: span.from, to: span.to, ...(span.titles !== undefined && { titles: span.titles }), x: at, y: c };
+      const e = errorsFor(way.roles, heads, c);
+      const beside: Beside = errors[c].some(Number.isFinite) ? { errors: errors[c], given: errorIn(label)?.is } : e === undefined ? {} : { errors: numbers[e], given: way.says[e] in ERROR_NAME ? (way.says[e] as GivenError) : errorIn(heads[e])?.is };
+      const place: Place = { ...(leaf.title && { sheet: leaf.title }), sep: way.sep, from: span.from, to: span.to, ...(span.titles !== undefined && { titles: span.titles }), x: at, y: c, ...(e !== undefined && { errors: e }) };
       const holes = holesNote(holesIn(x, y, (i) => String(cells[c][i] ?? ""), ys.length === 1));
       const more = { at: place, ...(recorded && { recorded }) };
       const said: [string, string] = [at < 0 ? "" : heads[at], label];
       const sure = [label, ...(all ?? [])].find((s) => kindOf(s) !== "other") ?? label;
       const stack = ys.length === 1 && at >= 0 ? oneBelowTheOther(x, y) : null;
       if (stack) {
-        for (const [i, p] of stack.entries()) out.push({ ...curve(p.x, p.y, said, [xSaid, ySaid], `${name} ${i + 1}`, source), ...more, scan: name, warnings: notes });
+        const n = stack[0].x.length;
+        for (const [i, p] of stack.entries()) out.push({ ...curve(p.x, p.y, said, [xSaid, ySaid], `${name} ${i + 1}`, source, { ...beside, errors: beside.errors && Array.from(beside.errors).slice(i * n, (i + 1) * n) }), ...more, scan: name, warnings: notes });
         continue;
       }
       if (!way.says[at] && !way.says[c] && !said.some(Boolean) && at >= 0 && isXray(x, y)) {
-        out.push({ ...curve(x.map((v) => v / 1000), y, said, [POSITIONS.keV, undefined], name, source), ...more, xUnitGuessed: true, warnings: [...holes, ...notes] });
+        out.push({ ...curve(x.map((v) => v / 1000), y, said, [POSITIONS.keV, undefined], name, source, beside), ...more, xUnitGuessed: true, warnings: [...holes, ...notes] });
         continue;
       }
-      const s = curve(x, y, [...said, sure], [xSaid, ySaid], name, source);
+      const s = curve(x, y, [...said, sure], [xSaid, ySaid], name, source, beside);
       const about = { ...(isElectric(s.kind) ? cellSettings(leaf.lines.slice(0, span.from)) : recorded), ...s.recorded };
       out.push({ ...s, ...more, ...(Object.keys(about).length && { recorded: about }), warnings: [...s.warnings, ...holes, ...notes], ...(s.kind === "xrd" && !s.radiation && { radiation: usualRadiation() }), ...(s.xUnit === "V" && !s.sweeps && { down: falling(x) }) });
     }

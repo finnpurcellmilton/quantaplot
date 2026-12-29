@@ -1,6 +1,5 @@
 import { ReadError, tidy, type Kind, type Recorded, type Spectrum } from "../core/types";
 import { doubtsOfTimes } from "./chemstation";
-import { conditionOf } from "../core/series";
 import { eclipseSettings, isEclipse } from "./cary";
 import { guessUnit, isQuantity, positionOf, timeScale } from "./columns";
 import { fromDatamax } from "./datamax";

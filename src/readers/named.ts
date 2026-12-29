@@ -1,6 +1,6 @@
 import { cellFrom, pointsOf, type Cell, type GivenError } from "../core/bars";
 import type { Spectrum } from "../core/types";
-import { isResult } from "./columns";
+import { errorIn, isResult } from "./columns";
 import { isQuantity } from "./sets";
 import { cellOf, type Grid } from "./table";
 
@@ -8,20 +8,6 @@ import { cellOf, type Grid } from "./table";
 
 const text = (v: unknown): string => (v === undefined || v === null ? "" : String(v).trim());
 const isEmpty = (v: unknown): boolean => text(v) === "";
-
-/** Titles of columns with errors, and what kind of error they say it is. */
-const ERRORS: [RegExp, GivenError | undefined][] = [
-  [/\b(std|st\.?|standard)\s*\.?\s*err(or)?\b|\bs\.?e\.?m\.?\b/i, "se"],
-  [/\bSE\b|\bS\.E\./, "se"],
-  [/\bst(andar)?d\.?\s*dev(iation)?s?\b|\bs\.?t\.?\s*dev\b|\bstdev[ps]?\b|\bstd\b|\bsd\b|\bs\.d\./i, "sd"],
-  [/\b95\s*%\s*(ci|c\.i\.|conf)|\bCI\b|\bconfidence\b/, "ci"],
-  [/\b(errors?|err|uncertainty|uncert)\b|\u00b1|\+\s*\/?\s*[-\u2212]/i, undefined],
-];
-const errorIn = (head: string): { is?: GivenError } | null => {
-  const h = head.replace(/_/g, " ");
-  const known = ERRORS.find(([r]) => r.test(h));
-  return known ? { is: known[1] } : null;
-};
 
 /** Words that number a repeat: "Run 2", "Rep. 1", "#3" and "PLQY (2)". */
 const REPEAT = /^(run|rep(eat|licate|\.)?|trial|meas(urement|\.)?|exp(eriment|\.)?|test|aliquot|#|n)?\s*[-_.:#]?\s*\(?(\d{1,2})\)?$/i;

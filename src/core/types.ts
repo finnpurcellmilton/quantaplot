@@ -38,6 +38,8 @@ export interface Place {
   titles?: number;
   x: number;
   y: number;
+  /** The column with the errors of the readings, if they have one. */
+  errors?: number;
 }
 
 /** One trace as read from a file. `x` always ascends and holds only finite values. */
@@ -180,6 +182,9 @@ export function tidy(x: ArrayLike<number>, y: ArrayLike<number>): { x: Float64Ar
   const keep = inOrder(x, y);
   return { x: Float64Array.from(keep, (i) => x[i]), y: Float64Array.from(keep, (i) => y[i]) };
 }
+
+/** So many readings with an error or a name of their own are drawn as points until the user says otherwise, and more of them as a line. */
+export const SINGLE = 150;
 
 /** Which of these readings have both numbers, from the lowest `x` to the highest. */
 export function inOrder(x: ArrayLike<number>, y: ArrayLike<number>): number[] {

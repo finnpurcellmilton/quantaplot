@@ -50,6 +50,8 @@ describe("the same by hand as by itself", () => {
     ["blanks and no titles", "a.txt", X.map((x) => `  ${x}   ${bell(x, 500).toFixed(5)}`).join("\n")],
     ["a wavenumber in pairs of columns", "a.txt", lines([["Wavenumber (cm-1)", "Absorbance", "Wavenumber (cm-1)", "Absorbance"], ...table((x) => [bell(x, 500), x + 1, bell(x, 600)])], "\t")],
     ["a remark between the readings", "a.csv", lines([["Wavelength (nm)", "Intensity"], ...table((x) => [bell(x, 500)]).flatMap((r, i): (string | number)[][] => (i === 20 ? [["Lamp changed"], r] : [r]))])],
+    ["errors beside the readings", "a.csv", lines([["c (mM)", "Conversion (%)", "SD", "Yield (%)", "Error"], ...Array.from({ length: 6 }, (_, i) => [i, 50 + i, i / 10 + 1, 40 - i, 2])])],
+    ["errors in the cells of the readings", "a.csv", lines([["c (mM)", "Yield \u00b1 SD (%)"], ...Array.from({ length: 6 }, (_, i) => [i, `${50 + i} \u00b1 ${i + 1}`])])],
     ["missing readings", "a.csv", lines([["Wavelength (nm)", "Intensity"], ...table((x, i) => [i === 7 ? "NaN" : bell(x, 500)])])],
     ["a voltammogram", "a.csv", lines([["Potential (V)", "Current (mA)"], ...[...X, ...[...X].reverse()].map((x, i) => [x / 1000, (i < 41 ? 1 : -1) * bell(x, 600)])])],
   ];
@@ -96,6 +98,22 @@ describe("what the user says", () => {
   test("something else stays what it is, without a guess", () => {
     const [t] = readBy(leaves, { ...start(), roles: ["x", "y", "", ""], says: { 0: "other" } }, "a.csv");
     expect([t.kind, t.xUnit, t.xTitle, t.yTitle, t.xUnitGuessed]).toEqual(["other", "other", "Pos", "P", undefined]);
+  });
+
+  test("a column of errors belongs to the readings on its left, unless its title says otherwise", () => {
+    const c = Array.from({ length: 6 }, (_, i) => i + 1);
+    const leaf = [leafOfText(lines([["c (mM)", "Yield (%)", "SD", "SEM", "n"], ...c.map((v) => [v, 50 + v, v / 10, v / 20, 3])]))];
+    const way = freshWay(leaf, 0, ",");
+    expect(way.roles).toEqual(["x", "y", "e", "", ""]);
+    const read = (roles: Way["roles"], says: Way["says"] = {}, l = leaf) => readBy(l, { ...way, roles, says }, "a.csv").map((t) => [t.name, t.errors?.[5], t.given, t.at!.errors]);
+    expect(read(way.roles)).toEqual([["a", 0.6, "sd", 2]]);
+    // the other column of errors, one that is a reading after all, and another kind
+    expect(read(["x", "y", "", "e", ""])).toEqual([["a", 0.3, "se", 3]]);
+    expect(read(["x", "y", "y", "", ""])).toEqual([["Yield (%)", undefined, undefined, undefined], ["SD", undefined, undefined, undefined]]);
+    expect(read(["x", "y", "e", "", ""], { 2: "ci" })).toEqual([["a", 0.6, "ci", 2]]);
+    const plain = [leafOfText(lines([["c", "Dots", "Rods", "p", "q"], ...c.map((v) => [v, 50 + v, 60 + v, v / 10, v / 20])]))];
+    expect(read(["x", "y", "y", "e", "e"], {}, plain)).toEqual([["Dots", 0.6, undefined, 3], ["Rods", 0.3, undefined, 4]]);
+    expect(read(["x", "y", "e", "", ""], {}, plain)).toEqual([["a", 62 + 4, undefined, 2]]);
   });
 
   test("a column of positions counts for the readings on its right", () => {

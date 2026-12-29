@@ -1,9 +1,9 @@
-import { baseName, DRIVEN, isPosition, isResult, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf } from "./columns";
+import { baseName, DRIVEN, errorIn, errorsAmong, errorsNote, isPosition, isResult, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type ErrorColumn } from "./columns";
 import { isWavelength } from "../core/scan";
 import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
 import { electrodePairs } from "./electrode";
-import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
+import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, plusMinus, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
 import { readText } from "./text";
@@ -25,6 +25,8 @@ export interface Grid {
   blank?: number;
   /** The mark before the decimals on this computer, where the cells come from its clipboard. */
   usual?: Mark;
+  /** The errors that stood in the cells themselves, as in "120 ± 14", by column and row. */
+  errors?: Grid["columns"];
 }
 
 const NUMBER = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i;
@@ -69,6 +71,16 @@ export function inNumbers(given: Grid): Grid {
     return Number.isFinite(n) ? n : v;
   }) : cells));
   return { ...grid, columns, ...(unsure && { unsure }) };
+}
+
+/** Cells such as "120 ± 14" as numbers, with their errors beside them. */
+function errorsApart(grid: Grid): Grid {
+  const both = grid.columns.map((c) => Array.from(c, (v) => (typeof v === "string" ? plusMinus(v) : null)));
+  if (!both.some((c) => c.some(Boolean))) return grid;
+  const readings = grid.columns.map((c, k) => Array.from(c, (v, r) => both[k][r]?.[0] ?? v));
+  // read together, as the marks in the readings tell how those in the errors are meant
+  const { columns, ...rest } = inNumbers({ ...grid, columns: [...readings, ...both.map((c) => c.map((e) => e?.[1]))] });
+  return { ...rest, columns: columns.slice(0, both.length), errors: columns.slice(both.length) };
 }
 
 /** "85.0%" all the way down a column is the number that its title speaks of. */
@@ -174,7 +186,7 @@ function tablesIn(grid: Grid, fewest: number, back = false): Table[] {
     const title = head(c, run.from);
     if (beside) {
       const xTitle = head(beside.x, beside.from);
-      const again = run.rising && (title !== "" && title.toLowerCase() === xTitle.toLowerCase() || (unitOf(title) !== null && unitOf(title) === unitOf(xTitle) && beside.columns.length > 1));
+      const again = run.rising && !errorIn(title) && (title !== "" && title.toLowerCase() === xTitle.toLowerCase() || (unitOf(title) !== null && unitOf(title) === unitOf(xTitle) && beside.columns.length > 1));
       if (!again) {
         beside.columns.push(c);
         continue;
@@ -259,9 +271,10 @@ function ordinary(grids: Grid[], source: string): OfferSet[] {
   return against ? [...bars, ...short] : bars;
 }
 
-function offersOf(grid: Grid, source: string, fewest: number, back = false): OfferSet[] {
-  const special = asExport(grid, source);
+function offersOf(given: Grid, source: string, fewest: number, back = false): OfferSet[] {
+  const special = asExport(given, source);
   if (special) return special;
+  const grid = errorsApart(given);
   const sets: OfferSet[] = [];
   const offers: Offer[] = [];
   for (const t of tablesIn(grid, fewest, back).map((t) => (cornered(grid, t) ? { ...t, from: t.from + 1 } : t))) {
@@ -272,8 +285,11 @@ function offersOf(grid: Grid, source: string, fewest: number, back = false): Off
     const xs = numbers(across);
     const headsAt = headsOver(grid, across, t.from);
     const xHead = headsAt.map((h) => h.text);
+    const title = (c: number) => headsOver(grid, c, t.from)[0]?.text ?? "";
+    const errorsOf = measured ? new Map<number, ErrorColumn>() : errorsAmong([t.x, ...t.columns.filter((c) => c !== t.x)].map((c) => ({ at: c, title: title(c), v: numbers(c) })));
+    const errors = [...errorsOf.values()].flatMap((e) => [e.at, ...e.more]);
     for (const c of t.columns) {
-      if (measured ? !measured.some((q) => t.columns[q.y] === c) : c === t.x) continue;
+      if (measured ? !measured.some((q) => t.columns[q.y] === c) : c === t.x || errors.includes(c)) continue;
       const ys = xs.map((_, i) => {
         const v = grid.columns[c][t.from + i];
         return isNumber(v) ? v : NaN;
@@ -282,7 +298,9 @@ function offersOf(grid: Grid, source: string, fewest: number, back = false): Off
       if (points < fewest) continue;
       const { own, all } = titlesOf(grid, t, c);
       if (isPosition(own, ys, positionIn(xHead) || xHead[0], xs)) continue;
-      const named = all.filter((s, i) => !isQuantity(s) && all.indexOf(s) === i);
+      const names = all.filter((s, i) => !isQuantity(s) && all.indexOf(s) === i);
+      // "Mean" under the name of a sample names nothing
+      const named = names.length > 1 ? names.filter((s) => !/^(mean|average|avg\.?)$/i.test(s)) : names;
       const name = named.join(", ") || grid.title;
       offers.push({
         name,
@@ -290,9 +308,12 @@ function offersOf(grid: Grid, source: string, fewest: number, back = false): Off
         points,
         read: () => {
           const says = (i: number) => String(grid.columns[c][t.from + i] ?? "");
+          const inside = grid.errors?.[c]?.slice(t.from, t.to).map((v) => (isNumber(v) ? v : NaN));
+          const e = errorsOf.get(c);
           const s = spectrumOf({
             x: xs,
             y: ys,
+            ...(inside?.some(Number.isFinite) ? { errors: inside, given: errorIn(own)?.is } : e && { errors: numbers(e.at), given: e.given, notes: errorsNote([e.at, ...e.more].map(title)) }),
             xHead: positionIn(xHead),
             yHead: [own, ...all].find((s) => kindOf(s) !== "other") ?? "",
             xTitle: xHead[0],
@@ -302,7 +323,7 @@ function offersOf(grid: Grid, source: string, fewest: number, back = false): Off
             rate: measured?.[0].rate,
           });
           const named = headsAt[0] ?? headsOver(grid, c, t.from)[0];
-          const at = { sheet: grid.title, sep: "\t", from: t.from, to: t.to - 1, ...(named && { titles: named.row }), x: across, y: c };
+          const at = { sheet: grid.title, sep: "\t", from: t.from, to: t.to - 1, ...(named && { titles: named.row }), x: across, y: c, ...(e && { errors: e.at }) };
           const notes = [...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(grid.unsure ? [unsureNote(grid.unsure)] : []), ...(grid.note ? [grid.note] : []), ...(grid.blank ? [blankNote(grid.blank)] : [])];
           return { ...s, at, ...(notes.length && { warnings: [...s.warnings, ...notes] }) };
         },

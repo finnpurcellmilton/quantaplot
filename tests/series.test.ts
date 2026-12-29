@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, readingsOf, sortsIn, stemOf, takeFrom, typedIn, whereTheyDiffer, type Taken, type What } from "../src/core/series";
-import { pm, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
+import { astray, bend, lineThrough, offZero, pm, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
 import { plainReport } from "../src/core/working";
@@ -52,6 +52,47 @@ describe("chance with few points", () => {
     expect([fChance(4.2, 1, 6), fChance(10, 2, 5), fChance(0.3, 1, 20), fChance(60, 1, 3)].map((v) => Number(v.toPrecision(6)))).toEqual([0.0863149, 0.0178885, 0.589944, 0.00447488]);
     expect(tChance(0, 5)).toBeCloseTo(1, 12);
     expect(tChance(2, 4)).toBeCloseTo(fChance(4, 1, 4), 12);
+  });
+});
+
+describe("checks of a straight line", () => {
+  /** A calibration with a little scatter, of 2344 M^-1 cm^-1. */
+  const AT = [0, 50, 100, 150, 200, 250, 300];
+  const SCATTER = [0.0013, -0.0021, 0.0008, 0.0002, -0.0015, 0.0024, -0.0009];
+  const made = (change: (v: number, i: number) => number = (v) => v) => AT.map((x, i) => change(0.002344 * x, i) + SCATTER[i]);
+  const warned = (y: number[], more: Partial<Asked> = {}) => solved({ ...ask("line", AT, y, "concentration", "\u03bcM", ABSORBANCE), ...more }).report!.cautions.join(" ");
+
+  it("find one standard that was made badly", () => {
+    expect(warned(made())).toBe("");
+    expect(warned(made((v, i) => (i === 3 ? 1.12 * v : v)))).toBe("Sample 4 (0.394) lies 0.042 above the line through the other points, far more than they scatter. Check how it was made. Leave it out only if you find a reason, and say so.");
+    expect(warned(made((v, i) => (i === 5 ? 0.93 * v : v)), { origin: true })).toContain("Sample 6 (0.547) lies");
+    // how far it lies is measured from the line through the others alone
+    const y = made((v, i) => (i === 3 ? 1.12 * v : v));
+    const others = lineThrough(AT.filter((_, i) => i !== 3), y.filter((_, i) => i !== 3))!;
+    expect(astray(AT, y, lineThrough(AT, y)!)!.above).toBeCloseTo(y[3] - others.at([150])[0], 10);
+  });
+
+  it("tell it from a bend", () => {
+    // absorbances that level off, so that the last one lies furthest from the line
+    const bent = warned(made((v) => v - 0.25 * v ** 3));
+    expect(bent).toContain("bend away from a straight line");
+    expect(bent).not.toContain("lies");
+    const y = made((v) => v - 0.25 * v ** 3);
+    expect(bend(AT, y, lineThrough(AT, y)!)).toMatchObject({ levels: true });
+    expect(bend(AT, made(), lineThrough(AT, made())!)).toBeNull();
+  });
+
+  it("find a line that misses zero", () => {
+    const y = made((v) => v + 0.05);
+    expect(offZero(lineThrough(AT, y)!)!.map((v) => Number(v.toFixed(3)))).toEqual([0.047, 0.053]);
+    expect(offZero(lineThrough(AT, made())!)).toBeNull();
+    expect(offZero(lineThrough(AT, made(), true)!)).toBeNull();
+  });
+
+  it("say nothing of numbers that lie on the line, or of too few", () => {
+    for (const n of [3, 4]) expect(astray(AT.slice(0, n), made().slice(0, n), lineThrough(AT.slice(0, n), made().slice(0, n))!)).toBeNull();
+    const exact = AT.map((v) => 0.1 + 0.3 * v);
+    expect([astray(AT, exact, lineThrough(AT, exact)!), bend(AT, exact, lineThrough(AT, exact)!)]).toEqual([null, null]);
   });
 });
 

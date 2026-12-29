@@ -5,7 +5,7 @@ import { fitTyped, formulaText, ownReport, sideOf, understand, unitsFor, untyped
 import type { Points } from "./process";
 import { isMolar, SCALE, type Taken, type What } from "./series";
 import { CITE } from "./sources";
-import { t95 } from "./stats";
+import { t95, tChance } from "./stats";
 import { about, between, pm, RANGE } from "./valued";
 import { figure, type Report } from "./working";
 
@@ -189,12 +189,55 @@ function typed(o: Asked, base: Answer): Answer | string {
   };
 }
 
+/* ---------- checks of a straight line, for other tools too ---------- */
+
+/** A straight line through points: its slope, and then where it meets the axis. Null for fewer than three of them. */
+export const lineThrough = (x: number[], y: number[], origin = false): CurveFit | null => fitCurve(x, y, { sought: [], shapes: (q) => (origin ? [q] : [q, q.map(() => 1)]) });
+
+/** Points that lie on their line but for rounding give nothing to judge by. */
+const scatters = (line: CurveFit, y: number[]): boolean => line.sum > 1e-16 * y.reduce((t, v) => t + v * v, 0);
+
+/** Do these points bend away from their straight line, more than chance would explain? How often chance does that, and whether the line levels off. */
+export function bend(x: number[], y: number[], line: CurveFit): { p: number; levels: boolean } | null {
+  if (!scatters(line, y)) return null;
+  const [lo, hi] = [Math.min(...x), Math.max(...x)];
+  const bent = fitCurve(x, y, { sought: [], shapes: (q) => [q.map((v) => ((v - (lo + hi) / 2) / (hi - lo)) ** 2), q, q.map(() => 1)] });
+  const p = bent ? chance(line, bent) : 1;
+  return bent && p < 0.05 ? { p, levels: bent.scale[0].value * line.scale[0].value < 0 } : null;
+}
+
+/** Where a straight line meets the axis, if the points say that this isn't at zero: the range that holds it 95 times in 100. */
+export function offZero(line: CurveFit): [number, number] | null {
+  const cut = line.scale[1] as Fitted | undefined;
+  return cut && line.dof > 1 && (cut.range[0] > 0 || cut.range[1] < 0) ? cut.range : null;
+}
+
+/** The one point that lies further from the line through all others than chance would explain, and how far above it. Of a hundred good lines, one at most has such a point. */
+export function astray(x: number[], y: number[], line: CurveFit): { i: number; above: number } | null {
+  const [n, values] = [x.length, line.scale.length];
+  const dof = n - values - 1;
+  if (dof < 2 || !scatters(line, y)) return null;
+  const mean = values > 1 ? x.reduce((a, b) => a + b, 0) / n : 0;
+  const sxx = x.reduce((t, v) => t + (v - mean) ** 2, 0);
+  let worst: { i: number; above: number; p: number } | null = null;
+  for (let i = 0; i < n; i++) {
+    // how much a point pulls the line towards itself; one that sets it alone can't be judged
+    const free = 1 - (values > 1 ? 1 / n : 0) - (x[i] - mean) ** 2 / sxx;
+    if (free < 1e-3) continue;
+    const off = y[i] - line.fit[i];
+    const others = Math.sqrt(Math.max(0, line.sum - off ** 2 / free) / dof);
+    const p = others > 0 ? tChance(off / (others * Math.sqrt(free)), dof) : 0;
+    if (!worst || p < worst.p) worst = { i, above: off / free, p };
+  }
+  return worst && worst.p * n < 0.01 ? worst : null;
+}
+
 /* ---------- a straight line ---------- */
 
 function line(o: Asked, base: Answer): Answer | string {
   const [x, y] = [o.readings.map((r) => r.x), o.readings.map((r) => r.y)];
   const n = x.length;
-  const f = fitCurve(x, y, { sought: [], shapes: (q) => (o.origin ? [q] : [q, q.map(() => 1)]) });
+  const f = lineThrough(x, y, o.origin);
   if (!f) return few(n, o.origin ? 2 : 3);
   const [slope, cut] = [f.scale[0], f.scale[1] as Fitted | undefined];
   const out = empty();
@@ -269,14 +312,22 @@ function line(o: Asked, base: Answer): Answer | string {
   }
 
   if (f.dof < 3) out.cautions.push(`With ${n} points, the errors are only a rough guide. Six or more over the whole range are better.`);
-  const bent = o.origin ? null : fitCurve(x, y, { sought: [], shapes: (q) => [q.map((v) => ((v - mx) / (Math.max(...x) - Math.min(...x))) ** 2), q, q.map(() => 1)] });
-  if (bent && f.sum > 1e-16 * y.reduce((t, v) => t + v * v, 0) && chance(f, bent) < 0.05) {
-    const down = bent.scale[0].value * slope.value < 0;
+  const bent = o.origin ? null : bend(x, y, f);
+  const stray = astray(x, y, f);
+  // one bad point can look like a bend, and the end of a bend like a bad point
+  const others = stray && ([x, y].map((q) => q.filter((_, i) => i !== stray.i)) as [number[], number[]]);
+  const rest = others && !o.origin && bend(...others, lineThrough(...others)!);
+  const atTop = stray && bent?.levels && x[stray.i] === Math.max(...x);
+  if (stray && !rest && !atTop) {
+    const q = o.readings[stray.i];
+    out.cautions.push(`${q.name} (${figure(q.y, 3)}) lies ${figure(Math.abs(stray.above), 2)} ${stray.above > 0 ? "above" : "below"} the line through the other points, far more than they scatter. Check how it was made. Leave it out only if you find a reason, and say so.`);
+  } else if (bent) {
     const falls = slope.value < 0;
-    out.cautions.push(`The points bend away from a straight line, more than chance would explain (p = ${figure(chance(f, bent), 2)}). ${falls ? (o.taken.light && o.what === "concentration" ? "Emission that falls as something is added is seldom straight. Try the fit for quenching." : "Fit only the straight part.") : o.taken.absorbance && down ? "High absorbances often come out too low, because of stray light. Leave out the strongest samples." : o.taken.light && down ? "Strong samples absorb much of the light before it reaches the middle of the cell. Keep the absorbance below 0.1." : "Fit only the straight part."}`);
+    out.cautions.push(`The points bend away from a straight line, more than chance would explain (p = ${figure(bent.p, 2)}). ${falls ? (o.taken.light && o.what === "concentration" ? "Emission that falls as something is added is seldom straight. Try the fit for quenching." : "Fit only the straight part.") : o.taken.absorbance && bent.levels ? "High absorbances often come out too low, because of stray light. Leave out the strongest samples." : o.taken.light && bent.levels ? "Strong samples absorb much of the light before it reaches the middle of the cell. Keep the absorbance below 0.1." : "Fit only the straight part."}`);
   }
   strong(o, out);
-  if (cut && slope.value > 0 && o.what === "concentration" && f.dof > 1 && (cut.range[0] > 0 || cut.range[1] < 0)) out.cautions.push(`The line doesn't go through zero (95%: ${figure(cut.range[0], 3)} to ${figure(cut.range[1], 3)}). The blank may differ from the solvent of the standards.`);
+  const off = slope.value > 0 && o.what === "concentration" && offZero(f);
+  if (off) out.cautions.push(`The line doesn't go through zero (95%: ${figure(off[0], 3)} to ${figure(off[1], 3)}). The blank may differ from the solvent of the standards.`);
 
   out.written.result = `${capital(w)} against ${inWords(o)}: slope of ${pm(slope.value, slope.error)}${unit && ` ${unit}`}${beer ? `, or a molar absorption coefficient of ${pm(slope.value / SCALE[o.unit] / path, slope.error / SCALE[o.unit] / path)} M^{\u22121} cm^{\u22121}` : ""} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).${names.length ? ` ${names.join("; ")}.` : ""}`;
   out.written.method.unshift({ text: `${capital(w)} was fitted against ${inWords(o)} with a straight line${o.origin ? " through zero" : ""} by unweighted least squares.${beer ? ` The path length was ${path} cm.` : ""} Errors are one standard error.` });
@@ -672,7 +723,7 @@ function arrhenius(o: Asked, base: Answer): Answer | string {
   if (o.readings.some((r) => !(r.y > 0))) return "An activation energy needs rate constants above zero at each temperature.";
   const [x, y] = [kelvin.map((v) => 1000 / v), o.readings.map((r) => ln(r.y))];
   const n = x.length;
-  const f = fitCurve(x, y, { sought: [], shapes: (q) => [q, q.map(() => 1)] });
+  const f = lineThrough(x, y);
   if (!f) return few(n, 3);
   const energy = times(f.scale[0], -GAS);
   energy.range = [energy.range[1], energy.range[0]];
@@ -691,8 +742,8 @@ function arrhenius(o: Asked, base: Answer): Answer | string {
   if (energy.value < 0) out.cautions.push("The rate falls as it gets warmer, so the activation energy is negative. Check that the values are rate constants and not lifetimes.");
   if (Math.max(...kelvin) - Math.min(...kelvin) < 20) out.cautions.push(`The temperatures span only ${figure(Math.max(...kelvin) - Math.min(...kelvin), 3)} degrees. An error of one degree then matters a lot. Spread them over 30 or more.`);
   if (f.dof < 3) out.cautions.push(`With ${n} points, the errors are only a rough guide.`);
-  const bent = fitCurve(x, y, { sought: [], shapes: (q) => [q.map((v) => (v - x[0]) ** 2), q, q.map(() => 1)] });
-  if (bent && f.sum > 1e-18 && chance(f, bent) < 0.05) out.cautions.push(`The points bend away from a straight line, more than chance would explain (p = ${figure(chance(f, bent), 2)}). The way the reaction goes may change with temperature.`);
+  const bent = bend(x, y, f);
+  if (bent) out.cautions.push(`The points bend away from a straight line, more than chance would explain (p = ${figure(bent.p, 2)}). The way the reaction goes may change with temperature.`);
   out.written = {
     result: `Activation energy of ${pm(energy.value, energy.error)} kJ mol^{\u22121}, from ${n} temperatures between ${figure(Math.min(...o.readings.map((r) => r.x)), 4)} and ${figure(Math.max(...o.readings.map((r) => r.x)), 4)} ${o.unit}.`,
     method: [{ text: "Activation energies were found from a straight line fitted to ln k against 1/T by unweighted least squares (Arrhenius' equation). Errors are one standard error." }],

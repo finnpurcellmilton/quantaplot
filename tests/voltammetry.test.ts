@@ -177,6 +177,14 @@ describe("the peaks of a voltammogram", () => {
     expect(said.steps.join()).toContain("reduced is oxidised");
   });
 
+  test("a trace with no name but its scan rate leaves the sample to be filled in", () => {
+    const r = redoxOf(waysOf({}));
+    const of = (name: string) => redoxReport({ ...ABOUT, name }, r, r.rows[0]).written.result;
+    expect(of("Ferrocene")).toMatch(/^Ferrocene shows a redox couple .* at 100 mV\/s\.$/);
+    expect(of("100 mV/s")).toMatch(/^At 100 mV\/s, \[sample\] shows a redox couple /);
+    expect(of("100 mV/s").match(/100 mV/g)).toHaveLength(1);
+  });
+
   test("the current that charges the electrode, and noise, change little", () => {
     let seed = 5;
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;

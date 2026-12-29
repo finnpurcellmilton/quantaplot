@@ -130,7 +130,9 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
   const results: Report["results"] = [];
   const steps: string[] = [];
   const cautions: string[] = [];
-  const at = a.scan ? ` at ${a.scan}` : "";
+  // a trace that has only its scan rate as a name doesn't say of what it is
+  const bare = a.name === a.scan;
+  const at = a.scan && !bare ? ` at ${a.scan}` : "";
   const sources = [CITE.elgrishi];
   const method: Report["written"]["method"] = [];
   let said: string;
@@ -218,7 +220,7 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
     sources.push(CITE.cardona, CITE.baikie);
     said += `, which gives a ${lead.ox ? "HOMO" : "LUMO"} energy of ${volts(level, 2)} eV`;
   }
-  return { results, steps, cautions, sources: [...new Set(sources)], written: { result: `${a.name} ${said}.`, method } };
+  return { results, steps, cautions, sources: [...new Set(sources)], written: { result: `${bare ? `At ${a.scan}, [sample]` : a.name} ${said}.`, method } };
 }
 
 /* ---------- several scan rates ---------- */

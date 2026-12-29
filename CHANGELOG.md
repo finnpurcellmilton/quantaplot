@@ -44,8 +44,9 @@ What the page doubts now goes to Word with the number, in yellow, as "[Check: ..
 - **tables that begin with the readings,** such as "Abs, Conc (mM)". They were drawn on their side, so the slope was that of the concentration over the absorbance.
 - **columns such as 100, 99.123, 98.456.** Numbers with three decimals were taken for thousands, so 99.123 became 99123, with a remark.
 - **templates whose formulas go on below the readings.** Their rows of zeros pulled the curve down to 0 nm, or one sample was drawn against the other.
-- **tables from Excel or the clipboard in which a column has few readings.** It was left out without a word. A remark in the first column of a sheet cut off all that came after it.
-- **spectra called "Excitation 400 nm" or "Emission 560 nm".** Emission could be taken for excitation, and the other way round.
+- **tables from Excel or the clipboard in which a column has few readings.** It was left out without a word. A remark in the first column of a sheet cut off all that came after it. A short table beside a longer one is still not read, but now the page says so.
+- **readings of 9.9E+37 or 9.91E+37,** which many meters send where a reading is missing or beyond their range. They were drawn, with the rest of the curve as a flat line below them. Now they are left out, with a remark. A number such as -9999 far from all others gets a remark too.
+- **spectra called "Excitation 400 nm" or "Emission 560 nm".** Emission could be taken for excitation, and the other way round. "Abs Fluorescein" was taken for emission.
 - **headings with a power of ten,** such as "Current (10^-6 A)". The currents were a million times too large. Scan rates such as 1,000 mV/s were read as 1.
 - **Origin columns in µm, Å, keV or meV, and JCAMP files in keV.** They were read as nm or eV, so they were 10 or 1000 times off.
 - **dim spectra from Shimadzu's LabSolutions with decimal commas.** They were a thousand times too high, with a yellow remark on "Numbers such as 5,481".
@@ -59,7 +60,7 @@ What the page doubts now goes to Word with the number, in yellow, as "[Check: ..
 **Corrected: Series.** Look again at
 
 - **concentrations in mol dm⁻³, µmol/L, nmol/L, pM or 10⁻⁴ M.** These units weren't known, and the numbers were taken for mM. So an absorption coefficient was 1000 times too large with mol dm⁻³, 1000 times too small with µmol/L, and a million times with nmol/L.
-- **several kinds of samples plotted together,** which were averaged as repeats, several tables in different units, and amounts whose unit was changed after they had been typed.
+- **several kinds of samples plotted together,** which were averaged as repeats, several tables in different units, and amounts whose unit was changed after they had been typed. A file that was opened twice counted as a repeat without a word.
 - **calibration lines whose standards were read two or three times.** A third to a half of the straight ones were said to bend, with the advice to leave out the strongest samples.
 - **normalised absorbances over a concentration.** They gave an absorption coefficient, which means nothing.
 - **quenching and rates where the page chose the form.** With few points it took one that was too complicated in up to 14% of plain series.

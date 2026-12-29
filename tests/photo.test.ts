@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { atomsOf, atomsReport, factorsIn, noAtoms, type AtomLine } from "../src/core/atoms";
-import { coreIn } from "../src/core/levels";
+import { coreIn, CORES, nameOf } from "../src/core/levels";
 import { coreOf, countIn, foundAt, isSurvey, mainOf, pairOf, parted, regionName, sampleOf, topOf, USUAL } from "../src/core/photo";
 import { inShort, preparation, prepare } from "../src/core/prepare";
 import { groundOf } from "../src/core/shirley";
@@ -37,6 +37,9 @@ describe("levels and regions", () => {
     for (const [line, split] of [["Ti 2p", 5.7], ["Au 4f", 3.67], ["Ag 3d", 6.0], ["Cd 3d", 6.74], ["Pb 4f", 4.86], ["S 2p", 1.18], ["Si 2p", 0.63], ["Cu 2p", 19.8], ["Pt 4f", 3.35]] as const) expect(Math.abs(coreIn(line)!.split - split), line).toBeLessThan(0.15);
     expect([pairOf(coreIn("Ti 2p"))!.ratio, pairOf(coreIn("Cd 3d"))!.ratio, pairOf(coreIn("Au 4f"))!.ratio]).toEqual([1 / 2, 2 / 3, 3 / 4]);
     expect(pairOf(coreIn("C 1s"))).toBeNull();
+    // the table has both, unless the X-rays can't reach the second one
+    const alone = [...CORES.values()].flat().filter((c) => c.shell[1] !== "s" && !(c.strength.Al[1] > 0.2 * c.strength.Al[0] && c.strength.Al[1] < c.strength.Al[0]));
+    expect(alone.map((c) => c.at).every((e) => e > 1350), alone.map(nameOf).join()).toBe(true);
   });
   it("has the cross sections of Scofield", () => {
     // Al K\u03b1, both lines together, from his paper
@@ -247,6 +250,26 @@ describe("composition", () => {
         expect(Math.abs(a.share.v - made), a.line.core.element).toBeLessThan(0.006);
       }
     }
+  });
+  it.each([
+    ["Ti 2p", 5.22, 2.69], ["Fe 2p", 10.82, 5.6], ["Cd 3d", 11.95, 8.27], ["In 4d", 1.34, 0.935], ["Au 4f", 9.58, 7.54],
+    // both lines at one energy in the table
+    ["Mn 3p", 0.938, 0.485], ["Fe 3p", 1.1, 0.569], ["Co 3p", 1.27, 0.66], ["Ce 4d", 4.09, 2.84], ["Gd 4d", 6.14, 4.26], ["Er 4d", 7.41, 5.15], ["Au 5d", 1.05, 0.758],
+    // the second line was missing
+    ["Cd 4d", 1.11, 0.778], ["Cs 5p", 0.332, 0.1697], ["Hg 5d", 1.21, 0.869],
+    // 4f shells that aren't full
+    ["Sm 4f", 0.477, 0.374], ["Gd 4f", 0.804, 0.63], ["Tb 4f", 1.1, 0.867], ["Dy 4f", 1.39, 1.1], ["Ho 4f", 1.73, 1.37], ["Er 4f", 2.13, 1.69], ["Tm 4f", 2.59, 2.05], ["Yb 4f", 3.11, 2.47],
+  ] as const)("counts both lines of %s with their cross sections", (name, first, second) => {
+    // two atoms to three of oxygen, with the cross sections for Al K\u03b1 from Scofield's table 2
+    const made = (line: string, atoms: number, sigma: readonly number[]): AtomLine => {
+      const core = coreIn(line)!;
+      const x = grid(core.at - 20, core.at + core.split + 20, 0.05);
+      const seen = atoms * ((1486.6 - core.at) / 1000) ** 0.75;
+      const y = x.map((v) => 50 + 1e4 * seen * sigma.reduce((s, q, i) => s + q * Math.exp(-0.5 * (v - core.at - i * core.split) ** 2), 0));
+      return { trace: { ...the(0, "O 1s"), x, y, raw: undefined, photo: { photon: 1486.6, region: line } }, core, range: [core.at - 9, core.at + core.split + 9], ground: "line" };
+    };
+    const [metal] = atomsOf([made(name, 2, [first, second]), made("O 1s", 3, [2.93])], { deeper: 0.75 });
+    expect(100 * metal.share.v).toBeCloseTo(40, 0);
   });
   it("comes out the same from one line of a doublet as from both", () => {
     const [ti, ...rest] = linesOf(0);

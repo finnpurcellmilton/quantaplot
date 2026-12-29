@@ -34,7 +34,7 @@ export interface Atom {
   /** Above the background, in the unit of the readings times eV, with what the counting leaves open. */
   area: number;
   error: number;
-  /** Both lines of the level lie inside the range. */
+  /** Every line of the level lies inside the range. */
   both: boolean;
   /** The cross section of the lines inside, over that of C 1s. */
   strength: number;
@@ -99,7 +99,8 @@ export function atomsOf(lines: AtomLine[], ways: Ways): Atom[] {
   const all = found.every((a) => a.passed !== undefined);
   const parts = found.map((a) => {
     const { core, range, trace } = a.line;
-    const both = core.split > 0 && a.top + core.split + 0.8 <= range[1];
+    // no split means an s level, whose second cross section is 0, or two lines at one energy in the table
+    const both = !core.split || a.top + core.split + 0.8 <= range[1];
     const [first, second] = core.strength[tubeOf(trace) ?? "Al"];
     const strength = first + (both ? second : 0);
     const energy = photonOf(trace) - core.at;
@@ -147,7 +148,7 @@ export function atomsReport(sample: string, atoms: Atom[], ways: Ways): Report {
 
   const step = (s: string) => out.steps.push(s);
   step(`The area of a line above its background goes with the number of atoms, so each area is divided by a factor that says how strongly the element shows. The shares of what comes out are the shares of the atoms.`);
-  if (worked.length) step(`Factor = \u03c3${worked[0].passed !== undefined ? " \u00b7 T" : ""} \u00b7 (E_{k}/1000 eV)^{${figure(ways.deeper, 3)}}. Here \u03c3 is the cross section for ${photonName(photonOf(worked[0].line.trace)) ?? "these X-rays"} over that of C 1s, from the tables in xraylib, which agree with those of Scofield to 1%${worked[0].passed !== undefined ? ", T the share of the electrons that the instrument lets through, from the file" : ""}, and E_{k} the kinetic energy, h\u03bd less the binding energy. Faster electrons escape from deeper down, by about the power ${figure(ways.deeper, 3)} of their energy.`);
+  if (worked.length) step(`Factor = \u03c3${worked[0].passed !== undefined ? " \u00b7 T" : ""} \u00b7 (E_{k}/1000 eV)^{${figure(ways.deeper, 3)}}. Here \u03c3 is the cross section for ${photonName(photonOf(worked[0].line.trace)) ?? "these X-rays"} over that of C 1s, from the tables in xraylib and those of Scofield, which agree to about 1%${worked[0].passed !== undefined ? ", T the share of the electrons that the instrument lets through, from the file" : ""}, and E_{k} the kinetic energy, h\u03bd less the binding energy. Faster electrons escape from deeper down, by about the power ${figure(ways.deeper, 3)} of their energy.`);
   for (const a of atoms) {
     const o = own(a);
     const range = `${inEv(a.line.range[0])} to ${inEv(a.line.range[1])} eV`;

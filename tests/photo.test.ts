@@ -394,6 +394,15 @@ describe("what goes into a paper and into a saved file", () => {
     const bare = real(the(0, "Ti 2p"), { recorded: undefined, photo: { guessed: true } });
     expect(methods(shown([bare]), [bare], [], "1").methods.join()).toMatch(/on \[instrument\] with \[monochromatic Al K\u03b1\] radiation.*\[pass energy\]/);
   });
+  it("the methods say what the energies are measured from, or leave a gap for it", () => {
+    const [a, b] = [real(the(0, "Survey"), { name: "A" }), real(the(0, "Ti 2p"), { name: "B" })];
+    const said = (...some: Trace[]) => methods(shown(some), some, [], "1").methods.join("\n");
+    const charge = { charge: { line: "C 1s", at: 286.4, to: 284.8 } };
+    expect(said(a, b)).toContain("Binding energies were referenced to [C 1s at 284.8 eV].");
+    expect(said(a, { ...b, prep: charge })).toContain("Binding energies of A were referenced to [C 1s at 284.8 eV].");
+    expect(said({ ...a, prep: charge }, { ...b, prep: charge })).toMatch(/corrected for the charge of the sample(?!.*referenced)/s);
+    expect(said({ ...b, photo: { photon: 21.22 } })).toContain("Binding energies were referenced to [the Fermi edge of a metal].");
+  });
   it("a saved file keeps what is known of a spectrum", () => {
     const list = [real(the(0, "Ti 2p"), { raw: the(0, "Ti 2p"), prep: { charge: { line: "C 1s", at: 286.4, to: 284.8 } } }), { ...real(the(1, "Survey")), id: 2, photo: { guessed: true, kinetic: true, at: "60 s", apart: true, part: "sum" as const } }];
     const back = readWork(writeWork({ pictures: [], controls: {}, view: { group: "BE", unit: "nm", normalise: "none", normaliseChosen: false }, structures: [], measure: {}, traces: list } as unknown as StoredWork, "0"));

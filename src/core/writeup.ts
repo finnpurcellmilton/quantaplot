@@ -744,6 +744,9 @@ function photoelectrons(traces: Trace[]): Sentence[] {
     const name = recorded?.instrument;
     out.push({ text: `${lamp ? "Ultraviolet photoelectron (UPS)" : "X-ray photoelectron (XPS)"} spectra were recorded on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${name.includes("[") || /spectrometer/i.test(name) ? "" : " spectrometer"}` : "[instrument]"} with ${by}, at a pass energy of ${pass || "[pass energy] eV"}${step ? ` and in steps of ${step}` : ""}.` });
   }
+  // where the page moved the energies itself, it says so with the other steps
+  const asRead = counted.filter((t) => !t.prep?.charge || t.prep.charge.at === t.prep.charge.to);
+  if (asRead.length) out.push({ text: `Binding energies${asRead.length < counted.length ? ` of ${list(unique(asRead.map((t) => t.name)))}` : ""} were referenced to ${asRead.every((t) => LAMPS.some(([, e]) => Math.abs(e - photonOf(t)) < 0.3)) ? "[the Fermi edge of a metal]" : "[C 1s at 284.8 eV]"}.` });
   if (counted.some((t) => t.photo?.flood)) out.push({ text: "Slow electrons from a flood gun made up for the charge that the samples lost." });
   if (counted.length) out.push({ text: "Samples were mounted on [conductive tape, foil or the holder] and measured at [pressure] mbar." });
   if (traces.some((t) => t.photo?.part)) out.push({ text: "The curves of the fit were read from the file, as [program] made them." });

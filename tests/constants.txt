@@ -174,7 +174,7 @@ readers/nmrparts.ts SCALE: 27 numbers, be5384ebdf87
 readers/nrbf.ts HEAD: 17 numbers, 50aea438d1a3
 readers/numbers.ts GROUPED: 10 numbers, 9ba737484510
 readers/numbers.ts DATE: 22 numbers, 8cc811d25bd1
-readers/numbers.ts CLOCK: 12 numbers, 798e271e084d
+readers/numbers.ts CLOCK: 12 numbers, 6af5212bb220
 readers/packing.ts KEPT: 8 numbers, 02304cbb527c
 readers/packing.ts MASK: 4095
 readers/perkin.ts SPECTROMETER: 126

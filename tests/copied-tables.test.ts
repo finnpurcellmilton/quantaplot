@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { toCsv } from "../src/core/csv";
 import { copiedTable } from "../src/core/docx";
 import { cellText, columnsOf, headOf } from "../src/core/many";
 import { csvOf, sheetOf, tabbed, type Table } from "../src/core/tables";
+import { openFile } from "../src/readers";
 
 /* A table on its way to a spreadsheet: as a file, as plain text, and as the formatted copy that Excel takes first. */
 
@@ -62,5 +64,45 @@ describe("a table for a spreadsheet", () => {
     expect(cell("440")).not.toContain("mso-number-format");
     // text stays text, whatever Excel would make of it
     for (const s of ["-OH", "[Ru(bpy)3]Cl2", "Sample", "[Check: For all: the end was cut off.]"]) expect(cell(s)).toContain("mso-number-format:'\\@'");
+  });
+});
+
+describe("names that a spreadsheet takes for something else", () => {
+  const names = ["-OH", "=1+1", "+Cu(II) blank", "@pH 7", "2-1", "10/12", "001", "Dots A", "CdSe, 5 min", '=HYPERLINK("x")'];
+  /** What Excel 16 makes a formula, an error or a date of. All of it stays text with a space in front. */
+  const taken = (cell: string) => /^"?(?:[=+\-@]|\d+[-/:]\d)/.test(cell) && !/^-?[\d.]+(e-?\d+)?$/.test(cell);
+  const first = (csv: string) => csv.split("\r\n").map((l) => l.split(",")[0]);
+  const open = async (csv: string) => {
+    const got = await openFile(new TextEncoder().encode(`\ufeff${csv}`), "figure.csv");
+    return "traces" in got ? got.traces : [];
+  };
+
+  it("have a space in front, and numbers none", () => {
+    expect(csvOf([["-OH", "-0.5", "\u22120.5", "-3.20", "1.679e5", "+0.5", "45.0%", "1-butanol", "2-1", "560.0"]])).toBe(" -OH,-0.5,\u22120.5,-3.20,1.679e5,+0.5,45.0%,1-butanol, 2-1,560.0");
+    expect(tabbed([["=1+1", "-0.5"]])).toBe(" =1+1\t-0.5");
+  });
+
+  it("come back from a table with names down the side", async () => {
+    const t: Table = { head: ["Sample", "Yield (%)", "Share"], rows: names.map((n, i) => [n, `${10 + ((7 * i) % 10)}.0`, `0.${i}0`]), doubts: ["For all: the end was cut off."] };
+    const csv = csvOf(sheetOf(t));
+    expect(first(csv).filter(taken)).toEqual([]);
+    const traces = await open(csv);
+    expect(traces.map((s) => s.name)).toEqual(["Yield (%)", "Share"]);
+    for (const s of traces) expect(s.cells!.map((c) => c.name)).toEqual(names);
+    expect(Array.from(traces[0].y)).toEqual(names.map((_, i) => 10 + ((7 * i) % 10)));
+  });
+
+  it("come back from the file of a figure, as curves and as bars", async () => {
+    const x = Float64Array.from({ length: 30 }, (_, i) => 400 + 10 * i);
+    const y = x.map((v) => Math.exp(-(((v - 520) / 40) ** 2)) - 0.5);
+    const curves = toCsv({ series: names.map((label) => ({ label, color: "", dash: "", x, y })), xLabel: "Wavelength (nm)", yLabel: "Absorbance" });
+    expect(curves.split("\r\n")[0].split(",").filter(taken)).toEqual([]);
+    expect(curves.split("\r\n")[2]).toMatch(/^400,-0\.49987659,/);
+    expect((await open(curves)).map((s) => s.name)).toEqual(names);
+    const bars = toCsv({ series: [], xLabel: "", yLabel: "Potential (V)", named: [{ label: "Dots", cells: names.map((name, i) => ({ name, values: [-0.5 - i] })) }], order: names });
+    expect(first(bars).filter(taken)).toEqual([]);
+    const [s] = await open(bars);
+    expect(s.cells!.map((c) => c.name)).toEqual(names);
+    expect(Array.from(s.y)).toEqual(names.map((_, i) => -0.5 - i));
   });
 });

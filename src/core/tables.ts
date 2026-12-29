@@ -47,7 +47,11 @@ export function sheetOf({ head, rows, doubts = [], remarks = [] }: Table): strin
 /** A number as `sheetOf` writes it: its value without a percent sign, the places after its point, its power of ten, and the percent sign. */
 export const NUMBER = /^([-+]?(?:0|[1-9]\d*)(\.\d+)?(e[-+]?\d+)?)(%)?$/;
 
-export const csvCell = (s: string): string => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
+/** What Excel makes a formula or a date of when it opens a file, and the name is lost: -OH, +Cu(II), 2-1, 10/12. A space in front stops it. */
+const TAKEN = /^(?:[=+\-@]|\d+[-/:]\d)/;
+const kept = (s: string): string => (TAKEN.test(s) && !NUMBER.test(s) ? ` ${s}` : s);
+
+export const csvCell = (s: string): string => (/[",\r\n]/.test(s) ? `"${kept(s).replace(/"/g, '""')}"` : kept(s));
 export const csvOf = (rows: string[][]): string => rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
 /** The same as plain text for the clipboard. */
-export const tabbed = (rows: string[][]): string => rows.map((r) => r.map((c) => c.replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");
+export const tabbed = (rows: string[][]): string => rows.map((r) => r.map((c) => kept(c).replace(/[\t\r\n]+/g, " ")).join("\t")).join("\n");

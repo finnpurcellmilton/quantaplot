@@ -225,7 +225,9 @@ export function gridOf(source: string, title: string): Grid {
   const split = (l: string) => (sep === "," ? quoted(l) : sep ? l.split(sep) : l.trim().split(/\s{2,}/));
   const rows = lines.map((l) => split(l).map((s) => s.trim().replace(/^"(.*)"$/s, "$1").replace(/""/g, '"')));
   const wide = Math.max(0, ...rows.map((r) => r.length));
-  return { title, sep, columns: Array.from({ length: wide }, (_, c) => rows.map((r) => (r[c] ? cellOf(r[c]) : undefined))) };
+  // 001 at the beginning of a row is the name of a sample, and not 1
+  const cell = (s: string, c: number) => (!c && /^0\d+$/.test(s) ? s : cellOf(s));
+  return { title, sep, columns: Array.from({ length: wide }, (_, c) => rows.map((r) => (r[c] ? cell(r[c], c) : undefined))) };
 }
 const quoted = (l: string): string[] => (l.includes('"') ? [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].slice(0, -1).map((m) => m[1]) : l.split(","));
 

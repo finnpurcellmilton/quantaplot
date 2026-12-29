@@ -18,7 +18,7 @@ You can add more measurements to the same table, such as a peak and then a band 
 
 **For one sample alone.** Click its name and change what you like, such as the range of a fit. You can then use this for that sample only, for the whole table, or as more columns. The table and the methods text say which samples have settings of their own.
 
-**In Word and Excel.** Pasted into Word, the copied table looks as it would on paper. Excel gets numbers that it can count with, with all the figures that stand on the page and each error in a column of its own.
+**In Word and Excel.** Pasted into Word, the copied table looks as it would on paper. Excel gets numbers that it can count with, with all the figures that stand on the page and each error in a column of its own. If your samples have names such as 001 or 12 Dec, copy the table: Excel makes a number or a date of them when it opens a CSV file.
 
 **Repeats.** Tick "They are repeats" for the mean and standard deviation of each column. Untick a sample under "Counts" to leave it out.
 

@@ -2,8 +2,8 @@ import { ERROR_NAME, meanOf, sdOf, type Cell, type GivenError } from "./bars";
 import type { Reference, Series } from "./figure";
 import type { Grid } from "./grid";
 import type { Points } from "./process";
+import { csvCell as cell } from "./tables";
 
-const cell = (s: string) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 const num = (v: number) => (Number.isFinite(v) ? String(Number(v.toPrecision(9))) : "");
 
 export interface Sheet {

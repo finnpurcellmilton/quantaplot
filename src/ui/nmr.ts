@@ -313,6 +313,7 @@ export function nmrTools(p: Parts): NmrTools {
       const o: AmountInput = {
         sample: { row: s, n: n(a.n)! },
         standard: { row: r, n: n(a.nStandard)!, name: a.name ? a.name.charAt(0).toLowerCase() + a.name.slice(1) : "" },
+        rows: all,
         concentration: n(a.concentration),
         dots: n(a.dots),
         ...(weights.every((w) => w !== undefined) && { weighed: { sample: weights[0]!, sampleMass: weights[1]!, standard: weights[2]!, standardMass: weights[3]!, purity: weights[4]! } }),

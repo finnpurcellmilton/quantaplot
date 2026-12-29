@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { develop, startWith, steady, type Nmr } from "../src/core/nmr";
 import { findPeaks, misplaced, perProton } from "../src/core/nmrpeaks";
-import { beyond, doubtsAbout, linesOf, paperText, rowsOf, signalReport, suggested, windowOf, without, type NmrTrace } from "../src/core/nmrsignals";
+import { amountReport, beyond, doubtsAbout, linesOf, paperText, rowsOf, signalReport, suggested, windowOf, without, type NmrTrace } from "../src/core/nmrsignals";
 import { recorded, type Group, type Recording } from "./make-nmr";
 
 /* What the list of NMR signals leaves out, or can't know, it has to say. */
@@ -66,6 +66,58 @@ describe("broad signals of acids, OH and NH", () => {
     expect(windowOf(less)).toEqual([0.5, 8.5]);
     expect(beyond([less], windowOf(less))).toBe("Recorded from \u22125.5 to 19.5 ppm, shown from 0.5 to 8.5. ");
     expect(beyond([less], [-5.5, 19.5])).toBe("");
+  });
+});
+
+describe("free ligands beside bound ones", () => {
+  const others: Group[] = [chloroform, { ppm: 4.18, n: 10 }, { ppm: 1.35, n: 22, width: 48 }, { ppm: 0.6, n: 3, width: 36 }];
+  /** The protons at the double bond of oleate, of which a part moves freely, a little further down. */
+  const vinyl = (free: number, width: number): Group[] => [...others, { ppm: 5.45, n: 2 * (1 - free), width }, ...(free ? [{ ppm: 5.35, n: 2 * free, by: [[4, 5]] as [number, number][], width: 1.5 }] : [])];
+  const ofVinyl = (t: NmrTrace) => listed(t).filter((r) => r.at > 5.1 && r.at < 5.8);
+  /** One ligand for each ferrocene, and 100 for each dot. */
+  const amounts = (t: NmrTrace) => {
+    const rows = listed(t);
+    const sample = ofVinyl(t).reduce((a, b) => (b.area > a.area ? b : a));
+    return amountReport(t, { sample: { row: sample, n: 2 }, standard: { row: rows.find((r) => Math.abs(r.at - 4.18) < 0.01)!, n: 10, name: "ferrocene" }, rows, concentration: 1, dots: 10 });
+  };
+  const each = (t: NmrTrace) => Number(amounts(t).results.find((r) => r.name === "Ligands for each dot")!.value);
+
+  it("counts both together where the spectrum doesn\u2019t come down between them", () => {
+    for (const [free, width] of [[0.1, 60], [0.03, 40], [0.3, 60], [0.1, 100]]) {
+      const t = spectrum(vinyl(free, width));
+      const [row, ...more] = ofVinyl(t);
+      expect(more).toEqual([]);
+      expect(row.kind).toBe("br");
+      expect(row.at).toBeCloseTo(5.45, 1);
+      const standard = listed(t).find((r) => Math.abs(r.at - 4.18) < 0.01)!.item;
+      const ticked = rowsOf(t, suggested(t).map(({ skip, ...s }) => s), { ...standard, n: 10 });
+      expect(paperText(t, ticked)).toMatch(/ 5\.4\d \(br, 2H\), 4\.18 \(s, 10H\)/);
+      expect(doubtsAbout(t, ticked).join(" ")).toMatch(/The signal at 5\.4\d ppm is a broad line with narrow ones on the side, as of a ligand that is partly bound and partly free\. The spectrum doesn\u2019t come down between them, so they are counted together\./);
+      // the baseline takes a part of very broad ones
+      expect(each(t)).toBeGreaterThan(width > 60 ? 75 : 87);
+      expect(each(t)).toBeLessThan(103);
+      expect(amounts(t).cautions.join(" ")).toContain("The number is that of both together.");
+    }
+  });
+
+  it("says what both give where a neighbour cuts off a part, or where a broad signal lies under a narrow one", () => {
+    const apart = amounts(spectrum(vinyl(0.1, 25)));
+    const both = apart.cautions.join(" ").match(/doesn\u2019t come down between this signal and the one at 5\.3\d ppm, so a part of its area is counted there\. Together they give [\d.]+ molecules for each one of the standard, [\d.]+ mmol\/L, ([\d.]+) for each dot\./);
+    expect(Math.abs(Number(both![1]) - 100)).toBeLessThan(6);
+    const under = amounts(spectrum([...others, { ppm: 5.45, n: 0.7, width: 50 }, { ppm: 5.44, n: 1.3, by: [[4, 5]], width: 1.5 }]));
+    expect(under.cautions.join(" ")).toMatch(/The spectrum hasn\u2019t come down at the end of this signal, at 5\.\d\d and 5\.\d\d ppm, as if a broad one lay under it, such as that of bound ligands\. About 1\d% more than its area is outside\./);
+    const clear = amounts(spectrum([...others, { ppm: 5.35, n: 2, by: [[4, 5]], width: 1.5 }]));
+    expect(clear.cautions.join(" ")).not.toMatch(/come down|broad line/);
+  });
+
+  it("doesn\u2019t split off the tops that noise makes on a broad signal", () => {
+    for (const [seed, noise] of [[2, 0.01], [3, 0.01], [3, 0.02]]) expect(ofVinyl(spectrum(vinyl(0, 60), { seed, noise })).length).toBe(1);
+  });
+
+  it("leaves a methyl group beside a broad OH, or beside another signal, as it is", () => {
+    const t = spectrum([chloroform, { ppm: 2.25, n: 3 }, { ppm: 2.2, n: 1, width: 40 }, { ppm: 7.1, n: 4 }]);
+    expect(listed(t).filter((r) => r.at > 2 && r.at < 2.5).map((r) => r.kind)).not.toContain("br");
+    expect(counted(t)).toContain("2.25");
   });
 });
 

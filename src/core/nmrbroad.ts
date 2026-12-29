@@ -51,6 +51,19 @@ export function steps({ x, y }: Points, mhz: number, sharp: NmrPeak[], busy: [nu
   return out;
 }
 
+/**
+ * A broad line falls to a fifth of its height one width away from its middle, and to a tenth after one and a half. A top
+ * on the slope of something else doesn't. One side is enough, as there can be other lines on the other one.
+ */
+export function isBroad({ x, y }: Points, q: NmrPeak, mhz: number): boolean {
+  const [wide, dx] = [q.width / (mhz || 1), x[1] - x[0]];
+  const mean = (at: number) => {
+    const [a, b] = [at - wide / 10, at + wide / 10].map((v) => Math.max(0, Math.round((v - x[0]) / dx)));
+    return y.subarray(a, b + 1).reduce((sum, v) => sum + v, 0) / (b + 1 - a);
+  };
+  return [-1, 1].some((way) => [0.5, 1, 1.5, 2].every((k) => Math.abs(mean(q.at + way * k * wide) / q.height - 1 / (1 + 4 * k * k)) < 0.08));
+}
+
 const det = (m: number[][]) => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
 
 /** A line of this place and width on a straight base, by least squares: its height, and how much of the shape it explains. */
@@ -137,6 +150,9 @@ function humps(s: Steps, mhz: number, least: number): Broad[] {
   for (const q of all.sort((a, b) => b.area - a.area)) if (!out.some((o) => Math.abs(o.at - q.at) < 0.8 * (o.wide + q.wide))) out.push(q);
   return out;
 }
+
+/** How much of the area of a broad signal lies between two places. */
+export const partOf = (b: Broad, from: number, to: number): number => ((Math.atan((to - b.at) / (b.wide / 2)) - Math.atan((from - b.at) / (b.wide / 2))) / Math.PI) * b.area;
 
 /** The broad signal between two places, if there is one. */
 export function broadIn(s: Steps, mhz: number, from: number, to: number): Broad | undefined {

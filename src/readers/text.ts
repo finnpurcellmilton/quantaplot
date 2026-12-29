@@ -3,7 +3,7 @@ import { isWavelength } from "../core/scan";
 import { sweepsIn } from "../core/sweeps";
 import { ReadError, tidy, type Kind, type Place, type Recorded, type Spectrum } from "../core/types";
 import { conditionOf } from "../core/series";
-import { rateText, baseName, decayKind, DRIVEN, isPosition, kindOf, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf } from "./columns";
+import { alikeInSteps, rateText, baseName, decayKind, DRIVEN, isPosition, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf } from "./columns";
 import { electrodePairs, mended } from "./electrode";
 import { checkG } from "./jasco";
 import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
@@ -109,9 +109,12 @@ function blocksIn(lines: string[], { sep, split }: Layout): Block[] {
     i = j;
   }
   if (!runs.length) return [];
-  // the mark in the first column, to see where it goes on
-  const mark = marksIn([runs.flatMap((r) => r.rows.map((i) => cells[i]![0]))], sep).decimal[0];
-  const at = (i: number) => numberFrom(cells[i]?.[0] ?? "", mark);
+  // the first column with anything in it, and the mark in its numbers, to see where it goes on
+  const [all, wide] = [runs.flatMap((r) => r.rows), runs.reduce((most, r) => Math.max(most, cells[r.rows[0]]!.length), 0)];
+  let first = 0;
+  while (first < wide - 1 && all.every((i) => !cells[i]![first])) first++;
+  const mark = marksIn([all.map((i) => cells[i]![first] ?? "")], sep).decimal[0];
+  const at = (i: number) => numberFrom(cells[i]?.[first] ?? "", mark);
   /** The usual step of the first column, with the way that it goes. */
   const stepOf = ({ rows }: Block, end: "first" | "last"): number => {
     const near = end === "first" ? rows.slice(0, 12) : rows.slice(-12);
@@ -284,6 +287,27 @@ function numbersOf(lines: string[], { rows: at }: Block, { sep, split }: Pick<La
   return { cells, rows: cells.map((r) => r.map((s, c) => numberFrom(s, decimal[c]))), marks: decimal, ...(unsure && { unsure }) };
 }
 
+/**
+ * A table without the columns that hold no number, such as an empty one that keeps two samples apart. `full` says which
+ * columns are left, and `title` does the same to a line over them. A title over an empty column belongs to the next one, if that has none.
+ */
+function withoutEmpty<T extends { cells: string[][]; rows: number[][]; marks: Mark[] }>({ cells, rows, marks }: T, sep: string): { full: number[]; cells: string[][]; rows: number[][]; marks: Mark[]; title(line: string[]): string[] } {
+  const all = Array.from({ length: widest(rows) }, (_, c) => c);
+  const full = all.filter((c) => rows.some((r) => Number.isFinite(r[c])));
+  if (full.length === all.length || !full.length) return { full: all, cells, rows, marks, title: (line) => line };
+  const only = <V>(r: V[]): V[] => full.filter((c) => c < r.length).map((c) => r[c]);
+  return {
+    full, cells: cells.map(only), rows: rows.map(only), marks: only(marks),
+    title: (line) => {
+      // titles with blanks inside, that were cut there, don't stand over their columns
+      if ((sep === " " && line.length !== all.length) || mended(line, full.length) !== line) return line;
+      const own = [...line];
+      for (let c = 1; c < own.length; c++) if (!full.includes(c - 1)) own[c] ||= own[c - 1];
+      return own.filter((_, c) => c >= all.length || full.includes(c));
+    },
+  };
+}
+
 /** A plain table by its columns, with what stands over each of them, the nearest first. */
 export interface PlainTable {
   columns: { heads: string[]; v: number[] }[];
@@ -393,17 +417,23 @@ export function lostNote(lines: string[], { rows, lost }: Block): string[] {
 function readBlock(lines: string[], block: Block, from: number, layout: Layout, around: string[], source: string): Spectrum[] {
   const { split } = layout;
   const start = block.rows[0];
-  const { cells, rows, marks, unsure } = numbersOf(lines, block, layout);
+  const found = numbersOf(lines, block, layout);
+  const { full, cells, rows, marks, title } = withoutEmpty(found, layout.sep);
+  const { unsure } = found;
+  // a name stands before the first reading of each sample only, and the rows under it are no table without that one
+  const first = start > from ? split(lines[start - 1]) : [];
+  if (first.slice(0, full[0]).some(Boolean) && first.filter((c) => numeral(c, layout.sep)).length > 1) throw new ReadError("No columns of numbers were found in this file.");
   // the line above the numbers names the columns; the one above that can name the samples
   const tops = lines.map((_, i) => i).slice(Math.max(from, start - 3), start).filter((i) => lines[i].trim() !== "");
-  const above = tops.map((i) => split(lines[i]));
+  const above = tops.map((i) => title(split(lines[i])));
   const before = rows.length;
   const across = numbersAcross(rows, above, marks);
   const shifted = rows.length < before;
   if (shifted) cells.shift();
   const titled = shifted ? start : across ? tops.findLast((_, i) => above[i].slice(1, 3).every((c) => c !== "" && isNumeral(c))) : tops.at(-1);
   /** Where a curve stands, by the columns of the file. */
-  const placeOf = (x: number, y: number): Place => ({ sep: layout.sep, from: block.rows[shifted ? 1 : 0], to: block.rows[block.rows.length - 1], ...(titled !== undefined && { titles: titled }), x: layout.kept?.[x] ?? x, y: layout.kept?.[y] ?? y });
+  const inFile = (c: number) => layout.kept?.[full[c]] ?? full[c];
+  const placeOf = (x: number, y: number): Place => ({ sep: layout.sep, from: block.rows[shifted ? 1 : 0], to: block.rows[block.rows.length - 1], ...(titled !== undefined && { titles: titled }), x: inFile(x), y: inFile(y) });
   const shimadzu = fromShimadzu(around);
   const recorded = settingsIn(around) ?? shimadzu?.recorded;
   // the wavelengths of excitation can go down a 3D scan, and those of emission across
@@ -453,6 +483,17 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     (back || even.every((c) => strictlyMonotonic(col[c]))) &&
     (back || even.every((c) => unitOf(text1(c)) !== null && unitOf(text1(c)) === unitOf(text1(0))) || takeTurns(even.flatMap((c) => [text1(c), text1(c + 1)]), even.flatMap((c) => [col[c], col[c + 1]])));
 
+  /**
+   * Does another sample begin here, with positions of its own? They have the title of the first column again. Behind an
+   * empty column the same unit is enough, or steps like those of the first where neither has a title.
+   */
+  const begins = (c: number): boolean => {
+    if (c < 2 || c === width - 1 || !used[c]) return false;
+    const [mine, main] = [text1(c).trim().toLowerCase(), text1(0).trim().toLowerCase()];
+    if (mine && mine === main) return neverBack(col[c]) || DRIVEN.test(mine) || (text1(c + 1) === text1(1) && text1(1).trim().toLowerCase() !== main);
+    return full[c] - full[c - 1] > 1 && strictlyMonotonic(col[c]) && (mine ? unitOf(mine) !== null && unitOf(mine) === unitOf(main) : !main && alikeInSteps(col[0], col[c]));
+  };
+
   const holes: Hole[][] = [];
   const make = (cx: number, cy: number, title: string, rate?: number): Spectrum => {
     holes.push(holesIn(col[cx], col[cy], (i) => cells[i][cy] ?? "", width === 2));
@@ -473,15 +514,20 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   } else if (pairs) {
     for (const c of even) out.push(make(c, c + 1, over[c] || over[c + 1] || ""));
   } else {
-    // the third column of an .xye file is the uncertainty of the second
-    const all = col.map((_, c) => c).filter((c) => c > 0 && used[c] && !(c === 2 && /\.xye$/i.test(source)));
-    const own = all.filter((c) => !isPosition(text1(c), col[c], text1(0), col[0]));
-    const ys = own.length ? own : all;
-    for (const c of ys) {
-      // a column headed only "Abs" says what it is, not which sample
-      const label = ys.length > 1 ? (dataSet(head[c] ?? "") ? head[c] : text1(c)) : "";
-      const said = over[c] || (label && kindOf(label) !== "other" ? `${baseName(source)} (${label})` : label) || (ys.length === 1 ? over[0] : "");
-      out.push(make(0, c, said || (ys.length > 1 ? `${baseName(source)} ${c}` : "")));
+    const starts = col.map((_, c) => c).filter((c) => c === 0 || begins(c));
+    for (const [k, x] of starts.entries()) {
+      // the third column of an .xye file is the uncertainty of the second
+      const all = col.map((_, c) => c).filter((c) => c > x && c < (starts[k + 1] ?? width) && used[c] && !(c === 2 && /\.xye$/i.test(source)));
+      const own = all.filter((c) => !isPosition(text1(c), col[c], text1(x), col[x]));
+      const ys = own.length ? own : all;
+      const several = ys.length > 1 || starts.length > 1;
+      const sample = starts.length > 1 ? (over[x] ?? "") : "";
+      for (const c of ys) {
+        // a column headed only "Abs" says what it is, not which sample
+        const label = several ? (dataSet(head[c] ?? "") ? head[c] : text1(c)) : "";
+        const said = over[c] || (sample && (ys.length > 1 && label ? `${sample} (${label})` : sample)) || (label && kindOf(label) !== "other" ? `${baseName(source)} (${label})` : label) || (ys.length === 1 ? over[0] : "");
+        out.push(make(x, c, said || (several ? `${baseName(source)} ${c}` : "")));
+      }
     }
   }
   // repeats often stand in columns with the same title

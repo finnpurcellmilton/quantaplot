@@ -315,16 +315,21 @@ export function takeTurns(titles: string[], columns: ArrayLike<number>[]): boole
   if (!xs.every((c) => strictlyMonotonic(columns[c])) || columns.every((c) => strictlyMonotonic(c))) return false;
   // four columns with four names are one of positions and three of readings
   if (titles.slice(0, n).every((s) => s?.trim()) && new Set(xs.map((c) => stem(titles[c]))).size > 1) return false;
-  const reach = (c: number): [number, number] => {
-    const v = Array.from(columns[c]).filter(Number.isFinite);
-    return [Math.abs(v[v.length - 1] - v[0]) / (v.length - 1), Math.max(...[v[0], v[v.length - 1]].map(Math.abs))];
-  };
-  const near = (a: number, b: number) => a / b < LIKE && b / a < LIKE;
-  const [step, size] = reach(xs[0]);
-  return xs.every((c) => near(reach(c)[0], step) && near(reach(c)[1], size));
+  return xs.every((c) => alikeInSteps(columns[xs[0]], columns[c]));
 }
 /** Positions of two samples can differ this much in their steps and sizes. */
 const LIKE = 6;
+
+/** Could these two columns both be positions, by their steps and how far they go? */
+export function alikeInSteps(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
+  const reach = (c: ArrayLike<number>): [number, number] => {
+    const v = Array.from(c).filter(Number.isFinite);
+    return [Math.abs(v[v.length - 1] - v[0]) / (v.length - 1), Math.max(...[v[0], v[v.length - 1]].map(Math.abs))];
+  };
+  const near = (p: number, q: number) => p / q < LIKE && q / p < LIKE;
+  const [[step, size], [other, wide]] = [reach(a), reach(b)];
+  return near(step, other) && near(size, wide);
+}
 
 /** Does this column never go back, and stand still only now and then, as a time that was rounded does? */
 export function neverBack(a: ArrayLike<number>): boolean {

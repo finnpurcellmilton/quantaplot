@@ -36,6 +36,8 @@ export interface Shown {
   normalise: Normalise;
   /** Where traces were set to 1, in the unit of the axis. */
   at?: number;
+  /** Below which wavelength no light came through, where those readings don't set the scale, such as "284 nm". */
+  dark?: string;
   /** Emission was rescaled for an energy axis. */
   rescaled: boolean;
   strip: boolean;
@@ -177,6 +179,9 @@ function wavelengthOf(traces: Trace[], gap: string): string {
   return said.length > 3 ? `${said[0]} to ${said[said.length - 1]}` : list(said);
 }
 
+/** What didn't count when the traces were scaled. */
+const unlit = (s: Shown): string => (s.dark && (s.normalise === "max" || s.normalise === "area") ? `, not counting absorbances below ${s.dark}, where almost no light came through` : "");
+
 function describe(s: Shown): string[] {
   const simulated = s.traces.length > 0 && s.traces.every((t) => t.recorded?.simulated);
   const electrons = s.traces.length > 0 && s.traces.every(isPhoto);
@@ -206,9 +211,10 @@ function describe(s: Shown): string[] {
       if (worked.length) out.push(`${list(worked.map((t) => t.name))} ${worked.length > 1 ? "are" : "is"} calculated from ${list(worked.map((t) => t.calculated!))}.`);
     }
     const each = many ? "Each trace is" : "The trace is";
-    if (s.normalise === "max") out.push(`${each} scaled to its highest value in the range shown.`);
-    else if (s.normalise === "area") out.push(`${each} divided by its area in the range shown.`);
+    if (s.normalise === "max") out.push(`${each} scaled to its highest value in the range shown${unlit(s)}.`);
+    else if (s.normalise === "area") out.push(`${each} divided by its area in the range shown${unlit(s)}.`);
     else if (s.normalise === "at" && s.at !== undefined) out.push(`${each} scaled to 1 at ${s.at} ${UNIT[s.unit] ?? ""}`.trim() + ".");
+    if (s.dark && !unlit(s)) out.push(`Absorbances below ${s.dark}, where almost no light came through, are cut off.`);
     if (s.stacked) out.push("The traces are moved apart for clarity.");
     if (s.right?.length) {
       const [there, here] = [s.right, s.traces.filter((t) => !s.right!.includes(t))].map((l) => unique(l.map((t) => KIND[t.kind])));
@@ -749,8 +755,8 @@ function treated(s: Shown): Sentence[] {
     if (s.flat && s.powder) treatment.push({ text: "The smooth background under the peaks was subtracted from each pattern." });
     else if (s.flat) treatment.push({ text: `A baseline was subtracted from the absorbance of each spectrum: straight lines between its lowest points, as a rubber band stretched under it would lie.` });
     const each = s.traces.length > 1 ? "Each trace was" : "The trace was";
-    if (s.normalise === "max") treatment.push({ text: `${each} divided by its highest value in the range plotted${s.nmr ? ", not counting the peak of the solvent" : ""}.` });
-    else if (s.normalise === "area") treatment.push({ text: `${each} divided by its area in the range plotted.` });
+    if (s.normalise === "max") treatment.push({ text: `${each} divided by its highest value in the range plotted${s.nmr ? ", not counting the peak of the solvent" : unlit(s)}.` });
+    else if (s.normalise === "area") treatment.push({ text: `${each} divided by its area in the range plotted${unlit(s)}.` });
     else if (s.normalise === "at" && s.at !== undefined) treatment.push({ text: `${each} divided by its value at ${s.at} ${UNIT[s.unit] ?? ""}`.trim() + "." });
   }
   return treatment;

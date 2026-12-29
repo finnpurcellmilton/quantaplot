@@ -1,6 +1,6 @@
 import type { XUnit } from "./types";
 import { atLeastTwo, CLOSE, logTicks, stepped, uneven } from "./ticks";
-import { valueAt } from "./process";
+import { blankOutside, valueAt } from "./process";
 import { convertX, isPhoton } from "./units";
 import type { BarFill } from "./bars";
 import { layNames, type NameRow } from "./names";
@@ -22,6 +22,8 @@ export interface Series {
   y: Float64Array;
   /** How far it was moved up to stand clear of the others. */
   shift?: number;
+  /** The part whose heights the axis is fitted to, where readings beyond it are only noise. Those run out of the frame. */
+  counts?: [number, number];
   /** Lines are cut off at this height, so that a tall one doesn't run through the trace above. */
   lid?: number;
   /** Left out of the key, because a label on the curve says what it is. */
@@ -377,7 +379,7 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0, even?: {
   const cut = o.gap && o.gap[0] > xRange[0] && o.gap[1] < xRange[1] && o.gap[0] < o.gap[1] ? o.gap : undefined;
   const gone = (x: number) => cut !== undefined && x > cut[0] && x < cut[1];
   /** What is left out of the horizontal axis doesn't count for the vertical one. */
-  const seenOf = (list: Series[]) => (cut ? list.map((s) => ({ ...s, y: s.y.map((v, i) => (gone(s.x[i]) ? NaN : v)) })) : list);
+  const seenOf = (list: Series[]) => list.map((s) => (s.counts ? { ...s, ...blankOutside(s, s.counts) } : s)).map((s) => (cut ? { ...s, y: s.y.map((v, i) => (gone(s.x[i]) ? NaN : v)) } : s));
   const rLog = o.right?.log ?? o.yLog;
   const roomy = (r: [number, number], log: boolean): [number, number] => {
     if (low > 0) r = [r[1] - (r[1] - r[0]) / (1 - low), r[1]];

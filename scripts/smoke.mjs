@@ -1163,6 +1163,34 @@ async function plotting() {
   await page.screenshot({ path: join(pictures, "dark.png") });
 }
 
+/** What sets the scale of the axes, and how their numbers, their titles and the key are written. */
+async function axes() {
+  const page = await open();
+  const nm = Array.from({ length: 601 }, (_, i) => 200 + i);
+  const give = (name, columns) => page.setInputFiles("#file", { name, mimeType: "text/csv", buffer: csvOf(columns) });
+  const top = () => page.getAttribute("#y1", "placeholder").then(Number);
+  const note = () => page.locator("#note").innerText();
+
+  // toluene lets no light through below 284 nm, and the instrument writes 10 there
+  const dots = (v) => 0.4 * bell(v, 530, 30) + 0.7 * Math.exp((284 - v) / 90);
+  await give("dots.csv", { "Wavelength (nm)": nm, Absorbance: nm.map((v) => (v < 284 ? 10 : dots(v))) });
+  await page.waitForFunction(() => held() === 1);
+  check("readings without light don't set the scale", (await top()) < 0.8 && (await note()).includes("Absorbances below 287 nm jump or are impossible"), `${await top()}; ${await note()}`);
+  await page.screenshot({ path: join(pictures, "no-light.png") });
+  await page.click("#note button");
+  check("but they can be shown", (await top()) > 10 && !(await page.locator("#note").isVisible()), String(await top()));
+  const box = await page.locator("#paper").boundingBox();
+  await page.mouse.dblclick(box.x + box.width * 0.6, box.y + box.height * 0.4);
+  check("and a double-click brings the spectrum back", (await top()) < 0.8, String(await top()));
+  await give("light.csv", { "Wavelength (nm)": nm, "PL intensity": nm.map((v) => 5000 * bell(v, 545, 28)) });
+  await page.waitForFunction(() => held() === 2);
+  check("nor do they count when spectra are normalised", (await page.inputValue("#norm")) === "max" && (await top()) < 1.6 && (await note()).includes("Show all readings"), `${await top()}; ${await note()}`);
+  await page.click("#to-word");
+  await page.waitForSelector("#writeup .text p");
+  const caption = await page.locator('#writeup [aria-label="Caption"]').innerText();
+  check("and the caption says so", caption.includes("not counting absorbances below 287 nm"), caption);
+}
+
 const press = (page) => (name) => page.click(`#tools button:text-is("${name}")`);
 const csvOf = (columns) => Buffer.from([Object.keys(columns).join(","), ...Object.values(columns)[0].map((_, i) => Object.values(columns).map((c) => c[i]).join(","))].join("\n"));
 const bell = (x, at, width) => Math.exp(-4 * Math.LN2 * ((x - at) / width) ** 2);
@@ -5152,7 +5180,7 @@ async function student() {
 }
 
 try {
-  const lanes = { layout, laptop, fingers, typing, plotting, writing, kept, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, student };
+  const lanes = { layout, laptop, fingers, typing, plotting, axes, writing, kept, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, student };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

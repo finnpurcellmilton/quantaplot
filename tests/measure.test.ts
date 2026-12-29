@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lineFit, noise, polyfit, throughOrigin } from "../src/core/fit";
 import { findFeatures, flatBackground, flatTop, measurePeak } from "../src/core/peak";
-import { toUnit, usable, valueAt } from "../src/core/process";
+import { darkBelow, toUnit, usable, valueAt } from "../src/core/process";
 import { canTauc, fitEdge, suggestRange, tauc } from "../src/core/tauc";
 import type { Kind, Spectrum } from "../src/core/types";
 import { HC_EV_NM } from "../src/core/units";
@@ -177,6 +177,21 @@ describe("impossible absorbances", () => {
     for (const width of [2.5, 4, 6, 12]) for (const height of [0.9, 1.4, 2.2]) expect(usable(trace("absorption", (nm) => height * gauss(nm, 512, width))).from, `${height} high, width ${width}`).toBeUndefined();
     // the same rise without a way down is still a wall
     expect(usable(trace("absorption", (nm) => (nm < 512 ? 2.2 + 0.4 * Math.sin(nm * 7) : 2.2 * gauss(nm, 512, 4)))).from).toBeDefined();
+  });
+  it("don't set the scale of the figure, but a strong band does where light comes through again below it", () => {
+    const wall = trace("absorption", (nm) => (nm < 284 ? 10 : band(nm)), 200, 800);
+    expect(darkBelow(wall)).toBe(usable(wall).from);
+    const r = random(3);
+    expect(Math.abs(darkBelow(trace("absorption", (nm) => (nm < 284 ? 0.4 + 0.4 * normal(r) : band(nm)), 200, 800))! - 287)).toBeLessThan(2);
+    // a narrow band of too strong a sample, which the tools take for a wall
+    const dye = (nm: number) => 3.2 * gauss(nm, 530, 5) + 0.6 * gauss(nm, 370, 22) + 0.03;
+    expect(usable(trace("absorption", dye, 250, 800)).from).toBeGreaterThan(530);
+    expect(darkBelow(trace("absorption", dye, 250, 800))).toBeUndefined();
+    const both = trace("absorption", (nm) => (nm < 240 ? 10 : dye(nm)), 200, 800);
+    expect(darkBelow(both)).toBe(243);
+    expect(darkBelow({ ...both, ...toUnit(both, "eV"), xUnit: "eV" })).toBeCloseTo(243, 9);
+    expect(darkBelow(trace("absorption", band))).toBeUndefined();
+    expect(darkBelow({ ...wall, kind: "emission" })).toBeUndefined();
   });
   it("passes over a tiny bump in the red tail", () => {
     const s = trace("absorption", (nm) => band(nm) + 0.012 * gauss(nm, 690, 6));

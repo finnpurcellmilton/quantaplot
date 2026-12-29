@@ -19,6 +19,11 @@ describe("the caption", () => {
     );
     expect(caption(shown([trace("absorption"), trace("other")]))).toContain("Absorption spectra of [sample]");
     expect(caption(shown([trace("absorption")], { normalise: "at", at: 400 }))).toBe("Absorption spectrum of [sample] in [solvent]. The trace is scaled to 1 at 400 nm.");
+    // readings where no light came through are out of the figure, and didn't count for its scale
+    expect(caption(shown([trace("absorption")], { dark: "284 nm" }))).toBe("Absorption spectrum of [sample] in [solvent]. Absorbances below 284 nm, where almost no light came through, are cut off.");
+    const scaled = shown([trace("absorption"), trace("absorption")], { dark: "278 to 291 nm", normalise: "max" });
+    expect(caption(scaled)).toBe("Absorption spectra of [sample] in [solvent]. Each trace is scaled to its highest value in the range shown, not counting absorbances below 278 to 291 nm, where almost no light came through.");
+    expect(text(methods(scaled, scaled.traces, [], "1"))).toContain("divided by its highest value in the range plotted, not counting absorbances below 278 to 291 nm, where almost no light came through.");
     expect(caption(shown([trace("decay", undefined, "ns"), trace("irf", undefined, "ns")]))).toContain("Photoluminescence decay of [sample] in [solvent], with the instrument response.");
   });
 

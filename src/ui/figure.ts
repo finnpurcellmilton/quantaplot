@@ -1,6 +1,6 @@
 /** Draws the panel at hand. */
 
-import { type FigureOptions, type FrameStyle, type LegendPlace, renderFigure, type Series, wrap } from "../core/figure";
+import { autoY, type FigureOptions, type FrameStyle, type LegendPlace, renderFigure, type Series, wrap } from "../core/figure";
 import { againstPotential, mixed, ramanLabel, scaledTitle, yLabel } from "../core/labels";
 import { LINES, ordered, rampOf, slot } from "../core/palette";
 import { hostsOf, insetSize, letterOn, panelSize, placeOf } from "../core/panels";
@@ -8,7 +8,7 @@ import { type Plate, renderPlate } from "../core/plate";
 import { trusted } from "../core/infrared";
 import { nucleusText } from "../core/nmr";
 import { hasNmr, windowOf, without } from "../core/nmrsignals";
-import { divide, normaliser, stackStep, toUnit } from "../core/process";
+import { blankOutside, darkBelow, divide, normaliser, stackStep, toUnit } from "../core/process";
 import { radiationOf } from "../core/powder";
 import { isPercent } from "../core/tauc";
 import { curveName } from "../core/sweeps";
@@ -18,6 +18,7 @@ import { isSizing, partWith } from "../core/sizing";
 import { isSorption } from "../core/adsorption";
 import { AMPERES, voltsLabel } from "../core/currents";
 import { timeUnit } from "../core/lifetime";
+import { el } from "./dom";
 import type { View } from "./panel";
 import type { Trace } from "../core/trace";
 import type { Shown } from "../core/writeup";
@@ -25,7 +26,7 @@ import { $, beside, IMAGE, inGroup, input, now, on, type Paper, paper, select, s
 import { forFingers, pageNow } from "./pages";
 import { drawWhole, each, insetNow, layout, letterAt, wholeFigure } from "./panels";
 import { leave } from "./pointer";
-import { acrossLog, ampsOf, anything, asideNow, clash, currentTitle, drawnAs, exoNow, filled, gapNow, goneNow, heats, heightOf, letterPt, marksOf, ownView, putAside, rightOf, showAs, stacked, thermal, thermalTitle, unsigned, waveNow, waysOf } from "./scale";
+import { acrossLog, ampsOf, anything, asideNow, clash, clearOf, currentTitle, drawnAs, exoNow, filled, gapNow, goneNow, heats, heightOf, letterPt, marksOf, ownView, putAside, rightOf, setHeight, showAs, stacked, thermal, thermalTitle, unsigned, waveNow, waysOf } from "./scale";
 import { thinLine } from "./styling";
 import { drafts, insets, jump, measure, micrographs, notes, past, structures, writeup } from "./tools";
 
@@ -49,6 +50,7 @@ export function told(i: number): Shown {
   const { options, own, plate, series } = build();
   const list = own ? own.from : shown();
   const rights = own ? [] : shown().filter(rightOf);
+  const dark = own ? [] : now.normalise === "max" || now.normalise === "area" ? shown().filter((_, k) => series[k].counts) : running(series);
   return {
     letter: letterAt(i),
     inset: several() && i > 0 && now.panels[i].inset !== undefined,
@@ -65,6 +67,7 @@ export function told(i: number): Shown {
     unit: now.unit,
     normalise: own ? "none" : now.normalise,
     at: val("at") === "" ? undefined : Number(val("at")),
+    dark: dark.length ? darkness(dark) : undefined,
     rescaled: !own && on("jacobian") && list.some((t) => t.kind === "emission" && t.xUnit !== now.unit),
     strip: options.strip,
     labelled: !own && options.labels!.length > 0,
@@ -146,6 +149,11 @@ export function setGroup(g: string, back = false): void {
   input("xlog").checked = isWide(now.unit);
 }
 
+/** Below which wavelengths no light came through these spectra. */
+const darkness = (list: Trace[]): string => [...new Set([Math.min, Math.max].map((f) => f(...list.map((t) => Math.round(darkBelow(t)!)))))].join(" to ") + " nm";
+/** Those of them that run out of the figure, because nobody has set the axis. */
+const running = (series: Series[]): Trace[] => shown().filter((t, i) => series[i].counts && !heightOf(rightOf(t) ? "right" : "left"));
+
 /** What every trace says, if they agree. */
 export const shared = (all: (string | undefined)[]): string => (all.length && all.every((s) => s === all[0]) ? (all[0] ?? "") : "");
 
@@ -171,6 +179,7 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
   const real = shifts ? points.map((p, i) => (hasNmr(list[i]) ? { x: p.x, y: without(list[i] as Trace & { nmr: NonNullable<Trace["nmr"]> }) } : p)) : points;
   /** What is left out doesn't count when a trace is scaled to its highest value. */
   const seen = gone ? real.map((p) => ({ x: p.x, y: p.y.map((v, i) => (p.x[i] > gone[0] && p.x[i] < gone[1] ? NaN : v)) })) : real;
+  const clear = own ? [] : shown().map(clearOf);
   const at = val("at") === "" ? undefined : Number(val("at"));
   const failed: string[] = [];
   /** The values worth showing of each infrared trace, scaled as the trace is. */
@@ -179,7 +188,7 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
   const solids = list.some((t) => isSorption(t.kind)) ? [...new Set(list.map((t) => t.loop ?? t.id))] : [];
   const view = now.range && now.group === "infrared" ? now.range.map((v) => convertX(v, now.unit, "cm-1")).sort((a, b) => a - b) : [];
   const series = own?.series ?? list.map((t, i): Series => {
-    const by = normaliser(seen[i], t.kind, now.normalise, now.range, at);
+    const by = normaliser(clear[i] && now.normalise !== "at" ? blankOutside(seen[i], clear[i]) : seen[i], t.kind, now.normalise, now.range, at);
     if (by === null) failed.push(t.name);
     // a file that runs to 1 beside one that runs to 100
     const up = percent && now.normalise === "none" && (t.kind === "transmittance" || t.kind === "reflectance") && !isPercent(t) ? 0.01 : (AMPERES[amps[rights[i] ? 1 : 0] ?? ""] ?? 1);
@@ -199,12 +208,12 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
     const { width, shape, hollow, shade, marks } = t.style ?? {};
     const first = cycles ? list.find((o) => o.cycle === t.cycle) : ways[0];
     const middle = cycles !== null && cycles.length > MANY && t.cycle !== cycles[0] && t.cycle !== cycles[cycles.length - 1];
-    return { label: cycles ? `Cycle ${t.cycle}` : t.loop !== undefined ? curveName(ways[0].name) : t.name, ...look(shown()[i]), ...divide(points[i], (by ?? 1) * up), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...((between || middle || t !== first) && { unnamed: true }), ...(rights[i] && { right: true }), width: width ?? (shifts ? thinLine() : undefined), shape: shape ?? (isSorption(t.kind) ? solids.indexOf(t.loop ?? t.id) : undefined), hollow: isSorption(t.kind) && t.down ? !hollow : hollow, shade, ...(t.loop !== undefined && { way: { of: t.loop, down: t.down, cycle: t.cycle } }) };
+    return { label: cycles ? `Cycle ${t.cycle}` : t.loop !== undefined ? curveName(ways[0].name) : t.name, ...look(shown()[i]), ...divide(points[i], (by ?? 1) * up), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...((between || middle || t !== first) && { unnamed: true }), ...(rights[i] && { right: true }), ...(clear[i] && { counts: clear[i] }), width: width ?? (shifts ? thinLine() : undefined), shape: shape ?? (isSorption(t.kind) ? solids.indexOf(t.loop ?? t.id) : undefined), hollow: isSorption(t.kind) && t.down ? !hollow : hollow, shade, ...(t.loop !== undefined && { way: { of: t.loop, down: t.down, cycle: t.cycle } }) };
   });
   const apart = stacked();
   if (apart) {
     // lines of NMR spectra are so narrow that those of two spectra would cross, so each gets a height of its own
-    const need = shifts ? 1.12 * Math.max(...within.map(([, hi]) => hi)) : stackStep(series, now.range, within.length ? within : undefined);
+    const need = shifts ? 1.12 * Math.max(...within.map(([, hi]) => hi)) : stackStep(series.map((s) => (s.counts ? blankOutside(s, s.counts) : s)), now.range, within.length ? within : undefined);
     const step = (need * Math.max(0, Number(val("spacing")) || 0)) / 100;
     // the areas of a spectrum are written under it, which takes space from the one below
     const under = new Set(shifts ? measure.spans(list.map((_, i) => ({ trace: shown()[i], points: series[i] }))).map((s) => s.of) : []);
@@ -392,7 +401,17 @@ export function draw(): void {
   if (failed.length) messages.push(`Not normalised, because there is no positive signal to divide by there: ${failed.length > 8 ? `${failed.length} traces` : failed.join(", ")}.`);
   else if (different && now.normalise === "none") messages.push("These traces are in different units, so their heights can't be compared. Normalise them, or give them an axis each.");
   else if (different && !now.normaliseChosen) messages.push("Normalised, because these traces are in different units. You can also give them an axis each.");
+  const dark = own ? [] : running(series);
+  if (dark.length) messages.push(`Absorbances below ${darkness(dark)} jump or are impossible, usually because no light came through there. They don\u2019t set the scale, so they run out of the figure. `);
   note.textContent = messages.join(" ");
+  if (dark.length) note.append(el("button", { type: "button", className: "link", textContent: "Show all readings", onclick: () => {
+    for (const side of ["left", "right"] as const) {
+      const mine = series.filter((s) => (s.right ? "right" : "left") === side);
+      if (mine.some((s) => s.counts)) setHeight(side, autoY(mine, r.geometry.xRange, on("log")));
+    }
+    now.unsaved = true;
+    draw();
+  } }));
   note.hidden = !messages.length;
 
   const per = own?.per ?? 1;

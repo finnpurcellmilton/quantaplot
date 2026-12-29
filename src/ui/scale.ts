@@ -7,6 +7,7 @@ import { ordered, rampOf, slot } from "../core/palette";
 import { insetFont } from "../core/panels";
 import { type ShowAs, treated } from "../core/infrared";
 import { radiationOf } from "../core/powder";
+import { darkBelow } from "../core/process";
 import type { XUnit } from "../core/types";
 import { canWide, convertX, COPPER, groupOf, isNmr, isPhoton, isWide } from "../core/units";
 import { type Amount, AMOUNTS, inAmounts, isSorption } from "../core/adsorption";
@@ -176,6 +177,28 @@ export function currentTitle(mine: Trace[]): string {
   return unsigned() ? `Absolute ${lower(title)}` : title;
 }
 
+/**
+ * The part of an absorption spectrum that sets the scale, in the unit of the figure, where readings beyond it would flatten it. There
+ * no light came through. Nothing where all of it counts, as where somebody zoomed in on those readings.
+ */
+export function clearOf(t: Trace): [number, number] | undefined {
+  const from = now.group === "photon" ? darkBelow(t) : undefined;
+  if (from === undefined) return undefined;
+  const end = convertX(from, "nm", now.unit);
+  const part: [number, number] = now.unit === "nm" ? [end, Infinity] : [-Infinity, end];
+  const [a, b] = now.range ?? [-Infinity, Infinity];
+  const gone = goneNow();
+  /** The lowest and highest readings in view, and how many there are: those that count, and the others. */
+  const [good, bad] = [[0, 0, 0], [0, 0, 0]];
+  t.y.forEach((y, i) => {
+    const x = convertX(t.x[i], t.xUnit, now.unit);
+    if (x < a || x > b || (gone && x > gone[0] && x < gone[1]) || !Number.isFinite(y)) return;
+    const all = x >= part[0] && x <= part[1] ? good : bad;
+    [all[0], all[1], all[2]] = [Math.min(all[0], y), Math.max(all[1], y), all[2] + 1];
+  });
+  return good[1] > 0 && good[2] >= bad[2] / 4 && (now.normalise === "area" || bad[0] < good[0] || bad[1] > good[1]) ? part : undefined;
+}
+
 /** Says how the vertical axis is scaled now. */
 export function scaleNow(): string {
   if (isPlane(now.group)) return ownView()?.scale ?? now.group;
@@ -184,7 +207,9 @@ export function scaleNow(): string {
   if (now.group === BARS) return [BARS, isStack(val("bars-as") as BarStyle) ? val("bars-as") : "", on("log") ? "log" : ""].join("|");
   const own = ownView();
   const rescaled = isPhoton(now.unit) && on("jacobian") && shown().some((t) => t.kind === "emission");
-  return [own ? (measure.tool() ?? "own") : now.group, now.normalise, now.normalise === "at" ? val("at") : "", now.group === "infrared" ? showAs() : "", on("flat") ? "flat" : "", stacked() ? `apart ${val("spacing")}` : "", on("log") ? "log" : "", rescaled || own ? now.unit : "", Number(val("tall")) !== 1 && isNmr(now.group) ? `tall ${val("tall")}` : "", now.group === VOLTS && !own ? [false, true].map((side) => ampsOf(shown().filter((t) => rightOf(t) === side))).join("/") : "", heats().length ? `exo ${exoNow()}` : "", !own && shown().some((t) => isSorption(t.kind)) ? takenNow() : ""].filter((q, i) => i < 8 || q).join("|");
+  // before version 0.35 the noise counted too, so heights that were set then are for another scale
+  const clear = !own && (now.normalise === "max" || now.normalise === "area") && shown().some(clearOf);
+  return [own ? (measure.tool() ?? "own") : now.group, `${now.normalise}${clear ? " clear" : ""}`, now.normalise === "at" ? val("at") : "", now.group === "infrared" ? showAs() : "", on("flat") ? "flat" : "", stacked() ? `apart ${val("spacing")}` : "", on("log") ? "log" : "", rescaled || own ? now.unit : "", Number(val("tall")) !== 1 && isNmr(now.group) ? `tall ${val("tall")}` : "", now.group === VOLTS && !own ? [false, true].map((side) => ampsOf(shown().filter((t) => rightOf(t) === side))).join("/") : "", heats().length ? `exo ${exoNow()}` : "", !own && shown().some((t) => isSorption(t.kind)) ? takenNow() : ""].filter((q, i) => i < 8 || q).join("|");
 }
 export const heightOf = (side: "left" | "right"): [number, number] | undefined => now.heights[`${side}|${scaleNow()}`];
 export function setHeight(side: "left" | "right", part: [number, number] | undefined): void {

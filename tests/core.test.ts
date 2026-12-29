@@ -135,6 +135,20 @@ describe("the figure", () => {
     for (const [x] of many.at) expect(x).toBeGreaterThan(many.g.right);
   });
 
+  it("fits its axes to the readings that count, and lets the others run out of the frame", () => {
+    const wall = (label: string, right = false): Series => ({ ...series(label, [10, 10, 0.4, 0.6, 0.1]), counts: [2, Infinity], ...(right && { right }) });
+    const top = (list: Series[], more: Partial<FigureOptions> = {}) => renderFigure(list, { ...options, ...more }).geometry;
+    expect(top([wall("a")]).yRange).toEqual([0, expect.closeTo(0.636, 9)]);
+    expect(top([{ ...wall("a"), counts: undefined }]).yRange[1]).toBeCloseTo(10.6, 9);
+    expect(top([wall("a")], { yLog: true }).yRange).toEqual([expect.closeTo(0.08, 9), expect.closeTo(1, 9)]);
+    expect(top([series("b", [1, 2, 3, 2, 1]), wall("a", true)], { right: { label: "Absorbance" } }).yRight![1]).toBeLessThan(1);
+    // they are drawn all the same, over the frame
+    const { svg, geometry: g } = renderFigure([wall("a")], options);
+    const heights = [.../<path d="([^"]+)"[^>]*stroke="#257de0"/.exec(svg)![1].matchAll(/[ML][-\d.]+ ([-\d.]+)/g)].map((m) => Number(m[1]));
+    expect(heights).toHaveLength(5);
+    expect(heights[0]).toBeLessThan(g.top);
+  });
+
   it("maps the pointer back to the axis, also when reversed", () => {
     for (const xReverse of [false, true]) {
       const { geometry: g } = renderFigure([series("a", [1, 5, 2])], { ...options, xReverse });

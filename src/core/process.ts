@@ -167,6 +167,39 @@ export function usable<T extends Pick<Spectrum, "x" | "y" | "xUnit" | "kind"> & 
   return { trace: s };
 }
 
+/** Light comes through again where so many readings in a row, over 10 nm or more, are even and lower than 1. */
+const AGAIN = 12;
+const walls = new WeakMap<Float64Array, { unit: XUnit; from?: number }>();
+
+/**
+ * The wavelength in nm below which an absorption trace can't set the scale of a figure, or nothing where all of it can. This is where
+ * `usable` cuts, unless light comes through again below that: then it was a strong band, or a jump between two detectors.
+ */
+export function darkBelow(s: Pick<Spectrum, "x" | "y" | "xUnit" | "kind"> & { prep?: { times?: number } }): number | undefined {
+  if (s.kind !== "absorption" || usable(s).from === undefined) return undefined;
+  const known = walls.get(s.y);
+  if (known?.unit === s.xUnit) return known.from;
+  const by = Math.max(1, Math.abs(s.prep?.times ?? 1));
+  const p = toUnit(s, "nm", false);
+  const even = (i: number) => p.y[i] > 0 && p.y[i] < by && Math.abs(p.y[i] - p.y[i - 1]) < 0.02 * by;
+  let from: number | undefined;
+  for (let end = p.x.length; ; ) {
+    const part = usable({ ...s, xUnit: "nm", x: p.x.subarray(0, end), y: p.y.subarray(0, end) });
+    from = part.from;
+    if (from === undefined) break;
+    let start = end - part.trace.x.length - 1;
+    let i = start;
+    for (; i > 0 && (start - i < AGAIN || p.x[start] - p.x[i] < 10); i--) if (!even(i)) start = i - 1;
+    if (i <= 0) break;
+    end = start + 1;
+  }
+  walls.set(s.y, { unit: s.xUnit, from });
+  return from;
+}
+
+/** The same trace, blank outside of a part. */
+export const blankOutside = (p: Points, [a, b]: [number, number]): Points => ({ x: p.x, y: p.y.map((v, i) => (p.x[i] >= a && p.x[i] <= b ? v : NaN)) });
+
 /**
  * How far apart to move traces so that none touches the next, with the first on top. The same step for all,
  * because uneven steps would suggest differences that aren't there. `within` holds the values of each trace that

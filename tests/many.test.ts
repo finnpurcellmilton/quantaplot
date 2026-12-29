@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { against, cellText, columnsOf, farOff, headOf, limitFor, meanAndSpread, notOfAll, oddOnes, shareDoubts, spreadText, valueIn, type Cell, type Column, type Outcome } from "../src/core/many";
+import { against, cellText, columnsOf, farOff, headOf, limitFor, meanAndSpread, notOfAll, oddOnes, shareDoubts, spreadText, valueIn, waysTold, type Cell, type Column, type Outcome } from "../src/core/many";
 
 const cell = (n: number, step = 0.01, err?: number): Cell => ({ n, step, ...(err !== undefined && { err, errStep: step }) });
 const cells = (list: number[], step = 0.01) => list.map((n) => cell(n, step));
@@ -204,6 +204,15 @@ describe("taking it away", () => {
   });
   it("numbers that are all the same have no spread", () => expect(spreadText(meanAndSpread(cells([2.883, 2.883, 2.883], 0.001))!)).toBe("2.883 \u00b1 0"));
   it("one number has none either", () => expect(meanAndSpread([cell(1), undefined])).toBeNull());
+});
+
+describe("how many samples were measured, for the methods", () => {
+  const [gap, edge, onset] = ["Band gaps were read from Tauc plots.", "The line ends at 2.31 eV.", "The onset was read at 5% of the absorbance at 350 nm."].map((text) => ({ text }));
+  it("is told once, whatever the numbers are", () => expect(waysTold([[gap, edge], [gap, { text: "The line ends at 2.4 eV." }], [gap]])).toEqual([gap, edge]));
+  it("is told as well for those that were read in another way", () => {
+    expect(waysTold([[onset], [onset], [gap, edge], [gap]])).toEqual([onset, gap, edge]);
+    expect(waysTold([[], [gap]])).toEqual([gap]);
+  });
 });
 
 describe("doubts about the others in a table", () => {

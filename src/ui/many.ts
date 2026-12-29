@@ -1,5 +1,5 @@
 import { isCounted, isPhoto, regionName } from "../core/photo";
-import { against, cellText, columnsOf, farOff, headOf, meanAndSpread, notOfAll, oddOnes, shareDoubts, spreadText, type Column, type Outcome, type Shared } from "../core/many";
+import { against, cellText, columnsOf, farOff, headOf, meanAndSpread, notOfAll, oddOnes, shareDoubts, spreadText, waysTold, type Column, type Outcome, type Shared } from "../core/many";
 import { italicName } from "../core/ink";
 import { KIND_NAME, list as words, toolInText } from "../core/labels";
 import { askedInShort, inShort } from "../core/prepare";
@@ -622,7 +622,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
       const gave = (d: Repeat | undefined) => d !== undefined && d.failed === undefined;
       const counting = rows.filter((r) => r.counts && r.done.some(gave));
       if (!counting.length) return [];
-      const method = k.steps.flatMap((_, i) => counting.map((r) => r.done[i]).find(gave)?.method ?? []);
+      const method = k.steps.flatMap((_, i) => waysTold(counting.flatMap((r) => (gave(r.done[i]) ? [r.done[i]!.method ?? []] : []))));
       const means = k.mean ? k.steps.flatMap((s, i) => {
         const each = columns.flatMap((c) => (c.of === i && isResult(k, c) && meanText(c, rows) ? [`${italicName(c.name)}, ${meanText(c, rows)}${c.unit === "%" ? "%" : c.unit && ` ${c.unit}`}`] : []));
         return each.length ? [`${k.steps.length > 1 ? `${called(k, s)}: ` : ""}${each.join("; ")}`] : [];

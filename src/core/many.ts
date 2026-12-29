@@ -2,7 +2,7 @@ import { list as joined } from "./labels";
 import { axisTitle, pointsOf, repeats, type Reading } from "./relations";
 import { conditionsFrom, howTaken, leftOut, sortsIn } from "./series";
 import type { Spectrum } from "./types";
-import { figure } from "./working";
+import { figure, type Sentence } from "./working";
 
 /* The same measurement on many traces, put into one table: which numbers belong in a column, and which of them need a look. */
 
@@ -275,6 +275,18 @@ export function against(names: string[], c: Column, noted: string[] = []): { by:
       };
     }),
   };
+}
+
+/**
+ * How the samples of one step were measured, for the methods. The first one tells it for all. Where a sample was read in another
+ * way altogether, such as by an onset because it has no band gap, that is told as well.
+ */
+export function waysTold(methods: Sentence[][]): Sentence[] {
+  // numbers can differ from sample to sample
+  const form = (s: Sentence) => s.text.replace(/\d[\d.,]*/g, "#");
+  const out: Sentence[] = [];
+  for (const m of methods) if (!m.some((s) => out.some((o) => form(o) === form(s)))) out.push(...m);
+  return out;
 }
 
 export function meanAndSpread(cells: (Cell | undefined)[]): { mean: number; sd: number; n: number; step: number } | null {

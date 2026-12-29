@@ -849,6 +849,20 @@ describe("a powder pattern of PANalytical's programs", () => {
   });
 });
 
+describe("the sizes of particles", () => {
+  const over = async (x: string, y: string) => (await everyWay([[x, y], ...Array.from({ length: 18 }, (_, i): Cell[] => [1.75 + i / 4, Math.round(40 * Math.exp(-(((i - 8) / 3) ** 2)))])])).map(([how, [t]]) => [how, t.kind, t.xUnit, t.yTitle]);
+  test.each([["Bin Centers", "Counts"], ["Bin", "Count"], ["Diameter (nm)", "Counts"], ["Particle size", "Counts (particles)"]])("a histogram of %s and %s is no light", async (x, y) => {
+    for (const [how, ...got] of await over(x, y)) expect([how, ...got]).toEqual([how, "other", "other", y]);
+  });
+  test("light over them stays light", async () => {
+    for (const [how, kind] of await over("Size (nm)", "PL intensity (a.u.)")) expect([how, kind]).toEqual([how, "emission"]);
+  });
+});
+
+test("RT and HT side by side are samples at two temperatures, and no voltage of a detector", async () => {
+  for (const [how, list] of await everyWay([[W, "RT", "HT"], ...NM.map((nm): Cell[] => [nm, bell(nm, 520), bell(nm, 540)])])) expect([how, list.map((t) => [t.name, t.kind])]).toEqual([how, [["RT", "other"], ["HT", "other"]]]);
+});
+
 describe("a Q", () => {
   test("in an inverse length is a scattering vector", () => {
     for (const title of ["q (1/A)", "Q [A^-1]", "q (\u00c5\u207b\u00b9)", "q (nm-1)", "q_nm^-1", "Q, 1/nm", "q (Angstrom^{-1})", "Scattering vector"]) expect([title, unitOf(title)]).toEqual([title, "q"]);

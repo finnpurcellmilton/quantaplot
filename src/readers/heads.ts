@@ -279,7 +279,7 @@ export const listed = (cells: string[], sep: string, many: number): string[] => 
 export function titleFor(titles: string[], c: number, x = 0, apart: (c: number) => boolean = () => false): string {
   const own = titles[c]?.trim() ?? "";
   const both = (...two: string[]) => two.every((n) => titles.some((t) => t?.trim().toUpperCase() === n));
-  if (own) return LETTER.test(own) && (both("A", "B") || both("S1", "S2")) ? "" : own;
+  if (own) return (LETTER.test(own) && (both("A", "B") || both("S1", "S2"))) || (/^[RH]T$/i.test(own) && both("RT", "HT")) ? "" : own;
   let k = c;
   while (k - 1 > x && !titles[k] && !apart(k)) k--;
   return k > x && titles[k] && !isAcross(titles[k]) && sayWhat([titles[k]]) ? titles[k] : "";

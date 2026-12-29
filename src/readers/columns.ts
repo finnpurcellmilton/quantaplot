@@ -30,6 +30,8 @@ const SHIFT = /chemical shift|^\W*(ppm|(\u03b4|delta|shifts?|[fx]\s?[12]?|((1\s?
 const LENGTH = /\b(size|diameter|radius|thickness|height|depth|distance|displacement|length|width|fwhm|spacing|separation|roughness|pore|[xyzdr](?!['\u2019]))\b/;
 /** A scattering vector, in 1/Å or 1/nm. The charge of a battery is a Q as well: "Q (mA-h/g)". */
 const SCATTERED = /^\s*q\b.*(\u00e5|(?<![a-z])(ang(str[o\u00f6]m)?s?|nm)(?![a-z])|(?<![a-z])a\s*\^?\s*[{(]?[-\u2013\u2212\u207b]\s*[1\u00b9]|1\s*\/\s*a(?![a-z]))|scattering vector/;
+/** What a histogram stands on. Its counts are particles, and no light. */
+const SIZED = /\bbins?\b|\bsizes?\b|\bdiameters?\b|\bradi(us|i)\b/i;
 /** Energies that are given in another unit than eV: "Energy (kJ/mol)". */
 const JOULES = /\b(k?j|k?cal|hartree|ha|rydberg|ry|kwh|wh)\b/;
 
@@ -351,7 +353,7 @@ function asOne(p: Pair): Spectrum {
   // each row can be a sample of its own, and then a size or a peak in nm is no wavelength of a scan
   const samples = isCompared(title, p.yTitle?.trim() || p.yHead) || (inNoOrder(p.x) && [null, "nm", "eV", "ns"].includes(said) && !/wave|lambda|\u03bb/i.test(plainTitle(title)) && (result(false) !== undefined || kindOf(p.yHead) === "other"));
   // a column of concentrations or temperatures isn't one of wavelengths
-  if (slow || samples || (said === null && ((conditionOf(title) !== null && !(x[x.length - 1] < 1e-3)) || DRIVEN.test(title) || isElse(title)))) said = "other";
+  if (slow || samples || (said === null && ((conditionOf(title) !== null && !(x[x.length - 1] < 1e-3)) || DRIVEN.test(title) || SIZED.test(title) || isElse(title)))) said = "other";
   const common = { name: p.name, source: p.source, yUnit: "", warnings: [], ...(samples && { samples }) };
   const titles = { xTitle: p.xTitle?.trim() || undefined, yTitle: p.yTitle?.trim() || undefined };
   if (said === "ns" && ELECTRIC.test(`${p.yHead} ${p.yTitle}`)) return { ...common, ...titles, x, y, kind: "other", xUnit: "other" }; // seconds, not a decay
@@ -367,8 +369,10 @@ function asOne(p: Pair): Spectrum {
   if (own !== undefined) return { ...common, ...(xUnit === "other" && { xTitle: titles.xTitle ?? (p.xHead.trim() || undefined) }), yTitle: own, x, y, kind: "other", xUnit, xUnitGuessed: said === null };
   const { kind: seen, ...fixed } = lightOf(p, x, y, xUnit);
   Object.assign(common, fixed);
-  // light that was scattered is no emission, though its counts look the same, and no absorption coefficient follows from normalised readings
-  const kind = (xUnit === "raman" && seen === "emission") || (xUnit === "other" && seen === "absorption" && scaledTitle({ kind: seen, ...titles })) ? "other" : seen;
+  // light that was scattered is no emission, though its counts look the same, and neither are particles that were counted by their size
+  const counted = xUnit === "other" && SIZED.test(title) && /\bcounts?\b/i.test(p.yHead);
+  // no absorption coefficient follows from normalised readings
+  const kind = (seen === "emission" && (xUnit === "raman" || counted)) || (xUnit === "other" && seen === "absorption" && scaledTitle({ kind: seen, ...titles })) ? "other" : seen;
   if ((kind === "transmittance" || kind === "reflectance") && /%|\bpercent/i.test(`${p.yHead} ${p.yTitle ?? ""}`)) common.yUnit = "%";
   // the programs of PANalytical write "Angle, Intensity" over a pattern
   if (xUnit === "2theta" || xUnit === "q" || (xUnit === "other" && (kind === "other" || /^\s*(angle|degrees?)\b/i.test(title)) && isScan(x, y))) {

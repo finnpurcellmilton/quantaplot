@@ -13,7 +13,7 @@ export const pageNow = (): Page => (location.hash === "#chemistry" ? "chemistry"
 export function forFingers(hint: string): string {
   if (!matchMedia("(pointer: coarse)").matches) return hint;
   // a finger has no Shift, no Ctrl and no wheel
-  const without = hint.replace(", or hold Shift to zoom to a box", "").replace(/ Shift and drag to move the picture(, Ctrl and the wheel to zoom)?\./, (_, tool) => (tool && !hint.includes("Drag to zoom.") ? " Close the tool to zoom." : ""));
+  const without = hint.replace(", or hold Shift for a box", "").replace(/ Shift and drag to move the picture(, Ctrl and the wheel to zoom)?\./, (_, tool) => (tool && !hint.includes("Drag to zoom.") ? " Close the tool to zoom." : ""));
   return without.replace(/\bclick/g, "tap").replace(/\bClick/g, "Tap");
 }
 

@@ -8,7 +8,8 @@ import { el } from "./dom";
 const PARTS: [name: string, selector: string, icon: string][] = [
   ["Figure", ".view", "figure"],
   ["Tools", ".desk", "tools"],
-  ["Traces", ".traces", "traces"],
+  // on a tablet, what can be added stands beside the figure, and only the lists are below it
+  ["Traces", ".traces, .lists", "traces"],
   ["Save", "#save", "save"],
   ["Settings", ".settings > #styling, .settings > .set", "sliders"],
 ];

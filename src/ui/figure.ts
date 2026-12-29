@@ -526,7 +526,7 @@ function paint(): void {
   const { series, options, failed, own, plate } = build();
   if (!several()) tellSize(options.heightCm);
   document.querySelector("main")!.classList.toggle("plate", plate !== null);
-  paper.style.setProperty("--wide", String(options.widthCm / options.heightCm));
+  paper.parentElement!.style.setProperty("--wide", String(options.widthCm / options.heightCm));
   if (plate) return drawPlate(plate, options);
   micrographs.paint(options, null);
   $("hint").hidden = !series.length && !own;
@@ -542,7 +542,7 @@ function paint(): void {
   if (now.geometry.solid) leave();
 
   const beside = !now.range && !own && isNmr(now.group) && options.xRange ? beyond(shown().filter(hasNmr), options.xRange) : "";
-  const mouse = own?.hint ?? `${now.panels[now.active]?.inset && now.active ? "This is the inset. Choose what it shows, for example by dragging across a part, then press \u201cWhole figure\u201d. " : ""}${beside}${measure.dragFits() && measure.dragDoes() ? `Dragging on the figure ${lower(measure.dragDoes())}.` : "Drag across the figure to zoom, or hold Shift to zoom to a box."} Double-click to see everything.`;
+  const mouse = own?.hint ?? `${now.panels[now.active]?.inset && now.active ? "This is the inset. Choose what it shows, for example by dragging across a part, then press \u201cWhole figure\u201d. " : ""}${beside}${measure.dragFits() && measure.dragDoes() ? `Dragging on the figure ${lower(measure.dragDoes())}.` : "Drag to zoom, or hold Shift for a box."} Double-click to see everything.`;
   tellHow(mouse, KEYS[r.geometry.solid ? "solid" : own?.read ? "map" : hasParts() ? "plot" : "whole"]);
   const fit = $("fit");
   fit.hidden = !own?.range;

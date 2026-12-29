@@ -141,7 +141,7 @@ export function drawWhole(): void {
   now.geometry = null;
   micrographs.paint(build().options, null);
   document.querySelector("main")!.classList.remove("plate");
-  paper.style.removeProperty("--wide");
+  paper.parentElement!.style.removeProperty("--wide");
   boxes = f.boxes.map((b) => ({ x: b.x / f.width, y: b.y / f.height, width: b.width / f.width, height: b.height / f.height }));
   $("figure").innerHTML = f.svg; // every piece of text in it is escaped by renderBody
   structures.overlay(null);

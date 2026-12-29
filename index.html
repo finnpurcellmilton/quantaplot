@@ -74,17 +74,24 @@
             <div class="hero">
               <div class="what">
                 <p class="claim">Plot and measure your chemistry data</p>
-                <p>Open the files of your instrument. You get a figure for print, the numbers with their working, and a caption and methods text for Word. It runs in your browser, it is free and open source, and there is nothing to install.</p>
-                <p class="or" data-icon="start">New to this? <a href="https://github.com/finnpurcellmilton/quantaplot/blob/main/docs/first-day.md" target="_blank" rel="noopener">Your first day</a> leads through a figure, a quantum yield and a series of samples, with practice files.</p>
+                <p>Open the files of your instrument. You get a figure for print, the numbers with their working, and a caption and methods text for Word. It is free and open source, and there is nothing to install.</p>
+                <div class="target">
+                  <button type="button" id="open2" class="primary" data-icon="open">Open files</button>
+                  <button type="button" id="folder2" data-icon="folder">Open a folder</button>
+                  <h2>or drop your files here</h2>
+                </div>
+                <p class="or" data-icon="start">New to this? <a href="https://github.com/finnpurcellmilton/quantaplot/blob/main/docs/first-day.md" target="_blank" rel="noopener">Your first day</a> has practice files for a figure and a quantum yield.</p>
               </div>
-              <div class="target">
-                <h2>Drop your files here</h2>
-                <div class="row"><button type="button" id="open2" class="primary" data-icon="open">Open files</button><button type="button" id="folder2" data-icon="folder">Open a folder</button></div>
-                <p class="or">No data yet? <button type="button" id="to-chemistry" class="link">Write an equation or draw a structure</button>, or <button type="button" id="to-bars" class="link">make a bar chart</button>.</p>
+              <div class="specimen" aria-hidden="true">
+                <img src="/src/ui/plots/shows.svg" alt="" width="336" height="236" />
+                <div>
+                  <dl class="results"><div><dt>Peak</dt><dd><b>528.4 nm</b><span>2.346 eV</span></dd></div><div><dt>FWHM</dt><dd><b>28.2 nm</b><span>125 meV</span></dd></div></dl>
+                  <p><b>Figure 1.</b> Emission spectra of quantum dots of seven sizes, each normalised to its maximum.</p>
+                </div>
               </div>
             </div>
             <div id="examples" role="group" aria-labelledby="h-examples">
-              <h2 id="h-examples">Or try it first with simulated data</h2>
+              <div class="head"><h2 id="h-examples">Or try it first with simulated data</h2><p>No data yet? <button type="button" id="to-chemistry" class="link">Write an equation or draw a structure</button>, or <button type="button" id="to-bars" class="link">make a bar chart</button>.</p></div>
               <dl>
                 <div>
                   <dt><img src="/src/ui/plots/spectra.svg" alt="" width="88" height="44" /> Spectra</dt>
@@ -161,9 +168,9 @@
             <div id="tip" hidden></div>
           </div>
           <div class="status">
-            <p id="note" hidden></p>
             <p id="hint" hidden>Drag across the figure to zoom. Double-click to see everything.</p>
             <p id="print-size" title="The size of the figure on paper. Change it under Settings."></p>
+            <p id="note" hidden></p>
           </div>
           <p id="say" class="unseen" role="status" aria-live="polite"></p>
         </div>

@@ -484,11 +484,11 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
         host.redraw();
       };
       const cells = [
-        `${position(r.own.x, ph ? "nm" : t.xUnit)}${r.feature.type === "peak" ? "" : ` (${r.feature.type})`}`,
+        position(r.own.x, ph ? "nm" : t.xUnit),
         ...(ph ? [r.energy ? r.energy.x.toFixed(3) : "\u2014", r.own.fwhm?.toFixed(1) ?? "\u2014", r.energy?.fwhm === undefined ? "\u2014" : (1000 * r.energy.fwhm).toFixed(0)] : [r.own.fwhm?.toFixed(1) ?? "\u2014"]),
         r.height === undefined ? "\u2014" : figure(r.height),
       ];
-      return pointing(el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, rich(minus(c)))), el("td", {}, box)), ph ? "nm" : t.xUnit, r.own.x);
+      return pointing(el("tr", {}, el("td", {}, radio), ...cells.map((c, i) => el("td", {}, rich(minus(c)), ...(i || r.feature.type === "peak" ? [] : [" ", el("small", {}, `(${r.feature.type})`)]))), el("td", {}, box)), ph ? "nm" : t.xUnit, r.own.x);
     });
     return table(head, body, "peak-rows");
   }

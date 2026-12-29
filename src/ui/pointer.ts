@@ -35,17 +35,8 @@ $("skip").onclick = (e) => {
 };
 // the figure takes the height that the buttons and the messages above it leave
 const above = [document.querySelector<HTMLElement>(".bar")!, $("problems")];
-const room = new ResizeObserver(() => paper.style.setProperty("--bar", `${above.reduce((sum, e) => sum + e.offsetHeight, 0)}px`));
+const room = new ResizeObserver(() => paper.parentElement!.style.setProperty("--bar", `${above.reduce((sum, e) => sum + e.offsetHeight, 0)}px`));
 for (const e of above) room.observe(e);
-// and that which the lines below it take. They never give it back while the window stays as it is, or the figure would change its size with every hint
-const below = document.querySelector<HTMLElement>(".status")!;
-let most = 0;
-const measured = () => paper.style.setProperty("--status", `${(most = Math.max(most, below.offsetHeight))}px`);
-new ResizeObserver(measured).observe(below);
-addEventListener("resize", () => {
-  most = 0;
-  measured();
-});
 let cursor: number | null = null;
 /** The same up and down, on a map. */
 let dragUp = 0;

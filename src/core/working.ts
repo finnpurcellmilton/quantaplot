@@ -1,6 +1,6 @@
 import { BROAD, findFeatures, flatBackground, flatTop, measurePeak, stretchOf, type Feature, type Peak } from "./peak";
 import type { Prep } from "./prepare";
-import { toUnit, usable } from "./process";
+import { toUnit, usable, type Points } from "./process";
 import { CITE, type Source } from "./sources";
 import { canTauc, fitEdge, isPercent, offset, suggestRange, tauc, type Transition } from "./tauc";
 import type { Recorded, Spectrum, XUnit } from "./types";
@@ -30,7 +30,7 @@ export interface Written {
   method: Sentence[];
 }
 
-type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind">;
+type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind"> & { raw?: Points };
 
 const HC = HC_EV_NM.toFixed(2);
 const CM_PER_EV = 1e7 / HC_EV_NM;
@@ -69,7 +69,7 @@ export function measureOn(whole: Trace, f: Feature, unit: XUnit, background: boo
   const sign = f.type === "trough" ? -1 : 1;
   const as = (x: number) => (isPhoton(s.xUnit) && isPhoton(unit) ? convertX(x, s.xUnit, unit) : x);
   const peak = measurePeak(toUnit({ ...s, y }, unit, scaleEmission), as(f.at), sign, 0, s.kind === "cd" || s.kind === "g" ? BROAD : undefined, stretchOf(f, as));
-  // looked for in the readings as they are, because rescaling makes equal ones differ
+  // looked for on the axis of the file, because rescaling makes equal readings differ
   const flat = peak && flatTop(s, f.at, sign);
   if (!flat) return peak;
   const [a, b] = [as(flat[0]), as(flat[1])].sort((p, q) => p - q);
@@ -155,7 +155,7 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
 
   out.results.push({ name: f.type === "trough" ? "Trough" : "Peak", value: `${position(p.x, unit)} ${u}`.trim(), note: e ? `${e.x.toFixed(3)} eV` : undefined });
   if (background) out.steps.push(`A flat background of ${figure(flatBackground(s))}, the mean of the lower end of the trace, is taken off first.`);
-  if (p.flat) out.steps.push(`The top is flat from ${position(p.flat[0], unit)} to ${position(p.flat[1], unit)} ${u}, where the readings stop at one value, so it is missing. The position is the middle of that, ${position(p.x, unit)} ${u}.`);
+  if (p.flat) out.steps.push(`${s.raw ? "As recorded, the" : "The"} top is flat from ${position(p.flat[0], unit)} to ${position(p.flat[1], unit)} ${u}, where the readings stop at one value, so it is missing. The position is the middle of that, ${position(p.x, unit)} ${u}.`);
   else out.steps.push(`${word} point: a smooth curve through the ${p.fitted} readings around the top puts it at ${position(p.x, unit)} ${u}. ${p.error >= (photon ? 0.05 : 0.5) ? `Their scatter makes that uncertain by about \u00b1${figure(p.error, 1)} ${u}.` : `Readings are ${figure(p.step, 2)} ${u} apart.`}`);
 
   const half = figure(Number(p.height.toPrecision(4)) / 2, 5);

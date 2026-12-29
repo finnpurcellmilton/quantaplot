@@ -14,8 +14,8 @@ import { figure, position, type Report } from "./working";
 export type Differs = "excitation" | "emission" | What;
 
 export interface Asked {
-  /** The spectra, with x ascending in the unit `own`, and where each stands on the other axis. */
-  rows: (Points & { at: number })[];
+  /** The spectra, with x ascending in the unit `own`, where each stands on the other axis, and its readings before anything was done to them. */
+  rows: (Points & { at: number; recorded?: Float64Array })[];
   kind: Kind;
   /** nm for light, and otherwise the unit that the spectra came in. */
   own: XUnit;
@@ -199,9 +199,12 @@ export function landscapeReport(l: Landscape, o: Asked, t: Told): Report | null 
   const out: Report = { results: [], steps: [], cautions: [], sources: [], written: { result: "", method: [] } };
   // all of the scan, and not only the part on the figure
   const ys = [...new Set(o.rows.map((r) => r.at))].sort((a, b) => a - b);
-  const values = o.rows.flatMap((r) => Array.from(r.y).filter(Number.isFinite));
-  const most = values.reduce((a, b) => Math.max(a, b), -Infinity);
-  const same = values.filter((v) => v === most).length;
+  const highest = (values: number[]) => values.reduce((a, b) => (b > a ? b : a), -Infinity);
+  const most = highest(o.rows.flatMap((r) => Array.from(r.y)));
+  // readings at the limit of the detector are alike only as they were recorded
+  const recorded = o.rows.flatMap((r) => Array.from(r.recorded ?? r.y));
+  const limit = highest(recorded);
+  const same = recorded.filter((v) => v === limit).length;
   const smoothed = t.smooth ? [{ text: `Each spectrum was smoothed with a Savitzky\u2013Golay filter over ${t.smooth} readings before that.`, cites: [CITE.savitzky] }] : [];
   if (!scan) {
     const unit = o.unit && ` ${o.unit}`;
@@ -217,7 +220,7 @@ export function landscapeReport(l: Landscape, o: Asked, t: Told): Report | null 
       if (o.own === "nm") out.steps.push(`It is at ${position(a.x, o.own)} nm for ${at(a.y)} and at ${position(b.x, o.own)} nm for ${at(b.y)}, so it moves by ${round(b.x, 1).toFixed(1)} \u2212 ${round(a.x, 1).toFixed(1)} = ${moved.toFixed(1).replace("-", "\u2212")} nm.`);
     }
     if (top.edgeX) out.cautions.push(`The highest point is where the spectra end, at ${where(top.x)}. The real maximum can lie outside them.`);
-    if (light(o.kind) && same >= 5 && most > 0) out.cautions.push(`${same} readings have the same highest value, ${figure(most, 5)}, so the detector was at its limit there. Heights around them mean nothing.`);
+    if (light(o.kind) && same >= 5 && limit > 0) out.cautions.push(`${same} readings have the same highest value, ${figure(limit, 5)}, so the detector was at its limit there. Heights around them mean nothing.`);
     if (o.kind === "absorption" && o.own === "nm" && most > 2) out.cautions.push(`The absorbance goes up to ${figure(most, 3)}. Above about 2, stray light makes most instruments read too low.`);
     out.written = { result: `${t.name}: highest at ${where(top.x)} and ${at(top.y)}.`, method: smoothed.map((s) => ({ ...s, text: s.text.replace(" before that", "") })) };
     return out;
@@ -250,7 +253,7 @@ export function landscapeReport(l: Landscape, o: Asked, t: Told): Report | null 
   if (top.edgeX) out.cautions.push(`The highest point is at the edge of the map, where the emission is ${em.toFixed(1)} nm. The real maximum can lie outside it.`);
   const near = l.scatter.find((s) => Math.abs(top.x - scatterAt(s, top.y)) < s.half + 20);
   if (near) out.cautions.push(`Scattered light at ${NAMES[near.of]} was taken out right beside the highest point, which can move it by some nm.`);
-  if (same >= 5 && most > 0) out.cautions.push(`${same} readings have the same highest value, ${figure(most, 5)}, so the detector was at its limit there. ${o.light === "show" ? "Heights around them mean nothing." : "If they are in a band and not in scattered light, its height and its maximum are wrong."}`);
+  if (same >= 5 && limit > 0) out.cautions.push(`${same} readings have the same highest value, ${figure(limit, 5)}, so the detector was at its limit there. ${o.light === "show" ? "Heights around them mean nothing." : "If they are in a band and not in scattered light, its height and its maximum are wrong."}`);
 
   const spectra = o.what === "excitation" ? `${o.rows.length} emission spectra, recorded for excitation from ${span(ys, 1)} nm${stepOf(ys)}` : `${o.rows.length} excitation spectra, recorded for emission from ${span(ys, 1)} nm${stepOf(ys)}`;
   const shown = l.scatter.length ? [{ text: `Scattered light was ${o.light === "cut" ? "left out" : "replaced by straight lines"} within ${l.scatter.map((s) => `\u00b1${round(s.half, 1)} nm of ${NAMES[s.of]}`).join(" and ")}.`, cites: [o.light === "cut" ? CITE.zepp : CITE.bahram] }] : [];

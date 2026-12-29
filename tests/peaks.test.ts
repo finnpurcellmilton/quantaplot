@@ -1,8 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { landscapeReport, layOut, type Asked, type Landscape } from "../src/core/landscape";
+import { overlap, overlapReport } from "../src/core/overlap";
 import { findFeatures } from "../src/core/peak";
+import { savitzkyGolay, setPrep, type Prep } from "../src/core/prepare";
+import { cutIn } from "../src/core/series";
 import type { Kind, Spectrum } from "../src/core/types";
 import { HC_EV_NM } from "../src/core/units";
-import { mainFeature, measureOn, peakReport, peakRows, stokesReport } from "../src/core/working";
+import { mainFeature, measureOn, peakReport, peakRows, stokesReport, yieldReport } from "../src/core/working";
 
 /* Where a peak is and how wide it is, in nm and in eV, also with noise, beside another band, and at the end of a trace. */
 
@@ -73,5 +77,65 @@ describe("a small band beside a taller one", () => {
     const absorption = recorded((nm) => band(nm, 2.1, 0.2), 0, 1, [480, 950], "absorption");
     expect(stokesReport(absorption, findFeatures(absorption)[0], s, small.feature)).toBeNull();
     expect(stokesReport(absorption, findFeatures(absorption)[0], s, tall.feature)).not.toBeNull();
+  });
+});
+
+describe("a top that the detector cut off", () => {
+  const curve = (f: (nm: number) => number, from: number, to: number) => {
+    const x = Float64Array.from({ length: to - from + 1 }, (_, i) => from + i);
+    return { x, y: x.map(f) };
+  };
+  const n = normal(5);
+  const STEPS: Record<string, Prep> = {
+    "a blank taken off": { blank: { name: "solvent", kind: "emission", ...curve(() => 0.004 + 0.0005 * n(), 480, 950), yUnit: "", times: 1 } },
+    "corrected for the detector": { response: { name: "curve", ...curve((nm) => 1 + 0.6 * ((nm - 480) / 300) ** 2, 480, 950), xUnit: "nm", divide: false } },
+    "corrected for the inner filter": { inner: { name: "absorbance", ...curve((nm) => 0.1 * Math.exp(-(nm - 400) / 80), 400, 950), xUnit: "nm", fixed: 450, cell: 1, path: 1 } },
+    smoothed: { smooth: 9 },
+    "cut to its band": { smooth: 9, keep: [560, 800] },
+  };
+  /** Twice as much light at the top as the detector can count. */
+  const full = (limit: number) => ({ ...recorded((nm) => Math.min(limit, band(nm, 1.95, 0.25) * 0.4)), id: 1, visible: true });
+  const LIMIT = 0.5;
+
+  for (const [step, prep] of Object.entries(STEPS)) {
+    it(`is still noticed when the spectrum was ${step}`, () => {
+      const [t, good] = [full(LIMIT), full(Infinity)];
+      const [from, to] = [t.x[t.y.indexOf(1)], t.x[t.y.lastIndexOf(1)]];
+      expect(to - from).toBeGreaterThan(20);
+      for (const s of [t, good]) setPrep(s, prep);
+      const report = (s: typeof t) => peakReport(s, mainFeature(s, peakRows(s, false))!.feature, false)!;
+      expect(report(t).cautions.join(" ")).toContain("probably saturated");
+      expect(report(t).steps.join(" ")).toContain(`As recorded, the top is flat from ${from}.0 to ${to}.0 nm`);
+      expect(report(t).results[0].value).toBe(`${((from + to) / 2).toFixed(1)} nm`);
+      const ask = (s: typeof t) => yieldReport({ sample: [{ emission: s, absorbance: 0.05 }], reference: [{ emission: s, absorbance: 0.05 }], n: 1.33, nRef: 1.33, phiRef: 0.95, background: false }).cautions.join(" ");
+      expect(ask(t)).toContain("probably saturated");
+      const asked = { trace: t, shape: "gauss" as const, baseline: "none" as const };
+      const fit = overlap(asked);
+      if (typeof fit === "string") throw new Error(fit);
+      expect(overlapReport(asked, fit).cautions.join(" ")).toContain("probably saturated");
+      expect(cutIn(t, { take: "top" })).toBe(true);
+      // and nothing is said of the same spectrum with less light
+      expect(`${report(good).cautions.join(" ")} ${ask(good)}`).not.toContain("saturated");
+      expect(cutIn(good, { take: "top" })).toBe(false);
+    });
+  }
+
+  it("is still noticed on a map of smoothed spectra", () => {
+    // the second and the third are too bright
+    const rows = [1, 2, 3].map((at) => ({ at, ...curve((nm) => Math.min(1, at * 0.4 * band(nm, 1.95, 0.25)), 480, 950) }));
+    const asked: Asked = { rows, kind: "emission", own: "nm", what: "concentration", unit: "mM", shown: "nm", light: "show", heights: "recorded", log: false, swap: false };
+    const told = (o: Asked) => landscapeReport(layOut(o) as Landscape, o, { name: "m", simulated: false })!.cautions.join(" ");
+    expect(told(asked)).toContain("the detector was at its limit there");
+    const smoothed = { ...asked, rows: rows.map((r) => ({ ...r, y: savitzkyGolay(r, 9) })) };
+    expect(told(smoothed)).not.toContain("at its limit");
+    expect(told({ ...smoothed, rows: smoothed.rows.map((r, i) => ({ ...r, recorded: rows[i].y })) })).toContain("the detector was at its limit there");
+  });
+
+  it("isn't looked for in what was cut away", () => {
+    // scattered light too strong for the detector, left of the band
+    const s = { ...recorded((nm) => Math.min(LIMIT, 40 * band(nm, 2.5, 0.05) + 0.1 * band(nm, 1.9, 0.2))), id: 1, visible: true };
+    expect(cutIn(s, { take: "top" })).toBe(true);
+    setPrep(s, { keep: [560, 900] });
+    expect(cutIn(s, { take: "top" })).toBe(false);
   });
 });

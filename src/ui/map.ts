@@ -4,6 +4,7 @@ import { axisTitle, DIFFERS, labelOf, landscapeCaption, landscapeReport, layOut,
 import { yLabel } from "../core/labels";
 import { levelsFor, type Heights } from "../core/map";
 import { savitzkyGolay, WINDOWS } from "../core/prepare";
+import { asRecorded } from "../core/peak";
 import { toUnit } from "../core/process";
 import { SCALES, type ScaleName } from "../core/scales";
 import { conditionsFrom } from "../core/series";
@@ -170,8 +171,8 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
     };
     const ys = list.map((q) => q.y);
     const rows = once(`rows ${list.map((q) => q.id)} ${own} ${window}`, ys, () => list.map((q) => {
-      const r = toUnit(q, own);
-      return window && r.x.length > window ? { x: r.x, y: savitzkyGolay(r, window) } : r;
+      const r = { ...toUnit(q, own), recorded: asRecorded(q).y };
+      return window && r.x.length > window ? { ...r, y: savitzkyGolay(r, window) } : r;
     })).map((r, i) => ({ ...r, at: at[i] }));
     const full: Asked = { ...asked, rows };
     const land = once(`land ${list.map((q) => q.id)} ${window} ${JSON.stringify([at, asked])}`, ys, () => layOut(full));

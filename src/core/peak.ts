@@ -174,12 +174,25 @@ export function clearest(whole: Pick<Spectrum, "x" | "y" | "xUnit" | "kind">): {
 /** This many of the readings in a flat top have the highest value. The others lie below it only because of noise. */
 const FLAT = 0.6;
 
+/** The readings as recorded, as far as a trace that was prepared still reaches. */
+export function asRecorded(t: Points & { raw?: Points }): Points {
+  const { raw } = t;
+  if (!raw) return t;
+  const kept = (_: number, i: number) => raw.x[i] >= t.x[0] && raw.x[i] <= t.x[t.x.length - 1];
+  return { x: raw.x.filter(kept), y: raw.y.filter(kept) };
+}
+
 /**
  * Where the top of the band at `at`, or else of the whole trace, is missing because the detector or the file could go no
- * higher: from the first to the last reading with the highest value. Readings with few decimals also repeat at the top of
- * a broad band, but there the trace falls slowly beside them.
+ * higher: from the first to the last reading with the highest value. Looked for in the readings as recorded too, because
+ * those of a flat top are no longer alike once a blank was taken off, the detector was corrected for, or they were smoothed.
  */
-export function flatTop({ x, y }: Points, at?: number, sign: 1 | -1 = 1): [number, number] | undefined {
+export function flatTop(t: Points & { raw?: Points }, at?: number, sign: 1 | -1 = 1): [number, number] | undefined {
+  return flatIn(asRecorded(t), at, sign) ?? (t.raw && flatIn(t, at, sign));
+}
+
+/** Readings with few decimals also repeat at the top of a broad band, but there the trace falls slowly beside them. */
+function flatIn({ x, y }: Points, at: number | undefined, sign: 1 | -1): [number, number] | undefined {
   const n = x.length;
   let [from, to] = [0, n - 1];
   if (at !== undefined) {

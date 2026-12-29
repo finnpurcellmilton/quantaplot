@@ -12,7 +12,7 @@ import { figure, impossible, type Report } from "./working";
 
 /* Fitting the overlapping bands of one spectrum: what to fit, where to start, and the working. */
 
-type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind" | "yTitle">;
+type Trace = Pick<Spectrum, "name" | "x" | "y" | "xUnit" | "yUnit" | "kind" | "yTitle"> & { raw?: Points };
 
 export interface OverlapInput {
   trace: Trace;
@@ -260,7 +260,7 @@ export function overlapReport(o: OverlapInput, r: Overlap): Report {
   });
   if (f.alike > 0.8 && f.scatter > 0.004 * top) say(`The residuals run in waves, so the model misses something: another band, a different shape, or the baseline.`);
   out.cautions.push(...impossible(o.trace));
-  const flat = isInfrared(o.trace) ? undefined : flatTop(within(o.trace, isPhoton(o.trace.xUnit) ? ([convertX(r.range[0], r.unit, o.trace.xUnit), convertX(r.range[1], r.unit, o.trace.xUnit)].sort((a, b) => a - b) as [number, number]) : r.range));
+  const flat = isInfrared(o.trace) ? undefined : flatTop({ raw: o.trace.raw, ...within(o.trace, isPhoton(o.trace.xUnit) ? ([convertX(r.range[0], r.unit, o.trace.xUnit), convertX(r.range[1], r.unit, o.trace.xUnit)].sort((a, b) => a - b) as [number, number]) : r.range) });
   if (flat) say("The top is flat, with several readings of the same value, so the detector was probably saturated. The bands are then too low and too wide.");
   const most = Math.max(...f.total);
   if ((o.trace.kind === "absorption" || isLight(o.trace)) && !dark.length && most > 2 && !scaledTitle(o.trace)) say(`The absorbance goes up to ${figure(most, 3)}. Above about 2, stray light makes most instruments read too low, and the bands come out too low and too wide.`);

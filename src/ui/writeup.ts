@@ -122,6 +122,7 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
 
   function piece(r: Run): Node | string {
     if (r.script) return el(r.script === "sub" ? "sub" : "sup", {}, r.text);
+    if (r.italic) return el("i", {}, r.text);
     if (!r.gap) return r.text;
     const m = el("mark", {}, r.text);
     const key = (Object.keys(GAPS) as (keyof About)[]).find((k) => GAPS[k] === r.text);
@@ -238,18 +239,18 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
   /** Read a part back as it stands on the page, with the user's changes. */
   function read(name: Part): Run[][] {
     const out: Run[][] = [[]];
-    const walk = (node: Node, script?: Run["script"], gap?: boolean): void => {
+    const walk = (node: Node, script?: Run["script"], gap?: boolean, italic?: boolean): void => {
       if (node instanceof Text) {
         node.data.split("\n").forEach((text, i) => {
           if (i) out.push([]);
-          if (text) out.at(-1)!.push({ text, script, gap });
+          if (text) out.at(-1)!.push({ text, script, italic, gap });
         });
         return;
       }
       if (!(node instanceof HTMLElement)) return;
       if (node.tagName === "BR") return void out.push([]);
       if ((node.tagName === "P" || node.tagName === "DIV") && out.at(-1)!.length) out.push([]);
-      for (const c of node.childNodes) walk(c, node.tagName === "SUB" ? "sub" : node.tagName === "SUP" ? "super" : script, gap || (node.tagName === "MARK" && node.className !== "filled"));
+      for (const c of node.childNodes) walk(c, node.tagName === "SUB" ? "sub" : node.tagName === "SUP" ? "super" : script, gap || (node.tagName === "MARK" && node.className !== "filled"), italic || node.tagName === "I");
     };
     for (const c of parts[name].text.childNodes) walk(c);
     for (const p of out) {
@@ -317,6 +318,7 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
   interface Piece {
     text: string;
     script?: "sub" | "super";
+    italic?: boolean;
     gap?: string;
     filled?: boolean;
     /** The doubt that it is about, and the addresses of the sources whose numbers stand here. */
@@ -341,6 +343,7 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
       if (cites !== undefined) return [{ text: n.textContent, cites }];
       if (n.tagName === "MARK") return [{ text: unrich(n), gap, filled: n.className === "filled", ...(doubt !== undefined && { doubt }) }];
       if (n.tagName === "SUB" || n.tagName === "SUP") return [{ text: n.textContent, script: n.tagName === "SUB" ? "sub" : "super" }];
+      if (n.tagName === "I") return [{ text: n.textContent, italic: true }];
       return [...n.childNodes].flatMap(own);
     };
     const saved = (n: Node): Saved => ({ ...(n instanceof HTMLElement && n.dataset.from !== undefined && { from: n.dataset.from }), pieces: own(n) });
@@ -348,8 +351,9 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
     return { known: [...(known[name] ?? [])], text: text.filter((p) => p.length) };
   }
 
-  const written = ({ text, script, gap, filled, doubt, cites }: Piece): Node | string => {
+  const written = ({ text, script, italic, gap, filled, doubt, cites }: Piece): Node | string => {
     if (script) return el(script === "sub" ? "sub" : "sup", {}, String(text));
+    if (italic) return el("i", {}, String(text));
     if (cites !== undefined) return numbers(String(cites));
     if (gap === undefined) return String(text);
     const m = el("mark", { className: filled ? "filled" : "" }, rich(String(text)));

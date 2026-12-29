@@ -5,6 +5,8 @@ import type { Source } from "./sources";
 export interface Run {
   text: string;
   script?: "sub" | "super";
+  /** Journals want the J of coupling constants slanted. */
+  italic?: boolean;
   /** A gap for the author to fill in, highlighted. */
   gap?: boolean;
 }
@@ -25,9 +27,9 @@ export interface Page {
 export function runs(text: string): Run[] {
   const out: Run[] = [];
   let last = 0;
-  for (const m of text.matchAll(/([_^])\{([^{}]*)\}|\[[^[\]]+\]/g)) {
+  for (const m of text.matchAll(/([_^])\{([^{}]*)\}|\[[^[\]]+\]|\bJ(?= = )/g)) {
     if (m.index > last) out.push({ text: text.slice(last, m.index) });
-    out.push(m[1] ? { text: m[2], script: m[1] === "_" ? "sub" : "super" } : { text: m[0], gap: true });
+    out.push(m[1] ? { text: m[2], script: m[1] === "_" ? "sub" : "super" } : m[0] === "J" ? { text: "J", italic: true } : { text: m[0], gap: true });
     last = m.index + m[0].length;
   }
   if (last < text.length) out.push({ text: text.slice(last) });
@@ -54,8 +56,8 @@ const HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
 const OFFICE = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const PACKAGE = "http://schemas.openxmlformats.org/package/2006";
 
-const word = ({ text, script, gap }: Run) =>
-  `<w:r>${script || gap ? `<w:rPr>${gap ? '<w:highlight w:val="yellow"/>' : ""}${script ? `<w:vertAlign w:val="${script}script"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
+const word = ({ text, script, italic, gap }: Run) =>
+  `<w:r>${script || italic || gap ? `<w:rPr>${italic ? "<w:i/>" : ""}${gap ? '<w:highlight w:val="yellow"/>' : ""}${script ? `<w:vertAlign w:val="${script}script"/>` : ""}</w:rPr>` : ""}<w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
 const para = (inside: string, style?: string, more = "") => `<w:p>${style || more ? `<w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}${more}</w:pPr>` : ""}${inside}</w:p>`;
 
 /** A picture in the text. The first one is called rId2, after the styles, and its drawing sId2. */
@@ -200,8 +202,9 @@ function zip(files: [name: string, data: Uint8Array][]): Uint8Array<ArrayBuffer>
 /** The style of gaps and doubts. Word needs a word of its own for it. */
 export const YELLOW = "background:yellow;mso-highlight:yellow";
 
-const html = ({ text, script, gap }: Run) => {
-  const s = script ? `<${script === "sub" ? "sub" : "sup"}>${esc(text)}</${script === "sub" ? "sub" : "sup"}>` : esc(text);
+const html = ({ text, script, italic, gap }: Run) => {
+  const tag = script ? (script === "sub" ? "sub" : "sup") : italic ? "i" : "";
+  const s = tag ? `<${tag}>${esc(text)}</${tag}>` : esc(text);
   return gap ? `<span style="${YELLOW}">${s}</span>` : s;
 };
 

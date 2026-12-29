@@ -164,7 +164,7 @@ describe("Word", () => {
   const page: Page = {
     png: PNG, widthCm: 8.3, heightCm: 6.3, alt: 'A "plot" & more',
     caption: runs("Spectra of CuInS_{2} <dots> in [solvent]\u0000."),
-    sections: [{ heading: "Results", paragraphs: [runs("757 cm^{\u22121} & \u03bb^{2}/hc")] }],
+    sections: [{ heading: "Results", paragraphs: [runs("757 cm^{\u22121} & \u03bb^{2}/hc, J = 8.1 Hz")] }],
     sources: [{ text: "A. Author, J. Test, 2020, 1, 2", url: "https://doi.org/10.1000/a?b=1&c=2" }],
   };
 
@@ -203,6 +203,8 @@ describe("Word", () => {
 
   it("splits text into runs", () => {
     expect(runs("a_{2}b^{\u22121} [gap] c")).toEqual([{ text: "a" }, { text: "2", script: "sub" }, { text: "b" }, { text: "\u22121", script: "super" }, { text: " " }, { text: "[gap]", gap: true }, { text: " c" }]);
+    // the J of a coupling constant is slanted, and no other
+    expect(runs("(d, J = 8.1 Hz) J. Chem.").filter((r) => r.italic)).toEqual([{ text: "J", italic: true }]);
   });
 
   it("writes a file with a picture, a numbered caption and marked gaps", () => {
@@ -219,6 +221,8 @@ describe("Word", () => {
     expect(doc).toContain('cx="2988000" cy="2268000"'); // 8.3 by 6.3 cm, at 360,000 to the cm
     expect(doc).toContain('<w:highlight w:val="yellow"/></w:rPr><w:t xml:space="preserve">[solvent]');
     expect(doc).toContain('<w:vertAlign w:val="subscript"/></w:rPr><w:t xml:space="preserve">2<');
+    expect(doc).toContain('<w:rPr><w:i/></w:rPr><w:t xml:space="preserve">J<');
+    expect(wordHtml(page, "")).toContain("/hc, <i>J</i> = 8.1 Hz");
     for (const id of doc.matchAll(/r:embed="(\w+)"/g)) expect(xml["word/_rels/document.xml.rels"]).toContain(`Id="${id[1]}"`);
     for (const style of doc.matchAll(/<w:pStyle w:val="(\w+)"/g)) expect(xml["word/styles.xml"]).toContain(`w:styleId="${style[1]}"`);
   });

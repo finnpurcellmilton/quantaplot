@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderFigure, type FigureOptions, type Series } from "../src/core/figure";
 import { asNmr, baseline, clear, develop, findPhase, frequencyOf, startWith, steady, transformed, type Nmr } from "../src/core/nmr";
 import { impurities, integral, misplaced, perProton } from "../src/core/nmrpeaks";
-import { amountReport, assigned, linesOf, offsetOf, paperText, rowsOf, signalReport, suggested, windowOf, without, withPart, type NmrTrace } from "../src/core/nmrsignals";
+import { amountReport, assigned, linesOf, offsetOf, paperText, referenced, rowsOf, signalReport, suggested, windowOf, without, withPart, type NmrTrace } from "../src/core/nmrsignals";
 import { packSpectrum, unpackSpectrum } from "../src/core/pack";
 import type { Trace } from "../src/core/trace";
 import type { Spectrum } from "../src/core/types";
@@ -340,6 +340,9 @@ describe("saved work and the text for a paper", () => {
     expect(two).toContain(`relative to residual CHCl_{3} at 7.26 ppm for ${s.name} (^{1}H); relative to [reference] for Second (^{1}H).`);
     const carbon = { ...other, nmr: { ...other.nmr, nucleus: "13C" } };
     expect(methods({ ...shown, traces: [s, carbon] }, [trace(s), trace(carbon)], [], "1").methods.join(" ")).toContain("ppm for ^{1}H NMR spectra; relative to [reference] for ^{13}C NMR spectra.");
+    // the signals that were added from each bring that along, which isn't told again
+    const added = [s, carbon].map((t) => ({ result: "^{1}H NMR", method: [referenced(t.nmr)] }));
+    expect(methods({ ...shown, traces: [s, carbon] }, [trace(s), trace(carbon)], added, "1").methods.join(" ").match(/Chemical shifts are/g)).toHaveLength(1);
   });
 
   it("sets the numbers of a formula lower in what a signal is assigned to", () => {

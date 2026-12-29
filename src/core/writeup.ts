@@ -856,8 +856,10 @@ export function methods(shown: Shown | Shown[], used: Trace[], measured: Written
   const treatment = treatments([shown].flat());
   const first = resolved(used);
   const shifts = [...first, ...planeTreated(used.filter((t) => t.plane || t.dosy)).filter((s) => !first.some((f) => f.text === s.text))];
+  // how the shifts were set is told above, for all nuclei together
+  const told = [...shifts.map((s) => s.text), ...used.flatMap((t) => (t.nmr ? [referenced(t.nmr).text] : []))];
   const how: Sentence[] = [];
-  for (const m of measured.flatMap((w) => w.method)) if (![...how, ...shifts].some((h) => h.text === m.text)) how.push(m);
+  for (const m of measured.flatMap((w) => w.method)) if (!told.includes(m.text) && !how.some((h) => h.text === m.text)) how.push(m);
 
   const sources: Source[] = [];
   const write = (sentences: Sentence[]) =>

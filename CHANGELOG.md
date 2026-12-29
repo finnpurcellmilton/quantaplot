@@ -77,6 +77,7 @@ Protons that are too broad to stand out are now found, and a badly shimmed magne
 **Corrected: chromatography and light scattering.** Look again at
 
 - **short or crowded runs.** Peaks were missed, or up to 40% too small. Weak peaks were 1 to 15% too small, which bends the low end of a calibration, and the area of a peak beside a dip was 4 to 98% too large. A dip nearby also counted as noise, so that a clear peak could be said to lie below the limit of detection.
+- **runs with a deep dip,** such as that of the solvent with a refractive index detector. A quarter of the peaks beside such dips were left out in simulated runs, one row could have a hundred times the area of all others, and polymers in GPC runs came out up to ten times too large.
 - **tables copied from the page with powers of ten.** 1.679 × 10⁵ arrived as 1.679 × 105.
 
 Dust in light scattering is noticed, with what it does to the size. Zeta potentials of small particles say how far the equation of the instrument is off.

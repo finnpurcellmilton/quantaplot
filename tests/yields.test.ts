@@ -141,6 +141,36 @@ describe("absorbance that isn't absorbed light", () => {
   });
 });
 
+describe("how the spectra were recorded", () => {
+  const auto = "The files give the sensitivity of the detector as \u201cAuto\u201d, so they don\u2019t tell which one was used. Measure sample and reference both with High, or both with Low, and it is sure to be the same.";
+  const with2 = (a?: string, b?: string) => {
+    const [s, r] = [dots(2.0, 0.3, 490, 850), light("dye", dye, 0.95, 0.05, 1.3614, range(490, 800))];
+    return ask({ ...s, ...(a && { recorded: { sensitivity: a } }) }, { reference: [{ emission: { ...r, ...(b && { recorded: { sensitivity: b } }) }, absorbance: 0.05 }] }).cautions;
+  };
+
+  test("a sensitivity that the instrument chose itself is told, without saying that the yield is wrong", () => {
+    expect(with2("Auto", "Auto")).toEqual([auto]);
+    expect(with2("Auto")).toEqual([auto]);
+    expect(with2("High", "High")).toEqual([]);
+    expect(with2()).toEqual([]);
+    // two that differ are told as before
+    expect(with2("Auto", "High")).toEqual([expect.stringContaining("different sensitivities of the detector: dots with Auto and dye with High")]);
+  });
+
+  test("the working says that they have to count photons", () => {
+    expect(ask(dots(2.0, 0.3, 490, 850)).steps.at(-1)).toContain("count photons. Spectra in units of power make the yield of a sample too low if it shines at longer wavelengths than the reference, and too high at shorter ones.");
+    // by hand: a photon of 620 nm carries 565/620 of the energy of one of 565 nm
+    const inPower = (s: Spectrum) => ({ ...s, y: s.y.map((v, i) => v / s.x[i]) });
+    expect(value(ask(inPower(dots(2.0, 0.3, 490, 850)), { reference: [{ emission: inPower(light("dye", dye, 0.95, 0.05, 1.3614, range(490, 800))), absorbance: 0.05 }] }))).toBe("29%");
+  });
+
+  test("0.5 M sulfuric acid has an index of its own", () => {
+    // 4.76% by weight, between 1.33297 for water and 1.34523 at 9.9% (Oca and others 2018, Table 11)
+    const by = 1.33297 + ((1.34523 - 1.33297) * 4.76) / 9.9;
+    expect(STANDARDS.find((s) => s.name === "Quinine sulfate")!.n).toBeCloseTo(by, 3);
+  });
+});
+
 describe("small yields", () => {
   const dim = (by: number) => {
     const s = dots(2.0, 0.3, 490, 850);

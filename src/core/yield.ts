@@ -16,12 +16,13 @@ export interface Standard {
 
 /**
  * Values from A. M. Brouwer, IUPAC Technical Report, Pure Appl. Chem. 2011, 83, 2213: Table 1 for the
- * first three, Table 2 for the others. Dilute aqueous acid and base are given the index of water.
+ * first three, Table 2 for the others. 0.1 M base is given the index of water. That of 0.5 M sulfuric acid, 4.8% by
+ * weight, is between two measured by Oca and others, J. Chem. Eng. Data 2018, 63, 3572, Table 11.
  */
 export const STANDARDS: Standard[] = [
   { name: "Rhodamine 6G", solvent: "ethanol", n: 1.3614, phi: 0.95, error: 0.015, excitation: [470, 510] },
   { name: "Fluorescein", solvent: "0.1 M NaOH", n: 1.333, phi: 0.925, error: 0.015, excitation: [470, 490] },
-  { name: "Quinine sulfate", solvent: "0.5 M H\u2082SO\u2084", n: 1.333, phi: 0.546, excitation: [280, 380] },
+  { name: "Quinine sulfate", solvent: "0.5 M H\u2082SO\u2084", n: 1.339, phi: 0.546, excitation: [280, 380] },
   { name: "9,10-Diphenylanthracene", solvent: "cyclohexane", n: 1.4262, phi: 0.97, error: 0.03, excitation: [275, 380] },
   { name: "Cresyl violet", solvent: "methanol", n: 1.3284, phi: 0.54, error: 0.03, excitation: [540, 590] },
 ];

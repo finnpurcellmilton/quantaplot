@@ -509,7 +509,7 @@ export function yieldReport(o: YieldInput): Report {
   const scatter = y.error !== undefined && y.error > 0 ? y.error : 0;
   const total = Math.hypot(scatter, known * y.phi);
   if (known) out.steps.push(`The value for the reference is itself uncertain by \u00b1${o.standard!.error}, which is \u00b1${(100 * known).toFixed(1)}% of the answer.${scatter ? ` With the \u00b1${percentError(scatter)} from the scatter between dilutions, that makes \u00b1\u221a(${percentError(scatter)}^{2} + ${percentError(known * y.phi)}^{2}) = \u00b1${percentError(total)}.` : ""}`);
-  out.steps.push("This holds if both were measured with the same excitation wavelength, slits and detector settings, and the spectra are corrected for the detector's response.");
+  out.steps.push("This holds if both were measured with the same excitation wavelength, slits and detector settings, and if the spectra are corrected for the detector\u2019s response and count photons. Spectra in units of power make the yield of a sample too low if it shines at longer wavelengths than the reference, and too high at shorter ones.");
 
   const none = [...sample, ...reference].filter((q) => !(q.area > 0));
   const found = !none.length && Number.isFinite(y.phi);
@@ -577,6 +577,7 @@ function unlike(all: Cuvette[], excitation?: number): string[] {
   if (slits) out.push(`The files say that these spectra were recorded with different slits: ${slits}. Wider slits let more light through, so they can\u2019t be compared.`);
   const strength = differ((c) => c.emission.recorded?.sensitivity);
   if (strength) out.push(`The files say that these spectra were recorded with different sensitivities of the detector: ${strength}. Measure both with the same one.`);
+  else if (spectra.some((c) => /^auto/i.test(c.emission.recorded?.sensitivity ?? ""))) out.push("The files give the sensitivity of the detector as \u201cAuto\u201d, so they don\u2019t tell which one was used. Measure sample and reference both with High, or both with Low, and it is sure to be the same.");
   const raw = spectra.filter((c) => c.emission.recorded?.corrected === false && !c.emission.prep?.response);
   if (raw.length) out.push(raw.length < spectra.length && spectra.some(byInstrument) ? `The program of the instrument corrected some of these spectra for the lamp and the detector, but not ${raw.map((c) => c.emission.name).join(", ")}. Export all of them corrected.` : `The file${raw.length > 1 ? "s" : ""} of ${raw.map((c) => c.emission.name).join(", ")} hold${raw.length > 1 ? "" : "s"} raw readings. If sample and reference shine in different colours, export the corrected ones from the program of the instrument, or correct them under \u201cPrepare the data\u201d.`);
   return out;

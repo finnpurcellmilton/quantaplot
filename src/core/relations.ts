@@ -286,7 +286,7 @@ function line(o: Asked, base: Answer): Answer | string {
   );
   if (beer) {
     const b = Number(slope.value.toPrecision(5));
-    out.steps.push(`Beer and Lambert's law is A = \u03b5cl, so \u03b5 is the slope over the path length: ${figure(b, 5)} ${unit} / ${path} cm = ${figure(b / path)} ${unit} cm^{\u22121}${o.unit === "M" ? "" : `, and with 1${u} = 10^{\u2212${-Math.log10(SCALE[o.unit])}} M that is ${figure(b / path / SCALE[o.unit])} M^{\u22121} cm^{\u22121}`}.`);
+    out.steps.push(`The Beer\u2013Lambert law is A = \u03b5cl, so \u03b5 is the slope over the path length: ${figure(b, 5)} ${unit} / ${path} cm = ${figure(b / path)} ${unit} cm^{\u22121}${o.unit === "M" ? "" : `, and with 1${u} = 10^{\u2212${-Math.log10(SCALE[o.unit])}} M that is ${figure(b / path / SCALE[o.unit])} M^{\u22121} cm^{\u22121}`}.`);
   }
 
   // amounts can only be read from a line that is known to rise or fall
@@ -338,7 +338,7 @@ function line(o: Asked, base: Answer): Answer | string {
     out.cautions.push(`${q.name} (${figure(q.y, 3)}) lies ${figure(Math.abs(stray.above), 2)} ${stray.above > 0 ? "above" : "below"} the line through the other points, far more than they scatter. Check how it was made. Leave it out only if you find a reason, and say so.`);
   } else if (bent) {
     const falls = slope.value < 0;
-    out.cautions.push(`The points bend away from a straight line, more than chance would explain (p = ${figure(bent.p, 2)}). ${falls ? (o.taken.light && o.what === "concentration" ? "Emission that falls as something is added is seldom straight. Try the fit for quenching." : "Fit only the straight part.") : o.taken.absorbance && bent.levels ? "High absorbances often come out too low, because of stray light. Leave out the strongest samples." : o.taken.light && bent.levels ? "Strong samples absorb much of the light before it reaches the middle of the cell. Keep the absorbance below 0.1." : "Fit only the straight part."}`);
+    out.cautions.push(`The points bend away from a straight line, more than chance would explain (p = ${figure(bent.p, 2)}). ${falls ? (o.taken.light && o.what === "concentration" ? "Emission that falls as something is added is seldom straight. Try the fit for quenching." : "Fit only the straight part.") : o.taken.absorbance && bent.levels ? "High absorbances often come out too low, because of stray light. Leave out the strongest samples." : o.taken.light && bent.levels ? "In fluorescence, strong samples absorb much of the light before it reaches the middle of the cell. Keep the absorbance below 0.1 there. Otherwise fit only the straight part." : "Fit only the straight part."}`);
   }
   strong(o, out);
   const off = slope.value > 0 && o.what === "concentration" && offZero(f);

@@ -82,6 +82,11 @@ describe("checks of a straight line", () => {
     expect(bend(AT, made(), lineThrough(AT, made())!)).toBeNull();
   });
 
+  it("know what makes a line level off, in emission and in any other counts", () => {
+    const y = made((v) => v - 0.25 * v ** 3).map((v) => 5e4 * v);
+    expect(warned(y, { taken: LIGHT })).toContain("In fluorescence, strong samples absorb much of the light before it reaches the middle of the cell. Keep the absorbance below 0.1 there. Otherwise fit only the straight part.");
+  });
+
   it("find a line that misses zero", () => {
     const y = made((v) => v + 0.05);
     expect(offZero(lineThrough(AT, y)!)!.map((v) => Number(v.toFixed(3)))).toEqual([0.047, 0.053]);

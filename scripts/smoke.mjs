@@ -2346,6 +2346,13 @@ async function series() {
   await page.getByLabel("Take repeats of an unknown sample together").check();
   check("and repeats of one are taken together", (await page.locator("#answer").innerText()).includes("Unknown was read 2 times") && !(await answer()).includes("Unknown 2 "), await answer());
 
+  const law = page.getByLabel("What the points follow");
+  await law.selectOption("zero");
+  await give("next.csv", "Concentration (mM),Absorbance\n0,0.9\n1,0.5\n2,0.1\n3,-0.3");
+  await page.waitForFunction(() => held() === 2);
+  await page.getByLabel("Trace whose points to use").selectOption({ label: "next" });
+  check("another table keeps the law that was chosen", (await law.inputValue()) === "zero" && /Crosses zero at 2\.25 mM/.test(await answer()), `${await law.inputValue()} ${await answer()}`);
+
   await page.click("#clear");
   await give("one.csv", csvOf({ "Wavelength (nm)": nm, Abs: dye(3) }));
   await page.waitForSelector("#list li");

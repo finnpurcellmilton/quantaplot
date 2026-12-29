@@ -187,7 +187,7 @@ export interface Taken {
   label: string;
   /** In a sentence: "the absorbance at 520 nm". */
   words: string;
-  /** Goes up in proportion to the amount, as in Beer and Lambert's law. */
+  /** Goes up in proportion to the amount, as in the Beer-Lambert law. */
   absorbance?: boolean;
   /** Light that is given off, which a quencher lowers. */
   light?: boolean;

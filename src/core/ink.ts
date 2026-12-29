@@ -36,8 +36,10 @@ function runs(s: string): number {
 /** `CuInS_{2}` and `cm^{-1}` as sub- and superscripts. Bare underscores stay, as file names use them. */
 const MARKUP = /([_^])\{([^{}]*)\}/g;
 
-/** Size of sub- and superscripts, as a share of the letters. */
-const SCRIPT = 0.72;
+/** The largest that sub- and superscripts are, as a share of the letters. */
+const SCRIPT = 0.82;
+/** Their size. Elsevier asks for 6 pt and Nature for 5, so beside small letters they take a larger share than the usual 0.72. */
+const scriptSize = (size: number): number => Math.min(Math.max(size * 0.72, 6), size * SCRIPT);
 
 export const plain = (s: string) => s.replace(MARKUP, "$2");
 
@@ -51,7 +53,7 @@ export function markup(s: string, size: number): string {
     const shift = m[1] === "_" ? 0.22 : -0.36;
     const inner = esc(m[2].replace(/-/g, "\u2212"));
     out += esc(s.slice(last, m.index));
-    out += `<tspan dy="${r2(shift * size)}" font-size="${r2(size * SCRIPT)}">${inner}</tspan>`;
+    out += `<tspan dy="${r2(shift * size)}" font-size="${r2(scriptSize(size))}">${inner}</tspan>`;
     last = m.index + m[0].length;
     // move the baseline back for what follows
     if (last < s.length) out += `<tspan dy="${r2(-shift * size)}">\u200b</tspan>`;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderFigure, type FigureOptions, type Series } from "../src/core/figure";
-import { textWidth } from "../src/core/ink";
+import { markup, textWidth } from "../src/core/ink";
 import { headedLabel, saysWhat, unitsApart } from "../src/core/labels";
 import { fitNames } from "../src/core/names";
 import { setDpi } from "../src/core/png";
@@ -157,6 +157,16 @@ describe("the figure", () => {
     for (const [, y] of few.at) expect(y).toBeLessThan(few.g.py(1));
     const many = place(9); // too many for that, so outside
     for (const [x] of many.at) expect(x).toBeGreaterThan(many.g.right);
+  });
+
+  it("makes superscripts large enough for the journals", () => {
+    const size = (fontPt: number, share = 1) => Number(/font-size="([\d.]+)"/.exec(markup("10^{4}", fontPt * share))![1]);
+    // numbers on an axis are 0.92 of the letters: 7 pt at Nature, which allows 5, and 8 pt at Elsevier, which asks for 6
+    expect(size(7, 0.92)).toBeGreaterThan(5.2);
+    expect(size(8, 0.92)).toBeGreaterThanOrEqual(6);
+    expect(size(8)).toBeGreaterThanOrEqual(6);
+    // on a slide they are as before
+    expect(size(18)).toBeCloseTo(12.96, 2);
   });
 
   it("breaks a long name into lines, and shortens it only where that isn't enough", () => {

@@ -348,6 +348,15 @@ describe("which form is taken by itself", () => {
     expect(solved(ask("quench", PARTLY[0], PARTLY[1], "concentration", "mM", LIGHT)).form).toBe("part");
   });
 
+  it("says when pH readings lie far from the curve of one proton", () => {
+    const x = [3, 4, 5, 6, 7, 8, 9, 10];
+    const share = (ph: number, k: number) => 1 / (1 + 10 ** (k - ph));
+    const told = (y: number[]) => solved(ask("pka", x, y, "ph", "", ABSORBANCE)).report!.cautions.join(" ");
+    // two protons, at pH 5 and 8, with one reading for each unit, and one proton with 2% of noise
+    expect(told(x.map((p) => 0.1 + 0.4 * share(p, 5) + 0.4 * share(p, 8)))).toContain("The readings typically lie 15% of the whole change away from this curve. Either they scatter that much, or more than one proton comes off in this range. Measure every half pH unit to see which.");
+    expect(told(x.map((p, i) => 0.1 + 0.8 * (share(p, 6.4) + (i % 2 ? 0.02 : -0.02))))).not.toContain("away from this curve");
+  });
+
   it("stays with first order unless second order is clearly better", () => {
     // first order with 0.12 per minute and 1% of noise that by chance looks more like second order
     const [x, y] = [[0, 1, 2, 3, 4, 5, 6, 7, 8, 10], [1.004, 0.883, 0.797, 0.723, 0.649, 0.593, 0.539, 0.502, 0.446, 0.363]];

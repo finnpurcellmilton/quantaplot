@@ -722,6 +722,9 @@ function pka(o: Asked, base: Answer): Answer | string {
   if (near < 3) out.cautions.push(`Only ${near} reading${near === 1 ? " lies" : "s lie"} within one pH unit of the pK_{a}, where the curve is steepest. Measure more there.`);
   const other = steeper(x, y, f, (m) => ({ sought: [sought], shapes: (q, [c]) => [q.map((v) => 1 - share(m * v, m * c)), q.map((v) => share(m * v, m * c))] }));
   if (other) out.cautions.push(`One proton misses the points by more than chance would explain (p = ${figure(other.p, 2)}). They change ${other.m > 1 ? "more steeply" : "over a wider range of pH, as when two protons come off one after the other"}. The pK_{a} then means little. Fit a part of the range with one step in it.`);
+  // with few readings, two steps look like a wide one, and no curve of this kind is better
+  const off = f.sd / (Math.max(...y) - Math.min(...y));
+  if (!other && off > 0.05) out.cautions.push(`The readings typically lie ${figure(100 * off, 2)}% of the whole change away from this curve. Either they scatter that much, or more than one proton comes off in this range. Measure every half pH unit to see which.`);
   if (f.dof < 3) out.cautions.push(`With ${n} points, the errors are only a rough guide.`);
   strong(o, out);
   out.written = {

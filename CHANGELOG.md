@@ -1,5 +1,132 @@
 # Changelog
 
+## 0.35.0 (29 December 2026)
+
+The whole program was reviewed with Claude, the AI that most of it was written with: its numbers against simulated data and published values, its readers against damaged and unusual files, and the page as students and researchers would use it. **Some results from earlier versions need another look.** They are listed under "Corrected". Saved work is measured anew when you open it, so a number in it can differ from the one that you have written down. The page says which version the work comes from.
+
+**Tools and settings go by the names that chemists look for,** and each has one name everywhere. So some buttons are called something else than before: "Fit peaks" for XPS, "Identify phases" for diffraction, "Quantitative NMR", "Z-average and PdI", "Legend", "Stack the traces", "Subtract the baseline". Captions and methods for Word are written in the terms of papers, for every kind of measurement, with the symbols of quantities in italics.
+
+**Corrected: absorption, emission and lifetimes.** Look again at
+
+- **quantum yields where the range cuts the emission off** and a straight line between its ends was subtracted. The line took emission for background: 23% came out as 5.4%. Now you see how much it subtracts, and the yield without it.
+- **quantum yields of cloudy samples,** and of those whose absorption doesn't come down to zero. Scattered light counted as absorbed light: 17% came out as 9.2%. Now you are told, and see both.
+- **quantum yields with the absorbance from a normalised spectrum,** or from one in molar absorption coefficients. The page read it as an absorbance. Now it asks for the measured value. The same holds for energy transfer with a typed concentration.
+- **quantum yields for which you had changed the sample.** The absorption of the sample before could stay. Now that of the same sample is chosen with it.
+- **quantum yields with limits typed the wrong way round** (95% in place of 11%), from dilutions with one bad cuvette (29% in place of 32%), below 10% (they had too few figures), and against quinine sulfate (0.9% lower with the refractive index of sulfuric acid).
+- **band gaps of traces without a clear edge,** as of many quantum dots. They were 0.6 to 2 eV too high. Such a trace now has an absorption onset and no gap. Scattered light below a band made gaps 0.05 to 0.35 eV too low, and indirect gaps read with the baseline were 0.1 to 0.2 eV too high.
+- **peaks in eV and Stokes shifts of broad emission,** and any peak beside a small dip, whose height could be 3 to 98% too large.
+- **peaks at the end of the light.** Where the solvent, the cuvette or a strong sample takes all the light, the curve turns down, and that was listed as a band. Where that happens in the near infrared, everything at shorter wavelengths was left out, so that some dots had no peak, gap or size.
+- **figures of such spectra.** They opened as a flat line, and a normalised band didn't reach 1.
+- **fitted bands of emission on a background.** Broad emission from traps came out too low in energy, too wide and too strong.
+- **concentrations of CdSe dots below about 4 nm.** The curve that was set first gives 1.7 times too many at a band of 550 nm, and 2.9 times at 500 nm. Now Jasieniak's comes first, and the page shows both. Saved work keeps the curve it had.
+- **lists of CD bands.** The instrument averages while it scans, which makes slow waves of its noise, and they were often more than half of the list. In files with several CD curves, g-factors were judged by the detector voltage of the first curve.
+- **bands and band gaps beside a jump in the trace,** as where the instrument changes its lamp or detector. The jump could be listed as a band, and it moved a gap that was read across it. Now the page names it.
+- **emission from a detector at its limit,** if a blank was subtracted or the spectrum was smoothed afterwards. The warning was missing, so a quantum yield could be too high or too low.
+- **radiative and non-radiative rates of a series of decays.** The quantum yield that was typed for one was used for all.
+- **emission corrected for the inner filter effect in a narrow cell** (up to 23% too high if the wrong width was typed), maxima of excitation–emission maps (most of those listed in a real scan were noise), the errors of g-factors (2 to 22 times too small), lists of infrared bands with 1653, 1684, 1700, 1717 or 1734 in them, which can be water vapour, lists of bands from smoothed spectra, where noise could pass for bands, and the ± of peaks in broad or smoothed bands, which was too small.
+
+**Corrected: the text for Word.** Look again at
+
+- **a text that was copied after the data had been prepared in another way.** Results that had been added kept their old numbers. In one example the text said 48% where the panel said 25%, which was right. Now the text follows the data, and so does one that you changed by hand.
+- **methods that name a blank, a detector curve, a baseline or another step.** If it couldn't be used, the text still said that it had been. A blank that doesn't fit also kept all other steps from being taken.
+- **a text begun after "Remove all".** Sample, solvent and excitation of the last figure stayed in it.
+
+What the page doubts now goes to Word with the number, in yellow, as "[Check: ...]". Results that share a table come with the table. Curves over time or potential are no longer called spectra, and names such as [Ru(bpy)3]Cl2 no longer look like gaps to fill in.
+
+**Corrected: tables and files.** Look again at what you made from
+
+- **numbers typed with a decimal comma.** In a browser set to English, 1,5 became 15 without a word. A pasted "−5.2" lost its minus, and "2.3 × 10⁵" became 2.310.
+- **CSV and text files with an empty column between two samples,** and any table with two samples side by side, each with concentrations of its own. The second sample was drawn against the wavelengths or concentrations of the first.
+- **pasted cells with a gap among the wavelengths,** which gave a wrong curve.
+- **tables that count their rows first,** such as those saved by Python or R. They were drawn against 1, 2, 3.
+- **tables that begin with the readings,** such as "Abs, Conc (mM)". They were drawn on their side, so the slope was that of the concentration over the absorbance.
+- **columns such as 100, 99.123, 98.456.** The second number was read as 99123, with a remark.
+- **templates whose formulas go on below the readings.** Their rows of zeros made a second curve, or drew one sample against the other.
+- **tables from Excel or the clipboard in which a column has few readings.** It was left out without a word. A remark in the first column of a sheet cut off all that came after it.
+- **spectra called "Excitation 400 nm" or "Emission 560 nm".** Emission could be taken for excitation, and the other way round.
+- **headings with a power of ten, such as "Current (10^-6 A)",** a million times too large, scan rates such as 1,000 mV/s, read as 1, Origin columns whose unit µm, Å, keV or meV stands in a row of its own, and JCAMP files in keV.
+- **dim spectra from Shimadzu's LabSolutions with decimal commas.** They were a thousand times too high, with a yellow remark on "Numbers such as 5,481".
+- **copies that broke off.** NMR (`.jdx`), ChemStation (`.ch`) and diffraction (`.xrdml`) files were stretched over the whole axis, so every peak was in a wrong place. A last number that was cut could stand as it was. Damaged Excel and Thermo files gave wrong numbers. All of these are now read as far as they are whole, with a remark, or refused.
+- **files that were read "the way you set for files like this".** If lines had been left out at the end of the first file, the next ones lost as many.
+- **ratios of two amounts in a workbook, such as 1:1 and 2:1.** They were read as the times of a clock. Now they are the names of samples.
+- **results over a time or a dose.** "Lifetime (ns)" or "Quantum yield (%)" stood under the title "PL intensity (a.u.)". The numbers were right.
+- **smoothed spectra of an LS 55, and Cary Eclipse files.** They opened as "Other".
+
+**Corrected: Series.** Look again at
+
+- **concentrations in mol dm⁻³, µmol/L, nmol/L, pM or 10⁻⁴ M.** These units weren't known, and the numbers were taken for mM. Absorption coefficients could be 1000 times off or more.
+- **several kinds of samples plotted together,** which were averaged as repeats, several tables in different units, and amounts whose unit was changed after they had been typed.
+- **normalised absorbances over a concentration.** They gave an absorption coefficient, which means nothing.
+- **quenching and rates where the page chose the form.** With few points it took one that was too complicated in up to 14% of plain series.
+
+**Corrected: NMR.** Look again at
+
+- **signals beside a tall or wide line of water.** They were up to twice too large, or missing, and the numbers of H of all others could be half of what they are. In wet DMSO, acetone, acetonitrile or methanol, water could be listed as the compound.
+- **a signal within 0.35 ppm of the solvent's.** It could be taken for the solvent and left out.
+- **finished spectra whose baseline was subtracted,** spectra in D₂O that were moved to 4.79 ppm at another temperature than 23 °C, and ligands on particles where free and bound ones overlap. Their number could be half of what it is.
+- **DOSY in D₂O** (diameters 2% too small at 25 °C, 32% too large at 90 °C), coefficients of signals with free and bound ligand together, and HMBC lists, which could hold pairs over one bond.
+
+Protons that are too broad to stand out are now found, and a badly shimmed magnet is recognised. Signals of less than half an H, which can be impurities, stay out of the line for a paper until you tick them. You will see this in saved work too.
+
+**Corrected: chromatography and light scattering.** Look again at
+
+- **short or crowded runs.** Peaks were missed, or up to 40% too small. Weak peaks were 1 to 15% too small, which bends the low end of a calibration, and a peak beside a dip was 4 to 98% too large. A dip nearby also counted as noise, so that a clear peak could be said to lie below the limit of detection.
+- **tables copied from the page with powers of ten.** 1.679 × 10⁵ arrived as 1.679 × 105.
+
+Dust in light scattering is noticed, with what it does to the size. Zeta potentials of small particles say how far the equation of the instrument is off.
+
+**Corrected: electrochemistry and solar cells.** Look again at
+
+- **peaks on the way back of a voltammogram,** where the scan turned soon after the first peak (as low as 0.42 of the right height), and the second of two couples (18 to 36% too high).
+- **normalised voltammograms.** Each sweep was divided by its own largest value, so the curve was torn where it turns.
+- **curves of catalysts, corrected for the resistance.** They could be taken for upside down, which adds the correction in place of subtracting it.
+- **solar cells recorded in large steps** (20.9% in place of 18.1% in steps of 50 mV), and diffusion coefficients from peaks more than 70 mV apart, which are now given as "at least".
+- **errors of fitted circuits** where the low frequencies scatter more, and good impedance readings that the Kramers–Kronig check called wrong.
+
+**Corrected: solids, heat and micrographs.** Look again at
+
+- **XPS compositions** measured by a level whose two lines lie close together, such as Fe 3p or Cd 4d (up to 1.8 times off), and those with an element whose region shows no clear line, which could get 5 to 50% out of noise. The errors of lines on a high step were too small.
+- **sizes of small wurtzite dots from the first diffraction peak** (1.5 to 3 times too small, because three lines run together there), from two strong lines close together, which could stand as one wide peak (2.2 nm in place of 10), and mixtures with ZnO, whose oxygen had the wrong place.
+- **patterns made with Kα₁ alone,** for which sizes over about 20 nm came out too large.
+- **crystallinities from DSC** of samples that weren't dry (45% in place of 26%) or began to decompose, and the temperature for 5% loss in TGA of wet samples, which was that of the water.
+- **lattice spacings found by themselves in AFM pictures** and pictures without a lattice. They were noise.
+- **t-plots with the equations of Halsey, Kruk or for carbon black.** They were fitted at the wrong pressures.
+
+**Corrected: figures and saved work.**
+
+- **The legend** no longer cuts long names, runs off the figure beside a second axis, or loses the names from the 19th trace on.
+- **Naming a band on a figure with two vertical axes** no longer stops the page for a minute.
+- **Each tab keeps its own scaling.** A baseline that was subtracted from infrared spectra was also subtracted from diffraction patterns.
+- **A saved style** goes by the names of the samples. It could give them each other's colours.
+- **A blank in another unit** is converted. One in AU was subtracted from a run in mAU as it stood. Repeats in tables with two rows at the same time are averaged with their own rows.
+- **Undo takes back the last thing you did,** and typing is a step of its own. A trace that becomes another kind stays in every panel.
+- **Damaged work still opens,** as far as it is whole.
+- **A mistake in the program no longer goes unnoticed.** The page says so, goes on, and offers to save your work.
+- **Molar masses with isotopes,** such as `^{13}CO2`, were those without the label.
+
+**New**
+
+- **Many quantum yields in one table,** each against the same dye, with "Do the same for many files".
+- **Tables for Word and Excel.** "Copy the table" gives Word a table and Excel numbers to count with, each error in a column of its own. Names such as -OH or 2-1 no longer become formulas or dates.
+- **Error bars from a table.** A column called "SD", "SEM" or "±", or cells such as "120 ± 14". Repeats can be kept as means with their standard deviation.
+- **CSV files that this page saved open again as they were,** with the names and errors of their points, also after Excel has saved them.
+- **More files are read:** diffraction patterns that PANalytical's programs save as CSV, decays of HORIBA instruments with commas or semicolons, and text files of Edinburgh Instruments (made after the manual, and not tried on a real one yet).
+- **More tables are read:** those with the wavelengths across the top, as plate readers write them, calibrations with the names of the samples, names and units in several rows, spectra or chromatograms one below the other, and titles in German, French, Spanish, Portuguese, Italian, Dutch, Polish, Turkish, Russian, Chinese, Japanese and Korean.
+- **Help that starts from the question.** [How do I …?](docs/how-do-i.md) leads from what you want to do to the button. [Five weeks](docs/five-weeks.md) takes a student on from the first day, with practice files. [Files](docs/files.md) are listed by instrument, with what to export if yours doesn't open.
+- **The first band of dots as high as their emission.** "Normalise" has the choice "To the first band of each", and the page takes it by itself where absorption with a clear first band stands beside emission. Stronger absorption runs out of the figure, and a button shows all of it. Saved work keeps its scale.
+- **One colour for each sample,** whatever was measured, and a series in its order, from blue to red. The eight colours are new, and can be told apart by colour-blind readers. Lines are thinner where a plot is crowded. Saved work keeps its own.
+- **Axes** can be logarithmic along the bottom too. Long numbers share one power of ten in the title. The figure says how high it is, and tells you when tables on one axis are in different units.
+- **Two units, two axes.** Bars in nm and mV get an axis each. "Word page, 15.9 cm wide" fits a report.
+- **"IR (…) 2954 (m), 2925 (m) …"** as a line for a paper. Infrared bands are listed from 2% of the strongest.
+- **A bad standard is pointed out,** and unknown samples can be typed with their names.
+- **One button sets several NMR spectra to their solvents.** Impurities are known in five more solvents, and nine more solvents by their own peaks.
+- **Your own reference electrode,** Ag/AgCl in 1 M KCl, and the electrodes named in files of potentiostats.
+- **Files are saved under the name of their sample,** and files opened together can be told once what they are.
+- **Safari.** Copying for Word works there. A browser that is too old says so: Quantaplot needs Safari 18.4, Firefox 127, Chrome 111 or Edge 111.
+- **Quicker** with many files, many traces, long spectra and smoothed diffraction patterns, which took up to 40 seconds.
+
+Behind the page, every constant is watched by a test, the sums in the working of every tool are done again before each version, and [AGENTS.md](AGENTS.md) says how the program is built.
+
 ## 0.34.0 (26 December 2026)
 
 **Your first day.** A [new page of the guide](docs/first-day.md) is for students who begin to record spectra. It leads through a figure, a peak, a quantum yield and a series of samples, with practice files whose right answers are known. Then it says how to record spectra for a quantum yield, and what to check before you hand in a number.

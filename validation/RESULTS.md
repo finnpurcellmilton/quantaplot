@@ -1,6 +1,6 @@
 # Results
 
-Written by `npm run validate -- --write` for version 0.34.0. [What this is](README.md).
+Written by `npm run validate -- --write` for version 0.35.0. [What this is](README.md).
 
 ## Gas adsorption
 
@@ -37,27 +37,32 @@ Spectra added up from bands at random places, with noise.
 | --- | --- | --- | --- |
 | Place of an emission band | 200 spectra, noise 0.5% | Half within 0.038 nm, 95% within 0.1 nm | 0.1 nm and 0.25 nm |
 | Its width | the same | Half within 0.27%, 95% within 0.72% | 0.8% and 2% |
-| Its place once the axis is in eV | the same, against the exact answer | Half within 0.021 meV, 95% within 0.21 meV | 0.06 meV and 0.6 meV |
-| Its area in eV, against that in nm (Jacobian) | the same | Half within 0.00027%, 95% within 0.00043% | 0.0008% and 0.0012% |
+| Its place once the axis is in eV | the same, against the exact answer | Half within 0.42 meV, 95% within 1.2 meV | 1 meV and 3 meV |
+| Its area in eV, against that in nm (Jacobian) | the same | Half within 0.00029%, 95% within 0.00042% | 0.0008% and 0.0012% |
+| Place of a broad emission band in eV | 240 bands 250 to 450 meV wide, recorded in nm, noise 0.3, 1 and 3% | Half within 0.36 meV, 95% within 2.4 meV | 1.5 meV and 6 meV |
+| Its width in eV | the same | Half within 0.33%, 95% within 1.3% | 2% and 6% |
+| A small band beside a taller one, in eV | 120 pairs, the small one 12 to 20% as high, noise 0.3, 1 and 3% | 115 of 120 found, and none that weren't there | at least 108, and at most 0 wrong |
 | Overlapping bands, taken apart | 90 spectra of one to three bands, noise 1% | 180 of 180 found, and none that weren't there | at least 177, and at most 0 wrong |
-| Their places | the same | Half within 0.24 meV, 95% within 0.72 meV | 0.6 meV and 2 meV |
-| Their areas | the same | Half within 0.3%, 95% within 1.1% | 0.8% and 3% |
-| One error bar | the same, for places, widths and heights | The truth is inside in 70.0% | 68% promised, 60 to 78% allowed |
-| Two error bars | the same | The truth is inside in 95.6% | 95% promised, 90 to 99% allowed |
+| Their places | the same | Half within 0.18 meV, 95% within 0.65 meV | 0.6 meV and 2 meV |
+| Their areas | the same | Half within 0.34%, 95% within 1.2% | 0.8% and 3% |
+| One error bar | the same, for places, widths and heights | The truth is inside in 68.3% | 68% promised, 60 to 78% allowed |
+| Two error bars | the same | The truth is inside in 95.7% | 95% promised, 90 to 99% allowed |
 | Infrared bands | 40 spectra in % transmittance, noise 0.05% | 400 of 400 found, and none that weren't there | at least 396, and at most 2 wrong |
-| Their places | the same, read every 2 cm⁻¹ | Half within 0.024 cm⁻¹, 95% within 0.066 cm⁻¹ | 0.06 cm⁻¹ and 0.2 cm⁻¹ |
+| Their places | the same, read every 2 cm⁻¹ | Half within 0.026 cm⁻¹, 95% within 0.067 cm⁻¹ | 0.06 cm⁻¹ and 0.2 cm⁻¹ |
 
 ## Chromatograms
 
-Simulated runs of 10 minutes with four to seven peaks, some of them tailing, on a baseline that drifts.
+Simulated runs of 10 minutes with four to seven peaks, some of them tailing, on a baseline that drifts. And runs that are full of peaks from beginning to end, with no long stretch of level baseline.
 
 | What | On what | Result | Limit |
 | --- | --- | --- | --- |
 | Peaks | 120 runs, 10 to 500 mAU high, noise 0.05 mAU | 660 of 660 found, and none that weren't there | at least 647, and at most 2 wrong |
-| Areas of peaks that stand apart | those with 12 standard deviations or more to a neighbour | Half within 0.25%, 95% within 0.81% | 0.8% and 2.5% |
-| Areas of close neighbours | the others, unless a neighbour is ten times as large | Half within 0.23%, 95% within 1% | 0.6% and 2.5% |
-| Retention times | all peaks without a tail | Half within 0.0014 s, 95% within 0.008 s | 0.004 s and 0.02 s |
-| Plate numbers | peaks that stand apart, without a tail | Half within 0.38%, 95% within 0.81% | 1% and 2.5% |
+| Areas of peaks that stand apart | those with 12 standard deviations or more to a neighbour | Half within 0.23%, 95% within 0.48% | 0.8% and 2.5% |
+| Areas of close neighbours | the others, unless a neighbour is ten times as large | Half within 0.23%, 95% within 0.9% | 0.6% and 2.5% |
+| Retention times | all peaks without a tail | Half within 0.0014 s, 95% within 0.0075 s | 0.004 s and 0.02 s |
+| Plate numbers | peaks that stand apart, without a tail | Half within 0.4%, 95% within 0.87% | 1% and 2.5% |
+| Peaks of runs that are full of them | 90 runs with 1 to 30 peaks, 10 to 160 mAU high, 6 to 11 standard deviations apart all through | 735 of 735 found, and none that weren't there | at least 721, and at most 2 wrong |
+| Their areas | all of them | Half within 0.25%, 95% within 1.4% | 0.8% and 3% |
 
 ## Powder diffraction
 
@@ -67,7 +72,7 @@ Patterns with lines where Bragg's law puts them and as wide as Scherrer's equati
 | --- | --- | --- | --- |
 | Peaks | 30 patterns of gold crystals, 6 to 30 nm | 120 of 120 found, and 1 that wasn't there | at least 118, and at most 2 wrong |
 | Angles | the same | Half within 0.0012°, 95% within 0.0086° | 0.003° and 0.025° |
-| Sizes of the crystals | the same, from each peak | Half within 1.3%, 95% within 5.7% | 4% and 15% |
+| Sizes of the crystals | the same, from each peak | Half within 1.3%, 95% within 5.3% | 4% and 15% |
 | Two error bars | the same | The truth is inside in 95.8% | 95% promised, 88 to 100% allowed |
 | Lines of the cubic crystals in the list | 300 lines, against Bragg's law | Half within 0.000001°, 95% within 0.000001° | 0.00001° and 0.00001° |
 
@@ -227,8 +232,8 @@ Made-up series that follow a known law, with noise. A 95% range that is honest h
 | --- | --- | --- | --- |
 | Slope of a calibration line | 100 series of 8 points, noise 0.005 where the largest value is about 0.8 | Half within 0.53%, 95% within 2.7% | 3% and 12% |
 | Its 95% range | the same | The truth is inside in 92.0% | 95% promised, 88 to 100% allowed |
-| Stern–Volmer constant | 100 series of 7 points, noise 0.005 where the largest value is about 0.8 | Half within 1.6%, 95% within 5.6% | 3% and 12% |
-| Its 95% range | the same | The truth is inside in 95.0% | 95% promised, 88 to 100% allowed |
+| Stern–Volmer constant | 100 series of 7 points, noise 0.005 where the largest value is about 0.8 | Half within 1.5%, 95% within 4% | 3% and 12% |
+| Its 95% range | the same | The truth is inside in 98.0% | 95% promised, 88 to 100% allowed |
 | Rate constant, first order | 100 series of 10 points, noise 0.005 where the largest value is about 0.8 | Half within 1.3%, 95% within 3.9% | 3% and 12% |
 | Its 95% range | the same | The truth is inside in 95.0% | 95% promised, 88 to 100% allowed |
 | Dissociation constant of a complex | 100 series of 10 points, noise 0.005 where the largest value is about 0.8 | Half within 2.3%, 95% within 6.4% | 3% and 12% |

@@ -1,6 +1,6 @@
+import { weightOf } from "./core/formula";
 import { KNOWN, type Crystal } from "./core/lattice";
 import { envelopeOf, gridOf, ofSphere, pattern, powderLines, RADIATION, volume } from "./core/powder";
-import { massOf } from "./core/scattering";
 import type { Spectrum } from "./core/types";
 import { random } from "./example";
 
@@ -24,7 +24,7 @@ function counted(name: string, parts: Part[], most: number, seed: number): Spect
   for (const { crystal, share, size, scale } of parts) {
     const c: Crystal = KNOWN.find((k) => k.name === crystal)!;
     const cell = [...c.cell.slice(0, 3).map((v) => 10 * v * scale), ...c.cell.slice(3)];
-    const mass = c.atoms!.reduce((sum, a) => sum + a.share * massOf(a.element), 0);
+    const mass = c.atoms!.reduce((sum, a) => sum + a.share * weightOf(a.element), 0);
     const envelope = envelopeOf(c, "Cu");
     const lines = powderLines(c, 0.95, "Cu").map((l) => ({ ...l, s: l.s / scale, power: l.power / envelope(l.s) }));
     pattern(lines, grid, ofSphere(10 * size), 0.1, 0.9, grid.s[0].at.map(envelope)).forEach((v, i) => (y[i] += (share * v) / (mass * volume(cell))));

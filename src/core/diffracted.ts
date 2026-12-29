@@ -74,6 +74,10 @@ const guessedText = (r: Radiation): string =>
     ? "The file doesn\u2019t say which X-rays were used, so copper was assumed, with both K\u03b1_{1} and K\u03b1_{2}. Set them in the list of traces. If a monochromator took K\u03b1_{2} out, choose \u201cCu K\u03b1\u2081 only\u201d there, or large crystals come out too large."
     : `The file doesn\u2019t say which X-rays were used. The pattern reaches further than copper can, so a wavelength of ${sig(r.first, 4)} \u00c5 was made up to turn q into angles. The distances between planes don\u2019t depend on it, but the angles do. Set the X-rays in the list of traces.`;
 
+/** For forms that large crystals only have when they are warm. */
+const warmText = (all: Crystal[]): string[] =>
+  all.filter((c) => c.above !== undefined).map((c) => `${c.name}: large crystals have this form only above ${c.above} \u00b0C. At room temperature their lattice is slightly distorted, which adds weak lines and splits others. Where the lines are wide, the pattern can\u2019t tell the two apart.`);
+
 const leansText = (leans: number): string => `Much of the width comes from the diffractometer. If the width typed for it is wrong by 10%, the size changes by about ${Math.round(10 * leans)}%.`;
 const instrumentCaution = "The width that the diffractometer gives by itself was left at 0.1\u00b0, which is typical and not measured. For crystals this large it matters. Measure a standard with large crystals, such as LaB_{6}, and type the width of its lines.";
 
@@ -171,6 +175,7 @@ export function crystalReport(name: string, chosen: Chosen[], peaks: XrdPeak[], 
   const widths = peaks.filter((p) => p.share > 0.2).map((p) => p.width).sort((a, b) => a - b);
   if (widths[widths.length >> 1] > 0.8 && chosen.some((c) => /zinc blende|wurtzite/.test(c.crystal.name))) cautions.push("Zinc blende and wurtzite are the same layers in another order. Small crystals often mix the two, and their patterns are then somewhere in between.");
   if (range[1] > farthest(r)) cautions.push(`Only the part below 2\u03b8 = ${degrees(farthest(r), 1)} was compared, which is q = ${FAR} \u00c5^{\u22121} and as far as copper X-rays reach. Beyond it, the lines of most crystals lie too close together to tell them apart.`);
+  cautions.push(...warmText(chosen.map((c) => c.crystal)));
   if (r.guessed) cautions.push(guessedText(r));
   const named = assigned.filter((a) => a.by.length).map((a) => `${degrees(a.peak.at, 1)} ${chosen.length > 1 ? a.by.slice(0, 2).map((b) => `${b.hkl} of ${b.crystal}`).join(" or ") : a.by.map((b) => b.hkl).join(" and ")}`);
   const cod = chosen.some((c) => c.crystal.source.startsWith("Crystallography Open Database"));
@@ -230,6 +235,7 @@ export function patternReport(name: string, fit: PatternFit, input: PatternInput
     const leans = Math.max(0, ...fit.phases.filter((f) => !f.limit && !unseen.includes(f)).map((f) => f.instrument / f.width.v));
     if (leans > 1) cautions.push(leansText(leans));
   }
+  cautions.push(...warmText(fit.phases.map((f) => f.crystal)));
   if (fit.radiation.guessed) cautions.push(guessedText(fit.radiation));
   // what the height explains isn't a sign of layers out of order
   if (fit.phases.some((f) => /zinc blende|wurtzite/.test(f.crystal.name) && sizeOf(f, 1).v < 12) && (moved.length ? free!.rwp / free!.expected : gof) > 1.2) cautions.push("Zinc blende and wurtzite are the same layers in another order. Small crystals often have layers out of order, which this fit doesn\u2019t know. The shares and sizes of the two are then only a description.");

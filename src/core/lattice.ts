@@ -13,16 +13,19 @@ export interface Crystal {
   /** a, b, c in nm and α, β, γ in degrees. */
   cell: number[];
   atoms?: { element: string; share: number; at: Index }[];
+  /** Large crystals have this form only above this temperature, in °C. */
+  above?: number;
   /** For a cell that was typed in, without atoms. */
   centring?: Centring;
 }
 
-function crystalFrom([name, from, cell, atoms]: Entry): Crystal {
+function crystalFrom([name, from, cell, atoms, above]: Entry): Crystal {
   const [a, b = a, c = a, al = 90, be = 90, ga = 90] = cell;
   return {
     name,
     source: typeof from === "number" ? `Crystallography Open Database, entry ${from}` : from,
     cell: [a / 10, b / 10, c / 10, al, be, ga],
+    ...(above !== undefined && { above }),
     atoms: atoms.split("; ").flatMap((group) => {
       const [, element, share, rest] = /^([A-Z][a-z]?)(?:\*([\d.]+))? (.*)$/.exec(group)!;
       return rest.split(", ").map((p) => ({ element, share: Number(share ?? 1), at: p.split(" ").map((v) => Number(v) / 1e4) as Index }));

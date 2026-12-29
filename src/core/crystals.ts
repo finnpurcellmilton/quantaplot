@@ -1,10 +1,13 @@
 /*
- * Crystal structures of materials that people look at in the microscope, at room temperature. Those with a number are from
+ * Crystal structures of materials that people look at in the microscope, at room temperature unless one stands behind them. Those with a number are from
  * the Crystallography Open Database (https://www.crystallography.net, public domain), and the others from what is named instead.
  */
 
-/** Name, number in the database or the paper, cell in ångström and degrees, and every atom in it in ten thousandths of the cell. */
-export type Entry = [name: string, from: number | string, cell: number[], atoms: string];
+/**
+ * Name, number in the database or the paper, cell in ångström and degrees, every atom in it in ten thousandths of the cell,
+ * and the temperature in °C above which alone large crystals have this form.
+ */
+export type Entry = [name: string, from: number | string, cell: number[], atoms: string, above?: number];
 
 export const CRYSTALS: Entry[] = [
   ["CdSe, zinc blende", "Samarth, N. et al. Appl. Phys. Lett. 1989, 54, 2680\u20132682", [6.077], "Cd 0 0 0, 0 5000 5000, 5000 0 5000, 5000 5000 0; Se 2500 2500 2500, 2500 7500 7500, 7500 2500 7500, 7500 7500 2500"],
@@ -38,8 +41,9 @@ export const CRYSTALS: Entry[] = [
   ["Cu_{2}O, cuprite", 9007497, [4.2685], "Cu 2500 2500 2500, 7500 2500 7500, 2500 7500 7500, 7500 7500 2500; O 0 0 0, 5000 5000 5000"],
   ["CuO, tenorite", 9014580, [4.6837, 3.4226, 5.1288, 90, 99.54, 90], "Cu 2500 2500 0, 7500 7500 0, 2500 7500 5000, 7500 2500 5000; O 0 4184 2500, 5000 9184 2500, 0 5816 7500, 5000 816 7500"],
   ["CsPbBr_{3}, orthorhombic", 4510745, [8.244, 11.7351, 8.1982], "Pb 0 5000 0, 5000 5000 5000, 0 0 0, 5000 0 5000; Cs 5310 2500 70, 9690 7500 5070, 4690 7500 9930, 310 2500 4930; Br 2935 4761 2061, 2065 5239 7061, 7065 9761 7939, 7935 239 2939, 7065 5239 7939, 7935 4761 2939, 2935 239 2061, 2065 9761 7061, 37 7500 455, 4963 2500 5455, 9963 2500 9545, 5037 7500 4545"],
-  ["CsPbBr_{3}, cubic", 1533063, [5.87], "Br 0 5000 5000, 5000 0 5000, 5000 5000 0; Pb 5000 5000 5000; Cs 0 0 0"],
-  ["CsPbCl_{3}, cubic", 1530110, [5.605], "Cl 0 5000 5000, 5000 0 5000, 5000 5000 0; Cs 0 0 0; Pb 5000 5000 5000"],
+  // the temperatures are from neutron diffraction: S. Hirotsu et al., J. Phys. Soc. Jpn. 1974, 37, 1393, and Y. Fujii et al., Phys. Rev. B 1974, 9, 4549
+  ["CsPbBr_{3}, cubic", 1533063, [5.87], "Br 0 5000 5000, 5000 0 5000, 5000 5000 0; Pb 5000 5000 5000; Cs 0 0 0", 130],
+  ["CsPbCl_{3}, cubic", 1530110, [5.605], "Cl 0 5000 5000, 5000 0 5000, 5000 5000 0; Cs 0 0 0; Pb 5000 5000 5000", 47],
   ["CsPbI_{3}, orthorhombic (black)", 4127359, [8.8637, 12.4838, 8.5783], "Pb 0 0 0, 5000 0 5000, 5000 5000 5000, 0 5000 0; Cs 4384 2500 201, 616 7500 5201, 9384 2500 4799, 5616 7500 9799; I 5030 2500 5646, 9970 7500 646, 30 2500 9354, 4970 7500 4354, 1987 327 3044, 3013 9673 8044, 6987 4673 1956, 8013 5327 6956, 8013 9673 6956, 6987 327 1956, 3013 5327 8044, 1987 4673 3044"],
   // sulfur lies 0.1274 of c from the layer of molybdenum (their abstract). The cell is theirs as quoted in PMC10241059, Table 1
   ["MoS_{2}, 2H", "Sch\u00f6nfeld, B. et al. Acta Crystallogr. B 1983, 39, 404\u2013407", [3.16, 3.16, 12.294, 90, 90, 120], "Mo 3333 6667 2500, 6667 3333 7500; S 3333 6667 6226, 6667 3333 1226, 3333 6667 8774, 6667 3333 3774"],

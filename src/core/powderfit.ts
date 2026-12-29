@@ -1,8 +1,8 @@
+import { weightOf } from "./formula";
 import type { Crystal } from "./lattice";
 import { errors, heights, likeness, minimise, type Problem, type Solution } from "./leastsq";
 import { combine, envelopeOf, freeIn, gridOf, pattern, powderLines, tubeOf, volume, withFree, inverseSpacing, type Grid, type PowderLine } from "./powder";
 import type { Points } from "./process";
-import { massOf } from "./scattering";
 import type { Radiation } from "./types";
 import { uncertainty } from "./xrdpeaks";
 
@@ -286,7 +286,7 @@ function describe(p: Points, sigma: Float64Array, q: Ready, phases: Phase[], r: 
     const spread = [0, 1].reduce((sum, i) => sum + [0, 1].reduce((t, j) => t + slope(i) * slope(j) * (u[m + i] < Infinity && u[m + j] < Infinity ? e.both(first + i, first + j) : 0), 0), 0);
     const known = Math.sqrt(Math.max(spread, 0));
     const instrument = ((o.instrument * Math.PI) / 180) * (Math.cos(0.3) / r.first);
-    const mass = f.crystal.atoms!.reduce((a, q2) => a + q2.share * massOf(q2.element), 0);
+    const mass = f.crystal.atoms!.reduce((a, q2) => a + q2.share * weightOf(q2.element), 0);
     amounts.push(loose ? 1 : s.scale[k] * volume(cell) * mass);
     return {
       crystal: f.crystal,

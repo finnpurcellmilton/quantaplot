@@ -12,6 +12,7 @@ const ELEMENTS =
 /** Element symbols in the order of their numbers. */
 export const SYMBOLS: string[] = ELEMENTS.map(([s]) => s);
 const WEIGHT = new Map([...ELEMENTS, ["D", 2.014], ["T", 3.016]] as [string, number][]);
+export const weightOf = (s: string): number => WEIGHT.get(s) ?? 0;
 export const isSymbol = (s: string): boolean => WEIGHT.has(s);
 /** Isotopes that atoms are labelled with, by the tables of NIST. */
 const ISOTOPES: Record<string, number> = { "1H": 1.0078, "2H": 2.0141, "3H": 3.016, "13C": 13.0034, "14C": 14.0032, "15N": 15.0001, "17O": 16.9991, "18O": 17.9992 };

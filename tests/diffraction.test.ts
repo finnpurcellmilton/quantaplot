@@ -407,6 +407,13 @@ describe("finding the crystal", () => {
     expect(powderLines(crystal("Si"), 100).at(-1)!.s).toBeLessThan(3.2);
   });
 
+  it("says which forms large crystals only have when they are warm", () => {
+    const said = (name: string) => crystalReport("s", [{ crystal: crystal(name) }], [], [], Cu, [15, 75]).cautions.join(" ");
+    expect(said("CsPbBr_{3}, cubic")).toContain("CsPbBr_{3}, cubic: large crystals have this form only above 130 \u00b0C.");
+    expect(said("CsPbCl_{3}, cubic")).toContain("only above 47 \u00b0C");
+    expect(said("CsPbBr_{3}, orthorhombic")).not.toContain("only above");
+  });
+
   it("can keep to some elements", () => {
     expect(elementsIn("CdSe, Zn S")).toEqual(["Cd", "Se", "Zn", "S"]);
     expect(KNOWN.filter((c) => madeOf(c, ["Cd", "Se"])).every((c) => /Cd|Se/.test(c.name))).toBe(true);

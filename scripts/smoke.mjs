@@ -546,7 +546,7 @@ async function kept() {
       const tools = await page.evaluate(() => walk(false));
       for (const q of tools.filter((o) => first.some((f) => f.tab === o.tab && f.name === o.name))) {
         count.kept++;
-        if (!q.button?.startsWith("Take it out")) off.push(`${kind} ${q.name}: "${q.button}", though it was added`);
+        if (!q.button?.startsWith("Remove it")) off.push(`${kind} ${q.name}: "${q.button}", though it was added`);
         else if (differ(after, q.told)) off.push(`${kind} ${q.name}: the text says ${say(after, q.told)}`);
       }
       count.moved += after.filter((line) => !before.includes(line)).length;
@@ -861,7 +861,7 @@ const switchOn = (page, { whole = false, choose = true } = {}) =>
         done.push(c.id);
       };
       if (choose && !whole) {
-        if (offered(box("two-axes")) && box("two-axes").textContent.startsWith("Give")) box("two-axes").click();
+        if (offered(box("two-axes")) && box("two-axes").textContent.startsWith("Use two")) box("two-axes").click();
         if (offered(box("unit")) && document.querySelector("#f-unit legend").textContent === "Horizontal axis") document.querySelector('#unit [aria-pressed="true"] + button')?.click();
       }
       // from the last to the first, because one further up can take away those that come after it
@@ -3367,9 +3367,9 @@ async function styling() {
   await give("other.csv", csvOf({ "Wavelength (nm)": nm, "PL intensity": nm.map((x) => (100 * bell(x, 640, 20)).toFixed(2)), "PL intensity 2": nm.map((x) => (90 * bell(x, 660, 20)).toFixed(2)) }));
   await page.waitForSelector("#figure svg");
   await page.click("#looks > summary");
-  await page.click('#looks button[aria-label="Use the look Thesis"]');
+  await page.click('#looks button[aria-label="Use the style Thesis"]');
   check("a look is used for other data", (await page.inputValue("#frame")) === "axes" && (await page.isChecked("#grid")) && /stroke-width="2\.5" stroke-dasharray/.test(await figure()));
-  await page.click('#looks button[aria-label="Remove the look Thesis"]');
+  await page.click('#looks button[aria-label="Remove the style Thesis"]');
   check("and is removed", (await page.locator("#looks li").count()) === 0);
   await page.selectOption("#size", "8.9");
   check("letters fit what a journal asks for", (await page.inputValue("#font")) === "7");
@@ -6692,12 +6692,12 @@ async function colours() {
   await page.click("#clear");
   await give("absorption", "dye", "salt", "tea");
   await give("emission", "dots", "salt");
-  await page.click('#looks button[aria-label="Use the look Group"]');
+  await page.click('#looks button[aria-label="Use the style Group"]');
   await settled();
   const here = await list();
   check("a look gives each sample the colour that it had there, in any panel", here.every(([n, c]) => n === "salt" || c === there[n]) && there.tea === "#117733", JSON.stringify([there, here]));
   check("and one that it doesn't know a colour that none of them has", new Set(await of("salt")).size === 1 && !Object.values(there).includes((await of("salt"))[0]), JSON.stringify(here));
-  await page.click('#looks button[aria-label="Remove the look Group"]');
+  await page.click('#looks button[aria-label="Remove the style Group"]');
 
   await page.click("#clear");
   await give("absorption", "0 mM KI", "5 mM KI", "10 mM KI", "20 mM KI");

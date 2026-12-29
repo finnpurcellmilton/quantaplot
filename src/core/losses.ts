@@ -1,5 +1,5 @@
 import { compose, massOfCounts } from "./formula";
-import { lossOf, lostAt, stagesIn, weighingOf, widthFor, type Loss, type Stage } from "./gravimetry";
+import { lossOf, lostAt, massAt, stagesIn, weighingOf, widthFor, type Loss, type Stage } from "./gravimetry";
 import { list } from "./labels";
 import { doneOf, wholeAt } from "./prepare";
 import { valueAt } from "./process";
@@ -91,12 +91,38 @@ export function leftAt(t: Mass, at?: number): { at: number; mass: number } | nul
 
 /** Shares of the mass whose loss is looked for, in %. */
 export const GONE = [5, 10, 50];
-/** Where these shares are gone, in \u00b0C. */
-export function goneAt(t: Mass): (number | null)[] {
+/** Where these shares are gone, in \u00b0C, counted from the mass at `from`. */
+export function goneAt(t: Mass, from = countedFrom(t).at): (number | null)[] {
+  const w = weighingOf(t);
+  return GONE.map((part) => lostAt(w, part, from));
+}
+
+/** A place on the curve, in \u00b0C, and the mass there, in %. */
+export interface Counted {
+  at: number;
+  mass: number;
+}
+/** What was lost is counted from the start of the curve, or from where 100% was taken. */
+export function countedFrom(t: Mass): Counted {
   const w = weighingOf(t);
   const { whole } = doneOf(t);
-  const start = whole === undefined || t.xUnit !== "K" ? whole : whole - KELVIN;
-  return GONE.map((part) => lostAt(w, part, start));
+  const at = whole === undefined ? w.x[0] : t.xUnit === "K" ? whole - KELVIN : whole;
+  return { at, mass: massAt(w, at) };
+}
+
+/** What leaves fastest below this temperature, in \u00b0C, is often water or a solvent. */
+export const WET = 150;
+/** The least that has to leave, and the least that has to be there still, in % of the mass. */
+const [DAMP, REST] = [0.5, 10];
+/** Where a sample is dry that loses something early on, or null where it doesn\u2019t. */
+export function dryAt(t: Mass, rows: LossRow[]): Counted | null {
+  const start = countedFrom(t);
+  const last = rows.findLast((r) => r.of.loss > 0 && r.at < WET && r.stage.to > start.at);
+  if (!last) return null;
+  const at = Math.ceil(last.stage.to);
+  const mass = massAt(weighingOf(t), at);
+  const share = (100 * mass) / start.mass;
+  return share < 100 - DAMP && share > REST ? { at, mass } : null;
 }
 
 /* ---------- what may have left ---------- */

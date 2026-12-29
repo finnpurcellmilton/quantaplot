@@ -1,6 +1,7 @@
 import type { FigureLabel, Under } from "../core/figure";
+import { list } from "../core/labels";
 import { rateCurve, weighingOf, widthFor } from "../core/gravimetry";
-import { GONE, goneAt, leaving, leftAt, lossNear, lossReport, lossRows, molarMassOf, share, wholeMass, type LossOptions, type LossRow } from "../core/losses";
+import { countedFrom, dryAt, GONE, goneAt, leaving, leftAt, lossNear, lossReport, lossRows, molarMassOf, share, WET, wholeMass, type LossOptions, type LossRow } from "../core/losses";
 import { doneOf } from "../core/prepare";
 import { valueAt } from "../core/process";
 import type { Trace } from "../core/trace";
@@ -194,13 +195,27 @@ export function weightTool(p: Parts): WeightTool {
     const mates = curves().filter((o) => o.visible || o === t);
     const names = options(mates).map(([, n]) => n);
     const at = plain(set.end);
-    const body = mates.map((o, i) => {
+    let wet = false;
+    const body = mates.flatMap((o, i) => {
       const left = leftAt(o, at);
       const mg = wholeMass(o);
       const all = rowsOf(o).filter((r) => !r.out);
-      return [names[i], ...goneAt(o).map((v) => degrees(v)), all.map((r) => leastOf(r) + share(r.of.loss)).join(", ") || dash, left ? `${share(left.mass)} at ${degrees(left.at, 0)} \u00b0C` : dash, ...(mates.some(wholeMass) ? [left && mg ? full((left.mass * mg) / 100) : dash] : [])];
+      const row = (name: string, from: number | undefined, whole: number, steps: LossRow[]) => [name, ...goneAt(o, from).map((v) => degrees(v)), steps.map((r) => leastOf(r) + share((100 * r.of.loss) / whole)).join(", ") || dash, left ? `${share((100 * left.mass) / whole)} at ${degrees(left.at, 0)} \u00b0C` : dash, ...(mates.some(wholeMass) ? [left && mg ? full((left.mass * mg) / 100) : dash] : [])];
+      const dry = dryAt(o, rowsOf(o));
+      wet ||= !!dry;
+      return [row(names[i], undefined, 100, all), ...(dry ? [row(`${names[i]}, with 100% at ${degrees(dry.at, 0)} \u00b0C`, dry.at, dry.mass, all.filter((r) => r.stage.from > dry.at - 1))] : [])];
     });
-    return [el("h3", {}, mates.length > 1 ? "Every curve on the figure" : "The whole curve"), ...copyable(["Curve", ...GONE.map((v) => `${v}% lost by (\u00b0C)`), "Steps", "Left", ...(mates.some(wholeMass) ? ["Left (mg)"] : [])], body, "weight-all")];
+    // where a heating curve begins, a part can be gone already, or the balance hadn't settled
+    const others = mates.flatMap((o, i) => {
+      const { mass } = countedFrom(o);
+      return doneOf(o).whole === undefined && mass > 0 && Math.abs(mass - 100) > 0.5 ? [`${share(mass)}${mates.length > 1 ? ` for ${names[i]}` : ""}`] : [];
+    });
+    const how = "type a temperature in \u201c100% at\u201d under \u201cPrepare the data\u201d.";
+    const notes = [
+      ...(wet ? [["weight-wet", `Something leaves below ${WET} \u00b0C here. If that is water or a solvent, use the row with 100% after it. To draw the curve like that too, ${how}`]] : []),
+      ...(others.length ? [["weight-start", `What is lost is counted from the start of the curve, where the mass is ${list(others)}. To count from another place, ${how}`]] : []),
+    ].map(([id, text]) => el("p", { className: "warn", id }, rich(text)));
+    return [el("h3", {}, mates.length > 1 ? "Every curve on the figure" : "The whole curve"), ...copyable(["Curve", ...GONE.map((v) => `${v}% lost by (\u00b0C)`), "Steps", "Left", ...(mates.some(wholeMass) ? ["Left (mg)"] : [])], body, "weight-all"), ...notes];
   }
 
   const onAxis = (v: number) => (host.unit() === "K" ? v + KELVIN : v);

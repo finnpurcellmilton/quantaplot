@@ -5041,6 +5041,16 @@ async function heat() {
   await settled(400);
   check("saved work opens with all of it", (await page.locator("#figure svg").first().innerHTML()) === was[0] && (await answer()) === was[1], (await answer()).slice(0, 300));
 
+  // a polymer that was still wet: 5% of the dry one are lost by 337 \u00b0C
+  await page.click("#clear");
+  const damp = (T) => 100 - 6 / (1 + Math.exp(-(T - 90) / 6)) - 88 / (1 + Math.exp(-(T - 360) / 8));
+  await page.setInputFiles("#file", { name: "wet.csv", mimeType: "", buffer: Buffer.from(["Temperature (\u00b0C),Time (min),Mass (%)", ...Array.from({ length: 1101 }, (_, i) => 40 + i / 2).map((T) => `${T},${((T - 40) / 10).toFixed(4)},${damp(T).toFixed(4)}`)].join("\n")) });
+  await page.waitForFunction(() => held() === 1);
+  await tool("Mass losses");
+  await settled();
+  const wet = await cells("#weight-all");
+  check("a wet sample is counted from where it is dry, too", wet.length === 2 && Number(wet[0][1]) < 120 && near(wet[1][1], 337, 2) && wet[1][0].includes("with 100% at") && (await page.locator("#weight-wet").count()) === 1, JSON.stringify(wet));
+
   // mass and heat flow of one run
   await page.click("#clear");
   const left = (T) => 100 - 20 / (1 + Math.exp(-(T - 150) / 4));

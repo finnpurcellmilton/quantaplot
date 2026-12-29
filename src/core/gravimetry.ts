@@ -197,6 +197,9 @@ export function lossOf(w: Weighing, from: number, to: number, wide = widthFor(w)
   return { from, to, before, after, loss, onset: open ? undefined : meets(before), end: cut ? undefined : meets(after), middle, fastest: g.x[best], rate: -slope, ...(open && { begun: Math.min(begun, 1) }), ...(cut && { running: Math.min(running, 1) }) };
 }
 
+/** The mass at a temperature, from the readings beside it. */
+export const massAt = (w: Weighing, at: number, wide = widthFor(w)): number => level(w, at, wide / 2);
+
 /** So many \u00b0C below a mass are no wobble any more. */
 const STAYS = 10;
 
@@ -206,7 +209,7 @@ export function lostAt(w: Weighing, share: number, start = w.x[0], wide = widthF
   const g = gridded(w);
   const first = g.x.findIndex((v) => v >= start);
   if (first < 0) return null;
-  const whole = level(w, start, wide / 2);
+  const whole = massAt(w, start, wide);
   // a second heating can begin with nothing left on the pan
   if (!(whole > 0)) return null;
   const goal = whole * (1 - share / 100);

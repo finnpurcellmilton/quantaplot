@@ -3,7 +3,7 @@ import { eventsIn, glassOf, meltOf, scanOf } from "../src/core/calorimetry";
 import { renderFigure, type FigureOptions } from "../src/core/figure";
 import { lossOf, lostAt, rateCurve, stagesIn, weighingOf, widthFor, type Weighing } from "../src/core/gravimetry";
 import { yLabel } from "../src/core/labels";
-import { goneAt, leaving, leftAt, lossReport, lossRows, molarMassOf, wholeMass } from "../src/core/losses";
+import { countedFrom, dryAt, goneAt, leaving, leftAt, lossReport, lossRows, molarMassOf, wholeMass } from "../src/core/losses";
 import { average, canBlank, canPrepare, canShift, canSmooth, canSpike, canTurn, canWeigh, canWhole, inShort, preparation, prepare, setPrep, type Preparable } from "../src/core/prepare";
 import { exoIn, heatLabel, programmeOf, rateText, rising, stageNames, turnsIn } from "../src/core/thermal";
 import { crystalsOf, heatReport, heatRows, WHOLE } from "../src/core/transitions";
@@ -264,6 +264,40 @@ describe("losses of a TGA curve", () => {
     expect(lostAt({ x, y: x.map(() => -2) } as Weighing, 5)).toBeNull();
     // a jolt of the balance isn't a loss
     expect(run((T) => 100 - 10 * step(T, 250) - (T > 100 && T < 104 ? 20 : 0))).toBeCloseTo(once, 1);
+  });
+  test("a wet sample is also counted from where it is dry", () => {
+    const falls = (loss: number) => ({ loss, at: 360, energy: 200 });
+    const of = (steps: Parameters<typeof tgaCurve>[0]["steps"], more: object = {}) => asTrace({ ...tgaCurve({ from: 30, to: 600, rate: 10, steps }), kind: "tga", yUnit: "%", ...more });
+    const rows = (s: Trace) => lossRows(s, { least: 1 });
+    const dry = of([falls(95)]);
+    expect(dryAt(dry, rows(dry))).toBeNull();
+    for (const water of [2, 6, 12]) {
+      const wet = of([{ loss: water, at: 80, energy: 45 }, falls((95 * (100 - water)) / 100)]);
+      const from = dryAt(wet, rows(wet))!;
+      expect(from.at).toBeGreaterThan(110);
+      expect(from.at).toBeLessThan(135);
+      expect(from.mass).toBeCloseTo(100 - water, 0);
+      // as if it had been dry from the start
+      goneAt(wet, from.at).forEach((v, i) => expect(Math.abs(v! - goneAt(dry)[i]!)).toBeLessThan(1.5));
+      if (water > 5) expect(goneAt(wet)[0]!).toBeLessThan(100);
+      // once 100% was taken there by hand, there is nothing more to say
+      const set = { ...wet, y: wet.y.map((v) => (100 * v) / from.mass), prep: { whole: from.at } } as Trace;
+      expect(dryAt(set, rows(set))).toBeNull();
+      expect(countedFrom(set).mass).toBeCloseTo(100, 0);
+    }
+    // the water of a hydrate leaves later, a gain isn't a loss, and what goes up whole has no dry part
+    expect(dryAt(t, rows(t))).toBeNull();
+    for (const steps of [[{ loss: -6, at: 100, energy: 60 }], [{ loss: 97, at: 120, energy: 70 }]]) expect(dryAt(of(steps), rows(of(steps)))).toBeNull();
+    // in kelvins it is the same place
+    const wet = [{ loss: 6, at: 80, energy: 45 }, falls(89)];
+    const [c, k] = [of(wet), of(wet)];
+    const kelvin = { ...k, x: k.x.map((v) => v + 273.15), xUnit: "K" } as Trace;
+    expect(dryAt(kelvin, rows(kelvin))!.at).toBeCloseTo(dryAt(c, rows(c))!.at, 6);
+  });
+  test("what is lost is counted from the start of the curve, wherever that is", () => {
+    const s = asTrace({ ...curve, y: curve.y.map((v) => v * 1.018), kind: "tga", yUnit: "%" });
+    expect(countedFrom(s).mass).toBeCloseTo(101.8, 1);
+    expect(goneAt(s)[0]!).toBeCloseTo(goneAt(t)[0]!, 6);
   });
   test("a level curve has no steps, and a gain is one of its own", () => {
     expect(stagesIn({ ...tgaCurve({ from: 30, to: 700, rate: 10, steps: [] }) })).toEqual([]);

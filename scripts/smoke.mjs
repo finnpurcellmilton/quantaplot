@@ -98,15 +98,19 @@ function differences(a, b, at = "") {
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => differences(a[k], b[k], at ? `${at}.${k}` : k));
 }
 
-/** What a click puts on the clipboard, without touching the user's own. */
+/** What a button puts on the clipboard, in each of the ways that a page has, without touching the user's own. */
 async function copiedBy(page, button) {
   await page.evaluate(() => {
     window.copied = {};
     window.setData ??= DataTransfer.prototype.setData;
     DataTransfer.prototype.setData = (type, value) => void (window.copied[type] = value);
+    navigator.clipboard.write = async ([item]) => {
+      window.copied = Object.fromEntries(await Promise.all(item.types.map(async (type) => [type, await (await item.getType(type)).text()])));
+    };
+    navigator.clipboard.writeText = async (t) => void (window.copied["text/plain"] = t);
   });
   await page.click(button);
-  await page.waitForFunction(() => window.copied["text/plain"]);
+  await page.waitForFunction(() => Object.keys(window.copied).length);
   return page.evaluate(() => ((DataTransfer.prototype.setData = window.setData), window.copied));
 }
 
@@ -1352,21 +1356,10 @@ async function equations() {
     await d.saveAs(path);
     return { name: d.suggestedFilename(), mimeType: "", buffer: readFileSync(path) };
   };
-  /** What goes on the clipboard, without touching the user's own. */
   const copy = async (name) => {
-    await page.evaluate(() => {
-      window.copied = {};
-      window.setData ??= DataTransfer.prototype.setData;
-      DataTransfer.prototype.setData = (type, value) => void (window.copied[type] = value);
-      navigator.clipboard.write = async ([item]) => {
-        for (const type of item.types) window.copied[type] = await (await item.getType(type)).text();
-      };
-      navigator.clipboard.writeText = async (t) => void (window.copied["text/plain"] = t);
-    });
-    await press(name);
-    await page.waitForFunction(() => Object.keys(window.copied).length);
+    const copied = await copiedBy(page, `#page-chemistry button:text-is("${name}")`);
     await page.waitForFunction(() => document.querySelector("#chem-saved").textContent);
-    return page.evaluate(() => ((DataTransfer.prototype.setData = window.setData), window.copied));
+    return copied;
   };
 
   await page.click("#to-chemistry");

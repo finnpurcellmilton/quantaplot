@@ -6517,6 +6517,18 @@ async function colours() {
   check("unless a width is typed", (await wide()) === "1.5" && !(await page.isVisible("#thin")), await wide());
   await page.fill("#line", "1");
   await settled();
+
+  // a second panel needs two columns
+  await page.click("#add-panel");
+  const wider = await page.inputValue("#size");
+  await page.selectOption("#letters", "A");
+  await settled();
+  const bar = await page.locator("#panels .segments button").allInnerTexts();
+  check("the buttons for the panels have the letters of the figure", bar.join() === "Whole figure,A,B", bar.join());
+  await page.locator("#panels .segments button").first().click();
+  await page.click('#panel-list [aria-label="Remove panel B"]');
+  await settled();
+  check("a figure gets its old width back when its second panel goes", wider === "17.1" && (await page.inputValue("#size")) === "8.3", `${wider}, then ${await page.inputValue("#size")}`);
 }
 
 try {

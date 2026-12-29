@@ -83,7 +83,8 @@ for (const id of ["as", "amps", "exo", "taken", "flat", "stack", "log", "xlog"])
 input("spacing").addEventListener("input", draw);
 for (const id of ["font", "line", "xlabel", "ylabel", "at"]) input(id).addEventListener("input", draw);
 input("font").addEventListener("change", structures.list);
-for (const id of ["ratio", "legend", "letters", "above", "frame"]) select(id).addEventListener("change", draw);
+for (const id of ["ratio", "legend", "above", "frame"]) select(id).addEventListener("change", draw);
+select("letters").addEventListener("change", update);
 for (const id of ["tint", "grid"]) input(id).addEventListener("change", draw);
 for (const id of ["rlabel", "xstep", "ystep"]) input(id).addEventListener("input", draw);
 for (const [side, ids] of [["left", ["y0", "y1"]], ["right", ["r0", "r1"]]] as const) {
@@ -135,6 +136,7 @@ createLooks($("looks"), {
   use(l) {
     // looks that were kept until version 0.34 don't say that they had its colours
     const had: Look["controls"] = { "old-colors": true, ...l.controls };
+    if (had.size !== undefined) input("one-column").value = "";
     const mine = Object.fromEntries(LOOK.flatMap((id) => (had[id] === undefined || (id === "marks" && isStyle(String(had[id]))) ? [] : [[id, had[id]]])));
     setControls(mine);
     const traces = now.traces.filter((t) => t.scan === undefined);
@@ -186,6 +188,7 @@ select("columns").addEventListener("change", () => {
   draw();
 });
 select("size").addEventListener("change", () => {
+  input("one-column").value = "";
   size();
   structures.list();
   draw();

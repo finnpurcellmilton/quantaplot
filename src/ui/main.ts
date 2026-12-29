@@ -16,6 +16,7 @@ import { size } from "./styling";
 import { chemistry, measure, micrographs, notes, past, prepare, structures, writeup } from "./tools";
 // these only listen to the page, and need the tools to be there
 import "./settings";
+import { suitPanels } from "./styling";
 import "./examples";
 
 const picker = input("file");
@@ -43,6 +44,7 @@ $("clear").addEventListener("click", () => {
   writeup.reset();
   setCrystals([]);
   [now.panels, now.active, now.whole] = [[], 0, false];
+  suitPanels(2);
   now.traces = [];
   notes.reset();
   [now.heights, now.onRight, now.gap, now.halfGap, now.parked] = [{}, new Set(), undefined, ["", ""], {}];

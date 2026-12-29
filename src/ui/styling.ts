@@ -32,6 +32,18 @@ input("line").addEventListener("input", sayThin);
 export function restyle(): void {
   if ([input("font").value, input("line").value].join() === now.styled) size();
 }
+/** The width that a figure with several panels takes, by that of one column in the same journal. */
+const TWO_COLUMNS: Record<string, string> = { "8.3": "17.1", "8.46": "17.78", "8.9": "18.3", "9": "19", "8": "18" };
+/**
+ * A second panel beside the first needs the width of two columns, and without it the figure gets its old width back,
+ * unless the user chose another one in between. `Was` is how many there were.
+ */
+export function suitPanels(was: number): void {
+  const [width, one] = [select("size"), input("one-column")];
+  if (was < 2 && beside() > 1 && TWO_COLUMNS[width.value]) [one.value, width.value] = [width.value, TWO_COLUMNS[width.value]];
+  else if (beside() < 2 && TWO_COLUMNS[one.value] === width.value) width.value = one.value;
+  restyle();
+}
 export function size(): void {
   const s = style();
   [input("font").value, input("line").value] = s;

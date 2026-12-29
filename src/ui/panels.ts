@@ -19,7 +19,7 @@ import { offer } from "./pages";
 import { leave } from "./pointer";
 import { bringBack, snapshot } from "./restoring";
 import { anything, chooseScale, filled, firstGroup, ownView } from "./scale";
-import { restyle } from "./styling";
+import { restyle, suitPanels } from "./styling";
 import { insets, measure, micrographs, notes, past, structures, writeup } from "./tools";
 
 /** The letter of a panel in the text. An inset has that of the panel around it. */
@@ -217,9 +217,6 @@ export function openPanel(i: number): void {
   });
 }
 
-/** The width that a figure with several panels takes, by that of one column in the same journal. */
-const TWO_COLUMNS: Record<string, string> = { "8.3": "17.1", "8.46": "17.78", "8.9": "18.3", "9": "19", "8": "18" };
-
 /** What the tools of a new panel stand at. */
 const FRESH = () => {
   const s = { measure: measure.swap(), micrographs: micrographs.swap() };
@@ -242,6 +239,7 @@ function toolsAbout(group: string): object {
  * `fill` puts something of one kind into it instead, such as a plot about a micrograph.
  */
 export function addPanel(fill?: () => void, kind = IMAGE): void {
+  const was = beside();
   const ticked = new Set(each(() => now.traces.filter((t) => t.visible).map((t) => t.id)).flat());
   const used = new Set(each(() => now.group));
   const unseen = fill ? undefined : micrographs.next(new Set(each(() => (now.group === IMAGE ? micrographs.current()?.id : undefined))));
@@ -254,12 +252,11 @@ export function addPanel(fill?: () => void, kind = IMAGE): void {
     now.panels = [{ wide: false, state: null }];
     now.active = 0;
   }
-  if (beside() < 2) select("size").value = TWO_COLUMNS[select("size").value] ?? select("size").value;
   now.panels[now.active].state = leavePanel();
   now.panels.push({ wide: false, state: null });
   [now.active, now.wideNow, now.whole, now.kept] = [now.panels.length - 1, false, false, null];
   [now.heights, now.onRight, now.gap, now.halfGap] = [{}, new Set(), undefined, ["", ""]];
-  restyle();
+  suitPanels(was);
   asNew(OWN_CONTROLS);
   for (const t of now.traces) t.visible = fresh !== undefined && ticked.has(t.id) && groupOf(t) === next;
   [now.normalise, now.normaliseChosen] = ["none", false];
@@ -316,6 +313,7 @@ function addInset(): void {
 
 function removePanel(i: number): void {
   const before = snapshot();
+  const was = beside();
   const what = nameOf(i);
   const hosts = hostsOf(now.panels);
   // what is drawn inside it goes with it, unless nothing else would be left
@@ -332,7 +330,7 @@ function removePanel(i: number): void {
   now.active = now.panels.indexOf(mine);
   if (!several()) [now.panels, now.active, now.whole] = [[], 0, false];
   now.wideNow = now.panels[now.active]?.wide ?? false;
-  restyle();
+  suitPanels(was);
   now.unsaved = true;
   update();
   offer(`${what} was removed. Its traces are still in the list.`, "Bring it back", () => bringBack(before));
@@ -367,10 +365,11 @@ function movePanel(i: number, by: -1 | 1): void {
 }
 /** Draw a panel inside the one before it, or on its own again. */
 export function setInset(i: number, inset: Inset | undefined, fresh = false): void {
+  const was = beside();
   const { inset: _, ...rest } = now.panels[i];
   now.panels[i] = { ...rest, ...(inset && { inset, wide: false }) };
   now.wideNow = now.panels[now.active].wide;
-  restyle();
+  suitPanels(was);
   if (fresh) fitInset(i);
   now.unsaved = true;
   update();

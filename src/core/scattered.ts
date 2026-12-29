@@ -1,6 +1,6 @@
 import { list } from "./labels";
 import { CITE, type Source } from "./sources";
-import { cumulants, debyeLength, diameterOf, henry, isWeight, meanOf, scattering, sizeBelow, sizePeaks, WATER_INDEX, waterPermittivity, waterViscosity, zetaFrom, type Cumulants, type SizePeak, type Sizing, type Weight } from "./sizing";
+import { cumulants, debyeLength, diameterOf, henry, isWeight, meanOf, sampleOf, scattering, sizeBelow, sizePeaks, WATER_INDEX, waterPermittivity, waterViscosity, zetaFrom, type Cumulants, type SizePeak, type Sizing, type Weight } from "./sizing";
 import { plusMinus } from "./sizes";
 import type { Trace } from "./trace";
 import { figure, full, type Report } from "./working";
@@ -31,8 +31,8 @@ const weightOf = (t: Pick<Curve, "yUnit">): Weight | "" => (isWeight(t.yUnit) ? 
 const by = (w: Weight | ""): string => (w ? ` by ${w}` : "");
 /** A polydispersity index has three decimals by custom. */
 export const pd = (v: number): string => minus(v.toFixed(3));
-/** In words, how far the sizes of a sample are apart. */
-export const pdiText = (pdi: number): string => (pdi < 0.1 ? "nearly all of one size" : pdi < 0.4 ? "moderately spread" : "widely spread");
+/** In words, how broad a sample is. Even at 0.1, the sizes spread by a third of their mean, counted by the light. */
+export const pdiText = (pdi: number): string => (pdi < 0.1 ? "narrow distribution" : pdi < 0.4 ? "moderately broad" : "broad");
 
 /** Above this a sample is too broad for the mean and the distribution to be relied on. */
 const BROAD = 0.5;
@@ -43,6 +43,17 @@ const SINKS = 3000;
 const countsWhole = (t: Curve): boolean => /anton paar|litesizer/i.test(t.recorded?.instrument ?? "");
 /** The size below which this share, in %, of a distribution lies, as the program of the instrument finds it. */
 export const sizeUnder = (t: Curve, share: number): number => sizeBelow(t, share, countsWhole(t));
+
+/** The peaks that more than half of the runs have at about the same size, the largest of each first. */
+export function samePeaks(runs: SizePeak[][]): SizePeak[][] {
+  const groups: { of: Set<number>; peaks: SizePeak[] }[] = [];
+  for (const { q, i } of runs.flatMap((l, i) => l.map((q) => ({ q, i }))).sort((a, b) => b.q.area - a.q.area)) {
+    const near = groups.find((g) => !g.of.has(i) && Math.abs(Math.log(q.mean / g.peaks[0].mean)) < Math.log(1.6));
+    if (near) near.of.add(i), near.peaks.push(q);
+    else groups.push({ of: new Set([i]), peaks: [q] });
+  }
+  return groups.filter((g) => g.of.size > runs.length / 2).map((g) => g.peaks);
+}
 
 export function sizesReport(t: Curve, mates: Curve[] = [t]): Report {
   const w = weightOf(t);
@@ -80,10 +91,15 @@ export function sizesReport(t: Curve, mates: Curve[] = [t]): Report {
     if (s.sd > 0.1 * s.mean) out.cautions.push(`The repeats differ by ${((100 * s.sd) / s.mean).toFixed(0)}%. The sample may be clumping or settling. Look whether the sizes rise from one run to the next.`);
   }
   out.sources.push(CITE.iso22412, CITE.bhattacharjee);
-  const mean = means.length > 1 ? `a Z-average diameter of ${spread(means)} nm (n = ${means.length})${pdis.length > 1 ? ` and a polydispersity index of ${spread(pdis)}` : ""}` : said.mean !== undefined ? `a Z-average diameter of ${nm(said.mean)} nm${said.pdi !== undefined ? ` and a polydispersity index of ${pd(said.pdi)}` : ""}` : "";
-  const tops = p ? `${peaks.length > 1 ? "peaks" : "a peak"}${by(w)} at ${list(peaks.slice(0, 3).map((q) => `${nm(q.mean)} nm (${q.area.toFixed(0)}%)`))}` : "";
+  // where runs are put together, all numbers are their means, under the name of the sample
+  const several = Math.max(means.length, mains.length) > 1;
+  const one = said.mean !== undefined ? `a Z-average diameter of ${nm(said.mean)} nm${said.pdi !== undefined ? ` and a polydispersity index of ${pd(said.pdi)}` : ""}` : "";
+  const mean = !several ? one : means.length > 1 ? `a Z-average diameter of ${spread(means)} nm${pdis.length > 1 ? ` and a polydispersity index of ${spread(pdis)}` : ""}` : "";
+  const heads = several ? samePeaks(repeats.map((q) => sizePeaks(q))).map((g) => ({ at: spread(g.map((q) => q.mean)), area: statsOf(g.map((q) => q.area)).mean })) : peaks.map((q) => ({ at: nm(q.mean), area: q.area }));
+  const tops = heads.length ? `${heads.length > 1 ? "peaks" : "a peak"}${by(w)} at ${list(heads.slice(0, 3).map((q) => `${q.at} nm (${q.area.toFixed(0)}%)`))}` : "";
+  const found = [mean, tops].filter(Boolean).join(", with ") || "no particles";
   out.written = {
-    result: `${t.name}: ${[mean, tops].filter(Boolean).join(", with ") || "no particles"}.`,
+    result: `${several ? `${sampleOf(t.name)} (means \u00b1 standard deviations, n = ${Math.max(means.length, mains.length)})` : t.name}: ${found}.`,
     method: [{ text: `Sizes of peaks are the means of the classes of size in them, each weighted by its share of the ${w || "distribution"}.`, ...(w === "intensity" && { cites: [CITE.iso22412] }) }, ...(means.length > 1 ? [{ text: "Values are means and standard deviations of repeated measurements." }] : [])],
   };
   return out;
@@ -186,8 +202,10 @@ export function cumulantReport(t: Curve, typed: Typed = {}, until?: number): Rep
 
   if (f.pdi > BROAD) out.cautions.push(`With a polydispersity index of ${pd(f.pdi)}, one parabola describes the curve poorly, and the size depends on where the fit ends. Take it as a rough guide.`);
   if (s.mean !== undefined && f.diameter !== undefined && Math.abs(f.diameter / s.mean - 1) > 0.05) out.cautions.push(`This is ${Math.abs(100 * (f.diameter / s.mean - 1)).toFixed(0)}% ${f.diameter > s.mean ? "more" : "less"} than the program of the instrument gives. ${Object.values(typed).some((v) => v !== undefined) ? "You changed what the size is worked out with. " : ""}For broad samples the two differ because they fit another part of the curve. Give the one from the program, unless you know why it is wrong.`);
-  const end = tail(t);
-  if (end > 0.04 * f.intercept && f.intercept > 0.05) out.cautions.push(`The curve ends at ${figure(end, 2)} and not at zero. Clumps or dust that move slowly do that.`);
+  const [slow, end] = [slowShare(t, f), tail(t)];
+  const high = end > 0.04 * f.intercept && f.intercept > 0.05 ? `The curve ends at ${figure(end, 2)} and not at zero. ` : "";
+  if (slow) out.cautions.push(`${high}About ${(100 * slow).toFixed(0)}% of the light comes from something that moves much more slowly than the rest, such as dust, clumps or a few large particles. Without it, the size would come out ${slow < 0.35 ? "smaller by about as much" : "much smaller"}. Filter the sample or let it stand, and measure again.`);
+  else if (high) out.cautions.push(`${high}Clumps or dust that move slowly do that.`);
   if (f.intercept < 0.2) out.cautions.push(`The intercept is only ${figure(f.intercept, 2)}. Too little light from the particles, light that is scattered more than once, or fluorescence lowers it. Try another concentration.`);
   if (f.intercept > 1.05) out.cautions.push(`The intercept is ${figure(f.intercept, 3)}, and it can\u2019t be above 1. This can be g_{2} and not g_{2} \u2212 1, or there was dust in the light.`);
   out.written = {
@@ -195,6 +213,20 @@ export function cumulantReport(t: Curve, typed: Typed = {}, until?: number): Rep
     method: [{ text: `Hydrodynamic diameters and polydispersity indices were obtained with the method of cumulants, from a parabola fitted to the logarithm of the field correlation function ${until !== undefined ? "" : "until it had fallen to at most a tenth of its start "}with weights of (g_{2} \u2212 1)^{2}, and the Stokes\u2013Einstein equation.`.replace(/ {2,}/g, " "), cites: [CITE.koppel, CITE.iso22412] }],
   };
   return out;
+}
+
+/** From this share of the light on, what moves slowly is worth a word: it makes the size as much larger. */
+const DUST = 0.06;
+/**
+ * The share of the light from dust and clumps: what is left of g\u2081 at 8 to 16 times the delay of its decay. Samples without
+ * them leave about 1% there, even with a polydispersity index of 0.4. Dust has mostly moved on by the end of a long
+ * correlogram, so that says nothing. Nothing is found where it can be the scatter of the readings.
+ */
+function slowShare({ x, y }: Pick<Curve, "x" | "y">, f: Cumulants): number | undefined {
+  const v = [...y].filter((_, i) => x[i] * f.rate >= 8e6 && x[i] * f.rate <= 16e6);
+  if (v.length < 4 || !(f.intercept > 0.05)) return undefined;
+  const { mean, sd } = statsOf(v);
+  return mean - (2 * sd) / Math.sqrt(v.length) > DUST ** 2 * f.intercept ? Math.sqrt(mean / f.intercept) : undefined;
 }
 
 /** Where the last tenth of a correlogram lies, which should be zero. */
@@ -259,6 +291,23 @@ export function zetaOf(t: Curve, o: ZetaTyped): ZetaValue | string {
 
 const MODEL_NAME: Record<Exclude<Model, "file">, string> = { smoluchowski: "Smoluchowski\u2019s equation", huckel: "H\u00fcckel\u2019s equation", henry: "Henry\u2019s equation" };
 
+/** The equation behind the value in a file: as it says, or as that value and the mobility show. */
+function equationIn(t: Curve): string | undefined {
+  const [s, v] = [t.sizing, zetaOf(t, { model: "smoluchowski" })];
+  if (s?.model || typeof v === "string" || !s?.zeta) return s?.model;
+  const factor = (1.5 * v.zeta) / s.zeta;
+  return Math.abs(factor - 1.5) < 0.05 ? "Smoluchowski" : Math.abs(factor - 1) < 0.03 ? "H\u00fcckel" : undefined;
+}
+
+/** So many mM of a salt with single charges conduct about 1 mS/cm. */
+const SALT = 7.5;
+/** How far Smoluchowski\u2019s equation is off for small particles in this liquid. */
+function smallOnes(s: Sizing): string {
+  const reach = debyeLength(s.conductivity ? SALT * s.conductivity : 1, s.temperature ?? 25);
+  const times = list([5, 50, 500].map((d) => (1.5 / henry(d / 2 / reach)).toFixed(1)));
+  return `Smoluchowski\u2019s equation is for particles much larger than the reach of the charges around them, which is about ${reach.toFixed(reach < 2 ? 1 : 0)} nm ${s.conductivity ? "here, going by the conductivity" : "in 1 mM of salt"}. For diameters of 5, 50 and 500 nm, the true value is about ${times} times this one.${s.mobility === undefined ? "" : " Henry\u2019s equation works it out from the diameter and the salt."}`;
+}
+
 export function zetaReport(t: Curve, o: ZetaTyped, mates: Curve[] = [t]): Report | string {
   const v = zetaOf(t, o);
   if (typeof v === "string") return v;
@@ -266,6 +315,7 @@ export function zetaReport(t: Curve, o: ZetaTyped, mates: Curve[] = [t]): Report
   const curve = meanOf(t);
   const out: Report = { results: [], steps: [], cautions: [], sources: [CITE.delgado, CITE.bhattacharjee], written: { result: "", method: [] } };
   const named = o.model === "file" ? "" : MODEL_NAME[o.model];
+  const theirs = v.from === "file" ? equationIn(t) : undefined;
   out.results.push({ name: "Zeta potential", value: `${mv(v.zeta)} mV`, note: v.from === "file" ? "from the file" : v.from === "curve" ? "the mean of the curve" : `with ${named}` });
   if (v.from === "mobility" && s.zeta !== undefined) out.results.push({ name: "In the file", value: `${mv(s.zeta)} mV` });
   if (Number.isFinite(v.sd)) out.results.push({ name: "Width of the distribution", value: `${mv(v.sd)} mV`, note: "standard deviation" });
@@ -289,11 +339,13 @@ export function zetaReport(t: Curve, o: ZetaTyped, mates: Curve[] = [t]): Report
     if (moved && isWater(s.liquid)) out.steps.push(`So is the viscosity. The ${figure(s.viscosity!)} mPa\u00b7s in the file ${s.temperature === undefined ? "belong to another temperature" : `belong to ${figure(s.temperature, 3)} \u00b0C`}.`);
     else if (moved) out.cautions.push(`The viscosity is still the one in the file${s.temperature === undefined ? "" : `, for ${figure(s.temperature, 3)} \u00b0C`}. Type that of ${s.liquid ?? "the liquid"} at ${figure(v.temperature!, 3)} \u00b0C.`);
     if (o.model === "henry") out.sources.push(CITE.ohshima);
-  } else if (v.from === "file") out.steps.push(`The program of the instrument measured how fast the particles move in the field${s.model ? ` and turned that into \u03b6 with ${s.model}\u2019s equation` : ""}. ${Math.abs(curve.mean - v.zeta) > 1 ? "It takes its mean from the phase of the light, which can differ from the mean of the curve." : ""}`.trim());
+  } else if (v.from === "file") out.steps.push(`The program of the instrument measured how fast the particles move in the field${theirs ? ` and turned that into \u03b6 with ${theirs}\u2019s equation` : ""}. ${Math.abs(curve.mean - v.zeta) > 1 ? "It takes its mean from the phase of the light, which can differ from the mean of the curve." : ""}`.trim());
   out.steps.push("As a rule of thumb, charge alone keeps particles in water apart when \u03b6 is above about +30 mV or below about \u221230 mV. Particles with long ligands or polymers on them can be stable at zero. A zeta potential belongs to one pH and one concentration of salt, so give both with it.");
 
   if (o.model === "file" || o.model === "smoluchowski") {
-    if (s.liquid && !isWater(s.liquid) && !/nacl|kcl|pbs|buffer|saline|water/i.test(s.liquid)) out.cautions.push(`The liquid is ${s.liquid}. In liquids with a low permittivity, charges reach far, and H\u00fcckel\u2019s equation suits better than Smoluchowski\u2019s.`);
+    if (isWater(s.liquid) || /nacl|kcl|pbs|buffer|saline|water/i.test(s.liquid!)) {
+      if (o.model === "smoluchowski" || theirs === "Smoluchowski") out.cautions.push(smallOnes(s));
+    } else out.cautions.push(`The liquid is ${s.liquid}. In liquids with a low permittivity, charges reach far, and H\u00fcckel\u2019s equation suits better than Smoluchowski\u2019s.`);
   }
   if (v.ka !== undefined && Math.abs(v.zeta) > 50) out.cautions.push("Henry\u2019s equation is for zeta potentials below about 50 mV. Above that, the cloud of charges lags behind the particle, and the true value is larger.");
   if ((s.conductivity ?? 0) > 5) out.cautions.push(`The conductivity is ${figure(s.conductivity!, 3)} mS/cm. In so much salt the current heats the sample and wears the electrodes. Look whether the values drift from run to run.`);
@@ -302,9 +354,9 @@ export function zetaReport(t: Curve, o: ZetaTyped, mates: Curve[] = [t]): Report
   if (highest > 0 && Math.max(t.y[0], t.y[t.y.length - 1]) > 0.05 * highest) out.cautions.push("The distribution runs out of the range that was measured, so its mean and width are off.");
   if (all.length > 2 && statsOf(all).sd > 5) out.cautions.push(`The repeats scatter by ${mv(statsOf(all).sd)} mV. Bubbles on the electrodes, particles that settle and a pH that drifts do that.`);
   out.written = {
-    result: `${t.name}: a zeta potential of ${all.length > 1 ? `${spread(all)} mV (n = ${all.length})` : `${mv(v.zeta)} mV`}${s.mobility !== undefined && all.length < 2 ? `, from a mobility of ${full(s.mobility, 3)} \u00d7 10^{\u22128} m^{2} V^{\u22121} s^{\u22121}` : ""}.`,
+    result: `${all.length > 1 ? sampleOf(t.name) : t.name}: a zeta potential of ${all.length > 1 ? `${spread(all)} mV (n = ${all.length})` : `${mv(v.zeta)} mV`}${s.mobility !== undefined && all.length < 2 ? `, from a mobility of ${full(s.mobility, 3)} \u00d7 10^{\u22128} m^{2} V^{\u22121} s^{\u22121}` : ""}.`,
     method: [
-      ...(v.from === "mobility" ? [{ text: `Zeta potentials were calculated from the electrophoretic mobility with ${named}${v.ka !== undefined ? `, with f(\u03baa) = ${figure(v.factor!, 3)} for a diameter of ${figure(o.diameter!)} nm and ${figure(o.salt!)} mM of salt` : ""}.`, cites: [o.model === "henry" ? CITE.ohshima : CITE.delgado] as Source[] }] : []),
+      ...(v.from === "mobility" ? [{ text: `Zeta potentials were calculated from the electrophoretic mobility with ${named}${v.ka !== undefined ? `, with f(\u03baa) = ${figure(v.factor!, 3)} for a diameter of ${figure(o.diameter!)} nm and ${figure(o.salt!)} mM of salt` : ""}.`, cites: [o.model === "henry" ? CITE.ohshima : CITE.delgado] as Source[] }] : theirs ? [{ text: `The program of the instrument calculated zeta potentials from the electrophoretic mobility with ${theirs}\u2019s equation.`, cites: [CITE.delgado] as Source[] }] : []),
       ...(all.length > 1 ? [{ text: "Values are means and standard deviations of repeated measurements." }] : []),
     ],
   };

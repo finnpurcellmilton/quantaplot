@@ -15,6 +15,7 @@ import type { Trace } from "../src/core/trace";
 import type { Spectrum } from "../src/core/types";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
 import { caption, methods, type Shown } from "../src/core/writeup";
+import { normal } from "../src/example";
 import { charged, exampleSizes, scattered } from "../src/example-sizes";
 import { openFile, readPasted } from "../src/readers/index";
 import { asParticles, lessOne } from "../src/readers/particles";
@@ -76,7 +77,12 @@ describe("size distributions", () => {
     const r = sizesReport(runs[0], runs);
     expect(r.results.find((q) => /3 repeats/.test(q.name))).toEqual({ name: "Z-average of 3 repeats", value: "100 \u00b1 2 nm", note: "mean and standard deviation" });
     expect(r.results.find((q) => /index of 3/.test(q.name))?.value).toBe("0.05");
-    expect(r.written.result).toContain("(n = 3)");
+    // one sentence for all runs, under the name of the sample, with the peak of all and not of the first
+    expect(r.written.result).toBe("Latex (means \u00b1 standard deviations, n = 3): a Z-average diameter of 100 \u00b1 2 nm and a polydispersity index of 0.05, with a peak by intensity at 106 \u00b1 2 nm (100%).");
+    const second = (t: Trace, at: number) => ({ ...t, y: t.y.map((v, i) => v + (t.x[i] > at && t.x[i] < 1.5 * at ? 1 : 0)) });
+    // a peak that only one of the runs has isn't one of the sample
+    expect(sizesReport(runs[0], [second(runs[0], 3000), runs[1], runs[2]]).written.result).toContain("with a peak by intensity at");
+    expect(sizesReport(runs[0], [second(runs[0], 3000), second(runs[1], 3000), runs[2]]).written.result).toMatch(/with peaks by intensity at 106 \u00b1 2 nm \(9\d%\) and 3\d\d\d nm \([2-5]%\)\.$/);
   });
   test("names without the number of the run", () => {
     expect(["Latex 1", "Latex n2", "Latex_(3)", "TiO_{2} at pH 3, run 2", "gold rep 4", "pH 7", "sample pH 10", "Latex 100", "SiO2"].map(sampleOf)).toEqual(["Latex", "Latex", "Latex", "TiO_{2} at pH 3", "gold", "pH 7", "sample pH 10", "Latex 100", "SiO2"]);
@@ -145,7 +151,30 @@ describe("the fit of a correlogram", () => {
     expect(sizeFrom({ ...t, sizing: undefined }, typed)!.diameter).toBeCloseTo(sizeFrom(t)!.diameter!, 0);
     expect(opticsOf(t, { temperature: 40 }).viscosity).toBeCloseTo(0.653, 2);
     expect(opticsOf({ ...t, sizing: { ...sizing, liquid: "Toluene" } }, { temperature: 40 })).toMatchObject({ water: false, viscosity: 0.89 });
-    expect(cumulantReport({ ...t, y: t.y.map((v) => v + 0.1) })!.cautions.join(" ")).toContain("The curve ends at 0.1 and not at zero");
+    expect(cumulantReport({ ...t, y: t.y.map((v) => v + 0.1) })!.cautions.join(" ")).toContain("The curve ends at 0.1 and not at zero. About 3");
+  });
+  test("dust is noticed, and a broad sample isn\u2019t taken for dust", () => {
+    const x = Float64Array.from({ length: 170 }, (_, i) => 0.5 * 1.1 ** i);
+    const noise = normal(77);
+    // particles whose rates scatter by `wide` (as a factor e^wide), and dust that moves 300 times more slowly
+    const slowly = (dust: number, wide = 0.1) => {
+      const parts = Array.from({ length: 81 }, (_, i) => (i - 40) / 10);
+      const all = parts.reduce((s, u) => s + Math.exp((-u * u) / 2), 0);
+      const field = (t: number) => parts.reduce((s, u) => s + (Math.exp((-u * u) / 2) / all) * Math.exp(-0.01 * Math.exp(wide * u) * t), 0);
+      const y = x.map((t) => 0.9 * ((1 - dust) * field(t) + dust * Math.exp((-0.01 / 300) * t)) ** 2 + 0.0015 * noise());
+      const r = cumulantReport(asTrace({ kind: "acf", xUnit: "lag", yUnit: "", x, y, sizing: { temperature: 25, viscosity: 0.89, index: 1.33, angle: 173, wavelength: 633 } }))!;
+      return { size: Number(/[\d.]+/.exec(r.results[0].value)![0]), pdi: Number(r.results[1].value), dust: r.cautions.find((c) => c.includes("much more slowly")) };
+    };
+    const [clean, tenth] = [slowly(0), slowly(0.1)];
+    expect(clean.dust).toBeUndefined();
+    expect(clean.pdi).toBeLessThan(0.03);
+    expect(tenth.dust).toMatch(/^About (9|10)% of the light comes from something that moves much more slowly than the rest/);
+    // as much as the caution says: 8% more for a tenth of the light
+    expect(tenth.size / clean.size).toBeGreaterThan(1.06);
+    expect(tenth.size / clean.size).toBeLessThan(1.12);
+    const broad = slowly(0, 0.5);
+    expect(broad.pdi).toBeGreaterThan(0.15);
+    expect(broad.dust).toBeUndefined();
   });
 });
 
@@ -197,6 +226,17 @@ describe("zeta potentials", () => {
     if (typeof r === "string") throw new Error(r);
     expect(r.results[0]).toMatchObject({ name: "Zeta potential", note: "with Henry\u2019s equation" });
     expect(r.written.method[0].text).toMatch(/f\(\u03baa\) = 1\.04 for a diameter of 20 nm and 1 mM of salt/);
+    // the program used Smoluchowski\u2019s equation, as its value and the mobility show. 0.4 mS/cm is about 3 mM, where charges reach
+    // 5.5 nm, so that \u03baa is 0.45, 4.5 and 45 and Henry\u2019s function 1.01, 1.14 and 1.43
+    const file = zetaReport({ ...t, name: "Dots, run 2", sizing: { ...said, conductivity: 0.4 } }, { model: "file" });
+    if (typeof file === "string") throw new Error(file);
+    expect(file.cautions).toEqual(["Smoluchowski\u2019s equation is for particles much larger than the reach of the charges around them, which is about 6 nm here, going by the conductivity. For diameters of 5, 50 and 500 nm, the true value is about 1.5, 1.3 and 1.1 times this one. Henry\u2019s equation works it out from the diameter and the salt."]);
+    expect(file.steps.join()).toContain("turned that into \u03b6 with Smoluchowski\u2019s equation");
+    expect(file.written.method[0].text).toBe("The program of the instrument calculated zeta potentials from the electrophoretic mobility with Smoluchowski\u2019s equation.");
+    // with H\u00fcckel\u2019s factor in the file, or Henry\u2019s equation here, there is nothing of the kind to say
+    for (const [sizing, asked] of [[{ ...said, zeta: -45 }, { model: "file" }], [said, { model: "henry", diameter: 20, salt: 1 }]] as const) expect((zetaReport({ ...t, sizing }, asked) as { cautions: string[] }).cautions).toEqual([]);
+    const both = zetaReport({ ...t, name: "Dots, run 1" }, { model: "file" }, [t, { ...t, sizing: { ...said, zeta: -32 } }]);
+    expect(typeof both !== "string" && both.written.result).toBe("Dots: a zeta potential of \u221231.0 \u00b1 1.4 mV (n = 2).");
     const cut = zetaReport(asTrace({ kind: "zeta", ...charged(-148, 6, 1) }), { model: "file" });
     expect(typeof cut !== "string" && cut.cautions[0]).toMatch(/runs out of the range/);
   });

@@ -1,7 +1,7 @@
 import type { FigureLabel } from "../core/figure";
 import { valueAt } from "../core/process";
-import { cumulantReport, isWater, mv, nm, opticsOf, pd, sizeFrom, sizesReport, sizeUnder, spread, zetaOf, zetaReport, type Model, type Optics, type Typed, type ZetaTyped } from "../core/scattered";
-import { sampleOf, sizePeaks, stepOf, type SizePeak } from "../core/sizing";
+import { cumulantReport, isWater, mv, nm, opticsOf, pd, samePeaks, sizeFrom, sizesReport, sizeUnder, spread, zetaOf, zetaReport, type Model, type Optics, type Typed, type ZetaTyped } from "../core/scattered";
+import { sampleOf, sizePeaks, stepOf } from "../core/sizing";
 import type { Trace } from "../core/trace";
 import { figure } from "../core/working";
 import { choice, copyable, el } from "./dom";
@@ -287,16 +287,6 @@ export function scatterTools(p: Parts): ScatterTools {
       groups.set(key, [...(groups.get(key) ?? []), { ...q, of }]);
     });
     return [...groups.values()];
-  }
-  /** The peaks that more than half of the runs have at about the same size, the largest of each first. */
-  function samePeaks(runs: SizePeak[][]): SizePeak[][] {
-    const groups: { of: Set<number>; peaks: SizePeak[] }[] = [];
-    for (const { q, i } of runs.flatMap((l, i) => l.map((q) => ({ q, i }))).sort((a, b) => b.q.area - a.q.area)) {
-      const near = groups.find((g) => !g.of.has(i) && Math.abs(Math.log(q.mean / g.peaks[0].mean)) < Math.log(1.6));
-      if (near) near.of.add(i), near.peaks.push(q);
-      else groups.push({ of: new Set([i]), peaks: [q] });
-    }
-    return groups.filter((g) => g.of.size > runs.length / 2).map((g) => g.peaks);
   }
   function meansNow(list: Trace[]): boolean {
     return zeta.on && (zeta.write === "means" || (zeta.write === "" && together(list.filter((t) => t.kind === "zeta").map((trace) => ({ trace }))).length <= MANY));

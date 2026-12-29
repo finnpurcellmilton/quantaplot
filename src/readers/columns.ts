@@ -95,7 +95,8 @@ export function kindOf(title: string): Kind {
   if (/^g[\s_-]*(value|factor)?$/.test(h)) return "g";
   // Cd is cadmium, and cd/m2 the unit of brightness
   if (/mdeg|circular/.test(h) || /\bCD\b/.test(header) || /^\s*cd\s*$/.test(header)) return "cd";
-  if (/\bht\b|detector voltage/.test(h)) return "ht";
+  // in the name of a sample, HT is "hydrothermal" or "high temperature"
+  if (/^\W*ht\b\W*v?\W*$|\bht\W*volt|detector voltage/.test(h)) return "ht";
   if (/%\s*t\b|\bt\s*%|transmi|^trans\.?$/.test(h)) return "transmittance";
   if (/%\s*r\b|\br\s*%|reflect|^refl?\.$/.test(h)) return "reflectance";
   if (/\babs(olute)?\.?\s+(emission|intensity|irradiance|pl|fluor)/.test(h)) return "emission";

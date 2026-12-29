@@ -732,8 +732,14 @@ describe("titles in other languages, and those that programs write", () => {
     expect(await found(x, y)).toEqual(same(/^[ -\u00ff]*$/.test(x + y) ? 6 : 5, "absorption", "nm", 400, "file"));
   });
 
-  test.each([["Longueur d'onde (nm)", "Intensit\u00e9 d'\u00e9mission (u.a.)"], ["Longitud de onda (nm)", "Emisi\u00f3n (u.a.)"], ["\u6ce2\u957f(nm)", "\u8367\u5149\u5f3a\u5ea6(a.u.)"], ["wavelength_nm", "pl_int"]])("%s with %s is an emission spectrum", async (x, y) => {
+  test.each([["Longueur d'onde (nm)", "Intensit\u00e9 d'\u00e9mission (u.a.)"], ["Longitud de onda (nm)", "Emisi\u00f3n (u.a.)"], ["\u6ce2\u957f(nm)", "\u8367\u5149\u5f3a\u5ea6(a.u.)"], ["wavelength_nm", "pl_int"], ["Longueur d\u2019onde (nm)", "\u00c9mission"]])("%s with %s is an emission spectrum", async (x, y) => {
     expect(await found(x, y)).toEqual(same(/^[ -\u00ff]*$/.test(x + y) ? 6 : 5, "emission", "nm", 400, "file"));
+  });
+
+  test("HT is a detector voltage by itself, and not in the name of a sample", async () => {
+    const kinds = async (...heads: string[]) => (await text([["Wavelength (nm)", ...heads], ...NM.map((nm, i) => [nm, ...heads.map((_, k) => 300 + i + k)])].join("\n"))).map((t) => t.kind);
+    expect(await kinds("HT", "HT (V)", "HT [V]", "HT_V", "HT voltage")).toEqual(Array(5).fill("ht"));
+    expect(await kinds("ZnO_HT", "ZnO-HT 2", "HT 180")).toEqual(Array(3).fill("other"));
   });
 
   test("their units count, and lengths and coefficients stay what they are", async () => {

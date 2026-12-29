@@ -24,7 +24,7 @@ const unaccented = (s: string): string => s.normalize("NFC").replace(/[\u00c0-\u
 export function plainTitle(title: string): string {
   const s = title.replace(/_/g, " ");
   const bare = unaccented(s);
-  if (!ANY.test(bare)) return s;
+  if (!ANY.test(bare)) return bare;
   const all = WORDS.reduce((t, [words, english]) => t.replace(words, ` ${english} `), bare);
   // the "d'" and "de" between two of them say nothing
   return all.replace(/\b(d['\u2019]\s*|d[aeio]\s+)/gi, " ").replace(/\s+/g, " ").trim();

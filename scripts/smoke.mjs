@@ -430,10 +430,16 @@ async function typing() {
   const name = page.locator("#list .name").first();
   await settled(1000);
   const first = await drawings();
-  await name.focus();
-  await page.keyboard.press("End");
-  await page.keyboard.type(" in toluene", { delay: 60 });
-  const during = (await drawings()) - first;
+  // the page types them itself, because on a busy computer the letters of the keyboard can be further apart than a rest
+  const typed = await name.evaluate(async (e, letters) => {
+    for (const letter of letters) {
+      e.value += letter;
+      e.dispatchEvent(new Event("input", { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 60));
+    }
+    return window.drawings;
+  }, " in toluene");
+  const during = typed - first;
   await until(async () => (await drawings()) > first + during);
   await settled(500);
   check("with sixty traces the figure is drawn once the typing rests, and not for each letter", during === 0 && (await drawings()) === first + 1 && (await drawn()), `${during} while typing, ${(await drawings()) - first} in all`);

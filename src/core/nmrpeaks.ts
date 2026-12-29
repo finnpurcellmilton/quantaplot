@@ -1,4 +1,4 @@
-import { multiplet, multipletAs, neighbours, type Multiplet } from "./multiplet";
+import { multiplet, multipletAs, neighbours, SAME_HZ, type Multiplet } from "./multiplet";
 import { quiet } from "./nmr";
 import type { Points } from "./process";
 import { byFluorine, IMPURITIES, isWater, LISTED, SOLVENT } from "./shifts";
@@ -21,7 +21,7 @@ export type Known = { of: "solvent" | "water" | "reference"; name: string };
 export interface Found {
   peaks: NmrPeak[];
   noise: number;
-  /** Clear lines at the very ends, where the filter of the spectrometer bends the baseline. They aren't among the others. */
+  /** Lines at the very ends, where the filter of the spectrometer bends the baseline. `findPeaks` keeps them apart. */
   ends: NmrPeak[];
 }
 
@@ -155,7 +155,7 @@ export function findPeaks(p: Points, mhz: number, least = 0.01, apart: (q: NmrPe
   };
   const kept = all.filter((q) => q.height >= least * (top || 1) && !tall.some((t) => foot(q, t) && !own(q, t)));
   const plain = ({ i, at, height, width }: (typeof all)[number]): NmrPeak => ({ at, height, width, ...(p.y[i] < 0 && { down: true }) });
-  return { peaks: kept.filter(inside).map(plain), noise, ends: kept.filter((q) => !inside(q) && q.height > Math.max(0.05 * top, 20 * noise)).map(plain) };
+  return { peaks: kept.filter(inside).map(plain), noise, ends: kept.filter((q) => !inside(q)).map(plain) };
 }
 
 const turned = new WeakMap<Float64Array, Float64Array>();
@@ -233,9 +233,9 @@ function parted(group: NmrPeak[], mhz: number, low: (a: number, b: number) => nu
 
 /**
  * Put lines together that belong to one signal, and find where each signal ends. `off` is how far the spectrum still
- * has to move to be right, and `water` a line that is taken for water then.
+ * has to move to be right, and `water` a line that is taken for water then. By `split`, the magnet splits every line.
  */
-export function signalsOf(p: Points, found: Found, nucleus: string, mhz: number, solvent?: string, off = 0, water?: number): Signal[] {
+export function signalsOf(p: Points, found: Found, nucleus: string, mhz: number, solvent?: string, off = 0, water?: number, split = Number.NaN): Signal[] {
   const { peaks, noise } = found;
   const f = mhz || 1;
   const groups: NmrPeak[][] = [];
@@ -247,6 +247,7 @@ export function signalsOf(p: Points, found: Found, nucleus: string, mhz: number,
       const of = carbon.get(q);
       const mine = of && groups.find((g) => carbon.get(g[0]) === of);
       if (mine) mine.push(q);
+      else if (last?.length === 1 && !of && !carbon.get(last[0]) && Math.abs((q.at - last[0].at) * f - split) < SAME_HZ) last.push(q);
       else groups.push([q]);
     } else if (last && (q.at - last[last.length - 1].at) * f < 20) last.push(q);
     else groups.push([q]);
@@ -286,7 +287,7 @@ export function signalsOf(p: Points, found: Found, nucleus: string, mhz: number,
     };
     const from = walk(first, -1, before);
     const to = walk(last, 1, after);
-    const known = knownOf(g, nucleus, mhz, solvent, off, narrowest(peaks), carbon, water);
+    const known = knownOf(g, nucleus, mhz, solvent, off, narrowest(peaks), carbon, water, split);
     return { from, to, peaks: g, ...(known && { known }) };
   }).map((s, k, list) => {
     // two neighbours share the place between them
@@ -299,15 +300,44 @@ export function signalsOf(p: Points, found: Found, nucleus: string, mhz: number,
   });
 }
 
-/** Does another line of about the same height stand so near that the two are a doublet, and neither is a single line? */
-export const paired = (q: NmrPeak, peaks: NmrPeak[], mhz: number, least: number): boolean =>
+/**
+ * Does another line of about the same height stand so near that the two are a doublet, and neither is a single line?
+ * Where the magnet splits every line by so many Hz, `split`, that is no doublet.
+ */
+export const paired = (q: NmrPeak, peaks: NmrPeak[], mhz: number, least: number, split = Number.NaN): boolean =>
   peaks.some((o) => {
     const d = Math.abs(o.at - q.at) * (mhz || 1);
-    return o !== q && d < 20 && d > Math.max(least, q.width) && o.height > 0.6 * q.height && q.height > 0.6 * o.height;
+    return o !== q && d < 20 && d > Math.max(least, q.width) && !(Math.abs(d - split) < SAME_HZ) && o.height > 0.6 * q.height && q.height > 0.6 * o.height;
   });
 
+/**
+ * By how many Hz the magnet splits every line when its shims are off. Then what is always one line, such as that of
+ * CHCl_{3} or TMS, is two, and nearly all others are split by the same. No coupling does that.
+ */
+export function splitByMagnet(peaks: NmrPeak[], nucleus: string, mhz: number, solvent?: string, off = 0, water?: number): { by: number; name: string } | undefined {
+  const f = mhz || 1;
+  const twins = (q: NmrPeak) => peaks.filter((o) => o !== q && Math.min(o.height, q.height) > 0.4 * Math.max(o.height, q.height)).map((o) => Math.abs(o.at - q.at) * f);
+  const narrow = narrowest(peaks);
+  const single = expected(nucleus, solvent, water).filter((e) => nucleus === "13C" || e.shape === "s").flatMap((e) => {
+    const there = peaks.filter((q) => Math.abs(q.at + off - e.at) < e.sure + 3 / f && fits(e, q.width, narrow));
+    if (!there.length) return [];
+    const q = there.reduce((a, b) => (b.height > a.height ? b : a));
+    return [{ q, name: e.name, by: Math.min(...twins(q)), there: there.filter((o) => o.height > 0.1 * q.height) }];
+  });
+  if (!single.length) return undefined;
+  const { by, name } = single[0];
+  const isSplit = (q: NmrPeak) => twins(q).some((d) => Math.abs(d - by) < SAME_HZ);
+  // a line that is still single there means that the two are a doublet of the sample
+  if (!(by > 0.8 && by < 6) || !single.every((s) => s.there.every(isSplit))) return undefined;
+  const others = peaks.filter((q) => !single.some((s) => Math.abs(q.at - s.q.at) * f < 20));
+  // two or three protons of a ring can couple with one another, and with nothing else
+  const signals = others.filter((q, i) => !i || (q.at - others[i - 1].at) * f > 20).length;
+  const sum = (list: NmrPeak[]) => list.reduce((s, q) => s + q.height, 0);
+  return signals > 2 && sum(others.filter(isSplit)) > 0.8 * sum(others) ? { by, name } : undefined;
+}
+
 /** The solvent, water or the reference, when that is most of a signal. `carbon` says which lines are those of the solvent. */
-export function knownOf(g: NmrPeak[], nucleus: string, mhz: number, solvent?: string, off = 0, narrow = 0, carbon?: Map<NmrPeak, Expected>, water?: number): Known | undefined {
+export function knownOf(g: NmrPeak[], nucleus: string, mhz: number, solvent?: string, off = 0, narrow = 0, carbon?: Map<NmrPeak, Expected>, water?: number, split?: number): Known | undefined {
   const tall = g.reduce((a, b) => (b.height > a.height ? b : a));
   const mine = carbon?.get(tall);
   if (mine) return { of: mine.of, name: mine.name };
@@ -318,7 +348,7 @@ export function knownOf(g: NmrPeak[], nucleus: string, mhz: number, solvent?: st
   // two lines alike are a doublet of the sample, except for HDO, which deuterium splits a little
   const least = known.of === "water" && !DRY.includes(solvent!) ? 3.5 : 1.5;
   const single = expected(nucleus, solvent, water).some((e) => e.of === known.of && e.name === known.name && e.shape === "s" && Math.abs(e.at - tall.at - off) <= e.near);
-  if (single && paired(tall, g, mhz, least)) return undefined;
+  if (single && paired(tall, g, mhz, least, split)) return undefined;
   // the others are single lines, or narrow ones
   const near = g.filter((q) => Math.abs(q.at - tall.at) < 0.03).reduce((s, q) => s + q.height, 0);
   return near > 0.6 * g.reduce((s, q) => s + q.height, 0) ? known : undefined;

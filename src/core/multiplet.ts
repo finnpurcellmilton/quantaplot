@@ -40,6 +40,18 @@ export function neighbours(name: string): number[] | null {
   return of.length && of.every((n) => n > 0) ? of : null;
 }
 
+/** The same pattern without one splitting of about so many Hz, for one that is no coupling. */
+export function unsplit(m: Multiplet, by: number): Multiplet {
+  const n = neighbours(m.name);
+  const i = m.J.reduce((best, J, k) => (Math.abs(J - by) < Math.abs(m.J[best] - by) ? k : best), 0);
+  if (!n || n.length !== m.J.length || !(Math.abs(m.J[i] - by) < SAME_HZ)) return m;
+  // a coupling as large as this splitting makes a triplet with it, and is a doublet without it
+  const left = n.map((v, k) => (k === i ? v - 1 : v));
+  return { ...m, name: left.filter((v) => v > 0).map((v) => LETTER[v]).join("") || "s", J: m.J.filter((_, k) => left[k] > 0) };
+}
+/** Two distances between lines that differ by less than this can be the same one. */
+export const SAME_HZ = 0.4;
+
 const row = new Map<number, number[]>();
 /** A row of Pascal's triangle, adding up to 1. */
 function shares(n: number): number[] {

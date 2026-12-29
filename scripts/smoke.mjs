@@ -5497,6 +5497,15 @@ async function heat() {
   await settled();
   check("a polymer gives a crystallinity", /Crystallinity [789]\.\d%/.test(await answer()), (await answer()).slice(0, 900));
   await page.screenshot({ path: join(pictures, "dsc.png"), fullPage: true });
+  await page.locator("#writeup summary").first().click();
+  await settled();
+  const caption = () => page.locator("#writeup .text").first().innerText();
+  check("the caption says what the labels give", (await caption()).includes("Labels give peak and glass transition temperatures in \u00b0C."), await caption());
+  await page.selectOption('[aria-label="What is written at the peaks"]', "heats");
+  await settled();
+  check("a glass transition has no enthalpy there", (await caption()).includes("Labels give peak and glass transition temperatures in \u00b0C, and the enthalpies of the peaks."), await caption());
+  await page.selectOption('[aria-label="What is written at the peaks"]', "both");
+  await settled();
   const up = await strokes();
   await page.selectOption("#exo", "down");
   await settled();
@@ -5555,7 +5564,7 @@ async function heat() {
   if (!(await page.locator("#writeup").evaluate((d) => d.open))) await page.locator("#writeup summary").first().click();
   await settled();
   const words = await page.locator("#writeup").innerText();
-  check("the text says what was done", words.includes("in % of that at 300 \u00b0C") && words.includes("DTG curve of"), words.slice(0, 1500));
+  check("the text says what was done", words.includes("in % of that at 300 \u00b0C") && words.includes("DTG curve of") && words.includes("Labels give mass changes in % of the mass at 300 \u00b0C."), words.slice(0, 1500));
   const was = [await page.locator("#figure svg").first().innerHTML(), await answer()];
   const work = await download(page, "#work");
   page = await open();

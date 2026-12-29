@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { crystalReport, patternReport, sizeText, xrdPeakReport } from "../src/core/diffracted";
+import { runs } from "../src/core/docx";
 import { recorded, searchSpots, squareOf, transformed } from "../src/core/diffraction";
 import { elementsReport, explain } from "../src/core/elements";
 import { KNOWN, ringsOf } from "../src/core/lattice";
@@ -170,6 +171,9 @@ describe("a crystal that explains only some of what is there", () => {
     const read = { spots: spots.map((s, i) => ({ ...s, plane: solution.planes[i] })), solution, step: 0.02 };
     const r = latticeReport(p, read as unknown as Parameters<typeof latticeReport>[1])!;
     expect(r.written.result).toMatch(/2 of the 3 spots match Au along the \[1.*\] zone axis\.$/);
+    // in Word, a direction isn't something to fill in
+    expect(runs(r.written.result).filter((q) => q.gap)).toEqual([]);
+    expect(runs("along [1\u03050 12] of [sample]").filter((q) => q.gap)).toEqual([{ text: "[sample]", gap: true }]);
     expect(r.cautions[0]).toContain("1 of the 3 spots doesn\u2019t fit Au.");
   });
 });

@@ -30,8 +30,10 @@ export interface Page {
 
 /** What stands in square brackets in names, such as [Ru(bpy)3]Cl2 or benzo[a]pyrene. */
 export const bracketed = (names: string): Set<string> => new Set(plain(names).match(/\[[^[\]]+\]/g));
+/** A direction in a crystal, such as [110], with bars over what is negative. */
+const DIRECTION = /^\[[\d\u0305 ]+\]$/;
 
-/** Split text at `_{}`, `^{}` and `[gaps]`. What is known to be part of a name is no gap. */
+/** Split text at `_{}`, `^{}` and `[gaps]`. What is known to be part of a name is no gap, and neither is a direction. */
 export function runs(text: string, named?: Set<string>): Run[] {
   const out: Run[] = [];
   let last = 0;
@@ -39,6 +41,7 @@ export function runs(text: string, named?: Set<string>): Run[] {
     if (m.index > last) out.push({ text: text.slice(last, m.index) });
     if (m[1]) out.push({ text: m[2], script: m[1] === "_" ? "sub" : "super" });
     else if (m[0] === "J") out.push({ text: "J", italic: true });
+    else if (DIRECTION.test(m[0])) out.push({ text: m[0] });
     else if (named?.has(plain(m[0]))) out.push({ text: "[" }, ...runs(m[0].slice(1, -1)), { text: "]" });
     else out.push({ text: m[0], gap: true });
     last = m.index + m[0].length;

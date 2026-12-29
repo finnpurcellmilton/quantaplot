@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { across, unitsAcross, commonTitle, conditionOf, conditionsFrom, describeTaking, doubtOf, howTaken, inOrder, leftOut, listIn, readingsOf, seriesIn, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
 import { astray, bend, lineThrough, offZero, pm, pointsOf, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
+import { runs } from "../src/core/docx";
 import { untyped } from "../src/core/owned";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
@@ -225,6 +226,15 @@ describe("points that are kept as a trace", () => {
     expect(pka).toMatch(/^pK_\{a\} = (?:7\.0|6\.99)\d* \u00b1 \S+, from the absorbance at 520 nm at 8 pH values between 4 and 9\.$/);
     expect(by).toContain("It is an apparent pK_{a}, valid for the ionic strength and temperature of these solutions.");
     expect(curve).toContain("against pH. The line is a fit with the Henderson\u2013Hasselbalch equation, with pK_{a} = 7.0");
+    // square brackets are gaps to fill in for Word, so no equation has them
+    for (const form of ["one", "two", "part"] as const) {
+      const [, law] = text(ask("quench", QUENCHED[0], QUENCHED[1], "concentration", "mM", LIGHT, { form }));
+      expect(law).toContain({ one: ", F_{0}/F = 1 + K_{SV}c_{Q}, where", two: ", F_{0}/F = (1 + K_{1}c_{Q})(1 + K_{2}c_{Q}), where", part: ", F/F_{0} = 1 \u2212 a + a/(1 + K_{SV}c_{Q}), where" }[form]);
+      expect(runs(law).filter((q) => q.gap)).toEqual([]);
+    }
+    const second = ask("rate", SECOND[0], SECOND[1], "time", "min", ABSORBANCE, { form: "2" });
+    expect(text(second)[0]).toMatch(/ gives kc_\{0\} = \S+ \u00b1 \S+ min\^\{\u22121\}, the product of the rate constant and the initial concentration, and a first half-life of /);
+    expect(text({ ...second, amount: 0.002 })[0]).toMatch(/ min\^\{\u22121\}, and thus a rate constant k = \S+ \u00b1 \S+ M\^\{\u22121\} min\^\{\u22121\} for an initial concentration c_\{0\} = 0\.002 M, and a first half-life of /);
     // what nobody has named is to be filled in, and isn't called "what was changed"
     const other = ask("line", x, x.map((v) => 1 + v + 0.01 * Math.sin(9 * v)), "other", "", ABSORBANCE);
     expect(text(other).join(" ").match(/against \[the quantity that was varied\]/g)).toHaveLength(3);

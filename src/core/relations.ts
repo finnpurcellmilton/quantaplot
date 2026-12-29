@@ -480,7 +480,8 @@ function quench(o: Asked, base: Answer): Answer | string {
   out.sources.push(CITE.photochemistry);
   out.written = {
     result: `Quenching of ${lower(o.taken.words.replace(/^the /, ""))}: ${form === "two" ? `constants of ${about(k.value, k.error)}${second ? ` and ${about(second.value, second.error)}` : ""}${unit}` : `K_{SV} = ${about(k.value, k.error)}${unit}`}${form === "part" ? ` for the accessible ${figure(100 * f.v[1].value, 3)}% of the emission` : ""}${kq ? `, k_{q} = ${about(kq.value, kq.error)} M^{\u22121} s^{\u22121}` : ""} (n = ${n}).`,
-    method: [{ text: `Quenching was described with ${{ one: "the Stern\u2013Volmer equation", two: "the Stern\u2013Volmer equation for combined dynamic and static quenching", part: "the Stern\u2013Volmer equation for a fraction a of accessible emitters" }[form]}, ${law}. The constants and F_{0} were fitted simultaneously by least squares to the logarithm of ${o.ratio ? "the values" : o.taken.words}, which gives all values the same relative uncertainty.`, cites: [CITE.photochemistry] }],
+    // in the text for Word, square brackets are gaps to fill in
+    method: [{ text: `Quenching was described with ${{ one: "the Stern\u2013Volmer equation", two: "the Stern\u2013Volmer equation for combined dynamic and static quenching", part: "the Stern\u2013Volmer equation for a fraction a of accessible emitters" }[form]}, ${law.replace("K[", "K_{SV}[").replaceAll("[Q]", "c_{Q}")}, where c_{Q} is the ${inWords(o)} of the quencher. The constants and F_{0} were fitted simultaneously by least squares to the logarithm of ${o.ratio ? "the values" : o.taken.words}, which gives all values the same relative uncertainty.`, cites: [CITE.photochemistry] }],
   };
 
   const verdict = (key: Form) => (key === "one" ? (better ? "Too simple" : "Enough") : gain(key) < RARE ? (key === better ? "Fits best" : "Better than one constant") : gain(key) < 0.05 ? "A little better" : "No real gain");
@@ -597,8 +598,10 @@ function rate(o: Asked, base: Answer): Answer | string {
   if (form === "1" && !out.cautions.length) out.steps.push("If other reactants are in large excess, this is a pseudo-first-order constant, which holds for their concentration only.");
 
   const k = form === "0" ? { ...f.scale[0], value: Math.abs(f.scale[0].value) } : f.v[0];
+  const own = form === "2" && o.amount && o.amount > 0 ? times(k, 1 / o.amount) : null;
+  const product = `kc_{0} = ${about(k.value, k.error)} ${unit}, ${own ? `and thus a rate constant k = ${about(own.value, own.error)} M^{\u22121} ${unit} for an initial concentration c_{0} = ${figure(o.amount!)} M,` : "the product of the rate constant and the initial concentration,"}`;
   out.written = {
-    result: `A ${word}-order fit of ${o.taken.words} against time gives ${form === "2" ? "k[A]_{0}" : "k"} = ${about(k.value, k.error)} ${unit}${half === undefined ? "" : ` and ${form === "2" ? "a first half-life" : "a half-life"} of ${figure(half, 3)}${u}`} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).`,
+    result: `A ${word}-order fit of ${o.taken.words} against time gives ${form === "2" ? product : `k = ${about(k.value, k.error)} ${unit}`}${half === undefined ? "" : ` and ${form === "2" ? "a first half-life" : "a half-life"} of ${figure(half, 3)}${u}`} (R^{2} = ${figure(f.r2, 4)}, n = ${n}).`,
     method: [{ text: `Rate constants were determined by fitting ${o.taken.words} against time with the equation for a ${word}-order reaction by unweighted least squares${form === "0" ? "" : end === undefined ? ", with the final value as a free parameter" : `, with a final value of ${figure(end)}`}. Uncertainties (\u00b1) are standard errors.` }],
   };
   const choices = ["0", "1", "2"].flatMap((key): Choice[] => {

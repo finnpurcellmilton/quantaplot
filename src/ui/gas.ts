@@ -36,7 +36,7 @@ export interface GasTools {
   uptake: ToolPanel;
 }
 
-/** What a file can lack is typed once, and every tool takes it over. */
+/** What a file can lack is typed once, and every tool takes it over. `mass` is replaced and never changed, as settings that were stored can hold the same object. */
 interface Typed {
   p0: string;
   mass: Record<string, string>;
@@ -82,7 +82,7 @@ export function gasTools(p: Parts): GasTools {
   function lacking(set: Typed, t: Trace): void {
     adopt(set);
     if (t.xUnit === "kPa") form.append(box("Saturation pressure (kPa)", "Saturation pressure of the gas in kPa", set.p0, (v) => (set.p0 = v), "101.325"));
-    if (t.yUnit === "cm3") form.append(box("Mass of the sample (g)", "Mass of the dry sample in g", set.mass[t.id] ?? "", (v) => (set.mass[t.id] = v), "needed"));
+    if (t.yUnit === "cm3") form.append(box("Mass of the sample (g)", "Mass of the dry sample in g", set.mass[t.id] ?? "", (v) => (set.mass = { ...set.mass, [t.id]: v }), "needed"));
   }
   const NONE = "This needs an isotherm: how much gas a solid takes up at each pressure. If you have one, check what it is set to in the list of traces.";
   /** The report of a tool, or what is missing for one. */
@@ -387,7 +387,7 @@ export function gasTools(p: Parts): GasTools {
       const { main: t } = one;
       form.append(chooser(all, one, (id) => (up.trace = id)));
       adopt(up);
-      if (t.yUnit === "cm3") form.append(box("Mass of the sample (g)", "Mass of the dry sample in g", up.mass[t.id] ?? "", (v) => (up.mass[t.id] = v), "not in the file"));
+      if (t.yUnit === "cm3") form.append(box("Mass of the sample (g)", "Mass of the dry sample in g", up.mass[t.id] ?? "", (v) => (up.mass = { ...up.mass, [t.id]: v }), "not in the file"));
       form.append(box(t.xUnit === "p/p0" ? "At p/p\u2080" : "At (kPa)", "The pressure at which the amount is read", up.at, (v) => (up.at = v), t.x.length ? short(t.x[t.x.length - 1]) : ""));
     },
     result() {

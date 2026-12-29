@@ -278,6 +278,8 @@ describe("text of which a copy broke off", () => {
       expect(curves.map((t) => [t.x.length, t.y[n - 2]])).toEqual([[n - 1, 1.39], [n - 1, 1.28]]);
       expect(left).toEqual(["a.csv: This file ends in the middle of a line, so it may have been cut off. That line was left out, and more may be missing."]);
     }
+    const few = await read(`Wavelength (nm),one\n${rows.slice(0, 8).map((r) => r.slice(0, 12)).join("\n").slice(0, -7)}`);
+    expect([few.curves[0].x.length, few.left.length]).toEqual([7, 1]);
     // a whole one has lines that end like the others, or no column that runs on
     expect((await read(rows.map((r, i) => (i ? r : `${r},9`)).join("\n"))).left).toEqual([]);
     expect((await read(rows.map((r, i) => `${r.split(",")[0]}  ${(i % 5 ? 7.5 : 7).toString().replace(".", ",")}`).join("\n"))).left).toEqual([]);

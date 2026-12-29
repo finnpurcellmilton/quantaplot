@@ -110,8 +110,10 @@ function tornLine(b: Uint8Array): number {
   if (/[\r\n\f\x1a]\s*$/.test(tail) || /^\s*##/.test(letters(b.subarray(0, 100)))) return -1;
   const lines = tail.split(/\r\n|\n|\r/).slice(1);
   const last = lines.pop();
-  const before = lines.slice(-40);
-  if (!last || before.length < 4 || ![...before.slice(-4), last].every((l) => NUMBERS.test(l))) return -1;
+  // the lines of numbers right above it, without the titles of their table
+  const near = lines.slice(-40);
+  const before = near.slice(near.findLastIndex((l) => !NUMBERS.test(l)) + 1);
+  if (!last || !NUMBERS.test(last) || before.length < 6) return -1;
   // commas come last, as they can also be the decimal ones of columns that blanks part
   const sep = [/\t/, /;/, /\s+/, /,/].find((s) => before.every((l) => s.test(l.trim()))) ?? /,/;
   const cells = (l: string) => l.split(sep).map((c) => c.trim()).filter(Boolean);

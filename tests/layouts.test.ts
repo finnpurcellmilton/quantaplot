@@ -716,6 +716,17 @@ describe("a column with few readings", () => {
   });
 });
 
+describe("a Q", () => {
+  test("in an inverse length is a scattering vector", () => {
+    for (const title of ["q (1/A)", "Q [A^-1]", "q (\u00c5\u207b\u00b9)", "q (nm-1)", "q_nm^-1", "Q, 1/nm", "q (Angstrom^{-1})", "Scattering vector"]) expect([title, unitOf(title)]).toEqual([title, "q"]);
+  });
+  test("in anything else is a charge or an amount", async () => {
+    for (const title of ["Q (mA-h/g)", "Q (A-h)", "Q (mAh/g)", "q_e (mg/g)", "Q (nmol/mg)"]) expect([title, unitOf(title)]).toEqual([title, null]);
+    const rows = Array.from({ length: 40 }, (_, i): Cell[] => [5 * i, 4.2 - i / 50]);
+    for (const [how, list] of await everyWay([["Q (mA-h/g)", "E (V)"], ...rows])) expect([how, list[0].kind, list[0].xUnit, list[0].xTitle]).toEqual([how, "other", "other", "Q (mA-h/g)"]);
+  });
+});
+
 describe("readings that were divided by one of them", () => {
   const over = async (x: string, y: string) => (await everyWay([[x, y], ...[0, 1, 2, 4, 6, 8, 10].map((v): Cell[] => [v, 1 - v / 20])])).map(([, [t, ...more]]) => [t.kind, t.xUnit, t.yTitle, more.length]);
 

@@ -28,6 +28,8 @@ const ANGLE = /(2|two)\s*[-_*]?\s*(theta|θ|ϑ|th\b)/;
 const SHIFT = /chemical shift|^\W*(ppm|(\u03b4|delta|shifts?|[fx]\s?[12]?|((1\s?)?h|(13\s?)?c|(19\s?)?f|(31\s?)?p|\d{1,3}\s?[a-z]{1,2}|proton|carbon|fluorine|phosphorus)(\s*(nmr|shifts?))?)\s*[([/,_]*\s*(in\s*)?ppm)\W*$/;
 /** Lengths that aren't those of waves. A letter before an apostrophe is a word of its language, as in "longueur d'onde". */
 const LENGTH = /\b(size|diameter|radius|thickness|height|depth|distance|displacement|length|width|fwhm|spacing|separation|roughness|pore|[xyzdr](?!['\u2019]))\b/;
+/** A scattering vector, in 1/Å or 1/nm. The charge of a battery is a Q as well: "Q (mA-h/g)". */
+const SCATTERED = /^\s*q\b.*(\u00e5|(?<![a-z])(ang(str[o\u00f6]m)?s?|nm)(?![a-z])|(?<![a-z])a\s*\^?\s*[{(]?[-\u2013\u2212\u207b]\s*[1\u00b9]|1\s*\/\s*a(?![a-z]))|scattering vector/;
 /** Energies that are given in another unit than eV: "Energy (kJ/mol)". */
 const JOULES = /\b(k?j|k?cal|hartree|ha|rydberg|ry|kwh|wh)\b/;
 
@@ -53,7 +55,7 @@ export function positionOf(title: string): Position | null {
   if (/raman/.test(h)) return one("raman");
   if (SHIFT.test(h) && !/\bhz\b/.test(h)) return one("ppm");
   if (ANGLE.test(h)) return one("2theta");
-  if (/^\s*q\b.*(\u00e5|ang|nm|a\s*\^?\{?[-\u2212\u207b]|1\s*\/\s*a)|scattering vector/.test(h)) return one("q");
+  if (SCATTERED.test(h)) return one("q");
   if (/cm\s*\^?\{?[-\u2212\u207b]\s*[1\u00b9]|1\/cm|wavenumber/.test(h)) return one("cm-1");
   if (/\bkev\b/.test(h)) return one("eV", 1000);
   if (/\bmeV\b/.test(header)) return one("eV", 1e-3);

@@ -63,44 +63,57 @@ export function uncertainty({ y }: Pick<Points, "y">): Float64Array {
   return soft.map((v) => Math.sqrt(floor + (whole ? Math.max(v, 0) : (0.01 * v) ** 2)));
 }
 
-const LAGS = [1, 2, 3, 4, 6, 8, 12, 16, 24, 32];
+/** The values times those so many places further on, added up. */
+const alike = (v: ArrayLike<number>, lag: number): number => {
+  let sum = 0;
+  for (let i = 0; i + lag < v.length; i++) sum += v[i] * v[i + lag];
+  return sum;
+};
+
+/** Differences of the third order between neighbours. They hold the noise, and next to nothing of the shape of peaks. */
+const thirds = (v: ArrayLike<number>): number[] => Array.from({ length: Math.max(0, v.length - 3) }, (_, i) => v[i] - 3 * v[i + 1] + 3 * v[i + 2] - v[i + 3]);
+
+/** What a smoothing filter makes of a single reading: the middle of a polynomial of this order, fitted to so many readings. Order 0 is their mean. */
+function filter(window: number, order: number): number[] {
+  const u = Array.from({ length: window }, (_, i) => ((2 * i - window + 1) / window) ** 2);
+  // the powers one after the other, each less what those before it say already
+  const parts: number[][] = [];
+  for (let power = 0; power <= order / 2; power++) {
+    let v = u.map((q) => q ** power);
+    for (const p of parts) {
+      const share = v.reduce((s, q, i) => s + q * p[i], 0);
+      v = v.map((q, i) => q - share * p[i]);
+    }
+    const size = Math.hypot(...v);
+    parts.push(v.map((q) => q / size));
+  }
+  return u.map((_, i) => parts.reduce((s, p) => s + p[i] * p[window >> 1], 0));
+}
+
+const WIDEST = 101;
 
 /**
- * How many times greater the noise of a smoothed pattern is than its scatter says, and 1 for a pattern as recorded.
+ * How many times greater the noise of a pattern is than its scatter says, if it was smoothed before it came here, and 1 for one as recorded.
  * Smoothing makes neighbours alike. They tell the same thing several times, and what is left of the noise looks like peaks.
+ * A filter takes in one reading as it drops another, so differences that lie one window apart are opposite to each other. That echo
+ * shows the usual filters (a mean, or a polynomial after Savitzky and Golay), but none that has no sharp ends, such as a Gaussian.
  */
 export function hidden(y: Float64Array, sigma: Float64Array): number {
-  const far = LAGS[LAGS.length - 1];
-  const count = y.length - 3 * far;
-  // whole numbers are counts as recorded
-  if (count < 200 || y.every((v) => v === Math.round(v))) return 1;
-  // differences of the third order hold the noise, and next to nothing of the shape of peaks
-  const unlike = LAGS.map((lag) => Float64Array.from({ length: count }, (_, k) => {
-    const i = k + ((3 * (far - lag)) >> 1);
-    return Math.abs(y[i] - 3 * y[i + lag] + 3 * y[i + 2 * lag] - y[i + 3 * lag]) / sigma[i + ((3 * lag) >> 1)];
-  }).sort());
-  const most = Math.floor(0.8 * count);
-  const typical = unlike.map((v) => v.subarray(0, most).reduce((a, b) => a + b, 0) ** 2);
-  // many sharp lines also make neighbours alike, but some of these differ far more than others
-  if (!(typical[2] > 2 * typical[0]) || !(unlike[2][most] < 2.75 * unlike[2][most >> 1])) return 1;
-  // what peaks add grows with the sixth power of the distance, and at the largest one it may be all
-  const bare = typical.slice(0, -1).map((v, i) => v - typical[typical.length - 1] * (LAGS[i] / far) ** 6);
-  // from some distance on, readings aren't alike any more, and it levels off before peaks take over
-  const level = bare.findIndex((v, i) => bare.slice(i + 1, i + 3).every((w) => w < 1.4 * v));
-  const all = Math.max(...bare.slice(level, level + 3));
-  // smoothing doesn't go that far, but a calculated pattern has no noise at all
-  if (!(all < 300 * typical[0])) return 1;
-  // readings nearer to each other than this count as one
-  const k = bare.findIndex((v) => v >= all / 2);
-  const near = k ? LAGS[k - 1] + ((LAGS[k] - LAGS[k - 1]) * (all / 2 - bare[k - 1])) / (bare[k] - bare[k - 1]) : 1;
-  // lines that are a few readings wide look like that, too, but then it reaches as far as the strongest one
-  const top = y.reduce((a, v, i) => (v > y[a] ? i : a), 0);
-  const half = (y[top] + middle(Array.from(y))) / 2;
-  let [first, last] = [top, top];
-  while (y[first - 1] > half) first--;
-  while (y[last + 1] > half) last++;
-  if (last - first + 1 < 1.5 * near) return 1;
-  return Math.sqrt(Math.max(1, all / typical[2]) * near);
+  if (y.length < 200) return 1;
+  const unlike = thirds(y).map((v, i) => v / sigma[i + 1]);
+  const usual = middle(unlike.map(Math.abs)) / 0.6745;
+  const echo = (v: number[]) => Array.from({ length: WIDEST + 2 }, (_, i) => alike(v, i + 1) / alike(v, 0));
+  // very sharp lines stand out even here
+  const seen = echo(unlike.map((v) => Math.min(Math.max(v, -3 * usual), 3 * usual)));
+  let [least, more] = [Infinity, 1];
+  for (let window = 1; window <= WIDEST; window++) for (const order of [0, 2, 4]) {
+    if (order && (window % 2 === 0 || window < order + 3)) continue;
+    const left = thirds([0, 0, 0, ...filter(window, order), 0, 0, 0]);
+    const off = echo(left).reduce((s, v, i) => s + (v - seen[i]) ** 2, 0);
+    // `uncertainty` takes the larger of two estimates, which is a tenth more in the middle
+    if (off < least) [least, more] = [off, window > 1 ? (1.1 * usual) / Math.sqrt(alike(left, 0)) : 1];
+  }
+  return least < 0.3 * alike(seen, 0) ? Math.max(1, more) : 1;
 }
 
 interface Seen {

@@ -200,6 +200,28 @@ describe("peaks", () => {
       });
     }
   });
+  it("are neither lost nor made up where many lines were smoothed elsewhere, over any window and with any of the usual filters", () => {
+    // what each filter leaves of a single reading: the mean of 9, and polynomials of order 2 and 4 over 9 (Savitzky and Golay, Anal. Chem. 1964, 36, 1627, tables I and II)
+    const FILTERS = [Array(9).fill(1 / 9), [-21, 14, 39, 54, 59, 54, 39, 14, -21].map((v) => v / 231), [15, -55, 30, 135, 179, 135, 30, -55, 15].map((v) => v / 429)];
+    for (const [name, size] of [["AgInS_{2}, orthorhombic", 20], ["CsPbBr_{3}, cubic", 12], ["ZnS, wurtzite", 20]] as const) {
+      const { x, y } = calculated(crystal(name), Cu, size, [15, 60]);
+      const raw = { x, y: counts(y.map((v) => 100 + 20 * v), 4).map((v) => v / 0.37) };
+      expect([name, hidden(raw.y, uncertainty(raw))]).toEqual([name, 1]);
+      const right = uncertainty(raw);
+      for (const f of FILTERS) {
+        const smooth = raw.y.map((v, i) => (i < 4 || i > x.length - 5 ? v : f.reduce((s, w, j) => s + w * raw.y[i + j - 4], 0)));
+        const seen = uncertainty({ y: smooth });
+        const found = hidden(smooth, seen) / right.map((v, i) => v / seen[i]).sort()[x.length >> 1];
+        expect(found, name).toBeGreaterThan(0.75);
+        expect(found, name).toBeLessThan(1.35);
+      }
+      // without those that the end of the pattern cuts off
+      const at = (y: Float64Array) => xrdPeaks({ x, y, xUnit: "2theta", radiation: Cu } as never).peaks.filter((q) => q.share > 0.03 && q.at < 59).map((q) => q.at.toFixed(0));
+      const before = at(raw.y);
+      expect(before.length).toBeGreaterThan(4);
+      for (const window of [9, 21]) expect([name, window, at(savitzkyGolay(raw, window))]).toEqual([name, window, before]);
+    }
+  });
   it("aren't mistaken for smoothed noise when there are many of them, or no noise at all", () => {
     for (const [name, size, by] of [["CsPbBr_{3}, orthorhombic", 12, 5], ["CuS, covellite", 12, 5], ["CdSe, wurtzite", 4, 1], ["SiO_{2}, quartz", 4, 1]] as const) {
       const all = calculated(crystal(name), Cu, size, [10, 80]).y.filter((_, i) => i % by === 0);

@@ -78,3 +78,39 @@ describe("a wavelength in a title", () => {
     }
   });
 });
+
+describe("results over a time or a dose", () => {
+  const minutes = [0, 5, 10, 20, 30, 60];
+  /** The title of each result, or the kind of a reading that has none of its own. Alike by every way that a table can come in. */
+  const axes = async (heads: string[], xs = minutes, over = "Growth time (min)") => {
+    const ways = await everyWay([[over, ...heads], ...xs.map((v, i): Cell[] => [v, ...heads.map((_, k) => 480 + 10 * i + k)])]);
+    const [first, ...rest] = ways.map(([, found]) => found.map((t) => (t.kind === "other" ? t.yTitle : t.kind)));
+    for (const r of rest) expect(r).toEqual(first);
+    return first;
+  };
+
+  test("keep their own title, whatever light is in it", async () => {
+    const heads = ["Emission maximum (nm)", "PL peak (nm)", "Emission FWHM (nm)", "PL quantum yield (%)", "PL QY (%)", "PL lifetime (ns)", "PL lifetime/ns", "Absorption onset (nm)", "Absorption (nm)", "Emission centre (eV)", "CD maximum (nm)", "PL retained (%)"];
+    expect(await axes(heads)).toEqual(heads);
+    expect(await axes(["PL lifetime (ns)", "Emission maximum (nm)"], [280, 290, 300, 310, 320, 330], "Temperature (K)")).toEqual(["PL lifetime (ns)", "Emission maximum (nm)"]);
+  });
+
+  test("don\u2019t take in the light that was measured", async () => {
+    expect(await axes(["PL intensity (a.u.)", "Peak PL intensity (a.u.)", "PL (counts/s)", "PL (cps)", "Max absorbance", "Absorbance at 470 nm", "Abs (slit width 2 nm)", "OD600", "Transmittance at 550 nm (%)"]))
+      .toEqual(["emission", "emission", "emission", "emission", "absorption", "absorption", "absorption", "absorption", "transmittance"]);
+    // "coefficient" has "efficien" in it
+    expect(await axes(["Absorption coefficient (cm-1)"])).toEqual(["absorption"]);
+  });
+
+  test("are known over wavelengths where the title and its unit both say so", async () => {
+    const nm = Array.from({ length: 40 }, (_, i) => 350 + 5 * i);
+    expect(await axes(["Emission maximum (nm)", "PL lifetime (ns)", "PLQY (%)"], nm, "Excitation wavelength (nm)")).toEqual(["Emission maximum (nm)", "PL lifetime (ns)", "PLQY (%)"]);
+    expect(await axes(["Emission (nm)", "PL peak", "Max PL"], nm, "Wavelength (nm)")).toEqual(["emission", "emission", "emission"]);
+  });
+
+  test("are known from a title that stands over several samples", async () => {
+    const table: Cell[][] = [["Time (min)", "Emission maximum (nm)", null], [null, "Dots A", "Dots B"], ...minutes.map((v, i): Cell[] => [v, 500 + 10 * i, 520 + 9 * i])];
+    const [, found] = (await everyWay(table)).find(([how]) => how.includes("xlsx"))!;
+    expect(found.map((t) => [t.name, t.kind, t.yTitle])).toEqual([["Emission maximum (nm), Dots A", "other", "Emission maximum (nm)"], ["Emission maximum (nm), Dots B", "other", "Emission maximum (nm)"]]);
+  });
+});

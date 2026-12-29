@@ -94,10 +94,29 @@ export function kindOf(header: string): Kind {
   if (/%\s*t\b|\bt\s*%|transmi|^trans\.?$/.test(h)) return "transmittance";
   if (/%\s*r\b|\br\s*%|reflect|^refl?\.$/.test(h)) return "reflectance";
   if (/\babs(olute)?\.?\s+(emission|intensity|irradiance|pl|fluor)/.test(h)) return "emission";
-  if (/\babs(?!olut|orptan|ciss|en[ct])|absorb|optical density|\bo\.?d\.?\b|^a$|^au$/.test(h)) return "absorption";
+  if (/\babs(?!olut|orptan|ciss|en[ct])|absorb|optical density|\bo\.?d\.?(\b|_?\d{3}\b)|^a$|^au$/.test(h)) return "absorption";
   if (/excitation/.test(h)) return "excitation";
   if (/\bint|counts|\bcps\b|fluor|emission|lumin|\bpl\b|\bs1c?\b|\bfl spectrum\b/.test(h)) return "emission";
   return "other";
+}
+
+/** Words for what is measured on a sample, as opposed to what is set or added before. */
+const RESULT = /\b(pl)?qy\b|yield|life\s?time|\btau\b|τ|(?<!co)efficien|peak|\bmax(imum)?\b|λ_?\{?max|\bfwhm\b|width|shift|\bsize|diameter|\bgap\b|brightness|conversion|selectivity|activity|stability|retained|remaining|\bg[-_ ]?factor|loss/i;
+export const isResult = (title: string): boolean => RESULT.test(title);
+/** Light is given in counts and arbitrary units, and never in these. "Counts/s" and "W/m2/nm" are other units. */
+const NO_LIGHT = /[([]\s*(nm|m?eV|[npu\u00b5\u03bcm]?s|min|h)\s*[)\]]\s*$|^[^/()[\]]*(\/|\s)\s*(nm|m?eV|[npu\u00b5\u03bcm]s)\s*$/;
+const SIGNAL = /\bint(ens\w*)?\b|\babs\b|absorbance|counts|\bcps\b|signal|\bo\.?d\b|optical density/i;
+const PLACE = /\bonset|\bposition|\bedge\b|\bcent(er|re)\b/i;
+
+/**
+ * "PL lifetime (ns)", "Emission maximum (nm)" and "PL QY (%)" over a time or a dose are results, and no light that was
+ * measured. Beside wavelengths the title has to say so with its unit as well, because a peak can also be the top of a spectrum.
+ */
+function isOutcome(title: string, spectrum: boolean): boolean {
+  const t = withoutPlaces(title);
+  if (/\b(pl)?qy\b|yield|life\s?time/i.test(t)) return true;
+  const named = isResult(t) || PLACE.test(t);
+  return NO_LIGHT.test(t) ? named || !spectrum : named && !spectrum && !SIGNAL.test(t);
 }
 
 /** "Retention time (min)", "R.Time (min)" and "RT [min]" say it all. A plain "Time (min)" needs a detector beside it. */
@@ -260,8 +279,10 @@ function asOne(p: Pair): Spectrum {
   if (said === "BE" || (said === null && isLevel(p, x))) return electrons(p, x, y, said === null);
   const title = p.xTitle?.trim() || p.xHead;
   if (isRun(title, p.yTitle?.trim() || p.yHead, x)) return { name: p.name, source: p.source, x: minutesIn(title) === 1 ? x : x.map((v) => v * minutesIn(title)), y, kind: "chrom", xUnit: "min", yUnit: detectorUnit(p.yTitle?.trim() || p.yHead), warnings: [] };
+  /** The title of a result, which can also stand over several columns. */
+  const result = (spectrum: boolean) => [p.yTitle?.trim() ?? "", p.yHead].find((s) => kindOf(s) !== "g" && isOutcome(s, spectrum));
   // absorbance against time is a reaction, and light that is followed for seconds is no photon-counting decay
-  const slow = said === "ns" && (kindOf(p.yHead) === "absorption" || (timeScale(p.xHead) === 1e9 && x[x.length - 1] >= 5));
+  const slow = said === "ns" && (result(false) !== undefined || kindOf(p.yHead) === "absorption" || (timeScale(p.xHead) === 1e9 && x[x.length - 1] >= 5));
   // a column of concentrations or temperatures isn't one of wavelengths
   if (slow || (said === null && ((conditionOf(title) !== null && !(x[x.length - 1] < 1e-3)) || DRIVEN.test(title) || isElse(title)))) said = "other";
   const common = { name: p.name, source: p.source, yUnit: "", warnings: [] };
@@ -275,6 +296,8 @@ function asOne(p: Pair): Spectrum {
   if (said === null && x[x.length - 1] < 1e-3 && /\btime\b/i.test(`${p.xHead} ${p.xTitle}`)) return { ...common, x: x.map((v) => v * 1e9), y, kind: decayKind(`${p.name} ${p.yHead}`), xUnit: "ns", xUnitGuessed: true };
   const xUnit = said ?? (/\.xye?$/i.test(p.source) && x[0] >= 0.5 && x[x.length - 1] <= 170 ? "2theta" : guessUnit(x));
   if (xUnit === "ppm") return { ...plainNmr(x, y, p.name, p.source), xUnitGuessed: said === null };
+  const own = result(LIGHT.has(xUnit) || xUnit === "raman");
+  if (own !== undefined) return { ...common, ...(xUnit === "other" && { xTitle: titles.xTitle ?? (p.xHead.trim() || undefined) }), yTitle: own, x, y, kind: "other", xUnit, xUnitGuessed: said === null };
   const seen = kindOf(p.yHead);
   // light that was scattered is no emission, though its counts look the same
   const kind = xUnit === "raman" && seen === "emission" ? "other" : seen;

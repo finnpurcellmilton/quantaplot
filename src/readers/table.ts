@@ -1,10 +1,10 @@
-import { baseName, DRIVEN, isPosition, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf } from "./columns";
+import { baseName, DRIVEN, isPosition, isResult, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf } from "./columns";
 import { isWavelength } from "../core/scan";
 import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
 import { electrodePairs } from "./electrode";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
-import { isResult, namedIn, tracesFrom } from "./named";
+import { namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
 import { readText } from "./text";
 import { impedanceSets } from "./impedance";

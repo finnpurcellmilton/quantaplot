@@ -1,5 +1,6 @@
 import { cellFrom, pointsOf, type Cell, type GivenError } from "../core/bars";
 import type { Spectrum } from "../core/types";
+import { isResult } from "./columns";
 import { isQuantity } from "./sets";
 import { cellOf, type Grid } from "./table";
 
@@ -25,9 +26,6 @@ const errorIn = (head: string): { is?: GivenError } | null => {
 /** Words that number a repeat: "Run 2", "Rep. 1", "#3" and "PLQY (2)". */
 const REPEAT = /^(run|rep(eat|licate|\.)?|trial|meas(urement|\.)?|exp(eriment|\.)?|test|aliquot|#|n)?\s*[-_.:#]?\s*\(?(\d{1,2})\)?$/i;
 
-/** Words for what is measured on a sample, as opposed to what is set or added before. */
-const RESULT = /\b(pl)?qy\b|yield|life\s?time|\btau\b|τ|efficien|peak|\bmax(imum)?\b|λ_?\{?max|\bfwhm\b|width|shift|\bsize|diameter|\bgap\b|brightness|conversion|selectivity|activity|stability|retained|remaining|\bg[-_ ]?factor|loss/i;
-export const isResult = (title: string): boolean => RESULT.test(title);
 // S, Y and Cd over a column are elements
 export const isMeasured = (title: string): boolean => isResult(title) || (isQuantity(title) && !/^[A-Z][a-z]?$/.test(title));
 /** The unit in brackets at the end of a title. */

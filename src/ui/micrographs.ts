@@ -6,7 +6,7 @@ import { list as listed } from "../core/labels";
 import { identify, identifyRings, planeText, ringsOf, solve, spacing, type Centring, type Crystal, type Index, type Solution } from "../core/lattice";
 import { autoLook, barLength, brightness, cropFor, develop, heightLook, isHeight, lengthText, toNm, type Look, type Micrograph, type Rect } from "../core/micrograph";
 import { aboutPictures, asMeasured, closed, heightsIn, isDark, isProbe, latticeReport, nameRings, periodReport, pictureCaption, pictureFrom, probed, ringReport, sampleOf, SIZE_NAME, sizeReport, sizesOn, valueLabel, type Picture, type RingFound, type SizeOf, measured } from "../core/microscopy";
-import { slot } from "../core/palette";
+import { hasOldColours, slot } from "../core/palette";
 import { valueAt } from "../core/process";
 import { holds, measure, particleAt, type Left, type Particle } from "../core/particles";
 import { KEY_PAD, keyRoom, plateFrame, renderPlate, type Bar, type Corner, type Key, type Mark, type Plate, type PlateGeometry } from "../core/plate";
@@ -74,6 +74,8 @@ const blank = () => ({
   /** Mark the part in view where another panel shows more of the same picture. */
   placed: true,
   width: "",
+  /** The colour of the columns, once somebody chose one. */
+  tint: "",
   wide: "15",
   set: settings(),
 });
@@ -100,6 +102,8 @@ export interface MicrographHost {
   switched(): void;
   /** The settings of the other panels that show a picture. */
   others(): MicrographState[];
+  /** The colours that the traces of the figure have. */
+  colours(): string[];
   /** Make a panel beside this one, and let `fill` say what it shows. */
   beside(fill: () => void): void;
   problem(text: string): void;
@@ -450,12 +454,12 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       const h = histogram(sizes, positive(st.width) ?? columnWidth(all));
       const width = h.width;
       const text = `${plusMinus(all.mean, all.sd)} nm (n = ${all.n})`;
-      const columns: Series = { label: text, color: ink.color, dash: "", columns: width, x: Float64Array.from(h.bins, (b) => b.from), y: Float64Array.from(h.bins, (b) => b.count) };
+      const columns: Series = { label: text, color: st.tint || ink.color, dash: "", columns: width, x: Float64Array.from(h.bins, (b) => b.from), y: Float64Array.from(h.bins, (b) => b.count) };
       const series = [columns];
       if (s.curve !== "none" && all.sd > 0) {
         const [a, b] = [Math.min(columns.x[0], all.mean - 3 * all.sd), Math.max(columns.x[columns.x.length - 1] + width, all.mean + 3 * all.sd)];
         const x = Float64Array.from({ length: 201 }, (_, i) => Math.max(0, a) + ((b - Math.max(0, a)) * i) / 200);
-        series.push({ label: s.curve === "normal" ? "Normal distribution" : "Log-normal distribution", color: slot(1).color, dash: "", x, y: x.map((d) => bell(s.curve, all, width, d)) });
+        series.push({ label: s.curve === "normal" ? "Normal distribution" : "Log-normal distribution", color: hasOldColours() ? slot(1).color : "#191919", dash: "", x, y: x.map((d) => bell(s.curve, all, width, d)) });
       }
       const of = pool(p, s);
       const kind = sizeOf(p, s);
@@ -883,7 +887,21 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       field("Curve", choice([["none", "None"], ["normal", "Normal"], ["lognormal", "Log-normal"]], s.curve, "Curve in the histogram", (v) => change(() => (s.curve = v as Bell)))),
       field("Column width (nm)", number(st.width, "Width of the columns in nm", (v) => change(() => (st.width = v)), all ? sig(columnWidth(all)) : "")),
       ...(typed && drawn !== typed ? [el("p", { className: "small" }, `That would be more columns than can be told apart, so each is ${sig(drawn!)} nm wide.`)] : []),
+      field("Colour of the columns", tint()),
     );
+  }
+
+  /** A colour for the histogram, such as the one that the sample has in the other panels. */
+  function tint(): HTMLElement {
+    const used = el("datalist", { id: "colours-in-use" }, ...host.colours().map((value) => el("option", { value })));
+    const box = el("input", { type: "color", value: st.tint || slot(0).color });
+    box.setAttribute("aria-label", "Colour of the columns");
+    box.setAttribute("list", used.id);
+    box.oninput = () => {
+      st.tint = box.value;
+      host.redraw();
+    };
+    return el("span", {}, box, used);
   }
 
   function particlesResult(p: Picture): void {
@@ -1643,6 +1661,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       st.id = typeof s.id === "number" ? s.id : undefined;
       st.tool = TOOLS.find(([t]) => t === s.tool)?.[0] ?? null;
       st.shows = oneOf(st.shows, Object.keys(SHOWS) as Shows[], "picture");
+      if (!/^#[\da-f]{6}$/i.test(st.tint)) st.tint = "";
       st.bar = taken(bar, s.bar);
       st.parts = Object.fromEntries(Object.entries(typeof s.parts === "object" && s.parts !== null ? s.parts : {}).filter((e): e is [string, Rect] => isRect(e[1])));
       st.set = settingsFrom(s.set);

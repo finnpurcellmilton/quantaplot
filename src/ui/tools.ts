@@ -236,6 +236,7 @@ export const micrographs = createMicrographs($("pictures"), $("analyse"), $("sty
   },
   switched: () => (now.range = undefined),
   others: () => now.panels.flatMap((p, i) => (i !== now.active && p.state?.view.group === IMAGE ? [p.state.micrographs] : [])),
+  colours: () => [...new Set(each(() => (now.group === IMAGE ? [] : shown().map((t) => look(t).color))).flat())],
   beside: (fill) => addPanel(fill),
   problem,
   offer: (text, label, undo) => offer(text, label, async () => undo()),

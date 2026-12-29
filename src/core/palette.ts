@@ -15,6 +15,7 @@ export let DISTINCT: readonly string[] = EIGHT;
 export function oldColours(use: boolean): void {
   DISTINCT = use ? UNTIL_034 : EIGHT;
 }
+export const hasOldColours = (): boolean => DISTINCT === UNTIL_034;
 
 export const DASHES = ["", "4 2", "1.2 1.6"];
 
@@ -31,7 +32,7 @@ export function slot(i: number): { color: string; dash: string } {
  * the places of all that is drawn there. In a key a dashed line means something, so a colour alone is better if it will do.
  */
 export function dashFor(i: number, drawn: readonly (number | undefined)[]): string {
-  if (DISTINCT === UNTIL_034) return slot(i).dash;
+  if (hasOldColours()) return slot(i).dash;
   const before = new Set(drawn.filter((o) => o !== undefined && o < i && (i - o) % DISTINCT.length === 0));
   return DASHES[before.size % DASHES.length];
 }
@@ -136,7 +137,7 @@ export type RampName = keyof typeof RAMPS;
 export const rampOf = (name: string): RampName => (Object.hasOwn(RAMPS, name) ? (name as RampName) : "blue");
 
 export function ordered(i: number, n: number, ramp: RampName = "blue"): string {
-  const old = DISTINCT === UNTIL_034;
+  const old = hasOldColours();
   if (old && ramp === "blue") return RAMPS_034.blue[n <= 1 ? 4 : Math.round((i * 9) / (n - 1))];
   const stops = (old ? RAMPS_034 : RAMPS)[ramp];
   const at = (n <= 1 ? 0 : i / (n - 1)) * (stops.length - 1);

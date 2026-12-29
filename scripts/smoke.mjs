@@ -1951,6 +1951,9 @@ async function microscopy() {
   await page.click("#beside");
   await settled();
   check("the histogram goes into a panel beside the picture", (await page.locator("#panels .segments button").count()) === 3 && /Diameter \(nm\)/.test(await figure()));
+  await page.locator('#analyse input[type="color"]').fill("#006146");
+  await settled();
+  check("its columns take the colour that is chosen for them", (await figure()).includes('fill="#006146"') && !(await figure()).includes("#257de0"));
   await page.click('#panels button:text-is("Whole figure")');
   await page.waitForSelector("#figure image");
   const whole = await figure();

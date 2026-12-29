@@ -33,6 +33,7 @@ import { forFingers, pageNow } from "./pages";
 import { asNew, controlsNow, drawWhole, each, insetNow, layout, letterAt, otherPanels, setControls, wholeFigure } from "./panels";
 import { hasParts, leave } from "./pointer";
 import { acrossLog, ampsOf, anything, asideNow, clash, clearOf, currentTitle, drawnAs, exoNow, filled, gapNow, goneNow, heats, heightOf, letterPt, marksOf, ownView, putAside, rightOf, setHeight, showAs, stacked, thermal, thermalTitle, unsigned, waveNow, waysOf } from "./scale";
+import { createDrawing } from "./soon";
 import { thinLine } from "./styling";
 import { drafts, insets, jump, measure, micrographs, notes, past, structures, writeup } from "./tools";
 
@@ -423,6 +424,7 @@ export const offersAbove = (): string[] => (isAngle(now.unit) ? ["d"] : isPhoton
 
 /** The figure as it is saved: the panel on screen, or all of them. */
 export function figureNow(dpi: number, all = now.whole): Paper {
+  finishDrawing();
   if (all) return wholeFigure(dpi);
   const { series, options, plate } = build(dpi);
   const { widthCm, heightCm } = options;
@@ -464,7 +466,23 @@ function tellSize(heightCm: number): void {
   $("dimensions").textContent = `The ${several() ? "whole " : ""}figure is ${Number(size)} \u00d7 ${heightCm.toFixed(1)} cm.${tall ? (nature ? " Nature prints no more than 17 cm in height." : " Most journals print no more than 23 cm in height, with the caption.") : ""}${low ? (several() ? ` Its panels are ${less} fewer columns, a wider figure or smaller letters.` : ` That is ${less} a larger figure or smaller letters.`) : ""}`;
 }
 
+const drawing = createDrawing(paint);
 export function draw(): void {
+  past.note();
+  drafts.note();
+  drawing.now();
+}
+/** For a box while something is typed into it. Undo and drafts hear of each letter from the page itself. */
+export function drawSoon(): void {
+  drawing.soon();
+}
+/** Draw what still waits, before the figure or its caption is read, or something else is done than typing. */
+export function finishDrawing(): void {
+  drawing.finish();
+}
+for (const type of ["change", "beforeprint"]) addEventListener(type, finishDrawing);
+
+function paint(): void {
   const any = anything() && (filled() || several());
   $("empty").hidden = any;
   $("paper").hidden = !any;
@@ -475,8 +493,6 @@ export function draw(): void {
   $("add-bars").hidden = !any || now.whole;
   $("structures").hidden = !any && !structures.count();
   $("notes").hidden = !any || now.whole;
-  past.note();
-  drafts.note();
   drafts.render();
   if (!any) {
     notes.overlay((now.board = null));

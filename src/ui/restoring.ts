@@ -4,6 +4,7 @@ import type { Normalise } from "../core/process";
 import { couldWide } from "../core/units";
 import type { Plot, Work } from "../core/work";
 import { ownCrystals, setCrystals } from "./book";
+import { finishDrawing } from "./figure";
 import { forgetAlso, update } from "./list";
 import { inGroup, NEW_WORK, NEWER, now, OWN_CONTROLS, select, several, SHARED_CONTROLS } from "./now";
 import { pageNow, problem, turn } from "./pages";
@@ -18,6 +19,8 @@ export function snapshot(): Work {
 }
 
 export function figureWork(): Work {
+  // the caption is written anew with the drawing, and would be a change of its own if that came later
+  finishDrawing();
   return {
     traces: now.traces.map((t) => ({ ...t })),
     pictures: micrographs.all().map((p) => ({ ...p })),

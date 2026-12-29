@@ -29,7 +29,7 @@ import { planeInShort } from "../core/planetext";
 import { styleOf } from "./style-of";
 import { openedAlike, sameRange, type Trace } from "../core/trace";
 import { controls, tabs, toTab } from "./controls";
-import { draw, giveSlots, look, nameOfCurve, rampNow, renamed, setGroup } from "./figure";
+import { draw, drawSoon, giveSlots, look, nameOfCurve, rampNow, renamed, setGroup } from "./figure";
 import { $, BARS, capital, groupName, IMAGE, inGroup, input, now, shown, styling, tidyNumber, UNIT_NAME, val } from "./now";
 import { freeName } from "./opening";
 import { help, offer } from "./pages";
@@ -219,7 +219,7 @@ function list(): void {
       const ends = ways.map((o) => o.name.slice(nameOfCurve(o).length));
       name.oninput = () => {
         ways.forEach((o, i) => (o.name = name.value + ends[i]));
-        draw();
+        drawSoon();
       };
       name.onchange = () => {
         if (renamed(t)) return afterLeaving($("list"), update);

@@ -270,6 +270,7 @@ async function layout() {
   await jump("Settings");
   await page.locator("#font").scrollIntoViewIfNeeded();
   await page.fill("#font", "9");
+  await page.press("#font", "Enter");
   await settled(100);
   const [at, was] = [await topOf("#font"), await here()];
   await jump("Figure");
@@ -408,6 +409,41 @@ async function typing() {
   await settled();
   const next = await page.evaluate(() => document.activeElement.getAttribute("aria-label"));
   check("after a trace is removed, the keyboard is on the next one", /^Remove /.test(next ?? ""), String(next));
+
+  // with so many traces a drawing takes longer than a letter, and each would wait for it
+  await page.click("#clear");
+  const nm = Array.from({ length: 1500 }, (_, i) => 300 + i / 3);
+  const sixty = Object.fromEntries(Array.from({ length: 60 }, (_, k) => [`Dots ${k + 1}`, nm.map((x) => bell(x, 450 + 5 * k, 30).toFixed(4))]));
+  await page.setInputFiles("#file", { name: "sixty.csv", mimeType: "text/csv", buffer: csvOf({ "Wavelength (nm)": nm, ...sixty }) });
+  await page.waitForFunction(() => held() === 60);
+  await page.evaluate(() => {
+    window.drawings = 0;
+    new MutationObserver(() => window.drawings++).observe(document.querySelector("#figure"), { childList: true });
+  });
+  const drawings = () => page.evaluate(() => window.drawings);
+  const drawn = async () => (await page.locator("#figure svg text").allTextContents()).includes("Dots 1 in toluene");
+  const name = page.locator("#list .name").first();
+  await settled(1000);
+  const first = await drawings();
+  await name.focus();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" in toluene", { delay: 60 });
+  const during = (await drawings()) - first;
+  await until(async () => (await drawings()) > first + during);
+  await settled(500);
+  check("with sixty traces the figure is drawn once the typing rests, and not for each letter", during === 0 && (await drawings()) === first + 1 && (await drawn()), `${during} while typing, ${(await drawings()) - first} in all`);
+  await page.click("#undo");
+  check("that is one step", (await name.inputValue()) === "Dots 1" && !(await drawn()), await name.inputValue());
+  await page.click("#redo");
+  await name.focus();
+  for (const [what, act] of [["saving", () => Promise.all([page.waitForEvent("download"), page.keyboard.press("Control+s")])], ["printing", () => page.evaluate(() => dispatchEvent(new Event("beforeprint")))], ["Enter", () => page.keyboard.press("Enter")]]) {
+    const was = await drawings();
+    await page.keyboard.press("End");
+    await page.keyboard.type("!");
+    const early = (await drawings()) - was;
+    await act();
+    check(`${what} doesn't wait for that`, early === 0 && (await drawings()) === was + 1, `${early}, then ${(await drawings()) - was}`);
+  }
 }
 
 /**
@@ -1207,6 +1243,7 @@ async function writing() {
   await page.keyboard.type("Ours.");
   await page.locator("#list .name").first().fill("PL of C");
   await page.locator("#list .name").nth(1).fill("PL of [Ru(bpy)_{3}]^{2+}");
+  await page.keyboard.press("Enter");
   const results = async () => (await part("Results").innerText()).split("\n").filter((q) => q.trim());
   await until(async () => (await results()).length === 4);
   const now = await results();
@@ -3182,6 +3219,7 @@ async function styling() {
   check("it takes over the unit that the axis had", (await page.inputValue("#above")) === "nm" && (await words()).includes(">Wavelength (nm)<"));
   await page.locator("#unit button", { hasText: "nm" }).click();
   await page.fill("#xstep", "50");
+  await page.press("#xstep", "Enter");
   check("numbers stand where they are wanted", /text-anchor="middle">450</.test(await figure()) && /text-anchor="middle">750</.test(await figure()));
   await page.fill("#xstep", "");
   await page.fill("#g0", "680");
@@ -3199,6 +3237,7 @@ async function styling() {
   await page.locator('#symbols button[aria-label="lambda"]').click();
   await page.locator('#symbols button[aria-label="Subscript"]').click();
   await page.keyboard.type("em");
+  await page.keyboard.press("Enter");
   check("symbols go where one was typing", (await page.inputValue("#rlabel")) === "Counts \u03bb_{em}" && (await words()).includes("Counts \u03bbem"));
   await page.fill("#rlabel", "");
   await page.selectOption("#frame", "axes");
@@ -6742,6 +6781,7 @@ async function colours() {
   const wide = () => page.locator('#figure path[stroke="#257de0"]').first().getAttribute("stroke-width");
   check("an infrared spectrum has a thinner line, and the page says so", (await wide()) === "0.6" && /0\.6 pt/.test(await page.innerText("#thin")), await wide());
   await page.fill("#line", "1.5");
+  await page.press("#line", "Enter");
   await settled();
   check("unless a width is typed", (await wide()) === "1.5" && !(await page.isVisible("#thin")), await wide());
   await page.fill("#line", "1");

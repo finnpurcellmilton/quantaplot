@@ -13,7 +13,7 @@ import { barsIn } from "../readers/table";
 import { createLooks, type Look } from "./looks";
 import { symbols } from "./symbols";
 import type { Trace } from "../core/trace";
-import { draw, giveAgain, giveSlots, setGroup } from "./figure";
+import { draw, drawSoon, giveAgain, giveSlots, setGroup } from "./figure";
 import { update } from "./list";
 import { $, BAR_CONTROLS, BARS, input, LOOK, NEWER, now, OHM_CONTROLS, on, OWN_CONTROLS, PLANE_CONTROLS, select, shown, tidyNumber } from "./now";
 import { add, take } from "./opening";
@@ -80,13 +80,11 @@ $("to-word").addEventListener("click", () => {
 
 for (const id of ["jacobian", "strip"]) input(id).addEventListener("change", draw);
 for (const id of ["as", "amps", "exo", "taken", "flat", "stack", "log", "xlog"]) $(id).addEventListener("change", update);
-input("spacing").addEventListener("input", draw);
-for (const id of ["font", "line", "xlabel", "ylabel", "at"]) input(id).addEventListener("input", draw);
+for (const id of ["spacing", "font", "line", "xlabel", "ylabel", "rlabel", "at", "xstep", "ystep"]) input(id).addEventListener("input", drawSoon);
 input("font").addEventListener("change", structures.list);
 for (const id of ["ratio", "legend", "above", "frame"]) select(id).addEventListener("change", draw);
 select("letters").addEventListener("change", update);
 for (const id of ["tint", "grid"]) input(id).addEventListener("change", draw);
-for (const id of ["rlabel", "xstep", "ystep"]) input(id).addEventListener("input", draw);
 for (const [side, ids] of [["left", ["y0", "y1"]], ["right", ["r0", "r1"]]] as const) {
   for (const id of ids) {
     input(id).addEventListener("change", () => {

@@ -138,6 +138,17 @@ it("says what a Cary file without a spectrum is", async () => {
   expect(await said("run.DKN")).toBe("No spectrum was found in this Cary file. In the program of the instrument, save the data as CSV and open that.");
 });
 
+it("doesn't call a file broken that holds something else than curves", async () => {
+  // a picture of 4 by 4 dots, as scanners in hospitals write them
+  const v = new DataView(new ArrayBuffer(352 + 2 * 16));
+  [2, 4, 4, 1, 1, 1, 1, 1].forEach((n, i) => v.setInt16(40 + 2 * i, n, true));
+  [v.setInt32(0, 348, true), v.setInt16(70, 4, true), v.setInt16(72, 16, true), v.setFloat32(108, 352, true)];
+  const b = new Uint8Array(v.buffer);
+  b.set(enc("n+1"), 344);
+  await expect(open(b, "scan.nii")).rejects.toThrow(/^This kind of file \(NIfTI.*\) can't be plotted here\. If it holds a measurement, export that as text or CSV/);
+  await expect(open(igor([{ name: "K0", y: [1] }]), "a.pxp")).rejects.toThrow(/^No curve was found in this file/);
+});
+
 /** A `.SPC` file without units: the header, the readings, and what DataMax writes behind them. */
 function spc(first: number, last: number, y: number[], settings: string): Uint8Array {
   const b = new Uint8Array(544 + 4 * y.length);

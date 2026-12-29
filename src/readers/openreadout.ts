@@ -212,6 +212,14 @@ function mapsIn({ images = [] }: Info): string | null {
   return names.length ? `Waves with more than one dimension, such as maps, aren't opened here: ${names.slice(0, 6).join(", ")}${more}. In Igor, save them as text with their x values in the first column, and open that.` : null;
 }
 
+/** Why there is no curve: pictures, and readings without an axis, are there but can't be drawn, and otherwise something is missing. */
+function nothingDrawn({ format, traces = [], tables = [], images = [] }: Info): string {
+  const other = (traces.length || tables.length || images.length) && !traces.some((t) => t.extra?.axis);
+  return other
+    ? `This kind of file (${format.name}) can't be plotted here. If it holds a measurement, export that as text or CSV from the program that wrote it, and open that.`
+    : `No curve was found in this file (${format.name}). It may have broken off early, or hold only the settings of a measurement.`;
+}
+
 /** The traces of a file, or the sets to choose from for the runs of a chromatograph and the waves of an experiment. */
 export async function readWithOpenReadout(bytes: Uint8Array, source: string, get: () => Promise<Engine> = loadEngine): Promise<Spectrum[] | Collection> {
   const reader = await get().catch((e: Error) => {
@@ -277,7 +285,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
     }
     const good = out.filter((s) => s.x.length > 1);
     const maps = igor ? mapsIn(info) : null;
-    if (!good.length) throw new ReadError(maps ?? `No curve was found in this file (${info.format.name}). It may have broken off early, or hold only the settings of a measurement.`);
+    if (!good.length) throw new ReadError(maps ?? nothingDrawn(info));
     if (of > MOST) good[0].warnings = [...good[0].warnings, `This file has ${of} spectra. The first ${MOST} are here.`];
     good[0].warnings = [...good[0].warnings, ...shortOf(bytes, good)];
     return igor ? { sets: byFolder(good, base), ...(maps && { left: [maps] }) } : good;

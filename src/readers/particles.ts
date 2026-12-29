@@ -15,11 +15,14 @@ const FIELD = /\bg\s*[_^]?[({]*2|\bcorrelation\b|\bcorrelogram\b|\bacf\b/i;
 /** How many \u03bcs one of these is. */
 const scale = (title: string): number => (/\bns\b/i.test(title) ? 1e-3 : /\bms\b/i.test(title) ? 1e3 : /\b(s|sec|seconds?)\b/i.test(title) && !/[\u00b5\u03bcu]s\b/i.test(title) ? 1e6 : 1);
 
-/** Some programs give g\u2082, which falls to 1, and others g\u2082 \u2212 1, which falls to 0. It is the second one here. */
+/**
+ * Some programs give g\u2082, which falls to 1, and others g\u2082 \u2212 1, which falls to 0. It is the second one here. Only the
+ * first one begins above 1, so a curve that was cut off while it was still high isn't taken for it.
+ */
 export function lessOne(y: Float64Array): Float64Array {
   const tail = [...y.slice(-Math.max(3, Math.floor(y.length / 10)))].sort((a, b) => a - b);
   const last = tail[Math.floor(tail.length / 2)];
-  return last > 0.8 && last < 1.2 && Math.max(...y) > last + 0.02 ? y.map((v) => v - 1) : y;
+  return last > 0.8 && last < 1.2 && Math.max(...y) > Math.max(1, last) + 0.02 ? y.map((v) => v - 1) : y;
 }
 
 /** What the titles of two columns say, where they are those of light scattering. */

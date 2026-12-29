@@ -377,6 +377,9 @@ describe("two columns copied from the program", () => {
     expect(a.y[0]).toBeCloseTo(c.y[0], 9);
     expect((await first(rows("Lag time (\u00b5s)", "Correlation coefficient", 1, 0))).y[0]).toBeCloseTo(c.y[0], 9);
     expect(lessOne(Float64Array.from([0.9, 0.5, 0.1, 0]))).toEqual(Float64Array.from([0.9, 0.5, 0.1, 0]));
+    // one that was cut off before it fell stays as it is, for g2 never begins below 1
+    expect(lessOne(Float64Array.from([0.95, 0.94, 0.9, 0.86, 0.85, 0.84]))[0]).toBe(0.95);
+    expect(lessOne(Float64Array.from([1.95, 1.5, 1.1, 1.01, 1, 0.99]))[0]).toBeCloseTo(0.95, 9);
   });
   test("what the user says holds, with the units in the titles", () => {
     const t = { x: Float64Array.from([1, 2]), y: Float64Array.from([3, 4]), yUnit: "", xTitle: "Time (ns)", yTitle: "c" };

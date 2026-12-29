@@ -71,7 +71,7 @@ const at = (x: Float64Array, v: number): number => {
   }
   return lo;
 };
-const part = (sorted: number[], share: number): number => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(share * (sorted.length - 1))))];
+const part = <T>(sorted: ArrayLike<T>, share: number): T => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(share * (sorted.length - 1))))];
 
 /** How wide a top is halfway down to its higher valley. */
 function widthAt(x: Float64Array, y: Float64Array, i: number, prominence: number): number {
@@ -96,6 +96,57 @@ function swingIn(x: Float64Array, y: Float64Array, a: number, b: number): number
     [lo, hi] = [Math.min(lo, w), Math.max(hi, w)];
   }
   return hi - lo;
+}
+
+/** Where the middle reading of a stretch lies between the lowest (0) and the highest (1), once a drift is taken off that runs through the lower readings of both halves. */
+function middleIn(x: Float64Array, y: Float64Array, a: number, b: number): number {
+  const mid = (a + b) >> 1;
+  const low = (from: number, to: number) => part(y.slice(from, to).sort(), 0.25);
+  const slope = (low(mid, b) - low(a, mid)) / (x[(mid + b) >> 1] - x[(a + mid) >> 1]);
+  const flat = y.slice(a, b).map((v, i) => v - slope * (x[a + i] - x[a])).sort();
+  return (part(flat, 0.5) - flat[0]) / (flat[flat.length - 1] - flat[0]);
+}
+
+/** So many of its widths before its top and behind it, a peak is over. */
+const OVER = { before: 1.5, after: 2 };
+/** The quietest fifth of a run is its baseline where this share of it is clear of peaks. */
+const ROOM = 0.4;
+/** Noise and waves go down as far as they go up, so the middle reading lies near a half. Peaks only go up, and it lies near the bottom. */
+const EVEN = 0.4;
+
+/**
+ * How far the smoothed trace swings where there is no peak: in the quietest fifth of all stretches that are six peaks long.
+ * In a run that is full of peaks this fifth holds peaks as well, and their height would pass for the swing. Only stretches
+ * between the peaks count there, short ones if need be, and it is nothing where there are none.
+ */
+function swingOf(p: Points, s: Float64Array, wide: number, seen: { i: number; wide: number }[]): number {
+  const n = s.length;
+  const size = (peaks: number, w = wide) => Math.max(8, Math.min(n, Math.round((peaks * w * (n - 1)) / (p.x[n - 1] - p.x[0]))));
+  /** Stretches of so many readings, each half over the one before it, with the quietest first. */
+  const stretches = (long: number) => {
+    const all: { a: number; b: number; swing: number }[] = [];
+    for (let a = 0; a + long <= n; a += long >> 1) all.push({ a, b: a + long, swing: swingIn(p.x, s, a, a + long) });
+    return all.filter((q) => q.swing > 0).sort((q, r) => q.swing - r.swing);
+  };
+  const all = stretches(size(6));
+  if (!all.length) return 0;
+  const usual = part(all, 0.2).swing;
+  const taken = new Uint8Array(n);
+  for (const t of seen) taken.fill(1, at(p.x, p.x[t.i] - OVER.before * t.wide), at(p.x, p.x[t.i] + OVER.after * t.wide) + 1);
+  const clear = (list: typeof all) => list.filter((q) => !taken.subarray(q.a, q.b).includes(1));
+  if (clear(all).length >= ROOM * all.length) return usual;
+
+  // what looks like peaks all through can be waves of the baseline too
+  const broad = part(seen.map((t) => t.wide).sort((a, b) => a - b), 0.8);
+  const long = stretches(Math.max(size(6), size(6, broad)));
+  const quiet = long.slice(0, Math.max(1, Math.round(long.length / 4)));
+  const even = quiet.filter((q) => middleIn(p.x, s, q.a, q.b) > EVEN);
+  if (even.length && 2 * even.length >= quiet.length) return Math.min(usual, part(even, 0.5).swing);
+  for (const peaks of [6, 3, 1.5, 0.75]) {
+    const between = clear(stretches(size(peaks)));
+    if (between.length > 1) return Math.min(usual, part(between, 0.5).swing);
+  }
+  return 0;
 }
 
 /** A smoothed value, kept between the lowest and highest of the readings around it. */
@@ -154,9 +205,9 @@ function prepare(p: Points): Ready | null {
 
   // first with hardly any smoothing, to see how narrow the peaks are
   const first = smooth(p, 2.5 * step).y;
-  const seen = maxima(first).filter((m) => m.prominence > Math.max(12 * sigma, 0.01 * (hi - lo)));
+  const seen = maxima(first).filter((m) => m.prominence > Math.max(12 * sigma, 0.01 * (hi - lo))).map((m) => ({ ...m, wide: widthAt(p.x, first, m.i, m.prominence) }));
   const tallest = Math.max(0, ...seen.map((m) => m.prominence));
-  const widths = seen.filter((m) => m.prominence > 0.03 * tallest).map((m) => widthAt(p.x, first, m.i, m.prominence)).filter((w) => w > 3 * step).sort((a, b) => a - b);
+  const widths = seen.filter((m) => m.prominence > 0.03 * tallest && m.wide > 3 * step).map((m) => m.wide).sort((a, b) => a - b);
   const wide = Math.min(long / 10, widths.length ? part(widths, 0.2) : long / 50);
   const half = Math.max(2.5 * step, 0.3 * wide);
   // a curve through the readings beside a steep edge overshoots
@@ -165,12 +216,7 @@ function prepare(p: Points): Ready | null {
   const cuts = cutTops(p, lo, hi);
   for (const [a, b] of cuts) s.fill(hi, a, b + 1);
 
-  // stretches six peaks long, of which the quietest have none in them
-  const size = Math.max(8, Math.min(n, Math.round((6 * wide) / step)));
-  const swings: number[] = [];
-  for (let a = 0; a + size <= n; a += Math.max(1, size >> 1)) swings.push(swingIn(p.x, s, a, a + size));
-  swings.sort((a, b) => a - b);
-  const swing = swings.length ? part(swings.filter((v) => v > 0).length ? swings.filter((v) => v > 0) : [0], 0.2) : 0;
+  const swing = swingOf(p, s, wide, seen);
   const tops = maxima(s).filter((m) => m.prominence > Math.max(2 * swing, 8 * left, 1e-4 * (hi - lo))).map((m) => ({ ...m, wide: widthAt(p.x, s, m.i, m.prominence) }));
   return { p, s, wide, swing, left, cuts, tops };
 }

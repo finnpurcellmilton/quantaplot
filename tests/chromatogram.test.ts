@@ -47,6 +47,27 @@ describe("finding the peaks of a run", () => {
     }
   });
 
+  test("a run that is full of peaks loses none, and no area", () => {
+    const row = (many: number, first: number, apart: number, sigma: number, tail = 0): Peak[] => Array.from({ length: many }, (_, i) => ({ t: first + apart * i, area: 60 * sigma * Math.sqrt(2 * Math.PI) * [100, 30, 60, 15, 80][i % 5], sigma, tail }));
+    // five peaks with a resolution of 6 in 7 min, eight that nearly touch, one that takes up a whole trace, two broad ones as from a GPC, and forty in a GC run
+    for (const [peaks, to] of [[row(5, 1.5, 1, 0.08), 7], [row(5, 1.5, 1, 0.08, 0.04), 7], [row(8, 0.3, 0.48, 0.08), 4], [row(1, 1.2, 1, 0.3), 3], [row(2, 5, 3, 0.35), 12], [row(40, 1, 0.46, 0.03, 0.01), 20]] as const) {
+      for (const noise of [0, 0.05]) {
+        const found = runPeaks(run([...peaks], { to, noise }), SUIT);
+        expect(found.map((p) => p.t.toFixed(1)), `${peaks.length} in ${to} min`).toEqual(peaks.map((p) => (p.t + (found[0].t - peaks[0].t)).toFixed(1)));
+        found.forEach((p, i) => expect(off(p.area, peaks[i].area)).toBeLessThan(2.5));
+      }
+    }
+  });
+
+  test("waves of the baseline are no peaks, with peaks among them or without", () => {
+    const peaks = [3, 5, 8, 11, 12, 16].map((t) => ({ t, area: 100, sigma: 0.05 }));
+    for (const period of [0.25, 0.5, 1]) {
+      const under = (t: number) => Math.sin((2 * Math.PI * t) / period);
+      expect(runPeaks(run(peaks, { to: 20, noise: 0.05, under }), SUIT)).toHaveLength(6);
+      expect(runPeaks(run([], { to: 20, noise: 0.05, under }), SUIT)).toEqual([]);
+    }
+  });
+
   test("a tail belongs to its peak", () => {
     const [p] = runPeaks(run([{ t: 4, area: 600, sigma: 0.04, tail: 0.08 }], { noise: 0.05 }), SUIT);
     expect(off(p.area, 600)).toBeLessThan(2.5);

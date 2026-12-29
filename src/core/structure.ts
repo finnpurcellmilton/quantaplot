@@ -60,6 +60,14 @@ export interface Drawing {
   origin?: [x: number, y: number];
 }
 
+/** How many H are on O, N or S, also those in labels such as CO2H. */
+export const looseH = ({ atoms, bonds }: Structure): number =>
+  atoms.reduce((sum, a, i) => {
+    if (a.custom) return sum + [...a.symbol.matchAll(/(?:[ONS]|O2)H(\d*)/g)].reduce((n, m) => n + Number(m[1] || 1), 0);
+    if (/^[ONS]$/.test(a.symbol)) return sum + a.h;
+    return sum + (a.symbol === "H" && !a.mass && bonds.some((b) => (b.a === i && /^[ONS]$/.test(atoms[b.b].symbol)) || (b.b === i && /^[ONS]$/.test(atoms[b.a].symbol))) ? 1 : 0);
+  }, 0);
+
 /** Length of a bond, in letter sizes. */
 export const BOND = 1.44;
 const LINE = 0.06;

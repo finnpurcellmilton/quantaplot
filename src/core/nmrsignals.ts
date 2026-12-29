@@ -34,6 +34,13 @@ export interface Counted {
   n: number;
 }
 
+/** What a structure on the figure says about the compound. The H on O, N or S are loose: they can be missing. */
+export interface Compound {
+  formula: string;
+  H: number;
+  loose: number;
+}
+
 export interface SignalRow {
   item: Listed;
   /** In ppm as plotted. */
@@ -418,7 +425,7 @@ export function withPart(list: Listed[], from: number, to: number): Listed[] {
 
 const named = new WeakMap<Float64Array, Map<string, Multiplet>>();
 
-export function rowsOf(t: NmrTrace, items: Listed[], counted?: Counted): SignalRow[] {
+export function rowsOf(t: NmrTrace, items: Listed[], counted?: Counted, compound?: Compound): SignalRow[] {
   const { nucleus, mhz, solvent, how } = t.nmr;
   const [found, p] = [linesOf(t), pointsOf(t)];
   const had = named.get(t.y) ?? new Map<string, Multiplet>();
@@ -443,9 +450,25 @@ export function rowsOf(t: NmrTrace, items: Listed[], counted?: Counted): SignalR
     const s: Signal | undefined = lines.length ? { from, to, peaks: lines } : undefined;
     return { item, from, to, m, at: m.at / (mhz || 1), kind: item.kind?.trim() || (m.name === "s" && m.width > 8 ? "br s" : m.name), ...size, n: NaN, known: s && knownOf(s.peaks, nucleus, mhz, solvent, offsetOf(t), narrowest(found.peaks), carbon, wetAt(t)), ...(lines.length && tallest(lines).down && { down: true }), ...(!peaks.length && !size.broad && { weak: true }), ...(inside.some((q) => q.width < wide / 3) && { mixed: true }) };
   });
-  const unit = counted ? measured(t, p, counted.from + how.moved, counted.to + how.moved, items.find((s) => s.from === counted.from && s.to === counted.to)?.kind).area / counted.n : perProton(((own) => (own.some((r) => !rough(r)) ? own.filter((r) => !rough(r)) : own))(rows.filter((r) => !r.item.skip)).map((r) => r.area));
+  // the scale stays as it was when somebody marks or ticks another signal
+  const before = suggested(t).filter((s) => !s.skip);
+  const usual = (r: SignalRow) => before.some((s) => Math.min(s.to, r.item.to) - Math.max(s.from, r.item.from) > 0.5 * Math.min(s.to - s.from, r.item.to - r.item.from));
+  const sure = [(r: SignalRow) => !rough(r), usual].reduce((all, test) => (all.some(test) ? all.filter(test) : all), rows.filter((r) => !r.item.skip));
+  const unit = counted ? measured(t, p, counted.from + how.moved, counted.to + how.moved, items.find((s) => s.from === counted.from && s.to === counted.to)?.kind).area / counted.n : perProton(sure.map((r) => r.area), compound && { least: compound.H - compound.loose, most: compound.H });
   for (const r of rows) r.n = r.area / unit;
   return rows;
+}
+
+const indexed = (formula: string) => formula.replace(/\d+/g, "_{$&}");
+
+/** How many of the H of the compound were counted, and where the others can be. Less than half an H is an impurity. */
+export function tally(rows: SignalRow[], { formula, H, loose }: Compound): string {
+  const n = rows.filter((r) => !r.item.skip && r.n >= 0.5).reduce((sum, r) => sum + Math.round(r.n), 0);
+  const of = `${indexed(formula)}, the structure on the figure`;
+  if (n > H) return `Counted: ${n} H, and ${of}, has ${H}. A signal can be from an impurity or a solvent, or there is one under it.`;
+  if (n === H) return `Counted: all ${H} H of ${of}.`;
+  const why = H - n > loose ? "A signal can lie under that of the solvent, or be too broad to see." : `H on O, N or S give${loose === 1 ? "s" : ""} broad signals, or none in D_{2}O and methanol.`;
+  return `Counted: ${n} of the ${H} H of ${of}. ${why}`;
 }
 
 /** A carbon has one line, and that of the solvent is told by its middle. */
@@ -514,7 +537,7 @@ function betweenPulses(t: NmrTrace): number {
 const seconds = (v: number) => `${v < 10 ? v.toFixed(1).replace(/\.0$/, "") : v.toFixed(0)} s`;
 
 /** The signal that was picked, with where its numbers come from. */
-export function signalReport(t: NmrTrace, rows: SignalRow[], picked: SignalRow, counted?: Counted): Report {
+export function signalReport(t: NmrTrace, rows: SignalRow[], picked: SignalRow, counted?: Counted, compound?: Compound): Report {
   const { nucleus, mhz } = t.nmr;
   const { m } = picked;
   const symbol = symbolOf(nucleus);
@@ -541,7 +564,7 @@ export function signalReport(t: NmrTrace, rows: SignalRow[], picked: SignalRow, 
       ...(m.J.length ? [`${mhz.toFixed(2)} Hz are one ppm at this frequency. The pattern \u201c${m.name}\u201d with J = ${m.J.map((j) => j.toFixed(1)).join(" and ")} Hz and lines ${m.width.toFixed(1)} Hz wide was fitted to the spectrum in this range, and explains ${(100 * (1 - m.off)).toFixed(m.off < 0.01 ? 1 : 0)}% of it.`] : []),
       ...(picked.mixed ? [`It is a broad line with narrow ones on its side. As the spectrum doesn\u2019t come down between them, they are counted together.`] : picked.broad ? [`It is so broad that no line of it stands out. Its place and its area are those of one broad line on a straight base, fitted to the spectrum in steps of 0.05 ppm.`] : []),
       ...(counts && picked.foot ? [`Under this signal lies the foot of the line at ${ppm(picked.foot.at, nucleus)}, which is far taller. From the readings at both ends of the signal, ${(100 * picked.foot.share).toFixed(0)}% of the area belongs to it and is taken off.`] : []),
-      ...(counts ? [reference ? (reference === picked ? `The area of this signal was set to ${counted!.n} ${symbol}, and the others follow from it.` : `Its area is ${(picked.area / reference.area).toFixed(3)} times that of the signal at ${ppm(reference.at, nucleus)}, which was set to ${counted!.n} ${symbol}: ${(picked.area / reference.area).toFixed(3)} \u00d7 ${counted!.n} = ${picked.n.toFixed(2)}.`) : `The program chose a scale at which most areas are near whole numbers. Type the number for one signal that you are sure of, and the others follow.`] : []),
+      ...(counts ? [reference ? (reference === picked ? `The area of this signal was set to ${counted!.n} ${symbol}, and the others follow from it.` : `Its area is ${(picked.area / reference.area).toFixed(3)} times that of the signal at ${ppm(reference.at, nucleus)}, which was set to ${counted!.n} ${symbol}: ${(picked.area / reference.area).toFixed(3)} \u00d7 ${counted!.n} = ${picked.n.toFixed(2)}.`) : `The program chose a scale at which most areas are near whole numbers${compound ? ` and add up to the ${compound.H} H of ${indexed(compound.formula)}, the structure on the figure, or a little less` : ""}. Type the number for one signal that you are sure of, and the others follow.`] : []),
     ],
     cautions,
     sources: [CITE.gottlieb, CITE.fulmer],

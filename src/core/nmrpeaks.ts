@@ -399,9 +399,10 @@ export function misplaced(found: Found, nucleus: string, mhz: number, solvent: s
 
 /**
  * How many units of area make one proton, so that as many integrals as possible are near whole numbers, and those as
- * small as they can be. Tiny integrals are left out, as they come from impurities.
+ * small as they can be. Tiny integrals are left out, as they come from impurities. Where the formula is known, `whole`
+ * says how many protons there are in all.
  */
-export function perProton(areas: number[]): number {
+export function perProton(areas: number[], whole?: { least: number; most: number }): number {
   const good = areas.filter((a) => a > 0);
   if (!good.length) return 1;
   const sample = good.filter((a) => a > 0.02 * Math.max(...good));
@@ -410,6 +411,8 @@ export function perProton(areas: number[]): number {
   const usual = [...sample].sort((a, b) => a - b)[sample.length >> 1];
   // a few signals say little about what is usual
   const share = 0.06 * Math.min(1, sample.length / 7);
+  const total = good.reduce((sum, a) => sum + a, 0);
+  const off = (u: number) => (whole ? Math.min(1, (Math.max(0, Math.log((whole.least * u) / total), Math.log(total / u / whole.most)) / 0.2) ** 2) : 0);
   let best = { cost: Infinity, unit: least };
   // each of them could be the one that is right, and some are off because they are broad or lie on a neighbour
   for (const a of sample) {
@@ -418,9 +421,9 @@ export function perProton(areas: number[]): number {
         const u = (a / n) * by;
         const cost = sample.reduce((s, b) => {
           const v = b / u;
-          const whole = Math.max(1, Math.round(v));
-          return s + Math.min(1, ((v - whole) / (0.16 + 0.045 * whole)) ** 2);
-        }, 0) / sample.length + (0.05 * least) / u + share * Math.min(12, usual / u) + 2 * Math.abs(by - 1);
+          const n = Math.max(1, Math.round(v));
+          return s + Math.min(1, ((v - n) / (0.16 + 0.045 * n)) ** 2);
+        }, 0) / sample.length + (0.05 * least) / u + share * Math.min(12, usual / u) + 2 * Math.abs(by - 1) + off(u);
         if (cost < best.cost) best = { cost, unit: u };
       }
     }

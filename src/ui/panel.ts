@@ -1,6 +1,7 @@
 import type { FigureLabel, Reference, Series } from "../core/figure";
 import type { Grid } from "../core/grid";
 import type { MapLayer } from "../core/map";
+import type { Compound } from "../core/nmrsignals";
 import type { PlaneLayer } from "../core/planedraw";
 import type { Scene } from "../core/scene";
 import type { Points } from "../core/process";
@@ -42,6 +43,8 @@ export interface Host {
   view(): { x: number; y: number } | null;
   /** The tool that is open. */
   tool(): string | null;
+  /** What the only structure on the figure says about the compound. */
+  compound(): Compound | undefined;
 }
 
 /** A plot that takes the figure's place while a tool is open. */

@@ -2,8 +2,8 @@ import * as OCL from "openchemlib";
 import { describe, expect, it } from "vitest";
 import { renderFigure, type FigureDrawing, type FigureOptions, type Series } from "../src/core/figure";
 import { massOfCounts } from "../src/core/formula";
-import { drawStructure } from "../src/core/structure";
-import { lacksBond, parseMolecule, readStructure } from "../src/readers/molecule";
+import { drawStructure, looseH } from "../src/core/structure";
+import { complete, lacksBond, parseMolecule, readStructure } from "../src/readers/molecule";
 import { KNOWN } from "../src/ui/known";
 
 const structure = (text: string) => readStructure(OCL, text);
@@ -18,6 +18,15 @@ const molfile = (atoms: string[], bonds: string[], more = "") =>
 const CHAIN = ["C 0 0", "C 1.3 0.75", "O 1.3 2.25", "C 2.6 0", "C 3.9 0.75"];
 
 describe("reading molecules", () => {
+  it("counts the hydrogens on O, N and S, which a proton spectrum can lack", () => {
+    const loose = (text: string) => looseH(structure(text));
+    expect(["CC(=O)Nc1ccc(O)cc1", "NC(CS)C(=O)O", "COc1ccc(C=O)cc1"].map(loose)).toEqual([2, 4, 0]);
+    // drawn as an atom, and in a label
+    expect(loose(molfile(["C 0 0", "O 1.3 0.75", "H 2.6 0"], ["1 2 1", "2 3 1"]))).toBe(1);
+    const atom = (x: number, symbol: string, custom?: true) => ({ x, y: 0, symbol, custom, h: 0, charge: 0 });
+    expect(looseH(complete(OCL, [atom(0, "NH2", true), atom(1, "C"), atom(2, "CO2H", true)], [{ a: 0, b: 1, order: 1 }, { a: 1, b: 2, order: 1 }]))).toBe(3);
+  });
+
   it("knows the formulas of the molecules it offers", () => {
     // from the records of the same compounds in PubChem
     const formulas: Record<string, [string, number]> = {

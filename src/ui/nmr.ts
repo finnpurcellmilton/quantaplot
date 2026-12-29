@@ -1,6 +1,6 @@
 import type { FigureLabel, Span } from "../core/figure";
 import { impurities, misplaced, type NmrPeak } from "../core/nmrpeaks";
-import { amountReport, assigned, countable, doubtsAbout, hasNmr, linesOf, offsetOf, paperText, ppm, rowsOf, signalReport, STANDARDS, suggested, symbolOf, withPart, type AmountInput, type Counted, type Listed, type NmrTrace, type SignalRow } from "../core/nmrsignals";
+import { amountReport, assigned, countable, doubtsAbout, hasNmr, linesOf, offsetOf, paperText, ppm, rowsOf, signalReport, STANDARDS, suggested, symbolOf, tally, withPart, type AmountInput, type Counted, type Listed, type NmrTrace, type SignalRow } from "../core/nmrsignals";
 import type { Points } from "../core/process";
 import type { Trace } from "../core/trace";
 import { toClipboard } from "./clipboard";
@@ -59,7 +59,9 @@ export function nmrTools(p: Parts): NmrTools {
   const current = () => pick(set.trace, spectra()) as Trace & NmrTrace;
   const listOf = (t: Trace & NmrTrace): Listed[] => set.lists.find((l) => l.id === t.id)?.items ?? suggested(t);
   const countedOf = (t: Trace): Counted | undefined => set.counted.find((c) => c.id === t.id);
-  const rows = (t: Trace & NmrTrace): SignalRow[] => rowsOf(t, listOf(t), countedOf(t));
+  /** The structure on the figure is of the only proton spectrum there. */
+  const compoundOf = (t: Trace & NmrTrace) => (t.nmr.nucleus === "1H" && spectra().filter((q) => q.nmr!.nucleus === "1H").length === 1 ? host.compound() : undefined);
+  const rows = (t: Trace & NmrTrace): SignalRow[] => rowsOf(t, listOf(t), countedOf(t), compoundOf(t));
   function keepList(t: Trace, items: Listed[]): void {
     const there = new Set(spectra().map((q) => q.id));
     set.lists = [...set.lists.filter((l) => l.id !== t.id && there.has(l.id)), { id: t.id, items }];
@@ -180,7 +182,9 @@ export function nmrTools(p: Parts): NmrTools {
     const head = ["", "ppm", ...(couples ? ["Pattern", "J, Hz"] : []), ...(counts ? [`Number of ${symbolOf(nucleus)}`] : []), "Assigned to", "Count", ""];
     const inTable = (which: SignalRow[], id: string) => table(head, [...which].sort((a, b) => b.at - a.at).map(line), id);
     answer.append(inTable(all.filter((r) => !idle.includes(r)), "nmr-signals"));
-    if (counts) say(countedOf(t) ? `Areas follow from the signal whose number you typed.` : `The numbers of ${symbolOf(nucleus)} are a guess. Type the right one for a signal that you are sure of, and the others follow.`);
+    const compound = compoundOf(t);
+    if (counts) say(countedOf(t) ? `Areas follow from the signal whose number you typed.` : `The numbers of ${symbolOf(nucleus)} are ${compound ? "the ones that fit the structure on the figure best" : "a guess"}. Type the right one for a signal that you are sure of, and the others follow.`);
+    if (compound) say(tally(all, compound));
     const doubts = doubtsAbout(t, all);
     answer.append(...doubts.map((d) => el("p", { className: "warn" }, rich(d))));
     if (idle.length) {
@@ -213,7 +217,7 @@ export function nmrTools(p: Parts): NmrTools {
       }
     };
     answer.append(el("h3", {}, "For a paper"), words, el("div", { className: "row" }, copy, copied));
-    const r = signalReport(t, all, picked, countedOf(t));
+    const r = signalReport(t, all, picked, countedOf(t), compoundOf(t));
     if (r) show(`${t.name}, signal at ${ppm(picked.at, nucleus)}`, r, { key: `nmr ${t.id}`, traces: [t], above: doubts });
   }
 

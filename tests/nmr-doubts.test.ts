@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { develop, startWith, steady, type Nmr } from "../src/core/nmr";
 import { findPeaks, misplaced, perProton } from "../src/core/nmrpeaks";
-import { amountReport, beyond, doubtsAbout, linesOf, paperText, rowsOf, signalReport, suggested, windowOf, without, type NmrTrace } from "../src/core/nmrsignals";
+import { amountReport, beyond, doubtsAbout, linesOf, paperText, rowsOf, signalReport, suggested, tally, windowOf, withPart, without, type NmrTrace, type SignalRow } from "../src/core/nmrsignals";
 import { recorded, type Group, type Recording } from "./make-nmr";
 
 /* What the list of NMR signals leaves out, or can't know, it has to say. */
@@ -227,6 +227,48 @@ describe("weak signals", () => {
   it("doesn't take the lines of carbon-13 on both sides of a tall one for signals", () => {
     const t = spectrum([chloroform, { ppm: 3.7, n: 9 }, { ppm: 3.7 + 72 / 400, n: 0.05 }, { ppm: 3.7 - 72 / 400, n: 0.05 }, { ppm: 6.2, n: 3 }], { noise: 0.002 });
     expect(listed(t).map((r) => r.at.toFixed(2)).sort()).toEqual(["3.70", "6.20", "7.26"]);
+  });
+});
+
+describe("the scale of a list that somebody changes", () => {
+  const anisaldehyde: Group[] = [chloroform, { ppm: 9.88, n: 1 }, { ppm: 7.83, n: 2, by: [[1, 8.7]] }, { ppm: 7, n: 2, by: [[1, 8.7]] }, { ppm: 3.88, n: 3 }];
+  const usual = ["9.9 1H", "7.8 2H", "7.0 2H", "3.9 3H"];
+  const twice = ["9.9 2H", "7.8 4H", "7.0 4H", "3.9 6H"];
+  const numbers = (rows: SignalRow[]) => rows.filter((r) => !r.item.skip && r.at > 3).sort((a, b) => b.at - a.at).map((r) => `${r.at.toFixed(1)} ${r.n.toFixed(0)}H`);
+  const guess = (rows: SignalRow[]) => perProton(rows.filter((r) => !r.item.skip).map((r) => r.area));
+
+  it("stays as it was when a signal is marked or ticked", () => {
+    const t = spectrum([...anisaldehyde, { ppm: 2.1, n: 0.47, width: 40 }]);
+    expect(numbers(listed(t))).toEqual(usual);
+    expect(asides(t)).toContain("2.10");
+    const ticked = rowsOf(t, suggested(t).map((s) => (s.from < 2.1 && s.to > 2.1 ? { ...s, skip: undefined } : s)));
+    expect(ticked.some((r) => !r.item.skip && r.at < 3)).toBe(true);
+    // with the new one in the guess, all numbers would be twice as large
+    expect(guess(ticked) / guess(listed(t))).toBeCloseTo(0.5, 1);
+    expect(numbers(ticked)).toEqual(usual);
+    expect(numbers(rowsOf(t, withPart(suggested(t), 1.9, 2.3)))).toEqual(usual);
+    // other limits for a signal make it no other signal
+    const methoxy = suggested(t).find((s) => s.from < 3.88 && s.to > 3.88)!;
+    expect(numbers(rowsOf(t, withPart(suggested(t), methoxy.from - 0.02, methoxy.to + 0.02)))).toEqual(usual);
+    // nothing that the program knew of is left
+    expect(rowsOf(t, [{ from: 1.8, to: 2.4 }])[0].n).toBeCloseTo(1, 1);
+  });
+
+  it("follows the formula of the structure on the figure", () => {
+    const t = spectrum([...anisaldehyde, { ppm: 2.17, n: 0.5 }]);
+    const own = { formula: "C8H8O2", H: 8, loose: 0 };
+    expect(numbers(listed(t))).toEqual(twice);
+    const rows = rowsOf(t, suggested(t), undefined, own);
+    expect(numbers(rows)).toEqual(usual);
+    const without = (...ppm: number[]) => rowsOf(t, suggested(t).map((s) => (ppm.some((v) => s.from < v && s.to > v) ? { ...s, skip: true as const } : s)), undefined, own);
+    expect(tally(without(2.17), own)).toBe("Counted: all 8 H of C_{8}H_{8}O_{2}, the structure on the figure.");
+    expect(tally(without(2.17, 9.88), own)).toBe("Counted: 7 of the 8 H of C_{8}H_{8}O_{2}, the structure on the figure. A signal can lie under that of the solvent, or be too broad to see.");
+    expect(tally(without(2.17), { formula: "C8H9NO", H: 9, loose: 1 })).toBe("Counted: 8 of the 9 H of C_{8}H_{9}NO, the structure on the figure. H on O, N or S gives broad signals, or none in D_{2}O and methanol.");
+    expect(tally(without(2.17), { formula: "C6H6", H: 6, loose: 0 })).toBe("Counted: 8 H, and C_{6}H_{6}, the structure on the figure, has 6. A signal can be from an impurity or a solvent, or there is one under it.");
+    // a structure of something else changes nothing
+    const plain = spectrum(anisaldehyde);
+    expect(numbers(rowsOf(plain, suggested(plain), undefined, { formula: "C54H86O3", H: 86, loose: 1 }))).toEqual(usual);
+    expect(signalReport(t, rows, rows[0], undefined, own).steps.join(" ")).toContain("and add up to the 8 H of C_{8}H_{8}O_{2}, the structure on the figure, or a little less");
   });
 });
 

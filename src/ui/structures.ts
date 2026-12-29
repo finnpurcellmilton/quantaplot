@@ -1,5 +1,6 @@
 import type { Box, FigureDrawing, Geometry } from "../core/figure";
-import { drawStructure, type Structure } from "../core/structure";
+import type { Compound } from "../core/nmrsignals";
+import { drawStructure, looseH, type Structure } from "../core/structure";
 import type { StoredStructure } from "../core/work";
 import type { Drawing } from "../readers/chemdraw";
 import { loadChemistry, readStructure } from "../readers/molecule";
@@ -218,6 +219,11 @@ export function createStructures(host: StructuresHost) {
     /** Names as they are written inside a sentence. */
     names: () => items.map((m) => (LISTED.has(m.name) ? m.name.replace(/[A-Z](?=[a-z]{2})/, (c) => c.toLowerCase()) : m.name)),
     count: () => items.length,
+    /** The formula of the only structure, and how many H it has. Those on O, N or S are loose. */
+    compound(): Compound | undefined {
+      const s = items.length === 1 ? items[0].structure : undefined;
+      return s?.formula && s.counts?.get("H") ? { formula: s.formula, H: s.counts.get("H")!, loose: looseH(s) } : undefined;
+    },
     /** Add a structure from a file dropped on the page. */
     async read(text: string, name: string): Promise<void> {
       put(readStructure(await loadChemistry(), text), name);

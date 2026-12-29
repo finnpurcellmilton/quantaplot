@@ -54,6 +54,12 @@ async function open(context, newcomer = false) {
   // how many traces there are: a line for each of this tab, and one for all of every other tab with their number
   await page.addInitScript(() => (window.held = () => [...document.querySelectorAll("#list li:not(#region), #others li")].reduce((n, l) => n + (l.matches(".group") ? parseInt(l.querySelector(".small").textContent) : 1), 0)));
   if (!newcomer) await page.addInitScript(() => localStorage.setItem("quantaplot-told-drafts", "1"));
+  // Firefox takes no clipboard for an event that a script makes, so it is put on it afterwards
+  if (ENGINE === "firefox") await page.addInitScript(() => (window.ClipboardEvent = class extends ClipboardEvent {
+    constructor(type, { clipboardData, ...rest }) {
+      Object.defineProperty(super(type, rest), "clipboardData", { value: clipboardData });
+    }
+  }));
   await page.goto(`http://localhost:${port}/`);
   return page;
 }
@@ -84,6 +90,9 @@ async function showExample(page, button = "#example") {
   await page.click(button);
   await page.waitForFunction(() => document.querySelector("#empty").hidden && !document.querySelector("#examples").hasAttribute("aria-busy"));
 }
+
+/** What a file is called that the page saves. WebKit on Linux writes "_" for every space, which Safari doesn't. */
+const nameOf = (download) => (ENGINE === "webkit" ? download.suggestedFilename().replaceAll("_", " ") : download.suggestedFilename());
 
 /** Wait until something holds, because a slow computer takes its time, and say whether it does. */
 async function until(holds) {
@@ -709,7 +718,7 @@ async function mistakes(errors) {
   check("at the top of the page, once", (await line.count()) === 1 && (await line.innerText()).includes("\u201cError: made up, too\u201d") && (await line.boundingBox()).y < 100, await line.innerText());
   await page.screenshot({ path: join(pictures, "mistake.png") });
   const [work] = await Promise.all([page.waitForEvent("download"), line.locator('button:text-is("Save your work")').click()]);
-  check("with a button that saves the work", /^Work \S.*\.quantaplot$/.test(work.suggestedFilename()), work.suggestedFilename());
+  check("with a button that saves the work", /^Work \S.*\.quantaplot$/.test(nameOf(work)), nameOf(work));
   await line.locator('button:text-is("Close this")').click();
   check("and one that closes it", (await line.count()) === 0);
   check("a page that works doesn't call the browser old", (await page.locator("#not-started").count()) === 0);
@@ -879,7 +888,7 @@ async function saving(errors) {
   const asks = () => page.evaluate(() => !dispatchEvent(new Event("beforeunload", { cancelable: true })));
   const keep = async (press) => {
     const [d] = await Promise.all([page.waitForEvent("download"), press()]);
-    return { name: d.suggestedFilename(), bytes: readFileSync(await d.path()) };
+    return { name: nameOf(d), bytes: readFileSync(await d.path()) };
   };
   const settled = () => page.evaluate(() => new Promise((r) => setTimeout(r, 150)));
 
@@ -1278,7 +1287,7 @@ async function writing() {
   const file = readFileSync(resolve(pictures, "figure.docx")).toString("utf8");
   check("a Word file is saved, with the table that its text names", file.startsWith("PK\x03\x04") && file.split("<w:tr>").length === listed[0].length + 1 && /REF (_Ref\d+) \\h .*w:name="\1"/s.test(file), `${file.split("<w:tr>").length - 1} rows`);
   const says = await page.locator("#writeup [role=status]", { hasText: "Saved" }).innerText();
-  check("and the page says what it is called", says.startsWith(`Saved ${d.suggestedFilename()} to your downloads.`), `${d.suggestedFilename()}: ${says}`);
+  check("and the page says what it is called", says.startsWith(`Saved ${nameOf(d)} to your downloads.`), `${nameOf(d)}: ${says}`);
   const told = async (width) => {
     await page.selectOption("#size", width);
     await page.evaluate(() => (window.copied = {}));
@@ -1346,7 +1355,12 @@ async function writing() {
 
   // what was changed by hand stays, and all else goes on following the data
   await part("Results").locator("p").nth(1).click();
-  await part("Results").locator("p").nth(1).evaluate((p) => getSelection().setPosition(p, p.childNodes.length));
+  // where a click behind the last word puts it in every browser
+  await part("Results").locator("p").nth(1).evaluate((p) => {
+    let last = p;
+    while (last.lastChild) last = last.lastChild;
+    getSelection().setPosition(last, last.length);
+  });
   await page.keyboard.type("Ours.");
   await page.locator("#list .name").first().fill("PL of C");
   await page.locator("#list .name").nth(1).fill("PL of [Ru(bpy)_{3}]^{2+}");
@@ -1411,9 +1425,9 @@ async function equations() {
   const list = () => on(".pieces .piece").evaluateAll((l) => l.map((b) => b.getAttribute("aria-label")));
   const save = async (name) => {
     const [d] = await Promise.all([page.waitForEvent("download"), press(name)]);
-    const path = resolve(pictures, d.suggestedFilename());
+    const path = resolve(pictures, nameOf(d));
     await d.saveAs(path);
-    return { name: d.suggestedFilename(), mimeType: "", buffer: readFileSync(path) };
+    return { name: nameOf(d), mimeType: "", buffer: readFileSync(path) };
   };
   const copy = async (name) => {
     const copied = await copiedBy(page, `#page-chemistry button:text-is("${name}")`);
@@ -3897,7 +3911,7 @@ async function printing(errors) {
     });
     const count = (what) => text.split(what).length - 1;
     return {
-      file: d.suggestedFilename(),
+      file: nameOf(d),
       sizes: [...text.matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].map((m) => [m[1], m[2]].map((v) => (Number(v) * 2.54) / 72)),
       fonts: count("/FontFile2"),
       images: count("/ColorSpace /Device") - count("/ShadingType"),
@@ -3957,7 +3971,7 @@ async function printing(errors) {
   errors.splice(before, errors.length, ...errors.slice(before).filter((e) => !/ERR_FAILED/.test(e)));
   await other.unroute("**/vendor/liberation/*");
   const [d] = await Promise.all([other.waitForEvent("download"), other.click("#pdf")]);
-  check("and it works once the connection is back", /^Infrared \S.*\.pdf$/.test(d.suggestedFilename()), d.suggestedFilename());
+  check("and it works once the connection is back", /^Infrared \S.*\.pdf$/.test(nameOf(d)), nameOf(d));
 }
 
 /** NMR spectra: folders of a spectrometer, the steps from the signal, signals, areas and amounts. */
@@ -4580,6 +4594,8 @@ async function drafts() {
   await page.waitForFunction(() => held() === 2);
   await page.locator("#list .name").first().fill("Changed at the last moment");
   await page.keyboard.press("Tab");
+  // what a page begins to write while it closes can be lost in WebKit, which then offers the copy from a second or two before
+  if (ENGINE === "webkit") await kept(page);
   check("also when it was opened or changed a moment before", (await reload()).length === 1 && (await offered(page))[0].startsWith("Changed at the last moment"), (await offered(page)).join("|"));
   // a second page that was open all along hears of it when the first closes
   const beside = await open(context);
@@ -6738,7 +6754,7 @@ async function student() {
   await side("Settings");
   await side("Save");
   const [work] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
-  check("first day: the work can be saved", work.suggestedFilename().endsWith(".quantaplot"), work.suggestedFilename());
+  check("first day: the work can be saved", nameOf(work).endsWith(".quantaplot"), nameOf(work));
   await page.click("#writeup > summary");
   await look();
   const text = await page.locator("#writeup").innerText();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, listIn, readingsOf, sortsIn, stemOf, takeFrom, typedIn, whereTheyDiffer, type Taken, type What } from "../src/core/series";
+import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, leftOut, listIn, readingsOf, sortsIn, stemOf, takeFrom, typedIn, whereTheyDiffer, type Taken, type What } from "../src/core/series";
 import { astray, bend, lineThrough, offZero, pm, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
@@ -148,6 +148,27 @@ describe("unknown samples", () => {
       const { results } = solved(o).report!;
       const said = results.filter((v) => v.note?.startsWith("\u00b1 is one standard error"));
       expect([name, said.map((v) => v.name)]).toEqual([name, results.filter((v) => v.value.includes("\u00b1")).slice(0, 1).map((v) => v.name)]);
+    }
+  });
+});
+
+describe("what isn't in the fit", () => {
+  it("is named with its value", () => {
+    expect(leftOut([{ name: "KMnO4 200 uM", y: 0.4741 }])).toBe("KMnO4 200 uM (0.4741) was left out of the fit.");
+    expect(leftOut([{ name: "A", y: 0.1 }, { name: "B", y: NaN }, { name: "C", y: 12 }])).toBe("A (0.1), B (nothing to read there) and C (12) were left out of the fit.");
+    expect(leftOut(Array.from({ length: 30 }, (_, i) => ({ name: `S${i + 1}`, y: i })))).toBe("S1 (0), S2 (1), S3 (2), S4 (3), S5 (4) and 25 more were left out of the fit.");
+    // points of a table, by where they lie
+    expect(leftOut([{ name: "200 mM", y: 0.474 }], "above 150 mM")).toBe("The point above 150 mM was left out of the fit: 200 mM (0.474).");
+    expect(leftOut([{ name: "pH 2", y: 1 }, { name: "pH 12", y: 3 }], "outside pH 3 to pH 11")).toBe("The 2 points outside pH 3 to pH 11 were left out of the fit: pH 2 (1) and pH 12 (3).");
+    expect(leftOut(Array.from({ length: 400 }, (_, i) => ({ name: `${i} s`, y: i })), "above 60 s")).toBe("The 400 points above 60 s were left out of the fit.");
+  });
+
+  it("stands in the working and in the text of every fit", () => {
+    const left = leftOut([{ name: "Sample 9", y: 0.7 }]);
+    for (const [name, asked] of ALL) {
+      const r = solved({ ...asked, left }).report!;
+      expect([name, r.steps.filter((s) => s === left).length, r.written.method.filter((m) => m.text === left).length]).toEqual([name, 1, 1]);
+      expect(JSON.stringify(solved(asked).report)).not.toContain("left out of the fit");
     }
   });
 });

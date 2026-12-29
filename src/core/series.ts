@@ -1,6 +1,6 @@
 import { findBands } from "./bands";
 import { absorbance, treated } from "./infrared";
-import { scaledTitle } from "./labels";
+import { list as joined, scaledTitle } from "./labels";
 import { flatTop } from "./peak";
 import { toUnit, usable, valueAt, type Points } from "./process";
 import type { Spectrum, XUnit } from "./types";
@@ -198,6 +198,18 @@ export function describeTaking(list: Trace[], o: Taking): Taken {
   if (!o.second) return { ...flags, label: `${capital} at ${n(o.at)}${unit}${own}`, words: `the ${what} at ${n(o.at)}${unit}${near}` };
   if (o.second.how === "minus") return { ...flags, label: `${capital}, ${n(o.at)} \u2212 ${n(o.second.at)}${unit}${own}`, words: `the ${what} at ${n(o.at)}${unit} less that at ${n(o.second.at)}${unit}${near}` };
   return { label: `${capital} ratio, ${n(o.at)} / ${n(o.second.at)}${unit}`, words: `the ${what} at ${n(o.at)}${unit} divided by that at ${n(o.second.at)}${unit}${near}`, place: true };
+}
+
+/**
+ * Name the samples that aren't in the fit, with their values, so that a reader can judge whether they should be.
+ * For the points of a table, `which` says where they lie, such as "above 150 mM".
+ */
+export function leftOut(list: { name: string; y: number }[], which?: string): string {
+  const n = list.length;
+  const some = list.slice(0, n > 6 ? 5 : 6).map((q) => `${q.name} (${Number.isFinite(q.y) ? figure(q.y) : "nothing to read there"})`);
+  const names = joined(n > 6 ? [...some, `${n - 5} more`] : some);
+  const were = `${n > 1 ? "were" : "was"} left out of the fit`;
+  return which === undefined ? `${names} ${were}.` : `The ${n > 1 ? `${n} points` : "point"} ${which} ${were}${n > 6 ? "" : `: ${names}`}.`;
 }
 
 /* ---------- what was changed ---------- */

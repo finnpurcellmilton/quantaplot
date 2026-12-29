@@ -53,6 +53,8 @@ export interface Asked {
   own?: Typed;
   /** How the readings were made, for the start of the working. */
   before?: string[];
+  /** What was measured but isn't in the fit, for the working and the text. */
+  left?: string;
   /** What isn't certain about them, whatever is fitted. */
   doubts?: string[];
 }
@@ -152,7 +154,8 @@ export function relate(o: Asked): Answer | string {
   const first = answer.report.results.find((v) => v.value.includes("\u00b1"));
   if (first) first.note = `\u00b1 is one standard error${first.note ? `, ${first.note}` : ""}`;
   if (o.sample) Object.assign(answer.report.written, { result: `For ${o.sample}, ${lower(answer.report.written.result)}` });
-  answer.report.steps.unshift(...(o.before ?? []));
+  answer.report.steps.unshift(...(o.before ?? []), ...(o.left ? [o.left] : []));
+  if (o.left) answer.report.written.method.push({ text: o.left });
   answer.report.cautions.unshift(...(o.doubts ?? []));
   return answer;
 }

@@ -3,7 +3,7 @@ import { list as joined } from "../core/labels";
 import { DISTINCT } from "../core/palette";
 import { formulaText, typedFrom, understand, untyped } from "../core/owned";
 import { relate, repeats, sidesOf, type Answer, type Asked, type Relation } from "../core/relations";
-import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, inUnit, isMolar, listIn, parse, readingsOf, sortsIn, stemOf, takeFrom, typedIn, UNITS, whereTheyDiffer, type Sort, type Take, type Taken, type Taking, type What } from "../core/series";
+import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, inUnit, isMolar, leftOut, listIn, parse, readingsOf, sortsIn, stemOf, takeFrom, typedIn, UNITS, whereTheyDiffer, type Sort, type Take, type Taken, type Taking, type What } from "../core/series";
 import { likeliest, sameIn, sharedPeaks, type SharedPeak } from "../core/runs";
 import type { Kind } from "../core/types";
 import { figure } from "../core/working";
@@ -145,11 +145,11 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     return { what, unit, named, texts, kinds, sorts: sortsIn(names, kinds, texts.map(parse)) };
   }
 
-  /** The kind of samples that was chosen, with blanks and those that have no amount yet, which belong to every kind. */
+  /** The kind of samples that was chosen, with blanks and those of no kind that have no amount yet, which can belong to every kind. */
   function chosen(list: Trace[], s: Settings): Trace[] {
-    const { sorts } = amounts(list, s);
-    const others = new Set(sorts.some((q) => q.name === s.sort) ? sorts.filter((q) => q.name !== s.sort).flatMap((q) => q.of) : []);
-    return list.filter((_, i) => !others.has(i));
+    const { sorts, kinds } = amounts(list, s);
+    const others = sorts.some((q) => q.name === s.sort) ? sorts.filter((q) => q.name !== s.sort) : [];
+    return list.filter((_, i) => !others.some((q) => q.of.includes(i) || q.name === kinds[i]));
   }
 
   const members = (s: Settings): Trace[] => (inPoints(s) ? family(s) : chosen(family(s), s));
@@ -231,6 +231,9 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     const rows: Asking["rows"] = [];
     const readings: Asked["readings"] = [];
     const unknown: NonNullable<Asked["unknown"]> = [];
+    /** Samples and points that aren't in the fit, and where such points lie. */
+    const out: { name: string; x?: number; y: number }[] = [];
+    let which: string | undefined;
     let [before, apart]: string[][] = [[], []];
     let [sort, own] = ["", ""];
     const doubts: string[] = [];
@@ -244,12 +247,14 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
       doubts.push(...over.doubts);
       given = takenPoints(list[0]);
       const [lo, hi] = [parse(s.from) ?? -Infinity, parse(s.to) ?? Infinity];
+      const at = (v: number) => `${what === "ph" ? "pH " : ""}${figure(v)}${unit && ` ${unit}`}`;
+      const [low, high] = [lo, hi].map((v) => at(s.old && own ? inUnit(v, own, unit) : v));
+      which = lo === -Infinity ? `above ${high}` : hi === Infinity ? `below ${low}` : `outside ${low} to ${high}`;
       list.forEach(({ name, x: as, y }, k) => {
         const x = over.x[k];
-        const which = list.length > 1 ? `${name}, ` : "";
         for (let i = 0; i < x.length; i++) {
           const v = s.old ? as[i] : x[i];
-          if (v >= lo && v <= hi) readings.push({ name: `${which}${what === "ph" ? "pH " : ""}${figure(x[i])}${unit && ` ${unit}`}`, x: x[i], y: y[i] });
+          (v >= lo && v <= hi ? readings : out).push({ name: `${list.length > 1 ? `${name}, ` : ""}${at(x[i])}`, x: x[i], y: y[i] });
         }
       });
       const sought = listIn(s.unknown);
@@ -276,12 +281,13 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
         rows.push({ trace: t, text, y });
         const x = parse(text);
         const sought = /^\s*\?\s*(.*)$/.exec(text);
-        if (sought && (!sought[1] || parse(sought[1]) !== undefined)) unknown.push({ name: t.name, y, expected: parse(sought[1]) });
-        else if (x !== undefined) readings.push({ name: t.name, x, y, ...(apart.length && { of: got.sorts.find((q) => q.of.includes(i))?.name ?? t.name }) });
-        else if (text.trim()) wrong.push(text.trim());
+        if (sought && (!sought[1] || parse(sought[1]) !== undefined)) return void unknown.push({ name: t.name, y, expected: parse(sought[1]) });
+        if (x !== undefined && Number.isFinite(y)) readings.push({ name: t.name, x, y, ...(apart.length && { of: got.sorts.find((q) => q.of.includes(i))?.name ?? t.name }) });
+        else out.push({ name: t.name, y });
+        if (x === undefined && text.trim()) wrong.push(text.trim());
       });
     }
-    const asked: Asked = { readings, unknown: s.pool ? pooled(unknown) : unknown, what, unit, title, taken: given, relation: "none", ...common, amount: undefined, before, doubts };
+    const asked: Asked = { readings, unknown: s.pool ? pooled(unknown) : unknown, what, unit, title, taken: given, relation: "none", ...common, amount: undefined, before, left: out.length ? leftOut(out, which) : undefined, doubts };
     asked.relation = apart.length ? "none" : FITS[what].includes(s.relation as Relation) ? (s.relation as Relation) : usual(asked, points);
     asked.amount = parse(asked.relation === "bind" ? s.partner : s.first);
     if (asked.relation === "own") asked.own = s.own;
@@ -534,6 +540,8 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     if (over.length) answer.append(el("p", { className: "warn" }, `The top of the peak is cut off in ${over.join(", ")}, because the detector had reached its limit. Leave ${over.length > 1 ? "them" : "it"} out, or dilute and measure again.`));
     const full = a.points ? [] : a.rows.filter((r) => r.text.trim() && cutIn(r.trace, a.taking)).map((r) => flat(r.trace.name));
     if (full.length) answer.append(el("p", { className: "warn" }, `The top of ${full.join(", ")} is flat, with several readings of the same value, so the detector was probably saturated. ${a.taking.take === "place" ? "The band can be anywhere in the flat part." : `${full.length > 1 ? "Their values are" : "Its value is"} too low.`} Leave ${full.length > 1 ? "them" : "it"} out, or measure again with narrower slits.`));
+    const sought = a.points || a.apart.length || a.asked.relation === "line" ? 0 : a.asked.unknown!.length;
+    if (sought) say(`Amounts are only read from a straight line, so the ${sought > 1 ? "samples with a ? aren\u2019t" : "sample with a ? isn\u2019t"} used here.`);
     if (a.apart.length) say(`By their names, these are samples of ${a.apart.length} kinds: ${listed(a.apart)}. Each is drawn by itself and nothing is fitted, as a mean or a fit of different kinds means little. Choose one under \u201cWhich samples\u201d, or all as one series if they are repeats of each other.`);
     const r = solve(a);
     if (a.asked.relation === "own") {

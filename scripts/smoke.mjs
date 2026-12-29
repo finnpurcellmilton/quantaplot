@@ -1892,6 +1892,13 @@ async function series() {
   await page.selectOption('#measure select[aria-label="Unit"]', "mM");
   check("what was typed goes along with a new unit", (await boxes.evaluateAll((l) => l.map((b) => b.value))).join() === "0,0.002,0.004,0.008,0.012,? 0.005" && /coefficient 50000 M.*River 0\.005(00\d*)?( \u00b1 \S+)? mM recovery 100%/.test(await answer()), `${await boxes.evaluateAll((l) => l.map((b) => b.value))} ${await answer()}`);
   await page.selectOption('#measure select[aria-label="Unit"]', "\u03bcM");
+  await boxes.nth(4).fill("");
+  await page.locator("#writeup summary").first().click();
+  const leaves = "Dye 12 uM (0.603) was left out of the fit.";
+  check("a standard without an amount is named in the working and in the text", (await page.locator("#answer").textContent()).includes(leaves) && (await page.locator("#writeup").innerText()).includes(leaves), await page.locator("#writeup").innerText());
+  await page.locator("#writeup summary").first().click();
+  await boxes.nth(4).fill("12");
+  check("and no longer once it has one", !(await page.locator("#answer").textContent()).includes("left out of the fit"));
   await boxes.nth(5).fill("?");
   await boxes.first().evaluate((b) => {
     const data = new DataTransfer();
@@ -1900,7 +1907,7 @@ async function series() {
   });
   check("a column can be pasted", (await boxes.evaluateAll((l) => l.map((b) => b.value))).join() === "0,4,8,16,24,?" && /coefficient 25000/.test(await answer()), await answer());
   await page.selectOption('#measure select[aria-label="What was changed"]', "time");
-  check("another question gets another fit", (await page.inputValue('#measure select[aria-label="What the points follow"]')) === "rate");
+  check("another question gets another fit", (await page.inputValue('#measure select[aria-label="What the points follow"]')) === "rate" && (await page.locator("#answer").innerText()).includes("only read from a straight line, so the sample with a ? isn\u2019t used here"), await page.locator("#answer").innerText());
 
   // two kinds of samples at the same times, of which one fades ten times faster
   await page.click("#clear");
@@ -1966,6 +1973,9 @@ async function series() {
   check("its rate is found", /Rate constant k 0\.1[12]\d* \u00b1 0\.00\d+ min\u22121/.test(await answer()) && (await page.locator("#forms tr:has(input:checked)").innerText()).includes("First order"), await answer());
   await page.getByLabel("Draw it as a straight line").check();
   check("and drawn as a straight line", (await figure()).includes("ln[(y"));
+  await page.getByLabel("Use the points up to").fill("20");
+  check("points that are cut off are named", (await page.locator("#answer").textContent()).includes("The 2 points above 20 min were left out of the fit: 30 min (0.1"), await page.locator("#answer").textContent());
+  await page.getByLabel("Use the points up to").fill("");
   await page.screenshot({ path: join(pictures, "rate.png"), fullPage: true });
   await page.selectOption('#measure select[aria-label="What was changed"]', "concentration");
   await page.selectOption('#measure select[aria-label="Unit"]', "mM");

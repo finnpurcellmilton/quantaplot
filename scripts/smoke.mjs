@@ -2,7 +2,7 @@
 // Set LANES to run only some parts, such as LANES=panels,saving. Another PORT lets two runs go side by side.
 // Needs `npm run build` first and an installed Chrome (or set CHROME to a Chromium-based browser).
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { availableParallelism, tmpdir } from "node:os";
+import { availableParallelism, freemem, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { inflateSync } from "node:zlib";
 import { chromium } from "playwright-core";
@@ -13,6 +13,7 @@ import { bruker, brukerDiffusion, brukerHsqc } from "../tests/make-nmr.ts";
 import { practiceFiles } from "../tests/make-practice.ts";
 import { gwy, jpk, nid } from "../tests/make-probes.ts";
 import { andi, run as injection } from "../tests/make-runs.ts";
+import { lane, sideBySide } from "./lanes.ts";
 
 const [folder, pictures = "samples"] = process.argv.slice(2);
 mkdirSync(pictures, { recursive: true });
@@ -22,17 +23,21 @@ const browser = await chromium.launch(process.env.CHROME ? { executablePath: pro
 let failed = 0;
 const check = (what, ok, detail = "") => {
   if (!ok) failed++;
-  console.log(`${ok ? "ok  " : "FAIL"} ${what}${detail ? `: ${detail}` : ""}`);
+  // the lines of all lanes come mixed, so one that failed names its lane
+  console.log(`${ok ? "ok  " : "FAIL"} ${ok || !lane() ? "" : `in ${lane().name}, `}${what}${detail ? `: ${detail}` : ""}`);
 };
+// what a lane that stopped was still waiting for would end the others too
+process.on("unhandledRejection", (e) => check("everything is waited for", false, String(e).split("\n")[0]));
 
-const errors = [];
 const outside = [];
 /** A window with room for everything beside each other, where nothing hides behind a tab. */
 const WIDE = { width: 1920, height: 950 };
 const WINDOW = { viewport: WIDE, acceptDownloads: true };
 /** A page in a browser of its own, or in one where other pages were before. A newcomer hasn't read yet that copies of the work are kept. */
 async function open(context, newcomer = false) {
+  const { pages, errors } = lane();
   const page = context ? await context.newPage() : await browser.newPage(WINDOW);
+  pages.push(page);
   // with many pages at once, one can take a while to simulate its data
   page.setDefaultTimeout(45_000);
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -53,7 +58,7 @@ async function showExample(page, button = "#example") {
 
 /** Wait until something holds, because a slow computer takes its time, and say whether it does. */
 async function until(holds) {
-  for (let k = 0; k < 60; k++) {
+  for (const end = Date.now() + 45_000; Date.now() < end; ) {
     if (await holds()) return true;
     await new Promise((r) => setTimeout(r, 150));
   }
@@ -511,7 +516,7 @@ async function kept() {
 }
 
 /** A mistake in the program is told, and the rest of the page goes on. */
-async function mistakes() {
+async function mistakes(errors) {
   const page = await open();
   await showExample(page);
   const axis = () => page.locator("#figure svg").innerHTML();
@@ -556,7 +561,7 @@ async function mistakes() {
 }
 
 /** Projects, workbooks and ChemDraw files, and work that is saved and opened again. */
-async function saving() {
+async function saving(errors) {
   let page = await open();
   const wave = Array.from({ length: 121 }, (_, i) => 400 + 2.5 * i);
   const band = (at) => wave.map((x) => 1000 * Math.exp(-(((x - at) / 25) ** 2)));
@@ -3490,7 +3495,7 @@ async function bars() {
 }
 
 /** PDF files: downloaded like any other, one page of the size of the drawing, with their text and font inside. */
-async function printing() {
+async function printing(errors) {
   const page = await open();
   await page.evaluate(() => (window.print = () => (window.printed = true)));
   /** Press a button, and give what is in the file: its pages with their sizes in cm, fonts, pictures and words. */
@@ -6517,17 +6522,21 @@ async function colours() {
 try {
   const lanes = { layout, laptop, fingers, keys, typing, plotting, axes, writing, kept, equations, infrared, saving, settings, mistakes, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, yields, student, colours };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
-  // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
-  const waiting = [...some];
-  const run = async () => {
-    for (let name = waiting.shift(); name; name = waiting.shift()) await lanes[name]();
-  };
-  await Promise.all(Array.from({ length: Math.min(some.length, Math.max(2, availableParallelism())) }, run));
+  // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs, and as have a GB of memory each
+  const atOnce = Math.max(2, Math.min(availableParallelism(), Math.floor(freemem() / 2 ** 30)));
+  const all = [];
+  await sideBySide(lanes, some, atOnce, ({ name, pages, errors }, stopped, ms) => {
+    if (stopped) check(`the lane ${name} comes to its end`, false, `${stopped.message.split("\n")[0]} (${/smoke\.mjs:\d+/.exec(stopped.stack) ?? "no line"})`);
+    else console.log(`     ${name} took ${Math.round(ms / 1000)} s`);
+    all.push(...errors.map((e) => `${name}: ${e}`));
+    // the memory of its pages is needed by the others
+    for (const p of pages) p.context().close().catch(() => {});
+  });
   check("nothing is loaded from other sites", outside.length === 0, outside.join(" "));
-  check("no errors in the console", errors.length === 0, errors.join(" | "));
+  check("no errors in the console", all.length === 0, all.join(" | "));
 } finally {
-  await browser.close();
-  await server.close();
+  // a browser that doesn't close would keep this waiting for ever, and leaving ends it too
+  await Promise.race([browser.close().then(() => server.close()), new Promise((r) => setTimeout(r, 10_000))]);
 }
 writeFileSync(join(pictures, "result.txt"), failed ? "failed" : "passed");
 process.exit(failed ? 1 : 0);

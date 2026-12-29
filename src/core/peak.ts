@@ -77,8 +77,10 @@ function hiddenBy(n: number, lag: number): number {
   return Math.sqrt(left / seen);
 }
 
+/** Once a parabola was laid through every n readings, only one in so many has noise of its own. */
+const alike = (n = 1): number => Math.max(1, n / 2.25);
 /** How many times more noise there was before a trace was smoothed over n readings than neighbours show now. */
-export const noiseBefore = (n: number): number => hiddenBy(n, 1) * Math.sqrt(Math.max(1, n / 2.25));
+export const noiseBefore = (n: number): number => hiddenBy(n, 1) * Math.sqrt(alike(n));
 
 /** Smooth over no more than this part of the narrowest band, which leaves its height and place alone. */
 const PART = 0.6;
@@ -223,7 +225,8 @@ function search(whole: Searched, every: boolean): Found {
   if (s.x.length < 7) return { list: [], more: 0 };
   const p = { x: s.x, y: s.y };
   const signed = SIGNED.has(s.kind);
-  const { half, left: noiseAt, lo, hi } = setting(p, careFor(whole));
+  const care = careFor(whole);
+  const { half, left: noiseAt, lo, hi } = setting(p, care);
   const y = smooth(p, half).y;
   const edge = s.kind === "absorption" && isPhoton(s.xUnit);
   const wide = edge ? toUnit(s, "eV") : null;
@@ -270,7 +273,8 @@ function search(whole: Searched, every: boolean): Found {
     const taken = [...found, ...turned].map((f) => f.at).concat(corners).map((x) => convertX(x, s.xUnit, "eV"));
     const ends = holes.flat().map((x) => convertX(x, "nm", "eV"));
     const clear = (x: number) => (turn === undefined || nm(x) > nm(turn)) && !ends.some((e) => Math.abs(e - convertX(x, s.xUnit, "eV")) < BEND);
-    found.push(...shoulders(s, wide, curve, wave, lo, span, taken).filter((f) => clear(f.at)));
+    // shoulders are looked for over many readings at once, where smoothing takes little of the noise away
+    found.push(...shoulders(s, wide, curve, wave * Math.sqrt(alike(care.smoothed)), lo, span, taken).filter((f) => clear(f.at)));
   }
   return { list: found.sort((a, b) => a.at - b.at), more, turn };
 }
@@ -442,7 +446,7 @@ export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, backgroun
     while (a > 0 && s[a - 1] >= level && s[a - 1] <= s[i]) a--;
     while (b < n - 1 && s[b + 1] >= level && s[b + 1] <= s[i]) b++;
     if (b - a < 2) [a, b] = [i - 1, i + 1];
-    top = summit(p.x.subarray(a, b + 1), y.subarray(a, b + 1), Math.max(1, (care?.smoothed ?? 1) / 2.25)) ?? reading;
+    top = summit(p.x.subarray(a, b + 1), y.subarray(a, b + 1), alike(care?.smoothed)) ?? reading;
     // the top can't be where the trace is clearly lower: the readings also cover a neighbour, so look closer. Noise makes less than 8
     if (b - a < 5 || s[i] - valueAt({ x: p.x, y: s }, top.x) < 8 * shake) break;
     level = (level + s[i]) / 2;

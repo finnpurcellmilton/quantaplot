@@ -213,6 +213,20 @@ describe("a spectrum that was smoothed on the page", () => {
     }
   });
 
+  it("has no shoulders made of noise, and keeps a real one", () => {
+    const shoulders = (f: (eV: number) => number, noise: number, seed: number) => {
+      const s = recorded((nm) => f(HC_EV_NM / nm), noise, seed, [400, 850], "absorption");
+      return findFeatures(smoothed(s, 25)).filter((q) => q.type === "shoulder").map((q) => HC_EV_NM / q.at);
+    };
+    const edge = (eV: number) => 0.8 / (1 + Math.exp((2.3 - eV) / 0.12)) + 0.4 * Math.max(0, eV - 2.2) ** 2;
+    const bent = (eV: number) => edge(eV) + 0.05 * Math.exp(-(((eV - 2) / 0.08) ** 2));
+    for (const seed of seeds(12)) {
+      expect(shoulders(edge, 0.02, seed), `seed ${seed}`).toEqual([]);
+      const found = shoulders(bent, 0.004, seed);
+      expect(found.map((eV) => eV.toFixed(1)), `seed ${seed}`).toEqual(["2.0"]);
+    }
+  });
+
   it("keeps its narrow bands", () => {
     const lines = [[540, 6, 0.3], [590, 8, 0.2], [614, 7, 1], [652, 9, 0.12], [700, 12, 0.5]];
     const all = (nm: number) => lines.reduce((sum, [at, wide, high]) => sum + high * Math.exp(-4 * Math.LN2 * ((nm - at) / wide) ** 2), 0.01);

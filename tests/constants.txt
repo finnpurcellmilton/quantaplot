@@ -1,5 +1,5 @@
 core/adsorbed.ts ATM: 101.325
-core/adsorbed.ts HEIGHTS: 7 numbers, ddd6c453f32c
+core/adsorbed.ts HEIGHTS: 7 numbers, 6d133895c6dc
 core/adsorption.ts STP: 22414
 core/adsorption.ts AVOGADRO: 6.02214076e+23
 core/adsorption.ts GASES: 100 numbers, e4e423e7fbb4
@@ -35,6 +35,7 @@ core/eqtext.ts TEX: 6 numbers, e9b3dc2051df
 core/equation.ts NONMETAL: 16 numbers, 67a57423fb92
 core/fft.ts LARGEST: 2048
 core/figure.ts PT_PER_CM: 2 numbers, 8963a7cd19de
+core/firstband.ts ENDS: 2 numbers, d935eeec4d66
 core/formula.ts ELEMENTS: 120 numbers, 7c38dde09692
 core/formula.ts WEIGHT: 2 numbers, 042bc28c4233
 core/formula.ts ISOTOPES: 16 numbers, b0d6d5c6e728
@@ -136,7 +137,7 @@ core/work.ts NOTES: 7 numbers, e6b5dfbd2491
 core/writeup.ts UNIT: 6 numbers, 7ee72f30a20e
 core/writeup.ts LAMPS: 2 numbers, f62fa361b1fc
 core/xrays.ts TABLE: 492 numbers, 9a09e33d387d
-core/xrdpeaks.ts LAGS: 10 numbers, ed3f25fab5bd
+core/xrdpeaks.ts WIDEST: 101
 core/xrdpeaks.ts FWHM: 2.3548
 core/yield.ts STANDARDS: 29 numbers, 9a13f9f32131
 core/yield.ts SOLVENTS: 13 numbers, 44a8f14bfaff

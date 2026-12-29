@@ -1,5 +1,7 @@
 /** Starts the page: what was made in the other files is loaded, and files that are dropped, chosen or pasted are opened. */
 
+// takes numbers with a comma, before anything hears of them
+import "./commas";
 // hears of every click before the rest of the page does
 import "./leaving";
 import { looksLikeMolfile } from "../readers/molecule";

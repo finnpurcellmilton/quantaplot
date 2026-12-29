@@ -394,6 +394,28 @@ async function typing() {
     await settled();
     check(`and the range is taken with its end, reached with ${way}`, (await range()).join() === [from, to].join() && !(await waits.count()), (await range()).join(" to "));
   }
+  // Chrome made 232 of 2,32 and 2.310 of 2.3 \u00d7 10\u2075, and lost the minus that this page writes
+  const start = box("Fit from, in eV");
+  const given = async (text) => {
+    await start.click();
+    await page.keyboard.press("Control+A");
+    await page.keyboard.type(text);
+    await page.keyboard.press("Enter");
+    await settled();
+    return start.inputValue();
+  };
+  const pasted = (text) => start.evaluate((e, t) => {
+    e.focus();
+    e.select();
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", t);
+    e.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+    return e.value;
+  }, text);
+  const commas = [await given("1,234,567"), await given("12,345"), await given("0,125"), await given("2,3")];
+  check("a number can be typed with a decimal comma, or with commas between its thousands", commas.map(Number).join() === "1234567,12345,0.125,2.3" && (await range())[0] === 2.3, commas.join("; "));
+  const results = [await pasted("\u22125.2"), await pasted("2.3 \u00d7 10\u2075"), await pasted("2,31 \u00b1 0,02 eV")];
+  check("a result that is pasted into a box keeps its sign and its power of ten", results.join() === "-5.2,2.3e5,2.31", results.join("; "));
   const lost = [];
   let tried = 0;
   const nowhere = () => page.evaluate(() => document.activeElement === document.body);

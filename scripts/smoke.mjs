@@ -6401,7 +6401,7 @@ async function formulas() {
   await tool("Fit a formula");
   await page.selectOption('select[aria-label="Known formula to start from"]', "Gaussian band");
   check("a known formula can be chosen", await until(async () => /x0 534\.\d+ \u00b1 0\.\d+ nm .*w 2[78]\.\d+ \u00b1 0\.\d+ nm/.test(await answer())), await answer());
-  check("with what its values mean", (await said()).includes("w its full width at half of the height"), await said());
+  check("with what its values mean", (await said()).includes("w its full width at half maximum (FWHM)"), await said());
   await page.click("#fit-all");
   const rows = () => page.locator("#all-formula tr").evaluateAll((l) => l.map((r) => [...r.children].map((c) => c.innerText.trim())));
   check("all traces can be fitted the same way", await until(async () => (await rows()).length === 4) && (await rows()).slice(1).map((r) => Math.round(parseFloat(r[2]))).join() === "534,561,590", JSON.stringify(await rows()));

@@ -4,7 +4,7 @@ import type { Source } from "../core/sources";
 import { captionLines, fill, GAPS, methods, type About, type Line, type Shown } from "../core/writeup";
 import { toCheck, type Sentence, type Written } from "../core/working";
 import { version } from "../../package.json";
-import { base64, toClipboard } from "./clipboard";
+import { base64, SAFARI, toClipboard } from "./clipboard";
 import { el, rich, unrich } from "./dom";
 import type { Lost } from "./panel";
 import type { Trace } from "../core/trace";
@@ -304,9 +304,10 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
 
   const send = (which: Part[]) =>
     attempt(async () => {
-      const p = await page(which);
-      await toClipboard(wordHtml(p, base64(p.png)), plainText(p));
-      report("Copied. Paste it into Word.", which, p, true);
+      const made = page(which);
+      await toClipboard(made.then((p) => wordHtml(p, base64(p.png))), made.then(plainText));
+      const plain = SAFARI && which.includes("figure") ? " Safari copies the number of the figure as plain text, so Word doesn\u2019t count it. \u201cSave as a Word file\u201d gives a number that Word counts." : "";
+      report(`Copied. Paste it into Word.${plain}`, which, await made, true);
     });
 
   const file = () =>

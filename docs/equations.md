@@ -29,6 +29,7 @@ This page works without a spectrum. Type an equation as you would in an e-mail, 
 - For a label such as CO2H in a structure, use the "Abc" tool, or press Enter over an atom. Structures with R groups or labels of your own have no formula, because the atoms aren't known.
 - A balanced equation can still be wrong. Only atoms and charges are counted.
 - Word makes pasted pictures coarser when it saves (220 dpi). This happens to schemes that are pasted with a number beside them. For print, use "Save all as a Word file", where they stay sharp.
+- Safari hands an equation on as text only, so Word can't change it there. Use "Save all as a Word file", which has Word's own equations and numbers.
 - Word has no equilibrium arrow with one side shorter, so its own equations show ⇌. Pictures show it as drawn.
 - Only pictures, PDFs and Word files that were saved here open as equations. Pictures from ChemDraw don't, so open the ChemDraw file itself. You get its structures, and not its arrows and text.
 - Molecules with bridges or cages can come out badly laid out from SMILES. Move the atoms, or open a drawing of them.

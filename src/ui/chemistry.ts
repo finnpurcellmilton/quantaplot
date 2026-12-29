@@ -8,7 +8,7 @@ import type { Drawing, Structure } from "../core/structure";
 import type { Drawing as ChemDraw } from "../readers/chemdraw";
 import { loadChemistry, readStructure } from "../readers/molecule";
 import { chooseMolecules } from "./choose";
-import { base64, toClipboard } from "./clipboard";
+import { base64, copyMade, SAFARI, toClipboard } from "./clipboard";
 import { choice, el } from "./dom";
 import { pdf } from "./pdf";
 import { createDrawing, drawIn, type DrawingForm } from "./drawing";
@@ -210,18 +210,18 @@ export function createChemistry(root: HTMLElement, dialog: HTMLDialogElement, ho
       const number = p.kind === "equation" && p.numbered;
       // as lines and letters where the browser can. HTML, which a number needs, can only hold it as dots.
       if (!own && !number && ClipboardItem.supports?.("image/svg+xml")) {
-        await navigator.clipboard.write([new ClipboardItem({ "image/svg+xml": new Blob([svgOf(p)], { type: "image/svg+xml" }), "image/png": pngOf(p, 600).then((b) => new Blob([b], { type: "image/png" })) })]);
+        await copyMade({ "image/svg+xml": svgOf(p), "image/png": pngOf(p, 600) });
         return "Copied. Paste it into Word, where it has its printed size and stays sharp.";
       }
-      await toClipboard(htmlOf(await blocks(p, "page"), base64), own ? plainEquation(read(p as EquationPiece)) : title(p));
+      await toClipboard(blocks(p, "page").then((b) => htmlOf(b, base64)), own ? plainEquation(read(p as EquationPiece)) : title(p));
+      if (own && SAFARI) return "Copied as text, because Safari doesn\u2019t hand on equations. For one that you can change in Word, use \u201cSave all as a Word file\u201d.";
       const plain = own && uneven(read(p as EquationPiece)) ? " Word has no arrows of unequal length, so it shows \u21cc." : "";
       return own ? `Copied. Paste it into Word, where you can change it like any equation.${plain}` : "Copied. Paste it into Word, where it has its printed size. Word makes pasted pictures coarser when it saves (220 dpi), so for print use the Word file, which stays sharp.";
     },
     "primary",
   );
   const asPicture = doing("Copy as a picture", async (p) => {
-    const png = pngOf(p, 600).then((b) => new Blob([b], { type: "image/png" }));
-    await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+    await copyMade({ "image/png": pngOf(p, 600) });
     return "Copied as a picture.";
   });
   const asText = doing("Copy as text", async (p) => {
@@ -271,8 +271,8 @@ export function createChemistry(root: HTMLElement, dialog: HTMLDialogElement, ho
   const asSmiles = doing("Copy SMILES", async (p) => {
     const s = (p as StructurePiece).structure;
     if (s.atoms.some((a) => a.custom || a.symbol === "R")) throw new Error("SMILES can't hold groups that are written as a label");
-    const ocl = await loadChemistry();
-    await navigator.clipboard.writeText(ocl.Molecule.fromMolfile(s.molfile).toIsomericSmiles());
+    const smiles = loadChemistry().then((ocl) => ocl.Molecule.fromMolfile(s.molfile).toIsomericSmiles());
+    await (SAFARI ? copyMade({ "text/plain": smiles }) : navigator.clipboard.writeText(await smiles));
     return "Copied the SMILES.";
   });
   const toFigure = doing("Put it on the figure", (p) => host.onFigure((p as StructurePiece).structure, (p as StructurePiece).name));

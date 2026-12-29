@@ -50,6 +50,26 @@ async function open(context, newcomer = false) {
   return page;
 }
 
+/** A page in a browser that copies as Safari did until version 26.5.2: only as long as the click lasts. It goes to `window.copied`. */
+async function inSafari() {
+  const context = await browser.newContext(WINDOW);
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, "vendor", { value: "Apple Computer, Inc." });
+    let clicking = false;
+    addEventListener("click", () => {
+      [clicking, window.copied] = [true, null];
+      setTimeout(() => (clicking = false));
+    }, { capture: true });
+    document.execCommand = () => false;
+    ClipboardItem.supports = (type) => type !== "image/svg+xml";
+    navigator.clipboard.write = async ([item]) => {
+      if (!clicking) throw new DOMException("The request is not allowed", "NotAllowedError");
+      window.copied = Object.fromEntries(await Promise.all(item.types.map(async (type) => [type, await (await item.getType(type)).text()])));
+    };
+  });
+  return open(context);
+}
+
 /** Simulated data of many kinds, or of one, once they are on the page. */
 async function showExample(page, button = "#example") {
   await page.click(button);
@@ -1134,6 +1154,21 @@ async function writing() {
   await page.selectOption("#draw select", { label: "L-Cysteine" });
   await page.waitForSelector("#draw button[type=submit]:enabled");
   await page.screenshot({ path: join(pictures, "dark-draw.png") });
+
+  const mac = await inSafari();
+  await showExample(mac, '#examples [data-of="spectra"]');
+  await mac.click("#to-word");
+  for (const [button, holds] of [["Copy it all for Word", "<h2>Methods</h2>"], ["Copy the figure and caption", "Absorption and emission"]]) {
+    await mac.click(`#writeup button:text-is("${button}")`);
+    const said = () => mac.locator("#writeup [role=status]").last().innerText();
+    await until(said);
+    const html = await mac.evaluate(() => window.copied?.["text/html"] ?? "");
+    check(`Safari can do it: ${button}`, /src="data:image\/png;base64,iVBOR/.test(html) && html.includes(holds), await said());
+  }
+  check("and it is told that Word doesn't count the figure then", (await mac.locator("#writeup [role=status]").last().innerText()).includes("Safari copies the number of the figure as plain text"));
+  await mac.click('#writeup button:text-is("Copy the methods")');
+  await until(async () => (await mac.locator("#writeup [role=status]").last().innerText()).startsWith("Copied. Paste it into Word."));
+  check("which doesn't matter for the methods", !(await mac.locator("#writeup [role=status]").last().innerText()).includes("Safari"));
 }
 
 /** The page for equations, schemes and structures: typing, drawing, and every way out and back in. */
@@ -1289,6 +1324,20 @@ async function equations() {
   await page.click("#pages a[href='#chemistry']");
   await on(".piece svg").first().waitFor();
   check("saved work holds both pages", (await list()).length === 6, (await list()).join(" | "));
+
+  // the program for structures has to be fetched before there is anything to copy, and the pictures made
+  page = await inSafari();
+  await page.setInputFiles("#file", work);
+  await on(".piece svg").first().waitFor();
+  const inOne = [];
+  for (const [piece, button] of [["Phenol", "Copy SMILES"], ["Phenol", "Copy for Word"], ["Phenol", "Copy as a picture"], ["", "Copy for Word"]]) {
+    await (piece ? on(`.piece[aria-label="${piece}"]`) : on(".piece").first()).click();
+    await press(button);
+    await until(said);
+    inOne.push([button, await said(), ...Object.keys((await page.evaluate(() => window.copied)) ?? {})].join(": "));
+  }
+  check("Safari can copy them too", inOne.every((q) => /: (text|image)\//.test(q)), inOne.join(" | "));
+  check("an equation is said to be text there", inOne.at(-1).includes("Copied as text, because Safari"), inOne.at(-1));
 }
 
 /** Infrared spectra: their own axis, conversions, bands and text. */

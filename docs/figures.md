@@ -110,6 +110,7 @@ Open the file of a 3D scan and the map is there. Or plot at least three spectra 
 
 - Read the methods text before you use it. The settings in it are those stored in the file, and only you know whether the rest is true of your experiment.
 - To describe a measurement, press "Add it to the methods text" under its working.
+- Copied from Safari, the number of a figure is plain text, and Word doesn't count it. "Save as a Word file" gives a number that Word counts.
 - Bonds drawn to the middle of a ring in ChemDraw, as in ferrocene, are left out, and a message says so.
 - Write `CuInS_{2}` for a subscript and `cm^{-1}` for a superscript, in names, titles and notes.
 - Work with micrographs or 2D NMR spectra is saved with all of their data, so the file can be large.

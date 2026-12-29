@@ -285,6 +285,31 @@ function fitted(z: Impedance, circuit: Circuit, weights: Weights): CircuitFit | 
   return judged(z, circuit, values, w, weights);
 }
 
+/** The scatter isn\u2019t even once a third of the range has so many times the squares of the other two. */
+const UNEVEN = 4;
+
+/** Do the readings scatter much more in one third of the range? */
+function uneven(rest: Float64Array, n: number): boolean {
+  const squares = [0, 0, 0];
+  const many = [0, 0, 0];
+  for (let i = 0; i < 2 * n; i++) {
+    const third = Math.floor((3 * (i % n)) / n);
+    squares[third] += rest[i] ** 2;
+    many[third]++;
+  }
+  const sum = (v: number[]) => v[0] + v[1] + v[2];
+  return squares.some((q, k) => q / many[k] > (UNEVEN * (sum(squares) - q)) / (sum(many) - many[k]));
+}
+
+/** How far a reading pulls the fit towards itself, from 0 to 1, which makes its own distance from the fit too small. */
+function reach(slopes: Float64Array[], spread: number[][], i: number): number {
+  let sum = 0;
+  for (let j = 0; j < slopes.length; j++) for (let k = 0; k < slopes.length; k++) sum += slopes[j][i] * spread[j][k] * slopes[k][i];
+  return Math.min(0.9, sum);
+}
+
+const times = (a: number[][], b: number[][]): number[][] => a.map((row) => b[0].map((_, j) => row.reduce((q, v, k) => q + v * b[k][j], 0)));
+
 /** The errors of a fit, and how far it is off. */
 function judged(z: Impedance, circuit: Circuit, values: Values, w: Float64Array, weights: Weights): CircuitFit {
   const n = z.f.length;
@@ -309,14 +334,18 @@ function judged(z: Impedance, circuit: Circuit, values: Values, w: Float64Array,
     const [a, b] = [impedanceFor(circuit, moved(k, H), z.f), impedanceFor(circuit, moved(k, -H), z.f)];
     return Float64Array.from({ length: 2 * n }, (_, i) => (i < n ? ((a.re[i] - b.re[i]) / (2 * H)) * w[i] : ((a.im[i - n] - b.im[i - n]) / (2 * H)) * w[i - n]));
   });
-  const spread = inverse(slopes.map((a) => slopes.map((b) => a.reduce((q, v, i) => q + v * b[i], 0))));
+  const products = (by: (i: number) => number) => slopes.map((a) => slopes.map((b) => a.reduce((q, v, i) => q + v * b[i] * by(i), 0)));
+  const spread = inverse(products(() => 1));
+  const rest = Float64Array.from({ length: 2 * n }, (_, i) => (i < n ? off.re[i] : off.im[i - n]) * size[i % n] * w[i % n]);
+  // readings that scatter more in a part of the range count with their own scatter, by the sandwich of H. White, and not with that of all
+  const own = spread && uneven(rest, n) ? times(times(spread, products((i) => (rest[i] / (1 - reach(slopes, spread, i))) ** 2)), spread) : null;
   const derive = (of: (v: Values) => number) => {
     const value = of(values);
     if (!spread) return { value, error: Infinity };
     const g = moving.map((k) => (of(moved(k, H)) - of(moved(k, -H))) / (2 * H));
     let square = 0;
-    for (let i = 0; i < g.length; i++) for (let j = 0; j < g.length; j++) square += g[i] * g[j] * spread[i][j];
-    return { value, error: Math.sqrt(Math.max(0, square) * weighed) };
+    for (let i = 0; i < g.length; i++) for (let j = 0; j < g.length; j++) square += g[i] * g[j] * (own ? own[i][j] : spread[i][j] * weighed);
+    return { value, error: Math.sqrt(Math.max(0, square)) };
   };
   const errors = Object.fromEntries(parts.map((k) => [k, moving.includes(k) ? derive((v) => v[k]!).error : 0])) as Values;
   return { circuit, values, errors, miss: Math.sqrt(sum / free), sum, off, waves: Math.max(likeness(off.re), likeness(off.im)), derive, weights, z };

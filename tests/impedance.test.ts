@@ -134,6 +134,37 @@ describe("the fit of a circuit", () => {
     expect(fitCircuit(between(z, 3e4), circuit("two", true))).toBeNull();
   });
 
+  test("readings that scatter more at low frequencies give values errors that hold", () => {
+    const c = circuit("one", true);
+    const cell = impedanceFor(c, { R0: 50, R1: 1000, Q1: 2e-5, n1: 0.9 }, WIDE);
+    /** The errors that are given over the scatter that the values really have. */
+    const ratio = (low: number) => {
+      const fits = Array.from({ length: 30 }, (_, k) => {
+        const [even, loud] = [noisy(cell, 0.002, 101 + 13 * k), noisy(cell, low, 57 + 17 * k)];
+        const at = (a: ArrayLike<number>, b: ArrayLike<number>) => cell.f.map((f, i) => (f < 1 ? b[i] : a[i]));
+        return fitCircuit({ f: cell.f, re: at(even.re, loud.re), im: at(even.im, loud.im) }, c)!;
+      });
+      const of = (k: Part) => {
+        const v = fits.map((f) => f.values[k]!);
+        const mean = v.reduce((a, b) => a + b, 0) / v.length;
+        const scatter = Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / (v.length - 1));
+        return fits.map((f) => f.errors[k]!).sort((a, b) => a - b)[15] / scatter;
+      };
+      return { R0: of("R0"), R1: of("R1") };
+    };
+    // it was 0.5 for the arc, and 4 for the resistance in series, which the noisy readings don\u2019t touch
+    const uneven = ratio(0.03);
+    for (const v of [uneven.R0, uneven.R1]) {
+      expect(v).toBeGreaterThan(0.7);
+      expect(v).toBeLessThan(1.4);
+    }
+    const same = ratio(0.002);
+    for (const v of [same.R0, same.R1]) {
+      expect(v).toBeGreaterThan(0.7);
+      expect(v).toBeLessThan(1.4);
+    }
+  });
+
   test("the usual circuits are compared, and the simplest that comes down to the noise is suggested", () => {
     for (const [c, v] of CASES.filter(([q]) => q.cpe && !q.cable)) {
       const z = noisy(impedanceFor(c, v, WIDE), 0.003);

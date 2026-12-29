@@ -220,6 +220,7 @@ describe("unknown samples", () => {
 describe("what isn't in the fit", () => {
   it("is named with its value", () => {
     expect(leftOut([{ name: "KMnO4 200 uM", y: 0.4741 }])).toBe("KMnO4 200 uM (0.4741) was excluded from the fit.");
+    expect(["mAU\u00b7s", "%", "a.u."].map((unit) => leftOut([{ name: "Tea", y: 196 }], undefined, unit))).toEqual(["Tea (196 mAU\u00b7s) was excluded from the fit.", "Tea (196%) was excluded from the fit.", "Tea (196) was excluded from the fit."]);
     expect(leftOut([{ name: "A", y: 0.1 }, { name: "B", y: NaN }, { name: "C", y: 12 }])).toBe("A (0.1), B (nothing to read there) and C (12) were excluded from the fit.");
     expect(leftOut(Array.from({ length: 30 }, (_, i) => ({ name: `S${i + 1}`, y: i })))).toBe("S1 (0), S2 (1), S3 (2), S4 (3), S5 (4) and 25 more were excluded from the fit.");
     // points of a table, by where they lie

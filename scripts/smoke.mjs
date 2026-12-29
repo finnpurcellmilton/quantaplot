@@ -405,8 +405,8 @@ async function laptop() {
   await showExample(low);
   await low.click('button:text-is("Add a structure")');
   await low.waitForSelector("#draw[open] .sketcher svg");
-  const hidden = () => low.evaluate(() => { const d = document.querySelector("#draw"); return d.scrollHeight - d.clientHeight; });
-  check("the window for a structure shows its last buttons there", await until(async () => (await hidden()) <= 0), `${await hidden()} px are hidden`);
+  const last = () => low.evaluate(() => { const [d, b] = [document.querySelector("#draw"), document.querySelector("#draw .end .primary").getBoundingClientRect()]; return [innerHeight - b.bottom, d.getBoundingClientRect().bottom - b.bottom, document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest("button")?.textContent ?? ""]; });
+  check("the window for a structure shows its last buttons there", await until(async () => { const [room, inside, seen] = await last(); return room > 0 && inside > 0 && seen === "Put it on the figure"; }), String(await last()));
   await low.context().close();
 
   // the page for equations has settings too, but none that hide behind tabs
@@ -6937,6 +6937,11 @@ async function weeks() {
   const [without] = said(/what the yield would be without this light, (\d+)%/);
   check("five weeks: the table says what the yield would be without scattered light", Math.round(Number((await row("Dots Zn 20% b")).trim().split(/\s+/).at(-1))) === without, `${without}: ${await row("Dots Zn 20% b")}`);
   await picture("yields");
+  const paper = async () => (await side("Save"), await page.locator("#writeup").evaluate((d) => (d.open = true)), await look(), await page.locator("#writeup").innerText());
+  await newest("#many-tell").click();
+  const typed = await paper();
+  check("five weeks: the text for Word has the wavelength that was typed for all of them", typed.includes("with excitation at 480 nm") && !typed.includes("[excitation wavelength]"), typed.slice(0, 1500));
+  await side("Tools");
   await page.click("#prepare > summary");
   await look();
   await pick("Trace to prepare", "Every plotted trace (20)");
@@ -6997,6 +7002,9 @@ async function weeks() {
   const points = await page.locator("#measure table").evaluateAll((all) => all.flatMap((t) => [...t.rows].map((r) => [...r.cells].map((c) => c.textContent).join("|"))));
   check("five weeks: a point on the line differs by 0 from it", points.includes("6|0.495|0.495|0"), points.join("  "));
   const line = said(/The river has ([\d.]+) \u00b1 ([\d.]+) \u03bcM.*the absorption coefficient, (\d+) \u00b1 (\d+) M/);
+  const cells = await paper();
+  check("five weeks: and the text for Word has it too", cells.includes("in cells with a path length of 1 cm."), cells.slice(0, 1500));
+  await side("Tools");
   check("five weeks: the river and the absorption coefficient are the ones in the guide", line.length === 4 && (await answer()).includes(`River ${line[0]} \u00b1 ${line[1]} \u03bcM`) && (await answer()).includes(`Molar absorption coefficient ${line[2]} \u00b1 ${line[3]} M`), `${line}: ${(await answer()).slice(0, 700)}`);
 
   await next("Infrared");

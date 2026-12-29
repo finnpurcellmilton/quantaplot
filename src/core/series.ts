@@ -261,9 +261,9 @@ export function describeTaking(list: Trace[], o: Taking): Taken {
  * Name the samples that aren't in the fit, with their values, so that a reader can judge whether they should be.
  * For the points of a table, `which` says where they lie, such as "above 150 mM".
  */
-export function leftOut(list: { name: string; y: number }[], which?: string): string {
+export function leftOut(list: { name: string; y: number }[], which?: string, unit = ""): string {
   const n = list.length;
-  const some = list.slice(0, n > 6 ? 5 : 6).map((q) => `${q.name} (${Number.isFinite(q.y) ? figure(q.y) : "nothing to read there"})`);
+  const some = list.slice(0, n > 6 ? 5 : 6).map((q) => `${q.name} (${Number.isFinite(q.y) ? `${figure(q.y)}${unit && unit !== "a.u." ? (unit === "%" ? "%" : ` ${unit}`) : ""}` : "nothing to read there"})`);
   const names = joined(n > 6 ? [...some, `${n - 5} more`] : some);
   const were = `${n > 1 ? "were" : "was"} excluded from the fit`;
   return which === undefined ? `${names} ${were}.` : `The ${n > 1 ? `${n} points` : "point"} ${which} ${were}${n > 6 ? "" : `: ${names}`}.`;

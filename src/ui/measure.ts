@@ -837,7 +837,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     beside: () => host.traces().filter((t) => t.kind === "irf"),
     attempt(t, state, of) {
       const m = measured(t as Tool, state, of);
-      return typeof m === "string" ? { results: [], doubts: [], failed: m } : { results: m.report.table ?? m.report.results, doubts: m.report.cautions, method: m.report.written.method };
+      return typeof m === "string" ? { results: [], doubts: [], failed: m } : { results: m.report.table ?? m.report.results, doubts: m.report.cautions, method: m.report.written.method, excited: m.report.written.excited };
     },
     show(t, state) {
       setState(t as Tool, structuredClone(state));

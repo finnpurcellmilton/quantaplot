@@ -44,7 +44,7 @@ describe("a column against what the names say was changed", () => {
     const names = ["Bare 5 mM", "Bare 10 mM", "Bare 20 mM", "Coated 5 mM", "Coated 10 mM", "Coated 20 mM"];
     const { by, traces } = against([...names, "Spare"], column([600, 605, undefined, 610, 611, 612, 555]))!;
     expect([by, traces.map((q) => [q.name, [...q.x].join(), [...q.y].join()])]).toEqual(["concentration", [["Bare, peak", "5,10", "600,605"], ["Coated, peak", "5,10,20", "610,611,612"]]]);
-    expect(traces.map((q) => q.warnings)).toEqual([["Bare 20 mM (nothing to read there) and Spare (555) were excluded."], []]);
+    expect(traces.map((q) => q.warnings)).toEqual([["Bare 20 mM (nothing to read there) and Spare (555 nm) were excluded."], []]);
   });
 
   it("says where the table has remarks on the samples", () => {

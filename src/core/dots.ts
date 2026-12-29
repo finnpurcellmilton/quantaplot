@@ -528,6 +528,7 @@ export function dotsReport(o: DotsInput, found: Dots): Report {
   const read1 = k.reads === "half" ? `the absorbance falls to half of that of the first absorption band at ${nm.toFixed(0)} nm` : `the first absorption band is at ${nm.toFixed(0)} nm`;
   out.written = {
     result: `${o.trace.name}: ${read1}, which gives ${k.what === "diameter" ? "a diameter" : "an edge length"} of ${size}${c === undefined ? "" : ` and a concentration of ${amount(c)}`}.`,
+    ...(c !== undefined && { path: o.path ?? 1 }),
     method: [
       { text: `The size of the ${material} dots was determined from ${k.reads === "half" ? "the wavelength at which the absorbance falls to half of that of their first absorption band" : `the position of their first absorption band${k.reads === "bend" ? " in the second derivative of the spectrum" : ""}`}, with the sizing curve of ${k.name.replace(/ \d+$/, "")}${k.name.startsWith("Meulenkamp") ? "" : " and co-workers"}${k.form ? ` for ${k.form} dots` : ""}, which is based on ${how}.`, cites: [k.source] },
       ...(c === undefined ? [] : [{ text: `Their concentration was determined from the absorbance ${e!.at === "first" ? "of that band" : `at ${e!.at} nm`} and the size-dependent absorption coefficient of the same work${o.widen && wide ? ", corrected for the width of the band" : ""}.`, cites: [k.source] }]),

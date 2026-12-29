@@ -238,6 +238,11 @@ dialog .end { justify-content: flex-end; }
 .bad { color: light-dark(#a92421, #f2908c); }
 .good { color: light-dark(#1d7044, #7ccf9e); }
 #draw .end { align-items: end; }
+@media (min-width: 44rem) {
+  /* the last buttons stay in view in a low window, however large the letters are */
+  #draw form { display: flex; flex-direction: column; }
+  #draw .end { position: sticky; bottom: 0; z-index: 1; margin-bottom: -1.2rem; padding: .5rem 0 1.2rem; background: var(--panel); }
+}
 #choose { width: min(100% - 2rem, 60rem); }
 .choice { display: grid; grid-template-columns: minmax(0, 19rem) minmax(0, 1fr); gap: 1.2rem; height: min(34rem, 100vh - 13rem); }
 .places, .offers { display: flex; flex-direction: column; gap: .6rem; min-height: 0; }

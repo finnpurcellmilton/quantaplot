@@ -144,7 +144,9 @@ describe("peaks", () => {
   it("takes a CD band of either sign, and nothing from flat noise", () => {
     const s = trace("cd", (nm) => 5 * gauss(nm, 500, 15) - 8 * gauss(nm, 600, 15));
     expect(findFeatures(s).map((f) => [f.type, f.at])).toEqual([["peak", 500], ["trough", 600]]);
-    expect(peakReport(s, findFeatures(s)[1], false)!.steps[0]).toMatch(/^Lowest point: a smooth curve through the \d+ readings around the bottom puts it at 600\.0 nm\./);
+    const low = peakReport(s, findFeatures(s)[1], false)!;
+    expect(low.steps[0]).toMatch(/^Lowest point: a smooth curve through the \d+ readings around the bottom puts it at 600\.0 nm\./);
+    expect(low.written.method[0].text).toContain("fitted to the readings around each extremum");
     const p = measurePeak(s, 600, -1)!;
     expect(p.height).toBeCloseTo(-8, 1);
     expect(p.fwhm! / (15 * FWHM)).toBeCloseTo(1, 2);

@@ -41,6 +41,8 @@ export interface Written {
   excited?: { at: number; of: Pick<Cuvette["emission"], "name" | "fixed" | "prep">[] };
   /** The area in cm\u00b2 that this took for the electrode of its traces. */
   electrode?: number;
+  /** The path length in cm that this took for the cells of its traces. */
+  path?: number;
   /** The traces that were measured, filled in where the text is put together. */
   from?: object[];
   /** The table that the result speaks of, as "Table [number]". */
@@ -254,7 +256,7 @@ export function peakReport(s: Trace, f: Feature, background: boolean): Report | 
   const both = (v: Report["results"][number]) => `${v.value}${v.note ? ` (${v.note})` : ""}`;
   const half1 = broad?.name === "FWHM" ? `, with a full width at half maximum of ${both(broad)}` : broad ? `, with a half width at half maximum of ${both(broad)} on the long-wavelength side` : "";
   out.written.result = `${s.name}: ${what}${f.type === "trough" ? "minimum" : "peak"} at ${both(place)}${half1}.`;
-  out.written.method.push({ text: "Peak positions were taken from a polynomial fitted to the readings around each maximum, and widths from the points where the trace crosses half of the peak height." });
+  out.written.method.push({ text: `Peak positions were taken from a polynomial fitted to the readings around each ${s.kind === "cd" || s.kind === "g" ? "extremum" : "maximum"}, and widths from the points where the trace crosses half of the peak height.` });
   if (background) out.written.method.push({ text: "A constant background, the mean of the lower end of each trace, was subtracted before peaks were measured." });
   if (e && rescaled) out.written.method.push({ text: `For values in eV, emission intensities were first multiplied by ${italics("\u03bb^{2}/hc")}.`, cites: [CITE.mooney] });
 

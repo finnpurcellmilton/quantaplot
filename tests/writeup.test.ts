@@ -141,6 +141,14 @@ describe("the methods text", () => {
   });
 });
 
+describe("the path length", () => {
+  const [a, b] = ["Dye 2 uM", "Dye 4 uM"].map((name): Spectrum => ({ ...trace("absorption"), name, source: "", warnings: [], y: Float64Array.of(0.1, 0.2), yUnit: "" }));
+  const line = (from: Spectrum[]): Written => ({ result: "", method: [], path: 0.5, from });
+  const said = (measured: Written[]) => /in cells with a path length of (.*?)\.(?=\s|$)/.exec(text(methods(shown([a, b]), [a, b], measured, "1")))?.[1];
+
+  it("isn't asked for again once a measurement took one for all of the samples", () => expect([said([]), said([line([a, b])]), said([line([a])])]).toEqual(["[path length]", "0.5 cm", "[path length]"]));
+});
+
 describe("the wavelength of excitation", () => {
   const light = (name: string, more: Partial<Spectrum> = {}): Spectrum => ({ name, source: "", warnings: [], kind: "emission", x: Float64Array.from({ length: 201 }, (_, i) => 500 + i), y: Float64Array.from({ length: 201 }, (_, i) => Math.exp(-(((i - 100) / 25) ** 2))), xUnit: "nm", yUnit: "cps", ...more });
   const yieldOf = (sample: Spectrum, reference: Spectrum, excitation?: number) =>

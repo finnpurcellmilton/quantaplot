@@ -397,6 +397,7 @@ function line(o: Asked, base: Answer): Answer | string {
   if (off) out.cautions.push(`The line doesn't go through zero (95%: ${figure(off[0], 3)} to ${figure(off[1], 3)}). The blank may differ from the solvent of the standards.`);
 
   out.written.result = `A linear fit of ${w} against ${inWords(o)} has a slope of ${pm(slope.value, slope.error)}${unit && ` ${unit}`}${beer ? `, which gives a molar absorption coefficient of ${pm(slope.value / SCALE[o.unit] / path, slope.error / SCALE[o.unit] / path)} M^{\u22121} cm^{\u22121}` : ""} (~{R}^{2} = ${squareOf(f.r2)}, ~{n} = ${n}).${names.length ? ` ${names.join("; ")}.` : ""}`;
+  if (beer) out.written.path = path;
   out.written.method.unshift({ text: `${atStart(w)} ${areMany(w) ? "were" : "was"} fitted against ${inWords(o)} with a straight line${o.origin ? " through the origin" : ""} by unweighted least squares.${beer ? ` The path length was ${path} cm.` : ""} Uncertainties (\u00b1) are standard errors.` });
   return { ...base, curve: drawn(f, o.origin ? [0, ...x] : x), curveName: "Straight line", fitted: f.fit, report: out, found: f.scale, caption: `${base.caption}, with a linear fit${o.origin ? " through the origin" : ""}.` };
 }

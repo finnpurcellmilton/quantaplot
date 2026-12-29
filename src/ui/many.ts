@@ -66,6 +66,7 @@ interface Lost {
 
 export interface Repeat extends Outcome {
   method?: Sentence[];
+  excited?: Written["excited"];
 }
 
 /** What the page does for this card. */
@@ -630,13 +631,18 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
       const n = counting.length;
       const other = [...new Set(k.own.flatMap((o) => (onlyPaired(k, o) ? [] : (counting.find((r) => r.t.id === o.id)?.t ?? []))))].map(nameOf);
       const what = `esults for ${n === 1 ? "one sample" : `${n} samples`} (${words([...new Set(k.steps.map((s) => toolInText(host.name(s.tool))))])})`;
+      const traces = [...new Set(counting.flatMap((r) => [r.t, ...k.steps.flatMap((s) => (s.tool === "yield" && !apart(k, s, r.t) ? besideYield(asYield(stateFor(k, s, r.t))) : []))]))];
+      const lit = counting.flatMap((r) => r.done.flatMap((d) => (gave(d) && d!.excited) || []));
+      // where they differ, there is no one wavelength to tell
+      const excited = lit.length && lit.every((q) => q.at === lit[0].at) ? { at: lit[0].at, of: traces.filter((t) => lit.some((q) => (q.of as Trace[]).some((o) => o.id === t.id))) } : undefined;
       return [{
         w: {
           result: `The r${what} are listed in Table [number].${means.length ? ` Means and standard deviations are: ${means.join(". ")}.` : ""}`,
           table: { ...listed(k, all), title: `R${what}.` },
           method: [...method, ...(n > 1 ? [{ text: `All ${n} samples were analysed in the same way${other.length ? `, except for ${words(other)}, for which the settings were adjusted` : ""}.` }] : [])],
+          excited,
         },
-        traces: [...new Set(counting.flatMap((r) => [r.t, ...k.steps.flatMap((s) => (s.tool === "yield" && !apart(k, s, r.t) ? besideYield(asYield(stateFor(k, s, r.t))) : []))]))],
+        traces,
       }];
     });
     return { written: out.map((o) => o.w), traces: out.flatMap((o) => o.traces) };

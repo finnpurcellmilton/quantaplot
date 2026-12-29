@@ -212,14 +212,16 @@ function excitedAt(panels: Shown[], kind: Lighted, typed: Typed): string[] {
   return mine.length ? [`${what} excited at ${wavelengthOf(mine, GAPS[kind === "emission" ? "excitation" : "pulse"], typed)}.`] : [];
 }
 
-/** What was typed for a measurement and is true of its traces in all of the text: the wavelength of excitation, and the area of the electrode. */
+/** What was typed for a measurement and is true of its traces in all of the text: the wavelength of excitation, the area of the electrode, and the path length. */
 interface Typed {
   lit: Map<object, number>;
   areas: Map<object, number>;
+  paths: Map<object, number>;
 }
 const typedFor = (measured: Written[]): Typed => ({
   lit: new Map(measured.flatMap(({ excited }) => (excited ? excited.of.map((t) => [t, excited.at] as const) : []))),
   areas: new Map(measured.flatMap(({ electrode, from = [] }) => (electrode ? from.map((t) => [t, electrode] as const) : []))),
+  paths: new Map(measured.flatMap(({ path, from = [] }) => (path ? from.map((t) => [t, path] as const) : []))),
 });
 const waveOf = (t: Trace, typed: Typed) => t.fixed ?? t.prep?.inner?.fixed ?? typed.lit.get(t);
 
@@ -833,7 +835,8 @@ function recording(traces: Trace[], typed: Typed): Sentence[] {
   out.push(...takenUp(all.filter((t) => isSorption(t.kind))));
   out.push(...resonance(all.filter((t) => t.nmr)), ...planeRecorded(all.filter((t) => t.plane || t.dosy), GAPS.medium));
   const bare = real.filter((t) => isCurve(t) && t.kind === "other").length;
-  if (real.length > bare) out.push({ text: `Samples were measured in ${GAPS.medium} at [temperature], in cells with a path length of [path length].` });
+  const paths = unique(real.filter((t) => !isCurve(t) || t.kind !== "other").map((t) => typed.paths.get(t)));
+  if (real.length > bare) out.push({ text: `Samples were measured in ${GAPS.medium} at [temperature], in cells with a path length of ${paths.length === 1 && paths[0] ? `${figure(paths[0])} cm` : "[path length]"}.` });
   if (bare) out.push({ text: "[Say how the samples were held, and at which temperature.]" });
   for (const name of unique(all.filter((t) => t.xUnit === "raman").map((t) => t.recorded?.instrument))) {
     out.push({ text: `Raman spectra were recorded on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument]"} with a laser at [laser wavelength] nm and [laser power] at the sample, as the mean of [number] accumulations of [time] each. Samples were measured as [powders, films or solutions].` });

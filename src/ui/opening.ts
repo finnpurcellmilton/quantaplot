@@ -1,6 +1,6 @@
 /** Opening files: finding out what they hold, and putting it on the page. */
 
-import { measures, unitNow } from "../core/labels";
+import { list as listed, measures, unitNow } from "../core/labels";
 import { withScans } from "../core/scan";
 import { calculated, RADIATION } from "../core/powder";
 import type { Crystal } from "../core/lattice";
@@ -16,6 +16,7 @@ import { type Engine, loadEngine } from "../readers/openreadout";
 import { type Choice, chosenAgain } from "../readers/sets";
 import { piecesInPng } from "../core/pieces";
 import { version } from "../../package.json";
+import { say } from "./aloud";
 import { addCrystals } from "./book";
 import { chooseTraces } from "./choose";
 import { el } from "./dom";
@@ -23,8 +24,8 @@ import { keptWays } from "./reading";
 import { isRaster, readRaster } from "./raster";
 import { sameRange, type Trace } from "../core/trace";
 import { setGroup } from "./figure";
-import { asKind, kindsFor, placeSeries, update } from "./list";
-import { $, IMAGE, inGroup, input, now, several, shown } from "./now";
+import { asKind, groupsNow, kindsFor, namesOf, placeSeries, update } from "./list";
+import { $, groupName, IMAGE, inGroup, input, now, several, shown } from "./now";
 import { pacer } from "./pace";
 import { messages, offer, pageNow, problem, turn } from "./pages";
 import { roomFor } from "./panels";
@@ -71,6 +72,7 @@ export function add(found: Spectrum[]): void {
     now.mapped.add(g);
   }
   for (const s of spectra) now.traces.push({ ...s, ...(s.scan !== undefined && { scan: names.get(s.scan) }), id: now.nextId++, visible: !s.hidden && !now.following });
+  if (now.opening) arrived.push(...now.traces.slice(from));
   // what goes into a table leaves the figure as it is
   if (now.following) return;
   if (first || drawn.every((s) => groupOf(s) !== now.group)) setGroup(groupOf(drawn[0]));
@@ -103,6 +105,8 @@ let asides: { file: string; about: About }[] = [];
 let newest: number | undefined;
 /** Were they opened from the whole figure? */
 let apart = false;
+/** The traces that came from the files being opened. */
+let arrived: Trace[] = [];
 
 /** What the page says while it reads a file. */
 let doing: HTMLElement | undefined;
@@ -144,6 +148,7 @@ async function openAll(given: Iterable<File>, taken?: (fresh: Trace[], name: str
   const had = micrographs.count();
   const busyPanel = several() && !now.whole && now.group === IMAGE && had > 0 ? micrographs.current() : undefined;
   asides = [];
+  arrived = [];
   newest = undefined;
   apart = now.whole;
   now.mapped = new Set();
@@ -206,6 +211,18 @@ async function openAll(given: Iterable<File>, taken?: (fresh: Trace[], name: str
     if (!mine.length && !now.traces.some((t) => belongs(t.source))) problem(`${file} holds the settings of a picture. Open it together with the picture, which has the same name.`);
   }
   if (asides.length || newest !== undefined) update();
+  if (!now.following) tellWhere(arrived.filter((t) => now.traces.includes(t)));
+  arrived = [];
+}
+
+/** Files that are opened together can go to several tabs, and only one of these is on screen. What a file only holds besides needs no message. */
+function tellWhere(all: Trace[]): void {
+  const fresh = all.filter((t) => !t.hidden);
+  const count = (g: string) => new Set(fresh.filter((t) => groupOf(t) === g).map((t) => t.scan ?? t.loop ?? t.id)).size;
+  const under = groupsNow().map((g) => ({ n: count(g), name: groupName(g) })).filter((q) => q.n);
+  if (under.length < 2) return say(fresh.length > 3 ? `${fresh.length} traces are opened.` : fresh.length ? `Opened: ${namesOf(fresh)}.` : "");
+  const each = under.map(({ n, name }, i) => `${n}${i ? "" : n > 1 ? " traces" : " trace"} ${n > 1 ? "are" : "is"} under ${name}`);
+  problem(under.length > 4 ? `These traces are under ${under.length} tabs: ${listed(under.map((q) => q.name))}.` : `${listed(each)}.`);
 }
 
 /** Read a file, the way that the user said for an earlier one like it if there is one, and remember where the traces came from. `batch` is the number of the first of several that are opened together. */

@@ -16,7 +16,8 @@ export interface WriteupHost {
   /** The measurements to describe, and every trace behind them and the figure. */
   measured(): { written: Written[]; traces: Trace[]; /** How the micrographs were taken. */ about: Sentence[]; lost: Lost[]; /** All names, in one text. */ names: string };
   figure(): Promise<{ png: Uint8Array; widthCm: number; heightCm: number; alt: string }>;
-  save(blob: Blob, ext: string): void;
+  /** Says what the file is called. */
+  save(blob: Blob, ext: string): string;
 }
 
 const FIELDS: [key: keyof About, label: string, hint: string][] = [
@@ -102,6 +103,7 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
   const gone = el("div", { id: "not-in-text" });
   const all = el("button", { type: "button", className: "primary", id: "copy-word", onclick: () => void send(["figure", "results", "methods"]) }, "Copy it all for Word");
   const save = el("button", { type: "button", id: "docx", onclick: () => void file() }, "Save as a Word file");
+  const together = el("div", { className: "row" }, all, save);
   root.append(
     el(
       "div",
@@ -112,7 +114,7 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
       parts.figure.box,
       parts.results.box,
       parts.methods.box,
-      el("div", { className: "row" }, all, save),
+      together,
       status,
     ),
   );
@@ -305,8 +307,10 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
     ].filter(Boolean).join(" ");
   }
 
-  async function attempt(work: () => Promise<void>): Promise<void> {
+  /** Do this, and say what came of it beside the button for these parts, as the end of the text can lie far below the window. */
+  async function attempt(which: Part[], work: () => Promise<void>): Promise<void> {
     status.textContent = "";
+    (which.length > 1 ? together : parts[which[0]].box.querySelector(".head")!).after(status);
     try {
       await work();
     } catch (e) {
@@ -315,19 +319,18 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
   }
 
   const send = (which: Part[]) =>
-    attempt(async () => {
+    attempt(which, async () => {
       const made = page(which);
       await toClipboard(made.then((p) => wordHtml(p, base64(p.png))), made.then(plainText));
       const plain = SAFARI && which.includes("figure") ? " Safari copies the number of the figure as plain text, so Word doesn\u2019t count it. \u201cSave as a Word file\u201d gives a number that Word counts." : "";
       report(`Copied. Paste it into Word.${plain}`, which, await made, true);
     });
 
-  const file = () =>
-    attempt(async () => {
-      const all: Part[] = ["figure", "results", "methods"];
-      const p = await page(all);
-      host.save(new Blob([docx(p)], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), "docx");
-      report("Saved figure.docx to your downloads.", all, p, false);
+  const file = (which: Part[] = ["figure", "results", "methods"]) =>
+    attempt(which, async () => {
+      const p = await page(which);
+      const name = host.save(new Blob([docx(p)], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }), "docx");
+      report(`Saved ${name} to your downloads.`, which, p, false);
     });
 
   /* ---------- saved work ---------- */

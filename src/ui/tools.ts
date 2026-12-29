@@ -278,8 +278,10 @@ export const writeup = createWriteup($<HTMLDetailsElement>("writeup"), {
     return { png: new Uint8Array(await (await png(Number(select("dpi").value), f)).arrayBuffer()), widthCm: f.widthCm, heightCm: f.heightCm, alt };
   },
   save(blob, ext) {
-    download(blob, `${called()}.${ext}`);
+    const name = `${called()}.${ext}`;
+    download(blob, name);
     now.unsaved = false;
+    return name;
   },
 });
 

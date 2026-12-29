@@ -1122,6 +1122,15 @@ async function writing() {
   check("text changed by hand is kept", /As before: .*were measured in toluene/s.test((await part("Methods").innerText())), (await part("Methods").innerText()).split("\n")[0]);
   await page.click('#writeup button:text-is("Write it again"):visible');
   check("it can be written again", !(await part("Methods").innerText()).includes("As before"));
+  const below = [];
+  for (const name of ["Copy the figure and caption", "Copy the methods", "Copy it all for Word"]) {
+    const [button, said] = [page.locator(`#writeup button:text-is("${name}")`), page.locator("#writeup [role=status]")];
+    await button.click();
+    await until(async () => (await said.innerText()).startsWith("Copied."));
+    const [a, b] = [await button.boundingBox(), await said.boundingBox()];
+    below.push(Math.round(b.y - a.y - a.height));
+  }
+  check("that it was copied is said beside the button that was pressed", below.every((px) => px > -5 && px < 40), below.join(", "));
 
   // a number that the page doubts goes nowhere without its doubt, until somebody takes that away
   await page.click("#clear");
@@ -1588,6 +1597,13 @@ async function plotting() {
   await page.setInputFiles("#file", { name: "notes.txt", mimeType: "text/plain", buffer: Buffer.from("no numbers here\n") });
   await page.waitForSelector("#problems .warn");
   check("an unreadable file is explained", true, await page.locator("#problems .warn span").innerText());
+  await page.click("#clear");
+  const film = ["Wavenumber (cm-1),Transmittance (%)", "4000,98", "3000,90", "2000,95", "1000,40"].join("\n");
+  const dots = ["Wavelength (nm),Abs", "400,0.1", "410,0.2", "420,0.15", "430,0.1"].join("\n");
+  await page.setInputFiles("#file", Object.entries({ "one.csv": dots, "film.csv": film, "two.csv": dots }).map(([name, text]) => ({ name, mimeType: "text/csv", buffer: Buffer.from(text) })));
+  await until(async () => (await page.locator("#problems .small").count()) === 0 && (await page.locator("#problems p").count()) > 0);
+  const told = await page.locator("#problems").innerText();
+  check("files that go to several tabs are told", told.includes("2 traces are under Spectra and 1 is under Infrared."), told);
 
   await page.click("#clear");
   const decays = Array.from({ length: 900 }, (_, i) => [i / 10, ...[8, 16].map((tau) => (i < 60 ? 3 : Math.round(9000 * Math.exp((60 - i) / 10 / tau)) + 3))].join(","));

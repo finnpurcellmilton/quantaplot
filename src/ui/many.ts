@@ -235,7 +235,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
       const own = notOfAll([said, ...jobs.map((j) => known.get(j.key)!.doubts)]).slice(1);
       const notes = others.flatMap((q, i) => {
         const failed = known.get(jobs[i].key)!.failed;
-        const text = [...(failed === undefined ? [] : [`This one couldn\u2019t be measured. ${sentence(failed)}`]), ...own[i]];
+        const text = [...(failed === undefined ? [] : [`The same couldn\u2019t be measured here. ${sentence(failed)}`]), ...own[i]];
         return text.length ? [el("p", { className: "warn" }, el("b", {}, rich(nameOf(q))), ": ", rich(text.join(" ")))] : [];
       });
       root.replaceChildren(...notes.slice(0, 6), ...(notes.length > 6 ? [el("p", { className: "small" }, `${notes.length - 6} more need a look. \u201cDo the same for many files\u201d shows them all.`)] : []));

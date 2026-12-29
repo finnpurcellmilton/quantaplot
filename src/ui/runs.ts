@@ -2,7 +2,7 @@ import type { Parting } from "../core/chromatogram";
 import type { FigureLabel, Under } from "../core/figure";
 import { list } from "../core/labels";
 import { valueAt } from "../core/process";
-import { across, areaUnit, atLeast, drifting, integrated, leftOut, peakNear, reach, runReport, runRows, saidDown, type RunOptions, type RunRow } from "../core/runs";
+import { across, areaUnit, atLeast, drifting, integrated, leftOut, peakNear, peakTable, reach, runReport, runRows, saidDown, type RunOptions, type RunRow } from "../core/runs";
 import type { Trace } from "../core/trace";
 import { figure } from "../core/working";
 import { choice, copyable, el, pointing, rich, table } from "./dom";
@@ -197,6 +197,8 @@ export function runsTool(p: Parts): RunsTool {
     /** The working and the other runs, which depend on the names. */
     function below(): void {
       while (top.nextSibling) top.nextSibling.remove();
+      const plain = peakTable(t, rowsOf(t));
+      answer.append(copyable(plain.head, plain.body, "runs-copy")[1]);
       if (drift) answer.append(drift);
       if (rest) answer.append(rest);
       if (down) answer.append(el("p", { className: "small", id: "runs-down" }, down));

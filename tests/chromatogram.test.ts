@@ -3,7 +3,7 @@ import { quiet, runPeaks, type Integration } from "../src/core/chromatogram";
 import { renderFigure, type FigureOptions } from "../src/core/figure";
 import { forSheet } from "../src/core/labels";
 import { relate } from "../src/core/relations";
-import { across, drifting, likeliest, peakNear, runReport, runRows, saidDown, sameIn, sharedPeaks } from "../src/core/runs";
+import { across, drifting, likeliest, peakNear, peakTable, runReport, runRows, saidDown, sameIn, sharedPeaks } from "../src/core/runs";
 import { conditionsFrom, describeTaking } from "../src/core/series";
 import type { Spectrum } from "../src/core/types";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
@@ -258,6 +258,21 @@ describe("what the table of a run says", () => {
       const share = Array.from({ length: 25 }, (_, seed) => runPeaks(run([{ t: 3, area: 100, sigma: 0.05, tail }], { to: 6, noise: Math.max(...clean.y) / times, seed: seed + 1 }), SUIT).find((p) => Math.abs(p.t - 3) < 0.1)!.area / 100);
       expect(Math.abs(share.reduce((a, v) => a + v, 0) / share.length - 1)).toBeLessThan(most);
     }
+  });
+
+  test("the table can be copied with names, times, areas and shares, as numbers", () => {
+    const t = trace(run([{ t: 1, area: 9000, sigma: 0.02 }, { t: 3, area: 167900, sigma: 0.05 }, { t: 6, area: 1700, sigma: 0.05 }]));
+    const rows = runRows(t, { ...SUIT, least: 0.1, names: [{ t: 3, name: "Product" }], out: [1] });
+    const { head, body } = peakTable(t, rows);
+    expect(head.slice(0, 5)).toEqual(["Name", "t_{R} (min)", "Area (mAU\u00b7s)", "Area %", "Height (mAU)"]);
+    expect(head).not.toContain("k");
+    expect(body.map((r) => [...r.slice(0, 2), r[3], r.at(-1)])).toEqual([["", "1.000", "", "not counted"], ["Product", "3.000", "99.00", ""], ["", "6.000", "1.00", ""]]);
+    // 1.679 \u00d7 10\u2075 is no 1.679 \u00d7 105
+    expect(Number(forSheet(body[1][2])) / 167900).toBeCloseTo(1, 2);
+    const r = runReport(t, rows, rows[1], SUIT);
+    expect(r.results.slice(1, 3)).toMatchObject([{ name: "Area" }, { name: "Share of all areas", value: "99.00%", note: "of all 2 peaks that count" }]);
+    expect(r.results[1]).not.toHaveProperty("note");
+    expect(runReport(t, rows, rows[0], SUIT).results.map((q) => q.name)).not.toContain("Share of all areas");
   });
 
   test("cells keep their powers of ten and their signs in a spreadsheet", () => {

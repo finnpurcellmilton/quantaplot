@@ -167,7 +167,8 @@ export function runReport(t: Trace, rows: RunRow[], row: RunRow, o: RunOptions):
   const counted = rows.filter((r) => !r.out);
   const results: Report["results"] = [
     { name: "Retention time", value: minutes(row.t) },
-    { name: "Area", value: withUnit(row.area, unit), note: row.share === undefined ? "not counted with the others" : `${row.share.toFixed(2)}% of all ${counted.length} peaks` },
+    { name: "Area", value: withUnit(row.area, unit), ...(row.share === undefined && { note: "not counted with the others" }) },
+    ...(row.share === undefined ? [] : [{ name: "Share of all areas", value: `${row.share.toFixed(2)}%`, note: counted.length > 1 ? `of all ${counted.length} peaks that count` : "the only peak that counts" }]),
     { name: "Height", value: withUnit(row.height, t.yUnit) },
   ];
   const line = `The straight line under it runs from ${withUnit(row.base[0], t.yUnit)} at ${minutes(row.from)} to ${withUnit(row.base[1], t.yUnit)} at ${minutes(row.to)}.`;
@@ -234,6 +235,29 @@ export function runReport(t: Trace, rows: RunRow[], row: RunRow, o: RunOptions):
       ],
     },
   };
+}
+
+/** The table of peaks as text, to be copied. What the marks on the page say has a column of its own there, so that numbers stay numbers. */
+export function peakTable(t: Pick<Trace, "yUnit">, rows: RunRow[]): { head: string[]; body: string[][] } {
+  const unit = areaUnit(t.yUnit);
+  const remarks = (r: RunRow) => [r.out && "not counted", r.flat && "cut off at the top, so area and height are the least that they can be", r.hand && "ends set by hand", drifting(r) && "baseline not clear"].filter(Boolean).join(", ");
+  const columns: [string, (r: RunRow) => string | undefined][] = [
+    ["Name", (r) => r.name],
+    ["t_{R} (min)", (r) => r.t.toFixed(3)],
+    [`Area${unit && ` (${unit})`}`, (r) => figure(r.area)],
+    ["Area %", (r) => r.share?.toFixed(2)],
+    [`Height${t.yUnit && ` (${t.yUnit})`}`, (r) => figure(r.height)],
+    ["W_{\u00bd} (min)", (r) => r.half?.toFixed(3)],
+    ["N", (r) => (r.plates ? figure(r.plates, 3) : undefined)],
+    ["A_{s}", (r) => r.tailing?.toFixed(2)],
+    ["R_{s}", (r) => r.resolution?.toFixed(2)],
+    ["k", (r) => r.k?.toFixed(2)],
+    ["S/N", (r) => (r.noise ? figure(r.noise.ratio, 3) : undefined)],
+    ["Instrument\u2019s area", (r) => (r.maker ? figure(r.maker.area) : undefined)],
+    ["Remarks", remarks],
+  ];
+  const kept = columns.filter(([name, of], i) => i < 5 || (name !== "Remarks" ? rows.some((r) => of(r) !== undefined) : rows.some(of)));
+  return { head: kept.map(([name]) => name), body: rows.map((r) => kept.map(([, of]) => of(r) ?? "")) };
 }
 
 /* ---------- the same peak in several runs ---------- */

@@ -4,7 +4,7 @@ import { renderFigure, type FigureOptions, type Geometry, type Series } from "..
 import { textWidth } from "../src/core/ink";
 import { layNotes, type FigureNote, type NoteFrame } from "../src/core/notes";
 import { brightness, legible, ordered } from "../src/core/palette";
-import { hostsOf, insetFont, placeOf, renderPanels, sizeOfNew, type Layout, type Panel } from "../src/core/panels";
+import { figureHeight, hostsOf, insetFont, placeOf, renderPanels, sizeOfNew, type Layout, type Panel } from "../src/core/panels";
 import { atLeastTwo, stepped, uneven } from "../src/core/ticks";
 import { packBits, writeTiff } from "../src/core/tiffout";
 import type { Kind } from "../src/core/types";
@@ -276,6 +276,29 @@ describe("notes", () => {
     const words = busy.geometry.notes![0].box!;
     const [, kx, ky] = /<text x="([\d.]+)" y="([\d.]+)"[^>]*>absorbs</.exec(busy.svg)!.map(Number);
     expect(kx + 30 < words.x || kx - 20 > words.x + words.width || ky + 12 < words.y || ky - 8 > words.y + words.height).toBe(true);
+  });
+});
+
+describe("a figure with several panels", () => {
+  it("has its letters over the titles of the axes", () => {
+    for (const heightCm of [2.6, 3.1, 4]) {
+      const { svg } = renderFigure([absorbs], options({ widthCm: 4, heightCm, fontPt: 7, letter: "a", yLabel: "Quantum yield (%)" }));
+      const [, y, size] = /translate\([\d.]+ ([\d.]+)\) rotate\(-90\)" text-anchor="middle" font-size="([\d.]+)">Quantum/.exec(svg)!.map(Number);
+      const foot = Number(/y="([\d.]+)" font-size="[\d.]+" font-weight="bold">a</.exec(svg)![1]);
+      expect(y - (textWidth("Quantum yield (%)") * size) / 2).toBeGreaterThan(foot);
+    }
+  });
+
+  it("is as high as the page says", () => {
+    const one: Panel = { series: [absorbs], options: options() };
+    const wide = { ...one, wide: true };
+    const inside = { ...one, inset: { size: 0.4 } };
+    const l: Layout = { widthCm: 8.3, ratio: 0.76, columns: 1, letters: "a", fontPt: 8 };
+    for (const [all, more] of [[[one, one, one, one], {}], [[one, one, one, one], { columns: 2 }], [[one, wide, one, one], { columns: 2 }], [[one, inside], { columns: 2 }], [[one, inside, one], { columns: 3, widthCm: 17.1 }]] as const)
+      expect(figureHeight([...all], { ...l, ...more })).toBeCloseTo(renderPanels([...all], { ...l, ...more }).heightCm, 9);
+    // four plots one below the other are taller than a page
+    expect(figureHeight([one, one, one, one], l)).toBeCloseTo(25.8, 1);
+    expect(figureHeight([one, inside], { ...l, columns: 2 })).toBeCloseTo(8.3 * 0.76, 6);
   });
 });
 

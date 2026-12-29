@@ -4,7 +4,7 @@ import { autoY, renderFigure, wrap, type FigureOptions, type FrameStyle, type Le
 import { plain } from "../core/ink";
 import { againstPotential, headedLabel, mixed, ramanLabel, saysWhat, scaledTitle, unitsApart, yLabel } from "../core/labels";
 import { dashFor, DISTINCT, GREY, isGrey, LINES, ordered, placesFor, rampOf, slot, tidyKey, type RampName } from "../core/palette";
-import { hostsOf, insetSize, letterOn, panelSize, placeOf } from "../core/panels";
+import { figureHeight, hostsOf, insetSize, letterOn, panelSize, placeOf } from "../core/panels";
 import { type Plate, renderPlate } from "../core/plate";
 import { trusted } from "../core/infrared";
 import { seriesIn, type What } from "../core/series";
@@ -450,6 +450,16 @@ function suit(): void {
   now.suited = lettered ? (shape * (w - 0.8 * f - room) + 2.3 * f) / w : (shape * (w - room) + pad) / w;
 }
 
+/** Say how large the figure is on paper, and when that is more than a journal prints. */
+function tellSize(heightCm: number): void {
+  const size = select("size").value;
+  const nature = ["8.9", "18.3"].includes(size);
+  // a slide has no page to fit on
+  const tall = size !== "24" && heightCm > (nature ? 17.05 : 23.35);
+  $("dimensions").className = tall ? "warn" : "small";
+  $("dimensions").textContent = `The ${several() ? "whole " : ""}figure is ${Number(size)} \u00d7 ${heightCm.toFixed(1)} cm.${tall ? (nature ? " Nature prints no more than 17 cm in height." : " Most journals print no more than 23 cm in height, with the caption.") : ""}`;
+}
+
 export function draw(): void {
   const any = anything() && (filled() || several());
   $("empty").hidden = any;
@@ -469,10 +479,12 @@ export function draw(): void {
     return structures.overlay(null);
   }
   if (select("ratio").value === "auto") suit();
+  if (several()) tellSize(figureHeight(now.panels, layout()));
   if (now.whole) return drawWhole();
   insets.overlay(null);
 
   const { series, options, failed, own, plate } = build();
+  if (!several()) tellSize(options.heightCm);
   document.querySelector("main")!.classList.toggle("plate", plate !== null);
   paper.style.setProperty("--wide", String(options.widthCm / options.heightCm));
   if (plate) return drawPlate(plate, options);

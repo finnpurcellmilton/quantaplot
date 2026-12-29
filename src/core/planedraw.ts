@@ -272,17 +272,18 @@ export function drawPlane(layer: PlaneLayer, o: FigureOptions): Drawn {
     ...yt.major.map((v, i) => `<text x="${r2(side + (onRight ? off : -off))}" y="${r2(py(v) + small * 0.35)}"${onRight ? "" : ` text-anchor="end"`}>${markup(yText[i], small)}</text>`),
     `</g>`,
   );
-  const fitted = (label: string, middle: number, long: number) => {
-    const size = Math.min(f, Math.max(f * 0.65, (long - f * 0.4) / textWidth(label)));
+  const fitted = (label: string, middle: number, long: number, from = 0) => {
+    const size = Math.min(f, Math.max(f * 0.65, (long - from - f * 0.4) / textWidth(label)));
     const half = (textWidth(label) * size) / 2 + f * 0.2;
-    return { size, at: inside(middle, half, long - half) };
+    return { size, at: inside(middle, from + half, long - half) };
   };
   if (o.xLabel) {
     const { size, at } = fitted(o.xLabel, (left + right) / 2, W);
     out.push(`<text x="${r2(at)}" y="${r2(H - f * 0.55)}" text-anchor="middle" font-size="${r2(size)}">${markup(o.xLabel, size)}</text>`);
   }
   if (o.yLabel) {
-    const { size, at } = fitted(o.yLabel, (top + bottom) / 2, H);
+    // the letter of a panel stands over a title on the left
+    const { size, at } = fitted(o.yLabel, (top + bottom) / 2, H, o.letter && !onRight ? f * 1.4 : 0);
     out.push(`<text transform="translate(${r2(onRight ? W - f * 0.55 : f * 1.25)} ${r2(at)}) rotate(-90)" text-anchor="middle" font-size="${r2(size)}">${markup(o.yLabel, size)}</text>`);
   }
   if (o.letter) out.push(`<text x="${r2(f * 0.4)}" y="${r2(f * 1.15)}" font-size="${r2(f * 1.15)}" font-weight="bold">${esc(o.letter)}</text>`);

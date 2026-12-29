@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { inOrder, pairsOf, pairText, pairsReport, pairsText, setApart, type PlaneTrace } from "../src/core/crosspeaks";
 import { renderFigure } from "../src/core/figure";
+import { textWidth } from "../src/core/ink";
 import { without, type NmrTrace } from "../src/core/nmrsignals";
 import { packSpectrum, unpackSpectrum } from "../src/core/pack";
 import { crossPeaks, developPlane, highest, levelAt, levelsFrom, lowest, skyline, startPlane, tellsGroups, usualLevels, type Mode, type Plane, type PlaneFid, type PlaneHow, type Sheet } from "../src/core/plane";
@@ -492,6 +493,13 @@ describe("the figure of a map", () => {
     const up = draw(layer({ sets: [{ ...layer().sets[0], upOnly: true }] })).svg;
     expect(up).not.toContain("#ec4647");
     expect(shown(up)).not.toContain("CH2");
+  });
+
+  it("has the letter of a panel over a title on the left", () => {
+    const { svg } = draw(layer({ beside: undefined }), { widthCm: 4, heightCm: 2.9, fontPt: 7, letter: "b" });
+    const [, y, size] = /translate\([\d.]+ ([\d.]+)\) rotate\(-90\)" text-anchor="middle" font-size="([\d.]+)">/.exec(svg)!.map(Number);
+    const foot = Number(/y="([\d.]+)" font-size="[\d.]+" font-weight="bold">b</.exec(svg)![1]);
+    expect(y - (textWidth("^{13}C chemical shift (ppm)") * size) / 2).toBeGreaterThan(foot);
   });
 
   it("shortens long names in the key, but not what the colours mean", () => {

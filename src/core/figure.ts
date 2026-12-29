@@ -866,20 +866,21 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
     ...above.map((t) => `<text x="${r2(t.at)}" y="${r2(top - reach - gap)}" text-anchor="middle">${markup(t.text, small)}</text>`),
     `</g>`,
   );
-  /** The size of the title of an axis and where its middle is: that of the axis, or as near to it as fits on the paper. */
-  const fitted = (label: string, middle: number, long: number) => {
-    const size = Math.min(f, Math.max(f * 0.65, (long - f * 0.4) / textWidth(label)));
+  /** The size of the title of an axis and where its middle is: that of the axis, or as near to it as fits on this part of the paper. */
+  const fitted = (label: string, middle: number, from: number, to: number) => {
+    const size = Math.min(f, Math.max(f * 0.65, (to - from - f * 0.4) / textWidth(label)));
     const half = (textWidth(label) * size) / 2 + f * 0.2;
-    return { size, half, at: inside(middle, half, long - half) };
+    return { size, half, at: inside(middle, from + half, to - half) };
   };
   /** The title under the plot. In a small inset it reaches below those at the sides, which then end above it. */
-  const foot = fitted(onX.title, (left + right) / 2, W);
+  const foot = fitted(onX.title, (left + right) / 2, 0, W);
   const upwards = (label: string, x: number, color: string) => {
-    const { size, at } = fitted(label, (top + bottom) / 2, o.xLabel && Math.abs(x - foot.at) < foot.half + f * 0.5 ? H - f * 1.3 : H);
+    // the letter of a panel stands over the title on the left
+    const { size, at } = fitted(label, (top + bottom) / 2, o.letter && x < W / 2 ? f * 1.4 : 0, o.xLabel && Math.abs(x - foot.at) < foot.half + f * 0.5 ? H - f * 1.3 : H);
     return `<text transform="translate(${r2(x)} ${r2(at)}) rotate(-90)" text-anchor="middle" font-size="${r2(size)}"${ink(color)}>${markup(label, size)}</text>`;
   };
   const along = (label: string, y: number) => {
-    const { size, at } = fitted(label, (left + right) / 2, W);
+    const { size, at } = fitted(label, (left + right) / 2, 0, W);
     return `<text x="${r2(at)}" y="${r2(y)}" text-anchor="middle" font-size="${r2(size)}">${markup(label, size)}</text>`;
   };
   if (o.xLabel) out.push(along(onX.title, H - f * 0.55));

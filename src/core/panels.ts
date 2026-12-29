@@ -49,6 +49,26 @@ export function panelSize(l: Layout, wide = false): { widthCm: number; heightCm:
   return { widthCm: wide ? l.widthCm : one, heightCm: one * l.ratio };
 }
 
+/** The row and the column of each panel that stands on its own. */
+function placesOf(panels: Pick<Panel, "wide">[], columns: number): { row: number; column: number }[] {
+  let [row, column] = [0, 0];
+  return panels.map((p) => {
+    if ((p.wide && column > 0) || column >= columns) [row, column] = [row + 1, 0];
+    const at = { row, column };
+    column = p.wide ? columns : column + 1;
+    return at;
+  });
+}
+
+/** How high the whole figure is, in cm. */
+export function figureHeight(all: Pick<Panel, "wide" | "inset">[], l: Layout): number {
+  const hosts = hostsOf(all);
+  const own = all.filter((_, i) => hosts[i] < 0);
+  const columns = own.length === 1 ? 1 : l.columns;
+  const rows = (placesOf(own, columns).at(-1)?.row ?? 0) + 1;
+  return rows * panelSize({ ...l, columns }).heightCm + ((rows - 1) * GAP * l.fontPt) / PT_PER_CM;
+}
+
 /** Letters in an inset are smaller than those around it, but still legible. */
 export const insetFont = (fontPt: number): number => Math.max(fontPt * 0.85, Math.min(fontPt, 5));
 
@@ -124,13 +144,7 @@ export function renderPanels(all: Panel[], l: Layout): Figure {
   const within = (host: number) => all.flatMap((_, i) => (hosts[i] === host ? [i] : []));
   const panels = own.map((k): Panel => ({ ...all[k], options: { ...all[k].options, drawings: [...(all[k].options.drawings ?? []), ...within(k).map((i) => ({ svg: small[i]!.svg, width: small[i]!.width, height: small[i]!.height, at: all[i].inset!.at }))] } }));
   const gap = GAP * l.fontPt;
-  const places: { row: number; column: number }[] = [];
-  let [row, column] = [0, 0];
-  for (const p of panels) {
-    if ((p.wide && column > 0) || column >= l.columns) [row, column] = [row + 1, 0];
-    places.push({ row, column });
-    column = p.wide ? l.columns : column + 1;
-  }
+  const places = placesOf(panels, l.columns);
   const size = panelSize(l);
   const [w, h] = [size.widthCm * PT_PER_CM, size.heightCm * PT_PER_CM];
   const options = panels.map((p, i): FigureOptions => ({ ...p.options, ...panelSize(l, p.wide), background: false, letter: letterOn(i, l.letters), id: `p${own[i]}-` }));
@@ -151,8 +165,7 @@ export function renderPanels(all: Panel[], l: Layout): Figure {
   const drawn = panels.map((p, i) => (p.plate ? null : renderBody(p.series, { ...options[i], insetLeft: left.get(places[i].column), insetRight: tight(i) ? right.get(end(i)) : undefined, insetTop: top.get(places[i].row) })));
 
   const boxes = panels.map((p, i): Box => ({ x: places[i].column * (w + gap), y: places[i].row * (h + gap), width: p.wide ? l.widthCm * PT_PER_CM : w, height: h }));
-  const rows = (places.at(-1)?.row ?? 0) + 1;
-  const height = rows * h + (rows - 1) * gap;
+  const height = figureHeight(all, l) * PT_PER_CM;
   const whole = { widthCm: l.widthCm, heightCm: height / PT_PER_CM, background: true };
   const width = l.widthCm * PT_PER_CM;
   /** Where everything is, in the order it was given. */

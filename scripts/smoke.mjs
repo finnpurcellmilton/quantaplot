@@ -1634,6 +1634,17 @@ async function axes() {
   await page.screenshot({ path: join(pictures, "new-inset.png") });
   await page.locator("#panel-list input[type=range]").fill("75");
   check("one that covers something says so", (await share()) > 0.7 && (await hint()).includes("The inset covers something in the plot around it."), `${await share()}; ${await hint()}`);
+
+  // the size on paper, which journals limit
+  const paper = () => page.locator("#dimensions").innerText();
+  const single = await paper();
+  await page.click("#add-panel");
+  await page.locator("#panels .segments button", { hasText: "Whole figure" }).click();
+  await page.selectOption("#columns", "1");
+  const tall = await paper();
+  check("the page says how high the figure is, and when that is too much", single === "The whole figure is 8.3 \u00d7 6.3 cm." && /^The whole figure is 17\.1 \u00d7 26\.\d cm\. Most journals print no more than 23 cm/.test(tall) && (await page.locator("#dimensions.warn").count()) === 1, `${single}; ${tall}`);
+  await page.selectOption("#columns", "2");
+  check("and takes that back", /^The whole figure is 17\.1 \u00d7 6\.\d cm\.$/.test(await paper()) && (await page.locator("#dimensions.warn").count()) === 0, await paper());
 }
 
 /** A control by the name that it has itself, also where the words beside it come first in what it is called (see `field` in ui/dom.ts). */

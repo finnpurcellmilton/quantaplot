@@ -23,6 +23,8 @@ export interface Given {
 const ATM = 101.325;
 const share = (v: number): string => (v < 0.001 ? figure(v, 2) : full(v, v < 0.01 ? 2 : 3));
 const signed = (v: number, error: number): string => (Number.isFinite(error) && error > 1e-6 * Math.abs(v) ? plusMinus(v, error).replace(/^-/, "\u2212") : figure(v));
+/** What the \u00b1 in a sentence is, for the methods. */
+const errors = (sentence: string) => (sentence.includes("\u00b1") ? [{ text: "The uncertainties (\u00b1) are standard errors of the fit and don\u2019t cover the choice of its range." }] : []);
 const empty = (): Report => ({ results: [], steps: [], cautions: [], sources: [], written: { result: "", method: [] } });
 const kelvin = (v: number): string => `${Math.round(v)} K`;
 const percent = (a: number, b: number): string => `${Math.abs(100 * (a / b - 1)).toFixed(0)}% ${a > b ? "more" : "less"}`;
@@ -124,6 +126,7 @@ export function betReport(t: Isotherm, given: Given = {}, range?: [number, numbe
     result: `${curveName(t.name)}: ${f.c > STRONG || f.to < 0.15 ? "an apparent" : "a"} BET surface area of ${area} m^{2}/g (C = ${figure(f.c, 3)}, fitted at p/p_{0} = ${share(f.from)}\u2013${share(f.to)})${pores ? ` and a pore volume of ${full(pores.volume, 3)} cm^{3}/g at p/p_{0} = ${share(pores.at)}` : ""}.`,
     method: [
       { text: `Surface areas were calculated with the Brunauer\u2013Emmett\u2013Teller (BET) equation, with ${figure(molecule, 3)} nm^{2} for the area of a molecule of ${gasName(gas)}${a.chosen ? ", over ranges chosen by the criteria of Rouquerol" : ""}.`, cites: [CITE.bet, CITE.rouquerol] },
+      ...errors(area),
       ...(pores ? [{ text: `Pore volumes are from the amount taken up near p/p_{0} = 0.99, with the density of the liquid.` }] : []),
     ],
   };
@@ -179,7 +182,7 @@ export function tReport(t: Isotherm, by: Curve, given: Given = {}, range?: [numb
   out.sources.push(CITE.lippens, ...LAYER[by], CITE.thommes);
   out.written = {
     result: `${curveName(t.name)}: ${none ? "no micropores" : `a micropore volume of ${volume} cm^{3}/g`} and an external surface area of ${outer} m^{2}/g, from the t-plot at t = ${full(f.from, 2)}\u2013${full(f.to, 2)} nm.`,
-    method: [{ text: `Micropore volumes and external surface areas are from t-plots with the thickness equation of ${THICKNESS[by].name}.`, cites: [CITE.lippens, ...LAYER[by]] }],
+    method: [{ text: `Micropore volumes and external surface areas are from t-plots with the thickness equation of ${THICKNESS[by].name}.`, cites: [CITE.lippens, ...LAYER[by]] }, ...errors(volume + outer)],
   };
   return out;
 }

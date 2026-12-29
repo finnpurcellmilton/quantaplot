@@ -105,6 +105,15 @@ describe("surface area", () => {
     expect(carbon.written.result).toMatch(/^Carbon: an apparent BET/);
     expect(carbon.cautions.join(" ")).toMatch(/narrower than 2 nm/);
   });
+  test("the methods say what the plus-minus is, where there is one", () => {
+    const wet = asTrace({ ...isothermOf(SILICA, { seed: 4 }).sweeps![0] });
+    for (const r of [report(betReport(wet)), report(tReport(wet, "harkins"))]) {
+      expect(r.written.result).toContain("\u00b1");
+      expect(r.written.method.map((m) => m.text)).toContain("The uncertainties (\u00b1) are standard errors of the fit and don\u2019t cover the choice of its range.");
+    }
+    const sure = report(betReport(asTrace(exact(100, 80))));
+    expect(JSON.stringify(sure.written)).not.toContain("\u00b1");
+  });
   test("cautions for a bad range, another program, little sample and an unknown gas", () => {
     const t = asTrace({ ...exact(100, 80), gas: { gas: "N2", temperature: 77.3, bet: 500, mass: 0.001 } });
     const all = report(betReport(t)).cautions.join(" ");

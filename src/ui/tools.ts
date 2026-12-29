@@ -11,6 +11,7 @@ import { createBars } from "./bars";
 import { createDrafts } from "./drafts";
 import { createHistory } from "./history";
 import { createInsets } from "./insets";
+import { KEY as LOOKS } from "./looks";
 import { createMeasure } from "./measure";
 import { createMicrographs } from "./micrographs";
 import { createPrepare } from "./prepare";
@@ -31,6 +32,7 @@ import { add, choices, open, sameKind, take } from "./opening";
 import { offer, problem, turn } from "./pages";
 import { addPanel, each, openPanel, setInset } from "./panels";
 import { leave } from "./pointer";
+import { KEY as WAYS } from "./reading";
 import { apart, figureWork, restoreFigure, snapshot } from "./restoring";
 import { download, png, saveWork } from "./saving";
 import { anything, chooseScale, heightOf, letterPt, plotNamed, restore, scaleNow, setHeight, waveNow, waysOf } from "./scale";
@@ -329,6 +331,16 @@ export const drafts = createDrafts($("drafts"), $<HTMLInputElement>("keep-draft"
   busy: () => now.dragFrom !== null || now.turning !== null || now.restoring,
   empty: () => !anything() && !structures.count() && !chemistry.count(),
   say: problem,
+  forget() {
+    const had = [LOOKS, WAYS].flatMap((k) => (localStorage.getItem(k)?.includes('"') ? [[k, localStorage.getItem(k)!]] : []));
+    if (!had.length) return;
+    const change = (work: (key: string, was: string) => void) => {
+      for (const [k, was] of had) work(k, was);
+      dispatchEvent(new Event("storage"));
+    };
+    change((k) => localStorage.removeItem(k));
+    offer("The looks and the ways to read tables that were kept in this browser are gone as well.", "Bring them back", async () => change((k, was) => localStorage.setItem(k, was)));
+  },
   // the same way as a file, so that nothing is taken on trust, and what older versions wrote is understood
   async open(work, by) {
     const [packed, pictures] = await Promise.all([Promise.all(work.traces.map(packSpectrum)), Promise.all(work.pictures.map(packPicture))]);

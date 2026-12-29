@@ -13,7 +13,7 @@ import { sketch } from "./sketch";
 
 /* ---------- what is kept in this browser ---------- */
 
-const KEY = "quantaplot-files";
+export const KEY = "quantaplot-files";
 /** So many are more than anybody has kinds of files, and don't fill the browser. */
 const MOST = 60;
 

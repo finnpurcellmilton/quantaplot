@@ -8,6 +8,8 @@ import { el } from "./dom";
 
 const [DRAFTS, NUMBERS] = ["drafts", "numbers"];
 const OFF = "quantaplot-no-drafts";
+/** That copies are kept here was said before. */
+const TOLD = "quantaplot-told-drafts";
 /** After this long, in ms, a draft is thrown away. */
 const WEEK = 7 * 24 * 3600 * 1000;
 /** After the last change, and at most this long after the first one. */
@@ -23,6 +25,22 @@ export interface Draft {
   /** The work as JSON, with a number in the place of every list of numbers. */
   text: string;
   parts: number[];
+}
+
+const isSet = (key: string): boolean => {
+  try {
+    return localStorage.getItem(key) !== null;
+  } catch {
+    return false; // this browser doesn't let the page keep anything, which the store will say as well
+  }
+};
+/** Where that isn't allowed, it holds for this visit. */
+function set(key: string, on: boolean): void {
+  try {
+    on ? localStorage.setItem(key, "1") : localStorage.removeItem(key);
+  } catch {
+    // said by the store
+  }
 }
 
 type List = Exclude<ArrayBufferView, DataView>;
@@ -76,6 +94,8 @@ export interface DraftsHost {
   empty(): boolean;
   /** Put a message where it is seen. */
   say(text: string): HTMLElement;
+  /** Take away what else this page keeps in the browser. */
+  forget(): void;
   open(work: Work, version: string): Promise<void>;
 }
 
@@ -96,12 +116,7 @@ export function createDrafts(root: HTMLElement, box: HTMLInputElement, version: 
   let queue: Promise<unknown> = Promise.resolve();
   let store: Promise<IDBDatabase> | undefined;
   const db = () => (store ??= openStore());
-  let off = false;
-  try {
-    off = localStorage.getItem(OFF) !== null;
-  } catch {
-    // this browser doesn't let the page keep anything, which the store will say as well
-  }
+  let [off, told] = [isSet(OFF), isSet(TOLD)];
   let left: Draft[] = [];
 
   const inTurn = <T>(work: () => Promise<T>): Promise<T> => {
@@ -145,6 +160,24 @@ export function createDrafts(root: HTMLElement, box: HTMLInputElement, version: 
     await finished(t);
     there = new Set(lists.keys());
     known = text;
+    if (!told && !notice?.isConnected) tellOnce();
+  }
+
+  let notice: HTMLElement | undefined;
+  /** At a computer that others use, the next person is offered what this one left. So this is said with the first copy. */
+  function tellOnce(): void {
+    const seen = () => set(TOLD, (told = true));
+    notice = host.say("A copy of unsaved work stays in this browser, where others who use this computer can open it. ");
+    notice.querySelector("span")!.append(el("button", { type: "button", className: "link", onclick: forget }, "Keep no copies here"));
+    notice.addEventListener("click", seen);
+    // the next file takes all messages away, perhaps before this one was read
+    setTimeout(() => notice?.isConnected && seen(), 8000);
+  }
+  /** Nothing of this page stays in the browser. */
+  function forget(): void {
+    notice?.remove();
+    if (box.checked) box.click();
+    host.forget();
   }
 
   function look(): void {
@@ -159,7 +192,7 @@ export function createDrafts(root: HTMLElement, box: HTMLInputElement, version: 
   const said = el("span", { className: "small", role: "status" });
   box.closest("label")!.after(said);
   let above: HTMLElement | undefined;
-  /** Beside the setting, and once above the figure. */
+  /** Beside the setting, and once among the messages, where it is seen. */
   const tell = (text: string) => {
     if (said.textContent === text) return;
     said.textContent = text;
@@ -227,18 +260,14 @@ export function createDrafts(root: HTMLElement, box: HTMLInputElement, version: 
         return row;
       })),
       // the switch for this is among the settings, where nobody looks for it who finds the work of somebody else
-      el("p", { className: "small" }, "Do others use this computer too? ", el("button", { type: "button", className: "link", onclick: () => box.click() }, "Throw all of it away and keep no copies here"), "."),
+      el("p", { className: "small" }, "Do others use this computer too? ", el("button", { type: "button", className: "link", onclick: forget }, "Throw all of it away and keep no copies here"), "."),
     );
   }
 
   box.checked = !off;
   box.addEventListener("change", () => {
     off = !box.checked;
-    try {
-      off ? localStorage.setItem(OFF, "1") : localStorage.removeItem(OFF);
-    } catch {
-      // then it holds for this visit
-    }
+    set(OFF, off);
     tell("");
     if (!off) return look();
     clearTimeout(timer);

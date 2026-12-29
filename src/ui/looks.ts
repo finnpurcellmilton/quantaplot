@@ -10,7 +10,7 @@ export interface Look {
   traces: { color?: string; style?: TraceStyle }[];
 }
 
-const KEY = "quantaplot-looks";
+export const KEY = "quantaplot-looks";
 
 function kept(): Record<string, Look> {
   try {
@@ -88,4 +88,6 @@ export function createLooks(root: HTMLElement, host: { now(): Look; use(l: Look)
     el("p", { className: "small" }, "A look is the size, letters, lines, frame, key and colours. It is kept in this browser."),
   );
   list();
+  // changed somewhere else, such as on another page of this browser
+  addEventListener("storage", list);
 }

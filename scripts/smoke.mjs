@@ -30,8 +30,8 @@ const outside = [];
 /** A window with room for everything beside each other, where nothing hides behind a tab. */
 const WIDE = { width: 1920, height: 950 };
 const WINDOW = { viewport: WIDE, acceptDownloads: true };
-/** A page in a browser of its own, or in one where other pages were before. */
-async function open(context) {
+/** A page in a browser of its own, or in one where other pages were before. A newcomer hasn't read yet that copies of the work are kept. */
+async function open(context, newcomer = false) {
   const page = context ? await context.newPage() : await browser.newPage(WINDOW);
   // with many pages at once, one can take a while to simulate its data
   page.setDefaultTimeout(45_000);
@@ -40,6 +40,7 @@ async function open(context) {
   page.on("request", (r) => /^https?:/.test(r.url()) && !r.url().startsWith(`http://localhost:${port}/`) && outside.push(r.url()));
   // how many traces there are: a line for each of this tab, and one for all of every other tab with their number
   await page.addInitScript(() => (window.held = () => [...document.querySelectorAll("#list li:not(#region), #others li")].reduce((n, l) => n + (l.matches(".group") ? parseInt(l.querySelector(".small").textContent) : 1), 0)));
+  if (!newcomer) await page.addInitScript(() => localStorage.setItem("quantaplot-told-drafts", "1"));
   await page.goto(`http://localhost:${port}/`);
   return page;
 }
@@ -3663,12 +3664,14 @@ async function drafts() {
     r.result.close();
   });
 
-  let page = await open(context);
+  let page = await open(context, true);
   check("nothing is offered the first time", !(await page.locator("#drafts").isVisible()));
   await showExample(page);
   await kept(page);
+  const problems = () => page.locator("#problems").innerText();
+  const example = await problems();
   await page.close();
-  page = await open(context);
+  page = await open(context, true);
   await page.waitForTimeout(400);
   check("nor after only an example", !(await page.locator("#drafts").isVisible()));
   await paste(page, cells);
@@ -3678,6 +3681,9 @@ async function drafts() {
   await page.fill("#x0", "450");
   await page.keyboard.press("Enter");
   await kept(page);
+  check("the page says that a copy stays in the browser once there is one", !example.includes("copy") && (await problems()).includes("A copy of unsaved work stays in this browser"), `${example} / ${await problems()}`);
+  await page.locator("#problems button[aria-label=Dismiss]").click();
+  check("but only once", (await page.evaluate(() => localStorage.getItem("quantaplot-told-drafts"))) === "1");
   const figure = () => page.locator("#figure svg").first().innerHTML();
   const before = await figure();
   // another page of the same browser, while the first is still there
@@ -3810,9 +3816,15 @@ async function drafts() {
   await kept(page);
   await page.close();
   page = await open(context);
+  const look = '{"Thesis":{"controls":{},"traces":[]}}';
+  await page.evaluate((l) => localStorage.setItem("quantaplot-looks", l), look);
   await page.click("#drafts button.link");
   await page.waitForTimeout(400);
   check("and it can be told so where the work is offered", !(await page.locator("#drafts").isVisible()) && !(await page.locator("#keep-draft").isChecked()) && (await stored()) === "0,0", await stored());
+  const looks = () => page.evaluate(() => localStorage.getItem("quantaplot-looks"));
+  const none = await looks();
+  await page.click('#problems button:text-is("Bring them back")');
+  check("the looks that were kept go too, and can be brought back", none === null && (await looks()) === look, `${none} ${await looks()}`);
   await context.close();
 }
 

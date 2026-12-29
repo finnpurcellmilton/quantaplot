@@ -1,4 +1,5 @@
 import { crop, extremes, gridOf, onAxes, rowOf, turned, type Grid } from "./grid";
+import { list } from "./labels";
 import type { Points } from "./process";
 import { gapsIn, unrecorded } from "./map";
 import { RAMAN, ridge, scatterAt, scatterIn, bridged, summits, without, type Scatter, type Summit } from "./scan";
@@ -54,6 +55,8 @@ export interface Landscape {
   gaps: boolean;
   range: [number, number];
   scatter: Scatter[];
+  /** Scattered light was found, and is drawn because that was asked for. */
+  bright: boolean;
   /** In nm, or the unit of the spectra, with x along them for emission spectra. */
   tops: Summit[];
   /** Where a place in those units is on the axes. */
@@ -103,8 +106,10 @@ export function layOut(o: Asked): Landscape | string {
   if (raw.x.length < 3 || raw.y.length < 3) return raw.y.length && raw.y.length < o.rows.length ? "At least three of the spectra have to differ in what is typed for them." : "This needs at least three spectra.";
   const whole = o.what === "emission" ? turned(raw) : raw;
   const scatter: Scatter[] = [];
+  const found = scan ? scatterIn(whole) : [];
   if (scan && o.light !== "show") {
-    scatter.push(...(o.half !== undefined && o.half > 0 ? (["first", "second"] as const).map((of) => ({ of, half: o.half! })) : scatterIn(whole)));
+    const typed = o.half !== undefined && o.half > 0 ? o.half : undefined;
+    scatter.push(...(typed ? (["first", "second", ...found.map((s) => s.of)] as const).filter((of, i, all) => all.indexOf(of) === i).map((of) => ({ of, half: typed })) : found));
     const r = o.raman && RAMAN[o.raman];
     if (r) scatter.push({ of: "raman", shift: r.shift, half: scatter[0]?.half ?? 8 });
   }
@@ -129,11 +134,15 @@ export function layOut(o: Asked): Landscape | string {
     const top = extremes(open)[1];
     if (top > 0) [open, closed] = [open, closed].map((g) => ({ ...g, z: g.z.map((v) => v / top) }));
   }
-  const inBand = (x: number, y: number) => scatter.some((s) => Math.abs(x - scatterAt(s, y)) <= s.half);
+  // scattered light is no maximum of the emission, whether it is shown or not
+  const strays = o.light === "show" ? found : scatter;
+  const inBand = (x: number, y: number) => strays.some((s) => Math.abs(x - scatterAt(s, y)) <= s.half);
+  // where light of half the wavelength goes in as well, it is what excites all that comes out at a shorter wavelength than the excitation
+  const stokes = (g: Grid): Grid => (strays.some((s) => s.of === "half") ? { ...g, z: g.z.map((v, k) => (g.x[k % g.x.length] < g.y[Math.floor(k / g.x.length)] ? NaN : v)) } : g);
   // and none where nothing was recorded
   const near = (all: Float64Array, v: number) => all.reduce((best, q, i) => (Math.abs(q - v) < Math.abs(all[best] - v) ? i : best), 0);
   const read = (x: number, y: number) => Number.isFinite(whole.z[near(whole.y, y) * whole.x.length + near(whole.x, x)]);
-  const tops = summits(closed).filter((s) => !inBand(s.x, s.y) && read(s.x, s.y));
+  const tops = summits(stokes(closed)).filter((s) => !inBand(s.x, s.y) && read(s.x, s.y));
 
   /* ---------- on the axes of the figure ---------- */
 
@@ -151,7 +160,7 @@ export function layOut(o: Asked): Landscape | string {
   const inside = bands.filter((b) => b.some(([x]) => x > x0 && x < x1));
   const holes = gapsIn(part(whole));
   const blank = [...inside.map((b) => b.map(([x, y]): [number, number] => [Math.min(Math.max(x, x0), x1), y])), ...unrecorded(closed), ...(o.light === "fill" ? [] : holes)].map((b) => b.map(([x, y]) => place(x, y)));
-  return { grid: drawn(closed), open: drawn(open), blank, gaps: holes.length > 0, range: rangeOf(open, o), scatter, tops, place, back, recorded, crest: ridge(open) };
+  return { grid: drawn(closed), open: drawn(open), blank, gaps: holes.length > 0, range: rangeOf(open, o), scatter, bright: o.light === "show" && found.length > 0, tops, place, back, recorded, crest: ridge(stokes(without(open, strays))) };
 }
 
 /* ---------- words ---------- */
@@ -181,7 +190,7 @@ function stepOf(y: ArrayLike<number>): string {
   return Array.from(y).every((v, i) => Math.abs(v - y[0] - i * step) < 0.02 * step) ? ` in steps of ${round(step, 2)} nm` : "";
 }
 
-const NAMES: Record<Scatter["of"], string> = { first: "the excitation wavelength", second: "twice the excitation wavelength", raman: "the Raman line of the solvent" };
+const NAMES: Record<Scatter["of"], string> = { first: "the excitation wavelength", second: "twice the excitation wavelength", third: "three times the excitation wavelength", half: "half the excitation wavelength", raman: "the Raman line of the solvent" };
 
 const light = (k: Kind) => k === "emission" || k === "excitation" || k === "other";
 
@@ -191,11 +200,14 @@ export interface Told {
   smooth?: number;
 }
 
+/** The maximum of a scan to speak of: the highest one inside it, because at the edge only the flank of one may have been recorded. */
+export const mainTop = ({ tops }: Pick<Landscape, "tops">): Summit => tops.find((t) => !t.edgeX && !t.edgeY) ?? tops[0];
+
 /** What the landscape says, as a report. */
 export function landscapeReport(l: Landscape, o: Asked, t: Told): Report | null {
   if (!l.tops.length) return null;
   const scan = isScan(o.what);
-  const top = l.tops[0];
+  const top = scan ? mainTop(l) : l.tops[0];
   const out: Report = { results: [], steps: [], cautions: [], sources: [], written: { result: "", method: [] } };
   // all of the scan, and not only the part on the figure
   const ys = [...new Set(o.rows.map((r) => r.at))].sort((a, b) => a - b);
@@ -230,10 +242,11 @@ export function landscapeReport(l: Landscape, o: Asked, t: Told): Report | null 
 
   const [ex, em] = [round(top.y, 1), round(top.x, 1)];
   const [high, low] = [round(HC_EV_NM / ex, 4), round(HC_EV_NM / em, 4)];
-  out.results.push({ name: "Highest at", value: `${ex.toFixed(1)} / ${em.toFixed(1)} nm`, note: "excitation / emission" });
+  const beyond = l.tops[0] !== top && l.tops[0];
+  out.results.push({ name: beyond ? "Highest inside the map" : "Highest at", value: `${ex.toFixed(1)} / ${em.toFixed(1)} nm`, note: "excitation / emission" });
   out.results.push({ name: "Difference", value: `${(em - ex).toFixed(1)} nm`, note: `${Math.round(1000 * (high - low))} meV` });
   out.steps.push(
-    `The highest point is at an excitation wavelength of ${ex.toFixed(1)} nm and an emission wavelength of ${em.toFixed(1)} nm. It is the top of a parabola through the readings around it.`,
+    `The highest point${beyond ? " that isn\u2019t at the edge" : ""} is at an excitation wavelength of ${ex.toFixed(1)} nm and an emission wavelength of ${em.toFixed(1)} nm. It is the top of a parabola through the readings around it.`,
     `In wavelength: ${em.toFixed(1)} \u2212 ${ex.toFixed(1)} = ${(em - ex).toFixed(1)} nm.`,
     `In energy, with E = hc/\u03bb: ${HC} / ${ex.toFixed(1)} = ${high.toFixed(4)} eV and ${HC} / ${em.toFixed(1)} = ${low.toFixed(4)} eV, so ${high.toFixed(4)} \u2212 ${low.toFixed(4)} = ${(high - low).toFixed(4)} eV.`,
     "This is a Stokes shift only where the excitation maximum is the lowest absorption band.",
@@ -245,10 +258,13 @@ export function landscapeReport(l: Landscape, o: Asked, t: Told): Report | null 
     out.results.push({ name: "Emission maximum", value: lo === hi ? `${lo.toFixed(1)} nm` : `${lo.toFixed(1)} to ${hi.toFixed(1)} nm`, note: `for excitation from ${round(a, 1)} to ${round(b, 1)} nm` });
     out.steps.push(`Each emission spectrum that reaches a tenth of the highest point has its own maximum. The lowest and the highest differ by ${hi.toFixed(1)} \u2212 ${lo.toFixed(1)} = ${(hi - lo).toFixed(1)} nm. A maximum that moves with the excitation wavelength means that there is more than one kind of emitter, or dots of many sizes.`);
   }
-  if (l.scatter.length) out.steps.push(`Scattered light was ${o.light === "cut" ? "left out" : "replaced by straight lines between the readings on either side"} within ${l.scatter.map((s) => `${round(s.half, 1)} nm of ${NAMES[s.of]}`).join(" and ")}.`);
+  if (l.scatter.length) out.steps.push(`Scattered light was ${o.light === "cut" ? "left out" : "replaced by straight lines between the readings on either side"} within ${list(l.scatter.map((s) => `${round(s.half, 1)} nm of ${NAMES[s.of]}`))}.`);
+  if (l.bright) out.steps.push("Scattered light is shown on the map. It isn\u2019t counted as a maximum.");
   if (l.gaps) out.steps.push(`The file has gaps in the spectra, as where scattered light was cut out before it was saved. ${o.light === "fill" ? "They are bridged by straight lines." : "They are left white."}`);
   out.steps.push("The heights aren\u2019t corrected for light that the sample itself absorbs, the inner filter effect. It lowers them where the absorbance is above about 0.1.");
 
+  if (beyond) out.cautions.push(`The map is ${figure(beyond.height / top.height, 2)} times as high at its edge, at ${beyond.y.toFixed(1)} / ${beyond.x.toFixed(1)} nm, so its highest maximum can lie outside it.`);
+  if (l.tops.some((s) => s.x < s.y)) out.cautions.push("For some maxima, light comes out at a shorter wavelength than it goes in. That is real only for upconversion. Otherwise it is due to light of half the wavelength, which the instrument lets through as well.");
   if (top.edgeY) out.cautions.push(`The highest point is at the edge of the map, where the excitation is ${ex.toFixed(1)} nm. The real maximum can lie outside it.`);
   if (top.edgeX) out.cautions.push(`The highest point is at the edge of the map, where the emission is ${em.toFixed(1)} nm. The real maximum can lie outside it.`);
   const near = l.scatter.find((s) => Math.abs(top.x - scatterAt(s, top.y)) < s.half + 20);
@@ -256,7 +272,7 @@ export function landscapeReport(l: Landscape, o: Asked, t: Told): Report | null 
   if (same >= 5 && limit > 0) out.cautions.push(`${same} readings have the same highest value, ${figure(limit, 5)}, so the detector was at its limit there. ${o.light === "show" ? "Heights around them mean nothing." : "If they are in a band and not in scattered light, its height and its maximum are wrong."}`);
 
   const spectra = o.what === "excitation" ? `${o.rows.length} emission spectra, recorded for excitation from ${span(ys, 1)} nm${stepOf(ys)}` : `${o.rows.length} excitation spectra, recorded for emission from ${span(ys, 1)} nm${stepOf(ys)}`;
-  const shown = l.scatter.length ? [{ text: `Scattered light was ${o.light === "cut" ? "left out" : "replaced by straight lines"} within ${l.scatter.map((s) => `\u00b1${round(s.half, 1)} nm of ${NAMES[s.of]}`).join(" and ")}.`, cites: [o.light === "cut" ? CITE.zepp : CITE.bahram] }] : [];
+  const shown = l.scatter.length ? [{ text: `Scattered light was ${o.light === "cut" ? "left out" : "replaced by straight lines"} within ${list(l.scatter.map((s) => `\u00b1${round(s.half, 1)} nm of ${NAMES[s.of]}`))}.`, cites: [o.light === "cut" ? CITE.zepp : CITE.bahram] }] : [];
   out.written = {
     result: `${t.name}: highest emission at an excitation wavelength of ${ex.toFixed(1)} nm and an emission wavelength of ${em.toFixed(1)} nm.`,
     method: [

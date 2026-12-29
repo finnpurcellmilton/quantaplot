@@ -1,6 +1,6 @@
 import type { Grid } from "../core/grid";
 import { heightAt } from "../core/grid";
-import { axisTitle, DIFFERS, labelOf, landscapeCaption, landscapeReport, layOut, unitsOf, type Asked, type Differs, type Landscape } from "../core/landscape";
+import { axisTitle, DIFFERS, labelOf, landscapeCaption, landscapeReport, layOut, mainTop, unitsOf, type Asked, type Differs, type Landscape } from "../core/landscape";
 import { yLabel } from "../core/labels";
 import { levelsFor, type Heights } from "../core/map";
 import { savitzkyGolay, WINDOWS } from "../core/prepare";
@@ -360,7 +360,7 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
   /* ---------- spectra out of the map ---------- */
 
   function slices(n: Now): HTMLElement {
-    const top = typeof n.land === "string" ? undefined : n.land.tops[0];
+    const top = typeof n.land === "string" ? undefined : mainTop(n.land);
     const [ex, em] = [set.ex || (top ? top.y.toFixed(0) : ""), set.em || (top ? top.x.toFixed(0) : "")];
     const box = (label: string, value: string, change: (v: string) => void) => {
       const b = el("input", { type: "number", step: "any", value });
@@ -383,7 +383,7 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
     const n = now();
     if (!n || typeof n.land === "string") return;
     const g = n.land.recorded;
-    const top = n.land.tops[0];
+    const top = mainTop(n.land);
     const at = parse(along ? set.ex : set.em) ?? Number((along ? top?.y : top?.x)?.toFixed(0));
     const [axis, other] = along ? [g.x, g.y] : [g.y, g.x];
     const y = axis.map((v) => (along ? heightAt(g, v, at) : heightAt(g, at, v)));

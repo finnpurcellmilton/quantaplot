@@ -170,6 +170,8 @@ describe("scattered light", () => {
   it("is where the optics say", () => {
     expect(scatterAt({ of: "first" }, 400)).toBe(400);
     expect(scatterAt({ of: "second" }, 350)).toBe(700);
+    expect(scatterAt({ of: "third" }, 250)).toBe(750);
+    expect(scatterAt({ of: "half" }, 600)).toBe(300);
     // water excited at 350 nm shows its Raman line near 397 nm
     expect(scatterAt({ of: "raman", shift: 3400 }, 350)).toBeCloseTo(397.3, 1);
   });
@@ -230,6 +232,13 @@ describe("the highest places", () => {
     expect(summits(g)).toHaveLength(1);
   });
 
+  it("doesn\u2019t take noise for a hill where one row has much more of it, as where the lamp is weak", () => {
+    const next = noise(6);
+    const g = gridFrom(range(220, 700, 2), range(200, 500, 10), (em, ex) => 1000 * bell(em, 450, 25) * bell(ex, 330, 40) + 300 * bell(ex, 200, 20) * bell(em, 450, 80) + (ex === 200 ? 90 : 1) * next());
+    expect(summits(g).filter((s) => !s.edgeY)).toHaveLength(1);
+    expect(summits(g).length).toBeLessThan(3);
+  });
+
   it("says when one lies on the edge, and follows a maximum that moves", () => {
     const g = gridFrom(range(400, 700, 2), range(300, 500, 10), (em, ex) => (600 - ex) * bell(em, 550 + (ex - 300) / 10, 15));
     expect(summits(g)[0]).toMatchObject({ edgeY: true, edgeX: false });
@@ -251,7 +260,50 @@ describe("the map of a scan", () => {
     expect(l.blank[0].length).toBeGreaterThan(100);
     expect(extremes(l.open)[1]).toBeCloseTo(1, 9);
     expect(extremes(laid(scan({ light: "show" })).grid)[1]).toBe(1);
-    expect(laid(scan({ light: "show" })).tops[0].height).toBeGreaterThan(0.9);
+    // where it is shown, it still isn't the maximum
+    const shown = scan({ light: "show" });
+    expect(laid(shown).tops.map((t) => Math.round(t.x / 10))).toEqual([56]);
+    expect(laid(shown).crest.every((c) => Math.abs(c.x - 560) < 2)).toBe(true);
+    expect(told(shown).steps.join(" ")).toContain("Scattered light is shown on the map. It isn\u2019t counted as a maximum.");
+  });
+
+  describe("over the whole range of the instrument", () => {
+    // one dye, a lamp that is weak at 200 nm, and a grating that lets through a half and a third of the wavelength as well
+    const [EM, ALL] = [range(200, 800, 2), range(200, 800, 10)];
+    const next = noise(4);
+    const dye = (em: number, ex: number) => 1000 * bell(em, 420, 22) * (bell(ex, 340, 25) + 1.6 * bell(ex, 190, 20));
+    const line = (em: number, at: number, height: number) => height * bell(em, at, 3);
+    const whole = Array.from(ALL, (ex) => ({ at: ex, x: EM, y: EM.map((em) => dye(em, ex) + line(em, ex, 4000) + line(em, 2 * ex, 900) + line(em, 3 * ex, 300) + (ex < 480 ? 0 : 0.4 * dye(em, ex / 2) + line(em, ex / 2, 800)) + (ex < 215 ? 100 : 2) * next()) }));
+
+    it("leaves out the scattered light of every order, and what light of half the wavelength excites", () => {
+      const l = laid(scan({ rows: whole }));
+      expect(l.scatter.map((s) => s.of)).toEqual(["first", "second", "third", "half"]);
+      expect(l.tops.filter((t) => !t.edgeY)).toHaveLength(1);
+      expect(l.tops.every((t) => Math.abs(t.x - 420) < 12)).toBe(true);
+      expect(l.crest.every((c) => c.y < 420)).toBe(true);
+    });
+
+    it("speaks of the maximum inside the map, and says that the edge is higher", () => {
+      const r = told(scan({ rows: whole }));
+      expect(r.results[0].name).toBe("Highest inside the map");
+      expect(r.results[0].value).toMatch(/^3(39|40|41)\.\d \/ 4(19|20|21)\.\d nm$/);
+      expect(r.cautions.join(" ")).toMatch(/The map is 1\.\d times as high at its edge, at 200\.0 \/ 4\d\d\.\d nm, so its highest maximum can lie outside it\./);
+      expect(r.steps.join(" ")).toMatch(/nm of the excitation wavelength, \d+ nm of twice the excitation wavelength, \d+ nm of three times the excitation wavelength and \d+ nm of half the excitation wavelength\./);
+      expect(r.written.result).toContain("excitation wavelength of 34");
+    });
+
+    it("finds no light of another order where there is none", () => {
+      const without = Array.from(ALL, (ex) => ({ at: ex, x: EM, y: EM.map((em) => dye(em, ex) + line(em, ex, 4000) + 2 * next()) }));
+      expect(laid(scan({ rows: without })).scatter.map((s) => s.of)).toEqual(["first"]);
+    });
+
+    it("lists upconversion, and says what else it can be", () => {
+      const rows = Array.from(range(900, 1000, 10), (ex) => ({ at: ex, x: range(450, 750, 2), y: range(450, 750, 2).map((em) => 500 * bell(em, 545, 8) * bell(ex, 978, 12) + next()) }));
+      const r = told(scan({ rows }));
+      expect(r.results[0].value).toMatch(/^97\d\.\d \/ 545\.\d nm$/);
+      expect(r.cautions.join(" ")).toContain("That is real only for upconversion.");
+      expect(told(scan()).cautions.join(" ")).not.toContain("upconversion");
+    });
   });
 
   it("gives the same map for excitation spectra of the same sample", () => {

@@ -66,8 +66,8 @@ The caption for Word knows about all this. It says which axis is for what, what 
 Open the file of a 3D scan and the map is there. Or plot at least three spectra and press "Map and 3D".
 
 - **Three ways to draw it.** A contour map with a scale of colours, a surface (with a map under it if you like), or each spectrum as a line that hides what is behind it. Drag to turn a surface, and drag across a map to zoom in.
-- **Takes out scattered light.** The lines at the excitation wavelength and at twice that are found, and their width is measured. They are left white ([Zepp and others, 2004](https://doi.org/10.1016/j.marchem.2004.02.006)) or bridged ([Bahram and others, 2006](https://doi.org/10.1002/cem.978)), and you can show them or type another width. The Raman line of the solvent can go too.
-- **Finds the maxima.** Each gets its excitation and emission wavelength, in a table and on the figure. You also see whether the emission moves with the excitation wavelength.
+- **Takes out scattered light.** The lines at the excitation wavelength, at two and three times that and at half of it are found, and their width is measured. The last three are there because a grating also lets through light of a half and a third of the wavelength it is set to. They are left white ([Zepp and others, 2004](https://doi.org/10.1016/j.marchem.2004.02.006)) or bridged ([Bahram and others, 2006](https://doi.org/10.1002/cem.978)), and you can show them or type another width. The Raman line of the solvent can go too.
+- **Finds the maxima.** Each gets its excitation and emission wavelength, in a table and on the figure. Scattered light isn't among them, even if you show it. You also see whether the emission moves with the excitation wavelength.
 - **Takes out single spectra.** Click on the map, and add the emission spectrum or the excitation spectrum there to your traces.
 - **In nm, eV or cm⁻¹,** with seven scales of colour, linear or logarithmic heights, and each spectrum scaled on its own if you want. "CSV data" saves the heights as one table.
 

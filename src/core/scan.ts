@@ -115,17 +115,24 @@ export function withScans(list: Spectrum[]): Spectrum[] {
 
 /* ---------- scattered light ---------- */
 
-/** Light that the sample scatters: at the excitation wavelength, at twice that in the second order of the grating, and shifted by a vibration of the solvent. */
+/**
+ * Light that the sample scatters: at the excitation wavelength, and shifted by a vibration of the solvent. A grating also
+ * sends light of a half and a third of the wavelength the same way. Behind the sample, that puts scattered light at two and
+ * three times the excitation wavelength. In front of the sample, it lets in light of half the wavelength.
+ */
 export interface Scatter {
-  of: "first" | "second" | "raman";
+  of: Order | "raman";
   /** Half the width of what is left out, in nm. */
   half: number;
   /** The Raman shift, in cm⁻¹. */
   shift?: number;
 }
 
+type Order = "first" | "second" | "third" | "half";
+const TIMES: Record<Order, number> = { first: 1, second: 2, third: 3, half: 0.5 };
+
 /** Where scattered light arrives for an excitation wavelength, both in nm. */
-export const scatterAt = (s: Pick<Scatter, "of" | "shift">, excitation: number): number => (s.of === "first" ? excitation : s.of === "second" ? 2 * excitation : 1 / (1 / excitation - (s.shift ?? 0) * 1e-7));
+export const scatterAt = (s: Pick<Scatter, "of" | "shift">, excitation: number): number => (s.of === "raman" ? 1 / (1 / excitation - (s.shift ?? 0) * 1e-7) : TIMES[s.of] * excitation);
 
 /** The stretching of O–H in water and of C–H in organic solvents, in cm⁻¹. */
 export const RAMAN: Record<string, { shift: number; name: string }> = {
@@ -141,30 +148,29 @@ const REACH = 30;
  * along y, and the emission along x. What all spectra have in common at the same distance from their excitation
  * wavelength is scattered light. Nothing fluoresces at shorter wavelengths, so that side shows its width best.
  */
-export function scatterHalf(g: Grid, of: "first" | "second"): number | null {
+export function scatterHalf(g: Grid, of: Order): number | null {
   // excitation spectra are read in finer steps along the excitation, so the width shows best that way. Turned around with
   // both axes backwards, the scattered light and the side without fluorescence are where they were
-  const times = of === "first" ? 1 : 2;
+  const times = TIMES[of];
   const each = (v: Float64Array) => (v[v.length - 1] - v[0]) / Math.max(1, v.length - 1);
   if (times * each(g.y) < 0.75 * each(g.x)) return bandHalf(turned(onAxes(g, (x) => -x, (y) => -times * y)), of, (v) => v);
   return bandHalf(g, of, (ex) => scatterAt({ of }, ex));
 }
 
-function bandHalf(g: Grid, of: "first" | "second", place: (y: number) => number): number | null {
+function bandHalf(g: Grid, of: Order, place: (y: number) => number): number | null {
   const [x0, x1] = [g.x[0], g.x[g.x.length - 1]];
   const step = Math.max((x1 - x0) / (g.x.length - 1), 0.5);
-  const rows = Array.from(g.y, (ex, j) => ({ row: rowOf(g, j), at: place(ex) })).filter(({ at }) => at >= x0 && at <= x1);
+  const rows = Array.from(g.y, (ex, j) => ({ row: rowOf(g, j), at: place(ex), j })).filter(({ at }) => at >= x0 && at <= x1);
   if (rows.length < 3) return null;
   const [, top] = extremes(g);
-  // the highest of a few readings always stands out a little
-  const noise = noiseOf(g);
-  const near = rows.map(({ row, at }) => ({ row, at, tall: Math.max(...[-2, -1, 0, 1, 2].map((k) => valueAt(row, at + k * step)).filter(Number.isFinite)) })).filter((r) => r.tall > Math.max(0.002 * top, 5 * noise));
+  // the highest of a few readings always stands out of the noise a little
+  const near = rows.map(({ row, at, j }) => ({ row, at, noise: noiseOf(g, { i: Math.round((at - x0) / step), j }), tall: Math.max(...[-2, -1, 0, 1, 2].map((k) => valueAt(row, at + k * step)).filter(Number.isFinite)) })).filter((r) => r.tall > Math.max(0.002 * top, 5 * r.noise));
   if (near.length < Math.max(3, 0.3 * rows.length)) return null;
   const typical = (d: number) => median(near.map((r) => valueAt(r.row, r.at + d) / r.tall));
   const level = (sign: 1 | -1) => median(Array.from({ length: 6 }, (_, k) => typical(sign * (REACH / 2 + (k * REACH) / 10))));
   const [before, after] = [level(-1), level(1)];
   const base = Number.isFinite(before) ? before : after;
-  if (!Number.isFinite(base) || base > (of === "first" ? 0.33 : 0.5) || (of === "second" && after > 0.5)) return null;
+  if (!Number.isFinite(base) || base > (of === "first" ? 0.33 : 0.5) || (of !== "first" && after > 0.5)) return null;
   const sign = Number.isFinite(before) ? -1 : 1;
   // a line falls off to both sides, and the flank of a band only to one
   const beyond = Array.from({ length: Math.floor(REACH / step) }, (_, k) => typical((k + 1) * step)).filter(Number.isFinite);
@@ -180,22 +186,24 @@ function bandHalf(g: Grid, of: "first" | "second", place: (y: number) => number)
 }
 
 /**
- * The scattered light of a scan. Second-order light often only reaches a corner, with too few rows to measure its width.
+ * The scattered light of a scan. Light of another order often only reaches a corner, with too few rows to measure its width.
  * It is then taken to be as wide as the light of the first order, where it stands well out of what is beside it.
  */
 export function scatterIn(g: Grid): Scatter[] {
-  const [first, wide] = [scatterHalf(g, "first"), scatterHalf(g, "second")];
-  const corner = (half: number): number | null => {
+  const first = scatterHalf(g, "first");
+  const corner = (of: Order, half: number): number | null => {
     const step = (g.x[g.x.length - 1] - g.x[0]) / (g.x.length - 1);
-    const stands = Array.from(g.y, (ex, j) => ({ row: rowOf(g, j), at: 2 * ex })).filter(({ at }) => at >= g.x[0] - step / 2 && at <= g.x[g.x.length - 1] + step / 2).map(({ row, at }) => {
+    const stands = Array.from(g.y, (ex, j) => ({ row: rowOf(g, j), at: scatterAt({ of }, ex) })).filter(({ at }) => at >= g.x[0] - step / 2 && at <= g.x[g.x.length - 1] + step / 2).map(({ row, at }) => {
       const values = Array.from(row.x, (x, i) => ({ off: Math.abs(x - at), y: row.y[i] })).filter((q) => Number.isFinite(q.y));
       const [on, beside] = [values.filter((q) => q.off <= step), values.filter((q) => q.off > half && q.off <= half + 3 * Math.max(step, half / 2))];
       return on.length > 0 && beside.length > 1 && Math.max(...on.map((q) => q.y)) > 3 * Math.max(...beside.map((q) => q.y), 0);
     });
     return stands.length > 0 && stands.length < 5 && stands.every(Boolean) ? half : null;
   };
-  const second = wide ?? (first ? corner(first) : null);
-  return [...(first ? [{ of: "first" as const, half: first }] : []), ...(second ? [{ of: "second" as const, half: second }] : [])];
+  return (["first", "second", "third", "half"] as const).flatMap((of) => {
+    const half = of === "first" ? first : (scatterHalf(g, of) ?? (first && corner(of, first)));
+    return half ? [{ of, half }] : [];
+  });
 }
 
 /** The grid without scattered light, which leaves gaps. */
@@ -311,17 +319,23 @@ function calmed(g: Grid, times: number): Grid {
   return { ...g, z };
 }
 
-/** How much readings scatter: from how far each lies off the line between its neighbours. */
-function noiseOf(g: Grid): number {
-  const nx = g.x.length;
+/**
+ * How much readings scatter: from how far each lies off the line between its neighbours. Bright light scatters more than
+ * weak light, and a row where the lamp is weak more than the others, so it is also asked for around one place in a row.
+ */
+function noiseOf(g: Grid, at?: { i: number; j: number }): number {
+  const [nx, ny] = [g.x.length, g.y.length];
+  const [i0, i1, j0, j1] = at ? [at.i - 15, at.i + 15, at.j, at.j] : [1, nx - 2, 0, ny - 1];
   const off: number[] = [];
-  for (let j = 0; j < g.y.length; j++) for (let i = 1; i < nx - 1; i++) off.push(Math.abs(g.z[j * nx + i] - (g.z[j * nx + i - 1] + g.z[j * nx + i + 1]) / 2));
+  for (let j = j0; j <= j1; j++) {
+    for (let i = Math.max(1, i0); i <= Math.min(nx - 2, i1); i++) off.push(Math.abs(g.z[j * nx + i] - (g.z[j * nx + i - 1] + g.z[j * nx + i + 1]) / 2));
+  }
   return (1.4826 * median(off)) / Math.sqrt(1.5);
 }
 
 /**
  * The highest places, highest first. A place counts when it stands above the pass to a higher one by `least` of the
- * whole height, and by more than the noise. Going down from the top, each reading joins the hill beside it; where two
+ * whole height, and by more than the noise there. Going down from the top, each reading joins the hill beside it; where two
  * hills meet, the lower one ends.
  */
 export function summits(g: Grid, least = 0.05): Summit[] {
@@ -334,7 +348,6 @@ export function summits(g: Grid, least = 0.05): Summit[] {
   const [lo, hi] = extremes(calm);
   if (!(hi > lo)) return [];
   const base = Math.max(lo, 0);
-  const enough = Math.max(least * (hi - base), 3 * noiseOf(g));
   const order = Array.from(calm.z.keys()).filter((k) => Number.isFinite(calm.z[k])).sort((a, b) => calm.z[b] - calm.z[a]);
   const hill = new Int32Array(nx * ny).fill(-1);
   const top: number[] = [];
@@ -368,16 +381,17 @@ export function summits(g: Grid, least = 0.05): Summit[] {
     }
   }
   return top
-    .map((k, h): Summit => {
+    .flatMap((k, h): Summit[] => {
       const [i, j] = [k % nx, Math.floor(k / nx)];
+      const height = calm.z[k];
+      const prominence = height - (Number.isFinite(pass[h]) ? pass[h] : base);
+      if (prominence < least * (hi - base) || prominence < 3 * noiseOf(g, { i, j })) return [];
       const across = peakOf(rowOf(calm, j), i);
       const up = topOf(g.y, columnOf(calm, i).y, j);
-      const height = calm.z[k];
       // taking the noise off lowers a narrow band, so its height is that of the highest reading there
       const own = Math.max(...Array.from(rowOf(g, j).y.subarray(Math.max(0, i - times), i + times + 1)).filter(Number.isFinite));
-      return { x: across.x, y: up.x, height: own, prominence: height - (Number.isFinite(pass[h]) ? pass[h] : base), edgeX: i < 2 || i > nx - 3, edgeY: j === 0 || j === ny - 1 };
+      return [{ x: across.x, y: up.x, height: own, prominence, edgeX: i < 2 || i > nx - 3, edgeY: j === 0 || j === ny - 1 }];
     })
-    .filter((s) => s.prominence >= enough)
     .sort((a, b) => b.height - a.height);
 }
 

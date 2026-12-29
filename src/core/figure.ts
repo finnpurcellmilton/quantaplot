@@ -120,6 +120,8 @@ export interface FigureOptions {
   heightCm: number;
   fontPt: number;
   linePt: number;
+  /** Points keep their size where they lie on each other, as they did until version 0.34. */
+  largePoints?: boolean;
   xLabel: string;
   yLabel: string;
   xUnit: XUnit;
@@ -697,6 +699,7 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0, even?: {
     // the thin bright rim keeps the lower half readable on a dark bar
     if (d) out.push(`<path d="${d}" stroke="#ffffff" stroke-opacity="0.6" stroke-width="${r2(thick * 2.4)}" fill="none"/><path d="${d}" stroke="${INK}" stroke-width="${r2(thick)}" fill="none"/>`);
   }
+  for (const s of marked) steps.set(s, o.largePoints ? Infinity : usualStep(s.x.length, (i) => [px(s.x[i]), py(s.y[i])], inView));
   marked.forEach((s, k) => {
     const size = markSize(s, o);
     let bars = "";
@@ -836,8 +839,23 @@ function draw(given: Series[], o: FigureOptions, room: number, low = 0, even?: {
   return { body: out.join(""), geometry: { width: W, height: H, left, right, top, bottom, xRange, yRange, toX, px, py, toY, drawings, omitted, notes: noted.map((n) => n.place), ...(yRight && { yRight, logs: [o.yLog, rLog] as [boolean, boolean] }), ...(cut && { gone: cut }), ...((bar || (key && legend === "out")) && { beside: true }) } };
 }
 
-/** Half the width of a point, smaller where there are many. */
-const markSize = (s: Series, o: Pick<FigureOptions, "fontPt" | "linePt">): number => Math.max(o.fontPt * (s.x.length > 150 ? 0.13 : s.x.length > 50 ? 0.2 : 0.28), o.linePt * 0.9);
+/** How far apart the points of a series are where it was drawn last, which the key has to know too. */
+const steps = new WeakMap<Series, number>();
+/** Half the width of a point, smaller where there are many, or where most of them would lie on the next one. Circles and squares still have to look different. */
+function markSize(s: Series, o: Pick<FigureOptions, "fontPt" | "linePt">): number {
+  const usual = o.fontPt * (s.x.length > 150 ? 0.13 : s.x.length > 50 ? 0.2 : 0.28);
+  return Math.max(Math.min(usual, Math.max((steps.get(s) ?? Infinity) / 2, 0.6 * usual)), o.linePt * 0.9);
+}
+
+/** How far it usually is from one point to the next. */
+function usualStep(n: number, at: (i: number) => [number, number], inView: (x: number, y: number) => boolean): number {
+  const all: number[] = [];
+  for (let i = 1; i < n; i++) {
+    const [a, b] = [at(i - 1), at(i)];
+    if (inView(...a) && inView(...b)) all.push(Math.hypot(b[0] - a[0], b[1] - a[1]));
+  }
+  return all.length ? all.sort((a, b) => a - b)[all.length >> 1] : Infinity;
+}
 
 /** A circle, square, triangle or diamond, so that series can be told apart without their colours. All cover the same area. */
 function markPath(kind: number, x: number, y: number, r: number): string {

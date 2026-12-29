@@ -297,7 +297,7 @@ export function atomsTool(p: Parts): ToolPanel {
       series.push({ label: `Background under ${nameOf(a.line.core)}`, color, dash: "4 2", x, y: ground, unnamed: true });
       labels.push({ x: a.top, y: valueAt({ x, y }, a.top), text: `${nameOf(a.line.core)} ${atPercent(a)}%`, weight: a.area, upright: survey });
     });
-    series.push({ label: trace.name, color: "#191919", dash: "", x: trace.x, y: trace.y });
+    series.push({ label: trace.name, color: "#191919", dash: "", width: host.look(trace).width, x: trace.x, y: trace.y });
     const margin = 0.12 * (on.range[1] - on.range[0]);
     const ground = words([...new Set(shown.map((a) => GROUND_NAME[a.under.way]))]);
     const what = `X-ray photoelectron spectrum of ${t.recorded?.simulated ? "simulated " : ""}${nameOfSample(t)}`;

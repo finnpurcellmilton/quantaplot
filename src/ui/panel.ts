@@ -15,7 +15,7 @@ export interface Host {
   traces(): Trace[];
   /** Traces in every group. */
   all(): Trace[];
-  look(t: Trace): { color: string; dash: string };
+  look(t: Trace): { color: string; dash: string; width?: number };
   /** Draw the figure again. */
   redraw(): void;
   /** Move an NMR spectrum by so many ppm, so that this peak is where it should be. */

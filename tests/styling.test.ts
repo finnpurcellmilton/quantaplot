@@ -164,6 +164,25 @@ describe("the frame and the lines", () => {
     expect(draw({}, { marks: "points", hollow: true })).toContain('fill="#ffffff" stroke="#257de0"');
   });
 
+  it("have smaller points where these would lie on each other", () => {
+    /** Half the width of the points, and of that in the key. */
+    const sizes = (n: number, more: Partial<FigureOptions> = {}) => {
+      const row = { x: Float64Array.from({ length: n }, (_, i) => 400 + (200 * i) / (n - 1)), y: Float64Array.from({ length: n }, () => 0.5), marks: "points" as const, shape: 1 };
+      const { svg } = renderFigure([{ ...absorbs, ...row }, { ...absorbs, label: "next", color: "#1d4fae" }], options({ xRange: [400, 700], legend: "tr", ...more }));
+      return [...svg.matchAll(/<path d="M([\d.]+) [\d.]+L([\d.]+)[^"]*" fill="#257de0"/g)].map((m) => (Number(m[2]) - Number(m[1])) / 1.78);
+    };
+    const far = sizes(12);
+    const near = sizes(48);
+    expect(far.length).toBe(2);
+    expect(far[0]).toBeCloseTo(0.28 * 8, 1);
+    expect(near[0]).toBeLessThan(0.85 * far[0]);
+    // the points of the key are those of the plot
+    expect(near[1]).toBeCloseTo(near[0], 1);
+    // but not so small that a square looks like a circle
+    expect(sizes(50, { xRange: [400, 4000] })[0]).toBeCloseTo(0.6 * far[0], 1);
+    expect(sizes(48, { largePoints: true })[0]).toBeCloseTo(far[0], 1);
+  });
+
   it("have colours in order, from the first to the last", () => {
     for (const ramp of ["blue", "heat", "viridis", "grey"] as const) {
       const all = Array.from({ length: 15 }, (_, i) => ordered(i, 15, ramp));

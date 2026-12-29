@@ -6063,6 +6063,7 @@ async function colours() {
     absorption: (i) => csvOf({ "Wavelength (nm)": nm, "Absorbance": nm.map((x) => (0.6 * bell(x, 480 + 20 * i, 15)).toFixed(5)) }),
     emission: (i) => csvOf({ "Wavelength (nm)": nm, "Intensity (counts)": nm.map((x) => (9000 * bell(x, 500 + 20 * i, 12)).toFixed(1)) }),
     decay: (i) => csvOf({ "Time (ns)": ns, "Counts": ns.map((t) => Math.round(2 + 5000 * Math.exp(-t / (9 + i)))) }),
+    infrared: () => csvOf({ "Wavenumber (cm-1)": nm.map((x) => 5 * x), "Transmittance (%)": nm.map((x) => (98 - 40 * bell(x, 580, 6)).toFixed(3)) }),
   };
   const rows = page.locator("#list > li");
   const give = async (kind, ...names) => {
@@ -6207,6 +6208,19 @@ async function colours() {
   await settled();
   const menu = await page.locator("#prepare select").first().locator("option").allInnerTexts();
   check("a menu tells the absorption of a sample from its emission", menu.includes("1 h, absorption") && menu.includes("1 h, emission") && menu.includes("2 h"), menu.join("|"));
+
+  // close bands and noise run together in a line of the usual width
+  await page.click("#clear");
+  await give("infrared", "film");
+  await page.selectOption("#size", "8.3");
+  await settled();
+  const wide = () => page.locator('#figure path[stroke="#257de0"]').first().getAttribute("stroke-width");
+  check("an infrared spectrum has a thinner line, and the page says so", (await wide()) === "0.6" && /0\.6 pt/.test(await page.innerText("#thin")), await wide());
+  await page.fill("#line", "1.5");
+  await settled();
+  check("unless a width is typed", (await wide()) === "1.5" && !(await page.isVisible("#thin")), await wide());
+  await page.fill("#line", "1");
+  await settled();
 }
 
 try {

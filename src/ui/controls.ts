@@ -15,6 +15,7 @@ import { $, BAR_CONTROLS, BARS, beside, groupName, IMAGE, inGroup, input, now, O
 import { spread } from "./opening";
 import { acrossLog, AXIS_OF, chooseScale, clash, heats, isStyle, makeWay, ownView, restore, split, stacked, waveNow, waysOf } from "./scale";
 import { impedances, measure, micrographs, past, planes } from "./tools";
+import { sayThin } from "./styling";
 
 export function tabs(): void {
   const groups = [...groupsNow(), ...(micrographs.count() ? [IMAGE] : [])];
@@ -81,6 +82,7 @@ export function controls(): void {
   $("l-by-name").hidden = $("l-colors").hidden || new Set(names).size === names.length;
   // only for work that came with them, and as long as it is being ticked or unticked
   $("l-old-colors").hidden = !input("old-colors").checked && document.activeElement !== input("old-colors");
+  sayThin();
   $("l-stack").hidden = own !== null || shown().length < 2 || input("log").checked;
   $("l-spacing").hidden = !stacked();
   const shifts = isNmr(now.group);

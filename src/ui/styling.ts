@@ -1,6 +1,7 @@
 /** Text and line sizes that suit the size of the figure. */
 
-import { beside, input, now, select } from "./now";
+import { isNmr } from "../core/units";
+import { $, beside, input, now, select, tidyNumber } from "./now";
 
 /** Text and line sizes that suit the printed width of a plot. On a slide they have to be read from the back of a room. */
 export function style(): [font: string, line: string] {
@@ -10,8 +11,23 @@ export function style(): [font: string, line: string] {
   if (select("size").value === "24") return width > 20 ? ["18", "2.5"] : width > 10 ? ["14", "2"] : ["11", "1.5"];
   return width < 5.6 ? ["7", "0.75"] : width < 9 ? ["8", "1"] : width < 14 ? ["9", "1.25"] : ["10", "1.25"];
 }
-/** The lines of an NMR spectrum are so close together that it needs a thinner one, unless the user chose a width. */
-export const thinLine = (): number | undefined => (now.styled.endsWith(`,${input("line").value}`) ? 0.6 * Number(input("line").value) : undefined);
+/** Infrared, Raman, diffraction, EDX, XPS and decays. */
+const CROWDED = ["infrared", "raman", "xrd", "keV", "BE", "ns"];
+/** Close bands and noise run together in a line of the usual width, so these spectra get a thinner one, unless the user chose a width. */
+export function thinLine(): number | undefined {
+  const { value } = input("line");
+  if (!now.styled.endsWith(`,${value}`)) return undefined;
+  if (input("old-colors").checked) return isNmr(now.group) ? 0.6 * Number(value) : undefined;
+  // journals take lines from half a point
+  return isNmr(now.group) || CROWDED.includes(now.group) ? Math.max(0.5, 0.6 * Number(value)) : undefined;
+}
+/** Says so under the box for the width. */
+export function sayThin(): void {
+  const thin = thinLine();
+  $("thin").hidden = thin === undefined;
+  if (thin) $("thin").textContent = `The lines of this plot are thinner, ${tidyNumber(thin)} pt, so that close bands and noise stay apart. Any other number that you type here is used as it is.`;
+}
+input("line").addEventListener("input", sayThin);
 /** The panels are wider or narrower now. Text and lines change with them, unless the user chose their own. */
 export function restyle(): void {
   if ([input("font").value, input("line").value].join() === now.styled) size();

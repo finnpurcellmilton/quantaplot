@@ -30,7 +30,7 @@ import { styleOf } from "./style-of";
 import { openedAlike, sameRange, type Trace } from "../core/trace";
 import { controls, tabs, toTab } from "./controls";
 import { draw, giveSlots, look, nameOfCurve, rampNow, renamed, setGroup } from "./figure";
-import { $, BARS, capital, groupName, IMAGE, inGroup, input, now, shown, styling, UNIT_NAME, val } from "./now";
+import { $, BARS, capital, groupName, IMAGE, inGroup, input, now, shown, styling, tidyNumber, UNIT_NAME, val } from "./now";
 import { freeName } from "./opening";
 import { help, offer } from "./pages";
 import { goAlong, panelBar } from "./panels";
@@ -557,7 +557,7 @@ $("sort").onclick = () => {
 };
 
 const lookHost = (rows: Trace[][], ways: Trace[]) => ({
-  width: () => String((now.group.startsWith("nmr") && thinLine()) || input("line").value),
+  width: () => tidyNumber(thinLine() ?? Number(input("line").value)),
   redraw() {
     now.unsaved = true;
     for (const o of ways) o.style = ways[0].style;

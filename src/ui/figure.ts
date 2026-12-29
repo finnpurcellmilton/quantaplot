@@ -200,11 +200,11 @@ function usualLook(t: Trace, ramp: Ramp | null): { color: string; dash: string }
   return { ...slot(t.slot), dash: dashFor(t.slot, t.slot < DISTINCT.length ? [] : shown().map((o) => (o.color ? undefined : o.slot))) };
 }
 /** `Ramp` is worked out once where many traces are drawn. */
-export function look(t: Trace, ramp = rampNow()): { color: string; dash: string } {
+export function look(t: Trace, ramp = rampNow()): Pick<Series, "color" | "dash" | "width"> {
   const usual = usualLook(t, ramp);
   // a colour that was chosen by hand needs no dashes to be another one
   const dash = t.color && !input("old-colors").checked ? "" : usual.dash;
-  return { color: t.color ?? usual.color, dash: t.style?.line ? LINES[t.style.line] : dash };
+  return { color: t.color ?? usual.color, dash: t.style?.line ? LINES[t.style.line] : dash, width: t.style?.width ?? thinLine() };
 }
 
 /** Turn to another kind of traces. Each has its own axes, which are as they were left when somebody comes `back`. */
@@ -309,10 +309,10 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
     const between = mates.length > 4 && t !== mates[0] && t !== mates[mates.length - 1];
     // a curve that runs back has one name in the key
     const ways = t.loop === undefined ? [t] : list.filter((o) => o.loop === t.loop);
-    const { width, shape, hollow, shade, marks } = t.style ?? {};
+    const { shape, hollow, shade, marks } = t.style ?? {};
     const first = cycles ? list.find((o) => o.cycle === t.cycle) : ways[0];
     const middle = cycles !== null && cycles.length > MANY && t.cycle !== cycles[0] && t.cycle !== cycles[cycles.length - 1];
-    return { label: cycles ? `Cycle ${t.cycle}` : t.loop !== undefined ? curveName(ways[0].name) : t.name, ...look(shown()[i], ramp), ...readings(divide(points[i], (by ?? 1) * up), t), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...((between || middle || t !== first) && { unnamed: true }), ...(rights[i] && { right: true }), ...(clear[i] && { counts: clear[i] }), width: width ?? (shifts ? thinLine() : undefined), shape: shape ?? (isSorption(t.kind) ? solids.indexOf(t.loop ?? t.id) : undefined), hollow: isSorption(t.kind) && t.down ? !hollow : hollow, shade, ...(t.loop !== undefined && { way: { of: t.loop, down: t.down, cycle: t.cycle } }) };
+    return { label: cycles ? `Cycle ${t.cycle}` : t.loop !== undefined ? curveName(ways[0].name) : t.name, ...look(shown()[i], ramp), ...readings(divide(points[i], (by ?? 1) * up), t), marks: marks ? (marks === "line" ? undefined : marks) : marksOf(t), ...((between || middle || t !== first) && { unnamed: true }), ...(rights[i] && { right: true }), ...(clear[i] && { counts: clear[i] }), shape: shape ?? (isSorption(t.kind) ? solids.indexOf(t.loop ?? t.id) : undefined), hollow: isSorption(t.kind) && t.down ? !hollow : hollow, shade, ...(t.loop !== undefined && { way: { of: t.loop, down: t.down, cycle: t.cycle } }) };
   });
   const apart = stacked();
   if (apart) {
@@ -372,6 +372,7 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
     letter: beside() > 1 && host < 0 ? letterOn(placeOf(now.panels, now.active), l.letters) : undefined,
     fontPt: letterPt(),
     linePt: Number(input("line").value) || 1,
+    largePoints: input("old-colors").checked,
     xLabel: val("xlabel") || own?.xLabel || (shifts && `${nucleusText(now.group.slice(4))} chemical shift (ppm)`) || (!own && now.unit === "other" && shared(list.map((t) => t.xTitle))) || (!own && now.unit === "V" && voltsLabel(list)) || X_LABEL[now.unit],
     yLabel: val("ylabel") || own?.yLabel || (shifts ? "" : titleOf(left(list))),
     ...(two && { right: { label: val("rlabel") || own?.right || titleOf(list.filter((_, i) => rights[i])), range: heightOf("right"), log: own?.rightLog, tint: on("tint") } }),

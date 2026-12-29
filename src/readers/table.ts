@@ -470,7 +470,12 @@ function ordinary(given: Grid[], source: string): OfferSet[] {
     const turned = lyingIn(g).map(inNumbers);
     return turned.length ? turned : [g];
   });
-  const usual = grids.flatMap((g) => offersOf(g, source, FEWEST));
+  const usual = grids.flatMap((g) => {
+    const points = offersOf(g, source, FEWEST);
+    // only the first is read at once, as a workbook can hold thousands
+    const bars = points[0]?.offers[0].read().called && areResults(points.flatMap((s) => s.offers.map((o) => o.read()))) ? barsIn(g, source) : [];
+    return bars.length ? bars : points;
+  });
   if (usual.length) return usual;
   const loops = grids.flatMap((g) => offersOf(g, source, FEWEST, "back"));
   if (loops.length) return loops;
@@ -483,10 +488,16 @@ function ordinary(given: Grid[], source: string): OfferSet[] {
 /** Signals of a detector, as opposed to results that were worked out from them. */
 const isSignal = (t: Spectrum): boolean => t.kind !== "other" || /\b(area|height|signal|response|counts?)\b/i.test(t.yTitle ?? "");
 
+/** Are these readings against an amount that was set, or against a result for the same samples from elsewhere? */
+const isAgainst = ({ xTitle = "", yTitle = "", xUnit }: Spectrum): boolean => isCompared(xTitle, yTitle) || (!isResult(xTitle) && !/^\s*(t|tau|\u03c4)[\s_]*\d\b/i.test(xTitle) && (xUnit !== "other" || conditionOf(xTitle) !== null));
+
+/** Pairs of numbers beside the names of samples, such as the lifetimes and amplitudes of fits, are results of each sample where the first of them is in no order, and nothing says that it was set. */
+export const areResults = (all: Spectrum[]): boolean => all.some((t) => t.called) && all.some((t) => t.samples) && !all.some(isAgainst);
+
 /** Beside the names of samples there can be an amount to plot against. Signals over it make a curve, and for results only the user knows what is wanted. */
 function asBarsOrPoints(bars: OfferSet[], points: OfferSet[]): { bars: OfferSet[]; points: OfferSet[] } {
   const all = points.flatMap((s) => s.offers.map((o) => o.read()));
-  const against = all.filter((t) => isCompared(t.xTitle ?? "", t.yTitle ?? "") || (!isResult(t.xTitle ?? "") && (t.xUnit !== "other" || conditionOf(t.xTitle ?? "") !== null)));
+  const against = all.filter(isAgainst);
   const curve = against.length > 0 && all.every((t) => against.includes(t) && conditionOf(t.xTitle ?? "") !== null && isSignal(t));
   return { bars: curve ? [] : bars, points: !bars.length || against.length ? points : [] };
 }

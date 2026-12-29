@@ -3,6 +3,7 @@ import type { Spectrum } from "../core/types";
 import { errorIn, isResult } from "./columns";
 import { isQuantity } from "./sets";
 import { cellOf, type Grid } from "./table";
+import { isBlank } from "./text";
 
 /* Tables whose first column holds names and not numbers, such as samples or solvents. They become bar charts. */
 
@@ -236,7 +237,7 @@ export const fromPage = (columns: string[][]): Grid => ({ title: "Table", column
 
 /** A text file that is nothing but such a table. Settings before a spectrum look like one, so most lines have to belong to it. */
 export function namedInText(source: string, title: string): NamedTable | null {
-  const lines = source.split(/\r\n|\n|\r/).filter((l) => l.trim()).length;
+  const lines = source.split(/\r\n|\n|\r/).filter((l) => !isBlank(l)).length;
   if (lines < 2 || lines > 400) return null;
   const t = namedIn(gridOf(source, title));
   const rows = t ? Math.max(...t.series.map((s) => s.cells.reduce((n, c) => n + Math.max(1, c.values.length), 0))) : 0;

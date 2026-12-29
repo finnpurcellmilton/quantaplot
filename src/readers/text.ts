@@ -113,7 +113,7 @@ export function linesOf(text: string): string[] {
 }
 
 /** Excel writes the marks between the cells in an empty row too. */
-const isBlank = (line: string): boolean => /^[\s,;]*$/.test(line);
+export const isBlank = (line: string): boolean => /^[\s,;]*$/.test(line);
 
 /** So many lines of something else can stand between the rows of one table, such as a remark or its titles again on a new page. */
 const BETWEEN = 5;

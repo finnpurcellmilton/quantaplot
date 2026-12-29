@@ -299,6 +299,28 @@ describe("a table with the names of its samples", () => {
   });
 });
 
+describe("results of fits for named samples", () => {
+  const names = ["Bare", "Bare 2", "Shell 1", "Shell 2", "Shell 3", "Aged 1", "Aged 2", "Aged 3", "In water", "In oil"];
+  const fit = (i: number): Cell[] => [1.2 + ((i * 7) % 5) / 10, 0.5 + ((i * 3) % 7) / 100, 5.5 + ((i * 5) % 7) / 2, 0.3 + ((i * 3) % 5) / 100];
+  const rows = (...titles: string[]): Cell[][] => [["Average", "Sample", ...titles], ...names.map((n, i): Cell[] => [3 + ((i * 5) % 7) / 10, n, ...fit(i)])];
+
+  test.each([["T1", "Amplitude", "T2", "Amplitude"], ["T1", "Amplitude (A1)", "T2", "Amplitude (A2)"], ["T1 (ns)", "A1", "T2 (ns)", "A2"], ["\u03c41 / ns", "\u03b11", "\u03c42 / ns", "\u03b12"]])("give bars, and no amplitude over a lifetime: %s, %s", async (...titles) => {
+    const table = rows(...titles);
+    const blank = Array<Cell>(6).fill(null);
+    const grouped = [table[0], ...table.slice(1, 4), blank, ...table.slice(4, 8), blank, ...table.slice(8)];
+    for (const [form, cells] of [["whole", table], ["in groups", grouped], ["further in", [[], [], ...grouped.map((r) => [null, null, ...r])]]] as [string, Cell[][]][]) {
+      // the maker of old workbooks knows no letters beyond those of Western Europe
+      for (const [how, found] of (await everyWay(cells)).filter(([how]) => how !== "xls" || !/\u03c4/.test(titles[0]))) {
+        expect([form, how, found.map((t) => [t.name, t.cells?.map((c) => [c.name, ...c.values])])]).toEqual([form, how, titles.map((title, k) => [title, names.map((n, i) => [n, fit(i)[k]])])]);
+      }
+    }
+  });
+  test("stay points over an amount that was set, whatever the order", async () => {
+    const amounts = [["Sample", "Conc. A (mM)", "Abs A", "Conc. B (mM)", "Abs B"], ...names.map((n, i): Cell[] => [n, ...fit(i)])];
+    for (const [, found] of await everyWay(amounts)) expect(found.map((t) => [t.kind, t.xTitle, t.x.length, t.called?.includes("Aged 1")])).toEqual([["absorption", "Conc. A (mM)", 10, true], ["absorption", "Conc. B (mM)", 10, undefined]]);
+  });
+});
+
 describe("readings without an amount beside them", () => {
   const rows = (gap: boolean): Cell[][] => [["c / \u00b5M", ...(gap ? [null] : []), "Absorbance"], ...[0, 10, 20, 40, 60, 80, 100].map((c, i): Cell[] => [c, ...(gap ? [null] : []), [0.018, 0.148, 0.284, 0.571, 0.843, 1.136, 1.409][i]])];
 

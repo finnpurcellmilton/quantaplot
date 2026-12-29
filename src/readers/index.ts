@@ -24,7 +24,7 @@ import { isPdf } from "../core/pdf";
 import { isSvg, piecesInPicture, readDocx } from "./pieces";
 import { gridOf, namedInText, tracesFrom } from "./named";
 import type { Collection } from "./sets";
-import { offersIn } from "./table";
+import { areResults, offersIn } from "./table";
 import { isRunText, readRunText } from "./runtext";
 import { isNox, readNox } from "./autolab";
 import { isDts, readSizerText, readZmes } from "./sizer";
@@ -34,7 +34,7 @@ import { isQps, isSmp, readQps, readSmp, readSorptionText } from "./isotherm";
 import { cannotRead, isThermalText, plainThermal, readThermalText } from "./thermal";
 import { isLvm, readLvm } from "./lvm";
 import { lyingInText } from "./lying";
-import { decode, looksLikeText, readTables, widest } from "./text";
+import { decode, isBlank, looksLikeText, readTables, widest } from "./text";
 import { isJcampNmr, readJcampNmr } from "./jcampnmr";
 import { isJeol, isNmrPart, isTopspinText, nmrFolders, readFolders, readJeol, readTopspinText, type Loose } from "./nmr";
 import { bySize, pairsIn, plainPairs } from "./shimadzu";
@@ -209,13 +209,15 @@ function few(c: Collection): Opened {
 function fromText(text: string, name: string): Spectrum[] | Collection {
   const tables = readTables(text, name);
   const all = tables.flat();
+  const results = areResults(all) ? byNames(text, name) : null;
+  if (results) return results;
   if (tables.length < 2 || all.length <= FEW) return all;
   return { sets: [{ kind: "part", title: `${tables.length} tables in this file`, about: "", offers: tables.flatMap((list, i) => list.map((s) => ({ name: s.name, detail: `table ${i + 1}`, points: s.x.length, read: () => s }))) }] };
 }
 
 /** A text with a name in each row, which is no table of numbers to the reader for those. It is read like the same cells in a sheet. */
 function byNames(text: string, name: string): Spectrum[] | Collection | null {
-  const lines = text.split(/\r\n|\n|\r/).filter((l) => l.trim()).length;
+  const lines = text.split(/\r\n|\n|\r/).filter((l) => !isBlank(l)).length;
   if (lines > MOST_NAMED) return null;
   const title = baseName(name);
   const named = namedInText(text, title);

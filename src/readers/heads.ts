@@ -151,6 +151,38 @@ export function overTable(given: Row[], many: number, sep: string, x = 0): Row[]
   return arranged(given.slice(apart ? -1 : 0).filter((r) => r === last || fits(r.cells)), x);
 }
 
+/** So many rows over a table are looked through for the properties of its scans. */
+const PROPERTIES = 40;
+
+/**
+ * The names and titles over a table that a program of Edinburgh Instruments saved with the properties of its scans, as the
+ * manual of the F900 prints them. Each row begins with what it holds: "Labels", "Type", "start(nm)", "fixed/offset(nm)",
+ * "Xaxis", "Yaxis". `cells` gives a row, of those from line `top` up to the readings in line `from`.
+ */
+export function listedOver(cells: (at: number) => string[], top: number, from: number, x = 0): Row[] | null {
+  const rows = Array.from({ length: Math.min(PROPERTIES, from - top) }, (_, i): Row => ({ at: from - 1 - i, cells: cells(from - 1 - i) }));
+  const [names, across, up, type, start, fixed] = [/^labels$/i, /^x\s?axis$/i, /^y\s?axis$/i, /^type$/i, /^start\b/i, /^fixed\b/i].map((r) => rows.find((q) => r.test(q.cells[x] ?? "")));
+  if (!names || !across || !up) return null;
+  /** The scan says more about its readings than "Counts", and so does where the other half of the instrument stood. */
+  const title = (c: number): string => {
+    const scanned = /^(emission|excitation|synchronous)\s+scan$/i.exec(type?.cells[c] ?? "")?.[1].toLowerCase();
+    if (scanned === "synchronous") return "Signal (both wavelengths scanned together)";
+    const at = Number.parseFloat((fixed?.cells[c] ?? "").replace(",", "."));
+    return scanned ? `${scanned === "emission" ? "Emission" : "Excitation"}${at > 0 ? ` (${scanned === "emission" ? "ex" : "em"} ${at} nm)` : ""}` : (up.cells[c] ?? "");
+  };
+  const unit = /\(([^()]+)\)/.exec(start?.cells[x] ?? "")?.[1] ?? "";
+  return [
+    { at: names.at, cells: names.cells.map((s, c) => (c === x ? "" : s)) },
+    { at: up.at, cells: up.cells.map((_, c) => (c === x ? withUnit(across.cells[x + 1] ?? "", unit) : title(c))) },
+  ];
+}
+
+/** The cells of a line in such a list. In two columns a name can have the mark inside it that parts the cells. */
+export const listed = (cells: string[], sep: string, many: number): string[] => {
+  const last = cells.findLastIndex(Boolean);
+  return many === 2 && last > 1 ? [cells[0], cells.slice(1, last + 1).join(sep === " " ? sep : `${sep} `)] : cells;
+};
+
 /**
  * The title that says what was measured in column `c`. One over several columns stands in the first of them, and samples
  * can be called A and B, or S1 and S2, which is no absorbance and no signal. `apart` says where an empty column lies before one.

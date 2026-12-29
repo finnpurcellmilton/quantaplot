@@ -5,7 +5,7 @@ import { ReadError, tidy, type Kind, type Place, type Recorded, type Spectrum } 
 import { conditionOf } from "../core/series";
 import { alikeInSteps, aloneNote, rateText, baseName, decayKind, DRIVEN, errorIn, errorsAmong, errorsNote, isNext, isPosition, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type Beside } from "./columns";
 import { electrodePairs, mended } from "./electrode";
-import { overTable, titleFor } from "./heads";
+import { listed, listedOver, overTable, titleFor } from "./heads";
 import { checkG } from "./jasco";
 import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, mayHaveErrors, numberFrom, plusMinus, unsureNote, type Hole, type Mark, type Unsure } from "./numbers";
@@ -451,7 +451,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   const used = col.map((c, i) => c.some(Number.isFinite) && !(small && i >= small.from && i < small.to));
   const many = used.filter(Boolean).length;
   // what each column holds comes last, and the names of the samples before that
-  const heads = across ? [] : overTable(above.map((r, i) => ({ at: tops[i], cells: whole(r, lines[tops[i]], layout.sep, many) })), many, layout.sep);
+  const heads = across ? [] : (listedOver((i) => listed(title(split(lines[i])), layout.sep, many), from, start) ?? overTable(above.map((r, i) => ({ at: tops[i], cells: whole(r, lines[tops[i]], layout.sep, many) })), many, layout.sep));
   const titled = shifted ? start : across ? tops.findLast((_, i) => above[i].slice(1, 3).every((c) => c !== "" && isNumeral(c))) : heads.at(-1)?.at;
   /** Where a curve stands, by the columns of the file. */
   const inFile = (c: number) => layout.kept?.[full[c]] ?? full[c];

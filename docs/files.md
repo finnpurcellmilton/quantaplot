@@ -75,11 +75,12 @@ If a table comes out wrong, you can [say how to read it](#how-a-file-was-read).
 | Equations and structures saved here as `.png`, `.svg`, `.pdf` or `.docx` | Quantaplot | Automated tests, and after Word had saved the file again |
 | Shimadzu UV/Vis, fluorescence and infrared spectra as text, from UVProbe, LabSolutions UV-Vis, LabSolutions RF and the infrared programs | Quantaplot | 19 real exports that others have made public open with their kinds and names: 16 of absorption, transmittance or reflectance, 2 of an RF-6000 and 1 infrared. Values not compared with the instrument's own files |
 | Shimadzu LabSolutions UV-Vis `.vspd` | Quantaplot | Only tried with made-up ones, laid out after [another reader](https://github.com/chemyibinjiang/shimadzu-uvvis-automation). The file isn't asked whether it holds absorbance, so look at the kind in the list. **If you have a real one, please check it against its text export, and tell me how it went** |
+| Spectra and decays that programs of Edinburgh Instruments export as text, with the properties of each scan above the readings | Quantaplot | Only tried with made-up ones, laid out after the header that the manual of the F900 prints. **If you have a real one, please check it against the instrument's own software, and tell me how it went** |
 | JCAMP-DX, Shimadzu UVProbe `.spc`, Bruker OPUS, Thermo OMNIC, Renishaw, GRAMS `.spc`, other JASCO `.jws` | OpenReadout | By OpenReadout; not tested here on real files beyond JCAMP-DX. For infrared, `.spa` and OPUS files were only tried with made-up ones |
 
 "Match" means the same number of points, with every value within 1 part in 100,000 of the tallest.
 
-Edinburgh Instruments `.fs` files, the workbooks `.xlsb`, `.ods` and `.numbers`, Velox `.emd` files and MestReNova `.mnova` documents don't open yet. Export the first as CSV or text, save the workbooks as `.xlsx`, export the pictures as TIFF, and save the last as JCAMP-DX. The page says so too when you open one.
+Edinburgh Instruments `.fs` files, the workbooks `.xlsb`, `.ods` and `.numbers`, Velox `.emd` files and MestReNova `.mnova` documents don't open yet. Export the first as CSV or text, together with the properties of the scan, save the workbooks as `.xlsx`, export the pictures as TIFF, and save the last as JCAMP-DX. The page says so too when you open one.
 
 ## How a file was read
 

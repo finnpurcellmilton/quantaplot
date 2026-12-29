@@ -9,9 +9,9 @@ import { ERROR_NAME, type GivenError } from "../core/bars";
 import { baseName, errorIn, errorsAmong, falling, kindOf, ownersOf, spectrumOf, strictlyMonotonic, unitOf, withBeside, type Beside, type Role } from "./columns";
 import { isCompound, openCompound } from "./compound";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isNumeral, marksIn, numberFrom, plusMinus, withoutPercent, type Mark, type Unsure } from "./numbers";
-import { arranged, isLetter, overTable, titleFor, type Row } from "./heads";
+import { isLetter, listed, listedOver, overTable, titleFor, type Row } from "./heads";
 import { isQuantity } from "./sets";
-import { letters, nameOf, rowsOver, titlesOf, type Grid } from "./table";
+import { headsIn, letters, nameOf, rowsOver, titlesOf, type Grid } from "./table";
 import { fromShimadzu } from "./shimadzu";
 import { cellSettings, cellsOf, decode, isXray, lostNote, looksLikeText, numbered, oneBelowTheOther, settingsIn, tablesParted, whole, widest } from "./text";
 import { openOldWorkbook } from "./xls";
@@ -173,11 +173,13 @@ export interface Table extends Span {
   width: number;
 }
 
-const cellsOver = (grid: Grid, from: number, width: number): Row[] => rowsOver(grid, Array.from({ length: width }, (_, c) => c), from);
+const upTo = (width: number): number[] => Array.from({ length: width }, (_, c) => c);
 
 /** The rows of titles over a table, with what its columns hold last. No line up to `stop` is one of them. */
 function rowsFor(leaf: Leaf, { from, width }: Pick<Table, "from" | "width">, sep: string, x: number, stop = -1): Row[] {
-  if (leaf.grid && sep === "\t") return arranged(cellsOver(leaf.grid, from, width), x);
+  if (leaf.grid && sep === "\t") return headsIn(leaf.grid, upTo(width), from, x);
+  const properties = listedOver((at) => listed(cellsOf(leaf.lines[at], sep), sep, width), stop + 1, from, x);
+  if (properties) return properties;
   const lines = [from - 3, from - 2, from - 1].filter((i) => i > stop && leaf.lines[i]?.trim());
   return overTable(lines.map((at) => ({ at, cells: titlesAt(leaf, at, sep, width) })), width, sep, x);
 }
@@ -310,7 +312,7 @@ function headsFor(leaf: Leaf, { from, titles }: Span, { sep, roles }: Way): Row[
   const rows = rowsFor(leaf, { from, width }, sep, Math.max(roles.indexOf("x"), 0));
   if (rows.at(-1)?.at === titles) return rows;
   const row = (at: number): Row => ({ at, cells: titlesAt(leaf, at, sep, width) });
-  return [...(leaf.grid && sep === "\t" ? cellsOver(leaf.grid, titles, width) : titles ? [row(titles - 1)] : []), row(titles)];
+  return [...(leaf.grid && sep === "\t" ? rowsOver(leaf.grid, upTo(width), titles) : titles ? [row(titles - 1)] : []), row(titles)];
 }
 
 /* ---------- reading ---------- */

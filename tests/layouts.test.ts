@@ -20,6 +20,17 @@ async function everyWay(rows: Cell[][]): Promise<[string, Spectrum[]][]> {
     ["xlsx", all(await openFile(xlsx(rows), "a.xlsx", engine))], ["xls", all(await openFile(xls(rows), "a.xls", engine))],
   ];
 }
+/** By every way, and with the window "How it was read" as it opens. */
+async function ways(rows: Cell[][]): Promise<[string, Spectrum[]][]> {
+  const found = await everyWay(rows);
+  const again: [string, Spectrum[]][] = [];
+  for (const [name, file] of [["a.csv", new TextEncoder().encode(rows.map((r) => r.map((c) => c ?? "").join(",")).join("\n"))], ["a.xlsx", xlsx(rows)]] as [string, Uint8Array][]) {
+    const leaves = (await leavesOf(file, name))!;
+    const mine = found.find(([how]) => how === name.slice(2))![1];
+    again.push([`${name} by hand`, readBy(leaves, startWith(leaves, mine.map((t) => t.at!)), name)]);
+  }
+  return [...found, ...again];
+}
 /** Where a trace has its top, and how far it reaches. */
 const seen = (t: Spectrum) => [t.kind, t.xUnit, t.x.length, t.x[0], t.x[t.x.length - 1], t.x[t.y.indexOf(Math.max(...t.y))]];
 const [W, Q] = ["Wavelength (nm)", "Absorbance"];
@@ -380,18 +391,6 @@ describe("titles in several rows", () => {
   const UNITS: Cell[] = ["nm", "a.u.", "a.u."];
   const says = (t: Spectrum) => [t.kind, t.xUnit, !t.xUnitGuessed, t.xTitle, t.yTitle];
 
-  /** By every way, and with the window "How it was read" as it opens. */
-  async function ways(rows: Cell[][]): Promise<[string, Spectrum[]][]> {
-    const found = await everyWay(rows);
-    const again: [string, Spectrum[]][] = [];
-    for (const [name, file] of [["a.csv", new TextEncoder().encode(rows.map((r) => r.map((c) => c ?? "").join(",")).join("\n"))], ["a.xlsx", xlsx(rows)]] as [string, Uint8Array][]) {
-      const leaves = (await leavesOf(file, name))!;
-      const mine = found.find(([how]) => how === name.slice(2))![1];
-      again.push([`${name} by hand`, readBy(leaves, startWith(leaves, mine.map((t) => t.at!)), name)]);
-    }
-    return [...found, ...again];
-  }
-
   test.each<[string, Cell[][]]>([
     ["units under the words", [["Wavelength", Q], ["nm", "a.u."], ...two]],
     ["units in brackets", [["Wavelength", Q], ["(nm)", "[a.u.]"], ...two]],
@@ -471,5 +470,35 @@ describe("titles in several rows", () => {
     for (const [how, found] of await everyWay(rows)) expect([how, ...found.map((t) => t.kind)]).toEqual([how, "absorption"]);
     const [t] = await text(rows.map((r) => r.map((c) => c ?? "").join(",")).join("\n"));
     expect(t.warnings).toEqual(["Another table beside the readings was not read. It has 4 rows and begins in column 4."]);
+  });
+});
+
+/* Laid out after the header that the manual of the F900 prints. No real export was at hand. */
+describe("the properties that programs of Edinburgh Instruments write over the readings", () => {
+  const scan = (from: number, to: number, at: number) => Array.from({ length: to - from + 1 }, (_, i): Cell[] => [from + i, Math.round(4000 * bell(from + i, at))]);
+  const times = Array.from({ length: 300 }, (_, i): Cell[] => [i / 2, i < 10 ? 3 : Math.round(4000 * Math.exp((10 - i) / 40)) + 3]);
+  const head = (label: Cell, type: string, unit: string, fixed: string, axis: string, more: Cell[][] = []): Cell[][] => [["Labels", label], ["Type", type], ["Comment", null], [`start(${unit})`, "0.00"], [`stop(${unit})`, "9.00"], [`step(${unit})`, "1.00"], ["fixed/offset(nm)", fixed], ["Xaxis", axis], ["Yaxis", "Counts"], ...more];
+
+  test("name a spectrum, and say what was scanned and where the other half of the instrument stood", async () => {
+    const manual: Cell[][] = [...head("Dye Emission", "Emission Scan", "nm", "357.00", "Wavelength"), ...scan(365, 500, 400)];
+    for (const [how, [t, ...more]] of await ways(manual)) expect([how, more.length, t.name, t.kind, t.fixed, t.xUnit, t.xUnitGuessed ?? false, t.x[0], t.y.length]).toEqual([how, 0, "Dye Emission", "emission", 357, "nm", false, 365, 136]);
+    const [spaces] = await text(manual.map((r) => r.join(" ")).join("\n"));
+    expect([spaces.name, spaces.kind, spaces.fixed]).toEqual(["Dye Emission", "emission", 357]);
+    for (const [how, [t]] of await ways([...head("QD1", "Excitation Scan", "nm", "520.00", "Wavelength"), ...scan(300, 500, 400)])) expect([how, t.name, t.kind, t.fixed]).toEqual([how, "QD1", "excitation", 520]);
+    // up-conversion is excited at a longer wavelength than it gives off
+    for (const [how, [t]] of await ways([...head("NaYF4", "Emission Scan", "nm", "980.00", "Wavelength"), ...scan(400, 700, 540)])) expect([how, t.kind, t.fixed]).toEqual([how, "emission", 980]);
+    for (const [how, [t]] of await ways([...head("oil", "Synchronous Scan", "nm", "20.00", "Wavelength"), ...scan(250, 500, 380)])) expect([how, t.kind, t.fixed, t.yTitle]).toEqual([how, "other", undefined, "Signal (both wavelengths scanned together)"]);
+  });
+
+  test("name a decay with its time in ns, and the light pulse beside it", async () => {
+    for (const [how, [t]] of await ways([...head("CdSe, 8 min", "Decay", "ns", "581.00", "Time"), ...times].map((r) => (r[1] === "CdSe, 8 min" ? ["Labels", "CdSe 8 min"] : r)))) expect([how, t.name, t.kind, t.xUnit, t.x[299]]).toEqual([how, "CdSe 8 min", "decay", "ns", 149.5]);
+    expect((await text([...head("CdSe, 8 min", "Decay", "us", "581.00", "Time"), ...times].map((r) => r.join(",")).join("\n"))).map((t) => [t.name, t.kind, t.x[299]])).toEqual([["CdSe, 8 min", "decay", 149500]]);
+    const both = head("QD1", "Decay", "ns", "581.00", "Time").map((r): Cell[] => [r[0], r[1], r[0] === "Labels" ? "IRF" : r[1]]);
+    for (const [how, found] of await ways([...both, ...times.map((r, i): Cell[] => [...r, i === 10 ? 900 : 0])])) expect([how, ...found.map((t) => [t.name, t.kind])]).toEqual([how, ["QD1", "decay"], ["IRF", "irf"]]);
+  });
+
+  test("can have more rows below them, a unit behind the axis, and a mark at the end of each line", async () => {
+    const rows: Cell[][] = [...head("QD1", "Decay", "ns", "581.00", "Time").map((r): Cell[] => [String(r[0]).replace(/\(.*/, ""), r[0] === "Xaxis" ? "Time(ns)" : r[1], null]), ["Scan No.", "1", null], ["Source", "EPL-405", null], [null, null, null], ...times.map((r): Cell[] => [...r, null])];
+    for (const [how, found] of await ways(rows)) expect([how, ...found.map((t) => [t.name, t.kind, t.xUnit])]).toEqual([how, ["QD1", "decay", "ns"]]);
   });
 });

@@ -4,7 +4,7 @@ import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
 import type { Spectrum } from "../core/types";
 import { electrodePairs } from "./electrode";
-import { arranged, isLetter, isUnit, titleFor, withUnit, type Row } from "./heads";
+import { arranged, isLetter, isUnit, listedOver, titleFor, withUnit, type Row } from "./heads";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, plusMinus, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
@@ -253,6 +253,10 @@ function cornered(grid: Grid, t: Table): boolean {
   return corner === 0 && isNumber(next) && next > 100 && over.length > 2 && over.every((v) => isNumber(v) && isWavelength(v)) && strictlyMonotonic(over as number[]);
 }
 
+/** The rows of titles over these columns, with what they hold last. `x` is the column of positions. */
+export const headsIn = (grid: Grid, columns: number[], from: number, x: number): Row[] =>
+  listedOver((at) => grid.columns.map((c) => String(c[at] ?? "").trim()), 0, from, x) ?? arranged(rowsOver(grid, columns, from), x);
+
 /** The rows of text over these columns, as they stand in the sheet. */
 export function rowsOver(grid: Grid, columns: number[], from: number): Row[] {
   const all = columns.map((c) => [c, headsOver(grid, c, from)] as const);
@@ -371,7 +375,7 @@ function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): O
   for (const t of tablesIn(grid, fewest, also).map((t) => (cornered(grid, t) ? { ...t, from: t.from + 1 } : t))) {
     const numbers = (c: number) => Array.from(grid.columns[c].slice(t.from, t.to), (v) => (isNumber(v) ? v : NaN));
     // a potentiostat writes the time first, and that is seldom what the current is plotted against
-    const rows = arranged(rowsOver(grid, [...new Set([t.x, ...t.columns])], t.from), t.x);
+    const rows = headsIn(grid, [...new Set([t.x, ...t.columns])], t.from, t.x);
     const title = (c: number) => rows.findLast((r) => r.cells[c])?.cells[c] ?? "";
     const measured = electrodePairs(t.columns.map(title), t.columns.map(numbers));
     const across = measured ? t.columns[measured[0].x] : t.x;

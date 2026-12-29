@@ -188,7 +188,7 @@ export function runsTool(p: Parts): RunsTool {
     });
     const head = ["", "Counts", "Name", "t_{R} (min)", `Area${unit && ` (${unit})`}`, "Area %", `Height${t.yUnit && ` (${t.yUnit})`}`, "W_{\u00bd} (min)", "N", "A_{s}", "R_{s}", ...(held ? ["k"] : []), "S/N", ...(made ? ["Instrument\u2019s area"] : [])];
     const top = table(head, body, "runs");
-    const under = el("div", { id: "runs-more" });
+    const under = el("div", { id: "runs-more", className: "answer" });
     answer.append(top);
     const small = leftOut(t, settings(t));
     const rest = small.many ? el("p", { className: "small", id: "runs-rest" }, `${small.many === 1 ? "1 smaller peak isn\u2019t" : `${small.many} smaller peaks aren\u2019t`} in the table${small.share >= 0.005 ? `, with ${small.share < 0.1 ? small.share.toFixed(2) : small.share.toFixed(1)}% of all areas together` : ""}. Set the smallest peak to 0 to list ${small.many === 1 ? "it" : "them"}.`) : null;

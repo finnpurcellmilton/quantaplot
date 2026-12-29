@@ -120,7 +120,8 @@ export async function openWorkbook(b: Uint8Array): Promise<Workbook> {
 export async function readWorkbook(b: Uint8Array, source: string): Promise<Collection> {
   const { grids, charts } = await openWorkbook(b);
   const sets: OfferSet[] = charts.flatMap(({ sheet, xml }, i) => chartOffers(xml, grids, sheet, charts.length > 1 ? `Chart ${i + 1}` : "Chart", source));
-  sets.push(...offersIn(grids, source));
+  const charted = [...sets];
+  sets.push(...offersIn(grids, source, () => charted.flatMap((s) => s.offers.map((o) => o.read()))));
   const blank = grids.reduce((n, g) => n + (g.blank ?? 0), 0);
   if (!sets.length) throw new ReadError(blank ? `No columns to plot were found in this workbook. ${blankNote(blank).replace("of this sheet ", "")}` : NO_TABLE);
   return { sets };

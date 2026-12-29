@@ -7,7 +7,7 @@ import { electrodePairs } from "./electrode";
 import { acrossIn, areNames, arranged, countsRows, isApart, isHeaded, isLetter, isNames, isSection, isUnit, lacksFirst, listedOver, loneIn, titleFor, withUnit, type Row } from "./heads";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, plusMinus, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { namedIn, tracesFrom } from "./named";
-import { distinct, isQuantity, type Offer, type OfferSet } from "./sets";
+import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
 import { ENOUGH, lostNote, readText, TAIL } from "./text";
 import { impedanceSets } from "./impedance";
 import { lyingIn } from "./lying";
@@ -467,8 +467,8 @@ function withoutTail(grid: Grid): Grid {
 /** A sheet as it is read. */
 export const tended = (grid: Grid): Grid => withFirst(withoutTail(grid));
 
-/** The traces in these sheets. Short tables are only offered where there is nothing else, as most of them are summaries. */
-export function offersIn(sheets: Grid[], source: string): OfferSet[] {
+/** The traces in these sheets. Short tables are only offered where there is nothing else, as most of them are summaries. `drawn` gives those that charts show. */
+export function offersIn(sheets: Grid[], source: string, drawn: () => Spectrum[] = () => []): OfferSet[] {
   const all = sheets.map(tended).map(inNumbers);
   const sizer = sizerSets(all, source);
   const none = { sets: [], taken: [] };
@@ -478,22 +478,34 @@ export function offersIn(sheets: Grid[], source: string): OfferSet[] {
   const sets = [...sizer.sets, ...gas.sets, ...cells.sets, ...thermal.sets];
   const taken = new Set([...sizer.taken, ...gas.taken, ...cells.taken, ...thermal.taken]);
   const rest = all.filter((g) => !taken.has(g));
-  return sets.length ? [...sets, ...rest.flatMap((g) => offersOf(g, source, FEWEST))] : ordinary(rest, source);
+  return sets.length ? [...sets, ...rest.flatMap((g) => offersOf(g, source, FEWEST))] : ordinary(rest, source, drawn);
 }
 
-function ordinary(given: Grid[], source: string): OfferSet[] {
+function ordinary(given: Grid[], source: string, drawn: () => Spectrum[]): OfferSet[] {
   const grids = given.flatMap((g) => {
     const turned = lyingIn(g).map(inNumbers);
     return turned.length ? turned : [g];
   });
-  const usual = grids.flatMap((g) => {
-    const points = offersOf(g, source, FEWEST);
+  const own = grids.map((g) => {
+    const points = offersOf(g, source, FEWEST, undefined, drawn);
     // only the first is read at once, as a workbook can hold thousands
     const bars = points[0]?.offers[0].read().called && areResults(points.flatMap((s) => s.offers.map((o) => o.read()))) ? barsIn(g, source) : [];
     return bars.length ? bars : points;
   });
+  /** The traces of all sheets. The first of them tells of the tables on sheets that gave none. */
+  const together = (sets: OfferSet[][]) => {
+    const first = sets.flat()[0]?.offers[0];
+    if (!first) return [];
+    const { read } = first;
+    first.read = () => {
+      const [t, more] = [read(), shortNote(grids.filter((_, k) => !sets[k].length).flatMap((g) => shortOnes(errorsApart(g), [], drawn)))];
+      return more.length ? { ...t, warnings: [...t.warnings, ...more] } : t;
+    };
+    return sets.flat();
+  };
+  const usual = together(own);
   if (usual.length) return usual;
-  const loops = grids.flatMap((g) => offersOf(g, source, FEWEST, "back"));
+  const loops = together(grids.map((g) => offersOf(g, source, FEWEST, "back", drawn)));
   if (loops.length) return loops;
   const all = grids.map((g) => ({ g, bars: barsIn(g, source), points: offersOf(g, source, FEWEST_OF_ALL) }));
   const none = all.every((o) => !o.bars.length && !o.points.length);
@@ -518,7 +530,44 @@ function asBarsOrPoints(bars: OfferSet[], points: OfferSet[]): { bars: OfferSet[
   return { bars: curve ? [] : bars, points: !bars.length || against.length ? points : [] };
 }
 
-function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): OfferSet[] {
+/** A table that is too short to be read beside longer ones, and where it stands from them. */
+interface Short {
+  grid: Grid;
+  table: Table;
+  place: "beside" | "same sheet" | "other sheet";
+}
+
+/** Those of a sheet, but for the ones that a chart shows. */
+function shortOnes(grid: Grid, long: Table[], drawn: () => Spectrum[]): Short[] {
+  if (grid.sep !== undefined || grid.lying) return [];
+  const columns = grid.columns.map((c) => c.slice());
+  const numbers = ({ from, to }: Table, c: number) => Array.from({ length: to - from }, (_, i) => [columns[c]?.[from + i]].find(isNumber) ?? NaN);
+  for (const t of long) {
+    const mine = [t.x, ...t.columns];
+    // that one is told of already
+    for (let c = t.apart ?? columns.length; numbers(t, c).some(Number.isFinite); c++) mine.push(c);
+    for (const c of mine) columns[c].fill(undefined, t.from, t.to);
+  }
+  const isLeft = (t: Table) => {
+    const curves = t.columns.map((c) => numbers(t, c)).filter((y, k) => t.columns[k] !== t.x && pointsIn(numbers(t, t.x), y) >= FEWEST_OF_ALL);
+    return curves.length > 0 && !drawn().some((d) => curves.some((y) => y.every((v) => Number.isNaN(v) || d.y.includes(v))));
+  };
+  const placeOf = (t: Table) => (!long.length ? "other sheet" : long.some((l) => l.from < t.to && l.to > t.from) ? "beside" : "same sheet");
+  return tablesIn({ ...grid, columns }, FEWEST_OF_ALL).filter(isLeft).map((table) => ({ grid, table, place: placeOf(table) }));
+}
+
+/** What to tell of them, in the words for those of a text. */
+function shortNote(all: Short[]): string[] {
+  if (!all.length) return [];
+  const [{ grid, table, place }] = all;
+  const [there, long] = [place === "other sheet" ? `\u201c${grid.title}\u201d` : "", `has ${table.to - table.from} rows and begins in`];
+  const row = `row ${table.from + 1}`;
+  if (all.length > 1) return [there ? `${all.length} tables on other sheets were not read. The first ${long} ${row} of ${there}.` : `${all.length} other tables in this sheet were not read. The first ${long} ${row}.`];
+  if (place === "beside") return [`Another table beside the readings was not read. It ${long} column ${letters(Math.min(table.x, ...table.columns))}.`];
+  return [`Another table ${there ? `on the sheet ${there}` : "in this sheet"} was not read. It ${long} ${row}.`];
+}
+
+function offersOf(given: Grid, source: string, fewest: number, also?: Wanted, drawn?: () => Spectrum[]): OfferSet[] {
   const special = asExport(given, source);
   if (special) return special;
   const grid = errorsApart(given);
@@ -529,6 +578,7 @@ function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): O
   /** Over the readings of how many tables each title stands. */
   const over = new Map<string, number>();
   for (const t of tables) for (const title of new Set(t.columns.filter((c) => c !== t.x).map((c) => titleOver(grid, c, t.from)))) over.set(title, (over.get(title) ?? 0) + 1);
+  const others = () => (drawn ? shortNote(shortOnes(grid, tables, drawn)) : []);
   for (const t of tables) {
     const numbers = (c: number) => Array.from(grid.columns[c].slice(t.from, t.to), (v) => (isNumber(v) ? v : NaN));
     // a potentiostat writes the time first, and that is seldom what the current is plotted against
@@ -570,6 +620,7 @@ function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): O
       }
       first ??= c;
       const name = nameOf({ own, all }, alike, readings.some((k) => !titles[k])) || (what(c) ? "" : own) || grid.title;
+      const opening = offers.length === 0;
       offers.push({
         name,
         detail: grid.lying ? `${grid.title} row ${grid.lying[c] + 1}` : grid.sep === undefined ? `${grid.title} ${letters(c)}` : `column ${c + 1}`,
@@ -593,7 +644,7 @@ function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): O
           });
           const at = { ...(grid.sep === undefined && { sheet: sheetOf(grid) }), sep: grid.sep ?? "\t", from: t.from, to: t.to - 1, ...(rows.length && { titles: rows.at(-1)!.at }), x: across, y: c, ...(e && { errors: e.at }), ...(names !== undefined && { names }) };
           const remarks = grid.columns[across].slice(t.from, t.to).filter((v): v is string => typeof v === "string" && !isMissing(v) && !xHead.includes(v.trim()));
-          const notes = [...lostNote(remarks, { rows: [0], lost: remarks.map((_, i) => i) }), ...aloneNote(aloneIn(grid, t, across, c), xHead[0] ?? ""), ...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(c === first ? leftNote(left) : []), ...(grid.unsure ? [unsureNote(grid.unsure)] : []), ...(grid.note ? [grid.note] : []), ...(grid.blank ? [blankNote(grid.blank)] : [])];
+          const notes = [...lostNote(remarks, { rows: [0], lost: remarks.map((_, i) => i) }), ...aloneNote(aloneIn(grid, t, across, c), xHead[0] ?? ""), ...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(c === first ? leftNote(left) : []), ...(opening ? others() : []), ...(grid.unsure ? [unsureNote(grid.unsure)] : []), ...(grid.note ? [grid.note] : []), ...(grid.blank ? [blankNote(grid.blank)] : [])];
           return { ...s, ...(grid.sep !== "" && { at }), ...(notes.length && { warnings: [...s.warnings, ...notes] }) };
         },
       });

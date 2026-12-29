@@ -1018,3 +1018,37 @@ describe("titles in other languages, and those that programs write", () => {
     expect((await found("time_ns", "counts", (i) => Math.round(1000 * Math.exp(-i / 9)))).map((q) => q.slice(1, 4))).toEqual(Array(6).fill(["decay", "ns", 400]));
   });
 });
+
+describe("a table that is too short to be read beside a longer one is told of", () => {
+  const long: Cell[][] = [[W, Q], ...NM.map((nm): Cell[] => [nm, bell(nm, 480)])];
+  const short: Cell[][] = [["Amount (mM)", "Signal"], [0, 0.01], [1, 0.12], [2, 0.21], [4, 0.44], [8, 0.83]];
+  const gap: Cell[][] = [[null, null], [null, null]];
+  const said = (found: Spectrum[]) => found.map((t) => [t.x.length, ...t.warnings]);
+  const sheets = async (rows: Cell[][], more: Record<string, Cell[][]>, chart?: string) => said(all(await openFile(xlsx(rows, chart, more), "a.xlsx", engine)));
+
+  test.each<[string, Cell[][], string]>([
+    ["beside it", long.map((r, i) => [...r, null, ...(short[i] ?? [null, null])]), "Another table beside the readings was not read. It has 5 rows and begins in column D."],
+    ["below it", [...long, ...gap, ...short], "Another table in this sheet was not read. It has 5 rows and begins in row 66."],
+    ["above it", [...short, ...gap, ...long], "Another table in this sheet was not read. It has 5 rows and begins in row 2."],
+    ["two below it", [...long, ...gap, ...short, ...gap, ...short], "2 other tables in this sheet were not read. The first has 5 rows and begins in row 66."],
+  ])("%s", async (_, rows, note) => {
+    for (const [how, found] of (await everyWay(rows)).slice(3)) expect([how, ...said(found)]).toEqual([how, [61, note]]);
+  });
+
+  test("on other sheets, also beside a voltammogram", async () => {
+    const one = "Another table on the sheet \u201cFits\u201d was not read. It has 5 rows and begins in row 2.";
+    expect(await sheets(long, { Fits: short })).toEqual([[61, one]]);
+    expect(await sheets(short, { Spectra: long })).toEqual([[61, one.replace("Fits", "My data")]]);
+    expect(await sheets(long, { Fits: short, More: short })).toEqual([[61, "2 tables on other sheets were not read. The first has 5 rows and begins in row 2 of \u201cFits\u201d."]]);
+    const loop = NM.map((_, i): Cell[] => [(30 - Math.abs(i - 30)) / 50, Math.sin(i / 9)]);
+    expect((await sheets([["Potential (V)", "Current (mA)"], ...loop], { Fits: short })).map(([, ...notes]) => notes)).toEqual([[one]]);
+  });
+
+  test("but not where it is read, where a chart shows it, or where the numbers below are a mean and the like", async () => {
+    const chart = `<c:chartSpace xmlns:c="c"><c:chart><c:plotArea><c:scatterChart><c:ser><c:xVal><c:numRef><c:f>Fits!$A$2:$A$6</c:f></c:numRef></c:xVal><c:yVal><c:numRef><c:f>Fits!$B$2:$B$6</c:f></c:numRef></c:yVal></c:ser></c:scatterChart></c:plotArea></c:chart></c:chartSpace>`;
+    expect(await sheets(short, {})).toEqual([[5]]);
+    expect(await sheets(long, { Again: long })).toEqual([[61], [61]]);
+    expect(await sheets(long, { Fits: short }, chart)).toEqual([[5], [61]]);
+    expect(await sheets([...long, ["Mean", 0.3], ["SD", 0.1], ["Max", 1.02], ["Min", 0.02]], {})).toEqual([[61]]);
+  });
+});

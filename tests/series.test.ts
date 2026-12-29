@@ -331,6 +331,24 @@ describe("what a series follows", () => {
 const x = Float64Array.from({ length: 301 }, (_, i) => 400 + i);
 const spectrum = (name: string, kind: Kind, f: (nm: number) => number): Spectrum => ({ name, source: "", kind, x, y: x.map(f), xUnit: "nm", yUnit: "", warnings: [] });
 
+describe("which form is taken by itself", () => {
+  const forms = (r: Answer) => Object.fromEntries(r.choices.map((c) => [c.form, c.verdict]));
+
+  it("adds a second constant for quenching only if chance would seldom make it look better", () => {
+    // one constant of 100 per M, with 2% of noise that by chance bends upwards
+    const [x, y] = [[0, 2, 4, 6, 8, 10], [971.7, 827.1, 723.9, 638.3, 553.1, 491.8]];
+    const r = solved(ask("quench", x, y, "concentration", "mM", LIGHT));
+    expect(r.form).toBe("one");
+    const [k] = r.found;
+    expect([Math.abs(k.value - 100) < 5, k.range[0] < 100 && k.range[1] > 100]).toEqual([true, true]);
+    expect(forms(r)).toEqual({ one: "Enough", two: "A little better", part: "No real gain" });
+    expect(r.report!.cautions.join(" ")).not.toContain("more than chance");
+    expect(solved(ask("quench", x, y, "concentration", "mM", LIGHT, { form: "two" })).report!.cautions.join(" ")).toContain("A second constant isn't clearly supported by the points (p = 0.034). Use the simple equation.");
+    // where a part is really out of reach, it is still found
+    expect(solved(ask("quench", PARTLY[0], PARTLY[1], "concentration", "mM", LIGHT)).form).toBe("part");
+  });
+});
+
 describe("numbers from spectra", () => {
   const series = [0, 1, 2, 4].map((c) => spectrum(`${c} mM`, "absorption", (nm) => 0.02 + c * 0.1 * gauss(nm, 520, 40) + 0.5 * gauss(nm, 430, 20)));
 

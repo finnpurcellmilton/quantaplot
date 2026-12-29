@@ -399,7 +399,7 @@ function quench(o: Asked, base: Answer): Answer | string {
   // a perfect fit leaves nothing for a better one to gain
   const exact = fits.one.sum < 1e-18 * n;
   const gain = (k: Form) => (fits[k] && !exact ? chance(fits.one!, fits[k]!) : 1);
-  const better = (["two", "part"] as const).filter((k) => gain(k) < 0.05).sort((a, b) => fits[a]!.sum - fits[b]!.sum)[0];
+  const better = (["two", "part"] as const).filter((k) => gain(k) < RARE).sort((a, b) => fits[a]!.sum - fits[b]!.sum)[0];
   const form = (o.form && fits[o.form as Form] ? o.form : (better ?? "one")) as Form;
   const f = fits[form]!;
   const u = o.unit && ` ${o.unit}`;
@@ -456,9 +456,9 @@ function quench(o: Asked, base: Answer): Answer | string {
   if (kq) out.steps.push(`k_{q} = K_{SV}/\u03c4_{0} = ${figure(kk, 5)} / ${figure(o.tau! * 1e-9)} = ${figure(kk / Number((o.tau! * 1e-9).toPrecision(4)))} M^{\u22121} s^{\u22121}, if all of the quenching is by collision.`);
   out.steps.push(RANGE, "This holds if the quencher neither absorbs at the wavelengths of excitation and emission nor dilutes the sample. Correct the values for both first.");
 
-  if (gain("two") < 0.05 && form === "one") out.cautions.push(`The points curve upwards, more than chance would explain (p = ${figure(gain("two"), 2)}). Two ways of quenching together fit better.`);
-  if (gain("part") < 0.05 && form === "one") out.cautions.push(`The points level off, more than chance would explain (p = ${figure(gain("part"), 2)}). A part that the quencher can't reach fits better.`);
-  if (form !== "one" && !(gain(form) < 0.05)) out.cautions.push(`A second constant isn't supported by the points (p = ${figure(gain(form), 2)}). ${o.form ? "Use the simple equation." : ""}`.trim());
+  if (gain("two") < RARE && form === "one") out.cautions.push(`The points curve upwards, more than chance would explain (p = ${figure(gain("two"), 2)}). Two ways of quenching together fit better.`);
+  if (gain("part") < RARE && form === "one") out.cautions.push(`The points level off, more than chance would explain (p = ${figure(gain("part"), 2)}). A part that the quencher can't reach fits better.`);
+  if (form !== "one" && !(gain(form) < RARE)) out.cautions.push(`A second constant isn't ${gain(form) < 0.05 ? "clearly " : ""}supported by the points (p = ${figure(gain(form), 2)}). ${o.form ? "Use the simple equation." : ""}`.trim());
   if (form === "two" && f.v[1].value > 0.97 && fits.two!.sd > 0.02) out.cautions.push("The points rise as fast as this equation allows, and may rise faster. Quenching without contact, by a neighbour that is close enough, gives such curves.");
   if (!(Math.min(...x) === 0)) out.cautions.push("There is no sample without quencher, so F_{0} comes from the curve alone. Measure one.");
   const drop = 1 - 1 / Math.max(...given.map((v) => none / v));
@@ -473,7 +473,7 @@ function quench(o: Asked, base: Answer): Answer | string {
     method: [{ text: `Quenching was described with ${law}. The constants and F_{0} were fitted together by least squares to the logarithm of ${o.ratio ? "the values" : o.taken.words}, which gives every reading the same relative uncertainty.`, cites: [CITE.photochemistry] }],
   };
 
-  const verdict = (key: Form) => (key === "one" ? (better ? "Too simple" : "Enough") : gain(key) < 0.05 ? (key === better ? "Fits best" : "Better than one constant") : "No real gain");
+  const verdict = (key: Form) => (key === "one" ? (better ? "Too simple" : "Enough") : gain(key) < RARE ? (key === better ? "Fits best" : "Better than one constant") : gain(key) < 0.05 ? "A little better" : "No real gain");
   const NAMES = { one: "One constant", two: "Two ways at once", part: "A part out of reach" };
   const choices = (["one", "two", "part"] as const).flatMap((key): Choice[] => {
     const g = fits[key];

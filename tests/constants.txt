@@ -5,6 +5,7 @@ core/adsorption.ts AVOGADRO: 6.02214076e+23
 core/adsorption.ts GASES: 100 numbers, e4e423e7fbb4
 core/adsorption.ts OTHER_NAMES: 11 numbers, 6f0c6d251732
 core/adsorption.ts THICKNESS: 36 numbers, 254115785763
+core/adsorption.ts USUAL: 8 numbers, 43745445c1eb
 core/adsorption.ts KELVIN: 0.953
 core/arial.ts PLAIN: 53 numbers, b977af11e4a6
 core/arial.ts BOLD: 21 numbers, 99ab0e63d856
@@ -12,15 +13,17 @@ core/arial.ts CAP: 0.716
 core/bands.ts STRAY: 13 numbers, 7ff865afdd91
 core/bands.ts LOW: 68 numbers, 0087972332c9
 core/bands.ts HIGH: 14 numbers, 2796b65378de
-core/crystals.ts CRYSTALS: 2407 numbers, dc0d2669bef0
+core/crystals.ts CRYSTALS: 2409 numbers, 7f9336259a4a
 core/currents.ts SMALLER: 11 numbers, 616149f424ec
 core/currents.ts GIVEN: 11 numbers, 0c84cdcf45a1
 core/currents.ts AMPERES: 7 numbers, 084324ee48e5
-core/currents.ts ELECTRODES: 18 numbers, 5f17bd30650a
+core/currents.ts ELECTRODES: 21 numbers, 44ab8f53b7e0
 core/currents.ts NERNST: 0.05916
 core/device.ts THERMAL: 0.025693
 core/docx.ts MOST_CM: 17.2
-core/docx.ts STYLES: 40 numbers, cf8419465684
+core/docx.ts USUAL_CM: 15.9
+core/docx.ts ROOM: 2 numbers, 508c53ed4e97
+core/docx.ts STYLES: 54 numbers, 4e56ba39c71c
 core/dosy.ts GAMMA: 267522187.08
 core/dosy.ts MOST: 32768
 core/dosy.ts BOLTZMANN: 1.380649e-23
@@ -60,7 +63,7 @@ core/multiplet.ts LETTER: 8 numbers, 51ef152d94a1
 core/multiplet.ts PATTERNS: 48 numbers, f2fdae35893f
 core/names.ts LINE: 1.18
 core/nmr.ts RATIO: 38 numbers, d4209459220c
-core/nmrpeaks.ts DRY: 6 numbers, 796a4303b64e
+core/nmrpeaks.ts DRY: 9 numbers, e1c3e4352545
 core/nmrpeaks.ts SPLIT: 11 numbers, c2558315e2c4
 core/nmrsignals.ts STANDARDS: 42 numbers, 6a29a499f4af
 core/notes.ts LINE: 1.22
@@ -99,13 +102,13 @@ core/scan.ts RAMAN: 2 numbers, e5b700eadabc
 core/scattering.ts XRAY: 828 numbers, ae4aef4db837
 core/scattering.ts ELECTRON: 920 numbers, 7e0acb672a5b
 core/scattering.ts DISPERSION: 1104 numbers, c14263fe373d
-core/scattering.ts MASS: 92 numbers, 38a3bfc62975
 core/series.ts SCALE: 25 numbers, a53b54e92977
 core/series.ts PREFIX: 7 numbers, d22743bd9b78
 core/series.ts POWERS: 14 numbers, 64eae44cd83b
-core/shifts.ts SEVEN: 8 numbers, 9b9027c359a4
-core/shifts.ts SOLVENT: 157 numbers, b2eb8dd4a066
-core/shifts.ts IMPURITIES: 558 numbers, 76848470ace4
+core/shifts.ts LISTED: 15 numbers, 25a147dcfb3a
+core/shifts.ts SOLVENT: 290 numbers, 438d44fd6099
+core/shifts.ts ADDED: 6 numbers, f767ade042d6
+core/shifts.ts IMPURITIES: 913 numbers, bfd59181619f
 core/shirley.ts UNIVERSAL: 1643
 core/sizing.ts BOLTZMANN: 1.380649e-23
 core/sizing.ts PERMITTIVITY: 8.8541878128e-12
@@ -114,7 +117,7 @@ core/sizing.ts AVOGADRO: 6.02214076e+23
 core/sizing.ts KELVIN: 273.15
 core/sizing.ts WATER_INDEX: 1.33
 core/sketch.ts SPARE: 10 numbers, 62d7dc8d2bca
-core/sources.ts CITE: 696 numbers, 647c72d076d3
+core/sources.ts CITE: 703 numbers, f7eee411b42c
 core/stated.ts EQUATION: 14 numbers, 0f7e13cfdb28
 core/structure.ts BOND: 1.44
 core/surface.ts DOME: 25 numbers, c19c8d558bf7
@@ -151,6 +154,8 @@ readers/columns.ts LASER: 15798
 readers/columns.ts ERRORS: 14 numbers, 191289e07d36
 readers/compound.ts LAST: 4294967290
 readers/dm.ts SIZE: 22 numbers, 38692090c7d5
+readers/heads.ts ONE: 18 numbers, d768b1c2e4cc
+readers/heads.ts UNIT: 8 numbers, 180f7d5b1972
 readers/impedance.ts PREFIX: 8 numbers, cbade58ce525
 readers/isotherm.ts PRESSURE: 9 numbers, 8dc3a8dfdac1
 readers/jasco.ts DATA: 1856

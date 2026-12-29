@@ -20,6 +20,7 @@ type Made<T> = T | Promise<T>;
  * the click lasts, so call this before anything is waited for.
  */
 export async function copyMade(kinds: Record<string, Made<BlobPart>>): Promise<void> {
+  if (typeof ClipboardItem === "undefined") throw new Error("this browser is too old to copy it. Save it as a file instead");
   const blobs = Object.fromEntries(Object.entries(kinds).map(([type, v]) => [type, Promise.resolve(v).then((b) => new Blob([b], { type }))]));
   try {
     await navigator.clipboard.write([new ClipboardItem(blobs)]);

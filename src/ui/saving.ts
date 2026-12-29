@@ -7,6 +7,7 @@ import { setDpi } from "../core/png";
 import { writeTiff } from "../core/tiffout";
 import { writeWork } from "../core/work";
 import { version } from "../../package.json";
+import { copyMade } from "./clipboard";
 import { sheet } from "./dom";
 import { pdf } from "./pdf";
 import { build, figureNow } from "./figure";
@@ -110,6 +111,6 @@ export async function saveWork(): Promise<string> {
 }
 saving("work", async () => void (await saveWork()));
 saving("copy", async () => {
-  await navigator.clipboard.write([new ClipboardItem({ "image/png": png(Number(select("dpi").value)) })]);
+  await copyMade({ "image/png": png(Number(select("dpi").value)) });
   $("saved").textContent = "Copied. Paste it into Word or PowerPoint, then set the width to match the size above.";
 });

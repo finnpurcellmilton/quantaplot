@@ -57,6 +57,14 @@ describe("copying", () => {
     }
   });
 
+  it("goes on copying text in a browser that knows nothing newer, and says plainly that it is too old for pictures", async () => {
+    const { copied, click } = await browser("", false);
+    vi.stubGlobal("ClipboardItem", undefined);
+    await click((c) => c.toClipboard(HTML, "Figure 1."));
+    expect(copied["text/html"]).toBe(HTML);
+    await expect(click((c) => c.copyMade({ "image/png": "" }))).rejects.toThrow("this browser is too old to copy it");
+  });
+
   it("says that the browser refused where that is so", async () => {
     const { click } = await safari();
     await expect(click(async (c) => c.toClipboard(await later(HTML), "Figure 1."))).rejects.toThrow("not allowed");

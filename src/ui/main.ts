@@ -105,3 +105,5 @@ size();
 update();
 past.begin();
 turned();
+// the words for a browser in which none of this runs: public/started.js shows them
+$("not-started").remove();

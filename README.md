@@ -4,7 +4,7 @@
 
 **[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)** · [Your first day](docs/first-day.md) · [Guide](docs/README.md) · [Changes](CHANGELOG.md) · [Report a problem](https://github.com/finnpurcellmilton/quantaplot/issues)
 
-There is nothing to install, and your files stay on your computer. If you have no file at hand, the start page has simulated ones of nineteen kinds to try.
+There is nothing to install, and your files stay on your computer. It needs Chrome 111, Edge 111, Firefox 127, Safari 18.4 or a newer version. If you have no file at hand, the start page has simulated ones of nineteen kinds to try.
 
 ![Quantaplot showing the absorption and emission of a simulated quantum dot, with the peaks in a table beside the figure and the working under it](docs/screenshot.png)
 

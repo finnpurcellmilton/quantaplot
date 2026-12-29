@@ -24,3 +24,9 @@
 | [Keys, screen readers and phones](keys.md) | Working without a mouse, what is read out, and what doesn't work yet |
 | [Files it opens](files.md) | Every format, how its reader was checked, and what to do when a table is read wrongly |
 | [How the measurements were checked](checks.md) | Tables of errors against other programs, real files and known answers |
+
+## Browsers
+
+Quantaplot needs Chrome 111, Edge 111, Firefox 127, Safari 18.4 or a newer version. In an older one it doesn't start, or some things fail, such as copying a figure or pasting cells. On an old Mac, Chrome and Firefox are often newer than its Safari. On an iPhone or iPad all browsers work as its Safari does, so there the system has to be new enough, version 18.4.
+
+From Safari, a copied equation arrives in Word as text, and Word doesn't count the number of a copied figure. "Save all as a Word file" and "Save as a Word file" give both as Word wants them.

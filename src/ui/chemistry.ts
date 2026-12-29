@@ -209,7 +209,7 @@ export function createChemistry(root: HTMLElement, dialog: HTMLDialogElement, ho
       const own = !scheme(p);
       const number = p.kind === "equation" && p.numbered;
       // as lines and letters where the browser can. HTML, which a number needs, can only hold it as dots.
-      if (!own && !number && ClipboardItem.supports?.("image/svg+xml")) {
+      if (!own && !number && globalThis.ClipboardItem?.supports?.("image/svg+xml")) {
         await copyMade({ "image/svg+xml": svgOf(p), "image/png": pngOf(p, 600) });
         return "Copied. Paste it into Word, where it has its printed size and stays sharp.";
       }
@@ -271,8 +271,8 @@ export function createChemistry(root: HTMLElement, dialog: HTMLDialogElement, ho
   const asSmiles = doing("Copy SMILES", async (p) => {
     const s = (p as StructurePiece).structure;
     if (s.atoms.some((a) => a.custom || a.symbol === "R")) throw new Error("SMILES can't hold groups that are written as a label");
-    const smiles = loadChemistry().then((ocl) => ocl.Molecule.fromMolfile(s.molfile).toIsomericSmiles());
-    await (SAFARI ? copyMade({ "text/plain": smiles }) : navigator.clipboard.writeText(await smiles));
+    const ocl = await loadChemistry();
+    await navigator.clipboard.writeText(ocl.Molecule.fromMolfile(s.molfile).toIsomericSmiles());
     return "Copied the SMILES.";
   });
   const toFigure = doing("Put it on the figure", (p) => host.onFigure((p as StructurePiece).structure, (p as StructurePiece).name));

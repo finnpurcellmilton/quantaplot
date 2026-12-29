@@ -17,6 +17,8 @@
       <nav aria-label="Help"><a id="version" href="https://github.com/finnpurcellmilton/quantaplot/blob/main/CHANGELOG.md" target="_blank" rel="noopener" title="What is new"></a><a id="help" href="https://github.com/finnpurcellmilton/quantaplot/blob/main/docs/README.md" target="_blank" rel="noopener">Help</a><a href="https://github.com/finnpurcellmilton/quantaplot/issues" target="_blank" rel="noopener">Report a problem</a></nav>
     </header>
 
+    <p id="not-started" class="warn" role="alert" hidden>Quantaplot can’t run in this browser, most likely because it is too old. Use Safari 18.4, Firefox 127, Chrome 111, Edge 111 or a newer version. If yours is new enough, load the page again.</p>
+    <noscript><p class="warn">Quantaplot needs JavaScript, which is switched off in this browser.</p></noscript>
     <aside id="drafts" aria-label="Work from before" hidden></aside>
 
     <main id="page-figure">
@@ -460,6 +462,7 @@
     <dialog id="draw" aria-labelledby="h-draw"></dialog>
     <dialog id="choose" aria-labelledby="h-choose"></dialog>
     <div id="drop" hidden><p>Drop to add these files</p></div>
+    <script src="/started.js"></script>
     <script type="module" src="/src/ui/main.ts"></script>
   </body>
 </html>

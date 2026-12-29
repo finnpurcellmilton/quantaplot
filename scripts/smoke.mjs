@@ -66,6 +66,7 @@ async function inSafari() {
       if (!clicking) throw new DOMException("The request is not allowed", "NotAllowedError");
       window.copied = Object.fromEntries(await Promise.all(item.types.map(async (type) => [type, await (await item.getType(type)).text()])));
     };
+    navigator.clipboard.writeText = (text) => navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
   });
   return open(context);
 }
@@ -578,7 +579,33 @@ async function mistakes(errors) {
   check("with a button that saves the work", work.suggestedFilename() === "work.quantaplot", work.suggestedFilename());
   await line.locator('button:text-is("Close this")').click();
   check("and one that closes it", (await line.count()) === 0);
+  check("a page that works doesn't call the browser old", (await page.locator("#not-started").count()) === 0);
   await page.close();
+
+  // an old browser can't read the program at all, like this one with a pattern that none can read
+  const old = await browser.newPage(WINDOW);
+  await old.route(/\/assets\/index-[^/]*\.js$/, async (r) => {
+    const response = await r.fetch();
+    await r.fulfill({ response, body: (await response.text()).replace("(?<=", "(?<%") });
+  });
+  await old.goto(`http://localhost:${port}/`);
+  const words = await old.locator("#not-started").innerText().catch(() => "");
+  check("a browser that can't read the program says so, and shows no buttons on which nothing happens", words.includes("most likely because it is too old") && (await old.locator("#not-started").isVisible()) && !(await old.locator("#open2").isVisible()), words);
+  await old.screenshot({ path: join(pictures, "too-old.png") });
+  await old.close();
+  // and one from before Firefox 127 can't copy pictures
+  const older = await browser.newContext(WINDOW);
+  await older.addInitScript(() => delete window.ClipboardItem);
+  const less = await open(older);
+  await showExample(less, '#examples [data-of="spectra"]');
+  await less.click("#copy");
+  await until(() => less.locator("#saved").innerText());
+  check("one that can't copy pictures says that in plain words", (await less.locator("#saved").innerText()) === "That didn't work: this browser is too old to copy it. Save it as a file instead.", await less.locator("#saved").innerText());
+  await older.close();
+  const off = await browser.newPage({ ...WINDOW, javaScriptEnabled: false });
+  await off.goto(`http://localhost:${port}/`);
+  check("and one without JavaScript says what it needs", (await off.locator("body").innerText()).includes("Quantaplot needs JavaScript"));
+  await off.close();
 }
 
 /** Projects, workbooks and ChemDraw files, and work that is saved and opened again. */

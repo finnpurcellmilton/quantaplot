@@ -78,6 +78,11 @@ describe("units that a title gives", () => {
     expect(["Absorptance (%)", "Absolute irradiance", "Absolute emission intensity"].map(kindOf)).toEqual(["other", "emission", "emission"]);
   });
 
+  test("\u201cem\u201d beside a sample is its emission, and beside a wavelength where the light was read", () => {
+    expect(["Dots A em", "dots_em", "Em", "S1 em 2", "qd_PL"].map(kindOf)).toEqual(Array(5).fill("emission"));
+    expect(["em 520", "dots_em_520 nm", "SEM", "stem", "Temp"].map(kindOf)).toEqual(Array(5).fill("other"));
+  });
+
   test("a molar CD and an absorption coefficient keep their own titles", async () => {
     const [cd] = await table("Wavelength (nm)", "CD (deg cm2 dmol-1)", 400, 1);
     const [plain] = await table("Wavelength (nm)", "CD (mdeg)", 400, 1);

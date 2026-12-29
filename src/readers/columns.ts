@@ -99,7 +99,8 @@ export function kindOf(header: string): Kind {
   if (/\babs(olute)?\.?\s+(emission|intensity|irradiance|pl|fluor)/.test(h)) return "emission";
   if (/\babs(?!olut|orptan|ciss|en[ct])|absorb|optical density|\bo\.?d\.?(\b|_?\d{3}\b)|^a$|^au$/.test(h)) return "absorption";
   if (/excitation/.test(h)) return "excitation";
-  if (/\bint|counts|\bcps\b|fluor|emission|lumin|\bpl\b|\bs1c?\b|\bfl spectrum\b/.test(h)) return "emission";
+  // "em 520" is where the light of an excitation spectrum was read
+  if (/\bint|counts|\bcps\b|fluor|emission|lumin|\bs1c?\b|\bfl spectrum\b|(?<![a-z\d])(pl|em(?![\W_]*\d{3}))(?![a-z\d])/.test(h)) return "emission";
   return "other";
 }
 

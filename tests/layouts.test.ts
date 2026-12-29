@@ -214,6 +214,16 @@ describe("the wavelength in the name of an emission or excitation spectrum", () 
     expect(await kinds(over(from(300, 500), "Excitation 300-500 nm", "Excitation (300 to 500 nm)"))).toEqual([["excitation", undefined], ["excitation", undefined]]);
   });
 
+  test("leaves the light of up-conversion emission, though it was excited at a longer wavelength", async () => {
+    const visible = from(400, 700);
+    expect(await kinds(over(visible, "Emission (ex 980 nm)", "Emission (excitation 808 nm)"))).toEqual([["emission", 980], ["emission", 808]]);
+    expect(await kinds(over(visible, "PL ex 980 nm", "Counts (excited at 980 nm)"))).toEqual([["emission", undefined], ["emission", undefined]]);
+    expect(await kinds([["UCNP ex 980 nm", null], [W, "Intensity (a.u.)"], ...visible.map((v): Cell[] => [v, 500 * bell(v, 540)])])).toEqual([["emission", undefined]]);
+    // a word for each half of the instrument settles it, also where the wavelength lies within the scan
+    expect(await kinds(over(visible, "Emission (ex 405 nm)", "Emission (ex 450 nm)"))).toEqual([["emission", 405], ["emission", 450]]);
+    expect(await kinds(over(from(300, 600), "Excitation (em 520 nm)", "Excitation 620 nm"))).toEqual([["excitation", 520], ["excitation", undefined]]);
+  });
+
   test("changes nothing where another reading is named, or can be meant", async () => {
     expect(await kinds(over(from(300, 600), "Absorbance of QD em 620", "Anisotropy, em 620"))).toEqual([["absorption", undefined], ["other", undefined]]);
     // dots called by where they emit, with readings that can be their absorbance

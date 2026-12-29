@@ -42,6 +42,10 @@ export function wavelengthIn(name: string): Said | null {
 const RANGE = /\d{3,4}([.,]\d+)?\s*(nm)?\s*(-|\u2013|\u2014|to|\.\.)\s*\d{3,4}([.,]\d+)?/gi;
 /** People begin a scan a little below the wavelength of excitation, or end it a little past that of emission. */
 const NEAR = 5;
+/** What was scanned, where a name has the word for it and the wavelength of the other: "Emission (ex 980 nm)". */
+const SCANNED = { ex: /(?<![a-z])em(ission)?\b(?![\s_:=@.-]*(at\s*)?\d)/i, em: /(?<![a-z])(ex(c(itation)?)?|PLE)\b(?![\s_:=@.-]*(at\s*)?\d)/i };
+/** Light of this wavelength and above is what up-conversion is excited with, to give off visible light. */
+const INFRARED = 780;
 
 /**
  * What was scanned from one wavelength to another, where the name of the spectrum gives the one that the other half of
@@ -53,10 +57,10 @@ export function scannedBy(name: string, from: number, to: number): { kind: "emis
   const said = wavelengthIn(text);
   if (!said?.of) return null;
   const { at, of } = said;
-  if (of === "ex" && at <= from + NEAR) return { kind: "emission", fixed: at };
+  if ((of === "ex" && at <= from + NEAR) || SCANNED[of].test(text)) return { kind: of === "ex" ? "emission" : "excitation", fixed: at };
   if (of === "em" && at >= to - NEAR) return { kind: "excitation", fixed: at };
   // the word fits the scan, and the wavelength is that at which it was watched
-  return /\d\s*nm\b/i.test(text) && (at > to || at < from) ? { kind: of === "ex" ? "excitation" : "emission" } : null;
+  return /\d\s*nm\b/i.test(text) && (at > to || at < from) && !(of === "ex" && at >= INFRARED) ? { kind: of === "ex" ? "excitation" : "emission" } : null;
 }
 
 /** Fewer spectra than this are looked at one by one. */

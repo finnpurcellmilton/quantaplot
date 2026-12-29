@@ -184,7 +184,7 @@ export function unsureNote({ text, as }: Unsure, again = true): string {
 /* ---------- times and dates ---------- */
 
 const DATE = String.raw`\d{4}[-/.]\d{1,2}[-/.]\d{1,2}|\d{1,2}[-/.]\d{1,2}[-/.](?:\d{4}|\d{2})`;
-const CLOCK = new RegExp(String.raw`^(?:(${DATE})[\sT,]+)?(\d{1,4}):([0-5]?\d)(?::([0-5]?\d(?:[.,]\d+)?))?\s*(?:([ap])\.?m\.?)?$`, "i");
+const CLOCK = new RegExp(String.raw`^(?:(${DATE})[\sT,]+)?(\d{1,4}):([0-5]\d|\d(?=:))(?::([0-5]?\d(?:[.,]\d+)?))?\s*(?:([ap])\.?m\.?)?$`, "i");
 const DAY = new RegExp(`^(${DATE})$`);
 /** "10:05:30", "0:30", "2:15 pm", also behind a date. */
 export const isClock = (s: string): boolean => CLOCK.test(s.trim());
@@ -219,8 +219,12 @@ export interface Elapsed {
 const MOSTLY = 0.9;
 const TIMES = 3;
 
+/** Titles over ratios of two amounts, which look like times of a clock: "Ratio", "Dilution" and "Cu:In", but not "h:mm". */
+const RATIO = /\bratios?\b|\bdilutions?\b|^(?!.*(time|h:m|m:s)).*[a-z\d)]\s*:\s*[a-z(]/i;
+
 /** How much time has gone by since the first of these cells, if they are times of a clock or dates. `title` is what stands over them. */
 export function elapsedIn(cells: string[], title = ""): Elapsed | null {
+  if (RATIO.test(title)) return null;
   const full = cells.filter((s) => s.trim() !== "");
   if (full.length < TIMES) return null;
   const clocks = cells.map((s) => CLOCK.exec(s.trim()));
@@ -232,6 +236,8 @@ export function elapsedIn(cells: string[], title = ""): Elapsed | null {
   }
   const known = clocks.filter((m) => m !== null);
   const short = known.every((m) => m[4] === undefined);
+  // 90:10, 80:20 and 50:50 are the shares of two things
+  if (short && known.every((m) => Number(m[2]) + Number(m[3]) === Number(known[0][2]) + Number(known[0][3]))) return null;
   // two numbers can be hours and minutes, or minutes and seconds
   const said = /m{1,2}:s{1,2}/i.test(title) ? true : /h{1,2}:m{1,2}/i.test(title) ? false : undefined;
   const seconds = short && !known.some((m) => m[1] || m[5]) && (said ?? (known.some((m) => Number(m[2]) > 23) || Number(known[0][2]) === 0));

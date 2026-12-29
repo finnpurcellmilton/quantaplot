@@ -321,6 +321,26 @@ describe("results of fits for named samples", () => {
   });
 });
 
+describe("ratios of two amounts", () => {
+  test.each([
+    ["Ratio", ["1:1", "2:1", "3:1", "4:1", "5:1"]], ["Cu:In", ["1:1", "1:2", "1:4", "1:8"]], ["Dilution", ["1:10", "1:20", "1:40", "1:50"]],
+    ["DMF:H2O (v/v)", ["1:10", "1:20", "10:30", "20:40"]], ["Sample", ["90:10", "80:20", "70:30", "50:50", "20:80"]],
+  ])("under %s are names of samples, and no times of a clock", async (title, names) => {
+    for (const [how, found] of await everyWay([[title, "Yield (%)"], ...names.map((n, i): Cell[] => [n, 40 + 7 * i])])) {
+      expect([how, found.map((t) => [t.xUnit, t.cells?.map((c) => c.name), t.warnings])]).toEqual([how, [["name", names, []]]]);
+    }
+  });
+  test("name the points of a curve as well", async () => {
+    for (const [how, found] of await everyWay([["Conc (mM)", "Abs", "Ratio"], ...["1:1", "2:1", "3:1", "4:1"].map((n, i): Cell[] => [i + 1, (i + 1) / 10, n])])) {
+      expect([how, found.map((t) => [t.kind, [...t.x], t.called])]).toEqual([how, [["absorption", [1, 2, 3, 4], ["1:1", "2:1", "3:1", "4:1"]]]]);
+    }
+  });
+  test("aren't seen in the times of a clock", async () => {
+    const times = ["9:05", "9:10", "9:20", "9:50"];
+    for (const title of ["Time", "Time (h:mm)", "Clock"]) for (const [, [t]] of (await everyWay([[title, "Abs"], ...times.map((n, i): Cell[] => [n, 0.9 - i / 10])])).slice(3)) expect([...t.x]).toEqual([0, 5, 15, 45]);
+  });
+});
+
 describe("readings without an amount beside them", () => {
   const rows = (gap: boolean): Cell[][] => [["c / \u00b5M", ...(gap ? [null] : []), "Absorbance"], ...[0, 10, 20, 40, 60, 80, 100].map((c, i): Cell[] => [c, ...(gap ? [null] : []), [0.018, 0.148, 0.284, 0.571, 0.843, 1.136, 1.409][i]])];
 

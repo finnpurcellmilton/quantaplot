@@ -692,6 +692,12 @@ async function saving() {
   await page.waitForSelector("#models");
   await settled();
   check("so does work with a fit on screen", alike(fitted, await state()).length === 0, alike(fitted, await state()).join());
+  await give("other.quantaplot", saved.bytes);
+  await page.waitForSelector("#problems .undo");
+  check("work that takes the place of another says so, and how to put two into one figure", /other\.quantaplot took the place of what was on the page\. To put several works into one figure, open their raw files together\./.test(await page.locator("#problems").innerText()), await page.locator("#problems").innerText());
+  await page.click('#problems .undo:text-is("Go back")');
+  await page.waitForSelector("#models");
+  await settled();
   await page.click('#tools button:text-is("Lifetime")');
   await page.click('#tabs button:text-is("Spectra")');
   await settled();
@@ -4794,6 +4800,32 @@ async function reading() {
   await say("run2", "emission");
   await say("run6", "excitation");
   check("one that was set already keeps what it is, and so do the others when one of them is set later", (await kinds()) === "excitation,emission,emission,emission,emission,excitation", await state());
+
+  // the reader for instrument files is large, and here it comes over a slow line
+  const slow = await open();
+  const rest = (ms) => slow.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const there = () => slow.evaluate(() => held());
+  const problems = () => slow.locator("#problems").innerText();
+  let go;
+  const wait = new Promise((r) => (go = r));
+  await slow.route("**/vendor/openreadout/index.js", async (route) => {
+    await wait;
+    await route.continue();
+  });
+  const plain = Buffer.from(csvOf({ "Wavelength (nm)": x, Absorbance: x.map((v) => dip(v, 1500)) }));
+  await slow.setInputFiles("#file", [["one.csv", plain], ["unknown.bin", Buffer.from(Array.from({ length: 900 }, (_, i) => (i * 37) % 256))], ["two.csv", plain]].map(([name, buffer]) => ({ name, mimeType: "", buffer })));
+  const loading = slow.getByText("Loading the reader for instrument files");
+  await loading.waitFor();
+  check("a file is drawn while the next ones are read", (await there()) === 1 && (await slow.locator("#figure svg text").allTextContents()).includes("Wavelength (nm)"));
+  await rest(1200);
+  go();
+  await slow.waitForFunction(() => held() === 2);
+  await rest(600);
+  check("the page says what it is loading, and then how it went", (await loading.count()) === 0 && (await problems()).includes("unknown.bin: Quantaplot doesn\u2019t know this kind of file"), await problems());
+  await slow.locator("#steps button").first().click();
+  await rest(600);
+  check("Undo takes back all files that were opened together", (await there()) === 0, String(await there()));
+  await slow.close();
 }
 
 /** Two-dimensional NMR spectra. */

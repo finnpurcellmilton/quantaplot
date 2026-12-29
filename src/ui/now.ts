@@ -59,6 +59,8 @@ export const now: {
   kept: Aside | null;
   /** While files are added to a table, the same is chosen from each. */
   following: { choice?: Choice; used?: string } | undefined;
+  /** So many lots of files are being opened. What is there meanwhile is no step to go back to. */
+  opening: number;
   /** Files that were opened last and gave nothing, with the reason. */
   lost: { name: string; why: string }[];
   /** Kinds of maps of which one was shown since files were last opened. */
@@ -102,6 +104,7 @@ export const now: {
   unsaved: false,
   kept: null,
   following: undefined,
+  opening: 0,
   lost: [],
   mapped: new Set<string>(),
   nextFile: 1,

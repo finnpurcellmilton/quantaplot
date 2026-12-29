@@ -321,7 +321,7 @@ export const past = createHistory({
     ($("redo") as HTMLButtonElement).disabled = !can.redo;
     $("steps").hidden = !can.undo && !can.redo;
   },
-  busy: () => now.dragFrom !== null || now.turning !== null || now.restoring,
+  busy: () => now.dragFrom !== null || now.turning !== null || now.restoring || now.opening > 0,
 });
 
 export const drafts = createDrafts($("drafts"), $<HTMLInputElement>("keep-draft"), version, {

@@ -12,6 +12,7 @@ import { type About, type Opened, openFile, openFolders, readPasted } from "../r
 import { readBy, wayFor } from "../readers/byhand";
 import { folderOf, runFiles, toldApart } from "../readers/chromatography";
 import { nmrFolders } from "../readers/nmr";
+import { type Engine, loadEngine } from "../readers/openreadout";
 import { type Choice, chosenAgain } from "../readers/sets";
 import { piecesInPng } from "../core/pieces";
 import { version } from "../../package.json";
@@ -24,6 +25,7 @@ import { sameRange, type Trace } from "../core/trace";
 import { setGroup } from "./figure";
 import { asKind, kindsFor, placeSeries, update } from "./list";
 import { $, IMAGE, inGroup, input, now, several, shown } from "./now";
+import { pacer } from "./pace";
 import { messages, offer, pageNow, problem, turn } from "./pages";
 import { roomFor } from "./panels";
 import { files, leavesFrom, PASTED, type Source, sourceOf, unread } from "./reread";
@@ -102,8 +104,32 @@ let newest: number | undefined;
 /** Were they opened from the whole figure? */
 let apart = false;
 
+/** What the page says while it reads a file. */
+let doing: HTMLElement | undefined;
+let loaded = false;
+/** The reader for instrument files comes when it is needed. On a slow line that takes half a minute, in which a file would seem to be broken. */
+async function reader(): Promise<Engine> {
+  const said = doing?.textContent;
+  if (doing && !loaded) doing.textContent = "Loading the reader for instrument files (about 7 MB, only once)\u2026";
+  const engine = await loadEngine();
+  loaded = true;
+  if (doing && said) doing.textContent = said;
+  return engine;
+}
+/** Not made where the file is read: it stays as long as the page does, and would keep all traces of that moment with it. */
+const sourceFrom = (f: File): Source => ({ name: f.name, bytes: async () => new Uint8Array(await f.arrayBuffer()) });
+
 /** `taken` hears of the traces of each file, before they are drawn. */
 export async function open(given: Iterable<File>, taken?: (fresh: Trace[], name: string) => void): Promise<void> {
+  now.opening++;
+  try {
+    await openAll(given, taken);
+  } finally {
+    now.opening--;
+  }
+}
+
+async function openAll(given: Iterable<File>, taken?: (fresh: Trace[], name: string) => void): Promise<void> {
   // the files of an NMR experiment are only of use together
   const all = [...given].map((file) => ({ path: file.webkitRelativePath || file.name, file, read: async () => new Uint8Array(await file.arrayBuffer()) }));
   const { folders } = nmrFolders(all);
@@ -138,12 +164,13 @@ export async function open(given: Iterable<File>, taken?: (fresh: Trace[], name:
     update();
   }
   for (const name of empty) problem(`${name}: there is no chromatogram in this folder that can be read here (.ch, .uv, .ms or .cdf). Export it from the program of the instrument as AIA (.cdf) or as text.`);
-  let drawn = performance.now();
+  const drawMeanwhile = pacer(update);
   const batch = now.nextFile;
   const before = new Set(now.traces);
   for (const [i, { file: f, path }] of list.entries()) {
     const was = new Set(now.traces);
     busy.textContent = list.length > 1 ? `Reading ${i + 1} of ${list.length}\u2026` : "Reading\u2026";
+    doing = busy;
     try {
       const kept = /\.png$/i.test(f.name) ? piecesInPng(new Uint8Array(await f.arrayBuffer())) : null;
       if (kept) await take({ pieces: kept }, f.name);
@@ -154,7 +181,7 @@ export async function open(given: Iterable<File>, taken?: (fresh: Trace[], name:
           turn("chemistry");
         }
       } else if (isRaster(f)) await take({ pictures: [await readRaster(f)] }, f.name);
-      else await takeFile({ name: f.name, bytes: async () => new Uint8Array(await f.arrayBuffer()) }, batch);
+      else await takeFile(sourceFrom(f), batch);
     } catch (e) {
       problem(`${f.name}: ${(e as Error).message}`);
       now.lost.push({ name: f.name, why: (e as Error).message });
@@ -164,10 +191,8 @@ export async function open(given: Iterable<File>, taken?: (fresh: Trace[], name:
     // the list can't have two of one name, and there is no use in drawing it before all are there
     if (i === list.length - 1) for (const [t, name] of toldApart([...runs].map(([t, folder]) => ({ t, folder })))) t.name = name;
     if (i === list.length - 1 && i > 0) placeSeries(now.traces.filter((t) => !before.has(t)));
-    // with many files, most of the time would go into drawing those that came before
-    if (i < list.length - 1 && performance.now() - drawn < 500) continue;
-    update();
-    drawn = performance.now();
+    if (i < list.length - 1) drawMeanwhile();
+    else update();
   }
   busy.remove();
   apart = false;
@@ -193,7 +218,7 @@ export async function takeFile(f: Source, batch = now.nextFile): Promise<void> {
   const known = ways?.flatMap((w) => readBy(leaves!, w, sourceOf(f))) ?? [];
   let o: Opened;
   try {
-    o = known.length ? { traces: known } : f.name === PASTED ? readPasted(new TextDecoder().decode(bytes)) : await openFile(bytes, f.name);
+    o = known.length ? { traces: known } : f.name === PASTED ? readPasted(new TextDecoder().decode(bytes)) : await openFile(bytes, f.name, reader);
   } catch (e) {
     // a table that wasn't recognised can still be read with some help
     if (!(await leavesFrom(f, bytes))) throw e;
@@ -241,7 +266,7 @@ export async function take(o: Opened, from: string): Promise<void> {
     const before = anything() || structures.count() || chemistry.count() ? snapshot() : null;
     await restoreWork({ ...work, name: from });
     for (const w of lost) problem(`${from}: ${w}`);
-    if (before) offer(`${from} took the place of what was on the page.`, "Go back", () => restoreWork(before));
+    if (before) offer(`${from} took the place of what was on the page. To put several works into one figure, open their raw files together.`, "Go back", () => restoreWork(before));
     tellVersion(o.work);
     return;
   }

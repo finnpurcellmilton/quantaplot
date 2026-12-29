@@ -1,4 +1,4 @@
-import { alikeInSteps, aloneNote, baseName, DRIVEN, errorIn, errorsAmong, errorsNote, isCompared, isNext, isPosition, isResult, kindOf, neverBack, leftNote, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type ErrorColumn, type Left } from "./columns";
+import { alikeInSteps, aloneNote, baseName, beforeZeros, DRIVEN, errorIn, errorsAmong, errorsNote, isCompared, isNext, isPosition, isResult, kindOf, neverBack, leftNote, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type ErrorColumn, type Left } from "./columns";
 import { isWavelength } from "../core/scan";
 import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
@@ -190,7 +190,8 @@ function runsOf(grid: Grid, column: number, fewest: number, named: Set<number>, 
     if (to - from >= fewest) {
       const values = remarks.size ? cells.slice(from, to).filter((_, i) => !remarks.has(from + i)) : cells.slice(from, to);
       const title = titleOver(grid, column, from);
-      const given = values.filter(isNumber);
+      const numbers = values.filter(isNumber);
+      const given = numbers.slice(0, beforeZeros(numbers));
       const whole = values.every((v) => v === undefined || v === "" || isNumber(v));
       const loop = () => (also === "back" || DRIVEN.test(title)) && sweepsIn(given, given) !== null;
       const rising = whole && (strictlyMonotonic(given) || (fewest < FEWEST && repeated(given)) || loop());
@@ -446,7 +447,7 @@ export function barsIn(grid: Grid, source: string): OfferSet[] {
 }
 
 /** A sheet with only the first of the many rows of zeros at its end. */
-function withoutTail(grid: Grid): Grid {
+export function withoutTail(grid: Grid): Grid {
   const last = Math.max(-1, ...grid.columns.map((c) => c.findLastIndex((v) => v !== undefined && v !== "" && v !== 0)));
   return grid.columns.some((c) => c.length - last > TAIL) ? { ...grid, columns: grid.columns.map((c) => c.slice(0, last + 2)) } : grid;
 }

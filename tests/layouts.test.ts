@@ -374,6 +374,16 @@ describe("a formula that was dragged on below the readings", () => {
       expect(b.warnings).toEqual(["300 readings have no X value beside them and were left out: 5, 5, 5 and 297 more."]);
     }
   });
+  test.each([1, 2, 20, 300])("gives no reading at 0 nm where the wavelengths are worked out too: %d rows", async (n) => {
+    for (const [how, found] of await ways([["Wavelength (nm)", "Abs A", "Abs B"], ...NM.map((nm): Cell[] => [nm, bell(nm, 480), bell(nm, 520)]), ...Array.from({ length: n }, (): Cell[] => [0, 0, 0])])) {
+      expect([how, found.flatMap(sweepsApart).map(seen)]).toEqual([how, [480, 520].map((top) => ["absorption", "nm", 61, 400, 700, top])]);
+      expect(found[0].warnings).toEqual([expect.stringMatching(/^Rows of nothing but zeros/)]);
+    }
+  });
+  test("a blank at the end of a calibration stays, and so does the end of a run that comes down to zero", async () => {
+    const [up, down] = [[2, 4, 6, 8, 10, 0], [14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]];
+    for (const x of [up, down]) for (const [how, [t]] of await everyWay([["Conc (mM)", "Abs"], ...x.map((c): Cell[] => [c, c / 10])])) expect([how, t.x.length, t.x[0], t.warnings]).toEqual([how, x.length, 0, []]);
+  });
   test("leaves only the first of them to look through", () => {
     const csv = ["Channel,Time (s),Counts,,,", ...NM.map((_, i) => `${i + 1},${(i + 1) / 2},${1000 - i},,,`)].join("\n");
     expect(linesOf(`${csv}\n${",0,,,,\n".repeat(200000)}`)).toHaveLength(NM.length + 2);

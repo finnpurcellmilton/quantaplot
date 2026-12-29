@@ -273,8 +273,28 @@ const besideAt = ({ errors, called }: Beside, at: number[]): Pick<Spectrum, "err
   ({ ...(errors && { errors: Float64Array.from(at, (i) => Math.abs(errors[i])) }), ...(called && { called: at.map((i) => called[i]) }) });
 const waysWith = (ways: Sweep[], p: Pair): Sweep[] => (p.errors || p.called ? ways.map((w) => ({ ...w, ...besideAt(p, w.rows ?? []) })) : ways);
 
+/**
+ * How many positions stand before the zeros that a formula gives for the empty rows below a table. Zeros that the positions
+ * come down to step by step are meant, and so can be the blank at the end of a short table.
+ */
+export function beforeZeros(x: ArrayLike<number>): number {
+  let to = x.length;
+  while (to > 0 && x[to - 1] === 0) to--;
+  return to < x.length && to >= SHORT && Math.abs(x[to - 1]) > 2 * Math.abs(x[to - 1] - x[to - 2]) && strictlyMonotonic(Array.from(x).slice(0, to)) ? to : x.length;
+}
+
 /** A column of positions and a column of values, with what their titles say about them. */
-export function spectrumOf(given: Pair): Spectrum {
+export function spectrumOf(p: Pair): Spectrum {
+  const to = beforeZeros(p.x);
+  const under = Array.from(p.y).slice(to);
+  if (!under.length || under.some((v) => v)) return spectrumFrom(p);
+  const upTo = (v: ArrayLike<number>) => Array.from(v).slice(0, to);
+  const s = spectrumFrom({ ...p, x: upTo(p.x), y: upTo(p.y), ...(p.errors && { errors: upTo(p.errors) }), ...(p.called && { called: p.called.slice(0, to) }) });
+  // where only the positions are worked out, no reading is left out
+  return under.includes(0) ? { ...s, warnings: [...s.warnings, "Rows of nothing but zeros at the end of the table were left out. A formula gives such rows where no reading stands yet."] } : s;
+}
+
+function spectrumFrom(given: Pair): Spectrum {
   const by = positionOf(given.xHead)?.by ?? 1;
   // "Wavelength (\u03bcm)" and "Energy (keV)" are turned into the units used here
   const p = by === 1 ? given : { ...given, x: Array.from(given.x, (v) => Number((v * by).toPrecision(12))) };

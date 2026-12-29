@@ -12,7 +12,7 @@ import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isNumeral, markOv
 import { arranged, countsRows, isLetter, listed, listedOver, loneIn, overTable, titleFor, type Row } from "./heads";
 import { isQuantity } from "./sets";
 import { lyingIn, lyingInText } from "./lying";
-import { headsIn, inNumbers, letters, nameOf, rowsOver, sheetOf, titlesOf, type Grid } from "./table";
+import { headsIn, inNumbers, letters, nameOf, rowsOver, sheetOf, titlesOf, withoutTail, type Grid } from "./table";
 import { fromShimadzu } from "./shimadzu";
 import { cellSettings, cellsOf, decode, isXray, linesOf, lostNote, looksLikeText, numbered, oneBelowTheOther, settingsIn, tablesParted, whole, widest } from "./text";
 import { openOldWorkbook } from "./xls";
@@ -139,7 +139,7 @@ const turned = (lying: Grid[]): Leaf[] => lying.map((g) => leafOf(inNumbers(g)))
 
 export const leafOfText = (text: string): Leaf => ({ title: "", lines: linesOf(text) });
 
-const withTurned = (grid: Grid): Leaf[] => [leafOf(grid), ...turned(lyingIn(grid))];
+const withTurned = (grid: Grid): Leaf[] => [leafOf(withoutTail(grid)), ...turned(lyingIn(grid))];
 
 /** The lines of a text, and its table turned round where that lies on its side. */
 export const leavesOfText = (text: string, name: string): Leaf[] => [leafOfText(text), ...turned(lyingInText(text, baseName(name)))];

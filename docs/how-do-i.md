@@ -53,6 +53,10 @@ The page shows only the tools and settings that fit the traces on the figure. If
 | average repeats of a spectrum | Plot only these, then **Tools**, **Prepare the data**, and press "Average the … plotted traces" |
 | correct emission for the detector | Open the file with the correction factors of your instrument too. Then **Tools**, **Prepare the data**: choose the emission next to **Trace**, and that file next to **Correct for the detector with** |
 | correct for the inner filter effect | **Tools**, **Prepare the data**: choose the emission next to **Trace**, and its absorption spectrum next to **Correct the inner filter effect with** |
+| correct the phase of an NMR spectrum | **Tools**, **Process the spectrum**, **Phase**. If several are plotted, choose one next to **Spectrum** first |
+| reference an NMR spectrum to the solvent or TMS | **Tools**, **Process the spectrum**, **Referencing (0 ppm)** |
+| correct for charging in XPS (C 1s at 284.8 eV) | **Tools**, **Prepare the data**, **Correct the charge with** |
+| give potentials against another reference electrode (SHE, RHE, ferrocene) | **Tools**, **Prepare the data**: choose yours next to **Measured against**, and the other one next to **Give them against** |
 
 [What each step does](spectra.md)
 
@@ -65,6 +69,7 @@ The page shows only the tools and settings that fit the traces on the figure. If
 | make a Tauc plot, get a band gap | **Tools**, **Band gap** |
 | get the size of quantum dots from a spectrum | **Tools**, **Dot size** |
 | measure a quantum yield | **Tools**, **Quantum yield**. [Step by step](first-day.md#5-measure-a-quantum-yield) |
+| measure an absolute quantum yield, in an integrating sphere | **Tools**, **Quantum yield**, and **In an integrating sphere** next to **Measured** |
 | get a Stokes shift | **Tools**, **Stokes shift** |
 | make a calibration line (calibration curve, standard curve, Beer–Lambert) | **Tools**, **Series**, **A straight line**. [Step by step](five-weeks.md#7-read-an-amount-from-a-calibration-line) |
 | get a molar absorption coefficient (molar absorptivity, extinction coefficient) | The same, with the **Path length (cm)** |
@@ -73,7 +78,7 @@ The page shows only the tools and settings that fit the traces on the figure. If
 | get a rate constant or a half-life | **Tools**, **Series**, **Reaction rate**, if you changed the time. [Step by step](five-weeks.md#5-find-out-how-fast-they-fade) |
 | make a Stern–Volmer plot, get a quenching constant | **Tools**, **Series**, **Stern–Volmer quenching**, if you changed a concentration. [Step by step](five-weeks.md#6-quench-them) |
 | get a binding constant or a dissociation constant (K<sub>d</sub>) | **Tools**, **Series**, **Binding, one to one**, if you changed a concentration |
-| get a pK<sub>a</sub> | **Tools**, **Series**, **pKa**, if you changed the pH |
+| get a pK<sub>a</sub> (Henderson–Hasselbalch) | **Tools**, **Series**, **pKa**, if you changed the pH |
 | get an activation energy | **Tools**, **Series**, **Activation energy (Arrhenius)**, if you changed the temperature |
 | fit an equation of my own | **Tools**, **Fit a formula** |
 | get a fluorescence lifetime | **Tools**, **Lifetime** |
@@ -81,17 +86,30 @@ The page shows only the tools and settings that fit the traces on the figure. If
 | make a contour map of excitation and emission (EEM) | **Tools**, **Map and 3D** |
 | get a g-factor from CD | **Tools**, **g-factor** |
 | list NMR signals with multiplicity, coupling constants (*J*) and integrals | **Tools**, **Signals** |
+| list every line of an NMR spectrum | **Tools**, **NMR peaks** |
+| get a purity or a concentration from NMR (qNMR) | **Tools**, **Quantitative NMR** |
+| see which shifts belong together in 2D NMR (COSY, HSQC, HMBC) | **Tools**, **Cross peaks** |
 | get peak areas from HPLC or GC | **Tools**, **Peaks and areas** |
 | see if a redox couple is reversible | **Tools**, **Redox peaks**, which gives the peak separation and the ratio of the two currents |
+| get the efficiency and the fill factor of a solar cell | **Tools**, **Solar cell** |
+| fit an impedance spectrum (EIS, Nyquist plot, equivalent circuit) | **Tools**, **Fit a circuit**. Look at **Check the data** first: it says whether the readings can be trusted (Kramers–Kronig) |
 | get a diffusion coefficient | **Tools**, **Scan rates** for voltammograms, **Diffusion** for NMR (DOSY) |
 | get a glass transition or a melting point (DSC) | **Tools**, **Transitions** |
 | get a mass loss or a residue (TGA) | **Tools**, **Mass losses** |
 | get a particle size from light scattering (DLS) | **Tools**, **Particle sizes**. For a correlogram, **Z-average and PdI** |
+| get a zeta potential | **Tools**, **Zeta potential** |
 | get a surface area from gas adsorption | **Tools**, **Surface area (BET)** |
+| get pore sizes from gas adsorption | **Tools**, **Pore sizes (BJH)**. For the volume of pores under 2 nm, **Micropores (t-plot)** |
+| see how much gas is adsorbed at a pressure | **Tools**, **Uptake** |
 | see which elements are there (EDX, XPS) | **Tools**, **Elements**. For atomic percentages, **Composition** |
 | get a crystallite size from XRD (Scherrer) | **Tools**, **Peaks and sizes** |
 | find out which crystal it is (phases in XRD) | **Tools**, **Identify phases** |
+| fit a whole XRD pattern (Rietveld refinement), get the share of each phase | **Tools**, **Fit the pattern** |
 | measure particles in a micrograph (TEM, SEM, AFM) | **Tools**, **Particles**, or **Distances** by hand |
+| measure lattice fringes, or index an electron diffraction pattern | **Tools**, **Lattice** |
+| measure along a line, such as the height of a step in an AFM image | **Tools**, **Line profile** |
+| get the roughness of an AFM image | **Tools**, **Roughness**. If the background is bent, use **Level** first |
+| set the scale of a picture that doesn't have one | **Tools**, **Scale** |
 | measure many files at once | Measure one of them, and press **Do the same for many files** below the answer. [How that works](many.md) |
 | get the mean and standard deviation of repeats | **They are repeats, so add the mean and standard deviation**, below that table |
 | make a bar chart with error bars | **+ Bar chart**, above the list on the left. Then **Settings**, **Error bars** |

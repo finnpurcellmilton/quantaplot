@@ -108,6 +108,13 @@ describe("the names in the guide", () => {
     const around = guide.split("\n").filter((line) => !line.startsWith("|")).flatMap((line) => [...line.matchAll(/\*\*(.+?)\*\*/g)].map(([, name]) => name)).filter((name) => name !== "bold" && !inside[name] && !isLabel(name));
     expect([...lost, ...around]).toEqual([]);
   });
+
+  test("answer a question for every tool", () => {
+    const guide = readFileSync(join(ROOT, "docs/how-do-i.md"), "utf8");
+    const tools = ["src/ui/measure.ts", "src/ui/micrographs.ts"].flatMap((f) => [...files.get(f)!.matchAll(/^ {2}\["\w+", "([^"]+)", "[^"]+"\],$/gm)].map(([, name]) => name));
+    expect(tools.length).toBeGreaterThan(40);
+    expect(tools.filter((name) => !guide.includes(`**${name}**`))).toEqual([]);
+  });
 });
 
 describe("the words of the page", () => {

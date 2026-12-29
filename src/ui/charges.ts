@@ -34,7 +34,9 @@ export function sayUnit(t: Trace, unit: string): void {
   else delete t.yUnitSaid;
   if (t.raw) {
     t.raw = { x: t.raw.x, y: times(t.raw.y) };
-    setPrep(t, t.prep ?? {});
+    // a blank was taken off in the same unit, whichever that is
+    const blank = t.prep?.blank;
+    setPrep(t, { ...t.prep, ...(blank && { blank: { ...blank, yUnit: t.yUnit, y: times(blank.y) } }) });
   } else t.y = times(t.y);
 }
 

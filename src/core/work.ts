@@ -7,7 +7,7 @@ import { SORPTION_NUMBERS, SORPTION_TEXTS, type Sorption } from "./adsorption";
 import { ReadError, type Integrated, type Kind, type Radiation, type Recorded, type XUnit } from "./types";
 import { KIND_NAME } from "./labels";
 import type { Photo } from "./photo";
-import { asMember, tidyPrep, type Curve, type Member, type Prep, type Under } from "./prepare";
+import { asMember, blankScale, setPrep, tidyPrep, type Curve, type Member, type Prep, type Under } from "./prepare";
 import type { Points } from "./process";
 import type { NoteKind, Spot } from "./notes";
 import type { Inset } from "./panels";
@@ -156,8 +156,10 @@ export function readWork(source: string): StoredWork {
   if (Number(raw.format) > FORMAT) throw new ReadError("This was saved by a newer version of Quantaplot. Reload the page to get it, then try again.");
   const panels = Array.isArray(raw.panels) ? raw.panels.filter(isObject) : [];
   const chemistry = piecesFrom(raw.chemistry);
+  const traces = raw.traces.filter(isObject).map((t, i) => traceFrom(t, i, isBefore(text(raw.version), [0, 17, 1])));
+  if (isBefore(text(raw.version), [0, 35, 0])) traces.forEach(blankAgain);
   return {
-    traces: raw.traces.filter(isObject).map((t, i) => traceFrom(t, i, isBefore(text(raw.version), [0, 17, 1]))),
+    traces,
     pictures: (Array.isArray(raw.pictures) ? raw.pictures.filter(isObject) : []).map(pictureOf),
     ...plotFrom(raw),
     ...(panels.length > 1 && {
@@ -330,6 +332,15 @@ function isBefore(version: string, that: [number, number, number]): boolean {
   if (!own) return false;
   const k = own.findIndex((v, i) => v !== that[i]);
   return k >= 0 && own[k] < that[k];
+}
+
+/** Before 0.35, a blank in another unit was taken off as if it were in the same one, such as AU from mAU. */
+function blankAgain(t: PackedTrace): void {
+  const b = t.prep?.blank;
+  const scale = b && blankScale(t, b);
+  if (!b || scale === 1) return;
+  setPrep(t, { ...t.prep, ...(scale === undefined && { blank: undefined }) });
+  t.warnings.push(`The blank ${b.name} is in another unit than this trace, which this program didn't notice before version 0.35. ${scale === undefined ? "It isn't subtracted any more" : "It was converted and subtracted anew"}, so what was measured here has changed.`);
 }
 
 function traceFrom(t: Record<string, unknown>, i: number, older = false): PackedTrace {

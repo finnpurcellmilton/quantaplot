@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 import { asMember, average, canPrepare, inShort, prepare, preparation, savitzkyGolay, setPrep, tidyPrep, type Blank, type Preparable } from "../src/core/prepare";
 import { usable } from "../src/core/process";
 import type { Kind } from "../src/core/types";
+import { readWork, writeWork, type StoredWork } from "../src/core/work";
+import type { Trace } from "../src/core/trace";
+import { sayUnit } from "../src/ui/charges";
 import { gauss, noise } from "./make";
 
 const wave = Array.from({ length: 401 }, (_, i) => 400 + i);
@@ -118,5 +121,57 @@ describe("what is written about it", () => {
     expect(said.at(-1)).toBe("Mean is the mean of the spectra of A and B.");
     expect(preparation([{ ...mean, prep: { smooth: 7 } }]).at(-1)!.text).toContain("The spectrum of Mean was smoothed");
     expect(inShort(mean)).toBe("mean of 2");
+  });
+});
+
+describe("a blank in another unit", () => {
+  const x = Float64Array.from({ length: 101 }, (_, i) => i / 10);
+  const run = (height: number, yUnit: string, kind: Kind = "chrom") => ({ kind, xUnit: "min" as const, yUnit, x, y: x.map((t) => height * gauss(t, 5, 1)) });
+  const less = (t: ReturnType<typeof run>, b: ReturnType<typeof run>) => prepare(t, t, { blank: { name: "Blank", times: 1, ...b } });
+  const top = (y: Float64Array) => Math.max(...y);
+
+  it("is converted where that can be done", () => {
+    expect(top(less(run(1200, "mAU"), run(0.6, "AU")).y)).toBeCloseTo(600, 6);
+    expect(top(less(run(1.2, "AU"), run(600, "mAU")).y)).toBeCloseTo(0.6, 9);
+    expect(top(less(run(5, "mV"), run(2000, "\u03bcV")).y)).toBeCloseTo(3, 9);
+    expect(top(less(run(1200, "mAU"), run(600, "mAU")).y)).toBeCloseTo(600, 9);
+    expect(top(less(run(12, ""), run(6, "")).y)).toBeCloseTo(6, 9);
+  });
+
+  it("isn't subtracted where it can't be, and the page says so", () => {
+    const [t, current] = [run(1200, "mAU"), run(2e-6, "A", "cv")];
+    for (const unit of ["pA", "counts", ""]) expect(less(t, run(600, unit)).y).toEqual(t.y);
+    expect(less(t, run(600, "pA")).notes).toEqual(["Blank gives signal (pA) and this trace absorbance (mAU), so nothing was changed."]);
+    for (const unit of ["A/cm2", ""]) expect(less(current, run(1e-6, unit, "cv")).y).toEqual(current.y);
+    expect(top(less(current, run(1e-6, "A", "cv")).y)).toBeCloseTo(1e-6, 12);
+  });
+
+  it("gets the unit that the currents of its trace are said to have", () => {
+    const t = { id: 1, name: "CV", source: "", warnings: [], visible: true, ...run(2, "", "cv") } as Trace;
+    setPrep(t, { blank: { name: "Blank", times: 1, ...run(0.5, "", "cv") } });
+    sayUnit(t, "\u03bcA");
+    expect(top(t.y)).toBeCloseTo(1.5e-6, 12);
+    sayUnit(t, "mA/cm\u00b2");
+    expect(top(t.y)).toBeCloseTo(1.5e-3, 9);
+    sayUnit(t, "");
+    expect(top(t.y)).toBeCloseTo(1.5, 9);
+  });
+
+  it("is put right in work that was saved before this was known", () => {
+    const saved = (blank: ReturnType<typeof run>, version: string) => {
+      const t = { id: 1, name: "Run", source: "", warnings: [], visible: true, ...run(1200, "mAU") };
+      const wrong = t.y.map((v, i) => v - blank.y[i]);
+      const work = { pictures: [], controls: {}, view: { group: "min", unit: "min", normalise: "none", normaliseChosen: false }, structures: [], measure: {}, traces: [{ ...t, y: wrong, raw: { x, y: t.y }, prep: { times: 2, blank: { name: "Blank", times: 1, ...blank } } }] } as unknown as StoredWork;
+      return readWork(writeWork(work, version)).traces[0];
+    };
+    const converted = saved(run(0.6, "AU"), "0.34.0");
+    expect(top(converted.y)).toBeCloseTo(1200, 6);
+    expect(converted.warnings[0]).toContain("It was converted and subtracted anew");
+    const refused = saved(run(600, "pA"), "0.34.0");
+    expect(top(refused.y)).toBeCloseTo(2400, 6);
+    expect(refused.prep).toEqual({ times: 2 });
+    expect(refused.warnings[0]).toContain("It isn't subtracted any more");
+    expect(saved(run(600, "mAU"), "0.34.0").warnings).toEqual([]);
+    expect(saved(run(0.6, "AU"), "0.35.0").warnings).toEqual([]);
   });
 });

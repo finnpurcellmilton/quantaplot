@@ -3,7 +3,7 @@ import { noise, parabola } from "./fit";
 import { FERROCENE, NERNST } from "./currents";
 import { isImpedance } from "./impedance";
 import { isPhoto } from "./photo";
-import { list } from "./labels";
+import { list, measures } from "./labels";
 import { valueAt, type Points } from "./process";
 import { CITE } from "./sources";
 import { isSizing } from "./sizing";
@@ -147,6 +147,16 @@ export const canShift = (t: Pick<Preparable, "kind">): boolean => !isLight(t) &&
 const isWeight = (t: Pick<Preparable, "kind">) => t.kind === "tga" || t.kind === "dtg";
 /** A run with nothing in the pan has no mass that a % of it could be. */
 export const canBlank = (t: Pick<Preparable, "kind">): boolean => !isWeight(t) && !isImpedance(t.kind) && !isPhoto(t);
+/** Units of chromatograms that say the same thing: the first of them, and how much of it each one is. */
+const PART: Record<string, [string, number]> = { AU: ["AU", 1], mAU: ["AU", 1e-3], mV: ["mV", 1], "\u03bcV": ["mV", 1e-3], nA: ["nA", 1], pA: ["nA", 1e-3] };
+type Read = Pick<Preparable, "kind" | "yUnit">;
+/** What a blank is multiplied by to be in the unit of a trace, 1000 from AU to mAU, or nothing where the two measure different things. */
+export function blankScale(t: Read, b: Read): number | undefined {
+  const [to, from] = [PART[t.yUnit], PART[b.yUnit]];
+  if (t.kind === "chrom" && b.kind === "chrom" && to && from && to[0] === from[0]) return from[1] / to[1];
+  return measures(t.kind, t.yUnit) === measures(b.kind, b.yUnit) ? 1 : undefined;
+}
+const reads = (t: Read): string => measures(t.kind, t.yUnit).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
 /** Each reading of an impedance belongs to a frequency, so none may move or go. A fit can leave some out instead. */
 export const canCut = (t: Pick<Preparable, "kind">): boolean => !isImpedance(t.kind);
 /** A resistance grows as the electrode gets smaller, so it is multiplied by the area. */
@@ -300,8 +310,10 @@ export function prepare(t: Pick<Preparable, "kind" | "yUnit" | "recorded"> & { x
   }
   if (p.blank && canBlank(t)) {
     const b = p.blank;
+    const scale = blankScale(t, b);
+    if (scale === undefined) return { ...raw, notes: [`${b.name} gives ${reads(b)} and this trace ${reads(t)}, so nothing was changed.`] };
     // a blank that was measured on the same instrument needs the same correction
-    const under = x.map((v) => valueAt(b, v) * (r && canCorrect(of) && !b.corrected ? byDetector(v) : 1));
+    const under = x.map((v) => scale * valueAt(b, v) * (r && canCorrect(of) && !b.corrected ? byDetector(v) : 1));
     const full = isPercent(b) ? 100 : 1;
     y = y.map((v, i) => (isLight(t) ? (under[i] > 0 ? (v / under[i]) * full : NaN) : v - b.times * under[i]));
     const had = x.length;

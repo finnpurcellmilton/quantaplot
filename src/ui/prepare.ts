@@ -1,7 +1,7 @@
 import { filterEdge, quietPart } from "../core/baseline";
 import { firstWays, curveName, sameWay } from "../core/sweeps";
-import { asMember, average, bareUnit, canBlank, canCharge, canCorrect, canCut, canPrepare, canSpread, canScatter, canShift, canSmooth, canSpike, canTurn, canWeigh, canWhole, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
-import { unitNow, unlike } from "../core/labels";
+import { asMember, average, bareUnit, blankScale, canBlank, canCharge, canCorrect, canCut, canPrepare, canSpread, canScatter, canShift, canSmooth, canSpike, canTurn, canWeigh, canWhole, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
+import { list as listed, scaledTitle, unitNow, unlike } from "../core/labels";
 import { figure } from "../core/working";
 import { isThermal, rateOfRamp, rateText } from "../core/thermal";
 import type { Trace } from "../core/trace";
@@ -309,12 +309,13 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     const lead = now.find(canBlank) ?? now[0];
     const divided = !canShift(lead);
     // a blank with a blank of its own could go round in a circle
-    const blanks = list.filter((t) => t.kind === lead.kind && t.xUnit === lead.xUnit && !t.prep?.blank && (t.kind !== "dsc" || (t.yUnit === lead.yUnit && !t.down === !lead.down)) && firstWays(list).includes(t) && !(firstWays(now).length === 1 && now.includes(t)));
+    const alike = list.filter((t) => t.kind === lead.kind && t.xUnit === lead.xUnit && !t.prep?.blank && (t.kind !== "dsc" || !t.down === !lead.down) && firstWays(list).includes(t) && !(firstWays(now).length === 1 && now.includes(t)));
+    const blanks = alike.filter((t) => blankScale(lead, t) !== undefined && scaledTitle(t) === scaledTitle(lead));
     const chosen = common((t) => t.prep?.blank?.id ?? (t.prep?.blank ? -1 : undefined));
     const gone = now.map((t) => t.prep?.blank).find((b) => b && !blanks.some((t) => t.id === b.id));
     const differs = chosen === undefined && now.some((t) => t.prep?.blank);
     const blank = choice(
-      [["", differs ? "Differs" : "None"], ...(gone ? [["kept", bare(gone.name)] as [string, string]] : []), ...blanks.map((t): [string, string] => [String(t.id), nameOf(t)])],
+      [["", differs ? "Differs" : "None"], ...(gone ? [["kept", bare(gone.name)] as [string, string]] : []), ...blanks.map((t): [string, string] => [String(t.id), `${nameOf(t)}${blankScale(lead, t) === 1 ? "" : ` (converted from ${t.yUnit} to ${lead.yUnit})`}`])],
       chosen === undefined ? "" : gone ? "kept" : String(chosen),
       divided ? "Divide by a blank" : "Subtract a blank",
       (v) => {
@@ -323,8 +324,8 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
         // a blank isn't usually wanted on the figure as well
         const ways = b ? waysIn(host.all(), b) : [];
         for (const w of ways) w.visible = false;
-        // with absorption and emission plotted together, a blank belongs to only one of them
-        set((t) => (b && (ways.includes(t) || t.kind !== b.kind) ? {} : { blank: b && blankFor(t, b, t.prep?.blank?.times ?? 1) }));
+        // with absorption and emission plotted together, or two detectors, a blank belongs to only one of them
+        set((t) => (b && (ways.includes(t) || t.kind !== b.kind || blankScale(t, b) === undefined) ? {} : { blank: b && blankFor(t, b, t.prep?.blank?.times ?? 1) }));
       },
     );
     const number = (label: string, value: number | undefined, change: (v: number | undefined) => void) => {
@@ -350,6 +351,8 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     if (now.some(canCorrect)) form.append(...corrections(now));
     const blanked = now.some(canBlank);
     if (blanked) form.append(field(divided ? "Divide by a blank" : lead.kind === "dsc" ? "Subtract an empty pan" : "Subtract a blank", blank));
+    const other = alike.filter((t) => !blanks.includes(t)).map(nameOf);
+    if (blanked && other.length) form.append(el("p", { className: "small" }, `In another unit, or in none, and so no blank for this: ${listed(other.length > 4 ? [...other.slice(0, 3), `${other.length - 3} more`] : other)}.`));
     if (!divided && now.some((t) => t.prep?.blank)) form.append(field("Blank times", number("Multiply the blank by", common((t) => t.prep?.blank?.times), (v) => set((t) => (t.prep?.blank ? { blank: { ...t.prep.blank, times: v ?? 1 } } : {})))));
     form.append(...charged.build(now, { set, common, field, all: host.all }), ...charges.build(now, { set, common, field, all: host.all }), ...weighed(now), ...baselines(now));
     if (!light) form.append(pair("Set to zero", "level", ["from", "to"]), field("Multiply by", number(now[0].kind === "dsc" ? "Multiply by, for a calibration" : "Multiply by, for a dilution", common((t) => t.prep?.times), (v) => set(() => ({ times: v })))));
@@ -414,7 +417,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
       const { mass, resistance, inner } = t.prep ?? {};
       const off = blank && (b && canCharge(b) ? blankFor(t, b, blank.times) : blank);
       const line = charge && isPhoto(t) ? lineFor(charge.line, t, host.all(), []) : null;
-      setPrep(t, { ...structuredClone(rest), ...(line && { charge: { ...charge!, at: line.at } }), ...(off && off.id !== t.id && { blank: off }), ...(mass !== undefined && { mass }), ...(resistance !== undefined && { resistance }), ...(inner && { inner }) });
+      setPrep(t, { ...structuredClone(rest), ...(line && { charge: { ...charge!, at: line.at } }), ...(off && off.id !== t.id && blankScale(t, off) !== undefined && { blank: off }), ...(mass !== undefined && { mass }), ...(resistance !== undefined && { resistance }), ...(inner && { inner }) });
     }
   }
 

@@ -48,7 +48,7 @@ core/impeded.ts GAS and FARADAY: 2 numbers, c2bf6dd86f89
 core/kramers.ts NEARER: 1.08
 core/labels.ts AMOUNT: 7 numbers, 1722dfb202b8
 core/lattice.ts ALLOWED: 10 numbers, 9415cd9771f0
-core/laws.ts LAWS: 36 numbers, 602667b83987
+core/laws.ts LAWS: 36 numbers, 24e0bdd5bd19
 core/levels.ts TABLE: 3632 numbers, 4d4507179358
 core/levels.ts SPLIT: 114 numbers, cd59f8fa1c04
 core/levels.ts RATIO: 6 numbers, 0b35f1307417
@@ -160,7 +160,7 @@ readers/impedance.ts PREFIX: 8 numbers, cbade58ce525
 readers/isotherm.ts PRESSURE: 9 numbers, 8dc3a8dfdac1
 readers/jasco.ts DATA: 1856
 readers/jasco.ts NM: 268435715
-readers/jasco.ts CHANNEL: 4 numbers, 52c9a07f3094
+readers/jasco.ts CHANNEL: 4 numbers, 336906f32ea0
 readers/jasco.ts MDEG_PER_DELTA_A: 32980
 readers/mattson.ts DATA: 512
 readers/mattson.ts at: 5 numbers, 4e7acf460f37
@@ -191,4 +191,5 @@ readers/text.ts LAYOUTS: 6 numbers, bb149912f5b3
 readers/thermal.ts CONSTANTS: 6 numbers, a05c97a7a1bf
 readers/thermal.ts BEFORE: 16 numbers, e85033392824
 readers/tiff.ts BYTES: 13 numbers, 05deac67026a
+readers/words.ts WORDS: 196 numbers, f465083324d9
 readers/xls.ts RECORD: 15 numbers, ea13ca2ed44d

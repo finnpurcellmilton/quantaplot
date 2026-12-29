@@ -143,7 +143,7 @@ describe("files of two-dimensional spectra", () => {
     const { ser, ...rest } = brukerPlane(fid);
     expect(ser.length).toBe(16 * 1024);
     await expect(from({ a: rest })).rejects.toThrow("neither the signals (ser) nor the spectrum (2rr)");
-    await expect(from({ a: { ...brukerPlane(fid, { extra: "##$FnTYPE= 2\n" }) } })).rejects.toThrow("only a part of the waits");
+    await expect(from({ a: { ...brukerPlane(fid, { extra: "##$FnTYPE= 2\n" }) } })).rejects.toThrow("non-uniform sampling (NUS), and the folder has no finished spectrum");
     await expect(from({ a: { ...brukerPlane(fid), acqu3s: letters("##END=\n") } })).rejects.toThrow("more than two dimensions");
     await expect(from({ a: brukerPlane(fid, { pulses: "t1ir" }) })).rejects.toThrow("relaxation times (T1 or T2), which can't be opened yet");
     await expect(openFile(jeolPlane(hsqc({ mode: "states" })).subarray(0, 90000), "cut.jdf")).rejects.toThrow("damaged");

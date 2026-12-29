@@ -25,6 +25,7 @@ npm test          # unit tests
 npm run validate  # measure data with known answers
 npm run build     # make the page in dist/
 npm run smoke     # drive the built page in Chrome
+npm run pictures  # make the pictures in docs/ from the built page
 ```
 
 It needs [Node](https://nodejs.org) 24 or later. `src/core` has the science and the drawing, with no browser code. `src/readers` turns files into spectra and pictures. `src/ui` is the page. [AGENTS.md](AGENTS.md) says more about how it is built, how to add something, and what is easy to get wrong. It is for people as much as for AI agents.

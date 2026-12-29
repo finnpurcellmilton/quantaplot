@@ -15,6 +15,7 @@
     "test": "vitest run",
     "constants": "node tests/constants.ts",
     "smoke": "node scripts/smoke.mjs",
+    "pictures": "node scripts/pictures.mjs",
     "validate": "node validation/run.mjs"
   },
   "devDependencies": {

@@ -13,6 +13,7 @@ Chemists use Quantaplot, and a chemist looks after it. So say in words that a ch
 | `tests` | Unit tests. `make*.ts` write files as instruments do, with made-up data | |
 | `validation` | Measurements of data with a known answer, and how far they may be out | |
 | `scripts/smoke.mjs` | The browser check. It drives the built page in Chrome, in lanes that run side by side | |
+| `scripts/pictures.mjs` | Makes the pictures of the guide from the built page. Each has an entry of its own there | |
 | `docs` | The guide | |
 
 The way of a measurement: a file, `openFile` (`readers/index.ts`), a `Trace` (`core/trace.ts`), a function in `core` that gives a `Report` (`core/working.ts`), and a `ToolPanel` (`ui/panel.ts`) that shows it. A `Report` has the results, the steps of the working, the reasons for doubt, the sources, and the sentences for a paper.
@@ -95,4 +96,5 @@ The term of the textbook and of the instrument's software comes first, and plain
 - **The sums in the working have to add up**, as a reader with a calculator would do them. `wrongSums` (`tests/sums.ts`) does all those in a text again, and the lane `kept` does so for every tool.
 - A lane gets the list of its errors as its parameter, for one that makes an error on purpose. One that stops is counted as failed, and the others go on.
 - On GitHub, some lanes also run in WebKit, which Safari is made of, and in Firefox (`ENGINE` in `scripts/smoke.mjs`). What fails there is only a warning.
+- If the page changes where a picture of the guide shows it, and before every release, make the pictures again: `npm run build`, then `npm run pictures`, which takes a few minutes, or `npm run pictures -- dots series` for some. Look at each one that changed, and at the text beside it.
 - If a number on the page changes, `CHANGELOG.md` says so under **Corrected**, with what the reader has to look at again.

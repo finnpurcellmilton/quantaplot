@@ -22,6 +22,14 @@ describe("the guide", () => {
     }
   });
 
+  test("scripts/pictures.mjs makes every picture that is shown, and no others", () => {
+    const made = [...text("scripts/pictures.mjs").matchAll(/^ {2}async "?([\w-]+)"?\(\) \{$/gm)].map(([, name]) => `${name}.png`).sort();
+    const shown = pages.flatMap((page) => [...text(page).matchAll(/!\[[^\]]*\]\((?:docs\/)?([\w-]+\.png)\)/g)].map(([, file]) => file));
+    expect(made.length).toBeGreaterThan(30);
+    expect([...new Set(shown)].sort()).toEqual(made);
+    expect(readdirSync(join(ROOT, "docs")).filter((f) => f.endsWith(".png")).sort()).toEqual(made);
+  });
+
   test("AGENTS.md names only files, words and commands that are there", () => {
     const code = ["src", "tests", "scripts"].flatMap((d) => readdirSync(join(ROOT, d), { recursive: true, encoding: "utf8" }).filter((f) => /\.(ts|mjs)$/.test(f)).map((f) => text(`${d}/${f}`))).join("\n");
     const { scripts } = JSON.parse(text("package.json"));

@@ -97,6 +97,7 @@ export function segments<T extends string>(row: HTMLElement, choices: (readonly 
   choices.forEach(([v, text, use], i) => {
     const b = row.children[i] as HTMLButtonElement;
     b.onclick = () => click(v);
+    b.dataset.key = v;
     if (use) {
       b.dataset.use = b.title = use;
       b.setAttribute("aria-label", text);

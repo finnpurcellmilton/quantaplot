@@ -242,8 +242,12 @@ interface Top {
   height: number;
 }
 
-/** Points that are the highest for `dx` columns and `dy` rows around them, from the highest down, by the size of their value. */
-function tops(z: ArrayLike<number>, nx: number, ny: number, least: number, dx: number, dy: number, most: number): Top[] {
+/**
+ * Points that are the highest for `dx` columns and `dy` rows around them, from the highest down, by the size of their value.
+ * Only those that stand out count for the number asked for: the noise in the column of a strong line has hundreds of tops,
+ * all of them higher than a weak peak elsewhere.
+ */
+function tops(z: ArrayLike<number>, nx: number, ny: number, least: number, dx: number, dy: number, most: number, stands: (t: Top) => boolean = () => true): Top[] {
   const out: Top[] = [];
   for (let j = 1; j < ny - 1; j++) {
     for (let i = 1; i < nx - 1; i++) {
@@ -254,17 +258,22 @@ function tops(z: ArrayLike<number>, nx: number, ny: number, least: number, dx: n
   }
   out.sort((a, b) => b.height - a.height);
   const kept: Top[] = [];
-  // a field of cells as large as the reach, so that only the neighbours have to be compared
-  const cells = new Map<string, Top[]>();
+  // a field of cells as large as the reach, so that each has room for one, and only the neighbours have to be compared
+  const wide = Math.floor(nx / dx) + 3;
+  const cells: (Top | undefined)[] = new Array(wide * (Math.floor(ny / dy) + 3));
+  let left = most;
   for (const t of out) {
-    if (kept.length >= most) break;
-    const [p, q] = [Math.floor(t.i / dx), Math.floor(t.j / dy)];
+    if (!left) break;
+    const cell = (Math.floor(t.j / dy) + 1) * wide + Math.floor(t.i / dx) + 1;
     let free = true;
-    for (let a = p - 1; a <= p + 1 && free; a++) for (let b = q - 1; b <= q + 1 && free; b++) free = !cells.get(`${a} ${b}`)?.some((o) => Math.abs(o.i - t.i) < dx && Math.abs(o.j - t.j) < dy);
+    for (let row = cell - wide; row <= cell + wide && free; row += wide) for (let c = row - 1; c <= row + 1 && free; c++) {
+      const o = cells[c];
+      free = !o || Math.abs(o.i - t.i) >= dx || Math.abs(o.j - t.j) >= dy;
+    }
     if (!free) continue;
+    cells[cell] = t;
     kept.push(t);
-    const key = `${p} ${q}`;
-    cells.set(key, [...(cells.get(key) ?? []), t]);
+    if (stands(t)) left--;
   }
   return kept;
 }
@@ -318,7 +327,8 @@ function phases(h: Hyper): { turns: [Turn, Turn]; peaks: Top[] } {
     return usual.get(i)!;
   };
   const [wide, high] = [12, 8];
-  const found = tops(size, nx, ny, 5 * scatter(size), wide, high, 400).filter((t) => t.i > nx * 0.02 && t.i < nx * 0.98 && t.height > 6 * usualIn(t.i));
+  const stands = (t: Top) => t.i > nx * 0.02 && t.i < nx * 0.98 && t.height > 6 * usualIn(t.i);
+  const found = tops(size, nx, ny, 5 * scatter(size), wide, high, 400, stands).filter(stands);
   // where there is little noise, the many bumps in the tails of a strong peak would do the same, a quarter of a turn off
   const peaks = found.filter((t) => !found.some((o) => o.height > 6 * t.height && (Math.abs(o.i - t.i) < wide || Math.abs(o.j - t.j) < high))).slice(0, 60);
   if (!peaks.length) return { turns: [{ zero: 0, first: 0 }, { zero: 0, first: 0 }], peaks };
@@ -749,7 +759,8 @@ export function crossPeaks(s: Sheet, p: Pick<Plane, "nuclei" | "mhz"> & Partial<
   const same = sameNucleus(p);
   // the lines of one peak of a COSY spectrum point up and down in turn, so its signs say nothing and all lines count
   const mixed = p.sort === "COSY";
-  const all = tops(s.z, s.nx, s.ny, least, dx, dy, most);
+  const stands = (t: Top) => t.height > 6 * columns[t.i] && t.height > 6 * rows[t.j];
+  const all = tops(s.z, s.nx, s.ny, least, dx, dy, most, stands);
   // the end of the recording leaves ripples of up to 3% on both sides of a peak
   const [gx, gy] = (s.grain ?? [0, 0]).map((g) => RIPPLES.far * g);
   const down = (t: Top) => s.z[t.j * s.nx + t.i] < 0;
@@ -762,14 +773,18 @@ export function crossPeaks(s: Sheet, p: Pick<Plane, "nuclei" | "mhz"> & Partial<
     for (let j = 2 * o.j - t.j - high; j <= 2 * o.j - t.j + high; j++) for (let i = Math.max(0, 2 * o.i - t.i - wide); i <= Math.min(s.nx - 1, 2 * o.i - t.i + wide); i++) most = Math.max(most, Math.abs(s.z[((j + 2 * s.ny) % s.ny) * s.nx + i]));
     return most > 0.4 * t.height;
   };
-  const ripple = (t: Top) => all.some((o) => {
-    if (o.height <= RIPPLES.rough * t.height) return false;
-    const [column, row] = [Math.abs(o.i - t.i) <= dx && Math.abs(o.j - t.j) < gy, Math.abs(o.j - t.j) <= dy && Math.abs(o.i - t.i) < gx];
-    return (column && rough(o, t)) || ((column || row) && o.height > RIPPLES.times * t.height && mirrored(o, t));
-  });
+  const ripple = (t: Top) => {
+    // from the highest down, so none after the first that is too low
+    for (const o of all) {
+      if (o.height <= RIPPLES.rough * t.height) break;
+      const [column, row] = [Math.abs(o.i - t.i) <= dx && Math.abs(o.j - t.j) < gy, Math.abs(o.j - t.j) <= dy && Math.abs(o.i - t.i) < gx];
+      if ((column && rough(o, t)) || ((column || row) && o.height > RIPPLES.times * t.height && mirrored(o, t))) return true;
+    }
+    return false;
+  };
   const edge = ofEdge(s, p.sort);
   const found = all
-    .filter((t) => t.height > 6 * columns[t.i] && t.height > 6 * rows[t.j])
+    .filter(stands)
     .map((t) => {
       const sign = mixed ? 1 : Math.sign(s.z[t.j * s.nx + t.i]);
       let [mi, mj] = [t.i, t.j];

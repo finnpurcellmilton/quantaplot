@@ -3,7 +3,7 @@ import { inOrder, pairsOf, pairText, pairsReport, pairsText, setApart, type Plan
 import { renderFigure } from "../src/core/figure";
 import { without, type NmrTrace } from "../src/core/nmrsignals";
 import { packSpectrum, unpackSpectrum } from "../src/core/pack";
-import { crossPeaks, developPlane, highest, levelAt, levelsFrom, lowest, skyline, startPlane, tellsGroups, usualLevels, type Mode, type Plane, type PlaneFid, type PlaneHow } from "../src/core/plane";
+import { crossPeaks, developPlane, highest, levelAt, levelsFrom, lowest, skyline, startPlane, tellsGroups, usualLevels, type Mode, type Plane, type PlaneFid, type PlaneHow, type Sheet } from "../src/core/plane";
 import type { PlaneLayer } from "../src/core/planedraw";
 import { keyNames, namesApart, planeCaption } from "../src/core/planetext";
 import { bestPlace, ceiling, gridFrom, offsetTo, planeWindow, solventOn } from "../src/core/planeview";
@@ -189,6 +189,27 @@ describe("cross peaks", () => {
     expect(text(HSQC)).toBe("^{1}H,^{13}C HSQC (400 MHz, CDCl_{3}): \u03b4_{H}/\u03b4_{C} 7.86/131.6 (CH or CH_{3}), 6.63/113.8 (CH or CH_{3}), 7.26/77.2 (CH or CH_{3}), 4.31/60.3 (CH_{2}), 1.36/14.4 (CH or CH_{3}).");
     expect(text(COSY)).toBe("^{1}H,^{1}H COSY (400 MHz, CDCl_{3}): \u03b4_{H}\u2013\u03b4_{H} 7.86\u20136.63, 4.31\u20131.36.");
     expect(pairsOf(HMBC).map((r) => `${r.x.toFixed(2)}/${r.y.toFixed(0)}`).sort()).toEqual(["1.36/60", "4.31/14", "4.31/167", "6.63/114", "6.63/120", "7.86/132", "7.86/151", "7.86/167"]);
+  });
+
+  it("lists weak peaks although the noise of strong ones fills their columns", () => {
+    const [nx, ny, step] = [1024, 1024, 3];
+    const [some, up] = [noise(3), noise(4)];
+    const z = Float32Array.from({ length: nx * ny }, () => 0.0008 * some());
+    const put = (i0: number, j0: number, high: number) => {
+      for (let j = Math.max(0, j0 - 9); j <= Math.min(ny - 1, j0 + 9); j++) for (let i = i0 - 6; i <= i0 + 6; i++) z[j * nx + i] += high * Math.exp(-0.5 * (((i - i0) / 1.5) ** 2 + ((j - j0) / step) ** 2));
+    };
+    // six methyl groups, whose noise of 3% is higher than the peaks that are looked for
+    for (let k = 0; k < 6; k++) {
+      put(100 + 40 * k, 150 + 60 * k, 1);
+      for (let j = 0; j < ny; j += step) put(100 + 40 * k, j, 0.03 * up());
+    }
+    const weak = Array.from({ length: 12 }, (_, k) => [620 + 25 * k, 200 + 60 * k]);
+    for (const [i, j] of weak) put(i, j, 0.015);
+    const sheet: Sheet = { z, nx, ny, x: [0, 10], y: [0, 200], grain: [2, step] };
+    const found = crossPeaks(sheet, { nuclei: ["1H", "13C"], mhz: [400, 100.6], sort: "HMBC" }, usualLevels(sheet).least);
+    const away = found.filter((q) => q.x > 4).map((q) => [(q.x / 10) * (nx - 1), (q.y / 200) * (ny - 1)]);
+    expect(away).toHaveLength(weak.length);
+    expect(weak.filter(([i, j]) => !away.some(([a, b]) => Math.abs(a - i) < 1 && Math.abs(b - j) < 2))).toEqual([]);
   });
 
   it("doesn\u2019t call the foot of a strong peak a CH2 group", () => {

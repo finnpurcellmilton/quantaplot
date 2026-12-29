@@ -25,7 +25,7 @@ export interface RunsTool extends ToolPanel {
 
 /** The peaks of chromatograms: their areas and what else is asked of them. */
 export function runsTool(p: Parts): RunsTool {
-  const { host, form, answer, field, check, number, pick, options, say, show, again } = p;
+  const { host, form, answer, field, check, number, pick, options, say, show, cut, again } = p;
   const start = () => ({
     trace: undefined as number | undefined,
     parting: "suit" as Parting,
@@ -196,7 +196,7 @@ export function runsTool(p: Parts): RunsTool {
     const drift = loose ? el("p", { className: "small", id: "runs-drift" }, `~ The baseline isn\u2019t clear under ${loose === 1 ? "one peak" : `${loose} peaks`}, so ${loose === 1 ? "its area depends" : "their areas depend"} on where the line ends. Select a peak to read more.`) : null;
     /** The working and the other runs, which depend on the names. */
     function below(): void {
-      while (top.nextSibling) top.nextSibling.remove();
+      cut(top);
       const plain = peakTable(t, rowsOf(t));
       answer.append(copyable(plain.head, plain.body, "runs-copy")[1]);
       if (drift) answer.append(drift);

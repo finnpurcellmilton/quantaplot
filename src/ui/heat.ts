@@ -24,7 +24,7 @@ export interface HeatTool extends ToolPanel {
 
 /** Peaks and glass transitions of DSC curves. */
 export function heatTool(p: Parts): HeatTool {
-  const { host, form, answer, field, check, number, pick, options, say, show, again } = p;
+  const { host, form, answer, field, check, number, pick, options, say, show, cut, again } = p;
   const start = () => ({
     trace: undefined as number | undefined,
     least: "2",
@@ -194,7 +194,7 @@ export function heatTool(p: Parts): HeatTool {
     answer.append(top);
     /** The working and the other curves, which depend on the names. */
     function below(): void {
-      while (top.nextSibling) top.nextSibling.remove();
+      cut(top);
       const all = rowsOf(t) ?? [];
       const r = rowNear(all, chosen.at);
       if (r) show(`${t.name}: ${r.name ?? usualName(chosen, down)} at ${degrees(chosen.at)} \u00b0C`, heatReport(t, r, extra(t, all)), { key: `heat ${t.id} ${chosen.at.toFixed(0)}`, traces: [t] });

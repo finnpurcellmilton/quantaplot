@@ -170,8 +170,10 @@ export interface Parts {
   pick(id: number | undefined, from: Trace[]): Trace;
   options(list: Trace[]): [string, string][];
   say(text: string): void;
-  /** Show the answer. Whoever keeps it keeps the tool and its settings, so everything that it depends on has to be in `state`. */
+  /** Put an answer on the page. Whatever is added to it stands above its working. Whoever keeps it keeps the tool and its settings, so everything that it depends on has to be in `state`. */
   show(title: string, r: Report, m: Measured): void;
+  /** Take away what stands below this in the answer, and the working, to write them anew. */
+  cut(after: Element): void;
   /** Fill in the answer again, and leave the form and the figure. */
   refresh(): void;
   /** Build the form and answer again, and the figure too. */

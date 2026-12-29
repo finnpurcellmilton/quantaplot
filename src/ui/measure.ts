@@ -193,8 +193,11 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   buttons.setAttribute("role", "group");
   buttons.setAttribute("aria-label", "What to measure");
   const form = el("div", { className: "form" });
-  const answer = el("div", { id: "answer" });
-  root.append(el("div", { className: "row head" }, el("h2", {}, "Measure"), buttons), form, answer);
+  const answer = el("div", { className: "answer" });
+  /** The working of the answer comes last, below the table of all traces that many tools add to their answer. */
+  const working = el("div", { className: "answer" });
+  const whole = el("div", { id: "answer" }, answer, working);
+  root.append(el("div", { className: "row head" }, el("h2", {}, "Measure"), buttons), form, whole);
 
   const check = (label: string, on: boolean, change: (on: boolean) => void) => {
     const box = el("input", { type: "checkbox", checked: on, onchange: () => change(box.checked) });
@@ -269,6 +272,8 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   /** Work the answer out, after its form was built if that is needed. A mistake in either stands in place of the answer, and the figure is drawn all the same. */
   function work(form?: () => void): void {
     answer.replaceChildren();
+    working.replaceChildren();
+    whole.hidden = !tool;
     current = null;
     try {
       form?.();
@@ -277,18 +282,25 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       else if (tool === "gap") gapResult();
       else if (tool === "yield") yieldResult();
       else if (tool) own[tool].result();
-      // a table of all traces, with the working of one of them
+      // a table of all traces, with an answer for one of them
       const [now, all] = [current as Measured | null, answer.querySelector("[id$='-all'], [id^='all-'], #sizes")];
-      if (many && now && all && tool && ONE.has(tool)) answer.append(many.mates(tool, rawOf(tool), { ...stateOf(tool, now.traces) }, now.traces[0], found!.cautions));
+      const doubts = many && now && all && tool && ONE.has(tool) ? [many.mates(tool, rawOf(tool), { ...stateOf(tool, now.traces) }, now.traces[0], found!.cautions)] : [];
+      whole.replaceChildren(answer, ...doubts, working);
       if (tool) nameTables(answer, TOOLS.find(([t]) => t === tool)![1]);
     } catch (e) {
       [current, found] = [null, null];
+      whole.replaceChildren(answer);
       answer.replaceChildren(instead(e));
     }
     if (more !== "strict") sayNew(tool ? spoken(answer) : "", "answer");
   }
 
   const say = (text: string) => answer.append(el("p", { className: "small" }, rich(text)));
+
+  function cut(after: Element): void {
+    while (after.nextSibling) after.nextSibling.remove();
+    working.replaceChildren();
+  }
 
   /** The plot itself shows this measurement, so its text has to describe it. */
   const plotted = () => tool === "gap" || (tool !== null && !ASIDE.has(tool) && other() !== null && (!TOLD.has(tool) || tool === "circuit" || other()!.view() !== null));
@@ -306,7 +318,9 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     const at = whereKept(now);
     if (at >= 0) kept[at] = now;
     const offers = many && ONE.has(t) ? [many.offer(t, rawOf(t), () => stateOf(t, m.traces), m.traces[0])] : [];
-    answer.append(...reportBlock(title, r, [plotted() && !TOLD.has(t) ? "" : keep(now), ...offers], m.above));
+    const [came, how] = reportBlock(title, r, [plotted() && !TOLD.has(t) ? "" : keep(now), ...offers], m.above);
+    answer.append(...came);
+    working.replaceChildren(...how);
   }
 
   /** Adds a measurement to the methods text, or takes it out. */
@@ -807,7 +821,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     page: more.page,
   });
 
-  const parts: Parts = { host, strict: more === "strict", form, answer, field, check, number, pick, options, say, show, refresh: result, again, rebuild: render };
+  const parts: Parts = { host, strict: more === "strict", form, answer, field, check, number, pick, options, say, show, cut, refresh: result, again, rebuild: render };
   const map = mapTool(parts);
   const elements = elementsTool(parts);
   const runs = runsTool(parts);

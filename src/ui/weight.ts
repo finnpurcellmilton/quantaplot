@@ -24,7 +24,7 @@ export interface WeightTool extends ToolPanel {
 
 /** The steps in which a sample loses mass on a thermobalance. */
 export function weightTool(p: Parts): WeightTool {
-  const { host, form, answer, field, check, number, pick, options, say, show, again } = p;
+  const { host, form, answer, field, check, number, pick, options, say, show, cut, again } = p;
   const start = () => ({
     trace: undefined as number | undefined,
     least: "1",
@@ -177,7 +177,7 @@ export function weightTool(p: Parts): WeightTool {
     const top = table(["", "Counts", "Name", "Step (\u00b0C)", "Loss", ...(mg ? ["Loss (mg)"] : []), ...(molar ? ["Loss (g/mol)"] : []), "Onset (\u00b0C)", "Fastest (\u00b0C)", "End (\u00b0C)"], body, "weight");
     answer.append(top);
     function below(): void {
-      while (top.nextSibling) top.nextSibling.remove();
+      cut(top);
       const all = rowsOf(t);
       const r = lossNear(all, chosen.at);
       const end = plain(set.end);

@@ -53,7 +53,7 @@ If you prepare both spectra of the first sample, such as with a blank, "Prepare 
 
 - **What couldn't be measured,** and why: no peak near the place, no edge, too few readings, or a file that can't be read.
 - **Values far from the others.** They are coloured in the table. How far is far depends on how many samples you have and how much they scatter. See [below](#how-far-is-far).
-- **The doubts of each measurement,** as you would see them under its working. A doubt that most samples share is said once, above the table.
+- **The doubts of each measurement,** as you would see them above its working. A doubt that most samples share is said once, above the table.
 - **Traces that don't fit in:** the same readings under two names, or a shorter range than most of the others.
 
 ## Good to know

@@ -21,8 +21,29 @@ const inYellow = (doubts: string[]) => doubts.map((d) => `<p><span style="${YELL
 export const copyLine = (line: HTMLElement, doubts: string[]): Promise<void> =>
   toClipboard(line.outerHTML + inYellow(doubts), [line, ...doubts.map((d) => shown(toCheck(d)))].map((e) => e.textContent).join("\n"));
 
-/** An answer with its working, and a button that copies both, with what there is to doubt. `more` goes beside that button, and cautions that are `above` aren't said again. */
-export function reportBlock(title: string, r: Report, more: (Node | string)[] = [], above: string[] = []): HTMLElement[] {
+/** Whether the working is folded away. It is open at first, and after that it stays as it was left, also on the next visit. */
+const KEY = "quantaplot-working-folded";
+let folded = false;
+try {
+  folded = localStorage.getItem(KEY) !== null;
+} catch {
+  // this browser doesn't let the page keep anything
+}
+function fold(to: boolean): void {
+  if (to === folded) return;
+  folded = to;
+  try {
+    to ? localStorage.setItem(KEY, "1") : localStorage.removeItem(KEY);
+  } catch {
+    // then it holds for this visit
+  }
+}
+
+/**
+ * An answer in two parts: what came out, with the cautions, and the working with a button that copies both, with what there is to doubt.
+ * `more` goes beside that button, and cautions that are `above` aren't said again.
+ */
+export function reportBlock(title: string, r: Report, more: (Node | string)[] = [], above: string[] = []): [HTMLElement[], HTMLElement[]] {
   const list = el("dl", { className: "results" });
   for (const v of r.results) {
     const value = el("dd", {}, el("b", {}, rich(v.value)));
@@ -31,17 +52,21 @@ export function reportBlock(title: string, r: Report, more: (Node | string)[] = 
   }
   const copied = el("span", { className: "small" });
   copied.setAttribute("role", "status");
-  const working = el("div", { className: "working" }, el("ol", {}, ...r.steps.map((s) => el("li", {}, rich(s)))));
-  for (const s of r.sources) working.append(el("p", { className: "small" }, el("a", { href: s.url, target: "_blank", rel: "noreferrer" }, s.text)));
+  const lines = [el("ol", {}, ...r.steps.map((s) => el("li", {}, rich(s)))), ...r.sources.map((s) => el("p", { className: "small" }, el("a", { href: s.url, target: "_blank", rel: "noreferrer" }, s.text)))];
+  const working = el("details", { className: "working", open: !folded }, el("summary", {}, `Working (${r.steps.length} ${r.steps.length === 1 ? "step" : "steps"})`), ...lines);
+  working.ontoggle = () => fold(!working.open);
   const copy = el("button", { type: "button", className: "quiet", id: "copy-working" }, "Copy the result and working");
   copy.onclick = async () => {
     try {
-      const lines = [el("p", {}, shown(title, "b")), ...r.results.map((v) => shown(`${v.name}: ${v.value}${v.note ? ` (${v.note})` : ""}`))];
-      await toClipboard(lines.map((p) => p.outerHTML).join("") + inYellow(r.cautions) + working.outerHTML, plainReport(title, r));
+      const came = [el("p", {}, shown(title, "b")), ...r.results.map((v) => shown(`${v.name}: ${v.value}${v.note ? ` (${v.note})` : ""}`))];
+      await toClipboard(came.map((p) => p.outerHTML).join("") + inYellow(r.cautions) + lines.map((l) => l.outerHTML).join(""), plainReport(title, r));
       copied.textContent = "Copied.";
     } catch (e) {
       copied.textContent = `That didn't work: ${(e as Error).message}`;
     }
   };
-  return [list, ...r.cautions.filter((c) => !above.includes(c)).map((c) => el("p", { className: "warn" }, rich(c))), el("h3", {}, "Working"), working, el("div", { className: "row" }, copy, ...more, copied)];
+  return [
+    [list, ...r.cautions.filter((c) => !above.includes(c)).map((c) => el("p", { className: "warn" }, rich(c)))],
+    [working, el("div", { className: "row" }, copy, ...more, copied)],
+  ];
 }

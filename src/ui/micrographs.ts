@@ -740,7 +740,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
     b.id = "keep-reading";
     const tell = () => (b.textContent = kept.has(key) ? "Take it out of the methods text" : "Add it to the methods text");
     tell();
-    answer.append(...reportBlock(r.title, r.report, view() ? [] : [b]));
+    answer.append(...reportBlock(r.title, r.report, view() ? [] : [b]).flat());
   }
 
   /* ---------- roughness ---------- */

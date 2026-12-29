@@ -408,7 +408,7 @@ tr[data-x]:hover > * { background: color-mix(in srgb, var(--accent) 9%, transpar
 #answer, .answer { grid-template-columns: minmax(0, 1fr); }
 #answer > *, .answer > * { margin: 0; }
 #answer:empty, .answer:empty { display: none; }
-#answer > button { justify-self: start; }
+.answer > button { justify-self: start; }
 /* warnings one after the other share a frame */
 :is(#answer, .answer) > .warn + .warn { margin-top: -.8rem; }
 #others-doubts > * { margin: 0; }
@@ -419,6 +419,7 @@ th .check { color: inherit; font-size: inherit; justify-content: flex-end; }
 .results dd { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .6rem; }
 .results b { font-size: 1.5rem; font-weight: 650; letter-spacing: -.01em; }
 .results dd span { color: var(--soft); }
+.working summary { font-size: .95rem; font-weight: 650; }
 .working ol { margin: 0; padding-left: 1.4rem; display: grid; gap: .45rem; max-width: 46rem; }
 sub, sup { line-height: 0; }
 .circuit { overflow-x: auto; }

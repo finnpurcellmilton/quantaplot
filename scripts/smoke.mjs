@@ -2683,6 +2683,19 @@ async function runs() {
   check("and is the same in every run", all.length === 6 && all.every((r) => near(r[2], 1, 1e9)) && near(all[5][2], 2043, 0.05), all.map((r) => r.join(" ")).join(" | "));
   await page.screenshot({ path: join(pictures, "runs.png"), fullPage: true });
 
+  // the working of one run stands below the table of all runs, and can be folded away for good
+  const working = page.locator("#answer .working");
+  const placed = await page.evaluate(() => Boolean(document.querySelector("#runs-all").compareDocumentPosition(document.querySelector("#answer .working")) & Node.DOCUMENT_POSITION_FOLLOWING));
+  check("the table of all runs stands above the working", placed && (await working.count()) === 1 && /^Working \(\d+ steps\)$/.test(await working.locator("summary").innerText()), await working.locator("summary").allInnerTexts().then((l) => l.join(" | ")));
+  await working.locator("summary").click();
+  await page.locator("#runs input[type=radio]").first().check();
+  await settled();
+  check("the working stays folded for the next answer", !(await working.getAttribute("open").then((v) => v !== null)) && (await page.locator("#copy-working").isVisible()));
+  await working.locator("summary").click();
+  await page.locator("#runs input[type=radio]").last().check();
+  await settled();
+  check("and open once it is opened", (await working.getAttribute("open")) !== null);
+
   // the ends of a peak, by hand
   const drag = async (a, b) => {
     // where minutes are, from the numbers at the axis

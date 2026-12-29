@@ -718,6 +718,8 @@ describe("samples of different kinds", () => {
     // two things were changed, and neither may be averaged away
     expect(sorts(each(["Dots * day 1", "Dots * day 2"], AMOUNTS))).toEqual(["Dots day 1 4", "Dots day 2 4"]);
     expect(sorts(each(["AIS * pH 7", "AIS * pH 8", "AIS * pH 9"], AMOUNTS))).toEqual(["AIS pH 7 4", "AIS pH 8 4", "AIS pH 9 4"]);
+    // a letter that says more than which repeat it was
+    expect(sorts(each(["Dots * a film", "Dots * b film"], HOURS))).toEqual(["Dots a film 4", "Dots b film 4"]);
     // names with markup stay as they are
     expect(sorts(each(["H_{2}O_{2} *", "KMnO_{4} *"], AMOUNTS))).toEqual(["H_{2}O_{2} 4", "KMnO_{4} 4"]);
     // a sample of another kind at an amount that the series has too
@@ -729,7 +731,7 @@ describe("samples of different kinds", () => {
   it("aren't seen in repeats, blanks and single samples", () => {
     for (const names of [
       each(["Dots * a", "Dots * b", "Dots *c"], HOURS), each(["Dots * 1", "Dots * 2", "Dots * (3)", "Dots *"], HOURS), each(["Dots * run 2", "Dots run 3 *", "Dots rep_b *", "Dots * replicate 1", "dots *"], HOURS),
-      each(["Dots_*_01", "Dots_*_02"], ["0h", "24h"]), each(["Dots *", "Dots * - Copy", "Dots * - Copy (2)"], HOURS), each(["* AIS", "* AIS #2"], AMOUNTS), each(["pH * dye", "ph_* dye rep 2"], ["4.5", "7", "9.2"]),
+      each(["Dots_*_01", "Dots_*_02"], ["0h", "24h"]), each(["Dots * a emission", "Dots * b emission"], HOURS), each(["Dots_*_1_em_corr", "Dots_*_2_em_corr"], HOURS), each(["Dots * (1) PL", "Dots * (2) PL"], HOURS), each(["Dots *", "Dots * - Copy", "Dots * - Copy (2)"], HOURS), each(["* AIS", "* AIS #2"], AMOUNTS), each(["pH * dye", "ph_* dye rep 2"], ["4.5", "7", "9.2"]),
       ["blank", "no KI", "KI 0 mM", "KI 5 mM", "KI 10 mM", "KI 5 mM b"], ["0 mM", "5 mM", "10 mM"], ["Std 1 uM", "Std 2 uM", "Std 4 uM", "Stock 8 uM"],
       // every sample with a mark of its own: the marks say nothing about kinds
       ["S1 5 mM", "S2 5 mM", "S3 10 mM", "S4 10 mM"], ["dye 5 mM 10-31-22", "dye 5 mM 10-35-10", "dye 10 mM 10-41-07"],

@@ -2,6 +2,7 @@ import { findBands } from "./bands";
 import { absorbance, treated } from "./infrared";
 import { list as joined, scaledTitle } from "./labels";
 import { flatTop } from "./peak";
+import { MEASURED } from "./samples";
 import { toUnit, usable, valueAt, type Points } from "./process";
 import type { Spectrum, XUnit } from "./types";
 import { convertX, isInfrared, isPhoton } from "./units";
@@ -403,6 +404,9 @@ function placeIn(name: string, along: number): number {
 /** Words that count repeats, with their number or letter: "run 2", "rep_b", "#3" and "Copy (2)". */
 const COUNTED = /(?<![a-z\d])(?:(?:rep(?:eat|licate)?|run|scan|no\.?|nr\.?)[\s._-]*\(?(?:\d{1,3}|[a-h])\)?|#\s?\d{1,3}|copy(?:\s*\(\d+\))?)(?![a-z\d])/gi;
 
+/** The letter or number of a repeat right behind the amount. Only what was measured can stand after it, as in "Dots 5 mM b emission". */
+const REPEAT = new RegExp(`^[\\s_-]*\\(?(?:\\d{1,2}|[a-h])\\)?(?=(?:[\\s._-]+(?:${MEASURED}))*\\s*$)`, "i");
+
 /**
  * A name without its amount and without what counts repeats, so that it is the same for all samples of one kind: "Dots" for "Dots 5 mM b".
  * A letter or a number counts repeats where it stands right behind the amount. Further from it, it can be a part of the name.
@@ -410,7 +414,7 @@ const COUNTED = /(?<![a-z\d])(?:(?:rep(?:eat|licate)?|run|scan|no\.?|nr\.?)[\s._
 export function stemOf(name: string, amount?: Partial<Token>): string {
   const [from, to] = [amount?.from, amount?.to].map((v) => (v === undefined ? undefined : placeIn(name, v)));
   const before = from === undefined ? name.replace(/(?:[\s_-]*\(?\d{1,3}\)?|[\s_-]+[a-h])$/i, "") : name.slice(0, from).replace(/(?<![a-z\d])(?:ph[\s_=]*|[ct]\s?=\s?)$/i, "");
-  const behind = to === undefined ? "" : name.slice(to).replace(/^[\s_-]*\(?(?:\d{1,2}|[a-h])\)?\s*$/i, "");
+  const behind = to === undefined ? "" : name.slice(to).replace(REPEAT, "");
   return `${before} ${behind}`.replace(COUNTED, " ").replace(/\(\s*\)|\[\s*\]|\s+|_+(?!\{)/g, " ").replace(/ {2,}/g, " ").replace(/^[\s,;:=.-]+|[\s,;:=.(-]+$/g, "");
 }
 

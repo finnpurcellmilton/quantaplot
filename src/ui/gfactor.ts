@@ -5,7 +5,7 @@ import type { Spectrum } from "../core/types";
 import { figure, peakRows } from "../core/working";
 import { exampleCd } from "../example";
 import { choice, el, pointing, rich, table } from "./dom";
-import { taken, type Parts, type ToolPanel, type View } from "./panel";
+import { bandAt, taken, type Parts, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 
 export function gTool(p: Parts): ToolPanel {
@@ -103,21 +103,15 @@ export function gTool(p: Parts): ToolPanel {
     let most = 0;
     for (let i = 1; i < s.x.length; i++) if (Math.abs(s.y[i]) > Math.abs(s.y[most])) most = i;
     const largest = rows.length ? rows.reduce((a, b) => (Math.abs(gAt(s, b.x)?.g ?? 0) > Math.abs(gAt(s, a.x)?.g ?? 0) ? b : a)) : undefined;
-    const band = rows.find((r) => r.at === set.at) ?? largest;
+    const band = bandAt(rows, set.at, (r) => r.at, 0.02 * (s.x[s.x.length - 1] - s.x[0])) ?? largest;
     const typed = n(set.typed);
     if (rows.length) answer.append(bands(s, rows, typed === undefined ? band : undefined));
     const x = typed ?? band?.x ?? s.x[most];
     const r = gReport(o, s, x);
     const behind = [o.cd, o.absorbance, o.cdBlank, o.absorbanceBlank].filter((t) => t !== undefined) as Trace[];
-    if (r) show(`g-factor of ${o.cd.name}`, r, { key: `g ${behind[0].id} ${x}`, traces: behind, again: () => fresh(o, x) });
+    if (r) show(`g-factor of ${o.cd.name}`, r, { key: `g ${behind[0].id} ${x}`, traces: behind });
     else say(`There is no usable g-factor at ${typed} nm.`);
     answer.append(el("button", { type: "button", id: "keep-g", onclick: () => host.add([asTrace(`${o.cd.name} (g)`, s)]) }, "Keep g as a trace"));
-  }
-
-  /** From the readings of the moment, which may have been prepared since. */
-  function fresh(o: GInput, x: number) {
-    const s = gSpectrum(o);
-    return typeof s === "string" ? null : gReport(o, s, x);
   }
 
   function bands(s: GSpectrum, rows: { at: number; x: number }[], chosen: { at: number } | undefined): HTMLElement {

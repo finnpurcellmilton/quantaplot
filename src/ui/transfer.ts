@@ -129,15 +129,7 @@ export function transferTool(p: Parts): ToolPanel {
     const o = input();
     const t = transfer(o);
     if (typeof t === "string") return say(t);
-    const solvent = nameOf();
-    show(`${o.donor.name} to ${o.acceptor.name}, energy transfer`, transferReport(o, t, solvent), {
-      key: `transfer ${o.donor.id} ${o.acceptor.id}`,
-      traces: [o.donor, o.acceptor],
-      again: () => {
-        const now = transfer(o);
-        return typeof now === "string" ? null : transferReport(o, now, solvent);
-      },
-    });
+    show(`${o.donor.name} to ${o.acceptor.name}, energy transfer`, transferReport(o, t, nameOf()), { key: `transfer ${o.donor.id} ${o.acceptor.id}`, traces: [o.donor, o.acceptor] });
   }
 
   function view(): View | null {

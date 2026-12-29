@@ -182,12 +182,7 @@ export function crossTool(p: Parts): CrossTool {
       }
     } }, "Copy for a paper");
     answer.append(el("h3", {}, "For a paper"), line, el("div", { className: "row" }, copy, copied));
-    const report = () => {
-      const now = listed(t);
-      return now.length ? pairsReport(t, now, nameOf, doubted(t)) : null;
-    };
-    const r = report();
-    if (r) show(`${t.name}, ${same ? "pairs" : "cross peaks"}`, r, { key: `cross ${t.id}`, traces: [t], again: report });
+    if (reported.length) show(`${t.name}, ${same ? "pairs" : "cross peaks"}`, pairsReport(t, reported, nameOf, doubted(t)), { key: `cross ${t.id}`, traces: [t] });
   }
 
   return {

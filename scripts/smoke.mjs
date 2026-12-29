@@ -354,6 +354,124 @@ async function typing() {
   check("after a trace is removed, the keyboard is on the next one", /^Remove /.test(next ?? ""), String(next));
 }
 
+/**
+ * What is in the text for Word is measured again from its settings and never taken from memory. So whatever was done to
+ * the data since, the text, the tool and the same work opened again have to say the same. The tools are those that the
+ * page shows, so one that is new is tried without a line here, as soon as an example has something for it.
+ */
+async function kept() {
+  const kinds = ["nmr2d", "spectra", "xps", "xrd", "eis", "gas", "scan", "cd", "sizes", "infrared", "nmr", "chrom", "cv", "dsc", "tga", "decay", "edx"];
+  const [off, count] = [[], { kept: 0, moved: 0, drawn: 0 }];
+  // it goes on in the page itself, as there is a lot of it
+  const install = () => {
+    const all = (s) => [...document.querySelectorAll(s)];
+    const rest = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+    const press = async (s, name) => void (all(s).find((b) => b.textContent === name).click(), await rest());
+    const put = async (e, v) => {
+      e.value = v;
+      for (const what of ["input", "change"]) e.dispatchEvent(new Event(what, { bubbles: true }));
+      await rest();
+    };
+    const tabs = () => (document.querySelector("#tabs").checkVisibility() ? all("#tabs button").map((b) => b.textContent) : [""]);
+    const turn = async (tab) => tab && press("#tabs button", tab);
+    const tool = async (name, open) => all("#tools button[aria-pressed=true]").some((b) => b.textContent === name) !== open && press("#tools button", name);
+    window.told = (...parts) => parts.flatMap((part) => all(`#writeup [aria-label="${part}"] > p`).map((p) => p.textContent));
+    window.walk = async (keep) => {
+      const out = [];
+      for (const tab of tabs()) {
+        await turn(tab);
+        for (const name of all("#tools button").map((b) => b.textContent)) {
+          await tool(name, true);
+          const b = document.querySelector("#keep-measurement");
+          out.push({ tab, name, button: b?.textContent, answer: !!document.querySelector("#copy-working"), told: told("Results") });
+          if (keep) b?.click();
+          await tool(name, false);
+        }
+      }
+      return out;
+    };
+    /** Give the traces of a tab other names and numbers, as far as the page lets that be done. */
+    const change = async (tab, k, over = 5 + 16 * k) => {
+      await turn(tab);
+      const name = document.querySelector("#list .name");
+      await put(name, `${name.value} ${k}`);
+      const [card, wide, contour] = ["#prepare", '[aria-label="Frequency of the nucleus, in MHz"]', "#plane-low"].map((s) => document.querySelector(s));
+      if (wide?.checkVisibility()) await put(wide, String(1.1 * Number(wide.value)));
+      if (contour.checkVisibility()) await put(contour, String(k));
+      if (card.hidden) return;
+      card.open = true;
+      await rest();
+      const inside = (label) => card.querySelector(`[aria-label^="${label}"]`);
+      if (inside("Smooth over")) await put(inside("Smooth over"), String(over));
+      if (inside("Multiply by, for")) await put(inside("Multiply by, for"), String(1 + k));
+    };
+    window.changeAll = async (k, over) => {
+      for (const tab of tabs()) await change(tab, k, over);
+    };
+    /** Change the traces while a tool that draws a plot of its own is open in another panel, and go back to it. */
+    window.beside = async (tab, name, k) => {
+      await turn(tab);
+      await tool(name, true);
+      document.querySelector("#add-panel").click();
+      await rest();
+      await change(tab, k);
+      const out = [told("Results", "Methods")];
+      all("#panels .segments button")[1].click();
+      await rest();
+      out.push(told("Results", "Methods"));
+      await tool(name, false);
+      all("#panels .segments button")[0].click();
+      await rest();
+      all("#panel-list .remove").at(-1).click();
+      await rest();
+      return out;
+    };
+  };
+  const differ = (a, b) => a.length !== b.length || a.some((line, i) => line !== b[i]);
+  const say = (a, b) => [a, b].map((list, i) => list.find((line) => !(i ? a : b).includes(line)) ?? "nothing else").map((v) => `"${v.slice(0, 160)}"`).join(" and then ");
+  const work = async () => {
+    for (let kind = kinds.shift(); kind; kind = kinds.shift()) {
+      const page = await open();
+      const start = async () => {
+        await page.evaluate(install);
+        await page.evaluate(() => (document.querySelector("#writeup").open = true));
+      };
+      await showExample(page, `#examples [data-of="${kind}"]`);
+      await start();
+      const first = (await page.evaluate(() => walk(true))).filter((q) => q.button);
+      const before = await page.evaluate(() => told("Results"));
+      // the peaks of a pattern that was smoothed over many readings take half a minute to fit
+      await page.evaluate((over) => changeAll(1, over), kind === "xrd" ? 5 : undefined);
+      const after = await page.evaluate(() => told("Results"));
+      const whole = await page.evaluate(() => told("Results", "Methods"));
+      const tools = await page.evaluate(() => walk(false));
+      for (const q of tools.filter((o) => first.some((f) => f.tab === o.tab && f.name === o.name))) {
+        count.kept++;
+        if (!q.button?.startsWith("Take it out")) off.push(`${kind} ${q.name}: "${q.button}", though it was added`);
+        else if (differ(after, q.told)) off.push(`${kind} ${q.name}: the text says ${say(after, q.told)}`);
+      }
+      count.moved += after.filter((line) => !before.includes(line)).length;
+      const [file] = await Promise.all([page.waitForEvent("download"), page.click("#work")]);
+      const path = join(pictures, `kept-${kind}.quantaplot`);
+      await file.saveAs(path);
+      await page.goto(`http://localhost:${port}/`);
+      await page.setInputFiles("#file", path);
+      await page.waitForFunction(() => document.querySelector("#empty").hidden);
+      await start();
+      const opened = await page.evaluate(() => told("Results", "Methods"));
+      if (differ(whole, opened)) off.push(`${kind}, opened again: ${say(whole, opened)}`);
+      for (const [i, q] of tools.filter((o) => o.answer && !o.button).entries()) {
+        const [there, here] = await page.evaluate((o) => beside(...o), [q.tab, q.name, 1 + (i % 2)]);
+        count.drawn++;
+        if (differ(there, here)) off.push(`${kind} ${q.name}, in another panel: ${say(there, here)}`);
+      }
+      await page.close();
+    }
+  };
+  await Promise.all([work(), work(), work(), work()]);
+  check("what is kept for the text is what its tool says now, and what work that is opened again says", !off.length && count.kept > 20 && count.moved > 15 && count.drawn > 10, `${Object.entries(count).map(([k, n]) => `${n} ${k}`).join(", ")}${off.length ? `. ${off.join(" | ")}` : ""}`);
+}
+
 /** Projects, workbooks and ChemDraw files, and work that is saved and opened again. */
 async function saving() {
   let page = await open();
@@ -4951,7 +5069,7 @@ async function student() {
 }
 
 try {
-  const lanes = { layout, laptop, fingers, typing, plotting, writing, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, student };
+  const lanes = { layout, laptop, fingers, typing, plotting, writing, kept, equations, infrared, saving, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, student };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs
   const waiting = [...some];

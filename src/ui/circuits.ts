@@ -69,14 +69,7 @@ export function impedanceTools(p: Parts): ImpedanceTools {
     change(v as "fit" | "zoom");
     host.redraw();
   }));
-  function told(t: Trace, key: string, make: () => Report | string): void {
-    const r = make();
-    if (typeof r === "string") return say(r);
-    show(t.name, r, { key, traces: [t], again: () => {
-      const v = make();
-      return typeof v === "string" ? null : v;
-    } });
-  }
+  const told = (t: Trace, key: string, r: Report | string): void => (typeof r === "string" ? say(r) : show(t.name, r, { key, traces: [t] }));
 
   /** Differences in % of the impedance, against the frequency. */
   function apart(t: Trace, z: Impedance, off: { re: Float64Array; im: Float64Array }, limit?: number): Series[] {
@@ -129,10 +122,8 @@ export function impedanceTools(p: Parts): ImpedanceTools {
       if (!all.length) return say(NONE);
       const t = pick(test.trace, all);
       const [range, limit] = [rangeOf(test), limitNow()];
-      told(t, `kk ${t.id}`, () => {
-        const z = readings(t, range);
-        return z ? checkReport(t, z, limit) : NONE;
-      });
+      const z = readings(t, range);
+      told(t, `kk ${t.id}`, z ? checkReport(t, z, limit) : NONE);
       const mine = plotted(t);
       if (mine.length < 2) return;
       everyone("kk-all", ["Spectrum", "Check", "Typical difference (%)", "Largest difference (%)", "Readings that are off", "Range that passes (Hz)"], mine.map((o) => {
@@ -296,7 +287,7 @@ export function impedanceTools(p: Parts): ImpedanceTools {
       drawing.innerHTML = circuitDrawing(c, `Circuit: ${flat(circuitText(c))}`); // made of numbers and of names that are in the program
       answer.append(drawing);
       const [cell, limit] = [cellFor(t), limitNow()];
-      told(t, `circuit ${t.id}`, () => circuitReport(t, fit, judge(z, fit, limit, compared(z)), cell));
+      told(t, `circuit ${t.id}`, circuitReport(t, fit, judge(z, fit, limit, compared(z)), cell));
       if (tried) answer.append(el("h3", {}, "Other circuits"), others(tried, c), el("p", { className: "small" }, bent ? `The Kramers\u2013Kronig check, which suits any cell that doesn\u2019t change, leaves about ${percent(tried.floor)} as well.` : `The readings scatter by about ${percent(tried.floor)}, so circuits that come down to that fit equally well.`));
       const mine = plotted(t);
       if (mine.length > 1) every(mine, c);

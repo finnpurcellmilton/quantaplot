@@ -74,7 +74,7 @@ export function scatterTools(p: Parts): ScatterTools {
       if (!list.length) return say("This needs a distribution of particle sizes. If you have one, check what it is set to in the list of traces.");
       const t = pick(sizes.trace, list);
       const mates = repeatsOf(t, list);
-      show(t.name, sizesReport(t, mates), { key: `sizes ${t.id}`, traces: [t, ...mates.filter((o) => o !== t)], again: () => sizesReport(t, mates) });
+      show(t.name, sizesReport(t, mates), { key: `sizes ${t.id}`, traces: [t, ...mates.filter((o) => o !== t)] });
       const all = list.filter((o) => o.visible || o === t);
       if (all.length < 2) return;
       const names = options(all).map(([, n]) => n);
@@ -145,7 +145,7 @@ export function scatterTools(p: Parts): ScatterTools {
       const [use, end] = [typed(), until()];
       const r = cumulantReport(t, use, end);
       if (!r) return say("No decay could be fitted here. A correlogram has to start above zero and fall.");
-      show(t.name, r, { key: `cumulants ${t.id}`, traces: [t], again: () => cumulantReport(t, use, end) });
+      show(t.name, r, { key: `cumulants ${t.id}`, traces: [t] });
       const all = list.filter((o) => o.visible || o === t);
       if (all.length < 2) return;
       const names = options(all).map(([, n]) => n);
@@ -246,10 +246,7 @@ export function scatterTools(p: Parts): ScatterTools {
       const [mates, use] = [repeatsOf(t, list), asked()];
       const r = zetaReport(t, use, mates);
       if (typeof r === "string") return say(r);
-      show(t.name, r, { key: `zeta ${t.id}`, traces: [t, ...mates.filter((o) => o !== t)], again: () => {
-        const v = zetaReport(t, use, mates);
-        return typeof v === "string" ? null : v;
-      } });
+      show(t.name, r, { key: `zeta ${t.id}`, traces: [t, ...mates.filter((o) => o !== t)] });
       const all = list.filter((o) => o.visible || o === t);
       if (all.length < 2) return;
       const names = options(all).map(([, n]) => n);

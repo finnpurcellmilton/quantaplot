@@ -18,7 +18,7 @@ import { createNmrSteps, place } from "./nmrsteps";
 import { createImpedances } from "./impedances";
 import { createPlanes, isPlane } from "./planes";
 import { createNotes } from "./notes";
-import type { Remember } from "./panel";
+import type { Made } from "./panel";
 import { createPlaneSteps } from "./planesteps";
 import { createStructures } from "./structures";
 import type { Trace } from "../core/trace";
@@ -240,7 +240,7 @@ export const writeup = createWriteup($<HTMLDetailsElement>("writeup"), {
   shown: () => (several() ? each(told) : told(0)),
   measured() {
     const behind: Trace[] = [];
-    const onFigure: Remember[] = [];
+    const onFigure: Made[] = [];
     const plotted: ReturnType<typeof micrographs.onFigure> = [];
     const pictures: NonNullable<ReturnType<typeof micrographs.current>>[] = [];
     each(() => {
@@ -253,9 +253,9 @@ export const writeup = createWriteup($<HTMLDetailsElement>("writeup"), {
       plotted.push(...micrographs.onFigure());
       pictures.push(picture);
     });
-    const { written, traces: used } = measure.written(onFigure);
+    const { written, traces: used, lost } = measure.written(onFigure);
     const more = micrographs.written(plotted, pictures);
-    return { written: [...written, ...more.written], traces: [...new Set([...behind, ...used])], about: more.about };
+    return { written: [...written, ...more.written], traces: [...new Set([...behind, ...used])], about: more.about, lost };
   },
   async figure() {
     const f = figureNow(Number(select("dpi").value), several());

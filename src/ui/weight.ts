@@ -176,14 +176,10 @@ export function weightTool(p: Parts): WeightTool {
     answer.append(top);
     function below(): void {
       while (top.nextSibling) top.nextSibling.remove();
-      const report = () => {
-        const all = rowsOf(t);
-        const r = lossNear(all, chosen.at);
-        const end = plain(set.end);
-        return r ? lossReport(t, all, r, { molar: molarMassOf(set.molar), ...(end !== undefined && { end }) }) : null;
-      };
-      const r = report();
-      if (r) show(`${t.name}: ${lossNear(rowsOf(t), chosen.at)?.name ?? "step"} at ${degrees(chosen.at, 0)} \u00b0C`, r, { key: `weight ${t.id}`, traces: [t], again: report });
+      const all = rowsOf(t);
+      const r = lossNear(all, chosen.at);
+      const end = plain(set.end);
+      if (r) show(`${t.name}: ${r.name ?? "step"} at ${degrees(chosen.at, 0)} \u00b0C`, lossReport(t, all, r, { molar: molarMassOf(set.molar), ...(end !== undefined && { end }) }), { key: `weight ${t.id}`, traces: [t] });
       answer.append(...ends(t));
     }
     below();

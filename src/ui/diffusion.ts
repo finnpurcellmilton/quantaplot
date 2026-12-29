@@ -9,7 +9,7 @@ import { GAPS } from "../core/writeup";
 import { SOLVENT } from "../core/shifts";
 import { choice, copyable, el, pointing, table } from "./dom";
 import { afterLeaving } from "./leaving";
-import { taken, type Parts, type ToolPanel, type View } from "./panel";
+import { bandAt, taken, type Parts, type ToolPanel, type View } from "./panel";
 import { dosyOf } from "./planes";
 
 export interface DiffusionTool extends ToolPanel {
@@ -104,7 +104,9 @@ export function diffusionTool(p: Parts): DiffusionTool {
   }
   const change = (t: DosyTrace, row: Row, to: Partial<Part>) => keep(t, partsOf(t).map((q) => (q.from === row.part.from && q.to === row.part.to ? { ...q, ...to } : q)));
   const later = (work: () => void) => afterLeaving(answer, work);
-  const picked = (all: Row[]) => all.find((r) => r.part.from === set.at) ?? all.filter((r) => r.decay && r.part.on).sort((a, b) => Math.max(...b.areas) - Math.max(...a.areas))[0] ?? all.find((r) => r.decay);
+  /** The signal that was chosen, which can begin a little elsewhere once the spectrum was treated in another way. */
+  const asked = (all: Row[]) => bandAt(all, set.at, (r) => r.part.from, digits(current()) === 2 ? 0.05 : 0.5);
+  const picked = (all: Row[]) => asked(all) ?? all.filter((r) => r.decay && r.part.on).sort((a, b) => Math.max(...b.areas) - Math.max(...a.areas))[0] ?? all.find((r) => r.decay);
   const kindsIn = (t: DosyTrace): Kind[] => kindsOf(dosyOf(t).map.peaks, t.dosy.mhz).slice(0, 26);
   const strongest = (k: Kind) => k.peaks.reduce((a, q) => (q.height > a.height ? q : a));
   /** What is known of each kind. It stays with the peak that it was given for, as D changes when the gradients are calibrated. */
@@ -152,6 +154,7 @@ export function diffusionTool(p: Parts): DiffusionTool {
     const c = conditionsOf(d, set);
     const now = picked(all);
     const dp = digits(t);
+    if (p.strict && set.at !== undefined && !asked(all)) return say(`No signal was found near ${minus(set.at.toFixed(dp))} ppm.`);
     const input = (e: HTMLInputElement, key: string, label: string) => {
       e.dataset.key = key;
       e.setAttribute("aria-label", label);
@@ -236,12 +239,7 @@ export function diffusionTool(p: Parts): DiffusionTool {
     /* ---------- the working ---------- */
 
     if (!now?.decay) return say("No decay could be fitted. Choose another part of the spectrum.");
-    const report = () => {
-      const r = rowsOf(t).find((q) => q.part.from === now.part.from);
-      return r?.decay ? diffusionReport(t.dosy, r, { areas: r.areas, decay: r.decay }, conditionsOf(t.dosy, set)) : null;
-    };
-    const r = report();
-    if (r) show(`${t.name}, signal at ${minus(now.at.toFixed(dp))} ppm`, r, { key: `diffusion ${t.id} ${now.part.from.toFixed(3)}`, traces: [t], again: report });
+    show(`${t.name}, signal at ${minus(now.at.toFixed(dp))} ppm`, diffusionReport(t.dosy, now, { areas: now.areas, decay: now.decay }, conditionsOf(t.dosy, set)), { key: `diffusion ${t.id} ${now.part.from.toFixed(3)}`, traces: [t] });
   }
 
   /** Areas against the strength of the gradients, on a logarithmic axis on which one kind of molecule gives a straight line. */
@@ -286,7 +284,7 @@ export function diffusionTool(p: Parts): DiffusionTool {
     dragFits: () => false,
     dragged: () => {},
     reset: () => void (set = start()),
-    state: (of) => (of ? { ...set, trace: of[0].id } : set),
+    state: (of) => (of ? { ...set, trace: of[0].id, at: picked(rowsOf(of[0] as DosyTrace))?.part.from } : set),
     load(saved) {
       set = taken(start(), saved);
       if (set.plot !== "decay") set.plot = "map";

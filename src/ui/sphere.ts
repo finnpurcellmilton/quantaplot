@@ -135,14 +135,7 @@ export function sphereTool(p: Parts, way: () => HTMLElement): ToolPanel {
     if (typeof o === "string") return say(o);
     const r = sphereYield(o);
     if (typeof r === "string") return say(r);
-    show(`Absolute quantum yield of ${o.sample.band.name}`, sphereReport(o, r, corrected(o)), {
-      key: `sphere ${o.sample.band.id}`,
-      traces: o.traces,
-      again: () => {
-        const now = sphereYield(o);
-        return typeof now === "string" ? null : sphereReport(o, now, corrected(o));
-      },
-    });
+    show(`Absolute quantum yield of ${o.sample.band.name}`, sphereReport(o, r, corrected(o)), { key: `sphere ${o.sample.band.id}`, traces: o.traces });
   }
 
   /** The scans over each other, with the emission as many times higher as it takes to see it beside the excitation. */

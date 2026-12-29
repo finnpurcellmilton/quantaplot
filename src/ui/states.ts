@@ -244,14 +244,7 @@ export function statesTool(p: Parts): ToolPanel {
       }
     }
     const others = overOthers(part(t, rangeOf(t)), input(t, statesOf(f, w)), f);
-    // the settings of this moment, with the readings of the moment it is written
-    const kept = structuredClone(w);
-    const report = () => {
-      const now = chosen(t, kept);
-      return typeof now === "string" ? null : stateReport({ trace: t, core: coreOf(t), range: rangeOf(t, kept), input: input(t, statesOf(now, kept), kept), fit: now, others });
-    };
-    const r = report();
-    if (r) show(`${t.name}, fitted states`, r, { key: `states ${t.id}`, traces: [t], again: report });
+    show(`${t.name}, fitted states`, stateReport({ trace: t, core: metal, range: rangeOf(t, w), input: input(t, statesOf(f, w), w), fit: f, others }), { key: `states ${t.id}`, traces: [t] });
     if (!p.strict) alike(t, f, w);
   }
 

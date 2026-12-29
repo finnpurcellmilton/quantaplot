@@ -140,13 +140,7 @@ export function diffractionTools(p: Parts): DiffractionTools {
       return pointing(el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box([q], `Name ${where} on the figure`, q.at.toFixed(2)))), "2theta", q.at);
     });
     answer.append(table(["", "2\u03b8, \u00b0", "d, \u00c5", "FWHM, \u00b0", "Area, %", "Size, nm", el("label", { className: "check" }, box(peaks, "Name every peak on the figure", "all"), " On the figure")], rows, "xrd-peaks"));
-    const report = () => {
-      const now = listed(t);
-      const q = now.find((k) => Math.abs(k.at - mine.at) < 0.1) ?? now[0];
-      return q ? xrdPeakReport(t.name, q, xrdPeaks(t).peaks, asAngles(t).radiation, o) : null;
-    };
-    const r = report();
-    if (r) show(`${t.name}, peak at ${mine.at.toFixed(1)}\u00b0`, r, { key: `xrd ${t.id} ${mine.at.toFixed(1)}`, traces: [t], again: report });
+    show(`${t.name}, peak at ${mine.at.toFixed(1)}\u00b0`, xrdPeakReport(t.name, mine, xrdPeaks(t).peaks, radiation, o), { key: `xrd ${t.id} ${mine.at.toFixed(1)}`, traces: [t] });
   }
 
   /* ---------- which crystal ---------- */
@@ -257,7 +251,7 @@ export function diffractionTools(p: Parts): DiffractionTools {
       details.append(table(["2\u03b8, \u00b0", "d, \u00c5", "Area, %", "Planes"], rows.map(({ peak, by }) => el("tr", {}, ...[peak.at.toFixed(2), sig(peak.d, 4), sig(100 * peak.share, 2)].map((c) => el("td", {}, c)), el("td", {}, rich(by.map((b) => `${b.hkl}${ticked.length > 1 ? ` ${b.crystal}` : ""}`).join(", ") || "\u2014")))), "xrd-planes"));
       answer.append(details);
     }
-    show(t.name, r, { key: `crystals ${t.id}`, traces: [t], again: report });
+    show(t.name, r, { key: `crystals ${t.id}`, traces: [t] });
   }
 
   /* ---------- the whole pattern ---------- */
@@ -331,12 +325,7 @@ export function diffractionTools(p: Parts): DiffractionTools {
     const o = input(t, chosen(t));
     const fit = fitOf(t, o);
     if (!fit) return say(o.loose ? "This crystal has too many lines to give each its own strength. Untick that, or fit a shorter range." : "There are too few readings to fit in this range.");
-    const s = sizes();
-    const report = () => {
-      const now = fitOf(t, o);
-      return now && patternReport(t.name, now, o, s);
-    };
-    show(`${t.name}, fit of the whole pattern`, patternReport(t.name, fit, o, s), { key: `pattern ${t.id}`, traces: [t], again: report });
+    show(`${t.name}, fit of the whole pattern`, patternReport(t.name, fit, o, sizes()), { key: `pattern ${t.id}`, traces: [t] });
   }
 
   function patternView(): View | null {

@@ -46,10 +46,10 @@ import { sphereTool } from "./sphere";
 import { statesTool } from "./states";
 import { transferTool } from "./transfer";
 import { weightTool } from "./weight";
-import { taken, type Host, type Parts, type Remember, type ToolPanel, type View } from "./panel";
+import { bandAt, lineOf, taken, type Host, type Kept, type Lost, type Made, type Measured, type Parts, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 import { namesApart } from "../core/planetext";
-import { createMany, type ManyPage, type Repeat } from "./many";
+import { createMany, type ManyPage } from "./many";
 
 export type Tool = "peaks" | "states" | "atoms" | "runs" | "redox" | "rates" | "device" | "heat" | "weight" | "sizes" | "cumulants" | "zeta" | "bet" | "micro" | "pores" | "uptake" | "check" | "circuit" | "bands" | "formula" | "stokes" | "gap" | "dots" | "yield" | "sphere" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
 
@@ -136,6 +136,7 @@ const PLACES: Partial<Record<Tool, (at: number) => string>> = { runs: (at) => `$
 const UNITS: Partial<Record<XUnit, string>> = { nm: "nm", eV: "eV", "cm-1": "cm\u207b\u00b9", raman: "cm\u207b\u00b9", ns: "ns", us: "\u03bcs", ms: "ms", min: "min", keV: "keV", "2theta": "\u00b0", V: "V", C: "\u00b0C", K: "K", mins: "min", size: "nm", lag: "\u03bcs", mV: "mV", kPa: "kPa", Hz: "Hz", BE: "eV" };
 /** So far from the place that was asked for may a band be, when others are looked at for the same one. */
 const NEAR: Partial<Record<XUnit, number>> = { nm: 25, eV: 0.1, "cm-1": 25, raman: 25 };
+const GONE = "The trace that it was made from is gone, or is set to something else in the list of traces.";
 
 /** The tools that are kept in files of their own. */
 type Own = "states" | "atoms" | "sphere" | "redox" | "rates" | "device" | "heat" | "weight" | "sizes" | "cumulants" | "zeta" | "bet" | "micro" | "pores" | "uptake" | "check" | "circuit" | "runs" | "bands" | "formula" | "dots" | "g" | "life" | "elements" | "xpeaks" | "crystals" | "pattern" | "signals" | "lines" | "amount" | "cross" | "diffusion" | "series" | "transfer" | "map";
@@ -144,7 +145,7 @@ type Own = "states" | "atoms" | "sphere" | "redox" | "rates" | "device" | "heat"
 const blank = () => ({
   tool: null as Tool | null,
   /** The measurement on screen. */
-  current: null as Remember | null,
+  current: null as Measured | null,
   /** Bands named on the figure: trace id and position in the trace's own unit. */
   named: [] as { id: number; at: number }[],
   peaks: { trace: undefined as number | undefined, background: false, at: undefined as number | undefined, least: "3" },
@@ -173,7 +174,7 @@ export type MeasureState = ReturnType<typeof blank>;
 export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLDetailsElement; page: ManyPage } | "strict" = "strict") {
   let { tool, current, named, peaks, stokes, gap, qy } = blank();
   /** Measurements to describe in the methods text. */
-  const kept = new Map<string, Remember>();
+  let kept: Kept[] = [];
 
   const byId = (id: number | undefined) => host.traces().find((t) => t.id === id);
   const photon = () => host.traces().filter((t) => isPhoton(t.xUnit));
@@ -261,7 +262,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     host.measured();
   }
 
-  function work(): Remember | null {
+  function work(): void {
     answer.replaceChildren();
     current = null;
     if (tool === "peaks") peaksResult();
@@ -270,9 +271,8 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     else if (tool === "yield") yieldResult();
     else if (tool) own[tool].result();
     // a table of all traces, with the working of one of them
-    const [now, all] = [current as Remember | null, answer.querySelector("[id$='-all'], [id^='all-'], #sizes")];
+    const [now, all] = [current as Measured | null, answer.querySelector("[id$='-all'], [id^='all-'], #sizes")];
     if (many && now && all && tool && ONE.has(tool)) answer.append(many.mates(tool, rawOf(tool), { ...stateOf(tool, now.traces) }, now.traces[0], found!.cautions));
-    return current;
   }
 
   const say = (text: string) => answer.append(el("p", { className: "small" }, rich(text)));
@@ -283,24 +283,28 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   /** What the last measurement came to, for the panel that only repeats them. */
   let found: Report | null = null;
 
-  function show(title: string, r: Report, m: Remember): void {
-    current = m;
-    found = r;
-    if (more === "strict") return;
-    if (tool) m.made = { tool, group: host.group(), state: structuredClone(stateOf(tool, m.traces)) };
-    if (kept.has(m.key)) kept.set(m.key, m);
+  function show(title: string, r: Report, m: Measured): void {
+    [current, found] = [m, r];
     const t = tool;
-    const offers = many && t && ONE.has(t) ? [many.offer(t, rawOf(t), () => stateOf(t, m.traces), m.traces[0])] : [];
-    answer.append(...reportBlock(title, r, [plotted() && !(tool && TOLD.has(tool)) ? "" : keep(m), ...offers], m.above));
+    if (more === "strict" || !t) return;
+    const now: Kept = { tool: t, group: host.group(), state: structuredClone(stateOf(t, m.traces)), of: m.traces.map((q) => q.id), key: m.key };
+    known.set(signOf(now), { ...m, report: r });
+    // what is in the text already goes on with the settings as they are now
+    const at = whereKept(now);
+    if (at >= 0) kept[at] = now;
+    const offers = many && ONE.has(t) ? [many.offer(t, rawOf(t), () => stateOf(t, m.traces), m.traces[0])] : [];
+    answer.append(...reportBlock(title, r, [plotted() && !TOLD.has(t) ? "" : keep(now), ...offers], m.above));
   }
 
   /** Adds a measurement to the methods text, or takes it out. */
-  function keep(m: Remember): HTMLElement {
+  function keep(m: Kept): HTMLElement {
     const b = el("button", { type: "button", className: "quiet", id: "keep-measurement" });
-    const tell = () => (b.textContent = kept.has(m.key) ? "Take it out of the methods text" : plotted() ? "Keep it in the methods text" : "Add it to the methods text");
+    const tell = () => (b.textContent = whereKept(m) >= 0 ? "Take it out of the methods text" : plotted() ? "Keep it in the methods text" : "Add it to the methods text");
     tell();
     b.onclick = () => {
-      if (!kept.delete(m.key)) kept.set(m.key, m);
+      const at = whereKept(m);
+      if (at >= 0) kept.splice(at, 1);
+      else kept.push(m);
       tell();
       if (more !== "strict") more.page.changed();
       host.measured();
@@ -342,29 +346,28 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       for (const c of impossible(t)) answer.append(el("p", { className: "warn" }, c));
       return;
     }
-    const chosen = rows.find((r) => r.feature.at === peaks.at) ?? nearest(t, rows) ?? mainFeature(t, rows)!;
-    if (more === "strict" && peaks.at !== undefined && !nearest(t, rows)) return say(`No peak was found near ${placeOf("peaks", peaks.at, t)}.`);
+    const chosen = chosenIn(t, rows, peaks.at, mainFeature(t, rows));
+    if (!chosen) return say(`No peak was found near ${placeOf("peaks", peaks.at!, t)}.`);
     if (rows.length > 1 || chosen.feature.type !== "shoulder") answer.append(peakTable(t, rows, chosen));
     if (rows.some((r) => r !== chosen && r.feature.type !== "shoulder" && (r.own.fwhm === undefined || (r.energy && r.energy.fwhm === undefined)))) say("A peak without a width doesn't fall to half of its height on both sides before the trace ends or meets a taller band.");
     const { more: left } = clearest(t);
     if (left) say(`${left} less clear peak${left > 1 ? "s are" : " is"} not in this list. Cut the trace to the part you need under \u201cPrepare the data\u201d to see ${left > 1 ? "them" : "it"}.`);
     const r = peakReport(t, chosen.feature, background);
-    if (r) show(`${t.name}`, r, { key: `peaks ${t.id} ${chosen.feature.at}`, traces: [t], again: () => peakReport(t, chosen.feature, background) });
+    if (r) show(`${t.name}`, r, { key: `peaks ${t.id} ${chosen.feature.at}`, traces: [t] });
   }
 
-  /** Among many traces the same band stands at slightly different places. */
-  function nearest<T extends Row | Band>(t: Trace, rows: T[]): T | undefined {
-    const at = peaks.at;
-    if (at === undefined || more !== "strict") return undefined;
+  /** The band that was chosen, or the main one. Where a measurement is repeated it can stand a little elsewhere, but it has to be there. */
+  function chosenIn<T extends Row | Band>(t: Trace, rows: T[], at: number | undefined, main: T | undefined): T | undefined {
     const place = (r: T) => ("feature" in r ? r.feature.at : r.at);
-    const reach = NEAR[t.xUnit] ?? 0.03 * Math.abs(t.x[t.x.length - 1] - t.x[0]);
-    return rows.filter((r) => Math.abs(place(r) - at) <= reach).sort((a, b) => Math.abs(place(a) - at) - Math.abs(place(b) - at))[0];
+    if (at === undefined || more !== "strict") return rows.find((r) => place(r) === at) ?? main;
+    return bandAt(rows, at, place, NEAR[t.xUnit] ?? 0.03 * Math.abs(t.x[t.x.length - 1] - t.x[0]));
   }
 
   /* ---------- infrared bands ---------- */
 
   const least = () => Math.max(0.1, Number(peaks.least) || 0) / 100;
   const bandsOf = (t: Trace) => findBands(t, least());
+  const strongest = (bands: Band[]) => bands.reduce((a, b) => (b.height > a.height ? b : a));
   const isNamed = (t: Trace, at: number) => named.some((q) => q.id === t.id && q.at === at);
   /** The bands to report: those ticked, or all but the ones that come from the air or the diamond. */
   function listed(t: Trace): Band[] {
@@ -378,19 +381,12 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   function bandsResult(t: Trace): void {
     const bands = bandsOf(t);
     if (!bands.length) return say("No clear band was found in this trace.");
-    const strongest = bands.reduce((a, b) => (b.height > a.height ? b : a));
-    const chosen = bands.find((b) => b.at === peaks.at) ?? nearest(t, bands) ?? strongest;
-    if (more === "strict" && peaks.at !== undefined && !nearest(t, bands)) return say(`No band was found near ${placeOf("peaks", peaks.at, t)}.`);
+    const chosen = chosenIn(t, bands, peaks.at, strongest(bands));
+    if (!chosen) return say(`No band was found near ${placeOf("peaks", peaks.at!, t)}.`);
     answer.append(bandTable(t, bands, chosen), el("p", { className: "small" }, `Tick the bands to name on the figure and to list in a report. With none ticked, the list has them all${bands.some((b) => b.stray) && bands.some((b) => !b.stray) ? " but those of the air or the diamond" : ""}.`));
     const { more: left } = clearestBands(t, least());
     if (left) say(`${left} weaker band${left > 1 ? "s are" : " is"} not in this list.`);
-    const report = () => {
-      const now = bandsOf(t);
-      const band = now.find((b) => b.at === chosen.at) ?? now[0];
-      return band ? bandReport(t, now, band, listed(t)) : null;
-    };
-    const r = report();
-    if (r) show(t.name, r, { key: `bands ${t.id}`, traces: [t], again: report });
+    show(t.name, bandReport(t, bands, chosen, listed(t)), { key: `bands ${t.id}`, traces: [t] });
   }
 
   function bandTable(t: Trace, bands: Band[], chosen: Band): HTMLElement {
@@ -522,12 +518,15 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     if (!abs.length || !em.length) return say("This needs one absorption and one emission trace. If you have both, check what each is set to in the list of traces.");
     const [a, e] = [pick(stokes.abs, abs), pick(stokes.em, em)];
     const [ra, re] = [peakRows(a, false), peakRows(e, false)];
-    const fa = (ra.find((r) => r.feature.at === stokes.absAt) ?? mainFeature(a, ra))?.feature;
-    const fe = (re.find((r) => r.feature.at === stokes.emAt) ?? mainFeature(e, re))?.feature;
-    if (!fa || !fe) return say(`No clear band was found in ${(fa ? e : a).name}.`);
+    const fa = chosenIn(a, ra, stokes.absAt, mainFeature(a, ra))?.feature;
+    const fe = chosenIn(e, re, stokes.emAt, mainFeature(e, re))?.feature;
+    if (!fa || !fe) {
+      const [t, at] = fa ? [e, stokes.emAt] : [a, stokes.absAt];
+      return say(`No clear band was found in ${t.name}${at === undefined ? "" : ` near ${placeOf("peaks", at, t)}`}.`);
+    }
     const r = stokesReport(a, fa, e, fe);
     if (!r) return say(`The emission is rescaled for energy first (each reading \u00d7 \u03bb^{2}/hc). ${NO_TOP} So no Stokes shift is given.`);
-    show(`${a.name} and ${e.name}`, r, { key: `stokes ${a.id} ${e.id}`, traces: [a, e], again: () => stokesReport(a, fa, e, fe) });
+    show(`${a.name} and ${e.name}`, r, { key: `stokes ${a.id} ${e.id}`, traces: [a, e] });
   }
 
   /* ---------- band gap ---------- */
@@ -583,7 +582,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     const r = range && taucReport(t, transition, range, base);
     if (!r) return say("No straight, rising stretch was found. Drag across the plot, or type a range.");
     if (!gap.range) say("The range was suggested by the program. Look at the plot, then drag across the part you judge to be straight.");
-    show(`${t.name}, Tauc plot (${transition}, allowed)`, r, { key: `gap ${t.id}`, traces: [t], again: () => taucReport(t, transition, range, base) });
+    show(`${t.name}, Tauc plot (${transition}, allowed)`, r, { key: `gap ${t.id}`, traces: [t] });
   }
 
   /** The Tauc plot. */
@@ -703,7 +702,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     }
     const o = yieldInput(qy, host.traces());
     if (typeof o === "string") return say(o);
-    show(`Relative quantum yield of ${o.sample[0].emission.name}`, yieldReport(o), { key: `yield ${qy.sample[0].emission}`, traces: o.behind, again: () => yieldReport(o) });
+    show(`Relative quantum yield of ${o.sample[0].emission.name}`, yieldReport(o), { key: `yield ${qy.sample[0].emission}`, traces: o.behind });
   }
 
   /** Where a peak is, in words. */
@@ -717,16 +716,57 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   let second: ReturnType<typeof createMeasure> | undefined;
   const aside = () => (second ??= createMeasure(el("section"), { ...host, traces: () => subject, all: () => subject, range: () => undefined, view: () => null, tool: () => null, redraw() {}, opened() {}, measured() {}, whole() {}, quick() {}, placed() {}, add() {} }));
 
+  /** Make a measurement of these traces away from the page: what came of it, or why nothing did. */
+  function measured(t: Tool, state: object, of: Trace[]): Made | string {
+    subject = of;
+    try {
+      return aside().measure(t, state);
+    } finally {
+      subject = [];
+    }
+  }
+
+  /** What came of the measurements that are kept, so that a long fit isn't done again each time the text is written. */
+  const known = new Map<string, Made | string>();
+  /** All that an answer depends on. The looks of a trace don't count, but its name is told. The lowest contour is set on the figure. */
+  const signOf = (k: Kept) => lineOf([k.tool, k.group, k.state, host.unit(), host.traces().map((t) => [{ ...t, color: 0, slot: 0, style: 0 }, t.plane && host.least(t)])]);
+
+  /** Make a measurement again of the same traces, as they are now, or say why that can't be done any more. */
+  function remade(k: Kept): Made | string {
+    let made: Made | string = GONE;
+    host.within(k.group, () => {
+      const all = host.traces();
+      if (k.of ? !all.some((t) => t.id === k.of![0]) : !all.length) return;
+      const sign = signOf(k);
+      made = known.get(sign) ?? measured(k.tool as Tool, structuredClone(k.state) as object, all);
+      if (known.size > 200) known.clear();
+      known.set(sign, made);
+    });
+    // let to itself, TypeScript doesn't see that it was changed in there
+    const m = made as Made | string;
+    if (typeof m === "string") return m;
+    const now = m.traces.map((t) => t.id);
+    // some of its traces may have come or gone, such as repeats, but no other one may have taken the place of one
+    if (k.of?.some((id) => !now.includes(id)) && now.some((id) => !k.of!.includes(id))) return GONE;
+    k.of ??= now;
+    return m;
+  }
+
+  /** Where this measurement is among those that are kept. A band can have moved since, and what can't be made again is known by what it was. */
+  const whereKept = (m: Kept): number => kept.findIndex((k) => {
+    if (k.tool !== m.tool || k.group !== m.group) return false;
+    const now = remade(k);
+    return (typeof now === "string" ? k.key : now.key) === m.key;
+  });
+  /** Results go with their trace. */
+  const stillThere = (k: Kept) => !k.of || host.all().some((t) => t.id === k.of![0]);
+
   const many = more === "strict" ? null : createMany(more.card, {
     traces: host.traces,
     beside: () => host.traces().filter((t) => t.kind === "irf"),
     attempt(t, state, of) {
-      subject = of;
-      try {
-        return aside().attempt(t as Tool, state);
-      } finally {
-        subject = [];
-      }
+      const m = measured(t as Tool, state, of);
+      return typeof m === "string" ? { results: [], doubts: [], failed: m } : { results: m.report.results, doubts: m.report.cautions, method: m.report.written.method };
     },
     show(t, state) {
       setState(t as Tool, state);
@@ -759,12 +799,16 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   const isOwn = (t: Tool | null): t is Own => t !== null && t in own;
   const other = () => (isOwn(tool) ? own[tool] : null);
 
+  /** Where a band of this trace is now that was at a place before, if it is still there. */
+  function nowAt(t: Trace): (at: number) => number | undefined {
+    const now = isInfrared(t) ? bandsOf(t).map((b) => b.at) : findFeatures(t).map((f) => f.at);
+    return (at) => bandAt(now, at, (v) => v, 0.02 * (t.x[t.x.length - 1] - t.x[0]));
+  }
+
   /** The numbers of these traces changed, so bands that were chosen on them are now the nearest ones that are left. */
   function moved(which: Trace[]): void {
     for (const t of which) {
-      const now = isInfrared(t) ? bandsOf(t).map((b) => b.at) : findFeatures(t).map((f) => f.at);
-      const reach = 0.02 * (t.x[t.x.length - 1] - t.x[0]);
-      const nearest = (at: number) => now.reduce<number | undefined>((best, v) => (Math.abs(v - at) <= reach && !(Math.abs(v - at) >= Math.abs((best ?? Infinity) - at)) ? v : best), undefined);
+      const nearest = nowAt(t);
       const mine = named.filter((q) => q.id === t.id).flatMap((q) => nearest(q.at) ?? []);
       named = [...named.filter((q) => q.id !== t.id), ...[...new Set(mine)].map((at) => ({ id: t.id, at }))];
       const again = <T extends object, K extends keyof T>(o: T, trace: K, at: K) => {
@@ -782,11 +826,13 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
 
   /** The settings of a tool. For a measurement of these traces, they say which ones, and don't leave it to be chosen. */
   function stateOf(t: Tool, of?: Trace[]): object {
-    if (t === "peaks") return { ...peaks, ...(of && { trace: of[0].id }) };
+    if (t === "peaks") return { ...peaks, ...(of && { trace: of[0].id, at: peaks.at ?? mainBand(of[0]), named: named.filter((q) => q.id === of[0].id).map((q) => q.at) }) };
     if (t === "stokes") return { ...stokes, ...(of && { abs: of[0].id, em: of[1].id }) };
     if (t === "gap") return { ...gap, ...(of && { trace: of[0].id }) };
     return t === "yield" ? qy : own[t].state(of);
   }
+
+  const mainBand = (t: Trace): number | undefined => (isInfrared(t) ? strongest(bandsOf(t)).at : mainFeature(t, peakRows(t, peaks.background))?.feature.at);
 
   function setState(t: Tool, saved: unknown): void {
     if (isOwn(t)) return own[t].load(saved);
@@ -794,29 +840,26 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     if (t === "stokes") Object.assign(stokes, { abs: undefined, absAt: undefined, em: undefined, emAt: undefined });
     if (t === "gap") Object.assign(gap, { trace: undefined, range: undefined });
     taken({ peaks, stokes, gap, yield: qy }[t], saved);
+    // the bands that are ticked belong to the figure, except for a measurement on its own
+    const ticked = (saved as { named?: unknown } | undefined)?.named;
+    if (t === "peaks" && more === "strict") named = host.traces().filter((q) => q.id === peaks.trace && Array.isArray(ticked)).flatMap((q) => (ticked as number[]).flatMap((v) => nowAt(q)(v) ?? []).map((at) => ({ id: q.id, at })));
   }
 
   /** `shared` adds what belongs to the whole figure: the measurements in the methods text. */
   function save(shared = true): object {
-    return { tool, named, many: many?.save(), ...(shared && { kept: [...kept.values()].flatMap((m) => m.made ?? []) }), state: Object.fromEntries(TOOLS.map(([t]) => [t, stateOf(t)])) };
+    return { tool, named, many: many?.save(), ...(shared && { kept: kept.filter(stillThere) }), state: Object.fromEntries(TOOLS.map(([t]) => [t, stateOf(t)])) };
   }
 
-  /** Put saved settings back, and make the measurements again that had been added to the methods text. */
+  /** Put saved settings back, and the measurements that had been added to the methods text. */
   function load(saved: unknown): void {
     const s = (saved ?? {}) as { tool?: unknown; named?: unknown; kept?: unknown; many?: unknown; state?: Record<string, unknown> };
     many?.load(s.many, (t) => isTool(t) && ONE.has(t));
     const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((q) => typeof q === "object" && q !== null) : []);
     named = list(s.named).filter((q): q is { id: number; at: number } => typeof q.id === "number" && typeof q.at === "number");
-    for (const m of list(s.kept)) {
-      const t = m.tool;
-      if (!isTool(t)) continue;
-      host.within(String(m.group), () => {
-        setState(t, m.state);
-        tool = t;
-        const made = host.traces().length ? work() : null;
-        if (made) kept.set(made.key, made);
-      });
-    }
+    const ids = (v: unknown) => Array.isArray(v) && v.length > 0 && v.every((id) => typeof id === "number");
+    kept.push(...list(s.kept).flatMap((m): Kept[] => (isTool(m.tool) ? [{ tool: m.tool, group: String(m.group), state: m.state, ...(ids(m.of) && { of: m.of as number[] }), ...(typeof m.key === "string" && { key: m.key }) }] : [])));
+    // older versions didn't say of which traces they are, which has to be known before one of these is removed
+    for (const k of kept) if (!k.of) remade(k);
     for (const [t] of TOOLS) setState(t, s.state?.[t]);
     tool = isTool(s.tool) ? s.tool : null;
     // the figure can need the text of this measurement before its panel is on screen
@@ -832,18 +875,17 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
 
   return {
     render,
-    /** Make a measurement with these settings, and say what came of it. */
-    attempt(t: Tool, state: object): Repeat {
-      setState(t, state);
+    /** Make a measurement with these settings: what came of it, or why nothing did. */
+    measure(t: Tool, state: object): Made | string {
       [tool, found] = [t, null];
       try {
+        setState(t, state);
         work();
       } catch (e) {
-        return { results: [], doubts: [], failed: `This went wrong: ${(e as Error).message}` };
+        return `This went wrong: ${(e as Error).message}`;
       }
       const r = found as Report | null;
-      if (r) return { results: r.results, doubts: r.cautions, method: r.written.method };
-      return { results: [], doubts: [], failed: answer.querySelector("p")?.textContent || "Nothing was found." };
+      return r ? { ...current!, report: r } : answer.querySelector("p")?.textContent || "Nothing was found.";
     },
     labels,
     references: (unit: XUnit, wavelength: number): Reference[] => powder.references(unit, wavelength),
@@ -888,15 +930,28 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     /** How spectra are drawn together, while that is open, and whether they can be. */
     mapStyle: () => (tool === "map" ? map.style() : null),
     canMap: () => map.possible(),
-    /** The measurement that the figure itself shows. */
-    onFigure: (): Remember[] => (current && plotted() && current.traces.every((t) => host.all().includes(t)) ? [current] : []),
-    /** Measurements to describe: the ones that were added, and those that the figure itself shows. */
-    written(shown: Remember[]): { written: Written[]; traces: Trace[] } {
+    /** The measurement that the figure itself shows. Its traces can have changed while another panel was on screen. */
+    onFigure(): Made[] {
+      const of = (current?.traces ?? []).flatMap((t) => host.traces().find((o) => o.id === t.id) ?? []);
+      if (!tool || !current || !plotted() || of.length < current.traces.length) return [];
+      const m = remade({ tool, group: host.group(), state: stateOf(tool, of) });
+      return typeof m === "string" ? [] : [m];
+    },
+    /** Measurements to describe: the ones that were added, and those that the figure itself shows. `lost` are those that can't be made any more. */
+    written(shown: Made[]): { written: Written[]; traces: Trace[]; lost: Lost[] } {
       const all = host.all();
-      for (const [key, m] of kept) if (!m.traces.every((t) => all.includes(t))) kept.delete(key);
-      const list = [...new Map([...kept, ...shown.filter((m) => !kept.has(m.key)).map((m): [string, Remember] => [m.key, m])]).values()];
+      kept = kept.filter(stillThere);
+      const lost: Lost[] = [];
+      const list = new Map<string, Made>();
+      for (const k of kept) {
+        const m = remade(k);
+        if (typeof m !== "string") list.set(m.key, m);
+        else lost.push({ what: `${TOOLS.find(([t]) => t === k.tool)![1]}, ${all.find((t) => t.id === k.of?.[0])?.name ?? "?"}`, why: m, forget: () => void (kept = kept.filter((o) => o !== k)) });
+      }
+      for (const m of shown) if (!list.has(m.key)) list.set(m.key, m);
       const tables = many?.written();
-      return { written: [...list.flatMap((m) => m.again()?.written ?? []), ...(tables?.written ?? [])], traces: [...list.flatMap((m) => m.traces), ...(tables?.traces ?? [])] };
+      const behind = [...list.values()].flatMap((m) => m.traces).flatMap((t) => all.find((o) => o.id === t.id) ?? []);
+      return { written: [...[...list.values()].map((m) => m.report.written), ...(tables?.written ?? [])], traces: [...behind, ...(tables?.traces ?? [])], lost };
     },
     /** Fit a range that was dragged across the plot. */
     dragged(range: [number, number]): void {
@@ -907,7 +962,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     reset(): void {
       for (const t of Object.values(own)) t.reset();
       many?.reset();
-      kept.clear();
+      kept = [];
       if (tool) open(tool);
       // the light and the solvent of these samples say nothing about the next ones
       ({ named, peaks, stokes, gap, qy } = blank());

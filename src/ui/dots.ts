@@ -2,7 +2,7 @@ import { curveName, curvesFor, dots, dotsReport, firstPlace, materialIn, MATERIA
 import type { Trace } from "../core/trace";
 import { exampleDots } from "../example";
 import { choice, copyable, el } from "./dom";
-import { taken, type Parts, type ToolPanel } from "./panel";
+import { bandAt, taken, type Parts, type ToolPanel } from "./panel";
 
 const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 const num = (v: string) => (v.trim() === "" || !Number.isFinite(Number(v)) ? undefined : Number(v));
@@ -18,8 +18,9 @@ export function dotsTool(p: Parts): ToolPanel {
     /** For a trace whose name says nothing, where the others are made of this. */
     otherwise: "",
     curve: "",
-    /** The chosen band. */
+    /** The chosen band, and the trace that it was chosen on. On others the first one is taken. */
     at: undefined as number | undefined,
+    on: undefined as number | undefined,
     typed: "",
     background: false,
     path: "1",
@@ -38,9 +39,9 @@ export function dotsTool(p: Parts): ToolPanel {
   function placeOf(t: Trace, c: Curve): Place | undefined {
     const typed = num(set.typed);
     if (typed !== undefined && typed > 0) return typedPlace(t, typed, set.background);
-    const places = placesIn(t, c, set.background);
-    return places.find((q) => q.at === set.at) ?? firstPlace(t, c, set.background);
+    return bandIn(t, c, placesIn(t, c, set.background));
   }
+  const bandIn = (t: Trace, c: Curve, places: Place[]): Place | undefined => bandAt(places, set.at, (q) => q.at, set.on === t.id ? 0.02 * Math.abs(t.x[t.x.length - 1] - t.x[0]) : 0) ?? firstPlace(t, c, set.background);
 
   const input = (t: Trace, curve: Curve, place: Place): DotsInput => ({ trace: t, curve, place, background: set.background, path: num(set.path) ?? NaN, diluted: num(set.diluted) ?? NaN, widen: set.widen });
 
@@ -70,14 +71,14 @@ export function dotsTool(p: Parts): ToolPanel {
     form.append(first);
     if (!c) return;
     const places = placesIn(t, c, set.background);
-    const chosen = places.find((q) => q.at === set.at) ?? firstPlace(t, c, set.background);
+    const chosen = bandIn(t, c, places);
     first.append(
       Object.assign(field("Sizing curve", choice(curvesFor(material!).map((q) => [q.id, `${curveName(q)} (${q.by}, ${q.sizes[0]} to ${q.sizes[1]} nm)`]), c.id, "Sizing curve", (v) => {
         Object.assign(set, { curve: v, at: undefined, widen: false });
         again();
       })), { className: "wide" }),
       ...(places.length ? [field("First band", choice(places.map((q) => [String(q.at), `${q.nm.toFixed(1)} nm${TYPES[q.type] ?? ""}`]), String(chosen?.at), "First absorption band", (v) => {
-        Object.assign(set, { at: Number(v), typed: "" });
+        Object.assign(set, { at: Number(v), on: t.id, typed: "" });
         again();
       }))] : []),
       box(places.length ? "or at (nm)" : "First band at (nm)", "typed", places.length ? "optional" : ""),
@@ -107,16 +108,7 @@ export function dotsTool(p: Parts): ToolPanel {
     const o = input(t, c, place);
     const found = dots(o);
     if (typeof found === "string") say(found);
-    else {
-      show(`${t.name}, size of the dots`, dotsReport(o, found), {
-        key: `dots ${t.id}`,
-        traces: [t],
-        again: () => {
-          const now = dots(o);
-          return typeof now === "string" ? null : dotsReport(o, now);
-        },
-      });
-    }
+    else show(`${t.name}, size of the dots`, dotsReport(o, found), { key: `dots ${t.id}`, traces: [t] });
     every(t, c, place);
   }
 
@@ -155,7 +147,7 @@ export function dotsTool(p: Parts): ToolPanel {
     state(of) {
       if (!of) return { ...set };
       const c = curveOf(of[0]);
-      return { ...set, trace: of[0].id, material: c?.material ?? "", otherwise: c?.material ?? "", curve: c?.id ?? "", at: c && placeOf(of[0], c)?.at };
+      return { ...set, trace: of[0].id, material: c?.material ?? "", otherwise: c?.material ?? "", curve: c?.id ?? "" };
     },
     load(saved) {
       set = taken(start(), saved);

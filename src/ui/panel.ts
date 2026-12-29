@@ -115,16 +115,38 @@ export interface View {
   usual?(): void;
 }
 
-/** What a report needs to be written again later, when a trace may have a new name. */
-export interface Remember {
+/** Which measurement an answer belongs to, as its tool says it. */
+export interface Measured {
   /** The same measurement of the same traces has the same key. */
   key: string;
   traces: Trace[];
-  again(): Report | null;
   /** Cautions that the tool shows itself, where they are of more use. */
   above?: string[];
-  /** How it was made, to make it again from saved work. */
-  made?: { tool: string; group: string; state: unknown };
+}
+
+/**
+ * All that is kept of a measurement, on the page as in saved work: its tool and settings, and which traces it is of.
+ * Never the answer or a number from it, as the traces can be prepared in another way later. It is measured again instead.
+ */
+export interface Kept {
+  tool: string;
+  group: string;
+  state: unknown;
+  /** The ids of its traces, and the key that it had. Work that was saved by older versions doesn't have them. */
+  of?: number[];
+  key?: string;
+}
+
+/** A measurement that was made again, with what came out. */
+export interface Made extends Measured {
+  report: Report;
+}
+
+/** One that was in the text and can't be made any more. */
+export interface Lost {
+  what: string;
+  why: string;
+  forget(): void;
 }
 
 /** Parts of the panel that every tool uses. */
@@ -141,7 +163,8 @@ export interface Parts {
   pick(id: number | undefined, from: Trace[]): Trace;
   options(list: Trace[]): [string, string][];
   say(text: string): void;
-  show(title: string, r: Report, m: Remember): void;
+  /** Show the answer. Whoever keeps it keeps the tool and its settings, so everything that it depends on has to be in `state`. */
+  show(title: string, r: Report, m: Measured): void;
   /** Fill in the answer again, and leave the form and the figure. */
   refresh(): void;
   /** Build the form and answer again, and the figure too. */
@@ -168,6 +191,18 @@ export interface ToolPanel {
 
 /** A trace as it is drawn: moved up where traces stand apart, turned over, or divided by its highest value where that was asked for. */
 export type Drawn = { trace: Trace; points: { x: Float64Array; y: Float64Array; shift?: number } };
+
+const numbers = new WeakMap<object, number>();
+let counted = 0;
+/** All of this in one line, to see whether any of it changed. Long lists are known by which ones they are, as they are never changed in place. */
+export const lineOf = (what: unknown): string => JSON.stringify(what, (_, v) => (ArrayBuffer.isView(v) ? (numbers.get(v) ?? numbers.set(v, ++counted).get(v)) : v));
+
+/** The band that was chosen at this place. Once its trace was prepared in another way, it stands a little elsewhere. */
+export function bandAt<T>(all: T[], at: number | undefined, place: (band: T) => number, reach: number): T | undefined {
+  if (at === undefined) return undefined;
+  const far = (q: T) => Math.abs(place(q) - at);
+  return all.filter((q) => far(q) <= reach).sort((a, b) => far(a) - far(b))[0];
+}
 
 /** From the readings to the height at which they are drawn. */
 export function drawnAt(t: Trace, points: Drawn["points"]): (y: number) => number {

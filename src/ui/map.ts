@@ -58,6 +58,8 @@ const start = () => ({
   names: true,
   ex: "",
   em: "",
+  /** The part of the figure that was on screen, for a measurement on its own. */
+  seen: undefined as [number, number] | undefined,
 });
 type Settings = ReturnType<typeof start>;
 
@@ -147,7 +149,7 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
     const shown = isPhoton(own) && isPhoton(host.unit()) ? host.unit() : own;
     const window = WINDOWS.includes(Number(s.smooth)) ? Number(s.smooth) : 0;
     const at = list.map((q, i) => (typed ? first + i * step : fixed ? q.fixed! : (said?.values[i] ?? (said ? NaN : i + 1))));
-    const range = host.range();
+    const range = s.seen ?? host.range();
     const scan = what === "excitation" || what === "emission";
     // the spectra of an excitation scan go up the map, unless its axes are swapped
     const lying = (what === "emission") === s.swap;
@@ -425,22 +427,13 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
     if (isScan(n) && tops.length > 1 && tops.some((t) => t.edgeX || t.edgeY)) say("* At the edge of the map, so the real maximum can lie outside it.");
     const r = report(n, set);
     if (!r) return;
-    const frozen = settled(n);
-    show(flat(n.name), r, {
-      key: `map ${n.list[0].id} ${n.list.length}`,
-      traces: [...n.list],
-      again: () => {
-        const list = members(frozen);
-        const m = list.length > 2 ? work(list, frozen) : null;
-        return m && typeof m.land !== "string" ? report(m, frozen) : null;
-      },
-    });
+    show(flat(n.name), r, { key: `map ${n.list[0].id} ${n.list.length}`, traces: [...n.list] });
   }
 
   const report = (n: Now, s: Settings): Report | null => landscapeReport(n.land as Landscape, n.asked, { name: n.name, simulated: n.list.every((t) => t.recorded?.simulated === true), smooth: Number(s.smooth) || undefined });
 
   /** The settings with the choice of spectra written out. */
-  const settled = (n: Now): Settings => ({ ...structuredClone(set), scan: n.list[0].id, plotted: n.list[0].scan === undefined || set.plotted, only: n.list[0].scan === undefined || set.plotted ? n.list.map((t) => t.id) : [] });
+  const settled = (n: Now): Settings => ({ ...structuredClone(set), scan: n.list[0].id, plotted: n.list[0].scan === undefined || set.plotted, only: n.list[0].scan === undefined || set.plotted ? n.list.map((t) => t.id) : [], seen: host.range() });
 
   /* ---------- the plot ---------- */
 

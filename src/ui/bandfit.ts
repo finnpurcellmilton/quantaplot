@@ -116,12 +116,7 @@ export function bandTool(p: Parts): ToolPanel {
       say(`${r.seen ? `${r.seen === 1 ? "One band" : `${r.seen} bands`} can be seen here` : "No band can be seen here"}${set.n ? "" : `, so ${r.chosen ? `${r.chosen + 1} are` : "one is"} fitted`}. More bands always fit better. Take the fewest that leave no waves in the residuals and that you can explain.`);
       answer.append(models(r));
     }
-    // the settings of this moment, with the readings of the moment it is written
-    const again = () => {
-      const now = solve(o);
-      return typeof now === "string" ? null : overlapReport(o, now);
-    };
-    show(`${t.name}, fitted bands`, overlapReport(o, r), { key: `bands-fit ${t.id}`, traces: [t], again });
+    show(`${t.name}, fitted bands`, overlapReport(o, r), { key: `bands-fit ${t.id}`, traces: [t] });
     series(o, r);
   }
 

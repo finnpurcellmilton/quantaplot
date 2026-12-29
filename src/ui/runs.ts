@@ -199,14 +199,9 @@ export function runsTool(p: Parts): RunsTool {
       if (drift) answer.append(drift);
       if (rest) answer.append(rest);
       const now = rowsOf(t);
-      const report = () => {
-        const all = rowsOf(t);
-        const r = peakNear(all, chosen.t);
-        return r ? runReport(t, all, r, settings(t)) : null;
-      };
-      const r = report();
-      if (r) show(`${t.name}: ${(peakNear(now, chosen.t) ?? chosen).name ?? "peak"} at ${chosen.t.toFixed(2)} min`, r, { key: `runs ${t.id} ${chosen.t.toFixed(2)}`, traces: [t], again: report });
-      under.replaceChildren(...together(t, peakNear(now, chosen.t) ?? chosen));
+      const one = peakNear(now, chosen.t);
+      if (one) show(`${t.name}: ${one.name ?? "peak"} at ${chosen.t.toFixed(2)} min`, runReport(t, now, one, settings(t)), { key: `runs ${t.id} ${chosen.t.toFixed(2)}`, traces: [t] });
+      under.replaceChildren(...together(t, one ?? chosen));
       if (under.childElementCount) answer.append(under);
     }
     below();

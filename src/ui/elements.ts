@@ -155,12 +155,7 @@ export function elementsTool(p: Parts): ToolPanel & { labels(plotted: { trace: T
       if (besides) say(besides);
       return;
     }
-    const report = () => {
-      const mine = chosenOf(t);
-      return mine.length ? seen(t).of(mine).report(t.photo?.sample || t.name, Boolean(t.recorded?.simulated)) : null;
-    };
-    const r = report();
-    if (r) show(t.name, r, { key: `elements ${t.id}`, traces: [t], again: report });
+    show(t.name, of(chosen).report(t.photo?.sample || t.name, Boolean(t.recorded?.simulated)), { key: `elements ${t.id}`, traces: [t] });
   }
 
   return {

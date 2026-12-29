@@ -86,17 +86,10 @@ export function gasTools(p: Parts): GasTools {
   }
   const NONE = "This needs an isotherm: how much gas a solid takes up at each pressure. If you have one, check what it is set to in the list of traces.";
   /** The report of a tool, or what is missing for one. */
-  function told(s: Sample, key: string, make: () => Report | string, traces = [s.main]): boolean {
-    const r = make();
-    if (typeof r === "string") {
-      say(r);
-      return false;
-    }
-    show(s.name, r, { key, traces, again: () => {
-      const v = make();
-      return typeof v === "string" ? null : v;
-    } });
-    return true;
+  function told(s: Sample, key: string, r: Report | string, traces = [s.main]): boolean {
+    if (typeof r === "string") say(r);
+    else show(s.name, r, { key, traces });
+    return typeof r !== "string";
   }
   const rangeOf = (s: { from: string; to: string }): [number, number] | undefined => {
     const [a, b] = [parse(s.from), parse(s.to)];
@@ -157,7 +150,7 @@ export function gasTools(p: Parts): GasTools {
       if (!all.length) return say(NONE);
       const one = chosen(bet.trace, all);
       const [use, range] = [givenFor(bet, one.main, bet.molecule), rangeOf(bet)];
-      told(one, `bet ${one.main.id}`, () => betReport(one.main, use, range));
+      told(one, `bet ${one.main.id}`, betReport(one.main, use, range));
       const mine = plotted(all, one);
       if (mine.length < 2) return;
       const body = mine.map((s) => {
@@ -244,7 +237,7 @@ export function gasTools(p: Parts): GasTools {
       const one = chosen(micro.trace, all);
       const { by } = micro;
       const range = microRange();
-      told(one, `micro ${one.main.id}`, () => tReport(one.main, by, givenFor(micro, one.main), range));
+      told(one, `micro ${one.main.id}`, tReport(one.main, by, givenFor(micro, one.main), range));
       const mine = plotted(all, one);
       if (mine.length < 2) return;
       const body = mine.map((s) => {
@@ -334,7 +327,7 @@ export function gasTools(p: Parts): GasTools {
       if (!all.length) return say(samples().length ? ONLY : NONE);
       const one = chosen(pores.trace, all);
       const [t, use, { by, as }] = [branchOf(one), givenFor(pores, one.main), pores];
-      told(one, `pores ${t.id}`, () => poreReport(t, by, as, use), [t]);
+      told(one, `pores ${t.id}`, poreReport(t, by, as, use), [t]);
       const mine = curves(all, one);
       if (mine.length < 2) return;
       const body = mine.map(({ s, t: o, f }) => [s.name, o.down ? "desorption" : "adsorption", full(modeOf(f, as), 3), full(f.volume, 3), figure(f.area), full((4000 * f.volume) / f.area, 3)]);
@@ -403,7 +396,7 @@ export function gasTools(p: Parts): GasTools {
       const one = chosen(up.trace, all);
       const at = parse(up.at);
       const t = perGram(one.main, up);
-      told(one, `uptake ${one.main.id} ${at ?? ""}`, () => uptakeReport(t, at));
+      told(one, `uptake ${one.main.id} ${at ?? ""}`, uptakeReport(t, at));
       const mine = plotted(all, one);
       const body = mine.flatMap((s) => [s.up, s.down].flatMap((way) => {
         if (!way) return [];

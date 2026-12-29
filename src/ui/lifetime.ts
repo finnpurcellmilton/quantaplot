@@ -113,7 +113,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
     answer.append(models(r));
     if (!shown(r).spread) answer.append(components(r));
     const o = input(t);
-    show(`${t.name}, fluorescence lifetime`, lifetimeReport(o, r), { key: `life ${t.id}`, traces: [t, ...(r.prompt ? [o.prompt as Trace] : [])], again: () => lifetimeReport(o, r) });
+    show(`${t.name}, fluorescence lifetime`, lifetimeReport(o, r), { key: `life ${t.id}`, traces: [t, ...(r.prompt ? [o.prompt as Trace] : [])] });
     series();
   }
 

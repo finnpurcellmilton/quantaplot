@@ -4,14 +4,15 @@ import { caption, fill, GAPS, methods, type About, type Shown } from "../core/wr
 import type { Sentence, Written } from "../core/working";
 import { version } from "../../package.json";
 import { base64, toClipboard } from "./clipboard";
-import { el } from "./dom";
+import { el, rich } from "./dom";
+import type { Lost } from "./panel";
 import type { Trace } from "../core/trace";
 
 export interface WriteupHost {
   /** The figure, or each of its panels. */
   shown(): Shown | Shown[];
   /** The measurements to describe, and every trace behind them and the figure. */
-  measured(): { written: Written[]; traces: Trace[]; /** How the micrographs were taken. */ about: Sentence[] };
+  measured(): { written: Written[]; traces: Trace[]; /** How the micrographs were taken. */ about: Sentence[]; lost: Lost[] };
   figure(): Promise<{ png: Uint8Array; widthCm: number; heightCm: number; alt: string }>;
   save(blob: Blob, ext: string): void;
 }
@@ -75,6 +76,8 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
   const references = el("ol", { className: "small" });
   parts.methods.box.append(references);
 
+  /** What was in the text and can't be measured any more, which nobody would miss otherwise. */
+  const gone = el("div", { id: "not-in-text" });
   const all = el("button", { type: "button", className: "primary", id: "copy-word", onclick: () => void send(["figure", "results", "methods"]) }, "Copy it all for Word");
   const save = el("button", { type: "button", id: "docx", onclick: () => void file() }, "Save as a Word file");
   root.append(
@@ -83,6 +86,7 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
       { className: "inside" },
       el("p", { className: "small" }, "Written from your files and the settings of the figure. Fill in the yellow gaps, which are things the files don\u2019t say, and change anything you like. To describe a measurement, add it from its working."),
       fields,
+      gone,
       parts.figure.box,
       parts.results.box,
       parts.methods.box,
@@ -113,7 +117,11 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
   function render(): void {
     if (!root.open) return;
     const shown = host.shown();
-    const { written, traces, about: pictures } = host.measured();
+    const { written, traces, about: pictures, lost } = host.measured();
+    gone.replaceChildren(...lost.map((q) => el("p", { className: "warn" }, el("b", {}, rich(q.what)), `: this was in the text and can\u2019t be measured any more. ${q.why} `, el("button", { type: "button", className: "undo", onclick: () => {
+      q.forget();
+      render();
+    } }, "Leave it out"))));
     const m = methods(shown, traces, written, version, pictures);
     const write = (name: Part, paragraphs: string[]) => {
       parts[name].box.hidden = !paragraphs.length;

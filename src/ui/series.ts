@@ -3,13 +3,14 @@ import { DISTINCT } from "../core/palette";
 import { formulaText, typedFrom, understand, untyped } from "../core/owned";
 import { relate, repeats, sidesOf, type Answer, type Asked, type Relation } from "../core/relations";
 import { alike, areaRange, axis, axisName, conditionOf, conditionsFrom, cutIn, describeTaking, FROM_PARTICLES, inUnit, isMolar, takeFrom, UNITS, whereTheyDiffer, type Take, type Taken, type Taking, type What } from "../core/series";
-import { likeliest, sameIn, sharedPeaks, type RunRow, type SharedPeak } from "../core/runs";
+import { likeliest, sameIn, sharedPeaks, type SharedPeak } from "../core/runs";
 import type { Kind } from "../core/types";
-import { figure, type Report } from "../core/working";
+import { figure } from "../core/working";
 import { exampleSeries } from "../example";
 import { choice, copyable, el, rich, table } from "./dom";
 import { formulaBox } from "./ownbox";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
+import type { RunsTool } from "./runs";
 import type { Trace } from "../core/trace";
 
 const WHAT: [What, string][] = [["concentration", "Concentration"], ["time", "Time"], ["ph", "pH"], ["temperature", "Temperature"], ["other", "Something else"]];
@@ -84,7 +85,7 @@ interface Asking {
 const parse = (v: string): number | undefined => (v.trim() === "" || !Number.isFinite(Number(v.trim().replace(",", ".").replace("\u2212", "-"))) ? undefined : Number(v.trim().replace(",", ".").replace("\u2212", "-")));
 
 /** `runs` gives the peaks of a chromatogram as the tool for them finds them, and says how that was done. */
-export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list: Trace[]): string }): ToolPanel {
+export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "state" | "load">): ToolPanel {
   const rowsOf = runs.rows;
   const { host, form, answer, field, check, pick, options, say, show, refresh, again } = p;
   let set = start();
@@ -462,18 +463,10 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
     if (r.choices.length > 1) answer.append(forms(r));
     if (r.left.length) say(`Not on this plot, because the logarithm or the reciprocal of what is left there isn\u2019t a usable number: ${r.left.map(flat).join(", ")}.`);
     if (r.report) {
-      const frozen = settled(a);
-      const list = [...a.list];
-      /** The text on areas starts with how they were found. */
-      const told = (report: Report): Report => (peaks ? { ...report, written: { ...report.written, method: [{ text: runs.how(list) }, ...report.written.method] } } : report);
-      show(titleOf(a), told(r.report), {
-        key: `series ${a.asked.relation} ${list.map((t) => t.id).join(" ")}`,
-        traces: list,
-        again: () => {
-          const b = solve(work(list, frozen, a.points));
-          return typeof b === "string" || !b.report ? null : told(b.report);
-        },
-      });
+      const { written } = r.report;
+      // the text on areas starts with how they were found
+      const told = peaks ? { ...written, method: [{ text: runs.how(a.list) }, ...written.method] } : written;
+      show(titleOf(a), { ...r.report, written: told }, { key: `series ${a.asked.relation} ${a.list.map((t) => t.id).join(" ")}`, traces: [...a.list] });
     }
     answer.append(...values(a, r));
   }
@@ -567,10 +560,13 @@ export function seriesTool(p: Parts, runs: { rows(t: Trace): RunRow[]; how(list:
     state(of) {
       if (!of) return set;
       const a = now();
-      return a ? settled(a) : set;
+      // areas are those that the tool for chromatograms finds with its own settings
+      return a ? { ...settled(a), ...(eluted(a.list) && { runs: runs.state() }) } : set;
     },
     load(saved) {
       set = taken(start(), saved);
+      const { runs: found } = (saved ?? {}) as { runs?: unknown };
+      if (found) runs.load(found);
       set.only = set.only.filter((v) => typeof v === "number");
       set.own = typedFrom(taken(untyped(), set.own));
       set.values = Object.fromEntries(Object.entries(set.values).filter(([, v]) => typeof v === "string"));

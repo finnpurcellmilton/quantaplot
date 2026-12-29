@@ -156,13 +156,7 @@ export function redoxTools(p: Parts): RedoxTools {
     });
     answer.append(table(["", ...(cycles ? ["Cycle"] : []), ...heads].map((h) => (h ? rich(h) : h)), body, "redox"));
     const at = potentialOf(chosen);
-    const report = () => {
-      const now = redox(t);
-      const row = now.rows.filter((q) => q.cycle === chosen.cycle).sort((x, y) => Math.abs(potentialOf(x) - at) - Math.abs(potentialOf(y) - at))[0];
-      return row ? redoxReport(about(t), now, row) : null;
-    };
-    const made = report();
-    if (made) show(`${nameOf(t)}: ${chosen.couple ? "redox couple" : "peak"} at ${volts(at, 2)} V`, made, { key: `redox ${t.id} ${chosen.cycle} ${at.toFixed(2)}`, traces: waysOf(t), again: report });
+    show(`${nameOf(t)}: ${chosen.couple ? "redox couple" : "peak"} at ${volts(at, 2)} V`, redoxReport(a, r, chosen), { key: `redox ${t.id} ${chosen.cycle} ${at.toFixed(2)}`, traces: waysOf(t) });
     answer.append(...together(t, chosen));
   }
 
@@ -343,14 +337,11 @@ export function redoxTools(p: Parts): RedoxTools {
         return el("tr", {}, el("td", {}, rich(nameOf(t))), el("td", {}, b), el("td", {}, volts(q?.e)), el("td", {}, q ? c.number(q.height) : dash));
       });
       answer.append(table(["Voltammogram", "Scan rate (mV/s)", "Peak at (V)", rich(`Peak current${c.unit && ` (${c.unit})`}`)], body, "rates"));
-      const report = () => {
-        const about = setup();
-        return about ? rateReport(pointsNow(), about) : null;
-      };
-      const r = report();
+      const given = setup();
+      const r = given && rateReport(pointsNow(), given);
       if (!r) return say(list.some((q) => q.rate === undefined) ? "Type the scan rates that aren\u2019t known yet." : "Three different scan rates are needed.");
       if (!plus(how.amount) || !(isDensity(list[0].t) || areaOf(list[0].t))) say("For the diffusion coefficient, type the concentration and the area of the electrode.");
-      show("Peak current against scan rate", r, { key: `rates ${how.peak} ${list.map((q) => q.t.id).join(" ")}`, traces: list.flatMap((q) => waysOf(q.t)), again: report });
+      show("Peak current against scan rate", r, { key: `rates ${how.peak} ${list.map((q) => q.t.id).join(" ")}`, traces: list.flatMap((q) => waysOf(q.t)) });
     },
     view(): View | null {
       const [points, a] = [pointsNow(), setup()];
@@ -386,9 +377,12 @@ export function redoxTools(p: Parts): RedoxTools {
     reset() {
       how = fresh();
     },
-    state: () => structuredClone(how),
+    // which peak is followed, and from which line it is measured, is set in the other tool
+    state: (of) => ({ ...structuredClone(how), ...(of && { peaks: peaks.state([measured()[0].t]) }) }),
     load(saved) {
       how = taken(fresh(), saved);
+      const { peaks: found } = (saved ?? {}) as { peaks?: unknown };
+      if (found) peaks.load(found);
       how.typed = Object.fromEntries(Object.entries(how.typed ?? {}).filter(([, v]) => typeof v === "string"));
     },
     swap(next) {

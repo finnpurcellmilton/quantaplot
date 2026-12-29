@@ -195,13 +195,9 @@ export function heatTool(p: Parts): HeatTool {
     /** The working and the other curves, which depend on the names. */
     function below(): void {
       while (top.nextSibling) top.nextSibling.remove();
-      const report = () => {
-        const all = rowsOf(t);
-        const r = all && rowNear(all, chosen.at);
-        return all && r ? heatReport(t, r, extra(t, all)) : null;
-      };
-      const r = report();
-      if (r) show(`${t.name}: ${rowNear(rowsOf(t) ?? [], chosen.at)?.name ?? usualName(chosen, down)} at ${degrees(chosen.at)} \u00b0C`, r, { key: `heat ${t.id} ${chosen.at.toFixed(0)}`, traces: [t], again: report });
+      const all = rowsOf(t) ?? [];
+      const r = rowNear(all, chosen.at);
+      if (r) show(`${t.name}: ${r.name ?? usualName(chosen, down)} at ${degrees(chosen.at)} \u00b0C`, heatReport(t, r, extra(t, all)), { key: `heat ${t.id} ${chosen.at.toFixed(0)}`, traces: [t] });
       answer.append(...together(t));
     }
     below();

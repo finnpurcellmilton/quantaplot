@@ -47,14 +47,10 @@ export function deviceTool(p: Parts): ToolPanel {
         const first = sweeps().find((o) => o.visible) ?? sweeps()[0];
         return say(first ? (cellOf(first) as string) : host.traces().some((o) => o.kind === "iv" && !isMeasured(o)) ? "The file doesn\u2019t say what the current is in. Choose its unit in the list on the left." : "This needs the current of a device in A against its voltage, recorded under light.");
       }
-      const report = () => {
-        const c = cellOf(t);
-        const mate = waysIn(host.traces(), t).find((o) => o !== t && o.down !== t.down);
-        const other = mate ? cellOf(mate) : undefined;
-        return typeof c === "string" ? null : cellReport(c, about(t), typeof other === "string" ? undefined : other);
-      };
-      const r = report();
-      if (r) show(listed(t), r, { key: `device ${t.id}`, traces: waysIn(host.traces(), t), again: report });
+      const c = cellOf(t);
+      const mate = waysIn(host.traces(), t).find((o) => o !== t && o.down !== t.down);
+      const other = mate ? cellOf(mate) : undefined;
+      if (typeof c !== "string") show(listed(t), cellReport(c, about(t), typeof other === "string" ? undefined : other), { key: `device ${t.id}`, traces: waysIn(host.traces(), t) });
       const rows = usable().filter((o) => o.visible && isDensity(o) === isDensity(t)).map((o) => ({ o, c: cellOf(o) as Cell }));
       if (rows.length < 2) return;
       const u = fittingUnit(Math.max(...rows.map((q) => q.c.short)), isDensity(t));

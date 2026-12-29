@@ -213,13 +213,8 @@ export function nmrTools(p: Parts): NmrTools {
       }
     };
     answer.append(el("h3", {}, "For a paper"), words, el("div", { className: "row" }, copy, copied));
-    const report = () => {
-      const now = rows(t);
-      const r = now.find((q) => q.item.from === picked.item.from) ?? now[0];
-      return r ? signalReport(t, now, r, countedOf(t)) : null;
-    };
-    const r = report();
-    if (r) show(`${t.name}, signal at ${ppm(picked.at, nucleus)}`, r, { key: `nmr ${t.id}`, traces: [t], again: report, above: doubts });
+    const r = signalReport(t, all, picked, countedOf(t));
+    if (r) show(`${t.name}, signal at ${ppm(picked.at, nucleus)}`, r, { key: `nmr ${t.id}`, traces: [t], above: doubts });
   }
 
   /* ---------- peaks ---------- */
@@ -326,11 +321,7 @@ export function nmrTools(p: Parts): NmrTools {
     };
     const r = report();
     if (Array.isArray(r)) return say(`Add a weighed amount of a substance with a simple spectrum to the tube, and compare its signal with that of your sample. Still needed: ${r.join("; ")}.`);
-    const again = () => {
-      const q = report();
-      return Array.isArray(q) ? null : q;
-    };
-    show(`${t.name}, amounts`, r, { key: `amount ${t.id}`, traces: [t], again });
+    show(`${t.name}, amounts`, r, { key: `amount ${t.id}`, traces: [t] });
   }
 
   /* ---------- on the figure ---------- */

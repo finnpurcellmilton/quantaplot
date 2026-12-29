@@ -260,12 +260,7 @@ export function atomsTool(p: Parts): ToolPanel {
     if (!atoms.length) return say("Tick at least one line.");
     say("The errors come from the counting of electrons alone. The factors add 10 to 20% of each value, so compare samples that were measured alike.");
     const behind = [...new Set(atoms.map((a) => a.line.trace as Trace))];
-    const report = () => {
-      const now = solve(t).atoms;
-      return now.length ? atomsReport(nameOfSample(t), now, ways()) : null;
-    };
-    const r = report();
-    if (r) show(`${nameOfSample(t)}, composition`, r, { key: `atoms ${t.id}`, traces: behind, again: report });
+    show(`${nameOfSample(t)}, composition`, atomsReport(nameOfSample(t), atoms, ways()), { key: `atoms ${t.id}`, traces: behind });
     if (!p.strict) others(t);
   }
 

@@ -130,13 +130,7 @@ export function formulaTool(p: Parts): ToolPanel {
       return;
     }
     if (typeof fit === "string") return say(fit);
-    // the settings of this moment, with the readings of the moment it is written
-    const frozen: Settings = { ...structuredClone(set), unit: unitNow(set) };
-    const write = () => {
-      const n = solve(t, frozen);
-      return !n.fit || typeof n.fit === "string" ? null : ownReport(n.fit, told(n, frozen));
-    };
-    show(`${t.name}, ${formulaText(u)}`, ownReport(fit!, told(q, set)), { key: `formula ${t.id}`, traces: [t], again: write });
+    show(`${t.name}, ${formulaText(u)}`, ownReport(fit!, told(q, set)), { key: `formula ${t.id}`, traces: [t] });
     series(q, fit!);
   }
 

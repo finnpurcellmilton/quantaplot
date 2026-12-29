@@ -476,6 +476,27 @@ export function aloneNote(all: [reading: number, called: string][], across: stri
   ];
 }
 
+/** What stands beside the readings and makes no curve. */
+export interface Left {
+  /** The titles of columns with a single reading. */
+  single: string[];
+  /** Columns that are the same in every row, and with what. */
+  same: [title: string, value: number][];
+  /** A small table of its own. */
+  apart?: [rows: number, column: string | number];
+}
+
+/** What to tell of it. */
+export function leftNote({ single, same, apart }: Left): string[] {
+  const some = (n: number, one: string, more: string) => (n > 1 ? more : one);
+  const said = (all: string[]) => list(all.length > 4 ? [...all.slice(0, 3), `${all.length - 3} more`] : all);
+  return [
+    ...(single.length ? [`${said(single.map((s) => `\u201c${s}\u201d`))} ${some(single.length, "has", "have")} one reading only, which makes no curve, and ${some(single.length, "was", "were")} left out.`] : []),
+    ...(same.length ? [`${said(same.map(([s, v]) => `\u201c${s}\u201d (${v})`))} ${some(same.length, "is", "are")} the same in every row and ${some(same.length, "was", "were")} left out. You can change that under \u201cHow it was read\u201d.`] : []),
+    ...(apart ? [`Another table beside the readings was not read. It has ${apart[0]} ${some(apart[0], "row", "rows")} and begins in column ${apart[1]}.`] : []),
+  ];
+}
+
 /** The place of the readings that each column of errors belongs to. The first title is that of the positions. */
 export function ownersOf(titles: string[], roles: Role[]): (number | undefined)[] {
   /** The words of each title that says whose errors these are. */
@@ -552,7 +573,7 @@ export function takeTurns(titles: string[], columns: ArrayLike<number>[]): boole
   return xs.every((c) => alikeInSteps(columns[xs[0]], columns[c]));
 }
 /** What the numbers under a title are given in: the unit of a scale, or that of an amount, a time or a temperature. */
-const scaleOf = (title: string): string | null => {
+export const scaleOf = (title: string): string | null => {
   const condition = conditionOf(title);
   return unitOf(title) ?? (condition && `${condition.what} ${condition.unit}`);
 };

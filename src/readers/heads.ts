@@ -1,5 +1,5 @@
 import { conditionOf } from "../core/series";
-import { COUNTER, DRIVEN, errorIn, isResult, kindOf, neverBack, unitOf } from "./columns";
+import { COUNTER, DRIVEN, errorIn, isResult, isNext, kindOf, neverBack, scaleOf, unitOf } from "./columns";
 import { isNumeral } from "./numbers";
 import { isQuantity } from "./sets";
 
@@ -50,10 +50,29 @@ export function countsRows([head, next, third]: string[], [own, along, readings]
   return bare(next) !== bare(third) && (neverBack(along) || !/\d/.test(next));
 }
 
+/** A setting that was written down in every row, such as the wavelength of excitation or the number of runs, is no reading. */
+export function isSetting(title: string, v: number[]): boolean {
+  const all = v.filter(Number.isFinite);
+  return all.length > 1 && all.every((q) => q === all[0]) && (isAcross(title) || isCounted(title));
+}
+
+/**
+ * Was a small table typed in right beside a longer one, that begins with this column? It fills the first rows alone, and has
+ * positions of its own. Beside a spectrum, its results are such a table as well. The titles are those of the positions, of the
+ * column before this one, of this one and of the next.
+ */
+export function isApart([across, before, title, next]: string[], v: number[], beside: number[] = []): boolean {
+  const rows = v.filter(Number.isFinite).length;
+  if (rows < 2 || rows === v.length || !v.slice(0, rows).every(Number.isFinite) || scaleOf(title) === scaleOf(before) || isNext([across, before], [title, next])) return false;
+  const light = ["nm", "eV", "cm-1"].includes(unitOf(across) ?? "");
+  return (light && isResult(title)) || (isAcross(title) && (light || v.every((q, i) => Number.isFinite(q) === Number.isFinite(beside[i]))));
+}
+
 /** What stands before a row of names, where the positions have none. */
 export const LABEL = /^(comments?|samples?(\s*names?)?|names?|labels?|legends?|series|id)$/i;
+const isCounted = (s: string): boolean => /^\(?n\)?$/i.test(s.trim());
 /** Errors and the number of runs belong to the readings beside them. */
-const isBeside = (s: string): boolean => errorIn(s) !== null || /^\(?n\)?$/i.test(s);
+const isBeside = (s: string): boolean => errorIn(s) !== null || isCounted(s);
 const MEAN = /^(mean|average|avg\.?)$/i;
 const MEASURED = /\b(current|voltage|potential|charge|resistance|pressure|mass|weight|volume|rate|ratio|fraction|area|height|density|signal|response)\b/i;
 

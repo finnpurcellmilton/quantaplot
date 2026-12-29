@@ -3,9 +3,9 @@ import { isWavelength } from "../core/scan";
 import { sweepsIn } from "../core/sweeps";
 import { ReadError, tidy, type Kind, type Place, type Recorded, type Spectrum } from "../core/types";
 import { conditionOf } from "../core/series";
-import { alikeInSteps, aloneNote, rateText, baseName, decayKind, DRIVEN, errorIn, errorsAmong, errorsNote, isNext, isPosition, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type Beside } from "./columns";
+import { alikeInSteps, aloneNote, rateText, baseName, decayKind, DRIVEN, errorIn, errorsAmong, errorsNote, isNext, isPosition, kindOf, neverBack, leftNote, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type Beside, type Left } from "./columns";
 import { electrodePairs, mended } from "./electrode";
-import { countsRows, listed, listedOver, loneIn, overTable, titleFor } from "./heads";
+import { countsRows, isApart, isSetting, listed, listedOver, loneIn, overTable, titleFor } from "./heads";
 import { checkG } from "./jasco";
 import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, mayHaveErrors, numberFrom, plusMinus, unsureNote, type Hole, type Mark, type Unsure } from "./numbers";
@@ -489,7 +489,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   // "300,5,0,123" under two titles is two numbers with decimal commas, and nothing says so but the titles
   const names = titled === undefined ? [] : split(lines[titled]).filter((c) => c !== "");
   const doubled = layout.sep === "," && names.length > 1 && cells[0].length === 2 * names.length && cells.slice(0, 200).every((r) => r.every((c) => /^\s*-?\d+\s*$/.test(c)));
-  const remarks = [...(doubled ? [`There are ${names.length} titles over ${2 * names.length} columns of whole numbers. If commas stand inside the numbers as well as between them, the columns are wrong. Save the file with semicolons or tabs between the columns, and open it again.`] : []), ...(small ? [`Another table beside the readings was not read. It has ${small.rows} rows and begins in column ${inFile(small.from) + 1}.`] : []), ...(unsure ? [unsureNote(unsure)] : []), ...(layout.note ? [layout.note] : []), ...lostNote(lines, block)];
+  const remarks = [...(doubled ? [`There are ${names.length} titles over ${2 * names.length} columns of whole numbers. If commas stand inside the numbers as well as between them, the columns are wrong. Save the file with semicolons or tabs between the columns, and open it again.`] : []), ...(unsure ? [unsureNote(unsure)] : []), ...(layout.note ? [layout.note] : []), ...lostNote(lines, block)];
 
   if (width === 2 && isXray(col[0], col[1])) {
     return [{ ...tidy(col[0].map((v) => v / 1000), col[1]), name: baseName(source), source, kind: "edx", xUnit: "keV", yUnit: "counts", xUnitGuessed: true, at: placeOf(0, 1), warnings: remarks }];
@@ -550,11 +550,13 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
 
   const holes: Hole[][] = [];
   const alone: string[][] = [];
+  const left: Left = { single: [], same: [], ...(small && { apart: [small.rows, inFile(small.from) + 1] }) };
   const make = (cx: number, cy: number, title: string, rate?: number): Spectrum => {
     holes.push(holesIn(col[cx], col[cy], (i) => cells[i][cy] ?? "", width === 2));
     // readings without a position can stand between the others too
     const inside = col[cy].flatMap((v, i): [number, string][] => (Number.isFinite(v) && !Number.isFinite(col[cx][i]) ? [[v, wordIn(split(lines[block.rows[i]]), layout.sep)]] : []));
     alone.push(across ? [] : aloneNote([...inside, ...aloneUnder(lines, block.rows[block.rows.length - 1], layout, full[cx], full[cy], marks[cy])], text1(cx)));
+    if (col[cy].filter((v, i) => Number.isFinite(v) && Number.isFinite(col[cx][i])).length === 1) left.single.push(text1(cy) || `Column ${inFile(cy) + 1}`);
     const set = dataSet(title) ?? (across ? lone : dataSet(head[cy] ?? ""));
     const name = dataSet(title) ? `${set!.name || (width > 2 ? `${baseName(source)} ${cy}` : baseName(source))}${bothSets && !set!.corrected ? " (raw)" : ""}` : title || baseName(source);
     const s = { ...spectrumOf({ rate, x: col[cx], y: col[cy], ...beside.get(cy), xHead: text1(cx), yHead: says(cy, cx), xTitle: text1(cx), yTitle: says(cy, cx) || text1(cy), name, source }), at: placeOf(cx, cy, beside.get(cy)?.at) };
@@ -585,11 +587,15 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     const starts = col.map((_, c) => c).filter((c) => c === 0 || begins(c));
     for (const [k, x] of starts.entries()) {
       // the third column of an .xye file is the uncertainty of the second
-      const mine = col.map((_, c) => c).filter((c) => c > x && c < (starts[k + 1] ?? width) && used[c] && !(c === 2 && /\.xye$/i.test(source)));
+      const near = col.map((_, c) => c).filter((c) => c > x && c < (starts[k + 1] ?? width) && used[c] && !(c === 2 && /\.xye$/i.test(source)));
+      const apart = near.find((c) => isApart([x, c - 1, c, c + 1].map(text1), col[c], col[c + 1]));
+      if (apart !== undefined) left.apart = [col[apart].filter(Number.isFinite).length, inFile(apart) + 1];
+      const mine = near.filter((c) => c < (apart ?? width));
       const errorsOf = errorsAmong([x, ...mine].map((c) => ({ at: c, title: text1(c), v: col[c] })));
       for (const [c, e] of errorsOf) beside.set(c, { at: e.at, errors: col[e.at], given: e.given, notes: errorsNote([e.at, ...e.more].map(text1)) });
       const all = mine.filter((c) => ![...errorsOf.values()].some((e) => e.at === c || e.more.includes(c)));
-      const own = all.filter((c) => !isPosition(text1(c), col[c], text1(x), col[x]));
+      const own = all.filter((c) => !isPosition(text1(c), col[c], text1(x), col[x]) && !isSetting(text1(c), col[c]));
+      if (own.length) for (const c of all) if (isSetting(text1(c), col[c])) left.same.push([text1(c), col[c].find(Number.isFinite)!]);
       const ys = own.length ? own : all;
       const several = ys.length > 1 || starts.length > 1;
       const alike = ys.length > 1 && ys.every((c) => text1(c) === text1(ys[0]));
@@ -609,6 +615,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   out.forEach((s, i) => (s.warnings = [...s.warnings, ...alone[i], ...notes[i], ...remarks]));
   const good = out.filter((s) => s.x.length > 1);
   if (!good.length) throw new ReadError("No columns of numbers were found in this file.");
+  good[0].warnings = [...good[0].warnings, ...leftNote(left)];
   const cell = good.some((s) => isElectric(s.kind)) ? cellSettings(lines.slice(0, start)) : {};
   const sized = isWavelengthTitle(text1(0)) && !across && !told?.kind && good.every((s) => s.kind === "other") ? bySize(good) : null;
   if (sized?.note) good[0].warnings = [...good[0].warnings, sized.note];

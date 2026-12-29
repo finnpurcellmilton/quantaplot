@@ -661,3 +661,58 @@ describe("a table that lies on its side", () => {
     await bars([["Property", "QD 1", "QD 2", "QD 3"], ["Temperature (C)", 25, 40, 60], ["PLQY (%)", 41, 44, 52]]);
   });
 });
+
+describe("a column with few readings", () => {
+  const [amounts, abs] = [[1, 2, 5, 10, 20], [0.021, 0.043, 0.104, 0.21, 0.41]];
+  const [X, times] = ["Concentration (uM)", Array.from({ length: 20 }, (_, i) => 5 * i)];
+  const at = (rows: number[], i: number): Cell => (rows.includes(i) ? 100 + i * i : null);
+  const each = async (table: Cell[][], ...expected: unknown[]) => {
+    for (const [how, found] of await ways(table)) expect([how, ...found.map((t) => [t.kind, t.x.length, t.x[0], t.x[t.x.length - 1]])]).toEqual([how, ...expected]);
+  };
+  /** What is told of the first curve, and the names of all. */
+  const told = async (table: Cell[][], names: (string | RegExp)[], ...said: string[]) => {
+    for (const [how, found] of await everyWay(table)) expect([how, ...found.map((t) => t.name), ...found[0].warnings]).toEqual([how, ...names.map((n) => (typeof n === "string" ? n : expect.stringMatching(n))), ...said.map((s) => expect.stringMatching(new RegExp(`^${s}$`)))]);
+  };
+
+  test.each([[0, 4], [1, 2], [3, 4]])("is a curve like any other, with the names of samples and without them (rows %s and %s)", async (...two) => {
+    const few = ["emission", 2, amounts[two[0]], amounts[two[1]]];
+    const rows = (cells: (i: number, name: string) => Cell[]) => amounts.map((_, i) => cells(i, `QD ${"ABCDE"[i]}`));
+    await each([["Sample", X, Q, "Emission"], ...rows((i, name) => [name, amounts[i], abs[i], at(two, i)])], ["absorption", 5, 1, 20], few);
+    await each([["Sample", X, "Emission", Q], ...rows((i, name) => [name, amounts[i], at(two, i), abs[i]])], few, ["absorption", 5, 1, 20]);
+    await each([[X, Q, "Emission", "Sample"], ...rows((i, name) => [amounts[i], abs[i], at(two, i), name])], ["absorption", 5, 1, 20], few);
+    await each([[X, Q, "Emission"], ...rows((i) => [amounts[i], abs[i], at(two, i)])], ["absorption", 5, 1, 20], few);
+  });
+
+  test("isn't lost in a table with many rows, and neither is one with an empty cell", async () => {
+    await each([["Time (min)", "Dots A", "Dots B", "Dots C"], ...times.map((t, i): Cell[] => [t, 400 - t, at([0, 4, 8, 12, 16], i), 300 + t])], ["other", 20, 0, 95], ["other", 5, 0, 80], ["other", 20, 0, 95]);
+    await each([["Time (min)", "Dots A", "Dots B"], ...times.slice(0, 8).map((t, i): Cell[] => [t, 400 - t, i === 3 ? null : 300 + t])], ["other", 8, 0, 35], ["other", 7, 0, 35]);
+    // the second sample was measured five times, at times of its own
+    await each([["Time (min)", "Dots A", "Time (min)", "Dots B"], ...times.map((t, i): Cell[] => [t, 400 - t, i < 5 ? 2 * t : null, i < 5 ? 300 - i * i : null])], ["other", 20, 0, 95], ["other", 5, 0, 40]);
+  });
+
+  test("is told of where it has a single one", async () => {
+    await told([["Sample", X, Q, "Emission"], ...amounts.map((c, i): Cell[] => [`QD ${"ABCDE"[i]}`, c, abs[i], at([3], i)])], [/./], "\u201cEmission\u201d has one reading only, which makes no curve, and was left out.");
+    await told([["Time (min)", "Dots A", "Slope", "Intercept"], ...times.map((t, i): Cell[] => [t, 400 - t, i ? null : 0.02, i ? null : 0.5])], ["Dots A"], "\u201cSlope\u201d and \u201cIntercept\u201d have one reading only, which makes no curve, and were left out.");
+  });
+
+  test("is no curve where a small table was typed in right beside a spectrum", async () => {
+    const beside = (one: string, two: string) => [[W, "Dots A", "Dots B", one, two], ...NM.map((nm, i): Cell[] => [nm, bell(nm, 480), bell(nm, 560), [1, 2, 5][i] ?? null, [0.1, 0.2, 0.5][i] ?? null])];
+    const said = "Another table beside the readings was not read. It has 3 rows and begins in column (4|D).";
+    await told(beside(X, "Abs at 520 nm"), ["Dots A", "Dots B"], said);
+    await told(beside("Peak (nm)", "FWHM (nm)"), ["Dots A", "Dots B"], said);
+    // over a time, results are readings that end sooner
+    await each([["Time (min)", Q, "Yield (%)"], ...times.map((t, i): Cell[] => [t, 400 - t, i < 5 ? 3 * i : null])], ["absorption", 20, 0, 95], ["other", 5, 0, 20]);
+  });
+
+  test("where all of them are the same is a setting that is told of, and a control is in a text file only", async () => {
+    const same = (...said: string[]) => `${said.join(" and ")} the same in every row and w(as|ere) left out. You can change that under \u201cHow it was read\u201d.`;
+    await told([["Emission wavelength (nm)", "Intensity (counts)", "Excitation (nm)", "n"], ...NM.map((nm): Cell[] => [nm, bell(nm, 520), 405, 3])], [/^(a|Pasted|My data|Sheet)$/], same("\u201cExcitation \\(nm\\)\u201d \\(405\\)", "\u201cn\u201d \\(3\\) are"));
+    for (const [how, found] of await everyWay([["Time (min)", "Control", "Dots A"], ...times.map((t): Cell[] => [t, 0, 400 - t])])) {
+      const sheet = !["csv", "semicolons", "tabs"].includes(how);
+      expect([how, ...found.map((t) => [t.name, t.x.length]), ...found[0].warnings]).toEqual([how, ...(sheet ? [] : [["Control", 20]]), ["Dots A", 20], ...(sheet ? ["\u201cControl\u201d (0) is the same in every row and was left out. You can change that under \u201cHow it was read\u201d."] : [])]);
+    }
+    // programs of instruments write dozens of them
+    const [t] = all(await openFile(xlsx([["Time (min)", "Mass (mg)", ...Array.from({ length: 12 }, (_, i) => `Flow ${i + 1} (sccm)`)], ...times.map((t): Cell[] => [t, 400 - t, ...Array.from({ length: 12 }, () => 0)])]), "a.xlsx", engine));
+    expect(t.warnings).toEqual(["\u201cFlow 1 (sccm)\u201d (0), \u201cFlow 2 (sccm)\u201d (0), \u201cFlow 3 (sccm)\u201d (0) and 9 more are the same in every row and were left out. You can change that under \u201cHow it was read\u201d."]);
+  });
+});

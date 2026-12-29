@@ -1,13 +1,13 @@
-import { alikeInSteps, aloneNote, baseName, DRIVEN, errorIn, errorsAmong, errorsNote, isCompared, isNext, isPosition, isResult, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type ErrorColumn } from "./columns";
+import { alikeInSteps, aloneNote, baseName, DRIVEN, errorIn, errorsAmong, errorsNote, isCompared, isNext, isPosition, isResult, kindOf, neverBack, leftNote, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type ErrorColumn, type Left } from "./columns";
 import { isWavelength } from "../core/scan";
 import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
 import type { Spectrum } from "../core/types";
 import { electrodePairs } from "./electrode";
-import { arranged, countsRows, isLetter, isUnit, listedOver, loneIn, titleFor, withUnit, type Row } from "./heads";
+import { arranged, countsRows, isApart, isLetter, isUnit, listedOver, loneIn, titleFor, withUnit, type Row } from "./heads";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, plusMinus, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { namedIn, tracesFrom } from "./named";
-import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
+import { distinct, isQuantity, type Offer, type OfferSet } from "./sets";
 import { lostNote, readText } from "./text";
 import { impedanceSets } from "./impedance";
 import { lyingIn } from "./lying";
@@ -64,6 +64,8 @@ interface Run {
   rising: boolean;
   /** It can be the X of a table: it never goes back, but stands still now and then, as times do that were rounded. */
   climbs: boolean;
+  /** Its readings are too few for a table of their own, and the rows are those of the table that it stands in or beside. */
+  few?: "taken" | "apart";
 }
 
 interface Table {
@@ -74,6 +76,10 @@ interface Table {
   x: number;
   /** The first row of the table above, whose titles count for this one as well. */
   under?: number;
+  /** Those of the columns that have few readings. */
+  few?: number[];
+  /** A small table that was typed in right beside this one, by its first column. */
+  apart?: number;
 }
 
 /** Where numbers are stored as text, such as "1,234", they are read as the column shows that they are meant. */
@@ -202,6 +208,33 @@ function repeated(v: number[]): boolean {
   return new Set(v).size > 2 && v.every((x, i) => i === 0 || (up ? x >= v[i - 1] : x <= v[i - 1]));
 }
 
+/** Columns with few readings, in or right beside a table, whose titles stand in the same row as the others. */
+function sparseIn(grid: Grid, runs: Run[], head: (c: number, row: number) => string): Run[] {
+  const out: Run[] = [];
+  const by = new Map<number, Run[]>();
+  for (const r of runs) by.set(r.column, [...(by.get(r.column) ?? []), r]);
+  /** The tables that reach as far as this column: their first one and its first row, and the rows of their longest run. */
+  let open: { x: number; top: number; from: number; to: number }[] = [];
+  const row = (c: number, from: number) => headsOver(grid, c, from)[0]?.row;
+  for (const [c, column] of grid.columns.entries()) {
+    const mine = by.get(c) ?? [];
+    open = open.filter((t) => {
+      const own = mine.filter((r) => r.from < t.to && r.to > t.from);
+      if (own.length) [t.from, t.to] = [Math.min(t.from, ...own.map((r) => r.from)), Math.max(t.to, ...own.map((r) => r.to))];
+      if (own.length || isNamed(column, t)) return true;
+      const cells = Array.from(column.slice(t.from, t.to));
+      if (!cells.some(isNumber) || row(c, t.top) !== row(t.x, t.top) || !cells.every((v) => isNumber(v) || v === undefined || v === "" || isMissing(v))) return false;
+      // a column of a sheet ends with its last cell
+      const numbers = (k: number) => Array.from({ length: t.to - t.from }, (_, i) => [grid.columns[k]?.[t.from + i]].find(isNumber) ?? NaN);
+      const apart = isApart([t.x, c - 1, c, c + 1].map((k) => head(k, t.top)), numbers(c), numbers(c + 1));
+      out.push({ column: c, from: t.from, to: t.to, rising: false, climbs: false, few: apart ? "apart" : "taken" });
+      return !apart;
+    });
+    for (const r of mine) if (r.climbs && !open.some((t) => r.from < t.to && r.to > t.from)) open.push({ x: c, top: r.from, from: r.from, to: r.to });
+  }
+  return out;
+}
+
 /** The text over a cell, nearest first. It ends at a number, or after two empty rows. */
 function headsOver(grid: Grid, column: number, row: number): { row: number; text: string }[] {
   const out: { row: number; text: string }[] = [];
@@ -232,8 +265,9 @@ function titleOver(grid: Grid, column: number, row: number): string {
  */
 function tablesIn(grid: Grid, fewest: number, also?: Wanted): Table[] {
   const named = rowsNamed(grid);
-  const all = grid.columns.flatMap((_, c) => runsOf(grid, c, fewest, named, also));
   const head = (c: number, row: number) => titleOver(grid, c, row);
+  const long = grid.columns.flatMap((_, c) => runsOf(grid, c, fewest, named, also));
+  const all = [...long, ...sparseIn(grid, long, head)].sort((a, b) => a.column - b.column || a.from - b.from);
   const tables: Table[] = [];
   const near = (a: number, b: number) => Math.abs(a - b) <= 2;
   // a column that only counts the rows is no X
@@ -254,12 +288,17 @@ function tablesIn(grid: Grid, fewest: number, also?: Wanted): Table[] {
     const c = run.column;
     const beside = tables.find((t) => t.columns.at(-1) === c - 1 && run.from < t.to && run.to > t.from && (run.from >= t.from - 2 || !run.rising));
     const title = head(c, run.from);
+    if (run.few === "apart") {
+      if (beside) beside.apart = c;
+      continue;
+    }
     const next = runs.some((r) => follows(r, run) && tables.some((t) => t.x === r.column && near(t.from, r.from)));
     if (beside) {
       const xTitle = head(beside.x, beside.from);
       const again = run.rising && !errorIn(title) && (title !== "" && title.toLowerCase() === xTitle.toLowerCase() || (unitOf(title) !== null && unitOf(title) === unitOf(xTitle) && beside.columns.length > 1));
       if (!again && !next) {
         beside.columns.push(c);
+        if (run.few) (beside.few ??= []).push(c);
         continue;
       }
     } else if (!next) {
@@ -270,7 +309,7 @@ function tablesIn(grid: Grid, fewest: number, also?: Wanted): Table[] {
       // a second table with the same rows and no X of its own uses the X of the first
       const owner = left && (!run.rising || (title !== "" && unitOf(title) === null && !again)) && !(longer && (again || lost === c - 1)) ? left : undefined;
       if (owner) {
-        tables.push({ from: owner.from, to: owner.to, columns: [c], x: owner.x });
+        tables.push({ from: owner.from, to: owner.to, columns: [c], x: owner.x, ...(run.few && { few: [c] }) });
         continue;
       }
     }
@@ -292,7 +331,7 @@ function tablesIn(grid: Grid, fewest: number, also?: Wanted): Table[] {
 /** Without titles, X and Y can still take turns: every other column only rises or only falls, and those between don't. */
 function inTurns(grid: Grid, t: Table, head: (c: number, row: number) => string): Table[] {
   const n = t.columns.length;
-  if (t.x !== t.columns[0] || n < 4 || n % 2 || t.columns.some((c) => head(c, t.from) !== "" && unitOf(head(c, t.from)) !== null && c !== t.x)) return [t];
+  if (t.x !== t.columns[0] || t.few || n < 4 || n % 2 || t.columns.some((c) => head(c, t.from) !== "" && unitOf(head(c, t.from)) !== null && c !== t.x)) return [t];
   if (!takeTurns(t.columns.map((c) => head(c, t.from)), t.columns.map((c) => grid.columns[c].slice(t.from, t.to).filter(isNumber)))) return [t];
   return t.columns.filter((_, i) => i % 2 === 0).map((x) => ({ ...t, columns: [x, x + 1], x }));
 }
@@ -341,7 +380,7 @@ export function nameOf({ own, all }: { own: string; all: string[] }, alike: bool
 }
 
 /** Words that differ from row to row, such as the names of samples. Times and dates are none. */
-function isNamed(cells: Grid["columns"][number] = [], { from, to }: Table): boolean {
+function isNamed(cells: Grid["columns"][number] = [], { from, to }: Pick<Table, "from" | "to">): boolean {
   const some = cells.slice(from, to).filter((v) => typeof v === "string" && v.trim() !== "" && !isNumeral(v) && !isMissing(v) && !isClock(v) && !isDate(v));
   return some.length > 0.8 * (to - from) && new Set(some).size >= some.length / 3;
 }
@@ -446,15 +485,26 @@ function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): O
     const called = names === undefined ? undefined : xs.map((_, i) => String(grid.columns[names][t.from + i] ?? "").trim());
     const readings = t.columns.filter((c) => (measured ? measured.some((q) => t.columns[q.y] === c) : c !== t.x && !errors.includes(c)));
     const alike = readings.length > 1 && readings.every((c) => (what(c) || titles[c]) === (what(readings[0]) || titles[readings[0]]));
+    const left: Left = { single: [], same: [], ...(t.apart !== undefined && { apart: [numbers(t.apart).filter(Number.isFinite).length, grid.sep === undefined ? letters(t.apart) : t.apart + 1] }) };
+    let first: number | undefined;
     for (const c of readings) {
       const ys = xs.map((_, i) => {
         const v = grid.columns[c][t.from + i];
         return isNumber(v) ? v : NaN;
       });
-      const points = pointsIn(xs, ys);
-      if (points < fewest) continue;
+      const got = ys.filter((v, i) => isNumber(v) && isNumber(xs[i]));
+      const points = got.length;
+      if (points === 1 && t.few?.includes(c)) left.single.push(title(c) || `Column ${letters(c)}`);
+      // the readings of another table can begin beside the last rows of this one
+      if (points < 2 || (points < fewest && aloneIn(grid, t, across, c).length > points)) continue;
       const { own, all } = titlesOf(rows, c, t.columns[0], t.from);
       if (isPosition(own, ys, positionIn(xHead) || xHead[0], xs)) continue;
+      // templates have many columns with nothing but zeros, so they are only read when they are asked for
+      if (got.every((v) => v === got[0])) {
+        left.same.push([own || `Column ${letters(c)}`, got[0]]);
+        continue;
+      }
+      first ??= c;
       const name = nameOf({ own, all }, alike, readings.some((k) => !titles[k])) || (what(c) ? "" : own) || grid.title;
       offers.push({
         name,
@@ -479,7 +529,7 @@ function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): O
           });
           const at = { ...(grid.sep === undefined && { sheet: sheetOf(grid) }), sep: grid.sep ?? "\t", from: t.from, to: t.to - 1, ...(rows.length && { titles: rows.at(-1)!.at }), x: across, y: c, ...(e && { errors: e.at }), ...(names !== undefined && { names }) };
           const remarks = grid.columns[across].slice(t.from, t.to).filter((v): v is string => typeof v === "string" && !isMissing(v) && !xHead.includes(v.trim()));
-          const notes = [...lostNote(remarks, { rows: [0], lost: remarks.map((_, i) => i) }), ...aloneNote(aloneIn(grid, t, across, c), xHead[0] ?? ""), ...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(grid.unsure ? [unsureNote(grid.unsure)] : []), ...(grid.note ? [grid.note] : []), ...(grid.blank ? [blankNote(grid.blank)] : [])];
+          const notes = [...lostNote(remarks, { rows: [0], lost: remarks.map((_, i) => i) }), ...aloneNote(aloneIn(grid, t, across, c), xHead[0] ?? ""), ...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(c === first ? leftNote(left) : []), ...(grid.unsure ? [unsureNote(grid.unsure)] : []), ...(grid.note ? [grid.note] : []), ...(grid.blank ? [blankNote(grid.blank)] : [])];
           return { ...s, ...(grid.sep !== "" && { at }), ...(notes.length && { warnings: [...s.warnings, ...notes] }) };
         },
       });

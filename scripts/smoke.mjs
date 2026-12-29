@@ -6246,10 +6246,10 @@ async function student() {
   const page = await open(await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true }));
   page.setDefaultTimeout(15_000);
   const seen = new Set();
-  /** Let the page settle, and remember every line on it. */
+  /** Let the page settle, and remember every line on it. In "Working (9 steps)" the count isn't part of the name. */
   const look = async () => {
     await page.waitForTimeout(350);
-    for (const l of await page.evaluate(() => [...document.querySelectorAll("body, select")].flatMap((e) => e.innerText.split(/[\n\t]/)))) seen.add(l.replace(/^[^\p{L}\d]+/u, "").trim());
+    for (const l of await page.evaluate(() => [...document.querySelectorAll("body, select")].flatMap((e) => e.innerText.split(/[\n\t]/)))) seen.add(l.replace(/^[^\p{L}\d]+/u, "").trim().replace(/ \(\d+ steps?\)$/, ""));
   };
   const files = Object.entries(practiceFiles()).map(([name, text]) => ({ name: name.split("/").at(-1), folder: name.includes("/"), mimeType: "", buffer: Buffer.from(text) }));
   const give = async (folder) => {

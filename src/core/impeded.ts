@@ -69,12 +69,19 @@ export function readings(t: Spectrum, r: Range = {}): Impedance | null {
 /** Differences that are alike by more than this go in waves, and noise doesn\u2019t. */
 const WAVES = 0.55;
 
+/** A reading is wrong if it is off by so many times what is typical. One good reading in a hundred is off by 2.5 times that. */
+const ASTRAY = 4;
+/** Noise above this share of the limit takes many readings past it. */
+const NOISY = 0.6;
+
 export interface Verdict {
-  /** Everything passes, or a few single readings don\u2019t, or many scatter, or a part of them goes one way together. */
+  /** All is well but for noise, or a few single readings aren\u2019t, or many scatter, or a part of them goes one way together. */
   kind: "good" | "single" | "noisy" | "bent";
   check: Check;
   /** The places of the readings that are off by more than the limit. */
   off: number[];
+  /** Those of them that are wrong, and not only at the edge of the noise. */
+  wrong: number[];
   /** For a part that goes one way: the frequencies between which the rest passes. */
   sound: [number, number] | null;
 }
@@ -83,10 +90,13 @@ export function verdict(z: Impedance, limit: number): Verdict | null {
   const check = kramersKronig(z);
   if (!check) return null;
   const off = failing(check, limit);
-  const alone = off.every((i, k) => i !== off[k - 1] + 1) && off.length <= Math.max(1, 0.08 * z.f.length);
-  const bent = check.waves > WAVES;
-  const kind = !off.length ? "good" : alone && !bent ? "single" : bent ? "bent" : "noisy";
-  return { kind, check, off, sound: kind === "bent" ? soundRange(z, limit) : null };
+  // from the middle one of the differences, so that a few wrong readings don\u2019t count
+  const each = [...check.re, ...check.im].map(Math.abs).sort((a, b) => a - b);
+  const typical = 1.48 * each[each.length >> 1] * Math.sqrt(each.length / Math.max(1, each.length - check.count - 3));
+  const wrong = failing(check, Math.max(limit, ASTRAY * typical));
+  const alone = wrong.every((i, k) => i !== wrong[k - 1] + 1) && wrong.length <= Math.max(1, 0.08 * z.f.length);
+  const kind = !off.length ? "good" : check.waves > WAVES ? "bent" : typical > NOISY * limit || !alone ? "noisy" : wrong.length ? "single" : "good";
+  return { kind, check, off, wrong, sound: kind === "bent" ? soundRange(z, limit) : null };
 }
 
 /** How far the readings scatter, for judging a fit. */
@@ -95,17 +105,20 @@ export const noiseOf = (z: Impedance): number => kramersKronig(z)?.miss ?? 0;
 export function checkReport(t: Spectrum, z: Impedance, limit: number): Report | string {
   const v = verdict(z, limit);
   if (!v) return "This check needs six readings or more at different frequencies.";
-  const { check: c, off, sound, kind } = v;
+  const { check: c, off, wrong, sound, kind } = v;
   const [n, last] = [z.f.length, z.f.length - 1];
+  const past = `${off.length} of ${n} readings ${off.length > 1 ? "are" : "is"} off by more than ${percent(limit)}`;
+  const only = kind === "good" || kind === "single" ? off.length - wrong.length : 0;
   const out = empty();
   const worst = [...z.f.keys()].reduce((a, b) => (Math.max(Math.abs(c.re[b]), Math.abs(c.im[b])) > Math.max(Math.abs(c.re[a]), Math.abs(c.im[a])) ? b : a));
   out.results.push(
-    { name: "Kramers\u2013Kronig check", value: kind === "good" ? "passed" : kind === "single" ? "passed but for single readings" : kind === "noisy" ? "noisy" : "not passed", note: off.length ? `${off.length} of ${n} readings are off by more than ${percent(limit)}` : `all ${n} readings agree within ${percent(limit)}` },
+    { name: "Kramers\u2013Kronig check", value: kind === "good" ? "passed" : kind === "single" ? "passed but for single readings" : kind === "noisy" ? "noisy" : "not passed", note: !off.length ? `all ${n} readings agree within ${percent(limit)}` : `${past}${!only ? "" : only === off.length ? ", but no further than noise goes" : `, ${only} of them no further than noise goes`}` },
     { name: "Typical difference", value: percent(c.miss), note: "of the impedance" },
     { name: "Largest difference", value: percent(c.most), note: `at ${hertz(z.f[worst])}` },
   );
   if (kind === "bent") out.results.push({ name: "Range that passes", value: sound ? `${hertz(sound[0])} to ${hertz(sound[1])}` : "none", note: sound ? "found by leaving out readings from the ends" : "however many readings are left out from the ends" });
-  if (off.length && kind !== "bent") out.results.push({ name: off.length > 1 ? "Readings that are off" : "The reading that is off", value: off.length > 6 ? `${off.length} of them` : list(off.map((i) => hertz(z.f[i]))) });
+  const named = kind === "single" ? wrong : kind === "noisy" ? off : [];
+  if (named.length) out.results.push({ name: named.length > 1 ? "Readings that are off" : "The reading that is off", value: named.length > 6 ? `${named.length} of them` : list(named.map((i) => hertz(z.f[i]))) });
   out.steps.push(
     "In a cell that answers in proportion to a small voltage, only to that, and that doesn\u2019t change meanwhile, the real part of the impedance follows from the imaginary part and the other way round. These are the relations of Kramers and Kronig.",
     `A row of resistors with a capacitor across each obeys them always. Such a row is fitted to the readings: Z(\u03c9) = R + j\u03c9L + 1/(j\u03c9C) + \u03a3 R_{k}/(1 + j\u03c9\u03c4_{k}). The times \u03c4_{k} are fixed, evenly spread on a logarithmic scale from ${hertz(z.f[0])} to ${hertz(z.f[last])}. So the resistances, which may be negative, follow from linear equations.`,
@@ -115,13 +128,13 @@ export function checkReport(t: Spectrum, z: Impedance, limit: number): Report | 
   if (kind === "bent") {
     const low = off.filter((i) => i > n / 2).length > off.length / 2;
     out.cautions.push(`The differences go in waves and don\u2019t scatter, so something other than noise is wrong, mostly at ${low ? "low" : "high"} frequencies. ${low ? "These readings take longest. The cell probably changed meanwhile: its potential drifted, its surface changed, or it wasn\u2019t at rest yet." : "There, the cables, the reference electrode or the limits of the instrument often show."}${sound ? ` Fit only the readings from ${hertz(sound[0])} to ${hertz(sound[1])}.` : ""}`);
-  } else if (kind === "single") out.cautions.push(`${off.length > 1 ? "These readings stand" : "This reading stands"} alone, and the ones beside ${off.length > 1 ? "them" : "it"} are good.${off.some((i) => [50, 60, 100, 120, 150, 180].some((m) => Math.abs(z.f[i] / m - 1) < 0.08)) ? " The mains (50 or 60 Hz and multiples) often cause this." : ""} Leave ${off.length > 1 ? "them" : "it"} out of a fit.`);
+  } else if (kind === "single") out.cautions.push(`${wrong.length > 1 ? "These readings stand" : "This reading stands"} alone, and the ones beside ${wrong.length > 1 ? "them" : "it"} are good.${wrong.some((i) => [50, 60, 100, 120, 150, 180].some((m) => Math.abs(z.f[i] / m - 1) < 0.08)) ? " The mains (50 or 60 Hz and multiples) often cause this." : ""} Leave ${wrong.length > 1 ? "them" : "it"} out of a fit.`);
   else if (kind === "noisy") out.cautions.push(`The differences scatter to both sides, as noise does. The cell probably didn\u2019t change, but values from a fit are less certain. A higher amplitude, more periods for each frequency or a shielded cell would help.`);
   if (z.f[0] / z.f[last] < 100) out.cautions.push("The readings run over less than two powers of ten in frequency. In so short a range, the check finds little.");
   out.steps.push("What passes can still be wrong for another reason: this check doesn\u2019t notice a wrong area, a resistance of the cables, or a cell that settled before the first reading.");
   out.sources.push(CITE.boukamp, CITE.linkk);
   out.written = {
-    result: `${t.name}: ${kind === "good" ? `all readings from ${hertz(z.f[last])} to ${hertz(z.f[0])} agree with the Kramers\u2013Kronig relations within ${percent(limit)}` : sound ? `the readings from ${hertz(sound[0])} to ${hertz(sound[1])} agree with the Kramers\u2013Kronig relations within ${percent(limit)}` : `${n - off.length} of ${n} readings agree with the Kramers\u2013Kronig relations within ${percent(limit)}`}.`,
+    result: `${t.name}: ${!off.length ? `all readings from ${hertz(z.f[last])} to ${hertz(z.f[0])} agree with the Kramers\u2013Kronig relations within ${percent(limit)}` : sound ? `the readings from ${hertz(sound[0])} to ${hertz(sound[1])} agree with the Kramers\u2013Kronig relations within ${percent(limit)}` : `${n - off.length} of ${n} readings agree with the Kramers\u2013Kronig relations within ${percent(limit)}`}.`,
     method: [{ text: "Impedance spectra were checked with the linear Kramers\u2013Kronig test, a fit of resistors with parallel capacitors at fixed time constants.", cites: [CITE.boukamp, CITE.linkk] }],
   };
   return out;

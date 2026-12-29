@@ -206,10 +206,30 @@ describe("the relations of Kramers and Kronig", () => {
     const v = verdict(one, 0.01)!;
     expect(v.off).toContain(20);
     expect(v.off.length).toBeLessThan(4);
+    expect(v.wrong).toEqual([20]);
     const loud = impedanceFor(circuit("one", true), { R0: 20, R1: 500, Q1: 2e-5, n1: 0.9 }, WIDE);
     expect(verdict(noisy(loud, 0.03), 0.01)!.kind).toBe("noisy");
     expect(kramersKronig(between(z, 5e4))).toBeNull();
   });
+});
+
+test("a good reading at the edge of the noise isn\u2019t called wrong", () => {
+  const cell = impedanceFor(circuit("one", true), { R0: 50, R1: 1000, Q1: 2e-5, n1: 0.9 }, WIDE);
+  const t = { ...exampleImpedance()[0], name: "Cell" };
+  let past = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const z = noisy(cell, 0.004, seed);
+    const v = verdict(z, 0.01)!;
+    expect([seed, v.kind, v.wrong]).toEqual([seed, "good", []]);
+    if (!v.off.length) continue;
+    past++;
+    const r = checkReport(t, z, 0.01);
+    if (typeof r === "string") throw new Error(r);
+    expect(r.results[0]).toMatchObject({ value: "passed", note: expect.stringMatching(/^\d of \d+ readings (is|are) off by more than 1\.0%, but no further than noise goes$/) });
+    expect(r.cautions.join(" ")).not.toMatch(/Leave|mains/);
+    expect(r.written.result).toMatch(/\d+ of \d+ readings agree/);
+  }
+  expect(past).toBeGreaterThan(5);
 });
 
 describe("what is said about it", () => {

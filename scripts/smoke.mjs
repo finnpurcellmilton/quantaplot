@@ -4742,6 +4742,11 @@ async function volts() {
   await settled();
   check("their unit can be chosen", (await texts()).includes("Current (mA)"), (await texts()).join("|"));
   await page.selectOption("#amps", "auto");
+  await page.selectOption("#norm", "max");
+  await settled();
+  const turns = await page.locator("#figure svg g[clip-path] path").evaluateAll((l) => l.map((p) => (p.getAttribute("d") ?? "").match(/-?\d+(?:\.\d+)?/g) ?? []).filter((n) => n.length > 60).slice(0, 2).map((n) => Number(n.at(-1))));
+  check("both sweeps of one still meet where it turns when it is normalised", turns.length === 2 && Math.abs(turns[0] - turns[1]) < 0.1, turns.join(" and "));
+  await page.selectOption("#norm", "none");
   await settled();
   await tool("Redox peaks");
   await settled();

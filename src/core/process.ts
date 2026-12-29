@@ -117,6 +117,10 @@ export function normaliser(p: Points, kind: Kind, mode: Normalise, range?: [numb
   return best > 0 ? best : null;
 }
 
+/** The same for all traces of a figure, by what curve each belongs to. The sweeps of one curve are divided by the largest number of them all, or a voltammogram would be torn where it turns. */
+export const forCurves = (by: (number | null)[], curve: (string | undefined)[]): (number | null)[] =>
+  by.map((v, i) => (curve[i] === undefined ? v : Math.max(...by.filter((_, k) => curve[k] === curve[i]).map((w) => w ?? 0)) || null));
+
 export function divide(p: Points, by: number): Points {
   return by === 1 ? p : { ...p, y: p.y.map((v) => v / by), ...(p.errors && { errors: p.errors.map((v) => v / Math.abs(by)) }) };
 }

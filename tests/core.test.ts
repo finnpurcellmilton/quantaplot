@@ -4,7 +4,7 @@ import { asOffset, markup, textWidth } from "../src/core/ink";
 import { headedLabel, saysWhat, unitsApart } from "../src/core/labels";
 import { fitNames } from "../src/core/names";
 import { setDpi } from "../src/core/png";
-import { area, normaliser, toUnit, valueAt } from "../src/core/process";
+import { area, forCurves, normaliser, toUnit, valueAt } from "../src/core/process";
 import { ticks } from "../src/core/ticks";
 import type { Spectrum } from "../src/core/types";
 import { convertX } from "../src/core/units";
@@ -53,6 +53,9 @@ describe("normalising", () => {
   });
   it("uses the size of a negative CD band", () => {
     expect(normaliser({ x: p.x, y: Float64Array.of(1, -9, 2, 3) }, "cd", "max")).toBe(9);
+  });
+  it("divides both sweeps of a voltammogram by one number, as it would be torn where it turns", () => {
+    expect(forCurves([2, 5, null, 4], ["first", "first", "second", undefined])).toEqual([5, 5, null, 4]);
   });
   it("refuses to divide by nothing or turn a trace upside down", () => {
     const low = { x: p.x, y: Float64Array.of(-1, -2, 0, -1) };

@@ -10,7 +10,7 @@ import { trusted } from "../core/infrared";
 import { seriesIn, type What } from "../core/series";
 import { nucleusText } from "../core/nmr";
 import { beyond, hasNmr, windowOf, without } from "../core/nmrsignals";
-import { blankOutside, divide, normaliser, stackStep, toUnit, type Normalise, type Points } from "../core/process";
+import { blankOutside, divide, forCurves, normaliser, stackStep, toUnit, type Normalise, type Points } from "../core/process";
 import { darkness } from "../core/dark";
 import { bandNotes, ENDS, firstBand, type FirstBand } from "../core/firstband";
 import { radiationOf } from "../core/powder";
@@ -308,8 +308,10 @@ export function build(dpi?: number): { series: Series[]; options: FigureOptions;
   const solids = list.some((t) => isSorption(t.kind)) ? [...new Set(list.map((t) => t.loop ?? t.id))] : [];
   const view = now.range && now.group === "infrared" ? now.range.map((v) => convertX(v, now.unit, "cm-1")).sort((a, b) => a - b) : [];
   const ramp = rampNow();
+  const alone = own ? [] : list.map((t, i) => bands[i]?.height ?? normaliser(clear[i] && now.normalise !== "at" ? blankOutside(seen[i], clear[i]) : seen[i], t.kind, now.normalise, now.range, at));
+  const divisors = now.normalise === "max" ? forCurves(alone, list.map((t) => t.loop)) : alone;
   const series = own?.series ?? list.map((t, i): Series => {
-    const by = bands[i]?.height ?? normaliser(clear[i] && now.normalise !== "at" ? blankOutside(seen[i], clear[i]) : seen[i], t.kind, now.normalise, now.range, at);
+    const by = divisors[i];
     if (by === null) failed.push(t.name);
     // a file that runs to 1 beside one that runs to 100
     const up = percent && now.normalise === "none" && (t.kind === "transmittance" || t.kind === "reflectance") && !isPercent(t) ? 0.01 : (AMPERES[amps[rights[i] ? 1 : 0] ?? ""] ?? 1);

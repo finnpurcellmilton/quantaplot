@@ -4,7 +4,7 @@
 
 **[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/)** · [Your first day](docs/first-day.md) · [How do I …?](docs/how-do-i.md) · [Guide](docs/README.md) · [Changes](CHANGELOG.md) · [Report a problem](https://github.com/finnpurcellmilton/quantaplot/issues/new/choose)
 
-It is free and open source, there is nothing to install, and your files stay on your computer. It needs Chrome 111, Edge 111, Firefox 127, Safari 18.4 or a newer version. If you have no file at hand, the start page has simulated ones of nineteen kinds to try.
+It is free and open source, there is nothing to install, and [your files stay on your computer](#your-data). It needs Chrome 111, Edge 111, Firefox 127, Safari 18.4 or a newer version. If you have no file at hand, the start page has simulated ones of nineteen kinds to try.
 
 ![Quantaplot showing the absorption and emission of a simulated quantum dot, with the peaks in a table beside the figure and the working under it](docs/screenshot.png)
 
@@ -48,6 +48,14 @@ Check for yourself. `npm run validate` measures data whose answers are known: ce
 The readers and the measurements were also compared with instrument software, other programs and real files. [These tables](docs/checks.md) say how far they agree, and where they don't. Even so, look at the plot and the working before you publish a number, and read the notes at the end of each page of the guide.
 
 If a version gave wrong numbers, the [list of changes](CHANGELOG.md) says so under "Corrected".
+
+## Your data
+
+Quantaplot has no server of its own. Your browser reads and measures your files, and they aren't sent anywhere. The page also tells the browser to load from and connect to no address but its own. So even a mistake in the program couldn't upload your data to another website.
+
+GitHub hosts the page and sees that you visited it, as the host of any website does. Links to papers and to GitHub open those sites when you click them.
+
+Work that you haven't saved stays in your browser for a while, so that you don't lose it. [What is kept there, and how to remove it](docs/figures.md#saved-and-unsaved-work).
 
 ## Citing it
 

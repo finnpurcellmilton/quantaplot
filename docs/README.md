@@ -1,6 +1,6 @@
 # Guide
 
-[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/). "Help" on the page leads to the part of this guide that fits what is plotted.
+[Open Quantaplot](https://finnpurcellmilton.github.io/quantaplot/). "Help" on the page leads to the part of this guide that fits what is plotted. Your files stay on your computer, and [this is what that means](../README.md#your-data).
 
 | Page | What it covers |
 | --- | --- |

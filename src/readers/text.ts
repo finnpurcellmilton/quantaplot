@@ -8,7 +8,7 @@ import { electrodePairs, mended } from "./electrode";
 import { countsRows, isApart, isSetting, listed, listedOver, loneIn, overTable, titleFor } from "./heads";
 import { checkG } from "./jasco";
 import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
-import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, mayHaveErrors, numberFrom, plusMinus, unsureNote, type Hole, type Mark, type Unsure } from "./numbers";
+import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, markOver, marksIn, mayHaveErrors, numberFrom, plusMinus, unsureNote, type Hole, type Mark, type Unsure } from "./numbers";
 import { missing } from "./trouble";
 
 /** UTF-16 without a mark at its beginning: every second byte of plain letters and digits is zero. */
@@ -314,7 +314,7 @@ function numbersOf(lines: string[], { rows: at }: Block, { sep, split }: Pick<La
   const all = at.map((i) => split(lines[i]));
   const apart = at.some((i) => mayHaveErrors(lines[i])) ? all.map((r) => r.map(plusMinus)) : null;
   const cells = apart ? all.map((r, i) => r.map((s, c) => apart[i][c]?.[0] ?? s)) : all;
-  const { decimal, unsure } = marksIn(Array.from({ length: widest(cells) }, (_, c) => cells.map((r) => r[c] ?? "")), sep);
+  const { decimal, unsure } = marksIn(Array.from({ length: widest(cells) }, (_, c) => cells.map((r) => r[c] ?? "")), sep, undefined, () => markOver(lines, at[0]));
   return {
     cells, rows: cells.map((r) => r.map((s, c) => numberFrom(s, decimal[c]))), marks: decimal, ...(unsure && { unsure }),
     ...(apart?.some((r) => r.some(Boolean)) && { errors: apart.map((r) => r.map((e, c) => (e ? numberFrom(e[1], decimal[c]) : NaN))) }),

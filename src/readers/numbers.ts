@@ -95,8 +95,21 @@ const THOUSAND = 1000;
 /** So many of them leave no doubt. */
 const WHOLE = 3;
 
-/** Which mark stands before the decimals in each of these columns of one table, whose cells were parted by `sep`. `usual` is the one of this computer, for cells from its clipboard. */
-export function marksIn(columns: string[][], sep: string, usual?: Mark): Marks {
+/** The numbers of settings such as "450,0 nm" or "Slit (nm): 5.0". That of a version has no unit. */
+const UNIT = "(?:nm|eV|cm|mm|m?s|min|h|K|\\u00b0C|m?V|m?A|m?W|%)";
+const SETTING = new RegExp(`(?<![\\d.,])\\d+[.,]\\d+(?=\\s*${UNIT}(?![a-z]))|(?<=\\(${UNIT}\\)["'\\s:=,;]*)\\d+[.,]\\d+(?![\\d.,])`, "gi");
+/** The mark before the decimals of the settings over the table that begins in line `from`, if they agree. They stand at the top of the file or right over the table. */
+export function markOver(lines: string[], from: number): Mark | undefined {
+  const over = from < 400 ? lines.slice(0, from) : [...lines.slice(0, 200), ...lines.slice(from - 200, from)];
+  const said = new Set(over.flatMap((l) => l.match(SETTING) ?? []).map(saidBy).filter((m): m is Mark => m === "." || m === ","));
+  return said.size === 1 ? [...said][0] : undefined;
+}
+
+/**
+ * Which mark stands before the decimals in each of these columns of one table, whose cells were parted by `sep`. `usual` is
+ * the one of this computer, for cells from its clipboard, and `over` finds that of the settings over the table.
+ */
+export function marksIn(columns: string[][], sep: string, usual?: Mark, over?: () => Mark | undefined): Marks {
   const seen = columns.map((cells) => {
     const count = { ".": 0, ",": 0, either: 0, whole: 0, long: 0, mark: "." as Mark, example: "" };
     for (const s of cells) {
@@ -116,6 +129,7 @@ export function marksIn(columns: string[][], sep: string, usual?: Mark): Marks {
   const sum = (m: Mark) => seen.reduce((a, c) => a + c[m], 0);
   const known: Mark | null = sum(",") === sum(".") ? null : sum(",") > sum(".") ? "," : ".";
   let unsure: Unsure | undefined;
+  let shown: Mark | null | undefined;
   const open = seen.filter((c) => c.either > 0 && !c["."] && !c[","]);
   const both = new Set(open.map((c) => c.mark)).size > 1;
   const guess = (c: (typeof seen)[number], m: Mark): Mark => {
@@ -127,6 +141,8 @@ export function marksIn(columns: string[][], sep: string, usual?: Mark): Marks {
     if (!c.either) return known ?? ".";
     if (known) return known;
     if (c.whole >= WHOLE && !c.long) return other(c.mark);
+    // the same program wrote the settings, and there the mark stands before decimals
+    if (over && (shown ??= over() ?? null) === c.mark) return c.mark;
     // from here on it is a guess, and that is told
     if (c.whole && !c.long) return guess(c, other(c.mark));
     if (!c.long && usual) return guess(c, usual);

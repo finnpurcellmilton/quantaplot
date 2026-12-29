@@ -8,7 +8,7 @@ import { withScans } from "../core/scan";
 import { ERROR_NAME, type GivenError } from "../core/bars";
 import { baseName, COUNTER, errorIn, errorsAmong, falling, kindOf, ownersOf, spectrumOf, strictlyMonotonic, unitOf, withBeside, type Beside, type Role } from "./columns";
 import { isCompound, openCompound } from "./compound";
-import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isNumeral, marksIn, numberFrom, plusMinus, withoutPercent, type Mark, type Unsure } from "./numbers";
+import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isNumeral, markOver, marksIn, numberFrom, plusMinus, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { arranged, countsRows, isLetter, listed, listedOver, loneIn, overTable, titleFor, type Row } from "./heads";
 import { isQuantity } from "./sets";
 import { lyingIn, lyingInText } from "./lying";
@@ -289,7 +289,7 @@ export function columnsOf(leaf: Leaf, { from, to }: Span, sep: string, width: nu
   const rows = Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => cellsAt(leaf, from + i, sep));
   const apart = Array.from({ length: width }, (_, c) => rows.map((r) => (typeof r[c] === "string" ? plusMinus(r[c]) : null)));
   const cells = apart.map((both, c) => rows.map((r, i) => both[i]?.[0] ?? r[c] ?? ""));
-  const found = marksIn(cells.map((c) => c.map((v) => (typeof v === "string" ? v : ""))), sep);
+  const found = marksIn(cells.map((c) => c.map((v) => (typeof v === "string" ? v : ""))), sep, undefined, leaf.grid ? undefined : () => markOver(leaf.lines, from));
   const marks = decimal ? cells.map(() => decimal) : found.decimal;
   // times of a clock are read as the time that has gone by
   const passed = cells.map((c) => (c.some((v) => typeof v === "string" && isClock(v)) ? elapsedIn(c.map(String)) : null));

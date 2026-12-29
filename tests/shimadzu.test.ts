@@ -42,6 +42,22 @@ describe("LabSolutions RF", () => {
     expect(JSON.stringify(s)).not.toContain("A00000000000SA");
   });
 
+  test("the settings show which mark stands before the decimals of a dim spectrum", async () => {
+    const dim = fluorescence().replace(/^(\d+)\t.*$/gm, (_, x) => `${x}\t${comma(5 + band(Number(x), 610, 45))}`);
+    const [de] = await read(dim);
+    const [en] = await read(dim.replace(/(\d),(\d)/g, "$1.$2"));
+    for (const s of [de, en]) {
+      expect(Math.max(...s.y)).toBe(6);
+      expect(s.warnings).toEqual([]);
+    }
+    // a comma between the thousands, where the settings have a decimal point, is still told of
+    const [odd] = await read(dim.replace(/(\d),(\d+ nm)/g, "$1.$2"));
+    expect(odd.warnings.join()).toContain("Numbers such as 5,000 were read as 5000");
+    // the number of a version shows nothing
+    const [old] = await read(`Software Version 2,10\nWavelength (nm)\tIntensity\n${range(470, 700, 1).map((x) => `${x}\t${comma(5 + band(x, 610, 45))}`).join("\n")}`);
+    expect(old.warnings.join()).toContain("Numbers such as 5,000");
+  });
+
   test("an excitation spectrum isn't taken for emission", async () => {
     const [s] = await read(fluorescence({ type: "Excitation", fixed: '"EM Wavelength:"\t"720,0 nm"' }));
     expect(s).toMatchObject({ kind: "excitation", fixed: 720 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, howTaken, leftOut, listIn, readingsOf, sortsIn, stemOf, takeFrom, typedIn, wanders, whereTheyDiffer, type Taken, type What } from "../src/core/series";
-import { astray, bend, lineThrough, offZero, pm, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
+import { astray, bend, lineThrough, offZero, pm, pointsOf, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
 import { plainReport } from "../src/core/working";
@@ -200,6 +200,52 @@ describe("points that are kept as a trace", () => {
     expect([back.taken, back.warnings]).toEqual([said, kept.warnings]);
     // made-up data stay made up
     expect(methods([], [{ ...kept, recorded: { simulated: true } }], [], "1").methods.join(" ")).toMatch(/simulated examples.*was taken from S 0 h/);
+  });
+
+  it("keep their names, and repeats as means their standard deviations", () => {
+    const list = [["A1", 0, 5], ["B1", 2, 7], ["B2", 2, 9], ["B3", 2, 11], ["C1", 4, 12]].map(([name, x, y]) => ({ name, x, y }) as Asked["readings"][0]);
+    expect(pointsOf(list, true)).toEqual({ x: Float64Array.of(0, 2, 4), y: Float64Array.of(5, 9, 12), errors: Float64Array.of(NaN, 2, NaN), given: "sd", called: ["A1", "B1, B2, B3", "C1"] });
+    expect(pointsOf(list, false)).toEqual({ x: Float64Array.of(0, 2, 2, 2, 4), y: Float64Array.of(5, 7, 9, 11, 12), called: ["A1", "B1", "B2", "B3", "C1"] });
+    // a single reading keeps the error that a table gives for it, and a mean has that of its repeats
+    const barred = (given?: "sd" | "se") => pointsOf(list.map((q) => ({ ...q, error: 0.4, given })), true);
+    expect(barred("sd").errors).toEqual(Float64Array.of(0.4, 2, 0.4));
+    // and what they are is only said where all are the same
+    expect([barred("sd").given, barred("se").given, barred().given]).toEqual(["sd", undefined, undefined]);
+    const mixed = pointsOf([...list.slice(1, 3), { ...list[4], error: 0.4 }], true);
+    expect([mixed.errors, mixed.given]).toEqual([Float64Array.of(Math.SQRT2, 0.4), undefined]);
+    expect(pointsOf(list.map((q) => ({ ...q, error: 0.4, given: "se" as const })), false).given).toBe("se");
+    expect(howTaken(LIGHT, ["S 1", "S 2", "S 3"], "", [3])).toBe("The emission at 600 nm was taken from S 1, S 2 and S 3. Points are means of 3 repeats, with their standard deviation.");
+    expect(howTaken(LIGHT, ["S 1", "S 2", "S 3"], "", [1, 2, 4, 2])).toContain("Points are means of 1 to 4 repeats, with their standard deviation.");
+  });
+});
+
+describe("the errors that a table gives", () => {
+  /** The same series with an error of 1% for each reading. */
+  const barred = (o: Asked): Asked => ({ ...o, readings: o.readings.map((q) => ({ ...q, error: 0.01 * q.y })) });
+
+  it("are turned with the readings into those of the plot", () => {
+    // all readings 1% higher or lower move a point of ln k by 0.01
+    expect(solved(barred(ask("arrhenius", WARM[0], WARM[1], "temperature", "\u00b0C", RATE))).points.map((q) => q.error!.toFixed(6))).toEqual(WARM[1].map(() => "0.010000"));
+    // F0/F has the same share of error as F, and so has a table of F0/F itself
+    for (const more of [{}, { ratio: true }]) {
+      const o = ask("quench", QUENCHED[0], more.ratio ? QUENCHED[1].map((v) => 1000 / v) : QUENCHED[1], "concentration", "mM", LIGHT, more);
+      for (const q of solved(barred(o)).points) expect(q.error! / q.y).toBeCloseTo(0.01, 9);
+    }
+    // on the straight plots of a reaction the end value counts too
+    const first = solved(barred(ask("rate", FIRST[0], FIRST[1], "time", "min", ABSORBANCE, { form: "1", straight: true, end: 0.1 })));
+    first.points.forEach((q, i) => expect(q.error).toBeCloseTo((0.01 * FIRST[1][i]) / (FIRST[1][i] - 0.1), 9));
+    const second = solved(barred(ask("rate", SECOND[0], SECOND[1], "time", "h", ABSORBANCE, { form: "2", straight: true, end: 0 })));
+    second.points.forEach((q) => expect(q.error! / q.y).toBeCloseTo(0.01, 9));
+    // and elsewhere they are those of the table
+    for (const [name, o] of ALL.filter(([, q]) => !q.straight && q.relation !== "quench" && q.relation !== "arrhenius")) expect([name, solved(barred(o)).points.map((q) => q.error)]).toEqual([name, solved(o).points.map((q) => 0.01 * q.y)]);
+  });
+
+  it("don\u2019t go into the fit, which the working says", () => {
+    for (const [name, o] of ALL) {
+      const [plain, with_] = [solved(o), solved(barred(o))];
+      expect([name, with_.found, with_.report!.results]).toEqual([name, plain.found, plain.report!.results]);
+      expect([name, with_.report!.steps.filter((s) => s.includes("errors of the table")).length, plain.report!.steps.filter((s) => s.includes("errors of the table")).length]).toEqual([name, 1, 0]);
+    }
   });
 });
 

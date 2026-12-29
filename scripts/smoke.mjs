@@ -2303,7 +2303,7 @@ async function series() {
   await page.locator("#forms input").first().check();
   await page.screenshot({ path: join(pictures, "quenching.png"), fullPage: true });
   const csv = (await download(page, "#csv")).toString();
-  check("the points and the curve are saved", /^Measured,,Stern\u2013Volmer fit,/.test(csv.replace(/^\ufeff/, "")), csv.slice(0, 60));
+  check("the points, their names and the curve are saved", /^Measured,,,Stern\u2013Volmer fit,\r?\n[^\n]*,Name,/.test(csv.replace(/^\ufeff/, "")) && csv.includes("Dots, 0 mM quencher"), csv.slice(0, 160));
   await page.locator("#writeup summary").first().click();
   await settled();
   const text = await page.locator("#writeup").innerText();
@@ -2321,9 +2321,12 @@ async function series() {
   await settled();
   check("the points can be kept as a trace", (await page.locator("#tabs button").allInnerTexts()).includes("Other"));
   await page.click('#tabs button:text-is("Other")');
-  await page.locator("#writeup summary").first().click();
-  await settled();
-  const how = await page.locator("#writeup").innerText();
+  const forWord = async () => {
+    await page.locator("#writeup").evaluate((d) => (d.open = true));
+    await settled();
+    return page.locator("#writeup").innerText();
+  };
+  const how = await forWord();
   check("whose text says from what they were taken", /The emission at \d+ nm was taken from .*Dots, 0 mM quencher/.test(how) && !how.includes("were recorded"), how);
 
   page = await open();
@@ -2357,6 +2360,29 @@ async function series() {
   await page.waitForFunction(() => held() === 2);
   await page.getByLabel("Trace whose points to use").selectOption({ label: "next" });
   check("another table keeps the law that was chosen", (await law.inputValue()) === "zero" && /Crosses zero at 2\.25 mM/.test(await answer()), `${await law.inputValue()} ${await answer()}`);
+
+  // a table with repeats, and one with a column of errors
+  const barsDrawn = () => page.locator("#figure path").evaluateAll((l) => l.map((p) => p.getAttribute("d") ?? "").filter((d) => /^(M[\d.]+ [\d.]+V[\d.]+M[\d.]+ [\d.]+h[\d.]+M[\d.]+ [\d.]+h[\d.]+)+$/.test(d)).map((d) => d.split("V").length - 1));
+  await page.click("#clear");
+  await give("ratios.csv", "Time (h),Size (nm)\n1,3.1\n1,3.3\n1,3.5\n2,4.0\n2,4.4\n4,5.2");
+  await page.waitForFunction(() => held() === 1);
+  if ((await page.locator('#tools button[aria-pressed="true"]').count()) === 0) await tool("Series");
+  await law.selectOption("none");
+  check("repeats in a table are drawn as means with error bars", (await points("#257de0")) === 3 && (await barsDrawn()).join() === "2", `${await points("#257de0")} ${await barsDrawn()}`);
+  await page.click("#keep-series");
+  await settled();
+  check("which can be kept as a trace", (await page.locator("#list .name").evaluateAll((l) => l.map((b) => b.value))).join() === "ratios,ratios, means", (await page.locator("#list .name").evaluateAll((l) => l.map((b) => b.value))).join());
+  await page.locator('#tools button[aria-pressed="true"]').click();
+  await page.locator("#list li input[type=checkbox]").first().uncheck();
+  await settled();
+  const means = await forWord();
+  check("with its error bars, and the text says what they are", (await barsDrawn()).join() === "2" && means.includes("Error bars show the standard deviation.") && means.includes("The size was taken from ratios. Points are means of 1 to 3 repeats, with their standard deviation."), `${await barsDrawn()} ${means}`);
+  await page.click("#clear");
+  await give("errors.csv", "Time (h),Size (nm),SD (nm)\n1,3.1,0.2\n2,4.0,0.3\n4,5.2,0.2\n8,6.1,0.4");
+  await page.waitForFunction(() => held() === 1);
+  await tool("Series");
+  await law.selectOption("line");
+  check("the errors that a table gives are drawn with the fit", (await barsDrawn()).join() === "4" && (await page.locator("#answer").textContent()).includes("don\u2019t go into the fit"), `${await barsDrawn()} ${await page.locator("#answer").textContent()}`);
 
   await page.click("#clear");
   await give("one.csv", csvOf({ "Wavelength (nm)": nm, Abs: dye(3) }));

@@ -1,3 +1,4 @@
+import type { GivenError } from "./bars";
 import { atEnd, chance, fitCurve, type Curve, type CurveFit, type Fitted, type Sought } from "./curve";
 import { list } from "./labels";
 import { withError } from "./lifetime";
@@ -6,6 +7,7 @@ import type { Points } from "./process";
 import { isMolar, SCALE, type Taken, type What } from "./series";
 import { CITE } from "./sources";
 import { t95, tChance } from "./stats";
+import type { Spectrum } from "./types";
 import { about, between, pm, RANGE } from "./valued";
 import { figure, type Report } from "./working";
 
@@ -19,6 +21,9 @@ export interface Reading {
   y: number;
   /** Which kind of sample it is, where there are several. Only readings of one kind are repeats of each other. */
   of?: string;
+  /** The error that a table gives for it, and what that is, where the table says so. */
+  error?: number;
+  given?: GivenError;
 }
 
 export interface Asked {
@@ -154,11 +159,15 @@ export function relate(o: Asked): Answer | string {
   const first = answer.report.results.find((v) => v.value.includes("\u00b1"));
   if (first) first.note = `\u00b1 is one standard error${first.note ? `, ${first.note}` : ""}`;
   if (o.sample) Object.assign(answer.report.written, { result: `For ${o.sample}, ${lower(answer.report.written.result)}` });
-  answer.report.steps.unshift(...(o.before ?? []), ...(o.left ? [o.left] : []));
+  const unused = o.readings.some((q) => q.error !== undefined) ? ["The errors of the table don\u2019t go into the fit. Each point counts as it would without them."] : [];
+  answer.report.steps.unshift(...(o.before ?? []), ...(o.left ? [o.left] : []), ...unused);
   if (o.left) answer.report.written.method.push({ text: o.left });
   answer.report.cautions.unshift(...(o.doubts ?? []));
   return answer;
 }
+
+/** A reading at its place on the plot, where the height changes `by` so much with the reading. Its error is turned with it. */
+const placed = (q: Reading, y: number, by: number, x = q.x): Reading => ({ ...q, x, y, ...(q.error !== undefined && { error: Math.abs(by * q.error) }) });
 
 const few = (n: number, least: number): string => `This needs at least ${least} samples, and there ${n === 1 ? "is" : "are"} ${n}. With fewer, the curve goes through every point whatever they are, and there is nothing to judge it by.`;
 
@@ -484,7 +493,7 @@ function quench(o: Asked, base: Answer): Answer | string {
   const curve = drawn(f, x, (q, v) => [q, none / Math.exp(v)]);
   return {
     ...base,
-    points: o.readings.map((r, i) => ({ ...r, y: none / given[i] })),
+    points: o.readings.map((r, i) => placed(r, none / given[i], o.ratio ? none : none / r.y ** 2)),
     curve,
     curveName: { one: "Stern\u2013Volmer fit", two: "Fit, two ways of quenching", part: "Fit, a part out of reach" }[form],
     yLabel: "F_{0}/F",
@@ -606,7 +615,7 @@ function rate(o: Asked, base: Answer): Answer | string {
     const share = (v - tEnd) / size;
     return [t, share > 0 ? (form === "1" ? ln(share) : 1 / share) : NaN];
   };
-  const points = o.readings.map((r) => ({ ...r, y: turn(r.x, r.y)[1] }));
+  const points = o.readings.map((r) => placed(r, turn(r.x, r.y)[1], form === "1" ? 1 / (r.y - tEnd) : size / (r.y - tEnd) ** 2));
   const sub = end === 0 ? ["y", "y_{0}"] : ["(y \u2212 y_{\u221e})", "(y_{0} \u2212 y_{\u221e})"];
   return {
     ...answer,
@@ -772,7 +781,7 @@ function arrhenius(o: Asked, base: Answer): Answer | string {
   };
   return {
     ...base,
-    points: o.readings.map((r, i) => ({ ...r, x: x[i], y: y[i] })),
+    points: o.readings.map((r, i) => placed(r, y[i], 1 / r.y, x[i])),
     curve: drawn(f, x),
     curveName: "Straight line",
     xLabel: "1000/T (K^{\u22121})",
@@ -844,4 +853,12 @@ export function repeats(points: Reading[]): (Reading & { sd: number; n: number }
     const sd = list.length > 1 ? Math.sqrt(list.reduce((s, p) => s + (p.y - mean) ** 2, 0) / (list.length - 1)) : 0;
     return { ...list[0], y: mean, sd, n: list.length, name: list.map((p) => p.name).join(", ") };
   });
+}
+
+/** Readings as the points of a trace: each with the error that a table gives for it, or, where repeats are merged, their mean with its standard deviation. */
+export function pointsOf(readings: Reading[], merge: boolean): Pick<Spectrum, "x" | "y" | "errors" | "given" | "called"> {
+  const all = merge ? repeats(readings) : readings.map((q) => ({ ...q, sd: 0, n: 1 }));
+  const errors = Float64Array.from(all, (q) => (q.n > 1 ? q.sd : (q.error ?? NaN)));
+  const [is, ...others] = new Set<GivenError | "given">(all.flatMap((q) => (q.n > 1 ? ["sd"] : q.error === undefined ? [] : [q.given ?? "given"])));
+  return { x: Float64Array.from(all, (q) => q.x), y: Float64Array.from(all, (q) => q.y), ...(errors.some(Number.isFinite) && { errors }), ...(is && is !== "given" && !others.length && { given: is }), called: all.map((q) => q.name) };
 }

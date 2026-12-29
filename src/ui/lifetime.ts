@@ -25,7 +25,8 @@ export function lifetimeTool(p: Parts): ToolPanel {
     range: undefined as [number, number] | undefined,
     background: "free" as LifetimeInput["background"],
     drag: "fit" as "fit" | "zoom",
-    phi: "",
+    /** The quantum yield that was typed for each decay, by the number of its trace. */
+    phi: {} as Record<string, string>,
     /** Show every plotted decay in one table. */
     all: false,
   });
@@ -40,7 +41,8 @@ export function lifetimeTool(p: Parts): ToolPanel {
   const promptFor = (t: Trace): Trace | undefined =>
     set.prompt === null ? undefined : (prompts().find((q) => q.id === set.prompt) ?? prompts().find((q) => Math.abs(spacing(q) / spacing(t) - 1) < 0.002 && !early(t.y, cleanPrompt(q.y, t.y.length))));
 
-  const input = (t: Trace, own = true): LifetimeInput => ({ decay: t, prompt: promptFor(t), background: set.background, range: own ? set.range : undefined, phi: set.phi.trim() === "" ? undefined : Number(set.phi) / 100 });
+  const phiOf = (t: Trace) => (set.phi[t.id]?.trim() ? Number(set.phi[t.id]) / 100 : undefined);
+  const input = (t: Trace, own = true): LifetimeInput => ({ decay: t, prompt: promptFor(t), background: set.background, range: own ? set.range : undefined, phi: phiOf(t) });
 
   /** Fitting takes a moment, so answers are kept until something they depend on changes. */
   function fitted(t: Trace, o: LifetimeInput): Lifetime | string {
@@ -98,7 +100,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
       })),
       field(`Fit from (${u})`, first),
       field(`to (${u})`, last),
-      field("Quantum yield (%)", number(set.phi, "Quantum yield in percent, for the rate constants", (v) => (set.phi = v), "optional")),
+      field("Quantum yield (%)", number(set.phi[t.id] ?? "", "Quantum yield in percent, for the rate constants", (v) => (set.phi = { ...set.phi, [t.id]: v }), "optional")),
     );
     if (set.range) form.append(el("button", { type: "button", className: "quiet", onclick: () => ((set.range = undefined), again()) }, "Suggest a range"));
   }
@@ -220,6 +222,10 @@ export function lifetimeTool(p: Parts): ToolPanel {
     state: (of) => ({ ...set, ...(of && { trace: of[0].id, prompt: of[1]?.id ?? null }) }),
     load(saved) {
       set = taken(start(), saved);
+      // up to 0.34.0 there was one for all decays, typed for the one on show
+      const { phi } = (saved ?? {}) as { phi?: unknown };
+      const t = pick(set.trace, host.all().filter((q) => q.kind === "decay")) as Trace | undefined;
+      if (typeof phi === "string" && t) set.phi = { [t.id]: phi };
     },
     swap(next) {
       const was = set;

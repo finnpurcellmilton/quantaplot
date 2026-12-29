@@ -1115,6 +1115,19 @@ async function plotting() {
   const table = (await page.locator("#all-decays tbody").innerText()).replace(/\s+/g, " ");
   check("a series of decays is fitted together", /first (8|8\.0\d*|7\.99\d*) .*second (16|16\.0\d*|15\.9\d*) /.test(table), table);
   await page.screenshot({ path: join(pictures, "series.png"), fullPage: true });
+  {
+    // a yield belongs to the decay it was typed for
+    const phi = page.locator('#measure input[aria-label^="Quantum yield"]');
+    const choose = (label) => page.selectOption('#measure select[aria-label="Decay to fit"]', { label });
+    const now = async () => `${await phi.inputValue()} ${/Radiative rate \S+/.exec(await answer())?.[0] ?? "no rate"}`;
+    await phi.fill("40");
+    const seen = [await now()];
+    for (const name of ["second", "first"]) {
+      await choose(name);
+      seen.push(await now());
+    }
+    check("the quantum yield of one decay isn't used for the next", seen.join() === "40 Radiative rate 5.00,\u2009no rate,40 Radiative rate 5.00".replace("\u2009", " "), seen.join("; "));
+  }
   await page.locator('#models input[aria-label="Use a stretched exponential"]').check();
   const smooth = (await page.locator("#all-decays").innerText()).replace(/\s+/g, " ");
   check("or all with a smooth spread", /\u03b2 .*first (8|8\.0\d*|7\.9\d*) (1|0\.9\d+) .*second (16|16\.0\d*|15\.9\d*) (1|0\.9\d+) /.test(smooth), smooth);

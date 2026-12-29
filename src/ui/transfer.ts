@@ -36,6 +36,8 @@ export function transferTool(p: Parts): ToolPanel {
     distance: "",
   });
   let set = start();
+  /** What was typed about one pair isn't true of another. */
+  const pair = { efficiency: "", with: "", without: "" };
 
   const donors = () => host.traces().filter((t) => t.kind === "emission");
   const acceptors = () => host.traces().filter((t) => t.kind === "absorption" || t.kind === "transmittance");
@@ -79,7 +81,7 @@ export function transferTool(p: Parts): ToolPanel {
     form.append(
       el("fieldset", {}, el("legend", {}, "Donor"), el("div", { className: "fields" },
         field("Its emission", choice(options(donors()), String(o.donor.id), "Emission of the donor", (v) => {
-          set.donor = Number(v);
+          Object.assign(set, pair, { donor: Number(v), phi: "", from: "", to: "" });
           again();
         })),
         box("Quantum yield (%)", "phi", "without acceptor"),
@@ -88,7 +90,7 @@ export function transferTool(p: Parts): ToolPanel {
       )),
       el("fieldset", {}, el("legend", {}, "Acceptor"), el("div", { className: "fields" },
         field("Its absorption", choice(options(acceptors()), String(o.acceptor.id), "Absorption of the acceptor", (v) => {
-          Object.assign(set, { acceptor: Number(v), at: "" });
+          Object.assign(set, pair, { acceptor: Number(v), at: "", epsilon: "", concentration: "" });
           again();
         })),
         field("How strongly it absorbs", choice([["epsilon", "From its absorption coefficient"], ["solution", "From its concentration"]], set.by, "How the strength of the absorption is given", (v) => {

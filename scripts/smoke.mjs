@@ -6923,6 +6923,12 @@ async function weeks() {
   const measured = /KSV ([\d.]+) .*?Half is quenched at ([\d.]+) mM/.exec(await answer())?.slice(1).map(Number) ?? [];
   check("five weeks: the quencher has the constant in the guide", Math.round(measured[0]) === constant && Number(measured[1].toFixed(1)) === at, `${constant}, ${at}: ${(await answer()).slice(0, 300)}`);
 
+  await page.setInputFiles("#file", inFolder(weekFiles(), "Quenching").filter((f) => f.name === "Dots 4 mM.txt"));
+  const copy = async () => (await answer()).includes("Dots 4 mM is there twice, with the same readings.");
+  check("a file that was opened again is no repeat, and the page says so", await until(copy), (await answer()).slice(0, 900));
+  await page.locator("#measure tr").filter({ hasText: "Dots 4 mM" }).nth(1).locator("input").fill("");
+  check("until its amount is taken away", await until(async () => !(await copy())), (await answer()).slice(0, 900));
+
   await next("");
   await tool("Series");
   await page.locator('[aria-label^="Values of unknown samples"]').fill(`River: ${said(/River: ([\d.]+) ([\d.]+)/).join(" ")}`);

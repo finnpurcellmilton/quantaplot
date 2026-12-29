@@ -293,7 +293,8 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
       });
       const missing = once(`whole ${list.map((t) => t.id)} ${key}`, list.map((t) => t.y), () => notAllThere(list, taking));
       if (missing) doubts.push(missing);
-      const copied = once(`twice ${list.map((t) => t.id)}`, list.map((t) => t.y), () => hereTwice(list.filter((_, i) => Number.isFinite(parse(rows[i].text) ?? NaN))));
+      const used = rows.filter((r) => parse(r.text) !== undefined).map((r) => r.trace);
+      const copied = once(`twice ${used.map((t) => t.id)}`, used.map((t) => t.y), () => hereTwice(used));
       if (copied) doubts.push(copied);
     }
     const asked: Asked = { readings, unknown: s.pool ? pooled(unknown) : unknown, what, unit, title, taken: given, relation: "none", ...common, amount: undefined, before, left: [...cut, ...(out.length ? [leftOut(out, which)] : [])].join(" ") || undefined, doubts };

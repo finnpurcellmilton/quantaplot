@@ -3744,7 +3744,7 @@ async function bars() {
   const nm = Array.from({ length: 301 }, (_, i) => 400 + i);
   const dots = (at) => nm.map((x) => (0.4 * Math.exp(-(((x - at) / 14) ** 2)) + 0.9 / (1 + Math.exp((x - at + 60) / 18))).toFixed(5));
   const [p, q, r] = [530, 560, 590].map(dots);
-  await page.setInputFiles("#file", { name: "dots.csv", mimeType: "", buffer: Buffer.from(["Wavelength (nm),CdSe one,CdSe two,CdSe three", ...nm.map((x, i) => [x, p[i], q[i], r[i]].join(","))].join("\n")) });
+  await page.setInputFiles("#file", { name: "dots.csv", mimeType: "", buffer: Buffer.from(["Wavelength (nm),CdSe one,CdSe two,001", ...nm.map((x, i) => [x, p[i], q[i], r[i]].join(","))].join("\n")) });
   await settled(400);
   for (const s of await page.locator("#list li:visible select").all()) await s.selectOption("absorption");
   await page.locator("#panels .segments button", { hasText: "Whole figure" }).click();
@@ -3760,7 +3760,7 @@ async function bars() {
   await page.locator("#choose li input").nth(1).check();
   await page.click("#choose button[type=submit]");
   await page.waitForSelector("table.cells");
-  check("the table of a tool becomes a chart", (await figure()).includes("CdSe two") && (await names()).some((n) => n.includes("iameter")), `${await names()}`);
+  check("the table of a tool becomes a chart, with the names as they are", (await figure()).includes("CdSe two") && (await figure()).includes(">001<") && (await names()).some((n) => n.includes("iameter")), `${await names()}`);
   await page.screenshot({ path: join(pictures, "bars-tool.png"), fullPage: true });
 
   // a chart has no place for a name that only another one beside it had

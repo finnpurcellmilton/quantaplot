@@ -1,5 +1,5 @@
-import { namedIn } from "../readers/named";
-import { cellOf, type Grid } from "../readers/table";
+import { fromPage, namedIn } from "../readers/named";
+import type { Grid } from "../readers/table";
 import { copiedTable } from "../core/docx";
 import { sheetOf, tabbed, type Table } from "../core/tables";
 import type { XUnit } from "../core/types";
@@ -170,7 +170,7 @@ const doubtsAround = (part: HTMLElement): string[] =>
 /** A table of plain text with a button that copies it for Excel or Word, and one that draws it as bars where it has names. */
 export function copyable(head: string[], rows: string[][], id: string): HTMLElement[] {
   const [copy, copied] = copying(() => ({ head, rows, doubts: doubtsAround(copy) }));
-  const grid: Grid = { title: "Table", columns: head.map((h, c) => [h, ...rows.map((r) => r[c]?.trim() || undefined)].map((v) => (v === undefined ? v : cellOf(v)))) };
+  const grid = fromPage(head.map((h, c) => [h, ...rows.map((r) => r[c]?.trim() ?? "")]));
   const chart = barTables.make && namedIn(grid) ? [el("button", { type: "button", className: "quiet", onclick: () => barTables.make!(grid) }, "Make a bar chart")] : [];
   return [table(head, rows.map((r) => el("tr", {}, ...r.map((c) => el("td", {}, rich(c))))), id), el("div", { className: "row" }, copy, ...chart, copied)];
 }

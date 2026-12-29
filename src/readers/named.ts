@@ -231,6 +231,9 @@ export function gridOf(source: string, title: string): Grid {
 }
 const quoted = (l: string): string[] => (l.includes('"') ? [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].slice(0, -1).map((m) => m[1]) : l.split(","));
 
+/** A table that stands on the page, column by column. The first one holds names, and 001 or 1.50 stays as it is there. */
+export const fromPage = (columns: string[][]): Grid => ({ title: "Table", columns: columns.map((l, c) => l.map((v) => (v === "" ? undefined : c ? cellOf(v) : v))) });
+
 /** A text file that is nothing but such a table. Settings before a spectrum look like one, so most lines have to belong to it. */
 export function namedInText(source: string, title: string): NamedTable | null {
   const lines = source.split(/\r\n|\n|\r/).filter((l) => l.trim()).length;

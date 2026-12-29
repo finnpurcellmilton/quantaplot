@@ -9,8 +9,7 @@ import type { Kind, Spectrum, XUnit } from "../core/types";
 import { family } from "../core/units";
 import { type Sentence, type Written } from "../core/working";
 import { absorptionsIn, isYield, notSamples, yieldOf, type YieldSettings } from "../core/yields";
-import { namedIn } from "../readers/named";
-import { cellOf } from "../readers/table";
+import { fromPage, namedIn } from "../readers/named";
 import { waysIn } from "./charges";
 import { barTables, choice, copying, el, rich } from "./dom";
 
@@ -566,8 +565,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
   function charts(columns: Column[], rows: Row[]): HTMLElement[] {
     const grid = (c: Column) => {
       const mine = rows.flatMap((r, i) => (r.counts && c.cells[i] ? [{ name: flat(nameOf(r.t)), cell: c.cells[i]! }] : []));
-      const wide = [["Sample", ...mine.map((q) => q.name)], [flat(headOf(c)), ...mine.map((q) => String(q.cell.n))], ...(mine.some((q) => q.cell.err !== undefined) ? [["\u00b1", ...mine.map((q) => String(q.cell.err ?? ""))]] : [])];
-      return { title: "Table", columns: wide.map((l) => l.map((v) => (v === "" ? undefined : cellOf(v)))) };
+      return fromPage([["Sample", ...mine.map((q) => q.name)], [flat(headOf(c)), ...mine.map((q) => String(q.cell.n))], ...(mine.some((q) => q.cell.err !== undefined) ? [["\u00b1", ...mine.map((q) => String(q.cell.err ?? ""))]] : [])]);
     };
     const able = barTables.make ? columns.filter((c) => namedIn(grid(c))) : [];
     if (!able.length || rows.length < 2) return [];

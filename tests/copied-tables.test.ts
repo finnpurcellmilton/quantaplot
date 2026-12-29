@@ -4,6 +4,7 @@ import { copiedTable } from "../src/core/docx";
 import { cellText, columnsOf, headOf } from "../src/core/many";
 import { csvOf, sheetOf, tabbed, type Table } from "../src/core/tables";
 import { openFile } from "../src/readers";
+import { fromPage, namedIn } from "../src/readers/named";
 
 /* A table on its way to a spreadsheet: as a file, as plain text, and as the formatted copy that Excel takes first. */
 
@@ -106,6 +107,11 @@ describe("names that a spreadsheet takes for something else", () => {
     expect(traces.map((s) => s.name)).toEqual(["Yield (%)", "Share"]);
     for (const s of traces) expect(s.cells!.map((c) => c.name)).toEqual(names);
     expect(Array.from(traces[0].y)).toEqual(names.map((_, i) => 10 + ((7 * i) % 10)));
+  });
+
+  it("stay as they are in a bar chart of the table", () => {
+    const t = namedIn(fromPage([["Sample", "001", "1.50", "blank", "control", "Dots A"], ["Yield (%)", "10.0", "20.0", "30.0", "40.0", "50.0"], ["\u00b1", "1", "", "2", "2", "3"]]))!;
+    expect(t.series[0].cells.map((c) => `${c.name}: ${c.values.join()} (${c.error ?? "no error"})`)).toEqual(["001: 10 (1)", "1.50: 20 (no error)", "blank: 30 (2)", "control: 40 (2)", "Dots A: 50 (3)"]);
   });
 
   it("come back from the file of a figure, as curves and as bars", async () => {

@@ -502,6 +502,23 @@ export function parse(v: string): number | undefined {
   return n === "" || !Number.isFinite(Number(n)) ? undefined : Number(n);
 }
 
+/** Readings in one text, as people type them: "0.42 0.57", "0.42, 0.57", "0,42 0,57", or behind a name as in "River: 0.42 0.44, Tap: 0.57". */
+export function listIn(text: string): { name: string; text: string; y: number | undefined }[] {
+  const out: ReturnType<typeof listIn> = [];
+  const parts = text.split(/[:=]/);
+  let name = "";
+  parts.forEach((part, i) => {
+    const words = part.split(/[\s;]+/).filter(Boolean);
+    // before a colon stand the readings of the last sample, and then the name of the next
+    const next = words.findIndex((w) => !/^,*[-\u2212]?[\d.]/.test(w) || parse(w.replace(/^,+|,+$/g, "").split(",")[0]) === undefined);
+    const own = i === parts.length - 1 ? words : words.slice(0, next < 0 ? words.length : next);
+    // a comma is a decimal comma, unless the number has a point or the comma ends it
+    for (const w of own.flatMap((v) => (/\.\d*,|,\d*\./.test(v) ? v.split(",") : [v.replace(/^,+|,+$/g, "")]))) if (w) out.push({ name, text: w, y: parse(w) });
+    name = words.slice(own.length).join(" ").replace(/^,+|,+$/g, "");
+  });
+  return out;
+}
+
 /** An amount that was typed, in another unit: "? 2.5" in \u03bcM is "? 0.0025" in mM. */
 export function typedIn(text: string, from: string, to: string): string {
   const [, before, amount] = /^(\s*\??\s*)(.*)$/.exec(text)!;

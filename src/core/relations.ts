@@ -24,7 +24,7 @@ export interface Reading {
 export interface Asked {
   readings: Reading[];
   /** Samples whose amount is to be read from the line. */
-  unknown?: { name: string; y: number; /** What it should have, for the recovery. */ expected?: number }[];
+  unknown?: { name: string; y: number; /** What it should have, for the recovery. */ expected?: number; /** The readings of which its value is the mean. */ of?: number[] }[];
   what: What;
   unit: string;
   /** What the horizontal axis says, for something that has no name of its own. */
@@ -149,6 +149,8 @@ export function relate(o: Asked): Answer | string {
   if (o.relation !== "line" && readings.every((r) => Math.abs(r.y - readings[0].y) <= 1e-9 * tall)) return "The values are all the same, so there is nothing to fit.";
   const answer = { line, quench, rate, bind, pka, zero: crossing, own: typed, arrhenius }[o.relation]({ ...o, readings }, base);
   if (typeof answer === "string" || !answer.report) return answer;
+  const first = answer.report.results.find((v) => v.value.includes("\u00b1"));
+  if (first) first.note = `\u00b1 is one standard error${first.note ? `, ${first.note}` : ""}`;
   if (o.sample) Object.assign(answer.report.written, { result: `For ${o.sample}, ${lower(answer.report.written.result)}` });
   answer.report.steps.unshift(...(o.before ?? []));
   answer.report.cautions.unshift(...(o.doubts ?? []));
@@ -246,7 +248,7 @@ function line(o: Asked, base: Answer): Answer | string {
   const u = o.unit && ` ${o.unit}`;
   const molar = isMolar(o.unit);
   const path = o.path && o.path > 0 ? o.path : 1;
-  const beer = o.taken.absorbance && o.what === "concentration" && molar;
+  const beer = o.taken.absorbance && o.what === "concentration" && molar && slope.value > 0;
 
   if (beer) {
     const e = times(slope, 1 / SCALE[o.unit] / path);
@@ -300,14 +302,24 @@ function line(o: Asked, base: Answer): Answer | string {
     if (!Number.isFinite(q.y)) continue;
     const [a, b] = [cut ? Number(cut.value.toPrecision(5)) : 0, Number(slope.value.toPrecision(5))];
     const at = (q.y - (cut?.value ?? 0)) / slope.value;
-    const lever = o.origin ? at ** 2 / sxx : 1 / n + (at - mx) ** 2 / sxx;
-    const error = (f.sd / Math.abs(slope.value)) * Math.sqrt(1 + lever);
+    const m = q.of?.length ?? 1;
+    const lever = (at - (o.origin ? 0 : mx)) ** 2 / sxx;
+    const error = (f.sd / Math.abs(slope.value)) * Math.sqrt(1 / m + (o.origin ? 0 : 1 / n) + lever);
     const back = q.expected ? `${figure((100 * at) / q.expected, 4)}%` : "";
-    out.results.push({ name: q.name, value: `${pm(at, error)}${u}`, ...(back && { note: `recovery ${back}` }) });
+    const known = error > 1e-6 * Math.abs(at);
+    const wide = t95(f.dof) * error;
+    out.results.push({ name: q.name, value: `${pm(at, error)}${u}`, note: [known && between([at - wide, at + wide]), back && `recovery ${back}`].filter(Boolean).join(", ") || undefined });
     const top = Number(q.y.toPrecision(5)) - a;
-    out.steps.push(`${q.name}: ${cut ? "(y \u2212 a)/b = (" : "y/b = "}${figure(q.y, 5)}${cut ? ` ${a < 0 ? "+" : "\u2212"} ${figure(Math.abs(a), 5)})` : ""} / ${signed(b, 5)} = ${from(top / b, q.y / b, a / b)}${u}. Its standard error counts the scatter of one reading and that of the line.`);
+    if (m > 1) out.steps.push(`${q.name} was read ${m} times: (${q.of!.map((v) => figure(v, 5)).join(" + ")}) / ${m} = ${figure(q.y, 5)}.`);
+    out.steps.push(`${q.name}: ${cut ? "(y \u2212 a)/b = (" : "y/b = "}${figure(q.y, 5)}${cut ? ` ${a < 0 ? "+" : "\u2212"} ${figure(Math.abs(a), 5)})` : ""} / ${signed(b, 5)} = ${from(top / b, q.y / b, a / b)}${u}.`);
+    if (known) {
+      const l3 = Number(lever.toPrecision(3));
+      const size = Math.abs(b);
+      const parts = [`1/${m}`, ...(o.origin ? [] : [`1/${n}`]), figure(l3, 3)];
+      out.steps.push(`Its standard error is s/b times the square root of 1/m${o.origin ? "" : " + 1/n"} + ${o.origin ? `${s}^{2}/\u03a3${s}^{2}` : `(${s} \u2212 mean)^{2}/\u03a3(${s} \u2212 mean)^{2}`}: ${figure(sd)} / ${figure(size, 5)} \u00d7 (${parts.join(" + ")})^{(1/2)} = ${figure((sd / size) * Math.sqrt(1 / m + (o.origin ? 0 : 1 / n) + l3), 3)}${u}. That is the scatter of ${m > 1 ? `its ${m} readings` : "its one reading"} and of the line${o.origin ? "" : ` through ${n} points`}.`);
+    }
     if (back) out.steps.push(`Recovery of ${q.name}: 100 \u00d7 found / added = 100 \u00d7 ${figure(at, 5)} / ${figure(q.expected!, 5)} = ${back}.`);
-    names.push(`${q.name}: ${pm(at, error)}${u}${back && `, a recovery of ${back}`}`);
+    names.push(`${q.name}: ${pm(at, error)}${u}${m > 1 ? ` from ${m} readings` : ""}${back && `, a recovery of ${back}`}`);
     if (at < Math.min(...x) || at > Math.max(...x)) out.cautions.push(`${q.name} lies outside the range of the standards, where the line may no longer hold. ${at > Math.max(...x) ? "Dilute it" : "Add weaker standards"} and measure again.`);
   }
 

@@ -1967,6 +1967,12 @@ async function series() {
   await page.getByLabel("Draw it as a straight line").check();
   check("and drawn as a straight line", (await figure()).includes("ln[(y"));
   await page.screenshot({ path: join(pictures, "rate.png"), fullPage: true });
+  await page.selectOption('#measure select[aria-label="What was changed"]', "concentration");
+  await page.selectOption('#measure select[aria-label="Unit"]', "mM");
+  await page.locator('#measure input[aria-label^="Values of unknown samples"]').fill("0.38, 0.65, River: 0.7");
+  check("unknown samples can be typed with commas, and with names", /Unknown 1 .* Unknown 2 .* River /.test(await answer()), await answer());
+  await page.getByLabel("Take repeats of an unknown sample together").check();
+  check("and repeats of one are taken together", (await page.locator("#answer").innerText()).includes("Unknown was read 2 times") && !(await answer()).includes("Unknown 2 "), await answer());
 
   await page.click("#clear");
   await give("one.csv", csvOf({ "Wavelength (nm)": nm, Abs: dye(3) }));

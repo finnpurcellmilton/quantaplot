@@ -3,7 +3,7 @@ import { list as joined } from "../core/labels";
 import { DISTINCT } from "../core/palette";
 import { formulaText, typedFrom, understand, untyped } from "../core/owned";
 import { relate, repeats, sidesOf, type Answer, type Asked, type Relation } from "../core/relations";
-import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, inUnit, isMolar, parse, readingsOf, sortsIn, stemOf, takeFrom, typedIn, UNITS, whereTheyDiffer, type Sort, type Take, type Taken, type Taking, type What } from "../core/series";
+import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, inUnit, isMolar, listIn, parse, readingsOf, sortsIn, stemOf, takeFrom, typedIn, UNITS, whereTheyDiffer, type Sort, type Take, type Taken, type Taking, type What } from "../core/series";
 import { likeliest, sameIn, sharedPeaks, type SharedPeak } from "../core/runs";
 import type { Kind } from "../core/types";
 import { figure } from "../core/working";
@@ -56,6 +56,8 @@ const start = () => ({
   /** What was typed for each trace, by its id. "?" stands for a sample whose amount is to be found, and "? 5" for one that should have 5. */
   values: {} as Record<string, string>,
   unknown: "",
+  /** Repeats of an unknown sample, by their names, are taken as one. */
+  pool: false,
   relation: "" as Relation | "",
   form: "",
   origin: false,
@@ -250,11 +252,12 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
           if (v >= lo && v <= hi) readings.push({ name: `${which}${what === "ph" ? "pH " : ""}${figure(x[i])}${unit && ` ${unit}`}`, x: x[i], y: y[i] });
         }
       });
-      s.unknown.split(/[\s;]+/).filter(Boolean).forEach((v, i, all) => {
-        const y = parse(v);
-        if (y === undefined) wrong.push(v);
-        else unknown.push({ name: all.length > 1 ? `Unknown ${i + 1}` : "Unknown", y });
-      });
+      const sought = listIn(s.unknown);
+      for (const q of sought) {
+        const same = sought.filter((v) => v.name === q.name);
+        if (q.y === undefined) wrong.push(q.text);
+        else unknown.push({ name: `${q.name || "Unknown"}${same.length > 1 ? ` ${same.indexOf(q) + 1}` : ""}`, y: q.y });
+      }
     } else {
       const got = amounts(list, s);
       ({ what, unit, named: own } = got);
@@ -278,12 +281,19 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
         else if (text.trim()) wrong.push(text.trim());
       });
     }
-    const asked: Asked = { readings, unknown, what, unit, title, taken: given, relation: "none", ...common, amount: undefined, before, doubts };
+    const asked: Asked = { readings, unknown: s.pool ? pooled(unknown) : unknown, what, unit, title, taken: given, relation: "none", ...common, amount: undefined, before, doubts };
     asked.relation = apart.length ? "none" : FITS[what].includes(s.relation as Relation) ? (s.relation as Relation) : usual(asked, points);
     asked.amount = parse(asked.relation === "bind" ? s.partner : s.first);
     if (asked.relation === "own") asked.own = s.own;
     if (sort) asked.sample = sort;
     return { list, points, taking, what, unit, given: own, rows, apart, sort, wrong, clash, asked };
+  }
+
+  /** Repeats of an unknown sample as their mean, by their names without the last letter or number. */
+  function pooled(list: NonNullable<Asked["unknown"]>): NonNullable<Asked["unknown"]> {
+    const all = new Map<string, typeof list>();
+    for (const q of list.filter((v) => Number.isFinite(v.y))) all.set(stemOf(q.name), [...(all.get(stemOf(q.name)) ?? []), q]);
+    return [...all].map(([name, l]) => (l.length > 1 ? { name: name || "Unknown", y: l.reduce((t, q) => t + q.y, 0) / l.length, of: l.map((q) => q.y), expected: l.every((q) => q.expected === l[0].expected) ? l[0].expected : undefined } : l[0]));
   }
 
   /** What these numbers most often follow. */
@@ -316,7 +326,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
   });
 
   /** Parts of the form that follow what is typed, so that the boxes themselves can stay. */
-  let follow: { which: HTMLElement; extras: HTMLElement; head: HTMLElement; amount: HTMLElement; cells: Map<number, HTMLElement>; made: string } | null = null;
+  let follow: { which: HTMLElement; extras: HTMLElement; head: HTMLElement; amount: HTMLElement; cells: Map<number, HTMLElement>; made: string; pool?: HTMLElement } | null = null;
 
   /** A box whose value changes the answer and the plot, and that keeps its focus. */
   function typed(value: string, label: string, change: (v: string) => void, placeholder = "", type = "number"): HTMLInputElement {
@@ -458,7 +468,13 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     const twice = repeats(a.asked.readings).some((g) => g.n > 1);
     const sorts = a.points ? [] : amounts(family(set), set).sorts;
     const made = JSON.stringify([relation, a.what, a.unit, beer, twice, a.sort, a.apart, sorts]);
-    if (made === follow.made) return;
+    // the box for unknown samples is one of these parts, so what is typed there must not make them anew
+    if (made !== follow.made) make(a, relation, made, sorts, { molar, beer, twice });
+    if (follow.pool) follow.pool.hidden = !set.pool && (a.asked.unknown?.length ?? 0) < 2;
+  }
+
+  function make(a: Asking, relation: Relation, made: string, sorts: Sort[], { molar, beer, twice }: { molar: boolean; beer: boolean | undefined; twice: boolean }): void {
+    if (!follow) return;
     follow.made = made;
     follow.which.hidden = !sorts.length;
     const kinds = sorts.map((q): [string, string] => [q.name, `${flat(q.name)} (${q.of.length})`]);
@@ -466,7 +482,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
       set.sort = v;
       again();
     })));
-    const tick = (label: string, key: "origin" | "ratio" | "straight" | "merge") => check(label, set[key], (on) => {
+    const tick = (label: string, key: "origin" | "ratio" | "straight" | "merge" | "pool") => check(label, set[key], (on) => {
       set[key] = on;
       again();
     });
@@ -478,8 +494,8 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     }))];
     if (relation === "line") {
       if (beer) parts.push(number("Path length (cm)", "path", ""));
-      if (a.points && a.what === "concentration") parts.push(field("Values of unknown samples", typed(set.unknown, "Values of unknown samples, with spaces between them", (v) => (set.unknown = v), "such as 0.42 0.57", "text")));
-      parts.push(tick("Through zero", "origin"));
+      if (a.points && a.what === "concentration") parts.push(field("Values of unknown samples", typed(set.unknown, "Values of unknown samples, with commas or spaces between them. A name can stand before them, as in River: 0.42", (v) => (set.unknown = v), "0.42, or River: 0.42", "text")));
+      parts.push(tick("Through zero", "origin"), (follow.pool = tick("Take repeats of an unknown sample together", "pool")));
     }
     if (relation === "quench") {
       if (molar) parts.push(number("Lifetime without quencher (ns)", "tau", "optional"));

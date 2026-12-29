@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, readingsOf, sortsIn, stemOf, takeFrom, typedIn, whereTheyDiffer, type Taken, type What } from "../src/core/series";
+import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, listIn, readingsOf, sortsIn, stemOf, takeFrom, typedIn, whereTheyDiffer, type Taken, type What } from "../src/core/series";
 import { astray, bend, lineThrough, offZero, pm, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
@@ -93,6 +93,62 @@ describe("checks of a straight line", () => {
     for (const n of [3, 4]) expect(astray(AT.slice(0, n), made().slice(0, n), lineThrough(AT.slice(0, n), made().slice(0, n))!)).toBeNull();
     const exact = AT.map((v) => 0.1 + 0.3 * v);
     expect([astray(AT, exact, lineThrough(AT, exact)!), bend(AT, exact, lineThrough(AT, exact)!)]).toEqual([null, null]);
+  });
+});
+
+describe("unknown samples", () => {
+  it("are read however they are typed", () => {
+    const read = (text: string) => listIn(text).map((q) => (q.name ? [q.name, q.y] : (q.y ?? `${q.text}?`)));
+    for (const text of ["0.380 0.653 0.854", "0.380, 0.653, 0.854", "0.380,0.653,0.854", "0.380; 0.653; 0.854", "0,380 0,653 0,854", "0,380, 0,653, 0,854", " 0.380\t0.653\n0.854 ", ", 0.380 , 0.653 ,0.854,"]) expect([text, read(text)]).toEqual([text, [0.38, 0.653, 0.854]]);
+    expect(read("River: 0.42, Tap water: 0.57")).toEqual([["River", 0.42], ["Tap water", 0.57]]);
+    expect(read("River = 0,42 0,44; Tap 2 = 0,57")).toEqual([["River", 0.42], ["River", 0.44], ["Tap 2", 0.57]]);
+    expect(read("0.3, River: 0.42")).toEqual([0.3, ["River", 0.42]]);
+    expect(read("\u22120.002 1.2e4 7")).toEqual([-0.002, 12000, 7]);
+    // what can't be read is handed back, and nothing is made up
+    expect(read("0.42 high 1,2,3")).toEqual([0.42, "high?", "1,2,3?"]);
+    expect([read(""), read("River:")]).toEqual([[], []]);
+  });
+
+  const X = [0, 50, 100, 150, 200, 250, 300];
+  const Y = [0.002, 0.116, 0.236, 0.351, 0.4675, 0.589, 0.702];
+  // worked out by hand with the formula that is taught: s/b (1/m + 1/n + (c - mean)^2 / S)^1/2
+  const n = X.length;
+  const [mx, my] = [X, Y].map((v) => v.reduce((a, b) => a + b, 0) / n);
+  const S = X.reduce((a, v) => a + (v - mx) ** 2, 0);
+  const b = X.reduce((a, v, i) => a + (v - mx) * (Y[i] - my), 0) / S;
+  const s = Math.sqrt(X.reduce((a, v, i) => a + (Y[i] - my - b * (v - mx)) ** 2, 0) / (n - 2));
+  const found = (unknown: Asked["unknown"], more: Partial<Asked> = {}) => solved({ ...ask("line", X, Y, "concentration", "\u03bcM", ABSORBANCE), unknown, ...more }).report!;
+
+  it("show the sum behind their error, and a range", () => {
+    const r = found([{ name: "River", y: 0.4 }]);
+    const c = mx + (0.4 - my) / b;
+    const error = (s / b) * Math.sqrt(1 + 1 / n + (c - mx) ** 2 / S);
+    expect(r.results.at(-1)).toEqual({ name: "River", value: `${pm(c, error)} \u03bcM`, note: `95%: ${(c - 2.5705818 * error).toFixed(0)} to ${(c + 2.5705818 * error).toFixed(0)}` });
+    expect(r.steps.at(-1)).toMatch(/^Its standard error is s\/b times the square root of 1\/m \+ 1\/n \+ \(c \u2212 mean\)\^\{2\}\/\u03a3\(c \u2212 mean\)\^\{2\}: 0\.00\d+ \/ 0\.00\d+ \u00d7 \(1\/1 \+ 1\/7 \+ 0\.00\d+\)\^\{\(1\/2\)\} = 0\.\d+ \u03bcM\. That is the scatter of its one reading and of the line through 7 points\.$/);
+    expect(Number(/= ([\d.]+) \u03bcM\. That/.exec(r.steps.at(-1)!)![1])).toBeCloseTo(error, 2);
+    expect(wrongSums(plainReport("", r)).wrong).toEqual([]);
+  });
+
+  it("are known better from several readings", () => {
+    const of = [0.398, 0.401, 0.401];
+    const r = found([{ name: "River", y: 0.4, of, expected: 170 }]);
+    const c = mx + (0.4 - my) / b;
+    expect(r.results.at(-1)!.value).toBe(`${pm(c, (s / b) * Math.sqrt(1 / 3 + 1 / n + (c - mx) ** 2 / S))} \u03bcM`);
+    expect(r.steps.join("\n")).toContain("River was read 3 times: (0.398 + 0.401 + 0.401) / 3 = 0.4.");
+    expect(r.written.result).toMatch(/River: \S+ \u00b1 \S+ \u03bcM from 3 readings, a recovery of \d+\.\d%/);
+    expect(wrongSums(plainReport("", r)).wrong).toEqual([]);
+    // and through zero, without the share of the mean
+    const zero = found([{ name: "River", y: 0.4 }], { origin: true });
+    expect(zero.steps.at(-1)).toContain("the square root of 1/m + c^{2}/\u03a3c^{2}: ");
+    expect(wrongSums(plainReport("", zero)).wrong).toEqual([]);
+  });
+
+  it("says beside the first number what \u00b1 is", () => {
+    for (const [name, o] of ALL) {
+      const { results } = solved(o).report!;
+      const said = results.filter((v) => v.note?.startsWith("\u00b1 is one standard error"));
+      expect([name, said.map((v) => v.name)]).toEqual([name, results.filter((v) => v.value.includes("\u00b1")).slice(0, 1).map((v) => v.name)]);
+    }
   });
 });
 

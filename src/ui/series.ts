@@ -17,7 +17,7 @@ import type { RunsTool } from "./runs";
 import type { Trace } from "../core/trace";
 
 const WHAT: [What, string][] = [["concentration", "Concentration"], ["time", "Time"], ["ph", "pH"], ["temperature", "Temperature"], ["other", "Something else"]];
-const RELATIONS: Record<Relation, string> = { none: "Only the points", line: "A straight line", quench: "Quenching (Stern\u2013Volmer)", rate: "Reaction rate", bind: "Binding, one to one", pka: "pKa", arrhenius: "Activation energy (Arrhenius)", zero: "Where it crosses zero", own: "A formula of your own" };
+const RELATIONS: Record<Relation, string> = { none: "Only the points", line: "A straight line", quench: "Stern\u2013Volmer quenching", rate: "Reaction rate", bind: "Binding, one to one", pka: "pKa", arrhenius: "Activation energy (Arrhenius)", zero: "Where it crosses zero", own: "A formula of your own" };
 const FITS: Record<What, Relation[]> = { concentration: ["none", "line", "quench", "bind", "zero", "own"], time: ["none", "line", "rate", "own"], ph: ["none", "line", "pka", "zero", "own"], temperature: ["none", "line", "arrhenius", "own"], other: ["none", "line", "zero", "own"] };
 const TAKES: [Take, string][] = [["at", "The value at one place"], ["top", "The highest value"], ["area", "The area under it"], ["place", "The position of the band"]];
 /** And from chromatograms. */
@@ -590,7 +590,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     const u = understand(set.own, sidesOf(a.asked).x);
     return "problem" in u ? "" : formulaText(u);
   }
-  const titleOf = (a: Asking) => `${a.sort && `${flat(a.sort)}, `}${a.points ? (a.list.length > 1 ? `${a.list.length} tables` : flat(a.list[0].name)) : a.asked.taken.words.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase())}, ${a.asked.relation === "own" ? ownTitle(a) : RELATIONS[a.asked.relation].replace(/^./, (c) => (a.asked.relation === "pka" ? c : c.toLowerCase()))}`;
+  const titleOf = (a: Asking) => `${a.sort && `${flat(a.sort)}, `}${a.points ? (a.list.length > 1 ? `${a.list.length} tables` : flat(a.list[0].name)) : a.asked.taken.words.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase())}, ${a.asked.relation === "own" ? ownTitle(a) : RELATIONS[a.asked.relation].replace(/^./, (c) => (a.asked.relation === "quench" ? c : c.toLowerCase()))}`;
 
   /** The settings with every choice of the program written out. */
   function settled(a: Asking): Settings {

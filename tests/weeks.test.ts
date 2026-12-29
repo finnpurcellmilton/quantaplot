@@ -109,7 +109,7 @@ describe("the practice files for five weeks", () => {
     const taking = { take: "area" as const, range: areaRange(list) };
     const y = list.map((t) => takeFrom(t, taking));
     const fit = relate({ readings: list.map((t, i) => ({ name: t.name, x: values[i]!, y: y[i] })), what, unit, taken: describeTaking(list, taking), relation }) as Answer;
-    return { y, report: fit.report };
+    return { y, report: fit.report! };
   };
 
   test("two kinds of dots fade at two rates", async () => {
@@ -134,7 +134,8 @@ describe("the practice files for five weeks", () => {
   test("the river is read from the line", async () => {
     const [line] = await from("Calibration");
     const typed = /`River: ([\d.]+) ([\d.]+)`/.exec(guide)!.slice(1).map(Number);
-    const { report } = relate({ readings: [...line.x].map((x, i) => ({ name: String(x), x, y: line.y[i] })), unknown: [{ name: "River", y: (typed[0] + typed[1]) / 2, of: typed }], what: "concentration", unit: "\u03bcM", taken: { label: "Absorbance", words: "the absorbance", absorbance: true }, relation: "line", path: 1 }) as Answer;
+    const { report: found } = relate({ readings: [...line.x].map((x, i) => ({ name: String(x), x, y: line.y[i] })), unknown: [{ name: "River", y: (typed[0] + typed[1]) / 2, of: typed }], what: "concentration", unit: "\u03bcM", taken: { label: "Absorbance", words: "the absorbance", absorbance: true }, relation: "line", path: 1 }) as Answer;
+    const report = found!;
     expect(line.xTitle).toBe("Concentration (uM)");
     expect(guide).toContain(`The river has ${value(report, "River")}.`);
     expect(guide).toContain(`the absorption coefficient, ${value(report, "Molar absorption coefficient")}.`);

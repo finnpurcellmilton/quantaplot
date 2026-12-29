@@ -471,6 +471,20 @@ export function runPeaks(p: Points, o: Integration): RunPeak[] {
   return [...all.filter((q) => q.height >= (o.least / 100) * top && !byHand.some((h) => q.t > h.from && q.t < h.to)), ...byHand].sort((x, y) => x.t - y.t);
 }
 
+/** So many times the swing of the baseline, and the scatter that is left in it, a peak has to be deep to be sure that it is one. */
+const DEEP = { swing: 10, scatter: 100 };
+
+/** Clear peaks that point down. Those that point up are first cut off at the lines under them, or the valleys between them would look the same. */
+export function peaksDown(p: Points): RunPeak[] {
+  const r = ready(p);
+  if (!r) return [];
+  const y = p.y.map((v) => -v);
+  for (const { a, b, base } of limits(r, "suit")) {
+    for (let i = a; i <= b; i++) y[i] = Math.max(y[i], -base[0] - ((base[1] - base[0]) * (p.x[i] - p.x[a])) / (p.x[b] - p.x[a] || 1));
+  }
+  return runPeaks({ x: p.x, y }, { parting: "suit", least: 0 }).filter((q) => q.height > Math.max(DEEP.swing * r.swing, DEEP.scatter * r.left));
+}
+
 /**
  * The noise beside a peak: from the lowest to the highest reading in the nearest stretch without peaks. The stretch is
  * twenty widths long where the run has that much, and at least five.

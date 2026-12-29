@@ -1,5 +1,5 @@
 import { meanOf, sdOf } from "./bars";
-import { quiet, runPeaks, type Integration, type RunPeak } from "./chromatogram";
+import { peaksDown, quiet, runPeaks, type Integration, type RunPeak } from "./chromatogram";
 import { list } from "./labels";
 import { CITE } from "./sources";
 import type { Integrated, Spectrum } from "./types";
@@ -112,6 +112,28 @@ export function leftOut(t: Trace, o: RunOptions): { many: number; share: number 
   const counted = rows.reduce((s, r) => s + (r.out ? 0 : r.area), 0);
   const area = small.reduce((s, r) => s + r.area, 0);
   return { many: small.length, share: area > 0 ? (100 * area) / (counted + area) : 0 };
+}
+
+const down = new WeakMap<Float64Array, RunPeak[]>();
+
+/** What points down and isn't in the table: as high as the smallest peak that is, and no more than three times as wide as the widest. */
+export function pointingDown(t: Trace, o: RunOptions): RunPeak[] {
+  const all = down.get(t.y) ?? peaksDown(t);
+  down.set(t.y, all);
+  const rows = runRows(t, o);
+  const [lo, hi] = o.range ?? [-Infinity, Infinity];
+  const most = rows.length ? 3 * Math.max(...rows.map((r) => r.half ?? (r.to - r.from) / 3)) : (t.x[t.x.length - 1] - t.x[0]) / 10;
+  const slim = all.filter((q) => q.half !== undefined && q.half <= most && q.t >= lo && q.t <= hi);
+  const tallest = Math.max(0, ...[...rows, ...slim].map((q) => q.height));
+  return slim.filter((q) => q.height >= (o.least / 100) * tallest);
+}
+
+/** What to do about them. */
+export function saidDown(t: Trace, o: RunOptions): string {
+  const at = pointingDown(t, o).map((q) => q.t.toFixed(2));
+  if (!at.length) return "";
+  const one = at.length === 1;
+  return `${one ? "1 peak points" : `${at.length} peaks point`} down, ${at.length > 8 ? `the first at ${at[0]}` : `at ${list(at)}`} min, and ${one ? "isn\u2019t" : "aren\u2019t"} in the table. To measure ${one ? "it" : "them"}, multiply the curve by \u22121 under \u201cPrepare the data\u201d.`;
 }
 
 /** Limits so many widths apart, or a line that climbs or falls by this share of the height, show a baseline that drifts. */

@@ -2,7 +2,7 @@ import type { Parting } from "../core/chromatogram";
 import type { FigureLabel, Under } from "../core/figure";
 import { list } from "../core/labels";
 import { valueAt } from "../core/process";
-import { across, areaUnit, atLeast, drifting, integrated, leftOut, peakNear, reach, runReport, runRows, type RunOptions, type RunRow } from "../core/runs";
+import { across, areaUnit, atLeast, drifting, integrated, leftOut, peakNear, reach, runReport, runRows, saidDown, type RunOptions, type RunRow } from "../core/runs";
 import type { Trace } from "../core/trace";
 import { figure } from "../core/working";
 import { choice, copyable, el, pointing, rich, table } from "./dom";
@@ -135,7 +135,8 @@ export function runsTool(p: Parts): RunsTool {
     const rows = rowsOf(t);
     if (missed) answer.append(el("p", { className: "warn" }, missed));
     missed = "";
-    if (!rows.length) return say("No peak stands out clearly from the noise here. Lower the smallest height, or choose \u201cSets the ends of a peak\u201d and drag across it.");
+    const down = saidDown(t, settings(t));
+    if (!rows.length) return say(down ? `No peak that points up stands out clearly from the noise here. ${down}` : "No peak stands out clearly from the noise here. Lower the smallest height, or choose \u201cSets the ends of a peak\u201d and drag across it.");
     if (p.strict && set.at !== undefined && !peakNear(rows, set.at)) return say(`No peak was found near ${set.at.toFixed(2)} min.`);
     const unit = areaUnit(t.yUnit);
     const chosen = chosenIn(rows);
@@ -198,6 +199,7 @@ export function runsTool(p: Parts): RunsTool {
       while (top.nextSibling) top.nextSibling.remove();
       if (drift) answer.append(drift);
       if (rest) answer.append(rest);
+      if (down) answer.append(el("p", { className: "small", id: "runs-down" }, down));
       const now = rowsOf(t);
       const one = peakNear(now, chosen.t);
       if (one) show(`${t.name}: ${one.name ?? "peak"} at ${chosen.t.toFixed(2)} min`, runReport(t, now, one, settings(t)), { key: `runs ${t.id} ${chosen.t.toFixed(2)}`, traces: [t] });

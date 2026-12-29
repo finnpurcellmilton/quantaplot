@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { quiet, runPeaks, type Integration } from "../src/core/chromatogram";
 import { renderFigure, type FigureOptions } from "../src/core/figure";
 import { relate } from "../src/core/relations";
-import { across, likeliest, peakNear, runReport, runRows, sameIn, sharedPeaks } from "../src/core/runs";
+import { across, likeliest, peakNear, runReport, runRows, saidDown, sameIn, sharedPeaks } from "../src/core/runs";
 import { conditionsFrom, describeTaking } from "../src/core/series";
 import type { Spectrum } from "../src/core/types";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
@@ -213,6 +213,21 @@ describe("what the table of a run says", () => {
     expect(say(run([{ t: 3, area: 60, sigma: 0.05 }], { under: (t) => 4 * t }))).toContain("The baseline drifts under this peak");
     expect(say(run([{ t: 3, area: 600, sigma: 0.05 }], { step: 1 / 20 }))).toMatch(/Only \d+ readings/);
     expect(say(run([{ t: 3, area: 600, sigma: 0.05 }]), 0, { integrated: [{ t: 3, area: 400 }] })).toContain("differs by more than 10%");
+  });
+
+  test("it says which peaks point down, and takes no valley, drift or wave for one", () => {
+    const say = (peaks: Peak[], o: Parameters<typeof run>[1] = {}) => saidDown(trace(run(peaks, { noise: 0.05, to: 12, ...o })), SUIT);
+    const up: Peak[] = [{ t: 3, area: 600, sigma: 0.05 }, { t: 9, area: 300, sigma: 0.05 }];
+    expect(say([...up, { t: 6, area: -200, sigma: 0.05 }])).toBe("1 peak points down, at 6.00 min, and isn\u2019t in the table. To measure it, multiply the curve by \u22121 under \u201cPrepare the data\u201d.");
+    expect(say([{ t: 6, area: -200, sigma: 0.05 }, { t: 3.2, area: -500, sigma: 0.05 }])).toMatch(/^2 peaks point down, at 3\.20 and 6\.00 min, and aren\u2019t in the table\. To measure them/);
+    // right behind one that points up
+    expect(say([...up, { t: 3.25, area: -300, sigma: 0.05 }])).toContain("at 3.25 min");
+    // one that is lower than the smallest peak of the table
+    expect(say([...up, { t: 6, area: -3, sigma: 0.05 }])).toBe("");
+    expect(say([...up, { t: 3.2, area: 500, sigma: 0.05 }, { t: 9.15, area: 200, sigma: 0.05 }])).toBe("");
+    expect(say(up, { under: (t) => 30 * Math.cos(t / 2) })).toBe("");
+    expect(say(up, { under: (t) => Math.sin(6 * t) })).toBe("");
+    expect(say([])).toBe("");
   });
 
   test("a height that was cut off has no plates, symmetry or resolution", () => {

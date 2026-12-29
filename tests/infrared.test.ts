@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandList, bandReport, findBands, widthOf } from "../src/core/bands";
+import { bandList, bandReport, findBands, widthOf, type Band } from "../src/core/bands";
 import { toCsv } from "../src/core/csv";
 import { renderFigure, type FigureOptions, type Series } from "../src/core/figure";
 import { absorbance, OPAQUE, opaque, rubberBand, treated, trusted } from "../src/core/infrared";
@@ -167,6 +167,63 @@ describe("infrared bands", () => {
     // lines of vapour that run into each other are broader than one
     const air = findBands(made([[3854, 6, 0.03], [3745, 28, 0.05], [3300, 300, 0.2], [1708, 24, 0.5]], "transmittance", 0.05, 0.5));
     expect(air.map((b) => b.stray)).toEqual(["water vapour", "water vapour", undefined, undefined]);
+  });
+
+  describe("where water vapour has its lines too", () => {
+    // the larger ones at a resolution of 4 per cm, beside the tallest above 3550, from the lines in HITRAN
+    const LINES = [
+      [1396, 0.2], [1419, 0.33], [1437, 0.32], [1457, 0.54], [1473, 0.4], [1507, 0.64], [1521, 0.4], [1540, 0.74], [1559, 0.95], [1576, 0.4], [1617, 0.39],
+      [1636, 0.43], [1653, 1], [1684, 0.68], [1700, 0.61], [1718, 0.49], [1734, 0.53], [1772, 0.28], [1792, 0.19], [1844, 0.18], [3629, 0.46], [3649, 0.52],
+      [3676, 0.55], [3689, 0.49], [3712, 0.34], [3745, 0.82], [3802, 0.48], [3816, 0.39], [3838, 0.53], [3854, 1], [3870, 0.31], [3886, 0.21], [3903, 0.25],
+    ];
+    const vapour = (most: number): Made[] => LINES.map(([at, size]) => [at, 6, most * size]);
+    /** Free acid and carboxylate, and a sharp band of a ring. */
+    const SAMPLE: Made[] = [[2925, 40, 0.12], [1712, 22, 0.06], [1603, 9, 0.05], [1550, 60, 0.3], [1405, 50, 0.25], [1225, 40, 0.1]];
+    const places = (b: { x: number }[]) => b.map((q) => Math.round(q.x));
+
+    it.each([0.02, -0.02])("they are marked, and the sample's own are not (%s)", (most) => {
+      const found = findBands(made([...SAMPLE, ...vapour(most)], "absorption", 0.03, 1));
+      const own = found.filter((b) => !b.stray);
+      expect(own).toHaveLength(SAMPLE.length);
+      expect(found.filter((b) => b.stray === "water vapour" && b.x < 2000).length).toBeGreaterThan(0);
+      // they move the top of a broad band, and never further than is said
+      own.forEach((b, i) => expect(Math.abs(b.x - SAMPLE[i][0])).toBeLessThan(Math.max(2, b.moved!)));
+      // the list for a report has them all, so it is said whichever band is picked
+      const said = (band: Band, listed: Band[]) => plainReport("film", bandReport(made([...SAMPLE, ...vapour(most)], "absorption", 0.03, 1), found, band, listed));
+      const [first, acid, , broad] = own;
+      expect(said(first, own)).toMatch(new RegExp(`these bands, and may have moved their tops: ${acid.x.toFixed(0)} by up to [2-9] and ${broad.x.toFixed(0)} by up to [2-9] cm`));
+      expect(said(broad, [broad])).toMatch(new RegExp(`this band, and may have moved its top: ${broad.x.toFixed(0)} by up to [2-9] cm`));
+      expect(said(first, [first])).not.toContain("may have moved");
+    });
+
+    it("they are told by their places if the file ends before 3770", () => {
+      const s = made([...SAMPLE, ...vapour(0.02)], "absorption", 0.03, 1);
+      const cut = { ...s, x: s.x.slice(0, 1800), y: s.y.slice(0, 1800) };
+      expect(places(findBands(cut).filter((b) => !b.stray))).toHaveLength(SAMPLE.length - 1);
+      expect(findBands(cut).filter((b) => b.stray).length).toBeGreaterThan(1);
+    });
+
+    it("sharp bands at the same places are left alone without vapour", () => {
+      const found = findBands(made([[2925, 40, 0.12], [1734, 9, 0.05], [1653, 9, 0.1], [1603, 9, 0.05], [1507, 8, 0.2], [1457, 9, 0.1], [1375, 9, 0.05]], "absorption", 0.03, 1));
+      expect(places(found)).toEqual([2925, 1734, 1653, 1603, 1507, 1457, 1375]);
+      expect(found.every((b) => !b.stray && !b.moved)).toBe(true);
+    });
+
+    it("the sharp line of carbon dioxide at 668 is marked if its larger band is there too", () => {
+      const marks = (...more: Made[]) => findBands(made([[1708, 24, 0.2], ...more], "absorption", 0.03, 1)).map((b) => b.stray);
+      const GAS: Made[] = [[2361, 12, 0.06], [2338, 14, 0.05]];
+      expect(marks(...GAS, [668, 5, 0.03])).toEqual(["carbon dioxide", "carbon dioxide", undefined, "carbon dioxide"]);
+      expect(marks(...GAS, [668, 18, 0.03])).toEqual(["carbon dioxide", "carbon dioxide", undefined, undefined]);
+      expect(marks(...GAS, [668, 5, 0.09])).toEqual(["carbon dioxide", "carbon dioxide", undefined, undefined]);
+    });
+
+    it("chloroform left in a film is not taken for it, but the reader is told", () => {
+      const s = made([[1708, 24, 0.2], [757, 12, 0.15], [669, 6, 0.04]], "absorption", 0.03, 1);
+      const found = findBands(s);
+      expect(found.map((b) => b.stray)).toEqual([undefined, undefined, undefined]);
+      expect(plainReport("film", bandReport(s, found, found[2], found))).toMatch(/Carbon dioxide in the air has a line at 667 .* a larger band at 2349 .* isn't seen here/);
+      expect(plainReport("film", bandReport(s, found, found[1], found))).not.toContain("Carbon dioxide");
+    });
   });
 
   it("from the diamond of an ATR accessory are told from a nitrile", () => {

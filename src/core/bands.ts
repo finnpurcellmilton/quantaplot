@@ -1,7 +1,9 @@
 import { noise, smooth } from "./fit";
+import { median } from "./grid";
 import { absorbance, OPAQUE, opaque, rubberBand } from "./infrared";
+import { list } from "./labels";
 import { flatTop, maxima, measurePeak, setting, type Peak } from "./peak";
-import { valueAt } from "./process";
+import { valueAt, type Points } from "./process";
 import { isPercent } from "./tauc";
 import type { Spectrum } from "./types";
 import { figure, type Report } from "./working";
@@ -25,6 +27,10 @@ export interface Band {
   cut: boolean;
   /** What in the instrument may have made it instead of the sample. */
   stray?: "water vapour" | "carbon dioxide" | "diamond";
+  /** Narrow, and where carbon dioxide has a line, but without the larger band that goes with it. */
+  alone?: boolean;
+  /** The furthest, in cm⁻¹, that lines of water vapour on it may have moved its top. */
+  moved?: number;
   peak?: Peak;
 }
 
@@ -43,8 +49,22 @@ const DIM = 1.5;
 const STRAY: { name: NonNullable<Band["stray"]>; from: number; to: number; width: number; height: number }[] = [
   { name: "water vapour", from: 3550, to: 3950, width: 15, height: Infinity },
   { name: "carbon dioxide", from: 2300, to: 2380, width: 80, height: Infinity },
+  { name: "carbon dioxide", from: 665, to: 671, width: 12, height: Infinity },
   { name: "diamond", from: 1900, to: 2400, width: 150, height: 0.02 },
 ];
+
+/**
+ * Water vapour also has lines all over the range of C=O and COO bands. These are the places of all that matter, from the
+ * lines in HITRAN, each with its usual size beside the tallest one above 3770. Both hold at resolutions from 2 to 10 cm⁻¹.
+ */
+const LOW: [at: number, size: number][] = [
+  [1339, 0.07], [1363, 0.08], [1375, 0.07], [1387, 0.12], [1396, 0.18], [1419, 0.32], [1437, 0.29], [1457, 0.62], [1473, 0.35],
+  [1490, 0.17], [1497, 0.33], [1507, 0.72], [1521, 0.48], [1540, 0.95], [1559, 1.13], [1576, 0.45], [1617, 0.45], [1636, 0.5],
+  [1647, 0.3], [1653, 1.2], [1670, 0.24], [1684, 0.72], [1699, 0.84], [1717, 0.6], [1734, 0.57], [1751, 0.2], [1772, 0.33],
+  [1792, 0.23], [1811, 0.04], [1830, 0.14], [1845, 0.22], [1869, 0.15], [1890, 0.05], [1918, 0.09],
+];
+/** No sample has narrow bands up here, so lines at these places are a sure sign. */
+const HIGH: typeof LOW = [[3802, 0.45], [3816, 0.42], [3838, 0.52], [3854, 1], [3870, 0.29], [3886, 0.18], [3903, 0.26]];
 
 /** Readings closer together than this, in cm⁻¹, are often filled in by the instrument between those it measured. */
 const FILLED = 2;
@@ -80,6 +100,67 @@ function prepare(s: Trace): Prepared {
   return out;
 }
 
+/** How wide a top is, in cm⁻¹, at half of how far it stands out. */
+function widthAt({ x, y }: Points, i: number, prominence: number): number {
+  let [a, b] = [i, i];
+  while (a > 0 && y[a] > y[i] - prominence / 2) a--;
+  while (b < x.length - 1 && y[b] > y[i] - prominence / 2) b++;
+  return x[b] - x[a];
+}
+
+interface Top {
+  x: number;
+  size: number;
+}
+type Line = Top & { usual: number };
+
+/** Tops narrower than a line of water vapour can be, with how far each stands out from what lies that close on either side. */
+function narrowTops({ x, y }: Points, left: Float64Array): Top[] {
+  const { width } = STRAY[0];
+  const out: Top[] = [];
+  for (let i = 1; i < y.length - 1; i++) {
+    if (!(y[i] > y[i - 1] && y[i] >= y[i + 1])) continue;
+    const valley = (step: number) => {
+      let least = y[i];
+      for (let k = i + step; Math.abs(x[k] - x[i]) <= width && y[k] <= y[i]; k += step) least = Math.min(least, y[k]);
+      return least;
+    };
+    const size = y[i] - Math.max(valley(-1), valley(1));
+    if (size > 5 * left[i] && widthAt({ x, y }, i, size) < width) out.push({ x: x[i], size });
+  }
+  return out;
+}
+
+/**
+ * The lines of water vapour from 1300 to 2000 cm⁻¹, and how much vapour there is: the size of the tallest line above 3770.
+ * There is none without a clear sign: three lines above 3770, or six below 2000, nearly all at the right places.
+ */
+function vapourLines(p: Points, left: Float64Array): { lines: Line[]; amount: number } {
+  const tops = narrowTops(p, left);
+  const lying = (places: typeof LOW) =>
+    tops.map((q) => ({ ...q, usual: Math.max(0, ...places.map(([at, size]) => (Math.abs(at - q.x) <= 3 ? size : 0))) })).filter((q) => q.usual);
+  const [high, low] = [lying(HIGH), lying(LOW)];
+  const all = (from: number, to: number) => tops.filter((q) => q.x > from && q.x < to).length;
+  const amount = (lines: Line[]) => median(lines.map((q) => q.size / q.usual));
+  if (high.length > 2 && high.length > 0.6 * all(3770, 3950)) return { lines: low, amount: amount(high) };
+  if (low.length > 5 && low.length > 0.75 * all(1300, 2000)) return { lines: low, amount: amount(low) };
+  return { lines: [], amount: 0 };
+}
+
+/** Where there was less vapour than in the background, its lines point down, and a gap between two of them looks like a band. */
+function isGap(x: number, height: number, lines: Line[]): boolean {
+  const beside = [1, -1].map((side) => lines.filter((q) => side * (q.x - x) > 0 && side * (q.x - x) < 30).map((q) => q.size));
+  return beside.every((q) => q.length) && height < 1.5 * Math.max(...beside.flat());
+}
+
+/**
+ * The furthest, in cm⁻¹, that the lines on a band can move its top: their slope over its bend. `share` is the amount of
+ * vapour in heights of the band. With 35, none of 768 made-up bands with the lines of HITRAN up to a fifth of their height
+ * on them moved more than 0.5 further. Lines as tall as the band itself can put the top anywhere in its upper half.
+ */
+const movedBy = (x: number, width: number, share: number): number =>
+  Math.min(width / 2, (share * width ** 2 * Math.max(0, ...LOW.map(([at, size]) => (Math.abs(at - x) < width / 3 ? size : 0)))) / 35);
+
 /** Bands from high to low wavenumber. Those that stand out by less than `least` of the strongest are left out. */
 export const findBands = (s: Trace, least = 0.03): Band[] => clearestBands(s, least).list;
 
@@ -109,6 +190,9 @@ function search(s: Trace, least: number): { list: Band[]; more: number } {
   const beside = (i: number) => bad.slice(Math.max(0, i - near), i + near + 1).includes(true);
   const all = maxima(y).filter(({ i, prominence }) => y[i] > 0 && (bad[i] || (!beside(i) && (prominence > 10 * left[i] && (a[i] < DIM || prominence > 0.1 * y[i])))));
   const top = Math.max(0, ...all.map(({ i }) => y[i]));
+  // more vapour in the sample's run than in the background's, or less: then the lines point down, and the gaps look like bands
+  const up = vapourLines({ x, y }, left);
+  const down = vapourLines({ x, y: y.map((v) => -v) }, left);
   const kept = all.filter(({ i, prominence }) => prominence >= least * top && y[i] >= least * top).sort((a, b) => b.prominence - a.prominence);
   const bands = kept
     .slice(0, MOST)
@@ -121,17 +205,21 @@ function search(s: Trace, least: number): { list: Band[]; more: number } {
       }
       const peak = measurePeak(p, x[i], 1, 0, { ...care, ready: { curve, left } });
       if (!peak || !(peak.height > 0)) return [];
-      let [a, b] = [i, i];
-      while (a > 0 && y[a] > y[i] - prominence / 2) a--;
-      while (b < x.length - 1 && y[b] > y[i] - prominence / 2) b++;
-      const stray = STRAY.find((q) => peak.x > q.from && peak.x < q.to && x[b] - x[a] < q.width && peak.height < q.height)?.name;
-      return [{ at: x[i], x: peak.x, height: peak.height, prominence, fwhm: crossings(peak)?.width, strength: strength(peak.height / top), cut: false, stray, peak }];
+      const wide = widthAt({ x, y }, i, prominence);
+      let stray = STRAY.find((q) => peak.x > q.from && peak.x < q.to && wide < q.width && peak.height < q.height)?.name;
+      const line = wide < STRAY[0].width && up.lines.some((q) => q.x === x[i] && prominence < 2 * up.amount * q.usual + 10 * left[i]);
+      if (line || isGap(x[i], prominence, down.lines)) stray = "water vapour";
+      const moved = stray ? 0 : movedBy(peak.x, wide, Math.max(up.amount, down.amount) / peak.height);
+      return [{ at: x[i], x: peak.x, height: peak.height, prominence, fwhm: crossings(peak)?.width, strength: strength(peak.height / top), cut: false, stray, moved, peak }];
     })
     .sort((a, b) => b.x - a.x);
   // lines of water vapour come together, and those that run into each other look like one broader band
   const [vapour] = STRAY;
-  const tallest = Math.max(0, ...bands.map((b) => (b.stray === vapour.name ? b.prominence : 0)));
+  const tallest = Math.max(up.amount, down.amount, ...bands.map((b) => (b.stray === vapour.name && b.x > vapour.from ? b.prominence : 0)));
   for (const b of bands) if (!b.cut && b.x > vapour.from && b.x < vapour.to && b.prominence < 3 * tallest) b.stray = vapour.name;
+  // the line at 667 is smaller than the band at 2349 at any resolution, and chloroform left in a film has one at 669
+  const carbon = Math.max(0, ...bands.map((b) => (b.stray === "carbon dioxide" && b.x > 2300 ? b.prominence : 0)));
+  for (const b of bands) if (b.stray === "carbon dioxide" && b.prominence > carbon) [b.stray, b.alone] = [undefined, true];
   // where the trace stays above half of the height across a neighbour, the width would be that of the group
   for (const b of bands) {
     const { low, high } = b.peak ?? {};
@@ -200,7 +288,16 @@ export function bandReport(s: Trace, all: Band[], band: Band, listed: Band[]): R
   out.steps.push(band === top ? `This is the strongest band, so it is marked ${band.strength}.` : `It is ${share}% as high as the strongest band, at ${top.x.toFixed(0)} ${CM}, which makes it ${WORD[band.strength]} (${band.strength}). Strong is over two thirds, weak is under one third.`);
   out.steps.push(`Wavelength: 10 000 / ${at} = ${figure(1e4 / Number(at), 3)} \u03bcm.`);
   if (band.stray === "diamond") out.cautions.push("If you used an ATR accessory with a diamond, this is probably the diamond and not your sample. It absorbs between 1900 and 2400 cm^{\u22121}, and a little of that is often left over. Weak C\u2261N and C\u2261C bands also fall here. It is left out of the list for a report unless you tick it.");
-  else if (band.stray) out.cautions.push(`This is probably ${band.stray} in the air and not your sample, because the air changed between the background and the sample. It is left out of the list for a report unless you tick it.`);
+  else if (band.stray) {
+    const many = band.stray === "water vapour" && band.x < 2000 ? " Vapour has many narrow lines from 1300 to 2000 cm^{\u22121}, among the bands of C=O and COO^{\u2212}. Where they point down, the gaps between them look like bands." : "";
+    out.cautions.push(`This is probably ${band.stray} in the air and not your sample, because the air changed between the background and the sample.${many} It is left out of the list for a report unless you tick it.`);
+  } else if (band.alone) out.cautions.push(`Carbon dioxide in the air has a line at 667 ${CM} too. It comes with a larger band at 2349 ${CM}, which isn't seen here, but some instruments take that one out by themselves.`);
+  // said for the whole list, because that is what goes into a report
+  const moved = all.filter((b) => (b === band || listed.includes(b)) && (b.moved ?? 0) >= 2);
+  if (moved.length) {
+    const which = moved.length > 1 ? "these bands, and may have moved their tops" : "this band, and may have moved its top";
+    out.cautions.push(`Lines of water vapour in the air lie on ${which}: ${list(moved.map((b) => `${b.x.toFixed(0)} by up to ${Math.ceil(b.moved!)}`))} ${CM}. Measure the background again just before the sample if that matters.`);
+  }
 
   out.results.push({ name: listed.length === 1 ? "Band for a report" : "Bands for a report", value: bandList(listed) });
   out.written.result = `${s.name}: infrared band${listed.length === 1 ? "" : "s"} at ${bandList(listed)}.`;

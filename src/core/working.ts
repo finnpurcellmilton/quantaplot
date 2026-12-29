@@ -612,8 +612,8 @@ export function yieldReport(o: YieldInput): Report & { solutions: [sample: Solut
     name: "Quantum yield",
     value: found ? percent(y.phi) : "\u2014",
     note: scatter
-      ? `\u00b1${percentError(total)} from the scatter between dilutions${known ? " and the error of the reference" : ". The error of the reference is not in it"}`
-      : o.standard ? `against ${o.standard.name} in ${o.standard.solvent}${known ? `, whose own error makes this at least \u00b1${percentError(total)}` : ""}` : `against a reference of ${o.phiRef}`,
+      ? `\u00b1${percentError(total)} percentage points from the scatter between dilutions${known ? " and the error of the reference" : ". The error of the reference is not in it"}`
+      : o.standard ? `against ${o.standard.name} in ${o.standard.solvent}${known ? `, whose own error makes this at least \u00b1${percentError(total)} percentage points` : ""}` : `against a reference of ${o.phiRef}`,
   });
   out.table = [
     ...(sample.length === 1 ? [{ name: `Absorbance${at}`, value: full(o.sample[0].absorbance) }, { name: "Area", value: full(sample[0].area, 4) }] : []),

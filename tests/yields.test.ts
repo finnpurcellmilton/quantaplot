@@ -245,7 +245,7 @@ describe("small yields", () => {
   test("keep two figures, and so do their errors", () => {
     const said = (by: number) => {
       const [r] = ask(dim(by)).results;
-      return [r.value, r.note!.replace(/^.* at least /, "")];
+      return [r.value, /at least (\S+) percentage points$/.exec(r.note!)?.[1]];
     };
     expect(said(1)).toEqual(["32%", "\u00b10.5"]);
     expect(said(10)).toEqual(["3.2%", "\u00b10.05"]);

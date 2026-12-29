@@ -324,10 +324,10 @@ describe("the working", () => {
     // half and twice as much dye, with areas that are 2% off the line
     const more = (c: (typeof o.sample)[0]) => [c, ...[[0.5, 1.02], [0.75, 0.98]].map(([k, off]) => ({ absorbance: Number((-Math.log10(1 - k * (1 - 10 ** -c.absorbance))).toFixed(3)), emission: { ...c.emission, y: c.emission.y.map((v) => v * k * off) } }))];
     const one = yieldReport(o);
-    expect(one.results[0].note).toBe("against Rhodamine 6G in ethanol, whose own error makes this at least \u00b11.0");
+    expect(one.results[0].note).toBe("against Rhodamine 6G in ethanol, whose own error makes this at least \u00b11.0 percentage points");
     const series = { ...o, sample: more(o.sample[0]), reference: more(o.reference[0]) };
     const [known, typed] = [yieldReport(series), yieldReport({ ...series, standard: undefined })];
-    const size = (r: Report) => Number(/^\u00b1([\d.]+) from the scatter/.exec(r.results[0].note!)![1]);
+    const size = (r: Report) => Number(/^\u00b1([\d.]+) percentage points from the scatter/.exec(r.results[0].note!)![1]);
     expect(size(known)).toBeGreaterThan(size(typed));
     expect(size(known)).toBeCloseTo(Math.hypot(size(typed), (62 * 0.015) / 0.95), 0);
     expect(known.results[0].note).toContain("and the error of the reference");

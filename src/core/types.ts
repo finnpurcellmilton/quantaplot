@@ -38,8 +38,9 @@ export interface Place {
   titles?: number;
   x: number;
   y: number;
-  /** The column with the errors of the readings, if they have one. */
+  /** The column with the errors of the readings, if they have one, and that with their names. */
   errors?: number;
+  names?: number;
 }
 
 /** One trace as read from a file. `x` always ascends and holds only finite values. */

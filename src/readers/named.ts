@@ -220,10 +220,12 @@ export function gridOf(source: string, title: string): Grid {
   const some = lines.filter((l) => l.trim());
   const most = (sep: RegExp) => some.filter((l) => sep.test(l)).length > some.length * 0.6;
   // a semicolon separates columns where there is one on every line, and repeats within a cell otherwise
-  const split = most(/\t/) ? (l: string) => l.split("\t") : most(/;/) && !most(/,/) ? (l: string) => l.split(";") : most(/;/) && some.every((l) => (l.match(/;/g)?.length ?? 0) === (some[0].match(/;/g)?.length ?? 0)) ? (l: string) => l.split(";") : most(/,/) ? quoted : (l: string) => l.trim().split(/\s{2,}/);
+  const semicolons = () => !most(/,/) || some.every((l) => (l.match(/;/g)?.length ?? 0) === (some[0].match(/;/g)?.length ?? 0));
+  const sep = most(/\t/) ? "\t" : most(/;/) && semicolons() ? ";" : most(/,/) ? "," : "";
+  const split = (l: string) => (sep === "," ? quoted(l) : sep ? l.split(sep) : l.trim().split(/\s{2,}/));
   const rows = lines.map((l) => split(l).map((s) => s.trim().replace(/^"(.*)"$/s, "$1").replace(/""/g, '"')));
   const wide = Math.max(0, ...rows.map((r) => r.length));
-  return { title, columns: Array.from({ length: wide }, (_, c) => rows.map((r) => (r[c] ? cellOf(r[c]) : undefined))) };
+  return { title, sep, columns: Array.from({ length: wide }, (_, c) => rows.map((r) => (r[c] ? cellOf(r[c]) : undefined))) };
 }
 const quoted = (l: string): string[] => (l.includes('"') ? [...l.matchAll(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g)].slice(0, -1).map((m) => m[1]) : l.split(","));
 

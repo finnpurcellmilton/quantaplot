@@ -5,7 +5,7 @@ import { isWork } from "../core/work";
 import { usualRadiation } from "../core/powder";
 import { withScans } from "../core/scan";
 import { ERROR_NAME, type GivenError } from "../core/bars";
-import { baseName, errorIn, errorsAmong, falling, kindOf, ownersOf, spectrumOf, strictlyMonotonic, unitOf, withErrors, type Beside, type Role } from "./columns";
+import { baseName, errorIn, errorsAmong, falling, kindOf, ownersOf, spectrumOf, strictlyMonotonic, unitOf, withBeside, type Beside, type Role } from "./columns";
 import { isCompound, openCompound } from "./compound";
 import { mended } from "./electrode";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isNumeral, marksIn, numberFrom, plusMinus, withoutPercent, type Mark, type Unsure } from "./numbers";
@@ -224,9 +224,9 @@ export function startWith(leaves: Leaf[], places: Place[] = [], leaf = 0): Way {
   if (p) {
     const k = Math.max(0, leaves.findIndex((l) => l.title === (p.sheet ?? "")));
     const mine = places.filter((q) => q.sheet === p.sheet && q.sep === p.sep);
-    const width = Math.max(...mine.flatMap((q) => [q.x, q.y]).map((c) => c + 1), ...tablesOf(leaves[k], p.sep).filter((t) => mine.some((q) => q.from <= t.to && q.to >= t.from)).map((t) => t.width));
+    const width = Math.max(...mine.flatMap((q) => [q.x, q.y, q.errors ?? 0, q.names ?? 0]).map((c) => c + 1), ...tablesOf(leaves[k], p.sep).filter((t) => mine.some((q) => q.from <= t.to && q.to >= t.from)).map((t) => t.width));
     const tables = mine.filter((q, i) => mine.findIndex((o) => o.from === q.from && o.to === q.to) === i).map(({ from, to, titles }): Span => ({ from, to, ...(titles !== undefined && { titles }) }));
-    const roles = Array.from({ length: width }, (_, c): Role => (mine.some((q) => q.x === c) ? "x" : mine.some((q) => q.y === c) ? "y" : mine.some((q) => q.errors === c) ? "e" : ""));
+    const roles = Array.from({ length: width }, (_, c): Role => (mine.some((q) => q.x === c) ? "x" : mine.some((q) => q.y === c) ? "y" : mine.some((q) => q.errors === c) ? "e" : mine.some((q) => q.names === c) ? "n" : ""));
     return { leaf: k, sep: p.sep, tables: tables.sort((a, b) => a.from - b.from), roles, says: {} };
   }
   return freshWay(leaves, leaf, sepOf(leaves[leaf]));
@@ -287,11 +287,17 @@ function errorsFor(roles: Role[], heads: string[], y: number): number | undefine
   return mine[as.findIndex((r, i) => r === "e" && mine[owners[i] ?? as.lastIndexOf("y", i)] === y)];
 }
 
+/** The column with the names of these readings. In one table they all stand before the positions, or all behind them. */
+function namesFor(roles: Role[], y: number): number {
+  const across = xFor(roles, y);
+  return roles.indexOf("n") < roles.indexOf("x") ? roles.findLastIndex((r, c) => r === "n" && c < across) : roles.findIndex((r, c) => r === "n" && c > across);
+}
+
 /* ---------- reading ---------- */
 
 function curve(x: number[], y: number[], [xHead, yHead, ySure]: [string, string, string?], [xSaid, ySaid]: [Said | undefined, Said | undefined], name: string, source: string, beside: Beside): Spectrum {
   const [xTitle, yTitle] = [xSaid?.head || xHead, ySaid?.head || yHead];
-  const plain = (kind: Kind, xUnit: XUnit): Spectrum => withErrors({ ...tidy(x, y), name, source, kind, xUnit, yUnit: ySaid?.yUnit ?? "", warnings: [], ...(xUnit === "other" && { xTitle: xHead || undefined }), ...(kind === "other" && { yTitle: yHead || undefined }) }, { x, y, ...beside });
+  const plain = (kind: Kind, xUnit: XUnit): Spectrum => withBeside({ ...tidy(x, y), name, source, kind, xUnit, yUnit: ySaid?.yUnit ?? "", warnings: [], ...(xUnit === "other" && { xTitle: xHead || undefined }), ...(kind === "other" && { yTitle: yHead || undefined }) }, { x, y, ...beside });
   if (xSaid === POSITIONS.other) {
     const sweeps = sweepsIn(x, y);
     return { ...plain(ySaid?.kind ?? kindOf(yTitle), "other"), ...(sweeps && { sweeps }) };
@@ -339,16 +345,20 @@ export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
       const name = names || ((group && !isQuantity(group) ? group : "") || (ys.length > 1 ? own || (alike && label ? base : label ? `${base} (${label})` : `${base} ${leaf.rows ? letters(c) : c + (at === 0 ? 0 : 1)}`) : own && leaf.title ? own : base));
       const [xSaid, ySaid] = [POSITIONS[way.says[at]], READINGS[way.says[c]]];
       const e = errorsFor(way.roles, heads, c);
-      const beside: Beside = errors[c].some(Number.isFinite) ? { errors: errors[c], given: errorIn(label)?.is } : e === undefined ? {} : { errors: numbers[e], given: way.says[e] in ERROR_NAME ? (way.says[e] as GivenError) : errorIn(heads[e])?.is };
-      const place: Place = { ...(leaf.title && { sheet: leaf.title }), sep: way.sep, from: span.from, to: span.to, ...(span.titles !== undefined && { titles: span.titles }), x: at, y: c, ...(e !== undefined && { errors: e }) };
+      const n = namesFor(way.roles, c);
+      const beside: Beside = {
+        ...(errors[c].some(Number.isFinite) ? { errors: errors[c], given: errorIn(label)?.is } : e !== undefined && { errors: numbers[e], given: way.says[e] in ERROR_NAME ? (way.says[e] as GivenError) : errorIn(heads[e])?.is }),
+        ...(n >= 0 && { called: cells[n].map((v) => String(v).trim()) }),
+      };
+      const place: Place = { ...(leaf.title && { sheet: leaf.title }), sep: way.sep, from: span.from, to: span.to, ...(span.titles !== undefined && { titles: span.titles }), x: at, y: c, ...(e !== undefined && { errors: e }), ...(n >= 0 && { names: n }) };
       const holes = holesNote(holesIn(x, y, (i) => String(cells[c][i] ?? ""), ys.length === 1));
       const more = { at: place, ...(recorded && { recorded }) };
       const said: [string, string] = [at < 0 ? "" : heads[at], label];
       const sure = [label, ...(all ?? [])].find((s) => kindOf(s) !== "other") ?? label;
       const stack = ys.length === 1 && at >= 0 ? oneBelowTheOther(x, y) : null;
       if (stack) {
-        const n = stack[0].x.length;
-        for (const [i, p] of stack.entries()) out.push({ ...curve(p.x, p.y, said, [xSaid, ySaid], `${name} ${i + 1}`, source, { ...beside, errors: beside.errors && Array.from(beside.errors).slice(i * n, (i + 1) * n) }), ...more, scan: name, warnings: notes });
+        const long = stack[0].x.length;
+        for (const [i, p] of stack.entries()) out.push({ ...curve(p.x, p.y, said, [xSaid, ySaid], `${name} ${i + 1}`, source, { errors: beside.errors && Array.from(beside.errors).slice(i * long, (i + 1) * long), given: beside.given, called: beside.called?.slice(i * long, (i + 1) * long) }), ...more, scan: name, warnings: notes });
         continue;
       }
       if (!way.says[at] && !way.says[c] && !said.some(Boolean) && at >= 0 && isXray(x, y)) {

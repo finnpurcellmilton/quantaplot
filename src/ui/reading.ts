@@ -47,10 +47,13 @@ export const forgetFor = (leaves: Leaf[], name: string): void => void keptWays.p
 /* ---------- the window ---------- */
 
 const SEPARATORS: [string, string][] = [["\t", "Tabs"], [";", "Semicolons"], [",", "Commas"], [" ", "Blanks"]];
-const ROLES: [Role, string][] = [["x", "Positions (x)"], ["y", "Readings (y)"], ["e", "Their errors (\u00b1)"], ["", "Not used"]];
+const ROLES: [Role, string][] = [["x", "Positions (x)"], ["y", "Readings (y)"], ["e", "Their errors (\u00b1)"], ["n", "Their names"], ["", "Not used"]];
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Roles of columns with numbers. */
+type Counted = Exclude<Role, "" | "n">;
+const isCounted = (r: Role): r is Counted => r !== "" && r !== "n";
 /** What the numbers in a column can be said to be, by its role. */
-const SAYS: Record<Exclude<Role, "">, [string, string][]> = {
+const SAYS: Record<Counted, [string, string][]> = {
   x: Object.entries(POSITIONS).map(([k, v]) => [k, v.text]),
   y: Object.entries(READINGS).map(([k, v]) => [k, v.text]),
   e: Object.entries(ERROR_NAME).map(([k, v]) => [k, capital(v)]),
@@ -140,7 +143,7 @@ export async function askHow({ leaves, file, source, now, remarks, said, others,
     const [t] = way.tables;
     if (!t || leaves[way.leaf].rows) return undefined;
     const { marks, cells } = columnsOf(leaves[way.leaf], { from: t.from, to: Math.min(t.to, t.from + 300) }, way.sep, way.roles.length);
-    const c = way.roles.findIndex((r, i) => r && cells[i].some((v) => String(v).includes(marks[i])));
+    const c = way.roles.findIndex((r, i) => isCounted(r) && cells[i].some((v) => String(v).includes(marks[i])));
     return marks[c];
   }
 
@@ -201,7 +204,7 @@ export async function askHow({ leaves, file, source, now, remarks, said, others,
     const width = way.roles.length;
     const shown = Math.min(width, SHOWN);
     if (!t || !width) return void preview.replaceChildren(el("p", { className: "small" }, "No table was found with cells that are parted like this. Choose another way to part them."));
-    const says = (c: number, role: Exclude<Role, "">) => {
+    const says = (c: number, role: Counted) => {
       const s = choice([["", asIs(c, role)], ...SAYS[role]], way.says[c] ?? "", `What the numbers in column ${c + 1} are`, (v) => {
         if (v) way.says[c] = v;
         else delete way.says[c];
@@ -217,7 +220,8 @@ export async function askHow({ leaves, file, source, now, remarks, said, others,
         show(`role ${c}`);
       });
       role.dataset.column = `role ${c}`;
-      return el("th", { className: way.roles[c] ? "" : "out" }, el("span", {}, leaf.rows ? letters(c) : String(c + 1)), role, ...(way.roles[c] ? [says(c, way.roles[c])] : []));
+      const mine = way.roles[c];
+      return el("th", { className: mine ? "" : "out" }, el("span", {}, leaf.rows ? letters(c) : String(c + 1)), role, ...(isCounted(mine) ? [says(c, mine)] : []));
     }));
     if (width > shown) {
       const rest = way.roles.slice(shown);

@@ -1,7 +1,8 @@
-import { baseName, DRIVEN, errorIn, errorsAmong, errorsNote, isPosition, isResult, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type ErrorColumn } from "./columns";
+import { aloneNote, baseName, DRIVEN, errorIn, errorsAmong, errorsNote, isPosition, isResult, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type ErrorColumn } from "./columns";
 import { isWavelength } from "../core/scan";
 import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
+import type { Spectrum } from "../core/types";
 import { electrodePairs } from "./electrode";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, plusMinus, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { namedIn, tracesFrom } from "./named";
@@ -27,6 +28,8 @@ export interface Grid {
   usual?: Mark;
   /** The errors that stood in the cells themselves, as in "120 ± 14", by column and row. */
   errors?: Grid["columns"];
+  /** What parts the cells, where this was a text. Empty where blanks do, which can stand inside a name as well. */
+  sep?: string;
 }
 
 const NUMBER = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i;
@@ -180,6 +183,8 @@ function tablesIn(grid: Grid, fewest: number, back = false): Table[] {
   const head = (c: number, row: number) => headsOver(grid, c, row)[0]?.text ?? "";
   const tables: Table[] = [];
   const near = (a: number, b: number) => Math.abs(a - b) <= 2;
+  // the last column that nothing was found for, as the readings beside it can be against that one
+  let lost: number | undefined;
   for (const run of runs) {
     const c = run.column;
     const beside = tables.find((t) => t.columns.at(-1) === c - 1 && run.from < t.to && run.to > t.from && (run.from >= t.from - 2 || !run.rising));
@@ -192,15 +197,19 @@ function tablesIn(grid: Grid, fewest: number, back = false): Table[] {
         continue;
       }
     } else {
-      const left = tables.findLast((t) => near(t.from, run.from) && near(t.to, run.to));
+      const left = tables.findLast((t) => near(t.from, run.from) && (near(t.to, run.to) || run.to > t.to));
+      const again = left !== undefined && title !== "" && title.toLowerCase() === head(left.x, left.from).toLowerCase();
+      // readings of unknown samples can go on below the amounts
+      const longer = left !== undefined && !near(left.to, run.to);
       // a second table with the same rows and no X of its own uses the X of the first
-      const owner = left && (!run.rising || (title !== "" && unitOf(title) === null && title.toLowerCase() !== head(left.x, left.from).toLowerCase())) ? left : undefined;
+      const owner = left && (!run.rising || (title !== "" && unitOf(title) === null && !again)) && !(longer && (again || lost === c - 1)) ? left : undefined;
       if (owner) {
         tables.push({ from: owner.from, to: owner.to, columns: [c], x: owner.x });
         continue;
       }
     }
     if (run.climbs) tables.push({ from: run.from, to: run.to, columns: [c], x: c });
+    else lost = c;
   }
   return tables.flatMap((t) => inTurns(grid, t, head));
 }
@@ -232,6 +241,36 @@ export function titlesOf(grid: Grid, t: Pick<Table, "from" | "columns">, c: numb
   return { own: own?.text ?? "", all: [...rows].sort((a, b) => a[0] - b[0]).map(([, text]) => text) };
 }
 
+/** Words that differ from row to row, such as the names of samples. Times and dates are none. */
+function isNamed(cells: Grid["columns"][number] = [], { from, to }: Table): boolean {
+  const some = cells.slice(from, to).filter((v) => typeof v === "string" && v.trim() !== "" && !isNumeral(v) && !isMissing(v) && !isClock(v) && !isDate(v));
+  return some.length > 0.8 * (to - from) && new Set(some).size >= some.length / 3;
+}
+
+/**
+ * The column with the names of the samples. It stands between the amounts and the readings, or else next to them, on the
+ * left or on the right. `taken` tells which amounts those names belong to that were found already.
+ */
+function namesBeside(grid: Grid, t: Table, taken: Map<number, number>): number | undefined {
+  const between = Array.from({ length: Math.max(0, t.columns[0] - t.x - 1) }, (_, i) => t.x + 1 + i);
+  const before = grid.columns.findLastIndex((v, c) => c < t.x && v.slice(t.from, t.to).some((q) => q !== undefined && q !== ""));
+  const c = [...between, before, t.columns[t.columns.length - 1] + 1].find((k) => (taken.get(k) ?? t.x) === t.x && isNamed(grid.columns[k], t));
+  if (c !== undefined) taken.set(c, t.x);
+  return c;
+}
+
+/** The readings of a column that have no number in the column of positions, with the first word in their row. */
+function aloneIn(grid: Grid, { from, to }: Table, across: number, c: number): [number, string][] {
+  const out: [number, string][] = [];
+  const [xs, ys] = [grid.columns[across], grid.columns[c]];
+  for (let [r, gap] = [from, 0]; r < ys.length && gap < 3 && !(r >= to && (typeof ys[r] === "string" || isNumber(xs[r]))); r++) {
+    const v = ys[r];
+    gap = isNumber(v) || r < to ? 0 : gap + 1;
+    if (isNumber(v) && !isNumber(xs[r])) out.push([v, String(grid.columns.find((q) => typeof q[r] === "string" && !isMissing(q[r] as string))?.[r] ?? "").trim()]);
+  }
+  return out;
+}
+
 /** A table with names down its first column, for a bar chart. */
 export function barsIn(grid: Grid, source: string): OfferSet[] {
   const table = namedIn(grid);
@@ -261,14 +300,19 @@ function ordinary(grids: Grid[], source: string): OfferSet[] {
   if (usual.length) return usual;
   const loops = grids.flatMap((g) => offersOf(g, source, FEWEST, true));
   if (loops.length) return loops;
-  const [bars, short] = [grids.flatMap((g) => barsIn(g, source)), grids.flatMap((g) => offersOf(g, source, FEWEST_OF_ALL))];
-  if (!bars.length) return short;
-  // beside the names there can be an amount to plot against, and then only the user knows what is wanted
-  const against = short.some((s) => s.offers.some((o) => {
-    const t = o.read();
-    return !isResult(t.xTitle ?? "") && (t.xUnit !== "other" || conditionOf(t.xTitle ?? "") !== null);
-  }));
-  return against ? [...bars, ...short] : bars;
+  const all = grids.map((g) => asBarsOrPoints(barsIn(g, source), offersOf(g, source, FEWEST_OF_ALL)));
+  return [...all.flatMap((o) => o.bars), ...all.flatMap((o) => o.points)];
+}
+
+/** Signals of a detector, as opposed to results that were worked out from them. */
+const isSignal = (t: Spectrum): boolean => t.kind !== "other" || /\b(area|height|signal|response|counts?)\b/i.test(t.yTitle ?? "");
+
+/** Beside the names of samples there can be an amount to plot against. Signals over it make a curve, and for results only the user knows what is wanted. */
+function asBarsOrPoints(bars: OfferSet[], points: OfferSet[]): { bars: OfferSet[]; points: OfferSet[] } {
+  const all = points.flatMap((s) => s.offers.map((o) => o.read()));
+  const against = all.filter((t) => !isResult(t.xTitle ?? "") && (t.xUnit !== "other" || conditionOf(t.xTitle ?? "") !== null));
+  const curve = against.length > 0 && all.every((t) => against.includes(t) && conditionOf(t.xTitle ?? "") !== null && isSignal(t));
+  return { bars: curve ? [] : bars, points: !bars.length || against.length ? points : [] };
 }
 
 function offersOf(given: Grid, source: string, fewest: number, back = false): OfferSet[] {
@@ -277,6 +321,7 @@ function offersOf(given: Grid, source: string, fewest: number, back = false): Of
   const grid = errorsApart(given);
   const sets: OfferSet[] = [];
   const offers: Offer[] = [];
+  const taken = new Map<number, number>();
   for (const t of tablesIn(grid, fewest, back).map((t) => (cornered(grid, t) ? { ...t, from: t.from + 1 } : t))) {
     const numbers = (c: number) => Array.from(grid.columns[c].slice(t.from, t.to), (v) => (isNumber(v) ? v : NaN));
     // a potentiostat writes the time first, and that is seldom what the current is plotted against
@@ -288,6 +333,8 @@ function offersOf(given: Grid, source: string, fewest: number, back = false): Of
     const title = (c: number) => headsOver(grid, c, t.from)[0]?.text ?? "";
     const errorsOf = measured ? new Map<number, ErrorColumn>() : errorsAmong([t.x, ...t.columns.filter((c) => c !== t.x)].map((c) => ({ at: c, title: title(c), v: numbers(c) })));
     const errors = [...errorsOf.values()].flatMap((e) => [e.at, ...e.more]);
+    const names = namesBeside(grid, t, taken);
+    const called = names === undefined ? undefined : xs.map((_, i) => String(grid.columns[names][t.from + i] ?? "").trim());
     for (const c of t.columns) {
       if (measured ? !measured.some((q) => t.columns[q.y] === c) : c === t.x || errors.includes(c)) continue;
       const ys = xs.map((_, i) => {
@@ -298,13 +345,12 @@ function offersOf(given: Grid, source: string, fewest: number, back = false): Of
       if (points < fewest) continue;
       const { own, all } = titlesOf(grid, t, c);
       if (isPosition(own, ys, positionIn(xHead) || xHead[0], xs)) continue;
-      const names = all.filter((s, i) => !isQuantity(s) && all.indexOf(s) === i);
+      const over = all.filter((s, i) => !isQuantity(s) && all.indexOf(s) === i);
       // "Mean" under the name of a sample names nothing
-      const named = names.length > 1 ? names.filter((s) => !/^(mean|average|avg\.?)$/i.test(s)) : names;
-      const name = named.join(", ") || grid.title;
+      const name = (over.length > 1 ? over.filter((s) => !/^(mean|average|avg\.?)$/i.test(s)) : over).join(", ") || grid.title;
       offers.push({
         name,
-        detail: `${grid.title} ${letters(c)}`,
+        detail: grid.sep === undefined ? `${grid.title} ${letters(c)}` : `column ${c + 1}`,
         points,
         read: () => {
           const says = (i: number) => String(grid.columns[c][t.from + i] ?? "");
@@ -314,6 +360,7 @@ function offersOf(given: Grid, source: string, fewest: number, back = false): Of
             x: xs,
             y: ys,
             ...(inside?.some(Number.isFinite) ? { errors: inside, given: errorIn(own)?.is } : e && { errors: numbers(e.at), given: e.given, notes: errorsNote([e.at, ...e.more].map(title)) }),
+            called,
             xHead: positionIn(xHead),
             yHead: [own, ...all].find((s) => kindOf(s) !== "other") ?? "",
             xTitle: xHead[0],
@@ -323,14 +370,14 @@ function offersOf(given: Grid, source: string, fewest: number, back = false): Of
             rate: measured?.[0].rate,
           });
           const named = headsAt[0] ?? headsOver(grid, c, t.from)[0];
-          const at = { sheet: grid.title, sep: "\t", from: t.from, to: t.to - 1, ...(named && { titles: named.row }), x: across, y: c, ...(e && { errors: e.at }) };
-          const notes = [...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(grid.unsure ? [unsureNote(grid.unsure)] : []), ...(grid.note ? [grid.note] : []), ...(grid.blank ? [blankNote(grid.blank)] : [])];
-          return { ...s, at, ...(notes.length && { warnings: [...s.warnings, ...notes] }) };
+          const at = { ...(grid.sep === undefined && { sheet: grid.title }), sep: grid.sep ?? "\t", from: t.from, to: t.to - 1, ...(named && { titles: named.row }), x: across, y: c, ...(e && { errors: e.at }), ...(names !== undefined && { names }) };
+          const notes = [...aloneNote(aloneIn(grid, t, across, c), xHead[0] ?? ""), ...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(grid.unsure ? [unsureNote(grid.unsure)] : []), ...(grid.note ? [grid.note] : []), ...(grid.blank ? [blankNote(grid.blank)] : [])];
+          return { ...s, ...(grid.sep !== "" && { at }), ...(notes.length && { warnings: [...s.warnings, ...notes] }) };
         },
       });
     }
   }
-  if (offers.length) sets.push({ kind: "sheet", title: grid.title, about: "", offers: distinct(offers) });
+  if (offers.length) sets.push({ kind: "sheet", title: grid.title, about: "", offers: distinct(offers, grid.sep === undefined) });
   return sets;
 }
 

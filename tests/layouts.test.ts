@@ -232,3 +232,64 @@ describe("the wavelength in the name of an emission or excitation spectrum", () 
     expect((await text(file.join("\r\n"))).map((t) => [t.kind, t.fixed, t.x[0]])).toEqual([["emission", 400, 420], ["excitation", 520, 250]]);
   });
 });
+
+describe("a table with the names of its samples", () => {
+  const amounts = [0, 10, 20, 40, 60, 80, 100];
+  const readings = [0.018, 0.148, 0.284, 0.571, 0.843, 1.136, 1.409];
+  const names = amounts.map((_, i) => `Std ${i + 1}`);
+  const X = "Concentration (uM)";
+  const points = (t: Spectrum) => [t.kind, t.xUnit, t.xTitle, [...t.x], [...t.y], t.called];
+  const curve = (kind: string, title = X, called = names) => [kind, "other", title, amounts, readings, called];
+
+  test("is a curve against the amounts, wherever the names stand", async () => {
+    const orders: ((n: string, c: number, a: number) => Cell[])[] = [(n, c, a) => [n, c, a], (n, c, a) => [c, n, a], (n, c, a) => [c, a, n]];
+    for (const row of orders) {
+      const heads = row("Sample", 0, 1).map((v) => (v === 0 ? X : v === 1 ? "Abs 450 nm" : v));
+      for (const [how, found] of await everyWay([heads, ...amounts.map((c, i) => row(names[i], c, readings[i]))])) expect([how, ...found.map(points)]).toEqual([how, curve("absorption")]);
+    }
+  });
+
+  test("is one also over a time or a pH, for each of its signals", async () => {
+    const aliquots = amounts.map((_, i) => `aliquot ${i + 1}`);
+    for (const [how, found] of await everyWay([["Sample", "Time (min)", "Absorbance", "PL (counts)"], ...amounts.map((c, i): Cell[] => [aliquots[i], c, readings[i], readings[i]])])) {
+      expect([how, ...found.map(points)]).toEqual([how, curve("absorption", "Time (min)", aliquots), curve("emission", "Time (min)", aliquots)]);
+    }
+  });
+
+  test("keeps the names in step with amounts from high to low, and beside several samples", async () => {
+    const down = amounts.map((c, i): Cell[] => [names[i], c, readings[i]]).reverse();
+    for (const [how, found] of await everyWay([["Sample", X, "Absorbance"], ...down])) expect([how, ...found.map(points)]).toEqual([how, curve("absorption")]);
+    const both = down.map((r, i): Cell[] => [...r, `B${7 - i}`, Number(r[1]) * 2, 1]);
+    for (const [how, found] of await everyWay([["Sample", X, "Absorbance", "Sample", X, "Absorbance"], ...both.map((r, i) => [...r.slice(0, 5), 0.5 + i / 10])])) {
+      expect([how, ...found.map((t) => [t.x[6], t.called![6]])]).toEqual([how, [100, "Std 7"], [200, "B7"]]);
+    }
+  });
+
+  test("is one of bars where no amount is among its columns, and where it holds results both are there to choose from", async () => {
+    const units = async (...heads: string[]) => {
+      const [first, ...rest] = (await everyWay([["Sample", ...heads], ...amounts.map((c, i): Cell[] => [names[i], c, readings[i]])])).map(([, found]) => found.map((t) => t.xUnit));
+      for (const r of rest) expect(r).toEqual(first);
+      return first;
+    };
+    expect(await units("PLQY (%)", "Lifetime (ns)")).toEqual(["name", "name"]);
+    expect(await units("Time (h)", "Yield (%)")).toEqual(["name", "name", "other"]);
+  });
+});
+
+describe("readings without an amount beside them", () => {
+  const rows = (gap: boolean): Cell[][] => [["c / \u00b5M", ...(gap ? [null] : []), "Absorbance"], ...[0, 10, 20, 40, 60, 80, 100].map((c, i): Cell[] => [c, ...(gap ? [null] : []), [0.018, 0.148, 0.284, 0.571, 0.843, 1.136, 1.409][i]])];
+
+  test("stop no table from being read, and are told of with their names", async () => {
+    for (const gap of [false, true]) for (const named of [false, true]) {
+      const under = [0.38, 0.653, 0.854].map((v, i): Cell[] => [named ? `Unknown ${"ABC"[i]}` : null, ...(gap ? [null] : []), v]);
+      for (const [how, found] of await everyWay([...rows(gap), ...(named ? [[null, null]] : []), ...under])) {
+        const said = named ? "0.38 (Unknown A), 0.653 (Unknown B) and 0.854 (Unknown C)" : "0.38, 0.653 and 0.854";
+        expect([how, gap, named, found.map((t) => [t.kind, t.x.length]), found[0].warnings[0]]).toEqual([how, gap, named, [["absorption", 7]], expect.stringContaining(`3 readings have no concentration beside them and were left out: ${said}. `)]);
+      }
+    }
+  });
+
+  test("are not the settings or the mean under a spectrum", async () => {
+    for (const [how, found] of await everyWay([[W, Q], ...NM.map((nm): Cell[] => [nm, bell(nm, 500)]), ["Scan rate (nm/min)", 600], ["Mean", 0.31]])) expect([how, found.map((t) => [t.x.length, t.warnings])]).toEqual([how, [[61, []]]]);
+  });
+});

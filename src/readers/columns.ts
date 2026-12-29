@@ -185,11 +185,12 @@ export const DRIVEN = /\b(potential|voltage|bias)\b|^\s*(e|ewe|u|v)\s*[/([]\s*m?
 /** Does a title name a quantity that isn't one of the positions here, such as a temperature, a voltage or a size? */
 export const isQuantity = (title: string): boolean => conditionOf(title) !== null || DRIVEN.test(title) || isElse(title);
 
-/** What stands beside the readings of a table: an error for each, with its kind and what to tell of them. */
+/** What stands beside the readings of a table: an error for each, with its kind and what to tell of them, and a name for each. */
 export interface Beside {
   errors?: ArrayLike<number>;
   given?: GivenError;
   notes?: string[];
+  called?: string[];
 }
 
 export interface Pair extends Beside {
@@ -238,24 +239,26 @@ function electrons(p: Pair, x: Float64Array, y: Float64Array, guessed: boolean):
   return { name, source, x, y, kind: "xps", xUnit: "BE", ...(guessed && { xUnitGuessed: true }), yUnit: unit, photo, ...(part && { hidden: true }), warnings };
 }
 
-/** A trace with the errors of its readings beside them, in the same order. */
-export function withErrors(s: Spectrum, { x, y, errors, given, notes = [] }: Pick<Pair, "x" | "y" | keyof Beside>): Spectrum {
-  const at = errors ? inOrder(x, y) : [];
-  if (!errors || s.kind === "nmr" || at.length !== s.x.length) return s;
+/** A trace with the errors and the names of its readings beside them, in the same order. */
+export function withBeside(s: Spectrum, { x, y, given, notes = [], ...beside }: Pick<Pair, "x" | "y" | keyof Beside>): Spectrum {
+  const { errors, called } = beside;
+  const at = errors || called ? inOrder(x, y) : [];
+  if (!at.length || s.kind === "nmr" || at.length !== s.x.length) return s;
   // binding energies go the other way than those that were measured
   if (s.photo?.kinetic) at.reverse();
-  const unseen = at.length > SINGLE ? ["Each reading has an error. To see them as error bars, choose \u201cPoints\u201d under \u201cDraw as\u201d."] : [];
-  return { ...s, errors: errorsAt(errors, at), ...(given && { given }), warnings: [...s.warnings, ...notes, ...unseen] };
+  const unseen = errors && at.length > SINGLE ? ["Each reading has an error. To see them as error bars, choose \u201cPoints\u201d under \u201cDraw as\u201d."] : [];
+  return { ...s, ...besideAt(beside, at), ...(errors && given && { given }), warnings: [...s.warnings, ...notes, ...unseen] };
 }
-const errorsAt = (errors: ArrayLike<number>, at: number[]): Float64Array => Float64Array.from(at, (i) => Math.abs(errors[i]));
-const waysWith = (ways: Sweep[], { errors }: Pair): Sweep[] => (errors ? ways.map((w) => ({ ...w, errors: errorsAt(errors, w.rows ?? []) })) : ways);
+const besideAt = ({ errors, called }: Beside, at: number[]): Pick<Spectrum, "errors" | "called"> =>
+  ({ ...(errors && { errors: Float64Array.from(at, (i) => Math.abs(errors[i])) }), ...(called && { called: at.map((i) => called[i]) }) });
+const waysWith = (ways: Sweep[], p: Pair): Sweep[] => (p.errors || p.called ? ways.map((w) => ({ ...w, ...besideAt(p, w.rows ?? []) })) : ways);
 
 /** A column of positions and a column of values, with what their titles say about them. */
 export function spectrumOf(given: Pair): Spectrum {
   const by = positionOf(given.xHead)?.by ?? 1;
   // "Wavelength (\u03bcm)" and "Energy (keV)" are turned into the units used here
   const p = by === 1 ? given : { ...given, x: Array.from(given.x, (v) => Number((v * by).toPrecision(12))) };
-  const s = withErrors(/\bkeV\b/i.test(given.xHead) ? (xraysOf(given) ?? asOne(p)) : asOne(p), p);
+  const s = withBeside(/\bkeV\b/i.test(given.xHead) ? (xraysOf(given) ?? asOne(p)) : asOne(p), p);
   const volts = asElectric(s);
   if (volts !== s) {
     const cycles = cyclesIn(p.x, p.y);
@@ -408,8 +411,8 @@ export interface ErrorColumn {
   more: number[];
 }
 
-/** What a column holds: positions, readings, their errors, or something that isn't wanted. */
-export type Role = "x" | "y" | "e" | "";
+/** What a column holds: positions, readings, their errors, their names, or something that isn't wanted. */
+export type Role = "x" | "y" | "e" | "n" | "";
 
 /** How many measurements each mean is of. */
 const isCount = ({ title, v }: Column): boolean => /^\(?n\)?$/i.test(title.trim()) && Array.from(v).every((n) => !Number.isFinite(n) || (n > 0 && Number.isInteger(n)));
@@ -445,6 +448,21 @@ export function errorsAmong(columns: Column[]): Map<number, ErrorColumn> {
 
 /** What to tell of other columns that belong to the same readings. The first of these titles is that of the errors that are drawn. */
 export const errorsNote = ([drawn, ...more]: string[]): string[] => (more.length ? [`The error bars show \u201c${drawn}\u201d, and ${list(more.map((s) => `\u201c${s}\u201d`))} ${more.length > 1 ? "were" : "was"} left out. You can change that under \u201cHow it was read\u201d.`] : []);
+
+/**
+ * What to tell of readings without a position, each with the word in its row. Unknown samples often stand under the
+ * amounts of a calibration, but words and numbers under a spectrum are settings, or its mean.
+ */
+export function aloneNote(all: [reading: number, called: string][], across: string): string[] {
+  const what = conditionOf(across)?.what ?? "other";
+  const alone = what === "other" ? all.filter(([, called]) => !called) : all;
+  if (!alone.length) return [];
+  const said = alone.map(([v, called]) => `${Number(v.toPrecision(6))}${called && ` (${called})`}`);
+  return [
+    `${alone.length > 1 ? `${alone.length} readings have` : "One reading has"} no ${what === "other" ? "X value" : what === "ph" ? "pH" : what} beside ${alone.length > 1 ? "them and were" : "it and was"} left out: ` +
+      `${list(said.length > 4 ? [...said.slice(0, 3), `${said.length - 3} more`] : said)}.${what === "concentration" ? " Those of unknown samples can be typed into \u201cValues of unknown samples\u201d under Series." : ""}`,
+  ];
+}
 
 /** The place of the readings that each column of errors belongs to. The first title is that of the positions. */
 export function ownersOf(titles: string[], roles: Role[]): (number | undefined)[] {

@@ -52,6 +52,8 @@ describe("the same by hand as by itself", () => {
     ["a remark between the readings", "a.csv", lines([["Wavelength (nm)", "Intensity"], ...table((x) => [bell(x, 500)]).flatMap((r, i): (string | number)[][] => (i === 20 ? [["Lamp changed"], r] : [r]))])],
     ["errors beside the readings", "a.csv", lines([["c (mM)", "Conversion (%)", "SD", "Yield (%)", "Error"], ...Array.from({ length: 6 }, (_, i) => [i, 50 + i, i / 10 + 1, 40 - i, 2])])],
     ["errors in the cells of the readings", "a.csv", lines([["c (mM)", "Yield \u00b1 SD (%)"], ...Array.from({ length: 6 }, (_, i) => [i, `${50 + i} \u00b1 ${i + 1}`])])],
+    ["names before the amounts", "a.csv", lines([["Sample", "c (mM)", "Absorbance", "Sample", "c (mM)", "Absorbance"], ...Array.from({ length: 6 }, (_, i) => [`S${i}`, i, 0.1 * i, `T${i}`, 2 * i, 0.3 * i])])],
+    ["names behind the readings", "a.csv", lines([["c (mM)", "Absorbance", "Name"], ...Array.from({ length: 6 }, (_, i) => [6 - i, 0.1 * i, `S${i}`])], ";")],
     ["missing readings", "a.csv", lines([["Wavelength (nm)", "Intensity"], ...table((x, i) => [i === 7 ? "NaN" : bell(x, 500)])])],
     ["a voltammogram", "a.csv", lines([["Potential (V)", "Current (mA)"], ...[...X, ...[...X].reverse()].map((x, i) => [x / 1000, (i < 41 ? 1 : -1) * bell(x, 600)])])],
   ];
@@ -114,6 +116,13 @@ describe("what the user says", () => {
     const plain = [leafOfText(lines([["c", "Dots", "Rods", "p", "q"], ...c.map((v) => [v, 50 + v, 60 + v, v / 10, v / 20])]))];
     expect(read(["x", "y", "y", "e", "e"], {}, plain)).toEqual([["Dots", 0.6, undefined, 3], ["Rods", 0.3, undefined, 4]]);
     expect(read(["x", "y", "e", "", ""], {}, plain)).toEqual([["a", 62 + 4, undefined, 2]]);
+  });
+
+  test("a column can hold the names of the readings", async () => {
+    const sheet = (await leavesOf(xlsx([["c (mM)", "Yield (%)", "Vial"], ...[5, 3, 1].map((c, i): Cell[] => [c, 50 + i, "ABC"[i]])]), "a.xlsx"))!;
+    const way: Way = { leaf: 0, sep: "\t", tables: [{ from: 1, to: 3, titles: 0 }], roles: ["x", "y", "n"], says: {} };
+    expect(readBy(sheet, way, "a.xlsx").map((t) => [[...t.x], t.called, t.at!.names])).toEqual([[[1, 3, 5], ["C", "B", "A"], 2]]);
+    expect(readBy(sheet, { ...way, roles: ["x", "y", ""] }, "a.xlsx")[0].called).toBeUndefined();
   });
 
   test("a column of positions counts for the readings on its right", () => {

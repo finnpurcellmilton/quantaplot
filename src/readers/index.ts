@@ -22,7 +22,7 @@ import { cannotReadPhoto, isCasa, isPhi, isScienta, isSpecs, isThermo, isVamas, 
 import { isEmi, isSer, readEmi, readSer } from "./ser";
 import { isPdf } from "../core/pdf";
 import { isSvg, piecesInPicture, readDocx } from "./pieces";
-import { namedInText, tracesFrom } from "./named";
+import { gridOf, namedInText, tracesFrom } from "./named";
 import type { Collection } from "./sets";
 import { offersIn } from "./table";
 import { isRunText, readRunText } from "./runtext";
@@ -211,6 +211,19 @@ function fromText(text: string, name: string): Spectrum[] | Collection {
   return { sets: [{ kind: "part", title: `${tables.length} tables in this file`, about: "", offers: tables.flatMap((list, i) => list.map((s) => ({ name: s.name, detail: `table ${i + 1}`, points: s.x.length, read: () => s }))) }] };
 }
 
+/** A text with a name in each row, which is no table of numbers to the reader for those. It is read like the same cells in a sheet. */
+function byNames(text: string, name: string): Spectrum[] | Collection | null {
+  const lines = text.split(/\r\n|\n|\r/).filter((l) => l.trim()).length;
+  if (lines > MOST_NAMED) return null;
+  const title = baseName(name);
+  const named = namedInText(text, title);
+  const sets = offersIn([gridOf(text, title)], name);
+  // the names can stand behind the readings as well, and most of the text has to belong to them
+  const points = sets.some((s) => !s.bars && s.offers.some((o) => (named || o.points + 3 >= lines) && o.read().called));
+  return points ? { sets } : named && tracesFrom(named, name);
+}
+const MOST_NAMED = 400;
+
 /** Cells copied from a spreadsheet, or any other text with columns of numbers. */
 export function readPasted(text: string): Opened {
   const rows = text.replace(/[\r\n]+$/, "").split(/\r\n|\n|\r/).map((l) => l.split("\t"));
@@ -223,8 +236,8 @@ export function readPasted(text: string): Opened {
     const cells = readImpedanceText(text, "Pasted");
     return cells ? few(asSet(cells, "Impedance spectra")) : opened(plainThermal(text, "Pasted") ?? fromText(text, "Pasted"));
   } catch (e) {
-    const named = namedInText(text, "Pasted");
-    if (named) return { traces: tracesFrom(named, "Pasted") };
+    const named = byNames(text, "Pasted");
+    if (named) return opened(named);
     throw e;
   }
 }
@@ -256,8 +269,8 @@ async function readParts(bytes: Uint8Array, name: string, engine?: () => Promise
         return plainThermal(text, name) ?? fromText(text, name);
       } catch (e) {
         textProblem = e;
-        const named = namedInText(text, baseName(name));
-        if (named) return tracesFrom(named, name);
+        const named = byNames(text, name);
+        if (named) return named;
       }
     }
   }

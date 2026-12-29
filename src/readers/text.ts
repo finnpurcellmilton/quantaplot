@@ -3,7 +3,7 @@ import { isWavelength } from "../core/scan";
 import { sweepsIn } from "../core/sweeps";
 import { ReadError, tidy, type Kind, type Place, type Recorded, type Spectrum } from "../core/types";
 import { conditionOf } from "../core/series";
-import { alikeInSteps, rateText, baseName, decayKind, DRIVEN, errorIn, errorsAmong, errorsNote, isPosition, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type Beside } from "./columns";
+import { alikeInSteps, aloneNote, rateText, baseName, decayKind, DRIVEN, errorIn, errorsAmong, errorsNote, isPosition, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type Beside } from "./columns";
 import { electrodePairs, mended } from "./electrode";
 import { checkG } from "./jasco";
 import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
@@ -518,8 +518,10 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   });
 
   const holes: Hole[][] = [];
+  const alone: string[][] = [];
   const make = (cx: number, cy: number, title: string, rate?: number): Spectrum => {
     holes.push(holesIn(col[cx], col[cy], (i) => cells[i][cy] ?? "", width === 2));
+    alone.push(across ? [] : aloneNote(aloneUnder(lines, block.rows[block.rows.length - 1], layout, full[cx], full[cy], marks[cy]), text1(cx)));
     const set = dataSet(title) ?? (across ? lone : dataSet(head[cy] ?? ""));
     const name = dataSet(title) ? `${set!.name || (width > 2 ? `${baseName(source)} ${cy}` : baseName(source))}${bothSets && !set!.corrected ? " (raw)" : ""}` : title || baseName(source);
     const s = { ...spectrumOf({ rate, x: col[cx], y: col[cy], ...beside.get(cy), xHead: text1(cx), yHead: text1(cy), xTitle: text1(cx), yTitle: text1(cy), name, source }), at: placeOf(cx, cy, beside.get(cy)?.at) };
@@ -561,7 +563,7 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
   numbered(out);
   // one remark for each curve, or one for all of them where there are many
   const notes = holes.filter((h) => h.length).length > APART ? out.map(() => holesNote(holes.flat(), true)) : holes.map((h) => holesNote(h));
-  out.forEach((s, i) => (s.warnings = [...s.warnings, ...notes[i], ...remarks]));
+  out.forEach((s, i) => (s.warnings = [...s.warnings, ...alone[i], ...notes[i], ...remarks]));
   const good = out.filter((s) => s.x.length > 1);
   if (!good.length) throw new ReadError("No columns of numbers were found in this file.");
   const cell = good.some((s) => isElectric(s.kind)) ? cellSettings(lines.slice(0, start)) : {};
@@ -573,6 +575,24 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     const corrected = (kind === "emission" || kind === "excitation") && stages.has(s) ? { corrected: stages.get(s)! } : null;
     return { ...s, ...told, kind, ...(kind !== s.kind && kind !== "other" && { yTitle: undefined, ...((kind === "transmittance" || kind === "reflectance") && s.y.some((v) => v > 1.5) && { yUnit: "%" }) }), ...((told?.recorded || corrected) && { recorded: { ...s.recorded, ...told?.recorded, ...corrected } }) };
   }));
+}
+
+/** Readings in column `y` right under a table that ends in line `last`, where column `x` holds no number, with the first word in their line. */
+function aloneUnder(lines: string[], last: number, { sep, split }: Layout, x: number, y: number, mark: Mark): [number, string][] {
+  const out: [number, string][] = [];
+  // where blanks part the cells, the words of a name shift the number behind it
+  if (sep === " ") return out;
+  for (let [i, gap] = [last + 1, 0]; i < lines.length && gap < 3; i++) {
+    const cells = split(lines[i]);
+    if (cells.every((c) => c === "")) gap++;
+    else {
+      const v = numberFrom(cells[y] ?? "", mark);
+      if (!Number.isFinite(v) || numeral(cells[x] ?? "", sep)) break;
+      out.push([v, cells.find((c) => c !== "" && !numeral(c, sep) && !isMissing(c)) ?? ""]);
+      gap = 0;
+    }
+  }
+  return out;
 }
 
 /** More curves than this with missing readings get one remark together. */

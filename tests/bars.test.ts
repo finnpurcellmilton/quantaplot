@@ -136,8 +136,8 @@ describe("tables with names", () => {
     expect((await names(enc(`Bandwidth,5\nSpeed,200\nSlit,2\n\nWavelength (nm),Abs\n${wave}`), "a.csv") as string[][])[0][1]).toBe("nm");
     expect(traces("Temperature (K)\tArea\n80\t5\n100\t4\n120\t3")[0].xUnit).toBe("other");
   });
-  it("ask where an amount stands beside the names", () => {
-    const got = readPasted("Vial\tConcentration (mM)\tArea\nA\t1\t5\nB\t2\t9\nC\t3\t14");
+  it("ask where an amount stands beside the names and a result", () => {
+    const got = readPasted("Vial\tConcentration (mM)\tYield (%)\nA\t1\t5\nB\t2\t9\nC\t3\t14");
     expect("collection" in got && got.collection.sets.map((s) => s.bars === true)).toEqual([true, false]);
   });
 });

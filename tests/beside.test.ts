@@ -140,6 +140,12 @@ describe("errors and names on the figure", () => {
     }
   });
 
+  it("come back from the saved CSV with their names", async () => {
+    const both = toCsv({ series: [points(), points({ label: "Other", names: called!.map((s) => `${s}*`) })], xLabel: "c (mM)", yLabel: "Absorbance" });
+    const o = await openFile(new TextEncoder().encode(both), "a.csv");
+    expect("traces" in o && o.traces.map((t) => [t.name, t.kind, t.given, [...t.y], [...t.errors!], t.called])).toEqual([["Quenching", "absorption", "se", [...y], [...errors!], called], ["Other", "absorption", "se", [...y], [...errors!], called!.map((s) => `${s}*`)]]);
+  });
+
   it("says in the caption what the bars show, or leaves a gap for it", () => {
     const shown = { traces: [trace()], unit: "other" as const, normalise: "none" as const, rescaled: false, strip: false, labelled: false, structures: [] };
     expect(caption({ ...shown, barred: ["sd"] })).toContain("Error bars show the standard deviation.");

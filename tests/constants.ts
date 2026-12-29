@@ -26,10 +26,10 @@ function content(node: unknown, out: string[] = []): string[] {
   return out;
 }
 
-/** The figures of a number, without its zeros at both ends. */
-const figures = (n: string): string => n.replace(/e.*|\D/g, "").replace(/^0+|0+$/g, "");
+/** Has a number three or more figures, as those of physics have? Zeros at both ends don't count. */
+const isExact = (word: string): boolean => /^[\d.]+(e[-+]?\d+)?$/.test(word) && word.replace(/e.*|\D/g, "").replace(/^0+|0+$/g, "").length > 2;
 
-/** By file and name: how many numbers a table has, and its fingerprint. A single number with three or more figures, as those of physics have, stands there itself. */
+/** By file and name: how many numbers a table has, and its fingerprint. Few and round numbers are left out, as they are mostly sizes on the page. A single number stands there itself. */
 export function constants(): Map<string, string> {
   const all = new Map<string, string>();
   for (const folder of ["core", "readers"])
@@ -38,18 +38,21 @@ export function constants(): Map<string, string> {
         const made = line.type === "ExportNamedDeclaration" ? line.declaration : line;
         if (made?.type !== "VariableDeclaration" || made.kind !== "const") continue;
         for (const { id, init } of made.declarations) {
-          if (id.type !== "Identifier" || !init || init.type === "ArrowFunctionExpression") continue;
+          // what words in a file look like is no constant
+          if (!init || init.type === "ArrowFunctionExpression" || "regex" in init) continue;
           const words = content(init);
           const count = words.join(" ").match(/\d+(\.\d+)?/g)?.length ?? 0;
-          if (init.type === "Literal" && typeof init.value === "number" && figures(words[0]).length > 2) all.set(`${folder}/${file} ${id.name}`, words[0]);
-          else if (count > 5) all.set(`${folder}/${file} ${id.name}`, `${count} numbers, ${createHash("sha256").update(words.join("|")).digest("hex").slice(0, 12)}`);
+          if (count < 6 && !words.some(isExact)) continue;
+          // two can be named at once, as in [GAS, FARADAY]
+          const name = `${folder}/${file} ${id.type === "Identifier" ? id.name : content(id).filter((w) => /\w/.test(w)).join(" and ")}`;
+          all.set(name, init.type === "Literal" && isExact(words[0]) ? words[0] : `${count} numbers, ${createHash("sha256").update(words.join("|")).digest("hex").slice(0, 12)}`);
         }
       }
   return all;
 }
 
 /** Those that somebody has checked. */
-export const checked = () => new Map(readFileSync(at("tests/constants.txt"), "utf8").trim().split("\n").map((l) => l.split(": ") as [string, string]));
+export const checked = () => new Map(readFileSync(at("tests/constants.txt"), "utf8").trim().split(/\r?\n/).map((l) => l.split(": ") as [string, string]));
 
 /** What has changed, such as "core/yield.ts SOLVENTS". */
 export const changes = (was: Map<string, string>, is: Map<string, string>) =>

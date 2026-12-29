@@ -13,10 +13,7 @@ core/bands.ts STRAY: 13 numbers, 7ff865afdd91
 core/bands.ts LOW: 68 numbers, 0087972332c9
 core/bands.ts HIGH: 14 numbers, 2796b65378de
 core/crystals.ts CRYSTALS: 2407 numbers, dc0d2669bef0
-core/currents.ts TENS: 14 numbers, b5d5e5bf5033
-core/currents.ts FACTOR: 8 numbers, 4ed61f8907ad
 core/currents.ts SMALLER: 11 numbers, 616149f424ec
-core/currents.ts AMPS: 10 numbers, 8545adc22d4b
 core/currents.ts GIVEN: 11 numbers, 0c84cdcf45a1
 core/currents.ts AMPERES: 7 numbers, 084324ee48e5
 core/currents.ts ELECTRODES: 18 numbers, 5f17bd30650a
@@ -33,11 +30,10 @@ core/dosy.ts DENSITY: 627
 core/dots.ts CURVES: 272 numbers, 8df851676197
 core/eqtext.ts TEX: 6 numbers, e9b3dc2051df
 core/equation.ts NONMETAL: 16 numbers, 67a57423fb92
-core/equation.ts HELD: 7 numbers, 176c178ca54f
-core/equation.ts SHARE: 8 numbers, 187f047d73b6
-core/equation.ts COEFFICIENT: 6 numbers, aa2448b5e42d
 core/fft.ts LARGEST: 2048
+core/figure.ts PT_PER_CM: 2 numbers, 8963a7cd19de
 core/formula.ts ELEMENTS: 120 numbers, 7c38dde09692
+core/formula.ts WEIGHT: 2 numbers, 042bc28c4233
 core/formula.ts ISOTOPES: 16 numbers, b0d6d5c6e728
 core/formula.ts GROUPS: 111 numbers, 4208f88f2a29
 core/formula.ts COMPOUNDS: 59 numbers, 6f03373e373f
@@ -45,9 +41,9 @@ core/fret.ts FORSTER: 0.02108
 core/impeded.ts PREFIX: 10 numbers, fc0119f9fa89
 core/impeded.ts NOTE: 12 numbers, c82cd69bb125
 core/impeded.ts SIGN: 14 numbers, 43503c7f089e
+core/impeded.ts GAS and FARADAY: 2 numbers, c2bf6dd86f89
 core/kramers.ts NEARER: 1.08
 core/labels.ts AMOUNT: 7 numbers, 1722dfb202b8
-core/labels.ts SCALED: 11 numbers, 17320bd4e5d8
 core/lattice.ts ALLOWED: 10 numbers, 9415cd9771f0
 core/laws.ts LAWS: 36 numbers, 602667b83987
 core/levels.ts TABLE: 3632 numbers, 4d4507179358
@@ -55,6 +51,7 @@ core/levels.ts SPLIT: 114 numbers, cd59f8fa1c04
 core/levels.ts RATIO: 6 numbers, 0b35f1307417
 core/levels.ts SPINS: 12 numbers, baaa911be7e6
 core/levels.ts CORES: 11 numbers, 490f090d1082
+core/levels.ts KNOWN: 4 numbers, 8c9c6a30fffa
 core/losses.ts LEAVES: 7 numbers, 8cfb513784a4
 core/many.ts PREFIX: 11 numbers, fdbf7a7baa69
 core/many.ts LIMIT: 22 numbers, 45931ac3283e
@@ -76,29 +73,35 @@ core/palette.ts UNTIL_034: 14 numbers, b324c191aee1
 core/palette.ts LINES: 8 numbers, cfaf5801554d
 core/palette.ts RAMPS: 36 numbers, 1232f586606d
 core/palette.ts RAMPS_034: 35 numbers, c33c2beabbf3
+core/panels.ts PT_PER_CM: 2 numbers, 8963a7cd19de
+core/particles.ts POWERS: 5 numbers, 69107bf09efe
 core/particles.ts BLURS: 8 numbers, 2472ee12239a
 core/pdf.ts PLAIN: 10 numbers, 9f76ce5b917c
 core/pdf.ts MADE_OF: 25 numbers, d65ab5f42ae9
+core/photo.ts PHOTONS: 4 numbers, 6bf8013563b3
 core/photo.ts MEASURED: 9 numbers, 6c5fef08f495
 core/photo.ts FIXED: 10 numbers, d5663a7261c5
+core/plane.ts MOST: 2 numbers, 3f616efb8182
+core/planedraw.ts PT: 2 numbers, 8963a7cd19de
+core/plate.ts PT_PER_CM: 2 numbers, 8963a7cd19de
 core/png.ts TABLE: 8 numbers, 5f6579bc473a
 core/powder.ts RADIATION: 12 numbers, 7d4ada9d80c5
 core/powder.ts SPHERE: 1.068
 core/prepare.ts WINDOWS: 9 numbers, 028ebc9a4e83
 core/prepare.ts PART: 6 numbers, 373501be67c3
+core/redox.ts LEVELS: 3 numbers, 42482b4af643
 core/redox.ts HALF: 56.5
 core/redox.ts RANDLES: 269000
 core/relations.ts QUENCH: 12 numbers, bd35a8470ba4
 core/relations.ts GAS: 8.314463
 core/scales.ts STOPS: 187 numbers, 544880a87150
-core/scan.ts RANGE: 6 numbers, 4d57152f087e
+core/scan.ts RAMAN: 2 numbers, e5b700eadabc
 core/scattering.ts XRAY: 828 numbers, ae4aef4db837
 core/scattering.ts ELECTRON: 920 numbers, 7e0acb672a5b
 core/scattering.ts DISPERSION: 1104 numbers, c14263fe373d
 core/scattering.ts MASS: 92 numbers, 38a3bfc62975
 core/series.ts SCALE: 25 numbers, a53b54e92977
 core/series.ts PREFIX: 7 numbers, d22743bd9b78
-core/series.ts BEHIND: 9 numbers, 90730594e855
 core/series.ts POWERS: 14 numbers, 64eae44cd83b
 core/shifts.ts SEVEN: 8 numbers, 9b9027c359a4
 core/shifts.ts SOLVENT: 157 numbers, b2eb8dd4a066
@@ -118,6 +121,8 @@ core/surface.ts DOME: 25 numbers, c19c8d558bf7
 core/svgpath.ts QUARTER: 0.5522847498
 core/svgpath.ts TAKES: 10 numbers, 4948f160204b
 core/ticks.ts PARTS: 16 numbers, cd10c9e7d80a
+core/transitions.ts WHOLE: 5 numbers, ff33c3e85902
+core/truetype.ts PART: 5 numbers, bb38b2724b25
 core/units.ts HC_EV_NM: 1239.841984
 core/units.ts KELVIN: 273.15
 core/units.ts COPPER: 1.540593
@@ -126,6 +131,7 @@ core/voltammetry.ts SHAPE: 38 numbers, 058cd6ea3199
 core/work.ts UNITS: 29 numbers, 2cdfc839021c
 core/work.ts NOTES: 7 numbers, e6b5dfbd2491
 core/writeup.ts UNIT: 6 numbers, 7ee72f30a20e
+core/writeup.ts LAMPS: 2 numbers, f62fa361b1fc
 core/xrays.ts TABLE: 492 numbers, 9a09e33d387d
 core/xrdpeaks.ts LAGS: 10 numbers, ed3f25fab5bd
 core/xrdpeaks.ts FWHM: 2.3548
@@ -141,21 +147,18 @@ readers/chemdraw.ts ORDERS: 14 numbers, aab27d85a911
 readers/chemdraw.ts ORDER: 12 numbers, 590be7d57d16
 readers/chemdraw.ts WEDGE: 8 numbers, 6d4bd4c8c748
 readers/chromatography.ts USUAL: 7 numbers, 4ec765e7a0da
-readers/columns.ts SHIFT: 11 numbers, 81b79b6c4791
-readers/columns.ts ONE_PLACE: 16 numbers, aca3187255f1
-readers/columns.ts NO_LIGHT: 6 numbers, 70ffeb2a645e
 readers/columns.ts LASER: 15798
 readers/columns.ts ERRORS: 14 numbers, 191289e07d36
 readers/compound.ts LAST: 4294967290
 readers/dm.ts SIZE: 22 numbers, 38692090c7d5
 readers/impedance.ts PREFIX: 8 numbers, cbade58ce525
-readers/impedance.ts OHM: 6 numbers, b9f2c397b3a5
 readers/isotherm.ts PRESSURE: 9 numbers, 8dc3a8dfdac1
-readers/isotherm.ts RELATIVE: 6 numbers, 9c9c34e09776
 readers/jasco.ts DATA: 1856
 readers/jasco.ts NM: 268435715
+readers/jasco.ts CHANNEL: 4 numbers, 52c9a07f3094
 readers/jasco.ts MDEG_PER_DELTA_A: 32980
 readers/mattson.ts DATA: 512
+readers/mattson.ts at: 5 numbers, 4e7acf460f37
 readers/nmr2d.ts FINEST: 2048
 readers/nmr2d.ts MODES: 6 numbers, ff531b9736a9
 readers/nmr2d.ts OLDER: 6 numbers, cb6facde8e17
@@ -164,19 +167,22 @@ readers/nmrparts.ts HELD: 154 numbers, 1725f48227f6
 readers/nmrparts.ts SCALE: 27 numbers, be5384ebdf87
 readers/nrbf.ts HEAD: 17 numbers, 50aea438d1a3
 readers/numbers.ts GROUPED: 10 numbers, 9ba737484510
-readers/numbers.ts SPACED: 10 numbers, 6f9a0605397f
 readers/numbers.ts DATE: 22 numbers, 8cc811d25bd1
 readers/numbers.ts CLOCK: 12 numbers, 798e271e084d
 readers/packing.ts KEPT: 8 numbers, 02304cbb527c
 readers/packing.ts MASK: 4095
 readers/perkin.ts SPECTROMETER: 126
+readers/perkin.ts SETTINGS: 3 numbers, 67192690a7ba
 readers/ser.ts KINDS: 24 numbers, a60bc0ba8da8
+readers/shown.ts FIRST: 3 numbers, ea85921adced
 readers/shown.ts DAY: 86400
+readers/sizer.ts CHANNELS and CLASSES: 2 numbers, bbf98e6f7c6b
 readers/sizer.ts LIQUID: 7 numbers, 54ff54cac0f6
+readers/sizer.ts LASER: 4 numbers, 38173c9daf73
 readers/sizer.ts BOX: 6 numbers, 3d9499780366
+readers/sizer.ts ANGLES: 3 numbers, 3f2bf8b91deb
 readers/sizer.ts LITESIZER_LASER: 658
 readers/text.ts LAYOUTS: 6 numbers, bb149912f5b3
-readers/thermal.ts PER_GRAM: 7 numbers, 00193f45200e
 readers/thermal.ts CONSTANTS: 6 numbers, a05c97a7a1bf
 readers/thermal.ts BEFORE: 16 numbers, e85033392824
 readers/tiff.ts BYTES: 13 numbers, 05deac67026a

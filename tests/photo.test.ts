@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atomsOf, atomsReport, factorsIn, noAtoms, type AtomLine } from "../src/core/atoms";
+import { atomsOf, atomsReport, factorsIn, noAtoms, type Atom, type AtomLine } from "../src/core/atoms";
 import { coreIn, CORES, nameOf } from "../src/core/levels";
 import { coreOf, countIn, foundAt, isSurvey, mainOf, pairOf, parted, regionName, sampleOf, topOf, USUAL } from "../src/core/photo";
 import { inShort, preparation, prepare } from "../src/core/prepare";
@@ -296,6 +296,32 @@ describe("composition", () => {
     }).filter(Boolean).length;
     expect(seen(0)).toBe(0);
     expect(seen(1500)).toBe(60);
+  });
+  it.each([[2000, 0.1], [500, 0.3]])("gives areas errors as large as they scatter, over %i counts and a step of %f of the line for each eV", (level, step) => {
+    // a line at one side of a wide range, as Fe 2p has it
+    const x = grid(393, 423, 0.1);
+    const seen = (k: number, to: number): Atom => {
+      let sofar = 0;
+      const y = counts(x.map((v) => {
+        const line = 3000 * Math.exp(-0.5 * ((v - 399.5) / 0.7) ** 2);
+        sofar += 0.1 * line;
+        return level + line + step * sofar;
+      }), k);
+      const trace = { ...the(0, "O 1s"), x, y, raw: undefined, photo: { photon: 1486.6, region: "N 1s" } };
+      return atomsOf([{ trace, core: coreIn("N 1s")!, range: [393, to], ground: "shirley" }], { deeper: 0.75 })[0];
+    };
+    for (const to of [406, 423]) {
+      const all = Array.from({ length: 60 }, (_, k) => seen(k + 1, to));
+      const [area, error] = [all.reduce((s, a) => s + a.area, 0) / 60, all.reduce((s, a) => s + a.error, 0) / 60];
+      const scatter = Math.sqrt(all.reduce((s, a) => s + (a.area - area) ** 2, 0) / 59);
+      expect(scatter / error, `up to ${to} eV`).toBeGreaterThan(0.6);
+      expect(scatter / error, `up to ${to} eV`).toBeLessThan(1.3);
+      expect(all.every((a) => a.stands)).toBe(true);
+    }
+    // a strong line isn't said to be lost in the noise when it is only its area that is uncertain
+    const [near, wide] = [406, 423].map((to) => atomsReport("Film", [seen(1, to)], { deeper: 0.75 }).cautions.join(" "));
+    expect(near).not.toMatch(/upper limit/);
+    if (step > 0.2) expect(wide).toContain("The area of N 1s hangs so much on the readings at the ends of its range that only an upper limit is given.");
   });
   it("says where a straight line took the place of the Shirley background", () => {
     // a line that is small beside the rise of the background, without noise

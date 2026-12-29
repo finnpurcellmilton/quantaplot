@@ -3,7 +3,7 @@ import { CORES, nameOf, type Core } from "./levels";
 import { countIn, isSurvey, photonName, photonOf, tubeOf } from "./photo";
 import { doneOf } from "./prepare";
 import type { Points } from "./process";
-import { endsOf, GROUND_NAME, groundOf, type Ground, type Under } from "./shirley";
+import { endsOf, GROUND_NAME, groundOf, mean, type Ground, type Under } from "./shirley";
 import { CITE } from "./sources";
 import { inEv, leftBeside, lineNames, type PhotoTrace } from "./stated";
 import { DEEPER } from "./surveyed";
@@ -49,31 +49,39 @@ export interface Atom {
   share: { v: number; error: number };
   /** More than three times its uncertainty. */
   clear: boolean;
+  /** Something stands out from the noise over a straight line, be it a line or a bend of the background. */
+  stands: boolean;
 }
 
 /** The background under one line, and the area above it. */
-function areaIn({ trace: t, range, ground }: AtomLine): Pick<Atom, "under" | "area" | "error" | "top" | "clear"> | null {
+function areaIn({ trace: t, range, ground }: AtomLine): Pick<Atom, "under" | "area" | "error" | "top" | "clear" | "stands"> | null {
   const at = [...t.x.keys()].filter((i) => t.x[i] >= range[0] && t.x[i] <= range[1]);
   if (at.length < 5) return null;
   const [x, y] = [Float64Array.from(at, (i) => t.x[i]), Float64Array.from(at, (i) => t.y[i])];
   const n = x.length;
   const { y: under, way, open } = groundOf({ x, y }, ground);
-  // Tougaard's curve explains a rise by a line alone, so a line has to stand out over a straight one as well
-  const plain = way === "tougaard" ? groundOf({ x, y }, "line").y : under;
   const count = countIn((t.raw ?? t).y, t.photo?.count) ?? 0;
-  let [area, least, scatter, top] = [0, 0, 0, 0];
-  for (let i = 0; i < n; i++) {
-    const width = (x[Math.min(i + 1, n - 1)] - x[Math.max(i - 1, 0)]) / 2;
-    area += (y[i] - under[i]) * width;
-    least += (y[i] - plain[i]) * width;
-    scatter += count * Math.max(y[i], 0) * width * width;
-    if (y[i] - under[i] > y[top] - under[top]) top = i;
-  }
-  // the background hangs on the few readings at each end
+  const width = x.map((_, i) => (x[Math.min(i + 1, n - 1)] - x[Math.max(i - 1, 0)]) / 2);
+  const above = (y: Float64Array, under: Float64Array) => y.reduce((s, v, i) => s + (v - under[i]) * width[i], 0);
+  const area = above(y, under);
+  const top = y.reduce((a, v, i) => (v - under[i] > y[a] - under[a] ? i : a), 0);
+  // the background hangs on the few readings at each end: how far does the area go when their mean is off by its own error?
   const k = Math.min(endsOf(n), n >> 1);
-  const ends = (count * (Math.max(y[0], 0) + Math.max(y[n - 1], 0))) / k;
-  const error = Math.sqrt(scatter + (ends * (x[n - 1] - x[0]) ** 2) / 4);
-  return { under: { x, y, ground: under, way, open }, area, error, top: x[top], clear: Math.min(area, least) > 3 * error };
+  const ends = [0, n - k].map((from) => {
+    const off = Math.sqrt((count * Math.max(mean(y, from, from + k), 0)) / k);
+    const moves = [off, -off].map((by) => {
+      const moved = y.map((v, i) => (i >= from && i < from + k ? v + by : v));
+      return Math.abs(above(moved, groundOf({ x, y: moved }, ground).y) - area);
+    });
+    const straight = (off * (x[n - 1] - x[0])) / 2;
+    // a curve goes further than a straight line where the line is weak or the step is high
+    return { straight, any: Math.max(straight, ...moves) };
+  });
+  const counted = y.reduce((s, v, i) => s + count * Math.max(v, 0) * width[i] ** 2, 0);
+  const [error, plain] = (["any", "straight"] as const).map((w) => Math.sqrt(ends.reduce((s, e) => s + e[w] ** 2, counted)));
+  const stands = above(y, groundOf({ x, y }, "line").y) > 3 * plain;
+  // Tougaard's curve explains a rise by a line alone, so a line has to stand out over a straight one as well
+  return { under: { x, y, ground: under, way, open }, area, error, top: x[top], stands, clear: area > 3 * error && (stands || way !== "tougaard") };
 }
 
 /** What stands in the way of a composition, in words. */
@@ -161,7 +169,7 @@ export function atomsReport(sample: string, atoms: Atom[], ways: Ways, missing: 
     step(`${name(a)}: area ${figure(a.area)}${a.error > 0 ? ` \u00b1 ${figure(a.error, 2)}` : ""} over a ${GROUND_NAME[a.under.way]}${a.under.open ? " (the Shirley background didn\u2019t settle)" : ""} from ${range}. ${o ? `Factor ${figure(a.factor, 4)}, as it was typed.` : `Factor ${figure(a.strength, 4)}${a.passed !== undefined ? ` \u00d7 ${figure(a.passed, 4)}` : ""} \u00d7 ${(a.energy / 1000).toFixed(3)}^{${figure(ways.deeper, 3)}} = ${figure(a.factor, 4)}.`} ${figure(a.area, 4)}/${figure(a.factor, 4)} = ${figure(a.area / a.factor, 4)}.`);
   }
   step(`Sum: ${figure(atoms.reduce((s, a) => s + Math.max(a.area, 0) / a.factor, 0), 4)}. Each part over it gives ${atoms.map((a) => `${a.line.core.element} ${(100 * a.share.v).toFixed(1)}%`).join(", ")}.`);
-  step("Errors come from the counting of electrons alone. The factors add far more: such a composition is usually right to within 10 to 20% of each value. Compare it between samples that were measured alike, where most of that cancels out.");
+  step("Errors come from the counting of electrons alone, in the line and in the few readings at each end of its range, which set the background. The factors add far more: such a composition is usually right to within 10 to 20% of each value. Compare it between samples that were measured alike, where most of that cancels out.");
   step("This holds for a surface whose elements are mixed evenly over the top 5 to 10 nm. Hydrogen and helium don\u2019t show in XPS, so they aren\u2019t counted.");
 
   const doubt = (s: string) => out.cautions.push(s);
@@ -179,8 +187,8 @@ export function atomsReport(sample: string, atoms: Atom[], ways: Ways, missing: 
   if (changed.length) doubt(`${list(changed.map((l) => nameOf(l.core)))} ${changed.length === 1 ? "was" : "were"} changed in height under \u201cPrepare\u201d, which changes the areas.`);
   for (const a of atoms) {
     if (a.area <= 0) doubt(`${name(a)} has no area above its background. Move the ends of its range beside the line, or leave it out.`);
-    else if (!a.clear) doubt(`${name(a)} doesn\u2019t stand out from the noise, so only an upper limit is given.`);
-    else if (a.under.open) doubt(`The Shirley background under ${name(a)} didn\u2019t settle, as happens where there is hardly a line, so a straight line was taken. If you see no line there, leave ${a.line.core.element} out.`);
+    else if (!a.clear) doubt(a.stands ? `The area of ${name(a)} hangs so much on the readings at the ends of its range that only an upper limit is given. If you see a line there, end the range closer to it.` : `${name(a)} doesn\u2019t stand out from the noise, so only an upper limit is given.`);
+    else if (a.under.open) doubt(`The Shirley background under ${name(a)} didn\u2019t settle, as happens where there is hardly a line, so a straight line was taken. The area can be off by far more than its error says. If you see no line there, leave ${a.line.core.element} out.`);
     const { core, range } = a.line;
     if (a.area > 0 && core.split && !a.both && a.top + core.split - 1.5 < range[1]) doubt(`The range of ${nameOf(core)} ends inside its second line. Widen it to take in both lines, or end it before the second one.`);
     if (a.top - range[0] < 0.6 || range[1] - a.top < 0.6) doubt(`The highest reading of ${nameOf(core)} lies at an end of its range. Something else is there, or the range has to move.`);

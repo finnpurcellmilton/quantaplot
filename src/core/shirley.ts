@@ -13,7 +13,7 @@ export const GROUND_NAME: Record<Ground, string> = { shirley: "Shirley backgroun
 /** So many readings at each end are averaged, so that the noise of one doesn't decide where the background goes. */
 export const endsOf = (n: number): number => Math.min(Math.max(Math.round(n / 40), 3), 9);
 
-const mean = (y: ArrayLike<number>, from: number, to: number): number => {
+export const mean = (y: ArrayLike<number>, from: number, to: number): number => {
   let sum = 0;
   for (let i = from; i < to; i++) sum += y[i];
   return sum / (to - from);

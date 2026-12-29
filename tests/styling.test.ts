@@ -277,6 +277,16 @@ describe("notes", () => {
     const [, kx, ky] = /<text x="([\d.]+)" y="([\d.]+)"[^>]*>absorbs</.exec(busy.svg)!.map(Number);
     expect(kx + 30 < words.x || kx - 20 > words.x + words.width || ky + 12 < words.y || ky - 8 > words.y + words.height).toBe(true);
   });
+
+  it("stay clear of the key beside two axes, where the plot is narrow", () => {
+    const sum = (list: Series[], label: string, more: Partial<Series> = {}): Series => ({ ...list[0], label, y: x.map((_, i) => list.reduce((n, s) => n + s.y[i], 0)), ...more });
+    const spectra = [sum([band("", 590, 52000)], "made up (PL intensity)"), sum([band("", 420, 0.5), band("", 520, 0.8)], "made up (Absorbance)", { color: "#f4722e", right: true })];
+    const notes = [note("arrow", [{ x: 662, y: 60213 }, { x: 600, y: 53369 }], { text: "PL at 590 nm" }), note("upright", [{ x: 480 }], { text: "laser" })];
+    const { svg, geometry: g } = renderFigure(spectra, options({ yLabel: "PL intensity (a.u.)", right: { label: "Absorbance" }, notes }));
+    const names = [...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*>made up/g)].map((m) => [Number(m[1]), Number(m[2])]);
+    expect(names).toHaveLength(2);
+    for (const { box } of g.notes!) for (const [u, v] of names) expect(u - 20 > box!.x + box!.width || u + 75 < box!.x || v + 2 < box!.y || v - 7 > box!.y + box!.height).toBe(true);
+  });
 });
 
 describe("a figure with several panels", () => {

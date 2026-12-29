@@ -636,13 +636,20 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
       // side by side, names keep the axis from running on far beyond the data
       const above = columned(flat, 0.2 * (bottom - top) - beyond, broad, small);
       const share = (above.height + beyond) / (bottom - top);
+      let least: { hits: number; grown: Drawn } | undefined;
       for (const [corner, more] of [["tr", share], ["tl", share], ["tr", 1.8 * share], ["tl", 1.8 * share]] as const) {
         if (more > (cramped ? 0.7 : 0.5)) break;
         const grown = draw(given, { ...o, legend: corner, keyed: above }, 1 - (1 - room) * (1 - more), low);
         // the space over the data can have a note in it
         const g = grown.geometry;
-        if (cramped || !covered([], above, spot(corner, above, { ...g, small }), px, py, [...takenBy(o.notes ?? [], g.notes ?? []), ...(g.labels ?? [])])) return grown;
+        const [x, y] = spot(corner, above, { ...g, small });
+        const words = [...takenBy(o.notes ?? [], g.notes ?? []), ...(g.labels ?? [])];
+        const hits = cramped ? words.filter((b) => overlap(b, { x, y, width: above.width, height: above.height })).length : covered([], above, [x, y], px, py, words);
+        if (!hits) return grown;
+        if (cramped && hits < (least?.hits ?? Infinity)) least = { hits, grown };
       }
+      // with nowhere else to go, the key hides as little as it can
+      if (least) return least.grown;
     }
     return draw(given, { ...o, legend: "out", keyed: outside(key) }, room, low);
   }

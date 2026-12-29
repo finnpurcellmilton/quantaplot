@@ -793,6 +793,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       const values = Object.entries(set.values).filter(([id, v]) => v !== "" || !counting.some((t) => t.id === Number(id)));
       this.show("series", { ...set, kind: counting[0].kind, values: Object.fromEntries([...values, ...others.map((t) => [t.id, ""])]) });
     },
+    add: host.add,
     name: (t) => TOOLS.find(([k]) => k === t)?.[1] ?? t,
     where: (t, at, of) => placeOf(t as Tool, at, of),
     unitName: (u) => UNITS[u] ?? "",

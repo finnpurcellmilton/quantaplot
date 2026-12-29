@@ -1,3 +1,7 @@
+import { list as joined } from "./labels";
+import { axisTitle, pointsOf, repeats, type Reading } from "./relations";
+import { conditionsFrom, howTaken, leftOut, sortsIn } from "./series";
+import type { Spectrum } from "./types";
 import { figure } from "./working";
 
 /* The same measurement on many traces, put into one table: which numbers belong in a column, and which of them need a look. */
@@ -250,6 +254,37 @@ export function spreadText({ mean, sd, step }: { mean: number; sd: number; step:
   const digits = Math.min(DIGITS(step) + 1, 1 - Math.floor(Math.log10(Number(sd.toPrecision(2)))));
   const write = (v: number) => (digits < 0 ? String(Math.round(v * 10 ** digits) / 10 ** digits) : v.toFixed(digits)).replace("-", MINUS);
   return `${write(mean)} \u00b1 ${write(sd)}`;
+}
+
+/**
+ * One column against what the names of the samples say was changed, such as the time: repeats as their mean with its
+ * standard deviation, and each kind of samples as a trace of its own. `noted` are the samples on which the table has a
+ * remark. Null where the names don't say it.
+ */
+export function against(names: string[], c: Column, noted: string[] = []): { by: string; traces: Spectrum[] } | null {
+  const said = conditionsFrom(names);
+  if (!said) return null;
+  const { what, unit, values } = said;
+  const sorts = sortsIn(names, said.stems.map((v, i) => v || names[i]), values);
+  const all = names.map((name, i) => ({ name, x: values[i], y: c.cells[i]?.n ?? NaN, error: c.cells[i]?.err, of: sorts.length ? (sorts.find((q) => q.of.includes(i))?.name ?? name) : undefined }));
+  const able = all.filter((q): q is typeof q & Reading => q.x !== undefined && Number.isFinite(q.y));
+  const out = all.filter((q) => !able.includes(q as Reading & typeof q));
+  const left = out.length ? leftOut(out).replace(" of the fit", "") : "";
+  const label = c.name.replace(/^[A-Z](?=[a-z])/, (q) => q.toLowerCase());
+  // the error of one value says how well it was measured, and not how much samples differ
+  const mean = repeats(able).some((g) => g.n > 1);
+  return {
+    by: { concentration: "concentration", time: "time", ph: "pH", temperature: "temperature", other: "the numbers in the names" }[what],
+    traces: [...new Set(able.map((q) => q.of))].map((of, k): Spectrum => {
+      const mine = able.filter((q) => q.of === of).map((q) => (mean ? { ...q, error: undefined } : q)).sort((a, b) => a.x - b.x);
+      const doubtful = mine.map((q) => q.name).filter((n) => noted.includes(n));
+      const remarks = doubtful.length ? [`The table has remarks on ${doubtful.length > 6 ? `${doubtful.length} of these samples` : joined(doubtful)}. Read them before you use these points.`] : [];
+      return {
+        name: of ? `${of}, ${label}` : c.name, source: "Table", kind: "other", ...pointsOf(mine, true), xUnit: "other", yUnit: "", xTitle: what === "other" ? "" : axisTitle({ what, unit }), yTitle: headOf(c),
+        taken: howTaken({ words: `the ${label}` }, mine.map((q) => q.name), k ? "" : left, repeats(mine).map((g) => g.n)), warnings: [...(k || !left ? [] : [left]), ...remarks],
+      };
+    }),
+  };
 }
 
 export function meanAndSpread(cells: (Cell | undefined)[]): { mean: number; sd: number; n: number; step: number } | null {

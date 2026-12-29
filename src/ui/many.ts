@@ -1,10 +1,10 @@
 import { isCounted, isPhoto, regionName } from "../core/photo";
-import { cellText, columnsOf, csvOf, farOff, headOf, meanAndSpread, notOfAll, oddOnes, plainTable, shareDoubts, spreadText, type Column, type Outcome, type Shared } from "../core/many";
+import { against, cellText, columnsOf, csvOf, farOff, headOf, meanAndSpread, notOfAll, oddOnes, plainTable, shareDoubts, spreadText, type Column, type Outcome, type Shared } from "../core/many";
 import { KIND_NAME, list as words } from "../core/labels";
 import { inShort } from "../core/prepare";
 import { curveName, firstWays } from "../core/sweeps";
 import type { Trace } from "../core/trace";
-import type { Kind, XUnit } from "../core/types";
+import type { Kind, Spectrum, XUnit } from "../core/types";
 import { family } from "../core/units";
 import { type Sentence, type Written } from "../core/working";
 import { absorptionsIn, isYield, notSamples, yieldOf, type YieldSettings } from "../core/yields";
@@ -91,6 +91,7 @@ export interface ManyHost {
   /** Whether Series can take these, and open it with them, leaving out the others. */
   compares(t: Trace): boolean;
   compare(counting: Trace[], others: Trace[]): void;
+  add(spectra: Spectrum[]): void;
   name(tool: string): string;
   /** The place of a peak in words, or nothing for a tool that has none. */
   where(tool: string, at: number, t: Trace): string;
@@ -568,7 +569,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     } }, `Use the ${counting.length} counted samples in Series`)];
   }
 
-  /** One column as bars. */
+  /** One column as bars, or against what the names say was changed. */
   function charts(columns: Column[], rows: Row[]): HTMLElement[] {
     const grid = (c: Column) => {
       const mine = rows.flatMap((r, i) => (r.counts && c.cells[i] ? [{ name: flat(nameOf(r.t)), cell: c.cells[i]! }] : []));
@@ -577,8 +578,14 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     };
     const able = barTables.make ? columns.filter((c) => namedIn(grid(c))) : [];
     if (!able.length || rows.length < 2) return [];
-    const which = choice(able.map((c, i) => [String(i), flat(headOf(c))]), "0", "Column for the bar chart", () => {});
-    return [el("span", { className: "with" }, el("button", { type: "button", className: "quiet", id: "many-bars", onclick: () => barTables.make!(grid(able[Number(which.value)])) }, "Bar chart of"), which)];
+    const which = choice(able.map((c, i) => [String(i), flat(headOf(c))]), "0", "Column to draw", () => {});
+    const chosen = () => able[Number(which.value)];
+    const counting = rows.filter((r) => r.counts);
+    const named = (list: Row[]) => list.map((r) => flat(nameOf(r.t)));
+    const plot = () => against(named(counting), { ...chosen(), cells: chosen().cells.filter((_, i) => rows[i].counts) }, named(counting.filter((r) => r.remarks.length || r.done.some((d) => d?.doubts.length))));
+    const by = plot()?.by;
+    return [el("span", { className: "with" }, el("button", { type: "button", className: "quiet", id: "many-bars", onclick: () => barTables.make!(grid(chosen())) }, "Bar chart of"), which,
+      ...(by ? [el("button", { type: "button", className: "quiet", id: "many-against", title: "Repeats become their mean with the standard deviation", onclick: () => host.add(plot()!.traces) }, `or plot it against ${by}`)] : []))];
   }
 
   function render(): void {

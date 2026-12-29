@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cellText, columnsOf, csvOf, farOff, headOf, limitFor, meanAndSpread, notOfAll, oddOnes, plainTable, shareDoubts, spreadText, valueIn, type Cell, type Outcome } from "../src/core/many";
+import { against, cellText, columnsOf, csvOf, farOff, headOf, limitFor, meanAndSpread, notOfAll, oddOnes, plainTable, shareDoubts, spreadText, valueIn, type Cell, type Column, type Outcome } from "../src/core/many";
 
 const cell = (n: number, step = 0.01, err?: number): Cell => ({ n, step, ...(err !== undefined && { err, errStep: step }) });
 const cells = (list: number[], step = 0.01) => list.map((n) => cell(n, step));
@@ -28,6 +28,44 @@ describe("reading the numbers of a report", () => {
     ["499.4 \u00b1 0.9 m^{2}/g", { n: 499.4, err: 0.9, unit: "m^{2}/g", step: 0.1, errStep: 0.1 }],
   ])("%s", (text, value) => expect(valueIn(text)).toEqual(value));
   it.each(["passed", "2.69 to 3.42 nm", "3006 (w)", "CdSe 3 nm", "about 5 nm", "1 Hz to 100 kHz", ""])("%s is no number with a unit", (text) => expect(valueIn(text)).toBeNull());
+});
+
+describe("a column against what the names say was changed", () => {
+  const column = (v: (number | undefined)[], err?: number): Column => ({ of: 0, name: "Peak", unit: "nm", cells: v.map((n) => (n === undefined ? undefined : cell(n, 0.1, err))) });
+
+  it("shows repeats as their mean with the standard deviation", () => {
+    const { by, traces: [t, ...more] } = against(["Dots 1 h a", "Dots 1 h b", "Dots 1 h c", "Dots 30 min a", "Dots 30 min b", "Dots 4 h"], column([540, 542, 544, 530, 534, 581]))!;
+    expect([by, more, t.name, t.xTitle, t.yTitle, t.given, t.warnings]).toEqual(["time", [], "Peak", "Time (h)", "Peak (nm)", "sd", []]);
+    expect([t.x, t.y, t.errors!.map((v) => Number(v.toFixed(6)))]).toEqual([Float64Array.of(0.5, 1, 4), Float64Array.of(532, 542, 581), Float64Array.of(2.828427, 2, NaN)]);
+    expect(t.taken).toBe("The peak was taken from Dots 30 min a, Dots 30 min b, Dots 1 h a, Dots 1 h b, Dots 1 h c and Dots 4 h. Points are means of 1 to 3 repeats, with their standard deviation.");
+  });
+
+  it("keeps kinds of samples apart, and names what isn\u2019t in it", () => {
+    const names = ["Bare 5 mM", "Bare 10 mM", "Bare 20 mM", "Coated 5 mM", "Coated 10 mM", "Coated 20 mM"];
+    const { by, traces } = against([...names, "Spare"], column([600, 605, undefined, 610, 611, 612, 555]))!;
+    expect([by, traces.map((q) => [q.name, [...q.x].join(), [...q.y].join()])]).toEqual(["concentration", [["Bare, peak", "5,10", "600,605"], ["Coated, peak", "5,10,20", "610,611,612"]]]);
+    expect(traces.map((q) => q.warnings)).toEqual([["Bare 20 mM (nothing to read there) and Spare (555) were left out."], []]);
+  });
+
+  it("says where the table has remarks on the samples", () => {
+    const names = ["Dots 1 h", "Dots 2 h", "Dots 4 h"];
+    expect(against(names, column([1, 2, 3]), ["Dots 2 h"])!.traces[0].warnings).toEqual(["The table has remarks on Dots 2 h. Read them before you use these points."]);
+    const many = Array.from({ length: 9 }, (_, i) => `Dots ${i + 1} h`);
+    expect(against(many, column(many.map((_, i) => i)), many)!.traces[0].warnings[0]).toContain("remarks on 9 of these samples.");
+  });
+
+  it("takes the errors of single values along, and none beside means, as they aren\u2019t the same thing", () => {
+    const names = ["pH 5", "pH 6", "pH 7"];
+    expect(against(names, column([1, 2, 3], 0.2))!.traces[0]).toMatchObject({ errors: Float64Array.of(0.2, 0.2, 0.2), xTitle: "pH" });
+    expect(against(names, column([1, 2, 3], 0.2))!.traces[0].given).toBeUndefined();
+    expect(against([...names, "pH 7 b"], column([1, 2, 3, 5], 0.2))!.traces[0]).toMatchObject({ errors: Float64Array.of(NaN, NaN, Math.SQRT2), given: "sd" });
+  });
+
+  it("isn\u2019t offered where the names tell of nothing", () => {
+    expect(against(["Anna", "Ben", "Cara"], column([1, 2, 3]))).toBeNull();
+    // numbers without a unit can be amounts, so they are only called what they are
+    expect(against(["Ratio 0.5", "Ratio 1", "Ratio 2"], column([1, 2, 3]))).toMatchObject({ by: "the numbers in the names", traces: [{ xTitle: "", y: Float64Array.of(1, 2, 3) }] });
+  });
 });
 
 describe("columns", () => {

@@ -5482,6 +5482,20 @@ async function many() {
   await page.locator("#many ol .remove").click();
   check("without its last step the table is gone", await until(async () => page.locator("#many").isHidden()));
 
+  // repeats at several times become one point for each time
+  page = await open();
+  await give(page, ["1 h a", "1 h b", "2 h a", "2 h b", "4 h a"].map((n, i) => [`Dots ${n}.csv`, dots(550 + 6 * i, i)]));
+  await page.waitForFunction(() => held() === 5);
+  await press(page)("Peaks");
+  await page.click("#to-many");
+  await ready();
+  check("a column can be plotted against the times in the names", (await page.locator("#many-against").innerText()) === "or plot it against time", await page.locator("#many-against").innerText());
+  await page.click("#many-against");
+  await settled();
+  const [plot, given] = [await page.locator("#figure").innerHTML(), await page.locator("#list .name").evaluateAll((l) => l.map((b) => b.value))];
+  check("with repeats as means and their error bars", given.join() === "Peak" && plot.includes(">Time (h)<") && plot.includes(">Peak (nm)<") && /d="(M[\d.]+ [\d.]+V[\d.]+M[\d.]+ [\d.]+h[\d.]+M[\d.]+ [\d.]+h[\d.]+){2}"/.test(plot), given.join());
+  await page.screenshot({ path: join(pictures, "many-against.png") });
+
   // files that hold more than is wanted
   page = await open();
   const project = (k) => {

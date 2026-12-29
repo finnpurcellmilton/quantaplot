@@ -12,7 +12,7 @@ Measure one sample as usual. Then let Quantaplot do the same with all the others
 2. **Press "Do the same for many files"** under the answer. A table opens below, with one row for each trace of this kind that you have open.
 3. **Press "Add files…"** and choose the others. They are prepared like the first one. They stay off the figure, so two hundred spectra don't cover it.
 4. **Look at the ones with a remark.** Click a name to see that sample on the figure, with its working.
-5. **Take the table with you.** Copy it into Excel or Word, save it as CSV, draw a bar chart of a column, or have it described in the methods text.
+5. **Take the table with you.** Copy it into Excel or Word, save it as CSV, draw a bar chart of a column, plot it against the times or amounts in the names, or have it described in the methods text. In that plot, repeats are one point with their mean and standard deviation, and each kind of samples is a trace of its own.
 
 You can add more measurements to the same table, such as a peak and then a band gap. It is saved with your work, and every step can be undone. The other panels of a figure have tables of their own. If "+ Add a panel" gives these traces a panel, the table goes along with them.
 

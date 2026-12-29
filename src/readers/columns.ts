@@ -122,6 +122,14 @@ function isOutcome(title: string, spectrum: boolean): boolean {
   return NO_LIGHT.test(t) ? named || !spectrum : named && !spectrum && !SIGNAL.test(t);
 }
 
+const MEASURED = /\b(measured|experiment\w*|exp|observed|obs|actual)\b/i;
+const WORKED_OUT = /\b(predict\w*|calc\w*|theor\w*|simulat\w*|model\w*|literature)\b/i;
+/** Does one of these titles name a result, and the other what was predicted or reported for it? */
+export function isCompared(a: string, b: string): boolean {
+  const unit = unitAtEnd(a);
+  return (MEASURED.test(a) && WORKED_OUT.test(b)) || (WORKED_OUT.test(a) && MEASURED.test(b)) || (unit !== "" && unit === unitAtEnd(b) && (WORKED_OUT.test(a) || WORKED_OUT.test(b)));
+}
+
 /** "Retention time (min)", "R.Time (min)" and "RT [min]" say it all. A plain "Time (min)" needs a detector beside it. */
 const RETENTION = /\bretention\b|^\s*r\.?\s?t(ime)?\b\.?\s*([([/]\s*(min|s(ec)?\b)|$)/i;
 /** How many minutes one of its unit is. */
@@ -267,6 +275,7 @@ export function spectrumOf(given: Pair): Spectrum {
   // shifts only ever go one way
   if (!["other", "nm", "eV", "cm-1", "raman", "2theta", "ns"].includes(s.xUnit) || s.x.length < 2) return s;
   const [lo, hi] = [s.x[0], s.x[s.x.length - 1]];
+  if (s.samples) return s;
   const real = tidy(p.x, p.y).x;
   const scale = hi === lo ? 1 : (hi - lo) / (real[real.length - 1] - real[0]);
   const sweeps = sweepsIn(scale === 1 ? p.x : Array.from(p.x, (v) => v * scale), p.y);
@@ -329,9 +338,11 @@ function asOne(p: Pair): Spectrum {
   const result = (spectrum: boolean) => [p.yTitle?.trim() ?? "", p.yHead].find((s) => kindOf(s) !== "g" && isOutcome(s, spectrum));
   // absorbance against time is a reaction, and light that is followed for seconds is no photon-counting decay
   const slow = said === "ns" && (result(false) !== undefined || kindOf(p.yHead) === "absorption" || (timeScale(p.xHead) === 1e9 && x[x.length - 1] >= 5));
+  // each row can be a sample of its own, and then a size or a peak in nm is no wavelength of a scan
+  const samples = isCompared(title, p.yTitle?.trim() || p.yHead) || (inNoOrder(p.x) && [null, "nm", "eV", "ns"].includes(said) && !/wave|lambda|\u03bb/i.test(title) && (result(false) !== undefined || kindOf(p.yHead) === "other"));
   // a column of concentrations or temperatures isn't one of wavelengths
-  if (slow || (said === null && ((conditionOf(title) !== null && !(x[x.length - 1] < 1e-3)) || DRIVEN.test(title) || isElse(title)))) said = "other";
-  const common = { name: p.name, source: p.source, yUnit: "", warnings: [] };
+  if (slow || samples || (said === null && ((conditionOf(title) !== null && !(x[x.length - 1] < 1e-3)) || DRIVEN.test(title) || isElse(title)))) said = "other";
+  const common = { name: p.name, source: p.source, yUnit: "", warnings: [], ...(samples && { samples }) };
   const titles = { xTitle: p.xTitle?.trim() || undefined, yTitle: p.yTitle?.trim() || undefined };
   if (said === "ns" && ELECTRIC.test(`${p.yHead} ${p.yTitle}`)) return { ...common, ...titles, x, y, kind: "other", xUnit: "other" }; // seconds, not a decay
   if (said === "ns") {
@@ -535,8 +546,35 @@ export function takeTurns(titles: string[], columns: ArrayLike<number>[]): boole
   if (!xs.every((c) => strictlyMonotonic(columns[c])) || columns.every((c) => strictlyMonotonic(c))) return false;
   // four columns with four names are one of positions and three of readings
   if (titles.slice(0, n).every((s) => s?.trim()) && new Set(xs.map((c) => stem(titles[c]))).size > 1) return false;
+  // what came out of a reaction is an amount as well
+  if (conditionOf(titles[0] ?? "")?.what === "concentration" && !xs.slice(1).every((c) => isNext(titles, titles.slice(c)))) return false;
   return xs.every((c) => alikeInSteps(columns[xs[0]], columns[c]));
 }
+/** What the numbers under a title are given in: the unit of a scale, or that of an amount, a time or a temperature. */
+const scaleOf = (title: string): string | null => {
+  const condition = conditionOf(title);
+  return unitOf(title) ?? (condition && `${condition.what} ${condition.unit}`);
+};
+/** The words of a title without its unit and its numbers: "Abs dye (a.u.)" has "abs" and "dye", and "A1" has "a". */
+const wordsOf = (title: string): string[] => title.replace(/[([/][^()[\]]*[)\]]?\s*$/, "").toLowerCase().split(/[^\p{L}]+/u).filter(Boolean);
+
+/**
+ * Do these titles of a column of positions and the readings beside it say the same as those of the first sample, but for its
+ * name? "Conc. dye (uM)", "Abs dye" and then "Conc. dots (uM)", "Abs dots" are two samples, each with its own amounts, and
+ * "Added (uM)", "Abs", "Found (uM)", "Recovery (%)" are the results of one.
+ */
+export function isNext([x, y]: string[], [nextX, nextY]: string[]): boolean {
+  const scale = scaleOf(x);
+  if (scale !== scaleOf(nextX) || errorIn(y) || errorIn(nextX)) return false;
+  if (scale !== null && x.trim().toLowerCase() === nextX.trim().toLowerCase()) return true;
+  const [a, b, c, d] = [x, y, nextX, nextY].map(wordsOf);
+  const share = (one: string[], two: string[], ...others: string[][]) => one.some((w) => two.includes(w) && !others.some((o) => o.includes(w)));
+  const readings = share(b, d, a, c) || (kindOf(y) !== "other" && kindOf(y) === kindOf(nextY));
+  // or the readings are only called by the name that is in the title of their amounts
+  const named = share(a, b, c) && share(c, d, a);
+  return (readings || named) && (share(a, c, b, d) || (scale !== null && scaleOf(y) !== scale));
+}
+
 /** Positions of two samples can differ this much in their steps and sizes. */
 const LIKE = 6;
 
@@ -549,6 +587,15 @@ export function alikeInSteps(a: ArrayLike<number>, b: ArrayLike<number>): boolea
   const near = (p: number, q: number) => p / q < LIKE && q / p < LIKE;
   const [[step, size], [other, wide]] = [reach(a), reach(b)];
   return near(step, other) && near(size, wide);
+}
+
+/** Do these go up and down from row to row, often and far? Those of a scan never do, also where it runs back or stands still. */
+export function inNoOrder(a: ArrayLike<number>): boolean {
+  const v = Array.from(a).filter(Number.isFinite);
+  const steps = v.slice(1).map((q, i) => q - v[i]).filter((d) => d !== 0);
+  const turns = steps.filter((d, i) => i > 0 && Math.sign(d) !== Math.sign(steps[i - 1])).length;
+  const [lo, hi] = v.reduce(([a, b], q) => [Math.min(a, q), Math.max(b, q)], [Infinity, -Infinity]);
+  return v.length > 3 && turns >= v.length / 4 && steps.reduce((n, d) => n + Math.abs(d), 0) > 1.5 * (hi - lo);
 }
 
 /** Does this column never go back, and stand still only now and then, as a time that was rounded does? */

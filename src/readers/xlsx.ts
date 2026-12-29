@@ -2,7 +2,7 @@ import { ReadError } from "../core/types";
 import { kindOf, positionIn, spectrumOf } from "./columns";
 import { distinct, firstName, pointsIn, type Collection, type Offer, type OfferSet } from "./sets";
 import { asShown, shownBy, type Shown } from "./shown";
-import { blankNote, cellOf, letters, offersIn, type Grid } from "./table";
+import { blankNote, cellOf, letters, NO_TABLE, offersIn, type Grid } from "./table";
 import { attributes, down, every, parseXml, unescape, type Element } from "./xml";
 import { isZip, openZip, type Archive } from "./zip";
 
@@ -122,7 +122,7 @@ export async function readWorkbook(b: Uint8Array, source: string): Promise<Colle
   const sets: OfferSet[] = charts.flatMap(({ sheet, xml }, i) => chartOffers(xml, grids, sheet, charts.length > 1 ? `Chart ${i + 1}` : "Chart", source));
   sets.push(...offersIn(grids, source));
   const blank = grids.reduce((n, g) => n + (g.blank ?? 0), 0);
-  if (!sets.length) throw new ReadError(blank ? `No columns to plot were found in this workbook. ${blankNote(blank).replace("of this sheet ", "")}` : "No columns to plot were found in this workbook. It needs a column of X values, which only rise or only fall, with a column of Y values beside it.");
+  if (!sets.length) throw new ReadError(blank ? `No columns to plot were found in this workbook. ${blankNote(blank).replace("of this sheet ", "")}` : NO_TABLE);
   return { sets };
 }
 

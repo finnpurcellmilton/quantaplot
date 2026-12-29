@@ -21,7 +21,7 @@ Drop files onto the page and they are plotted. What is said here holds for all k
 
 ![A figure of four panels made from simulated data: spectra with a chemical structure, a fitted decay, infrared spectra and a CD spectrum fitted with four bands](panels.png)
 
-- **Plots points and error bars.** Tables of a few points are drawn as points, and repeats as their mean with the standard deviation. A column called "SD", "SE", "Error" or "±" beside the readings becomes their error bars, and so does `52 ± 3` in one cell. Point at a dot to read off the name that its sample has in the table. "Draw as" makes any trace a line, points or both.
+- **Plots points and error bars.** Tables of a few points are drawn as points, and repeats as their mean with the standard deviation. A column called "SD", "SE", "Error" or "±" beside the readings becomes their error bars, and so does `52 ± 3` in one cell. Point at a dot to read off the name that its sample has in the table. Rows that are in no order, such as measured against predicted values, have no line through them. "Draw as" makes any trace a line, points or both.
 - **Draws bar charts.** Paste a table of samples and values, or type one. Repeats become a mean with its error bar. [More below](#bar-charts).
 - **Draws maps and 3D plots.** A scan of excitation and emission becomes a contour map, a surface, or a row of lines in 3D, which you turn with the mouse. So does any series of spectra, over time or temperature for example. [More below](#maps-and-3d-plots).
 - **Lets you finish the figure here.** Two vertical axes, a second scale along the top, a break in the axis, insets, arrows and text, and a line style for each trace. Every step can be undone. [More below](#finishing-a-figure).
@@ -81,7 +81,7 @@ Open the file of a 3D scan and the map is there. Or plot at least three spectra 
 ### Files
 
 - From an Origin project you get the numbers, the names and which traces belong together. Where no column holds X, as after importing a scan, it comes from the start and step that Origin keeps for the column. Colours, fonts, fitted curves drawn as functions, and matrices stay behind. Projects from versions after 2019 haven't been tried.
-- In a workbook, X is the column that Excel's own chart uses, or else the first column of a table. Put a heading over each column and it becomes the name of the trace.
+- In a workbook, X is the column that Excel's own chart uses, or else the first column of a table. Two samples side by side can each have an X of their own: call them alike, as in "Conc. dye (µM)", "Abs dye" and "Conc. dots (µM)", "Abs dots". Put a heading over each column and it becomes the name of the trace.
 - Text files may have marks between the thousands (1,234.5 or 1.234,5), words where a reading is missing (nan, OVER, <0.001), remarks between the rows and several tables. You are told below the trace what was left out, and how a number was read that can mean two things, such as 1,234.
 - Tables with fewer than 12 rows are usually read as tables of points and not as spectra. Correct it in the list if that's wrong.
 - Some text files don't name their units. The unit is then a guess, and a menu appears beside the trace so you can correct it.

@@ -454,6 +454,7 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
     ...(Array.isArray(t.integrated) && { integrated: t.integrated.filter(isObject).flatMap(integratedFrom) }),
     ...(text(t.channel) && { channel: text(t.channel) }),
     fixed: finite(t.fixed),
+    samples: t.samples === true || undefined,
     scan: text(t.scan) || undefined,
     loop: text(t.loop) || undefined,
     ...(above(t.cycle) && { cycle: above(t.cycle) }),

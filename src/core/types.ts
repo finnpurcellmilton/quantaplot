@@ -70,6 +70,8 @@ export interface Spectrum {
   errors?: Float64Array;
   /** What the table calls each reading, in the order of `x`, such as the name of a standard. */
   called?: string[];
+  /** Each reading is of another sample, so no line goes through them. */
+  samples?: boolean;
   /** For a diffraction pattern. */
   radiation?: Radiation;
   /** For an NMR spectrum: the signal behind it, and how that was treated. */

@@ -3,7 +3,7 @@ import { isWavelength } from "../core/scan";
 import { sweepsIn } from "../core/sweeps";
 import { ReadError, tidy, type Kind, type Place, type Recorded, type Spectrum } from "../core/types";
 import { conditionOf } from "../core/series";
-import { alikeInSteps, aloneNote, rateText, baseName, decayKind, DRIVEN, errorIn, errorsAmong, errorsNote, isPosition, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type Beside } from "./columns";
+import { alikeInSteps, aloneNote, rateText, baseName, decayKind, DRIVEN, errorIn, errorsAmong, errorsNote, isNext, isPosition, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type Beside } from "./columns";
 import { electrodePairs, mended } from "./electrode";
 import { checkG } from "./jasco";
 import { bySize, dataSet, downBy, fromShimadzu, isWavelengthTitle } from "./shimadzu";
@@ -500,11 +500,13 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     (back || even.every((c) => unitOf(text1(c)) !== null && unitOf(text1(c)) === unitOf(text1(0))) || takeTurns(even.flatMap((c) => [text1(c), text1(c + 1)]), even.flatMap((c) => [col[c], col[c + 1]])));
 
   /**
-   * Does another sample begin here, with positions of its own? They have the title of the first column again. Behind an
-   * empty column the same unit is enough, or steps like those of the first where neither has a title.
+   * Does another sample begin here, with positions of its own? They have the title of the first column again, but for the
+   * name of the sample. Behind an empty column the same unit is enough, or steps like those of the first where neither has
+   * a title.
    */
   const begins = (c: number): boolean => {
     if (c < 2 || c === width - 1 || !used[c] || errorIn(text1(c))) return false;
+    if (used[c + 1] && isNext([text1(0), text1(1)], [text1(c), text1(c + 1)])) return true;
     const [mine, main] = [text1(c).trim().toLowerCase(), text1(0).trim().toLowerCase()];
     if (mine && mine === main) return neverBack(col[c]) || DRIVEN.test(mine) || (text1(c + 1) === text1(1) && text1(1).trim().toLowerCase() !== main);
     return full[c] - full[c - 1] > 1 && strictlyMonotonic(col[c]) && (mine ? unitOf(mine) !== null && unitOf(mine) === unitOf(main) : !main && alikeInSteps(col[0], col[c]));

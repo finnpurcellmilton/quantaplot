@@ -1,4 +1,4 @@
-import { aloneNote, baseName, DRIVEN, errorIn, errorsAmong, errorsNote, isPosition, isResult, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type ErrorColumn } from "./columns";
+import { aloneNote, baseName, DRIVEN, errorIn, errorsAmong, errorsNote, isCompared, isNext, isPosition, isResult, kindOf, neverBack, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type ErrorColumn } from "./columns";
 import { isWavelength } from "../core/scan";
 import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
@@ -44,6 +44,8 @@ const isNumber = (v: unknown): v is number => typeof v === "number" && Number.is
 const FEWEST = 8;
 const FEWEST_OF_ALL = 3;
 const HEADINGS = 4;
+/** The columns of one sample are no more than this where two of them stand side by side. */
+const BESIDE = 12;
 
 interface Run {
   column: number;
@@ -51,7 +53,7 @@ interface Run {
   from: number;
   to: number;
   rising: boolean;
-  /** It never goes back, but stands still now and then, as times do that were rounded. */
+  /** It can be the X of a table: it never goes back, but stands still now and then, as times do that were rounded. */
   climbs: boolean;
 }
 
@@ -93,6 +95,7 @@ function shares(cells: Grid["columns"][number]): Grid["columns"][number] {
   return bare === texts ? cells : Array.from(cells, (v, i) => (typeof v === "string" ? bare[i] : v));
 }
 
+export const NO_TABLE = "No columns to plot were found in this workbook. It needs a column of X values with a column of Y values beside it, and titles over them where the X values go up and down.";
 export const blankNote = (n: number): string => `${n === 1 ? "One cell of this sheet has a formula" : `${n} cells of this sheet have formulas`} without a result, so ${n === 1 ? "it was" : "they were"} left out. Open the workbook in Excel or LibreOffice and save it there, which works them out.`;
 
 /** Times of a clock and dates as the time that has gone by, unless the column beside them holds positions of its own. */
@@ -127,8 +130,11 @@ function isGap(grid: Grid, column: number, row: number): boolean {
   return first !== column && isNumber(grid.columns[first][row]);
 }
 
+/** Columns that can hold the positions, besides those that only rise or only fall: any that run back, or any with a title. */
+type Wanted = "back" | "titled";
+
 /** Every stretch of numbers in a column. Up to two empty cells don't end it, and neither do words for missing readings. */
-function runsOf(grid: Grid, column: number, fewest: number, back: boolean): Run[] {
+function runsOf(grid: Grid, column: number, fewest: number, also?: Wanted): Run[] {
   const cells = grid.columns[column];
   const out: Run[] = [];
   for (let from = 0; from < cells.length; from++) {
@@ -141,9 +147,12 @@ function runsOf(grid: Grid, column: number, fewest: number, back: boolean): Run[
     }
     if (to - from >= fewest) {
       const values = cells.slice(from, to);
-      const loop = () => (back || DRIVEN.test(headsOver(grid, column, from)[0]?.text ?? "")) && sweepsIn(values as number[], values as number[]) !== null;
+      const title = headsOver(grid, column, from)[0]?.text ?? "";
+      const loop = () => (also === "back" || DRIVEN.test(title)) && sweepsIn(values as number[], values as number[]) !== null;
       const rising = values.every(isNumber) && (strictlyMonotonic(values) || (fewest < FEWEST && repeated(values)) || loop());
-      out.push({ column, from, to, rising, climbs: rising || (values.every(isNumber) && neverBack(values)) });
+      const given = values.filter(isNumber);
+      const titled = also === "titled" && title !== "" && given.length > (2 / 3) * values.length && new Set(given).size > 2;
+      out.push({ column, from, to, rising, climbs: rising || titled || (values.every(isNumber) && neverBack(values)) });
     }
     from = to;
   }
@@ -176,27 +185,35 @@ function headsOver(grid: Grid, column: number, row: number): { row: number; text
 
 /**
  * Find the tables in a sheet: each has a column of X, which only rises or only falls, and columns beside it. The potential
- * of a voltammogram runs back, and is known by its title. With `back` any column that runs back will do.
+ * of a voltammogram runs back, and is known by its title. So are the amounts of two samples side by side, in any order.
  */
-function tablesIn(grid: Grid, fewest: number, back = false): Table[] {
-  const runs = grid.columns.flatMap((_, c) => runsOf(grid, c, fewest, back));
+function tablesIn(grid: Grid, fewest: number, also?: Wanted): Table[] {
+  const runs = grid.columns.flatMap((_, c) => runsOf(grid, c, fewest, also));
   const head = (c: number, row: number) => headsOver(grid, c, row)[0]?.text ?? "";
   const tables: Table[] = [];
   const near = (a: number, b: number) => Math.abs(a - b) <= 2;
+  const pairs = new Map(runs.map((r) => [r, runs.some((q) => q.column === r.column + 1 && near(q.from, r.from)) ? [head(r.column, r.from), head(r.column + 1, r.from)] : null]));
+  /** Do the titles say that another sample begins with the second of these columns, not far from the first? */
+  const follows = (a: Run, b: Run) => {
+    const far = b.column - a.column;
+    const [first, second] = far > 1 && far <= BESIDE && near(a.from, b.from) ? [pairs.get(a), pairs.get(b)] : [];
+    return !!first?.[0] && !!second?.[0] && isNext(first, second);
+  };
   // the last column that nothing was found for, as the readings beside it can be against that one
   let lost: number | undefined;
   for (const run of runs) {
     const c = run.column;
     const beside = tables.find((t) => t.columns.at(-1) === c - 1 && run.from < t.to && run.to > t.from && (run.from >= t.from - 2 || !run.rising));
     const title = head(c, run.from);
+    const next = runs.some((r) => follows(r, run) && tables.some((t) => t.x === r.column && near(t.from, r.from)));
     if (beside) {
       const xTitle = head(beside.x, beside.from);
       const again = run.rising && !errorIn(title) && (title !== "" && title.toLowerCase() === xTitle.toLowerCase() || (unitOf(title) !== null && unitOf(title) === unitOf(xTitle) && beside.columns.length > 1));
-      if (!again) {
+      if (!again && !next) {
         beside.columns.push(c);
         continue;
       }
-    } else {
+    } else if (!next) {
       const left = tables.findLast((t) => near(t.from, run.from) && (near(t.to, run.to) || run.to > t.to));
       const again = left !== undefined && title !== "" && title.toLowerCase() === head(left.x, left.from).toLowerCase();
       // readings of unknown samples can go on below the amounts
@@ -208,7 +225,7 @@ function tablesIn(grid: Grid, fewest: number, back = false): Table[] {
         continue;
       }
     }
-    if (run.climbs) tables.push({ from: run.from, to: run.to, columns: [c], x: c });
+    if (run.climbs || next || runs.some((r) => follows(run, r))) tables.push({ from: run.from, to: run.to, columns: [c], x: c });
     else lost = c;
   }
   return tables.flatMap((t) => inTurns(grid, t, head));
@@ -298,10 +315,12 @@ export function offersIn(sheets: Grid[], source: string): OfferSet[] {
 function ordinary(grids: Grid[], source: string): OfferSet[] {
   const usual = grids.flatMap((g) => offersOf(g, source, FEWEST));
   if (usual.length) return usual;
-  const loops = grids.flatMap((g) => offersOf(g, source, FEWEST, true));
+  const loops = grids.flatMap((g) => offersOf(g, source, FEWEST, "back"));
   if (loops.length) return loops;
-  const all = grids.map((g) => asBarsOrPoints(barsIn(g, source), offersOf(g, source, FEWEST_OF_ALL)));
-  return [...all.flatMap((o) => o.bars), ...all.flatMap((o) => o.points)];
+  const all = grids.map((g) => ({ g, bars: barsIn(g, source), points: offersOf(g, source, FEWEST_OF_ALL) }));
+  const none = all.every((o) => !o.bars.length && !o.points.length);
+  const kept = all.map(({ g, bars, points }) => asBarsOrPoints(bars, points.length || !(none || bars.length) ? points : offersOf(g, source, FEWEST_OF_ALL, "titled")));
+  return [...kept.flatMap((o) => o.bars), ...kept.flatMap((o) => o.points)];
 }
 
 /** Signals of a detector, as opposed to results that were worked out from them. */
@@ -310,19 +329,19 @@ const isSignal = (t: Spectrum): boolean => t.kind !== "other" || /\b(area|height
 /** Beside the names of samples there can be an amount to plot against. Signals over it make a curve, and for results only the user knows what is wanted. */
 function asBarsOrPoints(bars: OfferSet[], points: OfferSet[]): { bars: OfferSet[]; points: OfferSet[] } {
   const all = points.flatMap((s) => s.offers.map((o) => o.read()));
-  const against = all.filter((t) => !isResult(t.xTitle ?? "") && (t.xUnit !== "other" || conditionOf(t.xTitle ?? "") !== null));
+  const against = all.filter((t) => isCompared(t.xTitle ?? "", t.yTitle ?? "") || (!isResult(t.xTitle ?? "") && (t.xUnit !== "other" || conditionOf(t.xTitle ?? "") !== null)));
   const curve = against.length > 0 && all.every((t) => against.includes(t) && conditionOf(t.xTitle ?? "") !== null && isSignal(t));
   return { bars: curve ? [] : bars, points: !bars.length || against.length ? points : [] };
 }
 
-function offersOf(given: Grid, source: string, fewest: number, back = false): OfferSet[] {
+function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): OfferSet[] {
   const special = asExport(given, source);
   if (special) return special;
   const grid = errorsApart(given);
   const sets: OfferSet[] = [];
   const offers: Offer[] = [];
   const taken = new Map<number, number>();
-  for (const t of tablesIn(grid, fewest, back).map((t) => (cornered(grid, t) ? { ...t, from: t.from + 1 } : t))) {
+  for (const t of tablesIn(grid, fewest, also).map((t) => (cornered(grid, t) ? { ...t, from: t.from + 1 } : t))) {
     const numbers = (c: number) => Array.from(grid.columns[c].slice(t.from, t.to), (v) => (isNumber(v) ? v : NaN));
     // a potentiostat writes the time first, and that is seldom what the current is plotted against
     const measured = electrodePairs(t.columns.map((c) => titlesOf(grid, t, c).own), t.columns.map(numbers));

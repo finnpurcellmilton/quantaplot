@@ -122,7 +122,7 @@ export function marksOf(t: Trace): Series["marks"] {
   if (chosen === "points" || chosen === "both") return chosen;
   // each reading of an isotherm took some minutes to settle
   if (chosen !== "line" && isSorption(t.kind) && t.x.length <= SINGLE) return "both";
-  return chosen !== "line" && ((t.xUnit === "other" && t.x.length <= 40) || ((t.errors || t.called) && t.x.length <= SINGLE)) ? "points" : undefined;
+  return chosen !== "line" && (t.samples || (t.xUnit === "other" && t.x.length <= 40) || ((t.errors || t.called) && t.x.length <= SINGLE)) ? "points" : undefined;
 }
 export const stacked = () => on("stack") && !on("log") && !ownView() && shown().length > 1 && !split();
 

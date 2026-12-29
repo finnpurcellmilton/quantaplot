@@ -2,7 +2,7 @@ import { ReadError } from "../core/types";
 import { openCompound } from "./compound";
 import type { Collection } from "./sets";
 import { asShown, shownBy, type Shown } from "./shown";
-import { cellOf, offersIn, type Grid } from "./table";
+import { cellOf, NO_TABLE, offersIn, type Grid } from "./table";
 
 /*
  * Workbooks from Excel 95 to 2003. Records and their layout from Microsoft's [MS-XLS]
@@ -20,7 +20,7 @@ interface Rec {
 export function readOldWorkbook(b: Uint8Array, source: string): Collection {
   const grids = openOldWorkbook(b);
   const sets = offersIn(grids, source);
-  if (!sets.length) throw new ReadError("No columns to plot were found in this workbook. It needs a column of X values, which only rise or only fall, with a column of Y values beside it.");
+  if (!sets.length) throw new ReadError(NO_TABLE);
   return { sets };
 }
 

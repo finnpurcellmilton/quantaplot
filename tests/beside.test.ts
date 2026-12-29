@@ -86,7 +86,7 @@ describe("errors and names beside the readings", () => {
   });
 
   it("are saved with the work, also under a step", () => {
-    const t = trace();
+    const t = trace({ samples: true });
     setPrep(t, { times: 10 });
     const work = { pictures: [], controls: {}, view: { group: "other", unit: "other", normalise: "none", normaliseChosen: false }, structures: [], measure: {}, traces: [t, trace()] } as unknown as StoredWork;
     const back = readWork(writeWork(work, "0")).traces;
@@ -96,6 +96,7 @@ describe("errors and names beside the readings", () => {
       expect(back[i].given).toBe("sd");
     }
     expect(back[0].raw!.errors).toEqual(trace().errors);
+    expect(back.map((b) => b.samples)).toEqual([true, undefined]);
     // a list that doesn't fit isn't used
     const bad = JSON.parse(writeWork(work, "0"));
     bad.traces[1].errors = [1, 2];

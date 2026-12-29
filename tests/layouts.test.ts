@@ -293,3 +293,68 @@ describe("readings without an amount beside them", () => {
     for (const [how, found] of await everyWay([[W, Q], ...NM.map((nm): Cell[] => [nm, bell(nm, 500)]), ["Scan rate (nm/min)", 600], ["Mean", 0.31]])) expect([how, found.map((t) => [t.x.length, t.warnings])]).toEqual([how, [[61, []]]]);
   });
 });
+
+describe("two samples side by side, each with amounts of its own", () => {
+  const [amounts, signal] = [[1, 2, 4, 8, 16, 32], [0.05, 0.11, 0.2, 0.41, 0.79, 1.62]];
+  const mixed = [3, 0, 5, 1, 4, 2];
+  /** The amounts of the second sample are half of those of the first. */
+  const table = (heads: string[], gap: boolean, first: boolean, second: boolean) => {
+    const at = (i: number, no: boolean) => (no ? mixed[i] : i);
+    const row = (a: Cell, b: Cell, c: Cell, d: Cell): Cell[] => (gap ? [a, b, null, c, d] : [a, b, c, d]);
+    return [row(heads[0], heads[1], heads[2], heads[3]), ...amounts.map((_, i) => row(amounts[at(i, first)], signal[at(i, first)], amounts[at(i, second)] / 2, signal[at(i, second)] / 4))];
+  };
+  const both = [[amounts, signal], [amounts.map((v) => v / 2), signal.map((v) => v / 4)]];
+  const shown = (found: Spectrum[]) => found.map((t) => [[...t.x], [...t.y]]);
+
+  test.each([
+    ["c (mM)", "Absorbance", "c (mM)", "Absorbance"], ["c1 (mM)", "A1", "c2 (mM)", "A2"], ["Conc. dye (uM)", "Abs dye", "Conc. dots (uM)", "Abs dots"],
+    ["[dye] / uM", "Signal dye", "[dots] / uM", "Signal dots"], ["Dose A (mM)", "A", "Dose B (mM)", "B"], ["Temperature 1 (\u00b0C)", "Ratio 1", "Temperature 2 (\u00b0C)", "Ratio 2"],
+  ])("are read apart, in any order: %s, %s, %s, %s", async (...heads) => {
+    for (const gap of [false, true]) for (const [first, second] of [[false, false], [true, false], [false, true], [true, true]]) {
+      for (const [how, found] of await everyWay(table(heads, gap, first, second))) expect([how, gap, first, second, ...shown(found)]).toEqual([how, gap, first, second, ...both]);
+    }
+  });
+
+  test("are no more than one where a result has the unit of the amounts", async () => {
+    for (const heads of [["Added (uM)", "Abs", "Found (uM)", "Recovery (%)"], ["c0 (mM)", "c product (mM)", "c byproduct (mM)", "Yield (%)"], ["[S] (mM)", "v0 (uM/s)", "[P] (mM)", "Yield (%)"], ["Conc (uM)", "Abs run 1", "Concentration (mg/mL)", "Abs run 2"]]) {
+      const rows = amounts.map((c, i): Cell[] => [c, signal[i], c * 0.97, 97 + (i % 3)]);
+      for (const [how, found] of await everyWay([heads, ...rows])) expect([how, ...found.map((t) => [...t.x])]).toEqual([how, amounts, amounts, amounts]);
+    }
+  });
+});
+
+describe("a table whose rows are in no order", () => {
+  const measured = [612, 540, 580, 655, 530, 601, 570], predicted = [605, 548, 577, 660, 536, 590, 575];
+  const names = ["A", "B", "C", "D", "E", "F", "G"].map((s) => `Sample ${s}`);
+  const heads = ["Measured (nm)", "Predicted (nm)"];
+  const order = measured.map((_, i) => i).sort((a, b) => measured[a] - measured[b]);
+  const seenAs = (t: Spectrum) => [t.kind, t.xUnit, t.samples, t.xTitle, t.yTitle, [...t.x], [...t.y], t.called];
+  const right = (called?: string[]) => ["other", "other", true, ...heads, order.map((i) => measured[i]), order.map((i) => predicted[i]), called];
+
+  test("is drawn as points: what was measured against what was predicted", async () => {
+    for (const rows of [measured.map((_, i) => i), order]) {
+      for (const [how, found] of await everyWay([heads, ...rows.map((i): Cell[] => [measured[i], predicted[i]])])) expect([how, ...found.map(seenAs)]).toEqual([how, right()]);
+      for (const [how, found] of await everyWay([["Sample", ...heads], ...rows.map((i): Cell[] => [names[i], measured[i], predicted[i]])])) {
+        // the names can also be wanted below bars, so both are there to choose from
+        expect([how, found.filter((t) => t.xUnit === "name").length, ...found.filter((t) => t.xUnit !== "name").map(seenAs)]).toEqual([how, 2, right(order.map((i) => names[i]))]);
+      }
+    }
+  });
+
+  test("keeps the first of its columns as the amounts of a calibration, and takes no column for them that says nothing", async () => {
+    const c = [50, 0, 20, 100, 10, 60, 40], a = [0.71, 0.018, 0.284, 1.409, 0.148, 0.843, 0.571];
+    const rising = c.map((_, i) => i).sort((p, q) => c[p] - c[q]);
+    for (const [how, found] of await everyWay([["Concentration (uM)", "Absorbance"], ...c.map((v, i): Cell[] => [v, a[i]])])) {
+      expect([how, ...found.map((t) => [t.kind, t.xUnit, [...t.x], [...t.y]])]).toEqual([how, ["absorption", "other", rising.map((i) => c[i]), rising.map((i) => a[i])]]);
+    }
+    const same = xlsx([["Version", "Peak (nm)", "FWHM (nm)"], ...measured.map((v, i): Cell[] => [8.02, v, predicted[i] - 500])]);
+    expect(all(await openFile(same, "a.xlsx", engine)).map((t) => t.xTitle)).toEqual(["Peak (nm)"]);
+  });
+
+  test("is still a spectrum over wavelengths and a list of peaks over angles", async () => {
+    const list = [[28.4, 100], [47.3, 55], [56.1, 30], [69.1, 6], [76.4, 11]];
+    for (const [how, found] of await everyWay([["2theta", "Intensity"], ...list])) expect([how, ...found.map((t) => [t.xUnit, t.samples])]).toEqual([how, ["2theta", undefined]]);
+    const nm = [500, 420, 610, 455, 580, 530];
+    for (const [how, found] of await everyWay([[W, Q], ...nm.map((v): Cell[] => [v, bell(v, 500)])])) expect([how, ...found.map((t) => [t.xUnit, t.samples, [...t.x]])]).toEqual([how, ["nm", undefined, [...nm].sort((p, q) => p - q)]]);
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { offLog, renderFigure, type FigureOptions, type Series } from "../src/core/figure";
+import { highestIn, offLog, renderFigure, type FigureOptions, type Series } from "../src/core/figure";
 import { asOffset, markup, textWidth } from "../src/core/ink";
 import { headedLabel, saysWhat, unitsApart } from "../src/core/labels";
 import { fitNames } from "../src/core/names";
@@ -353,6 +353,23 @@ describe("the figure", () => {
     expect(drawn(-3).beyond).toEqual(["560 nm"]);
     // nor does it count where it isn't in view at all
     expect(drawn(90000, undefined, { xRange: [1, 1.5] }).beyond).toEqual([]);
+  });
+
+  it("finds a place inside the frame for a new arrow, also where a curve runs out of it", () => {
+    const [low, tall] = [series("a", [0.1, 0.5, 0.2]), series("b", [9, 0.3, 0.7, 0.1])];
+    const place = (list: Series[], more: Partial<FigureOptions> = {}) => {
+      const { geometry: g } = renderFigure(list, { ...options, yRange: [0, 1], ...more });
+      const at = highestIn(list, g);
+      return at && [g.toX(at[0]), g.toY!(at[1])].map((v) => Number(v.toFixed(6)));
+    };
+    expect(place([low, tall])).toEqual([1, 0.5]);
+    // where a curve leaves the frame is no top, so one that stays inside is better
+    expect(place([tall, low])).toEqual([1, 0.5]);
+    expect(place([tall])).toEqual([2, 0.7]);
+    expect(place([tall], { xRange: [2.5, 3.5] })).toEqual([3, 0.1]);
+    // one on the axis on the right has other heights
+    expect(place([{ ...low, right: true }, tall], { right: { label: "PL" } })).toEqual([2, 0.7]);
+    expect(place([series("c", [5, 6, NaN])])).toBeNull();
   });
 
   it("maps the pointer back to the axis, also when reversed", () => {

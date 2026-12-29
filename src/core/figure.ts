@@ -249,6 +249,27 @@ export interface Geometry {
   gone?: [number, number];
 }
 
+/**
+ * The highest place of a curve inside the frame, on the paper. Where a curve runs out of the frame, its highest point is outside, so one that
+ * stays inside goes first.
+ */
+export function highestIn(series: readonly Series[], g: Geometry): [number, number] | null {
+  let cut: [number, number] | null = null;
+  for (const s of series) {
+    let top: [number, number] | null = null;
+    let leaves = false;
+    for (let i = 0; i < s.x.length && !s.right; i++) {
+      if (!(s.x[i] >= g.xRange[0] && s.x[i] <= g.xRange[1]) || (g.gone && s.x[i] > g.gone[0] && s.x[i] < g.gone[1])) continue;
+      const y = g.py(s.y[i]);
+      if (y < g.top - 0.5) leaves = true;
+      else if (y < g.bottom + 0.5 && !(top && top[1] <= y)) top = [g.px(s.x[i]), y];
+    }
+    if (top && !leaves) return top;
+    cut ??= top;
+  }
+  return cut;
+}
+
 export interface Box {
   x: number;
   y: number;

@@ -1,6 +1,6 @@
 /** The tools beside the figure, and what each of them needs from the page. */
 
-import { renderFigure } from "../core/figure";
+import { highestIn, renderFigure } from "../core/figure";
 import { packPicture, packSpectrum } from "../core/pack";
 import { writeWork } from "../core/work";
 import { version } from "../../package.json";
@@ -215,14 +215,7 @@ export const notes = createNotes({
     // the plot may have grown to make space, so the place is one on the plot and not on the paper
     return at && now.geometry ? [at.x + width / 2, now.geometry.top + ((at.y + height / 2 - b.top) / (b.bottom - b.top)) * (now.geometry.bottom - now.geometry.top)] : null;
   },
-  summit() {
-    const g = now.geometry;
-    const s = now.drawn.find((q) => !q.right);
-    if (!g || !s) return null;
-    let best = -1;
-    for (let i = 0; i < s.x.length; i++) if (s.x[i] >= g.xRange[0] && s.x[i] <= g.xRange[1] && !(g.gone && s.x[i] > g.gone[0] && s.x[i] < g.gone[1]) && Number.isFinite(s.y[i]) && (best < 0 || s.y[i] > s.y[best])) best = i;
-    return best < 0 ? null : [g.px(s.x[best]), g.py(s.y[best])];
-  },
+  summit: () => now.geometry && highestIn(now.drawn, now.geometry),
 });
 
 export const micrographs = createMicrographs($("pictures"), $("analyse"), $("styling"), $<HTMLCanvasElement>("plate"), $("sketch"), $("tip"), {

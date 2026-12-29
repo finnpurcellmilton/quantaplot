@@ -238,7 +238,7 @@ describe("pores", () => {
   test("the report of pore sizes warns of its artefacts", () => {
     const { sweeps } = isothermOf(SILICA, { seed: 10 });
     const r = report(poreReport(asTrace({ ...sweeps![1], down: true }), "harkins", "log"));
-    expect(r.results[0]).toMatchObject({ name: "Pore diameter at the maximum" });
+    expect(r.results[0]).toMatchObject({ name: "Modal pore diameter" });
     expect(r.results[0].value).toMatch(/^(7\.[5-9]|8\.)\d* nm$/);
     expect(r.cautions.join(" ")).toMatch(/20 to 30% too small/);
     expect(r.written.result).toMatch(/: a modal pore diameter of [78]\.\d* nm \(maximum of dV\/dlog D\) and a volume of [\d.]+ cm\^\{3\}\/g for pores between [\d.]+ and [\d.]+ nm, from the desorption branch\.$/);

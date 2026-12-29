@@ -332,7 +332,7 @@ export function gasTools(p: Parts): GasTools {
       const mine = curves(all, one);
       if (mine.length < 2) return;
       const body = mine.map(({ s, t: o, f }) => [s.name, o.down ? "desorption" : "adsorption", full(modeOf(f, as), 3), full(f.volume, 3), figure(f.area), full((4000 * f.volume) / f.area, 3)]);
-      answer.append(el("h3", {}, "Every isotherm on the figure"), ...copyable(["Sample", "Branch", "Pore diameter at the maximum (nm)", "Pore volume (cm\u00b3/g)", "Pore surface area (m\u00b2/g)", "4V/A (nm)"], body, "pores-all"));
+      answer.append(el("h3", {}, "Every isotherm on the figure"), ...copyable(["Sample", "Branch", "Modal pore diameter (nm)", "Pore volume (cm\u00b3/g)", "Pore surface area (m\u00b2/g)", "4V/A (nm)"], body, "pores-all"));
     },
     view(): View | null {
       const all = usual();

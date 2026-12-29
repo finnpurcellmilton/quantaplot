@@ -226,7 +226,7 @@ export function poreReport(t: Isotherm, by: Curve, as: Heights, given: Given = {
   const mode = modeOf(f, as);
   const range = `${full(narrow, 2)} and ${full(wide, 3)} nm`;
   out.results.push(
-    { name: "Pore diameter at the maximum", value: `${full(mode, 3)} nm`, note: `where ${HEIGHTS[as === "width" ? "width" : "log"].words} is highest, from ${branch}` },
+    { name: "Modal pore diameter", value: `${full(mode, 3)} nm`, note: `where ${HEIGHTS[as === "width" ? "width" : "log"].words} is highest, from ${branch}` },
     { name: "Pore volume", value: `${full(f.volume, 3)} cm^{3}/g`, note: `between ${range}` },
     { name: "Pore surface area", value: `${figure(f.area)} m^{2}/g`, note: "for open cylinders" },
     { name: "Mean diameter, 4V/A", value: `${full((4000 * f.volume) / f.area, 3)} nm` },
@@ -242,7 +242,7 @@ export function poreReport(t: Isotherm, by: Curve, as: Heights, given: Given = {
   // a volume spread evenly over the whole range would have this height
   const even = f.volume / Math.log10(wide / narrow);
   if (mode < 1.25 * f.pores[f.pores.length - 1].width) out.cautions.push("The curve is highest at its narrow end, so most pores are narrower than this method can see. The t-plot gives their volume.");
-  else if (best.byLog < 3 * even) out.cautions.push("The curve has no clear peak, so the diameter at the maximum means little. The gaps between grains give such a broad curve too.");
+  else if (best.byLog < 3 * even) out.cautions.push("The curve has no clear peak, so the modal diameter means little. The gaps between grains give such a broad curve too.");
   else if (mode < 10) out.cautions.push("For pores narrower than about 10 nm, this method gives diameters that are 20 to 30% too small. Compare samples with it, and use a method from density functional theory (DFT) for the sizes themselves.");
   if (given.p0 === undefined && t.xUnit === "kPa") out.cautions.push("The file has no saturation pressure, so 1 atm was taken. The sizes of wide pores depend on it strongly.");
   if (t.gas?.gas === undefined) out.cautions.push("The file doesn\u2019t say which gas it was. This is for nitrogen at 77 K.");

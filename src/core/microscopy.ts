@@ -192,7 +192,7 @@ export function sizeReport(pictures: Picture[], of: SizeOf, curve: Bell): Report
   const hand = up || of === "lines" ? null : heldAgainst(used);
   const percent = (share: number) => `${sig(100 * Math.abs(share), Math.abs(share) < 0.1 ? 1 : 2)}%`;
   const less = Math.sqrt(Math.max(0, cv ** 2 - (100 * OUTLINE_ERROR) ** 2));
-  const what = { size: "the diameter of a circle with the same area as its outline", long: "the longest distance across its outline", short: "the shortest distance across its outline", lines: "the length of a line drawn across it", height: holes ? "how far its deepest point lies below the background around it" : "how far its highest point stands above the background around it" }[of];
+  const what = { size: "the diameter of a circle with the same area as its outline (area-equivalent diameter)", long: "the longest distance across its outline (maximum Feret diameter)", short: "the shortest distance across its outline (minimum Feret diameter)", lines: "the length of a line drawn across it", height: holes ? "how far its deepest point lies below the background around it" : "how far its highest point stands above the background around it" }[of];
   const steps = [
     of === "lines"
       ? `${s.n} line${s.n === 1 ? " was" : "s were"} drawn by hand on ${micrographs(used)}.`

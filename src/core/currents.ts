@@ -2,7 +2,7 @@ import { unitNow } from "./labels";
 import type { Prep } from "./prepare";
 import { rescaled, type Points } from "./process";
 import type { Kind, Recorded, Spectrum } from "./types";
-import { conventionOf } from "./voltammetry";
+import { loopOf } from "./voltammetry";
 
 /*
  * Potentials and currents: what the titles of their columns say, the units they are drawn in, and the electrodes that
@@ -64,7 +64,7 @@ export function asElectric(s: Spectrum): Spectrum {
   return {
     ...rest,
     // the current of a device is nearly the same there and back, and that of a voltammogram isn't
-    kind: x.vague && s.sweeps && conventionOf(s.sweeps) ? "cv" : x.kind,
+    kind: x.vague && s.sweeps && loopOf(s.sweeps) ? "cv" : x.kind,
     xUnit: "V",
     yUnit: y.scale === undefined ? "" : y.per ? "A/cm2" : "A",
     ...own(s),
@@ -78,6 +78,21 @@ export const GIVEN: Record<string, { by: number; unit: "A" | "A/cm2" }> = {
   A: { by: 1, unit: "A" }, mA: { by: 1e-3, unit: "A" }, "\u03bcA": { by: 1e-6, unit: "A" }, nA: { by: 1e-9, unit: "A" },
   "A/cm\u00b2": { by: 1, unit: "A/cm2" }, "mA/cm\u00b2": { by: 1e-3, unit: "A/cm2" }, "\u03bcA/cm\u00b2": { by: 1e-6, unit: "A/cm2" },
 };
+
+/* ---------- which way oxidation points ---------- */
+
+type Way = 1 | -1;
+/** What oxidation gives in the file: as it was settled, as a resistance was taken out, or as the curve looks (0 where it doesn't show it). */
+export function givesOf(p: Prep | undefined, looks: number): Way {
+  const turned = p?.flip ? -1 : 1;
+  if (p?.down !== undefined) return p.down ? (-turned as Way) : turned;
+  return looks && !p?.resistance ? (looks > 0 ? 1 : -1) : turned;
+}
+/** The steps once it is known what oxidation gives in the file. E \u2212 IR needs a current that is positive for it, whichever way that is drawn. */
+export function turnedSo(gives: Way, looks: number, flip: boolean, resistance: number | undefined): Prep {
+  const settled = flip || resistance || gives !== (looks || 1);
+  return { flip: flip || undefined, resistance, down: settled ? (gives < 0) !== flip : undefined };
+}
 
 /* ---------- units to draw them in ---------- */
 

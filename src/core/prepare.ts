@@ -94,8 +94,8 @@ export interface Prep {
   times?: number;
   /** For voltammograms: the resistance between the working and the reference electrode, which is still in the potentials. In \u03a9, or in \u03a9 cm\u00b2 for a current density. */
   resistance?: number;
-  /** Oxidation points down on the figure, so the current that the resistance is multiplied by has the other sign. */
-  down?: true;
+  /** Whether oxidation points down on the figure, so that the current by which the resistance is multiplied has the other sign. Undefined where nothing hangs on it, and what the curve looks like counts. */
+  down?: boolean;
   against?: Against;
   /** The current is turned over, so that oxidation points up, or the heat flow, so that heat that is set free counts as positive. */
   flip?: true;
@@ -192,7 +192,8 @@ export function tidyPrep(p: Prep): Prep | undefined {
     ...(p.inner && { inner: p.inner }),
     ...(p.blank && { blank: p.blank }),
     ...(p.flip && { flip: true as const }),
-    ...(p.resistance && p.resistance > 0 && { resistance: p.resistance, ...(p.down && { down: true as const }) }),
+    ...(p.resistance && p.resistance > 0 && { resistance: p.resistance }),
+    ...(p.down !== undefined && { down: p.down }),
     ...(p.against && { against: p.against }),
     ...(p.area && p.area > 0 && { area: p.area }),
     ...(p.mass && p.mass > 0 && { mass: p.mass }),
@@ -510,6 +511,7 @@ export function inShort(t: Pick<Preparable, "kind" | "xUnit" | "prep" | "average
     p.blank && `blank ${p.blank.name} ${isLight(t) ? "divided out" : "subtracted"}`,
     p.flip && canTurn(t) && `${t.kind === "dsc" ? "heat flow" : "current"} turned over`,
     p.resistance && canRefer(t) && `corrected for ${figureOf(p.resistance)} ${ohmsOf(t)}`,
+    p.down !== undefined && !p.flip && !p.resistance && canRefer(t) && `oxidation gives a ${p.down ? "negative" : "positive"} current`,
     p.against && canRefer(t) && `against ${p.against.to}`,
     p.area && canCharge(t) && t.yUnit !== "A/cm2" && `divided by ${figureOf(p.area)} cm^{2}`,
     p.area && isImpedance(t.kind) && t.yUnit !== "ohm cm2" && `times ${figureOf(p.area)} cm^{2}`,
@@ -570,7 +572,7 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
     if (isLight({ kind })) add(`divide ${blank}`, name, (of, many) => `${of} ${many ? "were" : "was"} divided by that of a blank (${blank}).`);
     else add(`blank ${blank} ${times}`, name, (of) => `The ${noun({ kind })} of a blank (${blank})${times === 1 ? "" : `, multiplied by ${times},`} was subtracted from ${lower(of)}.`);
   }
-  for (const { name, kind, xUnit, prep: p } of all) if (p?.flip && canCharge({ kind, xUnit })) add("flip", name, (of) => `The current was turned over in ${lower(of)}, so that oxidation gives a positive one.`);
+  for (const { name, kind, xUnit, prep: p } of all) if (p?.flip && canCharge({ kind, xUnit })) add(`flip ${p.down}`, name, (of) => `The current was turned over in ${lower(of)}, so that oxidation gives a ${p.down ? "negative" : "positive"} one.`);
   for (const { name, kind, prep: p } of all) if (p?.flip && kind === "dsc") add("turn", name, (of) => `The heat flow was turned over in ${lower(of)}, because the file gives heat that is set free as negative.`);
   for (const { name, kind, prep: p } of all) if (p?.mass && kind === "dsc") add(`mass ${p.mass}`, name, (of) => `The heat flow in ${lower(of)} was divided by the mass of the sample, ${figureOf(p.mass!)} mg.`);
   for (const { name, kind, xUnit, prep: p } of all) if (p?.whole !== undefined && canWhole({ kind, xUnit })) add(`whole ${p.whole}`, name, (of) => `The mass in ${lower(of)} is given in % of that at ${figureOf(p.whole!)}${NAMED[xUnit]}.`);

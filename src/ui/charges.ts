@@ -1,5 +1,5 @@
 import { conventionOf } from "../core/voltammetry";
-import { ELECTRODES, FERROCENE, GIVEN, isElectric, NERNST } from "../core/currents";
+import { ELECTRODES, FERROCENE, GIVEN, givesOf, isElectric, NERNST, turnedSo } from "../core/currents";
 import { isImpedance } from "../core/impedance";
 import { canRefer, canResist, canSpread, ohmsOf, setPrep, type Against, type Prep } from "../core/prepare";
 import type { Points } from "../core/process";
@@ -75,11 +75,17 @@ export function chargeForm() {
     if (impeded) return now.some(canSpread) ? [density("Area of the electrode (cm\u00b2)", "Area to multiply the impedance by, in square centimetres", "for \u03a9 cm\u00b2")] : [];
 
     const flipped = now.filter((t) => t.prep?.flip).length;
-    /** The way that oxidation points in the file: up, down, or nobody knows. */
-    const points = new Map(now.map((t) => [t, conventionOf(waysIn(all(), t)) * (t.prep?.flip ? -1 : 1)]));
-    const down = (t: Trace, flip: boolean): true | undefined => points.get(t)! * (flip ? -1 : 1) < 0 || undefined;
-    const turn = el("input", { type: "checkbox", id: "turn-current", checked: flipped === now.length, indeterminate: flipped > 0 && flipped < now.length, onchange: () => set((t) => ({ flip: turn.checked || undefined, down: down(t, turn.checked) })) });
-    out.push(el("label", { className: "check" }, turn, now.some((t) => t.kind === "cv") ? "Turn the current over, so that oxidation points up" : "Turn the current over"));
+    /** What oxidation gives in the file, as the curve looks: a positive current, a negative one, or nobody knows. */
+    const looks = new Map(now.map((t) => [t, conventionOf(waysIn(all(), t)) * (t.prep?.flip ? -1 : 1)]));
+    const gives = (t: Trace) => givesOf(t.prep, looks.get(t)!);
+    const given = common((t) => (t.kind === "cv" ? gives(t) : 0));
+    const turn = el("input", { type: "checkbox", id: "turn-current", checked: flipped === now.length, indeterminate: flipped > 0 && flipped < now.length, onchange: () => set((t) => (t.kind === "cv" ? turnedSo(gives(t), looks.get(t)!, turn.checked, t.prep?.resistance) : { flip: turn.checked || undefined })) });
+    out.push(el("label", { className: "check" }, turn, given ? `Turn the current over, so that oxidation points ${given > 0 ? "down" : "up"}` : "Turn the current over"));
+    if (now.some((t) => t.kind === "cv")) out.push(field("Oxidation gives", choice([...(given ? [] : [["", "Differs"] as [string, string]]), ["1", "A positive current"], ["-1", "A negative current"]], given ? String(given) : "", "Which current oxidation gives in the file", (v) => {
+      const way = v === "-1" ? -1 : 1;
+      // what was turned over for the wrong reason is turned back
+      if (v) set((t) => (t.kind === "cv" ? turnedSo(way, looks.get(t)!, way < 0 && Boolean(t.prep?.flip || t.prep?.resistance), t.prep?.resistance) : {}));
+    })));
 
     if (now.some((t) => canResist(t))) {
       const differs = common((t) => t.prep?.resistance) === undefined && now.some((t) => t.prep?.resistance);
@@ -87,13 +93,12 @@ export function chargeForm() {
       const perArea = units.some((u) => u.includes("cm"));
       out.push(box(`Resistance to take out (${units.join(" or ").replace("^{2}", "\u00b2")})`, `Resistance between the working and the reference electrode, in ohms${perArea ? units.length > 1 ? ", or in ohms times square centimetres for a current density" : " times square centimetres" : ""}`, common((t) => t.prep?.resistance), (v) => {
         // E \u2212 IR needs a current that is positive for oxidation, so it is turned over, unless it was turned back by hand
-        set((t) => {
-          if (!canResist(t)) return {};
-          const flip = Boolean(t.prep?.flip || (v && points.get(t)! < 0 && !t.prep?.down));
-          return { resistance: v, flip: flip || undefined, down: down(t, flip) };
-        });
+        set((t) => (canResist(t) ? turnedSo(gives(t), looks.get(t)!, Boolean(t.prep?.flip || ((v ?? 0) > 0 && gives(t) < 0 && !t.prep?.down)), v) : {}));
       }, differs ? "differs" : "0", "resistance"));
-      if (now.some((t) => canResist(t) && t.prep?.resistance && !points.get(t))) out.push(el("p", { className: "small" }, "These curves don\u2019t show which way oxidation points. It is taken to point up. If it doesn\u2019t, turn the current over."));
+      const resisted = now.filter((t) => canResist(t) && t.prep?.resistance);
+      if (resisted.some((t) => !looks.get(t))) out.push(el("p", { className: "small" }, "These curves don\u2019t show which way oxidation points. If it isn\u2019t what \u201cOxidation gives\u201d says, choose the other there. Otherwise the resistance is taken out the wrong way."));
+      // work that was saved before 0.35 can have the resistance the wrong way round
+      else if (resisted.some((t) => looks.get(t) !== gives(t))) out.push(el("p", { className: "warn", id: "looks-turned" }, "The curve looks as if oxidation pointed the other way. If that is so, the resistance was taken out the wrong way. Choose what \u201cOxidation gives\u201d in the file."));
       if (perArea) out.push(el("p", { className: "small" }, "For a current density, type the resistance in \u03a9 times the area of the electrode in cm\u00b2: 20 \u03a9 at an electrode of 0.07 cm\u00b2 is 1.4 \u03a9 cm\u00b2."));
     }
 

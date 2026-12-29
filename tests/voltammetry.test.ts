@@ -1,13 +1,13 @@
 import { describe, expect, test } from "vitest";
-import { ampsIn, asElectric, ELECTRODES, fittingUnit, NERNST, voltsIn, voltsLabel } from "../src/core/currents";
+import { ampsIn, asElectric, ELECTRODES, fittingUnit, givesOf, NERNST, turnedSo, voltsIn, voltsLabel } from "../src/core/currents";
 import { toCsv } from "../src/core/csv";
 import { cellOf, cellReport, efficiency } from "../src/core/device";
 import { unlike, yLabel } from "../src/core/labels";
-import { inShort, preparation, prepare, setPrep, tidyPrep, type Preparable } from "../src/core/prepare";
+import { inShort, preparation, prepare, setPrep, tidyPrep, type Prep, type Preparable } from "../src/core/prepare";
 import { backOf, diffusionOf, rateFit, rateOf, rateReport, redoxOf, redoxReport, type RatePoint } from "../src/core/redox";
 import { cyclesIn, sweepsApart } from "../src/core/sweeps";
 import type { Spectrum } from "../src/core/types";
-import { conventionOf, redoxPeaks, type Way } from "../src/core/voltammetry";
+import { conventionOf, loopOf, redoxPeaks, type Way } from "../src/core/voltammetry";
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
 import { caption, methods, type Shown } from "../src/core/writeup";
 import { exampleCv, voltammogram, type Cell } from "../src/example-cv";
@@ -109,7 +109,29 @@ describe("the peaks of a voltammogram", () => {
     expect(b.rows[0].ox!.top).toBeCloseTo(-a.ox!.top, 12);
     // the same there and back, as for a diode
     const x = Float64Array.from({ length: 50 }, (_, i) => i / 50);
-    expect(conventionOf([{ x, y: x, down: false }, { x, y: x, down: true }])).toBe(0);
+    expect(loopOf([{ x, y: x, down: false }, { x, y: x, down: true }])).toBe(0);
+    // one that was settled counts more than what the curve looks like
+    expect(redoxOf(waysOf(), { sign: -1 }).over).toBe(true);
+  });
+
+  /** A curve there and back from what flows at each potential, in mA. */
+  const loop = (from: number, to: number, up: (e: number) => number, back: (e: number) => number): Way[] => {
+    const x = Float64Array.from({ length: 251 }, (_, i) => from + ((to - from) * i) / 250);
+    return [false, true].map((down) => ({ x, y: x.map((e) => 1e-3 * (down ? back : up)(e)), down }));
+  };
+  test("oxidation belongs to the high potentials, also where more current flows on the way back", () => {
+    const rise = (e: number, at: number) => 1 / (1 + Math.exp((e - at) / 0.03));
+    const curves = {
+      "oxygen evolution": loop(1.2, 1.7, (e) => 0.05 + 10 ** ((e - 1.6) / 0.06), (e) => -0.05 + 1.2 * 10 ** ((e - 1.6) / 0.06)),
+      "oxygen reduction": loop(0.1, 1.05, (e) => 0.05 - 6 * rise(e, 0.88), (e) => -0.05 - 6 * rise(e, 0.85)),
+      "hydrogen evolution": loop(-0.35, 0, (e) => 0.05 - 0.04 * 10 ** (-e / 0.12), (e) => -0.05 - 0.03 * 10 ** (-e / 0.12)),
+    };
+    for (const ways of Object.values(curves)) {
+      expect([conventionOf(ways), conventionOf(turned(ways)), ...ways.map((w) => conventionOf([w]))]).toEqual([1, -1, 1, 1]);
+    }
+    // without a slope, what lies between the two ways tells
+    const charged = loop(0, 0.8, (e) => 0.05 + 1e-4 * e, () => -0.05);
+    expect([conventionOf(charged), conventionOf(turned(charged))]).toEqual([1, -1]);
   });
 
   test("a scan that begins with a reduction", () => {
@@ -355,8 +377,8 @@ describe("preparing potentials and currents", () => {
     expect(down.y[100]).toBeCloseTo(-1e-5, 12);
     const s = { ...over, prep: { resistance: 1000, down: true } } as unknown as Spectrum & Preparable;
     expect(preparation([s]).map((q) => q.text).join(" ")).toContain("with I positive for oxidation, which points down in the figure");
-    // without a resistance there is nothing to remember
-    expect(tidyPrep({ down: true })).toBeUndefined();
+    // the peaks are read from it as well, so it is kept without a resistance
+    expect([tidyPrep({ down: true }), tidyPrep({ down: undefined })]).toEqual([{ down: true }, undefined]);
   });
   test("a current density needs the resistance times the area, and every text says so", () => {
     // 0.1 mA through 0.07 cm\u00b2 and 1000 \u03a9 is 0.1 V, whichever way the current is given
@@ -373,6 +395,29 @@ describe("preparing potentials and currents", () => {
     const p = prepare(t, t, { resistance: 5000 });
     expect(p.notes.join()).toContain("more than the resistance can be");
     expect(Array.from(p.x).every((v, i) => !i || v >= p.x[i - 1])).toBe(true);
+  });
+  test("a resistance is taken out of E for an oxidation, whichever way it is drawn", () => {
+    const x = Float64Array.of(1.4, 1.5, 1.6);
+    /** The potential at 10 mA in the end, for a file in which oxidation gives this current. */
+    const at = (gives: number, p: Prep) => {
+      const t: Preparable = { kind: "cv", x, y: x.map((_, i) => gives * [1e-4, 1e-3, 1e-2][i]), xUnit: "V", yUnit: "A" };
+      return Number(prepare(t, t, p).x[2].toFixed(4));
+    };
+    for (const gives of [1, -1] as const) {
+      for (const flip of [false, true]) expect(at(gives, turnedSo(gives, gives, flip, 5))).toBe(1.55);
+    }
+    // where the curve was misread, what was said counts, and goes on counting when the current is turned over
+    const said = turnedSo(1, -1, false, 5);
+    expect([said, givesOf(said, -1), at(1, turnedSo(givesOf(said, -1), -1, true, 5))]).toEqual([{ flip: undefined, resistance: 5, down: false }, 1, 1.55]);
+    // nothing is kept where nothing hangs on it, and a curve that doesn't show it is taken to point up
+    expect([turnedSo(1, 1, false, undefined).down, turnedSo(1, 0, false, undefined).down, givesOf(undefined, 0), givesOf({ flip: true }, 0)]).toEqual([undefined, undefined, 1, -1]);
+    // work of 0.34 doesn't hold it, but it was turned over so that oxidation points up
+    expect(givesOf({ flip: true, resistance: 5 }, 1)).toBe(-1);
+    const t = { kind: "cv", name: "a", x, y: x, xUnit: "V", yUnit: "A" } as unknown as Spectrum & Preparable;
+    setPrep(t, turnedSo(1, 1, true, 5));
+    expect(preparation([t]).map((s) => s.text).join("\n")).toContain("so that oxidation gives a negative one");
+    const saved = writeWork({ pictures: [], controls: {}, view: { group: "V", unit: "V", normalise: "none", normaliseChosen: false }, structures: [], measure: {}, traces: [{ ...t, source: "", warnings: [], id: 1, visible: true, prep: { down: false } }] } as unknown as StoredWork, "0");
+    expect(readWork(saved).traces[0].prep).toEqual({ down: false });
   });
   test("each step is in the note on the list and in the methods text", () => {
     const t = { ...cv(), prep: undefined, readings: undefined } as unknown as Spectrum & Preparable;

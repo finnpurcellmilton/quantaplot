@@ -85,26 +85,52 @@ const LEVEL = 0.02;
 /** At the beginning of a sweep the electrode is charged, which takes a few hundredths of a second. */
 const CHARGING = 0.015;
 
-/** +1 where oxidation gives a positive current, and -1 for the other way of plotting it. The current is higher while the potential goes the way that makes it. */
-export function conventionOf(ways: Way[]): 1 | -1 | 0 {
+/** Goes through the potentials that a way up and a way down share, with the current of each. A way alone is compared with itself. */
+function facing(ways: Way[], see: (x: number, up: number, down: number) => void): void {
   const known = ways.filter((w) => w.down !== undefined);
   const [ups, downs] = [known.filter((w) => !w.down), known.filter((w) => w.down)];
-  if (!ups.length || !downs.length) return 0;
-  let [sum, all] = [0, 0];
-  for (const a of ups) {
-    for (const b of downs) {
-      const [lo, hi] = [Math.max(a.x[0], b.x[0]), Math.min(a.x[a.x.length - 1], b.x[b.x.length - 1])];
-      if (!(hi > lo)) continue;
-      for (let k = 1; k < 40; k++) {
-        const x = lo + ((hi - lo) * k) / 40;
-        const d = at(a, x) - at(b, x);
-        sum += d;
-        all += Math.abs(d);
-      }
+  const pairs = ups.length && downs.length ? ups.flatMap((a) => downs.map((b) => [a, b])) : known.map((a) => [a, a]);
+  for (const [a, b] of pairs) {
+    const [lo, hi] = [Math.max(a.x[0], b.x[0]), Math.min(a.x[a.x.length - 1], b.x[b.x.length - 1])];
+    if (!(hi > lo)) continue;
+    for (let k = 1; k < 40; k++) {
+      const x = lo + ((hi - lo) * k) / 40;
+      see(x, at(a, x), at(b, x));
     }
   }
-  // the current of a solar cell is the same both ways
+}
+
+/** +1 where the current is higher while the potential rises, and -1 where it is lower. It is 0 where it is nearly the same both ways, as that of a solar cell. */
+export function loopOf(ways: Way[]): 1 | -1 | 0 {
+  let [sum, all] = [0, 0];
+  facing(ways, (_, up, down) => {
+    sum += up - down;
+    all += Math.abs(up - down);
+  });
   return Math.abs(sum) <= 0.3 * all ? 0 : sum > 0 ? 1 : -1;
+}
+
+/**
+ * +1 where oxidation gives a positive current, -1 for the other way of plotting it, and 0 where the curve doesn't show it.
+ * Oxidation belongs to the high potentials, so the mean of both ways tells, if it rises or falls well beside what lies
+ * between them. If it doesn't, the current is higher while the potential goes the way that makes it. That alone would
+ * be wrong for catalysts, which often give more current on the way back.
+ */
+export function conventionOf(ways: Way[]): 1 | -1 | 0 {
+  let [n, x, y, xx, yy, xy, apart] = [0, 0, 0, 0, 0, 0, 0];
+  facing(ways, (e, up, down) => {
+    const mid = (up + down) / 2;
+    n++;
+    x += e;
+    y += mid;
+    xx += e * e;
+    yy += mid * mid;
+    xy += e * mid;
+    apart += Math.abs(up - down);
+  });
+  const [wide, high, both] = [xx - (x * x) / n, yy - (y * y) / n, xy - (x * y) / n];
+  if (wide > 0 && high > 0 && Math.abs(both) >= 0.4 * Math.sqrt(wide * high) && Math.sqrt(high / n) >= 0.1 * (apart / n)) return both > 0 ? 1 : -1;
+  return loopOf(ways);
 }
 
 function at(p: Points, x: number): number {
@@ -167,6 +193,8 @@ function eased({ u, z }: Pick<Run, "u" | "z">, reach: number): { z: Float64Array
 export interface Search {
   /** "line" takes no account of the peaks before a peak. */
   under?: "best" | "line";
+  /** Whether oxidation gives a positive or a negative current, where that was settled. Otherwise the curve tells. */
+  sign?: 1 | -1;
   /** Baselines that the user chose, by the potential of the peak, whether it is an oxidation, and where from and to. */
   typed?: { e: number; ox: boolean; range: [number, number] }[];
 }

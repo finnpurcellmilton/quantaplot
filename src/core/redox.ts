@@ -24,7 +24,7 @@ export interface Redox {
 
 /** The peaks of a curve in pairs. Only ways that are to be seen give any, but all of them count for the baselines. */
 export function redoxOf(ways: Way[], o: Search = {}, seen: (way: number) => boolean = () => true): Redox {
-  const said = conventionOf(ways);
+  const said = o.sign ?? conventionOf(ways);
   const sign = said || (ways.length === 1 && ways[0].down !== undefined ? lone(ways[0]) : 1);
   const all = redoxPeaks(ways, sign, o);
   const couples = couplesOf(all, ways, sign);

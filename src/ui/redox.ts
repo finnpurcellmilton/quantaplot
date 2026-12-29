@@ -52,11 +52,12 @@ export function redoxTools(p: Parts): RedoxTools {
   function redox(t: Trace): Redox {
     const ways = waysOf(t);
     const some = ways.some((w) => w.visible);
-    const key = JSON.stringify([t.id, set.under, set.typed, some && ways.map((w) => w.visible)]);
+    const sign = t.prep?.down === undefined ? undefined : t.prep.down ? -1 : 1;
+    const key = JSON.stringify([t.id, set.under, set.typed, sign, some && ways.map((w) => w.visible)]);
     const had = known.get(key);
     if (had && had.of.length === 2 * ways.length && had.of.every((v, i) => v === (i % 2 ? ways[i >> 1].y : ways[i >> 1].x))) return had.r;
     if (known.size > 200) known.clear();
-    const r = redoxOf(ways, { under: set.under, typed: set.typed }, (i) => !some || ways[i].visible);
+    const r = redoxOf(ways, { under: set.under, typed: set.typed, sign }, (i) => !some || ways[i].visible);
     known.set(key, { of: ways.flatMap((w) => [w.x, w.y]), r });
     return r;
   }
@@ -131,7 +132,7 @@ export function redoxTools(p: Parts): RedoxTools {
     if (missed) answer.append(el("p", { className: "warn" }, missed));
     missed = "";
     if (!r.rows.length) return say("No peak stands out in this voltammogram. A blank taken off under \u201cPrepare the data\u201d can bring a small one out.");
-    if (r.over) answer.append(el("p", { className: "small" }, "In this file oxidation gives a negative current. The peaks were read accordingly. \u201cTurn the current over\u201d under \u201cPrepare the data\u201d makes it point up."));
+    if (r.over) answer.append(el("p", { className: "small" }, "Here oxidation gives a negative current, and the peaks were read accordingly. Under \u201cPrepare the data\u201d you can turn the current over, or say that oxidation gives a positive one."));
     if (p.strict && set.at !== undefined && !nearIn(r.rows).length) return say(`No peak was found near ${volts(set.at, 2)} V.`);
     const a = about(t);
     const chosen = chosenIn(r.rows, a.energy !== undefined);

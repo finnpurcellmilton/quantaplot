@@ -599,21 +599,33 @@ export function runPeaks(p: Points, o: Integration): RunPeak[] {
   return [...all.filter((q) => q.height >= (o.least / 100) * top && !byHand.some((h) => q.t > h.from && q.t < h.to)), ...byHand].sort((x, y) => x.t - y.t);
 }
 
+/** A stretch without peaks, and from the lowest to the highest reading in it. */
+interface Calm {
+  h: number;
+  from: number;
+  to: number;
+}
+
 /**
  * The noise beside a peak: from the lowest to the highest reading in the nearest stretch without peaks. The stretch is
- * twenty widths long where the run has that much, and at least five.
+ * twenty widths long where the run has that much, and at least five. Where a peak that points down makes up the noise in it,
+ * the nearest stretch without one takes its place, and there is no noise to go by if there is none.
  */
-export function quiet(p: Points): (q: RunPeak) => { h: number; from: number; to: number } | undefined {
+export function quiet(p: Points): (q: RunPeak) => Calm | undefined {
   const r = ready(p);
   if (!r) return () => undefined;
-  const taken = limits(r, "suit").map((l) => [l.a, l.b]).sort((a, b) => a[0] - b[0]);
-  const gaps: [number, number][] = [];
-  let from = 0;
-  for (const [a, b] of [...taken, [p.x.length - 1, p.x.length - 1]]) {
-    if (a - from > 10) gaps.push([from, a]);
-    from = Math.max(from, b);
-  }
-  return (q) => {
+  const ups = limits(r, "suit").map((l) => [l.a, l.b]);
+  const downs = peaksDown(p, false).filter((d) => d.half !== undefined);
+  const between = (taken: number[][]): [number, number][] => {
+    const gaps: [number, number][] = [];
+    let from = 0;
+    for (const [a, b] of [...taken.sort((a, b) => a[0] - b[0]), [p.x.length - 1, p.x.length - 1]]) {
+      if (a - from > 10) gaps.push([from, a]);
+      from = Math.max(from, b);
+    }
+    return gaps;
+  };
+  const nearest = (q: RunPeak, gaps: [number, number][]): Calm | undefined => {
     const half = q.half ?? r.wide;
     const away = ([a, b]: [number, number]) => Math.max(0, p.x[a] - q.to, q.from - p.x[b]);
     for (const long of [20, 10, 5]) {
@@ -624,5 +636,14 @@ export function quiet(p: Points): (q: RunPeak) => { h: number; from: number; to:
       if (b - a > 10) return { h: swingIn(p.x, p.y, a, b), from: p.x[a], to: p.x[b] };
     }
     return undefined;
+  };
+  const gaps = between(ups);
+  const clear = downs.length ? between([...ups, ...downs.map((d) => [at(p.x, d.from), at(p.x, d.to)])]) : gaps;
+  return (q) => {
+    const near = nearest(q, gaps);
+    // a dip that is wide beside the stretch is the baseline
+    if (!near || !downs.some((d) => d.height > near.h / 2 && d.half! < (near.to - near.from) / 3 && d.t + d.half! > near.from && d.t - d.half! < near.to)) return near;
+    const other = nearest(q, clear);
+    return other && other.h > near.h ? near : other;
   };
 }

@@ -149,6 +149,25 @@ describe("finding the peaks of a run", () => {
     expect(h.h).toBeGreaterThan(1.5);
     expect(h.h).toBeLessThan(4);
   });
+
+  test("a peak that points down is no noise", () => {
+    const peaks = [{ t: 4, area: 600, sigma: 0.05 }, { t: 8, area: 400, sigma: 0.05 }];
+    const dips = [{ t: 2.5, area: -300, sigma: 0.07 }, { t: 6, area: -400, sigma: 0.07 }];
+    const read = (all: Peak[]) => {
+      const made = run(all, { noise: 0.5 });
+      return runPeaks(made, SUIT).map((p) => quiet(made)(p)!.h);
+    };
+    const [plain, beside] = [read(peaks), read([...peaks, ...dips])];
+    expect(beside).toHaveLength(2);
+    beside.forEach((h, i) => expect(h).toBeLessThan(1.3 * plain[i]));
+    // a broad peak needs a longer stretch than these dips leave, so there is no number, and the working says why
+    const broad = trace(run([{ t: 1, area: 200, sigma: 0.03 }, { t: 1.6, area: 200, sigma: 0.03 }, { t: 4, area: 2000, sigma: 0.2 }, ...[6, 7.5, 9].map((t) => ({ t, area: -400, sigma: 0.07 }))], { noise: 0.2 }));
+    const rows = runRows(broad, SUIT);
+    const row = peakNear(rows, 4)!;
+    expect(row.noise).toBeUndefined();
+    expect(runReport(broad, rows, row, SUIT).steps.join(" ")).toContain("no signal-to-noise ratio, because");
+    expect(rows[0].noise!.ratio).toBeGreaterThan(50);
+  });
 });
 
 describe("what the table of a run says", () => {

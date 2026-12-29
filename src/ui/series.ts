@@ -373,7 +373,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     }
     if (a.points) {
       const several = plotted(set).filter((t) => t.xUnit === "other").length;
-      const every: [string, string][] = several > 1 ? [["all", `All ${several} that are plotted, as repeats`]] : [];
+      const every: [string, string][] = several > 1 ? [["all", `${several === 2 ? "Both" : `All ${several}`} that are plotted, as repeats`]] : [];
       form.append(field("Trace", choice([...options(tables()), ...every], a.list.length > 1 ? "all" : String(a.list[0].id), "Trace whose points to use", (v) => {
         Object.assign(set, { all: v === "all", trace: v === "all" ? set.trace : Number(v), from: "", to: "", old: false, what: "", unit: "", title: "" });
         again();
@@ -495,7 +495,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     follow.made = made;
     follow.which.hidden = !sorts.length;
     const kinds = sorts.map((q): [string, string] => [q.name, `${flat(q.name)} (${q.of.length})`]);
-    follow.which.replaceChildren(field("Which samples", choice([["", `All ${sorts.length} kinds, each by itself`], ...kinds, ["all", "All, as one series"]], a.sort || (a.apart.length ? "" : "all"), "Which kind of samples to use", (v) => {
+    follow.which.replaceChildren(field("Which samples", choice([["", `${sorts.length === 2 ? "Both" : `All ${sorts.length}`} kinds, each by itself`], ...kinds, ["all", "All, as one series"]], a.sort || (a.apart.length ? "" : "all"), "Which kind of samples to use", (v) => {
       set.sort = v;
       again();
     })));

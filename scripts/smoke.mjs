@@ -2602,6 +2602,7 @@ async function series() {
   await which.selectOption("all");
   check("or all of them, which the working says", (await told()).includes("samples of 2 kinds are taken as one series"), await told());
   await which.selectOption("");
+  check("the list has both kinds, and all as one series", (await which.locator("option").allInnerTexts()).join("|") === "Both kinds, each by itself|Bare (6)|Coated (6)|All, as one series", (await which.locator("option").allInnerTexts()).join("|"));
   await page.click("#keep-series");
   await page.click('#tabs button:text-is("Other")');
   const kept = await page.locator("#list .name").evaluateAll((l) => l.map((b) => b.value));

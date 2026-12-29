@@ -57,10 +57,10 @@ export function nmrTools(p: Parts): NmrTools {
 
   const spectra = () => host.traces().filter(hasNmr);
   const current = () => pick(set.trace, spectra()) as Trace & NmrTrace;
-  const listOf = (t: Trace & NmrTrace): Listed[] => set.lists.find((l) => l.id === t.id)?.items ?? suggested(t);
   const countedOf = (t: Trace): Counted | undefined => set.counted.find((c) => c.id === t.id);
   /** The structure on the figure is of the only proton spectrum there. */
   const compoundOf = (t: Trace & NmrTrace) => (t.nmr.nucleus === "1H" && spectra().filter((q) => q.nmr!.nucleus === "1H").length === 1 ? host.compound() : undefined);
+  const listOf = (t: Trace & NmrTrace): Listed[] => set.lists.find((l) => l.id === t.id)?.items ?? suggested(t, countedOf(t), compoundOf(t));
   const rows = (t: Trace & NmrTrace): SignalRow[] => rowsOf(t, listOf(t), countedOf(t), compoundOf(t));
   function keepList(t: Trace, items: Listed[]): void {
     const there = new Set(spectra().map((q) => q.id));

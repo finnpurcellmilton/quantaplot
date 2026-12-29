@@ -230,6 +230,51 @@ describe("weak signals", () => {
   });
 });
 
+describe("signals of less than half an H", () => {
+  const ethyl: Group[] = [chloroform, { ppm: 7.9, n: 2, by: [[1, 8.7]] }, { ppm: 6.9, n: 2, by: [[1, 8.7]] }, { ppm: 4.3, n: 2, by: [[3, 7.1]] }, { ppm: 1.37, n: 3, by: [[2, 7.1]] }];
+  const grease: Group[] = [{ ppm: 3.67, n: 0.41 }, { ppm: 1.26, n: 0.3 }];
+  const right = /7\.90 \(d, J = 8\.7 Hz, 2H\), 6\.90 \(d, J = 8\.7 Hz, 2H\), 4\.30 \(q, J = 7\.1 Hz, 2H\), 1\.37 \(t, J = 7\.1 Hz, 3H\)\.$/;
+  const tick = (t: NmrTrace, ppm: number) => suggested(t).map((s) => (s.from < ppm && s.to > ppm ? { ...s, skip: undefined } : s));
+
+  it("stay out of the line for a paper, however tall they are, and are named", () => {
+    const t = spectrum([...ethyl, ...grease]);
+    expect(Math.max(...linesOf(t).peaks.filter((q) => q.at > 3.6 && q.at < 3.7).map((q) => q.height))).toBeGreaterThan(0.2 * Math.max(...t.y));
+    expect(paperText(t, listed(t))).toMatch(right);
+    expect(asides(t)).toEqual(["7.26", "3.67", "1.26"]);
+    expect(said(t)).toContain("2 signals of less than half an H each, as of impurities, are in the list but not counted: 3.67 and 1.26 ppm. Tick one if it is from your sample.");
+    expect(said(spectrum([...ethyl, grease[0]]))).toContain("The signal at 3.67 ppm is less than half an H, as of an impurity, and isn\u2019t counted. Tick it if it is from your sample.");
+    // ticked, it is there as it was, and the others keep their numbers
+    expect(paperText(t, rowsOf(t, tick(t, 3.67)))).toMatch(/4\.30 \(q, J = 7\.1 Hz, 2H\), 3\.67 \(s, 0\.4H\), 1\.37 \(t, J = 7\.1 Hz, 3H\)\.$/);
+  });
+
+  it("follow a number that was typed, and the formula", () => {
+    const t = spectrum([...ethyl, ...grease]);
+    const { from, to } = suggested(t).find((s) => s.from < 1.26 && s.to > 1.26)!;
+    const counts = (list: ReturnType<typeof suggested>) => list.filter((s) => !s.skip).length;
+    expect(counts(suggested(t))).toBe(4);
+    expect(counts(suggested(t, { from, to, n: 3 }))).toBe(6);
+    expect(counts(suggested(t, undefined, { formula: "C9H9FO2", H: 9, loose: 0 }))).toBe(4);
+    // a list that somebody changed stays as it is, and what is left out by it is said
+    const broad = spectrum([...ethyl, { ppm: 1.05, n: 9, width: 0.8 }, { ppm: 5.6, n: 0.3, width: 12 }]);
+    const row = listed(broad).find((r) => Math.abs(r.at - 5.6) < 0.05)!;
+    expect([row.weak, row.item.skip]).toEqual([true, true]);
+    const typed = rowsOf(broad, suggested(broad), { from: row.from, to: row.to, n: 1 });
+    expect(doubtsAbout(broad, typed).join(" ")).toMatch(/The weak signal at 5\.[56]\d ppm stands for half an H or more and isn\u2019t counted\. Tick it if it is from your sample\./);
+  });
+
+  it("aren't those of a small part of a large molecule", () => {
+    const chain = (units: number) => spectrum([chloroform, { ppm: 3.64, n: 4 * units, width: 2 }, { ppm: 3.38, n: 3 }, { ppm: 4.22, n: 2, by: [[2, 4.8]] }]);
+    expect(counted(chain(20))).toEqual(["4.22", "3.64", "3.38"]);
+    // the ends of a longer one are as small as impurities, until somebody says how many H one of them is
+    const long = chain(45);
+    expect(said(long)).toContain("2 signals of less than half an H each");
+    const { from, to } = suggested(long).find((s) => s.from < 3.38 && s.to > 3.38)!;
+    const typed = { from, to, n: 3 };
+    const n = rowsOf(long, suggested(long, typed), typed).filter((r) => !r.item.skip).map((r) => r.n);
+    [3, 180, 2].forEach((v, i) => expect(Math.abs(n[i] / v - 1)).toBeLessThan(0.05));
+  });
+});
+
 describe("the scale of a list that somebody changes", () => {
   const anisaldehyde: Group[] = [chloroform, { ppm: 9.88, n: 1 }, { ppm: 7.83, n: 2, by: [[1, 8.7]] }, { ppm: 7, n: 2, by: [[1, 8.7]] }, { ppm: 3.88, n: 3 }];
   const usual = ["9.9 1H", "7.8 2H", "7.0 2H", "3.9 3H"];

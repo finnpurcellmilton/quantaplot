@@ -8,6 +8,7 @@ import { convertX, family, isWide } from "../core/units";
 import { pm } from "../core/valued";
 import { figure } from "../core/working";
 import { choice, copyable, el } from "./dom";
+import { ends } from "./ends";
 import { formulaBox } from "./ownbox";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
 
@@ -88,17 +89,10 @@ export function formulaTool(p: Parts): ToolPanel {
     const range = typeof q.part === "string" ? rangeNow(set) : q.part.range;
     const u = q.r.xSide.unit.replace(/\^\{([^{}]*)\}/g, "^$1");
     const units = u ? ` (${u})` : "";
-    const end = (i: 0 | 1, label: string) => {
-      const b = el("input", { type: "number", step: "any", value: range ? String(Number(range[i].toPrecision(5))) : "" });
-      b.setAttribute("aria-label", label);
-      b.onchange = () => {
-        const now: [number, number] = [...(range ?? [0, 0])];
-        now[i] = Number(b.value);
-        if (now[1] > now[0]) Object.assign(set, { range: now, unit: host.unit() });
-        again();
-      };
-      return b;
-    };
+    const [from, to] = ends(["Fit from", "Fit to"], range, (v) => String(Number(v.toPrecision(5))), (now) => {
+      Object.assign(set, { range: now, unit: host.unit() });
+      again();
+    });
     const [law, weigh, wide, ...rest] = box.build();
     form.append(
       field("Trace", choice(options(list()), String(t.id), "Trace to fit", (v) => {
@@ -107,8 +101,8 @@ export function formulaTool(p: Parts): ToolPanel {
         again();
       })),
       law, weigh, wide, ...rest,
-      field(`Fit from${units}`, end(0, "Fit from")),
-      field(`to${units}`, end(1, "Fit to")),
+      field(`Fit from${units}`, from),
+      field(`to${units}`, to),
       field("Dragging on the plot", choice([["fit", "Sets the range to fit"], ["zoom", "Zooms"]], set.drag, "What dragging does", (v) => {
         set.drag = v as "fit" | "zoom";
         host.redraw();

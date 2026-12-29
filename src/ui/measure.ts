@@ -25,6 +25,7 @@ import { crossTool } from "./crosspeaks";
 import { diffusionTool } from "./diffusion";
 import { dotsTool } from "./dots";
 import { elementsTool } from "./elements";
+import { ends } from "./ends";
 import { gTool } from "./gfactor";
 import { heatTool } from "./heat";
 import { lifetimeTool } from "./lifetime";
@@ -549,17 +550,10 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       gap.range = undefined;
       again();
     };
-    const end = (i: 0 | 1, label: string) => {
-      const box = el("input", { type: "number", step: "0.01", value: range ? range[i].toFixed(3) : "" });
-      box.setAttribute("aria-label", label);
-      box.onchange = () => {
-        const now: [number, number] = [...(range ?? [0, 0])];
-        now[i] = Number(box.value);
-        if (now[1] > now[0] && now[0] > 0) gap.range = now;
-        again();
-      };
-      return box;
-    };
+    const [from, to] = ends(["Fit from, in eV", "Fit to, in eV"], range, (v) => v.toFixed(3), (now) => {
+      gap.range = now;
+      again();
+    }, { step: "0.01", above: 0 });
     form.append(
       field("Trace", choice(options(list), String(t.id), "Trace for the Tauc plot", (v) => {
         gap.trace = Number(v);
@@ -577,8 +571,8 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
         gap.drag = v as "fit" | "zoom";
         host.redraw();
       })),
-      field("Fit from (eV)", end(0, "Fit from, in eV")),
-      field("to (eV)", end(1, "Fit to, in eV")),
+      field("Fit from (eV)", from),
+      field("to (eV)", to),
     );
     if (gap.range) form.append(el("button", { type: "button", className: "quiet", onclick: fresh }, "Suggest a range"));
   }

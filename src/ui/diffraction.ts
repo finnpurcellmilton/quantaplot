@@ -13,6 +13,7 @@ import { convertX, toQ, toTwoTheta } from "../core/units";
 import { asAngles, xrdPeaks, type XrdPeak } from "../core/xrdpeaks";
 import { crystalNamed, crystals, ownCrystals } from "./book";
 import { choice, el, pointing, rich, table } from "./dom";
+import { ends } from "./ends";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
 
 const plain = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
@@ -287,17 +288,10 @@ export function diffractionTools(p: Parts): DiffractionTools {
     if (!patterns().length || !chosen(current()).length) return;
     const t = current();
     const range = rangeOf(t, chosen(t));
-    const end = (i: 0 | 1, label: string) => {
-      const box = el("input", { type: "number", step: "0.5", value: range[i].toFixed(1) });
-      box.setAttribute("aria-label", label);
-      box.onchange = () => {
-        const now: [number, number] = [...range];
-        now[i] = Number(box.value);
-        if (now[1] > now[0]) set.range = now;
-        again();
-      };
-      return box;
-    };
+    const [from, to] = ends(["Fit from, in degrees", "Fit to, in degrees"], range, (v) => v.toFixed(1), (now) => {
+      set.range = now;
+      again();
+    }, { step: "0.5" });
     const toggle = (key: "height" | "strain" | "loose" | "parts") => (on: boolean) => {
       set[key] = on;
       again();
@@ -314,8 +308,8 @@ export function diffractionTools(p: Parts): DiffractionTools {
     };
     form.append(
       traceField(),
-      field("Fit from (\u00b0)", end(0, "Fit from, in degrees")),
-      field("to (\u00b0)", end(1, "Fit to, in degrees")),
+      field("Fit from (\u00b0)", from),
+      field("to (\u00b0)", to),
       field("Terms of the background", redo(terms, "terms")),
       field("K, for the shape", redo(number(set.K, "Scherrer constant K", () => {}), "K")),
       field("Width from the instrument (\u00b0)", redo(number(set.instrument, "Width of a line from the diffractometer alone, in degrees", () => {}, "0.1"), "instrument")),

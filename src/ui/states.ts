@@ -11,6 +11,7 @@ import { fitStates, MOST, overOthers, type LineShape, type StatesFit, type State
 import type { Trace } from "../core/trace";
 import { figure } from "../core/working";
 import { choice, copyable, el, rich, table } from "./dom";
+import { ends } from "./ends";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
 
 /** A state as it was typed. */
@@ -142,17 +143,7 @@ export function statesTool(p: Parts): ToolPanel {
       own(t)[key] = v;
       again();
     };
-    const end = (i: 0 | 1, label: string) => {
-      const box = el("input", { type: "number", step: "any", value: String(range[i]) });
-      box.setAttribute("aria-label", label);
-      box.onchange = () => {
-        const now: [number, number] = [...range];
-        now[i] = Number(box.value);
-        if (now[1] > now[0]) change("range", now);
-        else again();
-      };
-      return box;
-    };
+    const [from, to] = ends(["Fit from", "Fit to"], range, String, (now) => change("range", now));
     const split = el("input", { type: "number", step: "any", min: "0", value: w.split, placeholder: pair ? pair.split.toFixed(2) : "" });
     split.setAttribute("aria-label", "Distance of the two lines in eV");
     split.onchange = () => change("split", split.value);
@@ -172,8 +163,8 @@ export function statesTool(p: Parts): ToolPanel {
             ...(w.lines === "one" ? [] : [field("Distance of the two (eV)", split)]),
           ]
         : []),
-      field("Fit from (eV)", end(0, "Fit from")),
-      field("to (eV)", end(1, "Fit to")),
+      field("Fit from (eV)", from),
+      field("to (eV)", to),
       field("Dragging on the plot", choice([["fit", "Sets the range to fit"], ["zoom", "Zooms"]], set.drag, "What dragging does", (v) => {
         set.drag = v as typeof set.drag;
         host.redraw();

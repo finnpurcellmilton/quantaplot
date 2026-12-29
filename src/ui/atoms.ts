@@ -14,6 +14,7 @@ import { plain } from "../core/ink";
 import { figure } from "../core/working";
 import { baseName } from "../readers/columns";
 import { choice, copyable, el, rich, table } from "./dom";
+import { ends } from "./ends";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
 
 /** What was changed by hand for one line of one trace. */
@@ -182,17 +183,7 @@ export function atomsTool(p: Parts): ToolPanel {
       form.append(field("Elements, or lines such as Mg 2p", box));
     }
     if (one) {
-      const end = (i: 0 | 1, label: string) => {
-        const box = el("input", { type: "number", step: "any", value: String(one.range[i]) });
-        box.setAttribute("aria-label", label);
-        box.onchange = () => {
-          const now: [number, number] = [...one.range];
-          now[i] = Number(box.value);
-          if (now[1] > now[0]) change(one, { range: now });
-          else again();
-        };
-        return box;
-      };
+      const [from, to] = ends(["Area from", "Area to"], one.range, String, (range) => change(one, { range }));
       form.append(
         field("Line on the plot", choice(all.map((q): [string, string] => [keyOf(q.line), lineNamed(q.line, all)]), keyOf(one), "Line on the plot", (v) => {
           set.line = v;
@@ -200,8 +191,8 @@ export function atomsTool(p: Parts): ToolPanel {
           again();
         })),
         field(`Background under ${nameOf(one.core)}`, choice(GROUNDS, one.ground, "Background", (v) => change(one, { ground: v }))),
-        field("Area from (eV)", end(0, "Area from")),
-        field("to (eV)", end(1, "Area to")),
+        field("Area from (eV)", from),
+        field("to (eV)", to),
       );
       if (ownOf(one.trace as Trace, one.core)?.range) form.append(el("button", { type: "button", className: "quiet", onclick: () => change(one, { range: undefined }) }, "Suggest a range"));
     }

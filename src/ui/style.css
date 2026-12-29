@@ -72,6 +72,7 @@ button:disabled { opacity: .45; cursor: default; }
 label { display: block; color: var(--soft); font-size: .87rem; }
 label input:not([type="checkbox"]), label select, label textarea { display: block; width: 100%; margin-top: .2rem; color: var(--ink); font-size: .95rem; }
 input:not([type="checkbox"], [type="color"], [type="file"], [type="range"]), select, textarea { padding: .35rem .5rem; border: 1px solid var(--edge); border-radius: 6px; background: var(--field); min-width: 0; }
+:is(input, textarea)[aria-invalid="true"] { border-color: var(--warn-edge); }
 textarea { resize: vertical; }
 .check { display: flex; gap: .5rem; align-items: baseline; color: var(--ink); font-size: .92rem; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
@@ -385,6 +386,7 @@ tr[data-x]:hover > * { background: color-mix(in srgb, var(--accent) 9%, transpar
 .range { flex: 0 1 13rem; color: var(--soft); font-size: .87rem; }
 .range > div { display: flex; align-items: center; gap: .45rem; margin-top: .2rem; }
 .range input { flex: 1 1 0; width: 0; color: var(--ink); font-size: .95rem; }
+.form > .warn { flex: 1 1 100%; margin: 0; }
 .form > label.check, .fields > label.check { flex: 0 1 auto; padding-bottom: .4rem; }
 .form fieldset { flex: 1 1 100%; padding-top: .8rem; border-top: 1px solid var(--edge); justify-items: start; }
 .form fieldset > div { width: 100%; }

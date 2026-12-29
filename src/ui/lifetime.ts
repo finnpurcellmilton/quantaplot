@@ -5,6 +5,7 @@ import { SHAPE_NAME, SHAPES, SYMBOLS, type Shape } from "../core/spread";
 import { convertX } from "../core/units";
 import { figure } from "../core/working";
 import { choice, copyable, el, rich, table } from "./dom";
+import { ends } from "./ends";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 
@@ -69,17 +70,10 @@ export function lifetimeTool(p: Parts): ToolPanel {
     const t = current();
     const r = solve(t);
     const range = typeof r === "string" ? set.range : r.range;
-    const end = (i: 0 | 1, label: string) => {
-      const box = el("input", { type: "number", step: "any", value: range ? String(Number(to(range[i]).toPrecision(5))) : "" });
-      box.setAttribute("aria-label", label);
-      box.onchange = () => {
-        const now: [number, number] = [...(range ?? [0, 0])];
-        now[i] = convertX(Number(box.value), unit(), "ns");
-        if (now[1] > now[0]) set.range = now;
-        again();
-      };
-      return box;
-    };
+    const [first, last] = ends(["Fit from", "Fit to"], range, (v) => String(Number(to(v).toPrecision(5))), (now) => {
+      set.range = now;
+      again();
+    }, { read: (typed) => convertX(Number(typed), unit(), "ns") });
     const u = timeUnit(convertX(1, unit(), "ns")).name;
     form.append(
       field("Decay", choice(options(decays()), String(t.id), "Decay to fit", (v) => {
@@ -102,8 +96,8 @@ export function lifetimeTool(p: Parts): ToolPanel {
         set.drag = v as "fit" | "zoom";
         host.redraw();
       })),
-      field(`Fit from (${u})`, end(0, "Fit from")),
-      field(`to (${u})`, end(1, "Fit to")),
+      field(`Fit from (${u})`, first),
+      field(`to (${u})`, last),
       field("Quantum yield (%)", number(set.phi, "Quantum yield in percent, for the rate constants", (v) => (set.phi = v), "optional")),
     );
     if (set.range) form.append(el("button", { type: "button", className: "quiet", onclick: () => ((set.range = undefined), again()) }, "Suggest a range"));

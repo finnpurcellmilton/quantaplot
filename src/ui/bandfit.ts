@@ -8,6 +8,7 @@ import type { Trace } from "../core/trace";
 import { isTime, isInfrared } from "../core/units";
 import { figure } from "../core/working";
 import { choice, copyable, el, rich, table } from "./dom";
+import { ends } from "./ends";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
 
 const SHAPES: [Shape, string][] = [
@@ -69,17 +70,10 @@ export function bandTool(p: Parts): ToolPanel {
     const range = typeof r === "string" ? set.range : r.range;
     const u = unitName(axisOf(t));
     const units = u ? ` (${u.replace(/\^\{(.*)\}/, "\u207b\u00b9")})` : "";
-    const end = (i: 0 | 1, label: string) => {
-      const box = el("input", { type: "number", step: "any", value: range ? String(Number(range[i].toPrecision(5))) : "" });
-      box.setAttribute("aria-label", label);
-      box.onchange = () => {
-        const now: [number, number] = [...(range ?? [0, 0])];
-        now[i] = Number(box.value);
-        if (now[1] > now[0]) set.range = now;
-        again();
-      };
-      return box;
-    };
+    const [from, to] = ends(["Fit from", "Fit to"], range, (v) => String(Number(v.toPrecision(5))), (now) => {
+      set.range = now;
+      again();
+    });
     const at = el("input", { type: "text", value: set.at, placeholder: u === "eV" ? "optional, such as 2.05, 2.31" : "optional, such as 1580, 1620" });
     at.setAttribute("aria-label", "Positions to start from");
     at.onchange = () => {
@@ -105,8 +99,8 @@ export function bandTool(p: Parts): ToolPanel {
         set.drag = v as "fit" | "zoom";
         host.redraw();
       })),
-      field(`Fit from${units}`, end(0, "Fit from")),
-      field(`to${units}`, end(1, "Fit to")),
+      field(`Fit from${units}`, from),
+      field(`to${units}`, to),
       field(`Start from bands at${units}`, at),
     );
     if (set.range) form.append(el("button", { type: "button", className: "quiet", onclick: () => ((set.range = undefined), again()) }, "Suggest a range"));

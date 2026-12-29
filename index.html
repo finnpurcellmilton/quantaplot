@@ -11,10 +11,10 @@
   <body>
     <a id="skip" href="#">Skip to the figure</a>
     <header class="top">
-      <h1><img src="./icon.svg" alt="" width="26" height="26" />Quantaplot</h1>
+      <h1><img src="./icon.svg" alt="" width="24" height="24" />Quantaplot</h1>
       <nav id="pages" aria-label="Pages"><a href="#spectra">Figure</a><a href="#chemistry">Equations and structures</a></nav>
-      <p>Your files stay on this computer.</p>
-      <nav aria-label="Help"><a id="version" href="https://github.com/finnpurcellmilton/quantaplot/blob/main/CHANGELOG.md" target="_blank" rel="noopener" title="What is new"></a><a id="help" href="https://github.com/finnpurcellmilton/quantaplot/blob/main/docs/README.md" target="_blank" rel="noopener">Help</a><a href="https://github.com/finnpurcellmilton/quantaplot/issues/new/choose" target="_blank" rel="noopener">Report a problem</a></nav>
+      <p data-icon="lock">Your files stay on this computer.</p>
+      <nav aria-label="Help"><a id="version" href="https://github.com/finnpurcellmilton/quantaplot/blob/main/CHANGELOG.md" target="_blank" rel="noopener" title="What is new"></a><a id="help" data-icon="help" href="https://github.com/finnpurcellmilton/quantaplot/blob/main/docs/README.md" target="_blank" rel="noopener">Help</a><a data-icon="flag" href="https://github.com/finnpurcellmilton/quantaplot/issues/new/choose" target="_blank" rel="noopener">Report a problem</a></nav>
     </header>
 
     <p id="not-started" class="warn" role="alert" hidden>Quantaplot can’t run in this browser, most likely because it is too old. Use Safari 18.4, Firefox 127, Chrome 111, Edge 111 or a newer version. If yours is new enough, load the page again.</p>
@@ -23,32 +23,39 @@
 
     <main id="page-figure">
       <section class="traces" aria-labelledby="h-traces">
-        <h2 id="h-traces">Traces</h2>
-        <div class="row">
-          <button type="button" id="add" class="primary">Open files</button>
-          <button type="button" id="add-folder" class="quiet" title="NMR spectrometers write a folder for each experiment">Open a folder</button>
-          <button type="button" id="clear" class="quiet" hidden>Remove all</button>
-          <button type="button" id="add-bars" class="quiet" title="Type or paste numbers that belong to names, such as samples" hidden>+ Bar chart</button>
-          <button type="button" id="untick" class="quiet" title="They stay in the list" hidden>Untick all</button>
-          <button type="button" id="sort" class="quiet" title="By the times or amounts in the names, or else by the names" hidden>Put in order</button>
+        <!-- all that can be put on the figure -->
+        <div class="rail">
+          <div class="group" role="group" aria-label="Open">
+            <button type="button" id="add" data-icon="open">Open files</button>
+            <button type="button" id="add-folder" data-icon="folder" title="NMR spectrometers write a folder for each experiment">Open a folder</button>
+            <button type="button" id="add-bars" data-icon="bars" title="Type or paste numbers that belong to names, such as samples" hidden>+ Bar chart</button>
+          </div>
+          <div id="note-kinds" class="group" role="group" aria-label="Notes on the figure"></div>
+          <div class="group"><button type="button" id="add-structure" data-icon="ring6" title="Draw a molecule on the figure, or open a file of one">Add a structure</button></div>
           <input type="file" id="file" multiple hidden />
           <input type="file" id="folder" webkitdirectory hidden />
         </div>
-        <div id="problems" role="status" aria-live="polite"></div>
-        <ul id="list" class="items"></ul>
-        <ul id="others" class="items"></ul>
-        <h2 id="h-pictures" hidden>Micrographs</h2>
-        <ul id="pictures" class="items"></ul>
-        <ul id="panel-list" class="items"></ul>
-        <div id="notes" hidden>
-          <h2>Notes on the figure</h2>
-          <div id="note-kinds" class="row"></div>
-          <ul id="note-list" class="items"></ul>
-        </div>
-        <div id="structures" hidden>
-          <h2>Structures</h2>
-          <button type="button" id="add-structure">Add a structure</button>
-          <ul id="molecules" class="items"></ul>
+        <!-- and all that is on it -->
+        <div class="lists">
+          <div class="head">
+            <h2 id="h-traces">Traces</h2>
+            <button type="button" id="clear" class="quiet" hidden>Remove all</button>
+            <button type="button" id="untick" class="quiet" title="They stay in the list" hidden>Untick all</button>
+            <button type="button" id="sort" class="quiet" title="By the times or amounts in the names, or else by the names" hidden>Put in order</button>
+          </div>
+          <ul id="list" class="items"></ul>
+          <ul id="others" class="items"></ul>
+          <h2 id="h-pictures" hidden>Micrographs</h2>
+          <ul id="pictures" class="items"></ul>
+          <ul id="panel-list" class="items"></ul>
+          <div id="notes" hidden>
+            <h2>Notes on the figure</h2>
+            <ul id="note-list" class="items"></ul>
+          </div>
+          <div id="structures" hidden>
+            <h2>Structures</h2>
+            <ul id="molecules" class="items"></ul>
+          </div>
         </div>
       </section>
 
@@ -58,82 +65,90 @@
             <div id="panels" role="group" aria-label="Panels of the figure" hidden></div>
             <div id="tabs" class="segments" role="group" aria-label="Which traces to plot" hidden></div>
             <div id="steps" role="group" aria-label="Undo and redo" hidden>
-              <button type="button" id="undo" class="quiet" title="Ctrl+Z" disabled>&#x21b6; Undo</button>
-              <button type="button" id="redo" class="quiet" title="Ctrl+Y" disabled>&#x21b7; Redo</button>
+              <button type="button" id="undo" class="quiet" data-icon="undo" title="Ctrl+Z" disabled>Undo</button>
+              <button type="button" id="redo" class="quiet" data-icon="redo" title="Ctrl+Y" disabled>Redo</button>
             </div>
           </div>
+          <div id="problems" role="status" aria-live="polite"></div>
           <div id="empty">
-            <p class="what"><strong>Plot and measure the data of a chemistry lab in your browser.</strong> You get a figure, numbers with their working, and a caption and methods text for Word. It is free and open source, and there is nothing to install.</p>
-            <h2>Drop your files here</h2>
-            <div class="row"><button type="button" id="open2" class="primary">Open files</button><button type="button" id="folder2">Open a folder</button></div>
-            <p class="or">New to this? <a href="https://github.com/finnpurcellmilton/quantaplot/blob/main/docs/first-day.md" target="_blank" rel="noopener">Your first day</a> leads through a figure, a quantum yield and a series of samples, with practice files.</p>
+            <div class="hero">
+              <div class="what">
+                <p class="claim">Plot and measure your chemistry data</p>
+                <p>Open the files of your instrument. You get a figure for print, the numbers with their working, and a caption and methods text for Word. It runs in your browser, it is free and open source, and there is nothing to install.</p>
+                <p class="or" data-icon="start">New to this? <a href="https://github.com/finnpurcellmilton/quantaplot/blob/main/docs/first-day.md" target="_blank" rel="noopener">Your first day</a> leads through a figure, a quantum yield and a series of samples, with practice files.</p>
+              </div>
+              <div class="target">
+                <h2>Drop your files here</h2>
+                <div class="row"><button type="button" id="open2" class="primary" data-icon="open">Open files</button><button type="button" id="folder2" data-icon="folder">Open a folder</button></div>
+                <p class="or">No data yet? <button type="button" id="to-chemistry" class="link">Write an equation or draw a structure</button>, or <button type="button" id="to-bars" class="link">make a bar chart</button>.</p>
+              </div>
+            </div>
             <div id="examples" role="group" aria-labelledby="h-examples">
-              <p id="h-examples">Or press a button below to try it with simulated data first</p>
+              <h2 id="h-examples">Or try it first with simulated data</h2>
               <dl>
                 <div>
-                  <dt>Spectra</dt>
+                  <dt><img src="/src/ui/plots/spectra.svg" alt="" width="88" height="44" /> Spectra</dt>
+                  <dd>Cary, JASCO, PerkinElmer, Shimadzu, HORIBA, Bruker*, Thermo* and Renishaw*, also Raman</dd>
                   <dd class="try"><button type="button" data-of="spectra">Absorption and emission</button><button type="button" data-of="decay">Lifetime</button><button type="button" data-of="infrared">Infrared</button><button type="button" data-of="cd">CD</button><button type="button" data-of="scan">Excitation–emission map</button></dd>
-                  <dd>Cary, JASCO, PerkinElmer, Shimadzu, HORIBA, Bruker*, Thermo* and Renishaw*. Raman too</dd>
                 </div>
                 <div>
-                  <dt>NMR</dt>
-                  <dd class="try"><button type="button" data-of="nmr">1D</button><button type="button" data-of="nmr2d">2D and DOSY</button></dd>
+                  <dt><img src="/src/ui/plots/nmr.svg" alt="" width="88" height="44" /> NMR</dt>
                   <dd>The whole folder of a Bruker, Varian or Agilent experiment, or a JEOL file (.jdf)</dd>
+                  <dd class="try"><button type="button" data-of="nmr">1D</button><button type="button" data-of="nmr2d">2D and DOSY</button></dd>
                 </div>
                 <div>
-                  <dt>HPLC and GC</dt>
+                  <dt><img src="/src/ui/plots/chrom.svg" alt="" width="88" height="44" /> HPLC and GC</dt>
+                  <dd>Agilent (.D, .dx), Shimadzu (.lcd, .gcd), Chromeleon (.cmbx), Empower (.arw), AIA (.cdf)</dd>
                   <dd class="try"><button type="button" data-of="chrom" aria-label="Try it: HPLC and GC">Try it</button></dd>
-                  <dd>Agilent (.D folders, .dx), Shimadzu (.lcd, .gcd), Chromeleon (.cmbx), Empower (.arw) and AIA (.cdf)</dd>
                 </div>
                 <div>
-                  <dt>Electrochemistry</dt>
+                  <dt><img src="/src/ui/plots/cv.svg" alt="" width="88" height="44" /> Electrochemistry</dt>
+                  <dd>BioLogic (.mpr), Gamry (.dta), Autolab (.nox), LabVIEW (.lvm), impedance (.z), solar cells</dd>
                   <dd class="try"><button type="button" data-of="cv">Cyclic voltammetry</button><button type="button" data-of="eis">Impedance</button></dd>
-                  <dd>BioLogic (.mpr), Gamry (.dta), Autolab (.nox), impedance (.z and others) and LabVIEW (.lvm). Solar cells too</dd>
                 </div>
                 <div>
-                  <dt>Thermal analysis</dt>
+                  <dt><img src="/src/ui/plots/dsc.svg" alt="" width="88" height="44" /> Thermal analysis</dt>
+                  <dd>NETZSCH (.ngb), TA Instruments (.tri, .001), exports of PerkinElmer and Mettler Toledo</dd>
                   <dd class="try"><button type="button" data-of="dsc">DSC</button><button type="button" data-of="tga">TGA</button></dd>
-                  <dd>NETZSCH (.ngb), TA Instruments (.tri, .001), and exports of PerkinElmer and Mettler Toledo</dd>
                 </div>
                 <div>
-                  <dt>Particle sizes and zeta potential</dt>
+                  <dt><img src="/src/ui/plots/sizes.svg" alt="" width="88" height="44" /> Particle sizes and zeta potential</dt>
+                  <dd>Malvern Zetasizer (.dts, .zmes) and its exports, Anton Paar Litesizer workbooks</dd>
                   <dd class="try"><button type="button" data-of="sizes" aria-label="Try it: Particle sizes and zeta potential">Try it</button></dd>
-                  <dd>Malvern Zetasizer (.dts, .zmes) and its exports, and Anton Paar Litesizer workbooks</dd>
                 </div>
                 <div>
-                  <dt>Gas adsorption</dt>
+                  <dt><img src="/src/ui/plots/gas.svg" alt="" width="88" height="44" /> Gas adsorption</dt>
+                  <dd>Micromeritics (.smp), Quantachrome (.qps), AIF, reports of BELSORP, 3P and Anton Paar</dd>
                   <dd class="try"><button type="button" data-of="gas">BET and pore sizes</button></dd>
-                  <dd>Micromeritics (.smp), Quantachrome (.qps), AIF, and reports of these, BELSORP, 3P and Anton Paar</dd>
                 </div>
                 <div>
-                  <dt>Surface and elements</dt>
+                  <dt><img src="/src/ui/plots/xps.svg" alt="" width="88" height="44" /> Surface and elements</dt>
+                  <dd>VAMAS (.vms), PHI (.spe, .pro), Thermo (.vgd)*, text of SPECS, Scienta and CasaXPS</dd>
                   <dd class="try"><button type="button" data-of="xps">XPS</button><button type="button" data-of="edx">EDX</button></dd>
-                  <dd>VAMAS (.vms), PHI (.spe, .pro), Thermo (.vgd)*, and text of SPECS, Scienta and CasaXPS</dd>
                 </div>
                 <div>
-                  <dt>X-ray diffraction</dt>
+                  <dt><img src="/src/ui/plots/xrd.svg" alt="" width="88" height="44" /> X-ray diffraction</dt>
+                  <dd>Bruker (.raw, .uxd, .brml*), PANalytical (.xrdml)*, Rigaku (.ras)*, structures (.cif)</dd>
                   <dd class="try"><button type="button" data-of="xrd" aria-label="Try it: X-ray diffraction">Try it</button></dd>
-                  <dd>Bruker (.raw, .uxd, .brml*), PANalytical (.xrdml)*, Rigaku (.ras)*, and crystal structures (.cif)</dd>
                 </div>
                 <div>
-                  <dt>Micrographs</dt>
-                  <dd class="try"><button type="button" data-of="pictures">TEM</button></dd>
+                  <dt><img src="/src/ui/plots/pictures.svg" alt="" width="88" height="44" /> Micrographs</dt>
                   <dd>TEM and SEM from Gatan (.dm3, .dm4), TIA (.ser), MRC* and TIFF, with their scale</dd>
+                  <dd class="try"><button type="button" data-of="pictures">TEM</button></dd>
                 </div>
                 <div>
-                  <dt>AFM</dt>
+                  <dt><img src="/src/ui/plots/afm.svg" alt="" width="88" height="44" /> AFM</dt>
+                  <dd>NanoScope (.spm, .000), Asylum (.ibw), JPK, Park*, Nanosurf (.nid), NT-MDT (.mdt), Nanonis (.sxm), WSxM, Gwyddion</dd>
                   <dd class="try"><button type="button" data-of="afm" aria-label="Try it: AFM">Try it</button></dd>
-                  <dd>Bruker NanoScope (.spm, .000), Asylum (.ibw), JPK, Park*, Nanosurf (.nid), NT-MDT (.mdt), Nanonis (.sxm), WSxM and Gwyddion</dd>
                 </div>
                 <div>
-                  <dt>Anything else</dt>
+                  <dt><img src="/src/ui/plots/all.svg" alt="" width="88" height="44" /> Anything else</dt>
+                  <dd>Saved work (.quantaplot), Origin, Excel, JCAMP-DX, columns of numbers, or cells that you copy in a spreadsheet and <button type="button" id="paste-here" class="link">paste here</button></dd>
                   <dd class="try"><button type="button" id="example" title="For a figure with several panels">Many kinds together</button></dd>
-                  <dd>Work that you saved here (.quantaplot), Origin projects, Excel workbooks, JCAMP-DX, text with columns of numbers, or cells that you copy in a spreadsheet and <button type="button" id="paste-here" class="link">paste here</button></dd>
                 </div>
               </dl>
-              <p>* Not tried with a real file yet. If you open one, compare it once with the program of your instrument.</p>
+              <p class="small">* Not tried with a real file yet. If you open one, compare it once with the program of your instrument.</p>
             </div>
-            <p class="or">Or, without any data, <button type="button" id="to-chemistry" class="link">write a chemical equation or draw a structure</button> for a paper, or <button type="button" id="to-bars" class="link">make a bar chart</button> from a table.</p>
           </div>
           <div id="paper" tabindex="0" role="application" aria-label="Figure" hidden>
             <canvas id="plate" aria-hidden="true" hidden></canvas>
@@ -145,20 +160,23 @@
             <div id="band" hidden></div>
             <div id="tip" hidden></div>
           </div>
-          <p id="hint" hidden>Drag across the figure to zoom. Double-click to see everything.</p>
-          <p id="note" hidden></p>
+          <div class="status">
+            <p id="note" hidden></p>
+            <p id="hint" hidden>Drag across the figure to zoom. Double-click to see everything.</p>
+            <p id="print-size" title="The size of the figure on paper. Change it under Settings."></p>
+          </div>
           <p id="say" class="unseen" role="status" aria-live="polite"></p>
         </div>
         <nav id="sides" aria-label="Beside the figure" hidden></nav>
         <div class="desk">
-          <details id="nmr-steps" class="card" hidden><summary>Process the spectrum</summary></details>
-          <details id="plane-steps" class="card" hidden><summary>Process the 2D spectrum</summary></details>
-          <details id="prepare" class="card" hidden><summary>Prepare the data</summary></details>
-          <details id="cells" class="card" open hidden><summary>The numbers</summary></details>
+          <details id="nmr-steps" class="card" hidden><summary data-icon="sliders">Process the spectrum</summary></details>
+          <details id="plane-steps" class="card" hidden><summary data-icon="sliders">Process the 2D spectrum</summary></details>
+          <details id="prepare" class="card" hidden><summary data-icon="sliders">Prepare the data</summary></details>
+          <details id="cells" class="card" open hidden><summary data-icon="sheet">The numbers</summary></details>
           <section id="measure" class="measure" aria-label="Measure" hidden></section>
-          <details id="many" class="card" hidden><summary>The same for many files</summary></details>
+          <details id="many" class="card" hidden><summary data-icon="many">The same for many files</summary></details>
           <section id="analyse" class="measure" aria-label="Measure on the micrograph" hidden></section>
-          <details id="writeup" class="card" hidden><summary>Caption and methods for Word</summary></details>
+          <details id="writeup" class="card" hidden><summary data-icon="word">Caption and methods for Word</summary></details>
         </div>
       </section>
 
@@ -227,7 +245,7 @@
               <label>Horizontal axis, ticks every <input type="number" id="xstep" min="0" step="any" placeholder="auto" /></label>
               <label>Vertical axis, ticks every <input type="number" id="ystep" min="0" step="any" placeholder="auto" /></label>
             </div>
-            <div class="pair" id="l-gap">
+            <div class="pair ends" id="l-gap">
               <label>Axis break, from <input type="number" id="g0" step="any" /></label>
               <label>to <input type="number" id="g1" step="any" /></label>
             </div>
@@ -356,7 +374,7 @@
           <label class="check one" id="l-old-colors" title="This work was saved with them. The newer colours are easier to tell apart, also for colour-blind people, and the newer lines and points run together less" hidden><input type="checkbox" id="old-colors" /> Colours and lines of version 0.34</label>
           <label class="one" id="l-legend">Legend
             <select id="legend">
-              <option value="auto">Automatic (where it hides nothing)</option>
+              <option value="auto">Automatic (a free spot)</option>
               <option value="tr">Top right</option>
               <option value="tl">Top left</option>
               <option value="br">Bottom right</option>
@@ -433,17 +451,17 @@
         <div id="save">
           <h3>Save</h3>
           <div class="formats" role="group" aria-label="Save the figure as">
-            <button type="button" id="png" class="primary">PNG</button>
-            <button type="button" id="tiff">TIFF</button>
-            <button type="button" id="svg">SVG</button>
-            <button type="button" id="pdf">PDF</button>
-            <button type="button" id="csv" title="The readings of the plotted traces, for a spreadsheet">CSV</button>
+            <button type="button" id="png" class="primary" data-icon="picture" data-use="For Word and for slides">PNG</button>
+            <button type="button" id="tiff" data-icon="picture" data-use="For journals that ask for it">TIFF</button>
+            <button type="button" id="svg" data-icon="vector" data-use="To edit it in a drawing program">SVG</button>
+            <button type="button" id="pdf" data-icon="vector" data-use="Sharp at any size, for print and LaTeX">PDF</button>
+            <button type="button" id="csv" data-icon="sheet" data-use="The readings, for a spreadsheet" title="The readings of the plotted traces, for a spreadsheet">CSV</button>
           </div>
-          <div class="formats">
-            <button type="button" id="copy">Copy the figure</button>
-            <button type="button" id="work" title="The figure with its traces and settings, in one file. Open it here to go on with it.">Save the work</button>
+          <div class="formats keep">
+            <button type="button" id="copy" data-icon="copy">Copy the figure</button>
+            <button type="button" id="work" data-icon="work" title="The figure with its traces and settings, in one file. Open it here to go on with it.">Save the work</button>
           </div>
-          <button type="button" id="to-word" class="quiet">Caption and methods for Word</button>
+          <button type="button" id="to-word" data-icon="word">Caption and methods for Word</button>
           <details id="saving">
             <summary>Resolution and unsaved work</summary>
             <label>Resolution of PNG and TIFF

@@ -278,7 +278,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
       b.onchange = () => Number(b.value) > 0 && set((t) => (canSmooth(t) ? { under: { way: "smooth", width: Number(b.value) } } : {}));
       out.push(field(`Widest band${units ? ` (${units})` : ""}`, b));
     }
-    if (way === "scatter") out.push(pair("Where nothing is absorbed", "under", ["from", "to"]));
+    if (way === "scatter") out.push(pair("Where nothing is absorbed", "under", ["start", "end"]));
     return out;
   }
 
@@ -366,7 +366,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
     if (blanked && other.length) form.append(el("p", { className: "small" }, `In another unit, or in none, and so no blank for this: ${listed(other.length > 4 ? [...other.slice(0, 3), `${other.length - 3} more`] : other)}.`));
     if (!divided && now.some((t) => t.prep?.blank)) form.append(field("Blank times", number("Multiply the blank by", common((t) => t.prep?.blank?.times), (v) => set((t) => (t.prep?.blank ? { blank: { ...t.prep.blank, times: v ?? 1 } } : {})))));
     form.append(...charged.build(now, { set, common, field, all: host.all }), ...charges.build(now, { set, common, field, all: host.all }), ...weighed(now), ...baselines(now));
-    if (!light) form.append(pair("Set to zero", "level", ["from", "to"]), field("Multiply by", number(now[0].kind === "dsc" ? "Multiply by, for a calibration" : "Multiply by, for a dilution", common((t) => t.prep?.times), (v) => set(() => ({ times: v })))));
+    if (!light) form.append(pair("Set to zero", "level", ["start", "end"]), field("Multiply by", number(now[0].kind === "dsc" ? "Multiply by, for a calibration" : "Multiply by, for a dilution", common((t) => t.prep?.times), (v) => set(() => ({ times: v })))));
     const cuts = now.every(canCut);
     if (cuts) form.append(field("Smoothing (Savitzky\u2013Golay)", smooth), pair("Keep only", "keep", [lo, hi]));
 

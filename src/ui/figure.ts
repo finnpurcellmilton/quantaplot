@@ -479,6 +479,7 @@ function tellSize(heightCm: number): void {
   // numbers, titles and the letter of a panel take five and a half letters of the height, and a plot needs two
   const low = ((several() ? panelSize(l).heightCm : heightCm) * 72) / 2.54 < 7.5 * l.fontPt;
   const less = `too low for letters of ${l.fontPt} pt. Choose`;
+  $("print-size").textContent = `${Number(size)} \u00d7 ${heightCm.toFixed(1)} cm in print`;
   $("dimensions").className = tall || low ? "warn" : "small";
   $("dimensions").textContent = `The ${several() ? "whole " : ""}figure is ${Number(size)} \u00d7 ${heightCm.toFixed(1)} cm.${tall ? (nature ? " Nature prints no more than 17 cm in height." : " Most journals print no more than 23 cm in height, with the caption.") : ""}${low ? (several() ? ` Its panels are ${less} fewer columns, a wider figure or smaller letters.` : ` That is ${less} a larger figure or smaller letters.`) : ""}`;
 }

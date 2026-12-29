@@ -21,7 +21,35 @@ export function tabs(): void {
   const groups = [...groupsNow(), ...(micrographs.count() ? [IMAGE] : [])];
   $("tabs").hidden = groups.length < 2;
   segments($("tabs"), groups.map((g) => [g, groupName(g)]), now.group, toTab);
+  tabInView();
 }
+
+/** More kinds of data than fit in the line can be pushed sideways. The chosen one is always in view, and an edge that has more behind it fades. */
+let reached = "";
+function tabInView(): void {
+  const line = $("tabs");
+  const on = line.querySelector<HTMLElement>('[aria-pressed="true"]');
+  // only when another one was chosen, or whoever looks for one further along would be taken back
+  if (on && line.offsetWidth && on.dataset.key !== reached) {
+    reached = on.dataset.key!;
+    line.scrollLeft = on.offsetLeft - line.offsetLeft - (line.clientWidth - on.offsetWidth) / 2;
+  }
+  fade();
+}
+function fade(): void {
+  const line = $("tabs");
+  const [from, to] = [line.scrollLeft > 4, line.scrollLeft + line.clientWidth < line.scrollWidth - 4];
+  line.dataset.more = [from && "left", to && "right"].filter(Boolean).join(" ");
+}
+$("tabs").addEventListener("scroll", fade, { passive: true });
+new ResizeObserver(fade).observe($("tabs"));
+// the wheel of a mouse only turns up and down
+$("tabs").addEventListener("wheel", (e) => {
+  const line = $("tabs");
+  if (e.deltaX || e.shiftKey || e.ctrlKey || line.scrollWidth <= line.clientWidth) return;
+  e.preventDefault();
+  line.scrollLeft += e.deltaY;
+}, { passive: false });
 
 export function toTab(g: string): void {
   // in a figure of several panels, the tab is what this one shows of it

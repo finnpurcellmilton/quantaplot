@@ -6,10 +6,10 @@ import { el } from "./dom";
  */
 
 type Side = "tools" | "settings" | "save";
-const SIDES: [side: Side, name: string, title: string][] = [
-  ["tools", "Tools", "Prepare the data and measure"],
-  ["settings", "Settings", "Axes, colours, size and text of the figure"],
-  ["save", "Save", "Save or copy the figure, and get its caption and methods text"],
+const SIDES: [side: Side, name: string, title: string, icon: string][] = [
+  ["tools", "Tools", "Prepare the data and measure", "tools"],
+  ["settings", "Settings", "Axes, colours, size and text of the figure", "sliders"],
+  ["save", "Save", "Save or copy the figure, and get its caption and methods text", "save"],
 ];
 
 export interface Sides {
@@ -25,7 +25,11 @@ export function createSides(nav: HTMLElement, page: HTMLElement): Sides {
   const settings = page.querySelector<HTMLElement>(".settings")!;
   const tools = [...page.querySelectorAll<HTMLElement>(".desk > :not(#writeup)")];
 
-  const buttons = SIDES.map(([side, name, title]) => el("button", { type: "button", title, onclick: () => turn(side) }, name));
+  const buttons = SIDES.map(([side, name, title, icon]) => {
+    const b = el("button", { type: "button", title, onclick: () => turn(side) }, name);
+    b.dataset.icon = icon;
+    return b;
+  });
   nav.replaceChildren(...buttons);
 
   function update(): void {

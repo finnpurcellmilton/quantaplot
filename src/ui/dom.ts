@@ -40,7 +40,8 @@ export function field(label: string, control: HTMLElement): HTMLLabelElement {
     for (const e of [words, control]) e.id ||= `named-${++named}`;
     control.setAttribute("aria-labelledby", `${words.id} ${control.id}`);
   }
-  return el("label", {}, words, control);
+  // the first end of a range begins a line, so that the other one stands beside it
+  return el("label", { className: /\bfrom\b/i.test(label) ? "from" : "" }, words, control);
 }
 
 /** A name that can be changed in its place. A long one takes more lines, but it can't have line breaks of its own. */

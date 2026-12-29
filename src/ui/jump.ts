@@ -5,12 +5,12 @@ import { el } from "./dom";
  * where it was left, so that somebody who changes a setting can look at the figure and go straight back to it.
  */
 
-const PARTS: [name: string, selector: string][] = [
-  ["Figure", ".view"],
-  ["Tools", ".desk"],
-  ["Traces", ".traces"],
-  ["Save", "#save"],
-  ["Settings", ".settings > #styling, .settings > .set"],
+const PARTS: [name: string, selector: string, icon: string][] = [
+  ["Figure", ".view", "figure"],
+  ["Tools", ".desk", "tools"],
+  ["Traces", ".traces", "traces"],
+  ["Save", "#save", "save"],
+  ["Settings", ".settings > #styling, .settings > .set", "sliders"],
 ];
 /** A part counts as the one on screen once it is this close to the top. */
 const NEAR = 80;
@@ -64,7 +64,11 @@ export function createJump(nav: HTMLElement): { shown(on: boolean): void } {
     mark();
   }
 
-  nav.replaceChildren(...PARTS.map(([name, selector]) => el("button", { type: "button", onclick: () => go(name, selector) }, name)));
+  nav.replaceChildren(...PARTS.map(([name, selector, icon]) => {
+    const b = el("button", { type: "button", onclick: () => go(name, selector) }, name);
+    b.dataset.icon = icon;
+    return b;
+  }));
   let waiting = false;
   const later = () => {
     if (waiting) return;

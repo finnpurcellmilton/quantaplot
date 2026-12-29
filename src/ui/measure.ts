@@ -621,7 +621,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
         gap.base = v === "base";
         again();
       })),
-      field("Dragging on the plot", choice([["fit", "Sets the range to fit"], ["zoom", "Zooms"]], gap.drag, "What dragging does", (v) => {
+      field("Dragging on the figure", choice([["fit", "Sets the range to fit"], ["zoom", "Zooms"]], gap.drag, "What dragging does", (v) => {
         gap.drag = v as "fit" | "zoom";
         host.redraw();
       })),

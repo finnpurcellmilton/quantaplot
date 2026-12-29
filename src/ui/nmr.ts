@@ -104,7 +104,7 @@ export function nmrTools(p: Parts): NmrTools {
             set.over = v as typeof set.over;
             host.redraw();
           })),
-      field("Dragging on the plot", choice([["zoom", "Zooms"], ["mark", "Marks a signal"]], set.drag, "What dragging does", (v) => {
+      field("Dragging on the figure", choice([["zoom", "Zooms"], ["mark", "Marks a signal"]], set.drag, "What dragging does", (v) => {
         set.drag = v as typeof set.drag;
         host.redraw();
       })),

@@ -132,7 +132,7 @@ export function scatterTools(p: Parts): ScatterTools {
       for (const [k, label, hint] of KEYS) form.append(box(k, label, hint, o[k] === undefined ? "needed" : figure(o[k]!, 4)));
       form.append(
         box("until", "Fit until (\u03bcs)", "The last delay that is fitted, in \u03bcs", "found"),
-        field("Dragging on the plot", choice([["zoom", "Zooms"], ["end", "Sets where the fit ends"]], fit.drag, "What dragging does", (v) => {
+        field("Dragging on the figure", choice([["zoom", "Zooms"], ["end", "Sets where the fit ends"]], fit.drag, "What dragging does", (v) => {
           fit.drag = v as typeof fit.drag;
           host.redraw();
         })),

@@ -204,7 +204,7 @@ export function atomsTool(p: Parts): ToolPanel {
       if (ownOf(one.trace as Trace, one.core)?.range) form.append(el("button", { type: "button", className: "quiet", onclick: () => change(one, { range: undefined }) }, "Suggest a range"));
     }
     form.append(
-      field("Dragging on the plot", choice([["range", "Sets the range of this line"], ["zoom", "Zooms"]], set.drag, "What dragging does", (v) => {
+      field("Dragging on the figure", choice([["range", "Sets the range of this line"], ["zoom", "Zooms"]], set.drag, "What dragging does", (v) => {
         set.drag = v as typeof set.drag;
         host.redraw();
       })),

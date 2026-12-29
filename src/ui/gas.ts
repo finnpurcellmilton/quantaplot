@@ -97,7 +97,7 @@ export function gasTools(p: Parts): GasTools {
     const [a, b] = [parse(s.from), parse(s.to)];
     return a === undefined && b === undefined ? undefined : [Math.min(a ?? 0, b ?? Infinity), Math.max(a ?? 0, b ?? Infinity)];
   };
-  const dragging = (now: "fit" | "zoom", change: (v: "fit" | "zoom") => void) => field("Dragging on the plot", choice([["fit", "Sets the range of the fit"], ["zoom", "Zooms"]], now, "What dragging does", (v) => {
+  const dragging = (now: "fit" | "zoom", change: (v: "fit" | "zoom") => void) => field("Dragging on the figure", choice([["fit", "Sets the range of the fit"], ["zoom", "Zooms"]], now, "What dragging does", (v) => {
     change(v as "fit" | "zoom");
     host.redraw();
   }));

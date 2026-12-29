@@ -6,7 +6,7 @@ import type { BarFill, GivenError } from "./bars";
 import { fitNames, layNames, type NameRow, type Shortened } from "./names";
 import { brightness, legible, wavelengthColor } from "./palette";
 import { layNotes, type FigureNote, type NotePlace } from "./notes";
-import { axisText, esc, FONT, INK, markup, number, plain, r2, textWidth } from "./ink";
+import { axisText, esc, FONT, INK, logTexts, markup, number, plain, r2, textWidth } from "./ink";
 import { drawBar, drawMap, drawSpots, measureBar, type MapLayer } from "./map";
 import { drawPlane, type PlaneLayer } from "./planedraw";
 import { drawScene, type Scene } from "./scene";
@@ -385,17 +385,6 @@ export function wrap(body: string, o: Pick<FigureOptions, "widthCm" | "heightCm"
 
 /** Whether a logarithmic axis has numbers that would be long. */
 const isLong = ([lo, hi]: [number, number], most = 2e5): boolean => hi >= most || lo < 5e-4 || (hi >= 1e5 && hi / lo > 1e5);
-
-/** The numbers of a logarithmic axis, all written in the same way: as powers of ten if they are `long`. */
-function logTexts(list: number[], long: boolean): string[] {
-  return list.map((v) => {
-    if (!long) return String(Number(v.toPrecision(3)));
-    const power = Math.floor(Math.log10(v) + 1e-9);
-    const by = Number((v / 10 ** power).toPrecision(3));
-    return `${by === 1 ? "" : `${by}\u00d7`}10^{${minus(power)}}`;
-  });
-}
-const minus = (v: number): string => String(v).replace("-", "\u2212");
 
 /** The only colour of these, if they have one. */
 const oneColor = (list: Series[]): string | null => (list.length && list.every((s) => s.color === list[0].color) ? list[0].color : null);

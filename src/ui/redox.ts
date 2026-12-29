@@ -104,7 +104,7 @@ export function redoxTools(p: Parts): RedoxTools {
         set.write = v as typeof set.write;
         host.redraw();
       })),
-      field("Dragging on the plot", choice([["zoom", "Zooms"], ["ox", "Sets an anodic baseline"], ["red", "Sets a cathodic baseline"]], set.drag, "What dragging does", (v) => {
+      field("Dragging on the figure", choice([["zoom", "Zooms"], ["ox", "Sets an anodic baseline"], ["red", "Sets a cathodic baseline"]], set.drag, "What dragging does", (v) => {
         set.drag = v as typeof set.drag;
         host.redraw();
       })),

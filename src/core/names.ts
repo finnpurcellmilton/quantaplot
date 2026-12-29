@@ -40,7 +40,7 @@ function shorten<T extends { cut: number[] }>(names: string[], lay: (names: stri
 }
 
 /** A name cut before `tail`, which stands at its end, until it `fits`. */
-function cutTo(name: string, tail: string, fits: (s: string) => boolean): string {
+export function cutTo(name: string, tail: string, fits: (s: string) => boolean): string {
   const own = pieces(name.slice(0, name.length - tail.length));
   const text = () => `${own.join("").replace(/[-\s,;:(]+$/, "")}\u2026${tail}`;
   while (own.length > 1 && !fits(text())) own.pop();

@@ -569,6 +569,9 @@ describe("the figure of a map", () => {
     expect(key[0]).toMatch(/^A very.*\u2026, CH, CH3$/);
     expect(key[1]).toMatch(/^A very.*\u2026, CH2$/);
     expect(key[2]).toBe("Another");
+    // and a number is left whole or left out
+    const cut = shown(draw(layer({ sets: [{ ...s, name: "Dots at 1250.75 mM and more" }, { ...s, name: "Another" }] })).svg);
+    expect(cut.find((t) => t.startsWith("Dots"))).toBe("Dots at\u2026, CH, CH3");
   });
 
   it("writes names beside peaks without covering them, and escapes what was typed", () => {

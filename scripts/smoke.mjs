@@ -6423,7 +6423,7 @@ async function keys() {
       await start(page, kind);
       await press(page)(tool);
       await page.selectOption('[aria-label="What dragging does"]', drag);
-      names.push(await page.getByRole("combobox", { name: /^Dragging on the (plot|figure) What dragging does$/i }).count(), await page.getByRole("table", { name: tool, exact: true }).count());
+      names.push(await page.getByRole("combobox", { name: /^Dragging on the figure What dragging does$/i }).count(), await page.getByRole("table", { name: tool, exact: true }).count());
       await toFigure(page);
       const before = await page.locator("#answer").innerText();
       await go(page, ...moves, "Enter");

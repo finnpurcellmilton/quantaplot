@@ -103,7 +103,7 @@ export function heatTool(p: Parts): HeatTool {
         set.write = v as typeof set.write;
         host.redraw();
       })),
-      field("Dragging on the plot", choice([["zoom", "Zooms"], ["peak", "Marks a peak"], ["glass", "Marks a glass transition"]], set.drag, "What dragging does", (v) => {
+      field("Dragging on the figure", choice([["zoom", "Zooms"], ["peak", "Marks a peak"], ["glass", "Marks a glass transition"]], set.drag, "What dragging does", (v) => {
         set.drag = v as typeof set.drag;
         host.redraw();
       })),
@@ -151,7 +151,7 @@ export function heatTool(p: Parts): HeatTool {
     if (!rows) return say("The file doesn\u2019t say how fast the sample was heated, which is needed for heats. Type the heating rate.");
     const more = p.strict ? [] : besides(t);
     if (!rows.length) answer.append(...more);
-    if (!rows.length) return say(more.some((q) => q.className !== "small") ? "There is nothing else that can be measured here." : "No peak or glass transition stands out here. Lower the smallest peak, or choose what to mark under \u201cDragging on the plot\u201d and drag across it.");
+    if (!rows.length) return say(more.some((q) => q.className !== "small") ? "There is nothing else that can be measured here." : "No peak or glass transition stands out here. Lower the smallest peak, or choose what to mark under \u201cDragging on the figure\u201d and drag across it.");
     if (p.strict && set.at !== undefined && !rowNear(rows, set.at)) return say(nothingNear("peak or step", set.at, rows.map((r) => r.at), (v) => `${degrees(v)} \u00b0C`));
     const chosen = chosenIn(rows);
     const down = !!t.down;

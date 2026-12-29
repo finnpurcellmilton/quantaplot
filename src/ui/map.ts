@@ -469,7 +469,7 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
       return { x, y, text: labelOf(t, n.asked) };
     }) : [];
     const cut = n.asked.light === "cut" && land.scatter.length > 0;
-    const heights: Heights = { grid: set.style !== "map" && cut ? land.open : land.grid, scale: scaleOf(n), range: land.range, log: n.asked.log, label, bar: barOf(), spots };
+    const heights: Heights = { grid: set.style !== "map" && cut ? land.open : land.grid, scale: scaleOf(n), range: land.range, log: n.asked.log, label, typed: !!set.label, bar: barOf(), spots };
     const ends = (v: Float64Array): [number, number] => [v[0], v[v.length - 1]];
     const reverse = !set.swap && n.asked.shown === "cm-1";
     const common = {

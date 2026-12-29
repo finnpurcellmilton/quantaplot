@@ -86,7 +86,7 @@ export function weightTool(p: Parts): WeightTool {
         set.write = v as typeof set.write;
         host.redraw();
       })),
-      field("Dragging on the plot", choice([["zoom", "Zooms"], ["one", "Sets the ends of a step"]], set.drag, "What dragging does", (v) => {
+      field("Dragging on the figure", choice([["zoom", "Zooms"], ["one", "Sets the ends of a step"]], set.drag, "What dragging does", (v) => {
         set.drag = v as typeof set.drag;
         host.redraw();
       })),

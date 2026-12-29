@@ -477,6 +477,27 @@ describe("the drawing", () => {
     expect(geometry.solid).toBeFalsy();
   });
 
+  const written = (svg: string) => [...clean(svg).matchAll(/<text[^>]*>(.*?)<\/text>/g)].map((m) => m[1].replace(/<tspan dy="-[^>]*>([^<\u200b]+)<\/tspan>/g, "^$1").replace(/<[^>]+>|\u200b/g, ""));
+  /** The numbers and the title of the colour bar, which are drawn last. */
+  const barOf = (range: [number, number], more = {}) => {
+    const all = written(renderFigure([], { ...o, xRange: [320, 720], yRange: [320, 560], map: { ...heights, spots: [], range, ...more, levels: levelsFor(range, 20), lines: false, blank: [] } }).svg);
+    return all.slice(all.findIndex((t) => t.startsWith("Excitation")) + 1);
+  };
+
+  it("writes long numbers of the heights with one power of ten in the title, as the axes do", () => {
+    expect(barOf([0, 640000], { label: "PL intensity (counts)" })).toEqual(["0", "1", "2", "3", "4", "5", "6", "PL intensity (10^5 counts)"]);
+    expect(barOf([0, 640000], { label: "Counts", typed: true })).toEqual(["0", ...[1, 2, 3, 4, 5, 6].map((n) => `${n}\u00d710^5`), "Counts"]);
+    expect(barOf([0, 800], { label: "PL intensity (counts)" }).at(-1)).toBe("PL intensity (counts)");
+    const solid = written(renderFigure([], { ...o, scene: { ...heights, range: [0, 640000], label: "PL intensity (counts)", spots: [], bar: false, style: "surface", turn: 35, tilt: 32, tall: 0.6, mesh: true } }).svg);
+    // the upright axis has it in two lines
+    expect(solid.join(" ")).toContain("PL intensity (10^5 counts)");
+    expect(solid.filter((t) => /\d\u00d710/.test(t))).toEqual([]);
+  });
+  it("writes logarithmic heights in one way, and never one number alone", () => {
+    expect(barOf([1, 20000], { log: true }).slice(0, -1)).toEqual(["10^0", "10^1", "10^2", "10^3", "10^4"]);
+    expect(barOf([3, 60], { log: true }).slice(0, -1)).toEqual(["5", "10", "20", "50"]);
+  });
+
   it.each([[35, 32], [-60, 5], [120, 85], [180, 45], [0, 20], [90, 60]])("draws a surface turned by %i\u00b0 and tilted by %i\u00b0", (turn, tilt) => {
     for (const style of ["surface", "lines"] as const) {
       const { svg, geometry } = renderFigure([], { ...o, scene: { ...heights, bar: false, style, turn, tilt, tall: 0.6, mesh: true, ...(style === "surface" && { under: { levels: levelsFor(l.range, 20), blank: [] } }) } });

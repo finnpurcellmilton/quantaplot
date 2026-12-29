@@ -1,6 +1,6 @@
 import { areas, lines as linesOf, rings, type Place } from "./contour";
 import { along, filledIn, finer, heightAt, thinned, type Grid } from "./grid";
-import { INK, markup, r2, textWidth, tickText } from "./ink";
+import { axisText, INK, markup, r2, textWidth } from "./ink";
 import { coloursOf, drawBar, marksFor, measureBar, shareOf, type Heights, type MapLayer } from "./map";
 import { colourAt } from "./scales";
 import { ticks } from "./ticks";
@@ -106,9 +106,10 @@ export function drawScene(s: Scene, o: FigureOptions): Drawn {
       return [(a[0] - b[0]) / d, (a[1] - b[1]) / d];
     };
     const count = (a: [number, number], b: [number, number]) => Math.max(2, Math.hypot(a[0] - b[0], a[1] - b[1]) / (f * 2.6));
-    const one = (from: [number, number], to: [number, number], out: [number, number], range: [number, number], place: (value: number) => [number, number], title: string): Axis => {
+    const one = (from: [number, number], to: [number, number], out: [number, number], range: [number, number], place: (value: number) => [number, number], label: string, typed?: boolean): Axis => {
       const t = ticks(range[0], range[1], count(from, to));
-      const marks = t.major.map((value) => ({ at: place(value), text: tickText(value, t.decimals, t.step) }));
+      const { text, title } = axisText(t.major, t, label, typed);
+      const marks = t.major.map((value, i) => ({ at: place(value), text: text[i] }));
       const wide = Math.max(0, ...marks.map((m) => textWidth(m.text))) * small;
       return { marks, out, from, to, title, far: tick + gap + Math.abs(out[0]) * wide + Math.abs(out[1]) * small + gap * 1.2 + f * 0.55 };
     };
@@ -118,9 +119,9 @@ export function drawScene(s: Scene, o: FigureOptions): Drawn {
     const m = marksFor(s, z0[1] - z1[1], small);
     const zWide = Math.max(0, ...m.text.map(textWidth)) * small;
     return [
-      one(x0, x1, away(at(seen(0.5, front.v, floor)), at(seen(0.5, back.v, floor))), xRange, (value) => at(seen(u(value), front.v, floor)), o.xLabel),
-      one(y0, y1, away(at(seen(front.u, 0.5, floor)), at(seen(back.u, 0.5, floor))), yRange, (value) => at(seen(front.u, v(value), floor)), o.yLabel),
-      { marks: m.at.map((value, i) => ({ at: at(seen(corner.u, corner.v, shareOf(s, value))), text: m.text[i] })), out: [-1, 0], from: z0, to: z1, title: s.label, far: tick + gap + zWide + gap + f * 0.55 },
+      one(x0, x1, away(at(seen(0.5, front.v, floor)), at(seen(0.5, back.v, floor))), xRange, (value) => at(seen(u(value), front.v, floor)), o.xLabel, o.typed?.x),
+      one(y0, y1, away(at(seen(front.u, 0.5, floor)), at(seen(back.u, 0.5, floor))), yRange, (value) => at(seen(front.u, v(value), floor)), o.yLabel, o.typed?.y),
+      { marks: m.at.map((value, i) => ({ at: at(seen(corner.u, corner.v, shareOf(s, value))), text: m.text[i] })), out: [-1, 0], from: z0, to: z1, title: m.title, far: tick + gap + zWide + gap + f * 0.55 },
     ];
   }
 

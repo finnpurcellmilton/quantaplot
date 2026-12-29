@@ -342,7 +342,7 @@ export function diffractionTools(p: Parts): DiffractionTools {
       field("Terms of the background", redo(terms, "terms")),
       field("Shape factor K", redo(number(set.K, "Shape factor K, or Scherrer constant", () => {}), "K")),
       field("Instrumental broadening (\u00b0)", redo(number(set.instrument, "Instrumental broadening: the width of a line from the diffractometer alone, in degrees", () => {}, "0.1"), "instrument")),
-      field("Dragging on the plot", choice([["fit", "Sets the range to fit"], ["zoom", "Zooms"]], set.drag, "What dragging does", (v) => {
+      field("Dragging on the figure", choice([["fit", "Sets the range to fit"], ["zoom", "Zooms"]], set.drag, "What dragging does", (v) => {
         set.drag = v as typeof set.drag;
         host.redraw();
       })),

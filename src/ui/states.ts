@@ -165,7 +165,7 @@ export function statesTool(p: Parts): ToolPanel {
         : []),
       field("Fit from (eV)", from),
       field("to (eV)", to),
-      field("Dragging on the plot", choice([["fit", "Sets the range to fit"], ["zoom", "Zooms"]], set.drag, "What dragging does", (v) => {
+      field("Dragging on the figure", choice([["fit", "Sets the range to fit"], ["zoom", "Zooms"]], set.drag, "What dragging does", (v) => {
         set.drag = v as typeof set.drag;
         host.redraw();
       })),

@@ -110,6 +110,16 @@ export function axisText(values: readonly number[], t: { decimals: number; step:
   return { text: values.map((v) => (v === 0 ? "0" : `${number(v / 10 ** power, places)}${named ? "" : `\u00d710^{${power}}`}`)), title: named || title };
 }
 
+/** The numbers of a logarithmic axis, all written in the same way: as powers of ten if they are `long`. */
+export function logTexts(list: number[], long: boolean): string[] {
+  return list.map((v) => {
+    if (!long) return String(Number(v.toPrecision(3)));
+    const power = Math.floor(Math.log10(v) + 1e-9);
+    const by = Number((v / 10 ** power).toPrecision(3));
+    return `${by === 1 ? "" : `${by}\u00d7`}10^{${number(power, 0)}}`;
+  });
+}
+
 export function tickText(v: number, decimals: number, step: number): string {
   if (v !== 0 && (Math.abs(v) >= 1e5 || step < 1e-4)) {
     const e = Math.floor(Math.log10(Math.abs(v)) + 1e-9);

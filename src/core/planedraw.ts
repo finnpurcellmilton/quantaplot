@@ -1,5 +1,6 @@
 import type { Box, Drawn, FigureOptions } from "./figure";
-import { esc, INK, markup, plain, r2, textWidth, tickText } from "./ink";
+import { esc, INK, markup, r2, textWidth, tickText } from "./ink";
+import { cutTo } from "./names";
 import { layNotes } from "./notes";
 import { columnAt, contoursOf, rowAt, type Contour, type Levels, type Sheet } from "./plane";
 import type { Points } from "./process";
@@ -225,10 +226,8 @@ export function drawPlane(layer: PlaneLayer, o: FigureOptions): Drawn {
     const room = (right - left) * 0.55;
     const texts = entries.map((e) => {
       // only the name is shortened, never what the colour means
-      if (textWidth(e.name + e.end) * small <= room) return e.name + e.end;
-      let s = plain(e.name);
-      while (s.length > 1 && textWidth(`${s}\u2026${e.end}`) * small > room) s = s.slice(0, -1);
-      return `${s.trimEnd()}\u2026${e.end}`;
+      const fits = (s: string) => textWidth(s + e.end) * small <= room;
+      return (fits(e.name) ? e.name : cutTo(e.name, "", fits)) + e.end;
     });
     const dash = small * 1.1;
     const size = { width: dash + small * 0.4 + Math.max(...texts.map(textWidth)) * small, height: entries.length * line };

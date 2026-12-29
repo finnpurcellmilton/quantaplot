@@ -97,7 +97,7 @@ export function lifetimeTool(p: Parts): ToolPanel {
         set.background = v as LifetimeInput["background"];
         again();
       })),
-      field("Dragging on the plot", choice([["fit", "Sets the range to fit"], ["zoom", "Zooms"]], set.drag, "What dragging does", (v) => {
+      field("Dragging on the figure", choice([["fit", "Sets the range to fit"], ["zoom", "Zooms"]], set.drag, "What dragging does", (v) => {
         set.drag = v as "fit" | "zoom";
         host.redraw();
       })),

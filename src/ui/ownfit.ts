@@ -104,7 +104,7 @@ export function formulaTool(p: Parts): ToolPanel {
       law, weigh, wide, ...rest,
       field(`Fit from${units}`, from),
       field(`to${units}`, to),
-      field("Dragging on the plot", choice([["fit", "Sets the range to fit"], ["zoom", "Zooms"]], set.drag, "What dragging does", (v) => {
+      field("Dragging on the figure", choice([["fit", "Sets the range to fit"], ["zoom", "Zooms"]], set.drag, "What dragging does", (v) => {
         set.drag = v as "fit" | "zoom";
         host.redraw();
       })),

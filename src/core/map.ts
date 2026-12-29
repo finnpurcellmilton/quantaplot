@@ -1,6 +1,6 @@
 import { areas, flat, lines, rings } from "./contour";
 import { filledIn, recordedPart, thinned, type Grid } from "./grid";
-import { INK, markup, r2, textWidth, tickText } from "./ink";
+import { axisText, INK, logTexts, markup, r2, textWidth } from "./ink";
 import { colourAt, type ScaleName } from "./scales";
 import { logTicks, ticks } from "./ticks";
 
@@ -14,8 +14,9 @@ export interface Heights {
   /** The heights at the two ends of the scale. */
   range: [number, number];
   log?: boolean;
-  /** Title of the colour bar, or of the vertical axis in 3D. */
+  /** Title of the colour bar, or of the vertical axis in 3D, and whether somebody typed it. */
   label: string;
+  typed?: boolean;
   bar: boolean;
   spots: Spot[];
 }
@@ -172,17 +173,19 @@ export function drawSpots(spots: { x: number; y: number; text: string }[], size:
 interface Marks {
   at: number[];
   text: string[];
+  /** With the power of ten that long numbers share. */
+  title: string;
 }
 
 /** Values for an axis that shows heights. */
-export function marksFor(h: Pick<Heights, "range" | "log">, length: number, size: number): Marks {
+export function marksFor(h: Pick<Heights, "range" | "log" | "label" | "typed">, length: number, size: number): Marks {
   const [lo, hi] = h.range;
   if (h.log) {
-    const { major } = logTicks(lo, hi);
-    return { at: major, text: major.map((v) => (v >= 0.01 && v < 1e4 ? String(Number(v.toPrecision(3))) : `10^{${Math.round(Math.log10(v))}}`)) };
+    const { major } = logTicks(lo, hi, true);
+    return { at: major, text: logTexts(major, major.some((v) => v < 0.01 || v >= 1e4)), title: h.label };
   }
   const t = ticks(lo, hi, Math.max(2, length / (size * 2.6)));
-  return { at: t.major, text: t.major.map((v) => tickText(v, t.decimals, t.step)) };
+  return { at: t.major, ...axisText(t.major, t, h.label, h.typed) };
 }
 
 /** Everything about the bar but its place. */
@@ -213,6 +216,6 @@ export function drawBar(h: Heights & { levels?: number[] }, bar: Bar, x: number,
     ...blocks,
     `<path d="M${r2(x0)} ${r2(top)}H${r2(x1)}V${r2(bottom)}H${r2(x0)}Z${bar.at.map((v) => `M${r2(x1)} ${r2(at(v))}h${r2(tick)}`).join("")}" fill="none" stroke="${INK}" stroke-width="${r2(lw)}"/>`,
     `<g font-size="${r2(small)}">${bar.at.map((v, i) => `<text x="${r2(x1 + f * 0.5)}" y="${r2(at(v) + small * 0.35)}">${markup(bar.text[i], small)}</text>`).join("")}</g>`,
-    h.label ? `<text transform="translate(${r2(x + bar.width - f * 0.35)} ${r2((top + bottom) / 2)}) rotate(-90)" text-anchor="middle" font-size="${f}">${markup(h.label, f)}</text>` : "",
+    h.label ? `<text transform="translate(${r2(x + bar.width - f * 0.35)} ${r2((top + bottom) / 2)}) rotate(-90)" text-anchor="middle" font-size="${f}">${markup(bar.title, f)}</text>` : "",
   ].join("");
 }

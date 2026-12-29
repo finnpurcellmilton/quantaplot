@@ -66,7 +66,7 @@ export function impedanceTools(p: Parts): ImpedanceTools {
     const [lo, hi] = ends(t);
     return [box(`${what} from (Hz)`, `${what} from this frequency, in Hz`, s.from, (v) => (s.from = v), lo), box("to (Hz)", `${what} up to this frequency, in Hz`, s.to, (v) => (s.to = v), hi)];
   };
-  const dragging = (now: "fit" | "zoom", what: string, change: (v: "fit" | "zoom") => void) => field("Dragging on the plot", choice([["fit", what], ["zoom", "Zooms"]], now, "What dragging does", (v) => {
+  const dragging = (now: "fit" | "zoom", what: string, change: (v: "fit" | "zoom") => void) => field("Dragging on the figure", choice([["fit", what], ["zoom", "Zooms"]], now, "What dragging does", (v) => {
     change(v as "fit" | "zoom");
     host.redraw();
   }));

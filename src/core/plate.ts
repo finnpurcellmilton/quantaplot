@@ -69,7 +69,7 @@ const YELLOW = "#ffd23f";
 const r2 = (v: number) => String(Math.round(v * 100) / 100);
 
 const keySizes = (f: number) => ({ gap: f * 0.7, thick: f * 1.05, small: f * 0.92, tick: f * 0.3 });
-const spanOf = ({ look }: Key): { range: [number, number]; log: false } => ({ range: [look.black, look.white], log: false });
+const spanOf = ({ look, label }: Key): Parameters<typeof marksFor>[0] => ({ range: [look.black, look.white], label });
 /** How much width a colour bar takes beside a picture of about this height. */
 export function keyRoom(key: Key, height: number, f: number): number {
   const s = keySizes(f);
@@ -89,7 +89,7 @@ function drawKey(key: Key, g: { right: number; top: number; bottom: number }, ro
     ...blocks,
     `<path d="M${r2(x0)} ${r2(g.top)}H${r2(x1)}V${r2(g.bottom)}H${r2(x0)}Z${m.at.map((v) => `M${r2(x1)} ${r2(at(v))}h${r2(s.tick)}`).join("")}" fill="none" stroke="#000000" stroke-width="${r2(Math.max(0.5, f / 12))}"/>`,
     `<g font-size="${r2(s.small)}">${m.at.map((v, i) => `<text x="${r2(x1 + f * 0.5)}" y="${r2(at(v) + s.small * 0.35)}">${markup(m.text[i], s.small)}</text>`).join("")}</g>`,
-    key.label ? `<text transform="translate(${r2(g.right + room - f * 0.35)} ${r2((g.top + g.bottom) / 2)}) rotate(-90)" text-anchor="middle" font-size="${r2(f)}">${writing(key.label, f)}</text>` : "",
+    key.label ? `<text transform="translate(${r2(g.right + room - f * 0.35)} ${r2((g.top + g.bottom) / 2)}) rotate(-90)" text-anchor="middle" font-size="${r2(f)}">${writing(m.title, f)}</text>` : "",
   ].join("");
 }
 

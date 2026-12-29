@@ -142,7 +142,8 @@ function strangers(a: AtomLine, all: AtomLine[]): string[] {
 }
 const within = (at: number, [from, to]: [number, number]): boolean => at + 1 > from && at + 1 < to;
 
-export function atomsReport(sample: string, atoms: Atom[], ways: Ways): Report {
+/** `missing`: elements that the survey of the sample shows, but that have no narrow region. */
+export function atomsReport(sample: string, atoms: Atom[], ways: Ways, missing: string[] = []): Report {
   const out: Report = { results: [], steps: [], cautions: [], sources: [], written: { result: "", method: [] } };
   const lines = atoms.map((a) => a.line);
   const survey = lines.some((l) => isSurvey(l.trace));
@@ -164,6 +165,8 @@ export function atomsReport(sample: string, atoms: Atom[], ways: Ways): Report {
   step("This holds for a surface whose elements are mixed evenly over the top 5 to 10 nm. Hydrogen and helium don\u2019t show in XPS, so they aren\u2019t counted.");
 
   const doubt = (s: string) => out.cautions.push(s);
+  const [they, arent] = missing.length === 1 ? ["It has", "it isn\u2019t"] : ["They have", "they aren\u2019t"];
+  if (missing.length) doubt(`The survey also shows ${list(missing)}. ${they} no narrow region here, so ${arent} counted, and the others come out too high. Take the areas from the survey to have all of them.`);
   if (atoms.length === 1) doubt("There is only one element, so its share is 100% whatever its area.");
   if (survey) doubt("The areas are from a survey. Weak lines and ones that overlap come out better from narrow regions.");
   if (worked.length && worked[0].passed === undefined) {
@@ -197,6 +200,7 @@ export function atomsReport(sample: string, atoms: Atom[], ways: Ways): Report {
     text: `Atomic percentages were worked out from the areas of ${list(atoms.map(name))}${survey ? " in the survey" : ""} over ${list(grounds)} backgrounds${worked.length ? `, divided by ${list(["photoionisation cross sections", ...(worked[0].passed !== undefined ? ["the transmission of the analyser"] : []), `the escape depth of the electrons, taken to go as the kinetic energy to the power of ${figure(ways.deeper, 3)}`])}` : ", divided by the sensitivity factors of the instrument"}${worked.length && worked.length < atoms.length ? ` (${list(atoms.filter(own).map(name))}: factors of the instrument)` : ""}.`,
     cites: worked.length ? [CITE.xraylib, ...(ways.deeper === DEEPER ? [CITE.tanuma] : [])] : [],
   });
+  if (missing.length) out.written.method.push({ text: `${list(missing)}, which the survey also shows, ${missing.length === 1 ? "was" : "were"} not counted.` });
   const grounded = taken.flatMap((g) => (g === "shirley" ? [CITE.shirley] : g === "tougaard" ? [CITE.tougaard] : []));
   out.sources.push(...(worked.length ? [CITE.scofield, CITE.xraylib, CITE.tanuma] : []), CITE.brundle, ...grounded);
   return out;

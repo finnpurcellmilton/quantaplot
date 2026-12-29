@@ -331,6 +331,14 @@ describe("composition", () => {
     const without = linesOf(1).map((l) => ({ ...l, trace: { ...l.trace, photo: { ...l.trace.photo, passed: undefined } } }));
     expect(atomsReport("Film", atomsOf(without, { deeper: 0.75 }), { deeper: 0.75 }).cautions.join(" ")).toContain("doesn\u2019t say how many electrons the instrument lets through");
   });
+  it("names the elements that only the survey shows", () => {
+    const a = atomsOf(linesOf(1).slice(0, 2), { deeper: 0.75 });
+    const said = (missing: string[]) => atomsReport("Film", a, { deeper: 0.75 }, missing);
+    expect(said(["C"]).cautions[0]).toBe("The survey also shows C. It has no narrow region here, so it isn\u2019t counted, and the others come out too high. Take the areas from the survey to have all of them.");
+    expect(said(["C", "Fe"]).cautions[0]).toMatch(/^The survey also shows C and Fe\. They have no narrow region here, so they aren\u2019t counted/);
+    expect(said(["C", "Fe"]).written.method.map((m) => m.text).join(" ")).toContain("C and Fe, which the survey also shows, were not counted.");
+    expect(JSON.stringify(said([]))).not.toContain("survey also shows");
+  });
   it("refuses X-rays without cross sections", () => {
     const silver = linesOf(0).map((l) => ({ ...l, trace: { ...l.trace, photo: { ...l.trace.photo, photon: 2984.3 } } }));
     expect(noAtoms(silver, { deeper: 0.75 })).toMatch(/cross sections|factors/);

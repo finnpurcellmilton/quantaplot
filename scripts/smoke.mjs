@@ -3750,6 +3750,15 @@ async function electrons() {
   const wide = await atoms();
   check("a survey gives about the same", Math.abs(wide["Ti 2p"] - 22) < 3 && Math.abs(wide["C 1s"] - 26) < 3, JSON.stringify(wide));
   await page.screenshot({ path: join(pictures, "composition.png"), fullPage: true });
+  await page.locator('[aria-label="Areas from"]').selectOption("regions");
+  await settled();
+  const quiet = await answer();
+  await region("C 1s");
+  for (const _ of all) {
+    await page.locator("#list li:not(#region):not(.off) .remove").first().click();
+    await settled(500);
+  }
+  check("an element that only the survey shows is named", !quiet.includes("survey also shows") && (await answer()).includes("The survey also shows C. It has no narrow region here, so it isn\u2019t counted"), (await answer()).slice(0, 900));
   await page.context().close();
 
   page = await open();

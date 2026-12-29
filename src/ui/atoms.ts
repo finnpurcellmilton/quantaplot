@@ -143,6 +143,13 @@ export function atomsTool(p: Parts): ToolPanel {
     const { own } = factorsIn(set.factors, coreIn);
     return { deeper: Number(set.deeper) > 0 && Number(set.deeper) <= 2 ? Number(set.deeper) : DEEPER, ...(own.size && { own }) };
   };
+  /** What the survey shows and no narrow region was recorded of. */
+  const missing = (t: Trace): string[] => {
+    const survey = surveyOf(t);
+    if (!survey || fromSurvey(t)) return [];
+    const had = narrow(t).map((q) => q.core.element);
+    return [...new Set(named(survey).cores.map((c) => c.element))].filter((e) => !had.includes(e));
+  };
   const solve = (t: Trace): { all: ReturnType<typeof linesOf>; atoms: Atom[]; why: string | null } => {
     const all = linesOf(t);
     const used = all.filter((q) => q.used).map((q) => q.line);
@@ -260,7 +267,7 @@ export function atomsTool(p: Parts): ToolPanel {
     if (!atoms.length) return say("Tick at least one line.");
     say("The errors come from the counting of electrons alone. The factors add 10 to 20% of each value, so compare samples that were measured alike.");
     const behind = [...new Set(atoms.map((a) => a.line.trace as Trace))];
-    show(`${nameOfSample(t)}, composition`, atomsReport(nameOfSample(t), atoms, ways()), { key: `atoms ${t.id}`, traces: behind });
+    show(`${nameOfSample(t)}, composition`, atomsReport(nameOfSample(t), atoms, ways(), missing(t)), { key: `atoms ${t.id}`, traces: behind });
     if (!p.strict) others(t);
   }
 

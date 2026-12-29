@@ -5,7 +5,7 @@
  */
 const EIGHT = ["#257de0", "#f45600", "#006146", "#701a62", "#b75685", "#8c0f0a", "#2aa468", "#1b3fc0"];
 
-/** The eight until version 0.34. Work that was saved with them keeps them. */
+/** The eight until version 0.34. Work that was saved with them keeps them, and the ramps of that time. */
 const UNTIL_034 = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"];
 
 /** The eight that are in use now. */
@@ -82,21 +82,27 @@ export function tidyKey(series: { label: string; color: string; unnamed?: boolea
   }
 }
 
-/** One hue from light to dark, for a series with an order: growth time, dose, temperature. */
-const RAMP = ["#84b9f3", "#6aabf1", "#519ced", "#338ced", "#257de0", "#2370cd", "#1b64be", "#1757ac", "#0f4a96", "#0e3d7e"];
-
-/** Others, with every colour dark enough to be seen on white. */
+/** For a series with an order: growth time, dose, temperature. No colour is so pale that its contrast to white is below 3. */
 const RAMPS = {
+  blue: ["#4796ef", "#257de0", "#1a62bb", "#124a94", "#0b2d60"],
   heat: ["#1d4fae", "#3a7bd5", "#6f86b8", "#9a7f93", "#c9784f", "#d9542b", "#a8201a"],
+  viridis: ["#440154", "#482878", "#3e4a89", "#31688e", "#26828e", "#1f9e89"],
+  grey: ["#111111", "#949494"],
+};
+/** Until version 0.34 three of them had a paler end, and the blue one had these ten steps for a series of any length. */
+const RAMPS_034: typeof RAMPS = {
+  blue: ["#84b9f3", "#6aabf1", "#519ced", "#338ced", "#257de0", "#2370cd", "#1b64be", "#1757ac", "#0f4a96", "#0e3d7e"],
+  heat: RAMPS.heat,
   viridis: ["#440154", "#472d7b", "#3b528b", "#2c728e", "#21918c", "#28ae80", "#5ec962"],
   grey: ["#111111", "#a6a6a6"],
 };
-export type RampName = "blue" | keyof typeof RAMPS;
+export type RampName = keyof typeof RAMPS;
 export const rampOf = (name: string): RampName => (Object.hasOwn(RAMPS, name) ? (name as RampName) : "blue");
 
 export function ordered(i: number, n: number, ramp: RampName = "blue"): string {
-  if (ramp === "blue") return RAMP[n <= 1 ? 4 : Math.round((i * (RAMP.length - 1)) / (n - 1))];
-  const stops = RAMPS[ramp];
+  const old = DISTINCT === UNTIL_034;
+  if (old && ramp === "blue") return RAMPS_034.blue[n <= 1 ? 4 : Math.round((i * 9) / (n - 1))];
+  const stops = (old ? RAMPS_034 : RAMPS)[ramp];
   const at = (n <= 1 ? 0 : i / (n - 1)) * (stops.length - 1);
   const k = Math.min(Math.floor(at), stops.length - 2);
   const part = (c: string, j: number) => parseInt(c.slice(j, j + 2), 16);

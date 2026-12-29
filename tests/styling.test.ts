@@ -165,13 +165,14 @@ describe("the frame and the lines", () => {
   });
 
   it("have colours in order, from the first to the last", () => {
-    for (const ramp of ["heat", "viridis", "grey"] as const) {
-      const all = [0, 1, 2, 3, 4, 5].map((i) => ordered(i, 6, ramp));
-      expect(new Set(all).size).toBe(6);
+    for (const ramp of ["blue", "heat", "viridis", "grey"] as const) {
+      const all = Array.from({ length: 15 }, (_, i) => ordered(i, 15, ramp));
+      // no two of a long series are alike
+      expect(new Set(all).size).toBe(15);
       for (const c of all) {
         expect(c).toMatch(/^#[\da-f]{6}$/);
-        // light ones would be lost on white paper
-        expect(brightness(c)).toBeLessThan(0.5);
+        // light ones would be lost on white paper: this is a contrast of 3 to 1
+        expect(brightness(c)).toBeLessThan(0.3);
       }
     }
     expect(ordered(0, 1, "grey")).toBe("#111111");

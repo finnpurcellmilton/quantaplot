@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DISTINCT, isGrey, oldColours, placesFor, slot, tidyKey, type Placed } from "../src/core/palette";
+import { DISTINCT, isGrey, oldColours, ordered, placesFor, slot, tidyKey, type Placed } from "../src/core/palette";
 
 const absorption = (...names: string[]): Placed[] => names.map((name) => ({ name, group: "photon", kind: "absorption" }));
 const emission = (...names: string[]): Placed[] => names.map((name) => ({ name, group: "photon", kind: "emission" }));
@@ -134,6 +134,8 @@ describe("the eight colours", () => {
     oldColours(true);
     expect(Array.from({ length: 9 }, (_, i) => slot(i).color)).toEqual(["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647", "#257de0"]);
     expect(closest(DISTINCT, "redBlind")).toBeLessThan(4);
+    expect([0, 1, 2, 3].map((i) => ordered(i, 4))).toEqual(["#84b9f3", "#338ced", "#1b64be", "#0e3d7e"]);
+    expect([ordered(6, 7, "viridis"), ordered(6, 7, "grey"), ordered(0, 1)]).toEqual(["#5ec962", "#a6a6a6", "#257de0"]);
     oldColours(false);
     expect(slot(1).color).toBe("#f45600");
     expect(slot(8)).toEqual({ color: slot(0).color, dash: "4 2" });

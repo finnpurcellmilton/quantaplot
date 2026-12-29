@@ -11,7 +11,8 @@ import { isCompound, openCompound } from "./compound";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isNumeral, marksIn, numberFrom, plusMinus, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { arranged, countsRows, isLetter, listed, listedOver, loneIn, overTable, titleFor, type Row } from "./heads";
 import { isQuantity } from "./sets";
-import { headsIn, letters, nameOf, rowsOver, titlesOf, type Grid } from "./table";
+import { lyingIn, lyingInText } from "./lying";
+import { headsIn, inNumbers, letters, nameOf, rowsOver, sheetOf, titlesOf, type Grid } from "./table";
 import { fromShimadzu } from "./shimadzu";
 import { cellSettings, cellsOf, decode, isXray, lostNote, looksLikeText, numbered, oneBelowTheOther, settingsIn, tablesParted, whole, widest } from "./text";
 import { openOldWorkbook } from "./xls";
@@ -127,24 +128,32 @@ export function saidOf(t: Pick<Spectrum, "xUnit" | "kind" | "yUnit">): { x?: str
 const lineOf = (row: (number | string | undefined)[]): string => row.map((c) => (c === undefined ? "" : String(c).replace(/[\t\r\n]+/g, " "))).join("\t").trimEnd();
 
 function leafOf(grid: Grid): Leaf {
-  const { title, columns } = grid;
+  const { columns } = grid;
   const height = widest(columns);
   const rows = Array.from({ length: height }, (_, r) => columns.map((c) => c[r]));
-  return { title, rows, grid, lines: rows.map(lineOf) };
+  return { title: sheetOf(grid), rows, grid, lines: rows.map(lineOf) };
 }
 
+/** Tables that lay on their side, to be read in the window as they are read by themselves. */
+const turned = (lying: Grid[]): Leaf[] => lying.map((g) => leafOf(inNumbers(g)));
+
 export const leafOfText = (text: string): Leaf => ({ title: "", lines: text.replace(/^\ufeff/, "").split(/\r\n|\n|\r/) });
+
+const withTurned = (grid: Grid): Leaf[] => [leafOf(grid), ...turned(lyingIn(grid))];
+
+/** The lines of a text, and its table turned round where that lies on its side. */
+export const leavesOfText = (text: string, name: string): Leaf[] => [leafOfText(text), ...turned(lyingInText(text, baseName(name)))];
 
 /** The lines of a text file, or of every sheet in a workbook. Null for any other file. */
 export async function leavesOf(bytes: Uint8Array, name: string): Promise<Leaf[] | null> {
   let leaves: Leaf[];
   if (isZip(bytes)) {
     if (!openZip(bytes).names.some((n) => /^xl\//.test(n))) return null;
-    leaves = (await openWorkbook(bytes)).grids.map(leafOf);
+    leaves = (await openWorkbook(bytes)).grids.flatMap(withTurned);
   } else if (isCompound(bytes)) {
     const streams = openCompound(bytes);
     if (!streams.has("Workbook") && !streams.has("Book")) return null;
-    leaves = openOldWorkbook(bytes).map(leafOf);
+    leaves = openOldWorkbook(bytes).flatMap(withTurned);
   } else {
     let mended: ReturnType<typeof mendText>;
     try {
@@ -156,7 +165,7 @@ export async function leavesOf(bytes: Uint8Array, name: string): Promise<Leaf[] 
     if (!looksLikeText(whole) || /\.(svg|cdxml|cif|mol|sdf)$/i.test(name)) return null;
     const text = decode(whole);
     if (isWork(text.slice(0, 4000)) || /^\ufeff?\s*<\??\w/.test(text)) return null;
-    leaves = [{ ...leafOfText(text), ...(lost && { lost }) }];
+    leaves = leavesOfText(text, name).map((l, i) => (i || !lost ? l : { ...l, lost }));
   }
   const some = leaves.filter((l) => l.lines.reduce((n, s) => n + (/\d/.test(s) ? 1 : 0), 0) > 2);
   return some.length ? some : null;
@@ -369,7 +378,7 @@ export const isCut = (remark: string): boolean => /^The (first|last) (\d+ lines|
 export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
   const leaf = leaves[way.leaf];
   const width = way.roles.length;
-  const base = leaf.title || baseName(source);
+  const base = leaf.grid?.title || baseName(source);
   const ys = way.roles.flatMap((r, c) => (r === "y" ? [c] : []));
   const out: Spectrum[] = [];
   const around = leaf.lines.filter((_, i) => !way.tables.some((t) => i >= t.from && i <= t.to));
@@ -541,7 +550,7 @@ export function wayFor(leaves: Leaf[], name: string, kept: Kept[]): Way[] | null
       const same = list.filter((t) => t.width === k.roles.length);
       const spans = same.flatMap((t, n) => (k.which && !k.which.includes(n) ? [] : (isLike(leaves[i], t, k, ext) ?? [])));
       if (spans.length) ways.push({ leaf: i, sep: k.sep, ...(k.decimal && { decimal: k.decimal }), tables: spans, roles: [...k.roles], says: { ...k.says }, ...(k.even && { even: k.even }), ...(k.name !== name && { as: k.name }) });
-      else if (list.some((t) => t.to - t.from > 6)) strange = true;
+      else if (!leaves[i + 1]?.grid?.lying && list.some((t) => t.to - t.from > 6)) strange = true;
     }
     if (ways.length && !(leaves.length > 1 && strange)) return ways;
   }

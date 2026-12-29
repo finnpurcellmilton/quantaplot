@@ -10,6 +10,7 @@ import { namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
 import { lostNote, readText } from "./text";
 import { impedanceSets } from "./impedance";
+import { lyingIn } from "./lying";
 import { isothermSets } from "./isotherm";
 import { sizerSets } from "./sizer";
 import { thermalSets } from "./thermal";
@@ -31,7 +32,14 @@ export interface Grid {
   errors?: Grid["columns"];
   /** What parts the cells, where this was a text. Empty where blanks do, which can stand inside a name as well. */
   sep?: string;
+  /** The rows of the sheet that are columns here, where the table lay on its side and was turned round. */
+  lying?: number[];
 }
+
+/** What the sheet of this table is called where one can be chosen. There can be several that were turned round. */
+export const sheetOf = ({ title, lying }: Grid): string => (lying ? `${title}, turned round${lying[0] ? ` from row ${lying[0] + 1}` : ""}` : title);
+/** The sheet that such a table stands in. */
+export const sheetAsIs = (sheet = ""): string => sheet.replace(/, turned round( from row \d+)?$/, "");
 
 const NUMBER = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i;
 /** Numbers are sometimes stored as text. */
@@ -386,7 +394,11 @@ export function offersIn(sheets: Grid[], source: string): OfferSet[] {
   return sets.length ? [...sets, ...rest.flatMap((g) => offersOf(g, source, FEWEST))] : ordinary(rest, source);
 }
 
-function ordinary(grids: Grid[], source: string): OfferSet[] {
+function ordinary(given: Grid[], source: string): OfferSet[] {
+  const grids = given.flatMap((g) => {
+    const turned = lyingIn(g).map(inNumbers);
+    return turned.length ? turned : [g];
+  });
   const usual = grids.flatMap((g) => offersOf(g, source, FEWEST));
   if (usual.length) return usual;
   const loops = grids.flatMap((g) => offersOf(g, source, FEWEST, "back"));
@@ -446,7 +458,7 @@ function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): O
       const name = nameOf({ own, all }, alike, readings.some((k) => !titles[k])) || (what(c) ? "" : own) || grid.title;
       offers.push({
         name,
-        detail: grid.sep === undefined ? `${grid.title} ${letters(c)}` : `column ${c + 1}`,
+        detail: grid.lying ? `${grid.title} row ${grid.lying[c] + 1}` : grid.sep === undefined ? `${grid.title} ${letters(c)}` : `column ${c + 1}`,
         points,
         read: () => {
           const says = (i: number) => String(grid.columns[c][t.from + i] ?? "");
@@ -465,7 +477,7 @@ function offersOf(given: Grid, source: string, fewest: number, also?: Wanted): O
             source,
             rate: measured?.[0].rate,
           });
-          const at = { ...(grid.sep === undefined && { sheet: grid.title }), sep: grid.sep ?? "\t", from: t.from, to: t.to - 1, ...(rows.length && { titles: rows.at(-1)!.at }), x: across, y: c, ...(e && { errors: e.at }), ...(names !== undefined && { names }) };
+          const at = { ...(grid.sep === undefined && { sheet: sheetOf(grid) }), sep: grid.sep ?? "\t", from: t.from, to: t.to - 1, ...(rows.length && { titles: rows.at(-1)!.at }), x: across, y: c, ...(e && { errors: e.at }), ...(names !== undefined && { names }) };
           const remarks = grid.columns[across].slice(t.from, t.to).filter((v): v is string => typeof v === "string" && !isMissing(v) && !xHead.includes(v.trim()));
           const notes = [...lostNote(remarks, { rows: [0], lost: remarks.map((_, i) => i) }), ...aloneNote(aloneIn(grid, t, across, c), xHead[0] ?? ""), ...holesNote(holesIn(xs, ys, says, t.columns.length === 2)), ...(grid.unsure ? [unsureNote(grid.unsure)] : []), ...(grid.note ? [grid.note] : []), ...(grid.blank ? [blankNote(grid.blank)] : [])];
           return { ...s, ...(grid.sep !== "" && { at }), ...(notes.length && { warnings: [...s.warnings, ...notes] }) };

@@ -609,3 +609,54 @@ test("a reading with no wavelength beside it is told of, and mixes nothing up", 
     expect([how, ...found.map((t) => [t.name, ...seen(t).slice(1), ...t.warnings])]).toEqual([how, ...[["dots A", 480], ["dots B", 560]].map(([name, top]) => [name, "nm", 60, 400, 700, top, "One reading has no X value beside it and was left out: 0.189."])]);
   }
 });
+
+describe("a table that lies on its side", () => {
+  const tops = [460, 500, 540];
+  const rows = (name = (k: number): Cell[] => [`QD ${k}`]): Cell[][] => tops.map((at, k) => [...name(k + 1), ...NM.map((nm) => bell(nm, at))]);
+  const found = (names: string[], kind = "other") => names.map((name, k) => [name, kind, "nm", 61, 400, 700, tops[k]]);
+  const each = async (table: Cell[][], ...expected: unknown[]) => {
+    for (const [how, all] of await ways(table)) expect([how, ...all.map((t) => [t.name.replace(/^(a|My data|Pasted|Sheet)\b/, "file"), ...seen(t)])]).toEqual([how, ...expected]);
+  };
+
+  test.each([["Sample"], [W], [null], ["Wavel."]])("with %s in its corner is read by its rows, and that is told", async (corner) => {
+    await each([[corner, ...NM], ...rows()], ...found(["QD 1", "QD 2", "QD 3"]));
+    for (const [how, all] of await everyWay([[corner, ...NM], ...rows()])) expect([how, ...all.map((t) => t.warnings.join())]).toEqual([how, ...tops.map(() => "The X values stand across the top of this table and each sample has a row of its own, so it was read by its rows.")]);
+  });
+
+  test("is one also where each number has its unit, and where the rows have a number or several names", async () => {
+    await each([["Sample", ...NM.map((nm) => `${nm} nm`)], ...rows()], ...found(["QD 1", "QD 2", "QD 3"]));
+    await each([["Sample", ...NM.map((nm) => `X${nm}`)], ...rows()], ...found(["QD 1", "QD 2", "QD 3"]));
+    await each([["Sample", ...NM], ...rows((k) => [k])], ...found(["Sample 1", "Sample 2", "Sample 3"]));
+    await each([["Well", "Content", ...NM], ...rows((k) => [`A${k}`, "Dots"])], ...found(["A1, Dots", "A2, Dots", "A3, Dots"]));
+  });
+
+  test("takes what was measured from its corner, from the line over it or from its names", async () => {
+    await each([["Absorbance", ...NM], ...rows()], ...found(["QD 1", "QD 2", "QD 3"], "absorption"));
+    await each([["Absorbance"], [W, ...NM], ...rows()], ...found(["QD 1", "QD 2", "QD 3"], "absorption"));
+    await each([[W, ...NM], ["Absorbance", ...NM.map((nm) => bell(nm, 520))]], ["file", "absorption", "nm", 61, 400, 700, 520]);
+  });
+
+  test("can stand over another one, and each is a sheet of its own in the window", async () => {
+    const two = [["Absorbance"], [W, ...NM], ...rows(), [null], ["Emission"], [W, ...NM], ...rows()];
+    const [abs, em] = [found(["QD 1", "QD 2", "QD 3"], "absorption"), found(["QD 1", "QD 2", "QD 3"], "emission")];
+    for (const [how, all] of await everyWay(two)) expect([how, ...all.map((t) => [t.name, ...seen(t)])]).toEqual([how, ...abs, ...em]);
+    const leaves = (await leavesOf(xlsx(two), "a.xlsx"))!;
+    expect(leaves.map((l) => l.title)).toEqual(["My data", "My data, turned round from row 2", "My data, turned round from row 8"]);
+    const lower = all(await openFile(xlsx(two), "a.xlsx", engine)).slice(3);
+    expect(readBy(leaves, startWith(leaves, lower.map((t) => t.at!)), "a.xlsx").map((t) => [t.name, ...seen(t)])).toEqual(em);
+  });
+
+  test("can be a calibration or a few results", async () => {
+    const amounts = [0, 1, 2, 5, 10, 20, 50];
+    await each([["Concentration (uM)", ...amounts], ["Absorbance", ...amounts.map((c) => 0.01 * c)]], ["file", "absorption", "other", 7, 0, 50, 50]);
+    await each([["Time (min)", 0, 5, 10, 20], ["Cat A", 0, 12, 25, 41], ["Cat B", 0, 22, 45, 61]], ["Cat A", "other", "other", 4, 0, 20, 20], ["Cat B", "other", "other", 4, 0, 20, 20]);
+  });
+
+  test("is none where the numbers across the top count repeats, and where names stand over them", async () => {
+    const bars = async (table: Cell[][]) => {
+      for (const [how, all] of await everyWay(table)) expect([how, ...all.map((t) => t.xUnit)]).toEqual([how, ...all.map(() => "name")]);
+    };
+    await bars([["Sample", ...NM.map((_, i) => i + 1)], ...rows()]);
+    await bars([["Property", "QD 1", "QD 2", "QD 3"], ["Temperature (C)", 25, 40, 60], ["PLQY (%)", 41, 44, 52]]);
+  });
+});

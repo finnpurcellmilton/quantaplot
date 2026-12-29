@@ -33,6 +33,7 @@ import { readImpedanceText } from "./impedance";
 import { isQps, isSmp, readQps, readSmp, readSorptionText } from "./isotherm";
 import { cannotRead, isThermalText, plainThermal, readThermalText } from "./thermal";
 import { isLvm, readLvm } from "./lvm";
+import { lyingInText } from "./lying";
 import { decode, looksLikeText, readTables, widest } from "./text";
 import { isJcampNmr, readJcampNmr } from "./jcampnmr";
 import { isJeol, isNmrPart, isTopspinText, nmrFolders, readFolders, readJeol, readTopspinText, type Loose } from "./nmr";
@@ -225,6 +226,12 @@ function byNames(text: string, name: string): Spectrum[] | Collection | null {
 }
 const MOST_NAMED = 400;
 
+/** A text with the positions across its top and a sample in each row. It is read like the same cells in a sheet. */
+function onItsSide(text: string, name: string): Collection | null {
+  const sets = offersIn(lyingInText(text, baseName(name)), name);
+  return sets.length ? { sets } : null;
+}
+
 /** Cells copied from a spreadsheet, or any other text with columns of numbers. */
 export function readPasted(text: string): Opened {
   const rows = text.replace(/[\r\n]+$/, "").split(/\r\n|\n|\r/).map((l) => l.split("\t"));
@@ -235,7 +242,7 @@ export function readPasted(text: string): Opened {
   if (sets.length) return few({ sets });
   try {
     const cells = readImpedanceText(text, "Pasted");
-    return cells ? few(asSet(cells, "Impedance spectra")) : opened(plainThermal(text, "Pasted") ?? fromText(text, "Pasted"));
+    return cells ? few(asSet(cells, "Impedance spectra")) : opened(onItsSide(text, "Pasted") ?? plainThermal(text, "Pasted") ?? fromText(text, "Pasted"));
   } catch (e) {
     const named = byNames(text, "Pasted");
     if (named) return opened(named);
@@ -267,7 +274,7 @@ async function readParts(bytes: Uint8Array, name: string, engine?: () => Promise
     if (pairs) return [fromText(pairs.table, name)].flat().map((s) => ("sets" in s ? s : { ...s, ...(pairs.name && { name: pairs.name }), at: undefined })) as Spectrum[];
     if (!STRUCTURED.test(text.slice(0, 400))) {
       try {
-        return plainThermal(text, name) ?? fromText(text, name);
+        return onItsSide(text, name) ?? plainThermal(text, name) ?? fromText(text, name);
       } catch (e) {
         textProblem = e;
         const named = byNames(text, name);

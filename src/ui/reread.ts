@@ -6,7 +6,8 @@ import { firstWays } from "../core/sweeps";
 import type { Spectrum } from "../core/types";
 import { groupOf } from "../core/units";
 import { openFile, readPasted } from "../readers";
-import { type Leaf, leafOfText, leavesOf, readBy, wayFor } from "../readers/byhand";
+import { type Leaf, leavesOf, leavesOfText, readBy, wayFor } from "../readers/byhand";
+import { sheetAsIs } from "../readers/table";
 import { chooseTraces } from "./choose";
 import { el } from "./dom";
 import { askHow, forgetFor } from "./reading";
@@ -28,7 +29,7 @@ export interface Source {
 }
 /** They stay as long as the page does. */
 export const files = new Map<number, Source>();
-export const leavesFrom = async (f: Source, bytes: Uint8Array): Promise<Leaf[] | null> => (f.name === PASTED ? [leafOfText(new TextDecoder().decode(bytes))] : leavesOf(bytes, f.name).catch(() => null));
+export const leavesFrom = async (f: Source, bytes: Uint8Array): Promise<Leaf[] | null> => (f.name === PASTED ? leavesOfText(new TextDecoder().decode(bytes), "Pasted") : leavesOf(bytes, f.name).catch(() => null));
 export const PASTED = "what you pasted";
 export const sourceOf = (f: Source): string => (f.name === PASTED ? "Pasted" : f.name);
 
@@ -69,8 +70,10 @@ async function sayHow(file: number): Promise<boolean> {
     if (!some.length) return false;
     readAgain(file, mine, some);
   } else {
+    // a table that lies on its side is there as it stands too, and either takes the place of the other
     const sheet = leaves[said.way.leaf].title;
-    readAgain(file, sheet ? mine.filter((t) => !t.at || t.at.sheet === sheet) : mine, said.traces, "now");
+    const same = (s?: string) => !s || !sheet || s === sheet || sheetAsIs(s) === sheet || s === sheetAsIs(sheet);
+    readAgain(file, mine.filter((t) => same(t.at?.sheet)), said.traces, "now");
     if (said.also && said.kept) {
       const strange: string[] = [];
       for (const [n, o] of others) {

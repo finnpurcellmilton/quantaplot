@@ -30,7 +30,7 @@ export const withUnit = (title: string, unit: string): string => {
 };
 
 /** Does this title belong to positions, or to what was changed from one reading to the next? Results can have the same units. */
-const isAcross = (s: string): boolean => {
+export const isAcross = (s: string): boolean => {
   const unit = unitOf(s);
   if (unit !== null) return !["nm", "eV", "ns"].includes(unit) || !isResult(s);
   return DRIVEN.test(s) || (conditionOf(s) !== null && !isResult(s) && kindOf(s) === "other");
@@ -51,7 +51,7 @@ export function countsRows([head, next, third]: string[], [own, along, readings]
 }
 
 /** What stands before a row of names, where the positions have none. */
-const LABEL = /^(comments?|samples?(\s*names?)?|names?|labels?|legends?|series|id)$/i;
+export const LABEL = /^(comments?|samples?(\s*names?)?|names?|labels?|legends?|series|id)$/i;
 /** Errors and the number of runs belong to the readings beside them. */
 const isBeside = (s: string): boolean => errorIn(s) !== null || /^\(?n\)?$/i.test(s);
 const MEAN = /^(mean|average|avg\.?)$/i;

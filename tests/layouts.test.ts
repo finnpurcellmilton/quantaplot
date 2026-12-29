@@ -745,6 +745,20 @@ describe("positions in another column than the first", () => {
   });
 });
 
+describe("a powder pattern of PANalytical's programs", () => {
+  const PATTERN = Array.from({ length: 900 }, (_, i): Cell[] => [Number((5 + 0.08 * i).toFixed(4)), Math.round(40 + 900 * Math.exp(-(((0.08 * i - 23.4) / 0.2) ** 2)))]);
+  test("is known by its angles, and is called by its file", async () => {
+    const over: Cell[][] = [["[Measurement conditions]"], ["Sample identification", "made up"], ["Anode material", "Co"], ["K-Alpha1 wavelength", 1.78901], ["K-Alpha2 wavelength", 1.7929], [null], ["[Scan points]"]];
+    for (const [how, list] of await everyWay([...over, ["Angle", "Intensity"], ...PATTERN])) {
+      expect([how, ...list.map((t) => [t.name.replace(/^(a|My data|Pasted|Sheet)$/, "file"), t.kind, t.xUnit, t.x.length])]).toEqual([how, ["file", "xrd", "2theta", 900]]);
+      if (!["pasted", "xlsx", "xls"].includes(how)) expect(list[0].radiation).toMatchObject({ tube: "Co", second: 1.792835 });
+    }
+  });
+  test("light over a few angles is none", async () => {
+    for (const [, [t]] of await everyWay([["Angle (deg)", "Intensity"], ...Array.from({ length: 37 }, (_, i): Cell[] => [5 * i - 90, Math.round(1000 * Math.cos(((5 * i - 90) * Math.PI) / 180))])])) expect([t.kind, t.xUnit]).toEqual(["emission", "other"]);
+  });
+});
+
 describe("a Q", () => {
   test("in an inverse length is a scattering vector", () => {
     for (const title of ["q (1/A)", "Q [A^-1]", "q (\u00c5\u207b\u00b9)", "q (nm-1)", "q_nm^-1", "Q, 1/nm", "q (Angstrom^{-1})", "Scattering vector"]) expect([title, unitOf(title)]).toEqual([title, "q"]);

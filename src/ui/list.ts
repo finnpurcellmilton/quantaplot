@@ -259,6 +259,7 @@ function list(): void {
             if ((v === "ppm") !== (o.kind === "nmr")) asKind(o, v === "ppm" ? "nmr" : "other");
             else if ((v === "V") !== isElectric(o.kind)) asKind(o, v === "V" ? "cv" : "other");
             else if ((v === "BE") !== isPhoto(o)) asKind(o, v === "BE" ? "xps" : "other");
+            else if ((v === "2theta" || v === "q") !== (o.kind === "xrd")) asKind(o, o.kind === "xrd" ? "other" : "xrd");
             o.xUnit = v as XUnit;
             // the menu stays, but it was answered
             if (o.opened) o.opened = { ...o.opened, unit: true };

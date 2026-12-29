@@ -195,12 +195,15 @@ function nameOverTitles(list: Row[], x: number): Row[] {
   return [...list.slice(0, -2), ...(LABEL.test(word) ? [] : [low]), up];
 }
 
+/** "[Scan points]" and "[Data]" head a part of a file. */
+export const isSection = (s: string): boolean => /^\[[^[\]]*(data|points|scan|reading|measure|result|condition|parameter|header)[^[\]]*\]$/i.test(s);
+
 /** The rows over a table in one order: names of samples, and then what each column holds, with its unit. `x` is the column of positions. */
 export function arranged(given: Row[], x = 0): Row[] {
   const width = given.reduce((n, r) => Math.max(n, r.cells.length), 0);
   const list = given.map(({ at, cells }): Row => ({ at, cells: Array.from({ length: width }, (_, c) => cells[c]?.trim() ?? "") }));
-  // a line drawn under the titles is none of them
-  const isLine = ({ cells }: Row) => cells.some(Boolean) && cells.every((s) => !s || /^[-=_*~\u2500]{3,}$/.test(s));
+  // a line drawn under the titles is none of them, and nor is the heading of this part of the file
+  const isLine = ({ cells }: Row) => cells.some(Boolean) && cells.every((s) => !s || /^[-=_*~\u2500]{3,}$/.test(s) || isSection(s));
   return unitsUnderNames(namesFirst(nameOverTitles(withUnits(list.filter((r) => !isLine(r)), x), x), x), x);
 }
 

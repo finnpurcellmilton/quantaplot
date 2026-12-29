@@ -4,7 +4,7 @@ import { conditionOf } from "../core/series";
 import { sweepsIn } from "../core/sweeps";
 import type { Spectrum } from "../core/types";
 import { electrodePairs } from "./electrode";
-import { acrossIn, arranged, countsRows, isApart, isLetter, isUnit, listedOver, loneIn, titleFor, withUnit, type Row } from "./heads";
+import { acrossIn, arranged, countsRows, isApart, isLetter, isSection, isUnit, listedOver, loneIn, titleFor, withUnit, type Row } from "./heads";
 import { elapsedIn, elapsedTitle, holesIn, holesNote, isClock, isDate, isMissing, isNumeral, marksIn, numberFrom, plusMinus, unsureNote, withoutPercent, type Mark, type Unsure } from "./numbers";
 import { namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, type Offer, type OfferSet } from "./sets";
@@ -235,7 +235,7 @@ function sparseIn(grid: Grid, runs: Run[], head: (c: number, row: number) => str
   return out;
 }
 
-/** The text over a cell, nearest first. It ends at a number, or after two empty rows. */
+/** The text over a cell, nearest first. It ends at a number, after two empty rows, or with the heading of this part of the sheet. */
 function headsOver(grid: Grid, column: number, row: number): { row: number; text: string }[] {
   const out: { row: number; text: string }[] = [];
   const cells = grid.columns[column] ?? [];
@@ -246,7 +246,7 @@ function headsOver(grid: Grid, column: number, row: number): { row: number; text
       // a number can name a column, such as a concentration, unless it is the end of another table
       if (isNumber(v) && (gap || isNumber(cells[r - 1]))) break;
       out.push({ row: r, text: String(v).trim() });
-      if (isNumber(v)) break;
+      if (isNumber(v) || isSection(String(v).trim())) break;
       gap = 0;
     }
   }
@@ -350,7 +350,8 @@ export const headsIn = (grid: Grid, columns: number[], from: number, x: number):
 /** The rows of text over these columns, as they stand in the sheet. */
 export function rowsOver(grid: Grid, columns: number[], from: number): Row[] {
   const all = columns.map((c) => [c, headsOver(grid, c, from)] as const);
-  const at = [...new Set(all.flatMap(([, l]) => l.map((h) => h.row)))].sort((a, b) => a - b);
+  const top = Math.max(-1, ...all.flatMap(([, l]) => l.filter((h) => isSection(h.text)).map((h) => h.row)));
+  const at = [...new Set(all.flatMap(([, l]) => l.map((h) => h.row)))].filter((row) => row >= top).sort((a, b) => a - b);
   return at.map((row) => {
     const cells = Array.from({ length: Math.max(...columns) + 1 }, () => "");
     for (const [c, l] of all) cells[c] = l.find((h) => h.row === row)?.text ?? "";

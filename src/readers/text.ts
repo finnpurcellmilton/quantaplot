@@ -1,7 +1,8 @@
 import { isElectric } from "../core/currents";
 import { isWavelength } from "../core/scan";
+import { radiationFrom } from "../core/powder";
 import { sweepsIn } from "../core/sweeps";
-import { ReadError, tidy, type Kind, type Place, type Recorded, type Spectrum } from "../core/types";
+import { ReadError, tidy, type Kind, type Place, type Radiation, type Recorded, type Spectrum } from "../core/types";
 import { conditionOf } from "../core/series";
 import { alikeInSteps, aloneNote, rateText, baseName, decayKind, DRIVEN, errorIn, errorsAmong, errorsNote, isNext, isPosition, kindOf, neverBack, leftNote, positionIn, spectrumOf, strictlyMonotonic, takeTurns, unitOf, type Beside, type Left } from "./columns";
 import { electrodePairs, mended } from "./electrode";
@@ -572,9 +573,11 @@ function readBlock(lines: string[], block: Block, from: number, layout: Layout, 
     const s = { ...spectrumOf({ rate, x: col[cx], y: col[cy], ...beside.get(cy), xHead: text1(cx), yHead: says(cy, cx), xTitle: text1(cx), yTitle: says(cy, cx) || text1(cy), name, source }), at: placeOf(cx, cy, beside.get(cy)?.at) };
     if (s.xUnit === "nm" && (s.kind === "emission" || s.kind === "excitation")) Object.assign(s, modes.get(name)?.shift() ?? modes.get("")?.[0]);
     if (set) stages.set(s, set.corrected);
+    if (s.kind === "xrd" && tube) s.radiation = { ...tube };
     return s;
   };
   const stages = new Map<Spectrum, boolean>();
+  const tube = tubeIn(around);
 
   /** The title of a reading as a name. One headed only "Abs" says what it is, not which sample, and one over several columns tells none from the others. */
   const nameBy = (c: number, x: number): string => {
@@ -763,6 +766,13 @@ function modesIn(lines: string[]): Map<string, Mode[]> {
     if (stood && mode && !mode.kind.startsWith(stood[1].toLowerCase()) && Number(stood[2]) > 0) mode.fixed = Number(stood[2]);
   }
   return out;
+}
+
+/** The X-rays that the programs of PANalytical list over a pattern: "Anode material,Cu" and "K-Alpha1 wavelength,1.540598". */
+function tubeIn(around: string[]): Radiation | undefined {
+  const get = (r: RegExp) => around.map((l) => r.exec(l)?.[1]).find(Boolean);
+  const [anode, first] = [get(/^"?anode(?:\s+material)?"?\s*[,;:=\t]\s*"?([A-Z][a-z])\b/i), get(/^"?k-?\s?alpha-?\s?1(?:\s+wavelength)?"?\s*[,;:=\t]\s*"?(\d\.\d+)/i)];
+  return anode || first ? radiationFrom(first ? Number(first) : undefined, anode) : undefined;
 }
 
 /** What Hitachi's FL Solutions and the Cary software write around the readings. Of a setting that changes in the file, nothing is said. */

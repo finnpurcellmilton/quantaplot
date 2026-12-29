@@ -367,7 +367,8 @@ function asOne(p: Pair): Spectrum {
   // light that was scattered is no emission, though its counts look the same, and no absorption coefficient follows from normalised readings
   const kind = (xUnit === "raman" && seen === "emission") || (xUnit === "other" && seen === "absorption" && scaledTitle({ kind: seen, ...titles })) ? "other" : seen;
   if ((kind === "transmittance" || kind === "reflectance") && /%|\bpercent/i.test(`${p.yHead} ${p.yTitle ?? ""}`)) common.yUnit = "%";
-  if (xUnit === "2theta" || xUnit === "q" || (xUnit === "other" && kind === "other" && isScan(x, y))) {
+  // the programs of PANalytical write "Angle, Intensity" over a pattern
+  if (xUnit === "2theta" || xUnit === "q" || (xUnit === "other" && (kind === "other" || /^\s*(angle|degrees?)\b/i.test(title)) && isScan(x, y))) {
     // spacings can be given in nm as well
     const by = xUnit === "q" && /nm/i.test(p.xHead) ? 0.1 : 1;
     return { ...common, x: by === 1 ? x : x.map((v) => v * by), y, kind: "xrd", xUnit: xUnit === "q" ? "q" : "2theta", xUnitGuessed: said === null, radiation: usualRadiation() };

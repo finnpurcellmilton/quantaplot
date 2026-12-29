@@ -222,14 +222,14 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     return box;
   };
 
-  function open(next: Tool | null): void {
+  function open(next: Tool | null, pressed = true): void {
     tool = next === tool ? null : next;
     host.opened(tool);
     render();
     host.redraw();
-    // an answer that begins outside the window looks like none
+    // an answer that begins outside the window looks like none, but whoever has just opened a file looks for the figure
     const { top } = answer.getBoundingClientRect();
-    if (tool && (top > innerHeight - 40 || top < 50)) root.scrollIntoView({ block: "start" });
+    if (tool && pressed && (top > innerHeight - 40 || top < 50)) root.scrollIntoView({ block: "start" });
   }
 
   /** Build the panel again, after the traces or a choice changed. */
@@ -490,7 +490,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       ];
       return pointing(el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box)), ph ? "nm" : t.xUnit, r.own.x);
     });
-    return table(head, body);
+    return table(head, body, "peak-rows");
   }
 
   /** Names for the ticked bands, placed on the curves as drawn. */
@@ -1009,11 +1009,11 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     /** What dragging does now, in the words of the menu in the form. */
     dragDoes: () => form.querySelector<HTMLSelectElement>('[aria-label="What dragging does"]')?.selectedOptions[0]?.text ?? "",
     close: () => tool && open(tool),
-    /** Open the map or the surface, of the scan that this trace belongs to where one is given. */
-    showMap(style?: Style, of?: Trace): void {
+    /** Open the map or the surface, of the scan that this trace belongs to where one is given. It can open by itself, without a press on a button. */
+    showMap(style?: Style, of?: Trace, pressed = true): void {
       map.show(style, of);
       if (tool === "map") again();
-      else open("map");
+      else open("map", pressed);
     },
     /** How spectra are drawn together, while that is open, and whether they can be. */
     mapStyle: () => (tool === "map" ? map.style() : null),

@@ -6463,6 +6463,14 @@ async function keys() {
     check("what a tap reads off stays on the figure", (await tip.isVisible()) && /min/.test(await tip.innerText()), await tip.innerText());
     await phone.touchscreen.tap(8, 700);
     check("until the next tap", await until(async () => !(await tip.isVisible())));
+    await phone.click("#clear");
+    await phone.locator('#examples [data-of="infrared"]').evaluate((b) => b.scrollIntoView({ block: "start", behavior: "instant" }));
+    await phone.locator('#examples [data-of="infrared"]').tap();
+    const figure = async () => (await phone.locator("#paper").isVisible()) && phone.locator("#paper").evaluate((p) => [p.getBoundingClientRect().top, innerHeight - p.getBoundingClientRect().bottom].map(Math.round));
+    check("an example from further down the start page opens with its figure in view", await until(async () => ((await figure()) || [-1]).every((room) => room > 0)), String(await figure()));
+    await press(phone)("Series");
+    const cut = await phone.locator("#samples").evaluate((t) => t.scrollWidth - t.closest(".scroll").clientWidth);
+    check("and no number in the table of samples is cut off", cut <= 0, `${cut}`);
     await start(phone, "pictures");
     await phone.locator("#analyse .tools button").first().click();
     const hint = await phone.locator("#hint").innerText();

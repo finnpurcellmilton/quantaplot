@@ -501,6 +501,8 @@ for (const type of ["change", "beforeprint"]) addEventListener(type, finishDrawi
 
 function paint(): void {
   const any = anything() && (filled() || several());
+  // on a phone the start page is long, and whoever chose an example far down it would find the figure above the window
+  if (any && !$("empty").hidden) scrollTo(0, 0);
   $("empty").hidden = any;
   $("paper").hidden = !any;
   $("settings").hidden = !any;

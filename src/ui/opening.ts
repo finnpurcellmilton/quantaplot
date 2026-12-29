@@ -87,7 +87,7 @@ export function spread(fresh: Trace[]): void {
   if (isNmr(now.group) && shown().length > 1 && fresh.some((t) => groupOf(t) === now.group)) input("stack").checked = true;
   // nobody wants to see a hundred lines on top of one another
   const scan = fresh.find((t) => t.scan !== undefined && t.visible && groupOf(t) === now.group);
-  if (scan) measure.showMap(undefined, scan);
+  if (scan) measure.showMap(undefined, scan, false);
 }
 
 /** A name that no other scan has. */

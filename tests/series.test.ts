@@ -111,6 +111,19 @@ describe("checks of a straight line", () => {
     expect(bend(AT, made(), lineThrough(AT, made())!)).toBeNull();
   });
 
+  it("don't call a line bent because each solution was read three times", () => {
+    // made up with an error of up to 1.2%, and read to 0.001
+    const each = (y: number[]) => y.flatMap((v) => [v - 0.001, v, v + 0.001]);
+    const x = [2, 4, 6, 8, 10].flatMap((v) => [v, v, v]);
+    const straight = each([0.166, 0.325, 0.498, 0.659, 0.815]);
+    expect(bend(x, straight, lineThrough(x, straight)!)).toBeNull();
+    const low = each([0.166, 0.318, 0.458, 0.585, 0.7]);
+    expect(bend(x, low, lineThrough(x, low)!)).toMatchObject({ levels: true });
+    // three standards read twice, the same each time, on a line to 0.001
+    const [three, alike] = [[2, 2, 4, 4, 8, 8], [0.164, 0.164, 0.33, 0.33, 0.658, 0.658]];
+    expect(bend(three, alike, lineThrough(three, alike)!)).toBeNull();
+  });
+
   it("know what makes a line level off, in emission and in any other counts", () => {
     const y = made((v) => v - 0.25 * v ** 3).map((v) => 5e4 * v);
     expect(warned(y, { taken: LIGHT })).toContain("In fluorescence, strong samples absorb much of the light before it reaches the middle of the cell. Keep the absorbance below 0.1 there. Otherwise fit only the straight part.");

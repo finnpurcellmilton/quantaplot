@@ -220,6 +220,14 @@ const scatters = (line: CurveFit, y: number[]): boolean => line.sum > 1e-16 * y.
 
 /** Do these points bend away from their straight line, more than chance would explain? How often chance does that, and whether the line levels off. */
 export function bend(x: number[], y: number[], line: CurveFit): { p: number; levels: boolean } | null {
+  // repeats can be readings of one solution, and share what went wrong when it was made. So the means are judged, and three of them don't show a bend
+  const at = [...new Set(x)];
+  if (at.length < 4) return null;
+  if (at.length < x.length) {
+    const means = at.map((v) => y.filter((_, i) => x[i] === v)).map((own) => own.reduce((t, v) => t + v, 0) / own.length);
+    const through = lineThrough(at, means);
+    return through && bend(at, means, through);
+  }
   if (!scatters(line, y)) return null;
   const [lo, hi] = [Math.min(...x), Math.max(...x)];
   const bent = fitCurve(x, y, { sought: [], shapes: (q) => [q.map((v) => ((v - (lo + hi) / 2) / (hi - lo)) ** 2), q, q.map(() => 1)] });

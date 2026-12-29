@@ -17,11 +17,11 @@ export interface Crystal {
   centring?: Centring;
 }
 
-function crystalFrom([name, cod, cell, atoms]: Entry): Crystal {
+function crystalFrom([name, from, cell, atoms]: Entry): Crystal {
   const [a, b = a, c = a, al = 90, be = 90, ga = 90] = cell;
   return {
     name,
-    source: cod ? `Crystallography Open Database, entry ${cod}` : "Samarth, N. et al. Appl. Phys. Lett. 1989, 54, 2680\u20132682",
+    source: typeof from === "number" ? `Crystallography Open Database, entry ${from}` : from,
     cell: [a / 10, b / 10, c / 10, al, be, ga],
     atoms: atoms.split("; ").flatMap((group) => {
       const [, element, share, rest] = /^([A-Z][a-z]?)(?:\*([\d.]+))? (.*)$/.exec(group)!;

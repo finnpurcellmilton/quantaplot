@@ -34,6 +34,23 @@ describe("the lines of a powder", () => {
     });
   });
 
+  it("come from atoms in their right places: each in the middle of four others in wurtzite", () => {
+    const some = KNOWN.filter((c) => c.name.endsWith(", wurtzite"));
+    expect(some.length).toBeGreaterThan(4);
+    for (const { name, cell: [a, , c], atoms } of some) {
+      const [metal, other] = [atoms![0].element, atoms!.at(-1)!.element].map((e) => atoms!.filter((q) => q.element === e));
+      const at = other[0].at;
+      const bonds = metal.flatMap((m) => [-1, 0, 1].flatMap((i) => [-1, 0, 1].flatMap((j) => [-1, 0, 1].map((k) => {
+        const [u, v, w] = [m.at[0] - at[0] + i, m.at[1] - at[1] + j, m.at[2] - at[2] + k];
+        return Math.hypot(a * Math.sqrt(u * u + v * v - u * v), c * w);
+      })))).sort((p, q) => p - q);
+      expect([name, bonds[3] / bonds[0] < 1.02, bonds[4] / bonds[0] > 1.5]).toEqual([name, true, true]);
+    }
+    // (002) over (100) of zinc oxide powder, for which NBS Circular 539 (1953, vol. II, p. 26) has 56 and 71
+    const [first, second] = linesOf(crystal("ZnO, wurtzite"), Cu, 40);
+    expect(Math.abs(second.height / first.height - 56 / 71)).toBeLessThan(0.06);
+  });
+
   it("follow from the planes, whatever the X-rays", () => {
     const [cu, mo] = [linesOf(WZ, Cu, 60), linesOf(WZ, RADIATION.Mo, 30)];
     expect(cu.slice(0, 3).map((l) => planeText(l.hkl))).toEqual(["(100)", "(002)", "(101)"]);

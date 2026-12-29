@@ -1,14 +1,13 @@
 /*
- * Crystal structures of materials that people look at in the microscope, at room temperature. All but the first are from
- * the Crystallography Open Database (https://www.crystallography.net, public domain), by the number given.
+ * Crystal structures of materials that people look at in the microscope, at room temperature. Those with a number are from
+ * the Crystallography Open Database (https://www.crystallography.net, public domain), and the others from the paper named.
  */
 
-/** Name, number in the database, cell in ångström and degrees, and every atom in it in ten thousandths of the cell. */
-export type Entry = [name: string, cod: number, cell: number[], atoms: string];
+/** Name, number in the database or the paper, cell in ångström and degrees, and every atom in it in ten thousandths of the cell. */
+export type Entry = [name: string, from: number | string, cell: number[], atoms: string];
 
 export const CRYSTALS: Entry[] = [
-  // N. Samarth et al., Appl. Phys. Lett. 1989, 54, 2680
-  ["CdSe, zinc blende", 0, [6.077], "Cd 0 0 0, 0 5000 5000, 5000 0 5000, 5000 5000 0; Se 2500 2500 2500, 2500 7500 7500, 7500 2500 7500, 7500 7500 2500"],
+  ["CdSe, zinc blende", "Samarth, N. et al. Appl. Phys. Lett. 1989, 54, 2680\u20132682", [6.077], "Cd 0 0 0, 0 5000 5000, 5000 0 5000, 5000 5000 0; Se 2500 2500 2500, 2500 7500 7500, 7500 2500 7500, 7500 7500 2500"],
   ["CdSe, wurtzite", 9016056, [4.299, 4.299, 7.01, 90, 90, 120], "Cd 3333 6667 0, 6667 3333 5000; Se 3333 6667 3768, 6667 3333 8768"],
   ["CdS, zinc blende", 1011260, [5.82], "Cd 0 0 0, 0 5000 5000, 5000 0 5000, 5000 5000 0; S 2500 2500 2500, 2500 7500 7500, 7500 2500 7500, 7500 7500 2500"],
   ["CdS, wurtzite", 9011663, [4.137, 4.137, 6.7144, 90, 90, 120], "Cd 6667 3333 0, 3333 6667 5000; S 6667 3333 3750, 3333 6667 8750"],
@@ -17,7 +16,8 @@ export const CRYSTALS: Entry[] = [
   ["ZnS, wurtzite", 1100044, [3.8227, 3.8227, 6.2607, 90, 90, 120], "Zn 3333 6667 0, 6667 3333 5000; S 3333 6667 3748, 6667 3333 8748"],
   ["ZnSe, zinc blende", 9008857, [5.6676], "Zn 0 0 0, 0 5000 5000, 5000 0 5000, 5000 5000 0; Se 2500 2500 2500, 2500 7500 7500, 7500 2500 7500, 7500 7500 2500"],
   ["ZnTe, zinc blende", 9008858, [6.089], "Zn 0 0 0, 0 5000 5000, 5000 0 5000, 5000 5000 0; Te 2500 2500 2500, 2500 7500 7500, 7500 2500 7500, 7500 7500 2500"],
-  ["ZnO, wurtzite", 9008877, [3.2495, 3.2495, 5.2069, 90, 90, 120], "Zn 3333 6667 0, 6667 3333 5000; O 3333 6667 3450, 6667 3333 8450"],
+  // the paper that ZnS is from as well. The database has it with oxygen at 0.345, from a time when it couldn't be measured
+  ["ZnO, wurtzite", "Kisi, E. H. & Elcombe, M. M. Acta Crystallogr. C 1989, 45, 1867\u20131870", [3.2501, 3.2501, 5.2071, 90, 90, 120], "Zn 3333 6667 0, 6667 3333 5000; O 3333 6667 3817, 6667 3333 8817"],
   ["PbS, rock salt", 9008694, [5.9362], "Pb 0 0 0, 0 5000 5000, 5000 0 5000, 5000 5000 0; S 5000 5000 5000, 5000 0 0, 0 5000 0, 0 0 5000"],
   ["PbSe, rock salt", 9008695, [6.1243], "Pb 0 0 0, 0 5000 5000, 5000 0 5000, 5000 5000 0; Se 5000 5000 5000, 5000 0 0, 0 5000 0, 0 0 5000"],
   ["PbTe, rock salt", 1538618, [6.462], "Te 5000 5000 5000, 5000 0 0, 0 5000 0, 0 0 5000; Pb 0 0 0, 0 5000 5000, 5000 0 5000, 5000 5000 0"],

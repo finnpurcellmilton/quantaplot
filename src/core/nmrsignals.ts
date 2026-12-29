@@ -107,6 +107,8 @@ export interface Places<T> {
   /** Their known peak isn't where it belongs. */
   move: { t: T; m: Misplaced }[];
   right: T[];
+  /** A line of these could be the solvent, but nothing confirms it. */
+  unsure: { t: T; m: Misplaced }[];
   /** No known peak was found in these. */
   unknown: T[];
   /** Somebody placed these already. */
@@ -114,11 +116,14 @@ export interface Places<T> {
 }
 /** For several spectra, such as those of a titration, where the known peak of each is. */
 export function placesOf<T extends NmrTrace>(list: T[]): Places<T> {
-  const out: Places<T> = { move: [], right: [], unknown: [], placed: [] };
-  for (const t of list) {
-    const m = t.nmr.how.by ? null : placeIn(t);
+  const out: Places<T> = { move: [], right: [], unsure: [], unknown: [], placed: [] };
+  const found = list.map((t) => ({ t, m: t.nmr.how.by ? null : placeIn(t) }));
+  // what something confirms in one spectrum is the same line at the same place in another
+  const confirmed = (t: T, m: Misplaced) => found.some((o) => o.m && !o.m.weak && o.m.name === m.name && o.t.nmr.solvent === t.nmr.solvent && Math.abs(o.m.at - m.at) < 0.012);
+  for (const { t, m } of found) {
     if (t.nmr.how.by) out.placed.push(t);
-    else if (!m || m.weak) out.unknown.push(t);
+    else if (!m) out.unknown.push(t);
+    else if (m.weak && !confirmed(t, m)) out.unsure.push({ t, m });
     else if (placeText(t, m).right) out.right.push(t);
     else out.move.push({ t, m });
   }

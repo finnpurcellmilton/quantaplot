@@ -163,7 +163,7 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
   function references(list: (Trace & NmrTrace)[]): HTMLElement {
     const block = el("fieldset", {}, el("legend", {}, "Referencing (0 ppm)"));
     const digits = list.every((t) => t.nmr.nucleus === "1H") ? 3 : 2;
-    const { move, right, unknown, placed } = placesOf(list);
+    const { move, right, unsure, unknown, placed } = placesOf(list);
     const of = (n: number) => (n < list.length ? `${n} of the ${list.length} spectra` : n === 2 ? "both spectra" : `all ${n} spectra`);
     const range = (by: number[]) => [...new Set([Math.min(...by), Math.max(...by)].map((v) => minus(v.toFixed(digits))))].join(" to ");
     const line = (text: string, ...more: HTMLElement[]) => block.append(el("p", { className: "small" }, rich(text), ...more));
@@ -177,7 +177,9 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
       } }, `Set each to its own ${names.length === 1 ? bare(one) : "solvent"}`));
     }
     if (right.length) line(`In ${of(right.length)}, the solvent or the reference is where it belongs.`);
-    if (unknown.length) line(`No known peak was found in ${unknown.map((t) => `\u201c${t.name}\u201d`).join(", ")}.`);
+    const quoted = (some: Trace[]) => some.map((t) => `\u201c${t.name}\u201d`).join(", ");
+    if (unsure.length) line(`In ${quoted(unsure.map(({ t }) => t))}, a line could be ${unsure[0].m.name}, but nothing else confirms it. Choose the spectrum above to look at it.`);
+    if (unknown.length) line(`No known peak was found in ${quoted(unknown)}.`);
     if (placed.length) line(`Moved: ${of(placed.length)}, by ${range(placed.map((t) => t.nmr.how.moved))} ppm. `, el("button", { type: "button", className: "undo", id: "places-back", onclick: () => {
       for (const t of placed) treat(t, { moved: 0, by: undefined });
       changed(placed);

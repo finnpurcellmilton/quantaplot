@@ -93,7 +93,7 @@ describe("solvents", () => {
     const ring: Group[] = [{ ppm: 7.9, n: 2, by: [[1, 8.7]] }, { ppm: 7.36, n: 1 }, { ppm: 4.3, n: 2, by: [[3, 7.1]] }, { ppm: 1.3, n: 3, by: [[2, 7.1]] }];
     const t = spectrum("CDCl3", ring);
     expect(placeText(t, placeIn(t)!).text).toBe("The line at 7.360 ppm could be CHCl_{3}, which belongs at 7.26 ppm. Nothing else in the spectrum confirms it, so check first that it isn\u2019t from your sample.");
-    expect([offsetOf(t), counted(t), placesOf([t]).move]).toEqual([0, ["7.9", "7.4", "4.3", "1.3"], []]);
+    expect([offsetOf(t), counted(t), placesOf([t]).unsure.map((u) => u.t)]).toEqual([0, ["7.9", "7.4", "4.3", "1.3"], [t]]);
     // a little of the solvent in its place settles it, and so does TMS
     expect(placeIn(spectrum("CDCl3", [...ring, { ppm: 7.26, n: 0.1 }]))!.at).toBeCloseTo(7.26, 2);
     expect(placeIn(spectrum("CDCl3", [...ring, { ppm: 0.1, n: 0.5 }]))!.by).toBeCloseTo(-0.1, 2);
@@ -110,6 +110,18 @@ describe("solvents", () => {
     expect(all.move.map(({ t }) => t)).toEqual([low, high, more]);
     all.move.forEach(({ m }, i) => expect(m.by).toBeCloseTo([0.015, -0.008, -0.021][i], 3));
     expect([all.right, all.unknown, all.placed]).toEqual([[right], [bare], [byHand]]);
+  });
+
+  it("knows a line in one spectrum of a series from another, where something confirms it", () => {
+    const off = (more: Group[]) => spectrum("CDCl3", [...sample, { ppm: 7.36, n: 1 }, ...more]);
+    const [alone, same, sure] = [off([]), off([]), off([{ ppm: 0.1, n: 0.5 }])];
+    const without = placesOf([alone, same]);
+    expect([without.move, without.unknown, without.unsure.map(({ t }) => t)]).toEqual([[], [], [alone, same]]);
+    const all = placesOf([alone, sure]);
+    expect([all.move.map(({ t }) => t), all.unsure]).toEqual([[alone, sure], []]);
+    // a line somewhere else is another one
+    const other = spectrum("CDCl3", [...sample, { ppm: 7.45, n: 1 }]);
+    expect(placesOf([other, sure]).unsure.map(({ t }) => t)).toEqual([other]);
   });
 
   it("goes by the name in the file, and by the solvent where something is dissolved in it", () => {

@@ -468,7 +468,8 @@ export function misplaced(found: Found, nucleus: string, mhz: number, solvent: s
   const agrees = all.some((e) => e !== first.e && options.some((k) => k.e === e && Math.abs(k.by - first.by) < (moves(e) ? 4 * same : same)));
   // the line of water isn't from the sample either
   const odd = oddOne(peaks, first.q, f) && !all.some((e) => e !== first.e && Math.abs(e.at - first.q.at) < 0.03);
-  const weak = H && !isWater(solvent) && Math.abs(first.by) > 0.03 && !agrees && !odd && middle(first.e, first.q) < 1.5;
+  // so near its place, the list takes it for the solvent anyway
+  const weak = H && !isWater(solvent) && Math.abs(first.by) > first.e.near && !agrees && !odd && middle(first.e, first.q) < 1.5;
   return { name: first.e.name, at: first.q.at, should: first.e.at, by: first.by, ...(weak && { weak }) };
 }
 

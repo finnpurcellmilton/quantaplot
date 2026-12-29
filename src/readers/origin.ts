@@ -1,5 +1,5 @@
 import { ReadError } from "../core/types";
-import { baseName, isQuantity, spectrumOf, unitOf, kindOf } from "./columns";
+import { baseName, isOtherQuantity, spectrumOf, unitOf, kindOf } from "./columns";
 import { impedanceSets } from "./impedance";
 import { unpackFpc, unpackLz4, unpackRuns, varint } from "./packing";
 import { distinct, firstName, pointsIn, type Collection, type Offer } from "./sets";
@@ -537,7 +537,7 @@ export function readOrigin(b: Uint8Array, source: string): Collection {
         spectrumOf({
           x: xs.numbers,
           y: ys.numbers,
-          xHead: unitIn(xTitles) || (xTitles.some(isQuantity) ? "" : axes.shared),
+          xHead: unitIn(xTitles) || (xTitles.some(isOtherQuantity) ? "" : axes.shared),
           yHead: measuredIn(given) || title([...heads(index), axes.y, ...about], (s) => kindOf(s) !== "other"),
           xTitle: axes.x || full(columns.get(x)) || heads(x)[0],
           yTitle: axes.y || full(c) || heads(index)[0],

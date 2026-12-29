@@ -191,7 +191,7 @@ const ELECTRIC = /\b(current|potential|voltage)\b/i;
 /** "Potential (V)", "Ewe/V", "E vs. Ag/AgCl (V)", "Bias [mV]" and "H (Oe)": what a curve that runs back is recorded against. */
 export const DRIVEN = /\b(potential|voltage|bias)\b|^\s*(e|ewe|u|v)\s*[/([]\s*m?v\b|\bvs\.?\s*(ag|sce|fc|nhe|rhe|she|li)|\b(oe|tesla|ka\/m)\b|p\/p_?0/i;
 /** Does a title name a quantity that isn't one of the positions here, such as a temperature, a voltage or a size? */
-export const isQuantity = (title: string): boolean => conditionOf(title) !== null || DRIVEN.test(title) || isElse(title);
+export const isOtherQuantity = (title: string): boolean => conditionOf(title) !== null || DRIVEN.test(title) || isElse(title);
 
 /** What stands beside the readings of a table: an error for each, with its kind and what to tell of them, and a name for each. */
 export interface Beside {

@@ -118,8 +118,10 @@ describe("Origin projects", () => {
   it("takes the unit of a column by its size", () => {
     const first = (label: string, cells: number[], y = "Absorbance") => readOrigin(opj([{ book: "Book1", columns: [{ name: "A", label, role: "X", cells }, { name: "B", label: y, role: "Y", cells: band(480) }] }]), "a.opj").sets[0].offers[0].read();
     const [um, kev] = [wave.map((_, i) => 2.5 + 0.1 * i), wave.map((_, i) => 0.5 + 0.2 * i)];
-    const infrared = first("Wavelength\r\n\\g(m)m", um);
-    expect([infrared.xUnit, infrared.x[0], infrared.x[40]]).toEqual(["nm", 2500, 6500]);
+    const at = (s: { xUnit: string; x: ArrayLike<number> }) => [s.xUnit, s.x[0], s.x[40]];
+    expect(at(first("Wavelength\r\n\\g(m)m", um))).toEqual(["nm", 2500, 6500]);
+    expect(at(first("Wavelength\r\n\u00c5", wave.map((_, i) => 4000 + 50 * i)))).toEqual(["nm", 400, 600]);
+    expect(at(first("Energy\r\nmeV", wave.map((_, i) => 1500 + 25 * i)))).toEqual(["eV", 1.5, 2.5]);
     expect(first("Energy\r\nkeV", kev, "Counts")).toMatchObject({ kind: "edx", xUnit: "keV" });
   });
 

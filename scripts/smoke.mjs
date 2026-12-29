@@ -699,6 +699,15 @@ async function saving() {
   await give("broken.quantaplot", saved.bytes.subarray(0, 5000));
   await page.waitForSelector("#problems .warn");
   check("damaged work changes nothing", (await page.locator("#problems").innerText()).includes("damaged") && alike(back, await state()).length === 0, alike(back, await state()).join());
+  // a file that broke off in the middle of its last trace
+  const lines = saved.bytes.toString().split("\n");
+  const end = lines.indexOf(' "traces": [') + 1 + before.list.length;
+  await give("short.quantaplot", Buffer.from(`${lines.slice(0, end - 1).join("\n")}\n${lines[end - 1].slice(0, 400)}`));
+  await page.waitForSelector("#problems .warn");
+  const missing = (await page.locator("#problems").innerText()).replace(/\s+/g, " ");
+  check("of work that broke off, everything whole is opened, and the page says what isn't", (await page.evaluate(() => held())) === before.list.length - 1 && missing.includes(`Trace ${before.list.length} (`) && missing.includes("The end of this file is missing"), missing);
+  await page.click('#problems button:text-is("Go back")');
+  await page.waitForFunction((n) => held() === n, before.list.length);
 
   // the next work is like the first one on a new page, but for the look of the figure
   await page.click("#stack");

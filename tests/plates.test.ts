@@ -4,7 +4,7 @@ import { autoLook, barLength, brightness, compact, cropFor, develop, greyOf, len
 import { aboutPictures, pictureCaption, pictureFrom, type Picture } from "../src/core/microscopy";
 import { packPicture, unpackPicture } from "../src/core/pack";
 import { renderPlate, type Plate } from "../src/core/plate";
-import { readWork, writeWork, type StoredWork } from "../src/core/work";
+import { openWork, readWork, writeWork, type StoredWork } from "../src/core/work";
 import { caption, methods } from "../src/core/writeup";
 
 const [W, H] = [40, 30];
@@ -115,9 +115,19 @@ describe("saved work with pictures", () => {
       f(w.pictures[0]);
       return JSON.stringify(w);
     };
-    expect(() => readWork(change((p) => (p.width = -3)))).toThrow("The picture dots is damaged.");
-    await expect(unpackPicture(readWork(change((p) => (p.height = 31))).pictures[0])).rejects.toThrow("damaged");
-    await expect(unpackPicture(readWork(change((p) => (p.pixels = { type: "u8", zlib: "AAAA" }))).pictures[0])).rejects.toThrow("damaged");
+    const damaged = (name: string) => `The picture ${name} is damaged in this saved work and can't be shown.`;
+    await expect(openWork(change((p) => (p.width = -3)))).rejects.toThrow(damaged("dots"));
+    await expect(openWork(change((p) => (p.height = 31)))).rejects.toThrow(damaged("dots"));
+    await expect(openWork(change((p) => (p.pixels = { type: "u8", zlib: "AAAA" })))).rejects.toThrow(damaged("dots"));
+    // the others are opened without it
+    const two = writeWork(work([packed, { ...packed, id: 2, name: "rods" }]), "0.35.0");
+    const opened = async (text: string) => {
+      const { work: w, lost } = await openWork(text);
+      return [w.pictures.map((p) => p.name).join(), ...lost];
+    };
+    expect(await opened(two)).toEqual(["dots,rods"]);
+    expect(await opened(two.replace(packed.pixels.zlib.slice(0, 40), "AAAA"))).toEqual(["rods", damaged("dots")]);
+    expect((await opened(two.slice(0, two.lastIndexOf('"zlib"') + 30))).slice(0, 2)).toEqual(["dots", damaged("rods")]);
     const odd = readWork(change((p) => Object.assign(p, { particles: [{ x: "a" }, 5], spots: 3, pixel: -1, look: null }))).pictures[0];
     expect([odd.particles, odd.spots, odd.pixel, Number.isFinite(odd.look.white)]).toEqual([[], [], undefined, true]);
   });

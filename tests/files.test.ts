@@ -1,6 +1,6 @@
 import * as OCL from "openchemlib";
 import { describe, expect, it } from "vitest";
-import { readWork, writeWork, type StoredWork } from "../src/core/work";
+import { openWork, readWork, writeWork, type StoredWork } from "../src/core/work";
 import { openFile, readPasted, type Opened } from "../src/readers";
 import type { Engine } from "../src/readers/openreadout";
 import { leavesOf } from "../src/readers/byhand";
@@ -493,7 +493,7 @@ describe("saved work", () => {
     const without = change((w) => (w.traces[0].prep = { times: "2", smooth: 4 }));
     expect([...without.traces[0].y]).toEqual([1, 2, 3]);
     expect(without.traces[0].raw).toBeUndefined();
-    expect(() => change((w) => w.traces[0].raw.y.pop())).toThrow("trace 1");
+    expect(change((w) => w.traces[0].raw.y.pop())).toMatchObject({ traces: [], lost: ["Trace 1 (Dots_{1}) is damaged in this saved work and can't be shown."] });
     expect(change((w) => (w.panels = [w.panels[0], "x"])).panels).toBeUndefined();
     expect(change((w) => (w.panels[0].visible = [4, "4", null])).panels![0].visible).toEqual([4]);
     expect(change((w) => (w.active = "1")).active).toBe(0);
@@ -508,10 +508,29 @@ describe("saved work", () => {
     expect(readWork(change((w) => (w.traces[0].color = '"/><script>'))).traces[0].color).toBeUndefined();
     expect(readWork(change((w) => (w.traces[0].kind = "constructor"))).traces[0].kind).toBe("other");
     expect(readWork(change((w) => (w.view.range = [3, 2]))).view.range).toBeUndefined();
-    expect(() => readWork(change((w) => w.traces[0].x.pop()))).toThrow("trace 1");
+    expect(readWork(change((w) => w.traces[0].x.pop())).traces).toEqual([]);
     expect(() => readWork(change((w) => (w.format = 2)))).toThrow("newer version");
     expect(() => readWork('{"app":"quantaplot",')).toThrow("damaged");
     expect(() => readWork("{}")).toThrow("isn't work");
+  });
+
+  it("leaves out what is damaged, says what that was, and takes what is whole from a file that broke off", async () => {
+    const three = writeWork({ ...work, traces: ["a", "b", "c"].map((name, i) => ({ ...work.traces[0], id: i + 1, name })) }, "0.35.0");
+    const opened = async (text: string) => {
+      const { work: w, lost } = await openWork(text);
+      return [w.traces.map((t) => t.name).join(), w.controls.font, ...lost];
+    };
+    const damaged = (n: number, name: string) => `Trace ${n} (${name}) is damaged in this saved work and can't be shown.`;
+    const [short, end] = [three.slice(0, three.indexOf('"name":"c"') + 60), "The end of this file is missing, so there may have been more in it. Look for another copy of it."];
+    expect(await opened(three)).toEqual(["a,b,c", "9"]);
+    expect(await opened(three.replace("500.1", "null"))).toEqual(["b,c", "9", damaged(1, "a")]);
+    expect(await opened(three.replace(/("name":"b".*?400),/, "$1"))).toEqual(["a,c", "9", damaged(2, "b")]);
+    expect(await opened(short)).toEqual(["a,b", "9", damaged(3, "c"), end]);
+    expect(await opened(`\ufeff${short.replaceAll("\n", "\r\n")}`)).toEqual(["a,b", "9", damaged(3, "c"), end]);
+    expect(await opened(short.slice(0, short.lastIndexOf("\n")))).toEqual(["a,b", "9", end]);
+    // with nothing left, or without its settings, it can't be opened
+    await expect(openWork(three.slice(0, three.indexOf('"name":"a"') + 60))).rejects.toThrow(damaged(1, "a"));
+    await expect(openWork(three.slice(0, 300))).rejects.toThrow("This saved work is damaged and couldn't be read.");
   });
 });
 

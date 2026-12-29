@@ -44,7 +44,7 @@ export async function packPicture({ data: seen, color, raw, ground: _g, others, 
   return { ...rest, pixels: { type, zlib: await pack(data) }, ...(color && { colors: await pack(color) }), ...(layers.length && { others: layers }) };
 }
 
-const damaged = (name: string) => new ReadError(`The picture ${name || "in this saved work"} is damaged.`);
+const damaged = (name: string) => new ReadError(`The picture ${name ? `${name} ` : ""}is damaged in this saved work and can't be shown.`);
 
 export async function unpackPicture({ pixels, colors, others, ...about }: PackedPicture): Promise<Picture> {
   const n = about.width * about.height;

@@ -14,7 +14,7 @@ import type { Inset } from "./panels";
 import { LINES } from "./palette";
 import type { Trace, TraceStyle } from "./trace";
 import type { Picture } from "./microscopy";
-import { nmrOf, pictureOf, type PackedPicture, type PackedTrace } from "./pack";
+import { nmrOf, pictureOf, unpackPicture, unpackSpectrum, type PackedPicture, type PackedTrace } from "./pack";
 import { dosyFrom, planeFrom } from "./packplane";
 import { piecesFrom, type Pieces } from "./pieces";
 
@@ -131,7 +131,7 @@ export type StoredWork = Omit<Work, "pictures" | "traces"> & { pictures: PackedP
 export function writeWork(w: Omit<StoredWork, "traces"> & { traces: (Trace | PackedTrace)[] }, version: string): string {
   const { traces, pictures, name: _, ...rest } = w;
   const head = { app: APP, format: FORMAT, version, about: "Work saved from Quantaplot, https://finnpurcellmilton.github.io/quantaplot/. Open it there to go on with it. The traces are listed under \"traces\", with their numbers under \"x\" and \"y\"." };
-  // one trace to a line, which keeps the rest easy to read
+  // one trace to a line, which keeps the rest easy to read, and what is whole can be found when the file is damaged
   const lines = traces.map((t) => {
     // the long list of an NMR spectrum is only there to be read by others, as the signal beside it has every digit
     const [x, y] = t.nmr || t.plane || t.dosy ? [Array.from(t.x, (v) => Number(v.toFixed(5))), Array.from(t.y, (v) => Number(v.toPrecision(5)))] : [t.x, t.y];
@@ -149,23 +149,72 @@ const text = (v: unknown, other = ""): string => (typeof v === "string" ? v : ot
 const unitFrom = (v: unknown): XUnit => (Object.hasOwn(UNITS, text(v)) ? (v as XUnit) : "other");
 const pairFrom = (v: unknown): [number, number] | undefined => (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) && v[0] < v[1] ? [v[0], v[1]] : undefined);
 
-/** Read saved work back. Somebody may have edited the file, so nothing in it is taken on trust. */
-export function readWork(source: string): StoredWork {
+/** What is whole in a file that was cut short or damaged on its way: the settings, which come first, and every line that can still be read. */
+function wholeLines(source: string): unknown {
+  const parsed = (s: string): unknown => {
+    try {
+      return JSON.parse(s);
+    } catch {
+      return null;
+    }
+  };
+  const first = /,\r?\n "traces": \[\r?\n/.exec(source);
+  const head = first && parsed(`${source.slice(0, first.index)}\n}`);
+  if (!first || !isObject(head)) return null;
+  const [traces, pictures]: unknown[][] = [[], []];
+  let into = traces;
+  for (const line of source.slice(first.index + first[0].length).split(/\r?\n/)) {
+    if (line.startsWith(' "pictures"')) into = pictures;
+    // of one that is broken, the name can say which it was
+    else if (line.startsWith("{")) into.push(parsed(line.replace(/,$/, "")) ?? { name: parsed(/"name":("(?:[^"\\]|\\.)*")/.exec(line)?.[1] ?? "") });
+  }
+  return { ...head, traces, pictures };
+}
+
+/** Read each of them. One that is damaged is left out, and `lost` says which. */
+function each<T>(list: unknown, read: (v: Record<string, unknown>, i: number) => T, lost: string[]): T[] {
+  return (Array.isArray(list) ? list : []).flatMap((v, i) => {
+    try {
+      return [read(isObject(v) ? v : {}, i)];
+    } catch (e) {
+      lost.push((e as Error).message);
+      return [];
+    }
+  });
+}
+
+/** Read saved work back, with its numbers unpacked. What can't be read is left out, and `lost` says what that was. */
+export async function openWork(source: string): Promise<{ work: Work; lost: string[] }> {
+  const { traces, pictures, lost, ...rest } = readWork(source);
+  const seen = await Promise.all(pictures.map((p) => unpackPicture(p).catch((e: Error) => void lost.push(e.message))));
+  const work: Work = { ...rest, traces: await Promise.all(traces.map(unpackSpectrum)), pictures: seen.filter((p) => p !== undefined) };
+  if (lost.length && !work.traces.length && !work.pictures.length && !work.chemistry) throw new ReadError(lost[0]);
+  return { work, lost };
+}
+
+/** Somebody may have edited the file, so nothing in it is taken on trust. */
+export function readWork(source: string): StoredWork & { lost: string[] } {
+  const lost: string[] = [];
   let raw: unknown;
   try {
     raw = JSON.parse(source.replace(/^\ufeff/, ""));
   } catch {
-    throw new ReadError("This saved work is damaged and couldn't be read.");
+    raw = wholeLines(source.replace(/^\ufeff/, ""));
+    if (!raw) throw new ReadError("This saved work is damaged and couldn't be read.");
   }
   if (!isObject(raw) || raw.app !== APP || !Array.isArray(raw.traces)) throw new ReadError("This isn't work saved from Quantaplot.");
   if (Number(raw.format) > FORMAT) throw new ReadError("This was saved by a newer version of Quantaplot. Reload the page to get it, then try again.");
   const panels = Array.isArray(raw.panels) ? raw.panels.filter(isObject) : [];
   const chemistry = piecesFrom(raw.chemistry);
-  const traces = raw.traces.filter(isObject).map((t, i) => traceFrom(t, i, isBefore(text(raw.version), [0, 17, 1])));
+  const older = isBefore(text(raw.version), [0, 17, 1]);
+  const traces = each(raw.traces, (t, i) => traceFrom(t, i, older), lost);
   if (isBefore(text(raw.version), [0, 35, 0])) traces.forEach(blankAgain);
+  const pictures = each(raw.pictures, pictureOf, lost);
+  if (!/\}\s*$/.test(source)) lost.push("The end of this file is missing, so there may have been more in it. Look for another copy of it.");
   return {
     traces,
-    pictures: (Array.isArray(raw.pictures) ? raw.pictures.filter(isObject) : []).map(pictureOf),
+    pictures,
+    lost,
     ...plotFrom(raw),
     ...(panels.length > 1 && {
       panels: panels.map((p) => ({ ...plotFrom(p), wide: p.wide === true, ...(isObject(p.inset) && { inset: insetFrom(p.inset) }), visible: (Array.isArray(p.visible) ? p.visible : []).filter((v) => Number.isInteger(v)) })),
@@ -357,7 +406,7 @@ function traceFrom(t: Record<string, unknown>, i: number, older = false): Packed
   const cells = t.xUnit === "name" ? cellsFrom(t.cells) : null;
   const points = cells ? pointsOf(cells) : pointsFrom(t);
   const raw = isObject(t.raw) ? pointsFrom(t.raw) : undefined;
-  if (!points || raw === null) throw new ReadError(`The numbers of trace ${i + 1} are damaged in this saved work.`);
+  if (!points || raw === null) throw new ReadError(`Trace ${i + 1}${text(t.name) && ` (${text(t.name)})`} is damaged in this saved work and can't be shown.`);
   const prep = raw && isObject(t.prep) ? prepFrom(t.prep) : undefined;
   const shifts = t.xUnit === "ppm";
   const plane = shifts ? planeFrom(t.plane, older) : undefined;

@@ -2,13 +2,12 @@
 
 import { measures, unitNow } from "../core/labels";
 import { withScans } from "../core/scan";
-import { unpackPicture, unpackSpectrum } from "../core/pack";
 import { calculated, RADIATION } from "../core/powder";
 import type { Crystal } from "../core/lattice";
 import { sweepsApart } from "../core/sweeps";
 import type { Spectrum } from "../core/types";
 import { family, groupOf, isNmr } from "../core/units";
-import { readWork, type Work } from "../core/work";
+import { openWork } from "../core/work";
 import { type About, type Opened, openFile, openFolders, readPasted } from "../readers";
 import { readBy, wayFor } from "../readers/byhand";
 import { folderOf, runFiles, toldApart } from "../readers/chromatography";
@@ -226,10 +225,10 @@ export async function take(o: Opened, from: string): Promise<void> {
     return;
   }
   if ("work" in o) {
-    const stored = readWork(o.work);
-    const work: Work = { ...stored, traces: await Promise.all(stored.traces.map(unpackSpectrum)), pictures: await Promise.all(stored.pictures.map(unpackPicture)), name: from };
+    const { work, lost } = await openWork(o.work);
     const before = anything() || structures.count() || chemistry.count() ? snapshot() : null;
-    await restoreWork(work);
+    await restoreWork({ ...work, name: from });
+    for (const w of lost) problem(`${from}: ${w}`);
     if (before) offer(`${from} took the place of what was on the page.`, "Go back", () => restoreWork(before));
     return;
   }

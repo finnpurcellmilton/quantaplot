@@ -2233,6 +2233,20 @@ async function diffraction() {
   await settled(400);
   check("saved work keeps the crystal and the X-rays", (await figure()) === before);
 
+  // the same pattern from a sample that lies too low
+  page = await open();
+  await give("low.uxd", Buffer.from(`_FILEVERSION=2\n_ANODE='Cu'\n_WL1=1.5406\n_WL2=1.5444\n_DRIVE='COUPLED'\n_STEPSIZE=0.02\n_START=9.7\n_COUNTS\n${counts.join(" ")}\n`));
+  await traces(1);
+  await give("made.cif", cif(5));
+  await page.waitForFunction(() => /madeupite/.test(document.querySelector("#figure").textContent));
+  await press(page)("Fit the pattern");
+  await page.waitForSelector("#answer .results");
+  const low = (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+  await page.getByLabel("The sample may lie too high or too low").check();
+  await settled(400);
+  const ticked = (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+  check("a sample that lies too low is noticed, until its height is fitted", /If the sample lies too high or too low, a is [45]\.\d+ .* and not 5\.0/.test(low) && !ticked.includes("If the sample lies"), `${low.slice(0, 700)} | ${ticked.slice(0, 300)}`);
+
   page = await open();
   await give("made.cif", cif(4.4));
   await traces(1);

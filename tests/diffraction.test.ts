@@ -331,6 +331,22 @@ describe("the fit of a whole pattern", () => {
     expect(oxide.sources).not.toContain(CITE.cod);
   });
 
+  it("says how much the cell depends on the height of the sample, where the pattern shows it", () => {
+    const { x, y } = calculated(ZB, Cu, 6, [18, 80]);
+    const said = (low: number, more: Partial<PatternInput> = {}) => {
+      // a sample that lies too low has its lines at lower angles
+      const p = { x: x.map((v) => v - low * Math.cos((v * Math.PI) / 360)), y: counts(y.map((v) => 200 + 20 * v), 3) };
+      const [fit, free] = [more, { height: true }].map((m) => fitPattern(p, Cu, input([ZB], { ...m }))!);
+      return patternReport("s", fit, input([ZB], more), { K: 0.9, instrument: 0.1, known: false }, free);
+    };
+    const [right, low, ticked] = [said(0), said(0.1), said(0.1, { height: true })];
+    expect(low.cautions[0]).toMatch(/^If the sample lies too high or too low, a is 6\.07\d+ \u00b1 0\.00\d+ \u00c5 and not 6\.08\d+ \u00b1/);
+    // and the layers aren't blamed for it
+    expect(low.cautions.join(" ")).not.toContain("layers in another order");
+    for (const r of [right, ticked]) expect(r.cautions.join(" ")).not.toContain("If the sample lies");
+    expect(ticked.written.method.map((m) => m.text).join(" ")).toContain("The cell, the width of the lines, the height of the sample and one overall displacement parameter were refined");
+  });
+
   it("refuses what it can't fit", () => {
     const { x, y, radiation } = asAngles(exampleXrd()[0]);
     expect(fitPattern({ x, y }, radiation, input([ZB], { range: [30, 30.1] }))).toBeNull();

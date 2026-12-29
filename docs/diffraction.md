@@ -8,7 +8,7 @@
 
 - **Peaks and crystallite sizes.** Peaks are found and fitted together on a smooth background, so that wide ones that overlap are told apart. You get the angle, the spacing d, the width and the size from Scherrer's equation. Lines from Kα₂ and the width of the diffractometer itself are allowed for.
 - **Which crystal it is.** The whole pattern is compared with those of 65 crystals, mostly semiconductors, metals and oxides, or with any other whose CIF file you open. Tick the ones that your sample can be, and their lines go under the plot and their planes on the peaks. What the first one leaves over is compared as well, which finds mixtures.
-- **A fit of the whole pattern.** It gives the cell, the size of the crystals and, for a mixture, how much there is of each, all with error bars ([Rietveld, 1969](https://doi.org/10.1107/S0021889869006558)). A sample that lies too high, strain, and crystals that lie in one direction can be allowed for. The atoms stay where the crystal structure has them, so this isn't a full structure refinement.
+- **A fit of the whole pattern.** It gives the cell, the size of the crystals and, for a mixture, how much there is of each, all with error bars ([Rietveld, 1969](https://doi.org/10.1107/S0021889869006558)). A sample that lies too high or too low, strain, and crystals that lie in one direction can be allowed for. If the pattern shows that the sample wasn't at the right height, the page says how much that changes the cell. The atoms stay where the crystal structure has them, so this isn't a full structure refinement.
 - **The pattern to expect.** From any of these crystals or a CIF file, at the size you type in.
 
 ## Good to know

@@ -295,13 +295,17 @@ export function diffractionTools(p: Parts): DiffractionTools {
 
   const input = (t: Trace, which: Crystal[]): PatternInput => ({ crystals: which, range: rangeOf(t, which), terms: Math.min(12, Math.max(0, Math.round(Number(set.terms)) || 0)), instrument: sizes().instrument, height: set.height, strain: set.strain, loose: set.loose && which.length === 1 });
 
-  const fitted = new WeakMap<Float64Array, { key: string; fit: PatternFit | null }>();
+  /** The last few fits of a pattern, so that going back and forth doesn't fit again. */
+  const fitted = new WeakMap<Float64Array, Map<string, PatternFit | null>>();
   function fitOf(t: Trace, o: PatternInput): PatternFit | null {
     const pattern = asAngles(t);
     const key = JSON.stringify([pattern.radiation, { ...o, crystals: o.crystals.map((c) => c.name) }]);
-    let had = fitted.get(t.y);
-    if (had?.key !== key) fitted.set(t.y, (had = { key, fit: fitPattern(pattern, pattern.radiation, o) }));
-    return had.fit;
+    const had = fitted.get(t.y) ?? new Map<string, PatternFit | null>();
+    if (!had.has(key)) {
+      if (had.size > 3) had.delete(had.keys().next().value!);
+      fitted.set(t.y, had.set(key, fitPattern(pattern, pattern.radiation, o)));
+    }
+    return had.get(key)!;
   }
 
   function patternForm(): void {
@@ -351,7 +355,7 @@ export function diffractionTools(p: Parts): DiffractionTools {
     const o = input(t, chosen(t));
     const fit = fitOf(t, o);
     if (!fit) return say(o.loose ? "This crystal has too many lines to give each its own strength. Untick that, or fit a shorter range." : "There are too few readings to fit in this range.");
-    show(`${t.name}, fit of the whole pattern`, patternReport(t.name, fit, o, sizes()), { key: `pattern ${t.id}`, traces: [t] });
+    show(`${t.name}, fit of the whole pattern`, patternReport(t.name, fit, o, sizes(), o.height ? null : fitOf(t, { ...o, height: true })), { key: `pattern ${t.id}`, traces: [t] });
   }
 
   function patternView(): View | null {

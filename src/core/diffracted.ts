@@ -195,11 +195,11 @@ export function crystalReport(name: string, chosen: Chosen[], peaks: XrdPeak[], 
 const EDGE = ["a", "b", "c", "\u03b1", "\u03b2", "\u03b3"];
 
 /** The lengths and angles of a cell that symmetry leaves open. */
-export function cellOf(f: PhaseFit): { name: string; value: string; off: number }[] {
+export function cellOf(f: PhaseFit): { name: string; value: string; off: number; error: number }[] {
   const listed = [...f.crystal.cell.slice(0, 3).map((v) => 10 * v), ...f.crystal.cell.slice(3)];
   const system = systemOf(listed);
   const keep = { cubic: [0], tetragonal: [0, 2], hexagonal: [0, 2], rhombohedral: [0, 3], orthorhombic: [0, 1, 2], monoclinic: [0, 1, 2, 3, 4, 5], triclinic: [0, 1, 2, 3, 4, 5] }[system];
-  return keep.filter((i) => f.cellErrors[i] > 0).map((i) => ({ name: EDGE[i], value: `${within(f.cell[i], f.cellErrors[i], 5)}${i < 3 ? " \u00c5" : "\u00b0"}`, off: f.cell[i] / listed[i] - 1 }));
+  return keep.filter((i) => f.cellErrors[i] > 0).map((i) => ({ name: EDGE[i], value: `${within(f.cell[i], f.cellErrors[i], 5)}${i < 3 ? " \u00c5" : "\u00b0"}`, off: f.cell[i] / listed[i] - 1, error: f.cellErrors[i] / listed[i] }));
 }
 
 /** In nm: with K as in Scherrer's equation, or the diameter of spheres. For lines hardly wider than the instrument's, the least that it can be. */
@@ -208,11 +208,17 @@ export function sizeOf(f: PhaseFit, K: number): { v: number; error: number } {
   return { v, error: (v * f.width.error) / f.width.v };
 }
 
-export function patternReport(name: string, fit: PatternFit, input: PatternInput, o: SizeInput): Report {
+/** `free`: the same fit with the height of the sample left free, which shows how much the cell depends on it. */
+export function patternReport(name: string, fit: PatternFit, input: PatternInput, o: SizeInput, free?: PatternFit | null): Report {
   const many = fit.phases.length > 1;
   const of = (f: PhaseFit, what: string) => (many ? `${f.crystal.name}: ${what}` : what);
   const cautions: string[] = [];
   const gof = fit.rwp / fit.expected;
+  const moved = !(free?.shift && Math.abs(free.shift.v) > 3 * free.shift.error) ? [] : fit.phases.flatMap((f, k) => cellOf(f).flatMap((c) => {
+    const then = cellOf(free.phases[k]).find((q) => q.name === c.name);
+    return then && Math.abs(then.off - c.off) > 3 * c.error ? [`${c.name}${many ? ` of ${f.crystal.name}` : ""} is ${then.value} and not ${c.value}`] : [];
+  }));
+  if (moved.length) cautions.push(`If the sample lies too high or too low, ${list(moved)}, and the fit is closer (R_{wp} of ${sig(100 * free!.rwp, 3)} and not ${sig(100 * fit.rwp, 3)}%). Tick \u201cThe sample may lie too high or too low\u201d, or mix in a standard whose cell is known, such as silicon.`);
   const unseen = fit.phases.filter((f) => !Number.isFinite(f.width.error) || f.cellErrors.every((e) => !Number.isFinite(e) || e === 0) || (many && f.share.v < 2 * f.share.error));
   if (unseen.length) cautions.push(`${list(unseen.map((f) => f.crystal.name))} ${unseen.length === 1 ? "isn\u2019t" : "aren\u2019t"} clearly there. Take ${unseen.length === 1 ? "it" : "them"} out of the fit.`);
   if (gof > 1.6 && fit.alike > 0.5) cautions.push(`The fit misses the readings by ${sig(gof, 2)} times what noise explains, and in waves. The uncertainties take that into account, but look at the differences under the plot: a wrong or missing crystal, faults in the layers, or crystals that lie in the same direction can be behind it.`);
@@ -225,7 +231,8 @@ export function patternReport(name: string, fit: PatternFit, input: PatternInput
     if (leans > 1) cautions.push(leansText(leans));
   }
   if (fit.radiation.guessed) cautions.push(guessedText(fit.radiation));
-  if (fit.phases.some((f) => /zinc blende|wurtzite/.test(f.crystal.name) && sizeOf(f, 1).v < 12) && gof > 1.2) cautions.push("Zinc blende and wurtzite are the same layers in another order. Small crystals often have layers out of order, which this fit doesn\u2019t know. The shares and sizes of the two are then only a description.");
+  // what the height explains isn't a sign of layers out of order
+  if (fit.phases.some((f) => /zinc blende|wurtzite/.test(f.crystal.name) && sizeOf(f, 1).v < 12) && (moved.length ? free!.rwp / free!.expected : gof) > 1.2) cautions.push("Zinc blende and wurtzite are the same layers in another order. Small crystals often have layers out of order, which this fit doesn\u2019t know. The shares and sizes of the two are then only a description.");
   if (many) cautions.push("The shares are of what is crystalline. Ligands, solvent and anything without order aren\u2019t counted.");
   if (!input.loose && (fit.B.v > 5.5 || fit.B.v < 0.02)) cautions.push("How much the atoms move came out at the edge of what is possible. That often makes up for something else, such as a rough surface or a background that isn\u2019t right.");
   const sizes = (f: PhaseFit) => {
@@ -245,7 +252,7 @@ export function patternReport(name: string, fit: PatternFit, input: PatternInput
   const shifted = fit.shift ? ` The sample was allowed to lie too high or too low, which moves lines by an amount that goes with cos \u03b8: ${within(fit.shift.v, fit.shift.error, 2)}\u00b0 at low angles.` : "";
   const method: Sentence[] = [
     { text: `XRD patterns were fitted as a whole with patterns calculated from crystal structures (${from.join("; ")}) on a polynomial background, after Rietveld.`, cites: [CITE.rietveld, ...(cod ? [CITE.cod] : [])] },
-    { text: `${input.loose ? "The cell and the width of the lines were refined" : "The cell, the width of the lines and one overall displacement parameter were refined"}, and the atoms were kept in place. Lines were given the pseudo-Voigt shape of Thompson, Cox and Hastings, and sizes were taken from their widths with K = ${o.K} and an instrumental width of ${o.instrument}\u00b0.`, cites: [CITE.thompson, CITE.langford] },
+    { text: `${list(["The cell", "the width of the lines", ...(input.height ? ["the height of the sample"] : []), ...(input.strain ? ["strain"] : []), ...(input.loose ? [] : ["one overall displacement parameter"])])} were refined, and the atoms were kept in place. Lines were given the pseudo-Voigt shape of Thompson, Cox and Hastings, and sizes were taken from their widths with K = ${o.K} and an instrumental width of ${o.instrument}\u00b0.`, cites: [CITE.thompson, CITE.langford] },
     ...(many ? [{ text: "Shares by weight followed from the scale factors, the cell volumes and the masses in the cells.", cites: [CITE.hill] }] : []),
     ...(input.loose ? [{ text: "Every line had a strength of its own." }] : []),
   ];
@@ -259,7 +266,7 @@ export function patternReport(name: string, fit: PatternFit, input: PatternInput
         : `Small crystals make every line of ${first.crystal.name} ${sig(first.width.v, 3)} \u00c5^{\u22121} wide in 1/d, on top of ${o.instrument}\u00b0 from the diffractometer. Size = K over this width = ${o.K}/${sig(first.width.v, 3)} \u00c5 = ${sig(sizeOf(first, o.K).v, 3)} nm. Lines of spheres that wide belong to a diameter of ${sig(SPHERE, 3)}/${sig(first.width.v, 3)} \u00c5 = ${sig(spheres(first).v, 3)} nm.`,
       input.loose ? `How much the atoms move or are out of place was held at B = ${sig(fit.B.v, 2)} \u00c5^{2}, as free strengths of the lines take its place.` : `The atoms move or are out of place by B = ${within(fit.B.v, fit.B.error, 2)} \u00c5^{2}, one value for all of them.`,
       ...(many ? ["The share of a crystal is its scale factor times the mass and the volume of its cell, over the sum of these for all."] : []),
-      "The uncertainties are one standard error of this fit. They don\u2019t include what the model gets wrong, such as crystals of many sizes or shapes.",
+      "The uncertainties are one standard error of this fit. They don\u2019t include what the model gets wrong, such as crystals of many sizes or shapes." + (input.height ? "" : " Nor do they know of a sample that lies too high or too low, which changes the cell."),
     ],
     cautions,
     sources: [CITE.rietveld, CITE.thompson, CITE.langford, ...(many ? [CITE.hill] : []), ...(cod ? [CITE.cod] : [])],

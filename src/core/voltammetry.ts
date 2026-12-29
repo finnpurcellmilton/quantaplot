@@ -79,8 +79,10 @@ const EACH = 0.01;
 /** A peak rises above both sides by this share of all that the curve spans, and by this many times the noise. */
 const LEAST = 0.015;
 const NOISES = 8;
-/** More peaks than this in one sweep are mostly noise, so only those that stand out most are measured. */
-export const MOST = 8;
+/** So many peaks in one sweep that all stand out much less than the next one are noise. */
+const NOISY = 8;
+/** More than this in one sweep can't all be real, so only those that stand out most are measured. */
+const MOST = 12;
 /** A current of this share of a peak is little beside it. */
 const LITTLE = 0.03;
 /** Less room than this before a peak, in V, shows no level current. */
@@ -252,7 +254,7 @@ export function redoxPeaks(ways: Way[], sign: 1 | -1, o: Search = {}): RedoxPeak
     const soft = eased(run, reach);
     const least = Math.max(LEAST * span, NOISES * noise(run.z) * 0.4);
     const found = summits(soft.z, least);
-    const tops = found.length > MOST ? foremost(soft.z, found) : found;
+    const tops = found.length > NOISY ? foremost(soft.z, found) : found;
     let others = found.length - tops.length;
     // an oxidation and its reduction cancel after a while, so older ones are left out in pairs
     const oldest = fading.length ? started + 2 * ((sweep - started) >> 1) - 2 : 0;
@@ -316,8 +318,9 @@ interface Summit {
   left: number;
 }
 /**
- * Those that stand out most, of more than can be measured. The one that stands out least goes first, and the valleys
- * beside it become one. Once the next stands out far more than the last that went, those that went were noise.
+ * Those that stand out most. The one that stands out least goes first, and the valleys beside it become one. Once the
+ * next stands out much more than many that went, these were noise. Real ones are only left out if there are far too
+ * many, as the current of one that isn't measured would count as the next one's.
  */
 function foremost(z: Float64Array, tops: Summit[]): Summit[] {
   let end = tops[tops.length - 1].i;
@@ -329,7 +332,7 @@ function foremost(z: Float64Array, tops: Summit[]): Summit[] {
     const least = Math.min(...out);
     const now = on.map((i, k) => ({ i, left: lows[k] }));
     if (on.length === MOST) most = now;
-    if (on.length <= MOST && least > 1.5 * last) return now;
+    if (on.length <= MOST && tops.length - on.length >= NOISY && least > 1.5 * last) return now;
     const k = out.indexOf(least);
     on.splice(k, 1);
     lows.splice(k, 2, z[lows[k]] < z[lows[k + 1]] ? lows[k] : lows[k + 1]);

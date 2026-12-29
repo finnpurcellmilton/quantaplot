@@ -5,7 +5,7 @@ import { backOf, coefficientOf, currentsLike, LEVELS, potentialOf, rateFit, rate
 import { DISTINCT } from "../core/palette";
 import { curveName, firstWays } from "../core/sweeps";
 import type { Trace } from "../core/trace";
-import { MOST, type Couple, type RedoxPeak } from "../core/voltammetry";
+import type { Couple, RedoxPeak } from "../core/voltammetry";
 import { waysIn } from "./charges";
 import { choice, copyable, el, pointing, rich, table } from "./dom";
 import { drawnAt, taken, type Drawn, type Parts, type ToolPanel, type View } from "./panel";
@@ -157,7 +157,7 @@ export function redoxTools(p: Parts): RedoxTools {
       return pointing(el("tr", {}, el("td", {}, radio), ...[...(cycles ? [String(q.cycle)] : []), ...cells(q)].map((v) => el("td", {}, v))), "V", potentialOf(q));
     });
     answer.append(table(["", ...(cycles ? ["Cycle"] : []), ...heads].map((h) => (h ? rich(h) : h)), body, "redox"));
-    if (r.others) answer.append(el("p", { className: "small" }, `${r.others} more ${r.others > 1 ? "peaks stand" : "peak stands"} out less. More than ${MOST} in one sweep are mostly noise, so ${r.others > 1 ? "they are" : "it is"} left out.`));
+    if (r.others) answer.append(el("p", { className: "small" }, `${r.others} more ${r.others > 1 ? "peaks stand out less. They are" : "peak stands out less. It is"} most likely noise, and left out.`));
     const at = potentialOf(chosen);
     show(`${nameOf(t)}: ${chosen.couple ? "redox couple" : "peak"} at ${volts(at, 2)} V`, redoxReport(a, r, chosen), { key: `redox ${t.id} ${chosen.cycle} ${at.toFixed(2)}`, traces: waysOf(t) });
     answer.append(...together(t, chosen));

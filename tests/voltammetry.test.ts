@@ -121,14 +121,14 @@ describe("the peaks of a voltammogram", () => {
     expect([couple!.first, red!.under, Math.abs(ox!.e - ox!.half!) > 0.052, Math.abs(ox!.e - ox!.half!) < 0.062]).toEqual(["ox", "decay", true, true]);
   });
 
-  test("more peaks than are measured in one sweep are counted", () => {
+  test("many peaks in one sweep are all measured, and noise is left out and counted", () => {
     const of = (n: number) => {
       const each = Array.from({ length: n }, (_, k) => voltammogram({ ...CELL, half: 0.3 + 0.4 * k, turns: [0, 0.2 + 0.4 * n, 0], step: 0.004 }));
       return redoxOf(cyclesIn(each[0].e, each[0].i.map((_, k) => each.reduce((s, q) => s + q.i[k], 0)))!.sweeps);
     };
-    const [eight, ten] = [of(8), of(10)];
-    expect([eight.rows.filter((r) => r.couple).length, eight.others]).toEqual([8, 0]);
-    expect([ten.peaks.filter((q) => q.ox).length, ten.peaks.filter((q) => !q.ox).length, ten.others]).toEqual([8, 8, 4]);
+    const [ten, more] = [of(10), of(14)];
+    expect([ten.rows.length, ten.rows.every((r) => r.couple && Math.abs(r.ox!.height / should() - 1) < 0.06), ten.others]).toEqual([10, true, 0]);
+    expect([more.peaks.length, more.others]).toEqual([24, 4]);
     // a hum of 3% of the peak on the current of a single couple
     const hum = redoxOf(waysOf({}, (_, e) => 0.03 * should() * Math.sin((2 * Math.PI * e) / 0.03)));
     expect([hum.rows.length, hum.rows[0].couple !== undefined, hum.others > 16]).toEqual([1, true, true]);

@@ -305,7 +305,7 @@ const SALT = 7.5;
 function smallOnes(s: Sizing): string {
   const reach = debyeLength(s.conductivity ? SALT * s.conductivity : 1, s.temperature ?? 25);
   const times = list([5, 50, 500].map((d) => (1.5 / henry(d / 2 / reach)).toFixed(1)));
-  return `Smoluchowski\u2019s equation is for particles much larger than the reach of the charges around them, which is about ${reach.toFixed(reach < 2 ? 1 : 0)} nm ${s.conductivity ? "here, going by the conductivity" : "in 1 mM of salt"}. For diameters of 5, 50 and 500 nm, the true value is about ${times} times this one.${s.mobility === undefined ? "" : " Henry\u2019s equation works it out from the diameter and the salt."}`;
+  return `Smoluchowski\u2019s equation is for particles much larger than the reach of the charges around them, which is about ${reach.toFixed(reach < 2 ? 1 : 0)} nm ${s.conductivity ? "here, going by the conductivity" : "in 1 mM of salt"}. For diameters of 5, 50 and 500 nm, the true value is about ${times} times this one.${s.mobility === undefined ? "" : " Henry\u2019s equation calculates it from the diameter and the salt."}`;
 }
 
 export function zetaReport(t: Curve, o: ZetaTyped, mates: Curve[] = [t]): Report | string {

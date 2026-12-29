@@ -113,7 +113,7 @@ function shares(cells: Grid["columns"][number]): Grid["columns"][number] {
 }
 
 export const NO_TABLE = "No columns to plot were found in this workbook. It needs a column of X values with a column of Y values beside it, and titles over them where the X values go up and down.";
-export const blankNote = (n: number): string => `${n === 1 ? "One cell of this sheet has a formula" : `${n} cells of this sheet have formulas`} without a result, so ${n === 1 ? "it was" : "they were"} left out. Open the workbook in Excel or LibreOffice and save it there, which works them out.`;
+export const blankNote = (n: number): string => `${n === 1 ? "One cell of this sheet has a formula" : `${n} cells of this sheet have formulas`} without a result, so ${n === 1 ? "it was" : "they were"} left out. Open the workbook in Excel or LibreOffice and save it there, which calculates them.`;
 
 /** Times of a clock and dates as the time that has gone by, unless the column beside them holds positions of its own. */
 function passed(grid: Grid): Grid {

@@ -227,7 +227,7 @@ describe("formulas that were never worked out", () => {
   test("are told", async () => {
     const [t, ...more] = all(await blank(2));
     expect([t.name, more.length]).toEqual(["Raw", 0]);
-    expect(t.warnings).toEqual(["60 cells of this sheet have formulas without a result, so they were left out. Open the workbook in Excel or LibreOffice and save it there, which works them out."]);
+    expect(t.warnings).toEqual(["60 cells of this sheet have formulas without a result, so they were left out. Open the workbook in Excel or LibreOffice and save it there, which calculates them."]);
   });
   test("also where nothing else is left", async () => {
     await expect(blank(0)).rejects.toThrow(/No columns to plot were found in this workbook\. 180 cells have formulas without a result/);

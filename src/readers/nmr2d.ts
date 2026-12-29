@@ -136,7 +136,7 @@ export async function brukerPlane(path: string, read: Read, has: (name: string) 
 
   let ramp = "";
   if (diffuses) {
-    if (!rows || !width) throw new ReadError("This diffusion experiment has no recorded signals (the file ser) in its folder.");
+    if (!rows || !width) throw new ReadError("This diffusion experiment has no FIDs (the file ser) in its folder.");
     ramp = await textOf("difframp");
     return brukerDosy();
   }

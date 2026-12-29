@@ -133,7 +133,7 @@ export function transferReport(o: TransferInput, t: Transfer, solvent = ""): Rep
   const [over, light] = [p6(t.overlap), p6(t.light)];
   const j = p5(over / light);
   out.steps.push(
-    `Overlap: J = \u222bF(\u03bb)\u03b5(\u03bb)\u03bb^{4}d\u03bb / \u222bF(\u03bb)d\u03bb, where F is the emission of the donor in photons per nm, from ${figure(t.range[0])} to ${figure(t.range[1])} nm. Dividing by the second integral takes the height of the emission out of it.`,
+    `Overlap: J = \u222bF(\u03bb)\u03b5(\u03bb)\u03bb^{4}d\u03bb / \u222bF(\u03bb)d\u03bb, where F is the emission of the donor in photons per nm, from ${figure(t.range[0])} to ${figure(t.range[1])} nm. It is divided by the second integral so that the height of the emission doesn\u2019t matter.`,
     `J = ${figure(over, 6)} / ${figure(light, 6)} = ${figure(over / light)} M^{\u22121} cm^{\u22121} nm^{4}.`,
   );
   const inner = p5((Number(o.kappa.toPrecision(4)) * Number(o.phi.toPrecision(4)) * j) / Number(o.n.toPrecision(5)) ** 4);

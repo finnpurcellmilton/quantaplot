@@ -92,7 +92,7 @@ function shares(units: string[], mode: Normalise): string {
 }
 
 /** What the values of a kind are, "Absorbance". Kinds that share it can share an axis, and so can detectors with one unit. */
-export const measures = (kind: Kind, yUnit = ""): string => (kind === "chrom" ? detected(yUnit) : isCurrent(kind) ? (yUnit === "A/cm2" ? "Current density" : yUnit === "A" ? "Current" : "Current without a unit") : kind === "dsc" ? `Heat flow in ${yUnit || "no unit"}` : kind === "zeta" ? `Zeta potentials in ${yUnit || "no unit"}` : kind === "iso" && yUnit === "cm3" ? "Gas taken up by the whole sample" : kind === "eis" && yUnit === "ohm cm2" ? "\u2212Z\u2033 (\u03a9 cm^{2})" : Y_LABEL[kind][0]);
+export const measures = (kind: Kind, yUnit = ""): string => (kind === "chrom" ? detected(yUnit) : isCurrent(kind) ? (yUnit === "A/cm2" ? "Current density" : yUnit === "A" ? "Current" : "Current without a unit") : kind === "dsc" ? `Heat flow in ${yUnit || "no unit"}` : kind === "zeta" ? `Zeta potentials in ${yUnit || "no unit"}` : kind === "iso" && yUnit === "cm3" ? "Gas adsorbed by the whole sample" : kind === "eis" && yUnit === "ohm cm2" ? "\u2212Z\u2033 (\u03a9 cm^{2})" : Y_LABEL[kind][0]);
 
 const isCurrent = (kind: Kind): boolean => kind === "cv" || kind === "iv";
 /** The unit of a trace, which becomes another one when a current is divided by the area of its electrode or an impedance multiplied by it, or a heat flow divided by the mass of the sample. */

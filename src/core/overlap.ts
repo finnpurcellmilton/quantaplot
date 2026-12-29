@@ -230,7 +230,7 @@ export function overlapReport(o: OverlapInput, r: Overlap): Report {
     `The model is the sum of ${bandsInWords(n, f.shape)}${base && ` and ${base}`}. ${EQUATION[f.shape]}. Here h is the height, x_{0} the position and w the full width at half maximum.`,
     `It is fitted to ${f.readings} readings from ${lo} to ${hi} ${u}`.trim() + ". Least squares finds the values that make the sum of the squared differences between readings and model as small as it can be, starting from several guesses.",
   );
-  if (f.mix) out.steps.push(`The best share of Lorentzian is ${plusMinus(f.mix.v, f.mix.error, 3)}, so a band has the area (${f.mix.v.toFixed(3)} \u00d7 ${AREA.lorentz.toFixed(4)} + ${(1 - Number(f.mix.v.toFixed(3))).toFixed(3)} \u00d7 ${AREA.gauss.toFixed(4)}) = ${by.toFixed(4)} times h \u00d7 w.`);
+  if (f.mix) out.steps.push(`The best Lorentzian share is ${plusMinus(f.mix.v, f.mix.error, 3)}, so a band has the area (${f.mix.v.toFixed(3)} \u00d7 ${AREA.lorentz.toFixed(4)} + ${(1 - Number(f.mix.v.toFixed(3))).toFixed(3)} \u00d7 ${AREA.gauss.toFixed(4)}) = ${by.toFixed(4)} times h \u00d7 w.`);
   else out.steps.push(`The area of a ${SHAPE_NAME[f.shape]} band is ${f.shape === "gauss" ? "\u221a(\u03c0/(4 ln2))" : "\u03c0/2"} \u00d7 h \u00d7 w, which is ${by.toFixed(4)} \u00d7 h \u00d7 w.`);
   bands.forEach((_, i) => {
     const label = n === 1 ? "The band" : `Band ${i + 1}`;

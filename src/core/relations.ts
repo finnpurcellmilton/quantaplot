@@ -671,7 +671,7 @@ function bind(o: Asked, base: Answer): Answer | string {
   out.results.push({ name: "Bound at the last point", value: `${(100 * full).toFixed(0)}%` });
   out.steps.push(
     h
-      ? `One to one binding: y = y_{0} + \u0394\u03b8, where y is ${o.taken.words}, x the ${inWords(o)} that was added and h = ${figure(h)}${u} that of the partner. The share that is bound is \u03b8 = [s \u2212 (s^{2} \u2212 4hx)^{(1/2)}]/2h, with s = h + x + K_{d}. This counts what binding takes out of the solution.`
+      ? `One to one binding: y = y_{0} + \u0394\u03b8, where y is ${o.taken.words}, x the ${inWords(o)} that was added and h = ${figure(h)}${u} that of the partner. The share that is bound is \u03b8 = [s \u2212 (s^{2} \u2212 4hx)^{(1/2)}]/2h, with s = h + x + K_{d}. This allows for what binding removes from the solution.`
       : `One to one binding: y = y_{0} + \u0394\u03b8 with \u03b8 = x/(K_{d} + x), where y is ${o.taken.words} and x the ${inWords(o)} that was added. This takes the free concentration to be the one added, which holds if the partner is far more dilute than K_{d}.`,
     `Best fit: K_{d} = ${about(k.value, k.error)}${u}, from y_{0} = ${pm(start.value, start.error)} with a change of \u0394 = ${pm(change.value, change.error)} when all of it is bound.`,
   );

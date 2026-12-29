@@ -115,7 +115,7 @@ export async function unpackSpectrum(t: PackedTrace): Promise<Trace> {
     } catch {
       // what is left is the line along the lower axis
       const plain = asNmr(t.x, t.y, plane ? { nucleus: plane.nuclei[0], mhz: plane.mhz[0], solvent: plane.solvent } : { nucleus: dosy!.nucleus, mhz: dosy!.mhz, solvent: dosy!.solvent });
-      return { ...rest, x: plain.made!.x, y: plain.made!.y, nmr: plain, warnings: [...t.warnings, "The recorded signals in this saved work are damaged, so only an outline of the spectrum is left."] };
+      return { ...rest, x: plain.made!.x, y: plain.made!.y, nmr: plain, warnings: [...t.warnings, "The FIDs in this saved work are damaged, so only an outline of the spectrum is left."] };
     }
   }
   if (!nmr) return rest as Trace;
@@ -140,7 +140,7 @@ export async function unpackSpectrum(t: PackedTrace): Promise<Trace> {
     return { ...rest, x, y, nmr: full };
   } catch {
     const plain = asNmr(t.x, t.y, { nucleus: nmr.nucleus, mhz: nmr.mhz, solvent: nmr.solvent });
-    return { ...rest, x: plain.made!.x, y: plain.made!.y, nmr: plain, warnings: [...t.warnings, "The recorded signal in this saved work is damaged, so only the spectrum is left."] };
+    return { ...rest, x: plain.made!.x, y: plain.made!.y, nmr: plain, warnings: [...t.warnings, "The FID in this saved work is damaged, so only the spectrum is left."] };
   }
 }
 

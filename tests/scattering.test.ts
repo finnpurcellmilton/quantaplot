@@ -230,7 +230,7 @@ describe("zeta potentials", () => {
     // 5.5 nm, so that \u03baa is 0.45, 4.5 and 45 and Henry\u2019s function 1.01, 1.14 and 1.43
     const file = zetaReport({ ...t, name: "Dots, run 2", sizing: { ...said, conductivity: 0.4 } }, { model: "file" });
     if (typeof file === "string") throw new Error(file);
-    expect(file.cautions).toEqual(["Smoluchowski\u2019s equation is for particles much larger than the reach of the charges around them, which is about 6 nm here, going by the conductivity. For diameters of 5, 50 and 500 nm, the true value is about 1.5, 1.3 and 1.1 times this one. Henry\u2019s equation works it out from the diameter and the salt."]);
+    expect(file.cautions).toEqual(["Smoluchowski\u2019s equation is for particles much larger than the reach of the charges around them, which is about 6 nm here, going by the conductivity. For diameters of 5, 50 and 500 nm, the true value is about 1.5, 1.3 and 1.1 times this one. Henry\u2019s equation calculates it from the diameter and the salt."]);
     expect(file.steps.join()).toContain("turned that into \u03b6 with Smoluchowski\u2019s equation");
     expect(file.written.method[0].text).toBe("The program of the instrument calculated zeta potentials from the electrophoretic mobility with Smoluchowski\u2019s equation.");
     // with H\u00fcckel\u2019s factor in the file, or Henry\u2019s equation here, there is nothing of the kind to say

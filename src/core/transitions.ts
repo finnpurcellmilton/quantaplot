@@ -231,7 +231,7 @@ export function heatReport(t: Heat, r: HeatRow, more: Extra = {}): Report {
     if (unit === "mW") own.push("The mass of the sample isn\u2019t known, so the heat is that of the whole sample. Type the mass under \u201cPrepare the data\u201d to have it in J/g.");
     if (unit.startsWith("\u03bcV")) own.push("The signal is in \u03bcV, because the file holds no calibration. The temperatures are right, but the area isn\u2019t a heat.");
     if (unit === "") own.push("The file doesn\u2019t say what the heat flow is in, so the area has no unit.");
-    if (several) own.push("Several peaks run together here. The heat is that of all of them. To part them, choose \u201cMarks a peak\u201d and drag across each.");
+    if (several) own.push("Several peaks run together here. The heat is that of all of them. To separate them, choose \u201cMarks a peak\u201d and drag across each.");
     const across = t.x.filter((x) => x >= p.from && x <= p.to).length;
     if (across < 20) own.push(`Only ${across} readings lie across this peak, which is too few for a reliable area.`);
     if (Math.abs(p.base[1] - p.base[0]) > 0.35 * p.height) own.push("The curve lies much higher on one side of this peak than on the other, so the heat depends on where the line begins and ends. Drag across the peak to try other ends.");

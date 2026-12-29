@@ -3911,6 +3911,7 @@ async function nmr() {
   await settled();
   check("lines can rise with the areas", (await page.locator("#figure .areas path").count()) > 5);
   await page.selectOption("select[aria-label='What dragging does']", "mark");
+  check("the line under the figure says that dragging marks a signal", (await page.innerText("#hint")).includes("Dragging on the figure marks a signal."), await page.innerText("#hint"));
   const across = async (from, to) => {
     await page.evaluate(() => scrollTo(0, 0));
     const all = await page.evaluate(() => [...document.querySelectorAll("#figure svg text")].filter((t) => /^[08]$/.test(t.textContent)).map((t) => { const b = t.getBoundingClientRect(); return [Number(t.textContent), b.x + b.width / 2]; }));

@@ -7,6 +7,7 @@ import { setDpi } from "../core/png";
 import { writeTiff } from "../core/tiffout";
 import { writeWork } from "../core/work";
 import { version } from "../../package.json";
+import { say } from "./aloud";
 import { copyMade } from "./clipboard";
 import { sheet } from "./dom";
 import { pdf } from "./pdf";
@@ -53,7 +54,9 @@ export function download(blob: Blob, name: string): void {
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-  $("saved").textContent = `Saved ${name} to your downloads.`;
+  const told = ($("saved").textContent = `Saved ${name} to your downloads.`);
+  // Ctrl+S works while the part of the page with that line is behind another one, where nobody would hear of it
+  if (!$("saved").checkVisibility()) say(told, "saved");
 }
 
 /** What files of the figure are called, so that several can be told apart: like the work that was opened, or after the first sample on the figure. */

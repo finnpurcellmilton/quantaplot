@@ -75,11 +75,12 @@ function back(at: Place | undefined): void {
   part.focus({ preventScroll: true });
 }
 
-/** Draw a part of the page again, and leave the keyboard where it was. */
-export function keeping(work: () => void): void {
+/** Draw a part of the page again, now or after a while, and leave the keyboard where it was. */
+export function keeping(work: () => unknown): void {
   const at = place();
-  work();
-  back(at);
+  const done = work();
+  if (done instanceof Promise) void done.then(() => back(at));
+  else back(at);
 }
 
 /** Let the box that was left last be heard now. */

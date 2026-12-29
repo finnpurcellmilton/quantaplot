@@ -6400,6 +6400,15 @@ async function keys() {
     check("a trace that is removed is heard of", await heard(page, / is removed\.$/), await last(page));
     await go(page, "Control+z");
     check("and so is a step that is taken back", (await heard(page, /^Undone\./)) && (await until(async () => (await page.locator("#list .remove").count()) === 6)), await last(page));
+    const holder = () => page.evaluate(() => document.activeElement.getAttribute("aria-label") ?? document.activeElement.tagName);
+    await page.locator("#list input[type=checkbox]").first().focus();
+    const box = await holder();
+    await go(page, "Space");
+    await page.waitForTimeout(500);
+    await go(page, "Control+z");
+    check("the keyboard stays where it was when a step is taken back", (await until(() => page.locator("#list input[type=checkbox]").first().isChecked())) && (await until(async () => (await holder()) === box)), `${box}, then ${await holder()}`);
+    await go(page, "Control+s");
+    check("whoever saves with the keys while the part with the buttons for it is hidden hears of it", !(await page.locator("#saved").isVisible()) && (await heard(page, /Saved .+ to your downloads\.$/)), await last(page));
 
     // a message stands where it is seen, but nothing moves under the hands. In a narrow window, the traces scroll away with the page
     await page.setViewportSize({ width: 900, height: 560 });

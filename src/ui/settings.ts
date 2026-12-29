@@ -11,6 +11,7 @@ import { barTables } from "./dom";
 import { emptyBars } from "./bars";
 import { barsIn } from "../readers/table";
 import { createLooks, type Look } from "./looks";
+import { keeping } from "./leaving";
 import { keysHere } from "./mac";
 import { symbols } from "./symbols";
 import type { Trace } from "../core/trace";
@@ -27,7 +28,7 @@ import { chemistry, drafts, measure, past, planeSteps, sides, structures } from 
 
 /** Take the last step back, or make it again. */
 const step = (back: boolean) => {
-  void (back ? past.undo() : past.redo());
+  keeping(back ? past.undo : past.redo);
   say(back ? "Undone." : "Done again.", "step");
 };
 $("undo").addEventListener("click", () => step(true));

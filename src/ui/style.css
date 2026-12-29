@@ -557,7 +557,8 @@ button.link { padding: 0; border: 0; background: none; color: var(--accent); tex
 }
 /* a laptop has room for one column beside the figure, in which they take turns */
 @media (min-width: 68.01rem) and (max-width: 117.99rem) {
-  main:has(> .settings:not([hidden])) {
+  /* the page for equations has settings too, but nothing that takes turns with them */
+  main:where(#page-figure):has(> .settings:not([hidden])) {
     --tabs: 3rem;
     grid-template-columns: clamp(17rem, 18vw, 23rem) minmax(0, 1fr) clamp(25rem, 35vw, 42rem);
     grid-template-rows: auto auto auto 1fr;

@@ -1,4 +1,5 @@
 import { isElectric } from "../core/currents";
+import { list as joined } from "../core/labels";
 import { sweepsIn } from "../core/sweeps";
 import { tidy, type Kind, type Place, type Spectrum, type XUnit } from "../core/types";
 import { isWork } from "../core/work";
@@ -310,6 +311,27 @@ function curve(x: number[], y: number[], [xHead, yHead, ySure]: [string, string,
   return s;
 }
 
+/** Tables are looked for again and again while a file is read by hand. */
+const whole = new WeakMap<Leaf, Map<string, Table[]>>();
+
+/** What to tell of the lines at both ends of a table that this span leaves out: whoever sees the trace later may not know of them. */
+function cutNotes(leaf: Leaf, sep: string, span: Span): string[] {
+  const known = whole.get(leaf) ?? whole.set(leaf, new Map()).get(leaf)!;
+  const tables = known.get(sep) ?? known.set(sep, tablesOf(leaf, sep)).get(sep)!;
+  const mine = tables.filter((t) => overlap(t, span) > 0);
+  if (!mine.length) return [];
+  const between = (from: number, to: number) => leaf.lines.slice(Math.max(0, from), Math.max(0, to)).filter((l) => l.trim() !== "");
+  const ends: [string, string[]][] = [["first", between(mine[0].from, span.from)], ["last", between(span.to + 1, mine[mine.length - 1].to + 1)]];
+  return ends.flatMap(([which, cut]) => {
+    const said = cut.map((l) => l.trim().replace(/\s+/g, " ")).map((l) => `\u201c${l.length > 50 ? `${l.slice(0, 48)}\u2026` : l}\u201d`);
+    const n = said.length;
+    if (!n) return [];
+    return [`The ${which} ${n > 1 ? `${n} lines` : "line"} of the table ${n > 1 ? "were" : "was"} left out${n > 4 ? `, from ${said[0]} to ${said[n - 1]}` : `: ${joined(said)}`}.`];
+  });
+}
+/** Whether a remark on a trace is one of these. */
+export const isCut = (remark: string): boolean => /^The (first|last) (\d+ lines|line) of the table w/.test(remark);
+
 /** The traces of a file, read as the user says. */
 export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
   const leaf = leaves[way.leaf];
@@ -332,7 +354,7 @@ export function readBy(leaves: Leaf[], way: Way, source: string): Spectrum[] {
     const lost = Array.from({ length: height }, (_, i) => i).filter((i) => leaf.lines[span.from + i]?.trim() && ![...(xs.length ? xs : ys)].some((c) => Number.isFinite(numbers[c][i])));
     // the same title over all of them tells none from the others
     const alike = ys.length > 1 && ys.every((c) => heads[c] === heads[ys[0]]);
-    const notes = lostNote(leaf.lines, { rows: [span.from, span.to], lost: lost.map((i) => span.from + i) });
+    const notes = [...lostNote(leaf.lines, { rows: [span.from, span.to], lost: lost.map((i) => span.from + i) }), ...cutNotes(leaf, way.sep, span)];
     for (const c of ys) {
       const at = xFor(way.roles, c);
       const [x, y] = [at < 0 ? counted : numbers[at], numbers[c]];

@@ -4533,6 +4533,24 @@ async function reading() {
   await settled();
   check("cancelling changes nothing", (await names()).length === 3);
 
+  // standards that are cut from a calibration
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "stand.csv", mimeType: "", buffer: Buffer.from("Concentration (uM),Absorbance\n0,0.002\n50,0.121\n100,0.24\n150,0.36\n200,0.474\n300,0.712") });
+  await page.waitForFunction(() => held() === 1);
+  await page.locator('#list button:text-is("Look")').first().click();
+  await how.first().click();
+  await settled();
+  await page.fill('[aria-label="The last line with readings"]', "5");
+  await page.press('[aria-label="The last line with readings"]', "Tab");
+  await page.click('#choose button:text-is("Read it like this")');
+  await settled();
+  const cut = "The last 2 lines of the table were left out: \u201c200,0.474\u201d and \u201c300,0.712\u201d.";
+  check("lines that are cut from a table are named under the trace", (await page.locator("#list").innerText()).includes(cut), await page.locator("#list").innerText());
+  await press(page)("Series");
+  await settled();
+  check("and in the working of a fit", (await page.locator("#answer").textContent()).includes(cut), await page.locator("#answer").textContent());
+  await press(page)("Series");
+
   // a file that Quantaplot can't read
   await page.click("#clear");
   await give("alone.txt", ["Intensity", ...x.map((v) => dip(v, 1500).toFixed(2))].join("\n"));

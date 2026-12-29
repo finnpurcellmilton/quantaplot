@@ -9,6 +9,7 @@ import { likeliest, sameIn, sharedPeaks, type SharedPeak } from "../core/runs";
 import type { Kind } from "../core/types";
 import { figure } from "../core/working";
 import { exampleSeries } from "../example";
+import { isCut } from "../readers/byhand";
 import { choice, copyable, el, rich, table } from "./dom";
 import { formulaBox } from "./ownbox";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
@@ -236,6 +237,8 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     /** Samples and points that aren't in the fit, and where such points lie. */
     const out: { name: string; x?: number; y: number }[] = [];
     let which: string | undefined;
+    /** Lines that were cut from a table when it was read. */
+    const cut = points ? [...new Set(list.flatMap((t) => t.warnings.filter(isCut)))] : [];
     let [before, apart]: string[][] = [[], []];
     let [sort, own] = ["", ""];
     const doubts: string[] = [];
@@ -290,7 +293,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
         if (x === undefined && text.trim()) wrong.push(text.trim());
       });
     }
-    const asked: Asked = { readings, unknown: s.pool ? pooled(unknown) : unknown, what, unit, title, taken: given, relation: "none", ...common, amount: undefined, before, left: out.length ? leftOut(out, which) : undefined, doubts };
+    const asked: Asked = { readings, unknown: s.pool ? pooled(unknown) : unknown, what, unit, title, taken: given, relation: "none", ...common, amount: undefined, before, left: [...cut, ...(out.length ? [leftOut(out, which)] : [])].join(" ") || undefined, doubts };
     asked.relation = apart.length ? "none" : FITS[what].includes(s.relation as Relation) ? (s.relation as Relation) : usual(asked, points);
     asked.amount = parse(asked.relation === "bind" ? s.partner : s.first);
     if (asked.relation === "own") asked.own = s.own;

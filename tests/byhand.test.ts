@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { Spectrum } from "../src/core/types";
 import { openFile } from "../src/readers";
-import { cellsAt, freshWay, keptFrom, leafOfText, leavesOf, readBy, sepOf, startWith, tablesOf, titlesAt, wayFor, type Way } from "../src/readers/byhand";
+import { cellsAt, freshWay, isCut, keptFrom, leafOfText, leavesOf, readBy, sepOf, startWith, tablesOf, titlesAt, wayFor, type Way } from "../src/readers/byhand";
 import { xlsx, type Cell } from "./make";
 
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -186,6 +186,27 @@ describe("what the user says", () => {
     const [t] = readBy(l, freshWay(l, 0, ","), "a.csv");
     expect(t.x.length).toBe(41);
     expect(t.warnings.join()).toContain("Lamp changed");
+  });
+
+  test("lines that are cut from a table are named, also in the next file like it", () => {
+    const standards = [[0, 0.002], [50, 0.121], [100, 0.24], [150, 0.36], [200, 0.474], [300, 0.712]];
+    const text = (rows: number[][]) => lines([["Concentration (uM)", "Absorbance"], ...rows]);
+    const l = [leafOfText(text(standards))];
+    const whole = freshWay(l, 0, ",");
+    const cut = (from: number, to: number) => readBy(l, { ...whole, tables: [{ from, to, titles: 0 }] }, "a.csv")[0];
+    expect(cut(1, 6).warnings.filter(isCut)).toEqual([]);
+    expect(cut(1, 4).x.length).toBe(4);
+    expect(cut(1, 4).warnings).toEqual(["The last 2 lines of the table were left out: \u201c200,0.474\u201d and \u201c300,0.712\u201d."]);
+    expect(cut(2, 5).warnings).toEqual(["The first line of the table was left out: \u201c0,0.002\u201d.", "The last line of the table was left out: \u201c300,0.712\u201d."]);
+    // many lines by the first and the last of them
+    const long = [leafOfText(lines([["Time (s)", "Absorbance"], ...X.map((x) => [x, bell(x, 500)])]))];
+    const [late] = readBy(long, { ...freshWay(long, 0, ","), tables: [{ from: 21, to: 41, titles: 0 }] }, "b.csv");
+    expect(late.warnings[0]).toMatch(/^The first 20 lines of the table were left out, from \u201c400,0\.00\d+\u201d to \u201c590,/);
+    // who opens the next file set nothing, and is told
+    const kept = keptFrom(l, { ...whole, tables: [{ from: 1, to: 4, titles: 0 }] }, "a.csv")!;
+    const next = [leafOfText(text([...standards, [400, 0.95]]))];
+    const [way] = wayFor(next, "b.csv", [kept])!;
+    expect(readBy(next, way, "b.csv")[0].warnings).toEqual(["The last 2 lines of the table were left out: \u201c300,0.712\u201d and \u201c400,0.95\u201d."]);
   });
 
   test("titles with blanks in them, where blanks part the cells", () => {

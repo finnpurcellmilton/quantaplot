@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { toCsv } from "../src/core/csv";
 import { renderFigure, type FigureOptions, type Geometry, type Series } from "../src/core/figure";
+import { textWidth } from "../src/core/ink";
 import { layNotes, type FigureNote, type NoteFrame } from "../src/core/notes";
 import { brightness, legible, ordered } from "../src/core/palette";
-import { hostsOf, insetFont, placeOf, renderPanels, type Layout, type Panel } from "../src/core/panels";
+import { hostsOf, insetFont, placeOf, renderPanels, sizeOfNew, type Layout, type Panel } from "../src/core/panels";
 import { atLeastTwo, stepped, uneven } from "../src/core/ticks";
 import { packBits, writeTiff } from "../src/core/tiffout";
 import type { Kind } from "../src/core/types";
@@ -278,6 +279,20 @@ describe("notes", () => {
   });
 });
 
+describe("a figure in two columns that is one column wide", () => {
+  it("leaves some of each panel for the plot, beside two axes and a key", () => {
+    const spectra = [{ ...absorbs, label: "made up (Absorbance)", y: x.map((v) => 0.8 + 0.1 * Math.sin(v / 9)) }, { ...glows, label: "made up (PL intensity)" }];
+    const panel: Panel = { series: spectra, options: options({ right: { label: "PL intensity (a.u.)" } }) };
+    // the words of a note can't drive the key out either
+    const noted: Panel = { ...panel, options: { ...panel.options, notes: [{ kind: "text", at: [{ x: 600, share: 0.9 }], text: "laser off", size: 8 }] } };
+    for (const p of [panel, noted]) {
+      const f = renderPanels([p, p], { widthCm: 8.3, ratio: 0.76, columns: 2, letters: "a", fontPt: 7 });
+      f.areas.forEach((a, i) => expect(a.width).toBeGreaterThan(0.3 * f.boxes[i].width));
+      expect(f.svg).not.toContain(' width="-');
+    }
+  });
+});
+
 describe("insets", () => {
   const layout: Layout = { widthCm: 17.1, ratio: 0.76, columns: 2, letters: "a", fontPt: 8 };
   const panel = (more: Partial<Panel> = {}): Panel => ({ series: [absorbs], options: options(), ...more });
@@ -318,6 +333,56 @@ describe("insets", () => {
     const ids = [...svg.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
     expect(ids).toHaveLength(6);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("start at a size at which they hide nothing", () => {
+    const one: Layout = { ...layout, widthCm: 8.3, columns: 1, letters: "none" };
+    // a rise on the left, a narrow band in the middle, and a key over the free place on the right
+    const rise: Series = { ...absorbs, label: "Absorption (made up)", y: x.map((v) => Math.exp((400 - v) / 70)) };
+    const spectra = [rise, band("Emission (made up)", 590, 1, { color: "#f4722e" })];
+    const own = (inset: Panel["inset"], more: Partial<FigureOptions> = {}): Panel[] => [{ series: spectra, options: options(more) }, { series: spectra, options: options({ legend: "none" }), inset }];
+    const usual = renderPanels(own({ size: 0.42 }), one);
+    expect(usual.boxes[1].hits).toBeGreaterThan(0);
+    const size = sizeOfNew(own({ size: 0.42 }), 1, one);
+    expect(size).toBeLessThan(0.42);
+    expect(size * 8.3).toBeGreaterThan(2.5);
+    const f = renderPanels(own({ size }), one);
+    expect(f.boxes[1].hits).toBe(0);
+    expect(f.panels[0]!.geometry.yRange).toEqual(renderFigure(spectra, options({ heightCm: 8.3 * 0.76 })).geometry.yRange);
+    // nothing has to give way where there is space
+    expect(sizeOfNew([{ series: [band("low", 420, 0.2)], options: options() }, ...own({ size: 0.42 }).slice(1)], 1, one)).toBe(0.42);
+    // one with an axis on both sides needs more of its width for them
+    const double = own({ size: 0.42 }).map((p, i): Panel => (i ? { ...p, series: [spectra[0], { ...spectra[1], right: true }], options: { ...p.options, right: { label: "PL intensity (a.u.)" } } } : p));
+    const larger: Layout = { ...one, fontPt: 10 };
+    const inner = renderPanels([double[0], { ...double[1], inset: { size: sizeOfNew(double, 1, larger) } }], larger).panels[1]!.geometry;
+    expect(inner.right - inner.left).toBeGreaterThan(30);
+    // one that somebody put over the data, or that has to stand on them, is known to hide them
+    expect(renderPanels(own({ size: 0.3, at: [0.5, 0.8] }), one).boxes[1].hits).toBeGreaterThan(0);
+    expect(renderPanels(own({ size: 0.3, at: [0.86, 0.5] }), one).boxes[1].hits).toBe(0);
+    expect(renderPanels(own({ size: 0.42 }, { yRange: [0, 1] }), one).boxes[1].hits).toBeGreaterThan(0);
+  });
+
+  it("get no more space over the data than they need", () => {
+    const flat = (label: string, y: number): Series => ({ ...absorbs, label, y: x.map((_, i) => y + 0.03 * Math.sin(i / 9)) });
+    const series = [0.9, 0.7, 0.45, 0.2].map((y, i) => flat(`batch ${i + 1}`, y));
+    const one: Layout = { ...layout, widthCm: 8.3, columns: 1, letters: "none" };
+    const f = renderPanels([{ series, options: options() }, { series, options: options({ legend: "none" }), inset: { size: 0.32 } }], one);
+    const g = f.panels[0]!.geometry;
+    const [key, inset] = [Number(/<text x="([\d.]+)" y="[\d.]+"[^>]*>batch 1</.exec(f.svg)![1]), f.boxes[1]];
+    expect(inset.hits).toBe(0);
+    // it stands beside the key, and less than a line of text is left between it and the highest trace
+    expect(inset.x + inset.width).toBeLessThan(key);
+    expect(g.py(0.93) - inset.y - inset.height).toBeGreaterThan(0);
+    expect(g.py(0.93) - inset.y - inset.height).toBeLessThan(18);
+  });
+
+  it("have titles that end before each other, however small they are", () => {
+    const { svg, geometry: g } = renderFigure([absorbs], options({ widthCm: 2.4, heightCm: 1.8, fontPt: 6.8, legend: "none", xLabel: "Wavenumber (cm^{-1})", yLabel: "Transmittance (%)" }));
+    const [, y, size] = /translate\([\d.]+ ([\d.]+)\) rotate\(-90\)" text-anchor="middle" font-size="([\d.]+)">Trans/.exec(svg)!.map(Number);
+    const [, low, letters] = /y="([\d.]+)" text-anchor="middle" font-size="([\d.]+)">Wave/.exec(svg)!.map(Number);
+    expect(y + (textWidth("Transmittance (%)") * size) / 2).toBeLessThan(low - letters * 0.7);
+    expect(y - (textWidth("Transmittance (%)") * size) / 2).toBeGreaterThan(0);
+    expect(g.width).toBeCloseTo(68, 0);
   });
 
   it("have smaller letters, but none too small to read", () => {

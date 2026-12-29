@@ -225,8 +225,8 @@ export interface Geometry {
   py(y: number): number;
   /** The value on the vertical axis, on the left, at a place on the paper. */
   toY?(p: number): number;
-  /** Where each drawing went. */
-  drawings: Box[];
+  /** Where each drawing went. `hits` is above 0 for one that covers something. */
+  drawings: (Box & { hits?: number })[];
   /** Labels on the traces. */
   labels?: Box[];
   /** Upright labels that there was no space for. */
@@ -598,40 +598,54 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
     const clear = corners.find((k) => !k.hits && !k.crossed) ?? corners.find((k) => !k.hits);
     if (clear) return draw(given, { ...o, legend: clear.c, keyed: clear.k }, room, low);
     if (legend !== "auto") return draw(given, { ...o, keyed: ways.includes(key) ? key : (ways[0] ?? squeezed(key, tall, broad, small)) }, room, low);
-    const flat = simple(key) || !asGiven(wide) ? key : wide;
+    // beside a panel as narrow as this, the key would leave next to nothing of the plot
+    const cramped = right - left - outside(key).width - f < W * 0.3;
+    const flat = cramped ? measureKey(named, small, broad, 1) : simple(key) || !asGiven(wide) ? key : wide;
     const beyond = small * (tags.length ? 2.4 : 1.2);
     // over bars that all reach high, the space for the key would be most of the figure
-    if (!fixed && (!o.yLog || !rLog) && !piled && flat.width <= broad && (flat.height + beyond) / (bottom - top) <= 0.35) {
+    if (!fixed && (!o.yLog || !rLog) && !piled && flat.width <= broad && (flat.height + beyond) / (bottom - top) <= (cramped ? 0.7 : 0.35)) {
       // side by side, names keep the axis from running on far beyond the data
       const above = columned(flat, 0.2 * (bottom - top) - beyond, broad, small);
       const share = (above.height + beyond) / (bottom - top);
       for (const [corner, more] of [["tr", share], ["tl", share], ["tr", 1.8 * share], ["tl", 1.8 * share]] as const) {
-        if (more > 0.5) break;
+        if (more > (cramped ? 0.7 : 0.5)) break;
         const grown = draw(given, { ...o, legend: corner, keyed: above }, 1 - (1 - room) * (1 - more), low);
         // the space over the data can have a note in it
         const g = grown.geometry;
-        if (!covered([], above, spot(corner, above, { ...g, small }), px, py, [...takenBy(o.notes ?? [], g.notes ?? []), ...(g.labels ?? [])])) return grown;
+        if (cramped || !covered([], above, spot(corner, above, { ...g, small }), px, py, [...takenBy(o.notes ?? [], g.notes ?? []), ...(g.labels ?? [])])) return grown;
       }
     }
     return draw(given, { ...o, legend: "out", keyed: outside(key) }, room, low);
   }
 
   const keyAt = key && (legend === "out" ? ([right + side + f * 0.7, top] as [number, number]) : spot(legend as Corner, key, { left, right, top, bottom, small }));
-  if (placed.includes(null)) {
-    const taken: Box[] = [...tags, ...written, ...placed.filter((b) => b !== null)];
-    if (key && keyAt) taken.push({ x: keyAt[0], y: keyAt[1], width: key.width, height: key.height });
+  const drawings = placed.map((b) => ({ ...b!, hits: 0 }));
+  if (blocks.length) {
+    const still: Box[] = [...written];
+    if (key && keyAt) still.push({ x: keyAt[0], y: keyAt[1], width: key.width, height: key.height });
+    const taken = [...tags, ...still, ...placed.filter((b) => b !== null)];
     const area = { left, right, top, bottom: bottom - (o.strip ? f * 0.42 : 0) };
     const busy = crowding(solid, area, px, py);
     for (const [i, b] of blocks.entries()) {
-      if (placed[i]) continue;
-      const free = roomiest(b, area, busy, taken, small);
-      const share = (b.height + small * 1.4) / (bottom - top);
-      if (free.hits && !fixed && !o.yLog && room + share <= 0.62) return draw(given, o, 1 - (1 - room) * (1 - share), low);
-      placed[i] = free;
-      taken.push(free);
+      const own = placed[i];
+      const free = own ? { ...own, hits: busy(own) + [...tags, ...still].filter((t) => overlap(t, own)).length } : roomiest(b, area, busy, taken, small);
+      if (!own && free.hits && !fixed) {
+        // the axis grows by as little as makes a free place, over the data or under them
+        const [up, down] = [true, false].map((over) => {
+          const [a, z] = [yRange, yRight ?? yRange].reduce(([p, q], r) => (r[0] / r[1] < p / q ? r : [p, q]));
+          const most = over ? 1 - 0.38 / (1 - room) : o.yLog || rLog || !(a > 0) ? 0 : Math.min(a / z, 0.5);
+          return least(most, (share) => {
+            const at = (v: number) => (over ? bottom - (bottom - v) * (1 - share) : top + (v - top) * (1 - share));
+            const moved = [...tags.map((t) => ({ ...t, y: at(t.y + t.height) - t.height })), ...taken.filter((t) => !tags.includes(t as Tag))];
+            return !roomiest({ width: b.width + small, height: b.height + small }, area, crowding(solid, area, px, (v) => at(py(v))), moved, small).hits;
+          });
+        });
+        if (Math.min(up, down) < 1) return up <= down ? draw(given, o, 1 - (1 - room) * (1 - up), low) : draw(given, o, room, 1 - (1 - low) * (1 - down));
+      }
+      drawings[i] = free;
+      if (!own) taken.push(free);
     }
   }
-  const drawings = placed as Box[];
 
   const out: string[] = [];
   const id = o.id ?? "";
@@ -856,10 +870,12 @@ function draw(given: Series[], o: FigureOptions & { keyed?: Key }, room: number,
   const fitted = (label: string, middle: number, long: number) => {
     const size = Math.min(f, Math.max(f * 0.65, (long - f * 0.4) / textWidth(label)));
     const half = (textWidth(label) * size) / 2 + f * 0.2;
-    return { size, at: inside(middle, half, long - half) };
+    return { size, half, at: inside(middle, half, long - half) };
   };
+  /** The title under the plot. In a small inset it reaches below those at the sides, which then end above it. */
+  const foot = fitted(onX.title, (left + right) / 2, W);
   const upwards = (label: string, x: number, color: string) => {
-    const { size, at } = fitted(label, (top + bottom) / 2, H);
+    const { size, at } = fitted(label, (top + bottom) / 2, o.xLabel && Math.abs(x - foot.at) < foot.half + f * 0.5 ? H - f * 1.3 : H);
     return `<text transform="translate(${r2(x)} ${r2(at)}) rotate(-90)" text-anchor="middle" font-size="${r2(size)}"${ink(color)}>${markup(label, size)}</text>`;
   };
   const along = (label: string, y: number) => {
@@ -1448,6 +1464,18 @@ function crowding(series: Series[], a: { left: number; right: number; top: numbe
     const [i0, i1, j0, j1] = [col(b.x, Math.floor), col(b.x + b.width, Math.ceil), row(b.y, Math.floor), row(b.y + b.height, Math.ceil)];
     return sum[j1 * (nx + 1) + i1] - sum[j0 * (nx + 1) + i1] - sum[j1 * (nx + 1) + i0] + sum[j0 * (nx + 1) + i0];
   };
+}
+
+/** The least of the shares up to `most` that is enough, or 1 where none is. */
+function least(most: number, enough: (share: number) => boolean): number {
+  if (most < 0.02 || !enough(most)) return 1;
+  let [no, yes] = [0, most];
+  while (yes - no > 0.02) {
+    const mid = (no + yes) / 2;
+    if (enough(mid)) yes = mid;
+    else no = mid;
+  }
+  return yes;
 }
 
 /** Whether two boxes come closer than `near`. */

@@ -55,6 +55,29 @@ export const insetFont = (fontPt: number): number => Math.max(fontPt * 0.85, Mat
 /** The size of an inset in a panel this wide. */
 export const insetSize = (i: Inset, widthCm: number, ratio = 0.76): { widthCm: number; heightCm: number } => ({ widthCm: widthCm * i.size, heightCm: widthCm * i.size * (i.ratio ?? ratio) });
 
+/** The usual size of an inset. A new one is no smaller than this share, this many cm, and this many points between its axes, so that it can be read. */
+export const INSET = 0.42;
+const LEAST = { share: 0.28, cm: 2.6, between: 34 };
+
+/** The size for the inset at place `i` when it is new: the largest, up to the usual one, that hides nothing while the axis around it stays as it is. */
+export function sizeOfNew(all: Panel[], i: number, l: Layout): number {
+  const hosts = hostsOf(all);
+  const { widthCm, heightCm } = panelSize(l, all[hosts[i]].wide);
+  const others = all.filter((_, k) => k === hosts[i] || (hosts[k] === hosts[i] && k !== i));
+  const drawn = (more: Panel[]) => renderPanels([...others, ...more], { ...l, widthCm, ratio: heightCm / widthCm, columns: 1 });
+  const axis = (f: Figure) => f.panels[0]?.geometry.yRange.join();
+  const alone = axis(drawn([]));
+  let best = INSET;
+  for (let size = INSET; size === INSET || size >= Math.max(LEAST.share, LEAST.cm / widthCm); size = Number((size - 0.02).toFixed(2))) {
+    const f = drawn([{ ...all[i], inset: { ...all[i].inset, size } }]);
+    const own = f.panels.at(-1)?.geometry;
+    if (size < INSET && own && own.right - own.left < LEAST.between) break;
+    best = size;
+    if (!f.boxes.at(-1)!.hits && axis(f) === alone) break;
+  }
+  return best;
+}
+
 /** The panel that each one is drawn in, or -1 for those that stand on their own. The first always does. */
 export function hostsOf(panels: Pick<Panel, "inset">[]): number[] {
   let host = 0;
@@ -71,7 +94,8 @@ export interface Figure {
   /** Its size in points, and where each panel is. */
   width: number;
   height: number;
-  boxes: Box[];
+  /** `hits` is above 0 for an inset that covers something of the plot around it. */
+  boxes: (Box & { hits?: number })[];
   /** Where the plot or picture is in each that stands on its own, and in that around it for an inset. */
   areas: Box[];
   /** What was drawn in each. A micrograph has no axes. */
@@ -132,7 +156,7 @@ export function renderPanels(all: Panel[], l: Layout): Figure {
   const whole = { widthCm: l.widthCm, heightCm: height / PT_PER_CM, background: true };
   const width = l.widthCm * PT_PER_CM;
   /** Where everything is, in the order it was given. */
-  const placed: Box[] = [];
+  const placed: Figure["boxes"] = [];
   const areas: Box[] = [];
   const area = (i: number, g: { left: number; right: number; top: number; bottom: number }) => {
     for (const k of [own[i], ...within(own[i])]) areas[k] = { x: boxes[i].x + g.left, y: boxes[i].y + g.top, width: g.right - g.left, height: g.bottom - g.top };

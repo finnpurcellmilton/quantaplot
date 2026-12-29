@@ -1,6 +1,6 @@
 /** Several panels in one figure. The one at hand has its state in `now` and on the page, and the others are put away. */
 
-import { type Figure, hostsOf, type Inset, type Layout, letterOf, type Letters, placeOf, renderPanels } from "../core/panels";
+import { type Figure, hostsOf, INSET, type Inset, type Layout, letterOf, type Letters, type Panel, placeOf, renderPanels, sizeOfNew } from "../core/panels";
 import type { Normalise } from "../core/process";
 import type { Trace } from "../core/trace";
 import type { XUnit } from "../core/types";
@@ -122,13 +122,16 @@ export function insetNow(): Inset | undefined {
   return inset && { ...inset, ratio: inset.ratio ?? (now.group === IMAGE ? micrographs.shape() : ownView()?.shape) ?? undefined };
 }
 
-export const wholeFigure = (dpi: number): Figure => {
-  const all = each(() => {
+const allPanels = (dpi: number): Panel[] =>
+  each(() => {
     const { series, options, plate } = build(dpi);
     return { series, options, plate: plate ?? undefined, wide: now.wideNow, inset: insetNow() };
   });
-  return renderPanels(all, layout());
-};
+
+export const wholeFigure = (dpi: number): Figure => renderPanels(allPanels(dpi), layout());
+
+/** Give the inset at place `i`, which is new, a size at which it hides nothing. */
+const fitInset = (i: number): void => void (now.panels[i].inset!.size = sizeOfNew(allPanels(200), i, layout()));
 
 let boxes: Figure["boxes"] = [];
 
@@ -146,7 +149,9 @@ export function drawWhole(): void {
   leave();
   $("fit").hidden = $("note").hidden = true;
   $("hint").hidden = false;
-  tellHow(`Click a panel to change it.${now.panels.some((p, i) => i && p.inset) ? " Drag an inset to move it, or its corner to change its size." : ""}`, "The buttons above it open a panel.", ...openTools());
+  const count = now.panels.filter((p, i) => i && p.inset).length;
+  const covering = f.boxes.some((b) => b.hits) ? ` ${count > 1 ? "An" : "The"} inset covers something in the plot around it. Make it smaller, or drag it to a free place.` : "";
+  tellHow(`Click a panel to change it.${count ? " Drag an inset to move it, or its corner to change its size." : ""}`, "The buttons above it open a panel.", document.createTextNode(covering), ...openTools());
   insets.overlay(f);
   writeup.render();
 }
@@ -291,7 +296,7 @@ function addInset(): void {
   const plain = view.kept;
   now.panels[now.active].state = was;
   const at = host + 1 + hosts.filter((h) => h === host).length;
-  now.panels.splice(at, 0, { wide: false, state: null, inset: { size: 0.42 } });
+  now.panels.splice(at, 0, { wide: false, state: null, inset: { size: INSET } });
   [now.active, now.wideNow, now.whole] = [at, false, false];
   enterPanel({
     ...was,
@@ -304,6 +309,7 @@ function addInset(): void {
   });
   if (unseen) micrographs.showing(unseen.id);
   restyle();
+  fitInset(at);
   now.unsaved = true;
   update();
 }
@@ -360,11 +366,12 @@ function movePanel(i: number, by: -1 | 1): void {
   $("panel-list").querySelector<HTMLElement>(`[data-move="${at} ${by}"]:enabled, [data-move="${at} ${-by}"]`)?.focus();
 }
 /** Draw a panel inside the one before it, or on its own again. */
-export function setInset(i: number, inset: Inset | undefined): void {
+export function setInset(i: number, inset: Inset | undefined, fresh = false): void {
   const { inset: _, ...rest } = now.panels[i];
   now.panels[i] = { ...rest, ...(inset && { inset, wide: false }) };
   now.wideNow = now.panels[now.active].wide;
   restyle();
+  if (fresh) fitInset(i);
   now.unsaved = true;
   update();
 }
@@ -421,7 +428,7 @@ export function panelBar(): void {
           const remove = el("button", { type: "button", className: "remove", onclick: () => removePanel(i) }, "\u00d7");
           remove.setAttribute("aria-label", `Remove ${lower(name)}`);
           const within = el("input", { type: "checkbox", checked: inset !== undefined });
-          within.onchange = () => setInset(i, within.checked ? { size: 0.42 } : undefined);
+          within.onchange = () => setInset(i, within.checked ? { size: INSET } : undefined, within.checked);
           const size = el("input", { type: "range", min: String(100 * SIZES[0]), max: String(100 * SIZES[1]), step: "1", value: String(100 * (inset?.size ?? 0)) });
           size.setAttribute("aria-label", `Size of the ${lower(name)}`);
           size.oninput = () => {

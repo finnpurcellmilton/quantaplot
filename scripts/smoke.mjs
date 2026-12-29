@@ -1623,6 +1623,17 @@ async function axes() {
   check("what all names begin with is left out before any is cut, and the page says so", files.includes("annealed 100 C") && !files.includes("polymer") && (await note()).includes("All names begin with"), `${files}; ${await note()}`);
   const forty = await titled("forty.csv", { "Wavelength (nm)": nm, ...Object.fromEntries(nm.slice(0, 40).map((_, i) => [`${i + 1} min`, nm.map((v) => bell(v, 400 + 8 * i, 30))])) });
   check("names without a place in the key are counted", /There was no space for \d+ of the 40 names/.test(await note()) && forty.includes("30 min"), await note());
+
+  // with the band in the middle and the key over the free place, an inset of the usual size would stand on the band
+  await titled("both.csv", { "Wavelength (nm)": nm, "Absorption of the dots": nm.map((v) => Math.exp((200 - v) / 90)), "Emission of the dots": nm.map((v) => bell(v, 520, 26)) });
+  await page.click("#add-inset");
+  await page.locator("#panels .segments button", { hasText: "Whole figure" }).click();
+  const hint = () => page.locator("#hint").innerText();
+  const share = () => page.evaluate(() => document.querySelector(".grip.inset").offsetWidth / document.querySelector("#paper").offsetWidth);
+  check("a new inset is made as small as it has to be to hide nothing", (await share()) < 0.41 && (await share()) > 0.27 && !(await hint()).includes("covers"), `${await share()}; ${await hint()}`);
+  await page.screenshot({ path: join(pictures, "new-inset.png") });
+  await page.locator("#panel-list input[type=range]").fill("75");
+  check("one that covers something says so", (await share()) > 0.7 && (await hint()).includes("The inset covers something in the plot around it."), `${await share()}; ${await hint()}`);
 }
 
 /** A control by the name that it has itself, also where the words beside it come first in what it is called (see `field` in ui/dom.ts). */
@@ -3041,7 +3052,7 @@ async function styling() {
   const mid = await inset.boundingBox();
   await drag(".grip.inset", [0.5, 0.5], [0.2, 0.8]);
   const now = await inset.boundingBox();
-  check("it is made smaller and dragged to another place", mid.width < was.width && now.width === mid.width && now.x < mid.x - 50, JSON.stringify([was, mid, now]));
+  check("it is made smaller and dragged to another place", mid.width < was.width && now.width === mid.width && now.x < mid.x - 0.2 * mid.width, JSON.stringify([was, mid, now]));
   await page.screenshot({ path: join(pictures, "inset.png"), fullPage: true });
   await page.locator('#panel-list input[type=checkbox]').last().uncheck();
   check("it can stand beside the plot instead", (await caption()).startsWith("(a)") && (await page.locator(".grip.inset").count()) === 0);

@@ -260,6 +260,16 @@ describe("what the table of a run says", () => {
     }
   });
 
+  test("on slow waves the baseline is read at the ends of a weak peak, not further out", () => {
+    // the waves are eight widths long, so two widths beside a peak on top of one they have fallen far below it
+    const under = (t: number) => 2 * Math.sin(2 * Math.PI * t);
+    const small = [7.25, 9.25, 10.25, 11.25, 13.25, 16.25].map((t) => ({ t, area: 830, sigma: 0.052, tail: 0.02 }));
+    for (const tall of [[], [{ t: 4.2, area: 25000, sigma: 0.052, tail: 0.02 }]]) {
+      const found = runPeaks(run([...tall, ...small], { to: 20, noise: 0.05, under }), SUIT);
+      for (const p of small) expect(off(found.find((q) => Math.abs(q.t - p.t) < 0.1)!.area, p.area), `${tall.length} tall, at ${p.t}`).toBeLessThan(3);
+    }
+  });
+
   test("the table can be copied with names, times, areas and shares, as numbers", () => {
     const t = trace(run([{ t: 1, area: 9000, sigma: 0.02 }, { t: 3, area: 167900, sigma: 0.05 }, { t: 6, area: 1700, sigma: 0.05 }]));
     const rows = runRows(t, { ...SUIT, least: 0.1, names: [{ t: 3, name: "Product" }], out: [1] });

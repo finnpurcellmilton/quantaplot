@@ -60,6 +60,8 @@ interface Ready {
   swing: number;
   /** Scatter of single readings that is left after smoothing. */
   left: number;
+  /** The baseline goes up and down in even waves, so that it says little of what it does a few widths further on. */
+  waves: boolean;
   /** Where the detector was at its limit: the first and the last reading of each such stretch. */
   cuts: [number, number][];
   /** Tops that stand out, by their places in the list of readings, and how far. */
@@ -117,13 +119,18 @@ const OVER = { before: 1.5, after: 2 };
 const ROOM = 0.4;
 /** Noise and waves go down as far as they go up, so the middle reading lies near a half. Peaks only go up, and it lies near the bottom. */
 const EVEN = 0.4;
+/**
+ * Slow waves of the baseline swing so many times further than the scatter that is left. They hardly change over a quarter of a
+ * stretch, noise does, and they swing by the same amount everywhere but for this factor, which a baseline that wanders doesn't.
+ */
+const WAVES = { scatter: 10, quarter: 1 / 3, alike: 1.6 };
 
 /**
  * How far the smoothed trace swings where there is no peak: in the quietest fifth of all stretches that are six peaks long.
  * In a run that is full of peaks this fifth holds peaks as well, and their height would pass for the swing. Only stretches
  * between the peaks count there, short ones if need be, and it is nothing where there are none.
  */
-function swingOf(p: Points, s: Float64Array, wide: number, seen: { i: number; wide: number }[]): number {
+function swingOf(p: Points, s: Float64Array, wide: number, left: number, seen: { i: number; wide: number }[]): Pick<Ready, "swing" | "waves"> {
   const n = s.length;
   const size = (peaks: number, w = wide) => Math.max(8, Math.min(n, Math.round((peaks * w * (n - 1)) / (p.x[n - 1] - p.x[0]))));
   /** Stretches of so many readings, each half over the one before it, with the quietest first. */
@@ -133,24 +140,31 @@ function swingOf(p: Points, s: Float64Array, wide: number, seen: { i: number; wi
     return all.filter((q) => q.swing > 0).sort((q, r) => q.swing - r.swing);
   };
   const all = stretches(size(6));
-  if (!all.length) return 0;
+  if (!all.length) return { swing: 0, waves: false };
   const usual = part(all, 0.2).swing;
   const taken = new Uint8Array(n);
   for (const t of seen) taken.fill(1, at(p.x, p.x[t.i] - OVER.before * t.wide), at(p.x, p.x[t.i] + OVER.after * t.wide) + 1);
   const clear = (list: typeof all) => list.filter((q) => !taken.subarray(q.a, q.b).includes(1));
-  if (clear(all).length >= ROOM * all.length) return usual;
+  const free = clear(all);
+  if (free.length >= ROOM * all.length) {
+    const alike = free.length > 3 && usual > WAVES.scatter * left && part(free, 0.8).swing < WAVES.alike * part(free, 0.2).swing;
+    return { swing: usual, waves: alike && part(clear(stretches(size(1.5))), 0.5)?.swing < WAVES.quarter * part(free, 0.5).swing };
+  }
 
   // what looks like peaks all through can be waves of the baseline too
   const broad = part(seen.map((t) => t.wide).sort((a, b) => a - b), 0.8);
   const long = stretches(Math.max(size(6), size(6, broad)));
   const quiet = long.slice(0, Math.max(1, Math.round(long.length / 4)));
   const even = quiet.filter((q) => middleIn(p.x, s, q.a, q.b) > EVEN);
-  if (even.length && 2 * even.length >= quiet.length) return Math.min(usual, part(even, 0.5).swing);
+  if (even.length && 2 * even.length >= quiet.length) {
+    const swing = Math.min(usual, part(even, 0.5).swing);
+    return { swing, waves: swing > WAVES.scatter * left };
+  }
   for (const peaks of [6, 3, 1.5, 0.75]) {
     const between = clear(stretches(size(peaks)));
-    if (between.length > 1) return Math.min(usual, part(between, 0.5).swing);
+    if (between.length > 1) return { swing: Math.min(usual, part(between, 0.5).swing), waves: false };
   }
-  return 0;
+  return { swing: 0, waves: false };
 }
 
 /** A smoothed value, kept between the lowest and highest of the readings around it. */
@@ -220,9 +234,9 @@ function prepare(p: Points): Ready | null {
   const cuts = cutTops(p, lo, hi);
   for (const [a, b] of cuts) s.fill(hi, a, b + 1);
 
-  const swing = swingOf(p, s, wide, seen);
+  const { swing, waves } = swingOf(p, s, wide, left, seen);
   const tops = maxima(s).filter((m) => m.prominence > Math.max(2 * swing, 8 * left, 1e-4 * (hi - lo))).map((m) => ({ ...m, wide: widthAt(p.x, s, m.i, m.prominence) }));
-  return { p, s, wide, swing, left, cuts, tops };
+  return { p, s, wide, swing, waves, left, cuts, tops };
 }
 
 /** A peak ends where the trace falls by less than this share of its height over the width of the peak. */
@@ -361,7 +375,7 @@ function limitsOf(r: Ready, tops: Ready["tops"], parting: Parting): (Limits & { 
     return ends(k, [s[a], s[b]]);
   });
   // a hump much wider than the peaks is part of the baseline
-  const weak = (q: number) => tops[q].wide < 3 * r.wide && (r.left > WEAK.noise * tops[q].prominence || r.swing > WEAK.swing * tops[q].prominence);
+  const weak = (q: number) => !r.waves && tops[q].wide < 3 * r.wide && (r.left > WEAK.noise * tops[q].prominence || r.swing > WEAK.swing * tops[q].prominence);
   /** Where the baseline beside a weak peak can be read: behind the place where a clear peak would end, and before the next peak. */
   const beside = (q: number, way: 1 | -1): Level | undefined => {
     if (!weak(q)) return undefined;

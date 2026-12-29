@@ -52,6 +52,8 @@ export interface Care {
   lag: number;
   /** Over so many readings the trace was smoothed. */
   smoothed?: number;
+  /** So many times more noise there is than neighbours show, because the instrument averages while it scans. */
+  waves?: number;
   /** The smoothed trace and the noise left in it, if they are there already. */
   ready?: { curve: Float64Array; left: Float64Array };
 }
@@ -59,8 +61,27 @@ export interface Care {
 /** For CD, whose bands are broad and whose noise comes in waves that could pass for narrow ones. */
 export const BROAD: Care = { widest: Infinity, lag: 1 };
 
+/** Instruments average while they scan, mostly over less than this, in nm. */
+export const APART = 3;
+
+/**
+ * Neighbouring readings that share light differ too little, and so tell too little of the scatter. Readings further apart
+ * tell all of it, but also differ by the bend of the bands. Fourth differences take off what broad bands do. What narrow ones
+ * do is 16 times less at half the distance, and that of noise hardly less, so a shorter distance is taken for those.
+ */
+export function scatterOf({ x, y }: Points): { scatter: number; alike: number } {
+  const v = y.filter(Number.isFinite);
+  const near = noise(v);
+  const at = (lag: number) => noise(v.slice(lag, -lag).map((q, i) => v[i] - 2 * q + v[i + 2 * lag]), lag) * Math.sqrt(6 / 70);
+  for (let lag = Math.round((APART * (x.length - 1)) / (x[x.length - 1] - x[0])); lag > 1; lag >>= 1) {
+    const far = at(lag);
+    if (far <= 3 * at(lag >> 1)) return far > near ? { scatter: far, alike: far / near } : { scatter: near, alike: 1 };
+  }
+  return { scatter: near, alike: 1 };
+}
+
 /** How to treat a trace of this kind, which may have been smoothed on the page. */
-export const careFor = (s: Asked): Care => ({ ...(SIGNED.has(s.kind) && { widest: Infinity }), lag: 1, smoothed: doneOf(s).smooth });
+export const careFor = (s: Asked & Points): Care => ({ ...(SIGNED.has(s.kind) && { widest: Infinity, ...(s.xUnit === "nm" && { waves: scatterOf(s).alike }) }), lag: 1, smoothed: doneOf(s).smooth });
 
 /**
  * Once a parabola was laid through every n readings, those that are `lag` apart differ by far less than the noise that is left.
@@ -79,6 +100,8 @@ function hiddenBy(n: number, lag: number): number {
 
 /** Once a parabola was laid through every n readings, only one in so many has noise of its own. */
 const alike = (n = 1): number => Math.max(1, n / 2.25);
+/** The same where an instrument took each reading as the mean of the last few, from how much more noise there is than neighbours show. */
+const shared = (waves = 1): number => waves ** 2 / 1.5;
 /** How many times more noise there was before a trace was smoothed over n readings than neighbours show now. */
 export const noiseBefore = (n: number): number => hiddenBy(n, 1) * Math.sqrt(alike(n));
 
@@ -107,16 +130,16 @@ function narrowest(p: Points, sigma: Float64Array, span: number): number {
 
 /** Choose a window just wide enough to bring the noise near the top under 0.3% of the full height, but not to flatten a band. */
 export function setting(p: Points, care?: Care): Setting {
-  const { widest: most = Infinity, lag, smoothed = 1 } = care ?? BROAD;
+  const { widest: most = Infinity, lag, smoothed = 1, waves = 1 } = care ?? BROAD;
   const n = p.x.length;
-  const more = hiddenBy(smoothed, lag);
+  const more = Math.max(hiddenBy(smoothed, lag), waves);
   const sorted = Float64Array.from(p.y).sort();
   const [lo, hi] = [sorted[Math.floor(n * 0.02)], sorted[Math.ceil(n * 0.98) - 1]];
   const sigma = localNoise(p.y, lag).map((v) => v * more);
   let top = 0;
   for (let i = 0; i < n; i++) if (Math.abs(p.y[i] - lo) > 0.5 * (hi - lo) && Math.abs(p.y[i] - lo) < 1.5 * (hi - lo)) top = Math.max(top, sigma[i]);
   // a parabola through m points keeps about sqrt(2.25 / m) of the noise, and takes nothing more away where more were smoothed before
-  const few = Math.max(2.25 * lag, smoothed);
+  const few = Math.max(2.25 * lag, smoothed, 2.25 * shared(waves));
   const wanted = few * (Math.max(top, more * noise(p.y, lag)) / (0.003 * (hi - lo))) ** 2;
   const step = (p.x[n - 1] - p.x[0]) / (n - 1);
   const bands = care?.widest !== undefined || wanted <= 5 ? Infinity : PART * narrowest(p, sigma, hi - lo);
@@ -446,7 +469,7 @@ export function measurePeak(p: Points, seed: number, sign: 1 | -1 = 1, backgroun
     while (a > 0 && s[a - 1] >= level && s[a - 1] <= s[i]) a--;
     while (b < n - 1 && s[b + 1] >= level && s[b + 1] <= s[i]) b++;
     if (b - a < 2) [a, b] = [i - 1, i + 1];
-    top = summit(p.x.subarray(a, b + 1), y.subarray(a, b + 1), alike(care?.smoothed)) ?? reading;
+    top = summit(p.x.subarray(a, b + 1), y.subarray(a, b + 1), Math.max(alike(care?.smoothed), shared(care?.waves))) ?? reading;
     // the top can't be where the trace is clearly lower: the readings also cover a neighbour, so look closer. Noise makes less than 8
     if (b - a < 5 || s[i] - valueAt({ x: p.x, y: s }, top.x) < 8 * shake) break;
     level = (level + s[i]) / 2;

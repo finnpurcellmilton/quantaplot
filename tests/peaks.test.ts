@@ -251,6 +251,43 @@ describe("a spectrum that was smoothed on the page", () => {
   });
 });
 
+describe("CD, for which the instrument averages while it scans", () => {
+  type Bands = [at: number, wide: number, high: number][];
+  /** Each reading is the mean of the light over the last 1.7 nm. The noise of one is `noise`. */
+  const scanned = (bands: Bands, noise: number, seed: number, step: number, [from, to]: [number, number]): Spectrum => {
+    const n = normal(seed);
+    const over = Math.max(1, Math.round(1.7 / step));
+    const x = Float64Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step);
+    const own = Array.from({ length: x.length + over }, () => (noise * n()) / Math.sqrt(over));
+    const y = x.map((nm, i) => bands.reduce((sum, [at, wide, high]) => sum + high * Math.exp(-4 * Math.LN2 * ((nm - at) / wide) ** 2), 0) + own.slice(i, i + over).reduce((a, b) => a + b, 0));
+    return { name: "s", source: "s", kind: "cd", x, y, xUnit: "nm", yUnit: "mdeg", warnings: [] };
+  };
+
+  it("has a list without the waves that this makes of noise", () => {
+    const bands: Bands = [[225, 22, 5], [262, 24, -8], [292, 26, 10]];
+    for (const step of [0.5, 0.2]) for (const seed of seeds(8)) {
+      const found = findFeatures(scanned(bands, 0.4, seed, step, [200, 350]));
+      expect(found, `step ${step}, seed ${seed}`).toHaveLength(3);
+      found.forEach((f, i) => expect(Math.abs(f.at - bands[i][0])).toBeLessThan(4));
+    }
+  });
+
+  it("keeps the narrow bands of a calculated spectrum", () => {
+    const narrow: Bands = [[430, 6, 12], [438, 6, -20], [452, 5, 30], [460, 5, -35], [468, 6, 8]];
+    for (const step of [1, 0.5, 0.2]) expect(findFeatures(scanned(narrow, 0, 1, step, [380, 520])), `step ${step}`).toHaveLength(5);
+  });
+
+  it("has a \u00b1 that covers them", () => {
+    const within = seeds(60).filter((seed) => {
+      const s = scanned([[300, 30, 10]], 0.3, seed, 0.2, [230, 370]);
+      const p = measureOn(s, mainFeature(s, peakRows(s, false))!.feature, "nm", false)!;
+      return Math.abs(p.x - 300) <= p.error;
+    });
+    expect(within.length / 60).toBeGreaterThan(0.55);
+    expect(within.length / 60).toBeLessThan(0.95);
+  });
+});
+
 describe("a trace that is highest where it ends", () => {
   const said = (s: Spectrum) => peakReport(s, mainFeature(s, peakRows(s, false))!.feature, false)!.cautions.join(" ");
   const small = (nm: number) => 0.1 * band(nm, 2.4, 0.12);

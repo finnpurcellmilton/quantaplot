@@ -1,7 +1,7 @@
 import { MDEG_PER_DELTA_A } from "../readers/jasco";
-import { noise } from "./fit";
 import { italics } from "./ink";
 import { withError } from "./lifetime";
+import { APART, scatterOf } from "./peak";
 import { toUnit, usable, valueAt, type Points } from "./process";
 import { CITE } from "./sources";
 import type { Spectrum } from "./types";
@@ -51,22 +51,6 @@ export interface GSpectrum extends Points {
   /** Scatter of single readings of the CD, in mdeg, and how many times more of it stays in a mean because neighbours are alike. */
   scatter: number;
   alike: number;
-}
-
-/** Instruments average while they scan, mostly over less than this, in nm. */
-const APART = 3;
-
-/**
- * Neighbouring readings that share light differ too little, and so tell too little of the scatter. Readings further apart
- * tell all of it, but also differ by the bend of the bands. Fourth differences take that off.
- */
-function scatterOf({ x, y }: Points): { scatter: number; alike: number } {
-  const v = y.filter(Number.isFinite);
-  const near = noise(v);
-  const lag = Math.max(1, Math.round((APART * (x.length - 1)) / (x[x.length - 1] - x[0])));
-  const bends = v.slice(lag, -lag).map((q, i) => v[i] - 2 * q + v[i + 2 * lag]);
-  const far = noise(bends, lag) * Math.sqrt(6 / 70);
-  return far > near ? { scatter: far, alike: far / near } : { scatter: near, alike: 1 };
 }
 
 /** Subtract a blank and the value at one wavelength. NaN where the blank wasn't measured. */

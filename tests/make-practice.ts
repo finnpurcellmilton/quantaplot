@@ -12,24 +12,26 @@ export const TRUTH = { phi: 0.32, dots: 0.081, dye: 0.064, waterIndex: 1.333, et
 export const HEATED: [number, number][] = [[10, 588], [20, 602], [30, 612], [40, 619], [50, 624], [60, 628]];
 export const FULL = 40;
 
-const range = (from: number, to: number, step: number): number[] => Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step);
+export const range = (from: number, to: number, step: number): number[] => Array.from({ length: Math.round((to - from) / step) + 1 }, (_, i) => from + i * step);
 
 /** Noise that is the same every time. */
-function noise(seed: number): () => number {
+export function noise(seed: number): () => number {
   let s = seed;
   const next = () => (s = (s * 48271) % 2147483647) / 2147483647;
   return () => Math.sqrt(-2 * Math.log(next())) * Math.cos(2 * Math.PI * next());
 }
 
 /** A band whose place and width are given in nm, even in energy as those of real emission are. */
-const band = (nm: number, at: number, fwhm: number): number => Math.exp(-4 * Math.LN2 * ((HC / nm - HC / at) / ((HC * fwhm) / at ** 2)) ** 2);
-const dyeAbsorption = (nm: number) => band(nm, 530, 32) + 0.4 * band(nm, 497, 40);
-const dyeEmission = (nm: number) => band(nm, 556, 36) + 0.3 * band(nm, 596, 58);
+export const band = (nm: number, at: number, fwhm: number): number => Math.exp(-4 * Math.LN2 * ((HC / nm - HC / at) / ((HC * fwhm) / at ** 2)) ** 2);
+export const dyeAbsorption = (nm: number) => band(nm, 530, 32) + 0.4 * band(nm, 497, 40);
+export const dyeEmission = (nm: number) => band(nm, 556, 36) + 0.3 * band(nm, 596, 58);
 /** Dots of this kind absorb more and more towards the blue, without a band. */
 const dotsAbsorption = (nm: number) => Math.exp(-(nm - 480) / 62) / (1 + Math.exp((nm - 585) / 14));
 
-const file = (title: string, unit: string, rows: [number, string][]): string =>
-  ['"Simulated practice data for Quantaplot. No instrument recorded this."', `"${title}"`, `"Wavelength nm."\t"${unit}"`, ...rows.map(([x, y]) => `${x.toFixed(1)}\t${y}`), ""].join("\r\n");
+/** The first line of each file. */
+export const SIMULATED = '"Simulated practice data for Quantaplot. No instrument recorded this."';
+export const file = (title: string, unit: string, rows: [number, string][]): string =>
+  [SIMULATED, `"${title}"`, `"Wavelength nm."\t"${unit}"`, ...rows.map(([x, y]) => `${x.toFixed(1)}\t${y}`), ""].join("\r\n");
 
 export function practiceFiles(): Record<string, string> {
   const { phi, dots, dye, waterIndex, ethanolIndex, dyePhi, excitation } = TRUTH;
@@ -62,13 +64,13 @@ export function practiceFiles(): Record<string, string> {
   return out;
 }
 
-/** A zip archive whose bytes are the same every time. */
-export function archive(files: Record<string, string>): Buffer {
+/** A zip archive with one folder, whose bytes are the same every time. */
+export function archive(files: Record<string, string>, folder = "Practice files"): Buffer {
   const local: Buffer[] = [];
   const directory: Buffer[] = [];
   let at = 0;
   for (const [name, text] of Object.entries(files)) {
-    const [raw, title] = [Buffer.from(text, "utf8"), Buffer.from(`Practice files/${name}`, "utf8")];
+    const [raw, title] = [Buffer.from(text, "utf8"), Buffer.from(`${folder}/${name}`, "utf8")];
     const data = deflateRawSync(raw, { level: 9 });
     const same = Buffer.alloc(26);
     // version 2.0, deflated, 26 December 2026 at noon

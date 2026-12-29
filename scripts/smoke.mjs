@@ -16,6 +16,7 @@ import { practiceFiles } from "../tests/make-practice.ts";
 import { gwy, jpk, nid } from "../tests/make-probes.ts";
 import { andi, run as injection } from "../tests/make-runs.ts";
 import { wrongSums } from "../tests/sums.ts";
+import { weekFiles } from "../tests/make-weeks.ts";
 import { lane, sideBySide } from "./lanes.ts";
 
 const [folder, pictures = "samples"] = process.argv.slice(2);
@@ -6523,41 +6524,59 @@ async function yields() {
   await same("after saving and opening");
 }
 
-/** The steps of docs/first-day.md, on a laptop. The names and the numbers that the guide prints must be the ones on the page. */
-async function student() {
-  const guide = readFileSync("docs/first-day.md", "utf8");
+/** The practice files of one folder, or those beside the folders, to be opened together. */
+const inFolder = (made, folder = "") => Object.entries(made).filter(([path]) => path.split("/").slice(0, -1).join("/") === folder).map(([path, text]) => ({ name: path.split("/").at(-1), mimeType: "", buffer: Buffer.from(text) }));
+
+/** Follows a page of the guide on a laptop: the steps that a reader takes, and whether the names and numbers in the text are the ones on the page. */
+async function reader(file) {
+  const guide = readFileSync(`docs/${file}`, "utf8");
   const page = await open(await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true }));
   page.setDefaultTimeout(15_000);
   const seen = new Set();
+  /** A line without the signs before it, and without the number of steps behind it. */
+  const plain = (l) => l.replace(/^[^\p{L}\d]+/u, "").trim().replace(/ \(\d+ steps?\)$/, "");
   /** Let the page settle, and remember every line on it. In "Working (9 steps)" the count isn't part of the name. */
   const look = async () => {
     await page.waitForTimeout(350);
-    for (const l of await page.evaluate(() => [...document.querySelectorAll("body, select")].flatMap((e) => e.innerText.split(/[\n\t]/)))) seen.add(l.replace(/^[^\p{L}\d]+/u, "").trim().replace(/ \(\d+ steps?\)$/, ""));
+    for (const l of await page.evaluate(() => [...document.querySelectorAll("body, select")].flatMap((e) => e.innerText.split(/[\n\t]/)))) seen.add(plain(l));
   };
-  const files = Object.entries(practiceFiles()).map(([name, text]) => ({ name: name.split("/").at(-1), folder: name.includes("/"), mimeType: "", buffer: Buffer.from(text) }));
-  const give = async (folder) => {
-    const mine = files.filter((f) => f.folder === folder);
-    await page.setInputFiles("#file", mine.map(({ folder: _, ...f }) => f));
-    await page.waitForFunction((n) => held() === n, mine.length);
-    await look();
+  return {
+    page,
+    look,
+    give: async (files) => {
+      await page.setInputFiles("#file", files);
+      await page.waitForFunction((n) => held() === n, files.length);
+      await look();
+    },
+    tool: async (name) => {
+      await page.click(`#tools button:text-is("${name}"), #tools button:has(:text-is("${name}"))`);
+      await look();
+    },
+    pick: async (label, option) => {
+      await byLabel(page, label, { exact: true }).selectOption({ label: option });
+      await look();
+    },
+    side: async (name) => {
+      await page.click(`#sides :text-is("${name}")`);
+      await look();
+    },
+    answer: async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " "),
+    /** What the guide says, found by a pattern with the numbers in brackets. */
+    said: (pattern) => pattern.exec(guide.replace(/\s+/g, " "))?.slice(1).map(Number) ?? [],
+    /** Names in bold are what stands on the page. Which of them haven't been there? */
+    names() {
+      const names = [...new Set([...guide.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]))].filter((n) => n !== "bold");
+      const all = [...seen].join("\n");
+      return { names, missing: names.filter((n) => !(seen.has(plain(n)) || (/[.,]/.test(n) && all.includes(n)))) };
+    },
   };
-  const tool = async (name) => {
-    await page.click(`#tools button:text-is("${name}"), #tools button:has(:text-is("${name}"))`);
-    await look();
-  };
-  const pick = async (label, option) => {
-    await byLabel(page, label, { exact: true }).selectOption({ label: option });
-    await look();
-  };
-  const answer = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
-  const side = async (name) => {
-    await page.click(`#sides :text-is("${name}")`);
-    await look();
-  };
-  /** What the guide says, found by a pattern with the numbers in brackets. */
-  const said = (pattern) => pattern.exec(guide.replace(/\s+/g, " "))?.slice(1).map(Number) ?? [];
+}
 
-  await give(false);
+/** The steps of docs/first-day.md. */
+async function student() {
+  const { page, look, give, tool, pick, side, answer, said, names: bold } = await reader("first-day.md");
+  const four = inFolder(practiceFiles());
+  await give(four);
   const kinds = await page.locator("#list li select").evaluateAll((l) => l.map((k) => k.selectedOptions[0].text));
   check("first day: two spectra are absorption and two emission", [...kinds].sort().join() === "Absorption,Absorption,Emission,Emission", kinds.join());
   check("first day: the line under the figure says why they are equally high", (await page.locator("#note").innerText()).includes("Normalised, because these traces are in different units."));
@@ -6604,7 +6623,7 @@ async function student() {
   check("first day: the light that was typed for the yield isn't asked for again", /Emission was excited at 480 nm\./.test(text) && /with excitation at 480 nm and slits/.test(text) && !text.includes("[excitation wavelength]"), text.slice(0, 1500));
 
   await page.click("#clear");
-  await give(true);
+  await give(inFolder(practiceFiles(), "Heating"));
   await side("Tools");
   if ((await page.locator('#tools button[aria-pressed="true"]').allInnerTexts()).join() !== "Peaks") await tool("Peaks");
   await page.click("#to-many");
@@ -6638,15 +6657,13 @@ async function student() {
 
   await page.locator("#list li button:text-is(\"Look\")").first().click();
   await look();
-  const names = [...new Set([...guide.matchAll(/\*\*(.+?)\*\*/g)].map((m) => m[1]))].filter((n) => n !== "bold");
-  const all = [...seen].join("\n");
-  const missing = names.filter((n) => !(seen.has(n) || (/[.,]/.test(n) && all.includes(n))));
+  const { names, missing } = bold();
   check("first day: every name in bold is on the page", !missing.length && names.length > 25, missing.length ? missing.join(" | ") : `${names.length} names`);
 
   // files that do say how they were recorded fill it in, and object to another wavelength
   const other = await open();
   const settings = ['"Model (S/N):"\t"RF-6000 (A00000000000SA)"', '"Spectrum Type:"\t"Emission"', '"EX Wavelength:"\t"480.0 nm"', ""].join("\r\n");
-  await other.setInputFiles("#file", files.filter((f) => !f.folder).map((f) => ({ name: f.name, mimeType: "", buffer: Buffer.concat([Buffer.from(f.name.includes("emission") ? `${settings}\r\n` : ""), f.buffer]) })));
+  await other.setInputFiles("#file", four.map((f) => ({ ...f, buffer: Buffer.concat([Buffer.from(f.name.includes("emission") ? `${settings}\r\n` : ""), f.buffer]) })));
   await other.waitForFunction(() => held() === 4);
   await press(other)("Quantum yield");
   const filled = byLabel(other, "Excitation wavelength in nm");
@@ -6658,6 +6675,121 @@ async function student() {
   check("which gives the same yield", await until(async () => (await reply()).includes(`Quantum yield ${right}%`)) && !(await reply()).includes("The file of"), (await reply()).slice(0, 300));
   await filled.fill("470");
   check("and another wavelength is doubted", await until(async () => (await reply()).includes("says that it was excited at 480 nm, and not at 470 nm.")), (await reply()).slice(0, 900));
+}
+
+/** The steps of docs/five-weeks.md. That its practice files hold these numbers is tested in tests/weeks.test.ts. */
+async function weeks() {
+  const { page, look, give, tool, pick, side, answer, said, names: bold } = await reader("five-weeks.md");
+  /** The onsets and the yields have a table each, and the newer one stands below. */
+  const newest = (what) => page.locator(`#many ${what}`).last();
+  const ready = async () => {
+    await until(async () => /measured\./.test(await newest("#many-status").innerText()));
+    await look();
+  };
+  /** What the table has for one sample. */
+  const row = (name) => newest(".many-table").locator("tbody tr").filter({ has: page.locator(`button:text-is("${name}")`) }).innerText();
+  const picture = (name) => page.screenshot({ path: join(pictures, `weeks-${name}.png`), fullPage: true });
+  /** The next part, with the files of its folder. */
+  const next = async (folder) => {
+    await page.click("#clear");
+    await give(inFolder(weekFiles(), folder));
+    await side("Tools");
+  };
+
+  await give(inFolder(weekFiles(), "Zinc"));
+  await tool("Band gap");
+  await pick("Trace for the Tauc plot", "Dots Zn 0% a");
+  const onsets = said(/The onset is at ([\d.]+) eV without zinc, ([\d.]+) eV with 20% and ([\d.]+) eV with 40%.*"Dots Zn 20% b" gives ([\d.]+) eV/).map((v) => v.toFixed(2));
+  check("five weeks: dots without an edge get no band gap, but an onset", /Band gap[^\d]*\u2014/.test(await answer()) && (await answer()).includes(`Absorption onset ${onsets[0]} eV`), (await answer()).slice(0, 300));
+  await page.click('#answer button:text-is("Do the same for many files")');
+  await ready();
+  await byLabel(page, "Count Rhodamine 6G").uncheck();
+  await ready();
+  const found = await Promise.all(["0% c", "20% c", "40% c", "20% b"].map((n) => row(`Dots Zn ${n}`)));
+  check("five weeks: the onsets of all samples are the ones in the guide", onsets.length === 4 && onsets.every((v, i) => found[i].includes(v)), `${onsets}: ${found.join(" | ")}`);
+
+  await tool("Quantum yield");
+  await byLabel(page, "Excitation wavelength in nm").fill("480");
+  await pick("Solvent of the sample", "Water");
+  await pick("Emission of sample", "Dots Zn 0% a");
+  await pick("Reference", "Rhodamine 6G in ethanol");
+  await pick("Emission of reference", "Rhodamine 6G");
+  check("five weeks: the first yield is the one in the guide", (await answer()).includes(`Quantum yield ${said(/You should get (\d+)%/)[0]}%`), (await answer()).slice(0, 200));
+  await page.click('#answer button:text-is("Do the same for many files")');
+  await ready();
+  const status = await newest("#many-status").innerText();
+  check("five weeks: four of nine have a remark", status === "All 9 were measured. 4 need a look.", status);
+  const [without] = said(/what the yield would be without this light, (\d+)%/);
+  check("five weeks: the table says what the yield would be without scattered light", Math.round(Number((await row("Dots Zn 20% b")).trim().split(/\s+/).at(-1))) === without, `${without}: ${await row("Dots Zn 20% b")}`);
+  await picture("yields");
+  await page.click("#prepare > summary");
+  await look();
+  await pick("Trace to prepare", "Every plotted trace (20)");
+  await pick("Subtract a baseline", "Scattered light, a power of the wavelength");
+  await ready();
+  const [cloudy] = said(/this batch now has (\d+)%/);
+  check("five weeks: without its scattered light the cloudy batch is like the others", Math.round(Number((await row("Dots Zn 20% b")).trim().split(/\s+/).at(-1))) === cloudy, `${cloudy}: ${await row("Dots Zn 20% b")}`);
+  const [most, few] = said(/how much was subtracted: (\d+)% of the absorbance of the cloudy batch, and at most (\d+)% of the others/);
+  const shares = [...(await page.locator("#prepare").innerText()).matchAll(/(Dots Zn \d+% \w): \D*?(\d+)% of the absorbance/g)].map(([, name, share]) => [name, Number(share)]);
+  check("five weeks: the notes say how much of each was scattered light", shares.length > 5 && shares.every(([name, share]) => (name === "Dots Zn 20% b" ? share === most : share <= few)), shares.join("; "));
+  await picture("clear");
+  await newest('[aria-label="Column to draw"]').selectOption({ label: "Quantum yield (%)" });
+  await newest('button:text-is("or plot it against concentration")').click();
+  await look();
+  const titles = () => page.evaluate(() => [...document.querySelectorAll("#figure svg text")].map((t) => t.textContent));
+  check("five weeks: the yields are plotted against the zinc", /Concentration \(%\).*Quantum yield \(%\)/.test((await titles()).join("|")), (await titles()).join("|"));
+  await picture("zinc");
+
+  await next("Stability");
+  await tool("Series");
+  await pick("What to take from each spectrum", "The area under it");
+  await pick("Which kind of samples to use", "Bare (6)");
+  const half = async () => Number(/Half-life ([\d.]+) h/.exec(await answer())?.[1]);
+  check("five weeks: the bare dots fade as fast as the guide says", (await half()) === said(/lose half of their light in ([\d.]+) h/)[0], (await answer()).slice(0, 300));
+  await pick("Which kind of samples to use", "Coated (6)");
+  check("five weeks: and the coated ones, with a warning", Math.round(await half()) === said(/The half-life is (\d+) h, but/)[0] && (await answer()).includes("half-lives, so where it ends is a guess"), (await answer()).slice(0, 700));
+  await pick("Which kind of samples to use", "Both kinds, each by itself");
+  await page.click('button:text-is("Keep the points as a trace")');
+  await look();
+  await picture("kept");
+  await page.click('#tabs button:has-text("Other")');
+  await side("Settings");
+  await page.selectOption("#norm", { label: "To the highest point in view" });
+  await look();
+  await picture("stability");
+
+  await next("Quenching");
+  await tool("Series");
+  await pick("What to take from each spectrum", "The area under it");
+  const [constant, at] = said(/is (\d+) M\u207b\u00b9, and half of the light is gone at ([\d.]+) mM/);
+  const measured = /KSV ([\d.]+) .*?Half is quenched at ([\d.]+) mM/.exec(await answer())?.slice(1).map(Number) ?? [];
+  check("five weeks: the quencher has the constant in the guide", Math.round(measured[0]) === constant && Number(measured[1].toFixed(1)) === at, `${constant}, ${at}: ${(await answer()).slice(0, 300)}`);
+
+  await next("");
+  await tool("Series");
+  await page.locator('[aria-label^="Values of unknown samples"]').fill(`River: ${said(/River: ([\d.]+) ([\d.]+)/).join(" ")}`);
+  await look();
+  await page.getByText("Take repeats of an unknown sample together").click();
+  await byLabel(page, "Path length (cm)").fill("1");
+  await look();
+  const line = said(/The river has ([\d.]+) \u00b1 ([\d.]+) \u03bcM.*the absorption coefficient, (\d+) \u00b1 (\d+) M/);
+  check("five weeks: the river and the absorption coefficient are the ones in the guide", line.length === 4 && (await answer()).includes(`River ${line[0]} \u00b1 ${line[1]} \u03bcM`) && (await answer()).includes(`Molar absorption coefficient ${line[2]} \u00b1 ${line[3]} M`), `${line}: ${(await answer()).slice(0, 700)}`);
+
+  await next("Infrared");
+  await tool("Peaks");
+  const list = {};
+  for (const name of ["Ligand", "Dots with ligand"]) {
+    await pick("Trace to measure", name);
+    list[name] = await answer();
+  }
+  await picture("infrared");
+  const [thiol, acid, salt, other] = said(/S–H \| (\d+) cm.*C=O of an acid \| (\d+) cm.*COO⁻ \| none \| (\d+) and (\d+) cm/).map(String);
+  check("five weeks: the ligand has lost its S\u2013H and C=O on the dots", [thiol, acid].every((v) => list.Ligand.includes(v) && !list["Dots with ligand"].includes(v)) && [salt, other].every((v) => list["Dots with ligand"].includes(v)), JSON.stringify(list).slice(0, 900));
+  await side("Settings");
+  await side("Save");
+
+  const { names, missing } = bold();
+  check("five weeks: every name in bold is on the page", !missing.length && names.length > 25, missing.length ? missing.join(" | ") : `${names.length} names`);
 }
 
 /** Which colours the traces have: one for each sample in the whole figure, until the user chooses others. */
@@ -6864,7 +6996,7 @@ async function colours() {
 }
 
 try {
-  const lanes = { layout, laptop, fingers, keys, typing, plotting, axes, writing, kept, equations, infrared, saving, settings, mistakes, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, yields, student, colours };
+  const lanes = { layout, laptop, fingers, keys, typing, plotting, axes, writing, kept, equations, infrared, saving, settings, mistakes, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, yields, student, weeks, colours };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs, and as have a GB of memory each
   const atOnce = Math.max(2, Math.min(availableParallelism(), Math.floor(freemem() / 2 ** 30)));

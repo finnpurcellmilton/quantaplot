@@ -18,7 +18,7 @@ You get four spectra, of a solution of quantum dots and of a dye to compare it w
 2. Press **Open files** and choose the four spectra. Dropping them on the page works too.
 3. Look at the list on the left. Under each name stands what was measured: two spectra are **Absorption** and two are **Emission**. If this is ever wrong for a file of your own, change it there first, because the tools go by it.
 
-The dye absorbs in a band near 530 nm. The dots have no band. They absorb more and more towards the blue, as many kinds of quantum dots do. **Dot size** needs a band, so it can't give a size here.
+The dye absorbs in a band near 530 nm. The dots have no band. They absorb more and more towards the blue, as many kinds of quantum dots do. **Dot size** needs a band and **Band gap** a straight edge, so neither gives a number here. That is no mistake of yours. [What to use instead](five-weeks.md#2-see-where-the-dots-begin-to-absorb).
 
 All four reach the same height, although nobody made them equally strong. The line under the figure says why: **Normalised, because these traces are in different units.** You can compare the shapes and places of these bands, but not their heights.
 
@@ -79,7 +79,7 @@ The files in "Heating" are samples that were heated for 10 to 60 minutes.
 
 The band moves from 588 to 628 nm, and more slowly the longer the samples were heated.
 
-It pays to name your files like this, with the number and its unit, such as "Dots 10 min" or "Dye 2 uM".
+It pays to name your files like this, with the number and its unit, such as "Dots 10 min" or "Dye 2 uM". Put a letter for the batch behind it, as in "Dots 10 min b", and repeats become one point with an error bar. [More on names](five-weeks.md#1-name-your-files).
 
 ## Your own files
 
@@ -96,9 +96,10 @@ No program can repair these afterwards.
 - Record the sample, the dye and the solvent in the same way: the same excitation wavelength, the same slits, and the same sensitivity of the detector. Choose the sensitivity yourself, because "Auto" may choose another one for each sample.
 - Keep the absorbance below 0.1 at the excitation wavelength, in a cell of 1 cm. Above that, the front of the cell takes light away from the rest.
 - Choose a dye that shines in a similar colour, and excite it where its value holds. For rhodamine 6G in ethanol that is from 470 to 510 nm. Quantaplot tells you if you are outside.
-- Begin the emission scan at least 10 nm above the excitation, and go on until no more light comes. The practice files were lit at 480 nm and recorded from 490 to 850 nm.
+- Begin the emission scan at least 10 nm above the excitation, and go on until no more light comes. The practice files were lit at 480 nm and recorded from 490 to 850 nm. Green dots can shine before the scan begins. The yield is then a little too low, and the page says so. [What to do about it](five-weeks.md#the-green-dots).
+- Record the absorbance from 800 nm down to 350 nm. At 800 nm most dots absorb nothing, so what is left there is usually light that the particles scatter. It makes the yield too low, and a blank doesn't remove it. [What to do about it](five-weeks.md#the-cloudy-batch).
 - Stay well below the limit of the detector. A flat top can't be used.
-- Record the solvent alone, once for absorbance and once for emission, and take it off under **Prepare the data**.
+- Record the solvent alone, once for absorbance and once for emission, and subtract it under **Prepare the data**.
 - Give both spectra of a sample the same name, such as "Dots 2 h emission" and "Dots 2 h absorption". Then you can measure one yield, press **Do the same for many files**, and get [a table of all samples](many.md#quantum-yields-of-many-samples).
 
 ## Before you hand in a number
@@ -106,7 +107,7 @@ No program can repair these afterwards.
 1. Look at the spectrum, not only at the table. Is the band really there? Is it whole?
 2. Read what stands under the answer. Doubts are written there in words.
 3. Follow the working, and check one line with a calculator.
-4. Repeat it. Make and measure at least three samples, and give the mean and the standard deviation. The table for many files works them out when you tick **They are repeats, so add the mean and standard deviation**.
+4. Repeat it. Make and measure at least three samples, and give the mean and the standard deviation. The table for many files works them out when you tick **They are repeats, so add the mean and standard deviation**. Do that only if every line that counts there is a repeat of the same sample. If there are several kinds, [plot the number against what you changed](five-weeks.md#4-plot-a-number-against-what-you-changed), which takes the mean of each.
 5. Give only the digits you can trust. If three samples gave 30, 32 and 35%, the answer is 32 ± 3%, however many digits the page shows.
 6. Say how you got it. The methods text names the dye, its quantum yield, the equation and the version of the program.
 7. Keep three things together: the files of the instrument, the saved work, and the page of your lab book.
@@ -117,4 +118,4 @@ No program can repair these afterwards.
 - Ask the person who supervises you, and bring the saved work. They can open it and see every step.
 - If the program does something wrong, tell me with **Report a problem**. Everyone can read what you write there, so leave out names and results that aren't published.
 
-Next: [making a figure](figures.md), [many files at once](many.md), or [everything about spectra](spectra.md).
+Next: [five weeks with quantum dots](five-weeks.md), with practice files for a longer project: many quantum yields, two kinds of samples in one figure, fading, quenching, a calibration line and infrared. Or [making a figure](figures.md), [many files at once](many.md) and [everything about spectra](spectra.md).

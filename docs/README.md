@@ -5,6 +5,7 @@
 | Page | What it covers |
 | --- | --- |
 | [Your first day](first-day.md) | For anyone who begins to record spectra: a figure, a quantum yield and a series with practice files, and what to check before you hand in a number |
+| [Five weeks with quantum dots](five-weeks.md) | For a longer project, with practice files: many quantum yields, fading, quenching, a calibration line and infrared |
 | [Making a figure](figures.md) | Opening files, panels, axes, notes, insets, bar charts, maps and 3D, saving, Word |
 | [Many files at once](many.md) | The same measurements on all samples, in one table that marks what stands out |
 | [A formula of your own](formula.md) | Typing a formula and fitting it to a trace or a series of samples |

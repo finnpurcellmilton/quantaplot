@@ -1,45 +1,26 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { describe, expect, test } from "vitest";
+import { CURVES, firstPlace } from "../src/core/dots";
 import { valueAt } from "../src/core/process";
 import { cutIn, takeFrom } from "../src/core/series";
-import type { Spectrum } from "../src/core/types";
-import { yieldReport } from "../src/core/working";
+import { suggestFit, taucReport, yieldReport } from "../src/core/working";
 import { STANDARDS } from "../src/core/yield";
-import { readFile } from "../src/readers";
-import { openZip } from "../src/readers/zip";
-import { engine } from "./engine";
 import { FULL, HEATED, practiceFiles, TRUTH } from "./make-practice";
+import { textOf, zipped } from "./zipped";
 
 /* The practice files of docs/first-day.md. The check "student" in scripts/smoke.mjs follows the guide on the page. */
 
-const DOCS = join(import.meta.dirname, "..", "docs");
-const guide = readFileSync(join(DOCS, "first-day.md"), "utf8").replace(/\s+/g, " ");
-const zip = openZip(new Uint8Array(readFileSync(join(DOCS, "practice-files.zip"))));
-const open = async (name: string): Promise<Spectrum> => {
-  const got = await readFile((await zip.read(`Practice files/${name}`))!, name.split("/").at(-1)!, engine);
-  expect(got).toHaveLength(1);
-  return got[0];
-};
+const guide = textOf("first-day.md");
+const { expectSame, names, open, text } = zipped("practice-files.zip", "Practice files", practiceFiles());
 
 describe("the practice files", () => {
-  test("are the ones that make-practice.ts makes", async () => {
-    const made = practiceFiles();
-    expect(zip.names).toEqual(Object.keys(made).map((n) => `Practice files/${n}`));
-    for (const [name, text] of Object.entries(made)) {
-      const [now, was] = [text, (await zip.text(`Practice files/${name}`))!].map((t) => t.split("\r\n").map((l) => l.split("\t")));
-      expect(was.length, name).toBe(now.length);
-      // another computer may round the last digit in another way
-      was.forEach((l, i) => l.forEach((v, k) => (v !== now[i][k] ? expect(Math.abs(Number(v) - Number(now[i][k])), `${name}: ${l}`).toBeLessThan(0.0011) : undefined)));
-    }
-  });
+  test("are the ones that make-practice.ts makes", expectSame);
 
   test("say what they are, and that nobody measured them", async () => {
-    for (const name of Object.keys(practiceFiles())) {
+    for (const name of names) {
       const s = await open(name);
       expect(s.kind, name).toBe(name.includes("absorption") ? "absorption" : "emission");
       expect(s.name, name).toBe(name.replace(/^.*\/|\.txt$/g, ""));
-      expect(await zip.text(`Practice files/${name}`)).toContain("Simulated practice data");
+      expect(await text(name)).toContain("Simulated practice data");
     }
   });
 
@@ -57,9 +38,16 @@ describe("the practice files", () => {
     expect(guide).toContain(`from ${standard.excitation[0]} to ${standard.excitation[1]} nm`);
   });
 
+  test("have dots without a band and without a straight edge", async () => {
+    const dots = await open("Dots absorption.txt");
+    expect(firstPlace(dots, CURVES[0])).toBeUndefined();
+    expect(taucReport(dots, "direct", suggestFit(dots, "direct"), false)!.results[0]).toMatchObject({ name: "Band gap", value: "\u2014" });
+    expect(guide).toContain("**Dot size** needs a band and **Band gap** a straight edge, so neither gives a number here.");
+  });
+
   test("have one sample that was too bright, and a band that moves", async () => {
     for (const [minutes, nm] of HEATED) {
-      const t = { ...(await open(`Heating/Dots ${minutes} min.txt`)), id: 1 };
+      const t = await open(`Heating/Dots ${minutes} min.txt`);
       expect(cutIn(t, { take: "top" }), `${minutes} min`).toBe(minutes === FULL);
       if (minutes !== FULL) expect(Math.abs(takeFrom(t, { take: "place" }) - nm), `${minutes} min`).toBeLessThan(0.5);
     }

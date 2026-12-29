@@ -1,5 +1,6 @@
 import type { FigureLabel, Reference, Series } from "../core/figure";
 import type { Grid } from "../core/grid";
+import { list } from "../core/labels";
 import type { MapLayer } from "../core/map";
 import type { Compound } from "../core/nmrsignals";
 import type { PlaneLayer } from "../core/planedraw";
@@ -215,6 +216,12 @@ export function bandAt<T>(all: T[], at: number | undefined, place: (band: T) => 
   if (at === undefined) return undefined;
   const far = (q: T) => Math.abs(place(q) - at);
   return all.filter((q) => far(q) <= reach).sort((a, b) => far(a) - far(b))[0];
+}
+
+/** What is said of a sample that has nothing at the place that was asked for: where its nearest ones are. `write` gives a place with its unit. */
+export function nothingNear(what: string, at: number, places: number[], write: (v: number) => string): string {
+  const all = [...new Set([...places].sort((a, b) => Math.abs(a - at) - Math.abs(b - at)).map(write))];
+  return `It has no ${what} near ${write(at)}${!all.length ? "" : all.length > 2 ? `. The nearest are at ${list(all.slice(0, 2))}` : `, only at ${list(all)}`}.`;
 }
 
 /** From the readings to the height at which they are drawn. */

@@ -6,7 +6,7 @@ import { across, areaUnit, atLeast, drifting, integrated, leftOut, peakNear, pea
 import type { Trace } from "../core/trace";
 import { figure } from "../core/working";
 import { choice, copyable, el, pointing, rich, table } from "./dom";
-import { drawnAt, taken, type Drawn, type Parts, type ToolPanel } from "./panel";
+import { drawnAt, nothingNear, taken, type Drawn, type Parts, type ToolPanel } from "./panel";
 
 
 const dash = "\u2014";
@@ -137,7 +137,7 @@ export function runsTool(p: Parts): RunsTool {
     missed = "";
     const down = saidDown(t, settings(t));
     if (!rows.length) return say(down ? `No peak that points up stands out clearly from the noise here. ${down}` : "No peak stands out clearly from the noise here. Lower the smallest height, or choose \u201cSets the ends of a peak\u201d and drag across it.");
-    if (p.strict && set.at !== undefined && !peakNear(rows, set.at)) return say(`No peak was found near ${set.at.toFixed(2)} min.`);
+    if (p.strict && set.at !== undefined && !peakNear(rows, set.at)) return say(nothingNear("peak", set.at, rows.map((q) => q.t), (v) => `${v.toFixed(2)} min`));
     const unit = areaUnit(t.yUnit);
     const chosen = chosenIn(rows);
     const made = rows.some((r) => r.maker);

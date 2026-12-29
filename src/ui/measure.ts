@@ -49,7 +49,7 @@ import { sphereTool } from "./sphere";
 import { statesTool } from "./states";
 import { transferTool } from "./transfer";
 import { weightTool } from "./weight";
-import { bandAt, lineOf, taken, type Host, type Kept, type Lost, type Made, type Measured, type Parts, type ToolPanel, type View } from "./panel";
+import { bandAt, lineOf, nothingNear, taken, type Host, type Kept, type Lost, type Made, type Measured, type Parts, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
 import { namesApart } from "../core/planetext";
 import { createMany, type ManyPage } from "./many";
@@ -75,7 +75,7 @@ const TOOLS: [Tool, string, string][] = [
   ["bet", "Surface area (BET)", "Per gram, from the start of the isotherm"],
   ["micro", "Micropores (t-plot)", "Pores under 2 nm, and the area outside"],
   ["pores", "Pore sizes (BJH)", "Pore volume against diameter"],
-  ["uptake", "Uptake", "How much gas is taken up at a pressure"],
+  ["uptake", "Uptake", "How much gas is adsorbed at a pressure"],
   ["circuit", "Fit a circuit", "Equivalent circuit: R, C, CPE, Warburg"],
   ["check", "Check the data", "Can they be trusted (Kramers\u2013Kronig)?"],
   ["bands", "Fit bands", "Overlapping bands (peak fitting)"],
@@ -384,7 +384,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       return;
     }
     const chosen = chosenIn(t, rows, peaks.at, mainFeature(t, rows));
-    if (!chosen) return say(`No peak was found near ${placeOf("peaks", peaks.at!, t)}.`);
+    if (!chosen) return say(nothingNear("peak", peaks.at!, rows.map((r) => r.feature.at), (v) => placeOf("peaks", v, t)));
     if (rows.length > 1 || chosen.feature.type !== "shoulder") answer.append(peakTable(t, rows, chosen));
     if (rows.some((r) => r !== chosen && r.feature.type !== "shoulder" && (r.own.fwhm === undefined || (r.energy && r.energy.fwhm === undefined)))) say("A peak without a width doesn't fall to half of its height on both sides before the trace ends or meets a taller band.");
     const { more: left } = clearest(t);
@@ -420,7 +420,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     const bands = bandsOf(t);
     if (!bands.length) return say("No clear band was found in this trace.");
     const chosen = chosenIn(t, bands, peaks.at, strongest(bands));
-    if (!chosen) return say(`No band was found near ${placeOf("peaks", peaks.at!, t)}.`);
+    if (!chosen) return say(nothingNear("band", peaks.at!, bands.map((b) => b.at), (v) => placeOf("peaks", v, t)));
     answer.append(bandTable(t, bands, chosen), el("p", { className: "small" }, `Tick the bands to name on the figure and to list in a report. With none ticked, the list has them all${bands.some((b) => b.stray) && bands.some((b) => !b.stray) ? " but those of the air or the diamond" : ""}.`));
     const { more: left } = clearestBands(t, least());
     if (left) say(`${left} weaker band${left > 1 ? "s are" : " is"} not in this list.`);

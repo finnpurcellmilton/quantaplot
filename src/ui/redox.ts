@@ -8,7 +8,7 @@ import type { Trace } from "../core/trace";
 import type { Couple, RedoxPeak } from "../core/voltammetry";
 import { waysIn } from "./charges";
 import { choice, copyable, el, pointing, rich, table } from "./dom";
-import { drawnAt, taken, type Drawn, type Parts, type ToolPanel, type View } from "./panel";
+import { drawnAt, nothingNear, taken, type Drawn, type Parts, type ToolPanel, type View } from "./panel";
 
 const dash = "\u2014";
 const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
@@ -134,7 +134,7 @@ export function redoxTools(p: Parts): RedoxTools {
     missed = "";
     if (!r.rows.length) return say("No peak stands out in this voltammogram. A blank subtracted under \u201cPrepare the data\u201d can bring a small one out.");
     if (r.over) answer.append(el("p", { className: "small" }, "Here oxidation gives a negative current, and the peaks were read accordingly. Under \u201cPrepare the data\u201d you can invert the current, or say that oxidation gives a positive one."));
-    if (p.strict && set.at !== undefined && !nearIn(r.rows).length) return say(`No peak was found near ${volts(set.at, 2)} V.`);
+    if (p.strict && set.at !== undefined && !nearIn(r.rows).length) return say(nothingNear("peak", set.at, r.rows.map(potentialOf), (v) => `${volts(v, 2)} V`));
     const a = about(t);
     const chosen = chosenIn(r.rows, a.energy !== undefined);
     const c = currentsLike(r.peaks, a);

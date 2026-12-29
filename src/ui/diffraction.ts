@@ -14,7 +14,7 @@ import { asAngles, xrdPeaks, type XrdPeak } from "../core/xrdpeaks";
 import { crystalNamed, crystals, ownCrystals } from "./book";
 import { choice, el, pointing, rich, table } from "./dom";
 import { ends } from "./ends";
-import { taken, type Parts, type ToolPanel, type View } from "./panel";
+import { nothingNear, taken, type Parts, type ToolPanel, type View } from "./panel";
 
 const plain = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 const sig = (v: number, digits: number) => String(Number(v.toPrecision(digits)));
@@ -136,7 +136,7 @@ export function diffractionTools(p: Parts): DiffractionTools {
     // from sample to sample a line moves by more than it does in one pattern
     const reach = p.strict ? 0.5 : 0.1;
     const near = peaks.filter((q) => set.at !== undefined && Math.abs(q.at - set.at) < reach).sort((a, b) => Math.abs(a.at - set.at!) - Math.abs(b.at - set.at!))[0];
-    if (p.strict && set.at !== undefined && !near) return say(`No peak was found near ${set.at.toFixed(1)}\u00b0.`);
+    if (p.strict && set.at !== undefined && !near) return say(nothingNear("peak", set.at, peaks.map((q) => q.at), (v) => `${v.toFixed(1)}\u00b0`));
     const mine = near ?? main;
     const o = sizes();
     const tick = (which: XrdPeak[], on: boolean, focus: string) => {

@@ -9,7 +9,7 @@ import { GAPS } from "../core/writeup";
 import { SOLVENT } from "../core/shifts";
 import { choice, copyable, el, pointing, rich, table } from "./dom";
 import { keeping } from "./leaving";
-import { bandAt, taken, type Parts, type ToolPanel, type View } from "./panel";
+import { bandAt, nothingNear, taken, type Parts, type ToolPanel, type View } from "./panel";
 import { dosyOf } from "./planes";
 import { treatDosy } from "./planesteps";
 
@@ -155,7 +155,7 @@ export function diffusionTool(p: Parts): DiffusionTool {
     const c = conditionsOf(d, set);
     const now = picked(all);
     const dp = digits(t);
-    if (p.strict && set.at !== undefined && !asked(all)) return say(`No signal was found near ${minus(set.at.toFixed(dp))} ppm.`);
+    if (p.strict && set.at !== undefined && !asked(all)) return say(nothingNear("signal", set.at, all.map((r) => r.at), (v) => `${minus(v.toFixed(dp))} ppm`));
     const input = (e: HTMLInputElement, key: string, label: string) => {
       e.dataset.key = key;
       e.setAttribute("aria-label", label);

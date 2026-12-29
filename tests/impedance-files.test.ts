@@ -268,7 +268,7 @@ describe("what goes with an impedance", () => {
     const real = { ...bare, recorded: { instrument: "Gamry Interface 1010E", area: "0.0707 cm\u00b2" } };
     expect(caption(shown([real], { own }))).toBe(own);
     const said = methods(shown([]), [real], [], "1").methods.join("\n");
-    expect(said).toContain("Impedance spectra were recorded on a Gamry Interface 1010E potentiostat from 100 kHz to 0.1 Hz, with an amplitude of [amplitude]");
+    expect(said).toContain("Impedance spectra were recorded on a Gamry Interface 1010E potentiostat from 100 kHz to 0.1 Hz, with an AC amplitude of [amplitude] at [DC potential, such as the open-circuit potential] and [temperature].");
     expect(said).toContain("working electrode (0.0707 cm^{2})");
     expect(said).not.toMatch(/path length|spectra were recorded on \[instrument\]/);
   });

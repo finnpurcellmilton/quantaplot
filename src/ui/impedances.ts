@@ -102,7 +102,7 @@ export function createImpedances(host: ImpedancesHost) {
   function saysFits(fits: FittedSpectrum[], left: boolean): string {
     if (!fits.length) return "";
     const one = [...new Set(fits.map((q) => circuitText(q.fit.circuit)))];
-    return ` ${fits.length > 1 ? "The lines are fits" : "The line is a fit"} with the circuit ${list(one)}.${left ? ` The pale readings were left out of ${fits.length > 1 ? "them" : "it"}.` : ""}`;
+    return ` ${fits.length > 1 ? "The lines are fits" : "The line is a fit"} with the equivalent circuit${one.length > 1 ? "s" : ""} ${list(one)}.${left ? ` Pale points were excluded from the fit${fits.length > 1 ? "s" : ""}.` : ""}`;
   }
 
   /* ---------- the plane ---------- */
@@ -145,7 +145,7 @@ export function createImpedances(host: ImpedancesHost) {
       ...(named && { labels: all.flatMap((s) => decades(s).map((l) => ({ ...l, ...(all.length > 1 && { color: s.made.color }) }))) }),
       title: `Nyquist plot of the impedance of ${list(all.map(({ t }) => plain(t.name)))}`,
       hint: `Drag a box to zoom in on it. Double-click to see everything.${fits.length ? " Click a reading to leave it out of the fit, or to take it back." : ""}`,
-      caption: `Nyquist plot${all.length > 1 ? "s" : ""} of the impedance of ${GAPS.sample}, ${over(all)}.${named ? " The labels are frequencies." : ""}${saysFits(fits, all.some(({ t, z }) => parts(t, z, fits).out.length > 0))}`,
+      caption: `Nyquist plot${all.length > 1 ? "s" : ""} of the impedance of ${GAPS.sample}, ${over(all)}.${named ? " Labels give frequencies." : ""}${saysFits(fits, all.some(({ t, z }) => parts(t, z, fits).out.length > 0))}`,
       read(x, y) {
         const near = nearest(all, x, y, NEAR);
         const unit = `${name}${plain(units.length > 1 ? "" : units[0]).replace("cm2", "cm\u00b2")}`;
@@ -230,7 +230,7 @@ export function createImpedances(host: ImpedancesHost) {
       xLog: true,
       ...(fits.length && part && { range: part }),
       title: `Bode plot of the impedance of ${list(all.map(({ t }) => plain(t.name)))}`,
-      caption: `Bode plot${alone ? "" : "s"} of the impedance of ${GAPS.sample}: its absolute value |Z|${symbols[0]}${marked ? ", " : ""}left axis) and its phase${symbols[1]}${marked ? ", " : ""}right axis) against the frequency.${saysFits(fits, left)}`,
+      caption: `Bode plot${alone ? "" : "s"} of the impedance of ${GAPS.sample}: modulus |Z|${symbols[0]}${marked ? ", " : ""}left axis) and phase angle${symbols[1]}${marked ? ", " : ""}right axis) against frequency.${saysFits(fits, left)}`,
       ...(host.fitting() && { hint: "Drag across the readings that the fit should use. Double-click to see everything." }),
     };
   }

@@ -658,20 +658,20 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
     if (isLight({ kind })) add(`divide ${blank}`, name, (of, many) => `${of} ${many ? "were" : "was"} divided by that of a blank (${blank}).`);
     else add(`blank ${blank} ${times}`, name, (of) => `The ${noun({ kind, xUnit })} of a blank (${blank})${times === 1 ? "" : `, multiplied by ${times},`} was subtracted from ${lower(of)}.`);
   }
-  for (const { name, kind, xUnit, prep: p } of all) if (p?.flip && canCharge({ kind, xUnit })) add(`flip ${p.down}`, name, (of) => `The current was turned over in ${lower(of)}, so that oxidation gives a ${p.down ? "negative" : "positive"} one.`);
+  for (const { name, kind, xUnit, prep: p } of all) if (p?.flip && canCharge({ kind, xUnit })) add(`flip ${p.down}`, name, (of) => `The sign of the current was inverted in ${lower(of)}, so that oxidation currents are ${p.down ? "negative" : "positive"}.`);
   for (const { name, kind, prep: p } of all) if (p?.flip && kind === "dsc") add("turn", name, (of) => `The sign of the heat flow was inverted in ${lower(of)}, because the file gives exothermic heat flow as negative.`);
   for (const { name, kind, prep: p } of all) if (p?.mass && kind === "dsc") add(`mass ${p.mass}`, name, (of) => `The heat flow in ${lower(of)} was divided by the mass of the sample, ${figureOf(p.mass!)} mg.`);
   for (const { name, kind, xUnit, prep: p } of all) if (p?.whole !== undefined && canWhole({ kind, xUnit })) add(`whole ${p.whole}`, name, (of) => `The mass in ${lower(of)} is given in % of that at ${figureOf(p.whole!)}${NAMED[xUnit]}.`);
-  for (const { name, kind, xUnit, yUnit, prep: p } of all) if (p?.resistance && canRefer({ kind, xUnit })) add(`resistance ${p.resistance} ${ohmsOf({ yUnit })} ${p.down}`, name, (of) => `Potentials in ${lower(of)} were corrected as E \u2212 IR for a resistance R of ${figureOf(p.resistance!)} ${ohmsOf({ yUnit })} between the working and the reference electrode [measured by impedance spectroscopy or current interruption]${p.down ? ", with I positive for oxidation, which points down in the figure" : ""}.`);
+  for (const { name, kind, xUnit, yUnit, prep: p } of all) if (p?.resistance && canRefer({ kind, xUnit })) add(`resistance ${p.resistance} ${ohmsOf({ yUnit })} ${p.down}`, name, (of) => `Potentials in ${lower(of)} were corrected for the ohmic drop as E \u2212 IR, with an uncompensated resistance R of ${figureOf(p.resistance!)} ${ohmsOf({ yUnit })} [measured by impedance spectroscopy or current interruption]${p.down ? " and I positive for oxidation, which points down in the figure" : ""}.`);
   for (const { name, kind, xUnit, prep: p } of all) {
     const a = p?.against;
     if (!a || !canRefer({ kind, xUnit })) continue;
     const by = `${Math.abs(a.shift).toFixed(3)} V`;
     const from = a.from || "[reference electrode]";
     add(`against ${a.from} ${a.to} ${a.shift}`, name, (of) =>
-      a.pH !== undefined ? `Potentials in ${lower(of)}, measured against ${from}, were converted to the reversible hydrogen electrode (RHE) at pH ${figureOf(a.pH)} by adding ${by}, which is ${(a.shift - NERNST * a.pH).toFixed(3)} V for the electrode and ${NERNST} V for each unit of pH.`
-      : a.to === FERROCENE ? `Potentials in ${lower(of)}, measured against ${from}, are given against the ferrocenium/ferrocene couple (Fc^{+}/Fc), whose half-wave potential was ${(-a.shift).toFixed(3)} V under the same conditions.`
-      : a.shift === 0 ? `Potentials in ${lower(of)} are given against ${a.to}.`
+      a.pH !== undefined ? `Potentials in ${lower(of)}, measured vs ${from}, were converted to the reversible hydrogen electrode (RHE) scale at pH ${figureOf(a.pH)} by ${a.shift < 0 ? "subtracting" : "adding"} ${by}, as E_{RHE} = E ${a.shift < NERNST * a.pH ? "\u2212" : "+"} ${Math.abs(a.shift - NERNST * a.pH).toFixed(3)} V + ${NERNST} V \u00d7 pH.`
+      : a.to === FERROCENE ? `Potentials in ${lower(of)}, measured vs ${from}, are given vs the ferrocenium/ferrocene couple (Fc^{+}/Fc), whose half-wave potential was ${(-a.shift).toFixed(3)} V under the same conditions.`
+      : a.shift === 0 ? `Potentials in ${lower(of)} are given vs ${a.to}.`
       : `Potentials in ${lower(of)} were converted from ${from} to ${a.to} by ${a.shift > 0 ? "adding" : "subtracting"} ${by}.`);
   }
   for (const { name, kind, xUnit, yUnit, prep: p } of all) if (p?.area && yUnit !== "A/cm2" && canCharge({ kind, xUnit })) add(`area ${p.area}`, name, (of) => `The current in ${lower(of)} was divided by the area of the ${kind === "iv" ? "device" : "electrode"}, ${figureOf(p.area!)} cm^{2}.`);

@@ -135,7 +135,7 @@ export function checkReport(t: Spectrum, z: Impedance, limit: number): Report | 
   out.sources.push(CITE.boukamp, CITE.linkk);
   out.written = {
     result: `${t.name}: ${!off.length ? `all readings from ${hertz(z.f[last])} to ${hertz(z.f[0])} agree with the Kramers\u2013Kronig relations within ${percent(limit)}` : sound ? `the readings from ${hertz(sound[0])} to ${hertz(sound[1])} agree with the Kramers\u2013Kronig relations within ${percent(limit)}` : `${n - off.length} of ${n} readings agree with the Kramers\u2013Kronig relations within ${percent(limit)}`}.`,
-    method: [{ text: "Impedance spectra were checked with the linear Kramers\u2013Kronig test, a fit of resistors with parallel capacitors at fixed time constants.", cites: [CITE.boukamp, CITE.linkk] }],
+    method: [{ text: "The consistency of the impedance spectra was checked with the linear Kramers\u2013Kronig test, a fit of RC elements in series with fixed time constants.", cites: [CITE.boukamp, CITE.linkk] }],
   };
   return out;
 }
@@ -347,10 +347,10 @@ export function circuitReport(t: Spectrum, f: CircuitFit, j: Judged, cell: Cell 
   out.written = {
     result: `${t.name}: ${list(said)}, fitted from ${wide}.`,
     method: [
-      { text: `Impedance spectra were fitted with the circuit ${circuitText(c)} by complex nonlinear least squares${f.weights === "size" ? ", each reading weighted by 1/|Z|" : ""}.${c.cpe && parts.includes("n1") ? " Q stands for a constant phase element, Z = 1/(Q(j\u03c9)^{n})." : ""}`, cites: [CITE.cnls] },
-      ...(c.diffusion !== "none" ? [{ text: `${DIFFUSE[c.diffusion]} is the impedance of ${c.diffusion === "deep" ? "diffusion in a deep liquid (Warburg)" : c.diffusion === "open" ? "diffusion through a layer that is open at the far side" : "diffusion into a layer that is closed at the far side"}.`, cites: [CITE.jacobsen] }] : []),
-      ...(c.cpe && c.layout !== "line" ? [{ text: "Capacitances were calculated from the constant phase elements by the equation of Brug.", cites: [CITE.brug] }] : []),
-      ...(said.some((q) => q.includes("\u00b1")) ? [{ text: "The uncertainties (\u00b1) are standard errors of the fit and don\u2019t cover the choice of the circuit." }] : []),
+      { text: `Impedance spectra were fitted with the equivalent circuit ${circuitText(c)} by complex nonlinear least squares${f.weights === "size" ? " with modulus weighting (residuals divided by |Z|)" : ""}.${c.cpe && parts.includes("n1") ? " Q is a constant phase element (CPE), Z = 1/(Q(j\u03c9)^{n})." : ""}`, cites: [CITE.cnls] },
+      ...(c.diffusion !== "none" ? [{ text: `${DIFFUSE[c.diffusion]} is a Warburg ${c.diffusion === "deep" ? "element (semi-infinite diffusion)" : c.diffusion === "open" ? "short element (finite-length diffusion, transmissive boundary)" : "open element (finite-length diffusion, reflective boundary)"}.`, cites: [CITE.jacobsen] }] : []),
+      ...(c.cpe && c.layout !== "line" ? [{ text: "Effective capacitances were calculated from the CPE parameters with the equation of Brug.", cites: [CITE.brug] }] : []),
+      ...(said.some((q) => q.includes("\u00b1")) ? [{ text: "Uncertainties (\u00b1) are standard errors of the fit and do not include the choice of the circuit." }] : []),
     ],
     ...(!perArea(t) && { electrode: cell.area }),
   };

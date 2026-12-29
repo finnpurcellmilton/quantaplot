@@ -386,7 +386,7 @@ function swept(s: Shown, simulated: boolean): string[] {
   const what = [cells && `${back ? "cyclic" : "linear sweep"} voltammogram${many ? "s" : ""}`, devices && `current\u2013voltage curve${many ? "s" : ""}`].filter(Boolean).join(" and ");
   const of = cells ? (simulated ? "a simulated substance" : `${GAPS.sample} in ${GAPS.medium} with [supporting electrolyte]`) : `${simulated ? "a simulated device" : "[device]"} under [light, or in the dark]`;
   const out = [`${capital(what)} of ${of}${rate}.`];
-  if (cells && against.length === 1 && against[0]) out.push(`Potentials are given against ${against[0]}.`);
+  if (cells && against.length === 1 && against[0]) out.push(`Potentials are given vs ${against[0]}.`);
   const cycles = unique(s.traces.flatMap((t) => t.cycle ?? []));
   if (!many && cycles.length === 1 && cycles[0] > 1) out.push(`Cycle ${cycles[0]} is shown.`);
   else if (!many && cycles.length > 1) out.push(`Cycles ${numbers(cycles)} are shown.`);
@@ -548,7 +548,7 @@ function electric(traces: Trace[], typed: Typed): Sentence[] {
     const reference = unique(mine.map((t) => t.prep?.against?.from ?? t.recorded?.reference));
     if (cell) {
       out.push({ text: `Voltammograms were recorded on ${on} at ${rate} and [temperature], with a [material] working electrode (${area}), a [material] counter electrode and ${reference.length === 1 && reference[0] ? `${/^[AEHRS]/.test(reference[0]) ? "an" : "a"} ${reference[0]}` : "a [reference electrode]"} reference electrode.` });
-      out.push({ text: `The solution held [concentration] of ${GAPS.sample} and [concentration] of [supporting electrolyte] in ${GAPS.medium}, and was freed of oxygen with [nitrogen or argon].` });
+      out.push({ text: `The solution contained [concentration] of ${GAPS.sample} and [concentration] of [supporting electrolyte] in ${GAPS.medium}, and was deoxygenated with [nitrogen or argon].` });
     } else out.push({ text: `Current\u2013voltage curves were recorded on ${on} at ${rate}, under [light, such as AM 1.5G at 100 mW cm^{\u22122}], from an active area of ${area}.` });
   }
   return out;
@@ -561,7 +561,7 @@ function alternating(traces: Trace[], typed: Typed): Sentence[] {
     const mine = traces.filter((t) => t.recorded?.instrument === name);
     const f = mine.flatMap((t) => (t.hertz ? Array.from(t.hertz) : []));
     const on = name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${name.includes("[") || /potentiostat/i.test(name) ? "" : " potentiostat"}` : "[potentiostat]";
-    out.push({ text: `Impedance spectra were recorded on ${on}${f.length ? ` from ${hertz(f.reduce((a, b) => Math.max(a, b)))} to ${hertz(f.reduce((a, b) => Math.min(a, b)))}` : ""}, with an amplitude of [amplitude] around [potential, such as that of the open circuit], at [temperature].` });
+    out.push({ text: `Impedance spectra were recorded on ${on}${f.length ? ` from ${hertz(f.reduce((a, b) => Math.max(a, b)))} to ${hertz(f.reduce((a, b) => Math.min(a, b)))}` : ""}, with an AC amplitude of [amplitude] at [DC potential, such as the open-circuit potential] and [temperature].` });
     out.push({ text: `The cell had a [material] working electrode (${areaOf(mine, typed)}), a [material] counter electrode and a [reference electrode] in [electrolyte].` });
   }
   return out;

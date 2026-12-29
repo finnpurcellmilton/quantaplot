@@ -152,7 +152,7 @@ export function impedanceTools(p: Parts): ImpedanceTools {
         from: [t],
         hint: "Differences that go in waves and leave the dashed lines come from a cell that changed, or from the instrument.",
         title: `Differences between the impedance of ${flat(t.name)} and the Kramers\u2013Kronig relations`,
-        caption: `Kramers\u2013Kronig check of the impedance of [sample]: the difference between the readings and a row of resistors with parallel capacitors, which obeys the relations, as a share of |Z|. The dashed lines are at \u00b1${short(limit)}%.`,
+        caption: `Linear Kramers\u2013Kronig test of the impedance of [sample]: relative residuals, in % of |Z|, of a fit of RC elements in series, which obeys the Kramers\u2013Kronig relations. The dashed lines are at \u00b1${short(limit)}%.`,
       };
     },
     dragFits: () => test.drag === "fit" && test.show === "off" && spectra().length > 0,
@@ -312,7 +312,7 @@ export function impedanceTools(p: Parts): ImpedanceTools {
         from: [t],
         hint: "A circuit that suits the cell leaves only noise. Waves say that something is missing.",
         title: `What a fit of ${flat(circuitText(fit.circuit))} leaves over of the impedance of ${flat(t.name)}`,
-        caption: `Difference between the impedance of [sample] and a fit with the circuit ${circuitText(fit.circuit)}, as a share of |Z|.`,
+        caption: `Relative residuals, in % of |Z|, of a fit of the impedance of [sample] with the equivalent circuit ${circuitText(fit.circuit)}.`,
       };
     },
     fits() {

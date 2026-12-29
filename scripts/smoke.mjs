@@ -4903,7 +4903,7 @@ async function impedance() {
   if (!(await page.locator("#writeup").evaluate((d) => d.open))) await page.locator("#writeup summary").first().click();
   await settled();
   const words = await page.locator("#writeup").innerText();
-  check("the text says that they were simulated, and what the pale points are", words.includes("simulated") && words.includes("pale readings were left out") && words.includes("from 0.1 Hz to 100 kHz") && (await page.locator("#writeup mark").count()) === 0, words.slice(0, 1200));
+  check("the text says that they were simulated, and what the pale points are", words.includes("simulated") && words.includes("Pale points were excluded from the fit") && words.includes("from 0.1 Hz to 100 kHz") && (await page.locator("#writeup mark").count()) === 0, words.slice(0, 1200));
   await page.screenshot({ path: join(pictures, "impedance.png"), fullPage: true });
 
   const was = [await drawn(), await answer()];

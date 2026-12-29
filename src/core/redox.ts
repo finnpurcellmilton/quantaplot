@@ -169,8 +169,8 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
     if (couple.apart > APART) cautions.push(`So far apart, the two peaks can also belong to two reactions: what the ${couple.first === "ox" ? "oxidation" : "reduction"} made can have turned into something else, which is ${couple.first === "ox" ? "reduced" : "oxidised"} here. Then there is no half-wave potential. Compare with a faster scan: the peaks of a slow couple move further apart, and a product that takes time to form shows less.`);
     if (best.value < lossOf(couple.apart)) cautions.push(`Less comes back than went: the ratio is ${best.value.toFixed(2)}. Some of the product reacts on before it is turned back, or leaves the electrode. A faster scan should bring the ratio closer to 1.`);
     else if (best.value > 1.2) cautions.push("The second peak is larger than the first one. Something else adds to it, or its baseline runs in the wrong place. Look at the lines under the peaks.");
-    said = couple.apart > APART ? `shows ${couple.first === "ox" ? "an oxidation" : "a reduction"} at E_{p} = ${volts(first.e, 2)} V${vs}${at} and, on the way back, ${couple.first === "ox" ? "a reduction" : "an oxidation"} at ${volts(second.e, 2)} V, ${mV(couple.apart)} mV away` : `shows a redox couple at E_{1/2} = ${volts(couple.half, 2)} V${vs} with a peak separation of ${mV(couple.apart)} mV and ${signOf(second)}/${signOf(first)} = ${best.value.toFixed(2)}${best.nicholson ? " (from Nicholson\u2019s formula)" : ""}${at}`;
-    method.push({ text: `Half-wave potentials are the means of the anodic and the cathodic peak potential.`, cites: [CITE.elgrishi] });
+    said = couple.apart > APART ? `shows ${couple.first === "ox" ? "an oxidation" : "a reduction"} at E_{p} = ${volts(first.e, 2)} V${vs}${at} and, on the reverse scan, ${couple.first === "ox" ? "a reduction" : "an oxidation"} at ${volts(second.e, 2)} V, with a peak separation of ${mV(couple.apart)} mV` : `shows a redox couple at E_{1/2} = ${volts(couple.half, 2)} V${vs} with a peak separation of ${mV(couple.apart)} mV and ${signOf(second)}/${signOf(first)} = ${best.value.toFixed(2)}${best.nicholson ? " (from Nicholson\u2019s formula)" : ""}${at}`;
+    method.push({ text: `Half-wave potentials were calculated as the mean of the anodic and cathodic peak potentials, E_{1/2} = (E_{pa} + E_{pc})/2.`, cites: [CITE.elgrishi] });
   } else {
     const p = (ox ?? red)!;
     const word = p.ox ? "oxidation" : "reduction";
@@ -183,7 +183,7 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
     }
     cautions.push(`No ${p.ox ? "cathodic" : "anodic"} peak belongs to this one, so it has no half-wave potential. The product reacts on, or the scan didn\u2019t come back far enough. A peak without a partner moves with the scan rate, so give the rate with its potential.`);
     sources.push(CITE.nicholson64);
-    said = `shows ${p.ox ? "an" : "a"} ${word} at E_{p} = ${volts(p.e, 2)} V${vs}${at}, without a peak on the way back`;
+    said = `shows ${p.ox ? "an" : "a"} ${word} at E_{p} = ${volts(p.e, 2)} V${vs}${at}, without a corresponding ${p.ox ? "cathodic" : "anodic"} peak`;
   }
   const lead = leadOf(row);
   const short = flat.filter((p) => p.short);
@@ -192,7 +192,7 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
     cautions.push(`There is little or no level current before ${short.length > 1 ? "these peaks, so their heights are" : `the ${kindOf(short[0])} peak, so its height is`} uncertain. ${start} across the part where you judge the current to be level.`);
   }
   method.push({
-    text: `Peak currents were measured from the current before the peak, carried on as a straight line${flat.some((p) => p.under === "decay") ? " or, where another peak came before, as the current of that peak, which goes on falling as diffusion makes it" : ""}.`,
+    text: `Peak currents were measured from extrapolated baselines: a straight line through the current before the peak${flat.some((p) => p.under === "decay") ? " or, where another peak came before, the diffusion-controlled decay of the current of that peak" : ""}.`,
     cites: [CITE.kissinger],
   });
 
@@ -214,9 +214,9 @@ export function redoxReport(a: About, r: Redox, row: RedoxRow): Report {
     results.push({ name, value: `${volts(level, 2)} eV`, note: `with ferrocene at \u2212${below} eV` });
     steps.push(`${name} = \u2212(E_{onset} \u2212 E_{1/2}(Fc^{+}/Fc) + ${below}) eV = \u2212(${volts(lead.onset)} \u2212 ${ferrocene < 0 ? `(${volts(ferrocene)})` : volts(ferrocene)} + ${below}) eV = ${volts(level, 2)} eV.`);
     cautions.push(`Papers put ferrocene at \u22124.8 or at \u22125.1 eV, so their energies differ by 0.3 eV. Always say which value was used${below === 4.94 ? "; \u22124.94 \u00b1 0.05 eV is a recent measurement in acetonitrile" : ""}. ${lead.ox ? "" : "The energy from a reduction is that of the added electron, and not the gap of the absorption away from the HOMO. "}`.trim());
-    method.push({ text: `${name.replace("E_", "The energy of the ").replace(/[{}]/g, "")} was estimated from the onset of the ${lead.ox ? "oxidation" : "reduction"} as \u2212(E_{onset} \u2212 E_{1/2}(Fc^{+}/Fc) + ${below}) eV.`, cites: [CITE.baikie] });
+    method.push({ text: `The ${lead.ox ? "HOMO" : "LUMO"} energy was estimated from the onset potential of the ${lead.ox ? "oxidation" : "reduction"} as ${name} = \u2212(E_{onset} \u2212 E_{1/2}(Fc^{+}/Fc) + ${below}) eV.`, cites: [CITE.baikie] });
     sources.push(CITE.cardona, CITE.baikie);
-    said += `, which puts its ${lead.ox ? "HOMO" : "LUMO"} at ${volts(level, 2)} eV`;
+    said += `, which gives a ${lead.ox ? "HOMO" : "LUMO"} energy of ${volts(level, 2)} eV`;
   }
   return { results, steps, cautions, sources: [...new Set(sources)], written: { result: `${a.name} ${said}.`, method } };
 }
@@ -306,16 +306,18 @@ export function diffusionOf(f: RateFit, a: RateAbout): number | null {
  * limits, in mV for one electron, and how much of D is lost in per cent, are from simulated curves of slow electrons and of
  * solutions that resist: at the limit it is 8 to 15%.
  */
-function paceOf(points: RatePoint[], n: number): { is: "slow" | "fast" | "close"; paired: boolean; said: string; lost: number } | null {
+function paceOf(points: RatePoint[], n: number): { is: "slow" | "fast" | "close"; paired: boolean; said: string; written: string; lost: number } | null {
   const paired = points.every((p) => p.apart !== undefined);
   const all = points.map((p) => 1000 * ((paired ? p.apart : p.wide) ?? NaN));
   const [low, high] = [Math.min(...all), Math.max(...all)];
   if (!(high > 0)) return null;
   const [close, slow] = paired ? [50, 70] : [40, 64];
   const range = `${low.toFixed(0)}${low.toFixed(0) === high.toFixed(0) ? "" : ` to ${high.toFixed(0)}`} mV`;
+  const fast = `${((paired ? FAST : HALF) / n).toFixed(0)} mV`;
   return {
     is: high > slow / n ? "slow" : high < close / n ? "close" : "fast", paired,
-    said: `${paired ? `the peaks were recorded ${range} apart` : `the peaks rise from half their height to the top within ${range}`}, where electrons that are exchanged fast give ${((paired ? FAST : HALF) / n).toFixed(0)} mV`,
+    said: `${paired ? `the peaks were recorded ${range} apart` : `the peaks rise from half their height to the top within ${range}`}, where electrons that are exchanged fast give ${fast}`,
+    written: paired ? `peak separations of up to ${high.toFixed(0)} mV exceed the ${fast} of a reversible couple` : `peak and half-peak potentials are up to ${high.toFixed(0)} mV apart, more than the ${fast} of a reversible couple`,
     lost: !paired || high > 120 / n ? 40 : high > 90 / n ? 30 : 20,
   };
 }
@@ -376,14 +378,14 @@ export function rateReport(points: RatePoint[], a: RateAbout): Report | null {
     else if (pace.paired) steps.push(`${capital(pace.said)}. So they are fast enough for this equation.`);
     else cautions.push("These peaks have no partner on the reverse scan. If the product reacts on at once, they are up to 11% higher than this equation says, and D is up to 23% too large.");
     cautions.push("This holds for a flat electrode in a still solution.");
-    method.push({ text: `Diffusion coefficients were calculated with the Randles\u2013\u0160ev\u010d\u00edk equation from peak currents at ${points.length} scan rates, for ${a.n === 1 ? "one electron" : `${a.n} electrons`}, ${figure(a.amount!)} mmol/L${a.density ? "" : ` and an electrode of ${figure(a.area!)} cm^{2}`}.`, cites: [CITE.nicholson64] });
+    method.push({ text: `Diffusion coefficients were calculated with the Randles\u2013\u0160ev\u010d\u00edk equation for a reversible couple at 25 \u00b0C from the peak currents at ${points.length} scan rates, for ${a.n === 1 ? "one electron" : `${a.n} electrons`}${a.density ? " and" : ","} a concentration of ${figure(a.amount!)} mmol/L${a.density ? "" : ` and an electrode area of ${figure(a.area!)} cm^{2}`}.`, cites: [CITE.nicholson64] });
     if (D > 1e-4 || D < 1e-8) cautions.push(`Small molecules in water or acetonitrile have about 0.5 to 3 \u00d7 10^{\u22125} cm^{2}/s, far from this. Check the area, the concentration and the number of electrons.`);
   }
   return {
     results, steps, cautions, sources,
     written: {
-      result: `The ${a.ox ? "anodic" : "cathodic"} peak current grows with the scan rate to the power of ${power} from ${range}${given ? `, and a diffusion coefficient of ${given.least ? "at least " : ""}${given.value} follows from its slope against the square root of the rate${given.least ? `, as ${pace!.said}` : ""}` : ""}.`,
-      method: [...method, { text: "Errors are one standard error of the linear fits." }],
+      result: `The ${a.ox ? "anodic" : "cathodic"} peak current increases with the scan rate v as v^{b}, with b = ${power} from ${range}.${given ? ` Its slope against v^{1/2} gives a ${given.least ? `lower limit of ${given.value} for the diffusion coefficient, because ${pace!.written}` : `diffusion coefficient of ${given.value}`}.` : ""}`,
+      method: [...method, { text: "Uncertainties (\u00b1) are standard errors of the linear fits." }],
       ...(D !== null && !a.density && { electrode: a.area }),
     },
   };

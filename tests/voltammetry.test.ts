@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { ampsIn, asElectric, ELECTRODES, fittingUnit, givesOf, NERNST, turnedSo, voltsIn, voltsLabel } from "../src/core/currents";
 import { toCsv } from "../src/core/csv";
-import { cellOf, cellReport, efficiency } from "../src/core/device";
+import { cellIn, cellOf, cellReport, efficiency, idealFill } from "../src/core/device";
 import { unlike, yLabel } from "../src/core/labels";
 import { inShort, preparation, prepare, setPrep, tidyPrep, type Prep, type Preparable } from "../src/core/prepare";
 import { backOf, diffusionOf, rateFit, rateOf, rateReport, redoxOf, redoxReport, type RatePoint } from "../src/core/redox";
@@ -336,6 +336,65 @@ describe("a solar cell", () => {
     expect(cellOf({ x: v, y: v.map(dark) })).toContain("in the dark");
     expect(cellOf({ x: v.slice(30), y: v.slice(30).map(j) })).toContain("include 0 V");
     expect(cellOf({ x: v.slice(0, 100), y: v.slice(0, 100).map(j) })).toContain("open-circuit voltage");
+  });
+  const given = (from: number, step: number, to: number, of: (x: number) => number) => {
+    const x = Float64Array.from({ length: Math.floor((to - from) / step + 1.001) }, (_, i) => from + i * step);
+    return { x, y: x.map(of) };
+  };
+  const about = { name: "Cell", density: true, light: 100 };
+  test("readings that are far apart give the same power as many", () => {
+    // silicon, 36 mA/cm\u00b2 and 0.62 V
+    const silicon = (x: number) => 0.036 * (1 - Math.expm1(x / 0.0257) / Math.expm1(0.62 / 0.0257));
+    const fine = cellOf(given(-0.1, 0.002, 0.7, silicon));
+    if (typeof fine === "string") throw new Error(fine);
+    expect([fine.between, fine.fill]).toEqual([false, expect.closeTo(0.832, 3)]);
+    for (const from of [-0.1, -0.09, -0.08, -0.07, -0.06]) {
+      const c = cellOf(given(from, 0.05, 0.75, silicon));
+      if (typeof c === "string") throw new Error(c);
+      expect(c.between).toBe(true);
+      expect(c.power / fine.power).toBeCloseTo(1, 2.5);
+      expect(c.best.i).toBeLessThan(c.short);
+      expect(c.fill / fine.fill).toBeCloseTo(1, 2);
+    }
+    const few = cellOf(given(-0.1, 0.1, 0.7, silicon));
+    if (typeof few === "string") throw new Error(few);
+    expect(cellReport(few, about).cautions.join()).toContain("Only 6 readings lie between 0 V and V_{oc}");
+  });
+  test("a sweep that begins a little beside 0 V is carried on to there, and that is said", () => {
+    for (const from of [0.0002, 0.015]) {
+      const c = cellOf(given(from, 0.02, 1.2, j));
+      if (typeof c === "string") throw new Error(c);
+      expect([c.from, c.short]).toEqual([from, expect.closeTo(short, 4)]);
+      expect(cellReport(c, about).steps[0]).toContain(`comes only to ${1000 * from} mV`);
+    }
+    expect(cellOf(given(0.05, 0.02, 1.2, j))).toContain("include 0 V");
+  });
+  test("no cell is better than its diode, and what isn't a cell gets no numbers", () => {
+    // Green's formula for an ideal diode, and the best silicon cell (doi 10.1038/s41560-023-01255-2) that lies above it
+    for (const open of [0.4, 0.7, 1.1]) {
+      const v = open / 0.025693;
+      expect(idealFill(open)).toBeCloseTo((v - Math.log(v + 0.72)) / (v + 1), 3);
+    }
+    expect(idealFill(0.7514)).toBeLessThan(0.8607);
+    expect(idealFill(0.7514, 2 / 3)).toBeGreaterThan(0.8659);
+    // the current of an electrode, with a wave that makes more power than any diode could
+    const wave = given(-1, 0.02, 1, (x) => 1e-3 * (x < -0.45 ? 40 * (x + 0.45) : 1 + 1.5 * Math.exp(-(((x + 0.38) / 0.06) ** 2))));
+    expect(cellOf(wave)).toMatch(/^The fill factor would be .* If it is a voltammogram, choose that kind/);
+    // a voltammogram with a title that says Voltage
+    const way = (down: boolean, of: (x: number) => number) => ({ ...given(-1, 0.01, 0, of), down });
+    const [there, back] = [way(true, (x) => 0.004 + 0.008 * x - 0.002 * Math.exp(-(((x + 0.7) / 0.08) ** 2))), way(false, (x) => 0.007 + 0.009 * x + 0.004 * Math.exp(-(((x + 0.5) / 0.1) ** 2)))];
+    expect(typeof cellOf(there)).toBe("object");
+    expect(cellIn(there, [back])).toContain("The two ways of the scan differ by");
+    // 50 mV between the two ways of a perovskite cell are ordinary
+    expect(typeof cellIn(given(-0.1, 0.01, 1.2, j), [given(-0.1, 0.01, 1.2, (x) => j(x + 0.05))])).toBe("object");
+  });
+  test("weak light isn't the dark, but a little current can be the offset of the meter", () => {
+    const weak = (light: number) => given(-0.2, 0.02, 1.3, (x) => light - 1e-12 * Math.expm1(x / 0.05));
+    const c = cellOf(weak(3e-5));
+    if (typeof c === "string") throw new Error(c);
+    expect(c.short).toBeCloseTo(3e-5, 9);
+    expect(cellReport(c, about).cautions.join()).toContain("it is the offset of the meter");
+    expect(cellOf(weak(0))).toContain("in the dark");
   });
   test("the report asks for an area, and says when both ways differ", () => {
     const c = cellOf({ x: v, y: v.map(j) });

@@ -61,6 +61,8 @@ export const CITE = {
   elgrishi: { text: "N. Elgrishi, K. J. Rountree, B. D. McCarthy, E. S. Rountree, T. T. Eisenhart and J. L. Dempsey, J. Chem. Educ., 2018, 95, 197\u2013206", url: "https://doi.org/10.1021/acs.jchemed.7b00361" },
   cardona: { text: "C. M. Cardona, W. Li, A. E. Kaifer, D. Stockdale and G. C. Bazan, Adv. Mater., 2011, 23, 2367\u20132371", url: "https://doi.org/10.1002/adma.201004554" },
   baikie: { text: "T. K. Baikie, J. R. Harwell, I. D. Baikie, E. Zysman-Colman, I. D. W. Samuel and G. A. Turnbull, ACS Electrochem., 2026, 2, 297\u2013304", url: "https://doi.org/10.1021/acselectrochem.5c00382" },
+  green: { text: "M. A. Green, Solid-State Electron., 1981, 24, 788\u2013789", url: "https://doi.org/10.1016/0038-1101(81)90062-9" },
+  lin: { text: "H. Lin et al., Nat. Energy, 2023, 8, 789\u2013799", url: "https://doi.org/10.1038/s41560-023-01255-2" },
   delft: { text: "TU Delft OpenCourseWare, Solar cell performance", url: "https://ocw.tudelft.nl/course-lectures/solar-cell-performance/" },
   ictac: { text: "T. Lever, P. Haines, J. Rouquerol, E. L. Charsley, P. Van Eckeren and D. J. Burlett, Pure Appl. Chem., 2014, 86, 545\u2013553", url: "https://doi.org/10.1515/pac-2012-0609" },
   iso2: { text: "ISO 11357-2, Plastics \u2013 Differential scanning calorimetry (DSC) \u2013 Part 2: Determination of glass transition temperature and step height, 2020", url: "https://www.iso.org/standard/77310.html" },

@@ -1,5 +1,5 @@
 import { AMPERES, ampsText, fittingUnit, isDensity, isMeasured } from "../core/currents";
-import { cellOf, cellReport, efficiency, type About, type Cell } from "../core/device";
+import { cellIn, cellReport, efficiency, type About, type Cell } from "../core/device";
 import { curveName } from "../core/sweeps";
 import type { Trace } from "../core/trace";
 import { figure } from "../core/working";
@@ -16,6 +16,9 @@ export function deviceTool(p: Parts): ToolPanel {
   const start = () => ({ trace: undefined as number | undefined, light: "100" });
   let set = start();
   const sweeps = () => host.traces().filter((t) => t.kind === "iv" && isMeasured(t));
+  /** The same sweep in the other direction. */
+  const mates = (t: Trace) => waysIn(host.traces(), t).filter((o) => o !== t && o.down !== t.down);
+  const cellOf = (t: Trace) => cellIn(t, mates(t));
   const usable = () => sweeps().filter((t) => typeof cellOf(t) !== "string");
   const nameOf = (t: Trace) => (t.loop === undefined ? t.name : curveName(t.name));
   /** "from high to low voltage" */
@@ -48,7 +51,7 @@ export function deviceTool(p: Parts): ToolPanel {
         return say(first ? (cellOf(first) as string) : host.traces().some((o) => o.kind === "iv" && !isMeasured(o)) ? "The file doesn\u2019t say what the current is in. Choose its unit in the list on the left." : "This needs the current of a device in A against its voltage, recorded under light.");
       }
       const c = cellOf(t);
-      const mate = waysIn(host.traces(), t).find((o) => o !== t && o.down !== t.down);
+      const [mate] = mates(t);
       const other = mate ? cellOf(mate) : undefined;
       if (typeof c !== "string") show(listed(t), cellReport(c, about(t), typeof other === "string" ? undefined : other), { key: `device ${t.id}`, traces: waysIn(host.traces(), t) });
       const rows = usable().filter((o) => o.visible && isDensity(o) === isDensity(t)).map((o) => ({ o, c: cellOf(o) as Cell }));

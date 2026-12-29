@@ -154,7 +154,14 @@ const blank = () => ({
   /** Bands named on the figure: trace id and position in the trace's own unit. */
   named: [] as { id: number; at: number }[],
   peaks: { trace: undefined as number | undefined, background: false, at: undefined as number | undefined, least: "2" },
-  stokes: { abs: undefined as number | undefined, absAt: undefined as number | undefined, em: undefined as number | undefined, emAt: undefined as number | undefined },
+  stokes: {
+    abs: undefined as number | undefined,
+    absAt: undefined as number | undefined,
+    em: undefined as number | undefined,
+    emAt: undefined as number | undefined,
+    /** The two of one sample that were taken because nothing was chosen. */
+    pair: undefined as number[] | undefined,
+  },
   gap: { trace: undefined as number | undefined, transition: "direct" as Transition, base: false, range: undefined as [number, number] | undefined, drag: "fit" as "fit" | "zoom" },
   qy: {
     excitation: "",
@@ -519,12 +526,21 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
 
   const bandOptions = (rows: Row[]): [string, string][] => rows.map((r) => [String(r.feature.at), `${r.own.x.toFixed(1)} nm${r.feature.type === "shoulder" ? " (shoulder)" : ""}`]);
 
-  /** The absorption and the emission that were chosen. Until then those of one sample, as far as their names tell. */
+  /**
+   * The absorption and the emission that were chosen. Until then those of one sample, as far as their names tell. A new
+   * name for one of them doesn't part them again.
+   */
   function stokesPair(abs: Trace[], em: Trace[]): [Trace, Trace] {
     const mate = (t: Trace, from: Trace[]): Trace | undefined => pick(undefined, ofSample(t.name, from));
     const [a, e] = [abs.find((t) => t.id === stokes.abs), em.find((t) => t.id === stokes.em)];
+    if (!a && !e) {
+      const [p, q] = [abs, em].map((list, i) => list.find((t) => t.visible && t.id === stokes.pair?.[i]));
+      if (p && q) return [p, q];
+    }
     const first = a ?? (e ? mate(e, abs) : [...abs.filter((t) => t.visible), ...abs].find((t) => mate(t, em))) ?? pick(undefined, abs);
-    return [first, e ?? mate(first, em) ?? pick(undefined, em)];
+    const second = e ?? mate(first, em);
+    if (!a && !e) stokes.pair = second && [first.id, second.id];
+    return [first, second ?? pick(undefined, em)];
   }
 
   function stokesForm(): void {
@@ -899,7 +915,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   function setState(t: Tool, saved: unknown): void {
     if (isOwn(t)) return own[t].load(saved);
     if (t === "peaks") Object.assign(peaks, { trace: undefined, at: undefined });
-    if (t === "stokes") Object.assign(stokes, { abs: undefined, absAt: undefined, em: undefined, emAt: undefined });
+    if (t === "stokes") Object.assign(stokes, blank().stokes);
     if (t === "gap") Object.assign(gap, { trace: undefined, range: undefined });
     taken({ peaks, stokes, gap, yield: qy }[t], t === "yield" && !isYield(saved ?? {}) ? undefined : saved);
     // the bands that are ticked belong to the figure, except for a measurement on its own

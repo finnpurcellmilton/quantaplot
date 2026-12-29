@@ -1609,7 +1609,14 @@ async function plotting() {
   await page.setInputFiles("#file", { name: "pairs.csv", mimeType: "text/csv", buffer: Buffer.from(["Wavelength (nm),Dots B abs,Dots A abs,Dots A em", ...three].join("\n")) });
   await page.waitForSelector("#list li");
   await tool("Stokes shift");
-  check("a Stokes shift is taken between the spectra of one sample", (await page.locator("#answer").innerText()).includes("Dots A abs and Dots A em"), (await page.locator("#answer").innerText()).split("\n")[0]);
+  // a trace and its band, twice
+  const pair = () => page.$$eval("#measure .fields select", (all) => [all[0], all[2]].map((s) => s.selectedOptions[0].textContent).join(" and "));
+  const pairs = [await pair()];
+  await page.locator("#list .name").nth(1).fill("CdSe in toluene");
+  await page.keyboard.press("Enter");
+  await until(async () => !(await pair()).includes("Dots A abs"));
+  pairs.push(await pair());
+  check("a Stokes shift is taken between the spectra of one sample, also when one gets another name", pairs.join() === "Dots A abs and Dots A em,CdSe in toluene and Dots A em", pairs.join(", then "));
 
   await page.click("#clear");
   const decays = Array.from({ length: 900 }, (_, i) => [i / 10, ...[8, 16].map((tau) => (i < 60 ? 3 : Math.round(9000 * Math.exp((60 - i) / 10 / tau)) + 3))].join(","));

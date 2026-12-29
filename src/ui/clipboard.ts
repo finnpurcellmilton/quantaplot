@@ -1,5 +1,3 @@
-import { el } from "./dom";
-
 export function base64(bytes: Uint8Array): string {
   let s = "";
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -53,20 +51,4 @@ export async function toClipboard(html: Made<string>, text: Made<string>): Promi
     document.removeEventListener("copy", give, { capture: true });
   }
   if (!taken) await copyMade({ "text/html": page, "text/plain": words });
-}
-
-/** A line as papers print it, with a button that copies it for Word. */
-export function forPaper(line: HTMLElement, id: string): HTMLElement[] {
-  const copied = el("span", { className: "small" });
-  copied.setAttribute("role", "status");
-  const copy = el("button", { type: "button", id }, "Copy for a paper");
-  copy.onclick = async () => {
-    try {
-      await toClipboard(line.outerHTML, line.textContent!);
-      copied.textContent = "Copied. Paste it into Word.";
-    } catch (e) {
-      copied.textContent = `That didn't work: ${(e as Error).message}`;
-    }
-  };
-  return [el("h3", {}, "For a paper"), line, el("div", { className: "row" }, copy, copied)];
 }

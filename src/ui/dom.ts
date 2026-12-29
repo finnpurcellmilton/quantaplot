@@ -139,22 +139,28 @@ export function nameTables(part: HTMLElement, by: string): void {
 /** What makes a bar chart of a table, once the page is ready for that. */
 export const barTables: { make?: (grid: Grid) => void } = {};
 
-/** A button that copies a table, and what says that it did. Word gets a table, Excel numbers to count with, and other programs plain text. */
-export function copying(of: () => Table, id = ""): [copy: HTMLElement, said: HTMLElement] {
-  const copied = el("span", { className: "small" });
-  copied.setAttribute("role", "status");
-  const copy = el("button", { type: "button", className: "quiet", id }, "Copy the table");
-  copy.onclick = async () => {
+/** A button that copies something, and what says that it did. */
+export function copier(label: string, copy: () => Promise<void>, done: string, props: Partial<HTMLButtonElement> = {}): [button: HTMLElement, said: HTMLElement] {
+  const said = el("span", { className: "small" });
+  said.setAttribute("role", "status");
+  const button = el("button", { type: "button", ...props }, label);
+  button.onclick = async () => {
     try {
-      const t = of();
-      await toClipboard(copiedTable(t), tabbed(sheetOf(t)));
-      copied.textContent = "Copied. Paste it into Excel or Word.";
+      await copy();
+      said.textContent = done;
     } catch (e) {
-      copied.textContent = `That didn't work: ${(e as Error).message}`;
+      said.textContent = `That didn't work: ${(e as Error).message}`;
     }
   };
-  return [copy, copied];
+  return [button, said];
 }
+
+/** One for a table. Word gets a table, Excel numbers to count with, and other programs plain text. */
+export const copying = (of: () => Table, id = ""): [copy: HTMLElement, said: HTMLElement] =>
+  copier("Copy the table", () => {
+    const t = of();
+    return toClipboard(copiedTable(t), tabbed(sheetOf(t)));
+  }, "Copied. Paste it into Excel or Word.", { className: "quiet", ...(id && { id }) });
 
 /** What there is to doubt in the answer that this is a part of, as it stands there. What is about one sample says which. */
 const doubtsAround = (part: HTMLElement): string[] =>

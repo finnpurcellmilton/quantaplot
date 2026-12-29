@@ -4,7 +4,7 @@ import { amountReport, assigned, countable, doubtsAbout, hasNmr, linesOf, offset
 import type { NamedSignal } from "../core/crosspeaks";
 import type { Points } from "../core/process";
 import type { Trace } from "../core/trace";
-import { copyLine } from "./report";
+import { forPaper } from "./report";
 import { choice, copyable, el, pointing, rich, table } from "./dom";
 import { afterLeaving } from "./leaving";
 import { taken, type Parts, type ToolPanel } from "./panel";
@@ -209,20 +209,7 @@ export function nmrTools(p: Parts): NmrTools {
       details.append(el("ul", {}, ...could.map((i) => el("li", {}, rich(`${i.name.replace(/^((?:n|tert)-)?(\w)/, (_, by = "", first) => by + first.toUpperCase())}: ${i.at.map((q) => minus(q.toFixed(H ? 2 : 1))).join(", ")} ppm`)))), el("p", { className: "small" }, "All its known peaks are there, but they can also be from the sample. Untick a signal under \u201cCount\u201d to leave it out."));
       answer.append(details);
     }
-    const text = paperText(t, all);
-    const copied = el("span", { className: "small" });
-    copied.setAttribute("role", "status");
-    const words = el("p", { id: "nmr-text" }, slanted(text));
-    const copy = el("button", { type: "button", id: "copy-nmr" }, "Copy for a paper");
-    copy.onclick = async () => {
-      try {
-        await copyLine(words, doubts);
-        copied.textContent = "Copied. Paste it into Word.";
-      } catch (e) {
-        copied.textContent = `That didn't work: ${(e as Error).message}`;
-      }
-    };
-    answer.append(el("h3", {}, "For a paper"), words, el("div", { className: "row" }, copy, copied));
+    answer.append(...forPaper(el("p", { id: "nmr-text" }, slanted(paperText(t, all))), "copy-nmr", doubts));
     const r = signalReport(t, all, picked, countedOf(t), compoundOf(t));
     if (r) show(`${t.name}, signal at ${ppm(picked.at, nucleus)}`, r, { key: `nmr ${t.id}`, traces: [t], above: doubts });
   }

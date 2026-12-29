@@ -4,7 +4,7 @@ import { assigned } from "../core/nmrsignals";
 import { sameNucleus, tellsGroups } from "../core/plane";
 import type { PlaneSpot } from "../core/planedraw";
 import type { Trace } from "../core/trace";
-import { copyLine } from "./report";
+import { forPaper } from "./report";
 import { choice, copyable, el, pointing, rich, table } from "./dom";
 import { keeping } from "./leaving";
 import { taken, type Parts, type ToolPanel } from "./panel";
@@ -182,19 +182,8 @@ export function crossTool(p: Parts, names: (t: Trace) => NamedSignal[]): CrossTo
     const nameOf = (r: PairRow) => markOf(t, r)?.text ?? assigned(given(r));
     const plain = reported.map((r) => [shiftText(r.x, nuclei[0]), shiftText(r.y, nuclei[1]), ...(edited ? [groupText(r)] : []), percentOf(r.share), nameOf(r)]);
     answer.append(copyable([`${a}, ppm`, `${b}, ppm`, ...(edited ? ["Group"] : []), "Height, %", "Name"], plain, "cross-copy")[1]);
-    const line = el("p", { id: "cross-text" }, rich(pairsText(t, reported, nameOf)));
     const report = pairsReport(t, reported, nameOf, doubted(t));
-    const copied = el("span", { className: "small" });
-    copied.setAttribute("role", "status");
-    const copy = el("button", { type: "button", id: "copy-cross", onclick: async () => {
-      try {
-        await copyLine(line, report.cautions);
-        copied.textContent = "Copied. Paste it into Word.";
-      } catch (e) {
-        copied.textContent = `That didn't work: ${(e as Error).message}`;
-      }
-    } }, "Copy for a paper");
-    answer.append(el("h3", {}, "For a paper"), line, el("div", { className: "row" }, copy, copied));
+    answer.append(...forPaper(el("p", { id: "cross-text" }, rich(pairsText(t, reported, nameOf))), "copy-cross", report.cautions));
     if (reported.length) show(`${t.name}, ${same ? "pairs" : "cross peaks"}`, report, { key: `cross ${t.id}`, traces: [t] });
   }
 

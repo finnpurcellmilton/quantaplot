@@ -1,7 +1,7 @@
 import { YELLOW } from "../core/docx";
 import { plainReport, toCheck, type Report } from "../core/working";
 import { toClipboard } from "./clipboard";
-import { el, rich } from "./dom";
+import { copier, el, rich } from "./dom";
 
 /** What an answer comes to in one sentence, for people who can't see it. */
 export function spoken(answer: HTMLElement): string {
@@ -17,9 +17,11 @@ const shown = (text: string, tag: "p" | "b" = "p") => el(tag, {}, rich(text));
 /** What there is to doubt, for the clipboard: in yellow, behind the numbers that it is about. */
 const inYellow = (doubts: string[]) => doubts.map((d) => `<p><span style="${YELLOW}">${shown(toCheck(d)).innerHTML}</span></p>`).join("");
 
-/** Copy a line for a paper, and what there is to doubt about it. */
-export const copyLine = (line: HTMLElement, doubts: string[]): Promise<void> =>
-  toClipboard(line.outerHTML + inYellow(doubts), [line, ...doubts.map((d) => shown(toCheck(d)))].map((e) => e.textContent).join("\n"));
+/** A line as papers print it, with a button that copies it for Word, and what there is to doubt about it. */
+export const forPaper = (line: HTMLElement, id: string, doubts: string[] = []): HTMLElement[] => [
+  el("h3", {}, "For a paper"), line,
+  el("div", { className: "row" }, ...copier("Copy for a paper", () => toClipboard(line.outerHTML + inYellow(doubts), [line, ...doubts.map((d) => shown(toCheck(d)))].map((e) => e.textContent).join("\n")), "Copied. Paste it into Word.", { id })),
+];
 
 /** Whether the working is folded away. It is open at first, and after that it stays as it was left, also on the next visit. */
 const KEY = "quantaplot-working-folded";
@@ -50,21 +52,13 @@ export function reportBlock(title: string, r: Report, more: (Node | string)[] = 
     if (v.note) value.append(el("span", {}, rich(v.note)));
     list.append(el("div", {}, el("dt", {}, rich(v.name)), value));
   }
-  const copied = el("span", { className: "small" });
-  copied.setAttribute("role", "status");
   const lines = [el("ol", {}, ...r.steps.map((s) => el("li", {}, rich(s)))), ...r.sources.map((s) => el("p", { className: "small" }, el("a", { href: s.url, target: "_blank", rel: "noreferrer" }, s.text)))];
   const working = el("details", { className: "working", open: !folded }, el("summary", {}, `Working (${r.steps.length} ${r.steps.length === 1 ? "step" : "steps"})`), ...lines);
   working.ontoggle = () => fold(!working.open);
-  const copy = el("button", { type: "button", className: "quiet", id: "copy-working" }, "Copy the result and working");
-  copy.onclick = async () => {
-    try {
-      const came = [el("p", {}, shown(title, "b")), ...r.results.map((v) => shown(`${v.name}: ${v.value}${v.note ? ` (${v.note})` : ""}`))];
-      await toClipboard(came.map((p) => p.outerHTML).join("") + inYellow(r.cautions) + lines.map((l) => l.outerHTML).join(""), plainReport(title, r));
-      copied.textContent = "Copied.";
-    } catch (e) {
-      copied.textContent = `That didn't work: ${(e as Error).message}`;
-    }
-  };
+  const [copy, copied] = copier("Copy the result and working", () => {
+    const came = [el("p", {}, shown(title, "b")), ...r.results.map((v) => shown(`${v.name}: ${v.value}${v.note ? ` (${v.note})` : ""}`))];
+    return toClipboard(came.map((p) => p.outerHTML).join("") + inYellow(r.cautions) + lines.map((l) => l.outerHTML).join(""), plainReport(title, r));
+  }, "Copied.", { className: "quiet", id: "copy-working" });
   return [
     [list, ...r.cautions.filter((c) => !above.includes(c)).map((c) => el("p", { className: "warn" }, rich(c)))],
     [working, el("div", { className: "row" }, copy, ...more, copied)],

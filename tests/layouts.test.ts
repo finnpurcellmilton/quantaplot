@@ -807,6 +807,13 @@ describe("readings that were divided by one of them", () => {
   test("a plain absorbance still is one", async () => {
     for (const title of ["Absorbance", "Abs (a.u.)", "Absorbance / a.u.", "Absorbance at normal incidence"]) expect(await over("Concentration (mM)", title)).toEqual(Array(6).fill(["absorption", "other", undefined, 0]));
   });
+  test.each(['Divided by Max of "S1c"', "Divided by Max of C1", "Divided by Min of B", 'Normalize to [0, 1] of "Peak 1"', "Normalized Max of C"])("%s is a note of Origin, which says nothing of what was measured", async (note) => {
+    const decay = (await everyWay([["Time (ms)", note.replace(/"/g, "")], ...NM.map((_, i): Cell[] => [i / 20, Number(Math.exp(-i / 12).toFixed(4))])])).map(([, [t, ...more]]) => [t.kind, t.xUnit, t.x[20], more.length]);
+    expect(decay).toEqual(Array(6).fill(["decay", "ns", 1e6, 0]));
+  });
+  test("a result stays one, also where it was normalised", async () => {
+    for (const title of ["Normalised yield of S1", "Normalised PL lifetime of dots", "Normalised peak area"]) expect(await over("Time (ms)", title)).toEqual(Array(6).fill(["other", "other", title, 0]));
+  });
   test("a spectrum stays an absorption spectrum, but gives no amount", async () => {
     for (const [title, says] of [["Norm. abs", "Normalised absorbance"], ["Absorbance", undefined]]) {
       for (const [, [t]] of await everyWay([["Wavelength (nm)", title!], ...NM.map((nm): Cell[] => [nm, bell(nm, 520)])])) expect([t.kind, t.xUnit, scaledTitle(t)]).toEqual(["absorption", "nm", says]);

@@ -112,7 +112,9 @@ export function kindOf(title: string): Kind {
 
 /** Words for what is measured on a sample, as opposed to what is set or added before. */
 const RESULT = /\b(pl)?qy\b|yield|life\s?time|\btau\b|τ|(?<!co)efficien|peak|\bmax(imum)?\b|λ_?\{?max|\bfwhm\b|width|shift|\bsize|diameter|\bgap\b|brightness|conversion|selectivity|activity|stability|retained|remaining|\bg[-_ ]?factor|loss/i;
-export const isResult = (title: string): boolean => RESULT.test(plainTitle(title));
+/** What Origin writes over a column that it normalised: "Divided by Max of C1" or 'Normalize to [0, 1] of "S1"'. It says nothing of what was measured. */
+const NOTE = /^\s*(divided by\b.*|normali[sz]ed?(\s+to\b)?(\s*[[(][\d\s.,]+[\])])?(\s+(max|min)\w*)?)\s+of\b/i;
+export const isResult = (title: string): boolean => !NOTE.test(title) && RESULT.test(plainTitle(title));
 /** Light is given in counts and arbitrary units, and never in these. "Counts/s" and "W/m2/nm" are other units. */
 const NO_LIGHT = /[([]\s*(nm|m?eV|[npu\u00b5\u03bcm]?s|min|h)\s*[)\]]\s*$|^[^/()[\]]*(\/|\s)\s*(nm|m?eV|[npu\u00b5\u03bcm]s)\s*$/;
 const SIGNAL = /\bint(ens\w*)?\b|\babs\b|absorbance|counts|\bcps\b|signal|\bo\.?d\b|optical density/i;
@@ -123,6 +125,7 @@ const PLACE = /\bonset|\bposition|\bedge\b|\bcent(er|re)\b/i;
  * measured. Beside wavelengths the title has to say so with its unit as well, because a peak can also be the top of a spectrum.
  */
 function isOutcome(title: string, spectrum: boolean): boolean {
+  if (NOTE.test(title)) return false;
   const t = withoutPlaces(title);
   if (/\b(pl)?qy\b|yield|life\s?time/i.test(t)) return true;
   const named = isResult(t) || PLACE.test(t);

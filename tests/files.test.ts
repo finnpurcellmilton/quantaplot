@@ -125,6 +125,14 @@ describe("Origin projects", () => {
     expect(first("Energy\r\nkeV", kev, "Counts")).toMatchObject({ kind: "edx", xUnit: "keV" });
   });
 
+  it("knows the decays that Origin normalised, by their times", () => {
+    const ms = wave.map((_, i) => i / 20);
+    const notes = ['Divided by Max of "S1c"', "Divided by Max of C1", 'Normalize to [0, 1] of "Peak 1"'];
+    const sheet: Sheet = { book: "Decays", columns: [{ name: "A", label: "Time\r\nms", role: "X", cells: ms }, ...notes.map((note, i) => ({ name: "BCD"[i], label: `\r\n\r\n${note}`, role: "Y" as const, cells: ms.map((v) => Math.exp(-v * (i + 1))) }))] };
+    const got = readOrigin(opj([sheet]), "a.opj").sets[0].offers.map((o) => o.read());
+    expect(got.map((t) => [t.name, t.kind, t.xUnit, t.x[20]])).toEqual(notes.map((note) => [note, "decay", "ns", 1e6]));
+  });
+
   it("names the columns that it can't read", async () => {
     const odd: Sheet = { book: "Odd", columns: [{ name: "A", label: "", role: "X", cells: wave }, { name: "B", label: "", role: "Y", cells: band(500), single: true, type: 0x6002 }] };
     await expect(openFile(opj([odd]), "a.opj")).rejects.toThrow(/^One column is stored in a way that isn't known here and couldn't be read \(Odd B\)/);

@@ -2,7 +2,7 @@ import { list } from "./labels";
 import { CORES, nameOf, type Core } from "./levels";
 import { countIn, isSurvey, photonName, photonOf, tubeOf } from "./photo";
 import type { Points } from "./process";
-import { endsOf, GROUND_NAME, groundOf, type Ground } from "./shirley";
+import { endsOf, GROUND_NAME, groundOf, type Ground, type Under } from "./shirley";
 import { CITE } from "./sources";
 import { inEv, leftBeside, lineNames, type PhotoTrace } from "./stated";
 import { DEEPER } from "./surveyed";
@@ -28,7 +28,7 @@ export interface Ways {
 
 export interface Atom {
   line: AtomLine;
-  under: { x: Float64Array; y: Float64Array; ground: Float64Array };
+  under: { x: Float64Array; y: Float64Array; ground: Float64Array } & Pick<Under, "way" | "open">;
   /** Where its highest point lies, in eV. */
   top: number;
   /** Above the background, in the unit of the readings times eV, with what the counting leaves open. */
@@ -51,24 +51,28 @@ export interface Atom {
 }
 
 /** The background under one line, and the area above it. */
-function areaIn({ trace: t, range, ground }: AtomLine): Pick<Atom, "under" | "area" | "error" | "top"> | null {
+function areaIn({ trace: t, range, ground }: AtomLine): Pick<Atom, "under" | "area" | "error" | "top" | "clear"> | null {
   const at = [...t.x.keys()].filter((i) => t.x[i] >= range[0] && t.x[i] <= range[1]);
   if (at.length < 5) return null;
   const [x, y] = [Float64Array.from(at, (i) => t.x[i]), Float64Array.from(at, (i) => t.y[i])];
   const n = x.length;
-  const under = groundOf({ x, y }, ground).y;
+  const { y: under, way, open } = groundOf({ x, y }, ground);
+  // Tougaard's curve explains a rise by a line alone, so a line has to stand out over a straight one as well
+  const plain = way === "tougaard" ? groundOf({ x, y }, "line").y : under;
   const count = countIn((t.raw ?? t).y, t.photo?.count) ?? 0;
-  let [area, scatter, top] = [0, 0, 0];
+  let [area, least, scatter, top] = [0, 0, 0, 0];
   for (let i = 0; i < n; i++) {
     const width = (x[Math.min(i + 1, n - 1)] - x[Math.max(i - 1, 0)]) / 2;
     area += (y[i] - under[i]) * width;
+    least += (y[i] - plain[i]) * width;
     scatter += count * Math.max(y[i], 0) * width * width;
     if (y[i] - under[i] > y[top] - under[top]) top = i;
   }
   // the background hangs on the few readings at each end
   const k = Math.min(endsOf(n), n >> 1);
   const ends = (count * (Math.max(y[0], 0) + Math.max(y[n - 1], 0))) / k;
-  return { under: { x, y, ground: under }, area, error: Math.sqrt(scatter + (ends * (x[n - 1] - x[0]) ** 2) / 4), top: x[top] };
+  const error = Math.sqrt(scatter + (ends * (x[n - 1] - x[0]) ** 2) / 4);
+  return { under: { x, y, ground: under, way, open }, area, error, top: x[top], clear: Math.min(area, least) > 3 * error };
 }
 
 /** What stands in the way of a composition, in words. */
@@ -114,7 +118,7 @@ export function atomsOf(lines: AtomLine[], ways: Ways): Atom[] {
   const total = off.reduce((s, v) => s + v, 0);
   return parts.map((a, i): Atom => {
     const v = sum > 0 ? amount(a) / sum : 0;
-    return { ...a, share: { v, error: sum > 0 ? Math.sqrt((1 - v) ** 2 * off[i] + v * v * (total - off[i])) / sum : 0 }, clear: a.area > 3 * a.error };
+    return { ...a, share: { v, error: sum > 0 ? Math.sqrt((1 - v) ** 2 * off[i] + v * v * (total - off[i])) / sum : 0 } };
   });
 }
 
@@ -152,7 +156,7 @@ export function atomsReport(sample: string, atoms: Atom[], ways: Ways): Report {
   for (const a of atoms) {
     const o = own(a);
     const range = `${inEv(a.line.range[0])} to ${inEv(a.line.range[1])} eV`;
-    step(`${name(a)}: area ${figure(a.area)}${a.error > 0 ? ` \u00b1 ${figure(a.error, 2)}` : ""} over a ${GROUND_NAME[a.line.ground]} from ${range}. ${o ? `Factor ${figure(a.factor, 4)}, as it was typed.` : `Factor ${figure(a.strength, 4)}${a.passed !== undefined ? ` \u00d7 ${figure(a.passed, 4)}` : ""} \u00d7 ${(a.energy / 1000).toFixed(3)}^{${figure(ways.deeper, 3)}} = ${figure(a.factor, 4)}.`} ${figure(a.area, 4)}/${figure(a.factor, 4)} = ${figure(a.area / a.factor, 4)}.`);
+    step(`${name(a)}: area ${figure(a.area)}${a.error > 0 ? ` \u00b1 ${figure(a.error, 2)}` : ""} over a ${GROUND_NAME[a.under.way]}${a.under.open ? " (the Shirley background didn\u2019t settle)" : ""} from ${range}. ${o ? `Factor ${figure(a.factor, 4)}, as it was typed.` : `Factor ${figure(a.strength, 4)}${a.passed !== undefined ? ` \u00d7 ${figure(a.passed, 4)}` : ""} \u00d7 ${(a.energy / 1000).toFixed(3)}^{${figure(ways.deeper, 3)}} = ${figure(a.factor, 4)}.`} ${figure(a.area, 4)}/${figure(a.factor, 4)} = ${figure(a.area / a.factor, 4)}.`);
   }
   step(`Sum: ${figure(atoms.reduce((s, a) => s + Math.max(a.area, 0) / a.factor, 0), 4)}. Each part over it gives ${atoms.map((a) => `${a.line.core.element} ${(100 * a.share.v).toFixed(1)}%`).join(", ")}.`);
   step("Errors come from the counting of electrons alone. The factors add far more: such a composition is usually right to within 10 to 20% of each value. Compare it between samples that were measured alike, where most of that cancels out.");
@@ -172,6 +176,7 @@ export function atomsReport(sample: string, atoms: Atom[], ways: Ways): Report {
   for (const a of atoms) {
     if (a.area <= 0) doubt(`${name(a)} has no area above its background. Move the ends of its range beside the line, or leave it out.`);
     else if (!a.clear) doubt(`${name(a)} doesn\u2019t stand out from the noise, so only an upper limit is given.`);
+    else if (a.under.open) doubt(`The Shirley background under ${name(a)} didn\u2019t settle, as happens where there is hardly a line, so a straight line was taken. If you see no line there, leave ${a.line.core.element} out.`);
     const { core, range } = a.line;
     if (a.area > 0 && core.split && !a.both && a.top + core.split - 1.5 < range[1]) doubt(`The range of ${nameOf(core)} ends inside its second line. Widen it to take in both lines, or end it before the second one.`);
     if (a.top - range[0] < 0.6 || range[1] - a.top < 0.6) doubt(`The highest reading of ${nameOf(core)} lies at an end of its range. Something else is there, or the range has to move.`);
@@ -185,12 +190,13 @@ export function atomsReport(sample: string, atoms: Atom[], ways: Ways): Report {
 
   const shares = atoms.filter((a) => a.clear);
   out.written.result = `${sample}: ${list(shares.map((a) => `${(100 * a.share.v).toFixed(1)} at.% ${a.line.core.element}`))}${atoms.length > shares.length ? `; ${list(atoms.filter((a) => !a.clear).map((a) => a.line.core.element))} not clear of the noise` : ""}.`;
-  const grounds = [...new Set(lines.map((l) => (l.ground === "line" ? "straight" : GROUND_NAME[l.ground].replace(" background", ""))))];
+  const taken = [...new Set(atoms.map((a) => a.under.way))];
+  const grounds = taken.map((g) => (g === "line" ? "straight" : GROUND_NAME[g].replace(" background", "")));
   out.written.method.push({
     text: `Atomic percentages were worked out from the areas of ${list(atoms.map(name))}${survey ? " in the survey" : ""} over ${list(grounds)} backgrounds${worked.length ? `, divided by ${list(["photoionisation cross sections", ...(worked[0].passed !== undefined ? ["the transmission of the analyser"] : []), `the escape depth of the electrons, taken to go as the kinetic energy to the power of ${figure(ways.deeper, 3)}`])}` : ", divided by the sensitivity factors of the instrument"}${worked.length && worked.length < atoms.length ? ` (${list(atoms.filter(own).map(name))}: factors of the instrument)` : ""}.`,
     cites: worked.length ? [CITE.xraylib, ...(ways.deeper === DEEPER ? [CITE.tanuma] : [])] : [],
   });
-  const grounded = [...new Set(lines.map((l) => l.ground))].flatMap((g) => (g === "shirley" ? [CITE.shirley] : g === "tougaard" ? [CITE.tougaard] : []));
+  const grounded = taken.flatMap((g) => (g === "shirley" ? [CITE.shirley] : g === "tougaard" ? [CITE.tougaard] : []));
   out.sources.push(...(worked.length ? [CITE.scofield, CITE.xraylib, CITE.tanuma] : []), CITE.brundle, ...grounded);
   return out;
 }

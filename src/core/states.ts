@@ -415,6 +415,6 @@ export function overOthers(p: Stretch, o: StatesInput, f: StatesFit): { ground: 
   const others = (["shirley", "line", "tougaard"] as Ground[]).filter((g) => g !== o.ground);
   return others.flatMap((ground) => {
     const r = fitStates(p, { ...o, ground, states: o.states.map((q, i) => ({ ...q, at: f.at[i] })) });
-    return typeof r === "string" ? [] : [{ ground, shares: r.states.map((q) => q.share.v), area: r.states.reduce((sum, q) => sum + q.area.v, 0) }];
+    return typeof r === "string" || r.under.open ? [] : [{ ground, shares: r.states.map((q) => q.share.v), area: r.states.reduce((sum, q) => sum + q.area.v, 0) }];
   });
 }

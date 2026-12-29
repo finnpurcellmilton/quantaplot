@@ -287,7 +287,6 @@ export function statesTool(p: Parts): ToolPanel {
   function view(): View | null {
     if (!list().length) return null;
     const t = current();
-    const w = wayOf(t);
     const f = chosen(t);
     const range = rangeOf(t);
     const core = coreOf(t);
@@ -301,7 +300,7 @@ export function statesTool(p: Parts): ToolPanel {
     const data: Series = { label: t.name, color: typeof f === "string" ? color : "#6b7280", dash: "", x: t.x, y: t.y, marks: typeof f === "string" ? undefined : "points", hollow: true };
     const common = { yLabel: label, range, view: seen, ownUnit: true, high: true, hint, from: [t] };
     if (typeof f === "string") return { ...common, series: [data], caption: `${what}.` };
-    const series: Series[] = [data, { label: `${GROUND_NAME[w.ground as Ground].replace(" background", "")} background`, color: "#6b7280", dash: "4 2", x: f.x, y: f.under.y }];
+    const series: Series[] = [data, { label: `${GROUND_NAME[f.under.way].replace(" background", "")} background`, color: "#6b7280", dash: "4 2", x: f.x, y: f.under.y }];
     const [main] = lineNames(core);
     const labels = f.states.map((s, i): FigureLabel => {
       const y = f.parts[i].map((v, k) => v + f.under.y[k]);
@@ -316,7 +315,7 @@ export function statesTool(p: Parts): ToolPanel {
       series,
       residuals: { x: f.x, y: f.residuals },
       labels,
-      caption: `${what}, fitted with ${with_}. Circles are the readings, and the black line is the sum of the coloured lines and the ${GROUND_NAME[w.ground as Ground]} (dashed).${f.pair ? ` Each state has two lines, and its energy is that of ${main}.` : ""} ${f.even ? "The residuals are in units of the noise." : "The residuals are in units of the uncertainty that comes from the number of counts."}`,
+      caption: `${what}, fitted with ${with_}. Circles are the readings, and the black line is the sum of the coloured lines and the ${GROUND_NAME[f.under.way]} (dashed).${f.pair ? ` Each state has two lines, and its energy is that of ${main}.` : ""} ${f.even ? "The residuals are in units of the noise." : "The residuals are in units of the uncertainty that comes from the number of counts."}`,
     };
   }
 

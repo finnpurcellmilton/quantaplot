@@ -108,6 +108,19 @@ describe("backgrounds", () => {
     const r = groundOf({ x, y }, "tougaard");
     expect(Math.max(...r.y.map((v, i) => Math.abs(v - under[i])))).toBeLessThan(0.02 * Math.max(...under));
   });
+  it("Shirley: stays between its two ends in noise, and is a straight line where it never settles", () => {
+    let open = 0;
+    for (let k = 1; k <= 40; k++) {
+      const y = counts(x.map((v) => 5000 + 25 * (v - 450)), k);
+      const [r, line] = [groundOf({ x, y }, "shirley"), groundOf({ x, y }, "line").y];
+      expect(Math.min(...r.y)).toBeGreaterThanOrEqual(Math.min(...line) - 1e-9);
+      expect(Math.max(...r.y)).toBeLessThanOrEqual(Math.max(...line) + 1e-9);
+      if (!r.open) continue;
+      open++;
+      expect([r.way, [...r.y]]).toEqual(["line", [...line]]);
+    }
+    expect(open).toBeGreaterThan(10);
+  });
   it("says where a step can't be, and does without one for a flat spectrum", () => {
     const y = x.map((v) => 1000 - 10 * (v - 450) + 500 * lineAt((v - 460) / 1.3, "product", 0));
     expect(groundOf({ x, y }, "shirley").falls).toBe(true);
@@ -270,6 +283,28 @@ describe("composition", () => {
     };
     const [metal] = atomsOf([made(name, 2, [first, second]), made("O 1s", 3, [2.93])], { deeper: 0.75 });
     expect(100 * metal.share.v).toBeCloseTo(40, 0);
+  });
+  const nitrogen = (y: Float64Array, ground: AtomLine["ground"]): AtomLine => {
+    const trace = { ...the(0, "O 1s"), x: grid(393, 407, 0.1), y, raw: undefined, photo: { photon: 1486.6, region: "N 1s" } };
+    return { trace, core: coreIn("N 1s")!, range: stretchOf(trace, coreIn("N 1s")), ground };
+  };
+  it.each(["shirley", "tougaard"] as const)("makes no element out of noise over a %s background that rises, and finds one that is there", (ground) => {
+    const seen = (high: number) => Array.from({ length: 60 }, (_, k) => {
+      const y = counts(grid(393, 407, 0.1).map((v) => 5000 + 36 * (v - 393) + high * Math.exp(-0.5 * ((v - 399.5) / 0.7) ** 2)), k + 1);
+      return atomsOf([linesOf(0)[2], nitrogen(y, ground)], { deeper: 0.75 })[1].clear;
+    }).filter(Boolean).length;
+    expect(seen(0)).toBe(0);
+    expect(seen(1500)).toBe(60);
+  });
+  it("says where a straight line took the place of the Shirley background", () => {
+    // a line that is small beside the rise of the background, without noise
+    const y = grid(393, 407, 0.1).map((v) => 5000 + 200 * (v - 393) + 900 * Math.exp(-0.5 * ((v - 399.5) / 0.7) ** 2));
+    const a = atomsOf([linesOf(0)[1], { ...nitrogen(y, "shirley"), range: [394, 406] }], { deeper: 0.75 });
+    expect([a[1].under.way, a[1].under.open, a[1].clear]).toEqual(["line", true, true]);
+    const r = atomsReport("Film", a, { deeper: 0.75 });
+    expect(r.cautions.join(" ")).toContain("The Shirley background under N 1s didn\u2019t settle");
+    expect(r.steps.join(" ")).toMatch(/N 1s: area \S+( \u00b1 \S+)? over a straight line \(the Shirley background didn\u2019t settle\)/);
+    expect(r.written.method[0].text).toContain("over Shirley and straight backgrounds");
   });
   it("comes out the same from one line of a doublet as from both", () => {
     const [ti, ...rest] = linesOf(0);

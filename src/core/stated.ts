@@ -220,6 +220,7 @@ export interface Stated {
 export function stateReport({ trace: t, core, range, input: o, fit: f, others }: Stated): Report {
   const out: Report = { results: [], steps: [], cautions: [], sources: [], written: { result: "", method: [] } };
   const n = f.states.length;
+  const { way: ground } = f.under;
   const [main, second] = lineNames(core);
   const paired = f.pair !== null;
   const region = regionName(t);
@@ -236,9 +237,9 @@ export function stateReport({ trace: t, core, range, input: o, fit: f, others }:
   /* working */
   const step = (s: string) => out.steps.push(s);
   const span = `${inEv(range[0])} to ${inEv(range[1])} eV`;
-  if (o.ground === "shirley") step(`The background is that of Shirley: at each energy it has gone up by a share of the area of the lines at lower binding energies, since electrons that lost energy are counted higher up. It touches the spectrum at ${span}${f.under.rounds ? `, and was worked out ${f.under.rounds} times until it no longer changed` : ""}.`);
-  if (o.ground === "tougaard") step(`The background is that of Tougaard: every electron can lose the energy T on its way out with a chance that goes as T/(1643 + T^{2})^{2}, T in eV. The sum over all losses is scaled so that it meets the spectrum at ${span}.`);
-  if (o.ground === "line") step(`The background is a straight line between ${span.replace(" to ", " and ")}.`);
+  if (ground === "shirley") step(`The background is that of Shirley: at each energy it has gone up by a share of the area of the lines at lower binding energies, since electrons that lost energy are counted higher up. It touches the spectrum at ${span}${f.under.rounds ? `, and was worked out ${f.under.rounds} times until it no longer changed` : ""}.`);
+  if (ground === "tougaard") step(`The background is that of Tougaard: every electron can lose the energy T on its way out with a chance that goes as T/(1643 + T^{2})^{2}, T in eV. The sum over all losses is scaled so that it meets the spectrum at ${span}.`);
+  if (ground === "line") step(`The background is a straight line between ${span.replace(" to ", " and ")}.`);
   // in a product, each of the two curves makes the other one narrower
   const plain = sizeOf(o.shape, f.mix.v).width;
   const narrower = Math.abs(plain - 1) > 0.0005;
@@ -270,8 +271,8 @@ export function stateReport({ trace: t, core, range, input: o, fit: f, others }:
   if (isMultiplet(core) && core) doubt(`The 2p level of ${core.element} splits into several lines for a single state, with satellites besides, when the metal has unpaired electrons. One doublet for each state is then too simple. Compare with whole spectra of pure compounds.`);
   if (paired && f.states.some((s) => s.x.v + f.pair!.split.v > f.x[f.x.length - 1] - 0.5 * s.width.v)) doubt(`${second || "The second line"} of ${n === 1 ? "this state" : "at least one state"} lies outside the range, or at its end. Widen the range, or fit one line only.`);
   if (core?.split && !paired) doubt(`${core.element} ${core.shell} has two lines for every state. With single lines, the second one of a state can look like a state of its own.`);
-  if (f.under.falls && o.ground !== "line") doubt(`The spectrum is lower at the end with high binding energies, where a ${GROUND_NAME[o.ground]} can only be higher. Another line may lie nearby. Try a straight line.`);
-  if (f.under.open) doubt("The background didn\u2019t settle. Move the ends of the range to places where the spectrum is flat.");
+  if (f.under.falls && ground !== "line") doubt(`The spectrum is lower at the end with high binding energies, where a ${GROUND_NAME[ground]} can only be higher. Another line may lie nearby. Try a straight line.`);
+  if (f.under.open) doubt("The Shirley background didn\u2019t settle, as happens where the lines are weak beside the rise of the background, so a straight line was taken. Move the ends of the range to places where the spectrum is flat.");
   f.states.forEach((s, i) => {
     if (!(s.height.v > 0) || s.share.v < 0.005) doubt(`${name(i)} came out with almost no area. The spectrum doesn\u2019t need it.`);
     else if (s.clear < 6) doubt(`${name(i)} hardly stands out from the noise. It may be nothing but noise.`);
@@ -296,11 +297,11 @@ export function stateReport({ trace: t, core, range, input: o, fit: f, others }:
   const sample = t.photo?.sample && !t.name.includes(t.photo.sample) ? ` of ${t.photo.sample}` : "";
   out.written.result = `${t.name}${sample}: the ${region} region was fitted from ${range[0].toFixed(1)} to ${range[1].toFixed(1)} eV with ${n > 1 ? `${list(what)}, with ${main || "lines"} at ${list(places)} eV and ${list(f.states.map((s) => `${(100 * s.share.v).toFixed(0)}%`))} of the area${each}` : `${what[0]}${f.states[0].name ? "" : ","} with ${main || "the line"} at ${places[0]} eV, ${f.states[0].width.v.toFixed(2)} eV wide`}.`;
   out.written.method.push({
-    text: `XPS lines were fitted by least squares${o.ground === "none" ? "" : ` over a ${o.ground === "line" ? "straight background" : GROUND_NAME[o.ground]}`} with ${o.shape === "product" ? "products" : "sums"} of Gaussian and Lorentzian functions${o.mix === null ? "" : ` (${Math.round(100 * o.mix)}% Lorentzian)`}${o.freeWidths ? "" : n > 1 ? " of one width in each region" : ""}.`,
-    cites: [...(o.ground === "shirley" ? [CITE.shirley] : o.ground === "tougaard" ? [CITE.tougaard] : []), CITE.major],
+    text: `XPS lines were fitted by least squares${ground === "none" ? "" : ` over a ${ground === "line" ? "straight background" : GROUND_NAME[ground]}`} with ${o.shape === "product" ? "products" : "sums"} of Gaussian and Lorentzian functions${o.mix === null ? "" : ` (${Math.round(100 * o.mix)}% Lorentzian)`}${o.freeWidths ? "" : n > 1 ? " of one width in each region" : ""}.`,
+    cites: [...(ground === "shirley" ? [CITE.shirley] : ground === "tougaard" ? [CITE.tougaard] : []), CITE.major],
   });
   if (tails) out.written.method.push({ text: "Lines of metals were given a tail to higher binding energies by a width that varies across the line as a sigmoid.", cites: [CITE.schmid] });
   if (f.pair && core && !o.freeRatio) out.written.method.push({ text: `The ${core.element} ${core.shell} doublet was ${o.freeSplit ? "" : `held at a splitting of ${figure(f.pair.split.v, 3)} eV and `}${o.freeSplit ? "held at " : "at "}an area ratio of ${{ p: "2:1", d: "3:2", f: "4:3" }[core.shell[1]]}.` });
-  out.sources.push(...(o.ground === "shirley" ? [CITE.shirley, CITE.engelhard] : o.ground === "tougaard" ? [CITE.tougaard, CITE.engelhard] : []), CITE.major, ...(tails ? [CITE.schmid] : []), ...(isMultiplet(core) ? [CITE.biesinger] : []));
+  out.sources.push(...(ground === "shirley" ? [CITE.shirley, CITE.engelhard] : ground === "tougaard" ? [CITE.tougaard, CITE.engelhard] : []), CITE.major, ...(tails ? [CITE.schmid] : []), ...(isMultiplet(core) ? [CITE.biesinger] : []));
   return out;
 }

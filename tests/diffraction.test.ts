@@ -238,6 +238,10 @@ describe("peaks", () => {
       expect([name, strong.map((q) => Math.round(q.at))]).toEqual([name, at]);
       for (const q of strong) expect([name, q.at, q.width > 0.7 && q.width < 1]).toEqual([name, q.at, true]);
     }
+    // four lines of covellite between 56 and 60 degrees come out one after the other, and none is wider than a degree
+    const { x, y } = calculated(crystal("CuS, covellite"), Cu, 20, [20, 80]);
+    const { peaks } = xrdPeaks({ x, y: counts(y.map((v) => 100 + 20 * v), 4), xUnit: "2theta", radiation: Cu } as never);
+    expect(peaks.filter((q) => q.width > 1.2).map((q) => [q.at, q.width])).toEqual([]);
   });
   it("are all found when the first guess at them was poor", () => {
     // the hump at 45 degrees starts as two peaks, but is three. Dropping one by one used to end with none of nine

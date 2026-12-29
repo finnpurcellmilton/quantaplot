@@ -264,8 +264,8 @@ function work(p: Points, r: Radiation): PeakFit {
   const fitted = (q: Part): Seen[] => q.peaks.map((k) => ({ at: nearest(p.x, k.at), width: k.width / step, sure: k.sure }));
   let best = fitAll(p, sigma, thin(bulges(p.y, sigma, widest), r, p.x, step), r, step, more);
   let last = best;
-  // what a round leaves standing shows the peaks that hid beside others. The second goes on from the first even where that spoilt something: it often takes both
-  for (let round = 0; round < 2; round++) {
+  // what a round leaves standing shows the peaks that hid beside others. Each goes on from the one before, even where that spoilt something: it often takes two
+  for (let round = 0; round < 3; round++) {
     const rest = p.y.map((v, i) => v - last.total[i]);
     const wide = last.peaks.map((q) => q.width / step);
     const others = bulges(rest, sigma.map((v, i) => Math.hypot(v, 0.03 * Math.max(0, last.total[i] - last.under[i]))), Math.min(widest, 2 * Math.max(6, ...wide)), 6).filter((q) => last.peaks.every((k) => {

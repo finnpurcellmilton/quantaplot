@@ -42,6 +42,24 @@ describe("the methods text", () => {
     expect(text(methods(shown([]), [trace("absorption", CARY), trace("absorption", { ...CARY, scan: "600 nm/min" })], [], "1"))).toContain("at 300 or 600 nm/min");
   });
 
+  it("calls nothing a spectrum that is followed over time or a quantity of its own", () => {
+    const curve = (kind: Spectrum["kind"], xTitle?: string, yTitle?: string, more: Partial<Spectrum> = {}) => ({ ...trace(kind, { instrument: "BioLogic VMP3" }, "other"), xTitle, yTitle, ...more });
+    const all = (list: Shown["traces"], unit: Shown["unit"] = "other") => [caption(shown(list, { unit, labelled: true })), text(methods(shown(list, { unit }), list, [], "1"))];
+    const [charge, how] = all([curve("other", "Time (s)", "Ewe (V)"), curve("other", "Time (s)", "I (mA)")]);
+    expect(charge).toBe("Ewe and I against time for [sample]. Numbers on the curves give the positions of the peaks.");
+    expect(how).toMatch(/^Ewe and I against time were recorded on a BioLogic VMP3\. \[Say how the samples were held, and at which temperature\.\]\n/);
+    for (const s of [charge, how]) expect(s).not.toMatch(/spectr|solvent|path length/i);
+    expect(all([curve("other")])[0]).toMatch(/^\[what was measured\] against \[what it depends on\] for \[sample\]\./);
+    // on an axis that has a name here
+    expect(all([curve("other", undefined, "Photovoltage (V)", { xUnit: "ms" })], "ms")[0]).toMatch(/^Photovoltage against time for \[sample\]\./);
+    // light that is followed at one wavelength still goes through a solution in a cell
+    const [rate, run] = all([curve("absorption", "Time (min)")]);
+    expect(rate).toMatch(/^Absorbance against time for \[sample\] in \[solvent\]\./);
+    expect(run).toMatch(/^Absorbance against time was recorded at \[wavelength\] nm on a BioLogic VMP3 spectrophotometer\. Samples were measured in \[solvent\] at \[temperature\], in cells/);
+    // over wavelengths it is a spectrum, of whatever it may be
+    expect(all([trace("other")], "nm")).toEqual([expect.stringMatching(/^Spectrum of \[sample\] in \[solvent\]\..* bands\.$/), expect.stringMatching(/^Spectra were recorded on \[instrument\]\. .*path length/)]);
+  });
+
   it("describes CD and absorption from one scan in one sentence", () => {
     const t = text(methods(shown([]), [trace("cd", JASCO), trace("absorption", JASCO), trace("ht", JASCO)], [], "1"));
     expect(t).toContain("Absorption and CD spectra were recorded on a JASCO J-810 CD spectrometer at 100 nm/min, with a bandwidth of 1 nm, a response time of 1 s and a reading every 1 nm.");

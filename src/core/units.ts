@@ -53,6 +53,11 @@ export function isInfrared(s: Pick<Spectrum, "x" | "xUnit" | "kind">): boolean {
   return s.xUnit === "cm-1" && INFRARED.has(s.kind) && s.x[0] < 5000 && s.x[s.x.length - 1] <= 16000;
 }
 
+/** Axes that make a spectrum or a pattern of whatever is plotted over them. */
+const SPREAD: ReadonlySet<XUnit> = new Set(["nm", "eV", "cm-1", "raman", "keV", "BE", "2theta", "q", "ppm"]);
+/** Readings over time, temperature or something that only the file has a name for aren't a spectrum, whatever was measured. */
+export const isCurve = (s: Pick<Spectrum, "xUnit" | "kind">): boolean => s.xUnit === "other" || (s.kind === "other" && !SPREAD.has(s.xUnit));
+
 /** The group a trace is plotted with. Infrared shares its units with UV-visible spectra but not its axis. */
 export const groupOf = (s: Pick<Spectrum, "x" | "xUnit" | "kind"> & { nmr?: { nucleus: string }; plane?: { nuclei: [string, string] }; dosy?: { nucleus: string } }): string => {
   if (s.plane) return `2d ${s.plane.nuclei.join(" ")}`;

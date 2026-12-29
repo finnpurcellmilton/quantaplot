@@ -1,6 +1,6 @@
 import { barsShow, type GivenError } from "./bars";
 import { coreOf, isCounted, isPhoto, isSurvey, photonName, photonOf, regionName } from "./photo";
-import { list } from "./labels";
+import { list, yLabel } from "./labels";
 import { nucleusText } from "./nmr";
 import { referenced } from "./nmrsignals";
 import { planeRecorded, planeTreated } from "./planetext";
@@ -18,7 +18,7 @@ import { isSizing, isWeight } from "./sizing";
 import { CITE, type Source } from "./sources";
 import { curveName } from "./sweeps";
 import type { Kind, Recorded, Spectrum, XUnit } from "./types";
-import { isFalling, isInfrared, isPhoton, isTime } from "./units";
+import { isCurve, isFalling, isInfrared, isPhoton, isTime, X_LABEL } from "./units";
 import type { Sentence, Written } from "./working";
 
 /**
@@ -26,7 +26,7 @@ import type { Sentence, Written } from "./working";
  * Anything else is left as a gap in square brackets for the author to fill in.
  */
 
-type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "sizing" | "gas" | "recorded" | "radiation" | "photo" | "calculated" | "fixed" | "nmr" | "plane" | "dosy" | "loop" | "cycle" | "down" | "clock" | "slope" | "hertz"> & Pick<Preparable, "prep" | "averaged"> & Partial<Pick<Spectrum, "yUnit">>;
+type Trace = Pick<Spectrum, "name" | "kind" | "x" | "xUnit" | "sizing" | "gas" | "recorded" | "radiation" | "photo" | "calculated" | "fixed" | "nmr" | "plane" | "dosy" | "loop" | "cycle" | "down" | "clock" | "slope" | "hertz"> & Pick<Preparable, "prep" | "averaged"> & Partial<Pick<Spectrum, "yUnit" | "xTitle" | "yTitle">>;
 
 /** What the figure, or one panel of it, shows and how it was treated. */
 export interface Shown {
@@ -232,6 +232,15 @@ function otherwise({ excited }: Written, measured: Written[]): string[] {
   });
 }
 
+/** "voltage and current against time": what curves show, by the titles of their axes without the units. */
+function followed(traces: Trace[]): { text: string; many: boolean } {
+  const words = (title: string) => title.replace(/\s+(\([^()]*\)|\[[^[\]]*\])$/, "").replace(/^[A-Z](?=[a-z]{3,}( |$))/, (c) => c.toLowerCase());
+  const up = (t: Trace) => words(t.kind !== "other" ? yLabel([t.kind], "none", false, [t.yUnit ?? ""]) : (t.yTitle ?? "[what was measured]"));
+  const across = (t: Trace) => words(t.xUnit !== "other" ? X_LABEL[t.xUnit] : (t.xTitle ?? "[what it depends on]"));
+  const each = unique(traces.map(across)).map((x) => ({ x, up: unique(traces.filter((t) => across(t) === x).map(up)) }));
+  return { text: list(each.map((e) => `${list(e.up)} against ${e.x}`)), many: each.flatMap((e) => e.up).length > 1 };
+}
+
 /** `last` are the kinds of spectra whose excitation is said elsewhere. */
 function describe(s: Shown, lit: Lit, last: Lighted[] = []): string[] {
   const simulated = s.traces.length > 0 && s.traces.every((t) => t.recorded?.simulated);
@@ -255,10 +264,13 @@ function describe(s: Shown, lit: Lit, last: Lighted[] = []): string[] {
     // the ways of a curve that runs back are one curve
     const many = s.traces.filter((t, i) => t.kind !== "irf" && (t.loop === undefined || s.traces.findIndex((o) => o.loop === t.loop) === i)).length > 1;
     const worked = s.traces.filter((t) => t.calculated);
-    const what = electrons ? electronsIn(s.traces) : s.powder ? `X-ray diffraction pattern${many ? "s" : ""}` : s.traces.some((t) => isTime(t.xUnit)) ? `${kinds[0] ? "Photoluminescence decay" : "Instrument response"}${many ? "s" : ""}` : capital(`${list(kinds.filter(Boolean))} spectr${many ? "a" : "um"}`.trim());
+    const curves = s.traces.every(isCurve);
+    // what isn't light has no solvent that anybody could know of
+    const bare = curves && s.traces.every((t) => t.kind === "other");
+    const what = curves ? capital(followed(s.traces).text) : electrons ? electronsIn(s.traces) : s.powder ? `X-ray diffraction pattern${many ? "s" : ""}` : s.traces.some((t) => isTime(t.xUnit)) ? `${has("decay") ? "Photoluminescence decay" : "Instrument response"}${many ? "s" : ""}` : capital(`${list(kinds.filter(Boolean))} spectr${many ? "a" : "um"}`.trim());
     if (s.powder && worked.length === s.traces.length) out.push(`X-ray diffraction pattern${many ? "s" : ""} calculated from ${list(worked.map((t) => t.calculated!))}.`);
     else {
-      out.push(`${what} of ${of}${has("irf") && kinds.length ? ", with the instrument response" : ""}.`);
+      out.push(`${what} ${curves ? "for" : "of"} ${bare ? (simulated ? "simulated samples" : GAPS.sample) : of}${has("irf") && kinds.length ? ", with the instrument response" : ""}.`);
       if (worked.length) out.push(`${list(worked.map((t) => t.name))} ${worked.length > 1 ? "are" : "is"} calculated from ${list(worked.map((t) => t.calculated!))}.`);
     }
     const each = many ? "Each trace is" : "The trace is";
@@ -276,7 +288,7 @@ function describe(s: Shown, lit: Lit, last: Lighted[] = []): string[] {
   }
   out.push(...LIT.filter((k) => !last.includes(k)).flatMap((k) => excitedAt([s], k, lit)));
   if (s.powder?.references.length) out.push(`The bars below mark the lines of ${list(s.powder.references.map((r) => `${r.name} (${r.source})`))}.`);
-  if (s.labelled && !s.own && !s.nmr && !s.traces.every((t) => t.kind === "chrom" || t.kind === "cv" || isThermal(t.kind) || isSizing(t.kind) || isSorption(t.kind))) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : electrons ? "Labels on the peaks name the elements and their levels." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the bands${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
+  if (s.labelled && !s.own && !s.nmr && !s.traces.every((t) => t.kind === "chrom" || t.kind === "cv" || isThermal(t.kind) || isSizing(t.kind) || isSorption(t.kind))) out.push(s.powder ? "Labels over the peaks give their angles or the planes behind them." : electrons ? "Labels on the peaks name the elements and their levels." : s.xrays ? "Labels on the peaks name the elements." : `Numbers on the curves give the positions of the ${s.traces.every(isCurve) ? "peaks" : "bands"}${s.infrared ? ` in ${UNIT[s.unit]}` : ""}.`);
   if (s.barred?.length) out.push(`${capital(barsShow(s.barred))}.`);
   if (s.strip) out.push(`The coloured bar shows the ${s.unit === "nm" ? "wavelengths" : "energies"} of visible light.`);
   for (const [n, what] of [[s.shaded, "shaded part"], [s.boxes, "box"], [s.circles, "circle"], [s.arrows, "arrow"]] as const) {
@@ -733,9 +745,9 @@ function recording(traces: Trace[], lit: Lit): Sentence[] {
   if (traces.some((t) => t.recorded?.simulated)) out.push({ text: `${traces.every((t) => t.recorded?.simulated) ? "The data are" : "Some of the data are"} simulated examples that come with Quantaplot.` });
   const all = traces.filter((t) => !t.recorded?.simulated);
   const real = all.filter((t) => !isInfrared(t) && t.xUnit !== "raman" && t.xUnit !== "name" && t.kind !== "edx" && !isPhoto(t) && t.kind !== "xrd" && t.kind !== "nmr" && t.kind !== "chrom" && t.xUnit !== "V" && !isThermal(t.kind) && !isSizing(t.kind) && !isSorption(t.kind) && !isImpedance(t.kind));
-  const runs: { what: string[]; name?: string; instrument: string; rest: string }[] = [];
-  for (const g of GROUPS) {
-    const mine = real.filter((t) => g.kinds.includes(t.kind));
+  const runs: { what: string[]; how: string; name?: string; instrument: string; rest: string }[] = [];
+  for (const [g, curve] of GROUPS.flatMap((q) => [[q, false], [q, true]] as const)) {
+    const mine = real.filter((t) => g.kinds.includes(t.kind) && isCurve(t) === curve);
     for (const name of unique(mine.map((t) => t.recorded?.instrument))) {
       const these = mine.filter((t) => t.recorded?.instrument === name);
       const r = these.map((t): Recorded => t.recorded ?? {});
@@ -753,17 +765,22 @@ function recording(traces: Trace[], lit: Lit): Sentence[] {
       if (g.kinds[0] === "emission") rest += `, with excitation at ${wavelengthOf(these, GAPS.excitation, lit)} and ${slits}`;
       if (g.kinds[0] === "excitation" && these.some((t) => waveOf(t, lit) !== undefined)) rest += `, with detection at ${wavelengthOf(these, GAPS.detection, lit)} and ${slits}`;
       if (g.kinds[0] === "decay") rest += `, with excitation at ${wavelengthOf(these, GAPS.pulse, lit)} and detection at ${GAPS.detection} nm`;
-      const what = g.kinds[0] === "decay" ? "photoluminescence decays" : g.what;
+      if (curve) {
+        // light that is followed over time is that of one wavelength
+        const { text, many } = followed(these);
+        runs.push({ what: [text], how: `${many ? "were" : "was"} recorded${g.what && " at [wavelength] nm"}`, name, instrument: g.instrument, rest });
+        continue;
+      }
+      const [what, how] = g.kinds[0] === "decay" ? ["photoluminescence decays", "were recorded by [time-correlated single-photon counting]"] : [g.what, "spectra were recorded"];
       // a CD spectrometer records absorption in the same scan, which is one sentence and not two
-      const same = name && g.what && runs.find((q) => q.name === name && q.rest === rest);
+      const same = name && what && runs.find((q) => q.name === name && q.rest === rest && q.how === how);
       if (same) Object.assign(same, { what: [...same.what, what], instrument: g.instrument });
-      else runs.push({ what: [what], name, instrument: g.instrument, rest });
+      else runs.push({ what: [what], how, name, instrument: g.instrument, rest });
     }
   }
-  for (const { what, name, instrument, rest } of runs) {
-    const decays = what[0].endsWith("decays");
+  for (const { what, how, name, instrument, rest } of runs) {
     const on = name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}${name.includes("[") ? "" : ` ${instrument}`}`.trim() : "[instrument]";
-    out.push({ text: `${capital(`${list(what)}${decays ? "" : " spectra"}`.trim())} were recorded ${decays ? "by [time-correlated single-photon counting] " : ""}on ${on}${rest}.` });
+    out.push({ text: `${capital(`${list(what)} ${how}`.trim())} on ${on}${rest}.` });
   }
   if (real.some((t) => t.kind === "irf")) out.push({ text: "The instrument response was recorded with [a scattering sample]." });
   for (const name of unique(all.filter((t) => t.kind === "edx").map((t) => t.recorded?.instrument))) {
@@ -779,7 +796,9 @@ function recording(traces: Trace[], lit: Lit): Sentence[] {
   out.push(...scattered(all.filter((t) => isSizing(t.kind))));
   out.push(...takenUp(all.filter((t) => isSorption(t.kind))));
   out.push(...resonance(all.filter((t) => t.nmr)), ...planeRecorded(all.filter((t) => t.plane || t.dosy), GAPS.medium));
-  if (real.length) out.push({ text: `Samples were measured in ${GAPS.medium} at [temperature], in cells with a path length of [path length].` });
+  const bare = real.filter((t) => isCurve(t) && t.kind === "other").length;
+  if (real.length > bare) out.push({ text: `Samples were measured in ${GAPS.medium} at [temperature], in cells with a path length of [path length].` });
+  if (bare) out.push({ text: "[Say how the samples were held, and at which temperature.]" });
   for (const name of unique(all.filter((t) => t.xUnit === "raman").map((t) => t.recorded?.instrument))) {
     out.push({ text: `Raman spectra were recorded on ${name ? `${/^[aeiou]/i.test(name) ? "an" : "a"} ${name}` : "[instrument]"} with a laser at [laser wavelength] nm and [laser power] at the sample, as the mean of [number] scans of [time] each. Samples were measured as [powders, films or solutions].` });
   }

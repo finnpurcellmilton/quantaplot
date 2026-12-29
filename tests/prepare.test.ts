@@ -181,6 +181,19 @@ describe("what is written about it", () => {
     expect(preparation([c])).toEqual([]);
   });
 
+  it("calls each trace what it is", () => {
+    const said = (kind: Kind, xUnit: Preparable["xUnit"]) => {
+      const t = { ...trace((v) => v, kind), xUnit };
+      setPrep(t, { times: 2 });
+      return preparation([t])[0].text;
+    };
+    expect(said("absorption", "nm")).toMatch(/^The spectrum was multiplied by 2/);
+    expect(said("chrom", "min")).toMatch(/^The chromatogram was/);
+    expect(said("xrd", "2theta")).toMatch(/^The diffraction pattern was/);
+    expect(said("other", "other")).toMatch(/^The curve was/);
+    expect(said("other", "nm")).toMatch(/^The spectrum was/);
+  });
+
   it("follows a mean back to what it was made from", () => {
     const mean = { ...trace(() => 1), name: "Mean", averaged: [a, b].map(asMember) };
     expect(JSON.stringify(mean.averaged)).not.toContain('"y"');

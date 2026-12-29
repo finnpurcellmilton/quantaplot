@@ -11,7 +11,7 @@ import { curveName } from "./sweeps";
 import { isPercent } from "./tauc";
 import { massOf } from "./thermal";
 import { inOrder, type Kind, type Recorded, type Spectrum, type XUnit } from "./types";
-import { convertX, isHeat, isInfrared, isPhoton, isTime } from "./units";
+import { convertX, isCurve, isHeat, isInfrared, isPhoton, isTime } from "./units";
 import type { Sentence } from "./working";
 
 /*
@@ -634,11 +634,11 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
     const [own, other] = kind === "emission" ? ["emission", "excitation"] : ["excitation", "emission"];
     add(`inner ${i.name} ${i.path} ${i.cell} ${i.fixed} ${kind}`, name, (of, many) => `${of} ${many ? "were" : "was"} corrected for the inner filter effect, by multiplying by antilog[(A_{ex} + A_{em})/2], where A_{ex} and A_{em} are the absorbances (${i.name}) at the wavelengths of excitation and emission, for the ${figureOf(i.cell)} cm of the fluorescence cell${i.cell === i.path ? "" : ` and measured over ${figureOf(i.path)} cm`}. The wavelength of ${other} was ${figureOf(i.fixed)} nm, and that of ${own} was scanned.`, [CITE.kothawala]);
   }
-  for (const { name, kind, prep: p } of all) {
+  for (const { name, kind, xUnit, prep: p } of all) {
     if (!p?.blank) continue;
     const { name: blank, times } = p.blank;
     if (isLight({ kind })) add(`divide ${blank}`, name, (of, many) => `${of} ${many ? "were" : "was"} divided by that of a blank (${blank}).`);
-    else add(`blank ${blank} ${times}`, name, (of) => `The ${noun({ kind })} of a blank (${blank})${times === 1 ? "" : `, multiplied by ${times},`} was subtracted from ${lower(of)}.`);
+    else add(`blank ${blank} ${times}`, name, (of) => `The ${noun({ kind, xUnit })} of a blank (${blank})${times === 1 ? "" : `, multiplied by ${times},`} was subtracted from ${lower(of)}.`);
   }
   for (const { name, kind, xUnit, prep: p } of all) if (p?.flip && canCharge({ kind, xUnit })) add(`flip ${p.down}`, name, (of) => `The current was turned over in ${lower(of)}, so that oxidation gives a ${p.down ? "negative" : "positive"} one.`);
   for (const { name, kind, prep: p } of all) if (p?.flip && kind === "dsc") add("turn", name, (of) => `The heat flow was turned over in ${lower(of)}, because the file gives heat that is set free as negative.`);
@@ -676,6 +676,7 @@ function steps(all: Shown[], alone: boolean): Sentence[] {
   });
 }
 
-const noun = (t: Pick<Spectrum, "kind">): string => (t.kind === "cv" ? "voltammogram" : t.kind === "iv" ? "current\u2013voltage curve" : t.kind === "dsc" ? "DSC curve" : t.kind === "tga" ? "TGA curve" : t.kind === "dtg" ? "DTG curve" : isImpedance(t.kind) ? "impedance spectrum" : "spectrum");
+const NOUN: Partial<Record<Spectrum["kind"], string>> = { cv: "voltammogram", iv: "current\u2013voltage curve", dsc: "DSC curve", tga: "TGA curve", dtg: "DTG curve", eis: "impedance spectrum", chrom: "chromatogram", xrd: "diffraction pattern" };
+const noun = (t: Pick<Spectrum, "kind" | "xUnit">): string => NOUN[t.kind] ?? (isCurve(t) ? "curve" : "spectrum");
 const plural = (s: string): string => (s.endsWith("spectrum") ? s.replace(/um$/, "a") : `${s}s`);
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);

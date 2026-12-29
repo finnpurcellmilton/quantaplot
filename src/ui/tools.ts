@@ -351,7 +351,7 @@ export const drafts = createDrafts($("drafts"), $<HTMLInputElement>("keep-draft"
       dispatchEvent(new Event("storage"));
     };
     change((k) => localStorage.removeItem(k));
-    offer("The looks and the ways to read tables that were kept in this browser are gone as well.", "Bring them back", async () => change((k, was) => localStorage.setItem(k, was)));
+    offer("The styles and the ways to read tables that were kept in this browser are gone as well.", "Bring them back", async () => change((k, was) => localStorage.setItem(k, was)));
   },
   // the same way as a file, so that nothing is taken on trust, and what older versions wrote is understood
   async open(work, by) {

@@ -138,7 +138,7 @@ export function controls(): void {
   if (ohms) $("l-tint").hidden = true;
   const apart = $("two-axes");
   apart.hidden = (own !== null && !bars) || (bars && isStack(select("bars-as").value as BarStyle)) || !(two || (now.group !== "infrared" && clash()));
-  apart.textContent = two ? "One vertical axis again" : "Give them an axis each";
+  apart.textContent = two ? "Use one vertical axis" : "Use two vertical axes";
   const offered = own?.ownUnit || flat ? [] : offersAbove();
   if (!own && select("above").value && !offered.includes(select("above").value)) select("above").value = "";
   $("l-above").hidden = !offered.length;

@@ -539,8 +539,8 @@ export function draw(): void {
   if (!series.length && !own) messages.push(several() ? "Nothing is plotted in this panel yet. Tick traces in the list, or open more files." : "Every trace is hidden. Tick one in the list to plot it.");
   if (own?.warning) messages.push(own.warning);
   if (failed.length) messages.push(`Not normalised, because there is no positive signal to divide by there: ${failed.length > 8 ? `${failed.length} traces` : failed.join(", ")}.`);
-  else if (different && now.normalise === "none") messages.push("These traces are in different units, so their heights can't be compared. Normalise them, or give them an axis each.");
-  else if (different && !now.normaliseChosen) messages.push("Normalised, because these traces are in different units. You can also give them an axis each.");
+  else if (different && now.normalise === "none") messages.push("These traces are in different units, so their heights can't be compared. Normalise them, or use two vertical axes.");
+  else if (different && !now.normaliseChosen) messages.push("Normalised, because these traces are in different units. You can also use two vertical axes.");
   const ramp = own && now.group !== BARS ? null : rampNow();
   if (ramp?.what && shown().some((t) => !t.color && ramp.at.has(stepOf(t)))) messages.push(`Coloured from blue to red by the ${WHAT[ramp.what]} in the names. You can choose other colours under Settings.`);
   // every decay has channels without counts, and the curves of a tool are no readings

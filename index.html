@@ -169,8 +169,8 @@
             <label>Lowest contour <input type="range" id="plane-low" min="-12" max="20" step="1" value="0" /></label>
             <label class="check" id="l-plane-down"><input type="checkbox" id="plane-down" checked /> Show negative peaks</label>
             <label class="check" id="l-plane-diagonal"><input type="checkbox" id="plane-diagonal" checked /> Show the diagonal</label>
-            <label>Along the top <select id="plane-over"><option value="auto">To suit it</option></select></label>
-            <label>On the left <select id="plane-beside"><option value="auto">To suit it</option></select></label>
+            <label>Along the top <select id="plane-over"><option value="auto">Automatic</option></select></label>
+            <label>On the left <select id="plane-beside"><option value="auto">Automatic</option></select></label>
           </fieldset>
         </div>
         <div class="set">
@@ -199,7 +199,7 @@
               <button type="button" id="shorter">Shorter peaks</button>
               <input type="hidden" id="tall" value="1" />
             </div>
-            <button type="button" id="two-axes" hidden>Give them an axis each</button>
+            <button type="button" id="two-axes" hidden>Use two vertical axes</button>
           </fieldset>
           <label class="check one" id="l-xlog" hidden><input type="checkbox" id="xlog" checked /> Logarithmic horizontal axis</label>
           <label class="check one" id="l-log"><input type="checkbox" id="log" /> Logarithmic vertical axis</label>
@@ -222,19 +222,19 @@
               </select>
             </label>
             <div class="pair">
-              <label>Across, number every <input type="number" id="xstep" min="0" step="any" placeholder="auto" /></label>
-              <label>Up, number every <input type="number" id="ystep" min="0" step="any" placeholder="auto" /></label>
+              <label>Horizontal axis, ticks every <input type="number" id="xstep" min="0" step="any" placeholder="auto" /></label>
+              <label>Vertical axis, ticks every <input type="number" id="ystep" min="0" step="any" placeholder="auto" /></label>
             </div>
             <div class="pair" id="l-gap">
-              <label>Leave out, from <input type="number" id="g0" step="any" /></label>
+              <label>Axis break, from <input type="number" id="g0" step="any" /></label>
               <label>to <input type="number" id="g1" step="any" /></label>
             </div>
           </details>
           <label id="l-frame">Frame
             <select id="frame">
-              <option value="auto">To suit the data</option>
-              <option value="box">Closed, marks outside</option>
-              <option value="inside">Closed, marks inside</option>
+              <option value="auto">Automatic</option>
+              <option value="box">Closed, ticks outside</option>
+              <option value="inside">Closed, ticks inside</option>
               <option value="axes">Only the axes</option>
               <option value="line">Only the horizontal axis</option>
             </select>
@@ -254,7 +254,7 @@
           </label>
           <label class="one" hidden>Error bars
             <select id="bars-error">
-              <option value="auto">To suit the numbers</option>
+              <option value="auto">Automatic</option>
               <option value="sd">Standard deviation</option>
               <option value="se">Standard error of the mean</option>
               <option value="ci">95% confidence interval</option>
@@ -290,7 +290,7 @@
           </label>
           <label id="l-amps" class="one" hidden>Give currents in
             <select id="amps">
-              <option value="auto">What suits them</option>
+              <option value="auto">Automatic</option>
               <option value="A">A</option>
               <option value="mA">mA</option>
               <option value="μA">μA</option>
@@ -300,7 +300,7 @@
           </label>
           <label id="l-ohms" class="one" hidden>Give impedances in
             <select id="ohms">
-              <option value="auto">What suits them</option>
+              <option value="auto">Automatic</option>
               <option value="m">mΩ</option>
               <option value="1">Ω</option>
               <option value="k">kΩ</option>
@@ -310,27 +310,27 @@
           </label>
           <label class="check one" id="l-equal" hidden><input type="checkbox" id="equal" checked /> Same scale on both axes</label>
           <label class="check one" id="l-decades" hidden><input type="checkbox" id="decades" /> Write frequencies at some points</label>
-          <label id="l-exo" class="one" hidden>Heat that is set free (exo)
+          <label id="l-exo" class="one" hidden>Exothermic heat flow
             <select id="exo">
-              <option value="auto">As the instrument draws it</option>
+              <option value="auto">Automatic (as the instrument draws it)</option>
               <option value="up">Points up</option>
               <option value="down">Points down</option>
             </select>
           </label>
           <label id="l-taken" class="one" hidden>Give amounts in
             <select id="taken">
-              <option value="auto">What is usual</option>
+              <option value="auto">Automatic</option>
               <option value="cm3/g">cm³(STP)/g</option>
               <option value="mmol/g">mmol/g</option>
               <option value="mg/g">mg/g</option>
             </select>
           </label>
           <label class="check one" id="l-flat" hidden><input type="checkbox" id="flat" /> Take off the baseline</label>
-          <label class="check one" id="l-stack" hidden><input type="checkbox" id="stack" /> Move the traces apart</label>
-          <label id="l-spacing" class="one" hidden>Distance (%) <input type="number" id="spacing" min="0" max="500" step="10" value="100" /></label>
+          <label class="check one" id="l-stack" hidden><input type="checkbox" id="stack" /> Stack the traces</label>
+          <label id="l-spacing" class="one" hidden>Offset (%) <input type="number" id="spacing" min="0" max="500" step="10" value="100" /></label>
           <label class="one" id="l-marks">Draw as
             <select id="marks">
-              <option value="auto">To suit the data</option>
+              <option value="auto">Automatic</option>
               <option value="line">Lines</option>
               <option value="points">Points</option>
               <option value="both">Points and lines</option>
@@ -341,7 +341,7 @@
           </label>
           <label class="one" id="l-colors">Colours
             <select id="colors">
-              <option value="auto">To suit the names</option>
+              <option value="auto">Automatic (by the names)</option>
               <option value="distinct">Distinct, for different samples</option>
               <option value="heat">Blue to red, for a series</option>
               <option value="ordered">Light to dark, for a series</option>
@@ -351,15 +351,15 @@
           </label>
           <label class="check one" id="l-by-name" title="For what was measured of one sample, in all panels" hidden><input type="checkbox" id="by-name" checked /> Same name, same colour</label>
           <label class="check one" id="l-old-colors" title="This work was saved with them. The newer colours are easier to tell apart, also for colour-blind people, and the newer lines and points run together less" hidden><input type="checkbox" id="old-colors" /> Colours and lines of version 0.34</label>
-          <label class="one" id="l-legend">Key
+          <label class="one" id="l-legend">Legend
             <select id="legend">
-              <option value="auto">Where it hides nothing</option>
+              <option value="auto">Automatic (where it hides nothing)</option>
               <option value="tr">Top right</option>
               <option value="tl">Top left</option>
               <option value="br">Bottom right</option>
               <option value="bl">Bottom left</option>
               <option value="out">Outside, on the right</option>
-              <option value="along">On the traces, once they are moved apart</option>
+              <option value="along">On the traces, once they are stacked</option>
               <option value="none">None</option>
             </select>
           </label>
@@ -413,7 +413,7 @@
           </label>
           <label>Shape
             <select id="ratio">
-              <option value="auto">To suit what is in it</option>
+              <option value="auto">Automatic</option>
               <option value="0.76">Standard</option>
               <option value="1">Square</option>
               <option value="0.55">Wide</option>
@@ -425,7 +425,7 @@
           </div>
           <p id="thin" class="small" hidden></p>
         </div>
-        <details id="looks"><summary>Use this look again</summary></details>
+        <details id="looks"><summary>Save this style for other figures</summary></details>
 
         <div id="save">
           <h3>Save</h3>

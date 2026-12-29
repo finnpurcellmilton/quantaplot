@@ -85,7 +85,7 @@ const TOOLS: [Tool, string, string][] = [
   ["dots", "Dot size", "Diameter and concentration of dots"],
   ["yield", "Quantum yield", "Against a reference dye, or in a sphere"],
   ["sphere", "Quantum yield in a sphere", ""],
-  ["g", "g-factor", "Dissymmetry factor. Needs CD and absorbance"],
+  ["g", "g-factor", "Dissymmetry, from CD and absorbance"],
   ["life", "Lifetime", "One to three exponentials, or a spread"],
   ["formula", "Fit a formula", "Your own, or one from a list"],
   ["series", "Series", "Calibration, kinetics, quenching, binding"],

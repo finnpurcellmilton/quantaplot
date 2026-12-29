@@ -281,7 +281,7 @@ export function diffusionTool(p: Parts): DiffusionTool {
       yLabel: "I/I_{0}",
       ownUnit: true,
       from: [t],
-      hint: "Each line is a fit. The numbers in the key are D in 10\u207b\u00b9\u2070 m\u00b2/s. Tick the signals to show in the table below.",
+      hint: "Each line is a fit. The numbers in the legend are D in 10\u207b\u00b9\u2070 m\u00b2/s. Tick the signals to show in the table below.",
       caption: `Decay of signals in the ${t.dosy.nucleus === "1H" ? "^{1}H" : t.dosy.nucleus.replace(/^(\d+)/, "^{$1}")} NMR spectrum of ${t.recorded?.simulated ? t.name.replace(/ \(simulated\)$/, "").replace(/^.*? of /, "") : GAPS.sample} in ${t.dosy.solvent ? (SOLVENT[t.dosy.solvent]?.text ?? t.dosy.solvent) : GAPS.medium} with the strength of the field gradient g. Lines are fits of I = I_{0} exp(\u2212D(\u03b3g\u03b4)^{2}\u0394\u2032)${all.some((r) => r.part.two) ? ", or of the sum of two such decays" : ""}. The key gives D in 10^{\u221210} m^{2}/s.`,
     };
   }

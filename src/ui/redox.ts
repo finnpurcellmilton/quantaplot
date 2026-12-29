@@ -96,7 +96,7 @@ export function redoxTools(p: Parts): RedoxTools {
         set.trace = Number(v);
         again();
       })),
-      field("Measure currents from", choice([["best", "What suits each peak"], ["line", "A straight line"]], set.under, "What peak currents are measured from", (v) => {
+      field("Measure currents from", choice([["best", "Automatic (for each peak)"], ["line", "A straight line"]], set.under, "What peak currents are measured from", (v) => {
         set.under = v as typeof set.under;
         again();
       })),

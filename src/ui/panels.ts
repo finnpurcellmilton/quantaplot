@@ -435,7 +435,7 @@ export function panelBar(): void {
             now.unsaved = true;
             draw();
           };
-          const free = el("button", { type: "button", className: "quiet", onclick: () => setInset(i, { ...now.panels[i].inset!, at: undefined }) }, "Place it for me");
+          const free = el("button", { type: "button", className: "quiet", onclick: () => setInset(i, { ...now.panels[i].inset!, at: undefined }) }, "Place it automatically");
           return el(
             "li", { className: inset ? "inside" : "" }, el("b", {}, inset ? "\u21b3" : beside() > 1 ? letterOf(placeOf(now.panels, i), letters) : ""), el("button", { type: "button", className: "quiet open", onclick: () => openPanel(i) }, rich(names)), remove,
             el("div", { className: "more" }, button("\u2191", `Move ${lower(name)} earlier`, -1), button("\u2193", `Move ${lower(name)} later`, 1), ...(inset ? [size] : beside() > 1 ? [el("label", { className: "check" }, wide, " Full width")] : [])),

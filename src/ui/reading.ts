@@ -155,7 +155,7 @@ export async function askHow({ leaves, file, source, now, remarks, said, others,
     controls.replaceChildren(
       ...(leaves.length > 1 ? [pick("Sheet", leaves.map((l, i) => [String(i), l.title]), String(way.leaf), (v) => (way = startWith(leaves, places.filter((p) => p.sheet === leaves[Number(v)].title), Number(v))))] : []),
       ...(leaf.rows && way.sep === "\t" ? [] : [pick("The cells are parted by", SEPARATORS, way.sep, (v) => (way = { ...freshWay(leaves, way.leaf, v), ...(way.decimal && { decimal: way.decimal }) }))]),
-      pick("Decimals are written", [["", `As they look${looks() ? `, 1${looks()}5` : ""}`], [".", "With a point, 1.5"], [",", "With a comma, 1,5"]], way.decimal ?? "", (v) => {
+      pick("Decimals are written", [["", `Automatic${looks() ? ` (1${looks()}5)` : ""}`], [".", "With a point, 1.5"], [",", "With a comma, 1,5"]], way.decimal ?? "", (v) => {
         const { decimal: _, ...rest } = way;
         way = v ? { ...rest, decimal: v as Mark } : rest;
       }),
@@ -317,7 +317,7 @@ export async function askHow({ leaves, file, source, now, remarks, said, others,
     more,
     // always in sight: a window of a laptop is lower than all of this
     el("div", { className: "row end" }, el("div", { className: "ticks" }, el("label", { className: "check" }, keep, keepText),
-      ...(others ? [el("label", { className: "check" }, also, el("span", {}, others === 1 ? "Read the other open file in this way too, if it is like this one." : `Read the ${others} other open files in this way too, as far as they are like this one.`))] : [])), ...(said ? [el("button", { type: "submit", className: "quiet", id: "read-auto", onclick: () => (auto = true) }, "Let Quantaplot read it by itself")] : []), cancel(), take),
+      ...(others ? [el("label", { className: "check" }, also, el("span", {}, others === 1 ? "Read the other open file in this way too, if it is like this one." : `Read the ${others} other open files in this way too, as far as they are like this one.`))] : [])), ...(said ? [el("button", { type: "submit", className: "quiet", id: "read-auto", onclick: () => (auto = true) }, "Read it automatically")] : []), cancel(), take),
   );
   if (!(await ask(form, controls.querySelector<HTMLElement>("select, input") ?? take))) return null;
   if (auto) return "auto";

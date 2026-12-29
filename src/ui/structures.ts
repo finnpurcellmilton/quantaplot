@@ -96,7 +96,7 @@ export function createStructures(host: StructuresHost) {
           m.named = shown.checked;
           host.redraw();
         };
-        const back = el("button", { type: "button", className: "quiet", onclick: () => ((m.at = {}), host.redraw()) }, "Place it for me");
+        const back = el("button", { type: "button", className: "quiet", onclick: () => ((m.at = {}), host.redraw()) }, "Place it automatically");
         return el(
           "li",
           {},

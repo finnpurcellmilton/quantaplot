@@ -19,7 +19,7 @@ export interface StyleHost {
   move(t: Trace, by: -1 | 1): void;
 }
 
-const SHAPES: [string, string][] = [["", "Any shape"], ["0", "\u25cf Circles"], ["1", "\u25a0 Squares"], ["2", "\u25b2 Triangles"], ["3", "\u25c6 Diamonds"]];
+const SHAPES: [string, string][] = [["", "Automatic shape"], ["0", "\u25cf Circles"], ["1", "\u25a0 Squares"], ["2", "\u25b2 Triangles"], ["3", "\u25c6 Diamonds"]];
 
 export function styleOf(t: Trace, host: StyleHost): HTMLElement {
   const set = (part: Partial<TraceStyle>) => {
@@ -29,11 +29,11 @@ export function styleOf(t: Trace, host: StyleHost): HTMLElement {
   };
   const s = t.style ?? {};
   const named = t.loop === undefined ? t.name : curveName(t.name);
-  const line = choice([["", "Usual line"], ["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"], ["dashdot", "Dash and dot"]], s.line ?? "", `Line of ${named}`, (v) => set({ line: (v || undefined) as TraceStyle["line"] }));
+  const line = choice([["", "Automatic line"], ["solid", "Solid"], ["dashed", "Dashed"], ["dotted", "Dotted"], ["dashdot", "Dash and dot"]], s.line ?? "", `Line of ${named}`, (v) => set({ line: (v || undefined) as TraceStyle["line"] }));
   const width = el("input", { type: "number", min: "0.25", max: "10", step: "0.25", value: s.width === undefined ? "" : String(s.width), placeholder: host.width() });
   width.setAttribute("aria-label", `Width of the line of ${named}, in points`);
   width.oninput = () => set({ width: Number(width.value) >= 0.1 ? Number(width.value) : undefined });
-  const marks = choice([["", "Usual"], ["line", "Line"], ["points", "Points"], ["both", "Points and line"]], s.marks ?? "", `Draw ${named} as`, (v) => set({ marks: (v || undefined) as TraceStyle["marks"] }));
+  const marks = choice([["", "Automatic"], ["line", "Line"], ["points", "Points"], ["both", "Points and line"]], s.marks ?? "", `Draw ${named} as`, (v) => set({ marks: (v || undefined) as TraceStyle["marks"] }));
   const shape = choice(SHAPES, s.shape === undefined ? "" : String(s.shape), `Points of ${named}`, (v) => set({ shape: v === "" ? undefined : Number(v) }));
   const check = (label: string, key: "hollow" | "shade") => {
     const c = el("input", { type: "checkbox", checked: s[key] === true });

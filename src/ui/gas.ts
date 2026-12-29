@@ -144,7 +144,7 @@ export function gasTools(p: Parts): GasTools {
       if (bet.from || bet.to) form.append(el("button", { type: "button", className: "quiet", onclick: () => {
         [bet.from, bet.to] = ["", ""];
         again();
-      } }, "Find the range"));
+      } }, "Suggest a range"));
     },
     result() {
       const all = wet();

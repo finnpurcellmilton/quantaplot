@@ -205,7 +205,7 @@ export function statesTool(p: Parts): ToolPanel {
       return el("tr", {}, ...[name, at, box("held", "Hold"), box("tail", "Tail for"), off].map((c) => el("td", {}, c)));
     });
     const more = el("button", { type: "button", className: "quiet", id: "add-state", onclick: () => (own(t).rows.push({ name: "", at: "", held: false, tail: false }), again()) }, "Add a state");
-    const back = el("button", { type: "button", className: "quiet", onclick: () => ((own(t).rows = []), again()) }, "Let the program place them");
+    const back = el("button", { type: "button", className: "quiet", onclick: () => ((own(t).rows = []), again()) }, "Place them automatically");
     return el("div", { className: "wide" }, table(["State", "Starts at (eV)", "Held there", "Tail of a metal", ""], body, "state-rows"), el("div", { className: "row" }, ...(w.rows.length < MOST ? [more] : []), back));
   }
 

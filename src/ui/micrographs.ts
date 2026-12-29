@@ -838,7 +838,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
         p.search = { ...p.search, dark: v === "dark" };
         refresh();
       })),
-      ...(probe ? [] : [field("Shape", choice([["", "Read from the picture"], ["round", "Round, like balls"], ["flat", "Flat, like plates or cubes"]], p.search.shape ?? "", "Shape of the particles", (v) => {
+      ...(probe ? [] : [field("Shape", choice([["", "Automatic (from the picture)"], ["round", "Round, like balls"], ["flat", "Flat, like plates or cubes"]], p.search.shape ?? "", "Shape of the particles", (v) => {
         p.search = { ...p.search, shape: v === "round" || v === "flat" ? v : undefined };
         refresh();
       }))]),
@@ -1292,11 +1292,11 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
       ...(known && bar.on
         ? [
             field(`Length of the bar (${shows(p) === "pattern" || isPattern(p) ? "nm\u207b\u00b9" : "nm"})`, length),
-            field("Corner", choice([["auto", "The emptiest"], ["br", "Bottom right"], ["bl", "Bottom left"], ["tr", "Top right"], ["tl", "Top left"]], bar.at, "Corner of the scale bar", (v) => {
+            field("Corner", choice([["auto", "Automatic (the emptiest)"], ["br", "Bottom right"], ["bl", "Bottom left"], ["tr", "Top right"], ["tl", "Top left"]], bar.at, "Corner of the scale bar", (v) => {
               bar.at = v;
               host.redraw();
             })),
-            field("Colour", choice([["auto", "To suit the picture"], ["white", "White"], ["black", "Black"], ["box", "Black on white"]], bar.color, "Colour of the scale bar", (v) => {
+            field("Colour", choice([["auto", "Automatic"], ["white", "White"], ["black", "Black"], ["box", "Black on white"]], bar.color, "Colour of the scale bar", (v) => {
               bar.color = v;
               host.redraw();
             })),

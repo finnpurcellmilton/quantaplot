@@ -244,8 +244,8 @@ export function createPlanes(host: PlanesHost) {
       const nucleus = of[0].plane?.nuclei[along === "x" ? 0 : 1];
       const fit = fitting(of[0], along);
       const bare = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
-      const own = dosy && along === "x" ? "The spectrum with the weakest gradient" : "Outline of the map";
-      const options: [string, string][] = dosy ? [["auto", own], ["none", "Nothing"]] : [["auto", fit ? `To suit it (${bare(fit.name)})` : `To suit it (${own.toLowerCase()})`], ["own", own], ...candidates(nucleus!).map((t): [string, string] => [String(t.id), bare(t.name)]), ["none", "Nothing"]];
+      const own = dosy && along === "x" ? "The spectrum with the weakest gradient" : "Projection of the map";
+      const options: [string, string][] = dosy ? [["auto", own], ["none", "Nothing"]] : [["auto", fit ? `Automatic (${bare(fit.name)})` : `Automatic (${own.toLowerCase()})`], ["own", own], ...candidates(nucleus!).map((t): [string, string] => [String(t.id), bare(t.name)]), ["none", "Nothing"]];
       const now = options.some(([v]) => v === select.value) ? select.value : "auto";
       select.replaceChildren(...options.map(([v, text]) => el("option", { value: v, textContent: text })));
       select.value = now;

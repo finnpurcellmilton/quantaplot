@@ -3178,7 +3178,7 @@ async function styling() {
   await look.locator('[aria-label^="Move"][aria-label$="up"]').click();
   check("traces change places in the list and the key", (await page.locator("#list .name").first().inputValue()) === "made up (PL intensity)" && (await words()).indexOf(">made up (PL intensity)") < (await words()).indexOf(">made up (Absorbance)"));
   await look.getByText("Left axis").click();
-  check("a trace moves to the other axis", (await page.locator("#two-axes").innerText()) === "Give them an axis each");
+  check("a trace moves to the other axis", (await page.locator("#two-axes").innerText()) === "Use two vertical axes");
   await page.click("#two-axes");
   await page.selectOption("#colors", "heat");
   await page.selectOption("#colors", "distinct");
@@ -5066,7 +5066,7 @@ async function nmr2d() {
   check("which isn't red beside an orange one", (await lines()).map(([c]) => c).join() === "#f45600,#257de0", JSON.stringify(await lines()));
   await tint.fill(usual);
   await settled();
-  check("with the spectra of both nuclei beside it", (await page.locator("#figure .edge").count()) === 2 && (await page.locator("#plane-beside option:checked").innerText()).startsWith("To suit it (Ethyl"), await page.locator("#plane-beside option:checked").innerText());
+  check("with the spectra of both nuclei beside it", (await page.locator("#figure .edge").count()) === 2 && (await page.locator("#plane-beside option:checked").innerText()).startsWith("Automatic (Ethyl"), await page.locator("#plane-beside option:checked").innerText());
   check("one map is shown at a time", !(await row("HMBC").locator("input[type=checkbox]").first().isChecked()));
   await press("Cross peaks");
   await settled(100);
@@ -5658,7 +5658,7 @@ async function gas() {
   await drag(0.1, 0.2);
   const [from, to] = await Promise.all(["The relative pressure at which the fit begins", "The relative pressure at which the fit ends"].map((l) => byLabel(page, l).inputValue()));
   check("dragging sets the range of the fit", Math.abs(Number(from) - 0.1) < 0.012 && Math.abs(Number(to) - 0.2) < 0.012 && (await answer()).includes("chosen by you"), `${from} ${to}`);
-  await page.click('button:text-is("Find the range")');
+  await page.click('button:text-is("Suggest a range")');
   await settled();
   check("and a button finds it again", (await answer()).includes("by the rules of Rouquerol") && (await cells("#bet-all"))[0][1] === areas[0][1]);
 

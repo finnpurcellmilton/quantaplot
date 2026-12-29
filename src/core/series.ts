@@ -5,6 +5,7 @@ import { flatTop } from "./peak";
 import { toUnit, usable, valueAt, type Points } from "./process";
 import type { Spectrum, XUnit } from "./types";
 import { convertX, isInfrared, isPhoton } from "./units";
+import { sideOf } from "./owned";
 import { areaOf } from "./adsorbed";
 import { isWeight, meanOf, sizePeaks } from "./sizing";
 import { figure, mainFeature, peakRows } from "./working";
@@ -521,30 +522,60 @@ export interface Across {
   /** For the working: how the numbers got into this unit. */
   steps: string[];
   doubts: string[];
+  /** Why these tables have no place on one axis. */
+  clash?: string;
 }
+
+/** What a table has along its axis, in a few words. */
+const along = (c: Condition): string => `${{ concentration: "concentrations", time: "times", temperature: "temperatures", ph: "values of pH", other: "numbers" }[c.what]}${c.unit && ` in ${c.unit}`}`;
+const TOGETHER = (reason: string) => `These tables can\u2019t be taken as repeats of each other: ${reason}. Choose one of them under \u201cTrace\u201d.`;
 
 /** What a table has along its horizontal axis, by its title, and its numbers in the unit that was chosen. */
 export function across(tables: Pick<Spectrum, "name" | "x" | "xTitle">[], chosen: { what: What | ""; unit: string; title: string }): Across {
   const said = tables.map((t) => conditionOf(t.xTitle ?? ""));
-  const what = chosen.what || said[0]?.what || "other";
-  const own = said.map((c) => (c?.what === what ? c : undefined));
-  const given = own.find((c) => c?.unit)?.unit ?? "";
+  const known = said.flatMap((c, i) => (c ? [{ c, name: tables[i].name }] : []));
+  const several = tables.length > 1;
+  const what = chosen.what || known[0]?.c.what || "other";
+  const own = said.map((c) => (c && (c.what === what || (several && what === "other")) ? c : undefined));
+  const from = own.findIndex((c) => c?.unit);
+  const given = own[from]?.unit ?? "";
   const unit = UNITS[what].includes(chosen.unit) ? chosen.unit : given;
   const first = tables[0].xTitle?.trim() ?? "";
+  const other = known.find(({ c }) => c.what !== known[0].c.what || (c.unit && given && !alike(c.unit, given)));
+  const base = other && (other.c.what === known[0].c.what ? known.find(({ c }) => c.unit) : known[0]);
   const [steps, doubts]: [string[], string[]] = [[], []];
   const x = tables.map((t, i) => {
-    const c = own[i];
-    const of = tables.length > 1 ? `\u201c${t.name}\u201d` : "the table";
-    const doubt = doubtOf(what, unit, `the title of ${of}`, c?.unit, c?.odd);
+    // a table without a unit beside others that have one
+    const bare = several && given && what !== "other" && !own[i]?.unit;
+    const c = bare ? { what, unit: given, by: 1, name: "" } : own[i];
+    const of = several ? `\u201c${t.name}\u201d` : "the table";
+    const doubt = bare ? `The title of ${of} gives no unit that is known here. Its numbers are taken to be in ${given}, like those of \u201c${tables[from].name}\u201d.` : doubtOf(what, unit, `the title of ${of}`, c?.unit, c?.odd);
     // brackets can hold a remark as well as a unit, and that needn't worry anybody once a unit was chosen
-    if (doubt) (!unit || c?.unit || /\b10|[/?%\ufffd]/.test(c?.odd ?? "") ? doubts : steps).push(doubt);
+    if (doubt) (bare || !unit || c?.unit || /\b10|[/?%\ufffd]/.test(c?.odd ?? "") ? doubts : steps).push(doubt);
     if (!c?.unit) return [...t.x];
-    const turned = [...t.x].map((v) => inUnit(Number((v * c.by).toPrecision(12)), c.unit, unit));
+    // several tables have to be in one unit, also where that isn't the one that was chosen
+    const to = alike(given, unit) ? unit : given;
+    const turned = [...t.x].map((v) => inUnit(Number((v * c.by).toPrecision(12)), c.unit, to));
     const at = t.x.findIndex((v) => v !== 0 && Number.isFinite(v));
-    if (at >= 0 && turned[at] !== t.x[at]) steps.push(turning(of, c, unit, t.x[at], turned[at]));
+    if (at >= 0 && turned[at] !== t.x[at]) steps.push(turning(of, c, to, t.x[at], turned[at]));
     return turned;
   });
-  return { what, unit, given, title: chosen.title || (what === "other" || !unit ? first : (own[0]?.name ?? bare(first))), x, steps: [...new Set(steps)], doubts: [...new Set(doubts)] };
+  return { what, unit, given, title: chosen.title || (what === "other" || !unit ? first : (own[0]?.name ?? bare(first))), x, steps: [...new Set(steps)], doubts: [...new Set(doubts)], ...(other && { clash: TOGETHER(`\u201c${base!.name}\u201d has ${along(base!.c)}, and \u201c${other.name}\u201d ${along(other.c)}`) }) };
+}
+
+/** Why the readings of several tables can't be repeats of each other, by their kinds and titles, or what is doubtful about it. */
+export function readingsOf(tables: Pick<Spectrum, "name" | "kind" | "yTitle">[]): { clash?: string; doubt?: string } {
+  const all = tables.map((t) => {
+    const light = { absorption: "the absorbance", emission: "the emission" }[t.kind as string];
+    const title = t.yTitle?.trim() ?? "";
+    // "Run 1" and "Run 2" are the same thing
+    return { name: t.name, light, says: light ?? (title ? `\u201c${title}\u201d` : "readings without a title"), unit: light ? "" : sideOf(title).unit, stem: light ?? stemOf(title).toLowerCase() };
+  });
+  const said = (b: (typeof all)[0], a = all[0]) => `\u201c${a.name}\u201d holds ${a.says}, and \u201c${b.name}\u201d ${b.says}`;
+  const other = all.find((b) => (b.light && all[0].light && b.light !== all[0].light) || (b.unit && all[0].unit && b.unit !== all[0].unit));
+  if (other) return { clash: TOGETHER(said(other)) };
+  const doubtful = all.find((b) => b.stem !== all[0].stem);
+  return doubtful ? { doubt: `By their titles, ${said(doubtful)}. They are averaged all the same, so check that they are the same thing.` } : {};
 }
 
 /** How a number of a table got into the unit of the axis, for the working. */

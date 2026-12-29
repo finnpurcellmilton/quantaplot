@@ -3,8 +3,8 @@ import { list as joined } from "../core/labels";
 import { DISTINCT } from "../core/palette";
 import { formulaText, typedFrom, understand, untyped } from "../core/owned";
 import { relate, repeats, sidesOf, type Answer, type Asked, type Relation } from "../core/relations";
-import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, inUnit, isMolar, parse, type Sort, sortsIn, stemOf, type Take, takeFrom, type Taken, type Taking, typedIn, UNITS, type What, whereTheyDiffer } from "../core/series";
-import { likeliest, sameIn, type SharedPeak, sharedPeaks } from "../core/runs";
+import { across, alike, areaRange, axis, axisName, conditionsFrom, cutIn, describeTaking, doubtOf, FROM_PARTICLES, inUnit, isMolar, parse, readingsOf, sortsIn, stemOf, takeFrom, typedIn, UNITS, whereTheyDiffer, type Sort, type Take, type Taken, type Taking, type What } from "../core/series";
+import { likeliest, sameIn, sharedPeaks, type SharedPeak } from "../core/runs";
 import type { Kind } from "../core/types";
 import { figure } from "../core/working";
 import { exampleSeries } from "../example";
@@ -92,6 +92,8 @@ interface Asking {
   sort: string;
   /** Text that should have been a number. */
   wrong: string[];
+  /** Why the tables can't be taken together. */
+  clash?: string;
   asked: Asked;
 }
 
@@ -230,8 +232,12 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     let [before, apart]: string[][] = [[], []];
     let [sort, own] = ["", ""];
     const doubts: string[] = [];
+    let clash: string | undefined;
     if (points) {
       const over = across(list, s);
+      const read = readingsOf(list);
+      clash = over.clash ?? read.clash;
+      if (read.doubt) doubts.push(read.doubt);
       ({ what, unit, given: own, title, steps: before } = over);
       doubts.push(...over.doubts);
       given = takenPoints(list[0]);
@@ -277,7 +283,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
     asked.amount = parse(asked.relation === "bind" ? s.partner : s.first);
     if (asked.relation === "own") asked.own = s.own;
     if (sort) asked.sample = sort;
-    return { list, points, taking, what, unit, given: own, rows, apart, sort, wrong, asked };
+    return { list, points, taking, what, unit, given: own, rows, apart, sort, wrong, clash, asked };
   }
 
   /** What these numbers most often follow. */
@@ -503,6 +509,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
       for (const r of a.rows) follow.cells.get(r.trace.id)?.replaceChildren(Number.isFinite(r.y) ? rich(figure(r.y)) : "\u2014");
       extras(a);
     }
+    if (a.clash) return say(a.clash);
     if (a.wrong.length) say(`${a.wrong.map((w) => `\u201c${w}\u201d`).join(", ")} ${a.wrong.length > 1 ? "aren\u2019t numbers" : "isn\u2019t a number"}.`);
     const lost = a.rows.filter((r) => r.text.trim() && !Number.isFinite(r.y)).map((r) => flat(r.trace.name));
     const peaks = a.taking.take === "peak" || a.taking.take === "tall";
@@ -584,7 +591,7 @@ export function seriesTool(p: Parts, runs: Pick<RunsTool, "rows" | "how" | "stat
 
   function view(): View | null {
     const a = now();
-    if (!a) return null;
+    if (!a || a.clash) return null;
     const fit = solve(a);
     // points that can't be fitted are still worth seeing
     const r = typeof fit === "string" ? relate({ ...a.asked, relation: "none" }) : fit;

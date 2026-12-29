@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, sortsIn, stemOf, takeFrom, typedIn, whereTheyDiffer, type Taken, type What } from "../src/core/series";
+import { across, conditionOf, conditionsFrom, describeTaking, doubtOf, readingsOf, sortsIn, stemOf, takeFrom, typedIn, whereTheyDiffer, type Taken, type What } from "../src/core/series";
 import { pm, relate, repeats, type Answer, type Asked, type Relation } from "../src/core/relations";
 import { fChance, t95, tChance } from "../src/core/stats";
 import type { Kind, Spectrum } from "../src/core/types";
@@ -52,6 +52,53 @@ describe("chance with few points", () => {
     expect([fChance(4.2, 1, 6), fChance(10, 2, 5), fChance(0.3, 1, 20), fChance(60, 1, 3)].map((v) => Number(v.toPrecision(6)))).toEqual([0.0863149, 0.0178885, 0.589944, 0.00447488]);
     expect(tChance(0, 5)).toBeCloseTo(1, 12);
     expect(tChance(2, 4)).toBeCloseTo(fChance(4, 1, 4), 12);
+  });
+});
+
+describe("several tables as repeats", () => {
+  const at = (name: string, xTitle: string | undefined, x: number[]) => ({ name, xTitle, x: Float64Array.from(x) });
+  const both = (...tables: ReturnType<typeof at>[]) => (chosen: { what?: What; unit?: string } = {}) => across(tables, { what: "", unit: "", title: "", ...chosen });
+  const [small, large] = [[0, 1e-6, 2e-6, 5e-6], [0, 1, 2, 5]];
+  const same = both(at("tiny", "Concentration (M)", small), at("big", "Concentration (\u00b5M)", large));
+
+  it("are brought into one unit first", () => {
+    const a = same();
+    expect([a.unit, a.x[0], a.x[1], a.clash]).toEqual(["M", small, small, undefined]);
+    const y = [0.002, 0.081, 0.163, 0.401];
+    const line = (x: number[][]) => solved({ readings: readings(x.flat(), x.flatMap(() => y)), what: a.what, unit: a.unit, title: a.title, taken: ABSORBANCE, relation: "line" }).report!.results[0].value;
+    expect(line(a.x)).toBe("79860 \u00b1 170 M^{\u22121} cm^{\u22121}");
+    expect(a.steps).toEqual(["The numbers of \u201cbig\u201d are in \u03bcM, and the axis is in M: 1 / 1.000 \u00d7 10^{6} = 1.000 \u00d7 10^{\u22126} M for the first above zero."]);
+    // also where the unit that was chosen is another one, can't be reached, or there is none on the axis
+    expect(same({ unit: "nM" }).x).toEqual([[0, 1000, 2000, 5000], [0, 1000, 2000, 5000]]);
+    for (const chosen of [{ unit: "mg/L" }, { what: "other" as What }]) expect(same(chosen).x).toEqual([small, small]);
+    expect(same({ unit: "mg/L" }).doubts.join()).toContain("can\u2019t be turned into mg/L");
+  });
+
+  it("aren't put together where the axes don't fit", () => {
+    const clash = (...t: [string, string][]) => both(...t.map(([name, title]) => at(name, title, large)))().clash;
+    expect(clash(["a", "Concentration (mM)"], ["b", "Concentration (mg/L)"])).toBe("These tables can\u2019t be taken as repeats of each other: \u201ca\u201d has concentrations in mM, and \u201cb\u201d concentrations in mg/L. Choose one of them under \u201cTrace\u201d.");
+    expect(clash(["a", "Concentration (mM)"], ["b", "Time (min)"])).toContain("\u201ca\u201d has concentrations in mM, and \u201cb\u201d times in min");
+    expect(clash(["a", "pH"], ["b", "Temperature (\u00b0C)"])).toContain("\u201ca\u201d has values of pH, and \u201cb\u201d temperatures in \u00b0C");
+    expect(clash(["a", "Conc"], ["b", "c / mM"], ["c", "c / mg L-1"])).toContain("\u201cb\u201d has concentrations in mM, and \u201cc\u201d concentrations in mg/L");
+    for (const fits of [["Time (h)", "Time (min)", "t / s"], ["Conc. (mM)", "Conc. (mM)"], ["pH", "pH"], ["x", "x"]]) expect(clash(...fits.map((q, i): [string, string] => [String(i), q]))).toBeUndefined();
+  });
+
+  it("say so where one of them gives no unit", () => {
+    for (const title of ["Concentration", "Concentration (?M)", undefined]) {
+      const a = both(at("a", "Concentration (mM)", large), at("b", title, large))({ unit: "\u03bcM" });
+      expect([a.x[1], a.doubts]).toEqual([[0, 1000, 2000, 5000], ["The title of \u201cb\u201d gives no unit that is known here. Its numbers are taken to be in mM, like those of \u201ca\u201d."]]);
+    }
+    // the first of them too
+    expect(both(at("a", undefined, large), at("b", "Time (min)", large))()).toMatchObject({ what: "time", unit: "min", doubts: ["The title of \u201ca\u201d gives no unit that is known here. Its numbers are taken to be in min, like those of \u201cb\u201d."] });
+  });
+
+  it("need the same readings", () => {
+    const read = (...t: [string, Kind, string?][]) => readingsOf(t.map(([name, kind, yTitle]) => ({ name, kind, yTitle })));
+    expect(read(["a", "absorption"], ["b", "emission"]).clash).toContain("\u201ca\u201d holds the absorbance, and \u201cb\u201d the emission");
+    expect(read(["a", "other", "Size (nm)"], ["b", "other", "Zeta potential (mV)"]).clash).toContain("\u201ca\u201d holds \u201cSize (nm)\u201d, and \u201cb\u201d \u201cZeta potential (mV)\u201d");
+    expect(read(["a", "other", "Size (nm)"], ["b", "other", "PDI"])).toEqual({ doubt: "By their titles, \u201ca\u201d holds \u201cSize (nm)\u201d, and \u201cb\u201d \u201cPDI\u201d. They are averaged all the same, so check that they are the same thing." });
+    for (const fits of [["Run 1", "Run 2", "Run 3"], ["Size (nm)", "size (nm)"], ["Counts 1", "Counts 2"], [undefined, undefined]]) expect(read(...fits.map((q, i): [string, Kind, string?] => [String(i), "other", q]))).toEqual({});
+    expect(read(["a", "absorption"], ["b", "absorption"])).toEqual({});
   });
 });
 

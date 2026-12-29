@@ -328,6 +328,8 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     if (at >= 0) kept[at] = now;
     const offers = many && ONE.has(t) ? [many.offer(t, rawOf(t), () => stateOf(t, m.traces), m.traces[0])] : [];
     const [came, how] = reportBlock(title, r, [plotted() && !TOLD.has(t) ? "" : keep(now), ...offers], m.above);
+    // these doubts are also copied with the table of all samples, and there they have to say whose they are
+    for (const e of came) if (e.matches(".warn")) e.dataset.of = whose({ title, traces: m.traces });
     answer.append(...came);
     working.replaceChildren(...how);
   }
@@ -824,7 +826,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     return (typeof now === "string" ? k.key : now.key) === m.key;
   });
   /** Whose numbers these are: those of the sample that the title names, or else what it says was compared. */
-  const whose = ({ title = "", traces }: Made): string => {
+  const whose = ({ title = "", traces }: Pick<Made, "title" | "traces">): string => {
     const names = [...new Set(traces.map((t) => (t.loop === undefined ? t.name : curveName(t.name))))].filter((n) => title.includes(n));
     return names.length === 1 ? names[0] : title;
   };

@@ -1,8 +1,7 @@
 import { plain } from "./ink";
 import { crc32 } from "./png";
 import type { Source } from "./sources";
-import type { Table } from "./tables";
-import { toCheck } from "./working";
+import { checks, NUMBER, sheetOf, type Table } from "./tables";
 
 /** A stretch of text with one format. */
 export interface Run {
@@ -61,8 +60,6 @@ const referring = (text: Run[], tables: Table[] = []): Run[] =>
     return { ...r, text: part, ...(t && { to: markOf(t) }) };
   }));
 
-/** What there is to check about a table, to stand under it in yellow. */
-export const checks = (t: Table): string[] => [...(t.doubts ?? []), ...(t.remarks ?? []).flatMap((r, i) => (r ? [`${t.rows[i][0]}: ${r}`] : []))].map(toCheck);
 const inYellow = (t: Table): Run[][] => checks(t).map((d) => scripts(d).map((r) => ({ ...r, gap: true })));
 
 // XML forbids most control characters even when escaped
@@ -111,7 +108,7 @@ function inline(p: Pick<Page, "widthCm" | "heightCm" | "alt">, nth: number, name
 const ROOM = Math.floor((MOST_CM / 2.54) * 1440);
 
 /** How wide the columns have to be for their longest cells, in letters of this size. */
-const widthsAt = ({ head, rows }: Table, pt: number): number[] => head.map((h, i) => 260 + 11 * pt * rows.reduce((most, r) => Math.max(most, plain(r[i] ?? "").length), plain(h).length));
+const widthsAt = ({ head, rows, foot = [] }: Table, pt: number): number[] => head.map((h, i) => 260 + 11 * pt * [...rows, ...foot].reduce((most, r) => Math.max(most, plain(r[i] ?? "").length), plain(h).length));
 
 /** Where they need more than there is, the widest give way first, as their text can go on in the next line. */
 function fitted(need: number[]): number[] {
@@ -129,12 +126,12 @@ function tableOf(t: Table, i: number): string {
   const small = widthsAt(t, 10).reduce((a, b) => a + b, 0) > ROOM;
   const widths = fitted(widthsAt(t, small ? 8 : 10));
   const line = (side: "top" | "bottom", size: number) => `<w:${side} w:val="single" w:sz="${size}" w:space="0" w:color="auto"/>`;
-  const row = (cells: string[], top = false) =>
-    `<w:tr><w:trPr><w:cantSplit/>${top ? "<w:tblHeader/>" : ""}</w:trPr>${widths.map((w, c) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${top ? `<w:tcBorders>${line("bottom", 4)}</w:tcBorders><w:vAlign w:val="bottom"/>` : ""}</w:tcPr>${para(scripts(cells[c] ?? "").map(word).join(""), small ? "TableTextSmall" : "TableText", top ? "<w:keepNext/>" : "")}</w:tc>`).join("")}</w:tr>`;
+  const row = (cells: string[], top = false, under = false) =>
+    `<w:tr><w:trPr><w:cantSplit/>${top ? "<w:tblHeader/>" : ""}</w:trPr>${widths.map((w, c) => `<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${top || under ? `<w:tcBorders>${line(top ? "bottom" : "top", 4)}</w:tcBorders>` : ""}${top ? '<w:vAlign w:val="bottom"/>' : ""}</w:tcPr>${para(scripts(cells[c] ?? "").map(word).join(""), small ? "TableTextSmall" : "TableText", top ? "<w:keepNext/>" : "")}</w:tc>`).join("")}</w:tr>`;
   const number = `<w:bookmarkStart w:id="${i + 1}" w:name="${markOf(t)}"/>${word({ text: "Table " })}${field("SEQ Table \\* ARABIC", String(i + 1))}<w:bookmarkEnd w:id="${i + 1}"/>`;
   return (
     para(number + [{ text: ". " }, ...scripts(t.title ?? "")].map(word).join(""), "Caption", '<w:keepNext/><w:spacing w:before="240" w:after="80"/>') +
-    `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${line("top", 8)}${line("bottom", 8)}</w:tblBorders></w:tblPr><w:tblGrid>${widths.map((w) => `<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>${row(t.head, true)}${t.rows.map((r) => row(r)).join("")}</w:tbl>` +
+    `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblBorders>${line("top", 8)}${line("bottom", 8)}</w:tblBorders></w:tblPr><w:tblGrid>${widths.map((w) => `<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>${row(t.head, true)}${t.rows.map((r) => row(r)).join("")}${(t.foot ?? []).map((r, k) => row(r, false, !k)).join("")}</w:tbl>` +
     inYellow(t).map((d) => para(d.map(word).join(""), "Caption")).join("")
   );
 }
@@ -284,14 +281,29 @@ const html = ({ text, script, italic, gap, to }: Run) => {
 
 /** The same table for pasting into Word. */
 function tableHtml(t: Table, i?: number): string {
-  const row = (cells: string[], line: string) => `<tr style="page-break-inside:avoid">${t.head.map((_, c) => `<td valign="${line ? "bottom" : "top"}" style="${line}padding:0cm 5.4pt 0cm 5.4pt"><p class="MsoNormal" style="margin:1.0pt 0cm 1.0pt 0cm;line-height:normal;font-size:10.0pt">${scripts(cells[c] ?? "").map(html).join("")}</p></td>`).join("")}</tr>`;
+  const row = (cells: string[], line = "", at = "top") => `<tr style="page-break-inside:avoid">${t.head.map((_, c) => `<td valign="${at}" style="${line}padding:0cm 5.4pt 0cm 5.4pt"><p class="MsoNormal" style="margin:1.0pt 0cm 1.0pt 0cm;line-height:normal;font-size:10.0pt">${scripts(cells[c] ?? "").map(html).join("")}</p></td>`).join("")}</tr>`;
   return [
     ...(i === undefined ? [] : [`<p class="MsoCaption" style="page-break-after:avoid"><a name="${markOf(t)}">Table ${counter("Table", i + 1)}</a>. ${scripts(t.title ?? "").map(html).join("")}</p>`]),
-    `<table class="MsoNormalTable" border="0" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border-top:solid windowtext 1.0pt;border-bottom:solid windowtext 1.0pt"><thead>${row(t.head, "border-top:solid windowtext 1.0pt;border-bottom:solid windowtext .5pt;")}</thead><tbody>${t.rows.map((r) => row(r, "")).join("")}</tbody></table>`,
+    `<table class="MsoNormalTable" border="0" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border-top:solid windowtext 1.0pt;border-bottom:solid windowtext 1.0pt"><thead>${row(t.head, "border-top:solid windowtext 1.0pt;border-bottom:solid windowtext .5pt;", "bottom")}</thead><tbody>${t.rows.map((r) => row(r)).join("")}${(t.foot ?? []).map((r, k) => row(r, k ? "" : "border-top:solid windowtext .5pt;")).join("")}</tbody></table>`,
     ...inYellow(t).map((d) => `<p class="MsoNormal">${d.map(html).join("")}</p>`),
   ].join("\n");
 }
-const page = (style: string, content: string) => `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns:m="http://schemas.microsoft.com/office/2004/12/omml"><head><meta charset="utf-8">${style}</head><body>${content}</body></html>`;
+
+/** The same for a spreadsheet. Excel shows each number with the figures that it is given here, and takes no name for a formula or a date. */
+function sheetHtml(t: Table): string {
+  const cell = (s: string) => {
+    const [, v, places, power, percent] = NUMBER.exec(s) ?? [];
+    if (v === undefined) return s ? `<td style="mso-number-format:'\\@';white-space:nowrap">${esc(s)}</td>` : "<td></td>";
+    const format = `0${places ? `.${"0".repeat(places.length - 1)}` : ""}${power ? "E+00" : ""}${percent ?? ""}`;
+    return `<td x:num="${String(Number(v) / (percent ? 100 : 1)).toUpperCase()}" style="${format === "0" ? "" : `mso-number-format:'${format}';`}white-space:nowrap">${s}</td>`;
+  };
+  return `<table>${sheetOf(t).map((r) => `<tr>${r.map(cell).join("")}</tr>`).join("")}</table>`;
+}
+
+/** A table for the clipboard. Word takes the one that looks like it does on paper, and Excel and all other programs the one to count with. */
+export const copiedTable = (t: Table): string => page("", `<!--[if supportFields]>${tableHtml(t)}<![endif]--><![if !supportFields]>${sheetHtml(t)}<![endif]>`);
+
+const page = (style: string, content: string) => `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns:m="http://schemas.microsoft.com/office/2004/12/omml"><head><meta charset="utf-8">${style}</head><body>${content}</body></html>`;
 const pt = (cm: number) => Math.round(((cm * 72) / 2.54) * 100) / 100;
 /** Word reads the size in points from the style, and other programs the size in pixels. */
 function image(p: Pick<Page, "widthCm" | "heightCm" | "alt">, base64: string): string {
@@ -343,7 +355,7 @@ export function plainText(p: Page): string {
   const flat = (r: Run[]) => r.map((v) => (v.script === "super" ? `^${v.text}` : v.text)).join("");
   return [
     ...(p.widthCm ? [`Figure 1. ${flat(p.caption)}`] : []),
-    ...p.sections.flatMap((s) => [s.heading, ...s.paragraphs.map(flat), ...(s.tables ?? []).map((t, i) => [`Table ${i + 1}. ${flat(scripts(t.title ?? ""))}`, ...[t.head, ...t.rows].map((r) => r.map((c) => flat(scripts(c))).join("\t")), ...inYellow(t).map(flat)].join("\n"))]),
+    ...p.sections.flatMap((s) => [s.heading, ...s.paragraphs.map(flat), ...(s.tables ?? []).map((t, i) => [`Table ${i + 1}. ${flat(scripts(t.title ?? ""))}`, ...[t.head, ...t.rows, ...(t.foot ?? [])].map((r) => r.map((c) => flat(scripts(c))).join("\t")), ...inYellow(t).map(flat)].join("\n"))]),
     ...(p.sources.length ? ["References", ...p.sources.map((s, i) => `${i + 1}. ${s.text}. ${s.url}`)] : []),
   ].join("\n\n");
 }

@@ -1,9 +1,9 @@
 import { isCounted, isPhoto, regionName } from "../core/photo";
-import { against, cellText, columnsOf, csvOf, farOff, headOf, meanAndSpread, notOfAll, oddOnes, plainTable, shareDoubts, spreadText, type Column, type Outcome, type Shared } from "../core/many";
+import { against, cellText, columnsOf, farOff, headOf, meanAndSpread, notOfAll, oddOnes, shareDoubts, spreadText, type Column, type Outcome, type Shared } from "../core/many";
 import { KIND_NAME, list as words } from "../core/labels";
 import { inShort } from "../core/prepare";
 import { curveName, firstWays } from "../core/sweeps";
-import type { Table as Listed } from "../core/tables";
+import { csvOf, sheetOf, type Table as Listed } from "../core/tables";
 import type { Trace } from "../core/trace";
 import type { Kind, Spectrum, XUnit } from "../core/types";
 import { family } from "../core/units";
@@ -12,7 +12,7 @@ import { absorptionsIn, isYield, notSamples, yieldOf, type YieldSettings } from 
 import { namedIn } from "../readers/named";
 import { cellOf } from "../readers/table";
 import { waysIn } from "./charges";
-import { barTables, choice, el, rich } from "./dom";
+import { barTables, choice, copying, el, rich } from "./dom";
 
 /* The same measurements on many files, with one table of what came out. */
 
@@ -243,7 +243,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     clearTimeout(turn);
     if (!left.length) tell();
     else {
-      root.append(el("p", { className: "small" }, "Checking the others\u2026"));
+      root.append(el("p", { className: "small" }, "The others are still being checked."));
       const go = () => {
         if (!root.isConnected) return;
         const until = performance.now() + TURN;
@@ -428,7 +428,8 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
   const kindName = (k: Table) => `${KIND_NAME[k.kind]}${k.kind === "dsc" ? (k.down ? ", cooling" : ", heating") : ""}${k.channel ? `, ${k.channel}` : ""}${k.region ? `, ${k.region}` : ""}`;
 
   function section(k: Table): { parts: HTMLElement[]; jobs: Job[] } {
-    const { rows, columns, far, shared, jobs } = made(k);
+    const all = made(k);
+    const { rows, columns, far, shared, jobs } = all;
     const counting = rows.filter((r) => r.counts);
     const failed = counting.filter((r) => r.failed).length;
     const doubtful = counting.filter((r) => !r.failed && r.remarks.length).length;
@@ -515,25 +516,15 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
       ...(r.remarks.length || back.length ? [note(state, wide, ...r.remarks.flatMap((q) => [rich(q), " "]), ...back)] : [])];
     });
     const gone = lost.flatMap((l) => [el("tr", { className: "failed" }, el("td", {}), el("th", { scope: "row" }, l.name), ...columns.map(() => el("td", {}, "\u2014"))), note("failed", wide, `Not opened. ${sentence(l.why)}`)]);
-    const foot = k.mean && !jobs.length ? [el("tfoot", {}, el("tr", {}, el("td", {}), el("th", { scope: "row" }, `Mean \u00b1 standard deviation of ${counting.length}`), ...columns.map((c) => el("td", {}, rich(isResult(k, c) ? meanText(c, rows) : "")))))] : [];
+    const foot = k.mean && !jobs.length ? [el("tfoot", {}, el("tr", {}, el("td", {}), el("th", { scope: "row" }, meanOf(counting.length)), ...columns.map((c) => el("td", {}, rich(isResult(k, c) ? meanText(c, rows) : "")))))] : [];
     const head = el("thead", {},
       ...(several ? [el("tr", {}, el("th", { colSpan: 2 }), ...k.steps.flatMap((s, i) => (spans[i] ? [el("th", { colSpan: spans[i], className: "over" }, called(k, s))] : [])))] : []),
       el("tr", {}, el("th", {}, "Counts"), el("th", {}, "Sample"), ...columns.map((c) => el("th", {}, rich(headOf(c))))));
     if (rows.length || gone.length) parts.push(el("div", { className: "scroll many" }, el("table", { className: "many-table" }, head, el("tbody", {}, ...body, ...(tables[0] === k ? gone : [])), ...foot)));
     else parts.push(el("p", { className: "small" }, "No trace of this kind is left."));
 
-    const plain = () => plainTable(counting.map((r) => nameOf(r.t)), columns.map((c) => ({ ...c, cells: counting.map((r) => c.cells[rows.indexOf(r)]) })), counting.map((r) => r.remarks.join(" ")));
-    const copied = el("span", { className: "small" });
-    copied.setAttribute("role", "status");
-    const copy = el("button", { type: "button", className: "quiet", id: "many-copy", onclick: async () => {
-      try {
-        await navigator.clipboard.writeText(plain().map((r) => r.join("\t")).join("\n"));
-        copied.textContent = "Copied. Paste it into Excel or Word.";
-      } catch (e) {
-        copied.textContent = `That didn\u2019t work: ${(e as Error).message}`;
-      }
-    } }, "Copy the table");
-    const save = el("button", { type: "button", className: "quiet", id: "many-save", onclick: () => host.page.save("results.csv", csvOf(plain())) }, "Save the table (CSV)");
+    const [copy, copied] = copying(() => listed(k, all), "many-copy");
+    const save = el("button", { type: "button", className: "quiet", id: "many-save", onclick: () => host.page.save("results.csv", csvOf(sheetOf(listed(k, all)))) }, "Save the table (CSV)");
     const mean = el("input", { type: "checkbox", id: "many-mean", checked: k.mean, onchange: () => {
       k.mean = mean.checked;
       changed();
@@ -554,6 +545,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
   /** What there is to say about a sample stands under it, where it can be read however many columns there are. */
   const note = (look: string, wide: number, ...text: (Node | string)[]) => el("tr", { className: `note ${look}` }, el("td", {}), el("td", { colSpan: wide }, el("div", { className: "remarks" }, ...text)));
 
+  const meanOf = (n: number) => `Mean \u00b1 standard deviation of ${n}`;
   function meanText(c: Column, rows: Row[]): string {
     const m = meanAndSpread(c.cells.filter((_, i) => rows[i].counts));
     return m ? spreadText(m) : "";
@@ -609,13 +601,17 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
   }
 
   /** The table to take away, as it stands on the page: the samples that count, and what there is to check about them. */
-  function listed({ rows, columns, shared }: ReturnType<typeof made>): Listed {
+  function listed(k: Table, { rows, columns, shared }: ReturnType<typeof made>): Listed {
     const counting = rows.filter((r) => r.counts);
+    const heads = columns.map(headOf);
+    // two peaks have the same columns, over which the page says which is which
+    const twice = (h: string) => heads.indexOf(h) !== heads.lastIndexOf(h);
     return {
-      head: ["Sample", ...columns.map(headOf)],
+      head: ["Sample", ...heads.map((h, i) => (twice(h) ? `${called(k, k.steps[columns[i].of])}: ${h}` : h))],
       rows: counting.map((r) => [nameOf(r.t), ...columns.map((c) => cellText(c.cells[rows.indexOf(r)]) || "\u2014")]),
       doubts: shared.map((s) => ofMany(s, counting.filter((r) => !r.failed).length)),
       remarks: counting.map((r) => r.remarks.join(" ")),
+      ...(k.mean && { foot: [[meanOf(counting.length), ...columns.map((c) => (isResult(k, c) ? meanText(c, rows) : ""))]] }),
     };
   }
 
@@ -638,7 +634,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
       return [{
         w: {
           result: `The r${what} are listed in Table [number].${means.length ? ` Means and standard deviations are: ${means.join(". ")}.` : ""}`,
-          table: { ...listed(all), title: `R${what}.` },
+          table: { ...listed(k, all), title: `R${what}.` },
           method: [...method, ...(n > 1 ? [{ text: `All ${n} were measured in the same way${other.length ? `, but for ${words(other)}, for which the settings were adjusted` : ""}.` }] : [])],
         },
         traces: [...new Set(counting.flatMap((r) => [r.t, ...k.steps.flatMap((s) => (s.tool === "yield" && !apart(k, s, r.t) ? besideYield(asYield(stateFor(k, s, r.t))) : []))]))],

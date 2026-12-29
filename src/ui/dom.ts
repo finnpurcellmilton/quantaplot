@@ -1,7 +1,9 @@
 import { namedIn } from "../readers/named";
 import { cellOf, type Grid } from "../readers/table";
-import { forSheet } from "../core/labels";
+import { copiedTable } from "../core/docx";
+import { sheetOf, tabbed, type Table } from "../core/tables";
 import type { XUnit } from "../core/types";
+import { toClipboard } from "./clipboard";
 
 /** Make an element: `el("p", { className: "small" }, "text", child)`. */
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTMLElementTagNameMap[K]> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
@@ -137,19 +139,31 @@ export function nameTables(part: HTMLElement, by: string): void {
 /** What makes a bar chart of a table, once the page is ready for that. */
 export const barTables: { make?: (grid: Grid) => void } = {};
 
-/** A table of plain text with a button that copies it for Excel or Word, and one that draws it as bars where it has names. */
-export function copyable(head: string[], rows: string[][], id: string): HTMLElement[] {
+/** A button that copies a table, and what says that it did. Word gets a table, Excel numbers to count with, and other programs plain text. */
+export function copying(of: () => Table, id = ""): [copy: HTMLElement, said: HTMLElement] {
   const copied = el("span", { className: "small" });
   copied.setAttribute("role", "status");
-  const copy = el("button", { type: "button", className: "quiet" }, "Copy the table");
+  const copy = el("button", { type: "button", className: "quiet", id }, "Copy the table");
   copy.onclick = async () => {
     try {
-      await navigator.clipboard.writeText([head, ...rows].map((r) => r.map(forSheet).join("\t")).join("\n"));
+      const t = of();
+      await toClipboard(copiedTable(t), tabbed(sheetOf(t)));
       copied.textContent = "Copied. Paste it into Excel or Word.";
     } catch (e) {
       copied.textContent = `That didn't work: ${(e as Error).message}`;
     }
   };
+  return [copy, copied];
+}
+
+/** What there is to doubt in the answer that this is a part of, as it stands there. What is about one sample says which. */
+const doubtsAround = (part: HTMLElement): string[] =>
+  [...(part.closest("#answer")?.querySelectorAll<HTMLElement>(".warn:not([hidden]), #others-doubts > .small") ?? [])].map((p) =>
+    `${p.dataset.of ? `${p.dataset.of}: ` : ""}${[...p.childNodes].filter((n) => !(n instanceof HTMLButtonElement)).map(unrich).join("").trim()}`);
+
+/** A table of plain text with a button that copies it for Excel or Word, and one that draws it as bars where it has names. */
+export function copyable(head: string[], rows: string[][], id: string): HTMLElement[] {
+  const [copy, copied] = copying(() => ({ head, rows, doubts: doubtsAround(copy) }));
   const grid: Grid = { title: "Table", columns: head.map((h, c) => [h, ...rows.map((r) => r[c]?.trim() || undefined)].map((v) => (v === undefined ? v : cellOf(v)))) };
   const chart = barTables.make && namedIn(grid) ? [el("button", { type: "button", className: "quiet", onclick: () => barTables.make!(grid) }, "Make a bar chart")] : [];
   return [table(head, rows.map((r) => el("tr", {}, ...r.map((c) => el("td", {}, rich(c))))), id), el("div", { className: "row" }, copy, ...chart, copied)];

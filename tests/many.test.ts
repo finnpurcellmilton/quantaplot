@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { against, cellText, columnsOf, csvOf, farOff, headOf, limitFor, meanAndSpread, notOfAll, oddOnes, plainTable, shareDoubts, spreadText, valueIn, type Cell, type Column, type Outcome } from "../src/core/many";
+import { against, cellText, columnsOf, farOff, headOf, limitFor, meanAndSpread, notOfAll, oddOnes, shareDoubts, spreadText, valueIn, type Cell, type Column, type Outcome } from "../src/core/many";
 
 const cell = (n: number, step = 0.01, err?: number): Cell => ({ n, step, ...(err !== undefined && { err, errStep: step }) });
 const cells = (list: number[], step = 0.01) => list.map((n) => cell(n, step));
@@ -189,13 +189,6 @@ describe("remarks", () => {
 });
 
 describe("taking it away", () => {
-  const columns = columnsOf([[outcome(["R", "52.13 \u00b1 0.05 \u03a9"], ["Q", "(6.01 \u00b1 0.06) \u00d7 10^{\u22126} S s^{n}"])], [outcome(["R", "54.03 \u03a9"])]]);
-  it("errors stand in columns of their own", () => {
-    const rows = plainTable(["A_{1}", "B, wet"], columns, ["", "Look at \"it\"."]);
-    expect(rows).toEqual([["Sample", "R (\u03a9)", "\u00b1 R (\u03a9)", "Q (S sn)", "\u00b1 Q (S sn)", "Remarks"], ["A1", "52.13", "0.05", "0.00000601", "6e-8", ""], ["B, wet", "54.03", "", "", "", "Look at \"it\"."]]);
-    expect(csvOf(rows).split("\r\n")[2]).toBe("\"B, wet\",54.03,,,,\"Look at \"\"it\"\".\"");
-  });
-  it("without remarks there is no column for them", () => expect(plainTable(["A", "B"], columns, ["", ""])[0]).not.toContain("Remarks"));
   it("a mean has the decimals of its standard deviation", () => {
     // by hand: the mean of 2, 4, 4, 4, 5, 5, 7, 9 is 5, and the squares of the differences add up to 32
     const m = meanAndSpread(cells([2, 4, 4, 4, 5, 5, 7, 9], 1))!;

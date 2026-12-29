@@ -235,17 +235,7 @@ export function oddOnes(traces: { name: string; x: ArrayLike<number>; y: ArrayLi
 
 /* ---------- to take away ---------- */
 
-const flat = (s: string) => s.replace(/[_^]\{([^{}]*)\}/g, "$1");
 export const headOf = (c: Column): string => (c.unit ? `${c.name} (${c.unit})` : c.name);
-
-/** The table as plain cells. Errors get columns of their own, so that a spreadsheet can count with the numbers. */
-export function plainTable(names: string[], columns: Column[], remarks: string[]): string[][] {
-  const wide = columns.flatMap((c) => [{ head: flat(headOf(c)), of: (i: number) => c.cells[i]?.n }, ...(c.cells.some((q) => q?.err !== undefined) ? [{ head: `\u00b1 ${flat(headOf(c))}`, of: (i: number) => c.cells[i]?.err }] : [])]);
-  const noted = remarks.some(Boolean);
-  return [["Sample", ...wide.map((w) => w.head), ...(noted ? ["Remarks"] : [])], ...names.map((n, i) => [flat(n), ...wide.map((w) => String(w.of(i) ?? "")), ...(noted ? [flat(remarks[i])] : [])])];
-}
-
-export const csvOf = (rows: string[][]): string => rows.map((r) => r.map((c) => (/[",\r\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",")).join("\r\n");
 
 /** A mean with its standard deviation to two figures, both with the same decimals, and at most one more than the values have. */
 export function spreadText({ mean, sd, step }: { mean: number; sd: number; step: number }): string {

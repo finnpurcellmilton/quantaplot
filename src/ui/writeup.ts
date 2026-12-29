@@ -1,7 +1,7 @@
-import { bracketed, checks, docx, onPage, plainText, runs, USUAL_CM, wordHtml, type Page, type Part, type Run } from "../core/docx";
+import { bracketed, docx, onPage, plainText, runs, USUAL_CM, wordHtml, type Page, type Part, type Run } from "../core/docx";
 import { rewritten, type Stretch } from "../core/rewrite";
 import type { Source } from "../core/sources";
-import type { Table } from "../core/tables";
+import { checks, type Table } from "../core/tables";
 import { captionLines, fill, GAPS, methods, type About, type Line, type Shown } from "../core/writeup";
 import { toCheck, type Sentence, type Written } from "../core/working";
 import { version } from "../../package.json";
@@ -225,7 +225,7 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
     tables = now;
     listed.replaceChildren(...tables.flatMap((t, i) => [
       el("p", {}, el("b", {}, `Table ${i + 1}. `), rich(t.title ?? "")),
-      table(t.head, t.rows.map((r) => el("tr", {}, ...r.map((c) => el("td", {}, rich(c)))))),
+      table(t.head, [...t.rows, ...(t.foot ?? [])].map((r) => el("tr", {}, ...r.map((c) => el("td", {}, rich(c)))))),
       ...checks(t).map((d) => el("p", {}, el("mark", {}, rich(d)))),
     ]));
     listed.querySelectorAll("table").forEach((t, i) => t.setAttribute("aria-label", `Table ${i + 1}`));

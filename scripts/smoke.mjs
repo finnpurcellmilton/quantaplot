@@ -92,6 +92,18 @@ function differences(a, b, at = "") {
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((k) => differences(a[k], b[k], at ? `${at}.${k}` : k));
 }
 
+/** What a click puts on the clipboard, without touching the user's own. */
+async function copiedBy(page, button) {
+  await page.evaluate(() => {
+    window.copied = {};
+    window.setData ??= DataTransfer.prototype.setData;
+    DataTransfer.prototype.setData = (type, value) => void (window.copied[type] = value);
+  });
+  await page.click(button);
+  await page.waitForFunction(() => window.copied["text/plain"]);
+  return page.evaluate(() => ((DataTransfer.prototype.setData = window.setData), window.copied));
+}
+
 /** The tables under the results in the text for a paper, with each row as one text. */
 const listedIn = (page) => page.locator("#tables table").evaluateAll((all) => all.map((t) => [...t.rows].map((r) => [...r.cells].map((c) => c.textContent).join("|"))));
 
@@ -4008,7 +4020,16 @@ async function electrons() {
   await page.click("#fit-all");
   const doubts = async () => ((await page.locator("#others-doubts").count()) ? (await page.locator("#others-doubts").innerText()).replace(/\s+/g, " ") : "");
   check("a fit that is wrong for another sample is noticed there", await until(async () => /^TiO2, etched.*residuals run in waves/.test(await doubts())), await doubts());
+  const copyAll = '#answer button:text-is("Copy the table")';
+  const along = await copiedBy(page, copyAll);
+  check("which goes with the table when it is copied", /\n\n(\[Check: .*\n)*\[Check: TiO2, etched.*residuals run in waves.*\]/.test(along["text/plain"]) && /background:yellow[^>]*>\[Check: TiO/.test(along["text/html"]), along["text/plain"].slice(-600));
   await page.locator("#measure select").first().selectOption({ label: "TiO2, etched, Ti 2p" });
+  await settled(700);
+  await page.check('[aria-label="Use 1 state"]');
+  await settled(700);
+  const own = (await copiedBy(page, copyAll))["text/plain"];
+  check("with the name of its sample, also where that one is chosen", /\[Check: TiO2, etched, Ti 2p: .*residuals run in waves/.test(own), own.slice(-600));
+  await page.check('[aria-label="Use 2 states"]');
   await settled(700);
   await page.click("#name-states");
   await settled();
@@ -5882,7 +5903,14 @@ async function many() {
   const mean = (await cells()).at(-1);
   check("repeats have a mean and a standard deviation", mean[1] === "Mean \u00b1 standard deviation of 12" && /^560\.\d\d \u00b1 0\.\d\d$/.test(mean[2]), mean.join(" | "));
   const csv = String(await download(page, "#many-save")).replace("\ufeff", "").split(/\r?\n/);
-  check("the table can be saved for a spreadsheet", csv[0] === "Sample,Peak (nm),Peak (eV),FWHM (nm),FWHM (meV),Remarks" && csv.length === 13 && csv.some((l) => l.startsWith("run 1,560,2.214,40,158")), csv.slice(0, 3).join(" / "));
+  check("the table can be saved for a spreadsheet", csv[0] === "Sample,Peak (nm),Peak (eV),FWHM (nm),FWHM (meV),Remarks" && csv.length === 13 && csv.some((l) => l.startsWith("run 1,560.0,2.214,40.0,158")), csv.slice(0, 3).join(" / "));
+  {
+    const { "text/html": html, "text/plain": plain } = await copiedBy(page, "#many-copy");
+    const [word, others] = html.split("<![if !supportFields]>");
+    check("or copied, with the same numbers in plain text", plain.replaceAll("\t", ",").split("\n").slice(0, 2).join() === csv.slice(0, 2).join(), plain.split("\n").slice(0, 2).join(" / "));
+    check("as a table for Word, with the mean and what there is to check", word.includes(">560.0</p>") && word.includes(">Mean \u00b1 standard deviation of 12</p>") && word.includes("[Check: same: Holds the same readings as run 4.]"), word.slice(-300));
+    check("and as numbers for Excel, which shows as many figures as the page", others.includes(`x:num="560" style="mso-number-format:'0.0';`) && !others.includes("Mean \u00b1"), others.slice(0, 300));
+  }
   await page.click("#many-tell");
   await settled();
   const told = async () => (await page.locator("#writeup").evaluate((d) => ((d.open = true), d.innerText))).replace(/\s+/g, " ");
@@ -5892,7 +5920,7 @@ async function many() {
   {
     const [t] = await listedIn(page);
     const there = (await cells()).filter((r) => r[1] && !/^(odd|broken\.csv|Mean .*)$/.test(r[1]));
-    check("with the table under it, as it stands above, without the one that doesn\u2019t count", t.join() === there.map((r) => r.slice(1, 6).join("|")).join() && t.length === 13, `${t.length - 1} samples: ${t.slice(0, 3).join(" / ")}`);
+    check("with the table under it, as it stands above, without the one that doesn\u2019t count", t.slice(0, 13).join() === there.map((r) => r.slice(1, 6).join("|")).join() && t.length === 14 && t[13].startsWith("Mean \u00b1 standard deviation of 12|560."), `${t.length - 1} samples: ${t.slice(0, 3).join(" / ")}`);
     const notes = await page.locator("#tables mark").allInnerTexts();
     check("and what there is to check about its samples", notes.length === 2 && notes.some((q) => q.startsWith("[Check: short: Covers only 500 to 640 nm")) && notes.includes("[Check: same: Holds the same readings as run 4.]"), notes.join(" / "));
   }

@@ -1,3 +1,4 @@
+import { darkness, lit } from "../core/dark";
 import type { Grid } from "../core/grid";
 import { heightAt } from "../core/grid";
 import { axisTitle, DIFFERS, labelOf, landscapeCaption, landscapeReport, layOut, mainTop, unitsOf, type Asked, type Differs, type Landscape } from "../core/landscape";
@@ -128,7 +129,9 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
   const ownUnit = (t: Trace): XUnit => (isInfrared(t) ? "cm-1" : isPhoton(t.xUnit) ? "nm" : t.xUnit);
   const pick = <T extends string>(v: string, from: readonly (readonly [T, string])[], other: T): T => (from.some(([k]) => k === v) ? (v as T) : other);
 
-  function work(list: Trace[], s: Settings): Now {
+  function work(plotted: Trace[], s: Settings): Now {
+    // readings of 10, where no light came through, would take all of the colours
+    const list = plotted.map(lit);
     const t = list[0];
     const native: Differs = t.kind === "excitation" ? "emission" : "excitation";
     const fixed = list.every((q) => q.fixed !== undefined);
@@ -178,7 +181,7 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
     })).map((r, i) => ({ ...r, at: at[i] }));
     const full: Asked = { ...asked, rows };
     const land = once(`land ${list.map((q) => q.id)} ${window} ${JSON.stringify([at, asked])}`, ys, () => layOut(full));
-    return { list, name: t.scan ?? (list.length > 1 ? `${list.length} spectra` : t.name), what, unit, known: isKnown, asked: full, land };
+    return { list: plotted, name: t.scan ?? (list.length > 1 ? `${list.length} spectra` : t.name), what, unit, known: isKnown, asked: full, land };
   }
 
   function now(s = set): Now | null {
@@ -421,6 +424,7 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
     if (!n.known) say("The file doesn\u2019t say what differs from one spectrum to the next, so they are only counted. Choose it above, and type the value of the first spectrum and the step to the next.");
     const missing = n.asked.rows.filter((r) => !Number.isFinite(r.at)).length;
     if (missing) say(`Left out, because their names don\u2019t give a value: ${missing} ${missing === 1 ? "spectrum" : "spectra"}.`);
+    if (unlit(n)) say(unlit(n));
     const { tops } = n.land;
     if (!tops.length) return say("No clear maximum was found.");
     if (isScan(n) && tops.length > 1) answer.append(...copyable(["Excitation (nm)", "Emission (nm)", "Height", "Difference (eV)"], tops.slice(0, 12).map((t) => [`${t.y.toFixed(1)}${t.edgeY ? "*" : ""}`, `${t.x.toFixed(1)}${t.edgeX ? "*" : ""}`, figure(t.height, 3), t.energy ? (convertX(t.y, "nm", "eV") - t.energy).toFixed(3) : ""]), "maxima"));
@@ -430,7 +434,20 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
     show(flat(n.name), r, { key: `map ${n.list[0].id} ${n.list.length}`, traces: [...n.list] });
   }
 
-  const report = (n: Now, s: Settings): Report | null => landscapeReport(n.land as Landscape, n.asked, { name: n.name, simulated: n.list.every((t) => t.recorded?.simulated === true), smooth: Number(s.smooth) || undefined });
+  const report = (n: Now, s: Settings): Report | null => {
+    const r = landscapeReport(n.land as Landscape, n.asked, { name: n.name, simulated: n.list.every((t) => t.recorded?.simulated === true), smooth: Number(s.smooth) || undefined });
+    const text = unlit(n);
+    if (r && text) {
+      r.steps.unshift(text);
+      r.written.method.push({ text });
+    }
+    return r;
+  };
+  /** Says which readings aren't on the map, because no light came through there. */
+  function unlit(n: Now): string {
+    const dark = darkness(n.list);
+    return dark && `Absorbances below ${dark}, where almost no light came through, are left out.`;
+  }
 
   /** The settings with the choice of spectra written out. */
   const settled = (n: Now): Settings => ({ ...structuredClone(set), scan: n.list[0].id, plotted: n.list[0].scan === undefined || set.plotted, only: n.list[0].scan === undefined || set.plotted ? n.list.map((t) => t.id) : [], seen: host.range() });
@@ -457,7 +474,7 @@ export function mapTool(p: Parts): ToolPanel & { show(style?: Style, of?: Trace)
     const reverse = !set.swap && n.asked.shown === "cm-1";
     const common = {
       series: [], xLabel, yLabel, from: n.list,
-      caption: landscapeCaption(land, n.asked, set.style, set.names, set.title),
+      caption: [landscapeCaption(land, n.asked, set.style, set.names, set.title), unlit(n)].filter(Boolean).join(" "),
       title: `${label} against ${xLabel} and ${yLabel}: ${n.name}`,
       sheet: { grid: land.open, xLabel, yLabel, label },
     };

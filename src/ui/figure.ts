@@ -10,7 +10,8 @@ import { trusted } from "../core/infrared";
 import { seriesIn, type What } from "../core/series";
 import { nucleusText } from "../core/nmr";
 import { beyond, hasNmr, windowOf, without } from "../core/nmrsignals";
-import { blankOutside, darkBelow, divide, normaliser, stackStep, toUnit, type Normalise, type Points } from "../core/process";
+import { blankOutside, divide, normaliser, stackStep, toUnit, type Normalise, type Points } from "../core/process";
+import { darkness } from "../core/dark";
 import { radiationOf } from "../core/powder";
 import { isPercent } from "../core/tauc";
 import { curveName } from "../core/sweeps";
@@ -246,8 +247,6 @@ export function setGroup(g: string, back = false): void {
 /** The headings of the columns that these readings came from, where they say what was measured. */
 const headsOf = (list: Trace[]): string[] => list.map((t) => t.yTitle?.trim() ?? "").map((h) => (saysWhat(h, now.unit !== "other", isMeasured) ? h : ""));
 
-/** Below which wavelengths no light came through these spectra. */
-const darkness = (list: Trace[]): string => [...new Set([Math.min, Math.max].map((f) => f(...list.map((t) => Math.round(darkBelow(t)!)))))].join(" to ") + " nm";
 /** Those of them that run out of the figure, because nobody has set the axis. */
 const running = (series: Series[]): Trace[] => shown().filter((t, i) => series[i].counts && !heightOf(rightOf(t) ? "right" : "left"));
 

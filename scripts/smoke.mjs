@@ -1581,6 +1581,16 @@ async function axes() {
   await page.selectOption("#marks", "points");
   check("a spectrum begins at zero, also as points", (await low()) <= 0, String(await low()));
 
+  // in a map, 10 at one end would take all of the colours
+  page = await open();
+  await page.setInputFiles("#file", [0, 2, 4, 6].map((t) => ({ name: `dots ${t} min.csv`, mimeType: "text/csv", buffer: csvOf({ "Wavelength (nm)": nm, Absorbance: nm.map((v) => (v < 284 ? 10 : dots(v) * Math.exp(-t / 9))) }) })));
+  await page.waitForFunction(() => held() === 4);
+  await page.getByRole("button", { name: "Map and 3D" }).click();
+  await page.locator("#answer", { hasText: "Highest point" }).waitFor();
+  const colours = (await page.locator("#figure svg text").allTextContents()).join("|");
+  check("a map leaves readings without light out and says so", colours.includes("|0.6|") && !colours.includes("|10|") && (await page.locator("#answer").innerText()).includes("Absorbances below 287 nm, where almost no light came through, are left out."), `${colours}; ${await page.locator("#answer").innerText()}`);
+  await page.screenshot({ path: join(pictures, "no-light-map.png") });
+
   page = await open();
   await give("growth.csv", { "Growth time (h)": [1, 2, 4, 6, 9], "Band edge (eV)": [2.71, 2.48, 2.34, 2.15, 2.04] });
   await page.waitForFunction(() => held() === 1);

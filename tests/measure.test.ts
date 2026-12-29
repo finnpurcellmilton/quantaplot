@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { lineFit, noise, polyfit, throughOrigin } from "../src/core/fit";
 import { findFeatures, flatBackground, flatTop, measurePeak } from "../src/core/peak";
+import { darkness, lit } from "../src/core/dark";
 import { darkBelow, toUnit, usable, valueAt } from "../src/core/process";
 import { canTauc, fitEdge, suggestRange, tauc } from "../src/core/tauc";
 import type { Kind, Spectrum } from "../src/core/types";
@@ -192,6 +193,15 @@ describe("impossible absorbances", () => {
     expect(darkBelow({ ...both, ...toUnit(both, "eV"), xUnit: "eV" })).toBeCloseTo(243, 9);
     expect(darkBelow(trace("absorption", band))).toBeUndefined();
     expect(darkBelow({ ...wall, kind: "emission" })).toBeUndefined();
+    expect([darkness([wall, both]), darkness([wall]), darkness([trace("absorption", band)])]).toEqual(["243 to 287 nm", "287 nm", ""]);
+    // a map leaves them out, in every unit, and gets the same arrays each time it asks
+    const rest = lit(wall);
+    expect([rest.x[0], rest.y.length, Math.max(...rest.y) < 1]).toEqual([darkBelow(wall), wall.y.length - 87, true]);
+    expect(lit(wall).y).toBe(rest.y);
+    const turned = { ...both, ...toUnit(both, "eV"), xUnit: "eV" as const };
+    expect(lit(turned).x.length).toBe(lit(both).x.length);
+    expect(1239.84198 / lit(turned).x[lit(turned).x.length - 1]).toBeCloseTo(243, 3);
+    expect(lit(trace("emission", band)).y.length).toBe(trace("emission", band).y.length);
   });
   it("passes over a tiny bump in the red tail", () => {
     const s = trace("absorption", (nm) => band(nm) + 0.012 * gauss(nm, 690, 6));

@@ -58,6 +58,10 @@ The term of the textbook and of the instrument's software comes first, and plain
 - **Ask `doneOf(t)` what was done to a trace** (`core/prepare.ts`). `t.prep` is only what was asked for, and `leftOf(t)` says why some of that couldn't be done.
 - **What draws a panel reads its settings with `val(id)` and `on(id)`** (`ui/now.ts`), not with `input(id).value`. Panels that aren't on the screen are drawn too (`each` in `ui/panels.ts`), and lend their settings only to those two.
 - **A new setting of the figure** goes into `OWN_CONTROLS` or `SHARED_CONTROLS`, and into `NEWER` (`ui/now.ts`). The lane `settings` finds one that is lost somewhere, and the comment above it says where to look.
+- **The page has several shapes,** from a phone to four columns on a wide screen. All of them are at the end of `ui/style.css`, each with the width that it begins at. Look at a new part in each of them, and in the dark. A table has to fit the narrowest too. `stacked` (`ui/dom.ts`) puts one column of it below another where it doesn't.
+- **A class in `ui/style.css` that a rule names without a place,** such as `.strip`, holds for the whole page. Look for the word in `ui` before you give it to something new.
+- **Names of traces in a menu are shortened** to what tells them apart, by `options` (`ui/panel.ts`). A result, a table or a bar chart takes `wholeNames`, or two samples look like repeats.
+- **The space between the columns of a table** is one variable in `ui/style.css`, --gap. Each table has as much as it has room for at each width, as numbers that nearly touch are read wrongly.
 - **A new part of the page** that shows something of the traces goes into the list in `update` (`ui/list.ts`). Most of the page is drawn anew after each change, and `ui/leaving.ts` gives the keyboard back to the control that it was in. It knows that by its words, so controls that look alike need a `dataset.key` or an `aria-label` each.
 - **A new kind of thing in a drawing** has to be known in `core/pdf.ts` too, or no PDF can be made of it.
 - **Don't catch an error that you didn't expect.** `ui/mistakes.ts` tells the user about it, and the browser check fails on it, as it should.
@@ -77,7 +81,8 @@ The term of the textbook and of the instrument's software comes first, and plain
 2. In `ui`, a `ToolPanel`.
 3. In `ui/measure.ts`: `Tool`, `TOOLS`, `Own`, `own`, and `usable`, which says for which data it is offered. Then the sets that it belongs to: `ASIDE` if it only writes on the figure, `ONE` if it measures one trace, `TOLD`, `PLACES`.
 4. `OWN_PLOT` in `ui/scale.ts` if it draws a plot of its own, and `SAME` in `ui/many.ts` if many files need the same choices.
-5. A unit test, a case in `validation/cases`, a lane or a part of one in `scripts/smoke.mjs`, and a section in `docs`.
+5. An icon, 20 by 20 in lines of 1.5, in `ui/icons`, and its rule in `ui/icons.css`. `tests/icons.test.ts` fails without it.
+6. A unit test, a case in `validation/cases`, a lane or a part of one in `scripts/smoke.mjs`, and a section in `docs`.
 
 **A kind of data or a unit.** Begin with `Kind` or `XUnit` in `core/types.ts`. The type check then names some of the places, but not all. Search for a kind that is like yours, such as `"tga"`, and look at each place.
 

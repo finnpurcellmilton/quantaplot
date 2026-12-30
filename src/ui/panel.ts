@@ -23,6 +23,8 @@ export interface Host {
   placed(t: Trace, by: number, name: string, should: number): void;
   /** A trace was treated in another way, so everything that is made from it changes. */
   changed(t: Trace): void;
+  /** Put a trace on the figure that isn't ticked in the list. */
+  reveal(t: Trace): void;
   /** A tool was opened or closed. */
   opened(tool: string | null): void;
   /** An answer changed without the figure changing. */
@@ -173,7 +175,10 @@ export interface Parts {
   /** A number box that refreshes only the answer, so it keeps its focus. */
   number(value: string, label: string, change: (v: string) => void, placeholder?: string): HTMLInputElement;
   pick(id: number | undefined, from: Trace[]): Trace;
+  /** The choices of a menu. A long name can be cut there, so it is no name for a result. */
   options(list: Trace[]): [string, string][];
+  /** What the traces are called in results, in what is copied and in bar charts, where equal names are repeats of a sample. */
+  wholeNames(list: Trace[]): string[];
   say(text: string): void;
   /** Put an answer on the page. Whatever is added to it stands above its working. Whoever keeps it keeps the tool and its settings, so everything that it depends on has to be in `state`. */
   show(title: string, r: Report, m: Measured): void;

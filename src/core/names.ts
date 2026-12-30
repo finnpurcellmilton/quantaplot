@@ -39,10 +39,13 @@ function shorten<T extends { cut: number[] }>(names: string[], lay: (names: stri
   return { ...lay(own.every((n) => /^\([^()]+\)$/.test(n)) ? own.map((n) => n.slice(1, -1)) : own), shared };
 }
 
+/** Without what looks lost in front of the mark for what is left out. */
+const trimmed = (s: string): string => s.replace(/[-\s,;:(]+$/, "");
+
 /** A name cut before `tail`, which stands at its end, until it `fits`. */
 export function cutTo(name: string, tail: string, fits: (s: string) => boolean): string {
   const own = pieces(name.slice(0, name.length - tail.length));
-  const text = (n: number) => `${own.slice(0, n).join("").replace(/[-\s,;:(]+$/, "")}\u2026${tail}`;
+  const text = (n: number) => `${trimmed(own.slice(0, n).join(""))}\u2026${tail}`;
   // the longest that fits, found by halving, because a figure with many long names needs this very often
   let [short, long] = [1, own.length + 1];
   while (long - short > 1) {
@@ -57,42 +60,93 @@ export function cutTo(name: string, tail: string, fits: (s: string) => boolean):
 const alike = (p: string[], q: string[]): boolean =>
   p.length === q.length && p.every((s, i) => (i && i === p.length - 1 ? s.endsWith(q[i]) || q[i].endsWith(s) : s.startsWith(q[i]) || q[i].startsWith(s)));
 
-/** A name around the piece `n` of it, with the word that this belongs to, or for a number the word before it. */
-function around(own: string[], n: number, room: number, fits: (s: string) => boolean): string {
-  const gap = (i: number) => /^[-\s_/,;:(]$/.test(own[i] ?? "");
+const gap = (s: string | undefined): boolean => /^[-\s_/,;:(]$/.test(s ?? "");
+/** More letters than this without a gap are several words, and a formula such as CdSe is one. */
+const WORDS = 14;
+/** Whether a word begins at this piece. Names without gaps have their words by capital letters. */
+function begins(own: string[], n: number): boolean {
+  if (!n || gap(own[n - 1])) return true;
+  if (!/^\p{Lu}/u.test(own[n] ?? "") || !/[\p{Ll}\d]$/u.test(own[n - 1])) return false;
+  let [from, to] = [n, n];
+  while (from && !gap(own[from - 1]) && n - from <= WORDS) from--;
+  while (to < own.length && !gap(own[to]) && to - n <= WORDS) to++;
+  return to - from > WORDS;
+}
+
+/** Where the word begins that a piece belongs to. A number, and a letter that stands alone as in "batch A", take the word before them along. */
+function wordOf(own: string[], n: number): number {
   let from = Math.min(n, own.length - 1);
-  if (/^\d/.test(own[n] ?? "")) {
-    while (from && gap(from - 1)) from--;
+  if (/^\d/.test(own[n] ?? "") || (/^\p{L}/u.test(own[n] ?? "") && begins(own, n) && !/^\p{Ll}/u.test(own[n + 1] ?? ""))) {
+    while (from && gap(own[from - 1])) from--;
     if (from) from--;
   }
-  // names without gaps have their words by capital letters
-  while (from && !gap(from - 1) && !(/^\p{Lu}/u.test(own[from]) && /[\p{Ll}\d]$/u.test(own[from - 1]))) from--;
+  while (!begins(own, from)) from--;
+  return from;
+}
+
+/** A name around the piece `n` of it, with the word that this belongs to. */
+function around(own: string[], n: number, room: number, fits: (s: string) => boolean): string {
+  let from = wordOf(own, n);
   while (from < n && textWidth(own.slice(from, n + 1).join("")) > 0.6 * room) from++;
   const lead = from ? "\u2026" : "";
   const rest = own.slice(from).join("");
   return fits(lead + rest) ? lead + rest : lead + cutTo(rest, "", (s) => fits(lead + s));
 }
 
-/** Names that differ, but are cut to the same `texts`, cut again around the place where they part. `room` is in ems. */
+/** A name around several pieces of it, each with as much of its word as there is room for, such as "BatchA\u2026Run01\u2026". */
+function across(own: string[], places: number[], fits: (s: string) => boolean): string {
+  const spans = places.map((n): [number, number] => [n, n + 1]);
+  const text = (): string => {
+    let [out, end] = ["", 0];
+    for (const [from, to] of spans) {
+      if (from > end) out = `${trimmed(out)}\u2026`;
+      out += own.slice(Math.max(from, end), to).join("");
+      end = Math.max(end, to);
+    }
+    return end < own.length ? `${trimmed(out)}\u2026` : out;
+  };
+  const grow = (s: [number, number], side: 0 | 1, by: -1 | 1, more: () => boolean) => {
+    while (more()) {
+      s[side] += by;
+      if (fits(text())) continue;
+      s[side] -= by;
+      return;
+    }
+  };
+  for (const s of spans) grow(s, 0, -1, () => s[0] > wordOf(own, s[0]));
+  for (const s of spans) grow(s, 1, 1, () => s[1] < own.length && !gap(own[s[1]]) && !begins(own, s[1]));
+  for (const s of [...spans].reverse()) grow(s, 1, 1, () => s[1] < own.length);
+  return text();
+}
+
+/** Names that differ, but are cut to the same `texts`, cut again around the places where they part. `room` is in ems. */
 function apart(names: string[], texts: string[], room: (i: number) => number, fits: (s: string, i: number) => boolean): string[] {
   const own = names.map(pieces);
+  const places = names.map((): number[] => []);
   let now = texts;
-  // some that part there can still be the same, and part further on
-  for (let round = 0; round < 3; round++) {
-    const left = now.map((t, i) => (t === names[i] ? undefined : t.split("\u2026")));
-    const part = names.map((n, i) => {
-      let first = Infinity;
-      left.forEach((q, k) => {
-        if (!q || !left[i] || names[k] === n || !alike(left[i], q)) return;
+  // some that part there can still be the same, and part further on as well
+  for (let round = 0; round < 6; round++) {
+    const twins = twinsIn(names, now);
+    let any = false;
+    now = now.map((t, i) => {
+      const first = Math.min(...twins[i].map((k) => {
         const at = own[i].findIndex((p, j) => p !== own[k][j]);
-        first = Math.min(first, at < 0 ? own[i].length : at);
-      });
-      return first;
+        return at < 0 ? own[i].length - 1 : at;
+      }));
+      if (first === Infinity || places[i].includes(first)) return t;
+      any = true;
+      places[i] = [...places[i], first].sort((a, b) => a - b);
+      return places[i].length > 1 ? across(own[i], places[i], (s) => fits(s, i)) : around(own[i], first, room(i), (s) => fits(s, i));
     });
-    if (part.every((n) => n === Infinity)) break;
-    now = now.map((t, i) => (part[i] === Infinity ? t : around(own[i], part[i], room(i), (s) => fits(s, i))));
+    if (!any) break;
   }
   return now;
+}
+
+/** For each name the others that differ from it, but could be the same as it is written in `texts`. */
+function twinsIn(names: string[], texts: string[]): number[][] {
+  const left = texts.map((t, i) => (t === names[i] ? undefined : t.split("\u2026")));
+  return names.map((n, i) => left.flatMap((q, k) => (q && left[i] && names[k] !== n && alike(left[i], q) ? [k] : [])));
 }
 
 /** Names in at most `lines` lines that are `room` ems long. */
@@ -125,14 +179,20 @@ export function fitNames(names: string[], room: number, lines: number): Shortene
 /** What a menu in the narrowest column shows of a name while it is closed, in ems. */
 const MENU = 18;
 
+/** A single name for a button, which has room for less than a menu. */
+export const buttonName = (name: string): string => (textWidth(name) > 0.8 * MENU ? cutTo(name, "", (s) => textWidth(s) <= 0.8 * MENU) : name);
+
 /**
  * Names for a menu, which cuts the end off a long one while it is closed. That is where the names of files differ, so what
- * all of them begin with is left out, and others that begin alike are cut in the middle.
+ * all of them begin with is left out, and others that begin alike are cut in the middle. Those that can't be told apart
+ * in this way stay whole.
  */
 export function menuNames(names: string[]): string[] {
   const { rows, shared } = fitNames(names, MENU, 1);
   const start = (s: string) => pieces(s).slice(0, MENU).join("");
-  return names.map((n, i) => (shared ? `\u2026${rows[i][0]}` : names.some((o) => o !== n && start(o) === start(n)) ? rows[i][0] : n));
+  const short = names.map((n, i) => (shared ? `\u2026${rows[i][0]}` : names.some((o) => o !== n && start(o) === start(n)) ? rows[i][0] : n));
+  const twins = twinsIn(names, short);
+  return short.map((s, i) => (twins[i].length ? names[i] : s));
 }
 
 /* Names along an axis: side by side in one or more lines, or turned where they are too long for that. */

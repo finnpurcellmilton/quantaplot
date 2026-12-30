@@ -25,7 +25,7 @@ export interface RunsTool extends ToolPanel {
 
 /** The peaks of chromatograms: their areas and what else is asked of them. */
 export function runsTool(p: Parts): RunsTool {
-  const { host, form, answer, field, check, number, pick, options, say, show, cut, again } = p;
+  const { host, form, answer, field, check, number, pick, options, wholeNames, say, show, cut, again } = p;
   const start = () => ({
     trace: undefined as number | undefined,
     parting: "suit" as Parting,
@@ -216,7 +216,7 @@ export function runsTool(p: Parts): RunsTool {
   function together(t: Trace, chosen: RunRow): HTMLElement[] {
     const mates = alike(t);
     if (mates.length < 2) return [];
-    const names = options(mates).map(([, n]) => n);
+    const names = wholeNames(mates);
     const all = mates.map((o, i) => ({ name: names[i], rows: rowsOf(o) }));
     const unit = areaUnit(t.yUnit);
     const same = across(all, chosen.t, chosen.name);

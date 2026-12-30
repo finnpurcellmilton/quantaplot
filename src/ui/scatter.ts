@@ -23,7 +23,7 @@ export interface ScatterTools {
 }
 
 export function scatterTools(p: Parts): ScatterTools {
-  const { host, form, answer, field, number, pick, options, say, show, again } = p;
+  const { host, form, answer, field, number, pick, options, wholeNames, say, show, again } = p;
 
   /** The curves that repeat this measurement, itself among them. */
   const repeatsOf = (t: Trace, list: Trace[]) => {
@@ -77,7 +77,7 @@ export function scatterTools(p: Parts): ScatterTools {
       show(t.name, sizesReport(t, mates), { key: `sizes ${t.id}`, traces: [t, ...mates.filter((o) => o !== t)] });
       const all = list.filter((o) => o.visible || o === t);
       if (all.length < 2) return;
-      const names = options(all).map(([, n]) => n);
+      const names = wholeNames(all);
       const row = (o: Trace) => {
         const peaks = sizePeaks(o);
         return [o.sizing?.mean, o.sizing?.pdi, peaks[0]?.mean, peaks[0]?.sd, sizeUnder(o, 50)];
@@ -148,7 +148,7 @@ export function scatterTools(p: Parts): ScatterTools {
       show(t.name, r, { key: `cumulants ${t.id}`, traces: [t] });
       const all = list.filter((o) => o.visible || o === t);
       if (all.length < 2) return;
-      const names = options(all).map(([, n]) => n);
+      const names = wholeNames(all);
       const fits = new Map(all.map((o) => [o, sizeFrom(o, use, end)]));
       const body = all.map((o, i) => {
         const f = fits.get(o);
@@ -249,7 +249,7 @@ export function scatterTools(p: Parts): ScatterTools {
       show(t.name, r, { key: `zeta ${t.id}`, traces: [t, ...mates.filter((o) => o !== t)] });
       const all = list.filter((o) => o.visible || o === t);
       if (all.length < 2) return;
-      const names = options(all).map(([, n]) => n);
+      const names = wholeNames(all);
       const body = all.map((o, i) => {
         const v = valueOf(o);
         return [names[i], v ? mv(v.zeta) : dash, v && Number.isFinite(v.sd) ? mv(v.sd) : dash, o.sizing?.mobility === undefined ? dash : figure(o.sizing.mobility, 3), o.sizing?.conductivity === undefined ? dash : figure(o.sizing.conductivity, 3)];

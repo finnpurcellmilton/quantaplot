@@ -1329,6 +1329,8 @@ function rising(s: Series, q: Pick<Span, "from" | "to">, largest: number, a: { t
 function placeLabels(labels: FigureLabel[], series: Series[], size: number, a: { left: number; right: number }, xRange: [number, number], px: (v: number) => number, py: (v: number) => number): Tag[] {
   const out: Tag[] = [];
   const height = size * 1.1;
+  /** A subscript hangs out of the box below. */
+  const hangs = (text: string) => (text.includes("_{") ? size * 0.22 : 0);
   for (const l of [...labels].sort((p, q) => p.y - q.y)) {
     if (l.x < xRange[0] || l.x > xRange[1]) continue;
     const width = textWidth(l.text) * size;
@@ -1340,8 +1342,8 @@ function placeLabels(labels: FigureLabel[], series: Series[], size: number, a: {
     const x = places[hits.indexOf(Math.min(...hits))];
     let y = start;
     if (!Number.isFinite(y)) continue;
-    const hit = () => out.find((t) => t.x < x + width + size * 0.3 && t.x + t.width > x - size * 0.3 && t.y < y + height && t.y + t.height > y);
-    for (let t = hit(); t; t = hit()) y = l.below ? t.y + t.height + 0.01 : t.y - height - 0.01;
+    const hit = () => out.find((t) => t.x < x + width + size * 0.3 && t.x + t.width > x - size * 0.3 && t.y < y + height + hangs(l.text) && t.y + t.height + hangs(t.text) > y);
+    for (let t = hit(); t; t = hit()) y = l.below ? t.y + t.height + hangs(t.text) + 0.01 : t.y - height - hangs(l.text) - 0.01;
     out.push({ text: l.text, x, y, width, height });
   }
   return out;

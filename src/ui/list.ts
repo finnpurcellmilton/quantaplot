@@ -160,6 +160,19 @@ function others(): void {
 }
 
 /** Photoelectron spectra come as many regions of a few samples, and one region at a time is what a figure can show. */
+function showRegion(name: string): void {
+  for (const t of inGroup().filter(isPhoto)) t.visible = isCounted(t) && regionName(t) === name;
+  now.range = undefined;
+  chooseScale();
+  update();
+}
+/** Put a trace on the figure that isn't ticked. */
+export function reveal(t: Trace): void {
+  if (isCounted(t)) return showRegion(regionName(t));
+  for (const o of waysOf(t)) o.visible = true;
+  chooseScale();
+  update();
+}
 function regionRow(): HTMLElement[] {
   const all = inGroup().filter(isPhoto);
   const regions = [...new Set(all.filter(isCounted).map(regionName))];
@@ -167,10 +180,7 @@ function regionRow(): HTMLElement[] {
   const shownNow = [...new Set(all.filter((t) => t.visible).map(regionName))];
   const menu = choice([...(shownNow.length === 1 ? [] : [["", shownNow.length ? "Several" : "None"] as [string, string]]), ...regions.map((r): [string, string] => [r, capital(r)])], shownNow.length === 1 ? shownNow[0] : "", "Region to show", (v) => {
     if (!v) return;
-    for (const t of all) t.visible = isCounted(t) && regionName(t) === v;
-    now.range = undefined;
-    chooseScale();
-    update();
+    showRegion(v);
     $("list").querySelector<HTMLElement>("#region select")?.focus();
   });
   return [el("li", { id: "region" }, el("label", {}, "Show the region ", menu))];
@@ -544,7 +554,8 @@ export function placeSeries(fresh: Trace[]): void {
 
 /** What can be done to all traces of the tab at once, where there are a few of them. */
 function forAll(): void {
-  const rows = isPlane(now.group) ? [] : rowsNow();
+  // beside the whole figure stands a list of its panels
+  const rows = now.whole || isPlane(now.group) ? [] : rowsNow();
   $("untick").hidden = rows.length < 3;
   $("untick").textContent = shown().length ? "Untick all" : "Tick all";
   $("sort").hidden = rows.length < 3 || !ordered(rows);

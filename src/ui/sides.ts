@@ -23,6 +23,8 @@ export function createSides(nav: HTMLElement, page: HTMLElement): Sides {
   const left = new Map<Side, number>();
   const now = () => page.dataset.side as Side;
   const settings = page.querySelector<HTMLElement>(".settings")!;
+  /** What moves when a side is scrolled: in half a window the side by itself, and else the page. */
+  const scroller = () => [settings, page.querySelector<HTMLElement>(".desk")!].find((e) => e.offsetHeight && getComputedStyle(e).overflowY === "auto") ?? document.scrollingElement!;
   const tools = [...page.querySelectorAll<HTMLElement>(".desk > :not(#writeup)")];
 
   const buttons = SIDES.map(([side, name, title, icon]) => {
@@ -43,12 +45,12 @@ export function createSides(nav: HTMLElement, page: HTMLElement): Sides {
   function turn(side: Side): void {
     // without the column, there is nothing to turn
     const seen = nav.offsetHeight > 0;
-    if (seen) left.set(now(), scrollY);
+    if (seen) left.set(now(), scroller().scrollTop);
     const other = side !== now();
     chosen = side;
     update();
     // a second press leads to its start
-    if (seen) scrollTo(0, other ? (left.get(side) ?? 0) : 0);
+    if (seen) scroller().scrollTo(0, other ? (left.get(side) ?? 0) : 0);
   }
   const watch = new MutationObserver(update);
   for (const e of [settings, ...tools]) watch.observe(e, { attributeFilter: ["hidden"] });

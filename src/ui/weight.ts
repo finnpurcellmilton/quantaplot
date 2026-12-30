@@ -24,7 +24,7 @@ export interface WeightTool extends ToolPanel {
 
 /** The steps in which a sample loses mass on a thermobalance. */
 export function weightTool(p: Parts): WeightTool {
-  const { host, form, answer, field, check, number, pick, options, say, show, cut, again } = p;
+  const { host, form, answer, field, check, number, pick, options, wholeNames, say, show, cut, again } = p;
   const start = () => ({
     trace: undefined as number | undefined,
     least: "1",
@@ -193,7 +193,7 @@ export function weightTool(p: Parts): WeightTool {
   /** What is left, and where the first few % are gone, for every curve on the figure. */
   function ends(t: Trace): HTMLElement[] {
     const mates = curves().filter((o) => o.visible || o === t);
-    const names = options(mates).map(([, n]) => n);
+    const names = wholeNames(mates);
     const at = plain(set.end);
     let wet = false;
     const body = mates.flatMap((o, i) => {

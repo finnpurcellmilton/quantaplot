@@ -26,7 +26,7 @@ import type { Trace } from "../core/trace";
 import { createWriteup } from "./writeup";
 import { controls } from "./controls";
 import { build, draw, figureNow, look, quick, setGroup, told } from "./figure";
-import { treatedAgain, update } from "./list";
+import { reveal, treatedAgain, update } from "./list";
 import { $, BARS, IMAGE, inGroup, input, NEW_WORK, now, on, paper, select, several, shown, val } from "./now";
 import { add, choices, open, sameKind, take } from "./opening";
 import { offer, problem, turn } from "./pages";
@@ -98,6 +98,7 @@ export const measure = createMeasure($("measure"), {
     treatedAgain([t]);
   },
   changed: (t) => treatedAgain([t]),
+  reveal,
   opened: restore,
   unit: () => now.unit,
   group: () => now.group,

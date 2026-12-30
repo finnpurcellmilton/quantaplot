@@ -148,6 +148,16 @@ describe("the figure", () => {
     expect(y).toBeLessThan(g.bottom);
   });
 
+  it("a label with a subscript keeps clear of the one under it", () => {
+    const s = series("a", Array.from({ length: 200 }, () => 1));
+    const apart = (name: string) => {
+      const [a, b] = renderFigure([s], { ...options, labels: [{ x: s.x[100], y: 1, text: `${name} 79.3` }, { x: s.x[100], y: 1, text: `${name} 77.0` }] }).geometry.labels!;
+      return Math.abs(a.y - b.y) / a.height;
+    };
+    expect(apart("T")).toBeCloseTo(1, 1);
+    expect(apart("T_{g}")).toBeGreaterThan(1.15);
+  });
+
   it("never puts the key over the data", () => {
     const wave = (n: number) => Array.from({ length: n }, (_, k) => series(`sample ${k}`, Array.from({ length: 200 }, (_, i) => Math.sin(i / 5 + k))));
     const place = (n: number) => {
@@ -224,6 +234,17 @@ describe("the figure", () => {
     // a number keeps the word before it, and the mark for what is left out never has a line of its own
     expect(fitNames([...shell, "Buffer"], 8, 2).rows).toEqual([["\u2026at 280 C and", "washed three ti\u2026"], ["\u2026at 310 C and", "washed three ti\u2026"], ["Buffer"]]);
     expect(menuNames([...shell, "Buffer"])[1]).toMatch(/^\u2026at 310 C and washed/);
+    // two batches with two runs each: both have to be seen
+    const four = ["A", "B"].flatMap((b) => ["01", "02"].map((r) => `Batch${b}CadmiumSelenideSampleWithZincSulfideShellRun${r}DissolvedInTolueneStoredColdForThreeDays`));
+    const dots = ["CdSe", "InP"].flatMap((m) => ["250", "280"].flatMap((t) => ["5", "10"].map((d) => `Quantum dots of ${m} made in octadecene at ${t} C for ${d} min and washed three times with ethanol before use`)));
+    for (const names of [four, dots, [...four, ...dots, "Buffer"]])
+      for (let room = 8; room < 20; room += 1.5) {
+        for (const lines of [1, 2]) if (room * lines > 13) told(names, fitNames(names, room, lines).rows);
+        told(names, layNames(names, { small: 8, wide: 24 * room, left: 60, tall: 100 }).rows);
+        told(names, menuNames(names).map((n) => [n]));
+      }
+    expect(menuNames(four)).toEqual(["A", "B"].flatMap((b) => ["01", "02"].map((r) => `Batch${b}Cadmium\u2026Run${r}DissolvedIn\u2026`)));
+    expect(menuNames(dots)[2]).toMatch(/CdSe\u2026at 280 C for 5 min/);
     // the same file twice can't be told apart by its name
     expect(new Set(fitNames([alike[0], alike[0], "Rhodamine 6G"], 8, 2).rows.map(String)).size).toBe(2);
   });
@@ -233,6 +254,17 @@ describe("the figure", () => {
     for (const names of [["CdSe 5 min", "CdSe 10 min"], ["CdSe_ZnS_core_shell_batch_2026-11-14_after_purification", "Rhodamine 6G in ethanol, absorbance below 0.05"], ["one"], ["", ""], []]) expect(menuNames(names)).toEqual(names);
     expect(menuNames(["01", "02"].map((n) => `CdSe_ZnS_core_shell_purified_twice_in_toluene_2027_01_25_run_no_${n}`))).toEqual(["\u2026no_01", "\u2026no_02"]);
     expect(menuNames(["survey spectrum", "Ti 2p region"].map((n) => `TiO_{2}, etched for ten minutes, ${n}`))).toEqual(["\u2026survey spectrum", "\u2026Ti 2p region"]);
+    // where what tells them apart takes more room than there is, they stay whole, as a menu that is open has room for them
+    let seed = 7;
+    const any = <T>(of: T[]): T => of[(seed = (seed * 16807) % 2147483647) % of.length];
+    for (let k = 0; k < 300; k++) {
+      const sep = any(["", " ", "_", "-", ", "]);
+      const word = () => any(["Cadmium", "zinc", "A", "B", "01", "2", "250 C", "run", "Run", "TiO_{2}", "10 min", "washed", "toluene", "x", "CdSe", "2026-11-14"]);
+      const names = [...new Set(Array.from({ length: 6 }, () => Array.from({ length: 12 }, word).join(sep)))];
+      const frame = Array.from({ length: 12 }, word);
+      const near = [...new Set(Array.from({ length: 6 }, () => frame.map((w, i) => (i % 4 === 1 ? word() : w)).join(sep)))];
+      for (const list of [names, near]) expect(new Set(menuNames(list)).size, menuNames(list).join(" | ")).toBe(list.length);
+    }
     // without a gap to leave words out at, the middle is cut
     const middle = menuNames(["01", "02"].map((n) => `${"abcdefghijklmnopqrstuvwxyz".repeat(2)}${n}`));
     expect(middle[0]).toMatch(/^abc\w+\u2026\w+01$/);

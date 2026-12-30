@@ -41,6 +41,13 @@ function fold(to: boolean): void {
   }
 }
 
+/** A value with its number first. An error and its unit, or a unit of several words, are smaller, so that they stay beside it. */
+function weighed(value: string): Node[] {
+  const [, number, rest] = /^([\d\u2212-][^\s(]*(?: \u00d7 10\^\{[^{}]*\})?) (.+)$/.exec(value) ?? [];
+  const long = value.replace(/[_^]\{([^{}]*)\}/g, "$1").length > 15 && !/\d/.test((rest ?? "").replace(/[_^]\{[^{}]*\}/g, ""));
+  return number && (rest.startsWith("\u00b1 ") || long) ? [rich(`${number} `), el("small", {}, rich(rest))] : [rich(value)];
+}
+
 /**
  * An answer in two parts: what came out, with the cautions and a button that copies it with the working, and that working.
  * `more` goes before that button, and cautions that are `above` aren't said again.
@@ -48,7 +55,7 @@ function fold(to: boolean): void {
 export function reportBlock(title: string, r: Report, more: (Node | string)[] = [], above: string[] = []): [HTMLElement[], HTMLElement[]] {
   const list = el("dl", { className: "results" });
   for (const v of r.results) {
-    const value = el("dd", {}, el("b", {}, rich(v.value)));
+    const value = el("dd", {}, el("b", {}, ...weighed(v.value)));
     if (v.note) value.append(el("span", {}, rich(v.note)));
     // a whole list, such as the bands for a report, is read and not looked at
     list.append(el("div", { className: v.value.length > 45 ? "long" : "" }, el("dt", {}, rich(v.name)), value));

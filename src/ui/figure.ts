@@ -543,7 +543,8 @@ function paint(): void {
   if (now.geometry.solid) leave();
 
   const beside = !now.range && !own && isNmr(now.group) && options.xRange ? beyond(shown().filter(hasNmr), options.xRange) : "";
-  const mouse = own?.hint ?? `${now.panels[now.active]?.inset && now.active ? "This is the inset. Choose what it shows, for example by dragging across a part, then press \u201cWhole figure\u201d. " : ""}${beside}${measure.dragFits() && measure.dragDoes() ? `Dragging on the figure ${lower(measure.dragDoes())}.` : "Drag to zoom, or hold Shift for a box."} Double-click to see everything.`;
+  const added = [...(now.geometry.solid || !notes.count() ? [] : ["a note"]), ...(structures.count() ? ["a structure"] : [])];
+  const mouse = own?.hint ?? `${now.panels[now.active]?.inset && now.active ? "This is the inset. Choose what it shows, for example by dragging across a part, then press \u201cWhole figure\u201d. " : ""}${beside}${measure.dragFits() && measure.dragDoes() ? `Dragging on the figure ${lower(measure.dragDoes())}.` : "Drag to zoom, or hold Shift for a box."} Double-click to see everything.${added.length ? ` Drag ${added.join(" or ")} to move it.` : ""}`;
   tellHow(mouse, KEYS[r.geometry.solid ? "solid" : own?.read ? "map" : hasParts() ? "plot" : "whole"]);
   const fit = $("fit");
   fit.hidden = !own?.range;

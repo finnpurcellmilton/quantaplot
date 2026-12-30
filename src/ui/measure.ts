@@ -193,12 +193,14 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   const absorptions = () => absorptionsIn(host.traces());
   /** Keep the chosen trace while it exists; otherwise take a plotted one. */
   const pick = (id: number | undefined, from: Trace[]) => from.find((t) => t.id === id) ?? from.find((t) => t.visible) ?? from[0];
+  const unscripted = (name: string): string => name.replace(/[_^]\{([^{}]*)\}/g, "$1");
+  const wholeNames = (list: Trace[]): string[] => namesApart(list).map(unscripted);
   /** What stands for a trace in the menus of the tool that is open. */
   const inMenus = new Map<string, Trace>();
   const options = (list: Trace[]): [string, string][] => {
     const names = menuNames(namesApart(list));
     return list.map((t, i) => {
-      const o: [string, string] = [String(t.id), names[i].replace(/[_^]\{([^{}]*)\}/g, "$1")];
+      const o: [string, string] = [String(t.id), unscripted(names[i])];
       inMenus.set(o.join(), t);
       return o;
     });
@@ -213,6 +215,10 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   const working = el("div", { className: "answer" });
   const whole = el("div", { id: "answer" }, answer, working);
   root.append(el("div", { className: "row head" }, el("h2", {}, "Measure"), buttons), form, whole);
+  // simulated data fill in the form, and what comes out would begin below the window
+  answer.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).id.startsWith("example-")) answer.querySelector(".results")?.scrollIntoView({ block: "nearest" });
+  });
 
   const check = (label: string, on: boolean, change: (on: boolean) => void) => {
     const box = el("input", { type: "checkbox", checked: on, onchange: () => change(box.checked) });
@@ -479,7 +485,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       const cells = [`${where}${b.stray ? ` (${b.stray}?)` : ""}`, widthOf(b) ?? "\u2014", b.cut ? "cut off" : String(Number(b.height.toPrecision(3))), { s: "strong", m: "medium", w: "weak" }[b.strength]];
       return pointing(el("tr", {}, el("td", {}, radio), ...cells.map((c) => el("td", {}, c)), el("td", {}, box([b], `Name ${where} on the figure`, String(b.at)))), "cm-1", b.x);
     });
-    return table(head, body);
+    return table(head, body, "band-rows");
   }
 
   function peakTable(t: Trace, rows: Row[], chosen: Row): HTMLElement {
@@ -879,7 +885,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     page: more.page,
   });
 
-  const parts: Parts = { host, strict: more === "strict", form, answer, field, check, number, pick, options, say, show, cut, refresh: result, again, rebuild: render };
+  const parts: Parts = { host, strict: more === "strict", form, answer, field, check, number, pick, options, wholeNames, say, show, cut, refresh: result, again, rebuild: render };
   const map = mapTool(parts);
   const elements = elementsTool(parts);
   const runs = runsTool(parts);

@@ -37,8 +37,8 @@
   --tiny: .893rem;
   --top: 3.15rem;
   --strip: 2.9rem;
-  --left: 22.500rem;
-  --right: clamp(26.4rem, 30vw, 31.500rem);
+  --left: 22.5rem;
+  --right: clamp(26.4rem, 30vw, 31.5rem);
   /* 14 pixels, or more where somebody has set larger letters in the browser */
   font: 87.5%/1.45 "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
 }
@@ -101,7 +101,7 @@ button.quiet:disabled:hover { border-color: transparent; background: none; }
 .remove, .warn button.quiet { min-height: 0; }
 
 label { display: block; color: var(--soft); font-size: var(--small); }
-label input:not([type="checkbox"], [type="radio"]), label select, label textarea { display: block; width: 100%; margin-top: .25rem; color: var(--ink); font-size: var(--text); }
+label input:not([type="checkbox"], [type="radio"], [type="color"]), label select, label textarea { display: block; width: 100%; margin-top: .25rem; color: var(--ink); font-size: var(--text); }
 input:not([type="checkbox"], [type="radio"], [type="color"], [type="file"], [type="range"]), select, textarea { min-width: 0; min-height: 2.15rem; padding: .25rem .55rem; border: 1px solid var(--box); border-radius: 6px; background-color: var(--field); }
 textarea { padding-block: .4rem; resize: vertical; }
 :is(input, select, textarea):hover { border-color: var(--soft); }
@@ -125,6 +125,10 @@ input[type="color"] { appearance: none; width: 1.15rem; height: 1.15rem; padding
 ::-webkit-color-swatch-wrapper { padding: 0; }
 ::-webkit-color-swatch { border: 1px solid rgb(0 0 0 / .18); border-radius: 50%; }
 ::-moz-color-swatch { border: 1px solid rgb(0 0 0 / .18); border-radius: 50%; }
+/* and in a form it is a field like the others */
+label input[type="color"] { display: block; width: 3.6rem; height: 2.15rem; margin-top: .25rem; border-radius: 6px; }
+label ::-webkit-color-swatch { border-radius: 6px; }
+label ::-moz-color-swatch { border-radius: 6px; }
 .check { display: flex; gap: .5rem; align-items: start; color: var(--ink); font-size: var(--text); line-height: 1.3; }
 .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
@@ -167,7 +171,7 @@ main:has(#empty:not([hidden])):not(:has(#structures:not([hidden]))) > .traces { 
 /* ---------- left: what can be added, and what there is ---------- */
 
 .traces { position: sticky; top: var(--top); height: calc(100vh - var(--top)); border-right: 1px solid var(--edge); background: var(--panel); }
-.traces:has(> .rail) { display: grid; grid-template-columns: 5.500rem minmax(0, 1fr); }
+.traces:has(> .rail) { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); }
 .rail { display: flex; flex-direction: column; gap: .5rem; padding: .5rem .22rem; border-right: 1px solid var(--edge); background: var(--well); overflow: hidden auto; scrollbar-width: none; }
 .rail .group { display: grid; gap: 2px; }
 .rail .group + .group:has(button:not([hidden])) { padding-top: .5rem; border-top: 1px solid var(--edge); }
@@ -180,7 +184,7 @@ main:has(#empty:not([hidden])):not(:has(#structures:not([hidden]))) > .traces { 
 /* where there is nothing to write on, there is nothing to write with */
 .traces:has(#notes[hidden]) #note-kinds, .traces:has(#structures[hidden]) .group:has(> #add-structure), .whole .group:has(> #add-structure) { display: none; }
 
-.lists { min-width: 0; overflow: hidden auto; scrollbar-width: thin; }
+.lists { min-width: 0; overflow: hidden auto; scrollbar-width: thin; scroll-padding-top: calc(var(--strip) + 2.4rem); }
 .lists > .head { position: sticky; top: 0; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 .2rem; padding: 0 .4rem 0 .85rem; }
 .lists > .head h2 { flex: 1; display: flex; align-items: center; min-height: calc(var(--strip) - 1px); }
 .lists > .head .quiet { min-height: 1.8rem; padding-inline: .45rem; color: var(--soft); font-size: var(--small); }
@@ -198,7 +202,7 @@ main:has(#empty:not([hidden])):not(:has(#structures:not([hidden]))) > .traces { 
 .items .name { width: 100%; min-height: 1.7rem; padding: .2rem .15rem; border-color: transparent; background: none; font-size: var(--small); line-height: 1.3; }
 .named { display: grid; min-width: 0; margin-left: -.1rem; }
 .named > * { grid-area: 1 / 1; min-width: 0; }
-.nice { padding: .2rem .15rem; border: 1px solid transparent; font-size: var(--small); line-height: 1.3; overflow-wrap: anywhere; pointer-events: none; }
+.nice { z-index: 1; padding: .2rem .15rem; border: 1px solid transparent; font-size: var(--small); line-height: 1.3; overflow-wrap: anywhere; pointer-events: none; }
 .nice :is(sub, sup) { line-height: 0; }
 .items .named:not(:focus-within):has(.nice:not([hidden])) .name { color: transparent; }
 .named:focus-within .nice { display: none; }
@@ -267,7 +271,8 @@ textarea.name { display: block; max-height: 12em; resize: none; field-sizing: co
 #molecules li, #note-list li { grid-template-columns: minmax(0, 1fr) auto auto; }
 #molecules .more, #note-list .more { grid-column: 1 / -1; padding-inline: .15rem .45rem; }
 #molecules .more input[type="range"], #note-list .more input[type="range"], #panel-list .more input[type="range"] { flex: 1; min-width: 0; }
-#molecules .more .check { flex: 1; font-size: var(--small); }
+#molecules .more:has(.check) { flex-wrap: wrap; }
+#molecules .more .check { flex: 1 1 auto; font-size: var(--small); white-space: nowrap; }
 #molecules button.quiet { min-height: 1.7rem; padding: .1rem .4rem; font-size: var(--small); }
 #note-list textarea { width: 100%; min-height: 1.9rem; padding-block: .25rem; resize: none; font-size: var(--text); }
 #note-list .more { flex-wrap: wrap; }
@@ -288,7 +293,7 @@ textarea.name { display: block; max-height: 12em; resize: none; field-sizing: co
 /* the width of the sheet: all of it, but never higher than what the window leaves, with room for a few lines below, unless that made it too small to read */
 .view { --gap: 1.6rem; --sheet: min(100% - 2 * var(--gap), 92rem, max(27rem, (100vh - var(--top) - var(--bar, 2.9rem) - var(--gap) - 7.6rem) * var(--wide, 99))); position: sticky; top: var(--top); display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; min-height: calc(100vh - var(--top)); }
 .bar { grid-row: 1; display: flex; flex-wrap: wrap; align-items: stretch; padding: 0 .5rem; }
-.bar:not(:has(> .steps > :not([hidden]), > #tabs:not([hidden]))) { display: none; }
+.bar:not(:has(> .strip > :not([hidden]), > #tabs:not([hidden]))) { display: none; }
 #problems { grid-row: 2; justify-self: center; width: min(100%, 92rem); max-height: 30vh; padding: .7rem 1.4rem 0; overflow-y: auto; }
 #problems:empty { display: none; }
 #empty, #paper { grid-row: 3; }
@@ -304,12 +309,12 @@ textarea.name { display: block; max-height: 12em; resize: none; field-sizing: co
 #tabs[data-more~="right"] { mask-image: linear-gradient(to left, transparent, #000 3rem); }
 #tabs[data-more="left right"] { mask-image: linear-gradient(to right, transparent, #000 3rem calc(100% - 3rem), transparent); }
 /* what adds to the figure, and what takes a step back: beside the tabs, or in a line below them */
-.steps { flex: 1 1 auto; display: flex; flex-wrap: wrap; min-width: 0; padding-inline: .4rem 0; }
+.strip { flex: 1 1 auto; display: flex; flex-wrap: wrap; min-width: 0; padding-inline: .4rem 0; }
 #panels, #steps { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem; padding: .35rem 0; }
 #steps { margin-left: auto; padding: 0; }
 /* the line between the two, which is hidden above the strip where they stand side by side */
 .bar { position: relative; overflow: clip; }
-.steps::before { content: ""; position: absolute; inset-inline: 0; align-self: start; height: 1px; margin-top: -1px; background: var(--edge); pointer-events: none; }
+.strip::before { content: ""; position: absolute; inset-inline: 0; align-self: start; height: 1px; margin-top: -1px; background: var(--edge); pointer-events: none; }
 /* the tabs of one panel of several belong below the buttons that choose it */
 .bar:has(#panels .segments) #tabs { order: 1; flex: 1 1 100%; margin-inline: -.5rem; padding-inline: .5rem; border-top: 1px solid var(--edge); }
 #panels .segments { margin-right: .4rem; }
@@ -371,8 +376,9 @@ tr[data-x]:hover > * { background: var(--tint); }
 
 .desk { container: desk / inline-size; min-width: 0; }
 .desk:not(:has(> :not([hidden]))) { display: none; }
-/* what is led to stops below the bar, and a tool that opens above what is in view pushes it down, which the browser would follow */
-.desk > * { scroll-margin-top: calc(var(--top) + var(--strip)); }
+/* what is led to, or reached with the keyboard, stops below the bars. A tool that opens above what is in view pushes it down, which the browser would follow */
+@media (min-width: 56.01rem) { html { scroll-padding-top: var(--top); } }
+.desk > *, :is(.desk, .settings) :is(button, input, select, textarea, a, summary) { scroll-margin-top: var(--strip); }
 .desk { overflow-anchor: none; }
 /* the name of a file can be longer than the line, and has no gaps */
 .desk :is(p, li, .small, .check, h3):not(table *) { min-width: 0; overflow-wrap: anywhere; }
@@ -392,7 +398,7 @@ tr[data-x]:hover > * { background: var(--tint); }
 /* the tools: until one is chosen, each says what it is for; after that they are a palette */
 .measure .tools, #tools { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); grid-auto-rows: 1fr; gap: .24rem; padding: 0; border-radius: 0; background: none; }
 @container desk (min-width: 22rem) and (max-width: 34rem) { :is(#tools, .measure .tools):not(.menu) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-:is(#tools, .measure .tools) button { --icon-size: 1.29rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .22rem; min-width: 0; min-height: 3.35rem; padding: .3rem .05rem; border-color: var(--edge); border-radius: 7px; background: var(--panel); color: var(--soft); font-size: var(--tiny); letter-spacing: -.02em; line-height: 1.15; text-align: center; white-space: normal; text-wrap: balance; }
+:is(#tools, .measure .tools) button { --icon-size: 1.29rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .22rem; min-width: 0; min-height: 3.35rem; padding: .3rem .2rem; border-color: var(--edge); border-radius: 7px; background: var(--panel); color: var(--soft); font-size: var(--tiny); letter-spacing: -.02em; line-height: 1.15; text-align: center; white-space: normal; text-wrap: balance; }
 :is(#tools, .measure .tools) button::before { color: var(--ink); opacity: .8; }
 :is(#tools, .measure .tools) button:hover { border-color: var(--box); background: var(--panel); }
 :is(#tools, .measure .tools) button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--tint); color: var(--accent); }
@@ -423,6 +429,8 @@ tr[data-x]:hover > * { background: var(--tint); }
 /* the first menu, which is mostly that of the traces, has the line to itself, so that a long name can be read to its end */
 .form > :is(label, .range):first-child:has(> select) { flex-basis: 100%; }
 .form:empty { display: none; }
+/* words that can be pressed begin where the others do, and their ground stands out a little */
+.measure :is(.form, .fields, fieldset, .row):not(#answer *, .answer *) > .quiet { justify-self: start; margin-left: calc(-.5rem - 1px); }
 .form input.formula { font-family: ui-monospace, Consolas, "Cascadia Mono", Menlo, monospace; font-size: 1rem; }
 .form .typeset { color: var(--ink); font-size: 1.05rem; }
 .which:empty, #formula-values:empty { display: none; }
@@ -431,6 +439,8 @@ tr[data-x]:hover > * { background: var(--tint); }
 .range input { flex: 1 1 0; width: 0; color: var(--ink); font-size: var(--text); }
 .form > .warn { margin: 0; }
 .form > label.check, .fields > label.check { min-height: 2.15rem; align-items: center; }
+/* boxes to tick that stand below each other belong together */
+:is(.form, .fields) > .check + .check { margin-top: -.45rem; }
 .form fieldset { flex: 1 1 100%; padding-top: .9rem; border-top: 1px solid var(--edge); justify-items: start; }
 .form fieldset > div { width: 100%; }
 .form legend { float: left; color: var(--ink); font-size: var(--text); font-weight: 600; }
@@ -459,7 +469,8 @@ tr[data-x]:hover > * { background: var(--tint); }
 .items li > .warn + .warn { margin-top: -.1rem; }
 #others-doubts > * { margin: 0; }
 #others-doubts:empty { display: none; }
-.results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: .9rem .9rem; padding: .85rem 1rem .95rem; border-radius: 8px; background: var(--well); }
+.results { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.4rem), 1fr)); gap: .9rem .9rem; padding: .85rem 1rem .95rem; border-radius: 8px; background: var(--well); }
+#answer > .results, .answer > .results { scroll-margin-block: 1.2rem; }
 /* two of them share the line by what each needs, so that no number is parted from its unit */
 .results:has(> :nth-child(2)):not(:has(> :nth-child(3), > .long)) { display: flex; flex-wrap: wrap; }
 .results:has(> :nth-child(2)):not(:has(> :nth-child(3), > .long)) > div { flex: 1 1 auto; max-width: 100%; }
@@ -467,6 +478,7 @@ tr[data-x]:hover > * { background: var(--tint); }
 .results dt { color: var(--soft); font-size: var(--small); line-height: 1.35; }
 .results dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; margin: .1rem 0 0; }
 .results b { font-size: 1.43rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.results b small { display: inline-block; font-size: .72em; letter-spacing: -.01em; }
 .results dd span { color: var(--soft); font-size: var(--small); }
 .results .long { grid-column: 1 / -1; }
 .results .long b { font-size: var(--text); font-weight: 500; letter-spacing: 0; line-height: 1.5; }
@@ -475,12 +487,12 @@ tr[data-x]:hover > * { background: var(--tint); }
 .working ol li::marker { color: var(--soft); font-size: var(--small); }
 :is(#answer, .answer, .card) :is(.row, .acts) .quiet, :is(#answer, .answer) > .quiet { border-color: var(--line); color: var(--ink); font-size: var(--small); }
 :is(#answer, .answer, .card) :is(.row, .acts) .quiet:hover, :is(#answer, .answer) > .quiet:hover { border-color: var(--box); background: var(--hover); }
-/* what can be done with a result stays in one row, in two lines where it is narrow, so that the working follows closely */
+/* what can be done with a result stays in one row, in two lines where it is narrow, so that the working follows closely. More than three have no room for that */
 .acts { display: flex; gap: .4rem; }
 .acts button { flex: 0 1 auto; min-width: min-content; min-height: 2rem; padding: .25rem .5rem; line-height: 1.25; text-wrap: balance; }
-.acts:has(> .small) { flex-wrap: wrap; }
+.acts:is(:has(> .small), :has(> .for-many > :nth-child(2))) { flex-wrap: wrap; }
 .acts > .small { flex: 1 0 100%; }
-.acts:has(> .small) button { flex: 1 1 9rem; max-width: max-content; }
+.acts:is(:has(> .small), :has(> .for-many > :nth-child(2))) button { flex: 1 1 9rem; max-width: max-content; }
 @container desk (max-width: 34rem) { .acts button::before { display: none; } }
 .acts + .small:empty { margin-top: -.9rem; }
 .circuit { overflow-x: auto; }
@@ -488,11 +500,12 @@ tr[data-x]:hover > * { background: var(--tint); }
 
 /* a shadow at an edge says that there is more behind it. It begins 1px inside, or a scaled screen shows its rim where there is nothing more */
 .scroll { overflow-x: auto; background: linear-gradient(to right, var(--panel) 40%, transparent) left / 2.4rem 100% no-repeat local, linear-gradient(to left, var(--panel) 40%, transparent) right / 2.4rem 100% no-repeat local, linear-gradient(to right, light-dark(rgb(20 33 58 / .22), rgb(0 0 0 / .6)), transparent) left 1px top 1px / .8rem calc(100% - 2px) no-repeat scroll, linear-gradient(to left, light-dark(rgb(20 33 58 / .22), rgb(0 0 0 / .6)), transparent) right 1px top 1px / .8rem calc(100% - 2px) no-repeat scroll; }
-table { border-collapse: collapse; font-size: var(--text); font-variant-numeric: tabular-nums; }
+/* --gap is the space between two columns, as wide as the table has room for */
+table { --gap: .85rem; border-collapse: collapse; font-size: var(--text); font-variant-numeric: tabular-nums; }
 .scroll > table { min-width: 100%; }
-/* a wide table may use the margin of the column */
+/* a table ends where everything else in the column ends, and one that needs more room may use the margin */
 .measure .scroll { margin-right: -.85rem; }
-.measure .scroll > table { min-width: calc(100% - .85rem); }
+.measure .scroll:not(fieldset > *) > table { width: calc(100% - .85rem); min-width: min-content; }
 /* the peak that the answer is about */
 #peak-rows tr:has(> td > input[type="radio"]:checked) > td { background: var(--tint); }
 #peak-rows :is(th, td):first-child { padding-left: .35rem; }
@@ -500,16 +513,19 @@ table { border-collapse: collapse; font-size: var(--text); font-variant-numeric:
 .cells .scroll > table, .cells.scroll > table, .scroll > .cells { min-width: 0; }
 [id$="-all"] :is(th, td):first-child { text-align: left; }
 th { color: var(--soft); font-size: var(--tiny); font-weight: 500; line-height: 1.25; text-align: right; vertical-align: bottom; white-space: nowrap; }
-th, td { padding: .38rem .85rem .38rem 0; }
+th, td { padding: .38rem var(--gap) .38rem 0; }
 :is(th, td):last-child { padding-right: .2rem; }
 td { border-top: 1px solid var(--edge); text-align: right; white-space: nowrap; }
+tbody th { vertical-align: middle; }
+/* numbers end at the right, and words begin at the left */
+#models :is(th, td):is(:nth-child(2), :nth-child(3)), #band-models :is(th, td):last-child, #band-rows :is(th, td):nth-child(5), #heat :is(th, td):nth-child(4), #heat-all :is(th, td):nth-child(2), #runs-same :is(th, td):first-child, #elements :is(th, td):nth-child(n + 2) { text-align: left; }
+#heat th:nth-child(3) { text-align: center; }
 td .unbroken { white-space: nowrap; }
 th .check { justify-content: flex-end; color: inherit; font-size: inherit; }
 td input:not([type="checkbox"], [type="radio"]), td select { min-height: 1.85rem; font-size: var(--text); }
 td > input:is([type="checkbox"], [type="radio"]) { display: inline-block; vertical-align: middle; }
-#own-values :is(th, td):first-child { text-align: left; }
+#own-values :is(th, td) { text-align: left; }
 #own-values tbody th { border-top: 1px solid var(--edge); color: var(--ink); font-size: var(--text); }
-#own-values thead th { text-align: left; }
 #own-values input:not([type="checkbox"]) { width: 7.5rem; }
 #own-values :is(th, td):nth-child(3) { text-align: center; }
 #samples td:first-child, #sizes :is(th, td):first-child { text-align: left; }
@@ -531,7 +547,7 @@ td > input:is([type="checkbox"], [type="radio"]) { display: inline-block; vertic
 :is(#nmr-steps, #plane-steps) legend { float: left; color: var(--ink); font-size: var(--text); font-weight: 600; }
 :is(#nmr-steps, #plane-steps) fieldset { padding-top: .9rem; border-top: 1px solid var(--edge); justify-items: start; }
 :is(#nmr-steps, #plane-steps) fieldset > div { width: 100%; }
-#nmr-signals :is(th, td), #cross-peaks :is(th, td), #diffusion :is(th, td), #molecules-found :is(th, td) { padding-right: .7rem; }
+#nmr-signals, #cross-peaks, #diffusion, #molecules-found { --gap: .7rem; }
 #cross-peaks .short, #molecules-found .short { width: 9.5rem; margin: 0; }
 #cross-peaks tr.off td { color: var(--soft); }
 .scroll:has(> #cross-peaks) { max-height: 26rem; overflow: auto; }
@@ -546,29 +562,24 @@ td > input:is([type="checkbox"], [type="radio"]) { display: inline-block; vertic
 .card .inline select { width: auto; margin: 0; font-size: var(--text); }
 
 /* tables in a narrow column. The breadth is that of the usual size of letters */
-@container desk (max-width: 38.500rem) {
+@container desk (max-width: 38.5rem) {
   th { white-space: normal; }
-  table { font-size: var(--small); }
-  table:has(th:nth-child(7)) { font-size: var(--tiny); }
+  table { --gap: .6rem; font-size: var(--small); }
+  table:has(th:nth-child(7)) { --gap: .5rem; font-size: var(--tiny); }
   table:has(th:nth-child(9)) { font-size: .857rem; }
-  :is(th, td) { padding-right: .45rem; }
-  table:has(th:nth-child(7)) :is(th, td) { padding-right: .34rem; }
-  :is(table:has(th:nth-child(9)), #heat-all) :is(th, td) { padding-right: .27rem; }
   #kk-all { font-size: var(--tiny); }
-  #micro-all :is(th, td) { padding-right: .4rem; }
-  #peak-rows { font-size: var(--text); }
-  #peak-rows :is(th, td) { padding-right: .55rem; }
+  #peak-rows { --gap: .55rem; font-size: var(--text); }
+  #bet-all, #circuit-all, #weight, #nmr-signals { --gap: .42rem; }
   #peak-rows th:last-child { min-width: 3.5rem; }
   /* words can take two lines, so that no number is pushed out of sight */
   :is([id$="-all"], #samples, #sizes) td:first-child, #weight-all td:nth-child(5), :is(#circuits, #models, #band-models, #state-models, #forms) td:nth-child(n + 2), #molecules-found td:nth-child(5), :is(#heat, #heat-all) td:nth-child(-n + 4) { white-space: normal; }
-  #nmr-signals :is(th, td), #cross-peaks :is(th, td) { padding-right: .4rem; }
   #nmr-signals .short { width: 4rem; padding-inline: .35rem; }
   #nmr-signals td:nth-last-child(3) .short { width: 6.6rem; }
   :is(#cross-peaks, #ripple-peaks) .short { width: 5.2rem; padding-inline: .4rem; }
   [id$="-all"] :is(th, td):first-child { min-width: 5.4rem; }
   #numbers td:first-child, #kk-all td:is(:nth-child(2), :last-child), #uptake-all td:nth-child(3), #bet-all td:nth-child(4), #sizes-all td:nth-child(5), #weight-all td:nth-child(6) { white-space: normal; }
   /* "Counts" reaches over the empty head of the column before it */
-  :is(#heat, #runs, #weight) th:nth-child(2) { max-width: 1.75rem; padding-right: .1rem; direction: rtl; white-space: nowrap; }
+  :is(#heat, #runs, #weight) th:nth-child(2) { max-width: 1.75rem; direction: rtl; white-space: nowrap; }
   #elements td:nth-child(n + 2), :is(#micro-all, #circuit-all) td { white-space: normal; }
   :is(#heat, #weight, #runs, #molecules-found) input[type="text"] { width: 4.2rem; padding-inline: .3rem; }
   #heat input[type="text"] { width: 3.1rem; }
@@ -580,11 +591,14 @@ td > input:is([type="checkbox"], [type="radio"]) { display: inline-block; vertic
   .acts { gap: .3rem; }
   .acts button { padding-inline: .3rem; }
 }
-@container desk (max-width: 28.600rem) {
-  #peak-rows small { display: block; line-height: 1.1; }
-  #peak-rows { font-size: var(--small); }
-  #peak-rows :is(th, td) { padding-right: .35rem; }
+@container desk (max-width: 29.4rem) {
+  #peak-rows { --gap: .48rem; }
   #peak-rows th:last-child { min-width: 3.1rem; }
+}
+@container desk (max-width: 28.6rem) {
+  .results { padding-inline: .8rem; column-gap: .6rem; }
+  #peak-rows small { display: block; line-height: 1.1; }
+  #peak-rows { --gap: .5rem; font-size: var(--small); }
 }
 
 /* in the tables that have most columns, a second value of the same thing stands below the first */
@@ -599,31 +613,43 @@ td > input:is([type="checkbox"], [type="radio"]) { display: inline-block; vertic
   .stacked .below { padding-top: .05rem; border-top: 0; }
   .stacked td.below { color: var(--soft); }
 }
-@container desk (min-width: 26rem) and (max-width: 33rem) { #circuit-all td:is(.above, .below) { white-space: nowrap; } }
-@container desk (max-width: 26rem) { .measure .scroll > .stacked:not(#peak-rows) :is(th, td) { padding-right: .16rem; } #runs input[type="text"] { width: 3.9rem; } }
-
-/* half a window and a phone: the last pixels, so that none of the usual tables has to be pushed sideways. Letters stay at 12px or more */
-@container desk (max-width: 29.1rem) {
-  .measure .scroll > table:not(#peak-rows) { font-size: .857rem; }
-  .measure .scroll > table:not(#peak-rows) :is(th, td) { padding-right: .28rem; }
-  .measure .scroll > table:not(#peak-rows):has(th:nth-child(6)) :is(th, td) { padding-right: .2rem; }
-  .measure .scroll > table:not(#peak-rows) th { font-size: .857rem; }
-  .measure .scroll > table :is(th, td):first-child { min-width: 0; }
-  :is(#runs-same, #sizes-repeats, #rates) td:first-child, #kk-all td, #bet-all td, #weight td:nth-child(4) { white-space: normal; }
-  #weight td:nth-child(4) { min-width: 2.95rem; }
-  #rates input { width: 7rem; }
+@container desk (max-width: 33rem) {
   /* what a transition is, under its name, and in the list of all curves under the curve */
   :is(#heat tr > :is(:nth-child(3), :nth-child(4)), #heat-all tr > :is(:first-child, :nth-child(2))) { display: block; border-top: 0; text-align: left; }
   :is(#heat, #heat-all) tbody tr { border-top: 1px solid var(--edge); }
   #heat tr > :nth-child(3) input[type="text"] { width: 4.9rem; }
   :is(#heat tr > :nth-child(3), #heat-all tr > :first-child) { padding-bottom: 0; }
   :is(#heat tr > :nth-child(4), #heat-all tr > :nth-child(2)) { padding-top: 0; color: var(--soft); }
+  #heat-all { width: 100%; }
+}
+@container desk (min-width: 27.8rem) and (max-width: 33rem) { #circuit-all td:is(.above, .below) { white-space: nowrap; } }
+@container desk (max-width: 28.6rem) { #runs input[type="text"] { width: 3.9rem; } }
+
+/* half a window and a phone: the last pixels, so that none of the usual tables has to be pushed sideways. Letters stay at 12px or more */
+@container desk (max-width: 29.1rem) {
+  .measure .scroll > table:not(#peak-rows), .measure .scroll > table:not(#peak-rows) th { font-size: .857rem; }
+  #atoms, #kk-all, #nmr-signals, #uptake-all, #cross-peaks, #bet-all { --gap: .5rem; }
+  #heat, #weight, #weight-all { --gap: .42rem; }
+  #runs, #circuit-all { --gap: .33rem; }
+  /* their words would take more lines without the margin */
+  :is(#models, #circuits, #runs-same, #uptake-all, #weight) { width: 100%; }
+  .measure .scroll > table :is(th, td):first-child { min-width: 0; }
+  :is(#runs-same, #sizes-repeats, #rates) td:first-child, #kk-all td, #bet-all td, #weight td:nth-child(4) { white-space: normal; }
+  #weight td:nth-child(4) { min-width: 2.95rem; }
+  #rates input { width: 7rem; }
   #nmr-signals .short { width: 3.5rem; padding-inline: .3rem; }
   /* the arrows of a box for numbers would hide its last figure */
   #nmr-signals input[type="number"] { appearance: textfield; }
   #nmr-signals input[type="number"]::-webkit-inner-spin-button { appearance: none; margin: 0; }
   #nmr-signals td:nth-last-child(3) .short { width: 4.7rem; }
   #cross-peaks .short { width: 4.6rem; }
+}
+
+/* the smallest phones */
+@container desk (max-width: 26.2rem) {
+  #atoms, #kk-all, #nmr-signals, #uptake-all, #cross-peaks, #bet-all, #heat, #weight, #weight-all { --gap: .25rem; }
+  #runs { --gap: .2rem; }
+  #peak-rows, #pores-all, #redox { --gap: .4rem; }
 }
 
 /* the same for many files */
@@ -643,7 +669,9 @@ td > input:is([type="checkbox"], [type="radio"]) { display: inline-block; vertic
 .many tbody tr:not(.note):not(:first-child) > *, .many tfoot tr > * { border-top: 1px solid var(--edge); }
 .many thead th.over { text-align: left; box-shadow: inset 0 -1px var(--edge); } /* a border of the table wouldn't move with the head */
 .many thead th:nth-child(2):not([colspan]) { padding-inline: .5rem; text-align: left; }
-.many th[scope="row"] { padding: .3rem .5rem; font-weight: 400; text-align: left; min-width: 9rem; max-width: 18rem; overflow-wrap: anywhere; }
+/* a unit on its own line, so that the room goes to the names first */
+.many .in-unit { display: block; }
+.many th[scope="row"] { padding: .3rem .5rem; white-space: normal; font-weight: 400; text-align: left; min-width: 9rem; max-width: 18rem; overflow-wrap: anywhere; }
 .many th[scope="row"] .link { text-align: left; }
 .many .far { background: light-dark(#fdf0cf, #4a3a12); }
 .many .failed th, .many .failed td { background: light-dark(#fdecea, #45211e); }
@@ -651,19 +679,23 @@ td > input:is([type="checkbox"], [type="radio"]) { display: inline-block; vertic
 .many .note td { padding: 0 .5rem .4rem; }
 .many .remarks { position: sticky; left: .5rem; width: fit-content; max-width: calc(100cqw - 5rem); white-space: normal; text-align: left; font-size: var(--small); }
 .many tfoot { font-weight: 600; }
-/* the name of the sample stays in sight when there are more columns than fit */
+/* the name of the sample stays in sight when there are more columns than fit. Numbers fade out at its edge, or the end of one would look like a whole one */
 .many tr:not(.note) > th:nth-child(2):not([colspan]) { position: sticky; left: 0; background: var(--panel); }
+.many.pushed tr:not(.note) > th:nth-child(2):not([colspan])::after { content: ""; position: absolute; inset: 0 auto 0 100%; width: 1.7rem; border-left: 1px solid var(--line); background: linear-gradient(to right, light-dark(rgb(20 33 58 / .22), rgb(0 0 0 / .6)), transparent .6rem), linear-gradient(to right, var(--panel) .7rem, transparent); pointer-events: none; }
 .many tr.failed > th[scope="row"]:nth-child(2) { background: light-dark(#fdecea, #45211e); }
 .many tr.out > th[scope="row"]:nth-child(2) { opacity: 1; color: var(--soft); }
 /* beside the figure two measurements fit side by side */
-@container desk (max-width: 38.500rem) {
+@container desk (max-width: 38.5rem) {
   .many { margin-inline: -.35rem; }
-  .many table:has(th:nth-child(6)) { font-size: .857rem; }
-  .many table:has(th:nth-child(6)) tr:not(.note) > :is(th, td) { padding-right: .25rem; }
-  .many table :is(th[scope="row"], thead th:nth-child(2):not([colspan])) { min-width: 5.4rem; padding-inline: .3rem; }
+  .many table:has(th:nth-child(6)) { --gap: .5rem; font-size: .857rem; }
+  .many table:has(th:nth-child(8)) { --gap: .35rem; }
+  .many tr:not(.note) > td { white-space: normal; }
+  .many table :is(th[scope="row"], thead th:nth-child(2):not([colspan])) { min-width: 5.8rem; padding-inline: .3rem; }
+  .many table:has(tfoot, th:nth-child(8)) :is(th[scope="row"], thead th:nth-child(2):not([colspan])) { min-width: 5.4rem; }
   .many .note td { padding-inline: .3rem; }
   .many .remarks { left: .3rem; }
 }
+@container desk (max-width: 26.2rem) { .many table :is(th[scope="row"], thead th:nth-child(2):not([colspan])) { min-width: 5.4rem; } }
 
 #writeup .head { justify-content: space-between; }
 #writeup .part > [role=status] { flex: 1 1 100%; }
@@ -784,7 +816,7 @@ body:has(> #page-figure:not([hidden]) #empty:not([hidden])) { background: light-
 #page-chemistry .traces .row > :first-child { grid-column: 1 / -1; }
 #page-chemistry .traces .row button { padding-inline: .4rem; }
 #page-chemistry .traces .row .quiet { min-height: 2.15rem; padding: .3rem .8rem; border-color: var(--line); color: var(--ink); }
-#page-chemistry .settings .row > button { flex: 1; }
+#page-chemistry .settings .row > button { flex: 1 1 auto; white-space: nowrap; }
 #page-chemistry .stage { display: grid; justify-items: center; align-content: start; padding: 1.8rem; }
 #page-chemistry .settings { gap: .6rem; padding: 0 1.1rem 1.4rem; }
 #page-chemistry .settings h2:not(:first-child) { margin-top: .5rem; padding-top: 1.05rem; border-top: 1px solid var(--edge); }
@@ -799,7 +831,8 @@ body:has(> #page-figure:not([hidden]) #empty:not([hidden])) { background: light-
 .pieces .steps { display: grid; justify-items: center; }
 .pieces .steps .quiet { min-height: 1.5rem; padding: 0 .4rem; }
 .editor { display: grid; gap: 1rem; width: min(100%, 64rem); }
-.editor .card { width: 100%; border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); }
+.editor .card { width: 100%; }
+.editor .card, .editor.card { border: 1px solid var(--edge); border-radius: 10px; background: var(--panel); }
 .preview-sheet { display: grid; align-items: center; justify-items: center; min-height: 9rem; padding: 1.6rem; overflow: auto; border-radius: 3px; background: #fff; box-shadow: var(--shade); }
 .preview-sheet svg { display: block; height: auto; }
 .preview-sheet.empty { color: #59606b; }
@@ -825,8 +858,16 @@ body:has(> #page-figure:not([hidden]) #empty:not([hidden])) { background: light-
 .names label { flex: 1 1 14rem; }
 .how td, .editor details td { text-align: left; white-space: normal; }
 .how td:first-child { white-space: nowrap; }
-.how td button { padding: .1rem .3rem; color: var(--ink); }
-.editor.card { padding-bottom: 1.1rem; }
+.how td button { padding: .1rem .3rem; color: var(--ink); text-align: left; overflow-wrap: anywhere; }
+/* what is typed stands over what it gives */
+@media (max-width: 44rem) {
+  .card.how tr { display: grid; }
+  .card.how td { white-space: normal; }
+  .card.how td:first-child { padding-bottom: .1rem; }
+  .card.how td + td { padding: 0 .3rem .45rem; border-top: 0; color: var(--soft); }
+}
+.editor.card { padding: 1.1rem 1.1rem 1.2rem; }
+.editor.card > :not(summary) { padding: 0; }
 
 /* ---------- windows over the page ---------- */
 
@@ -840,6 +881,7 @@ dialog .end { justify-content: flex-end; }
 .drawing-form { display: grid; gap: .5rem; }
 .drawing-form .from { display: flex; flex-wrap: wrap; gap: .5rem .8rem; align-items: end; }
 .drawing-form .from label:first-child { flex: 1 1 14rem; }
+.drawing-form .from textarea { max-height: 6rem; field-sizing: content; overflow-wrap: anywhere; }
 .drawing-form .line { min-height: 1.4rem; margin: 0; } /* so that nothing moves under the pointer when a line fills */
 .drawing-form .line sub { line-height: 0; }
 .sketch { height: min(35rem, 60vh); }
@@ -876,6 +918,8 @@ dialog .end { justify-content: flex-end; }
 @media (max-width: 44rem) {
   #draw { padding-inline: 1.1rem; }
   #draw .from .quiet { padding-inline: .2rem; font-size: var(--small); }
+  #draw .end { justify-content: flex-end; }
+  #draw .end label { flex-basis: 100%; }
   .sketch-tools { gap: .15rem; }
   .sketch-tools .group { display: contents; }
 }
@@ -887,8 +931,14 @@ dialog .end { justify-content: flex-end; }
   .drawing-form .line:empty { display: none; }
   .sketch-tools { gap: .1rem .3rem; padding: .2rem; }
 }
-/* and in a window lower than that, the last buttons still are */
-#draw .end { position: sticky; bottom: -1.3rem; z-index: 1; margin-bottom: -1.3rem; padding: .5rem 0 1.3rem; background: var(--panel); }
+/* and in a window lower than that, the last buttons still are, if they don't lie over all that is left for the drawing */
+@media (min-width: 44.01rem) and (min-height: 34.01rem) { #draw .end { position: sticky; bottom: -1.3rem; z-index: 1; margin-bottom: -1.3rem; padding: .5rem 0 1.3rem; background: var(--panel); } }
+/* a small one is scrolled as a whole */
+@media (max-width: 44rem), (max-height: 34rem) {
+  #draw[open], #draw :is(form, .drawing-form) { display: grid; }
+  #draw .sketch { flex: none; height: auto; }
+  #draw .sketcher .space { flex: none; height: clamp(15rem, 62vh, 24rem); }
+}
 #choose { width: min(100% - 2rem, 64rem); }
 .choice { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: 1.2rem; height: min(36rem, 100vh - 14rem); }
 .places, .offers { display: flex; flex-direction: column; gap: .6rem; min-height: 0; }
@@ -898,10 +948,10 @@ dialog .end { justify-content: flex-end; }
 .offers h3 { font-size: 1rem; overflow-wrap: anywhere; }
 .offers .head { justify-content: space-between; flex-wrap: nowrap; }
 .offers ul { flex: 1; min-height: 5rem; margin: 0; padding: 0; overflow-y: auto; list-style: none; border-block: 1px solid var(--edge); }
-.offers li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 1rem; padding: .35rem .5rem; }
+.offers li { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 0 1rem; padding: .35rem .5rem; }
 .offers li:hover { background: var(--hover); }
 .offers li .check { flex: 1 1 14rem; overflow-wrap: anywhere; }
-.offers li .small { margin: 0; }
+.offers li .small { margin: 0; line-height: calc(1.3 * var(--text)); }
 .how { grid-template-columns: minmax(0, 1fr); }
 .how .end { position: sticky; bottom: -1.3rem; z-index: 2; margin: 0 -.2rem -1.3rem; padding: .7rem .2rem 1.3rem; background: var(--panel); border-top: 1px solid var(--edge); }
 .how .ticks { flex: 1 1 22rem; display: grid; gap: .4rem; }
@@ -933,7 +983,7 @@ dialog .end { justify-content: flex-end; }
 #sides { display: none; }
 /* a wide window has room for the tools and the settings, side by side */
 @media (min-width: 118rem) {
-  main:where(#page-figure):not(:has(> .settings[hidden])) { grid-template-columns: var(--left) minmax(0, 1fr) clamp(24.500rem, 16.5vw, 28rem); }
+  main:where(#page-figure):not(:has(> .settings[hidden])) { grid-template-columns: var(--left) minmax(0, 1fr) clamp(24.5rem, 16.5vw, 28rem); }
   #page-figure { --left: 21rem; }
   #page-figure .stage:has(> .desk > :not([hidden])) { grid-template-columns: minmax(0, 1fr) clamp(28rem, 21.3vw, 40rem); }
   .view { --gap: 1.3rem; align-self: start; }
@@ -983,7 +1033,7 @@ dialog .end { justify-content: flex-end; }
 }
 /* a narrow one: what can be added stands above and below the traces and not beside them, which leaves the figure more room */
 @media (min-width: 68.01rem) and (max-width: 80rem) {
-  :root { --left: 15.4rem; --right: 25.6rem; }
+  :root { --left: 15.4rem; --right: max(27rem, 30vw); }
   .traces:has(> .rail) { grid-template-columns: repeat(6, minmax(0, 1fr)); grid-template-rows: auto auto minmax(8rem, auto); grid-auto-rows: auto; align-content: start; gap: 2px; padding: .4rem; overflow: hidden auto; scrollbar-width: none; background: var(--well); }
   .rail, .rail .group, .rail .group + .group:has(button:not([hidden])) { display: contents; }
   .rail button { grid-column: span 2; min-height: 2.95rem; gap: .16rem; padding: .2rem .1rem; }
@@ -1006,7 +1056,7 @@ dialog .end { justify-content: flex-end; }
     grid-template-columns: minmax(0, 1fr) clamp(27rem, 41vw, 29.2rem);
     grid-template-rows: auto 1fr;
     .view { --gap: 1rem; grid-area: 1 / 1; position: static; min-height: 0; }
-    .traces { grid-area: 2 / 1; position: static; display: grid; grid-template-columns: repeat(auto-fill, minmax(5.200rem, 1fr)); gap: 2px; align-content: start; height: auto; padding: .4rem; border-top: 1px solid var(--edge); border-right: 0; background: none; }
+    .traces { grid-area: 2 / 1; position: static; display: grid; grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr)); gap: 2px; align-content: start; height: auto; padding: .4rem; border-top: 1px solid var(--edge); border-right: 0; background: none; }
     .rail, .rail .group, .rail .group + .group:has(button:not([hidden])) { display: contents; }
     .rail button { min-height: 2.95rem; gap: .16rem; padding: .2rem .1rem; }
     .rail :is(#add, #add-folder, #add-bars) { --icon-size: 1.15rem; grid-column: span 2; flex-direction: row; gap: .4rem; min-height: 2.6rem; white-space: nowrap; }
@@ -1067,13 +1117,13 @@ dialog .end { justify-content: flex-end; }
   .desk > :last-child { border-bottom: 0; }
   .traces { border-bottom: 1px solid var(--edge); }
   #page-figure .traces:has(> .rail) { display: flex; flex-direction: column-reverse; }
-  .rail { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.200rem, 1fr)); gap: .3rem; padding: .7rem .85rem .9rem; border: 0; background: none; }
+  .rail { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.2rem, 1fr)); gap: .3rem; padding: .7rem .85rem .9rem; border: 0; background: none; }
   .rail .group, .rail .group + .group:has(button:not([hidden])) { display: contents; }
   .rail button { width: auto; min-height: 4.2rem; border-color: var(--edge); }
   /* a low window, such as a laptop at 200 %: the whole figure in view here too */
   .view { --gap: .7rem; --sheet: min(100% - 2 * var(--gap), max(24rem, (100vh - 8.4rem) * var(--wide, 99))); }
   #tabs { flex-basis: 100%; flex-wrap: nowrap; order: 1; margin-inline: -.5rem; padding-inline: .3rem; border-top: 1px solid var(--edge); }
-  .steps { align-items: center; padding-inline: 0; }
+  .strip { align-items: center; padding-inline: 0; }
   #panels:not([hidden]) { display: contents; }
   #panels > * { margin-block: .35rem; }
   .status { padding: .6rem .2rem .9rem; }
@@ -1098,14 +1148,16 @@ dialog .end { justify-content: flex-end; }
   .top nav:last-child { margin-left: auto; }
   /* as signs only, which are named to those who hear them */
   .top nav:last-child a[data-icon] { --icon-size: 1.4rem; justify-content: center; gap: 0; width: 2.8rem; padding: 0; font-size: 0; }
-  /* what matters before anything is opened, on the page itself instead of in a bar of its own */
+  /* what matters before anything is opened, as the first line of the page itself instead of in the bar */
   .top p { display: none; }
-  body:has(> #page-figure:not([hidden]) #empty:not([hidden])) .top { position: relative; }
-  body:has(> #page-figure:not([hidden]) #empty:not([hidden])) .top p { position: absolute; top: calc(100% + 1rem); left: .9rem; display: flex; margin: 0; }
+  body:has(> #page-figure:not([hidden]) #empty:not([hidden])) .top { border-bottom: 0; }
+  body:has(> #page-figure:not([hidden]) #empty:not([hidden])) .top p { order: 3; flex: 1 1 100%; display: flex; margin: 0 -.9rem; padding: 1rem .9rem .75rem; border-top: 1px solid var(--edge); background: light-dark(#f5f6f8, var(--bg)); }
+  #drafts { padding-inline: .9rem; border-top: 1px solid var(--edge); }
   :is(#panels, #steps) .quiet { padding-inline: .4rem; }
   #panels .quiet::before { display: none; }
-  #empty { padding: 3.1rem .9rem 1.2rem; }
-  .view:has(> #empty:not([hidden])) > #problems:not(:empty) { max-height: none; padding: 3.1rem .9rem 0; }
+  #empty { padding: 0 .9rem 1.2rem; }
+  #drafts:not([hidden]) ~ main #empty { padding-top: 1.2rem; }
+  .view:has(> #empty:not([hidden])) > #problems:not(:empty) { max-height: none; padding: 0 .9rem; }
   .view:has(> #empty:not([hidden])) > #problems:not(:empty) ~ #empty { padding-top: 1.4rem; }
   .hero { grid-template-columns: minmax(0, 1fr); gap: 1.6rem; }
   .specimen { grid-template-columns: minmax(0, 1fr); gap: .4rem; padding: .9rem; }
@@ -1136,9 +1188,17 @@ dialog .end { justify-content: flex-end; }
 @media (forced-colors: active) {
   /* the name as it looks on the figure lies over the box with the name as it is typed, which can't be made clear here */
   .nice { display: none; }
+  .named:not(:focus-within):has(.nice:not([hidden])) .name { position: static; height: auto; overflow: visible; }
   :is(.segments, .sketch-tools) button[aria-pressed="true"], :is(#tools, .measure .tools) button[aria-pressed="true"], button.primary, #add, #pages a[aria-current], :is(#sides, #jump) button[aria-current] { forced-color-adjust: none; background: Highlight; border-color: Highlight; color: HighlightText; }
   :is(#tools button[aria-pressed="true"], .segments button[aria-pressed="true"], button.primary, #add, :is(#sides, #jump) button[aria-current])::before { background: HighlightText; opacity: 1; }
   input[type="checkbox"], input[type="radio"] { appearance: auto; }
   select:not([size], [multiple]) { appearance: auto; padding-right: .3rem; background-image: none; }
   summary::after, .items .group button::after { forced-color-adjust: none; background: ButtonText; }
+}
+
+/* on paper: the figure, the traces and what was measured, without what is only there to be pressed */
+@media print {
+  :root { color-scheme: light; }
+  input { print-color-adjust: exact; }
+  #jump, #sides, .strip, .rail, .settings { display: none !important; }
 }

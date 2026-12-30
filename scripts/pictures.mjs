@@ -43,7 +43,7 @@ async function sheet(width, height, style, pngs) {
 }
 const beside = (width, height, ...pngs) => sheet(width, height, "align-items: start", pngs);
 /** Parts of the page under one another, on the ground that they have there. */
-const under = (width, height, ...pngs) => sheet(width, height, "flex-direction: column; align-items: center; gap: 12px; background: #eceff3", pngs);
+const under = (width, height, ...pngs) => sheet(width, height, "flex-direction: column; align-items: center; gap: 12px; background: #e9ebee", pngs);
 
 /** Put examples of the start page on it, one after the other. "all" are many kinds together. */
 async function example(page, ...kinds) {
@@ -212,8 +212,9 @@ async function place(page, selector, size) {
   await settled(page);
   return { ...(await page.locator(selector).first().boundingBox()), ...size };
 }
-/** The top of a card of the page, so high, without the lines that its lower edge would cut through. */
+/** The top of a card of the page, so high, without the lines that its lower edge would cut through, and without the bar at the foot of a narrow window. */
 async function top(page, selector, height) {
+  await page.evaluate(() => (document.querySelector("#jump").style.display = "none"));
   const box = await place(page, selector, { height });
   await page.locator(selector).first().evaluate((card, edge) => {
     for (const e of card.querySelectorAll("*")) {
@@ -574,7 +575,7 @@ const pictures = {
   async diffraction() {
     const halves = [];
     for (const key of ["crystals", "pattern"]) {
-      const page = await open(1088, 2600, 1.1);
+      const page = await open(819, 2600, 1.1);
       await example(page, "xrd");
       await rename(page, /^CdSe dots.*/, "CdSe dots");
       await rename(page, /.*after heating.*/, "after heating");
@@ -593,9 +594,9 @@ const pictures = {
         await tool(page, "pattern");
         await page.waitForSelector("#answer .results");
       }
-      halves.push(await withTools(page, 901, 1275, 1.1));
+      halves.push(await withTools(page, 901, 1500, 1.1));
     }
-    return beside(1802, 1275, ...halves);
+    return beside(1802, 1500, ...halves);
   },
 
   async adsorption() {
@@ -740,7 +741,7 @@ const pictures = {
     await press(page, '#page-chemistry .sketch-tools [aria-label="Benzene ring"]');
     const paper = await place(page, "#page-chemistry .sheet");
     await page.mouse.move(paper.x + 0.8 * paper.width, paper.y + 0.3 * paper.height);
-    return still(page, await place(page, "#page-chemistry .card:has(.sketcher)", { width: 856, height: 764 }));
+    return still(page, await place(page, "#page-chemistry .card:has(.sketcher)", { width: 852, height: 757 }));
   },
 
   async "first-day-yield"() {
@@ -773,11 +774,11 @@ const pictures = {
     await tool(page, "formula");
     await choose(page, "Thermal quenching");
     await page.waitForSelector("#answer .results");
-    return withTools(page, 1120, 1325, 1.4, 1088);
+    return withTools(page, 1120, 1600, 1.4, 800);
   },
 
   async many() {
-    const page = await open(1088, 2600, 1.4);
+    const page = await open(800, 2600, 1.4);
     const files = Object.entries(batches());
     await give(page, Object.fromEntries(files.slice(0, 1)));
     await tool(page, "peaks");

@@ -29,8 +29,9 @@ let reached = "";
 function tabInView(): void {
   const line = $("tabs");
   const on = line.querySelector<HTMLElement>('[aria-pressed="true"]');
+  if (!line.offsetWidth) reached = "";
   // only when another one was chosen, or whoever looks for one further along would be taken back
-  if (on && line.offsetWidth && on.dataset.key !== reached) {
+  else if (on && on.dataset.key !== reached) {
     reached = on.dataset.key!;
     line.scrollLeft = on.offsetLeft - line.offsetLeft - (line.clientWidth - on.offsetWidth) / 2;
   }
@@ -42,11 +43,16 @@ function fade(): void {
   line.dataset.more = [from && "left", to && "right"].filter(Boolean).join(" ");
 }
 $("tabs").addEventListener("scroll", fade, { passive: true });
-new ResizeObserver(fade).observe($("tabs"));
-// the wheel of a mouse only turns up and down
+// in a window of another size, the chosen one can have come to lie outside
+new ResizeObserver(() => {
+  reached = "";
+  tabInView();
+}).observe($("tabs"));
+// the wheel of a mouse only turns up and down, and at the end of the line it moves the page again
 $("tabs").addEventListener("wheel", (e) => {
   const line = $("tabs");
-  if (e.deltaX || e.shiftKey || e.ctrlKey || line.scrollWidth <= line.clientWidth) return;
+  const left = e.deltaY < 0 ? line.scrollLeft : line.scrollWidth - line.clientWidth - line.scrollLeft;
+  if (e.deltaX || e.shiftKey || e.ctrlKey || left < 1) return;
   e.preventDefault();
   line.scrollLeft += e.deltaY;
 }, { passive: false });

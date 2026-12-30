@@ -199,7 +199,7 @@ const doubtsAround = (part: HTMLElement): string[] =>
     `${p.dataset.of ? `${p.dataset.of}: ` : ""}${[...p.childNodes].filter((n) => !(n instanceof HTMLButtonElement)).map(unrich).join("").trim()}`);
 
 /** A value and its error, which stays in one piece: a narrow column breaks them into two lines, and never into three. */
-const valued = (text: string): Node[] => text.split(/(\u00b1 \S+)/).map((part, i) => (i % 2 ? el("span", { className: "unbroken" }, rich(part)) : rich(part)));
+export const valued = (text: string): Node[] => text.split(/(\u00b1 \S+)/).map((part, i) => (i % 2 ? el("span", { className: "unbroken" }, rich(part)) : rich(part)));
 
 /** A table of plain text with a button that copies it for Excel or Word, and one that draws it as bars where it has names. */
 export function copyable(head: string[], rows: string[][], id: string): HTMLElement[] {

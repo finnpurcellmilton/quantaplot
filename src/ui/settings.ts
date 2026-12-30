@@ -24,7 +24,7 @@ import { controlsNow, each, setControls } from "./panels";
 import { zoomTo } from "./pointer";
 import { anything, chooseScale, isStyle, ownView, perNow, setHeight, split } from "./scale";
 import { restyle, size, style } from "./styling";
-import { chemistry, drafts, measure, past, planeSteps, sides, structures } from "./tools";
+import { chemistry, drafts, measure, notes, past, planeSteps, sides, structures } from "./tools";
 
 /** Take the last step back, or make it again. */
 const step = (back: boolean) => {
@@ -84,7 +84,12 @@ $("to-word").addEventListener("click", () => {
 for (const id of ["jacobian", "strip"]) input(id).addEventListener("change", draw);
 for (const id of ["as", "amps", "exo", "taken", "flat", "stack", "log", "xlog"]) $(id).addEventListener("change", update);
 for (const id of ["spacing", "font", "line", "xlabel", "ylabel", "rlabel", "at", "xstep", "ystep"]) input(id).addEventListener("input", drawSoon);
-input("font").addEventListener("change", structures.list);
+/** The lists say how large the letters of each structure and note are, which goes by those of the figure. */
+const lettered = () => {
+  structures.list();
+  notes.list();
+};
+input("font").addEventListener("change", lettered);
 for (const id of ["ratio", "legend", "above", "frame"]) select(id).addEventListener("change", draw);
 select("letters").addEventListener("change", update);
 for (const id of ["tint", "grid"]) input(id).addEventListener("change", draw);
@@ -185,13 +190,13 @@ input("by-name").addEventListener("change", () => {
 });
 select("columns").addEventListener("change", () => {
   restyle();
-  structures.list();
+  lettered();
   draw();
 });
 select("size").addEventListener("change", () => {
   input("one-column").value = "";
   size();
-  structures.list();
+  lettered();
   draw();
 });
 

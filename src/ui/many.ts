@@ -2,6 +2,7 @@ import { isCounted, isPhoto, regionName } from "../core/photo";
 import { against, cellText, columnsOf, farOff, headOf, meanAndSpread, notOfAll, oddOnes, shareDoubts, spreadText, waysTold, type Column, type Outcome, type Shared } from "../core/many";
 import { italicName } from "../core/ink";
 import { KIND_NAME, list as words, toolInText } from "../core/labels";
+import { buttonName } from "../core/names";
 import { askedInShort, inShort } from "../core/prepare";
 import { curveName, firstWays } from "../core/sweeps";
 import { csvOf, sheetOf, type Table as Listed } from "../core/tables";
@@ -12,7 +13,7 @@ import { type Sentence, type Written } from "../core/working";
 import { absorptionsIn, isYield, notSamples, yieldOf, type YieldSettings } from "../core/yields";
 import { fromPage, namedIn } from "../readers/named";
 import { waysIn } from "./charges";
-import { barTables, choice, copying, el, rich } from "./dom";
+import { barTables, choice, copying, el, rich, valued } from "./dom";
 
 /* The same measurements on many files, with one table of what came out. */
 
@@ -322,7 +323,7 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
         Object.assign(s, { at: undefined, where: undefined }, fresh());
         k.own = [...k.own.filter((o) => o.step !== s.id), ...(s.tool === "yield" ? before.flatMap((o) => paired(s, o)) : [])];
       }),
-      button("many-one", `Use them only for ${flat(nameOf(t))}`, () => {
+      button("many-one", `Use them only for ${buttonName(flat(nameOf(t)))}`, () => {
         k.own = [...k.own.filter((o) => o.id !== t.id || o.step !== s.id), { id: t.id, step: s.id, state: { ...structuredClone(raw) } }];
       }),
       button("many-more", "Add as more columns", () => addStep(tool, raw, full() as Record<string, unknown>, t)),
@@ -513,15 +514,15 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
       const state = r.counts ? (r.failed ? "failed" : "") : "out";
       return [el("tr", { className: state },
         el("td", {}, counts), el("th", { scope: "row" }, look, ...(dark && dark.name !== r.t.name ? [el("div", { className: "small" }, "with ", rich(dark.name))] : [])),
-        ...columns.map((c, n) => el("td", { className: far[n].has(i) ? "far" : "" }, ...(c.cells[i] ? [rich(cellText(c.cells[i]))] : [r.done[c.of] ? "\u2014" : "\u2026"])))),
+        ...columns.map((c, n) => el("td", { className: far[n].has(i) ? "far" : "" }, ...(c.cells[i] ? valued(cellText(c.cells[i])) : [r.done[c.of] ? "\u2014" : "\u2026"])))),
       ...(r.remarks.length || back.length ? [note(state, wide, ...r.remarks.flatMap((q) => [rich(q), " "]), ...back)] : [])];
     });
     const gone = lost.flatMap((l) => [el("tr", { className: "failed" }, el("td", {}), el("th", { scope: "row" }, l.name), ...columns.map(() => el("td", {}, "\u2014"))), note("failed", wide, `Not opened. ${sentence(l.why)}`)]);
-    const foot = k.mean && !jobs.length ? [el("tfoot", {}, el("tr", {}, el("td", {}), el("th", { scope: "row" }, meanOf(counting.length)), ...columns.map((c) => el("td", {}, rich(isResult(k, c) ? meanText(c, rows) : "")))))] : [];
+    const foot = k.mean && !jobs.length ? [el("tfoot", {}, el("tr", {}, el("td", {}), el("th", { scope: "row" }, meanOf(counting.length)), ...columns.map((c) => el("td", {}, ...valued(isResult(k, c) ? meanText(c, rows) : "")))))] : [];
     const head = el("thead", {},
-      ...(several ? [el("tr", {}, el("th", { colSpan: 2 }), ...k.steps.flatMap((s, i) => (spans[i] ? [el("th", { colSpan: spans[i], className: "over" }, called(k, s))] : [])))] : []),
-      el("tr", {}, el("th", {}, "Counts"), el("th", {}, "Sample"), ...columns.map((c) => el("th", {}, rich(headOf(c))))));
-    if (rows.length || gone.length) parts.push(el("div", { className: "scroll many" }, el("table", { className: "many-table" }, head, el("tbody", {}, ...body, ...(tables[0] === k ? gone : [])), ...foot)));
+      ...(several ? [el("tr", {}, el("th"), el("th"), ...k.steps.flatMap((s, i) => (spans[i] ? [el("th", { colSpan: spans[i], className: "over" }, called(k, s))] : [])))] : []),
+      el("tr", {}, el("th", {}, "Counts"), el("th", {}, "Sample"), ...columns.map((c) => el("th", {}, rich(c.name), ...(c.unit ? [" ", el("span", { className: "in-unit" }, rich(`(${c.unit})`))] : [])))));
+    if (rows.length || gone.length) parts.push(el("div", { className: "scroll many", onscroll: pushed }, el("table", { className: "many-table" }, head, el("tbody", {}, ...body, ...(tables[0] === k ? gone : [])), ...foot)));
     else parts.push(el("p", { className: "small" }, "No trace of this kind is left."));
 
     const [copy, copied] = copying(() => listed(k, all), "many-copy");
@@ -542,6 +543,12 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     }
     return { parts, jobs };
   }
+
+  /** The names stay in sight, and once there are numbers below them, the table shows an edge there. */
+  const pushed = (e: Event): void => {
+    const box = e.target as HTMLElement;
+    box.classList.toggle("pushed", box.scrollLeft > (box.querySelector<HTMLElement>("tbody td")?.offsetWidth ?? 0));
+  };
 
   /** What there is to say about a sample stands under it, where it can be read however many columns there are. */
   const note = (look: string, wide: number, ...text: (Node | string)[]) => el("tr", { className: `note ${look}` }, el("td", {}), el("td", { colSpan: wide }, el("div", { className: "remarks" }, ...text)));
@@ -591,11 +598,14 @@ export function createMany(root: HTMLDetailsElement, host: ManyHost) {
     // so many answers are more than any table has, and the oldest are of no use any more
     if (known.size > 20_000) known.clear();
     const made = mine.map(section);
+    const places = [...inside.querySelectorAll(".many")].map((e) => [e.scrollLeft, e.scrollTop]);
     inside.replaceChildren(
       el("p", { className: "small" }, "Each measurement is made on every trace with the same settings. Click a name to see that one with its working. If you change something there, you can use it for that one only, or for all."),
       ...notes.map((n) => el("p", { className: "warn" }, n)),
       ...made.flatMap((m) => m.parts),
     );
+    // what is read in a long table stays where it is while more is measured, and when a sample is left out
+    if (places.length === mine.length) inside.querySelectorAll(".many").forEach((e, i) => e.scrollTo(...(places[i] as [number, number])));
     const jobs = made.flatMap((m) => m.jobs);
     work(jobs, jobs.length);
   }

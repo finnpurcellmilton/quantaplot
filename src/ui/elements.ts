@@ -144,7 +144,7 @@ export function elementsTool(p: Parts): ToolPanel & { labels(plotted: { trace: T
     }
     if (chosen.length) ticks.append(el("button", { type: "button", className: "quiet", onclick: () => (choose(t, []), again()) }, "Untick all"));
     answer.append(
-      el("p", { className: "small" }, "These elements would account for the peaks. Tick the ones that you judge to be there. They are then named on the figure and in the text."),
+      el("p", { className: "small" }, "These elements would account for the peaks. Tick the ones that you judge to be there. ", ...(t.visible ? ["They are then named on the figure and in the text."] : ["They are then named in the text, and on the figure when it shows this spectrum. ", el("button", { type: "button", className: "link", id: "show-spectrum", onclick: () => host.reveal(t) }, "Show it there")])),
       table(["Element", `Peaks found at (${unit})`, "Expected but not found"], rows, "elements"),
       ticks,
     );

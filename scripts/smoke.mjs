@@ -203,12 +203,39 @@ async function layout() {
   await settled();
   const [down, still] = [await page.evaluate(() => scrollY), await box("#paper")];
   check("the figure stays in view beside a long answer", down > 100 && still.top > 0 && still.bottom <= 650 && (await box("#sides")).top > 0, `${down}`);
+  const ends = await page.evaluate(() => ["#peak-rows", "#answer .results", "#measure select"].map((q) => Math.round(document.querySelector(q).getBoundingClientRect().right)));
+  check("a table ends where everything else in the column does", Math.max(...ends) - Math.min(...ends) <= 1, ends.join());
   await side("Settings");
   const from = await page.evaluate(() => scrollY);
   await side("Tools");
   check("and a tab is found again where it was left", from === 0 && Math.abs((await page.evaluate(() => scrollY)) - down) < 2, `${from}, ${await page.evaluate(() => scrollY)} of ${down}`);
   await side("Tools");
   check("until it is pressed again", (await page.evaluate(() => scrollY)) === 0);
+  // in half a window the column beside the figure is scrolled by itself
+  await size(960, 600);
+  const deskAt = () => page.evaluate(() => Math.round(document.querySelector(".desk").scrollTop));
+  await page.evaluate(() => document.querySelector(".desk").scrollTo(0, 260));
+  await side("Settings");
+  await side("Tools");
+  const place = await deskAt();
+  await side("Tools");
+  check("half a window keeps that place too, and gives it up in the same way", place === 260 && (await deskAt()) === 0, `${place}, ${await deskAt()}`);
+  /** What the keyboard came to, where it lies behind something. */
+  const behind = () => page.evaluate(() => {
+    const e = document.activeElement;
+    const r = e.getBoundingClientRect();
+    if (e === document.body || !r.width) return "";
+    const over = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height / 2, 12));
+    return over && [e, e.closest("label"), e.closest(".named")].some((x) => x && (x.contains(over) || over.contains(x))) ? "" : `${e.tagName}#${e.id} ${(e.getAttribute("aria-label") ?? e.innerText ?? "").slice(0, 20)}`;
+  });
+  const hidden = [];
+  await page.locator("#answer button").last().focus();
+  for (const key of ["Shift+Tab", "Tab"]) for (let i = 0; i < 40; i++) {
+    await page.keyboard.press(key);
+    hidden.push(await behind());
+  }
+  check("and the keyboard goes to nothing that lies behind a bar", !hidden.some(Boolean), [...new Set(hidden)].join(" | "));
+  await size(1366, 650);
   // a row of a table shows its place on the figure
   await page.locator("#answer table tbody tr").last().hover();
   const line = await box("#cross");
@@ -216,6 +243,11 @@ async function layout() {
   check("a row of a table points at its place on the figure", (await page.locator("#cross.from-table").isVisible()) && line.left > (await box("#paper")).left && shown > 300, `${shown} nm at ${line.left}`);
   await page.locator("#h-traces").hover();
   check("as long as the mouse is on it", !(await page.locator("#cross").isVisible()));
+  await page.click('#tools button:text-is("Fit bands")');
+  await page.waitForSelector("#answer .results small");
+  const lines = await page.evaluate(() => [...document.querySelectorAll("#answer .results b:has(small)")].map((b) => Math.round(b.offsetHeight / parseFloat(getComputedStyle(b).lineHeight))));
+  check("a value and its error stand in one line", lines.length > 1 && lines.every((n) => n === 1), lines.join());
+  await page.click('#tools button:text-is("Peaks")');
   await side("Settings");
   await page.click("#add-bars");
   check("a new bar chart turns to the table for its numbers", (await page.locator("#cells").isVisible()) && (await page.evaluate(() => document.activeElement.closest("#cells") !== null)));
@@ -293,6 +325,9 @@ async function layout() {
     if ((await here()) !== name || top < 0 || top > 200) seen.push("wrong");
   }
   check("buttons lead to the parts of the page on a phone", !seen.includes("wrong"), seen.join("|"));
+  await page.emulateMedia({ media: "print" });
+  check("and don\u2019t lie over a page on paper", !(await page.locator("#jump").isVisible()) && (await page.locator("#paper").isVisible()));
+  await page.emulateMedia({ media: null });
   await jump("Settings");
   await page.locator("#font").scrollIntoViewIfNeeded();
   await page.fill("#font", "9");
@@ -408,6 +443,16 @@ async function laptop() {
   const last = () => low.evaluate(() => { const [d, b] = [document.querySelector("#draw"), document.querySelector("#draw .end .primary").getBoundingClientRect()]; return [innerHeight - b.bottom, d.getBoundingClientRect().bottom - b.bottom, document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)?.closest("button")?.textContent ?? ""]; });
   check("the window for a structure shows its last buttons there", await until(async () => { const [room, inside, seen] = await last(); return room > 0 && inside > 0 && seen === "Put it on the figure"; }), String(await last()));
   await low.context().close();
+
+  // what is measured with simulated data would begin below the window
+  const tried = await open(await browser.newContext({ viewport: { width: 1366, height: 768 } }));
+  await showExample(tried);
+  await press(tried)("Quantum yield");
+  await tried.click("#example-yield");
+  await tried.waitForSelector("#answer .results");
+  const [resultTop, resultEnd] = await tried.evaluate(() => { const r = document.querySelector("#answer .results").getBoundingClientRect(); return [r.top, r.bottom]; });
+  check("the result of simulated data is in view", resultTop > 90 && resultEnd <= 768, `${Math.round(resultTop)} to ${Math.round(resultEnd)} of 768`);
+  await tried.context().close();
 
   // the page for equations has settings too, but none that hide behind tabs
   const page = await open(await browser.newContext({ viewport: { width: 1366, height: 768 } }));
@@ -1493,6 +1538,8 @@ async function equations() {
     document.querySelector("#equation").dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
   });
   check("a pasted formula keeps its charges", (await drawn()) === "SO\u2084\u00b2\u207b + Ba\u00b2\u207a", await drawn());
+  // the buttons that move an equation had the class of a part of the other page once, with its line across the window
+  check("nothing is drawn across the list of equations", (await on(".pieces .steps").evaluateAll((l) => l.map((e) => getComputedStyle(e, "::before").content).join())) === "none,none");
 
   await press("New equation");
   await page.fill("#equation", "{Salicylic acid} + (CH3CO)2O ->[H+] {My ester} + CH3CO2H");
@@ -1551,6 +1598,11 @@ async function equations() {
   const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
   const both = [await fits()];
   await page.screenshot({ path: join(pictures, "phone-structure.png"), fullPage: true });
+  await on(".drawing-form textarea").fill("O=C(O)c1cc(ccn1)-c1ccnc(c1)C(=O)O");
+  const under = await on(".drawing-form textarea").evaluate((e) => (CSS.supports("field-sizing", "content") ? e.scrollHeight - e.clientHeight : 0));
+  const card = await on(".editor.card").evaluate((e) => getComputedStyle(e).backgroundColor);
+  check("a structure is drawn on a white card, and a pasted SMILES is whole in its box", under <= 1 && card === "rgb(255, 255, 255)", `${under} px, ${card}`);
+  await on(".drawing-form textarea").fill("");
   await on(".piece").nth(2).click();
   both.push(await fits());
   await page.screenshot({ path: join(pictures, "phone-equation.png"), fullPage: true });
@@ -2240,6 +2292,7 @@ async function panels() {
   await bar(0);
   const parts = () => page.evaluate(() => [...document.querySelectorAll("#figure svg text")].map((t) => t.textContent).filter((t) => /^[a-d]$/.test(t)).join(""));
   check("all panels are shown together with their letters", (await parts()) === "abcd" && (await page.locator("#panel-list li").count()) === 4, await parts());
+  check("and nothing beside them unticks the traces of the last one", !(await page.locator("#untick").isVisible()));
   const whole = await picture();
   const ids = [...whole.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]);
   check("no two panels share a name for a clip or a gradient", new Set(ids).size === ids.length, `${ids.length} names`);
@@ -3666,6 +3719,15 @@ async function marking() {
   await kind("Text");
   await page.keyboard.type("ZnS shell");
   await settled();
+  const pt = () => page.locator("#note-list .more span").last().innerText();
+  const small = await pt();
+  await page.fill("#font", "14");
+  await page.press("#font", "Enter");
+  await settled();
+  check("the list says how large the letters of a note are, also when those of the figure change", parseFloat(await pt()) > 1.5 * parseFloat(small) && (await page.locator("#hint").innerText()).length > 20, `${small}, ${await pt()}`);
+  await page.fill("#font", "8");
+  await page.press("#font", "Enter");
+  await settled();
   const twice = () => page.evaluate(() => [...document.querySelectorAll("[id]")].map((e) => e.id).filter((id, i, all) => all.indexOf(id) !== i));
   check("no two things on the page have the same id", (await twice()).length === 0, (await twice()).join());
   check("they are bright with a dark rim", (await words()).includes(">twin<") && (await figure()).includes('fill="#ffffff"') && (await words()).includes("ZnS shell") && (await caption()).includes("The arrow marks [what it marks]."));
@@ -4267,6 +4329,11 @@ async function electrons() {
   const shown = await texts();
   check("and named on the figure", ["O 1s", "C 1s", "Ti 2p", "O KLL"].filter((t) => !shown.includes(t)).length === 0, (await texts()).join("|"));
   check("a charge is noticed", (await answer()).includes("the sample held a charge"), (await answer()).slice(-900));
+  await region("Ti 2p");
+  const away = (await texts()).includes("C 1s");
+  await page.click("#show-spectrum");
+  await settled();
+  check("a survey that isn\u2019t on the figure is shown there with one click", !away && (await texts()).includes("C 1s") && (await page.locator("#region select").inputValue()) === "survey" && !(await page.locator("#show-spectrum").count()), `${away}, ${await page.locator("#region select").inputValue()}, ${(await texts()).join("|")}`);
   await tool("Elements");
 
   await region("Ti 2p");
@@ -5806,6 +5873,23 @@ async function scatter() {
   await settled();
   const repeats = await cells("#sizes-repeats");
   check("repeats of a sample are put together", repeats.length === 2 && repeats[0][1] === "3" && /^88(\.\d)? \u00b1 \d/.test(repeats[0][2]), JSON.stringify(repeats));
+  // names that differ in two places, of which a menu shows what tells them apart
+  const others = await open();
+  await showExample(others, '#examples [data-of="sizes"]');
+  const long = ["A", "B", "C"].flatMap((b) => [1, 2].map((r) => `Cadmium selenide nanocrystals of batch ${b} in toluene after heating, run ${r}`));
+  for (const [i, n] of long.entries()) {
+    await others.locator("#list .name").nth(i).fill(n);
+    await others.locator("#list .name").nth(i).press("Enter");
+  }
+  await press(others)("Particle sizes");
+  const told = () => others.locator("#sizes-all tbody tr").evaluateAll((l) => l.map((r) => r.cells[0].textContent.trim()));
+  check("results have the whole names", await until(async () => JSON.stringify(await told()) === JSON.stringify(long)), (await told()).join(" | "));
+  const picks = await others.locator("#measure select").first().locator("option").allInnerTexts();
+  check("which are short in a menu, and all different", new Set(picks).size === 6 && picks.every((t) => t.length < 50), picks.join(" | "));
+  await others.locator("#measure button", { hasText: "Make a bar chart" }).first().click();
+  await others.locator("button:visible", { hasText: /^Plot 1/ }).click();
+  check("and a bar chart of them has a bar for each", await until(async () => (await others.locator(".cells tbody tr").count()) === 6), `${await others.locator(".cells tbody tr").count()}`);
+  await others.context().close();
   check("with one label for all of them", (await texts()).filter((t) => /^\d+(\.\d+)?( \u00b1 \d+(\.\d+)?)? nm$/.test(t)).length === 2, (await texts()).join("|"));
   await page.screenshot({ path: join(pictures, "sizes.png"), fullPage: true });
   await drag(20, 300);
@@ -6357,6 +6441,23 @@ async function many() {
   const room = await page.evaluate(() => document.querySelector("#tables").getBoundingClientRect().right - document.querySelector("#tables tbody tr").cells[2].getBoundingClientRect().right);
   check("a long name leaves room for the numbers in the table for Word", room >= 0, `${room} px`);
 
+  // pushed sideways in a narrow window, where some have only one side of their band
+  page = await open(await browser.newContext({ viewport: { width: 320, height: 700 } }));
+  await give(page, Array.from({ length: 8 }, (_, i) => [`run ${i + 1}.csv`, dots(560 + i, i, i % 4 ? 400 : 552)]));
+  await page.waitForFunction(() => held() === 8);
+  await press(page)("Peaks");
+  await page.click("#to-many");
+  await ready();
+  const pinned = () => page.evaluate(() => {
+    const [box, name] = [document.querySelector(".many"), document.querySelector('.many tbody th[scope="row"]')];
+    return { off: Math.round(name.getBoundingClientRect().left - box.getBoundingClientRect().left), edge: getComputedStyle(name, "::after").content !== "none" };
+  });
+  const whole = await pinned();
+  await page.evaluate(() => document.querySelector(".many").scrollTo(80, 0));
+  await settled();
+  const half = await pinned();
+  check("names stay in a table that is pushed sideways, with an edge where numbers go under them", whole.off > 20 && !whole.edge && half.off === 0 && half.edge, JSON.stringify([whole, half]));
+
   // 200 files
   page = await open();
   await give(page, [["run 1.csv", dots(560, 1)]]);
@@ -6368,6 +6469,14 @@ async function many() {
   await add(Array.from({ length: 199 }, (_, i) => [`run ${i + 2}.csv`, dots(560 + 2 * Math.sin(i * 1.7), i)]), /200 were measured\./);
   check("two hundred files take seconds", (await cells()).length === 201 && Date.now() - began < 15_000, `${Date.now() - began} ms, ${await status()}`);
   await page.screenshot({ path: join(pictures, "many-200.png") });
+  const along = () => page.locator(".many").evaluate((e) => Math.round(e.scrollTop));
+  await page.locator(".many").evaluate((e) => {
+    e.scrollTo(0, 3000);
+    [...e.querySelectorAll("tbody input")].find((b) => b.getBoundingClientRect().top > e.getBoundingClientRect().top + 200).click();
+  });
+  check("a sample is left out of a long table without losing the place", (await until(async () => (await status()).startsWith("All 199") || (await status()).startsWith("199"))) && Math.abs((await along()) - 3000) < 5, `${await status()} ${await along()}`);
+  await page.click("#undo");
+  await ready();
   await page.locator('.many-table button:text-is("run 100")').click();
   check("and one of them is soon on the figure", await until(async () => (await page.locator("#measure select").first().locator("option:checked").innerText()) === "run 100"));
   check("the list of traces stays short", (await page.locator("#list .folded summary").innerText()) === "198 more that aren\u2019t plotted", await page.locator("#list .folded summary").innerText());
@@ -6848,6 +6957,8 @@ async function student() {
   check("first day: one of six needs a look", (await page.locator("#many-status").innerText()) === "All 6 were measured. 1 needs a look." && doubt.length === 1 && doubt[0].includes("The top is flat"), doubt.join(" | "));
   const settled = () => until(async () => /measured\./.test(await page.locator("#many-status").innerText()));
   await settled();
+  const wrapped = await page.locator(".many-table tbody th .link").evaluateAll((l) => l.filter((e) => e.offsetHeight > 1.7 * parseFloat(getComputedStyle(e).lineHeight)).map((e) => e.innerText));
+  check("first day: the names of the samples take one line each", !wrapped.length, wrapped.join());
   check("where all samples count, Series needs no button of its own", (await page.locator("#many-series").count()) === 0);
   await page.locator('[aria-label="Count Dots 40 min"]').uncheck();
   await settled();

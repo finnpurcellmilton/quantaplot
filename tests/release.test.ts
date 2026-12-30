@@ -30,6 +30,15 @@ it("has OpenReadout as its README says, because nobody can read such a file", ()
   expect(Object.fromEntries(files.map((f) => [f, is(f)]))).toEqual(sums);
 });
 
+it("carries the licence of every font of the page", () => {
+  const fonts = readdirSync("src/ui/fonts").map((f) => f.replace(/\.woff2$/, ""));
+  expect(fonts.length).toBeGreaterThan(1);
+  for (const font of fonts) {
+    expect(text(`public/vendor/${font}/LICENSE`).toLowerCase()).toContain(`the ${font} project authors`);
+    expect(text("public/vendor/NOTICES.md"), font).toContain(`\`${font}/LICENSE\``);
+  }
+});
+
 it("carries the licence of OpenChemLib as it came with the version that is built in", () => {
   expect(text("public/vendor/openchemlib/LICENSE")).toContain(text("node_modules/openchemlib/LICENSE").trim());
 });

@@ -7,6 +7,7 @@ Quantaplot is under the [MIT licence](https://github.com/finnpurcellmilton/quant
 - **OpenReadout**, in `openreadout/`: MIT licence, in `openreadout/LICENSE-MIT`. The notices of the code inside it are in `openreadout/NOTICE` and `openreadout/THIRD-PARTY-NOTICES.md`.
 - **OpenChemLib**, which is built into the page: BSD licence, in `openchemlib/LICENSE`.
 - **Liberation Sans** 2.1.5, in `liberation/`: SIL Open Font License, in `liberation/LICENSE`.
+- **Inter** 4.001 and **Newsreader** 1.003, the letters of the page, cut down to the characters that it needs: SIL Open Font License, in `inter/LICENSE` and `newsreader/LICENSE`.
 
 ## Tables of numbers
 

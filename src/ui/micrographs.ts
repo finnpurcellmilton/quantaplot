@@ -548,7 +548,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
         const li = el("li", { className: p === mine ? "" : "off" }, open, shownName(name), remove, el("div", { className: "more" }, el("span", {}, rich(said || `${p.width} \u00d7 ${p.height} pixels`))));
         if (!p.pixel) li.append(el("p", { className: "warn" }, "The size of a pixel isn\u2019t in this file. ", el("button", { type: "button", className: "quiet", onclick: () => show(p, "scale") }, "Set the scale")));
         if (p.others?.length) {
-          const more = choice([["", "Open another channel\u2026"], ...p.others.map((l, k): [string, string] => [String(k), `${l.channel}${l.zUnit ? ` (${l.zUnit})` : ""}`])], "", `Another channel of ${p.name}`, (v) => {
+          const more = choice([["", "Another channel\u2026"], ...p.others.map((l, k): [string, string] => [String(k), `${l.channel}${l.zUnit ? ` (${l.zUnit})` : ""}`])], "", `Another channel of ${p.name}`, (v) => {
             const q = channelOf(p, Number(v), nextId++);
             pictures.splice(pictures.indexOf(p) + 1, 0, q);
             host.update();

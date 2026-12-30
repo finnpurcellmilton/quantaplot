@@ -64,7 +64,7 @@ If you prepare both spectra of the first sample, such as with a blank, "Prepare 
 - **Which peak?** For spectra it is the main peak of each sample, unless you chose another one. In the other cases it is the peak near the place where the first sample has it. Near means within 25 nm, 25 cm⁻¹ or 0.1 eV in spectra, 1% of the time (at least 0.05 min) in a chromatogram, 60 mV for redox peaks, 6 °C in DSC, 15 °C in TGA, and 0.5° in 2θ. If there is none, the table says so and takes no other.
 - **Preparation is copied,** but not what belongs to one sample alone: its mass, the resistance of its cell, and the correction for the light that it absorbs itself. A blank is copied, so use the blank that fits all.
 - **Files that hold many traces,** such as workbooks, projects or runs with several detectors, ask you which ones to take. Quantaplot takes the same from the next files, by their names or places, and asks again only if they aren't there.
-- **Runs in folders,** such as Agilent's `.D` folders: use "Open a folder" at the top of the page. All traces of this kind that are open are in the table, however they were opened.
+- **Runs in folders,** such as Agilent's `.D` folders: use "Open a folder". All traces of this kind that are open are in the table, however they were opened.
 - **Dot sizes** use the material in the name of each sample. If a name doesn't say, it is that of the first sample.
 - **A remark isn't a verdict.** A value can be far from the others because the sample is special. And a value without a remark can still be wrong, above all if all are wrong in the same way. Look at a few of them.
 - **Fits take longer.** Peaks of 200 spectra take a second or so, and fits of several bands more like a quarter of a minute. The page stays usable meanwhile.

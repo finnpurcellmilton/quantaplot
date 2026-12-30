@@ -19,7 +19,7 @@ The page shows only the tools and settings that fit the traces on the figure. If
 | move or hide the legend (the key) | **Settings**, **Legend** |
 | change a name in the legend | Click the name in the list on the left, and type |
 | change the order of the traces | **Look**, under the name in the list, and then the arrows ↑ ↓ |
-| change the colours | **Settings**, **Colours**. For one trace, click the coloured square before its name |
+| change the colours | **Settings**, **Colours**. For one trace, click the coloured dot before its name |
 | draw dashed lines, thicker lines or points | **Look**, under the name in the list |
 | zoom in, or set the range of an axis | Drag across the figure, or type it under **Settings**, **From** and **To** |
 | change from nm to eV or cm⁻¹ | **Settings**, **Horizontal axis** |
@@ -30,10 +30,10 @@ The page shows only the tools and settings that fit the traces on the figure. If
 | leave out a part of the axis (axis break) | **Settings**, **Titles and details of the axes**, **Axis break, from** |
 | write a subscript or a superscript | Type `CuInS_{2}` or `cm^{-1}` in any name or title |
 | write a Greek letter | **Settings**, **Titles and details of the axes**. The letters there go to where you typed last |
-| add an arrow, a text, a line or a shaded part | **Notes on the figure**, below the list on the left |
+| add an arrow, a text, a line or a shaded part | **Arrow**, **Text**, **Vertical line**, **Shaded part** and others, on the left |
 | put a small plot inside a large one (inset) | **+ Add an inset**, above the figure |
 | put several plots into one figure (a, b, c) | **+ Add a panel**, above the figure |
-| put a chemical structure on the figure | **Add a structure**, below the list on the left |
+| put a chemical structure on the figure | **Add a structure**, on the left |
 | fit the column of a journal | **Settings**, **Size** |
 | make the letters larger | **Settings**, **Text (pt)** |
 | give all my figures the same style | **Settings**, **Save this style for other figures** |
@@ -113,7 +113,7 @@ The page shows only the tools and settings that fit the traces on the figure. If
 | set the scale of a picture that doesn't have one | **Tools**, **Scale** |
 | measure many files at once | Measure one of them, and press **Do the same for many files** below the answer. [How that works](many.md) |
 | get the mean and standard deviation of repeats | **They are repeats, so add the mean and standard deviation**, below that table |
-| make a bar chart with error bars | **+ Bar chart**, above the list on the left. Then **Settings**, **Error bars** |
+| make a bar chart with error bars | **+ Bar chart**, on the left. Then **Settings**, **Error bars** |
 
 In **Series**, the page reads from the names what you changed, such as a time or a concentration, and offers what fits it. If it got that wrong, correct it next to **What was changed**. For a table that is **The horizontal axis is**.
 

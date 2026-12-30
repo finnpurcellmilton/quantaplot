@@ -42,9 +42,57 @@ function shorten<T extends { cut: number[] }>(names: string[], lay: (names: stri
 /** A name cut before `tail`, which stands at its end, until it `fits`. */
 export function cutTo(name: string, tail: string, fits: (s: string) => boolean): string {
   const own = pieces(name.slice(0, name.length - tail.length));
-  const text = () => `${own.join("").replace(/[-\s,;:(]+$/, "")}\u2026${tail}`;
-  while (own.length > 1 && !fits(text())) own.pop();
-  return text();
+  const text = (n: number) => `${own.slice(0, n).join("").replace(/[-\s,;:(]+$/, "")}\u2026${tail}`;
+  // the longest that fits, found by halving, because a figure with many long names needs this very often
+  let [short, long] = [1, own.length + 1];
+  while (long - short > 1) {
+    const n = (short + long) >> 1;
+    if (fits(text(n))) short = n;
+    else long = n;
+  }
+  return text(short);
+}
+
+/** Whether what is left of two names that were cut, given in the parts around each "\u2026", could be the same name. */
+const alike = (p: string[], q: string[]): boolean =>
+  p.length === q.length && p.every((s, i) => (i && i === p.length - 1 ? s.endsWith(q[i]) || q[i].endsWith(s) : s.startsWith(q[i]) || q[i].startsWith(s)));
+
+/** A name around the piece `n` of it, with the word that this belongs to, or for a number the word before it. */
+function around(own: string[], n: number, room: number, fits: (s: string) => boolean): string {
+  const gap = (i: number) => /^[-\s_/,;:(]$/.test(own[i] ?? "");
+  let from = Math.min(n, own.length - 1);
+  if (/^\d/.test(own[n] ?? "")) {
+    while (from && gap(from - 1)) from--;
+    if (from) from--;
+  }
+  // names without gaps have their words by capital letters
+  while (from && !gap(from - 1) && !(/^\p{Lu}/u.test(own[from]) && /[\p{Ll}\d]$/u.test(own[from - 1]))) from--;
+  while (from < n && textWidth(own.slice(from, n + 1).join("")) > 0.6 * room) from++;
+  const lead = from ? "\u2026" : "";
+  const rest = own.slice(from).join("");
+  return fits(lead + rest) ? lead + rest : lead + cutTo(rest, "", (s) => fits(lead + s));
+}
+
+/** Names that differ, but are cut to the same `texts`, cut again around the place where they part. `room` is in ems. */
+function apart(names: string[], texts: string[], room: (i: number) => number, fits: (s: string, i: number) => boolean): string[] {
+  const own = names.map(pieces);
+  let now = texts;
+  // some that part there can still be the same, and part further on
+  for (let round = 0; round < 3; round++) {
+    const left = now.map((t, i) => (t === names[i] ? undefined : t.split("\u2026")));
+    const part = names.map((n, i) => {
+      let first = Infinity;
+      left.forEach((q, k) => {
+        if (!q || !left[i] || names[k] === n || !alike(left[i], q)) return;
+        const at = own[i].findIndex((p, j) => p !== own[k][j]);
+        first = Math.min(first, at < 0 ? own[i].length : at);
+      });
+      return first;
+    });
+    if (part.every((n) => n === Infinity)) break;
+    now = now.map((t, i) => (part[i] === Infinity ? t : around(own[i], part[i], room(i), (s) => fits(s, i))));
+  }
+  return now;
 }
 
 /** Names in at most `lines` lines that are `room` ems long. */
@@ -69,7 +117,8 @@ export function fitNames(names: string[], room: number, lines: number): Shortene
       while (from > 1 && textWidth(own.slice(from - 1).join("")) < 0.5 * room * lines) from--;
       return cut(list[i], own.slice(from).join(""));
     });
-    return { rows: texts.map((s) => broken(s) ?? [s]), cut: most.flatMap((r, i) => (r ? [] : [i])) };
+    const told = apart(list, texts, () => room, (s) => (broken(s) ?? ["\u2026"])[0] !== "\u2026");
+    return { rows: told.map((s) => broken(s) ?? [s]), cut: most.flatMap((r, i) => (r ? [] : [i])) };
   });
 }
 
@@ -135,10 +184,9 @@ function layRow(names: string[], a: { small: number; wide: number; left: number;
 
 function turned(names: string[], turn: 45 | 90, pitch: number, a: { small: number; left: number; tall: number }): Omit<NameRow, "shared"> {
   const lean = turn === 90 ? 1 : Math.SQRT1_2;
-  const rows = names.map((n, i) => {
-    // it ends under its bars and starts further left and down, which has to be on the paper
-    const most = Math.min((a.tall / lean) / a.small, turn === 90 ? Infinity : (a.left + (i + 0.5) * pitch) / lean / a.small);
-    return [textWidth(n) <= most ? n : cutTo(n, "", (s) => textWidth(s) <= most)];
-  });
+  // it ends under its bars and starts further left and down, which has to be on the paper
+  const most = names.map((_, i) => Math.min((a.tall / lean) / a.small, turn === 90 ? Infinity : (a.left + (i + 0.5) * pitch) / lean / a.small));
+  const cut = names.map((n, i) => (textWidth(n) <= most[i] ? n : cutTo(n, "", (s) => textWidth(s) <= most[i])));
+  const rows = apart(names, cut, (i) => most[i], (s, i) => textWidth(s) <= most[i]).map((n) => [n]);
   return { rows, cut: rows.flatMap(([s], i) => (s === names[i] ? [] : [i])), turn, height: Math.max(...rows.map(([n]) => textWidth(n))) * a.small * lean + (turn === 90 ? 0 : a.small * 0.75) };
 }

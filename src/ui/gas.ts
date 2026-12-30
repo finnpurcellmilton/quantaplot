@@ -250,7 +250,10 @@ export function gasTools(p: Parts): GasTools {
         if (typeof f === "string") return [s.name, dash, dash, area, dash, dash];
         return [s.name, f.micro > 2 * f.microError ? signed(f.micro, f.microError) : "none", signed(f.external, f.externalError), area, s.main.gas?.micro === undefined ? dash : full(s.main.gas.micro, 3), s.main.gas?.external === undefined ? dash : figure(s.main.gas.external)];
       });
-      answer.append(el("h3", {}, "Every isotherm on the figure"), ...copyable(["Sample", "Micropores (cm\u00b3/g)", "External area (m\u00b2/g)", "BET area (m\u00b2/g)", "Micropores in the file (cm\u00b3/g)", "External area in the file (m\u00b2/g)"], body, "micro-all"), el("p", { className: "small" }, PM));
+      // what the instrument found, where any of the files says it
+      const head = ["Sample", "Micropores (cm\u00b3/g)", "External area (m\u00b2/g)", "BET area (m\u00b2/g)", "Micropores in the file (cm\u00b3/g)", "External area in the file (m\u00b2/g)"];
+      const said = head.map((_, i) => i < 4 || body.some((row) => row[i] !== dash));
+      answer.append(el("h3", {}, "Every isotherm on the figure"), ...copyable(head.filter((_, i) => said[i]), body.map((row) => row.filter((_, i) => said[i])), "micro-all"), el("p", { className: "small" }, PM));
     },
     view(): View | null {
       const all = usual();

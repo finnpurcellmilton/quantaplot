@@ -6,7 +6,7 @@ import { italics } from "../core/ink";
 import { kramersKronig } from "../core/kramers";
 import type { Trace } from "../core/trace";
 import type { Report } from "../core/working";
-import { choice, copyable, el, rich, table } from "./dom";
+import { choice, copyable, el, rich, stacked, table } from "./dom";
 import type { FittedSpectrum } from "./impedances";
 import { taken, type Parts, type ToolPanel, type View } from "./panel";
 
@@ -387,6 +387,7 @@ export function impedanceTools(p: Parts): ImpedanceTools {
       return { t, fit: used && fitCircuit(used, { ...c, cable: cableFor(used, c) }, set.weights) };
     }), c);
     everyone("circuit-all", head, body);
+    stacked(answer.querySelector("#circuit-all")!, (h) => /^n_/.test(h));
     answer.append(el("p", { className: "small" }, "\u00b1 is one standard error."));
     if (mixed) say("Some of these spectra are for each cm\u00b2 of the electrode and others aren\u2019t, so their values can\u2019t be compared.");
   }

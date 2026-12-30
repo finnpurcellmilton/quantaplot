@@ -109,14 +109,14 @@ export function createWriteup(root: HTMLDetailsElement, host: WriteupHost) {
     el(
       "div",
       { className: "inside" },
-      el("p", { className: "small" }, "Written from your files and the settings of the figure. Yellow is what the files don\u2019t say, and what there is to check about a number. Click it to type over it, or to delete it. Change anything you like: your sentences stay as they are, and the others go on following the data. To describe a measurement, add it from its working."),
+      together,
+      status,
+      el("p", { className: "small" }, "Written from your files and the settings of the figure. Yellow is what the files don\u2019t say, and what there is to check about a number. Click it to type over it, or to delete it. Change anything you like: your sentences stay as they are, and the others go on following the data. To describe a measurement, press \u201cAdd it to the methods text\u201d below its result."),
       fields,
       gone,
       parts.figure.box,
       parts.results.box,
       parts.methods.box,
-      together,
-      status,
     ),
   );
   root.ontoggle = render;

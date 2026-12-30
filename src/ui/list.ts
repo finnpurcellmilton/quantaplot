@@ -257,6 +257,7 @@ function list(): void {
         sayWhere(named, t);
       });
       more.append(kind);
+      more.classList.toggle("long", kind instanceof HTMLSelectElement && kind.selectedOptions[0]?.text.length > 11);
       if (ways.length > 1) more.append(partsOf(ways, named));
       if (t.xUnitGuessed) {
         const u = choice(Object.entries(UNIT_NAME), t.xUnit, `Horizontal unit of ${named}`, (v) => {

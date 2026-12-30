@@ -133,9 +133,31 @@ export function unrich(n: Node): string {
   return n instanceof HTMLElement && (n.tagName === "SUB" || n.tagName === "SUP") ? `${n.tagName === "SUB" ? "_" : "^"}{${inside}}` : inside;
 }
 
+/** Long words in a head can be parted, so that they don't make their column wide. What is copied has them whole. */
+const parted = (head: string): string => head.replace(/(Capaci)(?=tance)|(Concen)(?=tration)|(Contri)(?=bution)/g, "$&\u00ad");
 /** A table that scrolls sideways where it doesn't fit. Text in it can have sub- and superscripts. */
 export const table = (head: (string | Node)[], body: HTMLElement[], id = ""): HTMLElement =>
-  el("div", { className: "scroll" }, el("table", { id }, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", {}, typeof h === "string" ? rich(h) : h)))), el("tbody", {}, ...body)));
+  el("div", { className: "scroll" }, el("table", { id }, el("thead", {}, el("tr", {}, ...head.map((h) => el("th", {}, typeof h === "string" ? rich(parted(h)) : h)))), el("tbody", {}, ...body)));
+
+/** The columns with these heads go below the one before them where the table is too wide for the page, such as "Area %" below "Area". */
+export function stacked(t: HTMLTableElement, second: (head: string) => boolean): void {
+  const below = [...t.rows[0].cells].map((c, i) => i > 0 && second(unrich(c)));
+  const place = below.map(((n) => (under: boolean) => (under ? n : ++n))(0));
+  t.classList.add("stacked");
+  t.style.setProperty("--columns", String(Math.max(...place)));
+  // it isn't laid out as a table there, and still is one
+  t.setAttribute("role", "table");
+  for (const part of t.children) part.setAttribute("role", "rowgroup");
+  for (const row of t.rows) {
+    row.setAttribute("role", "row");
+    [...row.cells].forEach((c, i) => {
+      c.setAttribute("role", c.tagName === "TH" ? "columnheader" : "cell");
+      c.style.setProperty("--column", String(place[i]));
+      if (below[i]) c.className = "below";
+      else if (below[i + 1]) c.className = "above";
+    });
+  }
+}
 
 /** Call each table by the heading above it, or else by this, so that a screen reader can tell them apart. */
 export function nameTables(part: HTMLElement, by: string): void {

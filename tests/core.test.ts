@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { highestIn, offLog, renderFigure, type FigureOptions, type Series } from "../src/core/figure";
 import { asOffset, markup, textWidth } from "../src/core/ink";
 import { headedLabel, saysWhat, unitsApart } from "../src/core/labels";
-import { fitNames, menuNames } from "../src/core/names";
+import { fitNames, layNames, menuNames } from "../src/core/names";
 import { setDpi } from "../src/core/png";
 import { area, forCurves, normaliser, toUnit, valueAt } from "../src/core/process";
 import { ticks } from "../src/core/ticks";
@@ -206,6 +206,26 @@ describe("the figure", () => {
     // the same file twice, no name at all, and a minus that belongs to a number
     expect(fitNames(["", ""], 5, 2)).toEqual({ rows: [[""], [""]], shared: "", cut: [] });
     for (let room = 5; room < 12; room += 0.25) expect(fitNames(["at a potential of -0.55 V"], room, 3).rows[0].join("|")).toContain("-0.55");
+  });
+
+  it("cuts names around the place where they differ, wherever that is", () => {
+    const told = (names: string[], rows: string[][]) => expect(new Set(rows.map((r) => r.join(" "))).size, rows.join(" | ")).toBe(new Set(names).size);
+    const alike = ["01", "02"].map((n) => `CadmiumSelenideSample${n}DissolvedInTolueneStoredColdForThreeDays`);
+    const shell = ["280", "310"].map((t) => `CdSe dots with a shell of zinc sulfide made at ${t} C and washed three times with ethanol`);
+    // three that part at different places, and more than any figure should have
+    const days = ["AlphaMeasuredInTolueneAtRoomTemperatureOnMondayMorning", "AlphaMeasuredInTolueneAtRoomTemperatureOnMondayEvening", "BetaMeasuredInTolueneAtRoomTemperatureOnMondayMorning"].map((n) => `Sample${n}`);
+    const many = Array.from({ length: 60 }, (_, i) => `${i % 7 ? shell[0].slice(0, 39) : "Film on glass "} ${200 + i} C, washed three times with ethanol`);
+    for (const names of [alike, [...alike, "Rhodamine 6G"], [...shell, "Buffer"], days, many])
+      for (let room = 6; room < 20; room += 1.5) {
+        for (const lines of [1, 2]) told(names, fitNames(names, room, lines).rows);
+        if (names !== many) told(names, layNames(names, { small: 8, wide: 14 * room, left: 40, tall: 70 }).rows);
+      }
+    expect(fitNames([...alike, "Rhodamine 6G"], 8, 2).rows).toEqual([["\u2026Sample01Di\u2026"], ["\u2026Sample02Di\u2026"], ["Rhodamine 6G"]]);
+    // a number keeps the word before it, and the mark for what is left out never has a line of its own
+    expect(fitNames([...shell, "Buffer"], 8, 2).rows).toEqual([["\u2026at 280 C and", "washed three ti\u2026"], ["\u2026at 310 C and", "washed three ti\u2026"], ["Buffer"]]);
+    expect(menuNames([...shell, "Buffer"])[1]).toMatch(/^\u2026at 310 C and washed/);
+    // the same file twice can't be told apart by its name
+    expect(new Set(fitNames([alike[0], alike[0], "Rhodamine 6G"], 8, 2).rows.map(String)).size).toBe(2);
   });
 
   it("shows in a menu where long names differ, because a closed menu cuts their end off", () => {

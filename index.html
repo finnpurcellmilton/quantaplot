@@ -62,12 +62,14 @@
       <section class="stage" aria-label="Figure">
         <div class="view">
           <div class="bar">
-            <div id="panels" role="group" aria-label="Panels of the figure" hidden></div>
-            <div id="tabs" class="segments" role="group" aria-label="Which traces to plot" hidden></div>
-            <div id="steps" role="group" aria-label="Undo and redo" hidden>
-              <button type="button" id="undo" class="quiet" data-icon="undo" title="Ctrl+Z" disabled>Undo</button>
-              <button type="button" id="redo" class="quiet" data-icon="redo" title="Ctrl+Y" disabled>Redo</button>
+            <div class="acts">
+              <div id="panels" role="group" aria-label="Panels of the figure" hidden></div>
+              <div id="steps" role="group" aria-label="Undo and redo" hidden>
+                <button type="button" id="undo" class="quiet" data-icon="undo" title="Ctrl+Z" disabled>Undo</button>
+                <button type="button" id="redo" class="quiet" data-icon="redo" title="Ctrl+Y" disabled>Redo</button>
+              </div>
             </div>
+            <div id="tabs" class="segments" role="group" aria-label="Which traces to plot" hidden></div>
           </div>
           <div id="problems" role="status" aria-live="polite"></div>
           <div id="empty">

@@ -70,6 +70,12 @@ export function createJump(nav: HTMLElement): { shown(on: boolean): void } {
     b.dataset.icon = icon;
     return b;
   }));
+  /** In a low window this bar would cover the axis of the first figure, so the page goes as far down as "Figure" leads. */
+  function firstLook(): void {
+    const figure = document.querySelector("#figure svg");
+    const to = placeOf(PARTS[0][1]);
+    if (figure && to && nav.offsetHeight && scrollY < 2 && figure.getBoundingClientRect().bottom > nav.getBoundingClientRect().top) scrollTo(0, to.y);
+  }
   let waiting = false;
   const later = () => {
     if (waiting) return;
@@ -86,6 +92,8 @@ export function createJump(nav: HTMLElement): { shown(on: boolean): void } {
       if (nav.hidden === !on) return;
       nav.hidden = !on;
       left.clear();
+      // the figure is drawn after this, in the same turn
+      if (on) requestAnimationFrame(() => requestAnimationFrame(firstLook));
       later();
     },
   };

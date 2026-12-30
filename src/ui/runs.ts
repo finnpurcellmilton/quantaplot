@@ -5,7 +5,7 @@ import { valueAt } from "../core/process";
 import { across, areaUnit, atLeast, drifting, integrated, leftOut, peakNear, peakTable, reach, runReport, runRows, saidDown, type RunOptions, type RunRow } from "../core/runs";
 import type { Trace } from "../core/trace";
 import { figure } from "../core/working";
-import { choice, copyable, el, pointing, rich, table } from "./dom";
+import { choice, copyable, el, pointing, rich, stacked, table } from "./dom";
 import { drawnAt, nothingNear, taken, type Drawn, type Parts, type ToolPanel } from "./panel";
 
 
@@ -188,6 +188,7 @@ export function runsTool(p: Parts): RunsTool {
     });
     const head = ["", "Counts", "Name", "t_{R} (min)", `Area${unit && ` (${unit})`}`, "Area %", `Height${t.yUnit && ` (${t.yUnit})`}`, "W_{\u00bd} (min)", "N", "A_{s}", "R_{s}", ...(held ? ["k"] : []), "S/N", ...(made ? ["Instrument\u2019s area"] : [])];
     const top = table(head, body, "runs");
+    stacked(top.querySelector("table")!, (h) => h === "Area %" || h === "A_{s}" || h === (held ? "k" : "S/N"));
     const under = el("div", { id: "runs-more", className: "answer" });
     answer.append(top);
     const small = leftOut(t, settings(t));

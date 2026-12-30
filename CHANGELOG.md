@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.36.0 (30 December 2026)
+
+**A new look.** The whole page is laid out anew, by day and in the dark, on a wide screen and on a phone. Nothing was taken away. Files open as before, saved work too, and no number has changed.
+
+- **Everything has its place.** What you can put on the figure is on the left: files, bar charts, text, arrows, lines and structures, and beside them the list of traces. What you can do with it is on the right: the tools, the settings and the buttons to save.
+- **The figure is larger** in most windows, on a wide screen by a third. The size that it has in print stands under it.
+- **Every tool has an icon,** and stays in its place when you choose another one.
+- **The start page shows what it opens,** with a small plot for each kind of data, the instruments, and an example to try.
+- **Tables fit** in half a window and on a phone, where many of them had to be pushed sideways.
+- **Long names of files** that begin alike are shown in the list and in menus by the part that differs. A menu has the colour of the trace that is chosen in it.
+
+**What stands somewhere else now**
+
+- "Text", "Arrow" and the other notes, "Add a structure" and "+ Bar chart" are on the left. They were above and below the list of traces.
+- "Copy the result and working" is under the result, beside "Add it to the methods text". It was under the working.
+- "Copy it all for Word" and "Save as a Word file" are above the text for Word. They were at its end.
+
+**Corrected**
+
+- **Long names that differ only in the middle, or in more than one place.** "CdSe dots with a shell of zinc sulfide made at 280 C and washed three times with ethanol" and the same with 310 C could have one name in the legend, beside a third trace, and so could two runs of two batches. Under bars, the part that differs could be cut off. Look again at figures with such names. Now they show where the names differ.
+- **"Untick all" beside a figure of several panels.** It emptied the panel that you had worked on last. It isn't there any more.
+- **Elements of an XPS survey that isn't on the figure.** Ticking them seemed to do nothing. Now the page says why, and shows the survey with one click.
+- **Smaller things.** On a phone, "How to type it" had its explanations outside the window. In a narrow window, a pasted SMILES was cut through in its box. A printed page had a row of buttons over its foot. Two labels with a subscript, such as those of two glass transitions, could touch on the figure. After the text of the figure was made larger, the list of notes still gave the old size for theirs.
+
 ## 0.35.0 (29 December 2026)
 
 The whole program was reviewed with Claude, the AI that most of it was written with: its numbers against simulated data and published values, its readers against damaged and unusual files, and the page as students and researchers would use it. **Some results from earlier versions need another look.** They are listed under "Corrected". Saved work is measured anew when you open it, so a number in it can differ from the one that you have written down. But it holds the readings, and not the files: **what was read wrongly from a file is still wrong in saved work, so open the file itself again.** The page says which version the work comes from.

@@ -1,6 +1,6 @@
 # Results
 
-Written by `npm run validate -- --write` for version 0.35.0. [What this is](README.md).
+Written by `npm run validate -- --write` for version 0.36.0. [What this is](README.md).
 
 ## Gas adsorption
 

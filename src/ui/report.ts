@@ -61,7 +61,7 @@ export function reportBlock(title: string, r: Report, more: (Node | string)[] = 
     return toClipboard(came.map((p) => p.outerHTML).join("") + inYellow(r.cautions) + lines.map((l) => l.outerHTML).join(""), plainReport(title, r));
   }, "Copied.", { className: "quiet", id: "copy-working" });
   return [
-    [list, ...r.cautions.filter((c) => !above.includes(c)).map((c) => el("p", { className: "warn" }, rich(c))), el("div", { className: "row acts" }, ...more, copy, copied)],
+    [list, ...r.cautions.filter((c) => !above.includes(c)).map((c) => el("p", { className: "warn" }, rich(c))), el("div", { className: "acts" }, ...more, copy), copied],
     [working],
   ];
 }

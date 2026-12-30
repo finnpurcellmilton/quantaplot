@@ -205,8 +205,7 @@ export function colourForm(p: Picture, f: Form & { change(): void }): HTMLElemen
   const both = alike([low, high]);
   return [
     f.field("Colours", choice(COLORS, p.look.colors ?? "grey", "Colours of the picture", (v) => set({ colors: v as ScaleName }))),
-    end("black", "From"),
-    end("white", "To"),
+    el("div", { className: "pair" }, end("black", "From"), end("white", "To")),
     el("p", { className: "small" }, closed(`The values go from ${both(low)} to ${both(high)}${p.zUnit ? ` ${p.zUnit}` : ""}.`)),
     f.button("Back to a range that suits it", () => {
       p.look = { ...heightLook(p), colors: p.look.colors, gamma: p.look.gamma, invert: p.look.invert };

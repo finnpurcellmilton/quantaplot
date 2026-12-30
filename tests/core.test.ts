@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { highestIn, offLog, renderFigure, type FigureOptions, type Series } from "../src/core/figure";
 import { asOffset, markup, textWidth } from "../src/core/ink";
 import { headedLabel, saysWhat, unitsApart } from "../src/core/labels";
-import { fitNames } from "../src/core/names";
+import { fitNames, menuNames } from "../src/core/names";
 import { setDpi } from "../src/core/png";
 import { area, forCurves, normaliser, toUnit, valueAt } from "../src/core/process";
 import { ticks } from "../src/core/ticks";
@@ -206,6 +206,17 @@ describe("the figure", () => {
     // the same file twice, no name at all, and a minus that belongs to a number
     expect(fitNames(["", ""], 5, 2)).toEqual({ rows: [[""], [""]], shared: "", cut: [] });
     for (let room = 5; room < 12; room += 0.25) expect(fitNames(["at a potential of -0.55 V"], room, 3).rows[0].join("|")).toContain("-0.55");
+  });
+
+  it("shows in a menu where long names differ, because a closed menu cuts their end off", () => {
+    // names with room, and long ones that differ from the first letters on, stay as they are
+    for (const names of [["CdSe 5 min", "CdSe 10 min"], ["CdSe_ZnS_core_shell_batch_2026-11-14_after_purification", "Rhodamine 6G in ethanol, absorbance below 0.05"], ["one"], ["", ""], []]) expect(menuNames(names)).toEqual(names);
+    expect(menuNames(["01", "02"].map((n) => `CdSe_ZnS_core_shell_purified_twice_in_toluene_2027_01_25_run_no_${n}`))).toEqual(["\u2026no_01", "\u2026no_02"]);
+    expect(menuNames(["survey spectrum", "Ti 2p region"].map((n) => `TiO_{2}, etched for ten minutes, ${n}`))).toEqual(["\u2026survey spectrum", "\u2026Ti 2p region"]);
+    // without a gap to leave words out at, the middle is cut
+    const middle = menuNames(["01", "02"].map((n) => `${"abcdefghijklmnopqrstuvwxyz".repeat(2)}${n}`));
+    expect(middle[0]).toMatch(/^abc\w+\u2026\w+01$/);
+    expect(middle[1]).toMatch(/^abc\w+\u2026\w+02$/);
   });
 
   it("gives long names more of the width where that hides nothing", () => {

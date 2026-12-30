@@ -73,8 +73,8 @@ export function fitNames(names: string[], room: number, lines: number): Shortene
   });
 }
 
-/** What a menu shows of a name in one line while it is closed, in ems. */
-const MENU = 22;
+/** What a menu in the narrowest column shows of a name while it is closed, in ems. */
+const MENU = 18;
 
 /**
  * Names for a menu, which cuts the end off a long one while it is closed. That is where the names of files differ, so what

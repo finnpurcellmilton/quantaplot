@@ -51,6 +51,7 @@ import { transferTool } from "./transfer";
 import { weightTool } from "./weight";
 import { bandAt, lineOf, nothingNear, taken, type Host, type Kept, type Lost, type Made, type Measured, type Parts, type ToolPanel, type View } from "./panel";
 import type { Trace } from "../core/trace";
+import { menuNames } from "../core/names";
 import { namesApart } from "../core/planetext";
 import { createMany, type ManyPage } from "./many";
 import { instead } from "./mistakes";
@@ -192,9 +193,15 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
   const absorptions = () => absorptionsIn(host.traces());
   /** Keep the chosen trace while it exists; otherwise take a plotted one. */
   const pick = (id: number | undefined, from: Trace[]) => from.find((t) => t.id === id) ?? from.find((t) => t.visible) ?? from[0];
+  /** What stands for a trace in the menus of the tool that is open. */
+  const inMenus = new Map<string, Trace>();
   const options = (list: Trace[]): [string, string][] => {
-    const names = namesApart(list);
-    return list.map((t, i) => [String(t.id), names[i].replace(/[_^]\{([^{}]*)\}/g, "$1")]);
+    const names = menuNames(namesApart(list));
+    return list.map((t, i) => {
+      const o: [string, string] = [String(t.id), names[i].replace(/[_^]\{([^{}]*)\}/g, "$1")];
+      inMenus.set(o.join(), t);
+      return o;
+    });
   };
 
   const buttons = el("div", { className: "segments", id: "tools" });
@@ -257,6 +264,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
     const usable = TOOLS.filter(([t]) => t !== "sphere" && (t === "formula" ? list.some(canFit) : ELECTRONS.has(t) || list.some((q) => q.xUnit === "BE") ? (t === "elements" ? electrons.some(isSurvey) : ELECTRONS.has(t) ? electrons.length > 0 && list[0].xUnit === "BE" : t === "series" || t === "map") : IMPEDED.has(t) || impeded ? impeded && IMPEDED.has(t) : SORPTION.has(t) || gases.length ? gases.length > 0 && (t === "uptake" || t === "series" || (t === "bet" && wet.length > 0) || ((t === "micro" || t === "pores") && wet.some((q) => q.gas?.gas === undefined || isUsual(q.gas)))) : PARTICLES[t] || particles ? particles && (t === "series" || list.some((q) => q.kind === PARTICLES[t])) : maps || MAPS.has(t) ? t === maps : SHIFTS.has(t) || shifts ? SHIFTS.has(t) && shifts && (t !== "amount" || list.some((q) => q.nmr && countable(q.nmr.nucleus))) : CHARGES.has(t) || charged ? (t === "device" ? list.some((q) => q.kind === "iv") : CHARGES.has(t) && list.some((q) => q.kind === "cv")) : THERMAL.has(t) || heated ? list.some((q) => isHeat(q.xUnit) && ((t === "heat" && q.kind === "dsc") || (t === "weight" && q.kind === "tga"))) : POWDER.has(t) || powder ? POWDER.has(t) && powder : t === "runs" || eluted ? eluted && (t === "runs" || t === "series") : xrays ? t === "elements" : time ? t === "life" : t === "elements" ? false : t === "peaks" || t === "bands" || t === "series" || t === "map" ? true : !list.every(isInfrared) && t !== "life" && photon().length > 0));
     segments(buttons, usable, tool === "sphere" ? "yield" : tool, (t) => open(t === "yield" ? (tool === "sphere" ? tool : yields) : t));
     form.replaceChildren();
+    inMenus.clear();
     result(() => {
       if (tool === "peaks") peaksForm();
       else if (tool === "stokes") stokesForm();
@@ -264,6 +272,17 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
       else if (tool === "yield") yieldForm();
       else if (tool) own[tool].form();
     });
+    colours();
+  }
+
+  /** The colour that a trace has on the figure, in the menu that it is chosen with. */
+  function colours(): void {
+    if (more === "strict" || host.traces().length < 2) return;
+    for (const menu of form.querySelectorAll("select")) {
+      const t = inMenus.get(`${menu.value},${menu.selectedOptions[0]?.text}`);
+      menu.classList.toggle("of-trace", !!t);
+      if (t) menu.style.setProperty("--trace", host.look(t).color);
+    }
   }
 
   const again = () => {
@@ -955,6 +974,7 @@ export function createMeasure(root: HTMLElement, host: Host, more: { card: HTMLD
 
   return {
     render,
+    colours,
     /** Make a measurement with these settings: what came of it, or why nothing did. */
     measure(t: Tool, state: object): Made | string {
       [tool, found] = [t, null];

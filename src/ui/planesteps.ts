@@ -3,6 +3,7 @@ import { areasOf, developDosy, dosySignals, factorsOf, firstRow, fitDecay, ofHDO
 import { nucleusText } from "../core/nmr";
 import { crossPeaks, developPlane, onlySizes, sameNucleus, signed, skyline, startPlane, usualLevels, type Plane, type PlaneHow, type Sort, type Turn } from "../core/plane";
 import { hasNmr } from "../core/nmrsignals";
+import { menuNames } from "../core/names";
 import { namesApart } from "../core/planetext";
 import { offsetTo, solventOn } from "../core/planeview";
 import { SOLVENT } from "../core/shifts";
@@ -278,7 +279,7 @@ export function createPlaneSteps(root: HTMLDetailsElement, host: NmrHost & { /**
     root.hidden = !list.length;
     if (root.hidden || !root.open) return;
     const t = list.find((q) => q.id === target) ?? list.find((q) => q.visible) ?? list[0];
-    const names = namesApart(list);
+    const names = menuNames(namesApart(list));
     const which = list.length > 1 ? [el("div", { className: "fields" }, field("Spectrum", choice(list.map((q, i): [string, string] => [String(q.id), bare(names[i])]), String(t.id), "Which spectrum to change", (v) => {
       target = Number(v);
       render();

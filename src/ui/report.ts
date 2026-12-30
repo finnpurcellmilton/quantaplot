@@ -42,15 +42,16 @@ function fold(to: boolean): void {
 }
 
 /**
- * An answer in two parts: what came out, with the cautions, and the working with a button that copies both, with what there is to doubt.
- * `more` goes beside that button, and cautions that are `above` aren't said again.
+ * An answer in two parts: what came out, with the cautions and a button that copies it with the working, and that working.
+ * `more` goes before that button, and cautions that are `above` aren't said again.
  */
 export function reportBlock(title: string, r: Report, more: (Node | string)[] = [], above: string[] = []): [HTMLElement[], HTMLElement[]] {
   const list = el("dl", { className: "results" });
   for (const v of r.results) {
     const value = el("dd", {}, el("b", {}, rich(v.value)));
     if (v.note) value.append(el("span", {}, rich(v.note)));
-    list.append(el("div", {}, el("dt", {}, rich(v.name)), value));
+    // a whole list, such as the bands for a report, is read and not looked at
+    list.append(el("div", { className: v.value.length > 45 ? "long" : "" }, el("dt", {}, rich(v.name)), value));
   }
   const lines = [el("ol", {}, ...r.steps.map((s) => el("li", {}, rich(s)))), ...r.sources.map((s) => el("p", { className: "small" }, el("a", { href: s.url, target: "_blank", rel: "noreferrer" }, s.text)))];
   const working = el("details", { className: "working", open: !folded }, el("summary", {}, `Working (${r.steps.length} ${r.steps.length === 1 ? "step" : "steps"})`), ...lines);
@@ -60,7 +61,7 @@ export function reportBlock(title: string, r: Report, more: (Node | string)[] = 
     return toClipboard(came.map((p) => p.outerHTML).join("") + inYellow(r.cautions) + lines.map((l) => l.outerHTML).join(""), plainReport(title, r));
   }, "Copied.", { className: "quiet", id: "copy-working" });
   return [
-    [list, ...r.cautions.filter((c) => !above.includes(c)).map((c) => el("p", { className: "warn" }, rich(c)))],
-    [working, el("div", { className: "row" }, copy, ...more, copied)],
+    [list, ...r.cautions.filter((c) => !above.includes(c)).map((c) => el("p", { className: "warn" }, rich(c))), el("div", { className: "row acts" }, ...more, copy, copied)],
+    [working],
   ];
 }

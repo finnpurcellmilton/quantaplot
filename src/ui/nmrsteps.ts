@@ -1,5 +1,6 @@
 import { canTurn, develop, NUCLEI, nucleusText, startWith, type Nmr, type NmrHow } from "../core/nmr";
 import { hasNmr, linesOf, nameAt, placeIn, placesOf, placeText, referenceName, type NmrTrace } from "../core/nmrsignals";
+import { menuNames } from "../core/names";
 import { SOLVENT } from "../core/shifts";
 import type { Trace } from "../core/trace";
 import { choice, el, field, rich } from "./dom";
@@ -195,7 +196,7 @@ export function createNmrSteps(root: HTMLDetailsElement, host: NmrHost) {
     const now = targets();
     const one = now.length === 1 ? now[0] : undefined;
     const body: HTMLElement[] = [];
-    if (list.length > 1) body.push(el("div", { className: "fields" }, field("Spectrum", choice([[EVERY, "All that are plotted"], ...list.map((t): [string, string] => [String(t.id), bare(t.name)])], target, "Which spectrum to change", (v) => {
+    if (list.length > 1) body.push(el("div", { className: "fields" }, field("Spectrum", choice([[EVERY, "All that are plotted"], ...menuNames(list.map((t) => t.name)).map((name, i): [string, string] => [String(list[i].id), bare(name)])], target, "Which spectrum to change", (v) => {
       target = v;
       render();
     }))));

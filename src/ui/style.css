@@ -36,7 +36,7 @@
   --top: 3.15rem;
   --strip: 2.9rem;
   --left: 22.500rem;
-  --right: clamp(26rem, 29vw, 31.500rem);
+  --right: clamp(26.4rem, 30vw, 31.500rem);
   /* 14 pixels, or more where somebody has set larger letters in the browser */
   font: 87.5%/1.45 "Inter", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", sans-serif;
 }
@@ -105,6 +105,8 @@ textarea { padding-block: .4rem; resize: vertical; }
 :is(input, select, textarea):hover { border-color: var(--soft); }
 :is(input, select, textarea):focus-visible { outline-offset: 0; }
 select:not([size], [multiple]) { appearance: none; padding-right: 1.7rem; background: var(--field) url("./icons/menu.svg") right .3rem center / 1.15rem no-repeat; text-overflow: ellipsis; cursor: pointer; }
+/* the colour of the trace that is chosen in it, as on the figure */
+select.of-trace:not([size], [multiple]) { padding-left: 1.85rem; background-image: radial-gradient(circle closest-side, var(--trace) 88%, transparent 100%), url("./icons/menu.svg"); background-position: left .6rem center, right .3rem center; background-size: .8rem .8rem, 1.15rem; }
 ::placeholder { color: var(--soft); opacity: 1; }
 :is(input, textarea)[aria-invalid="true"] { border-color: var(--warn-edge); }
 input[type="range"] { accent-color: var(--accent); }
@@ -326,7 +328,7 @@ tr[data-x]:hover > * { background: var(--tint); }
 /* what can be done on the figure, its size on paper and what it has to say, right below it like a caption, so that it never moves with them */
 .status { justify-self: center; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: baseline; gap: .35rem 1.6rem; width: var(--sheet); padding: .8rem 0 1.4rem; color: var(--soft); font-size: var(--small); }
 .status:not(:has(> :not([hidden], :empty))), .view:has(> #empty:not([hidden])) > .status { display: none; }
-.status p { margin: 0; }
+.status p { margin: 0; overflow-wrap: anywhere; }
 #note { position: relative; grid-column: 1 / -1; max-width: 52rem; padding-left: 1.65rem; color: var(--ink); }
 #note::before { position: absolute; left: 0; top: .1rem; color: var(--soft); }
 #print-size { grid-column: 2; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -365,13 +367,14 @@ tr[data-x]:hover > * { background: var(--tint); }
 .card .inside { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .card .small { margin: 0; max-width: 46rem; }
 .card .inside > .warn { margin: 0; }
-.measure { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; padding: .95rem 1.1rem 1.3rem; }
+.measure { display: grid; grid-template-columns: minmax(0, 1fr); gap: .95rem; padding: .95rem 1.1rem 1.3rem; }
 .measure .head { gap: .7rem; }
 .measure .head h2 { flex: 1 1 auto; }
 
 /* the tools: until one is chosen, each says what it is for; after that they are a palette */
-.measure .tools, #tools { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(5.500rem, 1fr)); gap: .3rem; padding: 0; border-radius: 0; background: none; }
-:is(#tools, .measure .tools) button { --icon-size: 1.29rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .22rem; min-width: 0; min-height: 3.35rem; padding: .3rem .15rem; border-color: var(--edge); border-radius: 7px; background: var(--panel); color: var(--soft); font-size: var(--tiny); letter-spacing: -.012em; line-height: 1.15; text-align: center; white-space: normal; text-wrap: balance; }
+.measure .tools, #tools { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(6.4rem, 1fr)); gap: .24rem; padding: 0; border-radius: 0; background: none; }
+@container desk (min-width: 23.5rem) and (max-width: 34rem) { :is(#tools, .measure .tools):not(.menu) { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+:is(#tools, .measure .tools) button { --icon-size: 1.29rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .22rem; min-width: 0; min-height: 3.35rem; padding: .3rem .05rem; border-color: var(--edge); border-radius: 7px; background: var(--panel); color: var(--soft); font-size: var(--tiny); letter-spacing: -.02em; line-height: 1.15; text-align: center; white-space: normal; text-wrap: balance; }
 :is(#tools, .measure .tools) button::before { color: var(--ink); opacity: .8; }
 :is(#tools, .measure .tools) button:hover { border-color: var(--box); background: var(--panel); }
 :is(#tools, .measure .tools) button[aria-pressed="true"] { border-color: color-mix(in srgb, var(--accent) 45%, transparent); background: var(--tint); color: var(--accent); }
@@ -388,7 +391,13 @@ tr[data-x]:hover > * { background: var(--tint); }
 :is(.form, .fields) > :is(label, .range):has(> select) { flex-basis: auto; }
 :is(.form, .fields) > label:has(> input[type="number"]) { flex: 1 1 7rem; max-width: calc(50% - .4rem); }
 :is(.form, .fields) > label:has(> input[placeholder="donor alone"]) { flex-basis: 8rem; }
-:is(.form, .fields) > label:has(> input:is(:not([type]), [type="text"])) { flex-basis: 12.5rem; }
+:is(.form, .fields) > label:not(.all, .wide):has(> input:is(:not([type]), [type="text"])) { flex-basis: 12.5rem; }
+/* a box and what is done with it stay together */
+:is(.form, .fields) > label:has(> input[type="number"]):has(+ button) { flex-basis: calc(100% - 11.5rem); max-width: none; }
+/* and so do the two ends of a range: the first one asks for the room of both, and the second one gives it back */
+:is(.form, .fields) > .from:has(> input[type="number"]):has(+ label > input[type="number"]) { margin-right: 7.8rem; }
+:is(.form, .fields) > .from:has(> input[type="number"]) + label:has(> input[type="number"]) { margin-left: -7.8rem; }
+#prepare .form > label.check { flex-basis: 100%; }
 /* a long name in a row of its own, and its numbers below it */
 .fields > :is(label, .range):first-child:has(> select):has(+ label + label) { flex-basis: 100%; }
 :is(.form, .fields) > label.check { flex: 0 1 auto; }
@@ -437,6 +446,8 @@ tr[data-x]:hover > * { background: var(--tint); }
 .results dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; margin: .1rem 0 0; }
 .results b { font-size: 1.43rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.25; font-variant-numeric: tabular-nums; }
 .results dd span { color: var(--soft); font-size: var(--small); }
+.results .long { grid-column: 1 / -1; }
+.results .long b { font-size: var(--text); font-weight: 500; letter-spacing: 0; line-height: 1.5; }
 .working summary { font-weight: 600; }
 .working ol { display: grid; gap: .5rem; max-width: 46rem; margin: 0; padding-left: 1.5rem; font-size: var(--text); }
 .working ol li::marker { color: var(--soft); font-size: var(--small); }
@@ -449,6 +460,9 @@ tr[data-x]:hover > * { background: var(--tint); }
 .scroll { overflow-x: auto; background: linear-gradient(to right, var(--panel) 40%, transparent) left / 2.4rem 100% no-repeat local, linear-gradient(to left, var(--panel) 40%, transparent) right / 2.4rem 100% no-repeat local, linear-gradient(to right, light-dark(rgb(20 33 58 / .22), rgb(0 0 0 / .6)), transparent) left 1px top 1px / .8rem calc(100% - 2px) no-repeat scroll, linear-gradient(to left, light-dark(rgb(20 33 58 / .22), rgb(0 0 0 / .6)), transparent) right 1px top 1px / .8rem calc(100% - 2px) no-repeat scroll; }
 table { border-collapse: collapse; font-size: var(--text); font-variant-numeric: tabular-nums; }
 .scroll > table { min-width: 100%; }
+/* a wide table may use the margin of the column */
+.measure .scroll { margin-right: -.85rem; }
+.measure .scroll > table { min-width: calc(100% - .85rem); }
 /* the peak that the answer is about */
 #peak-rows tr:has(> td > input[type="radio"]:checked) > td { background: var(--tint); }
 #peak-rows :is(th, td):first-child { padding-left: .35rem; }
@@ -504,8 +518,10 @@ td > input:is([type="checkbox"], [type="radio"]) { display: inline-block; vertic
 @container desk (max-width: 38.500rem) {
   th { white-space: normal; }
   table { font-size: var(--small); }
+  table:has(th:nth-child(7)) { font-size: var(--tiny); }
   table:has(th:nth-child(9)) { font-size: .857rem; }
   :is(th, td) { padding-right: .45rem; }
+  table:has(th:nth-child(7)) :is(th, td) { padding-right: .34rem; }
   #peak-rows { font-size: var(--text); }
   #peak-rows :is(th, td) { padding-right: .55rem; }
   #peak-rows th:last-child { min-width: 3.5rem; }
@@ -514,7 +530,11 @@ td > input:is([type="checkbox"], [type="radio"]) { display: inline-block; vertic
   #nmr-signals :is(th, td), #cross-peaks :is(th, td) { padding-right: .4rem; }
   #nmr-signals .short { width: 4rem; padding-inline: .35rem; }
   #nmr-signals td:nth-last-child(3) .short { width: 6.6rem; }
-  :is(#cross-peaks, #ripple-peaks) .short { width: 7rem; }
+  :is(#cross-peaks, #ripple-peaks) .short { width: 5.2rem; padding-inline: .4rem; }
+  [id$="-all"] :is(th, td):first-child { min-width: 5.4rem; }
+  :is(#kk-all, #forster-all) td:nth-child(2), #uptake-all td:nth-child(3), #bet-all td:nth-child(4), #sizes-all td:nth-child(5), #weight-all td:nth-child(6) { white-space: normal; }
+  /* "Counts" reaches over the empty head of the column before it */
+  :is(#heat, #runs, #weight) th:nth-child(2) { max-width: 1.75rem; direction: rtl; white-space: nowrap; }
   #elements td:nth-child(n + 2) { white-space: normal; }
   :is(#heat, #weight, #runs, #molecules-found) input[type="text"] { width: 4.2rem; padding-inline: .3rem; }
 }
@@ -744,11 +764,9 @@ dialog .end { justify-content: flex-end; }
 .sketcher .count { fill: var(--mark); font-size: 14px; font-weight: 600; }
 #draw .end { align-items: end; }
 #draw .end label { flex: 1 1 12rem; }
-@media (min-width: 44rem) {
-  /* the last buttons stay in view in a low window, however large the letters are */
-  #draw form { display: flex; flex-direction: column; }
-  #draw .end { position: sticky; bottom: -1.3rem; z-index: 1; margin-bottom: -1.3rem; padding: .5rem 0 1.3rem; background: var(--panel); }
-}
+/* the last buttons stay in view in a low window, however large the letters are */
+#draw form { display: flex; flex-direction: column; }
+#draw .end { position: sticky; bottom: -1.3rem; z-index: 1; margin-bottom: -1.3rem; padding: .5rem 0 1.3rem; background: var(--panel); }
 #choose { width: min(100% - 2rem, 64rem); }
 .choice { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: 1.2rem; height: min(36rem, 100vh - 14rem); }
 .places, .offers { display: flex; flex-direction: column; gap: .6rem; min-height: 0; }
@@ -837,6 +855,15 @@ dialog .end { justify-content: flex-end; }
   #save .formats.keep button { min-height: 2.3rem; }
   #save .formats.keep button::after { content: none; }
 }
+/* a narrow one: what can be added stands above the traces and not beside them, which leaves the figure more room */
+@media (min-width: 68.01rem) and (max-width: 80rem) {
+  :root { --left: 15.4rem; --right: 25.6rem; }
+  .traces:has(> .rail) { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .rail { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: .4rem; border-right: 0; border-bottom: 1px solid var(--edge); }
+  .rail .group, .rail .group + .group:has(button:not([hidden])) { display: contents; }
+  .rail button { min-height: 2.95rem; gap: .16rem; padding: .2rem .1rem; }
+  #add { grid-column: 1 / -1; --icon-size: 1.2rem; flex-direction: row; gap: .5rem; min-height: 2.4rem; }
+}
 #sides { position: sticky; top: var(--top); z-index: 3; margin-left: 1px; padding: 0 .4rem; }
 @media (min-width: 68.01rem) and (max-width: 117.99rem) { #sides { display: flex; } }
 #sides button { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; color: var(--soft); font-size: var(--text); }
@@ -902,7 +929,7 @@ dialog .end { justify-content: flex-end; }
   .rail .group, .rail .group + .group:has(button:not([hidden])) { display: contents; }
   .rail button { width: auto; min-height: 4.2rem; border-color: var(--edge); }
   /* a low window, such as a laptop at 200 %: the whole figure in view here too */
-  .view { --gap: .7rem; --sheet: min(100% - 2 * var(--gap), max(24rem, (100vh - 5.4rem) * var(--wide, 99))); }
+  .view { --gap: .7rem; --sheet: min(100% - 2 * var(--gap), max(24rem, (100vh - 8.4rem) * var(--wide, 99))); }
   #tabs { flex-basis: 100%; order: 1; margin-inline: -.5rem; padding-inline: .3rem; border-top: 1px solid var(--edge); }
   .bar > #tabs:first-child:not([hidden]) { order: 1; }
   #panels { margin-left: 0; }
@@ -937,7 +964,8 @@ dialog .end { justify-content: flex-end; }
   #save .formats:not(.keep) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #save .formats:not(.keep) .primary { grid-column: 1 / -1; }
   #empty { padding: 3.1rem .9rem 1.2rem; }
-  .view:has(> #empty:not([hidden])) > #problems { padding-inline: .9rem; }
+  .view:has(> #empty:not([hidden])) > #problems:not(:empty) { max-height: none; padding: 3.1rem .9rem 0; }
+  .view:has(> #empty:not([hidden])) > #problems:not(:empty) ~ #empty { padding-top: 1.4rem; }
   .hero { grid-template-columns: minmax(0, 1fr); gap: 1.6rem; }
   .specimen { grid-template-columns: minmax(0, 1fr); gap: .4rem; padding: .9rem; }
   .specimen .results { grid-template-columns: repeat(2, minmax(0, 1fr)); }

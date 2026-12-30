@@ -2,6 +2,7 @@ import { againstOf, ampsText, AMPERES, fittingUnit, isDensity, isMeasured } from
 import type { FigureLabel, Series, Under } from "../core/figure";
 import { canSpread } from "../core/prepare";
 import { backOf, coefficientOf, currentsLike, LEVELS, potentialOf, rateFit, rateOf, ratePoint, rateReport, redoxOf, redoxReport, type About, type RatePoint, type Redox, type RedoxRow } from "../core/redox";
+import { menuNames } from "../core/names";
 import { DISTINCT } from "../core/palette";
 import { curveName, firstWays } from "../core/sweeps";
 import type { Trace } from "../core/trace";
@@ -92,7 +93,7 @@ export function redoxTools(p: Parts): RedoxTools {
     set.on = true;
     const t = current();
     form.append(
-      field("Voltammogram", choice(curves().map((c): [string, string] => [String(c.id), flat(nameOf(c))]), String(t.id), "Voltammogram", (v) => {
+      field("Voltammogram", choice(menuNames(curves().map(nameOf)).map((name, i) => [String(curves()[i].id), flat(name)]), String(t.id), "Voltammogram", (v) => {
         set.trace = Number(v);
         again();
       })),

@@ -73,6 +73,19 @@ export function fitNames(names: string[], room: number, lines: number): Shortene
   });
 }
 
+/** What a menu shows of a name in one line while it is closed, in ems. */
+const MENU = 22;
+
+/**
+ * Names for a menu, which cuts the end off a long one while it is closed. That is where the names of files differ, so what
+ * all of them begin with is left out, and others that begin alike are cut in the middle.
+ */
+export function menuNames(names: string[]): string[] {
+  const { rows, shared } = fitNames(names, MENU, 1);
+  const start = (s: string) => pieces(s).slice(0, MENU).join("");
+  return names.map((n, i) => (shared ? `\u2026${rows[i][0]}` : names.some((o) => o !== n && start(o) === start(n)) ? rows[i][0] : n));
+}
+
 /* Names along an axis: side by side in one or more lines, or turned where they are too long for that. */
 
 export interface NameRow extends Shortened {

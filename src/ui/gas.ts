@@ -2,6 +2,7 @@ import { areaOf, betReport, HEIGHTS, layersOf, modeOf, moleculeOf, poreCurve, po
 import { amountOf, condenses, gasName, isUsual, THICKNESS, USUAL, type Curve } from "../core/adsorption";
 import type { Series } from "../core/figure";
 import { italics } from "../core/ink";
+import { menuNames } from "../core/names";
 import { list as words } from "../core/labels";
 import { curveName } from "../core/sweeps";
 import type { Trace } from "../core/trace";
@@ -61,7 +62,7 @@ export function gasTools(p: Parts): GasTools {
     return all.find((s) => s.main === t)!;
   };
   const plotted = (all: Sample[], one: Sample) => all.filter((s) => s === one || s.up?.visible || s.down?.visible);
-  const chooser = (all: Sample[], one: Sample, change: (id: number) => void) => field("Isotherm", choice(all.map((s) => [String(s.main.id), flat(s.name)]), String(one.main.id), "Isotherm", (v) => {
+  const chooser = (all: Sample[], one: Sample, change: (id: number) => void) => field("Isotherm", choice(menuNames(all.map((s) => s.name)).map((name, i) => [String(all[i].main.id), flat(name)]), String(one.main.id), "Isotherm", (v) => {
     change(Number(v));
     again();
   }));

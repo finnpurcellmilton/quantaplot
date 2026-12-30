@@ -518,6 +518,7 @@ function paint(): void {
     notes.overlay((now.board = null));
     return structures.overlay(null);
   }
+  measure.colours();
   if (select("ratio").value === "auto") suit();
   if (several()) tellSize(figureHeight(now.panels, layout()));
   if (now.whole) return drawWhole();

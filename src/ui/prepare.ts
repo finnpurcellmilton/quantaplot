@@ -3,6 +3,7 @@ import { firstWays, curveName, sameWay } from "../core/sweeps";
 import { asMember, average, bareUnit, blankScale, canBlank, canCharge, canCorrect, canCut, canPrepare, canScatter, canShift, canSmooth, canSpike, canSpread, canTurn, canWeigh, canWhole, doneOf, prepare, setPrep, WINDOWS, type Blank, type Curve, type Prep, type Under } from "../core/prepare";
 import { list as listed, scaledTitle, unitNow, unlike } from "../core/labels";
 import { inStep } from "../core/process";
+import { menuNames } from "../core/names";
 import { namesApart } from "../core/planetext";
 import { figure } from "../core/working";
 import { isThermal, rateOfRamp, rateText } from "../core/thermal";
@@ -55,7 +56,7 @@ export function createPrepare(root: HTMLDetailsElement, host: PrepareHost) {
   /** The name of a trace, or of the curve that it is a way of. */
   const nameOf = (t: Trace) => bare(t.loop === undefined ? t.name : curveName(t.name));
   /** Traces to choose from. */
-  const menuOf = (all: Trace[]): [string, string][] => namesApart(all.map((t) => ({ ...t, name: nameOf(t) }))).map((name, i) => [String(all[i].id), name]);
+  const menuOf = (all: Trace[]): [string, string][] => menuNames(namesApart(all.map((t) => ({ ...t, name: nameOf(t) })))).map((name, i) => [String(all[i].id), name]);
   const inside = el("div", { className: "inside" });
   root.append(inside);
   root.ontoggle = () => render();

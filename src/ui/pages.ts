@@ -43,7 +43,30 @@ addEventListener("hashchange", turned);
 $("version").textContent = `Version ${version}`;
 
 /** Where to say something: on the page that is on screen. */
-export const messages = () => (pageNow() === "figure" ? $("problems") : chemistry.problems);
+const messages = () => (pageNow() === "figure" ? $("problems") : chemistry.problems);
+
+/**
+ * Put something among the messages, or take it away. Where the page is scrolled past them, as on a phone, what is read or typed
+ * further down stays in its place. The browser doesn't see to that, as the tools are drawn anew at the same time.
+ */
+export function above(change: () => void): void {
+  const hand = (busyThere() && document.activeElement) || document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+  const tops = () => [messages(), hand].map((e) => e?.getBoundingClientRect().top ?? 0);
+  const [was, from] = tops();
+  change();
+  const [is, to] = tops();
+  if (hand?.isConnected && Math.min(was, is) < 0) scrollBy({ top: to - from, behavior: "instant" });
+}
+/** What was said so far has nothing to do with what comes now. */
+export const clearMessages = () => above(() => $("problems").replaceChildren());
+/** A line that stands among the messages while something goes on. */
+export function busyLine(text: string): HTMLElement {
+  const p = document.createElement("p");
+  p.className = "small";
+  p.textContent = text;
+  above(() => messages().append(p));
+  return p;
+}
 
 export function offer(text: string, label: string, undo: () => Promise<void>): HTMLElement {
   const p = problem(text);
@@ -52,11 +75,11 @@ export function offer(text: string, label: string, undo: () => Promise<void>): H
   b.className = "undo";
   b.textContent = label;
   b.onclick = async () => {
-    p.remove();
+    above(() => p.remove());
     await undo();
     now.unsaved = true;
   };
-  p.querySelector("span")!.append(" ", b);
+  above(() => p.querySelector("span")!.append(" ", b));
   return p;
 }
 
@@ -68,11 +91,11 @@ export function problem(text: string, { quiet = false } = {}): HTMLElement {
   close.type = "button";
   close.textContent = "\u00d7";
   close.setAttribute("aria-label", "Dismiss");
-  close.onclick = () => p.remove();
+  close.onclick = () => above(() => p.remove());
   const span = document.createElement("span");
   span.textContent = text;
   p.append(span, close);
-  messages().append(p);
+  above(() => messages().append(p));
   if (quiet) return p;
   fresh.push(p);
   clearTimeout(waiting);
@@ -88,4 +111,6 @@ export function problem(text: string, { quiet = false } = {}): HTMLElement {
 let fresh: HTMLElement[] = [];
 let waiting = 0;
 /** The figure and the box that someone is busy with stay where they are. */
-const busyThere = (): boolean => document.activeElement === paper || !!document.activeElement?.matches("textarea, input:not([type=checkbox], [type=radio], [type=file])");
+function busyThere(): boolean {
+  return document.activeElement === paper || !!document.activeElement?.matches("textarea, input:not([type=checkbox], [type=radio], [type=file])");
+}

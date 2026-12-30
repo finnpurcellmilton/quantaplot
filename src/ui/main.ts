@@ -11,7 +11,7 @@ import { update } from "./list";
 import { keysHere } from "./mac";
 import { $, input, LOOK, NEW_WORK, now, OWN_CONTROLS } from "./now";
 import { open, takeFile } from "./opening";
-import { offer, pageNow, problem, turn, turned } from "./pages";
+import { clearMessages, offer, pageNow, problem, turn, turned } from "./pages";
 import { PASTED } from "./reread";
 import { asNew } from "./panels";
 import { bringBack, snapshot } from "./restoring";
@@ -59,7 +59,7 @@ $("clear").addEventListener("click", () => {
   now.range = undefined;
   now.normalise = "none";
   now.normaliseChosen = false;
-  $("problems").replaceChildren();
+  clearMessages();
   update();
   $("saved").textContent = "";
   now.regret = offer("Everything was removed.", "Bring it back", () => bringBack(before));
@@ -69,13 +69,13 @@ $("clear").addEventListener("click", () => {
 /** Numbers in more than one line. */
 const CELLS = /\d[^\n]*\n[^\n]*\d/;
 function pasteCells(text: string): void {
-  $("problems").replaceChildren();
+  clearMessages();
   const pasted = new TextEncoder().encode(text);
   takeFile({ name: PASTED, bytes: async () => pasted }).then(update, (error: Error) => problem(`What you pasted couldn't be plotted. ${error.message.replace("in this file", "in it")}`));
 }
 // a tablet has no keys for it, and Safari before 18.4 doesn't tell a page of them
 $("paste-here").addEventListener("click", async () => {
-  $("problems").replaceChildren();
+  clearMessages();
   let text: string | undefined;
   try {
     text = await navigator.clipboard.readText();

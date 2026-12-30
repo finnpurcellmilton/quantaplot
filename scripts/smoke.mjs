@@ -549,12 +549,12 @@ async function typing() {
   const next = await page.evaluate(() => document.activeElement.getAttribute("aria-label"));
   check("after a trace is removed, the keyboard is on the next one", /^Remove /.test(next ?? ""), String(next));
 
-  // with so many traces a drawing takes longer than a letter, and each would wait for it
+  // with so many traces a drawing takes longer than a letter, on a fast computer too, and each would wait for it
   await page.click("#clear");
   const nm = Array.from({ length: 1500 }, (_, i) => 300 + i / 3);
-  const sixty = Object.fromEntries(Array.from({ length: 60 }, (_, k) => [`Dots ${k + 1}`, nm.map((x) => bell(x, 450 + 5 * k, 30).toFixed(4))]));
-  await page.setInputFiles("#file", { name: "sixty.csv", mimeType: "text/csv", buffer: csvOf({ "Wavelength (nm)": nm, ...sixty }) });
-  await page.waitForFunction(() => held() === 60);
+  const crowd = Object.fromEntries(Array.from({ length: 180 }, (_, k) => [`Dots ${k + 1}`, nm.map((x) => bell(x, 450 + 1.6 * k, 30).toFixed(4))]));
+  await page.setInputFiles("#file", { name: "crowd.csv", mimeType: "text/csv", buffer: csvOf({ "Wavelength (nm)": nm, ...crowd }) });
+  await page.waitForFunction(() => held() === 180);
   await page.evaluate(() => {
     window.drawings = 0;
     new MutationObserver(() => window.drawings++).observe(document.querySelector("#figure"), { childList: true });
@@ -576,7 +576,7 @@ async function typing() {
   const during = typed - first;
   await until(async () => (await drawings()) > first + during);
   await settled(500);
-  check("with sixty traces the figure is drawn once the typing rests, and not for each letter", during === 0 && (await drawings()) === first + 1 && (await drawn()), `${during} while typing, ${(await drawings()) - first} in all`);
+  check("with 180 traces the figure is drawn once the typing rests, and not for each letter", during === 0 && (await drawings()) === first + 1 && (await drawn()), `${during} while typing, ${(await drawings()) - first} in all`);
   await page.click("#undo");
   check("that is one step", (await name.inputValue()) === "Dots 1" && !(await drawn()), await name.inputValue());
   await page.click("#redo");
@@ -6578,8 +6578,8 @@ async function keys() {
     await go(page, "Control+s");
     check("whoever saves with the keys while the part with the buttons for it is hidden hears of it", !(await page.locator("#saved").isVisible()) && (await heard(page, /Saved .+ to your downloads\.$/)), await last(page));
 
-    // a message stands where it is seen, but nothing moves under the hands. In a narrow window, the traces scroll away with the page
-    await page.setViewportSize({ width: 900, height: 560 });
+    // a message stands where it is seen, but nothing moves under the hands. In a window with one column, it scrolls away with the page
+    await page.setViewportSize({ width: 800, height: 560 });
     await press(page)("Peaks and areas");
     const bad = [{ name: "notes.xyz", mimeType: "application/octet-stream", buffer: Buffer.from([0, 1, 2, 3, 255, 254, 7, 7]) }];
     /** Where the answer and the last message are in the window. */
@@ -7346,8 +7346,9 @@ async function colours() {
 try {
   const lanes = { layout, laptop, fingers, keys, typing, plotting, axes, writing, kept, equations, infrared, saving, settings, mistakes, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, yields, student, weeks, colours };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
-  // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs, and as have a GB of memory each
-  const atOnce = Math.max(2, Math.min(availableParallelism(), Math.floor(freemem() / 2 ** 30)));
+  // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs, and as have a GB of memory each.
+  // Whoever starts several of these checks at a time says with AT_ONCE how many each of them may have
+  const atOnce = Number(process.env.AT_ONCE) || Math.max(2, Math.min(availableParallelism(), Math.floor(freemem() / 2 ** 30)));
   const all = [];
   await sideBySide(lanes, some, atOnce, ({ name, pages, errors }, stopped, ms) => {
     if (stopped) check(`the lane ${name} comes to its end`, false, `${stopped.message.split("\n")[0]} (${/smoke\.mjs:\d+/.exec(stopped.stack) ?? "no line"})`);

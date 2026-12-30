@@ -33,7 +33,7 @@ import { controls, tabs, toTab } from "./controls";
 import { draw, drawSoon, giveSlots, look, nameOfCurve, rampNow, renamed, setGroup } from "./figure";
 import { $, BARS, capital, groupName, IMAGE, inGroup, input, now, shown, styling, tidyNumber, UNIT_NAME, val } from "./now";
 import { freeName } from "./opening";
-import { help, offer } from "./pages";
+import { above, help, offer } from "./pages";
 import { goAlong, panelBar } from "./panels";
 import { readingOf } from "./reread";
 import { anything, chooseScale, filled, firstGroup, ownView, rightOf, waysOf } from "./scale";
@@ -50,8 +50,9 @@ export function treatedAgain(which: Trace[]): void {
 }
 
 export function update(): void {
-  if (now.regret && anything()) {
-    now.regret.remove();
+  const gone = now.regret;
+  if (gone && anything()) {
+    above(() => gone.remove());
     now.regret = undefined;
   }
   oldColours(input("old-colors").checked);

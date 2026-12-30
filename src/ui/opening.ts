@@ -27,7 +27,7 @@ import { setGroup } from "./figure";
 import { asKind, groupsNow, kindsFor, namesOf, placeSeries, update } from "./list";
 import { $, groupName, IMAGE, inGroup, input, now, several, shown } from "./now";
 import { pacer } from "./pace";
-import { messages, offer, pageNow, problem, turn } from "./pages";
+import { above, busyLine, clearMessages, offer, pageNow, problem, turn } from "./pages";
 import { roomFor } from "./panels";
 import { files, leavesFrom, PASTED, type Source, sourceOf, unread } from "./reread";
 import { restoreWork, snapshot } from "./restoring";
@@ -152,12 +152,10 @@ async function openAll(given: Iterable<File>, taken?: (fresh: Trace[], name: str
   newest = undefined;
   apart = now.whole;
   now.mapped = new Set();
-  $("problems").replaceChildren();
+  clearMessages();
   chemistry.problems.replaceChildren();
   now.lost = [];
-  const busy = document.createElement("p");
-  busy.className = "small";
-  messages().append(busy);
+  const busy = busyLine("Reading\u2026");
   if (folders.length) {
     busy.textContent = folders.length > 1 ? `Reading ${folders.length} NMR experiments\u2026` : "Reading\u2026";
     const from = folders.length > 1 ? "these folders" : folders[0].path.split("/").slice(-2).join("/") || "The NMR files";
@@ -201,7 +199,7 @@ async function openAll(given: Iterable<File>, taken?: (fresh: Trace[], name: str
     if (i < list.length - 1) drawMeanwhile();
     else update();
   }
-  busy.remove();
+  above(() => busy.remove());
   apart = false;
   // the first of several, unless this panel of the figure has its picture already
   if (newest !== undefined) micrographs.showing(busyPanel && micrographs.all().includes(busyPanel) ? busyPanel.id : newest);

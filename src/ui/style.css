@@ -202,6 +202,8 @@ main:has(#empty:not([hidden])):not(:has(#structures:not([hidden]))) > .traces { 
 .nice :is(sub, sup) { line-height: 0; }
 .items .named:not(:focus-within):has(.nice:not([hidden])) .name { color: transparent; }
 .named:focus-within .nice { display: none; }
+.named.abbreviated { position: relative; }
+.named.abbreviated:not(:focus-within) .name { position: absolute; inset: 0; height: 100%; overflow: hidden; }
 textarea.name { display: block; max-height: 12em; resize: none; field-sizing: content; overflow-wrap: anywhere; }
 .items .name:hover, .items .name:focus { border-color: var(--line); background: var(--field); }
 .items .off :is(.name, .nice) { color: var(--soft); }
@@ -475,6 +477,7 @@ th { color: var(--soft); font-size: var(--tiny); font-weight: 500; line-height: 
 th, td { padding: .38rem .85rem .38rem 0; }
 :is(th, td):last-child { padding-right: .2rem; }
 td { border-top: 1px solid var(--edge); text-align: right; white-space: nowrap; }
+td .unbroken { white-space: nowrap; }
 th .check { justify-content: flex-end; color: inherit; font-size: inherit; }
 td input:not([type="checkbox"], [type="radio"]), td select { min-height: 1.85rem; font-size: var(--text); }
 td > input:is([type="checkbox"], [type="radio"]) { display: inline-block; vertical-align: middle; }
@@ -526,6 +529,7 @@ td > input:is([type="checkbox"], [type="radio"]) { display: inline-block; vertic
   table:has(th:nth-child(7)) :is(th, td) { padding-right: .34rem; }
   :is(table:has(th:nth-child(9)), #heat-all) :is(th, td) { padding-right: .27rem; }
   #kk-all { font-size: var(--tiny); }
+  #micro-all :is(th, td) { padding-right: .4rem; }
   #peak-rows { font-size: var(--text); }
   #peak-rows :is(th, td) { padding-right: .55rem; }
   #peak-rows th:last-child { min-width: 3.5rem; }
@@ -539,7 +543,7 @@ td > input:is([type="checkbox"], [type="radio"]) { display: inline-block; vertic
   #numbers td:first-child, #kk-all td:is(:nth-child(2), :last-child), #uptake-all td:nth-child(3), #bet-all td:nth-child(4), #sizes-all td:nth-child(5), #weight-all td:nth-child(6) { white-space: normal; }
   /* "Counts" reaches over the empty head of the column before it */
   :is(#heat, #runs, #weight) th:nth-child(2) { max-width: 1.75rem; padding-right: .1rem; direction: rtl; white-space: nowrap; }
-  #elements td:nth-child(n + 2) { white-space: normal; }
+  #elements td:nth-child(n + 2), :is(#micro-all, #circuit-all) td { white-space: normal; }
   :is(#heat, #weight, #runs, #molecules-found) input[type="text"] { width: 4.2rem; padding-inline: .3rem; }
   #heat input[type="text"] { width: 3.1rem; }
 }
@@ -551,6 +555,30 @@ td > input:is([type="checkbox"], [type="radio"]) { display: inline-block; vertic
   #peak-rows { font-size: var(--small); }
   #peak-rows :is(th, td) { padding-right: .35rem; }
   #peak-rows th:last-child { min-width: 3.1rem; }
+}
+
+/* half a window and a phone: the last pixels, so that none of the usual tables has to be pushed sideways. Letters stay at 12px or more */
+@container desk (max-width: 29.1rem) {
+  .measure .scroll > table:not(#peak-rows) { font-size: .857rem; }
+  .measure .scroll > table:not(#peak-rows) :is(th, td) { padding-right: .28rem; }
+  .measure .scroll > table:not(#peak-rows):has(th:nth-child(6)) :is(th, td) { padding-right: .2rem; }
+  .measure .scroll > table:not(#peak-rows) th { font-size: .857rem; }
+  .measure .scroll > table :is(th, td):first-child { min-width: 0; }
+  :is(#runs-same, #sizes-repeats, #rates) td:first-child, #kk-all td, #bet-all td, #weight td:nth-child(4) { white-space: normal; }
+  #weight td:nth-child(4) { min-width: 2.95rem; }
+  #rates input { width: 7rem; }
+  /* what a transition is, under its name, and in the list of all curves under the curve */
+  :is(#heat tr > :is(:nth-child(3), :nth-child(4)), #heat-all tr > :is(:first-child, :nth-child(2))) { display: block; border-top: 0; text-align: left; }
+  :is(#heat, #heat-all) tbody tr { border-top: 1px solid var(--edge); }
+  #heat tr > :nth-child(3) input[type="text"] { width: 4.9rem; }
+  :is(#heat tr > :nth-child(3), #heat-all tr > :first-child) { padding-bottom: 0; }
+  :is(#heat tr > :nth-child(4), #heat-all tr > :nth-child(2)) { padding-top: 0; color: var(--soft); }
+  #nmr-signals .short { width: 3.5rem; padding-inline: .3rem; }
+  /* the arrows of a box for numbers would hide its last figure */
+  #nmr-signals input[type="number"] { appearance: textfield; }
+  #nmr-signals input[type="number"]::-webkit-inner-spin-button { appearance: none; margin: 0; }
+  #nmr-signals td:nth-last-child(3) .short { width: 4.7rem; }
+  #cross-peaks .short { width: 4.6rem; }
 }
 
 /* the same for many files */

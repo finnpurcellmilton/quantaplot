@@ -60,14 +60,20 @@ export function nameBox(value: string, label: string, title = ""): HTMLTextAreaE
   return box;
 }
 
-/** The name as it looks on the figure, over the box, until the box is typed in: TiO\u2082 instead of TiO_{2}. */
-export function shownName(box: HTMLTextAreaElement): HTMLElement {
+/**
+ * The name as it looks on the figure, over the box, until the box is typed in: TiO\u2082 instead of TiO_{2}. Of long names
+ * that begin alike, `short` is the part that tells them apart. The box always holds the whole name.
+ */
+export function shownName(box: HTMLTextAreaElement, short = box.value): HTMLElement {
+  const full = box.value;
   const nice = el("span", { className: "nice" });
   nice.setAttribute("aria-hidden", "true");
   const whole = el("div", { className: "named" }, box, nice);
   const show = () => {
-    nice.hidden = !/[_^]\{[^{}]*\}/.test(box.value);
-    nice.replaceChildren(rich(box.value));
+    const brief = full !== short && box.value === full;
+    whole.classList.toggle("abbreviated", brief);
+    nice.hidden = !brief && !/[_^]\{[^{}]*\}/.test(box.value);
+    nice.replaceChildren(rich(brief ? short : box.value));
   };
   box.addEventListener("input", show);
   show();
@@ -170,10 +176,13 @@ const doubtsAround = (part: HTMLElement): string[] =>
   [...(part.closest("#answer")?.querySelectorAll<HTMLElement>(".warn:not([hidden]), #others-doubts > .small") ?? [])].map((p) =>
     `${p.dataset.of ? `${p.dataset.of}: ` : ""}${[...p.childNodes].filter((n) => !(n instanceof HTMLButtonElement)).map(unrich).join("").trim()}`);
 
+/** A value and its error, which stays in one piece: a narrow column breaks them into two lines, and never into three. */
+const valued = (text: string): Node[] => text.split(/(\u00b1 \S+)/).map((part, i) => (i % 2 ? el("span", { className: "unbroken" }, rich(part)) : rich(part)));
+
 /** A table of plain text with a button that copies it for Excel or Word, and one that draws it as bars where it has names. */
 export function copyable(head: string[], rows: string[][], id: string): HTMLElement[] {
   const [copy, copied] = copying(() => ({ head, rows, doubts: doubtsAround(copy) }));
   const grid = fromPage(head.map((h, c) => [h, ...rows.map((r) => r[c]?.trim() ?? "")]));
   const chart = barTables.make && namedIn(grid) ? [el("button", { type: "button", className: "quiet", onclick: () => barTables.make!(grid) }, "Make a bar chart")] : [];
-  return [table(head, rows.map((r) => el("tr", {}, ...r.map((c) => el("td", {}, rich(c))))), id), el("div", { className: "row" }, copy, ...chart, copied)];
+  return [table(head, rows.map((r) => el("tr", {}, ...r.map((c) => el("td", {}, ...valued(c))))), id), el("div", { className: "row" }, copy, ...chart, copied)];
 }

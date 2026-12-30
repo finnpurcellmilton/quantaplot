@@ -2,6 +2,7 @@
 
 import { type BarStyle, isStack } from "../core/bars";
 import { KIND_NAME, yLabel } from "../core/labels";
+import { menuNames } from "../core/names";
 import { asNmr } from "../core/nmr";
 import { inShort, leftOf, rescale, setPrep } from "../core/prepare";
 import { oldColours } from "../core/palette";
@@ -179,7 +180,11 @@ function list(): void {
   const scans = scansIn(now.traces);
   const rows = rowsNow();
   const ramp = rampNow();
-  const items = inGroup().flatMap((t) => {
+  const group = inGroup();
+  // names that take more than two lines and begin alike are shown where they differ
+  const names = [...new Set(group.filter((t) => t.scan === undefined).map(nameOfCurve))];
+  const short = names.some((n) => n.length > 30) ? menuNames(names) : names;
+  const items = group.flatMap((t) => {
       if (t.scan !== undefined) return scans.get(t.scan)![0] === t ? [scanRow(t.scan, scans.get(t.scan)!)] : [];
       // all ways of a curve that runs back have one row
       const ways = waysOf(t);
@@ -298,7 +303,7 @@ function list(): void {
       }
       more.append(also);
 
-      li.append(show, color, shownName(name), remove, more);
+      li.append(show, color, shownName(name, short[names.indexOf(named)]), remove, more);
       if (open) {
         const looks = styleOf(t, lookHost(rows, ways));
         const how = readingOf(t) ? null : readingOf(t, true);

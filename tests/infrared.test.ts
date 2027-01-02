@@ -399,8 +399,39 @@ describe("infrared files", () => {
     expect(await read(spa([0.1, 0.2, 0.3, 0.2, 0.1], 17), "film.spa")).toMatchObject({ kind: "absorption" });
   });
 
-  /** The smallest Bruker OPUS file with an absorbance block. */
-  function opus(y: number[]): Uint8Array {
+  /** Several spectra that were saved as one group, each with its title. */
+  function spg(titles: string[], y: number[]): Uint8Array {
+    const each = 1024 + 4 * y.length;
+    const b = new Uint8Array(2048 + each * titles.length);
+    const v = new DataView(b.buffer);
+    b.set(enc("Spectral Data File\r\n"), 0);
+    b.set(enc("group"), 30);
+    v.setUint16(294, 3 * titles.length, true);
+    titles.forEach((title, k) => {
+      const at = 2048 + each * k;
+      [[2, at, 156], [107, at + 512, 264], [3, at + 1024, 4 * y.length]].forEach(([key, from, size], i) => {
+        const line = 304 + 16 * (3 * k + i);
+        v.setUint8(line, key);
+        v.setUint32(line + 2, from, true);
+        v.setUint32(line + 6, size, true);
+      });
+      [y.length, 1, 17].forEach((q, i) => v.setUint32(at + 4 + 4 * i, q, true));
+      v.setFloat32(at + 16, 4000, true);
+      v.setFloat32(at + 20, 400, true);
+      b.set(enc(title), at + 512);
+      v.setUint32(at + 768, 3500000000 + k, true);
+      y.forEach((q, i) => v.setFloat32(at + 1024 + 4 * i, q + k, true));
+    });
+    return b;
+  }
+
+  it("from a group of Thermo OMNIC keep their titles", async () => {
+    const got = await readFile(spg(["film, dry", "film, wet"], [0.1, 0.2, 0.3, 0.2, 0.1]), "films.spg", engine);
+    expect(got.map((t) => [t.name, t.kind, Number(t.y[0].toFixed(3))])).toEqual([["film, dry", "absorption", 0.1], ["film, wet", "absorption", 1.1]]);
+  });
+
+  /** The smallest Bruker OPUS file with an absorbance block, and with the light that it was made from if that is given. */
+  function opus(y: number[], light?: number[], result = true): Uint8Array {
     const block = (list: [string, number, number | string][]) => {
       const out: number[] = [];
       for (const [name, type, value] of list) {
@@ -412,9 +443,13 @@ describe("infrared files", () => {
       while (out.length % 4) out.push(0);
       return Uint8Array.from(out);
     };
+    const readings = (type: number, values: number[]): [number, Uint8Array][] => [
+      [type, new Uint8Array(Float32Array.from(values).buffer)],
+      [type + 16, block([["DPF", 0, 1], ["NPT", 0, values.length], ["FXV", 1, 4000], ["LXV", 1, 400], ["CSF", 1, 1], ["MXY", 1, 1], ["MNY", 1, 0], ["DXU", 3, "WN"]])],
+    ];
     const blocks: [number, Uint8Array][] = [
-      [4111, new Uint8Array(Float32Array.from(y).buffer)],
-      [4127, block([["DPF", 0, 1], ["NPT", 0, y.length], ["FXV", 1, 4000], ["LXV", 1, 400], ["CSF", 1, 1], ["MXY", 1, 1], ["MNY", 1, 0], ["DXU", 3, "WN"]])],
+      ...(result ? readings(4111, y) : []),
+      ...(light ? readings(1031, light) : []),
       [32, block([["INS", 2, "ALPHA II"]])],
       [48, block([["NSS", 0, 24], ["RES", 1, 4], ["PLF", 3, "AB"]])],
     ];
@@ -476,6 +511,13 @@ describe("infrared files", () => {
     const s = await read(opus([0.5, 0.25, 0.125, 0.25, 0.5]), "film.0");
     expect(s).toMatchObject({ kind: "absorption", xUnit: "cm-1", recorded: { scans: 24, resolution: "4 cm⁻¹" } });
     expect([[...s.x], [...s.y]]).toEqual([[400, 1300, 2200, 3100, 4000], [0.5, 0.25, 0.125, 0.25, 0.5]]);
+  });
+
+  it("from Bruker OPUS show the result at first, and the light that it was made from only if there is none", async () => {
+    const shown = async (file: Uint8Array) => (await readFile(file, "film.0", engine)).map((t) => [t.name, !!t.hidden]);
+    const light = [5, 6, 7, 6, 5];
+    expect(await shown(opus([0.5, 0.25, 0.125, 0.25, 0.5], light))).toEqual([["film (absorbance)", false], ["film (sample single channel)", true]]);
+    expect(await shown(opus([], light, false))).toEqual([["film", false]]);
   });
 });
 

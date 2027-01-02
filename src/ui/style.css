@@ -408,6 +408,16 @@ tr[data-x]:hover > * { background: var(--tint); }
 :is(#tools, .measure .tools).menu button:hover { border-color: transparent; background: var(--hover); }
 :is(#tools, .measure .tools).menu button::before { color: var(--accent); opacity: 1; }
 .segments.menu button::after { content: attr(data-use); text-wrap: pretty; color: var(--soft); font-size: var(--small); font-weight: 400; }
+#more-tools { flex: 1 1 100%; min-width: 0; }
+#more-tools summary { min-height: 1.9rem; color: var(--soft); font-size: var(--small); font-weight: 400; }
+#more-tools .areas { margin-top: .5rem; padding-block: .7rem .2rem; border-top: 1px solid var(--edge); }
+/* the fields that somebody can work on */
+.areas { display: flex; flex-wrap: wrap; gap: .45rem 1.3rem; align-items: center; }
+.areas legend { float: left; margin: 0; color: var(--ink); font-weight: 600; }
+.areas label.check { margin: 0; }
+.areas .small { flex: 1 1 100%; margin: 0; }
+#areas { margin-top: 1rem; }
+#more-tools legend { flex: 1 1 100%; width: 100%; }
 
 .form, .fields { display: flex; flex-wrap: wrap; gap: .75rem .8rem; align-items: end; }
 :is(.form, .fields) > :is(label, .range) { flex: 1 1 11rem; min-width: 0; }
@@ -550,8 +560,8 @@ td > input:is([type="checkbox"], [type="radio"]) { display: inline-block; vertic
 #nmr-signals, #cross-peaks, #diffusion, #molecules-found { --gap: .7rem; }
 #cross-peaks .short, #molecules-found .short { width: 9.5rem; margin: 0; }
 #cross-peaks tr.off td { color: var(--soft); }
-.scroll:has(> #cross-peaks) { max-height: 26rem; overflow: auto; }
-#cross-peaks thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.scroll:has(> #cross-peaks), .scroll:has(> #battery-cycles) { max-height: 26rem; overflow: auto; }
+:is(#cross-peaks, #battery-cycles) thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
 #nmr-signals .short { width: 5.4rem; margin: 0; }
 #nmr-signals td:nth-last-child(3) .short { width: 9.5rem; }
 #nmr-signals tr.off td { color: var(--soft); }

@@ -22,8 +22,8 @@ export interface WriteupHost {
 }
 
 const FIELDS: [key: keyof About, label: string, hint: string][] = [
-  ["sample", "Sample", "CdSe quantum dots"],
-  ["medium", "Solvent or matrix", "toluene"],
+  ["sample", "Sample", "rhodamine 6G"],
+  ["medium", "Solvent or matrix", "ethanol"],
   ["excitation", "Excitation (nm)", "400"],
   ["pulse", "Excitation of the decays (nm)", "405"],
   ["detection", "Detection (nm)", "590"],

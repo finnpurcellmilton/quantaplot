@@ -20,8 +20,8 @@ export function example(): Spectrum[] {
 }
 
 /**
- * Made-up scans of an integrating sphere, excited at 405 nm: with toluene, and with dots in toluene beside the beam and
- * in it. The beam loses 38% of its photons in the dots, the scattered light another 9%, and the dots send out 71%.
+ * Made-up scans of an integrating sphere, excited at 405 nm: with toluene, and with a sample in toluene beside the beam
+ * and in it. The beam loses 38% of its photons in the sample, the scattered light another 9%, and the sample sends out 71%.
  */
 export const SPHERE = { phi: 0.71, beam: 0.38, scattered: 0.09 };
 export function exampleSphere(): Spectrum[] {
@@ -37,8 +37,8 @@ export function exampleSphere(): Spectrum[] {
   const { phi, beam, scattered } = SPHERE;
   const states: [string, number, number][] = [
     ["Sphere with toluene (simulated)", 1, 0],
-    ["Dots beside the beam (simulated)", 1 - scattered, phi * scattered],
-    ["Dots in the beam (simulated)", (1 - beam) * (1 - scattered), phi * (beam + (1 - beam) * scattered)],
+    ["Sample beside the beam (simulated)", 1 - scattered, phi * scattered],
+    ["Sample in the beam (simulated)", (1 - beam) * (1 - scattered), phi * (beam + (1 - beam) * scattered)],
   ];
   return states.map(([name, line, band]) => {
     const y = laser.map((v, i) => {
@@ -72,8 +72,8 @@ export function exampleYield(): Spectrum[] {
   };
   const common = { x, xUnit: "nm" as const, source: "Example", recorded: { simulated: true }, warnings: [], yUnit: "", hidden: true };
   return [
-    { ...common, name: "Dots, dilute: absorption (simulated)", kind: "absorption", y: dots },
-    { ...common, name: "Dots, dilute: emission (simulated)", kind: "emission", ...emission((nm) => band(nm, 2.11, 0.105), 0.62, 0.07, 1.4969) },
+    { ...common, name: "Sample, dilute: absorption (simulated)", kind: "absorption", y: dots },
+    { ...common, name: "Sample, dilute: emission (simulated)", kind: "emission", ...emission((nm) => band(nm, 2.11, 0.105), 0.62, 0.07, 1.4969) },
     { ...common, name: "Rhodamine 6G: absorption (simulated)", kind: "absorption", y: ref },
     { ...common, name: "Rhodamine 6G: emission (simulated)", kind: "emission", ...emission((nm) => band(nm, 2.24, 0.12) + 0.3 * band(nm, 2.08, 0.18), 0.95, 0.06, 1.3614) },
   ];
@@ -123,7 +123,7 @@ export function exampleDecay(): Spectrum[] {
 }
 
 /**
- * Made-up infrared spectra of a fatty acid, free and bound to quantum dots. Once it is bound, the C=O band near
+ * Made-up infrared spectra of a fatty acid, free and bound to the surface of particles. Once it is bound, the C=O band near
  * 1708 cm⁻¹ gives way to the two carboxylate bands.
  */
 export function exampleInfrared(): Spectrum[] {
@@ -141,7 +141,7 @@ export function exampleInfrared(): Spectrum[] {
   const common = { x, xUnit: "cm-1" as const, yUnit: "%", kind: "transmittance" as const, source: "Infrared example", recorded: { simulated: true }, warnings: [] };
   return [
     { ...common, name: "Free ligand (simulated)", y: light(free, 0.05) },
-    { ...common, name: "On the dots (simulated)", y: light(bound, 0.09) },
+    { ...common, name: "On the particles (simulated)", y: light(bound, 0.09) },
   ];
 }
 
@@ -171,7 +171,7 @@ export function exampleSeries(): Spectrum[] {
     // every sample is made up by hand, so its amount is off by a percent or two
     const height = (8.4e5 / (1 + 0.3 * c)) * (1 + 0.012 * (next() + next() + next() - 1.5));
     const y = x.map((nm) => height * band(nm) + 900 + 60 * (next() + next() + next() - 1.5));
-    return { name: `Dots, ${c} mM quencher (simulated)`, source: "Series example", kind: "emission", x, y, xUnit: "nm", yUnit: "", recorded: { simulated: true }, warnings: [] };
+    return { name: `Dye, ${c} mM quencher (simulated)`, source: "Series example", kind: "emission", x, y, xUnit: "nm", yUnit: "", recorded: { simulated: true }, warnings: [] };
   });
 }
 

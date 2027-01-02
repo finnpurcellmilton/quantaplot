@@ -11,6 +11,7 @@ import { conventionOf, loopOf, redoxPeaks, type Way } from "../src/core/voltamme
 import { readWork, writeWork, type StoredWork } from "../src/core/work";
 import { caption, methods, type Shown } from "../src/core/writeup";
 import { exampleCv, voltammogram, type Cell } from "../src/example-cv";
+import { cellTest } from "../src/example-battery";
 import { openFile } from "../src/readers";
 import { rateText } from "../src/readers/columns";
 import type { Info, OpenFile } from "../src/readers/openreadout";
@@ -741,6 +742,21 @@ describe("files of potentiostats", () => {
     // without a name, the readings say what was held
     expect(await as("", { time: ["s", t], ewe: ["V", up.map(() => 0.5)], current: ["mA", decays] })).toEqual([["other", "Time (s)", "Current (mA)"]]);
     expect(await as("", { time: ["s", t], ewe: ["V", decays], current: ["mA", up.map(() => 1)] })).toEqual([["other", "Time (s)", "Potential (V)"]]);
+  });
+
+  test("a battery that was charged and discharged keeps its current and its charge, which some files only have for each reading", async () => {
+    const { t, v, amps, passed } = cellTest({ name: "Cell", mass: 10, holds: 200, fades: 0, lost: [0.1, 0.004], currents: [100, 100] });
+    const mAh = passed.map((q) => 1000 * q);
+    const channels = { time: ["s", t.map((h) => 3600 * h)], ewe: ["V", v] } as Record<string, [string, number[]]>;
+    for (const more of [{ current: ["mA", amps.map((a) => 1000 * a)], charge: ["mA\u00b7h", mAh] }, { dq: ["mA\u00b7h", mAh.map((q, k) => q - (mAh[k - 1] ?? 0))] }] as Record<string, [string, number[]]>[]) {
+      const [s, ...others] = await read("Galvanostatic Cycling with Potential Limitation", { ...channels, ...more });
+      expect([others.length, s.kind, s.xUnit, s.yUnit]).toEqual([0, "bat", "h", "V"]);
+      const q = s.cycling!.passed;
+      expect(q[q.length - 1] / passed[passed.length - 1]).toBeCloseTo(1, 2);
+    }
+    // a current that is held for another reason, and a sweep, are no batteries
+    expect((await read("Chronopotentiometry", { time: ["s", time], ewe: ["V", e.map((_, k) => 0.5 + k / 1e5)], current: ["mA", e.map(() => 1)] }))[0].kind).toBe("other");
+    expect((await read("Cyclic Voltammetry", { ...channels, current: ["mA", amps.map((a) => 1000 * a)] }))[0].kind).toBe("cv");
   });
 
   test("a long recording is read in parts", async () => {

@@ -30,6 +30,7 @@ import { isNox, readNox } from "./autolab";
 import { isDts, readSizerText, readZmes } from "./sizer";
 import { isSqlite } from "./sqlite";
 import { readImpedanceText } from "./impedance";
+import { readBatteryText } from "./battery";
 import { isQps, isSmp, readQps, readSmp, readSorptionText } from "./isotherm";
 import { cannotRead, isThermalText, plainThermal, readThermalText } from "./thermal";
 import { isLvm, readLvm } from "./lvm";
@@ -154,6 +155,8 @@ async function readAny(bytes: Uint8Array, name: string, engine?: () => Promise<E
     if (taken) return opened(taken);
     const cells = readImpedanceText(decode(bytes), name);
     if (cells) return few(asSet(cells, "Impedance spectra"));
+    const cycled = readBatteryText(decode(bytes), name);
+    if (cycled) return { traces: cycled };
     if (isRunText(decode(bytes))) return few(asSet(readRunText(decode(bytes), name)));
     if (isThermalText(decode(bytes))) return opened(readThermalText(decode(bytes), name));
     if (isPerkinDown(decode(bytes))) return { traces: readPerkinDown(bytes, name) };

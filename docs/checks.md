@@ -133,6 +133,16 @@ Those spreadsheets used absorbance itself where the exact equation has 1 − 10^
 | --- | --- | --- |
 | Redox couples | 1,200 simulated voltammograms of 240 molecules at five scan rates each, from the equation of diffusion, with fast electrons, up to 1% noise and some current that charges the electrode | All found, and 2 that weren't there. Half-wave potentials are typically 0.4 mV from the truth (95% within 1.2 mV). Peak currents are within 0.5% of the Randles–Ševčík equation (95% within 1.7%), and the share that comes back within 0.5% (95% within 2.1%) |
 | Diffusion coefficients from scan rates | The same molecules | Typically 1% out (95% within 5%, the worst 14%) |
+| Overpotentials and Tafel slopes | 200 simulated sweeps of catalysts for hydrogen or oxygen, with slopes of 30 to 120 mV/decade, 1% noise, some current that charges the electrode, and up to 0.3 Ω cm² left uncorrected | Overpotentials at 10 mA cm⁻² are within 0.1 mV (95% within 0.4 mV). Slopes are typically 3% too large (95% within 5%), and within twice the error given in 94% |
+| The same, real sweeps | [Three NiFe catalysts](https://doi.org/10.5281/zenodo.8031660) in 1 M KOH, measured again with a short script in Python | Overpotentials agree within 0.3 mV, and slopes over nearly the same range within 3% |
+
+## Batteries
+
+| What | Against | Result |
+| --- | --- | --- |
+| Capacities, real files | The charges and discharges in 3 files of Neware and Maccor, added up with a short script in Python from the steps and the capacities in the files | All 46 agree |
+| Capacities from the current and the time, real files | What the instrument had counted, in 9 files of Neware, Maccor, PEC, Landt and BioLogic | Typically within 0.01% in 7 of them, and within 0.1% in the other 2 |
+| The same, and coulombic efficiencies | 60 simulated cells with 510 cycles, of which half have no capacity in the file, and some of these no reading where the current is switched. [You can run it yourself](../validation/RESULTS.md) | All cycles are found. Without such a reading, capacities are typically 0.7% out (95% within 4%), and never by more than the page says. Coulombic efficiencies that the instrument counted are within 0.04% in 95% |
 
 ## Impedance
 

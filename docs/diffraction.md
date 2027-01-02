@@ -4,7 +4,7 @@
 
 - **Plots diffraction patterns with the lines of known crystals.** The angle or q runs along the bottom, and each crystal has a row of lines under the pattern, in a colour of its own. Patterns made with different X-rays, such as copper and molybdenum, are moved to the same angles.
 
-![Two simulated patterns of CdSe quantum dots. On the left, the lines of two crystals under them and the planes named on the peaks. On the right, a fit of one of them that gives the share, cell and size of each crystal](diffraction.png)
+![Two simulated patterns of titania, as it was made and after heating. On the left, the lines of anatase and rutile under them and the planes named on the peaks. On the right, a fit of the second one that gives the share, cell and size of each crystal](diffraction.png)
 
 - **Peaks and sizes.** Peaks are found and fitted together on a smooth background, so that wide ones that overlap are told apart. You get the angle, the spacing d, the width and the crystallite size from Scherrer's equation. Kα₂ lines and the instrumental broadening are allowed for.
 - **Identify phases.** The whole pattern is compared with those of 65 crystals, mostly semiconductors, metals and oxides, or with any other whose CIF file you open. Tick the ones that your sample can be, and their lines go under the plot and their planes on the peaks. What the first one leaves over is compared as well, which finds mixtures.
@@ -16,6 +16,7 @@
 - Many crystals have nearly the same diffraction pattern, above all when they are small. Zinc blende CdSe, InAs and ZnTe can't be told apart by it. What went into the sample has to decide.
 - A crystallite size from diffraction isn't a particle size. A particle can hold several crystals, large ones count for more, and microstrain and faults widen peaks as well. A shape factor K of 0.9 is the usual choice in Scherrer's equation; for the diameter of spheres it is 1.07, which makes the size 19% larger. Say in your paper which one you used.
 - In small wurtzite dots, such as CdSe, CdS, ZnS and ZnO, the lines (100), (002) and (101) run together into one hump. Scherrer's equation takes it for one line and makes the crystals up to three times too small. Quantaplot looks for such lines, gives the size as "over", names them, and starts with a peak that is one line if there is one. The fit of the whole pattern knows where all lines lie and gives the right size.
+- The ± of a share holds only the noise. A background that the curve doesn't quite follow, such as the hump of a glass holder near 20°, can move a share by 1 or 2% more. Let the fit begin elsewhere and see how much it changes. The pattern above was made with 70% rutile. The fit gives 70.5 ± 0.4% from 21.2° on, and 71.7 ± 0.3% from 18°.
 - A size is given as "at least" when the peak is hardly wider than what the diffractometer does by itself.
 - Diffractometers widen peaks themselves, by about 0.1° (instrumental broadening). For crystallites over 15 nm this matters, so measure a standard such as LaB₆ or silicon and type in its width.
 - Dots under about 5 nm have few planes, and their cells come out about 0.1% wrong whatever the error bar says. Dots that mix zinc blende and wurtzite layers fit neither crystal well, and Quantaplot doesn't model such faults.

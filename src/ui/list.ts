@@ -422,8 +422,8 @@ function partsOf(ways: Trace[], named: string): HTMLElement {
   });
 }
 
-/** What a trace can be said to measure. An impedance is of no use without its frequencies. */
-export const kindsFor = (t: Trace): [string, string][] => Object.entries(KIND_NAME).filter(([k]) => k !== "eis" || t.hertz !== undefined);
+/** What a trace can be said to measure. An impedance is of no use without its frequencies, and a battery without its current. */
+export const kindsFor = (t: Trace): [string, string][] => Object.entries(KIND_NAME).filter(([k]) => (k !== "eis" || t.hertz !== undefined) && (k !== "bat" || t.cycling !== undefined));
 
 /** The unit of a time in the title of an axis: "Time (s)", "t / h" or "Minutes". */
 const TIME = /(^|[([/,_\s])(?:(s|secs?|seconds?)|(h|hrs?|hours?)|mins?|minutes?)(\.?\s*[)\]]?\s*)$/i;
@@ -453,6 +453,11 @@ export function asKind(t: Trace, kind: Kind): void {
     if (t.prep) setPrep(t, {});
     [t.kind, t.xUnit, t.yUnit, t.xUnitGuessed, t.xTitle, t.yTitle] = ["other", "other", "", true, `Z\u2032 (${u})`, `\u2212Z\u2033 (${u})`];
     if (kind === "other") return;
+  }
+  if (kind === "bat" || t.kind === "bat") {
+    if (t.prep) setPrep(t, {});
+    if (t.xUnit === "min" || t.xUnit === "mins") rescale(t, 1 / 60);
+    [t.xUnit, t.xUnitGuessed, t.xTitle, t.yTitle] = kind === "bat" ? ["h", undefined, undefined, undefined] : ["other", true, X_LABEL.h, "Cell voltage (V)"];
   }
   if (kind === "nmr" && !t.nmr && t.x.length > 15) {
     // whatever was done to it before is part of it now

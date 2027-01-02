@@ -14,13 +14,18 @@ import { toQ, toTwoTheta } from "../src/core/units";
 import { caption, methods, type Shown } from "../src/core/writeup";
 import { savitzkyGolay } from "../src/core/prepare";
 import { asAngles, hidden, scherrer, uncertainty, xrdPeaks } from "../src/core/xrdpeaks";
-import { exampleXrd } from "../src/example-xrd";
+import { counted, exampleXrd } from "../src/example-xrd";
 import { noise } from "./make";
 import { counts } from "./photons";
 
 const crystal = (name: string): Crystal => KNOWN.find((c) => c.name === name)!;
 const Cu = RADIATION.Cu;
 const [ZB, WZ] = [crystal("CdSe, zinc blende"), crystal("CdSe, wurtzite")];
+/** Small crystals of one kind, and a mixture of two that have most of their lines in the same places. */
+const selenide = (): Spectrum[] => [
+  counted("CdSe dots, 3.5 nm", [{ crystal: "CdSe, zinc blende", share: 1, size: 3.5, scale: 0.998 }], 1100, 351),
+  counted("CdSe after heating", [{ crystal: "CdSe, wurtzite", share: 0.7, size: 9, scale: 1 }, { crystal: "CdSe, zinc blende", share: 0.3, size: 7, scale: 1 }], 2400, 902),
+];
 const input = (crystals: Crystal[], more: Partial<PatternInput> = {}): PatternInput => ({ crystals, range: [18, 80], terms: 6, instrument: 0.1, height: false, strain: false, loose: false, ...more });
 
 describe("the lines of a powder", () => {
@@ -349,8 +354,23 @@ describe("the fit of a whole pattern", () => {
     });
   }
 
-  it("finds the sizes, cells and shares that the examples were made with", () => {
-    const [cold, hot] = exampleXrd().map((t) => ({ t, p: asAngles(t) }));
+  it("finds the sizes, cells and shares that the examples on the page were made with", () => {
+    const [anatase, rutile] = [crystal("TiO_{2}, anatase"), crystal("TiO_{2}, rutile")];
+    const [cold, hot] = exampleXrd().map(asAngles);
+    const a = fitPattern(cold, cold.radiation, input([anatase]))!;
+    expect(Math.abs(sizeOf(a.phases[0], 1.068).v - 6)).toBeLessThan(0.15);
+    expect(Math.abs(a.phases[0].cell[0] / (10 * anatase.cell[0]) - 1.001)).toBeLessThan(0.0005);
+    const b = fitPattern(hot, hot.radiation, input([rutile, anatase]))!;
+    // the hump of a glass holder moves the shares by up to 2%, as the guide says
+    expect(Math.abs(b.phases[0].share.v - 0.7)).toBeLessThan(0.025);
+    expect(b.phases.map((p) => Math.round(sizeOf(p, 1.068).v))).toEqual([16, 11]);
+    expect(b.rwp).toBeLessThan(1.15 * b.expected);
+    const said = patternReport("s", b, input([rutile, anatase]), { K: 0.9, instrument: 0.1, known: false });
+    expect(said.cautions).toEqual(["The shares are of what is crystalline. Ligands, solvent and anything without order aren\u2019t counted."]);
+  });
+
+  it("finds them where the lines of two crystals lie in the same places", () => {
+    const [cold, hot] = selenide().map((t) => ({ t, p: asAngles(t) }));
     const a = fitPattern(cold.p, cold.p.radiation, input([ZB]))!;
     expect(Math.abs(sizeOf(a.phases[0], 1.068).v - 3.5)).toBeLessThan(0.12);
     expect(Math.abs(a.phases[0].cell[0] / (10 * ZB.cell[0]) - 0.998)).toBeLessThan(0.001);
@@ -388,13 +408,20 @@ describe("the fit of a whole pattern", () => {
   });
 
   it("refuses what it can't fit", () => {
-    const { x, y, radiation } = asAngles(exampleXrd()[0]);
+    const { x, y, radiation } = asAngles(selenide()[0]);
     expect(fitPattern({ x, y }, radiation, input([ZB], { range: [30, 30.1] }))).toBeNull();
   });
 });
 
 describe("finding the crystal", () => {
-  const [cold, hot] = exampleXrd();
+  const [cold, hot] = selenide();
+
+  it("finds both forms of titania in the examples on the page, one after the other", () => {
+    const [anatase, rutile] = [crystal("TiO_{2}, anatase"), crystal("TiO_{2}, rutile")];
+    const [made, heated] = exampleXrd().map((t) => ({ p: asAngles(t), fit: xrdPeaks(t) }));
+    const first = ({ p, fit }: typeof made, known: Crystal[] = []) => matches(p, p.radiation, KNOWN, fit, { known })[0].crystal;
+    expect([first(made), first(heated), first(heated, [rutile])].map((c) => c.name)).toEqual([anatase.name, rutile.name, anatase.name]);
+  });
 
   it("puts the right one first, and says which others look the same", () => {
     const p = asAngles(cold);
@@ -463,7 +490,7 @@ describe("finding the crystal", () => {
 });
 
 describe("a figure of a pattern", () => {
-  const t = exampleXrd()[0];
+  const t = selenide()[0];
   const lines = linesOf(ZB, Cu, 80).map((l) => ({ x: toTwoTheta(l.q, Cu.first), height: l.height, text: planeText(l.hkl) }));
   const reference = { name: "CdSe, zinc blende", color: "#00b894", lines };
   const options: FigureOptions = { widthCm: 8.3, heightCm: 6.3, fontPt: 8, linePt: 1, xLabel: "2\u03b8 (\u00b0)", yLabel: "Intensity (a.u.)", xUnit: "2theta", xReverse: false, yLog: false, legend: "auto", strip: false, background: true };

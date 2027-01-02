@@ -8,7 +8,7 @@ describe("which spectra are of one sample", () => {
       ["AIS Ag0.10 a em", "AIS Ag0.10 a abs"],
       ["S3_PL_ex480nm", "S3 UV-Vis"],
       ["qd2 fluorescence spectrum, excited at 480 nm", "QD2_absorbance"],
-      ["Dots, dilute: emission (simulated)", "Dots, dilute: absorption (simulated)"],
+      ["Sample, dilute: emission (simulated)", "Sample, dilute: absorption (simulated)"],
       ["em4", "abs4"],
       ["Emission of dots, 6 h", "dots 6h uvvis"],
       ["Emission", "Absorption"],

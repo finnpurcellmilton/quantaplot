@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased
+
+**Tried on real files.** More than 200 files that other projects have made public were opened, of formats that had mostly been tried with made-up ones. Where another program could read them too, the numbers were compared. Most formats agree. What was wrong is below, and [the evidence for each format](docs/formats.md) is in the guide.
+
+**For every chemistry lab.** The page began with quantum dots, and it showed. Now it begins with what every lab measures. All that is there for quantum dots is still there.
+
+- **Say what you work on:** dyes, metal complexes, MOFs and zeolites, semiconductors or quantum dots, on the start page or under "More tools". The tools for it then stand with the others. Without a tick, the six tools that only some fields need are folded away under "More tools". Four of them come out by themselves when your data ask for them: "Quantum yield" with an emission spectrum, "Stokes shift" once there is an absorption spectrum too, "Band gap" with a diffuse reflectance spectrum and "g-factor" with a CD spectrum. "Dot size" and "Energy transfer" wait for a tick or a press. Your browser remembers the choice. No number depends on it. [More about it](docs/areas.md).
+- **If you work on quantum dots,** tick that once, and all tools are where they were.
+- "Quantum dots in the tube" in "Quantitative NMR" is now "Particles in the tube", as it counts the ligands on any kind of particle. Saved work keeps what was typed there.
+- Most of the simulated data are of other samples now, or have neutral names. The example for powder diffraction is titania as it was made and after heating, where anatase turns into rutile.
+
+**Corrected**
+
+- **Bruker `.brml` files that also hold places in reciprocal space,** as those of high-resolution diffraction and reflectivity do. One of these places was plotted in place of the counts: a curve between −0.14 and −0.13, or a flat line at 0. Open such files again, as saved work holds the wrong numbers. Patterns of powders were read rightly.
+- **Scans of another angle than 2θ.** A rocking curve in a `.brml` file, or a scan of ω or φ in a Rigaku `.rasx` file, was shown as a pattern against 2θ, or refused. Now the axis has the name of the angle that was turned.
+- **Counts per second in `.rasx` files** were called counts. The time for each step is read from these files now too.
+- **Angles at the end of a long scan,** in `.raw` files of Bruker. The step was rounded to five digits, so the last angles could be wrong, by 0.0005° in a real file and by up to about 0.003° with a finer step.
+- **A number and its ± in a legend** stay on one line. A long name could be broken between them.
+- **Rigaku `.ras` files that give 0 for the attenuator.** All their counts became 0.
+
+**New**
+
+- **Tafel slopes and overpotentials of catalysts,** under "Tafel slope" in the tools for voltammograms. The page finds the straight part of the plot, says how much the slope changes along it, leaves out the oxidation of nickel before it, and draws several catalysts together. [More about it](docs/electrochemistry.md#tafel-slopes).
+- **Batteries.** Files of Neware, Maccor, Landt, PEC, Arbin, BaSyTec, Novonix and BioLogic open as one recording, and no longer as a trace for each column. "Battery cycles" in the tools gives the capacity of the cell, of each gram or of each cm², the coulombic efficiency and the capacity retention, and draws the voltage against the capacity, or the capacity and the efficiency of every cycle. [More about it](docs/electrochemistry.md#batteries).
+- **Quantaplot opens without the internet,** if you ask for it. Press "Keep Quantaplot on this computer" on the page that you see before you open a file. You can also install it with the menu of the browser. [More about it](docs/figures.md#without-the-internet).
+- **Maps of reciprocal space** in `.brml` files, which were refused. Each scan is a trace.
+- **Newer Bruker `.raw` files that keep a second number beside each reading,** which were refused.
+- **Spectra in a group of Thermo OMNIC** (`.spg`) have their titles. All had the name of the file.
+- **Bruker OPUS and Thermo OMNIC files show the finished spectrum at first.** The interferograms and the light with and without the sample are in the list, without a tick.
+
 ## 0.36.0 (30 December 2026)
 
 **A new look.** The whole page is laid out anew, by day and in the dark, on a wide screen and on a phone. Nothing was taken away. Files open as before, saved work too, and no number has changed.

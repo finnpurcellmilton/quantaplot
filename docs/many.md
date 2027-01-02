@@ -30,7 +30,7 @@ You can add more measurements to the same table, such as a peak and then a band 
 | Emission with absorption | [Quantum yield](#quantum-yields-of-many-samples) against a reference dye |
 | Decays | Lifetime |
 | HPLC and GC | Peaks and areas |
-| Voltammograms, solar cells, impedance | Redox peaks, Solar cell, Fit a circuit, Check the data |
+| Voltammograms, catalysts, batteries, solar cells, impedance | Redox peaks, Tafel slope, Battery cycles, Solar cell, Fit a circuit, Check the data |
 | DSC and TGA | Transitions, Mass losses |
 | Light scattering | Particle sizes, Z-average and PdI, Zeta potential |
 | Gas adsorption | Surface area (BET), Micropores (t-plot), Pore sizes (BJH), Uptake |

@@ -76,13 +76,13 @@ describe("free ligands beside bound ones", () => {
   /** The protons at the double bond of oleate, of which a part moves freely, a little further down. */
   const vinyl = (free: number, width: number): Group[] => [...others, { ppm: 5.45, n: 2 * (1 - free), width }, ...(free ? [{ ppm: 5.35, n: 2 * free, by: [[4, 5]] as [number, number][], width: 1.5 }] : [])];
   const ofVinyl = (t: NmrTrace) => listed(t).filter((r) => r.at > 5.1 && r.at < 5.8);
-  /** One ligand for each ferrocene, and 100 for each dot. */
+  /** One ligand for each ferrocene, and 100 for each particle. */
   const amounts = (t: NmrTrace) => {
     const rows = listed(t);
     const sample = ofVinyl(t).reduce((a, b) => (b.area > a.area ? b : a));
     return amountReport(t, { sample: { row: sample, n: 2 }, standard: { row: rows.find((r) => Math.abs(r.at - 4.18) < 0.01)!, n: 10, name: "ferrocene" }, rows, concentration: 1, dots: 10 });
   };
-  const each = (t: NmrTrace) => Number(amounts(t).results.find((r) => r.name === "Ligands for each dot")!.value);
+  const each = (t: NmrTrace) => Number(amounts(t).results.find((r) => r.name === "Ligands for each particle")!.value);
 
   it("counts both together where the spectrum doesn\u2019t come down between them", () => {
     for (const [free, width] of [[0.1, 60], [0.03, 40], [0.3, 60], [0.1, 100]]) {
@@ -104,7 +104,7 @@ describe("free ligands beside bound ones", () => {
 
   it("says what both give where a neighbour cuts off a part, or where a broad signal lies under a narrow one", () => {
     const apart = amounts(spectrum(vinyl(0.1, 25)));
-    const both = apart.cautions.join(" ").match(/doesn\u2019t come down between this signal and the one at 5\.3\d ppm, so a part of its integral is counted there\. Together they give [\d.]+ molecules for each one of the standard, [\d.]+ mmol\/L, ([\d.]+) for each dot\./);
+    const both = apart.cautions.join(" ").match(/doesn\u2019t come down between this signal and the one at 5\.3\d ppm, so a part of its integral is counted there\. Together they give [\d.]+ molecules for each one of the standard, [\d.]+ mmol\/L, ([\d.]+) for each particle\./);
     expect(Math.abs(Number(both![1]) - 100)).toBeLessThan(6);
     const under = amounts(spectrum([...others, { ppm: 5.45, n: 0.7, width: 50 }, { ppm: 5.44, n: 1.3, by: [[4, 5]], width: 1.5 }]));
     expect(under.cautions.join(" ")).toMatch(/The spectrum hasn\u2019t come down at the end of this signal, at 5\.\d\d and 5\.\d\d ppm, as if a broad one lay under it, such as that of bound ligands\. About 1\d% more than its integral is outside\./);

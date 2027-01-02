@@ -26,7 +26,7 @@ export interface TraceInfo {
   sample_count: number;
   sweep_count: number;
   channels: { index: number; name: string; unit?: string; extra?: { wavelength_nm?: number } }[];
-  extra?: { axis?: Axis; axis_labels?: string[]; x_mode?: string; data_type?: string; y_quantity?: string; spectrum_names?: string[]; title?: string; [more: string]: unknown };
+  extra?: { axis?: Axis; axis_labels?: string[]; x_mode?: string; data_type?: string; y_quantity?: string; spectrum_names?: string[]; spectrum_titles?: string[]; title?: string; [more: string]: unknown };
 }
 export interface Info {
   path?: string;
@@ -146,6 +146,9 @@ function kind(t: TraceInfo, c: TraceInfo["channels"][number]): Kind {
   return "other";
 }
 
+/** What an infrared spectrometer records on the way to a spectrum: interferograms, their phases, and the light with and without the sample. */
+const isOnTheWay = (t: TraceInfo): boolean => /^(sample|reference|background) (interferogram|phase|single channel)$/i.test(t.name);
+
 /** The settings worth repeating in a methods section. */
 function recorded({ experiment }: Info): Recorded | undefined {
   // some programs put the name of a file with settings there
@@ -245,6 +248,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
     const said = await settingsOf(file, info, bytes, source);
     const named = new Set((info.traces ?? []).map((t) => t.name)).size > 1;
     const igor = info.format.id === "igor";
+    const finished = (info.traces ?? []).some((t) => t.extra?.axis && !isOnTheWay(t));
     const out: Spectrum[] = [];
     let of = 0;
     for (const t of info.traces ?? []) {
@@ -261,7 +265,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
           if (d.truncated || y.length !== x.length) throw new ReadError("The whole trace could not be read from this file.");
           // the one that an instrument keeps beside its spectra. In Igor, people call their waves what they like
           const baseline = !igor && /baseline/i.test(t.name);
-          const given = t.extra?.spectrum_names?.[sweep]?.trim() || t.extra?.title?.trim();
+          const given = (t.extra?.spectrum_names ?? t.extra?.spectrum_titles)?.[sweep]?.trim() || t.extra?.title?.trim();
           // files with one trace are best known by their file name; the stored title is often stale
           const many = (info.traces!.length > 1 || t.sweep_count > 1) && given;
           const what = kind(t, c);
@@ -275,7 +279,7 @@ export async function readWithOpenReadout(bytes: Uint8Array, source: string, get
             ...along,
             yUnit: c.unit ?? "",
             ...(what === "other" && { yTitle: t.extra?.axis_labels?.[1]?.trim() || undefined }),
-            hidden: baseline || what === "ht",
+            hidden: baseline || what === "ht" || (finished && isOnTheWay(t)),
             recorded: how,
             warnings: [],
             ...said(t, sweep, points.x),

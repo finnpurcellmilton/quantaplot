@@ -207,7 +207,7 @@ export function diffractionTools(p: Parts): DiffractionTools {
     };
     form.append(
       traceField(),
-      field("Elements in the sample, such as Cd Se O", elements),
+      field("Elements in the sample, such as Ti O", elements),
       field("On the figure", choice([["lines", "Lines of the crystals under the plot"], ["planes", "Lines, and planes over the peaks"], ["none", "Nothing"]], set.names, "What to show on the figure", (v) => {
         set.names = v as typeof set.names;
         host.redraw();

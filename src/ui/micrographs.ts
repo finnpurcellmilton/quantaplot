@@ -476,7 +476,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
     if (what === "profile") {
       const c = lineProfile(p, p.profile!.a, p.profile!.b, p.profile!.wide);
       const k = p.pixel ?? 1;
-      return { ...base, series: [{ label: "Profile", ...ink, x: Float64Array.from(c.at, (v) => v * k), y: Float64Array.from(c.value) }], xLabel: p.pixel ? (isPattern(p) ? "Distance (nm^{-1})" : "Distance (nm)") : "Distance (pixels)", yLabel: "Brightness", caption: `Brightness profile along a line across ${isPattern(p) ? "an electron diffraction pattern" : "a micrograph"} of ${p.recorded.simulated ? "simulated quantum dots" : "[sample]"}.` };
+      return { ...base, series: [{ label: "Profile", ...ink, x: Float64Array.from(c.at, (v) => v * k), y: Float64Array.from(c.value) }], xLabel: p.pixel ? (isPattern(p) ? "Distance (nm^{-1})" : "Distance (nm)") : "Distance (pixels)", yLabel: "Brightness", caption: `Brightness profile along a line across ${isPattern(p) ? "an electron diffraction pattern" : "a micrograph"} of ${p.recorded.simulated ? "simulated nanoparticles" : "[sample]"}.` };
     }
     if (what === "radial") {
       const f = fieldOf(p);
@@ -493,7 +493,7 @@ export function createMicrographs(list: HTMLElement, root: HTMLElement, styling:
         view: ks.length ? [0.55 * ks[0], Math.min(1.2 * ks[ks.length - 1], c.at[c.at.length - 1])] : [0.15 * reachOf(f), reachOf(f)],
         xLabel: "1/d (nm^{-1})",
         yLabel: f.step ? "Strength of the transform" : "Brightness",
-        caption: `Rotational average of the ${f.step ? "Fourier transform of a micrograph" : "electron diffraction pattern"} of ${p.recorded.simulated ? "simulated quantum dots" : "[sample]"}.${named}`,
+        caption: `Rotational average of the ${f.step ? "Fourier transform of a micrograph" : "electron diffraction pattern"} of ${p.recorded.simulated ? "simulated nanoparticles" : "[sample]"}.${named}`,
       };
     }
     return null;

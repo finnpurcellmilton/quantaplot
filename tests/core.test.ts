@@ -216,6 +216,7 @@ describe("the figure", () => {
     // the same file twice, no name at all, and a minus that belongs to a number
     expect(fitNames(["", ""], 5, 2)).toEqual({ rows: [[""], [""]], shared: "", cut: [] });
     for (let room = 5; room < 12; room += 0.25) expect(fitNames(["at a potential of -0.55 V"], room, 3).rows[0].join("|")).toContain("-0.55");
+    for (let room = 8; room < 24; room += 0.5) expect(fitNames(["Nickel catalyst (44 \u00b1 1 mV/decade)"], room, 3).rows[0].join("|")).toContain("(44 \u00b1 1");
   });
 
   it("cuts names around the place where they differ, wherever that is", () => {

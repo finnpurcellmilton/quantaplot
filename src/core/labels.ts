@@ -37,6 +37,7 @@ export const KIND_NAME: Record<Kind, string> = {
   iso: "Gas adsorption",
   eis: "Impedance",
   xps: "Photoelectrons (XPS)",
+  bat: "Battery cycling",
   other: "Other",
 };
 
@@ -67,6 +68,7 @@ const Y_LABEL: Record<Kind, [plain: string, normalised: string]> = {
   iso: ["Quantity adsorbed", "Normalised quantity adsorbed"],
   eis: ["\u2212Z\u2033 (\u03a9)", "Normalised \u2212Z\u2033"],
   xps: ["Intensity (a.u.)", "Normalised intensity"],
+  bat: ["Cell voltage (V)", "Normalised cell voltage"],
   other: ["Intensity (a.u.)", "Normalised intensity"],
 };
 

@@ -3,7 +3,7 @@
 // Needs `npm run build` first and an installed Chrome (or set CHROME to a Chromium-based browser).
 // ENGINE=webkit, which Safari is made of, or ENGINE=firefox takes the one that `npx playwright-core install webkit firefox` brings.
 // The lane fingers needs Chrome, and Firefox can't run keys either.
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { availableParallelism, freemem, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { inflateSync } from "node:zlib";
@@ -40,8 +40,11 @@ const outside = [];
 /** A window with room for everything beside each other, where nothing hides behind a tab. */
 const WIDE = { width: 1920, height: 950 };
 const WINDOW = { viewport: WIDE, acceptDownloads: true };
-/** A page in a browser of its own, or in one where other pages were before. A newcomer hasn't read yet that copies of the work are kept. */
-async function open(context, newcomer = false) {
+/**
+ * A page in a browser of its own, or in one where other pages were before. A newcomer hasn't read yet that copies of the work are kept, and
+ * hasn't said what they work on. Everyone else works on everything, so that all tools stand together, unless `fields` says otherwise.
+ */
+async function open(context, newcomer = false, fields = "light complexes porous solids dots") {
   const { pages, errors } = lane();
   const page = context ? await context.newPage() : await browser.newPage(WINDOW);
   pages.push(page);
@@ -53,7 +56,10 @@ async function open(context, newcomer = false) {
   page.on("request", (r) => /^https?:/.test(r.url()) && !r.url().startsWith(`http://localhost:${port}/`) && outside.push(r.url()));
   // how many traces there are: a line for each of this tab, and one for all of every other tab with their number
   await page.addInitScript(() => (window.held = () => [...document.querySelectorAll("#list li:not(#region), #others li")].reduce((n, l) => n + (l.matches(".group") ? parseInt(l.querySelector(".small").textContent) : 1), 0)));
-  if (!newcomer) await page.addInitScript(() => localStorage.setItem("quantaplot-told-drafts", "1"));
+  if (!newcomer) await page.addInitScript((ticked) => {
+    localStorage.setItem("quantaplot-told-drafts", "1");
+    if (ticked) localStorage.setItem("quantaplot-areas", ticked);
+  }, fields);
   // Firefox takes no clipboard for an event that a script makes, so it is put on it afterwards
   if (ENGINE === "firefox") await page.addInitScript(() => (window.ClipboardEvent = class extends ClipboardEvent {
     constructor(type, { clipboardData, ...rest }) {
@@ -381,14 +387,14 @@ async function layout() {
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
   const heard = () => page.locator("#say").textContent();
   check("what the arrow keys read is told to a screen reader", await until(async () => /nm.*Absorption \(simulated\) [\d.]+/.test(await heard())), await heard());
-  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|eis: Impedance 3|dsc: Thermal analysis 3|tga: Thermal analysis 2|sizes: Particle sizes 20|gas: Gas adsorption 5|xps: XPS 8|edx: EDX 1|xrd: XRD 2|pictures: Micrographs 2|afm: Micrographs 2", got.join("|"));
+  check("examples of one kind can be opened by themselves", got.join("|") === "spectra: Spectra 2|decay: Decays 2|infrared: Infrared 2|cd: Spectra 3|scan: Spectra 1|nmr: 1H NMR 2|nmr2d: 1H,13C 2D 4|chrom: Chromatograms 6|cv: Voltammetry 4|eis: Impedance 3|bat: Batteries 2|dsc: Thermal analysis 3|tga: Thermal analysis 2|sizes: Particle sizes 20|gas: Gas adsorption 5|xps: XPS 8|edx: EDX 1|xrd: XRD 2|pictures: Micrographs 2|afm: Micrographs 2", got.join("|"));
   check("and the jump buttons are gone from the start page", (await page.click("#clear"), !(await page.locator("#jump").isVisible())));
   await page.close();
 }
 
 /** Every tool with every example on a laptop, and the text for Word with all that they measured: nothing may be wider than the column that it is in. */
 async function laptop() {
-  const kinds = ["spectra", "decay", "infrared", "cd", "scan", "nmr", "nmr2d", "chrom", "cv", "eis", "dsc", "tga", "sizes", "gas", "xrd", "xps", "edx", "pictures", "afm"];
+  const kinds = ["spectra", "decay", "infrared", "cd", "scan", "nmr", "nmr2d", "chrom", "cv", "eis", "bat", "dsc", "tga", "sizes", "gas", "xrd", "xps", "edx", "pictures", "afm"];
   const [out, cut, count] = [[], new Set(), { n: 0, texts: 0 }];
   const wide = (page) => page.evaluate(() => [...document.querySelectorAll(".desk :is(section, details, div, p, form, ul, label, button), .traces *, #sides")].filter((e) => {
     if (!e.offsetWidth || e.closest(".scroll > *, .circuit > *, .cells, .unseen")) return false;
@@ -584,8 +590,10 @@ async function typing() {
   for (const [what, act] of [["saving", () => Promise.all([page.waitForEvent("download"), page.keyboard.press("Control+s")])], ["printing", () => page.evaluate(() => dispatchEvent(new Event("beforeprint")))], ["Enter", () => page.keyboard.press("Enter")]]) {
     const was = await drawings();
     await page.keyboard.press("End");
+    // the page counts when the letter comes. Asked from here, a busy computer answers after the rest
+    await name.evaluate((e, before) => e.addEventListener("input", async () => (await null, (window.early = window.drawings - before)), { once: true }), was);
     await page.keyboard.type("!");
-    const early = (await drawings()) - was;
+    const early = await page.evaluate(() => window.early);
     await act();
     check(`${what} doesn't wait for that`, early === 0 && (await drawings()) === was + 1, `${early}, then ${(await drawings()) - was}`);
   }
@@ -1329,7 +1337,7 @@ async function writing() {
   await page.click("#to-word");
   await page.waitForSelector("#writeup .text p");
   const part = (name) => page.locator(`#writeup [aria-label="${name}"]`);
-  check("the caption is written", (await part("Caption").innerText()).includes("Absorption and emission spectra of simulated quantum dots.") && (await part("Caption").innerText()).includes("The structure is rhodamine 6G."), await part("Caption").innerText());
+  check("the caption is written", (await part("Caption").innerText()).includes("Absorption and emission spectra of simulated samples.") && (await part("Caption").innerText()).includes("The structure is rhodamine 6G."), await part("Caption").innerText());
   check("measurements are in the results", (await part("Results").locator("p").count()) === 4, (await part("Results").innerText()).split("\n")[0]);
   const listed = await listedIn(page);
   check("and in a table under them, one value in each line", (await part("Results").locator("p").last().innerText()).trim() === "The measured values are listed in Table 1." && listed.length === 1 && listed[0][0] === "Sample|Quantity|Value" && new Set(listed[0].slice(1).map((r) => r.split("|")[0])).size === 3 && listed[0].some((r) => r.includes("|Peak|")), listed.map((t) => t.join(" / ")).join(" // "));
@@ -2714,6 +2722,8 @@ async function diffraction() {
   const answer = () => page.locator("#answer").innerText();
   const figure = () => page.locator("#figure").innerHTML();
   const written = async () => [...(await figure()).matchAll(/<text[^>]*>([^<]*)</g)].map((m) => m[1]);
+  /** Every text of the figure, also one with a subscript in it, after which the figure has a space of no width. */
+  const whole = () => page.locator("#figure svg text").evaluateAll((l) => l.map((t) => t.textContent.replaceAll("\u200b", "")));
   const give = (name, bytes) => page.setInputFiles("#file", { name, mimeType: "", buffer: Buffer.from(bytes) });
   const traces = (n) => page.waitForFunction((k) => held() === k && !document.querySelector("#problems .small"), n);
   const value = async (name) => Number(/([\d.]+)/.exec((await answer()).split(name)[1] ?? "")?.[1]);
@@ -2721,32 +2731,29 @@ async function diffraction() {
   await page.click('#tabs button:text-is("XRD")');
   check("patterns are plotted against 2\u03b8", (await figure()).includes("2\u03b8 (\u00b0)") && (await figure()).includes("Intensity (a.u.)"));
 
-  await page.locator("#list li", { has: page.locator('option:checked[value="xrd"]') }).first().locator(".name").fill("CdSe dots");
+  await page.locator("#list li", { has: page.locator('option:checked[value="xrd"]') }).first().locator(".name").fill("Titania");
   await press(page)("Peaks and sizes");
   check("a click on a tool counts straight after a name was typed", (await page.locator("#tools button[aria-pressed=true]").count()) === 1);
   const size = await value("Crystallite size");
-  check("a peak gives the size of the crystals", size > 2.8 && size < 3.3, `${size} nm with K = 0.9`);
+  check("a peak gives the size of the crystals", size > 4.7 && size < 5.4, `${size} nm with K = 0.9`);
   await page.locator('#answer [data-peak="all"]').check();
-  check("peaks are named by their angle", (await written()).includes("25.3\u00b0"));
+  check("peaks are named by their angle", (await written()).includes("25.2\u00b0"), (await written()).join("|"));
   await page.locator('#answer [data-peak="all"]').uncheck();
 
   await press(page)("Identify phases");
   await page.waitForSelector("#answer .fits");
   const first = page.locator("#answer .fits input[type=checkbox]").first();
-  check("the right crystal comes first", (await first.getAttribute("data-crystal")) === "CdSe, zinc blende");
+  check("the right crystal comes first", (await first.getAttribute("data-crystal")) === "TiO_{2}, anatase", await first.getAttribute("data-crystal"));
   await first.check();
   await page.selectOption('#measure select[aria-label="What to show on the figure"]', "planes");
-  check("its lines go under the plot, and its planes on the peaks", (await written()).includes("CdSe, zinc blende") && (await written()).includes("(111)"));
+  check("its lines go under the plot, and its planes on the peaks", (await whole()).includes("TiO2, anatase") && (await written()).includes("(101)"), (await whole()).join("|"));
   await page.selectOption('#measure select[aria-label="Pattern"]', { index: 1 });
   check("each pattern has crystals of its own", (await page.locator("#answer .fits input:checked").count()) === 0 && (await page.locator("#same-crystals").count()) === 1);
-  await page.locator('#answer .fits [data-crystal="CdSe, wurtzite"]').check();
-  await page.locator('#answer .fits [data-crystal="CdSe, zinc blende"]').check();
+  await page.locator('#answer .fits [data-crystal="TiO_{2}, rutile"]').check();
+  await page.locator('#answer .fits [data-crystal="TiO_{2}, anatase"]').check();
   await page.screenshot({ path: join(pictures, "crystals.png"), fullPage: true });
   // the name of a crystal comes straight after its lines
-  const inks = async () => {
-    const drawn = await figure();
-    return ["CdSe, zinc blende", "CdSe, wurtzite"].map((name) => new RegExp(`stroke="(#[0-9a-f]{6})"[^>]*></path><text[^>]*>${name}<`).exec(drawn)?.[1]);
-  };
+  const inks = () => page.evaluate(() => ["TiO2, anatase", "TiO2, rutile"].map((name) => [...document.querySelectorAll("#figure svg text")].find((t) => t.textContent.replaceAll("\u200b", "") === name)?.previousElementSibling.getAttribute("stroke")));
   const inTwo = await inks();
   await page.locator("#list li input[type=checkbox]").first().uncheck();
   await settled();
@@ -2758,8 +2765,17 @@ async function diffraction() {
 
   await press(page)("Fit the pattern");
   await page.waitForSelector("#answer .results");
-  const share = await value("CdSe, wurtzite: share by weight");
+  const share = await value("TiO2, rutile: share by weight");
   check("the fit gives how much there is of each", Math.abs(share - 70) < 3, `${share}% of 70%`);
+  // how far it depends on where the fit begins stands in the guide, with these numbers
+  const [, usual, from, more, earlier] = /gives ([\d.]+ \u00b1 [\d.]+%) from ([\d.]+)\u00b0 on, and ([\d.]+ \u00b1 [\d.]+%) from (\d+)\u00b0/.exec(readFileSync("docs/diffraction.md", "utf8")) ?? [];
+  const begins = page.locator('#measure input[aria-label="Fit from, in degrees"]');
+  const shared = async () => /TiO2, rutile: share by weight\s+([\d.]+ \u00b1 [\d.]+%)/.exec(await answer())?.[1];
+  check("and the guide has the same number", (await shared()) === usual && (await begins.inputValue()) === from, `${await shared()} from ${await begins.inputValue()}, in the guide ${usual} from ${from}`);
+  const start = async (at) => (await begins.fill(at), await page.keyboard.press("Tab"), await settled(300));
+  await start(earlier ?? "");
+  check("also for a fit that begins earlier", await until(async () => (await shared()) === more), `${await shared()}, in the guide ${more}`);
+  await start(from ?? "");
   await page.evaluate(() => scrollTo(0, 0));
   const box = await page.locator("#paper").boundingBox();
   await page.mouse.move(box.x + 0.4 * box.width, box.y + 0.3 * box.height);
@@ -2771,11 +2787,11 @@ async function diffraction() {
   await page.screenshot({ path: join(pictures, "pattern.png"), fullPage: true });
   await press(page)("Fit the pattern");
   await page.click('#unit button:text-is("q")');
-  check("the figure can go against q", (await figure()).includes("q (\u00c5") && (await written()).includes("CdSe, wurtzite"));
+  check("the figure can go against q", (await figure()).includes("q (\u00c5") && (await whole()).includes("TiO2, rutile"));
   await page.click("#to-word");
   await page.waitForSelector("#writeup .text p");
   const text = (await page.locator("#writeup .text").allInnerTexts()).join("\n");
-  check("the text says what was done", /Bars below the patterns mark the reflections of CdSe/.test(text) && /simulated/.test(text), /\bNaN|undefined/.test(text) ? text : "");
+  check("the text says what was done", /Bars below the patterns mark the reflections of TiO2/.test(text) && /simulated/.test(text), /\bNaN|undefined/.test(text) ? text : "");
 
   // files, and a crystal that the program doesn't know
   page = await open();
@@ -2930,7 +2946,7 @@ async function series() {
   await page.locator("#forms input").first().check();
   await page.screenshot({ path: join(pictures, "quenching.png"), fullPage: true });
   const csv = (await download(page, "#csv")).toString();
-  check("the points, their names and the curve are saved", /^Measured,,,Stern\u2013Volmer fit,\r?\n[^\n]*,Name,/.test(csv.replace(/^\ufeff/, "")) && csv.includes("Dots, 0 mM quencher"), csv.slice(0, 160));
+  check("the points, their names and the curve are saved", /^Measured,,,Stern\u2013Volmer fit,\r?\n[^\n]*,Name,/.test(csv.replace(/^\ufeff/, "")) && csv.includes("Dye, 0 mM quencher"), csv.slice(0, 160));
   await page.locator("#writeup summary").first().click();
   await settled();
   const text = await page.locator("#writeup").innerText();
@@ -2954,7 +2970,7 @@ async function series() {
     return page.locator("#writeup").innerText();
   };
   const how = await forWord();
-  check("whose text says from what they were taken", /The emission at \d+ nm was taken from .*Dots, 0 mM quencher/.test(how) && !how.includes("were recorded"), how);
+  check("whose text says from what they were taken", /The emission at \d+ nm was taken from .*Dye, 0 mM quencher/.test(how) && !how.includes("were recorded"), how);
 
   page = await open();
   tool = press(page);
@@ -3823,6 +3839,57 @@ async function marking() {
   await settled();
   const again = [await listed(), ...(await ends())];
   check("notes on spectra stay there while a tool shows a plot of its own", at.join() === "1,400,650" && on[0] === 0 && on[2] > 20 && on[2] < 25 && again.join() === at.join(), [at, on, again].map((q) => q.join(" ")).join("; "));
+}
+
+/** What somebody works on, and the tools that go with it. */
+async function areas() {
+  const context = await browser.newContext(WINDOW);
+  const page = await open(context, true);
+  const names = (where) => page.locator(`${where} button`).allInnerTexts().then((l) => l.map((t) => t.split("\n")[0]).join());
+  const fold = page.locator("#more-tools summary");
+  const settled = () => page.evaluate(() => new Promise((r) => setTimeout(r, 200)));
+  const spectrum = Buffer.from(["Wavelength (nm),Dye", ...Array.from({ length: 301 }, (_, i) => `${400 + i},${(0.4 * bell(400 + i, 520, 60)).toFixed(5)}`)].join("\n"));
+  await page.setInputFiles("#file", { name: "dye.csv", mimeType: "text/csv", buffer: spectrum });
+  await page.waitForSelector("#figure svg");
+  await page.locator("#list li select").first().selectOption("absorption");
+  await settled();
+  check("an absorption spectrum has the tools for everybody", (await names("#tools")) === "Peaks,Fit bands,Fit a formula,Series,Map and 3D", await names("#tools"));
+  check("and the page names the others", (await fold.innerText()) === "More tools (Stokes shift, Band gap, Dot size, Quantum yield, g-factor, Energy transfer)", await fold.innerText());
+  await fold.click();
+  await page.locator("#more-tools button", { hasText: "Dot size" }).click();
+  await settled();
+  check("one of those opens at a press, and stays with the others", (await names("#tools")).includes("Dot size") && (await page.locator('#tools [aria-pressed="true"]').innerText()).startsWith("Dot size") && !(await page.locator("#more-tools").getAttribute("open")) && !(await fold.innerText()).includes("Dot size"), `${await names("#tools")}; ${await fold.innerText()}`);
+  for (const [kind, has] of [["emission", "Quantum yield"], ["cd", "g-factor"], ["reflectance", "Band gap"]]) {
+    await page.locator("#list li select").first().selectOption(kind);
+    await settled();
+    check(`data of the kind ${kind} ask for ${has}`, (await names("#tools")).includes(has), await names("#tools"));
+  }
+  await page.locator("#list li select").first().selectOption("absorption");
+  await settled();
+  const before = await page.locator("#answer").innerText();
+  await fold.click();
+  await page.getByLabel("Semiconductors and photocatalysts").last().check();
+  await settled();
+  check("a field that is ticked brings its tools, and no answer changes", (await names("#tools")).includes("Band gap") && (await page.locator("#answer").innerText()) === before, await names("#tools"));
+  check("the keyboard stays on the box", await page.evaluate(() => document.activeElement.matches("#more-tools input")));
+  await page.getByLabel("Quantum dots").last().check();
+  await settled();
+  check("with quantum dots ticked every tool stands there", (await names("#tools")) === "Peaks,Fit bands,Stokes shift,Band gap,Dot size,Quantum yield,g-factor,Fit a formula,Series,Energy transfer,Map and 3D", await names("#tools"));
+  check("and the fold holds only the fields", (await fold.innerText()) === "Tools for your field" && !(await page.locator("#more-tools button").count()), await fold.innerText());
+  await page.getByLabel("Quantum dots").last().uncheck();
+  await settled();
+  check("without the tick, those that weren\u2019t opened go back", (await names("#more-tools")) === "Stokes shift,Quantum yield,g-factor,Energy transfer", await names("#more-tools"));
+  // on the next visit, in the same browser
+  const later = await open(context, true);
+  check("the start page knows it on the next visit", (await later.locator("#areas input").evaluateAll((l) => l.map((i) => i.checked).join())) === "false,false,false,true,false");
+  await later.getByLabel("Quantum dots").first().check();
+  await later.getByLabel("Semiconductors and photocatalysts").first().uncheck();
+  check("and it can be changed there", (await later.evaluate(() => localStorage.getItem("quantaplot-areas"))) === "dots");
+  await later.getByLabel("Quantum dots").first().uncheck();
+  check("with nothing ticked, nothing is kept", (await later.evaluate(() => localStorage.getItem("quantaplot-areas"))) === null);
+  await showExample(later, '#examples [data-of="nmr"]');
+  check("data that no field has tools for have no such fold", await later.locator("#more-tools").isHidden());
+  await context.close();
 }
 
 /** Bar charts from tables that were typed, pasted or made by a tool. */
@@ -4862,7 +4929,7 @@ async function volts() {
   await settled();
   const said = await texts();
   check("voltammograms have axes with the current and their electrode", said.includes("Current (\u03bcA)") && said.some((t) => t.startsWith("Potential (V vs Ag/Ag")), said.join("|"));
-  check("and tools of their own", (await page.locator("#tools button").allInnerTexts()).join() === "Redox peaks,Scan rates,Fit a formula", (await page.locator("#tools button").allInnerTexts()).join());
+  check("and tools of their own", (await page.locator("#tools button").allInnerTexts()).join() === "Redox peaks,Scan rates,Tafel slope,Fit a formula", (await page.locator("#tools button").allInnerTexts()).join());
   await page.selectOption("#amps", "mA");
   await settled();
   check("their unit can be chosen", (await texts()).includes("Current (mA)"), (await texts()).join("|"));
@@ -4970,6 +5037,53 @@ async function volts() {
   check("a solar cell has its efficiency", /Efficiency 16\.\d\d% .*Voc 1\.000 V .*Jsc 20(\.0+)? mA cm\u22122 .*Fill factor 8\d\.\d%/.test(cell), cell.slice(0, 400));
   check("and is told how far both ways differ", /The other direction of the scan gives 1\d% less power/.test(cell), cell.slice(0, 900));
 
+  // two catalysts for oxygen at an electrode of 0.2 cm\u00b2 behind 5 \u03a9: 60 mV/decade and 300 mV at 10 mA/cm\u00b2, and 90 and 350
+  await page.click("#clear");
+  const sweep = (slope, over, top) => {
+    const amps = Array.from({ length: 300 }, (_, k) => 0.2 * 10 ** (-5 + ((Math.log10(top) + 5) * k) / 299));
+    return csvOf({ "E vs. RHE (V)": amps.map((i) => (1.229 + over + slope * Math.log10(i / 0.002) + 5 * i).toFixed(6)), "I (mA)": amps.map((i) => (1000 * i).toPrecision(7)) });
+  };
+  await page.setInputFiles("#file", [["cobalt.csv", sweep(0.09, 0.35, 0.03)], ["nickel.csv", sweep(0.06, 0.3, 0.03)]].map(([name, buffer]) => ({ name, mimeType: "", buffer })));
+  await page.waitForFunction(() => held() === 2);
+  await settled();
+  await tool("Tafel slope");
+  await settled();
+  check("the slope of a catalyst needs no area, which the overpotential does", /Tafel slope b 9\d/.test(await answer()) && (await answer()).includes("needs the area of the electrode"), (await answer()).slice(0, 900));
+  if (!(await page.locator("#prepare").evaluate((d) => d.open))) await page.locator("#prepare summary").first().click();
+  await type("#area", "0.2");
+  check("the resistance adds to the overpotential, and the page says how much", /Overpotential \u03b7 at 10 mA cm\u22122 360 mV/.test(await answer()) && (await answer()).includes("adds 10 mV to the overpotential"), (await answer()).slice(0, 1500));
+  await type("#resistance", "5");
+  const bare = await answer();
+  check("once corrected for it, both are right", /Overpotential \u03b7 at 10 mA cm\u22122 350 mV/.test(bare) && /Tafel slope b 90\.0 \u00b1 0\.\d+ mV\/decade/.test(bare) && !bare.includes("adds 10 mV"), bare.slice(0, 900));
+  const listed = () => page.locator("#tafel-all tbody tr").evaluateAll((l) => l.map((r) => [...r.cells].map((c) => c.textContent.trim()).join("|")));
+  check("every catalyst on the figure is in the table", (await listed()).length === 2 && (await listed())[0].startsWith("cobalt|350|90.0") && (await listed())[1].startsWith("nickel|300|60.0"), (await listed()).join(" / "));
+  check("and in the plot, with its slope", (await texts()).some((t) => t.startsWith("nickel (60.0")) && (await texts()).includes("Overpotential \u03b7 (V)") && (await texts()).some((t) => t.startsWith("log (j / mA cm")), (await texts()).join("|"));
+  await page.screenshot({ path: join(pictures, "tafel.png"), fullPage: true });
+  const box = await page.locator("#figure svg g[clip-path]").first().boundingBox();
+  const inside = (share) => [box.x + share * box.width, box.y + 0.5 * box.height];
+  await page.mouse.move(...inside(0.3));
+  await page.mouse.down();
+  await page.mouse.move(...inside(0.45));
+  await page.mouse.move(...inside(0.6));
+  await page.mouse.up();
+  await settled();
+  const mine = await page.locator('[aria-label="Current at which the fit begins"]').inputValue();
+  check("dragging sets the range for all of them", (await answer()).includes("fitted over the range that you set") && new Set((await listed()).map((r) => r.split("|").at(-1))).size === 1, `${mine}: ${(await listed()).join(" / ")}`);
+  const told = [await page.locator("#figure svg").first().innerHTML(), await answer()];
+  const file = await download(page, "#work");
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "catalysts.quantaplot", mimeType: "", buffer: file });
+  await page.waitForFunction(() => held() === 2);
+  await settled(400);
+  check("saved work keeps the range and the plot", (await page.locator("#figure svg").first().innerHTML()) === told[0] && (await answer()) === told[1], (await answer()).slice(0, 300));
+  await page.click('#measure button:text-is("Suggest a range")');
+  await settled();
+  check("a range can be suggested again", (await answer()) === bare, (await answer()).slice(0, 400));
+  await page.click("#to-many");
+  await until(async () => /measured/.test(await page.locator("#many").innerText()));
+  const over = (await page.locator(".many-table").first().innerText()).replace(/\s+/g, " ");
+  check("and many files give a table of both", over.includes("Overpotential") && over.includes("350") && over.includes("90.0"), over);
+
   // the same scan again and again, one below the other
   await page.click("#clear");
   await page.setInputFiles("#file", { name: "film.csv", mimeType: "", buffer: Buffer.from(["Raman shift (cm-1),Intensity", ...[1, 1.1, 1.2].flatMap((k) => Array.from({ length: 300 }, (_, i) => `${200 + 5 * i},${(k * (50 + 900 * bell(i, 100, 6))).toFixed(1)}`))].join("\n")) });
@@ -4988,6 +5102,88 @@ async function volts() {
   await page.selectOption('[aria-label="Unit of the current of bare"]', "A");
   await settled();
   check("and takes the one that is chosen", /Isc 4(\.0+)? mA/.test(await answer()) && (await texts()).includes("Current (mA)"), (await answer()).slice(0, 200));
+}
+
+/** Batteries: what a cycler recorded, the cycles in it, and what they are measured for. */
+async function batteries() {
+  const page = await open();
+  const tool = press(page);
+  const settled = (ms = 250) => page.evaluate((t) => new Promise((r) => setTimeout(r, t)), ms);
+  const texts = () => page.locator("#figure svg text").evaluateAll((l) => l.map((t) => t.textContent.trim()));
+  const answer = async () => (await page.locator("#answer").innerText()).replace(/\s+/g, " ");
+  const drawn = () => page.locator("#figure svg").first().innerHTML();
+  const type = async (at, v) => {
+    await page.fill(at, v);
+    await page.press(at, "Tab");
+    await settled();
+  };
+  const show = async (label) => {
+    await page.selectOption('[aria-label="What the figure shows"]', { label });
+    await settled();
+  };
+  await showExample(page, '#examples [data-of="bat"]');
+  await settled();
+  check("a battery is plotted against the time, in hours", (await texts()).includes("Time (h)") && (await texts()).includes("Cell voltage (V)"), (await texts()).join("|"));
+  check("with a tool of its own", (await page.locator("#tools button").allInnerTexts()).join() === "Battery cycles", (await page.locator("#tools button").allInnerTexts()).join());
+  await tool("Battery cycles");
+  await settled();
+  check("its capacity is for each gram where the file says how many there are", /Discharge capacity, cycle 1 196\.\d mAh g\u22121/.test(await answer()) && (await texts()).some((t) => t.startsWith("Specific capacity (mAh g")), (await answer()).slice(0, 400));
+  check("the cycle in which the current changed isn\u2019t in the mean efficiency", /99\.50 \u00b1 0\.01% mean \u00b1 standard deviation, without cycle 3/.test(await answer()), (await answer()).slice(0, 600));
+  check("every cycle and every cell is in a table", (await page.locator("#battery-cycles tbody tr").count()) === 40 && (await page.locator("#battery-all tbody tr").count()) === 2);
+  check("some of the cycles are drawn", (await texts()).filter((t) => /^Cycle \d+$/.test(t)).join() === "Cycle 1,Cycle 2,Cycle 15,Cycle 25,Cycle 40", (await texts()).join("|"));
+  await page.screenshot({ path: join(pictures, "battery.png"), fullPage: true });
+  await type('[aria-label="Cycles to draw, such as 1, 2, 10"]', "3-5, 99");
+  check("the user says which, and one that isn\u2019t there isn\u2019t left out without a word", (await texts()).filter((t) => /^Cycle \d+$/.test(t)).join() === "Cycle 3,Cycle 4,Cycle 5" && (await page.locator("body").innerText()).includes("There is no cycle 99 in this recording"), (await texts()).join("|"));
+  await show("Capacity of each cycle");
+  const course = await texts();
+  check("the capacity and the efficiency of each cycle have an axis each, for both cells", ["Cycle number", "Coulombic efficiency (%)", "NMC 811", "NMC 811, coated"].every((t) => course.includes(t)), course.join("|"));
+
+  // what Neware writes: 2 mA for two hours, and 1.9, 1.8 and 1.7 h back
+  await page.click("#clear");
+  const cycler = (fade, mass) => {
+    const rows = [];
+    let [t, n] = [0, 0];
+    const clock = (s) => [3600, 60, 1].map((by, i) => String(Math.floor(s / by) % (i ? 60 : 1e6)).padStart(2, "0")).join(":");
+    for (let c = 0; c < 4; c++) for (const up of [true, false]) {
+      const long = 7200 - 360 * fade * (up ? Math.max(0, c - 1) : c);
+      for (let s = 0; s <= long; s += 60) rows.push([++n, c + 1, up ? "CC Chg" : "CC DChg", clock(t + s), 0.002, (up ? 3.2 + s / long : 4.1 - s / long).toFixed(4), ((0.002 * s) / 3600).toFixed(8), ...(mass ? [((2 * s) / 3600 / mass).toFixed(4)] : [])].join(","));
+      t += long;
+    }
+    return Buffer.from([`DataPoint,Cycle Index,Step Type,Cumulative Time,Current(A),Voltage(V),Capacity(Ah)${mass ? ",Spec. Cap.(mAh/g)" : ""}`, ...rows].join("\n"));
+  };
+  await page.setInputFiles("#file", [["cell 1.csv", cycler(1, 0)], ["cell 2.csv", cycler(0.5, 0.02)]].map(([name, buffer]) => ({ name, mimeType: "", buffer })));
+  await page.waitForFunction(() => held() === 2);
+  await settled();
+  await tool("Battery cycles");
+  await settled();
+  await page.selectOption('[aria-label="Cell to measure"]', { label: "cell 1" });
+  await settled();
+  const whole = await answer();
+  check("a file of a cycler is one recording, and its capacity that of the cell", /Discharge capacity, cycle 1 4\.000 mAh /.test(whole) && /Capacity retention 85\.0% cycle 4 against cycle 1/.test(whole), whole.slice(0, 600));
+  await page.selectOption('[aria-label="What the capacity is given for"]', { label: "Each gram" });
+  await settled();
+  check("without a mass it says what is missing", (await answer()).includes("Type the mass of the active material"), (await answer()).slice(0, 600));
+  await type('[aria-label="Mass of the active material in this cell, in milligrams"]', "20");
+  check("with one, the capacity is for each gram", /Discharge capacity, cycle 1 200\.0 mAh g\u22121/.test(await answer()), (await answer()).slice(0, 300));
+  await page.selectOption('[aria-label="What a cycle begins with"]', "discharge");
+  await settled();
+  check("a cycle can begin with the discharge", /Charge capacity, cycle 1 200\.0 mAh/.test(await answer()) && (await answer()).includes("came before the first discharge"), (await answer()).slice(0, 900));
+  await page.selectOption('[aria-label="What a cycle begins with"]', "");
+  await type('[aria-label="Later cycle that is compared with it"]', "3");
+  check("the retention is that of the cycle that is asked for", /Capacity retention 90\.0% cycle 3 against cycle 1/.test(await answer()), (await answer()).slice(0, 600));
+  const before = [await drawn(), await answer()];
+  const file = await download(page, "#work");
+  await page.click("#clear");
+  await page.setInputFiles("#file", { name: "cells.quantaplot", mimeType: "", buffer: file });
+  await page.waitForFunction(() => held() === 2);
+  await settled(400);
+  check("saved work keeps the masses, the cycles and the plot", (await drawn()) === before[0] && (await answer()) === before[1], (await answer()).slice(0, 300));
+  await show("Voltage against time");
+  check("the recording itself can be seen again", (await texts()).includes("Time (h)"), (await texts()).join("|"));
+  await page.click("#to-many");
+  await until(async () => /measured/.test(await page.locator("#many").innerText()));
+  const table = (await page.locator(".many-table").first().innerText()).replace(/\s+/g, " ");
+  check("many cells give a table, each with its own mass", table.includes("Capacity retention") && (table.match(/ 200\.0 /g) ?? []).length === 2 && table.includes("95.0"), table);
 }
 
 /** Impedance spectra: their plane, their frequencies, the check and the circuits. */
@@ -6405,7 +6601,7 @@ async function many() {
     await page.waitForSelector("#tables table");
   };
   for (const [kind, tool, first, column] of [
-    ["chrom", "Peaks and areas", "All 6", "Area (mAU\u00b7s)"], ["cv", "Redox peaks", "All 4", "ipc/ipa"], ["eis", "Fit a circuit", "All 3", "R1 (\u03a9)"], ["dsc", "Transitions", "All 2", "Onset (\u00b0C)"],
+    ["chrom", "Peaks and areas", "All 6", "Area (mAU\u00b7s)"], ["cv", "Redox peaks", "All 4", "ipc/ipa"], ["eis", "Fit a circuit", "All 3", "R1 (\u03a9)"], ["bat", "Battery cycles", "All 2", "Capacity retention (%)"], ["dsc", "Transitions", "All 2", "Onset (\u00b0C)"],
     ["sizes", "Particle sizes", "All 6", "D50 (nm)"], ["gas", "Surface area (BET)", "All 3", "BET surface area (m2/g)"], ["xrd", "Peaks and sizes", "All 2", "Crystallite size (nm)"], ["decay", "Lifetime", "The one trace", "Amplitude average (ns)"],
   ]) {
     await page.reload();
@@ -6851,22 +7047,28 @@ async function yields() {
 /** The practice files of one folder, or those beside the folders, to be opened together. */
 const inFolder = (made, folder = "") => Object.entries(made).filter(([path]) => path.split("/").slice(0, -1).join("/") === folder).map(([path, text]) => ({ name: path.split("/").at(-1), mimeType: "", buffer: Buffer.from(text) }));
 
-/** Follows a page of the guide on a laptop: the steps that a reader takes, and whether the names and numbers in the text are the ones on the page. */
+/** Follows a page of the guide on a laptop: the steps that a reader takes, who has ticked no field, and whether the names and numbers in the text are the ones on the page. */
 async function reader(file) {
   const guide = readFileSync(`docs/${file}`, "utf8");
-  const page = await open(await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true }));
+  const page = await open(await browser.newContext({ viewport: { width: 1366, height: 768 }, acceptDownloads: true }), false, "");
   page.setDefaultTimeout(15_000);
   const seen = new Set();
   /** A line without the signs before it, and without the number of steps behind it. */
-  const plain = (l) => l.replace(/^[^\p{L}\d]+/u, "").trim().replace(/ \(\d+ steps?\)$/, "");
-  /** Let the page settle, and remember every line on it. In "Working (9 steps)" the count isn't part of the name. */
+  const plain = (l) => l.replace(/^[^\p{L}\d]+/u, "").trim().replace(/ \(\d+ steps?\)$/, "").replace(/^(More tools) \(.*\)$/, "$1");
+  /** Let the page settle, and remember every line on it. In "Working (9 steps)" the count isn't part of the name, nor are the tools in "More tools (Band gap)". */
   const look = async () => {
     await page.waitForTimeout(350);
     for (const l of await page.evaluate(() => [...document.querySelectorAll("body, select")].flatMap((e) => e.innerText.split(/[\n\t]/)))) seen.add(plain(l));
   };
+  /** Open "More tools", or close them again. */
+  const fold = async () => {
+    await page.click("#more-tools summary");
+    await look();
+  };
   return {
     page,
     look,
+    fold,
     give: async (files) => {
       await page.setInputFiles("#file", files);
       await page.waitForFunction((n) => held() === n, files.length);
@@ -6898,13 +7100,15 @@ async function reader(file) {
 
 /** The steps of docs/first-day.md. */
 async function student() {
-  const { page, look, give, tool, pick, side, answer, said, names: bold } = await reader("first-day.md");
+  const { page, look, fold, give, tool, pick, side, answer, said, names: bold } = await reader("first-day.md");
   const four = inFolder(practiceFiles());
   await give(four);
   const kinds = await page.locator("#list li select").evaluateAll((l) => l.map((k) => k.selectedOptions[0].text));
   check("first day: two spectra are absorption and two emission", [...kinds].sort().join() === "Absorption,Absorption,Emission,Emission", kinds.join());
   check("first day: the line under the figure says why they are equally high", (await page.locator("#note").innerText()).includes("Normalised, because these traces are in different units."));
 
+  await fold();
+  await fold();
   await tool("Peaks");
   await pick("Trace to measure", "Dots emission");
   const [at, wide] = said(/The peak is at (\d+) nm, and it is (\d+) nm wide/);
@@ -7005,7 +7209,7 @@ async function student() {
 
 /** The steps of docs/five-weeks.md. That its practice files hold these numbers is tested in tests/weeks.test.ts. */
 async function weeks() {
-  const { page, look, give, tool, pick, side, answer, said, names: bold } = await reader("five-weeks.md");
+  const { page, look, fold, give, tool, pick, side, answer, said, names: bold } = await reader("five-weeks.md");
   /** The onsets and the yields have a table each, and the newer one stands below. */
   const newest = (what) => page.locator(`#many ${what}`).last();
   const ready = async () => {
@@ -7023,6 +7227,9 @@ async function weeks() {
   };
 
   await give(inFolder(weekFiles(), "Zinc"));
+  await fold();
+  await page.locator("#more-tools").getByLabel("Quantum dots").check();
+  await look();
   await tool("Band gap");
   await pick("Trace for the Tauc plot", "Dots Zn 0% a");
   const onsets = said(/The onset is at ([\d.]+) eV without zinc, ([\d.]+) eV with 20% and ([\d.]+) eV with 40%.*"Dots Zn 20% b" gives ([\d.]+) eV/).map((v) => v.toFixed(2));
@@ -7343,8 +7550,32 @@ async function colours() {
   check("the files of a reference dye can be chosen and stay off the figure", dyes.includes("dye emission") && (await page.locator("#figure").innerHTML()) === plain && (await page.locator("#list input[type=checkbox]:checked").count()) === 2, dyes.join("|"));
 }
 
+/** The page where there is no internet, for those who asked to keep it. */
+async function offline() {
+  const context = await browser.newContext(WINDOW);
+  const page = await open(context);
+  await page.goto(`http://localhost:${port}/`);
+  const said = () => page.innerText("#offline");
+  const size = readdirSync("dist", { recursive: true, withFileTypes: true }).filter((f) => f.isFile()).reduce((n, f) => n + statSync(join(f.parentPath, f.name)).size, 0) / 1e6;
+  check("the page says how large it is before somebody keeps it", Math.abs(parseFloat(/\((\d+) MB\)/.exec(await said())?.[1]) - size) < 1.5, `${await said()} It has ${size.toFixed(1)} MB`);
+  const nothing = await page.evaluate(async () => [(await navigator.serviceWorker.getRegistrations()).length, (await caches.keys()).length].join());
+  check("and keeps nothing until then", nothing === "0,0", nothing);
+  await page.click('#offline button:has-text("Keep Quantaplot")');
+  check("it is kept with one press", await until(async () => /is kept on this computer/.test(await said())), await said());
+  await context.setOffline(true);
+  await page.reload();
+  check("without the internet the page opens", await until(async () => !(await page.locator("#not-started").count())));
+  // the reader for this file is large, and wasn't needed before
+  await page.setInputFiles("#file", { name: "film.jdx", mimeType: "", buffer: Buffer.from("##TITLE=film\n##JCAMP-DX=4.24\n##DATA TYPE=INFRARED SPECTRUM\n##XUNITS=1/CM\n##YUNITS=ABSORBANCE\n##FIRSTX=400\n##LASTX=404\n##NPOINTS=5\n##XFACTOR=1\n##YFACTOR=1\n##XYDATA=(X++(Y..Y))\n400 1 2 3 2 1\n##END=\n") });
+  check("and reads the files of instruments", await until(async () => (await page.evaluate(() => window.held())) === 1), await page.locator("#problems").innerText());
+  await context.setOffline(false);
+  await page.click("#clear");
+  await page.click('#offline button:has-text("Remove it")');
+  check("and it can be removed again", await until(async () => /Keep Quantaplot/.test(await said()) && (await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length + (await caches.keys()).length)) === 0), await said());
+}
+
 try {
-  const lanes = { layout, laptop, fingers, keys, typing, plotting, axes, writing, kept, equations, infrared, saving, settings, mistakes, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, bars, printing, nmr, nmr2d, dosy, loops, volts, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, yields, student, weeks, colours };
+  const lanes = { offline, layout, laptop, fingers, keys, typing, plotting, axes, writing, kept, equations, infrared, saving, settings, mistakes, preparing, panels, microscopy, xrays, diffraction, series, runs, maps, styling, marking, areas, bars, printing, nmr, nmr2d, dosy, loops, volts, batteries, impedance, reading, many, heat, scatter, gas, heights, drafts, correcting, electrons, formulas, yields, student, weeks, colours };
   const some = process.env.LANES?.split(",") ?? Object.keys(lanes);
   // as many side by side as there are processors, because a page that has to wait for one looks as if it hangs, and as have a GB of memory each.
   // Whoever starts several of these checks at a time says with AT_ONCE how many each of them may have

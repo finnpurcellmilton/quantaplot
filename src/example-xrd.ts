@@ -4,7 +4,7 @@ import { envelopeOf, gridOf, ofSphere, pattern, powderLines, RADIATION, volume }
 import type { Spectrum } from "./core/types";
 import { random } from "./example";
 
-/* Made-up diffraction patterns of quantum dots, so that the tools can be tried without a file. */
+/* Made-up diffraction patterns, so that the tools can be tried without a file. */
 
 interface Part {
   crystal: string;
@@ -14,7 +14,8 @@ interface Part {
   scale: number;
 }
 
-function counted(name: string, parts: Part[], most: number, seed: number): Spectrum {
+/** What a diffractometer would count, with `most` at the highest point, for spheres of these crystals. */
+export function counted(name: string, parts: Part[], most: number, seed: number): Spectrum {
   const next = random(seed);
   const normal = () => Math.sqrt(-2 * Math.log(next())) * Math.cos(2 * Math.PI * next());
   const x = Float64Array.from({ length: 3501 }, (_, i) => Number((10 + 0.02 * i).toFixed(2)));
@@ -35,7 +36,7 @@ function counted(name: string, parts: Part[], most: number, seed: number): Spect
     source: "Example",
     kind: "xrd",
     x,
-    // air scatters at low angles, and ligands without order make a hump around 20°
+    // air scatters at low angles, and the glass of the holder makes a hump around 20°
     y: y.map((v, i) => {
       const mean = (most * v) / top + 0.16 * most + 0.3 * most * Math.exp(-(x[i] - 10) / 9) + 0.14 * most * Math.exp(-(((x[i] - 19.5) / 4.5) ** 2));
       return Math.max(0, Math.round(mean + Math.sqrt(mean) * normal()));
@@ -48,7 +49,8 @@ function counted(name: string, parts: Part[], most: number, seed: number): Spect
   };
 }
 
+/** Titania as it was made, which is all anatase, and out of the furnace, where most of it has become rutile. */
 export const exampleXrd = (): Spectrum[] => [
-  counted("CdSe dots, 3.5 nm (simulated)", [{ crystal: "CdSe, zinc blende", share: 1, size: 3.5, scale: 0.998 }], 1100, 351),
-  counted("CdSe after heating (simulated)", [{ crystal: "CdSe, wurtzite", share: 0.7, size: 9, scale: 1 }, { crystal: "CdSe, zinc blende", share: 0.3, size: 7, scale: 1 }], 2400, 902),
+  counted("Titania, 6 nm (simulated)", [{ crystal: "TiO_{2}, anatase", share: 1, size: 6, scale: 1.001 }], 1100, 351),
+  counted("Titania after heating (simulated)", [{ crystal: "TiO_{2}, rutile", share: 0.7, size: 16, scale: 1 }, { crystal: "TiO_{2}, anatase", share: 0.3, size: 11, scale: 1 }], 2400, 902),
 ];

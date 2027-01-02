@@ -14,15 +14,16 @@ If a table opens wrongly, you can [say how to read it](#how-a-file-was-read).
 | Cary (Varian, Agilent) | `.dsw`, `.bsw` | many | |
 | Cary Eclipse | `.fdsw` | a few | |
 | PerkinElmer, absorption and fluorescence | `.sp` | many | |
-| PerkinElmer, infrared | `.sp` | none yet | |
+| PerkinElmer, infrared | `.sp` | a few | |
 | JASCO, CD such as from a J-810 | `.jws` | many | |
-| JASCO, others | `.jws` | none yet | |
+| JASCO, others | `.jws` | many | |
 | Shimadzu UVProbe and LabSolutions | text exports | many | |
-| Shimadzu UVProbe and LabSolutions | `.spc`, `.vspd` | none yet | |
+| Shimadzu UVProbe | `.spc` | a few | Text |
+| Shimadzu LabSolutions UV-Vis | `.vspd` | none yet | Text |
 | HORIBA, SPEX, Jobin Yvon (DataMax) | `.spc` | many | |
 | HORIBA and IBH, decays | text | many | |
 | Edinburgh Instruments | text exports, but not `.fs` | none yet | Text or CSV, with the properties of the scan |
-| Bruker OPUS, Thermo OMNIC, Renishaw, GRAMS | `.0`, `.spa`, `.wdf`, `.spc` | none yet | |
+| Bruker OPUS, Thermo OMNIC, Renishaw, GRAMS | `.0`, `.spa`, `.spg`, `.wdf`, `.spc` | many | Text or CSV |
 | Mattson infrared | `.abs` | many | |
 | Excitation–emission maps of HORIBA, Hitachi, Cary Eclipse and Shimadzu | text, CSV | a few | |
 | Any that writes JCAMP-DX | `.dx`, `.jdx` | a few | |
@@ -31,7 +32,7 @@ If a table opens wrongly, you can [say how to read it](#how-a-file-was-read).
 | Varian and Agilent | the whole folder | a few | JCAMP-DX |
 | JEOL | `.jdf` | a few | JCAMP-DX |
 | Any that writes JCAMP-DX, 2D | `.dx`, `.jdx` | a few | |
-| Any that writes JCAMP-DX or text, 1D | `.dx`, `.jdx`, text | none yet | |
+| Any that writes JCAMP-DX or text, 1D | `.dx`, `.jdx`, text | a few | |
 | MestReNova, ACD/Labs | no `.mnova`, no `.esp` | | The folder of the spectrometer, or JCAMP-DX |
 | **HPLC and GC** | | | |
 | Agilent ChemStation and OpenLab | `.D` folders, `.dx` | many | AIA (`.cdf`) or text |
@@ -44,6 +45,9 @@ If a table opens wrongly, you can [say how to read it](#how-a-file-was-read).
 | Gamry | `.dta` | a few | |
 | Autolab | `.nox` of NOVA 1 | many | "Export ASCII data" in NOVA |
 | Impedances of ZPlot, ZView, CH Instruments, PowerSuite and VersaStudio | `.z`, `.par`, text | many | |
+| Battery cyclers of Neware, Maccor, Landt and PEC | text, CSV, `.xlsx` | a few | |
+| Battery cyclers of Arbin, BaSyTec, Novonix and BioLogic (BT-Lab) | text, CSV, `.xlsx` | a few, all of them short | |
+| The same, as their programs save them | no `.nda`, no `.ndax`, no `.res` | | Text or Excel, with the time, the voltage, the current and the capacity |
 | LabVIEW | `.lvm`, but not `.tdms` | a few | |
 | **Thermal analysis** | | | |
 | NETZSCH | `.ngb-sd7`, `.ngb-ss3` | many | Text or Excel |
@@ -66,18 +70,21 @@ If a table opens wrongly, you can [say how to read it](#how-a-file-was-read).
 | Thermo Avantage | `.vgd` | none yet | VAMAS or Excel |
 | **X-ray diffraction** | | | |
 | Bruker, Siemens | `.uxd`, older `.raw` | a few | `.xy` or `.uxd` |
-| Bruker | `.brml`, newer `.raw` | none yet | `.xy` or `.uxd` |
-| PANalytical, Philips | `.xrdml`, `.udf`, `.rd` | none yet | `.xy` or CSV |
-| Rigaku | `.ras`, `.rasx`, `.asc` | none yet | `.xy` or CSV |
+| Bruker | `.brml`, newer `.raw` | a few | `.xy` or `.uxd` |
+| PANalytical | `.xrdml` | many | `.xy` or CSV |
+| Philips | `.udf`, `.rd` | none yet | `.xy` or CSV |
+| Rigaku | `.ras`, `.rasx` | many | `.xy` or CSV |
+| Rigaku, as text | `.asc` | none yet | `.xy` or CSV |
 | Any that writes text | `.xy`, `.xye` | a few | |
 | Crystal structures | `.cif` | many | |
 | **Electron micrographs and EDX** | | | |
 | Gatan DigitalMicrograph | `.dm3`, `.dm4` | many | TIFF |
 | TIA (FEI) | `.ser`, with its `.emi` | many | TIFF |
 | Zeiss, Tescan, Olympus, AMT, ImageJ | `.tif`, with the scale | many | |
-| Scale in pictures of Thermo (FEI), Gatan, Hitachi and JEOL | `.tif` | none yet | |
+| Scale in pictures of Thermo (FEI) and Gatan | `.tif` | a few | |
+| Scale in pictures of Hitachi and JEOL | `.tif`, with its `.txt` | none yet | |
 | Thermo Velox | no `.emd` | | TIFF |
-| MRC, and EDX as EMSA | `.mrc`, `.msa` | none yet | TIFF, or text for EDX |
+| MRC, and EDX as EMSA | `.mrc`, `.msa` | a few | TIFF, or text for EDX |
 | Other pictures. Draw along the printed bar for the scale | `.png`, `.jpg`, `.bmp` | | |
 | **AFM** | | | |
 | Bruker, Asylum, JPK, Nanosurf, Nanonis, NT-MDT, WSxM | `.spm`, `.001`, `.ibw`, `.jpk`, `.nid`, `.sxm`, `.mdt`, `.stp`, `.top` | a few | `.gwy`, saved with Gwyddion (free) |

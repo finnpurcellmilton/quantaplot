@@ -16,6 +16,8 @@ Every answer comes with its working, written out line by line with your numbers,
 
 ## Measuring
 
+A few of these tools are for some fields only. They stand under **More tools** until you [say what you work on](areas.md).
+
 - **Peaks.** Position, height and full width at half maximum, in nm and in eV. Shoulders are found too, and marked as less certain. Tick a band to write its position on the figure.
 - **Overlapping bands.** Gaussian, Lorentzian or pseudo-Voigt bands, up to eight, fitted to absorption, emission, CD (with bands of either sign), Raman or infrared spectra. Emission is rescaled for energy first, and a flat baseline is meant as recorded, against wavelength. Fits with fewer and more bands are shown side by side, each with its R² and a word on whether its residuals look like noise. You get positions and widths with error bars and the area of each band, and the bands, their sum and the residuals go on the figure. Several samples can be fitted the same way at once.
 - **Infrared bands.** Position, width, height and strength (s, m or w), measured in absorbance even when the plot shows transmittance. You get the list as papers print it, such as 2922 (s), 1708 (s), 1464 (w) cm⁻¹, with a button that copies it for Word, and the positions are written on the figure without overlapping. Bands that are cut off because the sample was too thick are marked, and so are those that may come from water vapour or CO₂ in the air, or from the diamond of an ATR accessory. Water vapour also has narrow lines from 1300 to 2000 cm⁻¹, among the bands of C=O and COO⁻. They are told by their places and sizes, once lines above 3770 cm⁻¹ show that there is vapour. Where such lines lie on bands of your sample, the page says how far they may have moved them.
@@ -23,7 +25,7 @@ Every answer comes with its working, written out line by line with your numbers,
 
 ![A simulated CD spectrum fitted with four overlapping bands, with the residuals underneath and the fits with one to five bands listed beside it](bands.png)
 
-![Simulated infrared spectra of a fatty acid, free and bound to quantum dots, with the bands named on the figure and listed in a table beside it](infrared.png)
+![Simulated infrared spectra of a fatty acid, free and bound to particles, with the bands named on the figure and listed in a table beside it](infrared.png)
 
 - **Band gap.** A Tauc plot for direct or indirect transitions, from absorbance, transmittance or reflectance (Kubelka–Munk). Drag across the straight part to fit it. The line can go to zero or to the baseline below the edge ([Makuła, Pacia and Macyk, 2018](https://doi.org/10.1021/acs.jpclett.8b02892)). You also see what the next stretch up would give, because along a straight edge the answer stays the same. A trace without a straight edge, as many quantum dots have, gets no band gap. Its absorbance gets an onset instead: where it reaches 5% of what it is at 350 nm. That compares samples and is no band gap.
 - **Size and concentration of quantum dots.** From the first band in the absorption spectrum, with published sizing curves for CdSe, CdS, CdTe, ZnSe, ZnO, PbS, PbSe, InP, CuInS₂ and CsPbBr₃. You choose the curve and see what the others would give, because curves made from microscope images and from X-ray scattering [can differ by a quarter or more](https://doi.org/10.1021/acs.jpcc.2c04734). Concentrations are given where the same paper has absorption coefficients. A growth series is listed in one table.

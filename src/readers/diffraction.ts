@@ -31,8 +31,10 @@ interface Head {
   sample?: string;
 }
 
-/** Digits that rounding or 32-bit numbers left behind: 0.0200000 and 0.019999. */
+/** An angle or a time to show. */
 const clean = (v: number) => Number(v.toPrecision(5));
+/** Without the digits that 32-bit numbers leave behind: 0.0199999996. A step keeps enough of its own that thousands of them still end at the right angle. */
+const exact = (v: number) => Number(v.toPrecision(7));
 
 /** What to say of a scan whose readings end before the angle that the file gives for its end. */
 function endsEarly({ range: [from, to] = [], cut }: Scan, first: number, last: number, step: number): string[] {
@@ -127,9 +129,9 @@ export function readBrukerRaw(bytes: Uint8Array, source: string): Spectrum[] {
   const text = (at: number, n: number) => new TextDecoder("windows-1252").decode(bytes.subarray(at, at + n)).split("\0")[0].trim();
   const kind = text(0, 7);
   const damaged = () => new ReadError("This Bruker .raw file ends too early, or it is of a kind that this reader doesn\u2019t know. Save it as .xy or .uxd in the program of the diffractometer, and open that.");
-  const counts = (at: number, n: number): Float32Array => {
-    if (n > 5e6 || at < 0 || at + 4 * n > bytes.length) throw damaged();
-    return Float32Array.from({ length: n }, (_, i) => v.getFloat32(at + 4 * i, true));
+  const counts = (at: number, n: number, size = 4): Float32Array => {
+    if (n > 5e6 || at < 0 || size < 4 || at + size * n > bytes.length) throw damaged();
+    return Float32Array.from({ length: n }, (_, i) => v.getFloat32(at + size * i, true));
   };
   const scans: Scan[] = [];
   let radiation: Radiation | undefined;
@@ -140,7 +142,7 @@ export function readBrukerRaw(bytes: Uint8Array, source: string): Spectrum[] {
       for (let k = v.getInt32(12, true); k > 0; k--) {
         const [length, n, more] = [v.getUint32(at, true), v.getUint32(at + 4, true), v.getUint32(at + 256, true)];
         if (length < 300) throw damaged();
-        scans.push({ start: v.getFloat64(at + 16, true), step: clean(v.getFloat64(at + 176, true)), time: v.getFloat32(at + 192, true), y: counts(at + length + more, n) });
+        scans.push({ start: v.getFloat64(at + 16, true), step: exact(v.getFloat64(at + 176, true)), time: v.getFloat32(at + 192, true), y: counts(at + length + more, n) });
         at += length + more + 4 * n;
       }
     } else if (kind.startsWith("RAW2")) {
@@ -149,7 +151,7 @@ export function readBrukerRaw(bytes: Uint8Array, source: string): Spectrum[] {
       for (let k = v.getUint16(4, true); k > 0; k--) {
         const [length, n] = [v.getUint16(at, true), v.getUint16(at + 2, true)];
         if (length < 48) throw damaged();
-        scans.push({ start: clean(v.getFloat32(at + 16, true)), step: clean(v.getFloat32(at + 12, true)), time: v.getFloat32(at + 8, true), y: counts(at + length, n) });
+        scans.push({ start: exact(v.getFloat32(at + 16, true)), step: exact(v.getFloat32(at + 12, true)), time: v.getFloat32(at + 8, true), y: counts(at + length, n) });
         at += length + 4 * n;
       }
     } else if (kind === "RAW4.00") {
@@ -167,7 +169,8 @@ export function readBrukerRaw(bytes: Uint8Array, source: string): Spectrum[] {
           // the drive of 2θ says where it stood at first, which for some scans isn't the angle that was turned
           let start = v.getFloat64(at + 72, true);
           for (let q = at + 160; q + 64 <= from; q += Math.max(8, v.getUint32(q + 4, true))) if (v.getUint32(q, true) === 50 && text(q + 12, 24) === "2Theta") start = v.getFloat64(q + 56, true);
-          scans.push({ start: clean(start), step: clean(v.getFloat64(at + 80, true)), time: v.getFloat32(at + 92, true), y: size === 4 ? counts(from, n) : [] });
+          // the counts come first, and some files keep another number after each
+          scans.push({ start: exact(start), step: exact(v.getFloat64(at + 80, true)), time: v.getFloat32(at + 92, true), y: counts(from, n, size) });
         }
         at = from + size * n;
       }
@@ -179,7 +182,7 @@ export function readBrukerRaw(bytes: Uint8Array, source: string): Spectrum[] {
         const n = v.getUint32(at, true);
         radiation ??= radiationFrom(v.getFloat32(at + 68, true), undefined, v.getFloat32(at + 72, true));
         more = v.getUint32(at + 144, true);
-        scans.push({ start: clean(v.getFloat32(at + 20, true)), step: clean(v.getFloat32(at + 8, true)), time: v.getFloat32(at + 4, true), y: counts(at + 152, n) });
+        scans.push({ start: exact(v.getFloat32(at + 20, true)), step: exact(v.getFloat32(at + 8, true)), time: v.getFloat32(at + 4, true), y: counts(at + 152, n) });
         at += 152 + 4 * n;
       }
     }
@@ -191,12 +194,34 @@ export function readBrukerRaw(bytes: Uint8Array, source: string): Spectrum[] {
 
 const one = (e: Element | undefined, tag: string): string | undefined => every(e, tag)[0]?.text.trim() || undefined;
 
+/** Which columns of a scan hold the angle and the counts, as newer files say themselves. Between the two there can be others, such as places in reciprocal space. */
+function columnsOf(route: Element): { turned: number; axis?: string; counts: number; channels: number } | undefined {
+  const views = every(route, "RawDataView");
+  const counts = views.find((v) => v.attr.type === "RecordedRawDataView");
+  const axes = views.find((v) => every(v, "Varying")[0]?.attr.LogicName === "ScanAxes");
+  if (!counts || !axes) return undefined;
+  const fields = every(axes, "FieldDefinitions");
+  const at = fields.findIndex((f) => f.attr.FieldName === "TwoTheta");
+  return { turned: Number(axes.attr.Start) + Math.max(0, at), axis: at < 0 ? one(fields[0], "VisibleName") ?? "Angle" : undefined, counts: Number(counts.attr.Start), channels: Number(counts.attr.Length) };
+}
+
+/** The pattern that a detector took at once while it stood still, in one row. */
+function stillScan(route: Element, row: number[], from = 3): Scan | undefined {
+  const scale = every(route, "ScaleAxisInfo")[0];
+  const axis = scale ?? every(route, "ScanAxisInfo").find((a) => a.attr.AxisName === "TwoTheta");
+  const [start, stop, step] = ["Start", "Stop", "Increment"].map((k) => Number(one(axis, k)));
+  const n = Math.round((stop - start) / step);
+  // without a scale of its own, the angles are counted from where the detector stood
+  return n > 1 && row.length >= from + n ? { start: start + (scale ? 0 : Number(one(axis, "Reference") ?? NaN)), step, y: row.slice(from, from + n) } : undefined;
+}
+
 /** The archive that newer Bruker programs write, with one document for each scan. */
 export async function readBrml(bytes: Uint8Array, source: string): Promise<Spectrum[]> {
   const zip = openZip(bytes);
   const names = zip.names.filter((n) => /RawData\d*\.xml$/i.test(n)).sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
   const scans: Scan[] = [];
   let radiation: Radiation | undefined;
+  let left = 0;
   for (const name of names) {
     const doc = parseXml((await zip.text(name)) ?? "");
     const valueOf = (what: string) => every(doc, what)[0]?.attr.Value ?? one(doc, what);
@@ -204,16 +229,21 @@ export async function readBrml(bytes: Uint8Array, source: string): Promise<Spect
     for (const route of every(doc, "DataRoute")) {
       const rows = every(route, "Datum").map((d) => d.text.split(",").map(Number));
       const time = positive(one(route, "TimePerStepEffective") ?? one(route, "TimePerStep"));
-      const scale = every(route, "ScaleAxisInfo")[0];
-      if (rows.length === 1 && scale) {
-        // a detector that stood still and took the whole pattern at once
-        const [start, stop, step] = ["Start", "Stop", "Increment"].map((k) => Number(one(scale, k)));
-        const n = Math.round((stop - start) / step);
-        if (n > 1 && rows[0].length >= 3 + n) scans.push({ start, step, time, y: rows[0].slice(3, 3 + n) });
+      const said = columnsOf(route);
+      if (rows.length === 1) {
+        const still = stillScan(route, rows[0], said?.counts);
+        if (still) scans.push({ ...still, time });
+        else left++;
         continue;
       }
       if (rows.length < 11) continue;
       const column = (i: number) => rows.map((r) => r[i] ?? NaN);
+      if (said) {
+        // a detector that moved and kept all its channels has many angles in each row
+        if (said.channels > 1) left++;
+        else scans.push({ x: column(said.turned), time, axis: said.axis, y: column(said.counts) });
+        continue;
+      }
       const varies = (i: number) => column(i).some((v) => Math.abs(v - rows[0][i]) > 1e-9 * Math.abs(v));
       // time, a flag, 2θ, θ and then the counts, except in scans of the detector alone, which have no θ
       const rises = (i: number) => column(i).every((v, k, a) => !k || v > a[k - 1]);
@@ -221,7 +251,9 @@ export async function readBrml(bytes: Uint8Array, source: string): Promise<Spect
       if (rises(2)) scans.push({ x: column(2), time, y: column(at) });
     }
   }
-  return traces(scans, { radiation: radiation ?? radiationFrom(), instrument: "Bruker [model]" }, source);
+  const found = traces(scans, { radiation: radiation ?? radiationFrom(), instrument: "Bruker [model]" }, source);
+  if (left) found[0].warnings.push(`${left === 1 ? "One scan" : `${left} scans`} of this file couldn\u2019t be read as a pattern, and ${left === 1 ? "isn\u2019t" : "aren\u2019t"} shown.`);
+  return found;
 }
 
 /* ---------- PANalytical and Philips ---------- */
@@ -293,13 +325,19 @@ export function readPhilipsRaw(bytes: Uint8Array, source: string): Spectrum[] {
   const [step, start, end] = [214, 222, 230].map((at) => v.getFloat64(at, true));
   const n = Math.min(Math.round((end - start) / step) + 1, (bytes.length - from) >> 1);
   const y = Array.from({ length: Math.max(0, n) }, (_, i) => Math.floor(0.01 * v.getUint16(from + 2 * i, true) ** 2));
-  return traces([{ start, step: clean(step), range: [start, end], y }], { radiation: radiationFrom(undefined, ["Cu", "Mo", "Fe", "Cr"][bytes[85]]), instrument: "Philips [model]" }, source);
+  return traces([{ start, step: exact(step), range: [start, end], y }], { radiation: radiationFrom(undefined, ["Cu", "Mo", "Fe", "Cr"][bytes[85]]), instrument: "Philips [model]" }, source);
 }
 
 /* ---------- Rigaku ---------- */
 
 /** The axis of a scan in which 2θ stood still. The names of the usual ones differ: "2theta/theta", "TwoThetaTheta", and Greek letters in other encodings. */
 const alone = (axis: string): string | undefined => (/^(theta|omega|chi|phi|alpha|beta|[θωχφ])/i.test(axis) ? axis : undefined);
+
+/** What was counted, times the third column, which says how much an attenuator took off. A 0 there means that there was none. */
+const unweakened = (row: number[]): number => row[1] * (row[2] || 1);
+
+/** A speed can be the time for each step, or degrees a minute. */
+const secondsOf = (speed?: string, unit = ""): number | undefined => (/sec|step/i.test(unit) && !/min/i.test(unit) ? positive(speed) : undefined);
 
 export const isRas = (top: string): boolean => /^\ufeff?\*RAS_DATA_START/.test(top);
 
@@ -319,10 +357,8 @@ export function readRas(text: string, source: string): Spectrum[] {
     // the last line of a copy that broke off isn't whole
     if (end === undefined) rows.pop();
     const axis = head.get("MEAS_SCAN_AXIS_X_INTERNAL") ?? head.get("MEAS_SCAN_AXIS_X") ?? "";
-    const speed = head.get("MEAS_SCAN_SPEED_UNIT") ?? "";
-    // the third column is how much an attenuator took off
     const range = [positive(head.get("MEAS_SCAN_START")), positive(head.get("MEAS_SCAN_STOP"))];
-    scans.push({ x: rows.map((r) => r[0]), y: rows.map((r) => r[1] * (r[2] ?? 1)), range, cut: end === undefined, time: /sec|step/i.test(speed) && !/min/i.test(speed) ? positive(head.get("MEAS_SCAN_SPEED")) : undefined, perSecond: /cps/i.test(head.get("MEAS_SCAN_UNIT_Y") ?? ""), axis: alone(axis) });
+    scans.push({ x: rows.map((r) => r[0]), y: rows.map(unweakened), range, cut: end === undefined, time: secondsOf(head.get("MEAS_SCAN_SPEED"), head.get("MEAS_SCAN_SPEED_UNIT")), perSecond: /cps/i.test(head.get("MEAS_SCAN_UNIT_Y") ?? ""), axis: alone(axis) });
   }
   return traces(scans, { radiation: radiation ?? radiationFrom(), instrument: "Rigaku [model]" }, source);
 }
@@ -334,11 +370,17 @@ export async function readRasx(bytes: Uint8Array, source: string): Promise<Spect
   for (const name of zip.names.filter((n) => /Profile\d*\.txt$/i.test(n)).sort((a, b) => a.localeCompare(b, "en", { numeric: true }))) {
     const rows = ((await zip.text(name)) ?? "").split(/\r\n|\n|\r/).map(numbersIn).filter((r) => r.length >= 2);
     const beside = zip.names.find((n) => n.startsWith(name.slice(0, name.lastIndexOf("/") + 1)) && /Conditions\d*\.xml$/i.test(n));
-    if (beside && !radiation) {
-      const doc = parseXml((await zip.text(beside)) ?? "");
-      radiation = radiationFrom(positive(one(doc, "WavelengthKalpha1")), one(doc, "TargetName"), secondLine(one(doc, "WavelengthKalpha2")));
-    }
-    scans.push({ x: rows.map((r) => r[0]), y: rows.map((r) => r[1] * (r[2] ?? 1)) });
+    const doc = parseXml((beside && (await zip.text(beside))) || "");
+    if (beside) radiation ??= radiationFrom(positive(one(doc, "WavelengthKalpha1")), one(doc, "TargetName"), secondLine(one(doc, "WavelengthKalpha2")));
+    const about = every(doc, "ScanInformation")[0];
+    scans.push({
+      x: rows.map((r) => r[0]),
+      y: rows.map(unweakened),
+      range: numbersIn(`${one(about, "Start") ?? ""} ${one(about, "Stop") ?? ""}`),
+      time: secondsOf(one(about, "Speed"), one(about, "SpeedUnit")),
+      perSecond: /cps/i.test(one(about, "IntensityUnit") ?? ""),
+      axis: alone(one(about, "AxisName") ?? ""),
+    });
   }
   return traces(scans, { radiation: radiation ?? radiationFrom(), instrument: "Rigaku [model]" }, source);
 }

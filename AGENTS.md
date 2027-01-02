@@ -12,6 +12,7 @@ Chemists use Quantaplot, and a chemist looks after it. So say in words that a ch
 | `src/example*.ts` | Simulated data, for the page, the tests and `validation` | `core`, `readers` |
 | `tests` | Unit tests. `make*.ts` write files as instruments do, with made-up data | |
 | `validation` | Measurements of data with a known answer, and how far they may be out | |
+| `src/ui/keeper.js` | Opens the page without the internet. The build adds the list of files to it, so it works only in the built page | |
 | `scripts/smoke.mjs` | The browser check. It drives the built page in Chrome, in lanes that run side by side | |
 | `scripts/pictures.mjs` | Makes the pictures of the guide from the built page. Each has an entry of its own there | |
 | `docs` | The guide | |
@@ -81,8 +82,9 @@ The term of the textbook and of the instrument's software comes first, and plain
 2. In `ui`, a `ToolPanel`.
 3. In `ui/measure.ts`: `Tool`, `TOOLS`, `Own`, `own`, and `usable`, which says for which data it is offered. Then the sets that it belongs to: `ASIDE` if it only writes on the figure, `ONE` if it measures one trace, `TOLD`, `PLACES`.
 4. `OWN_PLOT` in `ui/scale.ts` if it draws a plot of its own, and `SAME` in `ui/many.ts` if many files need the same choices.
-5. An icon, 20 by 20 in lines of 1.5, in `ui/icons`, and its rule in `ui/icons.css`. `tests/icons.test.ts` fails without it.
-6. A unit test, a case in `validation/cases`, a lane or a part of one in `scripts/smoke.mjs`, and a section in `docs`.
+5. If it is for some fields only, a line in `FOR` in `ui/areas.ts`. It then stands under "More tools" until somebody ticks that field, or until the data ask for it (`asked`). Nothing may be out of reach, and no number may depend on what is ticked.
+6. An icon, 20 by 20 in lines of 1.5, in `ui/icons`, and its rule in `ui/icons.css`. `tests/icons.test.ts` fails without it.
+7. A unit test, a case in `validation/cases`, a lane or a part of one in `scripts/smoke.mjs`, and a section in `docs`.
 
 **A kind of data or a unit.** Begin with `Kind` or `XUnit` in `core/types.ts`. The type check then names some of the places, but not all. Search for a kind that is like yours, such as `"tga"`, and look at each place.
 

@@ -9,6 +9,7 @@ import { codesIn, codesNote, elapsedIn, elapsedTitle, holesIn, holesNote, isBeyo
 import { namedIn, tracesFrom } from "./named";
 import { distinct, isQuantity, pointsIn, type Offer, type OfferSet } from "./sets";
 import { ENOUGH, lostNote, readText, TAIL } from "./text";
+import { batterySets } from "./battery";
 import { impedanceSets } from "./impedance";
 import { lyingIn } from "./lying";
 import { isothermSets } from "./isotherm";
@@ -477,8 +478,9 @@ export function offersIn(sheets: Grid[], source: string, drawn: () => Spectrum[]
   const gas = sizer.sets.length ? none : isothermSets(all, source);
   const cells = sizer.sets.length || gas.sets.length ? none : impedanceSets(all, source);
   const thermal = sizer.sets.length || gas.sets.length || cells.sets.length ? none : thermalSets(all, source);
-  const sets = [...sizer.sets, ...gas.sets, ...cells.sets, ...thermal.sets];
-  const taken = new Set([...sizer.taken, ...gas.taken, ...cells.taken, ...thermal.taken]);
+  const batteries = sizer.sets.length || gas.sets.length || cells.sets.length || thermal.sets.length ? none : batterySets(all, source);
+  const sets = [...sizer.sets, ...gas.sets, ...cells.sets, ...thermal.sets, ...batteries.sets];
+  const taken = new Set([...sizer.taken, ...gas.taken, ...cells.taken, ...thermal.taken, ...batteries.taken]);
   const rest = all.filter((g) => !taken.has(g));
   return sets.length ? [...sets, ...rest.flatMap((g) => offersOf(g, source, FEWEST))] : ordinary(rest, source, drawn);
 }
